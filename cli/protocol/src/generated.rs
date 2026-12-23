@@ -11,11 +11,16 @@ pub trait ResponseField {
     const FIELD: &'static str;
 }
 
+pub trait Command {
+    const CMD: &'static str;
+}
+
 fn null_as_default<'de, D: Deserializer<'de>, T: Default + Deserialize<'de>>(deserializer: D) -> Result<T, D::Error> {
     Ok(Option::<T>::deserialize(deserializer)?.unwrap_or_default())
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ActivityStatusResult {
     pub enabled: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -25,6 +30,7 @@ pub struct ActivityStatusResult {
     pub sessions: Vec<ActivityStatusSession>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ActivityStatusSession {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub activity: Option<String>,
@@ -37,11 +43,13 @@ pub struct ActivityStatusSession {
 }
 pub type ActorRef = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ActorView {
     pub name: String,
     pub r#ref: ActorRef,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AddOutpostMessage {
     pub cmd: String,
     pub destination: String,
@@ -64,7 +72,12 @@ impl AddOutpostMessage {
         Self::default()
     }
 }
+
+impl Command for AddOutpostMessage {
+    const CMD: &'static str = "add_outpost";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AdoptServerConversationMessage {
     pub cmd: String,
     pub conversation: String,
@@ -93,7 +106,12 @@ impl AdoptServerConversationMessage {
         Self::default()
     }
 }
+
+impl Command for AdoptServerConversationMessage {
+    const CMD: &'static str = "adopt_server_conversation";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AdoptServerConversationResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub copy: Option<Vec<CopyRow>>,
@@ -101,6 +119,7 @@ pub struct AdoptServerConversationResult {
     pub session_id: Option<SessionID>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AgentCatalogMessage {
     pub cmd: String,
     pub host: String,
@@ -139,7 +158,12 @@ impl AgentCatalogMessage {
         Self::default()
     }
 }
+
+impl Command for AgentCatalogMessage {
+    const CMD: &'static str = "agent_catalog";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AgentCatalogResult {
     #[serde(deserialize_with = "null_as_default")]
     pub harnesses: Vec<Harness>,
@@ -148,6 +172,7 @@ pub struct AgentCatalogResult {
     pub models: Option<Vec<HarnessModel>>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AgentCatalogResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub catalog: Option<AgentCatalogResult>,
@@ -180,6 +205,7 @@ impl AgentCatalogResultMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AgentCloseResult {
     pub label: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -192,6 +218,7 @@ pub struct AgentCloseResult {
 }
 pub type AgentCloseRule = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AgentInboxBatchResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub item: Option<AgentInboxItem>,
@@ -208,6 +235,7 @@ pub struct AgentInboxBatchResult {
     pub text: Option<String>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AgentInboxItem {
     pub address: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -228,6 +256,7 @@ pub struct AgentInboxItem {
     pub source_id: Option<String>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AgentLaunchCloseMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent: Option<String>,
@@ -274,7 +303,12 @@ impl AgentLaunchCloseMessage {
         Self::default()
     }
 }
+
+impl Command for AgentLaunchCloseMessage {
+    const CMD: &'static str = "agent_launch_close";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AgentLaunchCloseResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub driver: Option<String>,
@@ -282,11 +316,13 @@ pub struct AgentLaunchCloseResult {
     pub view: Option<String>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AgentListResult {
     #[serde(deserialize_with = "null_as_default")]
     pub agents: Vec<AgentListRow>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AgentListRow {
     pub agent: String,
     pub directory: String,
@@ -301,6 +337,7 @@ pub struct AgentListRow {
 }
 pub type AgentMessageState = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AgentMsgResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub as_user: Option<bool>,
@@ -311,6 +348,7 @@ pub struct AgentMsgResult {
 }
 pub type AgentMsgStatus = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AgentPeekExit {
     pub at: String,
     pub code: i64,
@@ -318,6 +356,7 @@ pub struct AgentPeekExit {
     pub signal: Option<String>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AgentPeekResult {
     pub agent: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -343,6 +382,7 @@ pub struct AgentPeekResult {
     pub turn_owed: Option<bool>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AgentPeekScreen {
     pub cols: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -351,6 +391,7 @@ pub struct AgentPeekScreen {
     pub text: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AgentPeerMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub as_user: Option<bool>,
@@ -371,6 +412,7 @@ pub struct AgentPeerMessage {
     pub turn: Option<PeerTurn>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AgentReloadOutcome {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -380,6 +422,7 @@ pub struct AgentReloadOutcome {
     pub target: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AgentReloadResult {
     #[serde(deserialize_with = "null_as_default")]
     pub outcomes: Vec<AgentReloadOutcome>,
@@ -387,10 +430,12 @@ pub struct AgentReloadResult {
 pub type AgentTurnAction = String;
 pub type AgentTurnOutcome = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AgentTurnResult {
     pub outcome: AgentTurnOutcome,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AnalyticsBuild {
     pub app_channel: String,
     pub app_version: String,
@@ -405,11 +450,13 @@ pub struct AnalyticsBuild {
     pub version: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AnalyticsOutboxRow {
     pub id: i64,
     pub record: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AnnotationsDraft {
     #[serde(deserialize_with = "null_as_default")]
     pub marks: Vec<SessionAnnotation>,
@@ -417,6 +464,7 @@ pub struct AnnotationsDraft {
     pub note: Option<String>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AppPerformance {
     pub cpu_ms: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -427,6 +475,7 @@ pub struct AppPerformance {
     pub period_ms: i64,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AppPerformanceRequestMessage {
     pub event: String,
     pub request_id: String,
@@ -448,6 +497,7 @@ impl AppPerformanceRequestMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AppPerformanceResultMessage {
     pub cmd: String,
     pub performance: AppPerformance,
@@ -470,7 +520,12 @@ impl AppPerformanceResultMessage {
         Self::default()
     }
 }
+
+impl Command for AppPerformanceResultMessage {
+    const CMD: &'static str = "app_performance_result";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ApplyMonitorViewMessage {
     pub cmd: String,
     pub epoch: String,
@@ -495,12 +550,18 @@ impl ApplyMonitorViewMessage {
         Self::default()
     }
 }
+
+impl Command for ApplyMonitorViewMessage {
+    const CMD: &'static str = "apply_monitor_view";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ApplyMonitorViewResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub outcome: Option<ConversationOutcome>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ApprovalRule {
     pub id: String,
     pub made_at: String,
@@ -510,6 +571,7 @@ pub struct ApprovalRule {
     pub tool: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ApprovalRuleRevokeMessage {
     pub cmd: String,
     pub id: String,
@@ -532,8 +594,13 @@ impl ApprovalRuleRevokeMessage {
         Self::default()
     }
 }
+
+impl Command for ApprovalRuleRevokeMessage {
+    const CMD: &'static str = "approval_rule_revoke";
+}
 pub type ApprovalRuleScope = String;
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ApprovalRulesKeepMessage {
     pub cmd: String,
     #[serde(deserialize_with = "null_as_default")]
@@ -561,12 +628,18 @@ impl ApprovalRulesKeepMessage {
         Self::default()
     }
 }
+
+impl Command for ApprovalRulesKeepMessage {
+    const CMD: &'static str = "approval_rules_keep";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ApprovalRulesKeepResult {
     #[serde(deserialize_with = "null_as_default")]
     pub rules: Vec<ApprovalRule>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ApprovalRulesMessage {
     pub cmd: String,
     pub request_id: String,
@@ -587,7 +660,12 @@ impl ApprovalRulesMessage {
         Self::default()
     }
 }
+
+impl Command for ApprovalRulesMessage {
+    const CMD: &'static str = "approval_rules";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ApprovePRMessage {
     pub cmd: String,
     pub id: String,
@@ -608,7 +686,12 @@ impl ApprovePRMessage {
         Self::default()
     }
 }
+
+impl Command for ApprovePRMessage {
+    const CMD: &'static str = "approve_pr";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ArtifactBox {
     pub height: i64,
     pub width: i64,
@@ -616,6 +699,7 @@ pub struct ArtifactBox {
     pub y: i64,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ArtifactComment {
     pub r#box: ArtifactBox,
     pub path: String,
@@ -624,6 +708,7 @@ pub struct ArtifactComment {
     pub words: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ArtifactCommentMessage {
     pub artifact_id: String,
     pub cmd: String,
@@ -651,7 +736,12 @@ impl ArtifactCommentMessage {
         Self::default()
     }
 }
+
+impl Command for ArtifactCommentMessage {
+    const CMD: &'static str = "artifact_comment";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ArtifactCommentResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -678,11 +768,13 @@ impl ArtifactCommentResultMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ArtifactListResult {
     #[serde(deserialize_with = "null_as_default")]
     pub artifacts: Vec<ArtifactSummary>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ArtifactPublishResult {
     pub artifact: ArtifactSummary,
     pub unchanged: bool,
@@ -691,12 +783,14 @@ pub struct ArtifactPublishResult {
     pub warnings: Vec<String>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ArtifactShowResult {
     pub artifact: ArtifactSummary,
     #[serde(deserialize_with = "null_as_default")]
     pub versions: Vec<ArtifactVersionSummary>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ArtifactSummary {
     pub address: String,
     pub bytes: i64,
@@ -714,6 +808,7 @@ pub struct ArtifactSummary {
     pub width: Option<i64>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ArtifactVersionSummary {
     pub bytes: i64,
     pub published_at: String,
@@ -726,15 +821,18 @@ pub struct ArtifactVersionSummary {
     pub width: Option<i64>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ArtifactWindow {
     pub height: i64,
     pub width: i64,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ArtifactWithdrawResult {
     pub artifact: ArtifactSummary,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct Ask {
     pub base_dir: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -767,6 +865,7 @@ pub struct Ask {
     pub subject: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AskAmendMessage {
     pub ask_id: String,
     pub base_dir: String,
@@ -796,7 +895,12 @@ impl AskAmendMessage {
         Self::default()
     }
 }
+
+impl Command for AskAmendMessage {
+    const CMD: &'static str = "ask_amend";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AskAnswer {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub artifact: Option<AskAnswerArtifact>,
@@ -813,11 +917,13 @@ pub struct AskAnswer {
     pub text: Option<String>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AskAnswerArtifact {
     pub artifact_id: String,
     pub version: i64,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AskAnswerMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub answer_id: Option<String>,
@@ -858,7 +964,12 @@ impl AskAnswerMessage {
         Self::default()
     }
 }
+
+impl Command for AskAnswerMessage {
+    const CMD: &'static str = "ask_answer";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AskAnswerResultMessage {
     pub ask_id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -887,16 +998,19 @@ impl AskAnswerResultMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AskChoice {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
     pub label: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AskCloseResult {
     pub id: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AskCommand {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub file: Option<String>,
@@ -909,6 +1023,7 @@ pub struct AskCommand {
     pub tail: Option<bool>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AskCommandCheckMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -935,13 +1050,19 @@ impl AskCommandCheckMessage {
         Self::default()
     }
 }
+
+impl Command for AskCommandCheckMessage {
+    const CMD: &'static str = "ask_command_check";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AskCommandCheckResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub refused: Option<String>,
     pub shell: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AskCommandRun {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub duration_ms: Option<i64>,
@@ -955,11 +1076,13 @@ pub struct AskCommandRun {
 }
 pub type AskCommandRunState = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AskDefault {
     pub choice: String,
     pub due_at: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AskDismissMessage {
     pub ask_id: String,
     pub cmd: String,
@@ -982,7 +1105,12 @@ impl AskDismissMessage {
         Self::default()
     }
 }
+
+impl Command for AskDismissMessage {
+    const CMD: &'static str = "ask_dismiss";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AskDismissResultMessage {
     pub ask_id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1011,6 +1139,7 @@ impl AskDismissResultMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AskDraft {
     #[serde(deserialize_with = "null_as_default")]
     pub answers: Vec<AskAnswer>,
@@ -1020,6 +1149,7 @@ pub struct AskDraft {
     pub note: Option<String>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AskFollowUpMessage {
     pub ask_id: String,
     pub cmd: String,
@@ -1050,7 +1180,12 @@ impl AskFollowUpMessage {
         Self::default()
     }
 }
+
+impl Command for AskFollowUpMessage {
+    const CMD: &'static str = "ask_follow_up";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AskFollowUpResultMessage {
     pub ask_id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1082,6 +1217,7 @@ impl AskFollowUpResultMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AskGetMessage {
     pub ask_id: String,
     pub cmd: String,
@@ -1102,12 +1238,18 @@ impl AskGetMessage {
         Self::default()
     }
 }
+
+impl Command for AskGetMessage {
+    const CMD: &'static str = "ask_get";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AskImage {
     pub data_base64: String,
     pub path: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AskListResult {
     #[serde(deserialize_with = "null_as_default")]
     pub asks: Vec<Ask>,
@@ -1116,6 +1258,7 @@ pub struct AskListResult {
     pub overseen: Vec<OverseenAsk>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AskNumberSpec {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub integer: Option<bool>,
@@ -1125,6 +1268,7 @@ pub struct AskNumberSpec {
     pub min: Option<f64>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AskOpenMessage {
     pub base_dir: String,
     pub cmd: String,
@@ -1161,7 +1305,12 @@ impl AskOpenMessage {
         Self::default()
     }
 }
+
+impl Command for AskOpenMessage {
+    const CMD: &'static str = "ask_open";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AskPart {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub amended_at: Option<String>,
@@ -1171,11 +1320,13 @@ pub struct AskPart {
     pub question: Option<AskQuestion>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AskPictureAddress {
     pub ask_id: String,
     pub path: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AskQuestion {
     #[serde(deserialize_with = "null_as_default")]
     pub choices: Vec<AskChoice>,
@@ -1195,6 +1346,7 @@ pub struct AskQuestion {
 }
 pub type AskQuestionKind = String;
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AskReadMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ask: Option<Ask>,
@@ -1219,6 +1371,7 @@ impl AskReadMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AskReference {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub host: Option<String>,
@@ -1229,6 +1382,7 @@ pub struct AskReference {
 }
 pub type AskReferenceKind = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AskReply {
     pub answered_at: String,
     #[serde(deserialize_with = "null_as_default")]
@@ -1241,11 +1395,13 @@ pub struct AskReply {
     pub note: Option<String>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AskSeedMention {
     pub seed_id: String,
     pub text: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AskSeedMentionsMessage {
     pub ask_id: String,
     pub cmd: String,
@@ -1268,7 +1424,12 @@ impl AskSeedMentionsMessage {
         Self::default()
     }
 }
+
+impl Command for AskSeedMentionsMessage {
+    const CMD: &'static str = "ask_seed_mentions";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AskSeedMentionsResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -1298,6 +1459,7 @@ impl AskSeedMentionsResultMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AskShowResult {
     pub ask: Ask,
     pub from: ActorView,
@@ -1309,6 +1471,7 @@ pub struct AskShowResult {
     pub overseen: Option<bool>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AskThread {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub answer: Option<String>,
@@ -1319,6 +1482,7 @@ pub struct AskThread {
     pub subject: Option<String>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AskWhen {
     pub key: String,
     pub op: AskWhenOp,
@@ -1326,6 +1490,7 @@ pub struct AskWhen {
 }
 pub type AskWhenOp = String;
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AsksUpdatedMessage {
     #[serde(deserialize_with = "null_as_default")]
     pub asks: Vec<Ask>,
@@ -1350,6 +1515,7 @@ impl AsksUpdatedMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AttachBlock {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub command: Option<String>,
@@ -1369,6 +1535,7 @@ pub struct AttachBlock {
 }
 pub type AttachPolicy = String;
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AttachResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cols: Option<i64>,
@@ -1422,6 +1589,7 @@ impl AttachResultMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AttachSessionMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub attach_policy: Option<AttachPolicy>,
@@ -1451,7 +1619,12 @@ impl AttachSessionMessage {
         Self::default()
     }
 }
+
+impl Command for AttachSessionMessage {
+    const CMD: &'static str = "attach_session";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AttachSnapshot {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub blocks: Option<Vec<AttachBlock>>,
@@ -1465,6 +1638,7 @@ pub struct AttachSnapshot {
     pub snapshot_b64: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct Attachment {
     pub bytes: i64,
     pub id: String,
@@ -1472,10 +1646,12 @@ pub struct Attachment {
     pub name: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AttachmentAddress {
     pub id: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AttachmentDiscardMessage {
     pub attachment_id: String,
     pub cmd: String,
@@ -1505,7 +1681,12 @@ impl AttachmentDiscardMessage {
         Self::default()
     }
 }
+
+impl Command for AttachmentDiscardMessage {
+    const CMD: &'static str = "attachment_discard";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AttachmentGetMessage {
     pub attachment_id: String,
     pub cmd: String,
@@ -1534,19 +1715,26 @@ impl AttachmentGetMessage {
         Self::default()
     }
 }
+
+impl Command for AttachmentGetMessage {
+    const CMD: &'static str = "attachment_get";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AttachmentGetResult {
     pub data_base64: String,
     pub eof: bool,
     pub next_offset: i64,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AttachmentOwner {
     pub id: String,
     pub kind: AttachmentOwnerKind,
 }
 pub type AttachmentOwnerKind = String;
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AttachmentPutMessage {
     pub attachment_id: String,
     pub cmd: String,
@@ -1586,13 +1774,19 @@ impl AttachmentPutMessage {
         Self::default()
     }
 }
+
+impl Command for AttachmentPutMessage {
+    const CMD: &'static str = "attachment_put";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AttachmentPutResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub attachment: Option<Attachment>,
     pub next_offset: i64,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AttachmentResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub discarded: Option<bool>,
@@ -1602,6 +1796,7 @@ pub struct AttachmentResult {
     pub upload: Option<AttachmentPutResult>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AttachmentResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -1636,11 +1831,13 @@ impl AttachmentResultMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AuthorState {
     pub author: String,
     pub muted: bool,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AuthorsUpdatedMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub authors: Option<Vec<AuthorState>>,
@@ -1663,6 +1860,7 @@ impl AuthorsUpdatedMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AutomationApplyMessage {
     pub cmd: String,
     pub definition_yaml: String,
@@ -1707,7 +1905,12 @@ impl AutomationApplyMessage {
         Self::default()
     }
 }
+
+impl Command for AutomationApplyMessage {
+    const CMD: &'static str = "automation_apply";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AutomationApplyResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub definition: Option<AutomationDefinitionSummary>,
@@ -1744,6 +1947,7 @@ impl AutomationApplyResultMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AutomationCleanupMessage {
     pub cmd: String,
     pub definition_id: i64,
@@ -1773,7 +1977,12 @@ impl AutomationCleanupMessage {
         Self::default()
     }
 }
+
+impl Command for AutomationCleanupMessage {
+    const CMD: &'static str = "automation_cleanup";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AutomationCleanupResult {
     #[serde(deserialize_with = "null_as_default")]
     pub cleaned: Vec<String>,
@@ -1783,6 +1992,7 @@ pub struct AutomationCleanupResult {
     pub kept_dirty: Vec<String>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AutomationCleanupResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cleaned: Option<Vec<String>>,
@@ -1819,6 +2029,7 @@ impl AutomationCleanupResultMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AutomationDefinitionGetMessage {
     pub cmd: String,
     pub definition_id: i64,
@@ -1848,7 +2059,12 @@ impl AutomationDefinitionGetMessage {
         Self::default()
     }
 }
+
+impl Command for AutomationDefinitionGetMessage {
+    const CMD: &'static str = "automation_definition_get";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AutomationDefinitionResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub definition: Option<AutomationDefinitionSummary>,
@@ -1885,6 +2101,7 @@ impl AutomationDefinitionResultMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AutomationDefinitionSummary {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub approval_notice: Option<String>,
@@ -1919,6 +2136,7 @@ pub struct AutomationDefinitionSummary {
     pub updated_at: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AutomationDefinitionsGetMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1946,7 +2164,12 @@ impl AutomationDefinitionsGetMessage {
         Self::default()
     }
 }
+
+impl Command for AutomationDefinitionsGetMessage {
+    const CMD: &'static str = "automation_definitions_get";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AutomationDefinitionsResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub definitions: Option<Vec<AutomationDefinitionSummary>>,
@@ -1977,6 +2200,7 @@ impl AutomationDefinitionsResultMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AutomationDeleteMessage {
     pub cmd: String,
     pub definition_id: i64,
@@ -2006,11 +2230,17 @@ impl AutomationDeleteMessage {
         Self::default()
     }
 }
+
+impl Command for AutomationDeleteMessage {
+    const CMD: &'static str = "automation_delete";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AutomationDeleteResult {
     pub deleted: i64,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AutomationDeleteResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -2038,6 +2268,7 @@ impl AutomationDeleteResultMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AutomationGuardCheck {
     pub checked_at: String,
     pub checks_since_run: i64,
@@ -2046,11 +2277,13 @@ pub struct AutomationGuardCheck {
     pub outcome: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AutomationListResult {
     #[serde(deserialize_with = "null_as_default")]
     pub definitions: Vec<AutomationDefinitionSummary>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AutomationProvenance {
     pub definition_id: i64,
     pub definition_name: String,
@@ -2062,6 +2295,7 @@ pub struct AutomationProvenance {
     pub trigger_type: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AutomationRevertResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub definition: Option<AutomationDefinitionSummary>,
@@ -2069,11 +2303,13 @@ pub struct AutomationRevertResult {
     pub removed: bool,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AutomationRunFix {
     pub agent: String,
     pub directory: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AutomationRunMessage {
     pub cmd: String,
     pub definition_id: i64,
@@ -2108,7 +2344,12 @@ impl AutomationRunMessage {
         Self::default()
     }
 }
+
+impl Command for AutomationRunMessage {
+    const CMD: &'static str = "automation_run";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AutomationRunResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -2139,6 +2380,7 @@ impl AutomationRunResultMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AutomationRunSummary {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub automation: Option<AutomationProvenance>,
@@ -2171,6 +2413,7 @@ pub struct AutomationRunSummary {
     pub updated_at: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AutomationRunsGetMessage {
     pub cmd: String,
     pub definition_id: i64,
@@ -2200,7 +2443,12 @@ impl AutomationRunsGetMessage {
         Self::default()
     }
 }
+
+impl Command for AutomationRunsGetMessage {
+    const CMD: &'static str = "automation_runs_get";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AutomationRunsResult {
     pub definition_id: i64,
     #[serde(deserialize_with = "null_as_default")]
@@ -2209,6 +2457,7 @@ pub struct AutomationRunsResult {
     pub truncated: Option<bool>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AutomationRunsResultMessage {
     pub definition_id: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2244,6 +2493,7 @@ impl AutomationRunsResultMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AutomationSchedulePreviewMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub at: Option<String>,
@@ -2272,7 +2522,12 @@ impl AutomationSchedulePreviewMessage {
         Self::default()
     }
 }
+
+impl Command for AutomationSchedulePreviewMessage {
+    const CMD: &'static str = "automation_schedule_preview";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AutomationSchedulePreviewResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -2303,6 +2558,7 @@ impl AutomationSchedulePreviewResultMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AutomationSetEnabledMessage {
     pub cmd: String,
     pub definition_id: i64,
@@ -2334,7 +2590,12 @@ impl AutomationSetEnabledMessage {
         Self::default()
     }
 }
+
+impl Command for AutomationSetEnabledMessage {
+    const CMD: &'static str = "automation_set_enabled";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AutomationSetEnabledResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub definition: Option<AutomationDefinitionSummary>,
@@ -2365,11 +2626,13 @@ impl AutomationSetEnabledResultMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AutomationShowResult {
     pub definition: AutomationDefinitionSummary,
     pub spec_yaml: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AutomationState {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub at: Option<String>,
@@ -2394,6 +2657,7 @@ pub struct AutomationState {
     pub when: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AutomationStateRun {
     pub at: String,
     pub id: String,
@@ -2406,6 +2670,7 @@ pub struct AutomationStateRun {
     pub state: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AutomationStatesGetMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2427,7 +2692,12 @@ impl AutomationStatesGetMessage {
         Self::default()
     }
 }
+
+impl Command for AutomationStatesGetMessage {
+    const CMD: &'static str = "automation_states_get";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AutomationStatesMessage {
     #[serde(deserialize_with = "null_as_default")]
     pub automations: Vec<AutomationState>,
@@ -2455,6 +2725,7 @@ impl AutomationStatesMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AutomationValidateMessage {
     pub cmd: String,
     pub definition_yaml: String,
@@ -2478,11 +2749,17 @@ impl AutomationValidateMessage {
         Self::default()
     }
 }
+
+impl Command for AutomationValidateMessage {
+    const CMD: &'static str = "automation_validate";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AutomationValidateResult {
     pub valid: bool,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AutomationValidateResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -2510,6 +2787,7 @@ impl AutomationValidateResultMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AutomationVersion {
     pub name: String,
     pub prompt: String,
@@ -2519,6 +2797,7 @@ pub struct AutomationVersion {
     pub when: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AutomationVersionsGetMessage {
     pub cmd: String,
     pub definition_id: i64,
@@ -2539,7 +2818,12 @@ impl AutomationVersionsGetMessage {
         Self::default()
     }
 }
+
+impl Command for AutomationVersionsGetMessage {
+    const CMD: &'static str = "automation_versions_get";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AutomationVersionsMessage {
     pub definition_id: i64,
     pub event: String,
@@ -2564,6 +2848,7 @@ impl AutomationVersionsMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct AutomationsChangedMessage {
     #[serde(deserialize_with = "null_as_default")]
     pub definition_ids: Vec<i64>,
@@ -2586,6 +2871,7 @@ impl AutomationsChangedMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct BackgroundTask {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent_type: Option<String>,
@@ -2607,6 +2893,7 @@ pub struct BackgroundTask {
     pub wakes: Option<BackgroundTaskWake>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct BackgroundTaskStartedMessage {
     pub cmd: String,
     pub id: TerminalID,
@@ -2629,8 +2916,13 @@ impl BackgroundTaskStartedMessage {
         Self::default()
     }
 }
+
+impl Command for BackgroundTaskStartedMessage {
+    const CMD: &'static str = "background_task_started";
+}
 pub type BackgroundTaskWake = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct Bot {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
@@ -2648,11 +2940,13 @@ pub struct Bot {
     pub versions: Option<Vec<BotVersion>>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct BotListResult {
     #[serde(deserialize_with = "null_as_default")]
     pub bots: Vec<Bot>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct BotNewMessage {
     pub cmd: String,
     pub name: String,
@@ -2675,7 +2969,12 @@ impl BotNewMessage {
         Self::default()
     }
 }
+
+impl Command for BotNewMessage {
+    const CMD: &'static str = "bot_new";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct BotRemoveMessage {
     pub bot: String,
     pub cmd: String,
@@ -2698,11 +2997,17 @@ impl BotRemoveMessage {
         Self::default()
     }
 }
+
+impl Command for BotRemoveMessage {
+    const CMD: &'static str = "bot_remove";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct BotRemoveResult {
     pub bot: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct BotRevertMessage {
     pub bot: String,
     pub cmd: String,
@@ -2730,7 +3035,12 @@ impl BotRevertMessage {
         Self::default()
     }
 }
+
+impl Command for BotRevertMessage {
+    const CMD: &'static str = "bot_revert";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct BotSetMessage {
     pub bot: String,
     pub cmd: String,
@@ -2762,8 +3072,13 @@ impl BotSetMessage {
         Self::default()
     }
 }
+
+impl Command for BotSetMessage {
+    const CMD: &'static str = "bot_set";
+}
 pub type BotText = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct BotVersion {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub restored_from: Option<i64>,
@@ -2774,6 +3089,7 @@ pub struct BotVersion {
     pub what: BotText,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct BotVersionsGetMessage {
     pub bot: String,
     pub cmd: String,
@@ -2794,7 +3110,12 @@ impl BotVersionsGetMessage {
         Self::default()
     }
 }
+
+impl Command for BotVersionsGetMessage {
+    const CMD: &'static str = "bot_versions_get";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct BotVersionsMessage {
     pub bot: String,
     pub event: String,
@@ -2819,6 +3140,7 @@ impl BotVersionsMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct BotsUpdatedMessage {
     #[serde(deserialize_with = "null_as_default")]
     pub bots: Vec<Bot>,
@@ -2843,6 +3165,7 @@ impl BotsUpdatedMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct BroutApplyMessage {
     pub cmd: String,
     pub document: String,
@@ -2868,7 +3191,12 @@ impl BroutApplyMessage {
         Self::default()
     }
 }
+
+impl Command for BroutApplyMessage {
+    const CMD: &'static str = "brout_apply";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct BroutDocument {
     pub document: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2877,6 +3205,7 @@ pub struct BroutDocument {
 }
 pub type BroutFormat = String;
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct BroutResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub apply: Option<BroutDocument>,
@@ -2912,6 +3241,7 @@ impl BroutResultMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct BroutTestMessage {
     pub cmd: String,
     pub model: String,
@@ -2935,7 +3265,12 @@ impl BroutTestMessage {
         Self::default()
     }
 }
+
+impl Command for BroutTestMessage {
+    const CMD: &'static str = "brout_test";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct BroutTestResult {
     pub duration_ms: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2944,11 +3279,13 @@ pub struct BroutTestResult {
     pub status: i64,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct BroutTestResults {
     #[serde(deserialize_with = "null_as_default")]
     pub results: Vec<BroutTestResult>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct BrowseDirectoryMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2981,7 +3318,12 @@ impl BrowseDirectoryMessage {
         Self::default()
     }
 }
+
+impl Command for BrowseDirectoryMessage {
+    const CMD: &'static str = "browse_directory";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct BrowseDirectoryResultMessage {
     pub directory: String,
     #[serde(deserialize_with = "null_as_default")]
@@ -3022,6 +3364,7 @@ impl BrowseDirectoryResultMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct BrowserControlRequestMessage {
     pub action: String,
     pub desktop_id: String,
@@ -3058,6 +3401,7 @@ impl BrowserControlRequestMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct BrowserControlResultMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -3086,19 +3430,27 @@ impl BrowserControlResultMessage {
         Self::default()
     }
 }
+
+impl Command for BrowserControlResultMessage {
+    const CMD: &'static str = "browser_control_result";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct BrowserFileResult {
     pub path: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct BrowserOpenResult {
     pub url: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct BrowserResult {
     pub data: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct BrowserTab {
     pub id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -3109,6 +3461,7 @@ pub struct BrowserTab {
 }
 pub type BuiltinDelegationRole = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct BusConsumerStatus {
     pub cursor: i64,
     pub enabled: bool,
@@ -3124,6 +3477,7 @@ pub struct BusConsumerStatus {
     pub updated_at: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct BusHealthEntry {
     pub kind: String,
     pub level: String,
@@ -3131,6 +3485,7 @@ pub struct BusHealthEntry {
     pub subject: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct BusProducerStatus {
     pub baseline_per_hour: f64,
     pub bytes: i64,
@@ -3145,6 +3500,7 @@ pub struct BusProducerStatus {
     pub sustained_per_hour: f64,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct BusSetConsumerEnabledMessage {
     pub cmd: String,
     pub consumer: String,
@@ -3169,7 +3525,12 @@ impl BusSetConsumerEnabledMessage {
         Self::default()
     }
 }
+
+impl Command for BusSetConsumerEnabledMessage {
+    const CMD: &'static str = "bus_set_consumer_enabled";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct BusSetConsumerEnabledResultMessage {
     pub consumer: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -3198,6 +3559,7 @@ impl BusSetConsumerEnabledResultMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct BusStatusGetMessage {
     pub cmd: String,
     pub request_id: String,
@@ -3218,7 +3580,12 @@ impl BusStatusGetMessage {
         Self::default()
     }
 }
+
+impl Command for BusStatusGetMessage {
+    const CMD: &'static str = "bus_status_get";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct BusStatusResultMessage {
     pub baseline_window_seconds: f64,
     pub bytes: i64,
@@ -3278,6 +3645,7 @@ impl BusStatusResultMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct CallerPath {
     pub arg: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -3285,6 +3653,7 @@ pub struct CallerPath {
     pub value: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct CallerPaths {
     #[serde(deserialize_with = "null_as_default")]
     pub absent: Vec<String>,
@@ -3298,6 +3667,7 @@ pub struct CallerPaths {
     pub problems: Vec<String>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct CallerSessionMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub caller_id: Option<TerminalID>,
@@ -3319,8 +3689,13 @@ impl CallerSessionMessage {
         Self::default()
     }
 }
+
+impl Command for CallerSessionMessage {
+    const CMD: &'static str = "caller_session";
+}
 pub type CalloutAnchor = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct CalloutAnchorInfo {
     pub description: String,
     pub name: String,
@@ -3328,6 +3703,7 @@ pub struct CalloutAnchorInfo {
     pub on_screen: Option<bool>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct CalloutAnchorsRequestMessage {
     pub event: String,
     pub profile_id: String,
@@ -3351,12 +3727,14 @@ impl CalloutAnchorsRequestMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct CalloutAnchorsResult {
     #[serde(deserialize_with = "null_as_default")]
     pub anchors: Vec<CalloutAnchorInfo>,
     pub app_showing_profile: bool,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct CalloutResultMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -3383,7 +3761,12 @@ impl CalloutResultMessage {
         Self::default()
     }
 }
+
+impl Command for CalloutResultMessage {
+    const CMD: &'static str = "callout_result";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct CalloutShowRequestMessage {
     pub event: String,
     pub from: String,
@@ -3412,15 +3795,18 @@ impl CalloutShowRequestMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct CalloutShowResult {
     pub steps: i64,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct CalloutShowStep {
     pub anchor: String,
     pub text: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct CalloutStep {
     pub anchor: CalloutAnchor,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -3432,6 +3818,7 @@ pub struct CalloutStep {
     pub text: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct CancelCountdownMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -3455,7 +3842,12 @@ impl CancelCountdownMessage {
         Self::default()
     }
 }
+
+impl Command for CancelCountdownMessage {
+    const CMD: &'static str = "cancel_countdown";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ChangeModuleDataMessage {
     pub cmd: String,
     pub module: String,
@@ -3487,7 +3879,12 @@ impl ChangeModuleDataMessage {
         Self::default()
     }
 }
+
+impl Command for ChangeModuleDataMessage {
+    const CMD: &'static str = "change_module_data";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ChangeModuleDataResultEvent {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -3519,6 +3916,7 @@ impl ChangeModuleDataResultEvent {
 }
 pub type ChatApprovalChoice = String;
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ChatApproveMessage {
     pub call: String,
     pub choice: ChatApprovalChoice,
@@ -3551,7 +3949,12 @@ impl ChatApproveMessage {
         Self::default()
     }
 }
+
+impl Command for ChatApproveMessage {
+    const CMD: &'static str = "chat_approve";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ChatAssistantRow {
     pub _tag: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -3584,6 +3987,7 @@ impl ChatAssistantRow {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ChatAttnRow {
     pub _tag: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -3614,12 +4018,14 @@ impl ChatAttnRow {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ChatAuthor {
     pub id: String,
     pub name: String,
 }
 pub type ChatBackgroundKind = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ChatBackgroundTask {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
@@ -3629,6 +4035,7 @@ pub struct ChatBackgroundTask {
     pub since: Option<i64>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ChatCallApproval {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub choice: Option<ChatApprovalChoice>,
@@ -3650,12 +4057,14 @@ pub struct ChatCallApproval {
 }
 pub type ChatCallApprovalState = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ChatCallCommand {
     pub text: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub truncated: Option<bool>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ChatCallDiff {
     pub added: i64,
     pub patch: String,
@@ -3664,6 +4073,7 @@ pub struct ChatCallDiff {
     pub truncated: Option<bool>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ChatCallOutput {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub first_line: Option<i64>,
@@ -3672,6 +4082,7 @@ pub struct ChatCallOutput {
     pub truncated: Option<bool>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ChatCallRow {
     pub _tag: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -3735,6 +4146,7 @@ impl ChatCallRow {
 }
 pub type ChatCallStatus = String;
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ChatCardRow {
     pub _tag: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -3771,6 +4183,7 @@ impl ChatCardRow {
 }
 pub type ChatCompactionCause = String;
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ChatContinueMessage {
     pub cmd: String,
     pub request_id: String,
@@ -3793,7 +4206,12 @@ impl ChatContinueMessage {
         Self::default()
     }
 }
+
+impl Command for ChatContinueMessage {
+    const CMD: &'static str = "chat_continue";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ChatDraft {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub blocks: Option<Vec<ChatDraftBlock>>,
@@ -3806,6 +4224,7 @@ pub struct ChatDraft {
     pub text: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ChatDraftBlock {
     pub kind: ChatDraftBlockKind,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -3814,6 +4233,7 @@ pub struct ChatDraftBlock {
 }
 pub type ChatDraftBlockKind = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ChatDraftFile {
     pub id: String,
     pub name: String,
@@ -3823,6 +4243,7 @@ pub struct ChatDraftFile {
     pub size: Option<i64>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ChatDraftMark {
     pub end: i64,
     pub kind: ChatDraftMarkKind,
@@ -3832,11 +4253,13 @@ pub struct ChatDraftMark {
 }
 pub type ChatDraftMarkKind = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ChatDraftPicture {
     pub number: i64,
     pub picture: ChatPicture,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ChatEndRow {
     pub _tag: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -3883,6 +4306,7 @@ impl ChatEndRow {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ChatFrom {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id: Option<String>,
@@ -3893,6 +4317,7 @@ pub struct ChatFrom {
 }
 pub type ChatFromKind = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ChatInstall {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
@@ -3900,6 +4325,7 @@ pub struct ChatInstall {
     pub provider: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ChatInstallMessage {
     pub agent: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -3927,13 +4353,19 @@ impl ChatInstallMessage {
         Self::default()
     }
 }
+
+impl Command for ChatInstallMessage {
+    const CMD: &'static str = "chat_install";
+}
 pub type ChatInstallPhase = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ChatInstallResult {
     pub install: ChatInstall,
     pub provider: ChatProvider,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ChatInstallResultMessage {
     pub agent: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -3970,6 +4402,7 @@ impl ChatInstallResultMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ChatLinkPathMessage {
     pub cmd: String,
     pub entry: String,
@@ -3994,11 +4427,17 @@ impl ChatLinkPathMessage {
         Self::default()
     }
 }
+
+impl Command for ChatLinkPathMessage {
+    const CMD: &'static str = "chat_link_path";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ChatLinkPathResult {
     pub path: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ChatModelMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -4029,7 +4468,12 @@ impl ChatModelMessage {
         Self::default()
     }
 }
+
+impl Command for ChatModelMessage {
+    const CMD: &'static str = "chat_model";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ChatModelSelection {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub effort: Option<String>,
@@ -4039,6 +4483,7 @@ pub struct ChatModelSelection {
 }
 pub type ChatNoticeEvent = String;
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ChatNoticeRow {
     pub _tag: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -4078,6 +4523,7 @@ impl ChatNoticeRow {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ChatPermission {
     pub mode: ChatPermissionMode,
     #[serde(deserialize_with = "null_as_default")]
@@ -4085,6 +4531,7 @@ pub struct ChatPermission {
 }
 pub type ChatPermissionMode = String;
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ChatPermissionModeMessage {
     pub cmd: String,
     pub mode: ChatPermissionMode,
@@ -4109,7 +4556,12 @@ impl ChatPermissionModeMessage {
         Self::default()
     }
 }
+
+impl Command for ChatPermissionModeMessage {
+    const CMD: &'static str = "chat_permission_mode";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ChatPicture {
     pub height: i64,
     pub id: String,
@@ -4117,6 +4569,7 @@ pub struct ChatPicture {
     pub width: i64,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ChatPlaceMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -4149,11 +4602,17 @@ impl ChatPlaceMessage {
         Self::default()
     }
 }
+
+impl Command for ChatPlaceMessage {
+    const CMD: &'static str = "chat_place";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ChatPlaceResult {
     pub id: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ChatProvider {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub account: Option<String>,
@@ -4182,6 +4641,7 @@ pub struct ChatProvider {
 }
 pub type ChatProviderStatus = String;
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ChatProvidersMessage {
     pub agent: String,
     pub cmd: String,
@@ -4209,13 +4669,19 @@ impl ChatProvidersMessage {
         Self::default()
     }
 }
+
+impl Command for ChatProvidersMessage {
+    const CMD: &'static str = "chat_providers";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ChatProvidersResult {
     pub provider: ChatProvider,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sign_out: Option<ChatSignIn>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ChatProvidersResultMessage {
     pub agent: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -4252,6 +4718,7 @@ impl ChatProvidersResultMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ChatQueuedInput {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub author: Option<ChatAuthor>,
@@ -4265,6 +4732,7 @@ pub struct ChatQueuedInput {
     pub text: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ChatRateLimit {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
@@ -4272,6 +4740,7 @@ pub struct ChatRateLimit {
     pub resetsAt: Option<i64>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ChatReasoningRow {
     pub _tag: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -4304,6 +4773,7 @@ impl ChatReasoningRow {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ChatRemoveMessage {
     pub agent: String,
     pub cmd: String,
@@ -4328,7 +4798,12 @@ impl ChatRemoveMessage {
         Self::default()
     }
 }
+
+impl Command for ChatRemoveMessage {
+    const CMD: &'static str = "chat_remove";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ChatResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -4358,6 +4833,7 @@ impl ChatResultMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ChatRowsMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -4396,7 +4872,12 @@ impl ChatRowsMessage {
         Self::default()
     }
 }
+
+impl Command for ChatRowsMessage {
+    const CMD: &'static str = "chat_rows";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ChatRowsPage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub before: Option<i64>,
@@ -4404,6 +4885,7 @@ pub struct ChatRowsPage {
     pub rows: Vec<serde_json::Value>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ChatRowsResultMessage {
     pub error: String,
     pub event: String,
@@ -4429,6 +4911,7 @@ impl ChatRowsResultMessage {
 }
 pub type ChatRunOutcome = String;
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ChatSendMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub after_turn: Option<bool>,
@@ -4459,7 +4942,12 @@ impl ChatSendMessage {
         Self::default()
     }
 }
+
+impl Command for ChatSendMessage {
+    const CMD: &'static str = "chat_send";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ChatSignIn {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub command: Option<Vec<String>>,
@@ -4472,6 +4960,7 @@ pub struct ChatSignIn {
     pub provider: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ChatSignInAnswerMessage {
     pub agent: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -4504,7 +4993,12 @@ impl ChatSignInAnswerMessage {
         Self::default()
     }
 }
+
+impl Command for ChatSignInAnswerMessage {
+    const CMD: &'static str = "chat_sign_in_answer";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ChatSignInMessage {
     pub agent: String,
     pub cmd: String,
@@ -4529,12 +5023,18 @@ impl ChatSignInMessage {
         Self::default()
     }
 }
+
+impl Command for ChatSignInMessage {
+    const CMD: &'static str = "chat_sign_in";
+}
 pub type ChatSignInPhase = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ChatSignInPlace {
     pub agent: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ChatSignInResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -4564,6 +5064,7 @@ impl ChatSignInResultMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ChatSignOutMessage {
     pub agent: String,
     pub cmd: String,
@@ -4588,7 +5089,12 @@ impl ChatSignOutMessage {
         Self::default()
     }
 }
+
+impl Command for ChatSignOutMessage {
+    const CMD: &'static str = "chat_sign_out";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ChatSlashCommand {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
@@ -4600,6 +5106,7 @@ pub struct ChatSlashCommand {
 }
 pub type ChatSlashCommandKind = String;
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ChatStartMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent: Option<String>,
@@ -4633,7 +5140,12 @@ impl ChatStartMessage {
         Self::default()
     }
 }
+
+impl Command for ChatStartMessage {
+    const CMD: &'static str = "chat_start";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ChatState {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub background: Option<Vec<ChatBackgroundTask>>,
@@ -4665,6 +5177,7 @@ pub struct ChatState {
 }
 pub type ChatStatus = String;
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ChatStopMessage {
     pub cmd: String,
     pub request_id: String,
@@ -4690,12 +5203,18 @@ impl ChatStopMessage {
         Self::default()
     }
 }
+
+impl Command for ChatStopMessage {
+    const CMD: &'static str = "chat_stop";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ChatStopTarget {
     pub conversation: String,
     pub entry: i64,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ChatTimeline {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub before: Option<i64>,
@@ -4705,6 +5224,7 @@ pub struct ChatTimeline {
     pub state: ChatState,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ChatTimelineChange {
     pub _tag: String,
     #[serde(deserialize_with = "null_as_default")]
@@ -4727,6 +5247,7 @@ impl ChatTimelineChange {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ChatTimelineStart {
     pub _tag: String,
     pub timeline: ChatTimeline,
@@ -4749,6 +5270,7 @@ impl ChatTimelineStart {
 }
 pub type ChatToolKind = String;
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ChatTurnRow {
     pub _tag: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -4778,6 +5300,7 @@ impl ChatTurnRow {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ChatUserRow {
     pub _tag: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -4815,6 +5338,7 @@ impl ChatUserRow {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ChatWatchMessage {
     pub cmd: String,
     pub courier: String,
@@ -4840,7 +5364,12 @@ impl ChatWatchMessage {
         Self::default()
     }
 }
+
+impl Command for ChatWatchMessage {
+    const CMD: &'static str = "chat_watch";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ChatWithdrawnInput {
     pub author: ChatAuthor,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -4850,6 +5379,7 @@ pub struct ChatWithdrawnInput {
     pub text: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ChatWorkRow {
     pub _tag: String,
     #[serde(deserialize_with = "null_as_default")]
@@ -4883,11 +5413,13 @@ impl ChatWorkRow {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct CheckoutDirectory {
     pub path: String,
     pub repo_root: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct CheckoutInspectMessage {
     pub cmd: String,
     pub cwd: String,
@@ -4922,7 +5454,12 @@ impl CheckoutInspectMessage {
         Self::default()
     }
 }
+
+impl Command for CheckoutInspectMessage {
+    const CMD: &'static str = "checkout_inspect";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct CheckoutInspection {
     pub branch: String,
     pub cwd: String,
@@ -4940,6 +5477,7 @@ pub struct CheckoutInspection {
     pub worktree_path: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct CheckoutRef {
     pub commit: String,
     pub r#ref: String,
@@ -4948,6 +5486,7 @@ pub struct CheckoutRef {
 }
 pub type ClaudeModReachChange = String;
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ClaudeModReachMessage {
     pub cmd: String,
     pub session_id: SessionID,
@@ -4968,7 +5507,12 @@ impl ClaudeModReachMessage {
         Self::default()
     }
 }
+
+impl Command for ClaudeModReachMessage {
+    const CMD: &'static str = "claude_mod_reach";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ClaudeModReachReportMessage {
     pub change: ClaudeModReachChange,
     pub cmd: String,
@@ -4994,13 +5538,19 @@ impl ClaudeModReachReportMessage {
         Self::default()
     }
 }
+
+impl Command for ClaudeModReachReportMessage {
+    const CMD: &'static str = "claude_mod_reach_report";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ClaudeModReachResult {
     pub reachable: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ClearAnalyticsRecordsMessage {
     pub cmd: String,
     pub request_id: String,
@@ -5021,7 +5571,12 @@ impl ClearAnalyticsRecordsMessage {
         Self::default()
     }
 }
+
+impl Command for ClearAnalyticsRecordsMessage {
+    const CMD: &'static str = "clear_analytics_records";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ClearAnalyticsRecordsResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -5052,6 +5607,7 @@ impl ClearAnalyticsRecordsResultMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ClearWarningsMessage {
     pub cmd: String,
 }
@@ -5070,7 +5626,12 @@ impl ClearWarningsMessage {
         Self::default()
     }
 }
+
+impl Command for ClearWarningsMessage {
+    const CMD: &'static str = "clear_warnings";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ClientHelloMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub app_channel: Option<String>,
@@ -5117,7 +5678,12 @@ impl ClientHelloMessage {
         Self::default()
     }
 }
+
+impl Command for ClientHelloMessage {
+    const CMD: &'static str = "client_hello";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ClosedDispatcher {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub delegation_role: Option<SessionDelegationRole>,
@@ -5128,6 +5694,7 @@ pub struct ClosedDispatcher {
     pub entry: SessionLedgerEntry,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct CodeNavCheckResult {
     pub elapsed_ms: i64,
     pub language: String,
@@ -5142,6 +5709,7 @@ pub struct CodeNavCheckResult {
     pub tried: Vec<String>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct CodeNavDefineResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub definition: Option<String>,
@@ -5149,6 +5717,7 @@ pub struct CodeNavDefineResult {
     pub origin: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct CodeNavLanguage {
     pub definition: String,
     pub language: String,
@@ -5161,6 +5730,7 @@ pub struct CodeNavLanguage {
     pub source: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct CodeNavLinkResult {
     pub name: String,
     pub path: String,
@@ -5168,6 +5738,7 @@ pub struct CodeNavLinkResult {
     pub target: Option<String>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct CodeNavLocation {
     pub character: i64,
     pub end_character: i64,
@@ -5178,6 +5749,7 @@ pub struct CodeNavLocation {
     pub text: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct CodeNavMessage {
     pub character: i64,
     pub cmd: String,
@@ -5214,7 +5786,12 @@ impl CodeNavMessage {
         Self::default()
     }
 }
+
+impl Command for CodeNavMessage {
+    const CMD: &'static str = "code_nav";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct CodeNavResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -5251,6 +5828,7 @@ impl CodeNavResultMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct CodeNavServer {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub detail: Option<String>,
@@ -5267,6 +5845,7 @@ pub struct CodeNavServer {
     pub state: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct CodeNavSetupMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent: Option<String>,
@@ -5309,7 +5888,12 @@ impl CodeNavSetupMessage {
         Self::default()
     }
 }
+
+impl Command for CodeNavSetupMessage {
+    const CMD: &'static str = "code_nav_setup";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct CodeNavSetupResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -5340,6 +5924,7 @@ impl CodeNavSetupResultMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct CodeNavStatusResult {
     pub bin_dir: String,
     #[serde(deserialize_with = "null_as_default")]
@@ -5351,6 +5936,7 @@ pub struct CodeNavStatusResult {
 }
 pub type CodexMachineAction = String;
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct CodexMachineMessage {
     pub action: CodexMachineAction,
     pub cmd: String,
@@ -5377,7 +5963,12 @@ impl CodexMachineMessage {
         Self::default()
     }
 }
+
+impl Command for CodexMachineMessage {
+    const CMD: &'static str = "codex_machine";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct CodexMachineResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -5388,6 +5979,7 @@ pub struct CodexMachineResult {
     pub status: Option<CodexStatusResult>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct CodexMachinesMessage {
     pub action: CodexMachineAction,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -5420,7 +6012,12 @@ impl CodexMachinesMessage {
         Self::default()
     }
 }
+
+impl Command for CodexMachinesMessage {
+    const CMD: &'static str = "codex_machines";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct CodexStatusMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub caller_session_id: Option<SessionID>,
@@ -5448,7 +6045,12 @@ impl CodexStatusMessage {
         Self::default()
     }
 }
+
+impl Command for CodexStatusMessage {
+    const CMD: &'static str = "codex_status";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct CodexStatusResult {
     pub executable: String,
     pub profile_id: String,
@@ -5457,6 +6059,7 @@ pub struct CodexStatusResult {
     pub shared_codex: Option<SharedCodexState>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct CollapseRepoMessage {
     pub cmd: String,
     pub collapsed: bool,
@@ -5479,7 +6082,12 @@ impl CollapseRepoMessage {
         Self::default()
     }
 }
+
+impl Command for CollapseRepoMessage {
+    const CMD: &'static str = "collapse_repo";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct CommandErrorMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cmd: Option<String>,
@@ -5513,6 +6121,7 @@ impl CommandErrorMessage {
 }
 pub type CommandOutcome = String;
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct CommandOutcomeEvent {
     pub event: String,
     pub outcome: CommandOutcome,
@@ -5539,6 +6148,7 @@ impl CommandOutcomeEvent {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct CommandRefusal {
     pub code: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -5546,12 +6156,14 @@ pub struct CommandRefusal {
     pub message: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct CommandUsage {
     pub command_id: String,
     pub last_used_at: String,
     pub score: f64,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct CompactingCloseBeginMessage {
     pub cmd: String,
     pub reason: String,
@@ -5577,7 +6189,12 @@ impl CompactingCloseBeginMessage {
         Self::default()
     }
 }
+
+impl Command for CompactingCloseBeginMessage {
+    const CMD: &'static str = "compacting_close_begin";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct CompactingCloseCheckMessage {
     pub cmd: String,
     pub session_id: SessionID,
@@ -5601,7 +6218,12 @@ impl CompactingCloseCheckMessage {
         Self::default()
     }
 }
+
+impl Command for CompactingCloseCheckMessage {
+    const CMD: &'static str = "compacting_close_check";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct CompactingCloseFinishMessage {
     pub cmd: String,
     pub reason: String,
@@ -5627,12 +6249,18 @@ impl CompactingCloseFinishMessage {
         Self::default()
     }
 }
+
+impl Command for CompactingCloseFinishMessage {
+    const CMD: &'static str = "compacting_close_finish";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct CompactingCloseVerdict {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stays_open: Option<String>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ConnectOutpostInTerminalMessage {
     pub cmd: String,
     pub id: String,
@@ -5655,8 +6283,13 @@ impl ConnectOutpostInTerminalMessage {
         Self::default()
     }
 }
+
+impl Command for ConnectOutpostInTerminalMessage {
+    const CMD: &'static str = "connect_outpost_in_terminal";
+}
 pub type ConversationLifetime = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ConversationOutcome {
     pub conversation: String,
     pub kind: ConversationOutcomeKind,
@@ -5665,6 +6298,7 @@ pub struct ConversationOutcome {
 }
 pub type ConversationOutcomeKind = String;
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ConversationReadinessMessage {
     pub agent: String,
     pub cmd: String,
@@ -5697,12 +6331,18 @@ impl ConversationReadinessMessage {
         Self::default()
     }
 }
+
+impl Command for ConversationReadinessMessage {
+    const CMD: &'static str = "conversation_readiness";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ConversationReadinessResult {
     pub known: bool,
     pub ready: bool,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct CopyRow {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub columns: Option<BTreeMap<String, serde_json::Value>>,
@@ -5712,6 +6352,7 @@ pub struct CopyRow {
 }
 pub type CopyTable = String;
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct CourierAckMessage {
     pub applied: i64,
     pub cmd: String,
@@ -5734,7 +6375,12 @@ impl CourierAckMessage {
         Self::default()
     }
 }
+
+impl Command for CourierAckMessage {
+    const CMD: &'static str = "courier_ack";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct CourierCloseMessage {
     pub cmd: String,
     pub courier: String,
@@ -5755,7 +6401,12 @@ impl CourierCloseMessage {
         Self::default()
     }
 }
+
+impl Command for CourierCloseMessage {
+    const CMD: &'static str = "courier_close";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct CourierEndedEvent {
     pub courier: String,
     pub event: String,
@@ -5782,6 +6433,7 @@ impl CourierEndedEvent {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct CreateWorktreeFromBranchMessage {
     pub branch: String,
     pub cmd: String,
@@ -5819,7 +6471,12 @@ impl CreateWorktreeFromBranchMessage {
         Self::default()
     }
 }
+
+impl Command for CreateWorktreeFromBranchMessage {
+    const CMD: &'static str = "create_worktree_from_branch";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct CreateWorktreeMessage {
     pub branch: String,
     pub cmd: String,
@@ -5857,7 +6514,12 @@ impl CreateWorktreeMessage {
         Self::default()
     }
 }
+
+impl Command for CreateWorktreeMessage {
+    const CMD: &'static str = "create_worktree";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct CreateWorktreeResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -5888,6 +6550,7 @@ impl CreateWorktreeResultMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct CrewApplyMessage {
     pub cmd: String,
     pub member: String,
@@ -5917,8 +6580,13 @@ impl CrewApplyMessage {
         Self::default()
     }
 }
+
+impl Command for CrewApplyMessage {
+    const CMD: &'static str = "crew_apply";
+}
 pub type CrewApplyOutcome = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct CrewApplyResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub delivery_status: Option<AgentMsgStatus>,
@@ -5930,6 +6598,7 @@ pub struct CrewApplyResult {
     pub session_id: Option<SessionID>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct CrewApplyResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -5959,11 +6628,13 @@ impl CrewApplyResultMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct CrewCharterDocument {
     pub content: String,
     pub token: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct CrewCharterGetMessage {
     pub cmd: String,
     pub member: String,
@@ -5993,12 +6664,18 @@ impl CrewCharterGetMessage {
         Self::default()
     }
 }
+
+impl Command for CrewCharterGetMessage {
+    const CMD: &'static str = "crew_charter_get";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct CrewCharterGetResult {
     pub charter: CrewCharterDocument,
     pub member: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct CrewCharterGetResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub charter: Option<CrewCharterDocument>,
@@ -6031,6 +6708,7 @@ impl CrewCharterGetResultMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct CrewCharterSetMessage {
     pub cmd: String,
     pub content: String,
@@ -6064,13 +6742,19 @@ impl CrewCharterSetMessage {
         Self::default()
     }
 }
+
+impl Command for CrewCharterSetMessage {
+    const CMD: &'static str = "crew_charter_set";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct CrewCharterSetResult {
     pub charter: CrewCharterDocument,
     pub conflict: bool,
     pub member: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct CrewCharterSetResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub charter: Option<CrewCharterDocument>,
@@ -6105,6 +6789,7 @@ impl CrewCharterSetResultMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct CrewCloseMessage {
     pub cmd: String,
     pub member: String,
@@ -6134,7 +6819,12 @@ impl CrewCloseMessage {
         Self::default()
     }
 }
+
+impl Command for CrewCloseMessage {
+    const CMD: &'static str = "crew_close";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct CrewCloseResult {
     pub already_closed: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -6146,6 +6836,7 @@ pub struct CrewCloseResult {
     pub session_id: Option<SessionID>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct CrewCloseResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub already_closed: Option<bool>,
@@ -6188,6 +6879,7 @@ impl CrewCloseResultMessage {
 }
 pub type CrewDayClose = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct CrewHandoffDocument {
     pub content: String,
     pub filename: String,
@@ -6195,6 +6887,7 @@ pub struct CrewHandoffDocument {
     pub token: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct CrewHandoffGetMessage {
     pub cmd: String,
     pub filename: String,
@@ -6226,12 +6919,18 @@ impl CrewHandoffGetMessage {
         Self::default()
     }
 }
+
+impl Command for CrewHandoffGetMessage {
+    const CMD: &'static str = "crew_handoff_get";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct CrewHandoffGetResult {
     pub handoff: CrewHandoffDocument,
     pub member: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct CrewHandoffGetResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -6264,6 +6963,7 @@ impl CrewHandoffGetResultMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct CrewHandoffResult {
     pub member: String,
     pub name: String,
@@ -6276,11 +6976,13 @@ pub struct CrewHandoffResult {
     pub successor_error: Option<String>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct CrewHandoffSummary {
     pub filename: String,
     pub occurred_at: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct CrewHandoffsGetMessage {
     pub cmd: String,
     pub member: String,
@@ -6310,13 +7012,19 @@ impl CrewHandoffsGetMessage {
         Self::default()
     }
 }
+
+impl Command for CrewHandoffsGetMessage {
+    const CMD: &'static str = "crew_handoffs_get";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct CrewHandoffsGetResult {
     #[serde(deserialize_with = "null_as_default")]
     pub handoffs: Vec<CrewHandoffSummary>,
     pub member: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct CrewHandoffsGetResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -6349,11 +7057,13 @@ impl CrewHandoffsGetResultMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct CrewListResult {
     #[serde(deserialize_with = "null_as_default")]
     pub members: Vec<CrewMember>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct CrewMember {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent: Option<String>,
@@ -6395,11 +7105,13 @@ pub struct CrewMember {
     pub switch_pending: Option<bool>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct CrewMoveHomeResult {
     pub member: CrewMember,
     pub previous_home: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct CrewPrimeResult {
     #[serde(deserialize_with = "null_as_default")]
     pub awareness_dirs: Vec<String>,
@@ -6412,6 +7124,7 @@ pub struct CrewPrimeResult {
     pub v2_enabled: Option<bool>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct CrewRenameMessage {
     pub cmd: String,
     pub member: String,
@@ -6443,7 +7156,12 @@ impl CrewRenameMessage {
         Self::default()
     }
 }
+
+impl Command for CrewRenameMessage {
+    const CMD: &'static str = "crew_rename";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct CrewRenameResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub home_dir: Option<String>,
@@ -6456,6 +7174,7 @@ pub struct CrewRenameResult {
     pub session_id: Option<SessionID>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct CrewRenameResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -6485,11 +7204,13 @@ impl CrewRenameResultMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct CrewRestoreResult {
     pub already_active: bool,
     pub member: CrewMember,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct CrewRetireResult {
     pub already_retired: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -6503,6 +7224,7 @@ pub struct CrewRetireResult {
     pub unread: i64,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct CrewSetMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent: Option<String>,
@@ -6577,7 +7299,12 @@ impl CrewSetMessage {
         Self::default()
     }
 }
+
+impl Command for CrewSetMessage {
+    const CMD: &'static str = "crew_set";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct CrewSetResultMessage {
     pub conflict: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -6609,6 +7336,7 @@ impl CrewSetResultMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct CrewStartMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent: Option<String>,
@@ -6644,7 +7372,12 @@ impl CrewStartMessage {
         Self::default()
     }
 }
+
+impl Command for CrewStartMessage {
+    const CMD: &'static str = "crew_start";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct CrewStartResult {
     pub already_in_session: bool,
     pub member: String,
@@ -6655,6 +7388,7 @@ pub struct CrewStartResult {
     pub session_id: SessionID,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct CrewStartResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub already_in_session: Option<bool>,
@@ -6699,6 +7433,7 @@ impl CrewStartResultMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct CrewUpdatedMessage {
     pub event: String,
     #[serde(deserialize_with = "null_as_default")]
@@ -6721,11 +7456,13 @@ impl CrewUpdatedMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DaemonWarning {
     pub code: String,
     pub message: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DeclineUpdateMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -6749,7 +7486,12 @@ impl DeclineUpdateMessage {
         Self::default()
     }
 }
+
+impl Command for DeclineUpdateMessage {
+    const CMD: &'static str = "decline_update";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DeclineUpdateResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -6777,6 +7519,7 @@ impl DeclineUpdateResultMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DelegateAssignment {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub brief: Option<String>,
@@ -6788,6 +7531,7 @@ pub struct DelegateAssignment {
 }
 pub type DelegateAssignmentKind = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DelegateCheckout {
     pub branch: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -6798,11 +7542,13 @@ pub struct DelegateCheckout {
 }
 pub type DelegateCheckoutKind = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DelegateHandover {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DelegateMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent: Option<String>,
@@ -6884,7 +7630,12 @@ impl DelegateMessage {
         Self::default()
     }
 }
+
+impl Command for DelegateMessage {
+    const CMD: &'static str = "delegate";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DelegateResult {
     pub agent: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -6917,6 +7668,7 @@ pub struct DelegateResult {
     pub worktree_created: Option<bool>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DelegateResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -6947,6 +7699,7 @@ impl DelegateResultMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DelegateRolesChangeResult {
     #[serde(deserialize_with = "null_as_default")]
     pub changes: Vec<String>,
@@ -6965,6 +7718,7 @@ pub struct DelegateRolesChangeResult {
     pub text: Option<String>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DelegateRolesHistoryResult {
     #[serde(deserialize_with = "null_as_default")]
     pub revisions: Vec<DelegationPreferencesRevision>,
@@ -6972,6 +7726,7 @@ pub struct DelegateRolesHistoryResult {
     pub text: Option<String>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DelegateRolesResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fallback: Option<DelegationFallback>,
@@ -6983,6 +7738,7 @@ pub struct DelegateRolesResult {
     pub text: Option<String>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DelegateRolesShowResult {
     pub enabled: bool,
     pub fallback: DelegationFallback,
@@ -6996,6 +7752,7 @@ pub struct DelegateRolesShowResult {
     pub workflow_skill_enabled: bool,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DelegateStatusMessage {
     pub cmd: String,
     pub id: String,
@@ -7025,7 +7782,12 @@ impl DelegateStatusMessage {
         Self::default()
     }
 }
+
+impl Command for DelegateStatusMessage {
+    const CMD: &'static str = "delegate_status";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DelegateWorktreeRequest {
     pub branch: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -7038,6 +7800,7 @@ pub struct DelegateWorktreeRequest {
     pub starting_from: Option<String>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DelegationChoice {
     pub id: String,
     pub name: String,
@@ -7045,16 +7808,19 @@ pub struct DelegationChoice {
     pub when: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DelegationFailure {
     pub code: String,
     pub message: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DelegationFallback {
     pub instructions: String,
     pub selection: DelegationSelection,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DelegationOperation {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub branch: Option<String>,
@@ -7079,6 +7845,7 @@ pub struct DelegationOperation {
     pub worktree_path: Option<String>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DelegationOperationMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -7107,6 +7874,7 @@ impl DelegationOperationMessage {
 }
 pub type DelegationOperationState = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DelegationPreferences {
     pub enabled: bool,
     pub fallback: DelegationFallback,
@@ -7116,6 +7884,7 @@ pub struct DelegationPreferences {
     pub workflow_skill_enabled: bool,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DelegationPreferencesChangedMessage {
     pub event: String,
     pub revision: i64,
@@ -7137,6 +7906,7 @@ impl DelegationPreferencesChangedMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DelegationPreferencesGetMessage {
     pub cmd: String,
     pub request_id: String,
@@ -7157,13 +7927,19 @@ impl DelegationPreferencesGetMessage {
         Self::default()
     }
 }
+
+impl Command for DelegationPreferencesGetMessage {
+    const CMD: &'static str = "delegation_preferences_get";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DelegationPreferencesHistoryResult {
     #[serde(deserialize_with = "null_as_default")]
     pub revisions: Vec<DelegationPreferencesRevision>,
 }
 pub type DelegationPreferencesOrigin = String;
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DelegationPreferencesResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -7202,6 +7978,7 @@ impl DelegationPreferencesResultMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DelegationPreferencesRevision {
     #[serde(deserialize_with = "null_as_default")]
     pub changes: Vec<String>,
@@ -7216,6 +7993,7 @@ pub struct DelegationPreferencesRevision {
     pub restores: Option<i64>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DelegationPreferencesSaveMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -7241,7 +8019,12 @@ impl DelegationPreferencesSaveMessage {
         Self::default()
     }
 }
+
+impl Command for DelegationPreferencesSaveMessage {
+    const CMD: &'static str = "delegation_preferences_save";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DelegationRole {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub builtin: Option<BuiltinDelegationRole>,
@@ -7256,6 +8039,7 @@ pub struct DelegationRole {
     pub name: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DelegationRolesResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fallback: Option<DelegationFallback>,
@@ -7265,6 +8049,7 @@ pub struct DelegationRolesResult {
     pub roles: Vec<DelegationRole>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DelegationRoute {
     pub from: DelegationRouteSource,
     pub machine: String,
@@ -7273,6 +8058,7 @@ pub struct DelegationRoute {
 }
 pub type DelegationRouteSource = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DelegationSelection {
     pub effort: String,
     pub harness: String,
@@ -7281,11 +8067,13 @@ pub struct DelegationSelection {
     pub model: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DelegationWorktreeOwner {
     pub recovering: bool,
     pub token: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DeleteWorktreeMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub close_sessions: Option<bool>,
@@ -7321,7 +8109,12 @@ impl DeleteWorktreeMessage {
         Self::default()
     }
 }
+
+impl Command for DeleteWorktreeMessage {
+    const CMD: &'static str = "delete_worktree";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DeleteWorktreeResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -7357,6 +8150,7 @@ impl DeleteWorktreeResultMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct Desktop {
     pub active_pane_id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -7376,6 +8170,7 @@ pub struct Desktop {
     pub tree_json: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DesktopBringBackLeafMessage {
     pub cmd: String,
     pub desktop_id: String,
@@ -7400,7 +8195,12 @@ impl DesktopBringBackLeafMessage {
         Self::default()
     }
 }
+
+impl Command for DesktopBringBackLeafMessage {
+    const CMD: &'static str = "desktop_bring_back_leaf";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DesktopCloseMessage {
     pub cmd: String,
     pub desktop_id: String,
@@ -7425,7 +8225,12 @@ impl DesktopCloseMessage {
         Self::default()
     }
 }
+
+impl Command for DesktopCloseMessage {
+    const CMD: &'static str = "desktop_close";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DesktopCloseTileMessage {
     pub cmd: String,
     pub desktop_id: String,
@@ -7450,7 +8255,12 @@ impl DesktopCloseTileMessage {
         Self::default()
     }
 }
+
+impl Command for DesktopCloseTileMessage {
+    const CMD: &'static str = "desktop_close_tile";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DesktopCreateMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -7479,7 +8289,12 @@ impl DesktopCreateMessage {
         Self::default()
     }
 }
+
+impl Command for DesktopCreateMessage {
+    const CMD: &'static str = "desktop_create";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DesktopDockTileMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub anchor_id: Option<String>,
@@ -7520,8 +8335,13 @@ impl DesktopDockTileMessage {
         Self::default()
     }
 }
+
+impl Command for DesktopDockTileMessage {
+    const CMD: &'static str = "desktop_dock_tile";
+}
 pub type DesktopKind = String;
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DesktopMoveInStackMessage {
     pub cmd: String,
     pub desktop_id: String,
@@ -7548,7 +8368,12 @@ impl DesktopMoveInStackMessage {
         Self::default()
     }
 }
+
+impl Command for DesktopMoveInStackMessage {
+    const CMD: &'static str = "desktop_move_in_stack";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DesktopMoveLeafMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub activate: Option<bool>,
@@ -7597,7 +8422,12 @@ impl DesktopMoveLeafMessage {
         Self::default()
     }
 }
+
+impl Command for DesktopMoveLeafMessage {
+    const CMD: &'static str = "desktop_move_leaf";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DesktopPane {
     pub desktop_id: String,
     pub kind: LayoutPaneKind,
@@ -7607,6 +8437,7 @@ pub struct DesktopPane {
     pub title: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DesktopPopOutLeafMessage {
     pub cmd: String,
     pub desktop_id: String,
@@ -7633,7 +8464,12 @@ impl DesktopPopOutLeafMessage {
         Self::default()
     }
 }
+
+impl Command for DesktopPopOutLeafMessage {
+    const CMD: &'static str = "desktop_pop_out_leaf";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DesktopRemoveLeafMessage {
     pub cmd: String,
     pub desktop_id: String,
@@ -7658,7 +8494,12 @@ impl DesktopRemoveLeafMessage {
         Self::default()
     }
 }
+
+impl Command for DesktopRemoveLeafMessage {
+    const CMD: &'static str = "desktop_remove_leaf";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DesktopRenameMessage {
     pub cmd: String,
     pub desktop_id: String,
@@ -7683,7 +8524,12 @@ impl DesktopRenameMessage {
         Self::default()
     }
 }
+
+impl Command for DesktopRenameMessage {
+    const CMD: &'static str = "desktop_rename";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DesktopReorderMessage {
     pub cmd: String,
     pub desktop_id: String,
@@ -7712,7 +8558,12 @@ impl DesktopReorderMessage {
         Self::default()
     }
 }
+
+impl Command for DesktopReorderMessage {
+    const CMD: &'static str = "desktop_reorder";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DesktopResetHomeMessage {
     pub cmd: String,
     pub profile_id: String,
@@ -7735,7 +8586,12 @@ impl DesktopResetHomeMessage {
         Self::default()
     }
 }
+
+impl Command for DesktopResetHomeMessage {
+    const CMD: &'static str = "desktop_reset_home";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DesktopSetAccordionMessage {
     pub cmd: String,
     pub desktop_id: String,
@@ -7762,7 +8618,12 @@ impl DesktopSetAccordionMessage {
         Self::default()
     }
 }
+
+impl Command for DesktopSetAccordionMessage {
+    const CMD: &'static str = "desktop_set_accordion";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DesktopSetActivePaneMessage {
     pub cmd: String,
     pub desktop_id: String,
@@ -7787,7 +8648,12 @@ impl DesktopSetActivePaneMessage {
         Self::default()
     }
 }
+
+impl Command for DesktopSetActivePaneMessage {
+    const CMD: &'static str = "desktop_set_active_pane";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DesktopSetCurrentMessage {
     pub cmd: String,
     pub desktop_id: String,
@@ -7812,7 +8678,12 @@ impl DesktopSetCurrentMessage {
         Self::default()
     }
 }
+
+impl Command for DesktopSetCurrentMessage {
+    const CMD: &'static str = "desktop_set_current";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DesktopSetNarrowestColsMessage {
     pub cmd: String,
     pub cols: i64,
@@ -7837,7 +8708,12 @@ impl DesktopSetNarrowestColsMessage {
         Self::default()
     }
 }
+
+impl Command for DesktopSetNarrowestColsMessage {
+    const CMD: &'static str = "desktop_set_narrowest_cols";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DesktopSetOrderMessage {
     pub cmd: String,
     #[serde(deserialize_with = "null_as_default")]
@@ -7863,7 +8739,12 @@ impl DesktopSetOrderMessage {
         Self::default()
     }
 }
+
+impl Command for DesktopSetOrderMessage {
+    const CMD: &'static str = "desktop_set_order";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DesktopSetSplitRatioMessage {
     pub cmd: String,
     pub desktop_id: String,
@@ -7890,7 +8771,12 @@ impl DesktopSetSplitRatioMessage {
         Self::default()
     }
 }
+
+impl Command for DesktopSetSplitRatioMessage {
+    const CMD: &'static str = "desktop_set_split_ratio";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DesktopSetWantedColsMessage {
     pub area_cols: i64,
     pub cmd: String,
@@ -7919,7 +8805,12 @@ impl DesktopSetWantedColsMessage {
         Self::default()
     }
 }
+
+impl Command for DesktopSetWantedColsMessage {
+    const CMD: &'static str = "desktop_set_wanted_cols";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DesktopShowLeafMessage {
     pub cmd: String,
     pub desktop_id: String,
@@ -7944,7 +8835,12 @@ impl DesktopShowLeafMessage {
         Self::default()
     }
 }
+
+impl Command for DesktopShowLeafMessage {
+    const CMD: &'static str = "desktop_show_leaf";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DesktopShowSessionMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub beside_session_id: Option<SessionID>,
@@ -7970,7 +8866,12 @@ impl DesktopShowSessionMessage {
         Self::default()
     }
 }
+
+impl Command for DesktopShowSessionMessage {
+    const CMD: &'static str = "desktop_show_session";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DesktopTileContentMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub annotations_generation: Option<i64>,
@@ -8015,6 +8916,7 @@ impl DesktopTileContentMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DesktopUpdateTileMessage {
     pub cmd: String,
     pub desktop_id: String,
@@ -8051,7 +8953,12 @@ impl DesktopUpdateTileMessage {
         Self::default()
     }
 }
+
+impl Command for DesktopUpdateTileMessage {
+    const CMD: &'static str = "desktop_update_tile";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DetachSessionMessage {
     pub cmd: String,
     pub id: TerminalID,
@@ -8072,7 +8979,12 @@ impl DetachSessionMessage {
         Self::default()
     }
 }
+
+impl Command for DetachSessionMessage {
+    const CMD: &'static str = "detach_session";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DirectoryEntry {
     pub is_dir: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -8081,6 +8993,7 @@ pub struct DirectoryEntry {
     pub path: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DocBlockCloseMessage {
     pub client: String,
     pub cmd: String,
@@ -8103,7 +9016,12 @@ impl DocBlockCloseMessage {
         Self::default()
     }
 }
+
+impl Command for DocBlockCloseMessage {
+    const CMD: &'static str = "doc_block_close";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DocBlockCommentMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub block_id: Option<String>,
@@ -8145,13 +9063,19 @@ impl DocBlockCommentMessage {
         Self::default()
     }
 }
+
+impl Command for DocBlockCommentMessage {
+    const CMD: &'static str = "doc_block_comment";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DocBlockCommittedOp {
     pub op_id: String,
     pub ops_json: String,
     pub rev: i64,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DocBlockOpMessage {
     pub base_rev: i64,
     pub client: String,
@@ -8180,7 +9104,12 @@ impl DocBlockOpMessage {
         Self::default()
     }
 }
+
+impl Command for DocBlockOpMessage {
+    const CMD: &'static str = "doc_block_op";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DocBlockOpenMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -8216,7 +9145,12 @@ impl DocBlockOpenMessage {
         Self::default()
     }
 }
+
+impl Command for DocBlockOpenMessage {
+    const CMD: &'static str = "doc_block_open";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DocBlockOpsMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub author: Option<LiveDocAuthor>,
@@ -8254,6 +9188,7 @@ impl DocBlockOpsMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DocBlockRefusedMessage {
     pub client: String,
     pub doc: String,
@@ -8282,6 +9217,7 @@ impl DocBlockRefusedMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DocBlockReplyMessage {
     pub client: String,
     pub cmd: String,
@@ -8313,7 +9249,12 @@ impl DocBlockReplyMessage {
         Self::default()
     }
 }
+
+impl Command for DocBlockReplyMessage {
+    const CMD: &'static str = "doc_block_reply";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DocBlockSnapshotMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub client: Option<String>,
@@ -8380,6 +9321,7 @@ impl DocBlockSnapshotMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DocBlockThreadResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -8412,6 +9354,7 @@ impl DocBlockThreadResultMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DocCollabChangedMessage {
     pub collab: LiveDocCollab,
     pub event: String,
@@ -8441,6 +9384,7 @@ impl DocCollabChangedMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DocCollabGetMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -8466,7 +9410,12 @@ impl DocCollabGetMessage {
         Self::default()
     }
 }
+
+impl Command for DocCollabGetMessage {
+    const CMD: &'static str = "doc_collab_get";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DocCollabResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub collab: Option<LiveDocCollab>,
@@ -8504,6 +9453,7 @@ impl DocCollabResultMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DocCollabSetMessage {
     pub active: bool,
     pub cmd: String,
@@ -8537,7 +9487,12 @@ impl DocCollabSetMessage {
         Self::default()
     }
 }
+
+impl Command for DocCollabSetMessage {
+    const CMD: &'static str = "doc_collab_set";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DocCollectionsMessage {
     pub cmd: String,
 }
@@ -8556,18 +9511,25 @@ impl DocCollectionsMessage {
         Self::default()
     }
 }
+
+impl Command for DocCollectionsMessage {
+    const CMD: &'static str = "doc_collections";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DocCollectionsResult {
     #[serde(deserialize_with = "null_as_default")]
     pub collections: Vec<DocumentCollectionSchema>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DocCommentResult {
     pub anchored: bool,
     pub path: String,
     pub thread_id: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DocConvertMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -8595,7 +9557,12 @@ impl DocConvertMessage {
         Self::default()
     }
 }
+
+impl Command for DocConvertMessage {
+    const CMD: &'static str = "doc_convert";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DocConvertResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -8626,6 +9593,7 @@ impl DocConvertResultMessage {
 }
 pub type DocConvertTarget = String;
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DocCopyToNotebookMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -8654,7 +9622,12 @@ impl DocCopyToNotebookMessage {
         Self::default()
     }
 }
+
+impl Command for DocCopyToNotebookMessage {
+    const CMD: &'static str = "doc_copy_to_notebook";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DocCopyToNotebookResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -8684,6 +9657,7 @@ impl DocCopyToNotebookResultMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DocCountMessage {
     pub cmd: String,
     pub query: DocumentQuery,
@@ -8704,12 +9678,18 @@ impl DocCountMessage {
         Self::default()
     }
 }
+
+impl Command for DocCountMessage {
+    const CMD: &'static str = "doc_count";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DocCountResult {
     pub as_of_seq: i64,
     pub count: i64,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DocDefineMessage {
     pub cmd: String,
     pub schema: DocumentCollectionSchema,
@@ -8730,12 +9710,18 @@ impl DocDefineMessage {
         Self::default()
     }
 }
+
+impl Command for DocDefineMessage {
+    const CMD: &'static str = "doc_define";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DocDefineResult {
     pub collection: String,
     pub namespace: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DocDeleteMessage {
     pub cmd: String,
     pub collection: String,
@@ -8763,7 +9749,12 @@ impl DocDeleteMessage {
         Self::default()
     }
 }
+
+impl Command for DocDeleteMessage {
+    const CMD: &'static str = "doc_delete";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DocDeleteResult {
     pub collection: String,
     pub existed: bool,
@@ -8772,6 +9763,7 @@ pub struct DocDeleteResult {
     pub seq: i64,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DocEditResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub affected_blocks: Option<Vec<String>>,
@@ -8789,6 +9781,7 @@ pub struct DocEditResult {
     pub suggestion: Option<String>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DocExportMarkdownMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -8814,7 +9807,12 @@ impl DocExportMarkdownMessage {
         Self::default()
     }
 }
+
+impl Command for DocExportMarkdownMessage {
+    const CMD: &'static str = "doc_export_markdown";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DocExportMarkdownResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -8844,6 +9842,7 @@ impl DocExportMarkdownResultMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DocGetMessage {
     pub cmd: String,
     pub collection: String,
@@ -8868,7 +9867,12 @@ impl DocGetMessage {
         Self::default()
     }
 }
+
+impl Command for DocGetMessage {
+    const CMD: &'static str = "doc_get";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DocGetResult {
     pub as_of_seq: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -8876,6 +9880,7 @@ pub struct DocGetResult {
     pub found: bool,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DocPatchResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub affected_blocks: Option<Vec<String>>,
@@ -8890,6 +9895,7 @@ pub struct DocPatchResult {
     pub stamp: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DocPutMessage {
     pub body: String,
     pub cmd: String,
@@ -8919,7 +9925,12 @@ impl DocPutMessage {
         Self::default()
     }
 }
+
+impl Command for DocPutMessage {
+    const CMD: &'static str = "doc_put";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DocPutResult {
     pub collection: String,
     pub id: String,
@@ -8928,6 +9939,7 @@ pub struct DocPutResult {
     pub seq: i64,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DocQueryMessage {
     pub cmd: String,
     pub query: DocumentQuery,
@@ -8948,13 +9960,19 @@ impl DocQueryMessage {
         Self::default()
     }
 }
+
+impl Command for DocQueryMessage {
+    const CMD: &'static str = "doc_query";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DocQueryResult {
     pub as_of_seq: i64,
     #[serde(deserialize_with = "null_as_default")]
     pub documents: Vec<StoredDocument>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DocReadResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub block_ids: Option<Vec<String>>,
@@ -8966,6 +9984,7 @@ pub struct DocReadResult {
     pub stamp: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DocReplyResult {
     pub message_id: String,
     pub path: String,
@@ -8973,6 +9992,7 @@ pub struct DocReplyResult {
     pub thread_id: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DocSubscribeMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -8996,7 +10016,12 @@ impl DocSubscribeMessage {
         Self::default()
     }
 }
+
+impl Command for DocSubscribeMessage {
+    const CMD: &'static str = "doc_subscribe";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DocSubscribeResult {
     pub as_of_seq: i64,
     pub delivery: i64,
@@ -9006,6 +10031,7 @@ pub struct DocSubscribeResult {
     pub upsert: Vec<StoredDocument>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DocThreadActMessage {
     pub act: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -9065,7 +10091,12 @@ impl DocThreadActMessage {
         Self::default()
     }
 }
+
+impl Command for DocThreadActMessage {
+    const CMD: &'static str = "doc_thread_act";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DocThreadActResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub delivered: Option<i64>,
@@ -9101,6 +10132,7 @@ impl DocThreadActResultMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DocThreadsResult {
     #[serde(deserialize_with = "null_as_default")]
     pub collaborators: Vec<LiveDocAuthor>,
@@ -9110,6 +10142,7 @@ pub struct DocThreadsResult {
     pub threads: Vec<LiveDocThread>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DocUndefineMessage {
     pub cmd: String,
     pub collection: String,
@@ -9132,13 +10165,19 @@ impl DocUndefineMessage {
         Self::default()
     }
 }
+
+impl Command for DocUndefineMessage {
+    const CMD: &'static str = "doc_undefine";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DocUndefineResult {
     pub collection: String,
     pub documents_removed: i64,
     pub namespace: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DocumentCollectionSchema {
     pub collection: String,
     #[serde(deserialize_with = "null_as_default")]
@@ -9146,6 +10185,7 @@ pub struct DocumentCollectionSchema {
     pub namespace: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DocumentConflict {
     pub actual: i64,
     pub collection: String,
@@ -9155,17 +10195,20 @@ pub struct DocumentConflict {
     pub namespace: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DocumentFieldSpec {
     pub name: String,
     pub r#type: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DocumentFilter {
     pub field: String,
     pub op: String,
     pub value_json: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DocumentQuery {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub after: Option<String>,
@@ -9179,6 +10222,7 @@ pub struct DocumentQuery {
     pub sort: Option<DocumentSort>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DocumentRefineMessage {
     pub action: LiveDocRefineAction,
     pub after: String,
@@ -9210,7 +10254,12 @@ impl DocumentRefineMessage {
         Self::default()
     }
 }
+
+impl Command for DocumentRefineMessage {
+    const CMD: &'static str = "document_refine";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DocumentRefineResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub alternatives: Option<Vec<String>>,
@@ -9240,17 +10289,20 @@ impl DocumentRefineResultMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DocumentRevision {
     pub id: String,
     pub rev: i64,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DocumentSort {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub desc: Option<bool>,
     pub field: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct Draft {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub annotations: Option<AnnotationsDraft>,
@@ -9264,17 +10316,20 @@ pub struct Draft {
     pub owner: DraftOwner,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DraftFile {
     pub attachment: Attachment,
     pub ready: bool,
 }
 pub type DraftKind = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DraftOwner {
     pub id: String,
     pub kind: DraftKind,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DraftSaveMessage {
     pub cmd: String,
     pub draft: Draft,
@@ -9297,7 +10352,12 @@ impl DraftSaveMessage {
         Self::default()
     }
 }
+
+impl Command for DraftSaveMessage {
+    const CMD: &'static str = "draft_save";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DraftSaveResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -9329,6 +10389,7 @@ impl DraftSaveResultMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DraftUpdatedMessage {
     pub draft: Draft,
     pub event: String,
@@ -9352,6 +10413,7 @@ impl DraftUpdatedMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DraftsUpdatedMessage {
     #[serde(deserialize_with = "null_as_default")]
     pub drafts: Vec<Draft>,
@@ -9376,6 +10438,7 @@ impl DraftsUpdatedMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct DropOutpostCopyMessage {
     pub cmd: String,
 }
@@ -9394,7 +10457,12 @@ impl DropOutpostCopyMessage {
         Self::default()
     }
 }
+
+impl Command for DropOutpostCopyMessage {
+    const CMD: &'static str = "drop_outpost_copy";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct EvidenceExcerpt {
     pub author: String,
     pub quote: String,
@@ -9403,6 +10471,7 @@ pub struct EvidenceExcerpt {
     pub turn_id: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct FetchPRDetailsMessage {
     pub cmd: String,
     pub id: String,
@@ -9423,7 +10492,12 @@ impl FetchPRDetailsMessage {
         Self::default()
     }
 }
+
+impl Command for FetchPRDetailsMessage {
+    const CMD: &'static str = "fetch_pr_details";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct FetchPRDetailsResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -9451,6 +10525,7 @@ impl FetchPRDetailsResultMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct FileActivity {
     pub count: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -9462,6 +10537,7 @@ pub struct FileActivity {
     pub source: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct FileAddress {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ask_picture: Option<AskPictureAddress>,
@@ -9477,6 +10553,7 @@ pub struct FileAddress {
     pub seed_file: Option<SeedFileAddress>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct FileBringMessage {
     pub address: FileAddress,
     pub cmd: String,
@@ -9502,7 +10579,12 @@ impl FileBringMessage {
         Self::default()
     }
 }
+
+impl Command for FileBringMessage {
+    const CMD: &'static str = "file_bring";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct FileBringProgressMessage {
     pub bytes: i64,
     pub event: String,
@@ -9528,6 +10610,7 @@ impl FileBringProgressMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct FileBringResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -9557,6 +10640,7 @@ impl FileBringResultMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct FileOpenMessage {
     pub address: FileAddress,
     pub cmd: String,
@@ -9582,7 +10666,12 @@ impl FileOpenMessage {
         Self::default()
     }
 }
+
+impl Command for FileOpenMessage {
+    const CMD: &'static str = "file_open";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct FileOpenResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -9612,6 +10701,7 @@ impl FileOpenResultMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct FileOwner {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ask_id: Option<String>,
@@ -9619,6 +10709,7 @@ pub struct FileOwner {
     pub session_id: Option<SessionID>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct FilesEditedMessage {
     pub cmd: String,
     pub id: TerminalID,
@@ -9642,7 +10733,12 @@ impl FilesEditedMessage {
         Self::default()
     }
 }
+
+impl Command for FilesEditedMessage {
+    const CMD: &'static str = "files_edited";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct FilesLinkedMessage {
     pub cmd: String,
     #[serde(deserialize_with = "null_as_default")]
@@ -9666,7 +10762,12 @@ impl FilesLinkedMessage {
         Self::default()
     }
 }
+
+impl Command for FilesLinkedMessage {
+    const CMD: &'static str = "files_linked";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct FindMissingFilesMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -9691,7 +10792,12 @@ impl FindMissingFilesMessage {
         Self::default()
     }
 }
+
+impl Command for FindMissingFilesMessage {
+    const CMD: &'static str = "find_missing_files";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ForgetAnalyticsInstallMessage {
     pub cmd: String,
     pub request_id: String,
@@ -9712,7 +10818,12 @@ impl ForgetAnalyticsInstallMessage {
         Self::default()
     }
 }
+
+impl Command for ForgetAnalyticsInstallMessage {
+    const CMD: &'static str = "forget_analytics_install";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ForgetAnalyticsInstallResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -9739,6 +10850,7 @@ impl ForgetAnalyticsInstallResultMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ForkOfferDismissMessage {
     pub cmd: String,
     pub session_id: SessionID,
@@ -9759,7 +10871,12 @@ impl ForkOfferDismissMessage {
         Self::default()
     }
 }
+
+impl Command for ForkOfferDismissMessage {
+    const CMD: &'static str = "fork_offer_dismiss";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ForkOfferOpenMessage {
     pub cmd: String,
     pub request_id: String,
@@ -9782,7 +10899,12 @@ impl ForkOfferOpenMessage {
         Self::default()
     }
 }
+
+impl Command for ForkOfferOpenMessage {
+    const CMD: &'static str = "fork_offer_open";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ForwardAnalyticsMessage {
     pub build: AnalyticsBuild,
     pub cmd: String,
@@ -9808,7 +10930,12 @@ impl ForwardAnalyticsMessage {
         Self::default()
     }
 }
+
+impl Command for ForwardAnalyticsMessage {
+    const CMD: &'static str = "forward_analytics";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct FrameTimes {
     pub max: f64,
     pub p50: f64,
@@ -9816,6 +10943,7 @@ pub struct FrameTimes {
     pub p99: f64,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct FsChangedMessage {
     pub event: String,
     pub origin: String,
@@ -9842,6 +10970,7 @@ impl FsChangedMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct FsEntry {
     pub is_dir: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -9851,6 +10980,7 @@ pub struct FsEntry {
     pub size: i64,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct FsExistsManyMessage {
     pub cmd: String,
     #[serde(deserialize_with = "null_as_default")]
@@ -9878,7 +11008,12 @@ impl FsExistsManyMessage {
         Self::default()
     }
 }
+
+impl Command for FsExistsManyMessage {
+    const CMD: &'static str = "fs_exists_many";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct FsExistsManyResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -9908,6 +11043,7 @@ impl FsExistsManyResultMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct FsExistsMessage {
     pub cmd: String,
     pub path: String,
@@ -9934,12 +11070,18 @@ impl FsExistsMessage {
         Self::default()
     }
 }
+
+impl Command for FsExistsMessage {
+    const CMD: &'static str = "fs_exists";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct FsExistsResult {
     pub exists: bool,
     pub path: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct FsExistsResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -9969,6 +11111,7 @@ impl FsExistsResultMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct FsIndexMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -9996,7 +11139,12 @@ impl FsIndexMessage {
         Self::default()
     }
 }
+
+impl Command for FsIndexMessage {
+    const CMD: &'static str = "fs_index";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct FsIndexResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -10030,6 +11178,7 @@ impl FsIndexResultMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct FsListMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -10057,7 +11206,12 @@ impl FsListMessage {
         Self::default()
     }
 }
+
+impl Command for FsListMessage {
+    const CMD: &'static str = "fs_list";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct FsListResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub entries: Option<Vec<FsEntry>>,
@@ -10087,6 +11241,7 @@ impl FsListResultMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct FsReadMessage {
     pub cmd: String,
     pub path: String,
@@ -10113,13 +11268,19 @@ impl FsReadMessage {
         Self::default()
     }
 }
+
+impl Command for FsReadMessage {
+    const CMD: &'static str = "fs_read";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct FsReadResult {
     pub content: String,
     pub hash: String,
     pub path: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct FsReadResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -10149,6 +11310,7 @@ impl FsReadResultMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct FsUnwatchMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -10176,7 +11338,12 @@ impl FsUnwatchMessage {
         Self::default()
     }
 }
+
+impl Command for FsUnwatchMessage {
+    const CMD: &'static str = "fs_unwatch";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct FsUnwatchResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -10206,6 +11373,7 @@ impl FsUnwatchResultMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct FsWatchMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -10233,7 +11401,12 @@ impl FsWatchMessage {
         Self::default()
     }
 }
+
+impl Command for FsWatchMessage {
+    const CMD: &'static str = "fs_watch";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct FsWatchResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -10263,6 +11436,7 @@ impl FsWatchResultMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct FsWriteMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub base_hash: Option<String>,
@@ -10297,7 +11471,12 @@ impl FsWriteMessage {
         Self::default()
     }
 }
+
+impl Command for FsWriteMessage {
+    const CMD: &'static str = "fs_write";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct FsWriteResult {
     pub conflict: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -10307,6 +11486,7 @@ pub struct FsWriteResult {
     pub path: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct FsWriteResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -10336,6 +11516,7 @@ impl FsWriteResultMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct GardenBed {
     pub created_at: String,
     pub id: String,
@@ -10349,12 +11530,14 @@ pub struct GardenBed {
     pub updated_at: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct GardenBedClosedTally {
     pub bed_id: String,
     pub harvested: i64,
     pub withered: i64,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct GardenBedDeleteMessage {
     pub cmd: String,
     pub id: String,
@@ -10377,7 +11560,12 @@ impl GardenBedDeleteMessage {
         Self::default()
     }
 }
+
+impl Command for GardenBedDeleteMessage {
+    const CMD: &'static str = "garden_bed_delete";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct GardenBedDeleteResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -10407,6 +11595,7 @@ impl GardenBedDeleteResultMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct GardenBedSaveMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -10438,7 +11627,12 @@ impl GardenBedSaveMessage {
         Self::default()
     }
 }
+
+impl Command for GardenBedSaveMessage {
+    const CMD: &'static str = "garden_bed_save";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct GardenBedSaveResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bed: Option<GardenBed>,
@@ -10468,6 +11662,7 @@ impl GardenBedSaveResultMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct GardenBedsUpdatedMessage {
     #[serde(deserialize_with = "null_as_default")]
     pub beds: Vec<GardenBed>,
@@ -10492,6 +11687,7 @@ impl GardenBedsUpdatedMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct GardenClosedCounts {
     pub all: GardenClosedTally,
     pub automations: GardenClosedTally,
@@ -10500,11 +11696,13 @@ pub struct GardenClosedCounts {
     pub unassigned: GardenClosedTally,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct GardenClosedTally {
     pub harvested: i64,
     pub withered: i64,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct GardenSearchHit {
     pub id_hit: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -10519,6 +11717,7 @@ pub struct GardenSearchHit {
     pub r#where: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct GardenSearchMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bed_scope: Option<String>,
@@ -10566,12 +11765,18 @@ impl GardenSearchMessage {
         Self::default()
     }
 }
+
+impl Command for GardenSearchMessage {
+    const CMD: &'static str = "garden_search";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct GardenSearchRange {
     pub end: i64,
     pub start: i64,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct GardenSearchResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -10612,6 +11817,7 @@ impl GardenSearchResultMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct GardenSeedsChangedMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub closed_counts: Option<GardenClosedCounts>,
@@ -10644,6 +11850,7 @@ impl GardenSeedsChangedMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct GardenSeedsLookupMessage {
     pub cmd: String,
     #[serde(deserialize_with = "null_as_default")]
@@ -10670,7 +11877,12 @@ impl GardenSeedsLookupMessage {
         Self::default()
     }
 }
+
+impl Command for GardenSeedsLookupMessage {
+    const CMD: &'static str = "garden_seeds_lookup";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct GardenSeedsLookupResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -10700,6 +11912,7 @@ impl GardenSeedsLookupResultMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct GardenSeedsPageMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bed: Option<String>,
@@ -10744,7 +11957,12 @@ impl GardenSeedsPageMessage {
         Self::default()
     }
 }
+
+impl Command for GardenSeedsPageMessage {
+    const CMD: &'static str = "garden_seeds_page";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct GardenSeedsPageResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -10783,6 +12001,7 @@ impl GardenSeedsPageResultMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct GardenSeedsUpdatedMessage {
     #[serde(deserialize_with = "null_as_default")]
     pub beds: Vec<GardenBed>,
@@ -10815,6 +12034,7 @@ impl GardenSeedsUpdatedMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct GetAnalyticsStatusMessage {
     pub cmd: String,
     pub request_id: String,
@@ -10835,7 +12055,12 @@ impl GetAnalyticsStatusMessage {
         Self::default()
     }
 }
+
+impl Command for GetAnalyticsStatusMessage {
+    const CMD: &'static str = "get_analytics_status";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct GetAnalyticsStatusResultMessage {
     pub bytes: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -10879,6 +12104,7 @@ impl GetAnalyticsStatusResultMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct GetCommandUsageMessage {
     pub cmd: String,
     pub profile_id: String,
@@ -10901,7 +12127,12 @@ impl GetCommandUsageMessage {
         Self::default()
     }
 }
+
+impl Command for GetCommandUsageMessage {
+    const CMD: &'static str = "get_command_usage";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct GetCommandUsageResultMessage {
     #[serde(deserialize_with = "null_as_default")]
     pub entries: Vec<CommandUsage>,
@@ -10933,6 +12164,7 @@ impl GetCommandUsageResultMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct GetKittyImageMessage {
     pub cmd: String,
     pub id: TerminalID,
@@ -10955,7 +12187,12 @@ impl GetKittyImageMessage {
         Self::default()
     }
 }
+
+impl Command for GetKittyImageMessage {
+    const CMD: &'static str = "get_kitty_image";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct GetRecentLocationsMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -10983,7 +12220,12 @@ impl GetRecentLocationsMessage {
         Self::default()
     }
 }
+
+impl Command for GetRecentLocationsMessage {
+    const CMD: &'static str = "get_recent_locations";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct GetRepoInfoMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -11010,7 +12252,12 @@ impl GetRepoInfoMessage {
         Self::default()
     }
 }
+
+impl Command for GetRepoInfoMessage {
+    const CMD: &'static str = "get_repo_info";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct GetRepoInfoResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -11041,6 +12288,7 @@ impl GetRepoInfoResultMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct GetScreenSnapshotMessage {
     pub cmd: String,
     pub id: TerminalID,
@@ -11061,7 +12309,12 @@ impl GetScreenSnapshotMessage {
         Self::default()
     }
 }
+
+impl Command for GetScreenSnapshotMessage {
+    const CMD: &'static str = "get_screen_snapshot";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct GetScreenSnapshotResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cols: Option<i64>,
@@ -11109,6 +12362,7 @@ impl GetScreenSnapshotResultMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct GetSettingsMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub all: Option<bool>,
@@ -11145,8 +12399,13 @@ impl GetSettingsMessage {
         Self::default()
     }
 }
+
+impl Command for GetSettingsMessage {
+    const CMD: &'static str = "get_settings";
+}
 pub type GitFailure = String;
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct GitHubHostsUpdatedMessage {
     pub event: String,
     #[serde(deserialize_with = "null_as_default")]
@@ -11172,6 +12431,7 @@ impl GitHubHostsUpdatedMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct GitOperation {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub duration_ms: Option<i64>,
@@ -11191,6 +12451,7 @@ pub struct GitOperation {
     pub status: GitOperationStatus,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct GitOperationFinishedMessage {
     pub event: String,
     pub operation: GitOperation,
@@ -11213,6 +12474,7 @@ impl GitOperationFinishedMessage {
 }
 pub type GitOperationKind = String;
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct GitOperationStartedMessage {
     pub event: String,
     pub operation: GitOperation,
@@ -11235,6 +12497,7 @@ impl GitOperationStartedMessage {
 }
 pub type GitOperationStatus = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct Harness {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chat: Option<HarnessAdapter>,
@@ -11248,6 +12511,7 @@ pub struct Harness {
     pub terminal: Option<HarnessAdapter>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct HarnessAdapter {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub activity_effort: Option<String>,
@@ -11256,6 +12520,7 @@ pub struct HarnessAdapter {
     pub options: HarnessOptions,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct HarnessCatalogMessage {
     pub event: String,
     #[serde(deserialize_with = "null_as_default")]
@@ -11279,11 +12544,13 @@ impl HarnessCatalogMessage {
 }
 pub type HarnessInstallation = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct HarnessLogo {
     pub body: String,
     pub view: f64,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct HarnessLogoMessage {
     pub cmd: String,
     pub hash: String,
@@ -11306,7 +12573,12 @@ impl HarnessLogoMessage {
         Self::default()
     }
 }
+
+impl Command for HarnessLogoMessage {
+    const CMD: &'static str = "harness_logo";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct HarnessLogoResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -11336,6 +12608,7 @@ impl HarnessLogoResultMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct HarnessModel {
     pub access: ModelCapabilitySupport,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -11363,6 +12636,7 @@ pub struct HarnessModel {
     pub tier_source: ModelTierSource,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct HarnessModelsChangedMessage {
     pub event: String,
     pub harness: String,
@@ -11386,6 +12660,7 @@ impl HarnessModelsChangedMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct HarnessModelsMessage {
     pub cmd: String,
     pub harness: String,
@@ -11416,7 +12691,12 @@ impl HarnessModelsMessage {
         Self::default()
     }
 }
+
+impl Command for HarnessModelsMessage {
+    const CMD: &'static str = "harness_models";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct HarnessModelsResultMessage {
     pub detail: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -11450,6 +12730,7 @@ impl HarnessModelsResultMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct HarnessOptions {
     pub activity: bool,
     pub advisor: bool,
@@ -11469,6 +12750,7 @@ pub struct HarnessOptions {
     pub yolo: bool,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct HarnessProvider {
     pub id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -11477,6 +12759,7 @@ pub struct HarnessProvider {
 }
 pub type HeatState = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct HomeDial {
     pub destination: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -11484,6 +12767,7 @@ pub struct HomeDial {
     pub state: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct HomeDialStatusMessage {
     pub cmd: String,
 }
@@ -11502,7 +12786,12 @@ impl HomeDialStatusMessage {
         Self::default()
     }
 }
+
+impl Command for HomeDialStatusMessage {
+    const CMD: &'static str = "home_dial_status";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct HomeFixMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -11526,7 +12815,12 @@ impl HomeFixMessage {
         Self::default()
     }
 }
+
+impl Command for HomeFixMessage {
+    const CMD: &'static str = "home_fix";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct HomeFixResult {
     pub open: bool,
     pub seed: String,
@@ -11536,6 +12830,7 @@ pub struct HomeFixResult {
     pub tender: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct HomeFixResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -11565,6 +12860,7 @@ impl HomeFixResultMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct HomeMove {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agents: Option<Vec<HomeMoveAgent>>,
@@ -11589,6 +12885,7 @@ pub struct HomeMove {
     pub waits_for_target: Option<bool>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct HomeMoveAgent {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chief: Option<bool>,
@@ -11602,6 +12899,7 @@ pub struct HomeMoveAgent {
 pub type HomeMoveAgentKind = String;
 pub type HomeMoveAgentState = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct HomeMoveCheck {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub detail: Option<String>,
@@ -11611,6 +12909,7 @@ pub struct HomeMoveCheck {
     pub ok: bool,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct HomeMoveMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub check: Option<bool>,
@@ -11640,7 +12939,12 @@ impl HomeMoveMessage {
         Self::default()
     }
 }
+
+impl Command for HomeMoveMessage {
+    const CMD: &'static str = "home_move";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct HomeMoveProgress {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bytes: Option<i64>,
@@ -11652,6 +12956,7 @@ pub struct HomeMoveProgress {
     pub waiting: Option<Vec<HomeMoveAgent>>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct HomeMoveProgressMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bytes: Option<i64>,
@@ -11686,6 +12991,7 @@ impl HomeMoveProgressMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct HomeMoveResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -11715,6 +13021,7 @@ impl HomeMoveResultMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct HomeMoveRollbackMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -11736,7 +13043,12 @@ impl HomeMoveRollbackMessage {
         Self::default()
     }
 }
+
+impl Command for HomeMoveRollbackMessage {
+    const CMD: &'static str = "home_move_rollback";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct HomeMoveStatusMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -11761,7 +13073,12 @@ impl HomeMoveStatusMessage {
         Self::default()
     }
 }
+
+impl Command for HomeMoveStatusMessage {
+    const CMD: &'static str = "home_move_status";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct HomePath {
     pub effect: String,
     pub field: String,
@@ -11777,6 +13094,7 @@ pub struct HomePath {
     pub to: Option<String>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct HomePathSetMessage {
     pub cmd: String,
     pub field: String,
@@ -11805,7 +13123,12 @@ impl HomePathSetMessage {
         Self::default()
     }
 }
+
+impl Command for HomePathSetMessage {
+    const CMD: &'static str = "home_path_set";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct HomePathSetResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -11832,6 +13155,7 @@ impl HomePathSetResultMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct HomePathsMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -11853,7 +13177,12 @@ impl HomePathsMessage {
         Self::default()
     }
 }
+
+impl Command for HomePathsMessage {
+    const CMD: &'static str = "home_paths";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct HomePathsResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fix_seed: Option<String>,
@@ -11861,6 +13190,7 @@ pub struct HomePathsResult {
     pub paths: Vec<HomePath>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct HomePathsResultMessage {
     pub event: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -11889,6 +13219,7 @@ impl HomePathsResultMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct HomeUnreachableMessage {
     pub event: String,
     pub home: String,
@@ -11918,6 +13249,7 @@ impl HomeUnreachableMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct HomeUpdateNoticeMessage {
     pub cmd: String,
     pub host: String,
@@ -11942,7 +13274,12 @@ impl HomeUpdateNoticeMessage {
         Self::default()
     }
 }
+
+impl Command for HomeUpdateNoticeMessage {
+    const CMD: &'static str = "home_update_notice";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct HookCompactionMessage {
     pub active: bool,
     pub cmd: String,
@@ -11968,7 +13305,12 @@ impl HookCompactionMessage {
         Self::default()
     }
 }
+
+impl Command for HookCompactionMessage {
+    const CMD: &'static str = "hook_compaction";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct HookNotificationMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -11994,7 +13336,12 @@ impl HookNotificationMessage {
         Self::default()
     }
 }
+
+impl Command for HookNotificationMessage {
+    const CMD: &'static str = "hook_notification";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct HookStopFailureMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -12020,9 +13367,14 @@ impl HookStopFailureMessage {
         Self::default()
     }
 }
+
+impl Command for HookStopFailureMessage {
+    const CMD: &'static str = "hook_stop_failure";
+}
 pub type HookTurn = String;
 pub type InboxRingOutcome = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct InboxRingRecord {
     pub address: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -12046,6 +13398,7 @@ pub struct InboxRingRecord {
     pub typed: Option<Vec<String>>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct InboxRingSettleMessage {
     pub cmd: String,
     pub delivery_id: String,
@@ -12073,7 +13426,12 @@ impl InboxRingSettleMessage {
         Self::default()
     }
 }
+
+impl Command for InboxRingSettleMessage {
+    const CMD: &'static str = "inbox_ring_settle";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct InitialStateMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub asks: Option<Vec<Ask>>,
@@ -12183,6 +13541,7 @@ impl InitialStateMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct InjectTestPRMessage {
     pub cmd: String,
     pub pr: PR,
@@ -12203,7 +13562,12 @@ impl InjectTestPRMessage {
         Self::default()
     }
 }
+
+impl Command for InjectTestPRMessage {
+    const CMD: &'static str = "inject_test_pr";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct InjectTestSessionMessage {
     pub cmd: String,
     pub session: Session,
@@ -12227,7 +13591,12 @@ impl InjectTestSessionMessage {
         Self::default()
     }
 }
+
+impl Command for InjectTestSessionMessage {
+    const CMD: &'static str = "inject_test_session";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct InspectCallerPathsMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -12266,7 +13635,12 @@ impl InspectCallerPathsMessage {
         Self::default()
     }
 }
+
+impl Command for InspectCallerPathsMessage {
+    const CMD: &'static str = "inspect_caller_paths";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct InspectPathMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -12296,7 +13670,12 @@ impl InspectPathMessage {
         Self::default()
     }
 }
+
+impl Command for InspectPathMessage {
+    const CMD: &'static str = "inspect_path";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct InspectPathResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -12330,6 +13709,7 @@ impl InspectPathResultMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct InstallCodexUpdateMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub all: Option<bool>,
@@ -12359,7 +13739,12 @@ impl InstallCodexUpdateMessage {
         Self::default()
     }
 }
+
+impl Command for InstallCodexUpdateMessage {
+    const CMD: &'static str = "install_codex_update";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct InstallCodexUpdateResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -12392,6 +13777,7 @@ impl InstallCodexUpdateResultMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct InstallPluginMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -12415,7 +13801,12 @@ impl InstallPluginMessage {
         Self::default()
     }
 }
+
+impl Command for InstallPluginMessage {
+    const CMD: &'static str = "install_plugin";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct JoinHomeMessage {
     pub cmd: String,
     pub destination: String,
@@ -12439,12 +13830,18 @@ impl JoinHomeMessage {
         Self::default()
     }
 }
+
+impl Command for JoinHomeMessage {
+    const CMD: &'static str = "join_home";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct JournalAppendResult {
     pub hash: String,
     pub rel_path: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct KeptConversation {
     pub bytes: i64,
     pub copied_at: String,
@@ -12458,6 +13855,7 @@ pub struct KeptConversation {
     pub pinned_at: Option<String>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct KeptConversationCrewLetter {
     pub filename: String,
     pub member: String,
@@ -12465,6 +13863,7 @@ pub struct KeptConversationCrewLetter {
 }
 pub type KeptConversationDeletedBy = String;
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct KeptConversationForgetMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -12491,12 +13890,18 @@ impl KeptConversationForgetMessage {
         Self::default()
     }
 }
+
+impl Command for KeptConversationForgetMessage {
+    const CMD: &'static str = "kept_conversation_forget";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct KeptConversationForgetResult {
     #[serde(deserialize_with = "null_as_default")]
     pub unlinked_crew_letters: Vec<KeptConversationCrewLetter>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct KeptConversationForgetResultEvent {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -12527,6 +13932,7 @@ impl KeptConversationForgetResultEvent {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct KeptConversationKeepMessage {
     pub cmd: String,
     pub keep: bool,
@@ -12552,7 +13958,12 @@ impl KeptConversationKeepMessage {
         Self::default()
     }
 }
+
+impl Command for KeptConversationKeepMessage {
+    const CMD: &'static str = "kept_conversation_keep";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct KeptConversationKeepResultEvent {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -12580,6 +13991,7 @@ impl KeptConversationKeepResultEvent {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct KeptConversationListMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -12604,7 +14016,12 @@ impl KeptConversationListMessage {
         Self::default()
     }
 }
+
+impl Command for KeptConversationListMessage {
+    const CMD: &'static str = "kept_conversation_list";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct KeptConversationListResult {
     pub count: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -12615,6 +14032,7 @@ pub struct KeptConversationListResult {
     pub stored_bytes: i64,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct KeptConversationListResultEvent {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -12645,6 +14063,7 @@ impl KeptConversationListResultEvent {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct KeptConversationRow {
     pub agent: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -12665,12 +14084,14 @@ pub struct KeptConversationRow {
     pub title: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct KeptConversationSeed {
     pub id: String,
     pub slug: String,
     pub title: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct KeptConversationsChangedEvent {
     pub event: String,
 }
@@ -12690,6 +14111,7 @@ impl KeptConversationsChangedEvent {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct KillSessionMessage {
     pub cmd: String,
     pub id: SessionID,
@@ -12713,7 +14135,12 @@ impl KillSessionMessage {
         Self::default()
     }
 }
+
+impl Command for KillSessionMessage {
+    const CMD: &'static str = "kill_session";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct KittyImageResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub data_b64: Option<String>,
@@ -12757,6 +14184,7 @@ impl KittyImageResultMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct KittyPlacement {
     pub grid_cols: i64,
     pub grid_rows: i64,
@@ -12776,6 +14204,7 @@ pub struct KittyPlacement {
     pub z: i64,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct KittyPlacementsMessage {
     pub event: String,
     pub id: TerminalID,
@@ -12802,12 +14231,14 @@ impl KittyPlacementsMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct LaunchChoices {
     pub agent: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub yolo_mode: Option<bool>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct LaunchCommittedMessage {
     pub cmd: String,
     pub committed: bool,
@@ -12835,7 +14266,12 @@ impl LaunchCommittedMessage {
         Self::default()
     }
 }
+
+impl Command for LaunchCommittedMessage {
+    const CMD: &'static str = "launch_committed";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct LaunchDesktopGetMessage {
     pub cmd: String,
     pub item_id: String,
@@ -12860,7 +14296,12 @@ impl LaunchDesktopGetMessage {
         Self::default()
     }
 }
+
+impl Command for LaunchDesktopGetMessage {
+    const CMD: &'static str = "launch_desktop_get";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct LaunchDesktopItem {
     pub confirmed: bool,
     pub item_id: String,
@@ -12871,6 +14312,7 @@ pub struct LaunchDesktopItem {
 }
 pub type LaunchDesktopKind = String;
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct LaunchDesktopResultMessage {
     pub action: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -12908,6 +14350,7 @@ impl LaunchDesktopResultMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct LaunchDesktopSetMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -12947,7 +14390,12 @@ impl LaunchDesktopSetMessage {
         Self::default()
     }
 }
+
+impl Command for LaunchDesktopSetMessage {
+    const CMD: &'static str = "launch_desktop_set";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct LaunchDesktopSetting {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub desktop_id: Option<String>,
@@ -12957,6 +14405,7 @@ pub struct LaunchDesktopSetting {
     pub label: Option<String>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct LaunchStep {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -12971,6 +14420,7 @@ pub struct LaunchStep {
 pub type LaunchStepKind = String;
 pub type LaunchStepState = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct LaunchWorktree {
     pub branch: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -12984,6 +14434,7 @@ pub type LayoutDockEdge = String;
 pub type LayoutPaneKind = String;
 pub type LayoutSplitDirection = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct LeafMoved {
     pub from_desktop_id: String,
     pub from_leaf_id: String,
@@ -12991,6 +14442,7 @@ pub struct LeafMoved {
     pub to_leaf_id: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct LinkRenameMessage {
     pub cmd: String,
     pub label: String,
@@ -13013,7 +14465,12 @@ impl LinkRenameMessage {
         Self::default()
     }
 }
+
+impl Command for LinkRenameMessage {
+    const CMD: &'static str = "link_rename";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ListAnalyticsRecordsMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub before_id: Option<i64>,
@@ -13043,7 +14500,12 @@ impl ListAnalyticsRecordsMessage {
         Self::default()
     }
 }
+
+impl Command for ListAnalyticsRecordsMessage {
+    const CMD: &'static str = "list_analytics_records";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ListAnalyticsRecordsResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -13075,6 +14537,7 @@ impl ListAnalyticsRecordsResultMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ListPluginsMessage {
     pub cmd: String,
 }
@@ -13093,7 +14556,12 @@ impl ListPluginsMessage {
         Self::default()
     }
 }
+
+impl Command for ListPluginsMessage {
+    const CMD: &'static str = "list_plugins";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ListResult {
     #[serde(deserialize_with = "null_as_default")]
     pub profiles: Vec<Profile>,
@@ -13101,6 +14569,7 @@ pub struct ListResult {
     pub sessions: Vec<Session>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct LiveDocAuthor {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub harness: Option<String>,
@@ -13114,6 +14583,7 @@ pub struct LiveDocAuthor {
 }
 pub type LiveDocAuthorKind = String;
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct LiveDocCloseMessage {
     pub client: String,
     pub cmd: String,
@@ -13136,7 +14606,12 @@ impl LiveDocCloseMessage {
         Self::default()
     }
 }
+
+impl Command for LiveDocCloseMessage {
+    const CMD: &'static str = "live_doc_close";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct LiveDocCollab {
     pub active: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -13147,6 +14622,7 @@ pub struct LiveDocCollab {
     pub profile_id: Option<String>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct LiveDocEdit {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub activity: Option<String>,
@@ -13157,6 +14633,7 @@ pub struct LiveDocEdit {
     pub reviewed: Option<bool>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct LiveDocEntry {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub collab: Option<LiveDocCollab>,
@@ -13187,6 +14664,7 @@ pub struct LiveDocEntry {
 }
 pub type LiveDocEntryKind = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct LiveDocFragment {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub spans: Option<Vec<LiveDocSpan>>,
@@ -13195,6 +14673,7 @@ pub struct LiveDocFragment {
     pub tombstones: Option<Vec<LiveDocTombstone>>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct LiveDocOp {
     pub base: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -13204,6 +14683,7 @@ pub struct LiveDocOp {
     pub splices: Option<Vec<LiveDocSplice>>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct LiveDocOpMessage {
     pub client: String,
     pub cmd: String,
@@ -13228,7 +14708,12 @@ impl LiveDocOpMessage {
         Self::default()
     }
 }
+
+impl Command for LiveDocOpMessage {
+    const CMD: &'static str = "live_doc_op";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct LiveDocOpenMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -13261,7 +14746,12 @@ impl LiveDocOpenMessage {
         Self::default()
     }
 }
+
+impl Command for LiveDocOpenMessage {
+    const CMD: &'static str = "live_doc_open";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct LiveDocOpsMessage {
     pub client: String,
     pub doc: String,
@@ -13289,6 +14779,7 @@ impl LiveDocOpsMessage {
 }
 pub type LiveDocRefineAction = String;
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct LiveDocRefineMessage {
     pub action: LiveDocRefineAction,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -13324,7 +14815,12 @@ impl LiveDocRefineMessage {
         Self::default()
     }
 }
+
+impl Command for LiveDocRefineMessage {
+    const CMD: &'static str = "live_doc_refine";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct LiveDocRefusedMessage {
     pub client: String,
     pub doc: String,
@@ -13356,6 +14852,7 @@ impl LiveDocRefusedMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct LiveDocRevertMessage {
     pub client: String,
     pub cmd: String,
@@ -13380,7 +14877,12 @@ impl LiveDocRevertMessage {
         Self::default()
     }
 }
+
+impl Command for LiveDocRevertMessage {
+    const CMD: &'static str = "live_doc_revert";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct LiveDocReviewMessage {
     pub client: String,
     pub cmd: String,
@@ -13406,7 +14908,12 @@ impl LiveDocReviewMessage {
         Self::default()
     }
 }
+
+impl Command for LiveDocReviewMessage {
+    const CMD: &'static str = "live_doc_review";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct LiveDocSnapshotMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub client: Option<String>,
@@ -13455,12 +14962,14 @@ impl LiveDocSnapshotMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct LiveDocSpan {
     pub edit: String,
     pub end: i64,
     pub start: i64,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct LiveDocSplice {
     pub at: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -13469,6 +14978,7 @@ pub struct LiveDocSplice {
     pub ins: Option<String>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct LiveDocSuggestion {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub action: Option<LiveDocRefineAction>,
@@ -13491,6 +15001,7 @@ pub struct LiveDocSuggestion {
 }
 pub type LiveDocSuggestionAct = String;
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct LiveDocSuggestionMessage {
     pub act: LiveDocSuggestionAct,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -13523,9 +15034,14 @@ impl LiveDocSuggestionMessage {
         Self::default()
     }
 }
+
+impl Command for LiveDocSuggestionMessage {
+    const CMD: &'static str = "live_doc_suggestion";
+}
 pub type LiveDocSuggestionMode = String;
 pub type LiveDocSuggestionState = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct LiveDocThread {
     pub end: i64,
     pub id: String,
@@ -13540,6 +15056,7 @@ pub struct LiveDocThread {
     pub start: i64,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct LiveDocThreadMessage {
     pub author: LiveDocAuthor,
     pub created_at: String,
@@ -13549,12 +15066,14 @@ pub struct LiveDocThreadMessage {
     pub text: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct LiveDocTombstone {
     pub at: i64,
     pub edit: String,
     pub removed: LiveDocFragment,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct LiveDocument {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub collab: Option<LiveDocCollab>,
@@ -13571,11 +15090,13 @@ pub struct LiveDocument {
     pub tombstones: Option<Vec<LiveDocTombstone>>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct MachineAgents {
     pub live: i64,
     pub working: i64,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct MachineCapacity {
     pub arch: String,
     pub cores: i64,
@@ -13583,12 +15104,14 @@ pub struct MachineCapacity {
     pub os: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct MachineClones {
     pub count: i64,
     pub slow: bool,
     pub took_ms: i64,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct MachineDisk {
     pub free: i64,
     pub path: String,
@@ -13597,6 +15120,7 @@ pub struct MachineDisk {
 pub type MachineHealth = String;
 pub type MachineMemoryLevel = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct MachinePressure {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cpu: Option<f64>,
@@ -13608,6 +15132,7 @@ pub struct MachinePressure {
     pub memory_level: Option<MachineMemoryLevel>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct MachineProcess {
     pub command: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -13620,6 +15145,7 @@ pub struct MachineProcess {
     pub user: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct MachineProcessGroup {
     pub count: i64,
     pub cpu_cores: f64,
@@ -13630,6 +15156,7 @@ pub struct MachineProcessGroup {
     pub processes: Vec<MachineProcess>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct MachineProcessOwner {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id: Option<String>,
@@ -13639,6 +15166,7 @@ pub struct MachineProcessOwner {
 pub type MachineProcessOwnerKind = String;
 pub type MachineProcessSort = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct MachineProcesses {
     pub cpu_window_ms: i64,
     #[serde(deserialize_with = "null_as_default")]
@@ -13646,6 +15174,7 @@ pub struct MachineProcesses {
     pub total: i64,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct MachineProcessesMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -13676,7 +15205,12 @@ impl MachineProcessesMessage {
         Self::default()
     }
 }
+
+impl Command for MachineProcessesMessage {
+    const CMD: &'static str = "machine_processes";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct MachineProcessesResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -13707,6 +15241,7 @@ impl MachineProcessesResultMessage {
 }
 pub type MachineReach = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct MachineReading {
     pub agents: MachineAgents,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -13724,6 +15259,7 @@ pub struct MachineReading {
 }
 pub type MachineSignal = String;
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct MachineSignalMessage {
     pub cmd: String,
     pub host: String,
@@ -13753,7 +15289,12 @@ impl MachineSignalMessage {
         Self::default()
     }
 }
+
+impl Command for MachineSignalMessage {
+    const CMD: &'static str = "machine_signal";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct MachineSignalResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -13780,6 +15321,7 @@ impl MachineSignalResultMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct MachineVitals {
     pub capacity: MachineCapacity,
     pub cpu_busy_cores: f64,
@@ -13791,6 +15333,7 @@ pub struct MachineVitals {
     pub pressure: MachinePressure,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct MachineVitalsMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub at_once: Option<bool>,
@@ -13814,7 +15357,12 @@ impl MachineVitalsMessage {
         Self::default()
     }
 }
+
+impl Command for MachineVitalsMessage {
+    const CMD: &'static str = "machine_vitals";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct MachinesReadMessage {
     pub cmd: String,
     pub request_id: String,
@@ -13835,7 +15383,12 @@ impl MachinesReadMessage {
         Self::default()
     }
 }
+
+impl Command for MachinesReadMessage {
+    const CMD: &'static str = "machines_read";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct MachinesReadResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -13865,11 +15418,13 @@ impl MachinesReadResultMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct MachinesResult {
     #[serde(deserialize_with = "null_as_default")]
     pub machines: Vec<MachineReading>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct MarkdownAnnotation {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub anchor: Option<MarkdownAnnotationAnchor>,
@@ -13896,6 +15451,7 @@ pub struct MarkdownAnnotation {
     pub r#type: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct MarkdownAnnotationAnchor {
     pub block_id: String,
     pub content_hash: String,
@@ -13914,6 +15470,7 @@ pub struct MarkdownAnnotationAnchor {
     pub suffix: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct MarkdownAnnotationsGetMessage {
     pub cmd: String,
     pub document_uri: String,
@@ -13947,7 +15504,12 @@ impl MarkdownAnnotationsGetMessage {
         Self::default()
     }
 }
+
+impl Command for MarkdownAnnotationsGetMessage {
+    const CMD: &'static str = "markdown_annotations_get";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct MarkdownAnnotationsGetResultMessage {
     #[serde(deserialize_with = "null_as_default")]
     pub annotations: Vec<MarkdownAnnotation>,
@@ -13992,6 +15554,7 @@ impl MarkdownAnnotationsGetResultMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct MarkdownAnnotationsSaveMessage {
     pub cmd: String,
     pub document_uri: String,
@@ -14031,7 +15594,12 @@ impl MarkdownAnnotationsSaveMessage {
         Self::default()
     }
 }
+
+impl Command for MarkdownAnnotationsSaveMessage {
+    const CMD: &'static str = "markdown_annotations_save";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct MarkdownAnnotationsSaveResultMessage {
     #[serde(deserialize_with = "null_as_default")]
     pub annotations: Vec<MarkdownAnnotation>,
@@ -14076,6 +15644,7 @@ impl MarkdownAnnotationsSaveResultMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct MarkdownAnnotationsSubmitMessage {
     pub cmd: String,
     pub document_uri: String,
@@ -14124,7 +15693,12 @@ impl MarkdownAnnotationsSubmitMessage {
         Self::default()
     }
 }
+
+impl Command for MarkdownAnnotationsSubmitMessage {
+    const CMD: &'static str = "markdown_annotations_submit";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct MarkdownAnnotationsSubmitResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub annotations: Option<Vec<MarkdownAnnotation>>,
@@ -14178,6 +15752,7 @@ impl MarkdownAnnotationsSubmitResultMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct MergePRMessage {
     pub cmd: String,
     pub id: String,
@@ -14200,12 +15775,18 @@ impl MergePRMessage {
         Self::default()
     }
 }
+
+impl Command for MergePRMessage {
+    const CMD: &'static str = "merge_pr";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct MissingFiles {
     #[serde(deserialize_with = "null_as_default")]
     pub missing: Vec<String>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ModelCall {
     pub at: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -14228,6 +15809,7 @@ pub struct ModelCall {
     pub usd_source: ModelCallUsdSource,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ModelCallLogMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -14258,8 +15840,13 @@ impl ModelCallLogMessage {
         Self::default()
     }
 }
+
+impl Command for ModelCallLogMessage {
+    const CMD: &'static str = "model_call_log";
+}
 pub type ModelCallOutcome = String;
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ModelCallReportMessage {
     pub call: ModelCall,
     pub cmd: String,
@@ -14284,9 +15871,14 @@ impl ModelCallReportMessage {
         Self::default()
     }
 }
+
+impl Command for ModelCallReportMessage {
+    const CMD: &'static str = "model_call_report";
+}
 pub type ModelCallUsdSource = String;
 pub type ModelCapabilitySupport = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ModelCosts {
     pub days: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -14295,6 +15887,7 @@ pub struct ModelCosts {
     pub tasks: Vec<TaskCost>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ModelCostsMessage {
     pub cmd: String,
     pub days: i64,
@@ -14321,7 +15914,12 @@ impl ModelCostsMessage {
         Self::default()
     }
 }
+
+impl Command for ModelCostsMessage {
+    const CMD: &'static str = "model_costs";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ModelCostsResultEvent {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -14356,6 +15954,7 @@ pub type ModelTierSource = String;
 pub type ModuleAt = String;
 pub type ModuleCaller = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ModuleCommand {
     #[serde(deserialize_with = "null_as_default")]
     pub allow: Vec<ModuleCaller>,
@@ -14372,6 +15971,7 @@ pub struct ModuleCommand {
 }
 pub type ModuleCommandOutcome = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ModuleCommandRunResult {
     pub command: String,
     pub module: String,
@@ -14383,6 +15983,7 @@ pub struct ModuleCommandRunResult {
     pub run_id: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ModuleData {
     #[serde(deserialize_with = "null_as_default")]
     pub allow: Vec<ModuleCaller>,
@@ -14392,6 +15993,7 @@ pub struct ModuleData {
     pub saved: bool,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ModuleDataChange {
     #[serde(deserialize_with = "null_as_default")]
     pub path: Vec<String>,
@@ -14399,6 +16001,7 @@ pub struct ModuleDataChange {
     pub value: Option<serde_json::Value>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ModuleDataChangeResult {
     pub changed: bool,
     pub module: String,
@@ -14406,6 +16009,7 @@ pub struct ModuleDataChangeResult {
     pub path: Vec<String>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ModuleDataChangedEvent {
     #[serde(deserialize_with = "null_as_default")]
     pub changes: Vec<ModuleDataChange>,
@@ -14433,6 +16037,7 @@ impl ModuleDataChangedEvent {
 }
 pub type ModuleDataIn = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ModuleDataResult {
     pub module: String,
     #[serde(deserialize_with = "null_as_default")]
@@ -14442,21 +16047,25 @@ pub struct ModuleDataResult {
 }
 pub type ModuleEffect = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ModuleFile {
     pub content: String,
     pub executable: bool,
     pub path: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ModuleFileAddress {
     pub module: String,
     pub path: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ModuleFilesResult {
     pub path: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ModuleFolderEvent {
     pub event: String,
     pub folder: String,
@@ -14485,6 +16094,7 @@ impl ModuleFolderEvent {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ModuleFolderRead {
     #[serde(deserialize_with = "null_as_default")]
     pub files: Vec<ModuleFile>,
@@ -14495,6 +16105,7 @@ pub struct ModuleFolderRead {
     pub refused: Option<ModuleFolderRefusal>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ModuleFolderReadMessage {
     pub cmd: String,
     pub folder: String,
@@ -14518,12 +16129,18 @@ impl ModuleFolderReadMessage {
         Self::default()
     }
 }
+
+impl Command for ModuleFolderReadMessage {
+    const CMD: &'static str = "module_folder_read";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ModuleFolderRefusal {
     pub code: String,
     pub message: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ModuleFolderWriteMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -14552,18 +16169,25 @@ impl ModuleFolderWriteMessage {
         Self::default()
     }
 }
+
+impl Command for ModuleFolderWriteMessage {
+    const CMD: &'static str = "module_folder_write";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ModuleFolderWritten {
     pub folder: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub refused: Option<ModuleFolderRefusal>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ModuleListResult {
     #[serde(deserialize_with = "null_as_default")]
     pub modules: Vec<ModuleListing>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ModuleListing {
     pub built_in: bool,
     pub changed: bool,
@@ -14582,6 +16206,7 @@ pub struct ModuleListing {
     pub versions: Vec<ModuleVersion>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ModuleLoaded {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub built_in: Option<bool>,
@@ -14602,12 +16227,14 @@ pub struct ModuleLoaded {
     pub version: i64,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ModuleLocalData {
     pub r#in: ModuleDataIn,
     pub name: String,
 }
 pub type ModuleMakerKind = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ModuleOpenResult {
     pub added: bool,
     pub desktop_id: String,
@@ -14615,12 +16242,14 @@ pub struct ModuleOpenResult {
     pub tile_id: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ModulePersonCommand {
     pub name: String,
     pub title: String,
 }
 pub type ModulePlace = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ModuleProblem {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub file: Option<String>,
@@ -14629,6 +16258,7 @@ pub struct ModuleProblem {
     pub text: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ModuleProgram {
     pub always: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -14641,6 +16271,7 @@ pub struct ModuleProgram {
     pub when: Option<ModuleProgramWhen>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ModuleProgramListing {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub every: Option<String>,
@@ -14664,6 +16295,7 @@ pub struct ModuleProgramListing {
     pub when: Option<ModuleProgramWhen>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ModuleProgramSetMessage {
     pub cmd: String,
     pub module: String,
@@ -14691,7 +16323,12 @@ impl ModuleProgramSetMessage {
         Self::default()
     }
 }
+
+impl Command for ModuleProgramSetMessage {
+    const CMD: &'static str = "module_program_set";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ModuleProgramSetResultEvent {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -14725,6 +16362,7 @@ pub type ModuleProgramState = String;
 pub type ModuleProgramStatus = String;
 pub type ModuleProgramWhen = String;
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ModuleProgramsEvent {
     pub event: String,
     pub module: String,
@@ -14751,22 +16389,26 @@ impl ModuleProgramsEvent {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ModuleProgramsResult {
     #[serde(deserialize_with = "null_as_default")]
     pub programs: Vec<ModuleProgramListing>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ModulePullResult {
     pub files: i64,
     pub folder: String,
     pub module: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ModulePulled {
     pub hash: String,
     pub module: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ModulePushResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kept: Option<i64>,
@@ -14780,10 +16422,12 @@ pub struct ModulePushResult {
     pub waiting: Vec<String>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ModuleRemoveResult {
     pub module: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ModuleRemovedEvent {
     pub event: String,
     pub module: String,
@@ -14807,17 +16451,20 @@ impl ModuleRemovedEvent {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ModuleResult {
     pub module: ModuleListing,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub opened: Option<ModuleOpenResult>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ModuleRunTile {
     pub desktop_id: String,
     pub tile_id: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ModuleScreen {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub at: Option<ModuleAt>,
@@ -14831,11 +16478,13 @@ pub struct ModuleScreen {
     pub title: Option<String>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ModuleScreenProgram {
     pub program: String,
     pub state: ModuleProgramStatus,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ModuleScreenReportMessage {
     pub cmd: String,
     pub desktop_id: String,
@@ -14875,7 +16524,12 @@ impl ModuleScreenReportMessage {
         Self::default()
     }
 }
+
+impl Command for ModuleScreenReportMessage {
+    const CMD: &'static str = "module_screen_report";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ModuleScreenShown {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub at: Option<ModuleAt>,
@@ -14894,6 +16548,7 @@ pub struct ModuleScreenShown {
     pub warnings: Vec<String>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ModuleShowResult {
     #[serde(deserialize_with = "null_as_default")]
     pub commands: Vec<ModuleCommand>,
@@ -14906,6 +16561,7 @@ pub struct ModuleShowResult {
     pub screens: Vec<ModuleScreenShown>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ModuleSource {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub built_in: Option<bool>,
@@ -14922,6 +16578,7 @@ pub struct ModuleSource {
     pub version: i64,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ModuleSourceEvent {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub built_in: Option<bool>,
@@ -14964,6 +16621,7 @@ impl ModuleSourceEvent {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ModuleSourcesEvent {
     pub event: String,
     #[serde(deserialize_with = "null_as_default")]
@@ -14988,6 +16646,7 @@ impl ModuleSourcesEvent {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ModuleUndoResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kept: Option<i64>,
@@ -14995,6 +16654,7 @@ pub struct ModuleUndoResult {
     pub ran: bool,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ModuleVersion {
     pub applied_at: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -15003,12 +16663,14 @@ pub struct ModuleVersion {
     pub version: i64,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ModuleVersionMaker {
     pub kind: ModuleMakerKind,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub session_id: Option<String>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct MonitorAssistantWindowMessage {
     pub cmd: String,
     pub session_id: SessionID,
@@ -15029,13 +16691,19 @@ impl MonitorAssistantWindowMessage {
         Self::default()
     }
 }
+
+impl Command for MonitorAssistantWindowMessage {
+    const CMD: &'static str = "monitor_assistant_window";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct MonitorAssistantWindowResult {
     pub available: bool,
     pub window: String,
 }
 pub type MonitorCommandKind = String;
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct MonitorCommandMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub action: Option<AgentTurnAction>,
@@ -15067,7 +16735,12 @@ impl MonitorCommandMessage {
         Self::default()
     }
 }
+
+impl Command for MonitorCommandMessage {
+    const CMD: &'static str = "monitor_command";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct MonitorCommandResult {
     pub applied: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -15076,6 +16749,7 @@ pub struct MonitorCommandResult {
     pub outcome: Option<AgentTurnOutcome>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct MonitorLastAssistantMessage {
     pub cmd: String,
     pub session_id: SessionID,
@@ -15096,7 +16770,12 @@ impl MonitorLastAssistantMessage {
         Self::default()
     }
 }
+
+impl Command for MonitorLastAssistantMessage {
+    const CMD: &'static str = "monitor_last_assistant";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct MonitorLastAssistantResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub first_line: Option<String>,
@@ -15104,6 +16783,7 @@ pub struct MonitorLastAssistantResult {
 }
 pub type MonitorReadErrorKind = String;
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct MonitorStateTraceMessage {
     pub cmd: String,
     pub session_id: SessionID,
@@ -15124,11 +16804,17 @@ impl MonitorStateTraceMessage {
         Self::default()
     }
 }
+
+impl Command for MonitorStateTraceMessage {
+    const CMD: &'static str = "monitor_state_trace";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct MonitorStateTraceResult {
     pub observations: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct MonitorTranscriptPageMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -15158,7 +16844,12 @@ impl MonitorTranscriptPageMessage {
         Self::default()
     }
 }
+
+impl Command for MonitorTranscriptPageMessage {
+    const CMD: &'static str = "monitor_transcript_page";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct MonitorTranscriptPageResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error_kind: Option<MonitorReadErrorKind>,
@@ -15166,6 +16857,7 @@ pub struct MonitorTranscriptPageResult {
     pub page: Option<String>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct MuteAuthorMessage {
     pub author: String,
     pub cmd: String,
@@ -15186,7 +16878,12 @@ impl MuteAuthorMessage {
         Self::default()
     }
 }
+
+impl Command for MuteAuthorMessage {
+    const CMD: &'static str = "mute_author";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct MutePRMessage {
     pub cmd: String,
     pub id: String,
@@ -15207,7 +16904,12 @@ impl MutePRMessage {
         Self::default()
     }
 }
+
+impl Command for MutePRMessage {
+    const CMD: &'static str = "mute_pr";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct MuteRepoMessage {
     pub cmd: String,
     pub repo: String,
@@ -15228,7 +16930,12 @@ impl MuteRepoMessage {
         Self::default()
     }
 }
+
+impl Command for MuteRepoMessage {
+    const CMD: &'static str = "mute_repo";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct NotebookBacklinksMessage {
     pub cmd: String,
     pub path: String,
@@ -15252,7 +16959,12 @@ impl NotebookBacklinksMessage {
         Self::default()
     }
 }
+
+impl Command for NotebookBacklinksMessage {
+    const CMD: &'static str = "notebook_backlinks";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct NotebookBacklinksResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub entries: Option<Vec<NotebookEntry>>,
@@ -15282,6 +16994,7 @@ impl NotebookBacklinksResultMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct NotebookEntry {
     pub path: String,
     pub size: i64,
@@ -15295,12 +17008,14 @@ pub struct NotebookEntry {
     pub updated: Option<String>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct NotebookFileAddress {
     pub path: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub root: Option<String>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct NotebookFoldersMessage {
     pub cmd: String,
     #[serde(deserialize_with = "null_as_default")]
@@ -15322,7 +17037,12 @@ impl NotebookFoldersMessage {
         Self::default()
     }
 }
+
+impl Command for NotebookFoldersMessage {
+    const CMD: &'static str = "notebook_folders";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct NotebookSyncFolder {
     pub epoch: String,
     pub id: String,
@@ -15332,6 +17052,7 @@ pub struct NotebookSyncFolder {
     pub profiles: Vec<String>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct NotebookSyncReportMessage {
     pub cmd: String,
     pub report: String,
@@ -15352,7 +17073,12 @@ impl NotebookSyncReportMessage {
         Self::default()
     }
 }
+
+impl Command for NotebookSyncReportMessage {
+    const CMD: &'static str = "notebook_sync_report";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct NotebookSyncVerdictMessage {
     pub cmd: String,
     pub notebook: OutpostNotebook,
@@ -15373,7 +17099,12 @@ impl NotebookSyncVerdictMessage {
         Self::default()
     }
 }
+
+impl Command for NotebookSyncVerdictMessage {
+    const CMD: &'static str = "notebook_sync_verdict";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct NoticeRun {
     pub ended_at: String,
     pub session_id: SessionID,
@@ -15385,6 +17116,7 @@ pub struct NoticeRun {
     pub usd: Option<f64>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct NoticeRunCost {
     pub agents: i64,
     pub cost_usd: f64,
@@ -15394,6 +17126,7 @@ pub struct NoticeRunCost {
     pub tokens_out: i64,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct NoticeRunReportMessage {
     pub cmd: String,
     pub id: String,
@@ -15418,7 +17151,12 @@ impl NoticeRunReportMessage {
         Self::default()
     }
 }
+
+impl Command for NoticeRunReportMessage {
+    const CMD: &'static str = "notice_run_report";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct Notification {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub actions: Option<Vec<NotificationAction>>,
@@ -15438,12 +17176,14 @@ pub struct Notification {
     pub trigger: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct NotificationAction {
     pub kind: String,
     pub label: String,
     pub target_id: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct NotificationListMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -15465,7 +17205,12 @@ impl NotificationListMessage {
         Self::default()
     }
 }
+
+impl Command for NotificationListMessage {
+    const CMD: &'static str = "notification_list";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct NotificationListResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub critical_title: Option<String>,
@@ -15502,6 +17247,7 @@ impl NotificationListResultMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct NotificationMarkReadMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -15526,7 +17272,12 @@ impl NotificationMarkReadMessage {
         Self::default()
     }
 }
+
+impl Command for NotificationMarkReadMessage {
+    const CMD: &'static str = "notification_mark_read";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct NotificationMarkReadResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -15556,6 +17307,7 @@ impl NotificationMarkReadResultMessage {
 }
 pub type NotificationSeverity = String;
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct NotificationsUpdatedMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub critical_title: Option<String>,
@@ -15584,6 +17336,7 @@ impl NotificationsUpdatedMessage {
 pub type OnboardingAction = String;
 pub type OnboardingPath = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct OnboardingResult {
     pub chief: String,
     pub configured: bool,
@@ -15591,6 +17344,7 @@ pub struct OnboardingResult {
     pub pending: Option<OnboardingPath>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct OpenMarkdownMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -15620,7 +17374,12 @@ impl OpenMarkdownMessage {
         Self::default()
     }
 }
+
+impl Command for OpenMarkdownMessage {
+    const CMD: &'static str = "open_markdown";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct OpenMarkdownResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub desktop_id: Option<String>,
@@ -15656,12 +17415,14 @@ impl OpenMarkdownResultMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct OpenResult {
     pub opened: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub problems: Option<Vec<ReviewProblem>>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct OpenSeedMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -15694,7 +17455,12 @@ impl OpenSeedMessage {
         Self::default()
     }
 }
+
+impl Command for OpenSeedMessage {
+    const CMD: &'static str = "open_seed";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct OpenSeedResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub desktop_id: Option<String>,
@@ -15730,6 +17496,7 @@ impl OpenSeedResultMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct OpenSentFilesMessage {
     pub cmd: String,
     #[serde(deserialize_with = "null_as_default")]
@@ -15757,7 +17524,12 @@ impl OpenSentFilesMessage {
         Self::default()
     }
 }
+
+impl Command for OpenSentFilesMessage {
+    const CMD: &'static str = "open_sent_files";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct OpenedFile {
     pub bytes: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -15775,6 +17547,7 @@ pub struct OpenedFile {
     pub version: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct OutpostInfo {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub build: Option<String>,
@@ -15810,6 +17583,7 @@ pub struct OutpostInfo {
     pub update: Option<OutpostUpdate>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct OutpostNotebook {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub conflicts: Option<i64>,
@@ -15827,6 +17601,7 @@ pub type OutpostNotebookState = String;
 pub type OutpostReach = String;
 pub type OutpostState = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct OutpostUpdate {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cause: Option<String>,
@@ -15836,6 +17611,7 @@ pub struct OutpostUpdate {
 }
 pub type OutpostUpdatePhase = String;
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct OutpostsUpdatedMessage {
     pub event: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -15864,11 +17640,13 @@ impl OutpostsUpdatedMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct OverseenAsk {
     pub ask: Ask,
     pub from: ActorView,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct PR {
     pub approved_by_me: bool,
     pub author: String,
@@ -15910,6 +17688,7 @@ pub struct PR {
     pub url: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct PRActionResultMessage {
     pub action: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -15939,6 +17718,7 @@ impl PRActionResultMessage {
 }
 pub type PRRole = String;
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct PRVisitedMessage {
     pub cmd: String,
     pub id: String,
@@ -15959,7 +17739,12 @@ impl PRVisitedMessage {
         Self::default()
     }
 }
+
+impl Command for PRVisitedMessage {
+    const CMD: &'static str = "pr_visited";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct PRsUpdatedMessage {
     pub event: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -15982,6 +17767,7 @@ impl PRsUpdatedMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct PairedSender {
     pub created_at: String,
     pub id: String,
@@ -15990,12 +17776,14 @@ pub struct PairedSender {
     pub name: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct PairedSenderToken {
     pub sender: PairedSender,
     pub token: String,
 }
 pub type PartyRef = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct PartyView {
     pub name: String,
     pub r#ref: PartyRef,
@@ -16003,12 +17791,14 @@ pub struct PartyView {
     pub session_id: Option<SessionID>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct PathAddress {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub host: Option<String>,
     pub path: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct PathInspection {
     pub exists: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -16021,6 +17811,7 @@ pub struct PathInspection {
 }
 pub type PeerTurn = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct PhoneLink {
     pub cloud_url: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -16031,6 +17822,7 @@ pub struct PhoneLink {
 }
 pub type PhoneLinkState = String;
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct PhonePairBeginMessage {
     pub cmd: String,
     pub profile_id: String,
@@ -16053,7 +17845,12 @@ impl PhonePairBeginMessage {
         Self::default()
     }
 }
+
+impl Command for PhonePairBeginMessage {
+    const CMD: &'static str = "phone_pair_begin";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct PhonePairBeginResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -16083,6 +17880,7 @@ impl PhonePairBeginResultMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct PhonePairCancelMessage {
     pub cmd: String,
     pub profile_id: String,
@@ -16105,7 +17903,12 @@ impl PhonePairCancelMessage {
         Self::default()
     }
 }
+
+impl Command for PhonePairCancelMessage {
+    const CMD: &'static str = "phone_pair_cancel";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct PhonePairCancelResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -16132,6 +17935,7 @@ impl PhonePairCancelResultMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct PhonePairing {
     pub connected: bool,
     pub created_at: String,
@@ -16149,6 +17953,7 @@ pub struct PhonePairing {
     pub push_paused_until: Option<String>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct PhonePairingCode {
     pub expires_at: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -16157,6 +17962,7 @@ pub struct PhonePairingCode {
     pub qr: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct PhonePairingPushPrefsSetMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -16190,7 +17996,12 @@ impl PhonePairingPushPrefsSetMessage {
         Self::default()
     }
 }
+
+impl Command for PhonePairingPushPrefsSetMessage {
+    const CMD: &'static str = "phone_pairing_push_prefs_set";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct PhonePairingPushPrefsSetResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -16217,6 +18028,7 @@ impl PhonePairingPushPrefsSetResultMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct PhonePairingRevokeMessage {
     pub cmd: String,
     pub device_id: String,
@@ -16241,7 +18053,12 @@ impl PhonePairingRevokeMessage {
         Self::default()
     }
 }
+
+impl Command for PhonePairingRevokeMessage {
+    const CMD: &'static str = "phone_pairing_revoke";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct PhonePairingRevokeResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -16269,6 +18086,7 @@ impl PhonePairingRevokeResultMessage {
 }
 pub type PhonePushLevel = String;
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct PhonesGetMessage {
     pub cmd: String,
 }
@@ -16287,7 +18105,12 @@ impl PhonesGetMessage {
         Self::default()
     }
 }
+
+impl Command for PhonesGetMessage {
+    const CMD: &'static str = "phones_get";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct PhonesUpdatedMessage {
     pub event: String,
     pub link: PhoneLink,
@@ -16315,6 +18138,7 @@ impl PhonesUpdatedMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct PlantVentSeedMessage {
     pub cmd: String,
     pub request_id: String,
@@ -16337,7 +18161,12 @@ impl PlantVentSeedMessage {
         Self::default()
     }
 }
+
+impl Command for PlantVentSeedMessage {
+    const CMD: &'static str = "plant_vent_seed";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct PlantVentSeedResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -16369,6 +18198,7 @@ impl PlantVentSeedResultMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct PluginActionResultMessage {
     pub action: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -16398,6 +18228,7 @@ impl PluginActionResultMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct PluginInfo {
     pub can_uninstall: bool,
     pub connected: bool,
@@ -16435,11 +18266,13 @@ pub struct PluginInfo {
     pub version: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct PluginIssue {
     pub error: String,
     pub path: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct PluginsUpdatedMessage {
     pub event: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -16465,12 +18298,14 @@ impl PluginsUpdatedMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct PresenceResult {
     #[serde(deserialize_with = "null_as_default")]
     pub seed_ids: Vec<String>,
     pub session_id: SessionID,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct Profile {
     pub current_desktop_id: String,
     pub id: String,
@@ -16480,6 +18315,7 @@ pub struct Profile {
     pub revision: i64,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ProfileActionResultMessage {
     pub action: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -16523,6 +18359,7 @@ impl ProfileActionResultMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ProfileArrangementChangedMessage {
     #[serde(deserialize_with = "null_as_default")]
     pub desktops: Vec<Desktop>,
@@ -16553,6 +18390,7 @@ impl ProfileArrangementChangedMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ProfileCreateMessage {
     pub cmd: String,
     pub name: String,
@@ -16575,7 +18413,12 @@ impl ProfileCreateMessage {
         Self::default()
     }
 }
+
+impl Command for ProfileCreateMessage {
+    const CMD: &'static str = "profile_create";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ProfileDeleteMessage {
     pub cmd: String,
     pub expected_revision: i64,
@@ -16600,8 +18443,13 @@ impl ProfileDeleteMessage {
         Self::default()
     }
 }
+
+impl Command for ProfileDeleteMessage {
+    const CMD: &'static str = "profile_delete";
+}
 pub type ProfileErrorCode = String;
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ProfileRenameMessage {
     pub cmd: String,
     pub expected_revision: i64,
@@ -16628,7 +18476,12 @@ impl ProfileRenameMessage {
         Self::default()
     }
 }
+
+impl Command for ProfileRenameMessage {
+    const CMD: &'static str = "profile_rename";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ProfileSelectMessage {
     pub cmd: String,
     pub profile_id: String,
@@ -16651,7 +18504,12 @@ impl ProfileSelectMessage {
         Self::default()
     }
 }
+
+impl Command for ProfileSelectMessage {
+    const CMD: &'static str = "profile_select";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ProfilesChangedMessage {
     pub event: String,
     #[serde(deserialize_with = "null_as_default")]
@@ -16674,6 +18532,7 @@ impl ProfilesChangedMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct PtyDesyncMessage {
     pub event: String,
     pub id: TerminalID,
@@ -16697,6 +18556,7 @@ impl PtyDesyncMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct PtyInputMessage {
     pub cmd: String,
     pub data: String,
@@ -16728,7 +18588,12 @@ impl PtyInputMessage {
         Self::default()
     }
 }
+
+impl Command for PtyInputMessage {
+    const CMD: &'static str = "pty_input";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct PtyInputProbeResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -16759,6 +18624,7 @@ impl PtyInputProbeResultMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct PtyOutputMessage {
     pub data: String,
     pub event: String,
@@ -16784,6 +18650,7 @@ impl PtyOutputMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct PtyResizeMessage {
     pub cmd: String,
     pub cols: i64,
@@ -16814,7 +18681,12 @@ impl PtyResizeMessage {
         Self::default()
     }
 }
+
+impl Command for PtyResizeMessage {
+    const CMD: &'static str = "pty_resize";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct PtyResizedMessage {
     pub cols: i64,
     pub event: String,
@@ -16846,6 +18718,7 @@ impl PtyResizedMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct PullRequestCreatedMessage {
     pub cmd: String,
     pub id: SessionID,
@@ -16871,8 +18744,13 @@ impl PullRequestCreatedMessage {
         Self::default()
     }
 }
+
+impl Command for PullRequestCreatedMessage {
+    const CMD: &'static str = "pull_request_created";
+}
 pub type PullRequestLinkKind = String;
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct PullRequestLinkMessage {
     pub cmd: String,
     pub kind: PullRequestLinkKind,
@@ -16906,11 +18784,17 @@ impl PullRequestLinkMessage {
         Self::default()
     }
 }
+
+impl Command for PullRequestLinkMessage {
+    const CMD: &'static str = "pull_request_link";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct PullRequestLinkResult {
     pub applied: bool,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct PullRequestListResult {
     #[serde(deserialize_with = "null_as_default")]
     pub pull_requests: Vec<SessionPullRequest>,
@@ -16919,6 +18803,7 @@ pub struct PullRequestListResult {
     pub session_id: SessionID,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct PullRequestProvenance {
     pub head_sha: String,
     pub number: i64,
@@ -16928,6 +18813,7 @@ pub struct PullRequestProvenance {
     pub url: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct PullRequestResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seed: Option<String>,
@@ -16936,6 +18822,7 @@ pub struct PullRequestResult {
 }
 pub type PullRequestWatchMode = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct PullRequestWatchResult {
     pub mode: PullRequestWatchMode,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -16946,6 +18833,7 @@ pub struct PullRequestWatchResult {
     pub url: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct QueryAuthorsMessage {
     pub cmd: String,
 }
@@ -16964,7 +18852,12 @@ impl QueryAuthorsMessage {
         Self::default()
     }
 }
+
+impl Command for QueryAuthorsMessage {
+    const CMD: &'static str = "query_authors";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct QueryMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -16986,7 +18879,12 @@ impl QueryMessage {
         Self::default()
     }
 }
+
+impl Command for QueryMessage {
+    const CMD: &'static str = "query";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct QueryPRsMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -17008,7 +18906,12 @@ impl QueryPRsMessage {
         Self::default()
     }
 }
+
+impl Command for QueryPRsMessage {
+    const CMD: &'static str = "query_prs";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct QueryReposMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -17030,7 +18933,12 @@ impl QueryReposMessage {
         Self::default()
     }
 }
+
+impl Command for QueryReposMessage {
+    const CMD: &'static str = "query_repos";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct QuickCaptureDraftAsset {
     pub attachment_id: String,
     pub capture_id: String,
@@ -17040,6 +18948,7 @@ pub struct QuickCaptureDraftAsset {
 }
 pub type QuickCaptureDraftState = String;
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct QuickCaptureGetMessage {
     pub capture_id: String,
     pub cmd: String,
@@ -17066,7 +18975,12 @@ impl QuickCaptureGetMessage {
         Self::default()
     }
 }
+
+impl Command for QuickCaptureGetMessage {
+    const CMD: &'static str = "quick_capture_get";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct QuickCaptureListMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -17096,7 +19010,12 @@ impl QuickCaptureListMessage {
         Self::default()
     }
 }
+
+impl Command for QuickCaptureListMessage {
+    const CMD: &'static str = "quick_capture_list";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct QuickCaptureListResult {
     #[serde(deserialize_with = "null_as_default")]
     pub draft_assets: Vec<QuickCaptureDraftAsset>,
@@ -17106,6 +19025,7 @@ pub struct QuickCaptureListResult {
     pub next_cursor: Option<String>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct QuickCaptureMailbox {
     pub kind: QuickCaptureMailboxKind,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -17115,6 +19035,7 @@ pub struct QuickCaptureMailbox {
 }
 pub type QuickCaptureMailboxKind = String;
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct QuickCaptureReadMessage {
     pub capture_id: String,
     pub event: String,
@@ -17140,6 +19061,7 @@ impl QuickCaptureReadMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct QuickCaptureRecord {
     #[serde(deserialize_with = "null_as_default")]
     pub attachments: Vec<Attachment>,
@@ -17151,6 +19073,7 @@ pub struct QuickCaptureRecord {
     pub read_at: Option<String>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct QuickCaptureResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub list: Option<QuickCaptureListResult>,
@@ -17158,6 +19081,7 @@ pub struct QuickCaptureResult {
     pub record: Option<QuickCaptureRecord>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct QuickCaptureResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -17192,6 +19116,7 @@ impl QuickCaptureResultMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct QuickCaptureSendMessage {
     #[serde(deserialize_with = "null_as_default")]
     pub attachment_ids: Vec<String>,
@@ -17228,7 +19153,12 @@ impl QuickCaptureSendMessage {
         Self::default()
     }
 }
+
+impl Command for QuickCaptureSendMessage {
+    const CMD: &'static str = "quick_capture_send";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct QuickCaptureUnreadMessage {
     pub capture_id: String,
     pub event: String,
@@ -17252,6 +19182,7 @@ impl QuickCaptureUnreadMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct RateLimitedMessage {
     pub event: String,
     pub rate_limit_reset_at: String,
@@ -17275,6 +19206,7 @@ impl RateLimitedMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ReadSecretMessage {
     pub cmd: String,
     pub key: String,
@@ -17295,7 +19227,12 @@ impl ReadSecretMessage {
         Self::default()
     }
 }
+
+impl Command for ReadSecretMessage {
+    const CMD: &'static str = "read_secret";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct RecentFilesMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -17320,7 +19257,12 @@ impl RecentFilesMessage {
         Self::default()
     }
 }
+
+impl Command for RecentFilesMessage {
+    const CMD: &'static str = "recent_files";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct RecentFilesResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -17350,6 +19292,7 @@ impl RecentFilesResultMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct RecentLocation {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub host: Option<String>,
@@ -17360,6 +19303,7 @@ pub struct RecentLocation {
     pub use_count: i64,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct RecentLocationsResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -17393,6 +19337,7 @@ impl RecentLocationsResultMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct RecordAnalyticsMessage {
     pub cmd: String,
     pub name: String,
@@ -17421,7 +19366,12 @@ impl RecordAnalyticsMessage {
         Self::default()
     }
 }
+
+impl Command for RecordAnalyticsMessage {
+    const CMD: &'static str = "record_analytics";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct RecordCommandUsageMessage {
     pub cmd: String,
     pub command_id: String,
@@ -17446,7 +19396,12 @@ impl RecordCommandUsageMessage {
         Self::default()
     }
 }
+
+impl Command for RecordCommandUsageMessage {
+    const CMD: &'static str = "record_command_usage";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct RecordCommandUsageResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -17473,6 +19428,7 @@ impl RecordCommandUsageResultMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct RefreshPRsMessage {
     pub cmd: String,
 }
@@ -17491,7 +19447,12 @@ impl RefreshPRsMessage {
         Self::default()
     }
 }
+
+impl Command for RefreshPRsMessage {
+    const CMD: &'static str = "refresh_prs";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct RefreshPRsResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -17517,6 +19478,7 @@ impl RefreshPRsResultMessage {
 }
 pub type Refusal = String;
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ReloadPluginMessage {
     pub cmd: String,
     pub name: String,
@@ -17540,7 +19502,12 @@ impl ReloadPluginMessage {
         Self::default()
     }
 }
+
+impl Command for ReloadPluginMessage {
+    const CMD: &'static str = "reload_plugin";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ReloadSessionMessage {
     pub cmd: String,
     pub cols: i64,
@@ -17568,7 +19535,12 @@ impl ReloadSessionMessage {
         Self::default()
     }
 }
+
+impl Command for ReloadSessionMessage {
+    const CMD: &'static str = "reload_session";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ReloadSessionResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -17595,6 +19567,7 @@ impl ReloadSessionResultMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct RemoveOutpostMessage {
     pub cmd: String,
     pub id: String,
@@ -17615,7 +19588,12 @@ impl RemoveOutpostMessage {
         Self::default()
     }
 }
+
+impl Command for RemoveOutpostMessage {
+    const CMD: &'static str = "remove_outpost";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct RemovePluginMessage {
     pub cmd: String,
     pub name: String,
@@ -17636,7 +19614,12 @@ impl RemovePluginMessage {
         Self::default()
     }
 }
+
+impl Command for RemovePluginMessage {
+    const CMD: &'static str = "remove_plugin";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct RenameResultMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -17665,6 +19648,7 @@ impl RenameResultMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct RenameSessionMessage {
     pub cmd: String,
     pub label: String,
@@ -17690,7 +19674,12 @@ impl RenameSessionMessage {
         Self::default()
     }
 }
+
+impl Command for RenameSessionMessage {
+    const CMD: &'static str = "rename_session";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ReopenInspectMessage {
     pub branch_merged: bool,
     pub cmd: String,
@@ -17717,7 +19706,12 @@ impl ReopenInspectMessage {
         Self::default()
     }
 }
+
+impl Command for ReopenInspectMessage {
+    const CMD: &'static str = "reopen_inspect";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ReopenInspection {
     pub recreate_path: String,
     pub remote: String,
@@ -17725,6 +19719,7 @@ pub struct ReopenInspection {
     pub verdict: SessionReopen,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ReopenTarget {
     pub agent: String,
     pub branch: String,
@@ -17736,6 +19731,7 @@ pub struct ReopenTarget {
     pub session_id: SessionID,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ReopenWorktreeMessage {
     pub action: SessionReopenAction,
     pub cmd: String,
@@ -17766,7 +19762,12 @@ impl ReopenWorktreeMessage {
         Self::default()
     }
 }
+
+impl Command for ReopenWorktreeMessage {
+    const CMD: &'static str = "reopen_worktree";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ReopenWorktreeResult {
     pub cwd: String,
     pub path: String,
@@ -17774,6 +19775,7 @@ pub struct ReopenWorktreeResult {
     pub refused: Option<String>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct RepairOutpostMessage {
     pub cmd: String,
     pub id: String,
@@ -17794,7 +19796,12 @@ impl RepairOutpostMessage {
         Self::default()
     }
 }
+
+impl Command for RepairOutpostMessage {
+    const CMD: &'static str = "repair_outpost";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct RepoInfo {
     pub current_branch: String,
     pub current_commit_hash: String,
@@ -17805,12 +19812,14 @@ pub struct RepoInfo {
     pub worktrees: Vec<Worktree>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct RepoState {
     pub collapsed: bool,
     pub muted: bool,
     pub repo: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ReposUpdatedMessage {
     pub event: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -17833,6 +19842,7 @@ impl ReposUpdatedMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct RepositoriesReadMessage {
     pub cmd: String,
     pub request_id: String,
@@ -17856,7 +19866,12 @@ impl RepositoriesReadMessage {
         Self::default()
     }
 }
+
+impl Command for RepositoriesReadMessage {
+    const CMD: &'static str = "repositories_read";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct RepositoriesReadResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -17889,6 +19904,7 @@ impl RepositoriesReadResultMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct Repository {
     pub identity: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -17900,6 +19916,7 @@ pub struct Repository {
     pub places: Vec<RepositoryPlace>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct RepositoryCheckout {
     pub branch: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -17910,6 +19927,7 @@ pub struct RepositoryCheckout {
     pub path: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct RepositoryChoiceResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -17936,6 +19954,7 @@ impl RepositoryChoiceResultMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct RepositoryCloneMessage {
     pub cmd: String,
     pub host: String,
@@ -17962,11 +19981,17 @@ impl RepositoryCloneMessage {
         Self::default()
     }
 }
+
+impl Command for RepositoryCloneMessage {
+    const CMD: &'static str = "repository_clone";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct RepositoryCloneResult {
     pub path: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct RepositoryDefaultCloneMessage {
     pub cmd: String,
     pub identity: String,
@@ -17994,7 +20019,12 @@ impl RepositoryDefaultCloneMessage {
         Self::default()
     }
 }
+
+impl Command for RepositoryDefaultCloneMessage {
+    const CMD: &'static str = "repository_default_clone";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct RepositoryPinMessage {
     pub cmd: String,
     pub identity: String,
@@ -18020,7 +20050,12 @@ impl RepositoryPinMessage {
         Self::default()
     }
 }
+
+impl Command for RepositoryPinMessage {
+    const CMD: &'static str = "repository_pin";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct RepositoryPlace {
     #[serde(deserialize_with = "null_as_default")]
     pub checkouts: Vec<RepositoryCheckout>,
@@ -18035,6 +20070,7 @@ pub struct RepositoryPlace {
     pub unanswered: Option<String>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct RepositoryPlacement {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cloned_from: Option<String>,
@@ -18050,6 +20086,7 @@ pub struct RepositoryPlacement {
     pub rule: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct RepositoryResolveMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -18078,7 +20115,12 @@ impl RepositoryResolveMessage {
         Self::default()
     }
 }
+
+impl Command for RepositoryResolveMessage {
+    const CMD: &'static str = "repository_resolve";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct RepositoryResolveResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -18112,12 +20154,14 @@ impl RepositoryResolveResultMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct RepositoryScan {
     #[serde(deserialize_with = "null_as_default")]
     pub checkouts: Vec<RepositoryCheckout>,
     pub projects_directory: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct RepositoryScanMessage {
     pub cmd: String,
     pub host: String,
@@ -18141,7 +20185,12 @@ impl RepositoryScanMessage {
         Self::default()
     }
 }
+
+impl Command for RepositoryScanMessage {
+    const CMD: &'static str = "repository_scan";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ResolveSessionsMessage {
     pub cmd: String,
     #[serde(deserialize_with = "null_as_default")]
@@ -18166,7 +20215,12 @@ impl ResolveSessionsMessage {
         Self::default()
     }
 }
+
+impl Command for ResolveSessionsMessage {
+    const CMD: &'static str = "resolve_sessions";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ResolveSessionsResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -18196,11 +20250,13 @@ impl ResolveSessionsResultMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ResolvedSession {
     pub closed: SessionLedgerEntry,
     pub r#ref: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct Response {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ask_amend_result: Option<Ask>,
@@ -18351,6 +20407,7 @@ pub struct Response {
     pub worktree_sweep_log_result: Option<WorktreeSweepLogResult>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct RestartSharedCodexMessage {
     pub cmd: String,
     pub now: bool,
@@ -18376,7 +20433,12 @@ impl RestartSharedCodexMessage {
         Self::default()
     }
 }
+
+impl Command for RestartSharedCodexMessage {
+    const CMD: &'static str = "restart_shared_codex";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct RestartSharedCodexResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -18406,6 +20468,7 @@ impl RestartSharedCodexResultMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct RetryHomeMessage {
     pub cmd: String,
 }
@@ -18424,7 +20487,12 @@ impl RetryHomeMessage {
         Self::default()
     }
 }
+
+impl Command for RetryHomeMessage {
+    const CMD: &'static str = "retry_home";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct RetryLaunchMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub choices: Option<LaunchChoices>,
@@ -18450,7 +20518,12 @@ impl RetryLaunchMessage {
         Self::default()
     }
 }
+
+impl Command for RetryLaunchMessage {
+    const CMD: &'static str = "retry_launch";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct RetryLaunchResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -18477,11 +20550,13 @@ impl RetryLaunchResultMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ReviewAnswerResult {
     pub document: String,
     pub question: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ReviewBundle {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub base: Option<String>,
@@ -18502,11 +20577,13 @@ pub struct ReviewBundle {
     pub stops: Vec<ReviewStop>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ReviewCheckResult {
     #[serde(deserialize_with = "null_as_default")]
     pub problems: Vec<ReviewProblem>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ReviewEditMessage {
     pub base_hash: String,
     pub cmd: String,
@@ -18545,7 +20622,12 @@ impl ReviewEditMessage {
         Self::default()
     }
 }
+
+impl Command for ReviewEditMessage {
+    const CMD: &'static str = "review_edit";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ReviewEditResultMessage {
     pub conflict: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -18581,6 +20663,7 @@ impl ReviewEditResultMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ReviewFile {
     pub added: i64,
     pub binary: bool,
@@ -18591,6 +20674,7 @@ pub struct ReviewFile {
     pub status: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ReviewFileMessage {
     pub cmd: String,
     pub document: String,
@@ -18621,7 +20705,12 @@ impl ReviewFileMessage {
         Self::default()
     }
 }
+
+impl Command for ReviewFileMessage {
+    const CMD: &'static str = "review_file";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ReviewFileResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -18661,6 +20750,7 @@ impl ReviewFileResultMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ReviewFlow {
     pub drawn: bool,
     #[serde(deserialize_with = "null_as_default")]
@@ -18676,6 +20766,7 @@ pub struct ReviewFlow {
     pub side: Option<String>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ReviewFlowGroup {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub block: Option<i64>,
@@ -18686,6 +20777,7 @@ pub struct ReviewFlowGroup {
     pub line: i64,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ReviewFlowMessage {
     pub arrow: String,
     pub from: String,
@@ -18698,17 +20790,20 @@ pub struct ReviewFlowMessage {
     pub to: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ReviewFlowParticipant {
     pub actor: bool,
     pub id: String,
     pub label: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ReviewLeftOut {
     pub path: String,
     pub reason: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ReviewNavigation {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub detail: Option<String>,
@@ -18721,12 +20816,14 @@ pub struct ReviewNavigation {
     pub state: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ReviewNotShown {
     pub line: i64,
     pub path: String,
     pub reason: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ReviewNote {
     pub from: i64,
     pub line: i64,
@@ -18737,11 +20834,13 @@ pub struct ReviewNote {
     pub to: i64,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ReviewProblem {
     pub line: i64,
     pub message: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ReviewRow {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub head: Option<i64>,
@@ -18753,12 +20852,14 @@ pub struct ReviewRow {
     pub text: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ReviewSearchHit {
     pub line: i64,
     pub path: String,
     pub text: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ReviewSearchMessage {
     pub cmd: String,
     pub document: String,
@@ -18789,7 +20890,12 @@ impl ReviewSearchMessage {
         Self::default()
     }
 }
+
+impl Command for ReviewSearchMessage {
+    const CMD: &'static str = "review_search";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ReviewSearchResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -18826,6 +20932,7 @@ impl ReviewSearchResultMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ReviewSentMessage {
     pub cmd: String,
     pub document: String,
@@ -18851,7 +20958,12 @@ impl ReviewSentMessage {
         Self::default()
     }
 }
+
+impl Command for ReviewSentMessage {
+    const CMD: &'static str = "review_sent";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ReviewStartResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub base: Option<String>,
@@ -18863,6 +20975,7 @@ pub struct ReviewStartResult {
     pub repository: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ReviewStop {
     pub changed_since_presented: bool,
     pub file_hash: String,
@@ -18880,6 +20993,7 @@ pub struct ReviewStop {
     pub to: i64,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct Routine {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub at: Option<String>,
@@ -18905,11 +21019,13 @@ pub struct Routine {
 }
 pub type RoutineCatchUp = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct RoutineListResult {
     #[serde(deserialize_with = "null_as_default")]
     pub routines: Vec<Routine>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct RoutineNewMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub at: Option<String>,
@@ -18948,7 +21064,12 @@ impl RoutineNewMessage {
         Self::default()
     }
 }
+
+impl Command for RoutineNewMessage {
+    const CMD: &'static str = "routine_new";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct RoutineRemoveMessage {
     pub cmd: String,
     pub request_id: String,
@@ -18974,7 +21095,12 @@ impl RoutineRemoveMessage {
         Self::default()
     }
 }
+
+impl Command for RoutineRemoveMessage {
+    const CMD: &'static str = "routine_remove";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct RoutineRevertMessage {
     pub cmd: String,
     pub request_id: String,
@@ -19000,7 +21126,12 @@ impl RoutineRevertMessage {
         Self::default()
     }
 }
+
+impl Command for RoutineRevertMessage {
+    const CMD: &'static str = "routine_revert";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct RoutineRun {
     pub at: String,
     pub id: String,
@@ -19011,6 +21142,7 @@ pub struct RoutineRun {
     pub state: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct RoutineRunMessage {
     pub cmd: String,
     pub request_id: String,
@@ -19033,7 +21165,12 @@ impl RoutineRunMessage {
         Self::default()
     }
 }
+
+impl Command for RoutineRunMessage {
+    const CMD: &'static str = "routine_run";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct RoutineSetMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub at: Option<String>,
@@ -19080,7 +21217,12 @@ impl RoutineSetMessage {
         Self::default()
     }
 }
+
+impl Command for RoutineSetMessage {
+    const CMD: &'static str = "routine_set";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct RoutingResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -19107,6 +21249,7 @@ impl RoutingResultMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct RunCommandMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub args: Option<BTreeMap<String, serde_json::Value>>,
@@ -19148,7 +21291,12 @@ impl RunCommandMessage {
         Self::default()
     }
 }
+
+impl Command for RunCommandMessage {
+    const CMD: &'static str = "run_command";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct RunModuleCommandMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub args: Option<BTreeMap<String, serde_json::Value>>,
@@ -19187,7 +21335,12 @@ impl RunModuleCommandMessage {
         Self::default()
     }
 }
+
+impl Command for RunModuleCommandMessage {
+    const CMD: &'static str = "run_module_command";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct RunModuleCommandResultEvent {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -19218,6 +21371,7 @@ impl RunModuleCommandResultEvent {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct RuntimeRespawnedMessage {
     pub event: String,
     pub id: TerminalID,
@@ -19239,6 +21393,7 @@ impl RuntimeRespawnedMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SavedWorktree {
     pub branch: String,
     pub generation: String,
@@ -19251,16 +21406,19 @@ pub struct SavedWorktree {
 }
 pub type SavedWorktreePhase = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ScreenProblem {
     pub fix: String,
     pub line: i64,
     pub text: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SecretValue {
     pub value: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct Seed {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub authorization: Option<SeedAuthorization>,
@@ -19318,6 +21476,7 @@ pub struct Seed {
     pub wait: Option<SeedWaitView>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SeedAttachedFile {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub filename: Option<String>,
@@ -19339,6 +21498,7 @@ pub struct SeedAttachedFile {
     pub url: Option<String>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SeedAuthorization {
     pub set_at: String,
     pub set_by: ActorView,
@@ -19347,6 +21507,7 @@ pub struct SeedAuthorization {
     pub update: Option<SeedAuthorizationUpdate>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SeedAuthorizationMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub clear: Option<bool>,
@@ -19382,7 +21543,12 @@ impl SeedAuthorizationMessage {
         Self::default()
     }
 }
+
+impl Command for SeedAuthorizationMessage {
+    const CMD: &'static str = "seed_authorization";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SeedAuthorizationResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub caller_tends: Option<bool>,
@@ -19392,6 +21558,7 @@ pub struct SeedAuthorizationResult {
     pub update: Option<SeedAuthorizationUpdate>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SeedAuthorizationResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -19421,6 +21588,7 @@ impl SeedAuthorizationResultMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SeedAuthorizationUpdate {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub needs_approval: Option<bool>,
@@ -19429,28 +21597,33 @@ pub struct SeedAuthorizationUpdate {
     pub typed_at: Option<String>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SeedBedAssignResult {
     pub changed: bool,
     pub seed: Seed,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SeedBedDeleteResult {
     pub id: String,
     pub name: String,
     pub unassigned_seeds: i64,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SeedBedListResult {
     #[serde(deserialize_with = "null_as_default")]
     pub beds: Vec<SeedBedSummary>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SeedBedResult {
     pub bed: GardenBed,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub changed: Option<bool>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SeedBedSetMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bed_id: Option<String>,
@@ -19479,7 +21652,12 @@ impl SeedBedSetMessage {
         Self::default()
     }
 }
+
+impl Command for SeedBedSetMessage {
+    const CMD: &'static str = "seed_bed_set";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SeedBedSetResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -19509,6 +21687,7 @@ impl SeedBedSetResultMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SeedBedSummary {
     pub created_at: String,
     pub id: String,
@@ -19523,6 +21702,7 @@ pub struct SeedBedSummary {
     pub updated_at: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SeedBoardRow {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub newest: Option<SeedNote>,
@@ -19531,6 +21711,7 @@ pub struct SeedBoardRow {
     pub waits_for: Vec<String>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SeedCheck {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub from: Option<String>,
@@ -19544,11 +21725,13 @@ pub struct SeedCheck {
     pub verdict: Option<SeedCheckVerdict>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SeedCheckAttachment {
     pub filename: String,
     pub replaced: bool,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SeedCheckDefinition {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id: Option<String>,
@@ -19557,6 +21740,7 @@ pub struct SeedCheckDefinition {
     pub text: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SeedCheckEvidence {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub changed_since_report: Option<bool>,
@@ -19570,6 +21754,7 @@ pub struct SeedCheckEvidence {
     pub url: Option<String>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SeedCheckMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub check_id: Option<String>,
@@ -19625,7 +21810,12 @@ impl SeedCheckMessage {
         Self::default()
     }
 }
+
+impl Command for SeedCheckMessage {
+    const CMD: &'static str = "seed_check";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SeedCheckReport {
     pub at: String,
     pub by: ActorView,
@@ -19638,6 +21828,7 @@ pub struct SeedCheckReport {
     pub summary: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SeedCheckResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub attached: Option<Vec<SeedCheckAttachment>>,
@@ -19650,6 +21841,7 @@ pub struct SeedCheckResult {
     pub seed: Seed,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SeedCheckResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub check_id: Option<String>,
@@ -19682,12 +21874,14 @@ impl SeedCheckResultMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SeedCheckRollupEntry {
     pub has_report: bool,
     pub seed_id: String,
     pub state: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SeedCheckTally {
     pub confirmed: i64,
     pub rejected: i64,
@@ -19695,6 +21889,7 @@ pub struct SeedCheckTally {
     pub total: i64,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SeedCheckVerdict {
     pub at: String,
     pub by: ActorView,
@@ -19703,16 +21898,19 @@ pub struct SeedCheckVerdict {
     pub reason: Option<String>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SeedClosedAsk {
     pub id: String,
     pub subject: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SeedClosedCount {
     pub harvested: i64,
     pub withered: i64,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SeedContinuation {
     pub agent: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -19740,6 +21938,7 @@ pub struct SeedContinuation {
     pub source: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SeedDocument {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ancestors: Option<Vec<Seed>>,
@@ -19757,6 +21956,7 @@ pub struct SeedDocument {
     pub seed: Seed,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SeedDocumentGetMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -19785,7 +21985,12 @@ impl SeedDocumentGetMessage {
         Self::default()
     }
 }
+
+impl Command for SeedDocumentGetMessage {
+    const CMD: &'static str = "seed_document_get";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SeedDocumentGetResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub document: Option<SeedDocument>,
@@ -19815,11 +22020,13 @@ impl SeedDocumentGetResultMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SeedEdge {
     pub kind: String,
     pub to: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SeedEditResult {
     pub body_version: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -19835,6 +22042,7 @@ pub struct SeedEditResult {
     pub stamp: Option<String>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SeedExportResult {
     pub bytes: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -19844,6 +22052,7 @@ pub struct SeedExportResult {
     pub text: Option<String>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SeedFile {
     pub filename: String,
     pub modified_at: String,
@@ -19851,11 +22060,13 @@ pub struct SeedFile {
     pub size: i64,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SeedFileAddress {
     pub filename: String,
     pub seed_id: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SeedFileResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub author: Option<ActorView>,
@@ -19888,6 +22099,7 @@ pub struct SeedFileResult {
     pub source_path: Option<String>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SeedFileTransferHereMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -19916,7 +22128,12 @@ impl SeedFileTransferHereMessage {
         Self::default()
     }
 }
+
+impl Command for SeedFileTransferHereMessage {
+    const CMD: &'static str = "seed_file_transfer_here";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SeedFileTransferMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -19963,7 +22180,12 @@ impl SeedFileTransferMessage {
         Self::default()
     }
 }
+
+impl Command for SeedFileTransferMessage {
+    const CMD: &'static str = "seed_file_transfer";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SeedFileTransferResult {
     pub destination_path: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -19978,6 +22200,7 @@ pub struct SeedFileTransferResult {
     pub source_path: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SeedFileTransferResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -20007,6 +22230,7 @@ impl SeedFileTransferResultMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SeedHandoverRequest {
     pub expected_rev: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -20016,6 +22240,7 @@ pub struct SeedHandoverRequest {
     pub seed_id: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SeedHarvestCondition {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub checked_at: Option<String>,
@@ -20027,16 +22252,19 @@ pub struct SeedHarvestCondition {
     pub url: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SeedHarvestWhenMerged {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pull_request_url: Option<String>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SeedLinkResult {
     pub changed: bool,
     pub seed: Seed,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SeedLinkedDocument {
     pub kind: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -20049,6 +22277,7 @@ pub struct SeedLinkedDocument {
     pub url: Option<String>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SeedListResult {
     #[serde(deserialize_with = "null_as_default")]
     pub seeds: Vec<SeedRow>,
@@ -20057,6 +22286,7 @@ pub struct SeedListResult {
     pub total: i64,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SeedNote {
     pub author: ActorView,
     pub body: String,
@@ -20070,6 +22300,7 @@ pub struct SeedNote {
     pub seq: Option<i64>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SeedNoteMessage {
     pub body: String,
     pub cmd: String,
@@ -20110,7 +22341,12 @@ impl SeedNoteMessage {
         Self::default()
     }
 }
+
+impl Command for SeedNoteMessage {
+    const CMD: &'static str = "seed_note";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SeedNoteResult {
     pub author: ActorView,
     pub body: String,
@@ -20126,6 +22362,7 @@ pub struct SeedNoteResult {
     pub seq: Option<i64>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SeedNoteResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -20155,6 +22392,7 @@ impl SeedNoteResultMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SeedNotesResult {
     pub bookmark: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -20164,6 +22402,7 @@ pub struct SeedNotesResult {
     pub total: i64,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SeedOpenAsk {
     pub created_at: String,
     pub id: String,
@@ -20172,6 +22411,7 @@ pub struct SeedOpenAsk {
     pub subject: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SeedOutlinePart {
     pub bytes: i64,
     pub heading: String,
@@ -20179,6 +22419,7 @@ pub struct SeedOutlinePart {
     pub ids: Vec<String>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SeedPlantResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub authorization: Option<SeedAuthorization>,
@@ -20238,6 +22479,7 @@ pub struct SeedPlantResult {
     pub wait: Option<SeedWaitView>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SeedPlotProgress {
     pub blocked: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -20250,6 +22492,7 @@ pub struct SeedPlotProgress {
     pub withered: i64,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SeedPlotResult {
     #[serde(deserialize_with = "null_as_default")]
     pub children: Vec<Seed>,
@@ -20258,11 +22501,13 @@ pub struct SeedPlotResult {
     pub similar: Vec<SeedSimilar>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SeedPulseResult {
     pub changed: bool,
     pub seed: Seed,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SeedReadyResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub crown: Option<SeedRow>,
@@ -20276,6 +22521,7 @@ pub struct SeedReadyResult {
     pub seeds: Vec<SeedRow>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SeedRelation {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub checks: Option<SeedCheckTally>,
@@ -20285,6 +22531,7 @@ pub struct SeedRelation {
     pub title: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SeedResumeMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -20311,7 +22558,12 @@ impl SeedResumeMessage {
         Self::default()
     }
 }
+
+impl Command for SeedResumeMessage {
+    const CMD: &'static str = "seed_resume";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SeedResumeResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub already_running: Option<bool>,
@@ -20347,6 +22599,7 @@ impl SeedResumeResultMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SeedRollbackResult {
     pub body_version: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -20363,6 +22616,7 @@ pub struct SeedRollbackResult {
     pub stamp: Option<String>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SeedRow {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub automation_id: Option<i64>,
@@ -20397,6 +22651,7 @@ pub struct SeedRow {
     pub wait: Option<SeedWaitView>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SeedSearchHit {
     pub last_active: String,
     pub seed: SeedRow,
@@ -20404,6 +22659,7 @@ pub struct SeedSearchHit {
     pub r#where: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SeedSearchResult {
     #[serde(deserialize_with = "null_as_default")]
     pub hits: Vec<SeedSearchHit>,
@@ -20413,6 +22669,7 @@ pub struct SeedSearchResult {
     pub searched: i64,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SeedSendToChiefMessage {
     pub cmd: String,
     pub expected_rev: i64,
@@ -20447,7 +22704,12 @@ impl SeedSendToChiefMessage {
         Self::default()
     }
 }
+
+impl Command for SeedSendToChiefMessage {
+    const CMD: &'static str = "seed_send_to_chief";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SeedSendToChiefResult {
     pub chief_session_id: SessionID,
     pub delivery_status: AgentMsgStatus,
@@ -20455,6 +22717,7 @@ pub struct SeedSendToChiefResult {
     pub seed: Seed,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SeedSendToChiefResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -20484,6 +22747,7 @@ impl SeedSendToChiefResultMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SeedSharedCheck {
     pub id: String,
     pub removed: bool,
@@ -20492,6 +22756,7 @@ pub struct SeedSharedCheck {
     pub text: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SeedShowResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub board: Option<Vec<SeedBoardRow>>,
@@ -20525,12 +22790,14 @@ pub struct SeedShowResult {
     pub watching_via: Vec<String>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SeedSimilar {
     pub last_active: String,
     pub like: String,
     pub seed: SeedRow,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SeedSince {
     pub after: i64,
     #[serde(deserialize_with = "null_as_default")]
@@ -20539,11 +22806,13 @@ pub struct SeedSince {
     pub expired: Option<SeedSinceExpired>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SeedSinceExpired {
     pub earliest: i64,
     pub retention_seconds: i64,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SeedTransitionMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub assignee: Option<String>,
@@ -20593,7 +22862,12 @@ impl SeedTransitionMessage {
         Self::default()
     }
 }
+
+impl Command for SeedTransitionMessage {
+    const CMD: &'static str = "seed_transition";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SeedTransitionResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub audit: Option<SeedNote>,
@@ -20616,6 +22890,7 @@ pub struct SeedTransitionResult {
     pub unblocked: Option<Vec<Seed>>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SeedTransitionResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -20645,6 +22920,7 @@ impl SeedTransitionResultMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SeedVar {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub default: Option<String>,
@@ -20659,12 +22935,14 @@ pub struct SeedVar {
     pub required: Option<bool>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SeedWaitCondition {
     pub kind: SeedWaitConditionKind,
     pub target: String,
 }
 pub type SeedWaitConditionKind = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SeedWaitEnd {
     pub at: String,
     pub cause: SeedWaitEndCause,
@@ -20676,6 +22954,7 @@ pub struct SeedWaitEnd {
 pub type SeedWaitEndAction = String;
 pub type SeedWaitEndCause = String;
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SeedWaitEndMessage {
     pub action: SeedWaitEndAction,
     pub cmd: String,
@@ -20700,7 +22979,12 @@ impl SeedWaitEndMessage {
         Self::default()
     }
 }
+
+impl Command for SeedWaitEndMessage {
+    const CMD: &'static str = "seed_wait_end";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SeedWaitEndResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -20730,6 +23014,7 @@ impl SeedWaitEndResultMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SeedWaitResult {
     pub changed: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -20737,6 +23022,7 @@ pub struct SeedWaitResult {
     pub seed: Seed,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SeedWaitView {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub check: Option<WakeCheck>,
@@ -20758,6 +23044,7 @@ pub struct SeedWaitView {
 }
 pub type SeedWaitWakes = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SeedWatchResult {
     pub changed: bool,
     pub seed_id: String,
@@ -20766,6 +23053,7 @@ pub struct SeedWatchResult {
     pub watching_via: Vec<String>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SeedWatchedPullRequest {
     pub pr_id: String,
     pub readiness_state: String,
@@ -20773,6 +23061,7 @@ pub struct SeedWatchedPullRequest {
     pub url: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SenderListMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -20794,7 +23083,12 @@ impl SenderListMessage {
         Self::default()
     }
 }
+
+impl Command for SenderListMessage {
+    const CMD: &'static str = "sender_list";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SenderModelCallMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -20832,7 +23126,12 @@ impl SenderModelCallMessage {
         Self::default()
     }
 }
+
+impl Command for SenderModelCallMessage {
+    const CMD: &'static str = "sender_model_call";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SenderModelCallResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -20846,6 +23145,7 @@ pub struct SenderModelCallResult {
     pub text: Option<String>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SenderPairDecideMessage {
     pub allow: bool,
     pub cmd: String,
@@ -20870,7 +23170,12 @@ impl SenderPairDecideMessage {
         Self::default()
     }
 }
+
+impl Command for SenderPairDecideMessage {
+    const CMD: &'static str = "sender_pair_decide";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SenderPairDecideResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -20897,6 +23202,7 @@ impl SenderPairDecideResultMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SenderPairMessage {
     pub cmd: String,
     pub name: String,
@@ -20917,7 +23223,12 @@ impl SenderPairMessage {
         Self::default()
     }
 }
+
+impl Command for SenderPairMessage {
+    const CMD: &'static str = "sender_pair";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SenderPairingRequest {
     pub code: String,
     pub id: String,
@@ -20925,6 +23236,7 @@ pub struct SenderPairingRequest {
     pub requested_at: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SenderSession {
     pub agent: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -20938,6 +23250,7 @@ pub struct SenderSession {
     pub state: SessionState,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SenderSessionsMessage {
     pub cmd: String,
     pub sender_token: String,
@@ -20958,7 +23271,12 @@ impl SenderSessionsMessage {
         Self::default()
     }
 }
+
+impl Command for SenderSessionsMessage {
+    const CMD: &'static str = "sender_sessions";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SenderUnpairMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -20985,7 +23303,12 @@ impl SenderUnpairMessage {
         Self::default()
     }
 }
+
+impl Command for SenderUnpairMessage {
+    const CMD: &'static str = "sender_unpair";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SenderUnpairResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -21012,6 +23335,7 @@ impl SenderUnpairResultMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SendersGetMessage {
     pub cmd: String,
 }
@@ -21030,7 +23354,12 @@ impl SendersGetMessage {
         Self::default()
     }
 }
+
+impl Command for SendersGetMessage {
+    const CMD: &'static str = "senders_get";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SendersUpdatedMessage {
     pub event: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -21056,6 +23385,7 @@ impl SendersUpdatedMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct Session {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub activity: Option<String>,
@@ -21165,6 +23495,7 @@ pub struct Session {
     pub usage: Option<SessionUsage>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SessionAgentSaveMessage {
     pub agent: String,
     pub cmd: String,
@@ -21193,12 +23524,18 @@ impl SessionAgentSaveMessage {
         Self::default()
     }
 }
+
+impl Command for SessionAgentSaveMessage {
+    const CMD: &'static str = "session_agent_save";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SessionAgentSaveResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub copy: Option<Vec<CopyRow>>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SessionAnnotation {
     pub comment: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -21212,6 +23549,7 @@ pub struct SessionAnnotation {
     pub start: i64,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SessionAnnotationsSubmitMessage {
     pub cmd: String,
     pub request_id: String,
@@ -21236,7 +23574,12 @@ impl SessionAnnotationsSubmitMessage {
         Self::default()
     }
 }
+
+impl Command for SessionAnnotationsSubmitMessage {
+    const CMD: &'static str = "session_annotations_submit";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SessionAnnotationsSubmitResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -21267,6 +23610,7 @@ impl SessionAnnotationsSubmitResultMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SessionAttention {
     pub at: String,
     pub decider: String,
@@ -21280,6 +23624,7 @@ pub struct SessionAttention {
     pub verdict: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SessionCloseResultMessage {
     pub accepted: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -21306,6 +23651,7 @@ impl SessionCloseResultMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SessionClosedMessage {
     pub event: String,
     pub session_ledger_entry: SessionLedgerEntry,
@@ -21327,6 +23673,7 @@ impl SessionClosedMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SessionContextWindowCapResultMessage {
     pub cap: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -21355,11 +23702,13 @@ impl SessionContextWindowCapResultMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SessionDelegatesTo {
     pub routing: String,
     pub set_on: SessionID,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SessionDelegationRole {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub builtin: Option<BuiltinDelegationRole>,
@@ -21368,6 +23717,7 @@ pub struct SessionDelegationRole {
     pub name: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SessionExitedMessage {
     pub event: String,
     pub exit_code: i64,
@@ -21397,6 +23747,7 @@ impl SessionExitedMessage {
 }
 pub type SessionID = String;
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SessionInputReopenedMessage {
     pub cmd: String,
     pub session_id: SessionID,
@@ -21417,7 +23768,12 @@ impl SessionInputReopenedMessage {
         Self::default()
     }
 }
+
+impl Command for SessionInputReopenedMessage {
+    const CMD: &'static str = "session_input_reopened";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SessionInstructionsResult {
     pub answer: String,
     #[serde(deserialize_with = "null_as_default")]
@@ -21430,6 +23786,7 @@ pub struct SessionInstructionsResult {
 }
 pub type SessionKind = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SessionLaunch {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cwd: Option<String>,
@@ -21443,6 +23800,7 @@ pub struct SessionLaunch {
     pub worktree: Option<LaunchWorktree>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SessionLedgerEntry {
     pub agent: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -21487,11 +23845,13 @@ pub struct SessionLedgerEntry {
     pub usage: Option<SessionUsage>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SessionLedgerFacet {
     pub count: i64,
     pub value: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SessionLedgerFacets {
     #[serde(deserialize_with = "null_as_default")]
     pub profiles: Vec<SessionLedgerProfileFacet>,
@@ -21499,6 +23859,7 @@ pub struct SessionLedgerFacets {
     pub repositories: Vec<SessionLedgerFacet>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SessionLedgerProfileFacet {
     pub count: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -21507,6 +23868,7 @@ pub struct SessionLedgerProfileFacet {
     pub profile_id: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SessionListMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub all: Option<bool>,
@@ -21555,7 +23917,12 @@ impl SessionListMessage {
         Self::default()
     }
 }
+
+impl Command for SessionListMessage {
+    const CMD: &'static str = "session_list";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SessionListResult {
     #[serde(deserialize_with = "null_as_default")]
     pub entries: Vec<SessionLedgerEntry>,
@@ -21570,6 +23937,7 @@ pub struct SessionListResult {
     pub tree: Option<Vec<SessionTreeProfile>>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SessionListResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -21599,12 +23967,14 @@ impl SessionListResultMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SessionMessage {
     pub key: String,
     pub markdown: String,
 }
 pub type SessionMessageWindowStatus = String;
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SessionMessagesChangedMessage {
     pub event: String,
     pub session_id: SessionID,
@@ -21626,6 +23996,7 @@ impl SessionMessagesChangedMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SessionMessagesGetMessage {
     pub cmd: String,
     pub request_id: String,
@@ -21648,7 +24019,12 @@ impl SessionMessagesGetMessage {
         Self::default()
     }
 }
+
+impl Command for SessionMessagesGetMessage {
+    const CMD: &'static str = "session_messages_get";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SessionMessagesGetResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub detail: Option<String>,
@@ -21688,6 +24064,7 @@ impl SessionMessagesGetResultMessage {
 }
 pub type SessionPlaceErrorKind = String;
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SessionPlaceMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub after_turn: Option<bool>,
@@ -21761,9 +24138,14 @@ impl SessionPlaceMessage {
         Self::default()
     }
 }
+
+impl Command for SessionPlaceMessage {
+    const CMD: &'static str = "session_place";
+}
 pub type SessionPlaceOrigin = String;
 pub type SessionPlacePhase = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SessionPlacePicture {
     pub data_base64: String,
     pub height: i64,
@@ -21772,6 +24154,7 @@ pub struct SessionPlacePicture {
     pub width: i64,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SessionPlaceResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub at: Option<String>,
@@ -21791,6 +24174,7 @@ pub struct SessionPlaceResult {
 }
 pub type SessionPlaceStage = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SessionPlacement {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub anchor_pane_id: Option<String>,
@@ -21808,6 +24192,7 @@ pub struct SessionPlacement {
     pub move_check: Option<String>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SessionPullRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ci_status: Option<String>,
@@ -21844,6 +24229,7 @@ pub struct SessionPullRequest {
     pub watching: Option<bool>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SessionPullRequestSaveMessage {
     pub cmd: String,
     pub number: i64,
@@ -21872,13 +24258,19 @@ impl SessionPullRequestSaveMessage {
         Self::default()
     }
 }
+
+impl Command for SessionPullRequestSaveMessage {
+    const CMD: &'static str = "session_pull_request_save";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SessionPushBell {
     pub level: PhonePushLevel,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub until: Option<String>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SessionPushBellClearMessage {
     pub cmd: String,
     pub request_id: String,
@@ -21901,7 +24293,12 @@ impl SessionPushBellClearMessage {
         Self::default()
     }
 }
+
+impl Command for SessionPushBellClearMessage {
+    const CMD: &'static str = "session_push_bell_clear";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SessionPushBellClearResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -21928,6 +24325,7 @@ impl SessionPushBellClearResultMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SessionPushBellSetMessage {
     pub cmd: String,
     pub level: PhonePushLevel,
@@ -21955,7 +24353,12 @@ impl SessionPushBellSetMessage {
         Self::default()
     }
 }
+
+impl Command for SessionPushBellSetMessage {
+    const CMD: &'static str = "session_push_bell_set";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SessionPushBellSetResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -21982,6 +24385,7 @@ impl SessionPushBellSetResultMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SessionRegisteredMessage {
     pub event: String,
     pub session: Session,
@@ -22003,6 +24407,7 @@ impl SessionRegisteredMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SessionReopen {
     #[serde(deserialize_with = "null_as_default")]
     pub actions: Vec<SessionReopenAction>,
@@ -22019,11 +24424,13 @@ pub struct SessionReopen {
 }
 pub type SessionReopenAction = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SessionReopenEntry {
     pub reopen: SessionReopen,
     pub session_id: SessionID,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SessionReopenMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub action: Option<SessionReopenAction>,
@@ -22050,7 +24457,12 @@ impl SessionReopenMessage {
         Self::default()
     }
 }
+
+impl Command for SessionReopenMessage {
+    const CMD: &'static str = "session_reopen";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SessionReopenResult {
     pub action: SessionReopenAction,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -22062,6 +24474,7 @@ pub struct SessionReopenResult {
     pub worktree_created: Option<String>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SessionReopenResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -22094,6 +24507,7 @@ impl SessionReopenResultMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SessionShowMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -22117,13 +24531,19 @@ impl SessionShowMessage {
         Self::default()
     }
 }
+
+impl Command for SessionShowMessage {
+    const CMD: &'static str = "session_show";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SessionShowResult {
     pub entry: SessionLedgerEntry,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reopen: Option<SessionReopen>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SessionShowResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub entry: Option<SessionLedgerEntry>,
@@ -22153,6 +24573,7 @@ impl SessionShowResultMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SessionSnoozeOutcome {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -22161,12 +24582,14 @@ pub struct SessionSnoozeOutcome {
     pub until: Option<String>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SessionSnoozeResult {
     #[serde(deserialize_with = "null_as_default")]
     pub outcomes: Vec<SessionSnoozeOutcome>,
 }
 pub type SessionState = String;
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SessionStateChangedMessage {
     pub event: String,
     pub session: Session,
@@ -22188,6 +24611,7 @@ impl SessionStateChangedMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SessionTranscriptEvent {
     pub cursor: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -22205,6 +24629,7 @@ pub struct SessionTranscriptEvent {
     pub tool_name: Option<String>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SessionTranscriptResult {
     pub at_end: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -22217,6 +24642,7 @@ pub struct SessionTranscriptResult {
     pub session_id: SessionID,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SessionTreeProfile {
     pub profile_id: String,
     pub profile_name: String,
@@ -22224,6 +24650,7 @@ pub struct SessionTreeProfile {
     pub rows: Vec<SessionTreeRow>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SessionTreeRow {
     pub agent: String,
     pub label: String,
@@ -22235,6 +24662,7 @@ pub struct SessionTreeRow {
     pub turn: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SessionUnregisteredMessage {
     pub event: String,
     pub session: Session,
@@ -22256,6 +24684,7 @@ impl SessionUnregisteredMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SessionUsage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cost_usd: Option<f64>,
@@ -22267,6 +24696,7 @@ pub struct SessionUsage {
     pub total_tokens: i64,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SessionUsageModel {
     pub cache_read_tokens: i64,
     pub cache_write_1h_tokens: i64,
@@ -22284,6 +24714,7 @@ pub struct SessionUsageModel {
     pub unpriced_reason: Option<String>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SessionsUpdatedMessage {
     pub event: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -22306,6 +24737,7 @@ impl SessionsUpdatedMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SetClientPresenceMessage {
     pub cmd: String,
     pub dashboard_visible: bool,
@@ -22337,7 +24769,12 @@ impl SetClientPresenceMessage {
         Self::default()
     }
 }
+
+impl Command for SetClientPresenceMessage {
+    const CMD: &'static str = "set_client_presence";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SetMachineGroupsMessage {
     pub cmd: String,
     #[serde(deserialize_with = "null_as_default")]
@@ -22363,7 +24800,12 @@ impl SetMachineGroupsMessage {
         Self::default()
     }
 }
+
+impl Command for SetMachineGroupsMessage {
+    const CMD: &'static str = "set_machine_groups";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SetPluginEnabledMessage {
     pub cmd: String,
     pub enabled: bool,
@@ -22386,7 +24828,12 @@ impl SetPluginEnabledMessage {
         Self::default()
     }
 }
+
+impl Command for SetPluginEnabledMessage {
+    const CMD: &'static str = "set_plugin_enabled";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SetPluginPriorityMessage {
     pub cmd: String,
     pub name: String,
@@ -22409,7 +24856,12 @@ impl SetPluginPriorityMessage {
         Self::default()
     }
 }
+
+impl Command for SetPluginPriorityMessage {
+    const CMD: &'static str = "set_plugin_priority";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SetSessionContextWindowCapMessage {
     pub cap: i64,
     pub cmd: String,
@@ -22432,7 +24884,12 @@ impl SetSessionContextWindowCapMessage {
         Self::default()
     }
 }
+
+impl Command for SetSessionContextWindowCapMessage {
+    const CMD: &'static str = "set_session_context_window_cap";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SetSessionPriorityMessage {
     pub cmd: String,
     pub priority: bool,
@@ -22458,7 +24915,12 @@ impl SetSessionPriorityMessage {
         Self::default()
     }
 }
+
+impl Command for SetSessionPriorityMessage {
+    const CMD: &'static str = "set_session_priority";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SetSessionResumeIDMessage {
     pub cmd: String,
     pub id: TerminalID,
@@ -22490,7 +24952,12 @@ impl SetSessionResumeIDMessage {
         Self::default()
     }
 }
+
+impl Command for SetSessionResumeIDMessage {
+    const CMD: &'static str = "set_session_resume_id";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SetSessionRoutingMessage {
     pub cmd: String,
     pub request_id: String,
@@ -22516,7 +24983,12 @@ impl SetSessionRoutingMessage {
         Self::default()
     }
 }
+
+impl Command for SetSessionRoutingMessage {
+    const CMD: &'static str = "set_session_routing";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SetSettingMessage {
     pub cmd: String,
     pub key: String,
@@ -22551,7 +25023,12 @@ impl SetSettingMessage {
         Self::default()
     }
 }
+
+impl Command for SetSettingMessage {
+    const CMD: &'static str = "set_setting";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SetTerminalThemeMessage {
     #[serde(deserialize_with = "null_as_default")]
     pub ansi_palette: Vec<String>,
@@ -22579,7 +25056,12 @@ impl SetTerminalThemeMessage {
         Self::default()
     }
 }
+
+impl Command for SetTerminalThemeMessage {
+    const CMD: &'static str = "set_terminal_theme";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SetVentDismissedMessage {
     pub cmd: String,
     pub dismissed: bool,
@@ -22604,7 +25086,12 @@ impl SetVentDismissedMessage {
         Self::default()
     }
 }
+
+impl Command for SetVentDismissedMessage {
+    const CMD: &'static str = "set_vent_dismissed";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SetVentDismissedResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -22633,6 +25120,7 @@ impl SetVentDismissedResultMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SetVentKindMessage {
     pub cmd: String,
     pub kind: VentKind,
@@ -22657,7 +25145,12 @@ impl SetVentKindMessage {
         Self::default()
     }
 }
+
+impl Command for SetVentKindMessage {
+    const CMD: &'static str = "set_vent_kind";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SetVentKindResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -22686,6 +25179,7 @@ impl SetVentKindResultMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SetVentSendMessage {
     pub cmd: String,
     pub request_id: String,
@@ -22710,7 +25204,12 @@ impl SetVentSendMessage {
         Self::default()
     }
 }
+
+impl Command for SetVentSendMessage {
+    const CMD: &'static str = "set_vent_send";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SetVentSendResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -22739,6 +25238,7 @@ impl SetVentSendResultMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SettingEntry {
     pub description: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -22756,6 +25256,7 @@ pub struct SettingEntry {
 }
 pub type SettingScope = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SettingsListResult {
     #[serde(deserialize_with = "null_as_default")]
     pub entries: Vec<SettingEntry>,
@@ -22765,6 +25266,7 @@ pub struct SettingsListResult {
     pub profile_unresolved: Option<String>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SettingsReadResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -22796,6 +25298,7 @@ impl SettingsReadResultMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SettingsUpdatedMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub changed_key: Option<String>,
@@ -22836,6 +25339,7 @@ impl SettingsUpdatedMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SettleTurnMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -22859,13 +25363,19 @@ impl SettleTurnMessage {
         Self::default()
     }
 }
+
+impl Command for SettleTurnMessage {
+    const CMD: &'static str = "settle_turn";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SharedCodexBlocker {
     pub reason: SharedCodexBlockerReason,
     pub session_id: SessionID,
 }
 pub type SharedCodexBlockerReason = String;
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SharedCodexChangedMessage {
     pub event: String,
     pub profile_id: String,
@@ -22891,6 +25401,7 @@ impl SharedCodexChangedMessage {
 }
 pub type SharedCodexRestart = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SharedCodexState {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub blockers: Option<Vec<SharedCodexBlocker>>,
@@ -22909,6 +25420,7 @@ pub struct SharedCodexState {
     pub stale_sessions: Option<Vec<SessionID>>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SnoozeTurnMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub caller_session_id: Option<SessionID>,
@@ -22937,12 +25449,18 @@ impl SnoozeTurnMessage {
         Self::default()
     }
 }
+
+impl Command for SnoozeTurnMessage {
+    const CMD: &'static str = "snooze_turn";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SocketCaller {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub caller_id: Option<TerminalID>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SpawnResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub desktop_id: Option<String>,
@@ -22978,6 +25496,7 @@ impl SpawnResultMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SpawnSessionMessage {
     pub agent: String,
     pub cmd: String,
@@ -23059,7 +25578,12 @@ impl SpawnSessionMessage {
         Self::default()
     }
 }
+
+impl Command for SpawnSessionMessage {
+    const CMD: &'static str = "spawn_session";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct StageFleetMessage {
     pub build: String,
     pub cmd: String,
@@ -23087,7 +25611,12 @@ impl StageFleetMessage {
         Self::default()
     }
 }
+
+impl Command for StageFleetMessage {
+    const CMD: &'static str = "stage_fleet";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct StageFleetResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub missing_platforms: Option<Vec<String>>,
@@ -23095,6 +25624,7 @@ pub struct StageFleetResult {
     pub run: Option<UpdateRun>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct StartUpdateMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -23125,7 +25655,12 @@ impl StartUpdateMessage {
         Self::default()
     }
 }
+
+impl Command for StartUpdateMessage {
+    const CMD: &'static str = "start_update";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct StartUpdateResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -23156,6 +25691,7 @@ impl StartUpdateResultMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct StateExplainEntry {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cause: Option<String>,
@@ -23172,6 +25708,7 @@ pub struct StateExplainEntry {
     pub source: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct StateExplainResult {
     pub agent: String,
     pub capacity: i64,
@@ -23189,6 +25726,7 @@ pub struct StateExplainResult {
     pub verdict: Option<SessionAttention>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct StateMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -23220,7 +25758,12 @@ impl StateMessage {
         Self::default()
     }
 }
+
+impl Command for StateMessage {
+    const CMD: &'static str = "state";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct StopMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub background_tasks: Option<Vec<BackgroundTask>>,
@@ -23249,7 +25792,12 @@ impl StopMessage {
         Self::default()
     }
 }
+
+impl Command for StopMessage {
+    const CMD: &'static str = "stop";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct StoredDocument {
     pub body: String,
     pub created_at: String,
@@ -23258,6 +25806,7 @@ pub struct StoredDocument {
     pub updated_at: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SupervisorNotice {
     pub about: SessionID,
     pub checkpoint: String,
@@ -23266,6 +25815,7 @@ pub struct SupervisorNotice {
 }
 pub type SupervisorNoticeKind = String;
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SupplyOutpostBuildMessage {
     pub cmd: String,
     pub host: String,
@@ -23288,7 +25838,12 @@ impl SupplyOutpostBuildMessage {
         Self::default()
     }
 }
+
+impl Command for SupplyOutpostBuildMessage {
+    const CMD: &'static str = "supply_outpost_build";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SupportInputTrace {
     pub byte_count: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -23302,6 +25857,7 @@ pub struct SupportInputTrace {
     pub write_result: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SupportRuntimeEvidence {
     pub attached: bool,
     pub backend: String,
@@ -23325,6 +25881,7 @@ pub struct SupportRuntimeEvidence {
     pub terminal_build_known: bool,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SupportSnapshotMessage {
     pub cmd: String,
     pub request_id: String,
@@ -23348,7 +25905,12 @@ impl SupportSnapshotMessage {
         Self::default()
     }
 }
+
+impl Command for SupportSnapshotMessage {
+    const CMD: &'static str = "support_snapshot";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SupportSnapshotResultMessage {
     pub backend: String,
     pub captured_at_unix_ms: i64,
@@ -23393,6 +25955,7 @@ impl SupportSnapshotResultMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SurfaceActionMessage {
     pub action: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -23427,7 +25990,12 @@ impl SurfaceActionMessage {
         Self::default()
     }
 }
+
+impl Command for SurfaceActionMessage {
+    const CMD: &'static str = "surface_action";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SurfaceActionResultEvent {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -23461,16 +26029,19 @@ impl SurfaceActionResultEvent {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SurfaceCloseResult {
     pub closed: bool,
     pub surface: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SurfaceListResult {
     #[serde(deserialize_with = "null_as_default")]
     pub surfaces: Vec<SurfaceListing>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SurfaceListing {
     pub address: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -23487,6 +26058,7 @@ pub struct SurfaceListing {
     pub title: Option<String>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SurfaceOpenResult {
     pub address: String,
     pub desktop_id: String,
@@ -23499,11 +26071,13 @@ pub struct SurfaceOpenResult {
     pub title: Option<String>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SurfacePressResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub missed: Option<Vec<String>>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SurfaceReadResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub answers: Option<BTreeMap<String, serde_json::Value>>,
@@ -23518,6 +26092,7 @@ pub struct SurfaceReadResult {
     pub title: Option<String>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SurfaceRefusal {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id: Option<String>,
@@ -23526,12 +26101,14 @@ pub struct SurfaceRefusal {
     pub reason: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SurfaceShotResult {
     pub file: String,
     pub height: i64,
     pub width: i64,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SurfaceStreamMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -23568,7 +26145,12 @@ impl SurfaceStreamMessage {
         Self::default()
     }
 }
+
+impl Command for SurfaceStreamMessage {
+    const CMD: &'static str = "surface_stream";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct Task {
     pub attempts: i64,
     pub created_at: String,
@@ -23584,6 +26166,7 @@ pub struct Task {
     pub updated_at: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct TaskCost {
     pub calls: i64,
     pub cost_usd: f64,
@@ -23595,6 +26178,7 @@ pub struct TaskCost {
     pub tokens_out: i64,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct TaskListMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -23616,7 +26200,12 @@ impl TaskListMessage {
         Self::default()
     }
 }
+
+impl Command for TaskListMessage {
+    const CMD: &'static str = "task_list";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct TaskListResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -23646,6 +26235,7 @@ impl TaskListResultMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct TaskRetryMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -23669,7 +26259,12 @@ impl TaskRetryMessage {
         Self::default()
     }
 }
+
+impl Command for TaskRetryMessage {
+    const CMD: &'static str = "task_retry";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct TaskRetryResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -23699,6 +26294,7 @@ impl TaskRetryResultMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct TasksChangedMessage {
     pub event: String,
 }
@@ -23718,6 +26314,7 @@ impl TasksChangedMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct TerminalBinding {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ask_id: Option<String>,
@@ -23729,6 +26326,7 @@ pub struct TerminalBinding {
     pub terminal_id: TerminalID,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct TerminalBindingsUpdatedMessage {
     pub event: String,
     #[serde(deserialize_with = "null_as_default")]
@@ -23751,6 +26349,7 @@ impl TerminalBindingsUpdatedMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct TerminalBlock {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub command: Option<String>,
@@ -23760,11 +26359,13 @@ pub struct TerminalBlock {
     pub output: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct TerminalCloseResult {
     pub terminal_id: TerminalID,
 }
 pub type TerminalDirection = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct TerminalEntry {
     pub agent: String,
     pub desktop_id: String,
@@ -23780,6 +26381,7 @@ pub struct TerminalEntry {
     pub terminal_id: TerminalID,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct TerminalExit {
     pub at: String,
     pub code: i64,
@@ -23787,6 +26389,7 @@ pub struct TerminalExit {
     pub signal: Option<String>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct TerminalExitedMessage {
     pub cmd: String,
     #[serde(deserialize_with = "null_as_default")]
@@ -23810,7 +26413,12 @@ impl TerminalExitedMessage {
         Self::default()
     }
 }
+
+impl Command for TerminalExitedMessage {
+    const CMD: &'static str = "terminal_exited";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct TerminalFocusMessage {
     pub cmd: String,
     pub id: TerminalID,
@@ -23831,14 +26439,20 @@ impl TerminalFocusMessage {
         Self::default()
     }
 }
+
+impl Command for TerminalFocusMessage {
+    const CMD: &'static str = "terminal_focus";
+}
 pub type TerminalID = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct TerminalInputResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_block_id: Option<String>,
     pub terminal_id: TerminalID,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct TerminalKillMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -23867,7 +26481,12 @@ impl TerminalKillMessage {
         Self::default()
     }
 }
+
+impl Command for TerminalKillMessage {
+    const CMD: &'static str = "terminal_kill";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct TerminalLaunchMessage {
     pub cmd: String,
     pub terminal_id: TerminalID,
@@ -23888,7 +26507,12 @@ impl TerminalLaunchMessage {
         Self::default()
     }
 }
+
+impl Command for TerminalLaunchMessage {
+    const CMD: &'static str = "terminal_launch";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct TerminalLaunchResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cols: Option<i64>,
@@ -23906,6 +26530,7 @@ pub struct TerminalLaunchResult {
     pub unrecorded: Option<String>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct TerminalLine {
     pub duration_ms: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -23915,11 +26540,13 @@ pub struct TerminalLine {
     pub output: Option<String>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct TerminalListResult {
     #[serde(deserialize_with = "null_as_default")]
     pub terminals: Vec<TerminalEntry>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct TerminalMoveResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub desktop_created: Option<bool>,
@@ -23933,6 +26560,7 @@ pub struct TerminalMoveResult {
     pub unchanged: Option<bool>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct TerminalOpenResult {
     pub desktop_id: String,
     pub pane_id: String,
@@ -23940,6 +26568,7 @@ pub struct TerminalOpenResult {
     pub terminal_id: TerminalID,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct TerminalPointerActivityMessage {
     pub cmd: String,
     pub id: TerminalID,
@@ -23960,14 +26589,20 @@ impl TerminalPointerActivityMessage {
         Self::default()
     }
 }
+
+impl Command for TerminalPointerActivityMessage {
+    const CMD: &'static str = "terminal_pointer_activity";
+}
 pub type TerminalReadMode = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct TerminalReadResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub block: Option<TerminalBlock>,
     pub text: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct TerminalReadTextMessage {
     pub cmd: String,
     pub lines: i64,
@@ -23995,7 +26630,12 @@ impl TerminalReadTextMessage {
         Self::default()
     }
 }
+
+impl Command for TerminalReadTextMessage {
+    const CMD: &'static str = "terminal_read_text";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct TerminalReadTextResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -24025,6 +26665,7 @@ impl TerminalReadTextResultMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct TerminalRemoveMessage {
     pub cmd: String,
     pub terminal_id: TerminalID,
@@ -24045,7 +26686,12 @@ impl TerminalRemoveMessage {
         Self::default()
     }
 }
+
+impl Command for TerminalRemoveMessage {
+    const CMD: &'static str = "terminal_remove";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct TerminalRestartMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent: Option<String>,
@@ -24076,7 +26722,12 @@ impl TerminalRestartMessage {
         Self::default()
     }
 }
+
+impl Command for TerminalRestartMessage {
+    const CMD: &'static str = "terminal_restart";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct TerminalRunResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub block: Option<TerminalBlock>,
@@ -24090,6 +26741,7 @@ pub struct TerminalRunResult {
     pub terminal_id: Option<TerminalID>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct TerminalShellMessage {
     pub cmd: String,
     pub host: String,
@@ -24110,13 +26762,19 @@ impl TerminalShellMessage {
         Self::default()
     }
 }
+
+impl Command for TerminalShellMessage {
+    const CMD: &'static str = "terminal_shell";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct TerminalShellResult {
     pub home: String,
     pub integration_expected: bool,
     pub shell: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct TerminalStartMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent: Option<String>,
@@ -24152,7 +26810,12 @@ impl TerminalStartMessage {
         Self::default()
     }
 }
+
+impl Command for TerminalStartMessage {
+    const CMD: &'static str = "terminal_start";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct TerminalText {
     pub at_prompt: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -24167,6 +26830,7 @@ pub struct TerminalText {
     pub text: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct TerminalThemeMessage {
     #[serde(deserialize_with = "null_as_default")]
     pub ansi_palette: Vec<String>,
@@ -24196,7 +26860,12 @@ impl TerminalThemeMessage {
         Self::default()
     }
 }
+
+impl Command for TerminalThemeMessage {
+    const CMD: &'static str = "terminal_theme";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct TerminalWaitBlockMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub after_block_id: Option<String>,
@@ -24237,7 +26906,12 @@ impl TerminalWaitBlockMessage {
         Self::default()
     }
 }
+
+impl Command for TerminalWaitBlockMessage {
+    const CMD: &'static str = "terminal_wait_block";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct TerminalWaitResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub block: Option<TerminalBlock>,
@@ -24252,6 +26926,7 @@ pub struct TerminalWaitResult {
 }
 pub type TerminalWaitUntil = String;
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct TerminalWriteMessage {
     pub cmd: String,
     pub data: String,
@@ -24276,7 +26951,12 @@ impl TerminalWriteMessage {
         Self::default()
     }
 }
+
+impl Command for TerminalWriteMessage {
+    const CMD: &'static str = "terminal_write";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct TierDefaults {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub deep: Option<String>,
@@ -24287,14 +26967,17 @@ pub struct TierDefaults {
 }
 pub type TileAction = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct TileCallResult {
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct TileCloseResult {
     pub closed: bool,
     pub tile: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct TileDocument {
     pub content: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -24306,6 +26989,7 @@ pub struct TileDocument {
     pub version: i64,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct TileDocumentChangedMessage {
     pub cmd: String,
     pub path: String,
@@ -24328,7 +27012,12 @@ impl TileDocumentChangedMessage {
         Self::default()
     }
 }
+
+impl Command for TileDocumentChangedMessage {
+    const CMD: &'static str = "tile_document_changed";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct TileDocumentReadMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -24360,7 +27049,12 @@ impl TileDocumentReadMessage {
         Self::default()
     }
 }
+
+impl Command for TileDocumentReadMessage {
+    const CMD: &'static str = "tile_document_read";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct TileDocumentReadResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub content: Option<String>,
@@ -24394,16 +27088,19 @@ impl TileDocumentReadResultMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct TileDocumentVersion {
     pub path: String,
     pub version: i64,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct TileDocumentVersions {
     #[serde(deserialize_with = "null_as_default")]
     pub documents: Vec<TileDocumentVersion>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct TileDocumentWriteMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub base_hash: Option<String>,
@@ -24440,7 +27137,12 @@ impl TileDocumentWriteMessage {
         Self::default()
     }
 }
+
+impl Command for TileDocumentWriteMessage {
+    const CMD: &'static str = "tile_document_write";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct TileDocumentWriteResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub conflict: Option<bool>,
@@ -24480,6 +27182,7 @@ impl TileDocumentWriteResultMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct TileDocumentsWatchMessage {
     pub cmd: String,
     #[serde(deserialize_with = "null_as_default")]
@@ -24504,23 +27207,31 @@ impl TileDocumentsWatchMessage {
         Self::default()
     }
 }
+
+impl Command for TileDocumentsWatchMessage {
+    const CMD: &'static str = "tile_documents_watch";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct TileDrag {
     pub from: TilePoint,
     pub to: TilePoint,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct TileEvent {
     pub name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub value: Option<serde_json::Value>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct TileListResult {
     #[serde(deserialize_with = "null_as_default")]
     pub tiles: Vec<TileListing>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct TileListing {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub active: Option<bool>,
@@ -24531,6 +27242,7 @@ pub struct TileListing {
     pub title: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct TileMethod {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub args: Option<BTreeMap<String, serde_json::Value>>,
@@ -24544,17 +27256,20 @@ pub struct TileMethod {
     pub summary: Option<String>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct TilePoint {
     pub x: f64,
     pub y: f64,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct TilePressResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub missed: Option<Vec<String>>,
 }
 pub type TileRefusal = String;
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct TileRequestMessage {
     pub action: TileAction,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -24594,6 +27309,7 @@ impl TileRequestMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct TileResultMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -24628,13 +27344,19 @@ impl TileResultMessage {
         Self::default()
     }
 }
+
+impl Command for TileResultMessage {
+    const CMD: &'static str = "tile_result";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct TileShotResult {
     pub file: String,
     pub height: i64,
     pub width: i64,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct TileShotWriteMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -24660,7 +27382,12 @@ impl TileShotWriteMessage {
         Self::default()
     }
 }
+
+impl Command for TileShotWriteMessage {
+    const CMD: &'static str = "tile_shot_write";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct TileShowResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub events: Option<Vec<TileEvent>>,
@@ -24671,9 +27398,11 @@ pub struct TileShowResult {
     pub tile: TileListing,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct TileWaitResult {
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct TileWindowFrame {
     pub height: f64,
     pub width: f64,
@@ -24682,6 +27411,7 @@ pub struct TileWindowFrame {
 }
 pub type TranscriptActivityKind = String;
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct TranscriptActivityMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -24707,7 +27437,12 @@ impl TranscriptActivityMessage {
         Self::default()
     }
 }
+
+impl Command for TranscriptActivityMessage {
+    const CMD: &'static str = "transcript_activity";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct TranscriptActivityResult {
     pub available: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -24722,6 +27457,7 @@ pub struct TranscriptActivityResult {
     pub window: Option<String>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct UninstallPluginMessage {
     pub cmd: String,
     pub name: String,
@@ -24742,7 +27478,12 @@ impl UninstallPluginMessage {
         Self::default()
     }
 }
+
+impl Command for UninstallPluginMessage {
+    const CMD: &'static str = "uninstall_plugin";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct UnplantVentSeedMessage {
     pub cmd: String,
     pub request_id: String,
@@ -24765,7 +27506,12 @@ impl UnplantVentSeedMessage {
         Self::default()
     }
 }
+
+impl Command for UnplantVentSeedMessage {
+    const CMD: &'static str = "unplant_vent_seed";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct UnplantVentSeedResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -24794,6 +27540,7 @@ impl UnplantVentSeedResultMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct UnregisterMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub close_reason: Option<String>,
@@ -24823,7 +27570,12 @@ impl UnregisterMessage {
         Self::default()
     }
 }
+
+impl Command for UnregisterMessage {
+    const CMD: &'static str = "unregister";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct UpdateChangedMessage {
     pub event: String,
     pub run: UpdateRun,
@@ -24846,6 +27598,7 @@ impl UpdateChangedMessage {
 }
 pub type UpdateFailureReason = String;
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct UpdateFromSourceMessage {
     pub cmd: String,
     pub host: String,
@@ -24869,8 +27622,13 @@ impl UpdateFromSourceMessage {
         Self::default()
     }
 }
+
+impl Command for UpdateFromSourceMessage {
+    const CMD: &'static str = "update_from_source";
+}
 pub type UpdateMachineRole = String;
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct UpdateOutpostMessage {
     pub cmd: String,
     pub id: String,
@@ -24891,7 +27649,12 @@ impl UpdateOutpostMessage {
         Self::default()
     }
 }
+
+impl Command for UpdateOutpostMessage {
+    const CMD: &'static str = "update_outpost";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct UpdateOutpostProgress {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub action: Option<String>,
@@ -24910,6 +27673,7 @@ pub struct UpdateOutpostProgress {
 pub type UpdateOutpostState = String;
 pub type UpdatePhase = String;
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct UpdatePluginMessage {
     pub cmd: String,
     pub name: String,
@@ -24930,7 +27694,12 @@ impl UpdatePluginMessage {
         Self::default()
     }
 }
+
+impl Command for UpdatePluginMessage {
+    const CMD: &'static str = "update_plugin";
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct UpdateRequestMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub caller_session_id: Option<String>,
@@ -24958,13 +27727,19 @@ impl UpdateRequestMessage {
         Self::default()
     }
 }
+
+impl Command for UpdateRequestMessage {
+    const CMD: &'static str = "update_request";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct UpdateRequestResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub joined_run: Option<UpdateRun>,
     pub request_id: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct UpdateRun {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub created_at: Option<String>,
@@ -24981,6 +27756,7 @@ pub struct UpdateRun {
     pub target_build: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct UpdateStatus {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub available_url: Option<String>,
@@ -25008,6 +27784,7 @@ pub struct UpdateStatus {
     pub version: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct UpdateStatusMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -25029,7 +27806,12 @@ impl UpdateStatusMessage {
         Self::default()
     }
 }
+
+impl Command for UpdateStatusMessage {
+    const CMD: &'static str = "update_status";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct Vent {
     pub context: VentContext,
     pub created_at: String,
@@ -25047,6 +27829,7 @@ pub struct Vent {
     pub withdrawn_at: Option<String>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct VentContext {
     pub build: AnalyticsBuild,
     #[serde(deserialize_with = "null_as_default")]
@@ -25067,15 +27850,18 @@ pub struct VentContext {
 pub type VentKind = String;
 pub type VentSend = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct VentTranscript {
     pub bytes: i64,
     pub path: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct VentWithdrawResult {
     pub id: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct VentsUpdatedMessage {
     pub event: String,
     pub profile_id: String,
@@ -25100,6 +27886,7 @@ impl VentsUpdatedMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct WaitSessionMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -25125,7 +27912,12 @@ impl WaitSessionMessage {
         Self::default()
     }
 }
+
+impl Command for WaitSessionMessage {
+    const CMD: &'static str = "wait_session";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct WaitTender {
     pub agent: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -25138,6 +27930,7 @@ pub struct WaitTender {
     pub session_id: SessionID,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct WakeCheck {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
@@ -25145,6 +27938,7 @@ pub struct WakeCheck {
 }
 pub type WakeCheckState = String;
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct WakeTurnMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub caller_session_id: Option<SessionID>,
@@ -25171,7 +27965,12 @@ impl WakeTurnMessage {
         Self::default()
     }
 }
+
+impl Command for WakeTurnMessage {
+    const CMD: &'static str = "wake_turn";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct WebSocketEvent {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub action: Option<String>,
@@ -25312,6 +28111,7 @@ pub struct WebSocketEvent {
     pub ypixel: Option<i64>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct Worktree {
     pub branch: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -25356,11 +28156,13 @@ pub struct Worktree {
     pub unpushed: Option<i64>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct WorktreeCheckout {
     pub branch: String,
     pub path: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct WorktreeCreation {
     pub branch: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -25368,6 +28170,7 @@ pub struct WorktreeCreation {
     pub path: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct WorktreeDiscardMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -25400,7 +28203,12 @@ impl WorktreeDiscardMessage {
         Self::default()
     }
 }
+
+impl Command for WorktreeDiscardMessage {
+    const CMD: &'static str = "worktree_discard";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct WorktreeDiscardResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -25412,6 +28220,7 @@ pub struct WorktreeDiscardResult {
     pub success: bool,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct WorktreeDiscardResultEvent {
     pub event: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -25436,6 +28245,7 @@ impl WorktreeDiscardResultEvent {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct WorktreeKeepMessage {
     pub cmd: String,
     pub keep: bool,
@@ -25461,11 +28271,17 @@ impl WorktreeKeepMessage {
         Self::default()
     }
 }
+
+impl Command for WorktreeKeepMessage {
+    const CMD: &'static str = "worktree_keep";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct WorktreeKeepResult {
     pub worktree: Worktree,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct WorktreeKeepResultEvent {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -25496,6 +28312,7 @@ impl WorktreeKeepResultEvent {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct WorktreeListMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -25526,7 +28343,12 @@ impl WorktreeListMessage {
         Self::default()
     }
 }
+
+impl Command for WorktreeListMessage {
+    const CMD: &'static str = "worktree_list";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct WorktreeListResult {
     pub omitted: i64,
     #[serde(deserialize_with = "null_as_default")]
@@ -25537,6 +28359,7 @@ pub struct WorktreeListResult {
     pub worktrees: Vec<Worktree>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct WorktreeListResultEvent {
     pub event: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -25563,6 +28386,7 @@ impl WorktreeListResultEvent {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct WorktreeLiveSession {
     pub directory: String,
     pub id: String,
@@ -25570,11 +28394,13 @@ pub struct WorktreeLiveSession {
     pub last_seen: Option<String>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct WorktreeLostCommit {
     pub commit: String,
     pub subject: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct WorktreeRecovery {
     #[serde(deserialize_with = "null_as_default")]
     pub actions: Vec<WorktreeRecoveryAction>,
@@ -25587,6 +28413,7 @@ pub struct WorktreeRecovery {
 }
 pub type WorktreeRecoveryAction = String;
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct WorktreeRefreshMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -25608,11 +28435,17 @@ impl WorktreeRefreshMessage {
         Self::default()
     }
 }
+
+impl Command for WorktreeRefreshMessage {
+    const CMD: &'static str = "worktree_refresh";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct WorktreeRefreshResult {
     pub queued: bool,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct WorktreeRefreshResultEvent {
     pub event: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -25638,6 +28471,7 @@ impl WorktreeRefreshResultEvent {
 }
 pub type WorktreeRemovalAction = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct WorktreeRemovalDecision {
     pub action: WorktreeRemovalAction,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -25654,12 +28488,14 @@ pub struct WorktreeRemovalDecision {
     pub reclaimable_bytes: Option<i64>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct WorktreeRemovalPlan {
     pub keep_branch: bool,
     #[serde(deserialize_with = "null_as_default")]
     pub seeds: Vec<String>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct WorktreeRemovalPrepareMessage {
     pub branch: String,
     pub cmd: String,
@@ -25684,7 +28520,12 @@ impl WorktreeRemovalPrepareMessage {
         Self::default()
     }
 }
+
+impl Command for WorktreeRemovalPrepareMessage {
+    const CMD: &'static str = "worktree_removal_prepare";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct WorktreeRemovalPreview {
     #[serde(deserialize_with = "null_as_default")]
     pub decisions: Vec<WorktreeRemovalDecision>,
@@ -25695,6 +28536,7 @@ pub struct WorktreeRemovalPreview {
     pub volumes: Vec<WorktreeRemovalVolume>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct WorktreeRemovalPreviewMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -25716,13 +28558,19 @@ impl WorktreeRemovalPreviewMessage {
         Self::default()
     }
 }
+
+impl Command for WorktreeRemovalPreviewMessage {
+    const CMD: &'static str = "worktree_removal_preview";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct WorktreeRemovalPreviewProgress {
     pub done: i64,
     pub path: String,
     pub total: i64,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct WorktreeRemovalPreviewProgressEvent {
     pub event: String,
     pub progress: WorktreeRemovalPreviewProgress,
@@ -25747,6 +28595,7 @@ impl WorktreeRemovalPreviewProgressEvent {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct WorktreeRemovalPreviewResultEvent {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -25777,11 +28626,13 @@ impl WorktreeRemovalPreviewResultEvent {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct WorktreeRemovalVolume {
     pub free_bytes: i64,
     pub path: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct WorktreeRemovedMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -25808,7 +28659,12 @@ impl WorktreeRemovedMessage {
         Self::default()
     }
 }
+
+impl Command for WorktreeRemovedMessage {
+    const CMD: &'static str = "worktree_removed";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct WorktreeRepository {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub integration_branch: Option<String>,
@@ -25817,6 +28673,7 @@ pub struct WorktreeRepository {
     pub main_repo: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct WorktreeRestoreMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -25846,7 +28703,12 @@ impl WorktreeRestoreMessage {
         Self::default()
     }
 }
+
+impl Command for WorktreeRestoreMessage {
+    const CMD: &'static str = "worktree_restore";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct WorktreeRestoreResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -25858,6 +28720,7 @@ pub struct WorktreeRestoreResult {
     pub success: bool,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct WorktreeRestoreResultEvent {
     pub event: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -25882,6 +28745,7 @@ impl WorktreeRestoreResultEvent {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct WorktreeSavedLoss {
     pub bytes: i64,
     #[serde(deserialize_with = "null_as_default")]
@@ -25893,6 +28757,7 @@ pub struct WorktreeSavedLoss {
     pub token: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct WorktreeSeedExecution {
     pub branch: String,
     pub cwd: String,
@@ -25900,11 +28765,13 @@ pub struct WorktreeSeedExecution {
     pub repository_root: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct WorktreeSeedOwners {
     #[serde(deserialize_with = "null_as_default")]
     pub owned_paths: Vec<String>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct WorktreeSeedOwnersMessage {
     pub cmd: String,
     pub main_repo: String,
@@ -25928,7 +28795,12 @@ impl WorktreeSeedOwnersMessage {
         Self::default()
     }
 }
+
+impl Command for WorktreeSeedOwnersMessage {
+    const CMD: &'static str = "worktree_seed_owners";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct WorktreeSessionUse {
     pub directory: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -25936,6 +28808,7 @@ pub struct WorktreeSessionUse {
     pub profile_id: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct WorktreeStateChangedEvent {
     pub event: String,
     #[serde(deserialize_with = "null_as_default")]
@@ -25958,6 +28831,7 @@ impl WorktreeStateChangedEvent {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct WorktreeSweepEntry {
     pub action: String,
     pub at: String,
@@ -25970,6 +28844,7 @@ pub struct WorktreeSweepEntry {
     pub reason: Option<String>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct WorktreeSweepLogMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -25997,13 +28872,19 @@ impl WorktreeSweepLogMessage {
         Self::default()
     }
 }
+
+impl Command for WorktreeSweepLogMessage {
+    const CMD: &'static str = "worktree_sweep_log";
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct WorktreeSweepLogResult {
     #[serde(deserialize_with = "null_as_default")]
     pub entries: Vec<WorktreeSweepEntry>,
     pub omitted: i64,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct WorktreeSweepLogResultEvent {
     pub event: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -26030,6 +28911,7 @@ impl WorktreeSweepLogResultEvent {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct WorktreeSweptEvent {
     pub event: String,
     pub sweep_entry: WorktreeSweepEntry,
@@ -26051,12 +28933,14 @@ impl WorktreeSweptEvent {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct WorktreeUnsavedFile {
     pub bytes: i64,
     pub path: String,
     pub status: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct WorktreeUnsavedPreview {
     pub bytes: i64,
     #[serde(deserialize_with = "null_as_default")]
@@ -26065,6 +28949,7 @@ pub struct WorktreeUnsavedPreview {
     pub token: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct WorktreeWork {
     #[serde(deserialize_with = "null_as_default")]
     pub live_sessions: Vec<WorktreeLiveSession>,
@@ -26074,6 +28959,7 @@ pub struct WorktreeWork {
     pub session_uses: Vec<WorktreeSessionUse>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct WorktreeWorkMessage {
     pub cmd: String,
 }
@@ -26091,6 +28977,10 @@ impl WorktreeWorkMessage {
     pub fn new() -> Self {
         Self::default()
     }
+}
+
+impl Command for WorktreeWorkMessage {
+    const CMD: &'static str = "worktree_work";
 }
 impl ResponseField for AttachmentResult {
     const FIELD: &'static str = "attachment_result";
@@ -26209,3 +29099,4 @@ impl ResponseField for WorktreeRestoreResult {
 impl ResponseField for WorktreeSweepLogResult {
     const FIELD: &'static str = "worktree_sweep_log_result";
 }
+pub const COMMANDS: &[&str] = &["add_outpost", "adopt_server_conversation", "agent_catalog", "agent_launch_close", "app_performance_result", "apply_monitor_view", "approval_rule_revoke", "approval_rules", "approval_rules_keep", "approve_pr", "artifact_comment", "ask_amend", "ask_answer", "ask_command_check", "ask_dismiss", "ask_follow_up", "ask_get", "ask_open", "ask_seed_mentions", "attach_session", "attachment_discard", "attachment_get", "attachment_put", "automation_apply", "automation_cleanup", "automation_definition_get", "automation_definitions_get", "automation_delete", "automation_run", "automation_runs_get", "automation_schedule_preview", "automation_set_enabled", "automation_states_get", "automation_validate", "automation_versions_get", "background_task_started", "bot_new", "bot_remove", "bot_revert", "bot_set", "bot_versions_get", "brout_apply", "brout_test", "browse_directory", "browser_control_result", "bus_set_consumer_enabled", "bus_status_get", "caller_session", "callout_result", "cancel_countdown", "change_module_data", "chat_approve", "chat_continue", "chat_install", "chat_link_path", "chat_model", "chat_permission_mode", "chat_place", "chat_providers", "chat_remove", "chat_rows", "chat_send", "chat_sign_in", "chat_sign_in_answer", "chat_sign_out", "chat_start", "chat_stop", "chat_watch", "checkout_inspect", "claude_mod_reach", "claude_mod_reach_report", "clear_analytics_records", "clear_warnings", "client_hello", "code_nav", "code_nav_setup", "codex_machine", "codex_machines", "codex_status", "collapse_repo", "compacting_close_begin", "compacting_close_check", "compacting_close_finish", "connect_outpost_in_terminal", "conversation_readiness", "courier_ack", "courier_close", "create_worktree", "create_worktree_from_branch", "crew_apply", "crew_charter_get", "crew_charter_set", "crew_close", "crew_handoff_get", "crew_handoffs_get", "crew_rename", "crew_set", "crew_start", "decline_update", "delegate", "delegate_status", "delegation_preferences_get", "delegation_preferences_save", "delete_worktree", "desktop_bring_back_leaf", "desktop_close", "desktop_close_tile", "desktop_create", "desktop_dock_tile", "desktop_move_in_stack", "desktop_move_leaf", "desktop_pop_out_leaf", "desktop_remove_leaf", "desktop_rename", "desktop_reorder", "desktop_reset_home", "desktop_set_accordion", "desktop_set_active_pane", "desktop_set_current", "desktop_set_narrowest_cols", "desktop_set_order", "desktop_set_split_ratio", "desktop_set_wanted_cols", "desktop_show_leaf", "desktop_show_session", "desktop_update_tile", "detach_session", "doc_block_close", "doc_block_comment", "doc_block_op", "doc_block_open", "doc_block_reply", "doc_collab_get", "doc_collab_set", "doc_collections", "doc_convert", "doc_copy_to_notebook", "doc_count", "doc_define", "doc_delete", "doc_export_markdown", "doc_get", "doc_put", "doc_query", "doc_subscribe", "doc_thread_act", "doc_undefine", "document_refine", "draft_save", "drop_outpost_copy", "fetch_pr_details", "file_bring", "file_open", "files_edited", "files_linked", "find_missing_files", "forget_analytics_install", "fork_offer_dismiss", "fork_offer_open", "forward_analytics", "fs_exists", "fs_exists_many", "fs_index", "fs_list", "fs_read", "fs_unwatch", "fs_watch", "fs_write", "garden_bed_delete", "garden_bed_save", "garden_search", "garden_seeds_lookup", "garden_seeds_page", "get_analytics_status", "get_command_usage", "get_kitty_image", "get_recent_locations", "get_repo_info", "get_screen_snapshot", "get_settings", "harness_logo", "harness_models", "home_dial_status", "home_fix", "home_move", "home_move_rollback", "home_move_status", "home_path_set", "home_paths", "home_update_notice", "hook_compaction", "hook_notification", "hook_stop_failure", "inbox_ring_settle", "inject_test_pr", "inject_test_session", "inspect_caller_paths", "inspect_path", "install_codex_update", "install_plugin", "join_home", "kept_conversation_forget", "kept_conversation_keep", "kept_conversation_list", "kill_session", "launch_committed", "launch_desktop_get", "launch_desktop_set", "link_rename", "list_analytics_records", "list_plugins", "live_doc_close", "live_doc_op", "live_doc_open", "live_doc_refine", "live_doc_revert", "live_doc_review", "live_doc_suggestion", "machine_processes", "machine_signal", "machine_vitals", "machines_read", "markdown_annotations_get", "markdown_annotations_save", "markdown_annotations_submit", "merge_pr", "model_call_log", "model_call_report", "model_costs", "module_folder_read", "module_folder_write", "module_program_set", "module_screen_report", "monitor_assistant_window", "monitor_command", "monitor_last_assistant", "monitor_state_trace", "monitor_transcript_page", "mute_author", "mute_pr", "mute_repo", "notebook_backlinks", "notebook_folders", "notebook_sync_report", "notebook_sync_verdict", "notice_run_report", "notification_list", "notification_mark_read", "open_markdown", "open_seed", "open_sent_files", "phone_pair_begin", "phone_pair_cancel", "phone_pairing_push_prefs_set", "phone_pairing_revoke", "phones_get", "plant_vent_seed", "pr_visited", "profile_create", "profile_delete", "profile_rename", "profile_select", "pty_input", "pty_resize", "pull_request_created", "pull_request_link", "query", "query_authors", "query_prs", "query_repos", "quick_capture_get", "quick_capture_list", "quick_capture_send", "read_secret", "recent_files", "record_analytics", "record_command_usage", "refresh_prs", "reload_plugin", "reload_session", "remove_outpost", "remove_plugin", "rename_session", "reopen_inspect", "reopen_worktree", "repair_outpost", "repositories_read", "repository_clone", "repository_default_clone", "repository_pin", "repository_resolve", "repository_scan", "resolve_sessions", "restart_shared_codex", "retry_home", "retry_launch", "review_edit", "review_file", "review_search", "review_sent", "routine_new", "routine_remove", "routine_revert", "routine_run", "routine_set", "run_command", "run_module_command", "seed_authorization", "seed_bed_set", "seed_check", "seed_document_get", "seed_file_transfer", "seed_file_transfer_here", "seed_note", "seed_resume", "seed_send_to_chief", "seed_transition", "seed_wait_end", "sender_list", "sender_model_call", "sender_pair", "sender_pair_decide", "sender_sessions", "sender_unpair", "senders_get", "session_agent_save", "session_annotations_submit", "session_input_reopened", "session_list", "session_messages_get", "session_place", "session_pull_request_save", "session_push_bell_clear", "session_push_bell_set", "session_reopen", "session_show", "set_client_presence", "set_machine_groups", "set_plugin_enabled", "set_plugin_priority", "set_session_context_window_cap", "set_session_priority", "set_session_resume_id", "set_session_routing", "set_setting", "set_terminal_theme", "set_vent_dismissed", "set_vent_kind", "set_vent_send", "settle_turn", "snooze_turn", "spawn_session", "stage_fleet", "start_update", "state", "stop", "supply_outpost_build", "support_snapshot", "surface_action", "surface_stream", "task_list", "task_retry", "terminal_exited", "terminal_focus", "terminal_kill", "terminal_launch", "terminal_pointer_activity", "terminal_read_text", "terminal_remove", "terminal_restart", "terminal_shell", "terminal_start", "terminal_theme", "terminal_wait_block", "terminal_write", "tile_document_changed", "tile_document_read", "tile_document_write", "tile_documents_watch", "tile_result", "tile_shot_write", "transcript_activity", "uninstall_plugin", "unplant_vent_seed", "unregister", "update_from_source", "update_outpost", "update_plugin", "update_request", "update_status", "wait_session", "wake_turn", "worktree_discard", "worktree_keep", "worktree_list", "worktree_refresh", "worktree_removal_prepare", "worktree_removal_preview", "worktree_removed", "worktree_restore", "worktree_seed_owners", "worktree_sweep_log", "worktree_work"];

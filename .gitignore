@@ -53,6 +53,7 @@ coverage.out
 /internal/ghosttyvt/native_paths_generated_*.go
 /internal/linked/native_paths_generated_*.go
 /rust/attnd-linked/target/
+/rust/target/
 __pycache__/
 
 # attn website

@@ -1,0 +1,193 @@
+use std::io;
+use std::path::Path;
+use std::sync::Arc;
+use std::time::Duration;
+
+use serde::Serialize;
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio::net::unix::{OwnedReadHalf, OwnedWriteHalf};
+use tokio::net::{UnixListener, UnixStream};
+
+use crate::receive::{Host, refuse_frame};
+use crate::{Lifetime, files};
+
+const STOPPING: &str = "the daemon is stopping; retry once it is back";
+// Not measured: a failing accept, such as one out of file descriptors, waits this long before the next.
+const ACCEPT_RETRY: Duration = Duration::from_millis(50);
+
+pub struct Limits {
+    pub frame_bytes: usize,
+    /// How long after a stop an answer may still take to write.
+    pub write_after_stop: Duration,
+    /// Awaited after a frame is read and admitted, for a pause point.
+    pub on_admitted: fn() -> crate::BoxFuture<()>,
+}
+
+/// One caller's connection. A stop gives each write a last limit, and otherwise a write waits for the caller.
+pub struct Conn {
+    reader: BufReader<OwnedReadHalf>,
+    writer: OwnedWriteHalf,
+    life: Lifetime,
+    write_after_stop: Duration,
+}
+
+impl Conn {
+    pub async fn send(&mut self, answer: &(impl Serialize + Sync)) -> io::Result<()> {
+        let mut line = serde_json::to_vec(answer)?;
+        line.push(b'\n');
+        let stopped = async {
+            self.life.done().cancelled().await;
+            tokio::time::sleep(self.write_after_stop).await;
+        };
+        tokio::select! {
+            biased;
+            written = self.writer.write_all(&line) => written,
+            () = stopped => Err(io::ErrorKind::TimedOut.into()),
+        }
+    }
+
+    /// Returns once the caller has closed its side, dropping whatever it still sends.
+    pub async fn hung_up(&mut self) {
+        let _ = tokio::io::copy(&mut self.reader, &mut tokio::io::sink()).await;
+    }
+}
+
+struct FrameEnd {
+    depth: usize,
+    in_string: bool,
+    escaped: bool,
+}
+
+impl FrameEnd {
+    /// Go's readInitialSocketFrame: a frame is one JSON object and ends with its brace, whatever follows it.
+    fn reached(&mut self, byte: u8) -> io::Result<bool> {
+        match byte {
+            _ if self.escaped => self.escaped = false,
+            b'\\' if self.in_string => self.escaped = true,
+            b'"' if self.depth > 0 => self.in_string = !self.in_string,
+            _ if self.in_string => {}
+            b'{' => self.depth += 1,
+            b'}' if self.depth > 0 => {
+                self.depth -= 1;
+                return Ok(self.depth == 0);
+            }
+            b' ' | b'\t' | b'\r' | b'\n' => {}
+            _ if self.depth == 0 => {
+                return Err(io::Error::other(
+                    "initial socket frame must be a JSON object",
+                ));
+            }
+            _ => {}
+        }
+        Ok(false)
+    }
+}
+
+async fn read_frame(reader: &mut BufReader<OwnedReadHalf>, limit: usize) -> io::Result<Vec<u8>> {
+    let mut frame = Vec::new();
+    let mut end = FrameEnd {
+        depth: 0,
+        in_string: false,
+        escaped: false,
+    };
+    loop {
+        let read = reader.fill_buf().await?;
+        if read.is_empty() {
+            return Err(io::ErrorKind::UnexpectedEof.into());
+        }
+        for (at, byte) in read.iter().enumerate() {
+            if frame.len() + at >= limit {
+                return Err(io::Error::other(format!(
+                    "initial socket frame: max_socket_frame_bytes={limit}, asked for more than {limit} bytes"
+                )));
+            }
+            if end.reached(*byte)? {
+                frame.extend_from_slice(&read[..=at]);
+                reader.consume(at + 1);
+                return Ok(frame);
+            }
+        }
+        frame.extend_from_slice(read);
+        let taken = read.len();
+        reader.consume(taken);
+    }
+}
+
+/// The socket appears at its path already listening, so whoever sees the file can connect.
+async fn listen_atomically(path: &Path) -> io::Result<UnixListener> {
+    let staging = std::path::PathBuf::from(format!("{}.listen", path.display()));
+    let (binding, target) = (staging.clone(), path.to_path_buf());
+    files::run(move |fs| fs.remove_file(&binding)).await.ok();
+    let listener = UnixListener::bind(&staging)?;
+    files::run(move |fs| {
+        fs.set_permissions(
+            &staging,
+            std::os::unix::fs::PermissionsExt::from_mode(0o600),
+        )?;
+        fs.rename(&staging, target)
+    })
+    .await?;
+    Ok(listener)
+}
+
+/// Serves until the lifetime ends. `connections` outlives it, so a command admitted before the stop is answered.
+pub async fn serve<D: Host>(
+    d: &Arc<D>,
+    path: &Path,
+    connections: &Lifetime,
+    limits: Limits,
+) -> Result<(), String> {
+    let listener = listen_atomically(path)
+        .await
+        .map_err(|err| format!("listen on {}: {err}", path.display()))?;
+    let (serving, connections, limits) = (d.clone(), connections.clone(), Arc::new(limits));
+    d.life().go("serveSocket", async move {
+        loop {
+            let accepted = tokio::select! {
+                biased;
+                () = serving.life().done().cancelled() => return,
+                accepted = listener.accept() => accepted,
+            };
+            match accepted {
+                Ok((conn, _)) => {
+                    connections.go(
+                        "handleConnection",
+                        handle_connection(serving.clone(), conn, limits.clone()),
+                    );
+                }
+                Err(err) => {
+                    serving.logf(&format!("socket accept error: {err}"));
+                    tokio::time::sleep(ACCEPT_RETRY).await;
+                }
+            }
+        }
+    });
+    Ok(())
+}
+
+/// A stop interrupts the read of a command and refuses one read after it. A command it admitted finishes and answers.
+async fn handle_connection<D: Host>(d: Arc<D>, conn: UnixStream, limits: Arc<Limits>) {
+    let (reading, writer) = conn.into_split();
+    let mut conn = Conn {
+        reader: BufReader::new(reading),
+        writer,
+        life: d.life().clone(),
+        write_after_stop: limits.write_after_stop,
+    };
+    let frame = match d
+        .life()
+        .ctx()
+        .wait(read_frame(&mut conn.reader, limits.frame_bytes))
+        .await
+    {
+        Err(_) => return refuse_frame(&mut conn, STOPPING, None).await,
+        Ok(Err(err)) if err.kind() == io::ErrorKind::UnexpectedEof => return,
+        Ok(Err(err)) => return refuse_frame(&mut conn, &err.to_string(), None).await,
+        Ok(Ok(frame)) => frame,
+    };
+    let Some(_held) = d.life().hold("handleConnection") else {
+        return refuse_frame(&mut conn, STOPPING, None).await;
+    };
+    (limits.on_admitted)().await;
+    d.commands().receive_socket(&d, &frame, conn).await;
+}

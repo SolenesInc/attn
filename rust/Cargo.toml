@@ -1,0 +1,19 @@
+[workspace]
+resolver = "3"
+members = ["attn-rt", "attnd"]
+exclude = ["attnd-linked"]
+
+[workspace.lints.clippy]
+all = { level = "deny", priority = -1 }
+type_complexity = "allow"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+panic = "abort"
+strip = "debuginfo"
+
+[profile.dev]
+panic = "abort"
+debug = "line-tables-only"

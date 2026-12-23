@@ -87,12 +87,14 @@ function renderField(model, name, schema, required) {
   return `${field} ${type},`;
 }
 
+const missingAsZero = '#[cfg_attr(feature = "missing_as_zero", serde(default))]';
+
 function renderStruct(name, { properties, required }) {
   const fieldNames = Object.keys(properties).sort(compare);
   const fields = fieldNames.map(field => renderField(name, field, properties[field], required.has(field)));
   const constants = fieldNames.filter(field => required.has(field) && properties[field].const !== undefined);
   if (constants.length === 0) {
-    return ['#[derive(Debug, Clone, Default, Serialize, Deserialize)]', `pub struct ${name} {`, ...fields, '}'].join('\n');
+    return ['#[derive(Debug, Clone, Default, Serialize, Deserialize)]', missingAsZero, `pub struct ${name} {`, ...fields, '}'].join('\n');
   }
   const defaults = fieldNames.map(field => {
     const value = required.has(field) && properties[field].const !== undefined
@@ -102,6 +104,7 @@ function renderStruct(name, { properties, required }) {
   });
   return [
     '#[derive(Debug, Clone, Serialize, Deserialize)]',
+    missingAsZero,
     `pub struct ${name} {`,
     ...fields,
     '}',
@@ -120,6 +123,7 @@ function renderStruct(name, { properties, required }) {
     '        Self::default()',
     '    }',
     '}',
+    ...(properties.cmd?.const === undefined ? [] : ['', `impl Command for ${name} {`, `    const CMD: &'static str = ${JSON.stringify(properties.cmd.const)};`, '}']),
   ].join('\n');
 }
 
@@ -146,6 +150,10 @@ pub trait ResponseField {
     const FIELD: &'static str;
 }
 
+pub trait Command {
+    const CMD: &'static str;
+}
+
 fn null_as_default<'de, D: Deserializer<'de>, T: Default + Deserialize<'de>>(deserializer: D) -> Result<T, D::Error> {
     Ok(Option::<T>::deserialize(deserializer)?.unwrap_or_default())
 }
@@ -156,6 +164,8 @@ const items = [...models].map(([name, schema]) => {
   if (schema.type === 'string') return `pub type ${name} = String;`;
   throw new Error(`${name}: unsupported top-level schema`);
 });
+const commands = [...structs.values()].map(({ properties }) => properties.cmd?.const).filter(cmd => cmd !== undefined).sort(compare);
+const commandList = `pub const COMMANDS: &[&str] = &[${commands.map(cmd => JSON.stringify(cmd)).join(', ')}];`;
 const impls = responseFields().map(([field, schema]) => `impl ResponseField for ${modelName(schema.$ref)} {\n    const FIELD: &'static str = ${JSON.stringify(field)};\n}`);
 
-writeFileSync(outputFile, [header, ...items, ...impls].join('\n') + '\n');
+writeFileSync(outputFile, [header, ...items, ...impls, commandList].join('\n') + '\n');

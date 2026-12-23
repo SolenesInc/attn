@@ -1,0 +1,265 @@
+use std::sync::{Arc, Weak};
+use std::time::Duration;
+
+use attn_rt::{BoxFuture, CancelCtx, golang, pausepoint};
+use serde_json::json;
+
+use super::Daemon;
+use super::projections::*;
+use crate::pausepoints;
+use crate::pty::{Error, ExitInfo, Observation};
+use crate::ptybackend::Hooks;
+use crate::store::{BusEvent, ExitScreen, SessionClose};
+
+// Go's own numbers: removePTYSession tries 4 more times from 250 ms, each call within 2 s.
+const REMOVAL_TIMEOUT: Duration = Duration::from_secs(2);
+const REMOVAL_BACKOFF: Duration = Duration::from_millis(250);
+const REMOVAL_RETRIES: usize = 4;
+const EXIT_SCREEN_SNAPSHOT_TIMEOUT: Duration = Duration::from_secs(2);
+
+pub struct TerminalHooks(pub Weak<Daemon>);
+
+impl TerminalHooks {
+    fn with(&self, work: impl FnOnce(Arc<Daemon>) -> BoxFuture<()>) -> BoxFuture<()> {
+        self.0
+            .upgrade()
+            .map_or_else(|| Box::pin(async {}) as BoxFuture<()>, work)
+    }
+}
+
+impl Hooks for TerminalHooks {
+    fn on_exit(&self, info: ExitInfo) -> BoxFuture<()> {
+        self.with(|d| Box::pin(async move { d.handle_pty_exit(info).await }))
+    }
+
+    fn on_state(&self, id: String, observation: Observation) -> BoxFuture<()> {
+        self.with(|d| Box::pin(async move { d.handle_pty_state(&id, &observation).await }))
+    }
+
+    fn on_title(&self, id: String, title: String) -> BoxFuture<()> {
+        self.with(|d| Box::pin(async move { d.terminals.set_title(&id, title) }))
+    }
+
+    fn on_terminal_build(&self, id: String) -> BoxFuture<()> {
+        self.with(|d| {
+            Box::pin(async move {
+                if let Some(session) = d.terminals.showing(&id) {
+                    d.publish_fact(SESSION_TERMINAL_BUILD_CHANGED, &session, None)
+                        .await;
+                }
+            })
+        })
+    }
+}
+
+impl Daemon {
+    pub async fn handle_pty_state(&self, terminal: &str, observation: &Observation) {
+        if let Some(session) = self.terminals.showing(terminal) {
+            self.session_monitors.record_pty(&session, observation);
+        }
+    }
+
+    pub async fn publish_resolution(&self, session_id: String, state: &'static str) {
+        let _monitor = self.monitors.lock(session_id.clone()).await;
+        let Ok(Some(session)) = self.store.get(&session_id).await else {
+            return;
+        };
+        if !session.live || session.state == state {
+            return;
+        }
+        match self
+            .store
+            .save_session_runtime(
+                &session_id,
+                state,
+                true,
+                None,
+                vec![BusEvent::new(SESSION_STATE_CHANGED, &session_id)],
+            )
+            .await
+        {
+            Ok(_) => self.bus.announce().await,
+            Err(err) => self.logf(&format!("state of session {session_id}: {err}")),
+        }
+    }
+
+    pub async fn handle_pty_exit(self: &Arc<Self>, info: ExitInfo) {
+        let Some(_held) = self.life.hold("handlePTYExit") else {
+            return self.logf(&format!("pty exit of {} during daemon stop is not an outcome; the next daemon recovers the session", info.id));
+        };
+        self.settle_pty_exit(&info).await;
+        pausepoint::at(pausepoints::PTY_EXIT_HANDLED).await;
+    }
+
+    fn exit_of_superseded_runtime(&self, info: &ExitInfo) -> bool {
+        !info.lifecycle_id.is_empty()
+            && self
+                .backend
+                .runtime_lifecycle(&info.id)
+                .is_some_and(|current| !current.is_empty() && current != info.lifecycle_id)
+    }
+
+    async fn settle_pty_exit(self: &Arc<Self>, info: &ExitInfo) {
+        if self.exit_of_superseded_runtime(info) {
+            return self.logf(&format!(
+                "ignoring exit of a replaced runtime in terminal {}",
+                info.id
+            ));
+        }
+        pausepoint::at(pausepoints::PTY_EXIT_ACCEPTED).await;
+        let owner = self.terminals.take_exiting(&info.id);
+        pausepoint::at(pausepoints::PTY_EXIT_OWNER_RESOLVED).await;
+        let Some(owner) = owner else {
+            self.logf(&format!(
+                "pty exit of terminal {}, which no session shows; removing its runtime",
+                info.id
+            ));
+            self.terminals.forget_title(&info.id);
+            return self.remove_retrying(&info.id, &info.lifecycle_id).await;
+        };
+        let session_id = owner.session;
+        if !owner.bound {
+            self.terminals.forget_title(&info.id);
+            self.remove_retrying(&info.id, &info.lifecycle_id).await;
+            return self.announce_run_exit(&session_id, info).await;
+        }
+        let ends = self.terminal_ends.lock(session_id.clone()).await;
+        if self.exit_of_superseded_runtime(info) {
+            return self.logf(&format!(
+                "ignoring exit of a replaced runtime in terminal {}",
+                info.id
+            ));
+        }
+        let screen = self.exit_of(&session_id, info).await;
+        self.session_monitors.record_exit(&session_id);
+        {
+            let _monitor = self.monitors.lock(session_id.clone()).await;
+            if let Ok(Some(session)) = self.store.get(&session_id).await {
+                let state = if session.state == "launching" {
+                    "launching"
+                } else {
+                    "idle"
+                };
+                match self
+                    .store
+                    .save_session_runtime(
+                        &session_id,
+                        state,
+                        false,
+                        Some(screen),
+                        vec![BusEvent::new(SESSION_LIVE_CHANGED, &session_id)],
+                    )
+                    .await
+                {
+                    Ok(_) => self.bus.announce().await,
+                    Err(err) => self.logf(&format!(
+                        "exit view not applied: session={session_id} terminal={}: {err}",
+                        info.id
+                    )),
+                }
+            }
+        }
+        self.remove_retrying(&info.id, &info.lifecycle_id).await;
+        drop(ends);
+        pausepoint::at(pausepoints::PTY_EXIT_RUNTIME_REMOVED).await;
+        self.announce_run_exit(&session_id, info).await;
+        if info.exit_code == 0 && info.signal.is_empty() {
+            let d = self.clone();
+            self.life.go("closeNormallyExitedSession", async move {
+                d.close_normally_exited_session(&session_id).await
+            });
+        }
+    }
+
+    async fn announce_run_exit(&self, session_id: &str, info: &ExitInfo) {
+        let exited =
+            json!({"terminal": info.id, "exit_code": info.exit_code, "signal": info.signal});
+        let facts = vec![
+            BusEvent {
+                payload: exited.to_string(),
+                ..BusEvent::new(SESSION_PTY_EXITED, session_id)
+            },
+            BusEvent::new(SESSION_STATE_CHANGED, session_id),
+        ];
+        self.bus.publish(facts).await;
+        pausepoint::at(pausepoints::SESSION_EXIT_OBSERVED).await;
+    }
+
+    async fn exit_of(&self, session_id: &str, info: &ExitInfo) -> ExitScreen {
+        let (ctx, _done) = CancelCtx::background().with_timeout(EXIT_SCREEN_SNAPSHOT_TIMEOUT);
+        let mut screen = ExitScreen {
+            exit_code: info.exit_code,
+            exit_signal: info.signal.clone(),
+            exited_at: golang::rfc3339_nano(self.clock.wall()),
+            ..Default::default()
+        };
+        match self.backend.screen_snapshot(&ctx, &info.id).await {
+            Ok(snapshot) => {
+                (screen.text, screen.cols, screen.rows) = (
+                    snapshot.screen_text.unwrap_or_default(),
+                    i64::from(snapshot.screen_cols),
+                    i64::from(snapshot.screen_rows),
+                );
+            }
+            Err(err) => self.logf(&format!(
+                "exit screen unavailable: session={session_id} err={err}"
+            )),
+        }
+        screen
+    }
+
+    async fn close_normally_exited_session(self: &Arc<Self>, session_id: &str) {
+        let closed = SessionClose {
+            by: format!("session:{session_id}"),
+            reason: "exited normally".into(),
+            fallback_label: String::new(),
+        };
+        match self.begin_session_close(session_id, closed, None).await {
+            Ok(teardown) => self.terminate_session_async(teardown).await,
+            Err(err) => self.logf(&format!(
+                "closing normally exited session {session_id}: {err}"
+            )),
+        }
+    }
+
+    async fn remove_once(&self, terminal: &str, lifecycle: &str) -> Result<(), Error> {
+        let (ctx, _done) = CancelCtx::background().with_timeout(REMOVAL_TIMEOUT);
+        let removed = if lifecycle.is_empty() {
+            self.backend.remove(&ctx, terminal).await
+        } else {
+            self.backend.remove_runtime(&ctx, terminal, lifecycle).await
+        };
+        match removed {
+            Err(err) if !err.session_not_found() => Err(err),
+            _ => Ok(()),
+        }
+    }
+
+    pub async fn remove_retrying(self: &Arc<Self>, terminal: &str, lifecycle: &str) {
+        let Err(first) = self.remove_once(terminal, lifecycle).await else {
+            return;
+        };
+        self.logf(&format!(
+            "pty backend remove on exit failed for {terminal}: {first}"
+        ));
+        let (d, terminal, lifecycle) = (self.clone(), terminal.to_string(), lifecycle.to_string());
+        self.life.go("removePTYSession", async move {
+            let mut backoff = REMOVAL_BACKOFF;
+            for _ in 0..REMOVAL_RETRIES {
+                let mut retry = d.clock.new_timer("pty-removal-retry", backoff);
+                tokio::select! {
+                    biased;
+                    () = d.life.done().cancelled() => return,
+                    _ = retry.fired() => {}
+                }
+                if d.remove_once(&terminal, &lifecycle).await.is_ok() {
+                    return;
+                }
+                backoff *= 2;
+            }
+            d.logf(&format!(
+                "pty backend remove still failing after retries for {terminal}: {first}"
+            ));
+        });
+    }
+}
