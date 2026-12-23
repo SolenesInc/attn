@@ -167,7 +167,7 @@ fn schedule(every: Option<&str>, when: Option<&str>) -> String {
     }
 }
 
-const PROGRAMS_HEADER: [&str; 7] = [
+const PROGRAMS_HEADER: [&str; 8] = [
     "MODULE",
     "PROGRAM",
     "RUNS",
@@ -175,6 +175,7 @@ const PROGRAMS_HEADER: [&str; 7] = [
     "PID",
     "RESTARTS",
     "LAST EXIT",
+    "LOG",
 ];
 
 fn programs(listed: &[ModuleProgramListing]) -> String {
@@ -192,6 +193,7 @@ fn programs(listed: &[ModuleProgramListing]) -> String {
                 program.pid.map_or_default(|pid| pid.to_string()),
                 program.restarts.to_string(),
                 program.last_exit.clone().unwrap_or_default(),
+                program.log.clone(),
             ]
         })
         .collect();
