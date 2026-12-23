@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "A reused popped-out tile window shows the stale confirmations and menus of the previous one",
+  "at": "2026-12-23T23:28:08.815Z",
+  "detail": "Commit 6935e36a50a8dd1625384ffc7a136d333e02ca84 (s-xh1cgk), review-main pass 225, confirmed by a fresh verifier. Read from code.\n\nWhere: native/crates/attn-app/src/shell.rs:286-294, desktop/windows.rs:209-241, 366-398, 552-563.\n\nTrigger: pop out a tile, open pr.merge, session.snooze, pr.newSession or pr.chooseHarness, or session.rename in it, close or bring the window back (or switch profiles), then pop out another tile (or switch to a profile that has one), so the parked window is reused.\n\nWhy: reset_ephemeral wipes the focus stack but not pull_requests.merging, snooze, harness_menu, rename or bots.removing, and this commit started drawing those layers in tile windows. The stale \"Merge PR #N?\" dialog shows over the reused tile, also in another profile, and confirming merges that PR. Harness menu and rename can stay as invisible modals that swallow clicks. visibility::covered_with reports tiles uncovered while they cover the window.\n\nA fix needs: clear those five in Window::reset_ephemeral, with a wire test of park and reuse, same profile and across a switch.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-app/src/shell.rs",
+    "line": 286
+  },
+  "culprit": "6935e36a50a8dd1625384ffc7a136d333e02ca84"
+}
