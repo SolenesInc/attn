@@ -57,7 +57,7 @@ func (q *Query) finish() {
 	}{{claudesdk.CloseGrace, syscall.SIGTERM}, {claudesdk.KillAfter, syscall.SIGKILL}} {
 		timer := time.NewTimer(step.wait)
 		select {
-		case <-q.done:
+		case <-q.gone:
 			timer.Stop()
 			return
 		case <-timer.C:

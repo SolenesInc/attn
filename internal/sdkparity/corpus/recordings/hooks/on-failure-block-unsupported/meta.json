@@ -1,9 +1,9 @@
 {
   "scenario": "hooks/on-failure-block-unsupported",
-  "scenario_sha256": "081d5b2fc39787f2efbe0cc3f27249c1c0b6c1a382072bc9544b23111802412f",
+  "scenario_sha256": "f3d6a913c30731b8c458425a5635ff1a09da441d4d61bc4f0e7e568564c541ef",
   "sdk": "0.3.356",
   "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 148,
+  "duration_ms": 329,
   "identical_runs": 10
 }

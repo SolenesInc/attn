@@ -1,0 +1,9 @@
+{
+  "scenario": "turns/control-item-in-prompt-stream-stubborn-cli",
+  "scenario_sha256": "d112b5707bf5f8943f778f0a54b6123fb8bdcbf81bb55de1c0335db124524b54",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
+  "platform": "linux-amd64",
+  "duration_ms": 7316,
+  "identical_runs": 10
+}

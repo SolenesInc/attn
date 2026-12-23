@@ -39,17 +39,16 @@ func (s *State) initialized(res Resolve, to Effects) Resolve {
 		return res
 	}
 	var refusal error
-	stop := false
 	switch {
 	case s.d.Mcp.SentServers && !serversApplied(res.Value):
-		refusal, stop = &McpServersNotAppliedError{}, true
+		refusal = &McpServersNotAppliedError{}
 	case s.d.Settings.SentSettings && !settingsApplied(res.Value):
 		refusal = &SettingsNotAppliedError{}
 	case s.d.Hooks.Block && !hooksApplied(res.Value):
 		refusal = &HooksNotAppliedError{}
 	}
 	if refusal != nil {
-		s.refuse(refusal, stop, reads, to)
+		s.refuse(refusal, true, reads, to)
 		return Resolve{Ref: res.Ref, Err: refusal}
 	}
 	s.d.Control.Answered = true
@@ -82,7 +81,7 @@ func serversApplied(answer json.RawMessage) bool {
 	return json.Unmarshal(answer, &a) == nil && a.Applied
 }
 
-func (s *State) refuse(err error, stop bool, reads []string, to Effects) {
+func (s *State) refuse(err error, noGrace bool, reads []string, to Effects) {
 	calls := s.d.Calls
 	s.d.Calls, s.d.Held, s.d.Ended = nil, nil, true
 	s.touch()
@@ -93,7 +92,7 @@ func (s *State) refuse(err error, stop bool, reads []string, to Effects) {
 		to.Resolve(Resolve{Ref: c.Ref, Err: err})
 	}
 	s.closeInput(to)
-	to.Ended(Ended{Err: err, Stop: stop})
+	to.Ended(Ended{Err: err, NoGrace: noGrace})
 }
 
 func (s *State) readAnswer(ref string, to Effects) {

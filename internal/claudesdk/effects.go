@@ -54,7 +54,8 @@ type RunEnded struct {
 // Refused says an event reached a State that cannot take it, such as the zero State.
 type Refused struct{ Err error }
 
+// Ended ends the query. The driver then stops a CLI that still runs, as close() does, or with no CloseGrace.
 type Ended struct {
-	Err  error
-	Stop bool
+	Err     error
+	NoGrace bool
 }

@@ -380,9 +380,11 @@ func (fx effects) CloseInput() { fx.q.stdin.close() }
 func (fx effects) Refused(r claudesdk.Refused) { fx.q.end(r.Err) }
 
 func (fx effects) Ended(e claudesdk.Ended) {
-	if e.Stop {
-		go fx.q.stopAfterStdinEnds()
+	stop := fx.q.finish
+	if e.NoGrace {
+		stop = fx.q.stopAfterStdinEnds
 	}
+	fx.q.ending.Do(func() { go stop() })
 	fx.q.end(e.Err)
 }
 

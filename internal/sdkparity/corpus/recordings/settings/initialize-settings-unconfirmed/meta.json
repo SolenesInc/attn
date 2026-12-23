@@ -1,9 +1,9 @@
 {
   "scenario": "settings/initialize-settings-unconfirmed",
-  "scenario_sha256": "eed79d1209abcda1444effba7e66a97106d7db4f22fb1ff20184fe7f4945e04e",
+  "scenario_sha256": "9de9bba8eb86960622292855f71fd300d1ea2f996969f04554be5db3467e4949",
   "sdk": "0.3.356",
   "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 169,
+  "duration_ms": 417,
   "identical_runs": 10
 }

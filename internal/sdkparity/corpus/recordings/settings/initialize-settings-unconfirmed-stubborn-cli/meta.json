@@ -1,0 +1,9 @@
+{
+  "scenario": "settings/initialize-settings-unconfirmed-stubborn-cli",
+  "scenario_sha256": "aa517331803523445f791e3e9c36f57a97715cc4451c08afec25f34da83deae2",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
+  "platform": "linux-amd64",
+  "duration_ms": 5277,
+  "identical_runs": 10
+}
