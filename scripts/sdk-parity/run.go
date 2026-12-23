@@ -37,12 +37,13 @@ type runSpec struct {
 	port bool
 	// cli is the claude the tap runs in place of the pinned CLI in the cache.
 	cli string
-	// accounts runs against Anthropic's API, with an API key, in place of the fake API.
+	// accounts runs against Anthropic's API, with a short-lived token, in place of the fake API.
 	accounts *accountsSpec
 }
 
 type accountsSpec struct {
-	apiKey        string
+	identity      string
+	rule          []string
 	tokenTripwire int
 }
 
@@ -73,7 +74,7 @@ type driverRun struct {
 	Zod        string         `json:"zod"`
 }
 
-func runReference(spec runSpec) (runResult, error) {
+func runReference(spec runSpec) (_ runResult, err error) {
 	root := spec.root
 	rules, err := fakeclaudeapi.ScenarioScript(spec.scenario)
 	if err != nil {
@@ -94,6 +95,14 @@ func runReference(spec runSpec) (runResult, error) {
 		}
 	}
 	work := filepath.Join(root, "work")
+	identityFile := filepath.Join(root, "home", "identity-token")
+	if spec.accounts != nil {
+		home := filepath.Dir(identityFile)
+		defer func() { err = errors.Join(err, os.RemoveAll(home)) }()
+		if err := os.WriteFile(identityFile, []byte(spec.accounts.identity), 0o600); err != nil {
+			return runResult{}, err
+		}
+	}
 	if err := fakeclaudeapi.WriteClaudeConfigFor(spec.fetched.CLI, filepath.Join(root, "home", ".claude"), work); err != nil {
 		return runResult{}, err
 	}
@@ -143,10 +152,10 @@ func runReference(spec runSpec) (runResult, error) {
 		return runResult{}, err
 	}
 	env := baseEnv(root, api.URL, proxy.addr, path)
-	apiKey := fakeclaudeapi.APIKey
+	secret := fakeclaudeapi.APIKey
 	if spec.accounts != nil {
-		apiKey = spec.accounts.apiKey
-		env = accountsEnv(env, apiKey)
+		secret = spec.accounts.identity
+		env = accountsEnv(env, spec.accounts.rule, identityFile)
 	}
 	base, err := parentEnv(append(familyEnv(spec.scenario.Family(), env), spec.extraEnv...), spec.scenario.ParentEnv)
 	if err != nil {
@@ -193,10 +202,11 @@ func runReference(spec runSpec) (runResult, error) {
 	for _, pgid := range tapGroups(filepath.Join(root, "tap")) {
 		runErr = errors.Join(runErr, endGroup(pgid))
 	}
+	portable := sdkparity.PortableText(root, secret)
 	tokens := 0
 	if spec.accounts != nil {
 		var stopped error
-		if tokens, stopped = accountsOutcome(filepath.Join(root, "tap"), spec.accounts.tokenTripwire); stopped != nil {
+		if tokens, stopped = accountsOutcome(filepath.Join(root, "tap"), spec.accounts.tokenTripwire, portable); stopped != nil {
 			return runResult{tokens: tokens}, fmt.Errorf("%w; driver log: %s", stopped, filepath.Join(root, "driver.log"))
 		}
 	}
@@ -211,14 +221,13 @@ func runReference(spec runSpec) (runResult, error) {
 	if err != nil {
 		return runResult{}, err
 	}
-	portable := sdkparity.PortableText(root, apiKey)
 	ids := sdkparity.RunIDs(rec)
 	mask := sdkparity.MaskRunIDsText(ids)
 	if spec.accounts == nil {
 		rec.API = model.Requests(func(body []byte) []byte { return []byte(mask(portable(string(body)))) })
 	}
 	rec.Meta.DurationMS = float64(duration.Milliseconds())
-	rec = sdkparity.MaskRunIDs(sdkparity.Portable(rec, root, apiKey), ids)
+	rec = sdkparity.MaskRunIDs(sdkparity.Portable(rec, root, secret), ids)
 	return runResult{recording: rec, duration: duration, refused: refused, tokens: tokens}, nil
 }
 

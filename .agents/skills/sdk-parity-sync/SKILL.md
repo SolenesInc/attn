@@ -202,9 +202,9 @@ and check it against the pin:
 
 ## Run the accounts tier
 
-The accounts tier runs against Anthropic's real API with an API key that only
-its GitHub job has. Never run it on a machine, and never sign a scripted run in
-to a subscription (plan s-q7pqgq, D19).
+The accounts tier runs against Anthropic's real API with a short-lived token
+that only its GitHub job can get. Never run it on a machine, and never sign a
+scripted run in to a subscription (plan s-q7pqgq, D19).
 
 1. For a bump, push its branch: `git push origin HEAD:sdk-bump-<sdk>`.
 2. Start the job from `main`, naming the branch to test, or `main` when nothing
@@ -222,11 +222,12 @@ to a subscription (plan s-q7pqgq, D19).
 5. Delete the pushed branch, whatever the outcome, so a later bump can push it
    again: `git push origin --delete sdk-bump-<sdk>`.
 
-When the job says it needs an API key, the repository secret
-`SDK_PARITY_ANTHROPIC_API_KEY` is missing: note that on your stake, tell the
-user with `attn tell`, and land nothing. A run that stops before the first
-prompt, because the CLI did not sign in with the API key alone, is a failure for
-the drift seed, not something to work around.
+When scenarios fail with `Token exchange failed`, the rule in the Claude
+Console does not accept the job: note the error on your stake, tell the user
+with `attn tell`, and land nothing. The Console's authentication history
+shows the user why. A run that stops before the first prompt, because the CLI
+did not sign in with the job's token alone, is a failure for the drift seed, not
+something to work around.
 
 ## Start a run by hand
 

@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -17,14 +18,15 @@ import (
 )
 
 // accountsTap is an accounts run's part of tap.json: the tap holds every stdin line but the initialize request
-// until the CLI's initialize answer shows the API key, and stops the CLI once the run's tokens pass the tripwire.
+// until the CLI's initialize answer shows the job's token, and stops the CLI once the run's tokens pass the tripwire or a turn ends in an error.
 type accountsTap struct {
 	TokenTripwire int `json:"tokenTripwire"`
 }
 
-// apiKeyInfo is the accountInfo a CLI answers when it takes its key from ANTHROPIC_API_KEY and holds no sign-in (CLI
-// 2.1.353, 2026-12-23). A subscription sign-in names a tokenSource or an email.
-var apiKeyInfo = map[string]any{"tokenSource": "none", "apiKeySource": "ANTHROPIC_API_KEY", "apiProvider": "firstParty"}
+// tokenInfo is the accountInfo a CLI answers when it exchanges the job's identity for a token (CLI 2.1.353,
+// 2026-12-23). A subscription sign-in adds a tokenSource or an email, an API key an apiKeySource, and a CLI with no
+// sign-in answers tokenSource none.
+var tokenInfo = map[string]any{"apiProvider": "firstParty"}
 
 const accountsFile = "accounts.json"
 
@@ -34,6 +36,7 @@ type processAccount struct {
 	Refused string          `json:"refused,omitempty"`
 	Tokens  int             `json:"tokens"`
 	Tripped bool            `json:"tripped,omitempty"`
+	Failed  string          `json:"failed,omitempty"`
 }
 
 type accountGate struct {
@@ -90,6 +93,7 @@ func (g *accountGate) sawStdout(line []byte) {
 		g.streamed(line)
 	case kind == "result" || strings.HasPrefix(kind, "result/"):
 		g.counted(line)
+		g.stopOnError(line)
 	}
 }
 
@@ -135,9 +139,9 @@ func initializeAccount(line []byte) (json.RawMessage, string) {
 	}
 	account := frame.Response.Response.Account
 	var got map[string]any
-	if json.Unmarshal(account, &got) != nil || !reflect.DeepEqual(got, apiKeyInfo) {
-		want, _ := json.Marshal(apiKeyInfo)
-		return account, fmt.Sprintf("the CLI signed in as %s, not with the API key alone (%s)", account, want)
+	if json.Unmarshal(account, &got) != nil || !reflect.DeepEqual(got, tokenInfo) {
+		want, _ := json.Marshal(tokenInfo)
+		return account, fmt.Sprintf("the CLI signed in as %s, not with the job's token alone (%s)", account, want)
 	}
 	return account, ""
 }
@@ -184,6 +188,25 @@ func (g *accountGate) counted(line []byte) {
 	}
 	clear(g.streaming)
 	g.tally()
+}
+
+// stopOnError stops the CLI at a result that carries an error. A CLI whose token exchange was refused still answers
+// initialize with tokenInfo, and shows the refusal only there (CLI 2.1.353, 2026-12-23). The reference and the port
+// would both yield it, and match.
+func (g *accountGate) stopOnError(line []byte) {
+	var result struct {
+		IsError bool     `json:"is_error"`
+		Result  string   `json:"result"`
+		Errors  []string `json:"errors"`
+	}
+	if json.Unmarshal(line, &result) != nil || !result.IsError {
+		return
+	}
+	g.mu.Lock()
+	g.state.Failed = cmp.Or(result.Result, strings.Join(result.Errors, "; "), string(line))
+	g.mu.Unlock()
+	g.write()
+	_ = syscall.Kill(-g.pgid, syscall.SIGKILL)
 }
 
 // tally writes the process's tokens, its last result's and those streamed since, and stops the CLI once the run's
