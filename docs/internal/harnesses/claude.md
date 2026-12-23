@@ -148,6 +148,10 @@ the vision check and the model call spare. Rules for adding claims:
   Claude ignores `agents/openai.yaml`.
 - **Print-mode init:** `skills` and `slash_commands` in the `init` event
   list slash-only skills too, so they do not show what the model sees.
+- **Commands in a chat:** the `initialize` answer and `commands_changed` list
+  skills and commands together. Claude Code's own have `builtin: true`, its
+  bundled skills such as `dataviz` too; the person's, a project's and a
+  plugin's have no `builtin` `[2.1.357]`.
 - **Relative links:** a loaded skill arrives with its base directory, and the
   model resolves `../<other-skill>/…` from it. A typed slash-only skill read
   `../<other-skill>/references/<x>.md`; a typed skill read a file inside a

@@ -1,4 +1,5 @@
 use std::collections::{HashSet, VecDeque};
+use std::ops::Range;
 
 use attn_client::{Chat, RowKind};
 use attn_protocol::{
@@ -95,7 +96,7 @@ pub(super) struct Talk {
     history: Vec<String>,
     pub(super) history_nav: Option<HistoryNav>,
     slash_index: usize,
-    slash_dismissed: Option<String>,
+    caret_after_typing: Option<usize>,
 }
 
 impl Default for Talk {
@@ -116,12 +117,17 @@ impl Default for Talk {
             history: Vec::new(),
             history_nav: None,
             slash_index: 0,
-            slash_dismissed: None,
+            caret_after_typing: None,
         }
     }
 }
 
 impl Talk {
+    pub(super) fn type_from_outside_the_composer(&mut self, text: &str) {
+        self.draft.insert(text);
+        self.caret_after_typing = Some(self.draft.focus);
+    }
+
     pub(super) fn attached(&self) -> Vec<Attached> {
         let mut attached: Vec<Attached> = (self.pictures.iter())
             .filter(|held| self.draft.pills().any(|(_, id)| id == held.picture.id))
@@ -258,6 +264,8 @@ impl Message {
 
 struct SlashCommand {
     name: String,
+    mark: &'static rune::Icon,
+    kind: Option<&'static str>,
     description: Option<String>,
     hint: Option<String>,
 }
@@ -317,8 +325,15 @@ fn slash_commands(chat: &Chat) -> Vec<SlashCommand> {
                 .map(str::trim)
                 .filter(|s| !s.is_empty())
                 .map(str::to_owned);
+            let (mark, kind) = match item.get("kind").and_then(Value::as_str) {
+                Some("skill") => (&icon::SKILL, Some("Skill")),
+                Some("command") => (&icon::TERMINAL, Some("Command")),
+                _ => (&icon::SLASH, None),
+            };
             Some(SlashCommand {
                 name: name.to_owned(),
+                mark,
+                kind,
                 description,
                 hint,
             })
@@ -326,38 +341,75 @@ fn slash_commands(chat: &Chat) -> Vec<SlashCommand> {
         .collect()
 }
 
-fn command_named(chat: &Chat, draft: &TextEdit) -> Option<std::ops::Range<usize>> {
-    let name = draft.text.strip_prefix('/')?;
-    let name = name.split(char::is_whitespace).next()?;
-    let paragraph = draft.paragraphs().first()?.block == rune::Block::Paragraph;
-    (paragraph
-        && slash_commands(chat)
-            .iter()
-            .any(|command| command.name == name))
-    .then_some(0..name.len() + 1)
+fn slash_words_outside_code(draft: &TextEdit) -> Vec<Range<usize>> {
+    let coded = |at: usize| {
+        (draft.marks().iter()).any(|m| m.mark == Mark::Code && m.start <= at && at < m.end)
+    };
+    if !draft.text.contains('/') {
+        return Vec::new();
+    }
+    (draft.paragraphs().into_iter())
+        .filter(|line| line.block != rune::Block::Code)
+        .flat_map(|line| {
+            let mut at = line.range.start;
+            (draft.text[line.range].split(char::is_whitespace))
+                .map(|word| {
+                    let range = at..at + word.len();
+                    at = range.end;
+                    at += (draft.text[at..].chars().next()).map_or(0, char::len_utf8);
+                    range
+                })
+                .collect::<Vec<_>>()
+        })
+        .filter(|word| draft.text[word.clone()].starts_with('/') && !coded(word.start))
+        .collect()
+}
+
+fn commands_named(chat: &Chat, draft: &TextEdit) -> Vec<Range<usize>> {
+    let words = slash_words_outside_code(draft);
+    if words.is_empty() {
+        return words;
+    }
+    let commands = slash_commands(chat);
+    (words.into_iter())
+        .filter_map(|word| {
+            let said = &draft.text[word.start + 1..word.end];
+            let bare = said.trim_end_matches(['.', ',', ';', ':', '!', '?', ')']);
+            let name = [said, bare]
+                .into_iter()
+                .find(|name| commands.iter().any(|command| command.name == *name))?;
+            Some(word.start..word.start + 1 + name.len())
+        })
+        .collect()
+}
+
+fn slash_and_name_typed(talk: &Talk) -> Option<Range<usize>> {
+    let draft = &talk.draft;
+    let caret = draft.focus;
+    if talk.caret_after_typing != Some(caret) || draft.anchor != caret || draft.is_composing() {
+        return None;
+    }
+    (slash_words_outside_code(draft).into_iter())
+        .find(|word| word.start < caret && caret <= word.end)
+        .map(|word| word.start..caret)
 }
 
 fn active_slash_matches(chat: &Chat, talk: &Talk) -> Vec<SlashCommand> {
-    if !talk.draft.is_plain() {
+    let Some(typed) = slash_and_name_typed(talk) else {
         return Vec::new();
-    }
+    };
     let text = &talk.draft.text;
-    if !text.starts_with('/') || text.contains(char::is_whitespace) {
-        return Vec::new();
-    }
-    if talk.slash_dismissed.as_deref() == Some(text.as_str()) {
-        return Vec::new();
-    }
-    let query = text[1..].to_lowercase();
+    let starts_the_draft = text[..typed.start].trim().is_empty();
+    let query = text[typed.start + 1..typed.end].to_lowercase();
     let mut matches: Vec<SlashCommand> = slash_commands(chat)
         .into_iter()
         .filter(|cmd| {
-            query.is_empty()
-                || cmd.name.to_lowercase().contains(&query)
-                || cmd
-                    .description
-                    .as_deref()
-                    .is_some_and(|d| d.to_lowercase().contains(&query))
+            cmd.name.to_lowercase().contains(&query)
+                || starts_the_draft
+                    && cmd
+                        .description
+                        .as_deref()
+                        .is_some_and(|d| d.to_lowercase().contains(&query))
         })
         .collect();
     matches.sort_by_key(|cmd| !cmd.name.to_lowercase().starts_with(&query));
@@ -366,10 +418,21 @@ fn active_slash_matches(chat: &Chat, talk: &Talk) -> Vec<SlashCommand> {
 
 fn apply_slash_command(state: &mut State, pane: &str, session: &str, name: &str, tx: &mut Tx) {
     let talk = talk_of(state, session);
-    talk.draft.replace_text(format!("/{name} "));
+    let Some(typed) = slash_and_name_typed(talk) else {
+        return;
+    };
+    talk.draft.clear_extra_carets();
+    talk.draft.undo_group(|edit| {
+        edit.set_selection(typed.start, typed.end);
+        edit.insert(&format!("/{name}"));
+        match edit.text[edit.focus..].starts_with(' ') {
+            true => edit.set_caret(edit.focus + 1),
+            false => edit.insert(" "),
+        }
+    });
     talk.history_nav = None;
     talk.slash_index = 0;
-    talk.slash_dismissed = None;
+    talk.caret_after_typing = None;
     changed(state);
     tx.focus(composer_key(pane), false);
 }
@@ -475,7 +538,7 @@ fn say(state: &mut State, session: &str, after_turn: bool, tx: &mut Tx) {
         .collect();
     talk.history_nav = None;
     talk.slash_index = 0;
-    talk.slash_dismissed = None;
+    talk.caret_after_typing = None;
     talk.draft.clear();
     changed(state);
     for id in left {
@@ -1162,8 +1225,9 @@ fn slash_drawer_view(
         .map(|(i, cmd)| {
             let (pane_c, session_c, name_c) =
                 (pane.to_owned(), session.to_owned(), cmd.name.clone());
-            chat_command_row(
+            let row = chat_command_row(
                 format!("tile.{pane}.chat.commands.item.{i}"),
+                cmd.mark,
                 cmd.name.clone(),
                 cmd.hint.clone(),
                 cmd.description.clone(),
@@ -1172,7 +1236,11 @@ fn slash_drawer_view(
             )
             .on_press_tx(move |state: &mut State, tx: &mut Tx| {
                 apply_slash_command(state, &pane_c, &session_c, &name_c, tx)
-            })
+            });
+            match cmd.kind {
+                Some(kind) => row.description(kind),
+                None => row,
+            }
         })
         .collect();
     chat_command_drawer(format!("tile.{pane}.chat.commands"), rows, t)
@@ -1378,7 +1446,7 @@ fn restore_stash_by_id(state: &mut State, pane: &str, session: &str, entry_id: u
     talk.compose([talk.composed(), stashed]);
     talk.history_nav = None;
     talk.slash_index = 0;
-    talk.slash_dismissed = None;
+    talk.caret_after_typing = None;
     talk.writing = false;
     chats.revision += 1;
     state.window.leave_overlay(crate::focus::Overlay::ChatStash);
@@ -1503,8 +1571,8 @@ fn field(
     } else {
         "Message the chat".to_owned()
     };
-    let command = command_named(chat, &talk.draft);
-    chat_field(&talk.draft, command, placeholder.clone(), t)
+    let commands = commands_named(chat, &talk.draft);
+    chat_field(&talk.draft, commands, placeholder.clone(), t)
         .key(composer_key(&pane))
         .label("Message")
         .description(placeholder)
@@ -1522,15 +1590,13 @@ fn field(
             let talk = talk_of(state, &typed);
             talk.history_nav = None;
             talk.slash_index = 0;
-            if talk.slash_dismissed.as_deref() != Some(talk.draft.text.as_str()) {
-                talk.slash_dismissed = None;
-            }
             composer_md::apply_live_markdown(&mut talk.draft);
             let (pictures, files) = (&talk.pictures, &talk.files);
             composer_md::keep_chips(&mut talk.draft, |id| {
                 pictures.iter().any(|held| held.picture.id == id)
                     || files.iter().any(|file| file.id == id)
             });
+            talk.caret_after_typing = Some(talk.draft.focus);
             changed(state);
         })
         .on_focus_lost(move |state: &mut State, _: &mut Tx| {
@@ -2022,7 +2088,7 @@ fn composer_keys(
                 }
                 Key::Escape => {
                     let talk = talk_of(state, session);
-                    talk.slash_dismissed = Some(talk.draft.text.clone());
+                    talk.caret_after_typing = None;
                     changed(state);
                     return true;
                 }

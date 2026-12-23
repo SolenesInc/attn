@@ -4138,9 +4138,17 @@ type ChatSlashCommand struct {
 	// Hint corresponds to the JSON schema field "hint".
 	Hint *string `json:"hint,omitempty,omitzero"`
 
+	// Kind corresponds to the JSON schema field "kind".
+	Kind *ChatSlashCommandKind `json:"kind,omitempty,omitzero"`
+
 	// Name corresponds to the JSON schema field "name".
 	Name string `json:"name"`
 }
+
+type ChatSlashCommandKind string
+
+const ChatSlashCommandKindCommand ChatSlashCommandKind = "command"
+const ChatSlashCommandKindSkill ChatSlashCommandKind = "skill"
 
 type ChatStartMessage struct {
 	// Agent corresponds to the JSON schema field "agent".

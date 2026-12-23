@@ -91,7 +91,8 @@ Runs `agy acp` over stdio (versions are agy's; attn-side config lives in
   answers -32000 `Authentication required` `[1.5.24]` (probe on
   2026-12-08).
 - **Skills:** a skill in `~/.agents/skills` is listed in
-  `available_commands_update` after `session/new` `[1.5.24]`.
+  `available_commands_update` after `session/new` `[1.5.24]`, with nothing
+  that tells it from agy's own commands `[1.5.18]`.
 - **Download:** Google's updater names the newest agy for each platform at
   `…/manifests/<os>_<cpu>.json`, with the archive and its sha512;
   the archive holds one program, `antigravity`, which answers `--version`

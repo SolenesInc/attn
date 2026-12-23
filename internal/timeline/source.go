@@ -247,6 +247,9 @@ func (v *view) setCommands(harness string, cmds []chatlog.SlashCommand) {
 			Description: optional(cmd.Description),
 			Hint:        optional(cmd.Hint),
 		}
+		if cmd.Kind != "" {
+			wire[i].Kind = protocol.Ptr(cmd.Kind)
+		}
 	}
 	v.wireCommands = wire
 }

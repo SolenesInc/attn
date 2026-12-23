@@ -586,7 +586,7 @@ func TestSlashCommandsProjectIntoStateQuietlyAndSurviveWindowTruncation(t *testi
 					Commands: &chatlog.SlashCommands{
 						Harness: "claude",
 						Items: []chatlog.SlashCommand{
-							{Name: "compact", Description: "Summarize the conversation", Hint: "<instructions>"},
+							{Name: "compact", Kind: protocol.ChatSlashCommandKindCommand, Description: "Summarize the conversation", Hint: "<instructions>"},
 							{Name: "clear", Description: "Start fresh"},
 						},
 					},
@@ -605,7 +605,7 @@ func TestSlashCommandsProjectIntoStateQuietlyAndSurviveWindowTruncation(t *testi
 		t.Fatalf("commands notice leaves chat idle, got %v", s.state())
 	}
 	want := []any{
-		map[string]any{"name": "compact", "description": "Summarize the conversation", "hint": "<instructions>"},
+		map[string]any{"name": "compact", "kind": "command", "description": "Summarize the conversation", "hint": "<instructions>"},
 		map[string]any{"name": "clear", "description": "Start fresh"},
 	}
 	if !reflect.DeepEqual(s.state()["commands"], want) {

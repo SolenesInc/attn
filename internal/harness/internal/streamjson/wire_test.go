@@ -1204,7 +1204,7 @@ func TestSlashCommandsFromInitializeAndCommandsChangedAreNotedQuietly(t *testing
 			"models":              []any{map[string]any{"value": "opus", "resolvedModel": "claude-opus-5-5"}},
 			"mcp_servers_applied": true,
 			"commands": []any{
-				map[string]any{"name": "compact", "description": "Long description", "menuDescription": "Compact context", "argumentHint": "[instructions]"},
+				map[string]any{"name": "compact", "description": "Long description", "menuDescription": "Compact context", "argumentHint": "[instructions]", "builtin": true},
 				map[string]any{"name": "__internal", "description": "Hidden internal command"},
 			},
 		},
@@ -1213,7 +1213,7 @@ func TestSlashCommandsFromInitializeAndCommandsChangedAreNotedQuietly(t *testing
 		"type":    "system",
 		"subtype": "commands_changed",
 		"commands": []any{
-			map[string]any{"name": "compact", "description": "Compact context", "argumentHint": "[instructions]"},
+			map[string]any{"name": "compact", "description": "Compact context", "argumentHint": "[instructions]", "builtin": true},
 			map[string]any{"name": "review", "description": "Review diff", "argumentHint": "[branch]"},
 		},
 	})
@@ -1237,11 +1237,11 @@ func TestSlashCommandsFromInitializeAndCommandsChangedAreNotedQuietly(t *testing
 		}
 	}
 	wantInit := []chatlog.SlashCommand{
-		{Name: "compact", Description: "Compact context", Hint: "[instructions]"},
+		{Name: "compact", Kind: protocol.ChatSlashCommandKindCommand, Description: "Compact context", Hint: "[instructions]"},
 	}
 	wantChanged := []chatlog.SlashCommand{
-		{Name: "compact", Description: "Compact context", Hint: "[instructions]"},
-		{Name: "review", Description: "Review diff", Hint: "[branch]"},
+		{Name: "compact", Kind: protocol.ChatSlashCommandKindCommand, Description: "Compact context", Hint: "[instructions]"},
+		{Name: "review", Kind: protocol.ChatSlashCommandKindSkill, Description: "Review diff", Hint: "[branch]"},
 	}
 	if len(noticed) != 2 {
 		t.Fatalf("commands notices = %d (%+v), want 2 (initialize + commands_changed)", len(noticed), noticed)

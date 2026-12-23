@@ -13540,9 +13540,15 @@ model ChatQueuedInput {
   steer: boolean;
 }
 
+// How the harness marks the entry. Each harness draws the line itself: Claude
+// Code calls the skills it ships commands, and Codex calls them skills.
+enum ChatSlashCommandKind { command, skill }
+
 // A slash command offered by the chat's harness.
 model ChatSlashCommand {
   name: string;
+  // Missing when the harness does not say.
+  kind?: ChatSlashCommandKind;
   description?: string;
   hint?: string;
 }

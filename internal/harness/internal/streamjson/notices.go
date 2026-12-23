@@ -8,6 +8,7 @@ import (
 
 	"github.com/victorarias/attn/internal/chatlog"
 	"github.com/victorarias/attn/internal/claudesdk"
+	"github.com/victorarias/attn/internal/protocol"
 )
 
 type wireSlashCommand struct {
@@ -15,6 +16,7 @@ type wireSlashCommand struct {
 	Description     string `json:"description"`
 	MenuDescription string `json:"menuDescription"`
 	ArgumentHint    string `json:"argumentHint"`
+	Builtin         bool   `json:"builtin"`
 }
 
 const (
@@ -102,8 +104,13 @@ func (fx *effects) setCommands(raw []wireSlashCommand) {
 		if desc == "" {
 			desc = strings.TrimSpace(c.Description)
 		}
+		kind := protocol.ChatSlashCommandKindSkill
+		if c.Builtin {
+			kind = protocol.ChatSlashCommandKindCommand
+		}
 		cmds = append(cmds, chatlog.SlashCommand{
 			Name:        name,
+			Kind:        kind,
 			Description: desc,
 			Hint:        strings.TrimSpace(c.ArgumentHint),
 		})

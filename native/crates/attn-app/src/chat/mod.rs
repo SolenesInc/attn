@@ -989,7 +989,7 @@ pub(crate) fn paste(state: &mut State, text: &str, tx: &mut Tx) -> bool {
     let talk = state.window.desk.chats.talks.entry(session).or_default();
     talk.writing = false;
     talk.history_nav = None;
-    talk.draft.insert(text);
+    talk.type_from_outside_the_composer(text);
     state.window.desk.chats.revision += 1;
     tx.focus(talk::composer_key(&pane), false);
     state.tick(tx);
@@ -1220,7 +1220,7 @@ pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
             let talk = chats.talks.entry(session.clone()).or_default();
             talk.writing = true;
             talk.history_nav = None;
-            talk.draft.insert(&typed);
+            talk.type_from_outside_the_composer(&typed);
             tx.focus(talk::composer_key(&pane), false);
             state.tick(tx);
             return true;

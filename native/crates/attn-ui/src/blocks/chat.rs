@@ -1259,6 +1259,7 @@ pub fn chat_command_drawer(key: impl Into<String>, rows: Vec<El>, t: &Tokens) ->
 
 pub fn chat_command_row(
     key: impl Into<String>,
+    mark: &'static rune::Icon,
     name: String,
     hint: Option<String>,
     description: Option<String>,
@@ -1289,7 +1290,7 @@ pub fn chat_command_row(
         ),
         Space::S8,
     )
-    .child(icon(&crate::icon::SLASH, IconSize::Small, t.text_dimmed))
+    .child(icon(mark, IconSize::Small, t.text_tertiary))
     .child(words(format!("/{name}"), Type::Mono, name_ink).single_line());
     if let Some(hint) = hint.filter(|h| !h.is_empty()) {
         line = line.child(words(hint, Type::Mono, t.text_dimmed).single_line());
@@ -1349,11 +1350,11 @@ pub fn minimap_preview(
     door::raised(card, Radius::Card, t).key(key.into())
 }
 
-/// The field a chat message is written in; `command` is the part of it that names a command the
-/// chat runs.
+/// The field a chat message is written in; `commands` are the parts of it that name a command the
+/// chat has.
 pub fn chat_field(
     edit: &rune::TextEdit,
-    command: Option<std::ops::Range<usize>>,
+    commands: Vec<std::ops::Range<usize>>,
     placeholder: impl Into<String>,
     t: &Tokens,
 ) -> El {
@@ -1369,7 +1370,8 @@ pub fn chat_field(
         .placeholder(placeholder.into(), t.text_muted)
         .caret(t.text_primary, crate::kit(t).selection())
         .text_highlights(
-            command.map(|name| TextHighlight::new(name, t.accent.alpha(0.16)).color(t.accent)),
+            (commands.into_iter())
+                .map(|name| TextHighlight::new(name, t.accent.alpha(0.16)).color(t.accent)),
         )
 }
 

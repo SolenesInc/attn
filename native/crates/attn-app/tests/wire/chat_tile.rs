@@ -2741,6 +2741,106 @@ fn slash_command_drawer_filters_completes_and_dismisses_without_stopping_working
 }
 
 #[test]
+fn a_command_completes_and_is_highlighted_inside_a_prompt() {
+    let daemon = Daemon::scripted();
+    daemon.on("chat_send", |_| talked());
+    let mut world = start(daemon);
+    let mut state = idle();
+    state["commands"] = json!([
+        {"name": "compact", "kind": "command", "description": "Summarize the conversation"},
+        {"name": "review", "kind": "skill", "description": "Fetch the diff and review it"},
+        {"name": "goal", "description": "Set a goal"},
+    ]);
+    emit(&mut world, 1, true, timeline(rows(), state));
+    let drawer = |world: &World| {
+        world
+            .screen()
+            .find(Target::key("tile.c.chat.commands"))
+            .is_some()
+    };
+    let highlighted = |world: &mut World| drawn_in(world, COMPOSER, |t| t.accent);
+
+    world.gesture(|app| app.click(Target::key(COMPOSER)));
+    world.gesture(|app| app.type_text("fix it and then"));
+    world.gesture(|app| {
+        for _ in 0.." and then".len() {
+            app.press("left");
+        }
+    });
+    world.gesture(|app| app.type_text(" /"));
+    world.settle();
+    let kinds: Vec<_> = (0..3)
+        .map(|i| {
+            let row = Target::key(format!("tile.c.chat.commands.item.{i}"));
+            let row = world.screen().find(row).expect("a row for each command");
+            row.description.clone()
+        })
+        .collect();
+    assert_eq!(
+        kinds,
+        [Some("Command".to_owned()), Some("Skill".to_owned()), None],
+        "each row says what its harness says it is"
+    );
+
+    world.gesture(|app| app.type_text("rev"));
+    world.settle();
+    assert!(!highlighted(&mut world), "/rev names no command");
+    press(&mut world, Key::Enter);
+    assert_eq!(composed(&world), "fix it /review and then");
+    assert!(
+        highlighted(&mut world),
+        "a command in the middle stands out"
+    );
+    assert!(!drawer(&world), "a pick closes the drawer");
+
+    world.gesture(|app| app.type_text("in /etc"));
+    world.settle();
+    assert!(!drawer(&world), "a path opens no drawer by a description");
+
+    world.gesture(|app| app.press("mod+a"));
+    world.gesture(|app| app.type_text("the bug"));
+    world.gesture(|app| {
+        for _ in 0.."the bug".len() {
+            app.press("left");
+        }
+    });
+    world.gesture(|app| app.type_text("/rev"));
+    press(&mut world, Key::Enter);
+    assert_eq!(
+        composed(&world),
+        "/review the bug",
+        "a pick leaves the words after the caret"
+    );
+
+    world.gesture(|app| app.press("mod+a"));
+    press(&mut world, Key::Backspace);
+    press(&mut world, Key::Escape);
+    world.gesture(|app| app.type_text("/"));
+    world.settle();
+    assert_eq!(composed(&world), "/");
+    assert!(drawer(&world), "typing on the tile opens the drawer too");
+
+    world.gesture(|app| app.press("mod+a"));
+    world.gesture(|app| app.type_text("first line"));
+    press_chord(&mut world, "shift+enter");
+    world.gesture(|app| app.type_text("/review"));
+    press(&mut world, Key::Escape);
+    press_chord(&mut world, "shift+enter");
+    world.gesture(|app| app.type_text("the last"));
+    press(&mut world, Key::Up);
+    assert!(
+        !drawer(&world),
+        "a caret that moves into a command leaves the drawer closed"
+    );
+
+    press(&mut world, Key::Enter);
+    assert_eq!(
+        sent(&world, "chat_send")[0]["text"],
+        "first line\n/review\nthe last"
+    );
+}
+
+#[test]
 fn undo_goes_back_past_words_the_composer_made_bold() {
     let mut world = opened(Daemon::scripted());
     world.gesture(|app| app.click(Target::key(COMPOSER)));

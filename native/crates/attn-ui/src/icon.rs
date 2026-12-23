@@ -338,6 +338,12 @@ outline!(
     r#"<path d="M6 2.2v3.3M10 2.2v3.3M4.4 5.5h7.2v2.3a3.6 3.6 0 0 1-7.2 0Z"/><path d="M8 11.4V14"/>"#
 );
 outline!(
+    SKILL,
+    16.0,
+    "1.4",
+    r#"<path d="M7.2 2.6 8.6 6.8 12.8 8.2 8.6 9.6 7.2 13.8 5.8 9.6 1.6 8.2 5.8 6.8Z"/><path d="M12.8 2v3M11.3 3.5h3"/>"#
+);
+outline!(
     SLASH,
     16.0,
     "1.4",
@@ -658,6 +664,7 @@ pub fn named(name: &str) -> Option<&'static Icon> {
         "steer" => &STEER,
         "brain" => &BRAIN,
         "plug" => &PLUG,
+        "skill" => &SKILL,
         "slash" => &SLASH,
         "copy" => &COPY,
         "download" => &DOWNLOAD,

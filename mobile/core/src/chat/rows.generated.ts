@@ -266,9 +266,12 @@ export type BackgroundKind = "command" | "agent" | "other";
 export interface ChatSlashCommand {
     readonly description?: string;
     readonly hint?:        string;
+    readonly kind?:        CommandKind;
     readonly name:         string;
     [property: string]: unknown;
 }
+
+export type CommandKind = "command" | "skill";
 
 export type Compaction = "idle" | "full" | "request" | "return";
 
