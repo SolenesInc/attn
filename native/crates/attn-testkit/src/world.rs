@@ -892,7 +892,7 @@ impl World {
                 if !self.runtime.animating {
                     break;
                 }
-                self.runtime.settle_all();
+                self.runtime.update(|_, tx| tx.settle_keep_scroll());
                 self.main_frame(0.0);
             }
         }
@@ -958,6 +958,10 @@ impl World {
             if !self.covered && attn_app::screen::screens_owed(&self.runtime) {
                 self.screens.draw_without_gpu(&mut self.runtime);
                 self.terminal_frames += 1;
+                if self.runtime.needs_commit() {
+                    self.still_frame(&mut sampler);
+                    self.land_motion(&sampler);
+                }
             }
             self.follow_orders();
             for tile in &mut self.tiles {
@@ -1574,7 +1578,7 @@ impl World {
     /// The texts a line runs through, each with the byte ranges the lines cover.
     pub fn struck(&self) -> Vec<(String, Vec<[usize; 2]>)> {
         let rt = &self.runtime;
-        let bars: Vec<[f32; 4]> = (rt.instances().iter())
+        let bars: Vec<[f32; 4]> = (crate::drawn(rt).iter())
             .filter(|i| i.uv == [0.0; 4])
             .map(|i| i.rect.map(|px| px / rt.env.scale))
             .filter(|[_, _, w, h]| *h <= 2.5 && *w > *h)

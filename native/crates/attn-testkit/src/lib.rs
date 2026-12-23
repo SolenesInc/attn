@@ -13,6 +13,7 @@ pub use daemon::{
     Answer, ArtifactReceiver, CLIENT_TOKEN, Daemon, INSTANCE, IntoReplies, Marker, Request,
     Traffic, built_in_harnesses, message,
 };
+pub use frames::drawn;
 pub use machine::{mac, platform};
 pub use screen::{Node, Screen, Target};
 pub use tiles::TileWindowView;

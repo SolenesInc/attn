@@ -225,7 +225,7 @@ impl TileRuntime {
             if !self.runtime.animating {
                 break;
             }
-            self.runtime.settle_all();
+            self.runtime.update(|_, tx| tx.settle_keep_scroll());
             crate::frames::draw(&mut self.runtime, 0.0);
         }
     }

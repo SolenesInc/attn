@@ -225,7 +225,7 @@ impl CaptureRuntime {
     fn frame(&mut self) {
         crate::frames::draw(&mut self.runtime, 0.0);
         if self.runtime.animating {
-            self.runtime.settle_all();
+            self.runtime.update(|_, tx| tx.settle_keep_scroll());
             crate::frames::draw(&mut self.runtime, 0.0);
         }
     }

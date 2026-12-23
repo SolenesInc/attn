@@ -1,6 +1,6 @@
 use attn_app::State;
 use rune::Runtime;
-use rune::render::Kind;
+use rune::render::{Instance, Kind};
 
 /// Whether `rt` has work only another frame does: input it took, or a module screen's items, of
 /// which a frame places what fits in a few milliseconds, so a busy machine takes more frames.
@@ -45,4 +45,19 @@ fn layered_backdrop_blurs<S: 'static>(rt: &Runtime<S>) -> Vec<[f32; 4]> {
     };
     found.extend(elements.iter().filter(under_a_fade).map(|e| e.rect));
     found
+}
+
+/// What the last frame of `rt` drew, in device pixels of the window: Rune keeps the parts of a
+/// scrolled area where they stand in its content.
+pub fn drawn<S: 'static>(rt: &Runtime<S>) -> Vec<Instance> {
+    (rt.instances().iter())
+        .map(|instance| {
+            let mut placed = *instance;
+            if let Some(area) = rt.spatial_nodes().get(usize::from(instance.spatial_id())) {
+                placed.rect[0] += area.offset[0];
+                placed.rect[1] += area.offset[1];
+            }
+            placed
+        })
+        .collect()
 }

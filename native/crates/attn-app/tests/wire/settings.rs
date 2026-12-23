@@ -579,17 +579,11 @@ fn refused_edge_and_ring(world: &World, input: &str) -> (bool, bool) {
         .bounds(Target::key(input))
         .unwrap_or_else(|| panic!("{input} is laid out"))
         .map(|v| v * rt.env.scale);
-    let Some(edge) = rt
-        .instances
-        .iter()
-        .find(|i| inked(i, red) && holds(i.rect, field))
-    else {
+    let drawn = attn_testkit::drawn(rt);
+    let Some(edge) = (drawn.iter()).find(|i| inked(i, red) && holds(i.rect, field)) else {
         return (false, false);
     };
-    let ring = rt
-        .instances
-        .iter()
-        .any(|i| inked(&i, warm) && holds(i.rect, edge.rect));
+    let ring = (drawn.iter()).any(|i| inked(&i, warm) && holds(i.rect, edge.rect));
     (true, ring)
 }
 
@@ -607,8 +601,7 @@ fn edged_as_error(world: &World, key: &str) -> bool {
         .bounds(Target::key(key))
         .unwrap_or_else(|| panic!("{key} is laid out"))
         .map(|v| v * rt.env.scale);
-    let edge = rt
-        .instances
+    let edge = attn_testkit::drawn(rt)
         .iter()
         .filter(|i| i.params[0] > 0.0 && (0..4).all(|c| (i.rect[c] - notice[c]).abs() < 1.0))
         .map(|i| [0, 1, 2].map(|c| i.border[c] / i.border[3]))

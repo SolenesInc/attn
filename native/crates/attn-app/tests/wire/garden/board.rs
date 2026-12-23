@@ -889,10 +889,8 @@ fn refreshes_a_deep_archived_card_without_moving_the_reader() {
         });
     }
     assert!(card_says(&world, title, "✓0/1"));
-    let before = world
-        .screen()
-        .scrolled(lane())
-        .expect("closed lane scrolled");
+    let card = || Target::key("garden.board.card.s-last01");
+    let before = world.screen().bounds(card()).expect("the card shows");
 
     phase.store(1, Ordering::SeqCst);
     world.daemon.emit(GardenSeedsChangedMessage {
@@ -905,7 +903,7 @@ fn refreshes_a_deep_archived_card_without_moving_the_reader() {
     });
     world.settle();
     assert!(card_says(&world, title, "✓0/1 · 1 to judge"));
-    assert_eq!(world.screen().scrolled(lane()), Some(before));
+    assert_eq!(world.screen().bounds(card()), Some(before));
 
     phase.store(2, Ordering::SeqCst);
     let tally = GardenClosedTally {
@@ -926,7 +924,7 @@ fn refreshes_a_deep_archived_card_without_moving_the_reader() {
     });
     world.settle();
     assert!(card_says(&world, title, "✓0/1 · 1 to judge"));
-    assert!(world.runtime_is_at_rest());
+    assert!(world.comes_to_rest());
 }
 
 #[test]

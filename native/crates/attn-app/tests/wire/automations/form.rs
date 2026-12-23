@@ -242,6 +242,16 @@ fn route(world: &World) -> String {
 fn choose(world: &mut World, select: &str, option: &str) {
     let trigger = format!("{}-trigger", key(select));
     world.gesture(|app| app.click(Target::key(trigger)));
+    let screen = world.screen();
+    let option_y = |t: Target| screen.bounds(t).map(|[_, y, _, h]| y + h / 2.0);
+    let [x, y, w, h] = screen
+        .bounds(Target::role("list-box"))
+        .expect("the menu is open");
+    let (x, y) = (x + w / 2.0, y + h / 2.0);
+    let up = y - option_y(Target::role("list-box-option").name(option)).expect("it is offered");
+    if up.abs() > h / 2.0 {
+        world.gesture(|app| app.runtime.wheel(x, y, up));
+    }
     world.gesture(|app| app.click(Target::role("list-box-option").name(option)));
 }
 
