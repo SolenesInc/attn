@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Cmd-clicking a file:// markdown link in the fullscreen Notebook opens the tile hidden behind it",
+  "at": "2026-12-23T15:18:25.348Z",
+  "detail": "Commit 543cf2c9ff000859dd61fe6b0cb1741a9978cdc0 (s-t4nhr1), review-main pass 221, confirmed by a fresh verifier. Read from code, not reproduced in the app.\n\nWhere: native/crates/attn-app/src/notebook/mod.rs:1869-1876, opener/mod.rs:478-482, shell.rs:1049-1059.\n\nTrigger: open the fullscreen Notebook on a note with a file:///.../plan.md link and Cmd-click it.\n\nWhy: follow_link now sends open_markdown; on the result opener::open_markdown calls shell::uncover_tiles and Action::OpenTile, neither of which closes Layer::Notebook, so the tile opens underneath and the click seems to do nothing. Before 543cf2c9f the system app opened in front.\n\nA fix needs: close the fullscreen Notebook (notebook::close_fullscreen) in shell::uncover_tiles or beside it, as browser/mod.rs:3086-3087 and notebook/review.rs:129-131 do, with a wire test from the fullscreen Notebook.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-app/src/shell.rs",
+    "line": 1049
+  },
+  "culprit": "543cf2c9ff000859dd61fe6b0cb1741a9978cdc0"
+}
