@@ -3,7 +3,7 @@ use std::hash::Hash;
 use std::sync::Arc;
 
 use parking_lot::Mutex;
-use tokio::sync::OwnedMutexGuard;
+use tokio::sync::{OwnedMutexGuard, watch};
 
 use crate::BoxFuture;
 
@@ -76,13 +76,53 @@ impl<K: Eq + Hash + Clone> KeyedLocks<K> {
 
 type Command = BoxFuture<()>;
 
-type Queues<K> = Arc<Mutex<HashMap<K, VecDeque<Command>>>>;
+/// A send under a key: started in its turn, it hands on its `Answered` to whatever waits for the answer.
+pub type Send<K> = Box<dyn FnOnce(Answered<K>) -> Command + std::marker::Send>;
+
+enum Queued<K: Eq + Hash + Clone> {
+    Command(Command),
+    Send(Send<K>),
+}
+
+struct Keys<K: Eq + Hash + Clone> {
+    queued: HashMap<K, VecDeque<Queued<K>>>,
+    unanswered: HashMap<K, watch::Sender<usize>>,
+}
+
+impl<K: Eq + Hash + Clone> Default for Keys<K> {
+    fn default() -> Self {
+        Keys {
+            queued: HashMap::new(),
+            unanswered: HashMap::new(),
+        }
+    }
+}
+
+type Shared<K> = Arc<Mutex<Keys<K>>>;
+
+/// One send whose answer has not come: dropping it answers the send.
+pub struct Answered<K: Eq + Hash + Clone> {
+    keys: Shared<K>,
+    key: K,
+}
+
+impl<K: Eq + Hash + Clone> Drop for Answered<K> {
+    fn drop(&mut self) {
+        let mut keys = self.keys.lock();
+        if let Some(count) = keys.unanswered.get(&self.key) {
+            count.send_modify(|n| *n -= 1);
+            if *count.borrow() == 0 {
+                keys.unanswered.remove(&self.key);
+            }
+        }
+    }
+}
 
 /// Runs the commands queued under one key. It holds the key from the moment `queue` returns it: dropped before it has run
 /// them all, started or not, it drops the ones still queued and frees the key.
 #[must_use = "dropping it drops the command"]
 pub struct Runner<K: Eq + Hash + Clone> {
-    queues: Queues<K>,
+    keys: Shared<K>,
     key: K,
     ended: bool,
 }
@@ -91,17 +131,51 @@ impl<K: Eq + Hash + Clone> Runner<K> {
     pub async fn run(mut self) {
         loop {
             let next = {
-                let mut queues = self.queues.lock();
-                match queues.get_mut(&self.key).and_then(VecDeque::pop_front) {
+                let mut keys = self.keys.lock();
+                match keys.queued.get_mut(&self.key).and_then(VecDeque::pop_front) {
                     Some(next) => next,
                     None => {
-                        queues.remove(&self.key);
+                        keys.queued.remove(&self.key);
                         self.ended = true;
                         return;
                     }
                 }
             };
-            next.await;
+            match next {
+                Queued::Command(command) => {
+                    self.answers().await;
+                    command.await;
+                }
+                Queued::Send(send) => {
+                    let answered = self.unanswered();
+                    send(answered).await;
+                }
+            }
+        }
+    }
+
+    fn unanswered(&self) -> Answered<K> {
+        self.keys
+            .lock()
+            .unanswered
+            .entry(self.key.clone())
+            .or_insert_with(|| watch::channel(0).0)
+            .send_modify(|n| *n += 1);
+        Answered {
+            keys: self.keys.clone(),
+            key: self.key.clone(),
+        }
+    }
+
+    async fn answers(&self) {
+        let count = self
+            .keys
+            .lock()
+            .unanswered
+            .get(&self.key)
+            .map(watch::Sender::subscribe);
+        if let Some(mut count) = count {
+            let _ = count.wait_for(|n| *n == 0).await;
         }
     }
 }
@@ -109,13 +183,15 @@ impl<K: Eq + Hash + Clone> Runner<K> {
 impl<K: Eq + Hash + Clone> Drop for Runner<K> {
     fn drop(&mut self) {
         if !self.ended {
-            let abandoned = self.queues.lock().remove(&self.key);
+            let abandoned = self.keys.lock().queued.remove(&self.key);
             drop(abandoned);
         }
     }
 }
 
-pub struct KeyedOrder<K: Eq + Hash + Clone>(Queues<K>);
+/// Commands and sends under each key, in the order they came. A send starts once those before it have, without waiting
+/// for their answers; a command waits until every send before it is answered.
+pub struct KeyedOrder<K: Eq + Hash + Clone>(Shared<K>);
 
 impl<K: Eq + Hash + Clone> Default for KeyedOrder<K> {
     fn default() -> Self {
@@ -126,9 +202,9 @@ impl<K: Eq + Hash + Clone> Default for KeyedOrder<K> {
 impl<K: Eq + Hash + Clone> KeyedOrder<K> {
     /// Hands the command back when nothing runs under the key, for the caller to await in place.
     pub fn queue_behind_running(&self, key: &K, command: Command) -> Option<Command> {
-        match self.0.lock().get_mut(key) {
+        match self.0.lock().queued.get_mut(key) {
             Some(queue) => {
-                queue.push_back(command);
+                queue.push_back(Queued::Command(command));
                 None
             }
             None => Some(command),
@@ -137,11 +213,23 @@ impl<K: Eq + Hash + Clone> KeyedOrder<K> {
 
     /// Hands back the key's runner when nothing runs under the key.
     pub fn queue(&self, key: &K, command: Command) -> Option<Runner<K>> {
-        let mut queues = self.0.lock();
-        let starts = !queues.contains_key(key);
-        queues.entry(key.clone()).or_default().push_back(command);
+        self.push(key, Queued::Command(command))
+    }
+
+    /// Hands back the key's runner when nothing runs under the key.
+    pub fn send(&self, key: &K, send: Send<K>) -> Option<Runner<K>> {
+        self.push(key, Queued::Send(send))
+    }
+
+    fn push(&self, key: &K, queued: Queued<K>) -> Option<Runner<K>> {
+        let mut keys = self.0.lock();
+        let starts = !keys.queued.contains_key(key);
+        keys.queued
+            .entry(key.clone())
+            .or_default()
+            .push_back(queued);
         starts.then(|| Runner {
-            queues: self.0.clone(),
+            keys: self.0.clone(),
             key: key.clone(),
             ended: false,
         })

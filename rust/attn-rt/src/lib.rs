@@ -17,7 +17,7 @@ pub mod socket;
 pub use cancel::{CancelCtx, CancelGuard, CtxError};
 pub use clock::{Clock, Hold, Timer};
 pub use db::Database;
-pub use keyed::{KeyedGuard, KeyedLocks, KeyedOrder, Runner};
+pub use keyed::{Answered, KeyedGuard, KeyedLocks, KeyedOrder, Runner};
 pub use lifetime::{Held, Lifetime};
 pub use queue::{ClientQueue, Lane, Offer, Outbox};
 

@@ -8,7 +8,7 @@ use serde::{Serialize, Serializer};
 use serde_json::value::RawValue;
 
 use crate::socket::Conn;
-use crate::{BoxFuture, CancelCtx, KeyedOrder, Lifetime, golang};
+use crate::{Answered, BoxFuture, CancelCtx, KeyedOrder, Lifetime, golang};
 
 type Borrowed<'a, T> = std::pin::Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
@@ -307,6 +307,24 @@ pub async fn in_order_beside<C: Client>(
         return;
     };
     if let Err(refused) = life.go_or_hand_back("inOrder", runner.run()) {
+        refused.await;
+    }
+}
+
+/// Starts a send under the key once the work before it has started, while the caller goes on. The send holds its
+/// `Answered` until the answer comes; work queued after it under the key waits for that. Refused by a lifetime that has
+/// ended, it runs in place.
+pub async fn send_in_order<C: Client, F: Future<Output = ()> + Send + 'static>(
+    life: &Lifetime,
+    client: &Arc<C>,
+    key: &str,
+    send: impl FnOnce(Answered<String>) -> F + Send + 'static,
+) {
+    let send = Box::new(move |answered| Box::pin(send(answered)) as BoxFuture<()>);
+    let Some(runner) = client.order().send(&key.to_string(), send) else {
+        return;
+    };
+    if let Err(refused) = life.go_or_hand_back("terminalOrder", runner.run()) {
         refused.await;
     }
 }

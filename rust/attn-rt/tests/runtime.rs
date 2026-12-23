@@ -5,8 +5,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use attn_rt::{
-    CancelCtx, ClientQueue, Clock, CtxError, Database, KeyedLocks, KeyedOrder, Lifetime, Offer,
-    files, process, snapshots::Snapshots,
+    Answered, CancelCtx, ClientQueue, Clock, CtxError, Database, KeyedLocks, KeyedOrder, Lifetime,
+    Offer, files, process, snapshots::Snapshots,
 };
 use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;
@@ -356,6 +356,81 @@ async fn is_pending<T>(waits: impl Future<Output = T>) -> bool {
         _ = waits => false,
         () = std::future::ready(()) => true,
     }
+}
+
+type Seen = Arc<parking_lot::Mutex<Vec<&'static str>>>;
+type Held = Arc<parking_lot::Mutex<Vec<Answered<&'static str>>>>;
+
+fn send_holding_its_answer(
+    seen: &Seen,
+    held: &Held,
+    name: &'static str,
+) -> attn_rt::keyed::Send<&'static str> {
+    let (seen, held) = (seen.clone(), held.clone());
+    Box::new(move |answered| {
+        Box::pin(async move {
+            seen.lock().push(name);
+            held.lock().push(answered);
+        })
+    })
+}
+
+fn command(seen: &Seen, name: &'static str) -> attn_rt::BoxFuture<()> {
+    let seen = seen.clone();
+    Box::pin(async move { seen.lock().push(name) })
+}
+
+#[tokio::test]
+async fn sends_under_one_key_go_out_without_waiting_for_answers_and_a_command_waits_for_every_answer_before_it()
+ {
+    let order = KeyedOrder::default();
+    let (seen, held) = (Seen::default(), Held::default());
+    let runner = order
+        .send(&"t", send_holding_its_answer(&seen, &held, "sent 1"))
+        .unwrap();
+    assert!(
+        order
+            .send(&"t", send_holding_its_answer(&seen, &held, "sent 2"))
+            .is_none()
+    );
+    assert!(order.queue(&"t", command(&seen, "ran")).is_none());
+    assert!(
+        order
+            .send(&"t", send_holding_its_answer(&seen, &held, "sent 3"))
+            .is_none()
+    );
+    let mut run = Box::pin(runner.run());
+    assert!(is_pending(&mut run).await);
+    assert_eq!(*seen.lock(), ["sent 1", "sent 2"]);
+    drop(held.lock().pop());
+    assert!(
+        is_pending(&mut run).await,
+        "ran with the first send unanswered"
+    );
+    drop(held.lock().pop());
+    run.await;
+    assert_eq!(*seen.lock(), ["sent 1", "sent 2", "ran", "sent 3"]);
+}
+
+#[tokio::test]
+async fn a_command_after_its_key_ran_dry_still_waits_for_answers_and_other_keys_do_not() {
+    let order = KeyedOrder::default();
+    let (seen, held) = (Seen::default(), Held::default());
+    order
+        .send(&"t", send_holding_its_answer(&seen, &held, "sent"))
+        .unwrap()
+        .run()
+        .await;
+    let mut later = Box::pin(order.queue(&"t", command(&seen, "ran")).unwrap().run());
+    assert!(is_pending(&mut later).await, "ran with the send unanswered");
+    order
+        .queue(&"other", command(&seen, "other key"))
+        .unwrap()
+        .run()
+        .await;
+    held.lock().clear();
+    later.await;
+    assert_eq!(*seen.lock(), ["sent", "other key", "ran"]);
 }
 
 #[tokio::test]
