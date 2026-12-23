@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: ingest test cleanup dropped a ClickHouse user before its views were gone",
+  "at": "2026-12-23T10:21:01.416Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/51101345385"
+}
