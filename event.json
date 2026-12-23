@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P0: Saving a Notebook file can send its contents to another profile's refused editor tile",
+  "at": "2026-12-23T17:18:04.447Z",
+  "detail": "Commit 5ed53ce0481e6544941b33a8dca176dfa7e7f5de (s-ba6dj6), review-main pass 222, confirmed by a fresh verifier. Read from code.\n\nWhere: internal/daemon/desktop_tile_content.go:308-316 and 416-436, tile_documents.go:485, tile_kinds.go:176-185.\n\nTrigger: profile B docks a notebook tile on a file inside profile A's Notebook copy on an outpost (notebookTileParams accepts any absolute root and path). B's first read is refused (held.err). Profile A then edits and saves the file.\n\nWhy: recordWrittenTileDocument walks delivery.heldAtLocked(host, path) without looking at document.editorsOwner, clears held.err, writes A's content and hash into B's heldTileDocument and pushes DesktopTileContentMessage to B's client. Profile isolation is broken.\n\nA fix needs: give the writer's profile to recordWrittenTileDocument and fill content, hash and clear err only on entries of the same owner (for others at most bump newest and let readStaleTileDocumentLocked re-check), with a stack test.\n"
+}
