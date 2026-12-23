@@ -27,8 +27,8 @@ func saveBotText(tx *sql.Tx, b *bot.Bot, saved bot.Version) (bot.Version, error)
 	text, version := botText(b, saved.What)
 	saved.Version = *version + 1
 	saved.SavedAt = string(protocol.TimestampNow())
-	if _, err := tx.Exec(`INSERT INTO bot_versions (bot_id, what, version, title, text, restored_from, saved_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		b.ID, saved.What, saved.Version, saved.Title, saved.Text, saved.RestoredFrom, saved.SavedAt); err != nil {
+	if _, err := tx.Exec(`INSERT INTO bot_versions (bot_id, what, version, title, text, restored_from, saved_at, made_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		b.ID, saved.What, saved.Version, saved.Title, saved.Text, saved.RestoredFrom, saved.SavedAt, string(saved.MadeBy)); err != nil {
 		return bot.Version{}, err
 	}
 	if _, err := tx.Exec(`DELETE FROM bot_versions WHERE bot_id = ? AND what = ? AND version <= ?`, b.ID, saved.What, saved.Version-botVersionsKept); err != nil {
@@ -49,7 +49,7 @@ func (s *Store) BotVersions(id string) ([]bot.Version, error) {
 	if s.home.db == nil {
 		return nil, nil
 	}
-	rows, err := s.home.db.Query(`SELECT what, version, title, text, restored_from, saved_at FROM bot_versions WHERE bot_id = ? ORDER BY what DESC, version DESC`, id)
+	rows, err := s.home.db.Query(`SELECT what, version, title, text, restored_from, saved_at, made_by FROM bot_versions WHERE bot_id = ? ORDER BY what DESC, version DESC`, id)
 	if err != nil {
 		return nil, err
 	}
@@ -57,7 +57,7 @@ func (s *Store) BotVersions(id string) ([]bot.Version, error) {
 	var versions []bot.Version
 	for rows.Next() {
 		var v bot.Version
-		if err := rows.Scan(&v.What, &v.Version, &v.Title, &v.Text, &v.RestoredFrom, &v.SavedAt); err != nil {
+		if err := rows.Scan(&v.What, &v.Version, &v.Title, &v.Text, &v.RestoredFrom, &v.SavedAt, &v.MadeBy); err != nil {
 			return nil, err
 		}
 		versions = append(versions, v)
@@ -65,7 +65,7 @@ func (s *Store) BotVersions(id string) ([]bot.Version, error) {
 	return versions, rows.Err()
 }
 
-func (s *Store) RevertBot(id, what string, only int, facts ...BusEvent) (bot.Bot, bot.Version, error) {
+func (s *Store) RevertBot(id, what string, only int, by bot.Maker, facts ...BusEvent) (bot.Bot, bot.Version, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.home.db == nil {
@@ -97,7 +97,7 @@ func (s *Store) RevertBot(id, what string, only int, facts ...BusEvent) (bot.Bot
 			return bot.Bot{}, bot.Version{}, err
 		}
 	}
-	saved, err := saveBotText(tx, &b, bot.Version{What: what, Title: bot.RevertTitle(what), Text: text, RestoredFrom: &before})
+	saved, err := saveBotText(tx, &b, bot.Version{What: what, Title: bot.RevertTitle(what), Text: text, RestoredFrom: &before, MadeBy: by})
 	if err != nil {
 		return bot.Bot{}, bot.Version{}, err
 	}

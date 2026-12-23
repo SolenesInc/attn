@@ -1670,6 +1670,178 @@
           }
         },
         {
+          "id": "instructions-note",
+          "delivery": "message_fragment",
+          "description": "In front of the next prompt of a bot's chat, after someone other than the bot changed the bot's instructions.",
+          "body": {
+            "kind": "text",
+            "id": "session.instructions-note",
+            "source": "content/session/instructions-note.md",
+            "bindings": [
+              {
+                "name": "text",
+                "node": {
+                  "kind": "choose",
+                  "condition": {
+                    "field": {
+                      "name": "unlisted",
+                      "kind": "flag",
+                      "description": "attn no longer keeps the version that the bot last read, so no lines can be named."
+                    },
+                    "test": "enabled"
+                  },
+                  "children": [
+                    {
+                      "kind": "text",
+                      "id": "session.instructions-changed-unlisted",
+                      "source": "content/session/instructions-changed-unlisted.md"
+                    },
+                    {
+                      "kind": "compose",
+                      "children": [
+                        {
+                          "kind": "choose",
+                          "condition": {
+                            "field": {
+                              "name": "reverted",
+                              "kind": "flag",
+                              "description": "The one change was the user's Revert of the bot's change."
+                            },
+                            "test": "enabled"
+                          },
+                          "children": [
+                            {
+                              "kind": "text",
+                              "id": "session.instructions-reverted",
+                              "source": "content/session/instructions-reverted.md"
+                            },
+                            {
+                              "kind": "text",
+                              "id": "session.instructions-changed",
+                              "source": "content/session/instructions-changed.md"
+                            }
+                          ]
+                        },
+                        {
+                          "kind": "when",
+                          "condition": {
+                            "field": {
+                              "name": "taken_out",
+                              "kind": "text",
+                              "description": "The lines others took out that are still out, one per line; blank when none."
+                            },
+                            "test": "present"
+                          },
+                          "children": [
+                            {
+                              "kind": "text",
+                              "id": "automation.change-taken-out",
+                              "source": "content/automation/change-taken-out.md",
+                              "bindings": [
+                                {
+                                  "name": "taken_out",
+                                  "node": {
+                                    "kind": "input",
+                                    "field": {
+                                      "name": "taken_out",
+                                      "kind": "text",
+                                      "description": "The lines others took out that are still out, one per line; blank when none."
+                                    }
+                                  }
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "kind": "when",
+                          "condition": {
+                            "field": {
+                              "name": "put_in",
+                              "kind": "text",
+                              "description": "The lines others put in that are still in, one per line; blank when none."
+                            },
+                            "test": "present"
+                          },
+                          "children": [
+                            {
+                              "kind": "choose",
+                              "condition": {
+                                "field": {
+                                  "name": "reverted",
+                                  "kind": "flag",
+                                  "description": "The one change was the user's Revert of the bot's change."
+                                },
+                                "test": "enabled"
+                              },
+                              "children": [
+                                {
+                                  "kind": "text",
+                                  "id": "automation.change-put-back",
+                                  "source": "content/automation/change-put-back.md",
+                                  "bindings": [
+                                    {
+                                      "name": "put_in",
+                                      "node": {
+                                        "kind": "input",
+                                        "field": {
+                                          "name": "put_in",
+                                          "kind": "text",
+                                          "description": "The lines others put in that are still in, one per line; blank when none."
+                                        }
+                                      }
+                                    }
+                                  ]
+                                },
+                                {
+                                  "kind": "text",
+                                  "id": "automation.change-put-in",
+                                  "source": "content/automation/change-put-in.md",
+                                  "bindings": [
+                                    {
+                                      "name": "put_in",
+                                      "node": {
+                                        "kind": "input",
+                                        "field": {
+                                          "name": "put_in",
+                                          "kind": "text",
+                                          "description": "The lines others put in that are still in, one per line; blank when none."
+                                        }
+                                      }
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "kind": "when",
+                          "condition": {
+                            "field": {
+                              "name": "taken_out",
+                              "kind": "text",
+                              "description": "The lines others took out that are still out, one per line; blank when none."
+                            },
+                            "test": "present"
+                          },
+                          "children": [
+                            {
+                              "kind": "text",
+                              "id": "automation.change-no-longer-applies",
+                              "source": "content/automation/change-no-longer-applies.md"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
           "id": "inbox-empty",
           "delivery": "cli_output",
           "description": "No unread items remain.",
@@ -12431,5 +12603,5 @@
       ]
     }
   ],
-  "definitions_hash": "2d1c8ccdc2116d620e31cddf93ad7ff837e1cc90f2d3cb004013ba6dc517f699"
+  "definitions_hash": "e959c0a7c01bbd677d3a86fcf1212b61f6a69918baae740238f70f72626ca0c6"
 }

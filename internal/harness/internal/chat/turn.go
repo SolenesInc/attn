@@ -77,7 +77,7 @@ func (t *Turn) observeInput(text string) {
 }
 
 func handed(in chatlog.Input, at int64) chatlog.Add {
-	id := "u/" + in.ID
+	id := chatlog.HandedEntry + in.ID
 	if in.From != nil {
 		return chatlog.Add{ID: id, Data: chatlog.Attn{Input: in.ID, From: *in.From, Text: in.Text, At: at}}
 	}

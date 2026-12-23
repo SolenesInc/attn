@@ -33,12 +33,13 @@ type stubSessions struct {
 	list []*protocol.Session
 }
 
-func (s stubSessions) List() []*protocol.Session                             { return s.list }
-func (s stubSessions) Get(harness.SessionID) *protocol.Session               { return nil }
-func (s stubSessions) Remote(harness.SessionID) bool                         { return false }
-func (s stubSessions) InstructionsVersion(harness.SessionID) int             { return 0 }
-func (s stubSessions) BeginLaunch(harness.SessionID, string, string, string) {}
-func (s stubSessions) RestoreRun(harness.SessionID, string)                  {}
+func (s stubSessions) List() []*protocol.Session                                { return s.list }
+func (s stubSessions) Get(harness.SessionID) *protocol.Session                  { return nil }
+func (s stubSessions) Remote(harness.SessionID) bool                            { return false }
+func (s stubSessions) InstructionsVersion(harness.SessionID) int                { return 0 }
+func (stubSessions) BotInstructionsNote(harness.SessionID, *int) (string, *int) { return "", nil }
+func (s stubSessions) BeginLaunch(harness.SessionID, string, string, string)    {}
+func (s stubSessions) RestoreRun(harness.SessionID, string)                     {}
 
 type settledRing struct {
 	id     string

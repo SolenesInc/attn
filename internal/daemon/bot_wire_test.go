@@ -32,6 +32,15 @@ func runBot[T any](t *testing.T, cli *client.Client, name string, args any) T {
 	return out
 }
 
+// botSets changes the bot's instructions as the bot itself does, so that its agent needs no note about them.
+func botSets(t *testing.T, cli *client.Client, b protocol.Bot, text string) {
+	t.Helper()
+	var changed protocol.Bot
+	if err := cli.RunCommand("bot set", b.SessionID, command.BotSetArgs{Bot: b.ID, Instructions: &text}, &changed); err != nil {
+		t.Fatalf("bot set by the bot itself: %v", err)
+	}
+}
+
 func refusedBot(t *testing.T, cli *client.Client, name string, args any) (code, message string) {
 	t.Helper()
 	var out map[string]any
@@ -245,9 +254,7 @@ func TestABotOnAnACPChatGetsItsInstructionsAndEachChangeWithTheNextMessageOnly(t
 			if !tc.inSession && initialSession != "" {
 				t.Fatalf("initial session/new took %q, want empty in-session instructions", initialSession)
 			}
-			instruct := func(text string) {
-				runBot[protocol.Bot](t, cli, "bot set", command.BotSetArgs{Bot: "Ledger", Instructions: protocol.Ptr(text)})
-			}
+			instruct := func(text string) { botSets(t, cli, made, text) }
 			said := 0
 			prompted := func(words string) string {
 				said++
@@ -301,9 +308,7 @@ func TestABotOnACodexChatReadsAChangeOnceAcrossRestartsAndACompaction(t *testing
 	w := newWorld(t, fakeagent.Codex)
 	app, _, ledger := idleBot(t, w, fakeagent.Codex)
 	session := string(ledger.SessionID)
-	instruct := func(text string) {
-		runBot[protocol.Bot](t, w.Client(), "bot set", command.BotSetArgs{Bot: "Ledger", Instructions: protocol.Ptr(text)})
-	}
+	instruct := func(text string) { botSets(t, w.Client(), ledger, text) }
 	said := 0
 	prompted := func(words string) string {
 		said++
@@ -614,7 +619,7 @@ func TestABotsInstructionsReconcileOnContinueDuringARunAndAcrossRestartAfterComp
 			}
 
 			cli = w.Client()
-			runBot[protocol.Bot](t, cli, "bot set", command.BotSetArgs{Bot: "Ledger", Instructions: protocol.Ptr("Answer in ALL CAPS.")})
+			botSets(t, cli, made, "Answer in ALL CAPS.")
 			w.restart()
 			app = w.App()
 			testworld.AwaitSessionFromConnect(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })

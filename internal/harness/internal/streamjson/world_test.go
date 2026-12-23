@@ -186,7 +186,8 @@ func (s sessions) Instructions(harness.SessionID, bool, string) (string, int) {
 	return s.instructions, 0
 }
 
-func (s sessions) InstructionsVersion(harness.SessionID) int { return 0 }
+func (s sessions) InstructionsVersion(harness.SessionID) int                { return 0 }
+func (sessions) BotInstructionsNote(harness.SessionID, *int) (string, *int) { return "", nil }
 
 func (sessions) BeginLaunch(harness.SessionID, string, string, string) {}
 func (sessions) RestoreRun(harness.SessionID, string)                  {}

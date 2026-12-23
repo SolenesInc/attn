@@ -7,6 +7,7 @@ func feedbackEvents() []Event {
 		On("quick-capture", "user_message", "A Quick Capture the user sent: typed into the conversation by its ring, or printed by attn agent inbox when read first.", template("session.quick-capture", "content/session/quick-capture-item.md", TextField("message", "User message"), TextField("files", "File retrieval instructions"))),
 		On("inbox-notification", "user_message", "Generic notification directing the recipient to the durable inbox.", toolsOr(Use("session.inbox-notification-tools", "content/session/inbox-notification-tools.md"), Use("session.inbox-notification", "content/session/inbox-notification.md"))),
 		On("inbox-note", "user_message", "What the inbox rings into a bot chat in attn's own words, as a note.", template("session.inbox-note", "content/session/inbox-note.md", TextField("text", "The ring's own text."))),
+		instructionsNoteEvent(),
 		On("inbox-empty", "cli_output", "No unread items remain.", Use("session.inbox-empty", "content/session/inbox-empty.md")),
 		On("inbox-more", "cli_output", "Read the next batch of unread items.", template("session.inbox-more", "content/session/inbox-more.md", TextField("remaining", "Unread items remaining."))),
 		On("inbox-phone-silent", "cli_output", "After the items, when a notification started the reader's run, its stop still opens a turn, and phone access is on, so only the phone stays silent.", Use("session.inbox-phone-silent", "content/session/inbox-phone-silent.md")),
@@ -25,6 +26,18 @@ func feedbackEvents() []Event {
 		On("peer-message-interrupt", "user_message", "A peer message sent with --interrupt: attn stopped the recipient's turn, and the message starts its next one.",
 			peerMessage("session.peer-message-interrupt", "content/session/peer-message-interrupt.md", peerReply)),
 	}
+}
+
+func instructionsNoteEvent() Event {
+	return On("instructions-note", "message_fragment", "In front of the next prompt of a bot's chat, after someone other than the bot changed the bot's instructions.",
+		Use("session.instructions-note", "content/session/instructions-note.md", Bind("text",
+			Choose(Enabled(FlagField("unlisted", "attn no longer keeps the version that the bot last read, so no lines can be named.")),
+				Use("session.instructions-changed-unlisted", "content/session/instructions-changed-unlisted.md"),
+				Compose(
+					Choose(Enabled(reverted), Use("session.instructions-reverted", "content/session/instructions-reverted.md"), Use("session.instructions-changed", "content/session/instructions-changed.md")),
+					When(Present(linesTakenOut), changeTakenOut),
+					When(Present(linesPutIn), changePutIn),
+					When(Present(linesTakenOut), changeNoLongerApplies))))))
 }
 
 var (

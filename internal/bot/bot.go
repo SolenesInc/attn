@@ -32,6 +32,14 @@ type Bot struct {
 	LastLine            string
 }
 
+type Maker string
+
+const (
+	ByBot   Maker = "bot"
+	ByUser  Maker = "user"
+	ByAgent Maker = "agent"
+)
+
 type Version struct {
 	What         string
 	Version      int
@@ -39,6 +47,8 @@ type Version struct {
 	Text         string
 	RestoredFrom *int
 	SavedAt      string
+	// MadeBy is empty on a version from before attn kept its maker.
+	MadeBy Maker
 }
 
 func ChangeTitle(what, before, after string) string {

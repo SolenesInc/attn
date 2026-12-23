@@ -13,6 +13,9 @@ const lastSaidPage = 64
 // CardEntry starts the id of a card's entry. The card's key follows, when it has one.
 const CardEntry = "card/"
 
+// HandedEntry starts the id of the entry of an input that an agent took. The input's id follows.
+const HandedEntry = "u/"
+
 // NoReplyText is what an agent writes, and nothing else, when attn's input needs nothing from the person.
 const NoReplyText = "NO_REPLY"
 

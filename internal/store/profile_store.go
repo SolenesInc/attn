@@ -1100,11 +1100,11 @@ func (p ProfileStore) SetBot(id string, change BotChange, facts ...BusEvent) (Bo
 	return p.store.SetBot(id, change, facts...)
 }
 
-func (p ProfileStore) RevertBot(id, what string, only int, facts ...BusEvent) (bot.Bot, bot.Version, error) {
+func (p ProfileStore) RevertBot(id, what string, only int, by bot.Maker, facts ...BusEvent) (bot.Bot, bot.Version, error) {
 	if err := p.ownsBot(id); err != nil {
 		return bot.Bot{}, bot.Version{}, err
 	}
-	return p.store.RevertBot(id, what, only, facts...)
+	return p.store.RevertBot(id, what, only, by, facts...)
 }
 
 func (p ProfileStore) BotVersions(id string) ([]bot.Version, error) {

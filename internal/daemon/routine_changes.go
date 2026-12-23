@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/victorarias/attn/internal/bot"
 	"github.com/victorarias/attn/internal/chatlog"
 	"github.com/victorarias/attn/internal/prompts"
 	"github.com/victorarias/attn/internal/store"
@@ -14,15 +15,15 @@ import (
 )
 
 type placedChange struct {
-	Change   string       `json:"change"`
-	Version  int          `json:"version"`
-	By       changeAuthor `json:"by"`
-	Reverted bool         `json:"reverted"`
+	Change   string    `json:"change"`
+	Version  int       `json:"version"`
+	By       bot.Maker `json:"by"`
+	Reverted bool      `json:"reverted"`
 	seq, at  int64
 }
 
 func (c placedChange) byOthers() bool {
-	return c.By != changedByBot && c.Change != "made"
+	return c.By != bot.ByBot && c.Change != "made"
 }
 
 func (d *Daemon) othersChangedRoutine(ctx context.Context, botChat *chatlog.Chat, routine int, since int64) (talkPart, error) {
@@ -68,7 +69,7 @@ func placedChanges(ctx context.Context, botChat *chatlog.Chat, routine int) ([]p
 }
 
 func othersChangedText(cards, others []placedChange, oldestFirst []store.AutomationVersion) string {
-	authors := map[int]changeAuthor{}
+	authors := map[int]bot.Maker{}
 	for _, card := range cards {
 		authors[card.Version] = card.By
 	}
@@ -79,14 +80,14 @@ func othersChangedText(cards, others []placedChange, oldestFirst []store.Automat
 	var versions []textdiff.Version
 	for _, version := range oldestFirst[first-1:] {
 		author, known := authors[version.Revision]
-		versions = append(versions, textdiff.Version{Text: versionText(version), Own: !known || author == changedByBot})
+		versions = append(versions, textdiff.Version{Text: versionText(version), Own: !known || author == bot.ByBot})
 	}
 	takenOut, putIn := textdiff.Standing(versions)
 	if len(takenOut)+len(putIn) == 0 {
 		return ""
 	}
-	revertOfTheBots := len(others) == 1 && others[0].Reverted && others[0].By == changedByUser &&
-		authors[oldestFirst[first-1].Revision] == changedByBot
+	revertOfTheBots := len(others) == 1 && others[0].Reverted && others[0].By == bot.ByUser &&
+		authors[oldestFirst[first-1].Revision] == bot.ByBot
 	return prompts.RenderText("automation", "routine-changed", prompts.Values{
 		"reverted": strconv.FormatBool(revertOfTheBots), "taken_out": strings.Join(takenOut, "\n"), "put_in": strings.Join(putIn, "\n"),
 		"something_out": strconv.FormatBool(len(takenOut) > 0),

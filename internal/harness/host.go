@@ -102,6 +102,9 @@ type HostSessions interface {
 	LaunchInfo(id SessionID, agent ID) SessionLaunchInfo
 	Instructions(id SessionID, agentTools bool, launchMap string) (string, int)
 	InstructionsVersion(id SessionID) int
+	// BotInstructionsNote is what a prompt says of the changes that others made to the instructions of the session's bot
+	// since version sent, "" for none, and the version they are at, nil for a session without a bot.
+	BotInstructionsNote(id SessionID, sent *int) (note string, version *int)
 	Reload(id SessionID, cols, rows int) error
 	LaunchUnconfirmed(id SessionID, reason string)
 	EnsureTranscriptWatcher(id SessionID, path string)

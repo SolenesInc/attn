@@ -28,7 +28,6 @@ import (
 )
 
 const (
-	handedEntry     = "u/"
 	routineClock    = "15:04"
 	limitResetClock = "Mon 2 Jan 15:04"
 	talkPage        = 64
@@ -211,7 +210,7 @@ type talkPart struct {
 }
 
 func (d *Daemon) talkSinceLastRun(ctx context.Context, log *chatlog.Log, routineChat, botChat protocol.SessionID, routine int) (string, error) {
-	last, ran, err := log.Chat(string(routineChat)).EntryBefore(ctx, chatlog.Newest, handedEntry+string(sessionmonitor.RoutineRun)+"/")
+	last, ran, err := log.Chat(string(routineChat)).EntryBefore(ctx, chatlog.Newest, chatlog.HandedEntry+string(sessionmonitor.RoutineRun)+"/")
 	if err != nil {
 		return "", err
 	}
@@ -427,7 +426,7 @@ func (d *Daemon) endedRunAt(ctx context.Context, record *chatlog.Chat, entry cha
 	if !ok {
 		return endedRun{}, false, nil
 	}
-	started := handedEntry + string(sessionmonitor.RoutineRun) + "/"
+	started := chatlog.HandedEntry + string(sessionmonitor.RoutineRun) + "/"
 	prompt, found, err := record.EntryBefore(ctx, entry.Seq, started)
 	if err != nil || !found {
 		return endedRun{}, false, err

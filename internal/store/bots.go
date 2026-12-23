@@ -21,6 +21,7 @@ type BotChange struct {
 	Name         *string
 	Description  *string
 	Instructions *string
+	By           bot.Maker
 }
 
 type BotSaved struct {
@@ -167,7 +168,7 @@ func (s *Store) SetBot(id string, change BotChange, facts ...BusEvent) (BotSaved
 		if text.next == nil || *text.next == *before {
 			continue
 		}
-		saved, err := saveBotText(tx, &next, bot.Version{What: text.what, Title: bot.ChangeTitle(text.what, *before, *text.next), Text: *text.next})
+		saved, err := saveBotText(tx, &next, bot.Version{What: text.what, Title: bot.ChangeTitle(text.what, *before, *text.next), Text: *text.next, MadeBy: change.By})
 		if err != nil {
 			return BotSaved{}, err
 		}

@@ -154,14 +154,14 @@ func (m *mapper) pump(ctx context.Context, fx *effects) error {
 			}
 			return chat.ReconcilePlan{Action: chat.Converged}, nil
 		},
-		Send: func(prompt chatlog.Input, _ chat.ReconcilePlan, catchUp string) error {
+		Send: func(prompt chatlog.Input, _ chat.ReconcilePlan, preface string) error {
 			if prompt.Compact != "" {
 				m.tail.SetCompaction(fx.st.StartAskedCompaction(fx.s.Session, prompt, 0, fx.st.Now()))
 				return fx.submit(sending{Request: prompt.ID, Compacts: true})
 			}
 			text := prompt.Text
-			if catchUp != "" {
-				text = catchUp + "\n\n" + text
+			if preface != "" {
+				text = preface + "\n\n" + text
 			}
 			return fx.submit(sending{Request: prompt.ID, Text: text, Pictures: prompt.Pictures, Mode: followUp})
 		},
@@ -392,7 +392,7 @@ func (fx *effects) read(request string) {
 	for _, part := range parts {
 		i := slices.IndexFunc(fx.stored, func(in chatlog.Input) bool { return in.ID == part.Input })
 		if i >= 0 {
-			fx.m.turn.Take(fx.st, &fx.stored, fx.stored[i], parts[0].Input, fx.at())
+			fx.m.turn.Take(fx.st, &fx.stored, fx.stored[i], parts[0].Input, nil, fx.at())
 		}
 	}
 }
