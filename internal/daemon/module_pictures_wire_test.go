@@ -1,7 +1,9 @@
 package daemon_test
 
 import (
+	"bytes"
 	"encoding/base64"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -54,6 +56,15 @@ func TestAScreenReadsAPictureItsModulesProgramWroteAndNothingOutsideItsFilesFold
 			protocol.EventModulePictureReadResult, func(m protocol.ModulePictureReadResultEvent) bool { return protocol.Deref(m.RequestID) == id })
 	}
 
+	trusted := w.TrustedApp()
+	if got := w.ReadFile(trusted, testworld.ModuleFile("feed", "photos/12-345.png")); !bytes.Equal(got, png) {
+		t.Fatalf("the picture the program wrote opens as %d bytes, want the %d it wrote", len(got), len(png))
+	}
+	refusesToOpen(t, trusted, testworld.ModuleFile("feed", "../secret.png"), "not a file in feed's files folder")
+	refusesToOpen(t, trusted, testworld.ModuleFile("feed", "photos/link.png"), "not a file in feed's files folder")
+	refusesToOpen(t, trusted, testworld.ModuleFile("feed", outside), "not a file in feed's files folder")
+	refusesToOpen(t, trusted, testworld.ModuleFile("nope", "photos/12-345.png"), "nope")
+
 	if got := read("feed", "photos/12-345.png"); !got.Success || protocol.Deref(got.DataUri) != "data:image/png;base64,"+redPNG {
 		t.Fatalf("the picture the program wrote = %+v, want it as a PNG data URI", got)
 	}
@@ -92,6 +103,24 @@ func TestAScreenReadsAPictureBundledInItsModuleFolder(t *testing.T) {
 	}
 	runFolder(t, cli, "poster")
 	profile := awaitModuleSource(app, 0, "poster", 1).ProfileID
+	trusted := w.TrustedApp()
+	logo := testworld.ModuleFile("poster", "logo.png")
+	first := openedFile(t, trusted, logo)
+	if got := w.ReadFile(trusted, logo); !bytes.Equal(got, png) {
+		t.Fatalf("the bundled picture opens as %d bytes, want the %d the module ships", len(got), len(png))
+	}
+	refusesToOpen(t, w.TrustedApp(createProfile(app, "Other").ID), logo, "no module poster")
+	if err := os.WriteFile(filepath.Join(folder, "logo.png"), quickCapturePNG(t), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	runFolder(t, cli, "poster")
+	if status := ticketStatus(w, first.Ticket, nil); status != http.StatusConflict {
+		t.Fatalf("the ticket of a picture another version of the module replaced answers %d, want %d", status, http.StatusConflict)
+	}
+	if err := os.WriteFile(filepath.Join(folder, "logo.png"), png, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	runFolder(t, cli, "poster")
 	id := uuid.NewString()
 	got := testworld.Request(app, protocol.ModulePictureReadMessage{Cmd: protocol.CmdModulePictureRead, ProfileID: profile, Module: "poster", Path: "logo.png", RequestID: &id},
 		protocol.EventModulePictureReadResult, func(m protocol.ModulePictureReadResultEvent) bool { return protocol.Deref(m.RequestID) == id })

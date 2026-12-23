@@ -9,11 +9,14 @@ import (
 	"io"
 	"net/http"
 	"path"
+	"path/filepath"
 	"strings"
 
 	"github.com/victorarias/attn/internal/bridge"
+	"github.com/victorarias/attn/internal/command"
 	"github.com/victorarias/attn/internal/config"
 	"github.com/victorarias/attn/internal/files"
+	"github.com/victorarias/attn/internal/filetypes"
 	"github.com/victorarias/attn/internal/protocol"
 )
 
@@ -34,17 +37,71 @@ func (d *Daemon) addressedFiles() *files.Files {
 	}
 }
 
-func (d *Daemon) findHeldFile(by files.Viewer, at files.Address) (files.Held, error) {
+func (d *Daemon) findHeldFile(by files.Viewer, at files.Address) (files.File, error) {
 	switch at := at.(type) {
 	case files.AskPicture:
 		if _, err := d.askShownTo(at.AskID, by.ProfileID); err != nil {
-			return files.Held{}, err
+			return nil, err
 		}
-		_, copied, err := askImageCopy(at.AskID, at.Path)
-		return files.Held{Path: copied, Name: path.Base(at.Path)}, err
+		mediaType, copied, err := askImageCopy(at.AskID, at.Path)
+		if err != nil {
+			return nil, err
+		}
+		return files.OpenHeld(copied, path.Base(at.Path), mediaType)
+	case files.Attachment:
+		return d.openAttachment(by.ProfileID, at.ID)
+	case files.NotebookFile:
+		return d.openNotebookFile(by.ProfileID, at)
+	case files.ModuleFile:
+		return d.openModuleFile(by.ProfileID, at)
 	default:
-		return files.Held{}, errors.New("attn does not open this kind of file by its address yet")
+		return nil, errors.New("attn does not open this kind of file by its address yet")
 	}
+}
+
+func (d *Daemon) openAttachment(profileID, id string) (files.File, error) {
+	a, err := d.finalizedAttachment(profileID, id)
+	if err != nil {
+		return nil, err
+	}
+	_, stored := d.attachmentPaths(a)
+	return files.OpenHeld(stored, path.Base(a.Attachment.Name), a.Attachment.MediaType)
+}
+
+func (d *Daemon) openNotebookFile(profileID string, at files.NotebookFile) (files.File, error) {
+	root, err := d.fsRootIn(profileID, at.Root)
+	if err != nil {
+		return nil, err
+	}
+	found, _, err := d.fsStore(root).File(at.Path)
+	if err != nil {
+		return nil, err
+	}
+	name := filepath.Base(found)
+	return files.OpenHeld(found, name, filetypes.MediaType(name))
+}
+
+func (d *Daemon) openModuleFile(profileID string, at files.ModuleFile) (files.File, error) {
+	profile, err := d.modulesProfile(command.Caller{Profile: profileID})
+	if err != nil {
+		return nil, err
+	}
+	source, err := d.home.modules.Running(profile, at.Module)
+	if err != nil {
+		return nil, refusedModule(err)
+	}
+	written, err := files.OpenInside(d.home.modules.FilesFolder(profile, at.Module), at.Path)
+	if err == nil {
+		return written, nil
+	}
+	clean, _ := cleanModuleAssetPath(at.Path)
+	if _, bundled := source.Files[clean]; !bundled {
+		return nil, fmt.Errorf("%s is not a file in %s's files folder: %w", at.Path, at.Module, err)
+	}
+	return files.OpenBundled(path.Base(clean), func() ([]byte, error) {
+		source, err := d.home.modules.Running(profile, at.Module)
+		return source.Files[clean], err
+	})
 }
 
 func (d *Daemon) handleFileOpen(client *wsClient, msg *protocol.FileOpenMessage) {

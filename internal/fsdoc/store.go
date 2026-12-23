@@ -110,24 +110,32 @@ func (s *Store) Read(p string) (content []byte, hash string, err error) {
 	return s.ReadWithLimit(p, MaxFileSize)
 }
 
-func (s *Store) ReadWithLimit(p string, maxBytes int64) (content []byte, hash string, err error) {
+func (s *Store) File(p string) (abs string, info os.FileInfo, err error) {
 	rel, err := s.cleanRel(p, false)
 	if err != nil {
-		return nil, "", err
+		return "", nil, err
 	}
-	abs, err := s.abs(rel)
+	abs, err = s.abs(rel)
+	if err != nil {
+		return "", nil, err
+	}
+	info, err = os.Lstat(abs)
+	if os.IsNotExist(err) {
+		return "", nil, fmt.Errorf("fsdoc: %s not found", p)
+	}
+	if err != nil {
+		return "", nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return "", nil, fmt.Errorf("fsdoc: %q is not a regular file", p)
+	}
+	return abs, info, nil
+}
+
+func (s *Store) ReadWithLimit(p string, maxBytes int64) (content []byte, hash string, err error) {
+	abs, info, err := s.File(p)
 	if err != nil {
 		return nil, "", err
-	}
-	info, statErr := os.Lstat(abs)
-	if statErr != nil {
-		if os.IsNotExist(statErr) {
-			return nil, "", fmt.Errorf("fsdoc: %s not found", p)
-		}
-		return nil, "", statErr
-	}
-	if !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 {
-		return nil, "", fmt.Errorf("fsdoc: %q is not a regular file", p)
 	}
 	if info.Size() > maxBytes {
 		return nil, "", fmt.Errorf("fsdoc: %q exceeds %d byte read cap", p, maxBytes)

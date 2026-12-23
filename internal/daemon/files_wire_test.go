@@ -3,6 +3,7 @@ package daemon_test
 import (
 	"bytes"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -11,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/victorarias/attn/internal/bridge"
 	"github.com/victorarias/attn/internal/config"
 	"github.com/victorarias/attn/internal/fakeagent"
@@ -225,6 +227,75 @@ func TestAnAsksPictureOpensOnlyInItsOwnProfile(t *testing.T) {
 	if opened := testworld.OpenFile(outside, testworld.PictureOf(asked.ID, path)); opened.Success || !strings.Contains(protocol.Deref(opened.Error), "gone") {
 		t.Fatalf("another profile opening the ask's picture answered success=%v %q, want the ask gone", opened.Success, protocol.Deref(opened.Error))
 	}
+}
+
+func refusesToOpen(t *testing.T, app *testworld.Peer, address protocol.FileAddress, reason string) {
+	t.Helper()
+	opened := testworld.OpenFile(app, address)
+	if opened.Success || !strings.Contains(protocol.Deref(opened.Error), reason) {
+		named, _ := json.Marshal(address)
+		t.Errorf("opening %s answered success=%v %q, want a refusal that says %q", named, opened.Success, protocol.Deref(opened.Error), reason)
+	}
+}
+
+func TestAnAttachmentOpensOnlyInItsOwnProfileOnceItIsWhole(t *testing.T) {
+	w := newWorld(t)
+	app := w.TrustedApp()
+	other := w.TrustedApp(createProfile(app, "Other").ID)
+	capture, id, picture := uuid.NewString(), uuid.NewString(), quickCapturePNG(t)
+	uploadQuickCapture(t, app, capture, id, picture, false)
+	refusesToOpen(t, app, testworld.AttachmentOf(id), "not finalized")
+	uploadQuickCapture(t, app, capture, id, picture, true)
+
+	opened := openedFile(t, app, testworld.AttachmentOf(id))
+	if opened.Name != "screenshot.png" || opened.MediaType != "image/png" {
+		t.Fatalf("the attachment opened as %s, %s, want screenshot.png, image/png", opened.Name, opened.MediaType)
+	}
+	if got := w.ReadFile(app, testworld.AttachmentOf(id)); !bytes.Equal(got, picture) {
+		t.Fatalf("the attachment holds %d bytes, want the %d uploaded", len(got), len(picture))
+	}
+	refusesToOpen(t, other, testworld.AttachmentOf(id), "not finalized")
+}
+
+func TestANotebookFileOpensFromItsOwnProfilesNotebookOrTheFolderTheAppNames(t *testing.T) {
+	w := newWorld(t)
+	app := w.TrustedApp()
+	other := w.TrustedApp(createProfile(app, "Other").ID)
+	theirs := filepath.Join(w.Dir, "other-notebook")
+	if saved := notebookSetting(other, "notebook.root", theirs); !protocol.Deref(saved.Success) {
+		t.Fatalf("setting Other's Notebook folder: %s", protocol.Deref(saved.Error))
+	}
+	notebookEffectiveRoot(other, theirs)
+	ours, elsewhere := fsNotebookRoot(t, w), fsDir(t, "elsewhere")
+	picture := pictureBytes(overOneMessage)
+	writeFileAt(t, filepath.Join(ours, "assets", "ours.png"), picture)
+	writeFileAt(t, filepath.Join(ours, "assets", "both.png"), []byte("ours"))
+	writeFileAt(t, filepath.Join(theirs, "assets", "both.png"), []byte("theirs"))
+	writeFileAt(t, filepath.Join(ours, ".attn", "hidden.png"), []byte("hidden"))
+	writeFileAt(t, filepath.Join(elsewhere, "note.png"), []byte("beside a note"))
+	if err := os.Symlink(filepath.Join(elsewhere, "note.png"), filepath.Join(ours, "assets", "link.png")); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := w.ReadFile(app, testworld.NotebookFile("", "assets/ours.png")); !bytes.Equal(got, picture) {
+		t.Fatalf("the Notebook picture holds %d bytes, want %d", len(got), len(picture))
+	}
+	for _, own := range []struct {
+		app  *testworld.Peer
+		want string
+	}{{app, "ours"}, {other, "theirs"}} {
+		if got := w.ReadFile(own.app, testworld.NotebookFile("", "assets/both.png")); string(got) != own.want {
+			t.Errorf("the profile's assets/both.png holds %q, want %q", got, own.want)
+		}
+	}
+	if got := w.ReadFile(app, testworld.NotebookFile(elsewhere, "note.png")); string(got) != "beside a note" {
+		t.Fatalf("a file under a folder the app names holds %q, want %q", got, "beside a note")
+	}
+	refusesToOpen(t, other, testworld.NotebookFile("", "assets/ours.png"), "not found")
+	refusesToOpen(t, app, testworld.NotebookFile("", "../other-notebook/assets/both.png"), "not found")
+	refusesToOpen(t, app, testworld.NotebookFile("", "assets/link.png"), "root")
+	refusesToOpen(t, app, testworld.NotebookFile("", ".attn/hidden.png"), "dotfile")
+	refusesToOpen(t, app, testworld.NotebookFile(config.DataDir(), "home.db"), "data dir")
 }
 
 func TestATicketNeverStreamsAnotherVersionOfItsFile(t *testing.T) {

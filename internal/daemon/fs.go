@@ -32,11 +32,15 @@ var assetMimeTypes = map[string]string{
 }
 
 func (d *Daemon) resolveFsRoot(client *wsClient, raw string) (string, error) {
-	if strings.TrimSpace(raw) == "" {
-		return d.notebookRoot(client.selectedProfile())
-	}
-	if !client.isTrustedAppClient() {
+	if strings.TrimSpace(raw) != "" && !client.isTrustedAppClient() {
 		return "", fmt.Errorf("fs root requires the authenticated attn app client")
+	}
+	return d.fsRootIn(client.selectedProfile(), raw)
+}
+
+func (d *Daemon) fsRootIn(profileID, raw string) (string, error) {
+	if strings.TrimSpace(raw) == "" {
+		return d.notebookRoot(profileID)
 	}
 	resolved, err := normalizeExternalRoot(raw)
 	if err != nil {

@@ -24,6 +24,25 @@ func PictureOf(ask, path string) protocol.FileAddress {
 	return protocol.FileAddress{AskPicture: &protocol.AskPictureAddress{AskID: ask, Path: path}}
 }
 
+// AttachmentOf is the address of a file the person sent, by the attachment's id.
+func AttachmentOf(id string) protocol.FileAddress {
+	return protocol.FileAddress{Attachment: &protocol.AttachmentAddress{ID: id}}
+}
+
+// NotebookFile is the address of a file under a folder, where "" is the profile's Notebook.
+func NotebookFile(root, path string) protocol.FileAddress {
+	address := protocol.NotebookFileAddress{Path: path}
+	if root != "" {
+		address.Root = protocol.Ptr(root)
+	}
+	return protocol.FileAddress{NotebookFile: &address}
+}
+
+// ModuleFile is the address of a file a module's programs wrote or the module ships.
+func ModuleFile(module, path string) protocol.FileAddress {
+	return protocol.FileAddress{ModuleFile: &protocol.ModuleFileAddress{Module: module, Path: path}}
+}
+
 func OpenFile(p *Peer, address protocol.FileAddress) protocol.FileOpenResultMessage {
 	id := uuid.NewString()
 	return Request(p, protocol.FileOpenMessage{Cmd: protocol.CmdFileOpen, RequestID: id, Address: address},

@@ -372,26 +372,31 @@ func (d *Daemon) saveUploadedAttachment(a store.StoredAttachment) error {
 	return errAskGone
 }
 
+func (d *Daemon) finalizedAttachment(profileID, id string) (store.StoredAttachment, error) {
+	a, err := d.profileStore(profileID).Attachment(id)
+	if err != nil && profiles.CodeOf(err) != profiles.CodeCrossProfile {
+		return store.StoredAttachment{}, err
+	}
+	if a == nil || (a.State != store.AttachmentReady && a.State != store.AttachmentCommitted) {
+		return store.StoredAttachment{}, fmt.Errorf("attachment %s is not finalized", id)
+	}
+	return *a, nil
+}
+
 func (d *Daemon) attachmentDownload(profileID string, msg *protocol.AttachmentGetMessage, chunkBytes int) (*protocol.AttachmentGetResult, error) {
 	if err := requireCanonicalUUID(msg.AttachmentID); err != nil {
 		return nil, err
 	}
 	d.home.attachmentMu.Lock()
 	defer d.home.attachmentMu.Unlock()
-	a, err := d.profileStore(profileID).Attachment(msg.AttachmentID)
+	a, err := d.finalizedAttachment(profileID, msg.AttachmentID)
 	if err != nil {
-		if profiles.CodeOf(err) == profiles.CodeCrossProfile {
-			return nil, fmt.Errorf("attachment %s is not finalized", msg.AttachmentID)
-		}
 		return nil, err
-	}
-	if a == nil || (a.State != store.AttachmentReady && a.State != store.AttachmentCommitted) {
-		return nil, fmt.Errorf("attachment %s is not finalized", msg.AttachmentID)
 	}
 	if msg.Offset < 0 || msg.Offset > a.Attachment.Bytes {
 		return nil, fmt.Errorf("attachment bytes=%d, asked for offset %d", a.Attachment.Bytes, msg.Offset)
 	}
-	_, path := d.attachmentPaths(*a)
+	_, path := d.attachmentPaths(a)
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, err

@@ -26,11 +26,9 @@ type File interface {
 
 type Viewer struct{ ProfileID string }
 
-type Held struct{ Path, Name string }
-
 type Files struct {
 	DataFolder string
-	Find       func(by Viewer, at Address) (Held, error)
+	Find       func(by Viewer, at Address) (File, error)
 	Outpost    func(host string) string
 	OpenOn     func(ctx context.Context, outpost, path string) (File, error)
 }
@@ -38,11 +36,7 @@ type Files struct {
 func (f *Files) Open(ctx context.Context, by Viewer, at Address) (File, error) {
 	path, named := at.(Path)
 	if !named {
-		held, err := f.Find(by, at)
-		if err != nil {
-			return nil, err
-		}
-		return openHere(held.Path, held.Name, false)
+		return f.Find(by, at)
 	}
 	if outpost := f.Outpost(path.Host); outpost != "" {
 		return f.OpenOn(ctx, outpost, path.Path)
@@ -54,7 +48,10 @@ func (f *Files) Place(at Address, file File) (outpost, path string) {
 	if named, ok := at.(Path); ok {
 		return f.Outpost(named.Host), named.Path
 	}
-	return "", file.(*local).path
+	if onDisk, ok := file.(*local); ok {
+		return "", onDisk.path
+	}
+	return "", ""
 }
 
 func (f *Files) HereOn(machine string, at Address, file File) string {
