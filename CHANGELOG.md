@@ -17,6 +17,12 @@ Format: `[YYYY-MM-DD]` entries with categories: Added, Changed, Fixed, Removed.
   programs that track the mouse, so a table wider than the screen in Claude Code
   moves with your fingers. A swipe goes one way: scrolling up or down never
   moves the table sideways. In a shell, a sideways swipe still does nothing.
+- **Drop a file on an agent.** Drop any file on a chat or a terminal, or paste a
+  copied one, and the agent can read it, also when the agent runs on another
+  machine: Attn copies the file there first, up to 2 GiB, and shows how far it
+  is. A chat message names the file where you put it, and a terminal gets the
+  file's path typed, for you to send. A picture pasted into a terminal on another
+  machine arrives the same way.
 
 ### Changed
 - **A calmer top row in the browser tile.** The star now stands before the
