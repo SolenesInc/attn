@@ -1287,6 +1287,67 @@ fn the_chain_peek_of_a_row_goes_as_the_mark_of_its_asks_opens_them() {
     assert_eq!(asks_from_a_peeked_row(MODULE_SCREEN), native);
 }
 
+/// The end of each waiting row left to right, at rest and with the pointer on the row: what
+/// shows there, by the last part of its key.
+fn row_ends(world: &mut World) -> Value {
+    let ends = |world: &World, id: &str| -> Vec<String> {
+        let row = format!("queue-turn.{id}.");
+        let mut shown: Vec<_> = (world.runtime().elements().into_iter())
+            .filter(|e| e.opacity > 0.5)
+            .filter_map(|e| {
+                let part = e.key.as_deref()?.rsplit(':').next()?.strip_prefix(&row)?;
+                ["ask", "age", "chain", "snooze", "actions", "settle"]
+                    .contains(&part)
+                    .then(|| (e.rect[0], part.to_owned()))
+            })
+            .collect();
+        shown.sort_by(|a, b| a.0.total_cmp(&b.0));
+        shown.into_iter().map(|(_, part)| part).collect()
+    };
+    (["tb", "a", "plain"].into_iter())
+        .map(|id| {
+            world.gesture(|app| app.move_to((900.0, 700.0)));
+            world.advance(std::time::Duration::from_secs(1));
+            let resting = ends(world, id);
+            rest_on(world, Target::key(format!("queue-turn.{id}.state")));
+            world.advance(std::time::Duration::from_secs(1));
+            (id.to_owned(), json!([resting, ends(world, id)]))
+        })
+        .collect::<serde_json::Map<_, _>>()
+        .into()
+}
+
+#[test]
+fn a_row_with_asks_ends_with_their_mark_and_its_age_which_stay_beside_the_hover_controls() {
+    for screen in ["", MODULE_SCREEN] {
+        let mut initial = with_a_chain();
+        let sessions = initial.sessions.take().expect("sessions");
+        let mut initial = queue(one_desktop(
+            [sessions, vec![turn("a", 30), turn("plain", 10)]].concat(),
+        ));
+        initial.asks = Some(vec![
+            ask("a-newer", "tb", "Which colour?", 5, vec![prose("Red.")]),
+            ask("a-older", "tb", "Which store?", 50, vec![prose("Redis.")]),
+            ask("a-a", "a", "Which port?", 5, vec![prose("80.")]),
+        ]);
+        let mut world = started(initial, screen);
+        assert_eq!(
+            row_ends(&mut world),
+            json!({
+                "tb": [
+                    ["ask", "age", "chain"],
+                    ["snooze", "actions", "settle", "ask", "age", "chain"],
+                ],
+                "a": [["ask", "age"], ["snooze", "actions", "settle", "ask", "age"]],
+                "plain": [["age"], ["snooze", "actions", "settle"]],
+            }),
+            "on {screen:?}"
+        );
+        click(&mut world, "queue-turn.tb.ask");
+        assert_eq!(name(&world, "asks.ask").as_deref(), Some("Which store?"));
+    }
+}
+
 /// The pinned chain of a waiting agent before and after the agent starts to work, which takes its
 /// row out of the waiting list, and the agent Down and Return then open from the queue.
 fn pinned_as_its_agent_starts_work(screen: &str) -> Value {

@@ -109,13 +109,14 @@ impl<'a> AgentRow<'a> {
         self
     }
 
-    /// A press on the mark of its open asks, which then stays in place under the pointer.
+    /// A press on the mark of its open asks.
     pub fn on_ask<S: 'static>(mut self, press: impl Fn(&mut S, &mut Tx) + 'static) -> Self {
         self.ask = Some(Box::new(move |mark: El| mark.on_press_tx(press)));
         self
     }
 
-    /// How long it has waited, or when it wakes.
+    /// How long it has waited, or when it wakes: after the mark of its open asks, and in view with
+    /// it under the pointer, or giving way to the hover controls where it has none.
     pub fn trailing(mut self, trailing: Option<String>) -> Self {
         self.trailing = trailing.filter(|said| !said.is_empty());
         self
@@ -224,20 +225,23 @@ impl<'a> AgentRow<'a> {
                     .flatten(),
             );
         let asks_key = format!("{key}.ask");
-        let (ask, asks) = match (self.asks, self.ask) {
-            (0, _) => (None, None),
-            (count, Some(press)) => (Some(press(asks_button(asks_key, count, t))), None),
-            (count, None) => (None, Some(asks_marker(asks_key, count, t))),
+        let asks = match (self.asks, self.ask) {
+            (0, _) => None,
+            (count, Some(press)) => Some(press(asks_button(asks_key, count, t))),
+            (count, None) => Some(asks_marker(asks_key, count, t)),
         };
-        line = line.mark_control(ask).controls(self.chain, Reveal::Always);
+        let asking = asks.is_some();
+        line = line.mark_control(asks).controls(self.chain, Reveal::Always);
         if let Some(run) = self.run {
             line = line.badge(run);
         }
-        if let Some(asks) = asks {
-            line = line.aside(asks);
-        }
         if let Some(trailing) = self.trailing {
-            line = line.aside(words(trailing, Type::Mono, t.text_dimmed).key(format!("{key}.age")));
+            let age = words(trailing, Type::Mono, t.text_dimmed).key(format!("{key}.age"));
+            line = if asking {
+                line.kept_aside(age)
+            } else {
+                line.aside(age)
+            };
         }
         let row = line.build(t).a11y_value(state.wire());
         let row = match self.help {
