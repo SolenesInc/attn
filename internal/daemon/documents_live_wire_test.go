@@ -246,7 +246,7 @@ func TestResumingALiveQuerySendsOnlyWhatChangedWhileAway(t *testing.T) {
 }
 
 func TestABurstOfWritesReachesASlowReaderInAtMostTwoDeliveries(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		defineRequests(t, cli, gateNS)
 		subscription := docSubscribe(t, w, requestsWhere(gateNS), nil)
@@ -282,7 +282,7 @@ func TestABurstOfWritesReachesASlowReaderInAtMostTwoDeliveries(t *testing.T) {
 }
 
 func TestAWriterNeverWaitsOnASubscriberThatStoppedReading(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		defineRequests(t, cli, gateNS)
 		stalled := docSubscribe(t, w, requestsWhere(gateNS), nil)

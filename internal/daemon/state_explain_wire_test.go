@@ -13,7 +13,7 @@ import (
 )
 
 func TestStateExplainAttributesEachHookClaimToItsSourceAndCollapsesRepeats(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		if err := w.InjectSession("s1", "s1", w.Path("s1"), "claude"); err != nil {
 			t.Fatalf("register s1: %v", err)

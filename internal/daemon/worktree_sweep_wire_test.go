@@ -218,7 +218,7 @@ func sweepNativeBuildCache(t *testing.T, root, checkout string) {
 }
 
 func TestTheWorktreeListFollowsGit(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		shop := newRepo(t, "shop")
 		createWorktree(t, app, shop, "feat-known")
@@ -501,7 +501,7 @@ func TestRemovingASeedsWorktreeNotesItOnTheSeed(t *testing.T) {
 }
 
 func TestTheSweepForgetsARepositoryWhoseFolderIsGoneUntilAttnMakesAWorktreeThere(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		setAnalyticsEnabled(app, "true")
 		shop := newRepo(t, "shop")

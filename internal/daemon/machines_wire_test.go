@@ -15,7 +15,7 @@ import (
 )
 
 func TestMachineReadingsFinishAndRecoverWhenTheHomeDiskProbeStalls(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		held := w.PauseAt(pausepoint.MachineVitalsDisksReading)
 		endEachWindow(w, machinevitals.WindowTimer)
 		var outpostStalled atomic.Bool

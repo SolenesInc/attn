@@ -96,13 +96,13 @@ func newWorldServingDiagnostics(t testing.TB, host string, agents ...fakeagent.H
 	return w
 }
 
-func inBubble(t *testing.T, script func(t *testing.T, w *world)) {
+func inWorld(t *testing.T, script func(t *testing.T, w *world)) {
 	t.Helper()
-	inPreparedBubble(t, prepareWorld(t), script)
+	inPreparedWorld(t, prepareWorld(t), script)
 }
 
-// inBubbleHeldAt runs script in a world whose pause points are armed before its daemon starts.
-func inBubbleHeldAt(t *testing.T, points []string, script func(t *testing.T, w *world, held map[string]*testworld.Pause)) {
+// inWorldHeldAt runs script in a world whose pause points are armed before its daemon starts.
+func inWorldHeldAt(t *testing.T, points []string, script func(t *testing.T, w *world, held map[string]*testworld.Pause)) {
 	t.Helper()
 	w := &world{World: prepareWorld(t)}
 	held := make(map[string]*testworld.Pause, len(points))
@@ -113,23 +113,23 @@ func inBubbleHeldAt(t *testing.T, points []string, script func(t *testing.T, w *
 	script(t, w, held)
 }
 
-func inCrewBubble(t *testing.T, script func(t *testing.T, w *world)) {
+func inCrewWorld(t *testing.T, script func(t *testing.T, w *world)) {
 	t.Helper()
 	w := &world{World: prepareWorld(t)}
 	writeCrewHomes(t, w)
-	inPreparedBubble(t, w.World, script)
+	inPreparedWorld(t, w.World, script)
 }
 
-// inPreparedBubble runs script in a started world of prepared.
-func inPreparedBubble(t *testing.T, prepared *testworld.World, script func(t *testing.T, w *world)) {
+// inPreparedWorld runs script in a started world of prepared.
+func inPreparedWorld(t *testing.T, prepared *testworld.World, script func(t *testing.T, w *world)) {
 	t.Helper()
 	w := &world{World: prepared}
 	w.start()
 	script(t, w)
 }
 
-// inBubbleWithFakeTerminals runs script in a started world whose daemon runs its terminals on the fake PTY host.
-func inBubbleWithFakeTerminals(t *testing.T, prepared *testworld.World, script func(t *testing.T, w *world)) {
+// inPreparedWorldWithFakeTerminals runs script in a started world whose daemon runs its terminals on the fake PTY host.
+func inPreparedWorldWithFakeTerminals(t *testing.T, prepared *testworld.World, script func(t *testing.T, w *world)) {
 	t.Helper()
 	w := &world{World: prepared, terms: testworld.NewTerminals(t)}
 	w.start()

@@ -271,7 +271,7 @@ func worktreeTender(t *testing.T, w *world, repo, branch string) (worktree strin
 
 func TestSeedMailForAWorktreeThatCannotComeBackSaysWhy(t *testing.T) {
 	t.Run("another_head_is_registered_at_its_path", func(t *testing.T) {
-		inBubbleWithAgents(t, func(t *testing.T, w *world) {
+		inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 			app, cli := w.App(), w.Client()
 			repo := reopenRepoWithOrigin(t)
 			worktree, _, delegated := worktreeTender(t, w, repo, "feat/tended")
@@ -291,7 +291,7 @@ func TestSeedMailForAWorktreeThatCannotComeBackSaysWhy(t *testing.T) {
 		})
 	})
 	t.Run("its_machine_refuses_it_after_the_mail_was_queued", func(t *testing.T) {
-		inBubbleWithAgents(t, func(t *testing.T, w *world) {
+		inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 			app, cli := w.App(), w.Client()
 			repo := reopenRepoWithOrigin(t)
 			worktree, _, delegated := worktreeTender(t, w, repo, "feat/tended")
@@ -322,7 +322,7 @@ func TestSeedMailForAWorktreeThatCannotComeBackSaysWhy(t *testing.T) {
 		})
 	})
 	t.Run("its_setup_hook_fails_until_it_recovers", func(t *testing.T) {
-		inBubbleWithAgents(t, func(t *testing.T, w *world) {
+		inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 			app, cli := w.App(), w.Client()
 			repo := reopenRepoWithOrigin(t)
 			worktree, driver, delegated := worktreeTender(t, w, repo, "feat/tended")
@@ -378,7 +378,7 @@ func deleteThroughAttn(t *testing.T, app *testworld.Peer, path string) protocol.
 }
 
 func TestABlockedTenderResumeIsAnnouncedOnceAcrossADaemonRestart(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		repo := reopenRepoWithOrigin(t)
 		worktree, _, delegated := worktreeTender(t, w, repo, "feat/tended")
@@ -433,7 +433,7 @@ func blockAnnouncedOnce(t *testing.T, app *testworld.Peer, cli *client.Client, s
 }
 
 func TestSeedMailForAWorktreeWhoseRestoreStoppedPartwayBlocksAndSaysWhy(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		repo := reopenRepoWithOrigin(t)
 		worktree, _, delegated := worktreeTender(t, w, repo, "feat/tended")

@@ -77,7 +77,7 @@ func backedUpSetting(t *testing.T, path, key string) string {
 
 func TestReadsKeepWorkingAfterABackupWhileTheDatabaseRefusesWrites(t *testing.T) {
 	points := []string{pausepoint.DatabaseBackupStarting, pausepoint.DatabaseBackupCopied}
-	inBubbleHeldAt(t, points, func(t *testing.T, w *world, held map[string]*testworld.Pause) {
+	inWorldHeldAt(t, points, func(t *testing.T, w *world, held map[string]*testworld.Pause) {
 		cli := w.Client()
 		starting, copied := held[pausepoint.DatabaseBackupStarting], held[pausepoint.DatabaseBackupCopied]
 		starting.Await()

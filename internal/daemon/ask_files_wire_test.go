@@ -146,10 +146,10 @@ func TestAnAnswerCarriesItsFilesToTheAgentAndTheSeedNote(t *testing.T) {
 }
 
 func TestAnAsksUnsentFilesAreDiscardedWhenItGoesAwayAndItsSentFilesStay(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		app := w.TrustedApp()
 		setSetting(t, app, "asks_enabled", "true")
-		asker := w.bubbleClaude(t, app, "shop")
+		asker := w.terminalClaude(t, app, "shop")
 		open := func() protocol.Ask {
 			ask, err := asker.cli.AskOpen(protocol.SessionID(asker.id), "", cacheAsk, "", w.Path("shop"))
 			if err != nil {

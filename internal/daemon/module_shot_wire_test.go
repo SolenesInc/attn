@@ -45,7 +45,7 @@ func appShowingTile(app *testworld.Peer, picture string) func(shown string, tile
 }
 
 func TestAShotAndAPressOfAModuleScreenReachWhicheverOfItsTilesAWindowShows(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		app, cli := w.TrustedApp(), w.Client()
 		placeSessions(t, w, app, cli, "s1")
 		here, anchor := placedPane(t, w, "s1")

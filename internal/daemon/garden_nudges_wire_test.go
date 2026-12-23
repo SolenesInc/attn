@@ -10,7 +10,7 @@ import (
 )
 
 func TestWatchingAPlotHearsItsWholeTreeUntilUnwatchedOrASeedLeavesTheTree(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		registerSessions(t, w, cli, "planter", "watcher", "bystander", "direct", "worker")
 		crown, child, leaf := gardenNudgePlot(t, cli, "planter")
@@ -54,7 +54,7 @@ func TestWatchingAPlotHearsItsWholeTreeUntilUnwatchedOrASeedLeavesTheTree(t *tes
 }
 
 func TestUnreadBellsRingByChoiceAndCoalesceUntilTheSeedIsRead(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		registerSessions(t, w, cli, "planter", "watcher", "worker")
 		planted, err := cli.SeedPlant("planter", "delivery proof", "## Decisions\n- D1: Retry twice.", "", "")
@@ -117,7 +117,7 @@ func TestUnreadBellsRingByChoiceAndCoalesceUntilTheSeedIsRead(t *testing.T) {
 }
 
 func TestAnUnwatchDropsOnlyWhatNoOtherRoleCovers(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		registerSessions(t, w, cli, "planter", "recipient", "bystander", "worker", "successor")
 
@@ -252,8 +252,8 @@ func gardenNudgeOneBell(t *testing.T, cli *client.Client, session, seedID, event
 }
 
 func TestAMembersClaimAndWatchShareOneMemberInboxItem(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
-		app, day := crewDayInBubble(t, w, nil)
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
+		app, day := startCrewDay(t, w, nil)
 		cli := w.Client()
 		registerSessions(t, w, cli, "sender")
 		seed := plantSeedAs(t, cli, "sender", "review the deployment")
@@ -278,8 +278,8 @@ func TestAMembersClaimAndWatchShareOneMemberInboxItem(t *testing.T) {
 }
 
 func TestReadingAnEmptyInboxAcknowledgesAWithdrawnSeedRing(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
-		_, day := crewDayInBubble(t, w, nil)
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
+		_, day := startCrewDay(t, w, nil)
 		cli := w.Client()
 		registerSessions(t, w, cli, "sender")
 		seed := plantSeedAs(t, cli, "sender", "review the deployment")
@@ -307,7 +307,7 @@ func TestReadingAnEmptyInboxAcknowledgesAWithdrawnSeedRing(t *testing.T) {
 }
 
 func TestAPlotTenderHearsDescendantsOnlyWhileHoldingTheClaim(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		registerSessions(t, w, cli, "planter", "tender")
 		plot, child, leaf := gardenNudgePlot(t, cli, "planter")
@@ -335,7 +335,7 @@ func TestAPlotTenderHearsDescendantsOnlyWhileHoldingTheClaim(t *testing.T) {
 }
 
 func TestAnUnreadSeedBellNamesTheStrongestChangeItHolds(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		registerSessions(t, w, cli, "planter", "watcher", "worker")
 		seed := plantSeedAs(t, cli, "planter", "re-verify the fix")

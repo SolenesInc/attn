@@ -11,17 +11,17 @@ import (
 	"github.com/victorarias/attn/internal/sessionmonitor"
 )
 
-func claudeAtItsPromptBeforeItsModPolls(t *testing.T, w *world) *bubbleClaude {
+func claudeAtItsPromptBeforeItsModPolls(t *testing.T, w *world) *terminalClaude {
 	t.Helper()
 	w.terms.StartNextClaudeLate()
-	agent := w.bootBubbleClaudeWithItsMod(t, w.Spawn(w.App(), fakeagent.Claude, w.Path("shop")), false)
+	agent := w.bootTerminalClaudeWithItsMod(t, w.Spawn(w.App(), fakeagent.Claude, w.Path("shop")), false)
 	if booted := queriedSession(t, agent.cli, agent.id); booted.State != protocol.SessionStateIdle {
 		t.Fatalf("%s booted %s, want idle", agent.id, booted.State)
 	}
 	return agent
 }
 
-func (a *bubbleClaude) wasGivenNothing(when string) {
+func (a *terminalClaude) wasGivenNothing(when string) {
 	a.t.Helper()
 	a.w.settle()
 	if given, pasted := a.givenContaining(""), a.term.Pasted(); given != 0 || len(pasted) != 0 {
@@ -30,7 +30,7 @@ func (a *bubbleClaude) wasGivenNothing(when string) {
 }
 
 func TestARingToAClaudeWhoseModHasNotPolledWaitsAndGoesThroughTheModOnceItPolls(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		registerSessions(t, w, cli, "peer")
 		agent := claudeAtItsPromptBeforeItsModPolls(t, w)
@@ -50,7 +50,7 @@ func TestARingToAClaudeWhoseModHasNotPolledWaitsAndGoesThroughTheModOnceItPolls(
 }
 
 func TestAnAnnotationToAClaudeWhoseModHasNotPolledIsRefusedNamingTheModAndNeverTyped(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		agent := claudeAtItsPromptBeforeItsModPolls(t, w)
 
 		if got := submitSessionAnnotationFeedback(w.App(), agent.id, "check the rounding"); got.success || got.status != "error" || !strings.Contains(got.err, "Claude Code mod") {

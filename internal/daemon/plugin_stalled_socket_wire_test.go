@@ -13,7 +13,7 @@ import (
 )
 
 func TestAPluginThatStopsReadingItsSocketIsDroppedWhenItsCallTimesOutWithoutStallingTheDaemon(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		app := w.App()
 		installPluginTheTestPlays(t, w, "stalled-provider")
 		conn, err := w.DialUnix()

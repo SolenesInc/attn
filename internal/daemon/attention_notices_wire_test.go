@@ -26,7 +26,7 @@ type waitingAgent struct {
 	t      *testing.T
 	w      *world
 	app    *testworld.Peer
-	claude *bubbleClaude
+	claude *terminalClaude
 	deploy protocol.BackgroundTask
 	rings  int
 }
@@ -50,7 +50,7 @@ func waitingOnADeploy(t *testing.T, w *world, supervisor bool, elapsedAnswer str
 	if supervisor {
 		setSetting(t, app, "attention_supervisor", "true")
 	}
-	claude := w.bubbleClaude(t, app, "shop")
+	claude := w.terminalClaude(t, app, "shop")
 	if booted := queriedSession(t, claude.cli, claude.id); protocol.Deref(booted.TurnOwed) {
 		settleFromApp(app, booted)
 	}
@@ -142,7 +142,7 @@ func daemonLogOf(t *testing.T, w *world) string {
 
 func TestTheTwentyMinuteCheckNoticesOnlyAWaitTheSupervisorCallsStuck(t *testing.T) {
 	t.Run("stuck", func(t *testing.T) {
-		inBubbleWithAgentsAndVerdicts(t, func(t *testing.T, w *world) {
+		inWorldWithVerdicts(t, func(t *testing.T, w *world) {
 			agent := waitingOnADeploy(t, w, true, stuckWaitAnswer)
 			w.advance(19 * time.Minute)
 			agent.noNotice("19 minutes into the wait")
@@ -157,7 +157,7 @@ func TestTheTwentyMinuteCheckNoticesOnlyAWaitTheSupervisorCallsStuck(t *testing.
 		})
 	})
 	t.Run("quiet", func(t *testing.T) {
-		inBubbleWithAgentsAndVerdicts(t, func(t *testing.T, w *world) {
+		inWorldWithVerdicts(t, func(t *testing.T, w *world) {
 			agent := waitingOnADeploy(t, w, true, quietWaitAnswer)
 			w.advance(20 * time.Minute)
 			agent.noNotice("20 minutes into a wait the supervisor calls quiet")
@@ -166,7 +166,7 @@ func TestTheTwentyMinuteCheckNoticesOnlyAWaitTheSupervisorCallsStuck(t *testing.
 }
 
 func TestAWaitGetsAtMostThreeNoticesAndKeepingOnAfterTheLastOpensTheTurn(t *testing.T) {
-	inBubbleWithAgentsAndVerdicts(t, func(t *testing.T, w *world) {
+	inWorldWithVerdicts(t, func(t *testing.T, w *world) {
 		agent := waitingOnADeploy(t, w, true, stuckWaitAnswer)
 		w.advance(20 * time.Minute)
 		agent.noticeOnly("at 20 minutes", "has run 20 min")
@@ -196,7 +196,7 @@ func TestAWaitGetsAtMostThreeNoticesAndKeepingOnAfterTheLastOpensTheTurn(t *test
 }
 
 func TestANoticeWithNoModelRequestWithinFiveMinutesOpensTheTurn(t *testing.T) {
-	inBubbleWithAgentsAndVerdicts(t, func(t *testing.T, w *world) {
+	inWorldWithVerdicts(t, func(t *testing.T, w *world) {
 		agent := waitingOnADeploy(t, w, true, stuckWaitAnswer)
 		agent.ignoresRings()
 		w.advance(20 * time.Minute)
@@ -218,7 +218,7 @@ func TestANoticeWithNoModelRequestWithinFiveMinutesOpensTheTurn(t *testing.T) {
 }
 
 func TestAStuckForegroundWorkingAgentOpensATurnWithItsVerdict(t *testing.T) {
-	inBubbleWithAgentsAndVerdicts(t, func(t *testing.T, w *world) {
+	inWorldWithVerdicts(t, func(t *testing.T, w *world) {
 		w.AnswerHeadlessTasks(func(task *fakeagent.HeadlessTask) {
 			switch {
 			case strings.Contains(task.Prompt, supervisorQuestion):
@@ -232,7 +232,7 @@ func TestAStuckForegroundWorkingAgentOpensATurnWithItsVerdict(t *testing.T) {
 		app := w.TrustedApp()
 		setSetting(t, app, "queue_mode_enabled", "true")
 		setSetting(t, app, "attention_supervisor", "true")
-		agent := w.bubbleClaude(t, app, "shop")
+		agent := w.terminalClaude(t, app, "shop")
 		if booted := queriedSession(t, agent.cli, agent.id); protocol.Deref(booted.TurnOwed) {
 			settleFromApp(app, booted)
 		}
@@ -268,7 +268,7 @@ func TestABackgroundParkedWorkingAgentOpensATurnWhenUnansweredOrKeptWaiting(t *t
 		setSetting(t, app, "queue_mode_enabled", "true")
 		setSetting(t, app, "attention_supervisor", "true")
 		registerSessions(t, w, cli, "peer")
-		claude := w.bubbleClaude(t, app, "shop")
+		claude := w.terminalClaude(t, app, "shop")
 		claude.term.OnSubmit(func(prompt string) {
 			claude.term.Heartbeat("busy", "Claude Code")
 			claude.term.AwaitReportsApplied(t)
@@ -318,7 +318,7 @@ func TestABackgroundParkedWorkingAgentOpensATurnWhenUnansweredOrKeptWaiting(t *t
 	}
 
 	t.Run("unanswered notice while background_parked", func(t *testing.T) {
-		inBubbleWithAgentsAndVerdicts(t, func(t *testing.T, w *world) {
+		inWorldWithVerdicts(t, func(t *testing.T, w *world) {
 			agent := parkedWaiting(t, w, stuckWaitAnswer)
 			agent.ignoresRings()
 			w.advance(20 * time.Minute)
@@ -337,7 +337,7 @@ func TestABackgroundParkedWorkingAgentOpensATurnWhenUnansweredOrKeptWaiting(t *t
 
 	t.Run("kept waiting after 4h check while background_parked", func(t *testing.T) {
 		const pastParkedWindow = 31 * time.Minute
-		inBubbleWithAgentsAndVerdicts(t, func(t *testing.T, w *world) {
+		inWorldWithVerdicts(t, func(t *testing.T, w *world) {
 			agent := parkedWaiting(t, w, stuckWaitAnswer)
 			w.advance(20 * time.Minute)
 			agent.noticeOnly("at 20 minutes", "has run 20 min")
@@ -374,7 +374,7 @@ func TestABackgroundParkedWorkingAgentOpensATurnWhenUnansweredOrKeptWaiting(t *t
 }
 
 func TestNoNoticeGoesOutInTheFiveMinutesAfterADaemonStart(t *testing.T) {
-	inBubbleWithAgentsAndVerdicts(t, func(t *testing.T, w *world) {
+	inWorldWithVerdicts(t, func(t *testing.T, w *world) {
 		agent := waitingOnADeploy(t, w, true, quietWaitAnswer)
 		w.advance(57 * time.Minute)
 		agent.restart()
@@ -388,7 +388,7 @@ func TestNoNoticeGoesOutInTheFiveMinutesAfterADaemonStart(t *testing.T) {
 }
 
 func TestAWaitNoticeAnsweredBeforeARestartStaysAnsweredAfterIt(t *testing.T) {
-	inBubbleWithAgentsAndVerdicts(t, func(t *testing.T, w *world) {
+	inWorldWithVerdicts(t, func(t *testing.T, w *world) {
 		agent := waitingOnADeploy(t, w, true, stuckWaitAnswer)
 		w.advance(20 * time.Minute)
 		agent.noticeOnly("at 20 minutes", "has run 20 min")
@@ -407,7 +407,7 @@ func TestAWaitNoticeAnsweredBeforeARestartStaysAnsweredAfterIt(t *testing.T) {
 }
 
 func TestWithTheSupervisorOffAWaitNoticeIsLoggedAndNotSent(t *testing.T) {
-	inBubbleWithAgentsAndVerdicts(t, func(t *testing.T, w *world) {
+	inWorldWithVerdicts(t, func(t *testing.T, w *world) {
 		agent := waitingOnADeploy(t, w, false, quietWaitAnswer)
 		w.advance(20 * time.Minute)
 		w.advance(40 * time.Minute)
@@ -625,17 +625,17 @@ func TestADelegateWhoseTurnIsOwedSendsItsDispatcherNoNoticeWhileItWaits(t *testi
 	}
 }
 
-type bubbleDelegation struct {
+type terminalDelegation struct {
 	t          *testing.T
 	w          *world
 	app        *testworld.Peer
 	cli        *client.Client
-	dispatcher *bubbleClaude
-	delegate   *bubbleClaude
+	dispatcher *terminalClaude
+	delegate   *terminalClaude
 	stake      string
 }
 
-func delegateStopsQuietlyInBubble(t *testing.T, w *world) *bubbleDelegation {
+func terminalDelegateStopsQuietly(t *testing.T, w *world) *terminalDelegation {
 	t.Helper()
 	w.AnswerHeadlessTasks(func(task *fakeagent.HeadlessTask) {
 		switch {
@@ -651,7 +651,7 @@ func delegateStopsQuietlyInBubble(t *testing.T, w *world) *bubbleDelegation {
 	setSetting(t, app, "queue_mode_enabled", "true")
 	setSetting(t, app, "attention_supervisor", "true")
 	registerSessions(t, w, cli, "reviewer")
-	dispatcher := w.bubbleClaude(t, app, "caller")
+	dispatcher := w.terminalClaude(t, app, "caller")
 	if booted := queriedSession(t, cli, dispatcher.id); protocol.Deref(booted.TurnOwed) {
 		settleFromApp(app, booted)
 	}
@@ -666,7 +666,7 @@ func delegateStopsQuietlyInBubble(t *testing.T, w *world) *bubbleDelegation {
 		t.Fatal(err)
 	}
 	w.advance(0)
-	delegate := w.bootBubbleClaude(t, string(accepted.SessionID))
+	delegate := w.bootTerminalClaude(t, string(accepted.SessionID))
 	delegate.reply("Migrated the first table. <!-- attn:state=idle -->")
 	delegated, err := cli.Delegate(request)
 	if err != nil {
@@ -686,10 +686,10 @@ func delegateStopsQuietlyInBubble(t *testing.T, w *world) *bubbleDelegation {
 		t.Fatalf("the delegate's quiet stop opened a turn: %+v", quiet)
 	}
 	dispatcher.term.OnSubmit(func(string) {})
-	return &bubbleDelegation{t: t, w: w, app: app, cli: cli, dispatcher: dispatcher, delegate: delegate, stake: delegated.SeedID}
+	return &terminalDelegation{t: t, w: w, app: app, cli: cli, dispatcher: dispatcher, delegate: delegate, stake: delegated.SeedID}
 }
 
-func (d *bubbleDelegation) noticesTheDispatcher() {
+func (d *terminalDelegation) noticesTheDispatcher() {
 	d.t.Helper()
 	d.w.advance(attentionStopWait)
 	if notices := supervisorNotices(d.t, d.cli, d.dispatcher.id); len(notices) != 1 || !strings.Contains(notices[0], "needs the user now") {
@@ -700,29 +700,29 @@ func (d *bubbleDelegation) noticesTheDispatcher() {
 	}
 }
 
-func (d *bubbleDelegation) restart() {
+func (d *terminalDelegation) restart() {
 	d.t.Helper()
 	d.w.restart()
 	d.reconnect()
 }
 
-func (d *bubbleDelegation) reconnect() {
+func (d *terminalDelegation) reconnect() {
 	d.app, d.cli = d.w.TrustedApp(), d.w.Client()
 	d.dispatcher.cli, d.delegate.cli = d.cli, d.cli
 }
 
-func (d *bubbleDelegation) dispatcherMakesAModelRequest() {
+func (d *terminalDelegation) dispatcherMakesAModelRequest() {
 	d.t.Helper()
 	d.dispatcher.take("the delegate's report is in hand; leaving it")
 	d.w.settle()
 }
 
-func (d *bubbleDelegation) turnOwed() bool {
+func (d *terminalDelegation) turnOwed() bool {
 	d.t.Helper()
 	return protocol.Deref(queriedSession(d.t, d.cli, d.delegate.id).TurnOwed)
 }
 
-func (d *bubbleDelegation) turnOpenedByTheDispatchersSilence(when string) {
+func (d *terminalDelegation) turnOpenedByTheDispatchersSilence(when string) {
 	d.t.Helper()
 	owed := queriedSession(d.t, d.cli, d.delegate.id)
 	if !protocol.Deref(owed.TurnOwed) || owed.Attention == nil || owed.Attention.Decider != "rule:dispatcher_silent" {
@@ -733,10 +733,10 @@ func (d *bubbleDelegation) turnOpenedByTheDispatchersSilence(when string) {
 func TestADispatchersSilenceAcrossARestartOpensTheDelegatesTurnOnceTheStartHoldEnds(t *testing.T) {
 	for _, tc := range []struct {
 		name string
-		down func(*bubbleDelegation)
+		down func(*terminalDelegation)
 	}{
-		{name: "it restarts inside the window", down: func(d *bubbleDelegation) { d.restart() }},
-		{name: "it is down past the deadline", down: func(d *bubbleDelegation) {
+		{name: "it restarts inside the window", down: func(d *terminalDelegation) { d.restart() }},
+		{name: "it is down past the deadline", down: func(d *terminalDelegation) {
 			d.w.stop()
 			d.w.advance(10 * time.Minute)
 			d.w.start()
@@ -744,8 +744,8 @@ func TestADispatchersSilenceAcrossARestartOpensTheDelegatesTurnOnceTheStartHoldE
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			inBubbleWithAgentsAndVerdicts(t, func(t *testing.T, w *world) {
-				d := delegateStopsQuietlyInBubble(t, w)
+			inWorldWithVerdicts(t, func(t *testing.T, w *world) {
+				d := terminalDelegateStopsQuietly(t, w)
 				d.noticesTheDispatcher()
 				w.advance(2 * time.Minute)
 				tc.down(d)
@@ -770,8 +770,8 @@ func TestADispatcherThatClosesInsideItsWindowLeavesTheDelegatesTurnToItsSilence(
 		{name: "across a restart", restart: true, opensIn: noticeAnswerTime},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			inBubbleWithAgentsAndVerdicts(t, func(t *testing.T, w *world) {
-				d := delegateStopsQuietlyInBubble(t, w)
+			inWorldWithVerdicts(t, func(t *testing.T, w *world) {
+				d := terminalDelegateStopsQuietly(t, w)
 				d.noticesTheDispatcher()
 				w.advance(time.Minute)
 				closeSession(t, d.cli, d.dispatcher.id, "done for the day")
@@ -792,8 +792,8 @@ func TestADispatcherThatClosesInsideItsWindowLeavesTheDelegatesTurnToItsSilence(
 
 func TestADispatcherThatAnswersAroundARestartLeavesTheDelegatesTurnClosed(t *testing.T) {
 	t.Run("it answers before the restart", func(t *testing.T) {
-		inBubbleWithAgentsAndVerdicts(t, func(t *testing.T, w *world) {
-			d := delegateStopsQuietlyInBubble(t, w)
+		inWorldWithVerdicts(t, func(t *testing.T, w *world) {
+			d := terminalDelegateStopsQuietly(t, w)
 			d.noticesTheDispatcher()
 			w.advance(time.Minute)
 			d.dispatcherMakesAModelRequest()
@@ -806,8 +806,8 @@ func TestADispatcherThatAnswersAroundARestartLeavesTheDelegatesTurnClosed(t *tes
 		})
 	})
 	t.Run("it answers after the restart", func(t *testing.T) {
-		inBubbleWithAgentsAndVerdicts(t, func(t *testing.T, w *world) {
-			d := delegateStopsQuietlyInBubble(t, w)
+		inWorldWithVerdicts(t, func(t *testing.T, w *world) {
+			d := terminalDelegateStopsQuietly(t, w)
 			d.noticesTheDispatcher()
 			w.advance(2 * time.Minute)
 			d.restart()
@@ -822,8 +822,8 @@ func TestADispatcherThatAnswersAroundARestartLeavesTheDelegatesTurnClosed(t *tes
 }
 
 func TestADelegateClosedInItsDispatchersWindowStaysClosedAcrossARestart(t *testing.T) {
-	inBubbleWithAgentsAndVerdicts(t, func(t *testing.T, w *world) {
-		d := delegateStopsQuietlyInBubble(t, w)
+	inWorldWithVerdicts(t, func(t *testing.T, w *world) {
+		d := terminalDelegateStopsQuietly(t, w)
 		d.noticesTheDispatcher()
 		w.advance(time.Minute)
 		if _, err := d.cli.AgentClose(d.delegate.id, protocol.SessionID(d.dispatcher.id), "migration done"); err != nil {
@@ -839,8 +839,8 @@ func TestADelegateClosedInItsDispatchersWindowStaysClosedAcrossARestart(t *testi
 }
 
 func TestADelegatesTurnOpenedByItsDispatchersSilenceAndSettledStaysSettledAcrossARestart(t *testing.T) {
-	inBubbleWithAgentsAndVerdicts(t, func(t *testing.T, w *world) {
-		d := delegateStopsQuietlyInBubble(t, w)
+	inWorldWithVerdicts(t, func(t *testing.T, w *world) {
+		d := terminalDelegateStopsQuietly(t, w)
 		d.noticesTheDispatcher()
 		w.advance(noticeAnswerTime)
 		d.turnOpenedByTheDispatchersSilence("5 minutes after the notice")

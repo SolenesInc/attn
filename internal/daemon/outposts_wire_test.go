@@ -198,7 +198,7 @@ func TestOutpostRedialsBackOffAndStartFreshAfterRecoveryOrAnExplicitRetry(t *tes
 		{name: "refused", state: protocol.OutpostStateRefused, fail: (*farOutpost).refuseAuth, other: (*farOutpost).refuse, delays: []int{10, 20, 40, 80, 128, 128}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			inBubble(t, func(t *testing.T, w *world) {
+			inWorld(t, func(t *testing.T, w *world) {
 				far := startFarOutpost(t, w, nil)
 				tc.fail(far)
 				attempts := 0
@@ -271,7 +271,7 @@ func TestOutpostRedialsBackOffAndStartFreshAfterRecoveryOrAnExplicitRetry(t *tes
 
 func TestAnUnreachableOutpostPublishesOnlyWhenItsFailureChanges(t *testing.T) {
 	failing := []string{"", "no frame for 1m0s", "Connection reset by peer"}
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		far := startFarOutpost(t, w, nil)
 		app := w.App()
 		recovered := w.PassesOf(pausepoint.OutpostRecoveryApplied)
@@ -457,7 +457,7 @@ func linesIn(t *testing.T, path string) int {
 }
 
 func TestAnOutpostUpdateShowsAtOnceAndARepeatedRequestJoinsIt(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		installs := filepath.Join(t.TempDir(), "installs")
 		machine := w.ssh.RouteScripted("outpost")
 		machine.Build(bridge.Build{Version: "earlier", SourceFingerprint: "git:earlier", ProtocolVersion: protocol.ProtocolVersion})
@@ -507,7 +507,7 @@ func readMachines(t *testing.T, app *testworld.Peer) {
 }
 
 func TestACallAnOutpostSendsAsItsBridgeOpensWaitsForTheHomeToRecordTheBridge(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		opened := make(chan *bridge.Conn, 1)
 		startFarOutpost(t, w, func(conn *bridge.Conn) { opened <- conn })
 		dialed := w.PauseAt(pausepoint.OutpostBridgeDialed)
@@ -627,7 +627,7 @@ func TestStageFleetFiltersWithoutOutpostsAndPersistsPlatformsAcrossRestart(t *te
 }
 
 func TestAFleetStagedWhileTheHomeIsStillStartingKeepsApplyingOnceStartupEnds(t *testing.T) {
-	inBubbleHeldAt(t, []string{pausepoint.DaemonStartupRecovery}, func(t *testing.T, w *world, held map[string]*testworld.Pause) {
+	inWorldHeldAt(t, []string{pausepoint.DaemonStartupRecovery}, func(t *testing.T, w *world, held map[string]*testworld.Pause) {
 		startup := held[pausepoint.DaemonStartupRecovery]
 		startup.Await()
 		target, err := json.Marshal(bridge.Build{Version: "2.0.0-early", SourceFingerprint: "git:2.0.0-early", ProtocolVersion: protocol.ProtocolVersion})
@@ -709,7 +709,7 @@ func forgetOutpostPlatforms(t *testing.T, w *world) {
 }
 
 func TestStageFleetRefusesASecondRequestWhileStaging(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		staging := filepath.Join(t.TempDir(), "staging")
 		if err := syscall.Mkfifo(staging, 0o600); err != nil {
 			t.Fatal(err)

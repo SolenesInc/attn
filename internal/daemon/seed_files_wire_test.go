@@ -361,7 +361,7 @@ func seedFilesNotebook(t *testing.T, w *world) string {
 }
 
 func TestSeedFileChangesMadeWhileTheDaemonWasDownReachTheGardenAtStart(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		root := seedFilesNotebook(t, w)
 		seeds := map[string]string{}

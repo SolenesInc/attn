@@ -84,7 +84,7 @@ func TestABurstOfMailRingsOnceAndKeepsItsBodiesOutOfThePrompt(t *testing.T) {
 }
 
 func TestOneInboxReadReturnsGardenAndPeerMailOldestFirstExactlyOnce(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		registerSessions(t, w, cli, "watcher", "worker", "sender")
 		var seeds []string
@@ -162,7 +162,7 @@ func TestAMessageAsTheUserToAShellPaneIsRefusedAndNotQueued(t *testing.T) {
 }
 
 func TestAgentMessageRefusalsNameTheirReason(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		registerSessions(t, w, cli, "sender", "target")
 
@@ -358,7 +358,7 @@ func paneSessions(w *world) []string {
 }
 
 func TestAMessageToAnotherProfilesSessionOrMemberIsRefusedAsNotFound(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		app := w.App()
 		home := app.SelectedProfile()
 		side := createProfile(app, "Side")

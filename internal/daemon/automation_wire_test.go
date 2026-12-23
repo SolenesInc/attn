@@ -672,7 +672,7 @@ func TestAutomationIDsAreAssignedAcrossProfilesAndNeverReused(t *testing.T) {
 
 func TestTheAppsRunListingStopsAtAHundredAndSaysItTruncated(t *testing.T) {
 	const listCap = 100
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		automationUnreachableFolder(t, w, "gone", func() {
 			applyAutomation(t, cli, fmt.Sprintf(`api_version: attn.dev/automations/v1alpha1

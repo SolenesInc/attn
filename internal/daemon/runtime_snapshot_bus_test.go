@@ -28,7 +28,7 @@ func TestBusHoldBlocksUnappliedMonitorFactsAheadOfApplyView(t *testing.T) {
 	daemon.VerifyBusHoldBlocksUnappliedMonitorFactsAndReleasesOnApplyAndForget(t, t.TempDir())
 }
 
-func TestUnrelatedAnnounceDuringMonitorApplyCannotLeakFactsInBubble(t *testing.T) {
+func TestUnrelatedAnnounceDuringMonitorApplyCannotLeakFacts(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
 		pause string
@@ -37,7 +37,7 @@ func TestUnrelatedAnnounceDuringMonitorApplyCannotLeakFactsInBubble(t *testing.T
 		{"view_applying", pausepoint.MonitorViewApplying},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			inBubble(t, func(t *testing.T, w *world) {
+			inWorld(t, func(t *testing.T, w *world) {
 				app, cli := w.App(), w.Client()
 				setAnalyticsEnabled(app, "true")
 				setSetting(t, app, "asks_enabled", "true")

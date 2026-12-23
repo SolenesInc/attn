@@ -134,9 +134,9 @@ func TestSessionCloseAndReopenRefreshItsGardenClaim(t *testing.T) {
 }
 
 func TestAnExitedTenderKeepsSeedBellsUntilItsAgentResumes(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
-		run := w.bubbleClaude(t, app, "worker")
+		run := w.terminalClaude(t, app, "worker")
 		id := run.id
 		run.reply("Ready. <!-- attn:state=idle -->")
 		registerSessions(t, w, cli, "sender")
@@ -161,7 +161,7 @@ func TestAnExitedTenderKeepsSeedBellsUntilItsAgentResumes(t *testing.T) {
 		if !resumed.Success {
 			t.Fatal(protocol.Deref(resumed.Error))
 		}
-		resumedRun := w.bootBubbleClaude(t, id)
+		resumedRun := w.bootTerminalClaude(t, id)
 		app.TypeLine(id, "pick up where we left off")
 		resumedRun.reply("Ready again. <!-- attn:state=idle -->")
 		w.advance(30 * time.Second)

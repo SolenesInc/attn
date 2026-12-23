@@ -15,7 +15,7 @@ import (
 )
 
 func TestProfileDeletionRefusesAnAutomationUntilItIsDeleted(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		side := createProfile(app, "Side")
 		cli = cli.WithGardenProfile(side.ID, "")
@@ -103,7 +103,7 @@ func TestProfileDeletionRefusesAnAutomationUntilItIsDeleted(t *testing.T) {
 }
 
 func TestAnotherProfilesAutomationIsUnknownToAProfile(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		home := app.SelectedProfile()
 		side := createProfile(app, "Side")

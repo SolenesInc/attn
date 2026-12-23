@@ -45,10 +45,10 @@ func TestAnUploadRacingAnAsksWithdrawalCannotBringItsFileBack(t *testing.T) {
 		{"after the upload checked its ask and before its first row", pausepoint.AttachmentOwnerChecked, false},
 	} {
 		t.Run(race.name, func(t *testing.T) {
-			inBubbleWithAgents(t, func(t *testing.T, w *world) {
+			inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 				app := w.TrustedApp()
 				setSetting(t, app, "asks_enabled", "true")
-				asker := w.bubbleClaude(t, app, "shop")
+				asker := w.terminalClaude(t, app, "shop")
 				open := func() protocol.Ask {
 					ask, err := asker.cli.AskOpen(protocol.SessionID(asker.id), "", cacheAsk, "", w.Path("shop"))
 					if err != nil {

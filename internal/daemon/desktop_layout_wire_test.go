@@ -217,7 +217,7 @@ func TestATileStepsOutOfItsStackBesideASiblingAndJoinsTheBottomOfAColumnSharingI
 
 func TestMovingATileInItsStackPassesOverATilePoppedOutOfIt(t *testing.T) {
 	bottom := protocol.LayoutDockEdgeBottom
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		app := w.App()
 		profileID := app.SelectedProfile()
 		row := rowDesktop{t: t, w: w, app: app, profileID: profileID, desktopID: viewProfile(t, w, profileID).profile.CurrentDesktopID}

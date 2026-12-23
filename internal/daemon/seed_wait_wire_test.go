@@ -194,10 +194,10 @@ func TestAStayWaitWhoseTenderClosesResumesItAtTheDeadlineWithTheNote(t *testing.
 }
 
 func TestAWaitWhoseDeadlinePassedWhileTheDaemonWasDownWakesItsTenderOnceAfterTheRestart(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		id := w.Spawn(app, fakeagent.Claude, w.Path("tender"))
-		tender := w.bootBubbleClaude(t, id)
+		tender := w.bootTerminalClaude(t, id)
 		tender.reply("Ready. <!-- attn:state=waiting_input -->")
 		seed := plantSeedAs(t, cli, id, "Follow the rollout")
 		lifeMove(t, cli, id, seed, "tend", "", "")
@@ -237,7 +237,7 @@ func TestAWaitWhoseDeadlinePassedWhileTheDaemonWasDownWakesItsTenderOnceAfterThe
 }
 
 func TestAWaitEndsEarlyWhenASeedItWaitsOnCloses(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		driver, delegated := pluginTender(t, w, pluginTenderCapabilities)
 		registerSessions(t, w, cli, "verifier")
@@ -265,7 +265,7 @@ func TestAWaitEndsEarlyWhenASeedItWaitsOnCloses(t *testing.T) {
 }
 
 func TestAGrandchildsNewsStaysUnreadUntilSomethingEndsTheWait(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		driver, delegated := pluginTender(t, w, pluginTenderCapabilities)
 		registerSessions(t, w, cli, "verifier")
@@ -301,7 +301,7 @@ func TestAGrandchildsNewsStaysUnreadUntilSomethingEndsTheWait(t *testing.T) {
 }
 
 func TestAnOpenTenderEndsItsWaitByReadingAWakeButNotAGrandchildsNews(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		registerSessions(t, w, cli, "tender", "sender")
 		seed := plantSeedAs(t, cli, "tender", "wait for the user's answer")
@@ -337,7 +337,7 @@ func TestAnOpenTenderEndsItsWaitByReadingAWakeButNotAGrandchildsNews(t *testing.
 }
 
 func TestShowingTheSeedThatWokeATenderEndsItsWait(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		driver, delegated := pluginTender(t, w, pluginTenderCapabilities)
 		registerSessions(t, w, cli, "verifier")
@@ -362,7 +362,7 @@ func TestShowingTheSeedThatWokeATenderEndsItsWait(t *testing.T) {
 }
 
 func TestClearingAWaitEndsItWithoutAWake(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		driver, delegated := pluginTender(t, w, pluginTenderCapabilities)
 		asTender := cli.WithGardenProfile(protocol.Deref(delegated.ProfileID), delegated.SessionID)
@@ -399,7 +399,7 @@ func TestClearingAWaitEndsItWithoutAWake(t *testing.T) {
 }
 
 func TestAWaitOnASeedNobodyTendsIsRefused(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		registerSessions(t, w, cli, "sender")
 		seed := plantSeedAs(t, cli, "sender", "Pick the cache store")
@@ -414,7 +414,7 @@ func TestAWaitOnASeedNobodyTendsIsRefused(t *testing.T) {
 }
 
 func TestUnderTenderResumeOffADeadlineLeavesTheClosedTenderClosedAndItsWakeUnread(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		driver, delegated := pluginTender(t, w, pluginTenderCapabilities)
 		waitAndClose(t, w, cli, delegated, client.SeedWaitOptions{Note: waitNote, In: "20m"})
@@ -448,7 +448,7 @@ func TestUnderTenderResumeOffADeadlineLeavesTheClosedTenderClosedAndItsWakeUnrea
 }
 
 func TestADeadlineTickThatReadAWaitBeforeItsSeedWasHarvestedPostsOnlyTheReplacement(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		registerSessions(t, w, cli, "tender")
 		seed := plantSeedAs(t, cli, "tender", "Follow the rollout")
@@ -559,7 +559,7 @@ func TestWakeNowWakesAClosedTenderEarlyOnceAndCancelEndsAWaitWithoutWaking(t *te
 }
 
 func TestADeadlineTickDoesNotClobberAPendingWakeNowNotice(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		driver, delegated := pluginTender(t, w, pluginTenderCapabilities)
 		waitAndClose(t, w, cli, delegated, client.SeedWaitOptions{Note: waitNote, In: "20m"})
@@ -586,7 +586,7 @@ func TestADeadlineTickDoesNotClobberAPendingWakeNowNotice(t *testing.T) {
 }
 
 func TestReplacingAWaitWhoseWakeNoticeIsUnreadLetsTheReplacementDeadlineFire(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		driver, delegated := pluginTender(t, w, pluginTenderCapabilities)
 		waitAndClose(t, w, cli, delegated, client.SeedWaitOptions{Note: "First wait", In: "20m"})
@@ -612,7 +612,7 @@ func TestReplacingAWaitWhoseWakeNoticeIsUnreadLetsTheReplacementDeadlineFire(t *
 }
 
 func TestAnUnawaitedConditionNoticeFromAnEarlierWaitDoesNotEndAReplacementWait(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		registerSessions(t, w, cli, "tender", "other")
 		seed := plantSeedAs(t, cli, "tender", "Ship the release")
@@ -641,7 +641,7 @@ func TestAnUnawaitedConditionNoticeFromAnEarlierWaitDoesNotEndAReplacementWait(t
 }
 
 func TestAWaitEndsEarlyOnAnAnswerToAnAskAboutItsSeed(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		setSetting(t, app, "asks_enabled", "true")
 		driver, delegated := pluginTender(t, w, pluginTenderCapabilities)

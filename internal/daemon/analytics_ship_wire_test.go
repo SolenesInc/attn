@@ -21,11 +21,11 @@ const (
 	minuteLimitRefusal = `{"limit":"events_per_install_per_minute","value":10000,"observed":10200,"retry_after_s":600}`
 )
 
-func inBubbleUploadingTo(t *testing.T, link *testworld.IngestLink, script func(t *testing.T, w *world)) {
+func inWorldUploadingTo(t *testing.T, link *testworld.IngestLink, script func(t *testing.T, w *world)) {
 	t.Helper()
 	prepared := prepareWorld(t)
 	t.Setenv(config.AnalyticsIngestURLEnv, link.URL)
-	inPreparedBubble(t, prepared, script)
+	inPreparedWorld(t, prepared, script)
 }
 
 func TestSharingUploadsTheOutboxToAttnIngestUntilTheUserForgetsTheInstall(t *testing.T) {
@@ -33,7 +33,7 @@ func TestSharingUploadsTheOutboxToAttnIngestUntilTheUserForgetsTheInstall(t *tes
 	clickHouse := testworld.NewClickHouse(t)
 	ingest := testworld.StartIngest(t, clickHouse)
 	link := ingest.Link(t)
-	inBubbleUploadingTo(t, link, func(t *testing.T, w *world) {
+	inWorldUploadingTo(t, link, func(t *testing.T, w *world) {
 		app := w.App()
 		setSetting(t, app, "analytics.enabled", "true")
 		setSetting(t, app, "analytics.share_vents", "true")
@@ -130,7 +130,7 @@ func TestSharingUploadsTheOutboxToAttnIngestUntilTheUserForgetsTheInstall(t *tes
 func TestForgettingWhileAttnIngestIsUnreachableChangesNothing(t *testing.T) {
 	ingest := testworld.StartFakeIngest(t)
 	link := ingest.Link(t)
-	inBubbleUploadingTo(t, link, func(t *testing.T, w *world) {
+	inWorldUploadingTo(t, link, func(t *testing.T, w *world) {
 		app := w.App()
 		setSetting(t, app, "analytics.enabled", "true")
 		sendAppAction(app, "settings_section", map[string]any{"section": "analytics"})
@@ -163,7 +163,7 @@ func TestTurningSharingOffDuringTheFirstRegistrationSendsNothing(t *testing.T) {
 	link := testworld.StartFakeIngest(t).Link(t)
 	arrived, release := link.HoldNextRegistration()
 	defer release()
-	inBubbleUploadingTo(t, link, func(t *testing.T, w *world) {
+	inWorldUploadingTo(t, link, func(t *testing.T, w *world) {
 		app := w.App()
 		setSetting(t, app, "analytics.enabled", "true")
 		sendAppAction(app, "settings_section", map[string]any{"section": "analytics"})
@@ -188,7 +188,7 @@ func TestRecordsMadeAfterClearingDuringAnUploadAreStillSent(t *testing.T) {
 	link := ingest.Link(t)
 	stored, release := link.HoldNextEventsReply()
 	defer release()
-	inBubbleUploadingTo(t, link, func(t *testing.T, w *world) {
+	inWorldUploadingTo(t, link, func(t *testing.T, w *world) {
 		app := w.App()
 		setSetting(t, app, "analytics.enabled", "true")
 		sendAppAction(app, "settings_section", map[string]any{"section": "analytics"})
@@ -215,7 +215,7 @@ func TestRecordsMadeAfterClearingDuringAnUploadAreStillSent(t *testing.T) {
 
 func TestWithAnalyticsOffNothingIsSentEvenWithSharingOnAndRecordsWaiting(t *testing.T) {
 	link := testworld.UnreachableIngestLink(t)
-	inBubbleUploadingTo(t, link, func(t *testing.T, w *world) {
+	inWorldUploadingTo(t, link, func(t *testing.T, w *world) {
 		app := w.App()
 		setSetting(t, app, "analytics.enabled", "true")
 		recordAndAdvance(w, app, 0)
@@ -294,7 +294,7 @@ func TestTheUserSendsOrKeepsOneVentAndAWithdrawnVentIsNeverSent(t *testing.T) {
 
 func TestFilingAQueuedVentUnderToolsTakesItOutOfTheUpload(t *testing.T) {
 	ingest := testworld.StartFakeIngest(t)
-	inBubbleUploadingTo(t, ingest.Link(t), func(t *testing.T, w *world) {
+	inWorldUploadingTo(t, ingest.Link(t), func(t *testing.T, w *world) {
 		app := w.App()
 		setSetting(t, app, "analytics.enabled", "true")
 		setSetting(t, app, "analytics.sharing_enabled", "true")
@@ -421,7 +421,7 @@ func TestInstancesOtherThanProductionUploadNowhereUnlessToldWhere(t *testing.T) 
 		t.Run(row.name, func(t *testing.T) {
 			t.Setenv("ATTN_INSTANCE", row.instance)
 			t.Setenv(config.AnalyticsIngestURLEnv, "")
-			inBubble(t, func(t *testing.T, w *world) {
+			inWorld(t, func(t *testing.T, w *world) {
 				app := w.App()
 				setSetting(t, app, "analytics.enabled", "true")
 				setSetting(t, app, "analytics.sharing_enabled", "true")

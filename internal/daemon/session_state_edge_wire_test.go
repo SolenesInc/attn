@@ -12,7 +12,7 @@ import (
 )
 
 func TestAHookReportedStateReachesTheAppOnTheEdge(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		app := w.App()
 		cli := w.Client()
 		if err := w.InjectSession("s1", "s1", w.Path("s1"), "claude"); err != nil {
@@ -57,7 +57,7 @@ func TestAnOpenTurnThatStopsMovingGoesStuckOnTime(t *testing.T) {
 		}, "compacting"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			inBubble(t, func(t *testing.T, w *world) {
+			inWorld(t, func(t *testing.T, w *world) {
 				app := w.App()
 				if err := w.InjectSession("s1", "s1", w.Path("s1"), "claude"); err != nil {
 					t.Fatalf("register: %v", err)
@@ -146,7 +146,7 @@ func TestWhatCodexShowsTheUserSurfacesAtOnceDespiteItsReviewer(t *testing.T) {
 }
 
 func TestAHookThatStrongerEvidenceOutranksDoesNotMoveTheSession(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		app := w.App()
 		cli := w.Client()
 		if err := w.InjectSession("s1", "s1", w.Path("s1"), "claude"); err != nil {

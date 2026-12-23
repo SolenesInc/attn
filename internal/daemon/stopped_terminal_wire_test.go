@@ -104,7 +104,7 @@ func TestStoppingAProcessThatExitsCleanlyKeepsItsTile(t *testing.T) {
 }
 
 func TestAPluginThatQuitsCleanlyDuringResumeClosesWithoutBlocking(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		app := w.App()
 		driver := connectDriver(t, w, "snipe-plugin", "snipe", map[string]bool{"resume": true})
 		awaitDriverAvailable(app, driver.agent)
@@ -131,7 +131,7 @@ func TestAPluginThatQuitsCleanlyDuringResumeClosesWithoutBlocking(t *testing.T) 
 }
 
 func TestStoppingAPluginDuringResumeKeepsItsTileWhenItExitsCleanly(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		app := w.App()
 		driver := connectDriver(t, w, "snipe-plugin", "snipe", map[string]bool{"resume": true})
 		awaitDriverAvailable(app, driver.agent)
@@ -179,9 +179,9 @@ func TestStoppingAPluginDuringResumeKeepsItsTileWhenItExitsCleanly(t *testing.T)
 }
 
 func TestStoppingAReloadedAgentKeepsItsTileWhenTheOldExitArrivesLate(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		app := w.App()
-		agent := w.bubbleClaude(t, app, "shop")
+		agent := w.terminalClaude(t, app, "shop")
 		oldExit := agent.term.HoldExitDelivery()
 		stoppedExit := make(chan struct{})
 		releaseStoppedExit := sync.OnceFunc(func() { close(stoppedExit) })
@@ -208,9 +208,9 @@ func TestStoppingAReloadedAgentKeepsItsTileWhenTheOldExitArrivesLate(t *testing.
 }
 
 func TestTwoReloadsWhoseOldExitsArriveLateLeaveTheAgentRunning(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		app := w.App()
-		agent := w.bubbleClaude(t, app, "shop")
+		agent := w.terminalClaude(t, app, "shop")
 		firstExit := agent.term.HoldExitDelivery()
 		var secondExit *testworld.Pause
 		w.terms.OnNextSpawn(func(term *testworld.Terminal) { secondExit = term.HoldExitDelivery() })
@@ -228,10 +228,10 @@ func TestTwoReloadsWhoseOldExitsArriveLateLeaveTheAgentRunning(t *testing.T) {
 }
 
 func TestAHostThatNamesNoRunEndsAnAgentOnlyWhenTheAgentsOwnTerminalExits(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		w.terms.NameNoRuns()
 		app := w.App()
-		agent := w.bubbleClaude(t, app, "shop")
+		agent := w.terminalClaude(t, app, "shop")
 		oldExit := agent.term.HoldExitDelivery()
 		reloadRespawned(t, app, agent.id)
 		oldExit.Await()
@@ -249,7 +249,7 @@ func TestAHostThatNamesNoRunEndsAnAgentOnlyWhenTheAgentsOwnTerminalExits(t *test
 }
 
 func TestASecondFailedResumePublishesItsStoppedOutcome(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		app := w.App()
 		driver := connectDriver(t, w, "snipe-plugin", "snipe", map[string]bool{"resume": true, "state_reporting": true})
 		awaitDriverAvailable(app, driver.agent)

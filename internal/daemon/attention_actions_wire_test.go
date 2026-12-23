@@ -108,7 +108,7 @@ func TestAnOpenVerdictOnAQuietStopOpensATurnThatCarriesItsReason(t *testing.T) {
 }
 
 func TestARestartOpensNoTurnTheSupervisorAlreadyOpened(t *testing.T) {
-	inBubbleWithAgentsAndVerdicts(t, func(t *testing.T, w *world) {
+	inWorldWithVerdicts(t, func(t *testing.T, w *world) {
 		var judged atomic.Int32
 		w.AnswerHeadlessTasks(func(task *fakeagent.HeadlessTask) {
 			switch {
@@ -125,7 +125,7 @@ func TestARestartOpensNoTurnTheSupervisorAlreadyOpened(t *testing.T) {
 		setSetting(t, app, "queue_mode_enabled", "true")
 		setSetting(t, app, "attention_supervisor", "true")
 		registerSessions(t, w, cli, "peer")
-		claude := w.bubbleClaude(t, app, "shop")
+		claude := w.terminalClaude(t, app, "shop")
 		if booted := queriedSession(t, cli, claude.id); protocol.Deref(booted.TurnOwed) {
 			settleFromApp(app, booted)
 		}
@@ -332,7 +332,7 @@ func TestEnablingTheSupervisorJudgesQuietStopsRecordedWhileOff(t *testing.T) {
 		{name: "across a restart", restart: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			inBubbleWithAgentsAndVerdicts(t, func(t *testing.T, w *world) {
+			inWorldWithVerdicts(t, func(t *testing.T, w *world) {
 				var judged atomic.Int32
 				w.AnswerHeadlessTasks(func(task *fakeagent.HeadlessTask) {
 					switch {
@@ -348,7 +348,7 @@ func TestEnablingTheSupervisorJudgesQuietStopsRecordedWhileOff(t *testing.T) {
 				app, cli := w.TrustedApp(), w.Client()
 				setSetting(t, app, "queue_mode_enabled", "true")
 				registerSessions(t, w, cli, "peer")
-				claude := w.bubbleClaude(t, app, "shop")
+				claude := w.terminalClaude(t, app, "shop")
 				if booted := queriedSession(t, cli, claude.id); protocol.Deref(booted.TurnOwed) {
 					settleFromApp(app, booted)
 				}

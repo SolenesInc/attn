@@ -11,7 +11,7 @@ import (
 )
 
 func TestASnoozeBeforeTheFirstConversationReportStillWakes(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		cwd := w.Path("shop")
 		id := w.Spawn(app, fakeagent.Claude, cwd, func(m *protocol.SpawnSessionMessage) { m.ResumePicker = protocol.Ptr(true) })
@@ -35,7 +35,7 @@ func TestASnoozeBeforeTheFirstConversationReportStillWakes(t *testing.T) {
 }
 
 func TestAClearedConversationsSnoozeStillWakes(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		cwd := w.Path("shop")
 		first := w.Spawn(app, fakeagent.Claude, cwd)
@@ -67,7 +67,7 @@ func openedAt(s protocol.Session) time.Time {
 }
 
 func TestAReplacedSnoozeWakesOnlyAtItsOwnDeadline(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		app := w.App()
 		cli := w.Client()
 		registerSessions(t, w, cli, "s1")

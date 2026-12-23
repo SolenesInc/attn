@@ -12,7 +12,7 @@ import (
 )
 
 func TestGardenBelongsToTheCallingProfile(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		original := app.SelectedProfile()
 		registerSessions(t, w, cli, "default-worker")
@@ -148,7 +148,7 @@ func TestGardenBelongsToTheCallingProfile(t *testing.T) {
 }
 
 func TestProfileDeletionCleansClosedSeedsAndBlocksOpenSeeds(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		original := app.SelectedProfile()
 		registerSessions(t, w, cli, "home-worker")

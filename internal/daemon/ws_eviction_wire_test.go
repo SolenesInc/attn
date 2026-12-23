@@ -20,7 +20,7 @@ import (
 func TestGardenUpdatesKeepFlowingWhileAClientThatFellBehindIsDropped(t *testing.T) {
 	t.Setenv("ATTN_HARNESS_WS_WRITE_TIMEOUT", "1h")
 	t.Setenv("ATTN_HARNESS_WS_PING_INTERVAL", "1h")
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		seed := plantSeedAs(t, cli, "", "Garden delivery under backpressure")
 		stalled := evictionStalledClient(t, w, "garden-fell-behind")
@@ -49,7 +49,7 @@ func TestGardenUpdatesKeepFlowingWhileAClientThatFellBehindIsDropped(t *testing.
 func TestAClientWhoseSocketStopsAcceptingWritesIsDropped(t *testing.T) {
 	t.Setenv("ATTN_HARNESS_WS_WRITE_TIMEOUT", "200ms")
 	t.Setenv("ATTN_HARNESS_WS_PING_INTERVAL", "1h")
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		seed := plantSeedAs(t, cli, "", "Written to a client that stopped reading")
 		stalled := evictionStalledClient(t, w, "stopped-reading")
@@ -65,7 +65,7 @@ func TestAClientWhoseSocketStopsAcceptingWritesIsDropped(t *testing.T) {
 func TestAClientThatSendsReadsAndStopsReadingTheAnswersIsDropped(t *testing.T) {
 	t.Setenv("ATTN_HARNESS_WS_WRITE_TIMEOUT", "200ms")
 	t.Setenv("ATTN_HARNESS_WS_PING_INTERVAL", "1h")
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		seed := plantSeedAs(t, cli, "", "Read and walk away")
 		if _, err := editSeedBody(t, cli, seed, evictionFrame); err != nil {
@@ -83,7 +83,7 @@ func TestAClientThatSendsReadsAndStopsReadingTheAnswersIsDropped(t *testing.T) {
 func TestAClientThatStopsAnsweringPingsIsDropped(t *testing.T) {
 	t.Setenv("ATTN_HARNESS_WS_PING_INTERVAL", "100ms")
 	t.Setenv("ATTN_HARNESS_WS_PING_TIMEOUT", "500ms")
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		ctx, cancel := context.WithTimeout(context.Background(), fakeagent.HangGuard)
 		defer cancel()
 		link := &evictionLink{frozen: make(chan struct{}), severed: make(chan struct{}), closed: make(chan struct{})}

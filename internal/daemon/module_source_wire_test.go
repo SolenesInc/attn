@@ -148,7 +148,7 @@ func readModuleFiles(t *testing.T, folder string) map[string]string {
 }
 
 func TestModuleCommandsAreRefusedWhileModulesAreOff(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		placeSessions(t, w, app, cli, "s1")
 		for name, args := range map[string]any{
@@ -178,7 +178,7 @@ func TestModuleCommandsAreRefusedWhileModulesAreOff(t *testing.T) {
 }
 
 func TestTheModuleGuideTeachesScreensAndTheTypesOfWhatTheyRead(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		placeSessions(t, w, app, cli, "s1")
 		setSetting(t, app, "modules_enabled", "true")
@@ -223,7 +223,7 @@ func TestTheModuleGuideTeachesScreensAndTheTypesOfWhatTheyRead(t *testing.T) {
 }
 
 func TestAnAppliedModuleReachesTheAppAndUndoRunsTheVersionBefore(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		placeSessions(t, w, app, cli, "s1")
 		setSetting(t, app, "modules_enabled", "true")
@@ -324,7 +324,7 @@ func TestAnAppliedModuleReachesTheAppAndUndoRunsTheVersionBefore(t *testing.T) {
 }
 
 func TestTheAppIsOfferedTheTitledCommandsAPersonRunsWithoutArguments(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		placeSessions(t, w, app, cli, "s1")
 		setSetting(t, app, "modules_enabled", "true")
@@ -385,7 +385,7 @@ func TestModuleKeysStayInTheirProfile(t *testing.T) {
 
 func TestModulesRunTheBuiltInAgainWhenItsFirstVersionIsUndone(t *testing.T) {
 	requireModuleChecker(t)
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		placeSessions(t, w, app, cli, "s1")
 		mark := len(app.Log())
@@ -436,7 +436,7 @@ func TestModulesRunTheBuiltInAgainWhenItsFirstVersionIsUndone(t *testing.T) {
 }
 
 func TestABuiltInModuleCannotBeRemovedAndAnOwnModuleCannotBeRestored(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		placeSessions(t, w, app, cli, "s1")
 		setSetting(t, app, "modules_enabled", "true")
@@ -458,7 +458,7 @@ func TestABuiltInModuleCannotBeRemovedAndAnOwnModuleCannotBeRestored(t *testing.
 
 func TestAHomeWithoutTheScriptCheckerAppliesNothing(t *testing.T) {
 	t.Setenv("ATTN_MODULE_CHECK_BIN", filepath.Join(t.TempDir(), "no-checker-here"))
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		placeSessions(t, w, app, cli, "s1")
 		setSetting(t, app, "modules_enabled", "true")
@@ -475,7 +475,7 @@ func TestAHomeWithoutTheScriptCheckerAppliesNothing(t *testing.T) {
 
 func TestModulesThatAreBuiltInPassTheCheckTheirFoldersGetWhenAPersonEditsThem(t *testing.T) {
 	requireModuleChecker(t)
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		placeSessions(t, w, app, cli, "s1")
 		for _, feature := range []string{"modules_enabled", "surfaces_enabled", "chat_agents_enabled", "bots_enabled"} {
@@ -516,7 +516,7 @@ const changedModuleScript = "local ui = require(\"@rune/ui\")\n\nreturn {\n\tren
 
 func TestModulesCheckEveryScriptBeforeTheAppReceivesIt(t *testing.T) {
 	requireModuleChecker(t)
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		placeSessions(t, w, app, cli, "s1")
 		setSetting(t, app, "modules_enabled", "true")
@@ -594,7 +594,7 @@ func TestModulesCheckEveryScriptBeforeTheAppReceivesIt(t *testing.T) {
 
 func TestModuleNamesStayInTheProfileAndOneBrokenModuleSpoilsNoOther(t *testing.T) {
 	t.Setenv("ATTN_MODULE_CHECK_BIN", filepath.Join(t.TempDir(), "no-checker-here"))
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		placeSessions(t, w, app, cli, "s1")
 		setSetting(t, app, "modules_enabled", "true")
@@ -634,7 +634,7 @@ func TestModuleNamesStayInTheProfileAndOneBrokenModuleSpoilsNoOther(t *testing.T
 }
 
 func TestAModuleScreenOpensInATileAndTheSidebarOnlyWhileModulesAreOn(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		placeSessions(t, w, app, cli, "s1")
 		_, anchor := placedPane(t, w, "s1")
@@ -679,7 +679,7 @@ func TestAModuleScreenOpensInATileAndTheSidebarOnlyWhileModulesAreOn(t *testing.
 }
 
 func TestAModuleTileKeepsItsSubjectAndRefusesAnotherOrAnOversizedOne(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		placeSessions(t, w, app, cli, "s1")
 		_, anchor := placedPane(t, w, "s1")
@@ -717,7 +717,7 @@ func TestAModuleTileKeepsItsSubjectAndRefusesAnotherOrAnOversizedOne(t *testing.
 }
 
 func TestSurfaceBuiltInModulesAppearOnlyWhileSurfacesAreOn(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		placeSessions(t, w, app, cli, "s1")
 		mark := len(app.Log())
@@ -794,7 +794,7 @@ func TestSurfaceBuiltInModulesAppearOnlyWhileSurfacesAreOn(t *testing.T) {
 }
 
 func TestHomeIsADesktopOfModuleScreensOnlyWhileSurfacesAndModulesAreOn(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		placeSessions(t, w, app, cli, "s1")
 		profileID := protocol.Deref(w.App().Initial.SelectedProfileID)
@@ -861,7 +861,7 @@ func TestHomeIsADesktopOfModuleScreensOnlyWhileSurfacesAndModulesAreOn(t *testin
 }
 
 func TestAGatedBuiltInModuleShowsOnlyWhileItsFeatureIsOn(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		placeSessions(t, w, app, cli, "s1")
 		setSetting(t, app, "modules_enabled", "true")

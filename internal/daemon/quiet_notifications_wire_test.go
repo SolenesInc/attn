@@ -267,13 +267,13 @@ func TestAQuickCaptureThatSteersANotificationRunOpensItsTurnAtTheStop(t *testing
 func TestAQuickCaptureRungWithOtherItemsOpensItsTurn(t *testing.T) {
 	for _, quiet := range []string{"true", "false"} {
 		t.Run("quiet_notifications="+quiet, func(t *testing.T) {
-			inBubbleWithAgents(t, func(t *testing.T, w *world) {
+			inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 				app, cli := w.TrustedApp(), w.Client()
 				setSetting(t, app, "queue_mode_enabled", "true")
 				setSetting(t, app, "queue_quiet_notifications", quiet)
 				setSetting(t, app, "auto_settle_enabled", "true")
 				registerSessions(t, w, cli, "peer")
-				agent := w.bubbleClaude(t, app, "shop")
+				agent := w.terminalClaude(t, app, "shop")
 				if booted := queriedSession(t, cli, agent.id); protocol.Deref(booted.TurnOwed) {
 					settleFromApp(app, booted)
 				}

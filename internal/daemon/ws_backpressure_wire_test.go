@@ -16,10 +16,10 @@ import (
 
 func TestAnAppBehindOnATerminalsOutputStillReachesItsAgentAndIsToldOfAnotherSessionsStateChange(t *testing.T) {
 	t.Setenv("ATTN_HARNESS_WS_WRITE_TIMEOUT", "1h")
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		app := w.App()
-		noisy := w.bubbleClaude(t, app, "noisy")
-		quiet := w.bubbleClaude(t, app, "quiet")
+		noisy := w.terminalClaude(t, app, "noisy")
+		quiet := w.terminalClaude(t, app, "quiet")
 		app.TypeLine(quiet.id, "tidy the imports")
 		testworld.AwaitSession(app, quiet.id, func(s protocol.Session) bool {
 			return s.State == protocol.SessionStateWorking
@@ -72,7 +72,7 @@ func TestAnAppBehindOnATerminalsOutputStillReachesItsAgentAndIsToldOfAnotherSess
 
 func TestAnAppThatSendsAheadOfABusyDaemonStaysConnectedAndGetsEveryAnswer(t *testing.T) {
 	t.Setenv("ATTN_HARNESS_WS_WRITE_TIMEOUT", "1h")
-	inBubbleHeldAt(t, []string{pausepoint.DaemonInitialStateBuilt}, func(t *testing.T, w *world, held map[string]*testworld.Pause) {
+	inWorldHeldAt(t, []string{pausepoint.DaemonInitialStateBuilt}, func(t *testing.T, w *world, held map[string]*testworld.Pause) {
 		cli := w.Client()
 		seed := plantSeedAs(t, cli, "", "Read while the daemon is busy")
 		if _, err := editSeedBody(t, cli, seed, evictionFrame); err != nil {

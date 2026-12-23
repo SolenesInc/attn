@@ -20,7 +20,7 @@ func requestCloseDesktop(app *testworld.Peer, desktop protocol.Desktop) protocol
 }
 
 func TestCloseDesktopSelectsItsNeighbourAndRefusesTheLast(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		app := w.App()
 		profile := app.SelectedProfile()
 		first := app.Initial.Desktops[0]

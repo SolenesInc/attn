@@ -137,7 +137,7 @@ func TestAMergedWatchedPullRequestTellsItsAgentOnceAndEndsTheWatch(t *testing.T)
 
 func TestAPullRequestWatchedOnASeedReportsToTheSeedsNextTender(t *testing.T) {
 	gh := serveWatchedPullRequest(t, watchedPullRequestGitHub{state: "OPEN", mergeStateStatus: "BLOCKED"})
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		first := w.Spawn(app, fakeagent.Claude, w.Path("first"))
 		next := w.Spawn(app, fakeagent.Claude, w.Path("next"))
@@ -231,7 +231,7 @@ func TestEachWatchOfOnePullRequestReadsItsOwnReadiness(t *testing.T) {
 	}{{"formal review first", 0}, {"green first", 1}} {
 		t.Run(order.name, func(t *testing.T) {
 			gh := serveWatchedPullRequest(t, watchedPullRequestGitHub{state: "OPEN", mergeStateStatus: "CLEAN", codexThumbsUp: true})
-			inBubbleWithAgents(t, func(t *testing.T, w *world) {
+			inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 				app, cli := w.App(), w.Client()
 				creator := w.Spawn(app, fakeagent.Claude, w.Path("creator"))
 				formal := &watcher{mode: protocol.PullRequestWatchModeFormalReview, reviewer: reviewer}

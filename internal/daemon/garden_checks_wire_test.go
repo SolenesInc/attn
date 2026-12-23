@@ -18,7 +18,7 @@ import (
 )
 
 func TestAPlotSharesItsChecksWithEverySeedBelowIt(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		sessions := spawnCheckSessions(w, app, "planner", "builder")
 		plot := checksPlot(t, cli, sessions["planner"])
@@ -61,7 +61,7 @@ func TestAPlotSharesItsChecksWithEverySeedBelowIt(t *testing.T) {
 }
 
 func TestEachCheckMoveChangesItsStateAndWritesOneCheckNote(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		sessions := spawnCheckSessions(w, app, "planner", "builder", "reviewer")
 		plot := checksPlot(t, cli, sessions["planner"])
@@ -119,7 +119,7 @@ func TestEachCheckMoveChangesItsStateAndWritesOneCheckNote(t *testing.T) {
 }
 
 func TestPlotProgressCountsEveryCheckOnceByStateAndLeavesWitheredChildrenOut(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		sessions := spawnCheckSessions(w, app, "planner")
 		plot := checksPlot(t, cli, sessions["planner"])
@@ -274,7 +274,7 @@ func TestConfirmingLastCheckOrClosingReportsLiveDelegateToOtherSessions(t *testi
 }
 
 func TestAttnPicksTheNextFreeCheckIDInThePlotTree(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		sessions := spawnCheckSessions(w, app, "planner")
 		plot := checksPlot(t, cli, sessions["planner"])
@@ -335,7 +335,7 @@ func TestAttnPicksTheNextFreeCheckIDInThePlotTree(t *testing.T) {
 }
 
 func TestSimultaneousIDIntroductionsNeverShareAnID(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		const rounds = 20
 		plot, err := cli.SeedPlot("", client.Plot{
@@ -442,7 +442,7 @@ func checkAdd(seedID, checkID, statement string) protocol.SeedCheckMessage {
 }
 
 func TestEvidenceReplacedAfterItsReportIsMarkedUntilANewReport(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		seedFilesNotebook(t, w)
 		sessions := spawnCheckSessions(w, app, "planner")
@@ -485,7 +485,7 @@ func TestEvidenceReplacedAfterItsReportIsMarkedUntilANewReport(t *testing.T) {
 }
 
 func TestAReportsFirstLineIsItsSummaryAndTheRestIsItsDetail(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		sessions := spawnCheckSessions(w, app, "planner")
 		seed := checksPlot(t, cli, sessions["planner"]).Children[0].ID
@@ -521,7 +521,7 @@ func TestAReportsFirstLineIsItsSummaryAndTheRestIsItsDetail(t *testing.T) {
 }
 
 func TestAReportCopiesLocalFilesOntoTheSeedAndCitesThem(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		root := seedFilesNotebook(t, w)
 		sessions := spawnCheckSessions(w, app, "planner")
@@ -694,7 +694,7 @@ func TestAReportReplacesNoFileButItsOwnChecksEvidence(t *testing.T) {
 }
 
 func TestARungCheckMoveNamesItsAudienceAndTheMoveInTheInbox(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		sessions := spawnCheckSessions(w, app, "planner", "builder", "reviewer", "watcher")
 		plot := checksPlot(t, cli, sessions["planner"])
@@ -740,7 +740,7 @@ func TestARungCheckMoveNamesItsAudienceAndTheMoveInTheInbox(t *testing.T) {
 }
 
 func TestAReportReachesTheAppWithTheSeedAndItsPlot(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		sessions := spawnCheckSessions(w, app, "planner")
 		plot := checksPlot(t, cli, sessions["planner"])
@@ -868,7 +868,7 @@ func rollupState(shared protocol.SeedSharedCheck, seedID string) string {
 }
 
 func TestAnInheritedResultAnswersOnlyThePlotThatDefinedIt(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		sessions := spawnCheckSessions(w, app, "planner")
 		first := checksPlot(t, cli, sessions["planner"])

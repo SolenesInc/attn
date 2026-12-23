@@ -465,7 +465,7 @@ func resumeBlockedNotice(t *testing.T, app *testworld.Peer, cli *client.Client, 
 }
 
 func TestTheFortyNinthTenderResumeInADayIsRefusedLoudlyAndTheMailWaitsForTheWindow(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		writeCrewCharter(t, w, "trellis")
 		w.restart()
 		app, cli := w.App(), w.Client()
@@ -477,7 +477,7 @@ func TestTheFortyNinthTenderResumeInADayIsRefusedLoudlyAndTheMailWaitsForTheWind
 		}
 		w.settle()
 		first := protocol.Deref(crewRosterMember(t, cli, "trellis").BindingSession)
-		w.bootBubbleClaude(t, string(first)).reply("Ready. <!-- attn:state=idle -->")
+		w.bootTerminalClaude(t, string(first)).reply("Ready. <!-- attn:state=idle -->")
 		if _, err := cli.CrewHandoff(first, "Sleep until seed mail", false); err != nil {
 			t.Fatal(err)
 		}
@@ -487,7 +487,7 @@ func TestTheFortyNinthTenderResumeInADayIsRefusedLoudlyAndTheMailWaitsForTheWind
 			if sent.TargetSessionID == "" {
 				t.Fatalf("wake %d of 48 = %+v, want the tender woken", wake, sent)
 			}
-			day := w.bootBubbleClaude(t, string(sent.TargetSessionID))
+			day := w.bootTerminalClaude(t, string(sent.TargetSessionID))
 			day.reply("Ready. <!-- attn:state=idle -->")
 			readInbox(t, cli, day.id, 0)
 			if _, err := cli.CrewHandoff(sent.TargetSessionID, "Sleep until seed mail", false); err != nil {
@@ -514,7 +514,7 @@ func TestTheFortyNinthTenderResumeInADayIsRefusedLoudlyAndTheMailWaitsForTheWind
 		if day == "" {
 			t.Fatal("the mail never woke the tender after the window reopened")
 		}
-		w.bootBubbleClaude(t, string(day)).reply("Ready. <!-- attn:state=idle -->")
+		w.bootTerminalClaude(t, string(day)).reply("Ready. <!-- attn:state=idle -->")
 		if mail := seedMail(t, cli, string(day), seed); len(mail) != 1 || mail[0].Content != "update 49" {
 			t.Fatalf("after the window reopened the tender holds %+v, want update 49", mail)
 		}
@@ -523,7 +523,7 @@ func TestTheFortyNinthTenderResumeInADayIsRefusedLoudlyAndTheMailWaitsForTheWind
 
 func TestAWakeResumesAWaitingCrewMemberWithItsNote(t *testing.T) {
 	t.Run("resumes_with_note", func(t *testing.T) {
-		inBubbleWithAgents(t, func(t *testing.T, w *world) {
+		inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 			cli, seed, first := waitingCrewMember(t, w)
 			if _, err := cli.CrewHandoff(first, "Sleep until seed mail", false); err != nil {
 				t.Fatal(err)
@@ -533,7 +533,7 @@ func TestAWakeResumesAWaitingCrewMemberWithItsNote(t *testing.T) {
 			if sent.TargetSessionID == "" || sent.TargetSessionID == first {
 				t.Fatalf("seed send = %+v, want the member woken in a new day", sent)
 			}
-			day := w.bootBubbleClaude(t, string(sent.TargetSessionID))
+			day := w.bootTerminalClaude(t, string(sent.TargetSessionID))
 			day.reply("Ready. <!-- attn:state=idle -->")
 			if day.promptsContaining(waitNote) != 1 || day.promptsContaining(seed) == 0 {
 				t.Fatalf("the woken member took %q, want the wait note of %s once", day.prompts(), seed)
@@ -547,7 +547,7 @@ func TestAWakeResumesAWaitingCrewMemberWithItsNote(t *testing.T) {
 		})
 	})
 	t.Run("wakes_once_on_seed_news", func(t *testing.T) {
-		inBubbleWithAgents(t, func(t *testing.T, w *world) {
+		inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 			cli, seed, first := waitingCrewMember(t, w)
 			if _, err := cli.CrewHandoff(first, "Sleep until seed mail", false); err != nil {
 				t.Fatal(err)
@@ -560,7 +560,7 @@ func TestAWakeResumesAWaitingCrewMemberWithItsNote(t *testing.T) {
 			if day == "" || day == first {
 				t.Fatalf("after news about %s the member is bound to %q, want a new day (first was %s)", seed, day, first)
 			}
-			woken := w.bootBubbleClaude(t, string(day))
+			woken := w.bootTerminalClaude(t, string(day))
 			woken.reply("Ready. <!-- attn:state=idle -->")
 			if woken.promptsContaining(waitNote) != 1 {
 				t.Fatalf("the woken member took %q, want the wait note of %s once", woken.prompts(), seed)
@@ -585,7 +585,7 @@ func TestAWakeResumesAWaitingCrewMemberWithItsNote(t *testing.T) {
 		})
 	})
 	t.Run("still_open_ignores_own_moves", func(t *testing.T) {
-		inBubbleWithAgents(t, func(t *testing.T, w *world) {
+		inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 			cli, seed, first := waitingCrewMember(t, w)
 			gardenNudgeNote(t, cli, string(first), seed, "Reran the build", true)
 			w.advance(0)
@@ -620,7 +620,7 @@ func crewMemberTending(t *testing.T, w *world) (*client.Client, string, protocol
 	}
 	w.settle()
 	first := protocol.Deref(crewRosterMember(t, cli, "trellis").BindingSession)
-	w.bootBubbleClaude(t, string(first)).reply("Ready. <!-- attn:state=idle -->")
+	w.bootTerminalClaude(t, string(first)).reply("Ready. <!-- attn:state=idle -->")
 	readInbox(t, cli, string(first), 0)
 	return cli, seed, first
 }
@@ -709,7 +709,7 @@ func TestAnAnswerThatWakesAWaitingClaudeCrewMemberWaitsForItsStartupPromptAndMod
 }
 
 func TestNewsACrewMemberLeftUnreadBeforeItsWaitStillReachesItAfterItsHandoff(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		cli, seed, first := crewMemberTending(t, w)
 		gardenNudgeNote(t, cli, "sender", seed, "Build is red on main", true)
 		w.advance(0)
@@ -723,7 +723,7 @@ func TestNewsACrewMemberLeftUnreadBeforeItsWaitStillReachesItAfterItsHandoff(t *
 		if day == "" || day == first {
 			t.Fatalf("after handing off with unread news about %s the member is bound to %q, want a new day for the news", seed, day)
 		}
-		w.bootBubbleClaude(t, string(day)).reply("Ready. <!-- attn:state=idle -->")
+		w.bootTerminalClaude(t, string(day)).reply("Ready. <!-- attn:state=idle -->")
 		if read := inboxContents(readInbox(t, cli, string(day), 0).Items); !strings.Contains(read, seed+" moved: note.added") {
 			t.Fatalf("the member's new day read %q, want the news it left unread about %s", read, seed)
 		}
@@ -797,7 +797,7 @@ func waitPullRequests(m protocol.GardenSeedsChangedMessage, seed string, want fu
 
 func TestWaitingSeedsListWithTheirPullRequestWatchesAndTheGardenFollowsTheWatch(t *testing.T) {
 	gh := serveWatchedPullRequest(t, watchedPullRequestGitHub{state: "OPEN", mergeStateStatus: "BLOCKED"})
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		setSetting(t, app, "garden.tender_resume", "off")
 		watcher := w.Spawn(app, fakeagent.Claude, w.Path("watcher"))
@@ -953,7 +953,7 @@ func retriedResumeDeliversTheOriginalMail(t *testing.T, w *world, driver *driver
 
 func TestATenderResumeWhoseInspectionFailsRetriesAndDeliversTheOriginalMail(t *testing.T) {
 	t.Run("retries_after_inspection_failure", func(t *testing.T) {
-		inBubbleWithAgents(t, func(t *testing.T, w *world) {
+		inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 			app, cli := w.App(), w.Client()
 			driver, delegated := pluginTender(t, w, map[string]bool{"resume": true, "resume_availability": true, "initial_prompt": true, "state_reporting": true})
 			storage := serveResumeStorage(t, driver)
@@ -979,7 +979,7 @@ func TestATenderResumeWhoseInspectionFailsRetriesAndDeliversTheOriginalMail(t *t
 		})
 	})
 	t.Run("gone_conversation_blocked", func(t *testing.T) {
-		inBubbleWithAgents(t, func(t *testing.T, w *world) {
+		inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 			app, cli := w.App(), w.Client()
 			driver, delegated := pluginTender(t, w, map[string]bool{"resume": true, "resume_availability": true, "initial_prompt": true, "state_reporting": true})
 			storage := serveResumeStorage(t, driver)
@@ -1006,7 +1006,7 @@ func TestATenderResumeWhoseInspectionFailsRetriesAndDeliversTheOriginalMail(t *t
 		})
 	})
 	t.Run("answer_waits_for_retry", func(t *testing.T) {
-		inBubbleWithAgents(t, func(t *testing.T, w *world) {
+		inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 			app, cli := w.App(), w.Client()
 			setSetting(t, app, "asks_enabled", "true")
 			driver, delegated := pluginTender(t, w, map[string]bool{"resume": true, "initial_prompt": true, "state_reporting": true})
@@ -1049,7 +1049,7 @@ func TestATenderResumeWhoseInspectionFailsRetriesAndDeliversTheOriginalMail(t *t
 		})
 	})
 	t.Run("blocked_after_last_attempt", func(t *testing.T) {
-		inBubbleWithAgents(t, func(t *testing.T, w *world) {
+		inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 			app, cli := w.App(), w.Client()
 			driver, delegated := pluginTender(t, w, map[string]bool{"resume": true, "initial_prompt": true, "state_reporting": true})
 			waitingAndClosed(t, w, cli, delegated, nil)
@@ -1102,7 +1102,7 @@ func TestATenderResumeWhoseInspectionFailsRetriesAndDeliversTheOriginalMail(t *t
 }
 
 func TestAnAnswerResumesAWaitingTenderAtOnceAfterAnEarlierAnswerResumedIt(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		setSetting(t, app, "asks_enabled", "true")
 		driver, delegated := pluginTender(t, w, map[string]bool{"resume": true, "initial_prompt": true, "state_reporting": true})

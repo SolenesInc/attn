@@ -822,7 +822,7 @@ func TestRecentLocationsStayIsolatedPerProfile(t *testing.T) {
 }
 
 func TestFailClosedWSBypassesRefuseCrossProfileAccess(t *testing.T) {
-	inBubbleAnsweringHeadlessTasks(t, []fakeagent.Harness{fakeagent.Claude}, func(t *testing.T, w *world) {
+	inWorldAnsweringHeadlessTasks(t, []fakeagent.Harness{fakeagent.Claude}, func(t *testing.T, w *world) {
 		w.AnswerHeadlessTasks(func(task *fakeagent.HeadlessTask) {
 			task.Fail("API Error: 529 overloaded")
 		})
@@ -1098,7 +1098,7 @@ func TestFailClosedUnixSocketCommandsRefuseCrossProfileAccess(t *testing.T) {
 }
 
 func TestWorktreeGitOperationAndTaskBroadcastsStayWithinOwningProfile(t *testing.T) {
-	inBubbleAnsweringHeadlessTasks(t, []fakeagent.Harness{fakeagent.Claude}, func(t *testing.T, w *world) {
+	inWorldAnsweringHeadlessTasks(t, []fakeagent.Harness{fakeagent.Claude}, func(t *testing.T, w *world) {
 		w.AnswerHeadlessTasks(func(task *fakeagent.HeadlessTask) {
 			task.Fail("API Error: 529 overloaded")
 		})
@@ -1543,7 +1543,7 @@ func TestR1RegressionFailClosedSocketAndBroadcastIsolation(t *testing.T) {
 	})
 
 	t.Run("orphaned profile-owned task fails closed across profiles", func(t *testing.T) {
-		inBubbleAnsweringHeadlessTasks(t, []fakeagent.Harness{fakeagent.Claude}, func(t *testing.T, w *world) {
+		inWorldAnsweringHeadlessTasks(t, []fakeagent.Harness{fakeagent.Claude}, func(t *testing.T, w *world) {
 			w.AnswerHeadlessTasks(func(task *fakeagent.HeadlessTask) {
 				task.Fail("API Error: 529 overloaded")
 			})

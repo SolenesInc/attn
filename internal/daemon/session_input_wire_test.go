@@ -14,7 +14,7 @@ import (
 
 func TestAttnPressesEnterOnItsPasteOnlyAfterTheHarnessHadTimeToTakeIt(t *testing.T) {
 	daemon.UseShippedPasteGap(t)
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		recipient := w.typedAgent(t, app)
 		registerSessions(t, w, cli, "sender")
@@ -32,7 +32,7 @@ func TestAttnPressesEnterOnItsPasteOnlyAfterTheHarnessHadTimeToTakeIt(t *testing
 }
 
 func TestResendingAnAnnotationBatchNeverPressesEnterOnAnApprovalThatOpenedSince(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		setSetting(t, app, "auto_approve_enabled", "false")
 		session := w.Spawn(app, fakeagent.Claude, w.Path("shop"))
@@ -67,17 +67,17 @@ func TestResendingAnAnnotationBatchNeverPressesEnterOnAnApprovalThatOpenedSince(
 func TestAnAskUserQuestionHoldsAttnsRingUntilItIsAnswered(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
-		answer func(w *world, app *testworld.Peer, claude *bubbleClaude)
+		answer func(w *world, app *testworld.Peer, claude *terminalClaude)
 	}{
-		{"by a keypress", func(w *world, app *testworld.Peer, claude *bubbleClaude) {
+		{"by a keypress", func(w *world, app *testworld.Peer, claude *terminalClaude) {
 			app.Send(protocol.PtyInputMessage{Cmd: protocol.CmdPtyInput, ID: protocol.TerminalID(claude.self), Data: "1"})
 		}},
-		{"over the hook wire", func(*world, *testworld.Peer, *bubbleClaude) {}},
+		{"over the hook wire", func(*world, *testworld.Peer, *terminalClaude) {}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			inBubbleWithAgents(t, func(t *testing.T, w *world) {
+			inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 				app, cli := w.App(), w.Client()
-				claude := w.bubbleClaude(t, app, "shop")
+				claude := w.terminalClaude(t, app, "shop")
 				registerSessions(t, w, cli, "sender")
 				terminal := protocol.TerminalID(claude.self)
 				app.TypeLine(claude.id, "ask me which colour to use")
@@ -119,7 +119,7 @@ func TestAnAskUserQuestionHoldsAttnsRingUntilItIsAnswered(t *testing.T) {
 }
 
 func TestARingWaitsOutTheQuietWindowEvenAfterTheUserSubmitsTheirPrompt(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		agent := w.typedAgent(t, app)
 		registerSessions(t, w, cli, "sender")

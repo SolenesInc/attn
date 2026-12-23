@@ -12,7 +12,7 @@ import (
 func TestDriverSilenceExpiresAndReportsClearTheAlarm(t *testing.T) {
 	for _, report := range []string{"silent", "state", "only_if_unknown", "metadata"} {
 		t.Run(report, func(t *testing.T) {
-			inBubbleWithAgents(t, func(t *testing.T, w *world) {
+			inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 				app := w.App()
 				driver := connectDriver(t, w, "snipe-plugin", "snipe", map[string]bool{"state_reporting": true})
 				session, run := spawnDriven(w, app, driver, w.Path("shop"))
@@ -50,7 +50,7 @@ func TestDriverSilenceExpiresAndReportsClearTheAlarm(t *testing.T) {
 }
 
 func TestADriverRunIgnoresTerminalHeartbeatsAndSurvivesRecoveryWithoutItsPlugin(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		app := w.App()
 		driver := connectDriver(t, w, "snipe-plugin", "snipe", map[string]bool{"state_reporting": true})
 		session, run := spawnDriven(w, app, driver, w.Path("shop"))

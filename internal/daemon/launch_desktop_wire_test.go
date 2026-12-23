@@ -135,7 +135,7 @@ func TestReopenReturnsToItsNumberedDesktopEvenAfterItWasRemoved(t *testing.T) {
 }
 
 func TestANamedDesktopIsNeverRemovedUntilItsNameIsCleared(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		app := w.App()
 		profile := app.SelectedProfile()
 		left := viewProfile(t, w, profile).profile.CurrentDesktopID
@@ -188,11 +188,11 @@ func TestAFreshInstanceStartsCrewFoundAtFirstStartOnTheirOwnDesktopsWithoutALaun
 }
 
 func TestEphemeralOwnLaunchDesktopsReapWhenEmptyAndRecreateOnNextRun(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		profile := app.SelectedProfile()
 		homeDesktop := viewProfile(t, w, profile).profile.CurrentDesktopID
-		w.bubbleClaude(t, app, "anchor")
+		w.terminalClaude(t, app, "anchor")
 		dir := w.Path("nightly")
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatal(err)
@@ -227,7 +227,7 @@ func TestEphemeralOwnLaunchDesktopsReapWhenEmptyAndRecreateOnNextRun(t *testing.
 			t.Fatal(err)
 		}
 		firstSession := string(protocol.Deref(firstRun.SessionID))
-		w.bootBubbleClaude(t, firstSession)
+		w.bootTerminalClaude(t, firstSession)
 		firstDesktop, _ := viewProfile(t, w, profile).paneOf(t, firstSession)
 		if firstDesktop.Name != "Nightly check" || firstDesktop.ShortcutSlot != nil || !protocol.Deref(firstDesktop.Ephemeral) {
 			t.Fatalf("first run desktop = %+v", firstDesktop)
@@ -273,7 +273,7 @@ func TestEphemeralOwnLaunchDesktopsReapWhenEmptyAndRecreateOnNextRun(t *testing.
 			t.Fatal(err)
 		}
 		secondSession := string(protocol.Deref(secondRun.SessionID))
-		w.bootBubbleClaude(t, secondSession)
+		w.bootTerminalClaude(t, secondSession)
 		secondDesktop, _ := viewProfile(t, w, profile).paneOf(t, secondSession)
 		if secondDesktop.Name != "Nightly check" || secondDesktop.ShortcutSlot != nil || secondDesktop.ID == firstDesktop.ID || !protocol.Deref(secondDesktop.Ephemeral) {
 			t.Fatalf("recreated automation desktop = %+v (previous %s)", secondDesktop, firstDesktop.ID)
@@ -305,7 +305,7 @@ func TestEphemeralOwnLaunchDesktopsReapWhenEmptyAndRecreateOnNextRun(t *testing.
 			t.Fatal(err)
 		}
 		chiefSession1 := string(chiefStart1.SessionID)
-		w.bootBubbleClaude(t, chiefSession1)
+		w.bootTerminalClaude(t, chiefSession1)
 		chiefDesktop1, _ := viewProfile(t, w, profile).paneOf(t, chiefSession1)
 		if chiefDesktop1.Name != "Chief" || chiefDesktop1.ShortcutSlot != nil || !protocol.Deref(chiefDesktop1.Ephemeral) {
 			t.Fatalf("first chief desktop = %+v", chiefDesktop1)
@@ -326,7 +326,7 @@ func TestEphemeralOwnLaunchDesktopsReapWhenEmptyAndRecreateOnNextRun(t *testing.
 			t.Fatal(err)
 		}
 		chiefSession2 := string(chiefStart2.SessionID)
-		w.bootBubbleClaude(t, chiefSession2)
+		w.bootTerminalClaude(t, chiefSession2)
 		chiefDesktop2, _ := viewProfile(t, w, profile).paneOf(t, chiefSession2)
 		if chiefDesktop2.Name != "Chief" || chiefDesktop2.ShortcutSlot != nil || chiefDesktop2.ID == chiefDesktop1.ID || !protocol.Deref(chiefDesktop2.Ephemeral) {
 			t.Fatalf("recreated chief desktop = %+v (previous %s)", chiefDesktop2, chiefDesktop1.ID)
@@ -335,7 +335,7 @@ func TestEphemeralOwnLaunchDesktopsReapWhenEmptyAndRecreateOnNextRun(t *testing.
 }
 
 func TestADesktopAnItemStartsOnIsNeverRemovedWhileItDoes(t *testing.T) {
-	inCrewBubble(t, func(t *testing.T, w *world) {
+	inCrewWorld(t, func(t *testing.T, w *world) {
 		app := w.App()
 		profile := app.SelectedProfile()
 		tied := createDesktop(app, profile)

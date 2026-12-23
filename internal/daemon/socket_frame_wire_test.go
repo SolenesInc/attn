@@ -51,7 +51,7 @@ func (c socketWriteFailure) Write(p []byte) (int, error) {
 }
 
 func TestTheSynchronousClientReadsTheReplyAfterAWriteFailure(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		cli := client.NewWithDial(w.Socket, func() (net.Conn, error) {
 			conn, err := w.DialUnix()
 			return socketWriteFailure{conn}, err

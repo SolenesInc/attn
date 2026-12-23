@@ -121,7 +121,7 @@ func (m *watchedModule) report(app *testworld.Peer, desktop, tile string, runs b
 
 func TestModulesRunAShownProgramAtItsIntervalWhileATileShowsThemAndOnceMoreWhenTheyAreBack(t *testing.T) {
 	requireModuleChecker(t)
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		placeSessions(t, w, app, cli, "s1")
 		setSetting(t, app, "modules_enabled", "true")
@@ -164,7 +164,7 @@ func TestModulesRunAShownProgramAtItsIntervalWhileATileShowsThemAndOnceMoreWhenT
 
 func TestModulesRunAShownProgramForTheSidebarAndForAnyAppButNotForATitleBar(t *testing.T) {
 	requireModuleChecker(t)
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		first, second, cli := w.App(), w.App(), w.Client()
 		placeSessions(t, w, first, cli, "s1")
 		setSetting(t, first, "modules_enabled", "true")
@@ -197,7 +197,7 @@ func TestModulesRunAShownProgramForTheSidebarAndForAnyAppButNotForATitleBar(t *t
 
 func TestModulesRunNoShownProgramAfterTheHomeRestartsUntilAnAppShowsThem(t *testing.T) {
 	requireModuleChecker(t)
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		placeSessions(t, w, app, cli, "s1")
 		setSetting(t, app, "modules_enabled", "true")
@@ -217,7 +217,7 @@ func TestModulesRunNoShownProgramAfterTheHomeRestartsUntilAnAppShowsThem(t *test
 
 func TestModulesListAShownProgramAsWaitingWhileItIsDueAndStopItWhenItsLineChanges(t *testing.T) {
 	requireModuleChecker(t)
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		placeSessions(t, w, app, cli, "s1")
 		setSetting(t, app, "modules_enabled", "true")

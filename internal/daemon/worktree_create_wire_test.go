@@ -119,7 +119,7 @@ func TestAWorktreeBelongsToTheRepositoryItWasCreatedFrom(t *testing.T) {
 }
 
 func TestAVanishedWorktreeLeavesLiveQueriesAndItsPlaceCanBeReused(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		repo := newRepo(t, "shop")
 		vanished := createWorktree(t, app, repo, "feat-vanished")
