@@ -1,6 +1,7 @@
 package chatdef
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"path/filepath"
@@ -324,7 +325,7 @@ var Attnx = Definition{
 	Protocol:        AttnxServe,
 	Feature:         setting.AttnxChatEnabled,
 	Harness:         harness.Harness{ID: "attnx", DisplayName: "attnx", SkillDirs: agentsSkills},
-	Executable:      harness.Executable{Default: "attnx", Env: "ATTN_ATTNX_CHAT_EXECUTABLE"},
+	Executable:      harness.Executable{Default: "attnx", Env: "ATTN_ATTNX_CHAT_EXECUTABLE", Own: "attnx"},
 	HTTPTools:       true,
 	MapAtLaunch:     true,
 	ApprovedPrefix:  "mcp__attn__",
@@ -352,6 +353,10 @@ func Of(id harness.ID) (Definition, bool) {
 }
 
 func (def Definition) ID() harness.ID { return def.Harness.ID }
+
+func (def Definition) ProviderID() string {
+	return cmp.Or(def.Harness.Provider.ID, string(def.ID()))
+}
 
 func (def Definition) PermissionModes() []protocol.ChatPermissionMode {
 	return slices.DeleteFunc(slices.Clone(permissionModes), func(m protocol.ChatPermissionMode) bool {

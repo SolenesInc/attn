@@ -17,7 +17,7 @@ harness's logo.
 - `chat-on-claude`: run Claude Code in an attn chat tile (behind `chat_agents_enabled`), with per-chat model and effort switching, idle shutdown and resume, and attn's tools.
 - `chat-on-codex`: run Codex in an attn chat tile behind `chat_agents_enabled`, keeping each conversation exclusive to either a chat tile or a terminal tile.
 - `acp-agents`: run built-in `agy`, `opencode`, and `pi` chats behind `chat_agents_enabled`, with per-chat model switching and attn's launch instructions.
-- `chat-on-attnx`: run attnx in an attn chat tile behind `chat_agents_enabled` and `attnx_chat_enabled`, on a sign-in with ChatGPT, the OpenAI key in `attnx.openai_key` or the Anthropic key in `attnx.anthropic_key`.
+- `chat-on-attnx`: run attnx in an attn chat tile behind `chat_agents_enabled` and `attnx_chat_enabled`, on the release that attn downloads and keeps current, and on a sign-in with ChatGPT, the OpenAI key in `attnx.openai_key` or the Anthropic key in `attnx.anthropic_key`.
 - `opencode-terminal`: run OpenCode in a terminal tile (on by default via `opencode_terminal_enabled`) with per-profile state, approvals, session delivery, and attn's tools.
 - `chat-tile`: render a chat session's live timeline with keyboard navigation, foldable work rows, status strip, and token usage.
 - `chat-talk`: send, steer, stop, and continue chat runs from the tile's composer, and pick the chat's harness, model, and effort.

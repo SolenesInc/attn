@@ -1085,6 +1085,7 @@ fn a_harness_attn_does_not_download_says_how_to_install_it_on_its_row() {
 
 fn downloaded(agent: &str, status: &str) -> ChatProvider {
     ChatProvider {
+        version: Some("1.0.0".into()),
         update: Some("2.0.0".into()),
         can_remove: Some(true),
         ..account(agent, status, Some("me@example.com"))
@@ -1102,6 +1103,10 @@ fn a_program_attn_downloaded_offers_update_and_remove_and_a_refused_remove_says_
         ],
     );
     let mut world = with_claude(daemon, &stored, downloaded("claude", "ready"));
+    assert_eq!(
+        named(&world, &format!("{CLAUDE}.status")).as_deref(),
+        Some("me@example.com · 1.0.0")
+    );
     assert_eq!(
         named(&world, &format!("{CLAUDE}.update")).as_deref(),
         Some("Update to 2.0.0")
@@ -1187,6 +1192,7 @@ fn an_agent_attn_downloaded_that_does_not_start_still_offers_update_and_remove()
         ChatProvider {
             message: Some("Claude did not start".into()),
             can_sign_out: None,
+            version: None,
             ..downloaded("claude", "unavailable")
         },
     );

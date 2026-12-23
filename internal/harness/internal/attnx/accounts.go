@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"strings"
 
@@ -48,6 +47,15 @@ func (h *Harness) account(ctx context.Context, refresh bool) (account, error) {
 	return a, nil
 }
 
+func (h *Harness) version(ctx context.Context) (string, error) {
+	executable, err := h.executable()
+	if err != nil {
+		return "", err
+	}
+	out, err := h.host.RunBinary(ctx, executable, "--version")
+	return strings.TrimPrefix(strings.TrimSpace(string(out)), "attnx "), err
+}
+
 func (h *Harness) Provider(ctx context.Context, refresh bool) (protocol.ChatProvider, error) {
 	if err := h.Off(); err != nil {
 		return protocol.ChatProvider{}, err
@@ -55,7 +63,20 @@ func (h *Harness) Provider(ctx context.Context, refresh bool) (protocol.ChatProv
 	p := protocol.ChatProvider{ID: h.ProviderID(), Name: h.def.Harness.DisplayName, Kind: string(h.def.ID()), SignIn: []string{}}
 	if health := h.Harness.Health(ctx); health.Installation == harness.Missing {
 		p.Status, p.Message = protocol.ChatProviderStatusNotInstalled, &health.Reason
+		p.CanInstall = protocol.Ptr(true)
+		if version, ok := h.program.Downloadable(ctx); ok {
+			p.Version = &version
+		}
 		return p, nil
+	}
+	if version, err := h.version(ctx); err == nil {
+		p.Version = &version
+	}
+	if h.program.Downloaded() {
+		p.CanRemove = protocol.Ptr(true)
+		if newer := h.program.Newer(ctx); newer != "" {
+			p.Update = &newer
+		}
 	}
 	a, err := h.account(ctx, refresh)
 	if err != nil {
@@ -128,11 +149,3 @@ func (h *Harness) SignInAnswer(ctx context.Context, flow string, answer harness.
 		return chat.Account{Status: protocol.ChatProviderStatusSignedOut}, nil
 	})
 }
-
-var errNoDownload = errors.New("attn downloads no attnx yet: set attnx_chat_executable to a build of SolenesInc/attnx")
-
-func (h *Harness) Install(context.Context, bool) (protocol.ChatInstallResult, error) {
-	return protocol.ChatInstallResult{}, cmp.Or(h.Off(), errNoDownload)
-}
-
-func (h *Harness) Remove(context.Context) error { return cmp.Or(h.Off(), errNoDownload) }

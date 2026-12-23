@@ -19,6 +19,9 @@ type Harness struct {
 	def  chatdef.Definition
 	host harness.Host
 
+	program  *chat.Program
+	releases releases
+
 	mu    sync.Mutex
 	known *account
 }
@@ -26,6 +29,7 @@ type Harness struct {
 func New(def chatdef.Definition, _ harness.Adapter, host harness.Host, deps chat.Deps) harness.ChatAdapter {
 	h := &Harness{def: def, host: host}
 	h.Harness = chat.New(def, host, deps, h.mapper)
+	h.program = chat.NewProgram(def, host, h.releases.newest)
 	return h
 }
 

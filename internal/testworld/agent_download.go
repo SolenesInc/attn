@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"sync"
 	"testing"
 )
@@ -86,6 +87,77 @@ func (w *World) ServeNPM(program string) (args string) {
 		w.T.Fatal(err)
 	}
 	return args
+}
+
+const attnxReleaseEnv = "ATTN_ATTNX_LATEST_RELEASE"
+
+// noAttnxRelease refuses the connection, so no world asks GitHub for attnx.
+const noAttnxRelease = "http://127.0.0.1:1/attnx.json"
+
+// AttnxReleases fakes the releases of attnx on GitHub, whose programs run the world's fake attnx.
+type AttnxReleases struct {
+	t        testing.TB
+	program  string
+	address  string
+	requests chan string
+
+	mu       sync.Mutex
+	manifest []byte
+	archives map[string][]byte
+}
+
+// ServeAttnxReleases has the daemon the world starts next find version as the newest release of attnx.
+func (w *World) ServeAttnxReleases(version string) *AttnxReleases {
+	w.T.Helper()
+	r := &AttnxReleases{t: w.T, program: filepath.Join(w.Dir, "bin", "attnx"), requests: make(chan string, 16), archives: map[string][]byte{}}
+	server := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, req *http.Request) {
+		r.mu.Lock()
+		body, isArchive := r.archives[req.URL.Path]
+		if !isArchive {
+			body = r.manifest
+		}
+		r.mu.Unlock()
+		if _, err := rw.Write(body); err == nil && isArchive {
+			r.requests <- strings.TrimSuffix(strings.TrimPrefix(req.URL.Path, "/"), ".tar.gz")
+		}
+	}))
+	w.T.Cleanup(server.Close)
+	r.address = server.URL
+	w.T.Setenv(attnxReleaseEnv, server.URL+"/attnx.json")
+	r.Publish(version, 1)
+	return r
+}
+
+// Publish makes version the newest release, whose attnx speaks protocol.
+func (r *AttnxReleases) Publish(version string, protocol int) {
+	r.t.Helper()
+	archive := agentArchive(r.t, "attnx", "#!/bin/sh\nif [ \"$1\" = --version ]; then echo 'attnx "+version+"'; exit; fi\nexec '"+r.program+"' \"$@\"\n")
+	sum := sha256.Sum256(archive)
+	path := "/" + version + ".tar.gz"
+	manifest, err := json.Marshal(map[string]any{
+		"version": version, "protocol": protocol,
+		"archives": map[string]any{agentPlatform(): map[string]string{"url": r.address + path, "digest": "sha256:" + hex.EncodeToString(sum[:])}},
+	})
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.manifest, r.archives[path] = manifest, archive
+}
+
+// Corrupt has the archive of version no longer match its digest.
+func (r *AttnxReleases) Corrupt(version string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	path := "/" + version + ".tar.gz"
+	r.archives[path] = append([]byte("not "), r.archives[path]...)
+}
+
+// AwaitDownload waits until attn has downloaded an archive once more, and answers its version.
+func (r *AttnxReleases) AwaitDownload() string {
+	r.t.Helper()
+	return <-r.requests
 }
 
 // LeaveOutAgent starts the daemon on a machine that has no agent where env names it.

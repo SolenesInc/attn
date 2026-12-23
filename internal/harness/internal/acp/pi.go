@@ -39,7 +39,7 @@ func (h *Harness) withPiExtension(env []string, attn harness.AgentTools, instruc
 	}
 	return launchenv.MergeEnvironment(env, []string{
 		piACPCommandEnv + "=" + filepath.Join(h.host.DataDir(), piLauncher),
-		piCommandEnv + "=" + cmp.Or(envValue(env, piACPCommandEnv), h.def.PiCommand),
+		piCommandEnv + "=" + cmp.Or(launchenv.Lookup(env, piACPCommandEnv), h.def.PiCommand),
 		piLaunchEnv + "=" + string(launch),
 	}), nil
 }

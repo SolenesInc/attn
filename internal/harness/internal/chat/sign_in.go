@@ -1,7 +1,6 @@
 package chat
 
 import (
-	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -22,9 +21,7 @@ type Account struct {
 	Label  string
 }
 
-func (h *Harness) ProviderID() string {
-	return cmp.Or(h.def.Harness.Provider.ID, string(h.def.ID()))
-}
+func (h *Harness) ProviderID() string { return h.def.ProviderID() }
 
 func (h *Harness) SignInWith(command ...string) (protocol.ChatSignIn, error) {
 	return h.inTerminal(signInFlow, command)

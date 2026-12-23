@@ -12,8 +12,8 @@ type Harness struct {
 	host     harness.Host
 	terminal harness.Adapter
 
+	program  *chat.Program
 	accounts accounts
-	installs installs
 }
 
 func New(def chatdef.Definition, terminal harness.Adapter, host harness.Host, deps chat.Deps) harness.ChatAdapter {
@@ -23,6 +23,7 @@ func New(def chatdef.Definition, terminal harness.Adapter, host harness.Host, de
 func newHarness(def chatdef.Definition, terminal harness.Adapter, host harness.Host, deps chat.Deps) *Harness {
 	h := &Harness{def: def, host: host, terminal: terminal}
 	h.Harness = chat.New(def, host, deps, h.mapper)
+	h.program = chat.NewProgram(def, host, h.pinned)
 	return h
 }
 

@@ -61,9 +61,9 @@ var (
 		Since:   "2026-12-08",
 		Search:  "chat acp sdk harness agent courier",
 	})
-	AttnxChatEnabled = feature("attnx_chat_enabled", "Run attnx, attn's own coding agent, in attn chats: true or false. Needs chat_agents_enabled, a build of SolenesInc/attnx on the PATH or in attnx_chat_executable, because attn does not install attnx yet, and a sign-in with ChatGPT in Settings → Chat, or a key in attnx.openai_key or attnx.anthropic_key. Experimental and in progress; off by default.", Info{
+	AttnxChatEnabled = feature("attnx_chat_enabled", "Run attnx, attn's own coding agent, in attn chats: true or false. Needs chat_agents_enabled, attnx on the machine, which attn downloads in Settings → Chat and then keeps at the newest release, and a sign-in with ChatGPT there, or a key in attnx.openai_key or attnx.anthropic_key. Experimental and in progress; off by default.", Info{
 		Name:    "attnx chats",
-		Summary: "Run attnx, attn's own coding agent, in attn chats on your ChatGPT plan, or on your own API key of OpenAI or Anthropic. attnx keeps each step of a chat on disk, so a chat goes on after a crash without doing a step twice. Needs Chat agents, a build of attnx, which attn does not install yet, and a sign-in with ChatGPT in Settings → Chat, or a key in attnx.openai_key or attnx.anthropic_key.",
+		Summary: "Run attnx, attn's own coding agent, in attn chats on your ChatGPT plan, or on your own API key of OpenAI or Anthropic. attnx keeps each step of a chat on disk, so a chat goes on after a crash without doing a step twice. Needs Chat agents, attnx, which attn downloads in Settings → Chat and then keeps at the newest release, and a sign-in with ChatGPT there, or a key in attnx.openai_key or attnx.anthropic_key.",
 		Group:   Agents,
 		Applies: Now,
 		Stage:   Experimental,

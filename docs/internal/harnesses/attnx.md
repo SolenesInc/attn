@@ -7,11 +7,21 @@ claims: [Harness behavior](../harnesses.md).
 ## Chat
 
 Runs `attnx serve --stdio --session <file>`, one JSON object on each line of
-stdin and stdout, protocol 1. attn never downloads it: set
-`attnx_chat_executable` to a build of the repository. Live turn measured: no.
+stdin and stdout, protocol 1. Live turn measured: no.
 The claims below were checked with the release build of the named commit
 against scripted services of OpenAI and Anthropic on 2026-12-22 and 23.
 
+- **The program:** `attnx_chat_executable` or `ATTN_ATTNX_CHAT_EXECUTABLE`, else
+  `attnx` on the `PATH`, else the one that attn downloaded. attn downloads the
+  latest release of SolenesInc/attnx, which that repository's CI publishes with
+  `attnx.json`: the version, the protocol, and the address and digest of each
+  archive. attn pins no version. While chats run the downloaded one, attn looks
+  for another latest release when the daemon starts and every six hours, and
+  puts it in place. An open chat keeps the attnx that it runs until that one
+  ends. attn follows the latest release down too, so marking a bad release as a
+  pre-release on GitHub takes it back. It passes over a release that speaks
+  another protocol. `ATTN_ATTNX_LATEST_RELEASE` names another address for
+  `attnx.json`.
 - **The session file:** `chats/<session>/<agent session>.db` in the data
   folder, a SQLite database that attnx locks while it runs. attnx commits each
   step to it before it says so, except the text that still streams

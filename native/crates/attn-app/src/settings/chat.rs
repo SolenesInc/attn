@@ -348,6 +348,11 @@ fn status(state: &State, harness: &Harness) -> (String, Vec<(String, Look, &'sta
             accounts::sign_out as Run,
         ));
     }
+    let kept_by_attn = (listed.version.as_deref()).filter(|_| listed.can_remove == Some(true));
+    let said = match kept_by_attn {
+        Some(version) => format!("{said} · {version}"),
+        None => said,
+    };
     (
         accounts.failure(harness).map_or(said, str::to_owned),
         actions,

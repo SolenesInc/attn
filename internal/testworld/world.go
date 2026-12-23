@@ -134,6 +134,7 @@ func prepareIn(t testing.TB, dir, wrapper string, setup stackSetup) *World {
 		codenav.SearchPathEnv + "=",
 		config.TestKeychainEnv + "=" + config.NoKeychain,
 		machinevitals.EnvVitals + "=" + calmMachine(),
+		attnxReleaseEnv + "=" + noAttnxRelease,
 	}
 	if w.kit != nil {
 		w.Vars = append(w.Vars, w.kit.Env()...)

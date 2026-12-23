@@ -26,14 +26,14 @@ func (h *Harness) Provider(ctx context.Context, refresh bool) (protocol.ChatProv
 	p := protocol.ChatProvider{ID: h.ProviderID(), Name: h.def.Harness.DisplayName, Kind: string(h.def.ID()), SignIn: []string{}}
 	if health := h.Health(ctx); health.Installation == harness.Missing {
 		p.Status, p.Message = protocol.ChatProviderStatusNotInstalled, optional(health.Reason)
-		if version, ok := h.downloadable(); ok {
+		if version, ok := h.program.Downloadable(ctx); ok {
 			p.CanInstall, p.Version = protocol.Ptr(true), optional(version)
 		}
 		return p, nil
 	}
-	if h.downloaded() {
+	if h.program.Downloaded() {
 		p.CanRemove = protocol.Ptr(true)
-		p.Update = optional(h.update())
+		p.Update = optional(h.program.Newer(ctx))
 	}
 	said, err := h.said(ctx, refresh)
 	if err != nil {
