@@ -281,7 +281,8 @@ fn ended_unanswered(chat: &Chat) -> bool {
     idle(chat)
         && chat
             .rows()
-            .next_back()
+            .rev()
+            .find(|row| row.kind() != Some(RowKind::Card))
             .is_some_and(|row| row.kind() == Some(RowKind::End))
 }
 

@@ -161,7 +161,7 @@ fn start(home: &Home, cards: Value) -> World {
         "wire-client/s-ledger",
         1,
         true,
-        &json!([{"_tag": "timeline", "timeline": {"conversation": "c1", "rows": cards, "state": {}}}]),
+        &json!([{"_tag": "timeline", "timeline": {"conversation": "c1", "rows": cards, "state": {"status": "idle"}}}]),
     );
     world.settle_until("the bot's page draws", |world| has(world, "tab.routines"));
     world
@@ -868,6 +868,22 @@ fn a_question_between_routine_cards_answers_with_one_press_and_leaves_them_their
     assert_eq!(offers(&world, 1), ["Revert", "Open routine"]);
     click(&mut world, "run.open");
     shows_the_run_beside_the_bot_chat(&mut world);
+}
+
+#[test]
+fn a_failed_message_goes_out_on_continue_also_after_a_card_came_below_it() {
+    let home = Home::default();
+    home.save(morning());
+    let said = json!({"_tag": "user", "id": "u1", "entry": 1, "author": {"id": "ana", "name": "Ana"},
+        "text": "Which receipts came in?"});
+    let failed = json!({"_tag": "end", "id": "end/u1", "entry": 2, "outcome": "failed", "at": 1794475860000_i64,
+        "message": "attn could not start the agent"});
+    let made = change(3, "made", 1, "Made the routine Morning check-in");
+    let mut world = start(&home, json!([said, failed, made]));
+    world.settle_until("the card draws", |world| !offers(world, 3).is_empty());
+
+    click(&mut world, "tile.p-bot.chat.continue");
+    assert_eq!(world.daemon.sent_of("chat_continue").len(), 1);
 }
 
 #[test]
