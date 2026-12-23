@@ -1,3 +1,4 @@
+mod address;
 pub mod chrome;
 mod downloads;
 pub mod engine;
@@ -32,6 +33,7 @@ use attn_protocol::{
 use rune::{TextEdit, Tx};
 use serde_json::{Map, Value};
 
+pub use address::{Entered, entered};
 pub use downloads::{Download, DownloadState};
 pub use host::{
     Alert, AlertKind, BrowserHost, Chromium, Control, Followed, Heard, History, OpenTabs, PageEdit,
@@ -2656,10 +2658,9 @@ pub(crate) fn go_to_address(state: &mut State, page: &TileKey, tx: &mut Tx) {
     if typed.is_empty() {
         return;
     }
-    let normalized = normalize_address(&typed);
-    let url = match validate_web_url(&normalized) {
-        Ok(url) => url,
-        Err(why) => {
+    let url = match entered(&typed) {
+        Entered::Open(url) | Entered::Search(url) => url,
+        Entered::Refused(why) => {
             let notice = format!("Could not open {typed}: {why}");
             state.window.notify(notice, tx);
             return;
@@ -2976,53 +2977,6 @@ pub(crate) fn open_step_behind(page: &TileKey, step: Step) {
 
 pub(crate) fn reload(page: &TileKey) {
     host::with_host(|h| h.reload(&PageId::Tile(page.clone())));
-}
-
-pub fn normalize_address(typed: &str) -> String {
-    let typed = typed.trim();
-    if has_scheme(typed) {
-        return typed.to_owned();
-    }
-    let host_end = typed.find(['/', '?', '#']).unwrap_or(typed.len());
-    let host = &typed[..host_end];
-    let name = match host.strip_prefix('[') {
-        Some(rest) => rest.split_once(']').map_or(host, |(inside, _)| inside),
-        None => host.rsplit_once(':').map_or(host, |(name, port)| {
-            if port.chars().all(|c| c.is_ascii_digit()) {
-                name
-            } else {
-                host
-            }
-        }),
-    };
-    let local = name.eq_ignore_ascii_case("localhost") || name == "::1" || is_loopback_v4(name);
-    format!("{}://{typed}", if local { "http" } else { "https" })
-}
-
-fn has_scheme(typed: &str) -> bool {
-    let Some((scheme, rest)) = typed.split_once(':') else {
-        return false;
-    };
-    let mut chars = scheme.chars();
-    let valid_scheme = chars.next().is_some_and(|c| c.is_ascii_alphabetic())
-        && chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '.' | '-'));
-    if !valid_scheme {
-        return false;
-    }
-    if rest.starts_with("//") {
-        return true;
-    }
-    let port_part = rest.split(['/', '?', '#']).next().unwrap_or("");
-    !port_part.is_empty() && !port_part.chars().all(|c| c.is_ascii_digit())
-}
-
-fn is_loopback_v4(name: &str) -> bool {
-    let parts: Vec<&str> = name.split('.').collect();
-    parts.len() == 4
-        && parts[0] == "127"
-        && parts[1..]
-            .iter()
-            .all(|p| (1..=3).contains(&p.len()) && p.chars().all(|c| c.is_ascii_digit()))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

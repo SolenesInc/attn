@@ -7,8 +7,8 @@ use std::time::Duration;
 use attn_app::browser::chrome::SiteCookies;
 use attn_app::browser::{
     self, Alert, AlertKind, BrowserHost, Capture, Control, Devices, Download, DownloadState,
-    Followed, Heard, History, LinkOpens, OpenTabs, PageId, PickLayer, Placement, Question, Step,
-    Tab, Wish,
+    Entered, Followed, Heard, History, LinkOpens, OpenTabs, PageId, PickLayer, Placement, Question,
+    Step, Tab, Wish,
 };
 use attn_app::{Action, Binding, Keymap, Zoom};
 use attn_client::TileKey;
@@ -3705,6 +3705,111 @@ fn step_tab_ignores_home_and_popped_out_tiles_in_the_main_window_and_steps_a_non
     rest(&mut world);
 }
 
+/// Types over the address field's text and presses Enter.
+fn enter_address(world: &mut World, typed: &str) {
+    world.gesture(|app| app.click(Target::key(address_key())));
+    world.gesture(|app| app.press("mod+a"));
+    world.gesture(|app| app.type_text(typed));
+    key(world, Key::Enter, Mods::default());
+}
+
+fn google(words: &str) -> Entered {
+    Entered::Search(format!("https://www.google.com/search?q={words}"))
+}
+
+#[test]
+fn enter_in_the_address_field_opens_an_address_and_searches_for_anything_else() {
+    let (mut world, engine) = start(START);
+    engine.take();
+    for (typed, goes) in [
+        ("bliss.co", "https://bliss.co"),
+        (
+            "capital of peru & chile",
+            "https://www.google.com/search?q=capital%20of%20peru%20%26%20chile",
+        ),
+    ] {
+        enter_address(&mut world, typed);
+        let gone = (engine.take().into_iter())
+            .filter(|asked| matches!(asked, Asked::Navigate(_)))
+            .collect::<Vec<_>>();
+        assert_eq!(gone, [Asked::Navigate(goes.into())], "{typed}");
+        assert_eq!(address(&world), goes);
+    }
+
+    for (typed, url) in [
+        ("https://bliss.co/a?b=c#d", "https://bliss.co/a?b=c#d"),
+        ("HTTP://bliss.co", "http://bliss.co"),
+        ("http:foo", "http://foo"),
+        ("  bliss.co  ", "https://bliss.co"),
+        ("bliss.co.", "https://bliss.co."),
+        ("bliss.co/docs", "https://bliss.co/docs"),
+        ("bliss.co?q=1", "https://bliss.co?q=1"),
+        ("bliss.co:8443", "https://bliss.co:8443"),
+        ("münchen.de", "https://münchen.de"),
+        ("github.io", "https://github.io"),
+        ("bbc.co.uk", "https://bbc.co.uk"),
+        ("readme.md", "https://readme.md"),
+        (
+            "en.wikipedia.org/wiki/Jim Beam",
+            "https://en.wikipedia.org/wiki/Jim%20Beam",
+        ),
+        ("http://foo/bar baz", "http://foo/bar%20baz"),
+        ("user:pass@foo.com", "https://user:pass@foo.com"),
+        ("localhost", "http://localhost"),
+        ("localhost:3000", "http://localhost:3000"),
+        ("app.localhost:3000/x", "http://app.localhost:3000/x"),
+        ("127.0.0.1", "http://127.0.0.1"),
+        ("192.168.1.1", "http://192.168.1.1"),
+        ("10.0.0.1:8080/admin", "http://10.0.0.1:8080/admin"),
+        ("[2001:db8::1]:3000", "http://[2001:db8::1]:3000"),
+        ("foo:81", "http://foo:81"),
+        ("foo/", "http://foo/"),
+        ("foo/bar/", "http://foo/bar/"),
+        ("foo/path?query", "http://foo/path?query"),
+        ("printer.local", "http://printer.local"),
+        ("foo.test", "http://foo.test"),
+    ] {
+        assert_eq!(
+            browser::entered(typed),
+            Entered::Open(url.into()),
+            "{typed}"
+        );
+    }
+    for (typed, words) in [
+        ("weather", "weather"),
+        ("test", "test"),
+        ("node.js", "node.js"),
+        ("browser.tabs.closeButtons", "browser.tabs.closeButtons"),
+        ("and/or", "and%2For"),
+        ("foo/bar baz", "foo%2Fbar%20baz"),
+        ("what is bliss.co", "what%20is%20bliss.co"),
+        ("bliss.co pricing", "bliss.co%20pricing"),
+        ("see https://bliss.co/a", "see%20https%3A%2F%2Fbliss.co%2Fa"),
+        (
+            "https://bliss.co is down",
+            "https%3A%2F%2Fbliss.co%20is%20down",
+        ),
+        ("site:bliss.co", "site%3Abliss.co"),
+        ("note: buy milk", "note%3A%20buy%20milk"),
+        ("data: what is it", "data%3A%20what%20is%20it"),
+        ("erika@bliss.co", "erika%40bliss.co"),
+        ("bliss.co:abc", "bliss.co%3Aabc"),
+        ("bliss.co:123456", "bliss.co%3A123456"),
+        ("co.uk", "co.uk"),
+        (".example", ".example"),
+        ("foo.invalid", "foo.invalid"),
+        ("c++", "c%2B%2B"),
+        ("3.14", "3.14"),
+        ("1.2/45", "1.2%2F45"),
+        ("10:30", "10%3A30"),
+        ("192.168.0.256", "192.168.0.256"),
+        ("l'été à Paris", "l%27%C3%A9t%C3%A9%20%C3%A0%20Paris"),
+        ("?bliss.co", "bliss.co"),
+    ] {
+        assert_eq!(browser::entered(typed), google(words), "{typed}");
+    }
+}
+
 #[test]
 fn go_to_address_refuses_non_web_schemes_and_hostless_urls_with_a_notice() {
     let (mut world, engine) = start(START);
@@ -3721,10 +3826,7 @@ fn go_to_address_refuses_non_web_schemes_and_hostless_urls_with_a_notice() {
         ),
         ("https://", "url host is required"),
     ] {
-        world.gesture(|app| app.click(Target::key(format!("tile.{TILE}.address.{DESKTOP}"))));
-        world.gesture(|app| app.press("mod+a"));
-        world.gesture(|app| app.type_text(typed));
-        key(&mut world, Key::Enter, Mods::default());
+        enter_address(&mut world, typed);
 
         assert!(
             !engine
