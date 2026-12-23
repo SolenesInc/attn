@@ -40,7 +40,12 @@ func spentBy(entries []chatlog.Entry) []sessioncost.Observation {
 		model, paid := models[end.Harness], paidBy[end.Harness]
 		var usage sessioncost.Usage
 		if u := end.Usage; u != nil {
-			usage = sessioncost.Usage{InputTokens: u.Input, OutputTokens: u.Output, CacheReadInputTokens: u.CachedRead, UnclassifiedCacheWriteTokens: u.CachedWrite}
+			usage = sessioncost.Usage{InputTokens: u.Input, OutputTokens: u.Output, CacheReadInputTokens: u.CachedRead}
+			if end.Cost == nil {
+				usage.CacheWrite5mInputTokens = u.CachedWrite
+			} else {
+				usage.UnclassifiedCacheWriteTokens = u.CachedWrite
+			}
 		}
 		counted := paid
 		if c := end.Cost; c != nil && c.Currency == "USD" {

@@ -230,7 +230,7 @@ func (m *Monitor) replaceCostSource(sourceID string, root bool, observations []s
 		if ledger == nil {
 			ledger = make(sessioncost.Ledger)
 		}
-		key := sessioncost.RequestLedgerKey(observation.Model, observation.Purpose, observation.Usage)
+		key := sessioncost.NewLedgerKey(observation.Model, observation.Purpose)
 		key.FastMode = observation.FastMode
 		ledger[key] = ledger[key].Add(observation.Usage)
 	}

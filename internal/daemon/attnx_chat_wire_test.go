@@ -1,6 +1,7 @@
 package daemon_test
 
 import (
+	"math"
 	"slices"
 	"strings"
 	"testing"
@@ -485,5 +486,14 @@ func TestEachModelCallOfAnAttnxRunIsRecordedOnceWithNoTextWhileAnalyticsIsOn(t *
 	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("the outbox holds %q, want %q", got, want)
+	}
+}
+
+func TestALongRunOfAnAttnxChatCostsWhatItsManyCallsCostAndNotTheLongContextPriceOfOneCall(t *testing.T) {
+	_, app, session := attnxChat(t)
+	sendToChat(t, app, session, "words-1", "long")
+	usage := awaitUsageTokens(app, session, fakeagent.AttnxLongRunTokens)
+	if math.Abs(protocol.Deref(usage.CostUsd)-fakeagent.AttnxLongRunCost) > 1e-9 || usage.HasUnpricedUsage {
+		t.Fatalf("after a run of many calls the chat's usage costs %v and has unpriced usage: %v; want it to cost %v in all", protocol.Deref(usage.CostUsd), usage.HasUnpricedUsage, fakeagent.AttnxLongRunCost)
 	}
 }

@@ -163,6 +163,13 @@ const (
 // AttnxTooShort is why the fake attnx does not compact a session in which the model has said nothing.
 const AttnxTooShort = "The conversation is too short to be compacted."
 
+// A run on "long" words makes many model calls. Together they spend AttnxLongRunTokens, which cost AttnxLongRunCost on
+// GPT-6.1 Terra, though no call reads as much as OpenAI's long-context price starts at.
+const (
+	AttnxLongRunTokens = 305_000
+	AttnxLongRunCost   = 0.215
+)
+
 type attnxAgent struct {
 	control *rpcPeer
 	path    string
@@ -171,6 +178,7 @@ type attnxAgent struct {
 	out      *json.Encoder
 	setup    attnxSetup
 	kept     attnxSession
+	long     bool
 	stopping chan struct{}
 	asking   map[string]chan string
 	unplaced bool
@@ -655,8 +663,12 @@ func (a *attnxAgent) end(how string, unheard ...attnxMessage) {
 }
 
 func (a *attnxAgent) commitEnd(how string) {
-	usage := map[string]any{"input": 10, "output": 5, "cacheRead": 0, "cacheWrite": 0, "reasoning": 0}
-	item := map[string]any{"kind": "end", "end": how, "rounds": 0, "milliseconds": 8, "usage": usage, "context": usage}
+	context := map[string]any{"input": 10, "output": 5, "cacheRead": 0, "cacheWrite": 0, "reasoning": 0}
+	usage := context
+	if a.long {
+		a.long, usage = false, map[string]any{"input": 200_000, "output": 1_000, "cacheRead": 100_000, "cacheWrite": 4_000, "reasoning": 0}
+	}
+	item := map[string]any{"kind": "end", "end": how, "rounds": 0, "milliseconds": 8, "usage": usage, "context": context}
 	switch how {
 	case attnxFailed:
 		item["detail"] = "The model failed."
@@ -909,6 +921,11 @@ func (a *attnxAgent) answer(words string, stopping chan struct{}) string {
 		a.speaks(result.Text)
 	case "model":
 		a.speaks(a.runsOn())
+	case "long":
+		a.mu.Lock()
+		a.long = true
+		a.mu.Unlock()
+		a.speaks("done, after many calls")
 	case "say":
 		text, err := strconv.Unquote(arg)
 		if err != nil {
