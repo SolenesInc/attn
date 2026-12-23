@@ -10,20 +10,17 @@ import (
 	"os/exec"
 	"path/filepath"
 	"syscall"
+	"time"
 
 	"github.com/victorarias/attn/internal/fakeagent"
 )
 
 // accountAnswersCommand records the account the pinned CLI answers initialize with, signed in through claude.ai and
-// with no sign-in, into the fake claude's journals/claude.accounts.json. The claude.ai sign-in is the test account's
-// token in the files claude auth login writes, with fakeagent.ClaudeAccount as its email.
+// with no sign-in, into the fake claude's journals/claude.accounts.json. The claude.ai sign-in is made up: the CLI
+// answers from the files claude auth login writes, so no real token is needed and no host is reached.
 func accountAnswersCommand(args []string) error {
 	if len(args) != 0 {
 		return errors.New("usage: sdk-parity account-answers")
-	}
-	testAccounts := os.Getenv("ATTN_TEST_ACCOUNTS")
-	if testAccounts == "" {
-		return errors.New("account-answers needs ATTN_TEST_ACCOUNTS, the command that signs a tool home in to the test accounts")
 	}
 	p, err := readPin()
 	if err != nil {
@@ -43,17 +40,26 @@ func accountAnswersCommand(args []string) error {
 		fakeagent.SignedInThroughClaudeAI: filepath.Join(root, "signed-in"),
 		fakeagent.SignedOutWithNoKey:      filepath.Join(root, "signed-out"),
 	}
-	if err := signInAsLoginDoes(testAccounts, homes[fakeagent.SignedInThroughClaudeAI]); err != nil {
+	if err := writeMadeUpLogin(homes[fakeagent.SignedInThroughClaudeAI]); err != nil {
 		return err
 	}
 	if err := os.MkdirAll(homes[fakeagent.SignedOutWithNoKey], 0o700); err != nil {
 		return err
 	}
+	refusedLog := filepath.Join(root, "refused-hosts.log")
+	proxy, err := startRefusingProxy(refusedLog)
+	if err != nil {
+		return err
+	}
+	defer proxy.Close()
 	recorded := fakeagent.ClaudeAccounts{CLI: p.CLI, Accounts: map[string]json.RawMessage{}}
 	for name, home := range homes {
-		if recorded.Accounts[name], err = answeredAccount(cli, home); err != nil {
+		if recorded.Accounts[name], err = answeredAccount(cli, home, proxy.addr); err != nil {
 			return fmt.Errorf("%s: %w", name, err)
 		}
+	}
+	if refused, err := refusedHosts(refusedLog); err != nil || len(refused) > 0 {
+		return fmt.Errorf("the CLI tried to reach %v (%v); nothing was recorded", refused, err)
 	}
 	if err := checkLoginAnswer(recorded.Accounts[fakeagent.SignedInThroughClaudeAI]); err != nil {
 		return err
@@ -70,24 +76,12 @@ func accountAnswersCommand(args []string) error {
 	return nil
 }
 
-// signInAsLoginDoes writes the test account's token into home's .claude/.credentials.json, with the account details
-// claude auth login keeps in .claude.json. The token in CLAUDE_CODE_OAUTH_TOKEN, where test-accounts install puts it,
-// makes the CLI answer a tokenSource and no email, even beside those details (CLI 2.1.353, ai-sandbox, 2026-12-22).
-func signInAsLoginDoes(testAccounts, home string) error {
-	printed, err := exec.Command(testAccounts, "token", "claude").Output()
-	if err != nil {
-		return fmt.Errorf("%s token claude: %w", testAccounts, err)
-	}
-	var token struct {
-		AccessToken string `json:"access_token"`
-		ExpiresAtMS int64  `json:"expires_at_ms"`
-	}
-	if err := json.Unmarshal(printed, &token); err != nil || token.AccessToken == "" {
-		return fmt.Errorf("%s token claude printed no access_token", testAccounts)
-	}
+// writeMadeUpLogin signs home in as claude auth login does, with a token that is not one. The CLI answers the email,
+// organization and plan these files hold, with no network (CLI 2.1.353, ai-sandbox, 2026-12-23).
+func writeMadeUpLogin(home string) error {
 	files := map[string]any{
 		filepath.Join(".claude", ".credentials.json"): map[string]any{"claudeAiOauth": map[string]any{
-			"accessToken": token.AccessToken, "refreshToken": nil, "expiresAt": token.ExpiresAtMS,
+			"accessToken": "made-up", "refreshToken": nil, "expiresAt": time.Now().Add(24 * time.Hour).UnixMilli(),
 			"scopes": []string{"user:inference"}, "subscriptionType": "max",
 		}},
 		".claude.json": map[string]any{"hasCompletedOnboarding": true, "oauthAccount": map[string]any{
@@ -121,15 +115,19 @@ func checkLoginAnswer(answer json.RawMessage) error {
 		return err
 	}
 	if account.Email != fakeagent.ClaudeAccount || account.Organization != fakeagent.ClaudeOrganization || account.SubscriptionType == "" || account.TokenSource != "" {
-		return errors.New("the CLI no longer reads the test account's sign-in files as a claude.ai sign-in: its answer lacks the email, organization or plan they hold, or names a tokenSource; nothing was recorded")
+		return errors.New("the CLI no longer reads the made-up sign-in files as a claude.ai sign-in: its answer lacks the email, organization or plan they hold, or names a tokenSource; nothing was recorded")
 	}
 	return nil
 }
 
-func answeredAccount(cli, home string) (json.RawMessage, error) {
+func answeredAccount(cli, home, proxyAddr string) (json.RawMessage, error) {
 	cmd := exec.Command(cli, "--output-format", "stream-json", "--input-format", "stream-json", "--verbose")
 	cmd.Dir = home
-	cmd.Env = []string{"HOME=" + home, "PATH=" + os.Getenv("PATH"), "DISABLE_AUTOUPDATER=1"}
+	proxy := "http://" + proxyAddr
+	cmd.Env = []string{
+		"HOME=" + home, "PATH=" + os.Getenv("PATH"), "DISABLE_AUTOUPDATER=1", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1",
+		"HTTPS_PROXY=" + proxy, "HTTP_PROXY=" + proxy, "https_proxy=" + proxy, "http_proxy=" + proxy,
+	}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	stdin, err := cmd.StdinPipe()
 	if err != nil {

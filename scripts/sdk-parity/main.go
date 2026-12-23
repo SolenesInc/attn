@@ -18,7 +18,7 @@ const usage = `usage: sdk-parity <command>
   probes [--manifest path] [--out dir]     write the rule probes the manifest calls for into the scenario folders; delete those it no longer does
   sweep                                    run every Options value and every pair of fields through the reference, forward and reversed, into corpus/sweep.jsonl
   fixture family/name ...                  record the pinned CLI's answers to control requests the reference never sends, ten identical runs
-  account-answers                          record the pinned CLI's initialize account, signed in to the test account ($ATTN_TEST_ACCOUNTS) and signed out, for the fake claude
+  account-answers                          record the pinned CLI's initialize account, with a made-up claude.ai sign-in and signed out, for the fake claude
   live [--family f] [--cli path] [family/name ...]  run the reference and the Go port on the pinned CLI and compare every live channel; every scenario in force when none is named
   accounts [--out dir] [family/name ...]   run the reference and the Go port on the pinned CLI signed in to the subscription test account ($ATTN_TEST_ACCOUNTS); every scenario tagged live when none is named
   prove [--out dir] [family]               run the port's tests and the live tier, and report each family's planned rows; with a family, fail on its planned rows and scenarios not in force

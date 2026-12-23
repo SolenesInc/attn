@@ -124,9 +124,8 @@ your stake is the seed of this bump.
    verification checks. `bump` never runs `account-answers`, so even a bump
    with no classification problems fails
    `TestTheStandInClaudeAnswersTheAccountsThePinnedCLIAnswered` until that file
-   matches the new pin. `account-answers` uses the test account, like the
-   accounts tier, and sends no prompt. When it fails, treat that as a failed
-   check under step 6.
+   matches the new pin. `account-answers` uses a made-up sign-in and
+   reaches no host. When it fails, treat that as a failed check under step 6.
 
    ```sh
    go run ./scripts/sdk-parity account-answers
