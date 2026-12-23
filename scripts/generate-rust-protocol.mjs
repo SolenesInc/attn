@@ -82,9 +82,15 @@ function renderField(model, name, schema, required) {
   let type = rustType(schema, model, name);
   if (isModelReference(schema) && isInCycle(modelName(schema.$ref), model)) type = `Box<${type}>`;
   const field = `    pub ${fieldName(name)}:`;
-  if (!required) return `    #[serde(default, skip_serializing_if = "Option::is_none")]\n${field} Option<${type}>,`;
-  if (type.startsWith('Vec<') || type.startsWith('BTreeMap<')) return `    #[serde(deserialize_with = "null_as_default")]\n${field} ${type},`;
-  return `${field} ${type},`;
+  const holdsMany = type.startsWith('Vec<') || type.startsWith('BTreeMap<');
+  const reader = holdsMany && !type.endsWith('serde_json::Value>') ? 'Many::read' : 'null_as_default';
+  if (!required) {
+    const elements = reader === 'Many::read' ? `    #[cfg_attr(feature = "missing_as_zero", serde(deserialize_with = "${reader}"))]\n` : '';
+    return `    #[serde(default, skip_serializing_if = "Option::is_none")]\n${elements}${field} Option<${type}>,`;
+  }
+  if (type === 'serde_json::Value') return `${field} ${type},`;
+  const strict = holdsMany ? '    #[cfg_attr(not(feature = "missing_as_zero"), serde(deserialize_with = "null_as_default"))]\n' : '';
+  return `${strict}    #[cfg_attr(feature = "missing_as_zero", serde(deserialize_with = "${reader}"))]\n${field} ${type},`;
 }
 
 const missingAsZero = '#[cfg_attr(feature = "missing_as_zero", serde(default))]';
@@ -156,6 +162,51 @@ pub trait Command {
 
 fn null_as_default<'de, D: Deserializer<'de>, T: Default + Deserialize<'de>>(deserializer: D) -> Result<T, D::Error> {
     Ok(Option::<T>::deserialize(deserializer)?.unwrap_or_default())
+}
+
+#[cfg(feature = "missing_as_zero")]
+struct OrZero<T>(T);
+
+#[cfg(feature = "missing_as_zero")]
+impl<'de, T: Default + Deserialize<'de>> Deserialize<'de> for OrZero<T> {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        null_as_default(deserializer).map(OrZero)
+    }
+}
+
+/// Many values as Go reads them: null holds none, and a null among them is a zero value.
+#[cfg(feature = "missing_as_zero")]
+trait Many<'de>: Sized {
+    fn read<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error>;
+}
+
+#[cfg(feature = "missing_as_zero")]
+impl<'de, T: Default + Deserialize<'de>> Many<'de> for Vec<T> {
+    fn read<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let read: Vec<OrZero<T>> = null_as_default(deserializer)?;
+        Ok(read.into_iter().map(|value| value.0).collect())
+    }
+}
+
+#[cfg(feature = "missing_as_zero")]
+impl<'de, T: Default + Deserialize<'de>> Many<'de> for BTreeMap<String, T> {
+    fn read<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let read: BTreeMap<String, OrZero<T>> = null_as_default(deserializer)?;
+        Ok(read.into_iter().map(|(key, value)| (key, value.0)).collect())
+    }
+}
+
+#[cfg(feature = "missing_as_zero")]
+impl<'de, M: Many<'de>> Many<'de> for Option<M> {
+    fn read<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct Read<M>(M);
+        impl<'de, M: Many<'de>> Deserialize<'de> for Read<M> {
+            fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+                M::read(deserializer).map(Read)
+            }
+        }
+        Ok(Option::<Read<M>>::deserialize(deserializer)?.map(|read| read.0))
+    }
 }
 `;
 

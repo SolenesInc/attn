@@ -21,6 +21,7 @@ enum Entry {
 pub struct LogFile(mpsc::Sender<Entry>);
 
 impl LogFile {
+    #[allow(clippy::disallowed_methods)]
     pub fn open(fs: &Fs, path: &Path) -> std::io::Result<LogFile> {
         let file = fs.open(
             OpenOptions::new().create(true).read(true).append(true),

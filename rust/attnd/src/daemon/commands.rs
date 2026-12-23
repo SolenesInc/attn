@@ -285,13 +285,6 @@ impl Client for WsClient {
     }
 }
 
-fn cross_profile(reason: String) -> Denied {
-    Denied {
-        code: "cross_profile".into(),
-        reason,
-    }
-}
-
 impl Daemon {
     async fn session_profile_owner(&self, id: &str) -> String {
         let id = id.trim();
@@ -310,10 +303,9 @@ impl Daemon {
         if owner.is_empty() || owner == selected {
             Ok(())
         } else {
-            Err(cross_profile(format!(
-                "session {} belongs to another profile",
-                id.trim()
-            )))
+            Err(Denied {
+                reason: format!("session {} belongs to another profile", id.trim()),
+            })
         }
     }
 
@@ -344,11 +336,13 @@ impl Daemon {
         }) {
             return Ok(());
         }
-        Err(cross_profile(format!(
-            "request targets profile {}; client belongs to profile {}",
-            quote(requested),
-            quote(selected)
-        )))
+        Err(Denied {
+            reason: format!(
+                "request targets profile {}; client belongs to profile {}",
+                quote(requested),
+                quote(selected)
+            ),
+        })
     }
 
     async fn require_desktop_in_profile(
@@ -361,13 +355,13 @@ impl Daemon {
             return Ok(());
         }
         match self.store.desktop_profile_id(desktop).await {
-            Ok(Some(owner)) if !owner.is_empty() && owner != selected => {
-                Err(cross_profile(format!(
+            Ok(Some(owner)) if !owner.is_empty() && owner != selected => Err(Denied {
+                reason: format!(
                     "desktop {desktop} belongs to profile {}, not profile {}",
                     quote(&owner),
                     quote(selected)
-                )))
-            }
+                ),
+            }),
             _ => Ok(()),
         }
     }

@@ -15,7 +15,7 @@ use serde::Serialize;
 
 pub use notifications::Notification;
 pub use profiles::{Desktop, LaunchPlace, Placed, Profile};
-pub use sessions::{ExitScreen, LaunchStep, Session, SessionClose};
+pub use sessions::{ExitScreen, LaunchStep, Session, SessionClose, SessionProfile};
 
 const SCHEMA_IMAGE: &[u8] = include_bytes!("../../../internal/store/schema.sqlite.gz");
 const IMAGE_ID: &str = "00000000-0000-0000-0000-000000000000";
@@ -86,13 +86,12 @@ fn hostname() -> String {
     name.split('.').next().unwrap_or_default().to_string()
 }
 
+/// Creates no other table and claims no schema version, so the Go daemon still brings the file to its own schema.
 fn machine_identity(fs: &Fs, dir: &Path) -> Result<(String, String)> {
     let conn = db::connect(fs, &dir.join("machine.db"))?;
     conn.pragma_update(None, "journal_mode", "WAL")?;
     conn.execute_batch(
-        "CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL);
-         CREATE TABLE IF NOT EXISTS machine_identity (singleton INTEGER PRIMARY KEY CHECK (singleton = 1), id TEXT NOT NULL, name TEXT NOT NULL DEFAULT '', added_at TEXT NOT NULL DEFAULT '');
-         INSERT OR IGNORE INTO schema_migrations VALUES (1, datetime('now'));",
+        "CREATE TABLE IF NOT EXISTS machine_identity (singleton INTEGER PRIMARY KEY CHECK (singleton = 1), id TEXT NOT NULL, name TEXT NOT NULL DEFAULT '', added_at TEXT NOT NULL DEFAULT '');",
     )?;
     conn.execute(
         "INSERT OR IGNORE INTO machine_identity VALUES (1, ?, ?, ?)",

@@ -416,7 +416,54 @@ func (p *pair) refusals() {
 	for _, line := range []string{"{}", "[]", "not json", `{"cmd":5}`} {
 		p.raw("no command", line)
 	}
+	const define = `{"cmd":"doc_define","schema":{"namespace":"compare/nulls","collection":"c","fields":[{"name":"n","type":"number"},{"name":"s","type":"string"}]}}`
+	for _, line := range []string{
+		define,
+		`{"cmd":"doc_put","namespace":"compare/nulls","collection":"c","id":"x","body":"{\"n\":1}","expected_rev":1}`,
+		`{"cmd":"doc_get","namespace":"compare/nulls","collection":"c","id":"x"}`,
+		`{"cmd":"doc_query","query":{"namespace":"compare/nulls","collection":"c","filters":[{"field":"n","op":"eq","value_json":"1"}],"sort":{"field":"n","desc":true},"search":"x","limit":1}}`,
+		`{"cmd":"doc_count","query":{"namespace":"compare/nulls","collection":"c","filters":[{"field":"n","op":"eq","value_json":"1"}]}}`,
+		`{"cmd":"doc_subscribe","query":{"namespace":"compare/nulls","collection":"c","sort":{"field":"n","desc":true},"limit":1},"have":[{"id":"x","rev":1}]}`,
+		`{"cmd":"doc_delete","namespace":"compare/nulls","collection":"c","id":"x","expected_rev":1}`,
+		`{"cmd":"run_command","command":"agent list","args":{},"caller_id":"t","session_id":"s","profile_id":"p","git_environment":{"A":"b"},"only_reads":true}`,
+	} {
+		request := decoded(line)
+		p.raw("doc_define", define)
+		p.raw("the request without a null", line)
+		withEachNull(request, func() {
+			raw, err := json.Marshal(request)
+			if err != nil {
+				p.t.Fatal(err)
+			}
+			p.raw("a null in place of a value", string(raw))
+		})
+	}
+	p.raw("a list in place of an object", `{"cmd":"doc_query","query":{`+at+`,"sort":[true,"updated_at"]}}`)
 	p.raw("a one-digit hour", `{"cmd":"doc_query","query":{`+at+`,"filters":[{"field":"updated_at","op":"gt","value_json":"\"2026-12-23T1:02:03Z\""}]}}`)
+}
+
+// withEachNull puts a null in the place of every value inside the request, one at a time.
+func withEachNull(value any, try func()) {
+	switch value := value.(type) {
+	case map[string]any:
+		for _, name := range slices.Sorted(maps.Keys(value)) {
+			if name == "cmd" {
+				continue
+			}
+			held := value[name]
+			withEachNull(held, try)
+			value[name] = nil
+			try()
+			value[name] = held
+		}
+	case []any:
+		for n, held := range value {
+			withEachNull(held, try)
+			value[n] = nil
+			try()
+			value[n] = held
+		}
+	}
 }
 
 // said is what one daemon said and wrote, by which its answers are made comparable with the other's.
@@ -447,6 +494,9 @@ func (e *engine) said(t *testing.T, loaded int64) *said {
 	}
 	return out
 }
+
+// answeredByOneOnly are the requests that one of the two refuses, so the times in the other's answer have no match.
+var answeredByOneOnly = map[string]bool{"a one-digit hour": true, "a list in place of an object": true}
 
 func isMoment(name string) bool { return name == "created_at" || name == "updated_at" }
 
@@ -583,7 +633,7 @@ func TestBothDaemonsAnswerAlike(t *testing.T) {
 	report := newReport(t, work)
 	fromGo, fromRust := p.golang.said(t, s.newest().seq), p.rust.said(t, s.newest().seq)
 	for _, a := range p.answers {
-		if a.op != "bus_status_get" {
+		if a.op != "bus_status_get" && !answeredByOneOnly[a.op] {
 			fromGo.collectMoments(decoded(a.goRaw))
 			fromRust.collectMoments(decoded(a.rustRaw))
 		}

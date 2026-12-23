@@ -47,6 +47,7 @@ impl StartupSignal {
     }
 }
 
+#[allow(clippy::disallowed_methods)]
 pub fn exit_when_harness_goes() -> Result<(), String> {
     let raw = std::env::var(HARNESS_LIFELINE_FD_ENV).unwrap_or_default();
     let raw = raw.trim().to_string();

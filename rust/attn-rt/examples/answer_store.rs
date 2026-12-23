@@ -1,4 +1,5 @@
 //! Answers the store requests of `internal/enginecompare` from a database file, one line of JSON for each.
+#![allow(clippy::disallowed_methods)]
 
 use std::path::Path;
 use std::sync::Arc;

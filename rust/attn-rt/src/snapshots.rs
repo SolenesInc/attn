@@ -2,15 +2,21 @@ use std::collections::VecDeque;
 use std::sync::Arc;
 
 use parking_lot::Mutex;
+use tokio::sync::oneshot;
 
 use crate::BoxFuture;
+use crate::lifetime::Lifetime;
 
-type Push = Arc<dyn Fn() -> BoxFuture<()> + Send + Sync>;
+type Push = Box<dyn FnOnce() -> BoxFuture<()> + Send>;
 
 /// Whole states to send to the app, such as the list of sessions. Each is sent once after a piece of work, however often
 /// the work asked for it, and one at a time, so an older state never overtakes a newer one.
-#[derive(Default)]
-pub struct Snapshots(Mutex<Pending>);
+///
+/// A task of the lifetime sends them. Whoever asked only waits for it, so a caller that is dropped takes no state along.
+pub struct Snapshots {
+    life: Lifetime,
+    pending: Arc<Mutex<Pending>>,
+}
 
 #[derive(Default)]
 struct Pending {
@@ -20,45 +26,45 @@ struct Pending {
 }
 
 impl Pending {
-    fn position(&self, key: &str) -> Option<usize> {
-        self.queued.iter().position(|(queued, _)| queued == key)
+    fn claim(&mut self) -> Option<VecDeque<(String, Push)>> {
+        self.sending = self.depth == 0 && !self.queued.is_empty();
+        self.sending.then(|| std::mem::take(&mut self.queued))
     }
 }
 
-struct Coalescing<'a>(&'a Snapshots);
+/// The end of a piece of work, whether it finished or was dropped, begins the sending of what it asked for.
+struct Coalescing<'a>(Option<&'a Snapshots>);
+
+impl Coalescing<'_> {
+    fn end(&mut self) -> Option<oneshot::Receiver<()>> {
+        let snapshots = self.0.take()?;
+        snapshots.pending.lock().depth -= 1;
+        snapshots.begin_sending()
+    }
+}
 
 impl Drop for Coalescing<'_> {
     fn drop(&mut self) {
-        self.0.0.lock().depth -= 1;
-    }
-}
-
-/// Puts what was not sent back in front when the sender is dropped, for the next sender.
-struct Sending<'a> {
-    snapshots: &'a Snapshots,
-    claimed: VecDeque<(String, Push)>,
-}
-
-impl Drop for Sending<'_> {
-    fn drop(&mut self) {
-        let mut pending = self.snapshots.0.lock();
-        pending.sending = false;
-        while let Some((key, send)) = self.claimed.pop_back() {
-            if pending.position(&key).is_none() {
-                pending.queued.push_front((key, send));
-            }
-        }
+        self.end();
     }
 }
 
 impl Snapshots {
+    pub fn new(life: Lifetime) -> Snapshots {
+        Snapshots {
+            life,
+            pending: Arc::default(),
+        }
+    }
+
     /// Go defers the send past any return. An async block cannot be deferred, so the work is passed in.
     pub async fn coalesce<T>(&self, work: impl Future<Output = T>) -> T {
-        self.0.lock().depth += 1;
-        let coalescing = Coalescing(self);
+        self.pending.lock().depth += 1;
+        let mut coalescing = Coalescing(Some(self));
         let done = work.await;
-        drop(coalescing);
-        self.send_pending().await;
+        if let Some(sent) = coalescing.end() {
+            let _ = sent.await;
+        }
         done
     }
 
@@ -66,38 +72,45 @@ impl Snapshots {
     pub async fn send<F: Future<Output = ()> + Send + 'static>(
         &self,
         key: &str,
-        send: impl Fn() -> F + Send + Sync + 'static,
+        send: impl FnOnce() -> F + Send + 'static,
     ) {
-        let send: Push = Arc::new(move || Box::pin(send()));
+        let send: Push = Box::new(move || Box::pin(send()));
         {
-            let mut pending = self.0.lock();
-            match pending.position(key) {
-                Some(at) => pending.queued[at].1 = send,
+            let mut pending = self.pending.lock();
+            match pending.queued.iter_mut().find(|(queued, _)| queued == key) {
+                Some(queued) => queued.1 = send,
                 None => pending.queued.push_back((key.into(), send)),
             }
         }
-        self.send_pending().await;
-    }
-
-    fn claim(&self) -> Option<Sending<'_>> {
-        let mut pending = self.0.lock();
-        if pending.sending || pending.depth > 0 || pending.queued.is_empty() {
-            return None;
+        if let Some(sent) = self.begin_sending() {
+            let _ = sent.await;
         }
-        pending.sending = true;
-        Some(Sending {
-            snapshots: self,
-            claimed: std::mem::take(&mut pending.queued),
-        })
     }
 
-    async fn send_pending(&self) {
-        while let Some(mut sending) = self.claim() {
-            while let Some((_, send)) = sending.claimed.front() {
-                let send = send.clone();
-                send().await;
-                sending.claimed.pop_front();
+    /// Answers when all is sent, or nothing when another caller began the sending: a state asked for while one is being
+    /// sent would otherwise wait for itself.
+    fn begin_sending(&self) -> Option<oneshot::Receiver<()>> {
+        let mut claimed = {
+            let mut pending = self.pending.lock();
+            if pending.sending {
+                return None;
             }
-        }
+            pending.claim()?
+        };
+        let (done, sent) = oneshot::channel();
+        let pending = self.pending.clone();
+        self.life.go("sendSnapshots", async move {
+            loop {
+                for (_, send) in claimed {
+                    send().await;
+                }
+                let Some(next) = pending.lock().claim() else {
+                    break;
+                };
+                claimed = next;
+            }
+            let _ = done.send(());
+        });
+        Some(sent)
     }
 }

@@ -5,6 +5,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
+use attn_protocol::go_values::CLIENT_KIND_NATIVE_APP;
 use attn_rt::{
     CancelCtx, CancelGuard, ClientQueue, KeyedOrder, Offer, Outbox, clock, files, golang,
     pausepoint,
@@ -129,7 +130,7 @@ impl WsClient {
 
     fn read_limit(&self) -> usize {
         let identity = self.identity.lock();
-        if identity.trusted && identity.kind == "native_app" {
+        if identity.trusted && identity.kind == CLIENT_KIND_NATIVE_APP {
             MAX_TRUSTED_APP_WEB_SOCKET_READ_BYTES
         } else {
             DEFAULT_WEB_SOCKET_READ_BYTES
@@ -294,6 +295,7 @@ pub fn answer(status: StatusCode, body: impl Into<Bytes>) -> Response<Full<Bytes
 }
 
 /// Binds the address, or takes the listener for it that a test harness hands over in the file descriptor `inherited` names.
+#[allow(clippy::disallowed_types)]
 pub async fn listener(address: &str, inherited: &str) -> Result<TcpListener, String> {
     let named = std::env::var(inherited).unwrap_or_default();
     if named.trim().is_empty() {

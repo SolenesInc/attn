@@ -126,29 +126,52 @@ pub fn prepare_launch(
     })
 }
 
+/// A Mac asks the account first, because an app started from the Dock has the SHELL of launchd.
 pub fn get_user_login_shell(fs: &Fs) -> String {
-    if let Some(shell) = std::env::var("SHELL")
-        .ok()
-        .map(|shell| shell.trim().to_string())
-        .filter(|shell| !shell.is_empty())
-    {
-        return shell;
+    let named = std::env::var("SHELL").unwrap_or_default();
+    let chosen = if cfg!(target_os = "macos") {
+        [account_shell(fs), named]
+    } else {
+        [named, account_shell(fs)]
+    };
+    let mut chosen = chosen.iter().map(|shell| shell.trim());
+    chosen
+        .find(|shell| !shell.is_empty())
+        .unwrap_or("/bin/bash")
+        .to_string()
+}
+
+/// The shell of the user's account, from wherever the system keeps accounts. It can read files, so it takes an Fs.
+fn account_shell(_: &Fs) -> String {
+    let mut account: libc::passwd = unsafe { std::mem::zeroed() };
+    // 16 KiB is what getconf GETPW_R_SIZE_MAX's 1,024 becomes with room for the longest account fields.
+    let mut text = vec![0; 16 << 10];
+    let mut found = std::ptr::null_mut();
+    unsafe {
+        libc::getpwuid_r(
+            libc::getuid(),
+            &raw mut account,
+            text.as_mut_ptr(),
+            text.len(),
+            &raw mut found,
+        );
+        if found.is_null() || account.pw_shell.is_null() {
+            return String::new();
+        }
+        std::ffi::CStr::from_ptr(account.pw_shell)
+            .to_string_lossy()
+            .into_owned()
     }
-    let user = std::env::var("USER").unwrap_or_default();
-    let passwd = fs.read_to_string("/etc/passwd").unwrap_or_default();
-    let found = passwd
-        .lines()
-        .map(|line| line.split(':').collect::<Vec<_>>())
-        .find(|parts| parts.len() >= 7 && parts[0] == user && !parts[6].is_empty());
-    found.map_or_else(
-        || "/bin/bash".to_string(),
-        |parts| parts[6].trim().to_string(),
-    )
 }
 
 fn preferred_shell_candidates(primary: &str) -> Vec<String> {
     let mut candidates: Vec<String> = Vec::new();
-    for shell in [primary, "/bin/bash", "/bin/sh"] {
+    let zsh = if cfg!(target_os = "macos") {
+        "/bin/zsh"
+    } else {
+        ""
+    };
+    for shell in [primary, zsh, "/bin/bash", "/bin/sh"] {
         if !shell.is_empty() && !candidates.iter().any(|seen| seen == shell) {
             candidates.push(shell.to_string());
         }
@@ -295,9 +318,16 @@ fn prepare_shell_pane_launch(
                 format!("ATTN_SHELL_INIT_DIR={dir}"),
                 format!("ATTN_SHELL_ATTN_DIR={attn_dir}"),
             ];
-            start.extend(startup_env(env, &format!("{dir}/attn-startup.bash")));
+            let startup = format!("{dir}/attn-startup.bash");
+            // The bash 3.2 of macOS does not read ENV when it starts as a POSIX login shell.
+            let args = if cfg!(target_os = "macos") && shell == "/bin/bash" {
+                args(&["--rcfile", &startup, "-i"])
+            } else {
+                start.extend(startup_env(env, &startup));
+                args(&["--posix", "-l"])
+            };
             Ok(ShellPaneLaunch {
-                args: args(&["--posix", "-l"]),
+                args,
                 env: merge_environment(env.to_vec(), start),
                 overlay_dir: dir,
             })

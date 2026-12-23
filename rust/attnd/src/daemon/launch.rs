@@ -301,21 +301,42 @@ impl Daemon {
             self.terminals.unexpect(terminal);
             return Err(err.to_string());
         }
+        self.terminals.note_started(terminal);
         pausepoint::at(pausepoints::LAUNCH_TERMINAL_STARTED).await;
+        if let Err(err) = self.commit_started_terminal(ctx, id).await {
+            return Err(self.stop_uncommitted_terminal(id, terminal, err).await);
+        }
+        self.session_monitors.resolve_soon(id);
+        self.announce_committed().await;
+        Ok(())
+    }
+
+    async fn commit_started_terminal(&self, ctx: &CancelCtx, id: &str) -> Result<(), String> {
+        if let Some(err) = ctx.err() {
+            return Err(err.to_string());
+        }
         let facts = vec![Event::new(SESSION_TITLE_CHANGED, id)];
         match self
             .store
             .save_session_runtime(id, "idle", true, None, facts)
             .await
         {
-            Ok(true) => {
-                self.session_monitors.resolve_soon(id);
-                self.announce_committed().await;
-            }
-            Ok(false) => return Err(format!("session {id} is closed")),
-            Err(err) => return Err(err.to_string()),
+            Ok(true) => Ok(()),
+            Ok(false) => Err(format!("spawned session {id} is no longer open")),
+            Err(err) => Err(err.to_string()),
         }
-        Ok(())
+    }
+
+    /// A shell that runs while no session holds it would run for ever.
+    async fn stop_uncommitted_terminal(&self, id: &str, terminal: &str, why: String) -> String {
+        let stopped = self
+            .terminate_session_runtime_checked(id, &[terminal.to_string()])
+            .await;
+        self.terminals.unexpect(terminal);
+        match stopped {
+            Ok(()) => why,
+            Err(err) => format!("{why}; clean up spawned runtime: {err}"),
+        }
     }
 
     pub async fn revive_session_for_attach(
@@ -349,6 +370,12 @@ impl Daemon {
             .ok_or("session not recoverable")?;
         if self.backend.runtime_lifecycle(terminal).is_some() {
             return Ok(());
+        }
+        if session.agent != "shell" {
+            return Err(format!(
+                "agent {:?} is not converted: this daemon starts shells only",
+                session.agent
+            ));
         }
         if session.state != "recoverable" {
             return Err("session not recoverable".into());

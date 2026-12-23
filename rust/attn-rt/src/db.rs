@@ -1,3 +1,5 @@
+#![allow(clippy::disallowed_types)]
+
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
@@ -62,6 +64,7 @@ pub fn connect(_: &Fs, path: &Path) -> rusqlite::Result<Connection> {
     Ok(conn)
 }
 
+#[allow(clippy::disallowed_methods)]
 fn serve(
     name: String,
     mut conn: Connection,

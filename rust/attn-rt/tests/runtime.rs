@@ -1,4 +1,4 @@
-#![allow(clippy::disallowed_methods)]
+#![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use attn_rt::{
     CancelCtx, ClientQueue, Clock, CtxError, Database, KeyedLocks, KeyedOrder, Lifetime, Offer,
-    files,
+    files, process, snapshots::Snapshots,
 };
 use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;
@@ -503,4 +503,95 @@ fn a_duration_go_refuses_is_refused() {
     ] {
         assert_eq!(parse_duration(refused), None, "{refused:?}");
     }
+}
+
+#[tokio::test]
+async fn a_state_reaches_the_app_when_the_caller_that_asked_for_it_is_dropped() {
+    let life = Lifetime::new();
+    let snapshots = Snapshots::new(life.clone());
+    let (sent, mut sends) = tokio::sync::mpsc::unbounded_channel();
+    let (open, opened) = oneshot::channel::<()>();
+    let first = sent.clone();
+    let asking = snapshots.send("sessions", move || async move {
+        let _ = opened.await;
+        first.send("sessions").unwrap();
+    });
+    assert!(is_pending(asking).await);
+    let second = sent.clone();
+    snapshots
+        .send("bindings", move || async move {
+            second.send("bindings").unwrap();
+        })
+        .await;
+    open.send(()).unwrap();
+    assert_eq!(sends.recv().await, Some("sessions"));
+    assert_eq!(sends.recv().await, Some("bindings"));
+    life.end();
+    life.wait(|_| {}).await;
+}
+
+#[tokio::test]
+async fn work_dropped_midway_still_sends_what_it_asked_for() {
+    let life = Lifetime::new();
+    let snapshots = Snapshots::new(life.clone());
+    let (sent, mut sends) = tokio::sync::mpsc::unbounded_channel();
+    for key in ["during", "after"] {
+        let sent = sent.clone();
+        let ask = snapshots.send(key, move || async move { sent.send(key).unwrap() });
+        if key == "during" {
+            let work = snapshots.coalesce(async {
+                ask.await;
+                std::future::pending::<()>().await;
+            });
+            assert!(is_pending(work).await);
+        } else {
+            ask.await;
+        }
+        assert_eq!(sends.recv().await, Some(key));
+    }
+    life.end();
+    life.wait(|_| {}).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_process_that_starts_after_its_limit_is_killed() {
+    use std::io::{Read, Write};
+    use std::os::fd::AsRawFd;
+    let (gate, mut open) = std::io::pipe().unwrap();
+    let (mut printed, output) = std::io::pipe().unwrap();
+    let mut command = tokio::process::Command::new("cat");
+    command.stdin(std::process::Stdio::piped()).stdout(output);
+    let waits_on = gate.as_raw_fd();
+    unsafe {
+        command.pre_exec(move || {
+            let mut byte = 0u8;
+            match libc::read(waits_on, (&raw mut byte).cast(), 1) {
+                1 => Ok(()),
+                _ => Err(std::io::Error::last_os_error()),
+            }
+        });
+    }
+    let limit = Duration::from_secs(45);
+    let mut starting = Box::pin(process::spawn(limit, command));
+    assert!(is_pending(starting.as_mut()).await);
+    tokio::time::advance(limit).await;
+    let refused = starting.await.unwrap_err();
+    assert_eq!(refused.to_string(), "the process did not start within 45s");
+    open.write_all(b"x").unwrap();
+    let ended = tokio::task::spawn_blocking(move || printed.read_to_end(&mut Vec::new()));
+    assert_eq!(ended.await.unwrap().unwrap(), 0);
+}
+
+#[tokio::test]
+async fn a_row_may_name_one_that_is_gone_as_the_go_daemon_leaves_them() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = files::here(|fs| Database::open(fs, &dir.path().join("t.db"), 1)).unwrap();
+    db.write(|tx| {
+        Ok::<_, attn_rt::db::DbError>(tx.execute_batch(
+            "CREATE TABLE p (id INTEGER PRIMARY KEY); CREATE TABLE c (p INTEGER REFERENCES p(id)); INSERT INTO c VALUES (7);",
+        )?)
+    })
+    .await
+    .unwrap();
+    db.close().await;
 }

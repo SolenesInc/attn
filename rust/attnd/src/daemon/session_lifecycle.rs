@@ -79,6 +79,13 @@ impl SessionLifecycles {
             .is_some_and(|entry| entry.close_waiting > 0 || entry.tearing_down.is_some())
     }
 
+    pub fn launching(&self, id: &str) -> bool {
+        self.entries
+            .lock()
+            .get(id)
+            .is_some_and(|entry| entry.launch.is_some())
+    }
+
     pub fn begin_launch(&self, parent: &CancelCtx, id: &str) -> Result<LaunchRun<'_>, String> {
         let mut entries = self.entries.lock();
         let entry = entries.entry(id.to_string()).or_default();

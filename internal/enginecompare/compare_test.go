@@ -242,6 +242,8 @@ var explained = []struct {
 	{regexp.MustCompile("^undefine : go json.Number, rust object"), "Go's store answers 0 for a collection nobody declared and its daemon refuses before that; in Rust the store refuses"},
 	{regexp.MustCompile(`^row of text rows \[4\]`), "half of a surrogate pair stands in Rust's search copy of a field as U+FFFD, which is what Go makes of it when it reads the field; the document itself is stored as written in both"},
 	{regexp.MustCompile("^a one-digit hour "), "Go reads the hour 1 as 01; Rust wants the two digits RFC 3339 asks for"},
+	{regexp.MustCompile("^a list in place of an object "), "serde reads a list as the members of a struct in their order; Go refuses it, and no client sends one"},
+	{regexp.MustCompile("^a null in place of a value .command_refusal"), "both refuse a run_command without a command: Go first looks for the caller, and Rust first says that it has not converted the command"},
 	{regexp.MustCompile("^no command .error"), "both refuse a request that names no command, in the words of each parser"},
 }
 

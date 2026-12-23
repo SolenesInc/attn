@@ -58,6 +58,13 @@ pub struct ExitScreen {
 }
 
 #[derive(Debug, Clone)]
+pub struct SessionProfile {
+    pub id: String,
+    pub profile_id: String,
+    pub open: bool,
+}
+
+#[derive(Debug, Clone)]
 pub struct SessionClose {
     pub by: String,
     pub reason: String,
@@ -254,6 +261,26 @@ impl Store {
                     ))?
                     .query_row([id], scan_session)
                     .optional()?)
+            })
+            .await
+    }
+
+    /// Every session a person can name, open or closed, in the given profile or in all.
+    pub async fn sessions_named(&self, profile_id: &str) -> Result<Vec<SessionProfile>> {
+        let profile_id = profile_id.to_string();
+        self.home
+            .read(move |tx| {
+                let mut rows = tx.prepare_cached("SELECT id, profile_id, closed_at = '' FROM sessions WHERE (closed_at = '' OR command_terminal = 0) AND (?1 = '' OR profile_id = ?1)")?;
+                let known = rows
+                    .query_map([profile_id], |row| {
+                        Ok(SessionProfile {
+                            id: row.get(0)?,
+                            profile_id: row.get(1)?,
+                            open: row.get(2)?,
+                        })
+                    })?
+                    .collect::<rusqlite::Result<_>>()?;
+                Ok(known)
             })
             .await
     }

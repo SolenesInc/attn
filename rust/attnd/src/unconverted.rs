@@ -38,6 +38,14 @@ pub const TERMINAL_PARTS: &[(&str, &str)] = &[
         "only the launch step carries the failure",
     ),
     (
+        "agents and chats that the Go daemon started",
+        "they keep the state it left them in, and starting one again is refused",
+    ),
+    (
+        "the app's warnings about terminals that recovery could not reach",
+        "only the log tells of them",
+    ),
+    (
         "removing desktops that are left empty",
         "they stay until the Go daemon runs on this data",
     ),

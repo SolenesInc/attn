@@ -91,7 +91,6 @@ impl<D: ?Sized, M, F: Fn(&D, &M) -> Way + Send + Sync + 'static> Chooses<D, M> f
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Denied {
-    pub code: String,
     pub reason: String,
 }
 
@@ -216,7 +215,6 @@ impl<D: Host, M: Command + DeserializeOwned + Send + Sync + 'static> App<D, M> {
         if let Some(check) = &self.scope.0 {
             let checked = if profile.is_empty() {
                 Err(Denied {
-                    code: "cross_profile".into(),
                     reason: format!(
                         "command {} requires a selected profile",
                         crate::golang::quote(M::CMD)
@@ -333,31 +331,23 @@ impl<T: ResponseField + Serialize, E: Serialize> Serialize for Reply<T, E> {
 struct SocketError<'a> {
     ok: bool,
     error: &'a str,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    refusal: Option<&'a str>,
 }
 
-pub(crate) async fn refuse_frame(conn: &mut Conn, error: &str, refusal: Option<&str>) {
-    let _ = conn
-        .send(&SocketError {
-            ok: false,
-            error,
-            refusal,
-        })
-        .await;
+pub(crate) async fn refuse_frame(conn: &mut Conn, error: &str) {
+    let _ = conn.send(&SocketError { ok: false, error }).await;
 }
 
 impl<D: Host, M: Command + DeserializeOwned + Send + Sync + 'static> Socket<D, M> {
     async fn run(&self, d: &Arc<D>, caller: SocketCaller, frame: &[u8], mut conn: Conn) {
         let message: M = match parse(frame) {
             Ok(message) => message,
-            Err(error) => return refuse_frame(&mut conn, &error, None).await,
+            Err(error) => return refuse_frame(&mut conn, &error).await,
         };
         if let Some(check) = &self.scope.0
             && !caller.profile.is_empty()
             && let Err(denied) = check(d, &caller.profile, &message).await
         {
-            return refuse_frame(&mut conn, &denied.reason, Some(&denied.code)).await;
+            return refuse_frame(&mut conn, &denied.reason).await;
         }
         (self.handler)(d.clone(), caller, message, conn).await;
     }
@@ -522,10 +512,10 @@ impl<D: Host> Commands<D> {
         let frame = frame.as_bytes();
         let cmd = match peek_cmd(frame) {
             Ok(cmd) => cmd,
-            Err(error) => return refuse_frame(&mut conn, &error, None).await,
+            Err(error) => return refuse_frame(&mut conn, &error).await,
         };
         let Some(command) = self.socket.get(cmd.as_str()) else {
-            return refuse_frame(&mut conn, &unserved(&cmd), None).await;
+            return refuse_frame(&mut conn, &unserved(&cmd)).await;
         };
         let caller = d.socket_caller(frame).await;
         command.receive(d, caller, frame, conn).await;

@@ -4,7 +4,11 @@ import (
 	"encoding/json"
 	"net/http"
 	"slices"
+	"strings"
 	"testing"
+
+	"github.com/google/uuid"
+	"nhooyr.io/websocket"
 
 	"github.com/victorarias/attn/internal/layouttree"
 	"github.com/victorarias/attn/internal/protocol"
@@ -102,5 +106,53 @@ func TestHealthNamesTheDaemonAndItsData(t *testing.T) {
 	}
 	if kind, cache := response.Header.Get("Content-Type"), response.Header.Get("Cache-Control"); kind != "application/json" || cache != "no-store, max-age=0" {
 		t.Fatalf("health is served as %q with Cache-Control %q, want JSON that nobody caches", kind, cache)
+	}
+}
+
+func TestAShellThatCannotStartShowsWhenAndWhyAndLeavesNoTraceWhenClosed(t *testing.T) {
+	w := newWorld(t)
+	app := w.App()
+	id := uuid.NewString()
+	app.Send(protocol.SpawnSessionMessage{
+		Cmd: protocol.CmdSpawnSession, ID: protocol.SessionID(id), Agent: string(shellHarness), Cwd: w.Path("missing"),
+		ProfileID: app.SelectedProfile(), Placement: &protocol.SessionPlacement{}, Cols: 100, Rows: 30,
+	})
+	if result := awaitSpawnResult(app, id); result.Success {
+		t.Fatalf("spawn_result = %+v, want the missing-directory failure", result)
+	}
+	failed := testworld.AwaitSession(app, id, func(x protocol.Session) bool { return strings.Contains(launchShape(x.Launch), "terminal:failed(") })
+	for _, step := range failed.Launch.Steps {
+		if protocol.Deref(step.StartedAt) == "" || protocol.Deref(step.FinishedAt) == "" {
+			t.Errorf("the failed step ran from %q to %q, want both times", protocol.Deref(step.StartedAt), protocol.Deref(step.FinishedAt))
+		}
+	}
+
+	closeShell(app, id)
+	if err := w.Client().RunCommand("agent list", protocol.SessionID(id), nil, nil); err == nil {
+		t.Errorf("the closed shell is still in the record of sessions, want no trace of a shell that never opened")
+	}
+}
+
+func closeShell(app *testworld.Peer, id string) {
+	app.T.Helper()
+	app.Send(protocol.UnregisterMessage{Cmd: protocol.CmdUnregister, ID: protocol.SessionID(id)})
+	if closed := testworld.Await(app, protocol.EventSessionCloseResult, func(r protocol.SessionCloseResultMessage) bool { return string(r.SessionID) == id }); !closed.Accepted {
+		app.T.Fatalf("closing %s = %+v, want it accepted", id, closed)
+	}
+}
+
+func TestOnlyAnAppThatProvesItRunsHereMaySendAMessageOverEightMegabytes(t *testing.T) {
+	w := newWorld(t)
+	large := map[string]string{"cmd": protocol.CmdTerminalPointerActivity, "id": uuid.NewString(), "padding": strings.Repeat("x", 9<<20)}
+	trusted := w.TrustedApp()
+	trusted.Send(large)
+	id := uuid.NewString()
+	testworld.Request(trusted, protocol.BusStatusGetMessage{Cmd: protocol.CmdBusStatusGet, RequestID: id},
+		protocol.EventBusStatusResult, func(m protocol.BusStatusResultMessage) bool { return m.RequestID == id })
+
+	app := w.App()
+	app.Send(large)
+	if closed := app.Closed(); closed.Code != websocket.StatusMessageTooBig {
+		t.Errorf("an app without the token was closed with %v, want its large message refused", closed)
 	}
 }

@@ -11,6 +11,7 @@ const ENDING_GRACE: Duration = Duration::from_secs(60);
 struct Registry {
     by_id: HashMap<String, (String, u64)>,
     titles: HashMap<String, String>,
+    started: HashMap<String, SystemTime>,
     shown: u64,
     ending: HashMap<String, (String, SystemTime)>,
     expected: HashMap<String, String>,
@@ -57,6 +58,7 @@ impl TerminalRegistry {
             .retain(|_, (_, ended)| at.duration_since(*ended).unwrap_or_default() <= ENDING_GRACE);
         for id in gone {
             if let Some((session, _)) = registry.by_id.remove(&id) {
+                registry.started.remove(&id);
                 registry.ending.insert(id, (session, at));
             }
         }
@@ -81,6 +83,24 @@ impl TerminalRegistry {
 
     pub fn unexpect(&self, terminal: &str) {
         self.mu.lock().expected.remove(terminal);
+    }
+
+    pub fn note_started(&self, terminal: &str) {
+        let mut registry = self.mu.lock();
+        if registry.by_id.contains_key(terminal) || registry.expected.contains_key(terminal) {
+            registry.started.insert(terminal.into(), now());
+        }
+    }
+
+    pub fn started_after(&self, session: &str, cutoff: SystemTime) -> bool {
+        let shown = self.of(session);
+        let registry = self.mu.lock();
+        shown.iter().any(|terminal| {
+            registry
+                .started
+                .get(terminal)
+                .is_some_and(|at| *at > cutoff)
+        })
     }
 
     pub fn of(&self, session: &str) -> Vec<String> {
@@ -110,6 +130,10 @@ impl TerminalRegistry {
             .lock()
             .ending
             .insert(terminal.into(), (session.into(), now()));
+    }
+
+    pub fn is_ending(&self, terminal: &str) -> bool {
+        self.mu.lock().ending.contains_key(terminal)
     }
 
     pub fn forget_ending(&self, terminal: &str) {

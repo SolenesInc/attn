@@ -732,7 +732,7 @@ impl WorkerBackend {
             .stdin(Stdio::null())
             .stdout(log)
             .stderr(log_err);
-        let mut child = process::spawn(command)
+        let mut child = process::spawn(SPAWN_READY_TIMEOUT, command)
             .await
             .map_err(|err| Error::Io(err.kind(), format!("start shared PTY host: {err}")))?;
         let pid = child.id().unwrap_or_default() as i32;

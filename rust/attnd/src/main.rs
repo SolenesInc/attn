@@ -28,6 +28,7 @@ const MAX_BLOCKING_THREADS: usize = 16;
 const THREAD_KEEP_ALIVE: Duration = Duration::from_secs(15);
 const DRAIN_REPORT_DIR: Option<&str> = option_env!("ATTND_DRAIN_REPORT");
 
+#[allow(clippy::disallowed_methods)]
 fn run() -> ExitCode {
     let mut signal = match daemonctl::take_startup_signal() {
         Ok(signal) => signal,

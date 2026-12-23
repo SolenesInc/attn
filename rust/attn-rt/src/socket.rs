@@ -180,13 +180,13 @@ async fn handle_connection<D: Host>(d: Arc<D>, conn: UnixStream, limits: Arc<Lim
         .wait(read_frame(&mut conn.reader, limits.frame_bytes))
         .await
     {
-        Err(_) => return refuse_frame(&mut conn, STOPPING, None).await,
+        Err(_) => return refuse_frame(&mut conn, STOPPING).await,
         Ok(Err(err)) if err.kind() == io::ErrorKind::UnexpectedEof => return,
-        Ok(Err(err)) => return refuse_frame(&mut conn, &err.to_string(), None).await,
+        Ok(Err(err)) => return refuse_frame(&mut conn, &err.to_string()).await,
         Ok(Ok(frame)) => frame,
     };
     let Some(_held) = d.life().hold("handleConnection") else {
-        return refuse_frame(&mut conn, STOPPING, None).await;
+        return refuse_frame(&mut conn, STOPPING).await;
     };
     (limits.on_admitted)().await;
     d.commands().receive_socket(&d, &frame, conn).await;

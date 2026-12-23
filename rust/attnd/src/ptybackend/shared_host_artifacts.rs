@@ -35,14 +35,19 @@ pub struct Artifacts {
     candidate_verdict: String,
 }
 
+/// In Go's names, so each daemon takes the receipts the other wrote.
 fn shared_artifact_environment() -> ArtifactEnvironment {
+    let os = match std::env::consts::OS {
+        "macos" => "darwin",
+        other => other,
+    };
     let arch = match std::env::consts::ARCH {
         "x86_64" => "amd64",
         "aarch64" => "arm64",
         other => other,
     };
     ArtifactEnvironment {
-        os: std::env::consts::OS.to_string(),
+        os: os.to_string(),
         arch: arch.to_string(),
         core_protocol: RPC_MAJOR,
         snapshot_format: buildinfo::SNAPSHOT_FORMAT.to_string(),
