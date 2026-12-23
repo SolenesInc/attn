@@ -79,6 +79,9 @@ func (d *Daemon) serveRunCommand(ctx context.Context, conn net.Conn, msg *protoc
 		return
 	}
 	reply, after := d.runCommand(ctx, caller, msg.Command, msg.Args)
+	if after != nil {
+		defer d.clock.Hold()()
+	}
 	if err := json.NewEncoder(conn).Encode(reply); err != nil {
 		d.logf("run_command %s: writing response: %v", msg.Command, err)
 	}

@@ -90,13 +90,19 @@ func (d *Daemon) agentToolsHandler() http.Handler {
 			return
 		}
 		started := time.Now()
+		var releaseClock func()
 		method := server.Serve(w, r, d.servedInstructions(r), func(ctx context.Context, tool string, arguments, meta json.RawMessage) mcpserver.Result {
-			return d.callAgentTool(ctx, call, tool, arguments, meta)
+			result := d.callAgentTool(ctx, call, tool, arguments, meta)
+			if len(call.after) > 0 {
+				releaseClock = d.clock.Hold()
+			}
+			return result
 		})
 		if method == "initialize" || method == "tools/list" {
 			d.logf("agent tools: %s for %s (session %s) in %s", method, call.who, call.caller.Session, time.Since(started).Round(time.Microsecond))
 		}
 		if len(call.after) > 0 {
+			defer releaseClock()
 			_ = http.NewResponseController(w).Flush()
 			for _, after := range call.after {
 				after()
