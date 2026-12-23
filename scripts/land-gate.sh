@@ -246,10 +246,30 @@ stop_scenario_step() {
   echo "land: stopped the scenario step, because the checks failed or the land was interrupted" >&2
 }
 
+linux_clippy=""
+stop_linux_clippy() {
+  [ -n "$linux_clippy" ] || return 0
+  kill -TERM -- "-$linux_clippy" 2>/dev/null || true
+  wait "$linux_clippy" 2>/dev/null || true
+}
+
+take_linux_clippy_verdict() {
+  local finished="$linux_clippy" status=0
+  if grep -qx "$linux_clippy" <<<"$(jobs -rp)"; then
+    echo "land: Linux clippy was still running when every other check had passed, so CI's Linux Native job checks it instead" >&2
+    return
+  fi
+  linux_clippy=""
+  wait "$finished" || status=$?
+  cat "$linux_clippy_log"
+  return "$status"
+}
+
 changed="$(git diff --name-only "$base...HEAD")"
 choose_landing_groups
 units_file="$(mktemp "${TMPDIR:-/tmp}/attn-land-units.XXXXXX")"
-trap 'stop_scenario_step; rm -f "$units_file"' EXIT
+linux_clippy_log="$(mktemp "${TMPDIR:-/tmp}/attn-land-linux-clippy.XXXXXX")"
+trap 'stop_scenario_step; stop_linux_clippy; rm -f "$units_file" "$linux_clippy_log"' EXIT
 trap 'exit 130' INT TERM
 
 choose_landing_tests "$units_file"
@@ -257,10 +277,13 @@ scenarios=()
 while IFS= read -r scenario || [ -n "$scenario" ]; do scenarios+=("$scenario"); done < <(scenarios_failed_on_main "$units_file")
 scripts/land-linux.sh "$base" ${scenarios[@]+"${scenarios[@]}"} &
 scenario_step=$!
+perl -e 'setpgrp; exec @ARGV' scripts/native-clippy-on-linux "$base" >"$linux_clippy_log" 2>&1 &
+linux_clippy=$!
 run_checks
 step="$scenario_step"
 scenario_step=""
 wait "$step"
+take_linux_clippy_verdict
 
 sync_history "this landing's test receipts upload at the next sync"
 forget_old_scenario_passes

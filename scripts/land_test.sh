@@ -21,6 +21,7 @@ set -euo pipefail
 [ "${2:-}" != compile-go ] || exit "${LAND_COMPILE_EXIT:-0}"
 printf '%s\n' "$*" >>"$LAND_CHECK_LOG"
 echo "make ran: $*"
+if [ -p "${LAND_CLIPPY_EXITS:-}" ]; then cat "$LAND_CLIPPY_EXITS" >/dev/null; fi
 if [ "$1" = generate-types ]; then
   printf 'regenerated\n' >internal/protocol/generated.go
   exit 0
@@ -101,11 +102,32 @@ case "$1 $2" in
 esac
 EOF
 chmod +x "$work/bin/gh"
+cat >"$work/bin/uname" <<'EOF'
+#!/usr/bin/env bash
+echo "${LAND_HOST_OS:-Linux}"
+EOF
+chmod +x "$work/bin/uname"
 cat >"$work/bin/pnpm" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
 args="$*"
 case "$args" in
+  *"real-app:linux sync "*)
+    printf 'runner %s\n' "${args#*real-app:linux }" >>"$LAND_CHECK_LOG"
+    [ -z "${LAND_CLIPPY_BUSY:-}" ] || { echo 'Runner is busy; wait for its active command before syncing' >&2; exit 1; }
+    ;;
+  *"real-app:linux run "*)
+    printf 'runner %s\n' "${args#*real-app:linux }" >>"$LAND_CHECK_LOG"
+    if [ -n "${LAND_CLIPPY_HOLD:-}" ]; then
+      trap 'echo "clippy stopped" >>"$LAND_CHECK_LOG"; exit 143' TERM
+      echo running >"$LAND_CLIPPY_HOLD/watching"
+      read -r _ <>"$LAND_CLIPPY_HOLD/release"
+    fi
+    if [ -n "${LAND_CLIPPY_REJECTS:-}" ]; then
+      printf '    Checking demo v0.0.0\nerror: function `origin` is never used\n   --> crates/demo/src/lib.rs:1:4\nerror: could not compile `demo` (lib) due to 1 previous error\n' >&2
+      exit 2
+    fi
+    ;;
   *"real-app:linux status --provider ssh --target "*) exit "${LAND_RUNNER_REACH_EXIT:-0}" ;;
   *"real-app:linux soak "*)
     printf 'runner %s\n' "${args#*real-app:linux }" >>"$LAND_CHECK_LOG"
@@ -164,6 +186,13 @@ cp "$root/scripts/landing-tests" scripts/landing-tests
 cp "$root/scripts/check-cloud-relay-privacy" scripts/check-cloud-relay-privacy
 cp "$root/scripts/check-agent-docs" scripts/check-agent-docs
 cp "$root/scripts/native-wire-as-linux" scripts/native-wire-as-linux
+cat >scripts/native-clippy-on-linux <<EOF
+#!/usr/bin/env bash
+[ -z "\${LAND_CLIPPY_EXITS:-}" ] || exec 7>"\$LAND_CLIPPY_EXITS"
+exec bash "$root/scripts/native-clippy-on-linux" "\$@"
+EOF
+chmod +x scripts/native-clippy-on-linux
+mkfifo "$work/clippy-exits"
 cp "$root/go-cgo-cflags" go-cgo-cflags
 cat >scripts/landing-tests.sh <<'EOF'
 #!/usr/bin/env bash
@@ -679,6 +708,34 @@ git reset -q --hard origin/main
 printf '// native\n' >>native/crates/demo/src/lib.rs
 gate 'Native change' LAND_SELECTED='cargo .'
 if grep -qF runner "$LAND_CHECK_LOG"; then echo 'a native change ran the wire suite on the landing runner, though the wire suite gives the same result on every host' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; fi
+
+git config --add attn.landRunner ssh:second.invalid
+printf '// from a Mac\n' >>native/crates/demo/src/lib.rs
+gate 'Native change landed from a Mac' LAND_HOST_OS=Darwin LAND_CLIPPY_EXITS="$work/clippy-exits"
+grep -qxF 'runner sync --provider ssh --target second.invalid --checkout clippy' "$LAND_CHECK_LOG" &&
+  grep -qxF 'runner run --provider ssh --target second.invalid --checkout clippy -- make -s clippy-native' "$LAND_CHECK_LOG" || { echo 'a native change landed from a Mac did not run Linux clippy on the last landing runner' >&2; cat "$LAND_CHECK_LOG" "$work/output" >&2; exit 1; }
+expect_output 'Linux clippy passed on second.invalid'
+
+printf '\n' >>internal/example/example.go
+gate 'Go change landed from a Mac' LAND_HOST_OS=Darwin
+if grep -qF runner "$LAND_CHECK_LOG"; then echo 'a landing without native code ran Linux clippy' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; fi
+
+printf '// while the runner is busy\n' >>native/crates/demo/src/lib.rs
+gate 'Native change landed from a Mac while the runner is busy' LAND_HOST_OS=Darwin LAND_CLIPPY_BUSY=1 LAND_CLIPPY_EXITS="$work/clippy-exits"
+expect_output "second.invalid could not run Linux clippy, so CI's Linux Native job runs clippy on this landing instead"
+
+mkdir "$work/clippy-hold"
+mkfifo "$work/clippy-hold/watching" "$work/clippy-hold/release"
+printf '// while clippy is slow\n' >>native/crates/demo/src/lib.rs
+gate 'Native change landed from a Mac while Linux clippy is slow' LAND_HOST_OS=Darwin LAND_CLIPPY_HOLD="$work/clippy-hold" LAND_GATE_AWAITS_SOAK="$work/clippy-hold/watching"
+expect_output 'Linux clippy was still running when every other check had passed'
+grep -qxF 'clippy stopped' "$LAND_CHECK_LOG" || { echo 'the gate left Linux clippy running' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
+
+export LAND_CLIPPY_REJECTS=1 LAND_CLIPPY_EXITS="$work/clippy-exits"
+refuses 'code that Linux clippy rejects' LAND_HOST_OS=Darwin native/crates/demo/src/lib.rs
+unset LAND_CLIPPY_REJECTS LAND_CLIPPY_EXITS
+grep -qF 'function `origin` is never used' "$work/failure" && grep -qF 'native-clippy-on-linux: Linux clippy rejects this landing' "$work/failure" || { echo 'the landing Linux clippy rejected did not say why' >&2; cat "$work/failure" >&2; exit 1; }
+git config --unset-all attn.landRunner
 
 git config attn.landRunner runner.invalid
 refuses 'a landing runner that names no runner' GIT_CONFIG_NOSYSTEM=1 app/scripts/real-app-harness/scenario-native-row-overview.mjs
