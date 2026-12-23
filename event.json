@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Reopening a file while it downloads on the phone corrupts it, blanks the screen and blocks it for days on iOS",
+  "at": "2026-12-23T23:31:55.038Z",
+  "detail": "Commit 1cd9418a584362b60ee5d86bbc2cacf90c8d96cd (s-tvzc9p), review-main pass 225, confirmed by a fresh verifier with targeted tests.\n\nWhere: mobile/app/src/Phone.ts:605, savedFiles.ts:61-76, FileScreen.ts:400-405, mobile/core/src/files.ts:44-61, mobile/app/modules/attn-files/ios/AttnFilesModule.swift:147-151.\n\nTrigger: open a linked file, tap Back while it downloads, tap the same link again during the slide-out (about 1 s, and the screen underneath already takes taps).\n\nWhy: the popped FileScreen stays mounted, so two transfers append to the same .part with their own byte counters; the file is corrupted or the second rename throws. saved.finish runs outside Effect.try, so the throw is a defect that leaves FileScreen blank, without Back. On iOS moveItem fails when the destination exists, so a wrong-size file blocks every later open for the 7 days it is kept.\n\nA fix needs: finish inside Effect.try so native errors become Failed; one transfer per destination; discard an oversized .part; iOS rename replaces an existing file.\n"
+}
