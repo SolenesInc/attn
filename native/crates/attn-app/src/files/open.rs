@@ -262,8 +262,12 @@ fn show(state: &mut State, link: Link, file: OpenedFile, tx: &mut Tx) {
             let show = move |state: &mut State, path: String, tx: &mut Tx| {
                 show_in_folder(&path, tx)?;
                 let from = copied.map_or_else(String::new, |made| format!(", from the {made}"));
-                let said =
-                    format!("attn knows no app for {name}, so it is shown in its folder{from}");
+                let why = if links::is_one_of(&name, SCRIPT_FILE_TYPES) {
+                    format!("{name} could run if opened")
+                } else {
+                    format!("attn knows no app for {name}")
+                };
+                let said = format!("{why}, so it is shown in its folder{from}");
                 state.window.notify(said, tx);
                 Ok(())
             };

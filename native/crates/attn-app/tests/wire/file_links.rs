@@ -229,6 +229,11 @@ fn text_the_editor_tile_cannot_read_opens_in_the_systems_app_and_what_could_run_
         follow(&mut world, shown, "packed.py", 2);
         follow(&mut world, shown, "report.html", 3);
         assert_eq!(
+            notice(&world).as_deref(),
+            Some("report.html could run if opened, so it is shown in its folder"),
+            "{shown:?}"
+        );
+        assert_eq!(
             world.opened_links(),
             ["file:///brought/large.log", "file:///brought/latin1.yml"],
             "{shown:?}"
