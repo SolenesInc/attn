@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: attnx contract test red since 3b0023e31",
+  "at": "2026-12-23T06:54:59.305Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/51222646170",
+  "repairs": "3b0023e31"
+}
