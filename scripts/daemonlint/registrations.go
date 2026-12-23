@@ -17,7 +17,8 @@ type registrationForm struct {
 }
 
 var registrationForms = map[string]registrationForm{
-	"onApp": {route: "WS", recoveryIndex: 3},
+	"onApp":     {route: "WS", recoveryIndex: 3},
+	"onAppCall": {route: "WS", recoveryIndex: 3},
 }
 
 var recoveryRules = map[string]bool{"servedInRecovery": true, "refusedInRecovery": true}
@@ -36,6 +37,9 @@ func registrationsIn(fset *token.FileSet, file *ast.File) []registration {
 	for _, decl := range file.Decls {
 		fn, ok := decl.(*ast.FuncDecl)
 		if !ok || fn.Body == nil {
+			continue
+		}
+		if _, registers := registrationForms[fn.Name.Name]; registers {
 			continue
 		}
 		ast.Inspect(fn.Body, func(n ast.Node) bool {

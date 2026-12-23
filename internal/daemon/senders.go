@@ -50,6 +50,14 @@ func (d *Daemon) pendingSenderPairing() *protocol.SenderPairingRequest {
 	return &request
 }
 
+func (d *Daemon) registerSenderCommands(commands *commandRegistry) {
+	onApp(commands, protocol.CmdSendersGet, besideClient, servedInRecovery, func(client *wsClient, _ *protocol.SendersGetMessage) {
+		d.sendToClient(client, d.sendersSnapshot(client.selectedProfile()))
+	}).quiet()
+	onApp(commands, protocol.CmdSenderPairDecide, besideClient, servedInRecovery, d.handleSenderPairDecide)
+	onApp(commands, protocol.CmdSenderUnpair, besideClient, servedInRecovery, d.handleSenderUnpairWS)
+}
+
 func (d *Daemon) sendersSnapshot(profileID string) protocol.SendersUpdatedMessage {
 	senders, err := d.store.ForProfile(profileID).PairedSenders()
 	if err != nil {

@@ -103,6 +103,39 @@ func (d *Daemon) sendFsChangedToNotebookClients(root string, msg protocol.FsChan
 	})
 }
 
+func (d *Daemon) registerFileCommands(commands *commandRegistry) {
+	onApp(commands, protocol.CmdFsList, besideClient, servedInRecovery, func(client *wsClient, msg *protocol.FsListMessage) {
+		d.sendFsListWSResult(client, protocol.Deref(msg.RequestID), protocol.Deref(msg.Path), protocol.Deref(msg.Root))
+	})
+	onApp(commands, protocol.CmdFsRead, besideClient, servedInRecovery, func(client *wsClient, msg *protocol.FsReadMessage) {
+		d.sendFsReadWSResult(client, protocol.Deref(msg.RequestID), msg.Path, protocol.Deref(msg.Root))
+	})
+	onApp(commands, protocol.CmdFsReadAsset, besideClient, servedInRecovery, func(client *wsClient, msg *protocol.FsReadAssetMessage) {
+		d.sendFsReadAssetWSResult(client, protocol.Deref(msg.RequestID), msg.Path, protocol.Deref(msg.Root))
+	})
+	onApp(commands, protocol.CmdFsWrite, besideClient, servedInRecovery, func(client *wsClient, msg *protocol.FsWriteMessage) {
+		d.sendFsWriteWSResult(client, protocol.Deref(msg.RequestID), msg.Path, msg.Content, protocol.Deref(msg.BaseHash), protocol.Deref(msg.Root))
+	})
+	onApp(commands, protocol.CmdFsExists, besideClient, servedInRecovery, func(client *wsClient, msg *protocol.FsExistsMessage) {
+		d.sendFsExistsWSResult(client, protocol.Deref(msg.RequestID), msg.Path, protocol.Deref(msg.Root))
+	})
+	onApp(commands, protocol.CmdFsExistsMany, besideClient, servedInRecovery, func(client *wsClient, msg *protocol.FsExistsManyMessage) {
+		d.sendFsExistsManyWSResult(client, protocol.Deref(msg.RequestID), msg.Paths, protocol.Deref(msg.Root))
+	})
+	onApp(commands, protocol.CmdFsWatch, besideClient, servedInRecovery, func(client *wsClient, msg *protocol.FsWatchMessage) {
+		d.handleFsWatch(client, protocol.Deref(msg.RequestID), protocol.Deref(msg.Root), protocol.Deref(msg.Path))
+	})
+	onApp(commands, protocol.CmdFsUnwatch, besideClient, servedInRecovery, func(client *wsClient, msg *protocol.FsUnwatchMessage) {
+		d.handleFsUnwatch(client, protocol.Deref(msg.RequestID), protocol.Deref(msg.Root), protocol.Deref(msg.Path))
+	})
+	onApp(commands, protocol.CmdFsIndex, besideClient, servedInRecovery, func(client *wsClient, msg *protocol.FsIndexMessage) {
+		d.handleFsIndex(client, protocol.Deref(msg.RequestID), protocol.Deref(msg.Root), msg.Extensions)
+	})
+	onApp(commands, protocol.CmdNotebookBacklinks, besideClient, servedInRecovery, func(client *wsClient, msg *protocol.NotebookBacklinksMessage) {
+		d.sendNotebookBacklinksWSResult(client, protocol.Deref(msg.RequestID), msg.Path)
+	})
+}
+
 func (d *Daemon) sendFsListWSResult(client *wsClient, requestID, path, rawRoot string) {
 	var entries []protocol.FsEntry
 	store, _, err := d.fsStoreFor(client, rawRoot)

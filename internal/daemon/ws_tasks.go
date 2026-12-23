@@ -131,6 +131,15 @@ func tasksToProtocol(ts []*jobs.Job) []protocol.Task {
 	return out
 }
 
+func (d *Daemon) registerTaskCommands(commands *commandRegistry) {
+	onApp(commands, protocol.CmdTaskList, besideClient, servedInRecovery, func(client *wsClient, msg *protocol.TaskListMessage) {
+		d.sendTaskListWSResult(client, protocol.Deref(msg.RequestID))
+	})
+	onApp(commands, protocol.CmdTaskRetry, besideClient, servedInRecovery, func(client *wsClient, msg *protocol.TaskRetryMessage) {
+		d.sendTaskRetryWSResult(client, protocol.Deref(msg.RequestID), msg.TaskID)
+	})
+}
+
 func (d *Daemon) sendTaskListWSResult(client *wsClient, requestID string) {
 	runner := d.jobQueueRef()
 	if runner == nil {

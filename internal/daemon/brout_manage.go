@@ -260,6 +260,11 @@ func (d *Daemon) broutTest(ctx context.Context, msg protocol.BroutTestMessage) (
 	return result, nil
 }
 
+func (d *Daemon) registerBroutCommands(commands *commandRegistry) {
+	onApp(commands, protocol.CmdBroutApply, besideClient, servedInRecovery, d.handleBroutWS).quiet()
+	onApp(commands, protocol.CmdBroutTest, besideClient, servedInRecovery, d.handleBroutWS).quiet()
+}
+
 func (d *Daemon) handleBroutWS(client *wsClient, msg any) {
 	response := protocol.BroutResultMessage{Event: protocol.EventBroutResult}
 	var err error

@@ -33,6 +33,14 @@ func (d *Daemon) delegationHarnesses() []protocol.Harness {
 	return result
 }
 
+func (d *Daemon) registerDelegationCommands(commands *commandRegistry) {
+	onApp(commands, protocol.CmdDelegateStatus, besideClient, servedInRecovery, d.handleDelegateStatusWS)
+	onApp(commands, protocol.CmdDelegationPreferencesGet, holdsClient, servedInRecovery, d.handleDelegationPreferencesGet).quiet()
+	onApp(commands, protocol.CmdDelegationPreferencesSave, holdsClient, servedInRecovery, d.handleDelegationPreferencesSave).quiet()
+	onApp(commands, protocol.CmdSetSessionRouting, holdsClient, servedInRecovery, d.handleSetSessionRouting)
+	onApp(commands, protocol.CmdSetMachineGroups, holdsClient, servedInRecovery, d.handleSetMachineGroups)
+}
+
 func (d *Daemon) handleDelegationPreferencesGet(client *wsClient, msg *protocol.DelegationPreferencesGetMessage) {
 	result := protocol.DelegationPreferencesResultMessage{Event: protocol.EventDelegationPreferencesResult, RequestID: msg.RequestID}
 	if strings.TrimSpace(msg.RequestID) == "" {

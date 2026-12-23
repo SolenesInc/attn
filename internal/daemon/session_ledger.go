@@ -192,6 +192,14 @@ func (d *Daemon) handleSessionShow(conn net.Conn, msg *protocol.SessionShowMessa
 	_ = json.NewEncoder(conn).Encode(protocol.Response{Ok: true, SessionShowResult: result})
 }
 
+func (d *Daemon) registerSessionLedgerCommands(commands *commandRegistry) {
+	onApp(commands, protocol.CmdSessionList, besideClient, servedInRecovery, d.sendSessionListWSResult)
+	onApp(commands, protocol.CmdSessionShow, besideClient, servedInRecovery, d.sendSessionShowWSResult)
+	onApp(commands, protocol.CmdResolveSessions, besideClient, servedInRecovery, d.sendResolveSessionsWSResult)
+	onApp(commands, protocol.CmdSessionReopen, besideClient, servedInRecovery, d.sendSessionReopenWSResult)
+	onApp(commands, protocol.CmdTerminalReadText, besideClient, servedInRecovery, d.sendTerminalReadTextWSResult).quiet()
+}
+
 func (d *Daemon) sendSessionListWSResult(client *wsClient, msg *protocol.SessionListMessage) {
 	req := *msg
 	if strings.TrimSpace(protocol.Deref(req.ProfileID)) == "" {

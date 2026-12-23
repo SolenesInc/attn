@@ -248,7 +248,7 @@ func TestCommandScopeRegistryCoversEveryDispatchedWSAndSocketCommand(t *testing.
 	consts := protocolCmdConstants(t)
 
 	wsDispatched := dispatchedCommandsInFunc(t, "websocket.go", "handleClientMessage", consts)
-	wsDispatched = append(wsDispatched, registeredCommands(t, []string{"onApp"}, consts)...)
+	wsDispatched = append(wsDispatched, registeredCommands(t, []string{"onApp", "onAppCall"}, consts)...)
 	wsDispatched = append(wsDispatched, adapterRegisteredCommands(t, "RegisterClientCommand", consts)...)
 	slices.Sort(wsDispatched)
 	wsDispatched = slices.Compact(wsDispatched)
