@@ -308,7 +308,7 @@ async fn main() {
             .expect("answer_store <database> <requests> <answers>")
     };
     let (database, requests, answers) = (arg(), arg(), arg());
-    let db = files::here(|fs| Database::open(fs, Path::new(&database), READERS));
+    let db = files::here(|fs| Database::open(fs, Path::new(&database), READERS, |_| Ok(false)));
     let db = Arc::new(db.expect("the database opens"));
     let store = Store {
         documents: DocStore::new(Options {

@@ -158,7 +158,9 @@ async fn commands_under_one_key_run_in_the_order_they_came() {
 #[tokio::test]
 async fn a_queued_write_commits_after_its_caller_left_and_an_error_rolls_back() {
     let dir = tempfile::tempdir().unwrap();
-    let db = Arc::new(files::here(|fs| Database::open(fs, &dir.path().join("t.db"), 2)).unwrap());
+    let db = Arc::new(
+        files::here(|fs| Database::open(fs, &dir.path().join("t.db"), 2, |_| Ok(false))).unwrap(),
+    );
     db.write(|tx| Ok::<_, attn_rt::db::DbError>(tx.execute_batch("CREATE TABLE t (n INTEGER)")?))
         .await
         .unwrap();
@@ -421,7 +423,7 @@ async fn a_database_without_readers_reads_what_it_wrote() {
         (std::path::PathBuf::from(":memory:"), 2),
         (dir.path().join("t.db"), 0),
     ] {
-        let db = files::here(|fs| Database::open(fs, &path, readers)).unwrap();
+        let db = files::here(|fs| Database::open(fs, &path, readers, |_| Ok(false))).unwrap();
         db.write(|tx| {
             Ok::<_, attn_rt::db::DbError>(
                 tx.execute_batch("CREATE TABLE t (n INTEGER); INSERT INTO t VALUES (7)")?,
@@ -445,7 +447,8 @@ async fn a_database_without_readers_reads_what_it_wrote() {
 #[tokio::test]
 async fn a_close_ends_while_a_writer_it_waited_for_is_not_polled() {
     let dir = tempfile::tempdir().unwrap();
-    let db = files::here(|fs| Database::open(fs, &dir.path().join("t.db"), 1)).unwrap();
+    let db =
+        files::here(|fs| Database::open(fs, &dir.path().join("t.db"), 1, |_| Ok(false))).unwrap();
     let (open, opened) = std::sync::mpsc::channel::<()>();
     let mut writing = Box::pin(db.write(move |tx| {
         opened.recv().unwrap();
@@ -460,7 +463,9 @@ async fn a_close_ends_while_a_writer_it_waited_for_is_not_polled() {
 #[tokio::test]
 async fn every_close_waits_for_the_queued_write() {
     let dir = tempfile::tempdir().unwrap();
-    let db = Arc::new(files::here(|fs| Database::open(fs, &dir.path().join("t.db"), 1)).unwrap());
+    let db = Arc::new(
+        files::here(|fs| Database::open(fs, &dir.path().join("t.db"), 1, |_| Ok(false))).unwrap(),
+    );
     let (open, opened) = std::sync::mpsc::channel::<()>();
     let owner = db.clone();
     let mut writing = Box::pin(owner.write(move |_| {
@@ -585,7 +590,8 @@ async fn a_process_that_starts_after_its_limit_is_killed() {
 #[tokio::test]
 async fn a_row_may_name_one_that_is_gone_as_the_go_daemon_leaves_them() {
     let dir = tempfile::tempdir().unwrap();
-    let db = files::here(|fs| Database::open(fs, &dir.path().join("t.db"), 1)).unwrap();
+    let db =
+        files::here(|fs| Database::open(fs, &dir.path().join("t.db"), 1, |_| Ok(false))).unwrap();
     db.write(|tx| {
         Ok::<_, attn_rt::db::DbError>(tx.execute_batch(
             "CREATE TABLE p (id INTEGER PRIMARY KEY); CREATE TABLE c (p INTEGER REFERENCES p(id)); INSERT INTO c VALUES (7);",

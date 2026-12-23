@@ -36,7 +36,9 @@ impl World {
     }
 
     pub fn open(&self) -> Arc<Database> {
-        Arc::new(files::here(|fs| Database::open(fs, &self.path(), READERS)).unwrap())
+        Arc::new(
+            files::here(|fs| Database::open(fs, &self.path(), READERS, |_| Ok(false))).unwrap(),
+        )
     }
 }
 

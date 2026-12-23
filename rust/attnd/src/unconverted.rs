@@ -53,7 +53,26 @@ pub const PARTS_LEFT_OUT: &[(&str, &str)] = &[
         "a start by the home's systemd unit, which waits for the running daemon to exit",
         "it is refused as any second start is, and systemd tries again every 2 seconds",
     ),
+    (
+        "the database migrations written in Go, the legacy ones up to 171, and splitting an attn.db",
+        "a folder that needs one is refused, naming it, and the Go daemon brings it up to date",
+    ),
+    (
+        "the record of a failed migration in migration-failure.json",
+        "only the start's error tells of it",
+    ),
+    (
+        "the outposts' copies in mirror.db",
+        "the file is left as it is",
+    ),
 ];
+
+/// Go's setting.ClassOf, for the triggers that copy home settings to outposts. A write that asks it fails.
+pub fn home_setting(key: &str) -> Result<bool, String> {
+    Err(format!(
+        "the setting classes are not converted, so this daemon cannot tell whether {key} belongs to the home"
+    ))
+}
 
 const GARDEN_SEED_BELLS: &str = "garden-seed-bells";
 

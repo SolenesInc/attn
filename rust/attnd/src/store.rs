@@ -1,3 +1,4 @@
+mod migrations;
 mod notifications;
 mod profiles;
 mod sessions;
@@ -10,6 +11,8 @@ use attn_rt::bus::{self, Event};
 use attn_rt::db::{self, DbError};
 use attn_rt::files::Fs;
 use attn_rt::{Database, clock, golang};
+
+use crate::unconverted;
 use rusqlite::{Connection, Transaction, params};
 use serde::Serialize;
 
@@ -86,13 +89,51 @@ fn hostname() -> String {
     name.split('.').next().unwrap_or_default().to_string()
 }
 
+/// Go's machine identity of a home.db that has no machine.db yet: the row of the home's own machine.
+fn home_self_identity(fs: &Fs, home: &Path) -> Result<Option<(String, String, String)>> {
+    let conn = db::connect_read_only(fs, home)?;
+    let machines: i64 = conn.query_row(
+        "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'machines'",
+        [],
+        |row| row.get(0),
+    )?;
+    if machines == 0 {
+        return Ok(None);
+    }
+    let found = conn.query_row(
+        "SELECT id, name, added_at FROM machines WHERE transport = 'self'",
+        [],
+        |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+    );
+    match found {
+        Ok(identity) => {
+            Ok(Some(identity).filter(|(id, ..): &(String, String, String)| !id.is_empty()))
+        }
+        Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
+        Err(err) => Err(err.into()),
+    }
+}
+
 /// Creates no other table and claims no schema version, so the Go daemon still brings the file to its own schema.
-fn machine_identity(fs: &Fs, dir: &Path) -> Result<(String, String)> {
-    let conn = db::connect(fs, &dir.join("machine.db"))?;
-    conn.pragma_update(None, "journal_mode", "WAL")?;
+fn machine_identity(fs: &Fs, dir: &Path, home: Option<&Path>) -> Result<(String, String)> {
+    let path = dir.join("machine.db");
+    if fs.metadata(&path).is_ok() {
+        migrations::refuse_unsupported_machine(&path, &db::connect_read_only(fs, &path)?)?;
+    }
+    let conn = db::connect(fs, &path, unconverted::home_setting)?;
     conn.execute_batch(
         "CREATE TABLE IF NOT EXISTS machine_identity (singleton INTEGER PRIMARY KEY CHECK (singleton = 1), id TEXT NOT NULL, name TEXT NOT NULL DEFAULT '', added_at TEXT NOT NULL DEFAULT '');",
     )?;
+    if let Some((id, name, added_at)) = home
+        .map(|home| home_self_identity(fs, home))
+        .transpose()?
+        .flatten()
+    {
+        conn.execute(
+            "INSERT OR IGNORE INTO machine_identity VALUES (1, ?, ?, ?)",
+            params![id, name, added_at],
+        )?;
+    }
     conn.execute(
         "INSERT OR IGNORE INTO machine_identity VALUES (1, ?, ?, ?)",
         params![
@@ -122,7 +163,7 @@ fn copy_migrated_schema_with_identity(
         .map_err(failed)?;
     let staged = PathBuf::from(format!("{}.new", path.display()));
     fs.write(&staged, image).map_err(failed)?;
-    let mut conn = db::connect(fs, &staged)?;
+    let mut conn = db::connect(fs, &staged, unconverted::home_setting)?;
     let tx = conn.transaction()?;
     let (profile, at) = (uuid::Uuid::new_v4().to_string(), golang::sortable(now()));
     tx.execute("UPDATE profiles SET id = replace(id, ?1, ?2), current_desktop_id = replace(current_desktop_id, ?1, ?2), created_at = ?3", params![IMAGE_ID, profile, at])?;
@@ -161,13 +202,31 @@ fn list_terminal_bindings(conn: &Connection) -> rusqlite::Result<Vec<TerminalBin
 }
 
 impl Store {
+    /// Go's Open: a folder's databases as this build's migrations leave them, or a refusal that changes nothing.
     pub fn open(fs: &Fs, dir: &Path) -> Result<Store> {
-        let (machine_id, machine_name) = machine_identity(fs, dir)?;
         let path = dir.join("home.db");
-        if fs.metadata(&path).is_err() {
-            copy_migrated_schema_with_identity(fs, &path, &machine_id, &machine_name)?;
+        let history = match fs.metadata(&path) {
+            Ok(_) => {
+                let history = migrations::read_history(&db::connect_read_only(fs, &path)?)?;
+                migrations::refuse_unsupported(&path, &history)?;
+                Some(history)
+            }
+            Err(_) if fs.metadata(dir.join("attn.db")).is_ok() => {
+                return Err(StoreError::Refused(format!(
+                    "the folder {} holds attn.db from before home.db and machine.db were split, which only the Go daemon splits; start the Go daemon on this folder once, then this one",
+                    dir.display()
+                )));
+            }
+            Err(_) => None,
+        };
+        let (machine_id, machine_name) =
+            machine_identity(fs, dir, history.as_ref().map(|_| path.as_path()))?;
+        match history {
+            Some(history) => migrations::upgrade(fs, &path, history)?,
+            None => copy_migrated_schema_with_identity(fs, &path, &machine_id, &machine_name)?,
         }
-        let home = Database::open(fs, &path, READERS).map_err(StoreError::Db)?;
+        let home = Database::open(fs, &path, READERS, unconverted::home_setting)
+            .map_err(StoreError::Db)?;
         let home = Arc::new(home);
         Ok(Store {
             home,

@@ -5,7 +5,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use parking_lot::{Mutex, RwLock};
-use rusqlite::{Connection, Transaction, TransactionBehavior};
+use rusqlite::functions::FunctionFlags;
+use rusqlite::{Connection, OpenFlags, Transaction, TransactionBehavior};
 use tokio::sync::{mpsc, oneshot};
 use tokio_util::task::TaskTracker;
 use tokio_util::task::task_tracker::TaskTrackerToken;
@@ -16,7 +17,60 @@ type Job = Box<dyn FnOnce(&mut Connection) + Send>;
 
 // Not measured: a caller past it waits for room, so the number bounds memory and never fails a write.
 const QUEUED_JOBS: usize = 1024;
+/// mattn/go-sqlite3's default, which Go's DSN keeps.
 const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
+/// Go's sqliteDSN (internal/store/sqlite.go) and mattn/go-sqlite3's own build, set here because rusqlite's bundled
+/// build turns foreign keys on and syncs a WAL fully. `tests/sqlite.rs` holds every setting against what Go reads.
+const PRAGMAS: &[(&str, &str)] = &[
+    ("journal_mode", "WAL"),
+    ("synchronous", "NORMAL"),
+    ("foreign_keys", "OFF"),
+];
+
+/// Whether a setting belongs to the home, which the triggers that copy settings to outposts ask (Go's setting.ClassOf).
+pub type HomeSetting = fn(&str) -> Result<bool, String>;
+
+#[derive(Debug)]
+struct Refused(String);
+
+impl std::fmt::Display for Refused {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for Refused {}
+
+fn refused(text: String) -> rusqlite::Error {
+    rusqlite::Error::UserFunctionError(Box::new(Refused(text)))
+}
+
+/// Go's sqliteConnector.Connect: the two functions the schema's triggers call. Only a connection that writes copies
+/// may change a copied row.
+fn register_functions(
+    conn: &Connection,
+    home_setting: HomeSetting,
+    writes_copies: bool,
+) -> rusqlite::Result<()> {
+    conn.create_scalar_function(
+        "attn_require_copy_applier",
+        2,
+        FunctionFlags::SQLITE_UTF8,
+        move |ctx| {
+            let (table, key): (String, String) = (ctx.get(0)?, ctx.get(1)?);
+            match writes_copies {
+                true => Ok(true),
+                false => Err(refused(format!("cannot write copied {table} row {key}"))),
+            }
+        },
+    )?;
+    conn.create_scalar_function(
+        "attn_home_setting",
+        1,
+        FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC,
+        move |ctx| home_setting(&ctx.get::<String>(0)?).map_err(refused),
+    )
+}
 
 #[derive(Debug)]
 pub enum DbError {
@@ -55,12 +109,41 @@ pub struct Database {
 type Queue = Mutex<Option<mpsc::Sender<Job>>>;
 
 /// A connection for the caller's own thread, such as one that creates a database before the daemon opens it.
+pub fn connect(fs: &Fs, path: &Path, home_setting: HomeSetting) -> rusqlite::Result<Connection> {
+    open_connection(fs, path, home_setting, false)
+}
+
+/// A connection whose writes may change rows that are copies of another machine's, as Go's transactWritingCopies lets
+/// the migrations do.
+pub fn connect_writing_copies(
+    fs: &Fs,
+    path: &Path,
+    home_setting: HomeSetting,
+) -> rusqlite::Result<Connection> {
+    open_connection(fs, path, home_setting, true)
+}
+
+/// For a database that may belong to another build: it is read and never changed, as Go's CheckSchema reads one.
 #[allow(clippy::disallowed_methods)]
-pub fn connect(_: &Fs, path: &Path) -> rusqlite::Result<Connection> {
+pub fn connect_read_only(_: &Fs, path: &Path) -> rusqlite::Result<Connection> {
+    let conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    conn.busy_timeout(BUSY_TIMEOUT)?;
+    Ok(conn)
+}
+
+#[allow(clippy::disallowed_methods)]
+fn open_connection(
+    _: &Fs,
+    path: &Path,
+    home_setting: HomeSetting,
+    writes_copies: bool,
+) -> rusqlite::Result<Connection> {
     let conn = Connection::open(path)?;
     conn.busy_timeout(BUSY_TIMEOUT)?;
-    conn.pragma_update(None, "synchronous", "NORMAL")?;
-    conn.pragma_update(None, "foreign_keys", "OFF")?;
+    for (pragma, value) in PRAGMAS {
+        conn.pragma_update(None, pragma, value)?;
+    }
+    register_functions(&conn, home_setting, writes_copies)?;
     Ok(conn)
 }
 
@@ -91,14 +174,16 @@ fn serve(
 impl Database {
     /// `readers` threads serve `read`, and as many `snapshot`. A database in memory is one connection, whose thread
     /// serves everything, as it does for a database without readers.
-    pub fn open(fs: &Fs, path: &Path, readers: usize) -> Result<Database, String> {
+    pub fn open(
+        fs: &Fs,
+        path: &Path,
+        readers: usize,
+        home_setting: HomeSetting,
+    ) -> Result<Database, String> {
         let failed = |err: &dyn std::fmt::Display| format!("open {}: {err}", path.display());
         let threads = TaskTracker::new();
         let (write, writes) = mpsc::channel(QUEUED_JOBS);
-        let writer = connect(fs, path).map_err(|err| failed(&err))?;
-        writer
-            .pragma_update(None, "journal_mode", "WAL")
-            .map_err(|err| failed(&err))?;
+        let writer = connect(fs, path, home_setting).map_err(|err| failed(&err))?;
         serve(
             "db-writer".into(),
             writer,
@@ -113,7 +198,7 @@ impl Database {
             let (read, reads) = mpsc::channel(QUEUED_JOBS);
             let reads = Arc::new(Mutex::new(reads));
             for n in 0..readers {
-                let conn = connect(fs, path).map_err(|err| failed(&err))?;
+                let conn = connect(fs, path, home_setting).map_err(|err| failed(&err))?;
                 conn.pragma_update(None, "query_only", "ON")
                     .map_err(|err| failed(&err))?;
                 let name = format!("db-{name}-{n}");
