@@ -135,13 +135,14 @@ func (d *Daemon) loadAttentionLog(homeCtx context.Context) bool {
 	d.home.attention.judged = judged
 	d.home.attention.waits = waits
 	d.home.attention.finished = finished
+	d.home.attention.dispatcherAsks = map[protocol.SessionID]*dispatcherNotice{}
 	var stateSessions []protocol.SessionID
 	for _, entry := range surfaced {
 		d.home.attention.surfaceLocked(entry)
 		stateSessions = append(stateSessions, entry.Session)
 	}
-	for _, notice := range dispatcherNotices {
-		d.awaitDispatcherLocked(notice)
+	for session, notice := range dispatcherNotices {
+		d.home.attention.dispatcherAsks[session] = &dispatcherNotice{notice: notice}
 	}
 	for session, agent := range finished {
 		if agent.mark != nil {

@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
 	"time"
 
@@ -67,6 +68,7 @@ func (d *Daemon) checkFinished(verdict attention.LogEntry) {
 }
 
 func (d *Daemon) armFinishedDeadlineLocked(session protocol.SessionID, agent *finishedAgent, at time.Time) {
+	agent.stopDeadline()
 	agent.deadline = d.clock.AfterFuncAt(AttentionFinishedTimer, at, func() {
 		d.life.Do("attentionFinishedNotice", func() {
 			if !d.home.Active() {
@@ -173,7 +175,7 @@ func (d *Daemon) resumeFinished(session protocol.SessionID, view sessionmonitor.
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	agent := a.finished[session]
-	if agent == nil || agent.mark != nil || !view.LastModelRequestAt.V.Equal(agent.silent) {
+	if agent == nil || agent.mark != nil || agent.deadline != nil || !view.LastModelRequestAt.V.Equal(agent.silent) {
 		return
 	}
 	d.armFinishedDeadlineLocked(session, agent, latest(agent.noticedAt.Add(attentionNoticeAnswerWindow), a.startedAt.Add(attentionNoticeHoldAtStart)))
@@ -204,15 +206,27 @@ func (d *Daemon) settleClosesFinished(session protocol.SessionID) (bool, error) 
 	return true, d.closeBySupervisor(session, settledWhenFinished)
 }
 
-func (d *Daemon) closeFinishedDelegate(session protocol.SessionID, stake *attention.Seed) {
+func (d *Daemon) closeFinishedDelegate(verdict attention.LogEntry, stake *attention.Seed, raw attention.Verdict) bool {
+	session := verdict.Session
 	reason := fmt.Sprintf("its seed %s was %s", cmp.Or(stake.Slug, stake.ID), stake.Status)
 	if !d.on(setting.AttentionSupervisor) {
+		d.recordAttentionVerdict(verdict, raw)
 		d.logf("attention: session=%s would close it: %s", session, reason)
-		return
+		return true
 	}
 	if err := d.closeBySupervisor(session, reason); err != nil {
+		if _, unreachable := errors.AsType[*outpostUnreachableError](err); unreachable {
+			d.logf("attention: session=%s close deferred: %v", session, err)
+			return false
+		}
+		d.recordAttentionVerdict(verdict, raw)
 		d.logf("attention: session=%s close: %v", session, err)
+		return true
 	}
+	d.appendAttentionLog(verdict)
+	d.logf("attention: session=%s checkpoint=%s %s", session, verdict.Checkpoint, raw)
+	d.recordAttentionFollowUp(session, verdict.At, verdict.Checkpoint, raw, followUpClosed)
+	return true
 }
 
 func (d *Daemon) closeBySupervisor(session protocol.SessionID, reason string) error {

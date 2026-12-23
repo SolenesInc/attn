@@ -15,6 +15,11 @@ import (
 )
 
 func (d *Daemon) attentionFacts(ctx context.Context, session *protocol.Session, view sessionmonitor.View, hasView bool, now time.Time) attention.Facts {
+	facts, _ := d.readAttentionFacts(ctx, session, view, hasView, now)
+	return facts
+}
+
+func (d *Daemon) readAttentionFacts(ctx context.Context, session *protocol.Session, view sessionmonitor.View, hasView bool, now time.Time) (attention.Facts, error) {
 	state := session.State
 	since := protocol.Timestamp(session.StateSince).Time()
 	reason := protocol.Deref(session.StateReason)
@@ -27,6 +32,7 @@ func (d *Daemon) attentionFacts(ctx context.Context, session *protocol.Session, 
 	} else if session.TurnOpenedAt != nil {
 		turnOwed = true
 	}
+	lastMessage, msgErr := d.readAttentionLastMessage(ctx, session.ID)
 	facts := attention.Facts{
 		State:        state,
 		InStateFor:   attention.AgeOf(since, now),
@@ -39,7 +45,7 @@ func (d *Daemon) attentionFacts(ctx context.Context, session *protocol.Session, 
 		},
 		Launch:       attention.LaunchedByUser,
 		ResultGoesTo: attention.ResultToUser,
-		LastMessage:  d.attentionLastMessage(ctx, session.ID),
+		LastMessage:  lastMessage,
 	}
 	if view.NotificationRun.V || view.NotificationStop.V {
 		facts.RunStartedBy = attention.RunStartedByNotification
@@ -81,7 +87,7 @@ func (d *Daemon) attentionFacts(ctx context.Context, session *protocol.Session, 
 	facts.Delegates = d.attentionDelegates(ctx, session.ID)
 	facts.WatchedPRs = d.watchedPullRequests(session.ID)
 	facts.Automation = d.automationOf(session.ID, now)
-	return facts
+	return facts, msgErr
 }
 
 func (d *Daemon) automationOf(session protocol.SessionID, now time.Time) *attention.Automation {
@@ -144,13 +150,13 @@ func backgroundFacts(tasks []sessionmonitor.BackgroundTask, now time.Time) []att
 	return facts
 }
 
-func (d *Daemon) attentionLastMessage(ctx context.Context, session protocol.SessionID) string {
+func (d *Daemon) readAttentionLastMessage(ctx context.Context, session protocol.SessionID) (string, error) {
 	answer, err := Call[protocol.MonitorLastAssistantResult](ctx, d.router(), protocol.MonitorLastAssistantMessage{Cmd: protocol.CmdMonitorLastAssistant, SessionID: session})
 	if err != nil {
-		return ""
+		return "", err
 	}
 	message := []rune(answer.Text)
-	return string(message[max(0, len(message)-attention.LastMessageMaxChars):])
+	return string(message[max(0, len(message)-attention.LastMessageMaxChars):]), nil
 }
 
 func (d *Daemon) sessionFocusedAt(session protocol.SessionID) time.Time {

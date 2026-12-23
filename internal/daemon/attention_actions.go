@@ -37,17 +37,31 @@ type surfacedTurn struct {
 }
 
 type supervisedWait struct {
-	since     time.Time
-	notice    attention.Checkpoint
-	noticedAt time.Time
-	silent    time.Time
-	answered  bool
-	deadline  stepclock.Timer
+	since       time.Time
+	notice      attention.Checkpoint
+	noticedAt   time.Time
+	silent      time.Time
+	answered    bool
+	keptWaiting bool
+	deadline    stepclock.Timer
 }
 
 func (w *supervisedWait) stopDeadline() {
 	if w.deadline != nil {
 		w.deadline.Stop()
+		w.deadline = nil
+	}
+}
+
+type dispatcherNotice struct {
+	notice attention.LogEntry
+	timer  stepclock.Timer
+}
+
+func (n *dispatcherNotice) stopTimer() {
+	if n.timer != nil {
+		n.timer.Stop()
+		n.timer = nil
 	}
 }
 
@@ -63,43 +77,62 @@ func sessionAttention(entry attention.LogEntry, at time.Time) protocol.SessionAt
 	return verdict
 }
 
-func (d *Daemon) actOnAttentionVerdict(verdict attention.LogEntry, facts attention.Facts) {
-	if verdict.Verdict != attention.Finished && verdict.Decider != attention.DeciderNone {
-		d.endFinished(verdict.Session)
+func (d *Daemon) actOnAttentionVerdict(verdict attention.LogEntry, facts attention.Facts, raw attention.Verdict) bool {
+	record := func() {
+		if verdict.Verdict != attention.Finished && verdict.Decider != attention.DeciderNone {
+			d.endFinished(verdict.Session)
+		}
+		d.recordAttentionVerdict(verdict, raw)
 	}
 	if facts.TurnOwed || facts.OpenTool != nil || verdict.Verdict == attention.Finished && !restingAt(facts.State) {
-		return
+		record()
+		return true
 	}
 	if attention.ClosesAgent(verdict.Decider) && facts.Stake != nil {
-		d.closeFinishedDelegate(verdict.Session, facts.Stake)
-		return
+		return d.closeFinishedDelegate(verdict, facts.Stake, raw)
 	}
 	if view, _ := d.sessionRuntimeView(verdict.Session); verdict.Checkpoint.Elapsed() && waitsOnBackground(view) && !onlyTheUserCanAct(verdict) {
+		record()
 		if verdict.Checkpoint != attention.CheckpointElapsed20m || verdict.Verdict == attention.Open {
 			d.checkOnWait(verdict, facts, view)
 		}
-		return
+		return true
 	}
-	d.raiseAttention(verdict)
+	return d.raiseAttention(verdict, record)
 }
 
 func onlyTheUserCanAct(verdict attention.LogEntry) bool {
 	return verdict.Verdict == attention.Open && (verdict.Label == attention.LabelAsksYou || verdict.Label == attention.LabelUnreadReport)
 }
 
-func (d *Daemon) raiseAttention(verdict attention.LogEntry) {
+func asksUser(verdict attention.LogEntry) bool {
+	return verdict.Verdict == attention.Open && verdict.Label == attention.LabelAsksYou
+}
+
+func (d *Daemon) raiseAttention(verdict attention.LogEntry, beforeLog func()) bool {
 	if verdict.Verdict != attention.Open && verdict.Verdict != attention.Finished {
-		return
+		if beforeLog != nil {
+			beforeLog()
+		}
+		return true
 	}
-	if dispatcher, ok := d.dispatcherToAsk(verdict.Session); ok {
-		d.askDispatcher(dispatcher, verdict)
-		return
+	if !asksUser(verdict) {
+		if dispatcher, ok := d.dispatcherToAsk(verdict.Session); ok {
+			if beforeLog != nil {
+				beforeLog()
+			}
+			d.askDispatcher(dispatcher, verdict)
+			return true
+		}
 	}
 	if verdict.Verdict == attention.Finished {
+		if beforeLog != nil {
+			beforeLog()
+		}
 		d.checkFinished(verdict)
-		return
+		return true
 	}
-	d.surfaceAttention(verdict)
+	return d.surfaceAttention(verdict, beforeLog)
 }
 
 func (d *Daemon) dispatcherToAsk(session protocol.SessionID) (protocol.SessionID, bool) {
@@ -114,25 +147,39 @@ func (d *Daemon) dispatcherToAsk(session protocol.SessionID) (protocol.SessionID
 	return d.dispatcherAwake(dispatch.Dispatcher)
 }
 
-func (d *Daemon) surfaceAttention(verdict attention.LogEntry) {
+func (d *Daemon) surfaceAttention(verdict attention.LogEntry, beforeLog func()) bool {
 	if !d.on(setting.AttentionSupervisor) {
-		return
+		if beforeLog != nil {
+			beforeLog()
+		}
+		return true
 	}
 	result, err := d.monitorCommand(verdict.Session, "surface", time.Time{}, "")
 	if err != nil {
+		if outpostAttentionUnavailable(d.sessionHost(verdict.Session), err) {
+			d.logf("attention: session=%s surface deferred: %v", verdict.Session, err)
+			return false
+		}
+		if beforeLog != nil {
+			beforeLog()
+		}
 		d.logf("attention: session=%s surface refused: %v", verdict.Session, err)
-		return
+		return true
+	}
+	if beforeLog != nil {
+		beforeLog()
 	}
 	opened, err := parseMonitorTime(result.OpenedAt)
 	if err != nil {
 		d.logf("attention: session=%s surface: %v", verdict.Session, err)
-		return
+		return true
 	}
 	surfaced := attention.LogEntry{Kind: attention.LogSurfaced, At: opened, Session: verdict.Session, VerdictAt: &verdict.At,
 		Verdict: verdict.Verdict, Decider: verdict.Decider, Label: verdict.Label, Reason: verdict.Reason}
 	d.appendAttentionLog(surfaced)
 	d.home.attention.surface(surfaced)
 	d.broadcastSessionStateChanged(verdict.Session)
+	return true
 }
 
 func (d *Daemon) sendSupervisorNotice(kind protocol.SupervisorNoticeKind, verdict attention.LogEntry, to who.Address, key, text string) bool {
@@ -186,34 +233,84 @@ func (d *Daemon) checkOnWait(verdict attention.LogEntry, facts attention.Facts, 
 	d.appendAttentionLog(attention.LogEntry{Kind: attention.LogNotice, At: noticedAt, Session: session, To: session, Checkpoint: verdict.Checkpoint, WaitSince: wait.since, SilentSince: wait.silent})
 }
 
+func (a *attentionCheckpoints) waitCurrent(session protocol.SessionID, wait *supervisedWait) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.waits[session] == wait
+}
+
 func (d *Daemon) armWaitDeadlineLocked(session protocol.SessionID, wait *supervisedWait, at time.Time) {
+	wait.stopDeadline()
 	silent, notice := wait.silent, wait.notice
 	wait.deadline = d.clock.AfterFuncAt(AttentionNoticeTimer, at, func() {
 		d.life.Do("attentionWaitNotice", func() {
-			if view, _ := d.sessionRuntimeView(session); view.LastModelRequestAt.V.Equal(silent) && d.endWait(session, wait) {
-				if d.store.Get(session) == nil || !d.on(setting.AttentionSupervisor) {
-					return
-				}
-				d.raiseAttention(d.recordAttentionEscalation(attention.LogEntry{At: d.clock.Wall(), Session: session, Checkpoint: notice, Verdict: attention.Open, Decider: "rule:notice_unanswered", Label: attention.LabelStuckWait,
-					Reason: fmt.Sprintf("no model request within %s of the supervisor's %s check of its background wait", minutesText(attentionNoticeAnswerWindow), checkpointAge(notice))}))
+			if !d.home.Active() || !d.home.attention.waitCurrent(session, wait) {
+				return
 			}
+			view, _ := d.sessionRuntimeView(session)
+			if !view.LastModelRequestAt.V.Equal(silent) {
+				return
+			}
+			if d.store.Get(session) == nil || !d.on(setting.AttentionSupervisor) {
+				d.endWait(session, wait)
+				return
+			}
+			escalation := attention.LogEntry{At: d.clock.Wall(), Session: session, Checkpoint: notice, Verdict: attention.Open, Decider: "rule:notice_unanswered", Label: attention.LabelStuckWait,
+				Reason: fmt.Sprintf("no model request within %s of the supervisor's %s check of its background wait", minutesText(attentionNoticeAnswerWindow), checkpointAge(notice))}
+			if !d.raiseAttention(escalation, func() { d.recordAttentionEscalation(escalation) }) {
+				a := &d.home.attention
+				a.mu.Lock()
+				if a.waits[session] == wait {
+					wait.deadline = nil
+				}
+				a.mu.Unlock()
+				return
+			}
+			d.endWait(session, wait)
 		})
 	})
+}
+
+func (d *Daemon) escalateKeptWaiting(session protocol.SessionID, wait *supervisedWait) {
+	if !d.home.Active() || !d.home.attention.waitCurrent(session, wait) {
+		return
+	}
+	if d.store.Get(session) == nil || !d.on(setting.AttentionSupervisor) {
+		d.endWait(session, wait)
+		return
+	}
+	escalation := attention.LogEntry{At: d.clock.Wall(), Session: session, Checkpoint: attention.CheckpointElapsed4h, Verdict: attention.Open, Decider: "rule:kept_waiting", Label: attention.LabelStuckWait,
+		Reason: "kept waiting after the supervisor's last check of its background wait"}
+	if !d.raiseAttention(escalation, func() { d.recordAttentionEscalation(escalation) }) {
+		return
+	}
+	d.endWait(session, wait)
 }
 
 func (d *Daemon) resumeWait(session protocol.SessionID, view sessionmonitor.View) {
 	a := &d.home.attention
 	a.mu.Lock()
-	defer a.mu.Unlock()
 	wait := a.waits[session]
 	if wait == nil {
+		a.mu.Unlock()
+		return
+	}
+	if wait.keptWaiting {
+		a.mu.Unlock()
+		d.escalateKeptWaiting(session, wait)
+		return
+	}
+	if wait.answered || wait.deadline != nil {
+		a.mu.Unlock()
 		return
 	}
 	if !view.LastModelRequestAt.V.Equal(wait.silent) {
 		wait.answered = true
+		a.mu.Unlock()
 		return
 	}
 	d.armWaitDeadlineLocked(session, wait, latest(wait.noticedAt.Add(attentionNoticeAnswerWindow), a.startedAt.Add(attentionNoticeHoldAtStart)))
+	a.mu.Unlock()
 }
 
 func waitResting(view sessionmonitor.View) bool {
@@ -240,15 +337,17 @@ func (d *Daemon) observeWait(session protocol.SessionID, previous, view sessionm
 	resting := waitResting(view)
 	over := resting && !waitsOnBackground(view)
 	stopped := resting && (!waitResting(previous) || view.State.V.Sequence != previous.State.V.Sequence)
-	keptWaiting := !moved && !over && stopped && wait.answered && wait.notice == attention.CheckpointElapsed4h
+	keptWaiting := !moved && !over && stopped && wait.answered && wait.notice == attention.CheckpointElapsed4h && !wait.keptWaiting
+	if keptWaiting {
+		wait.keptWaiting = true
+	}
 	a.mu.Unlock()
-	if (moved || over || keptWaiting) && d.endWait(session, wait) && keptWaiting {
-		if d.store.Get(session) == nil || !d.on(setting.AttentionSupervisor) {
-			return nil
-		}
-		entry := d.recordAttentionEscalation(attention.LogEntry{At: d.clock.Wall(), Session: session, Checkpoint: attention.CheckpointElapsed4h, Verdict: attention.Open, Decider: "rule:kept_waiting", Label: attention.LabelStuckWait,
-			Reason: "kept waiting after the supervisor's last check of its background wait"})
-		return func() { d.raiseAttention(entry) }
+	if moved || over {
+		d.endWait(session, wait)
+		return nil
+	}
+	if keptWaiting {
+		return func() { d.escalateKeptWaiting(session, wait) }
 	}
 	return nil
 }
@@ -306,26 +405,43 @@ func (d *Daemon) awaitDispatcher(notice attention.LogEntry) {
 	d.awaitDispatcherLocked(notice)
 }
 
+func (d *Daemon) resumeDispatcherNotice(session protocol.SessionID) {
+	if !d.home.Active() {
+		return
+	}
+	a := &d.home.attention
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if !d.home.Active() {
+		return
+	}
+	pending := a.dispatcherAsks[session]
+	if pending == nil || pending.timer != nil {
+		return
+	}
+	d.awaitDispatcherLocked(pending.notice)
+}
+
 func (d *Daemon) awaitDispatcherLocked(notice attention.LogEntry) {
 	delegate, dispatcher, silent := notice.Session, notice.To, notice.SilentSince
 	surface := attention.LogEntry{Session: delegate, Checkpoint: notice.Checkpoint, Verdict: attention.Open, Decider: "rule:dispatcher_silent", Label: notice.Label,
 		Reason: fmt.Sprintf("its dispatcher made no model request within %s of the supervisor's notice: %s", minutesText(attentionNoticeAnswerWindow), notice.Reason)}
 	a := &d.home.attention
 	if asked := a.dispatcherAsks[delegate]; asked != nil {
-		asked.Stop()
+		asked.stopTimer()
 	}
 	if a.dispatcherAsks == nil {
-		a.dispatcherAsks = map[protocol.SessionID]stepclock.Timer{}
+		a.dispatcherAsks = map[protocol.SessionID]*dispatcherNotice{}
 	}
-	var asked stepclock.Timer
+	pending := &dispatcherNotice{notice: notice}
 	deadline := latest(notice.At.Add(attentionNoticeAnswerWindow), a.startedAt.Add(attentionNoticeHoldAtStart))
-	asked = d.clock.AfterFuncAt(AttentionNoticeTimer, deadline, func() {
+	pending.timer = d.clock.AfterFuncAt(AttentionNoticeTimer, deadline, func() {
 		d.life.Do("attentionDispatcherNotice", func() {
 			if !d.home.Active() {
 				return
 			}
 			a.mu.Lock()
-			current := a.dispatcherAsks[delegate] == asked
+			current := a.dispatcherAsks[delegate] == pending
 			if current {
 				delete(a.dispatcherAsks, delegate)
 			}
@@ -349,12 +465,24 @@ func (d *Daemon) awaitDispatcherLocked(notice attention.LogEntry) {
 					break
 				}
 				surface.At = now
-				d.surfaceAttention(d.recordAttentionEscalation(surface))
+				if !d.surfaceAttention(surface, func() { d.recordAttentionEscalation(surface) }) {
+					a.mu.Lock()
+					if a.loaded && d.store.Get(delegate) != nil {
+						if a.dispatcherAsks == nil {
+							a.dispatcherAsks = map[protocol.SessionID]*dispatcherNotice{}
+						}
+						if a.dispatcherAsks[delegate] == nil {
+							a.dispatcherAsks[delegate] = &dispatcherNotice{notice: notice}
+						}
+					}
+					a.mu.Unlock()
+					return
+				}
 			}
 			d.appendAttentionLog(attention.LogEntry{Kind: attention.LogNoticeDeadline, At: d.clock.Wall(), Session: delegate, To: dispatcher})
 		})
 	})
-	a.dispatcherAsks[delegate] = asked
+	a.dispatcherAsks[delegate] = pending
 }
 
 func noticedVerdict(notice attention.LogEntry) attention.LogEntry {

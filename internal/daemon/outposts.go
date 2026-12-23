@@ -671,7 +671,7 @@ func (d *Daemon) bridgeOutpost(ctx context.Context, id string, run *outpostDial,
 			session.Cancel()
 			_ = conn.Close()
 		}()
-		d.syncOutpost(ctx, id, conn)
+		d.syncOutpost(ctx, id, session)
 	}) {
 		return
 	}
@@ -691,7 +691,8 @@ func (d *Daemon) bridgeOutpost(ctx context.Context, id string, run *outpostDial,
 	}
 }
 
-func (d *Daemon) syncOutpost(ctx context.Context, id string, conn *bridge.Conn) {
+func (d *Daemon) syncOutpost(ctx context.Context, id string, session *bridgeSession) {
+	conn := session.Conn()
 	if !d.home.WaitActive(ctx) {
 		return
 	}
@@ -719,10 +720,12 @@ func (d *Daemon) syncOutpost(ctx context.Context, id string, conn *bridge.Conn) 
 		d.logf("outpost %s recovery: %v", id, err)
 		return
 	}
+	session.MarkRecovered()
 	d.kickAskTerminalSettling()
 	d.kickMoveCheckTerminalSettling()
 	d.kickOutpostInboxes(id)
 	d.home.Spawn(d, "reviveOutpostAgents:"+id, func(homeCtx context.Context) { d.reviveRecoverableAgents(homeCtx, id) })
+	d.spawnHeld("attentionOutpostReady:"+id, func(homeCtx context.Context) { d.checkOutpostAttention(homeCtx, id, session) })
 	theme := d.currentTerminalTheme()
 	if err := conn.Call(ctx, bridgeCall, protocol.TerminalThemeMessage{Cmd: protocol.CmdTerminalTheme, Host: id, Foreground: theme.Foreground, Background: theme.Background, Cursor: theme.Cursor, AnsiPalette: theme.ANSIPalette[:]}, nil); err != nil {
 		d.logf("outpost %s theme: %v", id, err)
