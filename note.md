@@ -1,0 +1,3 @@
+A module's sidebar screen can now take the attn action of the place it fills. When a screen exports `action(id)` and draws the sidebar, attn hands it `sidebar.agentList` (⌘⇧A, Ctrl+Alt+A on Linux), from the keys and from `attn.run`. The Sessions module uses it to open and close its "N more" list with the keyboard in the filter, as attn's own sidebar does, and the line shows the keys again.
+
+Before, the keys opened the Agents palette over a module's sidebar. They still do for a screen without `action`, with the sidebar hidden, and in the desktop flow. A screen that runs the same id from inside its `action` gets an error, because attn would hand the action back to it for ever. Behind `modules_enabled`.
