@@ -359,7 +359,7 @@ func (d *Daemon) setHomePath(ctx context.Context, scope string, msg *protocol.Ho
 		if err != nil {
 			return fmt.Errorf("automation id %q: %w", msg.ID, err)
 		}
-		_, err = d.setAutomationPaths(ctx, id, scope, map[string]string{msg.Field: msg.Path})
+		_, err = d.setAutomationPaths(ctx, id, scope, map[string]string{msg.Field: msg.Path}, "")
 		return err
 	}
 	return fmt.Errorf("record %q holds no home-bound path", msg.Record)
@@ -375,7 +375,7 @@ func awarenessIndex(field string, count int) (int, error) {
 	return at, nil
 }
 
-func (d *Daemon) setAutomationPaths(ctx context.Context, id int, scope string, paths map[string]string) (*store.AutomationDefinition, error) {
+func (d *Daemon) setAutomationPaths(ctx context.Context, id int, scope string, paths map[string]string, by protocol.SessionID) (*store.AutomationDefinition, error) {
 	definition, err := d.profileStore(scope).GetAutomationDefinition(id)
 	if err != nil {
 		return nil, err
@@ -397,7 +397,7 @@ func (d *Daemon) setAutomationPaths(ctx context.Context, id int, scope string, p
 	if err != nil {
 		return nil, err
 	}
-	return d.automationApplyWithGuards(ctx, string(raw), definition.ProfileID, scope, &definition.ID, &definition.Revision, nil)
+	return d.automationApplyWithGuards(ctx, string(raw), definition.ProfileID, scope, &definition.ID, &definition.Revision, nil, by)
 }
 
 func setAutomationPath(spec *automation.DefinitionSpec, field, path string) error {

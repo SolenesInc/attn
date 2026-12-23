@@ -3,6 +3,7 @@ package daemon
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -13,9 +14,32 @@ import (
 )
 
 const (
-	routineChangeWhat = "routine"
-	routineRunCards   = "run/"
+	routineChangeWhat  = "routine"
+	routineChangeCards = "routine/"
+	routineRunCards    = "run/"
 )
+
+type changeAuthor string
+
+const (
+	changedByBot   changeAuthor = "bot"
+	changedByUser  changeAuthor = "user"
+	changedByAgent changeAuthor = "agent"
+)
+
+func routineChangeCardsOf(routine int) string {
+	return routineChangeCards + strconv.Itoa(routine) + "/"
+}
+
+func (d *Daemon) changeAuthorOf(b bot.Bot, session protocol.SessionID) changeAuthor {
+	if session == "" {
+		return changedByUser
+	}
+	if running, ok := d.botRunning(session); ok && running.ID == b.ID {
+		return changedByBot
+	}
+	return changedByAgent
+}
 
 var routineChangeTitles = map[string]string{
 	"made": "Made", "changed": "Changed", "removed": "Removed", "restored": "Restored",
@@ -35,7 +59,7 @@ func routineChangeOf(before *store.AutomationDefinition, after store.AutomationD
 	return "changed", true
 }
 
-func (d *Daemon) placeRoutineChange(before *store.AutomationDefinition, after store.AutomationDefinition) {
+func (d *Daemon) placeRoutineChange(before *store.AutomationDefinition, after store.AutomationDefinition, made automationChange) {
 	change, changed := routineChangeOf(before, after)
 	botID := routineSpec(after).Bot
 	if !changed || botID == "" {
@@ -43,8 +67,9 @@ func (d *Daemon) placeRoutineChange(before *store.AutomationDefinition, after st
 	}
 	b, found, err := d.botWithID(botID)
 	if err == nil && found {
-		err = d.placeBotCard(b, botChangeScreen, "", map[string]any{
+		err = d.placeBotCard(b, botChangeScreen, routineChangeCardsOf(after.ID)+strconv.Itoa(after.Revision), map[string]any{
 			"bot": b.ID, "what": routineChangeWhat, "routine": after.ID, "name": after.Name, "change": change, "version": after.Revision,
+			"by": d.changeAuthorOf(b, made.by), "reverted": made.reverted,
 		}, routineChangeTitles[change]+" the routine "+after.Name)
 	}
 	if err != nil {

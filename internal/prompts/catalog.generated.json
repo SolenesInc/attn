@@ -5949,7 +5949,7 @@
                   "field": {
                     "name": "newest",
                     "kind": "text",
-                    "description": "What the user and the bot said in the bot chat since the routine last ran, oldest first; blank when nothing."
+                    "description": "What the user and the bot said in the bot chat since the routine last ran, oldest first, with what others changed in the routine at its place; blank when nothing."
                   },
                   "test": "present"
                 },
@@ -5966,7 +5966,7 @@
                           "field": {
                             "name": "newest",
                             "kind": "text",
-                            "description": "What the user and the bot said in the bot chat since the routine last ran, oldest first; blank when nothing."
+                            "description": "What the user and the bot said in the bot chat since the routine last ran, oldest first, with what others changed in the routine at its place; blank when nothing."
                           }
                         }
                       }
@@ -5989,6 +5989,177 @@
                         "description": "Configured task or delegation brief."
                       }
                     }
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "routine-changed",
+          "delivery": "message_fragment",
+          "description": "What others changed in a routine since its last run, placed among the messages in the prompt of its next run.",
+          "body": {
+            "kind": "join",
+            "children": [
+              {
+                "kind": "choose",
+                "condition": {
+                  "field": {
+                    "name": "reverted",
+                    "kind": "flag",
+                    "description": "The one change was the user's Revert of the bot's change."
+                  },
+                  "test": "enabled"
+                },
+                "children": [
+                  {
+                    "kind": "text",
+                    "id": "automation.routine-reverted",
+                    "source": "content/automation/routine-reverted.md"
+                  },
+                  {
+                    "kind": "text",
+                    "id": "automation.routine-changed",
+                    "source": "content/automation/routine-changed.md"
+                  }
+                ]
+              },
+              {
+                "kind": "when",
+                "condition": {
+                  "field": {
+                    "name": "taken_out",
+                    "kind": "text",
+                    "description": "The lines others took out that are still out, one per line; blank when none."
+                  },
+                  "test": "present"
+                },
+                "children": [
+                  {
+                    "kind": "join",
+                    "separator": "\n",
+                    "children": [
+                      {
+                        "kind": "compose"
+                      },
+                      {
+                        "kind": "text",
+                        "id": "automation.change-taken-out",
+                        "source": "content/automation/change-taken-out.md",
+                        "bindings": [
+                          {
+                            "name": "taken_out",
+                            "node": {
+                              "kind": "input",
+                              "field": {
+                                "name": "taken_out",
+                                "kind": "text",
+                                "description": "The lines others took out that are still out, one per line; blank when none."
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "kind": "when",
+                "condition": {
+                  "field": {
+                    "name": "put_in",
+                    "kind": "text",
+                    "description": "The lines others put in that are still in, one per line; blank when none."
+                  },
+                  "test": "present"
+                },
+                "children": [
+                  {
+                    "kind": "join",
+                    "separator": "\n",
+                    "children": [
+                      {
+                        "kind": "compose"
+                      },
+                      {
+                        "kind": "choose",
+                        "condition": {
+                          "field": {
+                            "name": "reverted",
+                            "kind": "flag",
+                            "description": "The one change was the user's Revert of the bot's change."
+                          },
+                          "test": "enabled"
+                        },
+                        "children": [
+                          {
+                            "kind": "text",
+                            "id": "automation.change-put-back",
+                            "source": "content/automation/change-put-back.md",
+                            "bindings": [
+                              {
+                                "name": "put_in",
+                                "node": {
+                                  "kind": "input",
+                                  "field": {
+                                    "name": "put_in",
+                                    "kind": "text",
+                                    "description": "The lines others put in that are still in, one per line; blank when none."
+                                  }
+                                }
+                              }
+                            ]
+                          },
+                          {
+                            "kind": "text",
+                            "id": "automation.change-put-in",
+                            "source": "content/automation/change-put-in.md",
+                            "bindings": [
+                              {
+                                "name": "put_in",
+                                "node": {
+                                  "kind": "input",
+                                  "field": {
+                                    "name": "put_in",
+                                    "kind": "text",
+                                    "description": "The lines others put in that are still in, one per line; blank when none."
+                                  }
+                                }
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "kind": "when",
+                "condition": {
+                  "field": {
+                    "name": "something_out",
+                    "kind": "flag",
+                    "description": "Lines were taken out, or attn no longer keeps the text from before the change."
+                  },
+                  "test": "enabled"
+                },
+                "children": [
+                  {
+                    "kind": "join",
+                    "separator": "\n",
+                    "children": [
+                      {
+                        "kind": "compose"
+                      },
+                      {
+                        "kind": "text",
+                        "id": "automation.change-no-longer-applies",
+                        "source": "content/automation/change-no-longer-applies.md"
+                      }
+                    ]
                   }
                 ]
               }
@@ -12260,5 +12431,5 @@
       ]
     }
   ],
-  "definitions_hash": "82280352dbe079ad22562ef892c06f0971c7f06d0a74d5eea7c741768bfe5c03"
+  "definitions_hash": "2d1c8ccdc2116d620e31cddf93ad7ff837e1cc90f2d3cb004013ba6dc517f699"
 }

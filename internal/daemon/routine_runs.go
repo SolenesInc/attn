@@ -92,10 +92,6 @@ func (d *Daemon) deliverRoutineRun(ctx context.Context, run *store.AutomationRun
 	if open && d.chatWorks(session) {
 		return d.cancelRoutineRun(run)
 	}
-	talk, err := newestTalk(ctx, log, session, protocol.SessionID(b.SessionID))
-	if err != nil {
-		return err
-	}
 	if err := d.store.SetAutomationRunSession(run.ID, session, d.clock.Now()); err != nil {
 		return err
 	}
@@ -104,6 +100,10 @@ func (d *Daemon) deliverRoutineRun(ctx context.Context, run *store.AutomationRun
 	} else if err = d.startRoutineChat(ctx, log, session, b, definition.Name); err != nil {
 		err = errors.Join(err, d.store.SetAutomationRunSession(run.ID, "", d.clock.Now()))
 	}
+	if err != nil {
+		return err
+	}
+	talk, err := d.talkSinceLastRun(ctx, log, session, protocol.SessionID(b.SessionID), definition.ID)
 	if err != nil {
 		return err
 	}
@@ -205,7 +205,12 @@ func (d *Daemon) matchBotChat(ctx context.Context, log *chatlog.Log, session, bo
 	return d.switchChat(ctx, session, to)
 }
 
-func newestTalk(ctx context.Context, log *chatlog.Log, routineChat, botChat protocol.SessionID) (string, error) {
+type talkPart struct {
+	seq  int64
+	text string
+}
+
+func (d *Daemon) talkSinceLastRun(ctx context.Context, log *chatlog.Log, routineChat, botChat protocol.SessionID, routine int) (string, error) {
 	last, ran, err := log.Chat(string(routineChat)).EntryBefore(ctx, chatlog.Newest, handedEntry+string(sessionmonitor.RoutineRun)+"/")
 	if err != nil {
 		return "", err
@@ -214,38 +219,55 @@ func newestTalk(ctx context.Context, log *chatlog.Log, routineChat, botChat prot
 	if ran {
 		since = saidAt(last.Data)
 	}
-	var lines []string
+	talk, err := newestTalk(ctx, log.Chat(string(botChat)), since)
+	if err != nil {
+		return "", err
+	}
+	changed, err := d.othersChangedRoutine(ctx, log.Chat(string(botChat)), routine, since)
+	if err != nil {
+		return "", err
+	}
+	return inPlace(talk, changed), nil
+}
+
+func inPlace(talk []talkPart, notes ...talkPart) string {
+	parts := slices.DeleteFunc(slices.Concat(talk, notes), func(part talkPart) bool { return part.text == "" })
+	slices.SortFunc(parts, func(a, b talkPart) int { return cmp.Compare(a.seq, b.seq) })
+	texts := make([]string, 0, len(parts))
+	for _, part := range parts {
+		texts = append(texts, part.text)
+	}
+	return strings.Join(texts, "\n")
+}
+
+func newestTalk(ctx context.Context, botChat *chatlog.Chat, since int64) ([]talkPart, error) {
+	var talk []talkPart
 	room, before := excerptChars, chatlog.Newest
 	for {
-		page, err := log.Chat(string(botChat)).Page(ctx, before, talkPage)
+		page, err := botChat.Page(ctx, before, talkPage)
 		if err != nil {
-			return "", err
+			return nil, err
 		}
 		for _, entry := range slices.Backward(page.Entries) {
 			if at := saidAt(entry.Data); at > 0 && at <= since {
-				return spoken(lines), nil
+				return talk, nil
 			}
 			line := talkLine(entry.Data)
 			if line == "" {
 				continue
 			}
 			size := len([]rune(line)) + 1
-			if len(lines) == excerptMessages || size > room {
-				return spoken(lines), nil
+			if len(talk) == excerptMessages || size > room {
+				return talk, nil
 			}
 			room -= size
-			lines = append(lines, line)
+			talk = append(talk, talkPart{seq: entry.Seq, text: line})
 		}
 		if len(page.Entries) < talkPage {
-			return spoken(lines), nil
+			return talk, nil
 		}
 		before = page.Entries[0].Seq
 	}
-}
-
-func spoken(newestFirst []string) string {
-	slices.Reverse(newestFirst)
-	return strings.Join(newestFirst, "\n")
 }
 
 func saidAt(data chatlog.Data) int64 {

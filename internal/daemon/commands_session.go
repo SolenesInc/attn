@@ -248,7 +248,7 @@ func (d *Daemon) runSessionRename(ctx context.Context, c command.Caller, a comma
 		return nil, err
 	}
 	name := strings.TrimSpace(a.Name)
-	if err := d.renameSession(&protocol.RenameSessionMessage{SessionID: id, Label: name}); err != nil {
+	if err := d.renameSession(&protocol.RenameSessionMessage{SessionID: id, Label: name}, c.Session); err != nil {
 		return nil, err
 	}
 	return fmt.Sprintf("%s renamed to %s", shortSessionID(id), strconv.Quote(name)), nil

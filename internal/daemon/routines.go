@@ -74,6 +74,7 @@ func (d *Daemon) routineCommands() map[string]command.Handler {
 
 type routineScope struct {
 	profile string
+	by      protocol.SessionID
 	bot     bot.Bot
 	hasBot  bool
 }
@@ -85,10 +86,10 @@ func (d *Daemon) routineScopeOf(c command.Caller, ref string) (routineScope, err
 	}
 	if strings.TrimSpace(ref) != "" {
 		b, err := d.routineBot(profile, ref)
-		return routineScope{profile: profile, bot: b, hasBot: true}, err
+		return routineScope{profile: profile, by: c.Session, bot: b, hasBot: true}, err
 	}
 	b, ok := d.botRunning(c.Session)
-	return routineScope{profile: profile, bot: b, hasBot: ok}, nil
+	return routineScope{profile: profile, by: c.Session, bot: b, hasBot: ok}, nil
 }
 
 func (d *Daemon) routineBot(profile, ref string) (bot.Bot, error) {
@@ -206,7 +207,7 @@ func (d *Daemon) runRoutineNew(ctx context.Context, c command.Caller, a command.
 	if err != nil {
 		return nil, err
 	}
-	return d.routineAnswer(d.newRoutine(ctx, scope.profile, scope.bot, a.Name, a.Prompt, automation.ScheduleSpec{Cron: a.Cron, At: a.At, TimeZone: a.TimeZone}, a.CatchUp))
+	return d.routineAnswer(d.newRoutine(ctx, scope, a.Name, a.Prompt, automation.ScheduleSpec{Cron: a.Cron, At: a.At, TimeZone: a.TimeZone}, a.CatchUp))
 }
 
 func (d *Daemon) runRoutineSet(ctx context.Context, c command.Caller, a command.RoutineSetArgs) (any, error) {
@@ -214,7 +215,7 @@ func (d *Daemon) runRoutineSet(ctx context.Context, c command.Caller, a command.
 	if err != nil {
 		return nil, err
 	}
-	return d.routineAnswer(d.setRoutine(ctx, scope.profile, routine, routineChange{
+	return d.routineAnswer(d.setRoutine(ctx, scope, routine, routineChange{
 		name: optional(a.Name), cron: optional(a.Cron), at: optional(a.At), timeZone: a.TimeZone,
 		catchUp: optional(a.CatchUp), prompt: optional(a.Prompt), enabled: a.Enabled,
 	}))
@@ -225,7 +226,7 @@ func (d *Daemon) runRoutineRemove(ctx context.Context, c command.Caller, a comma
 	if err != nil {
 		return nil, err
 	}
-	return d.routineAnswer(d.removeRoutine(ctx, scope.profile, routine, nil))
+	return d.routineAnswer(d.removeRoutine(ctx, scope, routine, nil))
 }
 
 func (d *Daemon) runRoutineRun(ctx context.Context, c command.Caller, a command.RoutineRunArgs) (any, error) {
@@ -245,7 +246,7 @@ func (d *Daemon) runRoutineRevert(ctx context.Context, c command.Caller, a comma
 	if err != nil {
 		return nil, err
 	}
-	return d.routineAnswer(d.revertRoutine(ctx, scope.profile, routine, nil))
+	return d.routineAnswer(d.revertRoutine(ctx, scope, routine, nil))
 }
 
 func (d *Daemon) routineAnswer(routine store.AutomationDefinition, err error) (any, error) {
@@ -255,17 +256,17 @@ func (d *Daemon) routineAnswer(routine store.AutomationDefinition, err error) (a
 	return d.routineWire(routine, 0)
 }
 
-func (d *Daemon) newRoutine(ctx context.Context, profile string, b bot.Bot, name, prompt string, schedule automation.ScheduleSpec, catchUp string) (store.AutomationDefinition, error) {
-	return d.saveRoutine(ctx, profile, automation.DefinitionSpec{
+func (d *Daemon) newRoutine(ctx context.Context, scope routineScope, name, prompt string, schedule automation.ScheduleSpec, catchUp string) (store.AutomationDefinition, error) {
+	return d.saveRoutine(ctx, scope, automation.DefinitionSpec{
 		APIVersion: automation.APIVersion,
 		Name:       strings.TrimSpace(name),
-		Bot:        b.ID,
+		Bot:        scope.bot.ID,
 		Prompt:     prompt,
 		Trigger:    automation.TriggerSpec{Type: "scheduled", Schedule: &schedule, CatchUp: cmp.Or(catchUp, "latest")},
 	}, nil)
 }
 
-func (d *Daemon) setRoutine(ctx context.Context, profile string, routine store.AutomationDefinition, change routineChange) (store.AutomationDefinition, error) {
+func (d *Daemon) setRoutine(ctx context.Context, scope routineScope, routine store.AutomationDefinition, change routineChange) (store.AutomationDefinition, error) {
 	if !change.changesSpec() && change.enabled == nil {
 		return routine, command.Refuse(routineNothingToSet, "nothing to change")
 	}
@@ -278,14 +279,14 @@ func (d *Daemon) setRoutine(ctx context.Context, profile string, routine store.A
 	if change.changesSpec() {
 		spec := routineSpec(routine)
 		change.applyTo(&spec)
-		saved, err := d.saveRoutine(ctx, profile, spec, &routine.Revision)
+		saved, err := d.saveRoutine(ctx, scope, spec, &routine.Revision)
 		if err != nil {
 			return routine, err
 		}
 		routine = saved
 	}
 	if change.enabled != nil {
-		switched, err := d.automationSetEnabled(ctx, profile, routine.ID, *change.enabled)
+		switched, err := d.automationSetEnabled(ctx, scope.profile, routine.ID, *change.enabled)
 		if err != nil {
 			return routine, err
 		}
@@ -317,12 +318,12 @@ func (c routineChange) applyTo(spec *automation.DefinitionSpec) {
 	spec.Trigger.Schedule = &schedule
 }
 
-func (d *Daemon) saveRoutine(ctx context.Context, profile string, spec automation.DefinitionSpec, revision *int) (store.AutomationDefinition, error) {
+func (d *Daemon) saveRoutine(ctx context.Context, scope routineScope, spec automation.DefinitionSpec, revision *int) (store.AutomationDefinition, error) {
 	raw, err := json.Marshal(spec)
 	if err != nil {
 		return store.AutomationDefinition{}, err
 	}
-	checked, canonical, err := d.validateAutomationSpec(string(raw), profile)
+	checked, canonical, err := d.validateAutomationSpec(string(raw), scope.profile)
 	if err != nil {
 		return store.AutomationDefinition{}, routineRefusal(&automationRefusal{Code: automationErrCodeValidation, Err: err})
 	}
@@ -332,31 +333,31 @@ func (d *Daemon) saveRoutine(ctx context.Context, profile string, spec automatio
 		}
 		return nil
 	}
-	saved, err := d.saveAutomation(ctx, checked, canonical, profile, unmoved, nil, false)
+	saved, err := d.saveAutomation(ctx, checked, canonical, scope.profile, unmoved, nil, false, automationChange{by: scope.by})
 	if err != nil {
 		return store.AutomationDefinition{}, routineRefusal(err)
 	}
 	return *saved, nil
 }
 
-func (d *Daemon) removeRoutine(ctx context.Context, profile string, routine store.AutomationDefinition, revision *int) (store.AutomationDefinition, error) {
+func (d *Daemon) removeRoutine(ctx context.Context, scope routineScope, routine store.AutomationDefinition, revision *int) (store.AutomationDefinition, error) {
 	unmoved := func(existing *store.AutomationDefinition) error {
 		if revision != nil && existing.Revision != *revision {
 			return routineMoved(*existing)
 		}
 		return nil
 	}
-	if err := d.automationRemove(ctx, profile, routine.ID, unmoved); err != nil {
+	if err := d.automationRemove(ctx, scope.profile, routine.ID, unmoved, automationChange{by: scope.by}); err != nil {
 		return routine, err
 	}
-	return d.routineByID(profile, routine.ID, true)
+	return d.routineByID(scope.profile, routine.ID, true)
 }
 
-func (d *Daemon) revertRoutine(ctx context.Context, profile string, routine store.AutomationDefinition, revision *int) (store.AutomationDefinition, error) {
+func (d *Daemon) revertRoutine(ctx context.Context, scope routineScope, routine store.AutomationDefinition, revision *int) (store.AutomationDefinition, error) {
 	if revision != nil && routine.Revision != *revision {
 		return routine, routineMoved(routine)
 	}
-	reverted, err := d.automationRevert(ctx, profile, routine.ID)
+	reverted, err := d.automationRevert(ctx, scope.profile, routine.ID, scope.by)
 	if err != nil {
 		return routine, routineRefusal(err)
 	}
@@ -405,6 +406,7 @@ func routineRefusal(err error) error {
 
 func (d *Daemon) handleRoutineMessage(client *wsClient, msg any) {
 	profile, ctx := client.selectedProfile(), d.life.Context()
+	scope := routineScope{profile: profile}
 	var requestID string
 	var act func() error
 	onRoutine := func(id int, removedToo bool, change func(store.AutomationDefinition) error) func() error {
@@ -425,7 +427,7 @@ func (d *Daemon) handleRoutineMessage(client *wsClient, msg any) {
 				return err
 			}
 			schedule := automation.ScheduleSpec{Cron: protocol.Deref(m.Cron), At: protocol.Deref(m.At), TimeZone: protocol.Deref(m.TimeZone)}
-			_, err = d.newRoutine(ctx, profile, b, m.Name, m.Prompt, schedule, string(protocol.Deref(m.CatchUp)))
+			_, err = d.newRoutine(ctx, routineScope{profile: profile, bot: b}, m.Name, m.Prompt, schedule, string(protocol.Deref(m.CatchUp)))
 			return err
 		}
 	case *protocol.RoutineSetMessage:
@@ -435,13 +437,13 @@ func (d *Daemon) handleRoutineMessage(client *wsClient, msg any) {
 			change.catchUp = protocol.Ptr(string(*m.CatchUp))
 		}
 		act = onRoutine(m.Routine, false, func(routine store.AutomationDefinition) error {
-			_, err := d.setRoutine(ctx, profile, routine, change)
+			_, err := d.setRoutine(ctx, scope, routine, change)
 			return err
 		})
 	case *protocol.RoutineRemoveMessage:
 		requestID = m.RequestID
 		act = onRoutine(m.Routine, false, func(routine store.AutomationDefinition) error {
-			_, err := d.removeRoutine(ctx, profile, routine, m.Revision)
+			_, err := d.removeRoutine(ctx, scope, routine, m.Revision)
 			return err
 		})
 	case *protocol.RoutineRunMessage:
@@ -453,7 +455,7 @@ func (d *Daemon) handleRoutineMessage(client *wsClient, msg any) {
 	case *protocol.RoutineRevertMessage:
 		requestID = m.RequestID
 		act = onRoutine(m.Routine, true, func(routine store.AutomationDefinition) error {
-			_, err := d.revertRoutine(ctx, profile, routine, m.Revision)
+			_, err := d.revertRoutine(ctx, scope, routine, m.Revision)
 			return err
 		})
 	}

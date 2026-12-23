@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "id": "automation-routine-reverted",
+  "description": "A Revert of the bot's change, for the routine's next run.",
+  "recipient": "automation",
+  "event": "routine-changed",
+  "values": {
+    "reverted": "true",
+    "taken_out": "Morning check-in · Weekdays at 07:00\n4. List every order that waits to be packed.",
+    "put_in": "Morning check-in · Weekdays at 08:30",
+    "something_out": "true"
+  }
+}

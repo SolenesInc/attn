@@ -185,7 +185,7 @@ func (d *Daemon) actionAutomationSchedulePreview(msg *protocol.AutomationSchedul
 	return result
 }
 
-func (d *Daemon) actionAutomationApply(ctx context.Context, msg *protocol.AutomationApplyMessage, scope string) protocol.AutomationApplyResultMessage {
+func (d *Daemon) actionAutomationApply(ctx context.Context, msg *protocol.AutomationApplyMessage, scope string, by protocol.SessionID) protocol.AutomationApplyResultMessage {
 	result := protocol.AutomationApplyResultMessage{
 		Event:     protocol.EventAutomationApplyResult,
 		RequestID: msg.RequestID,
@@ -193,7 +193,7 @@ func (d *Daemon) actionAutomationApply(ctx context.Context, msg *protocol.Automa
 	if scope != "" {
 		msg.ProfileID = protocol.Ptr(scope)
 	}
-	definition, err := d.automationApplyWithGuards(ctx, msg.DefinitionYaml, protocol.Deref(msg.ProfileID), scope, msg.ExpectedID, msg.ExpectedRevision, &launchDesktopWrite{ref: msg.LaunchDesktop, name: msg.LaunchDesktopName, setting: msg.LaunchDesktopSetting})
+	definition, err := d.automationApplyWithGuards(ctx, msg.DefinitionYaml, protocol.Deref(msg.ProfileID), scope, msg.ExpectedID, msg.ExpectedRevision, &launchDesktopWrite{ref: msg.LaunchDesktop, name: msg.LaunchDesktopName, setting: msg.LaunchDesktopSetting}, by)
 	if err != nil {
 		result.Error = protocol.Ptr(err.Error())
 		var refusal *automationRefusal
@@ -228,12 +228,12 @@ func (d *Daemon) actionAutomationSetEnabled(ctx context.Context, msg *protocol.A
 	return result
 }
 
-func (d *Daemon) actionAutomationDelete(ctx context.Context, msg *protocol.AutomationDeleteMessage, scope string) protocol.AutomationDeleteResultMessage {
+func (d *Daemon) actionAutomationDelete(ctx context.Context, msg *protocol.AutomationDeleteMessage, scope string, by protocol.SessionID) protocol.AutomationDeleteResultMessage {
 	result := protocol.AutomationDeleteResultMessage{
 		Event:     protocol.EventAutomationDeleteResult,
 		RequestID: msg.RequestID,
 	}
-	if err := d.automationDelete(ctx, scope, msg.DefinitionID); err != nil {
+	if err := d.automationDelete(ctx, scope, msg.DefinitionID, by); err != nil {
 		result.Error = protocol.Ptr(err.Error())
 		return result
 	}

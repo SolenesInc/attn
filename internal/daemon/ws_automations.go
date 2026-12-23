@@ -33,7 +33,7 @@ func (d *Daemon) handleAutomationDeleteWS(client *wsClient, msg *protocol.Automa
 	d.life.Go("handleAutomationDeleteWS", func() {
 		ctx, cancel := context.WithTimeout(context.Background(), wsAutomationMutationTimeout)
 		defer cancel()
-		result := d.actionAutomationDelete(ctx, msg, client.selectedProfile())
+		result := d.actionAutomationDelete(ctx, msg, client.selectedProfile(), "")
 		d.sendToClient(client, result)
 	})
 }
@@ -58,7 +58,7 @@ func (d *Daemon) handleAutomationApplyWS(client *wsClient, msg *protocol.Automat
 	d.life.Go("handleAutomationApplyWS", func() {
 		ctx, cancel := context.WithTimeout(context.Background(), wsAutomationMutationTimeout)
 		defer cancel()
-		result := d.actionAutomationApply(ctx, msg, client.selectedProfile())
+		result := d.actionAutomationApply(ctx, msg, client.selectedProfile(), "")
 		d.sendToClient(client, result)
 	})
 }

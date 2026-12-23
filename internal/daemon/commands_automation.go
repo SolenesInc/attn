@@ -61,7 +61,7 @@ func (d *Daemon) runAutomationApply(_ context.Context, c command.Caller, args co
 	if err != nil {
 		return nil, err
 	}
-	definition, err := d.automationApplyWithGuards(d.life.Context(), args.Definition, scope, scope, nil, nil, &launchDesktopWrite{ref: optional(args.LaunchDesktop), name: optional(args.DesktopName)})
+	definition, err := d.automationApplyWithGuards(d.life.Context(), args.Definition, scope, scope, nil, nil, &launchDesktopWrite{ref: optional(args.LaunchDesktop), name: optional(args.DesktopName)}, c.Session)
 	if err != nil {
 		return nil, automationCommandRefusal(err)
 	}
@@ -138,7 +138,7 @@ func (d *Daemon) runAutomationSet(ctx context.Context, c command.Caller, args co
 		return nil, fmt.Errorf("automation %q does not exist", id)
 	}
 	if len(paths) > 0 {
-		if _, err := d.setAutomationPaths(ctx, definitionID, scope, paths); err != nil {
+		if _, err := d.setAutomationPaths(ctx, definitionID, scope, paths, c.Session); err != nil {
 			return nil, err
 		}
 	}
@@ -244,7 +244,7 @@ func (d *Daemon) runAutomationDelete(_ context.Context, c command.Caller, args c
 	if err != nil {
 		return nil, err
 	}
-	result := d.actionAutomationDelete(d.life.Context(), &protocol.AutomationDeleteMessage{DefinitionID: id}, scope)
+	result := d.actionAutomationDelete(d.life.Context(), &protocol.AutomationDeleteMessage{DefinitionID: id}, scope, c.Session)
 	if !result.Success {
 		return nil, automationFailed(result.Error)
 	}
@@ -260,7 +260,7 @@ func (d *Daemon) runAutomationRevert(_ context.Context, c command.Caller, args c
 	if err != nil {
 		return nil, err
 	}
-	definition, err := d.automationRevert(d.life.Context(), scope, id)
+	definition, err := d.automationRevert(d.life.Context(), scope, id, c.Session)
 	if err != nil {
 		return nil, automationCommandRefusal(err)
 	}

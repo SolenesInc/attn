@@ -36,7 +36,7 @@ func (d *Daemon) crewRename(msg *protocol.CrewRenameMessage) (*protocol.CrewRena
 		result.HomeMovesAtStart = protocol.Ptr(true)
 	}
 	if d.crewBindingLive(member) {
-		if err := d.renameSession(&protocol.RenameSessionMessage{SessionID: member.BindingSession, Label: name}); err != nil {
+		if err := d.renameSession(&protocol.RenameSessionMessage{SessionID: member.BindingSession, Label: name}, ""); err != nil {
 			d.logf("crew: %s's session %s keeps its label: %v", name, member.BindingSession, err)
 		} else {
 			result.SessionID = protocol.Ptr(member.BindingSession)

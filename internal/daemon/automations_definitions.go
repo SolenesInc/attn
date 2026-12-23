@@ -13,6 +13,7 @@ import (
 	attngit "github.com/victorarias/attn/internal/git"
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/profiles"
+	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/store"
 )
 
@@ -80,7 +81,7 @@ func (d *Daemon) savedDefinition(scope string, id int) (automation.DefinitionSpe
 	return saved, true
 }
 
-func (d *Daemon) automationApplyWithGuards(ctx context.Context, raw, profileID, scope string, expectedID *int, expectedRevision *int, launch *launchDesktopWrite) (*store.AutomationDefinition, error) {
+func (d *Daemon) automationApplyWithGuards(ctx context.Context, raw, profileID, scope string, expectedID *int, expectedRevision *int, launch *launchDesktopWrite, by protocol.SessionID) (*store.AutomationDefinition, error) {
 	spec, canonical, err := d.validateAutomationSpec(raw, scope)
 	if err != nil {
 		return nil, &automationRefusal{Code: automationErrCodeValidation, Err: err}
@@ -116,10 +117,15 @@ func (d *Daemon) automationApplyWithGuards(ctx context.Context, raw, profileID, 
 		}
 		profileID = profile.ID
 	}
-	return d.saveAutomation(ctx, spec, canonical, profileID, guard, launch, false)
+	return d.saveAutomation(ctx, spec, canonical, profileID, guard, launch, false, automationChange{by: by})
 }
 
-func (d *Daemon) automationRevert(ctx context.Context, scope string, definitionID int) (*store.AutomationDefinition, error) {
+type automationChange struct {
+	by       protocol.SessionID
+	reverted bool
+}
+
+func (d *Daemon) automationRevert(ctx context.Context, scope string, definitionID int, by protocol.SessionID) (*store.AutomationDefinition, error) {
 	definition, err := d.profileStore(scope).GetAutomationDefinitionIncludingDeleted(definitionID)
 	if err != nil {
 		return nil, err
@@ -141,7 +147,7 @@ func (d *Daemon) automationRevert(ctx context.Context, scope string, definitionI
 		return nil
 	}
 	if len(versions) == 1 || versions[1].Removed {
-		if err := d.automationRemove(ctx, scope, definitionID, unmoved); err != nil {
+		if err := d.automationRemove(ctx, scope, definitionID, unmoved, automationChange{by: by, reverted: true}); err != nil {
 			return nil, err
 		}
 		return d.profileStore(scope).GetAutomationDefinitionIncludingDeleted(definitionID)
@@ -150,13 +156,13 @@ func (d *Daemon) automationRevert(ctx context.Context, scope string, definitionI
 	if err != nil {
 		return nil, &automationRefusal{Code: automationErrCodeValidation, Err: err}
 	}
-	return d.saveAutomation(ctx, spec, canonical, definition.ProfileID, unmoved, nil, definition.DeletedAt != nil)
+	return d.saveAutomation(ctx, spec, canonical, definition.ProfileID, unmoved, nil, definition.DeletedAt != nil, automationChange{by: by, reverted: true})
 }
 
-func (d *Daemon) saveAutomation(ctx context.Context, spec automation.DefinitionSpec, canonical []byte, profileID string, guard func(*store.AutomationDefinition) error, launch *launchDesktopWrite, restore bool) (*store.AutomationDefinition, error) {
+func (d *Daemon) saveAutomation(ctx context.Context, spec automation.DefinitionSpec, canonical []byte, profileID string, guard func(*store.AutomationDefinition) error, launch *launchDesktopWrite, restore bool, change automationChange) (*store.AutomationDefinition, error) {
 	existing, saved, err := d.applyAutomation(ctx, spec, canonical, profileID, guard, launch, restore)
 	if err == nil {
-		d.placeRoutineChange(existing, *saved)
+		d.placeRoutineChange(existing, *saved, change)
 	}
 	return saved, err
 }
@@ -333,11 +339,11 @@ func (d *Daemon) automationSetEnabled(ctx context.Context, scope string, definit
 	return definition, err
 }
 
-func (d *Daemon) automationDelete(ctx context.Context, scope string, definitionID int) error {
-	return d.automationRemove(ctx, scope, definitionID, nil)
+func (d *Daemon) automationDelete(ctx context.Context, scope string, definitionID int, by protocol.SessionID) error {
+	return d.automationRemove(ctx, scope, definitionID, nil, automationChange{by: by})
 }
 
-func (d *Daemon) automationRemove(ctx context.Context, scope string, definitionID int, guard func(*store.AutomationDefinition) error) error {
+func (d *Daemon) automationRemove(ctx context.Context, scope string, definitionID int, guard func(*store.AutomationDefinition) error, change automationChange) error {
 	existing, err := d.removeAutomation(ctx, scope, definitionID, guard)
 	if err != nil {
 		return err
@@ -346,7 +352,7 @@ func (d *Daemon) automationRemove(ctx context.Context, scope string, definitionI
 	if err != nil || removed == nil {
 		return err
 	}
-	d.placeRoutineChange(existing, *removed)
+	d.placeRoutineChange(existing, *removed, change)
 	return nil
 }
 

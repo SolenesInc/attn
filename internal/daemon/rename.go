@@ -10,20 +10,20 @@ import (
 )
 
 func (d *Daemon) handleRenameSession(client *wsClient, msg *protocol.RenameSessionMessage) {
-	err := d.renameSession(msg)
+	err := d.renameSession(msg, "")
 	d.sendRenameResult(client, protocol.CmdRenameSession, protocol.TrimID(msg.SessionID), err)
 	d.answerCommand(client, msg.RequestID, err)
 }
 
 func (d *Daemon) handleRenameSessionConn(conn net.Conn, msg *protocol.RenameSessionMessage) {
-	if err := d.renameSession(msg); err != nil {
+	if err := d.renameSession(msg, ""); err != nil {
 		d.sendError(conn, err.Error())
 		return
 	}
 	d.sendOK(conn)
 }
 
-func (d *Daemon) renameSession(msg *protocol.RenameSessionMessage) error {
+func (d *Daemon) renameSession(msg *protocol.RenameSessionMessage, by protocol.SessionID) error {
 	sessionID := protocol.TrimID(msg.SessionID)
 	label := strings.TrimSpace(msg.Label)
 	if sessionID == "" {
@@ -51,7 +51,7 @@ func (d *Daemon) renameSession(msg *protocol.RenameSessionMessage) error {
 	if chat, ok := d.routineChatOfSession(sessionID); ok {
 		routine, err := d.routineByID(chat.ProfileID, chat.Routine, false)
 		if err == nil {
-			_, err = d.setRoutine(d.life.Context(), chat.ProfileID, routine, routineChange{name: &label})
+			_, err = d.setRoutine(d.life.Context(), routineScope{profile: chat.ProfileID, by: by}, routine, routineChange{name: &label})
 		}
 		return err
 	}
