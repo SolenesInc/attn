@@ -3052,6 +3052,8 @@ pub(super) fn docks(daemon: &Daemon) {
 #[test]
 fn a_shifted_web_link_click_docks_a_browser_tile_beside_the_terminal_and_any_other_link_click_opens_the_link()
  {
+    let folder = std::fs::canonicalize("/tmp").unwrap();
+    let folder = attn_term::links::file_url(&folder.to_string_lossy());
     for (col, url) in [
         (PRINTED, "https://example.test/page"),
         (HYPERLINK, "https://hidden.test/a"),
@@ -3079,7 +3081,7 @@ fn a_shifted_web_link_click_docks_a_browser_tile_beside_the_terminal_and_any_oth
             TILE
         );
 
-        for (link, opens) in [(PHONE, "tel:+15550100"), (PATH, "file:///tmp")] {
+        for (link, opens) in [(PHONE, "tel:+15550100"), (PATH, folder.as_str())] {
             for shift in [false, true] {
                 link_click(&mut world, link, shift);
                 assert_eq!(world.opened_links(), [opens]);
