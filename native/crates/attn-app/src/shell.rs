@@ -1067,6 +1067,9 @@ pub(crate) fn uncover_tiles(state: &mut State, tx: &mut Tx) {
     if state.notebook.fullscreen.is_some() {
         crate::notebook::close_fullscreen(state, tx);
     }
+    if crate::settings::is_open(state) {
+        crate::settings::close(state, tx);
+    }
 }
 
 fn close_layer(state: &mut State, tx: &mut Tx) {
