@@ -5,10 +5,10 @@ use attn_ui::system::{
     attndoc_column_splitter, attndoc_columns_row, attndoc_divider, attndoc_entity_chip,
     attndoc_format_bar, attndoc_image_frame, attndoc_insert_menu, attndoc_insert_menu_heading,
     attndoc_insert_menu_row, attndoc_list_row, attndoc_page, attndoc_quote_frame,
-    attndoc_row_tight, attndoc_row_wrap, attndoc_stack_tight, attndoc_table_cell,
-    attndoc_table_col_resize_handle, attndoc_table_frame, attndoc_toggle, attndoc_toggle_chevron,
-    attndoc_toolbar, attndoc_unknown_block, list_marker_box, menu_mark, row_menu, table_grid_row,
-    task_ring, words,
+    attndoc_quote_of_blocks, attndoc_quoted_block_row, attndoc_row_tight, attndoc_row_wrap,
+    attndoc_stack_tight, attndoc_table_cell, attndoc_table_col_resize_handle, attndoc_table_frame,
+    attndoc_toggle, attndoc_toggle_chevron, attndoc_toolbar, attndoc_unknown_block,
+    list_marker_box, menu_mark, row_menu, table_grid_row, task_ring, words,
 };
 use attn_ui::{Tokens, icon};
 use rune::{
@@ -194,20 +194,58 @@ fn render_block(
     on_edited: OnEdited,
     t: &Tokens,
 ) -> El {
-    let active = editor.has_keyboard(&blk.id);
+    let content = render_block_content(editor, blk, editor_key, lookup, access, on_edited, t);
+    let row = if editor.read_only {
+        content
+    } else {
+        let gutter = render_gutter(editor, blk, editor_key, access.1, on_edited, t);
+        attndoc_block_row(gutter, content, editor.has_keyboard(&blk.id), t)
+    };
+    row.key(format!("{editor_key}.block.{}", blk.id))
+}
+
+fn render_quoted_block(
+    editor: &AttnDocEditor,
+    blk: &Block,
+    editor_key: &str,
+    lookup: &ChipLookup<'_>,
+    access: (Read, Access),
+    on_edited: OnEdited,
+    t: &Tokens,
+) -> El {
+    let content = render_block_content(editor, blk, editor_key, lookup, access, on_edited, t);
+    let row = if editor.read_only {
+        content
+    } else {
+        attndoc_quoted_block_row(
+            render_gutter_handle(blk, editor_key, access.1, on_edited, t),
+            menu_is_open(editor, blk),
+            content,
+            editor.has_keyboard(&blk.id),
+            t,
+        )
+    };
+    row.key(format!("{editor_key}.block.{}", blk.id))
+}
+
+fn render_block_content(
+    editor: &AttnDocEditor,
+    blk: &Block,
+    editor_key: &str,
+    lookup: &ChipLookup<'_>,
+    access: (Read, Access),
+    on_edited: OnEdited,
+    t: &Tokens,
+) -> El {
     let body = render_block_body(editor, blk, editor_key, lookup, access, on_edited, t);
-    let mut wrapped = col().w_full().child(body);
+    col()
+        .w_full()
+        .child(body)
+        .children(render_chip_strip(blk, editor_key, lookup, t))
+}
 
-    if let Some(strip) = render_chip_strip(blk, editor_key, lookup, t) {
-        wrapped = wrapped.child(strip);
-    }
-
-    if editor.read_only {
-        return wrapped.key(format!("{editor_key}.block.{}", blk.id));
-    }
-
-    let gutter = render_gutter(editor, blk, editor_key, access.1, on_edited, t);
-    attndoc_block_row(gutter, wrapped, active, t).key(format!("{editor_key}.block.{}", blk.id))
+fn menu_is_open(editor: &AttnDocEditor, blk: &Block) -> bool {
+    editor.block_menu.as_deref() == Some(blk.id.as_str())
 }
 
 fn handle_key(editor_key: &str, block_id: &str) -> String {
@@ -237,10 +275,7 @@ fn render_gutter(
     })
     .focusable(false);
     let handle = render_gutter_handle(blk, editor_key, write, on_edited, t);
-    attndoc_block_gutter(
-        vec![add, handle],
-        editor.block_menu.as_deref() == Some(blk.id.as_str()),
-    )
+    attndoc_block_gutter(vec![add, handle], menu_is_open(editor, blk))
 }
 
 fn render_gutter_handle(
@@ -360,29 +395,32 @@ fn render_block_body(
                 heading_input
             }
         }
+        "quote" if blk.kids.is_empty() => attndoc_quote_frame(
+            block_text_field(
+                editor,
+                blk,
+                Reading::Text,
+                true,
+                Align::Start,
+                Some("Quote"),
+                editor_key,
+                access,
+                on_edited,
+                t,
+            ),
+            t,
+        ),
         "quote" => {
-            let inner = if blk.kids.is_empty() {
-                block_text_field(
-                    editor,
-                    blk,
-                    Reading::Text,
-                    true,
-                    Align::Start,
-                    Some("Quote"),
-                    editor_key,
-                    access,
-                    on_edited,
-                    t,
-                )
+            let kids = blk
+                .kids
+                .iter()
+                .map(|k| render_quoted_block(editor, k, editor_key, lookup, access, on_edited, t))
+                .collect();
+            if editor.read_only {
+                attndoc_quote_frame(attndoc_stack_tight(kids), t)
             } else {
-                attndoc_stack_tight(
-                    blk.kids
-                        .iter()
-                        .map(|k| render_block(editor, k, editor_key, lookup, access, on_edited, t))
-                        .collect(),
-                )
-            };
-            attndoc_quote_frame(inner, t)
+                attndoc_quote_of_blocks(kids, t)
+            }
         }
         "todo" => {
             let checked = blk
@@ -1366,6 +1404,9 @@ fn block_menu(
             menu.item(item(part, title, icon, act).a11y_label(format!("Turn into {title}")))
         })
         .separator()
+        .item(item("add", "Add block below", &icon::PLUS, |ed, id| {
+            ed.add_block_below(id)
+        }))
         .item(item("move.up", "Move up", &icon::ARROW_UP, |ed, id| {
             ed.move_block_relative(id, -1);
             Some(id.to_owned())

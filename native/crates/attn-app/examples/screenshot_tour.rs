@@ -4889,7 +4889,7 @@ const BLOCKS: &str = r##"{"v":1,"blocks":[
   {"id":"b_02","t":"p","c":["What we know about the drop, and what to try next."]},
   {"id":"b_03","t":"h2","c":["Findings"]},
   {"id":"b_04","t":"p","c":["The relay closes an idle socket after a minute, so a laptop that sleeps comes back to a dead one. The client only notices when it next writes."]},
-  {"id":"b_05","t":"quote","kids":[{"id":"b_06","t":"p","c":["Keep it simple."]}]},
+  {"id":"b_05","t":"quote","kids":[{"id":"b_06","t":"p","c":["Keep it simple."]},{"id":"b_09","t":"p","c":["Measure first, then change one thing."]}]},
   {"id":"b_07","t":"todo","attrs":{"checked":false},"c":["Measure the time to the first byte after a wake"]},
   {"id":"b_08","t":"p","c":["Then decide on the keepalive."]}
 ]}"##;
@@ -4917,6 +4917,8 @@ fn block_document(dark: bool) {
     };
     point_at(&mut world, "block.b_03.input");
     snap(&mut world, "block-document-hover", dark);
+    point_at(&mut world, "block.b_06.input");
+    snap(&mut world, "block-document-quote-hover", dark);
     click(&mut world, part("block.b_04.input"));
     world.gesture(|app| app.press("mod+a"));
     world.advance(std::time::Duration::from_secs(1));

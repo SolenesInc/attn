@@ -11,14 +11,18 @@ use serde_json::{Value, json};
 
 use super::{Disk, NOTEBOOK, editor_tile, start_with};
 
-fn element_center(world: &World, key: &str) -> (f32, f32) {
-    let rect = world
+fn element_rect(world: &World, key: &str) -> [f32; 4] {
+    world
         .runtime()
         .elements()
         .iter()
         .find(|e| e.key.as_deref() == Some(key))
         .unwrap_or_else(|| panic!("element {key} not found in layout"))
-        .rect;
+        .rect
+}
+
+fn element_center(world: &World, key: &str) -> (f32, f32) {
+    let rect = element_rect(world, key);
     (rect[0] + rect[2] * 0.5, rect[1] + rect[3] * 0.5)
 }
 
@@ -2268,7 +2272,8 @@ fn a_blocks_gutter_shows_only_while_the_pointer_is_over_that_block_or_its_menu_i
             .into_iter()
             .filter(|id| {
                 let handle = shows(world, &format!("block.{id}.handle"));
-                assert_eq!(handle, shows(world, &format!("block.{id}.add")), "{id}");
+                let quoted = *id == "b_03";
+                assert!(quoted || handle == shows(world, &format!("block.{id}.add")));
                 handle
             })
             .collect()
@@ -2280,9 +2285,24 @@ fn a_blocks_gutter_shows_only_while_the_pointer_is_over_that_block_or_its_menu_i
     point_at(&mut world, "block.b_03.input");
     assert_eq!(
         shown(&world),
-        ["b_03"],
-        "a block inside another shows its own gutter alone"
+        ["b_02", "b_03"],
+        "a block in a quote shows its handle beside the quote's gutter"
     );
+    let [handle_x, handle_y, handle_w, handle_h] =
+        element_rect(&world, &in_menus_doc("block.b_03.handle"));
+    let [text_x, text_y, _, text_h] = element_rect(&world, &in_menus_doc("block.b_03.input"));
+    let [outer_x, _, outer_w, _] = element_rect(&world, &in_menus_doc("block.b_02.handle"));
+    assert!(outer_x + outer_w <= handle_x && handle_x + handle_w <= text_x);
+    assert!(handle_y < text_y + text_h && text_y < handle_y + handle_h);
+    let handle = element_center(&world, &in_menus_doc("block.b_03.handle"));
+    world.gesture(|d| d.move_to(handle));
+    world.advance(Duration::from_secs(1));
+    assert_eq!(shown(&world), ["b_02", "b_03"], "on its way to the handle");
+    world.gesture(|d| d.click(Target::key(in_menus_doc("block.b_03.handle"))));
+    world.advance(Duration::from_secs(1));
+    assert!(shows(&world, "block-menu.duplicate"));
+    world.gesture(|d| d.press("escape"));
+    world.advance(Duration::from_secs(1));
 
     world.gesture(|d| d.click(Target::key(in_menus_doc("block.b_04.handle"))));
     world.gesture(|d| d.move_to((2.0, 2.0)));
@@ -2313,15 +2333,23 @@ fn the_add_button_puts_an_empty_block_below_and_what_is_typed_there_picks_its_ki
     assert_eq!(saved["blocks"][1]["t"], "h2");
     assert_eq!(saved["blocks"][1]["c"], json!(["Findings"]));
 
-    world.gesture(|d| d.click(Target::key(in_menus_doc("block.b_03.add"))));
+    world.gesture(|d| d.click(Target::key(in_menus_doc("block.b_02.add"))));
     world.gesture(|d| d.type_text("Hello there"));
     assert!(
         !shows(&world, "slash-menu"),
         "words that name no block are the block's text"
     );
     flush_autosave(&mut world);
+    let saved = persisted_doc(&disk, "menus.attndoc");
+    assert_eq!(saved["blocks"][3]["c"], json!(["Hello there"]));
+
+    world.gesture(|d| d.click(Target::key(in_menus_doc("block.b_03.input"))));
+    world.gesture(|d| d.press("end"));
+    world.gesture(|d| d.press("enter"));
+    world.gesture(|d| d.type_text("Quoted too"));
+    flush_autosave(&mut world);
     let quote = &persisted_doc(&disk, "menus.attndoc")["blocks"][2];
-    assert_eq!(quote["kids"][1]["c"], json!(["Hello there"]));
+    assert_eq!(quote["kids"][1]["c"], json!(["Quoted too"]));
 
     world.gesture(|d| d.click(Target::key(in_menus_doc("block.b_04.add"))));
     world.gesture(|d| d.press("escape"));
@@ -2329,7 +2357,7 @@ fn the_add_button_puts_an_empty_block_below_and_what_is_typed_there_picks_its_ki
     world.gesture(|d| d.type_text("Kept typing"));
     flush_autosave(&mut world);
     let saved = persisted_doc(&disk, "menus.attndoc");
-    assert_eq!(saved["blocks"][4]["c"], json!(["Kept typing"]));
+    assert_eq!(saved["blocks"][5]["c"], json!(["Kept typing"]));
 }
 
 #[test]
@@ -2425,4 +2453,28 @@ fn a_blocks_format_bar_and_insert_menu_leave_with_it_when_it_scrolls_out_of_view
     assert!(!shows(&world, "slash-menu"));
     scroll(&mut world, 900.0);
     assert!(shows(&world, "slash-menu.p"));
+}
+
+#[test]
+fn the_block_menu_adds_a_block_after_a_list_or_code_that_ends_a_quote() {
+    let doc = r#"{"v":1,"blocks":[
+      {"id":"b_01","t":"quote","kids":[
+        {"id":"b_02","t":"ul","kids":[{"id":"li_01","t":"li","c":["One"]}]}]},
+      {"id":"b_03","t":"quote","kids":[{"id":"b_04","t":"code","c":["let x = 1;"]}]}
+    ]}"#;
+    let disk = Disk::with(&[("menus.attndoc", doc)]);
+    let mut world = start_with(&disk, Some(editor_tile("n", "menus.attndoc")));
+    for (quote, last) in [(0, "b_02"), (1, "b_04")] {
+        let handle = in_menus_doc(&format!("block.{last}.handle"));
+        world.gesture(|d| d.click(Target::key(handle)));
+        world.gesture(|d| d.click(Target::key(in_menus_doc("block-menu.add"))));
+        world.advance(Duration::from_secs(1));
+        assert!(shows(&world, "slash-menu.p"), "the insert menu opens");
+        world.gesture(|d| d.type_text("After"));
+        flush_autosave(&mut world);
+        let saved = persisted_doc(&disk, "menus.attndoc");
+        let kids = saved["blocks"][quote]["kids"].as_array().unwrap();
+        assert_eq!(kids.len(), 2);
+        assert_eq!(kids[1]["c"], json!(["After"]));
+    }
 }
