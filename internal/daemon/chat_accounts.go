@@ -93,40 +93,34 @@ func (d *Daemon) removeChatProvider(ctx context.Context, msg protocol.ChatRemove
 }
 
 func (d *Daemon) handleChatProviders(client *wsClient, msg protocol.Placed, request, host, agent string) {
-	d.life.Go("handleChatProviders", func() {
-		result := protocol.ChatProvidersResultMessage{Event: protocol.EventChatProvidersResult, RequestID: request, Host: host, Agent: agent}
-		answer, err := Call[protocol.ChatProvidersResult](d.life.Context(), d.router(), msg)
-		if err != nil {
-			result.Error = protocol.Ptr(err.Error())
-		} else {
-			result.Provider, result.SignOut, result.Success = &answer.Provider, answer.SignOut, true
-		}
-		d.sendToClient(client, result)
-	})
+	result := protocol.ChatProvidersResultMessage{Event: protocol.EventChatProvidersResult, RequestID: request, Host: host, Agent: agent}
+	answer, err := Call[protocol.ChatProvidersResult](d.life.Context(), d.router(), msg)
+	if err != nil {
+		result.Error = protocol.Ptr(err.Error())
+	} else {
+		result.Provider, result.SignOut, result.Success = &answer.Provider, answer.SignOut, true
+	}
+	d.sendToClient(client, result)
 }
 
 func (d *Daemon) handleChatSignIn(client *wsClient, msg protocol.Placed, request string) {
-	d.life.Go("handleChatSignIn", func() {
-		result := protocol.ChatSignInResultMessage{Event: protocol.EventChatSignInResult, RequestID: request}
-		signIn, err := Call[protocol.ChatSignIn](d.life.Context(), d.router(), msg)
-		if err != nil {
-			result.Error = protocol.Ptr(err.Error())
-		} else {
-			result.SignIn, result.Success = &signIn, true
-		}
-		d.sendToClient(client, result)
-	})
+	result := protocol.ChatSignInResultMessage{Event: protocol.EventChatSignInResult, RequestID: request}
+	signIn, err := Call[protocol.ChatSignIn](d.life.Context(), d.router(), msg)
+	if err != nil {
+		result.Error = protocol.Ptr(err.Error())
+	} else {
+		result.SignIn, result.Success = &signIn, true
+	}
+	d.sendToClient(client, result)
 }
 
-func (d *Daemon) handleChatInstall(client *wsClient, msg protocol.ChatInstallMessage) {
-	d.life.Go("handleChatInstall", func() {
-		result := protocol.ChatInstallResultMessage{Event: protocol.EventChatInstallResult, RequestID: msg.RequestID, Host: msg.Host, Agent: msg.Agent}
-		answer, err := Call[protocol.ChatInstallResult](d.life.Context(), d.router(), msg)
-		if err != nil {
-			result.Error = protocol.Ptr(err.Error())
-		} else {
-			result.Install, result.Provider, result.Success = &answer.Install, &answer.Provider, true
-		}
-		d.sendToClient(client, result)
-	})
+func (d *Daemon) handleChatInstall(client *wsClient, msg *protocol.ChatInstallMessage) {
+	result := protocol.ChatInstallResultMessage{Event: protocol.EventChatInstallResult, RequestID: msg.RequestID, Host: msg.Host, Agent: msg.Agent}
+	answer, err := Call[protocol.ChatInstallResult](d.life.Context(), d.router(), *msg)
+	if err != nil {
+		result.Error = protocol.Ptr(err.Error())
+	} else {
+		result.Install, result.Provider, result.Success = &answer.Install, &answer.Provider, true
+	}
+	d.sendToClient(client, result)
 }

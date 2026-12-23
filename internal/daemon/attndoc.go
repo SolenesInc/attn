@@ -24,68 +24,64 @@ import (
 	"github.com/victorarias/attnsync/lib/attnsync"
 )
 
-func (d *Daemon) handleDocConvert(client *wsClient, msg *protocol.DocConvertMessage) {
-	profileID := client.selectedProfile()
-	trusted := client.isTrustedAppClient()
+func (d *Daemon) handleDocConvert(call appCall, msg *protocol.DocConvertMessage) {
+	client, profileID, trusted := call.client, call.profile, call.trusted
 	rawHost := strings.TrimSpace(protocol.Deref(msg.Host))
 	rawPath := strings.TrimSpace(msg.Path)
 	target := msg.Target
-
-	d.life.Go("handleDocConvert", func() {
-		fail := func(err error) {
-			d.sendToClient(client, protocol.DocConvertResultMessage{
-				Event:     protocol.EventDocConvertResult,
-				RequestID: msg.RequestID,
-				Success:   false,
-				Error:     protocol.Ptr(err.Error()),
-			})
-		}
-
-		if (rawHost != "" || filepath.IsAbs(rawPath)) && !trusted {
-			fail(errors.New("converting a document outside the Notebook requires the authenticated attn app client"))
-			return
-		}
-		backing, err := d.resolveDocBacking(profileID, rawHost, rawPath, "")
-		if err != nil {
-			fail(err)
-			return
-		}
-		if !trusted && !backing.IsNotebook() {
-			fail(errors.New("converting a document outside the Notebook requires the authenticated attn app client"))
-			return
-		}
-		local, ok := backing.(localDocBacking)
-		if !ok {
-			fail(errors.New("in-place conversion is only supported for local files; use Copy to Notebook instead"))
-			return
-		}
-
-		var converted localDocBacking
-		switch target {
-		case protocol.DocConvertTargetMarkdown:
-			converted, err = d.convertAttnDocToMarkdown(d.life.Context(), profileID, local)
-		case protocol.DocConvertTargetAttndoc:
-			converted, err = d.convertMarkdownToAttnDoc(d.life.Context(), local)
-		default:
-			err = fmt.Errorf("unsupported conversion target %q", target)
-		}
-		if err != nil {
-			fail(err)
-			return
-		}
-		if err := d.moveFileTiles(profileID, local.abs, converted.abs); err != nil {
-			d.logf("doc convert: tiles showing %s stay on it: %v", local.abs, err)
-		}
-		path := converted.Display()
-		if filepath.IsAbs(rawPath) {
-			path = converted.abs
-		}
+	fail := func(err error) {
 		d.sendToClient(client, protocol.DocConvertResultMessage{
 			Event:     protocol.EventDocConvertResult,
 			RequestID: msg.RequestID,
-			Success:   true,
-			Path:      protocol.Ptr(path),
+			Success:   false,
+			Error:     protocol.Ptr(err.Error()),
 		})
+	}
+
+	if (rawHost != "" || filepath.IsAbs(rawPath)) && !trusted {
+		fail(errors.New("converting a document outside the Notebook requires the authenticated attn app client"))
+		return
+	}
+	backing, err := d.resolveDocBacking(profileID, rawHost, rawPath, "")
+	if err != nil {
+		fail(err)
+		return
+	}
+	if !trusted && !backing.IsNotebook() {
+		fail(errors.New("converting a document outside the Notebook requires the authenticated attn app client"))
+		return
+	}
+	local, ok := backing.(localDocBacking)
+	if !ok {
+		fail(errors.New("in-place conversion is only supported for local files; use Copy to Notebook instead"))
+		return
+	}
+
+	var converted localDocBacking
+	switch target {
+	case protocol.DocConvertTargetMarkdown:
+		converted, err = d.convertAttnDocToMarkdown(d.life.Context(), profileID, local)
+	case protocol.DocConvertTargetAttndoc:
+		converted, err = d.convertMarkdownToAttnDoc(d.life.Context(), local)
+	default:
+		err = fmt.Errorf("unsupported conversion target %q", target)
+	}
+	if err != nil {
+		fail(err)
+		return
+	}
+	if err := d.moveFileTiles(profileID, local.abs, converted.abs); err != nil {
+		d.logf("doc convert: tiles showing %s stay on it: %v", local.abs, err)
+	}
+	path := converted.Display()
+	if filepath.IsAbs(rawPath) {
+		path = converted.abs
+	}
+	d.sendToClient(client, protocol.DocConvertResultMessage{
+		Event:     protocol.EventDocConvertResult,
+		RequestID: msg.RequestID,
+		Success:   true,
+		Path:      protocol.Ptr(path),
 	})
 }
 
@@ -248,156 +244,148 @@ func refuseReviewState(name string, live *livedoc.Document) error {
 	return nil
 }
 
-func (d *Daemon) handleDocCopyToNotebook(client *wsClient, msg *protocol.DocCopyToNotebookMessage) {
-	profileID := client.selectedProfile()
-	trusted := client.isTrustedAppClient()
+func (d *Daemon) handleDocCopyToNotebook(call appCall, msg *protocol.DocCopyToNotebookMessage) {
+	client, profileID, trusted := call.client, call.profile, call.trusted
 	rawHost := strings.TrimSpace(protocol.Deref(msg.Host))
 	rawPath := strings.TrimSpace(msg.Path)
 	requestedDest := strings.TrimSpace(protocol.Deref(msg.NotebookPath))
-
-	d.life.Go("handleDocCopyToNotebook", func() {
-		fail := func(err error) {
-			d.sendToClient(client, protocol.DocCopyToNotebookResultMessage{
-				Event:     protocol.EventDocCopyToNotebookResult,
-				RequestID: msg.RequestID,
-				Success:   false,
-				Error:     protocol.Ptr(err.Error()),
-			})
-		}
-
-		if !trusted {
-			fail(errors.New("copying a repository document to the Notebook requires the authenticated attn app client"))
-			return
-		}
-		sourceBacking, err := d.resolveDocBacking(profileID, rawHost, rawPath, "")
-		if err != nil {
-			fail(err)
-			return
-		}
-		if !strings.EqualFold(posixpath.Ext(sourceBacking.Path()), ".md") {
-			fail(fmt.Errorf("%s is not a Markdown file", sourceBacking.Display()))
-			return
-		}
-		if sourceBacking.IsNotebook() {
-			fail(errors.New("document is already in the Notebook; convert it in place instead"))
-			return
-		}
-
-		d.withOpenLiveDocBacking(sourceBacking, func(ld *liveDoc) {
-			ld.writeOutNow()
-		})
-
-		ctx := d.life.Context()
-		content, exists, err := sourceBacking.Read(ctx)
-		if err != nil {
-			fail(err)
-			return
-		}
-		if !exists {
-			fail(fmt.Errorf("%s not found", sourceBacking.Display()))
-			return
-		}
-
-		docJSON, err := attndoc.MarshalCanonical(attndoc.ImportMarkdown(content))
-		if err != nil {
-			fail(fmt.Errorf("marshal attn doc: %w", err))
-			return
-		}
-
-		nbRoot, err := d.notebookRoot(profileID)
-		if err != nil {
-			fail(err)
-			return
-		}
-		nbFS := d.fsStore(nbRoot)
-		notebookRel, err := chooseNotebookCopyPath(nbFS, sourceBacking.Path(), requestedDest)
-		if err != nil {
-			fail(err)
-			return
-		}
-
-		var writeErr error
-		d.mutateRoot(nbRoot, func() []notebook.SelfWrite {
-			newHash, conflict, err := nbFS.Write(notebookRel, docJSON, "")
-			if err != nil {
-				writeErr = err
-				return nil
-			}
-			if conflict != nil {
-				writeErr = fmt.Errorf("notebook target already exists: %s", notebookRel)
-				return nil
-			}
-			return []notebook.SelfWrite{{Rel: notebookRel, Hash: newHash}}
-		})
-		if writeErr != nil {
-			fail(writeErr)
-			return
-		}
-
-		d.broadcastFsChanged(nbRoot, originUI, notebookRel)
+	fail := func(err error) {
 		d.sendToClient(client, protocol.DocCopyToNotebookResultMessage{
-			Event:        protocol.EventDocCopyToNotebookResult,
-			RequestID:    msg.RequestID,
-			Success:      true,
-			NotebookPath: protocol.Ptr(notebookRel),
+			Event:     protocol.EventDocCopyToNotebookResult,
+			RequestID: msg.RequestID,
+			Success:   false,
+			Error:     protocol.Ptr(err.Error()),
 		})
+	}
+
+	if !trusted {
+		fail(errors.New("copying a repository document to the Notebook requires the authenticated attn app client"))
+		return
+	}
+	sourceBacking, err := d.resolveDocBacking(profileID, rawHost, rawPath, "")
+	if err != nil {
+		fail(err)
+		return
+	}
+	if !strings.EqualFold(posixpath.Ext(sourceBacking.Path()), ".md") {
+		fail(fmt.Errorf("%s is not a Markdown file", sourceBacking.Display()))
+		return
+	}
+	if sourceBacking.IsNotebook() {
+		fail(errors.New("document is already in the Notebook; convert it in place instead"))
+		return
+	}
+
+	d.withOpenLiveDocBacking(sourceBacking, func(ld *liveDoc) {
+		ld.writeOutNow()
+	})
+
+	ctx := d.life.Context()
+	content, exists, err := sourceBacking.Read(ctx)
+	if err != nil {
+		fail(err)
+		return
+	}
+	if !exists {
+		fail(fmt.Errorf("%s not found", sourceBacking.Display()))
+		return
+	}
+
+	docJSON, err := attndoc.MarshalCanonical(attndoc.ImportMarkdown(content))
+	if err != nil {
+		fail(fmt.Errorf("marshal attn doc: %w", err))
+		return
+	}
+
+	nbRoot, err := d.notebookRoot(profileID)
+	if err != nil {
+		fail(err)
+		return
+	}
+	nbFS := d.fsStore(nbRoot)
+	notebookRel, err := chooseNotebookCopyPath(nbFS, sourceBacking.Path(), requestedDest)
+	if err != nil {
+		fail(err)
+		return
+	}
+
+	var writeErr error
+	d.mutateRoot(nbRoot, func() []notebook.SelfWrite {
+		newHash, conflict, err := nbFS.Write(notebookRel, docJSON, "")
+		if err != nil {
+			writeErr = err
+			return nil
+		}
+		if conflict != nil {
+			writeErr = fmt.Errorf("notebook target already exists: %s", notebookRel)
+			return nil
+		}
+		return []notebook.SelfWrite{{Rel: notebookRel, Hash: newHash}}
+	})
+	if writeErr != nil {
+		fail(writeErr)
+		return
+	}
+
+	d.broadcastFsChanged(nbRoot, originUI, notebookRel)
+	d.sendToClient(client, protocol.DocCopyToNotebookResultMessage{
+		Event:        protocol.EventDocCopyToNotebookResult,
+		RequestID:    msg.RequestID,
+		Success:      true,
+		NotebookPath: protocol.Ptr(notebookRel),
 	})
 }
 
-func (d *Daemon) handleDocExportMarkdown(client *wsClient, msg *protocol.DocExportMarkdownMessage) {
-	profileID := client.selectedProfile()
-	trusted := client.isTrustedAppClient()
+func (d *Daemon) handleDocExportMarkdown(call appCall, msg *protocol.DocExportMarkdownMessage) {
+	client, profileID, trusted := call.client, call.profile, call.trusted
 	rawHost := strings.TrimSpace(protocol.Deref(msg.Host))
 	rawPath := strings.TrimSpace(msg.Path)
-
-	d.life.Go("handleDocExportMarkdown", func() {
-		fail := func(err error) {
-			d.sendToClient(client, protocol.DocExportMarkdownResultMessage{
-				Event:     protocol.EventDocExportMarkdownResult,
-				RequestID: msg.RequestID,
-				Success:   false,
-				Error:     protocol.Ptr(err.Error()),
-			})
-		}
-
-		if (rawHost != "" || filepath.IsAbs(rawPath)) && !trusted {
-			fail(errors.New("exporting a document outside the Notebook requires the authenticated attn app client"))
-			return
-		}
-		backing, err := d.resolveDocBacking(profileID, rawHost, rawPath, "")
-		if err != nil {
-			fail(err)
-			return
-		}
-		if !trusted && !backing.IsNotebook() {
-			fail(errors.New("exporting a document outside the Notebook requires the authenticated attn app client"))
-			return
-		}
-		if !attndoc.IsAttnDocPath(backing.Path()) {
-			fail(fmt.Errorf("%s is not an .attndoc file", backing.Display()))
-			return
-		}
-		raw, exists, err := backing.Read(d.life.Context())
-		if err != nil {
-			fail(err)
-			return
-		}
-		if !exists {
-			fail(fmt.Errorf("%s not found", backing.Display()))
-			return
-		}
-		parsed := attndoc.ParseTolerant([]byte(raw))
-		if parsed.RawFallback {
-			fail(fmt.Errorf("cannot export %s while it has parse or conflict errors (%s)", backing.Display(), parsed.Reason))
-			return
-		}
-		md := attndoc.ExportMarkdown(parsed.Doc)
+	fail := func(err error) {
 		d.sendToClient(client, protocol.DocExportMarkdownResultMessage{
 			Event:     protocol.EventDocExportMarkdownResult,
 			RequestID: msg.RequestID,
-			Success:   true,
-			Markdown:  protocol.Ptr(md),
+			Success:   false,
+			Error:     protocol.Ptr(err.Error()),
 		})
+	}
+
+	if (rawHost != "" || filepath.IsAbs(rawPath)) && !trusted {
+		fail(errors.New("exporting a document outside the Notebook requires the authenticated attn app client"))
+		return
+	}
+	backing, err := d.resolveDocBacking(profileID, rawHost, rawPath, "")
+	if err != nil {
+		fail(err)
+		return
+	}
+	if !trusted && !backing.IsNotebook() {
+		fail(errors.New("exporting a document outside the Notebook requires the authenticated attn app client"))
+		return
+	}
+	if !attndoc.IsAttnDocPath(backing.Path()) {
+		fail(fmt.Errorf("%s is not an .attndoc file", backing.Display()))
+		return
+	}
+	raw, exists, err := backing.Read(d.life.Context())
+	if err != nil {
+		fail(err)
+		return
+	}
+	if !exists {
+		fail(fmt.Errorf("%s not found", backing.Display()))
+		return
+	}
+	parsed := attndoc.ParseTolerant([]byte(raw))
+	if parsed.RawFallback {
+		fail(fmt.Errorf("cannot export %s while it has parse or conflict errors (%s)", backing.Display(), parsed.Reason))
+		return
+	}
+	md := attndoc.ExportMarkdown(parsed.Doc)
+	d.sendToClient(client, protocol.DocExportMarkdownResultMessage{
+		Event:     protocol.EventDocExportMarkdownResult,
+		RequestID: msg.RequestID,
+		Success:   true,
+		Markdown:  protocol.Ptr(md),
 	})
 }
 

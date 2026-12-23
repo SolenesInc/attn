@@ -7,20 +7,18 @@ import (
 )
 
 func (d *Daemon) handleApprovePRWS(client *wsClient, msg *protocol.ApprovePRMessage) {
-	d.life.Go("handleApprovePRWS", func() {
-		err := d.approvePR(msg.ID)
-		result := protocol.PRActionResultMessage{
-			Event:   protocol.EventPRActionResult,
-			Action:  "approve",
-			ID:      msg.ID,
-			Success: err == nil,
-		}
-		if err != nil {
-			result.Error = protocol.Ptr(err.Error())
-		}
-		d.sendToClient(client, result)
-		d.RefreshPRs()
-	})
+	err := d.approvePR(msg.ID)
+	result := protocol.PRActionResultMessage{
+		Event:   protocol.EventPRActionResult,
+		Action:  "approve",
+		ID:      msg.ID,
+		Success: err == nil,
+	}
+	if err != nil {
+		result.Error = protocol.Ptr(err.Error())
+	}
+	d.sendToClient(client, result)
+	d.RefreshPRs()
 }
 
 func (d *Daemon) approvePR(id string) error {
@@ -41,20 +39,18 @@ func (d *Daemon) approvePR(id string) error {
 }
 
 func (d *Daemon) handleMergePRWS(client *wsClient, msg *protocol.MergePRMessage) {
-	d.life.Go("handleMergePRWS", func() {
-		err := d.mergePR(msg.ID, msg.Method)
-		result := protocol.PRActionResultMessage{
-			Event:   protocol.EventPRActionResult,
-			Action:  "merge",
-			ID:      msg.ID,
-			Success: err == nil,
-		}
-		if err != nil {
-			result.Error = protocol.Ptr(err.Error())
-		}
-		d.sendToClient(client, result)
-		d.RefreshPRs()
-	})
+	err := d.mergePR(msg.ID, msg.Method)
+	result := protocol.PRActionResultMessage{
+		Event:   protocol.EventPRActionResult,
+		Action:  "merge",
+		ID:      msg.ID,
+		Success: err == nil,
+	}
+	if err != nil {
+		result.Error = protocol.Ptr(err.Error())
+	}
+	d.sendToClient(client, result)
+	d.RefreshPRs()
 }
 
 func (d *Daemon) mergePR(id, method string) error {
@@ -66,6 +62,10 @@ func (d *Daemon) mergePR(id, method string) error {
 }
 
 func (d *Daemon) registerPullRequestCommands(commands *commandRegistry) {
+	onApp(commands, protocol.CmdApprovePR, besideClient, servedInRecovery, d.handleApprovePRWS)
+	onApp(commands, protocol.CmdMergePR, besideClient, servedInRecovery, d.handleMergePRWS)
+	onApp(commands, protocol.CmdRefreshPRs, besideClient, servedInRecovery, d.handleRefreshPRsWS)
+	onApp(commands, protocol.CmdFetchPRDetails, besideClient, servedInRecovery, d.handleFetchPRDetailsWS)
 	onApp(commands, protocol.CmdMutePR, holdsClientThenQueues, servedInRecovery, d.handleMutePRWS)
 	onApp(commands, protocol.CmdMuteRepo, holdsClientThenQueues, servedInRecovery, d.handleMuteRepoWS)
 	onApp(commands, protocol.CmdMuteAuthor, holdsClient, servedInRecovery, d.handleMuteAuthorWS)
@@ -110,41 +110,37 @@ func (d *Daemon) handleMuteAuthorWS(_ *wsClient, msg *protocol.MuteAuthorMessage
 	d.publishFact(FactAuthorMuteChanged, msg.Author, nil)
 }
 
-func (d *Daemon) handleRefreshPRsWS(client *wsClient) {
+func (d *Daemon) handleRefreshPRsWS(client *wsClient, _ *protocol.RefreshPRsMessage) {
 	d.logf("Refreshing PRs on request")
-	d.life.Go("handleRefreshPRsWS", func() {
-		err := d.doRefreshPRsWithResult()
-		result := protocol.RefreshPRsResultMessage{
-			Event:   protocol.EventRefreshPRsResult,
-			Success: err == nil,
-		}
-		if err != nil {
-			result.Error = protocol.Ptr(err.Error())
-			d.logf("Refresh PRs failed: %v", err)
-		} else {
-			d.logf("Refresh PRs succeeded")
-		}
-		d.sendToClient(client, result)
-	})
+	err := d.doRefreshPRsWithResult()
+	result := protocol.RefreshPRsResultMessage{
+		Event:   protocol.EventRefreshPRsResult,
+		Success: err == nil,
+	}
+	if err != nil {
+		result.Error = protocol.Ptr(err.Error())
+		d.logf("Refresh PRs failed: %v", err)
+	} else {
+		d.logf("Refresh PRs succeeded")
+	}
+	d.sendToClient(client, result)
 }
 
 func (d *Daemon) handleFetchPRDetailsWS(client *wsClient, msg *protocol.FetchPRDetailsMessage) {
 	d.logf("Fetching PR details")
-	d.life.Go("handleFetchPRDetailsWS", func() {
-		updatedPRs, err := d.fetchPRDetailsForID(msg.ID)
-		result := protocol.WebSocketEvent{
-			Event:   protocol.EventFetchPRDetailsResult,
-			Success: protocol.Ptr(err == nil),
-		}
-		if err != nil {
-			result.Error = protocol.Ptr(err.Error())
-			d.logf("Fetch PR details failed: %v", err)
-		} else {
-			result.Prs = protocol.PRsToValues(updatedPRs)
-			d.logf("Fetch PR details succeeded")
-		}
-		d.sendToClient(client, result)
-	})
+	updatedPRs, err := d.fetchPRDetailsForID(msg.ID)
+	result := protocol.WebSocketEvent{
+		Event:   protocol.EventFetchPRDetailsResult,
+		Success: protocol.Ptr(err == nil),
+	}
+	if err != nil {
+		result.Error = protocol.Ptr(err.Error())
+		d.logf("Fetch PR details failed: %v", err)
+	} else {
+		result.Prs = protocol.PRsToValues(updatedPRs)
+		d.logf("Fetch PR details succeeded")
+	}
+	d.sendToClient(client, result)
 }
 
 func (d *Daemon) handlePRVisitedWS(_ *wsClient, msg *protocol.PRVisitedMessage) {

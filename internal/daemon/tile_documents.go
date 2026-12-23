@@ -325,21 +325,19 @@ func readAsset(file *os.File, name string) ([]byte, error) {
 }
 
 func (d *Daemon) handleTileDocumentReadWS(client *wsClient, msg *protocol.TileDocumentReadMessage) {
-	d.life.Go("handleTileDocumentReadWS", func() {
-		result := protocol.TileDocumentReadResultMessage{Event: protocol.EventTileDocumentReadResult, RequestID: msg.RequestID}
-		document, err := Call[protocol.TileDocument](d.life.Context(), d.router(), *msg)
-		switch {
-		case err != nil:
-			result.Error = protocol.Ptr(d.tileDocumentError(protocol.Deref(msg.Host), err).Error())
-		case document.Error != nil:
-			result.Error = document.Error
-		default:
-			result.Success = true
-			result.Content = protocol.Ptr(document.Content)
-			result.Hash = document.Hash
-		}
-		d.sendToClient(client, &result)
-	})
+	result := protocol.TileDocumentReadResultMessage{Event: protocol.EventTileDocumentReadResult, RequestID: msg.RequestID}
+	document, err := Call[protocol.TileDocument](d.life.Context(), d.router(), *msg)
+	switch {
+	case err != nil:
+		result.Error = protocol.Ptr(d.tileDocumentError(protocol.Deref(msg.Host), err).Error())
+	case document.Error != nil:
+		result.Error = document.Error
+	default:
+		result.Success = true
+		result.Content = protocol.Ptr(document.Content)
+		result.Hash = document.Hash
+	}
+	d.sendToClient(client, &result)
 }
 
 func (d *Daemon) allowedTileWriteDir(dir string) error {
@@ -423,8 +421,9 @@ func (d *Daemon) notifyWrittenTileDocument(changed []protocol.TileDocumentVersio
 	}
 }
 
-func (d *Daemon) handleTileDocumentWriteWS(client *wsClient, msg *protocol.TileDocumentWriteMessage) {
-	if !client.isTrustedAppClient() {
+func (d *Daemon) handleTileDocumentWriteWS(call appCall, msg *protocol.TileDocumentWriteMessage) {
+	client := call.client
+	if !call.trusted {
 		d.sendToClient(client, &protocol.TileDocumentWriteResultMessage{
 			Event:     protocol.EventTileDocumentWriteResult,
 			RequestID: msg.RequestID,
@@ -432,24 +431,22 @@ func (d *Daemon) handleTileDocumentWriteWS(client *wsClient, msg *protocol.TileD
 		})
 		return
 	}
-	d.life.Go("handleTileDocumentWriteWS", func() {
-		result, err := Call[protocol.TileDocumentWriteResultMessage](d.life.Context(), d.router(), *msg)
-		if err != nil {
-			result = protocol.TileDocumentWriteResultMessage{
-				Event: protocol.EventTileDocumentWriteResult,
-				Error: protocol.Ptr(d.tileDocumentError(protocol.Deref(msg.Host), err).Error()),
-			}
-		} else if result.Success && !protocol.Deref(result.Conflict) && result.Version != nil {
-			host := protocol.Deref(msg.Host)
-			docPath := msg.Path
-			if host == "" {
-				docPath = filepath.Clean(docPath)
-			} else {
-				docPath = path.Clean(docPath)
-			}
-			d.recordWrittenTileDocument(tileDocument{host: host, path: docPath}, msg.Content, protocol.Deref(result.Hash), *result.Version)
+	result, err := Call[protocol.TileDocumentWriteResultMessage](d.life.Context(), d.router(), *msg)
+	if err != nil {
+		result = protocol.TileDocumentWriteResultMessage{
+			Event: protocol.EventTileDocumentWriteResult,
+			Error: protocol.Ptr(d.tileDocumentError(protocol.Deref(msg.Host), err).Error()),
 		}
-		result.RequestID = msg.RequestID
-		d.sendToClient(client, &result)
-	})
+	} else if result.Success && !protocol.Deref(result.Conflict) && result.Version != nil {
+		host := protocol.Deref(msg.Host)
+		docPath := msg.Path
+		if host == "" {
+			docPath = filepath.Clean(docPath)
+		} else {
+			docPath = path.Clean(docPath)
+		}
+		d.recordWrittenTileDocument(tileDocument{host: host, path: docPath}, msg.Content, protocol.Deref(result.Hash), *result.Version)
+	}
+	result.RequestID = msg.RequestID
+	d.sendToClient(client, &result)
 }

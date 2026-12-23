@@ -333,16 +333,37 @@ func (d *Daemon) homeMoveStatus() (protocol.HomeMove, error) {
 	return moveInfo(record), nil
 }
 
-func (d *Daemon) handleHomeMoveWS(client *wsClient, requestID string, run func(context.Context) (protocol.HomeMove, bool, error)) {
-	d.life.Go("homeMoveWS", func() {
-		move, exit, err := run(d.life.Context())
-		d.sendToClient(client, homeMoveResult(requestID, move, err))
-		if exit {
-			client.closeSendChannel()
-			<-client.written
-			exitForMove()
+func (d *Daemon) handleHomeMoveRequestWS(client *wsClient, msg *protocol.HomeMoveMessage) {
+	requestID := protocol.Deref(msg.RequestID)
+	report := func(progress protocol.HomeMoveProgress) {
+		d.sendToClient(client, protocol.HomeMoveProgressMessage{Event: protocol.EventHomeMoveProgress, RequestID: requestID, ID: progress.ID, Step: progress.Step, Bytes: progress.Bytes, Total: progress.Total, Waiting: progress.Waiting})
+	}
+	d.answerHomeMove(client, requestID, func(ctx context.Context) (protocol.HomeMove, bool, error) { return d.homeMoveCommand(ctx, msg, report) })
+}
+
+func (d *Daemon) handleHomeMoveStatusWS(client *wsClient, msg *protocol.HomeMoveStatusMessage) {
+	d.answerHomeMove(client, protocol.Deref(msg.RequestID), func(ctx context.Context) (protocol.HomeMove, bool, error) {
+		if protocol.Deref(msg.Wait) {
+			move, err := d.homeMoveStatusOnceEnded(ctx)
+			return move, false, err
 		}
+		move, err := d.homeMoveStatus()
+		return move, false, err
 	})
+}
+
+func (d *Daemon) handleHomeMoveRollbackWS(client *wsClient, msg *protocol.HomeMoveRollbackMessage) {
+	d.answerHomeMove(client, protocol.Deref(msg.RequestID), d.rollbackHomeMove)
+}
+
+func (d *Daemon) answerHomeMove(client *wsClient, requestID string, run func(context.Context) (protocol.HomeMove, bool, error)) {
+	move, exit, err := run(d.life.Context())
+	d.sendToClient(client, homeMoveResult(requestID, move, err))
+	if exit {
+		client.closeSendChannel()
+		<-client.written
+		exitForMove()
+	}
 }
 
 func (d *Daemon) handleHomeMoveRollback(ctx context.Context, conn net.Conn) {

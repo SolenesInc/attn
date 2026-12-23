@@ -646,39 +646,35 @@ func hiddenUnsavedReason(access worktreeAccess, host string) string {
 	}
 }
 
-func (d *Daemon) handleCreateWorktreeWS(client *wsClient, msg *protocol.CreateWorktreeMessage) {
-	profileID := client.selectedProfile()
-	d.life.Go("handleCreateWorktreeWS", func() {
-		path, err := d.doCreateWorktree(msg)
-		result := protocol.CreateWorktreeResultMessage{
-			Event:     protocol.EventCreateWorktreeResult,
-			RequestID: msg.RequestID,
-			Path:      protocol.Ptr(path),
-			Success:   err == nil,
-		}
-		if err != nil {
-			result.Error = protocol.Ptr(err.Error())
-			d.logf("Create worktree failed for %s: %v", msg.Branch, err)
-		} else {
-			d.recordLocalWorktreeCreator(protocol.Deref(msg.Host), msg.MainRepo, path, profileID)
-			d.logf("Create worktree succeeded: %s at %s", msg.Branch, path)
-		}
-		d.sendToClient(client, result)
-	})
+func (d *Daemon) handleCreateWorktreeWS(call appCall, msg *protocol.CreateWorktreeMessage) {
+	client, profileID := call.client, call.profile
+	path, err := d.doCreateWorktree(msg)
+	result := protocol.CreateWorktreeResultMessage{
+		Event:     protocol.EventCreateWorktreeResult,
+		RequestID: msg.RequestID,
+		Path:      protocol.Ptr(path),
+		Success:   err == nil,
+	}
+	if err != nil {
+		result.Error = protocol.Ptr(err.Error())
+		d.logf("Create worktree failed for %s: %v", msg.Branch, err)
+	} else {
+		d.recordLocalWorktreeCreator(protocol.Deref(msg.Host), msg.MainRepo, path, profileID)
+		d.logf("Create worktree succeeded: %s at %s", msg.Branch, path)
+	}
+	d.sendToClient(client, result)
 }
 
 func (d *Daemon) handleDeleteWorktreeWS(client *wsClient, msg *protocol.DeleteWorktreeMessage) {
-	d.life.Go("handleDeleteWorktreeWS", func() {
-		defer d.publishFact(FactWorktreeSessionsRemoved, msg.Path, nil)
+	defer d.publishFact(FactWorktreeSessionsRemoved, msg.Path, nil)
 
-		result := d.deleteWorktree(msg, d.worktreeAccessFor(d.life.Context(), client.selectedProfile()))
-		if result.Success {
-			d.logf("Delete worktree succeeded: %s", msg.Path)
-		} else {
-			d.logf("Delete worktree failed for %s: %s", msg.Path, protocol.Deref(result.Error))
-		}
-		d.sendToClient(client, result)
-	})
+	result := d.deleteWorktree(msg, d.worktreeAccessFor(d.life.Context(), client.selectedProfile()))
+	if result.Success {
+		d.logf("Delete worktree succeeded: %s", msg.Path)
+	} else {
+		d.logf("Delete worktree failed for %s: %s", msg.Path, protocol.Deref(result.Error))
+	}
+	d.sendToClient(client, result)
 }
 
 func (d *Daemon) deleteWorktreeHere(_ context.Context, msg protocol.DeleteWorktreeMessage) (protocol.DeleteWorktreeResultMessage, error) {

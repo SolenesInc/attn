@@ -34,6 +34,7 @@ func (d *Daemon) delegationHarnesses() []protocol.Harness {
 }
 
 func (d *Daemon) registerDelegationCommands(commands *commandRegistry) {
+	onAppCall(commands, protocol.CmdDelegate, besideClient, servedInRecovery, d.handleDelegateWS)
 	onApp(commands, protocol.CmdDelegateStatus, besideClient, servedInRecovery, d.handleDelegateStatusWS)
 	onApp(commands, protocol.CmdDelegationPreferencesGet, holdsClient, servedInRecovery, d.handleDelegationPreferencesGet).quiet()
 	onApp(commands, protocol.CmdDelegationPreferencesSave, holdsClient, servedInRecovery, d.handleDelegationPreferencesSave).quiet()

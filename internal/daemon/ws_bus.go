@@ -14,21 +14,19 @@ func (d *Daemon) handleBusStatusGet(client *wsClient, msg *protocol.BusStatusGet
 		d.sendCommandError(client, protocol.CmdBusStatusGet, "bus_status_get is missing a request id")
 		return
 	}
-	d.life.Go("handleBusStatusGet", func() {
-		result := protocol.BusStatusResultMessage{
-			Event:     protocol.EventBusStatusResult,
-			RequestID: requestID,
-		}
-		status, err := d.BusStatus()
-		if err != nil {
-			result.Error = protocol.Ptr(err.Error())
-			d.sendToClient(client, result)
-			return
-		}
-		fillBusStatusResult(&result, status)
-		result.Success = true
+	result := protocol.BusStatusResultMessage{
+		Event:     protocol.EventBusStatusResult,
+		RequestID: requestID,
+	}
+	status, err := d.BusStatus()
+	if err != nil {
+		result.Error = protocol.Ptr(err.Error())
 		d.sendToClient(client, result)
-	})
+		return
+	}
+	fillBusStatusResult(&result, status)
+	result.Success = true
+	d.sendToClient(client, result)
 }
 
 func (d *Daemon) handleBusSetConsumerEnabled(client *wsClient, msg *protocol.BusSetConsumerEnabledMessage) {

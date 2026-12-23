@@ -798,7 +798,26 @@ func (d *Daemon) handleDelegateStatus(conn net.Conn, msg *protocol.DelegateStatu
 	_ = json.NewEncoder(conn).Encode(protocol.Response{Ok: true, DelegationOperation: operation})
 }
 
-func (d *Daemon) handleDelegateWS(client *wsClient, msg *protocol.DelegateMessage) {
+func (d *Daemon) delegatingProfile(selected string, msg *protocol.DelegateMessage) (string, error) {
+	profile, err := d.resolveGardenProfile(protocol.Deref(msg.SourceSessionID), protocol.Deref(msg.ProfileID), selected)
+	if err != nil || profile.ID == selected {
+		return profile.ID, err
+	}
+	app, err := d.store.GetProfile(selected)
+	if err != nil {
+		return "", err
+	}
+	return "", fmt.Errorf("source session belongs to profile %q; app belongs to profile %q", profile.Name, app.Name)
+}
+
+func (d *Daemon) handleDelegateWS(call appCall, msg *protocol.DelegateMessage) {
+	client := call.client
+	profileID, err := d.delegatingProfile(call.profile, msg)
+	if err != nil {
+		d.sendToClient(client, protocol.DelegateResultMessage{Event: protocol.EventDelegateResult, RequestID: protocol.Ptr(msg.RequestID), Error: protocol.Ptr(err.Error())})
+		return
+	}
+	msg.ProfileID = protocol.Ptr(profileID)
 	operation, err := d.startDelegation(context.Background(), msg, client.caller)
 	if err == nil {
 		operation, err = d.awaitDelegationSettled(client.selectedProfile(), operation.OperationID, client.gone)

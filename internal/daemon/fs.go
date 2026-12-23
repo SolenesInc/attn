@@ -104,6 +104,8 @@ func (d *Daemon) sendFsChangedToNotebookClients(root string, msg protocol.FsChan
 }
 
 func (d *Daemon) registerFileCommands(commands *commandRegistry) {
+	onAppCall(commands, protocol.CmdBrowseDirectory, besideClient, servedInRecovery, d.handleBrowseDirectoryWS)
+	onApp(commands, protocol.CmdInspectPath, besideClient, servedInRecovery, d.handleInspectPathWS)
 	onApp(commands, protocol.CmdFsList, besideClient, servedInRecovery, func(client *wsClient, msg *protocol.FsListMessage) {
 		d.sendFsListWSResult(client, protocol.Deref(msg.RequestID), protocol.Deref(msg.Path), protocol.Deref(msg.Root))
 	})

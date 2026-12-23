@@ -1,5 +1,7 @@
 package daemon
 
+import "context"
+
 type recoveryRule int
 
 const (
@@ -21,9 +23,11 @@ func holdsClientThenQueues[M any](*wsClient, M) way { return runsOnClient }
 func besideClient[M any](*wsClient, M) way { return runsBesideClient }
 
 type appCall struct {
-	client  *wsClient
-	profile string
-	stages  *commandStages
+	client       *wsClient
+	profile      string
+	profileEnded context.Context
+	trusted      bool
+	stages       *commandStages
 }
 
 type appCommand struct {
@@ -46,7 +50,8 @@ func onApp[M any](commands *commandRegistry, cmd string, pick func(*wsClient, M)
 func onAppCall[M any](commands *commandRegistry, cmd string, pick func(*wsClient, M) way, recovery recoveryRule, handle func(appCall, M)) *appCommand {
 	command := &appCommand{recovery: recovery, run: func(client *wsClient, raw any, stages *commandStages) {
 		msg := raw.(M)
-		call := appCall{client: client, profile: client.selectedProfile(), stages: stages}
+		profileEnded, profile := client.profileContext()
+		call := appCall{client: client, profile: profile, profileEnded: profileEnded, trusted: client.isTrustedAppClient(), stages: stages}
 		commands.daemon.runAppCommand(cmd, pick(client, msg), func() { handle(call, msg) })
 	}}
 	commands.app[cmd] = command
@@ -104,4 +109,5 @@ func (d *Daemon) registerCommands() {
 	d.registerUpdateCommands(commands)
 	d.registerOutpostCommands(commands)
 	d.registerClientCommands(commands)
+	d.registerReviewCommands(commands)
 }

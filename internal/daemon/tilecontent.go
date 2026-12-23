@@ -454,6 +454,9 @@ func (d *Daemon) sentFileActivity(sessionID protocol.SessionID, host, path strin
 }
 
 func (d *Daemon) registerTileCommands(commands *commandRegistry) {
+	onApp(commands, protocol.CmdTileDocumentRead, besideClient, servedInRecovery, d.handleTileDocumentReadWS).quiet()
+	onAppCall(commands, protocol.CmdTileDocumentWrite, besideClient, servedInRecovery, d.handleTileDocumentWriteWS)
+	onAppCall(commands, protocol.CmdArtifactComment, besideClient, servedInRecovery, d.handleArtifactComment)
 	onApp(commands, protocol.CmdOpenMarkdown, holdsClient, refusedInRecovery, d.handleOpenMarkdownWS)
 	onApp(commands, protocol.CmdOpenSeed, holdsClient, servedInRecovery, d.handleOpenSeedWS)
 }

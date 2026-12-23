@@ -886,42 +886,52 @@ func (d *Daemon) acquireLiveDocMember(conn *wsClient, doc, clientID string) *liv
 	return ld
 }
 
-func (d *Daemon) handleLiveDocOpen(client *wsClient, msg *protocol.LiveDocOpenMessage) {
+func (d *Daemon) handleLiveDocOpen(call appCall, msg *protocol.LiveDocOpenMessage) {
+	client := call.client
 	requestID := protocol.Deref(msg.RequestID)
 	rawHost := strings.TrimSpace(protocol.Deref(msg.Host))
 	rawPath := strings.TrimSpace(msg.Path)
 	sinceRev := msg.SinceRev
 	pendingOpID := strings.TrimSpace(protocol.Deref(msg.PendingOpID))
-	profileID := client.selectedProfile()
-	trusted := client.isTrustedAppClient()
-	d.life.Go("handleLiveDocOpen", func() {
-		fail := func(err error) {
-			d.sendToClient(client, protocol.LiveDocSnapshotMessage{Event: protocol.EventLiveDocSnapshot, RequestID: msg.RequestID, Error: protocol.Ptr(err.Error())})
-		}
-		if (rawHost != "" || filepath.IsAbs(rawPath)) && !trusted {
-			fail(errors.New("opening a document outside the Notebook requires the authenticated attn app client"))
-			return
-		}
-		backing, err := d.resolveDocBacking(profileID, rawHost, rawPath, "")
-		if err != nil {
-			fail(err)
-			return
-		}
-		if !trusted && !backing.IsNotebook() {
-			fail(errors.New("opening a document outside the Notebook requires the authenticated attn app client"))
-			return
-		}
-		if backing.IsNotebook() {
-			d.ensureNotebookWatcher(backing.LocalRoot())
-		}
-		ld, clientID := d.acquireLiveDoc(backing, client, true)
-		if ld == nil || !ld.post(func() { ld.join(clientID, requestID, profileID, sinceRev, pendingOpID) }) {
-			fail(errors.New("the daemon is stopping"))
-		}
-	})
+	profileID, trusted := call.profile, call.trusted
+	fail := func(err error) {
+		d.sendToClient(client, protocol.LiveDocSnapshotMessage{Event: protocol.EventLiveDocSnapshot, RequestID: msg.RequestID, Error: protocol.Ptr(err.Error())})
+	}
+	if (rawHost != "" || filepath.IsAbs(rawPath)) && !trusted {
+		fail(errors.New("opening a document outside the Notebook requires the authenticated attn app client"))
+		return
+	}
+	backing, err := d.resolveDocBacking(profileID, rawHost, rawPath, "")
+	if err != nil {
+		fail(err)
+		return
+	}
+	if !trusted && !backing.IsNotebook() {
+		fail(errors.New("opening a document outside the Notebook requires the authenticated attn app client"))
+		return
+	}
+	if backing.IsNotebook() {
+		d.ensureNotebookWatcher(backing.LocalRoot())
+	}
+	ld, clientID := d.acquireLiveDoc(backing, client, true)
+	if ld == nil || !ld.post(func() { ld.join(clientID, requestID, profileID, sinceRev, pendingOpID) }) {
+		fail(errors.New("the daemon is stopping"))
+	}
 }
 
 func (d *Daemon) registerLiveDocCommands(commands *commandRegistry) {
+	onAppCall(commands, protocol.CmdDocumentRefine, besideClient, servedInRecovery, d.handleDocumentRefine)
+	onAppCall(commands, protocol.CmdLiveDocOpen, besideClient, servedInRecovery, d.handleLiveDocOpen)
+	onAppCall(commands, protocol.CmdDocCollabGet, besideClient, servedInRecovery, d.handleDocCollabGet)
+	onAppCall(commands, protocol.CmdDocCollabSet, besideClient, servedInRecovery, d.handleDocCollabSet)
+	onAppCall(commands, protocol.CmdDocThreadAct, besideClient, servedInRecovery, d.handleDocThreadAct)
+	onAppCall(commands, protocol.CmdDocBlockOpen, besideClient, servedInRecovery, d.handleDocBlockOpen)
+	onApp(commands, protocol.CmdDocBlockOp, besideClient, servedInRecovery, d.handleDocBlockOp)
+	onApp(commands, protocol.CmdDocBlockComment, besideClient, servedInRecovery, d.handleDocBlockComment)
+	onApp(commands, protocol.CmdDocBlockReply, besideClient, servedInRecovery, d.handleDocBlockReply)
+	onAppCall(commands, protocol.CmdDocConvert, besideClient, servedInRecovery, d.handleDocConvert)
+	onAppCall(commands, protocol.CmdDocCopyToNotebook, besideClient, servedInRecovery, d.handleDocCopyToNotebook)
+	onAppCall(commands, protocol.CmdDocExportMarkdown, besideClient, servedInRecovery, d.handleDocExportMarkdown)
 	onApp(commands, protocol.CmdLiveDocClose, holdsClientThenQueues, servedInRecovery, d.handleLiveDocClose)
 	onApp(commands, protocol.CmdLiveDocOp, holdsClientThenQueues, servedInRecovery, d.handleLiveDocOp)
 	onApp(commands, protocol.CmdLiveDocReview, holdsClientThenQueues, servedInRecovery, d.handleLiveDocReview)

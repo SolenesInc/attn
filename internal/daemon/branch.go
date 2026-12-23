@@ -16,36 +16,32 @@ func (d *Daemon) doCreateWorktreeFromBranch(msg *protocol.CreateWorktreeFromBran
 	return result.Path, err
 }
 
-func (d *Daemon) handleCreateWorktreeFromBranchWS(client *wsClient, msg *protocol.CreateWorktreeFromBranchMessage) {
-	profileID := client.selectedProfile()
-	d.life.Go("handleCreateWorktreeFromBranchWS", func() {
-		path, err := d.doCreateWorktreeFromBranch(msg)
-		result := protocol.CreateWorktreeResultMessage{
-			Event:     protocol.EventCreateWorktreeResult,
-			RequestID: msg.RequestID,
-			Path:      protocol.Ptr(path),
-			Success:   err == nil,
-		}
-		if err != nil {
-			result.Error = protocol.Ptr(err.Error())
-			d.logf("Create worktree from branch failed for %s: %v", msg.Branch, err)
-		} else {
-			d.recordLocalWorktreeCreator(protocol.Deref(msg.Host), msg.MainRepo, path, profileID)
-			d.logf("Create worktree from branch succeeded: %s at %s", msg.Branch, path)
-		}
-		d.sendToClient(client, result)
-	})
+func (d *Daemon) handleCreateWorktreeFromBranchWS(call appCall, msg *protocol.CreateWorktreeFromBranchMessage) {
+	client, profileID := call.client, call.profile
+	path, err := d.doCreateWorktreeFromBranch(msg)
+	result := protocol.CreateWorktreeResultMessage{
+		Event:     protocol.EventCreateWorktreeResult,
+		RequestID: msg.RequestID,
+		Path:      protocol.Ptr(path),
+		Success:   err == nil,
+	}
+	if err != nil {
+		result.Error = protocol.Ptr(err.Error())
+		d.logf("Create worktree from branch failed for %s: %v", msg.Branch, err)
+	} else {
+		d.recordLocalWorktreeCreator(protocol.Deref(msg.Host), msg.MainRepo, path, profileID)
+		d.logf("Create worktree from branch succeeded: %s at %s", msg.Branch, path)
+	}
+	d.sendToClient(client, result)
 }
 
 func (d *Daemon) handleGetRepoInfoWS(client *wsClient, msg *protocol.GetRepoInfoMessage) {
-	d.life.Go("handleGetRepoInfoWS", func() {
-		result, err := Call[protocol.GetRepoInfoResultMessage](context.Background(), d.router(), *msg)
-		if err != nil {
-			result = protocol.GetRepoInfoResultMessage{Event: protocol.EventGetRepoInfoResult, Error: protocol.Ptr(err.Error())}
-		}
-		result.RequestID = msg.RequestID
-		d.sendToClient(client, &result)
-	})
+	result, err := Call[protocol.GetRepoInfoResultMessage](context.Background(), d.router(), *msg)
+	if err != nil {
+		result = protocol.GetRepoInfoResultMessage{Event: protocol.EventGetRepoInfoResult, Error: protocol.Ptr(err.Error())}
+	}
+	result.RequestID = msg.RequestID
+	d.sendToClient(client, &result)
 }
 
 func (d *Daemon) readRepoInfoHere(ctx context.Context, msg protocol.GetRepoInfoMessage) (protocol.GetRepoInfoResultMessage, error) {

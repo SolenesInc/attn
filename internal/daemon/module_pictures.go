@@ -16,17 +16,15 @@ import (
 // handleModulePictureRead answers the app that asked with a picture its module's programs wrote into
 // the module's files folder, or a picture shipped in the module's folder, for a screen that draws it.
 func (d *Daemon) handleModulePictureRead(client *wsClient, msg *protocol.ModulePictureReadMessage) {
-	d.life.Go("handleModulePictureRead", func() {
-		result := protocol.ModulePictureReadResultEvent{Event: protocol.EventModulePictureReadResult, RequestID: msg.RequestID}
-		uri, err := d.readModulePicture(msg)
-		result.Success = err == nil
-		if err != nil {
-			result.Error = protocol.Ptr(err.Error())
-		} else {
-			result.DataUri = protocol.Ptr(uri)
-		}
-		d.sendToClient(client, &result)
-	})
+	result := protocol.ModulePictureReadResultEvent{Event: protocol.EventModulePictureReadResult, RequestID: msg.RequestID}
+	uri, err := d.readModulePicture(msg)
+	result.Success = err == nil
+	if err != nil {
+		result.Error = protocol.Ptr(err.Error())
+	} else {
+		result.DataUri = protocol.Ptr(uri)
+	}
+	d.sendToClient(client, &result)
 }
 
 func (d *Daemon) readModulePicture(msg *protocol.ModulePictureReadMessage) (string, error) {

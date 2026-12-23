@@ -426,37 +426,33 @@ func (d *Daemon) handleWorktreeRestore(ctx context.Context, conn net.Conn, msg *
 }
 
 func (d *Daemon) handleWorktreeRestoreWS(client *wsClient, msg *protocol.WorktreeRestoreMessage) {
-	d.life.Go("handleWorktreeRestoreWS", func() {
-		ctx := d.life.Context()
-		result := d.restoreWorktree(ctx, d.worktreeAccessFor(ctx, client.selectedProfile()), msg.Path, protocol.Deref(msg.Generation))
-		d.sendToClient(client, protocol.WorktreeRestoreResultEvent{
-			Event: protocol.EventWorktreeRestoreResult, RequestID: msg.RequestID, WorktreeRestoreResult: result,
-		})
+	ctx := d.life.Context()
+	result := d.restoreWorktree(ctx, d.worktreeAccessFor(ctx, client.selectedProfile()), msg.Path, protocol.Deref(msg.Generation))
+	d.sendToClient(client, protocol.WorktreeRestoreResultEvent{
+		Event: protocol.EventWorktreeRestoreResult, RequestID: msg.RequestID, WorktreeRestoreResult: result,
 	})
 }
 
 func (d *Daemon) handleWorktreeRemovalPreviewWS(client *wsClient, msg *protocol.WorktreeRemovalPreviewMessage) {
-	d.life.Go("handleWorktreeRemovalPreviewWS", func() {
-		ctx, cancel := context.WithCancel(d.life.Context())
-		defer cancel()
-		d.life.Go("handleWorktreeRemovalPreviewWS.gone", func() {
-			select {
-			case <-client.gone:
-				cancel()
-			case <-ctx.Done():
-			}
-		})
-		event := protocol.WorktreeRemovalPreviewResultEvent{Event: protocol.EventWorktreeRemovalPreviewResult, RequestID: msg.RequestID, Success: true}
-		preview, err := d.previewWorktreeRemovals(ctx, d.clock.Wall(), d.worktreeAccessFor(ctx, client.selectedProfile()), func(progress protocol.WorktreeRemovalPreviewProgress) {
-			d.sendToClient(client, protocol.WorktreeRemovalPreviewProgressEvent{Event: protocol.EventWorktreeRemovalPreviewProgress, RequestID: msg.RequestID, Progress: progress})
-		})
-		if err != nil {
-			event.Success, event.Error = false, protocol.Ptr(err.Error())
-		} else {
-			event.WorktreeRemovalPreview = &preview
+	ctx, cancel := context.WithCancel(d.life.Context())
+	defer cancel()
+	d.life.Go("handleWorktreeRemovalPreviewWS.gone", func() {
+		select {
+		case <-client.gone:
+			cancel()
+		case <-ctx.Done():
 		}
-		d.sendToClient(client, event)
 	})
+	event := protocol.WorktreeRemovalPreviewResultEvent{Event: protocol.EventWorktreeRemovalPreviewResult, RequestID: msg.RequestID, Success: true}
+	preview, err := d.previewWorktreeRemovals(ctx, d.clock.Wall(), d.worktreeAccessFor(ctx, client.selectedProfile()), func(progress protocol.WorktreeRemovalPreviewProgress) {
+		d.sendToClient(client, protocol.WorktreeRemovalPreviewProgressEvent{Event: protocol.EventWorktreeRemovalPreviewProgress, RequestID: msg.RequestID, Progress: progress})
+	})
+	if err != nil {
+		event.Success, event.Error = false, protocol.Ptr(err.Error())
+	} else {
+		event.WorktreeRemovalPreview = &preview
+	}
+	d.sendToClient(client, event)
 }
 
 type worktreeDiscardRefusal string
@@ -592,11 +588,9 @@ func (d *Daemon) handleWorktreeDiscard(ctx context.Context, conn net.Conn, msg *
 }
 
 func (d *Daemon) handleWorktreeDiscardWS(client *wsClient, msg *protocol.WorktreeDiscardMessage) {
-	d.life.Go("handleWorktreeDiscardWS", func() {
-		ctx := d.life.Context()
-		result := d.discardSavedWorktree(ctx, d.worktreeAccessFor(ctx, client.selectedProfile()), msg.Path, protocol.Deref(msg.Generation), protocol.Deref(msg.Confirm))
-		d.sendToClient(client, protocol.WorktreeDiscardResultEvent{
-			Event: protocol.EventWorktreeDiscardResult, RequestID: msg.RequestID, WorktreeDiscardResult: result,
-		})
+	ctx := d.life.Context()
+	result := d.discardSavedWorktree(ctx, d.worktreeAccessFor(ctx, client.selectedProfile()), msg.Path, protocol.Deref(msg.Generation), protocol.Deref(msg.Confirm))
+	d.sendToClient(client, protocol.WorktreeDiscardResultEvent{
+		Event: protocol.EventWorktreeDiscardResult, RequestID: msg.RequestID, WorktreeDiscardResult: result,
 	})
 }

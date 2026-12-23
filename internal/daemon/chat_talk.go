@@ -24,9 +24,9 @@ func (d *Daemon) registerChatParts(parts map[string]machinePart) {
 	runs(parts, false, d.keepApprovalRules)
 }
 
-func (d *Daemon) handleChatSend(client *wsClient, msg *protocol.ChatSendMessage) {
-	d.inChatProfile(client, msg.SessionID, msg.RequestID, func(ctx context.Context) (chatAnswer, error) {
-		return chatAnswer{}, d.sendToChat(ctx, client.selectedProfile(), *msg)
+func (d *Daemon) handleChatSend(call appCall, msg *protocol.ChatSendMessage) {
+	d.inChatProfile(call, msg.SessionID, msg.RequestID, func(ctx context.Context) (chatAnswer, error) {
+		return chatAnswer{}, d.sendToChat(ctx, call.client.selectedProfile(), *msg)
 	})
 }
 
@@ -51,8 +51,8 @@ func (d *Daemon) sendToChat(ctx context.Context, profileID string, msg protocol.
 	return nil
 }
 
-func (d *Daemon) answerChat(client *wsClient, session protocol.SessionID, request string, msg protocol.Placed) {
-	d.inChatProfile(client, session, request, func(ctx context.Context) (chatAnswer, error) {
+func (d *Daemon) answerChat(call appCall, session protocol.SessionID, request string, msg protocol.Placed) {
+	d.inChatProfile(call, session, request, func(ctx context.Context) (chatAnswer, error) {
 		return Call[chatAnswer](ctx, d.router(), msg)
 	})
 }
@@ -65,25 +65,22 @@ func (d *Daemon) answerChatCall(ctx context.Context, msg protocol.ChatApproveMes
 	return answer, err
 }
 
-func (d *Daemon) inChatProfile(client *wsClient, session protocol.SessionID, request string, call func(context.Context) (chatAnswer, error)) {
+func (d *Daemon) inChatProfile(call appCall, session protocol.SessionID, request string, answer func(context.Context) (chatAnswer, error)) {
 	result := protocol.ChatResultMessage{Event: protocol.EventChatResult, RequestID: request}
-	profileCtx, selected := client.profileContext()
-	if _, err := d.chatProfileFor(selected, session); err != nil {
+	if _, err := d.chatProfileFor(call.profile, session); err != nil {
 		result.Error = protocol.Ptr(err.Error())
-		d.sendToClient(client, result)
+		d.sendToClient(call.client, result)
 		return
 	}
-	d.life.Go("answerChat", func() {
-		_, err := call(d.life.Context())
-		if profileCtx.Err() != nil {
-			return
-		}
-		result.Success = err == nil
-		if err != nil {
-			result.Error = protocol.Ptr(err.Error())
-		}
-		d.sendToClient(client, result)
-	})
+	_, err := answer(d.life.Context())
+	if call.profileEnded.Err() != nil {
+		return
+	}
+	result.Success = err == nil
+	if err != nil {
+		result.Error = protocol.Ptr(err.Error())
+	}
+	d.sendToClient(call.client, result)
 }
 
 func (d *Daemon) stopChat(ctx context.Context, msg protocol.ChatStopMessage) (chatAnswer, error) {

@@ -194,6 +194,7 @@ func processOwners(processes []machinevitals.Process, roots map[int]*protocol.Ma
 }
 
 func (d *Daemon) registerMachineCommands(commands *commandRegistry) {
+	onAppCall(commands, protocol.CmdAgentCatalog, besideClient, servedInRecovery, d.handleAgentCatalogWS)
 	onApp(commands, protocol.CmdMachinesRead, besideClient, servedInRecovery, d.handleMachinesRead).quiet()
 	onApp(commands, protocol.CmdMachineProcesses, besideClient, servedInRecovery, d.handleMachineProcesses).quiet()
 	onApp(commands, protocol.CmdMachineSignal, besideClient, servedInRecovery, d.handleMachineSignal)

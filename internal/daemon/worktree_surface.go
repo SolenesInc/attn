@@ -193,6 +193,13 @@ func (d *Daemon) handleWorktreeRefresh(conn net.Conn, _ *protocol.WorktreeRefres
 }
 
 func (d *Daemon) registerWorktreeCommands(commands *commandRegistry) {
+	onAppCall(commands, protocol.CmdCreateWorktree, besideClient, servedInRecovery, d.handleCreateWorktreeWS)
+	onApp(commands, protocol.CmdDeleteWorktree, besideClient, servedInRecovery, d.handleDeleteWorktreeWS)
+	onAppCall(commands, protocol.CmdCreateWorktreeFromBranch, besideClient, servedInRecovery, d.handleCreateWorktreeFromBranchWS)
+	onApp(commands, protocol.CmdGetRepoInfo, besideClient, servedInRecovery, d.handleGetRepoInfoWS)
+	onApp(commands, protocol.CmdWorktreeRestore, besideClient, servedInRecovery, d.handleWorktreeRestoreWS)
+	onApp(commands, protocol.CmdWorktreeDiscard, besideClient, servedInRecovery, d.handleWorktreeDiscardWS)
+	onApp(commands, protocol.CmdWorktreeRemovalPreview, besideClient, servedInRecovery, d.handleWorktreeRemovalPreviewWS)
 	onApp(commands, protocol.CmdWorktreeList, holdsClient, servedInRecovery, d.handleWorktreeListWS)
 	onApp(commands, protocol.CmdWorktreeKeep, holdsClient, servedInRecovery, d.handleWorktreeKeepWS)
 	onApp(commands, protocol.CmdWorktreeSweepLog, holdsClient, servedInRecovery, d.handleWorktreeSweepLogWS)

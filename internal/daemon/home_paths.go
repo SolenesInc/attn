@@ -233,6 +233,9 @@ func (d *Daemon) homePathsCommands() map[string]command.Handler {
 }
 
 func (d *Daemon) registerHomeCommands(commands *commandRegistry) {
+	onApp(commands, protocol.CmdHomeMove, besideClient, servedInRecovery, d.handleHomeMoveRequestWS)
+	onApp(commands, protocol.CmdHomeMoveStatus, besideClient, servedInRecovery, d.handleHomeMoveStatusWS).quiet()
+	onApp(commands, protocol.CmdHomeMoveRollback, besideClient, servedInRecovery, d.handleHomeMoveRollbackWS)
 	onApp(commands, protocol.CmdHomePaths, besideClient, servedInRecovery, d.handleHomePathsWS).quiet()
 	onApp(commands, protocol.CmdHomePathSet, besideClient, servedInRecovery, d.handleHomePathSetWS)
 	onApp(commands, protocol.CmdHomeFix, besideClient, servedInRecovery, d.handleHomeFixWS)

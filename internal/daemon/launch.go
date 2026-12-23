@@ -490,14 +490,12 @@ func (d *Daemon) resumeLaunches() {
 }
 
 func (d *Daemon) handleRetryLaunchWS(client *wsClient, msg *protocol.RetryLaunchMessage) {
-	answer := func(err error) {
-		result := &protocol.RetryLaunchResultMessage{Event: protocol.EventRetryLaunchResult, RequestID: msg.RequestID, Success: err == nil}
-		if err != nil {
-			result.Error = protocol.Ptr(err.Error())
-		}
-		d.sendToClient(client, result)
+	err := d.retryLaunch(msg.SessionID, msg.Choices)
+	result := &protocol.RetryLaunchResultMessage{Event: protocol.EventRetryLaunchResult, RequestID: msg.RequestID, Success: err == nil}
+	if err != nil {
+		result.Error = protocol.Ptr(err.Error())
 	}
-	d.life.Go("retryLaunch", func() { answer(d.retryLaunch(msg.SessionID, msg.Choices)) })
+	d.sendToClient(client, result)
 }
 
 func (d *Daemon) retryLaunch(id protocol.SessionID, choices *protocol.LaunchChoices) error {

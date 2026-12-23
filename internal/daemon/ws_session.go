@@ -14,6 +14,7 @@ import (
 )
 
 func (d *Daemon) registerSessionCommands(commands *commandRegistry) {
+	onAppCall(commands, protocol.CmdSpawnSession, besideClient, refusedInRecovery, d.handleSpawnSession)
 	onApp(commands, protocol.CmdClearWarnings, holdsClient, servedInRecovery, d.handleClearWarningsWS)
 	onApp(commands, protocol.CmdGetRecentLocations, holdsClient, servedInRecovery, d.handleGetRecentLocationsWS)
 	onApp(commands, protocol.CmdRecentFiles, besideClient, servedInRecovery, d.handleRecentFilesWS)

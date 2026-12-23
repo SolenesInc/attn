@@ -335,121 +335,119 @@ func (d *Daemon) dropBlockDocsOutside(client *wsClient, keepProfileID string) {
 	}
 }
 
-func (d *Daemon) handleDocBlockOpen(client *wsClient, msg *protocol.DocBlockOpenMessage) {
+func (d *Daemon) handleDocBlockOpen(call appCall, msg *protocol.DocBlockOpenMessage) {
+	client := call.client
 	rawHost := strings.TrimSpace(protocol.Deref(msg.Host))
 	rawPath := strings.TrimSpace(msg.Path)
 	rawSeedID := strings.TrimSpace(protocol.Deref(msg.SeedID))
 	if rawSeedID == "" && strings.HasPrefix(rawPath, "seed:") {
 		rawSeedID = strings.TrimSpace(strings.TrimPrefix(rawPath, "seed:"))
 	}
-	profileID := client.selectedProfile()
-	trusted := client.isTrustedAppClient()
-	d.life.Go("handleDocBlockOpen", func() {
-		fail := func(err error) {
-			d.sendToClient(client, protocol.DocBlockSnapshotMessage{
-				Event:     protocol.EventDocBlockSnapshot,
-				RequestID: msg.RequestID,
-				Success:   false,
-				Error:     protocol.Ptr(err.Error()),
-			})
+	profileID, trusted := call.profile, call.trusted
+	fail := func(err error) {
+		d.sendToClient(client, protocol.DocBlockSnapshotMessage{
+			Event:     protocol.EventDocBlockSnapshot,
+			RequestID: msg.RequestID,
+			Success:   false,
+			Error:     protocol.Ptr(err.Error()),
+		})
+	}
+	var backing docBacking
+	if rawSeedID != "" {
+		seed, _, err := d.readSeed(rawSeedID)
+		if err != nil || seed.ProfileID != profileID {
+			fail(fmt.Errorf("seed %s not found", rawSeedID))
+			return
 		}
-		var backing docBacking
-		if rawSeedID != "" {
-			seed, _, err := d.readSeed(rawSeedID)
-			if err != nil || seed.ProfileID != profileID {
-				fail(fmt.Errorf("seed %s not found", rawSeedID))
-				return
-			}
-			backing = seedDocBacking{d: d, profileID: profileID, seedID: seed.ID, actor: who.User()}
-		} else {
-			if (rawHost != "" || filepath.IsAbs(rawPath)) && !trusted {
-				fail(errors.New("opening a document outside the Notebook requires the authenticated attn app client"))
-				return
-			}
-			var err error
-			backing, err = d.resolveDocBacking(profileID, rawHost, rawPath, "")
-			if err != nil {
-				fail(err)
-				return
-			}
-			if !attndoc.IsAttnDocPath(backing.Path()) {
-				fail(fmt.Errorf("%s is not an .attndoc file", backing.Display()))
-				return
-			}
-			if !trusted && !backing.IsNotebook() {
-				fail(errors.New("opening a document outside the Notebook requires the authenticated attn app client"))
-				return
-			}
+		backing = seedDocBacking{d: d, profileID: profileID, seedID: seed.ID, actor: who.User()}
+	} else {
+		if (rawHost != "" || filepath.IsAbs(rawPath)) && !trusted {
+			fail(errors.New("opening a document outside the Notebook requires the authenticated attn app client"))
+			return
 		}
-		bd := d.holdBlockDoc(profileID, backing)
-		defer d.releaseBlockDoc(bd)
-
-		bd.mu.Lock()
-		if err := d.reloadBlockDocLocked(d.life.Context(), bd); err != nil {
-			bd.mu.Unlock()
+		var err error
+		backing, err = d.resolveDocBacking(profileID, rawHost, rawPath, "")
+		if err != nil {
 			fail(err)
 			return
 		}
-		clientID := "c-" + uuid.NewString()[:12]
-		bd.members[clientID] = client
-		snap := protocol.DocBlockSnapshotMessage{
-			Event:     protocol.EventDocBlockSnapshot,
-			RequestID: msg.RequestID,
-			Success:   true,
-			Doc:       protocol.Ptr(bd.id),
-			Path:      protocol.Ptr(bd.backing.Display()),
-			Client:    protocol.Ptr(clientID),
-			Rev:       protocol.Ptr(bd.rev),
-			Stamp:     protocol.Ptr(bd.stamp),
+		if !attndoc.IsAttnDocPath(backing.Path()) {
+			fail(fmt.Errorf("%s is not an .attndoc file", backing.Display()))
+			return
 		}
-		if bd.rawFallback {
-			snap.RawFallback = protocol.Ptr(true)
-			snap.FallbackReason = protocol.Ptr(string(bd.fallbackReason))
-		} else {
-			if raw, marshalErr := attndoc.MarshalCanonical(bd.doc); marshalErr == nil {
-				snap.DocJson = protocol.Ptr(string(raw))
-			}
-			if bd.repairedIDs > 0 {
-				snap.RepairedIds = protocol.Ptr(bd.repairedIDs)
-			}
-			if attndoc.HasSyncConflict(bd.doc) {
-				snap.SyncConflict = protocol.Ptr(true)
-			}
+		if !trusted && !backing.IsNotebook() {
+			fail(errors.New("opening a document outside the Notebook requires the authenticated attn app client"))
+			return
 		}
-		if sidecarRaw, marshalErr := json.Marshal(bd.sidecar); marshalErr == nil {
-			snap.SidecarJson = protocol.Ptr(string(sidecarRaw))
+	}
+	bd := d.holdBlockDoc(profileID, backing)
+	defer d.releaseBlockDoc(bd)
+
+	bd.mu.Lock()
+	if err := d.reloadBlockDocLocked(d.life.Context(), bd); err != nil {
+		bd.mu.Unlock()
+		fail(err)
+		return
+	}
+	clientID := "c-" + uuid.NewString()[:12]
+	bd.members[clientID] = client
+	snap := protocol.DocBlockSnapshotMessage{
+		Event:     protocol.EventDocBlockSnapshot,
+		RequestID: msg.RequestID,
+		Success:   true,
+		Doc:       protocol.Ptr(bd.id),
+		Path:      protocol.Ptr(bd.backing.Display()),
+		Client:    protocol.Ptr(clientID),
+		Rev:       protocol.Ptr(bd.rev),
+		Stamp:     protocol.Ptr(bd.stamp),
+	}
+	if bd.rawFallback {
+		snap.RawFallback = protocol.Ptr(true)
+		snap.FallbackReason = protocol.Ptr(string(bd.fallbackReason))
+	} else {
+		if raw, marshalErr := attndoc.MarshalCanonical(bd.doc); marshalErr == nil {
+			snap.DocJson = protocol.Ptr(string(raw))
 		}
-		if pendingID := strings.TrimSpace(protocol.Deref(msg.PendingOpID)); pendingID != "" {
-			if _, found, err := d.profileStore(bd.profileID).FindAttnDocSidecarOpByID(bd.backing.Key(), pendingID); err == nil {
-				snap.PendingOpApplied = protocol.Ptr(found)
-			}
+		if bd.repairedIDs > 0 {
+			snap.RepairedIds = protocol.Ptr(bd.repairedIDs)
 		}
-		if msg.SinceRev != nil && *msg.SinceRev >= 0 && *msg.SinceRev < bd.rev && !bd.rawFallback {
-			if rows, err := d.profileStore(bd.profileID).AttnDocSidecarOpsSince(bd.backing.Key(), *msg.SinceRev); err == nil {
-				wantCount := bd.rev - *msg.SinceRev
-				if len(rows) == wantCount {
-					contiguous := true
-					sinceOps := make([]protocol.DocBlockCommittedOp, len(rows))
-					for i, row := range rows {
-						if row.Rev != *msg.SinceRev+1+i {
-							contiguous = false
-							break
-						}
-						sinceOps[i] = protocol.DocBlockCommittedOp{
-							Rev:     row.Rev,
-							OpID:    row.OpID,
-							OpsJson: string(row.Ops),
-						}
+		if attndoc.HasSyncConflict(bd.doc) {
+			snap.SyncConflict = protocol.Ptr(true)
+		}
+	}
+	if sidecarRaw, marshalErr := json.Marshal(bd.sidecar); marshalErr == nil {
+		snap.SidecarJson = protocol.Ptr(string(sidecarRaw))
+	}
+	if pendingID := strings.TrimSpace(protocol.Deref(msg.PendingOpID)); pendingID != "" {
+		if _, found, err := d.profileStore(bd.profileID).FindAttnDocSidecarOpByID(bd.backing.Key(), pendingID); err == nil {
+			snap.PendingOpApplied = protocol.Ptr(found)
+		}
+	}
+	if msg.SinceRev != nil && *msg.SinceRev >= 0 && *msg.SinceRev < bd.rev && !bd.rawFallback {
+		if rows, err := d.profileStore(bd.profileID).AttnDocSidecarOpsSince(bd.backing.Key(), *msg.SinceRev); err == nil {
+			wantCount := bd.rev - *msg.SinceRev
+			if len(rows) == wantCount {
+				contiguous := true
+				sinceOps := make([]protocol.DocBlockCommittedOp, len(rows))
+				for i, row := range rows {
+					if row.Rev != *msg.SinceRev+1+i {
+						contiguous = false
+						break
 					}
-					if contiguous {
-						snap.SinceOps = sinceOps
+					sinceOps[i] = protocol.DocBlockCommittedOp{
+						Rev:     row.Rev,
+						OpID:    row.OpID,
+						OpsJson: string(row.Ops),
 					}
+				}
+				if contiguous {
+					snap.SinceOps = sinceOps
 				}
 			}
 		}
-		bd.mu.Unlock()
-		d.sendToClient(client, snap)
-	})
+	}
+	bd.mu.Unlock()
+	d.sendToClient(client, snap)
 }
 
 func (d *Daemon) handleDocBlockClose(client *wsClient, msg *protocol.DocBlockCloseMessage) {
@@ -472,274 +470,268 @@ func (d *Daemon) handleDocBlockClose(client *wsClient, msg *protocol.DocBlockClo
 }
 
 func (d *Daemon) handleDocBlockOp(client *wsClient, msg *protocol.DocBlockOpMessage) {
-	d.life.Go("handleDocBlockOp", func() {
-		refuse := func(err error) {
-			d.sendToClient(client, protocol.DocBlockRefusedMessage{
-				Event:  protocol.EventDocBlockRefused,
-				Doc:    msg.Doc,
-				Client: msg.Client,
-				OpID:   protocol.Ptr(msg.OpID),
-				Error:  err.Error(),
-			})
-		}
-		bd := d.holdBlockDocByID(msg.Doc)
-		if bd == nil {
-			refuse(errors.New("document is not open"))
-			return
-		}
-		defer d.releaseBlockDoc(bd)
-		var clientOps []attndoc.Op
-		if err := json.Unmarshal([]byte(msg.OpsJson), &clientOps); err != nil {
-			refuse(fmt.Errorf("invalid ops_json: %w", err))
-			return
-		}
+	refuse := func(err error) {
+		d.sendToClient(client, protocol.DocBlockRefusedMessage{
+			Event:  protocol.EventDocBlockRefused,
+			Doc:    msg.Doc,
+			Client: msg.Client,
+			OpID:   protocol.Ptr(msg.OpID),
+			Error:  err.Error(),
+		})
+	}
+	bd := d.holdBlockDocByID(msg.Doc)
+	if bd == nil {
+		refuse(errors.New("document is not open"))
+		return
+	}
+	defer d.releaseBlockDoc(bd)
+	var clientOps []attndoc.Op
+	if err := json.Unmarshal([]byte(msg.OpsJson), &clientOps); err != nil {
+		refuse(fmt.Errorf("invalid ops_json: %w", err))
+		return
+	}
 
-		bd.mu.Lock()
-		if bd.members[msg.Client] != client || client.selectedProfile() != bd.profileID {
-			bd.mu.Unlock()
-			refuse(errors.New("this client has not opened the document"))
-			return
-		}
-		if bd.rawFallback {
-			bd.mu.Unlock()
-			refuse(errors.New("cannot apply block ops while document is in raw fallback mode"))
-			return
-		}
-		if existing, found, err := d.profileStore(bd.profileID).FindAttnDocSidecarOpByID(bd.backing.Key(), msg.OpID); err == nil && found {
-			stamp := bd.stamp
-			sidecarRaw, _ := json.Marshal(bd.sidecar)
-			bd.mu.Unlock()
-			d.sendToClient(client, protocol.DocBlockOpsMessage{
-				Event:       protocol.EventDocBlockOps,
-				Doc:         bd.id,
-				Client:      msg.Client,
-				Rev:         existing.Rev,
-				OpID:        existing.OpID,
-				Stamp:       stamp,
-				OpsJson:     string(existing.Ops),
-				SidecarJson: protocol.Ptr(string(sidecarRaw)),
-			})
-			return
-		}
-		if msg.BaseRev < 0 || msg.BaseRev > bd.rev {
-			bd.mu.Unlock()
-			refuse(fmt.Errorf("base_rev %d out of range for rev %d", msg.BaseRev, bd.rev))
-			return
-		}
-
-		transformed := clientOps
-		if msg.BaseRev < bd.rev {
-			priorRows, err := d.profileStore(bd.profileID).AttnDocSidecarOpsSince(bd.backing.Key(), msg.BaseRev)
-			if err != nil {
-				bd.mu.Unlock()
-				refuse(err)
-				return
-			}
-			wantCount := bd.rev - msg.BaseRev
-			if len(priorRows) != wantCount {
-				bd.mu.Unlock()
-				refuse(fmt.Errorf("base_rev %d is too old to transform against rev %d; reopen document to resync", msg.BaseRev, bd.rev))
-				return
-			}
-			for i, row := range priorRows {
-				wantRev := msg.BaseRev + 1 + i
-				if row.Rev != wantRev {
-					bd.mu.Unlock()
-					refuse(fmt.Errorf("op history gap at rev %d (got %d); reopen document to resync", wantRev, row.Rev))
-					return
-				}
-				var serverOps []attndoc.Op
-				if unmarshalErr := json.Unmarshal(row.Ops, &serverOps); unmarshalErr != nil {
-					bd.mu.Unlock()
-					refuse(unmarshalErr)
-					return
-				}
-				transformed = attndoc.TransformOps(transformed, serverOps, false)
-			}
-		}
-
-		nextDoc, committed, err := attndoc.ApplyOps(bd.doc, transformed)
-		if err != nil {
-			bd.mu.Unlock()
-			refuse(err)
-			return
-		}
-		raw, err := attndoc.MarshalCanonical(nextDoc)
-		if err != nil {
-			bd.mu.Unlock()
-			refuse(err)
-			return
-		}
-		newHash, err := writeBlockDocToBacking(d.life.Context(), bd.backing, raw, bd.fileHash)
-		if err != nil {
-			bd.mu.Unlock()
-			refuse(err)
-			return
-		}
-
-		nextRev := bd.rev + 1
-		nextStamp := attndoc.StampBytes(raw)
-		updateSidecarForOps(&bd.sidecar, committed, livedoc.ByUser())
-		opsBytes, _ := json.Marshal(committed)
-		sidecarBytes, _ := json.Marshal(bd.sidecar)
-		if err := d.profileStore(bd.profileID).AppendAttnDocSidecarOp(bd.backing.Key(), store.AttnDocSidecarOp{
-			Rev:      nextRev,
-			OpID:     msg.OpID,
-			ClientID: msg.Client,
-			Ops:      opsBytes,
-		}, sidecarBytes); err != nil {
-			bd.mu.Unlock()
-			refuse(err)
-			return
-		}
-
-		bd.doc = nextDoc
-		bd.fileHash = newHash
-		bd.rev = nextRev
-		bd.stamp = nextStamp
-		bd.repairedIDs = 0
-		recipients := make(map[string]*wsClient, len(bd.members))
-		for cid, c := range bd.members {
-			if c.selectedProfile() == bd.profileID {
-				recipients[cid] = c
-			}
-		}
+	bd.mu.Lock()
+	if bd.members[msg.Client] != client || client.selectedProfile() != bd.profileID {
 		bd.mu.Unlock()
+		refuse(errors.New("this client has not opened the document"))
+		return
+	}
+	if bd.rawFallback {
+		bd.mu.Unlock()
+		refuse(errors.New("cannot apply block ops while document is in raw fallback mode"))
+		return
+	}
+	if existing, found, err := d.profileStore(bd.profileID).FindAttnDocSidecarOpByID(bd.backing.Key(), msg.OpID); err == nil && found {
+		stamp := bd.stamp
+		sidecarRaw, _ := json.Marshal(bd.sidecar)
+		bd.mu.Unlock()
+		d.sendToClient(client, protocol.DocBlockOpsMessage{
+			Event:       protocol.EventDocBlockOps,
+			Doc:         bd.id,
+			Client:      msg.Client,
+			Rev:         existing.Rev,
+			OpID:        existing.OpID,
+			Stamp:       stamp,
+			OpsJson:     string(existing.Ops),
+			SidecarJson: protocol.Ptr(string(sidecarRaw)),
+		})
+		return
+	}
+	if msg.BaseRev < 0 || msg.BaseRev > bd.rev {
+		bd.mu.Unlock()
+		refuse(fmt.Errorf("base_rev %d out of range for rev %d", msg.BaseRev, bd.rev))
+		return
+	}
 
-		for cid, c := range recipients {
-			d.sendToClient(c, protocol.DocBlockOpsMessage{
-				Event:       protocol.EventDocBlockOps,
-				Doc:         bd.id,
-				Client:      cid,
-				Rev:         nextRev,
-				OpID:        msg.OpID,
-				Stamp:       nextStamp,
-				OpsJson:     string(opsBytes),
-				SidecarJson: protocol.Ptr(string(sidecarBytes)),
-			})
+	transformed := clientOps
+	if msg.BaseRev < bd.rev {
+		priorRows, err := d.profileStore(bd.profileID).AttnDocSidecarOpsSince(bd.backing.Key(), msg.BaseRev)
+		if err != nil {
+			bd.mu.Unlock()
+			refuse(err)
+			return
 		}
-	})
+		wantCount := bd.rev - msg.BaseRev
+		if len(priorRows) != wantCount {
+			bd.mu.Unlock()
+			refuse(fmt.Errorf("base_rev %d is too old to transform against rev %d; reopen document to resync", msg.BaseRev, bd.rev))
+			return
+		}
+		for i, row := range priorRows {
+			wantRev := msg.BaseRev + 1 + i
+			if row.Rev != wantRev {
+				bd.mu.Unlock()
+				refuse(fmt.Errorf("op history gap at rev %d (got %d); reopen document to resync", wantRev, row.Rev))
+				return
+			}
+			var serverOps []attndoc.Op
+			if unmarshalErr := json.Unmarshal(row.Ops, &serverOps); unmarshalErr != nil {
+				bd.mu.Unlock()
+				refuse(unmarshalErr)
+				return
+			}
+			transformed = attndoc.TransformOps(transformed, serverOps, false)
+		}
+	}
+
+	nextDoc, committed, err := attndoc.ApplyOps(bd.doc, transformed)
+	if err != nil {
+		bd.mu.Unlock()
+		refuse(err)
+		return
+	}
+	raw, err := attndoc.MarshalCanonical(nextDoc)
+	if err != nil {
+		bd.mu.Unlock()
+		refuse(err)
+		return
+	}
+	newHash, err := writeBlockDocToBacking(d.life.Context(), bd.backing, raw, bd.fileHash)
+	if err != nil {
+		bd.mu.Unlock()
+		refuse(err)
+		return
+	}
+
+	nextRev := bd.rev + 1
+	nextStamp := attndoc.StampBytes(raw)
+	updateSidecarForOps(&bd.sidecar, committed, livedoc.ByUser())
+	opsBytes, _ := json.Marshal(committed)
+	sidecarBytes, _ := json.Marshal(bd.sidecar)
+	if err := d.profileStore(bd.profileID).AppendAttnDocSidecarOp(bd.backing.Key(), store.AttnDocSidecarOp{
+		Rev:      nextRev,
+		OpID:     msg.OpID,
+		ClientID: msg.Client,
+		Ops:      opsBytes,
+	}, sidecarBytes); err != nil {
+		bd.mu.Unlock()
+		refuse(err)
+		return
+	}
+
+	bd.doc = nextDoc
+	bd.fileHash = newHash
+	bd.rev = nextRev
+	bd.stamp = nextStamp
+	bd.repairedIDs = 0
+	recipients := make(map[string]*wsClient, len(bd.members))
+	for cid, c := range bd.members {
+		if c.selectedProfile() == bd.profileID {
+			recipients[cid] = c
+		}
+	}
+	bd.mu.Unlock()
+
+	for cid, c := range recipients {
+		d.sendToClient(c, protocol.DocBlockOpsMessage{
+			Event:       protocol.EventDocBlockOps,
+			Doc:         bd.id,
+			Client:      cid,
+			Rev:         nextRev,
+			OpID:        msg.OpID,
+			Stamp:       nextStamp,
+			OpsJson:     string(opsBytes),
+			SidecarJson: protocol.Ptr(string(sidecarBytes)),
+		})
+	}
 }
 
 func (d *Daemon) handleDocBlockComment(client *wsClient, msg *protocol.DocBlockCommentMessage) {
-	d.life.Go("handleDocBlockComment", func() {
-		fail := func(err error) {
-			d.sendToClient(client, protocol.DocBlockThreadResultMessage{
-				Event:     protocol.EventDocBlockThreadResult,
-				RequestID: msg.RequestID,
-				Ok:        false,
-				Error:     protocol.Ptr(err.Error()),
-			})
-		}
-		bd := d.holdBlockDocByID(msg.Doc)
-		if bd == nil {
-			fail(errors.New("document is not open"))
-			return
-		}
-		defer d.releaseBlockDoc(bd)
-		text := strings.TrimSpace(msg.Text)
-		if text == "" {
-			fail(errors.New("comment text is required"))
-			return
-		}
-		kind := strings.ToLower(strings.TrimSpace(protocol.Deref(msg.Kind)))
-		if kind == "" {
-			kind = livedoc.ThreadKindComment
-		}
-		bd.mu.Lock()
-		if bd.members[msg.Client] != client || client.selectedProfile() != bd.profileID {
-			bd.mu.Unlock()
-			fail(errors.New("this client has not opened the document"))
-			return
-		}
-		thread := blockThread{
-			ID:         "t-" + uuid.NewString()[:8],
-			BlockID:    protocol.Deref(msg.BlockID),
-			Start:      protocol.Deref(msg.Start),
-			End:        protocol.Deref(msg.End),
-			QuotedText: protocol.Deref(msg.Quote),
-			Kind:       kind,
-			Messages: []livedoc.ThreadMessage{{
-				ID:        uuid.NewString(),
-				Author:    livedoc.Author{Kind: livedoc.AuthorUser},
-				Text:      text,
-				CreatedAt: d.clock.Wall().UTC(),
-			}},
-		}
-		bd.sidecar.Threads = append(bd.sidecar.Threads, thread)
-		sidecarBytes, _ := json.Marshal(bd.sidecar)
-		if err := d.profileStore(bd.profileID).SaveAttnDocSidecar(bd.backing.Key(), bd.rev, sidecarBytes); err != nil {
-			bd.mu.Unlock()
-			fail(err)
-			return
-		}
-		bd.mu.Unlock()
+	fail := func(err error) {
 		d.sendToClient(client, protocol.DocBlockThreadResultMessage{
-			Event:       protocol.EventDocBlockThreadResult,
-			RequestID:   msg.RequestID,
-			Ok:          true,
-			ThreadID:    protocol.Ptr(thread.ID),
-			SidecarJson: protocol.Ptr(string(sidecarBytes)),
+			Event:     protocol.EventDocBlockThreadResult,
+			RequestID: msg.RequestID,
+			Ok:        false,
+			Error:     protocol.Ptr(err.Error()),
 		})
-	})
-}
-
-func (d *Daemon) handleDocBlockReply(client *wsClient, msg *protocol.DocBlockReplyMessage) {
-	d.life.Go("handleDocBlockReply", func() {
-		fail := func(err error) {
-			d.sendToClient(client, protocol.DocBlockThreadResultMessage{
-				Event:     protocol.EventDocBlockThreadResult,
-				RequestID: msg.RequestID,
-				Ok:        false,
-				Error:     protocol.Ptr(err.Error()),
-			})
-		}
-		bd := d.holdBlockDocByID(msg.Doc)
-		if bd == nil {
-			fail(errors.New("document is not open"))
-			return
-		}
-		defer d.releaseBlockDoc(bd)
-		text := strings.TrimSpace(msg.Text)
-		if text == "" {
-			fail(errors.New("reply text is required"))
-			return
-		}
-		bd.mu.Lock()
-		if bd.members[msg.Client] != client || client.selectedProfile() != bd.profileID {
-			bd.mu.Unlock()
-			fail(errors.New("this client has not opened the document"))
-			return
-		}
-		idx := slices.IndexFunc(bd.sidecar.Threads, func(t blockThread) bool { return t.ID == msg.ThreadID })
-		if idx < 0 {
-			bd.mu.Unlock()
-			fail(fmt.Errorf("thread %s not found", msg.ThreadID))
-			return
-		}
-		bd.sidecar.Threads[idx].Messages = append(bd.sidecar.Threads[idx].Messages, livedoc.ThreadMessage{
+	}
+	bd := d.holdBlockDocByID(msg.Doc)
+	if bd == nil {
+		fail(errors.New("document is not open"))
+		return
+	}
+	defer d.releaseBlockDoc(bd)
+	text := strings.TrimSpace(msg.Text)
+	if text == "" {
+		fail(errors.New("comment text is required"))
+		return
+	}
+	kind := strings.ToLower(strings.TrimSpace(protocol.Deref(msg.Kind)))
+	if kind == "" {
+		kind = livedoc.ThreadKindComment
+	}
+	bd.mu.Lock()
+	if bd.members[msg.Client] != client || client.selectedProfile() != bd.profileID {
+		bd.mu.Unlock()
+		fail(errors.New("this client has not opened the document"))
+		return
+	}
+	thread := blockThread{
+		ID:         "t-" + uuid.NewString()[:8],
+		BlockID:    protocol.Deref(msg.BlockID),
+		Start:      protocol.Deref(msg.Start),
+		End:        protocol.Deref(msg.End),
+		QuotedText: protocol.Deref(msg.Quote),
+		Kind:       kind,
+		Messages: []livedoc.ThreadMessage{{
 			ID:        uuid.NewString(),
 			Author:    livedoc.Author{Kind: livedoc.AuthorUser},
 			Text:      text,
 			CreatedAt: d.clock.Wall().UTC(),
-		})
-		if protocol.Deref(msg.Resolve) {
-			bd.sidecar.Threads[idx].Resolved = true
-		}
-		sidecarBytes, _ := json.Marshal(bd.sidecar)
-		if err := d.profileStore(bd.profileID).SaveAttnDocSidecar(bd.backing.Key(), bd.rev, sidecarBytes); err != nil {
-			bd.mu.Unlock()
-			fail(err)
-			return
-		}
+		}},
+	}
+	bd.sidecar.Threads = append(bd.sidecar.Threads, thread)
+	sidecarBytes, _ := json.Marshal(bd.sidecar)
+	if err := d.profileStore(bd.profileID).SaveAttnDocSidecar(bd.backing.Key(), bd.rev, sidecarBytes); err != nil {
 		bd.mu.Unlock()
+		fail(err)
+		return
+	}
+	bd.mu.Unlock()
+	d.sendToClient(client, protocol.DocBlockThreadResultMessage{
+		Event:       protocol.EventDocBlockThreadResult,
+		RequestID:   msg.RequestID,
+		Ok:          true,
+		ThreadID:    protocol.Ptr(thread.ID),
+		SidecarJson: protocol.Ptr(string(sidecarBytes)),
+	})
+}
+
+func (d *Daemon) handleDocBlockReply(client *wsClient, msg *protocol.DocBlockReplyMessage) {
+	fail := func(err error) {
 		d.sendToClient(client, protocol.DocBlockThreadResultMessage{
-			Event:       protocol.EventDocBlockThreadResult,
-			RequestID:   msg.RequestID,
-			Ok:          true,
-			ThreadID:    protocol.Ptr(msg.ThreadID),
-			SidecarJson: protocol.Ptr(string(sidecarBytes)),
+			Event:     protocol.EventDocBlockThreadResult,
+			RequestID: msg.RequestID,
+			Ok:        false,
+			Error:     protocol.Ptr(err.Error()),
 		})
+	}
+	bd := d.holdBlockDocByID(msg.Doc)
+	if bd == nil {
+		fail(errors.New("document is not open"))
+		return
+	}
+	defer d.releaseBlockDoc(bd)
+	text := strings.TrimSpace(msg.Text)
+	if text == "" {
+		fail(errors.New("reply text is required"))
+		return
+	}
+	bd.mu.Lock()
+	if bd.members[msg.Client] != client || client.selectedProfile() != bd.profileID {
+		bd.mu.Unlock()
+		fail(errors.New("this client has not opened the document"))
+		return
+	}
+	idx := slices.IndexFunc(bd.sidecar.Threads, func(t blockThread) bool { return t.ID == msg.ThreadID })
+	if idx < 0 {
+		bd.mu.Unlock()
+		fail(fmt.Errorf("thread %s not found", msg.ThreadID))
+		return
+	}
+	bd.sidecar.Threads[idx].Messages = append(bd.sidecar.Threads[idx].Messages, livedoc.ThreadMessage{
+		ID:        uuid.NewString(),
+		Author:    livedoc.Author{Kind: livedoc.AuthorUser},
+		Text:      text,
+		CreatedAt: d.clock.Wall().UTC(),
+	})
+	if protocol.Deref(msg.Resolve) {
+		bd.sidecar.Threads[idx].Resolved = true
+	}
+	sidecarBytes, _ := json.Marshal(bd.sidecar)
+	if err := d.profileStore(bd.profileID).SaveAttnDocSidecar(bd.backing.Key(), bd.rev, sidecarBytes); err != nil {
+		bd.mu.Unlock()
+		fail(err)
+		return
+	}
+	bd.mu.Unlock()
+	d.sendToClient(client, protocol.DocBlockThreadResultMessage{
+		Event:       protocol.EventDocBlockThreadResult,
+		RequestID:   msg.RequestID,
+		Ok:          true,
+		ThreadID:    protocol.Ptr(msg.ThreadID),
+		SidecarJson: protocol.Ptr(string(sidecarBytes)),
 	})
 }
 

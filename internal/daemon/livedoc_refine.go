@@ -66,7 +66,8 @@ func (d *Daemon) handleLiveDocSuggestion(client *wsClient, msg *protocol.LiveDoc
 	d.routeLiveDocSuggestion(client, msg.Doc, msg.Client, msg.Suggestion, func(ld *liveDoc) { ld.receiveSuggestionAct(msg.Client, profile, *msg) })
 }
 
-func (d *Daemon) handleDocumentRefine(client *wsClient, msg *protocol.DocumentRefineMessage) {
+func (d *Daemon) handleDocumentRefine(call appCall, msg *protocol.DocumentRefineMessage) {
+	client := call.client
 	if msg.RequestID == "" {
 		return
 	}
@@ -95,43 +96,36 @@ func (d *Daemon) handleDocumentRefine(client *wsClient, msg *protocol.DocumentRe
 		fail(fmt.Sprintf("%d model calls are already running, attn's limit; retry when one answers", modelCallsRunningTripwire))
 		return
 	}
-	profile := client.selectedProfile()
+	defer d.modelCallsRunning.done()
 	before, after := msg.Before, msg.After
 	s := livedoc.Suggestion{
 		Action: string(msg.Action),
 		Ask:    ask,
 		Asked:  msg.Passage,
 	}
-	ran := d.life.Go("document refine", func() {
-		defer d.modelCallsRunning.done()
-		ctx, cancel := context.WithCancel(d.life.Context())
-		defer cancel()
-		if !d.life.Go("document refine cancel", func() {
-			select {
-			case <-client.gone:
-				cancel()
-			case <-ctx.Done():
-			}
-		}) {
+	ctx, cancel := context.WithCancel(d.life.Context())
+	defer cancel()
+	if !d.life.Go("document refine cancel", func() {
+		select {
+		case <-client.gone:
 			cancel()
-			return
+		case <-ctx.Done():
 		}
-		refined := d.refine(ctx, profile, s, before, after)
-		if refined.err != nil {
-			fail(refined.err.Error())
-			return
-		}
-		d.sendToClient(client, protocol.DocumentRefineResultMessage{
-			Event:        protocol.EventDocumentRefineResult,
-			RequestID:    msg.RequestID,
-			Ok:           true,
-			Alternatives: refined.alternatives,
-		})
-	})
-	if !ran {
-		d.modelCallsRunning.done()
-		fail("daemon is stopping")
+	}) {
+		cancel()
+		return
 	}
+	refined := d.refine(ctx, call.profile, s, before, after)
+	if refined.err != nil {
+		fail(refined.err.Error())
+		return
+	}
+	d.sendToClient(client, protocol.DocumentRefineResultMessage{
+		Event:        protocol.EventDocumentRefineResult,
+		RequestID:    msg.RequestID,
+		Ok:           true,
+		Alternatives: refined.alternatives,
+	})
 }
 
 func (d *Daemon) routeLiveDocSuggestion(conn *wsClient, doc, clientID, suggestion string, fn func(ld *liveDoc)) {

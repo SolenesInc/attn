@@ -37,6 +37,40 @@ func (d *Daemon) desktopChatWatches(client *wsClient) *chatWatches {
 }
 
 func (d *Daemon) registerChatCommands(commands *commandRegistry) {
+	onApp(commands, protocol.CmdChatProviders, besideClient, servedInRecovery, func(client *wsClient, msg *protocol.ChatProvidersMessage) {
+		d.handleChatProviders(client, *msg, msg.RequestID, msg.Host, msg.Agent)
+	}).quiet()
+	onApp(commands, protocol.CmdChatSignOut, besideClient, servedInRecovery, func(client *wsClient, msg *protocol.ChatSignOutMessage) {
+		d.handleChatProviders(client, *msg, msg.RequestID, msg.Host, msg.Agent)
+	})
+	onApp(commands, protocol.CmdChatRemove, besideClient, servedInRecovery, func(client *wsClient, msg *protocol.ChatRemoveMessage) {
+		d.handleChatProviders(client, *msg, msg.RequestID, msg.Host, msg.Agent)
+	})
+	onApp(commands, protocol.CmdChatSignIn, besideClient, servedInRecovery, func(client *wsClient, msg *protocol.ChatSignInMessage) {
+		d.handleChatSignIn(client, *msg, msg.RequestID)
+	})
+	onApp(commands, protocol.CmdChatSignInAnswer, besideClient, servedInRecovery, func(client *wsClient, msg *protocol.ChatSignInAnswerMessage) {
+		d.handleChatSignIn(client, *msg, msg.RequestID)
+	})
+	onApp(commands, protocol.CmdChatInstall, besideClient, servedInRecovery, d.handleChatInstall)
+	onAppCall(commands, protocol.CmdChatSend, besideClient, servedInRecovery, d.handleChatSend)
+	onAppCall(commands, protocol.CmdChatStop, besideClient, servedInRecovery, func(call appCall, msg *protocol.ChatStopMessage) {
+		d.answerChat(call, msg.SessionID, msg.RequestID, *msg)
+	})
+	onAppCall(commands, protocol.CmdChatApprove, besideClient, servedInRecovery, func(call appCall, msg *protocol.ChatApproveMessage) {
+		d.inChatProfile(call, msg.SessionID, msg.RequestID, func(ctx context.Context) (chatAnswer, error) {
+			return d.answerChatCall(ctx, *msg)
+		})
+	})
+	onAppCall(commands, protocol.CmdChatContinue, besideClient, servedInRecovery, func(call appCall, msg *protocol.ChatContinueMessage) {
+		d.answerChat(call, msg.SessionID, msg.RequestID, *msg)
+	})
+	onAppCall(commands, protocol.CmdChatModel, besideClient, servedInRecovery, func(call appCall, msg *protocol.ChatModelMessage) {
+		d.answerChat(call, msg.SessionID, msg.RequestID, *msg)
+	})
+	onAppCall(commands, protocol.CmdChatPermissionMode, besideClient, servedInRecovery, func(call appCall, msg *protocol.ChatPermissionModeMessage) {
+		d.answerChat(call, msg.SessionID, msg.RequestID, *msg)
+	})
 	onApp(commands, protocol.CmdChatWatch, holdsClientThenQueues, servedInRecovery, d.handleChatWatch).quiet()
 	onApp(commands, protocol.CmdChatRows, holdsClient, servedInRecovery, d.handleChatRowsWS).quiet()
 	onApp(commands, protocol.CmdCourierAck, holdsClient, servedInRecovery, func(client *wsClient, msg *protocol.CourierAckMessage) {

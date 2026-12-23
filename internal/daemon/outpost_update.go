@@ -29,6 +29,16 @@ type outpostPush struct {
 }
 
 func (d *Daemon) registerOutpostCommands(commands *commandRegistry) {
+	onApp(commands, protocol.CmdAddOutpost, besideClient, servedInRecovery, func(client *wsClient, msg *protocol.AddOutpostMessage) {
+		d.handleOutpostCommand(client, "add", "", msg.Name, msg.Destination)
+	})
+	onApp(commands, protocol.CmdRemoveOutpost, besideClient, servedInRecovery, func(client *wsClient, msg *protocol.RemoveOutpostMessage) {
+		d.handleOutpostCommand(client, "remove", msg.ID, "", "")
+	})
+	onApp(commands, protocol.CmdRepairOutpost, besideClient, servedInRecovery, func(client *wsClient, msg *protocol.RepairOutpostMessage) {
+		d.handleOutpostCommand(client, "repair", msg.ID, "", "")
+	})
+	onApp(commands, protocol.CmdConnectOutpostInTerminal, besideClient, refusedInRecovery, d.handleConnectOutpostInTerminal)
 	onApp(commands, protocol.CmdUpdateOutpost, holdsClientThenQueues, servedInRecovery, func(client *wsClient, msg *protocol.UpdateOutpostMessage) {
 		d.handleUpdateOutpost(client, msg.ID)
 	})

@@ -193,6 +193,7 @@ func (d *Daemon) handleSessionShow(conn net.Conn, msg *protocol.SessionShowMessa
 }
 
 func (d *Daemon) registerSessionLedgerCommands(commands *commandRegistry) {
+	onApp(commands, protocol.CmdRetryLaunch, besideClient, refusedInRecovery, d.handleRetryLaunchWS)
 	onApp(commands, protocol.CmdSessionList, besideClient, servedInRecovery, d.sendSessionListWSResult)
 	onApp(commands, protocol.CmdSessionShow, besideClient, servedInRecovery, d.sendSessionShowWSResult)
 	onApp(commands, protocol.CmdResolveSessions, besideClient, servedInRecovery, d.sendResolveSessionsWSResult)

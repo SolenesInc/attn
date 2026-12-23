@@ -48,6 +48,7 @@ func (d *Daemon) handleGetSettingsWS(client *wsClient, msg *protocol.GetSettings
 }
 
 func (d *Daemon) registerSettingCommands(commands *commandRegistry) {
+	onApp(commands, protocol.CmdBusStatusGet, besideClient, servedInRecovery, d.handleBusStatusGet).quiet()
 	onApp(commands, protocol.CmdSetSetting, holdsClient, refusedInRecovery, d.handleSetSettingWS)
 	onApp(commands, protocol.CmdBusSetConsumerEnabled, holdsClient, servedInRecovery, d.handleBusSetConsumerEnabled)
 }

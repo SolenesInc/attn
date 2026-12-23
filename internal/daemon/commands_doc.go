@@ -494,174 +494,170 @@ func wireHost(host string) *string {
 	return protocol.Ptr(host)
 }
 
-func (d *Daemon) handleDocCollabGet(client *wsClient, msg *protocol.DocCollabGetMessage) {
-	profileID := client.selectedProfile()
+func (d *Daemon) handleDocCollabGet(call appCall, msg *protocol.DocCollabGetMessage) {
+	client, profileID := call.client, call.profile
 	rawHost := strings.TrimSpace(protocol.Deref(msg.Host))
 	rawPath := strings.TrimSpace(msg.Path)
-	trusted := client.isTrustedAppClient()
-	d.life.Go("handleDocCollabGet", func() {
-		fail := func(err error) {
-			d.sendToClient(client, protocol.DocCollabResultMessage{
-				Event:     protocol.EventDocCollabResult,
-				RequestID: msg.RequestID,
-				Ok:        false,
-				Path:      msg.Path,
-				Host:      wireHost(rawHost),
-				Error:     protocol.Ptr(err.Error()),
-			})
-		}
-		if (rawHost != "" || filepath.IsAbs(rawPath)) && !trusted {
-			fail(errors.New("document collab lookup requires the authenticated attn app client"))
-			return
-		}
-		backing, err := d.resolveDocBacking(profileID, rawHost, rawPath, "")
-		if err != nil {
-			fail(err)
-			return
-		}
-		if !trusted && !backing.IsNotebook() {
-			fail(errors.New("document collab lookup requires the authenticated attn app client"))
-			return
-		}
-		collab := livedoc.Collab{Active: false}
-		if active := d.activeDocCollab(backing); active != nil && active.ProfileID == profileID {
-			collab = *active
-		}
-		wire := recoded[protocol.LiveDocCollab](collab)
+	trusted := call.trusted
+	fail := func(err error) {
 		d.sendToClient(client, protocol.DocCollabResultMessage{
 			Event:     protocol.EventDocCollabResult,
 			RequestID: msg.RequestID,
-			Ok:        true,
-			Path:      backing.Path(),
-			Host:      wireHost(backing.Host()),
-			Collab:    &wire,
+			Ok:        false,
+			Path:      msg.Path,
+			Host:      wireHost(rawHost),
+			Error:     protocol.Ptr(err.Error()),
 		})
+	}
+	if (rawHost != "" || filepath.IsAbs(rawPath)) && !trusted {
+		fail(errors.New("document collab lookup requires the authenticated attn app client"))
+		return
+	}
+	backing, err := d.resolveDocBacking(profileID, rawHost, rawPath, "")
+	if err != nil {
+		fail(err)
+		return
+	}
+	if !trusted && !backing.IsNotebook() {
+		fail(errors.New("document collab lookup requires the authenticated attn app client"))
+		return
+	}
+	collab := livedoc.Collab{Active: false}
+	if active := d.activeDocCollab(backing); active != nil && active.ProfileID == profileID {
+		collab = *active
+	}
+	wire := recoded[protocol.LiveDocCollab](collab)
+	d.sendToClient(client, protocol.DocCollabResultMessage{
+		Event:     protocol.EventDocCollabResult,
+		RequestID: msg.RequestID,
+		Ok:        true,
+		Path:      backing.Path(),
+		Host:      wireHost(backing.Host()),
+		Collab:    &wire,
 	})
 }
 
-func (d *Daemon) handleDocCollabSet(client *wsClient, msg *protocol.DocCollabSetMessage) {
-	profileID := client.selectedProfile()
+func (d *Daemon) handleDocCollabSet(call appCall, msg *protocol.DocCollabSetMessage) {
+	client, profileID := call.client, call.profile
 	rawHost := protocol.Deref(msg.Host)
-	trusted := client.isTrustedAppClient()
-	d.life.Go("handleDocCollabSet", func() {
-		fail := func(err error) {
-			d.sendToClient(client, protocol.DocCollabResultMessage{
-				Event:     protocol.EventDocCollabResult,
-				RequestID: msg.RequestID,
-				Ok:        false,
-				Path:      msg.Path,
-				Host:      wireHost(rawHost),
-				Error:     protocol.Ptr(err.Error()),
-			})
-		}
-		if !trusted {
-			fail(errors.New("document collab requires the authenticated attn app client"))
-			return
-		}
-		backing, err := d.resolveDocBacking(profileID, rawHost, msg.Path, "")
-		if err != nil {
-			fail(err)
-			return
-		}
-		next := livedoc.Collab{Active: msg.Active}
-		if msg.Active {
-			policyStr := strings.TrimSpace(protocol.Deref(msg.Policy))
-			policy := d.agentEditPolicy()
-			if policyStr != "" {
-				parsed, parseErr := parseAgentEditPolicy(policyStr)
-				if parseErr != nil {
-					fail(parseErr)
-					return
-				}
-				policy = parsed
-			}
-			seen := map[protocol.SessionID]bool{}
-			authors := make([]livedoc.Author, 0, len(msg.Collaborators))
-			ps := d.profileStore(profileID)
-			for _, raw := range msg.Collaborators {
-				sid := protocol.TrimID(raw)
-				if sid == "" || seen[sid] {
-					continue
-				}
-				row := ps.GetSession(sid)
-				if row == nil {
-					fail(fmt.Errorf("session %s is not open in this profile", sid))
-					return
-				}
-				seen[sid] = true
-				authors = append(authors, d.sessionAuthor(sid))
-			}
-			if len(authors) == 0 {
-				fail(errors.New("invite at least one session to start collab"))
-				return
-			}
-			next.ProfileID = profileID
-			next.Policy = string(policy)
-			next.Collaborators = authors
-		}
-		openDoc := msg.Active
-		if !openDoc {
-			existsInStore, storeErr := d.store.HasLiveDoc(backing.Key())
-			if storeErr != nil {
-				fail(storeErr)
-				return
-			}
-			openDoc = existsInStore
-		}
-		var newlyInvited []protocol.SessionID
-		flushedHash, found, err := d.changeLiveDocBackingForAgent(backing, openDoc, !msg.Active, func(ld *liveDoc) error {
-			if ld.doc.Collab != nil && ld.doc.Collab.Active && ld.doc.Collab.ProfileID != profileID {
-				return errors.New("another profile is already collaborating on this document")
-			}
-			prev := map[string]bool{}
-			if ld.doc.Collab != nil && ld.doc.Collab.Active {
-				for _, a := range ld.doc.Collab.Collaborators {
-					prev[a.SessionID] = true
-				}
-			}
-			if next.Active {
-				for _, a := range next.Collaborators {
-					if !prev[a.SessionID] {
-						newlyInvited = append(newlyInvited, protocol.SessionID(a.SessionID))
-					}
-				}
-			}
-			copyCollab := next
-			return ld.sequence(liveDocEntry{Kind: liveDocCollab, Collab: &copyCollab}, liveDocDaemonClient)
-		})
-		if err != nil && !msg.Active && strings.HasSuffix(err.Error(), " does not exist") {
-			err = nil
-			found = false
-		}
-		if err != nil {
-			fail(err)
-			return
-		}
-		if !found && !msg.Active {
-			d.liveDocs.setCollab(backing, nil)
-		}
-		var hashPtr *string
-		if !msg.Active && found && flushedHash != "" {
-			hashPtr = protocol.Ptr(flushedHash)
-		}
-		wire := recoded[protocol.LiveDocCollab](next)
+	trusted := call.trusted
+	fail := func(err error) {
 		d.sendToClient(client, protocol.DocCollabResultMessage{
 			Event:     protocol.EventDocCollabResult,
 			RequestID: msg.RequestID,
-			Ok:        true,
-			Path:      backing.Path(),
-			Host:      wireHost(backing.Host()),
-			Collab:    &wire,
-			Hash:      hashPtr,
+			Ok:        false,
+			Path:      msg.Path,
+			Host:      wireHost(rawHost),
+			Error:     protocol.Ptr(err.Error()),
 		})
-		d.broadcastDocCollabChanged(profileID, backing, wire, hashPtr)
-		if len(newlyInvited) > 0 {
-			invite := d.formatCollabInvite(backing, next.Policy)
-			for _, sid := range newlyInvited {
-				d.placeDelivery(d.life.Context(), sid, sessionmonitor.ComposedInput("doc-collab-"+uuid.NewString(), invite))
+	}
+	if !trusted {
+		fail(errors.New("document collab requires the authenticated attn app client"))
+		return
+	}
+	backing, err := d.resolveDocBacking(profileID, rawHost, msg.Path, "")
+	if err != nil {
+		fail(err)
+		return
+	}
+	next := livedoc.Collab{Active: msg.Active}
+	if msg.Active {
+		policyStr := strings.TrimSpace(protocol.Deref(msg.Policy))
+		policy := d.agentEditPolicy()
+		if policyStr != "" {
+			parsed, parseErr := parseAgentEditPolicy(policyStr)
+			if parseErr != nil {
+				fail(parseErr)
+				return
+			}
+			policy = parsed
+		}
+		seen := map[protocol.SessionID]bool{}
+		authors := make([]livedoc.Author, 0, len(msg.Collaborators))
+		ps := d.profileStore(profileID)
+		for _, raw := range msg.Collaborators {
+			sid := protocol.TrimID(raw)
+			if sid == "" || seen[sid] {
+				continue
+			}
+			row := ps.GetSession(sid)
+			if row == nil {
+				fail(fmt.Errorf("session %s is not open in this profile", sid))
+				return
+			}
+			seen[sid] = true
+			authors = append(authors, d.sessionAuthor(sid))
+		}
+		if len(authors) == 0 {
+			fail(errors.New("invite at least one session to start collab"))
+			return
+		}
+		next.ProfileID = profileID
+		next.Policy = string(policy)
+		next.Collaborators = authors
+	}
+	openDoc := msg.Active
+	if !openDoc {
+		existsInStore, storeErr := d.store.HasLiveDoc(backing.Key())
+		if storeErr != nil {
+			fail(storeErr)
+			return
+		}
+		openDoc = existsInStore
+	}
+	var newlyInvited []protocol.SessionID
+	flushedHash, found, err := d.changeLiveDocBackingForAgent(backing, openDoc, !msg.Active, func(ld *liveDoc) error {
+		if ld.doc.Collab != nil && ld.doc.Collab.Active && ld.doc.Collab.ProfileID != profileID {
+			return errors.New("another profile is already collaborating on this document")
+		}
+		prev := map[string]bool{}
+		if ld.doc.Collab != nil && ld.doc.Collab.Active {
+			for _, a := range ld.doc.Collab.Collaborators {
+				prev[a.SessionID] = true
 			}
 		}
+		if next.Active {
+			for _, a := range next.Collaborators {
+				if !prev[a.SessionID] {
+					newlyInvited = append(newlyInvited, protocol.SessionID(a.SessionID))
+				}
+			}
+		}
+		copyCollab := next
+		return ld.sequence(liveDocEntry{Kind: liveDocCollab, Collab: &copyCollab}, liveDocDaemonClient)
 	})
+	if err != nil && !msg.Active && strings.HasSuffix(err.Error(), " does not exist") {
+		err = nil
+		found = false
+	}
+	if err != nil {
+		fail(err)
+		return
+	}
+	if !found && !msg.Active {
+		d.liveDocs.setCollab(backing, nil)
+	}
+	var hashPtr *string
+	if !msg.Active && found && flushedHash != "" {
+		hashPtr = protocol.Ptr(flushedHash)
+	}
+	wire := recoded[protocol.LiveDocCollab](next)
+	d.sendToClient(client, protocol.DocCollabResultMessage{
+		Event:     protocol.EventDocCollabResult,
+		RequestID: msg.RequestID,
+		Ok:        true,
+		Path:      backing.Path(),
+		Host:      wireHost(backing.Host()),
+		Collab:    &wire,
+		Hash:      hashPtr,
+	})
+	d.broadcastDocCollabChanged(profileID, backing, wire, hashPtr)
+	if len(newlyInvited) > 0 {
+		invite := d.formatCollabInvite(backing, next.Policy)
+		for _, sid := range newlyInvited {
+			d.placeDelivery(d.life.Context(), sid, sessionmonitor.ComposedInput("doc-collab-"+uuid.NewString(), invite))
+		}
+	}
 }
 
 func (d *Daemon) broadcastDocCollabChanged(profileID string, backing docBacking, collab protocol.LiveDocCollab, hash *string) {
@@ -712,192 +708,189 @@ func (ld *liveDoc) checkThreadClient(clientID, profileID string) error {
 	return nil
 }
 
-func (d *Daemon) handleDocThreadAct(client *wsClient, msg *protocol.DocThreadActMessage) {
-	profileID := client.selectedProfile()
-	trusted := client.isTrustedAppClient()
-	d.life.Go("handleDocThreadAct", func() {
-		reply := func(ok bool, threadID string, sequenced bool, delivered *int, errMsg string) {
-			out := protocol.DocThreadActResultMessage{
-				Event:     protocol.EventDocThreadActResult,
-				RequestID: msg.RequestID,
-				Ok:        ok,
-				Delivered: delivered,
-			}
-			if threadID != "" {
-				out.ThreadID = protocol.Ptr(threadID)
-			}
-			if sequenced {
-				out.Sequenced = protocol.Ptr(true)
-			}
-			if errMsg != "" {
-				out.Error = protocol.Ptr(errMsg)
-			}
-			d.sendToClient(client, out)
+func (d *Daemon) handleDocThreadAct(call appCall, msg *protocol.DocThreadActMessage) {
+	client, profileID, trusted := call.client, call.profile, call.trusted
+	reply := func(ok bool, threadID string, sequenced bool, delivered *int, errMsg string) {
+		out := protocol.DocThreadActResultMessage{
+			Event:     protocol.EventDocThreadActResult,
+			RequestID: msg.RequestID,
+			Ok:        ok,
+			Delivered: delivered,
 		}
-		if !trusted {
-			reply(false, "", false, nil, "document threads require the authenticated attn app client")
+		if threadID != "" {
+			out.ThreadID = protocol.Ptr(threadID)
+		}
+		if sequenced {
+			out.Sequenced = protocol.Ptr(true)
+		}
+		if errMsg != "" {
+			out.Error = protocol.Ptr(errMsg)
+		}
+		d.sendToClient(client, out)
+	}
+	if !trusted {
+		reply(false, "", false, nil, "document threads require the authenticated attn app client")
+		return
+	}
+	ld := d.acquireLiveDocMember(client, msg.Doc, msg.Client)
+	if ld == nil {
+		reply(false, "", false, nil, "this client has not opened the document")
+		return
+	}
+	defer d.releaseLiveDoc(ld, "")
+	sendNow := protocol.Deref(msg.SendNow)
+	switch msg.Act {
+	case "open":
+		text := strings.TrimSpace(protocol.Deref(msg.Text))
+		if text == "" {
+			reply(false, "", false, nil, "a comment needs text")
 			return
 		}
-		ld := d.acquireLiveDocMember(client, msg.Doc, msg.Client)
-		if ld == nil {
-			reply(false, "", false, nil, "this client has not opened the document")
-			return
+		kind := strings.ToLower(strings.TrimSpace(protocol.Deref(msg.Kind)))
+		if kind != livedoc.ThreadKindQuestion {
+			kind = livedoc.ThreadKindComment
 		}
-		defer d.releaseLiveDoc(ld, "")
-		sendNow := protocol.Deref(msg.SendNow)
-		switch msg.Act {
-		case "open":
-			text := strings.TrimSpace(protocol.Deref(msg.Text))
-			if text == "" {
-				reply(false, "", false, nil, "a comment needs text")
-				return
-			}
-			kind := strings.ToLower(strings.TrimSpace(protocol.Deref(msg.Kind)))
-			if kind != livedoc.ThreadKindQuestion {
-				kind = livedoc.ThreadKindComment
-			}
-			pending := true
-			if msg.Pending != nil && !sendNow {
-				pending = *msg.Pending
-			}
-			threadID := strings.TrimSpace(protocol.Deref(msg.ThreadID))
-			if threadID == "" {
-				threadID = "t-" + uuid.NewString()[:8]
-			}
-			openingID := uuid.NewString()
-			thread := livedoc.Thread{
-				ID:    threadID,
-				Start: protocol.Deref(msg.Start),
-				End:   protocol.Deref(msg.End),
-				Quote: protocol.Deref(msg.Quote),
-				Kind:  kind,
-				Messages: []livedoc.ThreadMessage{{
-					ID:        openingID,
-					Author:    livedoc.Author{Kind: livedoc.AuthorUser},
-					Text:      text,
-					CreatedAt: d.clock.Wall().UTC(),
-					Pending:   pending,
-				}},
-			}
-			var seqErr error
-			if !ld.call(func() {
-				if seqErr = ld.checkThreadClient(msg.Client, profileID); seqErr != nil {
-					return
-				}
-				if msg.Base != nil && thread.Quote != "" {
-					var splices []livedoc.Splice
-					for _, e := range ld.history {
-						if e.Rev > *msg.Base && e.Op != nil {
-							splices = append(splices, e.Op.Splices...)
-						}
-					}
-					if len(splices) > 0 {
-						thread = thread.Through(ld.doc.Text, splices)
-					}
-				}
-				thread = thread.FitAnchor(ld.doc.Text)
-				seqErr = ld.sequence(liveDocEntry{Kind: liveDocThreadOpen, Thread: &thread}, msg.Client)
-			}) {
-				reply(false, "", false, nil, "the document closed")
-				return
-			}
-			if seqErr != nil {
-				reply(false, "", false, nil, seqErr.Error())
-				return
-			}
-			if !sendNow {
-				reply(true, threadID, true, nil, "")
-				return
-			}
-			delivered, warning, pubErr := d.publishDocThreads(ld, msg.Client, profileID, []string{threadID}, []string{openingID})
-			if pubErr != nil {
-				reply(false, threadID, true, nil, pubErr.Error())
-				return
-			}
-			reply(true, threadID, true, protocol.Ptr(delivered), warning)
-		case "reply":
-			threadID := strings.TrimSpace(protocol.Deref(msg.ThreadID))
-			text := strings.TrimSpace(protocol.Deref(msg.Text))
-			if threadID == "" || text == "" {
-				reply(false, "", false, nil, "a reply needs a thread id and text")
-				return
-			}
-			pending := true
-			if msg.Pending != nil && !sendNow {
-				pending = *msg.Pending
-			}
-			entryMsg := livedoc.ThreadMessage{
-				ID:        uuid.NewString(),
+		pending := true
+		if msg.Pending != nil && !sendNow {
+			pending = *msg.Pending
+		}
+		threadID := strings.TrimSpace(protocol.Deref(msg.ThreadID))
+		if threadID == "" {
+			threadID = "t-" + uuid.NewString()[:8]
+		}
+		openingID := uuid.NewString()
+		thread := livedoc.Thread{
+			ID:    threadID,
+			Start: protocol.Deref(msg.Start),
+			End:   protocol.Deref(msg.End),
+			Quote: protocol.Deref(msg.Quote),
+			Kind:  kind,
+			Messages: []livedoc.ThreadMessage{{
+				ID:        openingID,
 				Author:    livedoc.Author{Kind: livedoc.AuthorUser},
 				Text:      text,
 				CreatedAt: d.clock.Wall().UTC(),
 				Pending:   pending,
-			}
-			var seqErr error
-			if !ld.call(func() {
-				if seqErr = ld.checkThreadClient(msg.Client, profileID); seqErr != nil {
-					return
-				}
-				seqErr = ld.sequence(liveDocEntry{
-					Kind:     liveDocThreadReply,
-					ThreadID: threadID,
-					Message:  &entryMsg,
-				}, msg.Client)
-			}) {
-				reply(false, "", false, nil, "the document closed")
-				return
-			}
-			if seqErr != nil {
-				reply(false, "", false, nil, seqErr.Error())
-				return
-			}
-			if !sendNow {
-				reply(true, threadID, true, nil, "")
-				return
-			}
-			delivered, warning, pubErr := d.publishDocThreads(ld, msg.Client, profileID, []string{threadID}, []string{entryMsg.ID})
-			if pubErr != nil {
-				reply(false, threadID, true, nil, pubErr.Error())
-				return
-			}
-			reply(true, threadID, true, protocol.Ptr(delivered), warning)
-		case "resolve":
-			threadID := strings.TrimSpace(protocol.Deref(msg.ThreadID))
-			if threadID == "" {
-				reply(false, "", false, nil, "thread id is required")
-				return
-			}
-			resolved := protocol.Deref(msg.Resolved)
-			var seqErr error
-			if !ld.call(func() {
-				if seqErr = ld.checkThreadClient(msg.Client, profileID); seqErr != nil {
-					return
-				}
-				seqErr = ld.sequence(liveDocEntry{
-					Kind:     liveDocThreadResolve,
-					ThreadID: threadID,
-					Resolved: &resolved,
-				}, msg.Client)
-			}) {
-				reply(false, "", false, nil, "the document closed")
-				return
-			}
-			if seqErr != nil {
-				reply(false, "", false, nil, seqErr.Error())
-				return
-			}
-			reply(true, threadID, true, nil, "")
-		case "publish":
-			delivered, warning, pubErr := d.publishDocThreads(ld, msg.Client, profileID, msg.ThreadIds, nil)
-			if pubErr != nil {
-				reply(false, "", false, nil, pubErr.Error())
-				return
-			}
-			reply(true, "", true, protocol.Ptr(delivered), warning)
-		default:
-			reply(false, "", false, nil, fmt.Sprintf("%q is not a document thread action", msg.Act))
+			}},
 		}
-	})
+		var seqErr error
+		if !ld.call(func() {
+			if seqErr = ld.checkThreadClient(msg.Client, profileID); seqErr != nil {
+				return
+			}
+			if msg.Base != nil && thread.Quote != "" {
+				var splices []livedoc.Splice
+				for _, e := range ld.history {
+					if e.Rev > *msg.Base && e.Op != nil {
+						splices = append(splices, e.Op.Splices...)
+					}
+				}
+				if len(splices) > 0 {
+					thread = thread.Through(ld.doc.Text, splices)
+				}
+			}
+			thread = thread.FitAnchor(ld.doc.Text)
+			seqErr = ld.sequence(liveDocEntry{Kind: liveDocThreadOpen, Thread: &thread}, msg.Client)
+		}) {
+			reply(false, "", false, nil, "the document closed")
+			return
+		}
+		if seqErr != nil {
+			reply(false, "", false, nil, seqErr.Error())
+			return
+		}
+		if !sendNow {
+			reply(true, threadID, true, nil, "")
+			return
+		}
+		delivered, warning, pubErr := d.publishDocThreads(ld, msg.Client, profileID, []string{threadID}, []string{openingID})
+		if pubErr != nil {
+			reply(false, threadID, true, nil, pubErr.Error())
+			return
+		}
+		reply(true, threadID, true, protocol.Ptr(delivered), warning)
+	case "reply":
+		threadID := strings.TrimSpace(protocol.Deref(msg.ThreadID))
+		text := strings.TrimSpace(protocol.Deref(msg.Text))
+		if threadID == "" || text == "" {
+			reply(false, "", false, nil, "a reply needs a thread id and text")
+			return
+		}
+		pending := true
+		if msg.Pending != nil && !sendNow {
+			pending = *msg.Pending
+		}
+		entryMsg := livedoc.ThreadMessage{
+			ID:        uuid.NewString(),
+			Author:    livedoc.Author{Kind: livedoc.AuthorUser},
+			Text:      text,
+			CreatedAt: d.clock.Wall().UTC(),
+			Pending:   pending,
+		}
+		var seqErr error
+		if !ld.call(func() {
+			if seqErr = ld.checkThreadClient(msg.Client, profileID); seqErr != nil {
+				return
+			}
+			seqErr = ld.sequence(liveDocEntry{
+				Kind:     liveDocThreadReply,
+				ThreadID: threadID,
+				Message:  &entryMsg,
+			}, msg.Client)
+		}) {
+			reply(false, "", false, nil, "the document closed")
+			return
+		}
+		if seqErr != nil {
+			reply(false, "", false, nil, seqErr.Error())
+			return
+		}
+		if !sendNow {
+			reply(true, threadID, true, nil, "")
+			return
+		}
+		delivered, warning, pubErr := d.publishDocThreads(ld, msg.Client, profileID, []string{threadID}, []string{entryMsg.ID})
+		if pubErr != nil {
+			reply(false, threadID, true, nil, pubErr.Error())
+			return
+		}
+		reply(true, threadID, true, protocol.Ptr(delivered), warning)
+	case "resolve":
+		threadID := strings.TrimSpace(protocol.Deref(msg.ThreadID))
+		if threadID == "" {
+			reply(false, "", false, nil, "thread id is required")
+			return
+		}
+		resolved := protocol.Deref(msg.Resolved)
+		var seqErr error
+		if !ld.call(func() {
+			if seqErr = ld.checkThreadClient(msg.Client, profileID); seqErr != nil {
+				return
+			}
+			seqErr = ld.sequence(liveDocEntry{
+				Kind:     liveDocThreadResolve,
+				ThreadID: threadID,
+				Resolved: &resolved,
+			}, msg.Client)
+		}) {
+			reply(false, "", false, nil, "the document closed")
+			return
+		}
+		if seqErr != nil {
+			reply(false, "", false, nil, seqErr.Error())
+			return
+		}
+		reply(true, threadID, true, nil, "")
+	case "publish":
+		delivered, warning, pubErr := d.publishDocThreads(ld, msg.Client, profileID, msg.ThreadIds, nil)
+		if pubErr != nil {
+			reply(false, "", false, nil, pubErr.Error())
+			return
+		}
+		reply(true, "", true, protocol.Ptr(delivered), warning)
+	default:
+		reply(false, "", false, nil, fmt.Sprintf("%q is not a document thread action", msg.Act))
+	}
 }
 
 func (d *Daemon) publishDocThreads(ld *liveDoc, clientID, profileID string, filterThreadIDs, filterMessageIDs []string) (int, string, error) {
