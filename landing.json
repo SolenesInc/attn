@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "874eb6fe50c1e5d4c41d82a09e6aa69bb94f5ea1",
+  "head": "bf60f0ed20fd44fb95faad285d15d7308525f582",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 37.981,
+    "ranOn": "bf60f0ed20fd44fb95faad285d15d7308525f582"
+  },
+  "noMediaReason": "a refusal in the daemon, with no visible change to a screen",
+  "recordings": []
+}
