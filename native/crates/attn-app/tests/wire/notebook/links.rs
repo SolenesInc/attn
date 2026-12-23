@@ -175,3 +175,29 @@ fn a_picture_linked_from_the_fullscreen_notebook_opens_over_it_and_closing_it_re
     world.advance(Duration::from_secs(1));
     assert!(world.runtime_is_at_rest());
 }
+
+#[test]
+fn a_command_press_on_a_link_to_a_line_of_code_in_the_notebook_puts_the_caret_on_that_line() {
+    let code: String = (1..=60).map(|i| format!("// line {i}\n")).collect();
+    let disk = Disk::with(&[("knowledge/start.md", "# Start\n\n[code](main.go#L42)\n")]);
+    for params in [
+        r#"{"path":"knowledge/start.md"}"#,
+        r#"{"root":"/work/a","path":"knowledge/start.md"}"#,
+    ] {
+        disk.put("knowledge/main.go", &code);
+        let mut world = start_with(&disk, Some(row(vec![pane("a"), editor_tile("n", params)])));
+
+        press_line(&mut world, 2, command());
+        assert_eq!(title(&world).as_deref(), Some("main.go"), "{params}");
+        world.gesture(|app| app.type_text("here "));
+        world.advance(Duration::from_secs(2));
+        let saved = disk.get("knowledge/main.go").expect("the file is there");
+        assert_eq!(
+            saved.lines().position(|line| line.starts_with("here ")),
+            Some(41),
+            "{params}: what is typed lands at the start of line 42:\n{saved}"
+        );
+        world.advance(Duration::from_secs(3));
+        assert!(world.runtime_is_at_rest(), "{params}");
+    }
+}

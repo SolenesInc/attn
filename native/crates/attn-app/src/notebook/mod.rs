@@ -1865,7 +1865,7 @@ pub(crate) fn follow_link(state: &mut State, key: &str, href: &str, tx: &mut Tx)
         links::NoteLink::Note { path: target, .. }
             if *target != path && !is_a_note(state, target) =>
         {
-            root.map(|root| model::join_posix(&root, target))
+            root.as_deref().map(|root| model::join_posix(root, target))
         }
         links::NoteLink::External(url) => crate::markdown::links::file_url(url),
         _ => None,
@@ -1881,6 +1881,13 @@ pub(crate) fn follow_link(state: &mut State, key: &str, href: &str, tx: &mut Tx)
     }
     match link {
         links::NoteLink::Note { path: target, .. } if target != path => {
+            if !crate::markdown::links::is_markdown(&target)
+                && let Some(line) = crate::markdown::links::line_of(href)
+            {
+                let folder = root.filter(|_| !on_notebook);
+                let at = folder.map_or(target.clone(), |root| model::join_posix(&root, &target));
+                land_caret(state, (None, at), line.max(1) as usize);
+            }
             io::open(state, &id, target, tx);
         }
         links::NoteLink::Note {
