@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: land_test.sh Linux clippy verdict race",
+  "at": "2026-12-23T15:01:32.538Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/51354684975",
+  "repairs": "1c6d4647a1"
+}
