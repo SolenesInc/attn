@@ -194,6 +194,7 @@ const (
 	AskTerminalsSettling           = "ask-terminals-settling"
 	AskTerminalsSettled            = "ask-terminals-settled"
 	ForwardSocketCreated           = "forward-socket-created"
+	ArrangementProjection          = "arrangement-projection"
 	ProfileActionRan               = "profile-action-ran"
 	DatabaseBackupStarting         = "database-backup-starting"
 	DatabaseBackupCopied           = "database-backup-copied"

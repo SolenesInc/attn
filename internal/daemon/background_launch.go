@@ -18,7 +18,7 @@ func (d *Daemon) showCrewStart(result *protocol.CrewStartResult, client *wsClien
 	}
 	changed := client.selectedProfile() != profile.ID
 	d.selectProfile(client, profile.ID)
-	d.sendArrangement(client, requestID, nil)
+	d.sendArrangement(client, requestID)
 	if changed {
 		d.sendProfileSnapshots(client)
 	}

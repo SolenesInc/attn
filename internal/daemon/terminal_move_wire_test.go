@@ -68,9 +68,6 @@ func TestTerminalMovePreservesPlacementAndDelegationAuthority(t *testing.T) {
 		t.Errorf("by digit, the move reports %+v; want from %s to Ops %s", moved, home, ops.ID)
 	}
 	event, desktops := arrangement("a session moving itself onto an empty desktop", func(d map[string]protocol.Desktop) bool { return holding(d[ops.ID], string(s.ID)) })
-	if event.MovedLeaves == nil {
-		event = testworld.Await(app, protocol.EventProfileArrangementChanged, func(e protocol.ProfileArrangementChangedMessage) bool { return e.MovedLeaves != nil })
-	}
 	if desktops[ops.ID].ActivePaneID != moved.PaneID {
 		t.Errorf("the empty desktop's active pane is %q; want its first pane %s", desktops[ops.ID].ActivePaneID, moved.PaneID)
 	}

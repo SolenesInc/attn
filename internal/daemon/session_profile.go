@@ -161,7 +161,7 @@ func (d *Daemon) placeAnnouncing(session *protocol.Session, placement *launchPla
 		d.publishArrangementChanged(arranged)
 	}
 	if requester != nil && placed.paneID != "" {
-		d.sendArrangement(requester, string(session.ID), nil)
+		d.sendArrangement(requester, string(session.ID))
 	}
 	return placed
 }

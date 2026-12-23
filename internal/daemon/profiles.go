@@ -24,7 +24,6 @@ type profileActionOutcome struct {
 	desktops        []profiles.Desktop
 	paneID          string
 	closedSessionID protocol.SessionID
-	moved           []protocol.LeafMoved
 	arranges        bool
 	publish         func()
 	finish          func() (profileActionOutcome, error)
@@ -236,37 +235,37 @@ func (d *Daemon) sendInitialArrangement(client *wsClient, event *protocol.Initia
 	}
 	if d.sendOutbound(client, outboundMessage{kind: messageKindText, payload: data}) {
 		client.shownTiles = shown
-		client.arrangementSeq = seq
+		client.arrangementCursor = seq
 		client.gardenHeld = &garden.held
 	}
 	stages.finish("enqueue_initial_state")
 }
 
-func (d *Daemon) fillInitialProfileState(client *wsClient, event *protocol.InitialStateMessage) ([]desktopMarkdownTile, int64) {
+func (d *Daemon) fillInitialProfileState(client *wsClient, event *protocol.InitialStateMessage) ([]desktopMarkdownTile, store.ArrangementCursor) {
 	live, err := d.liveProtocolProfiles()
 	if err != nil {
 		var profileErr *profiles.Error
 		if !errors.As(err, &profileErr) || profileErr.Code != profiles.CodeUnavailable {
 			d.logf("initial state: listing profiles: %v", err)
 		}
-		return nil, 0
+		return nil, store.ArrangementCursor{}
 	}
 	event.Profiles = live
 	selected := client.selectedProfile()
 	if selected == "" {
-		return nil, 0
+		return nil, store.ArrangementCursor{}
 	}
 	profile, desktops, seq, err := d.profileStore(selected).ArrangementSeq()
 	if err != nil {
 		d.logf("initial state: reading the arrangement of profile %s: %v, so the client starts on no profile", selected, err)
 		d.selectProfile(client, "")
-		return nil, 0
+		return nil, store.ArrangementCursor{}
 	}
 	wire, err := d.protocolDesktops(desktops)
 	if err != nil {
 		d.logf("initial state: encoding the arrangement of profile %s: %v, so the client starts on no profile", selected, err)
 		d.selectProfile(client, "")
-		return nil, 0
+		return nil, store.ArrangementCursor{}
 	}
 	event.SelectedProfileID = protocol.Ptr(selected)
 	event.Desktops = wire
@@ -317,7 +316,7 @@ func (d *Daemon) runProfileAction(client *wsClient, action, requestID string, ru
 		}
 		result.Success = true
 		if outcome.arranges {
-			d.sendArrangement(client, requestID, outcome.moved)
+			d.sendArrangement(client, requestID)
 		}
 		if previousProfile != client.selectedProfile() {
 			d.sendProfileSnapshots(client)
@@ -358,33 +357,22 @@ func (d *Daemon) releaseArrangements(client *wsClient) {
 	}
 	client.arrangementMu.Unlock()
 	if missed {
-		d.sendArrangement(client, "", nil)
+		d.sendArrangement(client, "")
 	}
 }
 
-func (d *Daemon) sendArrangement(client *wsClient, requestID string, moved []protocol.LeafMoved) {
+func (d *Daemon) sendArrangement(client *wsClient, requestID string) {
 	profileID := client.selectedProfile()
 	if profileID == "" {
 		return
 	}
-	message, data, delivery, ok := d.arrangementMessage(profileID, moved)
-	if !ok {
+	delivery := d.arrangementMessage(profileID)
+	if delivery == nil {
 		return
-	}
-	if requestID != "" {
-		message.RequestID = protocol.Ptr(requestID)
-		var err error
-		if data, err = json.Marshal(message); err != nil {
-			d.logf("arrangement answer: encoding profile %s: %v", profileID, err)
-			return
-		}
 	}
 	client.arrangementMu.Lock()
-	defer client.arrangementMu.Unlock()
-	if delivery.seq <= client.arrangementSeq || (requestID == "" && delivery.print == client.arrangementPrint) {
-		return
-	}
-	outcome := d.wsHub.deliverArrangementLocked(client, outboundMessage{kind: messageKindText, payload: data}, delivery)
+	outcome := d.wsHub.deliverArrangementLocked(client, delivery, requestID)
+	client.arrangementMu.Unlock()
 	if outcome.evicted {
 		d.wsHub.forget(client)
 	}
@@ -393,34 +381,33 @@ func (d *Daemon) sendArrangement(client *wsClient, requestID string, moved []pro
 	}
 }
 
-func (d *Daemon) arrangementMessage(profileID string, moved []protocol.LeafMoved) (protocol.ProfileArrangementChangedMessage, []byte, *arrangementDelivery, bool) {
+func (d *Daemon) arrangementMessage(profileID string) *arrangementDelivery {
 	profile, desktops, seq, err := d.store.ProfileArrangementSeq(profileID)
 	if err != nil {
 		d.logf("arrangement: reading profile %s: %v", profileID, err)
-		return protocol.ProfileArrangementChangedMessage{}, nil, nil, false
+		return nil
 	}
 	wire, err := d.protocolDesktops(desktops)
 	if err != nil {
 		d.logf("arrangement: encoding profile %s: %v", profileID, err)
-		return protocol.ProfileArrangementChangedMessage{}, nil, nil, false
+		return nil
 	}
 	message := protocol.ProfileArrangementChangedMessage{
-		Event:       protocol.EventProfileArrangementChanged,
-		Profile:     protocolProfile(profile),
-		Desktops:    wire,
-		MovedLeaves: moved,
+		Event:    protocol.EventProfileArrangementChanged,
+		Profile:  protocolProfile(profile),
+		Desktops: wire,
 	}
 	data, err := json.Marshal(message)
 	if err != nil {
 		d.logf("arrangement: encoding profile %s: %v", profileID, err)
-		return protocol.ProfileArrangementChangedMessage{}, nil, nil, false
+		return nil
 	}
 	print, err := arrangementPrint(message)
 	if err != nil {
 		d.logf("arrangement: encoding profile %s: %v", profileID, err)
-		return protocol.ProfileArrangementChangedMessage{}, nil, nil, false
+		return nil
 	}
-	return message, data, &arrangementDelivery{shown: d.markdownTilesOnCurrentDesktop(profile, desktops), seq: seq, print: print}, true
+	return &arrangementDelivery{message: message, data: data, shown: d.markdownTilesOnCurrentDesktop(profile, desktops), cursor: seq, print: print}
 }
 
 func arrangementPrint(message protocol.ProfileArrangementChangedMessage) ([sha256.Size]byte, error) {
@@ -548,7 +535,7 @@ func (d *Daemon) handleProfileDelete(client *wsClient, msg *protocol.ProfileDele
 			if scoped.selectedProfile() == deleted.ID {
 				d.selectProfile(scoped, remaining.ID)
 				if scoped != client {
-					d.sendArrangement(scoped, "", nil)
+					d.sendArrangement(scoped, "")
 					d.sendProfileSnapshots(scoped)
 				}
 			}
@@ -914,22 +901,13 @@ func (d *Daemon) handleDesktopMoveLeaf(client *wsClient, msg *protocol.DesktopMo
 		if move.Target.ID != move.Source.ID {
 			changed = append(changed, move.Target)
 		}
-		moved := leavesMoved(move)
 		if err == nil {
-			d.surfaceTilesMoved(moved)
+			d.surfaceTilesMoved(move.Moved)
 		}
-		return profileActionOutcome{desktops: changed, paneID: move.FinalLeafID, moved: moved, arranges: true, publish: func() {
-			d.publishArrangement(move.Source.ProfileID, moved)
+		return profileActionOutcome{desktops: changed, paneID: move.FinalLeafID, arranges: true, publish: func() {
+			d.publishArrangement(move.Source.ProfileID, move.Moved)
 		}}, err
 	})
-}
-
-func leavesMoved(move store.LeafMove) []protocol.LeafMoved {
-	var moved []protocol.LeafMoved
-	for _, leaf := range move.Moved {
-		moved = append(moved, protocol.LeafMoved{FromDesktopID: move.Source.ID, FromLeafID: leaf.From, ToDesktopID: move.Target.ID, ToLeafID: leaf.To})
-	}
-	return moved
 }
 
 func layoutDockEdge(edge protocol.LayoutDockEdge) (layouttree.Direction, bool) {
@@ -1098,15 +1076,12 @@ func (d *Daemon) projectProfileArrangementChanged(ev bus.Event) {
 	}) {
 		return
 	}
-	var moved []protocol.LeafMoved
-	if err := ev.Decode(&moved); err != nil {
-		d.logf("arrangement projection: decoding the moved leaves of profile %s: %v", ev.Subject, err)
-	}
-	_, data, delivery, ok := d.arrangementMessage(ev.Subject, moved)
-	if !ok {
+	pausepoint.At(pausepoint.ArrangementProjection)
+	delivery := d.arrangementMessage(ev.Subject)
+	if delivery == nil {
 		return
 	}
-	if d.wsHub.SendArrangementToMatchingClients(data, func(client *wsClient) bool {
+	if d.wsHub.SendArrangementToMatchingClients(func(client *wsClient) bool {
 		return client.selectedProfile() == ev.Subject
 	}, delivery) {
 		d.nudgeDesktopTileContent()

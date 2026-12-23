@@ -9,6 +9,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
 )
@@ -430,16 +431,39 @@ func TestAMoveTellsClientsWhereTheLeafWentEvenWhenItIsRenamed(t *testing.T) {
 
 		move := func(leafID string) (string, protocol.LeafMoved) {
 			t.Helper()
-			counter := countArrangements(w, watcher)
+			counter := countArrangements(w, app, watcher)
+			var earlier *testworld.Pause
+			if leafID == "tile-notes" {
+				earlier = w.PauseAt(pausepoint.ArrangementProjection)
+				createDesktop(w.AppOn(profileID), profileID)
+				earlier.Await()
+			}
 			id := uuid.NewString()
 			moved := mustProfileRequest(app, protocol.DesktopMoveLeafMessage{
 				Cmd: protocol.CmdDesktopMoveLeaf, RequestID: id, SourceDesktopID: source.ID, TargetDesktopID: protocol.Ptr(target.ID), LeafID: leafID,
 				Edge: protocol.Ptr(protocol.LayoutDockEdgeRight),
 			}, id)
+			if earlier != nil {
+				earlier.Release()
+			}
 			change := testworld.Await(watcher, protocol.EventProfileArrangementChanged, func(e protocol.ProfileArrangementChangedMessage) bool {
-				return len(e.MovedLeaves) == 1 && e.MovedLeaves[0].FromLeafID == leafID
+				for _, desktop := range e.Desktops {
+					if desktop.ID == target.ID && slices.Contains(desktopTree(t, desktop).leafIDs(), protocol.Deref(moved.PaneID)) {
+						return true
+					}
+				}
+				return false
 			})
-			counter.want(t, "moving "+leafID, 1)
+			if len(change.MovedLeaves) != 1 || change.MovedLeaves[0].FromLeafID != leafID {
+				t.Fatalf("first arrangement showing %s at the destination carries moved_leaves %+v", leafID, change.MovedLeaves)
+			}
+			answer := testworld.Await(app, protocol.EventProfileArrangementChanged, func(e protocol.ProfileArrangementChangedMessage) bool {
+				return protocol.Deref(e.RequestID) == id
+			})
+			if !slices.Equal(answer.MovedLeaves, change.MovedLeaves) {
+				t.Fatalf("requester received moves %+v, watcher received %+v", answer.MovedLeaves, change.MovedLeaves)
+			}
+			counter.want(t, "moving "+leafID, 1, 1)
 			return protocol.Deref(moved.PaneID), change.MovedLeaves[0]
 		}
 

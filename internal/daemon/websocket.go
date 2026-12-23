@@ -23,6 +23,7 @@ import (
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/ptybackend"
 	"github.com/victorarias/attn/internal/stepclock"
+	"github.com/victorarias/attn/internal/store"
 	"github.com/victorarias/attn/internal/who"
 )
 
@@ -71,7 +72,7 @@ type wsClient struct {
 	arrangementsHeld   int
 	arrangementsMissed bool
 	arrangementPrint   [sha256.Size]byte
-	arrangementSeq     int64
+	arrangementCursor  store.ArrangementCursor
 
 	gardenMu   sync.Mutex
 	gardenHeld *gardenHeld
@@ -497,7 +498,7 @@ func (h *wsHub) PublishPerScope(scope func(*wsClient) string, build func(scope s
 	})
 }
 
-func (h *wsHub) SendArrangementToMatchingClients(data []byte, match func(*wsClient) bool, delivery *arrangementDelivery) (shownChanged bool) {
+func (h *wsHub) SendArrangementToMatchingClients(match func(*wsClient) bool, delivery *arrangementDelivery) (shownChanged bool) {
 	var targets []*wsClient
 	h.ForEachClient(func(client *wsClient) {
 		if match(client) {
@@ -505,7 +506,7 @@ func (h *wsHub) SendArrangementToMatchingClients(data []byte, match func(*wsClie
 		}
 	})
 	for _, client := range targets {
-		outcome := h.deliverArrangement(client, outboundMessage{kind: messageKindText, payload: data}, delivery)
+		outcome := h.deliverArrangement(client, delivery)
 		if outcome.evicted {
 			h.forget(client)
 		}

@@ -52,7 +52,7 @@ func (d *Daemon) moveTerminalToDesktop(target *selectedTerminal, ref string) (*p
 		result.Unchanged = protocol.Ptr(true)
 	default:
 		result.FromDesktopID = protocol.Ptr(moved.Move.Source.ID)
-		d.publishArrangement(profile.ID, leavesMoved(moved.Move))
+		d.publishArrangement(profile.ID, moved.Move.Moved)
 	}
 	return result, nil
 }

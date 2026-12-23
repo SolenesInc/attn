@@ -3,6 +3,7 @@ package daemon
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -90,9 +91,11 @@ func (d *Daemon) markdownTilesOnCurrentDesktop(profile profiles.Profile, desktop
 }
 
 type arrangementDelivery struct {
-	shown []desktopMarkdownTile
-	seq   int64
-	print [sha256.Size]byte
+	shown   []desktopMarkdownTile
+	cursor  store.ArrangementCursor
+	message protocol.ProfileArrangementChangedMessage
+	data    []byte
+	print   [sha256.Size]byte
 }
 
 type arrangementDelivered struct {
@@ -100,31 +103,43 @@ type arrangementDelivered struct {
 	shownChanged bool
 }
 
-func (h *wsHub) deliverArrangement(client *wsClient, message outboundMessage, delivery *arrangementDelivery) arrangementDelivered {
+func (h *wsHub) deliverArrangement(client *wsClient, delivery *arrangementDelivery) arrangementDelivered {
 	client.arrangementMu.Lock()
 	defer client.arrangementMu.Unlock()
 	if client.arrangementsHeld > 0 {
 		client.arrangementsMissed = true
 		return arrangementDelivered{}
 	}
-	if delivery.seq <= client.arrangementSeq {
-		return arrangementDelivered{}
-	}
-	if delivery.print == client.arrangementPrint {
-		client.arrangementSeq = delivery.seq
-		return arrangementDelivered{}
-	}
-	return h.deliverArrangementLocked(client, message, delivery)
+	return h.deliverArrangementLocked(client, delivery, "")
 }
 
-func (h *wsHub) deliverArrangementLocked(client *wsClient, message outboundMessage, delivery *arrangementDelivery) arrangementDelivered {
-	queued, evicted := h.deliver(client, message)
+func (h *wsHub) deliverArrangementLocked(client *wsClient, delivery *arrangementDelivery, requestID string) arrangementDelivered {
+	message := delivery.message
+	if delivery.cursor.Seq <= client.arrangementCursor.Seq || client.selectedProfile() != message.Profile.ID {
+		return arrangementDelivered{}
+	}
+	message.MovedLeaves = delivery.cursor.MovesSince(client.arrangementCursor)
+	if requestID != "" {
+		message.RequestID = protocol.Ptr(requestID)
+	} else if len(message.MovedLeaves) == 0 && delivery.print == client.arrangementPrint {
+		client.arrangementCursor = delivery.cursor
+		return arrangementDelivered{}
+	}
+	data := delivery.data
+	if requestID != "" || len(message.MovedLeaves) > 0 {
+		var err error
+		if data, err = json.Marshal(message); err != nil {
+			h.logf("arrangement: encoding profile %s: %v", message.Profile.ID, err)
+			return arrangementDelivered{}
+		}
+	}
+	queued, evicted := h.deliver(client, outboundMessage{kind: messageKindText, payload: data})
 	outcome := arrangementDelivered{evicted: evicted}
 	if queued {
 		outcome.shownChanged = !slices.Equal(client.shownTiles, delivery.shown)
 		client.shownTiles = delivery.shown
 		client.arrangementPrint = delivery.print
-		client.arrangementSeq = delivery.seq
+		client.arrangementCursor = delivery.cursor
 	}
 	return outcome
 }

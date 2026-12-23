@@ -347,9 +347,9 @@ func (p ProfileStore) Arrangement() (profiles.Profile, []profiles.Desktop, error
 	return p.store.ProfileArrangement(p.profileID)
 }
 
-func (p ProfileStore) ArrangementSeq() (profiles.Profile, []profiles.Desktop, int64, error) {
+func (p ProfileStore) ArrangementSeq() (profiles.Profile, []profiles.Desktop, ArrangementCursor, error) {
 	if !p.valid() {
-		return profiles.Profile{}, nil, 0, ErrProfileRequired
+		return profiles.Profile{}, nil, ArrangementCursor{}, ErrProfileRequired
 	}
 	return p.store.ProfileArrangementSeq(p.profileID)
 }

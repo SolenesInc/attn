@@ -49,6 +49,7 @@ type Store struct {
 	costMu                 sync.Mutex
 	liveCosts              map[protocol.SessionID]*sessionCostEntry
 	profilesSeq            int64
+	profileMoves           map[string]*moveBatch
 	emptyDesktop           func(emptiedAt time.Time)
 	homeListed             atomic.Bool
 	terminalBindings       func([]TerminalBinding)

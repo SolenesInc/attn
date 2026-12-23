@@ -479,7 +479,7 @@ func (d *Daemon) handleOpenMarkdownWS(client *wsClient, msg *protocol.OpenMarkdo
 	result.DesktopID = protocol.Ptr(desktopID)
 	result.TileID = protocol.Ptr(tileID)
 	d.logf("open_markdown(ws): %s as %s on desktop %s", result.Path, tileID, desktopID)
-	d.sendArrangement(client, protocol.Deref(result.RequestID), nil)
+	d.sendArrangement(client, protocol.Deref(result.RequestID))
 	d.sendToClient(client, result)
 }
 
@@ -502,7 +502,7 @@ func (d *Daemon) handleOpenSeedWS(client *wsClient, msg *protocol.OpenSeedMessag
 	result.DesktopID = protocol.Ptr(desktopID)
 	result.TileID = protocol.Ptr(tileID)
 	d.logf("open_seed(ws): %s as %s on desktop %s", result.SeedID, tileID, desktopID)
-	d.sendArrangement(client, protocol.Deref(msg.RequestID), nil)
+	d.sendArrangement(client, protocol.Deref(msg.RequestID))
 	d.sendToClient(client, result)
 }
 
