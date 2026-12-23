@@ -223,35 +223,6 @@ var CommandMeta = map[string]CommandMetadata{
 	protocol.CmdPtyResize:                  commandMetadata(true, true),
 	protocol.CmdKillSession:                commandMetadata(true, true),
 	protocol.CmdReloadSession:              commandMetadata(true, true),
-	protocol.CmdProfileCreate:              commandMetadata(false, true),
-	protocol.CmdProfileRename:              commandMetadata(false, true),
-	protocol.CmdProfileDelete:              commandMetadata(false, true),
-	protocol.CmdProfileSelect:              commandMetadata(false, true),
-	protocol.CmdLaunchDesktopGet:           commandMetadata(false, false),
-	protocol.CmdLaunchDesktopSet:           commandMetadata(false, true),
-	protocol.CmdDesktopCreate:              commandMetadata(false, true),
-	protocol.CmdDesktopClose:               commandMetadata(false, true),
-	protocol.CmdDesktopRename:              commandMetadata(false, true),
-	protocol.CmdDesktopReorder:             commandMetadata(false, true),
-	protocol.CmdDesktopSetOrder:            commandMetadata(false, true),
-	protocol.CmdDesktopSetCurrent:          commandMetadata(false, true),
-	protocol.CmdDesktopSetActivePane:       commandMetadata(false, true),
-	protocol.CmdDesktopShowSession:         commandMetadata(false, true),
-	protocol.CmdDesktopShowLeaf:            commandMetadata(false, true),
-	protocol.CmdForkOfferOpen:              commandMetadata(false, true),
-	protocol.CmdForkOfferDismiss:           commandMetadata(false, true),
-	protocol.CmdDesktopMoveLeaf:            commandMetadata(false, true),
-	protocol.CmdDesktopRemoveLeaf:          commandMetadata(false, true),
-	protocol.CmdDesktopCloseTile:           commandMetadata(true, true),
-	protocol.CmdDesktopSetSplitRatio:       commandMetadata(false, true),
-	protocol.CmdDesktopMoveInStack:         commandMetadata(false, true),
-	protocol.CmdDesktopSetAccordion:        commandMetadata(false, true),
-	protocol.CmdDesktopSetWantedCols:       commandMetadata(false, true),
-	protocol.CmdDesktopSetNarrowestCols:    commandMetadata(false, true),
-	protocol.CmdDesktopPopOutLeaf:          commandMetadata(false, true),
-	protocol.CmdDesktopBringBackLeaf:       commandMetadata(false, true),
-	protocol.CmdDesktopDockTile:            commandMetadata(false, true),
-	protocol.CmdDesktopUpdateTile:          commandMetadata(false, true),
 	protocol.CmdOpenMarkdown:               commandMetadata(true, true),
 	protocol.CmdOpenSeed:                   commandMetadata(false, true),
 	protocol.CmdOpenSentFiles:              commandMetadata(true, true),
@@ -300,6 +271,9 @@ var CommandMeta = map[string]CommandMetadata{
 }
 
 func (d *Daemon) shouldLogWSCommand(cmd string) bool {
+	if command := d.registry.app[cmd]; command != nil {
+		return !command.unlogged
+	}
 	if meta, ok := CommandMeta[cmd]; ok {
 		return meta.Log
 	}
@@ -310,6 +284,9 @@ func (d *Daemon) shouldLogWSCommand(cmd string) bool {
 }
 
 func (d *Daemon) blocksDuringRecovery(cmd string) bool {
+	if command := d.registry.app[cmd]; command != nil {
+		return command.recovery == refusedInRecovery
+	}
 	if meta, ok := CommandMeta[cmd]; ok {
 		return meta.BlocksDuringRecovery
 	}

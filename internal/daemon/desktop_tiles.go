@@ -99,6 +99,11 @@ func aloneOnDesktop(tree layouttree.Node, dock desktopTileDock) layouttree.Node 
 	return tree
 }
 
+func (d *Daemon) registerDesktopTileCommands(commands *commandRegistry) {
+	onApp(commands, protocol.CmdDesktopDockTile, holdsClient, servedInRecovery, d.handleDesktopDockTile)
+	onApp(commands, protocol.CmdDesktopUpdateTile, holdsClient, servedInRecovery, d.handleDesktopUpdateTile)
+}
+
 func (d *Daemon) handleDesktopDockTile(client *wsClient, msg *protocol.DesktopDockTileMessage) {
 	d.runProfileAction(client, msg.Cmd, msg.RequestID, func() (profileActionOutcome, error) {
 		dock, err := d.resolvedDesktopTileDock(msg.DesktopID, desktopTileDock{

@@ -971,67 +971,12 @@ func (d *Daemon) handleClientMessage(client *wsClient, data []byte) (stages comm
 		return
 	}
 
+	if command := d.registry.app[cmd]; command != nil {
+		command.run(client, msg)
+		return
+	}
+
 	switch cmd {
-	case protocol.CmdProfileCreate:
-		d.handleProfileCreate(client, msg.(*protocol.ProfileCreateMessage))
-	case protocol.CmdProfileRename:
-		d.handleProfileRename(client, msg.(*protocol.ProfileRenameMessage))
-	case protocol.CmdProfileDelete:
-		d.handleProfileDelete(client, msg.(*protocol.ProfileDeleteMessage))
-	case protocol.CmdProfileSelect:
-		d.handleProfileSelect(client, msg.(*protocol.ProfileSelectMessage))
-	case protocol.CmdLaunchDesktopGet:
-		d.handleLaunchDesktopGet(client, msg.(*protocol.LaunchDesktopGetMessage))
-	case protocol.CmdLaunchDesktopSet:
-		d.handleLaunchDesktopSet(client, msg.(*protocol.LaunchDesktopSetMessage))
-	case protocol.CmdDesktopCreate:
-		d.handleDesktopCreate(client, msg.(*protocol.DesktopCreateMessage))
-	case protocol.CmdDesktopClose:
-		d.handleDesktopClose(client, msg.(*protocol.DesktopCloseMessage))
-	case protocol.CmdDesktopRename:
-		d.handleDesktopRename(client, msg.(*protocol.DesktopRenameMessage))
-	case protocol.CmdDesktopSetOrder:
-		d.handleDesktopSetOrder(client, msg.(*protocol.DesktopSetOrderMessage))
-	case protocol.CmdDesktopResetHome:
-		d.handleDesktopResetHome(client, msg.(*protocol.DesktopResetHomeMessage))
-	case protocol.CmdDesktopReorder:
-		d.handleDesktopReorder(client, msg.(*protocol.DesktopReorderMessage))
-	case protocol.CmdDesktopSetCurrent:
-		d.handleDesktopSetCurrent(client, msg.(*protocol.DesktopSetCurrentMessage))
-	case protocol.CmdDesktopSetActivePane:
-		d.handleDesktopSetActivePane(client, msg.(*protocol.DesktopSetActivePaneMessage))
-	case protocol.CmdDesktopShowSession:
-		d.handleDesktopShowSession(client, msg.(*protocol.DesktopShowSessionMessage))
-	case protocol.CmdDesktopShowLeaf:
-		d.handleDesktopShowLeaf(client, msg.(*protocol.DesktopShowLeafMessage))
-	case protocol.CmdForkOfferOpen:
-		d.handleForkOfferOpen(client, msg.(*protocol.ForkOfferOpenMessage))
-	case protocol.CmdForkOfferDismiss:
-		d.handleForkOfferDismiss(msg.(*protocol.ForkOfferDismissMessage))
-	case protocol.CmdDesktopMoveLeaf:
-		d.handleDesktopMoveLeaf(client, msg.(*protocol.DesktopMoveLeafMessage))
-	case protocol.CmdDesktopRemoveLeaf:
-		d.handleDesktopRemoveLeaf(client, msg.(*protocol.DesktopRemoveLeafMessage))
-	case protocol.CmdDesktopCloseTile:
-		d.handleDesktopCloseTile(client, msg.(*protocol.DesktopCloseTileMessage))
-	case protocol.CmdDesktopSetSplitRatio:
-		d.handleDesktopSetSplitRatio(client, msg.(*protocol.DesktopSetSplitRatioMessage))
-	case protocol.CmdDesktopMoveInStack:
-		d.handleDesktopMoveInStack(client, msg.(*protocol.DesktopMoveInStackMessage))
-	case protocol.CmdDesktopSetAccordion:
-		d.handleDesktopSetAccordion(client, msg.(*protocol.DesktopSetAccordionMessage))
-	case protocol.CmdDesktopSetWantedCols:
-		d.handleDesktopSetWantedCols(client, msg.(*protocol.DesktopSetWantedColsMessage))
-	case protocol.CmdDesktopSetNarrowestCols:
-		d.handleDesktopSetNarrowestCols(client, msg.(*protocol.DesktopSetNarrowestColsMessage))
-	case protocol.CmdDesktopPopOutLeaf:
-		d.handleDesktopPopOutLeaf(client, msg.(*protocol.DesktopPopOutLeafMessage))
-	case protocol.CmdDesktopBringBackLeaf:
-		d.handleDesktopBringBackLeaf(client, msg.(*protocol.DesktopBringBackLeafMessage))
-	case protocol.CmdDesktopDockTile:
-		d.handleDesktopDockTile(client, msg.(*protocol.DesktopDockTileMessage))
-	case protocol.CmdDesktopUpdateTile:
-		d.handleDesktopUpdateTile(client, msg.(*protocol.DesktopUpdateTileMessage))
 	case protocol.CmdClientHello:
 		return d.handleClientHello(client, msg.(*protocol.ClientHelloMessage))
 	case protocol.CmdDelegate:

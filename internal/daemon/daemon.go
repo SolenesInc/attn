@@ -206,6 +206,7 @@ type Daemon struct {
 	broutEndpoint            broutEndpoint
 	homeReports              homeReportQueue
 	returned                 returnedInputs
+	registry                 *commandRegistry
 	clientCommands           map[string]registeredClientCommand
 	socketCommands           map[string]func(ctx context.Context, msg any) protocol.Response
 	catalogCommands          map[string]command.Handler

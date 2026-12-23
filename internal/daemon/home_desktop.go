@@ -87,6 +87,10 @@ func homeWork(tree layouttree.Node) []string {
 	return work
 }
 
+func (d *Daemon) registerHomeDesktopCommands(commands *commandRegistry) {
+	onApp(commands, protocol.CmdDesktopResetHome, holdsClient, servedInRecovery, d.handleDesktopResetHome)
+}
+
 func (d *Daemon) handleDesktopResetHome(client *wsClient, msg *protocol.DesktopResetHomeMessage) {
 	d.runProfileAction(client, msg.Cmd, msg.RequestID, func() (profileActionOutcome, error) {
 		ps := d.clientStore(client)

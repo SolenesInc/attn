@@ -192,6 +192,11 @@ func daemonViolations(dir string) ([]string, error) {
 		if err != nil {
 			return nil, fmt.Errorf("parse %s: %w", path, err)
 		}
+		for _, r := range registrationsIn(fset, file) {
+			for _, handler := range r.daemonMethods() {
+				directHandlers[handler] = true
+			}
+		}
 		slashPath := filepath.ToSlash(path)
 		parsed = append(parsed, parsedFile{path: path, slashPath: slashPath, file: file})
 		isScopeGate := filepath.Base(path) == "command_scope.go"
@@ -456,7 +461,17 @@ func commandScopeViolations(dir string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	registered, violations, err := registeredCommands(dir)
+	if err != nil {
+		return nil, err
+	}
 	for cmd := range wsRegistered {
+		wsDispatched[cmd] = true
+	}
+	for cmd := range registered["WS"] {
+		if wsDispatched[cmd] {
+			violations = append(violations, fmt.Sprintf("%s: WS command %s has a registration and is served a second way", dir, cmd))
+		}
 		wsDispatched[cmd] = true
 	}
 	for cmd := range socketRegistered {
@@ -472,7 +487,6 @@ func commandScopeViolations(dir string) ([]string, error) {
 		return nil, err
 	}
 
-	var violations []string
 	for cmd := range wsDispatched {
 		if !wsScoped[cmd] {
 			violations = append(violations, fmt.Sprintf("%s/command_scope.go: WS command %s is dispatched but missing from buildWSCommandScopes", dir, cmd))

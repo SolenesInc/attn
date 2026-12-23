@@ -98,6 +98,49 @@ func (d *Daemon) projectProfileScoped() {
 	}
 }
 
+func TestDaemonLintRefusesACommandWhoseRegistrationIsIncomplete(t *testing.T) {
+	dir := t.TempDir()
+	src := `package daemon
+
+func (d *Daemon) registerCommands() {
+	d.registerDesktopCommands(nil)
+}
+
+func (d *Daemon) registerDesktopCommands(commands *commandRegistry) {
+	onApp(commands, protocol.CmdDesktopRename, holdsClient, servedInRecovery, d.handleDesktopRename)
+	onApp(commands, protocol.CmdDesktopClose, holdsClient, someRule, d.handleDesktopClose)
+	onApp(commands, protocol.CmdDesktopCreate, holdsClient, refusedInRecovery, d.handleDesktopCreate)
+	onApp(commands, protocol.CmdDesktopCreate, holdsClient, refusedInRecovery, d.handleDesktopCreate)
+	onApp(commands, name, holdsClient, servedInRecovery, d.handleDesktopReorder)
+}
+
+func (d *Daemon) registerForgottenCommands(commands *commandRegistry) {
+	onApp(commands, protocol.CmdProfileCreate, holdsClient, servedInRecovery, d.handleProfileCreate)
+}
+`
+	if err := os.WriteFile(filepath.Join(dir, "sample.go"), []byte(src), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, violations, err := registeredCommands(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		"the registration of WS command protocol.CmdDesktopClose does not say what recovery does",
+		"WS command protocol.CmdDesktopCreate is registered twice",
+		"a registration must name its command as a protocol.Cmd constant",
+		"registerForgottenCommands is not called from registerCommands, so WS command protocol.CmdProfileCreate is never registered",
+	}
+	if len(violations) != len(want) {
+		t.Fatalf("got %d violations, want %d:\n%s", len(violations), len(want), strings.Join(violations, "\n"))
+	}
+	for i := range want {
+		if !strings.Contains(violations[i], want[i]) {
+			t.Errorf("violation %d = %q, want %q", i, violations[i], want[i])
+		}
+	}
+}
+
 func TestDaemonLintEnforcesProfileStoreBoundaryInHandlers(t *testing.T) {
 	dir := t.TempDir()
 	src := `package daemon

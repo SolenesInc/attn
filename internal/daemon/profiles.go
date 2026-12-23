@@ -452,6 +452,32 @@ func (d *Daemon) desktopChanged(desktop profiles.Desktop) profileActionOutcome {
 	}
 }
 
+func (d *Daemon) registerProfileAndDesktopCommands(commands *commandRegistry) {
+	onApp(commands, protocol.CmdProfileCreate, holdsClientThenQueues, servedInRecovery, d.handleProfileCreate)
+	onApp(commands, protocol.CmdProfileRename, holdsClient, servedInRecovery, d.handleProfileRename)
+	onApp(commands, protocol.CmdProfileDelete, holdsClient, servedInRecovery, d.handleProfileDelete)
+	onApp(commands, protocol.CmdProfileSelect, holdsClient, servedInRecovery, d.handleProfileSelect)
+	onApp(commands, protocol.CmdDesktopCreate, holdsClient, servedInRecovery, d.handleDesktopCreate)
+	onApp(commands, protocol.CmdDesktopClose, holdsClientThenQueues, servedInRecovery, d.handleDesktopClose)
+	onApp(commands, protocol.CmdDesktopRename, holdsClient, servedInRecovery, d.handleDesktopRename)
+	onApp(commands, protocol.CmdDesktopSetOrder, holdsClient, servedInRecovery, d.handleDesktopSetOrder)
+	onApp(commands, protocol.CmdDesktopReorder, holdsClient, servedInRecovery, d.handleDesktopReorder)
+	onApp(commands, protocol.CmdDesktopSetCurrent, holdsClient, servedInRecovery, d.handleDesktopSetCurrent)
+	onApp(commands, protocol.CmdDesktopSetActivePane, holdsClient, servedInRecovery, d.handleDesktopSetActivePane)
+	onApp(commands, protocol.CmdDesktopShowSession, holdsClientThenQueues, servedInRecovery, d.handleDesktopShowSession)
+	onApp(commands, protocol.CmdDesktopShowLeaf, holdsClient, servedInRecovery, d.handleDesktopShowLeaf)
+	onApp(commands, protocol.CmdDesktopMoveLeaf, holdsClient, servedInRecovery, d.handleDesktopMoveLeaf)
+	onApp(commands, protocol.CmdDesktopRemoveLeaf, holdsClient, servedInRecovery, d.handleDesktopRemoveLeaf)
+	onApp(commands, protocol.CmdDesktopCloseTile, holdsClientThenQueues, refusedInRecovery, d.handleDesktopCloseTile)
+	onApp(commands, protocol.CmdDesktopSetSplitRatio, holdsClient, servedInRecovery, d.handleDesktopSetSplitRatio)
+	onApp(commands, protocol.CmdDesktopMoveInStack, holdsClient, servedInRecovery, d.handleDesktopMoveInStack)
+	onApp(commands, protocol.CmdDesktopSetAccordion, holdsClient, servedInRecovery, d.handleDesktopSetAccordion)
+	onApp(commands, protocol.CmdDesktopSetWantedCols, holdsClient, servedInRecovery, d.handleDesktopSetWantedCols)
+	onApp(commands, protocol.CmdDesktopSetNarrowestCols, holdsClient, servedInRecovery, d.handleDesktopSetNarrowestCols)
+	onApp(commands, protocol.CmdDesktopPopOutLeaf, holdsClient, servedInRecovery, d.handleDesktopPopOutLeaf)
+	onApp(commands, protocol.CmdDesktopBringBackLeaf, holdsClient, servedInRecovery, d.handleDesktopBringBackLeaf)
+}
+
 func (d *Daemon) handleProfileCreate(client *wsClient, msg *protocol.ProfileCreateMessage) {
 	d.runProfileAction(client, msg.Cmd, msg.RequestID, func() (profileActionOutcome, error) {
 		profile, desktop, err := d.store.CreateProfile(msg.Name, FactProfileCreated)

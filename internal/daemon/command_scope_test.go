@@ -98,6 +98,45 @@ func dispatchedCommandsInFunc(t *testing.T, filename, funcName string, consts ma
 	return out
 }
 
+func registeredCommands(t *testing.T, forms []string, consts map[string]string) []string {
+	t.Helper()
+	paths, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fset := token.NewFileSet()
+	var out []string
+	for _, path := range paths {
+		if strings.HasSuffix(path, "_test.go") {
+			continue
+		}
+		file, err := parser.ParseFile(fset, path, nil, 0)
+		if err != nil {
+			t.Fatalf("parse %s: %v", path, err)
+		}
+		ast.Inspect(file, func(n ast.Node) bool {
+			call, ok := n.(*ast.CallExpr)
+			if !ok || len(call.Args) < 2 {
+				return true
+			}
+			if form, ok := call.Fun.(*ast.Ident); !ok || !slices.Contains(forms, form.Name) {
+				return true
+			}
+			sel, ok := call.Args[1].(*ast.SelectorExpr)
+			if !ok {
+				return true
+			}
+			cmd, exists := consts[sel.Sel.Name]
+			if !exists {
+				t.Fatalf("%s: a registration references unknown protocol constant %s", fset.Position(call.Pos()), sel.Sel.Name)
+			}
+			out = append(out, cmd)
+			return true
+		})
+	}
+	return out
+}
+
 func adapterRegisteredCommands(t *testing.T, methodName string, consts map[string]string) []string {
 	t.Helper()
 	fset := token.NewFileSet()
@@ -209,6 +248,7 @@ func TestCommandScopeRegistryCoversEveryDispatchedWSAndSocketCommand(t *testing.
 	consts := protocolCmdConstants(t)
 
 	wsDispatched := dispatchedCommandsInFunc(t, "websocket.go", "handleClientMessage", consts)
+	wsDispatched = append(wsDispatched, registeredCommands(t, []string{"onApp"}, consts)...)
 	wsDispatched = append(wsDispatched, adapterRegisteredCommands(t, "RegisterClientCommand", consts)...)
 	slices.Sort(wsDispatched)
 	wsDispatched = slices.Compact(wsDispatched)
