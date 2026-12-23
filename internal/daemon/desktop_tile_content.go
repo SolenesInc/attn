@@ -413,15 +413,19 @@ func (d *Daemon) failTileDocumentsLocked(host string, err error) {
 	}
 }
 
-func (d *Daemon) recordWrittenTileDocument(host, path, content, hash string, version int) {
+func (d *Daemon) recordWrittenTileDocument(written tileDocument, content, hash string, version int) {
 	if version <= 0 {
 		return
 	}
 	delivery := &d.home.desktopTiles
 	delivery.mu.Lock()
 	notify := false
-	for _, held := range delivery.heldAtLocked(host, path) {
+	for document, held := range delivery.heldAtLocked(written.host, written.path) {
 		held.newest = max(held.newest, version)
+		if document.editorsOwner != "" && document.editorsOwner != written.editorsOwner {
+			d.readStaleTileDocumentLocked(document, held)
+			continue
+		}
 		if !held.reading && version > held.version {
 			held.version = version
 			held.content, held.hash, held.review, held.err = content, hash, nil, nil

@@ -1,8 +1,10 @@
 package main_test
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -24,6 +26,24 @@ func (f editorFile) read() protocol.TileDocumentReadResultMessage {
 	return testworld.Request(f.app, protocol.TileDocumentReadMessage{
 		Cmd: protocol.CmdTileDocumentRead, RequestID: &id, Host: &f.host, Path: f.path, ProfileID: f.app.Initial.SelectedProfileID,
 	}, protocol.EventTileDocumentReadResult, func(r protocol.TileDocumentReadResultMessage) bool { return protocol.Deref(r.RequestID) == id })
+}
+
+// dock shows the file in an editor tile on the app's current desktop.
+func (f editorFile) dock(tileID string) {
+	f.app.T.Helper()
+	params, err := json.Marshal(map[string]string{"host": f.host, "root": filepath.Dir(f.path), "path": filepath.Base(f.path)})
+	if err != nil {
+		f.app.T.Fatal(err)
+	}
+	shown := slices.IndexFunc(f.app.Initial.Profiles, func(p protocol.Profile) bool { return p.ID == protocol.Deref(f.app.Initial.SelectedProfileID) })
+	request := uuid.NewString()
+	docked := testworld.Request(f.app, protocol.DesktopDockTileMessage{
+		Cmd: protocol.CmdDesktopDockTile, RequestID: request, DesktopID: f.app.Initial.Profiles[shown].CurrentDesktopID, Edge: protocol.LayoutDockEdgeRight,
+		TileID: tileID, TileKind: "notebook", TileParams: protocol.Ptr(string(params)),
+	}, protocol.EventProfileActionResult, func(r protocol.ProfileActionResultMessage) bool { return r.RequestID == request })
+	if !docked.Success {
+		f.app.T.Fatalf("docking the editor tile: %s", protocol.Deref(docked.Error))
+	}
 }
 
 func (f editorFile) save(content, over string) protocol.TileDocumentWriteResultMessage {
@@ -50,14 +70,7 @@ func TestAnEditorTileSavesOnTheFilesOwnMachineAndNeverOverAChangeItDidNotSee(t *
 	app, shop := pair.Home.TrustedApp(), t.TempDir()
 	box := editorFile{app, pair.Host, filepath.Join(shop, "box.go")}
 	writeAskFile(t, box.path, "package box\n")
-	request := uuid.NewString()
-	docked := testworld.Request(app, protocol.DesktopDockTileMessage{
-		Cmd: protocol.CmdDesktopDockTile, RequestID: request, DesktopID: app.Initial.Profiles[0].CurrentDesktopID, Edge: protocol.LayoutDockEdgeRight,
-		TileID: "tile-box", TileKind: "notebook", TileParams: protocol.Ptr(`{"host":"` + pair.Host + `","root":"` + shop + `","path":"box.go"}`),
-	}, protocol.EventProfileActionResult, func(r protocol.ProfileActionResultMessage) bool { return r.RequestID == request })
-	if !docked.Success {
-		t.Fatalf("docking the editor tile: %s", protocol.Deref(docked.Error))
-	}
+	box.dock("tile-box")
 	awaitShown := func(content string) {
 		t.Helper()
 		shown := awaitOutpostTileContent(app, pair.Host, content)
@@ -132,8 +145,9 @@ func TestAnEditorTileTakesALargeSourceAndRefusesWhatASaveWouldDamage(t *testing.
 	requireContent(t, grown.path, "package grown\n")
 }
 
-func TestAnEditorTileNeitherReadsNorWritesAttnsOwnFilesOrAnotherProfilesNotebook(t *testing.T) {
-	t.Parallel()
+// pairWithSide is a connected pair whose outpost keeps a copy of two profiles' Notebooks, and the app in each.
+func pairWithSide(t *testing.T) (*testworld.OutpostPair, map[string]*testworld.Peer) {
+	t.Helper()
 	pair := preparedPair(t)
 	pair.Outpost.Start()
 	pair.Home.Start()
@@ -144,7 +158,39 @@ func TestAnEditorTileNeitherReadsNorWritesAttnsOwnFilesOrAnotherProfilesNotebook
 	requireStdout(t, pair.Home.Attn("settings", "set", "notebook.root", pair.Home.Notebook+"-side", "--profile", "Side"))
 	pair.Connect()
 	awaitNotebookState(t, pair, protocol.OutpostNotebookStateInSync)
-	apps := map[string]*testworld.Peer{"Default": pair.Home.TrustedApp(), "Side": pair.Home.TrustedApp(created.Profile.ID)}
+	return pair, map[string]*testworld.Peer{"Default": pair.Home.TrustedApp(), "Side": pair.Home.TrustedApp(created.Profile.ID)}
+}
+
+func TestAnEditorTileKeepsItsRefusalWhenTheNotebooksOwnProfileSavesTheFile(t *testing.T) {
+	t.Parallel()
+	pair, apps := pairWithSide(t)
+	seed := plant(t, pair.Home, "Side script", "--profile", "Side")
+	path := filepath.Join(reportedCopy(t, pair.Outpost, seed.ID, "--profile", "Side"), "script.go")
+	writeFileAt(t, path, "package side\n")
+	refused, own := editorFile{apps["Default"], pair.Host, path}, editorFile{apps["Side"], pair.Host, path}
+	const why = "another profile's Notebook"
+	ofRefusedTile := func(m protocol.DesktopTileContentMessage) bool { return m.TileID == "tile-refused" }
+
+	own.dock("tile-own")
+	awaitOutpostTileContent(own.app, pair.Host, "package side\n")
+	refused.dock("tile-refused")
+	if shown := testworld.Await(refused.app, protocol.EventDesktopTileContent, ofRefusedTile); shown.Content != "" || !strings.Contains(protocol.Deref(shown.Error), why) {
+		t.Fatalf("before the save, the other profile's tile was told of %q %q, want %q", shown.Content, protocol.Deref(shown.Error), why)
+	}
+
+	mark := len(refused.app.Log())
+	if saved := own.save("package side // saved\n", "package side\n"); !saved.Success || protocol.Deref(saved.Conflict) {
+		t.Fatalf("saving answered %+v (%s)", saved, protocol.Deref(saved.Error))
+	}
+	awaitOutpostTileContent(own.app, pair.Host, "package side // saved\n")
+	if shown := testworld.AwaitSince(refused.app, mark, protocol.EventDesktopTileContent, ofRefusedTile); shown.Content != "" || !strings.Contains(protocol.Deref(shown.Error), why) {
+		t.Errorf("after the save, the other profile's tile was told of %q %q, want %q", shown.Content, protocol.Deref(shown.Error), why)
+	}
+}
+
+func TestAnEditorTileNeitherReadsNorWritesAttnsOwnFilesOrAnotherProfilesNotebook(t *testing.T) {
+	t.Parallel()
+	pair, apps := pairWithSide(t)
 
 	kept := filepath.Join(pair.Outpost.Dir, "kept.go")
 	leads := filepath.Join(t.TempDir(), "leads.go")
@@ -188,7 +234,7 @@ func TestAnEditorTileNeitherReadsNorWritesAttnsOwnFilesOrAnotherProfilesNotebook
 	}
 
 	id := uuid.NewString()
-	asOther := testworld.Request(apps["Default"], protocol.TileDocumentReadMessage{Cmd: protocol.CmdTileDocumentRead, RequestID: &id, Host: &pair.Host, Path: kept, ProfileID: &created.Profile.ID},
+	asOther := testworld.Request(apps["Default"], protocol.TileDocumentReadMessage{Cmd: protocol.CmdTileDocumentRead, RequestID: &id, Host: &pair.Host, Path: kept, ProfileID: apps["Side"].Initial.SelectedProfileID},
 		protocol.EventTileDocumentReadResult, func(r protocol.TileDocumentReadResultMessage) bool { return protocol.Deref(r.RequestID) == id })
 	if asOther.Success || !strings.Contains(protocol.Deref(asOther.Error), "another profile") {
 		t.Errorf("reading as a profile the app does not show answered success=%v %q, want it refused", asOther.Success, protocol.Deref(asOther.Error))

@@ -444,7 +444,7 @@ func (d *Daemon) syncLocalWrittenTileDocument(filePath, content, hash string) {
 	clean := filepath.Clean(filePath)
 	version, changed := d.tileDocuments.bumpWritten(clean, content, hash, d.clock.Now())
 	if version > 0 {
-		d.recordWrittenTileDocument("", clean, content, hash, version)
+		d.recordWrittenTileDocument(tileDocument{path: clean}, content, hash, version)
 	}
 	d.notifyWrittenTileDocument(changed)
 }
@@ -475,14 +475,11 @@ func (d *Daemon) handleTileDocumentWriteWS(call appCall, msg *protocol.TileDocum
 			Error: protocol.Ptr(d.tileDocumentError(protocol.Deref(msg.Host), err).Error()),
 		}
 	} else if result.Success && !protocol.Deref(result.Conflict) && result.Version != nil {
-		host := protocol.Deref(msg.Host)
-		docPath := msg.Path
-		if host == "" {
-			docPath = filepath.Clean(docPath)
-		} else {
-			docPath = path.Clean(docPath)
+		written := tileDocument{host: protocol.Deref(msg.Host), path: path.Clean(msg.Path), editorsOwner: protocol.Deref(msg.ProfileID)}
+		if written.host == "" {
+			written.path = filepath.Clean(msg.Path)
 		}
-		d.recordWrittenTileDocument(host, docPath, msg.Content, protocol.Deref(result.Hash), *result.Version)
+		d.recordWrittenTileDocument(written, msg.Content, protocol.Deref(result.Hash), *result.Version)
 	}
 	result.RequestID = msg.RequestID
 	d.sendToClient(client, &result)
