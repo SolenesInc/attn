@@ -14,7 +14,7 @@ import type { SeedMentionIndex } from 'attn-phone-core/asks/seedMentions'
 import type { Code as CodeNode, Nodes, RootContent, Table } from 'mdast'
 import { AppMessage, type DiagramState } from './model'
 import { monospace } from './monospace'
-import { RoundedRun, roundedBackdrop, type RoundedLook } from './roundedText'
+import { RoundedWords, roundedBackdrop, type RoundedLook } from './roundedText'
 import type { H, Palette } from './ui'
 import { diagramPage, webView } from './WebView'
 
@@ -50,7 +50,7 @@ export type MarkdownLook = {
   readonly inlineCode: {
     readonly fontSize: number
     readonly color?: string
-    readonly rounded?: RoundedLook & { readonly sides: number }
+    readonly rounded?: RoundedLook
   }
   readonly wide: 'fits' | 'scrolls'
 }
@@ -139,8 +139,6 @@ const pageLook = (palette: Palette): MarkdownLook => ({
   wide: 'fits',
 })
 
-const noBreakSpace = String.fromCharCode(0xa0)
-
 const renderer = (h: H, context: MarkdownContext, definitions: ReadonlyMap<string, string>) => {
   const { palette, look = pageLook(context.palette) } = context
   const body = { fontSize: look.fontSize, lineHeight: look.lineHeight, color: look.color }
@@ -223,9 +221,7 @@ const renderer = (h: H, context: MarkdownContext, definitions: ReadonlyMap<strin
         const { rounded, ...style } = look.inlineCode
         const code = h.text.style({ ...monospace, ...style, ...(inLink ? { color: undefined } : {}) })
         if (rounded === undefined) return [code.children(node.value)]
-        const { sides, ...shape } = rounded
-        const side = (key: string) => h.text.key(key).style({ fontSize: sides }).children(noBreakSpace)
-        return [RoundedRun(shape).children(code.children(side('before'), node.value, side('after')))]
+        return [RoundedWords(h, rounded, code, node.value)]
       }
       case 'break':
         return ['\n']

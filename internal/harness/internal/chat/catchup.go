@@ -8,7 +8,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/victorarias/attn/internal/chatlog"
-	"github.com/victorarias/attn/internal/protocol"
 )
 
 // catchUpChars bounds what a harness a chat switches to is told it missed. It keeps the first message the person sent, or else attn's first,
@@ -196,18 +195,6 @@ func told(log *chatlog.Chat, d chatlog.Data) string {
 		return fmt.Sprintf("<card screen=%q>\n%s\n</card>", d.Module+"/"+d.Screen, d.Text)
 	}
 	return ""
-}
-
-// Written is what the person wrote, naming the file of each picture sent with it, for a reader who takes only text.
-func Written(log *chatlog.Chat, text string, pictures []protocol.ChatPicture) string {
-	var parts []string
-	if text != "" {
-		parts = append(parts, text)
-	}
-	for _, picture := range pictures {
-		parts = append(parts, "[picture: "+log.PicturePath(picture.ID)+"]")
-	}
-	return strings.Join(parts, "\n")
 }
 
 func cutOutput(text string) string {

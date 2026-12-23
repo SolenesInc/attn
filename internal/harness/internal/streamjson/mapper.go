@@ -191,16 +191,12 @@ func (m *mapper) pump(ctx context.Context, fx *effects) error {
 		CanSendWhileOpen: fx.s.Replied && len(fx.s.Core.Tasks()) > 0,
 		Steers:           m.turn.Compact == "",
 		Steer: func(in chatlog.Input, parts []chatlog.Input) error {
-			pictures, err := imageBlocks(m.c.Log(), in.Pictures)
-			if err != nil {
-				return err
-			}
 			priority := priorityNext
 			if in.Turn != harness.Steer {
 				priority = priorityLater
 			}
 			id := steerUUID(in.ID, fx.st.Head.Position)
-			line, err := userLine(in.Text, pictures, in.Author.ID == attnAuthor, priority, id)
+			line, err := m.userLine(in.Text, in.Pictures, in.Author.ID == attnAuthor, priority, id)
 			if err != nil {
 				return err
 			}
@@ -241,11 +237,7 @@ func (m *mapper) pump(ctx context.Context, fx *effects) error {
 					text, composed = preface+"\n\n"+text, true
 				}
 			}
-			pictures, err := imageBlocks(m.c.Log(), in.Pictures)
-			if err != nil {
-				return err
-			}
-			line, err := userLine(text, pictures, composed, "", "")
+			line, err := m.userLine(text, in.Pictures, composed, "", "")
 			if err != nil {
 				return err
 			}
@@ -296,27 +288,28 @@ type imageSource struct {
 	Data      string `json:"data"`
 }
 
-func imageBlocks(log *chatlog.Chat, pictures []protocol.ChatPicture) ([]any, error) {
-	var blocks []any
-	for _, picture := range pictures {
-		data, err := log.ReadPicture(picture.ID)
+func (m *mapper) userLine(text string, pictures []protocol.ChatPicture, composed bool, priority, id string) ([]byte, error) {
+	content := any(text)
+	if len(pictures) > 0 {
+		blocks, err := chat.Blocks(m.c.Log(), text, pictures)
 		if err != nil {
 			return nil, err
 		}
-		blocks = append(blocks, imageBlock{Type: "image", Source: imageSource{Type: "base64", MediaType: picture.MediaType, Data: data}})
-	}
-	return blocks, nil
-}
-
-func userLine(text string, pictures []any, composed bool, priority, id string) ([]byte, error) {
-	content := any(text)
-	if len(pictures) > 0 {
-		if text != "" {
-			pictures = append([]any{textBlock{Type: "text", Text: text}}, pictures...)
-		}
-		content = pictures
+		content = contentBlocks(blocks)
 	}
 	return json.Marshal(userMessage{Type: "user", Message: userContent{Role: "user", Content: content}, UUID: id, Priority: priority, ClientComposed: composed})
+}
+
+func contentBlocks(blocks []chat.Block) []any {
+	var content []any
+	for _, block := range blocks {
+		if block.IsPicture() {
+			content = append(content, imageBlock{Type: "image", Source: imageSource{Type: "base64", MediaType: block.MediaType, Data: block.Data}})
+		} else {
+			content = append(content, textBlock{Type: "text", Text: block.Text})
+		}
+	}
+	return content
 }
 
 func steerUUID(input string, position int64) string {

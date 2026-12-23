@@ -543,7 +543,8 @@ recording or contract page it names.
   `[2.1.353]`.
 - **Pictures:** a prompt with pictures goes out as content blocks: the
   `text` block when there are words, then one base64 `image` block for each
-  picture. The CLI took PNGs of 3.9, 7.7 and 22.2 MB (5,120 by 2,880) in one
+  picture, after a `text` block with its name when the words name it, such as
+  `[Picture 1]`. The CLI took PNGs of 3.9, 7.7 and 22.2 MB (5,120 by 2,880) in one
   line of stdin each, and the model named what they showed (probe on
   2026-12-22) `[2.1.354]`.
 - **Subagents:** an `Agent` call runs its subagent in the background, and

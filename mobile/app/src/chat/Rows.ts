@@ -24,7 +24,7 @@ import { monospace } from '../monospace'
 import type { ChatPalette, H } from '../ui'
 import { Elapsed } from './Clocks'
 import { Icon, Spinner, StateMark, turning, type ChatIcon } from './Marks'
-import { SentPictures, sentSize, type PictureStates } from './Pictures'
+import { SaidWithChips, SentPictures, sentSize, type PictureStates } from './Pictures'
 
 export type Revoke = { readonly status: 'sending' } | { readonly status: 'failed'; readonly message: string }
 
@@ -158,21 +158,25 @@ const Message = (h: H, shown: Shown, row: ChatUserRow) => {
                 ...(full ? {} : { maxHeight: long ? foldedMessage : longMessage }),
               })
               .children(
-                h.text
-                  .prop('selectable', true)
-                  .style({
-                    fontSize: 16,
-                    lineHeight: messageLine,
-                    color: palette.text,
-                    flexShrink: 0,
-                    ...(long && !full ? { height: foldedText } : {}),
-                  })
-                  .on('layout', ({ layout }) =>
-                    !long && layout.height >= longMessage
-                      ? AppMessage.MeasuredLongMessage({ rowId: row.id })
-                      : undefined,
-                  )
-                  .children(row.text),
+                SaidWithChips(
+                  h,
+                  h.text
+                    .prop('selectable', true)
+                    .style({
+                      fontSize: 16,
+                      lineHeight: messageLine,
+                      color: palette.text,
+                      flexShrink: 0,
+                      ...(long && !full ? { height: foldedText } : {}),
+                    })
+                    .on('layout', ({ layout }) =>
+                      !long && layout.height >= longMessage
+                        ? AppMessage.MeasuredLongMessage({ rowId: row.id })
+                        : undefined,
+                    ),
+                  row.text,
+                  { chip: palette.page, ids: pictures.map(({ id }) => id), opens: true },
+                ),
                 long && !full ? Fade(h, palette.sunken) : null,
               ),
         long

@@ -55,6 +55,7 @@ import {
 } from './Permission'
 import {
   PictureState,
+  SaidWithChips,
   failedToLoad,
   galleryOf,
   loadPictures,
@@ -684,23 +685,28 @@ const Inbox = (h: H, palette: ChatPalette, inbox: NonNullable<ChatState['inbox']
                         fontVariant: ['tabular-nums'],
                       })
                       .children(String(index + 1)),
-                    h.view
-                      .style({ flex: 1 })
-                      .children(
-                        author?.id === 'attn'
-                          ? h.text.style({ fontSize: 13, color: palette.muted }).children(author.name)
-                          : null,
-                        text === ''
-                          ? null
-                          : h.text
-                              .style({ fontSize: 15, lineHeight: 21, color: palette.text })
-                              .children(text),
-                        pictures?.length
-                          ? h.text
-                              .style({ fontSize: 13, lineHeight: 21, color: palette.muted })
-                              .children(counted(pictures.length, 'picture', 'pictures'))
-                          : null,
-                      ),
+                    h.view.style({ flex: 1 }).children(
+                      author?.id === 'attn'
+                        ? h.text.style({ fontSize: 13, color: palette.muted }).children(author.name)
+                        : null,
+                      text === ''
+                        ? null
+                        : SaidWithChips(
+                            h,
+                            h.text.style({ fontSize: 15, lineHeight: 21, color: palette.text }),
+                            text,
+                            {
+                              chip: palette.sunken,
+                              ids: (pictures ?? []).map(({ id }) => id),
+                              opens: false,
+                            },
+                          ),
+                      pictures?.length
+                        ? h.text
+                            .style({ fontSize: 13, lineHeight: 21, color: palette.muted })
+                            .children(counted(pictures.length, 'picture', 'pictures'))
+                        : null,
+                    ),
                   ),
               ),
             ),

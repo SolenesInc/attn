@@ -86,6 +86,35 @@ func TestAPictureSentWhileAChatWorksJoinsItsRun(t *testing.T) {
 	}
 }
 
+func TestAMessageThatNamesItsPicturesReachesEveryHarnessWithEachPictureNamed(t *testing.T) {
+	for _, fake := range chatFakes() {
+		t.Run(fake.name, func(t *testing.T) {
+			w := newWorld(t, fake.harness)
+			app := w.TrustedApp()
+			session := fake.idle(t, w, app)
+			var ids, encoded []string
+			for seed := range uint64(2) {
+				picture := testworld.NoisePNG(t, seed+1, 40, 30)
+				id, err := pasteIntoChat(app, session, picture)
+				if err != nil {
+					t.Fatalf("paste into the chat: %v", err)
+				}
+				ids, encoded = append(ids, id), append(encoded, base64.StdEncoding.EncodeToString(picture))
+			}
+			const words = "is [Picture 1] like [Picture 2]?"
+			requireTalked(t, "words that name two pictures", talkToChat(app, "words-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-1", SessionID: protocol.SessionID(session), Text: words, Pictures: ids}))
+			told, images := fake.received(t, w)
+			names, whole := strings.CutPrefix(told, words)
+			if !whole || strings.Join(strings.Fields(names), " ") != "[Picture 1] [Picture 2]" && names != "[Picture 1][Picture 2]" {
+				t.Fatalf("the agent took %q, want the words whole and then each picture's name", told)
+			}
+			if !slices.Equal(images, encoded) {
+				t.Fatalf("the agent took %d images, want both pictures in the order the words name them", len(images))
+			}
+		})
+	}
+}
+
 func TestAPicturePastedIntoAChatReachesItsAgentWithTheWordsAndShowsInTheMessageUntilTheChatCloses(t *testing.T) {
 	for _, fake := range chatFakes() {
 		t.Run(fake.name, func(t *testing.T) {

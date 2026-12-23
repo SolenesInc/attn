@@ -33,7 +33,7 @@ pub(crate) fn brought_name(path: &str) -> Option<&str> {
 }
 
 pub(crate) type Contents = Result<Vec<u8>, String>;
-type Then<S> = Box<dyn FnOnce(&mut S, Contents)>;
+type Then<S> = Box<dyn FnOnce(&mut S, Contents, &mut Tx)>;
 
 pub(crate) struct Files<S = State> {
     wake: Option<Waker>,
@@ -71,7 +71,7 @@ impl<S> Files<S> {
     pub(crate) fn download(
         &mut self,
         (daemon, file): (String, OpenedFile),
-        then: impl FnOnce(&mut S, Contents) + 'static,
+        then: impl FnOnce(&mut S, Contents, &mut Tx) + 'static,
     ) {
         self.started += 1;
         let id = self.started;
@@ -147,7 +147,7 @@ pub(crate) fn read_picture(
     state: &mut State,
     address: FileAddress,
     shown_by: Option<FileOwner>,
-    then: impl FnOnce(&mut State, Contents, Option<String>) + 'static,
+    then: impl FnOnce(&mut State, Contents, Option<String>, &mut Tx) + 'static,
     tx: &mut Tx,
 ) {
     state.ask(
@@ -157,27 +157,33 @@ pub(crate) fn read_picture(
             request_id,
             ..FileOpenMessage::new()
         },
-        move |state, answer, _| match opened(answer, state.daemon.daemon()) {
+        move |state, answer, tx| match opened(answer, state.daemon.daemon()) {
             Ok((_, file)) if !file.media_type.starts_with("image/") => {
-                then(state, Err(format!("{} is not a picture", file.name)), None);
+                then(
+                    state,
+                    Err(format!("{} is not a picture", file.name)),
+                    None,
+                    tx,
+                );
             }
             Ok((daemon, file)) => {
                 let made = file.copy_made_at.clone();
-                (state.pictures.files).download((daemon, file), move |state: &mut State, read| {
-                    then(state, read, made)
-                });
+                (state.pictures.files)
+                    .download((daemon, file), move |state: &mut State, read, tx| {
+                        then(state, read, made, tx)
+                    });
             }
-            Err(why) => then(state, Err(why), None),
+            Err(why) => then(state, Err(why), None, tx),
         },
         tx,
     );
 }
 
-pub(crate) fn poll(state: &mut State) -> bool {
+pub(crate) fn poll(state: &mut State, tx: &mut Tx) -> bool {
     let arrived = state.pictures.files.arrived();
     let any = !arrived.is_empty();
     for (then, contents) in arrived {
-        then(state, contents);
+        then(state, contents, tx);
     }
     any
 }

@@ -6,8 +6,8 @@
 use rune::{Cx, El, Playground, Story, col};
 
 use crate::blocks::{
-    ActionTone, BackgroundTask, CallLine, CallMark, CallWhat, DiffSign, Kept, LiveCalls, RowGap,
-    Setup, UserRun, Waiting, WaitingAs, approval_answers, approval_card, call_diff_card,
+    ActionTone, BackgroundTask, CallLine, CallMark, CallWhat, Chipped, DiffSign, Kept, LiveCalls,
+    RowGap, Setup, UserRun, Waiting, WaitingAs, approval_answers, approval_card, call_diff_card,
     chat_background_line, chat_compaction, chat_composer_card, chat_dock, chat_field,
     chat_from_line, chat_icon_action, chat_live_card, chat_live_line, chat_measure, chat_meter,
     chat_notice, chat_queue_tray, chat_row, chat_rows, chat_stash_drawer, chat_stash_row,
@@ -456,23 +456,27 @@ fn chat(s: &Chats, cx: &mut Cx<Chats>) -> El {
         vec![
             Waiting {
                 key: "chat.queue_tray.0".to_owned(),
-                text: if s.long {
+                said: if s.long {
                     LONG_SUBJECT.to_owned()
                 } else {
                     "Also check edge cases in the lexer".to_owned()
-                },
+                }
+                .into(),
                 standing: WaitingAs::Steering,
                 act: None,
             },
             Waiting {
                 key: "chat.queue_tray.1".to_owned(),
-                text: "Then run clippy".to_owned(),
+                said: "Then run clippy".to_owned().into(),
                 standing: WaitingAs::Queued,
                 act: None,
             },
             Waiting {
                 key: "chat.queue_tray.2".to_owned(),
-                text: "Is this right? report.pdf · 42%".to_owned(),
+                said: Chipped {
+                    text: "Is this right? report.pdf · 42%".to_owned(),
+                    chips: vec![(15..25, None)],
+                },
                 standing: WaitingAs::Sending,
                 act: Some(
                     icon_button(
@@ -498,14 +502,15 @@ fn chat(s: &Chats, cx: &mut Cx<Chats>) -> El {
                     LONG_SUBJECT.to_owned()
                 } else {
                     "Follow up on parser benchmarks".to_owned()
-                },
+                }
+                .into(),
                 true,
                 button("×", "chat.stash_menu.del.0", Look::Quiet),
                 &t,
             ),
             chat_stash_row(
                 "chat.stash_menu.1",
-                "Check error spans".to_owned(),
+                "Check error spans".to_owned().into(),
                 false,
                 button("×", "chat.stash_menu.del.1", Look::Quiet),
                 &t,

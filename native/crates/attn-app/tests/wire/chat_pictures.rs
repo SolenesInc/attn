@@ -1,3 +1,6 @@
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use attn_protocol::{
     AttachmentPutResult, AttachmentResult, AttachmentResultMessage, TileRequestMessage,
 };
@@ -9,8 +12,8 @@ use rune::{ClipboardContent, ClipboardImage, Key};
 use serde_json::{Value, json};
 
 use super::chat_tile::{
-    SESSION, change, chat_session, emit, idle, press, press_chord, rows, start_as, start_with,
-    talked, timeline,
+    OTHER_SESSION, SESSION, change, chat_session, emit, idle, press, press_chord, rows, says,
+    start_as, start_with, talked, timeline, two_chats,
 };
 
 const COMPOSER: &str = "tile.c.chat.composer";
@@ -234,25 +237,131 @@ fn a_picture_sits_in_the_text_where_it_was_pasted_and_the_message_names_it_there
 }
 
 #[test]
-fn stashed_words_leave_their_pictures_in_the_composer_and_come_back_beside_them() {
+fn a_sent_message_has_a_chip_where_it_names_a_picture_that_opens_it_and_leaves_code_as_written() {
     let daemon = Daemon::scripted();
+    daemon.on_file_open(|_| Ok(png(600, 400)));
+    let mut world = start_as(daemon, chat_session(None));
+    let text = "Is **[Picture 2] like** [Picture 1]? Not `[Picture 1]` or [Picture 3].";
+    let sent = json!([{"_tag": "user", "id": "u1", "entry": 1, "text": text,
+                       "pictures": [picture("p1", 600, 400), picture("p2", 600, 400)]}]);
+    emit(&mut world, 1, true, timeline(sent, idle()));
+    world.settle();
+
+    let chips: Vec<String> = (world.screen().descendants(Target::key("tile.c")).iter())
+        .filter(|node| node.role == "link")
+        .filter_map(|node| node.name.clone())
+        .collect();
+    assert_eq!(chips, ["Picture 2", "Picture 1"]);
+    let drawn = "Is Picture 2 like Picture 1? Not [Picture 1] or [Picture 3].";
+    assert!(says(&world, drawn), "{}", world.screen());
+    assert!(world.runtime_is_at_rest(), "a chip stops the app");
+
+    world.gesture(|app| app.click(Target::role("link").name("Picture 2")));
+    world.settle();
+    let preview = world.screen().descendants(Target::role("dialog"));
+    assert!(preview.iter().any(|node| node.role == "image"));
+}
+
+#[test]
+fn a_stash_keeps_its_pictures_for_whichever_chat_takes_it() {
+    let daemon = Daemon::scripted();
+    daemon.answer_in_turn("chat_send", [Answer::Reply(talked())]);
     daemon.on("attachment_put", taken);
-    let mut world = chat_on(daemon);
+    let mut world = two_chats(daemon);
+    let shot = png(40, 30);
+    world.gesture(|app| app.click(Target::key(COMPOSER)));
     world.gesture(|app| app.type_text("look"));
     world.settle();
-    let id = paste(&mut world, &png(40, 30));
+    let stashed = paste(&mut world, &shot);
     world.gesture(|app| app.type_text("here"));
     world.settle();
     press_chord(&mut world, "mod+s");
-    assert_eq!(
-        (composed(&world).as_str(), attached(&world)),
-        ("Picture 1", vec![id.clone()])
-    );
+    assert_eq!((composed(&world).as_str(), attached(&world)), ("", vec![]));
+
+    world.gesture(|app| app.click(Target::key("tile.d.chat.composer")));
+    world.settle();
     press_chord(&mut world, "mod+s");
+    let given = (world.screen().get(Target::key("tile.d.chat.composer"))).value;
+    assert_eq!(given.as_deref(), Some("look Picture 1 here"));
+    let put = world.daemon.sent_of("attachment_put").pop().unwrap();
+    assert_eq!(put["owner"], json!({"kind": "chat", "id": OTHER_SESSION}));
+    let bytes = STANDARD.decode(put["data_base64"].as_str().unwrap());
+    assert_eq!(bytes.unwrap(), shot);
+
+    press(&mut world, Key::Enter);
+    let sent = world.daemon.sent_of("chat_send").remove(0);
+    assert_eq!(sent["session_id"], OTHER_SESSION);
+    let id = put["attachment_id"].as_str().unwrap().to_owned();
+    assert_ne!(id, stashed);
     assert_eq!(
-        (composed(&world).as_str(), attached(&world)),
-        ("Picture 1\n\nlook here", vec![id])
+        sends(&world),
+        [("look [Picture 1] here".to_owned(), vec![id])]
     );
+}
+
+#[test]
+fn a_picture_with_no_words_stashes_and_its_row_in_the_stash_names_it() {
+    let daemon = Daemon::scripted();
+    daemon.on("attachment_put", taken);
+    let mut world = chat_on(daemon);
+    paste(&mut world, &png(40, 30));
+    press_chord(&mut world, "mod+s");
+    assert_eq!((composed(&world).as_str(), attached(&world)), ("", vec![]));
+    world.gesture(|app| app.type_text("later"));
+    world.settle();
+    press_chord(&mut world, "mod+s");
+    press_chord(&mut world, "mod+s");
+    let row = Target::key("tile.c.chat.stash_menu.item.1");
+    let named = world.screen().get(row).name.unwrap_or_default();
+    assert!(named.starts_with("Picture 1"), "{named}");
+    press(&mut world, Key::Down);
+    press(&mut world, Key::Enter);
+    assert_eq!(composed(&world), "Picture 1");
+    assert_eq!(attached(&world).len(), 1);
+}
+
+#[test]
+fn a_picture_a_stop_gave_back_stashes_once_it_is_read_from_the_home_and_stays_when_it_cannot_be() {
+    let daemon = Daemon::scripted();
+    daemon.on("attachment_put", taken);
+    let shot = png(40, 30);
+    let gone = Arc::new(AtomicBool::new(true));
+    let (kept, reads_fail) = (shot.clone(), gone.clone());
+    daemon.on_file_open(move |_| match reads_fail.load(Ordering::SeqCst) {
+        true => Err("the disk is gone".to_owned()),
+        false => Ok(kept.clone()),
+    });
+    daemon.answer_in_turn("chat_stop", [Answer::Hold]);
+    let mut world = chat_on(daemon);
+    change(
+        &mut world,
+        2,
+        json!([["s", ["state", "status"], "working"]]),
+    );
+    press(&mut world, Key::Escape);
+    let stop = world.daemon.sent_of("chat_stop").remove(0);
+    let ada = json!({"id": "ada", "name": "ada"});
+    let mut after = rows().as_array().cloned().unwrap();
+    after.push(json!({"_tag": "notice", "id": "e5", "entry": 5, "event": "interrupted", "author": ada,
+                      "text": "ada interrupted", "requestId": stop["request_id"],
+                      "withdrawn": [{"author": ada, "text": "look at [Picture 1]", "pictures": [picture("p1", 40, 30)]}]}));
+    emit(&mut world, 1, true, timeline(Value::Array(after), idle()));
+    assert_eq!(composed(&world), "look at Picture 1");
+
+    press_chord(&mut world, "mod+s");
+    world.settle();
+    assert_eq!(composed(&world), "look at Picture 1", "nothing is lost");
+    assert!(world.screen().to_string().contains("the disk is gone"));
+
+    gone.store(false, Ordering::SeqCst);
+    press_chord(&mut world, "mod+s");
+    world.settle();
+    assert_eq!((composed(&world).as_str(), attached(&world)), ("", vec![]));
+    press_chord(&mut world, "mod+s");
+    assert_eq!(composed(&world), "look at Picture 1");
+    let put = world.daemon.sent_of("attachment_put").remove(0);
+    let bytes = STANDARD.decode(put["data_base64"].as_str().unwrap());
+    assert_eq!(bytes.unwrap(), shot);
 }
 
 #[test]

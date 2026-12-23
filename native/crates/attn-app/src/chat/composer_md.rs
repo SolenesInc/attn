@@ -1,3 +1,4 @@
+use pulldown_cmark::{Event, Parser, Tag};
 use rune::{Block, Mark, MarkRange, TextEdit};
 
 pub(super) fn new_draft() -> TextEdit {
@@ -172,6 +173,14 @@ impl Rebuilt {
         });
     }
 
+    /// The text, and where each chip is in it with the id it stands for.
+    pub(super) fn into_line(self) -> (String, Vec<(std::ops::Range<usize>, String)>) {
+        let chips = (self.marks.into_iter())
+            .filter_map(|at| Some((at.start..at.end, at.mark.pill_id()?.to_owned())))
+            .collect();
+        (self.text, chips)
+    }
+
     pub(super) fn into_draft(self, edit: &mut TextEdit) {
         edit.replace_text(self.text);
         edit.set_marks(self.marks);
@@ -184,6 +193,49 @@ pub(super) fn picture_named(number: usize) -> String {
 
 pub(super) fn picture_names(count: usize) -> Vec<String> {
     (1..=count).map(picture_named).collect()
+}
+
+/// `text` with a link to `href` of each picture's index where it names one of `count` pictures.
+/// A name in code or in a link of the text's own stays as it is.
+pub(super) fn link_pictures(text: &str, count: usize, href: impl Fn(usize) -> String) -> String {
+    let names = picture_names(count);
+    if next_named(text, &names).is_none() {
+        return text.to_owned();
+    }
+    let kept: Vec<_> = (Parser::new(text).into_offset_iter())
+        .filter(|(event, _)| {
+            matches!(
+                event,
+                Event::Code(_)
+                    | Event::Html(_)
+                    | Event::InlineHtml(_)
+                    | Event::Start(Tag::CodeBlock(_) | Tag::Link { .. } | Tag::Image { .. })
+            )
+        })
+        .map(|(_, at)| at)
+        .collect();
+    let mut out = String::new();
+    let mut from = 0;
+    while let Some((at, index)) = next_named(&text[from..], &names) {
+        let at = from + at.start..from + at.end;
+        out.push_str(&text[from..at.end]);
+        let inside = |kept: &std::ops::Range<usize>| {
+            *kept != at && kept.start <= at.start && at.end <= kept.end
+        };
+        if !kept.iter().any(inside) {
+            out.push_str(&format!("({})", href(index)));
+        }
+        from = at.end;
+    }
+    out.push_str(&text[from..]);
+    out
+}
+
+/// `text` for a place that draws no chips, with each of its `count` pictures' names bare.
+pub(super) fn by_label(text: &str, count: usize) -> String {
+    (1..=count).fold(text.to_owned(), |text, number| {
+        text.replace(&picture_named(number), &picture_label(number))
+    })
 }
 
 fn next_named(text: &str, names: &[impl AsRef<str>]) -> Option<(std::ops::Range<usize>, usize)> {

@@ -872,5 +872,5 @@ fn poll(panel: &mut Panel, now: f64, tx: &mut Tx) -> bool {
     if let Some(due) = panel.save {
         tx.wake_at(due.at);
     }
-    changed | previews::follow(panel)
+    changed | previews::follow(panel, tx)
 }

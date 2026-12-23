@@ -14,7 +14,7 @@ use rune_kit::Markdown;
 use serde_json::Value;
 
 use crate::State;
-use crate::markdown::images;
+use crate::markdown::{images, links};
 
 const MSG_COPY_INDEX: usize = usize::MAX;
 const CALL_COPY_INDEX: usize = usize::MAX - 1;
@@ -334,8 +334,8 @@ fn row_of(ctx: &RowCtx<'_>, t: &Tokens) -> El {
             let session_measure = ctx.session.to_owned();
             let key_measure = ctx.key.to_owned();
             let said = text(value, "text");
-            let named = super::files::linked_by_name(said);
-            let body = note_markdown(ctx, &named, false, t.text_primary, t).on_layout_tx(
+            let named = super::pictures::linked(&super::files::linked_by_name(said), &ctx.sent);
+            let body = said_markdown(ctx, &named, t).on_layout_tx(
                 move |s: &mut State, [_, _, _, h], tx: &mut Tx| {
                     super::record_user_height(s, &session_measure, &key_measure, h, tx)
                 },
@@ -544,6 +544,32 @@ fn first_paragraph(thought: &str) -> Said {
         1 => Part::Text(format!("`{piece}")),
         _ => Part::Text((*piece).to_owned()),
     }))
+}
+
+fn said_markdown(ctx: &RowCtx<'_>, source: &str, t: &Tokens) -> El {
+    let style = attn_ui::system::note_style(t.text_primary, t);
+    let chips = super::pictures::link_chips(ctx.session, &ctx.sent, ctx.pictures, t);
+    let (session, pressed, menu) = (ctx.session.to_owned(), document(ctx), document(ctx));
+    let note = Markdown::new(source.to_owned())
+        .selectable(true)
+        .smart_punctuation(true);
+    let draw = move |note: Markdown| {
+        note.link_pill(chips)
+            .on_link_tx(move |state: &mut State, href: &str, tx: &mut Tx| {
+                match super::pictures::in_link(href) {
+                    Some(id) => super::pictures::open(state, &session, id, tx),
+                    None => links::follow_pressed(state, &pressed, href, tx),
+                }
+            })
+            .on_link_secondary(move |_: &mut State, href: &str, at, tx: &mut Tx| {
+                match super::pictures::in_link(href) {
+                    Some(_) => tx.live_only(),
+                    None => links::menu(&menu, href, at, links::follow, tx),
+                }
+            })
+            .render(&style)
+    };
+    following(ctx, source, note, draw, t)
 }
 
 fn note_markdown(

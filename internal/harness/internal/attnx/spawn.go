@@ -14,7 +14,6 @@ import (
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/harness/internal/chat"
 	"github.com/victorarias/attn/internal/launchenv"
-	"github.com/victorarias/attn/internal/protocol"
 )
 
 const mcpServersEnv = "ATTNX_MCP_SERVERS"
@@ -138,24 +137,20 @@ func (m *mapper) submission(s sending) ([]byte, error) {
 	if s.Compacts {
 		return encode(compact{Request: s.Request}), nil
 	}
-	content, err := m.pictures(s.Pictures)
+	blocks, err := chat.Blocks(m.c.Log(), s.Text, s.Pictures)
 	if err != nil {
 		return nil, err
 	}
-	if s.Text != "" || len(content) == 0 {
-		content = append([]part{{Type: "text", Text: s.Text}}, content...)
+	var content []part
+	for _, block := range blocks {
+		if block.IsPicture() {
+			content = append(content, part{Type: "image", Data: block.Data, MimeType: block.MediaType})
+		} else {
+			content = append(content, part{Type: "text", Text: block.Text})
+		}
+	}
+	if len(content) == 0 {
+		content = []part{{Type: "text"}}
 	}
 	return encode(submit{Request: s.Request, Content: content, Mode: s.Mode}), nil
-}
-
-func (m *mapper) pictures(pictures []protocol.ChatPicture) ([]part, error) {
-	var parts []part
-	for _, picture := range pictures {
-		data, err := m.c.Log().ReadPicture(picture.ID)
-		if err != nil {
-			return nil, err
-		}
-		parts = append(parts, part{Type: "image", Data: data, MimeType: picture.MediaType})
-	}
-	return parts, nil
 }

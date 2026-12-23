@@ -165,7 +165,7 @@ fn selected(world: &World) -> Option<String> {
     world.screen().get(Target::key(VIEW)).active_descendant
 }
 
-fn says(world: &World, words: &str) -> bool {
+pub(super) fn says(world: &World, words: &str) -> bool {
     world
         .screen()
         .descendants(Target::key("tile.c"))
@@ -1893,11 +1893,10 @@ fn desktop_switch_preserves_open_work_selection_and_user_fold() {
     assert!(world.runtime_is_at_rest());
 }
 
-#[test]
-fn smart_stash_saves_pops_opens_menu_and_shares_across_chat_tiles() {
-    let daemon = Daemon::scripted();
-    let other_session = "sess-chat-2";
-    let other_courier = "wire-client/sess-chat-2";
+pub(super) const OTHER_SESSION: &str = "sess-chat-2";
+
+/// A desktop with two idle chats: `SESSION` in pane `c` and `OTHER_SESSION` in pane `d`.
+pub(super) fn two_chats(daemon: Daemon) -> World {
     let two_panes = Desktop {
         id: DESKTOP.into(),
         profile_id: "work".into(),
@@ -1917,7 +1916,7 @@ fn smart_stash_saves_pops_opens_menu_and_shares_across_chat_tiles() {
             DesktopPane {
                 desktop_id: DESKTOP.into(),
                 pane_id: "d".into(),
-                session_id: other_session.into(),
+                session_id: OTHER_SESSION.into(),
                 kind: "chat".into(),
                 ..DesktopPane::default()
             },
@@ -1936,7 +1935,7 @@ fn smart_stash_saves_pops_opens_menu_and_shares_across_chat_tiles() {
         sessions: Some(vec![
             chat_session(None),
             Session {
-                id: other_session.into(),
+                id: OTHER_SESSION.into(),
                 label: "Chat 2".into(),
                 ..chat_session(None)
             },
@@ -1947,11 +1946,19 @@ fn smart_stash_saves_pops_opens_menu_and_shares_across_chat_tiles() {
     let mut world = World::start_sized(daemon, (1800.0, 900.0));
     world.open_desktop();
     emit(&mut world, 1, true, timeline(rows(), idle()));
-    world
-        .daemon
-        .deliver(other_courier, 1, true, &timeline(rows(), idle()));
+    world.daemon.deliver(
+        "wire-client/sess-chat-2",
+        1,
+        true,
+        &timeline(rows(), idle()),
+    );
     world.settle();
+    world
+}
 
+#[test]
+fn smart_stash_saves_pops_opens_menu_and_shares_across_chat_tiles() {
+    let mut world = two_chats(Daemon::scripted());
     world.gesture(|app| app.click(Target::key(COMPOSER)));
     world.settle();
     world.gesture(|app| app.type_text("first draft"));
@@ -2163,11 +2170,14 @@ fn a_working_chat_steers_on_return_queues_on_mod_return_and_says_which_waits() {
         json!([["s", ["state", "inbox"], [
             {"input": "i1", "text": "use the other branch", "steer": true},
             {"input": "i2", "text": "then run clippy", "steer": false},
+            {"input": "i3", "text": "match [Picture 1]", "steer": false,
+             "pictures": [{"id": "p1", "media_type": "image/png", "width": 40, "height": 30}]},
         ]]]),
     );
     for (item, standing, words) in [
         (0, "Steering", "use the other branch"),
         (1, "Queued", "then run clippy"),
+        (2, "Queued", "match Picture 1"),
     ] {
         let said: Vec<String> = world
             .screen()
