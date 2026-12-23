@@ -89,12 +89,12 @@ home's terminals and its other outposts from it. `attn` on the machine still
 talks to its own daemon.
 
 That app names the home's machine where it would name This Mac: on tiles, in the
-launcher and in the file opener, and `home:` names it. Files on the home don't
-open on this machine. **Open in editor** and Cmd-clicked paths in a home shell
-name the home and open nothing here; a markdown link opens in a tile from the
-home. A seed's files are in this machine's copy of the Notebook, so **Open** and
-**Reveal** on them open that copy, and say so when the copy hasn't synced yet.
-**Move out** on a seed's file, and
+launcher and in the palette (Cmd+P), and `home:` names it. Files on the home
+don't open on this machine. **Open in editor** and Cmd-clicked paths in a home
+shell name the home and open nothing here; a markdown link opens in a tile from
+the home. A seed's files are in this machine's copy of the Notebook, so **Open**
+and **Reveal** on them open that copy, and say so when the copy hasn't synced
+yet. **Move out** on a seed's file, and
 **Move into seed** or **Copy into seed** with a file you choose, move the file
 between the seed and this machine's disk. **Browse** beside a folder the home
 reads, such as the projects folder, the Notebook folder, a plugin's source, an
@@ -325,20 +325,20 @@ the outpost and don't open. A file with the same path on the Mac is never shown.
 Annotations in these tiles belong to the outpost's file, apart from any Mac
 file with the same path.
 
-Markdown files an outpost agent sends or edits show in the file opener (Cmd+P),
+Markdown files an outpost agent sends or edits show in the palette (Cmd+P),
 also those from while the outpost was away, and open on the outpost. Each row
 names its machine, This Mac included. **Tab** lists one machine's files at a
 time, This Mac first and then each outpost, its name in the field, and
 **Shift+Tab** goes back. **Backspace** in the empty field lists every machine
 again. While one machine is listed, a path that starts with `/` or `~` browses
 that machine. The outpost checks its files on its own disk, so a file deleted
-there leaves the opener. While the outpost can't be reached, its files stay
+there leaves the palette. While the outpost can't be reached, its files stay
 listed, marked offline, and don't open.
 
 Other files on an outpost don't open on the Mac yet. **Open in editor** and
 Cmd-clicked paths in an outpost shell fail and name the outpost, and nothing
 opens a Mac file that happens to have the same path. With an outpost shell in
-front, the editor tile and the file opener (Cmd+P) start at your notebook root.
+front, the editor tile and the palette (Cmd+P) start at your notebook root.
 
 ## Run agents on an outpost
 
