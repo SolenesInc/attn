@@ -202,6 +202,18 @@ struct TabPage {
     kept: Option<Kept>,
     made: Option<Made>,
     waiting: Vec<Control>,
+    document: Document,
+}
+
+/// Where a tab is with its page, for the visits it reports.
+#[derive(Default)]
+struct Document {
+    /// Another page has begun to load and has not come yet.
+    leaving: bool,
+    /// The page here loaded, and not as an error.
+    loaded: bool,
+    /// Where the page is. The tab's own address is already the next page's while that one loads.
+    url: String,
 }
 
 struct Made {
@@ -462,6 +474,24 @@ impl Page {
             tell(Heard::Located {
                 page: self.id.clone(),
                 url: tab.url.clone(),
+            });
+        }
+    }
+
+    /// Says which page the tab shows, once that page has loaded. `just_loaded` is false when only
+    /// its title or address changed since.
+    fn tell_arrival(&self, index: usize, just_loaded: bool) {
+        let tab = &self.tabs[index];
+        if let PageId::Tile(tile) = &self.id
+            && tab.document.loaded
+            && !tab.document.leaving
+        {
+            tell(Heard::Arrived {
+                tile: tile.clone(),
+                tab: tab.id.clone(),
+                url: tab.document.url.clone(),
+                title: tab.title.clone(),
+                just_loaded,
             });
         }
     }
@@ -965,6 +995,7 @@ impl Owner {
 
     pub(super) fn moved(&self, url: String) {
         self.with(|page, index| {
+            page.tabs[index].document.url.clone_from(&url);
             if is_tracked_url(&url) {
                 page.tabs[index].url = url;
             }
@@ -973,6 +1004,45 @@ impl Owner {
                 page.tell_history();
             }
             tell(page.told());
+            page.tell_arrival(index, false);
+        });
+    }
+
+    pub(super) fn pressed(&self, browser: &Browser) {
+        if agent::acts_on(browser) {
+            return;
+        }
+        self.tell_of_tab(|tile, tab| Heard::Pressed { tile, tab });
+    }
+
+    pub(super) fn leaves(&self) {
+        self.with(|page, index| page.tabs[index].document.leaving = true);
+        self.tell_of_tab(|tile, tab| Heard::Leaves { tile, tab });
+    }
+
+    pub(super) fn committed(&self) {
+        self.with(|page, index| {
+            let document = &mut page.tabs[index].document;
+            (document.leaving, document.loaded) = (false, false);
+        });
+    }
+
+    pub(super) fn loaded(&self) {
+        self.with(|page, index| {
+            page.tabs[index].document.loaded = true;
+            page.tell_arrival(index, true);
+        });
+    }
+
+    pub(super) fn stopped(&self) {
+        self.with(|page, index| page.tabs[index].document.leaving = false);
+    }
+
+    fn tell_of_tab(&self, says: impl FnOnce(TileKey, String) -> Heard) {
+        self.with(|page, index| {
+            if let PageId::Tile(tile) = &page.id {
+                tell(says(tile.clone(), page.tabs[index].id.clone()));
+            }
         });
     }
 
@@ -990,6 +1060,7 @@ impl Owner {
             if page.lists_tabs() {
                 tell(page.told());
             }
+            page.tell_arrival(index, false);
         });
     }
 
@@ -1277,6 +1348,7 @@ impl Owner {
                 kept: None,
                 made: None,
                 waiting: Vec::new(),
+                document: Document::default(),
             });
             let last = page.tabs.len() - 1;
             let from = if page.tabs[page.shown].url.is_empty() {
@@ -1405,6 +1477,7 @@ impl BrowserHost for ChromiumHost {
                     kept: None,
                     made: None,
                     waiting: Vec::new(),
+                    document: Document::default(),
                 })
                 .collect(),
             shown,
@@ -1451,6 +1524,7 @@ impl BrowserHost for ChromiumHost {
                 kept: None,
                 made: None,
                 waiting: Vec::new(),
+                document: Document::default(),
             });
             page.tabs.len() - 1
         };

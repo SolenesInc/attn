@@ -3,7 +3,7 @@ use attn_ui::Tokens;
 use attn_ui::blocks::{Block, Notice, Section, SettingRow};
 
 use super::controls::{feature_note, feature_switch, number_field};
-use super::{brout, chrome, extensions, permissions};
+use super::{brout, chrome, extensions, history, permissions};
 use crate::browser::TileEngine;
 use crate::{State, setting};
 
@@ -35,7 +35,11 @@ pub(super) fn page(state: &State, t: &Tokens) -> Vec<Block> {
                 .push_all(features.into_iter().flat_map(|feature| {
                     let below = match feature.key {
                         "attention_supervisor" => brout::decides_with(state, t),
-                        "browser_chromium_enabled" => chromium_engine(state, t),
+                        "browser_chromium_enabled" => {
+                            let mut below = chromium_engine(state, t);
+                            below.extend(history::blocks(state, t));
+                            below
+                        }
                         "idle_worktree_cleanup_enabled" => vec![idle_days(state, t)],
                         _ => Vec::new(),
                     };

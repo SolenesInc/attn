@@ -27,17 +27,17 @@ const LATER: &str = "tile-browser-later";
 const ARTIFACT: &str = "tile-artifact-art-m0qake";
 const ID: &str = "art-m0qake";
 const LINK: &str = "attn://artifact/art-m0qake#b";
-const ON: (&str, &str) = ("browser_chromium_enabled", "true");
+pub(super) const ON: (&str, &str) = ("browser_chromium_enabled", "true");
 
-struct Engines {
+pub(super) struct Engines {
     webkit: Engine,
-    chromium: Engine,
+    pub(super) chromium: Engine,
     started: Rc<Cell<u32>>,
     refusal: Rc<RefCell<Option<String>>>,
     unready: Rc<RefCell<Option<String>>>,
-    guard: PathBuf,
-    _folder: tempfile::TempDir,
-    _profiles: tempfile::TempDir,
+    pub(super) guard: PathBuf,
+    pub(super) _folder: tempfile::TempDir,
+    pub(super) _profiles: tempfile::TempDir,
 }
 
 fn tile_page(tile: &str) -> PageId {
@@ -54,7 +54,7 @@ fn artifact_tile() -> Value {
 }
 
 /// A bundle's frameworks folder, holding the Chromium engine when `bundled`.
-fn frameworks_folder(bundled: bool) -> tempfile::TempDir {
+pub(super) fn frameworks_folder(bundled: bool) -> tempfile::TempDir {
     let folder = tempfile::tempdir().expect("a temporary folder");
     if bundled {
         std::fs::create_dir(folder.path().join(FRAMEWORK)).expect("make the engine's folder");
@@ -74,13 +74,13 @@ fn start(settings: &[(&str, &str)], bundled: bool) -> (World, Engines) {
     )
 }
 
-fn both_tiles() -> Value {
+pub(super) fn both_tiles() -> Value {
     row(vec![browser_at(START), artifact_tile()])
 }
 
 /// As `start`, with Chromium's profiles and launch guard in `profiles`, kept from a run before,
 /// and the desktop laid out as `tree`.
-fn start_in(
+pub(super) fn start_in(
     settings: &[(&str, &str)],
     folder: tempfile::TempDir,
     profiles: tempfile::TempDir,
@@ -164,7 +164,7 @@ fn turn_off(world: &mut World) {
     world.settle();
 }
 
-fn open_experimental(world: &mut World) {
+pub(super) fn open_experimental(world: &mut World) {
     world.gesture(|app| {
         app.update(|state, tx| {
             attn_app::dispatch(state, Action::UiOpenSettings, tx);
@@ -558,7 +558,7 @@ fn put_extension(profiles: &Path, profile: &str, id: &str, name: &str) {
         .expect("write the manifest");
 }
 
-fn said(world: &mut World, key: &str) -> Option<String> {
+pub(super) fn said(world: &mut World, key: &str) -> Option<String> {
     let found = world.screen().find(Target::key(key))?;
     found.name.or(found.value)
 }
@@ -676,13 +676,13 @@ const BOTH: Devices = Devices {
     microphone: true,
 };
 
-fn show_tile(world: &mut World) {
+pub(super) fn show_tile(world: &mut World) {
     world.gesture(|app| app.click(Target::key("asks.close")));
     world.settle();
 }
 
 /// The app with the browser tile on Chromium and nothing over it.
-fn start_on_tile() -> (World, Engines) {
+pub(super) fn start_on_tile() -> (World, Engines) {
     let profiles = tempfile::tempdir().expect("a temporary folder");
     for profile in ["work", "home"] {
         std::fs::create_dir(profiles.path().join(profile)).expect("make the profile's folder");

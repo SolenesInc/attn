@@ -18,10 +18,18 @@ pub(crate) fn address_key(page: &TileKey) -> String {
 pub(crate) fn address_input(state: &State, page: &TileKey, stored: &str) -> TextInput {
     let shown = state.browser.shown_address(&state.shared, page, stored);
     let (edited, submitted) = (page.clone(), page.clone());
+    let (changed, pressed) = (page.clone(), page.clone());
     TextInput::new(&shown)
         .key(address_key(page))
         .label("Browser address")
         .on_edit(move |state: &mut State| state.browser.edit_address(&state.shared, &edited))
+        .on_change(move |state: &mut State, _: &mut Tx| {
+            super::suggestions::typed(state, &changed);
+        })
+        .on_key(move |state: &mut State, ev, _: &mut Tx| {
+            super::suggestions::on_key(state, &pressed, ev)
+        })
+        .on_blur(|state: &mut State, _: &mut Tx| super::suggestions::close(state))
         .on_focus_change(|state: &mut State, focused, tx| {
             if focused {
                 super::sync_focus(state, tx);
@@ -66,7 +74,8 @@ pub(crate) fn page_area(state: &State, page: &TileKey, t: &Tokens) -> El {
             .children(super::permissions::notices(state, page, t))
             .child(area)
             .children(super::permissions::in_use(state, page, t))
-            .children(super::downloads::shelf(state, page, t));
+            .children(super::downloads::shelf(state, page, t))
+            .children(super::suggestions::list(state, page, t));
     }
     let key = format!("tile.{}.unavailable", page.tile);
     area.child(

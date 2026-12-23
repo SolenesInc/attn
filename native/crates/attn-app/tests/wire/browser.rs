@@ -109,7 +109,7 @@ impl Engine {
     }
 
     /// What the window asked of the browser tile's page since the last call.
-    fn take(&self) -> Vec<Asked> {
+    pub(super) fn take(&self) -> Vec<Asked> {
         let mut all = self.asked.borrow_mut();
         let (tile, asks) = std::mem::take(&mut *all)
             .into_iter()
@@ -377,7 +377,7 @@ impl BrowserHost for Scripted {
     }
 }
 
-fn page_id() -> PageId {
+pub(super) fn page_id() -> PageId {
     PageId::Tile(TileKey {
         desktop: DESKTOP.into(),
         tile: TILE.into(),
@@ -509,6 +509,14 @@ fn arrange(world: &mut World, desktop: Desktop) {
 }
 
 /// The page tells the window something, as WebKit's callbacks do between frames.
+/// The id of the tab the browser tile shows.
+pub(super) fn shown_tab() -> String {
+    OPEN.with_borrow(|open| {
+        let open = &open[&page_id()];
+        open.tabs[open.shown].id.clone()
+    })
+}
+
 pub(super) fn page_says(world: &mut World, heard: Heard) {
     match &heard {
         Heard::Tabs {
@@ -531,7 +539,7 @@ pub(super) fn page_says(world: &mut World, heard: Heard) {
     world.gesture(|app| app.update(|_, _| {}));
 }
 
-fn ask(world: &mut World, id: &str, action: &str, params: Value) {
+pub(super) fn ask(world: &mut World, id: &str, action: &str, params: Value) {
     world.daemon.emit(BrowserControlRequestMessage {
         request_id: id.into(),
         desktop_id: DESKTOP.into(),
@@ -577,7 +585,7 @@ fn stored(world: &World) -> Vec<String> {
         .collect()
 }
 
-fn address(world: &World) -> String {
+pub(super) fn address(world: &World) -> String {
     let field = world
         .screen()
         .find(Target::key(format!("tile.{TILE}.address.{DESKTOP}")))
@@ -635,7 +643,7 @@ pub(super) fn press(world: &mut World, action: Action) {
     world.gesture(|app| app.key(ev));
 }
 
-fn key(world: &mut World, key: Key, mods: Mods) {
+pub(super) fn key(world: &mut World, key: Key, mods: Mods) {
     world.gesture(|app| app.key(KeyEvent { key, mods }));
 }
 
@@ -3706,7 +3714,7 @@ fn step_tab_ignores_home_and_popped_out_tiles_in_the_main_window_and_steps_a_non
 }
 
 /// Types over the address field's text and presses Enter.
-fn enter_address(world: &mut World, typed: &str) {
+pub(super) fn enter_address(world: &mut World, typed: &str) {
     world.gesture(|app| app.click(Target::key(address_key())));
     world.gesture(|app| app.press("mod+a"));
     world.gesture(|app| app.type_text(typed));
@@ -4006,7 +4014,7 @@ fn tabs_with_empty(urls: &[&str], shown: usize, agents: usize) -> Heard {
     }
 }
 
-fn address_key() -> String {
+pub(super) fn address_key() -> String {
     format!("tile.{TILE}.address.{DESKTOP}")
 }
 
@@ -4731,7 +4739,7 @@ fn favorites_shown(world: &World) -> Vec<String> {
         .collect()
 }
 
-fn click_favorite(world: &mut World, index: usize, mods: Mods) {
+pub(super) fn click_favorite(world: &mut World, index: usize, mods: Mods) {
     world.gesture(|app| app.hold(mods));
     world.gesture(|app| app.click(Target::key(favorite_key(index))));
     world.gesture(|app| app.hold(Mods::default()));

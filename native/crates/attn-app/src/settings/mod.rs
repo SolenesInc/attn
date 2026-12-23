@@ -15,6 +15,7 @@ mod desktop;
 mod experimental;
 mod extensions;
 mod github;
+mod history;
 mod permissions;
 mod skills;
 
@@ -186,6 +187,7 @@ pub(crate) struct Dialog {
     plugins: plugins::Plugins,
     extensions: extensions::Extensions,
     permissions: permissions::Permissions,
+    history: history::History,
     imports: chrome::Imports,
     hygiene: hygiene::Hygiene,
     background: background::Background,

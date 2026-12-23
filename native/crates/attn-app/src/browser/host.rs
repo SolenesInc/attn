@@ -147,6 +147,25 @@ pub enum Heard {
     Focused {
         page: PageId,
     },
+    /// The person, not an agent, pressed in the page or a key that acts on it.
+    Pressed {
+        tile: TileKey,
+        tab: String,
+    },
+    /// The tab begins to load another page.
+    Leaves {
+        tile: TileKey,
+        tab: String,
+    },
+    /// The tab shows `url`, which loaded, or its title changed there.
+    Arrived {
+        tile: TileKey,
+        tab: String,
+        url: String,
+        title: String,
+        /// Whether the page just loaded, rather than changed its title or address since.
+        just_loaded: bool,
+    },
     Answered {
         request_id: String,
         result: Result<String, String>,
@@ -759,6 +778,7 @@ pub fn hear(heard: Heard) {
 }
 
 pub fn quit() {
+    super::visits::flush();
     with_host(|host| host.quit());
 }
 

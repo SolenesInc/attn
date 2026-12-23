@@ -40,11 +40,11 @@ handler! { wrap_client!
         }
 
         fn keyboard_handler(&self) -> Option<KeyboardHandler> {
-            Some(TabKeys::new())
+            Some(TabKeys::new(self.owner))
         }
 
         fn input_handler(&self) -> Option<InputHandler> {
-            Some(TabInput::new())
+            Some(TabInput::new(self.owner))
         }
 
         fn download_handler(&self) -> Option<DownloadHandler> {
@@ -175,10 +175,13 @@ handler! { wrap_load_handler!
         fn on_loading_state_change(
             &self,
             _browser: Option<&mut Browser>,
-            _is_loading: c_int,
+            is_loading: c_int,
             _can_go_back: c_int,
             _can_go_forward: c_int,
         ) {
+            if is_loading == 0 {
+                self.owner.stopped();
+            }
             self.owner.history_changed();
         }
 
@@ -196,6 +199,7 @@ handler! { wrap_load_handler!
                         downloads::navigated(browser);
                     }
                 }
+                self.owner.committed();
                 self.owner.loading(&url);
                 self.owner.show_once_painted(false);
             }
@@ -205,11 +209,14 @@ handler! { wrap_load_handler!
             &self,
             _browser: Option<&mut Browser>,
             frame: Option<&mut Frame>,
-            _http_status_code: c_int,
+            http_status_code: c_int,
         ) {
             if let Some(frame) = frame.filter(|f| f.is_main() == 1) {
                 let blank = CefString::from(&frame.url()).to_string() == BLANK;
                 self.owner.show_once_painted(!blank);
+                if (200..400).contains(&http_status_code) {
+                    self.owner.loaded();
+                }
                 super::run::settled();
             }
         }
@@ -218,11 +225,14 @@ handler! { wrap_load_handler!
             &self,
             _browser: Option<&mut Browser>,
             frame: Option<&mut Frame>,
-            _error_code: Errorcode,
+            error_code: Errorcode,
             _error_text: Option<&CefString>,
             _failed_url: Option<&CefString>,
         ) {
             if frame.is_some_and(|f| f.is_main() == 1) {
+                if error_code.get_raw() != Errorcode::ABORTED.get_raw() {
+                    self.owner.committed();
+                }
                 super::run::settled();
             }
         }
@@ -230,7 +240,9 @@ handler! { wrap_load_handler!
 }
 
 wrap_keyboard_handler! {
-    struct TabKeys;
+    struct TabKeys {
+        owner: Owner,
+    }
 
     impl KeyboardHandler {
         fn on_pre_key_event(
@@ -255,6 +267,7 @@ wrap_keyboard_handler! {
             }
             if matches!(event.windows_key_code, 0x0D | 0x20) {
                 downloads::note_input(browser);
+                self.owner.pressed(browser);
             }
             0
         }
@@ -262,7 +275,9 @@ wrap_keyboard_handler! {
 }
 
 wrap_input_handler! {
-    struct TabInput;
+    struct TabInput {
+        owner: Owner,
+    }
 
     impl InputHandler {
         fn on_pre_mouse_event(
@@ -279,6 +294,7 @@ wrap_input_handler! {
                     || button == MouseButtonType::MIDDLE.get_raw();
                 if press && activates {
                     downloads::note_input(browser);
+                    self.owner.pressed(browser);
                 }
             }
             0
@@ -293,6 +309,7 @@ wrap_input_handler! {
                 && event.type_.get_raw() == GestureInputEventType::TAP.get_raw()
             {
                 downloads::note_input(browser);
+                self.owner.pressed(browser);
             }
             0
         }
@@ -317,6 +334,9 @@ handler! { wrap_request_handler!
                 let url = CefString::from(&request.url()).to_string();
                 let tile = self.owner.tile().map(|(_, _, tile)| tile);
                 let main = frame.is_some_and(|f| f.is_main() == 1);
+                if main && is_redirect == 0 {
+                    self.owner.leaves();
+                }
                 downloads::note_browse(
                     tile.as_ref(),
                     browser,

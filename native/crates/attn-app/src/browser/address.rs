@@ -73,15 +73,18 @@ fn open(scheme: &str, rest: &str) -> Entered {
     validate_web_url(&url).map_or_else(Entered::Refused, Entered::Open)
 }
 
-pub(super) fn search_url(words: &str) -> String {
-    format!("{SEARCH}{}", utf8_percent_encode(words, QUERY))
+/// Searches for `typed` also when it is an address.
+pub(super) fn search_for(typed: &str) -> Entered {
+    let typed = typed.trim();
+    search(typed.strip_prefix('?').unwrap_or(typed))
 }
 
 fn search(words: &str) -> Entered {
     if words.split_whitespace().any(holds_password) {
         return Entered::Refused("it holds a password, so attn does not search for it".into());
     }
-    Entered::Search(search_url(words.trim()))
+    let words = utf8_percent_encode(words.trim(), QUERY);
+    Entered::Search(format!("{SEARCH}{words}"))
 }
 
 /// Whether `word` holds a sign-in, such as `https://user:pass@host`, however broken the rest is.
