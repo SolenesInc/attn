@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: TestEveryHarnessAnswersTheContractWithItsFake/attnx/chat red on main",
+  "at": "2026-12-23T06:55:22.868Z",
+  "fixesBug": "49c12f9febf009c575cadea505ce659937c69a13"
+}
