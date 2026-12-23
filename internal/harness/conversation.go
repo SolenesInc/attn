@@ -57,8 +57,10 @@ type Input struct {
 	// BotInstructions is the version of its bot's instructions up to which Text tells what others changed in them.
 	BotInstructions *int
 	Ask             string
-	Ring            *protocol.InboxRingRecord
-	Turn            TurnUse
+	// Shown is what the chat shows of the user's Text, when the agent reads more than they wrote.
+	Shown string
+	Ring  *protocol.InboxRingRecord
+	Turn  TurnUse
 	// AfterTurn: the person asked for these words to wait for the running turn's end.
 	AfterTurn       bool
 	PendingApproval bool

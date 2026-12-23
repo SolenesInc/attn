@@ -19303,6 +19303,9 @@ type SessionPlaceMessage struct {
 	// SessionID corresponds to the JSON schema field "session_id".
 	SessionID SessionID `json:"session_id"`
 
+	// Shown corresponds to the JSON schema field "shown".
+	Shown *string `json:"shown,omitempty,omitzero"`
+
 	// Source corresponds to the JSON schema field "source".
 	Source *string `json:"source,omitempty,omitzero"`
 

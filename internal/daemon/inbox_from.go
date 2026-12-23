@@ -12,6 +12,7 @@ const (
 	askCommandSource = "ask-command/"
 	askDefaultKey    = "ask-default/"
 	askAnsweredKey   = "ask-answered/"
+	askFollowUpKey   = "ask-follow-up/"
 )
 
 // ringFrom names what rang: the newest thing a recipient has not read.

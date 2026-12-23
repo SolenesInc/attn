@@ -861,9 +861,10 @@ func (d *Daemon) followUpAsk(msg *protocol.AskFollowUpMessage, profileID string)
 	}
 	followUp := inbox.Item{ID: itemID, To: to, Kind: inbox.AskAnswer, Source: stored.ID, Text: d.addressedText(stored, to, text)}
 	if d.askedInBotChat(stored, to) {
-		if followUp.Text, err = ask.FollowUpToBot(shown.wire, msg.Text); err != nil {
+		if _, err := ask.FollowUpToBot(stored.Subject, msg.Text); err != nil {
 			return nil, err
 		}
+		followUp.Key, followUp.Text = askFollowUpKey+itemID, strings.TrimSpace(msg.Text)
 	}
 	if seedID, seed := stored.To.TenderOf(); seed {
 		note := garden.Note{Seed: seedID, Kind: garden.NoteKindAnswer, Body: text}

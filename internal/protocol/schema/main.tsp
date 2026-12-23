@@ -12924,6 +12924,8 @@ model SessionPlaceMessage {
   bot_instructions?: int32;
   // The ask of the chat's own bot that the text answers.
   ask?: string;
+  // The person's words, when the text the agent reads says more.
+  shown?: string;
 }
 model SessionPlacePicture {
   ...ChatPicture;

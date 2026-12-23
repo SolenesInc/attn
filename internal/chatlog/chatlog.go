@@ -329,6 +329,8 @@ type Input struct {
 	// when it tells nothing of them. Once the input is sent it is what its Move said.
 	BotInstructions *int
 	Ask             string
+	// Shown is what the person wrote, when Text says more.
+	Shown string
 }
 
 type Wait struct {
@@ -834,10 +836,10 @@ func (w *writer) input(ch InputChange) (bool, error) {
 		if ring == "" {
 			ringSettled = 1
 		}
-		res, err := w.tx.ExecContext(w.ctx, `INSERT INTO input (chat, id, seq, author_id, author_name, text, pictures, turn, state, ring, compact, ring_settled, origin, ask, bot_instructions_version)
-			SELECT ?, ?, COALESCE(MAX(seq), 0) + 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? FROM input WHERE chat = ?
+		res, err := w.tx.ExecContext(w.ctx, `INSERT INTO input (chat, id, seq, author_id, author_name, text, pictures, turn, state, ring, compact, ring_settled, origin, ask, shown, bot_instructions_version)
+			SELECT ?, ?, COALESCE(MAX(seq), 0) + 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? FROM input WHERE chat = ?
 			ON CONFLICT DO NOTHING`,
-			w.chat, in.ID, in.Author.ID, in.Author.Name, in.Text, pictures, turn, string(InputStored), ring, string(in.Compact), ringSettled, from, in.Ask, in.BotInstructions, w.chat)
+			w.chat, in.ID, in.Author.ID, in.Author.Name, in.Text, pictures, turn, string(InputStored), ring, string(in.Compact), ringSettled, from, in.Ask, in.Shown, in.BotInstructions, w.chat)
 		if err != nil {
 			return false, err
 		}
@@ -1411,7 +1413,7 @@ type queryRunner interface {
 }
 
 func readInputsWhere(ctx context.Context, q queryRunner, where string, args ...any) ([]Input, error) {
-	rows, err := q.QueryContext(ctx, `SELECT id, author_id, author_name, text, pictures, turn, state, ring, compact, origin, ask, bot_instructions_version FROM input WHERE `+where+` ORDER BY seq`, args...)
+	rows, err := q.QueryContext(ctx, `SELECT id, author_id, author_name, text, pictures, turn, state, ring, compact, origin, ask, shown, bot_instructions_version FROM input WHERE `+where+` ORDER BY seq`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -1420,7 +1422,7 @@ func readInputsWhere(ctx context.Context, q queryRunner, where string, args ...a
 	for rows.Next() {
 		var in Input
 		var pictures, turn, state, ring, compact, from string
-		if err := rows.Scan(&in.ID, &in.Author.ID, &in.Author.Name, &in.Text, &pictures, &turn, &state, &ring, &compact, &from, &in.Ask, &in.BotInstructions); err != nil {
+		if err := rows.Scan(&in.ID, &in.Author.ID, &in.Author.Name, &in.Text, &pictures, &turn, &state, &ring, &compact, &from, &in.Ask, &in.Shown, &in.BotInstructions); err != nil {
 			return nil, err
 		}
 		if in.Turn, err = turnUse(turn); err != nil {
