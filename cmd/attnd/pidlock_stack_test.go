@@ -103,6 +103,19 @@ func TestADaemonWaitsOutTheLockAGoneDaemonLeftWithItsChild(t *testing.T) {
 	}
 }
 
+func TestADaemonThatFindsTheLockFreeArmsNoWaitForIt(t *testing.T) {
+	t.Parallel()
+	s := testworld.NewStack(t)
+	locked := s.PauseAt(pausepoint.PIDLockTaken)
+	ready := s.StartHeldBeforeReady(locked)
+	s.Advance(time.Nanosecond)
+	if armed := s.Clock().Armings(); armed != 0 {
+		t.Errorf("the daemon armed %d timers before it held a free lock, want none", armed)
+	}
+	locked.Release()
+	ready()
+}
+
 func TestADaemonStartedWhileAnotherTakesOverFromAGoneOneFindsItRunning(t *testing.T) {
 	t.Parallel()
 	s := testworld.NewStack(t)

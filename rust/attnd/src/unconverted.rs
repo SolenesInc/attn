@@ -6,9 +6,9 @@ use attn_rt::bus::{Bus, BusError};
 use attn_rt::docstore;
 use rusqlite::Transaction;
 
-/// Parts of the converted terminals that this daemon leaves out, and what it does in their place. Its log names them at
-/// every start.
-pub const TERMINAL_PARTS: &[(&str, &str)] = &[
+/// Parts of the terminals and of the daemon's own start that this daemon leaves out, and what it does in their place. Its
+/// log names them at every start.
+pub const PARTS_LEFT_OUT: &[(&str, &str)] = &[
     (
         "resuming a launch that a restart cut",
         "the launch is marked failed, and its error says to close the terminal and open another",
@@ -48,6 +48,10 @@ pub const TERMINAL_PARTS: &[(&str, &str)] = &[
     (
         "removing desktops that are left empty",
         "they stay until the Go daemon runs on this data",
+    ),
+    (
+        "a start by the home's systemd unit, which waits for the running daemon to exit",
+        "it is refused as any second start is, and systemd tries again every 2 seconds",
     ),
 ];
 

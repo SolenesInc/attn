@@ -138,7 +138,7 @@ fn try_pid_lock(fs: &Fs, path: &Path, file: &File) -> PidLock {
 /// A daemon that is gone may have left the lock with its child for a moment. Until then a new holder may not have named
 /// itself yet, so only a named process that lives counts as a running daemon.
 async fn lock_pid_file(path: &Path, mut file: File) -> Result<File, StartError> {
-    let mut release = clock::process().new_timer("pid-lock-release", PID_LOCK_RELEASE_TRIPWIRE);
+    let mut release = None;
     let mut left_by = None;
     loop {
         let at = path.to_path_buf();
@@ -156,6 +156,9 @@ async fn lock_pid_file(path: &Path, mut file: File) -> Result<File, StartError> 
             PidLock::Running(_) => left_by.clone().unwrap_or_default(),
             PidLock::LeftBy(pid) => left_by.get_or_insert(pid).clone(),
         };
+        let release = release.get_or_insert_with(|| {
+            clock::process().new_timer("pid-lock-release", PID_LOCK_RELEASE_TRIPWIRE)
+        });
         tokio::select! {
             biased;
             _ = release.fired() => {
@@ -240,7 +243,7 @@ impl Daemon {
                 d.started.store(true, Ordering::Release);
                 signal.ready();
                 d.logf(&format!("daemon started: {}", d.home_build()));
-                for (part, instead) in unconverted::TERMINAL_PARTS {
+                for (part, instead) in unconverted::PARTS_LEFT_OUT {
                     d.logf(&format!("not converted: {part}; {instead}"));
                 }
             }
