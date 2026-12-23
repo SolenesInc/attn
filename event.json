@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: scalar-line-open-call-and-ask replay error order",
+  "at": "2026-12-23T17:02:33.308Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/51369649734",
+  "repairs": "dd0c3cfb4"
+}
