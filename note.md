@@ -1,0 +1,1 @@
+Clicking a file in a Chromium browser tile now saves it to Downloads, with progress, Cancel, Open and Show in Finder under the page. Before, the click did nothing. A download goes on when its tile closes, and one that a quit cuts short is reported at the next launch.
