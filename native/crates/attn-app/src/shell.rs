@@ -1026,7 +1026,7 @@ fn over_tiles(state: &State, t: &Tokens, scale: f32) -> Vec<El> {
         layers.extend(crate::desktop::header_popover(state, t));
     }
     layers.extend(crate::sidebar::bar_peek::view(state, t));
-    layers.extend(crate::module::popovers(state));
+    layers.extend(crate::module::popovers(state, t));
     layers.extend(crate::machines::card(state, t));
     layers.extend(crate::sidebar::snooze::view(state, t));
     layers.extend(crate::harness_menu::view(state, t));

@@ -289,7 +289,9 @@ fn covered_with(state: &State, window_visible: bool) -> Covered {
         };
     }
     if state.window.tile.is_some() {
-        let tiles = state.window.ephemeral.focus.has_pop_out_covering_overlay();
+        let tiles = state.window.ephemeral.focus.has_pop_out_covering_overlay()
+            || layer_cover(state) != LayerCover::None
+            || crate::module::has_popover(state);
         return Covered { tiles, asks: tiles };
     }
     let garden_full = crate::garden::mode(state) == crate::garden::Mode::Full;

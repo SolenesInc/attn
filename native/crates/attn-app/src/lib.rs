@@ -546,6 +546,9 @@ pub(crate) fn sync_tile_window_snapshot(state: &mut State, tx: &mut Tx) -> bool 
     markdown::ids::follow(state);
     markdown::keys::follow(state);
     settings::follow_route_picker(state, tx);
+    sidebar::snooze::follow(state);
+    sidebar::rename::follow(state);
+    sidebar::bots::follow(state, tx);
     chat::follow(state, tx);
     follow_terminals(state, tx);
     focus::sync_tile_keyboard(state, tx);

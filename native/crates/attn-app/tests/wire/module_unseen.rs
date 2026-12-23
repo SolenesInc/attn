@@ -30,7 +30,7 @@ return {
 
 /// A screen whose one large button shows `PART`, which draws over the window or asks for the
 /// keyboard.
-const FAR: &str = r#"
+pub(super) const FAR: &str = r#"
 local ui = require("@rune/ui")
 local open = false
 local presses, picks, dismissals = 0, 0, 0
@@ -57,7 +57,7 @@ return {
 "#;
 
 /// What opens over the window from [`FAR`], and the part of it that takes the keyboard.
-const OVER_THE_WINDOW: [(&str, &str); 3] = [
+pub(super) const OVER_THE_WINDOW: [(&str, &str); 3] = [
     (
         r#"ui.menu({ key = "far.menu", anchor = "far.opens", open = open,
 			items = { { key = "one", label = "One" }, { key = "two", label = "Two" } }, onPick = pick, onDismiss = dismiss })"#,
@@ -290,7 +290,7 @@ fn a_name_card_an_agent_opens_in_a_tile_out_of_view_takes_the_keyboard_once_the_
 }
 
 /// A screen whose one large button runs attn's command `COMMAND` and says what came of it.
-const ASKS_ATTN: &str = r#"
+pub(super) const ASKS_ATTN: &str = r#"
 local attn = require("@attn/attn")
 local ui = require("@rune/ui")
 local said = "-"
@@ -307,7 +307,7 @@ return {
 }
 "#;
 
-fn a_pull_request() -> PRsUpdatedMessage {
+pub(super) fn a_pull_request() -> PRsUpdatedMessage {
     PRsUpdatedMessage {
         prs: Some(vec![PR {
             id: "pr-1".into(),
@@ -484,10 +484,7 @@ fn a_menu_of_a_card_goes_with_its_chat_out_of_view_and_stays_out_of_an_agents_pi
     };
     go_to(&mut world, "c", 2);
     world.gesture(|app| app.click(Target::key("far.opens")));
-    assert_eq!(
-        says(&world, "far.said").as_deref(),
-        Some("1 presses, 0 picks, 0 dismissals")
-    );
+    assert!(over_the_window(&world), "{}", world.screen());
 
     go_to(&mut world, "m1", 3);
     assert!(!over_the_window(&world), "{}", world.screen());

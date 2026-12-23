@@ -549,10 +549,18 @@ pub(crate) fn view(state: &State, cx: &mut rune::Cx<State>) -> El {
     crate::garden::overlay(state, &t, &mut layers);
     crate::settings::route_overlay(state, &t, cx.env().scale, &mut layers);
     crate::chat::overlays(state, &t, &mut layers);
+    if state.window.layer() == Some(crate::shell::Layer::RemoveBot) {
+        layers.extend(crate::sidebar::bots::remove_confirmation(state, &t));
+    }
+    layers.extend(crate::home::pull_requests::merge_confirmation(state, &t));
     layers.extend(crate::module::confirmation(state, &t));
     if super::shows_mark_card(state) {
         layers.extend(super::header_popover(state, &t));
     }
+    layers.extend(crate::module::popovers(state, &t));
+    layers.extend(crate::sidebar::snooze::view(state, &t));
+    layers.extend(crate::harness_menu::view(state, &t));
+    layers.extend(crate::sidebar::rename::view(state, &t));
     layers.extend(crate::shell::chrome_overlays(state, &t));
     crate::markdown::with_image_preview(root, layers, state, cx, &t)
         .children(crate::hints::words_layers(state, &t))

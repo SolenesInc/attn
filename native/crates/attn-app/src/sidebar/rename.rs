@@ -34,12 +34,13 @@ impl Named {
 pub enum Opener {
     Control(String),
     Tile(String),
+    Screen(String),
 }
 
 impl Opener {
     fn key(&self) -> &str {
         match self {
-            Opener::Control(key) | Opener::Tile(key) => key,
+            Opener::Control(key) | Opener::Tile(key) | Opener::Screen(key) => key,
         }
     }
 }
@@ -244,10 +245,11 @@ pub(crate) fn view(state: &State, t: &Tokens) -> Option<El> {
             match rename.under {
                 Opener::Control(_) => Placement::BottomEnd,
                 Opener::Tile(_) => Placement::BottomStart,
+                Opener::Screen(_) => Placement::Center,
             },
             match rename.under {
                 Opener::Control(_) => 4.0,
-                Opener::Tile(_) => 0.0,
+                Opener::Tile(_) | Opener::Screen(_) => 0.0,
             },
         )
         .focus_return(rename.under.key().to_owned()),

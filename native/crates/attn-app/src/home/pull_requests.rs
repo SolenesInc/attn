@@ -12,6 +12,7 @@ use attn_ui::system::{
 };
 use attn_ui::{Dialog, Tokens, glyph, icon};
 use rune::{El, Key, KeyEvent, Tx, memo};
+use rune_kit::Placement;
 
 use crate::State;
 use crate::requests::Answer;
@@ -485,10 +486,11 @@ fn new_worktree_session(state: &mut State, pr: &PR, key: &str, tx: &mut Tx) {
 }
 
 fn choose_harness(state: &mut State, pr: &PR, key: &str, tx: &mut Tx) {
-    ask_harness(state, pr, format!("{key}.new"), tx);
+    let button = (format!("{key}.new"), Placement::BottomStart);
+    ask_harness(state, pr, button, tx);
 }
 
-fn ask_harness(state: &mut State, pr: &PR, beside: String, tx: &mut Tx) {
+fn ask_harness(state: &mut State, pr: &PR, beside: (String, Placement), tx: &mut Tx) {
     crate::harness_menu::open(
         state,
         crate::harness_menu::Start::Worktree(Box::new(pr.clone())),
@@ -502,7 +504,7 @@ fn ask_harness(state: &mut State, pr: &PR, beside: String, tx: &mut Tx) {
 pub(crate) fn start_session(
     state: &mut State,
     id: &str,
-    beside: impl FnOnce(&State) -> Result<String, String>,
+    beside: impl FnOnce(&State) -> Result<(String, Placement), String>,
     choose: bool,
     tx: &mut Tx,
 ) -> Result<(), String> {

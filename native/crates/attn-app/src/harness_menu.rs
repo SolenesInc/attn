@@ -1,7 +1,7 @@
 use attn_protocol::{Harness, PR};
 use attn_ui::Tokens;
 use rune::{El, Key, KeyEvent, Tx};
-use rune_kit::MenuItem;
+use rune_kit::{MenuItem, Placement};
 
 use crate::State;
 use crate::harness::catalog::offered;
@@ -15,7 +15,7 @@ pub(crate) enum Start {
 
 pub(crate) struct Open {
     start: Start,
-    under: String,
+    beside: (String, Placement),
 }
 
 pub(crate) fn last_pick(
@@ -33,7 +33,7 @@ fn item_key(agent: &str) -> String {
     format!("{MENU}.{agent}")
 }
 
-pub(crate) fn open(state: &mut State, start: Start, under: String, tx: &mut Tx) {
+pub(crate) fn open(state: &mut State, start: Start, beside: (String, Placement), tx: &mut Tx) {
     let facts = &state.facts;
     let focused = last_pick(&facts.settings, &facts.harnesses)
         .or_else(|| offered(&facts.harnesses).next().map(|h| h.id.clone()));
@@ -44,7 +44,7 @@ pub(crate) fn open(state: &mut State, start: Start, under: String, tx: &mut Tx) 
     if let Some(agent) = focused {
         tx.focus(item_key(&agent), true);
     }
-    state.window.harness_menu = Some(Open { start, under });
+    state.window.harness_menu = Some(Open { start, beside });
 }
 
 fn choose(state: &mut State, agent: &str, tx: &mut Tx) {
@@ -90,6 +90,7 @@ pub(crate) fn view(state: &State, t: &Tokens) -> Vec<El> {
         return Vec::new();
     };
     let facts = &state.facts;
+    let (anchor, placement) = open.beside.clone();
     let picked = last_pick(&facts.settings, &facts.harnesses);
     let mut menu = attn_ui::system::row_menu(MENU)
         .min_width(216.0)
@@ -101,7 +102,8 @@ pub(crate) fn view(state: &State, t: &Tokens) -> Vec<El> {
                 .window
                 .pop_overlay(crate::focus::Overlay::HarnessMenu, tx);
         })
-        .anchor(open.under.clone());
+        .anchor(anchor)
+        .placement(placement);
     let mut any = false;
     for (place, harness) in offered(&facts.harnesses).enumerate() {
         any = true;

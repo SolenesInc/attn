@@ -40,18 +40,41 @@ pub(super) fn card(
     (i, row): (usize, &Row),
     t: &Tokens,
 ) -> El {
-    let value = row.value();
-    let in_view =
-        (state.window.desk.chats.tiles.get(session)).is_some_and(|tile| tile.seen.contains(&i));
-    let drawn = (in_view && has_its_subject(state, row))
+    let chats = &state.window.desk.chats;
+    let in_view = (chats.tiles.get(session)).is_some_and(|tile| tile.seen.contains(&i));
+    let drawn = in_view
         .then(|| {
-            let subject = value
-                .get("subject")
-                .map_or(attn_tile::Data::Nil, crate::scripts::data_of);
-            crate::module::card(state, pane, &key(session, row), &named(value), subject, t)
+            let drawn = chats.cards_drawn.borrow_mut().remove(&key(session, row));
+            drawn.unwrap_or_else(|| screen(state, pane, session, row, t))
         })
         .flatten();
-    drawn.unwrap_or_else(|| chat_notice(text(value, "text"), t.text_secondary))
+    drawn.unwrap_or_else(|| chat_notice(text(row.value(), "text"), t.text_secondary))
+}
+
+/// Draws the cards in view in the chats on screen, which their rows take when the chats build
+/// them later in the same frame.
+pub(crate) fn draw_cards(state: &State, t: &Tokens) {
+    let vis = SurfaceVisibility::layout(state);
+    let panes = vis.visible_panes(&state.facts);
+    let drawn = rows_in_view(state)
+        .filter_map(|(session, row)| {
+            let pane = panes.iter().find(|pane| pane.session_id == session)?;
+            let drawn = screen(state, &pane.pane_id, session, row, t);
+            Some((key(session, row), drawn))
+        })
+        .collect();
+    state.window.desk.chats.cards_drawn.replace(drawn);
+}
+
+fn screen(state: &State, pane: &str, session: &str, row: &Row, t: &Tokens) -> Option<El> {
+    if !has_its_subject(state, row) {
+        return None;
+    }
+    let value = row.value();
+    let subject = value
+        .get("subject")
+        .map_or(attn_tile::Data::Nil, crate::scripts::data_of);
+    crate::module::card(state, pane, &key(session, row), &named(value), subject, t)
 }
 
 fn rows_in_view(state: &State) -> impl Iterator<Item = (&str, &Row)> {

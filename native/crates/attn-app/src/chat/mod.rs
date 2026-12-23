@@ -1,4 +1,5 @@
 use std::borrow::Cow;
+use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -28,8 +29,8 @@ mod state_line;
 mod talk;
 
 pub(crate) use cards::{
-    asks_named, in_view as cards_in_view, screen_at as card_screen_at, shown as cards_shown,
-    subjects_shown,
+    asks_named, draw_cards, in_view as cards_in_view, screen_at as card_screen_at,
+    shown as cards_shown, subjects_shown,
 };
 pub(crate) use state_line::{model_id, next_change};
 pub(crate) use talk::{composer_key, model_target, session_of_target};
@@ -55,6 +56,7 @@ pub(crate) struct Tiles {
     history_popover: Option<talk::HistoryPopover>,
     permission_menu: Option<permission::PermissionMenu>,
     dragged_over: Option<String>,
+    cards_drawn: RefCell<BTreeMap<attn_client::TileKey, Option<El>>>,
     rules: rules::Rules,
     covered: bool,
     revision: u64,
