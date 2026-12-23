@@ -1,0 +1,1 @@
+When a link leads to a script, HTML or XML file that the editor tile cannot read, the notice now gives the real reason: "report.html could run if opened, so it is shown in its folder". It used to say that attn knows no app for the file.
