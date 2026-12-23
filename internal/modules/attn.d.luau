@@ -450,7 +450,7 @@ declare ui: {
 	each: (items: { any }, key: string, version: string, build: (item: any) -> any) -> { any }, -- one child per item, rebuilt when its version field changes
 	hex: (color: string) -> any, -- a colour outside the palette, "#rrggbb"
 	live: (...number) -> any, -- a value for offset (x, y) or scale, rotate or opacity (n); v:set(...) moves it at the next paint
-	keys: (props: Props, children: { Child }?) -> any, -- { keys = { { name, what it does } }, onKey, onText, onPaste, autofocus }: the screen's own keys
+	keys: (props: Props, children: { Child }?) -> any, -- { key, keys = { { "Down", "next row" }, ... }, onKey = fn({ name, shift }), onText, onPaste, autofocus }: the screen's own keys, each its name and what it does. A name is Up, Down, Left, Right, Enter, Escape, Home, End, PageUp, PageDown, Backspace, Delete, Space or one character, in lower case
 	button: (props: Props) -> any, -- { label, look, disabled, onPress }, or { icon, key, label } for an icon button
 	switch: (props: Props) -> any, -- { label, hideLabel, on, onToggle, name, disabled }; with hideLabel, only assistive technology reads the label
 	drag: (props: Props, children: { Child }?) -> any, -- { onDrag = fn(e) }: makes its child draggable
@@ -485,7 +485,7 @@ declare ui: {
 	askMark: (props: Props) -> any, -- { key, count, onPress }: how many asks an agent has open, nothing at 0
 	refusal: (text: string, props: Props) -> any, -- { key }: why attn refused what a control holds, on the line under it
 	field: (props: Props) -> any, -- { key, label, placeholder, lines, look, clears, failed, onChange, onSubmit, onPaste, keys, whenEmpty, onKey, onFocus }: attn's text field, of one line or of lines = n; look = "search" draws the one that filters a list, and failed = true, which that one does not take, marks a field whose text was refused
-	icon: (name: string, props: Props?) -> any, -- one of attn's icons, { size, color }; a delegation role's is role-search, role-diamond, role-code, role-arrow, role-list, role-bug, role-spark, role-circle, role-layers or role-chain
+	icon: (name: string, props: Props?) -> any, -- one of attn's icons, { size = "small", color }: disclose-open and disclose-closed mark what folds; others include file, folder, search, refresh, copy, pencil, trash, plus, check, play, stop, star, pin, bell, eye, chevron-down and arrow-up; a delegation role's is role-search, role-diamond, role-code, role-arrow, role-list, role-bug, role-spark, role-circle, role-layers or role-chain
 	well: (props: Props, children: { Child }?) -> any, -- { key }: attn's tonal well
 	-- The parts of attn's lists. Each needs its key, except gap.
 	column: (props: Props, children: { Child }?) -> any, -- { key, scroll }: stacks rows, heads and notes with the insets of attn's lists; scroll = true takes the room left and scrolls

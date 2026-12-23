@@ -1,6 +1,6 @@
 # Luau screens
 
-A screen script returns a table with `render`, which attn calls when drawing and again when any data it read changes, and optionally `frame(dt)` (called while `attn.everyFrame(true)` is on and the screen is shown), `reappear(away)` (called when a hidden screen is shown again, with the seconds hidden), and `action(id)` (below). When `render` returns nil, a chat card shows the `text` it was placed with, and a screen in any other place draws nothing. Run `attn module guide types` for all data fields, `ui.*` signatures, and the full list of `attn.run` actions.
+A screen script returns a table with `render`, which attn calls when drawing, and again when any data it read changes or after a handler or task of the script ran, and optionally `frame(dt)` (called while `attn.everyFrame(true)` is on and the screen is shown), `reappear(away)` (called when a hidden screen is shown again, with the seconds hidden), and `action(id)` (below). When `render` returns nil, a chat card shows the `text` it was placed with, and a screen in any other place draws nothing. Run `attn module guide types` for all data fields, `ui.*` signatures, and the full list of `attn.run` actions.
 
 ```luau
 --!strict
@@ -60,9 +60,9 @@ Containers take `(props, children)`: `ui.col` stacks its children, `ui.row` line
 
 Props every element takes, spelled as here:
 
-- Size: `w`, `h` (points, `"full"` or `"40%"`), `grow`, `shrink`, `minW`, `maxW`, `minH`, `maxH`, `aspect`.
-- Spacing: `pad`, `px`, `py`, `pt`, `pr`, `pb`, `pl`, the same with `m` for margins, `gap`, `align` (`start`, `center`, `end`, `stretch`), `justify` (`start`, `center`, `end`, `between`), `center`, `wrap`, `cols`.
-- Look: `fill`, `border`, `borderWidth`, `radius`, `clip`, `opacity`, `shadow`, `gradient`, `hover`, `press`, `cursor`, `selected`, `disabled`.
+- Size: `w`, `h` (points, `"full"` or `"40%"`), `grow` (a number), `shrink = true`, `minW`, `maxW`, `minH`, `maxH`, `aspect`.
+- Spacing: `pad`, `px`, `py`, `pt`, `pr`, `pb`, `pl`, the same with `m` for margins, `gap`, `align` (`start`, `center`, `end`, `stretch`), `justify` (`start`, `center`, `end`, `between`), `center = true`, `wrap = true`, `cols`.
+- Look: `fill`, `border`, `hover`, `press` (each a colour), `borderWidth`, `radius`, `clip`, `opacity`, `shadow`, `gradient`, `cursor`, `selected`, `disabled`.
 - Text, on `ui.text` and `ui.rich`: `size`, `weight` (`regular`, `medium`, `semibold`, `bold`), `color`, `mono`, `tabular`, `truncate`, `maxLines`, `noWrap`, `textAlign` (`start`, `center`, `end`), `lineHeight`.
 - Input: `key`, `onPress`, `onHover`, `focusable`, `role`, `label`, `help` (a tooltip).
 - Place and motion: `pin = { left, top, right, bottom }` (points from the edges of the parent `ui.box`; give two to place a label, all four to cover the box), `offset = { x, y }`, `scale`, `rotate` (degrees), `raise` (draw above siblings), `layout = true` (spring to a new place), `matched = "name"` (fly between two renders), `enter` and `exit` (such as `"fade slide-up:8 spring:0.25"`, or `"none"`).
@@ -110,4 +110,4 @@ Screens write their own module's data with `store.put(...parts, value)` and `sto
 - An error in a handler or an `order` function leaves the screen drawn. A tile and the sidebar show the error above the screen; the title bar and a chat card do not. `attn module show <module>` lists a script's errors and warnings only while a desktop window shows the screen. Phone screens report neither there.
 - An `order` function that errors omits its item and reports the error once.
 - A warning names a prop or colour that the screen ignored, such as ``unknown prop `p` (ignored)``, or holds text the script passed to `warn`. The screen still draws, and only `attn module show` lists warnings.
-- Scripts run under strict CPU and memory limits: keep heavy work out of `render`, `order`, and `row`.
+- Scripts run under strict CPU and memory limits: keep heavy work out of `render`, `order`, and `row`. A screen's script has 4 MB of memory, which a few thousand rows of data fill.
