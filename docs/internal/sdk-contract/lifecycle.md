@@ -102,6 +102,7 @@ Receipt for `pin.json` `floor` 2.1.349, the oldest CLI attn drives: `sdk-parity 
 
 ## Control traffic is matched by request id
 
+- A call made right after `query()`, `query()` on a `startup()` process or `claim()` is written behind the string prompt. (`lifecycle/call-right-after-prompt`, `lifecycle/startup-call-right-after-prompt`)
 - A `control_cancel_request` for a pending `can_use_tool` aborts the callback's signal. The SDK still writes the answer the callback returns. (`lifecycle/cancel-pending-ask`)
 - A CLI request whose `request_id` matches one still waiting for its answer is ignored: no callback runs and nothing is written. The same id after its answer is a new request. (`lifecycle/duplicate-request-id`)
 - A `control_response` whose id matches no pending request, a success or an error, is dropped with no message and no error. A later `setModel()` resolves with its own answer. (`lifecycle/unmatched-control-responses`)

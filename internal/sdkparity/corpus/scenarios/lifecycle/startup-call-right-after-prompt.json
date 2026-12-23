@@ -1,0 +1,60 @@
+{
+  "queries": [
+    {
+      "entry": "startup",
+      "prompt": "string",
+      "options": {},
+      "steps": [
+        {
+          "send": "say hello"
+        },
+        {
+          "call": "mcpServerStatus",
+          "as": "status"
+        },
+        {
+          "await": "call:status"
+        },
+        {
+          "await": "end"
+        }
+      ]
+    }
+  ],
+  "cli": [
+    {
+      "expect": "control_request/initialize"
+    },
+    {
+      "answer": {
+        "type": "control_response",
+        "response": {
+          "subtype": "success",
+          "request_id": "",
+          "response": {}
+        }
+      }
+    },
+    {
+      "expect": "user"
+    },
+    {
+      "expect": "control_request/mcp_status"
+    },
+    {
+      "answer": {
+        "type": "control_response",
+        "response": {
+          "subtype": "success",
+          "request_id": "",
+          "response": {
+            "mcpServers": []
+          }
+        }
+      }
+    },
+    {
+      "exit": 0
+    }
+  ]
+}

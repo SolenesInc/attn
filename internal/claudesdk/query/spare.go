@@ -102,7 +102,7 @@ func (s *Spare) Claim(p Prompt, o claudesdk.ClaimOptions) (*Query, error) {
 	}
 	s.taken = true
 	s.q.step(claudesdk.Claim{At: now(), Options: o})
-	go s.q.feed(p)
+	s.q.send(p)
 	return s.q, nil
 }
 
