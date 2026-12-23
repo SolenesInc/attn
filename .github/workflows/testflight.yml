@@ -10,6 +10,11 @@ on:
       - 'ghostty-vt-wasm.lock'
       - 'scripts/ensure-ghostty-vt-wasm.sh'
   workflow_dispatch:
+    inputs:
+      try:
+        description: 'Which try this is. The retry job counts it; leave it at 1.'
+        type: number
+        default: 1
   schedule:
     - cron: '17 6 * * 1'
 
@@ -113,10 +118,32 @@ jobs:
         run: |
           [ ! -s "$FAILURE_FILE" ] || echo "reason=$(tr '\n' ' ' <"$FAILURE_FILE")" >> "$GITHUB_OUTPUT"
 
+  retry:
+    name: Retry a dropped upload
+    needs: upload
+    if: always() && needs.upload.result == 'cancelled'
+    permissions:
+      actions: write
+      checks: read
+      contents: read
+    runs-on: ubuntu-latest
+    outputs:
+      gave_up: ${{ steps.retry.outputs.gave_up }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Start the build again when GitHub had no machine for it
+        id: retry
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TRY: ${{ inputs.try || 1 }}
+        run: mobile/app/scripts/testflight-retry.sh >> "$GITHUB_OUTPUT"
+
   alert:
     name: Alert Discord
-    needs: [decide, upload]
-    if: failure()
+    needs: [decide, upload, retry]
+    if: always() && (contains(needs.*.result, 'failure') || needs.retry.outputs.gave_up != '')
     runs-on: ubuntu-latest
     environment: testflight
     steps:
@@ -124,12 +151,15 @@ jobs:
         env:
           DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
           DECIDE_RESULT: ${{ needs.decide.result }}
-          REASON: ${{ needs.upload.outputs.failure }}
+          RETRY_RESULT: ${{ needs.retry.result }}
+          REASON: ${{ needs.upload.outputs.failure || needs.retry.outputs.gave_up }}
           COMMIT: ${{ needs.upload.outputs.commit || github.sha }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           if [ "$DECIDE_RESULT" = failure ]; then
             what="TestFlight did not build ${COMMIT:0:9}: deciding whether to upload failed."
+          elif [ "$RETRY_RESULT" = failure ]; then
+            what="TestFlight did not build ${COMMIT:0:9}: GitHub dropped the build, and starting it again failed."
           else
             what="TestFlight build of ${COMMIT:0:9} failed: ${REASON:-The build stopped before it gave a reason.}"
           fi
