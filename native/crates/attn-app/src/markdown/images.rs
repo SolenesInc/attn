@@ -1037,8 +1037,9 @@ pub(crate) fn over(
     });
     let preview = super::gallery::view(state, cx.chrome_insets().leading, t)
         .or_else(|| preview(state, reduced_motion, t));
-    let covered =
-        crate::asks::is_open(state) || crate::garden::mode(state) == crate::garden::Mode::Full;
+    let covered = crate::asks::is_open(state)
+        || crate::garden::mode(state) == crate::garden::Mode::Full
+        || state.window.layer() == Some(crate::shell::Layer::Notebook);
     if covered {
         root.children(layers).children(preview)
     } else {

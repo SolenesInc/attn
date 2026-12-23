@@ -141,3 +141,37 @@ fn a_command_press_on_a_file_url_of_a_markdown_file_opens_it_in_the_reader_and_c
     world.advance(Duration::from_secs(1));
     assert!(world.runtime_is_at_rest());
 }
+
+#[test]
+fn a_picture_linked_from_the_fullscreen_notebook_opens_over_it_and_closing_it_returns_to_the_note()
+{
+    let disk = Disk::with(&[("knowledge/index.md", "# Index\n\n[shot](shot.png)\n")]);
+    let mut world = start(&disk);
+    world
+        .daemon
+        .on_file_open(|_| Ok(include_bytes!("../../fixtures/square.png").to_vec()));
+    open_fullscreen(&mut world);
+    let keyboard = |world: &World| world.screen().focused().and_then(|n| n.key);
+    let before = keyboard(&world);
+    press_editor_line(&mut world, "notebook.editor", 2, command());
+    world.settle_until("the picture draws", |world| {
+        world
+            .screen()
+            .find(Target::role("image").name("shot.png"))
+            .is_some()
+    });
+
+    world.gesture(|d| d.press("escape"));
+    assert!(world.screen().find(Target::key("gallery")).is_none());
+    assert!(
+        world.screen().find(Target::key("notebook.title")).is_some(),
+        "Escape closes the picture alone"
+    );
+    assert_eq!(
+        keyboard(&world),
+        before,
+        "the Notebook has the keyboard back"
+    );
+    world.advance(Duration::from_secs(1));
+    assert!(world.runtime_is_at_rest());
+}
