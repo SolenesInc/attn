@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Stashing a draft with pictures never frees them from the chat it came from",
+  "at": "2026-12-23T21:14:22.789Z",
+  "detail": "Commit 45c7b521437f45ce224118f22fdcbd390439e505 (s-8m965r), review-main pass 224, confirmed by a fresh verifier. Read from code.\n\nWhere: native/crates/attn-app/src/chat/talk.rs:1537-1587; compare say() at 560-571 and let_go() at 721-727.\n\nTrigger: paste pictures into a chat and stash the draft; repeat stash and restore.\n\nWhy: stash_draft moves the pictures to the stash and replaces the draft but never drains talk.pictures or calls let_go. Restore uploads under a new id, so the old ones are never used again: the PNG bytes and decoded bitmaps stay in memory, an upload in flight carries on and can raise \"Could not attach the picture\", and the daemon keeps the files until the chat closes. Each cycle adds more.\n\nA fix needs: after stashing, take talk.pictures and call let_go on each id, as say() does.\n"
+}
