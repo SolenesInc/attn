@@ -87,12 +87,12 @@ verifier with the finding, its `file:line`, `HEAD`, the direction, and
 
 ## Note
 
-Write a short `.land/note.md` for readers of the feed
-(`https://land-feed.caketroll.cloud/SolenesInc/attn`): one or two sentences on
-what changed for users or maintainers and why. For an app-visible change on
-macOS, you can capture a clip with `land record <name> --instance <instance>
-[--seconds N]` (which wraps `scripts/pr-evidence.sh record` into `$LAND_MEDIA`)
-and paste the printed markdown line into `.land/note.md`.
+Write `.land/note.md` as `land guide` says. attn's feed is
+`https://land-feed.caketroll.cloud/SolenesInc/attn`.
+
+To record a clip of the app on macOS, run `land record <name> --instance
+<instance> [--seconds N]` (which wraps `scripts/pr-evidence.sh record` into
+`$LAND_MEDIA`) and paste the printed markdown line into `.land/note.md`.
 
 ## Land
 
