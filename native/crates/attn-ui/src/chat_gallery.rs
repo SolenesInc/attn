@@ -7,15 +7,18 @@ use rune::{Cx, El, Playground, Story, col};
 
 use crate::blocks::{
     ActionTone, BackgroundTask, CallLine, CallMark, CallWhat, DiffSign, Kept, LiveCalls, RowGap,
-    Setup, UserRun, Waiting, approval_answers, approval_card, call_diff_card, chat_background_line,
-    chat_compaction, chat_composer_card, chat_dock, chat_field, chat_from_line, chat_icon_action,
-    chat_live_card, chat_live_line, chat_measure, chat_meter, chat_notice, chat_queue_tray,
-    chat_row, chat_rows, chat_stash_drawer, chat_stash_row, chat_stash_shoulder, folded_body,
-    minimap_preview, minimap_tick, person_said, spaced_row, thought_row, thought_said, within_work,
-    work_line, work_rail,
+    Setup, UserRun, Waiting, WaitingAs, approval_answers, approval_card, call_diff_card,
+    chat_background_line, chat_compaction, chat_composer_card, chat_dock, chat_field,
+    chat_from_line, chat_icon_action, chat_live_card, chat_live_line, chat_measure, chat_meter,
+    chat_notice, chat_queue_tray, chat_row, chat_rows, chat_stash_drawer, chat_stash_row,
+    chat_stash_shoulder, folded_body, minimap_preview, minimap_tick, person_said, spaced_row,
+    thought_row, thought_said, within_work, work_line, work_rail,
 };
 use crate::colors::scheme_for;
-use crate::system::{Button, Look, Part, Said, Size, Type, keys_hint, words};
+use crate::glyph;
+use crate::system::{
+    Button, IconSize, Look, Part, Said, Size, Type, icon_button, keys_hint, words,
+};
 
 #[derive(Default)]
 pub struct Chats {
@@ -458,12 +461,29 @@ fn chat(s: &Chats, cx: &mut Cx<Chats>) -> El {
                 } else {
                     "Also check edge cases in the lexer".to_owned()
                 },
-                steers: true,
+                standing: WaitingAs::Steering,
+                act: None,
             },
             Waiting {
                 key: "chat.queue_tray.1".to_owned(),
                 text: "Then run clippy".to_owned(),
-                steers: false,
+                standing: WaitingAs::Queued,
+                act: None,
+            },
+            Waiting {
+                key: "chat.queue_tray.2".to_owned(),
+                text: "Is this right? report.pdf · 42%".to_owned(),
+                standing: WaitingAs::Sending,
+                act: Some(
+                    icon_button(
+                        "chat.queue_tray.2.take_back",
+                        "Take back",
+                        glyph::UNDO,
+                        IconSize::Small,
+                    )
+                    .build(&t)
+                    .into(),
+                ),
             },
         ],
         &t,

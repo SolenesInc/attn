@@ -72,6 +72,14 @@ fn composed(world: &World) -> String {
     (world.screen().get(Target::key(COMPOSER)).value).unwrap_or_default()
 }
 
+fn tray(world: &World, item: usize) -> Vec<String> {
+    (world.screen())
+        .descendants(Target::key(format!("tile.c.chat.queue_tray.{item}")))
+        .iter()
+        .filter_map(|node| node.name.clone().or(node.value.clone()))
+        .collect()
+}
+
 fn sends(world: &World) -> Vec<String> {
     (world.daemon.sent_of("chat_send").iter())
         .map(|sent| sent["text"].as_str().unwrap().to_owned())
@@ -126,7 +134,7 @@ fn typed(world: &World) -> Vec<(String, String)> {
 #[test]
 fn a_file_dropped_on_a_chat_is_brought_to_its_agent_and_the_message_waits_to_name_its_path_there() {
     let daemon = Daemon::scripted();
-    daemon.answer_in_turn("chat_send", [Answer::Reply(talked())]);
+    daemon.answer_in_turn("chat_send", [talked(), talked()].map(Answer::Reply));
     let mut world = remote_chat(daemon);
     let report = file(&world, "report.pdf");
 
@@ -143,10 +151,40 @@ fn a_file_dropped_on_a_chat_is_brought_to_its_agent_and_the_message_waits_to_nam
     press(&mut world, Key::Enter);
     assert_eq!(composed(&world), "", "the message left the composer");
     assert!(sends(&world).is_empty(), "and waits for its file");
+    assert_eq!(
+        tray(&world, 0),
+        ["Sending", "report.pdf is this right? · 37%", "Take back"]
+    );
+    write(&mut world, "and the summary?");
+    press(&mut world, Key::Enter);
+    assert_eq!(tray(&world, 1), ["Queued", "and the summary?"]);
 
     arrived(&mut world, &bring, "/cache/1/report.pdf");
-    assert_eq!(sends(&world), ["`/cache/1/report.pdf` is this right?"]);
+    let told = ["`/cache/1/report.pdf` is this right?", "and the summary?"];
+    assert_eq!(sends(&world), told);
+    let row = Target::key("tile.c.chat.queue_tray.0");
+    assert!(world.screen().find(row).is_none());
     assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn a_message_that_waits_for_its_file_comes_back_to_the_composer_with_it() {
+    let daemon = Daemon::scripted();
+    daemon.answer_in_turn("chat_send", [Answer::Reply(talked())]);
+    let mut world = remote_chat(daemon);
+    let report = file(&world, "report.pdf");
+    drop_on_chat(&mut world, &[report]);
+    write(&mut world, "is this right?");
+    press(&mut world, Key::Enter);
+
+    world.gesture(|app| app.click(Target::role("button").name("Take back")));
+    world.settle();
+    assert_eq!(composed(&world), "report.pdf is this right?");
+    let bring = world.daemon.sent_of("file_bring").remove(0);
+    arrived(&mut world, &bring, "/cache/1/report.pdf");
+    assert!(sends(&world).is_empty(), "it was taken back");
+    press(&mut world, Key::Enter);
+    assert_eq!(sends(&world), ["`/cache/1/report.pdf` is this right?"]);
 }
 
 #[test]

@@ -14,7 +14,7 @@ pub(super) struct Attached {
     pub(super) id: String,
     pub(super) name: String,
     size: u64,
-    percent: u64,
+    pub(super) percent: u64,
     pub(super) path: Option<String>,
 }
 

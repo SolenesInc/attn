@@ -7,12 +7,16 @@ use attn_protocol::{
 };
 use attn_ui::Tokens;
 use attn_ui::blocks::{
-    ActionTone, Block, Popover, Waiting, chat_command_drawer, chat_command_row, chat_composer_card,
-    chat_dock, chat_field, chat_icon_action, chat_queue_tray, chat_stash_drawer, chat_stash_row,
-    chat_stash_shoulder,
+    ActionTone, Block, Popover, Waiting, WaitingAs, chat_command_drawer, chat_command_row,
+    chat_composer_card, chat_dock, chat_field, chat_icon_action, chat_queue_tray,
+    chat_stash_drawer, chat_stash_row, chat_stash_shoulder,
 };
+use attn_ui::glyph;
 use attn_ui::icon;
-use attn_ui::system::{Button, FieldState, ListRow, Look, Size, Type, keys_hint, line_box, words};
+use attn_ui::system::{
+    Button, FieldState, IconSize, ListRow, Look, Size, Type, icon_button, keys_hint, line_box,
+    words,
+};
 use rune::{El, Key, KeyEvent, Mark, ScrollSpec, TextEdit, Tx, col};
 use rune_kit::{Placement, ScrollBar, TextInput};
 use serde_json::Value;
@@ -150,6 +154,11 @@ impl Talk {
         }
     }
 
+    fn held_behind_files(&self) -> impl Iterator<Item = &Message> {
+        (self.awaiting_uploads.iter())
+            .skip_while(|message| message.files.iter().all(|file| file.path.is_some()))
+    }
+
     fn attached_files(&self) -> Vec<files::Attached> {
         (self.files.iter())
             .filter(|file| self.draft.pills().any(|(_, id)| id == file.id))
@@ -191,6 +200,24 @@ impl Message {
         let mut names = composer_md::picture_names(self.pictures.len());
         names.extend(self.files.iter().map(|f| composer_md::file_named(&f.id)));
         composer_md::words_alone(&self.text, &names)
+    }
+
+    fn said(&self) -> String {
+        let mut text = self.text.clone();
+        for file in &self.files {
+            text = text.replace(&composer_md::file_named(&file.id), &file.name);
+        }
+        let travelling = self.files.iter().filter(|file| file.path.is_none());
+        let pictures =
+            (!self.pictures.is_empty()).then(|| super::pictures::counted(self.pictures.len()));
+        let percent = (travelling.map(|file| file.percent).min()).map(|p| format!("{p}%"));
+        (Some(one_line(&text))
+            .filter(|text| !text.is_empty())
+            .into_iter())
+        .chain(pictures)
+        .chain(percent)
+        .collect::<Vec<_>>()
+        .join(" · ")
     }
 
     fn name_paths(&mut self) -> bool {
@@ -539,6 +566,26 @@ fn file_failed(state: &mut State, session: &str, id: &str, why: &str, tx: &mut T
         return;
     }
     (state.window).notify(format!("Could not attach {}: {why}", file.name), tx);
+}
+
+fn take_back_button(row: &str, session: &str, file: &str, t: &Tokens) -> El {
+    let (session, file) = (session.to_owned(), file.to_owned());
+    icon_button(
+        format!("{row}.take_back"),
+        "Take back",
+        glyph::UNDO,
+        IconSize::Small,
+    )
+    .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+        let talk = talk_of(state, &session);
+        give_back_holding(talk, |message| message.files.iter().any(|f| f.id == file));
+        changed(state);
+        focus_composer(state, &session, tx);
+        send_uploaded(state, &session, tx);
+        state.tick(tx);
+    })
+    .build(t)
+    .into()
 }
 
 fn give_back_holding(talk: &mut Talk, held: impl Fn(&Message) -> bool) {
@@ -1008,19 +1055,34 @@ pub(super) fn dock(
     let stash_drawer =
         stash_menu_open.map(|menu| stash_menu_view(pane, session, menu, &tiles.stash, t));
     let waits = tiles.tiles.get(session).is_some_and(super::approval::waits);
-    let queued = inbox_items(chat);
-    let queue_tray = (!queued.is_empty()).then(|| {
-        let items = queued
-            .into_iter()
-            .enumerate()
-            .map(|(i, (text, steers))| Waiting {
-                key: format!("tile.{pane}.chat.queue_tray.{i}"),
-                text,
-                steers,
-            })
-            .collect();
-        chat_queue_tray(format!("tile.{pane}.chat.queue_tray"), items, t)
-    });
+    let mut queued = Vec::new();
+    let row_key = |i: usize| format!("tile.{pane}.chat.queue_tray.{i}");
+    for (text, steers) in inbox_items(chat) {
+        queued.push(Waiting {
+            key: row_key(queued.len()),
+            text,
+            standing: match steers {
+                true => WaitingAs::Steering,
+                false => WaitingAs::Queued,
+            },
+            act: None,
+        });
+    }
+    for message in talk.held_behind_files() {
+        let key = row_key(queued.len());
+        let travelling = message.files.iter().find(|file| file.path.is_none());
+        queued.push(Waiting {
+            text: message.said(),
+            standing: match travelling {
+                Some(_) => WaitingAs::Sending,
+                None => WaitingAs::Queued,
+            },
+            act: travelling.map(|file| take_back_button(&key, session, &file.id, t)),
+            key,
+        });
+    }
+    let queue_tray = (!queued.is_empty())
+        .then(|| chat_queue_tray(format!("tile.{pane}.chat.queue_tray"), queued, t));
     let model = chip.map(|said| {
         El::from(crate::settings::route::chat_chip(
             said,

@@ -1096,18 +1096,25 @@ pub fn chat_dock(key: impl Into<String>, parts: Vec<El>, t: &Tokens) -> El {
     )
 }
 
+pub enum WaitingAs {
+    Steering,
+    Queued,
+    Sending,
+}
+
 pub struct Waiting {
     pub key: String,
     pub text: String,
-    pub steers: bool,
+    pub standing: WaitingAs,
+    pub act: Option<El>,
 }
 
 pub fn chat_queue_tray(key: impl Into<String>, items: Vec<Waiting>, t: &Tokens) -> El {
     let rows = items.into_iter().map(|item| {
-        let (glyph, says) = if item.steers {
-            (&crate::icon::STEER, "Steering")
-        } else {
-            (&crate::icon::QUEUE_ADD, "Queued")
+        let (glyph, says) = match item.standing {
+            WaitingAs::Steering => (&crate::icon::STEER, "Steering"),
+            WaitingAs::Queued => (&crate::icon::QUEUE_ADD, "Queued"),
+            WaitingAs::Sending => (&crate::icon::ARROW_UP, "Sending"),
         };
         door::gap(row().w_full().items_center().min_w(0.0), Space::S8)
             .key(item.key)
@@ -1120,6 +1127,7 @@ pub fn chat_queue_tray(key: impl Into<String>, items: Vec<Waiting>, t: &Tokens) 
                     .shrink()
                     .min_w(0.0),
             )
+            .children(item.act)
     });
     let tray = door::gap(col().w_full(), Space::S2)
         .children(rows)

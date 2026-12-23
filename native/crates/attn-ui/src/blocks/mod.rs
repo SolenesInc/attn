@@ -91,9 +91,9 @@ pub use card::{Card, Standing};
 pub use cells::Cells;
 pub use chat::{
     ActionTone, BackgroundTask, CHAT_MEASURE, CallLine, CallMark, CallWhat, DiffSign, Kept,
-    LiveCalls, MINIMAP_GUTTER, RowGap, USER_FOLD_HEIGHT, UserRun, Waiting, approval_answers,
-    approval_card, approval_kept, approval_pattern, call_detail, call_diff_card, call_read_card,
-    call_shell_card, call_tool_card, chat_background_line, chat_background_list,
+    LiveCalls, MINIMAP_GUTTER, RowGap, USER_FOLD_HEIGHT, UserRun, Waiting, WaitingAs,
+    approval_answers, approval_card, approval_kept, approval_pattern, call_detail, call_diff_card,
+    call_read_card, call_shell_card, call_tool_card, chat_background_line, chat_background_list,
     chat_command_drawer, chat_command_row, chat_compaction, chat_composer_card, chat_dock,
     chat_field, chat_from_line, chat_given, chat_icon_action, chat_live_card, chat_live_line,
     chat_measure, chat_meter, chat_notice, chat_offline_banner, chat_pictures, chat_queue_tray,
