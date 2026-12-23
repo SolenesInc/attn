@@ -1,8 +1,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use attn_protocol::{
-    BotsUpdatedMessage, GardenSeedsUpdatedMessage, HarnessCatalogMessage, ModuleScreen,
-    ModuleSourceEvent, PR, PRsUpdatedMessage, Session, TilePoint, TileRequestMessage,
+    BotsUpdatedMessage, GardenSeedsUpdatedMessage, HarnessCatalogMessage, InitialStateMessage,
+    ModuleScreen, ModuleSourceEvent, PR, PRsUpdatedMessage, Session, SettingsUpdatedMessage,
+    TilePoint, TileRequestMessage,
 };
 use attn_testkit::tree::{below, pane, row, tile};
 use attn_testkit::{Daemon, Target, World, built_in_harnesses};
@@ -369,6 +370,13 @@ fn over_a_chat(command: &str) -> World {
     };
     let mut world = start_with(Daemon::scripted(), chat, |state| with_bots(state, false));
     world.open_desktop();
+    let mut settings = with_bots(InitialStateMessage::new(), false).settings;
+    (settings.as_mut().expect("the settings with bots off"))
+        .insert("queue_mode_enabled".into(), "true".into());
+    world.daemon.emit(SettingsUpdatedMessage {
+        settings,
+        ..SettingsUpdatedMessage::new()
+    });
     world.daemon.emit(HarnessCatalogMessage {
         harnesses: built_in_harnesses(),
         ..HarnessCatalogMessage::new()
@@ -404,7 +412,7 @@ fn unfold(world: &mut World, active: &str, revision: i64) {
 }
 
 #[test]
-fn a_command_that_opens_attns_menu_beside_its_tile_is_refused_out_of_view() {
+fn a_command_that_opens_attns_menu_is_refused_out_of_view() {
     let press = || TileRequestMessage {
         desktop_id: "work/desktop_1".into(),
         ..a_press()
@@ -418,6 +426,18 @@ fn a_command_that_opens_attns_menu_beside_its_tile_is_refused_out_of_view() {
         (
             r#""chat.model", { id = "sess-chat", anchor = "far.opens" }"#,
             "settings.route-picker",
+        ),
+        (
+            r#""chat.model", { id = "sess-chat" }"#,
+            "settings.route-picker",
+        ),
+        (
+            r#""session.rename", { id = "sess-chat" }"#,
+            "session.rename.field",
+        ),
+        (
+            r#""session.snooze", { id = "sess-chat" }"#,
+            "snooze.menu.snooze.30m",
         ),
     ] {
         let mut world = over_a_chat(command);

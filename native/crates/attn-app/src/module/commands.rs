@@ -1005,11 +1005,11 @@ fn on_agent(
                 if (target.read)(state, &target.id).is_none() {
                     return Err(format!("open {name}'s chat before changing its model"));
                 }
-                let part = (args.text("anchor").is_some_and(|key| !key.is_empty()))
-                    .then(|| menu_anchor(state, tile, args))
-                    .transpose()?;
-                let anchor = (part.map(|(part, _)| part))
-                    .or_else(|| crate::chat::chip_mounted(state, &id).then(|| target.chip_key()));
+                let (part, _) = menu_anchor(state, tile, args)?;
+                let anchor = match args.text("anchor").is_some_and(|key| !key.is_empty()) {
+                    true => Some(part),
+                    false => crate::chat::chip_mounted(state, &id).then(|| target.chip_key()),
+                };
                 crate::settings::open_route_picker_at(state, target, anchor, None, tx);
                 return Ok(Ran::Here);
             }
@@ -1039,6 +1039,7 @@ fn on_agent(
         )),
         "session.snooze" => match args.text("until") {
             None => {
+                screen_anchor(state, tile)?;
                 snooze::open(state, &id, name, None, tx);
                 Ok(Ran::Here)
             }
@@ -1079,9 +1080,10 @@ fn on_agent(
         ),
         "session.rename" => match args.text("name") {
             None => {
+                let screen = screen_anchor(state, tile)?;
                 let under = match crate::desktop::on_screen_tile(state, &id) {
                     Some(agent) => rename::Opener::Tile(format!("{agent}.header")),
-                    None => rename::Opener::Screen(screen_anchor(state, tile)?),
+                    None => rename::Opener::Screen(screen),
                 };
                 rename::session(state, &id, under, tx);
                 Ok(Ran::Here)
