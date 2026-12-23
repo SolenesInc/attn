@@ -97,7 +97,8 @@ appropriate for ASCII-8BIT` unless `LANG=en_US.UTF-8`.
   Android registers the effect; iOS never draws effects, so `roundedBackdrop`
   draws behind the paragraph inside it. Android needs that backdrop too: a text
   view with `WRAP_CONTENT` size rules drops its layout when its text changes but
-  its size does not, and React Native then skips every effect. An effect's props
+  its size does not, and React Native then skips every effect, underlines and
+  strikes too. `textBlock` in `src/Markdown.ts` adds it. An effect's props
   need a single key, because React Native compares them as JSON with no fixed key
   order and splits one run into several when they differ.
 - `pnpm run icons` redraws the role and chat icons from `web/icons.ts` and the
