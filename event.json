@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "A popover or menu of an unseen module tile draws over the person's window, takes focus and can leave a modal trap",
+  "at": "2026-12-23T17:43:24.888Z",
+  "detail": "Commit 1af90a36a0908fdd25ce579ca9d878f5c0d18028 (s-cfrbas), review-main pass 222, confirmed by a fresh verifier with targeted wire tests.\n\nWhere: native/crates/attn-tile/src/nodes.rs:366-412 and 618-638, host.rs:483-495 and 865-872, native/crates/attn-app/src/module/mod.rs:251-289, shell.rs:1029.\n\nTrigger: a module tile on the current desktop that is out of view (past the window edge, folded, or behind a maximized tile) renders an open ui.menu, ui.snoozeMenu or ui.popover (built-ins bots/routines.luau and sessions/sessions.luau do), when an agent opens it with surface_press or tile_press and then shoots or presses again, or shoots an unseen tile that already has one open.\n\nWhy: unseen_tile hides only the tile subtree; the overlays still go to doors.popovers without checking doors.unseen, and show_menu focuses its item on mount. shell.rs mounts module::popovers at window level for every running module tile on the desktop. The menu paints over the person's desktop and takes the keyboard. When the request ends, follow sets shown = false without clearing doors.popovers, so an invisible modal scope and scrim stay: clicks on visible tiles are blocked, Escape cannot clear it, and later shots are refused as covered until the desktop changes.\n\nA fix needs: emit no popovers and no focus-on-mount when doors.unseen; filter popovers and has_popover to shown, seen tiles; clear them in Scripts::follow when a tile stops being here; a wire test of an out-of-view tile opening a menu or popover during an agent press and shot.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-tile/src/nodes.rs",
+    "line": 366
+  },
+  "culprit": "1af90a36a0908fdd25ce579ca9d878f5c0d18028"
+}
