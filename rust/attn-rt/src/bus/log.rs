@@ -122,7 +122,7 @@ fn consumer(row: &Row) -> rusqlite::Result<Consumer> {
     })
 }
 
-fn placeholders(count: usize) -> String {
+pub(crate) fn placeholders(count: usize) -> String {
     vec!["?"; count].join(",")
 }
 

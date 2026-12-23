@@ -6,6 +6,7 @@ use attn_rt::files::Fs;
 
 use crate::random;
 
+const DEFAULT_DIAGNOSTICS_PORT: u16 = 6060;
 const CLIENT_TOKEN_FILE: &str = "client-token";
 
 pub fn env_or(name: &str, fallback: impl FnOnce() -> String) -> String {
@@ -33,6 +34,22 @@ pub fn ws_bind_address() -> String {
 
 pub fn ws_port() -> String {
     env_or("ATTN_WS_PORT", || "9849".into())
+}
+
+/// Where the diagnostics are served, always on loopback, or None when nobody asked for them.
+pub fn diagnostics_address() -> Option<String> {
+    let asked = env_or("ATTN_PPROF", String::new).trim().to_lowercase();
+    let port = match &asked[..] {
+        "" | "0" | "off" | "false" | "no" => return None,
+        "1" | "on" | "true" | "yes" => DEFAULT_DIAGNOSTICS_PORT,
+        _ => asked
+            .rsplit(':')
+            .next()?
+            .parse()
+            .ok()
+            .filter(|port| *port > 0)?,
+    };
+    Some(format!("127.0.0.1:{port}"))
 }
 
 fn kept_secret(fs: &Fs, path: &Path, mint: impl FnOnce() -> String) -> Result<String, String> {

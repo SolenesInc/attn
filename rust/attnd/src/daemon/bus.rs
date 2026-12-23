@@ -47,7 +47,8 @@ impl Daemon {
                 }
             }
         });
-        self.listeners.lock().push(projecting);
+        let waking = self.documents.listen(&self.bus);
+        self.listeners.lock().extend([projecting, waking]);
         let started = async {
             unconverted::register_consumers(&self.bus).await?;
             self.bus.start().await

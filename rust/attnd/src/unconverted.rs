@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use attn_rt::bus::{Bus, BusError};
+use attn_rt::docstore;
 use rusqlite::Transaction;
 
 const GARDEN_SEED_BELLS: &str = "garden-seed-bells";
@@ -33,6 +34,28 @@ pub fn events_trimmed(tx: &Transaction) -> rusqlite::Result<()> {
         [],
     )
     .map(|_| ())
+}
+
+/// Collections whose features read and write them with commands of their own, and what a caller is told to use.
+pub const OWNED_NAMESPACES: &[(&str, &str)] = &[
+    (
+        "core/garden",
+        "use attn seed commands to read or change work in your profile",
+    ),
+    (
+        "core/crew",
+        "use attn crew commands to read or change crew in your profile",
+    ),
+];
+
+/// The garden checks here that a seed stays in its profile. Nothing writes garden documents yet.
+pub fn check_document(
+    _: &Transaction,
+    _: &docstore::Collection,
+    _id: &str,
+    _body: &str,
+) -> docstore::Result<()> {
+    Ok(())
 }
 
 #[cfg(test)]
@@ -342,15 +365,6 @@ pub const SOCKET: &[&str] = &[
     "delegate",
     "delegate_status",
     "delete_worktree",
-    "doc_collections",
-    "doc_count",
-    "doc_define",
-    "doc_delete",
-    "doc_get",
-    "doc_put",
-    "doc_query",
-    "doc_subscribe",
-    "doc_undefine",
     "drop_outpost_copy",
     "fetch_pr_details",
     "files_edited",

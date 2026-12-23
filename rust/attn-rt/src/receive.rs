@@ -1,13 +1,14 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use attn_protocol::Command;
-use serde::Serialize;
+use attn_protocol::{Command, ResponseField};
 use serde::de::DeserializeOwned;
+use serde::ser::SerializeMap;
+use serde::{Serialize, Serializer};
 use serde_json::value::RawValue;
 
 use crate::socket::Conn;
-use crate::{BoxFuture, CancelCtx, KeyedOrder, Lifetime};
+use crate::{BoxFuture, CancelCtx, KeyedOrder, Lifetime, golang};
 
 type Borrowed<'a, T> = std::pin::Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
@@ -305,6 +306,29 @@ struct Socket<D: Host, M> {
     scope: Scope<D, M>,
 }
 
+/// The one answer of a socket command: its result under the result's own name, or what `E` says beside `ok: false`.
+pub struct Reply<T, E>(pub Result<T, E>);
+
+impl<T: ResponseField + Serialize, E: Serialize> Serialize for Reply<T, E> {
+    fn serialize<S: Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
+        #[derive(Serialize)]
+        struct Refused<'a, E> {
+            ok: bool,
+            #[serde(flatten)]
+            refusal: &'a E,
+        }
+        match &self.0 {
+            Ok(result) => {
+                let mut answer = to.serialize_map(Some(2))?;
+                answer.serialize_entry("ok", &true)?;
+                answer.serialize_entry(T::FIELD, result)?;
+                answer.end()
+            }
+            Err(refusal) => Refused { ok: false, refusal }.serialize(to),
+        }
+    }
+}
+
 #[derive(Serialize)]
 struct SocketError<'a> {
     ok: bool,
@@ -475,6 +499,7 @@ impl<D: Host> Commands<D> {
     /// Takes one frame of an app's connection and answers its command's name. The connection's pump awaits it before it
     /// takes the next frame, so everything before a handler starts happens in the order the frames arrived.
     pub async fn receive_app(&self, d: &Arc<D>, client: &Arc<D::Client>, frame: &str) -> String {
+        let frame = &golang::tolerant_json(frame.as_bytes());
         let cmd = match peek_cmd(frame.as_bytes()) {
             Ok(cmd) => cmd,
             Err(error) => {
@@ -493,6 +518,8 @@ impl<D: Host> Commands<D> {
     }
 
     pub(crate) async fn receive_socket(&self, d: &Arc<D>, frame: &[u8], mut conn: Conn) {
+        let frame = golang::tolerant_json(frame);
+        let frame = frame.as_bytes();
         let cmd = match peek_cmd(frame) {
             Ok(cmd) => cmd,
             Err(error) => return refuse_frame(&mut conn, &error, None).await,

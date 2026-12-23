@@ -2,6 +2,7 @@ pub mod bus;
 pub mod cancel;
 pub mod clock;
 pub mod db;
+pub mod docstore;
 pub mod files;
 pub mod golang;
 pub mod keyed;

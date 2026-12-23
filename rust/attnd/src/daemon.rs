@@ -1,6 +1,8 @@
 mod bus;
 mod bus_pin_alarm;
 mod commands;
+mod diagnostics;
+mod documents;
 mod launch;
 mod projections;
 mod pty_exit;
@@ -23,6 +25,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use attn_rt::bus::{Bus, Logf, Rules, Subscription};
+use attn_rt::docstore::{self, DocStore};
 use attn_rt::files::{self, Fs};
 use attn_rt::receive::Commands;
 use attn_rt::snapshots::Snapshots;
@@ -34,7 +37,7 @@ use crate::logging::LogFile;
 use crate::ptybackend::{TerminalTheme, WorkerBackend, WorkerBackendConfig};
 use crate::sessionmonitor::Registry;
 use crate::store::Store;
-use crate::{buildinfo, config};
+use crate::{buildinfo, config, unconverted};
 
 pub struct Daemon {
     pub data_root: PathBuf,
@@ -42,6 +45,7 @@ pub struct Daemon {
     pub life: Lifetime,
     pub store: Arc<Store>,
     pub bus: Arc<Bus>,
+    pub documents: Arc<DocStore>,
     rules: Rules<Daemon>,
     listeners: Mutex<Vec<Subscription>>,
     pub backend: Arc<WorkerBackend>,
@@ -152,6 +156,12 @@ impl Daemon {
         let logs = log.clone();
         let logf: Logf = Arc::new(move |message| logs.logf(&message));
         let bus = bus::open(store.home(), logf.clone()).await;
+        let documents = DocStore::new(docstore::Options {
+            db: store.home(),
+            clock: clock::process(),
+            logf: logf.clone(),
+            check: unconverted::check_document,
+        });
         let hosts = WorkerBackendConfig {
             data_root: data_root.clone(),
             daemon_instance_id: daemon_instance_id.clone(),
@@ -171,6 +181,7 @@ impl Daemon {
             life: Lifetime::new(),
             store,
             bus,
+            documents: Arc::new(documents),
             rules: bus::rules(),
             listeners: Default::default(),
             backend,
@@ -200,6 +211,7 @@ impl Daemon {
             .set_hooks(Arc::new(pty_exit::TerminalHooks(Arc::downgrade(&d))));
         socket::listen(&d).await?;
         websocket::listen(&d).await?;
+        diagnostics::listen(&d).await;
         let resolving = d.clone();
         d.life.go("runSessionResolver", async move {
             resolving

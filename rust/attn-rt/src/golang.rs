@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 pub fn duration_string(d: Duration) -> String {
@@ -128,9 +129,12 @@ pub fn round(d: Duration, unit: Duration) -> Duration {
 
 /// Go's json.Marshal, which also escapes what HTML reads as markup. For JSON that is stored.
 pub fn json(value: &impl serde::Serialize) -> serde_json::Result<String> {
-    let plain = serde_json::to_string(value)?;
-    let mut escaped = String::with_capacity(plain.len());
-    for c in plain.chars() {
+    Ok(escape_html(&serde_json::to_string(value)?))
+}
+
+fn escape_html(json: &str) -> String {
+    let mut escaped = String::with_capacity(json.len());
+    for c in json.chars() {
         match c {
             '<' | '>' | '&' | '\u{2028}' | '\u{2029}' => {
                 escaped.push_str(&format!("\\u{:04x}", c as u32));
@@ -138,7 +142,7 @@ pub fn json(value: &impl serde::Serialize) -> serde_json::Result<String> {
             _ => escaped.push(c),
         }
     }
-    Ok(escaped)
+    escaped
 }
 
 pub struct Civil {
@@ -150,11 +154,37 @@ pub struct Civil {
     pub second: u32,
 }
 
+/// Go's zero time, the first of January of the year 1.
+pub fn zero_time() -> SystemTime {
+    at_unix(-62_135_596_800, 0)
+}
+
+/// Whole seconds since 1970, rounded down, and the nanoseconds past them.
+fn unix(t: SystemTime) -> (i64, u32) {
+    match t.duration_since(UNIX_EPOCH) {
+        Ok(after) => (after.as_secs() as i64, after.subsec_nanos()),
+        Err(before) => {
+            let before = before.duration();
+            match before.subsec_nanos() {
+                0 => (-(before.as_secs() as i64), 0),
+                nanos => (-(before.as_secs() as i64) - 1, 1_000_000_000 - nanos),
+            }
+        }
+    }
+}
+
+fn at_unix(secs: i64, nanos: u32) -> SystemTime {
+    let whole = Duration::from_secs(secs.unsigned_abs());
+    let at = if secs < 0 {
+        UNIX_EPOCH - whole
+    } else {
+        UNIX_EPOCH + whole
+    };
+    at + Duration::from_nanos(u64::from(nanos))
+}
+
 pub fn civil_utc(t: SystemTime) -> Civil {
-    let secs = t
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs() as i64)
-        .unwrap_or(0);
+    let (secs, _) = unix(t);
     let days = secs.div_euclid(86_400);
     let of_day = secs.rem_euclid(86_400);
     let z = days + 719_468;
@@ -229,15 +259,147 @@ fn days_in_month(year: u32, month: u32) -> u32 {
     }
 }
 
+/// Go's %q.
 pub fn quote(text: &str) -> String {
-    serde_json::to_string(text).unwrap_or_default()
+    let mut quoted = String::from('"');
+    for c in text.chars() {
+        match c {
+            '"' | '\\' => quoted.extend(['\\', c]),
+            '\x07' => quoted.push_str("\\a"),
+            '\x08' => quoted.push_str("\\b"),
+            '\x0c' => quoted.push_str("\\f"),
+            '\n' => quoted.push_str("\\n"),
+            '\r' => quoted.push_str("\\r"),
+            '\t' => quoted.push_str("\\t"),
+            '\x0b' => quoted.push_str("\\v"),
+            _ if is_printable(c) => quoted.push(c),
+            _ => quoted.push_str(&match c as u32 {
+                code @ ..=0x7f => format!("\\x{code:02x}"),
+                code @ ..=0xffff => format!("\\u{code:04x}"),
+                code => format!("\\U{code:08x}"),
+            }),
+        }
+    }
+    quoted.push('"');
+    quoted
 }
+
+fn is_printable(c: char) -> bool {
+    let ranges = attn_protocol::go_values::GO_PRINTABLE_RANGES;
+    let after = ranges.partition_point(|&(first, _)| first <= c as u32);
+    after > 0 && c as u32 <= ranges[after - 1].1
+}
+
+/// JSON as Go reads it: bytes that are not UTF-8, and halves of a surrogate pair, become the replacement character.
+pub fn tolerant_json(raw: &[u8]) -> Cow<'_, str> {
+    let text = String::from_utf8_lossy(raw);
+    let halves = lone_surrogates(text.as_bytes());
+    if halves.is_empty() {
+        return text;
+    }
+    let mut mended = text.into_owned();
+    for at in halves {
+        mended.replace_range(at..at + 6, concat!("\\", "ufffd"));
+    }
+    Cow::Owned(mended)
+}
+
+fn lone_surrogates(json: &[u8]) -> Vec<usize> {
+    let unit = |at: usize| match json.get(at..at + 6)? {
+        [b'\\', b'u', hex @ ..] => u32::from_str_radix(std::str::from_utf8(hex).ok()?, 16).ok(),
+        _ => None,
+    };
+    let mut lone = Vec::new();
+    let mut at = 0;
+    while at < json.len() {
+        at += match unit(at) {
+            Some(0xd800..=0xdbff) if matches!(unit(at + 6), Some(0xdc00..=0xdfff)) => 12,
+            Some(0xd800..=0xdfff) => {
+                lone.push(at);
+                6
+            }
+            Some(_) => 6,
+            None if json[at] == b'\\' => 2,
+            None => 1,
+        };
+    }
+    lone
+}
+
+/// Go's "%T (%v)" of a decoded JSON value.
+pub fn type_and_value(value: &serde_json::Value) -> String {
+    format!("{} ({})", type_name(value), plain(value))
+}
+
+pub fn type_name(value: &serde_json::Value) -> &'static str {
+    use serde_json::Value::*;
+    match value {
+        Null => "<nil>",
+        Bool(_) => "bool",
+        Number(_) => "float64",
+        String(_) => "string",
+        Array(_) => "[]interface {}",
+        Object(_) => "map[string]interface {}",
+    }
+}
+
+fn plain(value: &serde_json::Value) -> String {
+    use serde_json::Value::*;
+    match value {
+        Null => "<nil>".into(),
+        Bool(value) => value.to_string(),
+        Number(number) => float(number.as_f64().unwrap_or_default()),
+        String(text) => text.clone(),
+        Array(items) => {
+            let items: Vec<_> = items.iter().map(plain).collect();
+            format!("[{}]", items.join(" "))
+        }
+        Object(fields) => {
+            let mut fields: Vec<_> = fields.iter().collect();
+            fields.sort_by_key(|(name, _)| *name);
+            let fields: Vec<_> = fields
+                .into_iter()
+                .map(|(name, value)| format!("{name}:{}", plain(value)))
+                .collect();
+            format!("map[{}]", fields.join(" "))
+        }
+    }
+}
+
+fn float(value: f64) -> String {
+    let scientific = format!("{value:e}");
+    let (digits, exponent) = scientific.split_once('e').unwrap_or((&scientific, "0"));
+    match exponent.parse::<i32>().unwrap_or_default() {
+        exponent @ (..=-5 | 21..) => {
+            let sign = if exponent < 0 { '-' } else { '+' };
+            format!("{digits}e{sign}{:02}", exponent.abs())
+        }
+        _ => value.to_string(),
+    }
+}
+
+/// Go's json.Compact with HTML escapes, which is how json.Marshal writes a value it was given as JSON.
+pub fn compact_json(raw: &str) -> String {
+    let (mut in_string, mut escaped) = (false, false);
+    let kept: String = raw
+        .chars()
+        .filter(|c| {
+            let keep = in_string || !matches!(c, ' ' | '\t' | '\r' | '\n');
+            match c {
+                _ if escaped => escaped = false,
+                '\\' if in_string => escaped = true,
+                '"' => in_string = !in_string,
+                _ => {}
+            }
+            keep
+        })
+        .collect();
+    escape_html(&kept)
+}
+
 pub fn rfc3339_nano(t: SystemTime) -> String {
     let c = civil_utc(t);
-    let nanos = t
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.subsec_nanos())
-        .unwrap_or(0);
+    let (_, nanos) = unix(t);
     let base = format!(
         "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}",
         c.year, c.month, c.day, c.hour, c.minute, c.second
@@ -250,9 +412,7 @@ pub fn rfc3339_nano(t: SystemTime) -> String {
 
 /// Go's 2006-01-02T15:04:05.000000000Z: a fixed width, so the order of the text is the order of the times.
 pub fn sortable(t: SystemTime) -> String {
-    let nanos = t
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |since| since.subsec_nanos());
+    let (_, nanos) = unix(t);
     format!("{}.{nanos:09}Z", rfc3339(t).trim_end_matches('Z'))
 }
 
@@ -265,24 +425,49 @@ pub fn rfc3339(t: SystemTime) -> String {
 }
 
 pub fn parse_rfc3339(text: &str) -> Option<SystemTime> {
-    let number = |from: usize, to: usize| text.get(from..to)?.parse::<i64>().ok();
+    let bytes = text.as_bytes();
+    let number = |from: usize, to: usize| {
+        let digits = text.get(from..to)?;
+        let plain = digits.bytes().all(|b| b.is_ascii_digit());
+        digits.parse::<i64>().ok().filter(|_| plain)
+    };
     let (year, month, day) = (number(0, 4)?, number(5, 7)?, number(8, 10)?);
     let (hour, minute, second) = (number(11, 13)?, number(14, 16)?, number(17, 19)?);
-    let mut rest = text.get(19..)?;
-    let mut nanos = 0u32;
-    if let Some(fraction) = rest.strip_prefix('.') {
-        let end = fraction.find(|c: char| !c.is_ascii_digit())?;
-        nanos = format!("{:0<9}", &fraction[..end.min(9)]).parse().ok()?;
-        rest = &fraction[end..];
+    let marks = [4, 7, 10, 13, 16].map(|at| bytes[at]);
+    if marks != *b"--T::"
+        || !(1..=12).contains(&month)
+        || !(1..=i64::from(days_in_month(year as u32, month as u32))).contains(&day)
+        || hour > 23
+        || minute > 59
+        || second > 59
+    {
+        return None;
     }
-    let offset = match rest {
-        "Z" => 0,
-        _ => {
-            let sign = if rest.starts_with('-') { -1 } else { 1 };
-            let hours: i64 = rest.get(1..3)?.parse().ok()?;
-            let minutes: i64 = rest.get(4..6)?.parse().ok()?;
-            sign * (hours * 3600 + minutes * 60)
+    let mut at = 19;
+    let mut nanos = 0u32;
+    if matches!(bytes.get(at), Some(b'.' | b',')) {
+        let digits = text[at + 1..]
+            .bytes()
+            .take_while(u8::is_ascii_digit)
+            .count();
+        if digits == 0 {
+            return None;
         }
+        let fraction = &text[at + 1..at + 1 + digits.min(9)];
+        nanos = format!("{fraction:0<9}").parse().ok()?;
+        at += 1 + digits;
+    }
+    let offset = match &bytes[at..] {
+        b"Z" => 0,
+        [sign @ (b'+' | b'-'), _, _, b':', _, _] => {
+            let (hours, minutes) = (number(at + 1, at + 3)?, number(at + 4, at + 6)?);
+            if hours > 24 || minutes > 60 {
+                return None;
+            }
+            let east = hours * 3600 + minutes * 60;
+            if *sign == b'-' { -east } else { east }
+        }
+        _ => return None,
     };
     let shifted = if month <= 2 { year - 1 } else { year };
     let era = shifted.div_euclid(400);
@@ -291,7 +476,7 @@ pub fn parse_rfc3339(text: &str) -> Option<SystemTime> {
     let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
     let days = era * 146_097 + doe - 719_468;
     let secs = days * 86_400 + hour * 3600 + minute * 60 + second - offset;
-    Some(UNIX_EPOCH + Duration::new(u64::try_from(secs).ok()?, nanos))
+    Some(at_unix(secs, nanos))
 }
 
 #[cfg(test)]
@@ -327,6 +512,92 @@ mod tests {
                 "{text}"
             );
         }
+    }
+
+    #[test]
+    fn json_go_reads_is_read_here_too() {
+        for (raw, read) in [
+            (&b"plain"[..], "plain"),
+            (br"\ud83d\ude00", r"\ud83d\ude00"),
+            (br"\ud83d!", r"\ufffd!"),
+            (br"\ude00\ud83d\u0041", r"\ufffd\ufffd\u0041"),
+            (br"\\ud83d", r"\\ud83d"),
+            (b"a\xffb", "a�b"),
+        ] {
+            assert_eq!(tolerant_json(raw), read);
+        }
+    }
+
+    #[test]
+    fn text_is_quoted_as_go_does() {
+        for (text, quoted) in [
+            ("a \"b\" \\", r#""a \"b\" \\""#),
+            ("\n\t\x07\0\x7f", r#""\n\t\a\x00\x7f""#),
+            ("é—😀", "\"é—😀\""),
+            ("\u{a0}\u{200b}\u{e000}", r#""\u00a0\u200b\ue000""#),
+            ("\u{10ffff}", r#""\U0010ffff""#),
+        ] {
+            assert_eq!(quote(text), quoted);
+        }
+    }
+
+    #[test]
+    fn values_are_named_as_go_does() {
+        for (value, named) in [
+            (r#""x""#, "string (x)"),
+            ("5", "float64 (5)"),
+            ("1e20", "float64 (100000000000000000000)"),
+            ("1.5e21", "float64 (1.5e+21)"),
+            ("0.00001", "float64 (1e-05)"),
+            ("0.0001", "float64 (0.0001)"),
+            ("true", "bool (true)"),
+            (r#"[1, "a b", null]"#, "[]interface {} ([1 a b <nil>])"),
+            (
+                r#"{"b": 1, "a": {}}"#,
+                "map[string]interface {} (map[a:map[] b:1])",
+            ),
+        ] {
+            assert_eq!(type_and_value(&serde_json::from_str(value).unwrap()), named);
+        }
+    }
+
+    #[test]
+    fn times_of_any_year_are_read_and_written() {
+        for (text, stored) in [
+            (
+                "2026-12-23T13:05:21Z",
+                Some("2026-12-23T13:05:21.000000000Z"),
+            ),
+            (
+                "2026-12-23T13:05:21.25+02:00",
+                Some("2026-12-23T11:05:21.250000000Z"),
+            ),
+            (
+                "1969-12-31T23:59:59.9Z",
+                Some("1969-12-31T23:59:59.900000000Z"),
+            ),
+            (
+                "0001-01-01T00:00:00Z",
+                Some("0001-01-01T00:00:00.000000000Z"),
+            ),
+            (
+                "2024-02-29T00:00:00Z",
+                Some("2024-02-29T00:00:00.000000000Z"),
+            ),
+            ("2023-02-29T00:00:00Z", None),
+            ("2026-12-23 13:05:21Z", None),
+            ("2026-12-23T24:00:00Z", None),
+            ("2026-12-23T13:05:21", None),
+            ("2026-12-23T13:05:21.Z", None),
+            ("yesterday", None),
+        ] {
+            assert_eq!(
+                parse_rfc3339(text).map(sortable).as_deref(),
+                stored,
+                "{text}"
+            );
+        }
+        assert_eq!(sortable(zero_time()), "0001-01-01T00:00:00.000000000Z");
     }
 
     #[test]

@@ -8,8 +8,8 @@ use attn_protocol::{
 };
 use attn_rt::golang::quote;
 use attn_rt::receive::{
-    Arrival, Beside, Client, Commands, Denied, Holds, Host, Recovery, Refusal, Rules, SocketCaller,
-    Way, everyone, within_profile,
+    Arrival, Beside, Client, Commands, Denied, Holds, Host, Recovery, Refusal, Rules, Scope,
+    SocketCaller, Way, everyone, within_profile,
 };
 use attn_rt::{KeyedOrder, Lifetime};
 use serde_json::json;
@@ -23,6 +23,7 @@ pub fn commands() -> Commands<Daemon> {
     terminals(&mut r);
     sessions(&mut r);
     log(&mut r);
+    documents(&mut r);
     r
 }
 
@@ -204,6 +205,24 @@ fn log(r: &mut Commands<Daemon>) {
             ..Rules::default()
         },
     );
+}
+
+fn documents(r: &mut Commands<Daemon>) {
+    fn owned_refused<M>() -> Scope<Daemon, M> {
+        everyone("the handler refuses the namespaces of profile items")
+    }
+    r.socket(Daemon::doc_define, owned_refused());
+    r.socket(Daemon::doc_undefine, owned_refused());
+    r.socket(
+        Daemon::doc_collections,
+        everyone("declarations hold no profile's items"),
+    );
+    r.socket(Daemon::doc_put, owned_refused());
+    r.socket(Daemon::doc_get, owned_refused());
+    r.socket(Daemon::doc_delete, owned_refused());
+    r.socket(Daemon::doc_query, owned_refused());
+    r.socket(Daemon::doc_count, owned_refused());
+    r.socket_conn(Daemon::doc_subscribe, owned_refused());
 }
 
 impl Host for Daemon {

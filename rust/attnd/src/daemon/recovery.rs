@@ -149,19 +149,23 @@ impl Daemon {
                     "worker reconciliation: session {} has no live terminal",
                     session.id
                 ));
-                let _ = self
-                    .store
-                    .save_session_runtime(
-                        &session.id,
-                        "recoverable",
-                        false,
-                        None,
-                        vec![Event::new(SESSION_STATE_CHANGED, &session.id)],
-                    )
+                let fact = Event::new(SESSION_STATE_CHANGED, &session.id);
+                self.recover_runtime(&session.id, "recoverable", false, fact)
                     .await;
             }
         }
-        self.announce_committed().await;
+    }
+
+    async fn recover_runtime(&self, session: &str, state: &str, live: bool, fact: Event) {
+        let saved = self
+            .store
+            .save_session_runtime(session, state, live, None, vec![fact])
+            .await;
+        match saved {
+            Ok(true) => self.announce_committed().await,
+            Ok(false) => {}
+            Err(err) => self.logf(&format!("worker reconciliation: session {session}: {err}")),
+        }
     }
 
     async fn may_still_run(&self, ctx: &CancelCtx, session: &str, terminals: &[String]) -> bool {
@@ -187,15 +191,8 @@ impl Daemon {
                     && info.running
                     && !known.live
                 {
-                    let _ = self
-                        .store
-                        .save_session_runtime(
-                            session,
-                            &known.state,
-                            true,
-                            None,
-                            vec![Event::new(SESSION_LIVE_CHANGED, session)],
-                        )
+                    let fact = Event::new(SESSION_LIVE_CHANGED, session);
+                    self.recover_runtime(session, &known.state, true, fact)
                         .await;
                 }
                 let claim = Observation {
