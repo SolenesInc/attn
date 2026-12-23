@@ -177,6 +177,13 @@ func (s *State) closeCalls(to Effects) {
 	}
 }
 
+// rejectAfterClose rejects at once a call that began after the close (lifecycle/call-after-close).
+func (s *State) rejectAfterClose(to Effects) {
+	if s.d.Lifecycle.Closing {
+		s.closeCalls(to)
+	}
+}
+
 func (s *State) abort(to Effects) {
 	s.d.Lifecycle.Aborted = true
 	s.touch()

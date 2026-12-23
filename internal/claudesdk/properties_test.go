@@ -22,6 +22,16 @@ func (l *effectLog) add(format string, args ...any) {
 	l.lines = append(l.lines, fmt.Sprintf(format, args...))
 }
 
+func (l *effectLog) count(effect string) int {
+	n := 0
+	for _, line := range l.lines {
+		if strings.HasPrefix(line, effect) {
+			n++
+		}
+	}
+	return n
+}
+
 func (l *effectLog) Write(w claudesdk.Write)   { l.add("write %s", w.Line) }
 func (l *effectLog) Yield(y claudesdk.Yield)   { l.add("yield %s", y.Message.Raw) }
 func (l *effectLog) Ask(a claudesdk.Ask)       { l.add("ask %s %s", a.ID, a.Request.Subtype()) }
@@ -124,8 +134,8 @@ func TestTheZeroStateRefusesEveryEvent(t *testing.T) {
 }
 
 // TestTheCoreKeepsItsInvariants: over any sequence of events, initialize is the first line written, request ids
-// never repeat, runs open and end in turn, each call resolves once by the end, nothing follows the end, and a state
-// decoded from its encoding steps as the state itself.
+// never repeat, runs open and end in turn, each call resolves once by the end and at once past a close, nothing follows
+// the end, and a state decoded from its encoding steps as the state itself.
 func TestTheCoreKeepsItsInvariants(t *testing.T) {
 	rapid.Check(t, func(t *rapid.T) {
 		log := &effectLog{}
@@ -136,7 +146,7 @@ func TestTheCoreKeepsItsInvariants(t *testing.T) {
 		cut := rapid.IntRange(0, len(events)).Draw(t, "cut")
 		var decodedLog *effectLog
 		var decoded claudesdk.State
-		calls, ended := 1, false
+		calls, closed, ended := 1, false, false
 		for i, ev := range events {
 			if _, ok := ev.(claudesdk.Call); ok && !ended {
 				calls++
@@ -150,6 +160,12 @@ func TestTheCoreKeepsItsInvariants(t *testing.T) {
 			}
 			s = claudesdk.Step(s, ev, log)
 			ended = slices.ContainsFunc(log.lines, func(l string) bool { return strings.HasPrefix(l, "ended") })
+			if _, ok := ev.(claudesdk.Close); ok {
+				closed = true
+			}
+			if resolved := log.count("resolve"); closed && resolved != calls {
+				t.Fatalf("after event %d, past a close, %d of %d calls are resolved", i, resolved, calls)
+			}
 			if decodedLog != nil {
 				decoded = claudesdk.Step(decoded, ev, decodedLog)
 				if got, want := decodedLog.lines, log.lines[len(log.lines)-len(decodedLog.lines):]; !slices.Equal(got, want) {

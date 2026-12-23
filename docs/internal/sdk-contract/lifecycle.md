@@ -20,6 +20,7 @@ How the SDK at the pin starts, refuses and ends a CLI process, and how it reads 
 - Breaking out of the loop right after a callback answers still writes that answer before stdin ends. The real CLI finishes its turn and exits 0, and nothing it writes after stdin ends is yielded. (`lifecycle/return-mid-turn`)
 - A `close()` after the SDK already ended stdin, as it does at a string prompt's `result`, still waits the grace: SIGTERM comes 2,000 ms after stdin ended, and SIGKILL 5,000 ms after that. (`lifecycle/close-after-stdin-ended`)
 - After `close()` or a broken message loop ended the query, `setModel()` rejects with `transportError` `query_closed` and writes nothing to stdin, while `initializationResult()` still resolves with the CLI's `initialize` answer. (`lifecycle/call-after-end`)
+- A call made after `close()` and before the CLI is gone rejects at once with the same `query_closed`: `initializationResult()` too when `initialize` was never answered. (`lifecycle/call-after-close`) Receipt: `calls.jsonl` written 7,010 to 7,024 ms before the end of a CLI that ignores stdin's end and SIGTERM, 12 reference runs, SDK 0.3.356, ai-sandbox, 2026-12-23.
 
 | Delay | Scenario | Runs | Measured | Spread | Window |
 | --- | --- | --- | --- | --- | --- |

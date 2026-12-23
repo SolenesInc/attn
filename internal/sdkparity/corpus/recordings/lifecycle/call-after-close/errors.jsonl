@@ -1,0 +1,3 @@
+{"source":"call:initializationResult","name":"Error","transportError":"query_closed"}
+{"source":"call:interrupt","name":"Error","transportError":"query_closed"}
+{"source":"call:mcpServerStatus","name":"Error","transportError":"query_closed"}

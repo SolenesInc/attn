@@ -579,7 +579,7 @@ func (r *run) end(kind sdkparity.EndKind) error {
 		close(r.input)
 	case sdkparity.EndClose:
 		if r.q != nil {
-			r.q.Close()
+			r.q.BeginClose()
 		}
 	case sdkparity.EndAbort:
 		r.abort()

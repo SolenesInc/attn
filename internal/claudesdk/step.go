@@ -143,6 +143,7 @@ func Step(s State, ev Event, to Effects) State {
 		s.send(ev, to)
 	case Call:
 		s.call(ev, to)
+		s.rejectAfterClose(to)
 	case Answer:
 		s.answer(ev, to)
 		s.mayCloseInput(to)
@@ -596,6 +597,7 @@ func CallMethod(s State, m MethodRow, ref string, args []json.RawMessage, to Eff
 		return s, errNotBegun
 	}
 	err := m.Call(&s, ref, args, to)
+	s.rejectAfterClose(to)
 	return s, err
 }
 
