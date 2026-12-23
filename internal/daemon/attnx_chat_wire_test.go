@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/victorarias/attn/internal/analytics"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
@@ -456,4 +457,33 @@ func TestAnAttnxChatIsOfferedOnlyWithItsSettingOn(t *testing.T) {
 		attnx, ok := testworld.FindHarness(m.Harnesses, "attnx")
 		return ok && offered(attnx)
 	})
+}
+
+func TestEachModelCallOfAnAttnxRunIsRecordedOnceWithNoTextWhileAnalyticsIsOn(t *testing.T) {
+	_, app, session := attnxChat(t)
+	turnEnded(app, session, sendToChat(t, app, session, "words-1", "hello"))
+	setAnalyticsEnabled(app, "true")
+	turnEnded(app, session, sendToChat(t, app, session, "words-2", "and now?"))
+	fails, release := gate(t, "fails")
+	mark := sendToChat(t, app, session, "words-3", "fail "+fails)
+	release()
+	turnEnded(app, session, mark)
+	setAnalyticsEnabled(app, "false")
+	turnEnded(app, session, sendToChat(t, app, session, "words-4", "and then?"))
+	setAnalyticsEnabled(app, "true")
+
+	var got []string
+	for _, record := range streamOutbox(t, app, analytics.StreamRun) {
+		if record.Name == "agent_model_call" {
+			got = append(got, string(record.Props))
+		}
+	}
+	slices.Reverse(got)
+	want := []string{
+		`{"attempt":1,"duration_ms":5,"first_token_ms":4,"harness":"attnx","model":"openai/gpt-6.1-terra","outcome":"answered","tokens":{"cache_read":3,"cache_write":2,"input":10,"output":5},"usd":0.00003765}`,
+		`{"attempt":1,"duration_ms":5,"harness":"attnx","model":"openai/gpt-6.1-terra","outcome":"failed","tokens":{"cache_read":0,"cache_write":0,"input":0,"output":0}}`,
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("the outbox holds %q, want %q", got, want)
+	}
 }

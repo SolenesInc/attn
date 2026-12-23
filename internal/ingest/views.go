@@ -98,6 +98,22 @@ var views = []view{
 		` + buildColumns + `
 	FROM events WHERE ` + ofStream("run") + ` AND name = 'model_call'`},
 
+	{"agent_model_calls", `SELECT
+		install_id, ` + outpost + `, subject AS session, at,
+		JSONExtractString(props, 'harness') AS harness,
+		JSONExtractString(props, 'model') AS model,
+		JSONExtractInt(props, 'attempt') AS attempt,
+		JSONExtractString(props, 'outcome') AS outcome,
+		JSONExtractInt(props, 'duration_ms') AS duration_ms,
+		JSONExtract(props, 'first_token_ms', 'Nullable(Int64)') AS first_token_ms,
+		JSONExtractInt(props, 'tokens', 'input') AS tokens_input,
+		JSONExtractInt(props, 'tokens', 'output') AS tokens_output,
+		JSONExtractInt(props, 'tokens', 'cache_read') AS tokens_cache_read,
+		JSONExtractInt(props, 'tokens', 'cache_write') AS tokens_cache_write,
+		JSONExtract(props, 'usd', 'Nullable(Float64)') AS usd,
+		` + buildColumns + `
+	FROM events WHERE ` + ofStream("run") + ` AND name = 'agent_model_call'`},
+
 	{"cli_commands", `SELECT
 		install_id, ` + outpost + `, subject AS session, at,
 		name AS command,

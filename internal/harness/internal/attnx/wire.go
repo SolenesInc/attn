@@ -4,6 +4,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"time"
+
+	"github.com/victorarias/attn/internal/harness"
+	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/sessioncost"
 )
 
 const protocolVersion = 1
@@ -128,7 +133,18 @@ type message struct {
 	Server string `json:"server"`
 	Why    string `json:"why"`
 
-	Event json.RawMessage `json:"event"`
+	Event event `json:"event"`
+}
+
+type event struct {
+	Event            string `json:"event"`
+	Provider         string `json:"provider"`
+	Model            string `json:"model"`
+	Attempt          int    `json:"attempt"`
+	End              string `json:"end"`
+	Milliseconds     int64  `json:"milliseconds"`
+	FirstPieceMillis *int64 `json:"firstPieceMilliseconds"`
+	Usage            usage  `json:"usage"`
 }
 
 type offer struct {
@@ -177,6 +193,21 @@ type usage struct {
 	Output     int64 `json:"output"`
 	CacheRead  int64 `json:"cacheRead"`
 	CacheWrite int64 `json:"cacheWrite"`
+}
+
+func (e event) modelCall() harness.ModelCall {
+	call := harness.ModelCall{
+		Provider: e.Provider, Model: e.Model, Attempt: e.Attempt, Answered: e.End == answered,
+		Took: time.Duration(e.Milliseconds) * time.Millisecond,
+		Usage: sessioncost.Usage{
+			InputTokens: e.Usage.Input, OutputTokens: e.Usage.Output,
+			CacheReadInputTokens: e.Usage.CacheRead, CacheWrite5mInputTokens: e.Usage.CacheWrite,
+		},
+	}
+	if first := e.FirstPieceMillis; first != nil {
+		call.FirstToken = protocol.Ptr(time.Duration(*first) * time.Millisecond)
+	}
+	return call
 }
 
 func (u usage) total() int64 { return u.Input + u.Output + u.CacheRead + u.CacheWrite }

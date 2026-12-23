@@ -113,8 +113,8 @@ terminal                one PTY process, shown in a terminal tile or
 │                      omitted on the wire when it runs on the home's machine
 └─ offline             its host is unreachable (bridge lost or refused);
                        typing is not sent
-harness                 a vendor's agent program that attn runs: Claude Code,
-│                       Codex, agy, OpenCode, Pi, or one a plugin registers.
+harness                 an agent program that attn runs: Claude Code, Codex,
+│                       agy, OpenCode, Pi, attnx, or one a plugin registers.
 │                       It says who the agent is: id, name, mark, account,
 │                       skills folder
 ├─ adapter (1..2)       the code that runs the harness in one session kind:
@@ -127,7 +127,7 @@ harness                 a vendor's agent program that attn runs: Claude Code,
 │  │                    how to run the harness command: command, arguments,
 │  │                    environment
 │  └─ chat mapper (1 per protocol)  the part of a chat adapter that turns
-│                       one protocol, ACP or stream-json, into chat log
+│                       one protocol, ACP, stream-json or attnx serve, into chat log
 │                       entries; like a codec
 └─ offered              enabled for new sessions (for a harness behind a
                         feature, turned on), whether installed or missing
@@ -290,6 +290,8 @@ model call              one request attn sends to a model outside any agent
                         session, for a task: one of attn's own, or a paired
                         sender's; like an API request. Each has a task, a
                         cost and a cost source: reported, priced or unpriced
+agent model call        one request that an agent sends to its model inside a run;
+                        only attnx reports them
 model call spare        a harness process that attn starts before a model call
                         exists, to answer the next one; like a warm standby
 ```

@@ -1,7 +1,10 @@
 package daemon
 
 import (
+	"time"
+
 	"github.com/victorarias/attn/internal/analytics"
+	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/sessioncost"
 	"github.com/victorarias/attn/internal/sessionmonitor"
@@ -31,6 +34,52 @@ type runTokens struct {
 	Output     int64 `json:"output"`
 	CacheRead  int64 `json:"cache_read"`
 	CacheWrite int64 `json:"cache_write"`
+}
+
+func (e harnessEvents) ModelCalled(session protocol.SessionID, at time.Time, call harness.ModelCall) {
+	d := e.daemon
+	if !d.analyticsCapturedSince(at.Add(-call.Took)) {
+		return
+	}
+	props := agentModelCallProps{
+		Model: call.Provider + "/" + call.Model, Attempt: call.Attempt, Outcome: agentModelCallFailed, DurationMs: call.Took.Milliseconds(),
+		Tokens: runTokens{Input: call.Usage.InputTokens, Output: call.Usage.OutputTokens, CacheRead: call.Usage.CacheReadInputTokens, CacheWrite: call.Usage.CacheWrite5mInputTokens},
+	}
+	if call.Answered {
+		props.Outcome = agentModelCallAnswered
+	}
+	if call.FirstToken != nil {
+		props.FirstTokenMs = protocol.Ptr(call.FirstToken.Milliseconds())
+	}
+	if traits := d.sessionTraits(session); traits != nil {
+		props.Harness = traits.Harness
+	}
+	ledger := sessioncost.Ledger{}
+	ledger.Add(sessioncost.RequestLedgerKey(call.Model, sessioncost.PurposeAgent, call.Usage), call.Usage)
+	if usd, known, _ := sessioncost.Price(ledger, d.settingValues()); known {
+		props.USD = &usd
+	}
+	if err := d.appendAnalyticsAt(analytics.StreamRun, "agent_model_call", string(session), at, props); err != nil {
+		d.logf("analytics: %v", err)
+	}
+}
+
+type agentModelCallOutcome string
+
+const (
+	agentModelCallAnswered agentModelCallOutcome = "answered"
+	agentModelCallFailed   agentModelCallOutcome = "failed"
+)
+
+type agentModelCallProps struct {
+	Harness      string                `json:"harness"`
+	Model        string                `json:"model"`
+	Attempt      int                   `json:"attempt"`
+	Outcome      agentModelCallOutcome `json:"outcome"`
+	DurationMs   int64                 `json:"duration_ms"`
+	FirstTokenMs *int64                `json:"first_token_ms,omitempty"`
+	Tokens       runTokens             `json:"tokens"`
+	USD          *float64              `json:"usd,omitempty"`
 }
 
 type runProps struct {

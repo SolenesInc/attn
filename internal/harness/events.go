@@ -106,11 +106,22 @@ type Events interface {
 	Moved(r Reporter, m Move) (wait func(context.Context) error)
 	Adopted(a Adoption) (wait func(context.Context) error)
 	Compaction(session SessionID, c Compaction)
+	ModelCalled(session SessionID, at time.Time, call ModelCall)
 	Returned(session SessionID, id, text string, turn TurnUse)
 	Settled(delivery string, ring protocol.InboxRingRecord, placed bool, takenAs *protocol.PeerTurn, done func())
 	Reach(session SessionID, r Reach)
 	Reloaded(session SessionID)
 	Left(session SessionID, to Choice)
+}
+
+type ModelCall struct {
+	Provider   string
+	Model      string
+	Attempt    int
+	Answered   bool
+	Took       time.Duration
+	FirstToken *time.Duration
+	Usage      sessioncost.Usage
 }
 
 type CompactionResult uint8

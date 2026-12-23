@@ -258,6 +258,10 @@ func (fx *effects) line(line []byte) {
 		fx.background(m.Calls)
 	case "submission":
 		fx.submitted(m)
+	case "event":
+		if m.Event.Event == "modelCalled" {
+			fx.st.ModelCalled(fx.at(), m.Event.modelCall())
+		}
 	}
 }
 

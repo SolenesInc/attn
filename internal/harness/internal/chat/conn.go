@@ -100,7 +100,13 @@ type Step struct {
 	idle         *bool
 	compacting   *bool
 	compacted    []harness.Compaction
+	modelCalls   []timedModelCall
 	startRefusal string
+}
+
+type timedModelCall struct {
+	at   int64
+	call harness.ModelCall
 }
 
 func (s *Step) Now() int64 { return s.clock.Now().UnixMilli() }
@@ -129,6 +135,10 @@ func (s *Step) Compacted(input, failed string) {
 		ev.Result, ev.Reason = harness.CompactionFailed, failed
 	}
 	s.compacted = append(s.compacted, ev)
+}
+
+func (s *Step) ModelCalled(at int64, call harness.ModelCall) {
+	s.modelCalls = append(s.modelCalls, timedModelCall{at: at, call: call})
 }
 
 func (s *Step) Idle(idle bool) { s.idle = &idle }
@@ -419,6 +429,9 @@ func (c *Conn) step(ctx context.Context, lines []JournalLine, hostGone bool) (bo
 		}
 	}
 	if c.chat != nil {
+		for _, made := range step.modelCalls {
+			c.chat.h.host.Events().ModelCalled(c.chat.id, time.UnixMilli(made.at), made.call)
+		}
 		switch {
 		case step.startRefusal != "":
 			c.chat.setStartRefusal(step.startRefusal)

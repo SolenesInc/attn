@@ -675,14 +675,18 @@ func (a *attnxAgent) speaks(text string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	answer := a.kept.Last + 1
-	a.modelCalled()
+	a.modelCalled(attnxAnswered)
 	a.commit(attnxItem{ID: fmt.Sprintf("%d.0", answer), Item: map[string]any{"kind": "text", "text": text}})
 	a.say("answer", map[string]any{"answer": answer, "texts": 1})
 }
 
-func (a *attnxAgent) modelCalled() {
+func (a *attnxAgent) modelCalled(end string) {
 	model := a.model()
-	a.say("event", map[string]any{"event": map[string]any{"event": "modelCalled", "conversation": 1, "provider": model.provider, "model": model.id, "attempt": 1, "end": "answered", "milliseconds": 5, "firstPieceMilliseconds": 4, "usage": map[string]any{"input": 10, "output": 5, "cacheRead": 0, "cacheWrite": 0, "reasoning": 0}}})
+	event := map[string]any{"event": "modelCalled", "conversation": 1, "provider": model.provider, "model": model.id, "attempt": 1, "end": end, "milliseconds": 5, "firstPieceMilliseconds": nil, "usage": map[string]any{"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "reasoning": 0}}
+	if end == attnxAnswered {
+		event["firstPieceMilliseconds"], event["usage"] = 4, map[string]any{"input": 10, "output": 5, "cacheRead": 3, "cacheWrite": 2, "reasoning": 0}
+	}
+	a.say("event", map[string]any{"event": event})
 }
 
 // compacts says how a compaction for reason went, and returns the end of a run that was for nothing else.
@@ -730,7 +734,7 @@ func (a *attnxAgent) calls(line, tool string, arguments map[string]any) attnxCal
 		items = append(items, attnxItem{ID: fmt.Sprintf("%d.0", answer), Item: map[string]any{"kind": "text", "text": line}})
 	}
 	call := attnxCall{id: fmt.Sprintf("%d/call0", answer), item: map[string]any{"kind": "call", "tool": tool, "arguments": arguments, "status": "pending", "text": "", "images": 0}}
-	a.modelCalled()
+	a.modelCalled(attnxAnswered)
 	a.commit(append(items, attnxItem{ID: call.id, Item: call.item})...)
 	return call
 }
@@ -773,6 +777,9 @@ func (a *attnxAgent) answer(words string, stopping chan struct{}) string {
 		case <-stopping:
 			return attnxAborted
 		case <-attnxOpened(arg):
+			a.mu.Lock()
+			a.modelCalled("failed")
+			a.mu.Unlock()
 			return attnxFailed
 		}
 	case "gate":
