@@ -668,9 +668,6 @@ pub(crate) struct Feed {
     crew_at: usize,
     bots_at: (usize, usize),
     bot_maker_at: Option<u64>,
-    /// Whether a screen ran a command in the last frame. What the command changed animates as it
-    /// reaches the screens, as the change of a press on attn's own parts does.
-    pub(crate) called: bool,
     versions_asked: BTreeMap<String, (i64, i64)>,
     bots_enabled: bool,
     automations_at: (usize, usize),

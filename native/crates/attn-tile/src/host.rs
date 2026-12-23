@@ -583,7 +583,11 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
         let wake_after = tile.screen.render_wake_at();
         let new_deadline = (wake_after.is_some() && wake_after != wake_before)
             || (tile.screen.clocked() && !was_clocked);
-        if (*tile.reported.borrow() != Some(tile.told()) || started_animating || new_deadline)
+        let asks = tile.doors.borrow().asks();
+        if (*tile.reported.borrow() != Some(tile.told())
+            || started_animating
+            || new_deadline
+            || asks)
             && let Some(waker) = self.waker.borrow().clone()
         {
             waker();
@@ -942,23 +946,7 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
                 }
             }
         }
-        for tile in &tiles {
-            let calls = std::mem::take(&mut tile.doors.borrow_mut().calls);
-            follow.called.extend(calls.into_iter().map(|call| Called {
-                tile: tile.key.borrow().clone(),
-                owner: call.owner,
-                command: call.command,
-                args: call.args,
-                write: call.write,
-                unprompted: call.unprompted,
-                outcome: Outcome {
-                    done: Some(call.done),
-                    run: None,
-                    result: None,
-                    answered: tile.answered.clone(),
-                },
-            }));
-        }
+        follow.called = self.take_called();
         for tile in &tiles {
             let texts = std::mem::take(&mut tile.doors.borrow_mut().texts);
             for (key, mut edit) in texts {
@@ -980,6 +968,33 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
             self.changes = self.changes.wrapping_add(1);
         }
         follow
+    }
+
+    /// Takes the commands that screens ran and no one carried out yet. The app carries out those a
+    /// press ran before it applies its changes and follows, so one frame shows what they changed.
+    pub fn take_called(&self) -> Vec<Called<K>> {
+        let mut called = Vec::new();
+        for tile in self.tiles.borrow().values() {
+            if tile.doors.borrow_mut().forget_refusals() {
+                tile.owes_draw.set(true);
+            }
+            let calls = std::mem::take(&mut tile.doors.borrow_mut().calls);
+            called.extend(calls.into_iter().map(|call| Called {
+                tile: tile.key.borrow().clone(),
+                owner: call.owner,
+                command: call.command,
+                args: call.args,
+                write: call.write,
+                unprompted: call.unprompted,
+                outcome: Outcome {
+                    done: Some(call.done),
+                    run: None,
+                    result: None,
+                    answered: tile.answered.clone(),
+                },
+            }));
+        }
+        called
     }
 
     /// Takes changes to the module data every screen reads: the items they affect wait to be placed

@@ -1023,6 +1023,7 @@ fn name_card<S: 'static>(doors: SharedDoors, fields: Option<FieldsOf<S>>) -> Hos
             refused
         };
         let busy = args.flag("busy");
+        let submitted = doors.clone();
         let placeholder = args.string("placeholder").unwrap_or_default();
         let card = NameCard {
             key: &key,
@@ -1042,6 +1043,7 @@ fn name_card<S: 'static>(doors: SharedDoors, fields: Option<FieldsOf<S>>) -> Hos
                     return;
                 };
                 let text = fields(s).edit(&screen, &field).text.clone();
+                (submitted.borrow_mut().names_submitted).push(field.clone());
                 submit.run(s, tx, vec![("text", Data::from(text))]);
             },
             move |s: &mut S, tx: &mut Tx| cancel.run(s, tx, vec![]),

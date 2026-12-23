@@ -618,7 +618,7 @@ declare ui: {
 		label: string?, -- what a screen reader calls the field; the placeholder when absent
 		placeholder: string?,
 		action: string, -- the button that makes it, such as "Make"
-		error: string?, -- why the name was refused, shown until the person changes the name
+		error: string?, -- why the name last submitted was refused, shown until the person changes the name; clear it in onSubmit
 		busy: boolean?, -- it is being made: the buttons and Return do nothing
 		returnFocus: string?, -- the part that gets the keyboard when the card goes with the keyboard in it
 		onSubmit: (event: { text: string }) -> (),
