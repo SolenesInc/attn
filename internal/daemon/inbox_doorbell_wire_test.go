@@ -12,10 +12,10 @@ import (
 	"github.com/victorarias/attn/internal/who"
 )
 
-func sessionTendingASeed(t *testing.T, w *world) (*bubbleClaude, string) {
+func sessionTendingASeed(t *testing.T, w *world) (*terminalClaude, string) {
 	t.Helper()
 	cli := w.Client()
-	day := w.bubbleClaude(t, w.App(), "shop")
+	day := w.terminalClaude(t, w.App(), "shop")
 	registerSessions(t, w, cli, "sender")
 	seed := plantSeedAs(t, cli, day.id, "Ship the cache fix")
 	lifeMove(t, cli, day.id, seed, "tend", "", "")
@@ -23,19 +23,19 @@ func sessionTendingASeed(t *testing.T, w *world) (*bubbleClaude, string) {
 }
 
 func TestMailToACrewDaysSessionIDFollowsTheMemberAndRingsItsNextDayAtOnce(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		writeCrewCharter(t, w, "trellis")
 		w.restart()
 		_, cli := w.App(), w.Client()
 		registerSessions(t, w, cli, "sender")
-		first := w.bootBubbleClaude(t, string(startCrew(t, cli, "trellis", "").SessionID))
+		first := w.bootTerminalClaude(t, string(startCrew(t, cli, "trellis", "").SessionID))
 		sent := sendAgentMessage(t, cli, "sender", first.id, "For whichever day reads it")
 		first.reply("Later. <!-- attn:state=idle -->")
 		if got := first.promptsContaining(inboxDoorbell); got != 1 {
 			t.Fatalf("first day doorbells=%d, want one", got)
 		}
 		crewHandoff(t, cli, first.id, "sleep unread", false)
-		next := w.bootBubbleClaude(t, string(startCrew(t, cli, "trellis", "").SessionID))
+		next := w.bootTerminalClaude(t, string(startCrew(t, cli, "trellis", "").SessionID))
 		next.reply("Ready. <!-- attn:state=idle -->")
 		if got := next.promptsContaining(inboxDoorbell); got != 1 {
 			t.Fatalf("the next day waited for the first day's doorbell: %q", next.prompts())
@@ -48,14 +48,14 @@ func TestMailToACrewDaysSessionIDFollowsTheMemberAndRingsItsNextDayAtOnce(t *tes
 }
 
 func TestAMemberWhoReadItsMailIsStartedAtOnceForTheNextMessage(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		writeCrewCharter(t, w, "trellis")
 		w.restart()
 		_, cli := w.App(), w.Client()
 		giveImportedMemberAHarness(t, cli, "trellis")
 		registerSessions(t, w, cli, "sender")
 		sent := sendAgentMessage(t, cli, "sender", "trellis", "read on the first day")
-		day := w.bootBubbleClaude(t, string(sent.TargetSessionID))
+		day := w.bootTerminalClaude(t, string(sent.TargetSessionID))
 		day.reply("Ready. <!-- attn:state=idle -->")
 		readInbox(t, cli, day.id, 0)
 		crewHandoff(t, cli, day.id, "sleep after reading", false)
@@ -68,9 +68,9 @@ func TestAMemberWhoReadItsMailIsStartedAtOnceForTheNextMessage(t *testing.T) {
 }
 
 func TestAReopenedSessionWaitsOutTheDoorbellItHadBeforeItsClose(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
-		day := w.bubbleClaude(t, app, "shop")
+		day := w.terminalClaude(t, app, "shop")
 		registerSessions(t, w, cli, "sender")
 		sendAgentMessage(t, cli, "sender", day.id, "Before the close")
 		day.reply("Later. <!-- attn:state=idle -->")
@@ -81,7 +81,7 @@ func TestAReopenedSessionWaitsOutTheDoorbellItHadBeforeItsClose(t *testing.T) {
 		if reopened := reopenOverTheWebSocket(app, day.id); !reopened.Success {
 			t.Fatalf("reopen %s: %s", day.id, protocol.Deref(reopened.Error))
 		}
-		back := w.bootBubbleClaude(t, day.id)
+		back := w.bootTerminalClaude(t, day.id)
 		back.reply("Ready. <!-- attn:state=idle -->")
 		if got := back.promptsContaining(inboxDoorbell); got != 0 {
 			t.Fatalf("the reopened session was rung again inside the attempt delay: %q", back.prompts())
@@ -95,7 +95,7 @@ func TestAReopenedSessionWaitsOutTheDoorbellItHadBeforeItsClose(t *testing.T) {
 }
 
 func TestALapsedSteerUnderAnActiveDoorbellReArmsTheDoorbellTimer(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		day, _ := sessionTendingASeed(t, w)
 		sendAgentMessage(t, cli, "sender", day.id, "First unread message")
@@ -122,7 +122,7 @@ func TestALapsedSteerUnderAnActiveDoorbellReArmsTheDoorbellTimer(t *testing.T) {
 }
 
 func TestAnUnreadablePendingSeedDoesNotBreakInboxResolutionForOtherSessions(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		w.stop()
 		db, err := store.NewWithDB(config.DBPath())
 		if err != nil {
@@ -141,7 +141,7 @@ func TestAnUnreadablePendingSeedDoesNotBreakInboxResolutionForOtherSessions(t *t
 		}
 		w.start()
 		app, cli := w.App(), w.Client()
-		day := w.bubbleClaude(t, app, "shop")
+		day := w.terminalClaude(t, app, "shop")
 		registerSessions(t, w, cli, "sender")
 
 		sendAgentMessage(t, cli, "sender", day.id, "Still reaches healthy sessions")

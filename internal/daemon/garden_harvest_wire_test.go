@@ -22,7 +22,7 @@ import (
 
 func TestArmingASeedParksItOnItsPullRequest(t *testing.T) {
 	github := newHarvestGitHub(t)
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		registerSessions(t, w, cli, "shipper")
 		url := github.open(71, "Ship the daemon")
@@ -93,7 +93,7 @@ func TestArmingASeedParksItOnItsPullRequest(t *testing.T) {
 
 func TestArmingWithoutAURLWaitsOnTheSessionsOnlyOpenPullRequest(t *testing.T) {
 	github := newHarvestGitHub(t)
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		registerSessions(t, w, cli, "shipper")
 		seed := plantSeedAs(t, cli, "shipper", "infer it")
@@ -158,7 +158,7 @@ func TestArmingRefusalsNameTheirReason(t *testing.T) {
 
 func TestAMergedPullRequestHarvestsTheSeedArmedOnIt(t *testing.T) {
 	github := newHarvestGitHub(t)
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		registerSessions(t, w, cli, "shipper", "holder", "keeper")
 
@@ -216,7 +216,7 @@ func TestAMergedPullRequestHarvestsTheSeedArmedOnIt(t *testing.T) {
 
 func TestAPullRequestClosedWithoutMergingClearsTheHarvestCondition(t *testing.T) {
 	github := newHarvestGitHub(t)
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		registerSessions(t, w, cli, "shipper", "watcher")
 		seed := plantSeedAs(t, cli, "shipper", "waits on a doomed pull request")
@@ -247,7 +247,7 @@ func TestAPullRequestClosedWithoutMergingClearsTheHarvestCondition(t *testing.T)
 
 func TestAClearedOrEditedHarvestConditionMeetsTheMergeAsItStandsNow(t *testing.T) {
 	github := newHarvestGitHub(t)
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		registerSessions(t, w, cli, "shipper")
 		cleared := plantSeedAs(t, cli, "shipper", "changed my mind")
@@ -317,7 +317,7 @@ func harvestArm(t *testing.T, cli *client.Client, session, seedID, url string) *
 }
 
 func TestRepeatedSeedMovesKeepTheStateAndDoNotRing(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		registerSessions(t, w, cli, "worker", "watcher")
 		for _, verb := range []string{"tend", "park", "harvest", "wither", "replant"} {
@@ -364,7 +364,7 @@ func TestRepeatedSeedMovesKeepTheStateAndDoNotRing(t *testing.T) {
 
 func TestHarvestOnMergeKeepsTheClosersReason(t *testing.T) {
 	github := newHarvestGitHub(t)
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		registerSessions(t, w, cli, "shipper")
 		for _, alreadyMerged := range []bool{false, true} {
@@ -486,7 +486,7 @@ func (g *harvestGitHub) fail(number int, failing bool) {
 
 func TestPlotsRefuseClosingBeforeAnyChildMoves(t *testing.T) {
 	github := newHarvestGitHub(t)
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		registerSessions(t, w, cli, "owner")
 		plot := gardenNudgePlant(t, cli, "owner", "Finish the children first", "")
@@ -537,7 +537,7 @@ func TestPlotsRefuseClosingBeforeAnyChildMoves(t *testing.T) {
 
 func TestAMergeLeavesASeedOpenWhileItStillNeedsWork(t *testing.T) {
 	github := newHarvestGitHub(t)
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		setSetting(t, w.App(), "asks_enabled", "true")
 		registerSessions(t, w, cli, "closer")

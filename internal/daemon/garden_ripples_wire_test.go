@@ -44,7 +44,7 @@ func TestClosingASeedReportsExactlyTheSeedsItUnblocked(t *testing.T) {
 }
 
 func TestTheTenderOfAnUnblockedSeedIsRung(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		w.finishStartupWork()
 		writeCrewCharter(t, w, "trellis")
 		w.restart()
@@ -102,7 +102,7 @@ func TestTheTenderOfAnUnblockedSeedIsRung(t *testing.T) {
 
 func TestAMergedPullRequestUnblocksLikeAnyOtherClose(t *testing.T) {
 	github := newHarvestGitHub(t)
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		registerSessions(t, w, cli, "shipper", "tender")
 

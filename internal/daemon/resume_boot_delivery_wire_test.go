@@ -10,14 +10,14 @@ import (
 
 type agentRestart struct {
 	name      string
-	stop      func(t *testing.T, w *world, app *testworld.Peer, agent *bubbleClaude)
+	stop      func(t *testing.T, w *world, app *testworld.Peer, agent *terminalClaude)
 	bringBack func(t *testing.T, app *testworld.Peer, session, seed string)
 }
 
 var agentRestarts = []agentRestart{
 	{
 		name: "reopening it from the ledger",
-		stop: func(t *testing.T, w *world, app *testworld.Peer, agent *bubbleClaude) {
+		stop: func(t *testing.T, w *world, app *testworld.Peer, agent *terminalClaude) {
 			closePane(app, sessionPane{session: agent.id})
 		},
 		bringBack: func(t *testing.T, app *testworld.Peer, session, _ string) {
@@ -28,7 +28,7 @@ var agentRestarts = []agentRestart{
 	},
 	{
 		name: "resuming its seed",
-		stop: func(t *testing.T, w *world, app *testworld.Peer, agent *bubbleClaude) {
+		stop: func(t *testing.T, w *world, app *testworld.Peer, agent *terminalClaude) {
 			closePane(app, sessionPane{session: agent.id})
 		},
 		bringBack: func(t *testing.T, app *testworld.Peer, _, seed string) {
@@ -39,7 +39,7 @@ var agentRestarts = []agentRestart{
 	},
 	{
 		name: "reloading it after its process exited",
-		stop: func(t *testing.T, w *world, app *testworld.Peer, agent *bubbleClaude) {
+		stop: func(t *testing.T, w *world, app *testworld.Peer, agent *terminalClaude) {
 			agent.term.Exit(143)
 			testworld.Await(app, protocol.EventSessionExited, func(e protocol.SessionExitedMessage) bool { return string(e.SessionID) == agent.id })
 		},
@@ -51,11 +51,11 @@ var agentRestarts = []agentRestart{
 	},
 }
 
-func agentTendingAnAsk(t *testing.T, w *world, app *testworld.Peer) (agent *bubbleClaude, seed string, answer func()) {
+func agentTendingAnAsk(t *testing.T, w *world, app *testworld.Peer) (agent *terminalClaude, seed string, answer func()) {
 	t.Helper()
 	cli := w.Client()
 	setSetting(t, app, "asks_enabled", "true")
-	agent = w.bubbleClaude(t, app, "shop")
+	agent = w.terminalClaude(t, app, "shop")
 	agent.reply("Ready. <!-- attn:state=idle -->")
 	seed = plantSeedAs(t, cli, agent.id, "pick a store")
 	gardenNudgeMove(t, cli, agent.id, seed, "tend")
@@ -74,7 +74,7 @@ func wantTypedOnlyOnceTheHarnessStarted(t *testing.T, w *world, session string) 
 	if taken := append(term.Submitted(), term.HeldByMod()...); len(taken) != 0 {
 		t.Fatalf("attn gave input to a harness that had not started: %q", taken)
 	}
-	started := w.bootBubbleClaude(t, session)
+	started := w.bootTerminalClaude(t, session)
 	if got := started.promptsContaining(startedAnswer); got != 1 {
 		t.Fatalf("the started agent took %q, want %q once", started.prompts(), startedAnswer)
 	}
@@ -83,7 +83,7 @@ func wantTypedOnlyOnceTheHarnessStarted(t *testing.T, w *world, session string) 
 func TestAnAnswerDuringTheBootOfARestartedAgentIsTypedOnlyOnceItsHarnessHasStarted(t *testing.T) {
 	for _, restart := range agentRestarts {
 		t.Run(restart.name, func(t *testing.T) {
-			inBubbleWithAgents(t, func(t *testing.T, w *world) {
+			inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 				app := w.App()
 				agent, seed, answer := agentTendingAnAsk(t, w, app)
 				if restart.stop != nil {
@@ -106,7 +106,7 @@ func TestAnAnswerWaitingForAStoppedAgentIsTypedAsSoonAsItsHarnessHasStarted(t *t
 			continue
 		}
 		t.Run(restart.name, func(t *testing.T) {
-			inBubbleWithAgents(t, func(t *testing.T, w *world) {
+			inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 				app := w.App()
 				agent, seed, answer := agentTendingAnAsk(t, w, app)
 				restart.stop(t, w, app, agent)
@@ -128,9 +128,9 @@ func TestRestartingASettledAgentOpensNoTurnAndKeepsItsState(t *testing.T) {
 			continue
 		}
 		t.Run(restart.name, func(t *testing.T) {
-			inBubbleWithAgents(t, func(t *testing.T, w *world) {
+			inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 				app, cli := w.App(), w.Client()
-				agent := w.bubbleClaude(t, app, "shop")
+				agent := w.terminalClaude(t, app, "shop")
 				agent.reply("Ready. <!-- attn:state=idle -->")
 				seed := plantSeedAs(t, cli, agent.id, "keep working")
 				gardenNudgeMove(t, cli, agent.id, seed, "tend")
@@ -146,7 +146,7 @@ func TestRestartingASettledAgentOpensNoTurnAndKeepsItsState(t *testing.T) {
 					t.Fatalf("a settled agent shows %s while its harness boots, want idle", booting.State)
 				}
 				w.advance(time.Second)
-				w.bootBubbleClaude(t, agent.id)
+				w.bootTerminalClaude(t, agent.id)
 				w.advance(time.Second)
 				if started := queriedSession(t, cli, agent.id); started.State != protocol.SessionStateIdle || protocol.Deref(started.TurnOwed) {
 					t.Fatalf("a settled agent came back %s with turn owed %v, want idle with none", started.State, protocol.Deref(started.TurnOwed))

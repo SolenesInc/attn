@@ -11,9 +11,9 @@ import (
 
 func TestAFullDeliveryHistoryRefusesNewInputAndStillAnswersRetries(t *testing.T) {
 	const capacity = 65_536
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		app := w.App()
-		agent := w.bubbleClaude(t, app, "shop")
+		agent := w.terminalClaude(t, app, "shop")
 		agent.term.OnSubmit(nil)
 		send := func(id string) {
 			app.Send(protocol.SessionAnnotationsSubmitMessage{Cmd: protocol.CmdSessionAnnotationsSubmit, SessionID: protocol.SessionID(agent.id), RequestID: id, Text: "Use blue for the banner"})

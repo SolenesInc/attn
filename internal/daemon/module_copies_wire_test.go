@@ -262,7 +262,7 @@ func TestModulesStartAProgramAgainOnlyWhenThePersonPushedItsChange(t *testing.T)
 }
 
 func TestModulesOpenAScreenOnTheCurrentDesktopOnce(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		app, cli := w.TrustedApp(), w.Client()
 		placeSessions(t, w, app, cli, "s1")
 		here, _ := placedPane(t, w, "s1")

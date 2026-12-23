@@ -12,29 +12,29 @@ import (
 	"github.com/victorarias/attn/internal/testworld"
 )
 
-func inBubbleWithAgentsAndVerdicts(t *testing.T, script func(t *testing.T, w *world)) {
+func inWorldWithVerdicts(t *testing.T, script func(t *testing.T, w *world)) {
 	t.Helper()
 	prepared := prepareWorld(t, fakeagent.Claude)
 	t.Setenv("ATTN_HEADLESS_TASKS", "on")
-	inBubbleWithFakeTerminals(t, prepared, script)
+	inPreparedWorldWithFakeTerminals(t, prepared, script)
 }
 
-func (w *world) labeledBubbleClaude(t *testing.T, app *testworld.Peer) *bubbleClaude {
+func (w *world) labeledTerminalClaude(t *testing.T, app *testworld.Peer) *terminalClaude {
 	t.Helper()
 	id := w.Spawn(app, fakeagent.Claude, w.Path("shop"), func(m *protocol.SpawnSessionMessage) {
 		m.Label = protocol.Ptr("deploy work")
 	})
-	return w.bootBubbleClaude(t, id)
+	return w.bootTerminalClaude(t, id)
 }
 
-func (a *bubbleClaude) stopWithBackgroundWork(text string) {
+func (a *terminalClaude) stopWithBackgroundWork(text string) {
 	a.t.Helper()
 	a.w.settle()
 	a.transcript.Answer(text)
 	a.stop(client.StopFacts{BackgroundTasks: []protocol.BackgroundTask{{Kind: protocol.Ptr("background_session"), Description: protocol.Ptr("./deploy.sh staging")}}})
 }
 
-func (a *bubbleClaude) compact(w *world, trigger string, statusFirst bool) {
+func (a *terminalClaude) compact(w *world, trigger string, statusFirst bool) {
 	a.t.Helper()
 	terminal := protocol.TerminalID(a.self)
 	if statusFirst {
@@ -80,9 +80,9 @@ func TestAnIdleCompactionPutsTheAgentBackAsItWasAndOpensNoTurn(t *testing.T) {
 		{"waiting, status first", "Which one? <!-- attn:state=waiting_input -->", protocol.SessionStateWaitingInput, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			inBubbleWithAgents(t, func(t *testing.T, w *world) {
+			inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 				app, cli := w.App(), w.Client()
-				agent := w.bubbleClaude(t, app, "shop")
+				agent := w.terminalClaude(t, app, "shop")
 				app.TypeLine(agent.id, "do the thing")
 				w.settle()
 				agent.term.ProgramStatus(pty.ProgramWorking)
@@ -108,9 +108,9 @@ func TestAnIdleCompactionPutsTheAgentBackAsItWasAndOpensNoTurn(t *testing.T) {
 }
 
 func TestAnIdleCompactionLeavesAnOwedTurnOwed(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
-		agent := w.bubbleClaude(t, app, "shop")
+		agent := w.terminalClaude(t, app, "shop")
 		app.TypeLine(agent.id, "do the thing")
 		w.advance(time.Second)
 		agent.reply("Done. <!-- attn:state=idle -->")
@@ -142,9 +142,9 @@ func TestAnAgentWithBackgroundWorkDoesNotGoStuckAfterAnIdleCompaction(t *testing
 		{"parked verdict that expired", "PARKED", 31 * time.Minute, protocol.SessionStateIdle, "parked_expired", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			inBubbleWithAgentsAndVerdicts(t, func(t *testing.T, w *world) {
+			inWorldWithVerdicts(t, func(t *testing.T, w *world) {
 				app, cli := w.App(), w.Client()
-				agent := w.labeledBubbleClaude(t, app)
+				agent := w.labeledTerminalClaude(t, app)
 				app.TypeLine(agent.id, "deploy to staging")
 				agent.term.ProgramStatus(pty.ProgramWorking)
 				w.advance(time.Second)
@@ -180,9 +180,9 @@ func TestAnAgentWithBackgroundWorkDoesNotGoStuckAfterAnIdleCompaction(t *testing
 
 func TestACompactionThatIsNotIdleStillEndsInATurn(t *testing.T) {
 	t.Run("a compaction in the middle of a run", func(t *testing.T) {
-		inBubbleWithAgents(t, func(t *testing.T, w *world) {
+		inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 			app, cli := w.App(), w.Client()
-			agent := w.bubbleClaude(t, app, "shop")
+			agent := w.terminalClaude(t, app, "shop")
 			app.TypeLine(agent.id, "do the thing")
 			w.advance(time.Second)
 
@@ -196,9 +196,9 @@ func TestACompactionThatIsNotIdleStillEndsInATurn(t *testing.T) {
 		})
 	})
 	t.Run("a compaction the user asked for", func(t *testing.T) {
-		inBubbleWithAgents(t, func(t *testing.T, w *world) {
+		inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 			app, cli := w.App(), w.Client()
-			agent := w.bubbleClaude(t, app, "shop")
+			agent := w.terminalClaude(t, app, "shop")
 			app.TypeLine(agent.id, "do the thing")
 			w.advance(time.Second)
 			agent.reply("Done. <!-- attn:state=idle -->")
@@ -215,9 +215,9 @@ func TestACompactionThatIsNotIdleStillEndsInATurn(t *testing.T) {
 		})
 	})
 	t.Run("a turn the agent starts after an idle compaction", func(t *testing.T) {
-		inBubbleWithAgents(t, func(t *testing.T, w *world) {
+		inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 			app, cli := w.App(), w.Client()
-			agent := w.bubbleClaude(t, app, "shop")
+			agent := w.terminalClaude(t, app, "shop")
 			app.TypeLine(agent.id, "do the thing")
 			w.advance(time.Second)
 			agent.reply("Done. <!-- attn:state=idle -->")
@@ -240,9 +240,9 @@ func TestACompactionThatIsNotIdleStillEndsInATurn(t *testing.T) {
 }
 
 func TestAParkedAgentGetsRingsWithoutWaitingForItsWindowToExpire(t *testing.T) {
-	inBubbleWithAgentsAndVerdicts(t, func(t *testing.T, w *world) {
+	inWorldWithVerdicts(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
-		agent := w.labeledBubbleClaude(t, app)
+		agent := w.labeledTerminalClaude(t, app)
 		registerSessions(t, w, cli, "sender")
 		app.TypeLine(agent.id, "deploy to staging")
 		agent.term.ProgramStatus(pty.ProgramWorking)
@@ -280,9 +280,9 @@ func TestAParkedAgentGetsRingsWithoutWaitingForItsWindowToExpire(t *testing.T) {
 }
 
 func TestAnAgentAttnCannotReadGetsRings(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
-		agent := w.bubbleClaude(t, app, "shop")
+		agent := w.terminalClaude(t, app, "shop")
 		registerSessions(t, w, cli, "sender")
 		app.TypeLine(agent.id, "do the thing")
 		w.advance(time.Minute)

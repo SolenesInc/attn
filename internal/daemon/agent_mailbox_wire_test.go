@@ -73,7 +73,7 @@ func TestAgentInboxDefaultsToTwentyAndRefusesMailPastTheQueueCap(t *testing.T) {
 }
 
 func TestAgentMessageRefusesARecentDuplicateFromTheSameSender(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		registerSessions(t, w, cli, "sender", "someone-else", "target")
 

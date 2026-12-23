@@ -89,7 +89,7 @@ func reopenOverTheWebSocket(app *testworld.Peer, session string, action ...proto
 }
 
 func TestOmittingTheProfileNeverListsAnotherProfilesSessions(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		home := app.SelectedProfile()
 		w.advance(time.Second)

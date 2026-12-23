@@ -11,7 +11,7 @@ import (
 )
 
 func TestAgentReloadAuthorizesEveryTargetInTheDelegationChain(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		parent := w.Spawn(app, fakeagent.Claude, w.Path("parent"))
 		other := w.Spawn(app, fakeagent.Claude, w.Path("other"))
@@ -70,7 +70,7 @@ func TestAgentReloadAuthorizesEveryTargetInTheDelegationChain(t *testing.T) {
 }
 
 func TestAgentReloadAllIncludesChiefAndCrewButOnlyInTheirProfile(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		writeCrewCharter(t, w, "trellis")
 		w.restart()
 		app, cli := w.App(), w.Client()

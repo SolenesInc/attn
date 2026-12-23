@@ -14,9 +14,9 @@ import (
 	"github.com/victorarias/attn/internal/testworld"
 )
 
-func inBubbleWithAgents(t *testing.T, script func(t *testing.T, w *world)) {
+func inWorldWithFakeTerminals(t *testing.T, script func(t *testing.T, w *world)) {
 	t.Helper()
-	inBubbleWithFakeTerminals(t, prepareWorld(t), script)
+	inPreparedWorldWithFakeTerminals(t, prepareWorld(t), script)
 }
 
 type typedAgent struct {
@@ -48,7 +48,7 @@ func (a *typedAgent) reports(state string) {
 	a.w.settle()
 }
 
-type bubbleClaude struct {
+type terminalClaude struct {
 	t          *testing.T
 	w          *world
 	id         string
@@ -67,24 +67,24 @@ func (w *world) terminal(sessionID string) *testworld.Terminal {
 	return w.terms.Terminal(w.Terminal(sessionID))
 }
 
-func (w *world) bubbleClaude(t *testing.T, app *testworld.Peer, dir string) *bubbleClaude {
+func (w *world) terminalClaude(t *testing.T, app *testworld.Peer, dir string) *terminalClaude {
 	t.Helper()
 	id := w.Spawn(app, fakeagent.Claude, w.Path(dir))
-	agent := w.bootBubbleClaude(t, id)
+	agent := w.bootTerminalClaude(t, id)
 	if booted := queriedSession(t, agent.cli, id); booted.State != protocol.SessionStateIdle {
 		t.Fatalf("%s booted %s, want idle", id, booted.State)
 	}
 	return agent
 }
 
-func (w *world) bootBubbleClaude(t *testing.T, id string) *bubbleClaude {
+func (w *world) bootTerminalClaude(t *testing.T, id string) *terminalClaude {
 	t.Helper()
-	return w.bootBubbleClaudeWithItsMod(t, id, true)
+	return w.bootTerminalClaudeWithItsMod(t, id, true)
 }
 
-// bootBubbleClaudeWithItsMod boots the Claude of a terminal spawned after StartNextClaudeLate. With polls false its mod
+// bootTerminalClaudeWithItsMod boots the Claude of a terminal spawned after StartNextClaudeLate. With polls false its mod
 // has not polled yet, as in the seconds after Claude Code draws its prompt.
-func (w *world) bootBubbleClaudeWithItsMod(t *testing.T, id string, polls bool) *bubbleClaude {
+func (w *world) bootTerminalClaudeWithItsMod(t *testing.T, id string, polls bool) *terminalClaude {
 	t.Helper()
 	term := w.terminal(id)
 	if term == nil {
@@ -98,7 +98,7 @@ func (w *world) bootBubbleClaudeWithItsMod(t *testing.T, id string, polls bool) 
 	if i := slices.Index(term.Options.AgentArgv, "-r"); i >= 0 && i+1 < len(term.Options.AgentArgv) && !strings.HasPrefix(term.Options.AgentArgv[i+1], "-") {
 		conversation = term.Options.AgentArgv[i+1]
 	}
-	agent := &bubbleClaude{t: t, w: w, id: id, self: string(term.Options.ID), cli: w.Client(), term: term, transcript: fakeagent.WriteClaudeTranscript(t, w.wall, cwd, conversation), tookWait: make(chan struct{})}
+	agent := &terminalClaude{t: t, w: w, id: id, self: string(term.Options.ID), cli: w.Client(), term: term, transcript: fakeagent.WriteClaudeTranscript(t, w.wall, cwd, conversation), tookWait: make(chan struct{})}
 	term.OnSubmit(agent.take)
 	if polls {
 		term.ClaudeStarted()
@@ -118,7 +118,7 @@ func (w *world) bootBubbleClaudeWithItsMod(t *testing.T, id string, polls bool) 
 	return agent
 }
 
-func (a *bubbleClaude) take(prompt string) {
+func (a *terminalClaude) take(prompt string) {
 	a.term.TurnStarted()
 	a.transcript.Prompt(prompt)
 	if err := a.cli.UpdateStateFromHookEvidence(protocol.TerminalID(a.self), protocol.StateWorking, "", "user_prompt_submit", prompt); err != nil {
@@ -131,13 +131,13 @@ func (a *bubbleClaude) take(prompt string) {
 	a.takeMu.Unlock()
 }
 
-func (a *bubbleClaude) takenCount() int {
+func (a *terminalClaude) takenCount() int {
 	a.takeMu.Lock()
 	defer a.takeMu.Unlock()
 	return len(a.taken)
 }
 
-func (a *bubbleClaude) awaitTaken(want int, what string) {
+func (a *terminalClaude) awaitTaken(want int, what string) {
 	a.t.Helper()
 	guard := time.NewTimer(fakeagent.HangGuard)
 	defer guard.Stop()
@@ -157,7 +157,7 @@ func (a *bubbleClaude) awaitTaken(want int, what string) {
 	}
 }
 
-func (a *bubbleClaude) reply(text string) {
+func (a *terminalClaude) reply(text string) {
 	a.t.Helper()
 	a.w.settle()
 	a.transcript.Answer(text)
@@ -167,13 +167,13 @@ func (a *bubbleClaude) reply(text string) {
 	a.w.settle()
 }
 
-func (a *bubbleClaude) stop(facts client.StopFacts) {
+func (a *terminalClaude) stop(facts client.StopFacts) {
 	a.t.Helper()
 	a.reportStop(facts)
 	a.term.TurnEnded()
 }
 
-func (a *bubbleClaude) reportStop(facts client.StopFacts) {
+func (a *terminalClaude) reportStop(facts client.StopFacts) {
 	a.t.Helper()
 	running := make([]map[string]string, 0, len(facts.BackgroundTasks))
 	for _, task := range facts.BackgroundTasks {
@@ -186,7 +186,7 @@ func (a *bubbleClaude) reportStop(facts client.StopFacts) {
 	a.term.ReportTurnEnd(a.transcript.Path, running, facts.ScheduledWork)
 }
 
-func (a *bubbleClaude) keepWorkingFor(w *world, d time.Duration) {
+func (a *terminalClaude) keepWorkingFor(w *world, d time.Duration) {
 	a.t.Helper()
 	for range int(d / time.Minute) {
 		if err := a.cli.UpdateState(protocol.TerminalID(a.self), protocol.StateWorking); err != nil {
@@ -196,7 +196,7 @@ func (a *bubbleClaude) keepWorkingFor(w *world, d time.Duration) {
 	}
 }
 
-func (a *bubbleClaude) tookDoorbells(want int) {
+func (a *terminalClaude) tookDoorbells(want int) {
 	a.t.Helper()
 	a.w.settle()
 	if got := a.promptsContaining(inboxDoorbell); got != want {
@@ -204,15 +204,15 @@ func (a *bubbleClaude) tookDoorbells(want int) {
 	}
 }
 
-func (a *bubbleClaude) prompts() []string {
+func (a *terminalClaude) prompts() []string {
 	return a.term.Submitted()
 }
 
-func (a *bubbleClaude) givenContaining(text string) int {
+func (a *terminalClaude) givenContaining(text string) int {
 	given := append(a.prompts(), a.term.HeldByMod()...)
 	return len(slices.DeleteFunc(given, func(p string) bool { return !strings.Contains(p, text) }))
 }
 
-func (a *bubbleClaude) promptsContaining(text string) int {
+func (a *terminalClaude) promptsContaining(text string) int {
 	return len(slices.DeleteFunc(a.prompts(), func(p string) bool { return !strings.Contains(p, text) }))
 }

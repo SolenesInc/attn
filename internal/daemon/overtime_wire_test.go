@@ -189,7 +189,7 @@ func TestAChatsRunPastTwentyMinutesTakesItsMailInItsRunningTurn(t *testing.T) {
 }
 
 func TestAPluginDriverRunPastTwentyMinutesKeepsItsMailForTheTurnsEnd(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		w.finishStartupWork()
 		app, cli := w.App(), w.Client()
 		driver := connectDriver(t, w, "snipe-plugin", "snipe", map[string]bool{"state_reporting": true, "message_delivery": true})
@@ -222,7 +222,7 @@ func TestAPluginDriverRunPastTwentyMinutesKeepsItsMailForTheTurnsEnd(t *testing.
 }
 
 func TestAPluginDriverRunPastTwentyMinutesStillTakesAnAnnotationThroughItsDriver(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		w.finishStartupWork()
 		app := w.App()
 		driver := connectDriver(t, w, "snipe-plugin", "snipe", map[string]bool{"state_reporting": true, "message_delivery": true})

@@ -19,7 +19,7 @@ func TestRetentionPrunesOnlySettledRunsPastTheKeepCountAndMinimumAge(t *testing.
 	t.Setenv("ATTN_AUTOMATION_RETENTION_KEEP", "1")
 	t.Setenv("ATTN_AUTOMATION_RETENTION_MIN_AGE", "3m")
 	t.Setenv("ATTN_AUTOMATION_RETENTION_SWEEP_INTERVAL", "2m")
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		definitions := map[string]int{}
 		automationUnreachableFolder(t, w, "gone", func() {
@@ -89,7 +89,7 @@ func TestRetentionKeepsAContinuingThreadsRunsWhilePruningFreshOnes(t *testing.T)
 	t.Setenv("ATTN_AUTOMATION_RETENTION_KEEP", "0")
 	t.Setenv("ATTN_AUTOMATION_RETENTION_MIN_AGE", "0s")
 	t.Setenv("ATTN_AUTOMATION_RETENTION_SWEEP_INTERVAL", "5m")
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		automationUnreachableFolder(t, w, "gone", func() {
 			for _, continuity := range []string{"singleton", "fresh"} {
@@ -174,7 +174,7 @@ func TestRetentionRemovesFinishedCleanCheckoutsAndKeepsDirtyAndLiveOnes(t *testi
 func TestARemovedAutomationLeavesNothingBehindAfterFourteenDays(t *testing.T) {
 	startsIn2000(t)
 	advancesInStepsOf(t, time.Minute)
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		if err := os.MkdirAll(w.Path("check"), 0o755); err != nil {
 			t.Fatal(err)

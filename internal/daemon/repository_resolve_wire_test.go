@@ -187,7 +187,7 @@ func TestRepositoriesReadNamesTheCloneAStartOpensOnEachMachine(t *testing.T) {
 }
 
 func TestADelegationByRepositoryIsRefusedBeforeItIsAcceptedWhenItsMachineCannotListRepositories(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		startFarOutpostWith(t, w, nil, bridge.Handlers{
 			daemon.BridgeCall: func(_ *bridge.Conn, incoming bridge.NewChannel) {
 				bridge.Answer(incoming, func(_ context.Context, raw []byte) (any, error) {

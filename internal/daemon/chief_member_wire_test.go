@@ -273,7 +273,7 @@ func TestDeletingAProfileRetiresItsChiefOnlyOnceItCloses(t *testing.T) {
 }
 
 func TestSendingASeedToAChiefBetweenSessionsStartsIt(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		cli, app := w.Client(), w.App()
 		profileChief(t, w)
 		setCrew(t, cli, "chief", protocol.CrewSetMessage{Agent: protocol.Ptr("claude")})

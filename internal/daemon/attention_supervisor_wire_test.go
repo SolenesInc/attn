@@ -353,7 +353,7 @@ func TestAnAgentSettlingItsOwnTurnIsNotTheFollowUpOfAVerdict(t *testing.T) {
 }
 
 func TestABackgroundWaitIsJudgedWhenAnotherChangeFallsDueWithItsTwentyMinuteCheck(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		registerSessions(t, w, cli, "s1")
 		terminal := protocol.TerminalID(w.Terminal("s1"))
@@ -376,7 +376,7 @@ func TestABackgroundWaitIsJudgedWhenAnotherChangeFallsDueWithItsTwentyMinuteChec
 }
 
 func TestABackgroundWaitIsJudgedTwentyMinutesAfterTheLastModelRequest(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		registerSessions(t, w, cli, "s1")
 		terminal := protocol.TerminalID(w.Terminal("s1"))
@@ -417,9 +417,9 @@ func TestABackgroundWaitIsJudgedTwentyMinutesAfterTheLastModelRequest(t *testing
 }
 
 func TestAForegroundWaitIsJudgedTwentyMinutesAfterTheAgentLastReported(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		app := w.App()
-		agent := w.bubbleClaude(t, app, "shop")
+		agent := w.terminalClaude(t, app, "shop")
 		toolFinished := func() {
 			if err := agent.cli.UpdateState(protocol.TerminalID(agent.self), protocol.StateWorking); err != nil {
 				t.Fatal(err)
@@ -528,7 +528,7 @@ func TestTheSupervisorJudgesWithTheStandardTierWhileTheTurnClassifierKeepsLight(
 }
 
 func TestConcurrentWorkingAndIdleTransitionsDoNotCancelTheAttentionStopTimer(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		w.finishStartupWork()
 		app, cli := w.App(), w.Client()
 		driver := connectDriver(t, w, "snipe-plugin", "snipe", map[string]bool{"state_reporting": true})
@@ -576,7 +576,7 @@ func TestConcurrentWorkingAndIdleTransitionsDoNotCancelTheAttentionStopTimer(t *
 }
 
 func TestAttentionFactsCarryOpenToolReasonAndConsistentTurnFromCanonicalSnapshot(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		registerSessions(t, w, cli, "s1")
 		terminal := protocol.TerminalID(w.Terminal("s1"))

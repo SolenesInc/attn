@@ -32,7 +32,7 @@ func feedScreen(t *testing.T, show protocol.ModuleShowResult) protocol.ModuleScr
 
 func TestModulesShowWhetherAnAppShowsEachScreenAndListItsProblemsUntilAFixedVersionRunsOrItsAppLeaves(t *testing.T) {
 	requireModuleChecker(t)
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		placeSessions(t, w, app, cli, "s1")
 		setSetting(t, app, "modules_enabled", "true")
@@ -81,7 +81,7 @@ func TestModulesShowWhetherAnAppShowsEachScreenAndListItsProblemsUntilAFixedVers
 
 func TestModulesShowEachWarningOfTheRunningVersionOnceUntilAnotherVersionRunsOrItsAppLeaves(t *testing.T) {
 	requireModuleChecker(t)
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		placeSessions(t, w, app, cli, "s1")
 		setSetting(t, app, "modules_enabled", "true")
@@ -125,7 +125,7 @@ func TestModulesShowEachWarningOfTheRunningVersionOnceUntilAnotherVersionRunsOrI
 
 func TestModulesRefuseAScreenReportForAModuleOfAnotherProfile(t *testing.T) {
 	requireModuleChecker(t)
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		placeSessions(t, w, app, cli, "s1")
 		setSetting(t, app, "modules_enabled", "true")

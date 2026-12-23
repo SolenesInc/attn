@@ -297,7 +297,7 @@ func TestAQuickCaptureWaitsForTheChiefToStartAndReadsAsTheUsers(t *testing.T) {
 }
 
 func TestQuickCapturesStartAMemberBetweenSessionsAndAreTypedOnce(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		writeCrewCharter(t, w, "trellis")
 		w.restart()
 		app, cli := w.TrustedApp(), w.Client()
@@ -310,7 +310,7 @@ func TestQuickCapturesStartAMemberBetweenSessionsAndAreTypedOnce(t *testing.T) {
 			t.Fatal("a quick capture did not start the member")
 		}
 		second := sendQuickCapture(t, app, mailbox, "second user request")
-		day := w.bootBubbleClaude(t, string(dayID))
+		day := w.bootTerminalClaude(t, string(dayID))
 		day.reply("Ready. <!-- attn:state=idle -->")
 		if got := day.promptsContaining(first.Content); got != 1 {
 			t.Fatalf("the wake typed the first quick capture %d times, want once", got)
@@ -336,7 +336,7 @@ func TestQuickCapturesStartAMemberBetweenSessionsAndAreTypedOnce(t *testing.T) {
 		if nextID == "" || nextID == dayID {
 			t.Fatalf("a quick capture right after the member slept woke %q, want a new session at once", nextID)
 		}
-		next := w.bootBubbleClaude(t, string(nextID))
+		next := w.bootTerminalClaude(t, string(nextID))
 		next.reply("Ready. <!-- attn:state=idle -->")
 		if got := next.promptsContaining(third.Content); got != 1 {
 			t.Fatalf("the second wake typed the quick capture %d times, want once: %q", got, next.prompts())
@@ -345,7 +345,7 @@ func TestQuickCapturesStartAMemberBetweenSessionsAndAreTypedOnce(t *testing.T) {
 }
 
 func TestAStartedMemberIsTypedItsQuickCaptureMidTurnAndRungAtItsFirstPrompt(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		writeCrewCharter(t, w, "trellis")
 		w.restart()
 		app, cli := w.TrustedApp(), w.Client()
@@ -355,7 +355,7 @@ func TestAStartedMemberIsTypedItsQuickCaptureMidTurnAndRungAtItsFirstPrompt(t *t
 		mailbox := protocol.QuickCaptureMailbox{Kind: protocol.QuickCaptureMailboxKindCrewMember, MemberID: protocol.Ptr("trellis")}
 		capture := sendQuickCapture(t, app, mailbox, "look at the flaky test")
 
-		day := w.bootBubbleClaude(t, string(sent.TargetSessionID))
+		day := w.bootTerminalClaude(t, string(sent.TargetSessionID))
 		if held := day.term.HeldByMod(); len(held) != 1 || !strings.Contains(held[0], capture.Content) || strings.Contains(held[0], inboxDoorbell) {
 			t.Fatalf("attn gave the member working on its wake %q, want the quick capture alone", held)
 		}
@@ -371,7 +371,7 @@ func TestAStartedMemberIsTypedItsQuickCaptureMidTurnAndRungAtItsFirstPrompt(t *t
 }
 
 func TestAQuickCaptureOutlastsFailedStartsUntilTheMemberIsUp(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		writeCrewCharter(t, w, "trellis")
 		w.restart()
 		app, cli := w.TrustedApp(), w.Client()
@@ -398,7 +398,7 @@ func TestAQuickCaptureOutlastsFailedStartsUntilTheMemberIsUp(t *testing.T) {
 		if err := os.MkdirAll(workDir, 0o755); err != nil {
 			t.Fatal(err)
 		}
-		day := w.bootBubbleClaude(t, string(startCrew(t, cli, "trellis", "").SessionID))
+		day := w.bootTerminalClaude(t, string(startCrew(t, cli, "trellis", "").SessionID))
 		day.reply("Ready. <!-- attn:state=idle -->")
 		if got := day.promptsContaining(sent.Content); got != 1 {
 			t.Fatalf("after the failed wakes the manual wake typed the quick capture %d times, want once: %q", got, day.prompts())
@@ -407,19 +407,19 @@ func TestAQuickCaptureOutlastsFailedStartsUntilTheMemberIsUp(t *testing.T) {
 }
 
 func TestQuickCapturesBelongToTheirProfileAcrossInboxReadsAndRestart(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		a := w.TrustedApp()
 		profileA := a.SelectedProfile()
 		profileB := createProfile(w.App(), "Other quick captures").ID
 		b := w.TrustedApp(profileB)
 		cli := w.Client()
-		chiefs := map[string]*bubbleClaude{}
+		chiefs := map[string]*terminalClaude{}
 		chiefMailboxes := map[string]protocol.QuickCaptureMailbox{}
 		for _, profile := range []string{profileA, profileB} {
 			scoped := cli.WithGardenProfile(profile, "")
 			chiefMailboxes[profile] = toMember(chiefOfRoster(t, crewRoster(t, scoped)).ID)
 			setCrew(t, scoped, "chief", protocol.CrewSetMessage{Agent: protocol.Ptr("claude")})
-			chiefs[profile] = w.bootBubbleClaude(t, string(startCrew(t, scoped, "chief", "").SessionID))
+			chiefs[profile] = w.bootTerminalClaude(t, string(startCrew(t, scoped, "chief", "").SessionID))
 			chiefs[profile].reply("Ready. <!-- attn:state=idle -->")
 		}
 		chiefA, chiefB := protocol.SessionID(chiefs[profileA].id), protocol.SessionID(chiefs[profileB].id)

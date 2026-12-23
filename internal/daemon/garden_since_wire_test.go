@@ -12,7 +12,7 @@ import (
 )
 
 func TestASinceReadReturnsExactlyWhatWasSavedAfterItsBookmark(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		registerSessions(t, w, cli, "reader", "worker")
 		seed := plantSeedAs(t, cli, "worker", "A seed on its own")
@@ -101,7 +101,7 @@ func TestASinceReadReturnsExactlyWhatWasSavedAfterItsBookmark(t *testing.T) {
 
 func TestASinceReadOlderThanTheEventLogIsAFullRead(t *testing.T) {
 	t.Setenv(bus.RetentionEnv, "1h")
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		registerSessions(t, w, cli, "worker")
 		seed := plantSeedAs(t, cli, "worker", "A seed whose bookmark ages out")

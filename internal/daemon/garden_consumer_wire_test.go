@@ -18,7 +18,7 @@ import (
 )
 
 func TestAGardenBellRetriesAfterACrewRosterPathFailureIsRepaired(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		registerSessions(t, w, cli, "sender")
 		seed := plantSeedAs(t, cli, "sender", "review the build")
@@ -55,7 +55,7 @@ func TestAGardenBellRetriesAfterACrewRosterPathFailureIsRepaired(t *testing.T) {
 		if dayID == "" {
 			t.Fatal("Garden event was lost during the roster failure")
 		}
-		day := w.bootBubbleClaude(t, string(dayID))
+		day := w.bootTerminalClaude(t, string(dayID))
 		day.reply("Ready. <!-- attn:state=idle -->")
 		if mail := readInbox(t, cli, day.id, 0).Items; len(mail) != 1 || !strings.Contains(mail[0].Content, seed) {
 			t.Fatalf("recovered Garden mail=%+v; want the failed event delivered", mail)
@@ -64,7 +64,7 @@ func TestAGardenBellRetriesAfterACrewRosterPathFailureIsRepaired(t *testing.T) {
 }
 
 func TestALateSeedBellRingsWhoeverTendsTheSeedNow(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		registerSessions(t, w, cli, "first", "second", "third")
 		seed := plantSeedAs(t, cli, "", "dispatch the current tender")
@@ -91,7 +91,7 @@ func TestALateSeedBellRingsWhoeverTendsTheSeedNow(t *testing.T) {
 }
 
 func TestEditingAWatchedSeedRingsNoOne(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		registerSessions(t, w, cli, "watcher", "writer")
 		seed := plantSeedAs(t, cli, "writer", "quietly edited")
@@ -118,7 +118,7 @@ func TestEditingAWatchedSeedRingsNoOne(t *testing.T) {
 }
 
 func TestAnOvertakingUpdateStillWakesDurableConsumersOfAnEarlierCommit(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		registerSessions(t, w, cli, "watcher", "writer")
 		seed := plantSeedAs(t, cli, "writer", "overtaken wake")
@@ -149,7 +149,7 @@ func TestAnOvertakingUpdateStillWakesDurableConsumersOfAnEarlierCommit(t *testin
 }
 
 func TestALaggingDurableConsumerDrainsImmediatelyOnRestart(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		registerSessions(t, w, cli, "sender")
 		seed := plantSeedAs(t, cli, "sender", "drain after restart")
@@ -201,7 +201,7 @@ func TestALaggingDurableConsumerDrainsImmediatelyOnRestart(t *testing.T) {
 			dayID = protocol.Deref(member.BindingSession)
 		}
 		<-spawned
-		day := w.bootBubbleClaude(t, string(dayID))
+		day := w.bootTerminalClaude(t, string(dayID))
 		rang := make(chan struct{})
 		var doorbell sync.Once
 		day.term.OnSubmit(func(prompt string) {

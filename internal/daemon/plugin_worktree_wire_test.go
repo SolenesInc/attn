@@ -227,7 +227,7 @@ func TestAWorktreeProviderGetsTheTimeoutItDeclaresOrTwoMinutesToCreate(t *testin
 		{name: "declared", declared: 10 * time.Minute, createFor: 10 * time.Minute},
 	} {
 		t.Run(row.name, func(t *testing.T) {
-			inBubble(t, func(t *testing.T, w *world) {
+			inWorld(t, func(t *testing.T, w *world) {
 				app := w.App()
 				repo := newRepo(t, "shop")
 				creatorHello := pluginHelloParams("slow-create-provider", pluginWireAPIVersion, 1, "worktree.create")

@@ -115,7 +115,7 @@ func TestDeclarativePluginSkillsSyncWithProvenanceAndPreserveUserSkills(t *testi
 		"SKILL.md": "---\nname: keep-mine\ndescription: Pre-existing user skill\n---\nUser copy wins.\n",
 	})
 
-	inPreparedBubble(t, prepared, func(t *testing.T, w *world) {
+	inPreparedWorld(t, prepared, func(t *testing.T, w *world) {
 		w.advance(0)
 		app := w.App()
 		testworld.Await(app, protocol.EventHarnessCatalog, func(m protocol.HarnessCatalogMessage) bool {
@@ -839,7 +839,7 @@ func TestDisablingAPluginWithNoAppConnectedReconcilesItsClaudeChat(t *testing.T)
 }
 
 func TestDeclarativePluginModuleStartsProgramsKeepsExecBitsAndStopsOnUpdateOrDisable(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		placeSessions(t, w, app, cli, "s1")
 		setSetting(t, app, "modules_enabled", "true")

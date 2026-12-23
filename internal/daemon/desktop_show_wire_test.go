@@ -192,7 +192,7 @@ func desktopIn(desktops []protocol.Desktop, id string) (protocol.Desktop, bool) 
 }
 
 func TestShowingAPlacedLeafSelectsItForEveryClientOfItsProfileAndSurvivesARestart(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		app := w.App()
 		profileID := app.SelectedProfile()
 		injectAgent(t, w, "a")
@@ -287,7 +287,7 @@ func TestShowingAnUnplacedAgentPlacesItOnTheCurrentDesktop(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			inBubble(t, func(t *testing.T, w *world) {
+			inWorld(t, func(t *testing.T, w *world) {
 				app := w.App()
 				profileID := app.SelectedProfile()
 				injectAgent(t, w, "a")
@@ -330,7 +330,7 @@ func TestShowingAnUnplacedAgentPlacesItOnTheCurrentDesktop(t *testing.T) {
 }
 
 func TestShowingAnAgentOrLeafOfAnotherProfileIsRefused(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		app := w.App()
 		home := app.SelectedProfile()
 		injectAgent(t, w, "a")
@@ -358,7 +358,7 @@ func TestShowingAnAgentOrLeafOfAnotherProfileIsRefused(t *testing.T) {
 }
 
 func TestAShowThatFailsChangesNothing(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		app := w.App()
 		home := app.SelectedProfile()
 		injectAgent(t, w, "a")
@@ -412,7 +412,7 @@ func TestAShowThatFailsChangesNothing(t *testing.T) {
 }
 
 func TestAMoveTellsClientsWhereTheLeafWentEvenWhenItIsRenamed(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		app := w.App()
 		profileID := app.SelectedProfile()
 		injectAgent(t, w, "a")

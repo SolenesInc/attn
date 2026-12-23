@@ -584,7 +584,7 @@ func TestAnOwnedCreateNeverClaimsACheckoutOnAnotherBranchOrPath(t *testing.T) {
 }
 
 func TestAWorktreeStepThatRunsPastThirtySecondsCompletes(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		app := w.App()
 		repo := newRepo(t, "shop")
 		path := filepath.Join(filepath.Dir(repo), "shop--slow-checkout")

@@ -14,7 +14,7 @@ import (
 )
 
 func TestATaskThatFailedForGoodIsStillListedWithItsCauseAfterARestart(t *testing.T) {
-	inBubbleAnsweringHeadlessTasks(t, []fakeagent.Harness{fakeagent.Claude}, func(t *testing.T, w *world) {
+	inWorldAnsweringHeadlessTasks(t, []fakeagent.Harness{fakeagent.Claude}, func(t *testing.T, w *world) {
 		w.AnswerHeadlessTasks(func(task *fakeagent.HeadlessTask) {
 			task.Fail("API Error: 529 overloaded")
 		})
@@ -61,7 +61,7 @@ func TestATaskThatFailedForGoodIsStillListedWithItsCauseAfterARestart(t *testing
 
 func TestPeriodicDutiesStayOutOfTheTaskListAndNeverTellTheAppTheyRan(t *testing.T) {
 	t.Setenv("ATTN_INSTANCE", "idle")
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		app := w.App()
 		w.advance(0)
 		shown := len(tasksChangedOf(app))

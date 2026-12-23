@@ -11,7 +11,7 @@ import (
 )
 
 func TestUnreadInboxRingsAtMostThreeTimesFiveMinutesApart(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		recipient, seed := sessionTendingASeed(t, w)
 		if err := recipient.cli.UpdateState(protocol.TerminalID(recipient.self), protocol.StateWorking); err != nil {
@@ -53,7 +53,7 @@ func TestUnreadInboxRingsAtMostThreeTimesFiveMinutesApart(t *testing.T) {
 }
 
 func TestMailForAnAgentUnderAFreshDraftRingsOnceTheUserIsQuiet(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		recipient := w.typedAgent(t, app)
 		registerSessions(t, w, cli, "sender")
@@ -76,9 +76,9 @@ func TestMailForAnAgentUnderAFreshDraftRingsOnceTheUserIsQuiet(t *testing.T) {
 }
 
 func TestAReadReleasesTheOutstandingRingForNewMail(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
-		recipient := w.bubbleClaude(t, app, "shop")
+		recipient := w.terminalClaude(t, app, "shop")
 		registerSessions(t, w, cli, "sender")
 		sendAgentMessage(t, cli, "sender", recipient.id, "first")
 		recipient.reply("Later. <!-- attn:state=idle -->")
@@ -100,7 +100,7 @@ func TestAReadReleasesTheOutstandingRingForNewMail(t *testing.T) {
 }
 
 func TestInboxDeliveryStartsAgainOnlyAfterDelayAndFollowsTheMember(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		writeCrewCharter(t, w, "trellis")
 		w.restart()
 		_, cli := w.App(), w.Client()
@@ -110,7 +110,7 @@ func TestInboxDeliveryStartsAgainOnlyAfterDelayAndFollowsTheMember(t *testing.T)
 		if sent.Status != protocol.AgentMsgStatusQueued || sent.TargetSessionID == "" {
 			t.Fatalf("asleep send=%+v", sent)
 		}
-		day := w.bootBubbleClaude(t, string(sent.TargetSessionID))
+		day := w.bootTerminalClaude(t, string(sent.TargetSessionID))
 		day.reply("Ready. <!-- attn:state=idle -->")
 		if got := day.promptsContaining(inboxDoorbell); got != 1 {
 			t.Fatalf("wake ring=%d", got)
@@ -127,7 +127,7 @@ func TestInboxDeliveryStartsAgainOnlyAfterDelayAndFollowsTheMember(t *testing.T)
 		if successorID == "" || string(successorID) == day.id {
 			t.Fatalf("no successor: %s", successorID)
 		}
-		successor := w.bootBubbleClaude(t, string(successorID))
+		successor := w.bootTerminalClaude(t, string(successorID))
 		successor.reply("Ready. <!-- attn:state=idle -->")
 		items := readInbox(t, cli, string(successorID), 0).Items
 		if len(items) != 1 || items[0].Address != "member:trellis" || items[0].Content != "keep this across days" {
@@ -143,9 +143,9 @@ func TestInboxDeliveryStartsAgainOnlyAfterDelayAndFollowsTheMember(t *testing.T)
 }
 
 func TestInboxAttemptsSurviveRestartWithoutAFreshBudget(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
-		recipient := w.bubbleClaude(t, app, "shop")
+		recipient := w.terminalClaude(t, app, "shop")
 		registerSessions(t, w, cli, "sender")
 		sendAgentMessage(t, cli, "sender", recipient.id, "read after restart")
 		recipient.reply("Later. <!-- attn:state=idle -->")
@@ -175,10 +175,10 @@ func TestInboxAttemptsSurviveRestartWithoutAFreshBudget(t *testing.T) {
 func TestBusyAndApprovalBlockedInboxesKeepTheirFullAttemptBudget(t *testing.T) {
 	for _, approval := range []string{"", "permission_prompt", "permission_request"} {
 		t.Run("approval="+approval, func(t *testing.T) {
-			inBubbleWithAgents(t, func(t *testing.T, w *world) {
+			inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 				app, cli := w.App(), w.Client()
 				setSetting(t, app, "auto_approve_enabled", "false")
-				recipient := w.bubbleClaude(t, app, "shop")
+				recipient := w.terminalClaude(t, app, "shop")
 				registerSessions(t, w, cli, "sender")
 				app.TypeLine(recipient.id, "work without checking inbox")
 				w.settle()
@@ -228,7 +228,7 @@ func TestBusyAndApprovalBlockedInboxesKeepTheirFullAttemptBudget(t *testing.T) {
 }
 
 func TestMailForASeedWithoutALiveTenderWaitsForItsNextTender(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		registerSessions(t, w, cli, "sender", "tender", "heir")
 		seed := plantSeedAs(t, cli, "sender", "review the build")
@@ -245,7 +245,7 @@ func TestMailForASeedWithoutALiveTenderWaitsForItsNextTender(t *testing.T) {
 			t.Fatal(err)
 		}
 		w.advance(2 * time.Hour)
-		next := w.bubbleClaude(t, app, "next")
+		next := w.terminalClaude(t, app, "next")
 		if _, err := cli.SeedTransition(protocol.SessionID(next.id), seed, "tend", "", false, client.SeedTransitionOptions{}); err != nil {
 			t.Fatal(err)
 		}
@@ -271,7 +271,7 @@ func TestMailForASeedWithoutALiveTenderWaitsForItsNextTender(t *testing.T) {
 }
 
 func TestAGardenBellForACaseVariantTenderReachesTheRegisteredMember(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		registerSessions(t, w, cli, "sender")
 		seed := plantSeedAs(t, cli, "sender", "review the build")
@@ -292,7 +292,7 @@ func TestAGardenBellForACaseVariantTenderReachesTheRegisteredMember(t *testing.T
 		if dayID == "" {
 			t.Fatal("Garden bell did not wake the registered tender")
 		}
-		day := w.bootBubbleClaude(t, string(dayID))
+		day := w.bootTerminalClaude(t, string(dayID))
 		day.reply("Ready. <!-- attn:state=idle -->")
 		mail := readInbox(t, cli, day.id, 0).Items
 		if len(mail) != 1 || mail[0].Address != "member:trellis" || !strings.Contains(mail[0].Content, seed) {
@@ -302,7 +302,7 @@ func TestAGardenBellForACaseVariantTenderReachesTheRegisteredMember(t *testing.T
 }
 
 func TestMailForAMemberTendedSeedResumesTheTender(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		writeCrewCharter(t, w, "trellis")
 		w.restart()
 		cli := w.Client()
@@ -314,7 +314,7 @@ func TestMailForAMemberTendedSeedResumesTheTender(t *testing.T) {
 		}
 		w.settle()
 		initialID := protocol.Deref(crewRosterMember(t, cli, "trellis").BindingSession)
-		initial := w.bootBubbleClaude(t, string(initialID))
+		initial := w.bootTerminalClaude(t, string(initialID))
 		initial.reply("Ready. <!-- attn:state=idle -->")
 		readInbox(t, cli, string(initialID), 0)
 		if _, err := cli.CrewHandoff(initialID, "Sleep before the message", false); err != nil {
@@ -324,7 +324,7 @@ func TestMailForAMemberTendedSeedResumesTheTender(t *testing.T) {
 		if sent.TargetSessionID == "" || sent.TargetSessionID == initialID {
 			t.Fatalf("seed send=%+v", sent)
 		}
-		day := w.bootBubbleClaude(t, string(sent.TargetSessionID))
+		day := w.bootTerminalClaude(t, string(sent.TargetSessionID))
 		day.reply("Ready. <!-- attn:state=idle -->")
 		mail := readInbox(t, cli, day.id, 0).Items
 		if len(mail) != 1 || mail[0].Address != "seed:"+seed || mail[0].Content != "the deployment is ready" {
@@ -334,7 +334,7 @@ func TestMailForAMemberTendedSeedResumesTheTender(t *testing.T) {
 }
 
 func TestTheThirdMailStartCompletesItsRingAndNeverStartsAFourthSession(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		writeCrewCharter(t, w, "trellis")
 		w.restart()
 		_, cli := w.App(), w.Client()
@@ -346,7 +346,7 @@ func TestTheThirdMailStartCompletesItsRingAndNeverStartsAFourthSession(t *testin
 			if id == "" {
 				t.Fatalf("wake %d missing", attempt)
 			}
-			day := w.bootBubbleClaude(t, string(id))
+			day := w.bootTerminalClaude(t, string(id))
 			day.reply("Ready. <!-- attn:state=idle -->")
 			if day.promptsContaining(inboxDoorbell) != 1 {
 				t.Fatalf("wake %d did not finish its ring", attempt)
@@ -364,9 +364,9 @@ func TestTheThirdMailStartCompletesItsRingAndNeverStartsAFourthSession(t *testin
 }
 
 func TestAQueuedInboxItemNeverReopensAClosedSession(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
-		recipient := w.bubbleClaude(t, app, "recipient")
+		recipient := w.terminalClaude(t, app, "recipient")
 		registerSessions(t, w, cli, "sender")
 		app.TypeLine(recipient.id, "keep working")
 		testworld.AwaitSession(app, recipient.id, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
@@ -389,14 +389,14 @@ func TestAQueuedInboxItemNeverReopensAClosedSession(t *testing.T) {
 }
 
 func TestMailArrivingDuringPrimingSharesTheRingAndItsThreeAttemptBudget(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		writeCrewCharter(t, w, "trellis")
 		w.restart()
 		_, cli := w.App(), w.Client()
 		giveImportedMemberAHarness(t, cli, "trellis")
 		registerSessions(t, w, cli, "sender")
 		first := sendAgentMessage(t, cli, "sender", "trellis", "before waking")
-		day := w.bootBubbleClaude(t, string(first.TargetSessionID))
+		day := w.bootTerminalClaude(t, string(first.TargetSessionID))
 		w.advance(time.Millisecond)
 		second := sendAgentMessage(t, cli, "sender", "trellis", "during priming")
 		if second.Status != protocol.AgentMsgStatusQueued || string(second.TargetSessionID) != day.id {
@@ -421,7 +421,7 @@ func TestMailArrivingDuringPrimingSharesTheRingAndItsThreeAttemptBudget(t *testi
 }
 
 func TestRestartDuringAMailStartWaitsAndSpendsAnotherAttempt(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		writeCrewCharter(t, w, "trellis")
 		w.restart()
 		cli := w.Client()
@@ -430,7 +430,7 @@ func TestRestartDuringAMailStartWaitsAndSpendsAnotherAttempt(t *testing.T) {
 		sendAgentMessage(t, cli, "sender", "trellis", "read after restarting")
 		w.settle()
 		dayID := protocol.Deref(crewRosterMember(t, cli, "trellis").BindingSession)
-		day := w.bootBubbleClaude(t, string(dayID))
+		day := w.bootTerminalClaude(t, string(dayID))
 		w.restart()
 		day.cli = w.Client()
 		day.reply("Ready. <!-- attn:state=idle -->")
@@ -452,9 +452,9 @@ func TestRestartDuringAMailStartWaitsAndSpendsAnotherAttempt(t *testing.T) {
 }
 
 func TestRereadingAnOldPeerMessageDoesNotReleaseANewerOutstandingRing(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		cli := w.Client()
-		day := w.bubbleClaude(t, w.App(), "recipient")
+		day := w.terminalClaude(t, w.App(), "recipient")
 		registerSessions(t, w, cli, "sender")
 		first := sendAgentMessage(t, cli, "sender", day.id, "first")
 		if _, err := cli.AgentInbox(first.MessageID, protocol.SessionID(day.id)); err != nil {
@@ -475,10 +475,10 @@ func TestRereadingAnOldPeerMessageDoesNotReleaseANewerOutstandingRing(t *testing
 }
 
 func TestAPartialInboxReadAcknowledgesEveryHeldAddress(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		setCrew(t, cli, "chief", protocol.CrewSetMessage{Agent: protocol.Ptr("claude")})
-		day := w.bootBubbleClaude(t, string(startCrew(t, cli, "chief", "").SessionID))
+		day := w.bootTerminalClaude(t, string(startCrew(t, cli, "chief", "").SessionID))
 		day.reply("Ready. <!-- attn:state=idle -->")
 		registerSessions(t, w, cli, "sender")
 		seed := plantSeedAs(t, cli, "sender", "Session watch")

@@ -49,8 +49,8 @@ func checkMemberAutomationMessage(t *testing.T, w *world, cli *client.Client, se
 }
 
 func TestAnAutomationRunReachesAMemberInSessionThroughItsMailbox(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
-		app, day := crewDayInBubble(t, w, nil)
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
+		app, day := startCrewDay(t, w, nil)
 		cli := w.Client()
 		applied := applyAutomation(t, cli, memberAutomation("trellis"))
 		want := day.takenCount() + 1
@@ -67,7 +67,7 @@ func TestAnAutomationRunReachesAMemberInSessionThroughItsMailbox(t *testing.T) {
 }
 
 func TestARunForARetiredMemberFailsAndApplyRefusesTheMember(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		writeCrewCharter(t, w, "trellis")
 		w.restart()
 		app, cli := w.App(), w.Client()
@@ -88,7 +88,7 @@ func TestARunForARetiredMemberFailsAndApplyRefusesTheMember(t *testing.T) {
 }
 
 func TestAScheduledAutomationForAMemberMessagesItWhenDue(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		writeCrewCharter(t, w, "trellis")
 		w.restart()
 		cli := w.Client()

@@ -12,7 +12,7 @@ import (
 )
 
 func TestAnExitReleasesItsRuntimeAtOnceAndReportsTheExitOnceStorageReturns(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		app := w.App()
 		launched := make(chan *testworld.Terminal, 1)
 		w.terms.OnNextSpawn(func(terminal *testworld.Terminal) { launched <- terminal })
@@ -55,7 +55,7 @@ func peekExit(t *testing.T, cli *client.Client, session, showing string) (protoc
 }
 
 func TestASpawnThatExitsImmediatelyKeepsItsNewScreenAcrossRestart(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		app := w.App()
 		w.terms.OnNextSpawn(func(term *testworld.Terminal) {
 			term.PaintScreen("Cannot start: missing credentials")
