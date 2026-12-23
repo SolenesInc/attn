@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: Linux clippy dead code in browser/downloads.rs breaks Native / ubuntu-24.04",
+  "at": "2026-12-23T10:43:44.387Z",
+  "fixesBug": "a6a963025c6274d026d641107afdfb302e32338a"
+}
