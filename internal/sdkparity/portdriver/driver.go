@@ -728,6 +728,11 @@ func (r *run) waitFor(label string, w waiter) error {
 	case <-w.release:
 		return nil
 	case <-r.quit:
+	}
+	select {
+	case <-w.release:
+		return nil
+	default:
 		return errors.New("the query ended before a resolve step released " + label)
 	}
 }
