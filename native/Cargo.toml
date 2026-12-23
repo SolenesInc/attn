@@ -50,6 +50,11 @@ debug = "line-tables-only"
 debug = false
 opt-level = 2
 
+# The "*" above leaves out workspace members. Unoptimized, a tile spends its
+# 8 ms entry before it reaches the limit a test expects.
+[profile.dev.package.rune-luau]
+opt-level = 2
+
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"
 

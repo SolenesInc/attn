@@ -110,8 +110,9 @@ fn frames() {
     }
 }
 
-const HOSTILE: [&str; 13] = [
+const HOSTILE: [&str; 14] = [
     "hostile-loop",
+    "hostile-pcall",
     "hostile-slow",
     "hostile-nodes",
     "hostile-ops",

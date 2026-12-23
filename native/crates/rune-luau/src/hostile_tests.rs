@@ -121,6 +121,44 @@ fn each_long_builtin_stops_at_the_time_limit() {
     );
 }
 
+const CATCHING_LOOPS: &[(&str, &str)] = &[
+    ("pcall", "while true do pcall(spin) end"),
+    (
+        "nested pcall",
+        "while true do pcall(function() while true do pcall(spin) end end) end",
+    ),
+    (
+        "pcall of a sort",
+        "while true do pcall(table.sort, { 3, 2, 1 }, function(a, b) spin() return a < b end) end",
+    ),
+    (
+        "xpcall",
+        "while true do xpcall(spin, function() spin() end) end",
+    ),
+    (
+        "coroutine",
+        "while true do coroutine.resume(coroutine.create(spin)) end",
+    ),
+    ("task", "while true do task.spawn(spin) end"),
+];
+
+#[test]
+fn a_loop_that_catches_the_time_limit_stops_all_the_same() {
+    for (name, call) in CATCHING_LOOPS {
+        let script = hostile(name, "local function spin() while true do end end", call);
+        assert_eq!(
+            script.query("run", []).map_err(|e| e.kind),
+            Err(ErrorKind::Timeout),
+            "{name}"
+        );
+        assert_eq!(
+            script.query("ping", []).ok().and_then(|d| d.as_i64()),
+            Some(1),
+            "{name} leaves its VM usable"
+        );
+    }
+}
+
 #[test]
 fn an_endless_loop_stops_at_the_time_limit() {
     let script = hostile("endless", "", "while true do end");

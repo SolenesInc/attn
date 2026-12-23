@@ -16,6 +16,7 @@ fn beside_motion(name: &str) -> Window {
 fn every_hostile_tile_ends_stopped_with_its_reason_and_its_neighbor_runs_on() {
     let screens = [
         ("hostile-loop", "(watchdog)"),
+        ("hostile-pcall", "(watchdog)"),
         ("hostile-slow", "(watchdog)"),
         ("hostile-nodes", "(node limit)"),
         ("hostile-ops", "(draw limit)"),

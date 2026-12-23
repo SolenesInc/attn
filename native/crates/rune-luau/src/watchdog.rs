@@ -156,14 +156,15 @@ unsafe extern "C-unwind" fn interrupt(state: *mut ffi::lua_State, gc: c_int) {
             return;
         }
     }
-    // The deadline stays set past the first error, so a script that catches it with `pcall`
-    // gets it again at the next check, until control is back in the host.
+    // The deadline stays set past the first error, and the next safepoint checks it, so a script
+    // that catches it with `pcall` gets it again at once, until control is back in the host.
     let Some(d) = DEADLINE.get() else { return };
     let Some(why) = stop(d) else { return };
     if why == Stop::Backstop && !d.told {
         tell_backstop(state, d);
         DEADLINE.set(Some(Deadline { told: true, ..d }));
     }
+    TICKS.set(255);
     // SAFETY: raised at a safepoint inside a protected call that this crate made; no Rust
     // frame with destructors lies between here and that call.
     unsafe { ffi::luaL_error(state, c"%s".as_ptr(), WATCHDOG_C.as_ptr()) }
