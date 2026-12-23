@@ -65,7 +65,7 @@ func (d *Daemon) registerSessionCommands(commands *commandRegistry) {
 	}, refusedInRecovery, d.handleUnregisterWS)
 	onApp(commands, protocol.CmdKillSession, func(client *wsClient, msg *protocol.KillSessionMessage) way {
 		if d.sessionHost(msg.ID) == "" {
-			return holdsClient(client, msg)
+			return holdsClientThenQueues(client, msg)
 		}
 		return besideClientInOrder(d.primaryTerminal(msg.ID))
 	}, refusedInRecovery, d.handleKillSession)

@@ -396,7 +396,7 @@ func (d *Daemon) registerUpdateCommands(commands *commandRegistry) {
 		if machine, _ := d.updateBuilder(client.relayedFrom()); machine != "" {
 			return besideClient(client, msg)
 		}
-		return holdsClient(client, msg)
+		return holdsClientThenQueues(client, msg)
 	}, servedInRecovery, d.handleStartUpdate)
 	onApp(commands, protocol.CmdDeclineUpdate, holdsClient, servedInRecovery, d.handleDeclineUpdate)
 }
