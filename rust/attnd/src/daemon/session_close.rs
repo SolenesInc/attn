@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use attn_protocol::UnregisterMessage;
+use attn_rt::bus::Event;
 use attn_rt::receive::From;
 use attn_rt::{CancelCtx, KeyedGuard, pausepoint};
 use serde_json::{Value, json};
@@ -10,7 +11,7 @@ use super::projections::*;
 use super::websocket::WsClient;
 use crate::pausepoints;
 use crate::pty::Error;
-use crate::store::{BusEvent, SessionClose};
+use crate::store::SessionClose;
 
 pub struct SessionTeardown {
     id: String,
@@ -116,21 +117,11 @@ impl Daemon {
         closed.fallback_label = self.session_title(&session);
         let wire = self.session_for_broadcast(&session);
         let facts = move |entry: &Value| {
-            let fact = |name: &str, subject: &str, payload: String| BusEvent {
-                name: name.into(),
-                subject: subject.into(),
-                payload,
-                ..Default::default()
-            };
             vec![
-                fact(SESSION_CLOSED, &session.id, entry.to_string()),
-                fact(SESSION_UNREGISTERED, &session.id, wire.to_string()),
-                fact(
-                    PROFILE_ARRANGEMENT_CHANGED,
-                    &session.profile_id,
-                    String::new(),
-                ),
-                fact(SESSION_TERMINATED, &session.id, String::new()),
+                Event::with_payload(SESSION_CLOSED, &session.id, entry),
+                Event::with_payload(SESSION_UNREGISTERED, &session.id, &wire),
+                Event::new(PROFILE_ARRANGEMENT_CHANGED, &session.profile_id),
+                Event::new(SESSION_TERMINATED, &session.id),
             ]
         };
         self.store
@@ -141,7 +132,7 @@ impl Daemon {
         for terminal in &teardown.terminals {
             self.terminals.forget_title(terminal);
         }
-        self.bus.announce().await;
+        self.announce_committed().await;
         if let Some(client) = client {
             for terminal in &teardown.terminals {
                 self.detach_session(client, terminal).await;
@@ -197,7 +188,10 @@ impl Daemon {
         for terminal in terminals {
             self.terminals.note_ending(terminal, id);
             match self.backend.kill(&ctx, terminal, "SIGTERM").await {
-                Err(err) if !err.session_not_found() => return Err(err),
+                Err(err) if !err.session_not_found() => {
+                    self.terminals.forget_ending(terminal);
+                    return Err(err);
+                }
                 _ => {}
             }
         }

@@ -3,9 +3,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use attn_protocol::{
-    AttachSessionMessage, DetachSessionMessage, PtyInputMessage, PtyResizeMessage,
-    SetTerminalThemeMessage, TerminalFocusMessage, TerminalPointerActivityMessage,
-    TerminalReadTextMessage,
+    AttachSessionMessage, DetachSessionMessage, KillSessionMessage, PtyInputMessage,
+    PtyResizeMessage, SetTerminalThemeMessage, TerminalFocusMessage,
+    TerminalPointerActivityMessage, TerminalReadTextMessage,
 };
 use attn_rt::receive::{From, in_order};
 use attn_rt::{CancelCtx, pausepoint};
@@ -33,6 +33,15 @@ fn trimmed(field: &Option<String>) -> &str {
 
 fn is_hex_color(value: &str) -> bool {
     value.len() == 7 && value.starts_with('#') && value[1..].bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+fn known_signal(name: &str) -> &'static str {
+    match name.trim().to_uppercase().as_str() {
+        "SIGINT" | "INT" => "SIGINT",
+        "SIGHUP" | "HUP" => "SIGHUP",
+        "SIGKILL" | "KILL" => "SIGKILL",
+        _ => "SIGTERM",
+    }
 }
 
 fn is_user_keystroke_source(source: &str) -> bool {
@@ -114,6 +123,35 @@ impl Daemon {
         m: TerminalPointerActivityMessage,
     ) {
         self.claim_pty_size(&from.client, &m.id).await;
+    }
+
+    pub async fn kill_session(self: Arc<Self>, from: From<Self>, m: KillSessionMessage) {
+        let terminals = self.terminals.of(&m.id);
+        for terminal in &terminals {
+            self.detach_session(&from.client, terminal).await;
+        }
+        let signal = known_signal(m.signal.as_deref().unwrap_or_default());
+        let d = self.clone();
+        self.life.go("killSessionRuntimeAsync", async move {
+            d.stop_terminals(&m.id, &terminals, signal).await
+        });
+    }
+
+    async fn stop_terminals(&self, session: &str, terminals: &[String], signal: &str) {
+        let mut failed = None;
+        for terminal in terminals {
+            self.terminals.note_stop(terminal);
+            let ctx = CancelCtx::background();
+            if let Err(err) = self.backend.kill(&ctx, terminal, signal).await {
+                self.terminals.take_stop(terminal);
+                if !err.session_not_found() {
+                    failed.get_or_insert(err);
+                }
+            }
+        }
+        if let Some(err) = failed {
+            self.logf(&format!("kill_session failed for {session}: {err}"));
+        }
     }
 
     pub async fn detach_session(self: &Arc<Self>, client: &Arc<WsClient>, terminal: &str) {
@@ -468,10 +506,10 @@ impl Daemon {
             .await
         {
             Ok(result) if !result.stream_ordered => {
-                self.publish_fact(
+                self.publish_fact_with(
                     projections::SESSION_PTY_RESIZED,
                     terminal,
-                    Some(json!({"cols": cols, "rows": rows})),
+                    &json!({"cols": cols, "rows": rows}),
                 )
                 .await
             }

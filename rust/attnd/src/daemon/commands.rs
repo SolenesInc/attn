@@ -1,14 +1,15 @@
 use std::sync::Arc;
 
 use attn_protocol::{
-    AttachSessionMessage, DetachSessionMessage, PtyInputMessage, PtyResizeMessage, QueryMessage,
-    RunCommandMessage, SocketCaller as CallerFields, SpawnSessionMessage, TerminalFocusMessage,
-    TerminalPointerActivityMessage, TerminalReadTextMessage, UnregisterMessage,
+    AttachSessionMessage, DetachSessionMessage, KillSessionMessage, PtyInputMessage,
+    PtyResizeMessage, QueryMessage, RunCommandMessage, SocketCaller as CallerFields,
+    SpawnSessionMessage, TerminalFocusMessage, TerminalPointerActivityMessage,
+    TerminalReadTextMessage, UnregisterMessage,
 };
 use attn_rt::golang::quote;
 use attn_rt::receive::{
-    Arrival, Beside, Client, Commands, Denied, Holds, Host, Refusal, Rules, SocketCaller, Way,
-    everyone, within_profile,
+    Arrival, Beside, Client, Commands, Denied, Holds, Host, Recovery, Refusal, Rules, SocketCaller,
+    Way, everyone, within_profile,
 };
 use attn_rt::{KeyedOrder, Lifetime};
 use serde_json::json;
@@ -39,8 +40,8 @@ fn terminals(r: &mut Commands<Daemon>) {
         within_profile(|d: &Daemon, profile, m: &AttachSessionMessage| {
             Box::pin(d.require_terminal_in_profile(profile, &m.id))
         }),
+        Recovery::Refused,
         Rules {
-            refused_while_recovering: true,
             refuses: Some(Daemon::refuse_attach),
             ..Rules::default()
         },
@@ -51,10 +52,8 @@ fn terminals(r: &mut Commands<Daemon>) {
         within_profile(|d: &Daemon, profile, m: &DetachSessionMessage| {
             Box::pin(d.require_terminal_in_profile(profile, &m.id))
         }),
-        Rules {
-            refused_while_recovering: true,
-            ..Rules::default()
-        },
+        Recovery::Refused,
+        Rules::default(),
     );
     r.app(
         Daemon::pty_input,
@@ -62,8 +61,8 @@ fn terminals(r: &mut Commands<Daemon>) {
         within_profile(|d: &Daemon, profile, m: &PtyInputMessage| {
             Box::pin(d.require_terminal_in_profile(profile, &m.id))
         }),
+        Recovery::Refused,
         Rules {
-            refused_while_recovering: true,
             unlogged: true,
             refuses: Some(|d, client, m, refusal| {
                 d.refuse_terminal(client, "pty_input", &m.id, refusal)
@@ -77,8 +76,8 @@ fn terminals(r: &mut Commands<Daemon>) {
         within_profile(|d: &Daemon, profile, m: &PtyResizeMessage| {
             Box::pin(d.require_terminal_in_profile(profile, &m.id))
         }),
+        Recovery::Refused,
         Rules {
-            refused_while_recovering: true,
             refuses: Some(|d, client, m, refusal| {
                 d.refuse_terminal(client, "pty_resize", &m.id, refusal)
             }),
@@ -91,6 +90,7 @@ fn terminals(r: &mut Commands<Daemon>) {
         within_profile(|d: &Daemon, profile, m: &TerminalFocusMessage| {
             Box::pin(d.require_terminal_in_profile(profile, &m.id))
         }),
+        Recovery::Served,
         Rules {
             unlogged: true,
             ..Rules::default()
@@ -102,6 +102,7 @@ fn terminals(r: &mut Commands<Daemon>) {
         within_profile(|d: &Daemon, profile, m: &TerminalPointerActivityMessage| {
             Box::pin(d.require_terminal_in_profile(profile, &m.id))
         }),
+        Recovery::Served,
         Rules {
             unlogged: true,
             ..Rules::default()
@@ -113,6 +114,7 @@ fn terminals(r: &mut Commands<Daemon>) {
         within_profile(|d: &Daemon, profile, m: &TerminalReadTextMessage| {
             Box::pin(d.require_terminal_in_profile(profile, &m.terminal_id))
         }),
+        Recovery::Served,
         Rules {
             unlogged: true,
             refuses: Some(Daemon::refuse_terminal_read_text),
@@ -123,6 +125,7 @@ fn terminals(r: &mut Commands<Daemon>) {
         Daemon::set_terminal_theme,
         Holds,
         everyone("terminal theme is app/daemon-wide"),
+        Recovery::Served,
         Rules::default(),
     );
 }
@@ -132,6 +135,7 @@ fn sessions(r: &mut Commands<Daemon>) {
         Daemon::client_hello,
         Holds,
         everyone("initial handshake before profile selection"),
+        Recovery::Served,
         Rules {
             announces: true,
             ..Rules::default()
@@ -143,11 +147,20 @@ fn sessions(r: &mut Commands<Daemon>) {
         within_profile(|d: &Daemon, profile, m: &SpawnSessionMessage| {
             Box::pin(d.allow_spawn(profile, m))
         }),
+        Recovery::Refused,
         Rules {
-            refused_while_recovering: true,
             refuses: Some(Daemon::refuse_spawn),
             ..Rules::default()
         },
+    );
+    r.app(
+        Daemon::kill_session,
+        Holds,
+        within_profile(|d: &Daemon, profile, m: &KillSessionMessage| {
+            Box::pin(d.require_session_in_profile(profile, &m.id))
+        }),
+        Recovery::Refused,
+        Rules::default(),
     );
     r.app(
         Daemon::unregister,
@@ -155,8 +168,8 @@ fn sessions(r: &mut Commands<Daemon>) {
         within_profile(|d: &Daemon, profile, m: &UnregisterMessage| {
             Box::pin(d.require_session_in_profile(profile, &m.id))
         }),
+        Recovery::Refused,
         Rules {
-            refused_while_recovering: true,
             refuses: Some(Daemon::refuse_unregister),
             ..Rules::default()
         },
@@ -175,9 +188,17 @@ fn sessions(r: &mut Commands<Daemon>) {
 
 fn log(r: &mut Commands<Daemon>) {
     r.app(
+        Daemon::bus_set_consumer_enabled,
+        Holds,
+        everyone("event bus consumer state is daemon-wide"),
+        Recovery::Served,
+        Rules::default(),
+    );
+    r.app(
         Daemon::bus_status_get,
         Beside,
         everyone("event bus status is daemon-wide"),
+        Recovery::Served,
         Rules {
             unlogged: true,
             ..Rules::default()

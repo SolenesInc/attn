@@ -1,3 +1,5 @@
+mod bus;
+mod bus_pin_alarm;
 mod commands;
 mod launch;
 mod projections;
@@ -20,18 +22,18 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use attn_rt::bus::{Bus, Logf, Rules, Subscription};
 use attn_rt::files::{self, Fs};
 use attn_rt::receive::Commands;
+use attn_rt::snapshots::Snapshots;
 use attn_rt::{Clock, Lifetime, clock};
 use parking_lot::Mutex;
-use serde_json::Value;
 
-use crate::bus::Bus;
 use crate::daemonctl::StartupSignal;
 use crate::logging::LogFile;
 use crate::ptybackend::{TerminalTheme, WorkerBackend, WorkerBackendConfig};
 use crate::sessionmonitor::Registry;
-use crate::store::{BusEvent, Store};
+use crate::store::Store;
 use crate::{buildinfo, config};
 
 pub struct Daemon {
@@ -39,7 +41,9 @@ pub struct Daemon {
     pub clock: Clock,
     pub life: Lifetime,
     pub store: Arc<Store>,
-    pub bus: Bus,
+    pub bus: Arc<Bus>,
+    rules: Rules<Daemon>,
+    listeners: Mutex<Vec<Subscription>>,
     pub backend: Arc<WorkerBackend>,
     commands: Commands<Daemon>,
     pub client_token: String,
@@ -52,7 +56,7 @@ pub struct Daemon {
     pub terminal_ends: attn_rt::KeyedLocks<String>,
     pub monitors: attn_rt::KeyedLocks<String>,
     pub session_monitors: Arc<Registry>,
-    snapshots: projections::Snapshots,
+    snapshots: Snapshots,
     recovery: Mutex<recovery::Recovery>,
     theme: Mutex<TerminalTheme>,
     transports: Lifetime,
@@ -146,10 +150,8 @@ impl Daemon {
         } = files::run(|fs| Opened::open(fs, config::data_dir())).await?;
         let store = Arc::new(store);
         let logs = log.clone();
-        let logf: Arc<dyn Fn(String) + Send + Sync> = Arc::new(move |message| logs.logf(&message));
-        let bus = Bus::start(store.clone(), logf.clone())
-            .await
-            .map_err(|err| format!("start the bus: {err}"))?;
+        let logf: Logf = Arc::new(move |message| logs.logf(&message));
+        let bus = bus::open(store.home(), logf.clone()).await;
         let hosts = WorkerBackendConfig {
             data_root: data_root.clone(),
             daemon_instance_id: daemon_instance_id.clone(),
@@ -169,6 +171,8 @@ impl Daemon {
             life: Lifetime::new(),
             store,
             bus,
+            rules: bus::rules(),
+            listeners: Default::default(),
             backend,
             commands: commands::commands(),
             client_token,
@@ -191,15 +195,7 @@ impl Daemon {
             _pid_file: pid_file,
         });
         d.load_terminals().await?;
-        let projecting = Arc::downgrade(&d);
-        d.bus.subscribe(Box::new(move |event| {
-            let d = projecting.upgrade();
-            Box::pin(async move {
-                if let Some(d) = d {
-                    d.project(event).await;
-                }
-            })
-        }));
+        d.start_event_bus().await?;
         d.backend
             .set_hooks(Arc::new(pty_exit::TerminalHooks(Arc::downgrade(&d))));
         socket::listen(&d).await?;
@@ -217,6 +213,7 @@ impl Daemon {
         d.life.go("startupRecovery", async move {
             recovering.startup_recovery().await
         });
+        d.watch_event_bus();
         signal.ready();
         d.logf(&format!("daemon started: {}", d.home_build()));
         Ok(d)
@@ -260,14 +257,6 @@ impl Daemon {
         self.theme.lock().clone()
     }
 
-    pub async fn publish_fact(&self, name: &str, subject: &str, payload: Option<Value>) {
-        let mut event = BusEvent::new(name, subject);
-        event.payload = payload
-            .map(|payload| payload.to_string())
-            .unwrap_or_default();
-        self.bus.publish(vec![event]).await;
-    }
-
     /// Go's Daemon.Stop: refuse new work, end the connections, wait for every task, then close what they used.
     pub async fn stop(&self) {
         self.stopping.store(true, Ordering::Release);
@@ -277,6 +266,7 @@ impl Daemon {
         self.transports.end();
         self.transports.wait(|message| self.logf(message)).await;
         self.backend.shutdown().await;
+        self.stop_event_bus().await;
         self.store.close().await;
         let _ = files::run(|fs| fs.remove_file(config::socket_path())).await;
         self.logf("daemon stopped");

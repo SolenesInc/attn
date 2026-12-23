@@ -1,14 +1,14 @@
 use std::sync::Arc;
 
+use attn_rt::bus::Rules;
 use attn_rt::pausepoint;
-use parking_lot::Mutex;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
 use super::Daemon;
 use super::websocket::{Outbound, WsClient};
 use crate::pausepoints;
-use crate::store::{BusEvent, Desktop, Profile, Session};
+use crate::store::{Desktop, Profile, Session};
 
 pub const SESSION_REGISTERED: &str = "session.registered";
 pub const SESSION_CLOSED: &str = "session.closed";
@@ -23,46 +23,21 @@ pub const SESSION_PTY_EXITED: &str = "session.pty.exited";
 pub const SESSION_PTY_RESIZED: &str = "session.pty.resized";
 pub const PROFILE_ARRANGEMENT_CHANGED: &str = "profile.arrangement.changed";
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Snapshot {
+#[derive(Debug, Clone, Copy)]
+enum Snapshot {
     Sessions,
     TerminalBindings,
     Profiles,
     Garden,
 }
 
-#[derive(Default)]
-struct Pending {
-    depth: usize,
-    sending: bool,
-    snapshots: Vec<Snapshot>,
-}
-
-#[derive(Default)]
-pub struct Snapshots(Mutex<Pending>);
-
-struct Coalescing<'a>(&'a Snapshots);
-
-impl Drop for Coalescing<'_> {
-    fn drop(&mut self) {
-        self.0.0.lock().depth -= 1;
-    }
-}
-
-struct Sending<'a> {
-    snapshots: &'a Snapshots,
-    unsent: Option<Snapshot>,
-}
-
-impl Drop for Sending<'_> {
-    fn drop(&mut self) {
-        let mut pending = self.snapshots.0.lock();
-        pending.sending = false;
-        if let Some(unsent) = self
-            .unsent
-            .filter(|unsent| !pending.snapshots.contains(unsent))
-        {
-            pending.snapshots.insert(0, unsent);
+impl Snapshot {
+    fn event(self) -> &'static str {
+        match self {
+            Snapshot::Sessions => "sessions_updated",
+            Snapshot::TerminalBindings => "terminal_bindings_updated",
+            Snapshot::Profiles => "profiles_changed",
+            Snapshot::Garden => "garden_seeds_changed",
         }
     }
 }
@@ -85,48 +60,101 @@ fn garden_closed_counts() -> Value {
     json!({"all": {"harvested": 0, "withered": 0}, "automations": {"harvested": 0, "withered": 0}, "by_bed": [], "unassigned": {"harvested": 0, "withered": 0}})
 }
 
-impl Daemon {
-    /// Go defers the send past any return; an async block cannot be deferred, so the work is passed in and the send
-    /// follows it. The guard covers the depth only: a dropped caller leaves the snapshots to the next sender.
-    pub async fn coalesce_snapshots<T>(&self, work: impl Future<Output = T>) -> T {
-        self.snapshots.0.lock().depth += 1;
-        let coalescing = Coalescing(&self.snapshots);
-        let done = work.await;
-        drop(coalescing);
-        self.send_pending_snapshots().await;
-        done
-    }
-
-    async fn send_pending_snapshots(&self) {
-        loop {
-            let next = {
-                let mut pending = self.snapshots.0.lock();
-                if pending.depth > 0 || pending.sending || pending.snapshots.is_empty() {
-                    return;
-                }
-                pending.sending = true;
-                pending.snapshots.remove(0)
-            };
-            let mut sending = Sending {
-                snapshots: &self.snapshots,
-                unsent: Some(next),
-            };
-            for client in self.hub.clients() {
-                let message = self
-                    .snapshot_message(next, &client.selected_profile())
-                    .await;
-                self.send_to_client(&client, &message);
-            }
-            sending.unsent = None;
+/// What the app is told of a session's facts.
+pub fn rules(rules: &mut Rules<Daemon>) {
+    rules.on([SESSION_REGISTERED], |d, event| async move {
+        d.broadcast_session("session_registered", &event.subject)
+            .await;
+        d.project_snapshot(Snapshot::Garden).await;
+        d.project_snapshot(Snapshot::Sessions).await;
+        d.project_snapshot(Snapshot::TerminalBindings).await;
+    });
+    rules.on(
+        [
+            SESSION_LAUNCH_CHANGED,
+            SESSION_TITLE_CHANGED,
+            SESSION_TERMINAL_BUILD_CHANGED,
+            SESSION_STATE_CHANGED,
+        ],
+        |d, event| async move {
+            d.broadcast_session("session_state_changed", &event.subject)
+                .await
+        },
+    );
+    rules.on(
+        [SESSION_LIVE_CHANGED, SESSION_TERMINATED],
+        |d, _| async move { d.project_snapshot(Snapshot::Sessions).await },
+    );
+    rules.on([SESSION_CLOSED], |d, event| async move {
+        let entry: Value = d.decode_fact(&event).unwrap_or_default();
+        d.publish_to_profile(
+            entry["profile_id"].as_str().unwrap_or_default(),
+            &json!({"event": "session_closed", "session_ledger_entry": entry}),
+        );
+    });
+    rules.on([SESSION_UNREGISTERED], |d, event| async move {
+        let session: Value = d.decode_fact(&event).unwrap_or_default();
+        d.publish_to_profile(
+            session["profile_id"].as_str().unwrap_or_default(),
+            &json!({"event": "session_unregistered", "session": session}),
+        );
+        d.project_snapshot(Snapshot::Sessions).await;
+        d.project_snapshot(Snapshot::TerminalBindings).await;
+        d.project_snapshot(Snapshot::Garden).await;
+    });
+    rules.on([SESSION_PTY_EXITED], |d, event| async move {
+        let exit: Value = d.decode_fact(&event).unwrap_or_default();
+        let mut exited = json!({"event": "session_exited", "id": exit["terminal"], "session_id": event.subject, "exit_code": exit["exit_code"]});
+        if exit["signal"].as_str().is_some_and(|signal| !signal.is_empty()) {
+            exited["signal"] = exit["signal"].clone();
         }
+        for client in d.hub.clients() {
+            d.send_to_client(&client, &exited);
+        }
+        d.project_snapshot(Snapshot::Sessions).await;
+    });
+    rules.on([SESSION_PTY_RESIZED], |d, event| async move {
+        let mut resized: Value = d.decode_fact(&event).unwrap_or_default();
+        resized["event"] = json!("pty_resized");
+        resized["id"] = json!(event.subject);
+        for client in d.hub.clients() {
+            d.send_to_client(&client, &resized);
+        }
+    });
+    rules.on([PROFILE_ARRANGEMENT_CHANGED], |d, event| async move {
+        d.project_snapshot(Snapshot::Profiles).await;
+        d.project_snapshot(Snapshot::TerminalBindings).await;
+        if let Some(arrangement) = d.arrangement_message(&event.subject).await {
+            for client in d.hub.clients() {
+                if client.selected_profile() == event.subject {
+                    d.deliver_arrangement(&client, &arrangement);
+                }
+            }
+        }
+    });
+}
+
+impl Daemon {
+    async fn project_snapshot(self: &Arc<Self>, snapshot: Snapshot) {
+        let d = Arc::downgrade(self);
+        self.snapshots
+            .send(snapshot.event(), move || {
+                let d = d.upgrade();
+                async move {
+                    if let Some(d) = d {
+                        d.send_snapshot(snapshot).await;
+                    }
+                }
+            })
+            .await;
     }
 
-    fn invalidate(&self, snapshots: &[Snapshot]) {
-        let mut pending = self.snapshots.0.lock();
-        for snapshot in snapshots {
-            if !pending.snapshots.contains(snapshot) {
-                pending.snapshots.push(*snapshot);
-            }
+    async fn send_snapshot(&self, snapshot: Snapshot) {
+        for client in self.hub.clients() {
+            let message = self
+                .snapshot_message(snapshot, &client.selected_profile())
+                .await;
+            self.send_to_client(&client, &message);
         }
     }
 
@@ -195,82 +223,6 @@ impl Daemon {
             .filter(|session| session.profile_id == profile_id)
             .map(|session| self.session_for_broadcast(session))
             .collect()
-    }
-
-    pub async fn project(self: &Arc<Self>, event: BusEvent) {
-        self.coalesce_snapshots(self.project_fact(event)).await;
-    }
-
-    async fn project_fact(&self, event: BusEvent) {
-        let payload: Value = serde_json::from_str(&event.payload).unwrap_or_default();
-        match event.name.as_str() {
-            SESSION_REGISTERED => {
-                self.broadcast_session("session_registered", &event.subject)
-                    .await;
-                self.invalidate(&[
-                    Snapshot::Garden,
-                    Snapshot::Sessions,
-                    Snapshot::TerminalBindings,
-                ]);
-            }
-            SESSION_LAUNCH_CHANGED
-            | SESSION_TITLE_CHANGED
-            | SESSION_TERMINAL_BUILD_CHANGED
-            | SESSION_STATE_CHANGED => {
-                self.broadcast_session("session_state_changed", &event.subject)
-                    .await
-            }
-            SESSION_LIVE_CHANGED | SESSION_TERMINATED => self.invalidate(&[Snapshot::Sessions]),
-            SESSION_CLOSED => {
-                self.publish_to_profile(
-                    payload["profile_id"].as_str().unwrap_or_default(),
-                    &json!({"event": "session_closed", "session_ledger_entry": payload}),
-                );
-            }
-            SESSION_UNREGISTERED => {
-                self.publish_to_profile(
-                    payload["profile_id"].as_str().unwrap_or_default(),
-                    &json!({"event": "session_unregistered", "session": payload}),
-                );
-                self.invalidate(&[
-                    Snapshot::Sessions,
-                    Snapshot::TerminalBindings,
-                    Snapshot::Garden,
-                ]);
-            }
-            SESSION_PTY_EXITED => {
-                let mut exited = json!({"event": "session_exited", "id": payload["terminal"], "session_id": event.subject, "exit_code": payload["exit_code"]});
-                if payload["signal"]
-                    .as_str()
-                    .is_some_and(|signal| !signal.is_empty())
-                {
-                    exited["signal"] = payload["signal"].clone();
-                }
-                for client in self.hub.clients() {
-                    self.send_to_client(&client, &exited);
-                }
-                self.invalidate(&[Snapshot::Sessions]);
-            }
-            SESSION_PTY_RESIZED => {
-                let mut resized = payload;
-                resized["event"] = json!("pty_resized");
-                resized["id"] = json!(event.subject);
-                for client in self.hub.clients() {
-                    self.send_to_client(&client, &resized);
-                }
-            }
-            PROFILE_ARRANGEMENT_CHANGED => {
-                self.invalidate(&[Snapshot::Profiles, Snapshot::TerminalBindings]);
-                if let Some(arrangement) = self.arrangement_message(&event.subject).await {
-                    for client in self.hub.clients() {
-                        if client.selected_profile() == event.subject {
-                            self.deliver_arrangement(&client, &arrangement);
-                        }
-                    }
-                }
-            }
-            _ => {}
-        }
     }
 
     async fn broadcast_session(&self, event: &str, id: &str) {
@@ -357,7 +309,8 @@ impl Daemon {
     }
 
     pub async fn send_initial_state(&self, client: &Arc<WsClient>) {
-        self.coalesce_snapshots(self.send_first_screen(client))
+        self.snapshots
+            .coalesce(self.send_first_screen(client))
             .await;
     }
 

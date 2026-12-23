@@ -1,10 +1,12 @@
+use attn_rt::bus::Event;
 use attn_rt::golang;
 use rusqlite::{OptionalExtension, Row, Transaction, params};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::profiles::remove_session_placement;
-use super::{BusEvent, Result, Store, StoreError, append_bus_events, now, sortable};
+
+use super::{Result, Store, StoreError, append_facts, now};
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct LaunchStep {
@@ -143,7 +145,7 @@ impl Store {
         &self,
         id: &str,
         step: LaunchStep,
-        facts: Vec<BusEvent>,
+        facts: Vec<Event>,
     ) -> Result<()> {
         let id = id.to_string();
         self.home
@@ -161,20 +163,20 @@ impl Store {
                         "read the launch of session {id}: no launch"
                     )));
                 }
-                append_bus_events(tx, &facts)?;
+                append_facts(tx, &facts)?;
                 Ok(())
             })
             .await
     }
 
-    pub async fn remove_session_launch(&self, id: &str, facts: Vec<BusEvent>) -> Result<bool> {
+    pub async fn remove_session_launch(&self, id: &str, facts: Vec<Event>) -> Result<bool> {
         let id = id.to_string();
         self.home
             .write(move |tx| {
                 let removed =
                     tx.execute("DELETE FROM session_launches WHERE session_id = ?", [&id])? > 0;
                 if removed {
-                    append_bus_events(tx, &facts)?;
+                    append_facts(tx, &facts)?;
                 }
                 Ok(removed)
             })
@@ -206,7 +208,7 @@ impl Store {
         state: &str,
         live: bool,
         screen: Option<ExitScreen>,
-        facts: Vec<BusEvent>,
+        facts: Vec<Event>,
     ) -> Result<bool> {
         let (id, state) = (id.to_string(), state.to_string());
         self.home
@@ -221,7 +223,7 @@ impl Store {
                         params![id, screen.text, screen.cols, screen.rows, screen.exit_code, screen.exit_signal, screen.exited_at],
                     )?;
                 }
-                append_bus_events(tx, &facts)?;
+                append_facts(tx, &facts)?;
                 Ok(true)
             })
             .await
@@ -359,7 +361,7 @@ impl Store {
         &self,
         id: &str,
         closed: SessionClose,
-        facts: impl FnOnce(&Value) -> Vec<BusEvent> + Send + 'static,
+        facts: impl FnOnce(&Value) -> Vec<Event> + Send + 'static,
     ) -> Result<Option<Value>> {
         let id = id.to_string();
         self.profiles_tx(move |tx, _| {
@@ -371,7 +373,7 @@ impl Store {
             if affected != 1 {
                 return Ok(None);
             }
-            remove_session_placement(tx, &sortable(at), &id)?;
+            remove_session_placement(tx, &golang::sortable(at), &id)?;
             tx.execute("UPDATE session_runtime SET live = 0 WHERE session_id = ?", [&id])?;
             tx.execute("DELETE FROM terminal_bindings WHERE session_id = ?", [&id])?;
             let entry = tx.query_row(
@@ -390,7 +392,7 @@ impl Store {
                     Ok(entry)
                 },
             )?;
-            append_bus_events(tx, &facts(&entry))?;
+            append_facts(tx, &facts(&entry))?;
             Ok(Some(entry))
         })
         .await

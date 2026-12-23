@@ -1,3 +1,4 @@
+pub mod bus;
 pub mod cancel;
 pub mod clock;
 pub mod db;
@@ -9,6 +10,7 @@ pub mod pausepoint;
 pub mod process;
 pub mod queue;
 pub mod receive;
+pub mod snapshots;
 pub mod socket;
 
 pub use cancel::{CancelCtx, CancelGuard, CtxError};

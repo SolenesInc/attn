@@ -135,13 +135,20 @@ struct App<D: Host, M> {
     handler: Box<dyn Fn(Arc<D>, From<D>, M) -> BoxFuture<()> + Send + Sync>,
     way: Box<dyn Chooses<D, M>>,
     scope: Scope<D, M>,
+    recovery: Recovery,
     rules: Rules<D, M>,
 }
 
-/// What a registration may add. Without them a command is served while the daemon recovers, is logged, needs the client to
-/// have announced itself, and is refused with a command error.
+/// What a command gets while the daemon still recovers its terminals. There is no default, so every registration says it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Recovery {
+    Served,
+    Refused,
+}
+
+/// What a registration may add. Without them a command is logged, needs the client to have announced itself, and is
+/// refused with a command error.
 pub struct Rules<D: Host, M> {
-    pub refused_while_recovering: bool,
     pub unlogged: bool,
     pub announces: bool,
     pub refuses: Option<Refuses<D, M>>,
@@ -150,7 +157,6 @@ pub struct Rules<D: Host, M> {
 impl<D: Host, M> Default for Rules<D, M> {
     fn default() -> Self {
         Rules {
-            refused_while_recovering: false,
             unlogged: false,
             announces: false,
             refuses: None,
@@ -202,7 +208,7 @@ impl<D: Host, M: Command + DeserializeOwned + Send + Sync + 'static> App<D, M> {
         if !self.rules.announces && !client.announced() {
             return refuses_unannounced(d, client, M::CMD);
         }
-        if self.rules.refused_while_recovering && d.recovering() {
+        if self.recovery == Recovery::Refused && d.recovering() {
             return self.refuse(d, client, &message, &Refusal::Recovering);
         }
         let Arrival { profile, ctx } = client.arrival();
@@ -393,6 +399,7 @@ impl<D: Host> Commands<D> {
         handler: impl Fn(Arc<D>, From<D>, M) -> F + Send + Sync + 'static,
         way: impl Chooses<D, M>,
         scope: Scope<D, M>,
+        recovery: Recovery,
         rules: Rules<D, M>,
     ) where
         M: Command + DeserializeOwned + Send + Sync + 'static,
@@ -406,6 +413,7 @@ impl<D: Host> Commands<D> {
                 handler,
                 way: Box::new(way),
                 scope,
+                recovery,
                 rules,
             }),
         );

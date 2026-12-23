@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::time::{Duration, SystemTime};
 
 use parking_lot::Mutex;
@@ -14,6 +14,7 @@ struct Registry {
     shown: u64,
     ending: HashMap<String, (String, SystemTime)>,
     expected: HashMap<String, String>,
+    stops: HashSet<String>,
 }
 
 #[derive(Default)]
@@ -109,6 +110,19 @@ impl TerminalRegistry {
             .lock()
             .ending
             .insert(terminal.into(), (session.into(), now()));
+    }
+
+    pub fn forget_ending(&self, terminal: &str) {
+        self.mu.lock().ending.remove(terminal);
+    }
+
+    /// The exit that comes next is one the user asked for.
+    pub fn note_stop(&self, terminal: &str) {
+        self.mu.lock().stops.insert(terminal.into());
+    }
+
+    pub fn take_stop(&self, terminal: &str) -> bool {
+        self.mu.lock().stops.remove(terminal)
     }
 
     pub fn take_exiting(&self, terminal: &str) -> Option<Exiting> {

@@ -38,36 +38,107 @@ fn trim_fraction(value: u128, unit: u128) -> String {
 }
 
 pub fn parse_duration(text: &str) -> Option<Duration> {
-    if text == "0" {
-        return Some(Duration::ZERO);
+    let nanos = parse_duration_nanos(text).ok()?;
+    Some(Duration::from_nanos(u64::try_from(nanos).ok()?))
+}
+
+/// Go's time.ParseDuration with its error texts, in nanoseconds because a Go duration can be negative.
+pub fn parse_duration_nanos(text: &str) -> Result<i64, String> {
+    let invalid = || format!("time: invalid duration {}", quote(text));
+    let (negative, unsigned) = match text.strip_prefix('-') {
+        Some(rest) => (true, rest),
+        None => (false, text.strip_prefix('+').unwrap_or(text)),
+    };
+    if unsigned == "0" {
+        return Ok(0);
     }
-    if text.is_empty() {
-        return None;
+    if unsigned.is_empty() {
+        return Err(invalid());
     }
-    let mut rest = text;
-    let mut total = 0f64;
+    let mut rest = unsigned;
+    let mut total = 0u64;
     while !rest.is_empty() {
-        let number_end = rest.find(|c: char| !(c.is_ascii_digit() || c == '.'))?;
-        let number: f64 = rest[..number_end].parse().ok()?;
-        rest = &rest[number_end..];
-        let unit_end = rest
-            .find(|c: char| c.is_ascii_digit() || c == '.')
-            .unwrap_or(rest.len());
-        let scale = match &rest[..unit_end] {
-            "ns" => 1e-9,
-            "us" | "µs" | "μs" => 1e-6,
-            "ms" => 1e-3,
-            "s" => 1.0,
-            "m" => 60.0,
-            "h" => 3600.0,
-            _ => return None,
+        let digits = |text: &str| text.bytes().take_while(u8::is_ascii_digit).count();
+        let whole = &rest[..digits(rest)];
+        rest = &rest[whole.len()..];
+        let fraction = rest.strip_prefix('.').map(|after| &after[..digits(after)]);
+        rest = &rest[fraction.map_or(0, |fraction| fraction.len() + 1)..];
+        if whole.is_empty() && fraction.unwrap_or_default().is_empty() {
+            return Err(invalid());
+        }
+        let unit = &rest[..rest
+            .find(|c: char| c == '.' || c.is_ascii_digit())
+            .unwrap_or(rest.len())];
+        rest = &rest[unit.len()..];
+        let scale: u64 = match unit {
+            "" => {
+                return Err(format!("time: missing unit in duration {}", quote(text)));
+            }
+            "ns" => 1,
+            "us" | "µs" | "μs" => 1_000,
+            "ms" => 1_000_000,
+            "s" => 1_000_000_000,
+            "m" => 60_000_000_000,
+            "h" => 3_600_000_000_000,
+            _ => {
+                return Err(format!(
+                    "time: unknown unit {} in duration {}",
+                    quote(unit),
+                    quote(text)
+                ));
+            }
         };
-        total += number * scale;
-        rest = &rest[unit_end..];
+        let whole: u64 = match whole {
+            "" => 0,
+            digits => digits.parse().map_err(|_| invalid())?,
+        };
+        let fraction = &fraction.unwrap_or_default();
+        let fraction = &fraction[..fraction.len().min(18)];
+        let part = fraction.parse::<u64>().unwrap_or(0) as f64;
+        let part = part * (scale as f64 / 10f64.powi(fraction.len() as i32));
+        total = whole
+            .checked_mul(scale)
+            .and_then(|nanos| nanos.checked_add(part as u64))
+            .and_then(|nanos| nanos.checked_add(total))
+            .filter(|nanos| *nanos <= 1 << 63)
+            .ok_or_else(invalid)?;
     }
-    Duration::try_from_secs_f64(total)
-        .ok()
-        .filter(|total| total.as_nanos() <= i64::MAX as u128)
+    if negative {
+        return Ok((total as i64).wrapping_neg());
+    }
+    i64::try_from(total).map_err(|_| invalid())
+}
+
+pub fn hours(d: Duration) -> f64 {
+    let whole = d.as_secs() / 3_600;
+    whole as f64 + (d - Duration::from_secs(whole * 3_600)).as_nanos() as f64 / 3.6e12
+}
+
+pub fn minutes(d: Duration) -> f64 {
+    let whole = d.as_secs() / 60;
+    whole as f64 + (d - Duration::from_secs(whole * 60)).as_nanos() as f64 / 6e10
+}
+
+/// Go's Duration.Round: to the nearest multiple of the unit, and a half goes up.
+pub fn round(d: Duration, unit: Duration) -> Duration {
+    let (nanos, unit) = (d.as_nanos(), unit.as_nanos());
+    let rounded = (nanos + unit / 2) / unit * unit;
+    Duration::from_nanos(u64::try_from(rounded).unwrap_or(u64::MAX))
+}
+
+/// Go's json.Marshal, which also escapes what HTML reads as markup. For JSON that is stored.
+pub fn json(value: &impl serde::Serialize) -> serde_json::Result<String> {
+    let plain = serde_json::to_string(value)?;
+    let mut escaped = String::with_capacity(plain.len());
+    for c in plain.chars() {
+        match c {
+            '<' | '>' | '&' | '\u{2028}' | '\u{2029}' => {
+                escaped.push_str(&format!("\\u{:04x}", c as u32));
+            }
+            _ => escaped.push(c),
+        }
+    }
+    Ok(escaped)
 }
 
 pub struct Civil {
@@ -177,6 +248,14 @@ pub fn rfc3339_nano(t: SystemTime) -> String {
     format!("{base}.{}Z", format!("{nanos:09}").trim_end_matches('0'))
 }
 
+/// Go's 2006-01-02T15:04:05.000000000Z: a fixed width, so the order of the text is the order of the times.
+pub fn sortable(t: SystemTime) -> String {
+    let nanos = t
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |since| since.subsec_nanos());
+    format!("{}.{nanos:09}Z", rfc3339(t).trim_end_matches('Z'))
+}
+
 pub fn rfc3339(t: SystemTime) -> String {
     let c = civil_utc(t);
     format!(
@@ -213,4 +292,45 @@ pub fn parse_rfc3339(text: &str) -> Option<SystemTime> {
     let days = era * 146_097 + doe - 719_468;
     let secs = days * 86_400 + hour * 3600 + minute * 60 + second - offset;
     Some(UNIX_EPOCH + Duration::new(u64::try_from(secs).ok()?, nanos))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn durations_parse_as_gos_do() {
+        for (text, nanos) in [
+            ("0", Ok(0)),
+            ("+5s", Ok(5_000_000_000)),
+            ("-1.5h", Ok(-5_400_000_000_000)),
+            (".29s", Ok(290_000_000)),
+            ("1h2m3.004s", Ok(3_723_004_000_000)),
+            ("1.s", Ok(1_000_000_000)),
+            ("9223372036854775807ns", Ok(i64::MAX)),
+            ("-9223372036854775808ns", Ok(i64::MIN)),
+            (
+                "9223372036854775808ns",
+                Err("time: invalid duration \"9223372036854775808ns\""),
+            ),
+            ("", Err("time: invalid duration \"\"")),
+            (".s", Err("time: invalid duration \".s\"")),
+            ("30", Err("time: missing unit in duration \"30\"")),
+            (
+                "30days",
+                Err("time: unknown unit \"days\" in duration \"30days\""),
+            ),
+        ] {
+            assert_eq!(
+                parse_duration_nanos(text),
+                nanos.map_err(str::to_string),
+                "{text}"
+            );
+        }
+    }
+
+    #[test]
+    fn stored_json_escapes_what_gos_does() {
+        assert_eq!(json(&"<a&b>é").unwrap(), r#""\u003ca\u0026b\u003eé""#);
+    }
 }

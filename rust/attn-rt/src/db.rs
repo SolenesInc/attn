@@ -2,7 +2,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
-use parking_lot::Mutex;
+use parking_lot::{Mutex, RwLock};
 use rusqlite::{Connection, Transaction, TransactionBehavior};
 use tokio::sync::{mpsc, oneshot};
 use tokio_util::task::TaskTracker;
@@ -39,11 +39,18 @@ impl From<rusqlite::Error> for DbError {
     }
 }
 
+/// The daemon's database. One thread writes. A write holds the lock from before its transaction until what it changed in
+/// memory is in place, so a `read` finds either all of a write or nothing of it, in rows and in memory. A `snapshot` takes
+/// no lock: it sees the rows of one moment, never waits for a write, and may find memory ahead of or behind its rows.
 pub struct Database {
-    write: Mutex<Option<mpsc::Sender<Job>>>,
-    read: Mutex<Option<mpsc::Sender<Job>>>,
+    write: Queue,
+    read: Queue,
+    snapshot: Queue,
+    lock: Arc<RwLock<()>>,
     threads: TaskTracker,
 }
+
+type Queue = Mutex<Option<mpsc::Sender<Job>>>;
 
 /// A connection for the caller's own thread, such as one that creates a database before the daemon opens it.
 #[allow(clippy::disallowed_methods)]
@@ -79,15 +86,10 @@ fn serve(
 }
 
 impl Database {
-    /// With no readers the writer thread serves the reads too. A database in memory always works that way, because each
-    /// connection to `:memory:` is a database of its own.
+    /// `readers` threads serve `read`, and as many `snapshot`. A database in memory is one connection, whose thread
+    /// serves everything, as it does for a database without readers.
     pub fn open(fs: &Fs, path: &Path, readers: usize) -> Result<Database, String> {
         let failed = |err: &dyn std::fmt::Display| format!("open {}: {err}", path.display());
-        let readers = if path == Path::new(":memory:") {
-            0
-        } else {
-            readers
-        };
         let threads = TaskTracker::new();
         let (write, writes) = mpsc::channel(QUEUED_JOBS);
         let writer = connect(fs, path).map_err(|err| failed(&err))?;
@@ -101,39 +103,35 @@ impl Database {
             threads.token(),
         )
         .map_err(|err| failed(&err))?;
-        if readers == 0 {
-            return Ok(Database {
-                read: Mutex::new(Some(write.clone())),
-                write: Mutex::new(Some(write)),
-                threads,
-            });
-        }
-        let (read, reads) = mpsc::channel(QUEUED_JOBS);
-        let reads = Arc::new(Mutex::new(reads));
-        for n in 0..readers {
-            let conn = connect(fs, path).map_err(|err| failed(&err))?;
-            conn.pragma_update(None, "query_only", "ON")
-                .map_err(|err| failed(&err))?;
-            serve(
-                format!("db-reader-{n}"),
-                conn,
-                reads.clone(),
-                threads.token(),
-            )
-            .map_err(|err| failed(&err))?;
-        }
+        let reading = |name: &str| {
+            if readers == 0 || path == Path::new(":memory:") {
+                return Ok(write.clone());
+            }
+            let (read, reads) = mpsc::channel(QUEUED_JOBS);
+            let reads = Arc::new(Mutex::new(reads));
+            for n in 0..readers {
+                let conn = connect(fs, path).map_err(|err| failed(&err))?;
+                conn.pragma_update(None, "query_only", "ON")
+                    .map_err(|err| failed(&err))?;
+                let name = format!("db-{name}-{n}");
+                serve(name, conn, reads.clone(), threads.token()).map_err(|err| failed(&err))?;
+            }
+            Ok::<_, String>(read)
+        };
         Ok(Database {
+            read: Mutex::new(Some(reading("reader")?)),
+            snapshot: Mutex::new(Some(reading("snapshot")?)),
             write: Mutex::new(Some(write)),
-            read: Mutex::new(Some(read)),
+            lock: Arc::default(),
             threads,
         })
     }
 
     async fn submit<T: Send + 'static, E: From<DbError> + Send + 'static>(
-        queue: Option<mpsc::Sender<Job>>,
+        queue: &Queue,
         job: impl FnOnce(&mut Connection) -> Result<T, E> + Send + 'static,
     ) -> Result<T, E> {
-        let queue = queue.ok_or(DbError::Closed)?;
+        let queue = queue.lock().clone().ok_or(DbError::Closed)?;
         let (answer, answered) = oneshot::channel();
         let boxed: Job = Box::new(move |conn| {
             let _ = answer.send(job(conn));
@@ -152,9 +150,8 @@ impl Database {
         self.write_then(job, |_, _| {}).await
     }
 
-    /// As `write`, then runs `committed` on the writer thread before any later write starts, so what it publishes is
-    /// in commit order and happens even when the caller has gone. It must not block on anything but memory. A reader can
-    /// see the commit before `committed` has run, so nothing may depend on both the rows and what it publishes.
+    /// As `write`, then runs `committed` before the lock goes, so what it changes in memory is in commit order and happens
+    /// even when the caller has gone. It must not block on anything but memory, and must not call the database.
     pub async fn write_then<T: Send + 'static, E: From<DbError> + Send + 'static>(
         &self,
         job: impl FnOnce(&Transaction) -> Result<T, E> + Send + 'static,
@@ -172,22 +169,39 @@ impl Database {
         .await
     }
 
-    /// Hands the closure the writer's connection, for a section that holds a lock from before its transaction begins until
-    /// after what it changed in memory.
+    /// Hands the closure the writer's connection with the lock held, for a section that is more than one transaction.
     pub async fn with_writer<T: Send + 'static, E: From<DbError> + Send + 'static>(
         &self,
         section: impl FnOnce(&mut Connection) -> Result<T, E> + Send + 'static,
     ) -> Result<T, E> {
-        let queue = self.write.lock().clone();
-        Database::submit(queue, section).await
+        let lock = self.lock.clone();
+        Database::submit(&self.write, move |conn| {
+            let _writing = lock.write();
+            section(conn)
+        })
+        .await
     }
 
+    /// Runs the closure in one transaction under the read lock.
     pub async fn read<T: Send + 'static, E: From<DbError> + Send + 'static>(
         &self,
         job: impl FnOnce(&Transaction) -> Result<T, E> + Send + 'static,
     ) -> Result<T, E> {
-        let queue = self.read.lock().clone();
-        Database::submit(queue, move |conn| {
+        let lock = self.lock.clone();
+        Database::submit(&self.read, move |conn| {
+            let _reading = lock.read();
+            let tx = conn.transaction().map_err(DbError::from)?;
+            job(&tx)
+        })
+        .await
+    }
+
+    /// Runs the closure in one transaction without the lock.
+    pub async fn snapshot<T: Send + 'static, E: From<DbError> + Send + 'static>(
+        &self,
+        job: impl FnOnce(&Transaction) -> Result<T, E> + Send + 'static,
+    ) -> Result<T, E> {
+        Database::submit(&self.snapshot, move |conn| {
             let tx = conn.transaction().map_err(DbError::from)?;
             job(&tx)
         })
@@ -196,8 +210,9 @@ impl Database {
 
     /// Refuses new jobs, then waits until the queued ones have run and every connection is closed. Each caller waits.
     pub async fn close(&self) {
-        self.write.lock().take();
-        self.read.lock().take();
+        for queue in [&self.write, &self.read, &self.snapshot] {
+            queue.lock().take();
+        }
         self.threads.close();
         self.threads.wait().await;
     }

@@ -1,5 +1,4 @@
 mod buildinfo;
-mod bus;
 mod config;
 mod daemon;
 mod daemonctl;

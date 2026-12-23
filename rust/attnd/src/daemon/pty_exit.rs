@@ -1,6 +1,7 @@
 use std::sync::{Arc, Weak};
 use std::time::Duration;
 
+use attn_rt::bus::Event;
 use attn_rt::{BoxFuture, CancelCtx, golang, pausepoint};
 use serde_json::json;
 
@@ -9,7 +10,7 @@ use super::projections::*;
 use crate::pausepoints;
 use crate::pty::{Error, ExitInfo, Observation};
 use crate::ptybackend::Hooks;
-use crate::store::{BusEvent, ExitScreen, SessionClose};
+use crate::store::{ExitScreen, SessionClose};
 
 // Go's own numbers: removePTYSession tries 4 more times from 250 ms, each call within 2 s.
 const REMOVAL_TIMEOUT: Duration = Duration::from_secs(2);
@@ -44,7 +45,7 @@ impl Hooks for TerminalHooks {
         self.with(|d| {
             Box::pin(async move {
                 if let Some(session) = d.terminals.showing(&id) {
-                    d.publish_fact(SESSION_TERMINAL_BUILD_CHANGED, &session, None)
+                    d.publish_fact(SESSION_TERMINAL_BUILD_CHANGED, &session)
                         .await;
                 }
             })
@@ -74,11 +75,11 @@ impl Daemon {
                 state,
                 true,
                 None,
-                vec![BusEvent::new(SESSION_STATE_CHANGED, &session_id)],
+                vec![Event::new(SESSION_STATE_CHANGED, &session_id)],
             )
             .await
         {
-            Ok(_) => self.bus.announce().await,
+            Ok(_) => self.announce_committed().await,
             Err(err) => self.logf(&format!("state of session {session_id}: {err}")),
         }
     }
@@ -114,13 +115,18 @@ impl Daemon {
                 "pty exit of terminal {}, which no session shows; removing its runtime",
                 info.id
             ));
+            self.terminals.take_stop(&info.id);
             self.terminals.forget_title(&info.id);
             return self.remove_retrying(&info.id, &info.lifecycle_id).await;
         };
         let session_id = owner.session;
         if !owner.bound {
+            self.terminals.take_stop(&info.id);
             self.terminals.forget_title(&info.id);
             self.remove_retrying(&info.id, &info.lifecycle_id).await;
+            if let Ok(Some(_)) = self.store.get(&session_id).await {
+                return;
+            }
             return self.announce_run_exit(&session_id, info).await;
         }
         let ends = self.terminal_ends.lock(session_id.clone()).await;
@@ -130,6 +136,7 @@ impl Daemon {
                 info.id
             ));
         }
+        let stopped = self.terminals.take_stop(&info.id);
         let screen = self.exit_of(&session_id, info).await;
         self.session_monitors.record_exit(&session_id);
         {
@@ -147,11 +154,11 @@ impl Daemon {
                         state,
                         false,
                         Some(screen),
-                        vec![BusEvent::new(SESSION_LIVE_CHANGED, &session_id)],
+                        vec![Event::new(SESSION_LIVE_CHANGED, &session_id)],
                     )
                     .await
                 {
-                    Ok(_) => self.bus.announce().await,
+                    Ok(_) => self.announce_committed().await,
                     Err(err) => self.logf(&format!(
                         "exit view not applied: session={session_id} terminal={}: {err}",
                         info.id
@@ -163,7 +170,7 @@ impl Daemon {
         drop(ends);
         pausepoint::at(pausepoints::PTY_EXIT_RUNTIME_REMOVED).await;
         self.announce_run_exit(&session_id, info).await;
-        if info.exit_code == 0 && info.signal.is_empty() {
+        if info.exit_code == 0 && info.signal.is_empty() && !stopped {
             let d = self.clone();
             self.life.go("closeNormallyExitedSession", async move {
                 d.close_normally_exited_session(&session_id).await
@@ -175,13 +182,10 @@ impl Daemon {
         let exited =
             json!({"terminal": info.id, "exit_code": info.exit_code, "signal": info.signal});
         let facts = vec![
-            BusEvent {
-                payload: exited.to_string(),
-                ..BusEvent::new(SESSION_PTY_EXITED, session_id)
-            },
-            BusEvent::new(SESSION_STATE_CHANGED, session_id),
+            Event::with_payload(SESSION_PTY_EXITED, session_id, &exited),
+            Event::new(SESSION_STATE_CHANGED, session_id),
         ];
-        self.bus.publish(facts).await;
+        self.publish_facts(facts).await;
         pausepoint::at(pausepoints::SESSION_EXIT_OBSERVED).await;
     }
 

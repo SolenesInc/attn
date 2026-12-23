@@ -19,6 +19,7 @@ use hyper::header::{
 use hyper::{Request, Response, StatusCode};
 use hyper_util::rt::TokioIo;
 use parking_lot::Mutex;
+use serde::Serialize;
 use serde_json::{Value, json};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{mpsc, oneshot};
@@ -228,6 +229,10 @@ impl WsHub {
 
     pub fn client_count(&self) -> usize {
         self.0.lock().clients.len()
+    }
+
+    pub fn has_clients(&self) -> bool {
+        !self.0.lock().clients.is_empty()
     }
 
     pub fn clients(&self) -> Vec<Arc<WsClient>> {
@@ -706,8 +711,14 @@ impl Daemon {
             .await
     }
 
-    pub fn send_to_client(&self, client: &Arc<WsClient>, message: &Value) -> bool {
-        self.send_outbound(client, Outbound::Text(message.to_string()))
+    pub fn send_to_client(&self, client: &Arc<WsClient>, message: &impl Serialize) -> bool {
+        match serde_json::to_string(message) {
+            Ok(text) => self.send_outbound(client, Outbound::Text(text)),
+            Err(err) => {
+                self.logf(&format!("encoding a message for the app: {err}"));
+                false
+            }
+        }
     }
 
     pub fn send_command_error(&self, client: &Arc<WsClient>, cmd: &str, error: &str) {

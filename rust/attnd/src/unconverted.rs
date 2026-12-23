@@ -1,5 +1,40 @@
 //! What the Go daemon does and this one does not yet. Converting a feature removes its lines.
 
+use std::sync::Arc;
+
+use attn_rt::bus::{Bus, BusError};
+use rusqlite::Transaction;
+
+const GARDEN_SEED_BELLS: &str = "garden-seed-bells";
+
+/// The consumers of features that are not converted. Each keeps its place in the log and refuses what it is handed, so
+/// nothing passes it by and the bus status shows it as stalled.
+pub async fn register_consumers(bus: &Arc<Bus>) -> Result<(), BusError> {
+    bus.register_with_pre_drain(
+        GARDEN_SEED_BELLS,
+        ["garden.seed.*"].into(),
+        |_, _, gap| async move {
+            gap.map_or(Ok(()), |gap| {
+                Err(format!(
+                    "garden seed event history is incomplete: consumer cursor={}, earliest={}, head={}, missed={}",
+                    gap.cursor, gap.earliest, gap.head, gap.missed
+                ))
+            })
+        },
+        |_, _| async { Err("the garden is not converted, so this daemon rings no seed bells".into()) },
+    )
+    .await
+}
+
+/// Rows of features that live as long as their event.
+pub fn events_trimmed(tx: &Transaction) -> rusqlite::Result<()> {
+    tx.execute(
+        "DELETE FROM garden_seed_event_receipts WHERE NOT EXISTS (SELECT 1 FROM bus_events WHERE bus_events.seq = garden_seed_event_receipts.event_seq)",
+        [],
+    )
+    .map(|_| ())
+}
+
 #[cfg(test)]
 pub const APP: &[&str] = &[
     "add_outpost",
@@ -40,7 +75,6 @@ pub const APP: &[&str] = &[
     "brout_test",
     "browse_directory",
     "browser_control_result",
-    "bus_set_consumer_enabled",
     "callout_result",
     "cancel_countdown",
     "change_module_data",
@@ -155,7 +189,6 @@ pub const APP: &[&str] = &[
     "kept_conversation_forget",
     "kept_conversation_keep",
     "kept_conversation_list",
-    "kill_session",
     "launch_desktop_get",
     "launch_desktop_set",
     "list_analytics_records",

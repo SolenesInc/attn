@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use attn_protocol::{AttachSessionMessage, SpawnSessionMessage};
+use attn_rt::bus::Event;
 use attn_rt::receive::From;
 use attn_rt::{CancelCtx, golang, pausepoint};
 use serde_json::json;
@@ -10,7 +11,7 @@ use super::projections::*;
 use super::websocket::WsClient;
 use crate::pausepoints;
 use crate::ptybackend::SpawnOptions;
-use crate::store::{BusEvent, LaunchStep, Placed, Session, now};
+use crate::store::{LaunchStep, Placed, Session, now};
 
 const MAX_PTY_DIM_VALUE: i64 = 65535;
 
@@ -179,9 +180,8 @@ impl Daemon {
                     session.id, session.profile_id
                 )
             })?;
-        self.publish_fact(SESSION_REGISTERED, &session.id, None)
-            .await;
-        self.publish_fact(PROFILE_ARRANGEMENT_CHANGED, &placed.profile_id, None)
+        self.publish_fact(SESSION_REGISTERED, &session.id).await;
+        self.publish_fact(PROFILE_ARRANGEMENT_CHANGED, &placed.profile_id)
             .await;
         self.send_arrangement(client, &session.id).await;
         Ok(placed)
@@ -190,10 +190,10 @@ impl Daemon {
     async fn mark_launch_step(&self, id: &str, step: LaunchStep) {
         match self
             .store
-            .set_launch_step(id, step, vec![BusEvent::new(SESSION_LAUNCH_CHANGED, id)])
+            .set_launch_step(id, step, vec![Event::new(SESSION_LAUNCH_CHANGED, id)])
             .await
         {
-            Ok(()) => self.bus.announce().await,
+            Ok(()) => self.announce_committed().await,
             Err(err) => self.logf(&format!("launch of {id}: {err}")),
         }
     }
@@ -218,17 +218,16 @@ impl Daemon {
         .await?;
         match self
             .store
-            .remove_session_launch(id, vec![BusEvent::new(SESSION_LAUNCH_CHANGED, id)])
+            .remove_session_launch(id, vec![Event::new(SESSION_LAUNCH_CHANGED, id)])
             .await
         {
-            Ok(_) => self.bus.announce().await,
+            Ok(_) => self.announce_committed().await,
             Err(err) => self.logf(&format!("launch of {id}: {err}")),
         }
         if let Err(err) = self.store.mark_launched(id, true).await {
             self.logf(&format!("recording the launch of {id}: {err}"));
         }
-        self.publish_fact(SESSION_TERMINAL_BUILD_CHANGED, id, None)
-            .await;
+        self.publish_fact(SESSION_TERMINAL_BUILD_CHANGED, id).await;
         Ok(())
     }
 
@@ -267,7 +266,7 @@ impl Daemon {
             return Err(err.to_string());
         }
         pausepoint::at(pausepoints::LAUNCH_TERMINAL_STARTED).await;
-        let facts = vec![BusEvent::new(SESSION_TITLE_CHANGED, id)];
+        let facts = vec![Event::new(SESSION_TITLE_CHANGED, id)];
         match self
             .store
             .save_session_runtime(id, "idle", true, None, facts)
@@ -275,7 +274,7 @@ impl Daemon {
         {
             Ok(true) => {
                 self.session_monitors.resolve_soon(id);
-                self.bus.announce().await;
+                self.announce_committed().await;
             }
             Ok(false) => return Err(format!("session {id} is closed")),
             Err(err) => return Err(err.to_string()),

@@ -1,6 +1,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use attn_rt::bus::Event;
 use attn_rt::{CancelCtx, pausepoint};
 
 use super::Daemon;
@@ -8,7 +9,7 @@ use super::projections::*;
 use super::websocket::WsClient;
 use crate::pausepoints;
 use crate::pty::Observation;
-use crate::store::{BusEvent, SessionClose};
+use crate::store::SessionClose;
 
 // Go's own numbers, unmeasured there too.
 const RECOVERY_TIMEOUT: Duration = Duration::from_secs(10);
@@ -155,12 +156,12 @@ impl Daemon {
                         "recoverable",
                         false,
                         None,
-                        vec![BusEvent::new(SESSION_STATE_CHANGED, &session.id)],
+                        vec![Event::new(SESSION_STATE_CHANGED, &session.id)],
                     )
                     .await;
             }
         }
-        self.bus.announce().await;
+        self.announce_committed().await;
     }
 
     async fn may_still_run(&self, ctx: &CancelCtx, session: &str, terminals: &[String]) -> bool {
@@ -193,7 +194,7 @@ impl Daemon {
                             &known.state,
                             true,
                             None,
-                            vec![BusEvent::new(SESSION_LIVE_CHANGED, session)],
+                            vec![Event::new(SESSION_LIVE_CHANGED, session)],
                         )
                         .await;
                 }

@@ -27,6 +27,7 @@ name = "attn-rt"
 version = "0.0.0"
 dependencies = [
  "attn-protocol",
+ "flate2",
  "libc",
  "parking_lot",
  "rusqlite",
