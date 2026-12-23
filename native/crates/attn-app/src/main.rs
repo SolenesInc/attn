@@ -1,3 +1,5 @@
+mod dormant_allocator;
+
 use std::process::ExitCode;
 
 use attn_app::automation::{AppHooks, enabled, manifest_path};
@@ -5,13 +7,13 @@ use attn_app::instance::remove_app_pid;
 use attn_app::window_host::WindowHost;
 use attn_automation::Server;
 use attn_client::{Performance, Pulse, Store};
+use dormant_allocator::DormantAllocator;
 use rune::{FrameEncoded, FrameOutcome};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 #[global_allocator]
-static ALLOCATOR: procwatch::alloc::Counting =
-    procwatch::alloc::Counting::dormant(std::alloc::System);
+static ALLOCATOR: DormantAllocator = DormantAllocator::new();
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().collect();
