@@ -1,0 +1,1 @@
+A page in a Chromium browser tile that wants the camera or microphone now asks in the tile, attn remembers the answer per site, and Settings lists the choices. While a page uses either, the tile says so.
