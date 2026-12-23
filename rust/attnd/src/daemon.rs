@@ -372,8 +372,8 @@ impl Daemon {
     pub fn home_build(&self) -> String {
         format!(
             "{} (source {}, protocol {})",
-            buildinfo::VERSION,
-            buildinfo::SOURCE_FINGERPRINT,
+            buildinfo::version(),
+            buildinfo::source_fingerprint(),
             attn_protocol::PROTOCOL_VERSION
         )
     }

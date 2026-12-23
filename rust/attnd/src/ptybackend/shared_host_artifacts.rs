@@ -50,7 +50,7 @@ fn shared_artifact_environment() -> ArtifactEnvironment {
         os: os.to_string(),
         arch: arch.to_string(),
         core_protocol: RPC_MAJOR,
-        snapshot_format: buildinfo::SNAPSHOT_FORMAT.to_string(),
+        snapshot_format: buildinfo::snapshot_format().to_string(),
         probe_contract: SHARED_HOST_PROBE_CONTRACT,
     }
 }

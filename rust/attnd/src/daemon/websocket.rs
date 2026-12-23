@@ -364,9 +364,9 @@ impl Daemon {
         let [data_dir, socket_path] = paths.await;
         let health = json!({
             "status": if self.has_started() { "ok" } else { "starting" },
-            "version": buildinfo::VERSION,
+            "version": buildinfo::version(),
             "protocol": attn_protocol::PROTOCOL_VERSION,
-            "source_fingerprint": buildinfo::SOURCE_FINGERPRINT,
+            "source_fingerprint": buildinfo::source_fingerprint(),
             "daemon_instance_id": self.daemon_instance_id,
             "machine_id": self.store.machine_id,
             "relays": false,

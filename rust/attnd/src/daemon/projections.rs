@@ -343,7 +343,7 @@ impl Daemon {
             serde_json::from_str(include_str!("static/settings.json")).unwrap_or_default();
         settings["notebook.root.effective"] = json!(self.data_root.join("notebook"));
         let mut state = json!({
-            "event": "initial_state", "protocol_version": attn_protocol::PROTOCOL_VERSION, "source_fingerprint": crate::buildinfo::SOURCE_FINGERPRINT,
+            "event": "initial_state", "protocol_version": attn_protocol::PROTOCOL_VERSION, "source_fingerprint": crate::buildinfo::source_fingerprint(),
             "home_build": self.home_build(), "home_name": self.store.machine_name, "daemon_instance_id": self.daemon_instance_id,
             "crew": [], "settings": settings, "garden_closed_counts": garden_closed_counts(), "seeds_total": 0,
         });

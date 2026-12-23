@@ -81,7 +81,7 @@ fn main() -> ExitCode {
     if identity("--build-info-json") {
         println!(
             "{}",
-            json!({"version": buildinfo::VERSION, "sourceFingerprint": buildinfo::SOURCE_FINGERPRINT, "protocolVersion": attn_protocol::PROTOCOL_VERSION})
+            json!({"version": buildinfo::version(), "sourceFingerprint": buildinfo::source_fingerprint(), "protocolVersion": attn_protocol::PROTOCOL_VERSION})
         );
         return ExitCode::SUCCESS;
     }
@@ -91,7 +91,7 @@ fn main() -> ExitCode {
         ["version", ..] => {
             println!(
                 "{}",
-                json!({"version": buildinfo::VERSION, "sourceFingerprint": buildinfo::SOURCE_FINGERPRINT, "protocolVersion": attn_protocol::PROTOCOL_VERSION, "snapshotFormat": buildinfo::SNAPSHOT_FORMAT})
+                json!({"version": buildinfo::version(), "sourceFingerprint": buildinfo::source_fingerprint(), "protocolVersion": attn_protocol::PROTOCOL_VERSION, "snapshotFormat": buildinfo::snapshot_format()})
             );
             ExitCode::SUCCESS
         }

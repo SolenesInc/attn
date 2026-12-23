@@ -667,7 +667,7 @@ impl WorkerBackend {
                     "rpc_minor": RPC_MINOR,
                     "daemon_instance_id": self.cfg.daemon_instance_id,
                     "control_token": session.control_token,
-                    "snapshot_format": buildinfo::SNAPSHOT_FORMAT,
+                    "snapshot_format": buildinfo::snapshot_format(),
                 });
                 if !session.session_id.is_empty() {
                     params["session_id"] = json!(session.session_id);
