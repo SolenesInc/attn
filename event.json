@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: CopySubagentsForFork swallows the error of listing the source subagents",
+  "at": "2026-12-23T23:25:45.170Z",
+  "detail": "Commit f19d6ed8e57423c048085c0ed90852caaf54a49f (s-fqf2ps), review-main pass 225, measured against pinned SDK 0.3.356 and confirmed by a fresh verifier.\n\nTrigger: <source>/subagents (or <source>) is unreadable (EACCES) or not a directory (ENOTDIR).\n\nWhy: subagentCopy.list ignores os.ReadDir's error. SDK 0.3.356 warns \"Couldn't list the subagents to copy: EACCES\" and returns, and returns silently on ENOTDIR. The port drops fork-launched subagents without a warning when AgentIDs is empty, warns per agent when it is not, and on mode 0100 copies named ones.\n\nA fix needs: handle the listing error as the SDK does, keeping ENOENT as it is, with parity cases.\n"
+}
