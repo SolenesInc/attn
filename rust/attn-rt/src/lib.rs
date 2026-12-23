@@ -7,6 +7,7 @@ pub mod files;
 pub mod golang;
 pub mod keyed;
 pub mod lifetime;
+pub mod panics;
 pub mod pausepoint;
 pub mod process;
 pub mod queue;
