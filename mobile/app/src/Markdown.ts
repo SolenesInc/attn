@@ -142,20 +142,31 @@ const pageLook = (palette: Palette): MarkdownLook => ({
 
 const noBreakSpace = String.fromCharCode(0xa0)
 
-const holdsCode = (node: Nodes): boolean =>
-  node.type === 'inlineCode' || ('children' in node && node.children.some(holdsCode))
-
 const renderer = (h: H, context: MarkdownContext, definitions: ReadonlyMap<string, string>) => {
   const { palette, look = pageLook(context.palette) } = context
   const body = { fontSize: look.fontSize, lineHeight: look.lineHeight, color: look.color }
   const CodeBlock = look.wide === 'scrolls' ? WideCode : Code
 
+  const drawsEffects = (node: Nodes): boolean => {
+    switch (node.type) {
+      case 'inlineCode':
+        return look.inlineCode.rounded !== undefined
+      case 'link':
+      case 'linkReference':
+      case 'delete':
+        return true
+      case 'text':
+        return mentionText(node.value).some((piece) => typeof piece !== 'string')
+      default:
+        return 'children' in node && node.children.some(drawsEffects)
+    }
+  }
+
   const textBlock = (
     key: string,
     node: Nodes,
     text: Native.TextElement<AppMessage, any, Native.TextEvents>,
-  ): Block =>
-    look.inlineCode.rounded && holdsCode(node) ? roundedBackdrop.key(key).children(text) : text.key(key)
+  ): Block => (drawsEffects(node) ? roundedBackdrop.key(key).children(text) : text.key(key))
 
   const mentionText = (text: string): ReadonlyArray<Inline> => {
     const { mentions, openMention } = context

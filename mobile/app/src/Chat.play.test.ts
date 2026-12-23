@@ -214,6 +214,20 @@ describe('a live chat', () => {
     ),
   )
 
+  it.effect('keeps underlined and struck words in the view that Android needs to redraw their lines', () =>
+    opened((w) =>
+      Effect.gen(function* () {
+        const places = ['See [the notes](https://attn.codes).', 'Was ~~slow~~ fast.', 'Plain words.']
+        yield* shows(w, chatOf([asked('u', 'Which?'), said('a', places.join('\n\n')), settled('t')]))
+        const backed = yield* w.all({
+          description: 'backed text',
+          all: (root) => Locator.elements(root).filter((node) => node.tag === 'rounded-backdrop'),
+        })
+        assert.deepStrictEqual(backed.map(Locator.textOf), ['See the notes.', 'Was slow fast.'])
+      }),
+    ),
+  )
+
   it.effect('folds a long message, and shows it whole and less again', () =>
     opened((w) =>
       Effect.gen(function* () {
