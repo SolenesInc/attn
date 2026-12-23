@@ -23,7 +23,7 @@ const calcNow = "package calc\n\nfunc Add(a, b int) int {\n\tsum := a + b\n\tret
 func requestReviewEdit(app *testworld.Peer, document, path, baseHash string, from, to int, text string) protocol.ReviewEditResultMessage {
 	app.T.Helper()
 	id := uuid.NewString()
-	return testworld.Request(app, protocol.ReviewEditMessage{Cmd: protocol.CmdReviewEdit, Document: document, Path: path, BaseHash: baseHash, From: from, To: to, Text: text, RequestID: protocol.Ptr(id)},
+	return testworld.Request(app, protocol.ReviewEditMessage{Cmd: protocol.CmdReviewEdit, ProfileID: app.SelectedProfile(), Document: document, Path: path, BaseHash: baseHash, From: from, To: to, Text: text, RequestID: protocol.Ptr(id)},
 		protocol.EventReviewEditResult, func(r protocol.ReviewEditResultMessage) bool { return protocol.Deref(r.RequestID) == id })
 }
 
@@ -165,8 +165,8 @@ func TestTwoEditsOfAFileAgainstTheSameHashWriteOneAndReportTheOtherAsAConflict(t
 			t.Fatal(err)
 		}
 		first, second := uuid.NewString(), uuid.NewString()
-		r.app.Send(protocol.ReviewEditMessage{Cmd: protocol.CmdReviewEdit, Document: r.document, Path: "notes.txt", BaseHash: sha(base), From: 1, To: 1, Text: "FIRST EDIT", RequestID: protocol.Ptr(first)})
-		r.app.Send(protocol.ReviewEditMessage{Cmd: protocol.CmdReviewEdit, Document: r.document, Path: "notes.txt", BaseHash: sha(base), From: 2, To: 2, Text: "SECOND EDIT", RequestID: protocol.Ptr(second)})
+		r.app.Send(protocol.ReviewEditMessage{Cmd: protocol.CmdReviewEdit, ProfileID: r.app.SelectedProfile(), Document: r.document, Path: "notes.txt", BaseHash: sha(base), From: 1, To: 1, Text: "FIRST EDIT", RequestID: protocol.Ptr(first)})
+		r.app.Send(protocol.ReviewEditMessage{Cmd: protocol.CmdReviewEdit, ProfileID: r.app.SelectedProfile(), Document: r.document, Path: "notes.txt", BaseHash: sha(base), From: 2, To: 2, Text: "SECOND EDIT", RequestID: protocol.Ptr(second)})
 		answers := map[string]protocol.ReviewEditResultMessage{}
 		for _, id := range []string{first, second} {
 			answers[id] = testworld.Await(r.app, protocol.EventReviewEditResult, func(e protocol.ReviewEditResultMessage) bool { return protocol.Deref(e.RequestID) == id })

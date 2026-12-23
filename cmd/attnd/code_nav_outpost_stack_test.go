@@ -53,7 +53,7 @@ func TestAnOutpostsReviewNavigatesOnTheOutpostAndItsNextStartReapsAServerAKilled
 	requireStdout(t, outpost.Attn("nav", "link", fake), "linked")
 
 	id := uuid.NewString()
-	answer := testworld.Request(pair.App, protocol.CodeNavMessage{Cmd: protocol.CmdCodeNav, Host: protocol.Ptr(pair.Host), Document: document, Path: "calc.go", Line: 8, Character: 8, Kind: "definition", RequestID: protocol.Ptr(id)},
+	answer := testworld.Request(pair.App, protocol.CodeNavMessage{Cmd: protocol.CmdCodeNav, ProfileID: pair.App.SelectedProfile(), Host: protocol.Ptr(pair.Host), Document: document, Path: "calc.go", Line: 8, Character: 8, Kind: "definition", RequestID: protocol.Ptr(id)},
 		protocol.EventCodeNavResult, func(r protocol.CodeNavResultMessage) bool { return protocol.Deref(r.RequestID) == id })
 	if !answer.Success || len(answer.Locations) != 1 || answer.Locations[0].Path != "calc.go" || answer.Locations[0].Line != 3 {
 		t.Fatalf("code_nav on the outpost answered %+v (error %s), want calc.go:3", answer.Locations, protocol.Deref(answer.Error))
@@ -107,7 +107,7 @@ func TestAnOutpostStopsTheLanguageServerOfAReviewTheHomeShowedWhenTheHomeIsGoneA
 	ask := func() {
 		t.Helper()
 		id := uuid.NewString()
-		answer := testworld.Request(app, protocol.CodeNavMessage{Cmd: protocol.CmdCodeNav, Host: protocol.Ptr(pair.Host), Document: document, Path: "calc.go", Line: 8, Character: 8, Kind: "definition", RequestID: protocol.Ptr(id)},
+		answer := testworld.Request(app, protocol.CodeNavMessage{Cmd: protocol.CmdCodeNav, ProfileID: app.SelectedProfile(), Host: protocol.Ptr(pair.Host), Document: document, Path: "calc.go", Line: 8, Character: 8, Kind: "definition", RequestID: protocol.Ptr(id)},
 			protocol.EventCodeNavResult, func(r protocol.CodeNavResultMessage) bool { return protocol.Deref(r.RequestID) == id })
 		if !answer.Success || len(answer.Locations) != 1 || answer.Locations[0].Line != 3 {
 			t.Fatalf("code_nav on the outpost answered %+v (error %s), want calc.go:3", answer.Locations, protocol.Deref(answer.Error))

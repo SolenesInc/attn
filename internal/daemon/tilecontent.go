@@ -28,9 +28,10 @@ import (
 const seedTileIDPrefix = "tile-seed-"
 
 type tileDocument struct {
-	host         string
-	path         string
-	editorsOwner string
+	host      string
+	path      string
+	profileID string
+	editor    bool
 }
 
 type locatedTileDocument struct {
@@ -66,7 +67,7 @@ func (d *Daemon) editorTileDocument(profileID, params string) (tileDocument, boo
 	if host == "" || shown.Path == "" {
 		return tileDocument{}, false
 	}
-	return tileDocument{host: host, path: path.Join(shown.Root, shown.Path), editorsOwner: profileID}, true
+	return tileDocument{host: host, path: path.Join(shown.Root, shown.Path), profileID: profileID, editor: true}, true
 }
 
 func (d *Daemon) storedTileParams(document tileDocument) string {
@@ -115,8 +116,8 @@ func (d *Daemon) moveFileTiles(profileID, from, to string) error {
 	return nil
 }
 
-func (d *Daemon) flushLiveDocForDocument(profileID string, document tileDocument) {
-	backing, err := d.resolveDocBacking(profileID, document.host, document.path, "")
+func (d *Daemon) flushLiveDocForDocument(document tileDocument) {
+	backing, err := d.resolveDocBacking(document.profileID, document.host, document.path, "")
 	if err != nil {
 		return
 	}
@@ -233,9 +234,9 @@ func (d *Daemon) openMarkdownTile(host, path string, callerSessionID protocol.Se
 		return "", "", nil, err
 	}
 	host = d.machineFor(host).Outpost()
-	document := tileDocument{host: host, path: filepath.Clean(path)}
-	d.flushLiveDocForDocument(location.profileID, document)
-	read := protocol.TileDocumentReadMessage{Cmd: protocol.CmdTileDocumentRead, Path: document.path}
+	document := tileDocument{host: host, path: filepath.Clean(path), profileID: location.profileID}
+	d.flushLiveDocForDocument(document)
+	read := protocol.TileDocumentReadMessage{Cmd: protocol.CmdTileDocumentRead, Path: document.path, ProfileID: document.profileID}
 	if host != "" {
 		read.Host = protocol.Ptr(host)
 	}

@@ -47,9 +47,10 @@ type localDocBacking struct {
 }
 
 type remoteDocBacking struct {
-	d    *Daemon
-	host string
-	path string
+	d         *Daemon
+	profileID string
+	host      string
+	path      string
 }
 
 func docBackingKey(host, cleanPath string) string {
@@ -73,7 +74,7 @@ func (d *Daemon) backingFromStoredKey(profileID, key string) (docBacking, bool) 
 		if err != nil || host == "" {
 			return nil, false
 		}
-		return remoteDocBacking{d: d, host: host, path: posixpath.Clean(rawPath)}, true
+		return remoteDocBacking{d: d, profileID: profileID, host: host, path: posixpath.Clean(rawPath)}, true
 	}
 	clean := filepath.Clean(key)
 	if !filepath.IsAbs(clean) {
@@ -85,6 +86,10 @@ func (d *Daemon) backingFromStoredKey(profileID, key string) (docBacking, bool) 
 				return d.notebookDocBacking(nbRoot, cleanRel), true
 			}
 		}
+	}
+	if err := d.allowedDocumentWrite(profileID, clean); err != nil {
+		d.logf("live document %s stays closed: %v", clean, err)
+		return nil, false
 	}
 	return localDocBacking{
 		d:    d,
@@ -130,7 +135,7 @@ func (d *Daemon) resolveDocBacking(profileID, rawHost, rawPath, callerDir string
 		if !isSupportedDocPath(clean) {
 			return nil, fmt.Errorf("%s is not a markdown or attn doc file", clean)
 		}
-		return remoteDocBacking{d: d, host: host, path: clean}, nil
+		return remoteDocBacking{d: d, profileID: profileID, host: host, path: clean}, nil
 	}
 	nbRoot, nbErr := d.notebookRoot(profileID)
 	if !filepath.IsAbs(rawPath) {
@@ -162,7 +167,7 @@ func (d *Daemon) resolveDocBacking(profileID, rawHost, rawPath, callerDir string
 		}
 	}
 	dir := filepath.Dir(clean)
-	if err := d.allowedTileWriteDir(dir); err != nil {
+	if err := d.allowedDocumentWrite(profileID, clean); err != nil {
 		return nil, err
 	}
 	return localDocBacking{
@@ -250,9 +255,10 @@ func (b remoteDocBacking) Read(ctx context.Context) (string, bool, error) {
 	callCtx, cancel := context.WithTimeout(ctx, sharedHostProbeTimeout)
 	defer cancel()
 	msg := protocol.TileDocumentReadMessage{
-		Cmd:  protocol.CmdTileDocumentRead,
-		Host: protocol.Ptr(b.host),
-		Path: b.path,
+		Cmd:       protocol.CmdTileDocumentRead,
+		Host:      protocol.Ptr(b.host),
+		Path:      b.path,
+		ProfileID: b.profileID,
 	}
 	document, err := Call[protocol.TileDocument](callCtx, b.d.router(), msg)
 	if err != nil {
@@ -275,10 +281,11 @@ func (b remoteDocBacking) Write(ctx context.Context, text, baseHash string) (doc
 	callCtx, cancel := context.WithTimeout(ctx, sharedHostProbeTimeout)
 	defer cancel()
 	msg := protocol.TileDocumentWriteMessage{
-		Cmd:     protocol.CmdTileDocumentWrite,
-		Host:    protocol.Ptr(b.host),
-		Path:    b.path,
-		Content: text,
+		Cmd:       protocol.CmdTileDocumentWrite,
+		Host:      protocol.Ptr(b.host),
+		Path:      b.path,
+		ProfileID: b.profileID,
+		Content:   text,
 	}
 	if baseHash != "" {
 		msg.BaseHash = protocol.Ptr(baseHash)
@@ -305,7 +312,7 @@ func (b remoteDocBacking) WithWriteLock(fn func() (hash string, wrote bool)) {
 
 func (b remoteDocBacking) AfterWrite(text string, res docWriteResult) {
 	if res.version > 0 {
-		b.d.recordWrittenTileDocument(tileDocument{host: b.host, path: b.path}, text, res.hash, res.version)
+		b.d.recordWrittenTileDocument(tileDocument{host: b.host, path: b.path, profileID: b.profileID}, text, res.hash, res.version)
 	}
 }
 

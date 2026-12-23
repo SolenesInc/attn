@@ -770,10 +770,12 @@ fn read(state: &mut State, host: Option<String>, path: String, tx: &mut Tx) {
     if !matches!(reads.get(&file), Some(Read::Text { .. })) {
         reads.insert(file.clone(), Read::Reading);
     }
+    let profile_id = state.facts.profiles.selected.clone();
     state.ask(
         |id| TileDocumentReadMessage {
             host,
             path,
+            profile_id,
             request_id: Some(id),
             ..TileDocumentReadMessage::new()
         },

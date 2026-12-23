@@ -571,7 +571,7 @@ location: {type: directory, path: %q}
 	first := testworld.Request(app, protocol.AutomationRunMessage{Cmd: protocol.CmdAutomationRun, DefinitionID: 1, RequestID: "tonight", InputJson: protocol.Ptr(payload)},
 		protocol.EventAutomationRunResult, automationAnswer[protocol.AutomationRunResultMessage]("tonight"))
 	if !first.Success || first.Run.State != "delivered" || protocol.Deref(first.Run.SeedID) == "" || protocol.Deref(first.Run.SessionID) == "" {
-		t.Fatalf("automation_run = %+v, want a delivered run with its seed and session", first)
+		t.Fatalf("automation_run = %+v (%s), want a delivered run with its seed and session", first, protocol.Deref(first.Error))
 	}
 	awaitAutomationChanged(app, 1)
 	session := protocol.Deref(first.Run.SessionID)

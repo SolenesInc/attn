@@ -150,7 +150,7 @@ func (d *Daemon) handleMarkdownAnnotationsSubmit(client *wsClient, msg *protocol
 	result.Annotations = remaining
 	result.Generation = protocol.Ptr(generation)
 	if verdict != "" {
-		sent := protocol.ReviewSentMessage{Cmd: protocol.CmdReviewSent, Document: source.path}
+		sent := protocol.ReviewSentMessage{Cmd: protocol.CmdReviewSent, Document: source.path, ProfileID: client.selectedProfile()}
 		if source.host != "" {
 			sent.Host = protocol.Ptr(source.host)
 		}

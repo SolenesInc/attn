@@ -225,9 +225,13 @@ func (d *Daemon) releaseCodeNavigation(document string) {
 	d.codeNavOutside.forget(document)
 }
 
-func (d *Daemon) warmCodeNavigation(document string) {
+func (d *Daemon) warmCodeNavigation(by protocol.SessionID, document string) {
 	d.life.Go("warmCodeNavigation", func() {
-		content, err := readMarkdownFile(document)
+		profileID, err := d.sessionNotebookProfile(by)
+		if err != nil {
+			return
+		}
+		content, err := d.readMarkdownFor(profileID, document)
 		if err != nil {
 			return
 		}
@@ -269,7 +273,7 @@ func (o *codeNavOutside) forget(document string) {
 }
 
 func (d *Daemon) answerCodeNav(ctx context.Context, msg protocol.CodeNavMessage) (protocol.CodeNavResultMessage, error) {
-	content, err := d.reviewDocumentHere(msg.Document)
+	content, err := d.reviewDocumentHere(msg.ProfileID, msg.Document)
 	if err != nil {
 		return protocol.CodeNavResultMessage{}, err
 	}
@@ -349,7 +353,7 @@ func codeNavLocations(repository string, locations []codenav.Location) []protoco
 }
 
 func (d *Daemon) handleCodeNavWS(client *wsClient, msg *protocol.CodeNavMessage) {
-	result, err := Call[protocol.CodeNavResultMessage](d.life.Context(), d.router(), *msg)
+	result, err := callForShownProfile[protocol.CodeNavResultMessage](d, client.selectedProfile(), msg.ProfileID, *msg)
 	if err != nil {
 		result = protocol.CodeNavResultMessage{Event: protocol.EventCodeNavResult, Error: protocol.Ptr(d.tileDocumentError(protocol.Deref(msg.Host), err).Error())}
 	}

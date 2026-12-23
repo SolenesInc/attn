@@ -107,7 +107,9 @@ func (d *Daemon) documentOf(tile desktopDocumentTile) (tileDocument, error) {
 	if document, elsewhere := d.editorTileDocument(tile.profileID, tile.params); tile.kind == layouttree.TileKindNotebook && elsewhere {
 		return document, nil
 	}
-	return d.markdownTileDocument(tile.params)
+	document, err := d.markdownTileDocument(tile.params)
+	document.profileID = tile.profileID
+	return document, err
 }
 
 type arrangementDelivery struct {
@@ -422,7 +424,7 @@ func (d *Daemon) recordWrittenTileDocument(written tileDocument, content, hash s
 	notify := false
 	for document, held := range delivery.heldAtLocked(written.host, written.path) {
 		held.newest = max(held.newest, version)
-		if document.editorsOwner != "" && document.editorsOwner != written.editorsOwner {
+		if document.profileID != written.profileID {
 			d.readStaleTileDocumentLocked(document, held)
 			continue
 		}
@@ -466,12 +468,12 @@ func (d *Daemon) readStaleTileDocumentLocked(document tileDocument, held *heldTi
 		conn = watcher.conn
 	}
 	d.goHeld("readTileDocument", func(context.Context) {
-		message := protocol.TileDocumentReadMessage{Cmd: protocol.CmdTileDocumentRead, Path: document.path}
+		message := protocol.TileDocumentReadMessage{Cmd: protocol.CmdTileDocumentRead, Path: document.path, ProfileID: document.profileID}
 		if document.host != "" {
 			message.Host = protocol.Ptr(document.host)
 		}
-		if document.editorsOwner != "" {
-			message.ProfileID = protocol.Ptr(document.editorsOwner)
+		if document.editor {
+			message.Editor = protocol.Ptr(true)
 		}
 		answer, err := callTileDocuments[protocol.TileDocument](d.life.Context(), d, conn, message)
 		if err != nil {

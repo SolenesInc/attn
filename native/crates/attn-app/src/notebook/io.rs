@@ -22,8 +22,8 @@ pub(crate) fn root(state: &State, surface: &Surface) -> Option<String> {
     Some(super::resolved_watch_root(state, root))
 }
 
-fn editors_owner(state: &State, kind: FileKind) -> Option<String> {
-    (kind == FileKind::Text).then(|| state.facts.profiles.selected.clone())
+fn in_editor(kind: FileKind) -> Option<bool> {
+    (kind == FileKind::Text).then_some(true)
 }
 
 fn root_of(state: &State, id: &SurfaceId) -> Option<String> {
@@ -198,12 +198,13 @@ pub(crate) fn read_with(state: &mut State, id: &SurfaceId, path: String, nav: Na
     if let Home::Tile { host, root } = home.clone() {
         let full = super::model::join_posix(&root, &path);
         let id = id.clone();
-        let profile_id = editors_owner(state, kind);
+        let (profile_id, editor) = (state.facts.profiles.selected.clone(), in_editor(kind));
         state.ask(
             move |request_id| TileDocumentReadMessage {
                 host,
                 path: full,
                 profile_id,
+                editor,
                 request_id: Some(request_id),
                 ..TileDocumentReadMessage::new()
             },
@@ -281,10 +282,12 @@ pub(crate) fn refresh_after_detach(state: &mut State, id: &SurfaceId, tx: &mut T
     };
     let full = super::model::join_posix(&root, &path);
     let id = id.clone();
+    let profile_id = state.facts.profiles.selected.clone();
     state.ask(
         move |request_id| TileDocumentReadMessage {
             host,
             path: full,
+            profile_id,
             request_id: Some(request_id),
             ..TileDocumentReadMessage::new()
         },
@@ -497,12 +500,13 @@ pub(crate) fn write(state: &mut State, place: Place, over: Option<Option<String>
     let sent = content.clone();
     if let Home::Tile { host, root } = home {
         let full = super::model::join_posix(&root, &path);
-        let profile_id = editors_owner(state, kind);
+        let (profile_id, editor) = (state.facts.profiles.selected.clone(), in_editor(kind));
         state.ask(
             move |request_id| TileDocumentWriteMessage {
                 host,
                 path: full,
                 profile_id,
+                editor,
                 content,
                 base_hash: base,
                 request_id: Some(request_id),

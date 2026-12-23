@@ -161,13 +161,19 @@ func (d *Daemon) fileAddress(profileID string, wire protocol.FileAddress) (files
 	if d.fileCache.BroughtFor(profileID, filepath.Dir(expanded)) {
 		return files.Brought{Path: expanded}, nil
 	}
-	if inModules, inside := pathUnder(d.home.modules.Folder(profileID, ""), expanded); inside {
-		module, source, named := strings.Cut(filepath.ToSlash(inModules), "/")
-		if named && !strings.HasPrefix(module, ".") {
-			return files.ModuleSource{Module: module, Path: source}, nil
-		}
+	if source, inside := d.moduleSourceAt(profileID, expanded); inside {
+		return source, nil
 	}
 	return files.Path{Path: path}, nil
+}
+
+func (d *Daemon) moduleSourceAt(profileID, path string) (files.ModuleSource, bool) {
+	inModules, inside := pathUnder(d.home.modules.Folder(profileID, ""), path)
+	module, source, named := strings.Cut(filepath.ToSlash(inModules), "/")
+	if !inside || !named || strings.HasPrefix(module, ".") {
+		return files.ModuleSource{}, false
+	}
+	return files.ModuleSource{Module: module, Path: source}, true
 }
 
 func (d *Daemon) pathOn(ctx context.Context, by files.Viewer, outpost string, at files.Address, file files.File) string {

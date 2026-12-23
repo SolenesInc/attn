@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "df564254bb31";
+pub const PROTOCOL_VERSION: &str = "2ac9f7b5c58e";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -5193,6 +5193,7 @@ pub struct CodeNavMessage {
     pub kind: String,
     pub line: i64,
     pub path: String,
+    pub profile_id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
 }
@@ -5207,6 +5208,7 @@ impl Default for CodeNavMessage {
             kind: Default::default(),
             line: Default::default(),
             path: Default::default(),
+            profile_id: Default::default(),
             request_id: Default::default(),
         }
     }
@@ -18380,6 +18382,7 @@ pub struct ReviewEditMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub host: Option<String>,
     pub path: String,
+    pub profile_id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
     pub text: String,
@@ -18395,6 +18398,7 @@ impl Default for ReviewEditMessage {
             from: Default::default(),
             host: Default::default(),
             path: Default::default(),
+            profile_id: Default::default(),
             request_id: Default::default(),
             text: Default::default(),
             to: Default::default(),
@@ -18460,6 +18464,7 @@ pub struct ReviewFileMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub host: Option<String>,
     pub path: String,
+    pub profile_id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
 }
@@ -18471,6 +18476,7 @@ impl Default for ReviewFileMessage {
             document: Default::default(),
             host: Default::default(),
             path: Default::default(),
+            profile_id: Default::default(),
             request_id: Default::default(),
         }
     }
@@ -18625,6 +18631,7 @@ pub struct ReviewSearchMessage {
     pub document: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub host: Option<String>,
+    pub profile_id: String,
     pub query: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
@@ -18636,6 +18643,7 @@ impl Default for ReviewSearchMessage {
             cmd: "review_search".to_string(),
             document: Default::default(),
             host: Default::default(),
+            profile_id: Default::default(),
             query: Default::default(),
             request_id: Default::default(),
         }
@@ -18690,6 +18698,7 @@ pub struct ReviewSentMessage {
     pub document: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub host: Option<String>,
+    pub profile_id: String,
 }
 
 impl Default for ReviewSentMessage {
@@ -18698,6 +18707,7 @@ impl Default for ReviewSentMessage {
             cmd: "review_sent".to_string(),
             document: Default::default(),
             host: Default::default(),
+            profile_id: Default::default(),
         }
     }
 }
@@ -24367,10 +24377,11 @@ impl TileDocumentChangedMessage {
 pub struct TileDocumentReadMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub editor: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub host: Option<String>,
     pub path: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub profile_id: Option<String>,
+    pub profile_id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
 }
@@ -24379,6 +24390,7 @@ impl Default for TileDocumentReadMessage {
     fn default() -> Self {
         Self {
             cmd: "tile_document_read".to_string(),
+            editor: Default::default(),
             host: Default::default(),
             path: Default::default(),
             profile_id: Default::default(),
@@ -24443,10 +24455,11 @@ pub struct TileDocumentWriteMessage {
     pub cmd: String,
     pub content: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub editor: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub host: Option<String>,
     pub path: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub profile_id: Option<String>,
+    pub profile_id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
 }
@@ -24457,6 +24470,7 @@ impl Default for TileDocumentWriteMessage {
             base_hash: Default::default(),
             cmd: "tile_document_write".to_string(),
             content: Default::default(),
+            editor: Default::default(),
             host: Default::default(),
             path: Default::default(),
             profile_id: Default::default(),

@@ -46,7 +46,7 @@ func (d *Daemon) runReviewStart(ctx context.Context, c command.Caller, a command
 	if err != nil {
 		return nil, fmt.Errorf("review start: %w", err)
 	}
-	return command.Then{Result: result, After: func() { d.warmCodeNavigation(document) }}, nil
+	return command.Then{Result: result, After: func() { d.warmCodeNavigation(c.Session, document) }}, nil
 }
 
 func (d *Daemon) runReviewCheck(ctx context.Context, c command.Caller, a command.ReviewCheckArgs) (any, error) {
@@ -55,7 +55,15 @@ func (d *Daemon) runReviewCheck(ctx context.Context, c command.Caller, a command
 		return nil, err
 	}
 	document = filepath.Clean(document)
-	content, err := readMarkdownFile(document)
+	read := readMarkdownFile
+	if c.Session != "" {
+		profileID, err := d.sessionNotebookProfile(c.Session)
+		if err != nil {
+			return nil, fmt.Errorf("review check: %w", err)
+		}
+		read = func(path string) (string, error) { return d.readMarkdownFor(profileID, path) }
+	}
+	content, err := read(document)
 	if err != nil {
 		return found.explain(nil, fmt.Errorf("review check: %w", err))
 	}
@@ -66,8 +74,8 @@ func (d *Daemon) runReviewCheck(ctx context.Context, c command.Caller, a command
 	return protocol.ReviewCheckResult{Problems: bundle.Problems}, nil
 }
 
-func (d *Daemon) reviewDocumentHere(document string) (string, error) {
-	content, err := readMarkdownFile(filepath.Clean(document))
+func (d *Daemon) reviewDocumentHere(profileID, document string) (string, error) {
+	content, err := d.readMarkdownFor(profileID, filepath.Clean(document))
 	if err != nil {
 		return "", err
 	}
@@ -78,7 +86,7 @@ func (d *Daemon) reviewDocumentHere(document string) (string, error) {
 }
 
 func (d *Daemon) readReviewFile(ctx context.Context, msg protocol.ReviewFileMessage) (protocol.ReviewFileResultMessage, error) {
-	content, err := d.reviewDocumentHere(msg.Document)
+	content, err := d.reviewDocumentHere(msg.ProfileID, msg.Document)
 	if err != nil {
 		return protocol.ReviewFileResultMessage{}, err
 	}
@@ -91,7 +99,7 @@ func (d *Daemon) readReviewFile(ctx context.Context, msg protocol.ReviewFileMess
 }
 
 func (d *Daemon) searchReview(ctx context.Context, msg protocol.ReviewSearchMessage) (protocol.ReviewSearchResultMessage, error) {
-	content, err := d.reviewDocumentHere(msg.Document)
+	content, err := d.reviewDocumentHere(msg.ProfileID, msg.Document)
 	if err != nil {
 		return protocol.ReviewSearchResultMessage{}, err
 	}
@@ -109,7 +117,7 @@ func (d *Daemon) registerReviewCommands(commands *commandRegistry) {
 }
 
 func (d *Daemon) handleReviewFileWS(client *wsClient, msg *protocol.ReviewFileMessage) {
-	result, err := Call[protocol.ReviewFileResultMessage](d.life.Context(), d.router(), *msg)
+	result, err := callForShownProfile[protocol.ReviewFileResultMessage](d, client.selectedProfile(), msg.ProfileID, *msg)
 	if err != nil {
 		result = protocol.ReviewFileResultMessage{Event: protocol.EventReviewFileResult, Error: protocol.Ptr(d.tileDocumentError(protocol.Deref(msg.Host), err).Error())}
 	}
@@ -118,7 +126,7 @@ func (d *Daemon) handleReviewFileWS(client *wsClient, msg *protocol.ReviewFileMe
 }
 
 func (d *Daemon) handleReviewSearchWS(client *wsClient, msg *protocol.ReviewSearchMessage) {
-	result, err := Call[protocol.ReviewSearchResultMessage](d.life.Context(), d.router(), *msg)
+	result, err := callForShownProfile[protocol.ReviewSearchResultMessage](d, client.selectedProfile(), msg.ProfileID, *msg)
 	if err != nil {
 		result = protocol.ReviewSearchResultMessage{Event: protocol.EventReviewSearchResult, Error: protocol.Ptr(d.tileDocumentError(protocol.Deref(msg.Host), err).Error())}
 	}
@@ -127,7 +135,7 @@ func (d *Daemon) handleReviewSearchWS(client *wsClient, msg *protocol.ReviewSear
 }
 
 func (d *Daemon) markReviewSent(ctx context.Context, msg protocol.ReviewSentMessage) (struct{}, error) {
-	content, err := d.reviewDocumentHere(msg.Document)
+	content, err := d.reviewDocumentHere(msg.ProfileID, msg.Document)
 	if err != nil {
 		return struct{}{}, err
 	}
@@ -162,7 +170,7 @@ func (d *Daemon) runReviewAnswer(ctx context.Context, c command.Caller, a comman
 }
 
 func (d *Daemon) editReviewFile(_ context.Context, msg protocol.ReviewEditMessage) (protocol.ReviewEditResultMessage, error) {
-	content, err := d.reviewDocumentHere(msg.Document)
+	content, err := d.reviewDocumentHere(msg.ProfileID, msg.Document)
 	if err != nil {
 		return protocol.ReviewEditResultMessage{}, err
 	}
@@ -170,7 +178,7 @@ func (d *Daemon) editReviewFile(_ context.Context, msg protocol.ReviewEditMessag
 }
 
 func (d *Daemon) handleReviewEditWS(client *wsClient, msg *protocol.ReviewEditMessage) {
-	result, err := Call[protocol.ReviewEditResultMessage](d.life.Context(), d.router(), *msg)
+	result, err := callForShownProfile[protocol.ReviewEditResultMessage](d, client.selectedProfile(), msg.ProfileID, *msg)
 	if err != nil {
 		result = protocol.ReviewEditResultMessage{Event: protocol.EventReviewEditResult, Error: protocol.Ptr(d.tileDocumentError(protocol.Deref(msg.Host), err).Error())}
 	}

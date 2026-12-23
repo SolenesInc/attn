@@ -57,7 +57,7 @@ func (d *Daemon) runSurfaceOpen(ctx context.Context, c command.Caller, a command
 		return nil, err
 	}
 	host := callerHost(ctx)
-	read := protocol.TileDocumentReadMessage{Cmd: protocol.CmdTileDocumentRead, Path: path}
+	read := protocol.TileDocumentReadMessage{Cmd: protocol.CmdTileDocumentRead, Path: path, ProfileID: profile.ID}
 	if host != "" {
 		read.Host = protocol.Ptr(host)
 	}
@@ -234,7 +234,7 @@ func (d *Daemon) runSurfaceRead(ctx context.Context, c command.Caller, a command
 			return nil, err
 		}
 		host := callerHost(ctx)
-		read := protocol.TileDocumentReadMessage{Cmd: protocol.CmdTileDocumentRead, Path: path}
+		read := protocol.TileDocumentReadMessage{Cmd: protocol.CmdTileDocumentRead, Path: path, ProfileID: profile.ID}
 		if host != "" {
 			read.Host = protocol.Ptr(host)
 		}

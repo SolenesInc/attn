@@ -192,7 +192,7 @@ func TestTheAppReadsAMarkdownFileFromTheMachineThatHoldsItWithoutATile(t *testin
 	inWorld(t, func(t *testing.T, w *world) {
 		counted := &countedOutpostCalls{calls: map[string]int{}}
 		startFarOutpostWith(t, w, nil, bridge.Handlers{daemon.BridgeCall: counted.answer})
-		app := w.App()
+		app := w.TrustedApp()
 		app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "far", Destination: farDestination})
 		host := testworld.Await(app, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool {
 			return len(m.Outposts) == 1 && m.Outposts[0].State == protocol.OutpostStateConnected
@@ -205,7 +205,7 @@ func TestTheAppReadsAMarkdownFileFromTheMachineThatHoldsItWithoutATile(t *testin
 		read := func(host *string, path string) protocol.TileDocumentReadResultMessage {
 			requestID := uuid.NewString()
 			return testworld.Request(app, protocol.TileDocumentReadMessage{
-				Cmd: protocol.CmdTileDocumentRead, Host: host, Path: path, RequestID: protocol.Ptr(requestID),
+				Cmd: protocol.CmdTileDocumentRead, ProfileID: app.SelectedProfile(), Host: host, Path: path, RequestID: protocol.Ptr(requestID),
 			}, protocol.EventTileDocumentReadResult, func(r protocol.TileDocumentReadResultMessage) bool {
 				return protocol.Deref(r.RequestID) == requestID
 			})
@@ -364,7 +364,7 @@ func TestTheAppWritesTileDocumentsOnHomeAndOutpostWithHashCAS(t *testing.T) {
 			return protocol.Deref(m.Host) == "" && m.Path == herePath && m.Content == "# local v1\n"
 		})
 		readHere := testworld.Request(app, protocol.TileDocumentReadMessage{
-			Cmd: protocol.CmdTileDocumentRead, Path: herePath, RequestID: protocol.Ptr("r-here"),
+			Cmd: protocol.CmdTileDocumentRead, ProfileID: app.SelectedProfile(), Path: herePath, RequestID: protocol.Ptr("r-here"),
 		}, protocol.EventTileDocumentReadResult, func(r protocol.TileDocumentReadResultMessage) bool {
 			return protocol.Deref(r.RequestID) == "r-here"
 		})
@@ -372,7 +372,7 @@ func TestTheAppWritesTileDocumentsOnHomeAndOutpostWithHashCAS(t *testing.T) {
 			t.Fatalf("local tile_document_read = %+v, want success with hash", readHere)
 		}
 		writeHere := testworld.Request(app, protocol.TileDocumentWriteMessage{
-			Cmd: protocol.CmdTileDocumentWrite, Path: herePath, Content: "# local v2\n", BaseHash: readHere.Hash, RequestID: protocol.Ptr("w-here"),
+			Cmd: protocol.CmdTileDocumentWrite, ProfileID: app.SelectedProfile(), Path: herePath, Content: "# local v2\n", BaseHash: readHere.Hash, RequestID: protocol.Ptr("w-here"),
 		}, protocol.EventTileDocumentWriteResult, func(r protocol.TileDocumentWriteResultMessage) bool {
 			return protocol.Deref(r.RequestID) == "w-here"
 		})
@@ -398,7 +398,7 @@ func TestTheAppWritesTileDocumentsOnHomeAndOutpostWithHashCAS(t *testing.T) {
 			return protocol.Deref(m.Host) == "" && m.Path == herePath && m.Content == "# local v3\n" && protocol.Deref(m.Hash) == fsHash
 		})
 		staleHere := testworld.Request(app, protocol.TileDocumentWriteMessage{
-			Cmd: protocol.CmdTileDocumentWrite, Path: herePath, Content: "# stale\n", BaseHash: readHere.Hash, RequestID: protocol.Ptr("w-stale"),
+			Cmd: protocol.CmdTileDocumentWrite, ProfileID: app.SelectedProfile(), Path: herePath, Content: "# stale\n", BaseHash: readHere.Hash, RequestID: protocol.Ptr("w-stale"),
 		}, protocol.EventTileDocumentWriteResult, func(r protocol.TileDocumentWriteResultMessage) bool {
 			return protocol.Deref(r.RequestID) == "w-stale"
 		})
@@ -406,7 +406,7 @@ func TestTheAppWritesTileDocumentsOnHomeAndOutpostWithHashCAS(t *testing.T) {
 			t.Fatalf("stale tile_document_write = %+v, want conflict with current_hash %q", staleHere, fsHash)
 		}
 		relErr := testworld.Request(app, protocol.TileDocumentWriteMessage{
-			Cmd: protocol.CmdTileDocumentWrite, Path: "relative.md", Content: "x", RequestID: protocol.Ptr("w-rel"),
+			Cmd: protocol.CmdTileDocumentWrite, ProfileID: app.SelectedProfile(), Path: "relative.md", Content: "x", RequestID: protocol.Ptr("w-rel"),
 		}, protocol.EventTileDocumentWriteResult, func(r protocol.TileDocumentWriteResultMessage) bool {
 			return protocol.Deref(r.RequestID) == "w-rel"
 		})
@@ -414,7 +414,7 @@ func TestTheAppWritesTileDocumentsOnHomeAndOutpostWithHashCAS(t *testing.T) {
 			t.Fatalf("relative path write = %+v, want absolute-path error", relErr)
 		}
 		dataDirErr := testworld.Request(app, protocol.TileDocumentWriteMessage{
-			Cmd: protocol.CmdTileDocumentWrite, Path: filepath.Join(config.DataDir(), "evil.md"), Content: "x", RequestID: protocol.Ptr("w-datadir"),
+			Cmd: protocol.CmdTileDocumentWrite, ProfileID: app.SelectedProfile(), Path: filepath.Join(config.DataDir(), "evil.md"), Content: "x", RequestID: protocol.Ptr("w-datadir"),
 		}, protocol.EventTileDocumentWriteResult, func(r protocol.TileDocumentWriteResultMessage) bool {
 			return protocol.Deref(r.RequestID) == "w-datadir"
 		})
@@ -426,7 +426,7 @@ func TestTheAppWritesTileDocumentsOnHomeAndOutpostWithHashCAS(t *testing.T) {
 			t.Fatal(err)
 		}
 		symErr := testworld.Request(app, protocol.TileDocumentWriteMessage{
-			Cmd: protocol.CmdTileDocumentWrite, Path: symPath, Content: "# replaced\n", BaseHash: writeHere.Hash, RequestID: protocol.Ptr("w-sym"),
+			Cmd: protocol.CmdTileDocumentWrite, ProfileID: app.SelectedProfile(), Path: symPath, Content: "# replaced\n", BaseHash: writeHere.Hash, RequestID: protocol.Ptr("w-sym"),
 		}, protocol.EventTileDocumentWriteResult, func(r protocol.TileDocumentWriteResultMessage) bool {
 			return protocol.Deref(r.RequestID) == "w-sym"
 		})
@@ -438,7 +438,7 @@ func TestTheAppWritesTileDocumentsOnHomeAndOutpostWithHashCAS(t *testing.T) {
 		}
 		browser := fsRemotePeer(w)
 		untrusted := testworld.Request(browser, protocol.TileDocumentWriteMessage{
-			Cmd: protocol.CmdTileDocumentWrite, Path: herePath, Content: "x", BaseHash: writeHere.Hash, RequestID: protocol.Ptr("w-cli"),
+			Cmd: protocol.CmdTileDocumentWrite, ProfileID: browser.SelectedProfile(), Path: herePath, Content: "x", BaseHash: writeHere.Hash, RequestID: protocol.Ptr("w-cli"),
 		}, protocol.EventTileDocumentWriteResult, func(r protocol.TileDocumentWriteResultMessage) bool {
 			return protocol.Deref(r.RequestID) == "w-cli"
 		})
@@ -450,7 +450,7 @@ func TestTheAppWritesTileDocumentsOnHomeAndOutpostWithHashCAS(t *testing.T) {
 		}
 
 		writeFar := testworld.Request(app, protocol.TileDocumentWriteMessage{
-			Cmd: protocol.CmdTileDocumentWrite, Host: protocol.Ptr(host), Path: farPath, Content: "# far v2\n", BaseHash: pushed.Hash, RequestID: protocol.Ptr("w-far"),
+			Cmd: protocol.CmdTileDocumentWrite, ProfileID: app.SelectedProfile(), Host: protocol.Ptr(host), Path: farPath, Content: "# far v2\n", BaseHash: pushed.Hash, RequestID: protocol.Ptr("w-far"),
 		}, protocol.EventTileDocumentWriteResult, func(r protocol.TileDocumentWriteResultMessage) bool {
 			return protocol.Deref(r.RequestID) == "w-far"
 		})
@@ -461,7 +461,7 @@ func TestTheAppWritesTileDocumentsOnHomeAndOutpostWithHashCAS(t *testing.T) {
 			t.Fatalf("outpost disk = %q (%v), want # far v2\\n", string(got), err)
 		}
 		conflictFar := testworld.Request(app, protocol.TileDocumentWriteMessage{
-			Cmd: protocol.CmdTileDocumentWrite, Host: protocol.Ptr(host), Path: farPath, Content: "# far stale\n", BaseHash: pushed.Hash, RequestID: protocol.Ptr("w-far-stale"),
+			Cmd: protocol.CmdTileDocumentWrite, ProfileID: app.SelectedProfile(), Host: protocol.Ptr(host), Path: farPath, Content: "# far stale\n", BaseHash: pushed.Hash, RequestID: protocol.Ptr("w-far-stale"),
 		}, protocol.EventTileDocumentWriteResult, func(r protocol.TileDocumentWriteResultMessage) bool {
 			return protocol.Deref(r.RequestID) == "w-far-stale"
 		})
@@ -477,7 +477,7 @@ func TestTheAppWritesTileDocumentsOnHomeAndOutpostWithHashCAS(t *testing.T) {
 			return len(m.Outposts) == 1 && m.Outposts[0].State == protocol.OutpostStateLost
 		})
 		downFar := testworld.Request(app, protocol.TileDocumentWriteMessage{
-			Cmd: protocol.CmdTileDocumentWrite, Host: protocol.Ptr(host), Path: farPath, Content: "# while down\n", BaseHash: writeFar.Hash, RequestID: protocol.Ptr("w-far-down"),
+			Cmd: protocol.CmdTileDocumentWrite, ProfileID: app.SelectedProfile(), Host: protocol.Ptr(host), Path: farPath, Content: "# while down\n", BaseHash: writeFar.Hash, RequestID: protocol.Ptr("w-far-down"),
 		}, protocol.EventTileDocumentWriteResult, func(r protocol.TileDocumentWriteResultMessage) bool {
 			return protocol.Deref(r.RequestID) == "w-far-down"
 		})

@@ -5956,9 +5956,10 @@ model TileDocumentReadMessage {
   cmd: "tile_document_read";
   host?: string;
   path: string;
-  // Set for an editor tile, to the profile the app shows: the machine then reads any text file,
-  // and only where file_open opens it for that profile. Absent for a markdown document.
-  profile_id?: string;
+  // Whose document it is: the app sends the profile it shows. The machine reads only what it opens for
+  // that profile, and nothing when it is empty.
+  profile_id: string;
+  editor?: boolean; // for an editor tile, which takes any text file; absent for a markdown document
   request_id?: string;
 }
 
@@ -5982,14 +5983,15 @@ model TileDocument {
   review?: ReviewBundle;
 }
 
-// Hash-CAS write of a tile's document on the machine that holds it. profile_id is set as it is on
-// tile_document_read, and the machine refuses a file of attn's own or of another profile's Notebook.
+// Hash-CAS write of a tile's document on the machine that holds it. profile_id and editor are set as they
+// are on tile_document_read, and the machine refuses a file of attn's own or of another profile's Notebook.
 @extension("x-on", #[#{ machine: "host" }, #{ here: true }])
 model TileDocumentWriteMessage {
   cmd: "tile_document_write";
   host?: string;
   path: string;
-  profile_id?: string;
+  profile_id: string;
+  editor?: boolean;
   content: string;
   base_hash?: string; // omitted = create-only; present = hash-CAS edit
   request_id?: string;
@@ -6250,6 +6252,7 @@ model ReviewFileMessage {
   cmd: "review_file";
   host?: string;
   document: string;
+  profile_id: string;            // whose document it is, as on tile_document_read
   path: string;                  // relative to the review's repository
   request_id?: string;
 }
@@ -6272,6 +6275,7 @@ model ReviewEditMessage {
   cmd: "review_edit";
   host?: string;
   document: string;
+  profile_id: string;            // whose document it is, as on tile_document_read
   path: string;                  // relative to the review's repository
   base_hash: string;             // sha256 of the file the text was edited against
   from: int32;                   // the lines now that the text replaces
@@ -6297,6 +6301,7 @@ model ReviewSearchMessage {
   cmd: "review_search";
   host?: string;
   document: string;
+  profile_id: string;            // whose document it is, as on tile_document_read
   query: string;
   request_id?: string;
 }
@@ -6324,6 +6329,7 @@ model ReviewSentMessage {
   cmd: "review_sent";
   host?: string;
   document: string;
+  profile_id: string;            // whose document it is, as on tile_document_read
 }
 
 
@@ -6334,6 +6340,7 @@ model CodeNavMessage {
   cmd: "code_nav";
   host?: string;
   document: string;
+  profile_id: string;            // whose document it is, as on tile_document_read
   path: string;                  // relative to the review's repository, or absolute outside it
   line: int32;                   // 1-based
   character: int32;              // UTF-16 code units, 0-based
