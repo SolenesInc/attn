@@ -149,12 +149,9 @@ impl Popover {
             door::inset(line, INSET, Space::S0)
         });
         let body = (!self.body.is_empty()).then(|| {
-            let content =
-                door::ring_ends(door::inset(spaced(self.body, gap, None), INSET, Space::S0));
+            let content = door::inset(spaced(self.body, gap, None), INSET, Space::S0);
             scrolling(
-                door::over_ring_room(col())
-                    .key(format!("{}.body", self.key))
-                    .child(content),
+                col().key(format!("{}.body", self.key)).child(content),
                 Opens::AtStart,
                 t,
             )
@@ -180,9 +177,8 @@ impl Popover {
     }
 }
 
-/// The room between a popover's sides and what it holds. Its body scrolls with that room, and
-/// the focus ring's reach above and below, inside it, so its scroll bar stands beside the words
-/// and a control's ring stays whole at either end of the scroll.
+/// The room between a popover's sides and what it holds. Its body scrolls with that room
+/// inside it, so its scroll bar stands beside the words.
 const INSET: Space = Space::S12;
 
 /// A popover is small and close to what opened it: its blocks stand one step apart, closer

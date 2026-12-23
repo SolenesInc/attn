@@ -674,6 +674,13 @@ fn draw<S: 'static>(
     let target = Offscreen::with_format(&gpu.device, size.0, size.1, format);
     renderer.upload_images(&gpu.device, &gpu.queue, &mut rt.images);
     renderer.prepare_surfaces(&gpu.device, &gpu.queue, &rt.surfaces, size);
+    renderer.set_element_shaders(rt.element_shaders());
+    renderer.set_layer_masks(rt.layer_masks());
+    renderer.set_layer_motion_blurs(rt.layer_motion_blurs());
+    renderer.set_layer_scroll_fade_blurs(rt.layer_scroll_fade_blurs());
+    renderer.set_layer_drop_shadows(rt.layer_drop_shadows());
+    renderer.set_backdrop_filters(rt.backdrop_filters());
+    renderer.set_presence_blur_cohort(rt.presence_blur_cohort());
     let mut encoder = gpu.device.create_command_encoder(&Default::default());
     compositor.render(&mut Frame {
         device: &gpu.device,
@@ -1051,9 +1058,8 @@ struct Interface;
 
 impl<S: 'static> Compositor<S> for Interface {
     fn render(&mut self, f: &mut Frame<'_, S>) {
-        let (device, queue) = (f.device, f.queue);
         let clear = f.rt.clear_color();
-        f.ui.prepare(device, queue, &mut f.rt.text.atlas, &f.rt.instances, f.size);
+        f.prepare_ui();
         f.ui.draw_with(f.encoder, f.target, clear, &mut |_, _| {});
     }
 }
@@ -12475,9 +12481,22 @@ fn compare_screen(
     Ok(differ)
 }
 
+/// The tour's scenes are locals of one function, whose frame is over 8 MiB, a main thread's whole
+/// stack, and under 16.
+const STACK: usize = 64 << 20;
+
 fn main() -> std::process::ExitCode {
     // SAFETY: no other thread runs yet. A new schedule takes this machine's zone.
     unsafe { std::env::set_var("TZ", "Europe/Stockholm") };
+    std::thread::Builder::new()
+        .stack_size(STACK)
+        .spawn(asked)
+        .expect("the tour's thread starts")
+        .join()
+        .unwrap_or(std::process::ExitCode::FAILURE)
+}
+
+fn asked() -> std::process::ExitCode {
     let args: Vec<PathBuf> = std::env::args_os().skip(1).map(PathBuf::from).collect();
     let words: Vec<&str> = args.iter().filter_map(|a| a.to_str()).collect();
     match (words.first().copied(), &args[..]) {

@@ -359,6 +359,7 @@ pub(crate) fn family(t: &Tokens) -> MarkdownStyle {
     let text = t.text_primary.alpha(0.9);
     let code = crate::colors::syntax(t.dark);
     let pt = |s: Space| s.pt();
+    let ink = |alpha| kit.alpha(t.text_primary, alpha);
     with_deep_headings(MarkdownStyle::from_kit(kit), t.text_primary)
         .text(text)
         .body_font(Reading::Text.style())
@@ -412,6 +413,11 @@ pub(crate) fn family(t: &Tokens) -> MarkdownStyle {
         .table_scroll_bar(t.border, t.text_tertiary)
         .code_scroll_bar(crate::code_scroll_bar(t))
         .diagram_font(Reading::Diagram.style())
+        .diagram(
+            node_card(t),
+            ink(if t.dark { 0.16 } else { 0.18 }),
+            ink(0.5),
+        )
         .task_checkbox(
             CHECKBOX,
             pt(Space::S8),
@@ -422,6 +428,16 @@ pub(crate) fn family(t: &Tokens) -> MarkdownStyle {
             Color::TRANSPARENT,
             t.text_secondary.alpha(0.5),
         )
+}
+
+/// A diagram node's card as it shows on the panel a diagram sits on. A colour the diagram's
+/// author gives a node is fitted to this one, and takes its opacity.
+fn node_card(t: &Tokens) -> Color {
+    if !t.dark {
+        return t.bg_panel;
+    }
+    let wash = crate::kit(t).c.layer_02;
+    mix_srgb(t.bg_panel, wash.alpha(1.0), wash.a)
 }
 
 pub(crate) fn note(ink: Color, t: &Tokens) -> MarkdownStyle {

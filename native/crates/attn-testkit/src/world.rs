@@ -502,6 +502,7 @@ impl World {
             scale: 2.0,
         };
         let mut runtime = attn_app::app().headless_runtime(size, env);
+        crate::machine::frame_window(&mut runtime);
         runtime.set_key_platform(crate::platform());
         APP_ON_KEY.get_or_init(|| runtime.on_key.expect("the app hears keys"));
         runtime.on_key = Some(heard);

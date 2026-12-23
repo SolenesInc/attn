@@ -31,3 +31,16 @@ pub fn platform() -> KeyPlatform {
 pub fn mac() -> bool {
     platform() == KeyPlatform::Mac
 }
+
+/// Where a Mac's window has its traffic lights end, in points from the window's left edge.
+const TRAFFIC_LIGHTS_END: f32 = 74.0;
+
+/// Gives a window that has no screen the controls this machine's windows have over their title
+/// bar: a Mac's traffic lights, and nothing on Linux, whose window manager frames it.
+pub(crate) fn frame_window<S: 'static>(runtime: &mut rune::Runtime<S>) {
+    if mac() {
+        let mut insets = runtime.chrome_insets();
+        insets.leading = TRAFFIC_LIGHTS_END;
+        runtime.set_chrome_insets(insets);
+    }
+}

@@ -124,13 +124,6 @@ pub(crate) fn ring_room(e: El) -> El {
     e.mt(-reach).mb(-reach).pt(reach).pb(reach)
 }
 
-/// A scrolling box reaching out by the focus ring's reach above and below, its neighbours where
-/// they were, for content that keeps that room at its ends ([`ring_ends`]).
-pub(crate) fn over_ring_room(e: El) -> El {
-    let reach = super::focus::RING_REACH;
-    e.mt(-reach).mb(-reach)
-}
-
 /// A scrolling box reaching out by the focus ring's reach on every side, its content inset by
 /// that reach and revealed with it.
 pub(crate) fn ring_room_around(e: El) -> El {
@@ -145,13 +138,6 @@ pub(crate) fn ring_room_beside_bar(e: El) -> El {
         .padding(reach)
         .pr(reach + crate::scroll_bar::BAR)
         .scroll_margin(reach)
-}
-
-/// Content of a scrolling box with the focus ring's reach as room at its top and its end, so a
-/// control's ring stays whole when the box scrolls to either end.
-pub(crate) fn ring_ends(e: El) -> El {
-    let reach = super::focus::RING_REACH;
-    e.pt(reach).pb(reach)
 }
 
 pub(crate) fn hang_left(e: El, by: Space) -> El {
@@ -381,7 +367,7 @@ pub(crate) fn fade_before_hover(
     e.child(
         rune::el()
             .key("hover-cover")
-            .pin(None, Some(0.0), Some(0.0), Some(0.0))
+            .pin(None, Some(ROW_EDGE), Some(0.0), Some(ROW_EDGE))
             .w(wide)
             .linear_gradient(
                 std::f32::consts::FRAC_PI_2,
@@ -401,6 +387,8 @@ pub(crate) fn room_before_hover(e: El, controls: f32) -> El {
     room_after(e, controls + HOVER_FADE_ROOM.pt())
 }
 
+/// The edge a row draws when it is chosen or focused, which the hover's cover leaves in view.
+const ROW_EDGE: f32 = 1.0;
 const HOVER_FADE: Space = Space::S6;
 const HOVER_FADE_ROOM: Space = Space::S2;
 

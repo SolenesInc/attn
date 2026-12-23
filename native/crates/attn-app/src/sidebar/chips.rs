@@ -516,7 +516,7 @@ pub(super) fn queue_bar(state: &State, bands: &Bands<'_>, shelf: El, t: &Tokens)
     let pill = if crumbs_shown {
         pill.shrink().min_w(PILL_MIN_W)
     } else {
-        pill.shrink_by(attn_ui::system::FIRST_TO_SHRINK)
+        pill
     };
     let crowded = given_up >= GivenUp::Desktops;
     let bar = Inline::joined()

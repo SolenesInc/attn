@@ -147,7 +147,7 @@ impl Compositor<State> for Screens {
             );
         }
         let clear = f.rt.clear_color();
-        f.ui.prepare(device, queue, &mut f.rt.text.atlas, &f.rt.instances, f.size);
+        f.prepare_ui();
         let (cells, small) = (&mut self.cells, &mut self.small);
         let marks: Vec<u32> = self.miniatures.iter().flat_map(Miniatures::marks).collect();
         let mut drew_small = false;

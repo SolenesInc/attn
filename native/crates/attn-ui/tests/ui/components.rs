@@ -111,3 +111,74 @@ fn the_opens_in_place_chevron_turns_at_once_and_asks_for_no_further_frame() {
         }
     }
 }
+
+#[test]
+fn a_whole_button_keeps_its_words_where_its_neighbours_give_way() {
+    use attn_ui::system::{Button, DotShape, DotSize, Size, dot};
+    crate::no_system_fonts();
+    let mut rt = rune::App::new(rune::AppSpec {
+        fonts: attn_ui::FONTS,
+        families: attn_ui::FAMILIES,
+        ..rune::AppSpec::new(
+            "whole",
+            (240.0, 80.0),
+            || (),
+            |_: &(), _: &mut rune::Cx<()>| {
+                let t = attn_ui::colors::scheme_for(None).colors(true).ui;
+                let button = |said: &str| Button::new(said.to_owned()).size(Size::Compact);
+                let mark = dot(t.error, DotShape::Filled, DotSize::Small);
+                rune::row()
+                    .w_full()
+                    .child(button("tiles-measure-their-header").build(&t).into())
+                    .child(button("#851").leading(mark).whole().build(&t).into())
+                    .child(button("Cache store").build(&t).into())
+            },
+        )
+    })
+    .headless_runtime((240.0, 80.0), Env::new(true, 2.0));
+    rt.frame(0.0);
+    let drawn = rt.elements();
+    let box_of = |said: &str| {
+        (drawn.iter().find(|e| e.text.as_deref() == Some(said)))
+            .unwrap_or_else(|| panic!("{said:?} is not drawn"))
+            .rect
+    };
+    let (number, after) = (box_of("#851"), box_of("Cache store"));
+    assert!(
+        number[0] + number[2] < after[0],
+        "the number at {number:?} runs into the next button's words at {after:?}"
+    );
+}
+
+#[test]
+fn a_call_card_draws_the_whole_command_above_its_output() {
+    use attn_ui::blocks::{Kept, call_shell_card};
+    crate::no_system_fonts();
+    const COMMAND: &str = "cargo test -p parser\n  -- --nocapture";
+    let mut rt = rune::App::new(rune::AppSpec {
+        fonts: attn_ui::FONTS,
+        families: attn_ui::FAMILIES,
+        ..rune::AppSpec::new(
+            "call",
+            (400.0, 300.0),
+            || (),
+            |_: &(), _: &mut rune::Cx<()>| {
+                let t = attn_ui::colors::scheme_for(None).colors(true).ui;
+                let output = Some(("1 failed".to_owned(), Kept::Whole));
+                let command = (COMMAND.to_owned(), Kept::Whole);
+                rune::col()
+                    .w_full()
+                    .child(call_shell_card(command, output, false, None, &t))
+            },
+        )
+    })
+    .headless_runtime((400.0, 300.0), Env::new(true, 2.0));
+    rt.frame(0.0);
+    let drawn = rt.elements();
+    let command = drawn
+        .iter()
+        .find(|e| e.text.as_deref() == Some(COMMAND))
+        .expect("the card holds its command");
+    assert!(command.rect[3] > 0.0);
+    assert_eq!(command.visible, command.rect, "the command is cut");
+}

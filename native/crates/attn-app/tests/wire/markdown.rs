@@ -658,3 +658,31 @@ fn an_image_that_failed_stays_missing_until_its_document_changes() {
     world.settle();
     assert_eq!(world.daemon.sent_of("file_open").len(), 2);
 }
+
+#[test]
+fn a_diagram_node_wears_its_authors_colour_under_a_label_that_reads() {
+    let mut world = start();
+    world.daemon.emit(content(
+        "```mermaid\nflowchart LR\n  M[You merge]:::human\n  \
+         classDef human fill:#89b4fa,stroke:#89b4fa,color:#1e1e2e\n```",
+    ));
+    world.settle();
+
+    let label = world.pixels_when("n:M.t0", |_| true);
+
+    let shades: Vec<[u8; 3]> = (label.rgba().as_chunks::<4>().0.iter())
+        .map(|&[r, g, b, _]| [r, g, b])
+        .collect();
+    let [r, _, b] = shades[0];
+    assert!(
+        b > r.saturating_add(30),
+        "a blue node is drawn {:?}",
+        shades[0]
+    );
+    let light = |shade: &[u8; 3]| shade.iter().map(|c| u32::from(*c)).sum::<u32>();
+    let spread = shades.iter().map(light).max().unwrap() - shades.iter().map(light).min().unwrap();
+    assert!(
+        spread > 300,
+        "the label stands {spread} of 765 from its node"
+    );
+}

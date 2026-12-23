@@ -731,7 +731,6 @@ pub fn call_shell_card(
                 .min_w(0.0),
         );
     let typed = col()
-        .grow(1.0)
         .min_w(0.0)
         .max_h(CALL_DETAIL_MAX_H)
         .scroll(rune::ScrollSpec {
