@@ -761,42 +761,46 @@ func (s *terminalsHost) end(host fakeptyhost.Host) {
 func (s *terminalsHost) exited(info ptybackend.ExitInfo) {
 	s.mu.Lock()
 	hosted := s.sessions[info.ID]
-	if hosted != nil {
+	if hosted != nil && hosted.params.LifecycleID == info.LifecycleID {
 		hosted.exit = &info
 	}
 	s.mu.Unlock()
 	if hosted != nil {
-		s.publish(info.ID, exitEvent(info))
+		s.publish(info.ID, s.exitEvent(info))
 	}
 }
 
 func (s *terminalsHost) observed(id harness.TerminalID, obs pty.Observation) {
-	s.publish(id, stateEvent(id, obs))
+	s.publish(id, s.stateEvent(id, obs))
 }
 
-func exitEvent(info ptybackend.ExitInfo) ptyworker.EventEnvelope {
+func (s *terminalsHost) exitEvent(info ptybackend.ExitInfo) ptyworker.EventEnvelope {
 	code := info.ExitCode
 	evt := ptyworker.EventEnvelope{Type: "evt", Event: ptyworker.EventExit, SessionID: string(info.ID), ExitCode: &code}
 	if info.Signal != "" {
 		signal := info.Signal
 		evt.ExitSignal = &signal
 	}
+	s.terms.nameRun(&evt, info.LifecycleID)
 	return evt
 }
 
-func stateEvent(id harness.TerminalID, obs pty.Observation) ptyworker.EventEnvelope {
+func (s *terminalsHost) stateEvent(id harness.TerminalID, obs pty.Observation) ptyworker.EventEnvelope {
 	claim, source, detail, at := obs.Claim, string(obs.Source), obs.Detail, obs.At.UTC().Format(time.RFC3339Nano)
-	return ptyworker.EventEnvelope{Type: "evt", Event: ptyworker.EventStateChanged, SessionID: string(id), State: &claim, StateSource: &source, StateDetail: &detail, StateObservedAt: &at}
+	evt := ptyworker.EventEnvelope{Type: "evt", Event: ptyworker.EventStateChanged, SessionID: string(id), State: &claim, StateSource: &source, StateDetail: &detail, StateObservedAt: &at}
+	run, _ := s.terms.RuntimeLifecycle(id)
+	s.terms.nameRun(&evt, run)
+	return evt
 }
 
 func (s *terminalsHost) lifecycleEvents(id harness.TerminalID) []ptyworker.EventEnvelope {
 	var events []ptyworker.EventEnvelope
 	if info, err := s.terms.SessionInfo(context.Background(), id); err == nil && info.HasLastSignal {
-		events = append(events, stateEvent(id, info.LastSignal))
+		events = append(events, s.stateEvent(id, info.LastSignal))
 	}
 	s.mu.Lock()
 	if hosted := s.sessions[id]; hosted != nil && hosted.exit != nil {
-		events = append(events, exitEvent(*hosted.exit))
+		events = append(events, s.exitEvent(*hosted.exit))
 	}
 	s.mu.Unlock()
 	return events

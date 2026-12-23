@@ -179,7 +179,6 @@ func TestStoppingAPluginDuringResumeKeepsItsTileWhenItExitsCleanly(t *testing.T)
 }
 
 func TestStoppingAReloadedAgentKeepsItsTileWhenTheOldExitArrivesLate(t *testing.T) {
-	inProcess(t, needsBubble)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app := w.App()
 		agent := w.bubbleClaude(t, app, "shop")
@@ -209,7 +208,6 @@ func TestStoppingAReloadedAgentKeepsItsTileWhenTheOldExitArrivesLate(t *testing.
 }
 
 func TestTwoReloadsWhoseOldExitsArriveLateLeaveTheAgentRunning(t *testing.T) {
-	inProcess(t, needsBubble)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app := w.App()
 		agent := w.bubbleClaude(t, app, "shop")
@@ -225,6 +223,27 @@ func TestTwoReloadsWhoseOldExitsArriveLateLeaveTheAgentRunning(t *testing.T) {
 		w.settle()
 		if state := queriedSession(t, w.Client(), agent.id); state.TerminalExit != nil {
 			t.Fatalf("the replaced agents' exits ended the agent the second reload started: %+v", state.TerminalExit)
+		}
+	})
+}
+
+func TestAHostThatNamesNoRunEndsAnAgentOnlyWhenTheAgentsOwnTerminalExits(t *testing.T) {
+	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+		w.terms.NameNoRuns()
+		app := w.App()
+		agent := w.bubbleClaude(t, app, "shop")
+		oldExit := agent.term.HoldExitDelivery()
+		reloadRespawned(t, app, agent.id)
+		oldExit.Await()
+		oldExit.Release()
+		w.settle()
+		if state := queriedSession(t, w.Client(), agent.id); state.TerminalExit != nil {
+			t.Fatalf("the replaced agent's exit ended the reloaded agent: %+v", state.TerminalExit)
+		}
+		w.terminal(agent.id).Exit(9)
+		exit := testworld.Await(app, protocol.EventSessionExited, func(e protocol.SessionExitedMessage) bool { return string(e.SessionID) == agent.id })
+		if exit.ExitCode != 9 {
+			t.Fatalf("the reloaded agent exited %d, want its own 9", exit.ExitCode)
 		}
 	})
 }

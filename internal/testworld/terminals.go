@@ -14,6 +14,7 @@ import (
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/pty"
 	"github.com/victorarias/attn/internal/ptybackend"
+	"github.com/victorarias/attn/internal/ptyworker"
 )
 
 const (
@@ -35,6 +36,7 @@ type Terminals struct {
 	modSocket      terminalModSocket
 	nextClaudeLate bool
 	served         bool
+	namesNoRuns    bool
 	daemonPID      int
 }
 
@@ -89,6 +91,22 @@ func (b *Terminals) StampWith(now func() time.Time) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.now = now
+}
+
+// NameNoRuns has the PTY host these terminals serve leave the run out of every event, as attn-pty-host did through
+// v0.18.0.
+func (b *Terminals) NameNoRuns() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.namesNoRuns = true
+}
+
+func (b *Terminals) nameRun(evt *ptyworker.EventEnvelope, lifecycleID string) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if !b.namesNoRuns {
+		evt.LifecycleID = lifecycleID
+	}
 }
 
 func (b *Terminals) stamp() time.Time {
@@ -607,10 +625,7 @@ func (t *Terminal) exit(code int, signal string) {
 	t.owner.mu.Unlock()
 	if report != nil {
 		if hold != "" {
-			go func() {
-				t.owner.holds.hold(hold)
-				report(info)
-			}()
+			t.owner.holds.arrive(hold, func() { report(info) })
 		} else {
 			report(info)
 		}

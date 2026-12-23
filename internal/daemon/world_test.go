@@ -55,11 +55,14 @@ type world struct {
 // inside the test process.
 type need string
 
+//lint:ignore U1000 s-brre0b deletes it with in-process mode
 const needsBubble need = "the synctest bubble"
 
 var inProcessNeeds sync.Map
 
 // inProcess has every world the test and its subtests build start the daemon inside the test process, for n.
+//
+//lint:ignore U1000 s-brre0b deletes it with in-process mode
 func inProcess(t testing.TB, n need) {
 	t.Helper()
 	inProcessNeeds.Store(t.Name(), n)
