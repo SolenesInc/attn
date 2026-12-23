@@ -1,0 +1,1 @@
+Browser tile address search now refuses single-part URL credentials (`https://token@host`, `redis://:pass@host`, `https://key:@host`) in pasted commands and mistyped URLs instead of sending them to Google Search or offering a Google search suggestion, while keeping plain email addresses and `@` in URL paths searchable.
