@@ -15,6 +15,7 @@ import {
 import { answerOf, answersWithRules, patternWords } from 'attn-phone-core/chat/rules'
 import type { ChatState } from 'attn-phone-core/chat/rows.generated'
 import { counted, tokensShort } from 'attn-phone-core/chat/words'
+import { withBroughtNames } from 'attn-phone-core/files'
 import { homePushBellApi } from 'attn-phone-core/link'
 import { activePushBell, type Home, type QueueSession } from 'attn-phone-core/queue'
 import { Effect, Schema, Stream } from 'effect'
@@ -694,7 +695,7 @@ const Inbox = (h: H, palette: ChatPalette, inbox: NonNullable<ChatState['inbox']
                         : SaidWithChips(
                             h,
                             h.text.style({ fontSize: 15, lineHeight: 21, color: palette.text }),
-                            text,
+                            withBroughtNames(text),
                             {
                               chip: palette.sunken,
                               ids: (pictures ?? []).map(({ id }) => id),
