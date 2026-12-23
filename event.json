@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: A stashed chat picture shows in another profile and uploads into its chat",
+  "at": "2026-12-23T21:14:14.403Z",
+  "detail": "Commit 45c7b521437f45ce224118f22fdcbd390439e505 (s-8m965r), review-main pass 224, confirmed by a fresh verifier. Read from code.\n\nWhere: native/crates/attn-app/src/chat/mod.rs:52, talk.rs:43-47, 1300-1338, 1485-1512, 1537-1662; lib.rs:503-553.\n\nTrigger: in profile A, paste a picture into a chat and stash it (mod+s). Switch to profile B and open any chat.\n\nWhy: Tiles::stash is one list, never filtered or cleared on a profile switch. The text stash was already like that; this commit adds the PNG bytes and thumbnails. B shows the Stash badge and A's thumbnail and snippet, and restoring uploads A's picture into B's attachment store. Items never cross profiles in attn.\n\nA fix needs: scope the stash by profile and close an open stash menu on a switch, with a wire test.\n"
+}
