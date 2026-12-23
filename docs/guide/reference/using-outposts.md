@@ -89,13 +89,13 @@ home's terminals and its other outposts from it. `attn` on the machine still
 talks to its own daemon.
 
 That app names the home's machine where it would name This Mac: on tiles, in the
-launcher and in the palette (Cmd+P), and `home:` names it. Files on the home
-don't open on this machine. **Open in editor** and Cmd-clicked paths in a home
-shell name the home and open nothing here; a markdown link opens in a tile from
-the home, and so do a seed's markdown files and pictures. This machine's copy of
-the Notebook holds the seed's files too: **Open in default app** on any other
-type, and **Reveal** on any file, use that copy, and say so when it hasn't
-synced yet. **Move out** on a seed's file, and
+launcher and in the palette (Cmd+P), and `home:` names it. Links and Cmd-clicked
+paths to files on the home open here too: markdown, pictures and text open in
+Attn, and Attn first copies a file that opens in another app to this machine.
+This machine's copy of the Notebook holds the seed's files, so **Open in default
+app** and **Reveal** use that copy, and copy the file from the home while it
+hasn't synced. **Open in editor** in a home shell names the home and opens
+nothing here. **Move out** on a seed's file, and
 **Move into seed** or **Copy into seed** with a file you choose, move the file
 between the seed and this machine's disk. **Browse** beside a folder the home
 reads, such as the projects folder, the Notebook folder, a plugin's source, an
@@ -321,9 +321,9 @@ open a markdown tile that reads and edits the file directly on the outpost,
 saving back through the same hash-checked write path as local external markdown
 tiles. Edits on the outpost
 reach the tile, and its relative images load from the outpost. A link to
-another markdown file opens that file from the outpost; other local links name
-the outpost and don't open. A file with the same path on the Mac is never shown.
-Annotations in these tiles belong to the outpost's file, apart from any Mac
+another markdown file opens that file from the outpost, and a link to any other
+file opens as described below. A file with the same path on the Mac is never
+shown. Annotations in these tiles belong to the outpost's file, apart from any Mac
 file with the same path.
 
 Markdown files an outpost agent sends or edits show in the palette (Cmd+P),
@@ -336,9 +336,11 @@ that machine. The outpost checks its files on its own disk, so a file deleted
 there leaves the palette. While the outpost can't be reached, its files stay
 listed, marked offline, and don't open.
 
-Other files on an outpost don't open on the Mac yet. **Open in editor** and
-Cmd-clicked paths in an outpost shell fail and name the outpost, and nothing
-opens a Mac file that happens to have the same path. With an outpost shell in
+Other files on an outpost open from a link or a Cmd-clicked path too. A picture
+opens in Attn's gallery. Attn copies any other file to the Mac first, read-only:
+text and code open in an editor tile, a PDF or a video opens in its app, and a
+file Attn knows no app for is shown in its folder. **Open in editor** on an
+outpost's folder still fails and names the outpost. With an outpost shell in
 front, the editor tile and the palette (Cmd+P) start at your notebook root.
 
 ## Run agents on an outpost

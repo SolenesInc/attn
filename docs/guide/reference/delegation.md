@@ -175,8 +175,10 @@ so you read what the answer rests on without leaving the ask. **Show seed**
 (`g`) at the top of the ask, or a click on a seed's name, shows the seed's page
 there, and **Reveal in Garden** on that page closes Asks and opens the seed in
 the Garden. A link to a markdown file shows the file read from the machine the
-agent named, this one included; another kind of file opens in its app on this
-machine. Each one you open gets a tab: Cmd+Shift+] and Cmd+Shift+[
+agent named, this one included. A link to any other file opens the file outside
+the panel: a picture in the gallery, text and code in an editor tile, a PDF or a
+video in its app, and a file Attn knows no app for in its folder. Each one the
+panel shows gets a tab: Cmd+Shift+] and Cmd+Shift+[
 (Ctrl+Shift+] and Ctrl+Shift+[ on Linux) move between the tabs, and Cmd+W
 (Ctrl+Shift+W on Linux) or the tab bar's × closes the one shown. On macOS a
 web page opens in a tab too, on a page of its own, so the browser tile on your
