@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "34eda6826664bc9fa91037ee151d66b50e429069",
+  "head": "0d6f3399bfc26dd91115d96148c9ce7614f0b605",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 202.52,
+    "ranOn": "0d6f3399bfc26dd91115d96148c9ce7614f0b605"
+  },
+  "acknowledgedFlake": {
+    "test": "TestACompactionWhoseAttnxCannotStartAgainFailsAndTheChatGoesOnOnceItCan",
+    "owner": "34eda68266"
+  },
+  "recordings": []
+}
