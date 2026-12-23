@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Notebook and module picture readers download non-image files whole, up to 256 MiB, on every change",
+  "at": "2026-12-23T15:18:16.334Z",
+  "detail": "Commit 4c4bfc29b16b9cd8683ecd2328d582a0ebefa9c2 (s-y34daf), review-main pass 221, confirmed by a fresh verifier. Read from code, not reproduced in the app.\n\nWhere: native/crates/attn-app/src/markdown/images.rs:558-588 and 755-766, files.rs:96-110 and 147-172, notebook/editor/mod.rs:1677-1685, internal/daemon/files.go:71-105.\n\nTrigger: a Notebook note with a lone ![alt](path) that points at a non-image file (demo.mp4, recording.webm, deck.pdf, a seed recording), or a module screen passing a non-image src to ui.image.\n\nWhy: neither caller filters by extension, openNotebookFile and openModuleFile open any regular file (application/octet-stream), and files::opened checks only the 256 MiB limit before files::fetch allocates and downloads the whole file, across the bridge on an outpost, only to fail to decode. images::follow marks every image in the open note changed on each Notebook change, so it downloads again on every save. The deleted readers rejected non-images before reading a byte.\n\nA fix needs: reject a media_type that is not image/* before GET /file/<ticket> (keeping SVG, AVIF, ICO), or filter by image extension before file_open, with a test for a non-image ![alt](file) in a note and a module screen.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-app/src/markdown/images.rs",
+    "line": 558
+  },
+  "culprit": "4c4bfc29b16b9cd8683ecd2328d582a0ebefa9c2"
+}
