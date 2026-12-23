@@ -219,7 +219,8 @@ pub(crate) fn read(state: &mut State, doc: &Doc, command: Command, tx: &mut Tx) 
         Command::NextSection | Command::PrevSection => {
             let keys =
                 (doc.source)(state).map_or_else(|| doc.sections.clone(), |text| doc.headings(text));
-            scroll::to_adjacent(view, keys, command == Command::NextSection, tx);
+            let forward = command == Command::NextSection;
+            scroll::to_adjacent(&state.readings.landing, view, keys, forward, tx);
         }
         Command::Left
         | Command::Right

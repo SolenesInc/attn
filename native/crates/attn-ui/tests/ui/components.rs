@@ -182,3 +182,38 @@ fn a_call_card_draws_the_whole_command_above_its_output() {
     assert!(command.rect[3] > 0.0);
     assert_eq!(command.visible, command.rect, "the command is cut");
 }
+
+struct Reading {
+    dark: bool,
+}
+
+fn code_view(state: &Reading, _: &mut rune::Cx<Reading>) -> rune::El {
+    let t = attn_ui::colors::scheme_for(None).colors(state.dark).ui;
+    let kit = attn_ui::kit(&t);
+    rune_kit::Markdown::new("```sh\nmake check\n```")
+        .style(attn_ui::system::document_style(&t))
+        .build(&kit)
+}
+
+/// The least a code block's edge must weigh to be seen: its width in device pixels times its
+/// opacity. The edge attn drew before Rune fixed the width at half a point, two pixels at 30%,
+/// was visible; one pixel at 30% was not.
+const VISIBLE_EDGE: f32 = 0.59;
+
+#[test]
+fn the_edge_of_a_code_block_can_be_seen() {
+    crate::no_system_fonts();
+    for dark in [true, false] {
+        let mut rt = Runtime::new(
+            Reading { dark },
+            code_view,
+            (400.0, 200.0),
+            Env::new(dark, 2.0),
+        );
+        while rt.frame(1.0 / 60.0) {}
+        let edge = (rt.instances().iter())
+            .map(|i| i.params[0] * i.border[3])
+            .fold(0.0, f32::max);
+        assert!(edge >= VISIBLE_EDGE, "dark {dark}: {edge}");
+    }
+}

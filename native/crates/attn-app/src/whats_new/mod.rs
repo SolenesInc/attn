@@ -187,7 +187,13 @@ fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         Key::Left => back(state, tx),
         _ => return false,
     }
+    ring_keyboard(state, tx);
     true
+}
+
+fn ring_keyboard(state: &State, tx: &mut Tx) {
+    let held = (tx.focused().map(str::to_owned)).filter(|_| state.window.whats_new.step > 0);
+    tx.focus(held.as_deref().unwrap_or(PRIMARY), true);
 }
 
 fn advance_only(state: &mut State, tx: &mut Tx) {

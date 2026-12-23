@@ -626,8 +626,7 @@ fn in_columns_the_list_walks_with_vim_keys_and_the_reader_reads_once_it_has_focu
     assert_eq!(focused(&world).as_deref(), Some(READER));
     typed(&mut world, "jj");
     assert_eq!(scrolled_in(&world, READER), 2.0 * LINE);
-    typed(&mut world, "]]");
-    typed(&mut world, "]]");
+    typed(&mut world, "]]]]");
     assert!(below(&world, READER, "plan").abs() < 1.0);
 
     typed(&mut world, "/");

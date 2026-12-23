@@ -391,7 +391,7 @@ pub(crate) fn family(t: &Tokens) -> MarkdownStyle {
         .strong_weight(HEAD_WEIGHT)
         .prose_lines(crate::blocks::DOCUMENT)
         .code_block_font(Reading::Code.style())
-        .code_block(t.bg_elevated.alpha(0.5), t.border.alpha(0.3))
+        .code_block(t.bg_elevated.alpha(0.5), t.border.alpha(CODE_EDGE))
         .code_block_padding(pt(Space::S16), pt(Space::S12))
         .code_margin(pt(Space::S16), pt(Space::S16))
         .code_block_text(code.color(Syntax::Variable))
@@ -462,6 +462,9 @@ pub(crate) fn with_deep_headings(style: MarkdownStyle, ink: Color) -> MarkdownSt
     (4..=6).fold(style, |style, level| style.heading_level_color(level, ink))
 }
 
+/// How strong a code block's edge is: Rune draws it half a point wide, so it takes twice the
+/// opacity of the document's other lines, which are a point wide at 0.3.
+const CODE_EDGE: f32 = 0.6;
 /// A quote's rail and a checkbox's ring.
 pub(crate) const RAIL: f32 = 2.0;
 /// An alert's left rail, matching rune-kit markdown alerts.

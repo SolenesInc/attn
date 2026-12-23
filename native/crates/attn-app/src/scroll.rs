@@ -1,4 +1,4 @@
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use rune::{ElementInfo, ScrollPos, Tx};
@@ -21,12 +21,39 @@ pub(crate) fn by_share(view: &str, share: f32, tx: &mut Tx) {
     });
 }
 
+/// The heading a viewport goes to in the next frame, by the viewport's key and the heading's path.
+/// Until that frame, what is read of the elements says where the last one drew them.
+#[derive(Clone, Default)]
+pub(crate) struct Landing(Rc<RefCell<Option<(String, String)>>>);
+
+impl Landing {
+    pub(crate) fn drawn(&self) {
+        self.0.take();
+    }
+
+    fn of(&self, view: &str) -> Option<String> {
+        let landing = self.0.borrow();
+        (landing.as_ref().filter(|(at, _)| at == view)).map(|(_, heading)| heading.clone())
+    }
+}
+
 /// Lands the nearest element of `keys`, each a key or `scope/key`, below the top of the viewport
 /// `view`, or above it, on that top. With none past it the viewport stays.
-pub(crate) fn to_adjacent(view: &str, keys: Vec<String>, forward: bool, tx: &mut Tx) {
-    let view = view.to_owned();
+pub(crate) fn to_adjacent(
+    landing: &Landing,
+    view: &str,
+    keys: Vec<String>,
+    forward: bool,
+    tx: &mut Tx,
+) {
+    let (landing, view) = (landing.clone(), view.to_owned());
     tx.read_elements_erased(move |_, elements, tx| {
-        let Some(top) = named(elements, &view).map(|viewport| viewport.rect[1]) else {
+        let undrawn = (landing.of(&view))
+            .and_then(|path| elements.iter().find(|e| !e.exiting && e.path == path));
+        let Some(from) = undrawn
+            .or_else(|| named(elements, &view))
+            .map(|e| e.rect[1])
+        else {
             return;
         };
         let past = keys.iter().filter_map(|key| {
@@ -34,11 +61,12 @@ pub(crate) fn to_adjacent(view: &str, keys: Vec<String>, forward: bool, tx: &mut
                 Some((scope, key)) => within(elements, scope, key),
                 None => named(elements, key),
             }?;
-            let below = heading.rect[1] - top;
+            let below = heading.rect[1] - from;
             let past = if forward { below } else { -below };
             (past > REACHED).then_some((past, heading))
         });
         if let Some((_, heading)) = past.min_by(|(a, _), (b, _)| a.total_cmp(b)) {
+            landing.0.replace(Some((view, heading.path.to_string())));
             tx.scroll_key_to(heading.path.as_str(), 0.0);
         }
     });

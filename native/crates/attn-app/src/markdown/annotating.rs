@@ -85,6 +85,7 @@ pub struct Readings {
     copied: Option<(String, usize, f64)>,
     pub(crate) reviews: crate::review::Reviews,
     pub(crate) finds: HashMap<String, super::find::Finding>,
+    pub(crate) landing: crate::scroll::Landing,
     widths: HashMap<String, (u32, Shows)>,
     pub(crate) ids: crate::terminal::Known,
     pub(crate) openers: crate::file_openers::Openers,

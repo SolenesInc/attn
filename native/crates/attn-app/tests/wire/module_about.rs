@@ -164,3 +164,32 @@ fn the_about_module_draws_attn_and_keeps_the_views_keys_and_commands() {
         "dismissed What's new banner should disappear: {after}"
     );
 }
+
+#[test]
+fn an_arrow_key_that_walks_whats_new_rings_the_button_that_holds_the_keyboard() {
+    let mut world = open_about();
+    let ringed = |world: &World| -> Vec<String> {
+        (world.runtime().elements().iter())
+            .filter(|e| e.focus_visible)
+            .filter_map(|e| e.key.clone())
+            .collect()
+    };
+    let title = |world: &World| {
+        world
+            .screen()
+            .get(Target::key("whats-new.title"))
+            .name
+            .clone()
+    };
+    press_key(&mut world, "w");
+    let first = title(&world);
+    assert_eq!(ringed(&world), [""; 0], "opening it rings nothing");
+
+    press_key(&mut world, "right");
+    assert_ne!(title(&world), first);
+    assert_eq!(ringed(&world), ["whats-new.primary"]);
+
+    press_key(&mut world, "left");
+    assert_eq!(title(&world), first);
+    assert_eq!(ringed(&world), ["whats-new.primary"]);
+}

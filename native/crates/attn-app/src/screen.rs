@@ -66,6 +66,7 @@ fn sync_terminals(rt: &mut Runtime<State>) -> TerminalColors {
 
 fn screens_drawn(rt: &mut Runtime<State>, redrawn: bool) {
     rt.state.terminals.echoes_drawn();
+    rt.state.readings.landing.drawn();
     ids_drawn(rt);
     if rt.state.terminals.heard(redrawn) {
         rt.invalidate();
