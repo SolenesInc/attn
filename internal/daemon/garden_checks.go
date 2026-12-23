@@ -3,7 +3,6 @@ package daemon
 import (
 	"context"
 	"fmt"
-	"net"
 	"os"
 	"path/filepath"
 	"slices"
@@ -502,7 +501,8 @@ func checkDefinitionsFromProtocol(wire []protocol.SeedCheckDefinition) []garden.
 	return out
 }
 
-func (d *Daemon) handleSeedCheck(ctx context.Context, conn net.Conn, msg *protocol.SeedCheckMessage, by who.Actor) {
+func (d *Daemon) handleSeedCheck(call socketCall, msg *protocol.SeedCheckMessage) {
+	ctx, conn, by := call.ctx, call.conn, call.by.Actor()
 	ctx, cancel := d.connectionContext(ctx, conn)
 	defer cancel()
 	outcome, err := d.applySeedCheck(ctx, msg, by)

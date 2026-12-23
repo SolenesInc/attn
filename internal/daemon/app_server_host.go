@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
@@ -128,10 +129,36 @@ func (h adapterHost) RegisterClientCommand(cmd string, blocksDuringRecovery bool
 }
 
 func (h adapterHost) RegisterSocketCommand(cmd string, fn func(ctx context.Context, msg any) protocol.Response) {
-	if h.d.socketCommands == nil {
-		h.d.socketCommands = make(map[string]func(ctx context.Context, msg any) protocol.Response)
+	onSocketCall(h.d.registry, cmd, servedInRecovery, func(call socketCall, msg any) {
+		_ = json.NewEncoder(call.conn).Encode(fn(call.ctx, inCallerProfile(msg, call.profile)))
+	}).answer = fn
+}
+
+func inCallerProfile(msg any, profile string) any {
+	if profile == "" {
+		return msg
 	}
-	h.d.socketCommands[cmd] = fn
+	switch m := msg.(type) {
+	case *protocol.CodexStatusMessage:
+		if strings.TrimSpace(protocol.Deref(m.Profile)) == "" {
+			copied := *m
+			copied.Profile = protocol.Ptr(profile)
+			return &copied
+		}
+	case *protocol.CodexMachinesMessage:
+		if strings.TrimSpace(protocol.Deref(m.Profile)) == "" {
+			copied := *m
+			copied.Profile = protocol.Ptr(profile)
+			return &copied
+		}
+	case *protocol.RestartSharedCodexMessage:
+		if strings.TrimSpace(m.ProfileID) == "" {
+			copied := *m
+			copied.ProfileID = profile
+			return &copied
+		}
+	}
+	return msg
 }
 
 func (h adapterHost) RegisterCatalogCommand(name string, handler command.Handler) {

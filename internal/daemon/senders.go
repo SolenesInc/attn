@@ -51,6 +51,13 @@ func (d *Daemon) pendingSenderPairing() *protocol.SenderPairingRequest {
 }
 
 func (d *Daemon) registerSenderCommands(commands *commandRegistry) {
+	onSocketCall(commands, protocol.CmdSenderPair, servedInRecovery, d.handleSenderPair)
+	onSocketCall(commands, protocol.CmdSenderList, servedInRecovery, d.handleSenderList)
+	onSocketCall(commands, protocol.CmdSenderUnpair, servedInRecovery, d.handleSenderUnpair)
+	onSocket(commands, protocol.CmdSenderSessions, servedInRecovery, d.handleSenderSessions)
+	onSocketCall(commands, protocol.CmdModelCallLog, servedInRecovery, d.handleModelCallLog)
+	onSocketCall(commands, protocol.CmdModelCosts, servedInRecovery, d.handleModelCosts)
+	onSocket(commands, protocol.CmdSenderModelCall, servedInRecovery, d.handleSenderModelCall)
 	onApp(commands, protocol.CmdSendersGet, besideClient, servedInRecovery, func(client *wsClient, _ *protocol.SendersGetMessage) {
 		d.sendToClient(client, d.sendersSnapshot(client.selectedProfile()))
 	}).quiet()
@@ -78,7 +85,8 @@ func (d *Daemon) projectSenders() {
 	})
 }
 
-func (d *Daemon) handleSenderPair(conn net.Conn, msg *protocol.SenderPairMessage, caller protocol.SessionID, callerProfile string) {
+func (d *Daemon) handleSenderPair(call socketCall, msg *protocol.SenderPairMessage) {
+	conn, caller, callerProfile := call.conn, call.caller, call.profile
 	if caller != "" {
 		d.sendError(conn, fmt.Sprintf("this pair request comes from the environment of attn session %s, and attn refuses those; run attn send pair from the program, outside attn", caller))
 		return
@@ -255,7 +263,8 @@ func (d *Daemon) profileLabel(id string) string {
 	return id
 }
 
-func (d *Daemon) handleSenderList(conn net.Conn, msg *protocol.SenderListMessage, caller protocol.SessionID, callerProfile string) {
+func (d *Daemon) handleSenderList(call socketCall, msg *protocol.SenderListMessage) {
+	conn, caller, callerProfile := call.conn, call.caller, call.profile
 	profile, err := d.resolveGardenProfile(caller, protocol.Deref(msg.ProfileID), callerProfile)
 	var senders []protocol.PairedSender
 	if err == nil {
@@ -268,7 +277,8 @@ func (d *Daemon) handleSenderList(conn net.Conn, msg *protocol.SenderListMessage
 	_ = json.NewEncoder(conn).Encode(protocol.Response{Ok: true, PairedSenders: senders})
 }
 
-func (d *Daemon) handleSenderUnpair(conn net.Conn, msg *protocol.SenderUnpairMessage, caller protocol.SessionID, callerProfile string) {
+func (d *Daemon) handleSenderUnpair(call socketCall, msg *protocol.SenderUnpairMessage) {
+	conn, caller, callerProfile := call.conn, call.caller, call.profile
 	profile, err := d.resolveGardenProfile(caller, protocol.Deref(msg.ProfileID), callerProfile)
 	if err == nil {
 		err = d.unpairSender(profile, msg.Sender)

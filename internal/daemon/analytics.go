@@ -159,6 +159,9 @@ func (d *Daemon) analyticsPruneHandler(_ context.Context, _ *jobs.Job) (any, err
 const analyticsPageLimit = 1000
 
 func (d *Daemon) registerAnalyticsCommands(commands *commandRegistry) {
+	onSocketCall(commands, protocol.CmdRecordAnalytics, servedInRecovery, func(call socketCall, msg *protocol.RecordAnalyticsMessage) {
+		d.handleRecordAnalytics(msg, call.caller)
+	})
 	onApp(commands, protocol.CmdListAnalyticsRecords, besideClient, servedInRecovery, d.sendAnalyticsRecordsWSResult)
 	onApp(commands, protocol.CmdGetAnalyticsStatus, besideClient, servedInRecovery, d.sendAnalyticsStatusWSResult)
 	onApp(commands, protocol.CmdClearAnalyticsRecords, besideClient, servedInRecovery, d.sendClearAnalyticsRecordsWSResult)

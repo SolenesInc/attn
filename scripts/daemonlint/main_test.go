@@ -169,6 +169,12 @@ func (d *Daemon) handleSocketRawList(conn net.Conn) {
 	_ = d.store.List("")
 }
 
+type commandRegistry struct{}
+
+func (d *Daemon) registerRawCommands(commands *commandRegistry) {
+	_ = func() { _ = d.store.Get("s1") }
+}
+
 func (d *Daemon) handleWSScoped(c *wsClient) {
 	_ = d.clientStore(c).GetSession("s1")
 	_ = d.clientStore(c).ListSessions("")
@@ -185,6 +191,7 @@ func (d *Daemon) handleWSScoped(c *wsClient) {
 		"in (*Daemon).handleWSRawGet: calls raw d.store.Get in a WS/socket handler",
 		"in (*Daemon).handleWSRawGet: calls raw d.store.GetDesktop in a WS/socket handler",
 		"in (*Daemon).handleSocketRawList: calls raw d.store.List in a WS/socket handler",
+		"in (*Daemon).registerRawCommands: calls raw d.store.Get in a WS/socket handler",
 	}
 	for _, want := range wantSubstrings {
 		found := false

@@ -184,3 +184,14 @@ func stopFailureDetail(errorType, message string) string {
 	}
 	return detail
 }
+
+func (d *Daemon) registerHookCommands(commands *commandRegistry) {
+	onSocket(commands, protocol.CmdState, servedInRecovery, d.handleState)
+	onSocket(commands, protocol.CmdHookNotification, servedInRecovery, d.handleHookNotification)
+	onSocket(commands, protocol.CmdHookStopFailure, servedInRecovery, d.handleHookStopFailure)
+	onSocket(commands, protocol.CmdHookCompaction, servedInRecovery, d.handleHookCompaction)
+	onSocketCall(commands, protocol.CmdSetSessionResumeID, servedInRecovery, d.handleObserveAgentConversation)
+	onSocket(commands, protocol.CmdStop, servedInRecovery, d.handleStop)
+	onSocket(commands, protocol.CmdFilesEdited, servedInRecovery, d.handleFilesEdited)
+	onSocket(commands, protocol.CmdBackgroundTaskStarted, servedInRecovery, d.handleBackgroundTaskStarted)
+}

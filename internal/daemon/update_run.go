@@ -150,7 +150,8 @@ func (d *Daemon) updateBuilder(via string) (string, error) {
 	return builder, nil
 }
 
-func (d *Daemon) handleUpdateRequest(conn net.Conn, msg *protocol.UpdateRequestMessage, callerProfile string) {
+func (d *Daemon) handleUpdateRequest(call socketCall, msg *protocol.UpdateRequestMessage) {
+	conn, callerProfile := call.conn, call.profile
 	if _, err := d.updateBuilder(""); err != nil {
 		d.sendError(conn, err.Error())
 		return
@@ -382,6 +383,15 @@ func (d *Daemon) resolveRequestNotifications(requests []store.UpdateRequest) err
 }
 
 func (d *Daemon) registerUpdateCommands(commands *commandRegistry) {
+	onSocketCall(commands, protocol.CmdUpdateStatus, servedInRecovery, func(call socketCall, _ *protocol.UpdateStatusMessage) {
+		d.handleUpdateStatus(call.ctx, call.conn)
+	})
+	onSocketCall(commands, protocol.CmdUpdateRequest, servedInRecovery, d.handleUpdateRequest)
+	onSocket(commands, protocol.CmdStartUpdate, servedInRecovery, d.handleStartStagedUpdate)
+	onSocketCall(commands, protocol.CmdStageFleet, servedInRecovery, d.handleStageFleet)
+	onSocket(commands, protocol.CmdDeclineUpdate, servedInRecovery, func(conn net.Conn, _ *protocol.DeclineUpdateMessage) {
+		d.sendError(conn, "only the attn app can decline an update")
+	})
 	onApp(commands, protocol.CmdStartUpdate, func(client *wsClient, msg *protocol.StartUpdateMessage) way {
 		if machine, _ := d.updateBuilder(client.relayedFrom()); machine != "" {
 			return besideClient(client, msg)

@@ -152,7 +152,8 @@ func (d *Daemon) queueWorktreeRefresh() bool {
 	return true
 }
 
-func (d *Daemon) handleWorktreeList(conn net.Conn, msg *protocol.WorktreeListMessage, caller protocol.SessionID, callerProfile string) {
+func (d *Daemon) handleWorktreeList(call socketCall, msg *protocol.WorktreeListMessage) {
+	conn, caller, callerProfile := call.conn, call.caller, call.profile
 	profile, err := d.socketWorktreeProfile(caller, callerProfile, protocol.Deref(msg.Profile))
 	if err != nil && protocol.Deref(msg.Profile) != "" {
 		d.sendError(conn, err.Error())
@@ -162,7 +163,8 @@ func (d *Daemon) handleWorktreeList(conn net.Conn, msg *protocol.WorktreeListMes
 	_ = json.NewEncoder(conn).Encode(protocol.Response{Ok: true, WorktreeListResult: result})
 }
 
-func (d *Daemon) handleWorktreeKeep(ctx context.Context, conn net.Conn, msg *protocol.WorktreeKeepMessage) {
+func (d *Daemon) handleWorktreeKeep(call socketCall, msg *protocol.WorktreeKeepMessage) {
+	ctx, conn := call.ctx, call.conn
 	ctx, cancel := d.connectionContext(ctx, conn)
 	defer cancel()
 	wt, err := d.setWorktreeKeep(ctx, msg.Path, msg.Keep)
@@ -176,7 +178,8 @@ func (d *Daemon) handleWorktreeKeep(ctx context.Context, conn net.Conn, msg *pro
 	})
 }
 
-func (d *Daemon) handleWorktreeSweepLog(conn net.Conn, msg *protocol.WorktreeSweepLogMessage, caller protocol.SessionID, callerProfile string) {
+func (d *Daemon) handleWorktreeSweepLog(call socketCall, msg *protocol.WorktreeSweepLogMessage) {
+	conn, caller, callerProfile := call.conn, call.caller, call.profile
 	profile := callerProfile
 	if profile == "" && caller != "" {
 		profile, _ = d.store.SessionProfileID(caller)
@@ -193,6 +196,18 @@ func (d *Daemon) handleWorktreeRefresh(conn net.Conn, _ *protocol.WorktreeRefres
 }
 
 func (d *Daemon) registerWorktreeCommands(commands *commandRegistry) {
+	onSocketCall(commands, protocol.CmdCreateWorktree, servedInRecovery, d.handleCreateWorktree)
+	onSocketCall(commands, protocol.CmdDeleteWorktree, servedInRecovery, d.handleDeleteWorktree)
+	onSocketCall(commands, protocol.CmdKeptConversationList, servedInRecovery, d.handleKeptConversationList)
+	onSocket(commands, protocol.CmdKeptConversationKeep, servedInRecovery, d.handleKeptConversationKeep)
+	onSocket(commands, protocol.CmdKeptConversationForget, servedInRecovery, d.handleKeptConversationForget)
+	onSocketCall(commands, protocol.CmdWorktreeList, servedInRecovery, d.handleWorktreeList)
+	onSocketCall(commands, protocol.CmdWorktreeKeep, servedInRecovery, d.handleWorktreeKeep)
+	onSocketCall(commands, protocol.CmdWorktreeSweepLog, servedInRecovery, d.handleWorktreeSweepLog)
+	onSocketCall(commands, protocol.CmdWorktreeRemovalPreview, servedInRecovery, d.handleWorktreeRemovalPreview)
+	onSocketCall(commands, protocol.CmdWorktreeRestore, servedInRecovery, d.handleWorktreeRestore)
+	onSocketCall(commands, protocol.CmdWorktreeDiscard, servedInRecovery, d.handleWorktreeDiscard)
+	onSocket(commands, protocol.CmdWorktreeRefresh, servedInRecovery, d.handleWorktreeRefresh)
 	onAppCall(commands, protocol.CmdCreateWorktree, besideClient, servedInRecovery, d.handleCreateWorktreeWS)
 	onApp(commands, protocol.CmdDeleteWorktree, besideClient, servedInRecovery, d.handleDeleteWorktreeWS)
 	onAppCall(commands, protocol.CmdCreateWorktreeFromBranch, besideClient, servedInRecovery, d.handleCreateWorktreeFromBranchWS)

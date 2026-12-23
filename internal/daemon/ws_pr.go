@@ -62,6 +62,15 @@ func (d *Daemon) mergePR(id, method string) error {
 }
 
 func (d *Daemon) registerPullRequestCommands(commands *commandRegistry) {
+	onSocketCall(commands, protocol.CmdPullRequestCreated, servedInRecovery, d.handlePullRequestCreated)
+	onSocket(commands, protocol.CmdQueryPRs, servedInRecovery, d.handleQueryPRs)
+	onSocket(commands, protocol.CmdMutePR, servedInRecovery, d.handleMutePR)
+	onSocket(commands, protocol.CmdMuteRepo, servedInRecovery, d.handleMuteRepo)
+	onSocket(commands, protocol.CmdCollapseRepo, servedInRecovery, d.handleCollapseRepo)
+	onSocket(commands, protocol.CmdQueryRepos, servedInRecovery, d.handleQueryRepos)
+	onSocket(commands, protocol.CmdQueryAuthors, servedInRecovery, d.handleQueryAuthors)
+	onSocket(commands, protocol.CmdFetchPRDetails, servedInRecovery, d.handleFetchPRDetails)
+	onSocket(commands, protocol.CmdInjectTestPR, servedInRecovery, d.handleInjectTestPR)
 	onApp(commands, protocol.CmdApprovePR, besideClient, servedInRecovery, d.handleApprovePRWS)
 	onApp(commands, protocol.CmdMergePR, besideClient, servedInRecovery, d.handleMergePRWS)
 	onApp(commands, protocol.CmdRefreshPRs, besideClient, servedInRecovery, d.handleRefreshPRsWS)

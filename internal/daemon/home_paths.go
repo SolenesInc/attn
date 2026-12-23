@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"slices"
 	"strconv"
@@ -233,6 +234,12 @@ func (d *Daemon) homePathsCommands() map[string]command.Handler {
 }
 
 func (d *Daemon) registerHomeCommands(commands *commandRegistry) {
+	onSocketCall(commands, protocol.CmdJoinHome, servedInRecovery, d.handleJoinHome)
+	onSocket(commands, protocol.CmdHomeDialStatus, servedInRecovery, d.handleHomeDialStatus)
+	onSocketCall(commands, protocol.CmdHomeMove, servedInRecovery, d.handleHomeMove)
+	onSocket(commands, protocol.CmdHomeMoveStatus, servedInRecovery, d.handleHomeMoveStatus)
+	onSocketCall(commands, protocol.CmdHomeMoveRollback, servedInRecovery, d.handleHomeMoveRollback)
+	onSocket(commands, protocol.CmdDropOutpostCopy, servedInRecovery, func(conn net.Conn, _ *protocol.DropOutpostCopyMessage) { d.sendOutcome(conn, d.dropStaleCopy()) })
 	onApp(commands, protocol.CmdHomeMove, besideClient, servedInRecovery, d.handleHomeMoveRequestWS)
 	onApp(commands, protocol.CmdHomeMoveStatus, besideClient, servedInRecovery, d.handleHomeMoveStatusWS).quiet()
 	onApp(commands, protocol.CmdHomeMoveRollback, besideClient, servedInRecovery, d.handleHomeMoveRollbackWS)

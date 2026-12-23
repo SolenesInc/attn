@@ -354,6 +354,8 @@ func (d *Daemon) askerOf(a store.Ask) who.Party {
 }
 
 func (d *Daemon) registerAskCommands(commands *commandRegistry) {
+	onSocket(commands, protocol.CmdAskOpen, servedInRecovery, d.handleAskOpen)
+	onSocket(commands, protocol.CmdAskAmend, servedInRecovery, d.handleAskAmend)
 	onApp(commands, protocol.CmdAskAnswer, func(client *wsClient, msg *protocol.AskAnswerMessage) way {
 		if stored, err := d.clientStore(client).GetOpenAsk(strings.TrimSpace(msg.AskID)); err == nil {
 			if holder := d.inboxHolder(d.replyAddress(stored)); holder != nil {

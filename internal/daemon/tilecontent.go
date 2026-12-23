@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"net"
 	"os"
 	"path/filepath"
 	"slices"
@@ -351,7 +350,8 @@ func (d *Daemon) openMarkdownFor(ctx context.Context, c command.Caller, path str
 	return protocol.OpenResult{Opened: filepath.Clean(path), Problems: problems}, nil
 }
 
-func (d *Daemon) handleOpenMarkdown(ctx context.Context, conn net.Conn, msg *protocol.OpenMarkdownMessage, caller protocol.SessionID, callerProfile string) {
+func (d *Daemon) handleOpenMarkdown(call socketCall, msg *protocol.OpenMarkdownMessage) {
+	ctx, conn, caller, callerProfile := call.ctx, call.conn, call.caller, call.profile
 	sessionID := protocol.Deref(msg.SessionID)
 	if sessionID == "" {
 		sessionID = caller
@@ -365,7 +365,8 @@ func (d *Daemon) handleOpenMarkdown(ctx context.Context, conn net.Conn, msg *pro
 	_ = json.NewEncoder(conn).Encode(protocol.Response{Ok: true, ReviewProblems: problems})
 }
 
-func (d *Daemon) handleOpenSeed(conn net.Conn, msg *protocol.OpenSeedMessage, callerProfile string) {
+func (d *Daemon) handleOpenSeed(call socketCall, msg *protocol.OpenSeedMessage) {
+	conn, callerProfile := call.conn, call.profile
 	desktopID, tileID, err := d.openSeedTile(msg.SeedID, protocol.Deref(msg.SessionID), protocol.Deref(msg.Standalone), false, protocol.Deref(msg.ProfileID), callerProfile)
 	if err != nil {
 		d.sendError(conn, fmt.Sprintf("open_seed: %v", err))
@@ -382,7 +383,8 @@ func (d *Daemon) openSentFilesEnabled() bool {
 	return d.on(setting.OpenSentFilesEnabled)
 }
 
-func (d *Daemon) handleOpenSentFiles(conn net.Conn, msg *protocol.OpenSentFilesMessage, caller protocol.SessionID, callerProfile string) {
+func (d *Daemon) handleOpenSentFiles(call socketCall, msg *protocol.OpenSentFilesMessage) {
+	conn, caller, callerProfile := call.conn, call.caller, call.profile
 	sessionID := protocol.Deref(msg.SessionID)
 	if msg.TerminalID != nil {
 		sessionID = d.sessionInTerminal(*msg.TerminalID)
@@ -454,6 +456,9 @@ func (d *Daemon) sentFileActivity(sessionID protocol.SessionID, host, path strin
 }
 
 func (d *Daemon) registerTileCommands(commands *commandRegistry) {
+	onSocketCall(commands, protocol.CmdOpenMarkdown, servedInRecovery, d.handleOpenMarkdown)
+	onSocketCall(commands, protocol.CmdOpenSeed, servedInRecovery, d.handleOpenSeed)
+	onSocketCall(commands, protocol.CmdOpenSentFiles, servedInRecovery, d.handleOpenSentFiles)
 	onApp(commands, protocol.CmdTileDocumentRead, besideClient, servedInRecovery, d.handleTileDocumentReadWS).quiet()
 	onAppCall(commands, protocol.CmdTileDocumentWrite, besideClient, servedInRecovery, d.handleTileDocumentWriteWS)
 	onAppCall(commands, protocol.CmdArtifactComment, besideClient, servedInRecovery, d.handleArtifactComment)

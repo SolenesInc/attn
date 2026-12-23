@@ -76,6 +76,7 @@ func argumentObject(raw []byte) (map[string]any, error) {
 }
 
 func (d *Daemon) registerModuleCommands(commands *commandRegistry) {
+	onSocketCall(commands, protocol.CmdSurfaceStream, servedInRecovery, d.handleSurfaceStream)
 	onApp(commands, protocol.CmdModulePictureRead, besideClient, servedInRecovery, d.handleModulePictureRead)
 	onApp(commands, protocol.CmdModuleProgramSet, besideClient, servedInRecovery, d.handleModuleProgramSet)
 	onApp(commands, protocol.CmdRunModuleCommand, besideClient, servedInRecovery, d.handleRunModuleCommand)

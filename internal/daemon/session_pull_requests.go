@@ -3,7 +3,6 @@ package daemon
 import (
 	"context"
 	"fmt"
-	"net"
 	"slices"
 	"strconv"
 	"strings"
@@ -21,7 +20,8 @@ type sessionPullRequestFact struct {
 	PRID string `json:"pr_id"`
 }
 
-func (d *Daemon) handlePullRequestCreated(conn net.Conn, msg *protocol.PullRequestCreatedMessage, caller protocol.SessionID) {
+func (d *Daemon) handlePullRequestCreated(call socketCall, msg *protocol.PullRequestCreatedMessage) {
+	conn, caller := call.conn, call.caller
 	sessionID := msg.ID
 	if msg.TerminalID != nil {
 		sessionID = d.sessionInTerminal(*msg.TerminalID)

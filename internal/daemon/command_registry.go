@@ -1,7 +1,9 @@
 package daemon
 
 import (
+	"bufio"
 	"context"
+	"net"
 
 	"github.com/victorarias/attn/internal/protocol"
 )
@@ -65,9 +67,25 @@ type appCommand struct {
 
 func (c *appCommand) quiet() { c.unlogged = true }
 
+type socketCall struct {
+	ctx     context.Context
+	conn    net.Conn
+	reader  *bufio.Reader
+	caller  protocol.SessionID
+	profile string
+	by      socketCaller
+}
+
+type socketCommand struct {
+	recovery recoveryRule
+	run      func(call socketCall, msg any)
+	answer   func(ctx context.Context, msg any) protocol.Response
+}
+
 type commandRegistry struct {
 	daemon *Daemon
 	app    map[string]*appCommand
+	socket map[string]*socketCommand
 }
 
 func onApp[M any](commands *commandRegistry, cmd string, pick func(*wsClient, M) way, recovery recoveryRule, handle func(*wsClient, M)) *appCommand {
@@ -85,6 +103,16 @@ func onAppCall[M any](commands *commandRegistry, cmd string, pick func(*wsClient
 	return command
 }
 
+func onSocket[M any](commands *commandRegistry, cmd string, recovery recoveryRule, handle func(net.Conn, M)) *socketCommand {
+	return onSocketCall(commands, cmd, recovery, func(call socketCall, msg M) { handle(call.conn, msg) })
+}
+
+func onSocketCall[M any](commands *commandRegistry, cmd string, recovery recoveryRule, handle func(socketCall, M)) *socketCommand {
+	command := &socketCommand{recovery: recovery, run: func(call socketCall, raw any) { handle(call, raw.(M)) }}
+	commands.socket[cmd] = command
+	return command
+}
+
 func (d *Daemon) runAppCommand(client *wsClient, cmd string, way way, run func()) {
 	switch way.turn {
 	case runsOnClient:
@@ -99,7 +127,7 @@ func (d *Daemon) runAppCommand(client *wsClient, cmd string, way way, run func()
 }
 
 func (d *Daemon) registerCommands() {
-	commands := &commandRegistry{daemon: d, app: make(map[string]*appCommand)}
+	commands := &commandRegistry{daemon: d, app: make(map[string]*appCommand), socket: make(map[string]*socketCommand)}
 	d.registry = commands
 	d.registerProfileAndDesktopCommands(commands)
 	d.registerDesktopTileCommands(commands)
@@ -141,4 +169,7 @@ func (d *Daemon) registerCommands() {
 	d.registerOutpostCommands(commands)
 	d.registerClientCommands(commands)
 	d.registerReviewCommands(commands)
+	d.registerDocumentCommands(commands)
+	d.registerHookCommands(commands)
+	d.registerCatalogCommands(commands)
 }

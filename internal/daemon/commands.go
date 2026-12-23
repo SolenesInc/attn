@@ -211,3 +211,9 @@ func (d *Daemon) runCommand(ctx context.Context, c command.Caller, name string, 
 	}
 	return command.Response(result, refusal), nil
 }
+
+func (d *Daemon) registerCatalogCommands(commands *commandRegistry) {
+	onSocketCall(commands, protocol.CmdRunCommand, servedInRecovery, func(call socketCall, msg *protocol.RunCommandMessage) {
+		d.serveRunCommand(call.ctx, call.conn, msg, command.Caller{Session: call.caller, Profile: call.profile})
+	})
+}

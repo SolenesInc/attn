@@ -9,7 +9,11 @@ import (
 	"strings"
 )
 
-const registrationRoot = "registerCommands"
+const (
+	registrationRoot = "registerCommands"
+	appRoute         = "WS"
+	socketRoute      = "Unix-socket"
+)
 
 type registrationForm struct {
 	route         string
@@ -17,13 +21,15 @@ type registrationForm struct {
 }
 
 var registrationForms = map[string]registrationForm{
-	"onApp":     {route: "WS", recoveryIndex: 3},
-	"onAppCall": {route: "WS", recoveryIndex: 3},
+	"onApp":        {route: appRoute, recoveryIndex: 3},
+	"onAppCall":    {route: appRoute, recoveryIndex: 3},
+	"onSocket":     {route: socketRoute, recoveryIndex: 2},
+	"onSocketCall": {route: socketRoute, recoveryIndex: 2},
 }
 
 var recoveryRules = map[string]bool{"servedInRecovery": true, "refusedInRecovery": true}
 
-var registrationsMadeByHarnesses = map[string]bool{"RegisterClientCommand": true}
+var registrationsMadeByHarnesses = map[string]bool{"RegisterClientCommand": true, "RegisterSocketCommand": true}
 
 type registration struct {
 	route    string
@@ -124,7 +130,7 @@ func registeredCommands(dir string) (byRoute map[string]map[string]bool, violati
 			features[feature] = true
 		}
 	}
-	byRoute = map[string]map[string]bool{"WS": {}}
+	byRoute = map[string]map[string]bool{appRoute: {}, socketRoute: {}}
 	for _, r := range all {
 		if r.command == "" {
 			violations = append(violations, fmt.Sprintf("%s: a registration must name its command as a protocol.Cmd constant", r.position))

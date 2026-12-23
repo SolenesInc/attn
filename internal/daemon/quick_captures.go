@@ -188,7 +188,8 @@ func refusal(err error) (*string, *string) {
 	return protocol.Ptr(err.Error()), nil
 }
 
-func (d *Daemon) handleQuickCapture(conn net.Conn, msg any, callerProfile string) {
+func (d *Daemon) handleQuickCapture(call socketCall, msg any) {
+	conn, callerProfile := call.conn, call.profile
 	profileID, err := d.socketRequestProfile(msg, callerProfile)
 	var result *protocol.QuickCaptureResult
 	if err == nil {
@@ -199,7 +200,8 @@ func (d *Daemon) handleQuickCapture(conn net.Conn, msg any, callerProfile string
 	_ = json.NewEncoder(conn).Encode(response)
 }
 
-func (d *Daemon) handleAttachment(conn net.Conn, msg any, callerProfile string) {
+func (d *Daemon) handleAttachment(call socketCall, msg any) {
+	conn, callerProfile := call.conn, call.profile
 	profileID, err := d.socketRequestProfile(msg, callerProfile)
 	var result *protocol.AttachmentResult
 	if err == nil {
@@ -225,6 +227,12 @@ func (d *Daemon) readAttachment(_ context.Context, msg protocol.AttachmentGetMes
 const untrustedClientRefusal = "quick capture authoring, history and file uploads require the authenticated attn app"
 
 func (d *Daemon) registerQuickCaptureCommands(commands *commandRegistry) {
+	onSocketCall(commands, protocol.CmdQuickCaptureSend, servedInRecovery, d.handleQuickCapture)
+	onSocketCall(commands, protocol.CmdAttachmentPut, servedInRecovery, d.handleAttachment)
+	onSocketCall(commands, protocol.CmdAttachmentGet, servedInRecovery, d.handleAttachment)
+	onSocketCall(commands, protocol.CmdAttachmentDiscard, servedInRecovery, d.handleAttachment)
+	onSocket(commands, protocol.CmdQuickCaptureGet, servedInRecovery, d.refuseQuickCaptureHistory)
+	onSocket(commands, protocol.CmdQuickCaptureList, servedInRecovery, d.refuseQuickCaptureHistory)
 	onAppCall(commands, protocol.CmdQuickCaptureSend, besideClient, servedInRecovery, d.handleQuickCaptureWS).quiet()
 	onAppCall(commands, protocol.CmdQuickCaptureGet, besideClient, servedInRecovery, d.handleQuickCaptureWS).quiet()
 	onAppCall(commands, protocol.CmdQuickCaptureList, besideClient, servedInRecovery, d.handleQuickCaptureWS).quiet()
@@ -281,4 +289,8 @@ func (d *Daemon) requestProfile(msg any, selected string) (string, error) {
 }
 func (d *Daemon) publishQuickCaptureRead(profileID, captureID, readAt string) {
 	d.publishFact(FactQuickCaptureRead, captureID, map[string]string{"profile_id": profileID, "read_at": readAt})
+}
+
+func (d *Daemon) refuseQuickCaptureHistory(conn net.Conn, _ any) {
+	d.sendError(conn, "quick capture history is app-only; use the authenticated app WebSocket channel")
 }

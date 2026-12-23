@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"net"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -413,7 +412,8 @@ func unsavedPreview(work git.ChangedWork) *protocol.WorktreeUnsavedPreview {
 	return preview
 }
 
-func (d *Daemon) handleWorktreeRestore(ctx context.Context, conn net.Conn, msg *protocol.WorktreeRestoreMessage, caller protocol.SessionID, callerProfile string) {
+func (d *Daemon) handleWorktreeRestore(call socketCall, msg *protocol.WorktreeRestoreMessage) {
+	ctx, conn, caller, callerProfile := call.ctx, call.conn, call.caller, call.profile
 	profile, err := d.socketWorktreeProfile(caller, callerProfile, protocol.Deref(msg.Profile))
 	if err != nil {
 		d.sendError(conn, err.Error())
@@ -575,7 +575,8 @@ func lossPreview(loss git.SavedLoss) *protocol.WorktreeSavedLoss {
 	return preview
 }
 
-func (d *Daemon) handleWorktreeDiscard(ctx context.Context, conn net.Conn, msg *protocol.WorktreeDiscardMessage, caller protocol.SessionID, callerProfile string) {
+func (d *Daemon) handleWorktreeDiscard(call socketCall, msg *protocol.WorktreeDiscardMessage) {
+	ctx, conn, caller, callerProfile := call.ctx, call.conn, call.caller, call.profile
 	profile, err := d.socketWorktreeProfile(caller, callerProfile, protocol.Deref(msg.Profile))
 	if err != nil {
 		d.sendError(conn, err.Error())

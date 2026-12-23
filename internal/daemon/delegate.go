@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net"
 	"os"
 	"path/filepath"
 	"slices"
@@ -28,7 +27,6 @@ import (
 	"github.com/victorarias/attn/internal/prompts"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/stepclock"
-	"github.com/victorarias/attn/internal/who"
 )
 
 var delegationGitTask = gitTask{Kind: gitTaskDelegation, Lane: gitInteractive}
@@ -769,7 +767,8 @@ func (d *Daemon) saveDelegationAuthorization(msg *resolvedDelegationLaunch, seed
 	return d.saveSeedAuthorization(seedID, msg.Authorization, msg.By, protocol.TrimID(protocol.Deref(msg.SourceSessionID)))
 }
 
-func (d *Daemon) handleDelegate(ctx context.Context, conn net.Conn, msg *protocol.DelegateMessage, by who.Actor, callerProfile string) {
+func (d *Daemon) handleDelegate(call socketCall, msg *protocol.DelegateMessage) {
+	ctx, conn, by, callerProfile := call.ctx, call.conn, call.by.Actor(), call.profile
 	if callerProfile != "" && strings.TrimSpace(protocol.Deref(msg.ProfileID)) == "" {
 		copied := *msg
 		copied.ProfileID = protocol.Ptr(callerProfile)
@@ -786,7 +785,8 @@ func (d *Daemon) handleDelegate(ctx context.Context, conn net.Conn, msg *protoco
 	})
 }
 
-func (d *Daemon) handleDelegateStatus(conn net.Conn, msg *protocol.DelegateStatusMessage, callerProfile string) {
+func (d *Daemon) handleDelegateStatus(call socketCall, msg *protocol.DelegateStatusMessage) {
+	conn, callerProfile := call.conn, call.profile
 	operation, err := d.delegationStatus(msg, callerProfile, peerClosed(conn))
 	if errors.Is(err, errCallerGone) {
 		return

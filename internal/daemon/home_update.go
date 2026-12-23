@@ -582,7 +582,8 @@ func (d *Daemon) recordHeardFleet(answer []byte) {
 	}
 }
 
-func (d *Daemon) handleStageFleet(ctx context.Context, conn net.Conn, msg *protocol.StageFleetMessage) {
+func (d *Daemon) handleStageFleet(call socketCall, msg *protocol.StageFleetMessage) {
+	ctx, conn := call.ctx, call.conn
 	result, err := d.stageFleet(ctx, *msg)
 	if err != nil {
 		d.sendError(conn, err.Error())

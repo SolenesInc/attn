@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net"
 	"os"
 	"slices"
 	"strings"
@@ -542,7 +541,8 @@ func (e *worktreeNotFoundError) Error() string {
 	return "worktree not found in registry: " + e.path
 }
 
-func (d *Daemon) handleCreateWorktree(conn net.Conn, msg *protocol.CreateWorktreeMessage, callerProfile string) {
+func (d *Daemon) handleCreateWorktree(call socketCall, msg *protocol.CreateWorktreeMessage) {
+	conn, callerProfile := call.conn, call.profile
 	path, err := d.doCreateWorktree(msg)
 	if err != nil {
 		d.sendError(conn, err.Error())
@@ -552,7 +552,8 @@ func (d *Daemon) handleCreateWorktree(conn net.Conn, msg *protocol.CreateWorktre
 	d.sendOK(conn)
 }
 
-func (d *Daemon) handleDeleteWorktree(conn net.Conn, msg *protocol.DeleteWorktreeMessage, caller protocol.SessionID, callerProfile string) {
+func (d *Daemon) handleDeleteWorktree(call socketCall, msg *protocol.DeleteWorktreeMessage) {
+	conn, caller, callerProfile := call.conn, call.caller, call.profile
 	profile, err := d.socketWorktreeProfile(caller, callerProfile, protocol.Deref(msg.Profile))
 	if err != nil && (msg.SaveChanges != nil || protocol.Deref(msg.Profile) != "") {
 		d.sendError(conn, err.Error())

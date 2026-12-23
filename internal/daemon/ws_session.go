@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"context"
+	"net"
 	"os"
 	"slices"
 	"strings"
@@ -14,6 +15,19 @@ import (
 )
 
 func (d *Daemon) registerSessionCommands(commands *commandRegistry) {
+	onSocketCall(commands, protocol.CmdUnregister, servedInRecovery, d.handleUnregister)
+	onSocketCall(commands, protocol.CmdQuery, servedInRecovery, d.handleQuery)
+	onSocketCall(commands, protocol.CmdCallerSession, servedInRecovery, d.handleCallerSession)
+	onSocket(commands, protocol.CmdSetSessionPriority, servedInRecovery, func(conn net.Conn, msg *protocol.SetSessionPriorityMessage) {
+		d.sendOutcome(conn, d.setSessionPriority(msg))
+	})
+	onSocket(commands, protocol.CmdSnoozeTurn, servedInRecovery, d.handleSnoozeTurnConn)
+	onSocket(commands, protocol.CmdWakeTurn, servedInRecovery, d.handleWakeTurnConn)
+	onSocket(commands, protocol.CmdRenameSession, servedInRecovery, d.handleRenameSessionConn)
+	onSocket(commands, protocol.CmdSetSessionContextWindowCap, servedInRecovery, func(conn net.Conn, msg *protocol.SetSessionContextWindowCapMessage) {
+		d.sendOutcome(conn, d.setSessionContextWindowCap(msg.SessionID, msg.Cap))
+	})
+	onSocket(commands, protocol.CmdInjectTestSession, servedInRecovery, d.handleInjectTestSession)
 	onApp(commands, protocol.CmdSettleTurn, func(_ *wsClient, msg *protocol.SettleTurnMessage) way {
 		return d.besideClientInOrderWhenRemote(msg.SessionID)
 	}, servedInRecovery, func(client *wsClient, msg *protocol.SettleTurnMessage) {

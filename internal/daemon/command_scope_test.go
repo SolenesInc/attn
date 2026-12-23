@@ -44,60 +44,6 @@ func protocolCmdConstants(t *testing.T) map[string]string {
 	return out
 }
 
-func dispatchedCommandsInFunc(t *testing.T, filename, funcName string, consts map[string]string) []string {
-	t.Helper()
-	fset := token.NewFileSet()
-	file, err := parser.ParseFile(fset, filename, nil, 0)
-	if err != nil {
-		t.Fatalf("parse %s: %v", filename, err)
-	}
-	seen := map[string]bool{}
-	var out []string
-	for _, decl := range file.Decls {
-		fn, ok := decl.(*ast.FuncDecl)
-		if !ok || fn.Name.Name != funcName || fn.Body == nil {
-			continue
-		}
-		ast.Inspect(fn.Body, func(n ast.Node) bool {
-			sw, ok := n.(*ast.SwitchStmt)
-			if !ok {
-				return true
-			}
-			ident, ok := sw.Tag.(*ast.Ident)
-			if !ok || ident.Name != "cmd" {
-				return true
-			}
-			for _, stmt := range sw.Body.List {
-				cc, ok := stmt.(*ast.CaseClause)
-				if !ok {
-					continue
-				}
-				for _, expr := range cc.List {
-					sel, ok := expr.(*ast.SelectorExpr)
-					if !ok {
-						continue
-					}
-					pkg, ok := sel.X.(*ast.Ident)
-					if !ok || pkg.Name != "protocol" || !strings.HasPrefix(sel.Sel.Name, "Cmd") {
-						continue
-					}
-					val, exists := consts[sel.Sel.Name]
-					if !exists {
-						t.Fatalf("%s:%s references unknown protocol constant %s", filename, funcName, sel.Sel.Name)
-					}
-					if !seen[val] {
-						seen[val] = true
-						out = append(out, val)
-					}
-				}
-			}
-			return true
-		})
-	}
-	slices.Sort(out)
-	return out
-}
-
 func registeredCommands(t *testing.T, forms []string, consts map[string]string) []string {
 	t.Helper()
 	paths, err := filepath.Glob("*.go")
@@ -252,7 +198,7 @@ func TestCommandScopeRegistryCoversEveryDispatchedWSAndSocketCommand(t *testing.
 	slices.Sort(wsDispatched)
 	wsDispatched = slices.Compact(wsDispatched)
 
-	sockDispatched := dispatchedCommandsInFunc(t, "daemon.go", "handleConnectionContext", consts)
+	sockDispatched := registeredCommands(t, []string{"onSocket", "onSocketCall"}, consts)
 	sockDispatched = append(sockDispatched, adapterRegisteredCommands(t, "RegisterSocketCommand", consts)...)
 	slices.Sort(sockDispatched)
 	sockDispatched = slices.Compact(sockDispatched)

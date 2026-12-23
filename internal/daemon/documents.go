@@ -704,3 +704,15 @@ func storedDocumentsToProtocol(docs []docstore.Document) []protocol.StoredDocume
 	}
 	return out
 }
+
+func (d *Daemon) registerDocumentCommands(commands *commandRegistry) {
+	onSocket(commands, protocol.CmdDocDefine, servedInRecovery, d.handleDocDefine)
+	onSocket(commands, protocol.CmdDocUndefine, servedInRecovery, d.handleDocUndefine)
+	onSocket(commands, protocol.CmdDocCollections, servedInRecovery, d.handleDocCollections)
+	onSocket(commands, protocol.CmdDocPut, servedInRecovery, d.handleDocPut)
+	onSocket(commands, protocol.CmdDocGet, servedInRecovery, d.handleDocGet)
+	onSocket(commands, protocol.CmdDocDelete, servedInRecovery, d.handleDocDelete)
+	onSocket(commands, protocol.CmdDocQuery, servedInRecovery, d.handleDocQuery)
+	onSocket(commands, protocol.CmdDocCount, servedInRecovery, d.handleDocCount)
+	onSocket(commands, protocol.CmdDocSubscribe, servedInRecovery, d.handleDocSubscribe)
+}

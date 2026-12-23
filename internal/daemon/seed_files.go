@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/url"
 	"os"
 	"os/exec"
@@ -1171,7 +1170,8 @@ func managedSeedFile(dir, filename string) (string, os.FileInfo, error) {
 	return path, info, nil
 }
 
-func (d *Daemon) handleSeedFileTransfer(ctx context.Context, conn net.Conn, msg *protocol.SeedFileTransferMessage, by who.Actor) {
+func (d *Daemon) handleSeedFileTransfer(call socketCall, msg *protocol.SeedFileTransferMessage) {
+	ctx, conn, by := call.ctx, call.conn, call.by.Actor()
 	ctx, cancel := d.connectionContext(ctx, conn)
 	defer cancel()
 	result, err := d.submitSeedFileTransfer(ctx, msg, by)

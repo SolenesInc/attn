@@ -248,7 +248,8 @@ func moveInfo(record homemove.Record) protocol.HomeMove {
 	return info
 }
 
-func (d *Daemon) handleHomeMove(ctx context.Context, conn net.Conn, msg *protocol.HomeMoveMessage, caller protocol.SessionID) {
+func (d *Daemon) handleHomeMove(call socketCall, msg *protocol.HomeMoveMessage) {
+	ctx, conn, caller := call.ctx, call.conn, call.caller
 	encoder := json.NewEncoder(conn)
 	answered := false
 	move, exit, err := d.homeMoveCommand(ctx, msg, func(progress protocol.HomeMoveProgress) {
@@ -285,7 +286,7 @@ func (d *Daemon) handleHomeMove(ctx context.Context, conn net.Conn, msg *protoco
 	}
 }
 
-func (d *Daemon) handleHomeMoveStatus(conn net.Conn) {
+func (d *Daemon) handleHomeMoveStatus(conn net.Conn, _ *protocol.HomeMoveStatusMessage) {
 	move, err := d.homeMoveStatus()
 	if err != nil {
 		d.sendError(conn, err.Error())
@@ -366,7 +367,8 @@ func (d *Daemon) answerHomeMove(client *wsClient, requestID string, run func(con
 	}
 }
 
-func (d *Daemon) handleHomeMoveRollback(ctx context.Context, conn net.Conn) {
+func (d *Daemon) handleHomeMoveRollback(call socketCall, _ *protocol.HomeMoveRollbackMessage) {
+	ctx, conn := call.ctx, call.conn
 	move, exit, err := d.rollbackHomeMove(ctx)
 	if err != nil {
 		d.sendError(conn, err.Error())

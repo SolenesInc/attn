@@ -1,7 +1,6 @@
 package daemon
 
 import (
-	"net"
 	"strings"
 
 	"github.com/victorarias/attn/internal/prompts"
@@ -154,7 +153,8 @@ func (d *Daemon) handleSeedSendToChiefWS(client *wsClient, msg *protocol.SeedSen
 	d.sendToClient(client, response)
 }
 
-func (d *Daemon) handleSeedSendToChief(conn net.Conn, msg *protocol.SeedSendToChiefMessage, by who.Actor) {
+func (d *Daemon) handleSeedSendToChief(call socketCall, msg *protocol.SeedSendToChiefMessage) {
+	conn, by := call.conn, call.by.Actor()
 	result, err := d.sendSeedToChief(msg, protocol.Deref(msg.ProfileID), by)
 	if err != nil {
 		d.sendGardenError(conn, "send-to-chief", err)

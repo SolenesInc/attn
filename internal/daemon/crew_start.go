@@ -212,6 +212,10 @@ func (d *Daemon) crewStartAsked(msg *protocol.CrewStartMessage, request crewStar
 }
 
 func (d *Daemon) registerCrewCommands(commands *commandRegistry) {
+	onSocketCall(commands, protocol.CmdCrewCharterGet, servedInRecovery, d.handleCrewCharterGet)
+	onSocketCall(commands, protocol.CmdCrewCharterSet, servedInRecovery, d.handleCrewCharterSet)
+	onSocketCall(commands, protocol.CmdCrewHandoffsGet, servedInRecovery, d.handleCrewHandoffsGet)
+	onSocketCall(commands, protocol.CmdCrewHandoffGet, servedInRecovery, d.handleCrewHandoffGet)
 	onAppCall(commands, protocol.CmdCrewStart, besideClient, servedInRecovery, func(call appCall, msg *protocol.CrewStartMessage) {
 		msg.ProfileID = protocol.Ptr(call.profile)
 		d.handleCrewStartWS(call.client, msg)

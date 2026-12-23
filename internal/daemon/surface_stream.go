@@ -258,7 +258,8 @@ type surfaceStreamLine struct {
 	Reason  string            `json:"reason"`
 }
 
-func (d *Daemon) handleSurfaceStream(ctx context.Context, conn net.Conn, reader *bufio.Reader, msg *protocol.SurfaceStreamMessage, caller protocol.SessionID, callerProfile string) {
+func (d *Daemon) handleSurfaceStream(call socketCall, msg *protocol.SurfaceStreamMessage) {
+	ctx, conn, reader, caller, callerProfile := call.ctx, call.conn, call.reader, call.caller, call.profile
 	writeTimeout := d.wsWriteTimeoutDuration()
 	if !d.on(setting.SurfacesEnabled) {
 		writeSurfaceStreamAckError(conn, writeTimeout, setting.SurfacesEnabled.Refusal().Error())

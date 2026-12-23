@@ -210,7 +210,7 @@ func daemonViolations(dir string) ([]string, error) {
 			if isDaemonMethod {
 				daemonMethodSet[bareName] = true
 			}
-			if !isScopeGate && (funcTakesParamType(fn, "wsClient") || funcTakesParamType(fn, "net.Conn") || funcTakesParamType(fn, "http.ResponseWriter") || funcTakesParamType(fn, "homeGatewayConn")) {
+			if !isScopeGate && (funcTakesParamType(fn, "wsClient") || funcTakesParamType(fn, "net.Conn") || funcTakesParamType(fn, "appCall") || funcTakesParamType(fn, "socketCall") || funcTakesParamType(fn, "commandRegistry") || funcTakesParamType(fn, "http.ResponseWriter") || funcTakesParamType(fn, "homeGatewayConn")) {
 				directHandlers[bareName] = true
 			}
 			if !isScopeGate && funcTakesParamType(fn, "command.Caller") {
@@ -244,32 +244,6 @@ func daemonViolations(dir string) ([]string, error) {
 				}
 				return true
 			})
-			if bareName == "handleConnectionContext" {
-				ast.Inspect(fn.Body, func(n ast.Node) bool {
-					cc, ok := n.(*ast.CaseClause)
-					if !ok || len(cc.List) == 0 {
-						return true
-					}
-					for _, stmt := range cc.Body {
-						ast.Inspect(stmt, func(inner ast.Node) bool {
-							call, ok := inner.(*ast.CallExpr)
-							if !ok {
-								return true
-							}
-							sel, ok := call.Fun.(*ast.SelectorExpr)
-							if !ok || recvIdent == "" || !isPkgIdent(sel.X, recvIdent) {
-								return true
-							}
-							if sel.Sel.Name == "serveRunCommand" || sel.Sel.Name == "router" {
-								return true
-							}
-							directHandlers[sel.Sel.Name] = true
-							return true
-						})
-					}
-					return true
-				})
-			}
 			if isDaemonMethod {
 				daemonCallees[bareName] = callees
 			}
@@ -449,11 +423,7 @@ func daemonViolations(dir string) ([]string, error) {
 }
 
 func commandScopeViolations(dir string) ([]string, error) {
-	socketDispatched, err := extractSwitchCaseCommands(filepath.Join(dir, "daemon.go"), "handleConnectionContext")
-	if err != nil {
-		return nil, err
-	}
-	wsDispatched, socketRegistered, err := extractHarnessRegisteredCommands("internal/harness")
+	wsDispatched, socketDispatched, err := extractHarnessRegisteredCommands("internal/harness")
 	if err != nil {
 		return nil, err
 	}
@@ -461,14 +431,13 @@ func commandScopeViolations(dir string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	for cmd := range registered["WS"] {
-		if wsDispatched[cmd] {
-			violations = append(violations, fmt.Sprintf("%s: WS command %s has a registration and is served a second way", dir, cmd))
+	for route, dispatched := range map[string]map[string]bool{appRoute: wsDispatched, socketRoute: socketDispatched} {
+		for cmd := range registered[route] {
+			if dispatched[cmd] {
+				violations = append(violations, fmt.Sprintf("%s: %s command %s is registered by attn and by a harness", dir, route, cmd))
+			}
+			dispatched[cmd] = true
 		}
-		wsDispatched[cmd] = true
-	}
-	for cmd := range socketRegistered {
-		socketDispatched[cmd] = true
 	}
 
 	wsScoped, err := extractScopeTableKeys(filepath.Join(dir, "command_scope.go"), "buildWSCommandScopes")
@@ -501,40 +470,6 @@ func commandScopeViolations(dir string) ([]string, error) {
 		}
 	}
 	return violations, nil
-}
-
-func extractSwitchCaseCommands(path, funcName string) (map[string]bool, error) {
-	fset := token.NewFileSet()
-	file, err := parser.ParseFile(fset, path, nil, 0)
-	if err != nil {
-		return nil, fmt.Errorf("parse %s: %w", path, err)
-	}
-	out := map[string]bool{}
-	for _, decl := range file.Decls {
-		fn, ok := decl.(*ast.FuncDecl)
-		if !ok || fn.Name.Name != funcName || fn.Body == nil {
-			continue
-		}
-		ast.Inspect(fn.Body, func(n ast.Node) bool {
-			sw, ok := n.(*ast.SwitchStmt)
-			if !ok {
-				return true
-			}
-			for _, stmt := range sw.Body.List {
-				cc, ok := stmt.(*ast.CaseClause)
-				if !ok {
-					continue
-				}
-				for _, expr := range cc.List {
-					if name, ok := protocolCmdKey(expr); ok {
-						out[name] = true
-					}
-				}
-			}
-			return true
-		})
-	}
-	return out, nil
 }
 
 func extractScopeTableKeys(path, funcName string) (map[string]bool, error) {
