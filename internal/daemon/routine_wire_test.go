@@ -13,6 +13,7 @@ import (
 	"github.com/victorarias/attn/internal/command"
 	"github.com/victorarias/attn/internal/daemon"
 	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/protocol/homegateway"
@@ -35,6 +36,7 @@ func newRoutineWorld(t *testing.T) *routineWorld {
 	turnBotsOn(t, r.app)
 	r.bot = runBot[protocol.Bot](t, r.cli, "bot new", command.BotNewArgs{Name: "Ledger"})
 	testworld.AwaitSession(r.app, string(r.bot.SessionID), func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+	w.stack.AwaitArmed(harness.ChatIdleTimer)
 	return r
 }
 
