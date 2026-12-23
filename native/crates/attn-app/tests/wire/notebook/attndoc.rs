@@ -2220,3 +2220,209 @@ fn a_remote_replace_on_the_same_block_preserves_concurrent_local_typing() {
     assert_eq!(second_ops[0]["ins"], json!("?"));
     assert_eq!(input_value(&world, key), "Say: Hello world!?");
 }
+
+const THREE_BLOCKS: &str = r#"{"v":1,"blocks":[
+  {"id":"b_01","t":"p","c":["First"]},
+  {"id":"b_02","t":"quote","kids":[{"id":"b_03","t":"p","c":["Quoted"]}]},
+  {"id":"b_04","t":"p","c":["Last"]}
+]}
+"#;
+
+fn three_blocks() -> (Disk, World) {
+    let disk = Disk::with(&[("menus.attndoc", THREE_BLOCKS)]);
+    let world = start_with(&disk, Some(editor_tile("n", "menus.attndoc")));
+    (disk, world)
+}
+
+fn in_menus_doc(part: &str) -> String {
+    format!("notebook.tile.n.editor.{part}")
+}
+
+fn shows(world: &World, part: &str) -> bool {
+    let key = in_menus_doc(part);
+    world
+        .runtime()
+        .elements()
+        .iter()
+        .any(|e| e.key.as_deref() == Some(key.as_str()) && !e.exiting && e.opacity > 0.5)
+}
+
+fn block_tops(world: &World) -> Vec<f32> {
+    ["b_01", "b_02", "b_03", "b_04"]
+        .iter()
+        .map(|id| element_center(world, &in_menus_doc(&format!("block.{id}"))).1)
+        .collect()
+}
+
+fn point_at(world: &mut World, part: &str) {
+    let at = element_center(world, &in_menus_doc(part));
+    world.gesture(|d| d.move_to(at));
+    world.advance(Duration::from_secs(1));
+}
+
+#[test]
+fn a_blocks_gutter_shows_only_while_the_pointer_is_over_that_block_or_its_menu_is_open() {
+    let (_disk, mut world) = three_blocks();
+    let shown = |world: &World| -> Vec<&str> {
+        ["b_01", "b_02", "b_03", "b_04"]
+            .into_iter()
+            .filter(|id| {
+                let handle = shows(world, &format!("block.{id}.handle"));
+                assert_eq!(handle, shows(world, &format!("block.{id}.add")), "{id}");
+                handle
+            })
+            .collect()
+    };
+    assert!(shown(&world).is_empty(), "no gutter shows at rest");
+
+    point_at(&mut world, "block.b_01.input");
+    assert_eq!(shown(&world), ["b_01"]);
+    point_at(&mut world, "block.b_03.input");
+    assert_eq!(
+        shown(&world),
+        ["b_03"],
+        "a block inside another shows its own gutter alone"
+    );
+
+    world.gesture(|d| d.click(Target::key(in_menus_doc("block.b_04.handle"))));
+    world.gesture(|d| d.move_to((2.0, 2.0)));
+    world.advance(Duration::from_secs(1));
+    assert_eq!(shown(&world), ["b_04"], "its open menu keeps the gutter");
+    world.gesture(|d| d.press("escape"));
+    world.advance(Duration::from_secs(1));
+    assert!(!shows(&world, "block-menu.duplicate"));
+    assert!(shown(&world).is_empty());
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn the_add_button_puts_an_empty_block_below_and_what_is_typed_there_picks_its_kind() {
+    let (disk, mut world) = three_blocks();
+    world.gesture(|d| d.click(Target::key(in_menus_doc("block.b_01.add"))));
+    let tops = block_tops(&world);
+    assert!(shows(&world, "slash-menu.p"), "the insert menu opens");
+    world.gesture(|d| d.type_text("head"));
+    assert!(shows(&world, "slash-menu.h1") && !shows(&world, "slash-menu.p"));
+    assert_eq!(block_tops(&world), tops);
+    world.gesture(|d| d.press("down"));
+    world.gesture(|d| d.press("enter"));
+    world.gesture(|d| d.type_text("Findings"));
+    flush_autosave(&mut world);
+    let saved = persisted_doc(&disk, "menus.attndoc");
+    assert_eq!(saved["blocks"].as_array().unwrap().len(), 4);
+    assert_eq!(saved["blocks"][1]["t"], "h2");
+    assert_eq!(saved["blocks"][1]["c"], json!(["Findings"]));
+
+    world.gesture(|d| d.click(Target::key(in_menus_doc("block.b_03.add"))));
+    world.gesture(|d| d.type_text("Hello there"));
+    assert!(
+        !shows(&world, "slash-menu"),
+        "words that name no block are the block's text"
+    );
+    flush_autosave(&mut world);
+    let quote = &persisted_doc(&disk, "menus.attndoc")["blocks"][2];
+    assert_eq!(quote["kids"][1]["c"], json!(["Hello there"]));
+
+    world.gesture(|d| d.click(Target::key(in_menus_doc("block.b_04.add"))));
+    world.gesture(|d| d.press("escape"));
+    assert!(!shows(&world, "slash-menu"), "Escape closes the menu");
+    world.gesture(|d| d.type_text("Kept typing"));
+    flush_autosave(&mut world);
+    let saved = persisted_doc(&disk, "menus.attndoc");
+    assert_eq!(saved["blocks"][4]["c"], json!(["Kept typing"]));
+}
+
+#[test]
+fn the_block_menus_float_over_the_document_and_a_press_picks_or_closes() {
+    let (disk, mut world) = three_blocks();
+    let tops = block_tops(&world);
+    world.gesture(|d| d.click(Target::key(in_menus_doc("block.b_01.handle"))));
+    assert!(shows(&world, "block-menu.turn.h2"));
+    assert_eq!(block_tops(&world), tops, "the block menu moves no block");
+    world.gesture(|d| d.click(Target::key(in_menus_doc("block-menu.turn.h2"))));
+    assert!(!shows(&world, "block-menu.turn.h2"));
+    flush_autosave(&mut world);
+    let saved = persisted_doc(&disk, "menus.attndoc");
+    assert_eq!(saved["blocks"][0]["t"], "h2");
+
+    world.gesture(|d| d.click(Target::key(in_menus_doc("block.b_04.input"))));
+    let tops = block_tops(&world);
+    world.gesture(|d| d.press("mod+a"));
+    assert!(shows(&world, "format-bar.b"));
+    assert_eq!(block_tops(&world), tops, "the format bar moves no block");
+    world.gesture(|d| d.click(Target::key(in_menus_doc("format-bar.b"))));
+    flush_autosave(&mut world);
+    let saved = persisted_doc(&disk, "menus.attndoc");
+    assert_eq!(saved["blocks"][2]["c"], json!([["Last", [["b"]]]]));
+    world.gesture(|d| d.type_text("/"));
+    assert!(shows(&world, "slash-menu.h1"));
+    assert_eq!(block_tops(&world), tops, "the insert menu moves no block");
+    world.gesture(|d| d.click(Target::key(in_menus_doc("block.b_03.input"))));
+    assert!(!shows(&world, "slash-menu"), "a press elsewhere closes it");
+
+    world.gesture(|d| d.click(Target::key(in_menus_doc("block.b_04.input"))));
+    world.gesture(|d| d.type_text("todo"));
+    world.gesture(|d| d.click(Target::key(in_menus_doc("slash-menu.todo"))));
+    world.gesture(|d| d.type_text("Ship it"));
+    flush_autosave(&mut world);
+    let saved = persisted_doc(&disk, "menus.attndoc");
+    assert_eq!(saved["blocks"][2]["t"], "todo");
+    assert_eq!(saved["blocks"][2]["c"], json!(["Ship it"]));
+}
+
+#[test]
+fn only_a_moving_pointer_takes_the_insert_menus_choice_from_the_keyboard() {
+    let (disk, mut world) = three_blocks();
+    world.gesture(|d| d.click(Target::key(in_menus_doc("block.b_01.add"))));
+    let at = element_center(&world, &in_menus_doc("slash-menu.h3"));
+    world.gesture(|d| d.press("escape"));
+    world.gesture(|d| d.move_to(at));
+    world.gesture(|d| d.type_text("/"));
+    world.advance(Duration::from_secs(1));
+    world.gesture(|d| d.press("up"));
+    world.advance(Duration::from_secs(1));
+    world.gesture(|d| d.press("enter"));
+    flush_autosave(&mut world);
+    let saved = persisted_doc(&disk, "menus.attndoc");
+    assert_eq!(saved["blocks"][1]["t"], "columns", "Up wraps to the last");
+
+    world.gesture(|d| d.click(Target::key(in_menus_doc("block.b_04.add"))));
+    point_at(&mut world, "slash-menu.h2");
+    point_at(&mut world, "slash-menu.quote");
+    world.gesture(|d| d.press("enter"));
+    flush_autosave(&mut world);
+    let saved = persisted_doc(&disk, "menus.attndoc");
+    assert_eq!(saved["blocks"][4]["t"], "quote");
+}
+
+#[test]
+fn a_blocks_format_bar_and_insert_menu_leave_with_it_when_it_scrolls_out_of_view() {
+    let blocks: Vec<Value> = (0..60)
+        .map(|i| json!({ "id": format!("b_{i}"), "t": "p", "c": [format!("Line {i}")] }))
+        .collect();
+    let doc = json!({ "v": 1, "blocks": blocks }).to_string();
+    let disk = Disk::with(&[("menus.attndoc", &doc)]);
+    let mut world = start_with(&disk, Some(editor_tile("n", "menus.attndoc")));
+    let scroll = |world: &mut World, by: f32| {
+        let [x, y, w, h] = world
+            .screen()
+            .bounds(Target::key("notebook.tile.n.scroll"))
+            .expect("the document scrolls");
+        world.gesture(|d| d.runtime.wheel(x + w - 20.0, y + h / 2.0, by));
+        world.advance(Duration::from_secs(1));
+    };
+    world.gesture(|d| d.click(Target::key(in_menus_doc("block.b_1.input"))));
+    world.gesture(|d| d.press("mod+a"));
+    assert!(shows(&world, "format-bar.b"));
+    scroll(&mut world, -900.0);
+    assert!(!shows(&world, "format-bar.b"));
+    scroll(&mut world, 900.0);
+    assert!(shows(&world, "format-bar.b"));
+
+    world.gesture(|d| d.type_text("/"));
+    assert!(shows(&world, "slash-menu.p"));
+    scroll(&mut world, -900.0);
+    assert!(!shows(&world, "slash-menu"));
+    scroll(&mut world, 900.0);
+    assert!(shows(&world, "slash-menu.p"));
+}

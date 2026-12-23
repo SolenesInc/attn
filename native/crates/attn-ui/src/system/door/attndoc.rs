@@ -2,11 +2,15 @@ use rune::{Align, Color, Cursor, El, TextEdit, TextStyle, col, el, row, text};
 
 use super::document::{self, ALERT_RAIL, QUOTE_PAD, TABLE_CELL_PAD_X, TABLE_CELL_PAD_Y};
 use crate::Tokens;
-use crate::system::{IconSize, Radius, Reading, Space, Type};
+use crate::system::{IconSize, Radius, Reading, Size, Space, Type};
 
 /// Width of the wide page layout in points, matching wide Notion/document reading tables and columns.
 pub(crate) const WIDE_MEASURE: f32 = 1080.0;
-const GUTTER_HANDLE_SIZE: f32 = 22.0;
+const GUTTER_CONTROL_H: f32 = 22.0;
+const GUTTER_CONTROL_W: f32 = 18.0;
+const INSERT_MENU_W: f32 = 280.0;
+/// The eleven basic blocks end at 324 points; this shows the next heading and half its first row.
+const INSERT_MENU_ROWS_H: f32 = 359.0;
 const RESIZE_GRIP_W: f32 = 6.0;
 const SPLITTER_GRIP_W: f32 = 10.0;
 const SPLITTER_LINE_W: f32 = 1.5;
@@ -43,6 +47,8 @@ pub(crate) fn block_row(gutter: El, body: El, active: bool, t: &Tokens) -> El {
         .py(Space::S2.pt())
         .px(Space::S4.pt())
         .radius(Radius::Control.pt())
+        .hover_group_pointer()
+        .hover_alone()
         .child(gutter)
         .child(body.grow(1.0).min_w(0.0));
     if active {
@@ -51,21 +57,34 @@ pub(crate) fn block_row(gutter: El, body: El, active: bool, t: &Tokens) -> El {
     r
 }
 
-pub(crate) fn block_gutter_handle(key: String, label: String, active: bool, t: &Tokens) -> El {
-    let ink = if active {
-        t.text_secondary
+/// A block's controls, shown while the pointer is over the block or `held` keeps them.
+pub(crate) fn block_gutter(controls: Vec<El>, held: bool) -> El {
+    let gutter = row().items_center().children(controls);
+    if held {
+        gutter
     } else {
-        t.text_tertiary.alpha(0.65)
-    };
+        gutter.group_opacity(0.0, 1.0)
+    }
+}
+
+pub(crate) fn block_gutter_handle(key: String, label: String, t: &Tokens) -> El {
+    gutter_control(key, label, &crate::icon::GRIP, t).cursor(Cursor::Grab)
+}
+
+pub(crate) fn block_gutter_add(key: String, label: String, t: &Tokens) -> El {
+    gutter_control(key, label, &crate::icon::PLUS, t).cursor(Cursor::Pointer)
+}
+
+fn gutter_control(key: String, label: String, icon: &'static rune::Icon, t: &Tokens) -> El {
     el().key(key)
         .role("button")
         .label(label)
-        .size(GUTTER_HANDLE_SIZE, GUTTER_HANDLE_SIZE)
+        .size(GUTTER_CONTROL_W, GUTTER_CONTROL_H)
         .center()
         .radius(Radius::Tag.pt())
         .hover(t.bg_elevated)
-        .cursor(Cursor::Grab)
-        .child(rune::icon(&crate::icon::GRIP, IconSize::Small.pt()).color(ink))
+        .preserve_focus_on_press(true)
+        .child(rune::icon(icon, IconSize::Small.pt()).color(t.text_tertiary))
 }
 
 pub(crate) fn block_input(
@@ -172,7 +191,7 @@ pub(crate) fn toggle_chevron(key: String, expanded: bool, label: String, t: &Tok
     el().key(key)
         .role("button")
         .label(label)
-        .size(GUTTER_HANDLE_SIZE, GUTTER_HANDLE_SIZE)
+        .size(GUTTER_CONTROL_H, GUTTER_CONTROL_H)
         .center()
         .radius(Radius::Tag.pt())
         .hover(t.bg_elevated)
@@ -356,17 +375,94 @@ pub(crate) fn unknown_block(block_type: &str, block_id: &str, t: &Tokens) -> El 
         )
 }
 
-pub(crate) fn popover_menu(key: String, label: String, items: Vec<El>, t: &Tokens) -> El {
-    let inner = col()
+/// The menu a text field drives while it keeps the keyboard: its rows, which scroll, over a foot.
+pub(crate) fn insert_menu(key: String, label: String, rows: Vec<El>, foot: El, t: &Tokens) -> El {
+    let list = rune_kit::popover::fit_scroll(
+        col()
+            .w_full()
+            .px(Space::S4.pt())
+            .py(Space::S4.pt())
+            .children(rows),
+    )
+    .max_h(INSERT_MENU_ROWS_H);
+    let foot = super::rule_above(
+        col()
+            .w_full()
+            .px(Space::S4.pt())
+            .py(Space::S4.pt())
+            .child(foot),
+        t.border_subtle,
+    );
+    let menu = col()
         .key(key)
-        .role("menu")
+        .role("listbox")
         .label(label)
-        .w(240.0)
-        .px(Space::S6.pt())
-        .py(Space::S6.pt())
-        .gap(Space::S2.pt())
-        .children(items);
-    super::raised(inner, Radius::Card, t)
+        .w(INSERT_MENU_W)
+        .min_h(0.0)
+        .preserve_focus_on_press(true)
+        .child(list)
+        .child(foot);
+    crate::Frame::menu(t).draw_clipped(menu)
+}
+
+pub(crate) fn insert_menu_heading(said: &str, first: bool, t: &Tokens) -> El {
+    let heading = row().w_full().px(Space::S8.pt()).py(Space::S4.pt()).child(
+        text(said.to_owned())
+            .font(crate::kit(t).ty.text_xsmall_medium)
+            .color(t.text_tertiary),
+    );
+    if first {
+        heading
+    } else {
+        super::ruled_above(heading, Space::S8, t.border_subtle)
+    }
+}
+
+/// A row as tall and as inset as a kit menu's, so the two menus of a block read as one.
+pub(crate) fn insert_menu_row(
+    key: String,
+    label: &str,
+    icon: Option<&'static rune::Icon>,
+    shorthand: &str,
+    selected: bool,
+    t: &Tokens,
+) -> El {
+    let ink = if selected {
+        t.text_primary
+    } else {
+        t.text_secondary
+    };
+    row()
+        .key(key)
+        .label(label.to_owned())
+        .w_full()
+        .h(Size::Compact.height())
+        .px(Size::Compact.inset().pt())
+        .gap(Space::S8.pt())
+        .items_center()
+        .radius(Radius::Control.pt())
+        .fill(if selected {
+            t.bg_selected
+        } else {
+            Color::TRANSPARENT
+        })
+        .cursor(Cursor::Pointer)
+        .children(icon.map(|icon| rune::icon(icon, IconSize::Regular.pt()).color(ink)))
+        .child(
+            text(label.to_owned())
+                .font(super::style(Type::Small))
+                .color(ink)
+                .grow(1.0)
+                .min_w(0.0)
+                .truncate()
+                .a11y_hidden(),
+        )
+        .child(
+            text(shorthand.to_owned())
+                .font(super::style(Type::Mono))
+                .color(t.text_tertiary)
+                .a11y_hidden(),
+        )
 }
 
 pub(crate) fn format_bar(key: String, items: Vec<El>, t: &Tokens) -> El {

@@ -11,8 +11,10 @@ use crate::colors::scheme_for;
 use crate::finder::{self, Hint};
 use crate::keycap::{self, Keys};
 use crate::system::{
-    Button, Check, FieldState, IconSize, ListRow, Look, Segment, Segmented, Space, door, file_chip,
-    icon_button, image_tile, line_box, pager,
+    Button, Check, FieldState, IconSize, ListRow, Look, Reading, Segment, Segmented, Space,
+    attndoc_block_gutter, attndoc_block_gutter_add, attndoc_block_gutter_handle,
+    attndoc_block_input, attndoc_block_row, attndoc_insert_menu, attndoc_insert_menu_heading,
+    attndoc_insert_menu_row, door, file_chip, icon_button, image_tile, line_box, pager,
 };
 
 /// What a story over the window shows: the state its variant sets.
@@ -120,6 +122,20 @@ pub const FLOATING_SUBJECTS: &[FloatingSubject] = &[
         None,
     ),
     (
+        "insert-menu",
+        "Library/Insert menu",
+        &["story.insert"],
+        &["Rest", "Second chosen", "Long", "Smallest long"],
+        None,
+    ),
+    (
+        "block-gutter",
+        "Library/Block gutter",
+        &["story.block", "story.block.held"],
+        &["Rest"],
+        Some(""),
+    ),
+    (
         "popover",
         "Library/Popover",
         &["story.popover"],
@@ -211,6 +227,19 @@ pub fn stories<S: 'static>(playground: Playground<S>) -> Playground<S> {
                 .variant("Second chosen", |s| s.chosen = 1)
                 .variant("Form", |s| s.case = Case::Form),
         ))
+        .story(common(
+            Story::new("Library/Insert menu", Floating::default, insert_menu_story)
+                .variant("Rest", |_| {})
+                .variant("Second chosen", |s| s.chosen = 1),
+        ))
+        .story(
+            Story::new(
+                "Library/Block gutter",
+                Floating::default,
+                block_gutter_story,
+            )
+            .variant("Rest", |_| {}),
+        )
         .story(common(
             Story::new("Library/Popover", Floating::default, popover_story)
                 .variant("Rest", |_| {})
@@ -601,6 +630,76 @@ fn menu_story(s: &Floating, cx: &mut Cx<Floating>) -> El {
         )
     };
     column(s, &t, vec![menu.build(&t)])
+}
+
+fn insert_menu_story(s: &Floating, cx: &mut Cx<Floating>) -> El {
+    let t = tokens(cx);
+    let row = |i: usize, name: &str| {
+        attndoc_insert_menu_row(
+            format!("story.insert.{i}"),
+            name,
+            Some(&crate::icon::TEXT),
+            "#",
+            i == s.chosen,
+            &t,
+        )
+    };
+    let mut rows = vec![attndoc_insert_menu_heading("Basic blocks", true, &t)];
+    if s.long {
+        rows.extend((0..11).map(|i| row(i, LONG_ITEM)));
+        rows.push(attndoc_insert_menu_heading("Layout", false, &t));
+        rows.extend((11..14).map(|i| row(i, "Columns")));
+    } else {
+        rows.extend((0..3).map(|i| row(i, "Text")));
+    }
+    let foot = attndoc_insert_menu_row(
+        "story.insert.close".to_owned(),
+        "Close menu",
+        None,
+        "esc",
+        false,
+        &t,
+    );
+    let menu = attndoc_insert_menu(
+        "story.insert".to_owned(),
+        "Insert block".to_owned(),
+        rows,
+        foot,
+        &t,
+    );
+    column(s, &t, vec![menu])
+}
+
+fn block_gutter_story(s: &Floating, cx: &mut Cx<Floating>) -> El {
+    let t = tokens(cx);
+    let block = |key: &str, held: bool| {
+        let gutter = attndoc_block_gutter(
+            vec![
+                attndoc_block_gutter_add(format!("{key}.add"), "Add a block below".to_owned(), &t),
+                attndoc_block_gutter_handle(
+                    format!("{key}.handle"),
+                    "Block actions".to_owned(),
+                    &t,
+                ),
+            ],
+            held,
+        );
+        let body = attndoc_block_input(
+            &TextEdit::new("What you typed stays."),
+            Reading::Text,
+            false,
+            rune::Align::Start,
+            None,
+            &t,
+        )
+        .key(format!("{key}.input"));
+        attndoc_block_row(gutter, body, false, &t).key(key.to_owned())
+    };
+    column(
+        s,
+        &t,
+        vec![block("story.block", false), block("story.block.held", true)],
+    )
 }
 
 fn popover_story(s: &Floating, cx: &mut Cx<Floating>) -> El {

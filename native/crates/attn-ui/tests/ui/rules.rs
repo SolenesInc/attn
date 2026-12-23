@@ -295,3 +295,22 @@ fn an_approval_cards_answers_wrap_inside_it_in_the_narrowest_chat() {
         }
     }
 }
+
+#[test]
+fn an_insert_menu_too_long_to_show_whole_cuts_a_row_above_a_foot_that_stays() {
+    let rt = story(true, "Library/Insert menu", "Long");
+    let menu = element(&rt, "story.insert");
+    let foot = element(&rt, "story.insert.close");
+    assert_eq!(foot.visible, foot.rect, "the foot is cut");
+    assert!(foot.rect[1] + foot.rect[3] <= menu.rect[1] + menu.rect[3]);
+    let cut: Vec<_> = (0..14)
+        .map(|i| element(&rt, &format!("story.insert.{i}")))
+        .filter(|row| row.visible[3] > 0.0 && row.visible[3] < row.rect[3])
+        .collect();
+    assert_eq!(cut.len(), 1, "no row shows that the menu scrolls");
+    let shown = cut[0].visible[3] / cut[0].rect[3];
+    assert!(
+        (0.25..=0.75).contains(&shown),
+        "{shown} of the cut row shows"
+    );
+}

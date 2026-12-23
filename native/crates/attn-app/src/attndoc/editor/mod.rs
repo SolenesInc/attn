@@ -18,95 +18,153 @@ pub(crate) struct SlashMenu {
     pub(crate) block_id: String,
     pub(crate) query: String,
     pub(crate) selected: usize,
+    pub(crate) opened_by: SlashOpener,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum SlashOpener {
+    Typed,
+    AddButton,
+}
+
+#[derive(Clone, Copy)]
 pub(crate) struct SlashItem {
     pub(crate) id: &'static str,
     pub(crate) label: &'static str,
-    pub(crate) hint: &'static str,
+    pub(crate) icon: &'static rune::Icon,
+    pub(crate) group: &'static str,
+    pub(crate) shorthand: &'static str,
+    pub(crate) keywords: &'static str,
 }
 
 pub(crate) const SLASH_ITEMS: &[SlashItem] = &[
     SlashItem {
         id: "p",
-        label: "Paragraph",
-        hint: "Plain text",
+        label: "Text",
+        icon: &attn_ui::icon::TEXT,
+        group: "Basic blocks",
+        shorthand: "",
+        keywords: "paragraph plain",
     },
     SlashItem {
         id: "h1",
         label: "Heading 1",
-        hint: "# Large heading",
+        icon: &attn_ui::icon::HEADING_1,
+        group: "Basic blocks",
+        shorthand: "#",
+        keywords: "large title",
     },
     SlashItem {
         id: "h2",
         label: "Heading 2",
-        hint: "## Section heading",
+        icon: &attn_ui::icon::HEADING_2,
+        group: "Basic blocks",
+        shorthand: "##",
+        keywords: "section",
     },
     SlashItem {
         id: "h3",
         label: "Heading 3",
-        hint: "### Subheading",
+        icon: &attn_ui::icon::HEADING_3,
+        group: "Basic blocks",
+        shorthand: "###",
+        keywords: "subheading",
     },
     SlashItem {
         id: "todo",
         label: "Checklist",
-        hint: "[] Task item",
+        icon: &attn_ui::icon::CHECKLIST,
+        group: "Basic blocks",
+        shorthand: "[]",
+        keywords: "to-do task",
     },
     SlashItem {
         id: "ul",
         label: "Bulleted list",
-        hint: "- List item",
+        icon: &attn_ui::icon::BULLETED_LIST,
+        group: "Basic blocks",
+        shorthand: "-",
+        keywords: "unordered",
     },
     SlashItem {
         id: "ol",
         label: "Numbered list",
-        hint: "1. Ordered item",
-    },
-    SlashItem {
-        id: "quote",
-        label: "Quote",
-        hint: "> Blockquote",
-    },
-    SlashItem {
-        id: "table",
-        label: "Table",
-        hint: "Resizable grid with td cells",
-    },
-    SlashItem {
-        id: "columns",
-        label: "2 Columns",
-        hint: "Side-by-side layout",
-    },
-    SlashItem {
-        id: "callout",
-        label: "Callout",
-        hint: "Highlighted note",
+        icon: &attn_ui::icon::NUMBERED_LIST,
+        group: "Basic blocks",
+        shorthand: "1.",
+        keywords: "ordered",
     },
     SlashItem {
         id: "toggle",
         label: "Toggle",
-        hint: "Collapsible section",
+        icon: &attn_ui::icon::TOGGLE,
+        group: "Basic blocks",
+        shorthand: "",
+        keywords: "collapsible section",
     },
     SlashItem {
-        id: "code",
-        label: "Code block",
-        hint: "``` Fenced code",
+        id: "quote",
+        label: "Quote",
+        icon: &attn_ui::icon::QUOTE,
+        group: "Basic blocks",
+        shorthand: ">",
+        keywords: "blockquote",
     },
     SlashItem {
-        id: "mermaid",
-        label: "Mermaid diagram",
-        hint: "```mermaid diagram",
-    },
-    SlashItem {
-        id: "image",
-        label: "Image",
-        hint: "Resizable image block",
+        id: "callout",
+        label: "Callout",
+        icon: &attn_ui::icon::ALERT_NOTE,
+        group: "Basic blocks",
+        shorthand: "",
+        keywords: "highlighted note",
     },
     SlashItem {
         id: "divider",
         label: "Divider",
-        hint: "--- Horizontal rule",
+        icon: &attn_ui::icon::DIVIDER,
+        group: "Basic blocks",
+        shorthand: "---",
+        keywords: "horizontal rule",
+    },
+    SlashItem {
+        id: "code",
+        label: "Code block",
+        icon: &attn_ui::icon::CODE,
+        group: "Code and media",
+        shorthand: "```",
+        keywords: "fenced",
+    },
+    SlashItem {
+        id: "mermaid",
+        label: "Mermaid diagram",
+        icon: &attn_ui::icon::DIAGRAM,
+        group: "Code and media",
+        shorthand: "```mermaid",
+        keywords: "flowchart",
+    },
+    SlashItem {
+        id: "image",
+        label: "Image",
+        icon: &attn_ui::icon::IMAGE,
+        group: "Code and media",
+        shorthand: "",
+        keywords: "picture",
+    },
+    SlashItem {
+        id: "table",
+        label: "Table",
+        icon: &attn_ui::icon::TABLE,
+        group: "Layout",
+        shorthand: "",
+        keywords: "grid",
+    },
+    SlashItem {
+        id: "columns",
+        label: "2 columns",
+        icon: &attn_ui::icon::COLUMNS,
+        group: "Layout",
+        shorthand: "",
+        keywords: "side by side",
     },
 ];
 
@@ -273,6 +331,7 @@ impl AttnDocEditor {
             sm.block_id.hash(&mut h);
             sm.query.hash(&mut h);
             sm.selected.hash(&mut h);
+            sm.opened_by.hash(&mut h);
         }
         if let Some(td) = &self.table_drag {
             td.table_id.hash(&mut h);
@@ -365,9 +424,7 @@ impl AttnDocEditor {
 
     pub(crate) fn focus_block(&mut self, block_id: &str, caret_at_end: bool) -> bool {
         let changed_active = self.active_block.as_deref() != Some(block_id);
-        let had_menu = self.block_menu.is_some();
         self.active_block = Some(block_id.to_owned());
-        self.block_menu = None;
         if let Some(table_id) = enclosing_table_id(&self.doc.blocks, block_id) {
             self.active_table_cell = Some((table_id, block_id.to_owned()));
         } else if self
@@ -383,7 +440,7 @@ impl AttnDocEditor {
             edit.anchor = end;
             edit.focus = end;
         }
-        changed_active || had_menu
+        changed_active
     }
 
     pub(crate) fn selected_range(&self, block_id: &str) -> Option<(usize, usize)> {
@@ -430,33 +487,58 @@ impl AttnDocEditor {
     }
 
     fn update_slash_menu(&mut self, block_id: &str, text: &str) {
-        let is_p = self.doc.block(block_id).is_some_and(|b| b.t == "p");
-        if is_p
-            && let Some(query) = text.strip_prefix('/')
-            && !query.contains('\n')
-        {
-            let selected = self
-                .slash_menu
-                .as_ref()
-                .filter(|m| m.block_id == block_id)
-                .map_or(0, |m| m.selected);
-            let count = filtered_slash_items(query).len();
-            self.slash_menu = Some(SlashMenu {
-                block_id: block_id.to_owned(),
-                query: query.to_owned(),
-                selected: if count == 0 {
-                    0
-                } else {
-                    selected.min(count - 1)
-                },
-            });
-        } else if self
+        let open = self
             .slash_menu
-            .as_ref()
-            .is_some_and(|m| m.block_id == block_id)
-        {
-            self.slash_menu = None;
+            .take_if(|menu| menu.block_id == block_id)
+            .map(|menu| (menu.selected, menu.opened_by));
+        if text.contains('\n') || self.doc.block(block_id).is_none_or(|b| b.t != "p") {
+            return;
         }
+        let (query, opened_by) = match (text.strip_prefix('/'), open) {
+            (Some(query), _) => (query, SlashOpener::Typed),
+            (None, Some((_, SlashOpener::AddButton))) => (text, SlashOpener::AddButton),
+            (None, _) => return,
+        };
+        let count = filtered_slash_items(query).len();
+        if count == 0 && opened_by == SlashOpener::AddButton {
+            return;
+        }
+        self.slash_menu = Some(SlashMenu {
+            block_id: block_id.to_owned(),
+            query: query.to_owned(),
+            selected: open.map_or(0, |(selected, _)| selected.min(count.saturating_sub(1))),
+            opened_by,
+        });
+    }
+
+    pub(crate) fn add_block_below(&mut self, block_id: &str) -> Option<String> {
+        let (parent_id, index) = self.doc.block_location(block_id)?;
+        let new_id = self.doc.next_id("b");
+        if !self.apply_local_ops(
+            vec![BlockOp::Insert {
+                parent_id,
+                index: index + 1,
+                block: Block::new(new_id.clone(), "p"),
+            }],
+            true,
+            None,
+        ) {
+            return None;
+        }
+        self.focus_block(&new_id, true);
+        self.slash_menu = Some(SlashMenu {
+            block_id: new_id.clone(),
+            query: String::new(),
+            selected: 0,
+            opened_by: SlashOpener::AddButton,
+        });
+        Some(new_id)
+    }
+
+    pub(crate) fn close_slash_menu(&mut self, block_id: &str) -> bool {
+        self.slash_menu
+            .take_if(|menu| menu.block_id == block_id)
+            .is_some()
     }
 
     pub(crate) fn slash_items(&self) -> Vec<SlashItem> {
@@ -2245,7 +2327,8 @@ pub(crate) fn filtered_slash_items(query: &str) -> Vec<SlashItem> {
         .filter(|item| {
             item.id.to_ascii_lowercase().contains(&q)
                 || item.label.to_ascii_lowercase().contains(&q)
-                || item.hint.to_ascii_lowercase().contains(&q)
+                || item.shorthand.contains(&q)
+                || item.keywords.contains(&q)
         })
         .collect()
 }

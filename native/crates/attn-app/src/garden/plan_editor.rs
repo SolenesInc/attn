@@ -76,6 +76,30 @@ impl PlanEditors {
     }
 }
 
+fn viewport(state: &State, editor_key: &str) -> String {
+    let prefix = editor_key
+        .strip_suffix(".plan.editor")
+        .unwrap_or(editor_key);
+    if prefix == "garden" && super::view::columns(state) {
+        super::reading::READER.to_owned()
+    } else {
+        format!("{prefix}.viewport")
+    }
+}
+
+pub(super) fn menus(state: &State, t: &attn_ui::Tokens, layers: &mut Vec<rune::El>) {
+    for (editor_key, surface) in &state.window.garden.plan_editors.surfaces {
+        crate::attndoc::editor::view::menus(
+            &surface.editor,
+            (editor_key, &viewport(state, editor_key)),
+            editor_of_mut,
+            edited,
+            t,
+            layers,
+        );
+    }
+}
+
 pub(crate) fn editor_of<'a>(state: &'a State, editor_key: &str) -> Option<&'a AttnDocEditor> {
     state.window.garden.plan_editors.editor(editor_key)
 }

@@ -49,6 +49,7 @@ pub(super) struct CancelWaitConfirm {
 pub(crate) fn overlay(state: &State, t: &Tokens, layers: &mut Vec<El>) {
     v2::overlay(state, t, layers);
     state_menu::overlay(state, t, layers);
+    plan_editor::menus(state, t, layers);
     if let Some(confirm) = &state.window.garden.cancel_wait {
         cancel_wait_dialog(confirm, t, layers);
     }

@@ -46,13 +46,14 @@ mod type_role;
 pub use ask::{AskChip, ask_mark};
 pub use attachment::{drop_overlay, file_chip, file_kind, file_size, image_tile, tile_number};
 pub use attndoc::{
-    ATTNDOC_WIDE_MEASURE, attndoc_block_gutter_handle, attndoc_block_input, attndoc_block_row,
-    attndoc_callout, attndoc_chip_strip, attndoc_code_frame, attndoc_column_pane,
-    attndoc_column_splitter, attndoc_columns_row, attndoc_divider, attndoc_entity_chip,
-    attndoc_format_bar, attndoc_image_frame, attndoc_list_row, attndoc_page, attndoc_popover_menu,
-    attndoc_quote_frame, attndoc_row_tight, attndoc_row_wrap, attndoc_stack_tight,
-    attndoc_table_cell, attndoc_table_col_resize_handle, attndoc_table_frame, attndoc_toggle,
-    attndoc_toggle_chevron, attndoc_toolbar, attndoc_unknown_block,
+    ATTNDOC_WIDE_MEASURE, attndoc_block_gutter, attndoc_block_gutter_add,
+    attndoc_block_gutter_handle, attndoc_block_input, attndoc_block_row, attndoc_callout,
+    attndoc_chip_strip, attndoc_code_frame, attndoc_column_pane, attndoc_column_splitter,
+    attndoc_columns_row, attndoc_divider, attndoc_entity_chip, attndoc_format_bar,
+    attndoc_image_frame, attndoc_insert_menu, attndoc_insert_menu_heading, attndoc_insert_menu_row,
+    attndoc_list_row, attndoc_page, attndoc_quote_frame, attndoc_row_tight, attndoc_row_wrap,
+    attndoc_stack_tight, attndoc_table_cell, attndoc_table_col_resize_handle, attndoc_table_frame,
+    attndoc_toggle, attndoc_toggle_chevron, attndoc_toolbar, attndoc_unknown_block,
 };
 pub use button::{Button, Look};
 pub use check::Check;

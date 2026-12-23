@@ -1590,6 +1590,23 @@ pub(crate) fn refine_menus(state: &State, t: &attn_ui::Tokens) -> Vec<rune::El> 
     let mut layers = editor::margin::menus(state, t);
     layers.extend(agent::menus(state, t));
     layers.extend(collab::menus(state, t));
+    let notebook = &state.notebook;
+    let fullscreen = notebook.fullscreen.iter();
+    let surfaces = fullscreen
+        .map(|s| (SurfaceId::Fullscreen, s))
+        .chain((notebook.tiles.iter()).map(|(tile, s)| (SurfaceId::Tile(tile.clone()), s)));
+    for (id, surface) in surfaces {
+        if let Some(model::Draft::AttnDoc(editor)) = surface.open().map(|open| &open.draft) {
+            crate::attndoc::editor::view::menus(
+                editor,
+                (&view::key(&id, "editor"), &view::key(&id, "scroll")),
+                attndoc_editor_of_mut,
+                edited_attndoc,
+                t,
+                &mut layers,
+            );
+        }
+    }
     layers
 }
 

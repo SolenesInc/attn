@@ -1,19 +1,24 @@
-use attn_ui::Tokens;
 use attn_ui::system::{
-    ATTNDOC_WIDE_MEASURE, Button, Look, Reading, Size, Type, WRITTEN_MEASURE,
-    attndoc_block_gutter_handle, attndoc_block_input, attndoc_block_row, attndoc_callout,
-    attndoc_chip_strip, attndoc_code_frame, attndoc_column_pane, attndoc_column_splitter,
-    attndoc_columns_row, attndoc_divider, attndoc_entity_chip, attndoc_format_bar,
-    attndoc_image_frame, attndoc_list_row, attndoc_page, attndoc_popover_menu, attndoc_quote_frame,
+    ATTNDOC_WIDE_MEASURE, Button, Look, Reading, Size, Type, WRITTEN_MEASURE, attndoc_block_gutter,
+    attndoc_block_gutter_add, attndoc_block_gutter_handle, attndoc_block_input, attndoc_block_row,
+    attndoc_callout, attndoc_chip_strip, attndoc_code_frame, attndoc_column_pane,
+    attndoc_column_splitter, attndoc_columns_row, attndoc_divider, attndoc_entity_chip,
+    attndoc_format_bar, attndoc_image_frame, attndoc_insert_menu, attndoc_insert_menu_heading,
+    attndoc_insert_menu_row, attndoc_list_row, attndoc_page, attndoc_quote_frame,
     attndoc_row_tight, attndoc_row_wrap, attndoc_stack_tight, attndoc_table_cell,
     attndoc_table_col_resize_handle, attndoc_table_frame, attndoc_toggle, attndoc_toggle_chevron,
-    attndoc_toolbar, attndoc_unknown_block, list_marker_box, table_grid_row, task_ring, words,
+    attndoc_toolbar, attndoc_unknown_block, list_marker_box, menu_mark, row_menu, table_grid_row,
+    task_ring, words,
 };
-use rune::{Align, El, Key, KeyEvent, KeyPlatform, Phase, TextEdit, Tx, col, el, memo, row};
+use attn_ui::{Tokens, icon};
+use rune::{
+    Align, El, Icon, Key, KeyEvent, KeyPlatform, Phase, Side, TextEdit, Tx, col, el, memo, row,
+};
+use rune_kit::MenuItem;
 use serde_json::Value;
 
 use super::chips::{ChipLookup, chips_in_block};
-use super::{AttnDocEditor, ColDrag, TableDrag, snap_char_boundary};
+use super::{AttnDocEditor, ColDrag, SlashOpener, TableDrag, snap_char_boundary};
 use crate::State;
 use crate::attndoc::Block;
 
@@ -37,14 +42,6 @@ pub(crate) fn view(
     let mut children = Vec::new();
     if !editor.read_only {
         children.push(top_toolbar(editor, editor_key, access, on_edited, t));
-    }
-    if !editor.read_only
-        && let Some(active_id) = editor.active_block.as_deref()
-        && editor.selected_range(active_id).is_some()
-    {
-        children.push(floating_format_bar(
-            editor_key, active_id, access.1, on_edited, t,
-        ));
     }
     for blk in &editor.doc.blocks {
         children.push(render_block(
@@ -205,32 +202,49 @@ fn render_block(
         wrapped = wrapped.child(strip);
     }
 
-    if !editor.read_only
-        && editor
-            .slash_menu
-            .as_ref()
-            .is_some_and(|m| m.block_id == blk.id)
-    {
-        wrapped = wrapped.child(render_slash_menu(
-            editor, &blk.id, editor_key, access.1, on_edited, t,
-        ));
-    }
-
-    if !editor.read_only && editor.block_menu.as_deref() == Some(blk.id.as_str()) {
-        wrapped = wrapped.child(render_block_menu(blk, editor_key, access.1, on_edited, t));
-    }
-
     if editor.read_only {
         return wrapped.key(format!("{editor_key}.block.{}", blk.id));
     }
 
-    let gutter = render_gutter_handle(blk, active, editor_key, access.1, on_edited, t);
+    let gutter = render_gutter(editor, blk, editor_key, access.1, on_edited, t);
     attndoc_block_row(gutter, wrapped, active, t).key(format!("{editor_key}.block.{}", blk.id))
+}
+
+fn handle_key(editor_key: &str, block_id: &str) -> String {
+    format!("{editor_key}.block.{block_id}.handle")
+}
+
+fn render_gutter(
+    editor: &AttnDocEditor,
+    blk: &Block,
+    editor_key: &str,
+    write: Access,
+    on_edited: OnEdited,
+    t: &Tokens,
+) -> El {
+    let ek = editor_key.to_owned();
+    let bid = blk.id.clone();
+    let add = attndoc_block_gutter_add(
+        format!("{editor_key}.block.{}.add", blk.id),
+        format!("Add a block below {}", blk.id),
+        t,
+    )
+    .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+        if let Some(id) = write(state, &ek).and_then(|ed| ed.add_block_below(&bid)) {
+            tx.focus_when_shown(input_key(&ek, &id), false);
+            on_edited(state, &ek, tx);
+        }
+    })
+    .focusable(false);
+    let handle = render_gutter_handle(blk, editor_key, write, on_edited, t);
+    attndoc_block_gutter(
+        vec![add, handle],
+        editor.block_menu.as_deref() == Some(blk.id.as_str()),
+    )
 }
 
 fn render_gutter_handle(
     blk: &Block,
-    active: bool,
     editor_key: &str,
     write: Access,
     on_edited: OnEdited,
@@ -239,9 +253,8 @@ fn render_gutter_handle(
     let ek_drag = editor_key.to_owned();
     let bid_drag = blk.id.clone();
     attndoc_block_gutter_handle(
-        format!("{editor_key}.block.{}.handle", blk.id),
+        handle_key(editor_key, &blk.id),
         format!("Block actions for {}", blk.id),
-        active,
         t,
     )
     .on_drag(move |state: &mut State, d: &mut rune::Drag, tx: &mut Tx| {
@@ -254,11 +267,7 @@ fn render_gutter_handle(
             && !d.cancelled()
         {
             if d.dx.abs() < 6.0 && d.dy.abs() < 6.0 {
-                if ed.block_menu.as_deref() == Some(bid_drag.as_str()) {
-                    ed.block_menu = None;
-                } else {
-                    ed.block_menu = Some(bid_drag.clone());
-                }
+                ed.block_menu = Some(bid_drag.clone());
                 state.notebook.revision += 1;
             } else if d.dx.abs() >= 60.0 && d.dx.abs() > d.dy.abs() {
                 focus = ed.split_block_into_columns(&bid_drag);
@@ -294,7 +303,12 @@ fn render_block_body(
             Reading::Text,
             false,
             Align::Start,
-            Some("Type text, or / for commands…"),
+            Some(
+                match editor.slash_menu.as_ref().filter(|m| m.block_id == blk.id) {
+                    Some(menu) if menu.opened_by == SlashOpener::AddButton => "Type to filter…",
+                    _ => "Type text, or / for commands…",
+                },
+            ),
             editor_key,
             access,
             on_edited,
@@ -1147,131 +1161,244 @@ fn toggle_chevron_button(
     })
 }
 
-fn render_slash_menu(
+fn in_view(viewport: &str, anchor: &str) -> bool {
+    let Some([_, top, _, height]) = rune::memo::window_layout(viewport) else {
+        return true;
+    };
+    rune::memo::window_layout_with(anchor, move |[_, y, _, h]| y + h > top && y < top + height)
+        .unwrap_or(true)
+}
+
+pub(crate) fn menus(
     editor: &AttnDocEditor,
+    (editor_key, viewport): (&str, &str),
+    write: Access,
+    on_edited: OnEdited,
+    t: &Tokens,
+    layers: &mut Vec<El>,
+) {
+    if editor.read_only {
+        return;
+    }
+    if let Some(block_id) = editor.focused_block()
+        && editor.selected_range(block_id).is_some()
+        && in_view(viewport, &input_key(editor_key, block_id))
+    {
+        layers.push(
+            floating_format_bar(editor_key, block_id, write, on_edited, t)
+                .anchored(
+                    input_key(editor_key, block_id),
+                    Side::Top,
+                    Align::Start,
+                    MENU_GAP,
+                )
+                .anchored_in(viewport),
+        );
+    }
+    if let Some(menu) = &editor.slash_menu
+        && in_view(viewport, &input_key(editor_key, &menu.block_id))
+    {
+        layers.push(slash_menu(editor, editor_key, write, on_edited, t));
+    }
+    if let Some(block_id) = editor.block_menu.as_deref()
+        && editor.doc.block(block_id).is_some()
+    {
+        block_menu(block_id, editor_key, write, on_edited, t, layers);
+    }
+}
+
+fn slash_row_key(editor_key: &str, kind: &str) -> String {
+    format!("{editor_key}.slash-menu.{kind}")
+}
+
+fn slash_menu(
+    editor: &AttnDocEditor,
+    editor_key: &str,
+    write: Access,
+    on_edited: OnEdited,
+    t: &Tokens,
+) -> El {
+    let menu = editor.slash_menu.as_ref().expect("the caller checked it");
+    let close = {
+        let (ek, bid) = (editor_key.to_owned(), menu.block_id.clone());
+        move |state: &mut State, _: &mut Tx| {
+            if write(state, &ek).is_some_and(|ed| ed.close_slash_menu(&bid)) {
+                state.notebook.revision += 1;
+            }
+        }
+    };
+    let mut rows = Vec::new();
+    let mut group = "";
+    for (idx, item) in editor.slash_items().into_iter().enumerate() {
+        if item.group != group {
+            rows.push(attndoc_insert_menu_heading(item.group, group.is_empty(), t));
+            group = item.group;
+        }
+        let selected = idx == menu.selected;
+        let (ek, bid, kind) = (editor_key.to_owned(), menu.block_id.clone(), item.id);
+        let ek_hover = editor_key.to_owned();
+        rows.push(
+            attndoc_insert_menu_row(
+                slash_row_key(editor_key, kind),
+                item.label,
+                Some(item.icon),
+                item.shorthand,
+                selected,
+                t,
+            )
+            .role("option")
+            .on_pointer_move(move |state: &mut State, _| {
+                if let Some(menu) = write(state, &ek_hover).and_then(|ed| ed.slash_menu.as_mut())
+                    && menu.selected != idx
+                {
+                    menu.selected = idx;
+                    state.notebook.revision += 1;
+                }
+            })
+            .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                let focus = write(state, &ek).and_then(|ed| ed.execute_slash(&bid, kind));
+                if let Some(id) = focus {
+                    tx.focus_when_shown(input_key(&ek, &id), false);
+                }
+                on_edited(state, &ek, tx);
+            })
+            .focusable(false)
+            .focus_selected(selected),
+        );
+    }
+    if rows.is_empty() {
+        rows.push(attndoc_insert_menu_heading("No matching blocks", true, t));
+    }
+    let foot = attndoc_insert_menu_row(
+        format!("{editor_key}.slash-menu.close"),
+        "Close menu",
+        None,
+        "esc",
+        false,
+        t,
+    )
+    .on_press_tx(close.clone())
+    .focusable(false);
+    attndoc_insert_menu(
+        format!("{editor_key}.slash-menu"),
+        "Insert block".to_owned(),
+        rows,
+        foot,
+        t,
+    )
+    .on_background_press(|_: &mut State| {})
+    .on_press_outside(close)
+    .anchored_fit(
+        input_key(editor_key, &menu.block_id),
+        Side::Bottom,
+        Align::Start,
+        MENU_GAP,
+    )
+}
+
+const MENU_GAP: f32 = 4.0;
+
+type BlockAct = fn(&mut AttnDocEditor, &str) -> Option<String>;
+
+fn block_menu(
     block_id: &str,
     editor_key: &str,
     write: Access,
     on_edited: OnEdited,
     t: &Tokens,
-) -> El {
-    let items = editor.slash_items();
-    let selected = editor.slash_menu.as_ref().map_or(0, |m| m.selected);
-    let mut rows = Vec::new();
-    if items.is_empty() {
-        rows.push(words(
-            "No matching blocks".to_owned(),
-            Type::Small,
-            t.text_tertiary,
-        ));
-    } else {
-        for (idx, item) in items.into_iter().enumerate() {
-            let ek = editor_key.to_owned();
-            let bid = block_id.to_owned();
-            let kind = item.id;
-            let look = if idx == selected {
-                Look::Primary
-            } else {
-                Look::Quiet
-            };
-            let btn: El = Button::new(format!("{} — {}", item.label, item.hint))
-                .size(Size::Compact)
-                .look(look)
-                .on_press_tx(move |state: &mut State, tx: &mut Tx| {
-                    let focus = write(state, &ek).and_then(|ed| ed.execute_slash(&bid, kind));
-                    if let Some(id) = focus {
-                        tx.focus_when_shown(input_key(&ek, &id), false);
-                    }
-                    on_edited(state, &ek, tx);
-                })
-                .build(t)
-                .key(format!("{editor_key}.slash-menu.{kind}"))
-                .label(item.label)
-                .into();
-            rows.push(btn);
-        }
-    }
-    attndoc_popover_menu(
-        format!("{editor_key}.slash-menu"),
-        "Insert block".to_owned(),
-        rows,
-        t,
-    )
-}
-
-fn render_block_menu(
-    blk: &Block,
-    editor_key: &str,
-    write: Access,
-    on_edited: OnEdited,
-    t: &Tokens,
-) -> El {
-    let bid = blk.id.clone();
-    let make_item = |part: &'static str,
-                     title: &'static str,
-                     act: fn(&mut AttnDocEditor, &str) -> Option<String>|
-     -> El {
-        let ek = editor_key.to_owned();
-        let id = bid.clone();
-        Button::new(title)
-            .size(Size::Compact)
-            .look(Look::Quiet)
-            .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+    layers: &mut Vec<El>,
+) {
+    let item = |part: &str, title: &str, icon: &'static Icon, act: BlockAct| {
+        let (ek, id) = (editor_key.to_owned(), block_id.to_owned());
+        MenuItem::new(title)
+            .key(format!("{editor_key}.block-menu.{part}"))
+            .lead(menu_mark(icon, t))
+            .on_select_tx(move |state: &mut State, tx: &mut Tx| {
                 let focus = write(state, &ek).and_then(|ed| act(ed, &id));
                 if let Some(next_id) = focus {
                     tx.focus_when_shown(input_key(&ek, &next_id), false);
                 }
+                state.notebook.revision += 1;
                 on_edited(state, &ek, tx);
             })
-            .build(t)
-            .key(format!("{editor_key}.block-menu.{part}"))
-            .label(title)
-            .into()
     };
-
-    let items = vec![
-        make_item("turn.p", "Turn into Paragraph", |ed, id| {
+    let closed = editor_key.to_owned();
+    let turn: [(&str, &str, &'static Icon, BlockAct); 8] = [
+        ("turn.p", "Text", &icon::TEXT, |ed, id| {
             ed.turn_into(id, "p")
         }),
-        make_item("turn.h1", "Turn into Heading 1", |ed, id| {
+        ("turn.h1", "Heading 1", &icon::HEADING_1, |ed, id| {
             ed.turn_into(id, "h1")
         }),
-        make_item("turn.h2", "Turn into Heading 2", |ed, id| {
+        ("turn.h2", "Heading 2", &icon::HEADING_2, |ed, id| {
             ed.turn_into(id, "h2")
         }),
-        make_item("turn.todo", "Turn into Checklist", |ed, id| {
+        ("turn.h3", "Heading 3", &icon::HEADING_3, |ed, id| {
+            ed.turn_into(id, "h3")
+        }),
+        ("turn.todo", "Checklist", &icon::CHECKLIST, |ed, id| {
             ed.turn_into(id, "todo")
         }),
-        make_item("turn.quote", "Turn into Quote", |ed, id| {
-            ed.turn_into(id, "quote")
-        }),
-        make_item("turn.callout", "Turn into Callout", |ed, id| {
-            ed.turn_into(id, "callout")
-        }),
-        make_item("turn.toggle", "Turn into Toggle", |ed, id| {
+        ("turn.toggle", "Toggle", &icon::TOGGLE, |ed, id| {
             ed.turn_into(id, "toggle")
         }),
-        make_item("move.up", "Move up", |ed, id| {
+        ("turn.quote", "Quote", &icon::QUOTE, |ed, id| {
+            ed.turn_into(id, "quote")
+        }),
+        ("turn.callout", "Callout", &icon::ALERT_NOTE, |ed, id| {
+            ed.turn_into(id, "callout")
+        }),
+    ];
+    let menu = row_menu(format!("{editor_key}.block-menu"))
+        .label("Block menu")
+        .min_width(BLOCK_MENU_W)
+        .anchor(handle_key(editor_key, block_id))
+        .open(true)
+        .on_close_tx(move |state: &mut State, _: &mut Tx| {
+            if let Some(ed) = write(state, &closed) {
+                ed.block_menu = None;
+                state.notebook.revision += 1;
+            }
+        })
+        .group_label("Turn into");
+    turn.into_iter()
+        .fold(menu, |menu, (part, title, icon, act)| {
+            menu.item(item(part, title, icon, act).a11y_label(format!("Turn into {title}")))
+        })
+        .separator()
+        .item(item("move.up", "Move up", &icon::ARROW_UP, |ed, id| {
             ed.move_block_relative(id, -1);
             Some(id.to_owned())
-        }),
-        make_item("move.down", "Move down", |ed, id| {
-            ed.move_block_relative(id, 1);
-            Some(id.to_owned())
-        }),
-        make_item("split.cols", "Split into 2 columns", |ed, id| {
-            ed.split_block_into_columns(id)
-        }),
-        make_item("duplicate", "Duplicate", |ed, id| ed.duplicate_block(id)),
-        make_item("delete", "Delete block", |ed, id| ed.delete_block(id)),
-    ];
-    attndoc_popover_menu(
-        format!("{editor_key}.block-menu"),
-        "Block menu".to_owned(),
-        items,
-        t,
-    )
+        }))
+        .item(item(
+            "move.down",
+            "Move down",
+            &icon::ARROW_DOWN,
+            |ed, id| {
+                ed.move_block_relative(id, 1);
+                Some(id.to_owned())
+            },
+        ))
+        .item(item(
+            "split.cols",
+            "Split into 2 columns",
+            &icon::COLUMNS,
+            |ed, id| ed.split_block_into_columns(id),
+        ))
+        .item(item("duplicate", "Duplicate", &icon::COPY, |ed, id| {
+            ed.duplicate_block(id)
+        }))
+        .separator()
+        .item(
+            item("delete", "Delete", &icon::TRASH, |ed, id| {
+                ed.delete_block(id)
+            })
+            .danger(true),
+        )
+        .build(attn_ui::kit(t), layers);
 }
+
+const BLOCK_MENU_W: f32 = 220.0;
 
 #[allow(clippy::too_many_arguments)]
 fn block_text_field(
@@ -1312,10 +1439,12 @@ fn block_text_field(
     };
 
     let ek_edit = editor_key.to_owned();
+    let ek_focus = editor_key.to_owned();
     let ek_change = editor_key.to_owned();
     let ek_key = editor_key.to_owned();
     let ek_sel = editor_key.to_owned();
     let bid_edit = blk.id.clone();
+    let bid_focus = blk.id.clone();
     let bid_change = blk.id.clone();
     let bid_key = blk.id.clone();
     let bid_sel = blk.id.clone();
@@ -1333,7 +1462,12 @@ fn block_text_field(
             state.notebook.closed_input = TextEdit::default();
             &mut state.notebook.closed_input
         })
-        .on_focus_change(|state: &mut State, _, _: &mut Tx| state.notebook.revision += 1)
+        .on_focus_change(move |state: &mut State, focused, _: &mut Tx| {
+            if !focused && let Some(ed) = write(state, &ek_focus) {
+                ed.close_slash_menu(&bid_focus);
+            }
+            state.notebook.revision += 1;
+        })
         .on_input_change(move |state: &mut State, tx: &mut Tx| {
             let refocus =
                 write(state, &ek_change).and_then(|ed| ed.sync_block_from_input(&bid_change));
@@ -1371,6 +1505,17 @@ fn block_text_field(
                 state.notebook.revision += 1;
             }
         })
+}
+
+fn slash_move(state: &mut State, editor_key: &str, delta: isize, write: Access, tx: &mut Tx) {
+    let Some(ed) = write(state, editor_key) else {
+        return;
+    };
+    ed.slash_move(delta);
+    let selected = ed.slash_menu.as_ref().map_or(0, |menu| menu.selected);
+    if let Some(item) = ed.slash_items().get(selected) {
+        tx.scroll_into_view(slash_row_key(editor_key, item.id));
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1438,16 +1583,12 @@ fn handle_block_key(
     if slash_open {
         match ev.key {
             Key::Up if plain => {
-                if let Some(ed) = write(state, editor_key) {
-                    ed.slash_move(-1);
-                }
+                slash_move(state, editor_key, -1, write, tx);
                 state.notebook.revision += 1;
                 return true;
             }
             Key::Down if plain => {
-                if let Some(ed) = write(state, editor_key) {
-                    ed.slash_move(1);
-                }
+                slash_move(state, editor_key, 1, write, tx);
                 state.notebook.revision += 1;
                 return true;
             }
@@ -1535,18 +1676,6 @@ fn handle_block_key(
                     return true;
                 }
             }
-        }
-        Key::Escape
-            if plain
-                && read(state, editor_key)
-                    .is_some_and(|ed| ed.block_menu.is_some() || ed.slash_menu.is_some()) =>
-        {
-            if let Some(ed) = write(state, editor_key) {
-                ed.block_menu = None;
-                ed.slash_menu = None;
-            }
-            state.notebook.revision += 1;
-            return true;
         }
         _ => {}
     }
