@@ -85,18 +85,23 @@ read the steps, and tap a step to read what it did.
 The button beside the message field changes with the chat:
 
 - **Send** starts a turn while the agent is idle.
-- **Steer** shows while the agent works and the field has words. Tap it to add
-  them to the running turn. Touch and hold it to make them wait for the turn's
-  end. If the computer runs an older attn, only the tap works.
-- **Stop** shows while the agent works and the field is blank. The phone asks
+- **Steer** shows while the agent works and your message has words or pictures.
+  Tap it to add the message to the running turn. Touch and hold it to make the
+  message wait for the turn's end.
+- **Stop** shows while the agent works and your message is empty. The phone asks
   before it stops the turn.
 - **Queue** shows while the agent compacts the conversation with no turn running
-  and the field has words. They wait until it is done.
+  and your message has words or pictures. The message waits until that is done.
 
 The header counts the messages that wait. Tap the count to read them. When you
 stop a turn, your waiting messages return to the message field, ahead of anything
-you typed since. **Show start** goes to the first of them. Pictures that you
-attached on the computer do not return, and the phone says how many are missing.
+you typed since, with their pictures above the words. **Show start** goes to the
+first of the words. Tap **×** on a picture to take it off. You can send pictures
+without words.
+
+Messages show the pictures that you attached on the computer. Tap one to see it
+full screen. The computer sends the phone a smaller copy of a very large picture,
+and the agent always gets the original. You cannot add a picture from the phone.
 
 After a turn that stopped or failed, **Continue** lets the agent go on. When the
 agent needs an approval, a panel above the message field shows the request and

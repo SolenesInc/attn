@@ -6,7 +6,7 @@ import type { ChatCallRow } from 'attn-phone-core/chat/rows.generated'
 import type { QueueSession } from 'attn-phone-core/queue'
 import { Effect } from 'effect'
 import { TestClock } from 'effect/testing'
-import { now, nth, minutesAgo, personal, phone, role, session, testId, type World } from './world'
+import { now, nth, minutesAgo, personal, phone, role, session, testId, type World, galleryIn } from './world'
 
 const ordinary: QueueSession = {
   ...session('s-1', 'Fix the gap', 'waiting', minutesAgo(4)),
@@ -946,19 +946,6 @@ describe('the message field of a chat', () => {
       }),
     ),
   )
-
-  it.effect('offers a home that cannot hold words the tap alone', () =>
-    opened((w) =>
-      Effect.gen(function* () {
-        yield* w.home(personal).welcome(34)
-        yield* shows(w, chatOf([asked('u', 'Go on')], working()))
-        yield* w.type(field, 'Only the header')
-        assert.isUndefined(yield* w.prop(button('Steer'), 'accessibilityActions'))
-        yield* w.press(button('Steer'))
-        assert.notProperty(submitted(w).command, 'after_turn')
-      }),
-    ),
-  )
 })
 
 it.effect('stops a compaction it was asked for, and has nothing to stop in one while idle', () =>
@@ -982,6 +969,74 @@ it.effect('stops a compaction it was asked for, and has nothing to stop in one w
     }),
   ),
 )
+
+const shot = (id: string) => ({ id, media_type: 'image/png', width: 2880, height: 1800 })
+const loads = (w: World, id: string) =>
+  w.take('fetchImage', ({ source }) => source.cmd === 'chat_picture' && source.picture_id === id)
+const tile = (name: string) => role('imagebutton', name)
+const draw = (w: World, ...names: ReadonlyArray<string>) =>
+  Effect.forEach(names, (name) =>
+    w.fire(role('image', name), 'layout', { layout: { x: 0, y: 0, width: 72, height: 72 } }),
+  )
+const pictureSources = (w: World) =>
+  Effect.map(w.all(Locator.tag('image')), (images) =>
+    images.flatMap(({ props }) => {
+      const uri = (props?.['source'] as { uri?: string } | undefined)?.uri
+      return uri?.startsWith('shot:') ? [uri] : []
+    }),
+  )
+
+describe('the pictures of a message', () => {
+  it.effect(
+    'load once drawn, open full screen on the one pressed, and load anew when the chat opens again',
+    () =>
+      opened((w) =>
+        Effect.gen(function* () {
+          yield* shows(w, chatOf([asked('u', 'Match these', { pictures: [shot('a'), shot('b')] })]))
+          assert.isEmpty(w.pending())
+          yield* draw(w, 'Picture 1', 'Picture 2')
+          yield* w.answer(loads(w, 'b'), 'shot:b')
+          yield* w.answer(loads(w, 'a'), 'shot:a')
+          yield* w.press(tile('Picture 2'))
+          assert.deepStrictEqual(yield* galleryIn(w), {
+            pictures: [
+              { url: 'shot:a', name: 'Picture 1' },
+              { url: 'shot:b', name: 'Picture 2' },
+            ],
+            at: 1,
+          })
+          yield* w.press(button('Done'))
+          yield* w.press(button('Back'))
+          yield* w.press(Locator.text('Fix the gap'))
+          yield* shows(w, chatOf([asked('u', '', { pictures: [shot('a')] })]))
+          yield* w.expect(copies).toBeAbsent()
+          yield* draw(w, 'Picture')
+          yield* w.answer(loads(w, 'a'), 'shot:a')
+        }),
+      ),
+  )
+
+  it.effect('say why one is missing, and try again when asked or when the home is back', () =>
+    opened((w) =>
+      Effect.gen(function* () {
+        const view = chatOf([asked('u', 'Match these', { pictures: [shot('a'), shot('b')] })])
+        yield* shows(w, view)
+        yield* draw(w, 'Picture 1', 'Picture 2')
+        yield* w.refuseImage(loads(w, 'b'), 'the picture b is not in this chat')
+        yield* sees(w, 'Couldn’t load 1 picture: the picture b is not in this chat')
+        yield* w.expect(button('Try again')).toBeAbsent()
+        yield* w.refuse(loads(w, 'a'), 'Mac went offline')
+        yield* w.press(button('Try again'))
+        yield* w.refuse(loads(w, 'a'), 'Mac went offline')
+        yield* w.showChat({ ...view, status: { _tag: 'Offline', reason: 'gone' } })
+        yield* w.showChat(view)
+        yield* w.answer(loads(w, 'a'), 'shot:a')
+        yield* w.expect(tile('Picture 1')).toExist()
+        assert.isEmpty(w.pending())
+      }),
+    ),
+  )
+})
 
 describe('stopping a chat', () => {
   const interrupted = (requestId: string, ...texts: ReadonlyArray<string>): ChatRow => ({
@@ -1061,34 +1116,65 @@ describe('stopping a chat', () => {
     ),
   )
 
-  it.effect('says which pictures of the queued messages did not come back', () =>
+  it.effect('gives pictures back in order, takes one off, and sends the rest with no words', () =>
     opened((w) =>
       Effect.gen(function* () {
         const rows = [asked('u', 'Go on')]
-        const stopAnd = (withdrawn: ReadonlyArray<{ text: string; pictures: ReadonlyArray<string> }>) =>
+        const stopAnd = (...taken: ReadonlyArray<readonly [string, ReadonlyArray<string>]>) =>
           Effect.gen(function* () {
             yield* w.showChat(chatOf(rows, working()))
             yield* confirmStop(w)
             const notice = interrupted(stopSent(w).stopped!.requestId)
-            const taken = withdrawn.map(({ text, pictures }) => ({
-              author: victor,
-              text,
-              pictures: pictures.map((id) => ({ id })),
-            }))
-            yield* w.showChat(chatOf([...rows, { ...notice, withdrawn: taken } as ChatRow, stopped]))
+            const withdrawn = taken.map(([text, ids]) => ({ author: victor, text, pictures: ids.map(shot) }))
+            yield* w.showChat(chatOf([...rows, { ...notice, withdrawn } as ChatRow, stopped]))
           })
-        yield* stopAnd([{ text: '', pictures: ['a', 'b'] }])
-        yield* sees(w, '2 pictures did not come back')
-        yield* w.expect(button('Show start')).toBeAbsent()
-        yield* w.type(field, 'Never mind')
-        yield* lacks(w, '2 pictures did not come back')
+        yield* shows(w, chatOf(rows))
+        yield* stopAnd(['Like this', ['a', 'b']], ['', ['c']])
+        yield* sees(w, '2 messages back in your draft')
+        assert.strictEqual(yield* written(w), 'Like this')
+        yield* draw(w, 'Picture 1', 'Picture 2', 'Picture 3')
+        for (const id of ['c', 'a', 'b']) yield* w.answer(loads(w, id), `shot:${id}`)
+        assert.deepStrictEqual(yield* pictureSources(w), ['shot:a', 'shot:b', 'shot:c'])
+        yield* w.press(button('Remove picture 2'))
+        assert.deepStrictEqual(yield* pictureSources(w), ['shot:a', 'shot:c'])
+        yield* lacks(w, 'back in your draft')
         yield* w.type(field, '')
-        yield* stopAnd([
-          { text: 'Like this', pictures: ['a'] },
-          { text: 'Then the docs', pictures: [] },
-        ])
-        yield* sees(w, '2 messages back in your draft, without 1 picture')
-        assert.strictEqual(yield* written(w), 'Like this\n\nThen the docs')
+        yield* w.press(button('Send'))
+        const sent = submitted(w)
+        assert.deepInclude(sent.command, { text: '', pictures: ['a', 'c'] })
+        assert.isEmpty(yield* pictureSources(w))
+
+        yield* stopAnd(['', ['b']])
+        yield* sees(w, '1 message back in your draft')
+        yield* w.expect(button('Show start')).toBeAbsent()
+        yield* w.replyTo(sent, { event: 'submit_result', delivered: false, message: 'it is closing' })
+        assert.deepStrictEqual(yield* pictureSources(w), ['shot:a', 'shot:c', 'shot:b'])
+      }),
+    ),
+  )
+
+  it.effect('keeps pictures with their words when a send is refused or its answer is lost', () =>
+    opened((w) =>
+      Effect.gen(function* () {
+        const rows = [asked('u', 'Go on')]
+        yield* shows(w, chatOf(rows, working()))
+        yield* confirmStop(w)
+        const notice = interrupted(stopSent(w).stopped!.requestId)
+        const withdrawn = [{ author: victor, text: 'Like this', pictures: [shot('a')] }]
+        yield* w.showChat(chatOf([...rows, { ...notice, withdrawn } as ChatRow, stopped]))
+        yield* w.press(button('Send'))
+        yield* w.replyTo(submitted(w), { event: 'submit_result', delivered: false, message: 'it is closing' })
+        assert.strictEqual(yield* written(w), 'Like this')
+        yield* w.expect(button('Remove picture')).toExist()
+        yield* w.press(button('Send'))
+        const first = submitted(w)
+        yield* w.refuse(first, 'the connection closed')
+        yield* w.home(personal).welcome(35)
+        const again = submitted(w)
+        assert.deepStrictEqual([again.requestId, again.command], [first.requestId, first.command])
+        assert.deepInclude(again.command, { text: 'Like this', pictures: ['a'] })
+        yield* w.replyTo(again, { event: 'submit_result', delivered: true })
+        yield* w.expect(button('Remove picture')).toBeAbsent()
       }),
     ),
   )

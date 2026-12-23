@@ -11,7 +11,6 @@ import {
   callVerb,
   cameFrom,
   clockTime,
-  counted,
   dayName,
   endedWithout,
   heldBack,
@@ -25,6 +24,7 @@ import { monospace } from '../monospace'
 import type { ChatPalette, H } from '../ui'
 import { Elapsed } from './Clocks'
 import { Icon, Spinner, StateMark, turning, type ChatIcon } from './Marks'
+import { SentPictures, sentSize, type PictureStates } from './Pictures'
 
 export type Revoke = { readonly status: 'sending' } | { readonly status: 'failed'; readonly message: string }
 
@@ -37,6 +37,7 @@ export type Shown = {
   readonly opened: ReadonlySet<string>
   readonly long: ReadonlySet<string>
   readonly copied: string | null
+  readonly pictures: PictureStates
   readonly held: Readonly<Record<string, ReadonlyArray<HeldRule>>>
   readonly revokes: Readonly<Record<string, Revoke>>
 }
@@ -128,7 +129,7 @@ const Message = (h: H, shown: Shown, row: ChatUserRow) => {
   const { palette } = shown
   const long = shown.long.has(row.id)
   const full = shown.opened.has(fullKey(row.id))
-  const pictures = row.pictures?.length ?? 0
+  const pictures = row.pictures ?? []
   return h.view.style({ alignItems: 'flex-end', paddingBottom: 8 }).children(
     row.author?.id === 'attn'
       ? h.text
@@ -143,34 +144,37 @@ const Message = (h: H, shown: Shown, row: ChatUserRow) => {
         backgroundColor: palette.sunken,
         borderRadius: 20,
         paddingHorizontal: 14,
-        paddingVertical: 10,
+        paddingTop: pictures.length > 0 ? 14 : 10,
+        paddingBottom: row.text === '' ? 14 : 10,
+        gap: 8,
       })
       .children(
-        h.view
-          .style({ overflow: 'hidden', ...(full ? {} : { maxHeight: long ? foldedMessage : longMessage }) })
-          .children(
-            h.text
-              .prop('selectable', true)
+        pictures.length > 0 ? SentPictures(h, palette, shown.pictures, pictures) : null,
+        row.text === ''
+          ? null
+          : h.view
               .style({
-                fontSize: 16,
-                lineHeight: messageLine,
-                color: palette.text,
-                flexShrink: 0,
-                ...(long && !full ? { height: foldedText } : {}),
+                overflow: 'hidden',
+                ...(full ? {} : { maxHeight: long ? foldedMessage : longMessage }),
               })
-              .on('layout', ({ layout }) =>
-                !long && layout.height >= longMessage
-                  ? AppMessage.MeasuredLongMessage({ rowId: row.id })
-                  : undefined,
-              )
-              .children(row.text),
-            long && !full ? Fade(h, palette.sunken) : null,
-          ),
-        pictures > 0
-          ? h.text
-              .style({ fontSize: 13, lineHeight: 23, color: palette.muted })
-              .children(counted(pictures, 'picture', 'pictures'))
-          : null,
+              .children(
+                h.text
+                  .prop('selectable', true)
+                  .style({
+                    fontSize: 16,
+                    lineHeight: messageLine,
+                    color: palette.text,
+                    flexShrink: 0,
+                    ...(long && !full ? { height: foldedText } : {}),
+                  })
+                  .on('layout', ({ layout }) =>
+                    !long && layout.height >= longMessage
+                      ? AppMessage.MeasuredLongMessage({ rowId: row.id })
+                      : undefined,
+                  )
+                  .children(row.text),
+                long && !full ? Fade(h, palette.sunken) : null,
+              ),
         long
           ? Pressable(h, {
               onPress: AppMessage.PressedChatFold({ key: fullKey(row.id) }),
@@ -178,7 +182,7 @@ const Message = (h: H, shown: Shown, row: ChatUserRow) => {
             })
               .prop('accessibilityRole', 'button')
               .prop('accessibilityState', { expanded: full })
-              .style({ minHeight: 44, marginTop: 4, marginBottom: -8, justifyContent: 'center' })
+              .style({ minHeight: 44, marginTop: -4, marginBottom: -8, justifyContent: 'center' })
               .children(
                 h.text
                   .style({ fontSize: 13, fontWeight: '600', color: palette.muted, textAlign: 'right' })
@@ -188,7 +192,7 @@ const Message = (h: H, shown: Shown, row: ChatUserRow) => {
       ),
     h.view
       .style({ flexDirection: 'row', alignItems: 'center', minHeight: 36, marginRight: -2 })
-      .children(Time(h, palette, row.at), CopyButton(h, shown, row.id, row.text)),
+      .children(Time(h, palette, row.at), row.text === '' ? null : CopyButton(h, shown, row.id, row.text)),
   )
 }
 
@@ -578,12 +582,17 @@ const Nested = <E>(h: H, palette: ChatPalette, depth: number, closes: number, el
 
 const linesAtLeast = (text: string) => Math.max(1, Math.floor(text.length / charactersPerLine))
 
+const leastMessage = ({ text, pictures = [] }: ChatUserRow) =>
+  (text === '' ? 0 : Math.min(longMessage, 23 * linesAtLeast(text))) +
+  (pictures.length === 0 ? 0 : Math.max(...pictures.map((picture) => sentSize(picture).height)) + 8) +
+  64
+
 export const leastHeight = (item: ChatItem): number => {
   switch (item.kind) {
     case 'day':
       return 47
     case 'user':
-      return Math.min(longMessage, 23 * linesAtLeast(item.row.text)) + 64
+      return leastMessage(item.row)
     case 'handed':
       return 40 + (item.open ? 20 * linesAtLeast(item.row.text) + 26 : 0)
     case 'notice':

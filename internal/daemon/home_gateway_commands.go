@@ -38,6 +38,7 @@ var homeGatewayCommands = map[string]homeGatewayCommand{
 	"ask_seed_mentions":    homeGatewayServes((*Daemon).homeGatewayAskSeedMentions, askSeedMentionsUnread),
 	"chat_approve":         homeGatewayServes((*Daemon).homeGatewayChatApproveLater, chatApproveUnread),
 	"chat_continue":        homeGatewayServes((*Daemon).homeGatewayChatContinue, chatResultUnread),
+	"chat_picture":         homeGatewayServes((*Daemon).homeGatewayChatPicture, chatPictureUnread),
 	"chat_rows":            homeGatewayServes((*Daemon).homeGatewayChatRows, chatRowsUnread),
 	"chat_stop":            homeGatewayServes((*Daemon).homeGatewayChatStop, chatResultUnread),
 	"chat_watch":           homeGatewayServes((*Daemon).homeGatewayChatWatch, chatWatchUnread),
@@ -112,6 +113,10 @@ func askDismissUnread(to homeGatewayAddress, why string) any {
 
 func askImageUnread(to homeGatewayAddress, why string) any {
 	return homegateway.HomeGatewayAskImageError{Event: "ask_image_error", RequestID: to.RequestID, Message: why}
+}
+
+func chatPictureUnread(to homeGatewayAddress, why string) any {
+	return homegateway.HomeGatewayChatPictureError{Event: "chat_picture_error", RequestID: to.RequestID, Message: why}
 }
 
 func askSeedMentionsUnread(to homeGatewayAddress, why string) any {

@@ -1288,6 +1288,92 @@
     ],
     "type": "object"
   },
+  "HomeGatewayChatPicture": {
+    "properties": {
+      "cmd": {
+        "const": "chat_picture",
+        "type": "string"
+      },
+      "offset": {
+        "maximum": 2147483647,
+        "minimum": -2147483648,
+        "type": "integer"
+      },
+      "picture_id": {
+        "type": "string"
+      },
+      "request_id": {
+        "type": "string"
+      },
+      "session_id": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "cmd",
+      "request_id",
+      "session_id",
+      "picture_id",
+      "offset"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayChatPictureChunk": {
+    "properties": {
+      "data_base64": {
+        "type": "string"
+      },
+      "event": {
+        "const": "chat_picture_chunk",
+        "type": "string"
+      },
+      "mime_type": {
+        "type": "string"
+      },
+      "offset": {
+        "maximum": 2147483647,
+        "minimum": -2147483648,
+        "type": "integer"
+      },
+      "request_id": {
+        "type": "string"
+      },
+      "size": {
+        "maximum": 2147483647,
+        "minimum": -2147483648,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "event",
+      "request_id",
+      "offset",
+      "size",
+      "mime_type",
+      "data_base64"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayChatPictureError": {
+    "properties": {
+      "event": {
+        "const": "chat_picture_error",
+        "type": "string"
+      },
+      "message": {
+        "type": "string"
+      },
+      "request_id": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "event",
+      "request_id",
+      "message"
+    ],
+    "type": "object"
+  },
   "HomeGatewayChatResult": {
     "properties": {
       "error": {
@@ -3051,6 +3137,12 @@
       "cmd": {
         "const": "submit_prompt",
         "type": "string"
+      },
+      "pictures": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
       },
       "request_id": {
         "type": "string"

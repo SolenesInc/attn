@@ -1,7 +1,10 @@
+const charsAtOnce = 0x2000
+
 export const toBase64 = (bytes: Uint8Array): string => {
-  let binary = ''
-  for (const byte of bytes) binary += String.fromCharCode(byte)
-  return btoa(binary)
+  const parts: Array<string> = []
+  for (let at = 0; at < bytes.length; at += charsAtOnce)
+    parts.push(String.fromCharCode(...bytes.subarray(at, at + charsAtOnce)))
+  return btoa(parts.join(''))
 }
 
 export const fromBase64 = (text: string): Uint8Array =>

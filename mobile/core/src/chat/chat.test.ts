@@ -327,8 +327,8 @@ describe('a chat the phone follows', () => {
     expect(home.watches.at(-1)).toEqual({ courier: home.courier, resume: 1 })
   })
 
-  it('says that a home before API 34 is too old, and asks it for nothing', async () => {
-    cloudRelay.welcomeApi = 33
+  it('says that a home before API 35 is too old, and asks it for nothing', async () => {
+    cloudRelay.welcomeApi = 34
     const { home, chat } = await open()
     expect(chat.view().status).toEqual({
       _tag: 'Unserved',

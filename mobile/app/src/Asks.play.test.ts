@@ -5,7 +5,20 @@ import { homeAskDismissApi } from 'attn-phone-core/link'
 import type { Pairing } from 'attn-phone-core/pairing'
 import { Effect } from 'effect'
 import { askCommandTerminalId } from './terminal/Island'
-import { linux, now, nth, personal, phone, role, testId, textbox, type World } from './world'
+import {
+  linux,
+  now,
+  nth,
+  personal,
+  phone,
+  role,
+  testId,
+  textbox,
+  type World,
+  loadsAskImage,
+  galleryIn,
+  htmlIn,
+} from './world'
 
 const choiceQuestion: Question = {
   key: 'q1',
@@ -107,10 +120,7 @@ const onPhone = <E>(
 const arrive = (w: World, pairing: Pairing, asks: ReadonlyArray<PhoneAsk>) => w.home(pairing).asks(asks)
 
 const loadImage = (w: World, askId: string, src: string, url: string) =>
-  w.answer(
-    w.take('fetchImage', (call) => call.askId === askId && call.src === src),
-    url,
-  )
+  w.answer(w.take('fetchImage', loadsAskImage(src, askId)), url)
 
 const renderDiagram = (w: World, answer: { readonly svg: string } | { readonly error: string }) =>
   w.fire(testId('diagram-renderer'), 'message', { data: JSON.stringify(answer) })
@@ -135,14 +145,6 @@ const checked = (w: World, locator: Locator.Locator) =>
   Effect.map(
     w.prop(locator, 'accessibilityState'),
     (state) => (state as { readonly checked?: boolean } | undefined)?.checked,
-  )
-
-const htmlIn = (w: World, locator: Locator.Locator) =>
-  Effect.map(w.prop(Locator.inside(locator, Locator.tag('html-webview')), 'html'), String)
-
-const galleryIn = (w: World) =>
-  Effect.map(htmlIn(w, testId('zoom')), (html): unknown =>
-    JSON.parse(/<script type="application\/json" id="gallery">(.*?)<\/script>/s.exec(html)?.[1] ?? 'null'),
   )
 
 describe('asks on the phone', () => {
@@ -622,7 +624,13 @@ describe('asks on the phone', () => {
           yield* arrive(w, personal, [inline])
           assert.deepStrictEqual(
             w.pending().filter((call) => call.kind === 'fetchImage'),
-            [{ kind: 'fetchImage', pairingId: personal.id, askId: inline.id, src: 'shot.png' }],
+            [
+              {
+                kind: 'fetchImage',
+                pairingId: personal.id,
+                source: { cmd: 'ask_image', ask_id: inline.id, src: 'shot.png' },
+              },
+            ],
           )
           yield* loadImage(w, inline.id, 'shot.png', board)
           assert.include((yield* w.texts(testId('ask-entry')))[0], 'Layout the subject shot')
@@ -1003,7 +1011,7 @@ describe('asks on the phone', () => {
         Effect.gen(function* () {
           yield* arrive(w, personal, [storeAsk])
           yield* w.refuseImage(
-            w.take('fetchImage', (call) => call.src === 'shots/board.png'),
+            w.take('fetchImage', loadsAskImage('shots/board.png')),
             'ask a-store holds no copy of /work/shots/board.png',
           )
           yield* renderDiagram(w, { error: 'Parse error on line 2' })
@@ -1025,10 +1033,7 @@ describe('asks on the phone', () => {
       onPhone((w) =>
         Effect.gen(function* () {
           yield* arrive(w, personal, [storeAsk])
-          yield* w.refuse(
-            w.take('fetchImage', (call) => call.src === 'shots/board.png'),
-            'Mac went offline',
-          )
+          yield* w.refuse(w.take('fetchImage', loadsAskImage('shots/board.png')), 'Mac went offline')
           yield* renderDiagram(w, { svg: renderedSvg })
           yield* arrive(w, personal, [storeAsk])
           yield* loadImage(w, 'a-store', 'shots/board.png', board)

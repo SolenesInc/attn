@@ -59,6 +59,7 @@ import {
   SeedVisuals,
   ownerTags,
   type ChatDraft,
+  type ChatPicture,
   type Composer,
   type DiagramState,
   type ImageState,
@@ -384,7 +385,7 @@ export class LoadImage extends Command.Service<LoadImage>()('attn/LoadImage', {
       const phone = yield* Phone
       return ({ pairingId, askId, src }) => {
         const key = imageKey(pairingId, askId, src)
-        return phone.fetchImage(pairingId, askId, src).pipe(
+        return phone.fetchImage(pairingId, { cmd: 'ask_image', ask_id: askId, src }).pipe(
           Effect.match({
             onSuccess: (url) => OwnerMessage.SucceededLoadImage({ key, url, still: stillUrl(url) }),
             onFailure: (error) =>
@@ -630,6 +631,7 @@ export class SendWords extends Command.Service<SendWords>()('attn/SendWords', {
     sessionId: Schema.String,
     requestId: Schema.String,
     text: Schema.String,
+    pictures: Schema.Array(Schema.String),
     afterTurn: Schema.Boolean,
   },
   success: OwnerMessage,
@@ -637,13 +639,14 @@ export class SendWords extends Command.Service<SendWords>()('attn/SendWords', {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const phone = yield* Phone
-      return ({ pairingId, sessionId, requestId, text, afterTurn }) => {
+      return ({ pairingId, sessionId, requestId, text, pictures, afterTurn }) => {
         const sent = { pairingId, sessionId, requestId }
         const refused = (message: string) => OwnerMessage.RefusedWords({ ...sent, message })
         const command = {
           cmd: 'submit_prompt',
           session_id: sessionId,
           text,
+          ...(pictures.length > 0 ? { pictures } : {}),
           ...(afterTurn ? { after_turn: true } : {}),
         }
         return phone.request(pairingId, command, requestId).pipe(
@@ -662,6 +665,15 @@ export class SendWords extends Command.Service<SendWords>()('attn/SendWords', {
   )
 }
 
+const sendWords = (open: OpenSession, sending: NonNullable<ChatDraft['sending']>) =>
+  SendWords.make({
+    ...open,
+    requestId: sending.requestId,
+    text: sending.text,
+    pictures: sending.pictures.map(({ id }) => id),
+    afterTurn: sending.afterTurn,
+  })
+
 export const hideKeyboard = Keyboard.Dismiss.make().pipe(Command.asNoop)
 
 export const emptyComposer: Composer = { text: '', sending: false, note: '' }
@@ -678,14 +690,17 @@ const withComposer = (
 }
 
 export const emptyChatDraft: ChatDraft = {
-  picturesLeft: 0,
   text: '',
+  pictures: [],
   note: '',
   returned: 0,
   sending: null,
   stops: [],
   putAhead: null,
 }
+
+export const saysSomething = ({ text, pictures }: Pick<ChatDraft, 'text' | 'pictures'>): boolean =>
+  text.trim() !== '' || pictures.length > 0
 
 const withChatDraft = (
   drafts: OwnerModel['chatDrafts'],
@@ -694,19 +709,25 @@ const withChatDraft = (
 ): OwnerModel['chatDrafts'] => {
   const key = composerKey(open)
   const next = change(drafts[key] ?? emptyChatDraft)
-  const { text, note, picturesLeft, sending, stops } = next
-  const blank = text === '' && note === '' && picturesLeft === 0 && sending === null && stops.length === 0
+  const { text, pictures, note, sending, stops } = next
+  const blank = text === '' && pictures.length === 0 && note === '' && sending === null && stops.length === 0
   return withKey(drafts, key, blank ? null : next)
 }
 
 const ahead = (texts: ReadonlyArray<string>, text: string): string =>
   [...texts, ...(text.trim() === '' ? [] : [text])].join('\n\n')
 
-const withWordsAhead = (draft: ChatDraft, texts: ReadonlyArray<string>): ChatDraft => {
-  if (texts.length === 0) return draft
+const withMessagesAhead = (
+  draft: ChatDraft,
+  back: { readonly texts: ReadonlyArray<string>; readonly pictures: ReadonlyArray<ChatPicture> },
+): ChatDraft => {
+  const pictures = [...back.pictures, ...draft.pictures]
+  const texts = back.texts.filter((text) => text !== '')
+  if (texts.length === 0) return { ...draft, pictures }
   const { words, of } = draft.putAhead ?? { words: '', of: draft.text }
   return {
     ...draft,
+    pictures,
     text: ahead(texts, draft.text),
     putAhead: { words: ahead(texts, words), of },
   }
@@ -727,7 +748,7 @@ const typedInto = (draft: ChatDraft, value: string): ChatDraft => {
   const missedWords = putAhead !== null && editSize(putAhead.of, value) < editSize(text, value)
   return missedWords
     ? { ...draft, text: ahead([putAhead.words], value), putAhead: { ...putAhead, of: value } }
-    : { ...draft, text: value, returned: 0, picturesLeft: 0, putAhead: null }
+    : { ...draft, text: value, returned: 0, putAhead: null }
 }
 
 const unconfirmedIn = (drafts: OwnerModel['chatDrafts'], pairingId: string) => {
@@ -1261,9 +1282,7 @@ export const Owner = Native.component({
         ...(renamed ? [save(homes)] : []),
         ...(home && $.model.pushToken ? registerWith([home.pairing], $.model.pushToken) : []),
         feedModule(pairingId, { reset: true, changes: [] }),
-        ...unconfirmed.map(({ open, sending: { requestId, text, afterTurn } }) =>
-          SendWords.make({ ...open, requestId, text, afterTurn }),
-        ),
+        ...unconfirmed.map(({ open, sending }) => sendWords(open, sending)),
       )
     },
     ReceivedPushPrefs: ($, { pairingId, pushPrefs }) =>
@@ -1654,23 +1673,34 @@ export const Owner = Native.component({
             start !== end || end === draft.text.length ? { ...draft, putAhead: null } : draft,
           ),
       }),
+    RemovedDraftPicture: ($, { id, ...open }) =>
+      $.evolve({
+        chatDrafts: (drafts) =>
+          withChatDraft(drafts, open, (draft) => ({
+            ...draft,
+            pictures: draft.pictures.filter((picture) => picture.id !== id),
+            returned: 0,
+            putAhead: null,
+          })),
+      }),
     SubmittedChatDraft: ($, { pairingId, sessionId, requestId, afterTurn }) => {
       const open = { pairingId, sessionId }
       const draft = $.model.chatDrafts[composerKey(open)] ?? emptyChatDraft
-      const { text } = draft
-      if (draft.sending !== null || text.trim() === '') return $.model
+      if (draft.sending !== null || !saysSomething(draft)) return $.model
+      const { text, pictures } = draft
+      const sending = { requestId, text, pictures, afterTurn, unconfirmed: false }
       return $.evolve({
         chatDrafts: (drafts) =>
           withChatDraft(drafts, open, () => ({
             ...draft,
             text: '',
+            pictures: [],
             note: '',
             returned: 0,
-            picturesLeft: 0,
             putAhead: null,
-            sending: { requestId, text, afterTurn, unconfirmed: false },
+            sending,
           })),
-      }).run(SendWords.make({ ...open, requestId, text, afterTurn }))
+      }).run(sendWords(open, sending))
     },
     DeliveredWords: ($, { requestId, ...open }) =>
       $.evolve({
@@ -1684,7 +1714,14 @@ export const Owner = Native.component({
         chatDrafts: (drafts) =>
           withChatDraft(drafts, open, (draft) =>
             draft.sending?.requestId === requestId
-              ? { ...withWordsAhead(draft, [draft.sending.text]), note: message, sending: null }
+              ? {
+                  ...withMessagesAhead(draft, {
+                    texts: [draft.sending.text],
+                    pictures: draft.sending.pictures,
+                  }),
+                  note: message,
+                  sending: null,
+                }
               : draft,
           ),
       }),
@@ -1715,11 +1752,12 @@ export const Owner = Native.component({
         chatDrafts: (drafts) =>
           withChatDraft(drafts, open, (draft) => {
             const mine = returned.filter(({ requestId }) => draft.stops.includes(requestId))
-            const texts = mine.flatMap((stop) => stop.texts)
             return {
-              ...withWordsAhead(draft, texts),
-              returned: draft.returned + texts.length,
-              picturesLeft: mine.reduce((left, { pictures }) => left + pictures, draft.picturesLeft),
+              ...withMessagesAhead(draft, {
+                texts: mine.flatMap(({ texts }) => texts),
+                pictures: mine.flatMap(({ pictures }) => pictures),
+              }),
+              returned: mine.reduce((returned, { messages }) => returned + messages, draft.returned),
               stops: draft.stops.filter((stop) => !mine.some(({ requestId }) => requestId === stop)),
             }
           }),

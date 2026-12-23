@@ -22,6 +22,7 @@ import {
   textbox,
   work,
   type World,
+  loadsAskImage,
 } from './world'
 
 const entries = (w: World) => w.texts(testId('queue-entry'))
@@ -617,10 +618,7 @@ describe('forgetting a pairing', () => {
   const linuxAsk = askWithShot('a-3', 'Check box', 1)
   const loadShot = (w: World, pairing: Pairing, askId: string) =>
     w.answer(
-      w.take(
-        'fetchImage',
-        (call) => call.pairingId === pairing.id && call.askId === askId && call.src === 'shot.png',
-      ),
+      w.take('fetchImage', (call) => call.pairingId === pairing.id && loadsAskImage('shot.png', askId)(call)),
       'data:image/png;base64,c2hvdA==',
     )
   const mentioned = (w: World, pairing: Pairing, askId: string) =>

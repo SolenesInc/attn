@@ -7,6 +7,7 @@ import type {
   ChatCardRow,
   ChatEndRow,
   ChatNoticeRow,
+  ChatPicture,
   ChatReasoningRow,
   ChatTurnRow,
   ChatUserRow,
@@ -294,8 +295,9 @@ export const composerAction = (
 
 export type ReturnedWords = {
   readonly requestId: string
+  readonly messages: number
   readonly texts: ReadonlyArray<string>
-  readonly pictures: number
+  readonly pictures: ReadonlyArray<ChatPicture>
 }
 
 export const returnedBy = (
@@ -310,8 +312,9 @@ export const returnedBy = (
     return [
       {
         requestId,
+        messages: own.length,
         texts: own.map(({ text }) => text).filter((text) => text.trim() !== ''),
-        pictures: own.flatMap(({ pictures = [] }) => pictures).length,
+        pictures: own.flatMap(({ pictures = [] }) => pictures),
       },
     ]
   })

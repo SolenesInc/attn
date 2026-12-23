@@ -13,6 +13,10 @@
 {"home":{"delivered":true,"event":"submit_result","request_id":"submit"}}
 {"phone":{"cmd":"submit_prompt","session_id":"$session","text":"Then the docs.","after_turn":true,"request_id":"submit-after"}}
 {"home":{"delivered":true,"event":"submit_result","request_id":"submit-after"}}
+{"phone":{"cmd":"submit_prompt","session_id":"$session","text":"","pictures":["picture-missing"],"request_id":"submit-picture"}}
+{"home":{"delivered":false,"event":"submit_result","message":"text","request_id":"submit-picture"}}
+{"phone":{"cmd":"chat_picture","session_id":"$session","picture_id":"picture-missing","offset":0,"request_id":"picture"}}
+{"home":{"event":"chat_picture_error","message":"text","request_id":"picture"}}
 {"phone":{"cmd":"terminal_attach","terminal_id":"$terminal","cols":49,"rows":35,"credit":262144}}
 {"home":{"ansi":"text","cols":0,"event":"terminal_screen","rows":0,"seq":0,"terminal_id":"$terminal"}}
 {"phone":{"cmd":"terminal_focus","terminal_id":"$terminal"}}

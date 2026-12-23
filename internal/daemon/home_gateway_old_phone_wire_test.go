@@ -49,6 +49,8 @@ var oldPhoneSteps = []oldPhoneStep{
 	{3, `{"cmd":"ask_image","ask_id":"$ask","src":"missing.png","offset":0,"request_id":"image"}`, []string{"ask_image_error"}},
 	{4, `{"cmd":"submit_prompt","session_id":"$session","text":"Yes, land it.","request_id":"submit"}`, []string{"submit_result"}},
 	{35, `{"cmd":"submit_prompt","session_id":"$session","text":"Then the docs.","after_turn":true,"request_id":"submit-after"}`, []string{"submit_result"}},
+	{35, `{"cmd":"submit_prompt","session_id":"$session","text":"","pictures":["picture-missing"],"request_id":"submit-picture"}`, []string{"submit_result"}},
+	{35, `{"cmd":"chat_picture","session_id":"$session","picture_id":"picture-missing","offset":0,"request_id":"picture"}`, []string{"chat_picture_error"}},
 	{4, `{"cmd":"terminal_attach","terminal_id":"$terminal","cols":49,"rows":35,"credit":262144}`, []string{"terminal_screen"}},
 	{4, `{"cmd":"terminal_focus","terminal_id":"$terminal"}`, nil},
 	{4, `{"cmd":"terminal_input","terminal_id":"$terminal","data":"echo from-the-phone\n"}`, []string{homeOutputReply}},

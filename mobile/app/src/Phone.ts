@@ -1,5 +1,5 @@
 import * as Native from '@effect/ui-native/Native'
-import { ImageRefused, fetchAskImageData } from 'attn-phone-core/asks/images'
+import { ImageRefused, fetchImageData, type ImageSource } from 'attn-phone-core/images'
 import { fromBase64Url, toBase64, toBase64Url } from 'attn-phone-core/bytes'
 import { newChat, type Chat, type ChatView } from 'attn-phone-core/chat/chat'
 import {
@@ -358,8 +358,7 @@ export class Phone extends Context.Service<
     ) => Effect.Effect<void>
     readonly fetchImage: (
       pairingId: string,
-      askId: string,
-      src: string,
+      source: ImageSource,
     ) => Effect.Effect<string, PhoneError | ImageRefusedError>
     readonly copy: (text: string) => Effect.Effect<void, PhoneError>
     readonly timing: (reps: number) => Effect.Effect<string, PhoneError>
@@ -536,11 +535,11 @@ export class Phone extends Context.Service<
               Effect.tryPromise({ try: () => link.request(command, requestId), catch: phoneError }),
             ),
           ),
-        fetchImage: (pairingId, askId, src) =>
+        fetchImage: (pairingId, source) =>
           linked(pairingId).pipe(
             Effect.flatMap((link) =>
               Effect.tryPromise({
-                try: () => fetchAskImageData(link, askId, src),
+                try: () => fetchImageData(link, source),
                 catch: (error) =>
                   error instanceof ImageRefused
                     ? new ImageRefusedError({ message: error.message })

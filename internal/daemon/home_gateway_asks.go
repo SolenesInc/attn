@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"os"
 	"slices"
 	"strings"
 	"time"
@@ -14,7 +15,6 @@ import (
 	"github.com/victorarias/attn/internal/cloudlink"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/protocol/homegateway"
-	"github.com/victorarias/attn/internal/store"
 )
 
 // homeGatewayImageChunkBytes keeps a chunk's base64 (54,616 bytes) and its fields inside one Home Gateway message.
@@ -265,36 +265,46 @@ func (d *Daemon) homeGatewayAskSeedMentions(conn *homeGatewayConn, command homeg
 }
 
 func (d *Daemon) homeGatewayAskImage(conn *homeGatewayConn, command homegateway.HomeGatewayAskImage) error {
-	mimeType, data, err := d.homeGatewayAskImageBytes(conn, strings.TrimSpace(command.AskID), command.Src)
-	if err == nil && (command.Offset < 0 || command.Offset > len(data)) {
-		err = fmt.Errorf("offset %d is outside %s, which holds %d bytes", command.Offset, command.Src, len(data))
+	mimeType, file, err := d.homeGatewayAskImageFile(conn, strings.TrimSpace(command.AskID), command.Src)
+	var chunk []byte
+	var size int
+	if err == nil {
+		chunk, size, err = homeGatewayImageChunk(file, command.Src, command.Offset)
 	}
 	if err != nil {
 		return homeGatewaySend(conn, homegateway.HomeGatewayAskImageError{Event: "ask_image_error", RequestID: command.RequestID, Message: err.Error()})
 	}
-	chunk := data[command.Offset:min(len(data), command.Offset+homeGatewayImageChunkBytes)]
 	return homeGatewaySend(conn, homegateway.HomeGatewayAskImageChunk{
 		Event:      "ask_image_chunk",
 		RequestID:  command.RequestID,
 		Offset:     command.Offset,
-		Size:       len(data),
+		Size:       size,
 		MimeType:   mimeType,
 		DataBase64: base64.StdEncoding.EncodeToString(chunk),
 	})
 }
 
-func (d *Daemon) homeGatewayAskImageBytes(conn *homeGatewayConn, askID, src string) (string, []byte, error) {
-	stored, err := d.askShownTo(askID, conn.phone.ProfileID)
+func homeGatewayImageChunk(file, name string, offset int) (chunk []byte, size int, err error) {
+	info, err := os.Stat(file)
 	if err != nil {
-		return "", nil, err
+		return nil, 0, err
 	}
-	return storedAskImage(stored, src)
+	size = int(info.Size())
+	if offset < 0 || offset > size {
+		return nil, 0, fmt.Errorf("offset %d is outside %s, which holds %d bytes", offset, name, size)
+	}
+	chunk, err = readFileChunk(file, offset, min(homeGatewayImageChunkBytes, size-offset))
+	return chunk, size, err
 }
 
-func storedAskImage(stored store.Ask, src string) (string, []byte, error) {
+func (d *Daemon) homeGatewayAskImageFile(conn *homeGatewayConn, askID, src string) (mimeType, file string, err error) {
+	stored, err := d.askShownTo(askID, conn.phone.ProfileID)
+	if err != nil {
+		return "", "", err
+	}
 	imagePath, ok := ask.ResolveImage(stored.BaseDir, src)
 	if !ok {
-		return "", nil, fmt.Errorf("%s is not a local image with one of the extensions an ask shows", src)
+		return "", "", fmt.Errorf("%s is not a local image with one of the extensions an ask shows", src)
 	}
 	return askImageCopy(stored.ID, imagePath)
 }
