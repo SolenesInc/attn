@@ -558,14 +558,18 @@ func TestAModelPickedBeforeAChatsFirstTurnRunsIt(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app := w.App()
 	session := claudeChatFake().idle(t, w, app)
+	setSetting(t, app, "your_name", "Vic")
 
 	requireTalked(t, "pick sonnet at high", pickModel(t, app, session, "model-1", "claude-sonnet-fake", "high"))
 	if got := answerTo(t, app, session, "words-1", "model"); got != "on claude-sonnet-fake at high" {
 		t.Fatalf("the chat's first turn answered %q, want it on sonnet at high", got)
 	}
-	rows := rowTexts(readChatRows(t, app, protocol.ChatRowsMessage{SessionID: protocol.SessionID(session)}).Rows)
-	if len(rows) < 1 || !strings.HasPrefix(rows[0], "notice: ") || !strings.HasSuffix(rows[0], " switched the model") {
-		t.Fatalf("the chat's rows are %q, want the pick first", rows)
+	rows := readChatRows(t, app, protocol.ChatRowsMessage{SessionID: protocol.SessionID(session)}).Rows
+	if got := rowTexts(rows); len(got) < 1 || got[0] != "notice: Vic switched the model" {
+		t.Fatalf("the chat's rows are %q, want the pick first, under the name in your_name", got)
+	}
+	if got := rows[0].Author.ID; got != person() {
+		t.Fatalf("the pick's author is %q, want %q whatever your_name says, since a stop returns the words of its own author", got, person())
 	}
 	if got := chatModelShown(t, app, session, "screen-1"); got.Harness != "claude" || protocol.Deref(got.Model) != "claude-sonnet-fake" || protocol.Deref(got.Effort) != "high" {
 		t.Fatalf("the chat shows %+v, want claude sonnet at high", got)

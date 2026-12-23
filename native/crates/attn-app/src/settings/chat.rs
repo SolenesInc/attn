@@ -17,6 +17,7 @@ use crate::requests::Answer;
 const HARNESS: &str = "new_chat_harness";
 const MODEL: &str = "new_chat_model";
 const EFFORT: &str = "new_chat_effort";
+const YOUR_NAME: &str = "your_name";
 
 #[derive(Default)]
 pub(super) struct Chat {
@@ -50,6 +51,7 @@ pub(super) fn fields(state: &State) -> Vec<(String, Codec)> {
         (HARNESS.to_owned(), TRIMMED),
         (MODEL.to_owned(), TRIMMED),
         (EFFORT.to_owned(), PLAIN),
+        (YOUR_NAME.to_owned(), TRIMMED),
     ]
     .into_iter()
     .chain(chat_harnesses(state).map(|h| (executable_key(&h.id), PLAIN)))
@@ -430,6 +432,16 @@ fn new_chats(state: &State, t: &Tokens) -> Block {
         .build(t)
 }
 
+fn you(state: &State, t: &Tokens) -> Block {
+    Section::new("settings.chat.you", "You")
+        .push(
+            SettingField::new(YOUR_NAME, "Your name")
+                .hint("Names you in a chat's lines, and to an agent whose call you refuse or stop. Empty uses your login name.")
+                .build(state, t),
+        )
+        .build(t)
+}
+
 fn machines(state: &State, scale: f32, t: &Tokens) -> Vec<Block> {
     let machines = crate::machine::Machines::of(&state.facts);
     let mut sections: Vec<(String, Vec<Harness>)> = Vec::new();
@@ -505,7 +517,8 @@ fn advanced(state: &State, t: &Tokens) -> Vec<Block> {
 }
 
 pub(super) fn page(state: &State, scale: f32, t: &Tokens) -> Vec<Block> {
-    std::iter::once(new_chats(state, t))
+    [new_chats(state, t), you(state, t)]
+        .into_iter()
         .chain(machines(state, scale, t))
         .chain(advanced(state, t))
         .collect()

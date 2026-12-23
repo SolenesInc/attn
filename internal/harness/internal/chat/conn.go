@@ -194,8 +194,10 @@ func (s *Step) Released(call string) bool { return slices.Contains(s.batch.Relea
 
 func (s *Step) Holds() []chatlog.Hold { return slices.Concat(s.Held, s.batch.Hold) }
 
+func (s *Step) Person() chatlog.Author { return s.chat.h.person() }
+
 func (s *Step) Say(id, text string) {
-	s.batch.Inputs = append(s.batch.Inputs, chatlog.Take{Input: chatlog.Input{ID: id, Author: Person(), Text: text, Turn: harness.Queue}})
+	s.batch.Inputs = append(s.batch.Inputs, chatlog.Take{Input: chatlog.Input{ID: id, Author: s.Person(), Text: text, Turn: harness.Queue}})
 }
 
 func (s *Step) waiting() bool {

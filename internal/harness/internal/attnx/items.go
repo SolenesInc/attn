@@ -309,7 +309,7 @@ func (fx *effects) ask(id, entry string, call chatlog.Call) {
 			fx.send(decide{Call: id, decision: decision{Decision: "allow"}})
 			return
 		case chatlog.ApprovalRefused:
-			fx.send(decide{Call: id, decision: decision{Decision: "refuse", Words: approval.Refuse(chat.Person().Name, was.Words).Text}})
+			fx.send(decide{Call: id, decision: decision{Decision: "refuse", Words: approval.Refuse(fx.st.Person().Name, was.Words).Text}})
 			return
 		}
 	}

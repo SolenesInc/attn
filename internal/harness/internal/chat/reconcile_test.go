@@ -194,7 +194,7 @@ func TestTailSyncAndTurnPumpOrchestration(t *testing.T) {
 	}
 	if _, err := c.Log().Commit(ctx, chatlog.Batch{
 		Entries: []chatlog.Change{
-			chatlog.Add{ID: "u/0", Data: chatlog.User{Input: "0", Author: Person(), Text: "prior", At: 1}},
+			chatlog.Add{ID: "u/0", Data: chatlog.User{Input: "0", Author: h.person(), Text: "prior", At: 1}},
 			chatlog.Add{ID: CallID(agentID, "t1"), Data: chatlog.Call{Tool: chatlog.ToolExecute, Name: "exec", Status: chatlog.CallRunning, Task: "bg-1"}},
 			chatlog.Add{ID: "cmds/init", Data: chatlog.Notice{Event: chatlog.NoticeCommands, Commands: &chatlog.SlashCommands{Harness: string(def.ID()), Items: []chatlog.SlashCommand{{Name: "help"}}}}},
 		},
@@ -251,8 +251,8 @@ func TestTailSyncAndTurnPumpOrchestration(t *testing.T) {
 	c.agent = &agent
 	c.mu.Unlock()
 	stored := []chatlog.Input{
-		{ID: "q1", Author: Person(), Text: "queued", Turn: harness.Queue},
-		{ID: "i1", Author: Person(), Text: "urgent", Turn: harness.Interrupt},
+		{ID: "q1", Author: h.person(), Text: "queued", Turn: harness.Queue},
+		{ID: "i1", Author: h.person(), Text: "urgent", Turn: harness.Interrupt},
 	}
 	st := &Step{
 		Head:    head,
@@ -320,7 +320,7 @@ func TestTailLoadMultiPageDoesNotSkipConcurrentCommit(t *testing.T) {
 	}
 	entries = append(entries, chatlog.Add{
 		ID:   "u-1",
-		Data: chatlog.User{Input: "1", Author: Person(), Text: "start", At: 1},
+		Data: chatlog.User{Input: "1", Author: h.person(), Text: "start", At: 1},
 	})
 	headBefore, err := c.Log().Commit(ctx, chatlog.Batch{Entries: entries})
 	if err != nil {

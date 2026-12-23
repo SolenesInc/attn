@@ -74,7 +74,7 @@ func (h *Harness) Launch(ctx context.Context, req harness.LaunchRequest) (harnes
 	}
 	var first []chatlog.InputChange
 	if strings.TrimSpace(req.InitialPrompt) != "" {
-		first = append(first, chatlog.Take{Input: chatlog.Input{ID: string(req.Session) + ":" + req.Lifecycle, Author: author(harness.VoiceUser), Text: req.InitialPrompt, Turn: harness.Queue}})
+		first = append(first, chatlog.Take{Input: chatlog.Input{ID: string(req.Session) + ":" + req.Lifecycle, Author: h.person(), Text: req.InitialPrompt, Turn: harness.Queue}})
 	}
 	return harness.Command{}, c.startBatch(ctx, &req, chatlog.Batch{Inputs: first})
 }
@@ -167,13 +167,17 @@ func (cv conversation) Deliver(ctx context.Context, in harness.Input) harness.Cu
 	}
 	var changes []chatlog.InputChange
 	if (thePersons || in.Ask != "") && c.shouldCompactBeforeSend(ctx) {
-		changes = append(changes, chatlog.Take{Input: chatlog.Input{ID: "return/" + in.ID, Author: author(harness.VoiceAttn), Turn: harness.Queue, Compact: chatlog.CompactReturn}})
+		changes = append(changes, chatlog.Take{Input: chatlog.Input{ID: "return/" + in.ID, Author: attnAuthor, Turn: harness.Queue, Compact: chatlog.CompactReturn}})
 	}
 	pictures, err := c.log.KeepPictures(in.Pictures)
 	if err != nil {
 		return harness.Custody{Outcome: harness.Deferred, Reason: err.Error()}
 	}
-	taken := chatlog.Take{Input: chatlog.Input{ID: in.ID, Author: author(in.Voice), Text: in.Text, Pictures: pictures, Turn: kept, Ring: in.Ring, From: cameFrom(in), BotInstructions: in.BotInstructions, Ask: in.Ask, Shown: in.Shown}}
+	author := attnAuthor
+	if in.Voice == harness.VoiceUser {
+		author = c.h.person()
+	}
+	taken := chatlog.Take{Input: chatlog.Input{ID: in.ID, Author: author, Text: in.Text, Pictures: pictures, Turn: kept, Ring: in.Ring, From: cameFrom(in), BotInstructions: in.BotInstructions, Ask: in.Ask, Shown: in.Shown}}
 	changes = append(changes, taken)
 	batch := chatlog.Batch{
 		Inputs:      changes,
@@ -221,7 +225,7 @@ func (cv conversation) Compact(ctx context.Context, in harness.Input) harness.Cu
 	if holds {
 		return harness.Custody{Outcome: harness.Stopped, At: stoppedAt}
 	}
-	taken := chatlog.Take{Input: chatlog.Input{ID: in.ID, Author: author(harness.VoiceAttn), Turn: harness.Queue, Compact: chatlog.CompactRequest}}
+	taken := chatlog.Take{Input: chatlog.Input{ID: in.ID, Author: attnAuthor, Turn: harness.Queue, Compact: chatlog.CompactRequest}}
 	batch := chatlog.Batch{Inputs: []chatlog.InputChange{taken}}
 	if thePersons {
 		c.clearStartRefusal()

@@ -1,5 +1,5 @@
-//! Settings → Chat: the harness, model and effort new chats start on, a row per machine and
-//! harness that runs in a chat with its account and Sign in, Download, Update, Remove and Sign
+//! Settings → Chat: the harness, model and effort new chats start on, your name, a row per machine
+//! and harness that runs in a chat with its account and Sign in, Download, Update, Remove and Sign
 //! out, the harness's setup under its row while it signs in or downloads, and the program each
 //! harness runs in a chat.
 
@@ -667,6 +667,16 @@ fn an_outpost_s_programs_refused_are_read_again_once_its_reach_changes() {
     outpost(&mut world, "reachable");
     assert_eq!(value(&world, &agy), "/far/bin/agy");
     assert_eq!(*reads.lock().unwrap(), 2);
+    rest(&mut world);
+}
+
+#[test]
+fn your_name_reads_from_the_home_and_saves_trimmed() {
+    let mut world = chat_page(&[ON, ("your_name", "Victor")], &kept(home_accounts()));
+    assert_eq!(value(&world, &field("your_name")), "Victor");
+    retype(&mut world, &field("your_name"), "Vic ");
+    click(&mut world, "settings.heading");
+    assert_eq!(writes(&world), [("your_name".to_owned(), "Vic".to_owned())]);
     rest(&mut world);
 }
 

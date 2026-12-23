@@ -129,9 +129,10 @@ func (h *Harness) Model(ctx context.Context, s harness.SessionID, model, effort 
 		return "", err
 	}
 	picked := chatlog.Model{Harness: string(h.def.ID()), ID: model, Effort: effort}
-	asked := chatlog.Notice{Event: chatlog.NoticeModel, Author: ptr(author(harness.VoiceUser)), Model: &picked, At: c.Now()}
+	who := h.person()
+	asked := chatlog.Notice{Event: chatlog.NoticeModel, Author: &who, Model: &picked, At: c.Now()}
 	if from := fromModel(head); from != nil && from.Harness != string(h.def.ID()) {
-		asked.Text = switched(from, picked)
+		asked.Text = switched(who.Name, from, picked)
 	}
 	if _, err := c.log.Commit(ctx, chatlog.Batch{
 		Entries: []chatlog.Change{chatlog.Add{ID: pick, Data: asked}},

@@ -42,7 +42,8 @@ func (h *Harness) Leave(ctx context.Context, s harness.SessionID, to harness.Cho
 			return err
 		}
 		picked := chatlog.Model{Harness: to.Harness, ID: to.Model, Effort: to.Effort}
-		notice := chatlog.Notice{Event: chatlog.NoticeModel, Author: new(author(harness.VoiceUser)), Text: switched(from, picked) + modeAfterSwitch(head.Desired.PermissionMode, to.Harness), Model: &picked, At: c.Now()}
+		who := h.person()
+		notice := chatlog.Notice{Event: chatlog.NoticeModel, Author: &who, Text: switched(who.Name, from, picked) + modeAfterSwitch(head.Desired.PermissionMode, to.Harness), Model: &picked, At: c.Now()}
 		next := chatlog.Desired{
 			Harness:             to.Harness,
 			Model:               to.Model,
@@ -63,8 +64,8 @@ func switching(s harness.SessionID, to harness.Choice) error {
 	return fmt.Errorf("chat %s is switching to %s: pick again once it has", s, displayName(to.Harness))
 }
 
-func switched(from *chatlog.Model, to chatlog.Model) string {
-	text := author(harness.VoiceUser).Name + " switched "
+func switched(who string, from *chatlog.Model, to chatlog.Model) string {
+	text := who + " switched "
 	if from != nil {
 		text += "from " + modelName(*from) + " "
 	}
