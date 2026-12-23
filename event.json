@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: Home stack tests timed out waiting for a Home desktop that needs modules on",
+  "at": "2026-12-23T06:55:30.471Z",
+  "fixesBug": "06adbec7c3866621655b598a507d566deb4dbff6"
+}
