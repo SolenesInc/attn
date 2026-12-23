@@ -1,0 +1,1 @@
+Dropping a file on a chat tile that is not active now makes that tile active, and a paste in a chat's composer always goes to that chat. Before, the next pasted file or picture went to the other chat, or was lost beside a terminal.
