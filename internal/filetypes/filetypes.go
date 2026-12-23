@@ -19,7 +19,9 @@ var Text = []string{
 var TextNames = []string{"brewfile", "dockerfile", "license", "makefile", "readme"}
 
 // Scripts are the text types that a system may run when it opens one.
-var Scripts = []string{"bash", "cjs", "fish", "js", "lua", "mjs", "php", "ps1", "py", "rb", "sh", "zsh"}
+var Scripts = []string{
+	"bash", "cjs", "fish", "htm", "html", "js", "lua", "mjs", "php", "ps1", "py", "rb", "sh", "xml", "zsh",
+}
 
 var SystemDocuments = []string{"pdf", "rst", "text", "txt"}
 

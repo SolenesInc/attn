@@ -209,9 +209,13 @@ fn a_video_on_an_outpost_says_how_much_of_it_came_until_it_opens_in_the_systems_
 }
 
 #[test]
-fn text_the_editor_tile_cannot_read_opens_in_the_systems_app_and_a_script_shows_in_its_folder() {
+fn text_the_editor_tile_cannot_read_opens_in_the_systems_app_and_what_could_run_shows_in_its_folder()
+ {
     for shown in [Shown::Chat, Shown::Document, Shown::Terminal] {
-        let mut world = linking(shown, &["large.log", "latin1.yml", "packed.py"]);
+        let mut world = linking(
+            shown,
+            &["large.log", "latin1.yml", "packed.py", "report.html"],
+        );
         world.daemon.on_file_open(|at| {
             let path = at["path"]["path"].as_str().unwrap_or_default();
             Ok(match path.rsplit('/').next() {
@@ -223,6 +227,7 @@ fn text_the_editor_tile_cannot_read_opens_in_the_systems_app_and_a_script_shows_
         follow(&mut world, shown, "large.log", 0);
         follow(&mut world, shown, "latin1.yml", 1);
         follow(&mut world, shown, "packed.py", 2);
+        follow(&mut world, shown, "report.html", 3);
         assert_eq!(
             world.opened_links(),
             ["file:///brought/large.log", "file:///brought/latin1.yml"],
@@ -230,7 +235,7 @@ fn text_the_editor_tile_cannot_read_opens_in_the_systems_app_and_a_script_shows_
         );
         assert_eq!(
             world.revealed_paths(),
-            ["/brought/packed.py"],
+            ["/brought/packed.py", "/brought/report.html"],
             "{shown:?} runs nothing"
         );
         assert_eq!(edited(&world), Vec::<Value>::new(), "{shown:?}");
