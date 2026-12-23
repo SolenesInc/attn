@@ -1,7 +1,7 @@
 use std::cell::{Cell, RefCell};
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use attn_app::State;
 use attn_app::screen::Screens;
@@ -176,7 +176,7 @@ impl<S: 'static> Driver<'_, S> {
 
     /// Presses a key, as the window hears it from the keyboard.
     pub fn key(&mut self, ev: KeyEvent) {
-        attn_app::acts::acted(Instant::now());
+        attn_app::acts::acted_now();
         self.runtime.key(ev);
     }
 
@@ -223,7 +223,7 @@ impl<S: 'static> Driver<'_, S> {
             .runtime
             .find(&key)
             .unwrap_or_else(|| panic!("{key} is not laid out:\n{screen}"));
-        attn_app::acts::acted(Instant::now());
+        attn_app::acts::acted_now();
         self.runtime.pointer_move(x, y);
         self.runtime
             .button_down(x, y, rune::PointerButton::Secondary);
@@ -232,7 +232,7 @@ impl<S: 'static> Driver<'_, S> {
 
     /// Presses and lets go at `at` in window points.
     pub fn click_at(&mut self, at: (f32, f32)) {
-        attn_app::acts::acted(Instant::now());
+        attn_app::acts::acted_now();
         self.runtime.pointer_down(at.0, at.1);
         self.runtime.pointer_up(at.0, at.1);
     }
@@ -277,7 +277,7 @@ impl<S: 'static> Driver<'_, S> {
     /// Presses at `from` and drags to `to`, both in window points, still held.
     pub fn drag_from(&mut self, from: (f32, f32), to: (f32, f32)) {
         let (x, y) = from;
-        attn_app::acts::acted(Instant::now());
+        attn_app::acts::acted_now();
         self.runtime.pointer_down(x, y);
         crate::frames::draw(self.runtime, 0.0);
         let steps = 4;
@@ -626,7 +626,7 @@ impl World {
     pub fn press_menu_key(&mut self, ev: KeyEvent) -> bool {
         self.computer.heard_input();
         LEFT.set(false);
-        attn_app::acts::acted(Instant::now());
+        attn_app::acts::acted_now();
         self.runtime.key(ev);
         self.settle();
         LEFT.get()

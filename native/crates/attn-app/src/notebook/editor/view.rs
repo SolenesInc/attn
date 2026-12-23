@@ -93,7 +93,7 @@ fn reader_text(editor: &Editor, key: &str, label: &str, access: Access) -> El {
         })
         .collect();
     let of = key.to_owned();
-    let field = rune::text_input(&edit, Reading::Text.written())
+    let field = attn_ui::system::text_input(&edit, Type::Body)
         .key(format!("{key}.read"))
         .role("textbox")
         .label(label)

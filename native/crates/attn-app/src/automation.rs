@@ -19,7 +19,7 @@ impl Hooks<State> for AppHooks {
     }
 
     fn acted(&self) {
-        crate::acts::acted(rune::time::Instant::now());
+        crate::acts::acted_now();
     }
 
     fn run(&self, state: &mut State, name: &str, tx: &mut Tx) -> Result<(), String> {

@@ -55,7 +55,6 @@ x11rb = { version = "0.13", features = ["screensaver"] }
 [dev-dependencies]
 attn-testkit = { path = "../attn-testkit" }
 image = { version = "0.25", default-features = false, features = ["gif", "png"] }
-rune-core.workspace = true
 skrifa = "0.44"
 tempfile = "3"
 

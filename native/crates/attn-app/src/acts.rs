@@ -31,6 +31,15 @@ pub fn acted(at: Instant) {
     heard();
 }
 
+/// A driver or a test acts as the person does, now.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "a person's acts are timed on the platform's monotonic clock"
+)]
+pub fn acted_now() {
+    acted(Instant::now());
+}
+
 pub(crate) fn key(event: &WindowKeyEvent) {
     if event.pressed() && !event.repeat() {
         acted(event.input_time().unwrap_or(event.at()));

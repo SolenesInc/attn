@@ -4,7 +4,7 @@ use rune::Span;
 use rune_kit::markdown::Style;
 use rune_kit::{InlineBlockKind, InlineDecorations, InlineTextCtx, Markdown};
 
-use super::door::document;
+use super::door::{document, sized};
 use crate::Tokens;
 
 /// The parts of a document's look that sit on its words and not on its blocks: a quote reads in
@@ -17,7 +17,7 @@ pub fn word_look(t: &Tokens) -> impl Fn(&InlineTextCtx<'_>, &str) -> InlineDecor
         let mut look = InlineDecorations::new();
         for &(start, end, style) in words.spans() {
             if style == Style::Code {
-                look = look.with_span(Span::new(start as usize, end as usize).size(code));
+                look = look.with_span(sized(Span::new(start as usize, end as usize), code));
             }
         }
         if words.in_quote_ink() {

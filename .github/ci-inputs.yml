@@ -155,6 +155,7 @@ native_macos:
   - '!native/crates/attn-app/src/lib.rs'
   - '!native/crates/attn-app/src/main.rs'
   - '!native/crates/attn-app/src/system_idle.rs'
+  - '!native/crates/attn-app/src/system_links.rs'
   - '!native/crates/attn-app/src/tauri_settings.rs'
   - '!native/crates/attn-app/src/window_host.rs'
   - '!native/crates/attn-app/tests/tauri_settings.rs'

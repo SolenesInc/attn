@@ -131,7 +131,6 @@ dependencies = [
  "qrcodegen",
  "raw-window-handle",
  "rune",
- "rune-core",
  "rune-kit",
  "rune-mac",
  "rune-perf",

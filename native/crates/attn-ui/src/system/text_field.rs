@@ -2,7 +2,8 @@
 #![allow(clippy::disallowed_methods)]
 
 use rune::{
-    ClipboardContent, Color, Drag, El, KeyEvent, Phase, Span, TextEdit, TextStyle, Tx, col, el, row,
+    ClipboardContent, Color, Drag, El, Key, KeyEvent, KeyPlatform, Mods, Phase, Span, TextEdit,
+    TextStyle, Tx, col, el, row,
 };
 use rune_kit::headless::{self, EditActs};
 use rune_kit::{FieldMetrics, Kit, TextAreaMetrics};
@@ -70,6 +71,7 @@ macro_rules! editor_builders {
             edit: impl for<'a> Fn(&'a mut S) -> &'a mut TextEdit + 'static,
         ) -> Self {
             self.editor.edits.edit(edit);
+            self.editor.after_keys = Some(Box::new(|e| e.chain_on_input_key(submits::<S>)));
             self
         }
 
@@ -156,6 +158,27 @@ struct Editor {
     invalid: bool,
     read_only: bool,
     edits: EditActs,
+    after_keys: Option<Box<dyn FnOnce(El) -> El>>,
+}
+
+/// ⌘Return and ⌃Return both submit a field of several lines on every platform, whatever else is
+/// held, once the field's own keys passed on them: one that Rune ignores is sent as the one it takes.
+fn submits<S>(_: &mut S, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    let submit = Mods {
+        cmd: true,
+        ctrl: tx.key_platform() != KeyPlatform::Mac,
+        ..Mods::default()
+    };
+    if ev.key != Key::Enter || !(ev.mods.cmd || ev.mods.ctrl) || ev.mods == submit {
+        return false;
+    }
+    if !tx.key_repeat() {
+        tx.send_key(KeyEvent {
+            key: Key::Enter,
+            mods: submit,
+        });
+    }
+    true
 }
 
 impl Editor {
@@ -175,6 +198,7 @@ impl Editor {
             invalid: false,
             read_only: false,
             edits: EditActs::default(),
+            after_keys: None,
         }
     }
 
@@ -460,6 +484,9 @@ impl TextArea {
             .unwrap_or_else(|| k.metrics.text_area_min_height.unwrap_or(LEAST_AREA));
         let least = self.least_height(line, y, min_height);
         let key = self.editor.key.clone();
+        if let Some(after_keys) = self.editor.after_keys.take() {
+            self.editor.edits.handler(after_keys);
+        }
         let field = self
             .editor
             .field(k, style, |input| input.w_full().wrap_anywhere())

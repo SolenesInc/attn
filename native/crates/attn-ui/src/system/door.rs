@@ -54,6 +54,10 @@ pub(crate) fn grounded(span: Span, ground: rune::Color) -> Span {
     span.bg(ground, Space::S2.pt())
 }
 
+pub(crate) fn sized(span: Span, points: f32) -> Span {
+    span.size(points)
+}
+
 pub(crate) fn inline_code(span: Span) -> Span {
     span.mono().size(super::Reading::InlineCode.style().size)
 }

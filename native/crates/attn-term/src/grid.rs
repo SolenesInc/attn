@@ -299,6 +299,7 @@ impl Grid {
 
     /// The screen as a screen reader reads it, in cells of `cell` points: its rows and its
     /// cursor, with no ink of its own.
+    #[allow(clippy::disallowed_methods)]
     pub fn read_aloud(&self, (cell_w, cell_h): (f32, f32)) -> El {
         let style = TextStyle::new(cell_h, 400.0);
         let row = |y: usize| {

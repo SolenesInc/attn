@@ -17,6 +17,15 @@ pub trait Hooks<S>: Send + Sync + 'static {
     fn acted(&self) {}
 }
 
+/// Has the input inside the returned scope count as having reached the app `ago` before now.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "input arrives on the platform's monotonic clock"
+)]
+pub fn arrived(ago: std::time::Duration) -> time::Scope {
+    time::scope(Some(std::time::Instant::now() - ago))
+}
+
 /// One request, as the scenario runner's Node client sends it.
 #[derive(Clone, Debug, Deserialize)]
 pub struct Request {
@@ -316,7 +325,7 @@ pub fn act<S: 'static>(
                 }
             }
             hooks.acted();
-            let _arrival = time::scope(Some(std::time::Instant::now()));
+            let _arrival = arrived(std::time::Duration::ZERO);
             for c in text.chars() {
                 rt.key(KeyEvent {
                     key: Key::Text(c.to_string()),

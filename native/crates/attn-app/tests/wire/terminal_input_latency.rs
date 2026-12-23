@@ -1,16 +1,11 @@
 use std::time::Duration;
 
+use attn_automation::arrived;
 use attn_protocol::PtyInputProbeResultMessage;
 use attn_testkit::{Answer, Daemon, World};
-use rune_core::input_scope::time;
 use serde_json::{Value, json};
 
 use super::terminal::{output, pane, showing};
-
-/// Has the input inside the returned scope count as having reached the app `ago` before now.
-fn arrived(ago: Duration) -> time::Scope {
-    time::scope(Some(std::time::Instant::now() - ago))
-}
 
 fn live_terminal(daemon: Daemon) -> World {
     let mut world = World::start(daemon);

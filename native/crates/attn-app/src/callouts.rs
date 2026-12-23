@@ -563,10 +563,7 @@ fn card(state: &State, callout: &Callout, unanchored: bool, t: &Tokens) -> El {
         )
         .child(actions);
     Frame::panel(t)
-        .draw_holding(attn_ui::system::hears_press_outside(
-            El::from(body),
-            pressed_outside,
-        ))
+        .draw_holding(attn_ui::system::hears_press_outside(body, pressed_outside))
         .w(CARD_WIDTH)
         .border(1.0, t.accent)
 }
