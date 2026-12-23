@@ -54,6 +54,52 @@ func TestCleanPlan(t *testing.T) {
 	}
 }
 
+func TestStopAppPlan(t *testing.T) {
+	tests := []struct {
+		name     string
+		selected string
+		args     []string
+		wantName string
+		wantErr  bool
+	}{
+		{name: "active named instance", selected: "agent7", wantName: "agent7"},
+		{name: "named instance over the active production instance", args: []string{"--instance", "Agent7"}, wantName: "agent7"},
+
+		{name: "no instance selected refused without force", wantErr: true},
+		{name: "default selected by the environment refused without force", selected: "default", wantErr: true},
+		{name: "default named refused without force", selected: "agent7", args: []string{"--instance", "default"}, wantErr: true},
+		{name: "empty name refused without force", selected: "agent7", args: []string{"--instance", ""}, wantErr: true},
+
+		{name: "no instance selected allowed with force", args: []string{"--force"}},
+		{name: "default selected by the environment allowed with force", selected: "default", args: []string{"-f"}},
+		{name: "empty name allowed with force", selected: "agent7", args: []string{"--instance", "", "--force"}},
+
+		{name: "unknown flag", selected: "agent7", args: []string{"--nope"}, wantErr: true},
+		{name: "instance flag without a value", selected: "agent7", args: []string{"--instance"}, wantErr: true},
+		{name: "invalid name", args: []string{"--instance", "bad name"}, wantErr: true},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("ATTN_INSTANCE", tc.selected)
+			t.Setenv("ATTN_HARNESS_INSTANCE", "agent8")
+			got, err := stopAppPlan(tc.args)
+			if tc.wantErr {
+				if err == nil {
+					t.Fatalf("stopAppPlan(%q) with ATTN_INSTANCE=%q = %q, want a refusal", tc.args, tc.selected, got)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("stopAppPlan(%q) with ATTN_INSTANCE=%q unexpected error: %v", tc.args, tc.selected, err)
+			}
+			if got != tc.wantName {
+				t.Fatalf("stopAppPlan(%q) with ATTN_INSTANCE=%q = %q, want %q", tc.args, tc.selected, got, tc.wantName)
+			}
+		})
+	}
+}
+
 func TestRemoveAppLocalDataRemovesTheResolvedDir(t *testing.T) {
 	dataHome := t.TempDir()
 	t.Setenv("XDG_DATA_HOME", dataHome)

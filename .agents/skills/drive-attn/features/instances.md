@@ -84,7 +84,7 @@ Preconditions:
 
 - The marker cuts a long name short at 96 points, so a screenshot can show `dr…` while `bridge find` names the whole name. Prove the name with `bridge find`.
 - Bare `make install`, `make run` and `make install-daemon` act on production, and need the user's approval. Always pass `INSTANCE=<name>`.
-- `attn instance clean` with no instance name is refused. The default instance, production, is cleaned only with `--force`. Never pass `--force`.
+- `attn instance clean` with no instance name is refused. On the default instance, production, `clean` and `stop-app` are refused without `--force`. Never pass `--force`.
 - `./attn` in a shell with no instance selected, or the `attn` on `PATH`, talks to production. Most verbs print `[attn instance=<name> socket=<socket> port=<port>]` on stderr while an instance is selected (`internal/config/banner.go`). No banner means no instance is selected. `./attn instance` shows the selection.
 - A routing override left in the shell, such as `ATTN_DATA_DIR` or `ATTN_SOCKET_PATH`, makes every other `attn` command refuse to run, and `./attn instance` prints `CONFLICT`. Select the instance again with `attn instance-env`, which clears them.
 - Inside a session on the default home, a binary other than that home's daemon binary cannot run `attn daemon`, `attn daemon ensure`, `attn _bridge` or `attn db restore` on the home, and a session whose routing points only partly at its home cannot run them from any binary. A named instance is unaffected (`docs/internal/instances.md`).

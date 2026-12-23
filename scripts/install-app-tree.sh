@@ -28,7 +28,11 @@ echo ">>> Installing ${label}: ${app_bundle} (port=${ws_port})"
 mkdir -p "$(dirname "${app_bundle}")"
 # Quit a running instance first. macOS keeps the running image via mmap,
 # so rm -rf + cp alone would leave an old process out of a deleted bundle.
-"${attn}" instance stop-app --instance "${instance}" >/dev/null
+stop_app=("${attn}" instance stop-app --instance "${instance}")
+if [[ "${label}" == "default" ]]; then
+  stop_app+=(--force)
+fi
+"${stop_app[@]}" >/dev/null
 rm -rf "${app_bundle}"
 if [[ "$(uname -s)" == "Darwin" ]]; then
   cp -cR "${staged}" "${app_bundle}"
