@@ -1010,6 +1010,109 @@ type HomeGatewayDelegationRole struct {
 	Name string `json:"name"`
 }
 
+type HomeGatewayFileChunk struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// File corresponds to the JSON schema field "file".
+	File string `json:"file"`
+
+	// Length corresponds to the JSON schema field "length".
+	Length int `json:"length"`
+
+	// Offset corresponds to the JSON schema field "offset".
+	Offset int `json:"offset"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+}
+
+type HomeGatewayFileClose struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// File corresponds to the JSON schema field "file".
+	File string `json:"file"`
+}
+
+type HomeGatewayFileError struct {
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// Message corresponds to the JSON schema field "message".
+	Message string `json:"message"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+}
+
+type HomeGatewayFileKind string
+
+const HomeGatewayFileKindMarkdown HomeGatewayFileKind = "markdown"
+const HomeGatewayFileKindOther HomeGatewayFileKind = "other"
+const HomeGatewayFileKindPdf HomeGatewayFileKind = "pdf"
+const HomeGatewayFileKindPicture HomeGatewayFileKind = "picture"
+const HomeGatewayFileKindText HomeGatewayFileKind = "text"
+const HomeGatewayFileKindUnknown HomeGatewayFileKind = "unknown"
+const HomeGatewayFileKindVideo HomeGatewayFileKind = "video"
+
+type HomeGatewayFileOpen struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// ShownBy corresponds to the JSON schema field "shown_by".
+	ShownBy HomeGatewayFileShownBy `json:"shown_by"`
+
+	// Target corresponds to the JSON schema field "target".
+	Target string `json:"target"`
+}
+
+type HomeGatewayFileOpened struct {
+	// Bytes corresponds to the JSON schema field "bytes".
+	Bytes int `json:"bytes"`
+
+	// CopyMadeAt corresponds to the JSON schema field "copy_made_at".
+	CopyMadeAt *time.Time `json:"copy_made_at,omitempty,omitzero"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// File corresponds to the JSON schema field "file".
+	File string `json:"file"`
+
+	// Kind corresponds to the JSON schema field "kind".
+	Kind HomeGatewayFileKind `json:"kind"`
+
+	// MediaType corresponds to the JSON schema field "media_type".
+	MediaType string `json:"media_type"`
+
+	// Name corresponds to the JSON schema field "name".
+	Name string `json:"name"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// Version corresponds to the JSON schema field "version".
+	Version string `json:"version"`
+}
+
+type HomeGatewayFileShownBy struct {
+	// AskID corresponds to the JSON schema field "ask_id".
+	AskID *string `json:"ask_id,omitempty,omitzero"`
+
+	// EntryID corresponds to the JSON schema field "entry_id".
+	EntryID *string `json:"entry_id,omitempty,omitzero"`
+
+	// SeedID corresponds to the JSON schema field "seed_id".
+	SeedID *string `json:"seed_id,omitempty,omitzero"`
+
+	// SessionID corresponds to the JSON schema field "session_id".
+	SessionID *string `json:"session_id,omitempty,omitzero"`
+}
+
 type HomeGatewayGarden struct {
 	// Event corresponds to the JSON schema field "event".
 	Event string `json:"event"`

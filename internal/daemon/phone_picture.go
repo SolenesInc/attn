@@ -56,6 +56,22 @@ func phonePicture(mediaType, original string) (string, string, error) {
 
 func writePhonePicture(source io.Reader, smaller string) error {
 	pausepoint.At(pausepoint.ChatPictureCopying)
+	written, err := os.CreateTemp(filepath.Dir(smaller), filepath.Base(smaller)+".*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(written.Name())
+	if err := encodePhonePicture(written, source); err != nil {
+		written.Close()
+		return err
+	}
+	if err := written.Close(); err != nil {
+		return err
+	}
+	return os.Rename(written.Name(), smaller)
+}
+
+func encodePhonePicture(smaller io.Writer, source io.Reader) error {
 	full, err := png.Decode(source)
 	if err != nil {
 		return err
@@ -65,18 +81,5 @@ func writePhonePicture(source io.Reader, smaller string) error {
 	shown := image.NewRGBA(image.Rect(0, 0, max(1, int(float64(size.Dx())*scale)), max(1, int(float64(size.Dy())*scale))))
 	draw.Draw(shown, shown.Bounds(), image.NewUniform(color.White), image.Point{}, draw.Src)
 	draw.CatmullRom.Scale(shown, shown.Bounds(), full, size, draw.Over, nil)
-
-	written, err := os.CreateTemp(filepath.Dir(smaller), filepath.Base(smaller)+".*")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(written.Name())
-	if err := jpeg.Encode(written, shown, &jpeg.Options{Quality: phonePictureQuality}); err != nil {
-		written.Close()
-		return err
-	}
-	if err := written.Close(); err != nil {
-		return err
-	}
-	return os.Rename(written.Name(), smaller)
+	return jpeg.Encode(smaller, shown, &jpeg.Options{Quality: phonePictureQuality})
 }

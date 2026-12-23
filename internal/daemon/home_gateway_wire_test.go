@@ -30,6 +30,7 @@ type testPhone struct {
 	fromHome         chan []byte
 	couriers         chan protocol.CourierFrame
 	chatPages        chan protocol.ChatRowsFrame
+	fileChunks       chan protocol.FileChunkFrame
 	homeOnline       atomic.Bool
 	presence         chan struct{}
 	closed           chan struct{}
@@ -82,7 +83,7 @@ func (p *testPhone) back() *testPhone {
 }
 
 func listeningPhone(t *testing.T, phone *testworld.Phone, qr testworld.PhoneQR, socket *testworld.PhoneSocket) *testPhone {
-	p := &testPhone{t: t, phone: phone, qr: qr, socket: socket, fromHome: make(chan []byte, 64), couriers: make(chan protocol.CourierFrame, 64), chatPages: make(chan protocol.ChatRowsFrame, 64), presence: make(chan struct{}, 1), closed: make(chan struct{}), left: make(chan struct{}), asks: map[string]homegateway.HomeGatewayAsk{}, seeds: map[string]homegateway.HomeGatewaySeed{}}
+	p := &testPhone{t: t, phone: phone, qr: qr, socket: socket, fromHome: make(chan []byte, 64), couriers: make(chan protocol.CourierFrame, 64), chatPages: make(chan protocol.ChatRowsFrame, 64), fileChunks: make(chan protocol.FileChunkFrame, 64), presence: make(chan struct{}, 1), closed: make(chan struct{}), left: make(chan struct{}), asks: map[string]homegateway.HomeGatewayAsk{}, seeds: map[string]homegateway.HomeGatewaySeed{}}
 	p.homeOnline.Store(true)
 	go p.listen()
 	t.Cleanup(func() {
@@ -129,6 +130,9 @@ func (p *testPhone) keep(message []byte) bool {
 	case protocol.BinaryFrameTypeChatRows:
 		frame, err := protocol.DecodeChatRowsFrame(message)
 		return err == nil && offer(p.chatPages, frame, p.left)
+	case protocol.BinaryFrameTypeFileChunk:
+		frame, err := protocol.DecodeFileChunkFrame(message)
+		return err == nil && offer(p.fileChunks, frame, p.left)
 	}
 	return offer(p.fromHome, message, p.left)
 }

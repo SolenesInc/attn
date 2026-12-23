@@ -279,14 +279,16 @@ func TestAPhoneShowsAChatsPicturesAndSendsTheOnesItsStopGaveBackOnceWhenTheirRep
 	}
 }
 
-func TestAPhoneGetsASmallerCopyOfALargePictureWhichLeavesWithItsChat(t *testing.T) {
-	flat := func(width, height int) []byte {
-		var encoded bytes.Buffer
-		if err := png.Encode(&encoded, image.NewPaletted(image.Rect(0, 0, width, height), palette.Plan9)); err != nil {
-			t.Fatal(err)
-		}
-		return encoded.Bytes()
+func flatPNG(t *testing.T, width, height int) []byte {
+	t.Helper()
+	var encoded bytes.Buffer
+	if err := png.Encode(&encoded, image.NewPaletted(image.Rect(0, 0, width, height), palette.Plan9)); err != nil {
+		t.Fatal(err)
 	}
+	return encoded.Bytes()
+}
+
+func TestAPhoneGetsASmallerCopyOfALargePictureWhichLeavesWithItsChat(t *testing.T) {
 	fake := acpChatFake(fakeagent.Codex)
 	w := newWorld(t, fake.harness)
 	copying := w.PauseEvery(pausepoint.ChatPictureCopying)
@@ -303,7 +305,7 @@ func TestAPhoneGetsASmallerCopyOfALargePictureWhichLeavesWithItsChat(t *testing.
 		height  int
 	}{
 		{"many bytes", testworld.NoisePNG(t, 1, 1200, 600), 1200, 600},
-		{"few bytes and many pixels", flat(3600, 1800), 3600, 1800},
+		{"few bytes and many pixels", flatPNG(t, 3600, 1800), 3600, 1800},
 	} {
 		id, err := pasteIntoChat(app, session, large.picture)
 		if err != nil {

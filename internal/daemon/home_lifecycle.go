@@ -134,6 +134,7 @@ type Home struct {
 	tileWaits           tileWaits
 
 	attachmentMu                sync.Mutex
+	phonePictureMu              sync.Mutex
 	askTerminalsUnsubscribe     func()
 	askTerminalsUnsettled       atomic.Bool
 	moveCheckTerminalsMu        sync.Mutex

@@ -3633,6 +3633,25 @@ type ChatInstallResultMessage struct {
 	Success bool `json:"success"`
 }
 
+type ChatLinkPathMessage struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Entry corresponds to the JSON schema field "entry".
+	Entry string `json:"entry"`
+
+	// SessionID corresponds to the JSON schema field "session_id".
+	SessionID SessionID `json:"session_id"`
+
+	// Target corresponds to the JSON schema field "target".
+	Target string `json:"target"`
+}
+
+type ChatLinkPathResult struct {
+	// Path corresponds to the JSON schema field "path".
+	Path string `json:"path"`
+}
+
 type ChatModelMessage struct {
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`

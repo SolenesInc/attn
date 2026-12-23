@@ -1713,6 +1713,169 @@
     ],
     "type": "object"
   },
+  "HomeGatewayFileChunk": {
+    "properties": {
+      "cmd": {
+        "const": "file_chunk",
+        "type": "string"
+      },
+      "file": {
+        "type": "string"
+      },
+      "length": {
+        "maximum": 2147483647,
+        "minimum": -2147483648,
+        "type": "integer"
+      },
+      "offset": {
+        "type": "integer"
+      },
+      "request_id": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "cmd",
+      "request_id",
+      "file",
+      "offset",
+      "length"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayFileClose": {
+    "properties": {
+      "cmd": {
+        "const": "file_close",
+        "type": "string"
+      },
+      "file": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "cmd",
+      "file"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayFileError": {
+    "properties": {
+      "event": {
+        "const": "file_error",
+        "type": "string"
+      },
+      "message": {
+        "type": "string"
+      },
+      "request_id": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "event",
+      "request_id",
+      "message"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayFileKind": {
+    "enum": [
+      "picture",
+      "video",
+      "pdf",
+      "markdown",
+      "text",
+      "other",
+      "unknown"
+    ],
+    "type": "string"
+  },
+  "HomeGatewayFileOpen": {
+    "properties": {
+      "cmd": {
+        "const": "file_open",
+        "type": "string"
+      },
+      "request_id": {
+        "type": "string"
+      },
+      "shown_by": {
+        "$ref": "HomeGatewayFileShownBy.json"
+      },
+      "target": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "cmd",
+      "request_id",
+      "shown_by",
+      "target"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayFileOpened": {
+    "properties": {
+      "bytes": {
+        "type": "integer"
+      },
+      "copy_made_at": {
+        "format": "date-time",
+        "type": "string"
+      },
+      "event": {
+        "const": "file_opened",
+        "type": "string"
+      },
+      "file": {
+        "type": "string"
+      },
+      "kind": {
+        "$ref": "HomeGatewayFileKind.json"
+      },
+      "media_type": {
+        "type": "string"
+      },
+      "name": {
+        "type": "string"
+      },
+      "request_id": {
+        "type": "string"
+      },
+      "version": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "event",
+      "request_id",
+      "file",
+      "name",
+      "kind",
+      "media_type",
+      "bytes",
+      "version"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayFileShownBy": {
+    "properties": {
+      "ask_id": {
+        "type": "string"
+      },
+      "entry_id": {
+        "type": "string"
+      },
+      "seed_id": {
+        "type": "string"
+      },
+      "session_id": {
+        "type": "string"
+      }
+    },
+    "type": "object"
+  },
   "HomeGatewayGarden": {
     "properties": {
       "event": {

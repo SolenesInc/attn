@@ -25,11 +25,12 @@ var recordOldPhone = flag.Int("record-old-phone", 0, "write testdata/old_phones/
 const oldPhonesDir = "testdata/old_phones"
 
 // A recording freezes what a phone of one Home Gateway api sends and the shape of what it reads back. Lines are
-// {"phone": message} or {"home": shape} or {"home_output": terminal}. A $name string is one of the conversation's ids.
+// {"phone": message} or {"home": shape} or {"home_output": terminal} or {"home_chunk": request}. A $name string is one of the conversation's ids.
 type oldPhoneLine struct {
 	Phone      json.RawMessage `json:"phone,omitempty"`
 	Home       json.RawMessage `json:"home,omitempty"`
 	HomeOutput string          `json:"home_output,omitempty"`
+	HomeChunk  string          `json:"home_chunk,omitempty"`
 }
 
 type oldPhoneStep struct {
@@ -38,7 +39,10 @@ type oldPhoneStep struct {
 	replies []string
 }
 
-const homeOutputReply = "output"
+const (
+	homeOutputReply = "output"
+	homeChunkReply  = "chunk"
+)
 
 // oldPhoneSteps feeds -record-old-phone only. A new api adds its commands here with since set to it.
 var oldPhoneSteps = []oldPhoneStep{
@@ -87,6 +91,10 @@ var oldPhoneSteps = []oldPhoneStep{
 	{18, `{"cmd":"artifact_open","artifact_id":"$artifact"}`, []string{"artifact_changed"}},
 	{18, `{"cmd":"artifact_close","artifact_id":"$artifact"}`, nil},
 	{19, `{"cmd":"artifact_comment","artifact_id":"$artifact","window":{"width":390,"height":760},"comments":[{"version":1,"text":"Two layouts","path":"body > p","box":{"x":8,"y":16,"width":374,"height":18},"words":"make the heading smaller"}],"request_id":"comment"}`, []string{"artifact_comment_result"}},
+	{36, `{"cmd":"file_open","shown_by":{"ask_id":"$ask"},"target":"missing.pdf","request_id":"file-missing"}`, []string{"file_error"}},
+	{36, `{"cmd":"file_open","shown_by":{"seed_id":"$seed"},"target":"run.txt","request_id":"file-open"}`, []string{"file_opened"}},
+	{36, `{"cmd":"file_chunk","file":"$file","offset":0,"length":6,"request_id":"file-chunk"}`, []string{homeChunkReply}},
+	{36, `{"cmd":"file_close","file":"$file"}`, nil},
 	{13, `{"cmd":"plant_seed_from_the_future","request_id":"future"}`, []string{"unserved"}},
 }
 
@@ -119,6 +127,11 @@ func startOldPhoneConversation(t *testing.T) *oldPhoneConversation {
 	planted, err := cli.SeedPlant(protocol.SessionID(session), "Ship the phone", "The phone reads the Garden.", "", "")
 	if err != nil {
 		t.Fatalf("seed: %v", err)
+	}
+	run := filepath.Join(t.TempDir(), "run.txt")
+	writeFileAt(t, run, []byte("it ran"))
+	if _, err := cli.SeedFileTransfer(protocol.SessionID(session), planted.ID, "copy", run, "", "", nil); err != nil {
+		t.Fatalf("seed file: %v", err)
 	}
 	published, err := artifactWorld{t: t, w: w}.publish(session, "board.html", "<!doctype html><p>Two layouts</p>", nil)
 	if err != nil {
@@ -173,6 +186,26 @@ func (c *oldPhoneConversation) await(what string, found func(frame []byte) strin
 		case <-guard.C:
 			c.t.Fatalf("a phone of this api waits for %s, and after fakeagent.HangGuard=%s: %s", what, fakeagent.HangGuard, closest)
 		}
+	}
+}
+
+func (c *oldPhoneConversation) awaitChunk() string {
+	c.t.Helper()
+	select {
+	case chunk := <-c.phone.fileChunks:
+		return chunk.RequestID
+	case <-time.After(fakeagent.HangGuard):
+		c.t.Fatalf("a phone of this api read no chunk of its file within fakeagent.HangGuard=%s", fakeagent.HangGuard)
+		return ""
+	}
+}
+
+func (c *oldPhoneConversation) keepsFile(opened []byte) {
+	var file struct {
+		File string `json:"file"`
+	}
+	if eventOf(opened) == "file_opened" && json.Unmarshal(opened, &file) == nil {
+		c.ids["$file"] = file.File
 	}
 }
 
@@ -279,7 +312,7 @@ func (c *oldPhoneConversation) awaitShape(line json.RawMessage) {
 		c.t.Fatalf("recording line %s: %v", line, err)
 	}
 	event, _ := want["event"].(string)
-	c.await(string(line), func(frame []byte) string {
+	read := c.await(string(line), func(frame []byte) string {
 		if eventOf(frame) != event {
 			return "another kind"
 		}
@@ -289,6 +322,7 @@ func (c *oldPhoneConversation) awaitShape(line json.RawMessage) {
 		}
 		return c.shapeMismatch(event, want, got)
 	})
+	c.keepsFile(read)
 }
 
 func readOldPhone(t *testing.T, path string) []oldPhoneLine {
@@ -367,6 +401,10 @@ func TestAPhoneOfEveryHomeGatewayAPIKeepsWorkingAgainstThisHome(t *testing.T) {
 					conversation.awaitShape(line.Home)
 				case line.HomeOutput != "":
 					conversation.awaitOutput(conversation.ids[line.HomeOutput])
+				case line.HomeChunk != "":
+					if answered := conversation.awaitChunk(); answered != line.HomeChunk {
+						t.Fatalf("a chunk answers %q, want %q", answered, line.HomeChunk)
+					}
 				}
 			}
 		})
@@ -449,6 +487,10 @@ func recordOldPhoneConversation(t *testing.T, api int) {
 				write(oldPhoneLine{HomeOutput: "$terminal"})
 				continue
 			}
+			if reply == homeChunkReply {
+				write(oldPhoneLine{HomeChunk: conversation.awaitChunk()})
+				continue
+			}
 			frame := conversation.await(reply, func(frame []byte) string {
 				if eventOf(frame) != reply {
 					return "another kind"
@@ -459,6 +501,7 @@ func recordOldPhoneConversation(t *testing.T, api int) {
 			if err := json.Unmarshal(frame, &value); err != nil {
 				t.Fatal(err)
 			}
+			conversation.keepsFile(frame)
 			shape, err := json.Marshal(frozenShape("", value, conversation.ids))
 			if err != nil {
 				t.Fatal(err)

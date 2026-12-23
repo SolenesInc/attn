@@ -37,6 +37,7 @@ func (d *Daemon) registerMonitorParts(parts map[string]machinePart) {
 	runs(parts, true, d.readMonitorStateTrace)
 	runs(parts, true, d.readMonitorTranscriptPage)
 	runs(parts, true, d.readMonitorLastAssistant)
+	runs(parts, true, d.readChatLinkPath)
 }
 
 func (d *Daemon) runMonitorCommand(_ context.Context, msg protocol.MonitorCommandMessage) (protocol.MonitorCommandResult, error) {

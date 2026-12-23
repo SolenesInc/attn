@@ -206,23 +206,17 @@ func (d *Daemon) openFileFor(scope context.Context, client *wsClient, profileID 
 	if !client.isTrustedAppClient() {
 		return protocol.OpenedFile{}, errors.New("opening a file requires the authenticated attn app client")
 	}
-	at, err := d.fileAddress(profileID, msg.Address)
+	open, err := d.openAddressed(scope, profileID, msg.Address, msg.ShownBy)
 	if err != nil {
 		return protocol.OpenedFile{}, err
 	}
-	addressed := d.addressedFiles()
-	by := files.Viewer{ProfileID: profileID}
-	file, err := addressed.Open(scope, by, at)
+	at, file := open.at, open.file
 	var copyMadeAt *string
-	if kept, held := d.keptCopy(profileID, msg.ShownBy, at, err); held {
-		at, copyMadeAt = files.Brought{Path: kept.Path}, protocol.Ptr(kept.Made.UTC().Format(time.RFC3339Nano))
-		file, err = openBrought(kept.Path)
-	}
-	if err != nil {
-		return protocol.OpenedFile{}, err
+	if open.kept != nil {
+		copyMadeAt = protocol.Ptr(open.kept.Made.UTC().Format(time.RFC3339Nano))
 	}
 	info := file.Info()
-	outpost, place := addressed.Place(at, file)
+	outpost, place := d.addressedFiles().Place(at, file)
 	opened := protocol.OpenedFile{
 		Ticket: d.fileTickets.Issue(scope, at, file), Name: info.Name, MediaType: info.MediaType, Bytes: int(info.Bytes), Version: info.Version, Text: info.Text, CopyMadeAt: copyMadeAt,
 	}
@@ -232,10 +226,37 @@ func (d *Daemon) openFileFor(scope context.Context, client *wsClient, profileID 
 	if info.LeadsTo != "" {
 		opened.LeadsTo = protocol.Ptr(info.LeadsTo)
 	}
-	if here := d.pathOn(scope, by, client.relayedFrom(), at, file); here != "" {
+	if here := d.pathOn(scope, files.Viewer{ProfileID: profileID}, client.relayedFrom(), at, file); here != "" {
 		opened.PathHere = protocol.Ptr(here)
 	}
 	return opened, nil
+}
+
+type openFile struct {
+	at   files.Address
+	file files.File
+	kept *files.Kept
+}
+
+func (d *Daemon) openAddressed(ctx context.Context, profileID string, address protocol.FileAddress, shownBy *protocol.FileOwner) (openFile, error) {
+	at, err := d.fileAddress(profileID, address)
+	if err != nil {
+		return openFile{}, err
+	}
+	file, err := d.addressedFiles().Open(ctx, files.Viewer{ProfileID: profileID}, at)
+	if err != nil {
+		return d.openKept(profileID, shownBy, at, err)
+	}
+	return openFile{at: at, file: file}, nil
+}
+
+func (d *Daemon) openKept(profileID string, shownBy *protocol.FileOwner, at files.Address, failed error) (openFile, error) {
+	kept, held := d.keptCopy(profileID, shownBy, at, failed)
+	if !held {
+		return openFile{}, failed
+	}
+	file, err := openBrought(kept.Path)
+	return openFile{at: files.Brought{Path: kept.Path}, file: file, kept: &kept}, err
 }
 
 func (d *Daemon) handleFileTicket(w http.ResponseWriter, r *http.Request) {

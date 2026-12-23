@@ -70,6 +70,7 @@ var placements = sync.OnceValue(func() map[string][]Placement {
 		"chat_approve":                   {Placement{LocatorSession, "session_id"}},
 		"chat_continue":                  {Placement{LocatorSession, "session_id"}},
 		"chat_install":                   {Placement{LocatorMachine, "host"}},
+		"chat_link_path":                 {Placement{LocatorSession, "session_id"}},
 		"chat_model":                     {Placement{LocatorSession, "session_id"}},
 		"chat_permission_mode":           {Placement{LocatorSession, "session_id"}},
 		"chat_place":                     {Placement{LocatorSession, "session_id"}},
@@ -778,6 +779,18 @@ func (m ChatInstallMessage) Placement() Placement {
 
 func (m ChatInstallMessage) Locate() string {
 	return string(m.Host)
+}
+
+func (ChatLinkPathMessage) CommandName() string {
+	return "chat_link_path"
+}
+
+func (m ChatLinkPathMessage) Placement() Placement {
+	return Placement{LocatorSession, "session_id"}
+}
+
+func (m ChatLinkPathMessage) Locate() string {
+	return string(m.SessionID)
 }
 
 func (ChatModelMessage) CommandName() string {

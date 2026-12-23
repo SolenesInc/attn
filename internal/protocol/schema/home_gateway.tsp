@@ -27,10 +27,12 @@ using TypeSpec.JsonSchema;
 // parts whose last one has not come when the connection ends are dropped.
 // Since api 35, submit_prompt says whether words wait for the running turn's end
 // and carries pictures of the chat, which the phone reads with chat_picture.
+// Since api 36, the phone opens a file that an ask or a chat links, or that a
+// seed keeps, with file_open, file_chunk and file_close.
 @jsonSchema
 namespace HomeGateway;
 
-const HOME_GATEWAY_API_VERSION = 35;
+const HOME_GATEWAY_API_VERSION = 36;
 
 // The home refuses a hello below it, with a message the phone shows.
 const HOME_GATEWAY_OLDEST_API_VERSION = 10;
@@ -820,6 +822,85 @@ model HomeGatewayChatPictureChunk {
 
 model HomeGatewayChatPictureError {
   event: "chat_picture_error";
+  request_id: string;
+  message: string;
+}
+
+// Where the phone shows the link it follows: an ask, one message of a chat's
+// agent, or a seed. Exactly one of ask_id, session_id and seed_id is set.
+// entry_id goes with session_id: the message's id in the chat's rows.
+model HomeGatewayFileShownBy {
+  ask_id?: string;
+  session_id?: string;
+  entry_id?: string;
+  seed_id?: string;
+}
+
+// Since api 36: opens the file behind a link. The phone names the link and never
+// a path: target is the link's target decoded once, as the markdown means it.
+// The home looks for that link in what the agent wrote there and works out the
+// path itself. In a seed, target is the name of one of the seed's own files,
+// linked or not.
+// The home answers with file_opened, or file_error with a sentence for the
+// person.
+model HomeGatewayFileOpen {
+  cmd: "file_open";
+  request_id: string;
+  shown_by: HomeGatewayFileShownBy;
+  target: string;
+}
+
+// How a phone can show a file. text also holds what a browser would run, such
+// as HTML and SVG: a phone shows its source. other opens in no viewer of attn.
+enum HomeGatewayFileKind {
+  picture,
+  video,
+  pdf,
+  markdown,
+  text,
+  other,
+  kind_unknown: "unknown",
+}
+
+// file names the opened file on this connection only, until file_close. bytes
+// and version are of what file_chunk sends: for a large picture that is a
+// smaller copy. A phone that lost its connection opens the link again, and may
+// go on from where it was when version is the same. copy_made_at is set when
+// this is the home's copy of the file, which is gone or whose machine cannot be
+// reached.
+model HomeGatewayFileOpened {
+  event: "file_opened";
+  request_id: string;
+  file: string;
+  name: string;
+  kind: HomeGatewayFileKind;
+  media_type: string;
+  bytes: safeint;
+  version: string;
+  copy_made_at?: utcDateTime;
+}
+
+// Reads length bytes of an opened file from offset: at least 1, and no more than
+// one frame carries. The home answers with binary frame 0x06:
+// [0x06][id length][request_id][the bytes], or with file_error when the file
+// changed since it was opened. A phone may have several reads on their way.
+model HomeGatewayFileChunk {
+  cmd: "file_chunk";
+  // 1 to 255 bytes.
+  request_id: string;
+  file: string;
+  offset: safeint;
+  length: int32;
+}
+
+// The phone has read the file or no longer wants it.
+model HomeGatewayFileClose {
+  cmd: "file_close";
+  file: string;
+}
+
+model HomeGatewayFileError {
+  event: "file_error";
   request_id: string;
   message: string;
 }

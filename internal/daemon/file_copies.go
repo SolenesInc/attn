@@ -72,14 +72,26 @@ func (d *Daemon) keepMissingAskFiles(ctx context.Context, host string) {
 	}
 }
 
-func filesLinkedBy(stored store.Ask) []linkedFile {
+func askReferences(stored store.Ask) []protocol.AskReference {
 	references := slices.Clone(stored.References)
 	for _, amendment := range stored.Amendments {
 		references = append(references, amendment.References...)
 	}
+	return references
+}
+
+func linkedFileOf(reference protocol.AskReference) linkedFile {
+	return linkedFile{host: protocol.Deref(reference.Host), path: files.WithoutLine(reference.Path)}
+}
+
+func (l linkedFile) address() protocol.FileAddress {
+	return protocol.FileAddress{Path: &protocol.PathAddress{Host: protocol.Ptr(l.host), Path: l.path}}
+}
+
+func filesLinkedBy(stored store.Ask) []linkedFile {
 	var linked []linkedFile
-	for _, reference := range references {
-		file := linkedFile{host: protocol.Deref(reference.Host), path: files.WithoutLine(reference.Path)}
+	for _, reference := range askReferences(stored) {
+		file := linkedFileOf(reference)
 		if reference.Kind == protocol.AskReferenceKindFile && !slices.Contains(linked, file) {
 			linked = append(linked, file)
 		}
@@ -101,8 +113,7 @@ func (d *Daemon) keepCopies(ctx context.Context, profileID, owner string, linked
 }
 
 func (d *Daemon) keepCopy(ctx context.Context, profileID, owner string, linked linkedFile) error {
-	address := protocol.FileAddress{Path: &protocol.PathAddress{Host: protocol.Ptr(linked.host), Path: linked.path}}
-	at, err := d.fileAddress(profileID, address)
+	at, err := d.fileAddress(profileID, linked.address())
 	if err != nil {
 		return err
 	}

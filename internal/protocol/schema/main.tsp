@@ -7124,6 +7124,19 @@ model FilesLinkedMessage {
   paths: string[];
 }
 
+// The home asks the machine that runs a chat for the path behind a link that a
+// phone follows. It is refused unless entry is a message of the chat's agent
+// that links target.
+@extension("x-on", #{ session: "session_id" })
+model ChatLinkPathMessage {
+  cmd: "chat_link_path";
+  session_id: SessionID;
+  entry: string;
+  target: string;
+}
+
+model ChatLinkPathResult { path: string; }
+
 model OpenedFile {
   ticket: string;
   name: string;
