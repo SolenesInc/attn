@@ -7,22 +7,22 @@ use attn_protocol::{
     AppPerformanceResultMessage, AskReadMessage, AsksUpdatedMessage, AttachResultMessage,
     AuthorsUpdatedMessage, AutomationStatesMessage, AutomationVersionsMessage,
     AutomationsChangedMessage, BotVersionsMessage, BotsUpdatedMessage, ClientHelloMessage,
-    CommandErrorMessage, CourierEndedEvent, CrewUpdatedMessage, FsChangedMessage,
-    GardenBedsUpdatedMessage, GardenSeedsChangedMessage, GardenSeedsUpdatedMessage,
-    GetScreenSnapshotResultMessage, GitHubHostsUpdatedMessage, GitOperationStartedMessage,
-    HarnessCatalogMessage, HarnessModelsChangedMessage, HomePathsResult, HomePathsResultMessage,
-    HomeUnreachableMessage, InitialStateMessage, InstallCodexUpdateResultMessage,
-    KittyImageResultMessage, KittyPlacementsMessage, ModuleDataChangedEvent, ModuleFolderEvent,
-    ModuleProgramsEvent, ModuleRemovedEvent, ModuleSourceEvent, ModuleSourcesEvent,
-    NotificationListResultMessage, NotificationsUpdatedMessage, OutpostsUpdatedMessage,
-    PROTOCOL_VERSION, PRsUpdatedMessage, PluginsUpdatedMessage, ProfileArrangementChangedMessage,
-    ProfilesChangedMessage, PtyDesyncMessage, PtyResizedMessage, QuickCaptureReadMessage,
-    QuickCaptureUnreadMessage, RateLimitedMessage, ReposUpdatedMessage, RuntimeRespawnedMessage,
-    SessionClosedMessage, SessionExitedMessage, SessionMessagesChangedMessage,
-    SessionRegisteredMessage, SessionUnregisteredMessage, SessionsUpdatedMessage,
-    SettingsUpdatedMessage, SharedCodexChangedMessage, TerminalBindingsUpdatedMessage,
-    UpdateChangedMessage, VentsUpdatedMessage, WorktreeStateChangedEvent, WorktreeSweptEvent,
-    go_values,
+    CommandErrorMessage, CourierEndedEvent, CrewUpdatedMessage, DraftUpdatedMessage,
+    DraftsUpdatedMessage, FsChangedMessage, GardenBedsUpdatedMessage, GardenSeedsChangedMessage,
+    GardenSeedsUpdatedMessage, GetScreenSnapshotResultMessage, GitHubHostsUpdatedMessage,
+    GitOperationStartedMessage, HarnessCatalogMessage, HarnessModelsChangedMessage,
+    HomePathsResult, HomePathsResultMessage, HomeUnreachableMessage, InitialStateMessage,
+    InstallCodexUpdateResultMessage, KittyImageResultMessage, KittyPlacementsMessage,
+    ModuleDataChangedEvent, ModuleFolderEvent, ModuleProgramsEvent, ModuleRemovedEvent,
+    ModuleSourceEvent, ModuleSourcesEvent, NotificationListResultMessage,
+    NotificationsUpdatedMessage, OutpostsUpdatedMessage, PROTOCOL_VERSION, PRsUpdatedMessage,
+    PluginsUpdatedMessage, ProfileArrangementChangedMessage, ProfilesChangedMessage,
+    PtyDesyncMessage, PtyResizedMessage, QuickCaptureReadMessage, QuickCaptureUnreadMessage,
+    RateLimitedMessage, ReposUpdatedMessage, RuntimeRespawnedMessage, SessionClosedMessage,
+    SessionExitedMessage, SessionMessagesChangedMessage, SessionRegisteredMessage,
+    SessionUnregisteredMessage, SessionsUpdatedMessage, SettingsUpdatedMessage,
+    SharedCodexChangedMessage, TerminalBindingsUpdatedMessage, UpdateChangedMessage,
+    VentsUpdatedMessage, WorktreeStateChangedEvent, WorktreeSweptEvent, go_values,
 };
 use futures_util::{SinkExt, StreamExt};
 use serde::{Deserialize, Serialize};
@@ -1201,6 +1201,16 @@ impl Task {
             "asks_updated" => {
                 let message: AsksUpdatedMessage = parse(&header.event, text)?;
                 self.store.set_asks(&message.profile_id, message.asks);
+                None
+            }
+            "draft_updated" => {
+                let message: DraftUpdatedMessage = parse(&header.event, text)?;
+                self.store.set_draft(&message.profile_id, message.draft);
+                None
+            }
+            "drafts_updated" => {
+                let message: DraftsUpdatedMessage = parse(&header.event, text)?;
+                self.store.set_drafts(&message.profile_id, message.drafts);
                 None
             }
             "profiles_changed" => {

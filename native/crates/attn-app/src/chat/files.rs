@@ -18,9 +18,11 @@ use crate::shell::Holder;
 pub(super) struct Attached {
     pub(super) id: String,
     pub(super) name: String,
-    size: Option<u64>,
+    pub(super) size: Option<u64>,
     pub(super) percent: u64,
     pub(super) path: Option<String>,
+    /// Where the file is on this machine, when this window brings it.
+    pub(super) source: Option<PathBuf>,
 }
 
 /// A file that a message names by its place in the cache of its agent's machine, as attn writes it.
@@ -83,30 +85,32 @@ impl Attached {
             size: None,
             percent: 100,
             path: Some(file.path.clone()),
+            source: None,
         }
     }
 }
 
-pub(super) fn add(state: &mut State, session: &str, paths: &[PathBuf], tx: &mut Tx) {
+pub(super) fn add(state: &mut State, session: &str, paths: &[PathBuf]) {
     for path in paths {
-        attach(state, session, path, tx);
+        let file = Attached {
+            id: uuid::Uuid::new_v4().to_string(),
+            name: file_name(path),
+            size: path.metadata().ok().map(|meta| meta.len()),
+            percent: 0,
+            path: None,
+            source: Some(path.to_owned()),
+        };
+        talk::attach_file(state, session, file);
     }
 }
 
-fn attach(state: &mut State, session: &str, path: &Path, tx: &mut Tx) {
-    let file = Attached {
-        id: uuid::Uuid::new_v4().to_string(),
-        name: file_name(path),
-        size: path.metadata().ok().map(|meta| meta.len()),
-        percent: 0,
-        path: None,
-    };
+/// Brings a file the composer holds to its agent's machine.
+pub(super) fn bring(state: &mut State, session: &str, (id, path): (&str, &Path), tx: &mut Tx) {
     let host = (state.facts.sessions.iter())
         .find(|s| s.id == session)
         .and_then(|s| s.host.clone());
-    let (heard_in, heard) = (session.to_owned(), file.id.clone());
-    let (brought_to, brought) = (session.to_owned(), file.id.clone());
-    talk::attach_file(state, session, file);
+    let (heard_in, heard) = (session.to_owned(), id.to_owned());
+    let (brought_to, brought) = (session.to_owned(), id.to_owned());
     crate::files::bring_from_here(
         state,
         path,
@@ -161,7 +165,7 @@ pub(super) fn drop_zone(body: El, (tile, session): (Holder, &str), over: bool, t
         .on_drop_files(move |state: &mut State, paths: &[PathBuf], tx: &mut Tx| {
             state.window.desk.chats.dragged_over = None;
             crate::desktop::activate_pressed(state, &tile.desktop, &tile.pane, tx);
-            add(state, &dropped, paths, tx);
+            add(state, &dropped, paths);
             talk::focus_composer(state, &dropped, tx);
             state.tick(tx);
         })

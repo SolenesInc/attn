@@ -100,7 +100,15 @@ pub(super) fn start_with(
     session: Session,
     shape: impl FnOnce(InitialStateMessage) -> InitialStateMessage,
 ) -> World {
-    let daemon = daemon.state(shape(InitialStateMessage {
+    World::start_sized(with_chat(daemon, session, shape), (1400.0, 900.0))
+}
+
+pub(super) fn with_chat(
+    daemon: Daemon,
+    session: Session,
+    shape: impl FnOnce(InitialStateMessage) -> InitialStateMessage,
+) -> Daemon {
+    daemon.state(shape(InitialStateMessage {
         selected_profile_id: Some("work".into()),
         profiles: Some(vec![Profile {
             id: "work".into(),
@@ -111,12 +119,17 @@ pub(super) fn start_with(
         sessions: Some(vec![session]),
         desktops: Some(vec![desktop(pane("c"), 1)]),
         ..InitialStateMessage::new()
-    }));
-    World::start_sized(daemon, (1400.0, 900.0))
+    }))
 }
 
 pub(super) fn emit(world: &mut World, n: i64, fresh: bool, load: Value) {
     world.daemon.deliver(COURIER, n, fresh, &load);
+    world.settle();
+}
+
+/// Lets the pause after the last edit pass, so the composer has nothing left to save.
+pub(super) fn draft_saves(world: &mut World) {
+    world.advance(Duration::from_millis(400));
     world.settle();
 }
 
@@ -2034,6 +2047,7 @@ fn smart_stash_saves_pops_opens_menu_and_shares_across_chat_tiles() {
         .value
         .unwrap_or_default();
     assert_eq!(other_text, "second draft");
+    draft_saves(&mut world);
     assert!(world.runtime_is_at_rest());
 }
 
@@ -3030,6 +3044,7 @@ fn a_click_and_the_arrows_move_the_caret_shown_in_a_draft_of_several_lines() {
         Some([(0, 0), (1, 0)]),
         "a selection made with the keyboard shows"
     );
+    draft_saves(&mut world);
     assert!(world.runtime_is_at_rest());
 }
 

@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, RwLock};
+use std::sync::{Arc, Mutex, OnceLock, RwLock};
 
 use attn_client::{Commands, Facts, Reply, TileKey};
 use rune::OwnedIcon;
@@ -134,6 +134,7 @@ pub struct AppStore {
     audio_focus: Arc<Mutex<AudioFocus>>,
     instance: Mutex<String>,
     debug_dir: Mutex<Option<PathBuf>>,
+    draft_copies: OnceLock<PathBuf>,
     frame_cost: Mutex<crate::scripts::FrameCost>,
     pub(crate) artifacts: Mutex<SharedArtifacts>,
     pub(crate) browser: Mutex<crate::browser::SharedBrowser>,
@@ -272,6 +273,26 @@ impl AppStore {
             true
         }));
         true
+    }
+
+    /// Runs `update` in the window that `target`, a desktop and one of its leaves, popped out to.
+    /// Hands it back while no window has it.
+    pub(crate) fn to_pop_out(
+        &self,
+        target: &(String, String),
+        update: Update,
+    ) -> Result<(), Update> {
+        let hub = self.hub.lock().unwrap();
+        let entry = (hub.windows.values()).find(|entry| entry.assigned.as_ref() == Some(target));
+        let Some(deliver) = entry.map(|entry| entry.deliver.clone()) else {
+            return Err(update);
+        };
+        drop(hub);
+        deliver(Box::new(move |state, tx| {
+            update(state, tx);
+            true
+        }));
+        Ok(())
     }
 
     pub(crate) fn wake_main_for(&self, update: UpdateIf) {
@@ -437,6 +458,14 @@ impl AppStore {
 
     pub(crate) fn instance(&self) -> String {
         self.instance.lock().unwrap().clone()
+    }
+
+    pub(crate) fn set_draft_copies(&self, dir: PathBuf) {
+        self.draft_copies.get_or_init(|| dir);
+    }
+
+    pub(crate) fn draft_copies(&self) -> Option<&Path> {
+        self.draft_copies.get().map(PathBuf::as_path)
     }
 
     pub(crate) fn set_debug_dir(&self, dir: PathBuf) {

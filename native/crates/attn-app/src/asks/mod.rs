@@ -142,7 +142,7 @@ pub(crate) struct Draft {
     pub files: Vec<attach::File>,
     pub sends_after_upload: Option<ToChief>,
     taken: bool,
-    saving: saving::DraftSync,
+    saving: crate::draft_sync::DraftSync,
     answer_submission: Option<AnswerSubmission>,
 }
 

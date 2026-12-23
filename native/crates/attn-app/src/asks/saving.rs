@@ -7,57 +7,7 @@ use serde_json::Value;
 
 use super::{Answer, Draft, Stop, attach};
 use crate::State;
-use crate::sync_queue::{PendingMutations, RefusalOutcome};
-
-/// How long editing pauses before the draft is saved: an annotation note's pause, measured to
-/// clear an ordinary gap between keystrokes, 100 to 250 ms.
-const PAUSE: f64 = 0.4;
-
-pub(super) struct DraftSync {
-    queue: PendingMutations<Value>,
-    next_generation: i64,
-    confirmed_form: Value,
-    last_seen_form: Value,
-    debounce_at: Option<f64>,
-}
-
-impl Default for DraftSync {
-    fn default() -> Self {
-        Self::restored(0, Value::Null)
-    }
-}
-
-impl DraftSync {
-    fn restored(generation: i64, form: Value) -> Self {
-        Self {
-            queue: PendingMutations::new_latest_value(generation, 1),
-            next_generation: generation,
-            confirmed_form: form.clone(),
-            last_seen_form: form,
-            debounce_at: None,
-        }
-    }
-
-    fn can_adopt_remote(&self, remote_generation: i64, current_form: &Value) -> bool {
-        remote_generation > self.queue.confirmed_rev()
-            && self.queue.is_synced()
-            && *current_form == self.confirmed_form
-    }
-
-    fn set_synced(&mut self, generation: i64, form: Value) {
-        self.queue.set_confirmed_rev(generation);
-        self.queue.clear_error();
-        self.next_generation = self.next_generation.max(generation);
-        self.confirmed_form = form.clone();
-        self.last_seen_form = form;
-        self.debounce_at = None;
-    }
-
-    fn on_disconnected(&mut self) {
-        self.queue.on_disconnected();
-        self.queue.resume();
-    }
-}
+use crate::draft_sync::{DraftSync, Due, PAUSE, Saved};
 
 pub(super) fn restore(state: &mut State) {
     for ask in state.facts.asks.iter().filter(|a| a.reply.is_none()) {
@@ -134,38 +84,18 @@ pub(crate) fn poll(state: &mut State, now: f64, tx: &mut Tx) {
         }
         return;
     }
-    let mut due = Vec::new();
+    let mut ready = Vec::new();
     let mut wake = f64::INFINITY;
     for (id, draft) in &mut state.window.asks.drafts {
         let form = draft.form();
-        if form != draft.saving.last_seen_form {
-            draft.saving.last_seen_form = form.clone();
-            if form == draft.saving.confirmed_form && draft.saving.queue.is_synced() {
-                draft.saving.debounce_at = None;
-            } else {
-                draft.saving.queue.replace_queued(form);
-                draft.saving.debounce_at = Some(now + PAUSE);
-            }
-        }
-        if !draft.saving.queue.has_ready_to_send() {
-            draft.saving.debounce_at = None;
-            continue;
-        }
-        match draft.saving.debounce_at {
-            Some(at) if now >= at => {
-                draft.saving.debounce_at = None;
-                due.push(id.clone());
-            }
-            Some(at) => {
-                wake = wake.min(at);
-            }
-            None => {
-                draft.saving.debounce_at = Some(now + PAUSE);
-                wake = wake.min(now + PAUSE);
-            }
+        draft.saving.note(form, now, PAUSE);
+        match draft.saving.due(now) {
+            Due::Now => ready.push(id.clone()),
+            Due::At(at) => wake = wake.min(at),
+            Due::Nothing => {}
         }
     }
-    for id in due {
+    for id in ready {
         save(state, &id, tx);
     }
     if wake.is_finite() {
@@ -174,35 +104,18 @@ pub(crate) fn poll(state: &mut State, now: f64, tx: &mut Tx) {
 }
 
 fn save(state: &mut State, id: &str, tx: &mut Tx) {
-    let Some((op_id, sent_form, generation, message)) = ({
-        let Some(draft) = state.window.asks.drafts.get_mut(id) else {
-            return;
-        };
-        let current = draft.form();
-        if current != draft.saving.last_seen_form {
-            draft.saving.last_seen_form = current.clone();
-            draft.saving.queue.replace_queued(current);
-        }
-        let Some(flight) = draft.saving.queue.begin_send() else {
-            return;
-        };
-        let op_id = flight.id.clone();
-        let sent_form = flight.op.clone();
-        draft.saving.next_generation = draft
-            .saving
-            .next_generation
-            .max(draft.saving.queue.confirmed_rev())
-            + 1;
-        let generation = draft.saving.next_generation;
-        draft.saving.debounce_at = None;
-        let message = AskDraftSaveMessage {
-            ask_id: id.to_owned(),
-            draft: draft.kept_with_generation(generation),
-            ..AskDraftSaveMessage::new()
-        };
-        Some((op_id, sent_form, generation, message))
-    }) else {
+    let Some(draft) = state.window.asks.drafts.get_mut(id) else {
         return;
+    };
+    let current = draft.form();
+    let Some(sending) = draft.saving.begin(current) else {
+        return;
+    };
+    let generation = sending.generation;
+    let message = AskDraftSaveMessage {
+        ask_id: id.to_owned(),
+        draft: draft.kept_with_generation(generation),
+        ..AskDraftSaveMessage::new()
     };
     let id = id.to_owned();
     state.ask(
@@ -211,55 +124,31 @@ fn save(state: &mut State, id: &str, tx: &mut Tx) {
             ..message
         },
         move |state, answer, tx| {
-            let result = answer.parse::<AskDraftSaveResultMessage>();
+            let saved = match answer.parse::<AskDraftSaveResultMessage>() {
+                None => Saved::Lost,
+                Some(r) if r.stale == Some(true) && r.generation >= generation => {
+                    Saved::Stale(r.generation)
+                }
+                Some(r) if r.success => Saved::Done(r.generation),
+                Some(r) if is_open(state, &id) => {
+                    Saved::Refused(r.error.unwrap_or_else(|| "the daemon refused it".into()))
+                }
+                Some(_) => Saved::OwnerGone,
+            };
             let Some(draft) = state.window.asks.drafts.get_mut(&id) else {
                 return;
             };
-            let mut flush_next = false;
-            match result {
-                None => {
-                    draft.saving.queue.on_transport_lost(&op_id);
-                }
-                Some(r) if r.stale == Some(true) && r.generation >= generation => {
-                    draft.saving.queue.set_confirmed_rev(r.generation);
-                    draft.saving.next_generation = draft.saving.next_generation.max(r.generation);
-                    draft.saving.queue.on_transport_lost(&op_id);
-                    flush_next = true;
-                }
-                Some(r) if !r.success => {
-                    let open = state
-                        .facts
-                        .asks
-                        .iter()
-                        .any(|a| a.id == id && a.reply.is_none());
-                    let err = r.error.unwrap_or_else(|| "the daemon refused it".into());
-                    if open {
-                        let outcome = draft.saving.queue.on_refused(Some(&op_id), err);
-                        flush_next = outcome == Some(RefusalOutcome::Retry)
-                            && draft.saving.debounce_at.is_none();
-                    } else {
-                        draft.saving.queue.ack(&op_id, generation);
-                    }
-                }
-                Some(r) => {
-                    if draft
-                        .saving
-                        .queue
-                        .ack(&op_id, generation.max(r.generation))
-                        .is_some()
-                    {
-                        draft.saving.confirmed_form = sent_form;
-                    }
-                    flush_next = draft.saving.queue.has_ready_to_send()
-                        && draft.saving.debounce_at.is_none();
-                }
-            }
-            if flush_next && state.facts.connection == Connection::Connected {
+            let next = draft.saving.answered(sending, saved);
+            if next && state.facts.connection == Connection::Connected {
                 save(state, &id, tx);
             }
         },
         tx,
     );
+}
+
+fn is_open(state: &State, id: &str) -> bool {
+    (state.facts.asks.iter()).any(|ask| ask.id == id && ask.reply.is_none())
 }
 
 fn adopt_text(edit: &mut TextEdit, text: &str) {
@@ -308,7 +197,7 @@ impl Draft {
     }
 
     pub(super) fn refusal(&self) -> Option<&str> {
-        self.saving.queue.last_error()
+        self.saving.last_error()
     }
 
     pub(super) fn kept_with_generation(&self, generation: i64) -> AskDraft {

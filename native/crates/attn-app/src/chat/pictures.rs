@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -13,10 +14,11 @@ use serde_json::Value;
 use super::composer_md::{self, picture_label};
 use super::talk::{self, Attached, Held};
 use crate::State;
-use crate::asks::attach::{Chunked, TILE, Uploaded, discard_upload, read_png, upload};
+use crate::asks::attach::{Chunked, TILE, Uploaded, discard_upload, read_chunk, upload};
 use crate::files::brought_name;
 use crate::markdown::images::{self, CHAT_PICTURE_WIDTH, Pictures};
 use crate::markdown::links::{Target, resolve};
+use crate::requests::Failure;
 
 const SAID_HEIGHT: f32 = 210.0;
 const SAID_LEAST: f32 = 24.0;
@@ -50,8 +52,8 @@ pub(super) fn add(state: &mut State, session: &str, image: &ClipboardImage, tx: 
     }
     let (width, height) = image.size();
     let held = hold(state, session, png, (width.into(), height.into()));
-    talk::attach(state, session, held.clone());
-    send_up(state, session, &held, tx);
+    talk::uploading(state, session, &held.picture.id);
+    talk::attach(state, session, held);
 }
 
 /// A new picture of the chat, drawn from `png`.
@@ -75,13 +77,13 @@ pub(super) fn hold(
     }
 }
 
-/// Uploads a picture its chat's composer holds, so a message can name it.
-pub(super) fn send_up(state: &mut State, session: &str, held: &Held, tx: &mut Tx) {
-    let Some(png) = held.png.clone() else {
-        return;
-    };
-    let id = held.picture.id.clone();
-    talk::uploading(state, session, &id);
+/// Uploads a picture its chat's composer holds, from `path`, so a message can name it.
+pub(super) fn send_up(
+    state: &mut State,
+    session: &str,
+    (id, path): (String, PathBuf),
+    tx: &mut Tx,
+) {
     let (wanting, wanted) = (session.to_owned(), id.clone());
     let (sender, sent) = (session.to_owned(), id.clone());
     let file = Chunked {
@@ -91,13 +93,21 @@ pub(super) fn send_up(state: &mut State, session: &str, held: &Held, tx: &mut Tx
         },
         id,
         name: "Pasted screenshot.png".into(),
-        size: png.len() as u64,
+        size: path.metadata().map_or(0, |meta| meta.len()),
         wanted: Box::new(move |state| talk::uploads(state, &wanting, &wanted)),
-        read: read_png(png),
-        ended: Box::new(move |state, how, tx| match how {
-            Uploaded::Done => talk::uploaded(state, &sender, &sent, None, tx),
-            Uploaded::Failed(why) => talk::uploaded(state, &sender, &sent, Some(why), tx),
-            Uploaded::Unwanted => discard_upload(state, &sent, tx),
+        read: Box::new(move |_, offset| read_chunk(&path, offset)),
+        ended: Box::new(move |state, how, tx| {
+            if !talk::transfer_ended(state, &sender, &sent) {
+                return;
+            }
+            match how {
+                Uploaded::Done => talk::uploaded(state, &sender, &sent, None, tx),
+                Uploaded::Failed(Failure::Lost(_)) => {}
+                Uploaded::Failed(Failure::Refused(why)) => {
+                    talk::uploaded(state, &sender, &sent, Some(why), tx)
+                }
+                Uploaded::Unwanted => discard_upload(state, &sent, tx),
+            }
         }),
     };
     upload(state, Rc::new(file), 0, tx);

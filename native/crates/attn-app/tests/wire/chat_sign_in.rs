@@ -18,7 +18,9 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use std::sync::atomic::Ordering;
 
-use super::chat_tile::{change, chat_session, emit, idle, press, rows, start_as, timeline};
+use super::chat_tile::{
+    change, chat_session, draft_saves, emit, idle, press, rows, start_as, timeline,
+};
 use crate::wire::terminal::output_frame_to;
 use crate::wire::terminal_blocks::ran;
 
@@ -280,6 +282,7 @@ fn send_on_a_signed_out_chat_opens_its_setup_and_keeps_the_words() {
         said(&world).as_deref(),
         Some("Not signed in on this machine")
     );
+    draft_saves(&mut world);
     assert!(
         world.runtime_is_at_rest(),
         "the setup draws nothing while it waits"
@@ -787,6 +790,7 @@ fn a_provider_not_installed_downloads_in_the_setup_then_signs_in_and_lands_on_it
         said(&world).as_deref(),
         Some("Downloading to this machine…")
     );
+    draft_saves(&mut world);
     assert!(
         world.runtime_is_at_rest(),
         "nothing repaints while it downloads"

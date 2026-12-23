@@ -13,8 +13,8 @@ use rune::{ClipboardContent, ClipboardImage, Key};
 use serde_json::{Value, json};
 
 use super::chat_tile::{
-    OTHER_SESSION, SESSION, change, chat_session, emit, idle, press, press_chord, rows, says,
-    start_as, start_with, talked, timeline, two_chats,
+    OTHER_SESSION, SESSION, change, chat_session, draft_saves, emit, idle, press, press_chord,
+    rows, says, start_as, start_with, talked, timeline, two_chats,
 };
 
 const COMPOSER: &str = "tile.c.chat.composer";
@@ -61,7 +61,7 @@ fn chat_on(daemon: Daemon) -> World {
     world
 }
 
-fn paste(world: &mut World, png: &[u8]) -> String {
+pub(super) fn paste(world: &mut World, png: &[u8]) -> String {
     let before = attached(world);
     let image = ClipboardImage::from_png(png.to_vec()).expect("a test picture is a PNG");
     world.gesture(|app| {
@@ -75,7 +75,7 @@ fn paste(world: &mut World, png: &[u8]) -> String {
         .expect("the pasted picture shows above the composer")
 }
 
-fn attached(world: &World) -> Vec<String> {
+pub(super) fn attached(world: &World) -> Vec<String> {
     let screen = world.screen();
     if !screen.find(Target::key(TRAY)).is_some() {
         return Vec::new();
@@ -98,7 +98,7 @@ fn draws(world: &World, id: &str) -> bool {
         .any(|node| node.role == "image")
 }
 
-fn sends(world: &World) -> Vec<(String, Vec<String>)> {
+pub(super) fn sends(world: &World) -> Vec<(String, Vec<String>)> {
     world
         .daemon
         .sent_of("chat_send")
@@ -114,7 +114,7 @@ fn sends(world: &World) -> Vec<(String, Vec<String>)> {
         .collect()
 }
 
-fn composed(world: &World) -> String {
+pub(super) fn composed(world: &World) -> String {
     (world.screen().get(Target::key(COMPOSER)).value).unwrap_or_default()
 }
 
@@ -203,6 +203,7 @@ fn a_picture_sits_in_the_text_where_it_was_pasted_and_the_message_names_it_there
         (composed(&world).as_str(), attached(&world)),
         (said, both.clone())
     );
+    draft_saves(&mut world);
     assert!(world.runtime_is_at_rest(), "a chip stops the app");
 
     press_chord(&mut world, "mod+a");

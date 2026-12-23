@@ -52,6 +52,14 @@ pub(crate) fn is_popped(state: &State, desktop: &str, leaf: &str) -> bool {
         .is_some_and(|tree| tree.popped().iter().any(|l| l.id == leaf))
 }
 
+/// The desktop and leaf a chat popped out from, while it is in a window of its own.
+pub(crate) fn popped_chat(state: &State, session: &str) -> Option<(String, String)> {
+    let desktop = (state.facts.desktops.iter())
+        .find(|d| (d.panes.iter()).any(|p| p.is_chat() && p.session_id == session))?;
+    let pane = (desktop.panes.iter()).find(|p| p.is_chat() && p.session_id == session)?;
+    is_popped(state, &desktop.id, &pane.pane_id).then(|| (desktop.id.clone(), pane.pane_id.clone()))
+}
+
 fn pop_out(state: &mut State, desktop: &str, leaf: &str, tx: &mut Tx) {
     let Some(&[x, y, w, h]) = state.window.desk.rects.get(&format!("tile.{leaf}")) else {
         return;

@@ -27,7 +27,7 @@ use super::composer_md::Chip;
 use super::{Tiles, composer_md, files};
 use crate::State;
 use crate::markdown::images;
-use crate::requests::{Answer, Refused};
+use crate::requests::{Answer, Failure, Refused};
 use crate::settings::route::ChipWords;
 use crate::settings::{Route, RouteHarness, RouteTarget, Rules};
 use crate::sync_queue::PendingMutations;
@@ -86,9 +86,9 @@ pub(super) struct Attached {
 }
 
 #[derive(Clone, Default)]
-struct Message {
+pub(super) struct Message {
     text: String,
-    pictures: Vec<Held>,
+    pub(super) pictures: Vec<Held>,
     files: Vec<files::Attached>,
     after_turn: bool,
 }
@@ -96,9 +96,9 @@ struct Message {
 pub(super) struct Talk {
     pub(super) draft: TextEdit,
     /// Every picture pasted since the last send. The chips in `draft` say which of them go.
-    pictures: Vec<Attached>,
-    files: Vec<files::Attached>,
-    uploading: HashSet<String>,
+    pub(super) pictures: Vec<Attached>,
+    pub(super) files: Vec<files::Attached>,
+    pub(super) uploading: HashSet<String>,
     awaiting_uploads: VecDeque<Message>,
     pending_sends: PendingMutations<Message>,
     stops: Vec<String>,
@@ -111,6 +111,7 @@ pub(super) struct Talk {
     pub(super) history_nav: Option<HistoryNav>,
     slash_index: usize,
     caret_after_typing: Option<usize>,
+    pub(super) keeping: super::drafts::Keeping,
 }
 
 impl Default for Talk {
@@ -132,6 +133,7 @@ impl Default for Talk {
             history_nav: None,
             slash_index: 0,
             caret_after_typing: None,
+            keeping: super::drafts::Keeping::default(),
         }
     }
 }
@@ -151,7 +153,62 @@ impl Talk {
         attached
     }
 
-    fn composed(&self) -> Message {
+    pub(super) fn forget_typing(&mut self) {
+        self.history_nav = None;
+        self.slash_index = 0;
+        self.caret_after_typing = None;
+    }
+
+    /// The pictures and files of every message not sent yet that have not reached the agent's side.
+    pub(super) fn coming_files(&self) -> impl Iterator<Item = &files::Attached> {
+        (self.files.iter())
+            .chain(
+                self.awaiting_uploads
+                    .iter()
+                    .flat_map(|message| &message.files),
+            )
+            .filter(|file| file.path.is_none())
+    }
+
+    /// Whether words of a stopped run may still come back to the composer.
+    pub(super) fn awaits_stopped_words(&self) -> bool {
+        !self.stops.is_empty()
+    }
+
+    pub(super) fn awaits_an_answer(&self) -> bool {
+        (self.pending_sends.in_flight()).is_some_and(|flight| flight.dispatched)
+    }
+
+    /// Takes over the composer another window held for the chat, before anything typed here that
+    /// the daemon does not have.
+    pub(super) fn take_over(&mut self, held: Talk) {
+        let typed = match self.holds_unsaved() {
+            true => self.composed(),
+            false => Message::default(),
+        };
+        let mine = std::mem::replace(self, held);
+        self.uploading.extend(mine.uploading);
+        self.awaiting_uploads.extend(mine.awaiting_uploads);
+        self.stops.extend(mine.stops);
+        self.draft.focused = mine.draft.focused;
+        self.writing = mine.writing;
+        self.focused_on_open = mine.focused_on_open;
+        self.set_up_on_open = mine.set_up_on_open;
+        if !typed.says_nothing() {
+            let held = self.composed();
+            self.compose([held, typed]);
+        }
+        self.forget_typing();
+    }
+
+    pub(super) fn waiting_messages(&self) -> impl Iterator<Item = &Message> {
+        let held_back = (self.pending_sends.in_flight()).filter(|flight| !flight.dispatched);
+        (held_back.map(|flight| &flight.op).into_iter())
+            .chain(self.pending_sends.queued())
+            .chain(&self.awaiting_uploads)
+    }
+
+    pub(super) fn composed(&self) -> Message {
         let pictures: Vec<Held> = (self.attached().into_iter()).map(|at| at.held).collect();
         let files = self.attached_files();
         let is_picture = |id: &str| pictures.iter().any(|held| held.picture.id == id);
@@ -177,7 +234,7 @@ impl Talk {
             .skip_while(|message| message.files.iter().all(|file| file.path.is_some()))
     }
 
-    fn attached_files(&self) -> Vec<files::Attached> {
+    pub(super) fn attached_files(&self) -> Vec<files::Attached> {
         (self.files.iter())
             .filter(|file| self.draft.pills().any(|(_, id)| id == file.id))
             .cloned()
@@ -192,7 +249,7 @@ impl Talk {
         self.draft.text.clone()
     }
 
-    fn compose(&mut self, messages: impl IntoIterator<Item = Message>) {
+    pub(super) fn compose(&mut self, messages: impl IntoIterator<Item = Message>) {
         let mut rebuilt = composer_md::Rebuilt::default();
         let mut number = 0;
         for mut message in messages {
@@ -216,7 +273,7 @@ impl Talk {
 }
 
 impl Message {
-    fn says_nothing(&self) -> bool {
+    pub(super) fn says_nothing(&self) -> bool {
         self.text.is_empty() && self.pictures.is_empty() && self.files.is_empty()
     }
 
@@ -471,7 +528,7 @@ fn ended_unanswered(chat: &Chat) -> bool {
             .is_some_and(|row| row.kind() == Some(RowKind::End))
 }
 
-fn talk_of<'a>(state: &'a mut State, session: &str) -> &'a mut Talk {
+pub(super) fn talk_of<'a>(state: &'a mut State, session: &str) -> &'a mut Talk {
     state
         .window
         .desk
@@ -481,7 +538,7 @@ fn talk_of<'a>(state: &'a mut State, session: &str) -> &'a mut Talk {
         .or_default()
 }
 
-fn changed(state: &mut State) {
+pub(super) fn changed(state: &mut State) {
     state.window.desk.chats.revision += 1;
 }
 
@@ -649,16 +706,25 @@ pub(super) fn file_arrived(
     state: &mut State,
     session: &str,
     id: &str,
-    arrived: Result<String, String>,
+    arrived: Result<String, Failure>,
     tx: &mut Tx,
 ) {
+    if !transfer_ended(state, session, id) {
+        return;
+    }
     match arrived {
         Ok(path) => file_changed(state, session, id, |file| file.path = Some(path)),
-        Err(why) => file_failed(state, session, id, &why, tx),
+        Err(Failure::Lost(_)) => return,
+        Err(Failure::Refused(why)) => file_failed(state, session, id, &why, tx),
     }
-    if state.window.desk.chats.talks.contains_key(session) {
-        send_uploaded(state, session, tx);
-    }
+    send_uploaded(state, session, tx);
+}
+
+/// Marks a picture or file of the chat as no longer on its way. Answers whether this window still
+/// holds the chat.
+pub(super) fn transfer_ended(state: &mut State, session: &str, id: &str) -> bool {
+    let talk = state.window.desk.chats.talks.get_mut(session);
+    talk.map(|talk| talk.keeping.transfer_ended(id)).is_some()
 }
 
 fn file_failed(state: &mut State, session: &str, id: &str, why: &str, tx: &mut Tx) {
@@ -745,6 +811,8 @@ pub(super) fn uploaded(
 ) {
     let talk = talk_of(state, session);
     talk.uploading.remove(id);
+    changed(state);
+    let talk = talk_of(state, session);
     if let Some(why) = failed {
         give_back_holding(talk, |message| {
             (message.pictures.iter()).any(|held| held.picture.id == id)
@@ -752,7 +820,6 @@ pub(super) fn uploaded(
         composer_md::remove_chip(&mut talk.draft, id);
         talk.pictures.retain(|at| at.held.picture.id != id);
         images::forget_chat(state, session, id);
-        changed(state);
         (state.window).notify(format!("Could not attach the picture: {why}"), tx);
     }
     send_uploaded(state, session, tx);
@@ -820,9 +887,10 @@ fn flush_sends(state: &mut State, session: &str, tx: &mut Tx) {
 fn answered(state: &mut State, session: &str, request: &str, answer: Answer, tx: &mut Tx) {
     let reply = match answer {
         Answer::NotSent | Answer::Dropped => {
-            talk_of(state, session)
-                .pending_sends
-                .on_transport_lost(request);
+            if let Some(talk) = state.window.desk.chats.talks.get_mut(session) {
+                talk.pending_sends.on_transport_lost(request);
+                changed(state);
+            }
             return;
         }
         Answer::Reply(reply) => reply,
@@ -937,9 +1005,12 @@ pub(super) fn give_back_words(state: &mut State, session: &str, words: String) {
     changed(state);
 }
 
-fn give_back(talk: &mut Talk, messages: impl IntoIterator<Item = Message>) {
-    let composed = talk.composed();
-    talk.compose(messages.into_iter().chain([composed]));
+pub(super) fn give_back(talk: &mut Talk, messages: impl IntoIterator<Item = Message>) {
+    let mut given = (messages.into_iter().filter(|m| !m.says_nothing())).peekable();
+    if given.peek().is_some() {
+        let composed = talk.composed();
+        talk.compose(given.chain([composed]));
+    }
 }
 
 fn pane_of(state: &State, session: &str) -> Option<String> {
@@ -1491,9 +1562,9 @@ fn restore_stash_by_id(state: &mut State, pane: &str, session: &str, entry_id: u
         let size = (held.picture.width, held.picture.height);
         if let Some(png) = held.png.take() {
             *held = super::pictures::hold(state, session, png, size);
+            uploading(state, session, &held.picture.id);
         }
     }
-    let pasted = stashed.pictures.clone();
     let chats = &mut state.window.desk.chats;
     let talk = chats.talks.entry(session.to_owned()).or_default();
     talk.compose([talk.composed(), stashed]);
@@ -1504,9 +1575,6 @@ fn restore_stash_by_id(state: &mut State, pane: &str, session: &str, entry_id: u
     chats.revision += 1;
     state.window.leave_overlay(crate::focus::Overlay::ChatStash);
     tx.focus(composer_key(pane), false);
-    for held in pasted {
-        super::pictures::send_up(state, session, &held, tx);
-    }
 }
 
 fn delete_stash_by_id(state: &mut State, pane: &str, _session: &str, entry_id: u64, tx: &mut Tx) {
