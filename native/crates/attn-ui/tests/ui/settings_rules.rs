@@ -2,7 +2,7 @@
 
 use rune::render::KIND_GLYPH;
 use rune::{App, AppSpec, Cx, El, Env, Runtime, TextEdit};
-use rune_kit::{TextArea, TextInput};
+use rune_kit::TextInput;
 
 const SCALE: f32 = 2.0;
 #[derive(Default)]
@@ -492,7 +492,7 @@ fn unavailable_view(edit: &TextEdit, cx: &mut Cx<TextEdit>) -> El {
         .colors(cx.system_dark())
         .ui;
     let input = || TextInput::new(edit).on_edit(|edit: &mut TextEdit| edit);
-    let area = TextArea::new(edit).on_edit(|edit: &mut TextEdit| edit);
+    let area = attn_ui::system::text_area(edit).on_edit(|edit: &mut TextEdit| edit);
     let off = FieldState::Disabled;
     rune::col().children([
         El::from(line_box(input(), off, &t).key("line")),

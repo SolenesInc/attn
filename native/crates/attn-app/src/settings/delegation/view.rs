@@ -8,7 +8,7 @@ use attn_ui::blocks::{
 };
 use attn_ui::system::{self, Control, IconSize, Look, Size, Tone, Type};
 use rune::{El, Icon, TextEdit, Tx};
-use rune_kit::{Button, ButtonVariant, ControlSize, Select, TextArea, TextInput};
+use rune_kit::{Button, ButtonVariant, ControlSize, Select, TextInput};
 
 use super::table::{self, NEW, Slot};
 use super::{Delegation, commit, commit_undoable, page_state, page_state_mut, persist};
@@ -520,7 +520,7 @@ fn text_field(
         )
     } else {
         system::area_box(
-            TextArea::new(edit)
+            attn_ui::system::text_area(edit)
                 .key(key.clone())
                 .label(label.to_owned())
                 .placeholder(placeholder.to_owned())

@@ -6,7 +6,6 @@ use attn_ui::Tokens;
 use attn_ui::blocks::{Actions, Block, Popover};
 use attn_ui::system::{Type, keys_hint, words};
 use rune::{El, Key, KeyEvent, TextEdit, Tx};
-use rune_kit::TextArea;
 use rune_kit::syntax::{Paint, Syntax, highlight, lang_for_path};
 
 use crate::State;
@@ -497,7 +496,7 @@ fn first_changed_line(was: &str, now: &str) -> i64 {
 }
 
 pub(crate) fn view(open: &Open, words_: &TextEdit, t: &Tokens) -> El {
-    let area = TextArea::new(words_)
+    let area = attn_ui::system::text_area(words_)
         .key(FIELD)
         .width(None)
         .resizable()

@@ -16,7 +16,7 @@ use attn_ui::system::{
     Size, Type, area_box, dot, icon_button, line_box, over_window, words,
 };
 use rune::{Color, El, Key, KeyEvent, TextEdit, Tx};
-use rune_kit::{TextArea, TextInput};
+use rune_kit::TextInput;
 
 use super::model::{self, Index};
 use crate::State;
@@ -999,7 +999,7 @@ fn bed_form_dialog(form: &BedForm, t: &Tokens, layers: &mut Vec<El>) {
     let repos_field = Field::new("garden.bed-form.repos-field", "Repositories (optional)")
         .hint("One repository per line. Use a name to share across machines, or build:/work/repo for an outpost.")
         .control(area_box(
-            TextArea::new(&form.repos)
+            attn_ui::system::text_area(&form.repos)
                 .key(FORM_REPOS)
                 .rows(2)
                 .resizable()

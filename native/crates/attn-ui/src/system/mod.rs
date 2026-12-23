@@ -66,6 +66,7 @@ pub use composer::{composer, text_input};
 pub use control::Control;
 pub use disabled::dim;
 pub use disclosure::disclosure;
+pub use door::text_area;
 pub use dot::{DotShape, DotSize, RINGED_DOT, dot, ringed_dot, state_dot, struck_dot};
 pub use drop_zone::drop_zone;
 pub use expander::{expander, opens_in_place};

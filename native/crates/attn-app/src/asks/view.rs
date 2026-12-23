@@ -11,7 +11,7 @@ use attn_ui::system::{
 };
 use attn_ui::{Frame, Tokens, glyph};
 use rune::{El, Image, Key, KeyEvent, Side, SurfaceFit, Tx, col, row};
-use rune_kit::{CodeFrame, Markdown, TextArea, TextInput};
+use rune_kit::{CodeFrame, Markdown, TextInput};
 
 use super::inline::Line;
 use super::{Chip, Item, Kind, Lists, Owner, Stop, attach, mentions, questions};
@@ -1822,7 +1822,7 @@ fn written_field(
     t: &Tokens,
 ) -> El {
     let empty = rune::TextEdit::default();
-    let area = TextArea::new(edit.unwrap_or(&empty))
+    let area = attn_ui::system::text_area(edit.unwrap_or(&empty))
         .key(key.to_owned())
         .label(label.to_owned())
         .placeholder(placeholder.to_owned())

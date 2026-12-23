@@ -11,7 +11,7 @@ use attn_ui::system::{
     collab_rail_frame, collab_rail_list, collab_rail_section, collab_stack, raised, words,
 };
 use rune::{Align, El, Key, Side, TextEdit, Tx, col, row};
-use rune_kit::{ScrollBar, TextArea};
+use rune_kit::ScrollBar;
 use serde::Deserialize;
 
 use super::editor::{Editor, Pos, margin};
@@ -1044,7 +1044,7 @@ fn thread_card(
         let (edit_id, edit_tid) = (id.clone(), th.id.clone());
         let (enter_id, enter_tid) = (id.clone(), th.id.clone());
         let input = El::from(area_box(
-            TextArea::new(reply_state)
+            attn_ui::system::text_area(reply_state)
                 .key(format!("{card_key}.reply"))
                 .label("Reply to thread")
                 .placeholder("Reply (Enter queues draft)…")
@@ -1159,7 +1159,7 @@ pub(crate) fn rail(
         let btn_save_id = id.clone();
         let cancel_id = id.clone();
         let input = El::from(area_box(
-            TextArea::new(&u.overall)
+            attn_ui::system::text_area(&u.overall)
                 .key(view::key(id, "collab.overall-input"))
                 .label("Overall note")
                 .placeholder("Add an overall note…")

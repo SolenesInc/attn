@@ -3,7 +3,6 @@ use attn_ui::Tokens;
 use attn_ui::blocks::{Actions, Block, Inline, Popover, Remark, Stack, Voice, key_choice};
 use attn_ui::system::{Reading, Type, keys_hint, read_as, words};
 use rune::{El, Key, KeyEvent, TextEdit, Tx, text};
-use rune_kit::TextArea;
 
 use crate::State;
 use crate::markdown::drafts::{self, Sent, To};
@@ -299,7 +298,7 @@ pub(crate) fn composer_view(composer: &Composer, written: &TextEdit, t: &Tokens)
         .file
         .as_ref()
         .map(|file| format!("{file} {}", range(Some(&composer.anchor))));
-    let area = TextArea::new(written)
+    let area = attn_ui::system::text_area(written)
         .key(FIELD)
         .width(None)
         .resizable()

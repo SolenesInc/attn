@@ -6,7 +6,6 @@ use attn_ui::Tokens;
 use attn_ui::blocks::{Block, Inline, Refusal, Stack};
 use attn_ui::system::{Button, FieldState, Look, Size, Type, area_box, words};
 use rune::{El, Key, KeyEvent, Tx};
-use rune_kit::TextArea;
 
 use crate::State;
 use crate::action::Action;
@@ -545,7 +544,7 @@ pub(crate) fn view(state: &State, page: &PageId, t: &Tokens) -> Option<Block> {
                 super::key(page, "comment.on"),
             ))
             .child(El::from(area_box(
-                TextArea::new(edit_ref)
+                attn_ui::system::text_area(edit_ref)
                     .key(super::key(page, "comment.words"))
                     .rows(2)
                     .label("Your comment".to_owned())

@@ -11,7 +11,6 @@ use attn_ui::system::{
     area_box, meter, tag, words,
 };
 use rune::{El, KeyEvent, TextEdit, Tx, col, memo, row};
-use rune_kit::TextArea;
 
 use super::model::{self, Index, Relation, SessionNames};
 use super::v2;
@@ -621,7 +620,7 @@ impl Sheet<'_> {
                     words(format!("\"{}\"", draft.quote), Type::Small, t.text_tertiary).wrap(),
                 );
             }
-            let input = TextArea::new(&draft.text)
+            let input = attn_ui::system::text_area(&draft.text)
                 .key(format!("{editor_key}.annotate.input"))
                 .rows(2)
                 .label("Annotation comment")
@@ -853,7 +852,7 @@ pub(super) fn words_field(
     keyed: impl Fn(&mut State, &KeyEvent, &mut Tx) -> bool + 'static,
     t: &Tokens,
 ) -> El {
-    let area = TextArea::new(written)
+    let area = attn_ui::system::text_area(written)
         .key(key)
         .rows(2)
         .resizable()

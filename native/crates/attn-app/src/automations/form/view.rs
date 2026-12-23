@@ -9,7 +9,7 @@ use attn_ui::system::{
 };
 use attn_ui::{Tokens, glyph};
 use rune::{Align, El, Key, KeyEvent, Side, TextEdit, Tx};
-use rune_kit::{Placement, PopupItem, PopupList, Select, TextArea, TextInput};
+use rune_kit::{Placement, PopupItem, PopupList, Select, TextInput};
 
 use super::model::{CatchUp, Continuity, Field, Location, Trigger as Starts};
 use super::{Form, KEY, Load, ZoneSuggestions, field_key, form, form_mut};
@@ -537,7 +537,7 @@ fn advisor_choice(state: &State, f: &Form) -> Option<Choice> {
 
 fn prompt(f: &Form, t: &Tokens) -> Block {
     let checked = super::field_of_key(&field_key(Field::Prompt));
-    let area = TextArea::new(&f.prompt)
+    let area = attn_ui::system::text_area(&f.prompt)
         .key(field_key(Field::Prompt))
         .label("Prompt")
         .spellcheck(true)

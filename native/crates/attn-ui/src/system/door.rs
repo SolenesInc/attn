@@ -180,6 +180,11 @@ pub(crate) fn line(input: rune_kit::TextInput, kind: Type) -> rune_kit::TextInpu
     input.text_style(style(kind))
 }
 
+/// A text field of several lines, where Return adds a line. Every such field starts here.
+pub fn text_area(edit: &rune::TextEdit) -> rune_kit::TextArea {
+    rune_kit::TextArea::new(edit)
+}
+
 pub(crate) fn area(area: rune_kit::TextArea, kind: Type, x: Space, y: Space) -> rune_kit::TextArea {
     area.font(style(kind)).padding(x.pt(), y.pt())
 }

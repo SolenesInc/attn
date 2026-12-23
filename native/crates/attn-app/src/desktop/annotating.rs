@@ -5,7 +5,7 @@ use attn_ui::system::{
     glyph, icon_button, words,
 };
 use rune::{Drag, El, Key, KeyEvent, Tx, col, el};
-use rune_kit::{ScrollBar, TextArea};
+use rune_kit::ScrollBar;
 
 use crate::State;
 use crate::annotations::{self, QuickLabel, draft};
@@ -422,7 +422,7 @@ fn pick(
 fn compose(id: &str, popup: &Popup, mark: &crate::terminal::Annotation, t: &Tokens) -> El {
     let (edited, changed, keyed) = (id.to_owned(), id.to_owned(), id.to_owned());
     let field = area_box(
-        TextArea::new(&popup.comment)
+        attn_ui::system::text_area(&popup.comment)
             .key(draft::comment_field_key(id))
             .width(None)
             .resizable()
@@ -520,7 +520,7 @@ fn panel(
         .scroll_bar_styled(attn_ui::scroll_bar(t));
     let (edited, changed, keyed) = (id.to_owned(), id.to_owned(), id.to_owned());
     let note = area_box(
-        TextArea::new(&marking.note)
+        attn_ui::system::text_area(&marking.note)
             .key(format!("terminal.{id}.annotation.note.field"))
             .width(None)
             .resizable()

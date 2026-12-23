@@ -530,7 +530,7 @@ fn field_boxes(s: &Library, cx: &mut Cx<Library>) -> El {
         .label("Sidebar width")
         .placeholder("240")
         .on_edit(|s: &mut Library| &mut s.number);
-    let area = rune_kit::TextArea::new(&s.area)
+    let area = crate::system::text_area(&s.area)
         .key("field.area.input")
         .label("Prompt")
         .placeholder("What the agent does each run")

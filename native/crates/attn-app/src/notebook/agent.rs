@@ -5,7 +5,7 @@ use attn_ui::system::{
     Button, FieldState, Look, Radius, Size, Type, area_box, keycaps, keys_hint, raised, words,
 };
 use rune::{El, Key, KeyEvent, TextEdit, Tx, el};
-use rune_kit::{Menu, MenuItem, Placement, TextArea};
+use rune_kit::{Menu, MenuItem, Placement};
 
 use attn_client::Facts;
 
@@ -843,7 +843,7 @@ pub(crate) fn popover(id: &SurfaceId, comment: &Comment, name: Option<&str>, t: 
         None => format!("Comment on “{}”", comment.quote),
     };
     let field = El::from(area_box(
-        TextArea::new(&comment.words)
+        attn_ui::system::text_area(&comment.words)
             .key(view::key(id, "comment.field"))
             .label(to.clone())
             .placeholder("Write a comment…")

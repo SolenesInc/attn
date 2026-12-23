@@ -565,7 +565,7 @@ fn field<S: 'static>(
                     .placeholder(placeholder),
             ),
             Some(lines) => Editor::Lines(
-                TextArea::new(&edit)
+                attn_ui::system::text_area(&edit)
                     .key(input_key)
                     .rows(lines as usize)
                     .label(label)

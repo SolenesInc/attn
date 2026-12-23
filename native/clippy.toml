@@ -81,6 +81,7 @@ disallowed-methods = [
   { path = "rune_kit::popover::raised", reason = "take corners from attn_ui::system::Radius" },
   { path = "rune_kit::syntax::SyntaxTheme::with_weight", reason = "take type roles from attn_ui::system::Type" },
   { path = "rune_kit::TextInput::text_style", reason = "spacing, type and corners of kit controls come from attn_ui::system" },
+  { path = "rune_kit::TextArea::new", reason = "Return adds a line in every field of several lines: use attn_ui::system::text_area" },
   { path = "rune_kit::TextArea::font", reason = "spacing, type and corners of kit controls come from attn_ui::system" },
   { path = "rune_kit::TextArea::padding", reason = "spacing, type and corners of kit controls come from attn_ui::system" },
   { path = "rune_kit::RollingText::font", reason = "spacing, type and corners of kit controls come from attn_ui::system" },

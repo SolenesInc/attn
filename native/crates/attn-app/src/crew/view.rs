@@ -12,7 +12,7 @@ use attn_ui::system::{
     dot, line_box, tag, words,
 };
 use rune::{El, GrowthSpec, Key, KeyEvent, Tx, col, row};
-use rune_kit::{TextArea, TextInput};
+use rune_kit::TextInput;
 
 use super::autosave::Phase;
 use super::handoffs::Reading;
@@ -811,7 +811,7 @@ fn charter_tab(state: &State, member: &CrewMember, t: &Tokens) -> Vec<Block> {
         .cloned()
         .unwrap_or_else(|| rune::TextEdit::new(edit.draft.clone()));
     let edited = member.id.clone();
-    let editor = TextArea::new(&field)
+    let editor = attn_ui::system::text_area(&field)
         .key(CHARTER)
         .label(format!("Charter for {}", member.name))
         .rows(usize::MAX)

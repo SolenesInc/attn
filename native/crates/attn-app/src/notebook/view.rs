@@ -7,7 +7,7 @@ use attn_ui::system::{
     icon, icon_button, keycaps, words,
 };
 use rune::{Color, El, Tx, col, row};
-use rune_kit::{ScrollBar, TextArea};
+use rune_kit::ScrollBar;
 
 use super::file_kind::FileKind;
 use super::io;
@@ -691,7 +691,7 @@ fn page(
         }
         Draft::Field(field) => {
             let (field_id, changed_id) = (id.clone(), id.clone());
-            let area = TextArea::new(field)
+            let area = attn_ui::system::text_area(field)
                 .key(key(id, "editor"))
                 .label("File contents")
                 .auto_grow(3, usize::MAX)
