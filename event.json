@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Run on a command in ui.ask inside a popped-out window opens an unseen Asks layer that takes its input",
+  "at": "2026-12-23T13:15:43.459Z",
+  "detail": "Commit ea81aed176398896bab76f8315e27c46c56c9b78 (s-eny9pz), review-main pass 220, confirmed by a fresh verifier. Read from code, not reproduced in the app.\n\nWhere: native/crates/attn-app/src/asks/mod.rs:1663-1668; asks/view.rs:859-873.\n\nTrigger: pop out a bot chat or module tile that draws an open ask with a shell command block through ui.ask, then press Run.\n\nWhy: command_bar calls asks::run_command on the tile window's own State, which runs asks::show (asks/mod.rs:1435-1446) and panel::open_command (asks/panel.rs:516-565) there instead of forwarding to the main window. desktop::windows::view (desktop/windows.rs:506-562) never draws Layer::Asks, so no panel or command terminal appears, yet asks::is_open is true and FocusScope::AsksTerminal is pushed: edits in ui.ask fields are dropped into covered (asks/place.rs:66-79), drafts stop being hashed (asks/place.rs:158-162) and keys route to the unseen layer (keys.rs:211-234, 758).\n\nA fix needs: when state.window.tile is set, forward to the main window with crate::desktop::to_main (raising it if hidden), and never push Layer::Asks on a popped-out window.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-app/src/asks/mod.rs",
+    "line": 1663
+  },
+  "culprit": "ea81aed176398896bab76f8315e27c46c56c9b78"
+}
