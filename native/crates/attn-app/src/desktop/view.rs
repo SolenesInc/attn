@@ -1226,7 +1226,7 @@ fn tile(leaf: &Leaf, cx: &TileCx) -> El {
         }
         (LeafKind::Pane, Some(pane)) if pane.is_chat() => crate::chat::body(
             cx.chats,
-            (&pane.pane_id, &pane.session_id, held),
+            (&holder, &pane.session_id, held),
             (
                 cx.facts,
                 (cx.chips.iter())

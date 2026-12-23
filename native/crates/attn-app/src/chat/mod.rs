@@ -13,6 +13,7 @@ use serde_json::Value;
 
 use crate::State;
 use crate::settings::route::{ChipSaid, ChipWords};
+use crate::shell::Holder;
 
 mod approval;
 mod cards;
@@ -687,12 +688,13 @@ fn list_key(pane: &str) -> String {
 
 pub(crate) fn body(
     tiles: &Tiles,
-    (pane, session, held): (&str, &str, bool),
+    (holder, session, held): (&Holder, &str, bool),
     (facts, chip): (&attn_client::Facts, Option<&ChipWords>),
     pictures: &crate::markdown::images::Pictures,
     now_ms: i64,
     t: &Tokens,
 ) -> El {
+    let pane = holder.pane.as_str();
     let chat = facts.chats.get(session);
     let (Some(chat), Some(tile), Some(talk)) = (
         chat.filter(|chat| chat.held()),
@@ -849,7 +851,7 @@ pub(crate) fn body(
         ));
     files::drop_zone(
         body,
-        session,
+        (holder.clone(), session),
         tiles.dragged_over.as_deref() == Some(session),
         t,
     )
@@ -996,10 +998,12 @@ pub(crate) fn paste(state: &mut State, text: &str, tx: &mut Tx) -> bool {
 
 pub(crate) fn paste_attached(
     state: &mut State,
+    (session, pane): (&str, &str),
     content: &rune::ClipboardContent,
     tx: &mut Tx,
 ) -> bool {
-    paste_files(state, content, tx) || paste_picture(state, content, tx)
+    attach_files(state, (session, pane), content, tx)
+        || attach_picture(state, (session, pane), content, tx)
 }
 
 pub(crate) fn paste_files(
@@ -1007,17 +1011,9 @@ pub(crate) fn paste_files(
     content: &rune::ClipboardContent,
     tx: &mut Tx,
 ) -> bool {
-    if content.files().is_empty() || crate::held_shell::focused(tx.focused()) {
-        return false;
-    }
-    let Some((session, pane)) = held(state) else {
-        return false;
-    };
-    leave_stash_menu(state, &session, &pane);
-    files::add(state, &session, content.files(), tx);
-    tx.focus(talk::composer_key(&pane), false);
-    state.tick(tx);
-    true
+    !crate::held_shell::focused(tx.focused())
+        && held(state)
+            .is_some_and(|(session, pane)| attach_files(state, (&session, &pane), content, tx))
 }
 
 pub(crate) fn paste_picture(
@@ -1025,15 +1021,42 @@ pub(crate) fn paste_picture(
     content: &rune::ClipboardContent,
     tx: &mut Tx,
 ) -> bool {
-    if !content.text().is_empty() || crate::held_shell::focused(tx.focused()) {
+    !crate::held_shell::focused(tx.focused())
+        && held(state)
+            .is_some_and(|(session, pane)| attach_picture(state, (&session, &pane), content, tx))
+}
+
+fn attach_files(
+    state: &mut State,
+    (session, pane): (&str, &str),
+    content: &rune::ClipboardContent,
+    tx: &mut Tx,
+) -> bool {
+    if content.files().is_empty() {
         return false;
     }
-    let (Some(image), Some((session, pane))) = (content.image(), held(state)) else {
+    leave_stash_menu(state, session, pane);
+    files::add(state, session, content.files(), tx);
+    tx.focus(talk::composer_key(pane), false);
+    state.tick(tx);
+    true
+}
+
+fn attach_picture(
+    state: &mut State,
+    (session, pane): (&str, &str),
+    content: &rune::ClipboardContent,
+    tx: &mut Tx,
+) -> bool {
+    if !content.text().is_empty() {
+        return false;
+    }
+    let Some(image) = content.image() else {
         return false;
     };
-    leave_stash_menu(state, &session, &pane);
-    pictures::add(state, &session, image, tx);
-    tx.focus(talk::composer_key(&pane), false);
+    leave_stash_menu(state, session, pane);
+    pictures::add(state, session, image, tx);
+    tx.focus(talk::composer_key(pane), false);
     state.tick(tx);
     true
 }

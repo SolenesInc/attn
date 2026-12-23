@@ -12,6 +12,7 @@ use super::talk;
 use crate::State;
 use crate::asks::attach::file_name;
 use crate::files::brought_name;
+use crate::shell::Holder;
 
 #[derive(Clone, Debug)]
 pub(super) struct Attached {
@@ -142,7 +143,7 @@ pub(super) fn chips((pane, session): (&str, &str), attached: &[Attached], t: &To
         .collect()
 }
 
-pub(super) fn drop_zone(body: El, session: &str, over: bool, t: &Tokens) -> El {
+pub(super) fn drop_zone(body: El, (tile, session): (Holder, &str), over: bool, t: &Tokens) -> El {
     let (hovered, dropped) = (session.to_owned(), session.to_owned());
     let overlay = over.then(|| {
         drop_overlay(
@@ -159,6 +160,7 @@ pub(super) fn drop_zone(body: El, session: &str, over: bool, t: &Tokens) -> El {
         })
         .on_drop_files(move |state: &mut State, paths: &[PathBuf], tx: &mut Tx| {
             state.window.desk.chats.dragged_over = None;
+            crate::desktop::activate_pressed(state, &tile.desktop, &tile.pane, tx);
             add(state, &dropped, paths, tx);
             talk::focus_composer(state, &dropped, tx);
             state.tick(tx);

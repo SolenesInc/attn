@@ -2,7 +2,8 @@ use std::path::PathBuf;
 
 use attn_app::Action;
 use attn_protocol::{
-    FileBringProgressMessage, FileBringResultMessage, InitialStateMessage, Session,
+    Desktop, DesktopPane, FileBringProgressMessage, FileBringResultMessage, InitialStateMessage,
+    Profile, ProfileArrangementChangedMessage, Session, SessionRegisteredMessage,
 };
 use attn_testkit::tree::{pane, row as split};
 use attn_testkit::{Answer, Daemon, Request, Target, World};
@@ -11,8 +12,8 @@ use serde_json::{Value, json};
 
 use super::chat_pictures::{png, taken};
 use super::chat_tile::{
-    arrange, chat_session, emit, idle, press, press_chord, rows, start_as, start_with, talked,
-    timeline,
+    SESSION, arrange, chat_session, emit, idle, press, press_chord, rows, start_as, start_with,
+    talked, timeline,
 };
 use super::keys::press as press_action;
 use super::remote_shell::{self, connected};
@@ -363,6 +364,155 @@ fn a_file_dropped_on_a_chat_in_its_own_window_arrives_in_that_window() {
     world.tile_gesture(&window, |app| app.press("enter"));
     world.settle();
     assert_eq!(sends(&world), ["`/cache/1/report.pdf`"]);
+}
+
+const OTHER: &str = "sess-other";
+const OTHER_COMPOSER: &str = "tile.a.chat.composer";
+
+/// The chat `c` on the right of the active tile `a`, which runs `other`.
+fn beside_an_active(other: DesktopPane, agent: &str) -> World {
+    let daemon = Daemon::scripted();
+    daemon.on("attachment_put", taken);
+    let mut world = start_as(daemon, chat_session(None));
+    world.gesture(|app| app.resize((1800.0, 900.0)));
+    world.daemon.emit(SessionRegisteredMessage {
+        session: Session {
+            id: OTHER.into(),
+            agent: agent.into(),
+            ..chat_session(None)
+        },
+        ..SessionRegisteredMessage::new()
+    });
+    let chat = DesktopPane {
+        desktop_id: "work/desktop_1".into(),
+        pane_id: "c".into(),
+        session_id: SESSION.into(),
+        kind: "chat".into(),
+        ..DesktopPane::default()
+    };
+    world.daemon.emit(ProfileArrangementChangedMessage {
+        profile: Profile {
+            id: "work".into(),
+            name: "Work".into(),
+            current_desktop_id: "work/desktop_1".into(),
+            ..Profile::default()
+        },
+        desktops: vec![Desktop {
+            id: "work/desktop_1".into(),
+            profile_id: "work".into(),
+            name: "Desktop 1".into(),
+            shortcut_slot: Some(1),
+            order_key: "1".into(),
+            tree_json: split(vec![pane("a"), pane("c")]).to_string(),
+            active_pane_id: "a".into(),
+            panes: vec![other, chat],
+            revision: 2,
+            ..Desktop::default()
+        }],
+        ..ProfileArrangementChangedMessage::new()
+    });
+    world.settle();
+    emit(&mut world, 1, true, timeline(rows(), idle()));
+    world
+}
+
+fn beside_an_active_chat() -> World {
+    let other = DesktopPane {
+        desktop_id: "work/desktop_1".into(),
+        pane_id: "a".into(),
+        session_id: OTHER.into(),
+        kind: "chat".into(),
+        ..DesktopPane::default()
+    };
+    let mut world = beside_an_active(other, "opencode");
+    let courier = format!("wire-client/{OTHER}");
+    world
+        .daemon
+        .deliver(&courier, 1, true, &timeline(rows(), idle()));
+    world.settle();
+    world.gesture(|app| app.click(Target::key(OTHER_COMPOSER)));
+    world.settle();
+    world
+}
+
+fn beside_an_active_terminal() -> World {
+    let other = DesktopPane {
+        desktop_id: "work/desktop_1".into(),
+        pane_id: "a".into(),
+        runtime_id: "r1".into(),
+        session_id: OTHER.into(),
+        kind: "agent".into(),
+        ..DesktopPane::default()
+    };
+    let mut world = beside_an_active(other, "shell");
+    world.gesture(|app| app.click(Target::key("terminal.r1")));
+    world.settle();
+    world
+}
+
+fn paste_a_picture_and_a_copied_file(world: &mut World) {
+    let image = ClipboardImage::from_png(png(40, 30)).unwrap();
+    let copied = ClipboardContent::new("").with_image(image);
+    world.gesture(|app| app.runtime.paste_content(copied));
+    world.settle();
+    let notes = file(world, "notes.pdf");
+    let copied = ClipboardContent::new("notes.pdf").with_files([notes]);
+    world.gesture(|app| app.runtime.paste_content(copied));
+    world.settle();
+}
+
+fn assert_the_chat_holds_the_pasted(world: &World) {
+    let puts = world.daemon.sent_of("attachment_put");
+    let owners: Vec<_> = puts.iter().map(|put| put["owner"].clone()).collect();
+    assert_eq!(owners, [json!({"kind": "chat", "id": SESSION})]);
+    let held = composed(world);
+    assert!(held.contains("notes.pdf"), "{held:?}");
+    let screen = world.screen().to_string();
+    assert!(screen.contains("Remove notes.pdf"), "{screen}");
+}
+
+fn drop_then_paste(world: &mut World) {
+    let report = file(world, "report.pdf");
+    drop_on_chat(world, &[report]);
+    paste_a_picture_and_a_copied_file(world);
+
+    assert_the_chat_holds_the_pasted(world);
+    let held = composed(world);
+    assert!(held.contains("report.pdf"), "{held:?}");
+    let shown = world.daemon.sent_of("desktop_show_leaf");
+    let leaves: Vec<_> = shown.iter().map(|sent| sent["leaf_id"].clone()).collect();
+    assert_eq!(leaves, [json!("c")]);
+}
+
+#[test]
+fn a_drop_on_a_chat_beside_an_active_chat_activates_it_and_the_next_pastes_go_to_it() {
+    let mut world = beside_an_active_chat();
+    drop_then_paste(&mut world);
+    let other = world.screen().get(Target::key(OTHER_COMPOSER)).value;
+    assert_eq!(other.unwrap_or_default(), "");
+}
+
+#[test]
+fn a_drop_on_a_chat_beside_an_active_terminal_activates_it_and_the_next_pastes_go_to_it() {
+    let mut world = beside_an_active_terminal();
+    drop_then_paste(&mut world);
+    assert!(typed(&world).is_empty());
+}
+
+#[test]
+fn a_paste_into_a_focused_composer_goes_to_its_chat_while_another_chat_is_active() {
+    let mut world = beside_an_active_chat();
+    world.gesture(|app| {
+        let focus = rune::accesskit::Action::Focus;
+        assert!(app.runtime.accessibility_action(COMPOSER, focus, None));
+    });
+    world.settle();
+    paste_a_picture_and_a_copied_file(&mut world);
+
+    assert_the_chat_holds_the_pasted(&world);
+    let other = world.screen().get(Target::key(OTHER_COMPOSER)).value;
+    assert_eq!(other.unwrap_or_default(), "");
+    assert!(world.daemon.sent_of("desktop_show_leaf").is_empty());
 }
 
 #[test]

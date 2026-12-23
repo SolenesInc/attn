@@ -1494,6 +1494,7 @@ fn field(
     let pane_focus = pane.to_owned();
     let pane = pane.to_owned();
     let pressed = session.to_owned();
+    let (pasted_session, pasted_pane) = (session.to_owned(), pane.clone());
     let thumbnails = super::pictures::thumbnails(session, &talk.attached(), pictures);
     let placeholder = if waits {
         super::approval::PLACEHOLDER.to_owned()
@@ -1509,7 +1510,9 @@ fn field(
         .description(placeholder)
         .return_breaks_line()
         .on_edit(move |state: &mut State| &mut talk_of(state, &edited).draft)
-        .on_input_paste(super::paste_attached)
+        .on_input_paste(move |state: &mut State, content, tx: &mut Tx| {
+            super::paste_attached(state, (&pasted_session, &pasted_pane), content, tx)
+        })
         .pill_image(move |id| thumbnails.get(id).cloned())
         .on_pill_press(move |state: &mut State, id, _, tx: &mut Tx| {
             super::pictures::open(state, &pressed, id, tx);
