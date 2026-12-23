@@ -7,7 +7,7 @@ edition = "2024"
 
 [workspace.dependencies]
 rune = { git = "https://github.com/SolenesInc/rune", rev = "49905df988369638a79dbcd4be018e9d2d85126b" }
-rune-luau = { git = "https://github.com/SolenesInc/rune", rev = "49905df988369638a79dbcd4be018e9d2d85126b" }
+rune-luau = { path = "crates/rune-luau" }
 rune-kit = { git = "https://github.com/SolenesInc/rune", rev = "49905df988369638a79dbcd4be018e9d2d85126b" }
 rune-mac = { git = "https://github.com/SolenesInc/rune", rev = "49905df988369638a79dbcd4be018e9d2d85126b" }
 rune-perf = { git = "https://github.com/SolenesInc/rune", rev = "49905df988369638a79dbcd4be018e9d2d85126b" }

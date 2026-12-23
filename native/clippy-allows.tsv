@@ -11,3 +11,4 @@ native/crates/attn-client/src/wall.rs	the one read of the system's wall clock
 native/crates/attn-tile/src/timing/clock.rs	module code is timed on the platform's monotonic clock, which no test clock stands in for
 native/crates/attn-tile-mobile/src/lib.rs	the phone's library reads the wall clock itself: it does not link attn-client
 native/crates/attn-ui/tests/ui/rules.rs	the tests state the type roles apart from the library
+native/crates/rune-luau/src/lib.rs	the scripts' ui library: it sets on Rune's elements what a script's props say
