@@ -667,6 +667,10 @@ pub(crate) struct Feed {
     notifications: Option<attn_client::Notifications>,
     crew_at: usize,
     bots_at: (usize, usize),
+    bot_maker_at: Option<u64>,
+    /// Whether a screen ran a command in the last frame. What the command changed animates as it
+    /// reaches the screens, as the change of a press on attn's own parts does.
+    pub(crate) called: bool,
     versions_asked: BTreeMap<String, (i64, i64)>,
     bots_enabled: bool,
     automations_at: (usize, usize),
@@ -697,6 +701,7 @@ pub(crate) struct Seen<'a> {
     chats: Option<BTreeMap<String, Data>>,
     chief: Option<crate::chief::View>,
     home_open: bool,
+    bots: &'a crate::sidebar::bots::Bots,
 }
 
 fn at<T>(arc: &Arc<T>) -> usize {
@@ -899,6 +904,11 @@ impl Feed {
             self.bots_at = bots_at;
             self.bots_enabled = bots_on;
             self.slice("bots", app_data::bots(facts), &mut changes);
+        }
+        if self.bot_maker_at != Some(seen.bots.revision) {
+            self.bot_maker_at = Some(seen.bots.revision);
+            let maker = app_data::bot_maker(seen.bots.make.as_ref());
+            self.slice("bot_maker", maker, &mut changes);
         }
         let automations_at = (at(&facts.automations), at(&facts.automation_versions));
         if automations_at != self.automations_at {
@@ -1139,14 +1149,15 @@ fn machines(facts: &Facts, mine: &[&Session]) -> BTreeMap<String, Data> {
     machines
 }
 
-pub(crate) fn feed(state: &mut State, vis: &crate::visibility::SurfaceVisibility) {
+/// Gives screens what changed in the data they read, and returns whether anything did.
+pub(crate) fn feed(state: &mut State, vis: &crate::visibility::SurfaceVisibility) -> bool {
     let modules_on = enabled(&state.facts);
     let bots = &state.facts.bots;
     (state.modules.versions_asked).retain(|id, _| bots.iter().any(|bot| bot.id == *id));
     keep_local_data(state);
     let surfaces_on = crate::surface::enabled(&state.facts);
     if !modules_on && !surfaces_on {
-        return;
+        return false;
     }
     (state.scripts).show_surfaces(surfaces_on);
     let calls_on = setting::on(&state.facts.settings, crate::file_openers::ENABLED);
@@ -1154,10 +1165,11 @@ pub(crate) fn feed(state: &mut State, vis: &crate::visibility::SurfaceVisibility
     (state.scripts).let_files_out(calls_on && at_home);
     if !modules_on {
         let changes = state.modules.feed_surfaces(&state.facts);
-        if !changes.is_empty() {
+        let fed = !changes.is_empty();
+        if fed {
             state.scripts.apply(changes);
         }
-        return;
+        return fed;
     }
     let chats_global_key = (
         at(&state.facts.harnesses),
@@ -1206,6 +1218,7 @@ pub(crate) fn feed(state: &mut State, vis: &crate::visibility::SurfaceVisibility
         home_open: crate::home::shown(state),
         chats,
         chief: crate::chief::view(state),
+        bots: &state.window.bots,
     };
     let changes = state.modules.feed(&state.facts, seen);
     state.modules.chats_global_at = chats_global_key;
@@ -1227,7 +1240,8 @@ pub(crate) fn feed(state: &mut State, vis: &crate::visibility::SurfaceVisibility
     }
     ask_automations(state);
     ask_automation_versions(state, vis);
-    if !changes.is_empty() {
+    let fed = !changes.is_empty();
+    if fed {
         state.scripts.apply(changes);
     }
     let logos_at = {
@@ -1272,6 +1286,7 @@ pub(crate) fn feed(state: &mut State, vis: &crate::visibility::SurfaceVisibility
         state.modules.second = Some(second);
         state.scripts.set_now(&crate::calendar::iso(second * 1000));
     }
+    fed
 }
 
 /// What `named` finds in the subjects of the shown screens, in tiles and in chats.

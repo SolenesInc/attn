@@ -106,6 +106,7 @@ const COMMANDS: &[CommandSpec] = &[
     cmd("crew.close", Target::Member),
     cmd("crew.details", Target::Member),
     cmd("bot.new", Target::Bot),
+    cmd("bot.cancel", Target::Bot),
     cmd("bot.set", Target::Bot),
     cmd("bot.revert", Target::Bot),
     cmd("bot.remove", Target::Bot),
@@ -292,6 +293,17 @@ fn execute(
             ask_home(state, ran, outcome, tx);
         }
         Target::Bot => {
+            if let Some(name) = names_the_bot_being_made(state, command, &args) {
+                return crate::sidebar::bots::submit_make(
+                    state,
+                    &name,
+                    move |made| match made {
+                        Ok(()) => outcome.ok(),
+                        Err(why) => outcome.refused(why),
+                    },
+                    tx,
+                );
+            }
             let ran = on_bot(state, command, &args, tx);
             ask_home(state, ran, outcome, tx);
         }
@@ -779,6 +791,12 @@ fn on_routine(state: &mut State, command: &str, args: &Args) -> Result<Ran, Stri
     }
 }
 
+/// The name `bot.new` gives the bot that the open name card makes, or none while no card is open.
+fn names_the_bot_being_made(state: &State, command: &str, args: &Args) -> Option<String> {
+    let open = command == "bot.new" && state.window.bots.make.is_some();
+    open.then(|| args.text("name")).flatten()
+}
+
 fn on_bot(state: &mut State, command: &str, args: &Args, tx: &mut Tx) -> Result<Ran, String> {
     bots_on(state)?;
     let request_id = state.next_request_id();
@@ -800,6 +818,10 @@ fn on_bot(state: &mut State, command: &str, args: &Args, tx: &mut Tx) -> Result<
                 opens_bot: Some(name),
             }),
         },
+        "bot.cancel" => {
+            crate::sidebar::bots::close_make(state, tx);
+            Ok(Ran::Here)
+        }
         "bot.set" => {
             let Some(bot) = args.text("bot") else {
                 return Err("attn.run(\"bot.set\") needs bot, the bot's id or name".into());
@@ -1164,7 +1186,7 @@ fn ask_home(state: &mut State, ran: Result<Ran, String>, outcome: Outcome, tx: &
     }
 }
 
-fn outcome_of(answer: Answer) -> Result<(), String> {
+pub(crate) fn outcome_of(answer: Answer) -> Result<(), String> {
     if matches!(&answer, Answer::Reply(reply) if reply.event == "command_outcome")
         && let Some(said) = answer.parse::<CommandOutcomeEvent>()
     {

@@ -4,11 +4,12 @@
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
-use attn_ui::Tokens;
 use attn_ui::blocks::{AgentState, Inline, Refusal};
 use attn_ui::system::{
-    self, DotSize, GroupHead, IconButton, IconSize, ListRow, PillFace, PillLook, PillWears, Type,
+    self, DotSize, GroupHead, IconButton, IconSize, ListRow, PillFace, PillLook, PillWears, Size,
+    Type,
 };
+use attn_ui::{Glyph, Tokens};
 use rune::{Color, El, ScrollSpec, Tx, el};
 use rune_kit::ScrollBar;
 use rune_luau::{Data, HostNode, NodeArgs, Press};
@@ -342,9 +343,43 @@ pub(crate) fn with_action<S: 'static>(
         .action_keys(field("keys").map(str::to_owned)))
 }
 
-/// A script's `ui.head({ key, name, open, action, onPress }, asides)`: the heading of a group in
-/// one of attn's lists, with its children after its name. Without `onPress` it only names the
-/// group.
+/// `head` with the `control` the script gives at its end, which always shows, as the part keyed
+/// `key`.
+fn with_control<S: 'static>(
+    head: GroupHead,
+    args: &NodeArgs,
+    key: &str,
+    doors: &SharedDoors,
+    t: &Tokens,
+) -> Result<GroupHead, String> {
+    let Some(control) = fields(args, "control")? else {
+        return Ok(head);
+    };
+    let field = |name| control.get(name).and_then(Data::as_str);
+    let mark: Glyph = match (field("icon"), field("glyph")) {
+        (Some(icon), None) => glyph_named(icon)?.into(),
+        (None, Some(glyph)) => Glyph::Text(glyph.to_owned()),
+        _ => return Err("control takes either icon or glyph, not both or neither".into()),
+    };
+    let (Some(named), Some(label)) = (field("key"), field("label")) else {
+        return Err("control is { key, icon or glyph, label, tone, selected }".into());
+    };
+    let press = (args.press_later("onControl")).ok_or("control needs onControl")?;
+    let anchor = format!("{key}.{named}");
+    let drawn = doors.borrow().part(&anchor);
+    let mut button = system::icon_button(drawn, label, mark, IconSize::Small)
+        .size(Size::Small)
+        .selected(is(&control, "selected"))
+        .on_press_tx(pressed::<S>(press, named.to_owned(), anchor));
+    if let Some(tone) = field("tone") {
+        button = button.ink(palette(args, tone)?);
+    }
+    Ok(head.trailing(button.build(t).into()))
+}
+
+/// A script's `ui.head({ key, name, open, action, control, onPress }, asides)`: the heading of a
+/// group in one of attn's lists, with its children after its name. Without `onPress` it only names
+/// the group.
 fn head<S: 'static>(doors: SharedDoors) -> HostNode {
     attn_part("head", &[], move |args| {
         let key = key_of(args)?;
@@ -365,6 +400,7 @@ fn head<S: 'static>(doors: SharedDoors) -> HostNode {
             line = line.open(open);
         }
         line = with_action::<S>(line, args, &key, &doors)?;
+        line = with_control::<S>(line, args, &key, &doors, &t)?;
         let press = args.press_later("onPress");
         if press.is_none() || args.flag("heading") {
             line = line.heading();
@@ -397,6 +433,8 @@ fn head<S: 'static>(doors: SharedDoors) -> HostNode {
                 | "description"
                 | "action"
                 | "onAction"
+                | "control"
+                | "onControl"
                 | "onPress"
         )
     })

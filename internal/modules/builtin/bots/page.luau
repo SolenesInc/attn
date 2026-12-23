@@ -11,59 +11,8 @@ local TABS = {
 	{ id = "routines", label = "Routines" },
 }
 
-local MARK_COLORS = {
-	"#72a7f0",
-	"#e6a95e",
-	"#7ac48a",
-	"#c485e6",
-	"#e68585",
-	"#6ec6c6",
-}
-
 local function trim(s: string): string
 	return (string.gsub(s, "^%s*(.-)%s*$", "%1"))
-end
-
-local function mark_color(name: string): any
-	local lower = string.lower(trim(name))
-	local h = 0
-	for i = 1, #lower do
-		h = (h * 31 + string.byte(lower, i)) % 1000003
-	end
-	return ui.hex(MARK_COLORS[(h % #MARK_COLORS) + 1])
-end
-
-local function mark_initial(name: string): string
-	local t = trim(name)
-	if #t == 0 then
-		return "?"
-	end
-	local cp = utf8.codepoint(t, 1)
-	if not cp then
-		return "?"
-	end
-	if (cp >= 0x61 and cp <= 0x7A) or (cp >= 0xE0 and cp <= 0xF6) or (cp >= 0xF8 and cp <= 0xFE) then
-		cp -= 0x20
-	end
-	return utf8.char(cp)
-end
-
-local function bot_mark(name: string)
-	return ui.row({
-		key = "profile.mark",
-		w = 44,
-		h = 44,
-		radius = 13,
-		fill = mark_color(name),
-		center = true,
-	}, {
-		ui.text(mark_initial(name), {
-			key = "profile.mark.initial",
-			size = 19,
-			weight = "bold",
-			color = ui.hex("#0e0e10"),
-		}),
-	})
 end
 
 local function subject_bot_id(): string?
@@ -314,7 +263,7 @@ local function render_profile(bot: any)
 	local model_text = chat_model_label(bot.session_id)
 	local children: { any } = {
 		ui.row({ key = "profile.head", gap = 12, align = "center" }, {
-			bot_mark(bot.name or ""),
+			ui.monogram({ key = "profile.mark", name = bot.name or "", size = "large" }),
 			ui.col({ grow = 1, minW = 0, gap = 2 }, {
 				ui.text(bot.name or "", {
 					key = "profile.head.name",

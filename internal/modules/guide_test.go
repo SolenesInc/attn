@@ -8,8 +8,8 @@ import (
 const (
 	// Measured 2026-12-22, with pull, push and open in the overview:
 	// Guide = 5,027 chars, ProgramsGuide = 4,897 chars.
-	// Measured 2026-12-23, with a screen's action and the crew, desktop and snooze parts in luau:
-	// LuauGuide = 14,704 chars.
+	// Measured 2026-12-23, with a screen's action and the crew, bot, desktop and snooze parts in
+	// luau: LuauGuide = 15,162 chars.
 	maxOverviewGuideChars = 5400
 	maxLuauGuideChars     = 15800
 	maxProgramsGuideChars = 5600

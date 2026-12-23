@@ -27,6 +27,10 @@ pub(crate) struct Doors {
     /// The menus the last render drew open, by name, and when each opened.
     pub(crate) menus: BTreeMap<String, i64>,
     pub(crate) menus_were: BTreeMap<String, i64>,
+    /// The name cards the last render drew, by the key of the field in each, and what each shows
+    /// of why its name was refused.
+    pub(crate) name_cards: BTreeMap<String, Option<crate::nodes::RefusedName>>,
+    pub(crate) name_cards_were: BTreeMap<String, Option<crate::nodes::RefusedName>>,
     pub(crate) texts: Vec<(String, rune::TextEdit)>,
     pub(crate) root: Option<String>,
     pub(crate) canvases: BTreeMap<String, Shared>,
@@ -145,6 +149,20 @@ impl Doors {
     pub(crate) fn publish_canvases(&self) {
         for list in self.canvases.values() {
             list.borrow_mut().publish();
+        }
+    }
+
+    /// Forgets the text of each name card that the last render stopped drawing, so it starts empty
+    /// when it shows again.
+    pub(crate) fn empty_closed_name_cards(&mut self) {
+        if self.error.is_some() {
+            return;
+        }
+        for field in std::mem::take(&mut self.name_cards_were).into_keys() {
+            if !self.name_cards.contains_key(&field) {
+                self.fields.remove(&field);
+                self.cleared.push((self.name.clone(), field));
+            }
         }
     }
 

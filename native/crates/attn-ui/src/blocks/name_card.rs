@@ -38,7 +38,12 @@ impl NameCard<'_> {
         t: &Tokens,
     ) -> El {
         let key = self.key;
-        let (submit, cancel) = (Rc::new(submit), Rc::new(cancel));
+        let field_key = Self::field_key(key);
+        let submit = Rc::new(move |s: &mut S, tx: &mut Tx| {
+            tx.focus(field_key.clone(), true);
+            submit(s, tx);
+        });
+        let cancel = Rc::new(cancel);
         let (submitted, escaped) = (submit.clone(), cancel.clone());
         let input = input
             .key(Self::field_key(key))

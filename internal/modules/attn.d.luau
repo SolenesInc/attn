@@ -18,6 +18,8 @@
 --   chains        key: session id      Chain: each agent that delegated or was delegated, whose row shows a chain mark
 --   crew          key: member id       Crew: each crew member of the profile
 --   bots          key: bot id          Bot: each bot of the profile, while bots_enabled and chat_agents_enabled are on
+--   bot_maker                          the name card that bot.new opens: open: boolean, busy: boolean, while attn
+--                                      makes the bot, and error: string, why the name was refused
 --   automations   key: automation id   Automation: each automation of the profile; one whose bot is set is that bot's routine
 --   chats         key: session id      Chat: each chat session's current harness, model, effort and composer display label
 --   harnesses     key: harness id      Harness: each harness a session's agent names
@@ -79,6 +81,7 @@ export type Bot = {
 	folder: string,
 	session_id: string,
 	last_line: string?, -- the first line of the bot's last reply as plain text
+	index: number, -- sorts bots in the order attn's sidebar uses
 }
 
 export type BotVersion = {
@@ -374,7 +377,9 @@ declare attn: {
 	--   pr.muteAuthor            { author }         mutes all pull requests by author
 	--   pr.muteRepo              { repo }           mutes all pull requests from repo
 	-- On bots, while bots_enabled and chat_agents_enabled are on (bot is the bot's id or name):
-	--   bot.new                  { name? }        makes a bot and opens its chat; without name, opens the sidebar name box
+	--   bot.new                  { name? }        makes a bot and opens its chat; without name, opens the name card of bot_maker,
+	--                                              which then shows how a bot.new with a name goes, and closes once the bot is made
+	--   bot.cancel               {}               closes the name card
 	--   bot.set                  { bot, name?, description?, instructions? }  updates the bot
 	--   bot.revert               { bot, what, version? }  brings back the bot's instructions or description from before its newest change; what: instructions or description; version: refused unless it is the newest
 	--   bot.remove               { bot }          asks the person to confirm removing the bot, naming what goes and what stays
@@ -564,6 +569,8 @@ declare ui: {
 		description: string?,
 		action: { key: string, words: string, label: string?, keys: string? }?, -- quiet words at the end that press on their own
 		onAction: ((event: { key: string, anchor: string }) -> ())?,
+		control: { key: string, icon: string?, glyph: string?, label: string, tone: string?, selected: boolean? }?, -- a small button at the end that always shows: an icon, or a text mark as glyph, in a palette colour as tone
+		onControl: ((event: { key: string, anchor: string }) -> ())?,
 		onPress: (() -> ())?,
 		[string]: any,
 	}, asides: { Child }?) -> any, -- the heading of a group of rows; its children stand after its name
@@ -595,6 +602,29 @@ declare ui: {
 		onStart: (() -> ())?, -- resting, which needs it: the person confirmed the start
 		[string]: any,
 	}) -> any, -- a crew member as attn's sidebar draws it. A first press on a resting member asks for a second, which runs onStart; the Chief starts at one press
+	monogram: (props: { name: string, size: string?, [string]: any }) -> any, -- a bot's mark, the first letter of its name in the colour attn gives that name: small, regular (when absent) or large
+	botRow: (props: {
+		key: string,
+		name: string,
+		subtitle: string?, -- the line under its name: its last_line, or its description
+		state: string?, -- its session's state; idle when absent
+		unread: boolean?, -- its session's turn_owed
+		inView: boolean?, -- its chat is the one the person acts on
+		atCursor: boolean?, -- as in ui.listRow
+		[string]: any,
+	}) -> any, -- a bot as attn's sidebar draws it, in the row of a ui.list whose onOpen opens the bot
+	nameCard: (props: {
+		key: string, -- its field is keyed key .. ".name"
+		label: string?, -- what a screen reader calls the field; the placeholder when absent
+		placeholder: string?,
+		action: string, -- the button that makes it, such as "Make"
+		error: string?, -- why the name was refused, shown until the person changes the name
+		busy: boolean?, -- it is being made: the buttons and Return do nothing
+		returnFocus: string?, -- the part that gets the keyboard when the card goes with the keyboard in it
+		onSubmit: (event: { text: string }) -> (),
+		onCancel: () -> (), -- Cancel or Escape
+		[string]: any,
+	}) -> any, -- a card in a list that asks for a name and makes something by it. Each time it shows, its field is empty and takes the keyboard
 	desktopChip: (props: {
 		key: string,
 		id: string?, -- in a sidebar screen, the desktop a tile dropped on the chip moves to

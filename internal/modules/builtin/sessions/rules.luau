@@ -192,7 +192,7 @@ local function owed(turns: { any }, read): (number, number)
 end
 
 return {
-	ROLES = ROLES, setting = setting, routine_chat = routine_chat, runs_as_a_bot = runs_as_a_bot, offline = offline, snoozed = snoozed, active = active, asks = asks,
+	ROLES = ROLES, setting = setting, bots_on = bots_on, routine_chat = routine_chat, runs_as_a_bot = runs_as_a_bot, offline = offline, snoozed = snoozed, active = active, asks = asks,
 	needs_you = needs_you, band = band, sort = sort, finished = finished, run_needs_you = run_needs_you, role = role,
 	harness = harness, name_of = name_of, age = age, controls = controls, settling = settling, chief = chief,
 	member_of = member_of, bell = bell, owed = owed, party_dispatched = party_dispatched,

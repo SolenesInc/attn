@@ -114,6 +114,13 @@ pub(crate) fn open_make(state: &mut State, tx: &mut Tx) {
         );
         return;
     }
+    let in_main = |state: &mut State, tx: &mut Tx| {
+        open_make(state, tx);
+        crate::frame::raise_main();
+    };
+    if crate::desktop::to_main(state, Box::new(in_main)) {
+        return;
+    }
     state.window.sidebar_hidden = false;
     crate::sidebar::bar_peek::dismiss(state);
     let bots = &mut state.window.bots;
@@ -140,24 +147,28 @@ pub(crate) fn close_make(state: &mut State, tx: &mut Tx) {
     }
 }
 
-pub(crate) fn submit_make(state: &mut State, tx: &mut Tx) {
-    let Some(make) = state.window.bots.make.as_mut() else {
-        return;
+/// Makes a bot by `name` from the open name card, which shows that it is busy, then why the name was
+/// refused, or closes on the bot it made. `done` hears whether the bot was made, or why not.
+pub(crate) fn submit_make(
+    state: &mut State,
+    name: &str,
+    done: impl FnOnce(Result<(), String>) + 'static,
+    tx: &mut Tx,
+) {
+    let Some(make) = state.window.bots.make.as_mut().filter(|m| !m.submitting) else {
+        return done(Err("attn is already making a bot.".into()));
     };
-    if make.submitting {
-        return;
-    }
-    let name = make.draft.text.trim().to_owned();
+    let name = name.trim().to_owned();
     if name.is_empty() {
-        make.error = Some("Enter a name.".into());
+        let why = "Enter a name.".to_owned();
+        make.error = Some(why.clone());
         state.window.bots.bump();
-        tx.focus(NAME_FIELD, true);
-        return;
+        return done(Err(why));
     }
     make.error = None;
     make.submitting = true;
     state.window.bots.bump();
-    let wanted = name.clone();
+    let wanted = name.to_lowercase();
     let profile = state.facts.profiles.selected.clone();
     state.ask(
         |request_id| BotNewMessage {
@@ -166,38 +177,28 @@ pub(crate) fn submit_make(state: &mut State, tx: &mut Tx) {
             ..BotNewMessage::new()
         },
         move |state: &mut State, answer: Answer, tx: &mut Tx| {
+            let made =
+                crate::module::commands::outcome_of(answer).map_err(|why| match why.is_empty() {
+                    true => "Could not make the bot.".to_owned(),
+                    false => why,
+                });
+            done(made.clone());
             if state.facts.profiles.selected != profile {
                 return;
             }
-            match answer.parse::<attn_protocol::CommandOutcomeEvent>() {
-                Some(said) if said.outcome == "ok" => {
-                    state.window.bots.make = None;
-                    state.window.bots.pending_open = Some(wanted.to_lowercase());
-                    state.window.bots.bump();
+            let bots = &mut state.window.bots;
+            match made {
+                Ok(()) => {
+                    bots.make = None;
+                    bots.pending_open = Some(wanted);
+                    bots.bump();
                     open_pending(state, tx);
                 }
-                Some(said) => {
-                    if let Some(make) = state.window.bots.make.as_mut() {
-                        make.submitting = false;
-                        make.error = Some(
-                            said.reason
-                                .filter(|r| !r.is_empty())
-                                .unwrap_or_else(|| "Could not make the bot.".into()),
-                        );
-                        state.window.bots.bump();
-                        tx.focus(NAME_FIELD, true);
-                    }
-                }
-                None => {
-                    let why = answer
-                        .outcome()
-                        .err()
-                        .unwrap_or_else(|| "Could not make the bot.".into());
-                    if let Some(make) = state.window.bots.make.as_mut() {
+                Err(why) => {
+                    if let Some(make) = bots.make.as_mut() {
                         make.submitting = false;
                         make.error = Some(why);
-                        state.window.bots.bump();
-                        tx.focus(NAME_FIELD, true);
+                        bots.bump();
                     }
                 }
             }
@@ -457,6 +458,18 @@ pub(crate) fn section(state: &State, active_session: Option<&str>, t: &Tokens) -
     )
 }
 
+fn submit_typed(state: &mut State, tx: &mut Tx) {
+    let typed = state
+        .window
+        .bots
+        .make
+        .as_ref()
+        .map(|m| m.draft.text.clone());
+    if let Some(name) = typed {
+        submit_make(state, &name, |_| {}, tx);
+    }
+}
+
 fn make_card(make: &MakeBox, t: &Tokens) -> El {
     let input = TextInput::new(&make.draft)
         .on_edit(|state: &mut State| {
@@ -482,7 +495,7 @@ fn make_card(make: &MakeBox, t: &Tokens) -> El {
         error: make.error.as_deref(),
         busy: make.submitting,
     }
-    .build(&make.draft.text, input, submit_make, close_make, t)
+    .build(&make.draft.text, input, submit_typed, close_make, t)
 }
 
 fn bot_row(

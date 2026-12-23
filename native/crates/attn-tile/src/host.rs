@@ -1580,12 +1580,17 @@ pub(crate) fn render<S: 'static>(
         doors.key_owners.clear();
         doors.popovers.clear();
         doors.menus_were = std::mem::take(&mut doors.menus);
+        doors.name_cards_were = std::mem::take(&mut doors.name_cards);
         doors.drawing = true;
         doors.returned_nil = false;
     }
     screen.rendering();
     let drawn = entered(doors, || script.render_uncached::<S>("render", dark));
-    doors.borrow_mut().drawing = false;
+    {
+        let mut doors = doors.borrow_mut();
+        doors.drawing = false;
+        doors.empty_closed_name_cards();
+    }
     screen.rendered();
     drawn
 }

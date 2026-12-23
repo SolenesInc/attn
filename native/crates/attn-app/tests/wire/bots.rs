@@ -164,7 +164,7 @@ pub(super) fn arrangement(desktop: Desktop) -> Value {
     })
 }
 
-fn deliver_empty_chat(world: &mut World, session_id: &str) {
+pub(super) fn deliver_empty_chat(world: &mut World, session_id: &str) {
     let payload =
         json!([{"_tag": "timeline", "timeline": {"conversation": "c1", "rows": [], "state": {}}}]);
     world
@@ -377,24 +377,12 @@ fn bot_sessions_are_queued_and_closable_while_bots_enabled_is_off() {
 }
 
 #[test]
-fn making_a_bot_from_sidebar_plus_validates_opens_empty_chat_and_refuses_duplicates() {
+fn making_a_bot_from_sidebar_plus_opens_its_empty_chat() {
     let initial = with_bots(one_desktop(vec![session("a1", "idle")]), true);
     let mut world = World::start_sized(Daemon::scripted().state(initial), (1400.0, 900.0));
     world.open_desktop();
 
-    let created = Arc::new(Mutex::new(false));
-    let created_flag = created.clone();
     world.daemon.on("bot_new", move |request| {
-        let mut made = created_flag.lock().unwrap();
-        if *made {
-            return vec![json!({
-                "event": "command_outcome",
-                "request_id": request["request_id"],
-                "outcome": "refused",
-                "reason": "A bot named Ledger already exists."
-            })];
-        }
-        *made = true;
         let ledger = bot("ledger", "Ledger", "s-ledger");
         let ledger_session = bot_session("s-ledger", "ledger", "Ledger", "idle");
         vec![
@@ -429,20 +417,6 @@ fn making_a_bot_from_sidebar_plus_validates_opens_empty_chat_and_refuses_duplica
             .find(Target::key("sidebar.bots.name"))
             .is_some()
     });
-
-    // Empty name is refused locally without sending bot_new.
-    press_key(&mut world, Key::Enter, Mods::default());
-    assert!(
-        world
-            .screen()
-            .find(Target::key("sidebar.bots.make.error"))
-            .is_some(),
-        "submitting an empty name shows a refusal"
-    );
-    assert!(
-        world.daemon.sent_of("bot_new").is_empty(),
-        "empty name sends no bot_new request"
-    );
 
     // Type Ledger and submit with Enter.
     world.gesture(|app| app.type_text("Ledger"));
@@ -489,31 +463,9 @@ fn making_a_bot_from_sidebar_plus_validates_opens_empty_chat_and_refuses_duplica
         empty_words.contains("Ledger") && empty_words.contains("No instructions yet."),
         "empty bot chat shows Ledger and No instructions yet., got {empty_words:?}"
     );
-
-    // Second Ledger is refused and keeps the typed text in the box.
-    world.gesture(|app| app.click(Target::key("sidebar.bots.add")));
-    world.settle();
-    world.gesture(|app| app.type_text("Ledger"));
-    press_key(&mut world, Key::Enter, Mods::default());
-    world.settle_until("duplicate refusal shows in make box", |world| {
-        world
-            .screen()
-            .find(Target::key("sidebar.bots.make.error"))
-            .is_some()
-    });
-    let err_words = super::drawn_words(&world, "sidebar.bots.make.error").unwrap_or_default();
-    assert!(
-        err_words.contains("already exists"),
-        "duplicate refusal names why: {err_words:?}"
-    );
-    let field = world
-        .screen()
-        .find(Target::key("sidebar.bots.name"))
-        .expect("make box stays open after refusal");
-    assert_eq!(field.value.as_deref(), Some("Ledger"));
 }
 
-fn change_profile(world: &mut World, profile: &str) {
+pub(super) fn change_profile(world: &mut World, profile: &str) {
     world.daemon.emit(ProfileArrangementChangedMessage {
         profile: Profile {
             id: profile.into(),
@@ -1098,20 +1050,6 @@ fn bot_page_and_sidebar_agree_on_non_ascii_mark_initial_and_color() {
     });
 
     let all = world.runtime().elements();
-    let page_initial = all
-        .iter()
-        .find(|e| {
-            e.key
-                .as_deref()
-                .is_some_and(|k| k.ends_with(":profile.mark.initial"))
-        })
-        .and_then(|e| e.text.as_deref());
-    assert_eq!(
-        page_initial,
-        Some("Ö"),
-        "page mark shows the full first UTF-8 character for Örjan"
-    );
-
     let page_mark = all
         .iter()
         .find(|e| {
@@ -1120,6 +1058,13 @@ fn bot_page_and_sidebar_agree_on_non_ascii_mark_initial_and_color() {
                 .is_some_and(|k| k.ends_with(":profile.mark"))
         })
         .expect("page mark element");
+    assert!(
+        all.iter().any(|e| {
+            e.text.as_deref() == Some("Ö")
+                && e.parent.is_some_and(|p| all[p].path == page_mark.path)
+        }),
+        "page mark shows the full first UTF-8 character for Örjan"
+    );
     let sidebar_row = all
         .iter()
         .find(|e| e.key.as_deref() == Some("sidebar.bot.orjan"))

@@ -115,17 +115,22 @@ pub(crate) fn follow(
     vis: &crate::visibility::SurfaceVisibility,
     tx: &mut Tx,
 ) -> bool {
-    crate::module::feed(state, vis);
+    let called = std::mem::take(&mut state.modules.called);
+    let fed = crate::module::feed(state, vis);
+    if fed && called {
+        tx.animated();
+    }
     let shown = crate::module::shown(state, vis);
     let update_ms = state.frame_cost.last_ms();
     let follow = (state.scripts).follow(&shown, now, update_ms, tx);
+    state.modules.called = !follow.called.is_empty();
     for called in follow.called {
         crate::module::carry_out(state, called, tx);
     }
     crate::module::machine::save(state, follow.saved);
     crate::markdown::images::follow_modules(state, &shown, tx);
     report(state);
-    follow.changed
+    fed || follow.changed
 }
 
 fn report(state: &mut State) {

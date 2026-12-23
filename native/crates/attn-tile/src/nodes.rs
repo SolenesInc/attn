@@ -2,7 +2,7 @@ use std::rc::Rc;
 
 use attn_ui::Frame;
 use attn_ui::blocks::snooze::{self, Choice, SnoozeDoes, SnoozeMenu};
-use attn_ui::blocks::{self, Actions, Block, Stack};
+use attn_ui::blocks::{self, Actions, Block, NameCard, Stack};
 use attn_ui::system::{Beside, Button, FieldState, IconSize, ListRow, Look, Type, switch};
 use rune::{Align, Drag, El, KeyEvent, Phase, PointerEvent, Side, Tx, canvas_with, col, el, row};
 use rune_kit::{Menu, MenuItem, Placement, TextArea, TextInput};
@@ -143,6 +143,7 @@ pub(crate) fn nodes<S: 'static>(
         drop_on(doors.clone()),
         drag_file::<S>(screen.clone(), doors.clone()),
         field::<S>(doors.clone(), fields, pastes),
+        name_card::<S>(doors.clone(), fields),
     ];
     nodes.extend(parts::nodes::<S>(doors, screen));
     nodes.extend(agents::nodes::<S>(doors, screen));
@@ -958,6 +959,118 @@ pub enum Escape {
     /// The field lets go, and the keyboard goes to the innermost `ui.keys` around it, by key.
     LetGo(Option<String>),
     Leave,
+}
+
+/// Why a name card's name was refused, and the name it was refused for: the card shows the reason
+/// while its field still holds that name.
+#[derive(Clone)]
+pub(crate) struct RefusedName {
+    why: String,
+    name: String,
+}
+
+/// A script's `ui.nameCard({ key, placeholder, action, error, busy, returnFocus, onSubmit,
+/// onCancel })`: a card in a list that asks for a name and makes something by it. Its field, keyed
+/// `<key>.name`, starts empty and takes the keyboard each time the card shows, and `onSubmit`
+/// hears its `text`. Escape and Cancel run `onCancel`. When the card goes with the keyboard in it,
+/// the keyboard goes to the part keyed `returnFocus`.
+fn name_card<S: 'static>(doors: SharedDoors, fields: Option<FieldsOf<S>>) -> HostNode {
+    attn_part("nameCard", &[], move |args| {
+        let own = parts::key_of(args)?;
+        let action = args.string("action").ok_or("needs action = its button")?;
+        let submit = args.press_later("onSubmit").ok_or("needs onSubmit")?;
+        let cancel = args.press_later("onCancel").ok_or("needs onCancel")?;
+        let field = NameCard::field_key(&own);
+        let (key, shown_as) = (doors.borrow().part(&own), doors.borrow().part(&field));
+        let screen = doors.borrow().name.clone();
+        let kept = doors.borrow().fields.get(&field).cloned();
+        let edit = kept.unwrap_or_default().edit;
+        let mut input = TextInput::new(&edit);
+        if let Some(fields) = fields {
+            let (edited, edited_field) = (screen.clone(), field.clone());
+            let (changed, changed_field) = (screen.clone(), field.clone());
+            let (focused_in, focused_field) = (screen.clone(), field.clone());
+            let held = doors.clone();
+            input = input
+                .on_edit(move |s: &mut S| fields(s).edit(&edited, &edited_field))
+                .on_change(move |s: &mut S, _: &mut Tx| {
+                    let kept = fields(s).field(&changed, &changed_field);
+                    kept.typed += 1;
+                    (held.borrow_mut().fields).insert(changed_field.clone(), kept.clone());
+                })
+                .on_focus_change(move |s: &mut S, focused: bool, _: &mut Tx| {
+                    fields(s).edit(&focused_in, &focused_field).focused = focused;
+                });
+        }
+        let refused = {
+            let mut d = doors.borrow_mut();
+            let was = d.name_cards_were.get(&field).cloned().flatten();
+            let refused = args.string("error").map(|why| {
+                was.filter(|was| was.why == why)
+                    .unwrap_or_else(|| RefusedName {
+                        why: why.to_owned(),
+                        name: edit.text.trim().to_owned(),
+                    })
+            });
+            d.name_cards.insert(field.clone(), refused.clone());
+            d.field_keys.push(FieldEscape {
+                at: Rc::from(shown_as.as_str()),
+                key: field.clone(),
+                handles_escape: true,
+                escape_when_empty: false,
+            });
+            d.key_owners.insert(shown_as.clone());
+            refused
+        };
+        let busy = args.flag("busy");
+        let placeholder = args.string("placeholder").unwrap_or_default();
+        let card = NameCard {
+            key: &key,
+            label: args.string("label").unwrap_or(placeholder),
+            placeholder,
+            action,
+            error: (refused.as_ref())
+                .filter(|refused| refused.name == edit.text.trim())
+                .map(|refused| refused.why.as_str()),
+            busy,
+        }
+        .build(
+            &edit.text,
+            input,
+            move |s: &mut S, tx: &mut Tx| {
+                let Some(fields) = fields.filter(|_| !busy) else {
+                    return;
+                };
+                let text = fields(s).edit(&screen, &field).text.clone();
+                submit.run(s, tx, vec![("text", Data::from(text))]);
+            },
+            move |s: &mut S, tx: &mut Tx| cancel.run(s, tx, vec![]),
+            &doors.borrow().tokens(args.dark()),
+        );
+        let opens = !(doors.borrow().name_cards_were).contains_key(&NameCard::field_key(&own));
+        let card = match opens {
+            true => card.on_mount(move |_: &mut S, tx: &mut Tx| tx.focus(shown_as.clone(), true)),
+            false => card,
+        };
+        Ok(match args.string("returnFocus") {
+            Some(back) => card.focus_return(doors.borrow().part(back)),
+            None => card,
+        })
+    })
+    .props(|n| {
+        matches!(
+            n,
+            "key"
+                | "label"
+                | "placeholder"
+                | "action"
+                | "error"
+                | "busy"
+                | "returnFocus"
+                | "onSubmit"
+                | "onCancel"
+        )
+    })
 }
 
 #[derive(Clone)]

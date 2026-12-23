@@ -27,7 +27,7 @@ Needs `bots_enabled`, `chat_agents_enabled` and `modules_enabled`.
 
 ### People
 
-- Sidebar, in both flows (`native/crates/attn-app/src/sidebar/bots.rs`): "Make a bot" (`sidebar.bots.add`, then `sidebar.bots.name` and `sidebar.bots.make` or `sidebar.bots.cancel`), and a row `sidebar.bot.<id>` that opens the bot chat.
+- Sidebar, in both flows (`native/crates/attn-app/src/sidebar/bots.rs`): "Make a bot" (`sidebar.bots.add`, then `sidebar.bots.name` and `sidebar.bots.make` or `sidebar.bots.cancel`), and a row `sidebar.bot.<id>` that opens the bot chat. The Sessions module's `sessions` screen (`internal/modules/builtin/sessions/sessions.luau`) draws the same section in the sidebar and in a tile: its "Make a bot" is `sidebar.rule.bots.add`, and its rows lie in the list `sidebar.bots.list` as `sidebar.bots.list/<id>`. A tile's "Make a bot" opens the name card in the sidebar.
 - The bot chat's page button, `tile.<pane>.bot.page` (`native/crates/attn-app/src/desktop/view.rs`).
 - Palette (`native/crates/attn-app/src/palette/commands.rs`): `module-tile-bots/page` ("Show Bot in a tile").
 - A change card in the bot chat (`internal/modules/builtin/bots/change.luau`): **Revert** on the newest change of a text, and **Open instructions**, **Open profile** or **Open routine**, which open the page there. The element keys end in `change.revert` and `change.open`; `bridge tree` gives them whole.
@@ -73,7 +73,7 @@ Preconditions:
 
 ## Tests
 
-- Wire: `internal/daemon/bot_wire_test.go`, `internal/daemon/bot_turn_wire_test.go`, `internal/daemon/bot_change_wire_test.go`, `internal/daemon/bot_standing_text_wire_test.go`, `internal/daemon/routine_wire_test.go`, `internal/daemon/routine_zone_wire_test.go`, `internal/daemon/routine_cards_wire_test.go`, `internal/daemon/routine_changes_wire_test.go`, `internal/daemon/automation_states_wire_test.go`, `native/crates/attn-app/tests/wire/bots.rs`, `native/crates/attn-app/tests/wire/bot_change_cards.rs`, `native/crates/attn-app/tests/wire/bot_routines.rs`
+- Wire: `internal/daemon/bot_wire_test.go`, `internal/daemon/bot_turn_wire_test.go`, `internal/daemon/bot_change_wire_test.go`, `internal/daemon/bot_standing_text_wire_test.go`, `internal/daemon/routine_wire_test.go`, `internal/daemon/routine_zone_wire_test.go`, `internal/daemon/routine_cards_wire_test.go`, `internal/daemon/routine_changes_wire_test.go`, `internal/daemon/automation_states_wire_test.go`, `native/crates/attn-app/tests/wire/bots.rs`, `native/crates/attn-app/tests/wire/module_sidebar_bots.rs` (attn's own section and the Sessions module's, driven alike), `native/crates/attn-app/tests/wire/bot_change_cards.rs`, `native/crates/attn-app/tests/wire/bot_routines.rs`
 - Stack: `internal/daemon/bot_stack_test.go`
 - Kernel: `internal/textdiff/standing_test.go`
 

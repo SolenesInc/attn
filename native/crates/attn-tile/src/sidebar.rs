@@ -1,11 +1,11 @@
-//! The parts of attn's sidebar that a module screen draws with attn-ui: the pills of its crew, and
-//! the strip of chips that stands for its desktops.
+//! The parts of attn's sidebar that a module screen draws with attn-ui: the pills of its crew, the
+//! mark and the row of a bot, and the strip of chips that stands for its desktops.
 
 use std::rc::Rc;
 
 use attn_ui::blocks::{
-    ActivePill, AgentFace, ChiefSetup, DesktopChip, DesktopMark, MoreDesktops, RestingDoes,
-    RestingPill, SetupPill, chip_strip,
+    ActivePill, AgentFace, AgentState, BotRow, ChiefSetup, DesktopChip, DesktopMark, MonogramSize,
+    MoreDesktops, RestingDoes, RestingPill, SetupPill, chip_strip,
 };
 use attn_ui::system::GroupHead;
 use attn_ui::{Glyph, Tokens};
@@ -21,6 +21,8 @@ use crate::screen::Screen;
 pub(crate) fn nodes<S: 'static>(doors: &SharedDoors, screen: &Rc<Screen>) -> Vec<HostNode> {
     vec![
         crew_pill::<S>(screen.clone(), doors.clone()),
+        monogram(doors.clone()),
+        bot_row(screen.clone(), doors.clone()),
         desktop_chip::<S>(doors.clone()),
         strip::<S>(doors.clone()),
     ]
@@ -172,6 +174,51 @@ fn crew_pill<S: 'static>(screen: Rc<Screen>, doors: SharedDoors) -> HostNode {
                 | "onActions"
                 | "onAsk"
                 | "onStart"
+        )
+    })
+}
+
+/// A script's `ui.monogram({ name, size })`: the first letter of a bot's name on the colour attn
+/// gives that name.
+fn monogram(doors: SharedDoors) -> HostNode {
+    attn_part("monogram", &["size"], move |args| {
+        let name = args.string("name").ok_or("needs its name")?;
+        let size = MonogramSize::named(args.string("size").unwrap_or("regular"))
+            .ok_or("size is small, regular or large")?;
+        let mark = attn_ui::blocks::monogram(name, size, &tokens(args, &doors));
+        Ok(match args.string("key") {
+            Some(key) => mark.key(doors.borrow().part(key)),
+            None => mark,
+        })
+    })
+    .props(|n| matches!(n, "name" | "size"))
+}
+
+/// A script's `ui.botRow({ key, name, subtitle, state, unread, inView, atCursor })`: a bot as
+/// attn's sidebar shows it, a row of a `ui.list` whose `onOpen` opens the bot.
+fn bot_row(screen: Rc<Screen>, doors: SharedDoors) -> HostNode {
+    attn_part("botRow", &[], move |args| {
+        let row = BotRow {
+            key: doors.borrow().part(&key_of(args)?),
+            name: args.string("name").ok_or("needs its name")?,
+            subtitle: args.string("subtitle").filter(|said| !said.is_empty()),
+            state: args
+                .string("state")
+                .map_or(AgentState::Idle, AgentState::parse),
+            unread: args.flag("unread"),
+            in_view: args.flag("inView"),
+            at_cursor: args.flag("atCursor"),
+            in_list: true,
+        };
+        if screen.row_opens() != Some(true) {
+            return Err("goes in the row of a ui.list with onOpen".into());
+        }
+        Ok(row.build(&tokens(args, &doors)))
+    })
+    .props(|n| {
+        matches!(
+            n,
+            "key" | "name" | "subtitle" | "state" | "unread" | "inView" | "atCursor"
         )
     })
 }

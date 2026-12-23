@@ -25,7 +25,7 @@ use super::queue::{
 use super::sidebar::{chord, desktop, pane, session, state};
 use super::terminal_ids::slugged;
 
-const MODULE_SCREEN: &str = "sessions/sessions";
+pub(super) const MODULE_SCREEN: &str = "sessions/sessions";
 const REFUSED: &str = "the home refused it";
 
 /// One action of attn's sidebar: the world it starts from, what leads up to it, the person's
@@ -39,11 +39,15 @@ struct Act {
     home: Option<&'static str>,
 }
 
-fn started(initial: InitialStateMessage, screen: &str) -> World {
+pub(super) fn started(initial: InitialStateMessage, screen: &str) -> World {
     started_sized(initial, screen, VIEWPORT)
 }
 
-fn started_sized(mut initial: InitialStateMessage, screen: &str, size: (f32, f32)) -> World {
+pub(super) fn started_sized(
+    mut initial: InitialStateMessage,
+    screen: &str,
+    size: (f32, f32),
+) -> World {
     let settings = initial.settings.get_or_insert_with(Default::default);
     settings.insert("modules_enabled".into(), "true".into());
     settings.insert("queue_mode_enabled".into(), "true".into());
@@ -61,7 +65,7 @@ fn started_sized(mut initial: InitialStateMessage, screen: &str, size: (f32, f32
     world
 }
 
-fn has(world: &World, key: &str) -> bool {
+pub(super) fn has(world: &World, key: &str) -> bool {
     world.screen().find(Target::key(key)).is_some()
 }
 
@@ -69,7 +73,7 @@ fn name(world: &World, key: &str) -> Option<String> {
     world.screen().find(Target::key(key)).and_then(|n| n.name)
 }
 
-fn click(world: &mut World, key: &str) {
+pub(super) fn click(world: &mut World, key: &str) {
     let key = key.to_owned();
     world.gesture(|app| app.click(Target::key(key)));
 }
@@ -86,7 +90,7 @@ fn actions_then(world: &mut World, row: &str, item: &str) {
 
 /// The `fields` of every `cmd` the app sent, in order, an instant written with or without
 /// milliseconds alike.
-fn sent(world: &World, cmd: &str, fields: &[&str]) -> Value {
+pub(super) fn sent(world: &World, cmd: &str, fields: &[&str]) -> Value {
     (world.daemon.sent_of(cmd).iter())
         .map(|request| {
             (fields.iter())

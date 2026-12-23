@@ -915,6 +915,20 @@ local function role_state()
 	return by_role, present, total, active, prefix, working, snoozed
 end
 
+local bots = from_attn.list("bots", {
+	order = function(b)
+		return { "bots", b.index }
+	end,
+	row = function(b, read, at)
+		local s = read.value("sessions", b.session_id)
+		return ui.botRow({
+			key = "sidebar.bot." .. b.id, name = b.name, subtitle = b.last_line or b.description,
+			state = if s then s.state else "idle", unread = s ~= nil and s.turn_owed == true,
+			inView = s ~= nil and rules.active(s, read), atCursor = at.selected,
+		})
+	end,
+})
+
 local desktops = from_attn.list("desktops", {
 	order = function(d)
 		if not d.listed then
@@ -1083,6 +1097,42 @@ local function resting_pill(key: string, m)
 		onActions = function(event)
 			menu = { kind = "member", member = m.id, name = name, anchor = event.anchor }
 		end,
+	})
+end
+
+local function bots_section(): any
+	local read = from_attn.read
+	if not rules.bots_on(read) then
+		return nil
+	end
+	local making, any_bots = read.value("bot_maker", "open") == true, bots:count("bots") > 0
+	return ui.col({ key = "sidebar.bots.section" }, {
+		ui.head({
+			key = "sidebar.rule.bots", name = "Bots", section = true, heading = true,
+			control = { key = "add", glyph = "+", label = "Make a bot", tone = if any_bots then nil else "accent", selected = making },
+			onControl = function()
+				run(if making then "bot.cancel" else "bot.new")
+			end,
+		}),
+		making and HERE == "sidebar" and ui.nameCard({
+			key = "sidebar.bots", label = "Bot name", placeholder = "Name", action = "Make", returnFocus = "sidebar.rule.bots.add",
+			error = read.value("bot_maker", "error"), busy = read.value("bot_maker", "busy") == true,
+			onSubmit = function(event)
+				attn.run("bot.new", { name = event.text })
+			end,
+			onCancel = function()
+				run("bot.cancel")
+			end,
+		}) or nil,
+		any_bots and ui.list({
+			key = "sidebar.bots.list", label = "Bots", from = bots, scrollY = false, rowHeight = 47,
+			onOpen = function(event)
+				local bot = read.value("bots", event.key)
+				if bot then
+					open_agent(bot.session_id)
+				end
+			end,
+		}) or nil,
 	})
 end
 
@@ -1585,6 +1635,11 @@ return {
 		end
 		local scrolled = {}
 		add(scrolled, said and ui.text(said, { key = "said", size = 12, color = "text-2", px = 8, py = 4 }))
+		local bots_part = bots_section()
+		if bots_part then
+			table.insert(scrolled, bots_part)
+			table.insert(scrolled, ui.gap("section"))
+		end
 		local crew = crew_section()
 		if crew then
 			table.insert(scrolled, crew)

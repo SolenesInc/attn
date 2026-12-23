@@ -333,13 +333,28 @@ pub(super) fn crew(facts: &Facts, chief: Option<&crate::chief::View>) -> BTreeMa
         .collect()
 }
 
+/// The name card that attn opens to make a bot, whose field is the screen's own.
+pub(super) fn bot_maker(making: Option<&crate::sidebar::bots::MakeBox>) -> BTreeMap<String, Data> {
+    let mut maker = BTreeMap::from([
+        ("open".to_owned(), Data::Bool(making.is_some())),
+        (
+            "busy".to_owned(),
+            Data::Bool(making.is_some_and(|make| make.submitting)),
+        ),
+    ]);
+    if let Some(why) = making.and_then(|make| make.error.as_deref()) {
+        maker.insert("error".to_owned(), Data::from(why));
+    }
+    maker
+}
+
 pub(super) fn bots(facts: &Facts) -> BTreeMap<String, Data> {
     if !crate::sidebar::bots::enabled(facts) {
         return BTreeMap::new();
     }
-    (facts.bots.iter())
-        .filter(|b| super::in_profile(facts, &b.profile_id))
-        .map(|b| {
+    (facts.bots.iter().enumerate())
+        .filter(|(_, b)| super::in_profile(facts, &b.profile_id))
+        .map(|(index, b)| {
             let mut fields = BTreeMap::from([
                 ("id".to_owned(), Data::from(b.id.as_str())),
                 ("profile_id".to_owned(), Data::from(b.profile_id.as_str())),
@@ -358,6 +373,7 @@ pub(super) fn bots(facts: &Facts) -> BTreeMap<String, Data> {
                 ),
                 ("folder".to_owned(), Data::from(b.folder.as_str())),
                 ("session_id".to_owned(), Data::from(b.session_id.as_str())),
+                ("index".to_owned(), Data::Integer(index as i64)),
             ]);
             if let Some(description) = b.description.as_deref().filter(|d| !d.is_empty()) {
                 fields.insert("description".to_owned(), Data::from(description));
