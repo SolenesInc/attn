@@ -335,10 +335,6 @@ func (r gardenEventRoles) ResolveSeedRole(seedID string, role events.Role) ([]st
 				return nil, fmt.Errorf("garden seed ancestry cycle reaches %s while resolving %s", at, seedID)
 			}
 			seen[at] = true
-			plot, _ := r.subscriptions.plots.Seed(at)
-			if !r.parties.claimHolds(plot) {
-				continue
-			}
 			tenders, err := r.ResolveSeedRole(at, events.CurrentTender)
 			if err != nil {
 				return nil, err
@@ -351,13 +347,13 @@ func (r gardenEventRoles) ResolveSeedRole(seedID string, role events.Role) ([]st
 		if !exists {
 			return nil, nil
 		}
+		tender, err := r.daemon.tenderOfRecord(seed, r.parties)
+		if err != nil || tender.IsZero() {
+			return nil, err
+		}
 		seedMailbox := who.ToTenderOf(seed.ID).String()
-		if _, member := seed.Tender.Member(); member {
-			member, found, err := r.daemon.seedTenderMember(seed)
-			if err != nil || !found {
-				return nil, err
-			}
-			memberMailbox := who.Member(member.Key).Address().String()
+		if _, member := tender.Member(); member {
+			memberMailbox := tender.Address().String()
 			switch {
 			case r.forRetention:
 				return []string{memberMailbox, seedMailbox}, nil
@@ -366,10 +362,6 @@ func (r gardenEventRoles) ResolveSeedRole(seedID string, role events.Role) ([]st
 			default:
 				return []string{memberMailbox}, nil
 			}
-		}
-		sessionID, err := r.daemon.gardenTenderSession(seed)
-		if err != nil || sessionID == "" && !r.parties.waiting(seed) {
-			return nil, err
 		}
 		return []string{seedMailbox}, nil
 	case events.CoveringWatchers:
@@ -439,7 +431,7 @@ func (d *Daemon) discardAllIneligibleGardenSeedBellsLocked() error {
 			return err
 		}
 	}
-	return nil
+	return d.withdrawFormerTendersAuthorizations()
 }
 
 func (d *Daemon) invalidateGardenSeedParties(reason string) {

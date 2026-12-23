@@ -58,6 +58,21 @@ func (d *Daemon) gardenTenderSession(seed garden.Seed) (string, error) {
 	return "", nil
 }
 
+func (d *Daemon) tenderOfRecord(seed garden.Seed, parties parties) (who.Party, error) {
+	if _, member := seed.Tender.Member(); member {
+		member, found, err := d.seedTenderMember(seed)
+		if err != nil || !found {
+			return who.Party{}, err
+		}
+		return who.Member(member.Key), nil
+	}
+	sessionID, err := d.gardenTenderSession(seed)
+	if err != nil || sessionID == "" && !parties.waiting(seed) {
+		return who.Party{}, err
+	}
+	return seed.Tender, nil
+}
+
 func (d *Daemon) seedWatch(msg *seedWatchRequest) (*protocol.SeedWatchResult, error) {
 	verb := "watch"
 	watching := !protocol.Deref(msg.Unwatch)

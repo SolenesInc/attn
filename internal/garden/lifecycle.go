@@ -106,8 +106,16 @@ func ParseVerb(raw string) (Verb, error) {
 	return "", protocol.Refuse(protocol.RefusalInvalidInput, "%q is not something a seed does; the moves are %s", raw, strings.Join(names, ", "))
 }
 
+type Claim int
+
+const (
+	ClaimLapsed Claim = iota
+	ClaimHeld
+	ClaimUnknown
+)
+
 type Standing interface {
-	ClaimHolds(Seed) bool
+	Claim(Seed) Claim
 	Oversees(actor who.Actor, held who.Party) bool
 	Name(who.Party) string
 }
@@ -148,12 +156,15 @@ func Transition(seed Seed, verb Verb, ask Ask, standing Standing, openChildren [
 	}
 	by := MeansTender
 	var displaced *who.Party
-	if held := seed.Tender; standing.ClaimHolds(seed) && held != ask.Claimant && held.Actor() != ask.Actor {
+	claim := standing.Claim(seed)
+	if held := seed.Tender; claim != ClaimLapsed && held != ask.Claimant && held.Actor() != ask.Actor {
 		switch {
 		case ask.Force:
 			by = MeansForce
 		case standing.Oversees(ask.Actor, held):
 			by = MeansStanding
+		case claim == ClaimUnknown:
+			return Outcome{}, refuseWhileStarting(seed, standing.Name(held))
 		default:
 			return Outcome{}, refuseTakeover(seed, standing.Name(held))
 		}
@@ -204,6 +215,10 @@ func validateMoveReason(rule move, reason, seedID string) error {
 	default:
 		return nil
 	}
+}
+
+func refuseWhileStarting(seed Seed, tender string) error {
+	return protocol.Refuse(protocol.RefusalNotTender, "%s is being tended by %s, and attn is still starting, so it does not know yet whether %s is running; try again in a few seconds, or use --force to act now, and the log records it", seed.ID, tender, tender)
 }
 
 func refuseTakeover(seed Seed, tender string) error {

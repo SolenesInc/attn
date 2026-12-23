@@ -19,7 +19,7 @@ type parties struct {
 }
 
 type sessionParty struct {
-	holds bool
+	claim garden.Claim
 	open  bool
 	name  string
 }
@@ -39,25 +39,26 @@ type workerLiveness struct {
 	views     map[protocol.SessionID]viewLiveness
 	closing   map[protocol.SessionID]bool
 	launching map[protocol.SessionID]bool
+	starting  bool
 }
 
-func claimHolds(c store.SessionClaim, workers workerLiveness) bool {
+func sessionClaim(c store.SessionClaim, workers workerLiveness) garden.Claim {
 	if c.Reserved {
-		return true
+		return garden.ClaimHeld
 	}
 	launching := c.HasLaunch || workers.launching[c.ID]
 	if !c.Open || workers.closing[c.ID] || launching {
-		return false
+		return garden.ClaimLapsed
 	}
 	if !c.LaunchIntent {
-		return true
+		return garden.ClaimHeld
 	}
 	state := c.State
 	view, hasView := workers.views[c.ID]
 	if hasView && view.state != "" {
 		state = view.state
 	}
-	return sessionRuntimeLive(sessionLivenessFacts{
+	live := sessionRuntimeLive(sessionLivenessFacts{
 		Open:        c.Open,
 		Closing:     workers.closing[c.ID],
 		HasLaunch:   launching,
@@ -69,6 +70,15 @@ func claimHolds(c store.SessionClaim, workers workerLiveness) bool {
 		RuntimeLive: c.RuntimeLive,
 		HasLivePTY:  workers.showing[c.ID],
 	})
+	localTerminal := c.Host == "" && c.Kind != protocol.SessionKindChat
+	switch {
+	case live:
+		return garden.ClaimHeld
+	case workers.starting && localTerminal && state != protocol.SessionStateRecoverable:
+		return garden.ClaimUnknown
+	default:
+		return garden.ClaimLapsed
+	}
 }
 
 func (d *Daemon) readParties() (parties, error) {
@@ -81,10 +91,11 @@ func (d *Daemon) readParties() (parties, error) {
 		views:     d.monitors().liveViews(),
 		closing:   d.sessionLifecycles.tearingDownSet(),
 		launching: d.sessionLifecycles.launchingSet(),
+		starting:  !d.terminalsFound.Load(),
 	}
 	out := parties{sessions: make(map[protocol.SessionID]sessionParty, len(claims))}
 	for _, claim := range claims {
-		party := sessionParty{holds: claimHolds(claim, workers), open: claim.Open, name: shortSessionID(claim.ID)}
+		party := sessionParty{claim: sessionClaim(claim, workers), open: claim.Open, name: shortSessionID(claim.ID)}
 		if claim.Open {
 			party.name = displayName(claim.ID, claim.Label, claim.Title)
 		}
@@ -116,7 +127,7 @@ func (d *Daemon) readMemberParties(sessions map[protocol.SessionID]sessionParty)
 		if !named {
 			party.name = crew.NameFromKey(member.ID)
 		}
-		if member.BindingSession != "" && sessions[member.BindingSession].holds {
+		if member.BindingSession != "" && sessions[member.BindingSession].claim == garden.ClaimHeld {
 			party.session = member.BindingSession
 		}
 		members[member.ID] = party
@@ -134,17 +145,25 @@ func (d *Daemon) partiesNow() parties {
 
 func (p parties) holds(party who.Party) bool {
 	if id, ok := party.Session(); ok {
-		return p.sessions[id].holds
+		return p.sessions[id].claim == garden.ClaimHeld
 	}
 	_, member := party.Member()
 	return member
 }
 
-func (p parties) claimHolds(seed garden.Seed) bool {
+func (p parties) claim(seed garden.Seed) garden.Claim {
 	if seed.Tender.IsZero() {
-		return false
+		return garden.ClaimLapsed
 	}
-	return p.holds(seed.Tender) || p.waiting(seed)
+	if p.holds(seed.Tender) || p.waiting(seed) {
+		return garden.ClaimHeld
+	}
+	id, _ := seed.Tender.Session()
+	return p.sessions[id].claim
+}
+
+func (p parties) claimHolds(seed garden.Seed) bool {
+	return p.claim(seed) != garden.ClaimLapsed
 }
 
 func (p parties) anyOpenWait() bool {
@@ -193,7 +212,7 @@ func (p parties) view(party who.Party) protocol.PartyView {
 		return view
 	}
 	view.Name = session.name
-	if session.holds {
+	if session.claim == garden.ClaimHeld {
 		view.SessionID = protocol.Ptr(id)
 	}
 	return view
