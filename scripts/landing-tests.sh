@@ -6,7 +6,7 @@ cd "$(git rev-parse --show-toplevel)"
 list=scripts/landing-tests
 groups="$(awk '$1 == "group" { print $2 }' "$list")"
 usage="usage: scripts/landing-tests.sh [--no-go-vet] <group>... | --unit '<unit>'...; groups: $(paste -sd' ' - <<<"$groups")"
-cargo_unit_shape="'cargo .', 'cargo rust/attnd-linked', 'cargo <package> --lib', 'cargo <package> --doc' or 'cargo <package> --test|--bin <name>'"
+cargo_unit_shape="'cargo .', 'cargo rust/attnd-linked', 'cargo rust', 'cargo <package> --lib', 'cargo <package> --doc' or 'cargo <package> --test|--bin <name>'"
 go_vet_options=()
 if [ "${1:-}" = --no-go-vet ]; then
   go_vet_options=(-vet=off)
@@ -21,7 +21,7 @@ if [ "$1" = --unit ]; then
     [ "$1" = --unit ] && [ "$#" -ge 2 ] || { echo "$usage" >&2; exit 2; }
     read -r -a fields <<<"$2"
     case "${fields[0]}:${#fields[@]}:${fields[2]-${fields[1]-}}" in
-      go:3:* | cargo:2:. | cargo:2:rust/attnd-linked | cargo:3:--lib | cargo:3:--doc | cargo:4:--test | cargo:4:--bin) entries+="${fields[*]}"$'\n' ;;
+      go:3:* | cargo:2:. | cargo:2:rust/attnd-linked | cargo:2:rust | cargo:3:--lib | cargo:3:--doc | cargo:4:--test | cargo:4:--bin) entries+="${fields[*]}"$'\n' ;;
       *) echo "landing tests: $2 is not a unit; units are 'go <package> <TestName>', $cargo_unit_shape" >&2; exit 2 ;;
     esac
     shift 2
@@ -39,11 +39,11 @@ else
 fi
 
 cargo_suite="cargo ."
-cargo_linked_suite="cargo rust/attnd-linked"
-is_cargo_suite() { [ "$1" = "$cargo_suite" ] || [ "$1" = "$cargo_linked_suite" ]; }
-cargo_workspace() { if [ "$1" = "$cargo_linked_suite" ]; then echo rust/attnd-linked; else echo native; fi; }
+cargo_suites="$cargo_suite"$'\ncargo rust/attnd-linked\ncargo rust'
+is_cargo_suite() { grep -qxF -- "$1" <<<"$cargo_suites"; }
+cargo_workspace() { if is_cargo_suite "$1" && [ "$1" != "$cargo_suite" ]; then echo "${1#cargo }"; else echo native; fi; }
 if grep -qxF -- "$cargo_suite" <<<"$entries"; then
-  entries="$(awk -v suite="$cargo_suite" -v linked="$cargo_linked_suite" '$1 != "cargo" || $0 == suite || $0 == linked' <<<"$entries")"
+  entries="$(awk -v suites="$cargo_suites" 'BEGIN { split(suites, list, "\n"); for (i in list) suite[list[i]] = 1 } $1 != "cargo" || $0 in suite' <<<"$entries")"
 fi
 
 work="$(mktemp -d "${TMPDIR:-/tmp}/attn-landing-tests.XXXXXX")"

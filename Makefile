@@ -254,7 +254,7 @@ lint: lint-go lint-js
 
 GO_PACKAGES ?= ./...
 
-.PHONY: compile-go check-go check-js-tools lint-harness lint-harness-apps lint-js check-mobile check-harness check-browser-runtime check-cli check-native test-native test-native-wire
+.PHONY: compile-go check-go check-js-tools lint-harness lint-harness-apps lint-js check-mobile check-harness check-browser-runtime check-cli check-native check-rust test-native test-native-wire
 compile-go: $(NATIVE_VT_DEP)
 	go list -test -deps -export $(GO_PACKAGES) >/dev/null
 
@@ -329,6 +329,10 @@ check-native: $(NATIVE_VT_DEP)
 	cd native && cargo fmt --all --check
 	cd native && cargo check --locked --workspace --all-targets
 	$(if $(strip $(NATIVE_CLIPPY)),cd native && cargo clippy --locked --all-targets $(NATIVE_CLIPPY) -- -D warnings)
+
+check-rust:
+	cd rust && cargo fmt --all --check
+	cd rust && cargo clippy --locked --workspace --all-targets -- -D warnings
 
 test-native: $(NATIVE_VT_DEP)
 	cd native && cargo test --workspace --locked
