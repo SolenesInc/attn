@@ -241,7 +241,6 @@ var explained = []struct {
 	{regexp.MustCompile(`^match \.error`), "a document whose key is null fails the search in both, in the words of each database driver"},
 	{regexp.MustCompile("^undefine : go json.Number, rust object"), "Go's store answers 0 for a collection nobody declared and its daemon refuses before that; in Rust the store refuses"},
 	{regexp.MustCompile(`^row of text rows \[4\]`), "half of a surrogate pair stands in Rust's search copy of a field as U+FFFD, which is what Go makes of it when it reads the field; the document itself is stored as written in both"},
-	{regexp.MustCompile("^a number no float64 holds "), "Go refuses the document; Rust keeps it as written, and SQLite reads the number as infinity"},
 	{regexp.MustCompile("^a one-digit hour "), "Go reads the hour 1 as 01; Rust wants the two digits RFC 3339 asks for"},
 	{regexp.MustCompile("^no command .error"), "both refuse a request that names no command, in the words of each parser"},
 }
@@ -390,6 +389,22 @@ func (q asked) query(namespace, name string) (docstore.Query, error) {
 	return out, nil
 }
 
+// numbersOf are all the numbers the documents carry in a field, as they are written there.
+func numbersOf(c collection, field string) []string {
+	found := map[string]bool{}
+	for _, d := range c.documents {
+		var body map[string]json.RawMessage
+		if json.Unmarshal([]byte(d.body), &body) != nil {
+			continue
+		}
+		var number float64
+		if value := body[field]; json.Unmarshal(value, &number) == nil && string(value) != "null" {
+			found[string(value)] = true
+		}
+	}
+	return sortedKeys(found)
+}
+
 // singlePages asks for each field with each operator, by values its documents carry and by values that do not fit.
 func singlePages(c collection) []asked {
 	var out []asked
@@ -413,6 +428,12 @@ func singlePages(c collection) []asked {
 		for _, value := range values {
 			for _, op := range ops {
 				add(field.Name, op, value)
+			}
+		}
+		if field.Type == docstore.FieldNumber {
+			for _, number := range numbersOf(c, field.Name) {
+				add(field.Name, "eq", number)
+				add(field.Name, "gte", number)
 			}
 		}
 	}

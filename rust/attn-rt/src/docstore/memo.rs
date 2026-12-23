@@ -45,8 +45,11 @@ impl Generation {
 }
 
 impl Writes {
-    pub fn is_fenced(&self) -> bool {
-        self.fenced.load(Ordering::Acquire)
+    pub fn check_open(&self) -> Result<()> {
+        if self.fenced.load(Ordering::Acquire) {
+            return Err(DocError::Fenced);
+        }
+        Ok(())
     }
 
     pub fn fence(&self, fenced: bool) {

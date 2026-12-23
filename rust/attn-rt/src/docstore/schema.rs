@@ -208,6 +208,11 @@ pub fn validate_body(body: &str) -> Result<()> {
     serde_json::from_str::<serde::de::IgnoredAny>(body).map_err(|err| {
         DocError::Other(format!("docstore: document body is not valid JSON: {err}"))
     })?;
+    if let Some(refused) = go_refuses(body) {
+        return Err(DocError::Other(format!(
+            "docstore: document body is not valid JSON: {refused}"
+        )));
+    }
     let kind = match body.trim_start().as_bytes()[0] {
         b'{' => return Ok(()),
         b'[' => "[]interface {}",
@@ -219,6 +224,42 @@ pub fn validate_body(body: &str) -> Result<()> {
     Err(DocError::Other(format!(
         "docstore: document body must be a JSON object, got {kind}"
     )))
+}
+
+/// Go reads every number of a body as a float64 and follows it at most this deep.
+const MAX_JSON_DEPTH: usize = 10_000;
+
+/// Why Go would not read this valid JSON. A daemon that stored it would leave Go a document it cannot decode.
+fn go_refuses(body: &str) -> Option<String> {
+    let bytes = body.as_bytes();
+    let (mut at, mut depth) = (0, 0);
+    while at < bytes.len() {
+        match bytes[at] {
+            b'"' => {
+                at += 1;
+                while bytes[at] != b'"' {
+                    at += if bytes[at] == b'\\' { 2 } else { 1 };
+                }
+            }
+            b'[' | b'{' if depth == MAX_JSON_DEPTH => return Some("exceeded max depth".into()),
+            b'[' | b'{' => depth += 1,
+            b']' | b'}' => depth -= 1,
+            b'-' | b'0'..=b'9' => {
+                let rest = &body[at..];
+                let end = rest.find([',', ']', '}', ' ', '\t', '\r', '\n']);
+                let number = &rest[..end.unwrap_or(rest.len())];
+                if number.parse().is_ok_and(f64::is_infinite) {
+                    return Some(format!(
+                        "json: cannot unmarshal number {number} into Go value of type float64"
+                    ));
+                }
+                at += number.len() - 1;
+            }
+            _ => {}
+        }
+        at += 1;
+    }
+    None
 }
 
 pub fn quote_ident(name: &str) -> String {

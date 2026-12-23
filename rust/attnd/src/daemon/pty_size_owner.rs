@@ -54,6 +54,12 @@ impl TerminalSizes {
         claims.owner == Some(client)
     }
 
+    pub fn owned(&self, terminal: &str) -> Option<PtySize> {
+        let terminals = self.by_terminal.lock();
+        let claims = terminals.get(terminal)?;
+        claims.request_of(claims.owner?)
+    }
+
     pub fn claim(&self, client: ClientId, terminal: &str) -> bool {
         let mut terminals = self.by_terminal.lock();
         let claims = terminals.entry(terminal.into()).or_default();

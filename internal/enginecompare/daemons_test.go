@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"os"
 	"regexp"
@@ -137,9 +138,7 @@ func (p *pair) raw(op, line string) any {
 func message(t *testing.T, command string, members map[string]any) string {
 	t.Helper()
 	all := map[string]any{"cmd": command}
-	for name, value := range members {
-		all[name] = value
-	}
+	maps.Copy(all, members)
 	raw, err := json.Marshal(all)
 	if err != nil {
 		t.Fatal(err)
@@ -219,9 +218,7 @@ func (p *pair) exercise(name string, c collection) {
 	const namespace = "compare/real"
 	at := func(more map[string]any) map[string]any {
 		all := map[string]any{"namespace": namespace, "collection": name}
-		for name, value := range more {
-			all[name] = value
-		}
+		maps.Copy(all, more)
 		return all
 	}
 	define := func(fields []docstore.FieldSpec) {
@@ -371,7 +368,9 @@ func (p *pair) refusals() {
 	const at = `"namespace":"compare/bad","collection":"b"`
 	p.raw("doc_define", `{"cmd":"doc_define","schema":{`+at+`,"fields":[{"name":"n","type":"number"}]}}`)
 	bodies := []string{"", " ", "[]", "null", "5", `"x"`, "{", "{}x", "{} ", `{"a":1,}`, `{"a":01}`, `{"a":1,"a":2}`,
-		strings.Repeat(`{"a":`, 200) + "1" + strings.Repeat("}", 200), "{\"a\":\"\x01\"}"}
+		strings.Repeat(`{"a":`, 200) + "1" + strings.Repeat("}", 200), "{\"a\":\"\x01\"}",
+		`{"n":1e999}`, `{"n":"1e999","m":[1,{"x":-2.5e+400}]}`, `{"n":1.7976931348623157e308}`, `{"n":1e-999}`,
+		`{"a":` + strings.Repeat("[", 9999) + strings.Repeat("]", 9999) + "}", `{"a":` + strings.Repeat("[", 10000) + strings.Repeat("]", 10000) + "}"}
 	for n, body := range bodies {
 		raw, err := json.Marshal(body)
 		if err != nil {
@@ -561,7 +560,7 @@ func TestBothDaemonsAnswerAlike(t *testing.T) {
 	requireNoNetwork(t)
 	s := readSource(t)
 	p := &pair{t: t, golang: startEngine(t, work, "go", testworld.AttnBinary(t), s), rust: startEngine(t, work, "rust", rustBinary, s)}
-	day := at(s.newest().created).Truncate(time.Hour).Add(2 * time.Hour)
+	day := p.golang.Now().Truncate(time.Hour).Add(2 * time.Hour)
 	for _, e := range []*engine{p.golang, p.rust} {
 		e.Advance(day.Sub(e.Now()))
 	}
@@ -578,7 +577,6 @@ func TestBothDaemonsAnswerAlike(t *testing.T) {
 	p.enable(bells, true)
 	p.enable("nobody", true)
 	p.status("with the consumer on again")
-	p.raw("a number no float64 holds", `{"cmd":"doc_put","namespace":"compare/bad","collection":"b","id":"zz-last","body":"{\"n\":1e999}"}`)
 	p.golang.Stop()
 	p.rust.Stop()
 

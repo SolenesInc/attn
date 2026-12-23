@@ -165,8 +165,71 @@ async fn a_fenced_store_takes_no_write_until_the_fence_is_lifted() {
     docs.0.fence(true);
     let refused = docs.0.commit(put("one", json!({}))).await;
     assert_eq!(refused, Err(DocError::Fenced));
+    let schema = Schema::declare(SPACE, "more", &[], &[]).unwrap();
+    assert_eq!(docs.0.define(schema).await, Err(DocError::Fenced));
+    let removed = docs.0.undefine(SPACE, NOTES).await;
+    assert_eq!(removed, Err(DocError::Fenced));
     docs.0.fence(false);
     docs.put("one", json!({})).await;
+}
+
+#[tokio::test]
+async fn a_filter_finds_a_number_with_as_many_digits_as_a_float_holds() {
+    let world = World::new();
+    let docs = Docs::open(&world, &[("n", "number")], &[]).await;
+    for digits in [
+        "0.1234567890123456",
+        "51.24817837550540",
+        "1.0000000000000002",
+        "8.988465674311581e307",
+    ] {
+        let write = Write {
+            change: Change::Put(format!(r#"{{"n":{digits}}}"#)),
+            ..put("one", json!({}))
+        };
+        docs.0.commit(write).await.unwrap();
+        let query = Query {
+            namespace: SPACE.into(),
+            collection: NOTES.into(),
+            filters: vec![Filter {
+                field: "n".into(),
+                op: "eq".into(),
+                value: serde_json::from_str(digits).unwrap(),
+            }],
+            ..Default::default()
+        };
+        assert_eq!(
+            docs.0.query(query).await.unwrap().documents.len(),
+            1,
+            "{digits}"
+        );
+        assert_eq!(
+            serde_json::from_str::<f64>(digits).unwrap(),
+            digits.parse::<f64>().unwrap()
+        );
+    }
+}
+
+#[test]
+fn a_body_go_cannot_decode_is_refused() {
+    let nested = |depth: usize| format!(r#"{{"a":{}{}}}"#, "[".repeat(depth), "]".repeat(depth));
+    let refusal = |body: &str| docstore::validate_body(body).map_err(|err| err.to_string());
+    for (body, why) in [
+        (
+            r#"{"a\"1e999":[1, -2e999]}"#,
+            "json: cannot unmarshal number -2e999 into Go value of type float64",
+        ),
+        (&nested(10_000), "exceeded max depth"),
+    ] {
+        let why = format!("docstore: document body is not valid JSON: {why}");
+        assert_eq!(refusal(body), Err(why));
+    }
+    for body in [
+        r#"{"a\\":"1e999","b":1.7976931348623157e308}"#,
+        &nested(9_999),
+    ] {
+        assert_eq!(refusal(body), Ok(()));
+    }
 }
 
 #[tokio::test]

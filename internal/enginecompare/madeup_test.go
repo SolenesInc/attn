@@ -54,7 +54,7 @@ func value(rng *rand.Rand, kind docstore.FieldType) string {
 	}
 	switch kind {
 	case docstore.FieldNumber:
-		return []string{fmt.Sprint(rng.Intn(50)), fmt.Sprint(rng.NormFloat64()), fmt.Sprint(rng.Int63())}[rng.Intn(3)]
+		return []string{fmt.Sprint(rng.Intn(50)), fmt.Sprint(rng.NormFloat64()), fmt.Sprint(rng.Int63()), fmt.Sprintf("%.17g", rng.ExpFloat64()*1e5)}[rng.Intn(4)]
 	case docstore.FieldBool:
 		return fmt.Sprint(rng.Intn(2) == 0)
 	default:

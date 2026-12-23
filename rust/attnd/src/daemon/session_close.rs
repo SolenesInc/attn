@@ -11,7 +11,7 @@ use super::projections::*;
 use super::websocket::WsClient;
 use crate::pausepoints;
 use crate::pty::Error;
-use crate::store::SessionClose;
+use crate::store::{Session, SessionClose};
 
 pub struct SessionTeardown {
     id: String,
@@ -62,13 +62,14 @@ impl Daemon {
         client: Option<&Arc<WsClient>>,
     ) -> Result<SessionTeardown, String> {
         let gate = self.lifecycles.acquire_close(id).await;
-        if self
-            .store
-            .get(id)
-            .await
-            .map_err(|err| err.to_string())?
-            .is_none()
-        {
+        let session = self.store.get(id).await.map_err(|err| err.to_string())?;
+        let launching = session
+            .as_ref()
+            .filter(|session| session.state == "launching" && session.launch.is_some());
+        if let Some(session) = launching {
+            self.discard_launch(session).await?;
+        }
+        if session.is_none() || launching.is_some() {
             return Ok(SessionTeardown {
                 id: id.into(),
                 terminals: Vec::new(),
@@ -81,6 +82,25 @@ impl Daemon {
             return Err(err);
         }
         Ok(teardown)
+    }
+
+    /// A session whose terminal never started leaves no closed session behind.
+    async fn discard_launch(&self, session: &Session) -> Result<(), String> {
+        let facts = vec![
+            Event::with_payload(
+                SESSION_UNREGISTERED,
+                &session.id,
+                &self.session_for_broadcast(session),
+            ),
+            Event::new(PROFILE_ARRANGEMENT_CHANGED, &session.profile_id),
+        ];
+        self.store
+            .discard_spawn_session(&session.id, facts)
+            .await
+            .map_err(|err| err.to_string())?;
+        self.session_monitors.forget(&session.id);
+        self.announce_committed().await;
+        Ok(())
     }
 
     async fn prepare_session_teardown_locked(
@@ -124,10 +144,16 @@ impl Daemon {
                 Event::new(SESSION_TERMINATED, &session.id),
             ]
         };
-        self.store
+        let still_placed = self
+            .store
             .close_session(id, closed, facts)
             .await
             .map_err(|err| err.to_string())?;
+        if let Some(err) = still_placed {
+            self.logf(&format!(
+                "closed session {id}, but its panes stay on their desktop: {err}"
+            ));
+        }
         self.session_monitors.forget(id);
         for terminal in &teardown.terminals {
             self.terminals.forget_title(terminal);

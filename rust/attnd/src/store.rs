@@ -14,7 +14,7 @@ use rusqlite::{Connection, Transaction, params};
 use serde::Serialize;
 
 pub use notifications::Notification;
-pub use profiles::{Desktop, Placed, Profile};
+pub use profiles::{Desktop, LaunchPlace, Placed, Profile};
 pub use sessions::{ExitScreen, LaunchStep, Session, SessionClose};
 
 const SCHEMA_IMAGE: &[u8] = include_bytes!("../../../internal/store/schema.sqlite.gz");
@@ -124,7 +124,6 @@ fn copy_migrated_schema_with_identity(
     let staged = PathBuf::from(format!("{}.new", path.display()));
     fs.write(&staged, image).map_err(failed)?;
     let mut conn = db::connect(fs, &staged)?;
-    conn.pragma_update(None, "foreign_keys", "OFF")?;
     let tx = conn.transaction()?;
     let (profile, at) = (uuid::Uuid::new_v4().to_string(), golang::sortable(now()));
     tx.execute("UPDATE profiles SET id = replace(id, ?1, ?2), current_desktop_id = replace(current_desktop_id, ?1, ?2), created_at = ?3", params![IMAGE_ID, profile, at])?;

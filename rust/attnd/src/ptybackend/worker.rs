@@ -966,17 +966,18 @@ pub(super) fn is_retryable_persistent_conn_error(err: &Error) -> bool {
     use std::io::ErrorKind::*;
     matches!(
         err,
-        Error::Io(
-            UnexpectedEof
-                | BrokenPipe
-                | ConnectionReset
-                | ConnectionRefused
-                | NotFound
-                | NotConnected
-                | ConnectionAborted
-                | TimedOut,
-            _
-        )
+        Error::Ctx(CtxError::DeadlineExceeded)
+            | Error::Io(
+                UnexpectedEof
+                    | BrokenPipe
+                    | ConnectionReset
+                    | ConnectionRefused
+                    | NotFound
+                    | NotConnected
+                    | ConnectionAborted
+                    | TimedOut,
+                _
+            )
     )
 }
 

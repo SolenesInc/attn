@@ -17,6 +17,8 @@ pub struct LaunchStep {
     pub state: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub finished_at: Option<String>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -356,13 +358,13 @@ impl Store {
             .await
     }
 
-    /// Answers the ledger entry of a session this call closed, and nothing when it was closed already.
+    /// Closes the session even when its panes cannot leave their desktop, and answers why they could not.
     pub async fn close_session(
         &self,
         id: &str,
         closed: SessionClose,
         facts: impl FnOnce(&Value) -> Vec<Event> + Send + 'static,
-    ) -> Result<Option<Value>> {
+    ) -> Result<Option<StoreError>> {
         let id = id.to_string();
         self.profiles_tx(move |tx, _| {
             let at = now();
@@ -373,7 +375,12 @@ impl Store {
             if affected != 1 {
                 return Ok(None);
             }
-            remove_session_placement(tx, &golang::sortable(at), &id)?;
+            tx.execute_batch("SAVEPOINT placement")?;
+            let still_placed = remove_session_placement(tx, &golang::sortable(at), &id).err();
+            if still_placed.is_some() {
+                tx.execute_batch("ROLLBACK TO placement")?;
+            }
+            tx.execute_batch("RELEASE placement")?;
             tx.execute("UPDATE session_runtime SET live = 0 WHERE session_id = ?", [&id])?;
             tx.execute("DELETE FROM terminal_bindings WHERE session_id = ?", [&id])?;
             let entry = tx.query_row(
@@ -393,12 +400,12 @@ impl Store {
                 },
             )?;
             append_facts(tx, &facts(&entry))?;
-            Ok(Some(entry))
+            Ok(still_placed)
         })
         .await
     }
 
-    pub async fn discard_spawn_session(&self, id: &str) -> Result<()> {
+    pub async fn discard_spawn_session(&self, id: &str, facts: Vec<Event>) -> Result<()> {
         let id = id.to_string();
         self.profiles_tx(move |tx, at| {
             remove_session_placement(tx, at, &id)?;
@@ -406,6 +413,7 @@ impl Store {
                 tx.execute(&format!("DELETE FROM {table} WHERE session_id = ?"), [&id])?;
             }
             tx.execute("DELETE FROM sessions WHERE id = ?", [&id])?;
+            append_facts(tx, &facts)?;
             Ok(())
         })
         .await

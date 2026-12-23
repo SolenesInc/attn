@@ -8,6 +8,8 @@ use crate::layouttree::{self, Node};
 pub struct Profile {
     pub current_desktop_id: String,
     pub id: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub last_used_at: String,
     pub name: String,
     pub revision: i64,
 }
@@ -20,6 +22,17 @@ pub struct Pane {
     pub runtime_id: String,
     pub session_id: String,
     pub title: String,
+    #[serde(skip)]
+    pub status: String,
+    #[serde(skip)]
+    pub error: String,
+}
+
+#[derive(Clone)]
+pub struct LaunchPlace {
+    pub desktop_id: String,
+    pub anchor_pane_id: String,
+    pub direction: &'static str,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -70,7 +83,7 @@ const DESKTOP_COLUMNS: &str =
     "id, profile_id, name, order_key, tree_json, active_pane_id, focus_history, revision";
 
 fn desktop_panes(tx: &Transaction, desktop_id: &str) -> Result<Vec<Pane>> {
-    let mut rows = tx.prepare_cached("SELECT desktop_id, kind, pane_id, runtime_id, session_id, title FROM desktop_panes WHERE desktop_id = ? ORDER BY created_at, pane_id")?;
+    let mut rows = tx.prepare_cached("SELECT desktop_id, kind, pane_id, runtime_id, session_id, title, status, error FROM desktop_panes WHERE desktop_id = ? ORDER BY created_at, pane_id")?;
     let panes = rows
         .query_map([desktop_id], |row| {
             Ok(Pane {
@@ -80,6 +93,8 @@ fn desktop_panes(tx: &Transaction, desktop_id: &str) -> Result<Vec<Pane>> {
                 runtime_id: row.get(3)?,
                 session_id: row.get(4)?,
                 title: row.get(5)?,
+                status: row.get(6)?,
+                error: row.get(7)?,
             })
         })?
         .collect::<rusqlite::Result<_>>()?;
@@ -100,8 +115,16 @@ fn load_desktop(tx: &Transaction, id: &str) -> Result<Desktop> {
     Ok(desktop)
 }
 
+const PROFILE_COLUMNS: &str = "current_desktop_id, id, name, revision, last_used_at";
+
 fn load_profile(tx: &Transaction, id: &str) -> Result<Profile> {
-    tx.query_row("SELECT current_desktop_id, id, name, revision FROM profiles WHERE id = ? AND deleted_at = ''", [id], scan_profile).optional()?.ok_or_else(|| StoreError::NotFound(format!("profile {id:?} does not exist")))
+    tx.query_row(
+        &format!("SELECT {PROFILE_COLUMNS} FROM profiles WHERE id = ? AND deleted_at = ''"),
+        [id],
+        scan_profile,
+    )
+    .optional()?
+    .ok_or_else(|| StoreError::NotFound(format!("profile {id:?} does not exist")))
 }
 
 fn scan_profile(row: &Row) -> rusqlite::Result<Profile> {
@@ -110,6 +133,7 @@ fn scan_profile(row: &Row) -> rusqlite::Result<Profile> {
         id: row.get(1)?,
         name: row.get(2)?,
         revision: row.get(3)?,
+        last_used_at: row.get(4)?,
     })
 }
 
@@ -136,7 +160,7 @@ fn write_arrangement(
         [&desktop.id],
         |row| row.get(0),
     )?;
-    let mut history: Vec<String> = std::iter::once(before.clone())
+    let history: Vec<String> = std::iter::once(before.clone())
         .chain(
             desktop
                 .focus_history
@@ -147,14 +171,22 @@ fn write_arrangement(
         .filter(|id| live.contains(id))
         .collect();
     if !live.contains(&desktop.active_pane_id) {
-        let beside = || layouttree::next_in_position(previous, &desktop.active_pane_id, &live);
-        desktop.active_pane_id = history.first().cloned().unwrap_or_else(beside);
+        let main = layouttree::main_leaf_ids(&tree);
+        let mut recent = history.clone();
+        recent.retain(|id| main.contains(id));
+        let closed = &desktop.active_pane_id;
+        desktop.active_pane_id = recent
+            .first()
+            .cloned()
+            .or_else(|| layouttree::next_in_position(previous, closed, &main, &recent))
+            .or_else(|| main.iter().chain(&live).next().cloned())
+            .unwrap_or_default();
     }
-    history.retain(|id| *id != desktop.active_pane_id);
-    if !desktop.active_pane_id.is_empty() {
-        history.insert(0, desktop.active_pane_id.clone());
-    }
-    desktop.focus_history = history;
+    let focused = Some(desktop.active_pane_id.clone()).filter(|id| !id.is_empty());
+    let earlier = history
+        .into_iter()
+        .filter(|id| *id != desktop.active_pane_id);
+    desktop.focus_history = focused.into_iter().chain(earlier).collect();
     let created: std::collections::HashMap<String, String> = tx
         .prepare_cached("SELECT pane_id, created_at FROM desktop_panes WHERE desktop_id = ?")?
         .query_map([&desktop.id], |row| Ok((row.get(0)?, row.get(1)?)))?
@@ -164,10 +196,12 @@ fn write_arrangement(
         [&desktop.id],
     )?;
     for pane in &desktop.panes {
-        tx.prepare_cached("INSERT INTO terminal_bindings (terminal_id, session_id) VALUES (?, ?) ON CONFLICT(terminal_id) DO UPDATE SET session_id = excluded.session_id")?.execute([&pane.runtime_id, &pane.session_id])?;
+        if pane.kind == "agent" && !pane.runtime_id.is_empty() {
+            tx.prepare_cached("INSERT INTO terminal_bindings (terminal_id, session_id) VALUES (?, ?) ON CONFLICT(terminal_id) DO UPDATE SET session_id = excluded.session_id")?.execute([&pane.runtime_id, &pane.session_id])?;
+        }
         let created_at = created.get(&pane.pane_id).map_or(now, String::as_str);
-        tx.prepare_cached("INSERT INTO desktop_panes (pane_id, desktop_id, kind, session_id, runtime_id, title, status, error, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 'ready', '', ?, ?)")?
-            .execute(params![pane.pane_id, desktop.id, pane.kind, pane.session_id, pane.runtime_id, pane.title, created_at, now])?;
+        tx.prepare_cached("INSERT INTO desktop_panes (pane_id, desktop_id, kind, session_id, runtime_id, title, status, error, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")?
+            .execute(params![pane.pane_id, desktop.id, pane.kind, pane.session_id, pane.runtime_id, pane.title, pane.status, pane.error, created_at, now])?;
     }
     desktop.tree_json = if layouttree::layout_empty(&tree) {
         String::new()
@@ -199,9 +233,25 @@ impl Store {
     pub async fn list_profiles(&self) -> Result<Vec<Profile>> {
         self.home
             .read(|tx| {
-                let mut rows = tx.prepare_cached("SELECT current_desktop_id, id, name, revision FROM profiles WHERE deleted_at = '' ORDER BY created_at, id")?;
+                let mut rows = tx.prepare_cached(&format!("SELECT {PROFILE_COLUMNS} FROM profiles WHERE deleted_at = '' ORDER BY created_at, id"))?;
                 let profiles = rows.query_map([], scan_profile)?.collect::<rusqlite::Result<_>>()?;
                 Ok(profiles)
+            })
+            .await
+    }
+
+    /// The profile a client asks for, or the one used last when that one does not exist.
+    pub async fn hello_profile(&self, asked: &str) -> Result<Option<String>> {
+        let asked = asked.to_string();
+        self.home
+            .read(move |tx| {
+                Ok(tx
+                    .query_row(
+                        "SELECT id FROM profiles WHERE deleted_at = '' ORDER BY id = ? DESC, last_used_at DESC, created_at, id LIMIT 1",
+                        [asked],
+                        |row| row.get(0),
+                    )
+                    .optional()?)
             })
             .await
     }
@@ -227,7 +277,7 @@ impl Store {
         &self,
         session_id: &str,
         terminal_id: &str,
-        desktop_id: Option<String>,
+        place: LaunchPlace,
         title: String,
     ) -> Result<Placed> {
         let (session_id, terminal_id) = (session_id.to_string(), terminal_id.to_string());
@@ -241,10 +291,8 @@ impl Store {
                 .optional()?
                 .ok_or_else(|| StoreError::NotFound(format!("session {session_id} is not open")))?;
             let profile = load_profile(tx, &profile_id)?;
-            let mut desktop = load_desktop(
-                tx,
-                desktop_id.as_deref().unwrap_or(&profile.current_desktop_id),
-            )?;
+            let asked = Some(&place.desktop_id).filter(|id| !id.is_empty());
+            let mut desktop = load_desktop(tx, asked.unwrap_or(&profile.current_desktop_id))?;
             if desktop.profile_id != profile.id {
                 return Err(StoreError::Refused(format!(
                     "desktop {} belongs to profile {}, not profile {}",
@@ -253,12 +301,30 @@ impl Store {
             }
             let previous = decode_layout(&desktop)?;
             let pane_id = format!("pane-{}", uuid::Uuid::new_v4());
-            let column = layouttree::default_layout(&pane_id);
-            let tree = if layouttree::layout_empty(&previous) {
-                column
+            let anchor_left = !place.anchor_pane_id.is_empty()
+                && !layouttree::leaf_ids(&previous).contains(&place.anchor_pane_id);
+            let anchor = if anchor_left || place.anchor_pane_id.is_empty() {
+                &desktop.active_pane_id
             } else {
-                layouttree::place_column(&previous, "", column).unwrap_or_default()
+                &place.anchor_pane_id
             };
+            let tree = if layouttree::layout_empty(&previous) {
+                Some(layouttree::default_layout(&pane_id))
+            } else if anchor.is_empty() {
+                let tiles = previous.clone();
+                Some(layouttree::dock_beside(tiles, place.direction, &pane_id))
+            } else if place.direction == layouttree::DIRECTION_HORIZONTAL {
+                layouttree::split_below(&previous, anchor, &pane_id)
+            } else {
+                let beside = (!anchor_left).then_some(anchor.as_str());
+                layouttree::place_column(&previous, beside, &pane_id)
+            };
+            let tree = tree.ok_or_else(|| {
+                StoreError::NotFound(format!(
+                    "anchor leaf {anchor:?} does not belong to desktop {}",
+                    desktop.id
+                ))
+            })?;
             desktop.panes.push(Pane {
                 desktop_id: desktop.id.clone(),
                 kind: "agent".into(),
@@ -266,8 +332,10 @@ impl Store {
                 runtime_id: terminal_id,
                 session_id,
                 title,
+                status: "ready".into(),
+                error: String::new(),
             });
-            if desktop.active_pane_id.is_empty() {
+            if !anchor_left || desktop.active_pane_id.is_empty() {
                 desktop.active_pane_id = pane_id.clone();
             }
             write_arrangement(tx, now, &mut desktop, &previous, tree)?;

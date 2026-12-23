@@ -8,7 +8,7 @@ use serde_json::json;
 use super::Daemon;
 use super::projections::*;
 use crate::pausepoints;
-use crate::pty::{Error, ExitInfo, Observation};
+use crate::pty::{Error, ExitInfo, Observation, RUNTIME_LOST_SIGNAL};
 use crate::ptybackend::Hooks;
 use crate::store::{ExitScreen, SessionClose};
 
@@ -16,7 +16,23 @@ use crate::store::{ExitScreen, SessionClose};
 const REMOVAL_TIMEOUT: Duration = Duration::from_secs(2);
 const REMOVAL_BACKOFF: Duration = Duration::from_millis(250);
 const REMOVAL_RETRIES: usize = 4;
-const EXIT_SCREEN_SNAPSHOT_TIMEOUT: Duration = Duration::from_secs(2);
+const EXIT_SCREEN_SNAPSHOT_TIMEOUT: Duration = Duration::from_secs(3);
+const EXIT_SCREEN_MAX_BYTES: usize = 256 << 10;
+
+fn clamp_exit_screen_text(text: String) -> String {
+    let Some(over) = text.len().checked_sub(EXIT_SCREEN_MAX_BYTES + 1) else {
+        return text;
+    };
+    let mut tail = &text.as_bytes()[over + 1..];
+    if let Some(cut) = tail.iter().position(|byte| *byte == b'\n') {
+        tail = &tail[cut + 1..];
+    }
+    format!(
+        "[exit screen truncated: {} bytes rendered, attn keeps the last {EXIT_SCREEN_MAX_BYTES}]\n{}",
+        text.len(),
+        String::from_utf8_lossy(tail)
+    )
+}
 
 pub struct TerminalHooks(pub Weak<Daemon>);
 
@@ -137,6 +153,13 @@ impl Daemon {
             ));
         }
         let stopped = self.terminals.take_stop(&info.id);
+        if info.signal == RUNTIME_LOST_SIGNAL
+            && !stopped
+            && matches!(self.store.get(&session_id).await, Ok(Some(_)))
+        {
+            drop(ends);
+            return self.bring_back_lost_runtime(&session_id, info).await;
+        }
         let screen = self.exit_of(&session_id, info).await;
         self.session_monitors.record_exit(&session_id);
         {
@@ -178,6 +201,25 @@ impl Daemon {
         }
     }
 
+    async fn bring_back_lost_runtime(self: &Arc<Self>, session_id: &str, info: &ExitInfo) {
+        self.logf(&format!(
+            "terminal {} lost its runtime; bringing session {session_id} back",
+            info.id
+        ));
+        self.remove_retrying(&info.id, &info.lifecycle_id).await;
+        let lost = Event::new(SESSION_STATE_CHANGED, session_id);
+        self.recover_runtime(session_id, "recoverable", false, lost)
+            .await;
+        let size = self.pty_sizes.owned(&info.id);
+        let (cols, rows) = size.map_or((80, 24), |size| (size.cols, size.rows));
+        if let Err(err) = self.revive(&info.id, cols, rows).await {
+            self.logf(&format!(
+                "session {session_id} lost its runtime and could not come back: {err}"
+            ));
+            self.announce_run_exit(session_id, info).await;
+        }
+    }
+
     async fn announce_run_exit(&self, session_id: &str, info: &ExitInfo) {
         let exited =
             json!({"terminal": info.id, "exit_code": info.exit_code, "signal": info.signal});
@@ -199,11 +241,13 @@ impl Daemon {
         };
         match self.backend.screen_snapshot(&ctx, &info.id).await {
             Ok(snapshot) => {
-                (screen.text, screen.cols, screen.rows) = (
-                    snapshot.screen_text.unwrap_or_default(),
-                    i64::from(snapshot.screen_cols),
-                    i64::from(snapshot.screen_rows),
-                );
+                if let Some(text) = snapshot.screen_text.filter(|text| !text.is_empty()) {
+                    (screen.text, screen.cols, screen.rows) = (
+                        clamp_exit_screen_text(text),
+                        i64::from(snapshot.screen_cols),
+                        i64::from(snapshot.screen_rows),
+                    );
+                }
             }
             Err(err) => self.logf(&format!(
                 "exit screen unavailable: session={session_id} err={err}"

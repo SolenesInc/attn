@@ -214,11 +214,20 @@ pub fn stamp(t: SystemTime) -> String {
     )
 }
 
+/// In the machine's time zone, as Go formats a time.Now().
 pub fn log_time(t: SystemTime) -> String {
-    let c = civil_utc(t);
+    let seconds = t.duration_since(SystemTime::UNIX_EPOCH);
+    let seconds = seconds.unwrap_or_default().as_secs() as libc::time_t;
+    let mut local: libc::tm = unsafe { std::mem::zeroed() };
+    unsafe { libc::localtime_r(&raw const seconds, &raw mut local) };
     format!(
         "{:04}-{:02}-{:02} {:02}:{:02}:{:02}",
-        c.year, c.month, c.day, c.hour, c.minute, c.second
+        local.tm_year + 1900,
+        local.tm_mon + 1,
+        local.tm_mday,
+        local.tm_hour,
+        local.tm_min,
+        local.tm_sec
     )
 }
 
@@ -292,7 +301,7 @@ fn is_printable(c: char) -> bool {
 
 /// JSON as Go reads it: bytes that are not UTF-8, and halves of a surrogate pair, become the replacement character.
 pub fn tolerant_json(raw: &[u8]) -> Cow<'_, str> {
-    let text = String::from_utf8_lossy(raw);
+    let text = tolerant_text(raw);
     let halves = lone_surrogates(text.as_bytes());
     if halves.is_empty() {
         return text;
@@ -302,6 +311,19 @@ pub fn tolerant_json(raw: &[u8]) -> Cow<'_, str> {
         mended.replace_range(at..at + 6, concat!("\\", "ufffd"));
     }
     Cow::Owned(mended)
+}
+
+/// Go reads each byte that is not UTF-8 as one U+FFFD, where from_utf8_lossy joins those of one cut character.
+pub fn tolerant_text(raw: &[u8]) -> Cow<'_, str> {
+    if let Ok(text) = std::str::from_utf8(raw) {
+        return text.into();
+    }
+    let mut text = String::with_capacity(raw.len());
+    for chunk in raw.utf8_chunks() {
+        text.push_str(chunk.valid());
+        text.extend(chunk.invalid().iter().map(|_| char::REPLACEMENT_CHARACTER));
+    }
+    text.into()
 }
 
 fn lone_surrogates(json: &[u8]) -> Vec<usize> {
@@ -524,6 +546,7 @@ mod tests {
             (br"\ude00\ud83d\u0041", r"\ufffd\ufffd\u0041"),
             (br"\\ud83d", r"\\ud83d"),
             (b"a\xffb", "a�b"),
+            (b"a\xe2\x82b", "a��b"),
         ] {
             assert_eq!(tolerant_json(raw), read);
         }

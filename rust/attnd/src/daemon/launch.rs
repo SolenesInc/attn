@@ -3,22 +3,24 @@ use std::sync::Arc;
 use attn_protocol::{AttachSessionMessage, SpawnSessionMessage};
 use attn_rt::bus::Event;
 use attn_rt::receive::From;
-use attn_rt::{CancelCtx, golang, pausepoint};
+use attn_rt::{CancelCtx, files, golang, pausepoint};
 use serde_json::json;
 
 use super::Daemon;
 use super::projections::*;
 use super::websocket::WsClient;
+use crate::config;
+use crate::layouttree::{DIRECTION_HORIZONTAL, DIRECTION_VERTICAL};
 use crate::pausepoints;
 use crate::ptybackend::SpawnOptions;
-use crate::store::{LaunchStep, Placed, Session, now};
+use crate::store::{LaunchPlace, LaunchStep, Placed, Session, now};
 
 const MAX_PTY_DIM_VALUE: i64 = 65535;
 
 struct SpawnRequest {
     session: Session,
     terminal: String,
-    desktop_id: Option<String>,
+    place: LaunchPlace,
     cols: u16,
     rows: u16,
 }
@@ -98,15 +100,31 @@ impl Daemon {
             profile_id,
             ..Default::default()
         };
-        let desktop_id = m
-            .placement
-            .as_ref()
-            .and_then(|placement| placement.desktop_id.clone())
-            .filter(|desktop| !desktop.is_empty());
+        let asked = m.placement.clone().unwrap_or_default();
+        let given = |field: Option<String>| field.unwrap_or_default().trim().to_string();
+        for (field, held) in [
+            ("ask_id", !given(asked.ask_id).is_empty()),
+            ("move_check", !given(asked.move_check).is_empty()),
+            ("chat_sign_in", asked.chat_sign_in.is_some()),
+        ] {
+            if held {
+                return Err(format!(
+                    "a terminal held by {field} is not converted: this daemon places shells on desktops only"
+                ));
+            }
+        }
+        let place = LaunchPlace {
+            desktop_id: given(asked.desktop_id),
+            anchor_pane_id: given(asked.anchor_pane_id),
+            direction: match asked.direction.as_deref() {
+                Some(DIRECTION_HORIZONTAL) => DIRECTION_HORIZONTAL,
+                _ => DIRECTION_VERTICAL,
+            },
+        };
         Ok(SpawnRequest {
             session,
             terminal: uuid::Uuid::new_v4().to_string(),
-            desktop_id,
+            place,
             cols,
             rows,
         })
@@ -125,11 +143,12 @@ impl Daemon {
         let _gate = self.lifecycles.lock(id).await;
         let run = self.lifecycles.begin_launch(self.life.ctx(), id)?;
         let placed = self.begin_launch(client, &request).await?;
+        let mut step = launch_step("running");
+        step.started_at = Some(golang::rfc3339_nano(now()));
+        self.mark_launch_step(id, step.clone()).await;
         if let Err(err) = self.run_launch(&run.ctx, &request).await {
             if !self.lifecycles.closing(id) {
-                let mut failed = launch_step("failed");
-                failed.error = Some(err.clone());
-                self.mark_launch_step(id, failed).await;
+                self.fail_launch_step(id, step, &err).await;
             }
             return Err(err);
         }
@@ -152,7 +171,10 @@ impl Daemon {
             .holding_arrangements(client, self.place_announcing(client, request))
             .await;
         if placed.is_err()
-            && let Err(err) = self.store.discard_spawn_session(&session.id).await
+            && let Err(err) = self
+                .store
+                .discard_spawn_session(&session.id, Vec::new())
+                .await
         {
             self.logf(&format!("discarding session {}: {err}", session.id));
         }
@@ -170,7 +192,7 @@ impl Daemon {
             .place_launched_session(
                 &session.id,
                 &request.terminal,
-                request.desktop_id.clone(),
+                request.place.clone(),
                 session.label.clone(),
             )
             .await
@@ -185,6 +207,13 @@ impl Daemon {
             .await;
         self.send_arrangement(client, &session.id).await;
         Ok(placed)
+    }
+
+    pub async fn fail_launch_step(&self, id: &str, mut step: LaunchStep, err: &str) {
+        step.state = "failed".into();
+        step.error = Some(err.into());
+        step.finished_at = Some(golang::rfc3339_nano(now()));
+        self.mark_launch_step(id, step).await;
     }
 
     async fn mark_launch_step(&self, id: &str, step: LaunchStep) {
@@ -204,9 +233,6 @@ impl Daemon {
         request: &SpawnRequest,
     ) -> Result<(), String> {
         let id = &request.session.id;
-        let mut running = launch_step("running");
-        running.started_at = Some(golang::rfc3339_nano(now()));
-        self.mark_launch_step(id, running).await;
         self.start_on_machine(
             ctx,
             id,
@@ -216,6 +242,12 @@ impl Daemon {
             request.rows,
         )
         .await?;
+        self.end_launch(id).await;
+        self.publish_fact(SESSION_TERMINAL_BUILD_CHANGED, id).await;
+        Ok(())
+    }
+
+    pub async fn end_launch(&self, id: &str) {
         match self
             .store
             .remove_session_launch(id, vec![Event::new(SESSION_LAUNCH_CHANGED, id)])
@@ -227,8 +259,11 @@ impl Daemon {
         if let Err(err) = self.store.mark_launched(id, true).await {
             self.logf(&format!("recording the launch of {id}: {err}"));
         }
-        self.publish_fact(SESSION_TERMINAL_BUILD_CHANGED, id).await;
-        Ok(())
+    }
+
+    async fn run_env(&self, lifecycle: &str) -> Vec<String> {
+        let (root, lifecycle) = (self.data_root.clone(), lifecycle.to_string());
+        files::run(move |fs| config::run_env(fs, &root, &lifecycle)).await
     }
 
     async fn start_on_machine(
@@ -247,6 +282,7 @@ impl Daemon {
         self.session_monitors.restart(id);
         self.terminals.expect(terminal, id);
         pausepoint::at(pausepoints::AGENT_LAUNCH_ACTIVATING).await;
+        let lifecycle_id = uuid::Uuid::new_v4().to_string();
         let options = SpawnOptions {
             host_name: String::new(),
             id: terminal.into(),
@@ -257,8 +293,8 @@ impl Daemon {
             rows,
             theme: self.terminal_theme(),
             shell: String::new(),
-            daemon_env: Vec::new(),
-            lifecycle_id: uuid::Uuid::new_v4().to_string(),
+            daemon_env: self.run_env(&lifecycle_id).await,
+            lifecycle_id,
             login_shell_env: Vec::new(),
         };
         if let Err(err) = self.backend.spawn(ctx, options).await {
@@ -290,6 +326,15 @@ impl Daemon {
         let (cols, rows) = geometry(m.cols.unwrap_or(0), m.rows.unwrap_or(0))
             .map_err(|_| "revive requires pty geometry".to_string())?;
         pausepoint::at(pausepoints::ATTACH_REVIVE_PENDING).await;
+        self.revive(terminal, cols, rows).await
+    }
+
+    pub async fn revive(
+        self: &Arc<Self>,
+        terminal: &str,
+        cols: u16,
+        rows: u16,
+    ) -> Result<(), String> {
         let id = self
             .terminals
             .showing(terminal)
@@ -309,6 +354,9 @@ impl Daemon {
             return Err("session not recoverable".into());
         }
         self.start_on_machine(&run.ctx, &id, terminal, &session.directory, cols, rows)
-            .await
+            .await?;
+        self.publish_fact_with(SESSION_RESPAWNED, &id, &json!({"terminal": terminal}))
+            .await;
+        Ok(())
     }
 }

@@ -36,7 +36,9 @@ fn run() -> ExitCode {
             return ExitCode::from(1);
         }
     };
-    if let Err(err) = daemonctl::exit_when_harness_goes() {
+    let checked = attn_rt::files::here(config::check_isolated)
+        .and_then(|()| daemonctl::exit_when_harness_goes());
+    if let Err(err) = checked {
         signal.fail(&err);
         eprintln!("{err}");
         return ExitCode::from(1);
@@ -59,8 +61,11 @@ fn run() -> ExitCode {
         let d = match daemon::Daemon::start(&mut signal).await {
             Ok(d) => d,
             Err(err) => {
-                signal.fail(&err);
-                eprintln!("{err}");
+                match err {
+                    daemon::StartError::AlreadyRunning(_) => signal.already_running(),
+                    daemon::StartError::Failed(_) => signal.fail(&err.to_string()),
+                }
+                eprintln!("daemon error: {err}");
                 return ExitCode::from(1);
             }
         };
@@ -124,17 +129,18 @@ fn main() -> ExitCode {
         );
         return ExitCode::SUCCESS;
     }
-    match args.first().map(String::as_str) {
-        None | Some("daemon") => run(),
-        Some("version") => {
+    let words: Vec<&str> = args.iter().map(String::as_str).collect();
+    match words[..] {
+        [] | ["daemon"] => run(),
+        ["version", ..] => {
             println!(
                 "{}",
                 json!({"version": buildinfo::VERSION, "sourceFingerprint": buildinfo::SOURCE_FINGERPRINT, "protocolVersion": attn_protocol::PROTOCOL_VERSION, "snapshotFormat": buildinfo::SNAPSHOT_FORMAT})
             );
             ExitCode::SUCCESS
         }
-        Some(other) => {
-            eprintln!("attnd: {other} is not converted");
+        _ => {
+            eprintln!("attnd: {} is not converted", words.join(" "));
             ExitCode::from(2)
         }
     }

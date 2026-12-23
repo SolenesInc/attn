@@ -36,6 +36,10 @@ impl StartupSignal {
         self.send(&format!("error:{message}"));
     }
 
+    pub fn already_running(&mut self) {
+        self.send("already-running");
+    }
+
     fn send(&mut self, line: &str) {
         if let Some(mut writer) = self.writer.take() {
             let _ = writeln!(writer, "{line}");

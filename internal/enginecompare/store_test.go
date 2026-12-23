@@ -668,8 +668,7 @@ func contents(t *testing.T, path, under string) map[string][]any {
 		keep("consumers", "SELECT name, cursor, filter, enabled, updated_at FROM bus_consumers ORDER BY name")
 		keep("schema", "SELECT name, sql FROM sqlite_master WHERE name GLOB 'doc*' OR name GLOB '*document*' OR name GLOB 'bus_*' ORDER BY name")
 	} else {
-		// zz-last is the one document that only Rust takes.
-		keep("events", "SELECT name, subject, payload, source FROM bus_events WHERE subject LIKE ? || '%' AND subject NOT LIKE '%/zz-last' ORDER BY seq", under)
+		keep("events", "SELECT name, subject, payload, source FROM bus_events WHERE subject LIKE ? || '%' ORDER BY seq", under)
 	}
 	keep("collections", "SELECT namespace, collection, fields_json, text_json FROM document_collections WHERE namespace LIKE ? || '%' ORDER BY namespace, collection", under)
 	type declared struct{ target, table, text string }
@@ -678,7 +677,7 @@ func contents(t *testing.T, path, under string) map[string][]any {
 		if under == "" {
 			keep("documents", "SELECT ?, * FROM "+c.table+" ORDER BY id", c.target)
 		} else {
-			keep("documents", "SELECT ?, id, body, rev, created_at = updated_at FROM "+c.table+" WHERE id <> 'zz-last' ORDER BY id", c.target)
+			keep("documents", "SELECT ?, id, body, rev, created_at = updated_at FROM "+c.table+" ORDER BY id", c.target)
 		}
 		if strings.HasPrefix(c.text, "[") && c.text != "[]" {
 			keep("text rows", "SELECT ?, * FROM "+c.table+"_text ORDER BY id", c.target)

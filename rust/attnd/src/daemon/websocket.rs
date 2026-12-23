@@ -6,7 +6,8 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use attn_rt::{
-    CancelCtx, CancelGuard, ClientQueue, KeyedOrder, Offer, Outbox, clock, golang, pausepoint,
+    CancelCtx, CancelGuard, ClientQueue, KeyedOrder, Offer, Outbox, clock, files, golang,
+    pausepoint,
 };
 use bytes::Bytes;
 use futures_util::stream::{SplitSink, SplitStream};
@@ -14,7 +15,8 @@ use futures_util::{SinkExt, StreamExt};
 use http_body_util::Full;
 use hyper::body::Incoming;
 use hyper::header::{
-    CONNECTION, HOST, HeaderValue, ORIGIN, SEC_WEBSOCKET_ACCEPT, SEC_WEBSOCKET_KEY, UPGRADE,
+    CACHE_CONTROL, CONNECTION, CONTENT_TYPE, EXPIRES, HOST, HeaderValue, ORIGIN, PRAGMA,
+    SEC_WEBSOCKET_ACCEPT, SEC_WEBSOCKET_KEY, UPGRADE,
 };
 use hyper::{Request, Response, StatusCode};
 use hyper_util::rt::TokioIo;
@@ -32,7 +34,7 @@ use tokio_util::sync::CancellationToken;
 
 use super::Daemon;
 use crate::ptybackend::Stream;
-use crate::{config, daemonctl, pausepoints};
+use crate::{buildinfo, config, daemonctl, pausepoints};
 
 const STREAM_QUEUE_SLOTS: usize = 256;
 const CONTROL_QUEUE_SLOTS: usize = 256;
@@ -106,6 +108,8 @@ pub struct WsClient {
     pub written: CancellationToken,
     writing: AtomicBool,
     raw: Mutex<Option<OwnedFd>>,
+    /// The page that opened the connection, or empty for an app of its own.
+    pub web_origin: String,
     pub identity: Mutex<Identity>,
     pub profile_ctx: CancelCtx,
     profile_cancel: Mutex<Option<CancelGuard>>,
@@ -316,9 +320,21 @@ pub async fn listener(address: &str, inherited: &str) -> Result<TcpListener, Str
     TcpListener::from_std(listener).map_err(failed)
 }
 
-pub async fn listen(d: &Arc<Daemon>) -> Result<(), String> {
+/// Bound before the socket appears: the app finds a daemon by this port and the CLI by the socket, and a daemon that had
+/// only one of them would split the two.
+pub async fn bind() -> Result<TcpListener, String> {
     let address = format!("{}:{}", config::ws_bind_address(), config::ws_port());
-    let listener = listener(&address, "ATTN_HARNESS_WS_LISTENER_FD").await?;
+    listener(&address, "ATTN_HARNESS_WS_LISTENER_FD")
+        .await
+        .map_err(|err| {
+            format!(
+                "refusing to start: cannot bind the WebSocket address of instance {:?}: {err}",
+                config::instance_label()
+            )
+        })
+}
+
+pub fn serve(d: &Arc<Daemon>, listener: TcpListener) {
     let serving = d.clone();
     d.life.go("serveHTTP", async move {
         loop {
@@ -336,7 +352,6 @@ pub async fn listen(d: &Arc<Daemon>) -> Result<(), String> {
             }
         }
     });
-    Ok(())
 }
 
 impl Daemon {
@@ -346,8 +361,8 @@ impl Daemon {
         let d = self.clone();
         self.life.go("serveConnection", async move {
             let service = hyper::service::service_fn(|request| {
-                let answered = d.serve_http(request, peer, &raw);
-                async move { Ok::<_, std::convert::Infallible>(answered) }
+                let (d, raw) = (d.clone(), raw.clone());
+                async move { Ok::<_, std::convert::Infallible>(d.serve_http(request, peer, &raw).await) }
             });
             let serving = hyper::server::conn::http1::Builder::new()
                 .serve_connection(TokioIo::new(conn), service)
@@ -360,7 +375,42 @@ impl Daemon {
         });
     }
 
-    fn serve_http(
+    async fn health(&self) -> Response<Full<Bytes>> {
+        let sessions = self.store.list().await.map_or(0, |sessions| sessions.len());
+        let paths = files::run(|fs| {
+            [config::data_dir(), config::socket_path()]
+                .map(|path| config::canonical_runtime_path(fs, &path).unwrap_or(path))
+        });
+        let [data_dir, socket_path] = paths.await;
+        let health = json!({
+            "status": if self.has_started() { "ok" } else { "starting" },
+            "version": buildinfo::VERSION,
+            "protocol": attn_protocol::PROTOCOL_VERSION,
+            "source_fingerprint": buildinfo::SOURCE_FINGERPRINT,
+            "daemon_instance_id": self.daemon_instance_id,
+            "machine_id": self.store.machine_id,
+            "relays": false,
+            "sessions": sessions,
+            "ws_clients": self.hub.client_count(),
+            "instance": config::instance_label(),
+            "data_dir": data_dir,
+            "socket_path": socket_path,
+            "port": config::ws_port(),
+        });
+        let mut response = answer(StatusCode::OK, format!("{health}\n"));
+        let headers = response.headers_mut();
+        for (name, value) in [
+            (CONTENT_TYPE, "application/json"),
+            (CACHE_CONTROL, "no-store, max-age=0"),
+            (PRAGMA, "no-cache"),
+            (EXPIRES, "0"),
+        ] {
+            headers.insert(name, HeaderValue::from_static(value));
+        }
+        response
+    }
+
+    async fn serve_http(
         self: &Arc<Self>,
         mut request: Request<Incoming>,
         peer: SocketAddr,
@@ -385,10 +435,13 @@ impl Daemon {
             return answer(StatusCode::FORBIDDEN, refusal);
         }
         match request.uri().path() {
-            "/health" => answer(StatusCode::OK, json!({"status": "ok", "protocol": attn_protocol::PROTOCOL_VERSION, "daemon_instance_id": self.daemon_instance_id}).to_string()),
+            "/health" => self.health().await,
             "/ws" => {
                 let Some(key) = header(&request, SEC_WEBSOCKET_KEY) else {
-                    return answer(StatusCode::UPGRADE_REQUIRED, "WebSocket protocol violation: Connection header does not contain Upgrade\n");
+                    return answer(
+                        StatusCode::UPGRADE_REQUIRED,
+                        "WebSocket protocol violation: Connection header does not contain Upgrade\n",
+                    );
                 };
                 let origin = header(&request, ORIGIN);
                 if !origin_allowed(origin.as_deref(), &host) {
@@ -407,7 +460,7 @@ impl Daemon {
                 let (d, dropped) = (self.clone(), clock::app_dropped(&peer.to_string()));
                 self.life.go("handleWS", async move {
                     if let Ok(upgraded) = upgrading.await {
-                        d.handle_ws(upgraded, raw).await;
+                        d.handle_ws(upgraded, raw, origin.unwrap_or_default()).await;
                     }
                     d.clock.receipt(&dropped);
                 });
@@ -417,7 +470,12 @@ impl Daemon {
         }
     }
 
-    async fn handle_ws(self: &Arc<Self>, upgraded: hyper::upgrade::Upgraded, raw: Option<OwnedFd>) {
+    async fn handle_ws(
+        self: &Arc<Self>,
+        upgraded: hyper::upgrade::Upgraded,
+        raw: Option<OwnedFd>,
+        web_origin: String,
+    ) {
         static CLIENTS: AtomicU64 = AtomicU64::new(1);
         let limits = WebSocketConfig::default()
             .max_message_size(Some(MAX_TRUSTED_APP_WEB_SOCKET_READ_BYTES))
@@ -440,6 +498,7 @@ impl Daemon {
             written: CancellationToken::new(),
             writing: AtomicBool::new(false),
             raw: Mutex::new(raw),
+            web_origin,
             identity: Mutex::default(),
             profile_ctx,
             profile_cancel: Mutex::new(Some(profile_cancel)),
@@ -610,7 +669,7 @@ impl Daemon {
             };
             let data = match read {
                 Some(Ok(Message::Text(text))) => text.to_string(),
-                Some(Ok(Message::Binary(data))) => String::from_utf8_lossy(&data).into_owned(),
+                Some(Ok(Message::Binary(data))) => golang::tolerant_text(&data).into_owned(),
                 Some(Ok(Message::Pong(payload))) => {
                     ponged.ponged(&payload);
                     continue;
@@ -730,6 +789,9 @@ impl Daemon {
     }
 
     pub fn publish_to_profile(&self, profile_id: &str, message: &Value) {
+        if profile_id.is_empty() {
+            return;
+        }
         let text = message.to_string();
         for client in self.hub.clients() {
             if client.selected_profile() == profile_id {

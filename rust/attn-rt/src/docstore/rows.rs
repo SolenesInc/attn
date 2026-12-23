@@ -276,9 +276,7 @@ impl Writing {
         writes: &[Write],
         now: SystemTime,
     ) -> Result<Vec<Written>> {
-        if self.writes.is_fenced() {
-            return Err(DocError::Fenced);
-        }
+        self.writes.check_open()?;
         let mut into: Vec<Collection> = Vec::new();
         let mut results = Vec::with_capacity(writes.len());
         for write in writes {
@@ -447,7 +445,10 @@ impl DocStore {
         let writing = self.writing.clone();
         let now = self.clock.wall();
         self.db
-            .write(move |tx| define(tx, &writing.writes, &schema, now))
+            .write(move |tx| {
+                writing.writes.check_open()?;
+                define(tx, &writing.writes, &schema, now)
+            })
             .await
     }
 
@@ -459,6 +460,7 @@ impl DocStore {
         let writing = self.writing.clone();
         self.db
             .write(move |tx| {
+                writing.writes.check_open()?;
                 let removing = require_collection(tx, &namespace, &collection)?;
                 writing.writes.reset(&removing.table);
                 let target = removing.schema.target();

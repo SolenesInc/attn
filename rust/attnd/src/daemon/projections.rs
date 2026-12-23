@@ -20,6 +20,7 @@ pub const SESSION_TERMINAL_BUILD_CHANGED: &str = "session.terminal_build.changed
 pub const SESSION_STATE_CHANGED: &str = "session.state.changed";
 pub const SESSION_LIVE_CHANGED: &str = "session.live.changed";
 pub const SESSION_PTY_EXITED: &str = "session.pty.exited";
+pub const SESSION_RESPAWNED: &str = "session.respawned";
 pub const SESSION_PTY_RESIZED: &str = "session.pty.resized";
 pub const PROFILE_ARRANGEMENT_CHANGED: &str = "profile.arrangement.changed";
 
@@ -66,7 +67,6 @@ pub fn rules(rules: &mut Rules<Daemon>) {
         d.broadcast_session("session_registered", &event.subject)
             .await;
         d.project_snapshot(Snapshot::Garden).await;
-        d.project_snapshot(Snapshot::Sessions).await;
         d.project_snapshot(Snapshot::TerminalBindings).await;
     });
     rules.on(
@@ -81,45 +81,56 @@ pub fn rules(rules: &mut Rules<Daemon>) {
                 .await
         },
     );
-    rules.on(
-        [SESSION_LIVE_CHANGED, SESSION_TERMINATED],
-        |d, _| async move { d.project_snapshot(Snapshot::Sessions).await },
-    );
+    rules.on([SESSION_TERMINATED], |d, _| async move {
+        d.project_snapshot(Snapshot::Sessions).await
+    });
     rules.on([SESSION_CLOSED], |d, event| async move {
-        let entry: Value = d.decode_fact(&event).unwrap_or_default();
-        d.publish_to_profile(
-            entry["profile_id"].as_str().unwrap_or_default(),
-            &json!({"event": "session_closed", "session_ledger_entry": entry}),
-        );
+        if let Some(entry) = d.decode_fact::<Value>(&event) {
+            d.publish_to_profile(
+                entry["profile_id"].as_str().unwrap_or_default(),
+                &json!({"event": "session_closed", "session_ledger_entry": entry}),
+            );
+        }
+        d.project_snapshot(Snapshot::TerminalBindings).await;
     });
     rules.on([SESSION_UNREGISTERED], |d, event| async move {
-        let session: Value = d.decode_fact(&event).unwrap_or_default();
-        d.publish_to_profile(
-            session["profile_id"].as_str().unwrap_or_default(),
-            &json!({"event": "session_unregistered", "session": session}),
-        );
-        d.project_snapshot(Snapshot::Sessions).await;
+        if let Some(session) = d.decode_fact::<Value>(&event) {
+            d.publish_to_profile(
+                session["profile_id"].as_str().unwrap_or_default(),
+                &json!({"event": "session_unregistered", "session": session}),
+            );
+        }
         d.project_snapshot(Snapshot::TerminalBindings).await;
         d.project_snapshot(Snapshot::Garden).await;
     });
     rules.on([SESSION_PTY_EXITED], |d, event| async move {
-        let exit: Value = d.decode_fact(&event).unwrap_or_default();
-        let mut exited = json!({"event": "session_exited", "id": exit["terminal"], "session_id": event.subject, "exit_code": exit["exit_code"]});
+        let Some(exit) = d.decode_fact::<Value>(&event) else {
+            return;
+        };
+        let terminal = exit["terminal"].as_str().filter(|id| !id.is_empty());
+        let mut exited = json!({"event": "session_exited", "id": terminal.unwrap_or(&event.subject), "session_id": event.subject, "exit_code": exit["exit_code"]});
         if exit["signal"].as_str().is_some_and(|signal| !signal.is_empty()) {
             exited["signal"] = exit["signal"].clone();
         }
-        for client in d.hub.clients() {
-            d.send_to_client(&client, &exited);
-        }
-        d.project_snapshot(Snapshot::Sessions).await;
+        d.publish_to_session_owner(&event.subject, &exited).await;
+    });
+    rules.on([SESSION_RESPAWNED], |d, event| async move {
+        let respawn: Value = d.decode_fact(&event).unwrap_or_default();
+        let terminal = respawn["terminal"].as_str().filter(|id| !id.is_empty());
+        let respawned =
+            json!({"event": "runtime_respawned", "id": terminal.unwrap_or(&event.subject)});
+        d.publish_to_session_owner(&event.subject, &respawned).await;
     });
     rules.on([SESSION_PTY_RESIZED], |d, event| async move {
-        let mut resized: Value = d.decode_fact(&event).unwrap_or_default();
+        let Some(mut resized) = d.decode_fact::<Value>(&event) else {
+            return;
+        };
         resized["event"] = json!("pty_resized");
         resized["id"] = json!(event.subject);
-        for client in d.hub.clients() {
-            d.send_to_client(&client, &resized);
-        }
+        let Some(session) = d.terminals.showing(&event.subject) else {
+            return;
+        };
+        d.publish_to_session_owner(&session, &resized).await;
     });
     rules.on([PROFILE_ARRANGEMENT_CHANGED], |d, event| async move {
         d.project_snapshot(Snapshot::Profiles).await;
@@ -151,17 +162,22 @@ impl Daemon {
 
     async fn send_snapshot(&self, snapshot: Snapshot) {
         for client in self.hub.clients() {
-            let message = self
-                .snapshot_message(snapshot, &client.selected_profile())
-                .await;
-            self.send_to_client(&client, &message);
+            let profile_id = client.selected_profile();
+            match self.snapshot_message(snapshot, &profile_id).await {
+                Ok(message) => self.send_to_client(&client, &message),
+                Err(err) => return self.logf(&format!("{}: {err}", snapshot.event())),
+            };
         }
     }
 
-    async fn snapshot_message(&self, snapshot: Snapshot, profile_id: &str) -> Value {
-        match snapshot {
+    async fn snapshot_message(
+        &self,
+        snapshot: Snapshot,
+        profile_id: &str,
+    ) -> crate::store::Result<Value> {
+        Ok(match snapshot {
             Snapshot::Sessions => {
-                let sessions = self.sessions_for_broadcast(profile_id).await;
+                let sessions = self.sessions_for_broadcast(profile_id).await?;
                 if sessions.is_empty() {
                     json!({"event": "sessions_updated"})
                 } else {
@@ -169,19 +185,15 @@ impl Daemon {
                 }
             }
             Snapshot::TerminalBindings => {
-                json!({"event": "terminal_bindings_updated", "terminal_bindings": self.bindings_for(profile_id).await})
+                json!({"event": "terminal_bindings_updated", "terminal_bindings": self.store.terminal_bindings().await?})
             }
             Snapshot::Profiles => {
-                json!({"event": "profiles_changed", "profiles": self.store.list_profiles().await.unwrap_or_default()})
+                json!({"event": "profiles_changed", "profiles": self.store.list_profiles().await?})
             }
             Snapshot::Garden => {
                 json!({"event": "garden_seeds_changed", "closed_counts": garden_closed_counts(), "order": null, "profile_id": profile_id, "seeds": [], "total": 0})
             }
-        }
-    }
-
-    async fn bindings_for(&self, _profile_id: &str) -> Vec<crate::store::TerminalBinding> {
-        self.store.terminal_bindings().await.unwrap_or_default()
+        })
     }
 
     pub fn session_for_broadcast(&self, session: &Session) -> Value {
@@ -216,13 +228,20 @@ impl Daemon {
             .unwrap_or_default()
     }
 
-    async fn sessions_for_broadcast(&self, profile_id: &str) -> Vec<Value> {
-        let sessions = self.store.list().await.unwrap_or_default();
-        sessions
+    async fn sessions_for_broadcast(&self, profile_id: &str) -> crate::store::Result<Vec<Value>> {
+        let sessions = self.store.list().await?;
+        Ok(sessions
             .iter()
             .filter(|session| session.profile_id == profile_id)
             .map(|session| self.session_for_broadcast(session))
-            .collect()
+            .collect())
+    }
+
+    async fn publish_to_session_owner(&self, session: &str, message: &Value) {
+        match self.store.session_profile_id(session).await {
+            Ok(owner) => self.publish_to_profile(&owner.unwrap_or_default(), message),
+            Err(err) => self.logf(&format!("the profile of session {session}: {err}")),
+        }
     }
 
     async fn broadcast_session(&self, event: &str, id: &str) {
@@ -244,7 +263,11 @@ impl Daemon {
                 }
             };
         let message = json!({"event": "profile_arrangement_changed", "profile": profile, "desktops": desktops});
-        let print = Sha256::digest(message.to_string().as_bytes()).into();
+        let mut printed = message.clone();
+        if let Some(profile) = printed["profile"].as_object_mut() {
+            profile.remove("last_used_at");
+        }
+        let print = Sha256::digest(printed.to_string().as_bytes()).into();
         Some(Arrangement {
             message,
             seq,
@@ -322,19 +345,34 @@ impl Daemon {
         let mut state = json!({
             "event": "initial_state", "protocol_version": attn_protocol::PROTOCOL_VERSION, "source_fingerprint": crate::buildinfo::SOURCE_FINGERPRINT,
             "home_build": self.home_build(), "home_name": self.store.machine_name, "daemon_instance_id": self.daemon_instance_id,
-            "crew": [], "settings": settings, "garden_closed_counts": garden_closed_counts(), "seeds_total": 0, "selected_profile_id": selected,
-            "profiles": self.store.list_profiles().await.unwrap_or_default(),
+            "crew": [], "settings": settings, "garden_closed_counts": garden_closed_counts(), "seeds_total": 0,
         });
-        let sessions = self.sessions_for_broadcast(&selected).await;
-        if !sessions.is_empty() {
-            state["sessions"] = json!(sessions);
-        }
-        let bindings = self.bindings_for(&selected).await;
-        if !bindings.is_empty() {
-            state["terminal_bindings"] = json!(bindings);
+        for (snapshot, field) in [
+            (Snapshot::Profiles, "profiles"),
+            (Snapshot::Sessions, "sessions"),
+            (Snapshot::TerminalBindings, "terminal_bindings"),
+        ] {
+            match self.snapshot_message(snapshot, &selected).await {
+                Ok(message) => {
+                    if message[field]
+                        .as_array()
+                        .is_some_and(|rows| !rows.is_empty())
+                    {
+                        state[field] = message[field].clone();
+                    }
+                }
+                Err(err) => self.logf(&format!("initial state: {field}: {err}")),
+            }
         }
         pausepoint::at(pausepoints::DAEMON_INITIAL_STATE_BUILT).await;
-        while let Some(arrangement) = self.arrangement_message(&selected).await {
+        loop {
+            let Some(arrangement) = self.arrangement_message(&selected).await else {
+                self.logf("initial state: the client starts on no profile");
+                client.identity.lock().profile_id.clear();
+                self.send_to_client(client, &state);
+                break;
+            };
+            state["selected_profile_id"] = json!(selected);
             state["desktops"] = arrangement.message["desktops"].clone();
             let mut known = client.arrangements.lock();
             if arrangement.seq > known.seq {
@@ -343,6 +381,7 @@ impl Daemon {
                 break;
             }
         }
+        let selected = client.selected_profile();
         self.send_to_client(
             client,
             &json!({"event": "module_sources", "modules": [], "profile_id": selected}),

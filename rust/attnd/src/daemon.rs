@@ -23,6 +23,7 @@ use std::os::fd::AsRawFd;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
 
 use attn_rt::bus::{Bus, Logf, Rules, Subscription};
 use attn_rt::docstore::{self, DocStore};
@@ -65,11 +66,84 @@ pub struct Daemon {
     theme: Mutex<TerminalTheme>,
     transports: Lifetime,
     stopping: AtomicBool,
+    started: AtomicBool,
     log: Arc<LogFile>,
     _pid_file: File,
 }
 
-fn acquire_pid_lock(fs: &Fs, path: &Path) -> Result<File, String> {
+// Go's own numbers and receipts. A gone daemon's child keeps the lock only until its exec closes the inherited descriptor:
+// at most 38 ms over 16 such holds, on 4 CPUs shared with 12 busy loops (2026-11-05).
+const PID_LOCK_RELEASE_TRIPWIRE: Duration = Duration::from_secs(5);
+// A daemon names itself in the PID file 3 to 11 ms after it takes the lock, fsync included, over 3 starts (2026-12-21).
+const PID_FILE_REREAD: Duration = Duration::from_millis(10);
+const UNNAMED_PID: &str = "unknown";
+
+pub enum StartError {
+    AlreadyRunning(String),
+    Failed(String),
+}
+
+impl From<String> for StartError {
+    fn from(err: String) -> StartError {
+        StartError::Failed(err)
+    }
+}
+
+impl std::fmt::Display for StartError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            StartError::AlreadyRunning(holder) => {
+                write!(f, "acquire PID lock: daemon already running{holder}")
+            }
+            StartError::Failed(err) => f.write_str(err),
+        }
+    }
+}
+
+fn named_pid(fs: &Fs, path: &Path) -> String {
+    let named = fs.read_to_string(path).unwrap_or_default();
+    match named.trim() {
+        "" => UNNAMED_PID.into(),
+        pid => pid.into(),
+    }
+}
+
+fn names_gone_process(named: &str) -> bool {
+    named.parse().is_ok_and(|pid: i32| {
+        pid > 0
+            && unsafe { libc::kill(pid, 0) } != 0
+            && std::io::Error::last_os_error().raw_os_error() == Some(libc::ESRCH)
+    })
+}
+
+fn lock_pid_file(fs: &Fs, path: &Path, file: &File) -> Result<(), StartError> {
+    let locked = || unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } == 0;
+    let running = |pid: &str| StartError::AlreadyRunning(format!(" (pid {pid})"));
+    if locked() {
+        return Ok(());
+    }
+    let gone = named_pid(fs, path);
+    if !names_gone_process(&gone) {
+        return Err(running(&gone));
+    }
+    let began = Instant::now();
+    while began.elapsed() < PID_LOCK_RELEASE_TRIPWIRE {
+        if locked() {
+            return Ok(());
+        }
+        let named = named_pid(fs, path);
+        if named != UNNAMED_PID && !names_gone_process(&named) {
+            return Err(running(&named));
+        }
+        std::thread::sleep(PID_FILE_REREAD);
+    }
+    Err(StartError::AlreadyRunning(format!(
+        ": pid {gone} is gone, but something else held {} for {PID_LOCK_RELEASE_TRIPWIRE:?}",
+        path.display()
+    )))
+}
+
+fn acquire_pid_lock(fs: &Fs, path: &Path) -> Result<File, StartError> {
     let mut file = fs
         .open(
             OpenOptions::new()
@@ -79,32 +153,20 @@ fn acquire_pid_lock(fs: &Fs, path: &Path) -> Result<File, String> {
                 .truncate(false),
             path,
         )
-        .map_err(|err| format!("open PID file: {err}"))?;
-    if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
-        let named = fs.read_to_string(path).unwrap_or_default();
-        return Err(format!(
-            "daemon already running (pid {})",
-            if named.trim().is_empty() {
-                "unknown"
-            } else {
-                named.trim()
-            }
-        ));
-    }
+        .map_err(|err| format!("acquire PID lock: open PID file: {err}"))?;
+    lock_pid_file(fs, path, &file)?;
     let record = |file: &mut File| {
         file.set_len(0)?;
         file.rewind()?;
         file.write_all(std::process::id().to_string().as_bytes())?;
         file.sync_all()
     };
-    record(&mut file).map_err(|err| format!("write PID: {err}"))?;
+    record(&mut file).map_err(|err| format!("acquire PID lock: write PID: {err}"))?;
     Ok(file)
 }
 
 /// What the daemon opens before anything runs, in this order: only the holder of the PID lock may touch the rest.
 struct Opened {
-    data_root: PathBuf,
-    log: Arc<LogFile>,
     pid_file: File,
     client_token: String,
     daemon_instance_id: String,
@@ -112,28 +174,21 @@ struct Opened {
 }
 
 impl Opened {
-    fn open(fs: &Fs, data_root: PathBuf) -> Result<Opened, String> {
-        fs.create_dir_all(&data_root, 0o700)
-            .map_err(|err| format!("create data directory {}: {err}", data_root.display()))?;
-        let log = LogFile::open(fs, &data_root.join("daemon.log"))
-            .map_err(|err| format!("open the log: {err}"))?;
-        let pid_path = data_root.join("attn.pid");
-        let pid_file =
-            acquire_pid_lock(fs, &pid_path).map_err(|err| format!("acquire PID lock: {err}"))?;
+    fn open(fs: &Fs, data_root: &Path, log: &LogFile) -> Result<Opened, StartError> {
+        let pid_path = config::socket_path().with_file_name("attn.pid");
+        let pid_file = acquire_pid_lock(fs, &pid_path)?;
         log.logf(&format!(
             "Acquired PID lock (PID {}, file {})",
             std::process::id(),
             pid_path.display()
         ));
-        let client_token = config::ensure_client_token(fs, &data_root)
+        let client_token = config::ensure_client_token(fs, data_root)
             .map_err(|err| format!("ensure client token: {err}"))?;
-        let daemon_instance_id = config::ensure_daemon_id(fs, &data_root)
+        let daemon_instance_id = config::ensure_daemon_id(fs, data_root)
             .map_err(|err| format!("ensure daemon id: {err}"))?;
         let store =
-            Store::open(fs, &data_root).map_err(|err| format!("open the database: {err}"))?;
+            Store::open(fs, data_root).map_err(|err| format!("open the database: {err}"))?;
         Ok(Opened {
-            data_root,
-            log: Arc::new(log),
             pid_file,
             client_token,
             daemon_instance_id,
@@ -142,16 +197,45 @@ impl Opened {
     }
 }
 
+fn open_log(fs: &Fs, data_root: &Path) -> Result<Arc<LogFile>, String> {
+    fs.create_dir_all(data_root, 0o700)
+        .map_err(|err| format!("create data directory {}: {err}", data_root.display()))?;
+    LogFile::open(fs, &data_root.join("daemon.log"))
+        .map(Arc::new)
+        .map_err(|err| format!("open the log: {err}"))
+}
+
 impl Daemon {
-    pub async fn start(signal: &mut StartupSignal) -> Result<Arc<Daemon>, String> {
+    pub async fn start(signal: &mut StartupSignal) -> Result<Arc<Daemon>, StartError> {
+        let root = config::data_dir();
+        let log = files::run(move |fs| open_log(fs, &root)).await?;
+        let started = Daemon::start_logging_to(log.clone()).await;
+        match &started {
+            Ok(d) => {
+                d.started.store(true, Ordering::Release);
+                signal.ready();
+                d.logf(&format!("daemon started: {}", d.home_build()));
+                for (part, instead) in unconverted::TERMINAL_PARTS {
+                    d.logf(&format!("not converted: {part}; {instead}"));
+                }
+            }
+            Err(err) => {
+                log.logf(&format!("daemon start failed: {err}"));
+                log.flush().await;
+            }
+        }
+        started
+    }
+
+    async fn start_logging_to(log: Arc<LogFile>) -> Result<Arc<Daemon>, StartError> {
+        let data_root = config::data_dir();
+        let (root, logs) = (data_root.clone(), log.clone());
         let Opened {
-            data_root,
-            log,
             pid_file,
             client_token,
             daemon_instance_id,
             store,
-        } = files::run(|fs| Opened::open(fs, config::data_dir())).await?;
+        } = files::run(move |fs| Opened::open(fs, &root, &logs)).await?;
         let store = Arc::new(store);
         let logs = log.clone();
         let logf: Logf = Arc::new(move |message| logs.logf(&message));
@@ -202,6 +286,7 @@ impl Daemon {
             theme: Default::default(),
             transports: Lifetime::new(),
             stopping: AtomicBool::new(false),
+            started: AtomicBool::new(false),
             log,
             _pid_file: pid_file,
         });
@@ -209,8 +294,9 @@ impl Daemon {
         d.start_event_bus().await?;
         d.backend
             .set_hooks(Arc::new(pty_exit::TerminalHooks(Arc::downgrade(&d))));
+        let http = websocket::bind().await?;
         socket::listen(&d).await?;
-        websocket::listen(&d).await?;
+        websocket::serve(&d, http);
         diagnostics::listen(&d).await;
         let resolving = d.clone();
         d.life.go("runSessionResolver", async move {
@@ -226,8 +312,6 @@ impl Daemon {
             recovering.startup_recovery().await
         });
         d.watch_event_bus();
-        signal.ready();
-        d.logf(&format!("daemon started: {}", d.home_build()));
         Ok(d)
     }
 
@@ -259,6 +343,10 @@ impl Daemon {
             buildinfo::SOURCE_FINGERPRINT,
             attn_protocol::PROTOCOL_VERSION
         )
+    }
+
+    pub fn has_started(&self) -> bool {
+        self.started.load(Ordering::Acquire)
     }
 
     pub fn stopping(&self) -> bool {

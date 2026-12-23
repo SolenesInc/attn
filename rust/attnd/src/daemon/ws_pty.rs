@@ -506,12 +506,12 @@ impl Daemon {
             .await
         {
             Ok(result) if !result.stream_ordered => {
-                self.publish_fact_with(
-                    projections::SESSION_PTY_RESIZED,
-                    terminal,
-                    &json!({"cols": cols, "rows": rows}),
-                )
-                .await
+                let mut geometry = json!({"cols": cols, "rows": rows});
+                if xpixel > 0 {
+                    (geometry["xpixel"], geometry["ypixel"]) = (json!(xpixel), json!(ypixel));
+                }
+                self.publish_fact_with(projections::SESSION_PTY_RESIZED, terminal, &geometry)
+                    .await
             }
             Ok(_) => {}
             Err(err) if err.session_not_found() => {}

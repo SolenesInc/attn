@@ -13,10 +13,12 @@ use crate::store::SessionClose;
 
 // Go's own numbers, unmeasured there too.
 const RECOVERY_TIMEOUT: Duration = Duration::from_secs(10);
-const RECOVERY_RETRY_TIMEOUT: Duration = Duration::from_secs(5);
-const RECOVERY_RETRIES: usize = 2;
-const RECOVERY_RETRY_DELAY: Duration = Duration::from_millis(500);
+const DEFERRED_RECOVERY_TIMEOUT: Duration = Duration::from_secs(5);
+const DEFERRED_RECOVERY_ATTEMPTS: usize = 3;
+const DEFERRED_RECOVERY_RETRY_INTERVAL: Duration = Duration::from_secs(10);
 const SHARED_HOST_PROBE_TIMEOUT: Duration = Duration::from_secs(20);
+
+const LAUNCH_CUT: &str = "attn restarted while this terminal was starting, and this daemon does not start it again: close it and open another";
 
 pub struct Recovery {
     recovering: bool,
@@ -89,20 +91,41 @@ impl Daemon {
     }
 
     async fn recover_sessions(self: &Arc<Self>) {
-        let ctx = CancelCtx::background();
-        let mut complete = self.recover_pty_backend(RECOVERY_TIMEOUT).await;
-        for attempt in 1..=RECOVERY_RETRIES {
-            if complete || self.stopping() {
-                break;
-            }
-            if attempt > 1 {
-                tokio::time::sleep(RECOVERY_RETRY_DELAY).await;
-            }
-            complete = self.recover_pty_backend(RECOVERY_RETRY_TIMEOUT).await;
+        let complete = self.recover_pty_backend(RECOVERY_TIMEOUT).await;
+        self.reconcile_sessions(complete, complete).await;
+        if !complete {
+            let d = self.clone();
+            self.life.go("runDeferredReconciliation", async move {
+                d.recover_what_was_unreachable().await
+            });
         }
+    }
+
+    /// The last attempt settles every session, whether or not the terminal host answered by then.
+    async fn recover_what_was_unreachable(self: &Arc<Self>) {
+        for attempt in 1..=DEFERRED_RECOVERY_ATTEMPTS {
+            if attempt > 1 {
+                let mut retry = self
+                    .clock
+                    .new_timer("pty-recovery-retry", DEFERRED_RECOVERY_RETRY_INTERVAL);
+                tokio::select! {
+                    biased;
+                    () = self.life.done().cancelled() => return,
+                    _ = retry.fired() => {}
+                }
+            }
+            let complete = self.recover_pty_backend(DEFERRED_RECOVERY_TIMEOUT).await;
+            if complete || attempt == DEFERRED_RECOVERY_ATTEMPTS {
+                return self.reconcile_sessions(complete, true).await;
+            }
+        }
+    }
+
+    async fn reconcile_sessions(self: &Arc<Self>, complete: bool, settle: bool) {
         if self.stopping() {
             return;
         }
+        let ctx = CancelCtx::background();
         let teardowns = self.store.session_teardowns().await.unwrap_or_default();
         let mut closing: Vec<String> = teardowns
             .iter()
@@ -133,15 +156,31 @@ impl Daemon {
         }
         closing.sort();
         for session in &closing {
-            self.finish_interrupted_close(session, &teardowns).await;
+            self.finish_interrupted_close(session, &teardowns, complete)
+                .await;
         }
         for session in self.store.list().await.unwrap_or_default() {
             let shown = self.terminals.of(&session.id);
-            if shown.iter().any(|terminal| live.contains(terminal))
+            let started = shown.iter().any(|terminal| live.contains(terminal));
+            let interrupted = session.launch.as_ref().and_then(|steps| {
+                let unfinished = steps.first().filter(|step| step.state != "failed");
+                unfinished.cloned()
+            });
+            if started && interrupted.is_some() {
+                self.end_launch(&session.id).await;
+            }
+            if started
                 || closing.contains(&session.id)
+                || !settle
                 || self.may_still_run(&ctx, &session.id, &shown).await
-                || !complete
             {
+                continue;
+            }
+            if let Some(step) = interrupted {
+                self.fail_launch_step(&session.id, step, LAUNCH_CUT).await;
+                continue;
+            }
+            if session.launch.is_some() {
                 continue;
             }
             if session.exit.is_none() && session.state != "recoverable" {
@@ -156,7 +195,7 @@ impl Daemon {
         }
     }
 
-    async fn recover_runtime(&self, session: &str, state: &str, live: bool, fact: Event) {
+    pub async fn recover_runtime(&self, session: &str, state: &str, live: bool, fact: Event) {
         let saved = self
             .store
             .save_session_runtime(session, state, live, None, vec![fact])
@@ -212,10 +251,11 @@ impl Daemon {
         self: &Arc<Self>,
         session: &str,
         teardowns: &[(String, String)],
+        complete: bool,
     ) {
         if matches!(self.store.get(session).await, Ok(Some(_))) {
             let closed = SessionClose {
-                by: "user".into(),
+                by: "attn".into(),
                 reason: String::new(),
                 fallback_label: String::new(),
             };
@@ -223,6 +263,9 @@ impl Daemon {
                 Ok(teardown) => self.terminate_session_async(teardown).await,
                 Err(err) => self.logf(&format!("finishing the close of session {session}: {err}")),
             };
+        }
+        if !complete {
+            return;
         }
         let terminals: Vec<String> = teardowns
             .iter()

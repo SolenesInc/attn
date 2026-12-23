@@ -50,6 +50,31 @@ func TestEveryTerminalComesBackWhenItsSharedHostDies(t *testing.T) {
 	}
 }
 
+func TestAShellComesBackAtItsSizeWhenItsTerminalHostDies(t *testing.T) {
+	t.Parallel()
+	s := testworld.NewStack(t)
+	s.Start()
+	app := s.App()
+	shell := s.Spawn(app, fakeagent.Harness(protocol.SessionAgentShell), s.Path("shell"))
+	terminal := protocol.TerminalID(app.Terminal(shell))
+	app.TypeLine(shell, "echo before-$((40+2))")
+	app.AwaitScreen(shell, "before-42")
+	app.Send(protocol.PtyResizeMessage{Cmd: protocol.CmdPtyResize, ID: terminal, Cols: 101, Rows: 37})
+	testworld.Await(app, protocol.EventPtyResized, func(m protocol.PtyResizedMessage) bool { return m.ID == terminal && m.Cols == 101 })
+	mark := len(app.Log())
+
+	s.KillRuntimeOf(string(terminal))
+
+	testworld.AwaitSince(app, mark, protocol.EventRuntimeRespawned, func(m protocol.RuntimeRespawnedMessage) bool { return m.ID == terminal })
+	attached := testworld.Request(app, protocol.AttachSessionMessage{Cmd: protocol.CmdAttachSession, ID: terminal},
+		protocol.EventAttachResult, func(r protocol.AttachResultMessage) bool { return r.ID == terminal })
+	if protocol.Deref(attached.Cols) != 101 || protocol.Deref(attached.Rows) != 37 {
+		t.Errorf("the shell came back at %dx%d, want the 101x37 its pane asked for", protocol.Deref(attached.Cols), protocol.Deref(attached.Rows))
+	}
+	app.TypeLine(shell, "echo back-$((40+2))")
+	app.AwaitScreen(shell, "back-42")
+}
+
 func lostRuntimeAgentAtRest(s *testworld.Stack, app *testworld.Peer, session string) *fakeagent.Run {
 	s.T.Helper()
 	run := s.Launched(session)

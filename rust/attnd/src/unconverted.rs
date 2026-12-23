@@ -6,6 +6,43 @@ use attn_rt::bus::{Bus, BusError};
 use attn_rt::docstore;
 use rusqlite::Transaction;
 
+/// Parts of the converted terminals that this daemon leaves out, and what it does in their place. Its log names them at
+/// every start.
+pub const TERMINAL_PARTS: &[(&str, &str)] = &[
+    (
+        "resuming a launch that a restart cut",
+        "the launch is marked failed, and its error says to close the terminal and open another",
+    ),
+    (
+        "terminals held by an ask, a home move check or a chat sign-in",
+        "the start is refused, naming the holder",
+    ),
+    (
+        "a start on a numbered desktop that does not exist yet",
+        "the start is refused: the desktop is not found",
+    ),
+    (
+        "replacing a running terminal host with a newer build",
+        "terminals stay on the host that started them until they end",
+    ),
+    (
+        "the login shell's environment",
+        "a shell gets the environment of the daemon",
+    ),
+    (
+        "the reason of a session's state, and program titles",
+        "a session carries neither",
+    ),
+    (
+        "a turn for a launch that failed",
+        "only the launch step carries the failure",
+    ),
+    (
+        "removing desktops that are left empty",
+        "they stay until the Go daemon runs on this data",
+    ),
+];
+
 const GARDEN_SEED_BELLS: &str = "garden-seed-bells";
 
 /// The consumers of features that are not converted. Each keeps its place in the log and refuses what it is handed, so
