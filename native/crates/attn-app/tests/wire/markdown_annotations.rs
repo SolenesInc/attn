@@ -1755,3 +1755,110 @@ fn a_passage_of_any_block_a_document_or_a_seed_shows_is_marked_in_its_own_block(
     assert_eq!(saved.len(), expected_count);
     assert_eq!(saved.last().unwrap()["anchor"]["block_id"], "b18-details");
 }
+
+const NESTED_PASSAGES: &str = "# Plan\n\nPress `Esc` to close the list.\n\n> [!WARNING]\n> Keep the old table until the copy ends.\n\n<details>\n<summary>Why</summary>\n\nThe copy reads the old table.\n\n</details>\n\nDone in one step.[^1]\n\n[^1]: Measured on the last release.\n";
+
+/// A mark saved on the words `exact` of a block of [`NESTED_PASSAGES`], which reads `said` and
+/// stands on source lines `lines`.
+fn saved_in(block_id: &str, lines: (i64, i64), said: &str, exact: &str) -> Value {
+    let start = said.find(exact).unwrap();
+    let end = start + exact.len();
+    json!({
+        "id": block_id,
+        "type": "comment",
+        "text": "why",
+        "created_at": 1,
+        "anchor": {
+            "block_id": block_id,
+            "start_line": lines.0,
+            "end_line": lines.1,
+            "exact": exact,
+            "prefix": &said[start.saturating_sub(32)..start],
+            "suffix": &said[end..said.len().min(end + 32)],
+            "start": start,
+            "end": end,
+            "content_hash": content_hash(NESTED_PASSAGES),
+        },
+    })
+}
+
+#[test]
+fn saved_marks_keep_their_passage_in_inline_code_alerts_folded_details_and_footnotes() {
+    let saved = || {
+        vec![
+            saved_in(
+                "b1-paragraph",
+                (3, 3),
+                "Press Esc to close the list.",
+                "Esc to close",
+            ),
+            saved_in(
+                "b2-blockquote",
+                (5, 6),
+                "Keep the old table until the copy ends.",
+                "until the copy",
+            ),
+            saved_in(
+                "b3-details",
+                (8, 13),
+                "Why\nThe copy reads the old table.",
+                "reads the old table",
+            ),
+            saved_in(
+                "b7-list-item",
+                (17, 18),
+                "Measured on the last release.",
+                "last release",
+            ),
+        ]
+    };
+    let drawn = |world: &World| -> Vec<(String, String)> {
+        world
+            .screen()
+            .descendants(Target::key("tile.m"))
+            .into_iter()
+            .filter_map(|n| {
+                let id = n.key?.split_once("document.mark.")?.1.to_owned();
+                Some((id, n.name?))
+            })
+            .collect()
+    };
+    let passage = |id: &str, words: &str| (id.to_owned(), words.to_owned());
+    let (mut seed, kept) = start_with(
+        NESTED_PASSAGES,
+        Kept {
+            seed: Some(None),
+            ..holding(saved())
+        },
+    );
+    pause(&mut seed);
+    assert_eq!(marks(&kept), saved(), "a seed tile saves no mark elsewhere");
+    let folded = [
+        passage("b1-paragraph", "Esc to close"),
+        passage("b2-blockquote", "until the copy"),
+        passage("b7-list-item", "last release"),
+    ];
+    assert_eq!(drawn(&seed), folded);
+    seed.gesture(|app| app.click(Target::role("button").name("Why")));
+    seed.settle();
+    assert!(
+        drawn(&seed).contains(&passage("b3-details", "reads the old table")),
+        "{:?}",
+        drawn(&seed)
+    );
+
+    let (mut document, kept) = start_with(NESTED_PASSAGES, holding(saved()));
+    pause(&mut document);
+    assert_eq!(marks(&kept), saved(), "a document saves no mark elsewhere");
+    click(&mut document, "notes");
+    let listed: Vec<String> = document
+        .screen()
+        .descendants(Target::key("tile.m.document.notes.dialog"))
+        .into_iter()
+        .filter_map(|n| n.name)
+        .collect();
+    assert!(
+        !listed.iter().any(|said| said.contains("moved")),
+        "{listed:?}"
+    );
+}

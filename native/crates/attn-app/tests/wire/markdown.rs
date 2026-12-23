@@ -452,6 +452,37 @@ fn a_documents_local_images_show_through_the_daemon_and_open_larger() {
     rest(&mut world);
 }
 
+#[test]
+fn a_picture_wider_than_its_tile_fills_the_column_the_tile_grows_to() {
+    use base64::Engine;
+    let strip = base64::engine::general_purpose::STANDARD
+        .encode(include_bytes!("../fixtures/wide-strip.png"));
+    let mut world = start();
+    world.daemon.on("tile_asset_read", move |r| {
+        serde_json::to_value(TileAssetReadResultMessage {
+            request_id: r["request_id"].as_str().map(str::to_owned),
+            success: true,
+            data_uri: Some(format!("data:image/png;base64,{strip}")),
+            ..TileAssetReadResultMessage::new()
+        })
+        .unwrap()
+    });
+    world.daemon.emit(content("![strip](strip.png)"));
+    world.settle();
+    for window in [1600.0, 4400.0] {
+        world.resize((window, 900.0));
+        world.settle();
+        let screen = world.screen();
+        let [_, _, tile, _] = screen.bounds(Target::key("tile.m")).unwrap();
+        let [_, _, picture, _] = screen.bounds(Target::role("image").name("strip")).unwrap();
+        assert!(
+            picture > 0.9 * tile,
+            "the picture is {picture} wide in a tile of {tile}"
+        );
+    }
+    rest(&mut world);
+}
+
 /// An 8×2 green PNG.
 const GREEN: &str = "iVBORw0KGgoAAAANSUhEUgAAAAgAAAACCAIAAADq9gq6AAAAEElEQVR4nGNg+M+AHeGSAACOsQ/xb1SVcwAAAABJRU5ErkJggg==";
 

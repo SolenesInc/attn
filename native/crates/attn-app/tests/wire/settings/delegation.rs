@@ -3,6 +3,7 @@
 
 use std::sync::{Arc, Mutex};
 
+use attn_app::Action;
 use attn_protocol::{
     DelegationChoice, DelegationFallback, DelegationPreferences,
     DelegationPreferencesChangedMessage, DelegationPreferencesResultMessage, DelegationRole,
@@ -16,7 +17,7 @@ use serde_json::{Value, json};
 use super::harness_catalogs::{
     model, open_route, options, pick_effort, pick_model, picker_open, preview_harness,
 };
-use super::{accepting, click, open, press, rest, value};
+use super::{accepting, click, open, press, press_action, rest, value};
 
 const REVISION_CONFLICT: &str =
     "delegation preferences changed; reload before saving or choosing a role";
@@ -466,6 +467,18 @@ fn a_field_saves_when_the_window_loses_focus_and_keeps_taking_typing_when_it_com
     leave_field(&mut world, FALLBACK_FIELD);
     assert_eq!(server.preferences().fallback.instructions, "first and more");
     assert_eq!(saves(&world).len(), 2);
+    rest(&mut world);
+}
+
+#[test]
+fn words_still_being_typed_are_saved_when_the_settings_shortcut_closes_the_page() {
+    let (mut world, server) = open_fallback(Spec::default());
+    type_into(&mut world, FALLBACK_FIELD, "Ask first");
+    assert!(saves(&world).is_empty());
+    press_action(&mut world, Action::UiOpenSettings);
+    world.settle();
+    assert!(!shown(&world, FALLBACK_FIELD), "the page is closed");
+    assert_eq!(server.preferences().fallback.instructions, "Ask first");
     rest(&mut world);
 }
 

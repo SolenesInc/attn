@@ -1,7 +1,8 @@
 //! The rules the blocks hold for the Settings pages, read from the gallery's stories.
 
 use rune::render::KIND_GLYPH;
-use rune::{App, AppSpec, Cx, El, Env, Runtime};
+use rune::{App, AppSpec, Cx, El, Env, Runtime, TextEdit};
+use rune_kit::{TextArea, TextInput};
 
 const SCALE: f32 = 2.0;
 #[derive(Default)]
@@ -482,5 +483,48 @@ fn every_block_draws_and_reads_text_from_data_as_written_and_parses_its_own_copy
                     && inside(outer, e.rect)),
             "{block} is not read as {MARKED:?}"
         );
+    }
+}
+
+fn unavailable_view(edit: &TextEdit, cx: &mut Cx<TextEdit>) -> El {
+    use attn_ui::system::{FieldState, area_box, code_box, line_box, number_box};
+    let t = attn_ui::colors::scheme_for(None)
+        .colors(cx.system_dark())
+        .ui;
+    let input = || TextInput::new(edit).on_edit(|edit: &mut TextEdit| edit);
+    let area = TextArea::new(edit).on_edit(|edit: &mut TextEdit| edit);
+    let off = FieldState::Disabled;
+    rune::col().children([
+        El::from(line_box(input(), off, &t).key("line")),
+        El::from(code_box(input(), off, &t).key("code")),
+        El::from(number_box(input(), off, &t).key("number")),
+        El::from(area_box(area, off, &t).key("area")),
+    ])
+}
+
+#[test]
+fn an_unavailable_field_draws_at_half_strength_whatever_it_holds() {
+    let mut rt = App::new(AppSpec {
+        fonts: attn_ui::FONTS,
+        families: attn_ui::FAMILIES,
+        ..AppSpec::new(
+            "unavailable",
+            (700.0, 500.0),
+            || TextEdit::new("12"),
+            unavailable_view,
+        )
+    })
+    .headless_runtime((700.0, 500.0), Env::new(true, SCALE));
+    rt.frame(0.0);
+    let drawn = rt.elements();
+    for key in ["line", "code", "number", "area"] {
+        let field = (drawn.iter())
+            .find(|e| e.key.as_deref() == Some(key))
+            .unwrap_or_else(|| panic!("no field {key}"));
+        let strengths: Vec<f32> = (drawn.iter())
+            .filter(|e| e.path.starts_with(&field.path))
+            .map(|e| e.layer_opacity)
+            .collect();
+        assert!(strengths.iter().all(|s| *s == 0.5), "{key}: {strengths:?}");
     }
 }
