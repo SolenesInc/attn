@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "b3865beb872be3617f1d728115b158c20b92431f",
+  "head": "16675c5b025840e0325a6a551b87935c411b4f69",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 88.97,
+    "ranOn": "71dce1ddf70ca5ceaa474f2c944eeedea9eb0a44"
+  },
+  "noMediaReason": "Daemon message ordering; nothing on screen looks different",
+  "recordings": []
+}
