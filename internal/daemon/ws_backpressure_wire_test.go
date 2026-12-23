@@ -54,6 +54,7 @@ func TestAnAppBehindOnATerminalsOutputStillReachesItsAgentAndIsToldOfAnotherSess
 		if err := behind.Write(ctx, websocket.MessageText, input); err != nil {
 			t.Fatalf("type into %s from the lagging app: %v", noisy.id, err)
 		}
+		noisy.awaitTaken(1, "the prompt that an app behind on its output typed")
 		w.settle()
 		if noisy.promptsContaining("stop printing") != 1 {
 			t.Fatalf("a prompt typed by an app behind on %s's output did not reach %s; it got %q", noisy.id, noisy.id, noisy.prompts())
