@@ -87,7 +87,7 @@ func (d *Daemon) bringFile(ctx context.Context, profileID string, at files.Addre
 		return "", err
 	}
 	info := file.Info()
-	if info.Linked {
+	if info.LeadsTo != "" {
 		return "", fmt.Errorf("%s is a symbolic link, and attn hands no symbolic link to another program", info.Name)
 	}
 	target := d.machineFor(host).Outpost()

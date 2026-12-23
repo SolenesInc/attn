@@ -208,6 +208,7 @@ fn show(state: &mut State, link: Link, file: OpenedFile, tx: &mut Tx) {
         Some(_) => super::on_machine(place.host.clone(), place.path.clone()),
         None => address,
     };
+    let text_at = file.leads_to.as_deref().unwrap_or(&place.path);
     let at_home = String::new();
     let app_host = Machines::of(&state.facts).app_host().unwrap_or_default();
     let with = match with {
@@ -215,7 +216,7 @@ fn show(state: &mut State, link: Link, file: OpenedFile, tx: &mut Tx) {
         with => with,
     };
     let with = match with {
-        With::Editor if editor_tile_reads(state, &file, &place) => With::Editor,
+        With::Editor if editor_tile_reads(state, &file, &place, text_at) => With::Editor,
         With::Editor if links::is_one_of(&file.name, SCRIPT_FILE_TYPES) => With::ItsFolder,
         With::Editor => With::SystemApp,
         with => with,
@@ -244,7 +245,7 @@ fn show(state: &mut State, link: Link, file: OpenedFile, tx: &mut Tx) {
         }
         With::Editor => {
             crate::shell::uncover_tiles(state, tx);
-            crate::notebook::open_file_tile(state, place.host, &place.path, line, tx);
+            crate::notebook::open_file_tile(state, place.host, text_at, line, tx);
             say(state, from_copy, tx);
         }
         With::SystemApp => {
@@ -273,11 +274,16 @@ fn show(state: &mut State, link: Link, file: OpenedFile, tx: &mut Tx) {
 
 /// An editor tile takes text up to a size. The home's own file also needs a name that starts with no
 /// dot, and a place outside attn's data folder, where the home keeps its modules.
-fn editor_tile_reads(state: &State, file: &OpenedFile, place: &PathAddress) -> bool {
+fn editor_tile_reads(state: &State, file: &OpenedFile, place: &PathAddress, text_at: &str) -> bool {
     let elsewhere = place.host.is_some();
+    let hidden = text_at
+        .rsplit('/')
+        .next()
+        .unwrap_or(text_at)
+        .starts_with('.');
     file.text
         && file.bytes <= MAX_EDITOR_TILE_FILE_BYTES
-        && (elsewhere || !file.name.starts_with('.') && !is_module_source(state, place))
+        && (elsewhere || !hidden && !is_module_source(state, place))
 }
 
 fn is_module_source(state: &State, place: &PathAddress) -> bool {

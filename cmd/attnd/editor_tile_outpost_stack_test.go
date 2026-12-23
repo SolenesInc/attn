@@ -247,3 +247,61 @@ func writtenGo(t *testing.T, name string) string {
 	writeAskFile(t, path, "package sent\n")
 	return path
 }
+
+func TestALinkToATextFileOpensTheFileItLeadsToAndASaveKeepsTheLink(t *testing.T) {
+	t.Parallel()
+	pair := preparedPair(t)
+	pair.Start()
+	app := pair.Home.TrustedApp()
+	for machine, host := range map[string]string{"the home": "", "the outpost": pair.Host} {
+		shop, err := filepath.EvalSymlinks(t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		script, link := filepath.Join(shop, "releases", "7.go"), filepath.Join(shop, "current.go")
+		writeAskFile(t, script, "package seven\n")
+		if err := os.Symlink(script, link); err != nil {
+			t.Fatal(err)
+		}
+		if plain := testworld.OpenFile(app, testworld.PathOn(host, script)); !plain.Success || plain.File.LeadsTo != nil {
+			t.Errorf("on %s, a file that is no link opened as %+v (%s)", machine, plain.File, protocol.Deref(plain.Error))
+		}
+		opened := testworld.OpenFile(app, testworld.PathOn(host, link))
+		if !opened.Success || opened.File.Place.Path != link || protocol.Deref(opened.File.LeadsTo) != script {
+			t.Errorf("on %s, the link opened as %+v (%s), want it at %s leading to %s", machine, opened.File, protocol.Deref(opened.Error), link, script)
+			continue
+		}
+		if host == "" {
+			saveAtHome(t, app, *opened.File.LeadsTo, "package seven\n", "package seven // mine\n")
+		} else {
+			at := editorFile{app, host, *opened.File.LeadsTo}
+			if read := at.read(); !read.Success || protocol.Deref(read.Content) != "package seven\n" {
+				t.Errorf("on %s, the link's file read as %q (%s)", machine, protocol.Deref(read.Content), protocol.Deref(read.Error))
+			}
+			if saved := at.save("package seven // mine\n", "package seven\n"); !saved.Success || protocol.Deref(saved.Conflict) {
+				t.Errorf("on %s, saving the link's file answered %+v (%s)", machine, saved, protocol.Deref(saved.Error))
+			}
+		}
+		requireContent(t, script, "package seven // mine\n")
+		if to, err := os.Readlink(link); err != nil || to != script {
+			t.Errorf("on %s, after the save the link leads to %q (%v), want it still to lead to %s", machine, to, err, script)
+		}
+	}
+}
+
+// saveAtHome reads the file and saves over it as an editor tile does at the home, by its name in its folder.
+func saveAtHome(t *testing.T, app *testworld.Peer, path, holds, content string) {
+	t.Helper()
+	root, name := filepath.Split(path)
+	readID, writeID := uuid.NewString(), uuid.NewString()
+	read := testworld.Request(app, protocol.FsReadMessage{Cmd: protocol.CmdFsRead, RequestID: &readID, Root: &root, Path: name},
+		protocol.EventFsReadResult, func(m protocol.FsReadResultMessage) bool { return m.RequestID == readID })
+	if !read.Success || read.Result.Content != holds {
+		t.Fatalf("reading %s at the home answered %+v (%s), want %q", path, read.Result, protocol.Deref(read.Error), holds)
+	}
+	saved := testworld.Request(app, protocol.FsWriteMessage{Cmd: protocol.CmdFsWrite, RequestID: &writeID, Root: &root, Path: name, Content: content, BaseHash: &read.Result.Hash},
+		protocol.EventFsWriteResult, func(m protocol.FsWriteResultMessage) bool { return m.RequestID == writeID })
+	if !saved.Success || saved.Result.Conflict {
+		t.Fatalf("saving %s at the home answered %+v (%s)", path, saved.Result, protocol.Deref(saved.Error))
+	}
+}

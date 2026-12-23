@@ -184,7 +184,7 @@ func (d *Daemon) pathOn(ctx context.Context, by files.Viewer, outpost string, at
 		return ""
 	}
 	there, err := d.openFileOnOutpost(ctx, by, outpost, copied)
-	if err != nil || there.Info().Linked || there.Info().Bytes != file.Info().Bytes {
+	if err != nil || there.Info().LeadsTo != "" || there.Info().Bytes != file.Info().Bytes {
 		return ""
 	}
 	return copied
@@ -228,6 +228,9 @@ func (d *Daemon) openFileFor(scope context.Context, client *wsClient, profileID 
 	}
 	if place != "" {
 		opened.Place = &protocol.PathAddress{Host: d.store.WireHost(outpost), Path: place}
+	}
+	if info.LeadsTo != "" {
+		opened.LeadsTo = protocol.Ptr(info.LeadsTo)
 	}
 	if here := d.pathOn(scope, by, client.relayedFrom(), at, file); here != "" {
 		opened.PathHere = protocol.Ptr(here)

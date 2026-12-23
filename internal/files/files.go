@@ -18,7 +18,7 @@ type Info struct {
 	Bytes     int64  `json:"bytes"`
 	Version   string `json:"version"`
 	Text      bool   `json:"text,omitempty"`
-	Linked    bool   `json:"linked,omitempty"`
+	LeadsTo   string `json:"leads_to,omitempty"`
 }
 
 // NoFile refuses a path that names no file attn can read. The machine whose files it looked at fills

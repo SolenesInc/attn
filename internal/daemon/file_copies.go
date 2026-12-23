@@ -115,7 +115,7 @@ func (d *Daemon) keepCopy(ctx context.Context, profileID, owner string, linked l
 		return err
 	}
 	info := file.Info()
-	if info.Linked {
+	if info.LeadsTo != "" {
 		return fmt.Errorf("%s is a symbolic link, and attn keeps no copy of one", info.Name)
 	}
 	key := d.copyKey(profileID, owner, named)

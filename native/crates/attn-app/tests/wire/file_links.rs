@@ -278,6 +278,44 @@ fn dock_tiles(world: &World) {
     });
 }
 
+#[test]
+fn a_link_to_text_opens_the_file_it_leads_to_by_that_files_own_name() {
+    let leading = |world: &World, host: Option<&'static str>, to: &'static str| {
+        world.daemon.on("file_open", move |asked| {
+            let path = asked["address"]["path"]["path"].as_str().unwrap();
+            json!({
+                "event": "file_open_result", "success": true,
+                "file": {
+                    "ticket": "ticket-0", "name": path.rsplit('/').next(), "media_type": "text/plain",
+                    "version": "1", "bytes": 13, "text": true,
+                    "place": {"path": path, "host": host}, "leads_to": to,
+                },
+            })
+        });
+    };
+
+    let mut world = linking(Shown::Chat, &["current.go"]);
+    leading(&world, Some("box"), "/far/releases/7.go");
+    follow(&mut world, Shown::Chat, "current.go", 0);
+    assert_eq!(
+        edited(&world),
+        [json!({"host": "box", "root": "/far/releases", "path": "7.go"})]
+    );
+
+    let mut world = linking(Shown::Seed, &[".golangci.yml", "shown.yml"]);
+    leading(&world, None, "/far/golangci.yml");
+    follow(&mut world, Shown::Seed, ".golangci.yml", 0);
+    let opened = [json!({"root": "/far", "path": "golangci.yml"})];
+    assert_eq!(edited(&world), opened);
+    leading(&world, None, "/far/.hidden.yml");
+    follow(&mut world, Shown::Seed, "shown.yml", 1);
+    assert_eq!(
+        edited(&world),
+        opened,
+        "the home's editor tile reads no file whose own name starts with a dot"
+    );
+}
+
 const MAIN_GO: &str = "package main\n\nfunc main() {}\n";
 
 #[test]

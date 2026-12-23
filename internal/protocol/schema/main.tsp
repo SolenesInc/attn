@@ -7134,6 +7134,7 @@ model OpenedFile {
   path_here?: string;            // set when the file is on the app's own machine
   place?: PathAddress;           // the machine and path the file was read from; absent for a file inside a module's build
   copy_made_at?: string;         // set when this is the home's copy, at place, and not the file the address names; an ISO timestamp
+  leads_to?: string;             // set when the path in place is a symbolic link: the file it leads to, on the same machine
 }
 
 model FileOpenResultMessage {

@@ -79,7 +79,11 @@ func openResolved(path, resolved string) (File, error) {
 		return nil, err
 	}
 	name := filepath.Base(path)
-	return openHere(resolved, Info{Path: path, Name: name, MediaType: filetypes.MediaType(name), Linked: link.Mode()&os.ModeSymlink != 0})
+	info := Info{Path: path, Name: name, MediaType: filetypes.MediaType(name)}
+	if link.Mode()&os.ModeSymlink != 0 {
+		info.LeadsTo = resolved
+	}
+	return openHere(resolved, info)
 }
 
 func isInside(folder, parent string) (bool, error) {

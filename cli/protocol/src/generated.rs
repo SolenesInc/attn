@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "a90c12ddf44c";
+pub const PROTOCOL_VERSION: &str = "a1d12764b707";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -15595,6 +15595,8 @@ pub struct OpenedFile {
     pub bytes: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub copy_made_at: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub leads_to: Option<String>,
     pub media_type: String,
     pub name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
