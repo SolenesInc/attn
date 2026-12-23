@@ -102,6 +102,8 @@ type HostSessions interface {
 	LaunchInfo(id SessionID, agent ID) SessionLaunchInfo
 	Instructions(id SessionID, agentTools bool, launchMap string) (string, int)
 	InstructionsVersion(id SessionID) int
+	// RefuseWithoutTools says why the session does not start its agent, the harness of that name, without attn's tools.
+	RefuseWithoutTools(id SessionID, harness string) error
 	Reload(id SessionID, cols, rows int) error
 	LaunchUnconfirmed(id SessionID, reason string)
 	EnsureTranscriptWatcher(id SessionID, path string)

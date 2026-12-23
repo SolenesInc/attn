@@ -7,6 +7,7 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
@@ -268,6 +269,16 @@ func (h hostSessions) LaunchInfo(id harness.SessionID, agent harness.ID) harness
 }
 func (h hostSessions) InstructionsVersion(id harness.SessionID) int {
 	return h.d.instructionsVersion(protocol.SessionID(id))
+}
+
+func (h hostSessions) RefuseWithoutTools(id harness.SessionID, harness string) error {
+	if _, bot := h.d.botRunning(id); !bot {
+		return nil
+	}
+	if !h.d.agentToolsServed() {
+		return fmt.Errorf("bots need attn's tools, and attn cannot use its key for them. Delete %s and restart the daemon: attn makes a new key", filepath.Join(h.d.dataRoot, agentKeyFile))
+	}
+	return fmt.Errorf("bots need attn's tools, and %s does not get them. Pick a model of another harness", harness)
 }
 
 func (h hostSessions) Instructions(id harness.SessionID, agentTools bool, launchMap string) (string, int) {

@@ -584,6 +584,7 @@ fn make_card(make: &MakeBox, t: &Tokens) -> El {
     if let Some(err) = make.error.as_ref() {
         card = card.push(
             words(err.clone(), Type::Small, t.error)
+                .wrap()
                 .key("sidebar.bots.make.error")
                 .role("alert"),
         );

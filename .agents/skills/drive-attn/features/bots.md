@@ -45,7 +45,7 @@ Needs `bots_enabled`, `chat_agents_enabled` and `modules_enabled`.
 - `attn bot ls|show|new|set|revert|remove` and the `bot_*` script functions (`internal/catalog/content/bot.yaml`).
 - `attn routine ls|show|new|set|remove|run|revert` and the `routine_*` script functions (`internal/catalog/content/routine.yaml`), each with `--bot <bot>`, which the bot's own agent leaves out.
 - `bot: <id>` in an automation's definition, beside `member` and `launch`; `attn automation list` shows routines with their bot ([automations.md](automations.md)).
-- Prompts: the text every bot reads, with what a note from attn is and when to make a routine (`internal/prompts/content/session/bot-tools.md`, or `bot-cli.md` beside it for a bot without attn's tools), a run's prompt (`internal/prompts/content/automation/routine-run.md`), the note with its result (`internal/prompts/content/automation/routine-result.md`) and the inbox note (`internal/prompts/content/session/inbox-note.md`).
+- Prompts: the text every bot reads, with what a note from attn is and when to make a routine (`internal/prompts/content/session/bot-tools.md`), a run's prompt (`internal/prompts/content/automation/routine-run.md`), the note with its result (`internal/prompts/content/automation/routine-result.md`) and the inbox note (`internal/prompts/content/session/inbox-note.md`).
 
 ### Triggers
 

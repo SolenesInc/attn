@@ -131,6 +131,11 @@ func (c *Chat) startBatch(ctx context.Context, dir string, extra chatlog.Batch) 
 	if head, err = c.syncDesired(ctx); err != nil {
 		return err
 	}
+	if !c.Tools().HasAttn() {
+		if err := c.h.host.Sessions().RefuseWithoutTools(c.id, c.h.def.Harness.DisplayName); err != nil {
+			return err
+		}
+	}
 	hosts, err := c.h.deps.Hosts()
 	if err != nil {
 		return err

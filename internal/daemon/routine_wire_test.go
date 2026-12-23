@@ -30,7 +30,11 @@ type routineWorld struct {
 
 func newRoutineWorld(t *testing.T) *routineWorld {
 	t.Helper()
-	w := newWorld(t, fakeagent.Claude)
+	return routineWorldIn(t, newWorld(t, fakeagent.Claude))
+}
+
+func routineWorldIn(t *testing.T, w *world) *routineWorld {
+	t.Helper()
 	r := &routineWorld{world: w, t: t, app: w.App(), cli: w.Client()}
 	turnBotsOn(t, r.app)
 	r.bot = runBot[protocol.Bot](t, r.cli, "bot new", command.BotNewArgs{Name: "Ledger"})

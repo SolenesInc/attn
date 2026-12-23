@@ -2,12 +2,9 @@ package daemon_test
 
 import (
 	"io/fs"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/victorarias/attn/internal/client"
 	"github.com/victorarias/attn/internal/command"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/prompts"
@@ -56,41 +53,24 @@ func botReads(t *testing.T, w *world, app *testworld.Peer, h fakeagent.Harness, 
 	return w.AwaitACPRead(acpPrompt).Text
 }
 
-// idleBotIn is a bot at rest whose agent runs attn's commands as `form` says: as tools or in a
-// shell.
-func idleBotIn(t *testing.T, h fakeagent.Harness, form string) (*world, *testworld.Peer, *client.Client, protocol.Bot) {
-	t.Helper()
-	w := newWorld(t, h)
-	if form == "cli" {
-		w.stop()
-		if err := os.WriteFile(filepath.Join(w.Dir, "agent-key"), []byte("damaged"), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		w.start()
-	}
-	app, cli, ledger := idleBot(t, w, h)
-	return w, app, cli, ledger
-}
-
 func TestABotReadsHowToInterviewTheUserOnlyWhileItHasNoInstructions(t *testing.T) {
 	for _, h := range []fakeagent.Harness{fakeagent.Claude, fakeagent.Codex, fakeagent.OpenCode} {
-		for _, form := range []string{"tools", "cli"} {
-			t.Run(string(h)+"-"+form, func(t *testing.T) {
-				w, app, cli, ledger := idleBotIn(t, h, form)
-				session, interview := string(ledger.SessionID), standingText(t, "interview-"+form, ledger)
-				if read := botReads(t, w, app, h, session, "words-1", acpNew); !strings.Contains(read, interview) {
-					t.Fatalf("a new bot's agent reads %q, want how to interview the user as %s", read, form)
-				}
-				runBot[protocol.Bot](t, cli, "bot set", command.BotSetArgs{Bot: "Ledger", Instructions: protocol.Ptr("Answer in rhymes.")})
-				if read := botReads(t, w, app, h, session, "words-2", acpResume); strings.Contains(read, "Start without instructions") || !strings.Contains(read, "Answer in rhymes.") {
-					t.Fatalf("a bot with instructions reads %q, want them and nothing about an interview", read)
-				}
-				runBot[protocol.Bot](t, cli, "bot set", command.BotSetArgs{Bot: "Ledger", Instructions: protocol.Ptr("")})
-				if read := botReads(t, w, app, h, session, "words-3", acpResume); !strings.Contains(read, interview) {
-					t.Fatalf("after its instructions were cleared the bot's agent reads %q, want how to interview the user", read)
-				}
-			})
-		}
+		t.Run(string(h), func(t *testing.T) {
+			w := newWorld(t, h)
+			app, cli, ledger := idleBot(t, w, h)
+			session, interview := string(ledger.SessionID), standingText(t, "interview-tools", ledger)
+			if read := botReads(t, w, app, h, session, "words-1", acpNew); !strings.Contains(read, interview) {
+				t.Fatalf("a new bot's agent reads %q, want how to interview the user", read)
+			}
+			runBot[protocol.Bot](t, cli, "bot set", command.BotSetArgs{Bot: "Ledger", Instructions: protocol.Ptr("Answer in rhymes.")})
+			if read := botReads(t, w, app, h, session, "words-2", acpResume); strings.Contains(read, "Start without instructions") || !strings.Contains(read, "Answer in rhymes.") {
+				t.Fatalf("a bot with instructions reads %q, want them and nothing about an interview", read)
+			}
+			runBot[protocol.Bot](t, cli, "bot set", command.BotSetArgs{Bot: "Ledger", Instructions: protocol.Ptr("")})
+			if read := botReads(t, w, app, h, session, "words-3", acpResume); !strings.Contains(read, interview) {
+				t.Fatalf("after its instructions were cleared the bot's agent reads %q, want how to interview the user", read)
+			}
+		})
 	}
 }
 
@@ -124,28 +104,27 @@ func TestOnlyABotsOwnChatReadsHowToAskOnItsCardInPlaceOfAttnsRulesForEveryAsk(t 
 
 func TestEveryBotReadsTheStandingTextWithItsOwnNameIDAndFolderAndARenamedBotReadsItsNewName(t *testing.T) {
 	for _, h := range []fakeagent.Harness{fakeagent.Claude, fakeagent.Codex, fakeagent.OpenCode} {
-		for _, form := range []string{"tools", "cli"} {
-			t.Run(string(h)+"-"+form, func(t *testing.T) {
-				w, app, cli, ledger := idleBotIn(t, h, form)
-				session := string(ledger.SessionID)
-				opening := acpNew
-				if h == fakeagent.Codex {
-					w.AwaitACPRead(acpNew)
-					opening = acpResume
-				}
-				runBot[protocol.Bot](t, cli, "bot set", command.BotSetArgs{Bot: "Ledger", Instructions: protocol.Ptr("Answer in rhymes.")})
+		t.Run(string(h), func(t *testing.T) {
+			w := newWorld(t, h)
+			app, cli, ledger := idleBot(t, w, h)
+			session := string(ledger.SessionID)
+			opening := acpNew
+			if h == fakeagent.Codex {
+				w.AwaitACPRead(acpNew)
+				opening = acpResume
+			}
+			runBot[protocol.Bot](t, cli, "bot set", command.BotSetArgs{Bot: "Ledger", Instructions: protocol.Ptr("Answer in rhymes.")})
 
-				if read := botReads(t, w, app, h, session, "words-1", opening); !strings.Contains(read, standingText(t, form, ledger)) || !strings.Contains(read, "Answer in rhymes.") {
-					t.Fatalf("the bot's agent reads %q, want the standing text for %s with its name, id and folder, and its instructions", read, form)
-				} else if strings.Contains(read, "attn session rename") {
-					t.Fatalf("the bot's agent reads %q, want no line that asks it to rename its session, which renames the bot", read)
-				}
-				atlas := runBot[protocol.Bot](t, cli, "bot set", command.BotSetArgs{Bot: "Ledger", Name: "Atlas"})
-				read := botReads(t, w, app, h, session, "words-2", acpResume)
-				if !strings.Contains(read, standingText(t, form, atlas)) || strings.Contains(read, "You are Ledger") || !strings.Contains(read, "Answer in rhymes.") || atlas.InstructionsVersion != 1 {
-					t.Fatalf("after the rename the bot's agent reads %q, want the standing text with Atlas and the same instructions", read)
-				}
-			})
-		}
+			if read := botReads(t, w, app, h, session, "words-1", opening); !strings.Contains(read, standingText(t, "tools", ledger)) || !strings.Contains(read, "Answer in rhymes.") {
+				t.Fatalf("the bot's agent reads %q, want the standing text with its name, id and folder, and its instructions", read)
+			} else if strings.Contains(read, "attn session rename") {
+				t.Fatalf("the bot's agent reads %q, want no line that asks it to rename its session, which renames the bot", read)
+			}
+			atlas := runBot[protocol.Bot](t, cli, "bot set", command.BotSetArgs{Bot: "Ledger", Name: "Atlas"})
+			read := botReads(t, w, app, h, session, "words-2", acpResume)
+			if !strings.Contains(read, standingText(t, "tools", atlas)) || strings.Contains(read, "You are Ledger") || !strings.Contains(read, "Answer in rhymes.") || atlas.InstructionsVersion != 1 {
+				t.Fatalf("after the rename the bot's agent reads %q, want the standing text with Atlas and the same instructions", read)
+			}
+		})
 	}
 }

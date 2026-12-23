@@ -519,6 +519,26 @@ fn making_a_bot_from_sidebar_plus_validates_opens_empty_chat_and_refuses_duplica
         .find(Target::key("sidebar.bots.name"))
         .expect("make box stays open after refusal");
     assert_eq!(field.value.as_deref(), Some("Ledger"));
+
+    let height = |world: &World| {
+        let error = Target::key("sidebar.bots.make.error");
+        world.screen().bounds(error).expect("the refusal shows")[3]
+    };
+    let one_line = height(&world);
+    let reason = "bots need attn's tools, and attn cannot use its key for them. Delete /home/ana/.attn/agent-key and restart the daemon: attn makes a new key";
+    world.daemon.on("bot_new", move |request| {
+        json!({"event": "command_outcome", "request_id": request["request_id"], "outcome": "refused", "reason": reason})
+    });
+    press_key(&mut world, Key::Enter, Mods::default());
+    world.settle_until("the long refusal shows", |world| {
+        super::drawn_words(world, "sidebar.bots.make.error")
+            .is_some_and(|said| said.contains("agent-key"))
+    });
+    let refusal = height(&world);
+    assert!(
+        refusal > one_line,
+        "a long refusal wraps inside the make box: it is {refusal} high, and a short one {one_line}"
+    );
 }
 
 #[test]
