@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "5ae917eb7a331790345412c94313b55f6a9cc785",
+  "head": "73c36dddc4e8ab895f81b3cf75f4c789c6b31d11",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 16.724,
+    "ranOn": "73c36dddc4e8ab895f81b3cf75f4c789c6b31d11"
+  },
+  "noMediaReason": "One line of text in the phone's queue, which a Play checks",
+  "recordings": []
+}
