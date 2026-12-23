@@ -1,0 +1,3 @@
+An agent that tends a plot now hears what happens to the seeds under it also when attn restarts or the computer reboots at that moment. Before, attn asked whether the agent was running, got a wrong no while it was still finding its terminals, and dropped the news for good.
+
+While attn is starting, another agent cannot take a tended seed without `--force`. The refusal says that attn is still starting and to try again in a few seconds. The trade-off: a tender whose process stopped, but whose session is still open, collects unread mail until it comes back, gives up the plot or closes. An unread authorization is withdrawn when the seed leaves that tender.
