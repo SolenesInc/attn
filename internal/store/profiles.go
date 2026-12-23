@@ -611,6 +611,7 @@ var profileOwnedTables = []string{
 	"automation_runs",
 	"bots",
 	"command_usage",
+	"drafts",
 	"file_activity",
 	"model_calls",
 	"module_command_runs",

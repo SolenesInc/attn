@@ -152,6 +152,7 @@ func (d *Daemon) registerCommands() {
 	d.registerAutomationCommands(commands)
 	d.registerBotCommands(commands)
 	d.registerAskCommands(commands)
+	d.registerDraftCommands(commands)
 	d.registerPluginCommands(commands)
 	d.registerHomeCommands(commands)
 	d.registerModuleCommands(commands)

@@ -6743,6 +6743,8 @@ model InitialStateMessage {
   bots?: Bot[];
   // The selected profile's asks, as asks_updated carries them.
   asks?: Ask[];
+  // What the selected profile's user has written and not sent.
+  drafts?: Draft[];
   // Every vent the selected profile keeps, newest first.
   vents?: Vent[];
   // The selected profile's shared Codex versions, absent while Shared Codex is
@@ -7362,6 +7364,114 @@ model AskDraftSaveResultMessage {
   error?: string;
   stale?: boolean;
   generation: safeint;
+}
+
+enum DraftKind {
+  chat: "chat",
+}
+
+// Where a draft belongs. id names a chat's session.
+model DraftOwner {
+  kind: DraftKind;
+  id: string;
+}
+
+// What the user has written in one place and not sent, saved whole. The last
+// writer wins, and generation only rises: a save whose generation is not past
+// the stored one is refused as stale. A draft without the content of its kind
+// was emptied; it keeps its generation until its owner goes.
+model Draft {
+  owner: DraftOwner;
+  generation: safeint;
+  chat?: ChatDraft;
+}
+
+// A chat's composer. marks and blocks are places in text, in UTF-8 bytes and in
+// lines. A chip mark covers the label of the picture or file whose id is its
+// value.
+model ChatDraft {
+  text: string;
+  marks?: ChatDraftMark[];
+  blocks?: ChatDraftBlock[];
+  pictures?: ChatDraftPicture[];
+  files?: ChatDraftFile[];
+}
+
+enum ChatDraftMarkKind {
+  bold: "bold",
+  italic: "italic",
+  strike: "strike",
+  code: "code",
+  link: "link",
+  chip: "chip",
+}
+
+// value is a link's address or a chip's id.
+model ChatDraftMark {
+  start: safeint;
+  end: safeint;
+  kind: ChatDraftMarkKind;
+  value?: string;
+}
+
+enum ChatDraftBlockKind {
+  heading: "heading",
+  bullet: "bullet",
+  numbered: "numbered",
+  quote: "quote",
+  code: "code",
+}
+
+// A line that is not a plain paragraph. level is a heading's level or a list
+// item's depth.
+model ChatDraftBlock {
+  line: safeint;
+  kind: ChatDraftBlockKind;
+  level?: int32;
+}
+
+// number is the one in the picture's label.
+model ChatDraftPicture {
+  number: int32;
+  picture: ChatPicture;
+}
+
+// path is where the file is on the agent's machine, absent until it arrives.
+model ChatDraftFile {
+  id: string;
+  name: string;
+  size?: safeint;
+  path?: string;
+}
+
+model DraftSaveMessage {
+  cmd: "draft_save";
+  request_id: string;
+  draft: Draft;
+}
+
+// stale says the daemon holds a draft at generation or later, and kept it.
+model DraftSaveResultMessage {
+  event: "draft_save_result";
+  request_id: string;
+  success: boolean;
+  error?: string;
+  stale?: boolean;
+  generation: safeint;
+}
+
+// One draft as just saved, sent to every app that shows the profile.
+model DraftUpdatedMessage {
+  event: "draft_updated";
+  profile_id: string;
+  draft: Draft;
+}
+
+// Every draft of the profile, sent when an app switches to it.
+model DraftsUpdatedMessage {
+  event: "drafts_updated";
+  profile_id: string;
+  drafts: Draft[];
 }
 
 // The profile's open asks, oldest first, then the asks the user answered in the
@@ -12813,6 +12923,9 @@ alias DaemonEvent =
   | AskDismissResultMessage
   | AskFollowUpResultMessage
   | AskDraftSaveResultMessage
+  | DraftSaveResultMessage
+  | DraftUpdatedMessage
+  | DraftsUpdatedMessage
   | ArtifactCommentResultMessage
   | FileOpenResultMessage
   | FileBringProgressMessage

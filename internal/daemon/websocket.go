@@ -720,6 +720,7 @@ func (d *Daemon) sendFirstScreen(client *wsClient, stages *commandStages) {
 		Crew:                   state.Crew,
 		Bots:                   d.botsFor(selected),
 		Asks:                   d.asksSnapshot(selected, d.asks()).Asks,
+		Drafts:                 d.draftsSnapshot(selected).Drafts,
 		Vents:                  d.ventsSnapshot(selected).Vents,
 		Outposts:               outposts.Outposts,
 		HomeName:               outposts.HomeName,
