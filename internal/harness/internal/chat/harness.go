@@ -173,7 +173,7 @@ func (cv conversation) Deliver(ctx context.Context, in harness.Input) harness.Cu
 	if err != nil {
 		return harness.Custody{Outcome: harness.Deferred, Reason: err.Error()}
 	}
-	taken := chatlog.Take{Input: chatlog.Input{ID: in.ID, Author: author(in.Voice), Text: in.Text, Pictures: pictures, Turn: kept, Ring: in.Ring, From: cameFrom(in), Ask: in.Ask}}
+	taken := chatlog.Take{Input: chatlog.Input{ID: in.ID, Author: author(in.Voice), Text: in.Text, Pictures: pictures, Turn: kept, Ring: in.Ring, From: cameFrom(in), Ask: in.Ask, Shown: in.Shown}}
 	changes = append(changes, taken)
 	batch := chatlog.Batch{
 		Inputs:      changes,

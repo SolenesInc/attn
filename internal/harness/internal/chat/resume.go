@@ -120,7 +120,7 @@ func (r lastRunRead) resend(id string) []chatlog.Input {
 		}
 		switch d := d.(type) {
 		case chatlog.User:
-			in.Author, in.Text, in.Pictures, in.Ask = d.Author, d.Text, d.Pictures, d.Ask
+			in.Author, in.Text, in.Pictures, in.Ask, in.Shown = d.Author, d.Text, d.Pictures, d.Ask, d.Shown
 		case chatlog.Attn:
 			in.Author, in.Text, in.From = author(harness.VoiceAttn), d.Text, &d.From
 		}

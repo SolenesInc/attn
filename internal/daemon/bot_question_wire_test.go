@@ -198,8 +198,8 @@ func TestAFollowUpOnAnAnsweredAskReadsAsOneLineInABotsChatAndAsEveryFollowUpElse
 	if !strings.HasSuffix(given, line) {
 		t.Errorf("the bot was given %q, want it to end with %q", given, line)
 	}
-	if !slices.Contains(rowTexts(rows), "user: "+line) {
-		t.Errorf("the bot's chat holds %q, want the follow-up %q as a message", rowTexts(rows), line)
+	if shown := rowTexts(rows); !slices.Contains(shown, "user: Leave out the yearly ones.") || slices.Contains(shown, "user: "+line) {
+		t.Errorf("the bot's chat holds %q, want the user's own words as the message", shown)
 	}
 
 	given, _ = follow(protocol.SessionID(chatAtRest(t, w, app, fakeagent.Claude)))

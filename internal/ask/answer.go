@@ -136,9 +136,9 @@ func FollowUp(ask protocol.Ask, text string) (string, error) {
 }
 
 // FollowUpToBot words the user's follow-up for the bot that asked from its own chat.
-func FollowUpToBot(ask protocol.Ask, text string) (string, error) {
+func FollowUpToBot(subject, text string) (string, error) {
 	return followUp(text, func(text string) string {
-		return prompts.RenderText("ask", "follow-up-bot", prompts.Values{"subject": Plain(ask.Subject), "text": text})
+		return prompts.RenderText("ask", "follow-up-bot", prompts.Values{"subject": Plain(subject), "text": text})
 	})
 }
 

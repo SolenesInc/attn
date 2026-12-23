@@ -12927,6 +12927,8 @@ model SessionPlaceMessage {
   from?: ChatFrom;
   // The ask of the chat's own bot that the text answers.
   ask?: string;
+  // The person's words, when the text the agent reads says more.
+  shown?: string;
 }
 model SessionPlacePicture {
   ...ChatPicture;

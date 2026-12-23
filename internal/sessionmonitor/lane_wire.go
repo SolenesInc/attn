@@ -19,6 +19,9 @@ func (delivery Delivery) Message(session protocol.SessionID) protocol.SessionPla
 	if delivery.Ask != "" {
 		msg.Ask = protocol.Ptr(delivery.Ask)
 	}
+	if delivery.Shown != "" {
+		msg.Shown = protocol.Ptr(delivery.Shown)
+	}
 	if delivery.voice == harness.VoiceUser && delivery.origin.kind == originMaintenance {
 		msg.UserWords = protocol.Ptr(true)
 	}
@@ -43,7 +46,7 @@ func DeliveryFromMessage(msg protocol.SessionPlaceMessage) Delivery {
 	if origin.kind == originUserConversation || protocol.Deref(msg.UserWords) {
 		voice = harness.VoiceUser
 	}
-	return Delivery{voice: voice, Turn: TurnUse(msg.Turn), ID: NewAttemptID(domain, key), Text: msg.Text, Pictures: msg.Pictures, Placement: phases[msg.Phase], origin: origin, BypassInitialGate: protocol.Deref(msg.BypassInitialGate), AllowUserComposer: protocol.Deref(msg.AllowUserComposer), Compact: protocol.Deref(msg.Compact), AfterTurn: protocol.Deref(msg.AfterTurn), Ring: msg.Ring, From: msg.From, Ask: protocol.Deref(msg.Ask), ExpectedDriverRun: protocol.Deref(msg.ExpectedDriverRun), ExpectedConversation: protocol.Deref(msg.ExpectedConversation)}
+	return Delivery{voice: voice, Turn: TurnUse(msg.Turn), ID: NewAttemptID(domain, key), Text: msg.Text, Pictures: msg.Pictures, Placement: phases[msg.Phase], origin: origin, BypassInitialGate: protocol.Deref(msg.BypassInitialGate), AllowUserComposer: protocol.Deref(msg.AllowUserComposer), Compact: protocol.Deref(msg.Compact), AfterTurn: protocol.Deref(msg.AfterTurn), Ring: msg.Ring, From: msg.From, Ask: protocol.Deref(msg.Ask), Shown: protocol.Deref(msg.Shown), ExpectedDriverRun: protocol.Deref(msg.ExpectedDriverRun), ExpectedConversation: protocol.Deref(msg.ExpectedConversation)}
 }
 
 func (attempt Attempt) Result() protocol.SessionPlaceResult {

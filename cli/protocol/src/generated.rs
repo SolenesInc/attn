@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "62a37fe6c7f0";
+pub const PROTOCOL_VERSION: &str = "64207950076f";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -21810,6 +21810,8 @@ pub struct SessionPlaceMessage {
     pub ring: Option<InboxRingRecord>,
     pub session_id: SessionID,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shown: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<String>,
     pub text: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -21836,6 +21838,7 @@ impl Default for SessionPlaceMessage {
             pictures: Default::default(),
             ring: Default::default(),
             session_id: Default::default(),
+            shown: Default::default(),
             source: Default::default(),
             text: Default::default(),
             turn: Default::default(),

@@ -1,6 +1,7 @@
 package chat
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -709,7 +710,7 @@ func (c *Chat) interrupt(ctx context.Context, request string, target *protocol.C
 			if in.Compact != "" {
 				compacts = append(compacts, in.ID)
 			} else {
-				notice.Withdrawn = append(notice.Withdrawn, chatlog.Withdrawn{Input: in.ID, Author: in.Author, Text: in.Text, Pictures: in.Pictures})
+				notice.Withdrawn = append(notice.Withdrawn, chatlog.Withdrawn{Input: in.ID, Author: in.Author, Text: cmp.Or(in.Shown, in.Text), Pictures: in.Pictures})
 			}
 		}
 		batch := chatlog.Batch{

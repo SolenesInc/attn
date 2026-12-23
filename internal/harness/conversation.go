@@ -55,8 +55,10 @@ type Input struct {
 	// From says where attn's own input came from.
 	From *protocol.ChatFrom
 	Ask  string
-	Ring *protocol.InboxRingRecord
-	Turn TurnUse
+	// Shown is what the chat shows of the user's Text, when the agent reads more than they wrote.
+	Shown string
+	Ring  *protocol.InboxRingRecord
+	Turn  TurnUse
 	// AfterTurn: the person asked for these words to wait for the running turn's end.
 	AfterTurn       bool
 	PendingApproval bool
