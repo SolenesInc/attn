@@ -4,9 +4,10 @@ use cef::*;
 use objc2_app_kit::NSEvent;
 
 use super::super::AlertKind;
-use super::downloads;
+use super::super::permissions::Devices;
 use super::pages::{Owner, pre_key};
 use super::session::BLANK;
+use super::{downloads, permissions};
 
 pub(super) fn new(owner: Owner) -> Client {
     TabClient::new(owner)
@@ -46,6 +47,10 @@ handler! { wrap_client!
             Some(TabDownloads::new(self.owner))
         }
 
+        fn permission_handler(&self) -> Option<PermissionHandler> {
+            Some(TabPermissions::new(self.owner))
+        }
+
         fn request_handler(&self) -> Option<RequestHandler> {
             Some(TabRequests::new(self.owner))
         }
@@ -71,6 +76,22 @@ handler! { wrap_display_handler!
 
         fn on_title_change(&self, _browser: Option<&mut Browser>, title: Option<&CefString>) {
             self.owner.titled(title.map(ToString::to_string).unwrap_or_default());
+        }
+
+        fn on_media_access_change(
+            &self,
+            browser: Option<&mut Browser>,
+            has_video_access: c_int,
+            has_audio_access: c_int,
+        ) {
+            if let Some(browser) = browser {
+                let devices = Devices {
+                    camera: has_video_access == 1,
+                    microphone: has_audio_access == 1,
+                };
+                let tile = self.owner.tile().map(|(_, _, tile)| tile);
+                permissions::capturing(browser, tile, devices);
+            }
         }
     }
 }
@@ -149,11 +170,14 @@ handler! { wrap_load_handler!
     impl LoadHandler {
         fn on_load_start(
             &self,
-            _browser: Option<&mut Browser>,
+            browser: Option<&mut Browser>,
             frame: Option<&mut Frame>,
             _transition_type: TransitionType,
         ) {
             if let Some(frame) = frame.filter(|f| f.is_main() == 1) {
+                if let Some(browser) = browser {
+                    permissions::left(browser);
+                }
                 let url = CefString::from(&frame.url()).to_string();
                 self.owner.loading(&url);
                 self.owner.show_once_painted(false);
@@ -232,6 +256,18 @@ handler! { wrap_request_handler!
                 return 0;
             };
             c_int::from(self.owner.link(browser, url.to_string(), &target_disposition))
+        }
+
+        fn on_render_process_terminated(
+            &self,
+            browser: Option<&mut Browser>,
+            _status: TerminationStatus,
+            _error_code: c_int,
+            _error_string: Option<&CefString>,
+        ) {
+            if let Some(browser) = browser {
+                permissions::left(browser);
+            }
         }
     }
 }
@@ -331,6 +367,58 @@ handler! { wrap_download_handler!
         ) {
             if let (Some(browser), Some(item)) = (browser, download_item) {
                 downloads::updated(browser, item, callback.as_deref());
+            }
+        }
+    }
+}
+
+handler! { wrap_permission_handler!
+    struct TabPermissions {
+        owner: Owner,
+    }
+
+    impl PermissionHandler {
+        fn on_request_media_access_permission(
+            &self,
+            browser: Option<&mut Browser>,
+            frame: Option<&mut Frame>,
+            requesting_origin: Option<&CefString>,
+            requested_permissions: u32,
+            callback: Option<&mut MediaAccessCallback>,
+        ) -> c_int {
+            if let (Some(browser), Some(callback)) = (browser, callback) {
+                let site = requesting_origin.map(ToString::to_string).unwrap_or_default();
+                let framed = frame.is_some_and(|frame| frame.is_main() == 0);
+                let (owner, wanted) = (self.owner, requested_permissions);
+                permissions::media(owner, browser, framed, &site, wanted, callback);
+            }
+            1
+        }
+
+        fn on_show_permission_prompt(
+            &self,
+            browser: Option<&mut Browser>,
+            prompt_id: u64,
+            requesting_origin: Option<&CefString>,
+            requested_permissions: u32,
+            callback: Option<&mut PermissionPromptCallback>,
+        ) -> c_int {
+            if let (Some(browser), Some(callback)) = (browser, callback) {
+                let site = requesting_origin.map(ToString::to_string).unwrap_or_default();
+                let (owner, wanted) = (self.owner, requested_permissions);
+                permissions::prompt(owner, browser, prompt_id, &site, wanted, callback);
+            }
+            1
+        }
+
+        fn on_dismiss_permission_prompt(
+            &self,
+            browser: Option<&mut Browser>,
+            prompt_id: u64,
+            _result: PermissionRequestResult,
+        ) {
+            if let Some(browser) = browser {
+                permissions::prompt_gone(browser, prompt_id);
             }
         }
     }

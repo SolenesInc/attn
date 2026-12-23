@@ -19,6 +19,7 @@ mod extensions;
 mod input;
 mod library;
 mod pages;
+mod permissions;
 mod run;
 mod session;
 
@@ -57,6 +58,10 @@ const SWITCHES: [&str; 2] = [
 ];
 
 const MOCK_KEYCHAIN: &str = "use-mock-keychain";
+/// Set to `fake`, it gives a test's pages Chromium's own camera and microphone, in a named instance
+/// that keeps off the machine's Keychain.
+const TEST_CAPTURE: &str = "ATTN_TEST_CAPTURE";
+const FAKE_CAPTURE: &str = "use-fake-device-for-media-stream";
 
 /// Where Chromium finds its engine and keeps its data. `keychain_service` names the Keychain entry
 /// that holds its cookies' key; without one the cookies sit under a key every Chromium knows.
@@ -166,7 +171,9 @@ handler! { wrap_app!
                 return;
             };
             let mock = self.mock_keychain.then_some(MOCK_KEYCHAIN);
-            for name in SWITCHES.into_iter().chain(mock) {
+            let fake = std::env::var_os(TEST_CAPTURE).is_some_and(|capture| capture == "fake");
+            let capture = (self.mock_keychain && fake).then_some(FAKE_CAPTURE);
+            for name in SWITCHES.into_iter().chain(mock).chain(capture) {
                 line.append_switch(Some(&CefString::from(name)));
             }
             let held = switch(line, "disable-features");

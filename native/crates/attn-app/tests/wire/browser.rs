@@ -6,8 +6,8 @@ use std::time::Duration;
 
 use attn_app::browser::chrome::SiteCookies;
 use attn_app::browser::{
-    self, Alert, AlertKind, BrowserHost, Control, Download, DownloadState, Followed, Heard,
-    LinkOpens, OpenTabs, PageId, PickLayer, Placement, Tab,
+    self, Alert, AlertKind, BrowserHost, Capture, Control, Devices, Download, DownloadState,
+    Followed, Heard, LinkOpens, OpenTabs, PageId, PickLayer, Placement, Question, Tab, Wish,
 };
 use attn_app::{Action, Binding, Keymap, Zoom};
 use attn_client::TileKey;
@@ -70,6 +70,7 @@ pub(super) struct Engine {
     cookies: Rc<RefCell<GivenCookies>>,
     kept: Rc<RefCell<HashSet<TileKey>>>,
     files: Rc<RefCell<Vec<FileAsked>>>,
+    answers: Rc<RefCell<Vec<(u64, bool)>>>,
 }
 
 /// What the window asked of the web engine about a download.
@@ -90,6 +91,11 @@ impl Engine {
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     pub(super) fn take_cookies(&self) -> GivenCookies {
         self.cookies.take()
+    }
+
+    /// The answers to pages' questions the window gave the engine since the last call.
+    pub(super) fn take_answers(&self) -> Vec<(u64, bool)> {
+        self.answers.take()
     }
 
     /// Whether the engine holds what the tile's closed page left for the tile's next one.
@@ -333,6 +339,9 @@ impl BrowserHost for Scripted {
             .borrow_mut()
             .push((profile.to_owned(), sites));
         true
+    }
+    fn answer_permission(&mut self, id: u64, allowed: bool) {
+        self.0.answers.borrow_mut().push((id, allowed));
     }
     fn cancel_download(&mut self, profile: &str, id: u32) {
         (self.0.files.borrow_mut()).push(FileAsked::Cancel(profile.to_owned(), id));
@@ -578,7 +587,7 @@ pub(super) fn rest(world: &mut World) {
 
 /// The window draws nothing while a page an agent used is kept: only the page's end, hours away,
 /// may wake it.
-fn idles(world: &mut World) {
+pub(super) fn idles(world: &mut World) {
     world.advance(Duration::from_secs(2));
     let commits = world.runtime().stats.commits;
     for _ in 0..5 {
@@ -2379,6 +2388,71 @@ fn an_idle_window_with_a_page_of_restored_tabs_commits_nothing() {
         vec![],
         "the other tabs stay unloaded"
     );
+}
+
+#[test]
+fn a_page_in_a_call_says_so_and_stays_loaded_while_the_person_visits_other_desktops() {
+    let (mut world, engine) = start(START);
+    let capture = |microphone| {
+        Heard::Captures(Capture {
+            tab: 1,
+            tile: TileKey {
+                desktop: DESKTOP.into(),
+                tile: TILE.into(),
+            },
+            site: "https://calls.example".into(),
+            devices: Devices {
+                camera: false,
+                microphone,
+            },
+        })
+    };
+    page_says(&mut world, capture(true));
+    let using = format!("tile.{TILE}.capturing.{DESKTOP}.1.title");
+    let said = world.screen().find(Target::key(using)).and_then(|n| n.name);
+    assert_eq!(
+        said.as_deref(),
+        Some("calls.example is using your microphone")
+    );
+    rest(&mut world);
+    for current in ["work/desktop_2", "work/desktop_3"] {
+        switch_to(&mut world, current);
+    }
+    rest(&mut world);
+    assert_eq!(times(&engine, 1, &Asked::Close), 0);
+    page_says(&mut world, capture(false));
+    assert_eq!(times(&engine, 1, &Asked::Close), 1);
+}
+
+#[test]
+fn a_question_in_a_popped_out_tile_takes_its_answer_in_the_window_opened_long_after_the_app() {
+    let (mut world, engine) = start(START);
+    world.advance(Duration::from_secs(3600));
+    lay_out(&mut world, popped_out(START), 2);
+    let window = world.tile_windows()[0].key.clone();
+    page_says(
+        &mut world,
+        Heard::Asked(Question {
+            id: 1,
+            profile: "work".into(),
+            tile: TileKey {
+                desktop: DESKTOP.into(),
+                tile: TILE.into(),
+            },
+            site: "https://calls.example".into(),
+            inside: None,
+            wish: Wish::Capture(Devices {
+                camera: true,
+                microphone: true,
+            }),
+        }),
+    );
+    let allow = format!("tile.{TILE}.permission.{DESKTOP}.allow");
+    world.tile_gesture(&window, |app| app.click(Target::key(allow.clone())));
+    assert_eq!(engine.take_answers(), []);
+    world.advance(Duration::from_secs(1));
+    world.tile_gesture(&window, |app| app.click(Target::key(allow)));
+    assert_eq!(engine.take_answers(), [(1, true)]);
 }
 
 #[test]

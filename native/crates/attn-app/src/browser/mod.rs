@@ -5,6 +5,7 @@ pub mod extensions;
 pub(crate) mod favorites;
 mod host;
 mod kept;
+pub(crate) mod permissions;
 mod view;
 
 #[cfg(target_os = "macos")]
@@ -39,6 +40,7 @@ pub use host::{
     hosts_pages, move_behind_pinned, page_alert, page_alert_in_tab, page_edit, quit,
     remove_extension, sends_comments, set_shown_tab, use_host, use_hosts,
 };
+pub use permissions::{Capture, Devices, MacRefusal, Question, Wish};
 pub(crate) use view::{address_input, page_area, page_key, page_slot, pin_label};
 
 use crate::State;
@@ -129,6 +131,7 @@ pub(crate) struct SharedBrowser {
     extensions: HashMap<String, ProfileExtensions>,
     pending_reported: HashMap<TileKey, Option<Placement>>,
     downloads: Vec<downloads::Listed>,
+    permissions: permissions::Permissions,
     pub(crate) revision: u64,
 }
 
@@ -139,6 +142,8 @@ pub struct Browsers {
     out: Option<Out>,
     placed_at: Option<u64>,
     local_revision: u64,
+    /// The question in front in each tile, and since when on this window's clock.
+    fronts: Vec<(u64, f64)>,
     /// The desktops the host last heard the browser tiles of.
     tiles_told: Arc<Vec<Desktop>>,
 }
@@ -434,6 +439,7 @@ pub(crate) fn follow(
         return false;
     }
     if state.window.tile.is_some() {
+        permissions::follow_fronts(state, tx.clock());
         return follow_out(state, vis, tx);
     }
     let mut changed = choose_tile_engine(state);
@@ -447,6 +453,7 @@ pub(crate) fn follow(
         place_again(state);
     }
     changed |= heard(state, tx);
+    permissions::follow_fronts(state, tx.clock());
     tell_due_tabs(state, tx);
     changed |= probe_waits(state, tx);
     place_pages(state, vis, tx);
@@ -492,10 +499,13 @@ fn keep_pages(state: &mut State, tx: &mut Tx) -> bool {
     let selected = &state.facts.profiles.selected;
     {
         let mut shared = state.shared.browser.lock().unwrap();
+        let shared = &mut *shared;
         for (key, page) in &mut shared.pages {
-            if page.profile == *selected && wanted.iter().any(|(w, _, _)| w == key) {
+            let here = page.profile == *selected && wanted.iter().any(|(w, _, _)| w == key);
+            if here || shared.permissions.capturing(key) {
                 page.last_used = now;
-            } else {
+            }
+            if !here {
                 beyond.push(key.clone());
             }
         }
@@ -506,16 +516,22 @@ fn keep_pages(state: &mut State, tx: &mut Tx) -> bool {
         close_page(state, &key, "the browser tile closed");
         changed = true;
     }
-    let last_used: HashMap<TileKey, f64> = {
+    let (last_used, capturing): (HashMap<TileKey, f64>, HashSet<TileKey>) = {
         let shared = state.shared.browser.lock().unwrap();
-        kept.iter()
-            .filter_map(|key| Some((key.clone(), shared.pages.get(key)?.last_used)))
-            .collect()
+        (
+            (kept.iter())
+                .filter_map(|key| Some((key.clone(), shared.pages.get(key)?.last_used)))
+                .collect(),
+            (kept.iter())
+                .filter(|key| shared.permissions.capturing(key))
+                .cloned()
+                .collect(),
+        )
     };
     kept.sort_by(|a, b| {
         let use_of = |key| {
             (
-                host::acting(&PageId::Tile(TileKey::clone(key))),
+                host::acting(&PageId::Tile(TileKey::clone(key))) || capturing.contains(key),
                 last_used.get(key).copied().unwrap_or(0.0),
             )
         };
@@ -531,7 +547,9 @@ fn keep_pages(state: &mut State, tx: &mut Tx) -> bool {
         } else if now >= until {
             format!("no agent had used it for {KEPT_HOURS} hours")
         } else {
-            tx.wake_at(until);
+            if !capturing.contains(&key) {
+                tx.wake_at(until);
+            }
             if let Some(url) = stored_url(state, &key) {
                 wanted.push((key, url, false));
             }
@@ -646,28 +664,26 @@ fn mark_away(state: &mut State, window_visible: bool) {
     }
 }
 
-/// Whether an agent used the page and its tile is still there, as far as the app knows: it holds
-/// only the selected profile's desktops.
+/// Whether an agent used the page, or it is in a call, and its tile is still there, as far as the
+/// app knows: it holds only the selected profile's desktops.
 fn outlives_its_desktop(state: &State, key: &TileKey) -> bool {
-    let Some((agent_used, profile)) = state
-        .shared
-        .browser
-        .lock()
-        .unwrap()
-        .pages
-        .get(key)
-        .map(|page| (page.agent_used, page.profile.clone()))
-    else {
+    let used = {
+        let shared = state.shared.browser.lock().unwrap();
+        (shared.pages.get(key)).map(|page| {
+            let used = page.agent_used || shared.permissions.capturing(key);
+            (used, page.profile.clone())
+        })
+    };
+    let Some((used, profile)) = used else {
         return false;
     };
     let profiles = &state.facts.profiles;
-    agent_used
-        && if profile == profiles.selected {
-            holds_web_page(state, key)
-        } else {
-            profiles.all.iter().any(|known| known.id == profile)
-                && !state.facts.desktops.iter().any(|d| d.id == key.desktop)
-        }
+    used && if profile == profiles.selected {
+        holds_web_page(state, key)
+    } else {
+        profiles.all.iter().any(|known| known.id == profile)
+            && !state.facts.desktops.iter().any(|d| d.id == key.desktop)
+    }
 }
 
 /// The selected profile's browser tiles that hold a page's address, loaded or not.
@@ -754,6 +770,7 @@ fn close_page(state: &mut State, key: &TileKey, why: &str) -> bool {
         shared.addresses.remove(key);
         shared.tabs.remove(key);
         shared.pending_reported.remove(key);
+        shared.permissions.forget_refusal(key);
         shared.revision += 1;
     }
     state.browser.addresses.remove(key);
@@ -1000,6 +1017,22 @@ fn heard(state: &mut State, tx: &mut Tx) -> bool {
             }
             Heard::Download(download) => {
                 downloads::heard(state, download);
+                changed = true;
+            }
+            Heard::Asked(question) => {
+                permissions::asked(state, question);
+                changed = true;
+            }
+            Heard::Unasked { id } => {
+                permissions::withdrawn(state, id);
+                changed = true;
+            }
+            Heard::Captures(capture) => {
+                permissions::captures(state, capture);
+                changed = true;
+            }
+            Heard::MacRefused(refusal) => {
+                permissions::mac_refused(state, refusal);
                 changed = true;
             }
             Heard::ExtensionAdded { profile, result } => {

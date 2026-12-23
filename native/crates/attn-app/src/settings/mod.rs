@@ -15,6 +15,7 @@ mod desktop;
 mod experimental;
 mod extensions;
 mod github;
+mod permissions;
 mod skills;
 
 pub(crate) use brout::STATE as BROUT_STATE;
@@ -184,6 +185,7 @@ pub(crate) struct Dialog {
     bus: bus::Bus,
     plugins: plugins::Plugins,
     extensions: extensions::Extensions,
+    permissions: permissions::Permissions,
     imports: chrome::Imports,
     hygiene: hygiene::Hygiene,
     background: background::Background,
@@ -280,6 +282,7 @@ fn refresh(state: &mut State, tx: &mut Tx) -> bool {
     shown |= agents::follow(state);
     if state.window.settings.section == Section::Experimental {
         extensions::follow(state);
+        permissions::follow(state);
     }
     chat::follow(state, tx);
     shown | harnesses::ensure(state, tx) | discover(state, tx)

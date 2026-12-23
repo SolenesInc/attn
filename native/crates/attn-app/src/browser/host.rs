@@ -9,6 +9,7 @@ use serde_json::{Map, Value};
 use super::chrome::{Chrome, Copied, Site, SiteCookies};
 use super::downloads::Download;
 use super::extensions::{Added, ExtensionId};
+use super::permissions::{Capture, MacRefusal, Question};
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum PageId {
@@ -61,6 +62,14 @@ pub trait BrowserHost {
     fn add_cookies(&mut self, profile: &str, sites: Vec<SiteCookies>) -> bool {
         let _ = (profile, sites);
         false
+    }
+    /// The answer to a page's [`Question`].
+    fn answer_permission(&mut self, id: u64, allowed: bool) {
+        let _ = (id, allowed);
+    }
+    /// Opens a page of macOS's System Settings.
+    fn open_settings_page(&mut self, url: &str) {
+        let _ = url;
     }
     fn cancel_download(&mut self, profile: &str, id: u32) {
         let _ = (profile, id);
@@ -157,6 +166,12 @@ pub enum Heard {
         why: String,
     },
     Download(Download),
+    Asked(Question),
+    Unasked {
+        id: u64,
+    },
+    Captures(Capture),
+    MacRefused(MacRefusal),
     ExtensionsSettled {
         profile: String,
         result: Result<Vec<ExtensionId>, String>,
@@ -406,7 +421,7 @@ impl Hosts {
         }
     }
 
-    fn downloader(&mut self) -> &mut dyn BrowserHost {
+    fn chromium(&mut self) -> &mut dyn BrowserHost {
         self.tiles.as_mut().unwrap_or(&mut self.webkit).as_mut()
     }
 
@@ -519,14 +534,20 @@ impl BrowserHost for Hosts {
         self.tiles_started()
             && (self.tiles.as_mut()).is_some_and(|tiles| tiles.add_cookies(profile, sites))
     }
+    fn answer_permission(&mut self, id: u64, allowed: bool) {
+        self.chromium().answer_permission(id, allowed);
+    }
+    fn open_settings_page(&mut self, url: &str) {
+        self.chromium().open_settings_page(url);
+    }
     fn cancel_download(&mut self, profile: &str, id: u32) {
-        self.downloader().cancel_download(profile, id);
+        self.chromium().cancel_download(profile, id);
     }
     fn open_file(&mut self, path: &Path) -> bool {
-        self.downloader().open_file(path)
+        self.chromium().open_file(path)
     }
     fn show_file(&mut self, path: &Path) -> bool {
-        self.downloader().show_file(path)
+        self.chromium().show_file(path)
     }
     fn quit(&mut self) {
         self.webkit.quit();

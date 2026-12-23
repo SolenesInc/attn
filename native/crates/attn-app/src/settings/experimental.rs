@@ -3,7 +3,7 @@ use attn_ui::Tokens;
 use attn_ui::blocks::{Block, Notice, Section, SettingRow};
 
 use super::controls::{feature_note, feature_switch, number_field};
-use super::{brout, chrome, extensions};
+use super::{brout, chrome, extensions, permissions};
 use crate::browser::TileEngine;
 use crate::{State, setting};
 
@@ -97,6 +97,7 @@ fn chromium_engine(state: &State, t: &Tokens) -> Vec<Block> {
             return std::iter::once(running)
                 .chain(chrome::blocks(state, t))
                 .chain(extensions::blocks(state, t))
+                .chain(permissions::blocks(state, t))
                 .collect();
         }
         Some(TileEngine::WebKit) => {

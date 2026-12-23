@@ -40,7 +40,7 @@ use super::super::{
     page_edit,
 };
 use super::session::{self, Kept};
-use super::{agent, client, cookies, downloads, extensions, run};
+use super::{agent, client, cookies, downloads, extensions, permissions, run};
 use crate::keymap::Zoom;
 
 /// The longest a quit without Chromium's shutdown waits for Chromium to write the profiles'
@@ -205,6 +205,7 @@ impl Made {
     }
 
     fn close(self) {
+        permissions::left(&self.browser);
         self.view.removeFromSuperview();
         if downloads::busy(&self.browser) {
             self.view.setHidden(true);
@@ -1610,6 +1611,16 @@ impl BrowserHost for ChromiumHost {
             && !close_devtools(&browser)
         {
             open_devtools(&browser);
+        }
+    }
+
+    fn answer_permission(&mut self, id: u64, allowed: bool) {
+        permissions::answer(id, allowed);
+    }
+
+    fn open_settings_page(&mut self, url: &str) {
+        if let Some(url) = NSURL::URLWithString(&NSString::from_str(url)) {
+            NSWorkspace::sharedWorkspace().openURL(&url);
         }
     }
 
