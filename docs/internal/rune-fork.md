@@ -42,6 +42,9 @@ diverges on its own.
 - Bring an old row back only when attn's build or one of attn's tests needs it,
   or when attn misbehaves in a way the row fixed. Port the row's final form from
   `356148e63`, with its test named `fork_`.
+- `rune-luau`, which runs tile scripts, is attn's own crate: change it in
+  `native/crates/rune-luau`, never in the fork. From the fork it takes only
+  Rune and the `luau0-src` whose long built-ins its watchdog can stop.
 - Put new fork code in a file of its own where Rust allows, such as an inherent
   `impl` in its own module, so upstream file moves cause fewer merge conflicts.
 - The fork builds and tests macOS and Linux only. Edit Windows, web and iOS code
