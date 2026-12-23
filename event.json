@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "An image link clicked in the fullscreen Notebook opens the gallery hidden behind it",
+  "at": "2026-12-23T17:16:55.459Z",
+  "detail": "Commit 286ec8a34e1fb57e7a80ba3dff15c2a59901c5e8 (s-8zgs0w), review-main pass 222, confirmed by a fresh verifier. Read from code, not reproduced in the app.\n\nWhere: native/crates/attn-app/src/markdown/images.rs:1011-1017, notebook/mod.rs:1862-1880, shell.rs:700 and 1008.\n\nTrigger: in the fullscreen Notebook, Cmd-click a relative image link ([shot](shot.png)) or a file:// image link.\n\nWhy: such links now go through files::open to gallery::open_file, which pushes Overlay::ImagePreview without closing Layer::Notebook. The preview draws above layers only when Asks is open or Garden is full, so the fullscreen Notebook paints over it; the gallery then appears unexpectedly when the Notebook closes.\n\nA fix needs: count the fullscreen Notebook as covered in markdown/images.rs:1011-1017, with a wire test in tests/wire/notebook/links.rs.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-app/src/markdown/images.rs",
+    "line": 1011
+  },
+  "culprit": "286ec8a34e1fb57e7a80ba3dff15c2a59901c5e8"
+}
