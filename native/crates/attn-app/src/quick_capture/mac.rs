@@ -82,7 +82,7 @@ pub fn open(
             .shadow(true)
             .corner_radius(12.0)
     });
-    rune::open_window(rune::WindowSpec::from_app("quick-capture", app).configured_options(options));
+    rune::open_window(rune::WindowSpec::from_app("quick-capture", app).options(options));
     let bound = super::bind(
         store,
         daemon,

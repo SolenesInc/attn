@@ -1417,17 +1417,11 @@ mod tests {
 
     fn glyph_ids(raster: &mut Raster, text: &str) -> Vec<u32> {
         let layout = raster.layout(text, 0);
-        layout
-            .lines()
-            .flat_map(|line| line.items().collect::<Vec<_>>())
-            .filter_map(|item| match item {
-                PositionedLayoutItem::GlyphRun(run) => {
-                    Some(run.glyphs().map(|g| g.id).collect::<Vec<_>>())
-                }
-                PositionedLayoutItem::InlineBox(_) => None,
-            })
-            .flatten()
-            .collect()
+        let mut ids = Vec::new();
+        for run in layout.glyph_runs() {
+            ids.extend(run.glyphs().map(|g| g.id));
+        }
+        ids
     }
 
     #[test]
