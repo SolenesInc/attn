@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Stop redelivers a bot's queued ask answer at once and lifts the stop",
+  "at": "2026-12-23T13:29:18.193Z",
+  "detail": "Commit e075f3a5045d8dd244e364791473674ffcab9a90 (s-eny9pz), review-main pass 220, confirmed by a fresh verifier with targeted Go tests.\n\nWhere: internal/harness/internal/chat/harness.go:183.\n\nTrigger: the user answers an open ask while the bot runs a turn (the answer is stored with ring and ask set), then presses Stop.\n\nWhy: chat.go:724-758 withdraws the queued answer, sets StoppedAt and drains rings; settleInboxRing returns the item and kicks the doorbell; Deliver sees thePersons true because in.Ask != \"\", holding(ctx, true) ignores StoppedAt, harness.go:183 clears it, and the withdrawn answer runs a new turn on the stopped bot, lifting StopHold for later peer mail too. Reproduced by the verifier on codex-acp (0.47s) and claude-streamjson (0.48s).\n\nA fix needs: the same root fix as the start-refusal loop: only an answer submitted after Stop may clear StoppedAt, never a ring that Stop itself returned.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "internal/harness/internal/chat/harness.go",
+    "line": 183
+  },
+  "culprit": "e075f3a5045d8dd244e364791473674ffcab9a90"
+}
