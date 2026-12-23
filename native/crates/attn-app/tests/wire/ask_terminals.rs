@@ -1,14 +1,18 @@
 //! The commands an ask offers open in terminals the ask holds, drawn in its panel.
 
 use attn_app::Action;
+use std::collections::BTreeMap;
+
 use attn_protocol::{
     Ask, AskCommand, AskCommandRun, AskReference, AttachResultMessage, InitialStateMessage,
-    OutpostInfo, Session, SessionRegisteredMessage, TerminalBinding,
-    TerminalBindingsUpdatedMessage,
+    ModuleScreen, ModuleSourceEvent, OutpostInfo, Session, SessionRegisteredMessage,
+    TerminalBinding, TerminalBindingsUpdatedMessage,
 };
 use attn_term::{FONT_SIZE, Metrics};
+use attn_testkit::tree::{pane, row, tile};
 use attn_testkit::{Target, World, message};
 use rune::Ime;
+use serde_json::json;
 
 use super::asks::{
     api_working, ask, click, has, letter, name, open_sheet, prose, question, start_on,
@@ -90,7 +94,10 @@ fn start(state: InitialStateMessage) -> World {
 }
 
 fn start_with(state: InitialStateMessage, asks: Vec<Ask>) -> World {
-    let world = start_on(state, asks, &[]);
+    attaching(start_on(state, asks, &[]))
+}
+
+fn attaching(world: World) -> World {
     world.daemon.on("attach_session", |r| {
         message(AttachResultMessage {
             id: r["id"].as_str().unwrap().into(),
@@ -891,4 +898,128 @@ fn a_command_click_on_an_artifact_link_in_an_ask_shell_opens_it_in_the_panels_ta
         "no tile"
     );
     assert!(world.opened_links().is_empty(), "no system browser");
+}
+
+const DRAWS_THE_ASK: &str = r#"
+local ui = require("@rune/ui")
+return {
+	render = function()
+		return ui.col({}, { ui.ask({ key = "choice.ask", ask = "a-far" }) })
+	end,
+}
+"#;
+
+fn in_the_part(key: &str) -> String {
+    format!("choice.ask/{ASK}.{key}")
+}
+
+/// A tile whose module screen draws the ask with `ui.ask`: docked, or popped out to `window`.
+fn drawing_the_ask(window: Option<serde_json::Value>, others: Vec<Ask>) -> World {
+    let mut drawn = asked();
+    drawn
+        .parts
+        .push(question("q2", "text", "Anything else?", &[]));
+    let mut drawing = tile("choice-tile", "module");
+    drawing["tile_params"] = json!(json!({"module": "helper", "screen": "choice"}).to_string());
+    let docked = window.is_none();
+    if let Some(window) = window {
+        drawing["window"] = window;
+    }
+    let mut state = far_state();
+    if docked {
+        state.desktops.as_mut().unwrap()[0].active_pane_id = "choice-tile".into();
+    }
+    state.desktops.as_mut().unwrap()[0].tree_json = row([pane("p0"), drawing]).to_string();
+    let asks = std::iter::once(drawn).chain(others).collect();
+    let mut world = attaching(start_on(state, asks, &[("modules_enabled", "true")]));
+    world.daemon.emit(ModuleSourceEvent {
+        module: "helper".into(),
+        profile_id: "work".into(),
+        version: 1,
+        files: BTreeMap::from([("choice.luau".to_owned(), DRAWS_THE_ASK.to_owned())]),
+        screens: vec![ModuleScreen {
+            name: "choice".into(),
+            place: "tile".into(),
+            script: Some("choice.luau".into()),
+            ..ModuleScreen::default()
+        }],
+        ..ModuleSourceEvent::new()
+    });
+    world.settle();
+    world
+}
+
+/// The popped-out drawing of the ask, and its window's key.
+fn popped_out_with_the_ask(others: Vec<Ask>) -> (World, String) {
+    let bounds = json!({"x": 10.0, "y": 20.0, "width": 700.0, "height": 900.0});
+    let world = drawing_the_ask(Some(bounds), others);
+    let window = world.tile_windows()[0].key.clone();
+    (world, window)
+}
+
+fn run_in_window(world: &mut World, window: &str) {
+    let run = in_the_part("asks.command.0.open");
+    world.tile_gesture(window, |app| app.click(Target::key(run)));
+}
+
+#[test]
+fn run_on_an_ask_drawn_in_the_main_window_opens_the_command_in_the_asks_panel() {
+    let mut world = drawing_the_ask(None, vec![]);
+    world.open_desktop();
+    click(&mut world, &in_the_part("asks.command.0.open"));
+    assert!(has(&world, "asks.panel.tab.0"));
+    assert_eq!(spawns(&world)[0]["placement"]["ask_id"], ASK);
+}
+
+#[test]
+fn run_in_a_popped_out_window_opens_the_command_in_the_main_windows_asks_panel() {
+    let (mut world, window) = popped_out_with_the_ask(vec![]);
+    assert!(!has(&world, "asks.ask"));
+
+    run_in_window(&mut world, &window);
+    assert!(has(&world, "asks.panel.tab.0"));
+    let sent = spawns(&world);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0]["placement"]["ask_id"], ASK);
+    assert_eq!(sent[0]["placement"]["ask_command"], 1);
+
+    let field = in_the_part("asks.q.q2.text.field");
+    world.tile_gesture(&window, |app| app.click(Target::key(field.clone())));
+    world.tile_gesture(&window, |app| app.type_text("Back soon"));
+    let written = world.tile_screen(&window).get(Target::key(field)).value;
+    assert_eq!(written.as_deref(), Some("Back soon"));
+}
+
+#[test]
+fn run_in_a_popped_out_window_turns_an_open_asks_panel_to_the_commands_ask() {
+    let other = ask(
+        "a-other",
+        "api",
+        "Something else",
+        1,
+        vec![question("q1", "single", "Which one?", &["This", "That"])],
+    );
+    let (mut world, window) = popped_out_with_the_ask(vec![other]);
+    open_sheet(&mut world);
+    click(&mut world, "asks.row.a-other");
+    assert_eq!(name(&world, "asks.subject"), "Something else");
+
+    run_in_window(&mut world, &window);
+    assert_eq!(name(&world, "asks.subject"), "Check the shop");
+    assert!(has(&world, "asks.panel.tab.0"));
+    assert_eq!(spawns(&world)[0]["placement"]["ask_id"], ASK);
+}
+
+#[test]
+fn the_ask_mark_of_a_popped_out_window_opens_its_ask_in_the_main_window() {
+    let mut popped = pane("p0");
+    popped["window"] = json!({"x": 10.0, "y": 20.0, "width": 900.0, "height": 600.0});
+    let mut state = far_state();
+    state.desktops.as_mut().unwrap()[0].tree_json = popped.to_string();
+    let mut world = start(state);
+    let window = world.tile_windows()[0].key.clone();
+    assert!(!has(&world, "asks.ask"));
+
+    world.tile_gesture(&window, |app| app.click(Target::key("tile.p0.ask")));
+    assert_eq!(name(&world, "asks.subject"), "Check the shop");
 }

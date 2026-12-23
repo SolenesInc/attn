@@ -72,6 +72,7 @@ harvest and any wither withdraw them. Asks are on by default, and an agent keeps
 - **Settings:** **Settings → Agents and models → Session defaults** "Asks" switch (`asks_enabled`, `native/crates/attn-app/src/settings/agents.rs`), plus `asks_button_motion` and `asks_button_remind_seconds`.
 - **Where people see what agents do:** the title bar's asks button counts open asks (excluding snoozed agents), and ask rows whose agent is owed a turn read "Waiting on you".
 - **Their own shell:** `attn ask list --session <id>` and `attn ask close <id> --session <id>`.
+- **Popped-out tile windows** (`native/crates/attn-app/src/asks/mod.rs`): a tile window has no sheet. The ask chip in its header, **Answer** in the chip's popover and **Run** on a command block that a module screen draws with `ui.ask` open the sheet in the main window and bring that window forward; on macOS, also after you closed it.
 
 ### Agents
 

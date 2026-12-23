@@ -1434,6 +1434,9 @@ fn on_screen_ask(state: &State) -> Option<String> {
 
 pub(crate) fn show(state: &mut State, ask: Option<&str>, tx: &mut Tx) {
     let ask = ask.map(str::to_owned).or_else(|| on_screen_ask(state));
+    if state.window.tile.is_some() {
+        return open_main_then(state, move |state, tx| show(state, ask.as_deref(), tx));
+    }
     state
         .window
         .open_layer_with(Layer::Asks, crate::focus::FocusReturn::Blur);
@@ -1443,6 +1446,17 @@ pub(crate) fn show(state: &mut State, ask: Option<&str>, tx: &mut Tx) {
     }
     sync_store(state, tx);
     focus_active(state, tx);
+}
+
+fn open_main_then(state: &State, run: impl FnOnce(&mut State, &mut Tx) + Send + 'static) {
+    crate::desktop::to_main(
+        state,
+        Box::new(move |state: &mut State, tx: &mut Tx| {
+            state.window.desk.windows.main_hidden = false;
+            crate::frame::open_main();
+            run(state, tx);
+        }),
+    );
 }
 
 pub(crate) fn close(state: &mut State, tx: &mut Tx) {
@@ -1661,7 +1675,11 @@ fn send_shown(state: &mut State, id: &str, tx: &mut Tx) {
 
 /// Opens the `n`th command of `ask` in a terminal beside it in the Asks panel.
 fn run_command(state: &mut State, ask: &str, n: usize, tx: &mut Tx) {
-    if !is_open(state) {
+    if state.window.tile.is_some() {
+        let ask = ask.to_owned();
+        return open_main_then(state, move |state, tx| run_command(state, &ask, n, tx));
+    }
+    if !is_open(state) || state.shown_ask().is_none_or(|(shown, _)| shown != ask) {
         show(state, Some(ask), tx);
     }
     panel::open_command(state, ask, n, tx);
