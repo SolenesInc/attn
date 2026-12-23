@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "A #L line link to a code file in a Notebook drops the line",
+  "at": "2026-12-23T17:18:18.602Z",
+  "detail": "Commit 5ed53ce0481e6544941b33a8dca176dfa7e7f5de (s-ba6dj6), review-main pass 222, confirmed by a fresh verifier. Read from code.\n\nWhere: native/crates/attn-app/src/notebook/mod.rs:1862-1892, notebook/links.rs:17-41.\n\nTrigger: in a fullscreen or a local (not pinned) Notebook, click `[main](main.go#L42)`.\n\nWhy: resolve returns NoteLink::Note with anchor L42; is_a_note is true for main.go, so follow_link calls io::open and drops the anchor without land_caret. main.go:42 works.\n\nA fix needs: land the caret on the line when the link has a #L anchor, with a wire test.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-app/src/notebook/mod.rs",
+    "line": 1862
+  },
+  "culprit": "5ed53ce0481e6544941b33a8dca176dfa7e7f5de"
+}
