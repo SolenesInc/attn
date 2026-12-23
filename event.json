@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: A link to a symlinked text file opens a broken tile on the home and cannot save on an outpost",
+  "at": "2026-12-23T17:18:13.784Z",
+  "detail": "Commit bf60f0ed20fd44fb95faad285d15d7308525f582 (s-ba6dj6), review-main pass 222, confirmed by a fresh verifier. Read from code.\n\nWhere: internal/files/local.go:76-83, internal/daemon/files.go:219-225, native/crates/attn-app/src/files/open.rs:190-217, internal/fsdoc/store.go:123-139 and 175-181, internal/daemon/tile_documents.go:308-323 and 406-413. Shared with 286ec8a34 and 5ed53ce04.\n\nTrigger: click a link to a symlink that points at a text or code file: one in a repository, or one in the Notebook pointing into a repository (which bf60f0ed2 enables).\n\nWhy: openResolved keeps the unresolved path in Info.Path, so OpenedFile.Place.Path is the symlink. On the home fsdoc rejects it and an error tile opens. On an outpost the read follows the link and shows it editable, and the save fails with \"not a regular file\" or \"escapes root\".\n\nA fix needs: return the resolved target in Place.Path after the data-folder and other-profile checks (keeping Name and Linked from the link so file_bring still refuses symlinks), with open and save tests on home and outpost.\n"
+}
