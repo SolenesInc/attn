@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: chromium_runs never used, Linux clippy fails",
+  "at": "2026-12-23T20:57:38.680Z",
+  "fixesBug": "42f27232098b1b60435792b2e99545d79acd31d4"
+}
