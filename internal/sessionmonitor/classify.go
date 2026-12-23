@@ -82,6 +82,10 @@ func classifyVerdict(state string, err error, stop StopClassification) classifyD
 }
 
 func (m *Monitor) ClassifyStop(ctx context.Context, transcriptPath string, stop StopClassification) {
+	m.classifyTranscript(ctx, transcriptPath, stop, harness.UnjudgedReplies{})
+}
+
+func (m *Monitor) classifyTranscript(ctx context.Context, transcriptPath string, stop StopClassification, unjudged harness.UnjudgedReplies) {
 	if m == nil || !m.current() {
 		return
 	}
@@ -99,7 +103,7 @@ func (m *Monitor) ClassifyStop(ctx context.Context, transcriptPath string, stop 
 
 	decision := classifyPreTranscript(transcriptEnabled, classifierEnabled, stop)
 	if decision.action != classifyReadTranscript {
-		m.applyClassification(classificationStartTime, decision)
+		m.applyClassification(classificationStartTime, classificationStartTime, decision)
 		return
 	}
 
@@ -109,14 +113,14 @@ func (m *Monitor) ClassifyStop(ctx context.Context, transcriptPath string, stop 
 	}
 
 	m.logf("classifySessionState: parsing transcript for session %s", label)
-	lastMessage, assistantTurnID, err := m.extractLastAssistantMessage(ctx, agent, resolvedTranscriptPath, 500, classificationStartTime)
+	reply, err := m.takeLastReply(ctx, agent, resolvedTranscriptPath, 500, harness.VerdictAsk{At: classificationStartTime, JudgedTurn: m.classifiedTurnID(), Unjudged: unjudged})
 	if err != nil {
 		m.logf("classifySessionState: transcript read failed for %s: %v (transcript=%s)", label, err, resolvedTranscriptPath)
 	}
-	if strings.TrimSpace(assistantTurnID) != "" && err == nil {
+	if reply.Turn != "" && err == nil {
 		defer m.clearClassifyingTurn()
 	}
-	m.classifyLastMessage(classificationStartTime, lastMessage, err, stop, assistantTurnID)
+	m.classifyReply(classificationStartTime, reply, err, stop)
 }
 
 func (m *Monitor) ClassifyMessage(lastMessage string, stop StopClassification) {
@@ -125,17 +129,21 @@ func (m *Monitor) ClassifyMessage(lastMessage string, stop StopClassification) {
 	}
 	classificationStartTime := m.registry.host.Clock().Wall()
 	m.recordClassifierStarted(classificationStartTime)
-	m.classifyLastMessage(classificationStartTime, lastMessage, nil, stop, "")
+	m.classifyReply(classificationStartTime, harness.AssistantReply{Text: lastMessage}, nil, stop)
 }
 
-func (m *Monitor) classifyLastMessage(classificationStartTime time.Time, lastMessage string, err error, stop StopClassification, assistantTurnID string) {
+func (m *Monitor) classifyReply(classificationStartTime time.Time, reply harness.AssistantReply, err error, stop StopClassification) {
 	label := m.Label()
-	decision := classifyPostTranscript(lastMessage, err, stop)
+	judgedThrough := reply.At
+	if judgedThrough.IsZero() {
+		judgedThrough = classificationStartTime
+	}
+	decision := classifyPostTranscript(reply.Text, err, stop)
 	if decision.action != classifyRunClassifier {
-		m.applyClassification(classificationStartTime, decision)
+		m.applyClassification(classificationStartTime, judgedThrough, decision)
 		return
 	}
-	lastMessage = strings.TrimSpace(lastMessage)
+	lastMessage := strings.TrimSpace(reply.Text)
 
 	logMsg := lastMessage
 	if len(logMsg) > 100 {
@@ -157,24 +165,24 @@ func (m *Monitor) classifyLastMessage(classificationStartTime time.Time, lastMes
 		m.logf("classifySessionState: classifier error for %s: %v", label, err)
 	}
 	decision = classifyVerdict(state, err, stop)
-	if strings.TrimSpace(assistantTurnID) != "" {
-		m.setClassifiedTurnID(assistantTurnID)
+	if reply.Turn != "" {
+		m.setClassifiedTurnID(reply.Turn)
 	}
-	m.applyClassification(classificationStartTime, decision)
+	m.applyClassification(classificationStartTime, judgedThrough, decision)
 }
 
-func (m *Monitor) applyClassification(classificationStartTime time.Time, decision classifyDecision) {
+func (m *Monitor) applyClassification(classificationStartTime, judgedThrough time.Time, decision classifyDecision) {
 	pausepoint.At(pausepoint.ClassifierVerdictReached)
 	label := m.Label()
 	if decision.action != classifyApply {
 		m.logf("classifySessionState: session=%s no state applied reason=%s", label, decision.reason)
 		m.Trace(statetrace.Observation{Source: StateSourceClassifier, Reason: decision.reason, Outcome: statetrace.OutcomeSkipped})
-		m.concludeClassification(nil)
+		m.concludeClassification(nil, time.Time{})
 		return
 	}
 	m.logf("classifySessionState: session=%s state=%s reason=%s", label, decision.state, decision.reason)
 	m.Trace(statetrace.Observation{Source: StateSourceClassifier, Detail: decision.reason, ObservedAt: classificationStartTime, Claim: decision.state, Outcome: statetrace.OutcomeObserved})
-	m.concludeClassification(classifierVerdictMutation(decision.state, classificationStartTime))
+	m.concludeClassification(classifierVerdictMutation(decision.state, classificationStartTime), judgedThrough)
 	pausepoint.At(pausepoint.ClassifierVerdictApplied)
 }
 
@@ -201,22 +209,22 @@ func ClassifyFromMarker(logf func(string, ...any), label, text string) (string, 
 	return state, nil
 }
 
-func (m *Monitor) extractLastAssistantMessage(ctx context.Context, agent protocol.SessionAgent, transcriptPath string, maxChars int, classificationStart time.Time) (string, string, error) {
-	lastMessage, turnID, err := m.lastAssistantMessage(ctx, agent, transcriptPath, maxChars, classificationStart)
+func (m *Monitor) takeLastReply(ctx context.Context, agent protocol.SessionAgent, transcriptPath string, maxChars int, ask harness.VerdictAsk) (harness.AssistantReply, error) {
+	reply, err := m.lastReply(ctx, agent, transcriptPath, maxChars, ask)
 	if err != nil {
-		return "", "", err
+		return harness.AssistantReply{}, err
 	}
-	turnID = strings.TrimSpace(turnID)
-	if turnID != "" && !m.beginClassifyingTurn(turnID) {
-		return "", "", harness.ErrNoNewAssistantTurn
+	reply.Turn = strings.TrimSpace(reply.Turn)
+	if reply.Turn != "" && !m.beginClassifyingTurn(reply.Turn) {
+		return harness.AssistantReply{}, harness.ErrNoNewAssistantTurn
 	}
-	return lastMessage, turnID, nil
+	return reply, nil
 }
 
-func (m *Monitor) lastAssistantMessage(ctx context.Context, agent protocol.SessionAgent, transcriptPath string, maxChars int, classificationStart time.Time) (string, string, error) {
+func (m *Monitor) lastReply(ctx context.Context, agent protocol.SessionAgent, transcriptPath string, maxChars int, ask harness.VerdictAsk) (harness.AssistantReply, error) {
 	if part, ok := m.transcriptPart(agent); ok {
-		return part.LastAssistant(ctx, transcriptPath, maxChars, classificationStart, m.classifiedTurnID())
+		return part.LastAssistant(ctx, transcriptPath, maxChars, ask)
 	}
 	content, err := transcript.ExtractLastAssistantMessage(transcriptPath, maxChars)
-	return content, "", err
+	return harness.AssistantReply{Text: content}, err
 }

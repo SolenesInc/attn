@@ -429,6 +429,7 @@ func (m *Monitor) RecordTurnAborted(detail string, abortedAt, observedAt time.Ti
 	}
 	m.UpdateEvidence(func(e *Evidence) bool { return at.Before(e.TurnSince) }, movedAt(observedAt, func(e *Evidence) {
 		m.input.userSubmit = false
+		m.judged.observeLocked(at)
 		recordAgentStopped(e)
 		e.LastHarnessEvent = &sessionstate.Observation{
 			Source:     sessionstate.SourceHarnessEvent,
@@ -449,6 +450,8 @@ func (m *Monitor) RecordTurnEnded(classifies bool) {
 		recordAgentStopped(e)
 		if classifies {
 			e.ClassifyingSince = at
+		} else {
+			m.judged.observeLocked(at)
 		}
 	})
 }
@@ -526,6 +529,7 @@ func (m *Monitor) RecordStopFailure(errorType string, message string) {
 		detail = detail + ": " + message
 	}
 	m.RecordEvidence(at, func(e *Evidence) {
+		m.judged.observeLocked(at)
 		e.LastHarnessEvent = &sessionstate.Observation{
 			Source:     sessionstate.SourceHarnessEvent,
 			Claim:      sessionstate.ClaimStopFailed,
@@ -647,7 +651,7 @@ func (m *Monitor) recordClassifierStarted(at time.Time) {
 	}
 }
 
-func (m *Monitor) concludeClassification(verdict func(*Evidence)) {
+func (m *Monitor) concludeClassification(verdict func(*Evidence), judgedThrough time.Time) {
 	if m.current() {
 		m.SyncAutoSettle()
 	}
@@ -655,6 +659,7 @@ func (m *Monitor) concludeClassification(verdict func(*Evidence)) {
 		if verdict != nil {
 			verdict(e)
 		}
+		m.judged.observeLocked(judgedThrough)
 		e.ClassifyingSince = time.Time{}
 	})
 }
@@ -669,12 +674,12 @@ var ResolverOwnedStates = map[protocol.SessionState]bool{
 	protocol.SessionStateUnknown:         true,
 }
 
-func (m *Monitor) publishResolution(current protocol.SessionState, unseenRun sessionstate.Resolution, resolution sessionstate.Resolution, completion int64, dwell time.Duration, now time.Time) (resolverOwnsState bool) {
+func (m *Monitor) publishResolution(current protocol.SessionState, unseenRun sessionstate.Resolution, resolution sessionstate.Resolution, completion int64, judgedThrough time.Time, dwell time.Duration, now time.Time) (resolverOwnsState bool) {
 	linkOwns := m.linkOwnsState()
 	resolverOwnsState = ResolverOwnedStates[current] && !linkOwns
 	var replayed []Change
 	if resolverOwnsState && unseenRun.State == protocol.SessionStateWorking && current != protocol.SessionStateWorking && resolution.State != protocol.SessionStateWorking {
-		replayed = []Change{resolverChange(unseenRun, 0)}
+		replayed = []Change{resolverChange(unseenRun, 0, time.Time{})}
 	}
 	if resolution.Hold {
 		m.traceResolutionSkip(resolution, string(resolution.Reason))
@@ -695,12 +700,13 @@ func (m *Monitor) publishResolution(current protocol.SessionState, unseenRun ses
 		reasoned := m.reason != string(resolution.Reason) && ResolverOwnedStates[current]
 		m.reason = string(resolution.Reason)
 		applied := m.completions.applyLocked(completion)
+		judged := m.judged.applyLocked(judgedThrough)
 		var view View
-		if reasoned || applied {
+		if reasoned || applied || judged {
 			view = m.viewLocked()
 		}
 		m.mu.Unlock()
-		if reasoned || applied {
+		if reasoned || applied || judged {
 			m.publish(view)
 		}
 		return resolverOwnsState
@@ -710,7 +716,7 @@ func (m *Monitor) publishResolution(current protocol.SessionState, unseenRun ses
 		return true
 	}
 	m.forgetUnseenRun(unseenRun)
-	m.applyStates(append(replayed, resolverChange(resolution, completion)))
+	m.applyStates(append(replayed, resolverChange(resolution, completion, judgedThrough)))
 	return true
 }
 

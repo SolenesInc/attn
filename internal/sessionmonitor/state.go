@@ -47,6 +47,7 @@ type Change struct {
 	RequestStartedAt time.Time
 	Origin           Origin
 	ServerCompletion int64
+	JudgedThrough    time.Time
 }
 
 type Origin struct {
@@ -200,5 +201,6 @@ func (m *Monitor) applyStateLocked(change Change, endedSnooze *time.Time, ended 
 	m.syncAutoSettleLocked()
 	*ended = append(*ended, m.observeRunLocked(previous, change.Cause, stop, m.registry.host.Clock().Wall())...)
 	m.completions.applyLocked(change.ServerCompletion)
+	m.judged.applyLocked(change.JudgedThrough)
 	return true
 }

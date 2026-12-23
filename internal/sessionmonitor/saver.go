@@ -19,7 +19,7 @@ type CostSave struct {
 type Saver interface {
 	SaveRuntime(session protocol.SessionID, saved, view View, cost *CostSave) error
 	ReleaseSave(session protocol.SessionID, epoch string, revision uint64) func()
-	MovePending(from, to protocol.SessionID, remaining, moved []Conversation) error
+	MovePending(from, to protocol.SessionID, remaining, moved []SavedConversation) error
 }
 
 func runAfter(fn func()) {
@@ -140,6 +140,7 @@ func (m *Monitor) publishOrQueue(view View) (bool, *conversationApply) {
 	m.mu.Unlock()
 	if !stopped && session == "" {
 		m.traceApplied(view)
+		m.saveProgress()
 		m.unlockCommit()
 		if !view.Turn.V.OpenedAt.IsZero() {
 			pausepoint.At(pausepoint.ConversationCandidateTurn)

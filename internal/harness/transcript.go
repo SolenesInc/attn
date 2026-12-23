@@ -13,7 +13,42 @@ type Transcript interface {
 	Format() transcript.Format
 	Watcher() TranscriptWatcher
 	UsageSources(root string) transcript.UsageSourceResolver
-	LastAssistant(ctx context.Context, path string, max int, since time.Time, lastTurn string) (content, turnID string, err error)
+	LastAssistant(ctx context.Context, path string, max int, ask VerdictAsk) (AssistantReply, error)
+}
+
+type VerdictAsk struct {
+	At         time.Time
+	JudgedTurn string
+	Unjudged   UnjudgedReplies
+}
+
+type UnjudgedReplies struct {
+	After  time.Time
+	Before time.Time
+}
+
+func (u UnjudgedReplies) Include(written time.Time) bool {
+	return u.known(written) && written.After(u.After)
+}
+
+func (u UnjudgedReplies) known(written time.Time) bool {
+	return !u.After.IsZero() && written.Before(u.Before)
+}
+
+func (a VerdictAsk) Owes(written time.Time, freshness time.Duration) bool {
+	if written.IsZero() {
+		return true
+	}
+	if a.Unjudged.known(written) {
+		return a.Unjudged.Include(written)
+	}
+	return !written.Before(a.At.Add(-freshness))
+}
+
+type AssistantReply struct {
+	Text string
+	Turn string
+	At   time.Time
 }
 
 var ErrNoNewAssistantTurn = errors.New("no new assistant turn")

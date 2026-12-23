@@ -69,7 +69,7 @@ func (s *fakeSaver) ReleaseSave(session protocol.SessionID, epoch string, revisi
 	return func() { announceCb(rec) }
 }
 
-func (s *fakeSaver) MovePending(_, _ protocol.SessionID, _, _ []Conversation) error {
+func (s *fakeSaver) MovePending(_, _ protocol.SessionID, _, _ []SavedConversation) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.moveErr

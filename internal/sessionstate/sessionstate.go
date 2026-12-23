@@ -463,6 +463,17 @@ func supersededByBusy(o *Observation, e evidence) bool {
 	return e.LastBusyAt.After(o.ObservedAt)
 }
 
+func StandingObservations(terminal TerminalEvidence, conversation ConversationEvidence) (verdict, harnessEvent *Observation) {
+	e := evidence{terminal, conversation}
+	if !supersededByBusy(e.LastClassifier, e) {
+		verdict = e.LastClassifier
+	}
+	if !supersededByBusy(e.LastHarnessEvent, e) {
+		harnessEvent = e.LastHarnessEvent
+	}
+	return verdict, harnessEvent
+}
+
 func ClearProgramStatus(terminal *TerminalEvidence, conversation *ConversationEvidence) {
 	if conversation.LastHarnessEvent != nil && supersededByProgramStatus(conversation.LastHarnessEvent, evidence{*terminal, *conversation}) {
 		conversation.LastHarnessEvent = nil

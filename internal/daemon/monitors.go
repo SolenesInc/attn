@@ -428,6 +428,7 @@ func (d *Daemon) monitorLaunchWithRecords(sessionID protocol.SessionID) (session
 		ServerCompletion:     records.ServerCompletion,
 		Background:           decodeBackground(records.Background),
 		NotificationStop:     records.NotificationStop,
+		JudgedThrough:        records.JudgedThrough,
 	}
 	files := decodeFileReports(records.FileReports)
 	launch.SentFiles, launch.EditedFiles = files.Sent, files.Edited

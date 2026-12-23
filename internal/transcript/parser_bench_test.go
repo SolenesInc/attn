@@ -142,7 +142,7 @@ func benchExtractLastAssistantTurn(b *testing.B, numLines int) {
 	dir := b.TempDir()
 	path, fileSize := writeSyntheticTranscript(b, dir, numLines)
 
-	turn, err := ExtractLastAssistantTurnAfterLastUserSince(path, 2000, time.Time{})
+	turn, err := ExtractLastAssistantTurnAfterLastUser(path, 2000)
 	if err != nil {
 		b.Fatal(err)
 	}
@@ -155,7 +155,7 @@ func benchExtractLastAssistantTurn(b *testing.B, numLines int) {
 	b.ResetTimer()
 	b.ReportMetric(float64(fileSize), "fixture_bytes")
 	for i := 0; i < b.N; i++ {
-		if _, err := ExtractLastAssistantTurnAfterLastUserSince(path, 2000, time.Time{}); err != nil {
+		if _, err := ExtractLastAssistantTurnAfterLastUser(path, 2000); err != nil {
 			b.Fatal(err)
 		}
 	}

@@ -181,6 +181,7 @@ func (d *Daemon) storedMonitorViewIfKnown(id protocol.SessionID) (sessionmonitor
 		BackgroundReported: sessionmonitor.Value[bool]{V: launch.Background.Reported},
 		BackgroundTasks:    sessionmonitor.Value[[]sessionmonitor.BackgroundTask]{V: launch.Background.Tasks},
 		NotificationStop:   sessionmonitor.Value[bool]{V: launch.NotificationStop},
+		JudgedThrough:      sessionmonitor.Value[time.Time]{V: launch.JudgedThrough},
 	}, true
 }
 

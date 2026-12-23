@@ -30,8 +30,8 @@ func (h claudeHarness) UsageSources(root string) transcript.UsageSourceResolver 
 	return transcript.NewClaudeUsageSourceResolver(root)
 }
 
-func (h claudeHarness) LastAssistant(ctx context.Context, path string, max int, since time.Time, lastTurn string) (string, string, error) {
-	return extractLastAssistantForClassification(ctx, path, max, since, lastTurn)
+func (h claudeHarness) LastAssistant(ctx context.Context, path string, max int, ask harness.VerdictAsk) (harness.AssistantReply, error) {
+	return extractLastAssistantWithRetry(ctx, path, max, ask)
 }
 
 func (h claudeHarness) ShowsFolderTrustQuestion(screen string) bool {

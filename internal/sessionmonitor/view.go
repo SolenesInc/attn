@@ -162,6 +162,7 @@ type View struct {
 	Live                Value[bool]                                `fact:"session.live.changed"`
 	AssistantWindow     Value[uint64]                              `fact:"session.assistant_window.changed"`
 	ServerCompletion    Value[int64]                               `fact:"-"`
+	JudgedThrough       Value[time.Time]                           `fact:"-"`
 	BackgroundTasks     Value[[]BackgroundTask]                    `fact:"-"`
 	BackgroundReported  Value[bool]                                `fact:"-"`
 }
@@ -228,6 +229,7 @@ func (m *Monitor) snapshotLocked() View {
 		Live:                Value[bool]{live},
 		AssistantWindow:     Value[uint64]{m.windowRevision},
 		ServerCompletion:    Value[int64]{m.completions.applied},
+		JudgedThrough:       Value[time.Time]{m.judged.applied},
 		BackgroundTasks:     Value[[]BackgroundTask]{m.backgroundTasks},
 		BackgroundReported:  Value[bool]{m.backgroundReported},
 	}

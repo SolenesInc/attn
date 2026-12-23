@@ -327,6 +327,7 @@ func runtimeStateOf(view sessionmonitor.View) store.SessionRuntimeState {
 		ServerCompletion:           view.ServerCompletion.V,
 		Background:                 encodeBackground(view.BackgroundReported.V, view.BackgroundTasks.V),
 		NotificationStop:           view.NotificationStop.V,
+		JudgedThrough:              view.JudgedThrough.V,
 	}
 }
 
@@ -349,7 +350,7 @@ func decodeBackground(raw string) sessionmonitor.Background {
 	return background
 }
 
-func encodePendingConversations(pending []sessionmonitor.Conversation) string {
+func encodePendingConversations(pending []sessionmonitor.SavedConversation) string {
 	if len(pending) == 0 || pending[0].NativeID == "" {
 		return ""
 	}
@@ -360,22 +361,22 @@ func encodePendingConversations(pending []sessionmonitor.Conversation) string {
 	return string(encoded)
 }
 
-func decodePendingConversations(raw string) []sessionmonitor.Conversation {
+func decodePendingConversations(raw string) []sessionmonitor.SavedConversation {
 	if raw == "" {
 		return nil
 	}
-	var pending []sessionmonitor.Conversation
+	var pending []sessionmonitor.SavedConversation
 	if json.Unmarshal([]byte(raw), &pending) == nil {
 		return pending
 	}
-	var legacy sessionmonitor.Conversation
+	var legacy sessionmonitor.SavedConversation
 	if json.Unmarshal([]byte(raw), &legacy) == nil && legacy.NativeID != "" {
-		return []sessionmonitor.Conversation{legacy}
+		return []sessionmonitor.SavedConversation{legacy}
 	}
 	return nil
 }
 
-func (s storeSaver) MovePending(from, to protocol.SessionID, remaining, moved []sessionmonitor.Conversation) error {
+func (s storeSaver) MovePending(from, to protocol.SessionID, remaining, moved []sessionmonitor.SavedConversation) error {
 	pending := map[protocol.SessionID]string{from: encodePendingConversations(remaining)}
 	pending[to] = encodePendingConversations(moved)
 	return s.daemon.store.SaveSessionPendingConversations(pending)

@@ -102,14 +102,14 @@ func (m *Monitor) resolve(now time.Time) time.Time {
 	m.watch.mu.Lock()
 	evidence := Evidence{m.watch.terminal, m.evidence}
 	m.watch.mu.Unlock()
-	completion := m.completions.observed
+	completion, judgedThrough := m.completions.observed, m.judged.observed
 	current, policy, unseenRun := m.state.State, sessionstate.PolicyFor(m.policy.Signals), m.unseenRun
 	m.mu.Unlock()
 	resolution := sessionstate.Resolve(evidence.TerminalEvidence, evidence.ConversationEvidence, policy, now)
 	if sessionstate.ClassifierVerdictPending(evidence.ConversationEvidence, policy, now) {
 		completion = 0
 	}
-	owned := m.publishResolution(current, unseenRun, resolution, completion, sessionstate.DwellFor(resolution.State, evidence.TerminalEvidence, evidence.ConversationEvidence, policy), now)
+	owned := m.publishResolution(current, unseenRun, resolution, completion, judgedThrough, sessionstate.DwellFor(resolution.State, evidence.TerminalEvidence, evidence.ConversationEvidence, policy), now)
 	if !owned {
 		return time.Time{}
 	}

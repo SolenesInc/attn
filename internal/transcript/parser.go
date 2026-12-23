@@ -154,28 +154,42 @@ type AssistantTurn struct {
 }
 
 func ExtractLastAssistantMessage(path string, maxChars int) (string, error) {
-	file, err := os.Open(path)
-	if err != nil {
-		return "", err
-	}
-	defer file.Close()
-	return ExtractLastAssistantMessageFrom(file, maxChars)
+	turn, err := ExtractLastAssistantTurn(path, maxChars)
+	return turn.Content, err
 }
 
 func ExtractLastAssistantMessageFrom(file *os.File, maxChars int) (string, error) {
-	var lastAssistantContent string
+	turn, err := lastAssistantTurnFrom(file, maxChars)
+	return turn.Content, err
+}
+
+func ExtractLastAssistantTurn(path string, maxChars int) (AssistantTurn, error) {
+	file, err := os.Open(path)
+	if err != nil {
+		return AssistantTurn{}, err
+	}
+	defer file.Close()
+	return lastAssistantTurnFrom(file, maxChars)
+}
+
+func lastAssistantTurnFrom(file *os.File, maxChars int) (AssistantTurn, error) {
+	var turn AssistantTurn
 	if err := readJSONLOpenFileReverse(file, func(line []byte) bool {
-		lastAssistantContent = ExtractAssistantContent(line)
-		return lastAssistantContent != ""
+		content := ExtractAssistantContent(line)
+		if content == "" {
+			return false
+		}
+		turn = AssistantTurn{Content: content, Timestamp: extractLineTimestamp(line), UUID: extractLineUUID(line)}
+		return true
 	}); err != nil {
-		return "", err
+		return AssistantTurn{}, err
 	}
 
-	if len(lastAssistantContent) > maxChars {
-		lastAssistantContent = lastAssistantContent[len(lastAssistantContent)-maxChars:]
+	if len(turn.Content) > maxChars {
+		turn.Content = turn.Content[len(turn.Content)-maxChars:]
 	}
 
-	return lastAssistantContent, nil
+	return turn, nil
 }
 
 func ExtractLastAssistantMessageBetween(path string, maxChars int, from, to time.Time) (string, error) {
@@ -202,7 +216,7 @@ func ExtractLastAssistantMessageBetween(path string, maxChars int, from, to time
 	return message, nil
 }
 
-func ExtractLastAssistantTurnAfterLastUserSince(path string, maxChars int, minAssistantTimestamp time.Time) (AssistantTurn, error) {
+func ExtractLastAssistantTurnAfterLastUser(path string, maxChars int) (AssistantTurn, error) {
 	var turn AssistantTurn
 	if err := readJSONLFileReverse(path, func(line []byte) bool {
 		if isUserEntry(line) {
@@ -224,9 +238,6 @@ func ExtractLastAssistantTurnAfterLastUserSince(path string, maxChars int, minAs
 		return AssistantTurn{}, err
 	}
 
-	if !minAssistantTimestamp.IsZero() && !turn.Timestamp.IsZero() && turn.Timestamp.Before(minAssistantTimestamp) {
-		return AssistantTurn{}, nil
-	}
 	if len(turn.Content) > maxChars {
 		turn.Content = turn.Content[len(turn.Content)-maxChars:]
 	}

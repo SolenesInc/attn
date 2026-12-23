@@ -64,11 +64,12 @@ type Launch struct {
 	Exit                 *Exit
 	Conversation         ConversationObservation
 	LastSeen             time.Time
-	PendingConversations []Conversation
+	PendingConversations []SavedConversation
 	PullRequests         map[string]PullRequest
 	SentFiles            map[string]FileReport
 	EditedFiles          map[string]FileReport
 	ServerCompletion     int64
+	JudgedThrough        time.Time
 	Background           Background
 	NotificationStop     bool
 }
@@ -120,6 +121,9 @@ func (m *Monitor) Launched(at time.Time) {
 	}
 	m.mu.Lock()
 	m.startedAt = at
+	if m.judged.observed.IsZero() {
+		m.judged = judgedRepliesThrough(at, m.judged.watchedSince)
+	}
 	m.mu.Unlock()
 }
 

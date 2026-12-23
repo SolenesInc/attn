@@ -773,8 +773,14 @@ func TestLeavingEnrollmentBeforeRecoveryStopsTheOutpostsSharedCodex(t *testing.T
 
 func TestOutpostConversationHistorySurvivesConversationMovesWhileDisconnected(t *testing.T) {
 	t.Parallel()
-	for _, scenario := range []string{"clear", "resume-closed", "two-clears", "outpost-restart"} {
+	const (
+		restart              = "outpost-restart"
+		restartBeforeVerdict = "outpost-restart-before-verdict"
+		restartAfterVerdict  = "outpost-restart-after-verdict"
+	)
+	for _, scenario := range []string{"clear", "resume-closed", "two-clears", restart, restartBeforeVerdict, restartAfterVerdict} {
 		t.Run(scenario, func(t *testing.T) {
+			restarts := scenario == restart || scenario == restartBeforeVerdict || scenario == restartAfterVerdict
 			home := testworld.NewStack(t)
 			outpost := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
 			pair := testworld.PrepareOutpostPair(t, home, outpost)
@@ -809,6 +815,10 @@ func TestOutpostConversationHistorySurvivesConversationMovesWhileDisconnected(t 
 			outpost.Stop()
 			outpostStateSince(app, "outpost", protocol.OutpostStateLost, restarting)
 			observed := outpost.PauseAt(pausepoint.ConversationObserved)
+			var judged <-chan struct{}
+			if scenario == restartAfterVerdict {
+				judged = outpost.PassesOf(pausepoint.ConversationCandidateTurn)
+			}
 			started := len(app.Log())
 			outpost.Start()
 			stopRetries := home.FireTimers(bridge.RetryTimer)
@@ -827,7 +837,26 @@ func TestOutpostConversationHistorySurvivesConversationMovesWhileDisconnected(t 
 				t.Fatalf("offline prompt = %q", prompt)
 			}
 			middleReply := "Offline ready. <!-- attn:state=waiting_input -->"
-			agent.Reply(middleReply)
+			switch scenario {
+			case restartBeforeVerdict:
+				outpost.Stop()
+				agent.Reply(middleReply)
+				outpost.Advance(time.Minute)
+				outpost.Start()
+			case restartAfterVerdict:
+				agent.Reply(middleReply)
+				select {
+				case <-judged:
+				case <-time.After(fakeagent.HangGuard):
+					t.Fatalf("the outpost reached no verdict within %s", fakeagent.HangGuard)
+				}
+				outpost.Stop()
+				agent.ProgramStatus("state=done")
+				outpost.Advance(time.Minute)
+				outpost.Start()
+			default:
+				agent.Reply(middleReply)
+			}
 			lastReply := middleReply
 			if scenario == "two-clears" {
 				agent.Input("/clear")
@@ -839,7 +868,7 @@ func TestOutpostConversationHistorySurvivesConversationMovesWhileDisconnected(t 
 				lastReply = "Last offline ready. <!-- attn:state=waiting_input -->"
 				agent.Reply(lastReply)
 			}
-			if scenario == "outpost-restart" {
+			if scenario == restart {
 				outpost.Stop()
 				outpost.Start()
 			}
@@ -871,13 +900,18 @@ func TestOutpostConversationHistorySurvivesConversationMovesWhileDisconnected(t 
 			if scenario == "resume-closed" {
 				want += 2 * len(firstReply)
 			}
-			if scenario == "outpost-restart" {
-				testworld.AwaitSessionSince(app, mark, string(next.ID), func(s protocol.Session) bool { return s.Usage != nil && s.Usage.TotalTokens == want })
+			counted := func(s protocol.Session) bool { return s.Usage != nil && s.Usage.TotalTokens == want }
+			waiting := func(s protocol.Session) bool {
+				return counted(s) && s.State == protocol.SessionStateWaitingInput && protocol.Deref(s.TurnOwed)
+			}
+			var ready protocol.Session
+			if restarts {
+				ready = testworld.AwaitSessionSince(app, mark, string(next.ID), counted)
 				outpost.Advance(sessionmonitor.TranscriptQuietWindow)
 			}
-			ready := testworld.AwaitSessionSince(app, mark, string(next.ID), func(s protocol.Session) bool {
-				return protocol.Deref(s.TurnOwed) && s.Usage != nil && s.Usage.TotalTokens == want
-			})
+			if !waiting(ready) {
+				ready = testworld.AwaitSessionSince(app, mark, string(next.ID), waiting)
+			}
 			closed := testworld.AwaitSince(app, mark, protocol.EventSessionClosed, func(e protocol.WebSocketEvent) bool {
 				return e.SessionLedgerEntry != nil && string(e.SessionLedgerEntry.ID) == current
 			}).SessionLedgerEntry
@@ -891,7 +925,7 @@ func TestOutpostConversationHistorySurvivesConversationMovesWhileDisconnected(t 
 			if app.Terminal(string(ready.ID)) != string(terminal) || protocol.Deref(ready.Host) != pair.Host {
 				t.Fatalf("offline successor changed placement: %+v", ready)
 			}
-			if scenario != "outpost-restart" {
+			if !restarts {
 				opened, err := time.Parse(time.RFC3339Nano, protocol.Deref(ready.TurnOpenedAt))
 				if err != nil || opened.Before(pendingAt) {
 					t.Fatalf("turn opened %s, want at or after offline conversation move %s: %v", protocol.Deref(ready.TurnOpenedAt), pendingAt, err)

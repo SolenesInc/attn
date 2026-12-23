@@ -27,9 +27,9 @@ func (h codexHarness) UsageSources(root string) transcript.UsageSourceResolver {
 	return transcript.NewCodexUsageSourceResolver(root)
 }
 
-func (codexHarness) LastAssistant(_ context.Context, path string, max int, _ time.Time, _ string) (string, string, error) {
-	content, err := transcript.ExtractLastAssistantMessage(path, max)
-	return content, "", err
+func (codexHarness) LastAssistant(_ context.Context, path string, max int, _ harness.VerdictAsk) (harness.AssistantReply, error) {
+	turn, err := transcript.ExtractLastAssistantTurn(path, max)
+	return harness.AssistantReply{Text: turn.Content, At: turn.Timestamp}, err
 }
 
 const codexFolderTrustChoice = "Trust and continue"

@@ -79,6 +79,7 @@ type Monitor struct {
 	saved                savedView
 	appliedRevision      uint64
 	completions          serverCompletions
+	judged               judgedReplies
 	reacted              View
 	appliedState         uint64
 	registry             *Registry
@@ -373,9 +374,10 @@ func (m *Monitor) initializeLocked(start Start) Launch {
 	m.conversationInput = Conversation{ConversationObservation: launch.Conversation}
 	m.touchedAt = launch.LastSeen
 	for _, pending := range launch.PendingConversations {
-		m.pendingConversations = append(m.pendingConversations, pendingConversation{Conversation: pending})
+		m.pendingConversations = append(m.pendingConversations, pendingConversation{SavedConversation: pending})
 	}
 	m.completions = serverCompletions{observed: launch.ServerCompletion, applied: launch.ServerCompletion}
+	m.judged = judgedRepliesThrough(launch.JudgedThrough, m.registry.host.Clock().Wall())
 	m.pullRequests = launch.PullRequests
 	m.sentFiles = launch.SentFiles
 	m.editedFiles = launch.EditedFiles

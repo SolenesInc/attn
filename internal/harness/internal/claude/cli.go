@@ -368,65 +368,32 @@ func resumeSessionIDFromTranscriptPath(transcriptPath string) string {
 	return strings.TrimSpace(strings.TrimSuffix(base, ".jsonl"))
 }
 
-func extractLastAssistantForClassification(
-	ctx context.Context,
-	transcriptPath string,
-	maxChars int,
-	classificationStart time.Time,
-	lastClassifiedTurnID string,
-) (content string, turnID string, err error) {
-	return extractLastAssistantWithRetry(
-		ctx,
-		transcriptPath,
-		maxChars,
-		classificationStart,
-		lastClassifiedTurnID,
-		claudeTranscriptRetryWindow,
-		claudeTranscriptRetryInterval,
-	)
-}
-
-func extractLastAssistantWithRetry(
-	ctx context.Context,
-	transcriptPath string,
-	maxChars int,
-	classificationStart time.Time,
-	lastClassifiedTurnID string,
-	retryWindow time.Duration,
-	retryInterval time.Duration,
-) (content string, turnID string, err error) {
-	deadline := time.Now().Add(retryWindow)
-	minAssistantTimestamp := classificationStart.Add(-claudeTranscriptFreshnessSkew)
-	lastClassified := strings.TrimSpace(lastClassifiedTurnID)
+func extractLastAssistantWithRetry(ctx context.Context, transcriptPath string, maxChars int, ask harness.VerdictAsk) (harness.AssistantReply, error) {
+	deadline := time.Now().Add(claudeTranscriptRetryWindow)
+	judgedTurn := strings.TrimSpace(ask.JudgedTurn)
 	for {
-		turn, turnErr := transcript.ExtractLastAssistantTurnAfterLastUserSince(
-			transcriptPath,
-			maxChars,
-			minAssistantTimestamp,
-		)
-		if turnErr == nil && strings.TrimSpace(turn.Content) != "" {
+		turn, turnErr := transcript.ExtractLastAssistantTurnAfterLastUser(transcriptPath, maxChars)
+		if turnErr == nil && strings.TrimSpace(turn.Content) != "" && ask.Owes(turn.Timestamp, claudeTranscriptFreshnessSkew) {
 			started := turn.UserTimestamp
 			if started.IsZero() {
 				started = turn.Timestamp
 			}
-			if started.After(classificationStart) {
-				return "", "", harness.ErrNoNewAssistantTurn
+			if started.After(ask.At) {
+				return harness.AssistantReply{}, harness.ErrNoNewAssistantTurn
 			}
 			turnUUID := strings.TrimSpace(turn.UUID)
-			if turnUUID != "" && turnUUID == lastClassified {
-				turnErr = harness.ErrNoNewAssistantTurn
-			} else {
-				return turn.Content, turnUUID, nil
+			if turnUUID == "" || turnUUID != judgedTurn {
+				return harness.AssistantReply{Text: turn.Content, Turn: turnUUID, At: turn.Timestamp}, nil
 			}
 		}
 		if !time.Now().Before(deadline) {
 			if turnErr == nil {
 				turnErr = harness.ErrNoNewAssistantTurn
 			}
-			return "", "", turnErr
+			return harness.AssistantReply{}, turnErr
 		}
 		holdAgain := stepclock.LetGo(ctx)
-		time.Sleep(retryInterval)
+		time.Sleep(claudeTranscriptRetryInterval)
 		holdAgain()
 	}
 }

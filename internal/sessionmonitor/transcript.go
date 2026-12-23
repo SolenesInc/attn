@@ -468,6 +468,7 @@ func (w *transcriptWatcher) run(predecessorDone <-chan struct{}) {
 
 		lastAssistantAt time.Time
 		lastAssistant   string
+		unansweredReply time.Time
 		assistantSeq    int64
 		classifiedSeq   int64
 		skipLoggedSeq   int64
@@ -613,9 +614,13 @@ func (w *transcriptWatcher) run(predecessorDone <-chan struct{}) {
 				}
 
 				for _, event := range record.Events {
+					if event.Kind == transcript.EventKindUser {
+						unansweredReply = time.Time{}
+					}
 					if event.Kind != transcript.EventKindAssistant || strings.TrimSpace(event.Text) == "" {
 						continue
 					}
+					unansweredReply = protocol.Timestamp(event.Timestamp).Time()
 					content := event.Text
 					if w.behavior.DeduplicateAssistantEvents() &&
 						isDuplicateAssistantEvent(lastAssistant, lastAssistantAt, content, clock.Now()) {
@@ -650,13 +655,21 @@ func (w *transcriptWatcher) run(predecessorDone <-chan struct{}) {
 			m.handOverEndedRuns(time.Time{}, true)
 		}
 
+		unjudged := m.unjudgedReplies()
+		owed := unjudged.Include(unansweredReply)
 		quietSince := w.behavior.QuietSince(lastAssistantAt)
+		if owed {
+			quietSince = lastAssistantAt
+		}
 		if assistantSeq > classifiedSeq &&
 			!lastAssistantAt.IsZero() &&
 			!quietSince.IsZero() &&
 			clock.Now().Sub(quietSince) >= TranscriptQuietWindow {
 			current := m.sessionState()
-			if skip, reason := w.behavior.SkipClassification(current, m.lastSeen(), clock.Wall()); skip {
+			if owed && !settledState(current) {
+				continue
+			}
+			if skip, reason := w.behavior.SkipClassification(current, m.lastSeen(), clock.Wall()); skip && !owed {
 				if strings.TrimSpace(reason) == "" {
 					reason = "transcript watcher: skipping classification"
 				}
@@ -679,7 +692,7 @@ func (w *transcriptWatcher) run(predecessorDone <-chan struct{}) {
 			ctx, classified := m.registry.host.Clock().HoldUnder(context.Background())
 			if !m.registry.host.Go("classifySessionState", func() {
 				defer classified()
-				m.ClassifyStop(ctx, path, StopClassification{})
+				m.classifyTranscript(ctx, path, StopClassification{}, unjudged)
 			}) {
 				classified()
 			}

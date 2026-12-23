@@ -13,7 +13,6 @@ func TestExtractLastAssistantMessage(t *testing.T) {
 		name      string
 		content   string
 		afterUser bool
-		minTS     time.Time
 		want      string
 	}{
 		{
@@ -46,14 +45,6 @@ func TestExtractLastAssistantMessage(t *testing.T) {
 `,
 			afterUser: true,
 		},
-		{
-			name: "claude stale assistant by timestamp ignored",
-			content: `{"type":"user","timestamp":"2026-02-11T23:57:15.222Z","message":{"role":"user","content":"hhello!"}}
-{"type":"assistant","timestamp":"2026-02-11T23:57:18.631Z","message":{"role":"assistant","content":[{"type":"text","text":"Hey! How can I help you today?"}]}}
-`,
-			afterUser: true,
-			minTS:     time.Date(2026, 2, 11, 23, 57, 30, 0, time.UTC),
-		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -65,7 +56,7 @@ func TestExtractLastAssistantMessage(t *testing.T) {
 			var err error
 			if tc.afterUser {
 				var turn AssistantTurn
-				turn, err = ExtractLastAssistantTurnAfterLastUserSince(path, 500, tc.minTS)
+				turn, err = ExtractLastAssistantTurnAfterLastUser(path, 500)
 				got = turn.Content
 			} else {
 				got, err = ExtractLastAssistantMessage(path, 500)

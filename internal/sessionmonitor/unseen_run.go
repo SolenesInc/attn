@@ -26,11 +26,12 @@ func (m *Monitor) forgetUnseenRun(run sessionstate.Resolution) {
 	m.mu.Unlock()
 }
 
-func resolverChange(resolution sessionstate.Resolution, completion int64) Change {
+func resolverChange(resolution sessionstate.Resolution, completion int64, judgedThrough time.Time) Change {
 	return Change{
 		State:            string(resolution.State),
 		Cause:            resolverObservation{reason: string(resolution.Reason)},
 		Origin:           Origin{Source: StateSourceResolver, Detail: resolutionDetail(resolution)},
 		ServerCompletion: completion,
+		JudgedThrough:    judgedThrough,
 	}
 }

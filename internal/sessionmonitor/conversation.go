@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
+	"time"
 
 	"github.com/victorarias/attn/internal/crashpoint"
 	"github.com/victorarias/attn/internal/harness"
@@ -13,10 +14,37 @@ import (
 )
 
 type pendingConversation struct {
-	Conversation
+	SavedConversation
 	candidate *Monitor
 	terminal  harness.TerminalID
 	receipt   *ConversationReceipt
+}
+
+type SavedConversation struct {
+	Conversation
+	Progress *ConversationProgress `json:",omitempty"`
+}
+
+type ConversationProgress struct {
+	State              protocol.SessionState
+	Since              time.Time
+	Updated            time.Time
+	Turn               TurnStamps
+	LastModelRequestAt time.Time
+	JudgedThrough      time.Time
+	Verdict            *sessionstate.Observation `json:",omitempty"`
+	HarnessEvent       *sessionstate.Observation `json:",omitempty"`
+}
+
+func (m *Monitor) conversationProgress() ConversationProgress {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.watch.mu.Lock()
+	verdict, harnessEvent := sessionstate.StandingObservations(m.watch.terminal, m.evidence)
+	m.watch.mu.Unlock()
+	return ConversationProgress{State: m.state.State, Since: m.state.Since, Updated: m.state.Updated, Turn: m.turn,
+		LastModelRequestAt: m.lastModelRequestAt, JudgedThrough: m.judged.observed,
+		Verdict: verdict, HarnessEvent: harnessEvent}
 }
 
 type ConversationReceipt struct {
@@ -73,10 +101,10 @@ func (m *Monitor) ProposeConversation(observation ConversationObservation, propo
 	if !inPlace && boundAtStart && !linked {
 		m.FinishAndSettleUsage()
 	}
-	proposed := Conversation{ConversationObservation: observation, Proposal: proposal, Terminal: terminal, Run: run}
+	proposed := SavedConversation{Conversation: Conversation{ConversationObservation: observation, Proposal: proposal, Terminal: terminal, Run: run}}
 	candidate := m
 	if !inPlace {
-		candidate = m.candidate(proposed)
+		candidate = m.candidate(proposed.Conversation, m.registry.host.Clock().Wall())
 	}
 	r.mu.Lock()
 	if !inPlace && !linked && !boundAtStart && m.Session() != "" {
@@ -96,6 +124,8 @@ func (m *Monitor) ProposeConversation(observation ConversationObservation, propo
 	}
 	if candidate != m {
 		candidate.TakeUserSubmit(m)
+		progress := candidate.conversationProgress()
+		proposed.Progress = &progress
 	}
 	owner := r.owners[inputTerminal]
 	if owner == nil {
@@ -109,7 +139,7 @@ func (m *Monitor) ProposeConversation(observation ConversationObservation, propo
 		}
 	}
 	receipt := &ConversationReceipt{done: make(chan struct{}), moves: moves, recorded: recorded}
-	owner.pendingConversations = append(owner.pendingConversations, pendingConversation{Conversation: proposed, candidate: candidate, terminal: inputTerminal, receipt: receipt})
+	owner.pendingConversations = append(owner.pendingConversations, pendingConversation{SavedConversation: proposed, candidate: candidate, terminal: inputTerminal, receipt: receipt})
 	owner.pendingDirty = true
 	view := owner.viewLocked()
 	owner.mu.Unlock()
@@ -165,7 +195,7 @@ func (r *Registry) currentInTerminalLocked(terminal harness.TerminalID, fallback
 	return fallback
 }
 
-func (m *Monitor) candidate(proposed Conversation) *Monitor {
+func (m *Monitor) candidate(proposed Conversation, judgedThrough time.Time) *Monitor {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	w := m.watch
@@ -176,7 +206,8 @@ func (m *Monitor) candidate(proposed Conversation) *Monitor {
 	candidate := &Monitor{registry: m.registry, watch: w, epoch: rand.Text(), commitGate: make(chan struct{}, 1), conversation: proposed.NativeID,
 		conversationInput: proposed, agent: m.agent, profile: m.profile, lifetime: m.lifetime, startedAt: now, directory: m.directory, branch: m.branch,
 		policy: m.policy, initialized: true, runRecord: m.runRecord,
-		state: StateView{State: protocol.SessionStateIdle, Since: now, Updated: now}}
+		state:  StateView{State: protocol.SessionStateIdle, Since: now, Updated: now},
+		judged: judgedRepliesThrough(judgedThrough, now)}
 	if proposed.Terminal != "" && proposed.NativeID != m.conversationInput.NativeID {
 		candidate.policy.TitlesAllowed = true
 	}
@@ -195,12 +226,40 @@ func (m *Monitor) pendingHeadLocked() Conversation {
 	return m.pendingConversations[0].Conversation
 }
 
-func (m *Monitor) pendingChainLocked() []Conversation {
-	var chain []Conversation
-	for _, pending := range m.pendingConversations {
-		chain = append(chain, pending.Conversation)
+func savedConversations(pending []pendingConversation) []SavedConversation {
+	var saved []SavedConversation
+	for _, conversation := range pending {
+		saved = append(saved, conversation.SavedConversation)
 	}
-	return chain
+	return saved
+}
+
+func (m *Monitor) saveProgress() {
+	r := m.registry
+	if r.saver == nil {
+		return
+	}
+	progress := m.conversationProgress()
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for owner := range r.monitors {
+		if owner == m {
+			continue
+		}
+		owner.mu.Lock()
+		moved := false
+		for i := range owner.pendingConversations {
+			pending := &owner.pendingConversations[i]
+			if pending.candidate == m && (pending.Progress == nil || *pending.Progress != progress) {
+				pending.Progress, moved = &progress, true
+			}
+		}
+		if moved {
+			owner.pendingDirty = true
+			owner.savePendingLocked()
+		}
+		owner.mu.Unlock()
+	}
 }
 
 func (m *Monitor) PendingConversation() (Conversation, bool) {
@@ -234,6 +293,21 @@ func (m *Monitor) Candidate(conversation string) *Monitor {
 	return m.pendingConversations[0].candidate
 }
 
+func (m *Monitor) rebuiltCandidate(saved SavedConversation) *Monitor {
+	progress := saved.Progress
+	if progress == nil {
+		return m.candidate(saved.Conversation, time.Time{})
+	}
+	candidate := m.candidate(saved.Conversation, progress.JudgedThrough)
+	candidate.state = StateView{State: progress.State, Since: progress.Since, Updated: progress.Updated}
+	candidate.turn = progress.Turn
+	candidate.lastModelRequestAt = progress.LastModelRequestAt
+	candidate.evidence.LastClassifier = progress.Verdict
+	candidate.evidence.LastHarnessEvent = progress.HarnessEvent
+	candidate.resolveSoonLocked()
+	return candidate
+}
+
 func (m *Monitor) RebuildCandidates() {
 	if m == nil {
 		return
@@ -259,7 +333,7 @@ func (m *Monitor) RebuildCandidates() {
 		m.mu.Unlock()
 		candidate := m
 		if !same {
-			candidate = m.candidate(proposed)
+			candidate = m.rebuiltCandidate(pending.SavedConversation)
 		}
 		if linked {
 			if existing := r.conversationLocked(profile, proposed.NativeID); existing != nil {
@@ -338,16 +412,9 @@ func (m *Monitor) SettleConversation(nativeID string, bound *Monitor, reason str
 		target = remaining
 	}
 	target = append(target, tail...)
-	conversations := func(entries []pendingConversation) []Conversation {
-		var result []Conversation
-		for _, entry := range entries {
-			result = append(result, entry.Conversation)
-		}
-		return result
-	}
 	var err error
 	if r.saver != nil {
-		err = r.saver.MovePending(m.pendingSession, bound.session, conversations(remaining), conversations(target))
+		err = r.saver.MovePending(m.pendingSession, bound.session, savedConversations(remaining), savedConversations(target))
 	}
 	if err != nil {
 		m.logf("monitor pending handoff: %v", err)
@@ -497,7 +564,7 @@ func (m *Monitor) AdoptDropped(candidate *Monitor) {
 		return
 	}
 	candidate.mu.Lock()
-	state, evidence, turn, lastModelRequestAt := candidate.state, candidate.evidence, candidate.turn, candidate.lastModelRequestAt
+	state, evidence, turn, lastModelRequestAt, judged := candidate.state, candidate.evidence, candidate.turn, candidate.lastModelRequestAt, candidate.judged
 	candidate.mu.Unlock()
 	m.mu.Lock()
 	if len(m.pendingConversations) == 0 {
@@ -505,7 +572,7 @@ func (m *Monitor) AdoptDropped(candidate *Monitor) {
 		return
 	}
 	conversation := m.pendingConversations[0].Conversation
-	m.conversation, m.state, m.evidence = conversation.NativeID, state, evidence
+	m.conversation, m.state, m.evidence, m.judged = conversation.NativeID, state, evidence, judged
 	m.unseenRun = sessionstate.Resolution{}
 	m.conversationInput, m.turn, m.lastModelRequestAt = conversation, turn, lastModelRequestAt
 	m.input.observePhaseLocked(state.State)
@@ -530,7 +597,7 @@ func (m *Monitor) savePendingLocked() bool {
 	if m.registry.saver == nil || !m.pendingDirty && m.pendingSession == m.session {
 		return true
 	}
-	if err := m.registry.saver.MovePending(m.pendingSession, m.session, nil, m.pendingChainLocked()); err != nil {
+	if err := m.registry.saver.MovePending(m.pendingSession, m.session, nil, savedConversations(m.pendingConversations)); err != nil {
 		m.logf("monitor save pending: %v", err)
 		m.retrySaveLocked()
 		return false

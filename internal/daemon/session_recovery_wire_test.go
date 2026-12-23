@@ -6,14 +6,152 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/sessionmonitor"
 	"github.com/victorarias/attn/internal/testworld"
 )
+
+func TestARestartAsksForAVerdictOnlyOnAReplyThatHadNone(t *testing.T) {
+	const reply = "Should I ship it?"
+	judging := func(run *fakeagent.Run, nextAsk func() *fakeagent.HeadlessTask, _ func()) {
+		run.Reply(reply)
+		nextAsk()
+	}
+	judged := func(run *fakeagent.Run, nextAsk func() *fakeagent.HeadlessTask, waiting func()) {
+		run.Reply(reply)
+		nextAsk().Answer(`{"verdict":"WAITING"}`)
+		waiting()
+	}
+	for _, tc := range []struct {
+		name         string
+		harness      fakeagent.Harness
+		beforeStop   func(run *fakeagent.Run, nextAsk func() *fakeagent.HeadlessTask, waiting func())
+		whileStopped func(run *fakeagent.Run)
+		down         time.Duration
+		afterStart   func(w *world, run *fakeagent.Run)
+		asks         int32
+	}{
+		{
+			name:       "its verdict still being reached",
+			harness:    fakeagent.Claude,
+			beforeStop: judging,
+			down:       time.Hour,
+			asks:       1,
+		},
+		{
+			name:       "Codex, its verdict still being reached",
+			harness:    fakeagent.Codex,
+			beforeStop: judging,
+			down:       time.Minute,
+			asks:       1,
+		},
+		{
+			name:         "written while the daemon was down",
+			harness:      fakeagent.Claude,
+			whileStopped: func(run *fakeagent.Run) { run.Reply(reply) },
+			down:         time.Hour,
+			asks:         1,
+		},
+		{
+			name:         "written while the daemon was down, its turn ending minutes after the restart",
+			harness:      fakeagent.Claude,
+			whileStopped: func(run *fakeagent.Run) { run.Stream(reply) },
+			down:         time.Hour,
+			afterStart: func(w *world, run *fakeagent.Run) {
+				w.advance(3 * time.Minute)
+				w.advance(sessionmonitor.TranscriptQuietWindow)
+				run.ProgramStatus("state=idle")
+			},
+			asks: 1,
+		},
+		{
+			name:       "its verdict reached, a long restart",
+			harness:    fakeagent.Claude,
+			beforeStop: judged,
+			down:       time.Hour,
+		},
+		{
+			name:       "its verdict reached, a quick restart",
+			harness:    fakeagent.Claude,
+			beforeStop: judged,
+		},
+		{
+			name:       "Codex, its verdict reached",
+			harness:    fakeagent.Codex,
+			beforeStop: judged,
+			down:       time.Minute,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := newTitlingWorld(t, tc.harness)
+			judgeWith := func(judge func(*fakeagent.HeadlessTask)) {
+				w.AnswerHeadlessTasks(func(task *fakeagent.HeadlessTask) {
+					if strings.Contains(task.Prompt, "Classify how this assistant message ends") {
+						judge(task)
+						return
+					}
+					task.Answer("Shipping")
+				})
+			}
+			asked := make(chan *fakeagent.HeadlessTask, 8)
+			judgeWith(func(task *fakeagent.HeadlessTask) { asked <- task })
+			nextAsk := func() *fakeagent.HeadlessTask {
+				select {
+				case task := <-asked:
+					return task
+				case <-time.After(fakeagent.HangGuard):
+					t.Fatalf("the daemon asked for no verdict within %s", fakeagent.HangGuard)
+					return nil
+				}
+			}
+			app := w.App()
+			session := w.Spawn(app, tc.harness, w.Path("shop"))
+			run := w.Launched(session)
+			app.TypeLine(session, "add a discount field")
+			run.Prompted()
+			testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
+			waiting := func() {
+				testworld.AwaitSession(app, session, func(s protocol.Session) bool {
+					return s.State == protocol.SessionStateWaitingInput && protocol.Deref(s.TurnOwed)
+				})
+			}
+			if tc.beforeStop != nil {
+				tc.beforeStop(run, nextAsk, waiting)
+			}
+			w.stopMidWork()
+			var asks atomic.Int32
+			judgeWith(func(task *fakeagent.HeadlessTask) {
+				asks.Add(1)
+				task.Answer(`{"verdict":"WAITING"}`)
+			})
+			if tc.whileStopped != nil {
+				tc.whileStopped(run)
+			}
+			w.elapse(tc.down)
+			w.start()
+			app = w.App()
+			if tc.afterStart != nil {
+				tc.afterStart(w, run)
+				testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+			}
+
+			w.awaitArmed(sessionmonitor.TranscriptPoll)
+			w.readTranscripts()
+			w.awaitArmed(sessionmonitor.TranscriptPoll)
+			w.advance(sessionmonitor.TranscriptQuietWindow)
+			if got := asks.Load(); got != tc.asks {
+				t.Fatalf("the restarted daemon asked for %d verdicts, want %d", got, tc.asks)
+			}
+			waiting()
+		})
+	}
+}
 
 func TestRecoveryKeepsEveryConversationThatCanResumeWithItsPaneAndReapsTheRest(t *testing.T) {
 	terminalsEndWithDaemon(t)

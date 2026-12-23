@@ -540,13 +540,7 @@ func (l *lane) claimNextLocked() bool {
 }
 
 func PromptReady(state protocol.SessionState, reason string) bool {
-	switch state {
-	case protocol.SessionStateIdle, protocol.SessionStateWaitingInput, protocol.SessionStateUnknown:
-		return true
-	case protocol.SessionStateWorking:
-		return reason == string(sessionstate.ReasonBackgroundParked)
-	}
-	return false
+	return settledState(state) || state == protocol.SessionStateWorking && reason == string(sessionstate.ReasonBackgroundParked)
 }
 
 func TargetWorking(err error) bool {
