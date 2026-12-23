@@ -20,6 +20,7 @@ import (
 const (
 	fileChannel       = "file"
 	fileTicketChannel = "file-ticket"
+	forgetFilesCall   = "file-forget"
 	fileTicketPath    = "/file/"
 	filePolicy        = "default-src 'none'; sandbox"
 )
@@ -178,6 +179,12 @@ func (d *Daemon) serveFileTicketChannel(ctx context.Context, conn *bridge.Conn, 
 
 type fileRequest struct {
 	Read *fileRead `json:"read,omitempty"`
+	Put  *filePut  `json:"put,omitempty"`
+}
+
+type filePut struct {
+	Key  files.Key  `json:"key"`
+	Info files.Info `json:"info"`
 }
 
 type fileRead struct {
@@ -191,6 +198,8 @@ type fileAnswer struct {
 	Info    files.Info `json:"info"`
 	Error   string     `json:"error,omitempty"`
 	Changed bool       `json:"changed,omitempty"`
+	Send    bool       `json:"send,omitempty"`
+	Path    string     `json:"path,omitempty"`
 }
 
 type outpostFile struct {
@@ -214,39 +223,65 @@ func (f outpostFile) Read(ctx context.Context, from, length int64) (io.ReadClose
 	return stream, err
 }
 
-func (d *Daemon) readOnOutpost(ctx context.Context, host string, read fileRead) (files.Info, io.ReadCloser, error) {
+type fileExchange struct {
+	*bridge.BulkStream
+	reader  *bufio.Reader
+	outpost string
+}
+
+func (d *Daemon) exchangeFile(ctx context.Context, host string, request fileRequest) (*fileExchange, fileAnswer, error) {
 	conn, name, err := d.outpostConn(host)
 	if err != nil {
-		return files.Info{}, nil, err
+		return nil, fileAnswer{}, err
 	}
-	payload, err := json.Marshal(fileRequest{Read: &read})
+	payload, err := json.Marshal(request)
 	if err != nil {
-		return files.Info{}, nil, err
+		return nil, fileAnswer{}, err
 	}
 	channel, requests, err := conn.Open(ctx, fileChannel, payload)
 	if err != nil {
-		return files.Info{}, nil, fmt.Errorf("%s: %w", name, err)
+		return nil, fileAnswer{}, fmt.Errorf("%s: %w", name, err)
 	}
 	stream := conn.Bulk(ctx, channel, requests)
-	reader := bufio.NewReader(stream)
-	line, err := reader.ReadBytes('\n')
-	var answer fileAnswer
-	if err == nil {
-		err = json.Unmarshal(line, &answer)
-	}
-	switch {
-	case err != nil:
+	exchange := &fileExchange{BulkStream: stream, reader: bufio.NewReader(stream), outpost: name}
+	answer, err := exchange.next()
+	if err != nil {
 		err = fmt.Errorf("%s: read the file's answer: %w", name, err)
-	case answer.Changed:
-		err = files.ErrChanged
-	case answer.Error != "":
-		err = fmt.Errorf("%s: %s", name, answer.Error)
+	} else {
+		err = exchange.refusal(answer)
 	}
 	if err != nil {
 		_ = stream.Close()
+		return nil, fileAnswer{}, err
+	}
+	return exchange, answer, nil
+}
+
+func (e *fileExchange) next() (fileAnswer, error) {
+	var answer fileAnswer
+	line, err := e.reader.ReadBytes('\n')
+	if err != nil {
+		return answer, err
+	}
+	return answer, json.Unmarshal(line, &answer)
+}
+
+func (e *fileExchange) refusal(answer fileAnswer) error {
+	switch {
+	case answer.Changed:
+		return files.ErrChanged
+	case answer.Error != "":
+		return fmt.Errorf("%s: %s", e.outpost, answer.Error)
+	}
+	return nil
+}
+
+func (d *Daemon) readOnOutpost(ctx context.Context, host string, read fileRead) (files.Info, io.ReadCloser, error) {
+	exchange, answer, err := d.exchangeFile(ctx, host, fileRequest{Read: &read})
+	if err != nil {
 		return files.Info{}, nil, err
 	}
-	return answer.Info, &wholeStream{Reader: reader, Closer: stream, left: read.Length}, nil
+	return answer.Info, &wholeStream{Reader: exchange.reader, Closer: exchange, left: read.Length}, nil
 }
 
 type wholeStream struct {
@@ -256,13 +291,13 @@ type wholeStream struct {
 }
 
 func (s *wholeStream) Read(p []byte) (int, error) {
+	if s.left == 0 {
+		return 0, io.EOF
+	}
 	n, err := s.Reader.Read(p[:min(int64(len(p)), s.left)])
 	s.left -= int64(n)
-	if s.left == 0 {
-		return n, io.EOF
-	}
-	if err == io.EOF {
-		err = io.ErrUnexpectedEOF
+	if err == io.EOF && s.left > 0 {
+		err = files.ErrCutShort
 	}
 	return n, err
 }
@@ -275,8 +310,8 @@ func (d *Daemon) fileBridgeHandler(conn *bridge.Conn, incoming bridge.NewChannel
 
 func (d *Daemon) serveFileChannel(ctx context.Context, conn *bridge.Conn, incoming bridge.NewChannel) {
 	var request fileRequest
-	if json.Unmarshal(incoming.ExtraData(), &request) != nil || request.Read == nil {
-		_ = incoming.Reject(bridge.Prohibited, "the file channel reads a file")
+	if json.Unmarshal(incoming.ExtraData(), &request) != nil || (request.Read == nil) == (request.Put == nil) {
+		_ = incoming.Reject(bridge.Prohibited, "the file channel reads a file or takes one")
 		return
 	}
 	channel, requests, err := incoming.Accept()
@@ -285,7 +320,20 @@ func (d *Daemon) serveFileChannel(ctx context.Context, conn *bridge.Conn, incomi
 	}
 	stream := conn.Bulk(ctx, channel, requests)
 	defer stream.Close()
-	info, content, err := readPathHere(ctx, *request.Read)
+	if request.Put != nil {
+		err = d.takeFile(ctx, stream, *request.Put)
+	} else {
+		err = sendFile(ctx, stream, *request.Read)
+	}
+	if err != nil {
+		return
+	}
+	_ = stream.CloseWrite()
+	_, _ = io.Copy(io.Discard, stream)
+}
+
+func sendFile(ctx context.Context, stream io.Writer, read fileRead) error {
+	info, content, err := readPathHere(ctx, read)
 	answer := fileAnswer{Info: info, Changed: errors.Is(err, files.ErrChanged)}
 	if err != nil {
 		answer.Error = err.Error()
@@ -293,16 +341,11 @@ func (d *Daemon) serveFileChannel(ctx context.Context, conn *bridge.Conn, incomi
 	if content != nil {
 		defer content.Close()
 	}
-	if json.NewEncoder(stream).Encode(answer) != nil {
-		return
+	if err := json.NewEncoder(stream).Encode(answer); err != nil || content == nil {
+		return err
 	}
-	if content != nil {
-		if _, err := io.Copy(stream, content); err != nil {
-			return
-		}
-	}
-	_ = stream.CloseWrite()
-	_, _ = io.Copy(io.Discard, stream)
+	_, err = io.Copy(stream, content)
+	return err
 }
 
 func readPathHere(ctx context.Context, read fileRead) (files.Info, io.ReadCloser, error) {

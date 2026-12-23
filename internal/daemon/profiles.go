@@ -540,6 +540,7 @@ func (d *Daemon) handleProfileDelete(client *wsClient, msg *protocol.ProfileDele
 				}
 			}
 		})
+		d.forgetFilesOfDeletedProfiles()
 		if link := d.cloudLink(); link != nil {
 			link.ProfileRemoved(deleted.ID)
 		}

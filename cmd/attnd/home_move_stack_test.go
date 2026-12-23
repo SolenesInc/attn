@@ -272,6 +272,12 @@ func TestHomeMoveKeepsTerminalsAndClosedSessionsAndMovesBack(t *testing.T) {
 		t.Fatal("the closed session has no usage before any move")
 	}
 
+	recording := filepath.Join(t.TempDir(), "recording.webm")
+	writeImage(t, recording, overOneMessage)
+	opener := home.TrustedApp()
+	broughtHome := broughtTo(t, opener, testworld.PathOn(m.Host, recording), nil)
+	broughtOut := broughtTo(t, opener, testworld.PathOn("", recording), &m.Host)
+
 	awaitMachineNotebook(t, m.App, m.Host, protocol.OutpostNotebookStateInSync)
 	moving := home.Attn("home", "move", "outpost", "--via", "oldhome", "--json")
 	var move protocol.HomeMove
@@ -288,6 +294,8 @@ func TestHomeMoveKeepsTerminalsAndClosedSessionsAndMovesBack(t *testing.T) {
 	if !role(t, outpost).IsHome() || role(t, home).IsHome() {
 		t.Fatalf("roles after the move: home %+v, outpost %+v", role(t, home), role(t, outpost))
 	}
+	requireGone(t, "a file brought to the old home", broughtHome)
+	requireGone(t, "a file brought to the new home", broughtOut)
 	forgetEnabled(t, outpost)
 	outpost.Stop()
 	outpost.Start()

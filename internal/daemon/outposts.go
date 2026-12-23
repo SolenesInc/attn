@@ -664,6 +664,7 @@ func (d *Daemon) bridgeOutpost(ctx context.Context, id string, run *outpostDial,
 		})
 	})
 	session.Start("notebookVerdicts:"+id, func(ctx context.Context) { d.pushNotebookVerdicts(ctx, run, conn) })
+	d.forgetFilesOn(id, session)
 	if !session.Start("outpostCopy:"+id, func(ctx context.Context) {
 		defer func() {
 			session.Cancel()

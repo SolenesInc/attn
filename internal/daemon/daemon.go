@@ -261,6 +261,7 @@ type Daemon struct {
 
 	tileDocuments  tileDocumentWatch
 	fileTickets    files.Tickets
+	fileCache      *files.Cache
 	codeNav        *codenav.Manager
 	codeNavOutside codeNavOutside
 	codeNavSetups  codeNavSetups
@@ -625,6 +626,7 @@ func (d *Daemon) Start() error {
 			d.logf("attachment recovery incomplete: %v", err)
 		}
 	}
+	d.startFileCache()
 	d.reapStrandedPluginRuntimes()
 	d.reapModulePrograms()
 	d.recoverInterruptedPluginSwaps()

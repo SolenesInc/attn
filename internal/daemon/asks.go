@@ -381,6 +381,7 @@ func (d *Daemon) registerAskCommands(commands *commandRegistry) {
 	onApp(commands, protocol.CmdAskGet, besideClient, servedInRecovery, d.handleAskGet).quiet()
 	onApp(commands, protocol.CmdAskDraftSave, holdsClient, servedInRecovery, d.handleAskDraftSave).quiet()
 	onApp(commands, protocol.CmdFileOpen, besideClient, servedInRecovery, d.handleFileOpen).quiet()
+	onAppCall(commands, protocol.CmdFileBring, besideClient, servedInRecovery, d.handleFileBring).quiet()
 	onApp(commands, protocol.CmdAskSeedMentions, besideClient, servedInRecovery, d.handleAskSeedMentions).quiet()
 }
 

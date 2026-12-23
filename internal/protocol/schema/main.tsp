@@ -7156,6 +7156,35 @@ model FileOpenResultMessage {
   file?: OpenedFile;
 }
 
+// Put a file on a machine, so that a program there can open it by its path. An
+// absent host is the app's own machine. A file already there stays where it is;
+// any other goes to that machine's file cache, read-only and under its own name,
+// and older files leave the cache for it. file_bring_progress events come before
+// the result while the file is copied. It ends when the app disconnects or
+// changes profile.
+model FileBringMessage {
+  cmd: "file_bring";
+  request_id: string;
+  address: FileAddress;
+  host?: string;
+}
+
+// How much of the file has gone to the machine, out of total.
+model FileBringProgressMessage {
+  event: "file_bring_progress";
+  request_id: string;
+  bytes: safeint;
+  total: safeint;
+}
+
+model FileBringResultMessage {
+  event: "file_bring_result";
+  request_id: string;
+  success: boolean;
+  error?: string;
+  path?: string;                 // the file's path on the machine it was brought to
+}
+
 model AskSeedMention {
   text: string;
   seed_id: string;
@@ -12833,6 +12862,8 @@ alias DaemonEvent =
   | AskDraftSaveResultMessage
   | ArtifactCommentResultMessage
   | FileOpenResultMessage
+  | FileBringProgressMessage
+  | FileBringResultMessage
   | AskSeedMentionsResultMessage
   | AsksUpdatedMessage
   | SetVentDismissedResultMessage

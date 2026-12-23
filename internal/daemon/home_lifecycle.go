@@ -468,6 +468,9 @@ func (h *Home) ApplyEnrollment(d *Daemon, opts homeReconcile) {
 		d.stopEmptyDesktopRemoval()
 		h.resetTransient()
 	}
+	if err := d.fileCache.BelongTo(d.enrollmentStatus().CopiedFrom()); err != nil {
+		d.logf("file cache: clearing the files of another home: %v", err)
+	}
 	if wasHome != isHome {
 		opts.reconfigureOutposts = true
 	}

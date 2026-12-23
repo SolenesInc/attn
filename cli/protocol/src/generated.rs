@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "6738481463e5";
+pub const PROTOCOL_VERSION: &str = "6ab9c16844a7";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -9359,6 +9359,86 @@ pub struct FileAddress {
     pub path: Option<PathAddress>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seed_file: Option<SeedFileAddress>,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FileBringMessage {
+    pub address: FileAddress,
+    pub cmd: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host: Option<String>,
+    pub request_id: String,
+}
+
+impl Default for FileBringMessage {
+    fn default() -> Self {
+        Self {
+            address: Default::default(),
+            cmd: "file_bring".to_string(),
+            host: Default::default(),
+            request_id: Default::default(),
+        }
+    }
+}
+
+impl FileBringMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FileBringProgressMessage {
+    pub bytes: i64,
+    pub event: String,
+    pub request_id: String,
+    pub total: i64,
+}
+
+impl Default for FileBringProgressMessage {
+    fn default() -> Self {
+        Self {
+            bytes: Default::default(),
+            event: "file_bring_progress".to_string(),
+            request_id: Default::default(),
+            total: Default::default(),
+        }
+    }
+}
+
+impl FileBringProgressMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FileBringResultMessage {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    pub event: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    pub request_id: String,
+    pub success: bool,
+}
+
+impl Default for FileBringResultMessage {
+    fn default() -> Self {
+        Self {
+            error: Default::default(),
+            event: "file_bring_result".to_string(),
+            path: Default::default(),
+            request_id: Default::default(),
+            success: Default::default(),
+        }
+    }
+}
+
+impl FileBringResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FileOpenMessage {

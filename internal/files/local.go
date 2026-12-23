@@ -33,7 +33,11 @@ func OpenPath(path, dataFolder string) (File, error) {
 	if inside {
 		return nil, fmt.Errorf("%s is in attn's own data folder, and attn opens no path there", path)
 	}
-	return openHere(resolved, filepath.Base(path))
+	link, err := os.Lstat(path)
+	if err != nil {
+		return nil, err
+	}
+	return openHere(resolved, filepath.Base(path), link.Mode()&os.ModeSymlink != 0)
 }
 
 func isInside(folder, parent string) (bool, error) {
@@ -57,13 +61,13 @@ func isInside(folder, parent string) (bool, error) {
 	}
 }
 
-func openHere(path, name string) (File, error) {
+func openHere(path, name string, linked bool) (File, error) {
 	opened, stat, err := openRegular(path)
 	if err != nil {
 		return nil, err
 	}
 	defer opened.Close()
-	return &local{path: path, info: Info{Name: name, MediaType: filetypes.MediaType(name), Bytes: stat.Size(), Version: versionOf(stat)}}, nil
+	return &local{path: path, info: Info{Name: name, MediaType: filetypes.MediaType(name), Bytes: stat.Size(), Version: versionOf(stat), Linked: linked}}, nil
 }
 
 func openRegular(path string) (*os.File, os.FileInfo, error) {

@@ -1,6 +1,7 @@
 package testworld
 
 import (
+	"encoding/json"
 	"io"
 	"net/http"
 
@@ -27,6 +28,38 @@ func OpenFile(p *Peer, address protocol.FileAddress) protocol.FileOpenResultMess
 	id := uuid.NewString()
 	return Request(p, protocol.FileOpenMessage{Cmd: protocol.CmdFileOpen, RequestID: id, Address: address},
 		protocol.EventFileOpenResult, func(r protocol.FileOpenResultMessage) bool { return r.RequestID == id })
+}
+
+// Brought is the answer to one file_bring, with the progress events that came before it.
+type Brought struct {
+	protocol.FileBringResultMessage
+	Progress []protocol.FileBringProgressMessage
+}
+
+// StartBringing asks for a file on a machine, where a nil host is p's own, and returns the request's id.
+func StartBringing(p *Peer, address protocol.FileAddress, host *string) string {
+	id := uuid.NewString()
+	p.Send(protocol.FileBringMessage{Cmd: protocol.CmdFileBring, RequestID: id, Address: address, Host: host})
+	return id
+}
+
+// AwaitBrought waits for the answer to the file_bring that id names.
+func AwaitBrought(p *Peer, id string) Brought {
+	p.T.Helper()
+	brought := Brought{FileBringResultMessage: Await(p, protocol.EventFileBringResult, func(r protocol.FileBringResultMessage) bool { return r.RequestID == id })}
+	for _, raw := range p.Log() {
+		var progress protocol.FileBringProgressMessage
+		if json.Unmarshal(raw, &progress) == nil && progress.Event == protocol.EventFileBringProgress && progress.RequestID == id {
+			brought.Progress = append(brought.Progress, progress)
+		}
+	}
+	return brought
+}
+
+// BringFile brings a file to a machine, where a nil host is p's own.
+func BringFile(p *Peer, address protocol.FileAddress, host *string) Brought {
+	p.T.Helper()
+	return AwaitBrought(p, StartBringing(p, address, host))
 }
 
 // RequestTicket asks this machine's daemon for the file a ticket names, as the app on this

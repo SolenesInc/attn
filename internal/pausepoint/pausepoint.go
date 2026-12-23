@@ -148,6 +148,8 @@ const (
 	CopyBatchStaged                = "copy-batch-staged"
 	CopyBatchApplied               = "copy-batch-applied"
 	OutboxSessionRead              = "outbox-session-read"
+	FileStaged                     = "file-staged"
+	FilesForgotten                 = "files-forgotten"
 	OutboxSessionApplied           = "outbox-session-applied"
 	OutboxApprovalRulesApplied     = "outbox-approval-rules-applied"
 	SessionLinkSetting             = "session-link-setting"

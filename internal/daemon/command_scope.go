@@ -893,6 +893,7 @@ func buildWSCommandScopes() map[string]commandScopeRule {
 		protocol.CmdDocCopyToNotebook: profileHandlerScoped(),
 		protocol.CmdDocExportMarkdown: profileHandlerScoped(),
 		protocol.CmdFileOpen:          profileHandlerScoped(),
+		protocol.CmdFileBring:         profileHandlerScoped(),
 		protocol.CmdTileDocumentRead:  profileHandlerScoped(),
 		protocol.CmdTileDocumentWrite: profileHandlerScoped(),
 		protocol.CmdReviewFile:        profileHandlerScoped(),
@@ -2065,6 +2066,8 @@ func (d *Daemon) sendWSProfileRefusal(client *wsClient, cmd string, msg any, err
 		d.sendToClient(client, protocol.AskDraftSaveResultMessage{Event: protocol.EventAskDraftSaveResult, RequestID: m.RequestID, AskID: m.AskID, Error: protocol.Ptr(reason)})
 	case *protocol.FileOpenMessage:
 		d.sendToClient(client, protocol.FileOpenResultMessage{Event: protocol.EventFileOpenResult, RequestID: m.RequestID, Error: protocol.Ptr(reason)})
+	case *protocol.FileBringMessage:
+		d.sendToClient(client, protocol.FileBringResultMessage{Event: protocol.EventFileBringResult, RequestID: m.RequestID, Error: protocol.Ptr(reason)})
 	case *protocol.AskSeedMentionsMessage:
 		d.sendToClient(client, protocol.AskSeedMentionsResultMessage{Event: protocol.EventAskSeedMentionsResult, RequestID: m.RequestID, Mentions: []protocol.AskSeedMention{}, Error: protocol.Ptr(reason)})
 	case *protocol.ArtifactCommentMessage:

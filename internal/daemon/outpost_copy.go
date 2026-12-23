@@ -107,6 +107,7 @@ func (d *Daemon) outpostCopyHandlers() bridge.Handlers {
 			})
 		},
 		fileChannel:         d.fileBridgeHandler,
+		forgetFilesCall:     d.forgetFilesBridgeHandler,
 		bridgeCall:          d.callBridgeHandler(order, nil),
 		bridge.InputChannel: d.inputBridgeHandler(order),
 		bridgeCallRecovery: func(conn *bridge.Conn, incoming bridge.NewChannel) {

@@ -71,6 +71,7 @@ var messageDecoders = map[string]func([]byte) (any, error){
 	CmdModuleFolderWrite:          decodeInto[ModuleFolderWriteMessage],
 	CmdTileResult:                 decodeInto[TileResultMessage],
 	CmdFileOpen:                   decodeInto[FileOpenMessage],
+	CmdFileBring:                  decodeInto[FileBringMessage],
 	CmdAskSeedMentions:            decodeInto[AskSeedMentionsMessage],
 	CmdSetVentDismissed:           decodeInto[SetVentDismissedMessage],
 	CmdSetVentSend:                decodeInto[SetVentSendMessage],
