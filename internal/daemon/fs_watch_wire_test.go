@@ -268,48 +268,72 @@ func newFsWorldWithAFolderBesideIt(t *testing.T) (*world, string) {
 	return w, folder
 }
 
-func TestAnEditorWatchingAnotherProfilesNotebookKeepsHearingItAfterThatProfileMovesAway(t *testing.T) {
+func TestAFolderAnEditorWatchesGoesQuietWhileItIsAnotherProfilesNotebook(t *testing.T) {
 	w, folder := newFsWorldWithAFolderBesideIt(t)
 	setup := w.App()
 	owner, browsing := createProfile(setup, "Owner"), createProfile(setup, "Browsing")
 	ownerApp, browsingApp := w.AppOn(owner.ID), pickerAppOn(w, browsing.ID)
+	fsMustWatch(t, browsingApp, folder)
+	for _, name := range []string{"one.txt", "let-go.txt"} {
+		if watched := fsAskWatchFile(browsingApp, folder, name); !watched.Success {
+			t.Fatalf("watching %s: %s", name, protocol.Deref(watched.Error))
+		}
+	}
+	fsWriteFile(t, filepath.Join(folder, "before.txt"), []byte("x"))
+	fsAwaitChanged(browsingApp, func(m protocol.FsChangedMessage) bool {
+		return m.Root == folder && m.Origin == "external" && slices.Contains(m.Paths, "before.txt")
+	})
+
 	if saved := notebookSetting(ownerApp, "notebook.root", folder); !protocol.Deref(saved.Success) {
 		t.Fatalf("setting Owner's Notebook folder: %s", protocol.Deref(saved.Error))
 	}
 	notebookEffectiveRoot(ownerApp, folder)
-	fsMustWatch(t, browsingApp, folder)
-	fsWriteFile(t, filepath.Join(folder, "while-owned.txt"), []byte("x"))
-	fsAwaitChanged(browsingApp, func(m protocol.FsChangedMessage) bool {
-		return m.Root == folder && m.Origin == "external" && slices.Contains(m.Paths, "while-owned.txt")
+	taken := len(browsingApp.Log())
+	if saved := fsAskWrite(ownerApp, "", "saved.txt", "saved in attn", ""); !saved.Success {
+		t.Fatalf("Owner saving in its Notebook: %s", protocol.Deref(saved.Error))
+	}
+	fsWriteFile(t, filepath.Join(folder, "one.txt"), []byte("x"))
+	fsAwaitChanged(ownerApp, func(m protocol.FsChangedMessage) bool {
+		return m.Root == folder && m.Origin == "external" && slices.Contains(m.Paths, "one.txt")
 	})
+	letGo := fsRequest[protocol.FsUnwatchResultMessage](browsingApp, protocol.EventFsUnwatchResult, func(id *string) any {
+		return protocol.FsUnwatchMessage{Cmd: protocol.CmdFsUnwatch, RequestID: id, Root: fsRoot(folder), Path: protocol.Ptr("let-go.txt")}
+	})
+	if !letGo.Success {
+		t.Errorf("letting go of a file watched before the folder became a Notebook: %s", protocol.Deref(letGo.Error))
+	}
 
 	if _, err := w.Client().SetSetting(client.SettingsCaller{Profile: owner.ID}, "notebook.root", ""); err != nil {
 		t.Fatalf("clearing Owner's Notebook folder from outside attn: %v", err)
 	}
 	notebookEffectiveRoot(ownerApp, fsNotebookRoot(t, w))
 	fsWriteFile(t, filepath.Join(folder, "after-owner-left.txt"), []byte("x"))
-	fsAwaitChanged(browsingApp, func(m protocol.FsChangedMessage) bool {
+	testworld.AwaitSince(browsingApp, taken, protocol.EventFsChanged, func(m protocol.FsChangedMessage) bool {
 		return m.Root == folder && m.Origin == "external" && slices.Contains(m.Paths, "after-owner-left.txt")
 	})
+	for _, raw := range browsingApp.Log()[taken:] {
+		var changed protocol.FsChangedMessage
+		if json.Unmarshal(raw, &changed) == nil && changed.Event == protocol.EventFsChanged && changed.Root == folder && !slices.Equal(changed.Paths, []string{"after-owner-left.txt"}) {
+			t.Errorf("while the folder was Owner's Notebook the other profile's watch heard %v, want nothing", changed.Paths)
+		}
+	}
 }
 
-func TestAFolderAnEditorWatchesStillTellsItsOwnSavesApartWhenItBecomesANotebook(t *testing.T) {
+func TestAFolderAnEditorWatchesStillTellsItsOwnSavesApartWhenItBecomesItsProfilesNotebook(t *testing.T) {
 	w, folder := newFsWorldWithAFolderBesideIt(t)
-	setup := w.App()
-	owner, browsing := createProfile(setup, "Owner"), createProfile(setup, "Browsing")
-	ownerApp, browsingApp := w.AppOn(owner.ID), pickerAppOn(w, browsing.ID)
-	fsMustWatch(t, browsingApp, folder)
+	app := pickerAppOn(w, createProfile(w.App(), "Owner").ID)
+	fsMustWatch(t, app, folder)
 
-	if saved := notebookSetting(ownerApp, "notebook.root", folder); !protocol.Deref(saved.Success) {
-		t.Fatalf("setting Owner's Notebook folder: %s", protocol.Deref(saved.Error))
+	if saved := notebookSetting(app, "notebook.root", folder); !protocol.Deref(saved.Success) {
+		t.Fatalf("setting the Notebook folder: %s", protocol.Deref(saved.Error))
 	}
-	notebookEffectiveRoot(ownerApp, folder)
-	fsAskWrite(browsingApp, folder, "own.txt", "attn wrote this", "")
-	fsAwaitChanged(browsingApp, func(m protocol.FsChangedMessage) bool {
+	notebookEffectiveRoot(app, folder)
+	fsAskWrite(app, folder, "own.txt", "attn wrote this", "")
+	fsAwaitChanged(app, func(m protocol.FsChangedMessage) bool {
 		return m.Root == folder && m.Origin == "ui" && slices.Contains(m.Paths, "own.txt")
 	})
 	fsWriteFile(t, filepath.Join(folder, "sentinel.txt"), []byte("edited outside"))
-	if external := fsAwaitChanged(browsingApp, func(m protocol.FsChangedMessage) bool {
+	if external := fsAwaitChanged(app, func(m protocol.FsChangedMessage) bool {
 		return m.Root == folder && m.Origin == "external" && (slices.Contains(m.Paths, "own.txt") || slices.Contains(m.Paths, "sentinel.txt"))
 	}); slices.Contains(external.Paths, "own.txt") || !slices.Contains(external.Paths, "sentinel.txt") {
 		t.Fatalf("the first external change was %v, want the outside edit without attn's own write", external.Paths)

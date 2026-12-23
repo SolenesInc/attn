@@ -2096,6 +2096,8 @@ model NotificationMarkReadMessage {
 // and directory as it is on disk, so the UI can render a real folder tree over
 // arbitrary content. This is how the app reads and writes the Notebook;
 // notebook_backlinks answers the one question that needs the notes' links.
+// A file or folder in another profile's Notebook is refused as a root or a path,
+// left out of a list, an index and fs_changed, and does not exist to fs_exists.
 // ============================================================================
 
 // List the immediate children (files and subdirectories) of one directory under

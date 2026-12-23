@@ -20,6 +20,7 @@ const MaxFileSize = 2 << 20
 type Store struct {
 	root     string
 	dotPaths bool
+	refuse   func(abs string) error
 	mu       *sync.Mutex
 }
 
@@ -31,7 +32,15 @@ func NewStore(root string) *Store {
 }
 
 func (s *Store) WithDotPaths() *Store {
-	return &Store{root: s.root, dotPaths: true, mu: s.mu}
+	with := *s
+	with.dotPaths = true
+	return &with
+}
+
+func (s *Store) Refusing(refuse func(abs string) error) *Store {
+	with := *s
+	with.refuse = refuse
+	return &with
 }
 
 func (s *Store) Root() string { return s.root }
@@ -81,7 +90,7 @@ func (s *Store) List(dir string) ([]Entry, error) {
 			continue
 		}
 		childAbs := filepath.Join(abs, name)
-		if notebook.EnsureWithinResolvedRoot(s.root, childAbs) != nil {
+		if s.refused(childAbs) != nil || notebook.EnsureWithinResolvedRoot(s.root, childAbs) != nil {
 			continue
 		}
 		childInfo, ierr := dirent.Info()
@@ -207,6 +216,9 @@ func (s *Store) Exists(p string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
+	if s.refused(s.joined(rel)) != nil {
+		return false, nil
+	}
 	abs, err := s.abs(rel)
 	if err != nil {
 		return false, err
@@ -246,10 +258,24 @@ func cleanRel(p string, allowRoot, dotPaths bool) (string, error) {
 	return rel, nil
 }
 
+func (s *Store) joined(rel string) string {
+	return filepath.Join(s.root, filepath.FromSlash(rel))
+}
+
+func (s *Store) refused(abs string) error {
+	if s.refuse == nil {
+		return nil
+	}
+	return s.refuse(abs)
+}
+
 func (s *Store) abs(rel string) (string, error) {
-	abs := filepath.Join(s.root, filepath.FromSlash(rel))
+	abs := s.joined(rel)
 	if abs != s.root && !strings.HasPrefix(abs, s.root+string(filepath.Separator)) {
 		return "", fmt.Errorf("fsdoc: %q escapes the root", rel)
+	}
+	if err := s.refused(abs); err != nil {
+		return "", err
 	}
 	if err := notebook.EnsureWithinResolvedRoot(s.root, abs); err != nil {
 		return "", err

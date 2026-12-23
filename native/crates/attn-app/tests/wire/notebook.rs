@@ -1443,6 +1443,30 @@ fn a_shorter_index_answer_after_reopening_leaves_the_arrows_and_enter_on_its_row
 }
 
 #[test]
+fn the_finder_says_why_a_folder_may_not_be_indexed() {
+    let disk = Disk::with(&[("knowledge/index.md", INDEX)]);
+    let mut world = start(&disk);
+    let refusal = "/work/a is in another profile's Notebook";
+    world.daemon.on("fs_index", move |_| {
+        json!({ "event": "fs_index_result", "success": false, "error": refusal,
+            "root": "/work/a", "files": [], "truncated": false })
+    });
+    open_fullscreen(&mut world);
+    world
+        .automate("run", json!({ "name": "file.open" }))
+        .unwrap();
+    world.settle();
+    assert_eq!(
+        world
+            .screen()
+            .get(Target::key("notebook.finder.empty"))
+            .name
+            .as_deref(),
+        Some(refusal)
+    );
+}
+
+#[test]
 fn the_finder_of_the_active_editor_tile_lists_what_its_folder_indexed_even_cut_short() {
     let disk = Disk::with(&[("plan.md", PLAN), ("README.md", "# Read me\n")]);
     let tiles = || {
