@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "TestEveryHarnessAnswersTheContractWithItsFake/attnx/chat red on main",
+  "at": "2026-12-23T06:55:15.582Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/51222646170",
+  "severity": "p1",
+  "source": "ci",
+  "culprit": "3b0023e310e708c0147d7c0625ab9d1c16328f9b"
+}
