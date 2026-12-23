@@ -34,8 +34,8 @@ use serde_json::{Map, Value};
 
 pub use downloads::{Download, DownloadState};
 pub use host::{
-    Alert, AlertKind, BrowserHost, Chromium, Control, Followed, Heard, OpenTabs, PageEdit, PageId,
-    Pick, PickLayer, Placement, Proposal, Proposed, Tab, TileEngine, add_extension,
+    Alert, AlertKind, BrowserHost, Chromium, Control, Followed, Heard, History, OpenTabs, PageEdit,
+    PageId, Pick, PickLayer, Placement, Proposal, Proposed, Step, Tab, TileEngine, add_extension,
     chromium_claims_key, chromium_profile, claims_key, follow_shown_tab, forget_tab, hear,
     hosts_pages, move_behind_pinned, page_alert, page_alert_in_tab, page_edit, quit,
     remove_extension, sends_comments, set_shown_tab, use_host, use_hosts,
@@ -187,6 +187,7 @@ struct Page {
     empty: Option<String>,
     /// The id of the tab agents' verbs act on, once the engine has told the page's tabs.
     agents_tab: Option<String>,
+    history: History,
 }
 
 #[derive(Default)]
@@ -748,6 +749,7 @@ fn open_page(state: &mut State, key: &TileKey, url: &str, now: f64) {
                 },
                 empty: None,
                 agents_tab: None,
+                history: History::default(),
             },
         );
     }
@@ -895,6 +897,13 @@ fn heard(state: &mut State, tx: &mut Tx) -> bool {
                 follow_asks_page(state);
                 changed = true;
             }
+            Heard::History {
+                page: PageId::Tile(page),
+                history,
+            } => changed |= history_heard(state, &page, history),
+            Heard::History {
+                page: PageId::Asks, ..
+            } => {}
             Heard::Served { page, url, version } => {
                 let took = crate::artifact::served(state, &page, &url, version);
                 match (&page, took) {
@@ -1124,6 +1133,24 @@ fn tabs_heard(state: &mut State, page: TileKey, heard: Tabs, agents: usize, tx: 
     let strip = heard.listed().then_some(heard);
     if !set_tabs(state, page, strip) {
         return false;
+    }
+    state
+        .shared
+        .wake_peers(state.window.tile.as_ref().map(|t| t.key()));
+    true
+}
+
+fn history_heard(state: &mut State, page: &TileKey, history: History) -> bool {
+    {
+        let mut shared = state.shared.browser.lock().unwrap();
+        let Some(known) = shared.pages.get_mut(page) else {
+            return false;
+        };
+        if known.history == history {
+            return false;
+        }
+        known.history = history;
+        shared.revision += 1;
     }
     state
         .shared
@@ -2919,6 +2946,32 @@ pub(crate) fn show_page(state: &mut State, page: &TileKey, tx: &mut Tx) {
     crate::notebook::close_fullscreen(state, tx);
     crate::shell::show_desktop(state, tx);
     crate::desktop::show_leaf(state, &page.desktop, &page.tile, tx);
+}
+
+pub(crate) fn history(state: &State, page: &TileKey) -> History {
+    let shared = state.shared.browser.lock().unwrap();
+    (shared.pages.get(page)).map_or_else(History::default, |known| known.history)
+}
+
+/// Steps the shown tab through its history, or with ⌘ opens the page there in a tab behind it.
+pub(crate) fn step(page: &TileKey, step: Step, tx: &mut Tx) {
+    if crate::terminal::accelerator(tx.mods()) {
+        return open_step_behind(page, step);
+    }
+    let page = PageId::Tile(page.clone());
+    host::with_host(|h| match step {
+        Step::Back => h.back(&page),
+        Step::Forward => h.forward(&page),
+    });
+}
+
+pub(crate) fn open_step_behind(page: &TileKey, step: Step) {
+    let page = PageId::Tile(page.clone());
+    host::with_host(|h| {
+        if let Some(url) = h.address_at(&page, step).filter(|url| web_page(url)) {
+            h.open_tab(&page, Tab::at(&url));
+        }
+    });
 }
 
 pub(crate) fn reload(page: &TileKey) {

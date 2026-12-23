@@ -9,10 +9,20 @@ Format: `[YYYY-MM-DD]` entries with categories: Added, Changed, Fixed, Removed.
 ## [2026-12-23]
 
 ### Added
+- **Back and Forward in the browser tile.** Two buttons before the address take
+  the tab back and forward, and are dimmed when there is nowhere to go.
+  Cmd+click (Ctrl+click on Linux) opens that page in a new tab behind the one you
+  are on.
 - **Swipe sideways in a terminal.** A sideways trackpad swipe now reaches
   programs that track the mouse, so a table wider than the screen in Claude Code
   moves with your fingers. A swipe goes one way: scrolling up or down never
   moves the table sideways. In a shell, a sideways swipe still does nothing.
+
+### Changed
+- **A calmer top row in the browser tile.** The star now stands before the
+  address, and the new-tab button is inside the address field, at its right end.
+  A tile too narrow for all the buttons hides DevTools, the pin or the star, so
+  the address keeps its room.
 
 ## [2026-12-22]
 

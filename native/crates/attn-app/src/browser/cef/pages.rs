@@ -1,10 +1,11 @@
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
+use std::os::raw::c_int;
 use std::path::{Path, PathBuf};
 use std::ptr::NonNull;
 use std::rc::{Rc, Weak};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 
 use attn_client::TileKey;
 use block2::RcBlock;
@@ -12,9 +13,11 @@ use block2::RcBlock;
 use cef::rc::Rc as _;
 use cef::{
     Browser, CefString, Client, CompletionCallback, ImplBrowser, ImplBrowserHost,
-    ImplCompletionCallback, ImplCookieManager, ImplFrame, ImplJsdialogCallback, ImplRequestContext,
-    JsdialogCallback, RequestContext, RequestContextSettings, RuntimeStyle, WindowInfo,
-    WindowOpenDisposition, WrapCompletionCallback, wrap_completion_callback,
+    ImplCompletionCallback, ImplCookieManager, ImplFrame, ImplJsdialogCallback,
+    ImplNavigationEntry, ImplNavigationEntryVisitor, ImplRequestContext, JsdialogCallback,
+    NavigationEntry, NavigationEntryVisitor, RequestContext, RequestContextSettings, RuntimeStyle,
+    WindowInfo, WindowOpenDisposition, WrapCompletionCallback, WrapNavigationEntryVisitor,
+    wrap_completion_callback, wrap_navigation_entry_visitor,
 };
 use objc2::rc::{Retained, Weak as WeakView};
 use objc2::runtime::{AnyObject, NSObjectProtocol, ProtocolObject};
@@ -35,9 +38,9 @@ use super::super::host::{
 };
 use super::super::mac::{PageClip, key_event, next_zoom, reply, same, tell, tile_window, wake};
 use super::super::{
-    Alert, AlertKind, BrowserHost, Control, Heard, LinkOpens, PageEdit, PageId, Placement, Tab,
-    chromium_claims_key, forget_tab, is_tracked_url, is_web_url, kept, page_alert_in_tab,
-    page_edit,
+    Alert, AlertKind, BrowserHost, Control, Heard, History, LinkOpens, PageEdit, PageId, Placement,
+    Step, Tab, chromium_claims_key, forget_tab, is_tracked_url, is_web_url, kept,
+    page_alert_in_tab, page_edit,
 };
 use super::session::{self, Kept};
 use super::{agent, client, cookies, downloads, extensions, permissions, run};
@@ -84,6 +87,28 @@ handler! { wrap_completion_callback!
     impl CompletionCallback {
         fn on_complete(&self) {
             self.left.fetch_sub(1, Ordering::Relaxed);
+        }
+    }
+}
+
+handler! { wrap_navigation_entry_visitor!
+    struct Entries {
+        seen: Arc<Mutex<Vec<(String, bool)>>>,
+    }
+
+    impl NavigationEntryVisitor {
+        fn visit(
+            &self,
+            entry: Option<&mut NavigationEntry>,
+            current: c_int,
+            _index: c_int,
+            _total: c_int,
+        ) -> c_int {
+            if let Some(entry) = entry {
+                let url = CefString::from(&entry.url()).to_string();
+                self.seen.lock().unwrap().push((url, current == 1));
+            }
+            1
         }
     }
 }
@@ -441,6 +466,20 @@ impl Page {
         }
     }
 
+    /// A restored tab's blank start is no page to go back to, so until it is dropped from the
+    /// tab's history the tab has none.
+    fn tell_history(&self) {
+        let made = self.shown_made().filter(|made| !made.blank_behind.get());
+        let history = made.map_or_else(History::default, |made| History {
+            back: made.browser.can_go_back() == 1,
+            forward: made.browser.can_go_forward() == 1,
+        });
+        tell(Heard::History {
+            page: self.id.clone(),
+            history,
+        });
+    }
+
     fn holds_keys(&self) -> bool {
         let Some(window) = self.clip.window() else {
             return false;
@@ -657,6 +696,7 @@ fn show(shared: &Shared, from: Option<usize>) {
             page.take_keys();
         }
         page.tell_location();
+        page.tell_history();
         tell(page.told());
         page.shown
     };
@@ -757,6 +797,7 @@ fn reopen(shared: &Shared, index: usize) {
         }
         made.close();
     }
+    shared.borrow().tell_history();
     make(shared, index);
 }
 
@@ -918,6 +959,7 @@ impl Owner {
             close_devtools(&made.browser);
             made.close();
         }
+        shared.borrow().tell_history();
         tell(shared.borrow().told());
     }
 
@@ -928,8 +970,17 @@ impl Owner {
             }
             if index == page.shown {
                 page.tell_location();
+                page.tell_history();
             }
             tell(page.told());
+        });
+    }
+
+    pub(super) fn history_changed(&self) {
+        self.with(|page, index| {
+            if index == page.shown {
+                page.tell_history();
+            }
         });
     }
 
@@ -956,23 +1007,36 @@ impl Owner {
         if url == session::BLANK {
             return;
         }
-        self.with(|page, index| {
-            let tab = &page.tabs[index];
-            let (Some(made), Some(kept)) = (&tab.made, &tab.kept) else {
-                return;
-            };
-            let owner = *self;
-            let after_blank = made.blank_behind.replace(false);
-            session::arrived(
-                &made.tools,
-                &made.browser,
-                &kept.origin,
-                after_blank,
-                move || {
-                    owner.with(|page, index| page.tabs[index].kept = None);
-                },
-            );
+        let restoring = self.page().and_then(|shared| {
+            let page = shared.try_borrow().ok()?;
+            let tab = &page.tabs[page.index_of(self.acting_id)?];
+            let (made, kept) = (tab.made.as_ref()?, tab.kept.as_ref()?);
+            Some((
+                made.tools.clone(),
+                made.browser.clone(),
+                kept.origin.clone(),
+                made.blank_behind.get(),
+            ))
         });
+        let Some((tools, browser, origin, after_blank)) = restoring else {
+            return;
+        };
+        let owner = *self;
+        session::arrived(
+            &tools,
+            &browser,
+            &origin,
+            after_blank,
+            move || {
+                owner.with(|page, index| {
+                    if let Some(made) = &page.tabs[index].made {
+                        made.blank_behind.set(false);
+                    }
+                });
+                owner.history_changed();
+            },
+            move || owner.with(|page, index| page.tabs[index].kept = None),
+        );
     }
 
     /// Shows a new tab's view once its page has painted. A page that has `loaded` shows even when
@@ -1491,6 +1555,19 @@ impl BrowserHost for ChromiumHost {
         if let Some(browser) = self.shown_browser(page) {
             browser.go_forward();
         }
+    }
+
+    fn address_at(&self, page: &PageId, step: Step) -> Option<String> {
+        let host = self.shown_browser(page)?.host()?;
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        host.navigation_entries(Some(&mut Entries::new(seen.clone())), 0);
+        let entries = std::mem::take(&mut *seen.lock().unwrap());
+        let current = entries.iter().position(|(_, current)| *current)?;
+        let at = match step {
+            Step::Back => current.checked_sub(1)?,
+            Step::Forward => current + 1,
+        };
+        entries.into_iter().nth(at).map(|(url, _)| url)
     }
 
     fn zoom(&mut self, page: &PageId, toward: Zoom) {

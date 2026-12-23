@@ -7,7 +7,8 @@ use std::time::Duration;
 use attn_app::browser::chrome::SiteCookies;
 use attn_app::browser::{
     self, Alert, AlertKind, BrowserHost, Capture, Control, Devices, Download, DownloadState,
-    Followed, Heard, LinkOpens, OpenTabs, PageId, PickLayer, Placement, Question, Tab, Wish,
+    Followed, Heard, History, LinkOpens, OpenTabs, PageId, PickLayer, Placement, Question, Step,
+    Tab, Wish,
 };
 use attn_app::{Action, Binding, Keymap, Zoom};
 use attn_client::TileKey;
@@ -72,6 +73,8 @@ pub(super) struct Engine {
     files: Rc<RefCell<Vec<FileAsked>>>,
     person_navigations: Rc<RefCell<Vec<String>>>,
     answers: Rc<RefCell<Vec<(u64, bool)>>>,
+    /// The addresses one step back and one step forward in the shown tab's history.
+    beside: Rc<RefCell<[Option<String>; 2]>>,
 }
 
 /// What the window asked of the web engine about a download.
@@ -288,6 +291,13 @@ impl BrowserHost for Scripted {
     }
     fn forward(&mut self, page: &PageId) {
         self.note(page, Asked::Forward);
+    }
+    fn address_at(&self, _page: &PageId, step: Step) -> Option<String> {
+        let [back, forward] = self.0.beside.borrow().clone();
+        match step {
+            Step::Back => back,
+            Step::Forward => forward,
+        }
     }
     fn zoom(&mut self, page: &PageId, toward: Zoom) {
         self.note(page, Asked::Zoom(toward));
@@ -1689,6 +1699,81 @@ fn a_leader_sequence_from_a_focused_page_acts_on_the_page_for_a_browser_key_and_
     world.gesture(|app| app.type_text("j"));
     assert_eq!(shortcut_records(&world), vec!["ui.actionMenu"]);
     rest(&mut world);
+}
+
+fn step_key(name: &str) -> String {
+    format!("tile.{TILE}.{name}")
+}
+
+/// Whether Back and Forward take a press in the window's screen.
+fn steps_offered(screen: &attn_testkit::Screen) -> [bool; 2] {
+    ["back", "forward"].map(|name| !screen.get(Target::key(step_key(name))).is("disabled"))
+}
+
+fn history(back: bool, forward: bool) -> Heard {
+    Heard::History {
+        page: page_id(),
+        history: History { back, forward },
+    }
+}
+
+#[test]
+fn back_and_forward_take_a_press_only_while_the_shown_page_has_somewhere_to_go() {
+    let (mut world, engine) = start(START);
+    assert_eq!(steps_offered(&world.screen()), [false, false]);
+    world.gesture(|app| app.click(Target::key(step_key("back"))));
+    assert!(!engine.take().contains(&Asked::Back));
+    let writes = world.daemon.sent_of("desktop_update_tile").len();
+
+    page_says(&mut world, history(true, false));
+    assert_eq!(steps_offered(&world.screen()), [true, false]);
+    world.gesture(|app| app.click(Target::key(step_key("back"))));
+    assert!(engine.take().contains(&Asked::Back));
+
+    page_says(&mut world, history(false, true));
+    assert_eq!(steps_offered(&world.screen()), [false, true]);
+    world.gesture(|app| app.click(Target::key(step_key("forward"))));
+    assert!(engine.take().contains(&Asked::Forward));
+    assert_eq!(
+        world.daemon.sent_of("desktop_update_tile").len(),
+        writes,
+        "a page's history is not the tile's to store"
+    );
+
+    rest(&mut world);
+}
+
+#[test]
+fn back_with_command_opens_the_earlier_page_in_a_tab_behind_even_from_a_pinned_one() {
+    let (mut world, engine) = start_pinned();
+    *engine.beside.borrow_mut() = [Some(DOCS.into()), None];
+    page_says(&mut world, history(true, false));
+    engine.take();
+
+    let command = Mods {
+        shift: false,
+        ..command_shift()
+    };
+    world.gesture(|app| app.hold(command));
+    world.gesture(|app| app.click(Target::key(step_key("back"))));
+    world.gesture(|app| app.hold(Mods::default()));
+    let asked = engine.take();
+    assert!(!asked.contains(&Asked::Back));
+    assert_eq!(tab_asks(asked), [Asked::OpenTab(DOCS.into())]);
+    assert_eq!(open_tabs(), holds(&[&format!("*{MAIL}"), DOCS], 0));
+}
+
+#[test]
+fn a_popped_out_tile_offers_the_steps_its_page_has_and_takes_them_in_its_window() {
+    let (mut world, engine, window) = start_popped_out(START);
+    assert_eq!(steps_offered(&world.tile_screen(&window)), [false, false]);
+    page_says(&mut world, history(true, false));
+    assert_eq!(steps_offered(&world.tile_screen(&window)), [true, false]);
+    engine.take();
+    world.tile_gesture(&window, |app| app.click(Target::key(step_key("back"))));
+    assert!(engine.take().contains(&Asked::Back));
+    world.advance(Duration::from_secs(2));
+    assert!(world.runtime_is_at_rest() && world.tile_windows_are_at_rest());
 }
 
 #[test]

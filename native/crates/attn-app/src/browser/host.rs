@@ -33,6 +33,8 @@ pub trait BrowserHost {
     fn reload_behind(&mut self, page: &PageId);
     fn back(&mut self, page: &PageId);
     fn forward(&mut self, page: &PageId);
+    /// The address one step away in the shown tab's history.
+    fn address_at(&self, page: &PageId, step: Step) -> Option<String>;
     fn zoom(&mut self, page: &PageId, toward: crate::keymap::Zoom);
     fn close(&mut self, page: &PageId);
     /// Drops what closed pages of `profile` keep for their tile's next page, but for `tiles`, the
@@ -110,11 +112,37 @@ pub struct Control {
     pub params: Map<String, Value>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Step {
+    Back,
+    Forward,
+}
+
+/// Which ways the shown tab's page can step through its history.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct History {
+    pub back: bool,
+    pub forward: bool,
+}
+
+impl History {
+    pub fn allows(self, step: Step) -> bool {
+        match step {
+            Step::Back => self.back,
+            Step::Forward => self.forward,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Heard {
     Located {
         page: PageId,
         url: String,
+    },
+    History {
+        page: PageId,
+        history: History,
     },
     Focused {
         page: PageId,
@@ -494,6 +522,12 @@ impl BrowserHost for Hosts {
     }
     fn forward(&mut self, page: &PageId) {
         self.host(page).forward(page);
+    }
+    fn address_at(&self, page: &PageId, step: Step) -> Option<String> {
+        match &self.tiles {
+            Some(tiles) if self.on_tiles(page) => tiles.address_at(page, step),
+            _ => self.webkit.address_at(page, step),
+        }
     }
     fn zoom(&mut self, page: &PageId, toward: crate::keymap::Zoom) {
         self.host(page).zoom(page, toward);

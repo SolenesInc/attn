@@ -752,11 +752,42 @@ fn header_story(s: &Tiles, cx: &mut Cx<Tiles>) -> El {
     } else {
         "localhost:4317"
     });
+    let step = |key: &str, label: &str, icon: &'static rune::Icon, disabled: bool| -> El {
+        icon_button(key, label, icon, IconSize::Regular)
+            .size(Size::Compact)
+            .ink(t.text_muted)
+            .disabled(disabled)
+            .on_press_tx(pressed)
+            .build(&t)
+            .into()
+    };
     let browser = TileHeader::tile("story.browser")
+        .before_title(vec![
+            step("story.browser.back", "Back", &crate::icon::BACK, false),
+            step(
+                "story.browser.forward",
+                "Forward",
+                &crate::icon::FORWARD,
+                true,
+            ),
+        ])
         .title_field(
             rune_kit::TextInput::new(&address)
                 .key("story.browser.address")
                 .label("Browser address"),
+            Some(
+                icon_button(
+                    "story.browser.new-tab",
+                    "New tab",
+                    crate::glyph::PLUS,
+                    IconSize::Small,
+                )
+                .size(Size::Small)
+                .ink(t.text_muted)
+                .on_press_tx(pressed)
+                .build(&t)
+                .into(),
+            ),
             &t,
         )
         .actions(vec![

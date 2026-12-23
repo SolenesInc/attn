@@ -172,6 +172,16 @@ handler! { wrap_load_handler!
     }
 
     impl LoadHandler {
+        fn on_loading_state_change(
+            &self,
+            _browser: Option<&mut Browser>,
+            _is_loading: c_int,
+            _can_go_back: c_int,
+            _can_go_forward: c_int,
+        ) {
+            self.owner.history_changed();
+        }
+
         fn on_load_start(
             &self,
             browser: Option<&mut Browser>,

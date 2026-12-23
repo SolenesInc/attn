@@ -31,7 +31,9 @@ use rune::{Key, KeyEvent, Mods};
 use serde_json::{Map, Value, json};
 
 use super::drawing::{self, DRAW_WITHIN_SECONDS, NOT_DRAWN, SETTLED, TWO_FRAMES};
-use super::{Alert, AlertKind, BrowserHost, Control, Heard, PageId, PickLayer, Placement};
+use super::{
+    Alert, AlertKind, BrowserHost, Control, Heard, History, PageId, PickLayer, Placement, Step,
+};
 use crate::keymap::Zoom;
 
 mod artifact;
@@ -219,6 +221,15 @@ impl TabViews {
     }
 }
 
+fn watched_paths() -> [&'static NSString; 4] {
+    [
+        ns_string!("URL"),
+        ns_string!("title"),
+        ns_string!("canGoBack"),
+        ns_string!("canGoForward"),
+    ]
+}
+
 fn web_address(web: &WKWebView) -> Option<String> {
     Some(unsafe { web.URL() }?.absoluteString()?.to_string())
 }
@@ -238,6 +249,17 @@ fn tell_tabs(page: &PageId, tabs: &TabViews) {
         tabs: told,
         shown,
         agents,
+    });
+}
+
+fn tell_history(page: &PageId, tabs: &TabViews) {
+    let history = (tabs.shown()).map_or_else(History::default, |web| History {
+        back: unsafe { web.canGoBack() },
+        forward: unsafe { web.canGoForward() },
+    });
+    tell(Heard::History {
+        page: page.clone(),
+        history,
     });
 }
 
@@ -436,7 +458,7 @@ impl WebKitHost {
         unsafe {
             web.setUIDelegate(Some(ProtocolObject::from_ref(dialogs)));
             web.setNavigationDelegate(Some(ProtocolObject::from_ref(dialogs)));
-            for path in [ns_string!("URL"), ns_string!("title")] {
+            for path in watched_paths() {
                 web.addObserver_forKeyPath_options_context(
                     location,
                     path,
@@ -461,7 +483,7 @@ impl WebKitHost {
         stage::go_home(web);
         self.focus_window_from(web);
         unsafe {
-            for path in [ns_string!("URL"), ns_string!("title")] {
+            for path in watched_paths() {
                 web.removeObserver_forKeyPath(location, path);
             }
             if !artifact {
@@ -661,6 +683,7 @@ impl BrowserHost for WebKitHost {
         if let Some(tab) = tabs.shown_tab() {
             tell_location(page, tab);
         }
+        tell_history(page, &tabs);
         tell_tabs(page, &tabs);
     }
 
@@ -707,6 +730,7 @@ impl BrowserHost for WebKitHost {
         {
             tell_location(page, tab);
         }
+        tell_history(page, &tabs);
         tell_tabs(page, &tabs);
     }
 
@@ -748,6 +772,17 @@ impl BrowserHost for WebKitHost {
         if let Some(web) = self.web(page) {
             unsafe { web.goForward() };
         }
+    }
+
+    fn address_at(&self, page: &PageId, step: Step) -> Option<String> {
+        let list = unsafe { self.web(page)?.backForwardList() };
+        let item = unsafe {
+            match step {
+                Step::Back => list.backItem(),
+                Step::Forward => list.forwardItem(),
+            }
+        }?;
+        Some(unsafe { item.URL() }.absoluteString()?.to_string())
     }
 
     fn zoom(&mut self, page: &PageId, toward: Zoom) {
@@ -1710,7 +1745,14 @@ define_class!(
             let Ok(mut tabs) = tabs.try_borrow_mut() else {
                 return;
             };
-            let moved = path.is_some_and(|p| p.to_string() == "URL");
+            let path = path.map(ToString::to_string).unwrap_or_default();
+            if ["canGoBack", "canGoForward"].contains(&path.as_str()) {
+                if tabs.shown().is_some_and(|shown| same(&shown, web)) {
+                    tell_history(page, &tabs);
+                }
+                return;
+            }
+            let moved = path == "URL";
             let url = web_address(web).filter(|url| super::is_tracked_url(url));
             if let Some(tab) = tabs.of(web) {
                 if let Some(url) = &url {
