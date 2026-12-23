@@ -78,8 +78,8 @@ func gardenRulesWith(words func(id, path string) Node) Node {
 	return Use("session.garden", "content/garden.md", bind("ids"), bind("guide"), bind("search"), bind("planting"))
 }
 
-func botStanding(id, path string) Node {
-	return Use(id, path, Bind("name", Input(botName)), Bind("id", Input(botID)), Bind("folder", Input(botFolder)))
+func botStanding(id, path string, more ...Binding) Node {
+	return Use(id, path, append(more, Bind("name", Input(botName)), Bind("id", Input(botID)), Bind("folder", Input(botFolder)))...)
 }
 
 func botInterview(id, path string) Node {
@@ -130,7 +130,7 @@ var session = Recipient{
 			"hooks.Launch.Instructions: Claude appends system instructions; Codex sets developer instructions; capable plugins receive launch instructions. Triggering and delivery remain with the existing adapters.",
 			Compose(
 				When(Present(botName), Compose(
-					toolsOr(botStanding("session.bot-tools", "content/session/bot-tools.md"), botStanding("session.bot-cli", "content/session/bot-cli.md")),
+					toolsOr(botStanding("session.bot-tools", "content/session/bot-tools.md", Bind("card", When(Enabled(botChat), Use("session.bot-ask-card", "content/session/bot-ask-card.md")))), botStanding("session.bot-cli", "content/session/bot-cli.md")),
 					When(Enabled(botInstructionsCleared), Use("session.bot-instructions-cleared", "content/session/bot-instructions-cleared.md")),
 					Choose(Present(botInstructions),
 						Use("session.bot-instructions", "content/session/bot-instructions.md", Bind("instructions", Input(botInstructions))),
@@ -150,7 +150,7 @@ var session = Recipient{
 					)),
 				)),
 				cliTeaching(queueGuidance, "turn", "agent"),
-				When(Enabled(asksEnabled), Compose(askRules, cliTeaching(askCLI, "ask"))),
+				When(Enabled(asksEnabled), Compose(Choose(Enabled(botChat), Compose(), askRules), cliTeaching(askCLI, "ask"))),
 				When(Enabled(ventEnabled), cliTeaching(ventGuidance, "vent")),
 				When(Enabled(selfReportPullRequests), cliTeaching(pullRequestGuidance, "pr")),
 			)),
