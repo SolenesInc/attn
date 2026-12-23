@@ -80,6 +80,11 @@ Cmd+Shift-click a web link in a markdown file, a seed, the Notebook, review pros
 tile, or right-click the link and choose **Open in browser tile**. Other clicks
 open links as before.
 
+Enter in the address field opens an address, such as `bliss.co`, `localhost:3000` or
+`192.168.1.1`, and searches Google for anything else, as Chrome does. To search for
+something that looks like an address, start with `?`. To open a one-word host, end it
+with `/`.
+
 In the browser tile's page, links open as in Safari. A click follows the link.
 Cmd+click or a middle-click opens it in a new tab behind the page, and
 Cmd+Shift+click opens it in your default browser. A link that asks for a new

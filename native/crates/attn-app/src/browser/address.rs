@@ -43,6 +43,9 @@ pub fn entered(typed: &str) -> Entered {
     if let Some(words) = typed.strip_prefix('?') {
         return search(words);
     }
+    if typed.starts_with('/') || typed.starts_with("~/") {
+        return open("file", typed);
+    }
     let Some((scheme, rest)) = scheme_of(typed) else {
         return without_scheme(typed);
     };
@@ -75,7 +78,19 @@ pub(super) fn search_url(words: &str) -> String {
 }
 
 fn search(words: &str) -> Entered {
+    if words.split_whitespace().any(holds_password) {
+        return Entered::Refused("it holds a password, so attn does not search for it".into());
+    }
     Entered::Search(search_url(words.trim()))
+}
+
+/// Whether `word` holds a sign-in, such as `https://user:pass@host`, however broken the rest is.
+fn holds_password(word: &str) -> bool {
+    let login = word.split_once("://").map_or(word, |(_, after)| after);
+    login.split_once(':').is_some_and(|(user, after)| {
+        let password = after.rsplit_once('@').map_or("", |(password, _)| password);
+        !user.is_empty() && !password.is_empty()
+    })
 }
 
 /// The scheme `typed` starts with and what follows its colon. A host and its port have none.
@@ -131,9 +146,8 @@ impl Host {
         let labels: Vec<&str> = name.split('.').collect();
         let last = *labels.last()?;
         let compliant = (labels.iter()).all(|label| {
-            !label.is_empty()
-                && (label.chars()).all(|c| c.is_alphanumeric() || matches!(c, '-' | '_'))
-        }) && last.starts_with(char::is_alphanumeric);
+            !label.is_empty() && (label.chars()).all(|c| in_word(c) || matches!(c, '-' | '_'))
+        }) && last.starts_with(in_word);
         if !compliant || (last == "invalid" && labels.len() > 1) {
             return None;
         }
@@ -156,6 +170,11 @@ impl Host {
             },
         )
     }
+}
+
+/// Whether a host's name may hold `c`. Marks that only join letters, as in Hindi and Thai, count.
+fn in_word(c: char) -> bool {
+    c.is_ascii_alphanumeric() || !(c.is_ascii() || c.is_whitespace() || c.is_control())
 }
 
 /// Whether `name` stands below an ending that a registry runs. A company's ending, such as

@@ -3746,6 +3746,7 @@ fn enter_in_the_address_field_opens_an_address_and_searches_for_anything_else() 
         ("bliss.co?q=1", "https://bliss.co?q=1"),
         ("bliss.co:8443", "https://bliss.co:8443"),
         ("münchen.de", "https://münchen.de"),
+        ("हिन्दी.com", "https://हिन्दी.com"),
         ("github.io", "https://github.io"),
         ("bbc.co.uk", "https://bbc.co.uk"),
         ("readme.md", "https://readme.md"),
@@ -3790,6 +3791,7 @@ fn enter_in_the_address_field_opens_an_address_and_searches_for_anything_else() 
             "https%3A%2F%2Fbliss.co%20is%20down",
         ),
         ("site:bliss.co", "site%3Abliss.co"),
+        ("site:bliss.co @name", "site%3Abliss.co%20%40name"),
         ("note: buy milk", "note%3A%20buy%20milk"),
         ("data: what is it", "data%3A%20what%20is%20it"),
         ("erika@bliss.co", "erika%40bliss.co"),
@@ -3807,6 +3809,23 @@ fn enter_in_the_address_field_opens_an_address_and_searches_for_anything_else() 
         ("?bliss.co", "bliss.co"),
     ] {
         assert_eq!(browser::entered(typed), google(words), "{typed}");
+    }
+    for typed in [
+        "https://user:pa#ss@bliss.co",
+        "https://user:pass@bliss.co:99999",
+        "user:pass@bliss.co:99999",
+        "git clone https://user:pass@bliss.co/repo",
+        "DATABASE_URL=postgres://user:pass@db/app",
+        "?user:pass@bliss.co",
+        "/Users/someone/notes.txt",
+        "~/notes.txt",
+        "file:///etc/hosts",
+        "javascript:alert(1)",
+        "data:text/html,hi",
+        "https://",
+    ] {
+        let refused = matches!(browser::entered(typed), Entered::Refused(_));
+        assert!(refused, "{typed} is neither opened nor searched for");
     }
 }
 
