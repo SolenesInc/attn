@@ -1,3 +1,4 @@
+use rune::Runtime;
 use serde_json::Value;
 
 /// An element a test names the way a person or an assistive tool would: by its key, or by
@@ -107,8 +108,8 @@ const CONTROLS: [&str; 18] = [
 impl Screen {
     /// The window's tree as a screen reader reads it. Panics when a control in it has no
     /// name, since a test, like a person using a screen reader, could not tell it apart.
-    pub(crate) fn read(tree: Value) -> Screen {
-        let screen = Screen(tree);
+    pub(crate) fn read<S>(rt: &Runtime<S>) -> Screen {
+        let screen = Screen(attn_automation::tree(rt));
         let unnamed: Vec<Node> = screen
             .nodes()
             .into_iter()

@@ -1,9 +1,9 @@
 use attn_client::Chat;
 use attn_protocol::{ChatPermission, ChatPermissionModeMessage};
 use attn_ui::Tokens;
-use attn_ui::system::{Size, Trigger, TriggerLook, Type, words};
+use attn_ui::system::{Menu, Size, Trigger, TriggerLook, Type, words};
 use rune::{El, Tx};
-use rune_kit::{Menu, MenuItem, Placement};
+use rune_kit::{MenuItem, Placement};
 use serde::Deserialize;
 
 use super::talk::composer_key;
@@ -79,7 +79,7 @@ pub(super) fn chip(
         )
         .description(crate::keymap::scoped_label(
             crate::keymap::ScopedCommand::ChatPermissionMode,
-            rune::KeyPlatform::current(),
+            attn_ui::platform(),
         )),
     )
 }
@@ -154,7 +154,7 @@ pub(super) fn overlay(state: &State, menu: &PermissionMenu, t: &Tokens, layers: 
     });
     items
         .fold(
-            Menu::new(format!("{}.menu", chip_key(&menu.pane)))
+            Menu::new(format!("{}.menu", chip_key(&menu.pane)), t)
                 .label("Permission mode")
                 .anchor(chip_key(&menu.pane))
                 .placement(Placement::TopStart)
@@ -162,5 +162,5 @@ pub(super) fn overlay(state: &State, menu: &PermissionMenu, t: &Tokens, layers: 
                 .on_close_tx(close),
             Menu::item,
         )
-        .build(attn_ui::kit(t), layers);
+        .build(layers);
 }

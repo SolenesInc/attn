@@ -74,7 +74,7 @@ pub struct Window {
     pub(crate) snooze: Option<crate::sidebar::snooze::Menu>,
     pub(crate) harness_menu: Option<crate::harness_menu::Open>,
     pub(crate) bar_peek: crate::sidebar::bar_peek::Hover,
-    pub(crate) queue_bar_room: crate::sidebar::crowding::Room,
+    pub(crate) queue_bar_room: std::cell::RefCell<crate::sidebar::crowding::Room>,
     pub(crate) launching: crate::picker::Launching,
     pub(crate) closing_desktop: Option<crate::desktop::Closing>,
     pub(crate) links: Vec<crate::deep_link::Link>,
@@ -604,7 +604,8 @@ pub(crate) fn expire(state: &mut State, _: f64, tx: &mut Tx) -> bool {
 
 pub(crate) fn view(state: &State, cx: &mut Cx<State>) -> El {
     cx.controls_keep_focus();
-    cx.focus_leaves_with_its_control();
+    cx.no_focus_rescue();
+    crate::told_whether_read_aloud(state, cx);
     let t = crate::colors(&state.facts.settings, cx.system_dark()).ui;
     (state.scripts).draw_in(&crate::color_scheme(&state.facts.settings));
     cx.caption_color(t.text_secondary);
@@ -693,15 +694,16 @@ pub(crate) fn view(state: &State, cx: &mut Cx<State>) -> El {
         .children(
             crate::hints::words_layers(state, &t)
                 .into_iter()
-                .map(El::window_layer),
+                .map(|layer| layer.modal_exempt(true)),
         )
+        .children(crate::sidebar::snooze::view(state, cx, &t))
         .children(crate::markdown::annotating::layers(state, cx, &t))
         .children(crate::markdown::sending::layers(state, cx, &t))
         .children(crate::notebook::refine_menus(state, &t))
         .children(
             crate::callouts::layers(state, cx, &t)
                 .into_iter()
-                .map(El::window_layer),
+                .map(|layer| layer.modal_exempt(true)),
         )
 }
 
@@ -711,6 +713,7 @@ pub(crate) fn view(state: &State, cx: &mut Cx<State>) -> El {
 const WORK_AREA_FLOOR: f32 = 125.0;
 
 fn title_bar(state: &State, cx: &Cx<State>, t: &Tokens) -> El {
+    crate::sidebar::crowding::settle(state, cx);
     let connected = connection::shows_desktops(&state.facts.connection);
     let controls = cx.chrome_insets();
     let gap = TITLE_BAR_GAP_PAST_CONTROLS / crate::settings::text_scale(&state.facts.settings);
@@ -742,12 +745,11 @@ fn title_bar(state: &State, cx: &Cx<State>, t: &Tokens) -> El {
         (row(), crate::sidebar::crowding::GivenUp::Nothing)
     };
     let middle = row()
-        .key("titlebar.middle")
+        .key(crate::sidebar::crowding::MIDDLE)
         .grow(1.0)
         .min_w(0.0)
         .h_full()
         .items_center()
-        .on_measure(crate::sidebar::crowding::middle_laid_out)
         .child(middle);
     let short_profile = given_up >= crate::sidebar::crowding::GivenUp::ProfileName;
     let right = attn_ui::blocks::Inline::joined()
@@ -768,11 +770,10 @@ fn title_bar(state: &State, cx: &Cx<State>, t: &Tokens) -> El {
     } else {
         attn_ui::blocks::WindowBar::across(leading, trailing, TITLE_BAR_HEIGHT, t)
     };
-    bar.key("titlebar")
+    bar.key(crate::sidebar::crowding::BAR)
         .role("banner")
         .label("Title bar")
         .window_drag()
-        .on_measure(crate::sidebar::crowding::bar_laid_out)
         .on_layout_tx(|state: &mut State, [_, _, w, _], tx: &mut Tx| {
             if state.window.desk.window_w == Some(w) {
                 tx.live_only();
@@ -970,7 +971,8 @@ pub(crate) fn chrome_overlays(state: &State, t: &Tokens) -> Vec<El> {
 
 fn layers(state: &State, t: &Tokens, scale: f32) -> Vec<El> {
     let mut layers = over_tiles(state, t, scale);
-    layers.extend(crate::desktop::arrange::hint_bar(state, t).map(El::window_layer));
+    layers
+        .extend(crate::desktop::arrange::hint_bar(state, t).map(|layer| layer.modal_exempt(true)));
     layers.extend(chrome_overlays(state, t));
     layers
 }
@@ -1020,7 +1022,6 @@ fn over_tiles(state: &State, t: &Tokens, scale: f32) -> Vec<El> {
     layers.extend(crate::sidebar::bar_peek::view(state, t));
     layers.extend(crate::module::popovers(state));
     layers.extend(crate::machines::card(state, t));
-    layers.extend(crate::sidebar::snooze::view(state, t));
     layers.extend(crate::harness_menu::view(state, t));
     layers.extend(crate::sidebar::session_menu::view(state, t));
     layers.extend(crate::sidebar::crew::menu_view(state, t));
@@ -1087,7 +1088,7 @@ fn shortcuts(state: &State, t: &Tokens, layers: &mut Vec<El>) {
         .aside(
             attn_ui::system::Button::new("Edit shortcuts")
                 .size(Size::Compact)
-                .on_press_tx(crate::shortcut_editor::open)
+                .on_press(crate::shortcut_editor::open)
                 .build(t)
                 .key("shortcuts.edit"),
         )
@@ -1121,7 +1122,7 @@ fn told(notice: &Notice, t: &Tokens) -> El {
         ),
         Foot::End,
     )
-    .window_layer()
+    .modal_exempt(true)
     .inert()
 }
 
@@ -1135,7 +1136,7 @@ fn offering(notice: &Notice, offer: &Offer, t: &Tokens) -> El {
     let button = Button::new(format!("{} {said}", notice.text))
         .variant(ButtonVariant::Ghost)
         .disabled(offer.done)
-        .on_press_tx(|state: &mut State, tx: &mut Tx| take_offer(state, tx))
+        .on_press(|state: &mut State, tx: &mut Tx| take_offer(state, tx))
         .label_with(move |_, _| {
             Inline::joined()
                 .w_full()
@@ -1153,7 +1154,7 @@ fn offering(notice: &Notice, offer: &Offer, t: &Tokens) -> El {
         ),
         Foot::End,
     )
-    .window_layer()
+    .modal_exempt(true)
 }
 
 fn toast_glyph(glyph: &str, ink: rune::Color, t: &Tokens) -> El {
@@ -1204,6 +1205,6 @@ fn floating_status(key: &str, message: String, t: &Tokens) -> El {
         .role("status")
         .label(message);
     at_foot(key, Frame::panel(t).draw_holding(status), Foot::Centre)
-        .window_layer()
+        .modal_exempt(true)
         .inert()
 }

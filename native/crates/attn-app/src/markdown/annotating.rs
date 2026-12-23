@@ -7,7 +7,7 @@ use attn_ui::blocks::{Actions, Block, Popover, Toolbar};
 use attn_ui::system::{
     Button as UiButton, IconSize, Look, Size, Type, icon_button, passage_mark, words,
 };
-use rune::{Chord, Cx, El, Key, KeyEvent, KeyPlatform, SelectionChange, TextEdit, Tx};
+use rune::{Chord, Cx, El, Key, KeyEvent, SelectionChange, TextEdit, Tx};
 use rune_kit::Highlight;
 
 use super::anchoring::Resolved;
@@ -481,7 +481,7 @@ pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let digit = if ev.mods.cmd || ev.mods.ctrl || ev.mods.logo {
         None
     } else if ev.mods.alt {
-        let platform = KeyPlatform::current();
+        let platform = attn_ui::platform();
         (1..=9).find(|n| {
             Chord::parse(&format!("alt+{n}"))
                 .expect("an alt digit chord parses")
@@ -613,7 +613,7 @@ fn toolbar(tile: &str, picking: bool, room: f32, t: &Tokens) -> El {
             "Delete",
         )
         .ink(t.error)
-        .on_press_tx(on(|state, tile, tx| {
+        .on_press(on(|state, tile, tx| {
             mark(state, tile, Saying::Deletion, tx)
         }))
         .build(t)
@@ -624,7 +624,7 @@ fn toolbar(tile: &str, picking: bool, room: f32, t: &Tokens) -> El {
             "Comment",
         )
         .ink(t.warning)
-        .on_press_tx(on(|state, tile, tx| compose(state, tile, false, "", tx)))
+        .on_press(on(|state, tile, tx| compose(state, tile, false, "", tx)))
         .build(t)
         .into(),
         tool(
@@ -642,7 +642,7 @@ fn toolbar(tile: &str, picking: bool, room: f32, t: &Tokens) -> El {
         let (pressed, id) = (tile.to_owned(), promoted.id);
         marking.push(
             tool(&format!("label.{id}"), promoted.emoji.into(), promoted.text)
-                .on_press_tx(move |state: &mut State, tx: &mut Tx| label(state, &pressed, id, tx))
+                .on_press(move |state: &mut State, tx: &mut Tx| label(state, &pressed, id, tx))
                 .build(t)
                 .into(),
         );
@@ -652,7 +652,7 @@ fn toolbar(tile: &str, picking: bool, room: f32, t: &Tokens) -> El {
         (&attn_ui::icon::ANNOTATION_CANCEL).into(),
         "Cancel",
     )
-    .on_press_tx(on(close_toolbar))
+    .on_press(on(close_toolbar))
     .build(t);
     let list = picking.then(|| {
         let tile = tile.to_owned();
@@ -725,10 +725,10 @@ fn composer_box(
     );
     let save_key = Chord::parse("mod+enter")
         .expect("the save chord parses")
-        .label_on(KeyPlatform::current());
+        .label_on(attn_ui::platform());
     let field = attn_ui::system::text_input(&composer.text, Type::Body)
         .key(key(tile, "composer.field"))
-        .return_breaks_line()
+        .return_inserts_newline(true)
         .label(if overall { "Overall note" } else { "Comment" })
         .placeholder(
             if overall {
@@ -762,13 +762,13 @@ fn composer_box(
         &attn_ui::icon::ANNOTATION_CANCEL,
         IconSize::Small,
     )
-    .on_press_tx(move |state: &mut State, tx: &mut Tx| close_composer(state, &closed, tx))
+    .on_press(move |state: &mut State, tx: &mut Tx| close_composer(state, &closed, tx))
     .build(t);
     let save = UiButton::new(if overall { "Add" } else { "Save" })
         .look(Look::Primary)
         .size(Size::Compact)
         .disabled(blank)
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| save_comment(state, &saved, tx))
+        .on_press(move |state: &mut State, tx: &mut Tx| save_comment(state, &saved, tx))
         .build(t)
         .key(key(tile, "composer.save"));
     let quote = composer.about.is_some().then(|| {

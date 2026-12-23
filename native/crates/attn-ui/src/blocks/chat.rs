@@ -224,17 +224,23 @@ pub fn chat_meter(
         None => meter_of(CONTEXT_METER, parts),
     };
     let key = key.into();
-    door::gap(row().items_center().shrink_first().min_w(0.0), Space::S6)
-        .key(key.clone())
-        .label(said.clone())
-        .child(bar.key(format!("{key}.bar")))
-        .child(
-            words(said, Type::Mono, t.text_tertiary)
-                .single_line()
-                .truncate()
-                .shrink()
-                .min_w(0.0),
-        )
+    door::gap(
+        row()
+            .items_center()
+            .shrink_by(crate::system::FIRST_TO_SHRINK)
+            .min_w(0.0),
+        Space::S6,
+    )
+    .key(key.clone())
+    .label(said.clone())
+    .child(bar.key(format!("{key}.bar")))
+    .child(
+        words(said, Type::Mono, t.text_tertiary)
+            .single_line()
+            .truncate()
+            .shrink()
+            .min_w(0.0),
+    )
 }
 
 /// The card above the composer that says what a chat does now: its live line, what it runs in the

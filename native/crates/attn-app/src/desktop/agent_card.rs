@@ -322,7 +322,7 @@ pub(super) fn go_button(
     let (go, beside) = (go.clone(), beside.map(str::to_owned));
     El::from(
         button
-            .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+            .on_press(move |state: &mut State, tx: &mut Tx| {
                 follow(state, &go, beside.as_deref(), tx)
             })
             .build(t),

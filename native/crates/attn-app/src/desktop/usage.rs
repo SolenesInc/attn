@@ -110,7 +110,7 @@ pub(crate) fn piece(leaf: &str, session: &str, badge: &Badge, open: bool, t: &To
             badge.label.clone(),
             t,
         )
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+        .on_press(move |state: &mut State, tx: &mut Tx| {
             header_pop::press(state, &pressed.0, &pressed.1, What::Usage, tx)
         })
         .expanded(open);

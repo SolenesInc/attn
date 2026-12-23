@@ -1683,12 +1683,12 @@ fn entered<T>(doors: &SharedDoors, f: impl FnOnce() -> T) -> (T, f64) {
 fn card<S: 'static, K>(tile: &Tile<K>, title: &str, said: &str, again: &str, dark: bool) -> El {
     let t = tile.doors.borrow().tokens(dark);
     let restart = tile.restart.clone();
-    let button = Button::new(again.to_owned())
-        .look(Look::Primary)
-        .on_press_tx(move |_: &mut S, tx: &mut Tx| {
+    let button = Button::new(again.to_owned()).look(Look::Primary).on_press(
+        move |_: &mut S, tx: &mut Tx| {
             restart.set(true);
             tx.wake_after(Duration::ZERO);
-        });
+        },
+    );
     let notice = Notice::error(
         format!("tile.{}.script.card", tile.name.borrow()),
         format!("{title}. {said}"),

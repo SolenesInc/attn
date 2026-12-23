@@ -27,7 +27,7 @@ use attn_ui::system::{
 use attn_ui::{GlyphButton, Tokens, glyph};
 use rune::{Color, El, Image, LinkPaint, ScrollSpec, Span, Tx, col, memo, text};
 use rune_kit::ScrollBar;
-use rune_kit::{CodeFrame, ImageFrame, Markdown, MarkdownStyle, MissingImageFrame};
+use rune_kit::{CodeFrame, ImageFrame, Markdown, MarkdownStyle};
 
 use crate::State;
 
@@ -120,20 +120,19 @@ pub(crate) fn body(
         *t,
     );
     let scroll = |card: El| {
-        let document = col()
-            .key(view.clone())
-            .role("document")
-            .label(title)
-            .holds_keys(held)
-            .w_full()
-            .grow(1.0)
-            .min_h(0.0)
-            .scroll(ScrollSpec {
-                stick_bottom: false,
-            })
-            .items_center()
-            .child(card)
-            .scroll_bar_styled(attn_ui::document_scroll_bar(t));
+        let document = attn_ui::system::holds_keys(
+            col().key(view.clone()).role("document").label(title),
+            held,
+        )
+        .w_full()
+        .grow(1.0)
+        .min_h(0.0)
+        .scroll(ScrollSpec {
+            stick_bottom: false,
+        })
+        .items_center()
+        .child(card)
+        .scroll_bar_styled(attn_ui::document_scroll_bar(t));
         Surface::gutter(col().key(gutter.clone()).w_full().grow(1.0).min_h(0.0))
             .on_layout_tx({
                 let (view, shows) = (view.clone(), Shows::Tile(tile.to_owned()));
@@ -379,13 +378,13 @@ pub(crate) fn reader(
             let (t, view, copied) = (*t, copied_in, kept.copied);
             move |card, frame| with_copy(card, frame, &view, copied, &t)
         })
-        .front_matter_frame({
+        .fence_renderer(attn_ui::markdown::FRONT_MATTER, {
             let t = *t;
-            move |_, yaml| front_matter::card(yaml, &t)
+            move |yaml, _| Some(front_matter::card(yaml, &t))
         });
-    let markdown = diagrams(markdown, bars, t);
+    let markdown = diagrams(markdown, bars, &style, t);
     let markdown = linked(markdown, document, pictures, t);
-    let markdown = markdown.style(style);
+    let markdown = attn_ui::system::dress(markdown.style(style), t);
     let Some(Marking { by, highlights }) = marking else {
         return ids::pointed(markdown.build(attn_ui::kit(t)), ids::Cards::All);
     };
@@ -429,7 +428,9 @@ pub(crate) fn linked(
     let text_color = t.text_primary;
     let ids = document.ids.clone();
     pictured(markdown, &document, pictures, t)
-        .text_links(move |run| ids::links(&ids, run))
+        .text_links(document.ids.clone(), move |run| {
+            ids::in_prose(ids::links(&ids, run))
+        })
         .on_link_secondary({
             let document = document.clone();
             move |_: &mut State, href: &str, at, tx: &mut Tx| {
@@ -457,30 +458,40 @@ pub(crate) fn pictured(
     t: &Tokens,
 ) -> Markdown {
     let (shows, named) = (document.clone(), document.clone());
+    let (missed, t) = (pictures.clone(), *t);
+    let ready = |image: &Image| image.is_ready() && image.error().is_none();
     markdown
-        .missing_image_frame({
-            let (pictures, t) = (pictures.clone(), *t);
-            move |_, image| {
-                let failed = named
-                    .picture(image.src)
-                    .map(|file| matches!(pictures.get(&file), Some(None)));
-                missing(image, failed, &t)
-            }
+        .images(move |src| {
+            let picture = shows
+                .picture(src)
+                .and_then(|file| pictures.get(&file)?.clone());
+            Some(picture.filter(ready).unwrap_or_else(images::stand_in))
         })
-        .images(move |src| pictures.get(&shows.picture(src)?).cloned().flatten())
-        .image_frame(|shown: El, frame: &ImageFrame<'_>| {
+        .image_frame(move |shown: El, frame: &ImageFrame<'_>| {
+            let file = named.picture(frame.src);
+            let picture = file.as_ref().and_then(|file| missed.get(file));
+            if !picture.is_some_and(|picture| picture.as_ref().is_some_and(ready)) {
+                let failed = file.map(|_| matches!(picture, Some(None)));
+                return missing(frame, failed, &t);
+            }
             let (image, alt) = (frame.image.clone(), frame.alt.to_owned());
-            shown.on_press_tx(move |state: &mut State, tx: &mut Tx| {
+            shown.on_press(move |state: &mut State, tx: &mut Tx| {
                 images::show(state, image.clone(), &alt, tx)
             })
         })
 }
 
-pub(crate) fn diagrams(markdown: Markdown, bars: String, t: &Tokens) -> Markdown {
-    let t = *t;
-    markdown
-        .diagram_frame(move |card, frame| leaves_out(framed(card, frame, &bars, &t), frame, &t))
-        .diagram_source_frame(move |source, _| not_drawn(source, &t))
+/// `markdown`, which reads in `style`, with attn's frames around its diagrams.
+pub(crate) fn diagrams(
+    markdown: Markdown,
+    bars: String,
+    style: &MarkdownStyle,
+    t: &Tokens,
+) -> Markdown {
+    let (t, style) = (*t, Rc::new(style.clone()));
+    markdown.diagram_frame(move |card, frame| {
+        leaves_out(framed(card, frame, &bars, &style, &t), frame, &t)
+    })
 }
 
 fn details_order(source: &str) -> Rc<dyn Fn(usize) -> usize> {
@@ -496,7 +507,7 @@ pub(crate) fn look(t: &Tokens) -> MarkdownStyle {
     attn_ui::system::document_style(t)
 }
 
-fn missing(image: &MissingImageFrame<'_>, failed: Option<bool>, t: &Tokens) -> El {
+fn missing(image: &ImageFrame<'_>, failed: Option<bool>, t: &Tokens) -> El {
     let named = if image.alt.is_empty() {
         image.src.rsplit('/').next().unwrap_or(image.src)
     } else {
@@ -530,8 +541,7 @@ pub(crate) fn anchor_in(
     source: &str,
     range: std::ops::Range<usize>,
 ) -> Option<attn_protocol::MarkdownAnnotationAnchor> {
-    passages::Passages::read(source, &read_as(source), attn_ui::unpainted_kit())
-        .anchor_of_source(range)
+    passages::Passages::read(source, &read_as(source)).anchor_of_source(range)
 }
 
 pub(crate) fn place_marks(
@@ -541,11 +551,7 @@ pub(crate) fn place_marks(
     if marks.is_empty() {
         return Vec::new();
     }
-    let markdown = Markdown::new(source.to_owned())
-        .selectable(true)
-        .smart_punctuation(true)
-        .scroll_wide(true);
-    let passages = passages::Passages::read(source, &markdown, attn_ui::unpainted_kit());
+    let passages = passages::Passages::read(source, &read_as(source));
     let mut painted = Vec::new();
     for mark in marks {
         let Some(anchor) = mark.anchor.as_ref().filter(|a| a.file.is_none()) else {
@@ -575,7 +581,7 @@ pub(crate) fn comment(
 fn read_as(source: &str) -> Markdown {
     Markdown::new(source.to_owned())
         .selectable(true)
-        .smart_punctuation(true)
+        .input_transform(attn_ui::markdown::typeset(source))
         .block_keys(anchors::heading_keys(source))
         .scroll_wide(true)
 }
@@ -590,6 +596,7 @@ pub(crate) fn with_copy(
     if frame.open {
         return card;
     }
+    let card = undrawn(card, frame, t);
     let done = copied == Some(frame.index);
     let (glyph, label) = if done {
         (glyph::CHECK, "Copied!")
@@ -599,7 +606,7 @@ pub(crate) fn with_copy(
     let (code, view, index) = (frame.source.to_owned(), view.to_owned(), frame.index);
     let button = GlyphButton::new(glyph, label)
         .help(label)
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+        .on_press(move |state: &mut State, tx: &mut Tx| {
             tx.copy(code.clone());
             state.readings.copied(&view, index, tx);
         })
@@ -614,11 +621,18 @@ pub(crate) fn with_copy(
     col().w_full().hover_group().child(card).child(button)
 }
 
-fn not_drawn(source: El, t: &Tokens) -> El {
+/// `card`, saying so when its code is a diagram that did not draw.
+pub(crate) fn undrawn(card: El, frame: &CodeFrame<'_>, t: &Tokens) -> El {
+    let diagram = frame
+        .language
+        .is_some_and(|language| language.eq_ignore_ascii_case("mermaid"));
+    if frame.open || !diagram {
+        return card;
+    }
     Stack::tight()
         .w_full()
         .child(attn_words("Diagram failed to render", Type::Small, t.error))
-        .child(source)
+        .child(card)
 }
 
 /// A diagram whose card would draw it smaller than this share of its natural size shows at its
@@ -628,17 +642,21 @@ const LEAST_FIT: f32 = 0.8;
 /// The tallest a large diagram's scroll box grows.
 const LARGE_HEIGHT: f32 = 410.0;
 
-fn framed(card: El, frame: &rune_kit::DiagramFrame<'_>, bars: &str, t: &Tokens) -> El {
-    let large = frame
-        .layout
-        .as_ref()
-        .filter(|layout| !frame.open && layout.scale() < LEAST_FIT);
+fn framed(
+    card: El,
+    frame: &rune_kit::DiagramFrame<'_>,
+    bars: &str,
+    style: &MarkdownStyle,
+    t: &Tokens,
+) -> El {
+    let large = (!frame.open)
+        .then(|| images::WholeDiagram::too_large(frame.source, style, LEAST_FIT))
+        .flatten();
     let label = attn_words("diagram", Type::Mono, t.text_tertiary);
-    let Some(layout) = large else {
+    let Some((diagram, drawing)) = large else {
         return Stack::tight().w_full().child(label).child(card);
     };
-    let drawing = rune_kit::mermaid::natural(layout, frame.source);
-    let (layout, source, size) = (layout.clone(), frame.source.to_owned(), drawing.size);
+    let size = drawing.size;
     let bar = Inline::top()
         .items_center()
         .child(label.grow(1.0))
@@ -654,8 +672,8 @@ fn framed(card: El, frame: &rune_kit::DiagramFrame<'_>, bars: &str, t: &Tokens) 
         .child(
             AttnButton::new("Focus diagram")
                 .size(Size::Compact)
-                .on_press_tx(move |state: &mut State, tx: &mut Tx| {
-                    images::show_diagram(state, layout.clone(), &source, size, tx)
+                .on_press(move |state: &mut State, tx: &mut Tx| {
+                    images::show_diagram(state, diagram.clone(), size, tx)
                 })
                 .build(t)
                 .key("focus")

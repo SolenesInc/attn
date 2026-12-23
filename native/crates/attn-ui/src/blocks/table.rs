@@ -238,7 +238,7 @@ impl Grid {
                 .min_w(side)
                 .children(lead.map(|l| band(l, side))),
         )
-        .child(name.grow_from(1.0, FLEX_FLOOR))
+        .child(name.grow(1.0).flex_basis(FLEX_FLOOR).min_w(0.0))
     }
 
     /// One line on the columns: `who` over the mark and name columns, `fixed` giving each fixed
@@ -248,14 +248,23 @@ impl Grid {
         let side = Size::Regular.height();
         let mark = self.mark_column();
         let who = door::drawn_back(row(), mark)
-            .grow_from(NAME_GROW, self.name_floor())
+            .grow(NAME_GROW)
+            .flex_basis(self.name_floor())
+            .min_w(0.0)
             .child(who.grow(1.0));
         let end_room = if self.action {
             COLUMN_GAP.pt() + side
         } else {
             0.0
         };
-        let mut at_end = end.map(|end| row().grow_from(1.0, side).justify_end().child(end));
+        let mut at_end = end.map(|end| {
+            row()
+                .grow(1.0)
+                .flex_basis(side)
+                .min_w(0.0)
+                .justify_end()
+                .child(end)
+        });
         let last = self.fixed.len().checked_sub(1);
         let cells: Vec<El> = self
             .fixed
@@ -271,14 +280,19 @@ impl Grid {
                 };
                 if Some(i) == last {
                     door::gaps(
-                        row().items_start().flex_wrap().grow_from(1.0, w + end_room),
+                        row()
+                            .items_start()
+                            .flex_wrap()
+                            .grow(1.0)
+                            .flex_basis(w + end_room)
+                            .min_w(0.0),
                         Space::S4,
                         COLUMN_GAP,
                     )
                     .child(content)
                     .children(at_end.take())
                 } else {
-                    row().grow_from(0.0, w).child(content)
+                    row().grow(0.0).flex_basis(w).min_w(0.0).child(content)
                 }
             })
             .collect();
@@ -286,7 +300,12 @@ impl Grid {
             + COLUMN_GAP.pt() * self.fixed.len().saturating_sub(1) as f32
             + end_room;
         let columns = door::gaps(
-            row().items_start().flex_wrap().grow_from(1.0, FLEX_FLOOR),
+            row()
+                .items_start()
+                .flex_wrap()
+                .grow(1.0)
+                .flex_basis(FLEX_FLOOR)
+                .min_w(0.0),
             Space::S0,
             COLUMN_GAP,
         )
@@ -296,7 +315,9 @@ impl Grid {
             door::drawn_back(row(), mark)
                 .items_start()
                 .flex_wrap()
-                .grow_from(1.0, mark + columns_width),
+                .grow(1.0)
+                .flex_basis(mark + columns_width)
+                .min_w(0.0),
             Space::S0,
             COLUMN_GAP,
         )
@@ -741,7 +762,7 @@ impl<S: 'static> TableRow<S> {
                     .look(Look::Quiet)
                     .size(Size::Compact)
                     .expanded(self.open)
-                    .on_press_tx(move |s: &mut S, tx: &mut Tx| toggle(s, tx))
+                    .on_press(move |s: &mut S, tx: &mut Tx| toggle(s, tx))
                     .build(t)
                     .key(format!("{}.more", self.key))
                     .label(label)

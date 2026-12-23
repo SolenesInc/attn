@@ -37,7 +37,7 @@ pub fn pager<S: 'static>(
                 .motion(GROW),
             Radius::Round,
         )
-        .on_press_tx(move |state: &mut S, tx: &mut Tx| go(state, i, tx))
+        .on_press(move |state: &mut S, tx: &mut Tx| go(state, i, tx))
     });
     door::gap(row().key(key.to_owned()).items_center(), Space::S6)
         .children(dots.collect::<Vec<_>>())

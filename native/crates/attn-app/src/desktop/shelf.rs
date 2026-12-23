@@ -503,13 +503,13 @@ fn drawn(entry: &Laid, t: &Tokens) -> El {
 
 fn on_screen(entry: &Laid, desktop: &str, t: &Tokens) -> El {
     let (desktop, leaf) = (desktop.to_owned(), entry.of.go.clone());
-    drawn(entry, t).on_press_tx(move |state: &mut State, tx: &mut Tx| {
+    drawn(entry, t).on_press(move |state: &mut State, tx: &mut Tx| {
         crate::sidebar::open_tile(state, &desktop, &leaf, tx)
     })
 }
 
 fn current(entry: &Laid, t: &Tokens) -> El {
-    drawn(entry, t).on_press_tx(super::overview::toggle)
+    drawn(entry, t).on_press(super::overview::toggle)
 }
 
 fn off_screen(entry: &Laid, desktop: &str, previewed: bool, drop: Option<Edge>, t: &Tokens) -> El {
@@ -575,7 +575,7 @@ fn count(count: &ShelfCount, drop: Option<Edge>, t: &Tokens) -> El {
     let label = format!("{} more this way", count.columns);
     let count = count
         .build(key, label, t)
-        .on_press_tx(super::overview::show)
+        .on_press(super::overview::show)
         .on_layout_tx(move |state: &mut State, rect, tx: &mut Tx| record(state, key, rect, tx))
         .a11y_value(state);
     drop_bar(count, drop, t)
@@ -638,7 +638,7 @@ fn width_control(shown: usize, cols: u32, t: &Tokens) -> El {
         El::from(
             icon_button(key, label, mark, IconSize::Small)
                 .size(Size::Small)
-                .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                .on_press(move |state: &mut State, tx: &mut Tx| {
                     crate::dispatch::dispatch(state, action.clone(), tx);
                 })
                 .build(t),

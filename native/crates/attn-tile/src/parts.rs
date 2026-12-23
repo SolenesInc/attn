@@ -131,7 +131,7 @@ fn pressed<S: 'static>(
 pub(crate) fn pressable<S: 'static>(el: El, args: &NodeArgs) -> El {
     match (args.press_later("onPress"), args.flag("disabled")) {
         (_, true) => system::dim(el),
-        (Some(p), false) => el.on_press_tx(move |s: &mut S, tx: &mut Tx| p.run(s, tx, vec![])),
+        (Some(p), false) => el.on_press(move |s: &mut S, tx: &mut Tx| p.run(s, tx, vec![])),
         (None, false) => el,
     }
 }
@@ -189,7 +189,7 @@ fn controls<S: 'static>(
             let drawn = doors.borrow().part(&anchor);
             Ok(
                 system::icon_button(drawn, label, glyph_named(icon)?, IconSize::Small)
-                    .on_press_tx(pressed::<S>(press.clone(), named.to_owned(), anchor)),
+                    .on_press(pressed::<S>(press.clone(), named.to_owned(), anchor)),
             )
         })
         .collect()
@@ -241,7 +241,7 @@ fn list_row<S: 'static>(screen: Rc<Screen>, doors: SharedDoors) -> HostNode {
             line = line.expanded(*open);
         }
         line = match (args.press_later("onPress"), screen.row_opens()) {
-            (Some(p), _) => line.on_press_tx(move |s: &mut S, tx: &mut Tx| p.run(s, tx, vec![])),
+            (Some(p), _) => line.on_press(move |s: &mut S, tx: &mut Tx| p.run(s, tx, vec![])),
             (None, Some(true)) => line.role("listitem"),
             (None, _) => line.still(),
         };
@@ -370,7 +370,7 @@ fn with_control<S: 'static>(
     let mut button = system::icon_button(drawn, label, mark, IconSize::Small)
         .size(Size::Small)
         .selected(is(&control, "selected"))
-        .on_press_tx(pressed::<S>(press, named.to_owned(), anchor));
+        .on_press(pressed::<S>(press, named.to_owned(), anchor));
     if let Some(tone) = field("tone") {
         button = button.ink(palette(args, tone)?);
     }
@@ -413,7 +413,7 @@ fn head<S: 'static>(doors: SharedDoors) -> HostNode {
             drawn = drawn.description(description);
         }
         if let Some(p) = press.filter(|_| !args.flag("heading")) {
-            drawn = drawn.on_press_tx(move |s: &mut S, tx: &mut Tx| p.run(s, tx, vec![]));
+            drawn = drawn.on_press(move |s: &mut S, tx: &mut Tx| p.run(s, tx, vec![]));
         }
         Ok(drawn)
     })

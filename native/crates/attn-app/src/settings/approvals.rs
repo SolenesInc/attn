@@ -59,7 +59,7 @@ fn rule_row(state: &State, rule: &ApprovalRule, t: &Tokens) -> El {
         .controls(
             [Button::new("Revoke")
                 .size(Size::Compact)
-                .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                .on_press(move |state: &mut State, tx: &mut Tx| {
                     rules::revoke(state, vec![id.clone()], tx)
                 })
                 .build(t)
@@ -76,7 +76,7 @@ pub(super) fn page(state: &State, t: &Tokens) -> Vec<Block> {
             Some(error) => Notice::warn("settings.approvals.error", error.to_owned())
                 .action(
                     Button::new("Try again")
-                        .on_press_tx(rules::read)
+                        .on_press(rules::read)
                         .build(t)
                         .key("settings.approvals.try-again"),
                 )

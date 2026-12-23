@@ -2,7 +2,7 @@
 
 use attn_client::{Facts, TileKey};
 use attn_protocol::{ModuleRunTile, RunModuleCommandMessage};
-use rune::{KeyPlatform, Tx};
+use rune::Tx;
 use serde_json::Value;
 
 use super::Ended;
@@ -58,7 +58,7 @@ pub(crate) fn offers(facts: &Facts) -> Vec<Offer> {
 /// The keymap of the stored shortcuts: attn's own in `own`, and those of the selected profile's
 /// module commands in `keys`.
 pub(crate) fn keymap(facts: &Facts, own: Option<&str>, keys: Option<&str>) -> Keymap {
-    Keymap::from_setting(own, KeyPlatform::current())
+    Keymap::from_setting(own, attn_ui::platform())
         .with_module_keys(keys, offers(facts).into_iter().map(|offer| offer.action))
 }
 

@@ -118,7 +118,9 @@ impl Field {
         .child(
             words(self.label, Type::Label, t.text_tertiary)
                 .wrap()
-                .grow_from(1.0, 0.0),
+                .grow(1.0)
+                .flex_basis(0.0)
+                .min_w(0.0),
         )
         .children(self.note.map(|n| {
             words(n, Type::Small, t.text_muted)

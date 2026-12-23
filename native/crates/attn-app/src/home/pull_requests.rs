@@ -341,7 +341,7 @@ fn pr_row(state: &State, pr: &PR, yours: bool, key: String, heading: Heading, t:
             )
             .min_w(0.0)
             .shrink()
-            .shrink_first()
+            .shrink_by(attn_ui::system::FIRST_TO_SHRINK)
         }))
         .child(
             words(pr.title.clone(), Type::Body, title_ink)
@@ -366,7 +366,7 @@ fn pr_row(state: &State, pr: &PR, yours: bool, key: String, heading: Heading, t:
         let asking = button.clone();
         icon_button(button, label, glyph, IconSize::Regular)
             .help(label)
-            .on_press_tx(move |state: &mut State, tx: &mut Tx| match chosen {
+            .on_press(move |state: &mut State, tx: &mut Tx| match chosen {
                 Act::Approve => act(state, Act::Approve, &id, tx),
                 Act::Merge => ask_merge(state, &id, number, asking.clone()),
             })
@@ -381,9 +381,7 @@ fn pr_row(state: &State, pr: &PR, yours: bool, key: String, heading: Heading, t:
             IconSize::Regular,
         )
         .help("New worktree session")
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
-            new_worktree_session(state, &pr, &key, tx)
-        })
+        .on_press(move |state: &mut State, tx: &mut Tx| new_worktree_session(state, &pr, &key, tx))
     };
     let choose_harness = {
         let (pr, key) = (pr.clone(), key.clone());
@@ -394,9 +392,7 @@ fn pr_row(state: &State, pr: &PR, yours: bool, key: String, heading: Heading, t:
             IconSize::Small,
         )
         .help(format!("{CHOOSE_HARNESS}  H"))
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
-            self::choose_harness(state, &pr, &key, tx)
-        })
+        .on_press(move |state: &mut State, tx: &mut Tx| self::choose_harness(state, &pr, &key, tx))
     };
     let typed = {
         let (pr, key) = (pr.clone(), key.clone());
@@ -753,7 +749,7 @@ fn refresh_button(refresh: &Refresh, idle_help: String, t: &Tokens) -> El {
     .ink(ink)
     .busy(running)
     .help(help)
-    .on_press_tx(self::refresh)
+    .on_press(self::refresh)
     .build(t)
     .into()
 }
@@ -869,14 +865,14 @@ pub(crate) fn merge_confirmation(state: &State, t: &Tokens) -> Vec<El> {
                 .then_end()
                 .push(
                     attn_ui::system::Button::new("Cancel")
-                        .on_press_tx(cancel_merge)
+                        .on_press(cancel_merge)
                         .build(t)
                         .key("home.prs.merge.cancel"),
                 )
                 .push(
                     attn_ui::system::Button::new("Merge")
                         .look(Look::Primary)
-                        .on_press_tx(confirm_merge)
+                        .on_press(confirm_merge)
                         .build(t)
                         .key("home.prs.merge.confirm"),
                 ),

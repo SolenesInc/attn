@@ -343,7 +343,7 @@ fn select_rows(_: &(), _: &mut Cx<()>) -> El {
         }))
 }
 
-fn accessible(node: &serde_json::Value, key: &str) -> Option<serde_json::Value> {
+fn accessible(node: &rune::rune_json::Value, key: &str) -> Option<rune::rune_json::Value> {
     if node["key"].as_str() == Some(key) {
         return Some(node.clone());
     }

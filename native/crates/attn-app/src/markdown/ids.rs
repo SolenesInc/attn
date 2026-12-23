@@ -1,6 +1,7 @@
 use std::ops::Range;
 
 use rune::{El, ShownLink, Tx};
+use rune_kit::TextLink;
 
 use crate::State;
 use crate::desktop::header_pop::{self, Place};
@@ -26,6 +27,12 @@ pub(crate) fn subject(href: &str) -> Option<Subject> {
 pub(crate) fn links(known: &Known, run: &str) -> Vec<(Range<usize>, String)> {
     let found = known.in_text(run).into_iter();
     found.map(|(at, target)| (at, href(&target))).collect()
+}
+
+/// `found` as links a document's prose shows.
+pub(crate) fn in_prose(found: Vec<(Range<usize>, String)>) -> Vec<TextLink> {
+    let links = found.into_iter();
+    links.map(|(at, href)| TextLink::new(at, href)).collect()
 }
 
 pub(crate) fn follow(state: &mut State) {

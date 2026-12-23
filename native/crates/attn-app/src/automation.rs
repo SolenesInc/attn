@@ -18,6 +18,10 @@ impl Hooks<State> for AppHooks {
         state.facts.connection == Connection::Connected
     }
 
+    fn acted(&self) {
+        crate::acts::acted(rune::time::Instant::now());
+    }
+
     fn run(&self, state: &mut State, name: &str, tx: &mut Tx) -> Result<(), String> {
         if let Some(binding) = name.strip_prefix(CAPTURE_SHORTCUT) {
             let binding = (!binding.is_empty()).then(|| binding.to_owned());

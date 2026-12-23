@@ -113,7 +113,7 @@ pub(super) fn page(state: &State, now_ms: i64, t: &Tokens) -> Vec<Block> {
             Some(error) => Notice::warn("settings.bus.error", error.clone())
                 .action(
                     system::Button::new("Try again")
-                        .on_press_tx(read)
+                        .on_press(read)
                         .build(t)
                         .key("settings.bus.try-again"),
                 )
@@ -167,7 +167,7 @@ pub(super) fn page(state: &State, now_ms: i64, t: &Tokens) -> Vec<Block> {
             .push(
                 system::Button::new(if bus.loading { "Reading…" } else { "Refresh" })
                     .disabled(bus.loading)
-                    .on_press_tx(read)
+                    .on_press(read)
                     .build(t)
                     .key("settings.bus.refresh")
                     .label("Refresh"),
@@ -354,7 +354,7 @@ fn consumers(bus: &Bus, status: &BusStatusResultMessage, now_ms: i64, t: &Tokens
             .look(if enabled { Look::Danger } else { Look::Plain })
             .size(Size::Compact)
             .disabled(bus.switching.is_some())
-            .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+            .on_press(move |state: &mut State, tx: &mut Tx| {
                 switch(state, consumer.clone(), !enabled, tx)
             })
             .build(t)

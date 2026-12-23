@@ -15,6 +15,7 @@ use attn_protocol::{
     Ask, AskAnswer, AskAnswerMessage, AskDefault, AskDismissMessage, AskFollowUpMessage, AskPart,
     AskQuestion, AskWhen, Session, WaitTender,
 };
+use attn_ui::system::LongText;
 use pulldown_cmark::Parser;
 use rune::{TextEdit, Tx};
 use rune_kit::markdown::{Block, Style, parse_cached};
@@ -61,7 +62,7 @@ pub struct Asks {
 
 #[derive(Default)]
 pub(crate) struct FollowUp {
-    edit: TextEdit,
+    edit: LongText,
     submission: Option<AskFollowUpMessage>,
 }
 
@@ -132,7 +133,7 @@ fn took(state: &mut State, ask: &str) {
 #[derive(Default)]
 pub(crate) struct Draft {
     pub answers: BTreeMap<String, Answer>,
-    pub note: TextEdit,
+    pub note: LongText,
     pub note_opened: bool,
     pub active: Option<Stop>,
     pub files: Vec<attach::File>,
@@ -731,8 +732,8 @@ pub(crate) fn quote(state: &mut State, tx: &mut Tx) -> bool {
     true
 }
 
-pub(crate) fn rewritten(edit: &TextEdit, text: String) -> TextEdit {
-    let mut rewritten = TextEdit::new(text);
+pub(crate) fn rewritten(edit: &LongText, text: String) -> LongText {
+    let mut rewritten = LongText::new(text);
     rewritten.set_dragged_height(edit.dragged_height());
     rewritten
 }
@@ -740,8 +741,8 @@ pub(crate) fn rewritten(edit: &TextEdit, text: String) -> TextEdit {
 #[derive(Default)]
 pub(crate) struct Answer {
     pub picked: Vec<String>,
-    pub other: TextEdit,
-    pub text: TextEdit,
+    pub other: LongText,
+    pub text: LongText,
     pub condition: Option<TextEdit>,
     pub from_page: proposals::FromPage,
 }
@@ -1168,7 +1169,7 @@ pub(crate) fn opener(
     let id = agent.id.clone();
     (agent.asks > 0).then(|| {
         attn_ui::blocks::asks_button(format!("{row_key}.ask"), agent.asks, t)
-            .on_press_tx(move |state: &mut State, tx: &mut Tx| show_oldest(state, &id, tx))
+            .on_press(move |state: &mut State, tx: &mut Tx| show_oldest(state, &id, tx))
     })
 }
 
@@ -1372,7 +1373,7 @@ impl State {
             .or_default()
     }
 
-    pub(crate) fn note(&mut self, ask: &str) -> &mut TextEdit {
+    pub(crate) fn note(&mut self, ask: &str) -> &mut LongText {
         &mut self.draft(ask).note
     }
 }
@@ -1539,7 +1540,7 @@ fn choose(state: &mut State, ask: &str, question: &str, kind: Kind, label: &str)
     match kind {
         Kind::One => {
             answer.replace_picks(kind, vec![label.to_owned()]);
-            answer.other = TextEdit::default();
+            answer.other = LongText::default();
         }
         Kind::Any => {
             let mut picked = answer.picked.clone();
@@ -1588,12 +1589,12 @@ pub(crate) fn accept_recommended(state: &mut State, ask: &str) {
             Kind::Text | Kind::Number => {
                 answer.text = rewritten(&answer.text, value);
                 answer.replace_picks(kind, Vec::new());
-                answer.other = TextEdit::default();
+                answer.other = LongText::default();
             }
             Kind::One | Kind::Any => {
                 answer.replace_picks(kind, vec![value]);
-                answer.other = TextEdit::default();
-                answer.text = TextEdit::default();
+                answer.other = LongText::default();
+                answer.text = LongText::default();
             }
             Kind::File | Kind::Unknown => {}
         }
@@ -1783,7 +1784,7 @@ pub(crate) fn follow_up(state: &mut State, tx: &mut Tx) {
     tx.focus(view::FOLLOW_UP, ring);
 }
 
-pub(crate) fn follow_up_edit<'a>(state: &'a mut State, ask: &str) -> &'a mut TextEdit {
+pub(crate) fn follow_up_edit<'a>(state: &'a mut State, ask: &str) -> &'a mut LongText {
     &mut state
         .window
         .asks
@@ -1942,8 +1943,8 @@ fn opening<'a>(state: &State, ask: &'a Ask) -> Opening<'a> {
         for (at, href) in &named {
             let marked = title.spans.iter().any(|(start, end, style)| {
                 matches!(style, Style::Code | Style::Link | Style::Math)
-                    && at.start < *end
-                    && *start < at.end
+                    && at.start < *end as usize
+                    && (*start as usize) < at.end
             });
             if !marked {
                 targets.insert(href);

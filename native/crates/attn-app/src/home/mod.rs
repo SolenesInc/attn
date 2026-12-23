@@ -151,7 +151,7 @@ fn settings(t: &Tokens) -> El {
         &attn_ui::icon::SETTINGS,
         IconSize::Large,
     )
-    .on_press_tx(|state: &mut State, tx: &mut Tx| {
+    .on_press(|state: &mut State, tx: &mut Tx| {
         crate::dispatch(state, Action::UiOpenSettings, tx);
     })
     .build(t)
@@ -200,7 +200,7 @@ fn sessions_card(home: &Home, asks: &[AskItem<'_>], snoozed_open: bool, t: &Toke
             Button::new("New")
                 .look(Look::Plain)
                 .size(Size::Compact)
-                .on_press_tx(|state: &mut State, tx: &mut Tx| {
+                .on_press(|state: &mut State, tx: &mut Tx| {
                     crate::dispatch(state, Action::SessionNew, tx);
                 })
                 .build(t)
@@ -351,11 +351,13 @@ fn ask_row(item: &AskItem<'_>, t: &Tokens) -> El {
                         .key(format!("{key}.subject"))
                         .single_line()
                         .truncate()
-                        .grow_from(1.0, 0.0),
+                        .grow(1.0)
+                        .flex_basis(0.0)
+                        .min_w(0.0),
                 ),
         )
         .build(t)
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| crate::asks::show(state, Some(&id), tx))
+        .on_press(move |state: &mut State, tx: &mut Tx| crate::asks::show(state, Some(&id), tx))
 }
 
 fn session_row(a: &HomeAgent, t: &Tokens) -> El {
@@ -423,6 +425,6 @@ fn session_row(a: &HomeAgent, t: &Tokens) -> El {
         }
         row.build(t)
             .a11y_value(a.agent.state.wire())
-            .on_press_tx(move |state: &mut State, tx: &mut Tx| open_agent(state, &id, tx))
+            .on_press(move |state: &mut State, tx: &mut Tx| open_agent(state, &id, tx))
     })
 }

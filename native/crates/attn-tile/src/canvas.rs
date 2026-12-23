@@ -24,8 +24,7 @@ pub(crate) struct List {
     area: f64,
     weight: usize,
     drawn: Rc<Cell<usize>>,
-    pub(crate) redraw: rune::Live<f32>,
-    redraws: u32,
+    pub(crate) redraw: rune::LiveRev,
     changed: bool,
 }
 
@@ -36,9 +35,6 @@ pub(crate) fn limit(what: &str) -> mlua::Error {
 }
 
 const UNPAINTED_SIDE: f32 = 4096.0;
-
-// An f32 holds every whole number below 2^24, so each redraw publishes a new value.
-const REDRAW_WRAP: u32 = 1 << 24;
 
 impl List {
     pub(crate) fn new(drawn: Rc<Cell<usize>>, inks: Rc<Inks>) -> List {
@@ -51,16 +47,14 @@ impl List {
             area: 0.0,
             weight: 0,
             drawn,
-            redraw: rune::Live::new(0.0),
-            redraws: 0,
+            redraw: rune::LiveRev::new(),
             changed: false,
         }
     }
 
     pub(crate) fn publish(&mut self) {
         if std::mem::take(&mut self.changed) {
-            self.redraws = (self.redraws + 1) % REDRAW_WRAP;
-            self.redraw.set(self.redraws as f32);
+            self.redraw.bump();
         }
     }
 
@@ -116,8 +110,7 @@ impl List {
         }
     }
 
-    pub(crate) fn shape(&self) -> Shape {
-        let mut s = Shape::new();
+    pub(crate) fn shape(&self, mut s: Shape) -> Shape {
         for op in &self.ops {
             s = match op {
                 Op::Rect(r, 0.0, c) => s.rect(*r, color(*c)),

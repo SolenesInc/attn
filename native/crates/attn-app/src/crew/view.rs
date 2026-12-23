@@ -8,11 +8,10 @@ use attn_ui::blocks::{
     Actions, Block, Field, Head, Inline, List, Notice, Page, Prose, Refusal, Section, Sheet, Stack,
 };
 use attn_ui::system::{
-    Button, DotShape, DotSize, FieldState, IconSize, ListRow, Look, Size, Tone, Type, area_box,
-    dot, line_box, tag, words,
+    Button, DotShape, DotSize, FieldState, IconSize, ListRow, Look, Size, TextInput, Tone, Type,
+    area_box, dot, line_box, tag, words,
 };
 use rune::{El, GrowthSpec, Key, KeyEvent, Tx, col, row};
-use rune_kit::TextInput;
 
 use super::autosave::Phase;
 use super::handoffs::Reading;
@@ -56,7 +55,7 @@ pub(crate) fn page(state: &State, t: &Tokens) -> El {
             .size(Size::Compact)
             .look(Look::Quiet)
             .trailing(attn_ui::keycap::Keys::ledged(&["esc"]).build(t))
-            .on_press_tx(|state: &mut State, tx: &mut Tx| super::close(state, tx))
+            .on_press(|state: &mut State, tx: &mut Tx| super::close(state, tx))
             .build(t)
             .key("crew.close-page"),
     );
@@ -139,7 +138,7 @@ fn icon_section(state: &State, member: &CrewMember, t: &Tokens) -> Block {
             attn_ui::system::icon_button(key, label, glyph, IconSize::Small)
                 .size(Size::Small)
                 .selected(current == Some(which))
-                .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                .on_press(move |state: &mut State, tx: &mut Tx| {
                     super::set_icon(state, &id, super::NewIcon::Named(which.to_owned()), tx)
                 })
                 .build(t),
@@ -196,7 +195,7 @@ fn icon_section(state: &State, member: &CrewMember, t: &Tokens) -> Block {
     let choose = Button::new("Choose SVG…")
         .size(Size::Compact)
         .look(Look::Quiet)
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| super::choose_svg(state, &svg_id, tx))
+        .on_press(move |state: &mut State, tx: &mut Tx| super::choose_svg(state, &svg_id, tx))
         .build(t)
         .key(format!("{ICON}.choose-svg"));
     let icons = Inline::tight()
@@ -351,7 +350,7 @@ fn roster_row(state: &State, member: &CrewMember, selected: Option<&str>, t: &To
         );
     }
     row.build(t)
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+        .on_press(move |state: &mut State, tx: &mut Tx| {
             tx.instant();
             super::navigate(state, Nav::Member(id.clone()), tx)
         })
@@ -418,7 +417,7 @@ fn heading(state: &State, member: &CrewMember, t: &Tokens) -> Head {
         Button::new("Rename")
             .size(Size::Compact)
             .look(Look::Quiet)
-            .on_press_tx(move |state: &mut State, tx: &mut Tx| super::begin_rename(state, &id, tx))
+            .on_press(move |state: &mut State, tx: &mut Tx| super::begin_rename(state, &id, tx))
             .build(t)
             .key(RENAME),
     )
@@ -493,7 +492,7 @@ fn tabs(shown: Tab, t: &Tokens) -> El {
                 tab == shown,
                 t,
             )
-            .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+            .on_press(move |state: &mut State, tx: &mut Tx| {
                 tx.instant();
                 super::navigate(state, Nav::Tab(tab), tx)
             })
@@ -612,7 +611,7 @@ fn launch_tab(state: &State, member: &CrewMember, t: &Tokens) -> Vec<Block> {
         launch_section = launch_section.control(
             Button::new("Retry")
                 .size(Size::Compact)
-                .on_press_tx(move |state: &mut State, tx: &mut Tx| launch::pump(state, &id, tx))
+                .on_press(move |state: &mut State, tx: &mut Tx| launch::pump(state, &id, tx))
                 .build(t)
                 .key("crew.launch.retry"),
         );
@@ -671,7 +670,7 @@ fn launch_tab(state: &State, member: &CrewMember, t: &Tokens) -> Vec<Block> {
                 Button::new(if applying { "Applying…" } else { "Apply" })
                     .size(Size::Compact)
                     .disabled(!connected || !shown.saved || applying)
-                    .on_press_tx(move |state: &mut State, tx: &mut Tx| super::apply(state, &id, tx))
+                    .on_press(move |state: &mut State, tx: &mut Tx| super::apply(state, &id, tx))
                     .build(t)
                     .key("crew.apply"),
             );
@@ -729,7 +728,7 @@ fn launch_tab(state: &State, member: &CrewMember, t: &Tokens) -> Vec<Block> {
                     Look::Primary
                 })
                 .disabled(disabled)
-                .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                .on_press(move |state: &mut State, tx: &mut Tx| {
                     if in_session {
                         super::ask_to_close(state, &id, tx)
                     } else {
@@ -796,9 +795,7 @@ fn charter_tab(state: &State, member: &CrewMember, t: &Tokens) -> Vec<Block> {
             .action(
                 Button::new("Retry")
                     .size(Size::Compact)
-                    .on_press_tx(move |state: &mut State, tx: &mut Tx| {
-                        charter::load(state, &id, tx)
-                    })
+                    .on_press(move |state: &mut State, tx: &mut Tx| charter::load(state, &id, tx))
                     .build(t)
                     .key("crew.charter.load-retry"),
             )
@@ -809,24 +806,24 @@ fn charter_tab(state: &State, member: &CrewMember, t: &Tokens) -> Vec<Block> {
         .fields
         .get(&member.id)
         .cloned()
-        .unwrap_or_else(|| rune::TextEdit::new(edit.draft.clone()));
+        .unwrap_or_else(|| attn_ui::system::LongText::new(edit.draft.clone()));
     let edited = member.id.clone();
-    let editor = attn_ui::system::text_area(&field)
-        .key(CHARTER)
-        .label(format!("Charter for {}", member.name))
-        .rows(usize::MAX)
-        .max_height(CHARTER_HEIGHT)
-        .resizable()
-        .spellcheck(true)
-        .on_edit(move |state: &mut State| state.window.crew.charters.field_mut(&edited))
-        .on_change({
-            let id = member.id.clone();
-            move |state: &mut State, tx: &mut Tx| charter::edited(state, &id, tx)
-        })
-        .on_blur({
-            let id = member.id.clone();
-            move |state: &mut State, tx: &mut Tx| charter::flush(state, &id, tx)
-        });
+    let editor = attn_ui::system::resizable_text_area(&field, move |state: &mut State| {
+        state.window.crew.charters.field_mut(&edited)
+    })
+    .key(CHARTER)
+    .label(format!("Charter for {}", member.name))
+    .rows(usize::MAX)
+    .max_height(CHARTER_HEIGHT)
+    .spellcheck(true)
+    .on_change({
+        let id = member.id.clone();
+        move |state: &mut State, tx: &mut Tx| charter::edited(state, &id, tx)
+    })
+    .on_blur({
+        let id = member.id.clone();
+        move |state: &mut State, tx: &mut Tx| charter::flush(state, &id, tx)
+    });
     let save_ink = match edit.phase {
         Phase::Saving | Phase::Dirty => t.brand,
         Phase::Error | Phase::Conflict => t.error,
@@ -863,9 +860,7 @@ fn charter_tab(state: &State, member: &CrewMember, t: &Tokens) -> Vec<Block> {
             .action(
                 Button::new("Retry")
                     .size(Size::Compact)
-                    .on_press_tx(move |state: &mut State, tx: &mut Tx| {
-                        charter::flush(state, &id, tx)
-                    })
+                    .on_press(move |state: &mut State, tx: &mut Tx| charter::flush(state, &id, tx))
                     .build(t)
                     .key("crew.charter.retry"),
             )
@@ -895,7 +890,7 @@ fn charter_tab(state: &State, member: &CrewMember, t: &Tokens) -> Vec<Block> {
                         Button::new("Keep my edit")
                             .size(Size::Compact)
                             .look(Look::Primary)
-                            .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                            .on_press(move |state: &mut State, tx: &mut Tx| {
                                 charter::keep_mine(state, &mine, tx)
                             })
                             .build(t)
@@ -931,7 +926,7 @@ fn handoffs_tab(state: &State, member: &CrewMember, t: &Tokens) -> Vec<Block> {
             .action(
                 Button::new("Retry")
                     .size(Size::Compact)
-                    .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                    .on_press(move |state: &mut State, tx: &mut Tx| {
                         handoffs::load(state, &id, true, tx)
                     })
                     .build(t)
@@ -954,7 +949,7 @@ fn handoffs_tab(state: &State, member: &CrewMember, t: &Tokens) -> Vec<Block> {
         Button::new("Refresh")
             .size(Size::Compact)
             .look(Look::Quiet)
-            .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+            .on_press(move |state: &mut State, tx: &mut Tx| {
                 handoffs::load(state, &refresh_id, true, tx)
             })
             .build(t)
@@ -985,7 +980,7 @@ fn handoffs_tab(state: &State, member: &CrewMember, t: &Tokens) -> Vec<Block> {
         .subtitle(format!("{latest}{time} UTC"), t)
         .selected(current)
         .build(t)
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+        .on_press(move |state: &mut State, tx: &mut Tx| {
             tx.instant();
             handoffs::select(state, &member, &file, tx)
         })
@@ -1057,7 +1052,7 @@ fn handoffs_tab(state: &State, member: &CrewMember, t: &Tokens) -> Vec<Block> {
             .retry(
                 Button::new("Retry")
                     .size(Size::Compact)
-                    .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                    .on_press(move |state: &mut State, tx: &mut Tx| {
                         handoffs::load_letter(state, &member, &file, tx)
                     })
                     .build(t)
@@ -1137,7 +1132,7 @@ fn seeds_tab(state: &State, member: &CrewMember, t: &Tokens) -> Vec<Block> {
             ]
             .into_iter()
             .map(|(f, id, label, count)| {
-                tab_button(format!("crew.seeds.{id}"), label, count, f == filter, t).on_press_tx(
+                tab_button(format!("crew.seeds.{id}"), label, count, f == filter, t).on_press(
                     move |state: &mut State, tx: &mut Tx| {
                         tx.instant();
                         state.window.crew.place.seed_filter = f;
@@ -1162,7 +1157,7 @@ fn seeds_tab(state: &State, member: &CrewMember, t: &Tokens) -> Vec<Block> {
                         Button::new("See planted seeds")
                             .size(Size::Compact)
                             .look(Look::Quiet)
-                            .on_press_tx(|state: &mut State, tx: &mut Tx| {
+                            .on_press(|state: &mut State, tx: &mut Tx| {
                                 state.window.crew.place.seed_filter = SeedFilter::Planted;
                                 seeds::sync(state, tx);
                             })
@@ -1240,7 +1235,7 @@ fn seeds_tab(state: &State, member: &CrewMember, t: &Tokens) -> Vec<Block> {
                                     .action(
                                         Button::new("Retry")
                                             .size(Size::Compact)
-                                            .on_press_tx(seeds::retry)
+                                            .on_press(seeds::retry)
                                             .build(t)
                                             .key("crew.seeds.retry"),
                                     )
@@ -1300,7 +1295,7 @@ fn seeds_tab(state: &State, member: &CrewMember, t: &Tokens) -> Vec<Block> {
                         .action(
                             Button::new("Retry")
                                 .size(Size::Compact)
-                                .on_press_tx(seeds::retry)
+                                .on_press(seeds::retry)
                                 .build(t)
                                 .key("crew.seeds.retry"),
                         )
@@ -1310,7 +1305,7 @@ fn seeds_tab(state: &State, member: &CrewMember, t: &Tokens) -> Vec<Block> {
                 let load: El = Button::new("Load older seeds")
                     .size(Size::Compact)
                     .look(Look::Quiet)
-                    .on_press_tx(|state: &mut State, tx: &mut Tx| {
+                    .on_press(|state: &mut State, tx: &mut Tx| {
                         seeds::load_more(state, tx);
                     })
                     .build(t)
@@ -1376,7 +1371,7 @@ fn seed_row(seed: &Seed, by_id: &HashMap<String, Arc<Seed>>, t: &Tokens) -> El {
         .subtitle(meta.join(" · "), t)
         .aside(words(state_words, Type::Small, t.text_secondary))
         .build(t)
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+        .on_press(move |state: &mut State, tx: &mut Tx| {
             super::navigate(state, Nav::Seed(id.clone()), tx)
         })
 }

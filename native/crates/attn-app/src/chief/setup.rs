@@ -651,7 +651,7 @@ fn radios(group: Group, choices: &[Choice], busy: bool, t: &Tokens) -> El {
             .options(choices.iter().map(|c| {
                 Segment::new(c.key.clone(), c.label.clone())
                     .chosen(c.checked)
-                    .on_press_tx(press(c))
+                    .on_press(press(c))
             }))
             .build(t)
             .into(),
@@ -693,7 +693,7 @@ fn link(key: &str, label: &'static str, t: &Tokens, press: fn(&mut State, &mut T
     Button::new(label)
         .look(Look::Quiet)
         .size(Size::Compact)
-        .on_press_tx(press)
+        .on_press(press)
         .build(t)
         .key(key.to_owned())
         .into()
@@ -726,7 +726,7 @@ pub(crate) fn overlay(state: &State, t: &Tokens, layers: &mut Vec<El>) {
         Button::new("esc")
             .look(Look::Quiet)
             .size(Size::Compact)
-            .on_press_tx(|state: &mut State, tx: &mut Tx| super::dismiss(state, true, tx))
+            .on_press(|state: &mut State, tx: &mut Tx| super::dismiss(state, true, tx))
             .build(t)
             .key(format!("{POP}.close"))
             .label("Close Chief setup"),
@@ -797,7 +797,7 @@ pub(crate) fn overlay(state: &State, t: &Tokens, layers: &mut Vec<El>) {
                 .look(Look::Quiet)
                 .size(Size::Compact)
                 .disabled(view.busy)
-                .on_press_tx(choose_folder)
+                .on_press(choose_folder)
                 .build(t)
                 .key(format!("{POP}.folder.choose"))
                 .label("Choose the Notebook folder");
@@ -836,7 +836,7 @@ pub(crate) fn overlay(state: &State, t: &Tokens, layers: &mut Vec<El>) {
                 .size(Size::Compact)
                 .look(if can_save { Look::Primary } else { Look::Plain })
                 .trailing(words("⏎", Type::Control, t.on_primary).a11y_hidden())
-                .on_press_tx(submit)
+                .on_press(submit)
                 .build(t)
                 .key(PRIMARY)
                 .label(primary),
@@ -852,8 +852,9 @@ pub(crate) fn overlay(state: &State, t: &Tokens, layers: &mut Vec<El>) {
     let frame = Frame::panel(t);
     let surface = popover
         .build(t)
-        .on_focus_within_change(on_popover_focus_within)
-        .on_press_outside(|state: &mut State, tx: &mut Tx| {
+        .on_focus_within_change(on_popover_focus_within);
+    let surface =
+        attn_ui::system::hears_press_outside(surface, |state: &mut State, tx: &mut Tx| {
             let over_the_window = state.window.layer().is_some();
             super::dismiss(state, !over_the_window, tx)
         });

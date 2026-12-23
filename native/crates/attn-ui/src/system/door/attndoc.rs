@@ -200,7 +200,8 @@ pub(crate) fn table_cell(
     t: &Tokens,
 ) -> El {
     let mut cell = col()
-        .grow_from(weight.max(0.1), 0.0)
+        .grow(weight.max(0.1))
+        .flex_basis(0.0)
         .min_w(0.0)
         .px(TABLE_CELL_PAD_X)
         .py(TABLE_CELL_PAD_Y)
@@ -248,7 +249,8 @@ pub(crate) fn columns_row(children: Vec<El>) -> El {
 
 pub(crate) fn column_pane(children: Vec<El>, weight: f32, t: &Tokens) -> El {
     col()
-        .grow_from(weight.max(0.1), 0.0)
+        .grow(weight.max(0.1))
+        .flex_basis(0.0)
         .min_w(0.0)
         .gap(Space::S4.pt())
         .px(Space::S8.pt())

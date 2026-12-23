@@ -699,7 +699,7 @@ pub(crate) fn active(state: &State, tx: &Tx) -> ActiveFocus {
     {
         return ActiveFocus::WebView(page.clone());
     }
-    if tx.in_text_field() {
+    if tx.text_focused() {
         return ActiveFocus::Field;
     }
     if tx.focused().is_some() {

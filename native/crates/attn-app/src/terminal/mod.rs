@@ -15,7 +15,7 @@ use attn_term::attach::{self, Attached, Chunk, Output, Policy, Snapshot, Stream}
 use attn_term::mouse::{self, Action, WheelRows};
 use attn_term::{FONT_SIZE, Grid, KeyInput, Metrics, SNAPSHOT_FORMAT, Vt, responses};
 use attn_ui::colors::{TerminalColors, to_hex};
-use rune::{Live, Tx};
+use rune::{El, Live, Tx};
 
 mod annotating;
 mod blocks;
@@ -237,12 +237,14 @@ pub struct Terminals {
     metrics: Option<Metrics>,
     theme: TerminalColors,
     undrawn: bool,
+    /// While a screen reader listens, how many times the screens it reads were redrawn.
+    read_aloud: std::cell::Cell<Option<u64>>,
     preedit: Option<(String, String)>,
     pointing: Option<String>,
     finds: HashMap<String, Finding>,
     images: kitty::Images,
     filters: HashMap<String, Filtering>,
-    unshown_comment: rune::TextEdit,
+    unshown_comment: attn_ui::system::LongText,
     said: Option<String>,
     ids: ids::Ids,
     pub(crate) latency: latency::InputLatency,
@@ -1486,14 +1488,37 @@ impl Terminals {
         Some(lines.join("\n"))
     }
 
-    pub(crate) fn reader_text(&self, id: &str) -> Option<rune::DrawnText> {
-        let (text, cursor) = self.panes.get(id)?.grid.text_and_cursor();
-        Some(rune::DrawnText {
-            text,
-            anchor: cursor,
-            focus: cursor,
-            wraps: Vec::new(),
+    /// The element terminal `id` draws in, with its screen's text while a screen reader listens.
+    pub(crate) fn slot(&self, id: &str, scale: f32) -> El {
+        let read = self
+            .panes
+            .get(id)
+            .filter(|_| self.read_aloud.get().is_some());
+        read.map_or_else(rune::el, |term| {
+            let metrics = self.metrics.unwrap_or_else(|| Metrics::of(FONT_SIZE));
+            term.grid.read_aloud(metrics.cell_points(scale))
         })
+        .role("terminal")
+    }
+
+    /// Whether the view needs another build, as a screen reader reads the `redrawn` screens.
+    pub(crate) fn heard(&self, redrawn: bool) -> bool {
+        let read = self.read_aloud.get().filter(|_| redrawn);
+        if let Some(times) = read {
+            self.read_aloud.set(Some(times + 1));
+        }
+        read.is_some()
+    }
+
+    /// Whether a screen reader listens, as the view being built was told.
+    pub(crate) fn listened_to(&self, listening: bool) {
+        let times = self.read_aloud.get().unwrap_or(0);
+        self.read_aloud.set(listening.then_some(times));
+    }
+
+    /// What a view that draws the terminals' text depends on.
+    pub(crate) fn reads(&self) -> Option<u64> {
+        self.read_aloud.get()
     }
 
     pub fn drawn_text(&self, id: &str) -> Option<Vec<String>> {

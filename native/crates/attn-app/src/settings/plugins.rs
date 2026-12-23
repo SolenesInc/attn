@@ -9,11 +9,10 @@ use attn_protocol::{
 use attn_ui::Tokens;
 use attn_ui::blocks::{Actions, Block, Facts, Field, Inline, List, Notice, Prose, Status};
 use rune::{El, TextEdit, Tx};
-use rune_kit::TextInput;
 
 use attn_ui::system::{
-    Button, FieldState, ListRow, Look, Reveal, Said, Size, Tone, Type, line_box, number_box, tag,
-    words,
+    Button, FieldState, ListRow, Look, Reveal, Said, Size, TextInput, Tone, Type, line_box,
+    number_box, tag, words,
 };
 
 use super::autosave::Cause;
@@ -480,9 +479,7 @@ fn card(state: &State, plugin: &PluginInfo, t: &Tokens) -> (ListRow, Vec<Block>)
                     Button::new(label)
                         .size(Size::Compact)
                         .disabled(busy)
-                        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
-                            act(state, &refreshing, tx)
-                        })
+                        .on_press(move |state: &mut State, tx: &mut Tx| act(state, &refreshing, tx))
                         .build(t)
                         .key(id(part))
                         .into()
@@ -499,7 +496,7 @@ fn card(state: &State, plugin: &PluginInfo, t: &Tokens) -> (ListRow, Vec<Block>)
                         Button::new(label)
                             .size(Size::Compact)
                             .disabled(busy || (!next && !plugin.can_uninstall))
-                            .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                            .on_press(move |state: &mut State, tx: &mut Tx| {
                                 set_enabled(state, &toggling, next, tx)
                             })
                             .build(t)
@@ -512,7 +509,7 @@ fn card(state: &State, plugin: &PluginInfo, t: &Tokens) -> (ListRow, Vec<Block>)
                             .look(Look::Danger)
                             .size(Size::Compact)
                             .disabled(busy || !plugin.can_uninstall)
-                            .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                            .on_press(move |state: &mut State, tx: &mut Tx| {
                                 remove(state, &removing, tx)
                             })
                             .build(t)
@@ -545,7 +542,7 @@ pub(super) fn page(state: &State, t: &Tokens) -> Vec<Block> {
             .action(
                 Button::new("Browse")
                     .disabled(busy)
-                    .on_press_tx(|state: &mut State, tx: &mut Tx| {
+                    .on_press(|state: &mut State, tx: &mut Tx| {
                         crate::folders::choose(
                             state,
                             crate::folders::FolderFor::PluginSource,
@@ -562,7 +559,7 @@ pub(super) fn page(state: &State, t: &Tokens) -> Vec<Block> {
                 Button::new("Install Plugin")
                     .look(Look::Primary)
                     .disabled(busy)
-                    .on_press_tx(install)
+                    .on_press(install)
                     .build(t)
                     .key(INSTALL_BUTTON),
             )

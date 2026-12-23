@@ -4,10 +4,10 @@ use attn_ui::blocks::{Inline, Stack};
 use attn_ui::finder::{self, FinderSize, Hint};
 use attn_ui::keycap;
 use attn_ui::system::{
-    DotShape, DotSize, IconSize, ListRow, Tone, Type, dot, glyph, tag, tag_width, width_of, words,
+    DotShape, DotSize, IconSize, ListRow, TextInput, Tone, Type, dot, glyph, tag, tag_width,
+    width_of, words,
 };
 use rune::{Color, El, Tx, col, row};
-use rune_kit::TextInput;
 
 use super::{Look, Mode, Row, Status};
 use crate::desktop::chain::role_slot;
@@ -154,7 +154,7 @@ fn option(r: &Row, highlighted: bool, t: &Tokens) -> El {
         return face;
     }
     face.on_pointer_move(move |state: &mut State, p| super::pointed(state, &pointing, (p.x, p.y)))
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| super::pick_key(state, &pressing, tx))
+        .on_press(move |state: &mut State, tx: &mut Tx| super::pick_key(state, &pressing, tx))
 }
 
 pub(super) fn row_key(r: &Row) -> String {

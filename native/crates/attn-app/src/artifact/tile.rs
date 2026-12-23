@@ -245,7 +245,7 @@ fn elsewhere(page: &PageId, link: &str, t: &Tokens) -> El {
         Button::new("Open in browser")
             .size(Size::Compact)
             .look(Look::Quiet)
-            .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+            .on_press(move |state: &mut State, tx: &mut Tx| {
                 super::open_in_browser(state, &id, at.as_deref(), tx)
             })
             .build(t)

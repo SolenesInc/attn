@@ -126,7 +126,7 @@ fn bar_chip(chip: &Chip, drop: Option<DesktopMark>, t: &Tokens) -> El {
     )
     .help(named)
     .a11y_value(desktop_value(chip.current, chip.empty))
-    .on_press_tx(move |state: &mut State, tx: &mut Tx| open_desktop(state, &desktop, tx))
+    .on_press(move |state: &mut State, tx: &mut Tx| open_desktop(state, &desktop, tx))
     .children(waiting_count(&key, chip.waiting, t));
     desktop_marked(face, drop, t)
 }
@@ -169,7 +169,7 @@ fn bar_extras(extras: &Extras, t: &Tokens) -> Option<El> {
             system::Size::Compact,
             t,
         )
-        .on_press_tx(overview)
+        .on_press(overview)
         .children(waiting_count(KEY, extras.waiting, t))
     })
 }
@@ -194,7 +194,7 @@ fn strip_chip(chip: &Chip, drop: Option<DesktopMark>, t: &Tokens) -> El {
         drop,
     }
     .build(t)
-    .on_press_tx(move |state: &mut State, tx: &mut Tx| open_desktop(state, &desktop, tx))
+    .on_press(move |state: &mut State, tx: &mut Tx| open_desktop(state, &desktop, tx))
 }
 
 fn strip_extras(extras: &Extras, t: &Tokens) -> Option<El> {
@@ -207,7 +207,7 @@ fn strip_extras(extras: &Extras, t: &Tokens) -> Option<El> {
             crowded: extras.crowded,
         }
         .build(t)
-        .on_press_tx(overview)
+        .on_press(overview)
     })
 }
 
@@ -288,7 +288,7 @@ pub(crate) fn rail(state: &State, t: &Tokens) -> El {
         system::icon_button("rail.home", "Home", &attn_ui::icon::HOME, IconSize::Regular)
             .selected(home)
             .ink(if home { t.text_primary } else { t.text_dimmed })
-            .on_press_tx(|state: &mut State, tx: &mut Tx| crate::home::go(state, false, tx))
+            .on_press(|state: &mut State, tx: &mut Tx| crate::home::go(state, false, tx))
             .build(t);
     Rail::column()
         .key("rail")
@@ -403,7 +403,7 @@ fn rail_automations_chip(
         )
         .help(label)
         .a11y_value(if current { "current" } else { "" })
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+        .on_press(move |state: &mut State, tx: &mut Tx| {
             if needing > 0 {
                 crate::automations::runs::open_oldest(state, tx);
             } else {
@@ -428,7 +428,7 @@ fn rail_chip(chip: &Chip, t: &Tokens) -> El {
         drop: None,
     }
     .build(t)
-    .on_press_tx(move |state: &mut State, tx: &mut Tx| open_desktop(state, &desktop, tx))
+    .on_press(move |state: &mut State, tx: &mut Tx| open_desktop(state, &desktop, tx))
 }
 
 pub(super) fn queue_bar(state: &State, bands: &Bands<'_>, shelf: El, t: &Tokens) -> (El, GivenUp) {
@@ -483,11 +483,12 @@ pub(super) fn queue_bar(state: &State, bands: &Bands<'_>, shelf: El, t: &Tokens)
         }))
         .children((given_up < GivenUp::PillWord).then(|| {
             super::crowding::part(
+                state,
                 system::glyph(attn_ui::glyph::CARET_DOWN, IconSize::Small, t.text_dimmed),
                 Part::Caret,
             )
         }));
-    let after = super::crowding::part(after, Part::Trail);
+    let after = super::crowding::part(state, after, Part::Trail);
     let shown = if given_up < GivenUp::PillWord {
         count
     } else {
@@ -499,7 +500,7 @@ pub(super) fn queue_bar(state: &State, bands: &Bands<'_>, shelf: El, t: &Tokens)
             .leading(waiting)
             .whole()
             .trailing(after)
-            .on_press_tx(|state: &mut State, tx: &mut Tx| {
+            .on_press(|state: &mut State, tx: &mut Tx| {
                 super::bar_peek::dismiss(state);
                 crate::dispatch(state, crate::Action::UiActionMenu, tx);
             })
@@ -515,7 +516,7 @@ pub(super) fn queue_bar(state: &State, bands: &Bands<'_>, shelf: El, t: &Tokens)
     let pill = if crumbs_shown {
         pill.shrink().min_w(PILL_MIN_W)
     } else {
-        pill.shrink_first()
+        pill.shrink_by(attn_ui::system::FIRST_TO_SHRINK)
     };
     let crowded = given_up >= GivenUp::Desktops;
     let bar = Inline::joined()
@@ -530,6 +531,7 @@ pub(super) fn queue_bar(state: &State, bands: &Bands<'_>, shelf: El, t: &Tokens)
                 .flatten()
                 .map(|strip| {
                     super::crowding::part(
+                        state,
                         strip
                             .shrink()
                             .min_w(CRITICAL_STRIP_MIN_W)
@@ -538,12 +540,14 @@ pub(super) fn queue_bar(state: &State, bands: &Bands<'_>, shelf: El, t: &Tokens)
                     )
                 }),
         )
-        .children((given_up < GivenUp::Shelf).then(|| super::crowding::part(shelf, Part::Shelf)))
+        .children(
+            (given_up < GivenUp::Shelf).then(|| super::crowding::part(state, shelf, Part::Shelf)),
+        )
         .children(
             (!crowded)
                 .then(|| runs_chip(state, t))
                 .flatten()
-                .map(|runs| super::crowding::part(runs, Part::Runs)),
+                .map(|runs| super::crowding::part(state, runs, Part::Runs)),
         )
         .children((given_up < GivenUp::Chips).then(|| {
             let (chips, extras) = if crowded {
@@ -551,9 +555,12 @@ pub(super) fn queue_bar(state: &State, bands: &Bands<'_>, shelf: El, t: &Tokens)
             } else {
                 (full_chips, full_extras)
             };
-            super::crowding::part(desktops(state, chips, extras, t), Part::Chips)
+            super::crowding::part(state, desktops(state, chips, extras, t), Part::Chips)
         }));
-    (super::crowding::filled(bar, held, given_up), given_up)
+    (
+        super::crowding::filled(state, bar, held, given_up),
+        given_up,
+    )
 }
 
 fn desktops(state: &State, chips: Vec<&Chip>, extras: Extras, t: &Tokens) -> El {
@@ -632,7 +639,7 @@ fn runs_chip(state: &State, t: &Tokens) -> Option<El> {
             system::Size::Compact,
             t,
         )
-        .on_press_tx(|state: &mut State, tx: &mut Tx| {
+        .on_press(|state: &mut State, tx: &mut Tx| {
             super::bar_peek::dismiss(state);
             crate::automations::runs::open_oldest(state, tx)
         })
@@ -641,7 +648,7 @@ fn runs_chip(state: &State, t: &Tokens) -> Option<El> {
             system::Button::new(format!("{} {runs}", attn_ui::glyph::BOLT))
                 .size(system::Size::Compact)
                 .whole()
-                .on_press_tx(|state: &mut State, tx: &mut Tx| {
+                .on_press(|state: &mut State, tx: &mut Tx| {
                     super::bar_peek::dismiss(state);
                     crate::automations::runs::open_oldest(state, tx)
                 })

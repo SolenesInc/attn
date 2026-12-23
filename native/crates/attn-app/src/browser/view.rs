@@ -1,9 +1,8 @@
 use attn_client::TileKey;
 use attn_ui::Tokens;
 use attn_ui::blocks::{LinkBar, Notice, Page, Prose, Tabs};
-use attn_ui::system::{IconButton, IconSize, Size, icon_button};
+use attn_ui::system::{IconButton, IconSize, Size, TextInput, icon_button};
 use rune::{El, Tx, col};
-use rune_kit::TextInput;
 
 use crate::State;
 
@@ -108,7 +107,7 @@ fn pin_button(
     icon_button(key, label, &attn_ui::icon::PIN, IconSize::Small)
         .size(Size::Small)
         .ink(ink)
-        .on_press_tx(press)
+        .on_press(press)
 }
 
 fn favorites_bar(state: &State, page: &TileKey, t: &Tokens) -> Option<El> {
@@ -129,7 +128,9 @@ fn favorites_bar(state: &State, page: &TileKey, t: &Tokens) -> Option<El> {
             IconSize::Small,
         )
         .size(Size::Small)
-        .on_press_tx(move |state, tx| super::favorites::remove(state, &removed, tx));
+        .on_press(move |state: &mut State, tx: &mut Tx| {
+            super::favorites::remove(state, &removed, tx)
+        });
         bar.link(
             link_key,
             favorite.name,

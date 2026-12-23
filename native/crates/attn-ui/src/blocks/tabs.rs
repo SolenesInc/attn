@@ -71,7 +71,7 @@ impl Tabs {
             } else {
                 layers::hover_layer(t.bg_elevated, t)
             })
-            .on_press_tx(press);
+            .on_press(press);
         self.tabs.push(door::corner(
             door::inset(tab, Space::S8, Space::S4),
             Radius::Control,

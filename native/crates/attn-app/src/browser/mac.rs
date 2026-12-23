@@ -84,6 +84,13 @@ pub(super) fn tile_window(key: &str) -> Option<Retained<NSView>> {
     TILE_WINDOWS.with_borrow(|windows| windows.get(key).cloned())
 }
 
+/// Puts `window`, which the app has shown, in front of its others and gives it the app's keys.
+pub fn take_keys(window: &rune::WindowHandle) {
+    if let Some(window) = content_view(window).and_then(|content| content.window()) {
+        window.makeKeyAndOrderFront(None);
+    }
+}
+
 pub fn adopt_tile_window(key: &str, window: &rune::WindowHandle) {
     if let Some(content) = content_view(window) {
         TILE_WINDOWS.with_borrow_mut(|windows| windows.insert(key.to_owned(), content));

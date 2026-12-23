@@ -64,11 +64,11 @@ pub fn switch<S: 'static>(
     let toggle = std::rc::Rc::new(toggle);
     let on_track = toggle.clone();
     let track = layers::pressable(track, track_fill, t)
-        .on_press_tx(move |s: &mut S, tx: &mut Tx| on_track(s, tx));
+        .on_press(move |s: &mut S, tx: &mut Tx| on_track(s, tx));
     let switch = switch
         .child(track)
         .children(caption)
-        .on_press_tx(move |s: &mut S, tx: &mut Tx| toggle(s, tx));
+        .on_press(move |s: &mut S, tx: &mut Tx| toggle(s, tx));
     let switch = door::corner(door::gap(switch, Space::S8), Radius::Round);
     Control::new(focus::ring(switch, t), Size::Compact)
 }

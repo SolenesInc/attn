@@ -89,7 +89,7 @@ fn board(s: &Boards, cx: &mut Cx<Boards>) -> El {
             .title(said)
             .aside(words("4m", Type::Mono, t.text_dimmed))
             .build(&t)
-            .on_press_tx(noop)
+            .on_press(noop)
     };
     let group = col()
         .key("board.group")
@@ -111,7 +111,7 @@ fn board(s: &Boards, cx: &mut Cx<Boards>) -> El {
             Button::new("New")
                 .look(Look::Plain)
                 .size(Size::Compact)
-                .on_press_tx(noop)
+                .on_press(noop)
                 .build(&t),
         )
         .push(Block::custom("board.group.slot", group))
@@ -125,7 +125,7 @@ fn board(s: &Boards, cx: &mut Cx<Boards>) -> El {
                 &crate::icon::REFRESH,
                 IconSize::Regular,
             )
-            .on_press_tx(noop)
+            .on_press(noop)
             .build(&t),
         )
         .push(Block::custom(
@@ -153,7 +153,7 @@ fn board(s: &Boards, cx: &mut Cx<Boards>) -> El {
                 &crate::icon::SETTINGS,
                 IconSize::Large,
             )
-            .on_press_tx(noop)
+            .on_press(noop)
             .build(&t),
         )
         .top(Notice::info("board.notice", "GitHub rate limited. Resuming in 4m 12s").build(&t))

@@ -685,7 +685,7 @@ impl Launcher {
         }
         let installed = self.installed_on(state, host)?;
         (!Agents::everywhere(agent) && !installed.contains(agent)).then(|| {
-            let keys = if KeyPlatform::current() == KeyPlatform::Mac {
+            let keys = if attn_ui::platform() == KeyPlatform::Mac {
                 "⌥1–⌥9"
             } else {
                 "Alt+1–Alt+9"
@@ -1627,7 +1627,7 @@ pub(crate) fn on_key(state: &mut State, which: Which, ev: &KeyEvent, tx: &mut Tx
     let accel = |spec: &str| {
         Chord::parse(spec)
             .expect("a launcher chord parses")
-            .matches_tx_on(ev, tx, KeyPlatform::current())
+            .matches_tx_on(ev, tx, attn_ui::platform())
     };
     let launcher = state
         .window

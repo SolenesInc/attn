@@ -108,7 +108,7 @@ impl Answer {
         match &proposal.answer {
             Proposed::Choice(label) => {
                 self.replace_picks(kind, vec![label.clone()]);
-                self.other = TextEdit::default();
+                self.other = attn_ui::system::LongText::default();
             }
             Proposed::Text(text) => self.text = super::rewritten(&self.text, text.clone()),
         }

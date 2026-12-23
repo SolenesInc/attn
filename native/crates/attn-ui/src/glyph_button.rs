@@ -1,4 +1,4 @@
-use rune::{Color, El, Icon, TextStyle, Tx, row, text};
+use rune::{Color, El, Icon, IntoPressHandler, TextStyle, row, text};
 use rune_kit::{Button, ButtonVariant, Kit};
 
 use crate::system::{IconSize, Space, door};
@@ -97,13 +97,8 @@ impl GlyphButton {
         self
     }
 
-    pub fn on_press<S: 'static>(mut self, f: impl Fn(&mut S) + 'static) -> Self {
+    pub fn on_press<M>(mut self, f: impl IntoPressHandler<M>) -> Self {
         self.button = self.button.on_press(f);
-        self
-    }
-
-    pub fn on_press_tx<S: 'static>(mut self, f: impl Fn(&mut S, &mut Tx) + 'static) -> Self {
-        self.button = self.button.on_press_tx(f);
         self
     }
 

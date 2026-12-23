@@ -57,12 +57,11 @@ impl Keys {
     }
 
     fn said(&self) -> String {
-        self.caps
-            .join(if KeyPlatform::current() == KeyPlatform::Mac {
-                ""
-            } else {
-                "+"
-            })
+        self.caps.join(if crate::platform() == KeyPlatform::Mac {
+            ""
+        } else {
+            "+"
+        })
     }
 
     pub fn build(self, t: &Tokens) -> El {
@@ -155,14 +154,18 @@ fn raised_cap(cap: El, fill: Color) -> El {
         })
 }
 
-/// One raised key in the kit's colors, which `crate::kit` paints from the tokens: what rune-kit's
+/// A raised key in the kit's colors, which `crate::kit` paints from the tokens: what rune-kit's
 /// `Keybind`, and so the shortcut recorder, draws each key with.
-pub(crate) fn kit_cap(k: &rune_kit::Kit, key: String) -> El {
-    let face = door::font(text(key), RAISED_TYPE).color(k.c.text_base);
-    raised_cap(
-        row().center().a11y_hidden().child(face),
-        k.c.bg_button_neutral,
-    )
+pub(crate) fn kit_cap(k: &rune_kit::Kit) -> rune_kit::KeybindMetrics {
+    rune_kit::KeybindMetrics {
+        height: RAISED_H,
+        padding_x: Space::S6.pt(),
+        radius: Radius::Tag.pt(),
+        label: door::style(RAISED_TYPE),
+        fill: Some(k.c.bg_button_neutral),
+        text_color: Some(k.c.text_base),
+        ..rune_kit::KeybindMetrics::kit(k)
+    }
 }
 
 /// Alternative shortcuts for one action, such as `⌘ ↑ / ⌘ ↓`: each a group of keycaps, a dim

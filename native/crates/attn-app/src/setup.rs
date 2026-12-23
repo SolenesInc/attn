@@ -44,7 +44,7 @@ pub(crate) fn view(state: &State, place: &Place, harness: &Harness, t: &Tokens) 
         };
         El::from(
             button
-                .on_press_tx(move |state: &mut State, tx: &mut Tx| run(state, harness.clone(), tx))
+                .on_press(move |state: &mut State, tx: &mut Tx| run(state, harness.clone(), tx))
                 .build(t),
         )
         .key(part(name))

@@ -442,7 +442,7 @@ fn tab_path_from_reload(world: &mut World) -> Vec<String> {
     world.gesture(|d| {
         assert!(
             d.runtime
-                .accessibility_action(&reload, rune::accesskit::Action::Focus, None)
+                .accessibility_action(&reload, rune::a11y::Action::Focus, None)
         );
     });
     let editor = format!("{TILE}.editor");

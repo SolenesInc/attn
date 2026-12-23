@@ -7,8 +7,12 @@ use attn_ui::system::{
     quote_rail, read_aside, row_box, task_ring, words, written_as, written_footnote_span,
 };
 use attn_ui::{GlyphButton, Tokens};
-use rune::text::{LinkPaint, Span, TextHighlight};
-use rune::{Color, Cursor, El, GrowthSpec, Link, Phase, Tx, col, el, rich, row, text};
+use rune::a11y::Action;
+use rune::text::{LinkPaint, Span, TextDecoration, TextHighlight};
+use rune::{
+    A11yTextAction, Color, Cursor, El, GrowthSpec, Link, Phase, TextEdit, TextGeometryLine, Tx,
+    col, el, rich, row, text,
+};
 
 use super::markdown::{Alert, BULLET, LineKind, ListMarker, Shown, Style};
 use super::{CODE_BAND_INSET, Editor, Pos};
@@ -64,10 +68,75 @@ pub(crate) fn press_outside(state: &mut State, key: &str, access: Access, tx: &m
     }
 }
 
+/// The note's text and caret for a screen reader, which reads it as an editable text area by the
+/// lines the editor draws, though the editor draws them itself.
+fn reader_text(editor: &Editor, key: &str, label: &str, access: Access) -> El {
+    let text = editor.text();
+    let mut edit = TextEdit::new(text.as_str());
+    edit.anchor = editor.doc.offset(editor.doc.anchor);
+    edit.focus = editor.doc.offset(editor.doc.caret);
+    edit.focused = editor.focused;
+    let hard = text.match_indices('\n').map(|(at, _)| at + 1);
+    let mut ends: Vec<usize> = hard.chain(editor.caret_row_wraps()).collect();
+    ends.push(text.len());
+    ends.sort_unstable();
+    let mut start = 0;
+    let lines: Vec<TextGeometryLine> = ends
+        .into_iter()
+        .map(|end| {
+            let range = std::mem::replace(&mut start, end)..end;
+            TextGeometryLine {
+                carets: vec![0.0; text[range.clone()].chars().count() + 1],
+                range,
+                rect: [0.0; 4],
+            }
+        })
+        .collect();
+    let of = key.to_owned();
+    let field = rune::text_input(&edit, Reading::Text.written())
+        .key(format!("{key}.read"))
+        .role("textbox")
+        .label(label)
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .color(Color::TRANSPARENT)
+        .caret(Color::TRANSPARENT, Color::TRANSPARENT)
+        .text_geometry(lines)
+        .a11y_text_actions(&[Action::SetTextSelection, Action::ReplaceSelectedText])
+        .on_a11y_text_action(move |state: &mut State, action, tx: &mut Tx| match action {
+            A11yTextAction::SetTextSelection { anchor, focus } => {
+                let Some(editor) = access(state, &of) else {
+                    return false;
+                };
+                let (anchor, caret) = (editor.doc.pos(anchor), editor.doc.pos(focus));
+                editor.doc.select(anchor, caret);
+                crate::notebook::edited_editor(state, &of, tx);
+                true
+            }
+            A11yTextAction::ReplaceSelectedText { text } => {
+                let now = tx.clock();
+                let Some(editor) = access(state, &of) else {
+                    return false;
+                };
+                editor.doc.replace(&text, super::Kind::Typing, now);
+                editor.refresh();
+                crate::notebook::edited_editor(state, &of, tx);
+                true
+            }
+            A11yTextAction::SetValue { .. } => false,
+        });
+    if editor.focused {
+        field.a11y_focused()
+    } else {
+        field
+    }
+}
+
 pub(crate) fn view(
     editor: &Editor,
     (key, scroll_key): (&str, &str),
-    label: &str,
+    (label, read_aloud): (&str, bool),
     (read, access): (Read, Access),
     (file_uri, draft, glow, comment, rail_shown): ReviewInputs<'_>,
     now_ms: i64,
@@ -151,19 +220,17 @@ pub(crate) fn view(
             }
             false
         });
+    let reader = read_aloud.then(|| reader_text(editor, key, label, access));
     let key_for_keys = key.to_owned();
     let key_for_width = key.to_owned();
     let key_for_focus = key.to_owned();
-    let textbox = col()
+    let named = if read_aloud {
+        col()
+    } else {
+        col().role("textbox").label(label)
+    };
+    let textbox = named
         .key(key.to_owned())
-        .role("textbox")
-        .label(label)
-        .a11y_text(
-            editor.text(),
-            editor.doc.offset(editor.doc.anchor),
-            editor.doc.offset(editor.doc.caret),
-            editor.caret_row_wraps(),
-        )
         .focusable(true)
         .w_full()
         .on_focus_change(move |state: &mut State, focused, tx: &mut Tx| {
@@ -300,6 +367,7 @@ pub(crate) fn view(
             handled
         })
         .child(rows)
+        .children(reader)
         .children(if rail_shown {
             Vec::new()
         } else {
@@ -503,7 +571,7 @@ fn list_decoration(
                 .label(shown.text.clone())
                 .cursor(rune::Cursor::Pointer)
                 .absolute(x, top)
-                .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                .on_press(move |state: &mut State, tx: &mut Tx| {
                     if let Some(editor) = access(state, &key)
                         && editor.toggle_task_line(i, tx.clock())
                     {
@@ -597,7 +665,7 @@ fn line_row(
                     .child(el().w_full().h(1.0).fill(t.border.alpha(0.3)))
                     .children(selection_ring(selected, t))
                     .children(hidden_mark(editor, i..i + 1, false, t))
-                    .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                    .on_press(move |state: &mut State, tx: &mut Tx| {
                         if let Some(editor) = access(state, &open_key) {
                             editor.open_block_at(i, Pos::new(i, 0));
                             tx.focus(open_key.clone(), false);
@@ -738,7 +806,7 @@ fn line_row(
                 )
                 .w_full()
                 .children(selection_ring(selected, t))
-                .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                .on_press(move |state: &mut State, tx: &mut Tx| {
                     if let Some(editor) = access(state, &key) {
                         let end = editor.doc.line(i).len();
                         editor.open_block_at(i, Pos::new(i, end));
@@ -1024,14 +1092,17 @@ pub(crate) fn spans(shown: &Shown, italic_quote: bool, t: Option<&Tokens>) -> Ve
         return spans;
     };
     for (link, mark) in &shown.broken {
-        spans.push(
-            Span::new(link.start, link.end)
-                .color(t.brand)
-                .underline_dashed(t.error.alpha(0.5)),
-        );
+        spans.push(Span::new(link.start, link.end).color(t.brand));
         spans.push(Span::new(mark.start, mark.end).color(t.error));
     }
     spans
+}
+
+/// The dashes under a line's links to missing notes.
+pub(crate) fn broken_dashes(shown: &Shown, t: &Tokens) -> impl Iterator<Item = TextDecoration> {
+    let ink = t.error.alpha(0.5);
+    (shown.broken.iter())
+        .map(move |(link, _)| TextDecoration::underline(link.clone()).dashed().color(ink))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1084,7 +1155,8 @@ fn text_row(
             }
         }
     }
-    let (marks, tints) = editor.attribution.decorate(i, shown, t);
+    let (mut dashes, tints) = editor.attribution.decorate(i, shown, t);
+    dashes.extend(broken_dashes(shown, t));
     highlights.extend(tints);
     let removed = super::margin::removed(editor, i, shown);
     highlights.extend(
@@ -1118,7 +1190,6 @@ fn text_row(
             highlights.push(TextHighlight::new(from..to, selection_color(t)));
         }
     }
-    let spans: Vec<Span> = spans.into_iter().chain(marks).collect();
     let (display, spans, preedit_shift) = match (&editor.preedit, caret_here) {
         (Some(preedit), true) => {
             let at = shown.to_display(editor.doc.caret.col);
@@ -1209,7 +1280,13 @@ fn text_row(
         &display,
         shown.code().map(shift),
     );
+    let dashes = dashes.into_iter().map(|mut dash| {
+        let moved = shift(dash.start as usize..dash.end as usize);
+        (dash.start, dash.end) = (moved.start as u32, moved.end as u32);
+        dash
+    });
     let mut body = written_as(body, role)
+        .text_decorations(dashes)
         .color(color)
         .wrap()
         .w_full()
@@ -1240,7 +1317,7 @@ fn text_row(
             } else {
                 LinkPaint::new().color(color)
             };
-            let mut link = Link::new(range, href).hover(paint).part_of_text();
+            let mut link = Link::new(range, href).hover(paint);
             if let Some(help) = help {
                 link = link.help(help);
             }
@@ -1502,7 +1579,7 @@ fn edit_block_button(
     let key = key.to_owned();
     GlyphButton::new(attn_ui::glyph::PENCIL, label)
         .help(label)
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+        .on_press(move |state: &mut State, tx: &mut Tx| {
             if let Some(editor) = access(state, &key) {
                 editor.open_block_at(enter_line, Pos::new(enter_line, 0));
                 tx.focus(key.clone(), false);
@@ -1563,7 +1640,9 @@ fn markdown_block(
             let highlights =
                 editor.block_highlights(marks.draft, lines.clone(), table, marks.glow, t);
             let style = attn_ui::system::laid_out(crate::markdown::look(t), None, Some(width));
+            let written = attn_ui::markdown::as_written(&source);
             let mut md = rune_kit::Markdown::new(source)
+                .input_transform(written)
                 .scroll_wide(true)
                 .highlights(highlights);
             if !table {
@@ -1607,7 +1686,7 @@ fn markdown_block(
                     crate::notebook::edited_editor(state, &edit_key, tx);
                 });
             }
-            md.style(style).build(attn_ui::kit(t))
+            attn_ui::system::dress(md.style(style), t).build(attn_ui::kit(t))
         },
     );
     let raw_toggle =
@@ -1620,7 +1699,7 @@ fn markdown_block(
         .child(rendered)
         .children(raw_toggle)
         .children(selection_ring(selected, t))
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+        .on_press(move |state: &mut State, tx: &mut Tx| {
             if let Some(editor) = access(state, &key) {
                 if table {
                     editor.open_block_at(enter_line, Pos::new(enter_line, 0));
@@ -1744,7 +1823,9 @@ fn details_block(
             let copy_view = row_key.to_owned();
             let bars = format!("{row_key}.details.");
             let tokens = *t;
+            let written = attn_ui::markdown::as_written(&source);
             let md = rune_kit::Markdown::new(source)
+                .input_transform(written)
                 .scroll_wide(true)
                 .highlights(highlights)
                 .details(
@@ -1756,7 +1837,7 @@ fn details_block(
                 .code_frame(move |card, frame| {
                     crate::markdown::with_copy(card, frame, &copy_view, copied, &tokens)
                 });
-            let md = crate::markdown::diagrams(md, bars, t);
+            let md = crate::markdown::diagrams(md, bars, &style, t);
             let md = if let Some((doc, is_pinned)) = marks.doc {
                 let is_pinned = *is_pinned;
                 let doc_press = std::rc::Rc::clone(doc);
@@ -1779,7 +1860,7 @@ fn details_block(
             } else {
                 md
             };
-            md.style(style).build(attn_ui::kit(t))
+            attn_ui::system::dress(md.style(style), t).build(attn_ui::kit(t))
         },
     );
     let edit = edit_block_button(
@@ -1817,13 +1898,17 @@ fn mermaid_block(
     let bars = format!("{row_key}.mermaid.");
     let diagram = rune::memo(memo_key, (slice, width.to_bits(), *t), || {
         let source = slice.join("\n");
-        let read = crate::markdown::diagrams(rune_kit::Markdown::new(source), bars.clone(), t);
         let style = attn_ui::system::laid_out(
             attn_ui::system::read_alone_style(t.text_secondary, t),
             None,
             Some(width),
         );
-        read.style(style).build(attn_ui::kit(t))
+        let read = rune_kit::Markdown::new(source).code_frame({
+            let t = *t;
+            move |card, frame| crate::markdown::undrawn(card, frame, &t)
+        });
+        let read = crate::markdown::diagrams(read, bars.clone(), &style, t);
+        attn_ui::system::dress(read.style(style), t).build(attn_ui::kit(t))
     });
     let enter = (lines.start + 1).min(lines.end.saturating_sub(1));
     let key = key.to_owned();
@@ -1832,7 +1917,7 @@ fn mermaid_block(
         .label("Edit Mermaid diagram")
         .child(diagram)
         .children(selection_ring(selected, t))
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+        .on_press(move |state: &mut State, tx: &mut Tx| {
             if let Some(editor) = access(state, &key) {
                 editor.open_block_at(block_start, Pos::new(enter, 0));
                 tx.focus(key.clone(), false);
@@ -1918,7 +2003,7 @@ fn image_row(
         row()
             .w_full()
             .child(content)
-            .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+            .on_press(move |state: &mut State, tx: &mut Tx| {
                 if let Some(editor) = access(state, &key) {
                     editor.open_block_at(line, Pos::new(line, 0));
                     tx.focus(key.clone(), false);
@@ -1928,7 +2013,9 @@ fn image_row(
     };
     match state {
         ImageState::Ready(image) => {
-            let [w, h] = image.size().unwrap_or([1, 1]).map(|v| v.max(1) as f32);
+            let [w, h] = crate::markdown::images::natural_size(&image)
+                .unwrap_or([1.0, 1.0])
+                .map(|v| v.max(1.0));
             let width = w.min(max_width.max(1.0));
             let lightbox_alt = alt.to_owned();
             let lightbox_image = image.clone();
@@ -1939,7 +2026,7 @@ fn image_row(
                 .cursor(Cursor::Pointer)
                 .size(width, h * width / w)
                 .pixels(image.pixels())
-                .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                .on_press(move |state: &mut State, tx: &mut Tx| {
                     crate::markdown::images::show(state, lightbox_image.clone(), &lightbox_alt, tx);
                 });
             let edit = edit_block_button(
@@ -2036,7 +2123,7 @@ fn front_matter_card(
         .focusable(true)
         .cursor(rune::Cursor::Pointer)
         .child(rendered)
-        .on_press_tx(open)
+        .on_press(open)
         .on_key(move |state: &mut State, ev, tx: &mut Tx| {
             let opens = matches!(ev.key, rune::Key::Enter)
                 || matches!(&ev.key, rune::Key::Text(t) if t == " ");

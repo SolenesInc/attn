@@ -1047,13 +1047,17 @@ fn the_caret_up_and_down_and_a_screen_reader_follow_the_drawn_lines_of_a_wrapped
     let drawn_lines =
         (row[3] / attn_ui::system::Reading::Code.written().line_px()).round() as usize;
     assert!(drawn_lines > 1, "the code line wraps: {row:?}");
+    let starts = |lines: &[String]| -> Vec<usize> {
+        let lengths = lines.iter().map(|l| l.chars().count());
+        lengths
+            .scan(0, |at, n| Some(std::mem::replace(at, *at + n)))
+            .collect()
+    };
     let read_lines = {
-        let tree = accesskit_consumer::Tree::new(world.runtime().accessibility_tree(), true);
-        let editor = tree.state().focus().expect("the editor has focus");
         let code_bytes = 4..4 + code.len();
-        (0..)
-            .map_while(|k| editor.line_range_from_index(k))
-            .filter(|l| code_bytes.contains(&l.start().to_global_usv_index()))
+        let (lines, _) = world.read_lines();
+        (starts(&lines).iter())
+            .filter(|start| code_bytes.contains(start))
             .count()
     };
     assert_eq!(
@@ -1061,12 +1065,8 @@ fn the_caret_up_and_down_and_a_screen_reader_follow_the_drawn_lines_of_a_wrapped
         "a screen reader reads the lines the row draws"
     );
     let drawn_line = |world: &World| {
-        let tree = accesskit_consumer::Tree::new(world.runtime().accessibility_tree(), true);
-        let editor = tree.state().focus().expect("the editor has focus");
-        let caret = editor.text_selection_focus().expect("a caret");
-        let line = editor.line_range_from_index(caret.to_line_index()).unwrap();
-        let start = line.start().to_global_usv_index();
-        (start, caret.to_global_usv_index() - start)
+        let (lines, (line, column)) = world.read_lines();
+        (starts(&lines)[line], column)
     };
     let (first, column) = drawn_line(&world);
     assert_eq!((first, column), (4, 0));

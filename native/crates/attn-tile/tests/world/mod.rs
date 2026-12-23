@@ -124,6 +124,11 @@ pub struct Window {
 }
 
 impl Window {
+    /// What assistive technology reads of the last frame.
+    pub fn tree(&self) -> serde_json::Value {
+        serde_json::from_str(&self.rt.accessibility_json().to_string()).unwrap()
+    }
+
     /// Module screens, each `(key, source)`, all shown, laid out `COLUMNS` to a row, each in a
     /// `CELL`.
     pub fn new(screens: &[(&str, &str)]) -> Window {

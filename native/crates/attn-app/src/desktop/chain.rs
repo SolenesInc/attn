@@ -252,7 +252,7 @@ pub(super) fn piece(leaf: &str, session: &str, trigger: &Trigger, level: Level, 
     let anchor = header_pop::anchor(leaf, What::Chain);
     let role = face(trigger, format!("{anchor}.name"), level, ink(trigger, t))
         .button(anchor, trigger.label.clone(), t)
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+        .on_press(move |state: &mut State, tx: &mut Tx| {
             header_pop::press(state, &pressed.0, &pressed.1, What::Chain, tx)
         })
         .keeps_press_from_within();
@@ -289,7 +289,7 @@ pub(crate) fn chip(row: &str, session: &str, trigger: &Trigger, t: &Tokens) -> E
         trigger.mark.glyph(),
         t,
     )
-    .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+    .on_press(move |state: &mut State, tx: &mut Tx| {
         header_pop::press_on(state, pressed.0.clone(), &pressed.1, What::Chain, tx)
     })
 }
@@ -553,7 +553,7 @@ fn agent_row(
                 None => row,
             };
             row.aside(role_slot(session.delegation_role.as_ref(), t))
-                .on_press_tx(move |state: &mut State, tx: &mut Tx| select(state, &id, tx))
+                .on_press(move |state: &mut State, tx: &mut Tx| select(state, &id, tx))
         }
         Link::Dormant(seed, _) => {
             let wait = crate::garden::model::wait_of(seed, now_ms);
@@ -574,7 +574,7 @@ fn agent_row(
                 .title_el(row_name(&key, agent, picked, t))
                 .aside(said.single_line())
                 .aside(role_slot(None, t))
-                .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                .on_press(move |state: &mut State, tx: &mut Tx| {
                     open_seed(state, &opens.0, opens.1.as_deref(), tx)
                 })
         }

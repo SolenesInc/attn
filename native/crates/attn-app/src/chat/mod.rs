@@ -716,20 +716,17 @@ pub(crate) fn body(
         });
     let live_card = state_line::live_card((pane, session), chat, tile, now_ms, t);
     let bottom_session = session.to_owned();
-    let rows = col()
-        .key(view_key(pane))
-        .role("log")
-        .label("Chat")
-        .holds_keys(held)
-        .w_full()
-        .grow(1.0)
-        .min_h(0.0)
-        .items_center()
-        .scroll(ScrollSpec { stick_bottom: true })
-        .on_at_bottom_if(move |state: &mut State, at: bool| {
-            set_at_bottom(state, &bottom_session, at)
-        })
-        .child(list);
+    let rows =
+        attn_ui::system::holds_keys(col().key(view_key(pane)).role("log").label("Chat"), held)
+            .w_full()
+            .grow(1.0)
+            .min_h(0.0)
+            .items_center()
+            .scroll(ScrollSpec { stick_bottom: true })
+            .on_at_bottom_if(move |state: &mut State, at: bool| {
+                set_at_bottom(state, &bottom_session, at)
+            })
+            .child(list);
     let rows = match tile.row() {
         Some(item) => rows.active_descendant(item.to_owned()),
         None => rows,
@@ -768,7 +765,7 @@ pub(crate) fn body(
                         attn_ui::system::Button::new("Write instructions")
                             .look(attn_ui::system::Look::Primary)
                             .size(attn_ui::system::Size::Regular)
-                            .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                            .on_press(move |state: &mut State, tx: &mut Tx| {
                                 if let Err(why) =
                                     crate::sidebar::bots::open_page(state, &bot_id, tx)
                                 {
@@ -783,7 +780,7 @@ pub(crate) fn body(
     let scroll_pill = tile.away_from_bottom.then(|| {
         let pane_s = pane.to_owned();
         let pill = chat_scroll_to_end(format!("tile.{pane}.chat.scroll_to_end"), t)
-            .on_press_tx(move |_: &mut State, tx: &mut Tx| scroll_to_end(&pane_s, tx));
+            .on_press(move |_: &mut State, tx: &mut Tx| scroll_to_end(&pane_s, tx));
         row()
             .pin(Some(0.0), None, Some(0.0), Some(12.0))
             .justify_center()
@@ -1164,7 +1161,7 @@ pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     };
     if let Some(item) = to.and_then(|i| tile.items.get(i)) {
         tile.on = Some(item.key.clone());
-        tx.scroll_row_into_view_in(view_key(&pane), item.key.clone());
+        crate::scroll::row_into_view(view_key(&pane), item.key.clone(), tx);
     }
     true
 }
@@ -1216,7 +1213,7 @@ pub(super) fn jump_to_turn_key(
     tile.on = Some(row_key.to_owned());
     tile.minimap_hover = None;
     chats.revision += 1;
-    tx.scroll_row_into_view_in(view_key(pane), row_key.to_owned());
+    crate::scroll::row_into_view(view_key(pane), row_key.to_owned(), tx);
 }
 
 pub(crate) fn toggle(state: &mut State, session: &str, key: &str) {
@@ -1290,5 +1287,5 @@ pub(super) fn collapse_work(
     tile.open.remove(work_key);
     tile.on = Some(work_key.to_owned());
     tile.read(session);
-    tx.scroll_row_into_view_in(view_key(pane), work_key.to_owned());
+    crate::scroll::row_into_view(view_key(pane), work_key.to_owned(), tx);
 }

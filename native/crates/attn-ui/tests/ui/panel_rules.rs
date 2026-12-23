@@ -153,7 +153,7 @@ fn a_scrolling_list_s_key_names_the_node_that_scrolls() {
             node.role
         );
         assert!(
-            rt.accessibility_action(key, rune::accesskit::Action::ScrollDown, None),
+            rt.accessibility_action(key, rune::a11y::Action::ScrollDown, None),
             "variant {variant}: {key} does not scroll down though its 40 rows overflow"
         );
     }

@@ -199,7 +199,7 @@ pub(super) fn build(
                     .key(rail_key)
                     .role("button")
                     .label("Collapse work")
-                    .on_press_tx(move |s: &mut State, tx: &mut Tx| {
+                    .on_press(move |s: &mut State, tx: &mut Tx| {
                         super::collapse_work(s, &pane_owned, &session_owned, &work_key, tx)
                     });
                 let wrapped = chat_measure(within_work(rail, drawn, item.gap));
@@ -310,7 +310,7 @@ fn copy_icon_button(
     let view = view_id.to_owned();
     let btn = GlyphButton::new(mark, help)
         .help(help)
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+        .on_press(move |state: &mut State, tx: &mut Tx| {
             tx.copy(source.clone());
             state.readings.copied(&view, index, tx);
         })
@@ -462,7 +462,7 @@ fn source(ctx: &RowCtx<'_>, from: &Value, t: &Tokens) -> Option<El> {
     let button = Button::new(label)
         .look(Look::Quiet)
         .size(Size::Compact)
-        .on_press_tx(move |s: &mut State, tx: &mut Tx| match opens_session {
+        .on_press(move |s: &mut State, tx: &mut Tx| match opens_session {
             true => crate::sidebar::open_agent_beside(s, &target, Some(&beside), tx),
             false => crate::garden::open_seed_or_tile(s, &target, tx),
         })
@@ -545,13 +545,13 @@ fn first_paragraph(thought: &str) -> Said {
 
 fn note_markdown(source: &str, streaming: bool, ink: rune::Color, t: &Tokens) -> El {
     let style = attn_ui::system::note_style(ink, t);
-    col().w_full().child(
-        Markdown::new(source.to_owned())
-            .streaming(streaming)
-            .selectable(true)
-            .smart_punctuation(true)
-            .render(&style),
-    )
+    let note = Markdown::new(source.to_owned())
+        .streaming(streaming)
+        .selectable(true)
+        .input_transform(attn_ui::markdown::typeset(source))
+        .style(style);
+    let note = attn_ui::system::dress(note, t);
+    col().w_full().child(note.build(attn_ui::kit(t)))
 }
 
 fn assistant_markdown(ctx: &RowCtx<'_>, source: &str, streaming: bool, t: &Tokens) -> El {
@@ -584,14 +584,15 @@ fn assistant_markdown(ctx: &RowCtx<'_>, source: &str, streaming: bool, t: &Token
     let md = Markdown::new(source.to_owned())
         .streaming(streaming)
         .selectable(true)
-        .smart_punctuation(true)
+        .input_transform(attn_ui::markdown::typeset(source))
         .scroll_wide(true)
         .code_frame(move |card, frame| {
             crate::markdown::with_copy(card, frame, &view, copied, &tok)
         });
-    let md = crate::markdown::diagrams(md, bars, t);
+    let md = crate::markdown::diagrams(md, bars, &style, t);
     let md = crate::markdown::linked(md, doc, Rc::new(HashMap::new()), t);
-    col().w_full().child(md.style(style).build(attn_ui::kit(t)))
+    let md = attn_ui::system::dress(md.style(style), t);
+    col().w_full().child(md.build(attn_ui::kit(t)))
 }
 
 struct CallPresentation {

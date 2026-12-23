@@ -75,7 +75,7 @@ pub fn disclosure<S: 'static>(
         disabled::dim(line)
     } else {
         let surface = if open { fill } else { t.bg_panel };
-        focus::ring(layers::pressable(line, surface, t).on_press_tx(press), t)
+        focus::ring(layers::pressable(line, surface, t).on_press(press), t)
     };
     Control::new(
         door::ring_room(

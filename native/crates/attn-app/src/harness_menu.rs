@@ -91,7 +91,7 @@ pub(crate) fn view(state: &State, t: &Tokens) -> Vec<El> {
     };
     let facts = &state.facts;
     let picked = last_pick(&facts.settings, &facts.harnesses);
-    let mut menu = attn_ui::system::row_menu(MENU)
+    let mut menu = attn_ui::system::Menu::of_row(MENU, t)
         .min_width(216.0)
         .label("Choose a harness")
         .open(true)
@@ -121,7 +121,7 @@ pub(crate) fn view(state: &State, t: &Tokens) -> Vec<El> {
         "No harness is offered yet"
     });
     let mut layer = Vec::new();
-    menu.build(attn_ui::kit(t), &mut layer);
+    menu.build(&mut layer);
     if let Some(surface) = layer.pop() {
         layer.push(surface.on_key(digit));
     }

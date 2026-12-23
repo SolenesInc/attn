@@ -1,5 +1,6 @@
 use attn_app::State;
 use rune::Runtime;
+use rune::render::Kind;
 
 /// Whether `rt` has work only another frame does: input it took, or a module screen's items, of
 /// which a frame places what fits in a few milliseconds, so a busy machine takes more frames.
@@ -13,10 +14,35 @@ pub(crate) fn owed(rt: &Runtime<State>) -> bool {
 /// goes.
 pub(crate) fn draw<S: 'static>(rt: &mut Runtime<S>, dt: f64) -> bool {
     let awake = rt.frame(dt);
+    let layered = layered_backdrop_blurs(rt);
     assert!(
-        rt.layered_backdrop_blurs.is_empty(),
-        "a backdrop blur sits inside a layer or under a fading ancestor, so it blurs nothing behind it: {:?}. Draw the blurred element as a layer of its own, as attn_ui::Dialog draws its backdrop",
-        rt.layered_backdrop_blurs
+        layered.is_empty(),
+        "a backdrop blur sits inside a layer or under a fading ancestor, so it blurs nothing behind it: {layered:?}. Draw the blurred element as a layer of its own, as attn_ui::Dialog draws its backdrop"
     );
     awake
+}
+
+/// The places, as `[x, y, width, height]` in device pixels, of the backdrop blurs the last
+/// frame drew inside a layer, and in points of those under an ancestor that fades.
+fn layered_backdrop_blurs<S: 'static>(rt: &Runtime<S>) -> Vec<[f32; 4]> {
+    let mut layers = 0usize;
+    let mut found: Vec<[f32; 4]> = Vec::new();
+    for instance in rt.instances() {
+        match instance.kind() {
+            Some(Kind::Layer) => layers += 1,
+            Some(Kind::LayerEnd) => layers = layers.saturating_sub(1),
+            Some(Kind::BackdropBlur) if layers > 0 => found.push(instance.rect),
+            _ => {}
+        }
+    }
+    let elements = rt.elements();
+    let under_a_fade = |e: &&rune::ElementInfo| {
+        e.backdrop_blur > 0.0
+            && e.parent.is_some_and(|p| {
+                let parent = &elements[p];
+                parent.opacity * parent.layer_opacity < 1.0
+            })
+    };
+    found.extend(elements.iter().filter(under_a_fade).map(|e| e.rect));
+    found
 }

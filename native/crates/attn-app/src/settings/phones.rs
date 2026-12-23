@@ -346,7 +346,7 @@ fn paired_phone(pairing: &PhonePairing, now_ms: i64, t: &Tokens) -> El {
         let is_chosen = value == chosen_default;
         Segment::new(format!("{key}.default.{value}"), label)
             .chosen(is_chosen)
-            .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+            .on_press(move |state: &mut State, tx: &mut Tx| {
                 if !is_chosen {
                     set_push_prefs(state, &device, &profile, Some(value), None, tx);
                 }
@@ -357,7 +357,7 @@ fn paired_phone(pairing: &PhonePairing, now_ms: i64, t: &Tokens) -> El {
     let (pause_device, pause_profile) = (pairing.device_id.clone(), pairing.profile_id.clone());
     let pause_button: El = Button::new(if paused { "Resume" } else { "Pause" })
         .size(Size::Compact)
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+        .on_press(move |state: &mut State, tx: &mut Tx| {
             set_push_prefs(
                 state,
                 &pause_device,
@@ -373,7 +373,7 @@ fn paired_phone(pairing: &PhonePairing, now_ms: i64, t: &Tokens) -> El {
     let (device, profile) = (pairing.device_id.clone(), pairing.profile_id.clone());
     let revoke_button: El = Button::new("Revoke")
         .size(Size::Compact)
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| revoke(state, &device, &profile, tx))
+        .on_press(move |state: &mut State, tx: &mut Tx| revoke(state, &device, &profile, tx))
         .build(t)
         .key(format!("{key}.revoke"))
         .into();
@@ -430,7 +430,7 @@ fn pairing_code(state: &State, code: &PhonePairingCode, profile: &Profile, t: &T
             .child(
                 El::from(
                     Button::new("Cancel")
-                        .on_press_tx(move |state: &mut State, tx: &mut Tx| cancel(state, &id, tx))
+                        .on_press(move |state: &mut State, tx: &mut Tx| cancel(state, &id, tx))
                         .build(t)
                         .key(format!("{key}.cancel")),
                 )
@@ -510,7 +510,7 @@ fn profile_block(
                         "Pair a phone"
                     })
                     .disabled(phones.link.state == "off")
-                    .on_press_tx(move |state: &mut State, tx: &mut Tx| pair(state, &id, tx))
+                    .on_press(move |state: &mut State, tx: &mut Tx| pair(state, &id, tx))
                     .build(t)
                     .key(format!("settings.phones.{}.pair", profile.id)),
                 )

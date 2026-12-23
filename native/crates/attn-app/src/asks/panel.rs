@@ -935,7 +935,7 @@ fn strip(state: &State, panel: &Panel, machines: &crate::machine::Machines, t: &
             let label = format!("{} more this way", count.columns);
             count
                 .build(count_key(side), label, t)
-                .on_press_tx(move |state: &mut State, tx: &mut Tx| show_tab(state, at, tx))
+                .on_press(move |state: &mut State, tx: &mut Tx| show_tab(state, at, tx))
         })
     };
     let entries = row.shown().map(|e| {
@@ -951,7 +951,7 @@ fn strip(state: &State, panel: &Panel, machines: &crate::machine::Machines, t: &
         if current {
             drawn
         } else {
-            drawn.on_press_tx(move |state: &mut State, tx: &mut Tx| show_tab(state, at, tx))
+            drawn.on_press(move |state: &mut State, tx: &mut Tx| show_tab(state, at, tx))
         }
     });
     let shelf = Shelf::row(SHELF)
@@ -1005,7 +1005,7 @@ pub(crate) fn view(state: &State, ask: &str, scale: f32, t: &Tokens) -> Option<E
         glyph::TIMES,
         IconSize::Large,
     )
-    .on_press_tx(|state: &mut State, tx: &mut Tx| {
+    .on_press(|state: &mut State, tx: &mut Tx| {
         close_tab(state, tx);
     })
     .build(t);
@@ -1046,7 +1046,7 @@ pub(crate) fn view(state: &State, ask: &str, scale: f32, t: &Tokens) -> Option<E
                             Button::new("Move to desktop")
                                 .size(Size::Compact)
                                 .look(Look::Quiet)
-                                .on_press_tx(move_to_desktop)
+                                .on_press(move_to_desktop)
                                 .build(t)
                                 .key(MOVE),
                         )),

@@ -256,22 +256,25 @@ impl KeyLine {
                 line(row())
                     .children(tabs)
                     .child(hints(status.into_iter().chain(shown).collect()))
-                    .children(self.end.map(El::shrink_first)),
+                    .children(
+                        self.end
+                            .map(|end: El| end.shrink_by(crate::system::FIRST_TO_SHRINK)),
+                    ),
             ),
             KeyFit::Under => door::gap(toolbar, Space::S4)
                 .child(
-                    line(row())
-                        .children(tabs)
-                        .child(row().grow(1.0))
-                        .children(self.end.map(El::shrink_first)),
+                    line(row()).children(tabs).child(row().grow(1.0)).children(
+                        self.end
+                            .map(|end: El| end.shrink_by(crate::system::FIRST_TO_SHRINK)),
+                    ),
                 )
                 .child(hints(status.into_iter().chain(shown).collect()).w_full()),
             KeyFit::Tabs => door::gap(toolbar, Space::S4)
                 .child(
-                    line(row())
-                        .children(tabs)
-                        .child(row().grow(1.0))
-                        .children(self.end.map(El::shrink_first)),
+                    line(row()).children(tabs).child(row().grow(1.0)).children(
+                        self.end
+                            .map(|end: El| end.shrink_by(crate::system::FIRST_TO_SHRINK)),
+                    ),
                 )
                 .children(status.map(|status| hints(vec![status]).w_full())),
         }

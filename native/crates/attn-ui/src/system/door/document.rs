@@ -359,34 +359,31 @@ pub(crate) fn family(t: &Tokens) -> MarkdownStyle {
     let text = t.text_primary.alpha(0.9);
     let code = crate::colors::syntax(t.dark);
     let pt = |s: Space| s.pt();
-    MarkdownStyle::from_kit(kit)
+    with_deep_headings(MarkdownStyle::from_kit(kit), t.text_primary)
         .text(text)
         .body_font(Reading::Text.style())
         .heading_font(1, Reading::Title.style())
         .heading_font(2, Reading::Heading.style())
         .heading_font(3, Reading::Subheading.style())
         .heading_font(4, Reading::Subheading.style())
-        .heading_text(1, t.text_primary)
-        .heading_text(2, text)
-        .heading_text(3, t.text_primary.alpha(0.8))
-        .deep_heading(t.text_primary)
+        .heading_level_color(1, t.text_primary)
+        .heading_level_color(2, text)
+        .heading_level_color(3, t.text_primary.alpha(0.8))
         .paragraph_margin(0.0, pt(Space::S16))
         .heading_margin(1, pt(Space::S24), pt(Space::S16))
         .heading_margin(2, pt(Space::S32), pt(Space::S12))
         .heading_margin(3, pt(Space::S24), pt(Space::S8))
         .heading_margin(4, pt(Space::S16), pt(Space::S8))
-        .heading_margins_collapse(true)
-        .list_font(Reading::Text.style())
-        .list_marker(t.accent.alpha(0.6))
+        .muted(t.accent.alpha(0.6))
         .list(LIST_INDENT, LIST_GAP)
         .list_margin(LIST_GAP, pt(Space::S16))
         .list_markers_outside(true)
-        .list_marker_gap(LIST_MARKER_GAP)
         .link_underline(Color::TRANSPARENT)
-        .inline_code_size(Reading::InlineCode.style().size)
-        .inline_code_font(1.0, 400.0)
+        .inline_code_font(
+            Reading::InlineCode.style().size / Reading::Text.style().size,
+            400.0,
+        )
         .inline_code_pad(CODE_PAD)
-        .inline_code_pad_y(0.0)
         .inline_code_bg(Color::TRANSPARENT)
         .inline_code_text(inline_code_ink(t))
         .strong_color(t.text_primary)
@@ -399,18 +396,15 @@ pub(crate) fn family(t: &Tokens) -> MarkdownStyle {
         .code_block_text(code.color(Syntax::Variable))
         .syntax_theme(code)
         .quote(t.accent.alpha(0.5), RAIL, QUOTE_PAD, t.text_secondary)
-        .quote_italic(true)
         .quote_margin(pt(Space::S16), pt(Space::S16))
         .rule(t.border.alpha(0.3))
         .rule_margin(pt(Space::S32), pt(Space::S32))
-        .lines(1.0)
         .table_font(Reading::Minor.style())
         .table_outline(None)
         .table_header_rule(t.border)
         .table_rules(t.border.alpha(0.5))
         .table_header_fill(t.bg_elevated.alpha(0.3))
         .table_header_text(table_cell_ink(true, t))
-        .table_text(table_cell_ink(false, t))
         .table_header_weight(HEAD_WEIGHT)
         .table_cell_padding(TABLE_CELL_PAD_X, TABLE_CELL_PAD_Y)
         .table_margin(pt(Space::S16), pt(Space::S16))
@@ -428,9 +422,6 @@ pub(crate) fn family(t: &Tokens) -> MarkdownStyle {
             Color::TRANSPARENT,
             t.text_secondary.alpha(0.5),
         )
-        .task_checked(Color::TRANSPARENT, t.success, t.success)
-        .task_ring(RAIL, CHECK_RING)
-        .task_done(t.text_secondary)
 }
 
 pub(crate) fn note(ink: Color, t: &Tokens) -> MarkdownStyle {
@@ -442,13 +433,17 @@ pub(crate) fn note(ink: Color, t: &Tokens) -> MarkdownStyle {
         family: crate::kit(t).ty.body.family,
         ..body
     };
-    family(t)
+    let style = family(t)
         .body_font(body)
-        .list_font(body)
         .list(Space::S24.pt(), Space::S4.pt())
-        .inline_code_size(NOTE_CODE)
-        .text(ink)
-        .deep_heading(ink)
+        .inline_code_font(NOTE_CODE / body.size, 400.0)
+        .text(ink);
+    with_deep_headings(style, ink)
+}
+
+/// `style` with its headings of level 4 and deeper in `ink`.
+pub(crate) fn with_deep_headings(style: MarkdownStyle, ink: Color) -> MarkdownStyle {
+    (4..=6).fold(style, |style, level| style.heading_level_color(level, ink))
 }
 
 /// A quote's rail and a checkbox's ring.
@@ -466,6 +461,14 @@ const CHECK_RING: f32 = 11.0;
 const NOTE_LINE: f32 = 20.0;
 /// Code inside a note's sentence, as far under `Body` as `InlineCode` is under `Text`.
 const NOTE_CODE: f32 = 12.0;
+/// How large code stands in a document whose text is `body`.
+pub(crate) fn code_beside(body: TextStyle) -> f32 {
+    if body.size == super::style(Type::Body).size {
+        NOTE_CODE
+    } else {
+        Reading::InlineCode.style().size
+    }
+}
 /// The marks a writer types, hung before their line, and a footnote's number.
 pub(crate) const MARK_SIZE: f32 = 12.0;
 /// Room beside inline code, which has no ground to pad.

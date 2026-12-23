@@ -1,3 +1,4 @@
+use attn_ui::system::LongText;
 use std::collections::HashMap;
 
 use attn_protocol::{SessionAnnotation, SessionAnnotationsSaveMessage, SessionMessage};
@@ -5,7 +6,6 @@ use attn_term::align::{Alignment, RowRange, quotes_anchor};
 use attn_term::selection::Selection;
 use attn_term::{Overlay, OverlayKind, Vt};
 use attn_ui::colors::TerminalColors;
-use rune::TextEdit;
 
 use super::{Term, Terminals};
 
@@ -100,7 +100,7 @@ pub(crate) struct Popup {
     pub(crate) mark: String,
     pub(crate) at: (f32, f32),
     pub(crate) writing: bool,
-    pub(crate) comment: TextEdit,
+    pub(crate) comment: LongText,
     pub(crate) before: String,
     pub(crate) picking: bool,
     pub(crate) hint: Option<String>,
@@ -170,7 +170,7 @@ pub(crate) struct Marking {
     messages: Vec<SessionMessage>,
     pub(crate) transcript: Transcript,
     pub(crate) marks: Vec<Annotation>,
-    pub(crate) note: TextEdit,
+    pub(crate) note: LongText,
     pub(crate) generation: i64,
     pub(crate) wants_messages: bool,
     pub(crate) wants_draft: bool,
@@ -207,7 +207,7 @@ impl Marking {
             messages: Vec::new(),
             transcript: Transcript::Discovering,
             marks: Vec::new(),
-            note: TextEdit::default(),
+            note: LongText::default(),
             generation: 0,
             wants_messages: true,
             wants_draft: true,
@@ -293,7 +293,7 @@ impl Marking {
 
     pub(crate) fn hydrate(&mut self, marks: &[SessionAnnotation], note: &str, generation: i64) {
         self.marks = marks.iter().filter_map(Annotation::stored).collect();
-        self.note = TextEdit::new(note);
+        self.note = LongText::new(note);
         self.generation = generation;
     }
 
@@ -609,7 +609,7 @@ impl Terminals {
         }
     }
 
-    pub(crate) fn popup_comment(&mut self, id: &str) -> &mut TextEdit {
+    pub(crate) fn popup_comment(&mut self, id: &str) -> &mut LongText {
         match self
             .panes
             .get_mut(id)
@@ -702,7 +702,7 @@ impl Terminals {
         (notes, sent)
     }
 
-    pub(crate) fn note(&mut self, id: &str) -> &mut TextEdit {
+    pub(crate) fn note(&mut self, id: &str) -> &mut LongText {
         match self.panes.get_mut(id).and_then(|t| t.marking.as_mut()) {
             Some(marking) => &mut marking.note,
             None => &mut self.unshown_comment,

@@ -332,7 +332,7 @@ fn phone_notifications_menu(
     let bell = session.and_then(|s| active_bell(s, state.window.now_ms));
     let id = menu.session.clone();
     let opened = menu.opened_ms;
-    let mut kit_menu = attn_ui::system::row_menu(format!("{MENU}.phones"))
+    let mut kit_menu = attn_ui::system::Menu::of_row(format!("{MENU}.phones"), t)
         .anchor(menu.under.clone())
         .placement(Placement::BottomEnd)
         .min_width(216.0)
@@ -353,7 +353,7 @@ fn phone_notifications_menu(
                 set_bell(state, session_id.clone(), level, None, tx);
             });
         if let Some(detail) = detail {
-            entry = entry.detail(detail);
+            entry = entry.badge(detail);
         }
         entry
     };
@@ -378,7 +378,7 @@ fn phone_notifications_menu(
         .item(
             MenuItem::new("Mute 1h")
                 .key(format!("{MENU}.phones.mute-1h"))
-                .detail(clock(opened + HOUR_MS))
+                .badge(clock(opened + HOUR_MS))
                 .on_select_tx(move |state: &mut State, tx: &mut Tx| {
                     set_bell(state, id_1h.clone(), "none", Some(opened + HOUR_MS), tx);
                 }),
@@ -386,7 +386,7 @@ fn phone_notifications_menu(
         .item(
             MenuItem::new("Mute 4h")
                 .key(format!("{MENU}.phones.mute-4h"))
-                .detail(clock(opened + 4 * HOUR_MS))
+                .badge(clock(opened + 4 * HOUR_MS))
                 .on_select_tx(move |state: &mut State, tx: &mut Tx| {
                     set_bell(state, id_4h.clone(), "none", Some(opened + 4 * HOUR_MS), tx);
                 }),
@@ -413,7 +413,7 @@ fn phone_notifications_menu(
             }),
     );
     let mut layer = Vec::new();
-    kit_menu.build(attn_ui::kit(t), &mut layer);
+    kit_menu.build(&mut layer);
     layer
 }
 
@@ -441,7 +441,7 @@ fn actions(state: &State, menu: &Menu, t: &Tokens) -> Vec<El> {
         .as_ref()
         .map(|c| c.key.clone())
         .or_else(|| member_of(state, &menu.session));
-    let mut kit_menu = attn_ui::system::row_menu(MENU)
+    let mut kit_menu = attn_ui::system::Menu::of_row(MENU, t)
         .anchor(menu.under.clone())
         .placement(Placement::BottomEnd)
         .min_width(190.0)
@@ -546,7 +546,7 @@ fn actions(state: &State, menu: &Menu, t: &Tokens) -> Vec<El> {
                 },
             );
             if let Some(bell) = bell {
-                phones_item = phones_item.detail(bell_summary(bell));
+                phones_item = phones_item.badge(bell_summary(bell));
             }
             kit_menu = kit_menu.item(phones_item);
         }
@@ -599,6 +599,6 @@ fn actions(state: &State, menu: &Menu, t: &Tokens) -> Vec<El> {
         }
     }
     let mut layer = Vec::new();
-    kit_menu.build(attn_ui::kit(t), &mut layer);
+    kit_menu.build(&mut layer);
     layer
 }

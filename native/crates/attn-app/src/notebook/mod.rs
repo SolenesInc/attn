@@ -1872,7 +1872,7 @@ pub(crate) fn follow_link(state: &mut State, key: &str, href: &str, tx: &mut Tx)
                 .and_then(|path| machines.refuse_open(&path, None))
             {
                 Some(refusal) => state.window.notify(refusal, tx),
-                None => drop(tx.open_uri(&url)),
+                None => drop(crate::system_links::open(&url, tx)),
             }
         }
         links::NoteLink::External(_) => {}

@@ -85,7 +85,7 @@ fn compose(panel: &Panel, t: &Tokens) -> Sheet {
     let recent = Button::new("Recent")
         .look(Look::Quiet)
         .size(Size::Compact)
-        .on_press_tx(|panel: &mut Panel, tx: &mut Tx| history::open(panel, tx))
+        .on_press(|panel: &mut Panel, tx: &mut Tx| history::open(panel, tx))
         .build(t)
         .key("capture.recent")
         .label("Recent messages");
@@ -94,7 +94,7 @@ fn compose(panel: &Panel, t: &Tokens) -> Sheet {
     let field = composer(&panel.draft.text, placeholder, t)
         .key(MESSAGE)
         .label("Message")
-        .return_breaks_line()
+        .return_inserts_newline(true)
         .disabled(!editable)
         .on_input_key(super::on_message_key)
         .on_input_paste(paste);
@@ -220,7 +220,7 @@ fn remove_button(
         IconSize::Small,
     )
     .disabled(disabled)
-    .on_press_tx(press)
+    .on_press(press)
     .build(t)
     .into()
 }
@@ -280,7 +280,7 @@ fn footer(panel: &Panel, t: &Tokens) -> Block {
             .look(Look::Primary)
             .disabled(!panel.can_send())
             .trailing(keycaps(["↵"], t).a11y_hidden())
-            .on_press_tx(super::send)
+            .on_press(super::send)
             .build(t)
             .key("capture.send"),
     )
@@ -328,7 +328,7 @@ fn picker(panel: &Panel, at: usize, t: &Tokens) -> El {
             );
         }
         row.build(t)
-            .on_press_tx(move |panel: &mut Panel, tx: &mut Tx| {
+            .on_press(move |panel: &mut Panel, tx: &mut Tx| {
                 super::pick(panel, picked.clone(), tx);
             })
     });
@@ -359,7 +359,7 @@ fn recent(panel: &Panel, t: &Tokens) -> Sheet {
     let back = Button::new("Back to draft")
         .size(Size::Compact)
         .trailing(keycaps(["esc"], t).a11y_hidden())
-        .on_press_tx(history::close)
+        .on_press(history::close)
         .build(t)
         .key(BACK)
         .label("Back to draft");
@@ -386,7 +386,7 @@ fn recent(panel: &Panel, t: &Tokens) -> Sheet {
                 Button::new("Discard draft")
                     .size(Size::Compact)
                     .disabled(panel.busy != Busy::Idle)
-                    .on_press_tx(super::discard)
+                    .on_press(super::discard)
                     .build(t)
                     .key("capture.history.discard"),
             )
@@ -410,7 +410,7 @@ fn recent(panel: &Panel, t: &Tokens) -> Sheet {
             Button::new("Show older messages")
                 .size(Size::Compact)
                 .disabled(panel.history.loading)
-                .on_press_tx(history::older)
+                .on_press(history::older)
                 .build(t)
                 .key("capture.history.older"),
         )
@@ -553,7 +553,7 @@ fn sent_image(
             El::from(
                 Button::new("Retry image")
                     .size(Size::Compact)
-                    .on_press_tx(move |panel: &mut Panel, tx: &mut Tx| {
+                    .on_press(move |panel: &mut Panel, tx: &mut Tx| {
                         previews::retry(panel, key.clone(), media_type.clone(), tx)
                     })
                     .build(t)

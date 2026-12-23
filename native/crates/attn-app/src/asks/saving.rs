@@ -2,6 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use attn_client::Connection;
 use attn_protocol::{AskAnswer, AskDraft, AskDraftSaveMessage, AskDraftSaveResultMessage};
+use attn_ui::system::LongText;
 use rune::{TextEdit, Tx};
 use serde_json::Value;
 
@@ -74,7 +75,7 @@ pub(super) fn restore(state: &mut State) {
                 continue;
             }
             existing.answers = restored_answers(&stored.answers);
-            existing.note = TextEdit::new(stored.note.clone().unwrap_or_default());
+            existing.note = LongText::new(stored.note.clone().unwrap_or_default());
             existing.files = restored_files(stored, held);
             let adopted_form = existing.form();
             existing.saving.set_synced(stored.generation, adopted_form);
@@ -82,7 +83,7 @@ pub(super) fn restore(state: &mut State) {
         }
         let mut draft = Draft {
             answers: restored_answers(&stored.answers),
-            note: TextEdit::new(stored.note.clone().unwrap_or_default()),
+            note: LongText::new(stored.note.clone().unwrap_or_default()),
             files: restored_files(stored, held),
             ..Draft::default()
         };
@@ -119,8 +120,8 @@ fn restored_answers(answers: &[AskAnswer]) -> BTreeMap<String, Answer> {
         .map(|a| {
             let answer = Answer {
                 picked: a.picked.clone(),
-                other: TextEdit::new(a.other.clone().unwrap_or_default()),
-                text: TextEdit::new(a.text.clone().unwrap_or_default()),
+                other: LongText::new(a.other.clone().unwrap_or_default()),
+                text: LongText::new(a.text.clone().unwrap_or_default()),
                 condition: a.condition.clone().map(TextEdit::new),
                 from_page: super::proposals::FromPage::default(),
             };

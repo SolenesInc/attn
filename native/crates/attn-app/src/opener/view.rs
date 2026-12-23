@@ -1,8 +1,7 @@
 use attn_ui::finder::{self, Hint};
-use attn_ui::system::{IconSize, ListRow, Part, Said, chip_edge, icon};
+use attn_ui::system::{IconSize, ListRow, Part, Said, TextInput, chip_edge, icon};
 use attn_ui::{Tokens, icon};
 use rune::{El, Tx, col};
-use rune_kit::TextInput;
 
 use super::{Row, Scope};
 use crate::State;
@@ -135,5 +134,5 @@ fn option(state: &State, r: &Row, highlighted: bool, tagged: bool, t: &Tokens) -
     let picked = r.key.clone();
     line.build(t)
         .label(format!("{} {}{on}", r.title, r.detail))
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| super::pick_key(state, &picked, tx))
+        .on_press(move |state: &mut State, tx: &mut Tx| super::pick_key(state, &picked, tx))
 }

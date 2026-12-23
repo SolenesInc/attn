@@ -525,7 +525,7 @@ fn open_transcript(state: &mut State, path: &str, tx: &mut Tx) {
     if let Some(refusal) = crate::machine::Machines::of(&state.facts).refuse_open(path, None) {
         return fail(state, refusal);
     }
-    if let Err(why) = tx.open_uri(&attn_term::links::file_url(path)) {
+    if let Err(why) = tx.open_path(path) {
         fail(state, format!("Could not open {path}: {why}"));
     }
 }

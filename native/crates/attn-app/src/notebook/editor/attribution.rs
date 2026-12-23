@@ -4,7 +4,7 @@ use std::ops::Range;
 use attn_ui::Tokens;
 use attn_ui::blocks::{Card, Inline};
 use attn_ui::system::{Button, DotShape, DotSize, Look, Size, Type, dot, keycaps, words};
-use rune::text::{Span, TextHighlight};
+use rune::text::{TextDecoration, TextHighlight};
 use rune::{Color, El, Key, Tx};
 
 use super::markdown::Shown;
@@ -259,8 +259,8 @@ impl Attribution {
         line: usize,
         shown: &Shown,
         t: &Tokens,
-    ) -> (Vec<Span>, Vec<TextHighlight>) {
-        let (mut spans, mut tints) = (Vec::new(), Vec::new());
+    ) -> (Vec<TextDecoration>, Vec<TextHighlight>) {
+        let (mut dashes, mut tints) = (Vec::new(), Vec::new());
         for piece in self.pieces_on(line) {
             let Some(edit) = self.edits.get(&piece.edit) else {
                 continue;
@@ -271,7 +271,7 @@ impl Attribution {
                 continue;
             }
             if !edit.reviewed {
-                spans.push(Span::new(range.start, range.end).underline_dashed(ink));
+                dashes.push(TextDecoration::underline(range.clone()).dashed().color(ink));
             }
             let lit = self.xray
                 || self
@@ -293,7 +293,7 @@ impl Attribution {
                     .ring(ink.alpha(0.55), 1.0),
             );
         }
-        (spans, tints)
+        (dashes, tints)
     }
 
     pub(super) fn shows_in(&self, lines: &Range<usize>) -> bool {
@@ -456,25 +456,23 @@ pub(crate) fn card(editor: &Editor, key: &str, now_ms: i64, t: &Tokens) -> Optio
         })
         .collect();
     let card = card_key(key);
-    let act = |said: &str,
-               part: &str,
-               keys: Option<&str>,
-               run: fn(&mut State, &str, &str, &mut Tx)| {
-        let (editor, edit) = (key.to_owned(), id.to_owned());
-        let button = Button::new(said.to_owned())
-            .size(Size::Compact)
-            .look(Look::Plain);
-        let button = match keys {
-            Some(keys) => button.trailing(keycaps([keys], t)),
-            None => button,
+    let act =
+        |said: &str, part: &str, keys: Option<&str>, run: fn(&mut State, &str, &str, &mut Tx)| {
+            let (editor, edit) = (key.to_owned(), id.to_owned());
+            let button = Button::new(said.to_owned())
+                .size(Size::Compact)
+                .look(Look::Plain);
+            let button = match keys {
+                Some(keys) => button.trailing(keycaps([keys], t)),
+                None => button,
+            };
+            El::from(
+                button
+                    .on_press(move |state: &mut State, tx: &mut Tx| run(state, &editor, &edit, tx))
+                    .build(t),
+            )
+            .key(format!("{card}.{part}"))
         };
-        El::from(
-            button
-                .on_press_tx(move |state: &mut State, tx: &mut Tx| run(state, &editor, &edit, tx))
-                .build(t),
-        )
-        .key(format!("{card}.{part}"))
-    };
     let mut actions = Inline::loose();
     if !edit.reviewed {
         actions = actions.child(act(
@@ -491,7 +489,7 @@ pub(crate) fn card(editor: &Editor, key: &str, now_ms: i64, t: &Tokens) -> Optio
                 Button::new("Open session")
                     .size(Size::Compact)
                     .look(Look::Plain)
-                    .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                    .on_press(move |state: &mut State, tx: &mut Tx| {
                         crate::notebook::review::open_session(state, &session, tx)
                     })
                     .build(t),
@@ -576,7 +574,7 @@ pub(crate) fn status(
         line = line.child(
             El::from(
                 button
-                    .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                    .on_press(move |state: &mut State, tx: &mut Tx| {
                         crate::notebook::review::next_in(state, &next, tx);
                     })
                     .build(t),

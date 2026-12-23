@@ -165,7 +165,7 @@ pub(crate) fn view(state: &State, t: &Tokens, layers: &mut Vec<El>) {
                 .push(
                     Button::new("Deny")
                         .disabled(deciding)
-                        .on_press_tx(|state: &mut State, tx: &mut Tx| decide(state, false, tx))
+                        .on_press(|state: &mut State, tx: &mut Tx| decide(state, false, tx))
                         .build(t)
                         .key(DENY),
                 )
@@ -173,7 +173,7 @@ pub(crate) fn view(state: &State, t: &Tokens, layers: &mut Vec<El>) {
                     Button::new("Allow")
                         .look(Look::Primary)
                         .disabled(deciding)
-                        .on_press_tx(|state: &mut State, tx: &mut Tx| decide(state, true, tx))
+                        .on_press(|state: &mut State, tx: &mut Tx| decide(state, true, tx))
                         .build(t)
                         .key(ALLOW),
                 ),

@@ -502,7 +502,8 @@ pub(crate) fn run_from(state: &mut State, desktop: &str, leaf: &str, action: Act
 
 pub(crate) fn view(state: &State, cx: &mut rune::Cx<State>) -> El {
     cx.controls_keep_focus();
-    cx.focus_leaves_with_its_control();
+    cx.no_focus_rescue();
+    crate::told_whether_read_aloud(state, cx);
     let t = crate::colors(&state.facts.settings, cx.system_dark()).ui;
     (state.scripts).draw_in(&crate::color_scheme(&state.facts.settings));
     cx.zoom(crate::settings::text_scale(&state.facts.settings));

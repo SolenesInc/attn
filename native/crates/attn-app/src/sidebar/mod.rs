@@ -98,8 +98,8 @@ pub(crate) fn title_middle(state: &State, shelf: El, t: &Tokens) -> (El, crowdin
         let middle = rune::row()
             .items_center()
             .h_full()
-            .children(shown.then(|| crowding::part(shelf, crowding::Part::Shelf)));
-        (crowding::filled(middle, held, given_up), given_up)
+            .children(shown.then(|| crowding::part(state, shelf, crowding::Part::Shelf)));
+        (crowding::filled(state, middle, held, given_up), given_up)
     }
 }
 
@@ -456,7 +456,7 @@ pub(crate) fn home_row(home: bool, keys: Option<String>, t: &Tokens) -> El {
     ListRow::column().child(
         nav_row("sidebar.home", &attn_ui::icon::HOME, "Home", keys, home, t)
             .a11y_value(if home { "current" } else { "" })
-            .on_press_tx(|state: &mut State, tx: &mut Tx| crate::home::go(state, false, tx)),
+            .on_press(|state: &mut State, tx: &mut Tx| crate::home::go(state, false, tx)),
     )
 }
 
@@ -580,7 +580,7 @@ pub(super) fn automations_needing_pill(
         t,
     )
     .help(help)
-    .on_press_tx(on_press)
+    .on_press(on_press)
 }
 
 pub(super) fn finished_runs_toggle(count: usize, open: bool, t: &Tokens) -> El {
@@ -762,7 +762,7 @@ fn empty_desktop_pill(state: &State, desktop: &DesktopHeader, t: &Tokens) -> El 
             .min_w(0.0)
             .a11y_hidden()
     }))
-    .on_press_tx(move |state: &mut State, tx: &mut Tx| open_desktop(state, &id, tx));
+    .on_press(move |state: &mut State, tx: &mut Tx| open_desktop(state, &id, tx));
     let pill = match keys {
         Some(keys) => pill.description(keys),
         None => pill,
@@ -978,7 +978,7 @@ fn desktop_row(key: String, desktop: &DesktopHeader, keys: Option<String>, t: &T
             (false, true) => "Empty desktop",
             (false, false) => "",
         })
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| match home {
+        .on_press(move |state: &mut State, tx: &mut Tx| match home {
             true => crate::home::go(state, false, tx),
             false => open_desktop(state, &id, tx),
         })
@@ -1063,7 +1063,7 @@ fn agent_row(
         .build(t)
         .a11y_value(agent.state.wire())
         .help(agent.hover())
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| open_agent(state, &id, tx))
+        .on_press(move |state: &mut State, tx: &mut Tx| open_agent(state, &id, tx))
         .on_drag(|state: &mut State, d: &mut rune::Drag, tx: &mut Tx| {
             crate::desktop::drag::gesture(state, d, tx, crate::desktop::drag::Owner::Sidebar)
         });
@@ -1153,7 +1153,7 @@ fn control(
     glyph: impl Into<attn_ui::Glyph>,
     press: impl Fn(&mut State, &mut Tx) + 'static,
 ) -> system::IconButton {
-    row_control(row_key, name, label, glyph).on_press_tx(press)
+    row_control(row_key, name, label, glyph).on_press(press)
 }
 
 pub(crate) fn follow_countdowns(state: &mut State, now_ms: i64) -> bool {
@@ -1297,7 +1297,7 @@ fn tile_row(key: String, tile: &TileRow, in_current: bool, t: &Tokens) -> El {
         .hover_controls(controls)
         .in_view(tile.selected)
         .build(t)
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| open_tile(state, &desktop, &leaf, tx))
+        .on_press(move |state: &mut State, tx: &mut Tx| open_tile(state, &desktop, &leaf, tx))
         .on_drag(|state: &mut State, d: &mut rune::Drag, tx: &mut Tx| {
             crate::desktop::drag::gesture(state, d, tx, crate::desktop::drag::Owner::Sidebar)
         })
@@ -1336,7 +1336,7 @@ fn tab_row(key: String, tab: &TabRow, in_current: bool, t: &Tokens) -> El {
                 .shrink(),
         )
         .build(t)
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+        .on_press(move |state: &mut State, tx: &mut Tx| {
             crate::browser::show_stored_tab(state, page.clone(), &id, index, tx)
         });
     if tab.shown {
@@ -1381,7 +1381,7 @@ fn reload_tile_button(row: &str, tile: &TileRow) -> system::IconButton {
         attn_ui::glyph::RELOAD,
         IconSize::Small,
     )
-    .on_press_tx(move |_: &mut State, _: &mut Tx| crate::browser::reload(&page))
+    .on_press(move |_: &mut State, _: &mut Tx| crate::browser::reload(&page))
 }
 
 fn tile_header_of(state: &State, session: &str) -> String {

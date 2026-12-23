@@ -1,7 +1,6 @@
 //! The gallery's stories for the page blocks: one story per block, a variant per state.
 
 use rune::{Cx, El, Playground, Story, TextEdit, Tx, col, el};
-use rune_kit::TextInput;
 
 use crate::Tokens;
 use crate::blocks::{
@@ -12,8 +11,8 @@ use crate::blocks::{
 use crate::colors::scheme_for;
 use crate::system::{
     Beside, Button, Choice, Control, FieldState, IconSize, Look, Segment, Segmented, Size, Space,
-    Tone, Trigger, TriggerLook, Type, arrows, expander, icon_box, line_box, number_box, stepper,
-    switch, tag, words,
+    TextInput, Tone, Trigger, TriggerLook, Type, arrows, expander, icon_box, line_box, number_box,
+    stepper, switch, tag, words,
 };
 
 /// What a block story shows: the state its variant sets.
@@ -282,7 +281,7 @@ fn number_field(s: &Blocks, key: &str, t: &Tokens) -> El {
         )
         .retry(
             Button::new("Retry")
-                .on_press_tx(noop)
+                .on_press(noop)
                 .build(t)
                 .key(format!("{key}.retry")),
         )
@@ -324,7 +323,7 @@ fn rows(s: &Blocks, t: &Tokens) -> Vec<Block> {
                 .child(
                     Button::new("Reset")
                         .look(Look::Quiet)
-                        .on_press_tx(noop)
+                        .on_press(noop)
                         .build(t)
                         .key("row.stepper.reset")
                         .into(),
@@ -359,7 +358,7 @@ fn rows(s: &Blocks, t: &Tokens) -> Vec<Block> {
             copy(s, "Your own colors replace parts of the scheme."),
             Button::new("Reset")
                 .disabled(s.disabled)
-                .on_press_tx(noop)
+                .on_press(noop)
                 .build(t)
                 .key("row.button.control"),
         )
@@ -384,7 +383,7 @@ fn theme(s: &Blocks, t: &Tokens) -> Block {
                     .map(|(i, name)| {
                         Segment::new(format!("segment{i}"), *name)
                             .chosen(i == s.chosen)
-                            .on_press_tx(move |s: &mut Blocks, _: &mut Tx| s.chosen = i)
+                            .on_press(move |s: &mut Blocks, _: &mut Tx| s.chosen = i)
                     }),
             )
             .build(t),
@@ -407,7 +406,7 @@ fn section(s: &Blocks, cx: &mut Cx<Blocks>) -> El {
                 Button::new("Reset")
                     .look(Look::Quiet)
                     .size(Size::Compact)
-                    .on_press_tx(noop)
+                    .on_press(noop)
                     .build(&t)
                     .key("section.second.reset"),
             )
@@ -475,7 +474,7 @@ fn page(s: &Blocks, cx: &mut Cx<Blocks>) -> El {
             )
             .retry(
                 Button::new("Retry")
-                    .on_press_tx(noop)
+                    .on_press(noop)
                     .build(&t)
                     .key("page.retry"),
             )
@@ -535,7 +534,7 @@ fn fields(s: &Blocks, cx: &mut Cx<Blocks>) -> El {
             .action(
                 Button::new("Browse")
                     .disabled(s.disabled)
-                    .on_press_tx(noop)
+                    .on_press(noop)
                     .build(&t)
                     .key("field.path.browse"),
             )
@@ -550,7 +549,7 @@ fn fields(s: &Blocks, cx: &mut Cx<Blocks>) -> El {
                 )
                 .retry(
                     Button::new("Retry")
-                        .on_press_tx(noop)
+                        .on_press(noop)
                         .build(&t)
                         .key("field.path.retry"),
                 )
@@ -629,11 +628,11 @@ fn popovers(s: &Blocks, cx: &mut Cx<Blocks>) -> El {
         .actions(
             Actions::new("popover.actions")
                 .then_end()
-                .push(Button::new("Cancel").on_press_tx(noop).build(&t))
+                .push(Button::new("Cancel").on_press(noop).build(&t))
                 .push(
                     Button::new("Save")
                         .look(Look::Primary)
-                        .on_press_tx(noop)
+                        .on_press(noop)
                         .build(&t),
                 ),
         )
@@ -657,7 +656,7 @@ fn notices(s: &Blocks, cx: &mut Cx<Blocks>) -> El {
     let said = |short: &'static str| copy(s, short);
     let retry = |key: &str| {
         Button::new("Retry")
-            .on_press_tx(noop)
+            .on_press(noop)
             .build(&t)
             .key(key.to_owned())
     };
@@ -666,7 +665,7 @@ fn notices(s: &Blocks, cx: &mut Cx<Blocks>) -> El {
             Button::new(label)
                 .size(Size::Compact)
                 .look(Look::Plain)
-                .on_press_tx(noop)
+                .on_press(noop)
                 .build(&t)
                 .key(key.to_owned()),
         )
@@ -762,7 +761,7 @@ fn actions(s: &Blocks, cx: &mut Cx<Blocks>) -> El {
         })
         .look(look)
         .size(Size::Regular)
-        .on_press_tx(noop)
+        .on_press(noop)
         .build(&t)
         .key(key.to_owned())
     };
@@ -866,14 +865,14 @@ fn table(s: &Blocks, cx: &mut Cx<Blocks>) -> El {
                 El::from(
                     Button::new("Add Attn roles")
                         .look(Look::Primary)
-                        .on_press_tx(noop)
+                        .on_press(noop)
                         .build(&t),
                 )
                 .key("table.adopt"),
                 El::from(
                     Button::new("+ Custom role")
                         .look(Look::Plain)
-                        .on_press_tx(noop)
+                        .on_press(noop)
                         .build(&t),
                 )
                 .key("table.add"),
@@ -909,7 +908,7 @@ fn table(s: &Blocks, cx: &mut Cx<Blocks>) -> El {
             Button::mark("×", IconSize::Large)
                 .look(Look::Quiet)
                 .size(Size::Compact)
-                .on_press_tx(noop)
+                .on_press(noop)
                 .build(&t)
                 .key(format!("table.alt.{key}.remove"))
                 .label(format!("Remove {title}")),
@@ -928,7 +927,7 @@ fn table(s: &Blocks, cx: &mut Cx<Blocks>) -> El {
                 .push(
                     Button::new("Make default")
                         .look(Look::Plain)
-                        .on_press_tx(noop)
+                        .on_press(noop)
                         .build(&t)
                         .key(format!("table.alt.{key}.default")),
                 )
@@ -969,7 +968,7 @@ fn table(s: &Blocks, cx: &mut Cx<Blocks>) -> El {
                 Button::new("+ Alternative model")
                     .look(Look::Quiet)
                     .size(Size::Compact)
-                    .on_press_tx(noop)
+                    .on_press(noop)
                     .build(&t)
                     .key("table.builder.add-alternative"),
             )
@@ -978,7 +977,7 @@ fn table(s: &Blocks, cx: &mut Cx<Blocks>) -> El {
                     .push(
                         Button::new("Make an editable copy")
                             .look(Look::Plain)
-                            .on_press_tx(noop)
+                            .on_press(noop)
                             .build(&t)
                             .key("table.builder.copy"),
                     )
@@ -986,14 +985,14 @@ fn table(s: &Blocks, cx: &mut Cx<Blocks>) -> El {
                     .push(
                         Button::new("Turn off")
                             .look(Look::Quiet)
-                            .on_press_tx(noop)
+                            .on_press(noop)
                             .build(&t)
                             .key("table.builder.turn"),
                     )
                     .push(
                         Button::new("Delete")
                             .look(Look::Danger)
-                            .on_press_tx(noop)
+                            .on_press(noop)
                             .build(&t)
                             .key("table.builder.delete"),
                     ),
@@ -1038,14 +1037,14 @@ fn table(s: &Blocks, cx: &mut Cx<Blocks>) -> El {
                 .push(
                     Button::new("+ Custom role")
                         .look(Look::Quiet)
-                        .on_press_tx(noop)
+                        .on_press(noop)
                         .build(&t)
                         .key("table.add"),
                 )
                 .push(
                     Button::new("+ Scout")
                         .look(Look::Quiet)
-                        .on_press_tx(noop)
+                        .on_press(noop)
                         .build(&t)
                         .key("table.adopt"),
                 ),

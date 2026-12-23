@@ -111,7 +111,7 @@ impl<'a> AgentRow<'a> {
 
     /// A press on the mark of its open asks, which then stays in place under the pointer.
     pub fn on_ask<S: 'static>(mut self, press: impl Fn(&mut S, &mut Tx) + 'static) -> Self {
-        self.ask = Some(Box::new(move |mark: El| mark.on_press_tx(press)));
+        self.ask = Some(Box::new(move |mark: El| mark.on_press(press)));
         self
     }
 
@@ -157,7 +157,7 @@ impl<'a> AgentRow<'a> {
         press: impl Fn(&mut S, &mut Tx) + 'static,
     ) -> Option<IconButton> {
         let label = format!("{said} {}", self.name);
-        Some(row_control(&self.key, what, label, glyph).on_press_tx(press))
+        Some(row_control(&self.key, what, label, glyph).on_press(press))
     }
 
     pub fn on_settle<S: 'static>(mut self, press: impl Fn(&mut S, &mut Tx) + 'static) -> Self {

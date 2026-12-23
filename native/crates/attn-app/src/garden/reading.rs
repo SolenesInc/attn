@@ -72,7 +72,7 @@ pub(super) fn find_bar(
 }
 
 pub(super) fn finds(ev: &KeyEvent) -> bool {
-    let accel = if rune::KeyPlatform::current() == rune::KeyPlatform::Mac {
+    let accel = if attn_ui::platform() == rune::KeyPlatform::Mac {
         ev.mods.cmd
     } else {
         ev.mods.ctrl

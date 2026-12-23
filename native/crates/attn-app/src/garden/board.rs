@@ -8,9 +8,8 @@ use attn_ui::blocks::{
     Bar, Byline, Card, Inline, Lane, Prose, Stack, Standing, Surface, Trail, board as board_body,
     lanes,
 };
-use attn_ui::system::{DotSize, FieldState, Link, ListRow, Type, dot, line_box, words};
+use attn_ui::system::{DotSize, FieldState, Link, ListRow, TextInput, Type, dot, line_box, words};
 use rune::{El, GrowthSpec, Key, KeyEvent, Phase, TextEdit, Tx, col, el, memo, row};
-use rune_kit::TextInput;
 
 use super::model::{self, SessionNames};
 use super::v2::{self, Attention, BedFilter};
@@ -1034,9 +1033,8 @@ pub(super) fn view(state: &State, t: &Tokens) -> El {
 fn header(state: &State, place: &Place, t: &Tokens) -> El {
     let lead = if place.v2.on && place.v2.bed != BedFilter::All {
         let root: El = Link::new("garden.board.bed.root", "Garden").build(t).into();
-        let root = root.on_press_tx(|state: &mut State, tx: &mut Tx| {
-            v2::select_bed(state, BedFilter::All, tx)
-        });
+        let root = root
+            .on_press(|state: &mut State, tx: &mut Tx| v2::select_bed(state, BedFilter::All, tx));
         Trail::new("garden.board.bed.trail", "Selected bed")
             .step(root)
             .here(
@@ -1056,7 +1054,7 @@ fn header(state: &State, place: &Place, t: &Tokens) -> El {
         )
         .push(
             super::view::quiet("Close")
-                .on_press_tx(super::close)
+                .on_press(super::close)
                 .build(t)
                 .key("garden.board.close"),
         )
@@ -1066,7 +1064,7 @@ fn header(state: &State, place: &Place, t: &Tokens) -> El {
 fn trail(state: &State, place: &Place, t: &Tokens) -> El {
     let step = |key: String, said: String, depth: usize| -> El {
         let link: El = Link::new(key, said).build(t).into();
-        link.on_press_tx(move |state: &mut State, tx: &mut Tx| climb_to(state, depth, tx))
+        link.on_press(move |state: &mut State, tx: &mut Tx| climb_to(state, depth, tx))
     };
     let root_label = if place.v2.on && place.v2.bed != BedFilter::All {
         v2::bed_label(state, &place.v2.bed)
@@ -1135,7 +1133,7 @@ fn column_view(
         lane = lane.aside(
             super::view::quiet(if walk.closed_open { "hide" } else { "show" })
                 .expanded(walk.closed_open)
-                .on_press_tx(|state: &mut State, tx: &mut Tx| {
+                .on_press(|state: &mut State, tx: &mut Tx| {
                     let walk = board(state);
                     walk.closed_open = !walk.closed_open;
                     super::follow(state, tx);
@@ -1430,7 +1428,7 @@ fn card_face(seed: &Arc<Seed>, look: &CardLook, t: &Tokens) -> El {
     };
     let face = face
         .expanded(menu_open)
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| press_card(state, &pressed, tx))
+        .on_press(move |state: &mut State, tx: &mut Tx| press_card(state, &pressed, tx))
         .on_drag(move |state: &mut State, d: &mut rune::Drag, tx: &mut Tx| {
             drag(state, &dragged, d, tx)
         });
@@ -1450,7 +1448,7 @@ fn card_face(seed: &Arc<Seed>, look: &CardLook, t: &Tokens) -> El {
         actions = actions.child(
             El::from(
                 super::view::quiet("Open the plot")
-                    .on_press_tx(move |state: &mut State, tx: &mut Tx| drill(state, &drilled, tx))
+                    .on_press(move |state: &mut State, tx: &mut Tx| drill(state, &drilled, tx))
                     .build(t)
                     .key(format!("garden.board.drill.{id}")),
             )
@@ -1462,9 +1460,7 @@ fn card_face(seed: &Arc<Seed>, look: &CardLook, t: &Tokens) -> El {
         actions = actions.child(
             El::from(
                 super::view::quiet("Move")
-                    .on_press_tx(move |state: &mut State, tx: &mut Tx| {
-                        toggle_menu(state, &shown, tx)
-                    })
+                    .on_press(move |state: &mut State, tx: &mut Tx| toggle_menu(state, &shown, tx))
                     .build(t)
                     .key(format!("garden.board.more.{id}")),
             )
@@ -1552,7 +1548,7 @@ fn menu(seed: &Arc<Seed>, verbs: &[Verb], t: &Tokens) -> El {
             .role("menuitem")
             .on(t.bg_elevated)
             .build(t)
-            .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+            .on_press(move |state: &mut State, tx: &mut Tx| {
                 begin_verb(state, chosen.clone(), verb, tx)
             })
     }));

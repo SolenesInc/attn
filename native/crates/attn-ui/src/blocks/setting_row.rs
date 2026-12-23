@@ -58,7 +58,7 @@ impl SettingRow {
 
     pub fn build(self, t: &Tokens) -> Block {
         let name = self.title.text();
-        let said = door::gap(col().grow_from(1.0, COPY_FLOOR), Space::S4)
+        let said = door::gap(col().grow(1.0).flex_basis(COPY_FLOOR).min_w(0.0), Space::S4)
             .child(words(self.title, Type::Name, t.text_primary).wrap())
             .children(
                 (!self.copy.is_empty())

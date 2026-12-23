@@ -5,9 +5,8 @@ use attn_client::Row;
 use attn_protocol::{ApprovalRule, ChatApproveMessage, ChatCallApproval};
 use attn_ui::Tokens;
 use attn_ui::blocks::{DiffSign, approval_answers, approval_card, approval_kept, approval_pattern};
-use attn_ui::system::{Button, FieldState, Look, Size, line_box};
+use attn_ui::system::{Button, FieldState, Look, Size, TextInput, line_box};
 use rune::{El, Key, KeyEvent, TextEdit, Tx};
-use rune_kit::TextInput;
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -253,7 +252,7 @@ fn reveal_card(
         tx.scroll_key_to(card, tile.viewport_h - h);
         return;
     }
-    tx.scroll_row_into_view_in(view, key.to_owned());
+    crate::scroll::row_into_view(view, key.to_owned(), tx);
     if laid.is_none() {
         let (session, card) = (session.to_owned(), card.to_owned());
         tx.read_layout(
@@ -318,7 +317,7 @@ fn step_selection(state: &mut State, (pane, session): (&str, &str), tx: &mut Tx)
     };
     tile.selected = Some(next.clone());
     chats.revision += 1;
-    tx.scroll_row_into_view_in(super::view_key(pane), next);
+    crate::scroll::row_into_view(super::view_key(pane), next, tx);
 }
 
 fn select(state: &mut State, session: &str, key: &str) {
@@ -337,7 +336,7 @@ fn open_reason(state: &mut State, (pane, session): (&str, &str), key: &str, tx: 
     tile.selected = Some(key.to_owned());
     tile.reason = Some((key.to_owned(), TextEdit::default()));
     chats.revision += 1;
-    tx.scroll_row_into_view_in(super::view_key(pane), key.to_owned());
+    crate::scroll::row_into_view(super::view_key(pane), key.to_owned(), tx);
     tx.focus(reason_key(pane), true);
 }
 
@@ -506,9 +505,7 @@ pub(super) fn card(
         };
         El::from(built.build(t))
             .key(format!("tile.{pane}.chat.card.{part}"))
-            .on_press_tx(move |state: &mut State, tx: &mut Tx| {
-                answer(state, &s, &k, choice, None, tx)
-            })
+            .on_press(move |state: &mut State, tx: &mut Tx| answer(state, &s, &k, choice, None, tx))
     };
     let lasting = Lasting::of(value);
     let foot = match reason {
@@ -545,7 +542,7 @@ pub(super) fn card(
                 Choice::Refuse,
             ));
             answers.push(
-                El::from(button("Refuse with a reason…", "R", Look::Plain, "reason")).on_press_tx(
+                El::from(button("Refuse with a reason…", "R", Look::Plain, "reason")).on_press(
                     move |state: &mut State, tx: &mut Tx| {
                         open_reason(state, (&why.0, &why.1), &why.2, tx)
                     },
@@ -561,7 +558,7 @@ pub(super) fn card(
                             .build(t),
                     )
                     .key(format!("tile.{pane}.chat.card.yolo"))
-                    .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                    .on_press(move |state: &mut State, tx: &mut Tx| {
                         super::permission::choose(state, &session, super::permission::YOLO, tx)
                     }),
                 );
@@ -610,12 +607,12 @@ pub(super) fn card(
             vec![
                 El::from(line_box(input, FieldState::Ready, t)).w_full(),
                 approval_answers(vec![
-                    El::from(button("Refuse", "↩", Look::Primary, "refuse")).on_press_tx(
+                    El::from(button("Refuse", "↩", Look::Primary, "refuse")).on_press(
                         move |state: &mut State, tx: &mut Tx| {
                             refuse_with_reason(state, &refuse_s, tx)
                         },
                     ),
-                    El::from(button("Back", "Esc", Look::Plain, "back")).on_press_tx(
+                    El::from(button("Back", "Esc", Look::Plain, "back")).on_press(
                         move |state: &mut State, tx: &mut Tx| close_reason(state, &back_s, tx),
                     ),
                 ]),
@@ -703,7 +700,7 @@ pub(super) fn kept((pane, call): (&str, &str), made: &Made, t: &Tokens) -> El {
             let revoke = Button::new("Revoke")
                 .look(Look::Quiet)
                 .size(Size::Compact)
-                .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                .on_press(move |state: &mut State, tx: &mut Tx| {
                     rules::revoke(state, ids.clone(), tx)
                 })
                 .build(t);

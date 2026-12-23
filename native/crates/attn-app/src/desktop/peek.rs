@@ -6,11 +6,11 @@ use attn_protocol::{
 };
 use attn_ui::blocks::{Bar, Screen as ScreenText};
 use attn_ui::system::{
-    Button, DotShape, DotSize, FieldState, Look, Size, Type, dot, keycaps, line_box, words,
+    Button, DotShape, DotSize, FieldState, Look, Size, TextInput, Type, dot, keycaps, line_box,
+    words,
 };
 use attn_ui::{Frame, Tokens};
 use rune::{El, TextEdit, Tx, col};
-use rune_kit::TextInput;
 
 use super::layout::{LeafKind, Node};
 use super::shelf::Shelf;
@@ -692,7 +692,7 @@ fn button(
     let button = Button::new(label.to_owned())
         .look(Look::Quiet)
         .size(Size::Compact)
-        .on_press_tx(press);
+        .on_press(press);
     let button = match keys {
         Keys::None => button,
         Keys::Shown(kbd) => button.trailing(keycaps([kbd], t)),

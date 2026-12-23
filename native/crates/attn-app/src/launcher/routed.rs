@@ -608,7 +608,7 @@ impl Launcher {
 }
 
 pub(crate) fn pin_chord() -> &'static str {
-    if KeyPlatform::current() == KeyPlatform::Mac {
+    if attn_ui::platform() == KeyPlatform::Mac {
         "mod+p"
     } else {
         "mod+shift+p"
@@ -616,7 +616,7 @@ pub(crate) fn pin_chord() -> &'static str {
 }
 
 pub(crate) fn default_chord() -> &'static str {
-    if KeyPlatform::current() == KeyPlatform::Mac {
+    if attn_ui::platform() == KeyPlatform::Mac {
         "mod+d"
     } else {
         "mod+shift+d"

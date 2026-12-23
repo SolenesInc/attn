@@ -115,7 +115,7 @@ fn per_streamed_frame(others: usize) -> Streamed {
         world.terminal_frames(),
         world.window_frames(),
         made_here(),
-        world.runtime().stats.paints,
+        world.runtime().paint_count(),
     );
     for seq in FILLING_LINES + 1..=FILLING_LINES + 100 {
         let redrawn = format!("\x1b[{};1Hthe agent redraws this row\x1b[K", 1 + seq % 20);
@@ -130,7 +130,7 @@ fn per_streamed_frame(others: usize) -> Streamed {
     assert!(world.runtime_is_at_rest());
     Streamed {
         allocations: (made_here() - made) / (world.window_frames() - window_frames) as u64,
-        paints: world.runtime().stats.paints - paints,
+        paints: world.runtime().paint_count() - paints,
     }
 }
 

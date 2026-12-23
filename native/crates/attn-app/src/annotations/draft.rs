@@ -6,7 +6,8 @@ use attn_protocol::{
     SessionAnnotationsSubmitMessage, SessionAnnotationsSubmitResultMessage,
     SessionMessagesGetMessage, SessionMessagesGetResultMessage,
 };
-use rune::{TextEdit, Tx};
+use attn_ui::system::LongText;
+use rune::Tx;
 
 use crate::State;
 use crate::terminal::{Anchor, Annotation, Miss, Notice, Outcome, Popup, Transcript};
@@ -436,8 +437,9 @@ pub(crate) fn hint(state: &mut State, id: &str, hint: Option<&str>) {
 impl Popup {
     fn new(mark: String, at: (f32, f32), writing: bool, comment: &str) -> Popup {
         let comment_before = comment.to_owned();
-        let mut comment = TextEdit::new(comment);
-        comment.set_caret(comment.text.len());
+        let mut comment = LongText::new(comment);
+        let end = comment.text.len();
+        comment.set_caret(end);
         Popup {
             mark,
             at,
@@ -613,7 +615,7 @@ fn sent(
     let delivered = delivered_unchanged(&marking.marks, sending);
     marking.marks.retain(|m| !delivered.contains(&m.id));
     if !note.is_empty() && marking.note.text.trim() == note {
-        marking.note = TextEdit::default();
+        marking.note = LongText::default();
     }
     let kept = marking.marks.len();
     let until = tx.clock() + SENT_SECONDS;

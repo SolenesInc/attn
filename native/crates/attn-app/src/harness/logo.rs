@@ -77,11 +77,19 @@ fn build_icon(hash: &str, logo: &HarnessLogo) -> Option<OwnedIcon> {
     if !valid_logo(logo) {
         return None;
     }
-    OwnedIcon::try_new(
+    let icon = OwnedIcon::from_parts(
         format!("harness-logo-{hash}"),
         logo.view as f32,
-        logo.body.clone(),
-    )
+        logo.body.as_str(),
+    );
+    draws_something(&icon).then_some(icon)
+}
+
+fn draws_something(icon: &OwnedIcon) -> bool {
+    const SIDE: u32 = 24;
+    rune::text::icon_coverage_owned(icon, SIDE)
+        .iter()
+        .any(|ink| *ink > 0)
 }
 
 fn valid_hash(hash: &str) -> bool {
@@ -297,7 +305,7 @@ impl Logos {
 
     fn loaded(&self, hash: Option<&str>) -> IconSource {
         match hash.map(str::trim).and_then(|h| self.entries.get(h)) {
-            Some(Entry::Loaded(icon)) => IconSource::Owned(icon.clone()),
+            Some(Entry::Loaded(icon)) => IconSource::Dynamic(icon.clone()),
             _ => IconSource::Static(&OTHER),
         }
     }

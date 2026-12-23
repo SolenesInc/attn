@@ -2,7 +2,6 @@
 //! the finder, the surfaces and the keycaps. One story each, a variant per state.
 
 use rune::{Cx, El, Playground, Story, TextEdit, Tx, col, el};
-use rune_kit::TextInput;
 
 use crate::Frame;
 use crate::Tokens;
@@ -11,8 +10,8 @@ use crate::colors::scheme_for;
 use crate::finder::{self, Hint};
 use crate::keycap::{self, Keys};
 use crate::system::{
-    Button, Check, FieldState, IconSize, ListRow, Look, Segment, Segmented, Space, door, file_chip,
-    icon_button, image_tile, line_box, pager,
+    Button, Check, FieldState, IconSize, ListRow, Look, Segment, Segmented, Space, TextInput, door,
+    file_chip, icon_button, image_tile, line_box, pager,
 };
 
 /// What a story over the window shows: the state its variant sets.
@@ -353,7 +352,7 @@ fn dialog(s: &Floating, cx: &mut Cx<Floating>) -> El {
                     .push(
                         Button::new(if s.long { "Restart every Codex tile now" } else { "Restart now" })
                             .look(Look::Primary)
-                            .on_press_tx(noop)
+                            .on_press(noop)
                             .build(&t)
                             .key("story-dialog.confirm"),
                     ),
@@ -537,7 +536,7 @@ fn composer_story(s: &Floating, cx: &mut Cx<Floating>) -> El {
             crate::system::composer(&edit, "Message Chief", &t)
                 .key("composer")
                 .label("Message")
-                .return_breaks_line(),
+                .return_inserts_newline(true),
         ],
     )
 }

@@ -479,7 +479,7 @@ return {
     let tree_text = said(&window);
     assert!(!tree_text.contains("script failed"), "{tree_text}");
     let scroll_y = |window: &Window| -> f64 {
-        let tree = window.rt.accessibility_json();
+        let tree = window.tree();
         let node = find(&tree, "tile.scroll-menu.render")
             .unwrap_or_else(|| panic!("keys scroll container drawn: {tree}"));
         node["scroll"][1]
@@ -487,7 +487,7 @@ return {
             .expect("the wrapped column scrolls")
     };
     assert_eq!(scroll_y(&window), 0.0);
-    let tree = window.rt.accessibility_json();
+    let tree = window.tree();
     let bounds = &find(&tree, &part_key("scroll-menu", "jump")).expect("jump button")["bounds"];
     let at = |i: usize| bounds[i].as_f64().expect("bounds") as f32;
     let (x, y) = (at(0) + at(2) / 2.0, at(1) + at(3) / 2.0);
@@ -695,7 +695,7 @@ fn list_node(node: &serde_json::Value) -> Option<&serde_json::Value> {
 }
 
 fn cursor_and_scroll(window: &Window) -> (Option<String>, serde_json::Value) {
-    let tree = window.rt.accessibility_json();
+    let tree = window.tree();
     let list = list_node(&tree).expect("the list is drawn").clone();
     let rows = list["children"][0]["children"]
         .as_array()
@@ -774,7 +774,7 @@ return {
 "#;
 
 fn lines(window: &Window) -> Vec<String> {
-    let tree = window.rt.accessibility_json();
+    let tree = window.tree();
     let list = list_node(&tree).expect("the list is drawn").clone();
     (list["children"][0]["children"]
         .as_array()
@@ -1273,7 +1273,7 @@ fn lists_in_one_scroll_draw_their_sections_in_the_order_named_and_one_cursor_wal
         said(&window)
     );
 
-    let tree = window.rt.accessibility_json();
+    let tree = window.tree();
     let head = keyed_named(&tree, "head even").expect("the head of even is drawn");
     let (x, y) = window.rt.find(&head).expect("the head of even is drawn");
     window.rt.pointer_down(x, y);
@@ -1622,7 +1622,7 @@ fn find<'a>(node: &'a serde_json::Value, key: &str) -> Option<&'a serde_json::Va
 }
 
 fn scroll_of(window: &Window, screen: &str) -> f64 {
-    let tree = window.rt.accessibility_json();
+    let tree = window.tree();
     let cell = find(&tree, &format!("cell.{screen}")).expect("the screen is drawn");
     let parts = find(cell, &part_key(screen, "parts")).expect("the scrolling column is drawn");
     parts["scroll"][1].as_f64().expect("the column scrolls")
@@ -1641,7 +1641,7 @@ fn scroll_into_view_brings_a_part_of_a_scrolling_column_into_view_in_its_own_dra
         (scroll_of(&window, "a"), scroll_of(&window, "b")),
         (0.0, 0.0)
     );
-    let tree = window.rt.accessibility_json();
+    let tree = window.tree();
     let cell = find(&tree, "cell.b").expect("the second drawing is drawn");
     let bounds = &find(cell, &part_key("b", "reveal")).expect("its button is drawn")["bounds"];
     let at = |i: usize| bounds[i].as_f64().expect("bounds are numbers") as f32;
@@ -1679,7 +1679,7 @@ fn scroll_into_view_brings_a_row_of_a_virtual_list_that_is_not_built_yet_into_vi
     let mut window = Window::screen("a", REVEALS_A_ROW);
     window.frames(3);
     assert!(!said(&window).contains("file 300.txt"));
-    let tree = window.rt.accessibility_json();
+    let tree = window.tree();
     let bounds = &find(&tree, &part_key("a", "reveal")).expect("its button is drawn")["bounds"];
     let at = |i: usize| bounds[i].as_f64().expect("bounds are numbers") as f32;
     let (x, y) = (at(0) + at(2) / 2.0, at(1) + at(3) / 2.0);
@@ -3732,7 +3732,7 @@ fn a_list_row_in_a_list_opens_its_item_and_leaves_the_keyboard_to_the_list() {
     );
     assert!(!row(&window, "n2").focusable);
     down(&mut window, 1);
-    let tree = window.rt.accessibility_json();
+    let tree = window.tree();
     let first = find(&tree, &part_key("rows", "items/id-n1")).expect("the first row is drawn");
     assert_eq!(first["states"], serde_json::json!(["selected"]));
     assert!(

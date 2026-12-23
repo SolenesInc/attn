@@ -4,12 +4,12 @@ use attn_protocol::SetSettingMessage;
 use attn_ui::blocks::DialogSize;
 use attn_ui::blocks::{Actions, Block, Inline, List, Notice, Prose, Section, Stack, Status};
 use attn_ui::system::{
-    Button, FieldState, IconSize, ListRow, Look, Reveal, Size, Tone, Type, chip_button,
+    Button, FieldState, IconSize, ListRow, Look, Reveal, Size, TextInput, Tone, Type, chip_button,
     icon_button, keycaps, line_box, tag, words,
 };
 use attn_ui::{Dialog, Tokens, glyph, keycap};
 use rune::{Chord, ChordKey, ChordMod, El, KeyPlatform, Shortcut, ShortcutError, TextEdit, Tx};
-use rune_kit::{Kit, ShortcutRecorder, ShortcutRecorderState, TextInput, shortcut_error_message};
+use rune_kit::{Kit, ShortcutRecorder, ShortcutRecorderState, shortcut_error_message};
 use serde_json::{Map, Value, json};
 
 use crate::State;
@@ -251,7 +251,7 @@ fn recorded_then(
 }
 
 fn storable(shortcut: &Shortcut) -> Result<Value, ShortcutError> {
-    let platform = KeyPlatform::current();
+    let platform = attn_ui::platform();
     let stored = stored_combo(shortcut);
     let kept = match keymap::parse_binding(&stored, platform) {
         Some(Binding::Chord(chord)) => chord.mods_on(platform),
@@ -507,7 +507,7 @@ fn write(state: &mut State, stored: Stored, value: String, tx: &mut Tx) {
 }
 
 fn stored_combo(shortcut: &Shortcut) -> Value {
-    let mac = KeyPlatform::current() == KeyPlatform::Mac;
+    let mac = attn_ui::platform() == KeyPlatform::Mac;
     let mods = shortcut.modifiers();
     let display = shortcut.to_string();
     let name = display.rsplit('+').next().unwrap_or_default();
@@ -691,7 +691,7 @@ pub(crate) fn view(state: &State, t: &Tokens, layers: &mut Vec<El>) {
             Actions::new("shortcut-editor.actions")
                 .push(
                     Button::new("Restore Defaults")
-                        .on_press_tx(restore_defaults)
+                        .on_press(restore_defaults)
                         .build(t)
                         .key("shortcut-editor.restore"),
                 )
@@ -699,7 +699,7 @@ pub(crate) fn view(state: &State, t: &Tokens, layers: &mut Vec<El>) {
                 .push(
                     Button::new("Done")
                         .look(Look::Primary)
-                        .on_press_tx(close)
+                        .on_press(close)
                         .build(t)
                         .key("shortcut-editor.done"),
                 ),
@@ -735,7 +735,7 @@ fn dock_section(state: &State, keymap: &Keymap, t: &Tokens) -> Block {
                     El::from(
                         icon_button(key, said, glyph, IconSize::Small)
                             .disabled(disabled)
-                            .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                            .on_press(move |state: &mut State, tx: &mut Tx| {
                                 dock::shift(state, &action, later, tx)
                             })
                             .build(t),
@@ -750,7 +750,7 @@ fn dock_section(state: &State, keymap: &Keymap, t: &Tokens) -> Block {
                         glyph::TIMES,
                         IconSize::Small,
                     )
-                    .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                    .on_press(move |state: &mut State, tx: &mut Tx| {
                         dock::pin(state, &action, false, tx)
                     })
                     .build(t),
@@ -889,7 +889,7 @@ fn reassign_prompt(state: &State, keymap: &Keymap, pending: &Pending, t: &Tokens
         )
         .child(
             small("Reassign", Look::Primary, t)
-                .on_press_tx(reassign)
+                .on_press(reassign)
                 .build(t)
                 .key("shortcut-editor.reassign")
                 .into(),
@@ -936,7 +936,7 @@ fn keys_button(state: &State, keymap: &Keymap, action: &Action, t: &Tokens) -> E
         t,
     )
     .a11y_value(said)
-    .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+    .on_press(move |state: &mut State, tx: &mut Tx| {
         state.window.shortcut_editor.pending = None;
         recorder_of(state, &action).begin();
         tx.focus(keys_key(&action), false);
@@ -998,7 +998,7 @@ fn controls(state: &State, keymap: &Keymap, action: &Action, t: &Tokens, k: &Kit
             .error_message(move |error, shortcut| {
                 let bare = shortcut.is_some_and(|s| s.require_modifier().is_err());
                 if leader_mode && bare && matches!(error, ShortcutError::InvalidAccelerator(_)) {
-                    let (accel, alt) = if KeyPlatform::current() == KeyPlatform::Mac {
+                    let (accel, alt) = if attn_ui::platform() == KeyPlatform::Mac {
                         ("⌘", "⌥")
                     } else {
                         ("Ctrl", "Alt")
@@ -1055,7 +1055,7 @@ fn controls(state: &State, keymap: &Keymap, action: &Action, t: &Tokens, k: &Kit
         let action = action.clone();
         out.push(
             small("chord", Look::Plain, t)
-                .on_press_tx(move |state: &mut State, tx: &mut Tx| record_chord(state, &action, tx))
+                .on_press(move |state: &mut State, tx: &mut Tx| record_chord(state, &action, tx))
                 .build(t)
                 .key(format!("shortcut-editor.chord.{id}"))
                 .label("Record a chord")
@@ -1073,9 +1073,7 @@ fn controls(state: &State, keymap: &Keymap, action: &Action, t: &Tokens, k: &Kit
                 IconSize::Small,
             )
             .selected(pinned)
-            .on_press_tx(move |state: &mut State, tx: &mut Tx| {
-                dock::pin(state, &action, !pinned, tx)
-            })
+            .on_press(move |state: &mut State, tx: &mut Tx| dock::pin(state, &action, !pinned, tx))
             .build(t),
         )
         .a11y_value(if pinned { "pinned" } else { "not pinned" })
@@ -1090,7 +1088,7 @@ fn controls(state: &State, keymap: &Keymap, action: &Action, t: &Tokens, k: &Kit
                 glyph::UNDO,
                 IconSize::Small,
             )
-            .on_press_tx(move |state: &mut State, tx: &mut Tx| reset(state, &action, tx))
+            .on_press(move |state: &mut State, tx: &mut Tx| reset(state, &action, tx))
             .build(t),
         ));
     }
@@ -1103,7 +1101,7 @@ fn controls(state: &State, keymap: &Keymap, action: &Action, t: &Tokens, k: &Kit
                 glyph::TIMES,
                 IconSize::Small,
             )
-            .on_press_tx(move |state: &mut State, tx: &mut Tx| unbind(state, &action, tx))
+            .on_press(move |state: &mut State, tx: &mut Tx| unbind(state, &action, tx))
             .build(t),
         ));
     }
@@ -1147,7 +1145,7 @@ fn capture_section(state: &State, t: &Tokens, k: &Kit) -> Block {
         false => recorder_place(
             CAPTURE_RECORDER.to_owned(),
             small("Change", Look::Plain, t)
-                .on_press_tx(|state: &mut State, tx: &mut Tx| {
+                .on_press(|state: &mut State, tx: &mut Tx| {
                     capture_recorder(state).begin();
                     tx.focus(CAPTURE_RECORDER, false);
                 })

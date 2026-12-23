@@ -274,7 +274,9 @@ pub(crate) fn attach<S: 'static>() -> &'static Attach {
 }
 
 fn press<S: 'static>(el: &mut El, cb: Rc<Callback>, key: Option<Rc<str>>, fields: Fields) {
-    el.set_on_press_tx(move |s: &mut S, tx| run_press(s, tx, &cb, key.as_deref(), &fields));
+    el.set_on_press(move |s: &mut S, tx: &mut rune::Tx| {
+        run_press(s, tx, &cb, key.as_deref(), &fields)
+    });
 }
 
 /// Runs `cb` as a `press` of the node keyed `key`, with the modifier keys held now and `fields`
@@ -509,7 +511,7 @@ impl<'a> Event<'a> {
 }
 
 fn reload<S: 'static>(el: El, script: Weak<Inner>) -> El {
-    el.on_press_tx(move |s: &mut S, tx| {
+    el.on_press(move |s: &mut S, tx: &mut rune::Tx| {
         if let Some(script) = script.upgrade() {
             script.around_write(s, Some(tx), "reload", |tx| {
                 if let Some(tx) = tx {

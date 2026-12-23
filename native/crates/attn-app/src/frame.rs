@@ -23,19 +23,16 @@ thread_local! {
 
 pub(crate) fn restored(app: App<State>, bundle_id: &str) -> App<State> {
     let prefs = Prefs::open(bundle_id);
-    let options = WindowOptions {
-        always_on_top: harness_keeps_on_top(),
-        ..WindowOptions::default()
-    };
+    let mut options = WindowOptions::default();
+    options.always_on_top = harness_keeps_on_top();
     let app = match prefs.get::<Saved>(KEY) {
-        Some((position, size, maximized, full_screen)) => app
-            .window_options(WindowOptions {
-                position: Some(position),
-                physical_size: Some(size),
-                ..options
-            })
-            .maximized(maximized)
-            .full_screen(full_screen),
+        Some((position, size, maximized, full_screen)) => {
+            options.position = Some(position);
+            options.physical_size = Some(size);
+            app.window_options(options)
+                .maximized(maximized)
+                .full_screen(full_screen)
+        }
         None => app.window_options(options),
     };
     let mut prefs = Some(prefs);

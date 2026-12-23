@@ -2,9 +2,8 @@ use std::collections::BTreeMap;
 
 use attn_ui::Tokens;
 use attn_ui::blocks::{Block, Field, Notice, Prose, Section, SettingRow};
-use attn_ui::system::{Beside, FieldState, arrows, number_box, switch};
+use attn_ui::system::{Beside, FieldState, TextInput, arrows, number_box, switch};
 use rune::{El, TextEdit, Tx};
-use rune_kit::TextInput;
 use serde::{Deserialize, Serialize};
 
 use super::autosave::{self, Codec};

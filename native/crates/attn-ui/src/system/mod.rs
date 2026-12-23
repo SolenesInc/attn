@@ -26,7 +26,9 @@ mod icon_size;
 pub(crate) mod layers;
 mod link;
 mod list_row;
+mod long_text;
 mod mark;
+mod menu;
 mod pager;
 mod press_area;
 mod radius;
@@ -40,8 +42,10 @@ mod split;
 mod stepper;
 mod switch;
 mod tag;
+mod text_field;
 mod trigger;
 mod type_role;
+mod word_look;
 
 pub use ask::{AskChip, ask_mark};
 pub use attachment::{drop_overlay, file_chip, file_kind, file_size, image_tile, tile_number};
@@ -66,7 +70,7 @@ pub use composer::{composer, text_input};
 pub use control::Control;
 pub use disabled::dim;
 pub use disclosure::disclosure;
-pub use door::text_area;
+pub use door::{resizable_text_area, text_area};
 pub use dot::{DotShape, DotSize, RINGED_DOT, dot, ringed_dot, state_dot, struck_dot};
 pub use drop_zone::drop_zone;
 pub use expander::{expander, opens_in_place};
@@ -79,12 +83,14 @@ pub use icon_size::{IconSize, glyph, icon};
 pub use layers::{hover_layer, pressed_layer};
 pub use link::Link;
 pub use list_row::{ListRow, Reveal, TreeLines};
+pub use long_text::LongText;
 pub use mark::{
     bar_stack, code_span, dot_on_line, grounded, marked, meter, meter_of, meter_ticked, sparkline,
     strong_span, whole_code, whole_code_layout, with_command, written_footnote_span,
 };
+pub use menu::Menu;
 pub use pager::pager;
-pub use press_area::{pick_area, press_area};
+pub use press_area::{hears_press_outside, holds_keys, pick_area, press_area};
 pub use radius::Radius;
 pub use reading::{
     ALERT_RAIL, LIST_GAP, LIST_INDENT, LIST_MARKER_GAP, QUOTE_PAD, QUOTE_RAIL, Reading,
@@ -106,9 +112,11 @@ pub use stepper::{arrows, stepper};
 pub use switch::{Beside, switch};
 pub(crate) use tag::inks;
 pub use tag::{Tone, pill, quiet_tag, tag, tag_width, tinted_pill};
+pub use text_field::{TextArea, TextInput};
 pub use trigger::{Trigger, TriggerLook};
 pub(crate) use type_role::lines_at;
 pub use type_role::{Type, width_of, words};
+pub use word_look::{dress, word_look};
 
 use crate::Tokens;
 
@@ -123,11 +131,9 @@ pub(crate) fn kit(t: &Tokens) -> &'static rune_kit::Kit {
     })
 }
 
-/// The menu a row's own button opens, such as a sidebar row's actions: the standard menu, near
-/// its row, its separators across its whole width.
-pub fn row_menu(key: impl Into<String>) -> rune_kit::Menu {
-    door::row_menu(key.into())
-}
+/// How readily an element gives up its width beside siblings that shrink as text does: it is at
+/// its least before they lose any.
+pub const FIRST_TO_SHRINK: f32 = (1u32 << 20) as f32;
 
 /// The mark that leads an item of a row's menu.
 pub fn menu_mark(mark: impl Into<crate::Glyph>, t: &Tokens) -> rune::El {

@@ -1,9 +1,12 @@
-use rune::{Color, El, Tx, col, row};
+use rune::{Color, El, IntoPressHandler, col, el, row};
 
 use super::{
     Control, Radius, Said, Size, Space, Type, disabled, door, focus, layers, width_of, words,
 };
 use crate::Tokens;
+
+/// How far layout rounds a width, which is no reason to stack the options.
+const ROUNDING: f32 = 0.5;
 
 /// One choice among a few, all in view: the arrow keys move it. Where its options don't fit on
 /// one line at their whole names, they stand one under another, each as wide as the control,
@@ -110,12 +113,37 @@ impl Segment {
         self
     }
 
-    pub fn on_press_tx<S: 'static>(mut self, press: impl Fn(&mut S, &mut Tx) + 'static) -> Self {
-        self.press = Some(Box::new(move |e: El| e.on_press_tx(press)));
+    pub fn on_press<M>(mut self, press: impl IntoPressHandler<M>) -> Self {
+        let press = press.into_tx_handler();
+        self.press = Some(Box::new(move |e: El| e.on_press(press)));
         self
     }
 
+    fn trailing_key(&self) -> String {
+        format!("{}.trailing", self.key)
+    }
+
+    /// How wide the option stands with its name whole.
+    fn whole_width(&self) -> f32 {
+        let beside = Space::S4.pt();
+        let name = self
+            .room
+            .as_ref()
+            .map_or(0.0, |room| width_of(room.clone(), Type::Control));
+        let name = name.max(width_of(self.name.clone(), Type::Control));
+        let leading = self
+            .leading
+            .as_ref()
+            .map_or(0.0, |_| super::IconSize::Regular.pt() + beside);
+        let trailing = self.trailing.as_ref().map_or(0.0, |_| {
+            let drawn = rune::memo::layout_with(&self.trailing_key(), |[_, _, w, _]| w);
+            drawn.unwrap_or(0.0) + beside
+        });
+        2.0 * Size::Compact.inset().pt() + leading + name + trailing
+    }
+
     fn build(self, (i, n): (usize, usize), track_disabled: bool, tab_stop: bool, t: &Tokens) -> El {
+        let trailing_key = self.trailing_key();
         let (fill, ink) = if self.chosen {
             (t.bg_selected, t.text_primary)
         } else {
@@ -160,7 +188,10 @@ impl Segment {
                     .a11y_hidden(),
                 self.room,
             ))
-            .children(self.trailing);
+            .children(
+                self.trailing
+                    .map(|mark| row().key(trailing_key).items_center().child(mark)),
+            );
         let option = door::inset(option, Size::Compact.inset(), Space::S4);
         let option = door::gap(door::corner(option, Radius::Control), Space::S4);
         let option = focus::ring(option, t);
@@ -260,13 +291,22 @@ impl Segmented {
 
     pub fn build(self, t: &Tokens) -> Control {
         let n = self.options.len();
-        let track = row()
-            .row_or_column()
+        let inset = Space::S2.pt();
+        let whole = self.options.iter().map(Segment::whole_width).sum::<f32>()
+            + inset * n.saturating_sub(1) as f32
+            + 2.0 * inset;
+        let room_key = format!("{}.room", self.key);
+        let stacked =
+            rune::memo::layout_with(&room_key, move |[_, _, given, _]| given < whole - ROUNDING)
+                .unwrap_or(false);
+        let track = if stacked {
+            col().items_stretch()
+        } else {
+            row().items_center()
+        };
+        let track = track
             .instant_changes()
-            .shrink()
             .min_w(0.0)
-            .max_w_frac(1.0)
-            .items_center()
             .key(self.key)
             .role("radiogroup")
             .label(self.label)
@@ -289,6 +329,13 @@ impl Segmented {
         } else {
             track
         };
-        Control::new(track, Size::Regular)
+        let room = col()
+            .key(room_key)
+            .shrink()
+            .min_w(0.0)
+            .max_w_frac(1.0)
+            .child(el().w(whole).h(0.0).a11y_hidden())
+            .child(track);
+        Control::new(room, Size::Regular)
     }
 }

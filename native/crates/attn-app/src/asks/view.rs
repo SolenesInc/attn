@@ -3,15 +3,16 @@ use std::rc::Rc;
 
 use attn_protocol::{Ask, AskAnswer, AskQuestion, AskSeedMention, AskThread, Session};
 use attn_ui::blocks::{Block, Byline, Disclosure, Inline, List, Popover, Section, Sheet, Stack};
+use attn_ui::system::LongText;
 use attn_ui::system::{
     AskChip, Button, Choice, DotShape, DotSize, FieldState, IconSize, ListRow, Look, Reading, Size,
-    Tone, Type, answers, area_box, attention, checks, count_badge, dot, drop_overlay, file_chip,
-    file_kind, file_size, icon_button, image_tile, keycaps, keys_hint, line_box, number_box,
-    read_as, tag, words,
+    TextInput, Tone, Type, answers, area_box, attention, checks, count_badge, dot, drop_overlay,
+    file_chip, file_kind, file_size, icon_button, image_tile, keycaps, keys_hint, line_box,
+    number_box, read_as, tag, words,
 };
 use attn_ui::{Frame, Tokens, glyph};
 use rune::{El, Image, Key, KeyEvent, Side, SurfaceFit, Tx, col, row};
-use rune_kit::{CodeFrame, Markdown, TextInput};
+use rune_kit::{CodeFrame, Markdown};
 
 use super::inline::Line;
 use super::{Chip, Item, Kind, Lists, Owner, Stop, attach, mentions, questions};
@@ -111,11 +112,11 @@ const QUOTE: &str = "asks.quote";
 pub(super) const FOLLOW_UP: &str = "asks.follow-up.field";
 
 fn scoped_label(command: crate::keymap::ScopedCommand) -> String {
-    crate::keymap::scoped_label(command, rune::KeyPlatform::current())
+    crate::keymap::scoped_label(command, attn_ui::platform())
 }
 
 fn send_chord() -> &'static str {
-    if rune::KeyPlatform::current() == rune::KeyPlatform::Mac {
+    if attn_ui::platform() == rune::KeyPlatform::Mac {
         "⌘↩"
     } else {
         "Ctrl+↩"
@@ -135,7 +136,7 @@ pub(crate) fn sheet(state: &State, t: &Tokens, scale: f32) -> El {
             .any(|i| &i.ask.id == id && i.ask.reply.is_none())
     });
     let close = icon_button("asks.close", "Close asks", glyph::TIMES, IconSize::Large)
-        .on_press_tx(super::close)
+        .on_press(super::close)
         .build(t);
     let mut rail = Sheet::new("asks.rail", "Asks");
     if live > 0 {
@@ -238,12 +239,16 @@ pub(crate) fn sheet(state: &State, t: &Tokens, scale: f32) -> El {
                 .build(t);
             let panes = row().w_full().h_full();
             let panes = match beside_panel {
-                Some(beside) if artifact_wide => panes.child(beside.grow_from(1.0, 0.0)),
+                Some(beside) if artifact_wide => {
+                    panes.child(beside.grow(1.0).flex_basis(0.0).min_w(0.0))
+                }
                 Some(beside) => panes
                     .child(rail)
                     .child(reading.grow(0.0).w(question_w).min_w(question_w))
-                    .child(beside.grow_from(1.0, 0.0)),
-                None => panes.child(rail).child(reading.grow_from(1.0, 0.0)),
+                    .child(beside.grow(1.0).flex_basis(0.0).min_w(0.0)),
+                None => panes
+                    .child(rail)
+                    .child(reading.grow(1.0).flex_basis(0.0).min_w(0.0)),
             };
             (frame, panel.h_full().child(panes))
         }
@@ -266,14 +271,15 @@ pub(crate) fn sheet(state: &State, t: &Tokens, scale: f32) -> El {
                 .footer(footer(state, item, items.len() > 1, has_commands, t))
                 .build(t);
             let shown = match beside_panel {
-                Some(beside) if artifact_wide => {
-                    row().w_full().h_full().child(beside.grow_from(1.0, 0.0))
-                }
+                Some(beside) if artifact_wide => row()
+                    .w_full()
+                    .h_full()
+                    .child(beside.grow(1.0).flex_basis(0.0).min_w(0.0)),
                 Some(beside) => row()
                     .w_full()
                     .h_full()
                     .child(stacked.grow(0.0).w(question_w).min_w(question_w))
-                    .child(beside.grow_from(1.0, 0.0)),
+                    .child(beside.grow(1.0).flex_basis(0.0).min_w(0.0)),
                 None => stacked,
             };
             (frame, panel.h_full().child(shown))
@@ -311,7 +317,7 @@ fn replied_toggle(replied: usize, on: bool, t: &Tokens) -> El {
         .look(Look::Quiet)
         .chosen(on)
         .help(help)
-        .on_press_tx(toggle_replied)
+        .on_press(toggle_replied)
         .build(t)
         .key("asks.replied")
         .into()
@@ -565,7 +571,7 @@ fn list_row(item: &Item<'_>, selected: bool, now_ms: i64, t: &Tokens) -> El {
         .dimmed(ask.reply.is_some() || item.snoozed_until.is_some())
         .build(t)
         .a11y_value(if selected { "current" } else { "" })
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+        .on_press(move |state: &mut State, tx: &mut Tx| {
             state.window.asks.selected = Some(id.clone());
             state.window.asks.error = None;
             super::follow(state, tx);
@@ -665,21 +671,22 @@ impl<'a> Prose<'a> {
             let bars = format!("{place}.");
             let t = *self.t;
             let read = Markdown::new(source)
+                .input_transform(attn_ui::markdown::as_written(source))
                 .selectable(true)
                 .scroll_wide(true)
                 .code_frame(move |card, frame| {
                     framed(markdown::with_copy(card, frame, &view, copied, &t), frame)
                 });
-            let read = markdown::diagrams(read, bars, self.t);
             let style = attn_ui::system::laid_out(
                 attn_ui::system::read_alone_style(self.t.text_secondary, self.t),
                 self.measure,
                 width.map(|w| w as f32),
             );
-            markdown::pictured(read, &document, self.pictures.clone(), self.t)
-                .text_links({
+            let read = markdown::diagrams(read, bars, &style, self.t);
+            let read = markdown::pictured(read, &document, self.pictures.clone(), self.t)
+                .text_links((self.mentions_hash, self.ids.clone()), {
                     let (names, ids) = (self.names.to_vec(), self.ids.clone());
-                    move |run| mentions::links(run, &names, &ids)
+                    move |run| ids::in_prose(mentions::links(run, &names, &ids))
                 })
                 .style(style)
                 .on_link_secondary({
@@ -690,8 +697,8 @@ impl<'a> Prose<'a> {
                 })
                 .on_link_tx(move |state: &mut State, href: &str, tx: &mut Tx| {
                     follow_pressed_link(state, &document, href, tx)
-                })
-                .build(attn_ui::kit(self.t))
+                });
+            attn_ui::system::dress(read, self.t).build(attn_ui::kit(self.t))
         });
         let (place, shows) = (place.to_owned(), markdown::Shows::Ask(self.ask.to_owned()));
         col()
@@ -847,7 +854,7 @@ fn command_bar(id: &str, open: bool, n: usize, bar: &Bar, t: &Tokens) -> El {
         let button = Button::new("Run")
             .size(Size::Compact)
             .look(Look::Quiet)
-            .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+            .on_press(move |state: &mut State, tx: &mut Tx| {
                 super::panel::open_command(state, &id, n, tx)
             });
         let button = match n {
@@ -1345,7 +1352,7 @@ fn ask_button(
 ) -> El {
     icon_button(key.to_owned(), said, mark, IconSize::Regular)
         .help(help)
-        .on_press_tx(press)
+        .on_press(press)
         .build(t)
         .into()
 }
@@ -1587,7 +1594,7 @@ fn numeric(ask: &str, question: &AskQuestion, answer: &Shown<'_>, t: &Tokens) ->
             };
             let (ask_id, q) = (ask.to_owned(), key.clone());
             let (changed_in, changed_q) = (ask.to_owned(), key.clone());
-            let empty_edit = rune::TextEdit::default();
+            let empty_edit = LongText::default();
             let input = TextInput::new(edit.unwrap_or(&empty_edit))
                 .key(number_key(&key))
                 .label(Line::plain(&question.prompt))
@@ -1712,7 +1719,7 @@ fn choice_list(
         Shown::Draft(draft) => {
             let (ask_id, q) = (ask.to_owned(), question.key.clone());
             let edit_of = (ask_id.clone(), q.clone());
-            let empty = rune::TextEdit::default();
+            let empty = LongText::default();
             let input = TextInput::new(draft.map(|a| &a.other).unwrap_or(&empty))
                 .key(other_key(&question.key))
                 .label(label)
@@ -1758,7 +1765,7 @@ fn condition(ask: &str, question: &AskQuestion, answer: &Shown<'_>, t: &Tokens) 
                     Button::new("Add a condition")
                         .size(Size::Compact)
                         .look(Look::Plain)
-                        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                        .on_press(move |state: &mut State, tx: &mut Tx| {
                             super::add_condition(state, &ask_id, &q, tx)
                         })
                         .build(t)
@@ -1813,21 +1820,19 @@ fn replied_text(key: String, label: &str, value: &str, t: &Tokens) -> El {
 }
 
 fn written_field(
-    edit: Option<&rune::TextEdit>,
+    edit: Option<&LongText>,
     key: &str,
     label: &str,
     placeholder: &str,
-    lens: impl for<'a> Fn(&'a mut State) -> &'a mut rune::TextEdit + 'static,
+    lens: impl for<'a> Fn(&'a mut State) -> &'a mut LongText + 'static,
     changed: impl Fn(&mut State, &mut Tx) + 'static,
     t: &Tokens,
 ) -> El {
-    let empty = rune::TextEdit::default();
-    let area = attn_ui::system::text_area(edit.unwrap_or(&empty))
+    let empty = LongText::default();
+    let area = attn_ui::system::resizable_text_area(edit.unwrap_or(&empty), lens)
         .key(key.to_owned())
         .label(label.to_owned())
         .placeholder(placeholder.to_owned())
-        .resizable()
-        .on_edit(lens)
         .on_change(changed)
         .on_key(field_key)
         .on_input_paste(super::paste_into_field);
@@ -1882,14 +1887,14 @@ fn drop_zone(ask: &str, question: &str, files: &[&attach::File], dropping: bool,
         Button::new("Attach file")
             .size(Size::Compact)
             .look(Look::Plain)
-            .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+            .on_press(move |state: &mut State, tx: &mut Tx| {
                 super::activate(state, &ask_id, Stop::Question(key.clone()));
                 attach::pick(&ask_id, Stop::Question(key.clone()), tx)
             })
             .build(t)
             .key(drop_key(question)),
     );
-    let paste = if rune::KeyPlatform::current() == rune::KeyPlatform::Mac {
+    let paste = if attn_ui::platform() == rune::KeyPlatform::Mac {
         "Drop a file here, or ⌘V pastes a screenshot"
     } else {
         "Drop a file here, or Ctrl+V pastes a screenshot"
@@ -1931,7 +1936,7 @@ fn note_closed(ask: &str, t: &Tokens) -> El {
             .look(Look::Quiet)
             .trailing(keycaps(["n"], t))
             .help("Add a note to your answer (n)")
-            .on_press_tx(|state: &mut State, tx: &mut Tx| {
+            .on_press(|state: &mut State, tx: &mut Tx| {
                 super::open_note(state, tx);
             })
             .build(t)
@@ -1951,7 +1956,7 @@ fn attach_button(ask: &str, t: &Tokens) -> El {
         Button::new("Attach file")
             .size(Size::Compact)
             .look(Look::Plain)
-            .on_press_tx(move |_: &mut State, tx: &mut Tx| attach::pick(&id, Stop::Note, tx))
+            .on_press(move |_: &mut State, tx: &mut Tx| attach::pick(&id, Stop::Note, tx))
             .build(t)
             .key(ATTACH),
     )
@@ -1959,7 +1964,7 @@ fn attach_button(ask: &str, t: &Tokens) -> El {
 
 fn drafted_files(ask: &str, files: &[&attach::File], t: &Tokens) -> El {
     let pick = attach_button(ask, t);
-    let paste = if rune::KeyPlatform::current() == rune::KeyPlatform::Mac {
+    let paste = if attn_ui::platform() == rune::KeyPlatform::Mac {
         "⌘V pastes a screenshot"
     } else {
         "Ctrl+V pastes a screenshot"
@@ -1987,7 +1992,7 @@ fn file_tray<'a>(
             glyph::TIMES,
             IconSize::Small,
         )
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+        .on_press(move |state: &mut State, tx: &mut Tx| {
             attach::remove(state, &ask_id, &file_id, tx)
         })
         .build(t)
@@ -2198,7 +2203,7 @@ fn footer(state: &State, item: &Item<'_>, several: bool, has_commands: bool, t: 
             } else {
                 "Show Asks keys (?)"
             })
-            .on_press_tx(toggle_keys)
+            .on_press(toggle_keys)
             .build(t)
             .key("asks.keys"),
     )
@@ -2242,7 +2247,7 @@ fn primary_action(key: &'static str, said: &'static str, enabled: bool, t: &Toke
             .look(Look::Primary)
             .disabled(!enabled)
             .trailing(keycaps([send_chord()], t))
-            .on_press_tx(super::send)
+            .on_press(super::send)
             .build(t)
             .key(key),
     )
@@ -2282,7 +2287,7 @@ fn quote_button(text: &str, t: &Tokens) -> Option<El> {
                 .look(Look::Primary)
                 .trailing(keycaps(["q"], t))
                 .help("Quote the selection in your note (q)")
-                .on_press_tx(|state: &mut State, tx: &mut Tx| {
+                .on_press(|state: &mut State, tx: &mut Tx| {
                     super::quote(state, tx);
                 })
                 .build(t)
@@ -2302,7 +2307,7 @@ fn follow_up_button(state: &State, item: &Item<'_>, t: &Tokens) -> El {
                 .size(Size::Compact)
                 .look(Look::Plain)
                 .trailing(keycaps(["f"], t))
-                .on_press_tx(super::follow_up)
+                .on_press(super::follow_up)
                 .build(t)
                 .key("asks.follow-up"),
         )
@@ -2352,7 +2357,7 @@ fn sheet_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if ev.key == Key::Tab && !(m.cmd || m.ctrl || m.alt) {
         return super::tab(state, if m.shift { -1 } else { 1 }, tx);
     }
-    if tx.in_text_field() || m.cmd || m.ctrl || m.alt {
+    if tx.text_focused() || m.cmd || m.ctrl || m.alt {
         return false;
     }
     match ev.key {
@@ -2510,13 +2515,12 @@ fn surface_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
 
 pub(crate) fn chip(leaf: &str, session: &str, chip: &Chip, level: ChipLevel, t: &Tokens) -> El {
     let id = chip.ask.clone();
-    let el = ask_chip(chip, level)
-        .build(t)
-        .key(chip_key(leaf))
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+    let el = ask_chip(chip, level).build(t).key(chip_key(leaf)).on_press(
+        move |state: &mut State, tx: &mut Tx| {
             header_pop::close(state);
             super::show(state, Some(&id), tx)
-        });
+        },
+    );
     header_pop::hovers(el, leaf, session, What::Ask)
 }
 
@@ -2637,7 +2641,7 @@ fn previewed(ask: &Ask, draft: Option<&super::Draft>, key: &str, t: &Tokens) -> 
     let answer = Button::new("Answer")
         .size(Size::Compact)
         .look(Look::Plain)
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+        .on_press(move |state: &mut State, tx: &mut Tx| {
             header_pop::close(state);
             super::show(state, Some(&id), tx)
         })
@@ -2680,7 +2684,7 @@ pub(crate) fn title_button(state: &State, t: &Tokens) -> Option<El> {
     let button = El::from(
         button
             .selected(open)
-            .on_press_tx(|state: &mut State, tx: &mut Tx| super::toggle(state, tx))
+            .on_press(|state: &mut State, tx: &mut Tx| super::toggle(state, tx))
             .build(t),
     );
     let button = crate::title_bar::opens(button, open).a11y_value(count.to_string());

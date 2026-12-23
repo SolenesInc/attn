@@ -1,7 +1,5 @@
-static MONO: &[u8] = include_bytes!("../fonts/IBMPlexMono-Regular.ttf");
-
 pub(crate) fn no_system_fonts() {
-    rune::text::without_system_fonts(MONO);
+    rune::text::set_system_fonts(false);
 }
 
 mod ui {

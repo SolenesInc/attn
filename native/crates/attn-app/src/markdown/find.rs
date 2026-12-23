@@ -1,10 +1,12 @@
+use attn_ui::system::TextInput;
 use std::ops::Range;
 use std::rc::Rc;
 
 use attn_ui::Tokens;
 use attn_ui::blocks::TerminalBar;
 use rune::{El, Key, KeyEvent, TextEdit, Tx};
-use rune_kit::{Case, Highlight, Markdown, TextInput};
+use rune_kit::markdown::Dialect;
+use rune_kit::{Case, Highlight, Markdown};
 
 use crate::State;
 
@@ -22,7 +24,9 @@ pub(crate) struct Finding {
 
 impl Finding {
     pub(crate) fn matches(&self, source: &str) -> Vec<Vec<Range<usize>>> {
-        Markdown::find(source, &self.query.text, Case::Insensitive)
+        let written = attn_ui::markdown::searched(source);
+        let (query, case) = (&self.query.text, Case::Insensitive);
+        Markdown::find_with_transform(source, query, case, Dialect::new(), &written)
     }
 
     fn current(&self, count: usize) -> Option<usize> {
@@ -115,7 +119,7 @@ fn select(
 }
 
 fn enclosing_folds(source: &str, at: usize) -> Vec<usize> {
-    let mut offsets = Markdown::enclosing_details(source, at);
+    let mut offsets = attn_ui::markdown::enclosing_details(source, at);
     if !offsets.is_empty() {
         let order = super::details_order(source);
         for offset in &mut offsets {
@@ -231,7 +235,7 @@ fn button(
     press: impl Fn(&mut State, &mut Tx) + 'static,
 ) -> El {
     TerminalBar::button(format!("{view}.find.{part}"), label, glyph, false)
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+        .on_press(move |state: &mut State, tx: &mut Tx| {
             press(state, tx);
             if finding(&state.readings, &view).is_some() {
                 tx.focus(field_key(&view), false);

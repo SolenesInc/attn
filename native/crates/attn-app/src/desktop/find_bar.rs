@@ -1,7 +1,7 @@
 use attn_ui::Tokens;
 use attn_ui::blocks::TerminalBar;
+use attn_ui::system::TextInput;
 use rune::{El, Key, KeyEvent, Tx};
-use rune_kit::TextInput;
 
 use crate::State;
 use crate::terminal::{Finding, Toward, find_field_key};
@@ -114,7 +114,7 @@ pub(super) fn button(
     field: impl Fn(&State) -> Option<String> + 'static,
 ) -> El {
     TerminalBar::button(key, label, glyph, on)
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+        .on_press(move |state: &mut State, tx: &mut Tx| {
             press(state, tx);
             if let Some(field) = field(state) {
                 tx.focus(field, false);

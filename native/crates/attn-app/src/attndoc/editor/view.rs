@@ -69,7 +69,7 @@ fn top_toolbar(
     let width_btn: El = Button::new(format!("Width: {width_label}"))
         .size(Size::Compact)
         .look(Look::Quiet)
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+        .on_press(move |state: &mut State, tx: &mut Tx| {
             if let Some(ed) = write(state, &ek) {
                 ed.toggle_page_width();
                 on_edited(state, &ek, tx);
@@ -85,7 +85,7 @@ fn top_toolbar(
         .size(Size::Compact)
         .look(Look::Quiet)
         .disabled(!editor.can_undo())
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+        .on_press(move |state: &mut State, tx: &mut Tx| {
             if !read(state, &ek_u).is_some_and(AttnDocEditor::can_undo) {
                 return;
             }
@@ -105,7 +105,7 @@ fn top_toolbar(
         .size(Size::Compact)
         .look(Look::Quiet)
         .disabled(!editor.can_redo())
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+        .on_press(move |state: &mut State, tx: &mut Tx| {
             if !read(state, &ek_r).is_some_and(AttnDocEditor::can_redo) {
                 return;
             }
@@ -142,7 +142,7 @@ fn floating_format_bar(
         let btn: El = Button::new(label)
             .size(Size::Compact)
             .look(Look::Quiet)
-            .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+            .on_press(move |state: &mut State, tx: &mut Tx| {
                 if let Some(ed) = write(state, &ek)
                     && ed.toggle_format(&bid, tag)
                 {
@@ -176,7 +176,7 @@ fn render_chip_strip(
             let kind = chip.kind.clone();
             let target = chip.target.clone();
             let ek_chip = editor_key.to_owned();
-            pill = pill.on_press_tx(move |state: &mut State, tx: &mut Tx| match kind.as_str() {
+            pill = pill.on_press(move |state: &mut State, tx: &mut Tx| match kind.as_str() {
                 "seed" => crate::garden::open_seed(state, &target, tx),
                 "doc" => crate::notebook::open_doc_chip(state, &ek_chip, &target, tx),
                 "link" => crate::notebook::open_attndoc_link(state, &ek_chip, &target, tx),
@@ -386,7 +386,7 @@ fn render_block_body(
                 } else {
                     "Check task"
                 })
-                .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                .on_press(move |state: &mut State, tx: &mut Tx| {
                     if let Some(ed) = write(state, &ek)
                         && ed.toggle_todo(&bid)
                     {
@@ -475,7 +475,7 @@ fn render_block_body(
                 .size(Size::Compact)
                 .look(Look::Quiet)
                 .disabled(editor.read_only)
-                .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                .on_press(move |state: &mut State, tx: &mut Tx| {
                     if let Some(ed) = write(state, &ek)
                         && ed.cycle_callout_tone(&bid)
                     {
@@ -535,7 +535,7 @@ fn render_block_body(
             let copy_btn: El = Button::new("Copy")
                 .size(Size::Compact)
                 .look(Look::Quiet)
-                .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                .on_press(move |state: &mut State, tx: &mut Tx| {
                     if let Some(text) = read(state, &ek_copy)
                         .and_then(|ed| ed.doc.block(&bid_copy))
                         .map(Block::plain_text)
@@ -574,7 +574,7 @@ fn render_block_body(
                 .size(Size::Compact)
                 .look(Look::Quiet)
                 .disabled(editor.read_only)
-                .on_press_tx(move |state: &mut State, _: &mut Tx| {
+                .on_press(move |state: &mut State, _: &mut Tx| {
                     if let Some(ed) = write(state, &ek) {
                         if !ed.editing_mermaid.remove(&bid) {
                             ed.editing_mermaid.insert(bid.clone());
@@ -615,18 +615,17 @@ fn render_block_body(
                 };
                 memo(memo_key, (src.clone(), width.to_bits(), *t), || {
                     let fenced = format!("```mermaid\n{src}\n```");
-                    let read_el = crate::markdown::diagrams(
-                        rune_kit::Markdown::new(&fenced),
-                        bars.clone(),
-                        t,
+                    let style = attn_ui::system::laid_out(
+                        attn_ui::system::document_style(t),
+                        Some(width),
+                        Some(width),
                     );
-                    read_el
-                        .style(attn_ui::system::laid_out(
-                            attn_ui::system::document_style(t),
-                            Some(width),
-                            Some(width),
-                        ))
-                        .build(attn_ui::kit(t))
+                    let read = rune_kit::Markdown::new(&fenced).code_frame({
+                        let t = *t;
+                        move |card, frame| crate::markdown::undrawn(card, frame, &t)
+                    });
+                    let read = crate::markdown::diagrams(read, bars.clone(), &style, t);
+                    attn_ui::system::dress(read.style(style), t).build(attn_ui::kit(t))
                 })
             };
             attndoc_code_frame(header, body, t)
@@ -644,7 +643,7 @@ fn render_block_body(
                 .size(Size::Compact)
                 .look(Look::Quiet)
                 .disabled(editor.read_only)
-                .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                .on_press(move |state: &mut State, tx: &mut Tx| {
                     if let Some(ed) = write(state, &ek_s) {
                         let next = cur_w.unwrap_or(480.0) - 80.0;
                         ed.resize_image(&bid_s, next);
@@ -661,7 +660,7 @@ fn render_block_body(
                 .size(Size::Compact)
                 .look(Look::Quiet)
                 .disabled(editor.read_only)
-                .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                .on_press(move |state: &mut State, tx: &mut Tx| {
                     if let Some(ed) = write(state, &ek_l) {
                         let next = cur_w.unwrap_or(480.0) + 80.0;
                         ed.resize_image(&bid_l, next);
@@ -744,7 +743,7 @@ fn render_table(
             .size(Size::Compact)
             .look(Look::Quiet)
             .disabled(disabled || editor.read_only)
-            .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+            .on_press(move |state: &mut State, tx: &mut Tx| {
                 let focus = write(state, &ek).and_then(|ed| act(ed, &tid));
                 if let Some(id) = focus {
                     tx.focus_when_shown(input_key(&ek, &id), false);
@@ -1012,7 +1011,7 @@ fn render_columns(
             let rem_btn: El = Button::new("Remove col")
                 .size(Size::Compact)
                 .look(Look::Quiet)
-                .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                .on_press(move |state: &mut State, tx: &mut Tx| {
                     if let Some(ed) = write(state, &ek)
                         && ed.columns_remove_col(&cid, idx)
                     {
@@ -1102,7 +1101,7 @@ fn render_columns(
         let add_btn: El = Button::new("+ Column")
             .size(Size::Compact)
             .look(Look::Quiet)
-            .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+            .on_press(move |state: &mut State, tx: &mut Tx| {
                 let focus = write(state, &ek).and_then(|ed| ed.columns_add_col(&cid));
                 if let Some(id) = focus {
                     tx.focus_when_shown(input_key(&ek, &id), false);
@@ -1138,7 +1137,7 @@ fn toggle_chevron_button(
         },
         t,
     )
-    .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+    .on_press(move |state: &mut State, tx: &mut Tx| {
         if let Some(ed) = write(state, &ek)
             && ed.toggle_collapsed(&bid)
         {
@@ -1177,7 +1176,7 @@ fn render_slash_menu(
             let btn: El = Button::new(format!("{} — {}", item.label, item.hint))
                 .size(Size::Compact)
                 .look(look)
-                .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                .on_press(move |state: &mut State, tx: &mut Tx| {
                     let focus = write(state, &ek).and_then(|ed| ed.execute_slash(&bid, kind));
                     if let Some(id) = focus {
                         tx.focus_when_shown(input_key(&ek, &id), false);
@@ -1216,7 +1215,7 @@ fn render_block_menu(
         Button::new(title)
             .size(Size::Compact)
             .look(Look::Quiet)
-            .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+            .on_press(move |state: &mut State, tx: &mut Tx| {
                 let focus = write(state, &ek).and_then(|ed| act(ed, &id));
                 if let Some(next_id) = focus {
                     tx.focus_when_shown(input_key(&ek, &next_id), false);
@@ -1389,7 +1388,7 @@ fn handle_block_key(
     let shift_only = m.shift && !(m.cmd || m.ctrl || m.alt);
 
     let is_redo = matches!(&ev.key, Key::Command('z') if m.shift)
-        || (KeyPlatform::current() != KeyPlatform::Mac && matches!(&ev.key, Key::Command('y')));
+        || (attn_ui::platform() != KeyPlatform::Mac && matches!(&ev.key, Key::Command('y')));
     let is_undo = matches!(&ev.key, Key::Command('z') if !m.shift && !m.alt);
 
     if is_redo {

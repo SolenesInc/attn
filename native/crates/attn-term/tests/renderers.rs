@@ -85,14 +85,14 @@ fn draw(cells: &mut Cells, grid: &Grid, shrink: Option<f32>, size: (u32, u32)) -
     );
     let mut encoder = gpu.device.create_command_encoder(&Default::default());
     {
-        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+        let mut pass = encoder.begin_render_pass(&rune::wgpu::RenderPassDescriptor {
+            color_attachments: &[Some(rune::wgpu::RenderPassColorAttachment {
                 view: &target.view,
                 depth_slice: None,
                 resolve_target: None,
-                ops: wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
-                    store: wgpu::StoreOp::Store,
+                ops: rune::wgpu::Operations {
+                    load: rune::wgpu::LoadOp::Clear(rune::wgpu::Color::TRANSPARENT),
+                    store: rune::wgpu::StoreOp::Store,
                 },
             })],
             ..Default::default()
@@ -106,6 +106,7 @@ fn draw(cells: &mut Cells, grid: &Grid, shrink: Option<f32>, size: (u32, u32)) -
             &gpu.device,
             &mut pass,
             &EffectSite {
+                slant: 0.0,
                 index: 0,
                 instance: &instance,
                 mark: MARK,

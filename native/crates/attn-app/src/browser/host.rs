@@ -792,7 +792,7 @@ pub fn page_edit(ev: &KeyEvent) -> Option<PageEdit> {
     let Key::Command(c) = ev.key else {
         return None;
     };
-    if ev.mods.alt || (KeyPlatform::current() == KeyPlatform::Mac && ev.mods.ctrl) {
+    if ev.mods.alt || (attn_ui::platform() == KeyPlatform::Mac && ev.mods.ctrl) {
         return None;
     }
     match (c, ev.mods.shift) {
@@ -812,7 +812,7 @@ pub fn claims_key(ev: &KeyEvent) -> bool {
             claimed
                 .by_pages
                 .iter()
-                .any(|chord| chord.matches_on(ev, KeyPlatform::current()))
+                .any(|chord| chord.matches_on(ev, attn_ui::platform()))
         })
 }
 
@@ -822,13 +822,13 @@ pub fn chromium_claims_key(ev: &KeyEvent) -> bool {
             && CLAIMED.with_borrow(|claimed| {
                 claimed
                     .devtools
-                    .is_some_and(|chord| chord.matches_on(ev, KeyPlatform::current()))
+                    .is_some_and(|chord| chord.matches_on(ev, attn_ui::platform()))
             })
 }
 
 pub fn sends_comments(ev: &KeyEvent) -> bool {
     CLAIMED.with_borrow(|claimed| {
-        (claimed.commenting).is_some_and(|chord| chord.matches_on(ev, KeyPlatform::current()))
+        (claimed.commenting).is_some_and(|chord| chord.matches_on(ev, attn_ui::platform()))
     })
 }
 

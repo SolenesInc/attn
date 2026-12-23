@@ -9,7 +9,7 @@ mod host;
 mod server;
 mod target;
 
-pub use act::{Attempt, Hooks, Request, act};
+pub use act::{Attempt, Hooks, Request, act, tree};
 pub use chord::key_event;
 pub use headless::{Change, Headless, Work};
 pub use host::{Bounds, Host, Inspection, WindowBounds, WindowInfo};

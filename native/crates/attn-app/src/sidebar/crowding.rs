@@ -1,10 +1,11 @@
 //! What the title bar's middle, such as the queue bar's desktop chips, gives up while its parts
-//! would overlap. The middle's content and its box are measured before the frame paints, at the
-//! text size in use, so a bar that changes shows what fits from its first frame. Each step is
+//! would overlap. The view reads where the middle's content and its box were laid out, at the
+//! text size in use, and is built again before the frame paints when they moved, so a bar that
+//! changes shows what fits from its first frame. Each step is
 //! taken only while something would overlap, and steps back once the bar is as wide as that
 //! step's content last needed, for as long as what the bar holds is unchanged.
 
-use rune::Tx;
+use rune::{Cx, Tx};
 
 use crate::State;
 
@@ -90,17 +91,18 @@ struct Crowding {
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Room {
-    bar_w: Option<f32>,
-    middle: Option<[f32; 4]>,
-    content_right: Option<(f32, Contents, GivenUp)>,
-    widths: Widths,
+    /// What the bar held and had given up as the view last built it.
+    built: Option<(Contents, GivenUp)>,
+    /// The key of the element that last drew each part.
+    keys: [Option<String>; PARTS],
+    widths: [f32; PARTS],
     crowding: Option<Crowding>,
     /// A step was taken, and the bar has not been measured since.
     unsettled: bool,
 }
 
 pub(super) fn given_up(state: &State, held: &Contents) -> GivenUp {
-    let room = &state.window.queue_bar_room;
+    let room = state.window.queue_bar_room.borrow();
     match &room.crowding {
         Some(crowding) if crowding.contents == *held => crowding
             .taken
@@ -110,56 +112,54 @@ pub(super) fn given_up(state: &State, held: &Contents) -> GivenUp {
     }
 }
 
-pub(crate) fn bar_laid_out(state: &mut State, [_, _, w, _]: [f32; 4]) {
-    state.window.queue_bar_room.bar_w = Some(w);
+/// Settles what the title bar gives up against the layout of the bar the view last built.
+pub(crate) fn settle(state: &State, cx: &Cx<State>) {
+    let room = &mut *state.window.queue_bar_room.borrow_mut();
+    let width = |key: &str| cx.layout_with(key, |[_, _, w, _]| w);
+    for (key, held) in room.keys.iter().zip(&mut room.widths) {
+        if let Some(w) = key.as_deref().and_then(width) {
+            *held = w;
+        }
+    }
+    let Some((contents, drawn)) = room.built.clone() else {
+        return;
+    };
+    let bar_w = width(BAR);
+    let middle_right = cx.layout_with(MIDDLE, |[x, _, w, _]| x + w);
+    let content_right = cx.layout_with(&end_key(drawn), |[x, ..]| x);
+    if let (Some(bar_w), Some(middle), Some(content)) = (bar_w, middle_right, content_right) {
+        measure(room, bar_w, content - middle, contents, drawn);
+    }
 }
 
-/// Where the title bar's middle is laid out. It is heard before what it holds. While the
-/// content ends flush with the middle, something in it grows or shrinks to fill it, the end
-/// moves with the middle and is heard then; otherwise where the content ends does not hang on
-/// the middle's width, and the middle is measured against it now.
-pub(crate) fn middle_laid_out(state: &mut State, rect: [f32; 4]) {
-    let room = &mut state.window.queue_bar_room;
-    let flush = match (room.middle, &room.content_right) {
-        (Some([x, _, w, _]), Some((right, ..))) => (right - (x + w)).abs() <= 0.5,
-        _ => true,
-    };
-    room.middle = Some(rect);
-    if !flush {
-        measure(state);
-    }
+pub(crate) const BAR: &str = "titlebar";
+pub(crate) const MIDDLE: &str = "titlebar.middle";
+
+fn end_key(drawn: GivenUp) -> String {
+    format!("titlebar.middle.end.{drawn:?}")
 }
 
 /// The middle's `content` across the whole middle, its parts in a row whose end is measured
 /// with what the bar held and had given up as `state`'s view built it. The end is its own
 /// element for each set of steps drawn, so a drawing reports where it ends even where the last
-/// one ended. A commit measures again only so many times, so while a step taken waits to be
-/// measured, the end's layout asks for one more commit.
-pub(super) fn filled(content: rune::El, held: Contents, drawn: GivenUp) -> rune::El {
-    content.grow(1.0).shrink().child(
-        rune::el()
-            .key(format!("titlebar.middle.end.{drawn:?}"))
-            .w(0.0)
-            .on_measure(move |state: &mut State, [x, ..]: [f32; 4]| {
-                state.window.queue_bar_room.content_right = Some((x, held.clone(), drawn));
-                measure(state);
-            })
-            .on_layout_tx(|state: &mut State, _, tx: &mut Tx| {
-                if !state.window.queue_bar_room.unsettled {
+/// one ended. A commit builds the view again only so many times, so while a step taken waits to
+/// be measured, the end's layout asks for one more commit.
+pub(super) fn filled(state: &State, content: rune::El, held: Contents, drawn: GivenUp) -> rune::El {
+    state.window.queue_bar_room.borrow_mut().built = Some((held, drawn));
+    content
+        .grow(1.0)
+        .shrink()
+        .child(rune::el().key(end_key(drawn)).w(0.0).on_layout_tx(
+            |state: &mut State, _, tx: &mut Tx| {
+                if !state.window.queue_bar_room.borrow().unsettled {
                     tx.live_only();
                 }
-            }),
-    )
+            },
+        ))
 }
 
-fn measure(state: &mut State) {
-    let room = &mut state.window.queue_bar_room;
+fn measure(room: &mut Room, bar_w: f32, overflow: f32, contents: Contents, drawn: GivenUp) {
     room.unsettled = false;
-    let (Some(bar_w), Some([x, _, w, _]), Some((content_right, contents, drawn))) =
-        (room.bar_w, room.middle, room.content_right.clone())
-    else {
-        return;
-    };
     let crowding = room.crowding.get_or_insert_with(|| Crowding {
         taken: Vec::new(),
         contents: contents.clone(),
@@ -175,7 +175,6 @@ fn measure(state: &mut State) {
         room.unsettled = true;
         return;
     }
-    let overflow = content_right - (x + w);
     if overflow > 0.5 {
         let mut left = overflow;
         while left > 0.5 {
@@ -188,7 +187,7 @@ fn measure(state: &mut State) {
             crowding.taken.push((next, bar_w + left));
             room.unsettled = true;
             last = next;
-            match room.widths.freed_by(next, &contents) {
+            match freed_by(&room.widths, next, &contents) {
                 Some(freed) => left -= freed,
                 None => break,
             }
@@ -204,17 +203,6 @@ fn measure(state: &mut State) {
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
-pub(crate) struct Widths {
-    trail: f32,
-    caret: f32,
-    strip: f32,
-    profile: f32,
-    chips: f32,
-    runs: f32,
-    shelf: f32,
-}
-
 #[derive(Clone, Copy)]
 pub(crate) enum Part {
     Trail,
@@ -226,47 +214,48 @@ pub(crate) enum Part {
     Shelf,
 }
 
-impl Widths {
-    /// The room `step` frees from a bar holding `contents`, when it is known before the step is
-    /// taken: the part it removes and the gap before it, for the crumbs all of the pill's trail
-    /// but its caret, and for gathering the desktops the runs chip and what the chips stand
-    /// past their gathered width. Saying only the waiting number leaves something in the
-    /// pill's place, and a profile pill last laid out short says nothing of its whole name, so
-    /// what they free is measured after.
-    fn freed_by(&self, step: GivenUp, contents: &Contents) -> Option<f32> {
-        let gap = attn_ui::blocks::Inline::joined_gap();
-        match step {
-            GivenUp::Crumbs => Some((self.trail - self.caret).max(0.0)),
-            GivenUp::Desktops => {
-                let runs = if contents.runs { self.runs + gap } else { 0.0 };
-                let chips = contents
-                    .desktop_widths
-                    .map_or(0.0, |widths| (self.chips - widths.gathered).max(0.0));
-                Some(runs + chips)
-            }
-            GivenUp::Strip => Some(self.strip + gap),
-            GivenUp::ProfileName if self.profile <= PROFILE_SHORT_W => None,
-            GivenUp::ProfileName => Some(self.profile - PROFILE_SHORT_W),
-            GivenUp::Chips => Some(self.chips + gap),
-            GivenUp::Shelf => Some(self.shelf + gap),
-            GivenUp::Nothing | GivenUp::PillWord => None,
+const PARTS: usize = 7;
+
+/// The room `step` frees from a bar holding `contents`, when it is known before the step is
+/// taken: the part it removes and the gap before it, for the crumbs all of the pill's trail
+/// but its caret, and for gathering the desktops the runs chip and what the chips stand
+/// past their gathered width. Saying only the waiting number leaves something in the
+/// pill's place, and a profile pill last laid out short says nothing of its whole name, so
+/// what they free is measured after.
+fn freed_by(widths: &[f32; PARTS], step: GivenUp, contents: &Contents) -> Option<f32> {
+    let gap = attn_ui::blocks::Inline::joined_gap();
+    let wide = |part: Part| widths[part as usize];
+    match step {
+        GivenUp::Crumbs => Some((wide(Part::Trail) - wide(Part::Caret)).max(0.0)),
+        GivenUp::Desktops => {
+            let runs = if contents.runs {
+                wide(Part::Runs) + gap
+            } else {
+                0.0
+            };
+            let chips = contents
+                .desktop_widths
+                .map_or(0.0, |widths| (wide(Part::Chips) - widths.gathered).max(0.0));
+            Some(runs + chips)
         }
+        GivenUp::Strip => Some(wide(Part::Strip) + gap),
+        GivenUp::ProfileName if wide(Part::Profile) <= PROFILE_SHORT_W => None,
+        GivenUp::ProfileName => Some(wide(Part::Profile) - PROFILE_SHORT_W),
+        GivenUp::Chips => Some(wide(Part::Chips) + gap),
+        GivenUp::Shelf => Some(wide(Part::Shelf) + gap),
+        GivenUp::Nothing | GivenUp::PillWord => None,
     }
 }
 
-pub(crate) fn part(content: rune::El, part: Part) -> rune::El {
-    content.on_measure(move |state: &mut State, [_, _, w, _]: [f32; 4]| {
-        let widths = &mut state.window.queue_bar_room.widths;
-        match part {
-            Part::Trail => widths.trail = w,
-            Part::Caret => widths.caret = w,
-            Part::Strip => widths.strip = w,
-            Part::Profile => widths.profile = w,
-            Part::Chips => widths.chips = w,
-            Part::Runs => widths.runs = w,
-            Part::Shelf => widths.shelf = w,
-        }
-    })
+/// `content`, measured as the bar's `part`.
+pub(crate) fn part(state: &State, content: rune::El, part: Part) -> rune::El {
+    let content = match content.key_ref() {
+        Some(_) => content,
+        None => content.key(format!("titlebar.part.{}", part as usize)),
+    };
+    state.window.queue_bar_room.borrow_mut().keys[part as usize] =
+        content.key_ref().map(ToString::to_string);
+    content
 }
 
 /// The profile pill's widest while the title bar is crowded: its caret and the room around it,

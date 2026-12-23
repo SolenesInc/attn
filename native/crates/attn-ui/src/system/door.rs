@@ -62,11 +62,21 @@ pub(crate) fn written_footnote(span: Span) -> Span {
     span.size(document::MARK_SIZE)
 }
 
-pub(crate) fn row_menu(key: String) -> rune_kit::Menu {
-    rune_kit::Menu::new(key)
-        .standard()
-        .gutter(Space::S4.pt())
-        .separator_inset(Space::S0.pt())
+/// A menu's rule between two groups of rows, as wide as the rows.
+pub(crate) fn menu_rule(line: El) -> El {
+    line.my(Space::S4.pt())
+}
+
+/// A line of words at the foot of a menu, under a rule of `ink` that runs to the menu's edges.
+pub(crate) fn menu_note(e: El, ink: rune::Color) -> El {
+    let edge = Space::S4.pt();
+    e.key("note")
+        .mt(edge)
+        .mx(-edge)
+        .mb(-edge)
+        .px(super::Size::Compact.inset().pt() + edge)
+        .py(Space::S6.pt())
+        .border_sides([1.0, 0.0, 0.0, 0.0], ink)
 }
 
 pub(crate) fn raised(e: El, radius: Radius, t: &crate::Tokens) -> El {
@@ -176,16 +186,24 @@ pub(crate) fn flush(highlight: rune_kit::Highlight) -> rune_kit::Highlight {
     highlight.pad(0.0).radius(0.0)
 }
 
-pub(crate) fn line(input: rune_kit::TextInput, kind: Type) -> rune_kit::TextInput {
+pub(crate) fn line(input: super::TextInput, kind: Type) -> super::TextInput {
     input.text_style(style(kind))
 }
 
 /// A text field of several lines, where Return adds a line. Every such field starts here.
-pub fn text_area(edit: &rune::TextEdit) -> rune_kit::TextArea {
-    rune_kit::TextArea::new(edit)
+pub fn text_area(edit: &rune::TextEdit) -> super::TextArea {
+    super::TextArea::new(edit)
 }
 
-pub(crate) fn area(area: rune_kit::TextArea, kind: Type, x: Space, y: Space) -> rune_kit::TextArea {
+/// A [`text_area`] of the text `text` that `lens` reaches, which a person can drag taller.
+pub fn resizable_text_area<S: 'static>(
+    text: &super::LongText,
+    lens: impl for<'a> Fn(&'a mut S) -> &'a mut super::LongText + 'static,
+) -> super::TextArea {
+    super::TextArea::resizable(text, lens)
+}
+
+pub(crate) fn area(area: super::TextArea, kind: Type, x: Space, y: Space) -> super::TextArea {
     area.font(style(kind)).padding(x.pt(), y.pt())
 }
 
@@ -343,16 +361,36 @@ pub(crate) fn indented(e: El, inset: Space, step: Space, depth: u8) -> El {
     e.pl(inset.pt() + step.pt() * f32::from(depth))
 }
 
-/// `e` whole at rest, and while its hover group is hovered ending `reach` points before its end
-/// in a fade `fade` wide, for what the hover shows over its end.
-pub(crate) fn fade_before_hover(e: El, controls: f32) -> El {
+/// `e` whole at rest, and while its hover group is hovered ending in a fade before the `controls`
+/// points at its end, for what the hover shows there: `e` lies on `ground`, and a cover of the
+/// hovered ground lies over its end.
+pub(crate) fn fade_before_hover(
+    e: El,
+    controls: f32,
+    ground: rune::Color,
+    t: &crate::Tokens,
+) -> El {
     let fade = HOVER_FADE.pt();
-    e.clip_fade(0.0, 0.0, fade, 0.0)
-        .clip_outset(0.0, 0.0, fade, 0.0)
-        .group_clip(
-            [0.0; 4],
-            [0.0, 0.0, fade + controls + HOVER_FADE_ROOM.pt(), 0.0],
-        )
+    let wide = fade + controls + HOVER_FADE_ROOM.pt();
+    let layer = super::hover_layer(ground, t);
+    let hovered = crate::colors::mix_srgb(ground, layer.alpha(1.0), layer.a);
+    e.child(
+        rune::el()
+            .key("hover-cover")
+            .pin(None, Some(0.0), Some(0.0), Some(0.0))
+            .w(wide)
+            .linear_gradient(
+                std::f32::consts::FRAC_PI_2,
+                [
+                    (0.0, hovered.alpha(0.0)),
+                    (fade / wide, hovered),
+                    (1.0, hovered),
+                ],
+            )
+            .group_opacity(0.0, 1.0)
+            .inert()
+            .a11y_hidden(),
+    )
 }
 
 pub(crate) fn room_before_hover(e: El, controls: f32) -> El {
@@ -398,7 +436,7 @@ pub(crate) fn code_text(
 ) -> El {
     let spans = lang
         .map(|l| {
-            let found = rune_kit::syntax::highlight(Some(l), &source);
+            let found = rune_kit::syntax::Highlighter::builtin().highlight(Some(l), &source);
             crate::colors::syntax(t.dark).spans(&found, 0)
         })
         .unwrap_or_default();
@@ -420,7 +458,7 @@ pub(crate) fn code_line(
 ) -> El {
     let spans = lang
         .map(|l| {
-            let found = rune_kit::syntax::highlight(Some(l), &source);
+            let found = rune_kit::syntax::Highlighter::builtin().highlight(Some(l), &source);
             crate::colors::syntax(t.dark).spans(&found, 0)
         })
         .unwrap_or_default();

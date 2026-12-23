@@ -142,7 +142,7 @@ pub(crate) fn harness_toggle(
     let needed = asked && !options.iter().any(|o| o.chosen);
     let legend = rune::Chord::parse("alt+t")
         .expect("the Alt chord parses")
-        .keycaps_on(rune::KeyPlatform::current())
+        .keycaps_on(attn_ui::platform())
         .swap_remove(0);
     let segments = options.into_iter().map(|option| {
         let picked = option.agent.clone();
@@ -169,7 +169,7 @@ pub(crate) fn harness_toggle(
             .disabled(!option.selectable)
             .missing(option.absent)
             .trailing(mark)
-            .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+            .on_press(move |state: &mut State, tx: &mut Tx| {
                 super::pick_segment(state, which, &picked, tx)
             });
         if let Some(title) = option.title {
@@ -232,7 +232,7 @@ pub(crate) fn yolo_control(which: Which, yolo: &Yolo, keys: String, t: &Tokens) 
 fn spoken(spec: &str) -> String {
     rune::Chord::parse(spec)
         .expect("a picker chord parses")
-        .label_on(rune::KeyPlatform::current())
+        .label_on(attn_ui::platform())
 }
 
 pub(crate) fn catalog_note(state: &State, which: Which, t: &Tokens) -> Option<El> {

@@ -376,10 +376,10 @@ fn a_card_whose_render_returns_nil_shows_its_text_line_at_rest_and_its_screen_on
         drawn(world).is_none() && says(world, line)
     });
     world.settle();
-    let at_rest = (world.runtime().stats.commits, world.runtime().stats.paints);
+    let at_rest = (world.runtime().stats.commits, world.runtime().paint_count());
     world.settle();
     assert_eq!(
-        (world.runtime().stats.commits, world.runtime().stats.paints),
+        (world.runtime().stats.commits, world.runtime().paint_count()),
         at_rest,
         "a card at its text line draws nothing while idle"
     );

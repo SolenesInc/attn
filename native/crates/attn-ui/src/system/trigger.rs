@@ -129,7 +129,7 @@ impl Trigger {
             return Control::new(disabled::dim(trigger), size);
         }
         let surface = if fill.a > 0.0 { fill } else { t.bg_panel };
-        let trigger = layers::pressable(trigger, surface, t).on_press_tx(press);
+        let trigger = layers::pressable(trigger, surface, t).on_press(press);
         Control::new(focus::ring(trigger, t), size)
     }
 }

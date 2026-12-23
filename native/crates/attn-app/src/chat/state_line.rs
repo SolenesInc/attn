@@ -4,7 +4,7 @@ use attn_ui::blocks::{
     BackgroundTask, LiveCalls, chat_background_line, chat_background_list, chat_live_card,
     chat_live_line, chat_meter, chat_offline_banner,
 };
-use rune::{El, KeyPlatform, col};
+use rune::{El, col};
 use serde_json::Value;
 
 use super::Tile;
@@ -73,7 +73,7 @@ fn background(
         })
         .description(crate::keymap::scoped_label(
             crate::keymap::ScopedCommand::ChatBackground,
-            KeyPlatform::current(),
+            attn_ui::platform(),
         ))
         .on_press(move |state: &mut State| super::toggle_background(state, &session));
     Some(
@@ -165,7 +165,7 @@ fn live_line(
         })
         .description(crate::keymap::scoped_label(
             crate::keymap::ScopedCommand::ChatCalls,
-            KeyPlatform::current(),
+            attn_ui::platform(),
         ))
         .on_press(move |state: &mut State| super::toggle_live_calls(state, &session)),
     )

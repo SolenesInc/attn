@@ -110,7 +110,7 @@ fn a_dialogs_actions_stay_whole_in_the_window_and_its_body_scrolls_however_long(
             if lines == 120 {
                 let header = find("header");
                 assert!(
-                    body.visible[1] + 0.5 >= bottom(&header) + 16.0,
+                    body.visible[1] + 0.5 >= bottom(&header) + 16.0 - attn_ui::system::RING_REACH,
                     "{size:?}, {lines} lines: rows scroll up to {} under a head that ends at {}",
                     body.visible[1],
                     bottom(&header)

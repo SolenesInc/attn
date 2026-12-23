@@ -13,7 +13,6 @@ pub fn scroll_bar(t: &Tokens) -> ScrollBarStyle {
     ScrollBarStyle::native(t.scrollbar_thumb, t.scrollbar_hover)
         .webkit_parts(BAR, 0.0, 0.0)
         .always_visible()
-        .room()
 }
 
 /// A page's bar: the 8 point bar drawn over the page's side inset rather than in room taken
@@ -29,14 +28,12 @@ pub fn dialog_scroll_bar(t: &Tokens) -> ScrollBarStyle {
     ScrollBarStyle::native(t.border, t.border_hover)
         .webkit_parts(8.0, 2.0, 0.0)
         .always_visible()
-        .room()
 }
 
 pub fn asks_scroll_bar(t: &Tokens) -> ScrollBarStyle {
     ScrollBarStyle::native(t.border, t.border_hover)
         .webkit_parts(6.0, 0.0, 0.0)
         .always_visible()
-        .room()
 }
 
 pub fn thin_scroll_bar(t: &Tokens) -> ScrollBarStyle {

@@ -1,8 +1,8 @@
 use attn_protocol::{MarkdownAnnotation, MarkdownAnnotationAnchor, ReviewRow};
 use attn_ui::Tokens;
 use attn_ui::blocks::{Actions, Block, Inline, Popover, Remark, Stack, Voice, key_choice};
-use attn_ui::system::{Reading, Type, keys_hint, read_as, words};
-use rune::{El, Key, KeyEvent, TextEdit, Tx, text};
+use attn_ui::system::{LongText, Reading, Type, keys_hint, read_as, words};
+use rune::{El, Key, KeyEvent, Tx, text};
 
 use crate::State;
 use crate::markdown::drafts::{self, Sent, To};
@@ -167,7 +167,7 @@ fn remove(id: &str, help: &'static str, t: &Tokens) -> El {
     let id = id.to_owned();
     attn_ui::GlyphButton::new(attn_ui::glyph::TIMES, help)
         .help(help)
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+        .on_press(move |state: &mut State, tx: &mut Tx| {
             if state.drafts.remove(&id, tx.clock()) {
                 state.readings.revision += 1;
             }
@@ -203,7 +203,7 @@ pub(crate) struct Composer {
 
 pub(crate) fn compose(state: &mut State, composer: Composer, tx: &mut Tx) {
     state.readings.reviews.composer = Some(composer);
-    state.readings.reviews.composer_text = TextEdit::new(String::new());
+    state.readings.reviews.composer_text = LongText::default();
     tx.focus(FIELD, false);
     state.readings.revision += 1;
 }
@@ -214,7 +214,7 @@ fn close(state: &mut State, tx: &mut Tx) {
     state.readings.revision += 1;
 }
 
-fn field(state: &mut State) -> &mut TextEdit {
+fn field(state: &mut State) -> &mut LongText {
     &mut state.readings.reviews.composer_text
 }
 
@@ -284,7 +284,7 @@ fn save(state: &mut State, tx: &mut Tx) {
     }
 }
 
-pub(crate) fn composer_view(composer: &Composer, written: &TextEdit, t: &Tokens) -> El {
+pub(crate) fn composer_view(composer: &Composer, written: &LongText, t: &Tokens) -> El {
     let (title, hint) = match composer.kind {
         Kind::Note => ("Write a note", "Waits for the send."),
         Kind::Question => ("Ask a question", "Sent at once."),
@@ -298,17 +298,15 @@ pub(crate) fn composer_view(composer: &Composer, written: &TextEdit, t: &Tokens)
         .file
         .as_ref()
         .map(|file| format!("{file} {}", range(Some(&composer.anchor))));
-    let area = attn_ui::system::text_area(written)
+    let area = attn_ui::system::resizable_text_area(written, field)
         .key(FIELD)
         .width(None)
-        .resizable()
         .label(title)
         .placeholder(if composer.kind == Kind::Question {
             "What do you want to know?"
         } else {
             "What should change here?"
         })
-        .on_edit(field)
         .on_key(on_key)
         .build(attn_ui::kit(t));
     Popover::new("review.composer", title)

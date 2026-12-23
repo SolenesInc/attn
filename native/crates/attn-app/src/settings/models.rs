@@ -170,7 +170,7 @@ fn model_row(adapter: &Adapter, model: &HarnessModel, entries: &[TierOverride], 
                     let model = model.clone();
                     Segment::new(format!("{key}.tier.{tier}"), tier_label(tier))
                         .chosen(selected.as_deref() == Some(tier))
-                        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                        .on_press(move |state: &mut State, tx: &mut Tx| {
                             set_tier(state, kind, &model, Some(tier), tx)
                         })
                 }))
@@ -449,7 +449,7 @@ fn quiet(
 ) -> El {
     Button::new(shown)
         .size(Size::Compact)
-        .on_press_tx(press)
+        .on_press(press)
         .build(t)
         .key(key)
         .label(label)

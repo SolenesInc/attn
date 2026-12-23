@@ -351,9 +351,7 @@ fn follow_as(state: &mut State, document: &Document, href: &str, browser: Browse
                 }
                 let machines = crate::machine::Machines::of(&state.facts);
                 match machines.refuse_open(&path, at.as_deref()) {
-                    None => tx
-                        .open_uri(&attn_term::links::file_url(&path))
-                        .map_err(|why| format!("{path}: {why}")),
+                    None => tx.open_path(&path).map_err(|why| format!("{path}: {why}")),
                     Some(_) if is_markdown(&path) => {
                         open_markdown(state, path, None, None, tx);
                         Ok(())
@@ -576,10 +574,8 @@ pub(crate) fn open_file(
     tx: &mut Tx,
 ) {
     let Some(Away { host, name }) = away.cloned() else {
-        let opened = safe_file(&path).and_then(|file| {
-            tx.open_uri(&attn_term::links::file_url(&file.to_string_lossy()))
-                .map_err(|why| why.to_string())
-        });
+        let opened =
+            safe_file(&path).and_then(|file| tx.open_path(file).map_err(|why| why.to_string()));
         if let Err(why) = opened {
             state
                 .window
@@ -673,7 +669,7 @@ fn safe_file(path: &str) -> Result<std::path::PathBuf, String> {
     std::fs::canonicalize(path).map_err(|e| e.to_string())
 }
 
-fn scheme(href: &str) -> Option<&str> {
+pub(crate) fn scheme(href: &str) -> Option<&str> {
     let (scheme, _) = href.split_once(':')?;
     let mut chars = scheme.chars();
     let first = chars.next()?;

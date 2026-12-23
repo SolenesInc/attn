@@ -1,12 +1,11 @@
 use attn_protocol::{AutomationDefinitionSummary, AutomationRunSummary};
 use attn_ui::blocks::{Actions, Block, Inline, List, Notice, Refusal, Section, Sheet};
 use attn_ui::system::{
-    Beside, Button, FieldState, IconSize, ListRow, Look, Reveal, Size, Tone, Type, icon_button,
-    line_box, switch, tag, words,
+    Beside, Button, FieldState, IconSize, ListRow, Look, Reveal, Size, TextInput, Tone, Type,
+    icon_button, line_box, switch, tag, words,
 };
 use attn_ui::{Tokens, glyph};
 use rune::{El, Key, KeyEvent, TextEdit, Tx, col};
-use rune_kit::TextInput;
 
 use super::{Automations, DRAWER, form};
 use crate::State;
@@ -42,7 +41,7 @@ fn drawer_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
 
 fn close_button(key: &str, label: &str, t: &Tokens) -> El {
     icon_button(key, label, glyph::TIMES, IconSize::Large)
-        .on_press_tx(super::close)
+        .on_press(super::close)
         .build(t)
         .into()
 }
@@ -51,7 +50,7 @@ fn new_button(key: &str, t: &Tokens) -> El {
     Button::new("New automation")
         .size(Size::Compact)
         .look(Look::Primary)
-        .on_press_tx(super::new_form)
+        .on_press(super::new_form)
         .build(t)
         .key(key.to_owned())
         .into()
@@ -143,14 +142,14 @@ fn definition_row(
         Button::new("Run now")
             .size(Size::Compact)
             .disabled(automations.running.contains_key(&id))
-            .on_press_tx(move |state: &mut State, tx: &mut Tx| super::run_now(state, id, tx))
+            .on_press(move |state: &mut State, tx: &mut Tx| super::run_now(state, id, tx))
             .build(t)
             .key(format!("automations.run-now.{id}"))
             .into(),
         Button::new("Edit")
             .size(Size::Compact)
             .look(Look::Quiet)
-            .on_press_tx(move |state: &mut State, tx: &mut Tx| super::edit(state, id, tx))
+            .on_press(move |state: &mut State, tx: &mut Tx| super::edit(state, id, tx))
             .build(t)
             .key(format!("automations.edit.{id}"))
             .into(),
@@ -231,7 +230,7 @@ fn definition_row(
                         Button::new(format!("Trust folder in {harness}"))
                             .size(Size::Compact)
                             .help(help)
-                            .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                            .on_press(move |state: &mut State, tx: &mut Tx| {
                                 super::fix(state, fix.clone(), tx);
                             })
                             .build(t)
@@ -286,7 +285,7 @@ fn pull_request_prompt(
                 .size(Size::Compact)
                 .look(Look::Primary)
                 .disabled(automations.running.contains_key(&id))
-                .on_press_tx(super::run_pull_request)
+                .on_press(super::run_pull_request)
                 .build(t)
                 .key(format!("automations.pr-run.{id}"))
                 .into(),

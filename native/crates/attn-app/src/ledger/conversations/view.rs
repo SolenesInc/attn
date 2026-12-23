@@ -95,7 +95,7 @@ fn list_row(
             _ => verb.label().into(),
         };
         row_verb(format!("ledger.row.{k}.verb"), said, t)
-            .on_press_tx(move |state: &mut State, tx: &mut Tx| super::run(state, &k, verb, tx))
+            .on_press(move |state: &mut State, tx: &mut Tx| super::run(state, &k, verb, tx))
     });
     let more = (verbs.len() > 1 && !busy).then(|| {
         let k = k.clone();
@@ -106,7 +106,7 @@ fn list_row(
             IconSize::Small,
         )
         .expanded(menu_open)
-        .on_press_tx(move |state: &mut State, _: &mut Tx| open_menu(state, &k))
+        .on_press(move |state: &mut State, _: &mut Tx| open_menu(state, &k))
     });
     let under = match note {
         Some(Note::Refused(said)) => vec![Block::custom(
@@ -144,7 +144,7 @@ fn list_row(
         .role("option")
         .unfocusable()
         .value(if selected { "selected" } else { "" })
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+        .on_press(move |state: &mut State, tx: &mut Tx| {
             super::select(state, &chosen);
             tx.focus(LIST, false);
         });
@@ -331,7 +331,7 @@ pub(crate) fn inspector(state: &State, selected: Option<&KeptConversationRow>, t
                     if busy {
                         el.a11y_value("disabled").opacity(0.5)
                     } else {
-                        el.on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                        el.on_press(move |state: &mut State, tx: &mut Tx| {
                             super::run(state, &k, verb, tx)
                         })
                     }

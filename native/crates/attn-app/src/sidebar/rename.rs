@@ -1,9 +1,9 @@
 use attn_protocol::{DesktopRenameMessage, RenameResultMessage, RenameSessionMessage};
 use attn_ui::Tokens;
 use attn_ui::blocks::{Actions, Block, Popover, Refusal};
-use attn_ui::system::{Button, FieldState, Look, line_box};
+use attn_ui::system::{Button, FieldState, Look, TextInput, line_box};
 use rune::{El, TextEdit, Tx};
-use rune_kit::{Placement, TextInput};
+use rune_kit::Placement;
 
 use crate::State;
 use crate::requests::Answer;
@@ -295,7 +295,7 @@ fn popover(rename: &Rename, t: &Tokens) -> El {
                 .push(
                     Button::new("Cancel")
                         .disabled(rename.saving)
-                        .on_press_tx(cancel)
+                        .on_press(cancel)
                         .build(t)
                         .key(format!("{key}.cancel")),
                 )
@@ -303,7 +303,7 @@ fn popover(rename: &Rename, t: &Tokens) -> El {
                     Button::new("Save")
                         .look(Look::Primary)
                         .disabled(rename.saving)
-                        .on_press_tx(submit)
+                        .on_press(submit)
                         .build(t)
                         .key(format!("{key}.save")),
                 ),

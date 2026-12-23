@@ -1,7 +1,7 @@
 use std::cell::{Cell, RefCell};
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use attn_app::State;
 use attn_app::screen::Screens;
@@ -9,7 +9,7 @@ use attn_client::{
     Clock, Connection, Frame, Link, LinkConfig, ManualClock, Parked, Performance, Pulse, Store,
     Subscription, TerminalEvent,
 };
-use rune::{Chord, Compositor, Env, Key, KeyEvent, Mods, Runtime, Tx};
+use rune::{Chord, Env, Key, KeyEvent, Mods, Runtime, Tx};
 
 use attn_app::automation::AppHooks;
 use attn_automation::Attempt;
@@ -85,10 +85,12 @@ pub struct World {
     pub performance: Performance,
     /// The user's folders the app saves into: `Downloads` and `home` under one temporary folder.
     files: tempfile::TempDir,
+    path_requests: Vec<rune::PathRequest>,
     runtime: Runtime<State>,
     screens: Screens,
     covered: bool,
     terminal_frames: usize,
+    reader: rune::AccessibilityLink,
     window_frames: usize,
     link: Option<Link>,
     /// The link to the daemon of the machine the app runs on, which connects only while the
@@ -174,6 +176,7 @@ impl<S: 'static> Driver<'_, S> {
 
     /// Presses a key, as the window hears it from the keyboard.
     pub fn key(&mut self, ev: KeyEvent) {
+        attn_app::acts::acted(Instant::now());
         self.runtime.key(ev);
     }
 
@@ -196,7 +199,7 @@ impl<S: 'static> Driver<'_, S> {
 
     /// Clicks the element `target` names.
     pub fn click(&mut self, target: Target) {
-        let screen = Screen(self.runtime.accessibility_json());
+        let screen = Screen(attn_automation::tree(self.runtime));
         let key = screen
             .get(target.clone())
             .key
@@ -211,7 +214,7 @@ impl<S: 'static> Driver<'_, S> {
     /// Right-clicks the element `target` names, as the secondary button presses and lets go on
     /// it.
     pub fn right_click(&mut self, target: Target) {
-        let screen = Screen(self.runtime.accessibility_json());
+        let screen = Screen(attn_automation::tree(self.runtime));
         let key = screen
             .get(target.clone())
             .key
@@ -220,6 +223,7 @@ impl<S: 'static> Driver<'_, S> {
             .runtime
             .find(&key)
             .unwrap_or_else(|| panic!("{key} is not laid out:\n{screen}"));
+        attn_app::acts::acted(Instant::now());
         self.runtime.pointer_move(x, y);
         self.runtime
             .button_down(x, y, rune::PointerButton::Secondary);
@@ -228,6 +232,7 @@ impl<S: 'static> Driver<'_, S> {
 
     /// Presses and lets go at `at` in window points.
     pub fn click_at(&mut self, at: (f32, f32)) {
+        attn_app::acts::acted(Instant::now());
         self.runtime.pointer_down(at.0, at.1);
         self.runtime.pointer_up(at.0, at.1);
     }
@@ -257,7 +262,7 @@ impl<S: 'static> Driver<'_, S> {
 
     /// Presses the element `target` names and drags to `to` in window points, still held.
     pub fn drag_over(&mut self, target: Target, to: (f32, f32)) {
-        let screen = Screen(self.runtime.accessibility_json());
+        let screen = Screen(attn_automation::tree(self.runtime));
         let key = screen
             .get(target.clone())
             .key
@@ -272,6 +277,7 @@ impl<S: 'static> Driver<'_, S> {
     /// Presses at `from` and drags to `to`, both in window points, still held.
     pub fn drag_from(&mut self, from: (f32, f32), to: (f32, f32)) {
         let (x, y) = from;
+        attn_app::acts::acted(Instant::now());
         self.runtime.pointer_down(x, y);
         crate::frames::draw(self.runtime, 0.0);
         let steps = 4;
@@ -286,8 +292,7 @@ impl<S: 'static> Driver<'_, S> {
 
 /// The key event the keyboard sends for `chord` on this platform.
 pub fn key_event(chord: &Chord) -> KeyEvent {
-    crate::machine::settle();
-    attn_automation::key_event(chord).unwrap_or_else(|why| panic!("{why}"))
+    attn_automation::key_event(chord, crate::platform()).unwrap_or_else(|why| panic!("{why}"))
 }
 
 /// An element as a screen reader heard it change: its text, and its caret as (line, character).
@@ -401,6 +406,7 @@ impl World {
         attn_app::use_prefs(prefs);
         attn_app::use_hour_cycle(attn_app::HourCycle::TwentyFour);
         attn_app::record_editor_launches();
+        attn_app::record_system_links();
         let files = tempfile::tempdir().expect("a temporary folder for the user's files");
         std::fs::create_dir(files.path().join("Downloads")).expect("a Downloads folder");
         attn_app::use_folders(attn_app::Folders {
@@ -496,6 +502,7 @@ impl World {
             scale: 2.0,
         };
         let mut runtime = attn_app::app().headless_runtime(size, env);
+        runtime.set_key_platform(crate::platform());
         APP_ON_KEY.get_or_init(|| runtime.on_key.expect("the app hears keys"));
         runtime.on_key = Some(heard);
         let clipboard = rune::clipboard::memory();
@@ -528,6 +535,7 @@ impl World {
         let mut world = World {
             performance,
             files,
+            path_requests: Vec::new(),
             daemon,
             machine,
             clipboard,
@@ -535,6 +543,7 @@ impl World {
             screens: Screens::default(),
             covered: false,
             terminal_frames: 0,
+            reader: rune::AccessibilityLink::new(),
             window_frames: 0,
             link: Some(link),
             machine_link,
@@ -617,6 +626,7 @@ impl World {
     pub fn press_menu_key(&mut self, ev: KeyEvent) -> bool {
         self.computer.heard_input();
         LEFT.set(false);
+        attn_app::acts::acted(Instant::now());
         self.runtime.key(ev);
         self.settle();
         LEFT.get()
@@ -945,7 +955,7 @@ impl World {
                 self.still_frame(&mut sampler);
                 self.land_motion(&sampler);
             }
-            if !self.covered && self.screens.redraws(&self.runtime) {
+            if !self.covered && attn_app::screen::screens_owed(&self.runtime) {
                 self.screens.draw_without_gpu(&mut self.runtime);
                 self.terminal_frames += 1;
             }
@@ -1253,7 +1263,7 @@ impl World {
                     ));
                 }
                 Attempt::Wait(what) => {
-                    let screen = self.runtime.accessibility_json();
+                    let screen = attn_automation::tree(&self.runtime);
                     if last.as_ref() == Some(&screen) {
                         return Err(format!(
                             "{action}: the world is quiet and still waits for {what}"
@@ -1312,7 +1322,7 @@ impl World {
     }
 
     pub fn screen(&self) -> Screen {
-        Screen::read(self.runtime.accessibility_json())
+        Screen::read(&self.runtime)
     }
 
     /// No frame requested and no wake within `quiet`: an idle window that draws nothing for at
@@ -1393,12 +1403,8 @@ impl World {
                 Attempt::Done(value) => return Ok(value),
                 Attempt::Fail(why) => return Err(why),
                 Attempt::Wait(what) => {
-                    let screen = self
-                        .capture
-                        .as_ref()
-                        .expect("Quick Capture started")
-                        .runtime
-                        .accessibility_json();
+                    let capture = self.capture.as_ref().expect("Quick Capture started");
+                    let screen = attn_automation::tree(&capture.runtime);
                     if last.as_ref() == Some(&screen) {
                         return Err(format!(
                             "{action}: the panel is quiet and still waits for {what}"
@@ -1531,14 +1537,16 @@ impl World {
     /// Listens to the window as a screen reader does, from its whole tree now on to the changes
     /// [`Self::screen_reader_heard`] reads.
     pub fn listen_as_screen_reader(&mut self) {
-        self.runtime.a11y_activate("attn");
-        self.runtime.a11y_update();
+        self.reader.activate();
+        self.reader.service(&mut self.runtime, "attn");
+        self.settle();
+        self.reader.service(&mut self.runtime, "attn");
     }
 
     /// What the window sent a screen reader for the element keyed `key` since the last call:
     /// `None` when it sent nothing new for it.
     pub fn screen_reader_heard(&mut self, key: &str) -> Option<Heard> {
-        let update = self.runtime.a11y_update()?;
+        let update = self.reader.service(&mut self.runtime, "attn")?;
         let (_, node) = update
             .nodes
             .iter()
@@ -1556,6 +1564,52 @@ impl World {
         })
     }
 
+    /// The texts a line runs through, each with the byte ranges the lines cover.
+    pub fn struck(&self) -> Vec<(String, Vec<[usize; 2]>)> {
+        let rt = &self.runtime;
+        let bars: Vec<[f32; 4]> = (rt.instances().iter())
+            .map(|i| i.rect.map(|px| px / rt.env.scale))
+            .filter(|[_, _, w, h]| *h <= 2.5 && *w > *h)
+            .collect();
+        let struck = |e: &rune::ElementInfo| -> Option<(String, Vec<[usize; 2]>)> {
+            let line = e.text_style.as_ref()?.line_height;
+            let [x, y, w, h] = e.rect;
+            let ranges: Vec<[usize; 2]> = (bars.iter())
+                .filter_map(|[bx, by, bw, bh]| {
+                    let (left, right, mid) = (bx + 0.5, bx + bw - 0.5, by + bh / 2.0);
+                    let inside = left >= x && right <= x + w && mid > y && mid < y + h;
+                    let down = (mid - y).rem_euclid(line) / line;
+                    if !inside || !(0.4..0.7).contains(&down) {
+                        return None;
+                    }
+                    let at = |x| Some(rt.text_at_in(&e.path, x, mid, false)?.offset());
+                    Some([at(left)?, at(right)?])
+                })
+                .collect();
+            (!ranges.is_empty()).then(|| (e.text.clone().unwrap_or_default(), ranges))
+        };
+        rt.elements().iter().filter_map(struck).collect()
+    }
+
+    /// The text that has a screen reader's focus, by the lines the reader reads, and its caret
+    /// as (line, character).
+    pub fn read_lines(&self) -> (Vec<String>, (usize, usize)) {
+        let tree = self.runtime.accessibility_tree();
+        let node = |id| tree.nodes.iter().find(|(n, _)| *n == id).map(|(_, n)| n);
+        let focused = node(tree.focus).expect("a screen reader has a focus");
+        let lines = focused.children().iter();
+        let read = lines.filter_map(|id| Some(node(*id)?.value()?.to_owned()));
+        let caret = focused
+            .text_selection()
+            .expect("the text has a caret")
+            .focus;
+        let line = focused.children().iter().position(|id| *id == caret.node);
+        (
+            read.collect(),
+            (line.expect("the caret's line"), caret.character_index),
+        )
+    }
+
     /// Terminal `id`'s `terminal-view` slice as the automation server reads it: what its screen
     /// holds now, whether or not a frame drew it.
     pub fn terminal_view(&mut self, id: &str) -> Option<serde_json::Value> {
@@ -1565,7 +1619,14 @@ impl World {
     /// The links the app asked the system to open since the last call, which a test run
     /// keeps instead of opening.
     pub fn opened_links(&mut self) -> Vec<String> {
-        self.runtime.take_url_requests()
+        let files = self
+            .take_path_requests(rune::PathAction::Open)
+            .into_iter()
+            .map(|path| attn_term::links::file_url(&path));
+        let mut links: Vec<String> = files.collect();
+        links.extend(self.runtime.take_url_requests());
+        links.extend(attn_app::take_system_links());
+        links
     }
 
     /// The editors the app started since the last call, which a test run keeps instead of
@@ -1593,10 +1654,13 @@ impl World {
     /// The paths the app asked the file manager to show since the last call, which a test run
     /// keeps instead of showing.
     pub fn revealed_paths(&mut self) -> Vec<String> {
-        self.runtime
-            .take_path_requests()
-            .into_iter()
-            .filter(|request| request.action == rune::PathAction::Reveal)
+        self.take_path_requests(rune::PathAction::Reveal)
+    }
+
+    fn take_path_requests(&mut self, action: rune::PathAction) -> Vec<String> {
+        self.path_requests.extend(self.runtime.take_path_requests());
+        self.path_requests
+            .extract_if(.., |request| request.action == action)
             .map(|request| request.path.to_string_lossy().into_owned())
             .collect()
     }

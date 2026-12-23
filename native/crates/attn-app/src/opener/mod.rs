@@ -486,7 +486,7 @@ pub(crate) fn open_markdown(
                     .window
                     .notify(format!("Could not open {path}: {why}"), tx),
                 (Err(_), true) => {
-                    if let Err(why) = tx.open_uri(&attn_term::links::file_url(&path)) {
+                    if let Err(why) = tx.open_path(&path) {
                         state
                             .window
                             .notify(format!("Could not open {path}: {why}"), tx);

@@ -4,12 +4,12 @@ use attn_ui::blocks::{
     Actions, Block, Disclosure, Field as FieldBlock, Inline, Notice, Prose, Refusal, Sheet, Stack,
 };
 use attn_ui::system::{
-    Beside, Button, FieldState, IconSize, Look, Segment, Segmented, Size, Trigger, TriggerLook,
-    Type, area_box, code_box, icon_button, line_box, switch, words,
+    Beside, Button, FieldState, IconSize, Look, Segment, Segmented, Size, TextInput, Trigger,
+    TriggerLook, Type, area_box, code_box, icon_button, line_box, switch, words,
 };
 use attn_ui::{Tokens, glyph};
 use rune::{Align, El, Key, KeyEvent, Side, TextEdit, Tx};
-use rune_kit::{Placement, PopupItem, PopupList, Select, TextInput};
+use rune_kit::{Placement, PopupItem, PopupList, Select};
 
 use super::model::{CatchUp, Continuity, Field, Location, Trigger as Starts};
 use super::{Form, KEY, Load, ZoneSuggestions, field_key, form, form_mut};
@@ -104,7 +104,7 @@ fn state_of(f: &Form, refused: bool) -> FieldState {
     }
 }
 
-fn field_of(state: &mut State, pick: impl FnOnce(&mut Form) -> &mut TextEdit) -> &mut TextEdit {
+fn field_of<T>(state: &mut State, pick: impl FnOnce(&mut Form) -> &mut T) -> &mut T {
     pick(
         state
             .window
@@ -122,7 +122,7 @@ pub(crate) fn view(state: &State, f: &Form, t: &Tokens) -> El {
         "New automation"
     };
     let close = icon_button(key("close"), "Close", glyph::TIMES, IconSize::Large)
-        .on_press_tx(super::close)
+        .on_press(super::close)
         .build(t);
     let mut sheet = Sheet::new(KEY, title);
     if let (Some(id), Load::Ready) = (f.id, &f.load) {
@@ -152,7 +152,7 @@ pub(crate) fn view(state: &State, f: &Form, t: &Tokens) -> El {
             Notice::error(format!("{}.error", key("load")), why.clone())
                 .action(
                     Button::new("Retry")
-                        .on_press_tx(super::reload)
+                        .on_press(super::reload)
                         .build(t)
                         .key(key("retry")),
                 )
@@ -238,7 +238,7 @@ fn trigger(f: &Form, t: &Tokens) -> El {
             .options(starts.into_iter().map(|(trigger, id, label)| {
                 Segment::new(key(&format!("trigger-{id}")), label)
                     .chosen(f.trigger == trigger)
-                    .on_press_tx(move |state: &mut State, _: &mut Tx| {
+                    .on_press(move |state: &mut State, _: &mut Tx| {
                         super::choose_trigger(state, trigger)
                     })
             }))
@@ -261,7 +261,7 @@ fn directory(f: &Form, t: &Tokens) -> Block {
         .action(
             Button::new("Browse")
                 .disabled(f.saving)
-                .on_press_tx(|state: &mut State, tx: &mut Tx| {
+                .on_press(|state: &mut State, tx: &mut Tx| {
                     crate::folders::choose(
                         state,
                         crate::folders::FolderFor::AutomationDirectory,
@@ -537,14 +537,14 @@ fn advisor_choice(state: &State, f: &Form) -> Option<Choice> {
 
 fn prompt(f: &Form, t: &Tokens) -> Block {
     let checked = super::field_of_key(&field_key(Field::Prompt));
-    let area = attn_ui::system::text_area(&f.prompt)
-        .key(field_key(Field::Prompt))
-        .label("Prompt")
-        .spellcheck(true)
-        .min_height(PROMPT_HEIGHT)
-        .resizable()
-        .on_edit(|s: &mut State| field_of(s, |f| &mut f.prompt))
-        .on_change(move |state: &mut State, _: &mut Tx| edited(state, checked));
+    let area = attn_ui::system::resizable_text_area(&f.prompt, |s: &mut State| {
+        field_of(s, |f| &mut f.prompt)
+    })
+    .key(field_key(Field::Prompt))
+    .label("Prompt")
+    .spellcheck(true)
+    .min_height(PROMPT_HEIGHT)
+    .on_change(move |state: &mut State, _: &mut Tx| edited(state, checked));
     FieldBlock::new(field_key(Field::Prompt), "Prompt")
         .control(area_box(area, state_of(f, f.errors.contains_key(&Field::Prompt)), t))
         .hint("This is the instruction the agent receives. Trigger details arrive separately as structured context — they can never rewrite this prompt.")
@@ -565,7 +565,7 @@ fn segments<T: Copy + PartialEq + 'static>(
             .options(options.iter().enumerate().map(|(i, &(value, words))| {
                 Segment::new(format!("segment{i}"), words)
                     .chosen(value == current)
-                    .on_press_tx(move |state: &mut State, _: &mut Tx| {
+                    .on_press(move |state: &mut State, _: &mut Tx| {
                         if let Some(f) = form_mut(state) {
                             pick(f, value);
                         }
@@ -814,7 +814,7 @@ fn overrides(f: &Form, t: &Tokens) -> Block {
     }
     part.control(
         Button::new("Add override")
-            .on_press_tx(super::add_override)
+            .on_press(super::add_override)
             .build(t)
             .key(key("overrides-add")),
     )
@@ -843,7 +843,7 @@ fn definition(f: &Form, t: &Tokens) -> Vec<Block> {
         actions = actions.push(
             Button::new(if f.copied { "Copied" } else { "Copy" })
                 .look(Look::Quiet)
-                .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                .on_press(move |state: &mut State, tx: &mut Tx| {
                     tx.copy(yaml.clone());
                     if let Some(f) = form_mut(state) {
                         f.copied = true;
@@ -876,7 +876,7 @@ fn footer(f: &Form, t: &Tokens) -> Vec<Block> {
             )
             .action(
                 Button::new("Reload")
-                    .on_press_tx(super::reload)
+                    .on_press(super::reload)
                     .build(t)
                     .key(key("reload")),
             )
@@ -895,7 +895,7 @@ fn footer(f: &Form, t: &Tokens) -> Vec<Block> {
         actions = actions.push(
             Button::new(words_shown)
                 .look(Look::Danger)
-                .on_press_tx(super::delete)
+                .on_press(super::delete)
                 .build(t)
                 .key(DELETE),
         );
@@ -912,7 +912,7 @@ fn footer(f: &Form, t: &Tokens) -> Vec<Block> {
             .then_end()
             .push(
                 Button::new("Cancel")
-                    .on_press_tx(super::close)
+                    .on_press(super::close)
                     .build(t)
                     .key(key("cancel")),
             )
@@ -921,7 +921,7 @@ fn footer(f: &Form, t: &Tokens) -> Vec<Block> {
                     .look(Look::Primary)
                     .disabled(f.save_blocked())
                     .shortcut("mod+enter")
-                    .on_press_tx(super::save)
+                    .on_press(super::save)
                     .build(t)
                     .key(key("save")),
             )
@@ -1552,7 +1552,7 @@ fn schedule(f: &Form, t: &Tokens) -> Vec<Block> {
                 .options(Tab::ALL.iter().enumerate().map(|(i, &(each, _, label))| {
                     Segment::new(format!("segment{i}"), label)
                         .chosen(each == tab)
-                        .on_press_tx(move |state: &mut State, _: &mut Tx| {
+                        .on_press(move |state: &mut State, _: &mut Tx| {
                             super::choose_tab(state, each)
                         })
                 }))

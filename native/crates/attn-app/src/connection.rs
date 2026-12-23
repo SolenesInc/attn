@@ -215,7 +215,7 @@ pub(crate) fn home_unreachable(
             screen = screen.child(El::from(
                 update_run::action_button(&action)
                     .size(Size::Compact)
-                    .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                    .on_press(move |state: &mut State, tx: &mut Tx| {
                         update_run::run_action(&action, state, tx)
                     })
                     .build(t)
@@ -230,7 +230,7 @@ pub(crate) fn home_unreachable(
             .child(El::from(
                 Button::new(format!("Roll back to {}", crate::machine::this_machine()))
                     .size(Size::Compact)
-                    .on_press_tx(crate::settings::machines::roll_back)
+                    .on_press(crate::settings::machines::roll_back)
                     .build(t)
                     .key("connection.home-unreachable.roll-back"),
             ));

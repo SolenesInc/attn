@@ -67,9 +67,15 @@ fn sync_terminals(rt: &mut Runtime<State>) -> TerminalColors {
 fn screens_drawn(rt: &mut Runtime<State>, redrawn: bool) {
     rt.state.terminals.echoes_drawn();
     ids_drawn(rt);
-    if redrawn {
-        rt.a11y_text_changed();
+    if rt.state.terminals.heard(redrawn) {
+        rt.invalidate();
     }
+}
+
+/// Whether a terminal's screen changed since the last frame that drew it.
+pub fn screens_owed(rt: &Runtime<State>) -> bool {
+    rt.state.terminals.undrawn()
+        || (!rt.has_pending_input() && mounted_for_other_scale(rt).next().is_some())
 }
 
 pub fn ids_drawn(rt: &mut Runtime<State>) -> bool {
@@ -101,13 +107,8 @@ impl Screens {
 }
 
 impl Compositor<State> for Screens {
-    fn features(&self) -> wgpu::Features {
+    fn features(&self) -> rune::wgpu::Features {
         Cells::FEATURES
-    }
-
-    fn redraws(&self, rt: &Runtime<State>) -> bool {
-        rt.state.terminals.undrawn()
-            || (!rt.has_pending_input() && mounted_for_other_scale(rt).next().is_some())
     }
 
     fn render(&mut self, f: &mut Frame<'_, State>) {

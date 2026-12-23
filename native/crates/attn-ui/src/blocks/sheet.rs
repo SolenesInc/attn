@@ -297,8 +297,8 @@ impl Sheet {
             match self.top_floor {
                 Some(floor) => band
                     .min_h(floor + 2.0 * Space::S4.pt() + 1.0)
-                    .shrink_first(),
-                None => band.shrink_first(),
+                    .shrink_by(crate::system::FIRST_TO_SHRINK),
+                None => band.shrink_by(crate::system::FIRST_TO_SHRINK),
             }
         });
         let spare =
@@ -323,7 +323,7 @@ impl Sheet {
                 .h(spare),
                 None => band
                     .key(format!("{key}.notices"))
-                    .shrink_first()
+                    .shrink_by(crate::system::FIRST_TO_SHRINK)
                     .min_h(floor),
             }
         });
@@ -331,7 +331,11 @@ impl Sheet {
             Some(body) => {
                 let body = body.key(format!("{key}.body"));
                 if self.room > 0.0 || self.least > 0.0 {
-                    body.grow_from(1.0, self.room).shrink().min_h(self.least)
+                    body.grow(1.0)
+                        .flex_basis(self.room)
+                        .min_w(0.0)
+                        .shrink()
+                        .min_h(self.least)
                 } else {
                     body.grow(1.0).min_h(0.0)
                 }
@@ -364,7 +368,11 @@ impl Sheet {
                 if self.fits.is_some() {
                     body.shrink().min_h(self.room)
                 } else {
-                    body.grow_from(1.0, self.room).shrink().min_h(self.least)
+                    body.grow(1.0)
+                        .flex_basis(self.room)
+                        .min_w(0.0)
+                        .shrink()
+                        .min_h(self.least)
                 }
             }
         };

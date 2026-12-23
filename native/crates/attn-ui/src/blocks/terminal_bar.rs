@@ -1,7 +1,7 @@
 use rune::{Color, El, Span, col, row};
-use rune_kit::{ScrollBar, TextInput};
+use rune_kit::ScrollBar;
 
-use crate::system::{IconSize, Size, Space, Type, door, icon_button, words};
+use crate::system::{IconSize, Size, Space, TextInput, Type, door, icon_button, words};
 use crate::{Frame, Tokens};
 
 /// How far the bars keep from the terminal's top, and from its right edge, where the

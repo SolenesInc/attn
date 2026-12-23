@@ -28,7 +28,6 @@ serde = "1.0.229"
 serde_json = "1.0.154"
 sha2 = "0.10"
 uuid = { version = "1.29", features = ["v4"] }
-wgpu = { version = "~30.0.1", default-features = false }
 zeroize = "1"
 
 [target.'cfg(target_os = "macos")'.dependencies]
@@ -53,10 +52,9 @@ blocking = ">=1.6.2, <1.7"
 x11rb = { version = "0.13", features = ["screensaver"] }
 
 [dev-dependencies]
-# Reads the accessibility tree as a screen reader's adapter does: lines and words.
-accesskit_consumer = "0.39.2"
 attn-testkit = { path = "../attn-testkit" }
 image = { version = "0.25", default-features = false, features = ["gif", "png"] }
+rune-core.workspace = true
 skrifa = "0.44"
 tempfile = "3"
 

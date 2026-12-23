@@ -107,7 +107,7 @@ pub(super) fn notice(state: &State, module: &str, tile: &str, t: &Tokens) -> Opt
     let start_button = Button::new("Start")
         .size(Size::Compact)
         .shortcut("r")
-        .on_press_tx(move |state: &mut State, tx| start(state, &module, tx))
+        .on_press(move |state: &mut State, tx: &mut Tx| start(state, &module, tx))
         .build(t)
         .key(format!("{key}.start"));
     Some(shown.action(start_button).build(t))
@@ -164,7 +164,7 @@ pub(crate) fn unfocused(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
 fn key(state: &mut State, place: &TileKey, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let plain_r = matches!(&ev.key, Key::Text(text) if text == "r")
         && !(ev.mods.cmd || ev.mods.ctrl || ev.mods.alt || tx.key_repeat());
-    if !plain_r || tx.in_text_field() {
+    if !plain_r || tx.text_focused() {
         return false;
     }
     let Some(module) = super::module_of(&state.facts, place) else {

@@ -13,12 +13,12 @@ use crate::terminal::{Decision, Heard, Target, TraceId, Typed};
 
 pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let terminal = keyboard_terminal(state, tx);
-    let target = Target::of(tx.focused(), tx.in_text_field(), terminal.is_some());
+    let target = Target::of(tx.focused(), tx.text_focused(), terminal.is_some());
     let now = tx.clock();
     let trace = state.terminals.trace.lock().unwrap().window_heard(
         Heard::Key(ev, tx.key_repeat()),
         target,
-        tx.in_text_field(),
+        tx.text_focused(),
         now,
     );
     let taken = heard_key(state, ev, &trace, tx);
@@ -160,7 +160,7 @@ fn heard_key(state: &mut State, ev: &KeyEvent, trace: &TraceId, tx: &mut Tx) -> 
     }
     let escape = ev.key == Key::Escape;
     let disarmed = escape && (crate::sidebar::crew::disarm(state) | state.scripts.disarm());
-    let ctx = context(state, tx, tx.in_text_field());
+    let ctx = context(state, tx, tx.text_focused());
     if ctx.modal {
         return matches!(state.keymap.resolve(ev, tx, &ctx), Press::Held(_)) || disarmed;
     }
@@ -475,7 +475,7 @@ fn clipboard_chord(ev: &KeyEvent) -> Option<Clipboard> {
         return None;
     }
     let m = ev.mods;
-    let mac = KeyPlatform::current() == KeyPlatform::Mac;
+    let mac = attn_ui::platform() == KeyPlatform::Mac;
     if mac {
         return match (letter, m.cmd, m.shift) {
             ('v', true, false) => Some(Clipboard::Paste),
@@ -524,7 +524,7 @@ fn types_text(ev: &KeyEvent) -> bool {
 }
 
 fn is_shell_ctrl_letter(ev: &KeyEvent) -> bool {
-    KeyPlatform::current() != KeyPlatform::Mac
+    attn_ui::platform() != KeyPlatform::Mac
         && ev.mods.ctrl
         && !ev.mods.alt
         && !ev.mods.shift
@@ -541,7 +541,7 @@ fn send_to_terminal(
     let Some(id) = terminal else {
         return false;
     };
-    let platform = KeyPlatform::current();
+    let platform = attn_ui::platform();
     let bytes = match keys::press(ev, tx.physical_key(), tx.key_repeat(), platform) {
         None => return false,
         Some(keys::Press::Bytes(bytes)) => bytes.to_vec(),

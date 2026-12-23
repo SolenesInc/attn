@@ -1,7 +1,7 @@
 use rune::{Family, TextStyle};
 
 /// The terminal's font stack, with the Nerd Font the app registers for icon glyphs.
-pub const FAMILY: &str = "Iosevka, Menlo, Monaco, \"DejaVu Sans Mono\", \"Courier New\", \"Symbols Nerd Font Mono\", monospace";
+pub const FAMILY: &str = "Iosevka, Menlo, Monaco, \"DejaVu Sans Mono\", \"Courier New\", \"Symbols Nerd Font Mono\", ui-monospace";
 pub const FONT_SIZE: f32 = 14.0;
 
 /// A terminal cell's size in points: as wide as

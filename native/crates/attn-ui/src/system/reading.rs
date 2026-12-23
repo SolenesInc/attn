@@ -273,7 +273,7 @@ pub fn note_style(ink: Color, t: &Tokens) -> MarkdownStyle {
 /// Words read on their own in `ink`, such as an ask: a document's type, which [`laid_out`]
 /// gives its widths.
 pub fn read_alone_style(ink: Color, t: &Tokens) -> MarkdownStyle {
-    door::document::family(t).text(ink).deep_heading(ink)
+    door::document::with_deep_headings(door::document::family(t).text(ink), ink)
 }
 
 /// `style` laid out across the `column` its reading measured, once it has: its paragraphs,

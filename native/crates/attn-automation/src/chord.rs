@@ -1,9 +1,9 @@
 use rune::{Chord, ChordKey, ChordMod, Key, KeyEvent, KeyPlatform, Mods};
 
-/// The key event the keyboard sends for `chord` on this platform: "mod+shift+k" is ⇧⌘K on
+/// The key event the keyboard sends for `chord` on `platform`: "mod+shift+k" is ⇧⌘K on
 /// macOS and Ctrl+Shift+K on Linux.
-pub fn key_event(chord: &Chord) -> Result<KeyEvent, String> {
-    let mods = mods_of(chord.mods_on(KeyPlatform::current()))?;
+pub fn key_event(chord: &Chord, platform: KeyPlatform) -> Result<KeyEvent, String> {
+    let mods = mods_of(chord.mods_on(platform), platform)?;
     let key = match chord.key() {
         ChordKey::Char(c) if (mods.cmd || mods.ctrl) && mods.shift && !c.is_alphanumeric() => {
             Key::Command(shifted(c))
@@ -31,8 +31,8 @@ pub fn key_event(chord: &Chord) -> Result<KeyEvent, String> {
 }
 
 /// The modifiers `held` names as a chord does, "mod+shift" or "alt", that a keyboard holds
-/// down on this platform. Empty holds none.
-pub fn held_mods(held: &str) -> Result<Mods, String> {
+/// down on `platform`. Empty holds none.
+pub fn held_mods(held: &str, platform: KeyPlatform) -> Result<Mods, String> {
     let named = held
         .split('+')
         .filter(|name| !name.is_empty())
@@ -47,11 +47,10 @@ pub fn held_mods(held: &str) -> Result<Mods, String> {
             )),
         })
         .collect::<Result<Vec<_>, _>>()?;
-    mods_of(named)
+    mods_of(named, platform)
 }
 
-fn mods_of(named: Vec<ChordMod>) -> Result<Mods, String> {
-    let platform = KeyPlatform::current();
+fn mods_of(named: Vec<ChordMod>, platform: KeyPlatform) -> Result<Mods, String> {
     let mut mods = Mods::default();
     for m in named {
         match m {

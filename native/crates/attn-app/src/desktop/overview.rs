@@ -403,7 +403,7 @@ pub(crate) fn create(state: &mut State, tx: &mut Tx) {
 
 pub(crate) fn held_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let cancels = ev.key == Key::Escape
-        && KeyPlatform::current() != KeyPlatform::Mac
+        && attn_ui::platform() != KeyPlatform::Mac
         && open(state).is_some_and(|overview| overview.held_by().is_some());
     if cancels {
         dismiss(state, tx);

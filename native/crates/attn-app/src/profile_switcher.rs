@@ -5,11 +5,11 @@ use attn_protocol::{
 use attn_ui::Tokens;
 use attn_ui::blocks::{Actions, Block, Field, Menu, Notice, Prose};
 use attn_ui::system::{
-    Button, FieldState, IconSize, ListRow, Look, Reveal, Size, Trigger, TriggerLook, Type, glyph,
-    icon_button, keycaps, line_box, words,
+    Button, FieldState, IconSize, ListRow, Look, Reveal, Size, TextInput, Trigger, TriggerLook,
+    Type, glyph, icon_button, keycaps, line_box, words,
 };
 use rune::{El, Key, KeyEvent, Mods, TextEdit, Tx};
-use rune_kit::{Placement, TextInput, popover};
+use rune_kit::{Placement, popover};
 
 use crate::requests::{Answer, Refused};
 use crate::shell::Layer;
@@ -462,6 +462,7 @@ pub(crate) fn pill(state: &State, short: bool, t: &Tokens) -> El {
             PILL_MAX_W
         });
     crate::sidebar::crowding::part(
+        state,
         crate::shell::title_bar_slot(PILL_SLOT, pill),
         crate::sidebar::crowding::Part::Profile,
     )
@@ -490,7 +491,7 @@ pub(crate) fn view(state: &State, t: &Tokens) -> Option<El> {
                 Button::new("New profile")
                     .look(Look::Quiet)
                     .trailing(keycaps(["N"], t))
-                    .on_press_tx(start_new)
+                    .on_press(start_new)
                     .build(t)
                     .key("profile-switcher.new"),
             ),
@@ -539,7 +540,7 @@ fn profile_row(profile: &Profile, current: bool, lit: bool, t: &Tokens) -> El {
         IconSize::Regular,
     )
     .help("Rename  R")
-    .on_press_tx({
+    .on_press({
         let id = id.clone();
         move |state: &mut State, tx: &mut Tx| start_rename(state, &id, tx)
     })
@@ -551,7 +552,7 @@ fn profile_row(profile: &Profile, current: bool, lit: bool, t: &Tokens) -> El {
         IconSize::Regular,
     )
     .help("Delete  ⌫")
-    .on_press_tx({
+    .on_press({
         let id = id.clone();
         move |state: &mut State, tx: &mut Tx| start_delete(state, &id, tx)
     })
@@ -578,7 +579,7 @@ fn back(t: &Tokens) -> El {
     Button::new("Back")
         .look(Look::Quiet)
         .trailing(keycaps(["esc"], t))
-        .on_press_tx(back_to_list)
+        .on_press(back_to_list)
         .build(t)
         .key("profile-switcher.back")
         .into()
@@ -618,7 +619,7 @@ fn name_form(
                 .look(Look::Primary)
                 .trailing(keycaps(["⏎"], t))
                 .disabled(busy || draft.text.trim().is_empty())
-                .on_press_tx(submit_name)
+                .on_press(submit_name)
                 .build(t)
                 .key("profile-switcher.submit"),
         )
@@ -635,7 +636,7 @@ fn delete_form(name: &str, busy: bool, t: &Tokens) -> (Block, Actions) {
                 .look(Look::Danger)
                 .trailing(keycaps(["⏎"], t))
                 .disabled(busy)
-                .on_press_tx(delete)
+                .on_press(delete)
                 .build(t)
                 .key("profile-switcher.confirm"),
         )

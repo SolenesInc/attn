@@ -261,7 +261,7 @@ fn views(state: &State, view: usize, t: &Tokens) -> Block {
         .role("tab")
         .focus_selected(on)
         .preserve_focus_on_press(true)
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| super::switch_view(state, i, tx))
+        .on_press(move |state: &mut State, tx: &mut Tx| super::switch_view(state, i, tx))
     });
     Block::control(
         "settings.analytics.views.slot",
@@ -312,7 +312,7 @@ fn rows(state: &State, page: &Analytics, items: &[Item], index: usize, t: &Token
             .subtitle(line, t)
             .in_view(i == index)
             .role("option")
-            .on_press_tx(move |state: &mut State, tx: &mut Tx| super::pick(state, key.clone(), tx))
+            .on_press(move |state: &mut State, tx: &mut Tx| super::pick(state, key.clone(), tx))
             .build(t)
             .focus_selected(i == index)
     };
@@ -394,7 +394,7 @@ fn footer(page: &Analytics, items: &[Item], t: &Tokens) -> Vec<Block> {
                 .look(Look::Quiet)
                 .size(system::Size::Compact)
                 .disabled(loading)
-                .on_press_tx(super::older)
+                .on_press(super::older)
                 .build(t)
                 .key("settings.analytics.older"),
         ));
@@ -405,7 +405,7 @@ fn footer(page: &Analytics, items: &[Item], t: &Tokens) -> Vec<Block> {
                 .look(Look::Quiet)
                 .size(system::Size::Compact)
                 .disabled(loading)
-                .on_press_tx(super::refresh)
+                .on_press(super::refresh)
                 .build(t)
                 .key("settings.analytics.refresh"),
         )
@@ -643,7 +643,7 @@ fn action(label: &'static str, key: &'static str, t: &Tokens) -> El {
     El::from(
         system::Button::new(label)
             .size(system::Size::Compact)
-            .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+            .on_press(move |state: &mut State, tx: &mut Tx| {
                 super::act_on_selected(state, key, tx);
             })
             .build(t)
@@ -750,7 +750,7 @@ fn confirming(yes: &'static str, on_yes: fn(&mut State, &mut Tx), t: &Tokens) ->
         .child(
             system::Button::new(yes)
                 .look(Look::Danger)
-                .on_press_tx(on_yes)
+                .on_press(on_yes)
                 .build(t)
                 .key("settings.analytics.confirm.yes")
                 .into(),

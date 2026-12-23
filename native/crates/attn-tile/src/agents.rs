@@ -252,7 +252,7 @@ fn agent_row<S: 'static>(screen: Rc<Screen>, doors: SharedDoors) -> HostNode {
                 let anchor = format!("{own}.chain");
                 let drawn = doors.borrow().part(&anchor);
                 let mark = chain_mark(drawn, label, mark_of(chain.get("mark"))?, &t);
-                Some(mark.on_press_tx(anchored::<S>(press, anchor)))
+                Some(mark.on_press(anchored::<S>(press, anchor)))
             }
         };
         let (settle, snooze, unsnooze) = (
@@ -302,7 +302,7 @@ fn agent_row<S: 'static>(screen: Rc<Screen>, doors: SharedDoors) -> HostNode {
             row.build(&t)
         });
         let row = match opens {
-            Some(p) => row.on_press_tx(move |s: &mut S, tx: &mut Tx| p.run(s, tx, vec![])),
+            Some(p) => row.on_press(move |s: &mut S, tx: &mut Tx| p.run(s, tx, vec![])),
             None => row,
         };
         Ok(match args.press_later("onChainHover") {

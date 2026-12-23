@@ -1,9 +1,12 @@
 use std::ops::Range;
 
 use attn_protocol::MarkdownAnnotationAnchor;
-use rune::TextSelection;
-use rune_kit::markdown::{Block as Parsed, Drawn, DrawnStep, parse};
-use rune_kit::{Kit, Markdown};
+use attn_ui::markdown::{front_matter, typeset};
+use rune::{SelectedText, TextSelection};
+use rune_kit::Markdown;
+use rune_kit::markdown::{
+    Block as Parsed, Dialect, QuoteKind, Rendered, TextStep, parse_with_transform,
+};
 
 use super::anchoring::{Block, Blocks, Found, content_hash};
 
@@ -16,22 +19,26 @@ struct Placed {
 
 #[derive(Debug)]
 pub(crate) struct Passages {
-    drawn: Drawn,
+    written: String,
+    rendered: Rendered,
     pub(crate) blocks: Blocks,
     placed: Vec<Option<Placed>>,
 }
 
 impl Passages {
-    pub(crate) fn read(source: &str, markdown: &Markdown, kit: &Kit) -> Passages {
-        let drawn = markdown.drawn(kit);
+    /// The passages of `markdown`, which reads `source` as [`typeset`] sets it.
+    pub(crate) fn read(source: &str, markdown: &Markdown) -> Passages {
+        let rendered = markdown.rendered();
         let lines = Lines::of(source);
         let mut blocks = Vec::new();
-        let mut owners: Vec<(Vec<DrawnStep>, usize)> = Vec::new();
+        let mut owners: Vec<(Vec<TextStep>, usize)> = Vec::new();
         let mut number = 0;
-        for (i, parsed) in parse(source).iter().enumerate() {
-            let Some(kind) = kind(parsed) else { continue };
-            let range = drawn.blocks().get(i).cloned().unwrap_or(0..0);
-            let at = vec![DrawnStep::Block(i)];
+        let parsed = parse_with_transform(source, Dialect::new(), &typeset(source));
+        let after_front_matter = usize::from(front_matter(source).is_some());
+        for (i, parsed) in parsed.iter().enumerate().skip(after_front_matter) {
+            let kind = kind(parsed);
+            let range = rendered.block_sources().get(i).cloned().unwrap_or(0..0);
+            let at = vec![TextStep::Block(i)];
             owners.push((at.clone(), blocks.len()));
             blocks.push(Block {
                 id: format!("b{number}-{kind}"),
@@ -51,11 +58,11 @@ impl Passages {
                 &mut owners,
             );
         }
-        let mut placed = Vec::with_capacity(drawn.texts().len());
-        for t in drawn.texts() {
+        let mut placed = Vec::new();
+        for (index, text) in rendered.texts().enumerate() {
             let Some(&(_, innermost)) = owners
                 .iter()
-                .filter(|(at, _)| t.at().starts_with(at))
+                .filter(|(at, _)| rendered.place(index).starts_with(at))
                 .max_by_key(|(at, _)| at.len())
             else {
                 placed.push(None);
@@ -75,10 +82,7 @@ impl Passages {
             let start = blocks[innermost].text.len();
             let mut units = Vec::new();
             let mut unit = 0;
-            let written = |byte: &usize| {
-                t.map.is_empty() || t.map.iter().any(|(_, text)| text.contains(byte))
-            };
-            for (byte, c) in t.text.char_indices().filter(|(byte, _)| written(byte)) {
+            for (byte, c) in text.char_indices() {
                 units.push((byte, unit));
                 let mut buf = [0; 2];
                 let encoded = c.encode_utf16(&mut buf);
@@ -87,8 +91,9 @@ impl Passages {
                 }
                 unit += encoded.len();
             }
-            units.push((t.text.len(), unit));
-            if let Some(((first, _), (last, _))) = t.map.first().zip(t.map.last()) {
+            units.push((text.len(), unit));
+            let written = rendered.source_ranges(source, index, 0..text.len());
+            if let Some((first, last)) = written.first().zip(written.last()) {
                 let (first, last) = (
                     lines.at(first.start),
                     lines.at(last.end.saturating_sub(1).max(first.start)),
@@ -107,7 +112,8 @@ impl Passages {
             }));
         }
         Passages {
-            drawn,
+            written: source.to_owned(),
+            rendered,
             blocks: Blocks {
                 blocks,
                 hash: content_hash(source),
@@ -123,29 +129,21 @@ impl Passages {
         part: Option<(usize, &str)>,
     ) -> Option<MarkdownAnnotationAnchor> {
         let in_part = part.and_then(|(start, source)| {
-            let first = self
-                .drawn
-                .blocks()
-                .iter()
-                .position(|b| b.contains(&start))?;
-            Some((
-                first,
-                super::read_as(source).drawn(attn_ui::unpainted_kit()),
-            ))
+            let blocks = self.rendered.block_sources();
+            let first = blocks.iter().position(|b| b.contains(&start))?;
+            Some((first, super::read_as(source).rendered()))
         });
-        let text_at = |within: &str| match part {
-            None => self.drawn.at(within),
+        let text_at = |root: &str, piece: &SelectedText| match part {
+            None => self.rendered.text_at(root, piece),
             Some(_) => {
-                let (first, drawn) = in_part.as_ref()?;
-                let local = drawn.texts().get(drawn.at(within)?)?.at();
-                let (DrawnStep::Block(block), rest) = local.split_first()? else {
+                let (first, local) = in_part.as_ref()?;
+                let (index, selected) = local.text_at(root, piece)?;
+                let (TextStep::Block(block), rest) = local.place(index).split_first()? else {
                     return None;
                 };
-                let top = DrawnStep::Block(first + block);
-                self.drawn
-                    .texts()
-                    .iter()
-                    .position(|t| t.at().split_first() == Some((&top, rest)))
+                let top = TextStep::Block(first + block);
+                let here = |i: &usize| self.rendered.place(*i).split_first() == Some((&top, rest));
+                Some(((0..self.placed.len()).find(here)?, selected))
             }
         };
         let pieces: Vec<(&Placed, Range<usize>)> = selection
@@ -153,9 +151,9 @@ impl Passages {
             .iter()
             .filter(|t| t.is_selected())
             .filter_map(|t| {
-                let within = t.path().split_once(&format!("{root}/"))?.1;
-                let placed = self.placed.get(text_at(within)?)?.as_ref()?;
-                Some((placed, t.authored()))
+                let (above, _) = t.path().split_once(&format!("{root}/"))?;
+                let (index, selected) = text_at(&format!("{above}{root}"), t)?;
+                Some((self.placed.get(index)?.as_ref()?, selected))
             })
             .collect();
         self.anchor_pieces(&pieces)
@@ -163,20 +161,24 @@ impl Passages {
 
     pub(crate) fn anchor_of_source(&self, range: Range<usize>) -> Option<MarkdownAnnotationAnchor> {
         let mut pieces: Vec<(&Placed, Range<usize>)> = Vec::new();
-        for (t, placed) in self.drawn.texts().iter().zip(&self.placed) {
+        for (index, (text, placed)) in self.rendered.texts().zip(&self.placed).enumerate() {
             let Some(placed) = placed else { continue };
-            for (source, text) in &t.map {
-                let (a, b) = (range.start.max(source.start), range.end.min(source.end));
-                if a >= b {
-                    continue;
-                }
-                let drawn = if source.len() == text.len() {
-                    text.start + (a - source.start)..text.start + (b - source.start)
-                } else {
-                    text.clone()
-                };
-                pieces.push((placed, drawn));
+            let in_range = |shown: Range<usize>| {
+                let written = self.rendered.source_ranges(&self.written, index, shown);
+                let mut written = written.iter();
+                written.any(|at| at.start < range.end && range.start < at.end)
+            };
+            if !in_range(0..text.len()) {
+                continue;
             }
+            let shown = text
+                .char_indices()
+                .map(|(at, c)| at..at + c.len_utf8())
+                .filter(|at| in_range(at.clone()));
+            let ends = shown.fold(None, |ends: Option<Range<usize>>, at| {
+                Some(ends.map_or(at.start, |ends| ends.start)..at.end)
+            });
+            pieces.extend(ends.map(|shown| (placed, shown)));
         }
         self.anchor_pieces(&pieces)
     }
@@ -210,7 +212,7 @@ impl Passages {
 
     pub(crate) fn source(&self, found: Found) -> Vec<Range<usize>> {
         let mut out = Vec::new();
-        for (t, placed) in self.drawn.texts().iter().zip(&self.placed) {
+        for (index, placed) in self.placed.iter().enumerate() {
             let Some(placed) = placed else { continue };
             let Some(offset) = self.offset_in(placed.block, found.block) else {
                 continue;
@@ -221,7 +223,9 @@ impl Passages {
             if a >= b {
                 continue;
             }
-            out.extend(t.source(placed.byte(a - from)..placed.byte(b - from)));
+            let shown = placed.byte(a - from)..placed.byte(b - from);
+            let written = self.rendered.source_ranges(&self.written, index, shown);
+            out.extend(written);
         }
         out
     }
@@ -255,21 +259,21 @@ impl Placed {
 
 fn items(
     parsed: &Parsed,
-    at: &[DrawnStep],
+    at: &[TextStep],
     parent: usize,
     number: &mut usize,
     blocks: &mut Vec<Block>,
-    owners: &mut Vec<(Vec<DrawnStep>, usize)>,
+    owners: &mut Vec<(Vec<TextStep>, usize)>,
 ) {
     let inner = |children: &[Parsed],
-                 at: &[DrawnStep],
+                 at: &[TextStep],
                  parent: usize,
                  number: &mut usize,
                  blocks: &mut Vec<Block>,
-                 owners: &mut Vec<(Vec<DrawnStep>, usize)>| {
+                 owners: &mut Vec<(Vec<TextStep>, usize)>| {
         for (j, child) in children.iter().enumerate() {
             let mut deeper = at.to_vec();
-            deeper.push(DrawnStep::Block(j));
+            deeper.push(TextStep::Block(j));
             items(child, &deeper, parent, number, blocks, owners);
         }
     };
@@ -277,7 +281,7 @@ fn items(
         Parsed::List { items: list, .. } => {
             for (k, item) in list.iter().enumerate() {
                 let mut item_at = at.to_vec();
-                item_at.push(DrawnStep::Item(k));
+                item_at.push(TextStep::Item(k));
                 let start_line = blocks[parent].start_line;
                 owners.push((item_at.clone(), blocks.len()));
                 blocks.push(Block {
@@ -293,11 +297,7 @@ fn items(
                 inner(item, &item_at, me, number, blocks, owners);
             }
         }
-        Parsed::Quote(children)
-        | Parsed::Alert(_, children)
-        | Parsed::Details { body: children, .. } => {
-            inner(children, at, parent, number, blocks, owners);
-        }
+        Parsed::Quote(children) => inner(children, at, parent, number, blocks, owners),
         _ => {}
     }
 }
@@ -311,18 +311,17 @@ fn chain(blocks: &[Block], block: usize) -> Vec<usize> {
     chain
 }
 
-fn kind(parsed: &Parsed) -> Option<&'static str> {
-    Some(match parsed {
-        Parsed::FrontMatter(_) => return None,
+fn kind(parsed: &Parsed) -> &'static str {
+    match parsed {
         Parsed::Heading(..) => "heading",
         Parsed::Code(_) | Parsed::Diff(_) | Parsed::Mermaid(_) => "code",
         Parsed::List { .. } => "list",
-        Parsed::Quote(_) | Parsed::Alert(..) => "blockquote",
+        Parsed::Quote(quote) if matches!(quote.kind, QuoteKind::Details { .. }) => "details",
+        Parsed::Quote(_) => "blockquote",
         Parsed::Rule => "thematic-break",
         Parsed::Table(_) => "table",
-        Parsed::Details { .. } => "details",
         _ => "paragraph",
-    })
+    }
 }
 
 struct Lines(Vec<usize>);
@@ -350,8 +349,7 @@ mod tests {
     fn read(source: &str) -> Passages {
         Passages::read(
             source,
-            &Markdown::new(source.to_owned()).smart_punctuation(true),
-            attn_ui::unpainted_kit(),
+            &Markdown::new(source.to_owned()).input_transform(typeset(source)),
         )
     }
 

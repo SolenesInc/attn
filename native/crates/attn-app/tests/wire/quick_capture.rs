@@ -1807,7 +1807,7 @@ fn the_open_mailbox_list_leaves_typing_with_the_draft_and_owns_return_wherever_t
     press(&mut world, "mod+k");
     world.capture_gesture(|d| {
         d.runtime
-            .accessibility_action("capture.mailboxes", rune::accesskit::Action::Focus, None);
+            .accessibility_action("capture.mailboxes", rune::a11y::Action::Focus, None);
     });
     assert_eq!(capture_focus(&world).as_deref(), Some("capture.message"));
 
@@ -1825,11 +1825,10 @@ fn the_open_mailbox_list_leaves_typing_with_the_draft_and_owns_return_wherever_t
         "opening the list hands the keyboard to the message"
     );
     world.capture_gesture(|d| {
-        assert!(d.runtime.accessibility_action(
-            "capture.recent",
-            rune::accesskit::Action::Focus,
-            None
-        ));
+        assert!(
+            d.runtime
+                .accessibility_action("capture.recent", rune::a11y::Action::Focus, None)
+        );
     });
     assert_eq!(capture_focus(&world).as_deref(), Some("capture.recent"));
 

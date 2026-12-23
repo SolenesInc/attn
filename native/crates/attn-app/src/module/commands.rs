@@ -453,7 +453,7 @@ pub(crate) fn confirmation(state: &State, t: &Tokens) -> Vec<El> {
                 .push(
                     El::from(
                         Button::new("Cancel")
-                            .on_press_tx(cancel)
+                            .on_press(cancel)
                             .build(t)
                             .key("module.confirm.cancel"),
                     )
@@ -462,7 +462,7 @@ pub(crate) fn confirmation(state: &State, t: &Tokens) -> Vec<El> {
                 .push(
                     Button::new(prompt.yes)
                         .look(Look::Primary)
-                        .on_press_tx(confirm)
+                        .on_press(confirm)
                         .build(t)
                         .key("module.confirm.confirm"),
                 ),

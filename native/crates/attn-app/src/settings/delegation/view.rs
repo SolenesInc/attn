@@ -6,9 +6,9 @@ use attn_ui::blocks::{
     Actions, Block, Column, Empty, Field, Inline, Notice, Prose, Section, SettingRow, Status,
     SubRow, Table, TableColumns, TableRow,
 };
-use attn_ui::system::{self, Control, IconSize, Look, Size, Tone, Type};
-use rune::{El, Icon, TextEdit, Tx};
-use rune_kit::{Button, ButtonVariant, ControlSize, Select, TextInput};
+use attn_ui::system::{self, Control, IconSize, Look, Size, TextInput, Tone, Type};
+use rune::{El, Icon, Tx};
+use rune_kit::{Button, ButtonVariant, ControlSize, Select};
 
 use super::table::{self, NEW, Slot};
 use super::{Delegation, commit, commit_undoable, page_state, page_state_mut, persist};
@@ -215,7 +215,7 @@ fn button(
 ) -> Control {
     system::Button::new(label)
         .look(look)
-        .on_press_tx(press)
+        .on_press(press)
         .build(t)
 }
 
@@ -291,7 +291,7 @@ pub(in crate::settings) fn page(state: &State, t: &Tokens) -> Vec<Block> {
                     system::Button::new("Undo")
                         .look(Look::Quiet)
                         .size(Size::Compact)
-                        .on_press_tx(super::undo)
+                        .on_press(super::undo)
                         .build(t)
                         .key("settings.delegation.undo.button"),
                 )
@@ -405,7 +405,7 @@ fn role_row(
         system::Button::new("+ Alternative model")
             .look(Look::Quiet)
             .size(Size::Compact)
-            .on_press_tx(add)
+            .on_press(add)
             .build(t)
             .key(format!("{key}.add-alternative")),
     );
@@ -487,7 +487,7 @@ fn text_field(
 ) -> Block {
     let d = page_state(state);
     let key = field.key();
-    let mut shown = TextEdit::new(
+    let mut shown = system::LongText::new(
         d.preferences
             .as_ref()
             .map(|p| field.value(p))
@@ -520,16 +520,14 @@ fn text_field(
         )
     } else {
         system::area_box(
-            attn_ui::system::text_area(edit)
-                .key(key.clone())
-                .label(label.to_owned())
-                .placeholder(placeholder.to_owned())
-                .on_edit(move |state: &mut State| super::draft_mut(state, &editing))
-                .on_blur(move |state: &mut State, tx: &mut Tx| {
-                    super::commit_draft(state, &left, tx)
-                })
-                .auto_grow(3, 12)
-                .resizable(),
+            attn_ui::system::resizable_text_area(edit, move |state: &mut State| {
+                super::draft_mut(state, &editing)
+            })
+            .key(key.clone())
+            .label(label.to_owned())
+            .placeholder(placeholder.to_owned())
+            .on_blur(move |state: &mut State, tx: &mut Tx| super::commit_draft(state, &left, tx))
+            .auto_grow(3, 12),
             system::FieldState::Ready,
             t,
         )
@@ -551,7 +549,7 @@ fn role_editor(state: &State, role: &DelegationRole, t: &Tokens) -> Vec<Block> {
             .variant(ButtonVariant::Ghost)
             .control_size(ControlSize::Small)
             .label_with(move |_, _| glyph)
-            .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+            .on_press(move |state: &mut State, tx: &mut Tx| {
                 let Some(preferences) = page_state(state).preferences.clone() else {
                     return;
                 };
@@ -667,7 +665,7 @@ fn alternative_row(
                 .look(Look::Quiet)
                 .size(Size::Compact)
                 .help(format!("Remove {name}"))
-                .on_press_tx(remove)
+                .on_press(remove)
                 .build(t)
                 .key(format!("{key}.remove"))
                 .label(format!("Remove {name}")),
@@ -856,7 +854,7 @@ fn empty(can_adopt: bool, t: &Tokens) -> Empty {
                 system::Button::new("Add Attn roles")
                     .look(Look::Primary)
                     .disabled(!can_adopt)
-                    .on_press_tx(adopt)
+                    .on_press(adopt)
                     .build(t),
             )
             .key("settings.delegation.adopt"),
@@ -990,13 +988,12 @@ fn adoption_panel(
     t: &Tokens,
 ) -> Block {
     let open = page_state(state).adoption_open.as_deref();
-    let k = crate::settings::kit(t);
     Section::new("settings.delegation.adoption", "Adopt maintained roles")
         .description("Some Attn roles look like roles you already have. Choose whether to add them beside your custom rows or replace one. Replacing keeps that row's model choices and on/off state.")
         .push_all(missing.iter().zip(names).map(|(template, name)| {
             let template = table::template_key(template);
             let select = adoption_select(preferences, adoption, &template, name, open == Some(template.as_str()))
-                .trigger(k);
+                .trigger(crate::settings::select_kit(t));
             SettingRow::new(format!("settings.delegation.adoption.{template}"), name.clone(), "", select).build(t)
         }))
         .push(
@@ -1012,7 +1009,7 @@ fn adoption_panel(
                 .push(
                     system::Button::new("Add Attn roles")
                         .look(Look::Primary)
-                        .on_press_tx(confirm_adoption)
+                        .on_press(confirm_adoption)
                         .build(t)
                         .key("settings.delegation.adoption.confirm"),
                 )

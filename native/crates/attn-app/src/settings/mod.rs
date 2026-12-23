@@ -544,8 +544,16 @@ pub(crate) fn automation_state(state: &State) -> serde_json::Value {
 }
 
 pub(in crate::settings) fn kit(t: &attn_ui::Tokens) -> &'static rune_kit::Kit {
-    attn_ui::kit(&attn_ui::Tokens {
+    attn_ui::kit(&in_primary(t))
+}
+
+pub(in crate::settings) fn select_kit(t: &attn_ui::Tokens) -> &'static rune_kit::Kit {
+    attn_ui::select_kit(&in_primary(t))
+}
+
+fn in_primary(t: &attn_ui::Tokens) -> attn_ui::Tokens {
+    attn_ui::Tokens {
         brand: t.primary,
         ..*t
-    })
+    }
 }

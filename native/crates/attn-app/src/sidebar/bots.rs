@@ -1,10 +1,9 @@
 use attn_client::Facts;
 use attn_protocol::{Bot, BotNewMessage, BotRemoveMessage, Session};
 use attn_ui::blocks::{Actions, BotRow, NameCard};
-use attn_ui::system::{Button, GroupHead, IconSize, Look, Size, icon_button};
+use attn_ui::system::{Button, GroupHead, IconSize, Look, Size, TextInput, icon_button};
 use attn_ui::{Dialog, Tokens};
 use rune::{El, Key, KeyEvent, TextEdit, Tx, col};
-use rune_kit::TextInput;
 
 use super::model::AgentState;
 use crate::State;
@@ -360,7 +359,7 @@ pub(crate) fn remove_confirmation(state: &State, t: &Tokens) -> Vec<El> {
                 .push(
                     El::from(
                         Button::new("Cancel")
-                            .on_press_tx(cancel_remove)
+                            .on_press(cancel_remove)
                             .build(t)
                             .key(REMOVE_CANCEL),
                     )
@@ -369,7 +368,7 @@ pub(crate) fn remove_confirmation(state: &State, t: &Tokens) -> Vec<El> {
                 .push(
                     Button::new("Remove bot")
                         .look(Look::Danger)
-                        .on_press_tx(confirm_remove)
+                        .on_press(confirm_remove)
                         .build(t)
                         .key(REMOVE_CONFIRM),
                 ),
@@ -409,7 +408,7 @@ pub(crate) fn section(state: &State, active_session: Option<&str>, t: &Tokens) -
     )
     .size(Size::Small)
     .selected(state.window.bots.make.is_some())
-    .on_press_tx(|state: &mut State, tx: &mut Tx| {
+    .on_press(|state: &mut State, tx: &mut Tx| {
         if state.window.bots.make.is_some() {
             close_make(state, tx);
         } else {
@@ -524,7 +523,7 @@ fn bot_row(
     let next_key =
         (index + 1 < bot_ids.len()).then(|| format!("sidebar.bot.{}", bot_ids[index + 1]));
     row.build(t)
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+        .on_press(move |state: &mut State, tx: &mut Tx| {
             super::open_agent(state, &session_id, tx);
         })
         .on_key(

@@ -1,9 +1,9 @@
 use attn_protocol::Seed;
 use attn_ui::Tokens;
 use attn_ui::blocks::{Inline, Refusal, Stack};
-use attn_ui::system::{Size, Trigger, TriggerLook, Type, dot_on_line, words};
+use attn_ui::system::{Menu, Size, Trigger, TriggerLook, Type, dot_on_line, words};
 use rune::{El, KeyEvent, Tx};
-use rune_kit::{Menu, MenuItem};
+use rune_kit::MenuItem;
 
 use super::board::{self, Verb};
 use super::model;
@@ -208,7 +208,7 @@ pub(super) fn overlay(state: &State, t: &Tokens, layers: &mut Vec<El>) {
     let title = seed
         .as_ref()
         .map_or(open.seed.as_str(), |s| s.title.as_str());
-    let menu = Menu::new(format!("{}.state-menu", open.at))
+    let menu = Menu::new(format!("{}.state-menu", open.at), t)
         .label(format!("Move {title}"))
         .anchor(trigger_key(&open.at))
         .open(true)
@@ -235,5 +235,5 @@ pub(super) fn overlay(state: &State, t: &Tokens, layers: &mut Vec<El>) {
             )
         })
     };
-    menu.build(attn_ui::kit(t), layers);
+    menu.build(layers);
 }

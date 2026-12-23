@@ -205,6 +205,7 @@ pub(crate) fn area(state: &State, t: &Tokens, scale: f32, reduced: bool) -> El {
                 crate::chat::reads(state),
                 crate::machines::reads(state),
                 crate::artifact::tile::reads(state),
+                state.terminals.reads(),
             ),
         ),
     );
@@ -1044,6 +1045,7 @@ fn tile(leaf: &Leaf, cx: &TileCx) -> El {
                 || cx.terminals.pointing_mark(runtime);
             let session = cx.sessions.iter().find(|s| s.id == pane.session_id);
             let slot = terminal_slot(
+                cx.terminals.slot(runtime, cx.scale),
                 (runtime, &pane.session_id),
                 (&terminal_name(&title, session), held),
                 holder.clone(),
@@ -1206,15 +1208,17 @@ fn tile(leaf: &Leaf, cx: &TileCx) -> El {
                             cx.now_ms,
                             t,
                         );
-                        col()
-                            .key(format!("tile.{}.document", leaf.id))
-                            .role("document")
-                            .label(&title)
-                            .holds_keys(held)
-                            .w_full()
-                            .grow(1.0)
-                            .min_h(0.0)
-                            .child(body)
+                        attn_ui::system::holds_keys(
+                            col()
+                                .key(format!("tile.{}.document", leaf.id))
+                                .role("document")
+                                .label(&title),
+                            held,
+                        )
+                        .w_full()
+                        .grow(1.0)
+                        .min_h(0.0)
+                        .child(body)
                     } else {
                         let machines = crate::machine::Machines::of(cx.facts);
                         crate::markdown::body(
@@ -1747,7 +1751,7 @@ fn bot_header(
                 attn_ui::system::Look::Plain
             })
             .size(attn_ui::system::Size::Compact)
-            .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+            .on_press(move |state: &mut State, tx: &mut Tx| {
                 if let Err(why) = crate::sidebar::bots::open_page(state, &bot_id, tx) {
                     state.window.notify(why, tx);
                 }
@@ -1908,7 +1912,7 @@ fn subline(key: &str, leaf: &str, session: &str, sub: Option<&Subline>, t: &Toke
         .chain(shows_id.then(|| {
             id_face(short.clone(), t.text_tertiary)
                 .button(format!("{key}.id"), format!("Copy session id {short}"), t)
-                .on_press_tx(move |_: &mut State, tx: &mut Tx| tx.copy(id.clone()))
+                .on_press(move |_: &mut State, tx: &mut Tx| tx.copy(id.clone()))
         }))
         .collect()
 }
@@ -1952,7 +1956,7 @@ fn focus_document_button(key: &str, desktop: &str, leaf: &str, cx: &TileCx) -> E
             .look(Look::Plain)
             .size(Size::Compact)
             .help(help)
-            .on_press_tx(press)
+            .on_press(press)
             .build(cx.t)
             .into(),
         Room::Medium | Room::Narrow => icon_button(
@@ -1963,7 +1967,7 @@ fn focus_document_button(key: &str, desktop: &str, leaf: &str, cx: &TileCx) -> E
         )
         .size(Size::Compact)
         .help(help)
-        .on_press_tx(press)
+        .on_press(press)
         .build(cx.t)
         .into(),
     };
@@ -2015,7 +2019,7 @@ fn header_button(
     icon_button(key, label, glyph, icon)
         .size(size)
         .ink(ink)
-        .on_press_tx(press)
+        .on_press(press)
         .build(t)
         .into()
 }
@@ -2043,7 +2047,9 @@ fn favorite_button(key: &str, page: attn_client::TileKey, on: bool, t: &Tokens) 
     icon_button(format!("{key}.favorite"), label, icon, IconSize::Regular)
         .size(Size::Compact)
         .ink(ink)
-        .on_press_tx(move |state, tx| crate::browser::favorites::toggle_shown(state, &page, tx))
+        .on_press(move |state: &mut State, tx: &mut Tx| {
+            crate::browser::favorites::toggle_shown(state, &page, tx)
+        })
         .build(t)
         .into()
 }
@@ -2204,7 +2210,7 @@ fn ime_caret(terminals: &Terminals, runtime_id: &str, theme: &TerminalColors) ->
         terminals.preedit(runtime_id),
         terminals.cell_font(runtime_id),
     ) else {
-        return Some(el().key(key).absolute(0.0, 0.0).ime_cursor_at(at));
+        return Some(el().key(key).absolute(0.0, 0.0).live_rect(at).ime_cursor());
     };
     let caret = el().key(key).absolute(0.0, 0.0).live_rect(at).ime_cursor();
     let color = attn_ui::colors::rgb;
@@ -2253,6 +2259,7 @@ pub(crate) fn embedded_terminal(
         pane: String::new(),
     };
     terminal_slot(
+        terminals.slot(runtime, scale),
         (runtime, session),
         ("Terminal", held),
         nowhere,
@@ -2263,6 +2270,7 @@ pub(crate) fn embedded_terminal(
 }
 
 fn terminal_slot(
+    slot: El,
     (runtime_id, session): (&str, &str),
     (title, held): (&str, bool),
     tile: Holder,
@@ -2273,13 +2281,9 @@ fn terminal_slot(
     let id = runtime_id.to_owned();
     let (pointing, pressing, wheeling, leaving) = (id.clone(), id.clone(), id.clone(), id.clone());
     let (moved_over, left, reader) = (session.to_owned(), session.to_owned(), session.to_owned());
-    let reading = id.clone();
-    let slot = el()
+    let slot = attn_ui::system::holds_keys(slot, held)
         .key(crate::terminal::slot_key(runtime_id))
-        .role("terminal")
         .label(title.to_owned())
-        .holds_keys(held)
-        .a11y_text_from(move |state: &State| state.terminals.reader_text(&reading))
         .w_full()
         .grow(1.0)
         .min_h(0.0)

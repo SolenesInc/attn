@@ -180,12 +180,12 @@ fn the_palette_puts_home_back_to_its_default_and_offers_no_close_on_home() {
 fn home_draws_nothing_while_nothing_changes() {
     let mut world = start(HOME, false);
     world.advance(Duration::from_secs(5));
-    let (commits, paints) = (world.runtime().stats.commits, world.runtime().stats.paints);
+    let (commits, paints) = (world.runtime().stats.commits, world.runtime().paint_count());
     for _ in 0..60 {
         world.advance(Duration::from_secs(1));
     }
     assert_eq!(
-        (world.runtime().stats.commits, world.runtime().stats.paints),
+        (world.runtime().stats.commits, world.runtime().paint_count()),
         (commits, paints),
         "Home drew frames in a minute with nothing changing"
     );

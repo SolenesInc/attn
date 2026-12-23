@@ -5,6 +5,7 @@ use rune::{Key, KeyEvent, Tx};
 
 use super::find;
 use crate::State;
+use crate::scroll;
 use crate::vim::{self, Command, Step};
 
 pub(crate) struct Doc {
@@ -120,7 +121,7 @@ pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         return false;
     }
     if let Some(tile) = held_editor_tile(state) {
-        let scroll = format!("notebook.tile.{tile}.scroll");
+        let viewport = format!("notebook.tile.{tile}.scroll");
         if vim::enabled(&state.facts.settings) {
             if state.window.ephemeral.vim_prefix.is_none()
                 && state
@@ -130,32 +131,32 @@ pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
             {
                 return crate::notebook::focus_tile_editor(state, &tile, tx);
             }
-            match vim::step(&mut state.window.ephemeral.vim_prefix, &scroll, ev, tx) {
+            match vim::step(&mut state.window.ephemeral.vim_prefix, &viewport, ev, tx) {
                 Step::Pending => return true,
                 Step::Command(command) => {
                     return match command {
                         Command::LineDown => {
-                            tx.scroll_by(&scroll, Reading::Text.line_height());
+                            scroll::by(&viewport, Reading::Text.line_height(), tx);
                             true
                         }
                         Command::LineUp => {
-                            tx.scroll_by(&scroll, -Reading::Text.line_height());
+                            scroll::by(&viewport, -Reading::Text.line_height(), tx);
                             true
                         }
                         Command::HalfPageDown => {
-                            tx.scroll_fraction(&scroll, 0.5);
+                            scroll::by_share(&viewport, 0.5, tx);
                             true
                         }
                         Command::HalfPageUp => {
-                            tx.scroll_fraction(&scroll, -0.5);
+                            scroll::by_share(&viewport, -0.5, tx);
                             true
                         }
                         Command::Top => {
-                            tx.scroll_to_y(&scroll, 0.0);
+                            tx.scroll_to_y(&viewport, 0.0);
                             true
                         }
                         Command::Bottom => {
-                            tx.scroll_to_bottom_instant(&scroll);
+                            tx.scroll_to_bottom_instant(&viewport);
                             true
                         }
                         Command::Search => crate::notebook::open_tile_find(state, &tile, tx),
@@ -201,10 +202,10 @@ pub(crate) fn step(state: &mut State, doc: &Doc, ev: &KeyEvent, tx: &mut Tx) -> 
 pub(crate) fn read(state: &mut State, doc: &Doc, command: Command, tx: &mut Tx) -> bool {
     let view = doc.view.as_str();
     match command {
-        Command::LineDown => tx.scroll_by(view, Reading::Text.line_height()),
-        Command::LineUp => tx.scroll_by(view, -Reading::Text.line_height()),
-        Command::HalfPageDown => tx.scroll_fraction(view, 0.5),
-        Command::HalfPageUp => tx.scroll_fraction(view, -0.5),
+        Command::LineDown => scroll::by(view, Reading::Text.line_height(), tx),
+        Command::LineUp => scroll::by(view, -Reading::Text.line_height(), tx),
+        Command::HalfPageDown => scroll::by_share(view, 0.5, tx),
+        Command::HalfPageUp => scroll::by_share(view, -0.5, tx),
         Command::Top => tx.scroll_to_y(view, 0.0),
         Command::Bottom => tx.scroll_to_bottom_instant(view),
         Command::Search => find::open(state, view, tx),
@@ -218,7 +219,7 @@ pub(crate) fn read(state: &mut State, doc: &Doc, command: Command, tx: &mut Tx) 
         Command::NextSection | Command::PrevSection => {
             let keys =
                 (doc.source)(state).map_or_else(|| doc.sections.clone(), |text| doc.headings(text));
-            tx.scroll_adjacent_key(view, keys, command == Command::NextSection, 0.0);
+            scroll::to_adjacent(view, keys, command == Command::NextSection, tx);
         }
         Command::Left
         | Command::Right

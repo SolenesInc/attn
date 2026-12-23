@@ -8,8 +8,7 @@ use attn_ui::system::{
     table_raw_overlay, words,
 };
 use rune::memo::memo;
-use rune::text::parley::editing::{Cursor, Selection};
-use rune::text::parley::layout::Affinity;
+use rune::text::Affinity;
 use rune::{El, Key, KeyEvent, KeyPlatform, TextEdit, Tx, col, el, row};
 
 use super::markdown::Style;
@@ -40,7 +39,7 @@ pub(super) fn collapsed_raw_toggle(
     let btn = Button::new("</> md")
         .size(Size::Compact)
         .look(Look::Quiet)
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+        .on_press(move |state: &mut State, tx: &mut Tx| {
             if let Some(editor) = access(state, &key)
                 && let Some(line) = editor.doc.ids().iter().position(|&id| id == block_id)
             {
@@ -60,7 +59,7 @@ pub(super) fn raw_mode_bar(editor_key: &str, block_id: u64, access: Access, t: &
     let btn = Button::new("Grid")
         .size(Size::Compact)
         .look(Look::Quiet)
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+        .on_press(move |state: &mut State, tx: &mut Tx| {
             let mut focus = None;
             if let Some(editor) = access(state, &key)
                 && let Some(line) = editor.doc.ids().iter().position(|&id| id == block_id)
@@ -183,7 +182,7 @@ pub(super) fn grid(editor_key: &str, te: &TableEdit, width: f32, access: Access,
                     Button::new("</> md")
                         .size(Size::Compact)
                         .look(Look::Quiet)
-                        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                        .on_press(move |state: &mut State, tx: &mut Tx| {
                             if let Some(editor) = access(state, &key)
                                 && let Some(lines) = editor.table_edit_lines()
                             {
@@ -369,7 +368,7 @@ fn inactive_cell(
     )
     .key(table::cell_key(editor_key, block_id, r, c))
     .label(cell_aria_label(r, c, value))
-    .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+    .on_press(move |state: &mut State, tx: &mut Tx| {
         let mut focus = None;
         if let Some(editor) = access(state, &key) {
             let avail = editor.wide_width();
@@ -391,7 +390,7 @@ fn ghost_row(editor_key: &str, block_id: u64, access: Access, t: &Tokens) -> El 
         .key(format!("{editor_key}.table.{block_id}.add-row"))
         .role("button")
         .label("Add row")
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+        .on_press(move |state: &mut State, tx: &mut Tx| {
             let mut focus = None;
             if let Some(editor) = access(state, &add_row_editor) {
                 editor.mutate_table(tx.clock(), |te, avail| {
@@ -424,7 +423,7 @@ fn action_btn(
             .size(Size::Compact)
             .look(Look::Quiet)
             .disabled(disabled)
-            .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+            .on_press(move |state: &mut State, tx: &mut Tx| {
                 let mut focus = None;
                 if let Some(editor) = access(state, &editor_key) {
                     mutate(editor, tx.clock());
@@ -521,14 +520,11 @@ fn can_move_vertically_in_cell(te: &TableEdit, avail_width: f32, delta: isize) -
         });
     let inner_w = (col_w - 2.0 * TABLE_CELL_PAD_X).max(1.0);
     let font = table_cell_font(te.row == 0);
-    let layout = rune::text::layout_styled(&te.cell.text, &[], &[], font, Some(inner_w));
-    if layout.len() <= 1 {
-        return false;
-    }
+    let layout = rune::text::layout(&te.cell.text, &[], font, Some(inner_w));
     let at = te.cell.focus.min(te.cell.text.len());
-    let sel = Selection::from(Cursor::from_byte_index(&layout, at, Affinity::Downstream));
-    let moved = sel.move_lines(&layout, delta, false);
-    super::line_of(&layout, moved.focus()) != super::line_of(&layout, sel.focus())
+    layout
+        .move_line(at, Affinity::Downstream, delta > 0, None)
+        .is_some()
 }
 
 fn cell_key(
@@ -570,7 +566,7 @@ fn cell_key(
         (te.model.rows.len(), te.model.cols(), te.row, te.col)
     };
     let is_redo = matches!(&ev.key, Key::Command('z') if m.shift)
-        || (KeyPlatform::current() != KeyPlatform::Mac && matches!(&ev.key, Key::Command('y')));
+        || (attn_ui::platform() != KeyPlatform::Mac && matches!(&ev.key, Key::Command('y')));
     let is_undo = matches!(&ev.key, Key::Command('z') if !m.shift && !m.alt);
     if is_redo || is_undo {
         let start_line = lines.start;

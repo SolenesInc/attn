@@ -1,9 +1,11 @@
 use rune::{El, col, el, row};
-use rune_kit::{ScrollBar, TextInput};
+use rune_kit::ScrollBar;
 
 use crate::blocks::{Block, Inline};
 use crate::keycap::Keys;
-use crate::system::{ListRow, Part, Radius, Said, Size, Space, Type, door, focus, words};
+use crate::system::{
+    ListRow, Part, Radius, Said, Size, Space, TextInput, Type, door, focus, words,
+};
 use crate::{Backdrop, Frame, Tokens};
 
 /// How wide a finder is, by what its rows hold.
@@ -159,7 +161,7 @@ const OPTION_LINE: Space = Space::S16;
 const LIST_INSET: Space = Space::S8;
 
 /// A finder's list of `rows`: it scrolls once the box reaches its height.
-pub fn list(key: impl Into<String>, rows: Vec<El>) -> El {
+pub fn list(key: impl rune::IntoMemoKey, rows: Vec<El>) -> El {
     scrolling(key, LIST_INSET, LIST_INSET, col().w_full().children(rows)).role("listbox")
 }
 
@@ -178,7 +180,7 @@ pub fn reveal(tx: &mut rune::Tx, list_key: impl Into<String>, row_key: Option<St
 /// reaches its height. The inset scrolls with the content and is kept as the scroll margin, so
 /// scrolled to either end, by hand or by a row scrolled into view, the content keeps the room
 /// it has at rest.
-fn scrolling(key: impl Into<String>, x: Space, y: Space, content: El) -> El {
+fn scrolling(key: impl rune::IntoMemoKey, x: Space, y: Space, content: El) -> El {
     col()
         .key(key)
         .w_full()
@@ -192,7 +194,7 @@ fn scrolling(key: impl Into<String>, x: Space, y: Space, content: El) -> El {
 }
 
 /// What a list says when it lists nothing.
-pub fn empty(t: &Tokens, key: impl Into<String>, message: impl Into<Said>) -> El {
+pub fn empty(t: &Tokens, key: impl rune::IntoMemoKey, message: impl Into<Said>) -> El {
     door::inset(row().w_full().justify_center(), Space::S16, Space::S16).child(
         words(message, Type::Small, t.text_muted)
             .key(key)
@@ -336,7 +338,7 @@ const HEADING_HANG: Space = Space::S4;
 /// it starts: its parts across, onto further lines when the line runs out. Where the window is
 /// too short for it and the finder's [`grouped`] list, the list gives way first; once the list
 /// is on its floor, the bar gives way and scrolls.
-pub fn bar(t: &Tokens, key: impl Into<String>, parts: Vec<El>) -> El {
+pub fn bar(t: &Tokens, key: impl rune::IntoMemoKey, parts: Vec<El>) -> El {
     let line = door::gaps(
         row().w_full().items_center().justify_between().flex_wrap(),
         Space::S8,
@@ -431,7 +433,7 @@ pub fn notices(blocks: Vec<Block>) -> El {
 /// [`notices`] that can outgrow a short window, keyed `key`: they give way and scroll so the
 /// footer under them stays whole, and a row scrolled into view at either end keeps the
 /// notices' inset between it and the edge.
-pub fn scrolling_notices(t: &Tokens, key: impl Into<String>, blocks: Vec<Block>) -> El {
+pub fn scrolling_notices(t: &Tokens, key: impl rune::IntoMemoKey, blocks: Vec<Block>) -> El {
     scrolling(
         key,
         OPTION_LINE,
@@ -446,12 +448,12 @@ const NOTICES_INSET: Space = Space::S12;
 /// A finder's list of groups, each under its heading: it scrolls past `max` points, or
 /// sooner where the window is shorter, giving way before the finder's [`bar`], and keeps
 /// [`GROUPED_FLOOR`] however short the window.
-pub fn grouped(key: impl Into<String>, label: &str, rows: Vec<El>, max: f32) -> El {
+pub fn grouped(key: impl rune::IntoMemoKey, label: &str, rows: Vec<El>, max: f32) -> El {
     list(key, rows)
         .label(label.to_owned())
         .max_h(max)
         .min_h(GROUPED_FLOOR)
-        .shrink_first()
+        .shrink_by(crate::system::FIRST_TO_SHRINK)
 }
 
 /// A heading and one row of two lines, with the list's inset above and below: 8 + 24 + 47 + 8

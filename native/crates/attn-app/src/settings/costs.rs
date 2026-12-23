@@ -94,7 +94,7 @@ pub(super) fn stretch(state: &State, t: &Tokens) -> El {
             .options(STRETCHES.into_iter().map(|(n, name)| {
                 Segment::new(format!("settings.costs.stretch.{n}"), name)
                     .chosen(n == days)
-                    .on_press_tx(move |state: &mut State, tx: &mut Tx| choose(state, n, tx))
+                    .on_press(move |state: &mut State, tx: &mut Tx| choose(state, n, tx))
             }))
             .build(t),
     )
@@ -219,7 +219,7 @@ pub(super) fn page(state: &State, t: &Tokens) -> Vec<Block> {
             Some(error) => Notice::warn("settings.costs.error", error.clone())
                 .action(
                     system::Button::new("Try again")
-                        .on_press_tx(read)
+                        .on_press(read)
                         .build(t)
                         .key("settings.costs.try-again"),
                 )

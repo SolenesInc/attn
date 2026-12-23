@@ -1,7 +1,10 @@
 //! The menu that says how long to snooze an agent, or to wait for it.
 
 use rune::Tx;
-use rune_kit::{Menu, MenuItem};
+use rune_kit::MenuItem;
+
+use crate::Tokens;
+use crate::system::Menu;
 
 use crate::calendar::{HourCycle, clock, local_day, local_instant, weekday};
 
@@ -156,13 +159,14 @@ impl SnoozeMenu<'_> {
             impl Fn(&mut S, &mut Tx) + 'static,
             impl Fn(&mut S, &mut Tx) + 'static,
         >,
+        t: &Tokens,
     ) -> Menu {
         let mode = mode(self.wait);
         let title = match self.wait {
             true => format!("Wait {} until", self.name),
             false => format!("Snooze {}", self.name),
         };
-        let mut menu = crate::system::row_menu(format!("{}.{mode}", self.key))
+        let mut menu = Menu::of_row(format!("{}.{mode}", self.key), t)
             .min_width(MIN_W)
             .label(title.clone())
             .open(true)
@@ -173,7 +177,7 @@ impl SnoozeMenu<'_> {
             menu = menu.item(
                 MenuItem::new(choice.label())
                     .key(item_key(self.key, self.wait, choice))
-                    .detail(choice.detail(self.opened_ms, self.cycle))
+                    .badge(choice.detail(self.opened_ms, self.cycle))
                     .on_select_tx(move |s: &mut S, tx: &mut Tx| pick(s, choice, tx)),
             );
         }

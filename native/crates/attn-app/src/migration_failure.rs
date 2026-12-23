@@ -87,7 +87,8 @@ pub(crate) fn screen(state: &State, marker: &MigrationMarker, t: &Tokens) -> El 
                         )
                         .child(
                             words(value, Type::Mono, t.text_primary)
-                                .grow_from(1.0, COPY_FLOOR)
+                                .grow(1.0)
+                                .flex_basis(COPY_FLOOR)
                                 .min_w(0.0)
                                 .wrap()
                                 .selectable(true)
@@ -97,7 +98,7 @@ pub(crate) fn screen(state: &State, marker: &MigrationMarker, t: &Tokens) -> El 
         );
     let copy = Button::new(if copied { "Copied" } else { "Copy details" })
         .size(Size::Compact)
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+        .on_press(move |state: &mut State, tx: &mut Tx| {
             tx.copy(report.clone());
             state.window.migration_details_copied = true;
         })

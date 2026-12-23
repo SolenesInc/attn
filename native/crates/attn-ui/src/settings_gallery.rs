@@ -147,13 +147,13 @@ fn facts(s: &Blocks, cx: &mut Cx<Blocks>) -> El {
                 "Log",
                 Inline::loose()
                     .child(words(if s.long { LONG_PATH } else { "/tmp/run-1.log" }, Type::Mono, t.text_primary).wrap_anywhere().shrink())
-                    .child(Button::new("Copy").size(Size::Compact).on_press_tx(noop).build(&t).key("facts.path.copy").into()),
+                    .child(Button::new("Copy").size(Size::Compact).on_press(noop).build(&t).key("facts.path.copy").into()),
             )
             .control(
                 "facts.folder",
                 "Folder",
                 Inline::loose()
-                    .child(Button::new("~/projects/reviewer").look(Look::Quiet).on_press_tx(noop).build(&t).key("facts.folder.copy").into()),
+                    .child(Button::new("~/projects/reviewer").look(Look::Quiet).on_press(noop).build(&t).key("facts.folder.copy").into()),
             )
             .build(&t),
         Facts::new("facts.tiles")
@@ -168,7 +168,7 @@ fn facts(s: &Blocks, cx: &mut Cx<Blocks>) -> El {
             .code("facts.tiles.oldest", "Oldest", "2 days")
             .code("facts.tiles.unreachable", "Unreachable", "1 of 3")
             .tone(Some(Tone::Warn))
-            .after(Button::new("Details").on_press_tx(noop).build(&t).key("facts.tiles.details"))
+            .after(Button::new("Details").on_press(noop).build(&t).key("facts.tiles.details"))
             .build(&t),
         Prose::hint("facts.hint", "Add hosts with `gh auth login --hostname <host>`.").build(&t),
         Prose::hint("facts.code", "This profile uses:")

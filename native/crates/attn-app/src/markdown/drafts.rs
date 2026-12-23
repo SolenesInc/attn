@@ -373,11 +373,7 @@ pub(crate) fn follow(state: &mut State, now: f64, tx: &mut Tx) -> bool {
         {
             draft.passages = Some((
                 document.revision,
-                Arc::new(Passages::read(
-                    text,
-                    &super::read_as(text),
-                    attn_ui::unpainted_kit(),
-                )),
+                Arc::new(Passages::read(text, &super::read_as(text))),
             ));
             draft.unplaced = true;
         }

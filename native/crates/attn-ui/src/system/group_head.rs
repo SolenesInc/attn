@@ -122,7 +122,7 @@ impl GroupHead {
             key: key.into(),
             said: said.into(),
             keys: None,
-            button: KitButton::new(label).on_press_tx(press),
+            button: KitButton::new(label).on_press(press),
         });
         self
     }
@@ -226,7 +226,9 @@ impl GroupHead {
             .children(self.asides)
             .child(
                 door::gap(row(), Space::S6)
-                    .grow_from(1.0, 0.0)
+                    .grow(1.0)
+                    .flex_basis(0.0)
+                    .min_w(0.0)
                     .h_full()
                     .items_center()
                     .child(spacer)
@@ -240,7 +242,7 @@ impl GroupHead {
             );
         let content = door::gap(content, Space::S6);
         let content = if hovering {
-            door::fade_before_hover(content, controls_width)
+            door::fade_before_hover(content, controls_width, ground, t)
         } else {
             content
         };

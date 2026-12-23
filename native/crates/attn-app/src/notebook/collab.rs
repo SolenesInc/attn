@@ -289,7 +289,7 @@ pub(crate) fn button(notebook: &super::Notebook, id: &SurfaceId, t: &Tokens) -> 
         Button::new(label)
             .size(Size::Compact)
             .look(look)
-            .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+            .on_press(move |state: &mut State, tx: &mut Tx| {
                 toggle_menu(state, &toggle_id, was_open, tx)
             })
             .build(t)
@@ -318,7 +318,7 @@ pub(crate) fn button(notebook: &super::Notebook, id: &SurfaceId, t: &Tokens) -> 
                 Button::new(title)
                     .size(Size::Compact)
                     .look(Look::Quiet)
-                    .on_press_tx(move |state: &mut State, _: &mut Tx| {
+                    .on_press(move |state: &mut State, _: &mut Tx| {
                         let entry = state.notebook.collab.entry(rail_id.clone()).or_default();
                         entry.rail_open_narrow = !entry.rail_open_narrow;
                         state.notebook.revision += 1;
@@ -423,7 +423,7 @@ pub(crate) fn menus(state: &State, t: &Tokens) -> Vec<El> {
                         Button::new(label)
                             .size(Size::Compact)
                             .look(if picked { Look::Plain } else { Look::Quiet })
-                            .on_press_tx(move |state: &mut State, _: &mut Tx| {
+                            .on_press(move |state: &mut State, _: &mut Tx| {
                                 let ui = state.notebook.collab.entry(pick_id.clone()).or_default();
                                 if !ui.selected.remove(&pick_sid) {
                                     ui.selected.insert(pick_sid.clone());
@@ -451,7 +451,7 @@ pub(crate) fn menus(state: &State, t: &Tokens) -> Vec<El> {
                     })
                     .size(Size::Compact)
                     .look(if chosen { Look::Plain } else { Look::Quiet })
-                    .on_press_tx(move |state: &mut State, _: &mut Tx| {
+                    .on_press(move |state: &mut State, _: &mut Tx| {
                         let ui = state.notebook.collab.entry(surf_id.clone()).or_default();
                         ui.policy.clone_from(&next_policy);
                         state.notebook.revision += 1;
@@ -469,7 +469,7 @@ pub(crate) fn menus(state: &State, t: &Tokens) -> Vec<El> {
                 .size(Size::Compact)
                 .look(Look::Primary)
                 .disabled(ui.busy || !has_live_selected)
-                .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                .on_press(move |state: &mut State, tx: &mut Tx| {
                     apply_collab(state, &start_id, true, tx)
                 })
                 .build(t)
@@ -482,7 +482,7 @@ pub(crate) fn menus(state: &State, t: &Tokens) -> Vec<El> {
                     .size(Size::Compact)
                     .look(Look::Danger)
                     .disabled(ui.busy)
-                    .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                    .on_press(move |state: &mut State, tx: &mut Tx| {
                         apply_collab(state, &end_id, false, tx)
                     })
                     .build(t)
@@ -506,24 +506,26 @@ pub(crate) fn menus(state: &State, t: &Tokens) -> Vec<El> {
         let close_outside = id.clone();
         let close_esc = id.clone();
         let anchor_key = view::key(id, "collab.button");
-        let panel = raised(body, Radius::Card, t)
-            .key(view::key(id, "collab.menu"))
-            .focusable(true)
-            .role("dialog")
-            .label("Document collaboration")
-            .anchored(anchor_key, Side::Bottom, Align::End, 6.0)
-            .on_press_outside(move |state: &mut State, _: &mut Tx| {
+        let panel = attn_ui::system::hears_press_outside(
+            raised(body, Radius::Card, t),
+            move |state: &mut State, _: &mut Tx| {
                 hide_popovers(state, &close_outside, None);
                 state.notebook.revision += 1;
-            })
-            .on_key(move |state: &mut State, ev, _: &mut Tx| {
-                if ev.key == Key::Escape {
-                    hide_popovers(state, &close_esc, None);
-                    state.notebook.revision += 1;
-                    return true;
-                }
-                false
-            });
+            },
+        )
+        .key(view::key(id, "collab.menu"))
+        .focusable(true)
+        .role("dialog")
+        .label("Document collaboration")
+        .anchored(anchor_key, Side::Bottom, Align::End, 6.0)
+        .on_key(move |state: &mut State, ev, _: &mut Tx| {
+            if ev.key == Key::Escape {
+                hide_popovers(state, &close_esc, None);
+                state.notebook.revision += 1;
+                return true;
+            }
+            false
+        });
         layers.push(panel);
     }
     layers
@@ -987,7 +989,7 @@ fn thread_card(
     if !th.quote.is_empty() && !th.orphan {
         let jump_key = editor_key.to_owned();
         let jump_at = th.start;
-        header = header.on_press_tx(move |state: &mut State, tx: &mut Tx| {
+        header = header.on_press(move |state: &mut State, tx: &mut Tx| {
             jump_to_thread(state, &jump_key, jump_at, tx);
         });
     }
@@ -1034,7 +1036,7 @@ fn thread_card(
             Button::new("Reopen")
                 .size(Size::Compact)
                 .look(Look::Plain)
-                .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                .on_press(move |state: &mut State, tx: &mut Tx| {
                     resolve_thread(state, &reopen_id, reopen_tid.clone(), false, tx);
                 })
                 .build(t)
@@ -1073,7 +1075,7 @@ fn thread_card(
                     .size(Size::Compact)
                     .look(Look::Plain)
                     .disabled(!has_text)
-                    .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                    .on_press(move |state: &mut State, tx: &mut Tx| {
                         reply_thread(state, &send_id, send_tid.clone(), true, tx);
                     })
                     .build(t)
@@ -1083,7 +1085,7 @@ fn thread_card(
                 Button::new("Resolve")
                     .size(Size::Compact)
                     .look(Look::Quiet)
-                    .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                    .on_press(move |state: &mut State, tx: &mut Tx| {
                         resolve_thread(state, &resolve_id, resolve_tid.clone(), true, tx);
                     })
                     .build(t)
@@ -1124,7 +1126,7 @@ pub(crate) fn rail(
                         Button::new("+ Note")
                             .size(Size::Compact)
                             .look(Look::Quiet)
-                            .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                            .on_press(move |state: &mut State, tx: &mut Tx| {
                                 let ui = state
                                     .notebook
                                     .collab
@@ -1196,7 +1198,7 @@ pub(crate) fn rail(
                             .size(Size::Compact)
                             .look(Look::Primary)
                             .disabled(u.overall.text.trim().is_empty())
-                            .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                            .on_press(move |state: &mut State, tx: &mut Tx| {
                                 submit_overall(state, &btn_save_id, tx);
                             })
                             .build(t)
@@ -1206,7 +1208,7 @@ pub(crate) fn rail(
                         Button::new("Cancel")
                             .size(Size::Compact)
                             .look(Look::Quiet)
-                            .on_press_tx(move |state: &mut State, _: &mut Tx| {
+                            .on_press(move |state: &mut State, _: &mut Tx| {
                                 if let Some(ui) = state.notebook.collab.get_mut(&cancel_id) {
                                     ui.overall_open = false;
                                     ui.overall.clear();
@@ -1271,7 +1273,7 @@ pub(crate) fn rail(
             Button::new(format!("Resolved ({})", resolved.len()))
                 .size(Size::Compact)
                 .look(Look::Quiet)
-                .on_press_tx(move |state: &mut State, _: &mut Tx| {
+                .on_press(move |state: &mut State, _: &mut Tx| {
                     let ui = state.notebook.collab.entry(toggle_id.clone()).or_default();
                     ui.show_resolved = !ui.show_resolved;
                     state.notebook.revision += 1;
@@ -1304,7 +1306,7 @@ pub(crate) fn rail(
                     .size(Size::Compact)
                     .look(Look::Primary)
                     .disabled(publishing)
-                    .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                    .on_press(move |state: &mut State, tx: &mut Tx| {
                         publish_drafts(state, &send_id, tx);
                     })
                     .build(t)

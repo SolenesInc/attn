@@ -7,7 +7,7 @@ use attn_app::State;
 use attn_app::desktop::layout::Frame;
 use attn_app::desktop::{Opened, Opener, Setup};
 use attn_client::Pulse;
-use rune::{Compositor, Env, Runtime};
+use rune::{Env, Runtime};
 
 use crate::screen::Screen;
 
@@ -138,8 +138,9 @@ impl TileRuntime {
         };
         let size = (frame.width as f32, frame.height as f32);
         let app = attn_app::tile_window_app(size);
-        let keeps_running = app.keeps_running();
+        let keeps_running = app.keep_running;
         let mut runtime = app.headless_runtime(size, env);
+        runtime.set_key_platform(crate::platform());
         runtime.use_clipboard(&rune::clipboard::memory());
         let inbox: Arc<Mutex<Vec<attn_app::UpdateIf>>> = Arc::default();
         let placed = Arc::new(Mutex::new(frame));
@@ -186,7 +187,7 @@ impl TileRuntime {
     }
 
     pub(crate) fn screen(&self) -> Screen {
-        Screen::read(self.runtime.accessibility_json())
+        Screen::read(&self.runtime)
     }
 
     /// Runs what the app handed the window, and draws it.
@@ -208,7 +209,7 @@ impl TileRuntime {
             crate::frames::draw(&mut self.runtime, 0.0);
             self.land_motion();
         }
-        if self.shown && self.screens.redraws(&self.runtime) {
+        if self.shown && attn_app::screen::screens_owed(&self.runtime) {
             self.screens.draw_without_gpu(&mut self.runtime);
         }
     }

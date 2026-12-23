@@ -26,7 +26,7 @@ pub fn stepper<S: 'static>(
         El::from(
             Button::mark(mark, IconSize::Small)
                 .disabled(disabled)
-                .on_press_tx(move |s: &mut S, tx: &mut Tx| press(s, tx))
+                .on_press(move |s: &mut S, tx: &mut Tx| press(s, tx))
                 .build(t)
                 .key(format!("{key}.{dir}"))
                 .label(format!("{said} {what}")),
@@ -38,7 +38,9 @@ pub fn stepper<S: 'static>(
         .role("status")
         .label(value.text())
         .wrap()
-        .grow_from(0.0, STEPPER_VALUE)
+        .grow(0.0)
+        .flex_basis(STEPPER_VALUE)
+        .min_w(0.0)
         .align(rune::Align::Center);
     let shown = if disabled {
         disabled::dim(shown)
@@ -85,7 +87,7 @@ pub fn arrows<S: 'static>(
                 .color(t.text_secondary)
                 .a11y_hidden(),
             )
-            .on_press_tx(move |s: &mut S, tx: &mut Tx| step(s, up, tx));
+            .on_press(move |s: &mut S, tx: &mut Tx| step(s, up, tx));
         layers::pressable(arrow, t.bg_input, t)
     };
     let pair = col()

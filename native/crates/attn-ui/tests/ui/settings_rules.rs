@@ -1,8 +1,8 @@
 //! The rules the blocks hold for the Settings pages, read from the gallery's stories.
 
-use rune::render::KIND_GLYPH;
+use attn_ui::system::TextInput;
+use rune::render::Kind;
 use rune::{App, AppSpec, Cx, El, Env, Runtime, TextEdit};
-use rune_kit::TextInput;
 
 const SCALE: f32 = 2.0;
 #[derive(Default)]
@@ -33,7 +33,7 @@ fn sibling_view(state: &Sibling, cx: &mut Cx<Sibling>) -> El {
         .push(Block::custom(
             "code.block",
             Button::new("Copy")
-                .on_press_tx(|_: &mut Sibling, _: &mut rune::Tx| {})
+                .on_press(|_: &mut Sibling, _: &mut rune::Tx| {})
                 .build(&t)
                 .key("copy")
                 .into(),
@@ -42,7 +42,7 @@ fn sibling_view(state: &Sibling, cx: &mut Cx<Sibling>) -> El {
             Actions::new("actions")
                 .push(
                     Button::new("Pair")
-                        .on_press_tx(|_: &mut Sibling, _: &mut rune::Tx| {})
+                        .on_press(|_: &mut Sibling, _: &mut rune::Tx| {})
                         .build(&t)
                         .key("pair"),
                 )
@@ -119,7 +119,7 @@ fn glyphs_in(rt: &Runtime<()>, rect: [f32; 4]) -> Vec<[f32; 4]> {
     let [x, y, w, h] = rect.map(|v| v * SCALE);
     rt.instances
         .iter()
-        .filter(|i| i.params[1] == KIND_GLYPH)
+        .filter(|i| i.kind() == Some(Kind::Glyph))
         .map(|i| i.rect)
         .filter(|g| {
             g[0] >= x && g[0] + g[2] <= x + w + 1.0 && g[1] >= y && g[1] + g[3] <= y + h + 1.0

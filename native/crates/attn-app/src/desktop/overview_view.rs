@@ -160,7 +160,7 @@ pub(crate) fn view(state: &State, t: &Tokens) -> Option<El> {
         .label("Desktop overview")
         .focusable(true)
         .no_focus_ring()
-        .on_press_tx(overview::dismiss);
+        .on_press(overview::dismiss);
     let Some(desktop) = overview::desktop_of(state, &overview.at().desktop) else {
         return Some(layer);
     };
@@ -187,13 +187,13 @@ pub(crate) fn view(state: &State, t: &Tokens) -> Option<El> {
     let new = overview.held_by().is_none().then(|| {
         at(
             below_lines + step(desktops_below.len()),
-            Block::new_desktop("overview.new", t).on_press_tx(overview::create),
+            Block::new_desktop("overview.new", t).on_press(overview::create),
         )
     });
     let lines = asking.iter().enumerate().map(|(i, n)| {
         let spot = spot(desktop, &n.leaf);
         let line = Block::line(format!("overview.line.{}", n.leaf), &n.member, &n.asks, t)
-            .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+            .on_press(move |state: &mut State, tx: &mut Tx| {
                 overview::land(state, spot.clone(), tx)
             });
         at(i as f32 * Block::LINE, line)
@@ -288,7 +288,7 @@ fn row(
             let outline = Miniature::outline(outline, &member, highlighted, at, (w, h), t);
             let tile = Miniature::tile(key, &member, highlighted, at, scale, picture, t)
                 .a11y_value(said.join(", "))
-                .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                .on_press(move |state: &mut State, tx: &mut Tx| {
                     overview::land(state, here.clone(), tx)
                 });
             Some((tile, outline))
@@ -414,7 +414,7 @@ fn strip(state: &State, desktop: &Desktop, t: &Tokens) -> El {
         &counted(members.len(), waiting),
         t,
     )
-    .on_press_tx(move |state: &mut State, tx: &mut Tx| overview::preview(state, &id, tx))
+    .on_press(move |state: &mut State, tx: &mut Tx| overview::preview(state, &id, tx))
 }
 
 fn counted(columns: usize, waiting: usize) -> String {

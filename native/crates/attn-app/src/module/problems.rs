@@ -104,7 +104,7 @@ fn open(state: &State, module: &str, key: &str, at: At, beside: &Holder, t: &Tok
     let (line, beside) = (at.line, beside.clone());
     let button = Button::new(label)
         .size(Size::Compact)
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+        .on_press(move |state: &mut State, tx: &mut Tx| {
             crate::terminal::open_path(state, path.clone(), line, &beside, tx);
         })
         .build(t)

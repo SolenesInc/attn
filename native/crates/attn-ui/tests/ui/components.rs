@@ -80,7 +80,7 @@ fn chevrons_pointing_right(rt: &Runtime<Opening>) -> Result<usize, f32> {
     let mut right = 0;
     for instance in &rt.instances {
         let turn = instance.params[0];
-        if instance.params[1] != rune::render::KIND_GLYPH || turn == 0.0 {
+        if instance.kind() != Some(rune::render::Kind::Glyph) || turn == 0.0 {
             continue;
         }
         if turn != closed {

@@ -283,12 +283,12 @@ fn a_clamped_failure_at_rest_asks_for_no_frame_and_commits_nothing() {
     assert!(has(&world, "update-run.details"));
     world.gesture(|_| {});
     assert!(world.runtime_is_at_rest());
-    let (commits, paints) = (world.runtime().stats.commits, world.runtime().stats.paints);
+    let (commits, paints) = (world.runtime().stats.commits, world.runtime().paint_count());
     for _ in 0..5 {
         world.gesture(|_| {});
     }
     assert_eq!(
-        (world.runtime().stats.commits, world.runtime().stats.paints),
+        (world.runtime().stats.commits, world.runtime().paint_count()),
         (commits, paints),
         "a resting banner went on committing or painting"
     );

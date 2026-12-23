@@ -1791,7 +1791,7 @@ fn place_pages(state: &mut State, vis: &crate::visibility::SurfaceVisibility, tx
     }
     state.browser.placed_at = Some(rune::commit_generation());
     for key in keys {
-        tx.read_element(view::page_key(&key), move |state: &mut State, area, tx| {
+        read_element(tx, view::page_key(&key), move |state, area, tx| {
             let covered = crate::visibility::covered(state, tx).tiles;
             let at = placement(state, area, covered).filter(|_| !on_empty_tab(state, &key));
             let moved = show(state, &key, at);
@@ -1799,12 +1799,28 @@ fn place_pages(state: &mut State, vis: &crate::visibility::SurfaceVisibility, tx
         });
     }
     if asks {
-        tx.read_element(crate::asks::panel::PAGE, |state: &mut State, area, tx| {
-            let at = placement(state, area, crate::visibility::covered(state, tx).asks);
-            let moved = show_asks(state, at);
-            shown(state, moved, tx);
-        });
+        read_element(
+            tx,
+            crate::asks::panel::PAGE.to_owned(),
+            |state, area, tx| {
+                let at = placement(state, area, crate::visibility::covered(state, tx).asks);
+                let moved = show_asks(state, at);
+                shown(state, moved, tx);
+            },
+        );
     }
+}
+
+/// Reads the element keyed `key` as the next commit lays it out, none when it draws none.
+fn read_element(
+    tx: &mut Tx,
+    key: String,
+    read: impl FnOnce(&mut State, Option<rune::ElementInfo>, &mut Tx) + 'static,
+) {
+    tx.read_elements(move |state: &mut State, elements, tx| {
+        let area = elements.iter().find(|e| e.key.as_deref() == Some(&key));
+        read(state, area.cloned(), tx);
+    });
 }
 
 fn placement(
@@ -1975,7 +1991,7 @@ fn follow_out(state: &mut State, vis: &crate::visibility::SurfaceVisibility, tx:
 fn report_out(state: &mut State, page: TileKey, tx: &mut Tx) {
     let window = state.window.tile.as_ref().map(|tile| tile.key().to_owned());
     state.browser.placed_at = Some(rune::commit_generation());
-    tx.read_element(view::page_key(&page), move |state: &mut State, area, tx| {
+    read_element(tx, view::page_key(&page), move |state, area, tx| {
         still(state, area.as_ref());
         let covered = crate::visibility::covered(state, tx).tiles;
         let zoom = crate::settings::text_scale(&state.facts.settings);

@@ -2519,11 +2519,8 @@ fn an_assistive_scroll_moves_the_crew_roster_when_its_members_overflow_as_on_mai
     );
     world.gesture(|d| {
         assert!(
-            d.runtime.accessibility_action(
-                "crew.roster",
-                rune::accesskit::Action::ScrollDown,
-                None
-            ),
+            d.runtime
+                .accessibility_action("crew.roster", rune::a11y::Action::ScrollDown, None),
             "crew.roster does not scroll down"
         );
     });

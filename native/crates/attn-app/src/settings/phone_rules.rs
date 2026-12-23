@@ -156,7 +156,7 @@ pub(super) fn rows(state: &State, profile_id: &str, t: &Tokens) -> Vec<Block> {
                 .options(NOTIFY.iter().map(|&(value, name)| {
                     Segment::new(format!("settings.choice.{ROLES}.{value}"), name)
                         .chosen(value == chosen)
-                        .on_press_tx(move |state: &mut State, tx: &mut Tx| choose(state, value, tx))
+                        .on_press(move |state: &mut State, tx: &mut Tx| choose(state, value, tx))
                 }))
                 .build(t),
         )

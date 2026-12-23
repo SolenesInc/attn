@@ -5,7 +5,7 @@ use attn_client::{AppMachine, Facts, Reach};
 use attn_protocol::OutpostInfo;
 
 pub(crate) fn this_machine() -> &'static str {
-    if rune::KeyPlatform::current() == rune::KeyPlatform::Mac {
+    if attn_ui::platform() == rune::KeyPlatform::Mac {
         "this Mac"
     } else {
         "this machine"
@@ -13,7 +13,7 @@ pub(crate) fn this_machine() -> &'static str {
 }
 
 pub(crate) fn this_machine_title() -> &'static str {
-    if rune::KeyPlatform::current() == rune::KeyPlatform::Mac {
+    if attn_ui::platform() == rune::KeyPlatform::Mac {
         "This Mac"
     } else {
         "This machine"

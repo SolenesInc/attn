@@ -48,7 +48,7 @@ pub(crate) fn view(state: &State, page: &PageId, t: &Tokens) -> Option<Block> {
             let button = Button::new(load)
                 .size(Size::Compact)
                 .look(Look::Plain)
-                .on_press_tx({
+                .on_press({
                     let page = page.clone();
                     move |state: &mut State, _: &mut Tx| {
                         super::load_offered(state, &page);
@@ -69,7 +69,7 @@ pub(crate) fn view(state: &State, page: &PageId, t: &Tokens) -> Option<Block> {
                 .size(Size::Compact)
                 .look(Look::Quiet)
                 .disabled(!comments::offered(state, page))
-                .on_press_tx({
+                .on_press({
                     let page = page.clone();
                     move |state: &mut State, tx: &mut Tx| {
                         comments::toggle(state, &page, tx);

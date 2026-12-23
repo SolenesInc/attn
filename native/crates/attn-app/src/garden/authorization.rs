@@ -21,7 +21,7 @@ impl Sheet<'_> {
             let opened = (spot.clone(), written.clone());
             let edit: El = quiet(if written.is_empty() { "Set" } else { "Change" })
                 .disabled(shown.busy)
-                .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                .on_press(move |state: &mut State, tx: &mut Tx| {
                     opened.0.write(state, &opened.1, tx)
                 })
                 .build(t)
@@ -32,7 +32,7 @@ impl Sheet<'_> {
                 let cleared = spot.clone();
                 let clear: El = quiet("Clear")
                     .disabled(shown.busy)
-                    .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                    .on_press(move |state: &mut State, tx: &mut Tx| {
                         authorize(&cleared, state, None, tx)
                     })
                     .build(t)

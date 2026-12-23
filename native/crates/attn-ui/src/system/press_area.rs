@@ -25,7 +25,7 @@ pub fn press_area<S: 'static>(
     if disabled {
         return Control::new(disabled::dim(area), Size::Compact);
     }
-    let area = layers::pressable(area, surface(open, t), t).on_press_tx(press);
+    let area = layers::pressable(area, surface(open, t), t).on_press(press);
     Control::new(focus::ring(area, t), Size::Compact)
 }
 
@@ -48,7 +48,7 @@ pub fn pick_area<S: 'static>(
             .a11y_value(value.into())
             .focus_selected(picked)
     });
-    layers::pressable(door::corner(area, Radius::Control), surface(picked, t), t).on_press_tx(pick)
+    layers::pressable(door::corner(area, Radius::Control), surface(picked, t), t).on_press(pick)
 }
 
 fn area(
@@ -79,4 +79,23 @@ fn area(
 
 fn surface(chosen: bool, t: &Tokens) -> Color {
     if chosen { t.bg_selected } else { t.bg_panel }
+}
+
+/// `e`, which hears a primary press that lands outside it before the press acts. The press still
+/// goes where it was aimed, so a card can step aside for a click elsewhere.
+pub fn hears_press_outside<S: 'static>(e: El, heard: impl Fn(&mut S, &mut Tx) + 'static) -> El {
+    e.on_any_press(
+        move |s: &mut S, button: rune::PointerButton, p: rune::PointerEvent, tx: &mut Tx| {
+            let inside = (0.0..=p.w).contains(&p.x) && (0.0..=p.h).contains(&p.y);
+            if button == rune::PointerButton::Primary && !inside {
+                heard(s, tx);
+            }
+        },
+    )
+}
+
+/// `e`, which a screen reader follows as the focus while the keys go to it without its having
+/// the window's focus, as `held` says.
+pub fn holds_keys(e: El, held: bool) -> El {
+    if held { e.a11y_focused() } else { e }
 }

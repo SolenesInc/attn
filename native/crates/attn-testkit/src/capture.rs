@@ -170,6 +170,7 @@ impl CaptureRuntime {
             scale: 2.0,
         };
         let mut runtime = quick_capture::app().headless_runtime(quick_capture::SIZE, env);
+        runtime.set_key_platform(crate::platform());
         let clipboard = rune::clipboard::memory();
         runtime.use_clipboard(&clipboard);
         let pending = std::mem::take(&mut *window.inbox.lock().unwrap());
@@ -206,7 +207,7 @@ impl CaptureRuntime {
     }
 
     pub(crate) fn screen(&self) -> Screen {
-        Screen::read(self.runtime.accessibility_json())
+        Screen::read(&self.runtime)
     }
 
     /// Runs what was handed the panel, and draws it.
