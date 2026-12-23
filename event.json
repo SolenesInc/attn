@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "A page can drop any file into ~/Downloads, skipping Chromium's dangerous-file and mixed-content checks",
+  "at": "2026-12-23T11:39:37.364Z",
+  "detail": "Commit 0cc115ae16cd3c7f508de129cb33f5903098eee2 (s-s4gqpq), review-main pass 219, confirmed by a fresh verifier. Read from attn and CEF source, not run on macOS.\n\nWhere: native/crates/attn-app/src/browser/cef/client.rs:339-360, browser/cef/downloads.rs:46-89 and 128-137.\n\nTrigger: any page in a Chromium browser tile, including one an agent navigates to in the background, starts a download with no user gesture (Content-Disposition: attachment, meta refresh, hidden iframe, scripted a[download].click()) of an installer, script or launcher type (.command, .sh, .pkg, .dmg, .jar, .mobileconfig, .webloc, .scpt), or over plain HTTP from an HTTPS page.\n\nWhy: can_download returns 1 for every live tile and on_before_download continues at once with the .part path. In CEF 158.0.7+g8900448, handling OnBeforeDownload this way skips DownloadTargetDeterminer, so danger_type stays NOT_DANGEROUS and the insecure-download status UNKNOWN. attn adds no prompt or check of its own, so the file lands in ~/Downloads under its real extension with a one-click Open on the shelf. Quarantine still applies, but does not stop the drop, a .dmg mount, a .webloc open or a .mobileconfig prompt.\n\nSeverity: P1 while browser_chromium_enabled is experimental and off by default (internal/setting/settings.go:221). It blocks promoting Chromium out of experimental.\n\nA fix needs: confirmation before a file is finalized into ~/Downloads, at least for dangerous and launcher types and for downloads with no user gesture (a held .part with Keep/Discard on the shelf, or a per-origin permission), and no HTTP download from an HTTPS page.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-app/src/browser/cef/client.rs",
+    "line": 339
+  },
+  "culprit": "0cc115ae16cd3c7f508de129cb33f5903098eee2"
+}
