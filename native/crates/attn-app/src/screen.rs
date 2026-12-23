@@ -72,12 +72,6 @@ fn screens_drawn(rt: &mut Runtime<State>, redrawn: bool) {
     }
 }
 
-/// Whether a terminal's screen changed since the last frame that drew it.
-pub fn screens_owed(rt: &Runtime<State>) -> bool {
-    rt.state.terminals.undrawn()
-        || (!rt.has_pending_input() && mounted_for_other_scale(rt).next().is_some())
-}
-
 pub fn ids_drawn(rt: &mut Runtime<State>) -> bool {
     if rt.state.terminals.has_unresolved_ids() {
         rt.update_if(|state, tx| {
@@ -98,11 +92,13 @@ pub fn ids_drawn(rt: &mut Runtime<State>) -> bool {
 }
 
 impl Screens {
-    pub fn draw_without_gpu(&mut self, rt: &mut Runtime<State>) {
+    /// Draws the terminals as `render` does, and tells whether a screen had changed.
+    pub fn draw_without_gpu(&mut self, rt: &mut Runtime<State>) -> bool {
         sync_terminals(rt);
         let redrawn = rt.state.terminals.undrawn();
         rt.state.terminals.grids().for_each(drop);
         screens_drawn(rt, redrawn);
+        redrawn
     }
 }
 

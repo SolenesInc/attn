@@ -2,13 +2,26 @@ use attn_app::State;
 use rune::Runtime;
 use rune::render::{Instance, Kind};
 
-/// Whether `rt` has work only another frame does: input it took, an agent's shot or press in a
-/// tile the person does not see, or a module screen's items, of which a frame places what fits in
-/// a few milliseconds, so a busy machine takes more frames.
-pub(crate) fn owed(rt: &Runtime<State>) -> bool {
+/// Wakes `rt` as the app wakes its window, and tells whether a frame follows. A window at rest
+/// polls first, and draws only when the poll changed the view or asked for the next frame.
+pub(crate) fn woken(rt: &mut Runtime<State>) -> bool {
+    let draws = rt.resting_wake();
+    if let Some(draws) = draws {
+        rt.resting_wake_frame(draws);
+    }
+    draws.unwrap_or(true)
+}
+
+/// Whether `rt` has work only another frame does: input it took, a view out of date, an agent's
+/// shot or press in a tile the person does not see, or a module screen's items, of which a frame
+/// places what fits in a few milliseconds, so a busy machine takes more frames. A timer that is
+/// due wakes `rt` first.
+pub(crate) fn owed(rt: &mut Runtime<State>) -> bool {
     rt.has_pending_input()
+        || rt.needs_commit()
         || rt.state.module_screens_placing()
         || rt.state.acting_in_an_unseen_tile()
+        || (rt.core().has_immediate_wake_pending() && woken(rt))
 }
 
 /// Draws a frame of `rt`, `dt` seconds on, as a window does, and fails the test when a backdrop

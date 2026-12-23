@@ -59,6 +59,9 @@ const FIRST_SIZE: (u16, u16) = (80, 24);
 /// How often pointer motion over an agent's terminal tells the daemon the user is there:
 /// sampled well inside the daemon's five-second quiet window.
 const POINTER_ACTIVITY_INTERVAL: f64 = 0.25;
+/// The longest a key's frame waits for its echo. A local shell's echo was drawn 5.4 ms after the
+/// key at p90 of 80 keys; a key with no echo changes nothing on screen.
+const ECHO_WAIT: std::time::Duration = std::time::Duration::from_millis(50);
 
 #[derive(Clone)]
 pub struct TerminalInbox {
@@ -252,6 +255,8 @@ pub struct Terminals {
     metrics: Option<Metrics>,
     theme: TerminalColors,
     undrawn: bool,
+    /// The window was asked for the frame that draws `undrawn`.
+    frame_asked: bool,
     /// While a screen reader listens, how many times the screens it reads were redrawn.
     read_aloud: std::cell::Cell<Option<u64>>,
     preedit: Option<(String, String)>,
@@ -564,8 +569,12 @@ impl Terminals {
             release(&id, &mut term, None, 0, rides);
             let mut screen = std::mem::take(&mut term.grid);
             screen.set_images(Vec::new(), 0);
+            let has_text = screen
+                .text_lines()
+                .iter()
+                .any(|line| !line.trim().is_empty());
             let hidden = Hidden {
-                screen: Some(screen),
+                screen: has_text.then_some(screen),
                 layout: term.layout,
             };
             self.hidden.insert(id.clone(), hidden);
@@ -1577,6 +1586,7 @@ impl Terminals {
 
     pub(crate) fn grids(&mut self) -> impl Iterator<Item = (u32, &Grid)> {
         self.undrawn = false;
+        self.frame_asked = false;
         self.refresh_hovers();
         let theme = self.theme;
         let metrics = self.metrics();
@@ -1655,6 +1665,23 @@ impl Terminals {
 
     pub(crate) fn undrawn(&self) -> bool {
         self.undrawn
+    }
+
+    /// Asks for the frame that draws a changed screen, once until it comes: a window at rest
+    /// draws no frame for a wake that left the view as it was.
+    pub(crate) fn ask_for_frame(&mut self, tx: &mut Tx) {
+        if self.undrawn && !self.frame_asked {
+            self.frame_asked = true;
+            draw_even_when_resting(tx);
+        }
+    }
+
+    /// Holds back the frame a key sent to terminal `id` would draw, so the key's echo comes in
+    /// that frame and not in the one after it.
+    pub(crate) fn wait_for_echo(&self, id: &str, tx: &mut Tx) {
+        if self.live(id) && !self.undrawn {
+            tx.hold_frame(ECHO_WAIT);
+        }
     }
 
     pub fn screen_size(&mut self, id: &str) -> Option<(u16, u16)> {

@@ -788,6 +788,7 @@ fn poll(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     let lost_keyboard = focus::return_tile_keyboard(state, tx);
     let scripted = scripts::follow(state, now, &vis, tx);
     let acted = tile_agent::follow(state, now, tx);
+    state.terminals.ask_for_frame(tx);
     pre_changed || lost_keyboard || scripted || acted || browsed_pages || pictured || launch_tiles
 }
 
@@ -889,6 +890,7 @@ fn poll_tile_window(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     let lost_keyboard = focus::return_tile_keyboard(state, tx);
     let scripted = scripts::follow(state, now, &vis, tx);
     let acted = tile_agent::follow(state, now, tx);
+    state.terminals.ask_for_frame(tx);
     pre_changed || lost_keyboard || scripted || acted || browsed_pages || pictured || launch_tiles
 }
 
@@ -905,6 +907,7 @@ fn build_app(init: fn() -> State) -> rune::App<State> {
         Titlebar::new(shell::TITLE_BAR_HEIGHT)
             .traffic_lights(shell::TRAFFIC_LIGHTS.0, shell::TRAFFIC_LIGHTS.1),
     )
+    .keyboard_dispatch(rune::KeyboardDispatch::Immediate)
     .on_ime(keys::on_ime)
     .on_key_capture(|state, ev, tx| tx.text_focused() && keys::on_field_key(state, ev, tx))
     .on_open_url(open_link)
@@ -936,6 +939,7 @@ pub fn tile_window_app(size: (f32, f32)) -> rune::App<State> {
         ..AppSpec::new("attn", size, State::default, desktop::windows_view)
     })
     .compositor(screen::Screens::default())
+    .keyboard_dispatch(rune::KeyboardDispatch::Immediate)
     .on_ime(keys::on_ime)
     .on_key_capture(|state, ev, tx| tx.text_focused() && keys::on_field_key(state, ev, tx))
     .on_open_url(open_link)

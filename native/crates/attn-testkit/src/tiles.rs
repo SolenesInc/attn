@@ -197,27 +197,24 @@ impl TileRuntime {
         for update in updates {
             self.runtime.update_if(update);
         }
-        crate::frames::draw(&mut self.runtime, 0.0);
-        self.land_motion();
-        loop {
-            while crate::frames::owed(&self.runtime) {
-                crate::frames::draw(&mut self.runtime, 0.0);
-                self.land_motion();
-            }
-            if !self.shown || !attn_app::screen::ids_drawn(&mut self.runtime) {
-                break;
-            }
-            crate::frames::draw(&mut self.runtime, 0.0);
+        let mut draws = crate::frames::woken(&mut self.runtime);
+        while draws {
+            self.frame(0.0);
             self.land_motion();
-        }
-        if self.shown && attn_app::screen::screens_owed(&self.runtime) {
-            self.screens.draw_without_gpu(&mut self.runtime);
+            draws = crate::frames::owed(&mut self.runtime);
         }
     }
 
     /// Moves the window's clock on by `by`, as `World::advance` moves the main window's.
     pub(crate) fn advance(&mut self, by: std::time::Duration) {
-        crate::frames::draw(&mut self.runtime, by.as_secs_f64());
+        self.frame(by.as_secs_f64());
+    }
+
+    fn frame(&mut self, dt: f64) {
+        crate::frames::draw(&mut self.runtime, dt);
+        if self.shown {
+            self.screens.draw_without_gpu(&mut self.runtime);
+        }
     }
 
     /// Lands the motion the last frame started.
@@ -227,7 +224,7 @@ impl TileRuntime {
                 break;
             }
             self.runtime.update(|_, tx| tx.settle_keep_scroll());
-            crate::frames::draw(&mut self.runtime, 0.0);
+            self.frame(0.0);
         }
     }
 

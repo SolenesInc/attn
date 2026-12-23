@@ -571,7 +571,10 @@ fn type_into(
     tx: &mut Tx,
 ) -> bool {
     match crate::terminal::type_into(state, terminal, bytes, trace, tx) {
-        Typed::Taken => state.window.desk.refusals.sent(terminal),
+        Typed::Taken => {
+            state.window.desk.refusals.sent(terminal);
+            state.terminals.wait_for_echo(terminal, tx);
+        }
         Typed::Refused => crate::desktop::refusal::flash(state, terminal, tx),
         Typed::Nowhere => return false,
     }

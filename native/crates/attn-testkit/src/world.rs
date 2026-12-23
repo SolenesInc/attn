@@ -908,6 +908,9 @@ impl World {
     fn main_frame(&mut self, dt: f64) -> bool {
         self.window_frames += 1;
         let awake = crate::frames::draw(&mut self.runtime, dt);
+        if !self.covered && self.screens.draw_without_gpu(&mut self.runtime) {
+            self.terminal_frames += 1;
+        }
         if let Some(mut trail) = self.focus_trail.take() {
             trail.push(self.screen().focused().and_then(|n| n.key));
             self.focus_trail = Some(trail);
@@ -943,26 +946,11 @@ impl World {
             for update in updates {
                 self.runtime.update_if(update);
             }
-            self.still_frame(&mut sampler);
-            self.land_motion(&sampler);
-            loop {
-                while crate::frames::owed(&self.runtime) {
-                    self.still_frame(&mut sampler);
-                    self.land_motion(&sampler);
-                }
-                if self.covered || !attn_app::screen::ids_drawn(&mut self.runtime) {
-                    break;
-                }
+            let mut draws = crate::frames::woken(&mut self.runtime);
+            while draws {
                 self.still_frame(&mut sampler);
                 self.land_motion(&sampler);
-            }
-            if !self.covered && attn_app::screen::screens_owed(&self.runtime) {
-                self.screens.draw_without_gpu(&mut self.runtime);
-                self.terminal_frames += 1;
-                if self.runtime.needs_commit() {
-                    self.still_frame(&mut sampler);
-                    self.land_motion(&sampler);
-                }
+                draws = crate::frames::owed(&mut self.runtime);
             }
             self.follow_orders();
             for tile in &mut self.tiles {
