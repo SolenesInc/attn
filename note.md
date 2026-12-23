@@ -1,0 +1,1 @@
+A picture link or a module screen's `src` that names something other than an image, such as `![alt](demo.mp4)`, shows its alt text and downloads nothing. Before, attn downloaded the whole file, up to 256 MiB, and a Notebook did so again on every change.
