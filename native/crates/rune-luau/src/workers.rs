@@ -51,6 +51,15 @@ impl Shared {
             .unwrap_or_default()
     }
 
+    /// Hands the next poll the result of job `id`.
+    pub(crate) fn finish(&self, id: u64, value: Data) {
+        if let Ok(mut c) = self.completions.lock() {
+            c.push((id, value));
+        }
+        self.mark();
+        self.wake();
+    }
+
     pub(crate) fn job(self: &Arc<Self>) -> Completer {
         Completer {
             id: self.next_job.fetch_add(1, Ordering::Relaxed) + 1,
@@ -78,11 +87,7 @@ impl Completer {
         if std::mem::replace(&mut self.done, true) {
             return;
         }
-        if let Ok(mut c) = self.shared.completions.lock() {
-            c.push((self.id, value));
-        }
-        self.shared.mark();
-        self.shared.wake();
+        self.shared.finish(self.id, value);
     }
 }
 

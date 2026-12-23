@@ -123,25 +123,26 @@ fn each_long_builtin_stops_at_the_time_limit() {
     );
 }
 
+/// Each loop ends by itself, so one that catches every stop fails its case instead of hanging.
 const CATCHING_LOOPS: &[(&str, &str)] = &[
-    ("pcall", "while true do pcall(spin) end"),
+    ("pcall", "for _ = 1, 20000 do pcall(spin) end"),
     (
         "nested pcall",
-        "while true do pcall(function() while true do pcall(spin) end end) end",
+        "for _ = 1, 200 do pcall(function() for _ = 1, 200 do pcall(spin) end end) end",
     ),
     (
         "pcall of a sort",
-        "while true do pcall(table.sort, { 3, 2, 1 }, function(a, b) spin() return a < b end) end",
+        "for _ = 1, 20000 do pcall(table.sort, { 3, 2, 1 }, function(a, b) spin() return a < b end) end",
     ),
     (
         "xpcall",
-        "while true do xpcall(spin, function() spin() end) end",
+        "for _ = 1, 20000 do xpcall(spin, function() spin() end) end",
     ),
     (
         "coroutine",
-        "while true do coroutine.resume(coroutine.create(spin)) end",
+        "for _ = 1, 20000 do coroutine.resume(coroutine.create(spin)) end",
     ),
-    ("task", "while true do task.spawn(spin) end"),
+    ("task", "for _ = 1, 20000 do task.spawn(spin) end"),
 ];
 
 #[test]
@@ -174,6 +175,25 @@ fn an_endless_loop_stops_at_the_time_limit() {
     );
 }
 
+fn polled(name: &str, src: &str, options: ScriptOptions) -> Runtime<Script> {
+    let options = options.time_limit(Duration::from_millis(5));
+    let script = Script::with_options(name, Sources::single(src), options);
+    assert!(script.error().is_none(), "start: {:?}", script.error());
+    let mut rt = Runtime::new(
+        script,
+        |_: &Script, _: &mut Cx<Script>| rune::el(),
+        (100.0, 100.0),
+        Env::new(true, 1.0),
+    );
+    rt.poll = Some(|s, now, tx| s.poll(now, tx));
+    rt.frame(0.0);
+    rt.state.call("start", []).expect("start");
+    for _ in 0..10 {
+        rt.frame(0.15);
+    }
+    rt
+}
+
 #[test]
 fn timers_due_beside_one_that_overruns_run_on_the_next_poll() {
     let src = r#"
@@ -191,21 +211,39 @@ return {
     ticks = function() return ticks end,
 }
 "#;
-    let options = ScriptOptions::new().time_limit(Duration::from_millis(5));
-    let script = Script::with_options("beside", Sources::single(src), options);
-    assert!(script.error().is_none(), "start: {:?}", script.error());
-    let mut rt = Runtime::new(
-        script,
-        |_: &Script, _: &mut Cx<Script>| rune::el(),
-        (100.0, 100.0),
-        Env::new(true, 1.0),
-    );
-    rt.poll = Some(|s, now, tx| s.poll(now, tx));
-    rt.frame(0.0);
-    rt.state.call("start", []).expect("start");
-    for _ in 0..10 {
-        rt.frame(0.15);
-    }
+    let rt = polled("timers", src, ScriptOptions::new());
     let ticks = rt.state.query("ticks", []).expect("ticks").as_i64();
     assert!(ticks >= Some(5), "the other timer ticks on: {ticks:?}");
+}
+
+#[test]
+fn an_answer_that_arrives_beside_one_that_overruns_reaches_its_task() {
+    let src = r#"
+local ask = require("@test/host").ask
+local answer = nil
+return {
+    start = function()
+        task.spawn(function()
+            ask(1)
+            while true do end
+        end)
+        task.spawn(function() answer = ask(2) end)
+    end,
+    answer = function() return answer end,
+}
+"#;
+    let options = ScriptOptions::new().setup(|host| {
+        let ask = host.async_function("ask", |_, args, done| {
+            done.complete(args.front().and_then(|v| v.as_i64()).unwrap_or_default());
+            Ok(())
+        })?;
+        let module = host.lua().create_table()?;
+        module.set("ask", ask)?;
+        host.register_module("@test/host", module)
+    });
+    let rt = polled("answers", src, options);
+    assert_eq!(
+        rt.state.query("answer", []).expect("answer").as_i64(),
+        Some(2)
+    );
 }

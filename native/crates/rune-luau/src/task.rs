@@ -314,8 +314,8 @@ fn park(lua: &Lua, thread: &Thread, out: MultiValue) {
 }
 
 /// Runs what is due at frame time `now`: finished host calls, then deadlines that passed, then
-/// deferred tasks. Tasks parked during this run wait for a later poll, and so do the deadlines
-/// left once a task has spent the entry's time. Returns how many tasks resumed.
+/// deferred tasks. Tasks parked during this run wait for a later poll, and so do the calls
+/// and deadlines left once a task has spent the entry's time. Returns how many tasks resumed.
 pub(crate) fn poll(lua: &Lua, now: f64) -> usize {
     let Some((done, newest)) = with(lua, |s| {
         s.set_clock(now);
@@ -323,16 +323,26 @@ pub(crate) fn poll(lua: &Lua, now: f64) -> usize {
             .shared
             .take_completions()
             .into_iter()
-            .filter_map(|(id, value)| Some((s.jobs.remove(&id)?, value)))
+            .filter_map(|(id, value)| Some((id, s.jobs.remove(&id)?, value)))
             .collect();
         (done, s.next)
     }) else {
         return 0;
     };
-    let mut resumed = done.len();
-    for (thread, value) in done {
+    let mut resumed = 0;
+    let mut done = done.into_iter();
+    while !crate::watchdog::spent()
+        && let Some((_, thread, value)) = done.next()
+    {
+        resumed += 1;
         run(lua, &thread, value);
     }
+    with(lua, |s| {
+        for (id, thread, value) in done {
+            s.jobs.insert(id, thread);
+            s.shared.finish(id, value);
+        }
+    });
     while !crate::watchdog::spent()
         && let Some(p) = with(lua, |s| s.take_due(now, newest)).flatten()
     {
