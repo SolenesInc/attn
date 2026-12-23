@@ -36,8 +36,9 @@ fn drawn_characters(dir: &Path, found: &mut Vec<(char, String)>) {
     }
 }
 
-/// The annotation labels' emoji, the pull request rows' role emoji and a launching agent's
-/// session emoji are the exception: they draw from the system's emoji font.
+/// The annotation labels' emoji, the pull request rows' role emoji, a launching agent's session
+/// emoji and a document's emoji shortcodes are the exception: they draw from the system's emoji
+/// font.
 #[test]
 fn every_character_the_app_draws_is_in_a_font_it_bundles() {
     let fonts: Vec<FontRef> = attn_ui::FONTS
@@ -49,6 +50,7 @@ fn every_character_the_app_draws_is_in_a_font_it_bundles() {
         .map(|label| label.emoji)
         .chain(attn_app::PullRequestRole::ALL.map(|role| role.emoji()))
         .chain(attn_ui::blocks::SESSION_EMOJIS)
+        .chain(attn_ui::markdown::EMOJI.map(|(_, emoji)| emoji))
         .collect();
     let covered = |c: char| {
         fonts.iter().any(|font| font.charmap().map(c).is_some()) || label_emoji.contains(c)

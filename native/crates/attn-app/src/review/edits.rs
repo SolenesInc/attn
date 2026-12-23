@@ -10,6 +10,9 @@ use rune_kit::syntax::{Highlighter, Paint, Syntax, lang_for_path};
 
 use crate::State;
 
+/// What `lang_for_path` names code it has no lexer for, whose kinds are guesses.
+const GUESSED: &str = "auto";
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum UnitKind {
     Selection,
@@ -44,7 +47,7 @@ pub(crate) fn unit(
         from: cursor,
         to: cursor,
     };
-    let Some(lang) = lang_for_path(path) else {
+    let Some(lang) = lang_for_path(path).filter(|lang| *lang != GUESSED) else {
         return line;
     };
     let code = lines.join("\n");

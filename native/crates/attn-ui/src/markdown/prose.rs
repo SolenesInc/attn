@@ -3,7 +3,8 @@
 
 use std::ops::Range;
 
-const EMOJI: [(&str, &str); 32] = [
+/// The shortcodes a document may name an emoji by, which draws from the system's emoji font.
+pub const EMOJI: [(&str, &str); 32] = [
     ("smile", "😄"),
     ("heart", "❤️"),
     ("thumbsup", "👍"),

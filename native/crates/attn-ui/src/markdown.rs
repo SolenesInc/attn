@@ -9,6 +9,8 @@ use rune_kit::{InputEdit, InputTransform};
 
 mod prose;
 
+pub use prose::EMOJI;
+
 /// The language of the fence a document's front matter reads as.
 pub const FRONT_MATTER: &str = "attn-front-matter";
 

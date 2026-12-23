@@ -35,6 +35,13 @@ fn layered_backdrop_blurs<S: 'static>(rt: &Runtime<S>) -> Vec<[f32; 4]> {
             _ => {}
         }
     }
+    if !rt
+        .instances()
+        .iter()
+        .any(|i| i.kind() == Some(Kind::BackdropBlur))
+    {
+        return found;
+    }
     let elements = rt.elements();
     let under_a_fade = |e: &&rune::ElementInfo| {
         e.backdrop_blur > 0.0
