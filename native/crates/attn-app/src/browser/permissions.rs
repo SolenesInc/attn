@@ -199,14 +199,6 @@ pub(crate) fn choose(
     Ok(())
 }
 
-/// A web address's origin, or none for an address that has none, such as `about:blank`.
-pub(super) fn origin(url: &str) -> Option<String> {
-    let (scheme, rest) = url.split_once("://")?;
-    let host = rest.split(['/', '?', '#']).next()?;
-    let host = host.rsplit_once('@').map_or(host, |(_, host)| host);
-    (!host.is_empty()).then(|| format!("{scheme}://{host}"))
-}
-
 pub(crate) fn site_name(site: &str) -> &str {
     site.strip_prefix("https://").unwrap_or(site)
 }
@@ -458,23 +450,5 @@ mod tests {
         assert_eq!(choice.for_devices(MICROPHONE), Some(false));
         choice.set(MICROPHONE, Some(true));
         assert_eq!(choice.for_devices(BOTH), Some(false));
-    }
-
-    #[test]
-    fn an_origin_names_the_host_a_page_came_from_and_nothing_else_in_its_address() {
-        for (url, want) in [
-            (
-                "https://app.slack.com/client/T1?x=1#y",
-                Some("https://app.slack.com"),
-            ),
-            (
-                "https://bank.example@evil.example/",
-                Some("https://evil.example"),
-            ),
-            ("http://localhost:8765", Some("http://localhost:8765")),
-            ("about:blank", None),
-        ] {
-            assert_eq!(origin(url).as_deref(), want, "{url}");
-        }
     }
 }

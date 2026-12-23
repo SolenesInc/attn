@@ -18,7 +18,7 @@ use objc2_av_foundation::{
 
 use super::super::Heard;
 use super::super::mac::tell;
-use super::super::permissions::{Capture, Devices, MacRefusal, Question, Wish, origin};
+use super::super::permissions::{Capture, Devices, MacRefusal, Question, Wish};
 use super::pages::Owner;
 use super::run;
 
@@ -42,6 +42,14 @@ thread_local! {
 const CAMERA: u32 = Media::CEF_MEDIA_PERMISSION_DEVICE_VIDEO_CAPTURE as u32;
 const MICROPHONE: u32 = Media::CEF_MEDIA_PERMISSION_DEVICE_AUDIO_CAPTURE as u32;
 const SEVERAL_FILES: u32 = Prompt::CEF_PERMISSION_TYPE_MULTIPLE_DOWNLOADS as u32;
+
+/// A web address's origin, or none for an address that has none, such as `about:blank`.
+fn origin(url: &str) -> Option<String> {
+    let (scheme, rest) = url.split_once("://")?;
+    let host = rest.split(['/', '?', '#']).next()?;
+    let host = host.rsplit_once('@').map_or(host, |(_, host)| host);
+    (!host.is_empty()).then(|| format!("{scheme}://{host}"))
+}
 
 /// The origin of the page in the browser's main frame. A window a page opened with no address of
 /// its own has none.
@@ -297,5 +305,28 @@ fn ended(tab: i32) {
     if let Some(mut capture) = CAPTURING.with_borrow_mut(|all| all.remove(&tab)) {
         capture.devices = Devices::default();
         tell(Heard::Captures(capture));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_origin_names_the_host_a_page_came_from_and_nothing_else_in_its_address() {
+        for (url, want) in [
+            (
+                "https://app.slack.com/client/T1?x=1#y",
+                Some("https://app.slack.com"),
+            ),
+            (
+                "https://bank.example@evil.example/",
+                Some("https://evil.example"),
+            ),
+            ("http://localhost:8765", Some("http://localhost:8765")),
+            ("about:blank", None),
+        ] {
+            assert_eq!(origin(url).as_deref(), want, "{url}");
+        }
     }
 }
