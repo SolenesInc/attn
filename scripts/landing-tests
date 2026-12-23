@@ -81,6 +81,7 @@ go ./cmd/attn-ingest TestEachRecordKindReadsBackAsTypedColumnsThroughItsView
 
 group production-copy ^scripts/gardenpushperf/copy-production\.sh$
 go ./internal/daemon TestACopyOfProductionNeverRunsACopiedAgent
+go ./internal/daemon TestACopyOfProductionIsNotItsPhonesHome
 
 group cloud-relay-contract ^internal/cloudlink/|^internal/testworld/(cloud|phone)\.go$
 go ./internal/testworld TestTheStandInCloudRelayHonorsTheContract

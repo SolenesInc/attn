@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Copies a database read-only into a named instance, production's by default,
 # and turns off what would reach real repositories, worktrees, conversations,
-# the Notebook or other machines. Every copied session moves to an outpost that
-# does not exist, so the copy shows it offline and never runs it.
+# the Notebook, phones, Attn Cloud or other machines. Every copied session moves
+# to an outpost that does not exist, so the copy shows it offline and never runs
+# it.
 set -euo pipefail
 
 name=${1:?usage: copy-production.sh <instance> [<source db>]}
@@ -32,11 +33,15 @@ crew_in_data_dir=$(sqlite3 "$data/home.db.copying" "SELECT 'UPDATE doc_' || id |
 sqlite3 "$data/home.db.copying" <<SQL
 BEGIN;
 $drops
-DELETE FROM settings WHERE key IN ('notebook.root', 'worktree_sweep_enabled', 'analytics.sharing_enabled');
+DELETE FROM settings WHERE key IN ('notebook.root', 'worktree_sweep_enabled', 'analytics.sharing_enabled', 'phone_access_enabled');
 INSERT INTO settings (key, value) VALUES
   ('notebook.root', '$data/notebook-scratch'),
   ('worktree_sweep_enabled', 'false'),
-  ('analytics.sharing_enabled', 'false');
+  ('analytics.sharing_enabled', 'false'),
+  ('phone_access_enabled', 'false');
+DELETE FROM phone_pairings;
+DELETE FROM sent_phone_pushes;
+DELETE FROM phone_push_bells WHERE device_id != '';
 INSERT OR IGNORE INTO machines (id, name, transport, destination, added_at) VALUES
   ('copy-source', 'copy source', 'reverse', 'copy-source.invalid', strftime('%Y-%m-%dT%H:%M:%SZ', 'now'));
 UPDATE machines SET transport = 'reverse' WHERE transport = 'ssh';
@@ -52,4 +57,4 @@ SQL
 sqlite3 "$data/home.db.copying" ".backup '$data/home.db'"
 rm -f "$data/home.db.copying" "$data/home.db.copying-wal" "$data/home.db.copying-shm"
 
-sqlite3 "$data/home.db" "SELECT key || '=' || value FROM settings WHERE key IN ('notebook.root', 'worktree_sweep_enabled', 'analytics.sharing_enabled') ORDER BY key; SELECT 'profile notebook.root=' || value FROM profile_settings WHERE key = 'notebook.root'; SELECT count(*) || ' automations enabled' FROM automation_definitions WHERE enabled != 0; SELECT count(*) || ' sessions on this machine' FROM sessions WHERE host != 'copy-source';"
+sqlite3 "$data/home.db" "SELECT key || '=' || value FROM settings WHERE key IN ('notebook.root', 'worktree_sweep_enabled', 'analytics.sharing_enabled', 'phone_access_enabled') ORDER BY key; SELECT count(*) || ' phones paired' FROM phone_pairings; SELECT 'profile notebook.root=' || value FROM profile_settings WHERE key = 'notebook.root'; SELECT count(*) || ' automations enabled' FROM automation_definitions WHERE enabled != 0; SELECT count(*) || ' sessions on this machine' FROM sessions WHERE host != 'copy-source';"
