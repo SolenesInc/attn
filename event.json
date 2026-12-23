@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: chromium_runs dead code on Linux",
+  "at": "2026-12-23T20:57:30.666Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/51422079587",
+  "repairs": "b96f9aa394"
+}
