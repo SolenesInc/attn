@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "e7af0b713ee69313b7d093717e95677914bb9a82",
+  "head": "36e72f43db46bbac5405c96c85078e41ed49f2ac",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 650.984,
+    "ranOn": "84c43a2b8a519a119e026221a230ca30328835be"
+  },
+  "acknowledgedFlake": {
+    "test": "pnpm --dir mobile/app install",
+    "owner": "s-ywjd0p"
+  },
+  "recordings": [
+    {
+      "sha256": "1d926647c504a8810ccd959f0c43340e9fbb0b8a178e0c26c2416df099b3544e",
+      "ext": "png",
+      "bytes": 238073
+    },
+    {
+      "sha256": "2a5a76672c35c72b3a9a8e920ed7a802fa7518b15023cbd621164129025fcbfa",
+      "ext": "png",
+      "bytes": 246078
+    },
+    {
+      "sha256": "97a627c4c854faf9214d90de43adee4899af7ea870e203b05649a4aad2a23b11",
+      "ext": "png",
+      "bytes": 233254
+    }
+  ]
+}
