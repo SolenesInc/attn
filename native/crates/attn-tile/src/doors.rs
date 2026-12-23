@@ -29,10 +29,9 @@ pub(crate) struct Doors {
     /// The menus the last render drew open, by name, and when each opened.
     pub(crate) menus: BTreeMap<String, i64>,
     pub(crate) menus_were: BTreeMap<String, i64>,
-    /// The name cards the last render drew, by the key of the field in each, and what each shows
-    /// of why its name was refused.
-    pub(crate) name_cards: BTreeMap<String, Option<crate::nodes::RefusedName>>,
-    pub(crate) name_cards_were: BTreeMap<String, Option<crate::nodes::RefusedName>>,
+    /// The name cards the last render drew, by the key of the field in each.
+    pub(crate) name_cards: BTreeMap<String, crate::nodes::DrawnNameCard>,
+    pub(crate) name_cards_were: BTreeMap<String, crate::nodes::DrawnNameCard>,
     /// The fields of the name cards submitted since the host last took the screen's calls.
     pub(crate) names_submitted: Vec<String>,
     pub(crate) texts: Vec<(String, rune::TextEdit)>,
@@ -180,8 +179,8 @@ impl Doors {
     pub(crate) fn forget_refusals(&mut self) -> bool {
         let submitted = std::mem::take(&mut self.names_submitted);
         for field in &submitted {
-            if let Some(refused) = self.name_cards.get_mut(field) {
-                *refused = None;
+            if let Some(drawn) = self.name_cards.get_mut(field) {
+                drawn.refused = None;
             }
         }
         !submitted.is_empty()

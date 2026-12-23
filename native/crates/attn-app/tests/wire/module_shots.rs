@@ -216,7 +216,7 @@ fn a_point_of_the_picture_presses_what_it_shows_there_under_the_notice() {
 }
 
 /// A window that fits one tile.
-const ONE_TILE: (f32, f32) = (900.0, 800.0);
+pub(super) const ONE_TILE: (f32, f32) = (900.0, 800.0);
 
 const FAR: &str = r#"
 local ui = require("@rune/ui")
@@ -297,7 +297,7 @@ fn the_tile() -> Value {
         "tile_params": r#"{"module":"board","screen":"board"}"#})
 }
 
-fn arrange(world: &mut World, tree: &Value, active: &str) {
+pub(super) fn arrange(world: &mut World, tree: &Value, active: &str) {
     let mut desktop = (one_desktop(vec![session("a1", "working")]).desktops)
         .and_then(|mut d| d.pop())
         .expect("one desktop");
@@ -325,7 +325,7 @@ fn go_to_it(world: &mut World, tree: &Value) {
 
 /// Runs `act`, an agent's work in a tile out of view, and holds that the person met none of it:
 /// the window shows the same, and the focus never left where it was.
-fn unnoticed<T>(world: &mut World, act: impl FnOnce(&mut World) -> T) -> T {
+pub(super) fn unnoticed<T>(world: &mut World, act: impl FnOnce(&mut World) -> T) -> T {
     let shows = |world: &World| world.screen().to_string();
     let before = shows(world);
     let focus = world.screen().focused().and_then(|node| node.key);

@@ -247,45 +247,31 @@ pub(crate) fn title_middle(state: &State, t: &Tokens) -> Option<El> {
     })
 }
 
-/// The popovers the module screens drawn this frame opened, for the window's layers.
+/// The popovers of the module screens the person sees, for the window's layers.
 pub(crate) fn popovers(state: &State) -> Vec<El> {
-    if !enabled(&state.facts) {
-        return Vec::new();
-    }
-    let title_bar = [At::Start, At::Middle, At::End]
-        .into_iter()
-        .flat_map(|at| title_bar_screens(state, at))
-        .map(|s| title_bar_key(&s));
-    let tiles = module_tiles(&state.facts)
-        .filter(|(key, _)| {
-            Some(key.desktop.as_str()) == state.facts.current_desktop().map(|d| d.id.as_str())
-        })
-        .map(|(key, _)| key);
-    (sidebar_drawn(state).map(|s| sidebar_key(&s)).into_iter())
-        .chain(title_bar)
-        .chain(tiles)
-        .chain(crate::chat::cards_in_view(state))
-        .flat_map(|key| state.scripts.popovers(&key))
+    (popover_screens(state).iter())
+        .flat_map(|key| state.scripts.popovers(key))
         .collect()
 }
 
 pub(crate) fn has_popover(state: &State) -> bool {
-    if !enabled(&state.facts) {
-        return false;
+    !popover_screens(state).is_empty()
+}
+
+fn popover_screens(state: &State) -> Vec<TileKey> {
+    let mut open = state.scripts.with_popovers();
+    if open.is_empty() || !enabled(&state.facts) {
+        return Vec::new();
     }
-    let title_bar = [At::Start, At::Middle, At::End]
-        .into_iter()
-        .flat_map(|at| title_bar_screens(state, at))
-        .map(|s| title_bar_key(&s));
-    let tiles = module_tiles(&state.facts)
-        .filter(|(key, _)| {
-            Some(key.desktop.as_str()) == state.facts.current_desktop().map(|d| d.id.as_str())
-        })
-        .map(|(key, _)| key);
-    (sidebar_drawn(state).map(|s| sidebar_key(&s)).into_iter())
-        .chain(title_bar)
-        .chain(tiles)
-        .any(|key| state.scripts.has_popover(&key))
+    let seen = seen(state);
+    open.retain(|key| seen.contains(key));
+    open
+}
+
+/// The screens in the person's view.
+fn seen(state: &State) -> HashSet<TileKey> {
+    let vis = crate::visibility::SurfaceVisibility::layout(state);
+    shown(state, &vis.seen_by_the_person())
 }
 
 fn sidebar_key(screen: &Screen) -> TileKey {
@@ -647,6 +633,19 @@ pub(crate) fn shown(state: &State, vis: &crate::visibility::SurfaceVisibility) -
             .filter(|key| running_at(state, key).is_some()),
     );
     shown
+}
+
+/// The screens of `shown` that attn draws for an agent alone.
+pub(crate) fn unseen(
+    state: &State,
+    vis: &crate::visibility::SurfaceVisibility,
+    shown: &HashSet<TileKey>,
+) -> HashSet<TileKey> {
+    if vis.unseen_leaves.is_empty() {
+        return HashSet::new();
+    }
+    let seen = self::shown(state, &vis.seen_by_the_person());
+    shown.difference(&seen).cloned().collect()
 }
 
 #[derive(Default)]
