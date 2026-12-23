@@ -302,6 +302,49 @@ func TestAStopLeavesTheEndOfACommandInTheBackgroundForTheNextWords(t *testing.T)
 	}
 }
 
+func TestReloadingAnAttnxChatStopsItsBackgroundCommand(t *testing.T) {
+	_, app, session := attnxChat(t)
+	command, _ := leavesACommand(t, app, session, "words-1")
+	screen := watchChat(t, app, session, "screen-1", nil)
+	reloadChat(t, app, session)
+	screen.awaitRow(func(r chatRow) bool { return r.Event == "background" && r.Text == command+" was interrupted" })
+	screen.awaitBackground()
+}
+
+func TestReloadingAnAttnxChatEndsTheRunBeforeSwitchingHarness(t *testing.T) {
+	w := newWorld(t, fakeagent.Attnx, fakeagent.Codex)
+	app := w.App()
+	session := attnxChatFake().idle(t, w, app)
+	setPermissionMode(t, app, session, protocol.ChatPermissionModeAcceptEdits)
+	screen := watchChat(t, app, session, "screen-1", nil)
+	sendToChat(t, app, session, "words-1", "ask make build")
+	call := screen.awaitRow(func(r chatRow) bool { return r.Approval != nil && r.Approval.State == "waiting" })
+	requireTalked(t, "pick Codex while attnx waits", pickHarnessModel(t, app, session, "model-1", fakeagent.Codex, "gpt-6.2-astra"))
+	reloadChat(t, app, session)
+	testworld.AwaitSession(app, session, func(s protocol.Session) bool {
+		return s.Agent == string(fakeagent.Codex) && s.State == protocol.SessionStateIdle
+	})
+	rows := readChatRows(t, app, protocol.ChatRowsMessage{SessionID: protocol.SessionID(session)}).Rows
+	if !slices.ContainsFunc(rows, func(r chatRow) bool { return r.Outcome == "cut_short" }) {
+		t.Fatalf("after switching to Codex the chat shows %q, want the attnx run cut short", rowTexts(rows))
+	}
+	if !slices.ContainsFunc(rows, func(r chatRow) bool { return r.ID == call.ID && r.Approval != nil && r.Approval.State == "cancelled" }) {
+		t.Fatalf("the approval for %q was not cancelled", call.Subject)
+	}
+	if got := answerTo(t, app, session, "words-2", "model"); !strings.Contains(got, "gpt-6.2-astra") {
+		t.Fatalf("after the switch the chat answered %q, want Codex's Astra", got)
+	}
+	switchTo(t, app, session, "model-2", fakeagent.Attnx, "openai/gpt-6-luna")
+	back := watchChat(t, app, session, "screen-2", nil)
+	sendToChat(t, app, session, "words-3", "and now?")
+	row := back.awaitRow(func(r chatRow) bool {
+		return r.Approval != nil && r.Approval.State == "waiting" || r.Tag == "assistant" && strings.HasSuffix(r.Text, "and now?")
+	})
+	if row.Approval != nil {
+		t.Fatalf("switching back asked again about %q", row.Subject)
+	}
+}
+
 func TestAnAttnxChatThatSwitchesHarnessSaysThatItsCommandWasInterrupted(t *testing.T) {
 	w := newWorld(t, fakeagent.Attnx, fakeagent.Codex)
 	app := w.App()

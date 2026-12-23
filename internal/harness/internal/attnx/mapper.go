@@ -54,7 +54,7 @@ func (m *mapper) Step(st *chat.Step) error {
 		}
 	}
 	fx.got = chat.Received{}
-	if fx.exit == nil && s.Session != "" && fx.s.Opened && !fx.s.Refused {
+	if fx.exit == nil && s.Session != "" && fx.s.Opened && !fx.s.Refused && !fx.config.StopOnOpen {
 		approval.Answer(st, port{fx})
 		fx.settleModel()
 		if err := fx.configure(); err != nil {
@@ -231,6 +231,15 @@ func (fx *effects) line(line []byte) {
 		fx.m.logf("attnx wrote a line attn cannot read: %v", err)
 		return
 	}
+	if fx.config.StopOnOpen {
+		switch m.Type {
+		case "item", "text", "answer":
+			return
+		case "status":
+			fx.config.StopOnOpen = m.Working
+			return
+		}
+	}
 	switch m.Type {
 	case "problem":
 		fx.problem(m)
@@ -405,8 +414,13 @@ func (fx *effects) exited(exit chat.Exit) {
 	}
 	fx.s.Background = nil
 	if fx.st.Ending() {
-		fx.s.Stopping = fx.m.turn.Open
 		approval.Drop(fx.st, port{fx})
+		if fx.m.turn.Open && fx.st.Switching() {
+			fx.config.StopOnOpen = true
+			fx.end("end/"+fx.st.Agent.ID, chatlog.End{Outcome: chatlog.CutShort, Calls: fx.m.tail.Unreturned(fx.s.Session)})
+		} else {
+			fx.s.Stopping = fx.m.turn.Open
+		}
 		return
 	}
 	reason := cmp.Or(exit.Stderr, fmt.Sprintf("attnx ended with %d", exit.Code))
@@ -468,6 +482,7 @@ func (fx *effects) lost() {
 	pausepoint.At(pausepoint.AttnxSessionLost)
 	fx.st.ForgetAgentSession()
 	fx.config.After = 0
+	fx.config.StopOnOpen = false
 	fx.st.Change(chatlog.Add{ID: "reset/" + fx.st.Agent.ID, Data: chatlog.Notice{Event: chatlog.NoticeReset, Text: "attnx could not find its session, so the next prompt starts a new one", At: fx.at()}})
 	fx.refuse("attnx had no session to resume")
 }

@@ -23,10 +23,11 @@ type heard struct {
 
 // approvalFake drives one chat path's agent to ask before it runs a call, and reads the answer the agent got.
 type approvalFake struct {
-	name    string
-	harness fakeagent.Harness
-	ask     func(t *testing.T, w *world, app *testworld.Peer, session, command string)
-	heard   func(t *testing.T, w *world) heard
+	name          string
+	harness       fakeagent.Harness
+	ask           func(t *testing.T, w *world, app *testworld.Peer, session, command string)
+	heard         func(t *testing.T, w *world) heard
+	reloadOutcome string
 	// reason is why the agent says its mode left the call to the user; ACP and attnx have no field for it.
 	reason string
 	// modes are the permission modes a chat on it offers.
@@ -41,10 +42,11 @@ const autoModeReason = "Your auto mode rule: rm -rf needs explicit confirmation.
 func approvalFakes() []approvalFake {
 	return []approvalFake{
 		{
-			name:    string(fakeagent.Claude),
-			harness: fakeagent.Claude,
-			reason:  autoModeReason,
-			modes:   everyPermissionMode,
+			name:          string(fakeagent.Claude),
+			harness:       fakeagent.Claude,
+			reloadOutcome: "cut_short",
+			reason:        autoModeReason,
+			modes:         everyPermissionMode,
 			ask: func(t *testing.T, w *world, app *testworld.Peer, session, command string) {
 				request := uuid.NewString()
 				requireTalked(t, "a send", talkToChat(app, request, protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: request, SessionID: protocol.SessionID(session), Text: "run " + command}))
@@ -69,12 +71,13 @@ func approvalFakes() []approvalFake {
 			},
 		},
 		{
-			name:    string(fakeagent.Codex),
-			harness: fakeagent.Codex,
-			modes:   everyPermissionMode,
-			prompt:  acpPrompt,
-			answer:  fakeagent.ACPPermission,
-			ask:     asksByWords(acpPrompt),
+			name:          string(fakeagent.Codex),
+			harness:       fakeagent.Codex,
+			reloadOutcome: "cut_short",
+			modes:         everyPermissionMode,
+			prompt:        acpPrompt,
+			answer:        fakeagent.ACPPermission,
+			ask:           asksByWords(acpPrompt),
 			heard: func(t *testing.T, w *world) heard {
 				var r struct {
 					Outcome struct {
@@ -90,12 +93,13 @@ func approvalFakes() []approvalFake {
 			},
 		},
 		{
-			name:    string(fakeagent.Attnx),
-			harness: fakeagent.Attnx,
-			modes:   []protocol.ChatPermissionMode{protocol.ChatPermissionModeAcceptEdits, protocol.ChatPermissionModeYolo},
-			prompt:  fakeagent.AttnxPrompt,
-			answer:  fakeagent.AttnxDecide,
-			ask:     asksByWords(fakeagent.AttnxPrompt),
+			name:          string(fakeagent.Attnx),
+			harness:       fakeagent.Attnx,
+			reloadOutcome: "interrupted",
+			modes:         []protocol.ChatPermissionMode{protocol.ChatPermissionModeAcceptEdits, protocol.ChatPermissionModeYolo},
+			prompt:        fakeagent.AttnxPrompt,
+			answer:        fakeagent.AttnxDecide,
+			ask:           asksByWords(fakeagent.AttnxPrompt),
 			heard: func(t *testing.T, w *world) heard {
 				var r struct{ Decision, Words string }
 				read := w.AwaitACPRead(fakeagent.AttnxDecide)
@@ -241,8 +245,8 @@ func TestReloadingAChatInterruptsTheRunWaitingForApproval(t *testing.T) {
 			app := w.App()
 			session, screen, _ := heldChat(t, w, app, fake)
 			reloadChat(t, app, session)
-			if end := screen.awaitRow(func(r chatRow) bool { return r.Tag == "end" }); end.Outcome != "interrupted" && end.Outcome != "cut_short" {
-				t.Fatalf("the run ended as %q, want interrupted or cut short", end.Outcome)
+			if end := screen.awaitRow(func(r chatRow) bool { return r.Tag == "end" }); end.Outcome != fake.reloadOutcome {
+				t.Fatalf("the run ended as %q, want %q", end.Outcome, fake.reloadOutcome)
 			}
 			if waiting := readChatRows(t, app, protocol.ChatRowsMessage{SessionID: protocol.SessionID(session), Waiting: protocol.Ptr(true)}).Rows; len(waiting) != 0 {
 				t.Fatalf("after reload these calls still wait for approval: %+v", waiting)

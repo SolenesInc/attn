@@ -274,9 +274,7 @@ func (c *Chat) restartAgent(agent Agent, again bool) {
 
 func (c *Chat) restartLocked(agent Agent, again bool) {
 	c.again = c.again || again
-	if !c.ending {
-		c.stopLocked(agent)
-	}
+	c.stopLocked(agent)
 }
 
 func (c *Chat) stopLocked(agent Agent) {

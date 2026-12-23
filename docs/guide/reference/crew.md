@@ -197,8 +197,8 @@ agent above the member in the delegation chain, and the Chief can also run
 `attn crew apply`.
 
 - If the harness stays the same, for example when you change the model or the
-  effort or edit the charter, the session reloads in place and keeps its
-  conversation. Attn then asks the
+  effort or edit the charter, the session reloads in place. The reload
+  interrupts running work but keeps the conversation. Attn then asks the
   member to read its charter again.
 - On a different harness, Attn asks the member to file its letter. When the
   member files the letter, the session ends and the next session starts on the
