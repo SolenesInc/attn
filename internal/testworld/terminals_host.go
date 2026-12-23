@@ -393,6 +393,10 @@ func (c *hostConn) hello(req ptyworker.RequestEnvelope) bool {
 	})
 }
 
+func applyingEvent(daemonPID int, event, sessionID string) string {
+	return fmt.Sprintf("daemon %d applying %s of terminal %s", daemonPID, event, sessionID)
+}
+
 // sendEvent sends evt and, on the connection the daemon watches every terminal on, holds the clock until the daemon's
 // receipt says it applied evt or the connection closes.
 func (c *hostConn) sendEvent(evt ptyworker.EventEnvelope) {
@@ -403,8 +407,7 @@ func (c *hostConn) sendEvent(evt ptyworker.EventEnvelope) {
 	}
 	release := func() {}
 	if c.watchTag != "" && c.server.clock != nil {
-		name := fmt.Sprintf("daemon %d applying %s of terminal %s", c.daemonPID, evt.Event, evt.SessionID)
-		release = c.server.clock.HoldUntilReceipt(name, c.daemonPID, c.watchTag)
+		release = c.server.clock.HoldUntilReceipt(applyingEvent(c.daemonPID, evt.Event, evt.SessionID), c.daemonPID, c.watchTag)
 		c.held = append(c.held, release)
 	}
 	c.heldMu.Unlock()

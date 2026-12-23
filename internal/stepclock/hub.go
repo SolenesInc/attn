@@ -460,6 +460,24 @@ func (h *Hub) releaseLocked(held *hold) {
 	h.markSettledLocked()
 }
 
+// AwaitReleased waits until the hub has no hold named name, whatever else holds it. A caller that holds the hub itself
+// cannot use AwaitIdle.
+func (h *Hub) AwaitReleased(ctx context.Context, name string) bool {
+	for {
+		h.mu.Lock()
+		held, settled := slices.Contains(h.heldLocked(), name), h.settled
+		h.mu.Unlock()
+		if !held {
+			return true
+		}
+		select {
+		case <-settled:
+		case <-ctx.Done():
+			return false
+		}
+	}
+}
+
 // Held names the holds the test has not released.
 func (h *Hub) Held() []string {
 	h.mu.Lock()

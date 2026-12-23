@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/pty"
 	"github.com/victorarias/attn/internal/ptybackend"
@@ -106,6 +107,7 @@ type HostClock interface {
 	Hold(name string) (release func())
 	HoldUntilReceipt(name string, pid int, tag string) (release func())
 	HoldBetweenReceipts(name string, pid int, from, until string) (stop func())
+	AwaitReleased(ctx context.Context, name string) bool
 }
 
 func holdOn(clock HostClock, name string) (release func()) {
@@ -486,6 +488,21 @@ func (t *Terminal) emitLocked(text string) {
 
 func (t *Terminal) Heartbeat(claim, detail string) {
 	t.observe(pty.SourceHeartbeat, claim, detail)
+}
+
+// AwaitReportsApplied waits until the daemon has applied the states this terminal has reported since the daemon began to
+// watch its host. An OnSubmit callback uses it to report a prompt's hook after the terminal's own sign of work, the order
+// real Claude Code has.
+func (t *Terminal) AwaitReportsApplied(tb testing.TB) {
+	tb.Helper()
+	t.owner.mu.Lock()
+	clock, pid := t.owner.clock, t.owner.daemonPID
+	t.owner.mu.Unlock()
+	ctx, cancel := context.WithTimeout(context.Background(), fakeagent.HangGuard)
+	defer cancel()
+	if !clock.AwaitReleased(ctx, applyingEvent(pid, ptyworker.EventStateChanged, string(t.Options.ID))) {
+		tb.Errorf("the daemon did not apply what terminal %s reported within %s", t.Options.ID, fakeagent.HangGuard)
+	}
 }
 
 func (t *Terminal) HeartbeatReadAt(claim, detail string, readAt time.Time) {

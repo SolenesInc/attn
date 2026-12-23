@@ -271,6 +271,7 @@ func TestABackgroundParkedWorkingAgentOpensATurnWhenUnansweredOrKeptWaiting(t *t
 		claude := w.bubbleClaude(t, app, "shop")
 		claude.term.OnSubmit(func(prompt string) {
 			claude.term.Heartbeat("busy", "Claude Code")
+			claude.term.AwaitReportsApplied(t)
 			claude.take(prompt)
 		})
 		if booted := queriedSession(t, claude.cli, claude.id); protocol.Deref(booted.TurnOwed) {
