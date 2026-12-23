@@ -156,6 +156,7 @@ const (
 	NotebookReportSent             = "notebook-report-sent"
 	MachineVitalsDisksReading      = "machine-vitals-disks-reading"
 	RepositoryCloneStarting        = "repository-clone-starting"
+	OutpostsListBuilt              = "outposts-list-built"
 	OutpostBridgeAccept            = "outpost-bridge-accept"
 	OutpostBridgeLost              = "outpost-bridge-lost"
 	OutpostRemoveClosingSession    = "outpost-remove-closing-session"

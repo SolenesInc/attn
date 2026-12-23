@@ -214,6 +214,8 @@ func (d *Daemon) outpostsUpdatedMessage() *protocol.OutpostsUpdatedMessage {
 
 func (d *Daemon) projectOutpostsUpdated() {
 	d.projectSnapshot(protocol.EventOutpostsUpdated, func() {
-		d.wsHub.PublishGlobal(d.outpostsUpdatedMessage())
+		message := d.outpostsUpdatedMessage()
+		pausepoint.At(pausepoint.OutpostsListBuilt)
+		d.wsHub.PublishGlobal(message)
 	})
 }

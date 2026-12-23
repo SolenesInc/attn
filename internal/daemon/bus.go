@@ -609,25 +609,46 @@ func (d *Daemon) coalesceSnapshots(fn func()) {
 	defer func() {
 		d.snapshotMu.Lock()
 		d.snapshotDepth--
-		if d.snapshotDepth > 0 {
-			d.snapshotMu.Unlock()
-			return
-		}
-		pending := d.pendingSnapshots
-		order := d.pendingSnapshotOrder
-		d.pendingSnapshots = nil
-		d.pendingSnapshotOrder = nil
 		d.snapshotMu.Unlock()
-
-		if !d.wsHub.hasClients() {
-			return
-		}
-		for _, key := range order {
-			pending[key]()
-		}
+		d.sendPendingSnapshots()
 	}()
 
 	fn()
+}
+
+func (d *Daemon) sendPendingSnapshots() {
+	for pushes := d.claimPendingSnapshots(); len(pushes) > 0; pushes = d.claimPendingSnapshots() {
+		d.sendSnapshots(pushes)
+	}
+}
+
+func (d *Daemon) claimPendingSnapshots() []func() {
+	d.snapshotMu.Lock()
+	defer d.snapshotMu.Unlock()
+	if d.sendingSnapshots || d.snapshotDepth > 0 || len(d.pendingSnapshotOrder) == 0 {
+		return nil
+	}
+	pushes := make([]func(), 0, len(d.pendingSnapshotOrder))
+	for _, key := range d.pendingSnapshotOrder {
+		pushes = append(pushes, d.pendingSnapshots[key])
+	}
+	d.pendingSnapshots, d.pendingSnapshotOrder = nil, nil
+	d.sendingSnapshots = true
+	return pushes
+}
+
+func (d *Daemon) sendSnapshots(pushes []func()) {
+	defer func() {
+		d.snapshotMu.Lock()
+		d.sendingSnapshots = false
+		d.snapshotMu.Unlock()
+	}()
+	if !d.wsHub.hasClients() {
+		return
+	}
+	for _, push := range pushes {
+		push()
+	}
 }
 
 func (d *Daemon) projectSnapshot(key string, push func()) {
@@ -643,22 +664,18 @@ func (d *Daemon) queueSnapshot(key string, push func(), replacePending bool) {
 		return
 	}
 	d.snapshotMu.Lock()
-	if d.snapshotDepth == 0 {
-		d.snapshotMu.Unlock()
-		push()
-		return
-	}
 	if d.pendingSnapshots == nil {
 		d.pendingSnapshots = map[string]func(){}
 	}
-	if _, seen := d.pendingSnapshots[key]; !seen {
+	_, seen := d.pendingSnapshots[key]
+	if !seen {
 		d.pendingSnapshotOrder = append(d.pendingSnapshotOrder, key)
-	} else if !replacePending {
-		d.snapshotMu.Unlock()
-		return
 	}
-	d.pendingSnapshots[key] = push
+	if !seen || replacePending {
+		d.pendingSnapshots[key] = push
+	}
 	d.snapshotMu.Unlock()
+	d.sendPendingSnapshots()
 }
 
 const (

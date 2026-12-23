@@ -285,6 +285,7 @@ type Daemon struct {
 	snapshotDepth        int
 	pendingSnapshots     map[string]func()
 	pendingSnapshotOrder []string
+	sendingSnapshots     bool
 
 	jobQueueMu           sync.RWMutex
 	jobQueue             *jobs.Runner

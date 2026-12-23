@@ -130,6 +130,34 @@ func outpostUpdates(app *testworld.Peer, from int) []protocol.OutpostInfo {
 	return rows
 }
 
+func TestAnAppEndsWithTheNewestOutpostsListWhenTwoChangesOverlap(t *testing.T) {
+	w := newWorld(t)
+	app, other := w.App(), w.App()
+	routingOn(t, app)
+	built := w.PauseAt(pausepoint.OutpostsListBuilt)
+	mark, firstChange := len(app.Log()), uuid.NewString()
+	app.Send(protocol.SetMachineGroupsMessage{Cmd: protocol.CmdSetMachineGroups, RequestID: firstChange, Machine: "home", Groups: []string{"older"}})
+	built.Await()
+	if set := setGroups(other, "home", "newer"); !set.Success {
+		t.Fatalf("grouping the home while a list is being sent: %s", protocol.Deref(set.Error))
+	}
+	built.Release()
+	testworld.AwaitSince(app, mark, protocol.EventRoutingResult, func(r protocol.RoutingResultMessage) bool { return r.RequestID == firstChange })
+	testworld.AwaitSince(app, mark, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool {
+		return slices.Equal(m.HomeGroups, []string{"newer"})
+	})
+	var shown [][]string
+	for _, raw := range app.Log()[mark:] {
+		var update protocol.OutpostsUpdatedMessage
+		if json.Unmarshal(raw, &update) == nil && update.Event == protocol.EventOutpostsUpdated {
+			shown = append(shown, update.HomeGroups)
+		}
+	}
+	if last := shown[len(shown)-1]; !slices.Equal(last, []string{"newer"}) {
+		t.Fatalf("the app was sent the home's groups %v in turn, so it keeps showing %v; want newer last", shown, last)
+	}
+}
+
 func TestOutpostRedialsBackOffAndStartFreshAfterRecoveryOrAnExplicitRetry(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
