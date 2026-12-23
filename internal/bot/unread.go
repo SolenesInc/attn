@@ -14,6 +14,8 @@ type Unread struct {
 	Unlisted bool
 	TakenOut []string
 	PutIn    []string
+	// Newest is the version that the newest change by others made.
+	Newest int
 }
 
 func (v Version) madeByOther() bool { return v.MadeBy == ByUser || v.MadeBy == ByAgent }
@@ -26,8 +28,14 @@ func UnreadChange(kept []Version, had int) (Unread, bool) {
 		return Unread{}, false
 	}
 	later := kept[since:]
+	byOthers := 0
+	for _, v := range later {
+		if v.madeByOther() {
+			byOthers = v.Version
+		}
+	}
 	if since == 0 && (had > 0 || later[0].Version > 1) {
-		return Unread{Unlisted: true}, slices.ContainsFunc(later, Version.madeByOther)
+		return Unread{Unlisted: true, Newest: byOthers}, byOthers > 0
 	}
 	read := Version{}
 	if since > 0 {
@@ -44,5 +52,5 @@ func UnreadChange(kept []Version, had int) (Unread, bool) {
 		undone = before[len(before)-1]
 	}
 	reverted := newest.MadeBy == ByUser && newest.RestoredFrom != nil && undone.MadeBy == ByBot && !slices.ContainsFunc(before, Version.madeByOther)
-	return Unread{Reverted: reverted, TakenOut: takenOut, PutIn: putIn}, len(takenOut)+len(putIn) > 0
+	return Unread{Reverted: reverted, TakenOut: takenOut, PutIn: putIn, Newest: byOthers}, len(takenOut)+len(putIn) > 0
 }

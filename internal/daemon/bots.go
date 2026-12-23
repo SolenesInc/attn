@@ -283,24 +283,34 @@ func (d *Daemon) botInstructionsNote(session protocol.SessionID, sent *int) (str
 	if !ok {
 		return "", nil
 	}
-	if sent == nil || *sent == b.InstructionsVersion {
-		return "", &b.InstructionsVersion
-	}
-	versions, err := d.store.BotVersions(b.ID)
+	note, _, err := d.othersChangedInstructions(b, sent)
 	if err != nil {
 		d.logf("bots: read what changed in the instructions of %s since version %d: %v", b.ID, *sent, err)
 		return "", nil
 	}
+	return note, &b.InstructionsVersion
+}
+
+// othersChangedInstructions is the note on what others changed in the bot's instructions since version had, "" for none,
+// and the version that their newest change made.
+func (d *Daemon) othersChangedInstructions(b bot.Bot, had *int) (note string, newest int, err error) {
+	if had == nil || *had == b.InstructionsVersion {
+		return "", 0, nil
+	}
+	versions, err := d.store.BotVersions(b.ID)
+	if err != nil {
+		return "", 0, err
+	}
 	kept := slices.DeleteFunc(versions, func(v bot.Version) bool { return v.What != bot.Instructions })
 	slices.Reverse(kept)
-	unread, ok := bot.UnreadChange(kept, *sent)
+	unread, ok := bot.UnreadChange(kept, *had)
 	if !ok {
-		return "", &b.InstructionsVersion
+		return "", 0, nil
 	}
 	return prompts.RenderText("session", "instructions-note", prompts.Values{
 		"reverted": strconv.FormatBool(unread.Reverted), "unlisted": strconv.FormatBool(unread.Unlisted),
 		"taken_out": strings.Join(unread.TakenOut, "\n"), "put_in": strings.Join(unread.PutIn, "\n"),
-	}), &b.InstructionsVersion
+	}), unread.Newest, nil
 }
 
 func (d *Daemon) placeBotCard(b bot.Bot, screen, key string, subject map[string]any, text string) error {

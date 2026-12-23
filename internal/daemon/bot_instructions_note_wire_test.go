@@ -353,10 +353,10 @@ func TestARoutineOfABotIsTheBotWhenItChangesTheInstructionsAndIsToldWhenTheUserD
 	told.Answer("ok")
 
 	set("", "Reply in English.")
-	r.nextHour()
+	r.say(r.chatOf(rent.ID), "and here?")
 	want := changedNote("Name the sum.", "")
-	if run := r.HeadlessTask(); !strings.HasPrefix(run.Prompt, want+"\n\nRun your routine") {
-		t.Fatalf("after the user took out a line the routine's run reads %q, want in front of it\n%s", run.Prompt, want)
+	if told := r.HeadlessTask(); told.Prompt != want+"\n\nand here?" {
+		t.Fatalf("after the user took out a line the routine reads %q, want in front of the user's words\n%s", told.Prompt, want)
 	}
 }
 

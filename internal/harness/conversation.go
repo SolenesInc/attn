@@ -54,8 +54,10 @@ type Input struct {
 	Voice    Voice
 	// From says where attn's own input came from.
 	From *protocol.ChatFrom
-	Ring *protocol.InboxRingRecord
-	Turn TurnUse
+	// BotInstructions is the version of its bot's instructions up to which Text tells what others changed in them.
+	BotInstructions *int
+	Ring            *protocol.InboxRingRecord
+	Turn            TurnUse
 	// AfterTurn: the person asked for these words to wait for the running turn's end.
 	AfterTurn       bool
 	PendingApproval bool

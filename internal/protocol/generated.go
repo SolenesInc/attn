@@ -19238,6 +19238,9 @@ type SessionPlaceMessage struct {
 	// AllowUserComposer corresponds to the JSON schema field "allow_user_composer".
 	AllowUserComposer *bool `json:"allow_user_composer,omitempty,omitzero"`
 
+	// BotInstructions corresponds to the JSON schema field "bot_instructions".
+	BotInstructions *int `json:"bot_instructions,omitempty,omitzero"`
+
 	// BypassInitialGate corresponds to the JSON schema field "bypass_initial_gate".
 	BypassInitialGate *bool `json:"bypass_initial_gate,omitempty,omitzero"`
 

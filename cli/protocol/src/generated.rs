@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "ea02dc8b907c";
+pub const PROTOCOL_VERSION: &str = "b9276426df04";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -21736,6 +21736,8 @@ pub struct SessionPlaceMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub allow_user_composer: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bot_instructions: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bypass_initial_gate: Option<bool>,
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -21768,6 +21770,7 @@ impl Default for SessionPlaceMessage {
         Self {
             after_turn: Default::default(),
             allow_user_composer: Default::default(),
+            bot_instructions: Default::default(),
             bypass_initial_gate: Default::default(),
             cmd: "session_place".to_string(),
             compact: Default::default(),

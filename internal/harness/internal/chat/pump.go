@@ -1,6 +1,7 @@
 package chat
 
 import (
+	"cmp"
 	"context"
 	"slices"
 	"strings"
@@ -124,7 +125,7 @@ func (t *Turn) Pump(ctx context.Context, st *Step, stored *[]chatlog.Input, opts
 		return err
 	}
 	if !isCompact && !isCommand && (plan.Action == InjectPrompt || st.Applied.InstructionsVersion == st.Desired.InstructionsVersion) {
-		if note, version := st.chat.h.host.Sessions().BotInstructionsNote(st.chat.ID(), botInstructions); version != nil {
+		if note, version := st.chat.h.host.Sessions().BotInstructionsNote(st.chat.ID(), cmp.Or(prompt.BotInstructions, botInstructions)); version != nil {
 			botInstructions = version
 			if note != "" {
 				preface = append(preface, note)

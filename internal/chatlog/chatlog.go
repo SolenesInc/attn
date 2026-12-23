@@ -325,6 +325,9 @@ type Input struct {
 	Compact  CompactTrigger
 	// From is set on what attn hands the agent, and says where it came from.
 	From *protocol.ChatFrom
+	// BotInstructions is the version of its bot's instructions up to which the text tells what others changed in them, nil
+	// when it tells nothing of them. Once the input is sent it is what its Move said.
+	BotInstructions *int
 }
 
 type Wait struct {
@@ -830,10 +833,10 @@ func (w *writer) input(ch InputChange) (bool, error) {
 		if ring == "" {
 			ringSettled = 1
 		}
-		res, err := w.tx.ExecContext(w.ctx, `INSERT INTO input (chat, id, seq, author_id, author_name, text, pictures, turn, state, ring, compact, ring_settled, origin)
-			SELECT ?, ?, COALESCE(MAX(seq), 0) + 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? FROM input WHERE chat = ?
+		res, err := w.tx.ExecContext(w.ctx, `INSERT INTO input (chat, id, seq, author_id, author_name, text, pictures, turn, state, ring, compact, ring_settled, origin, bot_instructions_version)
+			SELECT ?, ?, COALESCE(MAX(seq), 0) + 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? FROM input WHERE chat = ?
 			ON CONFLICT DO NOTHING`,
-			w.chat, in.ID, in.Author.ID, in.Author.Name, in.Text, pictures, turn, string(InputStored), ring, string(in.Compact), ringSettled, from, w.chat)
+			w.chat, in.ID, in.Author.ID, in.Author.Name, in.Text, pictures, turn, string(InputStored), ring, string(in.Compact), ringSettled, from, in.BotInstructions, w.chat)
 		if err != nil {
 			return false, err
 		}
@@ -1267,18 +1270,18 @@ func (c *Chat) InputsWithPrefix(ctx context.Context, prefix string) ([]Input, er
 	if !bounded {
 		return nil, fmt.Errorf("no input id starts with %q", prefix)
 	}
-	return readInputsFrom(ctx, c.log.read, `SELECT id, author_id, author_name, text, pictures, turn, state, ring, compact, origin FROM input WHERE chat = ? AND id >= ? AND id < ? ORDER BY seq`, c.id, prefix, upper)
+	return readInputsFrom(ctx, c.log.read, `SELECT id, author_id, author_name, text, pictures, turn, state, ring, compact, origin, bot_instructions_version FROM input WHERE chat = ? AND id >= ? AND id < ? ORDER BY seq`, c.id, prefix, upper)
 }
 
 // BotInstructionsSent is the version of its bot's instructions that the chat's agent had after the last prompt it read,
-// nil when no prompt recorded one. Owed is Head.Owed: a harness that comes back to the chat read no prompt after it. One
-// that is new to the chat is told of it from the start, so the chat's first prompt counts.
-func (c *Chat) BotInstructionsSent(ctx context.Context, owed *int64) (*int, error) {
+// nil when no prompt recorded one. No prompt after the entry at until counts, such as Head.Owed: a harness that comes back
+// to the chat read none after it. One that is new to the chat is told of it from the start, so the chat's first prompt counts.
+func (c *Chat) BotInstructionsSent(ctx context.Context, until *int64) (*int, error) {
 	const last = `(SELECT i.bot_instructions_version FROM input i JOIN entry e ON e.chat = i.chat AND e.id = ?3 || i.id
 		WHERE i.chat = ?1 AND i.state = ?2 AND i.bot_instructions_version IS NOT NULL`
 	var version *int
 	err := c.log.read.QueryRowContext(ctx, `SELECT COALESCE(`+last+` AND (?4 IS NULL OR e.seq <= ?4) ORDER BY e.seq DESC LIMIT 1), `+last+` ORDER BY e.seq LIMIT 1))`,
-		c.id, string(InputSent), HandedEntry, owed).Scan(&version)
+		c.id, string(InputSent), HandedEntry, until).Scan(&version)
 	return version, err
 }
 
@@ -1361,7 +1364,7 @@ func (c *Chat) ReadStep(ctx context.Context) (StepState, error) {
 	if err != nil {
 		return StepState{}, err
 	}
-	stored, err := readInputsFrom(ctx, tx, `SELECT id, author_id, author_name, text, pictures, turn, state, ring, compact, origin FROM input WHERE chat = ? AND state = ? ORDER BY seq`, c.id, string(InputStored))
+	stored, err := readInputsFrom(ctx, tx, `SELECT id, author_id, author_name, text, pictures, turn, state, ring, compact, origin, bot_instructions_version FROM input WHERE chat = ? AND state = ? ORDER BY seq`, c.id, string(InputStored))
 	if err != nil {
 		return StepState{}, err
 	}
@@ -1377,7 +1380,7 @@ func (c *Chat) ReadStep(ctx context.Context) (StepState, error) {
 }
 
 func (c *Chat) Stored(ctx context.Context) ([]Input, error) {
-	return readInputsFrom(ctx, c.log.read, `SELECT id, author_id, author_name, text, pictures, turn, state, ring, compact, origin FROM input WHERE chat = ? AND state = ? ORDER BY seq`, c.id, string(InputStored))
+	return readInputsFrom(ctx, c.log.read, `SELECT id, author_id, author_name, text, pictures, turn, state, ring, compact, origin, bot_instructions_version FROM input WHERE chat = ? AND state = ? ORDER BY seq`, c.id, string(InputStored))
 }
 
 // CarriedBy names the inputs that went to the agent in the prompt that input ID began.
@@ -1399,7 +1402,7 @@ func (c *Chat) CarriedBy(ctx context.Context, id string) ([]string, error) {
 }
 
 func (c *Chat) UnsettledRings(ctx context.Context) ([]Input, error) {
-	return readInputsFrom(ctx, c.log.read, `SELECT id, author_id, author_name, text, pictures, turn, state, ring, compact, origin FROM input WHERE chat = ? AND ring != '' AND ring_settled = 0 AND state IN (?, ?) ORDER BY seq`, c.id, string(InputWithdrawn), string(InputUnsent))
+	return readInputsFrom(ctx, c.log.read, `SELECT id, author_id, author_name, text, pictures, turn, state, ring, compact, origin, bot_instructions_version FROM input WHERE chat = ? AND ring != '' AND ring_settled = 0 AND state IN (?, ?) ORDER BY seq`, c.id, string(InputWithdrawn), string(InputUnsent))
 }
 
 type queryRunner interface {
@@ -1416,7 +1419,7 @@ func readInputsFrom(ctx context.Context, q queryRunner, query string, args ...an
 	for rows.Next() {
 		var in Input
 		var pictures, turn, state, ring, compact, from string
-		if err := rows.Scan(&in.ID, &in.Author.ID, &in.Author.Name, &in.Text, &pictures, &turn, &state, &ring, &compact, &from); err != nil {
+		if err := rows.Scan(&in.ID, &in.Author.ID, &in.Author.Name, &in.Text, &pictures, &turn, &state, &ring, &compact, &from, &in.BotInstructions); err != nil {
 			return nil, err
 		}
 		if in.Turn, err = turnUse(turn); err != nil {

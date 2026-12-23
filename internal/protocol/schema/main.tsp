@@ -12906,6 +12906,8 @@ model SessionPlaceMessage {
   pictures?: SessionPlacePicture[];
   // Where the text came from, when no person wrote it.
   from?: ChatFrom;
+  // The version of its bot's instructions up to which the text tells what others changed in them.
+  bot_instructions?: int32;
 }
 model SessionPlacePicture {
   ...ChatPicture;
