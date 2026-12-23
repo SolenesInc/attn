@@ -74,8 +74,9 @@ impl<S: 'static> Headless<S> {
                 Ok(Work::Inspect(f)) => {
                     f(&mut rt);
                     let (input, moving) = (rt.has_pending_input(), rt.animating);
+                    let painted = rt.paint_count();
                     step(&mut rt, false);
-                    if input || (moving && !rt.animating) {
+                    if input || (moving && !rt.animating) || rt.paint_count() != painted {
                         self.frames.beat();
                     }
                 }

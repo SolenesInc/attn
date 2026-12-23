@@ -1251,17 +1251,10 @@ impl World {
         let mut last = None;
         loop {
             let attempt = attn_automation::act(&mut self.runtime, &AppHooks, action, &payload);
-            let beats = self.runtime.has_pending_input() || self.runtime.animating;
-            let seen = self.pulse.count();
             self.settle();
             match attempt {
                 Attempt::Done(value) => return Ok(value),
                 Attempt::Fail(why) => return Err(why),
-                Attempt::Wait(what) if !beats && self.pulse.count() == seen => {
-                    return Err(format!(
-                        "{action}: the world is quiet and still waits for {what}"
-                    ));
-                }
                 Attempt::Wait(what) => {
                     let screen = attn_automation::tree(&self.runtime);
                     if last.as_ref() == Some(&screen) {

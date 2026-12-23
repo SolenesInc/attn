@@ -197,7 +197,7 @@ impl Found {
     /// A part of a text has no box of its own, and its visible part is already clipped to the
     /// text's.
     pub(crate) fn drawn_at<S>(&self, rt: &Runtime<S>, (x, y): (f32, f32)) -> bool {
-        self.drawn_by != self.path || rt.contains(&self.path, x, y)
+        self.drawn_by != self.path || rt.elements_at(x, y).iter().any(|p| p.path() == self.path)
     }
 
     /// The point `at` (fractions of the box, from its top left) inside the part of it its

@@ -5,7 +5,9 @@
 
 use rune::KeyPlatform;
 
-const MONO: &[u8] = include_bytes!("../fonts/IBMPlexMono-Regular.ttf");
+/// IBM Plex Mono, named as the first family attn asks for: with no system font, Rune gives
+/// `ui-monospace` the proportional sans face, and every column would measure by it.
+const MONO: &[u8] = include_bytes!("../fonts/IBMPlexMono-as-Iosevka.ttf");
 
 pub(crate) fn settle() {
     static SETTLED: std::sync::Once = std::sync::Once::new();

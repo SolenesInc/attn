@@ -50,14 +50,18 @@ pub fn held_mods(held: &str, platform: KeyPlatform) -> Result<Mods, String> {
     mods_of(named, platform)
 }
 
+/// Rune reads a held ⌘ or Ctrl as the machine it was built for reports it. A process that acts as
+/// another platform holds the primary modifier alone as `cmd`, which Rune reads the same anywhere.
 fn mods_of(named: Vec<ChordMod>, platform: KeyPlatform) -> Result<Mods, String> {
+    let own = platform == KeyPlatform::current();
+    let with_ctrl = named.contains(&ChordMod::Ctrl);
     let mut mods = Mods::default();
     for m in named {
         match m {
             ChordMod::Primary => {
                 mods.cmd = true;
                 if platform == KeyPlatform::Mac {
-                    mods.logo = true;
+                    mods.logo = own || with_ctrl;
                 } else {
                     mods.ctrl = true;
                 }
