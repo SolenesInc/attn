@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: Linux clippy dead code in browser downloads",
+  "at": "2026-12-23T10:56:21.862Z",
+  "fixesBug": "748f01a906ba1838ee724d55345859978a8394e8"
+}
