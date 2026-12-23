@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: Linux clippy dead code in browser permissions",
+  "at": "2026-12-23T10:56:25.799Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/51310514456",
+  "repairs": "5e0306e68"
+}
