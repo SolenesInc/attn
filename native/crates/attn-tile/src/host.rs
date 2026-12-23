@@ -523,6 +523,26 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
         handled
     }
 
+    /// Calls the `action` that the script of the screen drawn at `key` exports, with `id`, as a
+    /// person's act. Returns whether the script exports one.
+    pub fn act(&self, key: &K, id: &str, tx: &mut Tx) -> bool {
+        let tile = self.tiles.borrow().get(key).cloned();
+        let Some(tile) = tile.filter(|t| t.running()) else {
+            return false;
+        };
+        let script = tile.script.borrow().clone();
+        let exported = (script.module()).and_then(|m| m.raw_get::<mlua::Function>("action").ok());
+        let Some(action) = exported else {
+            return false;
+        };
+        tile.doors.borrow_mut().acting = Some(id.to_owned());
+        handled(&tile.doors, &tile.screen, true, Some(tx), &mut |tx| {
+            let _ = script.spawn_fn(&action, id, tx);
+        });
+        tile.doors.borrow_mut().acting = None;
+        true
+    }
+
     pub fn apply_pending_focus(&self, key: &K, tx: &mut Tx) -> bool {
         let tile = self.tiles.borrow().get(key).cloned();
         tile.filter(|t| t.running())
@@ -1411,31 +1431,21 @@ pub(crate) fn options<S: 'static>(
                     )));
                 }
             }
-            if !matches!(
-                module.raw_get::<mlua::Value>("frame")?,
-                mlua::Value::Nil | mlua::Value::Function(_)
-            ) {
-                return Err(mlua::Error::runtime(format!(
-                    "{file}: frame must be a function"
-                )));
+            for name in ["frame", "action"] {
+                if !matches!(
+                    module.raw_get::<mlua::Value>(name)?,
+                    mlua::Value::Nil | mlua::Value::Function(_)
+                ) {
+                    return Err(mlua::Error::runtime(format!(
+                        "{file}: {name} must be a function"
+                    )));
+                }
             }
             screen::exports(lua, module, started_doors.clone())
         })
-        .around(move |_, mut tx, kind, run| {
-            {
-                let mut d = around.borrow_mut();
-                d.user_event = PERSONS_ACTS.contains(&kind) && !d.passive;
-            }
-            let ((), ms) = fences::cpu_ms(|| run(tx.as_deref_mut()));
-            around.borrow().publish_canvases();
-            {
-                let mut d = around.borrow_mut();
-                d.spent_ms += ms;
-                d.user_event = false;
-            }
-            if let Some(tx) = tx.as_deref_mut() {
-                flush_doors_focus(&around, &around_screen, tx);
-            }
+        .around(move |_, tx, kind, run| {
+            let persons_act = PERSONS_ACTS.contains(&kind) && !around.borrow().passive;
+            handled(&around, &around_screen, persons_act, tx, run);
         })
         .around_read(move |_, run| {
             let within = (read.try_borrow_mut())
@@ -1610,6 +1620,28 @@ fn reveal(name: &str, key: &str, tx: &mut Tx) {
 fn forget_memos(script: &Script) {
     script.set_reduced_motion(true);
     script.set_reduced_motion(false);
+}
+
+/// Runs a handler of the script, which may run a command or write home data when it is a
+/// `persons_act`, then carries out the focus and the scroll it asked for.
+fn handled(
+    doors: &SharedDoors,
+    screen: &Screen,
+    persons_act: bool,
+    mut tx: Option<&mut Tx>,
+    run: &mut dyn FnMut(Option<&mut Tx>),
+) {
+    doors.borrow_mut().user_event = persons_act;
+    let ((), ms) = fences::cpu_ms(|| run(tx.as_deref_mut()));
+    doors.borrow().publish_canvases();
+    {
+        let mut d = doors.borrow_mut();
+        d.spent_ms += ms;
+        d.user_event = false;
+    }
+    if let Some(tx) = tx {
+        flush_doors_focus(doors, screen, tx);
+    }
 }
 
 fn entered<T>(doors: &SharedDoors, f: impl FnOnce() -> T) -> (T, f64) {

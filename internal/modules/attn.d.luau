@@ -386,7 +386,8 @@ declare attn: {
 	-- These run as their keys would: session.new, crew.manage, chief.setup, notifications.toggle,
 	-- automations.toggle, session.goToDashboard, session.jumpToWaiting, session.nextRun,
 	-- sidebar.agentList, desktop.overview, ui.actionMenu, ui.openSettings, whatsNew.open,
-	-- session.toggleSidebar. whatsNew.dismiss hides the What's new banner for this release.
+	-- session.toggleSidebar. sidebar.agentList calls action("sidebar.agentList") of the screen that
+	-- draws the sidebar, when it exports action. whatsNew.dismiss hides the What's new banner for this release.
 	-- A command that changes the home gives its outcome once the home answers. On the phone
 	-- only agent.open runs; the others refuse.
 	-- Any other name runs the module's own [command.<name>] with args as given.

@@ -28,7 +28,7 @@ attention queue bar, tool buttons, and the profile pill. The sidebar has no head
 
 ### People
 
-- Keys (`native/crates/attn-app/src/keymap.rs`): ⌘B (`session.toggleSidebar`) collapses and expands; ⌘⇧A (`sidebar.agentList`) toggles the agent list when the attention queue sidebar is visible and opens the agent palette otherwise (`native/crates/attn-app/src/sidebar/mod.rs`); ⌥⌘] (`sidebar.wider`) and ⌥⌘[ (`sidebar.narrower`) step width on physical keys ([shortcuts.md](shortcuts.md)).
+- Keys (`native/crates/attn-app/src/keymap.rs`): ⌘B (`session.toggleSidebar`) collapses and expands; ⌘⇧A (`sidebar.agentList`) toggles the agent list when the attention queue sidebar is visible and opens the agent palette otherwise (`native/crates/attn-app/src/sidebar/mod.rs`); a module screen drawing that sidebar takes the action only if it exports `action`, as the Sessions module does (`screen-place-actions` in [modules.md](modules.md)); ⌥⌘] (`sidebar.wider`) and ⌥⌘[ (`sidebar.narrower`) step width on physical keys ([shortcuts.md](shortcuts.md)).
 - Palette (`native/crates/attn-app/src/palette/commands.rs`): `toggle-sidebar` ("Hide the sidebar" / "Show the sidebar"), `sidebar-wider` ("Widen the sidebar"), `sidebar-narrower` ("Narrow the sidebar"), and `sidebar-reset-width` ("Reset sidebar width").
 - Title bar (`native/crates/attn-app/src/shell.rs`, `native/crates/attn-app/src/title_bar.rs`):
   - `titlebar.left`: `titlebar.new` ("New agent"), `titlebar.commands` ("Commands"), `titlebar.flow`, `titlebar.sidebar` ("Collapse sidebar" / "Show sidebar"), and bell `titlebar.notifications` ("Show Notifications", `native/crates/attn-app/src/notifications/view.rs`).

@@ -19,6 +19,8 @@ pub(crate) struct Doors {
     pub(crate) inks: Rc<Inks>,
     pub(crate) user_event: bool,
     pub(crate) passive: bool,
+    /// The id the script's `action` is being called with.
+    pub(crate) acting: Option<String>,
     pub(crate) calls: Vec<Call>,
     pub(crate) focus: Option<(String, bool)>,
     pub(crate) reveal: Option<String>,
@@ -328,6 +330,11 @@ pub(crate) fn bind(
             )));
         }
         let mut d = doors.borrow_mut();
+        if d.acting.as_deref() == Some(command.as_str()) {
+            return Err(mlua::Error::runtime(format!(
+                "attn.run(\"{command}\"): a screen's action cannot run the id attn called it with"
+            )));
+        }
         let unprompted = !claim_press(lua, &waited, &mut d, false)?;
         d.calls.push(Call {
             owner: None,

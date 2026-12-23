@@ -317,6 +317,16 @@ fn sidebar_drawn(state: &State) -> Option<Screen> {
     sidebar_screen(&state.facts)
 }
 
+/// Hands `action` to the screen that fills the place whose own drawing in attn shows what the
+/// action acts on. Returns whether that screen takes it.
+pub(crate) fn take_action(state: &State, action: &crate::Action, tx: &mut Tx) -> bool {
+    let filled = match action {
+        crate::Action::SidebarAgentList => sidebar_drawn(state).map(|screen| sidebar_key(&screen)),
+        _ => None,
+    };
+    filled.is_some_and(|key| state.scripts.act(&key, action.id(), tx))
+}
+
 fn sidebar_in_view(state: &State, vis: &crate::visibility::SurfaceVisibility) -> Option<Screen> {
     if !vis.window_visible || vis.window_held {
         return None;

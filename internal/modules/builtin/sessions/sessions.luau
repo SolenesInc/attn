@@ -1239,24 +1239,27 @@ local function role_chips(by_role, present, total: number, roles: any?): any
 	return ui.row({ key = "queue.chips", role = "list", label = "Filter by role", wrap = true, gap = 4, py = 4 }, chips)
 end
 
+local function toggle_agent_list()
+	local was_open = is_open("agents")
+	toggle("agents")
+	if was_open then
+		attn.setText("queue.filter.field", "")
+		keep("filter", "text", nil)
+	else
+		attn.focus("queue.filter.field")
+	end
+end
+
 local function agents_toggle(working: number, snoozed: number, more_open: boolean)
-	local more, summary = working + snoozed, {}
+	local more, summary, keys = working + snoozed, {}, keys_of("sidebar.agentList")
 	add(summary, working > 0 and working .. " working")
 	add(summary, snoozed > 0 and snoozed .. " snoozed")
 	local counts = not more_open and #summary > 0
 		and ui.words(table.concat(summary, " · "), { key = "queue.agents-counts", type = "small", color = "text-3", shrink = true, truncate = true, minW = 0 })
 	return ui.head({
-		key = "queue.agents-toggle", section = true, open = more_open, description = "Show every agent in this profile",
+		key = "queue.agents-toggle", section = true, open = more_open, keys = keys, description = says("Show every agent in this profile", keys),
 		name = if more == 0 then "No more agents" else more .. " more", label = if more == 0 then "No more agents" else plural(more, "more agent", "more agents"),
-		onPress = function()
-			toggle("agents")
-			if more_open then
-				attn.setText("queue.filter.field", "")
-				keep("filter", "text", nil)
-			else
-				attn.focus("queue.filter.field")
-			end
-		end,
+		onPress = toggle_agent_list,
 	}, { counts or nil })
 end
 
@@ -1583,6 +1586,11 @@ if kept_filter then
 end
 
 return {
+	action = function(id: string)
+		if id == "sidebar.agentList" then
+			toggle_agent_list()
+		end
+	end,
 	render = function()
 		local by_role, present, total, active, prefix, working, snoozed = role_state()
 		local turn_section = prefix .. groups.TURN

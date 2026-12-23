@@ -2,12 +2,12 @@
 //! sidebar and once on the Sessions module's screen that replaces it: the same request leaves the
 //! app, or the same change shows, and what the home answers reaches the screen only once it does.
 
-use attn_app::{Action, Keymap};
+use attn_app::Action;
 use attn_protocol::{
-    AutomationProvenance, CrewMember, InitialStateMessage, LaunchDesktopSetting,
-    NotificationsUpdatedMessage, OutpostInfo, PhonePairing, PhonesUpdatedMessage, Session,
-    SessionDelegationRole, SessionPullRequest, SessionPushBell, SessionStateChangedMessage,
-    SessionUnregisteredMessage, SettingsUpdatedMessage,
+    AutomationProvenance, CrewMember, InitialStateMessage, LaunchDesktopSetting, ModuleScreen,
+    ModuleSourceEvent, NotificationsUpdatedMessage, OutpostInfo, PhonePairing,
+    PhonesUpdatedMessage, Session, SessionDelegationRole, SessionPullRequest, SessionPushBell,
+    SessionStateChangedMessage, SessionUnregisteredMessage, SettingsUpdatedMessage,
 };
 use std::collections::BTreeMap;
 
@@ -1521,37 +1521,238 @@ fn removing_the_last_agent_of_a_chosen_role_shows_the_remaining_agents_instead_o
     );
 }
 
+/// What the field that holds the keyboard inside `drawing` reads.
+fn typed_in(world: &World, drawing: &str) -> Option<String> {
+    (world.screen().descendants(Target::key(drawing)).into_iter())
+        .find(|node| node.is("focused"))
+        .and_then(|node| node.value)
+}
+
 #[test]
-fn the_agent_list_shortcut_opens_the_agents_palette_when_a_module_draws_the_sidebar() {
-    let mut world = started(the_queue(), MODULE_SCREEN);
-    let keymap = Keymap::from_setting(None, attn_testkit::platform());
-    let shortcut = keymap
-        .binding(&Action::SidebarAgentList)
-        .map(|binding| keymap.label(binding))
-        .expect("sidebar.agentList has a default shortcut");
+fn the_agent_list_keys_open_the_list_with_the_keyboard_in_its_filter_and_close_it_again() {
+    for screen in ["", MODULE_SCREEN] {
+        let at = format!("on {screen:?}");
+        let mut world = started(the_queue(), screen);
+        let press = |world: &mut World| {
+            world.gesture(|app| app.key(chord(Action::SidebarAgentList)));
+        };
+        open_row(&mut world, "b");
+
+        press(&mut world);
+        assert!(!has(&world, "palette.field"), "{at}: no palette opens");
+        world.gesture(|app| app.type_text("w"));
+        assert_eq!(
+            typed_in(&world, "sidebar.queue").as_deref(),
+            Some("w"),
+            "{at}: typing filters the list"
+        );
+
+        press(&mut world);
+        assert_eq!(
+            typed_in(&world, "sidebar.queue"),
+            None,
+            "{at}: the list closes"
+        );
+        assert!(!has(&world, "queue.filter"), "{at}: the list closes");
+
+        press(&mut world);
+        assert_eq!(
+            typed_in(&world, "sidebar.queue").as_deref(),
+            Some(""),
+            "{at}: the list opens again with an empty filter"
+        );
+    }
+}
+
+const TAKES_ACTIONS: &str = r#"
+local attn = require("@attn/attn")
+local ui = require("@rune/ui")
+local heard = {}
+return {
+	action = function(id)
+		table.insert(heard, id)
+		attn.focus("mine.field")
+		attn.run("session.settle", { id = "a" })
+	end,
+	render = function()
+		return ui.col({ key = "mine" }, {
+			ui.text("heard [" .. table.concat(heard, " ") .. "]"),
+			ui.field({ key = "mine.field", label = "Mine" }),
+			ui.button({ key = "mine.run", label = "All agents", onPress = function()
+				attn.run("sidebar.agentList")
+			end }),
+		})
+	end,
+}
+"#;
+
+const TAKES_NONE: &str = r#"
+local ui = require("@rune/ui")
+return {
+	render = function()
+		return ui.text("takes no action", { key = "mine" })
+	end,
+}
+"#;
+
+/// A world whose sidebar draws `sidebar` and whose desktop holds a tile that draws `tile`.
+fn with_screens(sidebar: &str, tile: &str) -> World {
+    let mut initial = the_queue();
+    initial
+        .settings
+        .get_or_insert_with(Default::default)
+        .extend([
+            ("modules_enabled".to_owned(), "true".to_owned()),
+            ("sidebar.screen".to_owned(), "mine/side".to_owned()),
+        ]);
+    let desktop = &mut initial.desktops.as_mut().expect("desktops")[0];
+    let shown = json!({
+        "type": "tile",
+        "tile_id": "tile-mine",
+        "tile_kind": "module",
+        "tile_params": json!({ "module": "mine", "screen": "panel" }).to_string(),
+    });
+    desktop.tree_json = row([attn_testkit::tree::pane("p0"), shown]).to_string();
+    let mut world = World::start_sized(Daemon::scripted().state(initial), (1600.0, 900.0));
+    let screen = |name: &str, place: &str| ModuleScreen {
+        name: name.into(),
+        place: place.into(),
+        script: Some(format!("{name}.luau")),
+        ..ModuleScreen::default()
+    };
+    world.daemon.emit(ModuleSourceEvent {
+        module: "mine".into(),
+        title: "Mine".into(),
+        profile_id: "work".into(),
+        version: 1,
+        files: BTreeMap::from([
+            ("side.luau".to_owned(), sidebar.to_owned()),
+            ("panel.luau".to_owned(), tile.to_owned()),
+        ]),
+        screens: vec![screen("side", "sidebar"), screen("panel", "tile")],
+        ..ModuleSourceEvent::new()
+    });
+    world.gesture(|app| app.key(chord(Action::DesktopSelect1)));
+    world.settle_until("both screens draw", |world| {
+        super::drawn_words(world, "module.sidebar").is_some_and(|words| !words.is_empty())
+            && super::drawn_words(world, "tile.tile-mine").is_some_and(|words| !words.is_empty())
+    });
+    world
+}
+
+/// The actions the screen drawn at `drawing` says it heard.
+fn heard(world: &World, drawing: &str) -> String {
+    let words = super::drawn_words(world, drawing).unwrap_or_default();
+    let (_, after) = words.split_once("heard [").expect("the screen draws");
+    after.split_once(']').expect("the list ends").0.to_owned()
+}
+
+#[test]
+fn a_sidebar_screen_that_exports_action_takes_the_agent_list_action_as_the_persons_act() {
+    type Way = fn(&mut World);
+    let ways: [(&str, Way); 2] = [
+        ("its keys", |world| {
+            world.gesture(|app| app.key(chord(Action::SidebarAgentList)));
+        }),
+        ("a press in another screen", |world| {
+            world.gesture(|app| app.click(Target::role("button").name("All agents")));
+        }),
+    ];
+    for (way, run) in ways {
+        let mut world = with_screens(
+            &TAKES_ACTIONS.replace("All agents", "Mine alone"),
+            TAKES_ACTIONS,
+        );
+        run(&mut world);
+        world.settle();
+        assert_eq!(
+            heard(&world, "module.sidebar"),
+            "sidebar.agentList",
+            "from {way}, the sidebar's screen hears the action once"
+        );
+        assert_eq!(
+            heard(&world, "tile.tile-mine"),
+            "",
+            "from {way}, the screen in a tile hears nothing"
+        );
+        assert!(
+            !has(&world, "palette.field"),
+            "from {way}, no palette opens"
+        );
+        assert_eq!(
+            sent(&world, "settle_turn", &["session_id"]),
+            json!([{ "session_id": "a" }]),
+            "from {way}, the call may run a command"
+        );
+        world.gesture(|app| app.type_text("hi"));
+        assert_eq!(
+            typed_in(&world, "module.sidebar").as_deref(),
+            Some("hi"),
+            "from {way}, the field the call focused has the keyboard"
+        );
+    }
+}
+
+#[test]
+fn the_agent_list_keys_open_the_agents_palette_where_no_shown_sidebar_screen_takes_it() {
+    let opens_the_palette = |world: &mut World, at: &str| {
+        world.gesture(|app| app.key(chord(Action::SidebarAgentList)));
+        assert!(has(world, "palette.row.agent:w1"), "{at}");
+        world.gesture(|app| app.key(plain(Key::Escape)));
+        assert!(!has(world, "palette.field"), "{at}");
+    };
+
+    let mut without = with_screens(TAKES_NONE, TAKES_ACTIONS);
+    opens_the_palette(&mut without, "with an action in a tile's screen alone");
+    assert_eq!(heard(&without, "tile.tile-mine"), "");
+
+    let mut world = with_screens(TAKES_ACTIONS, TAKES_NONE);
+    world.gesture(|app| app.key(chord(Action::SessionToggleSidebar)));
+    opens_the_palette(&mut world, "with the sidebar hidden");
+    world.gesture(|app| app.key(chord(Action::SessionToggleSidebar)));
+    let flow = |world: &World, queue: bool| {
+        world.daemon.emit(SettingsUpdatedMessage {
+            settings: Some(BTreeMap::from([
+                ("modules_enabled".to_owned(), "true".to_owned()),
+                ("queue_mode_enabled".to_owned(), queue.to_string()),
+                ("sidebar.screen".to_owned(), "mine/side".to_owned()),
+            ])),
+            ..SettingsUpdatedMessage::new()
+        });
+    };
+    flow(&world, false);
+    world.settle_until("the desktop flow shows attn's own sidebar", |world| {
+        !has(world, "module.sidebar")
+    });
+    opens_the_palette(&mut world, "in the desktop flow");
+    flow(&world, true);
+    world.settle_until("the queue flow shows the screen again", |world| {
+        has(world, "module.sidebar")
+    });
+    assert_eq!(
+        heard(&world, "module.sidebar"),
+        "",
+        "the screen heard nothing while it did not fill the sidebar"
+    );
+}
+
+#[test]
+fn an_action_that_runs_its_own_id_is_an_error_and_not_a_loop() {
+    let runs_itself = TAKES_ACTIONS.replace(
+        r#"attn.run("session.settle", { id = "a" })"#,
+        "attn.run(id)",
+    );
+    let mut world = with_screens(&runs_itself, TAKES_NONE);
+    let wake_at_rest = world.runtime().wake_deadline();
+    world.gesture(|app| app.key(chord(Action::SidebarAgentList)));
+    world.settle();
+    assert!(!world.runtime().animating);
+    assert_eq!(world.runtime().wake_deadline(), wake_at_rest);
+    assert_eq!(heard(&world, "module.sidebar"), "sidebar.agentList");
     assert!(
-        !texts(&world, "queue.agents-toggle")
+        texts(&world, "module.sidebar")
             .iter()
-            .any(|text| text.contains(&shortcut)),
-        "the Sessions sidebar's inline toggle does not advertise {shortcut}"
-    );
-
-    world.gesture(|app| app.key(chord(Action::SidebarAgentList)));
-    assert!(
-        has(&world, "palette.row.agent:w1"),
-        "with a module sidebar shown, the agent-list shortcut opens the Agents palette"
-    );
-    world.gesture(|app| app.key(plain(Key::Escape)));
-    assert!(!has(&world, "palette.field"));
-
-    sidebar_screen(&mut world, "");
-    assert!(
-        !has(&world, "queue.filter"),
-        "pressing the shortcut on a module sidebar did not silently toggle attn's own agent list"
-    );
-    world.gesture(|app| app.key(chord(Action::SidebarAgentList)));
-    assert!(
-        has(&world, "queue.filter"),
-        "on attn's own sidebar, the agent-list shortcut toggles the inline list"
+            .any(|text| text.contains("cannot run the id attn called it with")),
+        "the screen's error shows above it"
     );
 }
