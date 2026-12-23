@@ -474,6 +474,32 @@ unsafe fn decode_props(
     Ok(press)
 }
 
+/// The indexes past `len`, in order, of the list at `idx`. Luau may give a list with `nil` in it the
+/// length up to any `nil` with an entry before it, so entries can stand after that length.
+pub(super) unsafe fn past_holes(state: *mut ffi::lua_State, idx: c_int, len: usize) -> Vec<c_int> {
+    let mut past = Vec::new();
+    let mut at = 0;
+    // SAFETY: `idx` is a table on this stack; each pair the walk pushes is popped.
+    unsafe {
+        let idx = ffi::lua_absindex(state, idx);
+        loop {
+            at = ffi::lua_rawiter(state, idx, at);
+            if at < 0 {
+                break;
+            }
+            if ffi::lua_type(state, -2) == ffi::LUA_TNUMBER {
+                let key = ffi::lua_tonumber(state, -2);
+                if key.fract() == 0.0 && key > len as f64 && key <= f64::from(c_int::MAX) {
+                    past.push(key as c_int);
+                }
+            }
+            ffi::lua_settop(state, -3);
+        }
+    }
+    past.sort_unstable();
+    past
+}
+
 /// Takes the elements of the children array at `idx`. Strings become text; `nil` and `false`
 /// entries are skipped, so `cond and ui.text(...)` works.
 pub(crate) unsafe fn take_children(
@@ -496,6 +522,7 @@ pub(crate) struct Children<'a> {
     idx: c_int,
     next: usize,
     len: usize,
+    past: std::vec::IntoIter<c_int>,
     slots: Slots<'a>,
     env: &'a Env,
     failed: &'a mut Option<String>,
@@ -511,12 +538,16 @@ impl<'a> Children<'a> {
         failed: &'a mut Option<String>,
     ) -> Self {
         // SAFETY: as this function's contract says.
-        let len = unsafe { ffi::lua_objlen(state, idx) };
+        let (len, past) = unsafe {
+            let len = ffi::lua_objlen(state, idx);
+            (len, past_holes(state, idx, len))
+        };
         Children {
             state,
             idx,
             next: 1,
             len,
+            past: past.into_iter(),
             slots,
             env,
             failed,
@@ -528,9 +559,13 @@ impl Iterator for Children<'_> {
     type Item = El;
 
     fn next(&mut self) -> Option<El> {
-        while self.next <= self.len && self.failed.is_none() {
-            let i = self.next;
-            self.next += 1;
+        while self.failed.is_none() {
+            let i = if self.next <= self.len {
+                self.next += 1;
+                self.next - 1
+            } else {
+                self.past.next()? as usize
+            };
             let state = self.state;
             // SAFETY: reads one array slot, then pops it below.
             let kind = unsafe { ffi::lua_rawgeti(state, self.idx, i as ffi::lua_Integer) };
@@ -588,7 +623,7 @@ impl Iterator for Children<'_> {
 
     fn size_hint(&self) -> (usize, Option<usize>) {
         // Holes (`nil`, `false`) are rare; cap initial pre-allocation so huge sparse tables stay small.
-        let left = (self.len + 1).saturating_sub(self.next);
+        let left = (self.len + 1).saturating_sub(self.next) + self.past.len();
         (left.min(64), Some(left))
     }
 }

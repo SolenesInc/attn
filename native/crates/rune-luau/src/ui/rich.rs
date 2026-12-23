@@ -62,7 +62,8 @@ pub(crate) unsafe fn read_segments(
     unsafe {
         let idx = ffi::lua_absindex(state, idx);
         let len = ffi::lua_objlen(state, idx);
-        for i in 1..=len {
+        let past = super::nodes::past_holes(state, idx, len);
+        for i in (1..=len).chain(past.into_iter().map(|i| i as usize)) {
             let kind = ffi::lua_rawgeti(state, idx, i as ffi::lua_Integer);
             let res = match kind {
                 ffi::LUA_TNIL => Ok(()),
