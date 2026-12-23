@@ -59,6 +59,22 @@ daemon:
   - 'app/**'
   - 'lint/**'
   - '.oxlintrc.json'
+rust:
+  - 'native/**'
+  - '!native/crates/attn-app/prompts/**'
+  - '!native/crates/attn-ui/src/icon.rs'
+  - 'mobile/**'
+  - 'app/**'
+  - 'lint/**'
+  - '.oxlintrc.json'
+rust_macos:
+  - 'native/**'
+  - '!native/crates/attn-app/prompts/**'
+  - '!native/crates/attn-ui/src/icon.rs'
+  - 'mobile/**'
+  - 'app/**'
+  - 'lint/**'
+  - '.oxlintrc.json'
 js_tools:
   - 'native/**'
   - '!native/browser-runtime/**'

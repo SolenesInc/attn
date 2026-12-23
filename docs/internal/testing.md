@@ -90,3 +90,10 @@ store, sets `CGO_CFLAGS`, isolates the data dir, and records receipts per
 Tests in the crates under `rust/attnd-linked` run in the landing group
 `attnd-linked` and in CI's `Native` jobs on Linux and macOS. By hand:
 `scripts/landing-tests.sh attnd-linked`.
+
+The `rust/` workspace, the Rust daemon that no package may carry
+(`scripts/check-attnd-is-go.sh`), runs in the landing group `rust` with
+`make check-rust`, and in CI's `Rust` jobs on Linux and macOS. By hand:
+`scripts/landing-tests.sh rust`; the Go tests that the Rust `attnd` passes,
+`scripts/rust-target-tests.sh`; the comparer on made-up data,
+`scripts/enginecompare-made-up.sh`.
