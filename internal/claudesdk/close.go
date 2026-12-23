@@ -160,7 +160,21 @@ func (s *State) close(to Effects) {
 	s.d.Lifecycle.Closing = true
 	s.touch()
 	s.spareClosed(to)
+	s.closeCalls(to)
 	s.closeInput(to)
+}
+
+// closeCalls rejects each waiting call at the close, so an answer the CLI still writes reaches no one
+// (lifecycle/close-with-open-call). A claim under way settles at its answer or the exit.
+func (s *State) closeCalls(to Effects) {
+	s.stopStartupClock()
+	calls := s.d.Calls
+	s.d.Calls = slices.DeleteFunc(slices.Clone(calls), func(c pendingCall) bool { return !isClaimRef(c.Ref) })
+	for _, c := range calls {
+		if !isClaimRef(c.Ref) {
+			to.Resolve(Resolve{Ref: c.Ref, Err: ErrClosed})
+		}
+	}
 }
 
 func (s *State) abort(to Effects) {

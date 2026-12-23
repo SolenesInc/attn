@@ -1,0 +1,9 @@
+{
+  "scenario": "lifecycle/close-with-open-call",
+  "scenario_sha256": "a28a222f98850c74e180c3a0d128f113ddcbb58d1204b93e73ce8de286eeb0b4",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
+  "platform": "linux-amd64",
+  "duration_ms": 867,
+  "identical_runs": 10
+}
