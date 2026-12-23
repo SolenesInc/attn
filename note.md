@@ -1,0 +1,1 @@
+The timing benchmark for modules now measures the Sessions module's real rows. Before, it timed error cards for them, so its numbers were too low. An agent row in that module also works out its place in the queue once instead of twice, which takes a scrolling frame from 0.162 to 0.155 ms on an M5.
