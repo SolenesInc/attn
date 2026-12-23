@@ -86,6 +86,11 @@ func (d *driver) prewarm(spec sdkparity.QuerySpec) error {
 		defer r.outcomeRecorded()
 		claimed, err := spare.Claimed()
 		if err != nil {
+			if ClaimedFollowsQueryError(err) {
+				r.outcomeRecorded()
+				<-r.done
+				r.expectOutcome()
+			}
 			d.record(&d.out.Calls, claudesdk.Record[any]{{Key: "call", Value: "claimed"}, {Key: "threw", Value: true}})
 			d.record(&d.out.Errors, ErrorLine("claimed", err))
 			return
@@ -145,6 +150,13 @@ func (d *driver) prewarm(spec sdkparity.QuerySpec) error {
 	<-recorded
 	d.sessions = append(d.sessions, r.firstSession())
 	return nil
+}
+
+// ClaimedFollowsQueryError says the reference's thread writes claimed's error after the query's: a claim that the exit
+// or an abort ends rejects with the query's own error, one step behind it (lifecycle/spare-claim-open-at-exit,
+// spare-claim-open-at-abort). A caller of the port sees no order, since the two reach it on channels of their own.
+func ClaimedFollowsQueryError(err error) bool {
+	return claudesdk.Unanswered(err) && !errors.Is(err, claudesdk.ErrClosed)
 }
 
 func (r *run) claim(spare *query.Spare, p query.Prompt, o claudesdk.ClaimOptions) {

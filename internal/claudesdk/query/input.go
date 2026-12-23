@@ -52,8 +52,8 @@ func (p Prompt) messages() iter.Seq2[claudesdk.UserMessage, error] {
 	return p.stream
 }
 
-// send feeds p. A string prompt is written before send returns, so ahead of any call its caller makes next
-// (lifecycle/call-right-after-prompt, startup-call-right-after-prompt).
+// send feeds p. The core has a string prompt before send returns, so ahead of any call its caller makes next
+// (lifecycle/call-right-after-prompt, startup-call-right-after-prompt, spare-call-right-after-claim).
 func (q *Query) send(p Prompt) {
 	if p.text != nil {
 		q.feed(p)

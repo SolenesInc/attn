@@ -30,7 +30,8 @@ type Claim struct {
 
 func (e Claim) when() int64 { return e.At }
 
-// ClaimedRef is the Ref of the Resolve that settles SpareProcess.claimed: its Value is a Claimed, or Err a ClaimError.
+// ClaimedRef is the Ref of the Resolve that settles SpareProcess.claimed: its Value is a Claimed, or Err a ClaimError
+// or, when the query ends with the claim under way, the error of a call left waiting (Unanswered).
 const ClaimedRef = "claimed"
 
 // Claimed is what SpareProcess.claimed resolves with.
@@ -257,32 +258,24 @@ func (s *State) spareClosed(to Effects) {
 	}
 }
 
-// spareFailed settles a claim a query's failure left open: with the failure once one began
-// (lifecycle/spare-scalar-line-during-claim), and as an exit does before one (lifecycle/spare-scalar-line-before-claim).
-func (s *State) spareFailed(err error, to Effects) {
-	sp := &s.d.Lifecycle.Spare
-	if !sp.Claimed || sp.Settled {
-		s.spareExited(to)
-		return
-	}
-	s.d.Calls = slices.DeleteFunc(s.d.Calls, func(c pendingCall) bool { return isClaimRef(c.Ref) })
-	sp.Settled = true
-	to.Resolve(Resolve{Ref: ClaimedRef, Err: err})
-}
-
-// spareExited settles a claim the exit left open: spare_exited before a claim
-// (lifecycle/spare-killed-before-claim, spare-terminated-before-claim), claim_failed once one began.
-func (s *State) spareExited(to Effects) {
+// spareEnded settles a claim the query's end left open: spare_exited before a claim
+// (lifecycle/spare-killed-before-claim, spare-terminated-before-claim, spare-scalar-line-before-claim), and the error
+// a waiting call would get once one began (lifecycle/spare-claim-open-at-exit, spare-claim-open-at-clean-exit,
+// spare-claim-open-at-abort, spare-claim-open-at-close, spare-scalar-line-during-claim).
+func (s *State) spareEnded(err error, to Effects) {
 	sp := &s.d.Lifecycle.Spare
 	if !sp.Parked || sp.Settled {
 		return
 	}
 	s.d.Calls = slices.DeleteFunc(s.d.Calls, func(c pendingCall) bool { return isClaimRef(c.Ref) })
+	if sp.Claimed && sp.Refusal == nil {
+		sp.Settled = true
+		s.touch()
+		to.Resolve(Resolve{Ref: ClaimedRef, Err: err})
+		return
+	}
 	if sp.Refusal == nil {
 		sp.Refusal = &ClaimError{Reason: "spare_exited"}
-		if sp.Claimed {
-			sp.Refusal = &ClaimError{Reason: "claim_failed"}
-		}
 	}
 	s.settleClaim(to)
 }

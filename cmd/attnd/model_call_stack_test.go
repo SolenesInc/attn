@@ -143,6 +143,23 @@ func TestAPairedSenderCallsAModelThroughTheSpare(t *testing.T) {
 	}
 }
 
+func TestACallWhoseSpareEndsAtItsClaimRunsCold(t *testing.T) {
+	t.Parallel()
+	s, token := modelCallStack(t)
+	spare := s.Spare()
+
+	call := callModel(s, token, map[string]any{"system": fakeagent.SpareEndsAtClaim})
+	task := s.HeadlessTask()
+	if slices.Contains(task.Argv, "--await-claim") || task.Prompt != fakeagent.SpareEndsAtClaim+"\n\nthe long text" {
+		t.Fatalf("after its spare ended, the call reached %+v, want a cold claude given the instructions and the input", task)
+	}
+	spare.AwaitExited()
+	task.Answer("A cold summary.")
+	if answer := answered(t, call.Wait()); protocol.Deref(answer.Text) != "A cold summary." || answer.Error != nil {
+		t.Fatalf("a call whose spare ended at its claim answered %+v, want the cold answer", answer)
+	}
+}
+
 func TestAModelCallIsRefusedOrEndsAsItsCallerSays(t *testing.T) {
 	t.Parallel()
 	s, token := modelCallStack(t)

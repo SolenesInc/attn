@@ -1,0 +1,9 @@
+{
+  "scenario": "lifecycle/spare-claim-open-at-close",
+  "scenario_sha256": "65ad9c51360aa2ac3a2faaf50d37bb0768cc4059953613ba22e75e7b4a06b516",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
+  "platform": "linux-amd64",
+  "duration_ms": 1247,
+  "identical_runs": 10
+}

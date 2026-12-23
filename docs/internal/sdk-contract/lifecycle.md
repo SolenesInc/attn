@@ -20,7 +20,7 @@ How the SDK at the pin starts, refuses and ends a CLI process, and how it reads 
 - Breaking out of the loop right after a callback answers still writes that answer before stdin ends. The real CLI finishes its turn and exits 0, and nothing it writes after stdin ends is yielded. (`lifecycle/return-mid-turn`)
 - A `close()` after the SDK already ended stdin, as it does at a string prompt's `result`, still waits the grace: SIGTERM comes 2,000 ms after stdin ended, and SIGKILL 5,000 ms after that. (`lifecycle/close-after-stdin-ended`)
 - After `close()` or a broken message loop ended the query, `setModel()` rejects with `transportError` `query_closed` and writes nothing to stdin, while `initializationResult()` still resolves with the CLI's `initialize` answer. (`lifecycle/call-after-end`)
-- A call made after `close()` and before the CLI is gone rejects at once with the same `query_closed`: `initializationResult()` too when `initialize` was never answered. (`lifecycle/call-after-close`) Receipt: `calls.jsonl` written 7,010 to 7,024 ms before the end of a CLI that ignores stdin's end and SIGTERM, 12 reference runs, SDK 0.3.356, ai-sandbox, 2026-12-23.
+- A call that needs the CLI's answer, made after `close()` and before the CLI is gone, rejects at once with the same `query_closed`: `initializationResult()` too when `initialize` was never answered. (`lifecycle/call-after-close`) Receipt: `calls.jsonl` written 7,010 to 7,024 ms before the end of a CLI that ignores stdin's end and SIGTERM, 12 reference runs, SDK 0.3.356, ai-sandbox, 2026-12-23.
 
 | Delay | Scenario | Runs | Measured | Spread | Window |
 | --- | --- | --- | --- | --- | --- |
@@ -78,6 +78,7 @@ Receipt for `pin.json` `floor` 2.1.349, the oldest CLI attn drives: `sdk-parity 
 - A hook key in `settings`, such as `disableAllHooks`, makes `claim()` throw a `TelemetrySafeError` and write nothing, and the spare stays parked until `close()`. (`lifecycle/spare-claim-settings-hooks`)
 - `close()` before a claim stops the CLI as a query's `close()` does, and a CLI that heeds the end of stdin exits 0. `claimed` rejects with `spare_closed` and `exited` settles. (`lifecycle/spare-close-unclaimed`, `lifecycle/spare-close-unclaimed-stubborn-cli`)
 - A spare whose CLI dies before a claim, killed by SIGKILL or exiting 143 on SIGTERM, rejects `claimed` with `spare_exited` and settles `exited`. A later `claim()` throws and writes nothing. (`lifecycle/spare-killed-before-claim`, `spare-terminated-before-claim`)
+- A claim the CLI has not answered when it exits rejects `claimed` with the query's own error, and after a clean exit with `transportError` `query_closed`. An abort does the same with its `AbortError`, once the CLI is gone. `close()` rejects it at once with `query_closed`, and a late answer to the claim reaches no one. (`lifecycle/spare-claim-open-at-exit`, `spare-claim-open-at-clean-exit`, `spare-claim-open-at-abort`, `spare-claim-open-at-close`)
 - A second `claim()` throws and writes nothing, and the first claim's session runs on. (`lifecycle/spare-second-claim`)
 - After each of these runs, the spare's folder is gone, a killed spare's too. Receipt: 0 entries left in `spares` in each of 560 run roots, 2026-12-20, on seed s-5b7xc8.
 
@@ -103,7 +104,7 @@ Receipt for `pin.json` `floor` 2.1.349, the oldest CLI attn drives: `sdk-parity 
 
 ## Control traffic is matched by request id
 
-- A call made right after `query()`, `query()` on a `startup()` process or `claim()` is written behind the string prompt. (`lifecycle/call-right-after-prompt`, `lifecycle/startup-call-right-after-prompt`)
+- A call made right after `query()`, `query()` on a `startup()` process or `claim()` without `settings` is written behind the string prompt. (`lifecycle/call-right-after-prompt`, `lifecycle/startup-call-right-after-prompt`, `lifecycle/spare-call-right-after-claim`)
 - A `control_cancel_request` for a pending `can_use_tool` aborts the callback's signal. The SDK still writes the answer the callback returns. (`lifecycle/cancel-pending-ask`)
 - A CLI request whose `request_id` matches one still waiting for its answer is ignored: no callback runs and nothing is written. The same id after its answer is a new request. (`lifecycle/duplicate-request-id`)
 - A `control_response` whose id matches no pending request, a success or an error, is dropped with no message and no error. A later `setModel()` resolves with its own answer. (`lifecycle/unmatched-control-responses`)

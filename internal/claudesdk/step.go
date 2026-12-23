@@ -137,7 +137,6 @@ func Step(s State, ev Event, to Effects) State {
 	case Line:
 		s.line(ev, to)
 	case Exited:
-		s.spareExited(to)
 		s.exited(ev, to)
 	case Send:
 		s.send(ev, to)

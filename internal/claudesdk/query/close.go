@@ -15,8 +15,8 @@ func (q *Query) Close() error {
 	return nil
 }
 
-// BeginClose is Close without the wait, as the SDK's close() returns at once. Until the CLI is gone, a Call rejects
-// with claudesdk.ErrClosed unless the initialize answer the core holds settles it.
+// BeginClose is Close without the wait, as the SDK's close() returns at once. Until the CLI is gone, a Call that
+// needs the CLI's answer rejects with claudesdk.ErrClosed.
 func (q *Query) BeginClose() { q.shutdown(claudesdk.Close{At: now()}) }
 
 func (q *Query) abort() {
