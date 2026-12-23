@@ -754,9 +754,9 @@ pub(crate) fn body(
                 .grow(1.0)
                 .min_h(0.0)
                 .center()
-                .child(crate::sidebar::bots::mark(
+                .child(attn_ui::blocks::monogram(
                     &bot.name,
-                    crate::sidebar::bots::MarkSize::Large,
+                    attn_ui::blocks::MonogramSize::Large,
                     t,
                 ))
                 .child(words(bot.name.clone(), Type::PageTitle, t.text_primary).single_line())

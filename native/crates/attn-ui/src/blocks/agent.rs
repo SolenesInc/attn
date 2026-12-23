@@ -99,16 +99,18 @@ pub fn launching_face(id: &str) -> &'static str {
 }
 
 /// How an agent's name is set in a list: `Name` while it needs the person or is in view, and
-/// fainter the less it asks of them. An agent that `owes` a turn keeps the strongest ink.
+/// fainter the less it asks of them. `calls` says that something of its own waits for the person,
+/// such as an ask or a turn they have not read. An agent that `owes` a turn keeps the strongest
+/// ink, and one that wants nothing takes `resting`.
 pub fn agent_title(
     state: AgentState,
-    asks: usize,
+    calls: bool,
     in_view: bool,
     owes: bool,
-    in_current: bool,
+    resting: Color,
     t: &Tokens,
 ) -> (Type, Color) {
-    let needs_you = asks > 0
+    let needs_you = calls
         || matches!(
             state,
             AgentState::WaitingInput | AgentState::PendingApproval
@@ -117,10 +119,8 @@ pub fn agent_title(
         (Type::Name, t.text_primary)
     } else if owes || state == AgentState::Working {
         (Type::Body, t.text_primary)
-    } else if in_current {
-        (Type::Body, t.text_secondary)
     } else {
-        (Type::Body, t.text_tertiary)
+        (Type::Body, resting)
     }
 }
 

@@ -1779,9 +1779,9 @@ fn bot_header(
     };
     let header = TileHeader::tile(&key)
         .leading(cx.chrome_leading)
-        .mark(crate::sidebar::bots::mark(
+        .mark(attn_ui::blocks::monogram(
             &bot.name,
-            crate::sidebar::bots::MarkSize::Regular,
+            attn_ui::blocks::MonogramSize::Regular,
             t,
         ))
         .title_control(title)

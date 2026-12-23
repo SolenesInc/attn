@@ -1016,12 +1016,16 @@ fn agent_row(
     } else {
         t.bg_panel
     };
+    let resting = match in_current {
+        true => t.text_secondary,
+        false => t.text_tertiary,
+    };
     let (title_kind, title_ink) = agent_title(
         agent.state,
-        agent.asks,
+        agent.asks > 0,
         agent.selected,
         false,
-        in_current,
+        resting,
         t,
     );
     let name = words(agent.name.clone(), title_kind, title_ink)

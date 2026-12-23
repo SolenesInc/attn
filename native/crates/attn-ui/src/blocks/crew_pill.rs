@@ -155,7 +155,14 @@ impl<'a> ActivePill<'a> {
             false => PillLook::Elevated,
         };
         let state = self.lead.state.unwrap_or(AgentState::Unknown);
-        let (kind, ink) = agent_title(state, self.asks, self.current, false, true, t);
+        let (kind, ink) = agent_title(
+            state,
+            self.asks > 0,
+            self.current,
+            false,
+            t.text_secondary,
+            t,
+        );
         let kind = match kind {
             Type::Name => Type::Control,
             _ => Type::Small,

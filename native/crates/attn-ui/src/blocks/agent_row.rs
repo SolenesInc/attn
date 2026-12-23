@@ -189,7 +189,14 @@ impl<'a> AgentRow<'a> {
             t.bg_panel
         };
         let state = self.lead.state.unwrap_or(AgentState::Unknown);
-        let (kind, ink) = agent_title(state, self.asks, self.in_view, self.in_well, false, t);
+        let (kind, ink) = agent_title(
+            state,
+            self.asks > 0,
+            self.in_view,
+            self.in_well,
+            t.text_tertiary,
+            t,
+        );
         let title = agent_identity(&key, self.priority, t).shrink().child(
             words(self.name.clone(), kind, ink)
                 .single_line()

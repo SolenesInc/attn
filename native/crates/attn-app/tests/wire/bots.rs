@@ -8,7 +8,7 @@ use attn_protocol::{
     Session, SessionRegisteredMessage, SettingsUpdatedMessage,
 };
 use attn_testkit::tree::{pane, row};
-use attn_testkit::{Daemon, Target, World, key_event, message};
+use attn_testkit::{Answer, Daemon, Target, World, key_event, message};
 use rune::{Key, KeyEvent, Mods};
 use serde_json::{Value, json};
 
@@ -511,6 +511,71 @@ fn making_a_bot_from_sidebar_plus_validates_opens_empty_chat_and_refuses_duplica
         .find(Target::key("sidebar.bots.name"))
         .expect("make box stays open after refusal");
     assert_eq!(field.value.as_deref(), Some("Ledger"));
+}
+
+fn change_profile(world: &mut World, profile: &str) {
+    world.daemon.emit(ProfileArrangementChangedMessage {
+        profile: Profile {
+            id: profile.into(),
+            name: profile.into(),
+            current_desktop_id: format!("{profile}-d1"),
+            revision: 1,
+            ..Profile::default()
+        },
+        desktops: vec![Desktop {
+            id: format!("{profile}-d1"),
+            profile_id: profile.into(),
+            order_key: "k1".into(),
+            ..Desktop::default()
+        }],
+        ..ProfileArrangementChangedMessage::new()
+    });
+    world.settle();
+}
+
+#[test]
+fn a_change_of_profile_closes_the_bot_name_card_and_leaves_what_it_was_making_to_its_own_profile() {
+    let initial = with_bots(one_desktop(vec![session("a1", "idle")]), true);
+    let mut world = World::start_sized(Daemon::scripted().state(initial), (1400.0, 900.0));
+    world.open_desktop();
+    world.daemon.answer_in_turn("bot_new", [Answer::Hold]);
+    world.gesture(|app| app.click(Target::key("sidebar.bots.add")));
+    world.settle();
+    world.gesture(|app| app.type_text("Ledger"));
+    press_key(&mut world, Key::Enter, Mods::default());
+    let asked = world.daemon.sent_of("bot_new")[0].clone();
+    let name_field = |world: &World| world.screen().find(Target::key("sidebar.bots.name"));
+    assert!(name_field(&world).is_some());
+
+    change_profile(&mut world, "home");
+    assert!(
+        name_field(&world).is_none(),
+        "the name card stays in the profile it was opened in"
+    );
+
+    world.daemon.emit(BotsUpdatedMessage {
+        profile_id: "home".into(),
+        bots: vec![Bot {
+            profile_id: "home".into(),
+            ..bot("home-ledger", "Ledger", "s-home-ledger")
+        }],
+        ..BotsUpdatedMessage::new()
+    });
+    world.daemon.reply_to(
+        &asked,
+        json!({
+            "event": "command_outcome",
+            "request_id": asked["request_id"],
+            "outcome": "ok"
+        }),
+    );
+    world.settle();
+    assert!(
+        world.daemon.sent_of("desktop_show_session").is_empty(),
+        "a bot made in one profile opens nothing in another"
+    );
+    change_profile(&mut world, "work");
+    assert!(name_field(&world).is_none());
 }
 
 #[test]
