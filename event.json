@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "An attnx ChatGPT sign-in that ended while an Anthropic key is set offers no Sign out, though attn says to sign out",
+  "at": "2026-12-23T01:04:52.360Z",
+  "detail": "With an ended ChatGPT sign-in on file and attnx.anthropic_key set, Settings → Chat shows Sign in and no Sign out, while attn's error tells the person to sign out there to use attnx.openai_key.\n\nLocation: internal/harness/internal/attnx/accounts.go:74\nTrigger: the person signed in with ChatGPT, attnx.anthropic_key is set, and OpenAI ends the sign-in (attnx disconnected in ChatGPT's settings, or the refresh token invalidated). `attnx account` then prints {\"chatgpt\":{\"ended\":true}}.\nstanding() answers ready as \"Anthropic API key. The sign-in with ChatGPT has ended\" (accounts.go:80-98). Provider sets CanSignOut only for a.signedIn(), or for an ended sign-in whose status is signed_out (accounts.go:70-76), so it stays nil, and the app draws Sign out only for can_sign_out == Some(true) (native/crates/attn-app/src/settings/chat.rs:334).\nEffect: while the ended sign-in is on file, OpenAI never answers on attnx.openai_key (keys.go:34-39). A chat on an OpenAI model fails with \"sign in again in Settings → Chat, or sign out there to use the API key in attnx.openai_key\" (keys.go:24-27), and the second option does not exist. Behind attnx_chat_enabled; `attnx sign-out` by hand works.\nConfirmed by reading the code at e5f8ee825; nothing was driven live.\n\nA fix needs: the row offers both Sign in and Sign out whenever a sign-in is on file (a.ChatGPT != nil). Setting CanSignOut alone is not enough: answers_without_its_sign_in (native/crates/attn-app/src/accounts.rs:565-567) would then turn false, the ready row would lose Sign in (chat.rs:274), and follow_ready (accounts.rs:569-575) would close the sign-in shell. The comment on ChatProvider in internal/protocol/schema/main.tsp needs the same case. Add the wire case next to the one in internal/daemon/attnx_chat_accounts_wire_test.go:73-91.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "internal/harness/internal/attnx/accounts.go",
+    "line": 74
+  },
+  "culprit": "e5f8ee8252eb7817198d8f7792777c82ae0d04b7"
+}
