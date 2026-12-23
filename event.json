@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: Linux clippy dead code in browser permissions",
+  "at": "2026-12-23T10:56:34.048Z",
+  "fixesBug": "7f9d6ef110e6ddc78047390c97faebb3be983e48"
+}
