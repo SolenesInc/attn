@@ -170,6 +170,26 @@ async fn a_fenced_store_takes_no_write_until_the_fence_is_lifted() {
 }
 
 #[tokio::test]
+async fn a_search_hands_back_a_key_that_a_document_carries_as_a_number() {
+    let world = World::new();
+    let docs = Docs::open(&world, &[("key", "string")], &["title"]).await;
+    docs.put("whole", json!({"key": 7, "title": "dashboard"}))
+        .await;
+    docs.put("part", json!({"key": 2.5, "title": "dashboard"}))
+        .await;
+    let words = docstore::words("dashboard");
+    let found = docs.0.match_text(SPACE, NOTES, words, Some("key".into()));
+    let mut keys: Vec<_> = found
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|hit| hit.key)
+        .collect();
+    keys.sort();
+    assert_eq!(keys, ["2.5", "7"]);
+}
+
+#[tokio::test]
 async fn text_is_found_by_word_and_quoted_where_it_stands_also_after_a_new_declaration() {
     let world = World::new();
     let docs = Docs::open(&world, &[("key", "string")], &["title", "body"]).await;

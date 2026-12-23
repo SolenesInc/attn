@@ -50,6 +50,12 @@ func Prepare(t testing.TB, wrapper string, harnesses ...fakeagent.Harness) *Worl
 	return PrepareInDataDirNamed(t, "data", wrapper, harnesses...)
 }
 
+// PrepareAt prepares a world without agents in a folder of the caller's own.
+func PrepareAt(t testing.TB, dir, wrapper string) *World {
+	t.Helper()
+	return prepareIn(t, dir, wrapper, stackSetup{withoutAgentKit: true})
+}
+
 func PrepareInDataDirNamed(t testing.TB, name, wrapper string, harnesses ...fakeagent.Harness) *World {
 	t.Helper()
 	return prepareIn(t, filepath.Join(worldDir(t), name), wrapper, stackSetup{harnesses: harnesses})

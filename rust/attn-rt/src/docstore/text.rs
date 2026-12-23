@@ -1,8 +1,8 @@
 use std::collections::{BTreeMap, HashMap};
 use std::time::SystemTime;
 
-use rusqlite::types::Value;
-use rusqlite::{Connection, Transaction, params_from_iter};
+use rusqlite::types::{Value, ValueRef};
+use rusqlite::{Connection, Row, Transaction, params_from_iter};
 use serde_json::value::RawValue;
 
 use super::rows::{Collection, collection_in};
@@ -128,6 +128,16 @@ fn with_text(conn: &Connection, namespace: &str, name: &str) -> Result<Collectio
     Ok(found)
 }
 
+/// A key is declared as text, but a document may carry any other value there. Go reads a number as its text too.
+fn key_text(row: &Row) -> rusqlite::Result<String> {
+    Ok(match row.get_ref(1)? {
+        ValueRef::Integer(number) => number.to_string(),
+        ValueRef::Real(number) => golang::float(number),
+        ValueRef::Text(text) => String::from_utf8_lossy(text).into_owned(),
+        ValueRef::Null | ValueRef::Blob(_) => row.get(1)?,
+    })
+}
+
 fn any_of(words: &[String]) -> String {
     let terms: Vec<String> = words.iter().map(|word| format!("{word}*")).collect();
     terms.join(" OR ")
@@ -223,7 +233,7 @@ impl DocStore {
                     let (score, carries) = scores(&info, from.schema.text.len());
                     Ok(TextMatch {
                         id: row.get(0)?,
-                        key: row.get(1)?,
+                        key: key_text(row)?,
                         created_at: stored_time(&row.get::<_, String>(2)?),
                         score,
                         carries,
