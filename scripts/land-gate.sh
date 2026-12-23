@@ -255,7 +255,8 @@ stop_linux_clippy() {
 
 take_linux_clippy_verdict() {
   local finished="$linux_clippy" status=0
-  if grep -qx "$linux_clippy" <<<"$(jobs -rp)"; then
+  [ -n "$linux_clippy" ] || return 0
+  if [ ! -s "$linux_clippy_log" ]; then
     echo "land: Linux clippy was still running when every other check had passed, so CI's Linux Native job checks it instead" >&2
     return
   fi
@@ -277,8 +278,10 @@ scenarios=()
 while IFS= read -r scenario || [ -n "$scenario" ]; do scenarios+=("$scenario"); done < <(scenarios_failed_on_main "$units_file")
 scripts/land-linux.sh "$base" ${scenarios[@]+"${scenarios[@]}"} &
 scenario_step=$!
-perl -e 'setpgrp; exec @ARGV' scripts/native-clippy-on-linux "$base" >"$linux_clippy_log" 2>&1 &
-linux_clippy=$!
+if touches "$native_paths" && [ "$(uname -s)" != Linux ]; then
+  perl -e 'setpgrp; exec @ARGV' scripts/native-clippy-on-linux >"$linux_clippy_log" 2>&1 &
+  linux_clippy=$!
+fi
 run_checks
 step="$scenario_step"
 scenario_step=""
