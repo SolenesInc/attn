@@ -1,0 +1,1 @@
+With the Sessions module drawing the sidebar and its agent list open, pressing a role chip now moves the keyboard from the filter to the list, as in attn's own sidebar, so the filter no longer keeps its focus ring. Typing still filters, and Escape still clears the filter or closes the list, also from the Automations rows.
