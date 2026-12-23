@@ -384,6 +384,7 @@ impl Daemon {
                     let place = place_of(&request["address"]);
                     let here = host_of(&place) == *app_host.lock().unwrap();
                     let mut files = files.lock().unwrap();
+                    let text = std::str::from_utf8(&bytes).is_ok() && !bytes.contains(&0);
                     files.push(bytes);
                     json!({
                         "event": "file_open_result", "success": true,
@@ -391,7 +392,7 @@ impl Daemon {
                             "ticket": format!("ticket-{}", files.len() - 1),
                             "name": name_of(&place),
                             "media_type": media_type_of(&request["address"]), "version": "1",
-                            "bytes": files[files.len() - 1].len(),
+                            "bytes": files[files.len() - 1].len(), "text": text,
                             "path_here": here.then(|| place["path"].clone()),
                             "place": place,
                         },

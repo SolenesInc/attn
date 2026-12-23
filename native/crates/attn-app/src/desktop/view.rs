@@ -1724,14 +1724,14 @@ fn header(leaf: &Leaf, title: &str, look: &super::tile_look::Look, cx: &TileCx) 
     let header = header
         .push_all(match &leaf.kind {
             LeafKind::Tile { kind, params, .. } if kind == "notebook" => {
-                Some(crate::notebook::root_picker(
-                    cx.facts,
-                    cx.notebook,
-                    (cx.desktop, cx.acting),
-                    &leaf.id,
-                    params.as_deref().unwrap_or(""),
-                    t,
-                ))
+                let params = params.as_deref().unwrap_or("");
+                let at = crate::notebook::Params::parse(params);
+                Some(if at.host.is_some() {
+                    crate::notebook::machine_and_folder(cx.facts, &leaf.id, &at, t)
+                } else {
+                    let acting = (cx.desktop, cx.acting);
+                    crate::notebook::root_picker(cx.facts, cx.notebook, acting, &leaf.id, params, t)
+                })
             }
             _ => None,
         })

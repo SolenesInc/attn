@@ -60,7 +60,7 @@ fn asked_for(world: &World) -> Vec<Value> {
 }
 
 /// The files that attn's editor tiles were docked for.
-fn edited(world: &World) -> Vec<Value> {
+pub(super) fn edited(world: &World) -> Vec<Value> {
     (world.daemon.sent_of("desktop_dock_tile").iter())
         .filter(|sent| sent["tile_kind"] == "notebook")
         .map(|sent| serde_json::from_str(sent["tile_params"].as_str().unwrap()).unwrap())
@@ -260,6 +260,9 @@ fn with_the_editor_run_in_a_terminal_open_in_editor_and_a_click_on_a_text_file_s
         "spawn_session",
         |r| json!({"event": "spawn_result", "id": r["id"], "success": true}),
     );
+    daemon.on_file_open(|at| {
+        std::fs::read(at["path"]["path"].as_str().unwrap()).map_err(|why| why.to_string())
+    });
     let mut world = World::start(daemon);
     world.open_desktop();
     output(&world, 1, b"it's.ts:42 logo.png plan.md\r\n");
@@ -439,7 +442,7 @@ fn an_outpost_sessions_paths_and_urls_underline_and_a_click_opens_the_file_on_th
     );
     assert_eq!(
         edited(&world),
-        [json!({"root": "/brought", "path": "main.go"})]
+        [json!({"host": "box", "root": "/srv/app/src", "path": "main.go"})]
     );
 
     output(

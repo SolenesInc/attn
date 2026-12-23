@@ -311,7 +311,7 @@ fn open(state: &mut State, which: Which, path: String, caret: Option<usize>, tx:
         .find(|d| d.id == desktop)
         .and_then(agent_beside);
     if let Some(line) = caret {
-        crate::notebook::land_caret(state, path.clone(), line);
+        crate::notebook::land_caret(state, (None, path.clone()), line);
     }
     let shown = crate::notebook::show_note(state, &path, tx);
     let full = crate::notebook::notebook_root(state)

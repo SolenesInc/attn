@@ -305,8 +305,8 @@ fn open_notebook_doc(state: &mut State, nb_path: &str, tx: &mut Tx) {
         super::open_tile_at(
             state,
             Params {
-                root: None,
                 path: Some(nb_path.to_owned()),
+                ..Params::default()
             },
             tx,
         );

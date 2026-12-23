@@ -1,15 +1,10 @@
 use std::cell::RefCell;
-use std::fs::File;
-use std::io::Read;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::Command;
 
 use rune::Tx;
 
 use crate::State;
-
-/// How much of a file is read to tell text from anything else.
-const SNIFFED_BYTES: usize = 8 * 1024;
 
 const EDITOR_ELSE_VISUAL_ELSE_NOTHING: &str =
     r#"sh -c 'exec ${EDITOR:-${VISUAL:?EDITOR (or VISUAL) is not set}} "$@"' sh"#;
@@ -74,21 +69,6 @@ pub(crate) fn runs_in_terminal(state: &State) -> bool {
         &crate::machine::settings(&state.facts),
         crate::settings::EDITOR_IN_TERMINAL,
     )
-}
-
-pub(crate) fn edits_as_text(path: &str) -> bool {
-    if path.contains(|c: char| c.is_control() || c == '\\')
-        || !Path::new(path).metadata().is_ok_and(|m| m.is_file())
-    {
-        return false;
-    }
-    let mut head = Vec::new();
-    let read = File::open(path).and_then(|f| f.take(SNIFFED_BYTES as u64).read_to_end(&mut head));
-    let utf8 = std::str::from_utf8(&head).map_or_else(
-        |e| e.error_len().is_none() && head.len() == SNIFFED_BYTES,
-        |_| true,
-    );
-    read.is_ok() && utf8 && !head.contains(&0)
 }
 
 fn names_a_program(editor: &str) -> bool {

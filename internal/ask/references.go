@@ -27,6 +27,10 @@ type Place struct {
 var (
 	scheme = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*:`) })
 	webURL = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*://`) })
+
+	fileAtLine = sync.OnceValue(func() *regexp.Regexp {
+		return regexp.MustCompile(`^[^:]*\.[A-Za-z0-9_]{1,8}(:[0-9]{1,7}){1,2}$`)
+	})
 )
 
 var CodeBlockShells = []string{"sh", "bash", "zsh", "fish", "shell"}
@@ -114,7 +118,7 @@ func fileReference(written string, machines []machinename.Machine, place Place) 
 		return protocol.AskReference{}, false, err
 	case ok:
 		host, rest = mp.Machine.ID, mp.Rest
-	case scheme().MatchString(target):
+	case scheme().MatchString(target) && !fileAtLine().MatchString(target):
 		return protocol.AskReference{}, false, nil
 	}
 	if cut := strings.IndexAny(rest, "?#"); cut >= 0 {

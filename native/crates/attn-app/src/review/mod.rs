@@ -1947,6 +1947,7 @@ pub(crate) fn open_in_editor(state: &mut State, tile: &str, path: String, tx: &m
     let params = crate::notebook::Params {
         root: Some(bundle.repository.clone()),
         path: Some(path),
+        ..Default::default()
     };
     crate::notebook::open_tile_at(state, params, tx);
 }

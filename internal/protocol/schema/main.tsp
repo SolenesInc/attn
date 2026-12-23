@@ -5926,8 +5926,8 @@ model DesktopTileContentMessage {
   annotations_generation?: safeint;
 }
 
-// The home sends each machine the full set of markdown documents its shown
-// tiles hold; the machine watches them and answers each one's version.
+// The home sends each machine the full set of documents its shown markdown
+// and editor tiles hold there; the machine watches them and answers each one's version.
 @extension("x-on", #[#{ machine: "host" }, #{ here: true }])
 model TileDocumentsWatchMessage {
   cmd: "tile_documents_watch";
@@ -5956,6 +5956,9 @@ model TileDocumentReadMessage {
   cmd: "tile_document_read";
   host?: string;
   path: string;
+  // Set for an editor tile, to the profile the app shows: the machine then reads any text file,
+  // and only where file_open opens it for that profile. Absent for a markdown document.
+  profile_id?: string;
   request_id?: string;
 }
 
@@ -5979,12 +5982,14 @@ model TileDocument {
   review?: ReviewBundle;
 }
 
-// Hash-CAS write of a markdown tile document on the machine that holds it.
+// Hash-CAS write of a tile's document on the machine that holds it. profile_id is set as it is on
+// tile_document_read, and the machine refuses a file of attn's own or of another profile's Notebook.
 @extension("x-on", #[#{ machine: "host" }, #{ here: true }])
 model TileDocumentWriteMessage {
   cmd: "tile_document_write";
   host?: string;
   path: string;
+  profile_id?: string;
   content: string;
   base_hash?: string; // omitted = create-only; present = hash-CAS edit
   request_id?: string;
@@ -7106,6 +7111,7 @@ model OpenedFile {
   media_type: string;
   bytes: safeint;
   version: string;
+  text: boolean;                 // its first bytes are UTF-8 text, as the machine that has it read them
   path_here?: string;            // set when the file is on the app's own machine
   place?: PathAddress;           // the machine and path the file was read from; absent for a file inside a module's build
 }

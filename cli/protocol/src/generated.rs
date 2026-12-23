@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "66a5b9731389";
+pub const PROTOCOL_VERSION: &str = "fb196376c1bd";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -15565,6 +15565,7 @@ pub struct OpenedFile {
     pub path_here: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub place: Option<PathAddress>,
+    pub text: bool,
     pub ticket: String,
     pub version: String,
 }
@@ -24299,6 +24300,8 @@ pub struct TileDocumentReadMessage {
     pub host: Option<String>,
     pub path: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
 }
 
@@ -24308,6 +24311,7 @@ impl Default for TileDocumentReadMessage {
             cmd: "tile_document_read".to_string(),
             host: Default::default(),
             path: Default::default(),
+            profile_id: Default::default(),
             request_id: Default::default(),
         }
     }
@@ -24372,6 +24376,8 @@ pub struct TileDocumentWriteMessage {
     pub host: Option<String>,
     pub path: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
 }
 
@@ -24383,6 +24389,7 @@ impl Default for TileDocumentWriteMessage {
             content: Default::default(),
             host: Default::default(),
             path: Default::default(),
+            profile_id: Default::default(),
             request_id: Default::default(),
         }
     }

@@ -1,4 +1,5 @@
 use attn_ui::Tokens;
+use attn_ui::system::{Type, words};
 use rune::{El, Tx};
 use rune_kit::{Select, SelectAppearance};
 
@@ -6,6 +7,7 @@ use super::io;
 use super::model::SurfaceId;
 use super::params::Params;
 use crate::State;
+use crate::machine::Machines;
 use attn_client::{Desktop, Facts};
 
 use super::Notebook;
@@ -147,6 +149,21 @@ pub(crate) fn trigger(
     select(facts, notebook, Some(acting), tile, params).build(attn_ui::kit(t), &mut unused)
 }
 
+pub(crate) fn machine_and_folder(facts: &Facts, tile: &str, at: &Params, t: &Tokens) -> El {
+    let folder = at.root.as_deref().unwrap_or("/");
+    let machine = Machines::of(facts).away(at.host.as_deref());
+    let on_machine = |path: &str| match &machine {
+        Some(machine) => format!("{machine}:{path}"),
+        None => path.to_owned(),
+    };
+    let file = at.path.as_deref().unwrap_or_default();
+    words(on_machine(folder), Type::Small, t.text_tertiary)
+        .key(format!("notebook.tile.{tile}.place"))
+        .min_w(0.0)
+        .truncate()
+        .help(on_machine(&super::model::join_posix(folder, file)))
+}
+
 pub(crate) fn overlay(state: &State, t: &Tokens, layers: &mut Vec<El>) {
     let Some(tile) = state.notebook.root_picker.as_deref() else {
         return;
@@ -165,7 +182,11 @@ pub(crate) fn switch(state: &mut State, tile: &str, root: Option<String>, tx: &m
     let tile = tile.to_owned();
     let id = SurfaceId::Tile(tile.clone());
     io::leave_then(state, &id, tx, move |state, tx| {
-        let params = Params { root, path: None }.wire();
+        let params = Params {
+            root,
+            ..Params::default()
+        };
+        let params = params.wire();
         io::update_tile(state, &tile, params, tx);
     });
 }

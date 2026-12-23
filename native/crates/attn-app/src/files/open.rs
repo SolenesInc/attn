@@ -8,7 +8,7 @@ use attn_protocol::{FileAddress, FileOpenMessage, OpenedFile, PathAddress, SeedF
 use rune::Tx;
 
 use crate::State;
-use crate::file_openers::Openers;
+use crate::file_openers::{EDITOR, Openers};
 use crate::machine::Machines;
 use crate::markdown::{gallery, links};
 use crate::notebook::file_kind::{FileKind, file_kind};
@@ -160,14 +160,13 @@ fn show(state: &mut State, link: Link, file: OpenedFile, tx: &mut Tx) {
         return could_not_open(state, &file.name, why, tx);
     };
     let with = With::of(&file.name, &state.readings.openers);
-    let sniffed = || (file.path_here.as_deref()).is_some_and(crate::editor::edits_as_text);
     let asked_there = address
         .path
         .as_ref()
         .is_some_and(|at| at.host == place.host);
     if let Some(editor) = editor
         && !matches!(with, With::Tile | With::Reader)
-        && (with == With::Editor || sniffed())
+        && (with == With::Editor || file.text)
     {
         let folder = place.path.rsplit_once('/').map(|(folder, _)| folder);
         let cwd = (editor.cwd.filter(|_| asked_there))
@@ -184,6 +183,10 @@ fn show(state: &mut State, link: Link, file: OpenedFile, tx: &mut Tx) {
     }
     let at_home = String::new();
     let app_host = Machines::of(&state.facts).app_host().unwrap_or_default();
+    let with = match with {
+        With::Tile if state.readings.openers.tile(&file.name) == Some(EDITOR) => With::Editor,
+        with => with,
+    };
     let with = match with {
         With::Editor if editor_tile_reads(state, &file, &place) => With::Editor,
         With::Editor if links::is_one_of(&file.name, SCRIPT_FILE_TYPES) => With::ItsFolder,
@@ -209,12 +212,8 @@ fn show(state: &mut State, link: Link, file: OpenedFile, tx: &mut Tx) {
             bring(state, address, file, at_home, show, tx)
         }
         With::Editor => {
-            let show = move |state: &mut State, path: String, tx: &mut Tx| {
-                crate::shell::uncover_tiles(state, tx);
-                crate::notebook::open_file_tile(state, &path, line, tx);
-                Ok(())
-            };
-            bring(state, address, file, at_home, show, tx)
+            crate::shell::uncover_tiles(state, tx);
+            crate::notebook::open_file_tile(state, place.host, &place.path, line, tx)
         }
         With::SystemApp => {
             let show = |_: &mut State, path: String, tx: &mut Tx| {
@@ -236,12 +235,13 @@ fn show(state: &mut State, link: Link, file: OpenedFile, tx: &mut Tx) {
     }
 }
 
-/// The home reads the editor tile's file, and refuses a large one, one whose name starts with a dot
-/// and one in attn's data folder, where it keeps its modules.
+/// An editor tile takes text up to a size. The home's own file also needs a name that starts with no
+/// dot, and a place outside attn's data folder, where the home keeps its modules.
 fn editor_tile_reads(state: &State, file: &OpenedFile, place: &PathAddress) -> bool {
-    file.bytes <= MAX_EDITOR_TILE_FILE_BYTES
-        && !file.name.starts_with('.')
-        && !is_module_source(state, place)
+    let elsewhere = place.host.is_some();
+    file.text
+        && file.bytes <= MAX_EDITOR_TILE_FILE_BYTES
+        && (elsewhere || !file.name.starts_with('.') && !is_module_source(state, place))
 }
 
 fn is_module_source(state: &State, place: &PathAddress) -> bool {

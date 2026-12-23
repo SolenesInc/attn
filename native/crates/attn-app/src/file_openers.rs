@@ -93,9 +93,6 @@ pub(crate) fn show(
     tx: &mut Tx,
 ) {
     crate::shell::uncover_tiles(state, tx);
-    if opener == EDITOR {
-        return crate::notebook::open_file_tile(state, path, None, tx);
-    }
     let (module, screen) = opener.split_once('/').unwrap_or((opener, ""));
     let subject = serde_json::json!({ "path": path }).to_string();
     let beside = beside.map(|at| (at.desktop.clone(), at.tile.clone()));

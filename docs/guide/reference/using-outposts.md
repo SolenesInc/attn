@@ -11,8 +11,7 @@ Agents and shells on an outpost appear in terminal tiles beside your
 local terminals. The tile header shows the outpost's name under the title.
 Input, screen updates and terminal commands pass through your home. Agents
 run on the outpost. The agents' state, turns, cost and PR links reach the Mac.
-A markdown tile shows its file from the machine that holds it. Editor tiles stay
-on the home's machine. [Machine health](machines.md) shows how loaded each machine is.
+Markdown and editor tiles show a file from the machine that holds it. [Machine health](machines.md) shows how loaded each machine is.
 
 ## Add an outpost
 
@@ -337,11 +336,15 @@ there leaves the palette. While the outpost can't be reached, its files stay
 listed, marked offline, and don't open.
 
 Other files on an outpost open from a link or a Cmd-clicked path too. A picture
-opens in Attn's gallery. Attn copies any other file to the Mac first, read-only:
-text and code open in an editor tile, a PDF or a video opens in its app, and a
-file Attn knows no app for is shown in its folder. **Open in editor** on an
-outpost's folder still fails and names the outpost. With an outpost shell in
-front, the editor tile and the palette (Cmd+P) start at your notebook root.
+opens in Attn's gallery. Text and code open in an editor tile, at the line the
+link names, such as `main.go:42`. The tile's header names the machine and the
+folder, and your edits save to the file on that machine. If the file changed
+there since you opened it, Attn doesn't save over it: choose **Reload from disk**
+or **Overwrite anyway**. Attn copies any other file to the Mac first, read-only:
+a PDF or a video opens in its app, and a file Attn knows no app for is shown in
+its folder. **Open in editor** on an outpost's folder still fails and names the
+outpost. With an outpost shell in front, the editor tile and the palette (Cmd+P)
+start at your notebook root.
 
 ## Run agents on an outpost
 

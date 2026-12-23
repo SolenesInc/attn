@@ -56,7 +56,12 @@ fn desktop(tree: Value, revision: i64) -> Desktop {
 }
 
 pub(super) fn arrange(world: &mut World, tree: Value, revision: i64) {
-    world.daemon.emit(ProfileArrangementChangedMessage {
+    world.daemon.emit(arranged(tree, revision));
+    world.settle();
+}
+
+pub(super) fn arranged(tree: Value, revision: i64) -> ProfileArrangementChangedMessage {
+    ProfileArrangementChangedMessage {
         profile: Profile {
             id: "work".into(),
             name: "Work".into(),
@@ -65,8 +70,7 @@ pub(super) fn arrange(world: &mut World, tree: Value, revision: i64) {
         },
         desktops: vec![desktop(tree, revision)],
         ..ProfileArrangementChangedMessage::new()
-    });
-    world.settle();
+    }
 }
 
 pub(super) fn chat_session(launch: Option<SessionLaunch>) -> Session {

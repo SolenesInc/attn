@@ -22,6 +22,10 @@ pub(crate) fn root(state: &State, surface: &Surface) -> Option<String> {
     Some(super::resolved_watch_root(state, root))
 }
 
+fn editors_owner(state: &State, kind: FileKind) -> Option<String> {
+    (kind == FileKind::Text).then(|| state.facts.profiles.selected.clone())
+}
+
 fn root_of(state: &State, id: &SurfaceId) -> Option<String> {
     state.notebook.surface(id).and_then(|s| root(state, s))
 }
@@ -194,10 +198,12 @@ pub(crate) fn read_with(state: &mut State, id: &SurfaceId, path: String, nav: Na
     if let Home::Tile { host, root } = home.clone() {
         let full = super::model::join_posix(&root, &path);
         let id = id.clone();
+        let profile_id = editors_owner(state, kind);
         state.ask(
             move |request_id| TileDocumentReadMessage {
                 host,
                 path: full,
+                profile_id,
                 request_id: Some(request_id),
                 ..TileDocumentReadMessage::new()
             },
@@ -484,17 +490,19 @@ pub(crate) fn write(state: &mut State, place: Place, over: Option<Option<String>
     open.save.writing = Some((write_id, content.clone()));
     open.save.error = None;
     open.save.conflict = None;
-    let (path, home) = (open.path.clone(), open.home.clone());
+    let (path, home, kind) = (open.path.clone(), open.home.clone(), open.kind);
     if notice_stood && let Place::Surface(id) = &place {
         notice_moves(state, id, tx);
     }
     let sent = content.clone();
     if let Home::Tile { host, root } = home {
         let full = super::model::join_posix(&root, &path);
+        let profile_id = editors_owner(state, kind);
         state.ask(
             move |request_id| TileDocumentWriteMessage {
                 host,
                 path: full,
+                profile_id,
                 content,
                 base_hash: base,
                 request_id: Some(request_id),
@@ -673,10 +681,13 @@ pub(super) fn remember_path(state: &mut State, id: &SurfaceId, path: &str, tx: &
     let SurfaceId::Tile(tile) = id else {
         return;
     };
-    let Some(root) = state.notebook.tiles.get(tile).map(|s| s.root.clone()) else {
+    let Some((host, root)) =
+        (state.notebook.tiles.get(tile)).map(|s| (s.host.clone(), s.root.clone()))
+    else {
         return;
     };
     let params = Params {
+        host,
         root,
         path: Some(path.to_owned()),
     }
@@ -688,7 +699,7 @@ pub(crate) fn update_tile(state: &mut State, tile: &str, params: String, tx: &mu
     let Some((desktop, current)) = tile_params(state, tile) else {
         return;
     };
-    if current == params {
+    if Params::parse(&current) == Params::parse(&params) {
         return;
     }
     let tile = tile.to_owned();

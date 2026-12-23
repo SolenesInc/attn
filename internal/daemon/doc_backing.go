@@ -305,7 +305,7 @@ func (b remoteDocBacking) WithWriteLock(fn func() (hash string, wrote bool)) {
 
 func (b remoteDocBacking) AfterWrite(text string, res docWriteResult) {
 	if res.version > 0 {
-		b.d.recordWrittenTileDocument(tileDocument{host: b.host, path: b.path}, text, res.hash, res.version)
+		b.d.recordWrittenTileDocument(b.host, b.path, text, res.hash, res.version)
 	}
 }
 

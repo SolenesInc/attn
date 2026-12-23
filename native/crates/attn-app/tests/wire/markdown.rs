@@ -312,8 +312,8 @@ fn a_link_in_a_document_on_an_outpost_opens_its_markdown_there_and_says_why_it_c
 
     world.gesture(|app| app.click(Target::key("/far/run.log")));
     assert_eq!(
-        world.daemon.sent_of("file_bring")[0]["address"],
-        json!({"path": {"path": "/far/run.log", "host": "host-1"}})
+        super::terminal_links::edited(&world),
+        [json!({"host": "host-1", "root": "/far", "path": "run.log"})]
     );
     assert!(world.daemon.sent_of("open_markdown").is_empty());
 

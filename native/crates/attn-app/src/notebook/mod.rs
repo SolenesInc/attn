@@ -25,7 +25,8 @@ use rune::Tx;
 pub(crate) use finder::take_keyboard as finder_takes_keyboard;
 pub use model::Notebook;
 pub(crate) use root_picker::{
-    overlay as root_picker_overlay, switch as switch_root, trigger as root_picker,
+    machine_and_folder, overlay as root_picker_overlay, switch as switch_root,
+    trigger as root_picker,
 };
 pub(crate) use view::{fullscreen, tile_body};
 
@@ -219,15 +220,27 @@ fn first_file(state: &mut State, id: SurfaceId, tx: &mut Tx) {
 
 pub(crate) fn open_tile(state: &mut State, tx: &mut Tx) {
     let root = tile_root(state);
-    open_tile_at(state, Params { root, path: None }, tx);
+    let params = Params {
+        root,
+        ..Params::default()
+    };
+    open_tile_at(state, params, tx);
 }
 
-pub(crate) fn open_file_tile(state: &mut State, path: &str, line: Option<u32>, tx: &mut Tx) {
+pub(crate) fn open_file_tile(
+    state: &mut State,
+    host: Option<String>,
+    path: &str,
+    line: Option<u32>,
+    tx: &mut Tx,
+) {
     if let Some(line) = line {
-        land_caret(state, path.to_owned(), line.max(1) as usize);
+        let at = (host.clone(), path.to_owned());
+        land_caret(state, at, line.max(1) as usize);
     }
     let (root, name) = path.rsplit_once('/').unwrap_or(("", path));
     let params = Params {
+        host,
         root: Some(if root.is_empty() { "/" } else { root }.to_owned()),
         path: Some(name.to_owned()),
     };
@@ -345,14 +358,16 @@ fn split_markdown_path(path: &str) -> Params {
         Some(("", name)) => Params {
             root: Some("/".to_owned()),
             path: Some(name.to_owned()),
+            ..Params::default()
         },
         Some((dir, name)) => Params {
             root: Some(dir.to_owned()),
             path: Some(name.to_owned()),
+            ..Params::default()
         },
         None => Params {
-            root: None,
             path: Some(path.to_owned()),
+            ..Params::default()
         },
     }
 }
@@ -368,18 +383,20 @@ fn params_for_markdown_file(state: &State, path: &str, host: Option<&str>) -> Pa
             && (rel.ends_with(".md") || rel.ends_with(".attndoc"))
         {
             return Params {
-                root: None,
                 path: Some(rel.to_owned()),
+                ..Params::default()
             };
         }
     }
     split_markdown_path(path)
 }
 
-pub(crate) fn land_caret(state: &mut State, path: String, line: usize) {
+pub(crate) type FileOn = (Option<String>, String);
+
+pub(crate) fn land_caret(state: &mut State, at: FileOn, line: usize) {
     {
         let mut shared = state.shared.notebook.lock().unwrap();
-        shared.landing.insert(path, line);
+        shared.landing.insert(at, line);
         shared.revision += 1;
     }
     state
@@ -388,25 +405,28 @@ pub(crate) fn land_caret(state: &mut State, path: String, line: usize) {
 }
 
 fn land_carets(state: &mut State, tx: &mut Tx) -> bool {
-    let pending: std::collections::BTreeMap<String, usize> = {
+    let pending: std::collections::BTreeMap<FileOn, usize> = {
         let shared = state.shared.notebook.lock().unwrap();
         if shared.landing.is_empty() {
             return false;
         }
         shared.landing.clone()
     };
-    let landed: Vec<(String, String, usize)> = state
+    let landed: Vec<(FileOn, String, usize)> = state
         .notebook
         .surfaces()
         .filter_map(|(id, surface)| {
             let open = surface.open()?;
             let named = match &open.home {
-                model::Home::Notebook(_) => open.path.clone(),
-                model::Home::Folder(root) => model::join_posix(root, &open.path),
-                model::Home::Tile { .. } => return None,
+                model::Home::Notebook(_) => (None, open.path.clone()),
+                model::Home::Folder(root) => (None, model::join_posix(root, &open.path)),
+                model::Home::Tile { host: None, .. } => return None,
+                model::Home::Tile { host, root } => {
+                    (host.clone(), model::join_posix(root, &open.path))
+                }
             };
             let line = *pending.get(&named)?;
-            let here = matches!(open.home, model::Home::Folder(_));
+            let here = !matches!(open.home, model::Home::Notebook(_));
             let line = match &open.draft {
                 model::Draft::Note(editor) if here => line.min(editor.doc.len()),
                 model::Draft::Note(editor) if line > editor.doc.len() => return None,
@@ -420,8 +440,8 @@ fn land_carets(state: &mut State, tx: &mut Tx) -> bool {
     }
     {
         let mut shared = state.shared.notebook.lock().unwrap();
-        for (path, _, _) in &landed {
-            shared.landing.remove(path);
+        for (at, _, _) in &landed {
+            shared.landing.remove(at);
         }
         shared.revision += 1;
     }
@@ -476,7 +496,11 @@ fn shown_tiles(state: &State) -> Vec<(String, Params, bool, Option<String>)> {
                 return None;
             }
             match leaf.tile()? {
-                ("notebook", params) => Some((leaf.id.clone(), Params::parse(params), false, None)),
+                ("notebook", params) => {
+                    let params = Params::parse(params);
+                    let host = params.host.clone();
+                    Some((leaf.id.clone(), params, host.is_some(), host))
+                }
                 ("markdown", params) => {
                     let key = attn_client::TileKey {
                         desktop: desktop.id.clone(),
@@ -757,7 +781,12 @@ fn tile_exists_same_file(
         .find(|l| l.id == tile)
         .and_then(|l| l.tile())
         .is_some_and(|(kind, params)| match (kind, surface.pinned) {
-            ("notebook", false) => Params::parse(params).root == surface.root,
+            ("notebook", pinned) => {
+                let params = Params::parse(params);
+                params.host == surface.host
+                    && params.root == surface.root
+                    && (!pinned || params.path.as_deref() == surface.path())
+            }
             ("markdown", true) => {
                 let Some(path) = crate::markdown::path_from_params(params) else {
                     return false;
@@ -1701,8 +1730,8 @@ pub(crate) fn open_doc_chip(state: &mut State, editor_key: &str, path: &str, tx:
         open_tile_at(
             state,
             Params {
-                root: None,
                 path: Some(path.to_owned()),
+                ..Params::default()
             },
             tx,
         );
@@ -1817,6 +1846,7 @@ pub(crate) fn follow_link(state: &mut State, key: &str, href: &str, tx: &mut Tx)
             }
             Some(crate::markdown::links::Target::Local(abs)) => {
                 let link = crate::files::Link {
+                    line: crate::markdown::links::line_of(href),
                     session: agent::of(state, &id).map(|s| s.id.clone()),
                     beside: tile_key(state, &id),
                     ..crate::files::Link::to(crate::files::on_machine(host, abs))
@@ -1840,7 +1870,9 @@ pub(crate) fn follow_link(state: &mut State, key: &str, href: &str, tx: &mut Tx)
         _ => None,
     };
     if let Some(linked) = linked {
+        let linked = crate::markdown::links::without_line(&linked).to_owned();
         let link = crate::files::Link {
+            line: crate::markdown::links::line_of(href),
             beside: tile_key(state, &id),
             ..crate::files::Link::to(crate::files::on_machine(host, linked))
         };

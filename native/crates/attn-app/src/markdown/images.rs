@@ -373,6 +373,9 @@ pub(crate) fn follow(
         let mut documents = HashMap::new();
         for (key, c) in &contents.tiles {
             let c = &c.message;
+            if c.tile_kind != "markdown" {
+                continue;
+            }
             if c.error.as_deref().is_some_and(|e| !e.is_empty()) {
                 continue;
             }

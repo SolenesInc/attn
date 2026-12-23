@@ -85,7 +85,7 @@ struct WindowHub {
 #[derive(Default)]
 pub(crate) struct SharedNotebook {
     pub(crate) last_path: Option<String>,
-    pub(crate) landing: BTreeMap<String, usize>,
+    pub(crate) landing: BTreeMap<crate::notebook::FileOn, usize>,
     pub(crate) tile_owners: BTreeMap<String, (String, String)>,
     pub(crate) rereads: Vec<crate::notebook::SharedReread>,
     pub(crate) settled: Vec<crate::notebook::SharedSettled>,

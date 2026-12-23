@@ -218,7 +218,7 @@ func (d *Daemon) openFileFor(scope context.Context, client *wsClient, profileID 
 	info := file.Info()
 	outpost, place := addressed.Place(at, file)
 	opened := protocol.OpenedFile{
-		Ticket: d.fileTickets.Issue(scope, at, file), Name: info.Name, MediaType: info.MediaType, Bytes: int(info.Bytes), Version: info.Version,
+		Ticket: d.fileTickets.Issue(scope, at, file), Name: info.Name, MediaType: info.MediaType, Bytes: int(info.Bytes), Version: info.Version, Text: info.Text,
 	}
 	if place != "" {
 		opened.Place = &protocol.PathAddress{Host: d.store.WireHost(outpost), Path: place}

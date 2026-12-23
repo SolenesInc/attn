@@ -13396,6 +13396,9 @@ type OpenedFile struct {
 	// Place corresponds to the JSON schema field "place".
 	Place *PathAddress `json:"place,omitempty,omitzero"`
 
+	// Text corresponds to the JSON schema field "text".
+	Text bool `json:"text"`
+
 	// Ticket corresponds to the JSON schema field "ticket".
 	Ticket string `json:"ticket"`
 
@@ -21509,6 +21512,9 @@ type TileDocumentReadMessage struct {
 	// Path corresponds to the JSON schema field "path".
 	Path string `json:"path"`
 
+	// ProfileID corresponds to the JSON schema field "profile_id".
+	ProfileID *string `json:"profile_id,omitempty,omitzero"`
+
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID *string `json:"request_id,omitempty,omitzero"`
 }
@@ -21561,6 +21567,9 @@ type TileDocumentWriteMessage struct {
 
 	// Path corresponds to the JSON schema field "path".
 	Path string `json:"path"`
+
+	// ProfileID corresponds to the JSON schema field "profile_id".
+	ProfileID *string `json:"profile_id,omitempty,omitzero"`
 
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID *string `json:"request_id,omitempty,omitzero"`

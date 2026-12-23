@@ -22,9 +22,11 @@ type desktopTileKey struct {
 	tileID    string
 }
 
-type desktopMarkdownTile struct {
-	key    desktopTileKey
-	params string
+type desktopDocumentTile struct {
+	key       desktopTileKey
+	kind      layouttree.TileKind
+	profileID string
+	params    string
 }
 
 type heldTileDocument struct {
@@ -74,24 +76,42 @@ func (d *Daemon) nudgeDesktopTileContent() {
 	}
 }
 
-func (d *Daemon) markdownTilesOnCurrentDesktop(profile profiles.Profile, desktops []profiles.Desktop) []desktopMarkdownTile {
-	var tiles []desktopMarkdownTile
+func (d *Daemon) documentTilesOnCurrentDesktop(profile profiles.Profile, desktops []profiles.Desktop) []desktopDocumentTile {
+	var tiles []desktopDocumentTile
 	for _, desktop := range desktops {
 		if desktop.ID != profile.CurrentDesktopID {
 			continue
 		}
 		for _, leaf := range layouttree.TileLeaves(desktop.Tree) {
-			if leaf.TileKind != string(layouttree.TileKindMarkdown) || strings.TrimSpace(leaf.TileParams) == "" {
-				continue
+			tile := desktopDocumentTile{key: desktopTileKey{desktopID: desktop.ID, tileID: leaf.TileID}, kind: layouttree.TileKind(leaf.TileKind), profileID: profile.ID, params: leaf.TileParams}
+			if d.showsDeliveredDocument(tile) {
+				tiles = append(tiles, tile)
 			}
-			tiles = append(tiles, desktopMarkdownTile{key: desktopTileKey{desktopID: desktop.ID, tileID: leaf.TileID}, params: leaf.TileParams})
 		}
 	}
 	return tiles
 }
 
+func (d *Daemon) showsDeliveredDocument(tile desktopDocumentTile) bool {
+	switch tile.kind {
+	case layouttree.TileKindMarkdown:
+		return strings.TrimSpace(tile.params) != ""
+	case layouttree.TileKindNotebook:
+		_, elsewhere := d.editorTileDocument(tile.profileID, tile.params)
+		return elsewhere
+	}
+	return false
+}
+
+func (d *Daemon) documentOf(tile desktopDocumentTile) (tileDocument, error) {
+	if document, elsewhere := d.editorTileDocument(tile.profileID, tile.params); tile.kind == layouttree.TileKindNotebook && elsewhere {
+		return document, nil
+	}
+	return d.markdownTileDocument(tile.params)
+}
+
 type arrangementDelivery struct {
-	shown   []desktopMarkdownTile
+	shown   []desktopDocumentTile
 	cursor  store.ArrangementCursor
 	message protocol.ProfileArrangementChangedMessage
 	data    []byte
@@ -144,12 +164,12 @@ func (h *wsHub) deliverArrangementLocked(client *wsClient, delivery *arrangement
 	return outcome
 }
 
-func desktopTileContentMessage(key desktopTileKey, document tileDocument, held *heldTileDocument) protocol.DesktopTileContentMessage {
+func desktopTileContentMessage(tile desktopDocumentTile, document tileDocument, held *heldTileDocument) protocol.DesktopTileContentMessage {
 	message := protocol.DesktopTileContentMessage{
 		Event:     protocol.EventDesktopTileContent,
-		DesktopID: key.desktopID,
-		TileID:    key.tileID,
-		TileKind:  string(layouttree.TileKindMarkdown),
+		DesktopID: tile.key.desktopID,
+		TileID:    tile.key.tileID,
+		TileKind:  string(tile.kind),
 		Path:      document.path,
 		Content:   held.content,
 		Review:    held.review,
@@ -172,9 +192,11 @@ func desktopTileContentMessage(key desktopTileKey, document tileDocument, held *
 func (d *Daemon) annotationsChanged(key store.HostPath, generation int) {
 	delivery := &d.home.desktopTiles
 	delivery.mu.Lock()
-	if held := delivery.documents[tileDocument{host: d.machineFor(key.Host).Outpost(), path: key.Path}]; held != nil && held.serial > 0 {
-		held.annotations = generation
-		held.serial++
+	for _, held := range delivery.heldAtLocked(d.machineFor(key.Host).Outpost(), key.Path) {
+		if held.serial > 0 {
+			held.annotations = generation
+			held.serial++
+		}
 	}
 	delivery.mu.Unlock()
 	d.nudgeDesktopTileContent()
@@ -216,7 +238,7 @@ func (d *Daemon) deliverToClient(client *wsClient, shown map[tileDocument]bool) 
 	for _, tile := range client.shownTiles {
 		onShown[tile.key] = true
 		prev, hadDelivered := delivered[tile.key]
-		document, err := d.markdownTileDocument(tile.params)
+		document, err := d.documentOf(tile)
 		if err != nil {
 			want := deliveredTileFile{err: err.Error()}
 			if hadDelivered && prev == want {
@@ -226,7 +248,7 @@ func (d *Daemon) deliverToClient(client *wsClient, shown map[tileDocument]bool) 
 				Event:     protocol.EventDesktopTileContent,
 				DesktopID: tile.key.desktopID,
 				TileID:    tile.key.tileID,
-				TileKind:  string(layouttree.TileKindMarkdown),
+				TileKind:  string(tile.kind),
 				Error:     protocol.Ptr(err.Error()),
 			}
 			if !d.sendToClient(client, message) {
@@ -251,7 +273,7 @@ func (d *Daemon) deliverToClient(client *wsClient, shown map[tileDocument]bool) 
 		if hadDelivered && prev == want {
 			continue
 		}
-		message := desktopTileContentMessage(tile.key, document, held)
+		message := desktopTileContentMessage(tile, document, held)
 		message.Review = d.withCodeNavSetups(document.host, message.Review)
 		if !d.sendToClient(client, message) {
 			continue
@@ -281,6 +303,16 @@ func (d *Daemon) holdTileDocumentLocked(document tileDocument) *heldTileDocument
 		}
 	}
 	return held
+}
+
+func (delivery *desktopTileDelivery) heldAtLocked(host, path string) map[tileDocument]*heldTileDocument {
+	at := map[tileDocument]*heldTileDocument{}
+	for document, held := range delivery.documents {
+		if document.host == host && document.path == path {
+			at[document] = held
+		}
+	}
+	return at
 }
 
 func (delivery *desktopTileDelivery) signalHostLocked(host string) {
@@ -328,7 +360,7 @@ func (d *Daemon) keepTileDocumentsWatched(ctx context.Context, host string, conn
 		delivery.mu.Lock()
 		message := protocol.TileDocumentsWatchMessage{Cmd: protocol.CmdTileDocumentsWatch, Documents: []string{}}
 		for document := range delivery.documents {
-			if document.host == host {
+			if document.host == host && !slices.Contains(message.Documents, document.path) {
 				message.Documents = append(message.Documents, document.path)
 			}
 		}
@@ -345,7 +377,7 @@ func (d *Daemon) keepTileDocumentsWatched(ctx context.Context, host string, conn
 			d.failTileDocuments(host, d.tileDocumentError(host, err))
 		}
 		for _, document := range answer.Documents {
-			d.tileDocumentReported(tileDocument{host: host, path: document.Path}, document.Version)
+			d.tileDocumentReported(host, document.Path, document.Version)
 		}
 		select {
 		case <-watcher.changed:
@@ -381,15 +413,14 @@ func (d *Daemon) failTileDocumentsLocked(host string, err error) {
 	}
 }
 
-func (d *Daemon) recordWrittenTileDocument(document tileDocument, content, hash string, version int) {
+func (d *Daemon) recordWrittenTileDocument(host, path, content, hash string, version int) {
 	if version <= 0 {
 		return
 	}
 	delivery := &d.home.desktopTiles
 	delivery.mu.Lock()
-	held := delivery.documents[document]
 	notify := false
-	if held != nil {
+	for _, held := range delivery.heldAtLocked(host, path) {
 		held.newest = max(held.newest, version)
 		if !held.reading && version > held.version {
 			held.version = version
@@ -406,20 +437,18 @@ func (d *Daemon) recordWrittenTileDocument(document tileDocument, content, hash 
 
 func (d *Daemon) tileDocumentChanged(ctx context.Context, msg protocol.TileDocumentChangedMessage) (struct{}, error) {
 	origin, _ := OriginOf(ctx)
-	d.tileDocumentReported(tileDocument{host: origin.Host, path: msg.Path}, msg.Version)
+	d.tileDocumentReported(origin.Host, msg.Path, msg.Version)
 	return struct{}{}, nil
 }
 
-func (d *Daemon) tileDocumentReported(document tileDocument, version int) {
+func (d *Daemon) tileDocumentReported(host, path string, version int) {
 	delivery := &d.home.desktopTiles
 	delivery.mu.Lock()
 	defer delivery.mu.Unlock()
-	held := delivery.documents[document]
-	if held == nil {
-		return
+	for document, held := range delivery.heldAtLocked(host, path) {
+		held.newest = max(held.newest, version)
+		d.readStaleTileDocumentLocked(document, held)
 	}
-	held.newest = max(held.newest, version)
-	d.readStaleTileDocumentLocked(document, held)
 }
 
 func (d *Daemon) readStaleTileDocumentLocked(document tileDocument, held *heldTileDocument) {
@@ -436,6 +465,9 @@ func (d *Daemon) readStaleTileDocumentLocked(document tileDocument, held *heldTi
 		message := protocol.TileDocumentReadMessage{Cmd: protocol.CmdTileDocumentRead, Path: document.path}
 		if document.host != "" {
 			message.Host = protocol.Ptr(document.host)
+		}
+		if document.editorsOwner != "" {
+			message.ProfileID = protocol.Ptr(document.editorsOwner)
 		}
 		answer, err := callTileDocuments[protocol.TileDocument](d.life.Context(), d, conn, message)
 		if err != nil {

@@ -1,10 +1,16 @@
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
+
 use attn_protocol::{
     DesktopTileContentMessage, FileBringProgressMessage, InitialStateMessage, OutpostInfo, Session,
 };
 use attn_testkit::tree::{pane, row};
-use attn_testkit::{Daemon, Target, World};
+use attn_testkit::{Daemon, Target, World, message};
 use rune::{Mods, PhysicalInput};
 use serde_json::{Value, json};
+
+use super::terminal_links::edited;
 
 const FILES: [&str; 4] = ["held.txt", "gone.pdf", "away.log", "odd.xyz"];
 
@@ -202,26 +208,143 @@ fn a_video_on_an_outpost_says_how_much_of_it_came_until_it_opens_in_the_systems_
 #[test]
 fn text_the_editor_tile_cannot_read_opens_in_the_systems_app_and_a_script_shows_in_its_folder() {
     for shown in [Shown::Chat, Shown::Document, Shown::Terminal] {
-        let mut world = linking(shown, &["large.log", ".golangci.yml", ".setup.py"]);
+        let mut world = linking(shown, &["large.log", "latin1.yml", "packed.py"]);
         world.daemon.on_file_open(|at| {
             let path = at["path"]["path"].as_str().unwrap_or_default();
-            let large = path.ends_with("large.log");
-            Ok(vec![b'a'; if large { (2 << 20) + 1 } else { 1 }])
+            Ok(match path.rsplit('/').next() {
+                Some("large.log") => vec![b'a'; (2 << 20) + 1],
+                Some("latin1.yml") => b"name: caf\xe9".to_vec(),
+                _ => b"\0packed".to_vec(),
+            })
         });
         follow(&mut world, shown, "large.log", 0);
-        follow(&mut world, shown, ".golangci.yml", 1);
-        follow(&mut world, shown, ".setup.py", 2);
+        follow(&mut world, shown, "latin1.yml", 1);
+        follow(&mut world, shown, "packed.py", 2);
         assert_eq!(
             world.opened_links(),
-            ["file:///brought/large.log", "file:///brought/.golangci.yml"],
+            ["file:///brought/large.log", "file:///brought/latin1.yml"],
             "{shown:?}"
         );
         assert_eq!(
             world.revealed_paths(),
-            ["/brought/.setup.py"],
+            ["/brought/packed.py"],
             "{shown:?} runs nothing"
         );
+        assert_eq!(edited(&world), Vec::<Value>::new(), "{shown:?}");
     }
+}
+
+#[test]
+fn text_on_an_outpost_opens_in_the_editor_where_it_is_wherever_its_link_is_shown() {
+    for shown in [Shown::Chat, Shown::Document, Shown::Terminal] {
+        let mut world = linking(shown, &["main.go", ".golangci.yml"]);
+        world
+            .daemon
+            .on_file_open(|_| Ok(b"package main\n".to_vec()));
+        follow(&mut world, shown, "main.go", 0);
+        follow(&mut world, shown, ".golangci.yml", 1);
+        assert_eq!(
+            edited(&world),
+            [
+                json!({"host": "box", "root": "/far", "path": "main.go"}),
+                json!({"host": "box", "root": "/far", "path": ".golangci.yml"}),
+            ],
+            "{shown:?}"
+        );
+        assert!(
+            world.daemon.sent_of("file_bring").is_empty(),
+            "{shown:?} copies nothing to the home"
+        );
+    }
+}
+
+const MAIN_GO: &str = "package main\n\nfunc main() {}\n";
+
+#[test]
+fn an_outposts_code_opens_at_the_links_line_saves_there_and_an_agents_change_stops_the_save() {
+    let mut world = linking(Shown::Chat, &["main.go:3"]);
+    world
+        .daemon
+        .on_file_open(|_| Ok(MAIN_GO.as_bytes().to_vec()));
+    let changed = Arc::new(AtomicBool::new(false));
+    let agent_changed = changed.clone();
+    world.daemon.on("tile_document_write", move |_| {
+        if agent_changed.load(Ordering::Relaxed) {
+            json!({"event": "tile_document_write_result", "success": true, "conflict": true, "current_hash": "h-agent"})
+        } else {
+            json!({"event": "tile_document_write_result", "success": true, "hash": "h-2"})
+        }
+    });
+    world.daemon.on("desktop_dock_tile", |asked| {
+        let tile = json!({"type": "tile", "tile_id": asked["tile_id"], "tile_kind": "notebook", "tile_params": asked["tile_params"]});
+        let mut arranged = super::chat_tile::arranged(row(vec![pane("c"), tile]), 2);
+        arranged.desktops[0].active_pane_id = asked["tile_id"].as_str().unwrap().into();
+        vec![
+            message(arranged),
+            json!({"event": "profile_action_result", "request_id": asked["request_id"], "success": true}),
+        ]
+    });
+    follow(&mut world, Shown::Chat, "main.go:3", 0);
+
+    let docked = world.daemon.sent_of("desktop_dock_tile").remove(0);
+    let tile = docked["tile_id"].as_str().unwrap().to_owned();
+    let told = |content: &str, hash: &str| DesktopTileContentMessage {
+        desktop_id: "work/desktop_1".into(),
+        tile_id: tile.clone(),
+        tile_kind: "notebook".into(),
+        host: Some("box".into()),
+        path: "/far/main.go".into(),
+        content: content.into(),
+        hash: Some(hash.into()),
+        ..DesktopTileContentMessage::new()
+    };
+    world.daemon.emit(told(MAIN_GO, "h-1"));
+    world.advance(Duration::from_secs(1));
+    let place = Target::key(format!("notebook.tile.{tile}.place"));
+    assert_eq!(
+        world.screen().find(place).and_then(|said| said.name),
+        Some("box:/far".into()),
+        "the header names the machine and the folder:\n{}",
+        world.screen()
+    );
+
+    world.gesture(|app| app.type_text("// mine\n"));
+    world.advance(Duration::from_secs(2));
+    let mine = "package main\n\n// mine\nfunc main() {}\n";
+    let saved = world.daemon.sent_of("tile_document_write");
+    assert_eq!(saved.len(), 1, "one save:\n{}", world.screen());
+    assert_eq!(
+        (
+            &saved[0]["host"],
+            &saved[0]["path"],
+            &saved[0]["profile_id"]
+        ),
+        (&json!("box"), &json!("/far/main.go"), &json!("work"))
+    );
+    assert_eq!(
+        (&saved[0]["content"], &saved[0]["base_hash"]),
+        (&json!(mine), &json!("h-1")),
+        "what is typed lands at the start of line 3"
+    );
+
+    changed.store(true, Ordering::Relaxed);
+    world.gesture(|app| app.type_text("// more\n"));
+    world
+        .daemon
+        .emit(told("package main // the agent's\n", "h-agent"));
+    world.advance(Duration::from_secs(2));
+    let stopped = world.daemon.sent_of("tile_document_write");
+    assert_eq!(stopped.len(), 2, "nothing saves over the agent's change");
+    assert_eq!(stopped[1]["base_hash"], "h-2");
+    let conflict = Target::key(format!("notebook.tile.{tile}.document.conflict"));
+    assert!(
+        world.screen().find(conflict).is_some(),
+        "the tile says the file changed:\n{}",
+        world.screen()
+    );
+    world.advance(Duration::from_secs(7));
+    assert_eq!(world.daemon.sent_of("tile_document_write").len(), 2);
+    assert!(world.runtime_is_at_rest());
 }
 
 #[test]

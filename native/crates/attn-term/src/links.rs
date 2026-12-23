@@ -284,7 +284,7 @@ pub fn path_candidates(line: &Line, fragment: Span) -> Vec<Link> {
 
 /// `core` split at a `:line`, `:line:col` or `:line.col` suffix, with an optional `:` after it,
 /// when a path comes before it.
-fn split_line_col(core: &str) -> Option<(&str, u32, Option<u32>)> {
+pub fn split_line_col(core: &str) -> Option<(&str, u32, Option<u32>)> {
     let body = core.strip_suffix(':').unwrap_or(core);
     let number = |s: &str| {
         (!s.is_empty() && s.len() <= 7 && s.bytes().all(|b| b.is_ascii_digit()))
@@ -310,7 +310,7 @@ fn split_line_col(core: &str) -> Option<(&str, u32, Option<u32>)> {
         .filter(|(path, ..)| !path.is_empty())
 }
 
-fn looks_like_path(text: &str) -> bool {
+pub fn looks_like_path(text: &str) -> bool {
     if text.is_empty() || text.contains("://") || text.starts_with("//") {
         return false;
     }

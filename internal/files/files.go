@@ -17,6 +17,7 @@ type Info struct {
 	MediaType string `json:"media_type"`
 	Bytes     int64  `json:"bytes"`
 	Version   string `json:"version"`
+	Text      bool   `json:"text,omitempty"`
 	Linked    bool   `json:"linked,omitempty"`
 }
 

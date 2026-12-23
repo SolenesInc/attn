@@ -22,7 +22,7 @@ pub(crate) fn resolve(href: &str, dir: &str) -> NoteLink {
     if let Some(anchor) = href.strip_prefix('#') {
         return NoteLink::Fragment(decoded(anchor));
     }
-    if href.starts_with("//") || has_scheme(href) {
+    if href.starts_with("//") || crate::markdown::links::scheme(href).is_some() {
         return NoteLink::External(href.to_owned());
     }
     let (path, anchor) = match href.split_once('#') {
@@ -47,15 +47,6 @@ pub(crate) fn heading_slug(text: &str) -> String {
         .filter(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == ' ' || *c == '-')
         .collect();
     kept.split_whitespace().collect::<Vec<_>>().join("-")
-}
-
-fn has_scheme(href: &str) -> bool {
-    let Some((scheme, _)) = href.split_once(':') else {
-        return false;
-    };
-    let mut chars = scheme.chars();
-    chars.next().is_some_and(|c| c.is_ascii_alphabetic())
-        && chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '.' | '-'))
 }
 
 fn decoded(text: &str) -> String {
