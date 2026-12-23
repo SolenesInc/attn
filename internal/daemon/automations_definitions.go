@@ -183,7 +183,7 @@ func (d *Daemon) applyAutomation(ctx context.Context, spec automation.Definition
 func (d *Daemon) applyAutomationLocked(spec automation.DefinitionSpec, canonical []byte, profileID string, existing *store.AutomationDefinition, launch *launchDesktopWrite, restore bool) (*store.AutomationDefinition, error) {
 	var err error
 	now := d.clock.Now()
-	if err := spec.Trigger.Schedule.RefusePassedOneTime(now); err != nil {
+	if err := spec.Trigger.Schedule.OnHomeClock(homeTimeZone()).RefusePassedOneTime(now); err != nil {
 		return nil, &automationRefusal{Code: automationErrCodeValidation, Err: err}
 	}
 	owner := profileID

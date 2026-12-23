@@ -22,6 +22,9 @@ func MachineTimeZone() (string, error) {
 		if name == "" {
 			return "UTC", nil
 		}
+		if target, err := os.Readlink(name); err == nil {
+			name = target
+		}
 		if zone, err := knownTimeZone(zoneName(name)); err == nil {
 			return zone, nil
 		}

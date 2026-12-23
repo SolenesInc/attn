@@ -54,7 +54,7 @@ commands:
     doc: |
       Makes a routine and prints it with its schedule in words and the time of its first run.
 
-      - `cron` is five fields. `at` is one local date and time, such as 2026-12-23T09:00: the routine runs once, and leaves the list once that time has passed. Both are in the home machine's time zone unless `time_zone` is given. Read the clock (`date`) before you work out a time or a date, because your sense of today is as old as your conversation.
+      - `cron` is five fields. `at` is one local date and time, such as 2026-12-23T09:00: the routine runs once, and leaves the list once that time has passed. Both are in the home machine's time zone unless `time_zone` is given. Give it only when the user gives a time in a place or a zone, as in "4 pm in New York": the routine then keeps that zone, and every other routine follows the home's clock. Read the clock (`date`) before you work out a time or a date, because your sense of today is as old as your conversation.
       - A routine runs only at times, so a watch is a check that repeats. Choose the slowest schedule that still does the job, and say how often it will check.
       - List the bot's routines first (`routine_ls`). When one already covers the request, say that it already runs, and alter it (`routine_set`) only if the user asked for something different.
       - A run gets only the newest part of the bot chat. Write a prompt that stands alone: what to do, the source to read each time (the pull request, the file, the seed) and not what it says today, what the user wants to hear, and when to stay silent.
@@ -91,7 +91,7 @@ commands:
       - {name: cron, type: cron, cli: "--cron", one_of: schedule}
       - {name: at, type: local_time, cli: "--at", one_of: schedule}
       - {name: prompt, type: text, cli: "--prompt", doc: "what a run does"}
-      - {name: time_zone, type: time_zone, cli: "--time-zone"}
+      - {name: time_zone, type: clearable, cli: "--time-zone", placeholder: "<zone>", doc: "an IANA time zone, such as Europe/Stockholm; empty puts the routine back on the home's clock"}
       - {name: catch_up, type: catch_up, cli: "--catch-up"}
       - {name: enabled, type: on_or_off, cli: "--enabled", doc: "false turns the routine off, and true turns it on"}
       - {name: bot, type: routine_bot, cli: "--bot"}

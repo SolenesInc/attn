@@ -9,7 +9,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/victorarias/attn/internal/automation"
 	"github.com/victorarias/attn/internal/client"
 	"github.com/victorarias/attn/internal/command"
 	"github.com/victorarias/attn/internal/daemon"
@@ -251,7 +250,10 @@ func TestARoutineSwitchedOffOverItsTimeRunsNextAtItsNextTime(t *testing.T) {
 	}
 	r.nextHour()
 	r.HeadlessTask().Answer(noReply)
-	if run := r.awaitOutcome(rent.ID, "no_reply"); run.At != protocol.Deref(on.NextRunAt) {
+	run := r.awaitOutcome(rent.ID, "no_reply")
+	ran, ranErr := time.Parse(time.RFC3339, run.At)
+	next, nextErr := time.Parse(time.RFC3339, protocol.Deref(on.NextRunAt))
+	if ranErr != nil || nextErr != nil || !ran.Equal(next) {
 		t.Errorf("the routine ran next for %s, want the %s it showed when it was switched on", run.At, protocol.Deref(on.NextRunAt))
 	}
 }
@@ -426,12 +428,13 @@ func TestEveryAnswerInARoutineChatIsHandedToTheBotWhoeverStartedTheRun(t *testin
 }
 
 func TestARoutineRunThatCannotFinishReadsWhy(t *testing.T) {
+	homeIn(t, newYork)
 	r := newRoutineWorld(t)
 	rent := r.hourly("Rent check", "Check the rent.")
 	r.run("Rent check")
 	r.HeadlessTask().FailAtUsageLimit(time.Date(2026, 12, 22, 13, 0, 0, 0, time.UTC))
 	limited := r.awaitOutcome(rent.ID, "failed")
-	if got := protocol.Deref(limited.Line); !strings.HasSuffix(got, "Usage limit reached · Five-hour limit resets at Tue 22 Dec 14:00") {
+	if got := protocol.Deref(limited.Line); !strings.HasSuffix(got, "Usage limit reached · Five-hour limit resets at Tue 22 Dec 08:00") {
 		t.Errorf("the run a usage limit stopped reads %q", got)
 	}
 
@@ -530,14 +533,10 @@ func (r *routineWorld) automations() []protocol.AutomationDefinitionSummary {
 
 func TestTheRoutineCommandsMakeChangeRunRevertAndRemoveABotsRoutines(t *testing.T) {
 	r := newRoutineWorld(t)
-	home, err := automation.MachineTimeZone()
-	if err != nil {
-		t.Fatal(err)
-	}
 	made := runBot[protocol.Routine](t, r.cli, "routine new", command.RoutineNewArgs{Bot: "ledger", Name: "Morning check-in", Cron: "30 8 * * 1-5", Prompt: "Read the renewals."})
 	id := strconv.Itoa(made.ID)
-	if made.TimeZone != home || made.CatchUp != protocol.RoutineCatchUpLatest || made.When != "Weekdays at 08:30" || !made.Enabled || made.Bot != r.bot.ID || made.NextRunAt == nil {
-		t.Errorf("a routine made with only a schedule = %+v, want it on, in the home machine's time zone %s, catching up the latest", made, home)
+	if made.TimeZone != nil || made.CatchUp != protocol.RoutineCatchUpLatest || made.When != "Weekdays at 08:30" || !made.Enabled || made.Bot != r.bot.ID || made.NextRunAt == nil {
+		t.Errorf("a routine made with only a schedule = %+v, want it on, naming no time zone, catching up the latest", made)
 	}
 	own := func(name string, args any) (out protocol.Routine) {
 		t.Helper()

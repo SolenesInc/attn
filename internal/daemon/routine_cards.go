@@ -69,7 +69,7 @@ func (d *Daemon) routineRunFailedToStart(ctx context.Context, run *store.Automat
 }
 
 func (d *Daemon) announceFailedRun(ctx context.Context, b bot.Bot, definition store.AutomationDefinition, run store.AutomationRun, reason string) error {
-	due := d.routineRunDue(run).In(routineLocation(routineSpec(definition)))
+	due := d.routineRunDue(run).In(homeLocation())
 	subject := map[string]any{
 		"bot": b.ID, "routine": definition.ID, "name": definition.Name, "run": run.ID, "at": due.Format(time.RFC3339), "line": reason,
 	}

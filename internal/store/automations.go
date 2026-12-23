@@ -283,7 +283,7 @@ func (s *Store) UpsertAutomationDefinitionWithLaunch(id int, name, specJSON, pro
 	}
 	schedule, before := spec.Trigger.Schedule, previous.Trigger.Schedule
 	if schedule != nil && (restored || before == nil || *before != *schedule) {
-		if err := setAutomationScheduleCursor(tx, id, now); err != nil {
+		if err := setAutomationScheduleCursor(tx, id, scheduleStart(schedule, now)); err != nil {
 			return nil, err
 		}
 	}
@@ -360,7 +360,8 @@ func (s *Store) SetAutomationEnabled(id int, enabled bool, now time.Time, facts 
 	}
 	defer tx.Rollback()
 	var oldEnabled int
-	err = tx.QueryRow(`SELECT enabled FROM automation_definitions WHERE id=? AND deleted_at=''`, id).Scan(&oldEnabled)
+	var specJSON string
+	err = tx.QueryRow(`SELECT enabled, spec_json FROM automation_definitions WHERE id=? AND deleted_at=''`, id).Scan(&oldEnabled, &specJSON)
 	if err == sql.ErrNoRows {
 		return nil, false, nil
 	}
@@ -382,7 +383,11 @@ func (s *Store) SetAutomationEnabled(id int, enabled bool, now time.Time, facts 
 		if err := activateAutomationReviewRequestsTx(tx, id, now); err != nil {
 			return nil, false, err
 		}
-		if err := restartAutomationScheduleCursor(tx, id, now); err != nil {
+		var spec automation.DefinitionSpec
+		if err := json.Unmarshal([]byte(specJSON), &spec); err != nil {
+			return nil, false, err
+		}
+		if err := restartAutomationScheduleCursor(tx, id, scheduleStart(spec.Trigger.Schedule, now)); err != nil {
 			return nil, false, err
 		}
 	}
@@ -843,6 +848,13 @@ func (s *Store) SetAutomationScheduleCursor(definitionID int, at time.Time) erro
 		return errors.New("automation persistence unavailable")
 	}
 	return setAutomationScheduleCursor(s.home.db, definitionID, at)
+}
+
+func scheduleStart(schedule *automation.ScheduleSpec, now time.Time) time.Time {
+	if schedule.OneTime() {
+		return time.Unix(0, 0)
+	}
+	return now
 }
 
 func restartAutomationScheduleCursor(tx *sql.Tx, definitionID int, at time.Time) error {

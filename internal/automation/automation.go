@@ -174,6 +174,7 @@ func validateDefinition(s *DefinitionSpec, kept []string) error {
 	if s.Trigger.Guard != "" && s.Trigger.Type != "scheduled" {
 		return fmt.Errorf("%s trigger cannot configure guard", s.Trigger.Type)
 	}
+	s.Member, s.Bot = strings.TrimSpace(s.Member), strings.TrimSpace(s.Bot)
 	switch s.Trigger.Type {
 	case "manual":
 		if s.Trigger.Repositories.Mode != "" || len(s.Trigger.Repositories.Include) > 0 || len(s.Trigger.Repositories.Exclude) > 0 {
@@ -196,7 +197,15 @@ func validateDefinition(s *DefinitionSpec, kept []string) error {
 		if s.Trigger.Schedule == nil {
 			return errors.New("scheduled trigger requires schedule")
 		}
-		if _, err := CompileSchedule(*s.Trigger.Schedule); err != nil {
+		schedule := s.Trigger.Schedule
+		if s.Bot != "" && schedule.TimeZone == "" {
+			home, err := MachineTimeZone()
+			if err != nil {
+				return fmt.Errorf("schedule.time_zone is required: %w", err)
+			}
+			schedule = schedule.OnHomeClock(home)
+		}
+		if _, err := CompileSchedule(*schedule); err != nil {
 			return err
 		}
 	default:
@@ -205,7 +214,6 @@ func validateDefinition(s *DefinitionSpec, kept []string) error {
 	if strings.TrimSpace(s.Prompt) == "" {
 		return errors.New("prompt is required")
 	}
-	s.Member, s.Bot = strings.TrimSpace(s.Member), strings.TrimSpace(s.Bot)
 	if s.Member != "" && s.Bot != "" {
 		return errors.New("an automation messages a member or runs as a bot, not both")
 	}

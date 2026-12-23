@@ -1162,15 +1162,15 @@ type RoutineNewArgs struct {
 }
 
 type RoutineSetArgs struct {
-	Routine  string `json:"routine,omitempty"`
-	Name     string `json:"name,omitempty"`
-	Cron     string `json:"cron,omitempty"`
-	At       string `json:"at,omitempty"`
-	Prompt   string `json:"prompt,omitempty"`
-	TimeZone string `json:"time_zone,omitempty"`
-	CatchUp  string `json:"catch_up,omitempty"`
-	Enabled  *bool  `json:"enabled,omitempty"`
-	Bot      string `json:"bot,omitempty"`
+	Routine  string  `json:"routine,omitempty"`
+	Name     string  `json:"name,omitempty"`
+	Cron     string  `json:"cron,omitempty"`
+	At       string  `json:"at,omitempty"`
+	Prompt   string  `json:"prompt,omitempty"`
+	TimeZone *string `json:"time_zone,omitempty"`
+	CatchUp  string  `json:"catch_up,omitempty"`
+	Enabled  *bool   `json:"enabled,omitempty"`
+	Bot      string  `json:"bot,omitempty"`
 }
 
 type RoutineRemoveArgs struct {

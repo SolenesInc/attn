@@ -107,7 +107,7 @@ func (d *Daemon) deliverRoutineRun(ctx context.Context, run *store.AutomationRun
 	if err != nil {
 		return err
 	}
-	due := d.routineRunDue(*run).In(routineLocation(routineSpec(*definition)))
+	due := d.routineRunDue(*run).In(homeLocation())
 	prompt := sessionmonitor.MaintenanceInput(sessionmonitor.RoutineRun, run.ID, prompts.RenderText("automation", "routine-run", prompts.Values{
 		"definition": definition.Name, "due": due.Format(automation.DueFormat), "newest": talk, "brief": strings.TrimSpace(req.Prompt),
 	}), sessionmonitor.AtTurnBoundary)
@@ -393,7 +393,6 @@ type endedRun struct {
 	end        chatlog.End
 	outcome    chatlog.Outcome
 	answer     string
-	zone       *time.Location
 }
 
 func (e endedRun) newlyFailed() bool {
@@ -419,7 +418,7 @@ func (d *Daemon) endedRunAt(ctx context.Context, record *chatlog.Chat, entry cha
 	if err != nil || definition == nil {
 		return endedRun{}, false, err
 	}
-	ended := endedRun{run: *run, definition: *definition, end: end, outcome: end.Outcome, zone: routineLocation(routineSpec(*definition))}
+	ended := endedRun{run: *run, definition: *definition, end: end, outcome: end.Outcome}
 	if end.Outcome == chatlog.Answered {
 		if ended.answer, err = answerBefore(ctx, record, entry.Seq); ended.answer == "" {
 			ended.outcome = chatlog.NoReply
@@ -478,7 +477,7 @@ func (e endedRun) limitReset() string {
 	if limit.ResetsAt == 0 {
 		return cmp.Or(limit.Name, "Usage limit") + " reached"
 	}
-	return cmp.Or(limit.Name, "Usage limit") + " resets at " + time.Unix(limit.ResetsAt, 0).In(e.zone).Format(limitResetClock)
+	return cmp.Or(limit.Name, "Usage limit") + " resets at " + time.Unix(limit.ResetsAt, 0).In(homeLocation()).Format(limitResetClock)
 }
 
 func (d *Daemon) recordRoutineOutcomes(newest map[string]endedRun) error {
@@ -515,7 +514,7 @@ func (d *Daemon) handRoutineResult(ctx context.Context, log *chatlog.Log, chat s
 		}
 	}
 	pausepoint.At(pausepoint.RoutineResultHanding)
-	due := d.routineRunDue(ended.run).In(ended.zone)
+	due := d.routineRunDue(ended.run).In(homeLocation())
 	note := sessionmonitor.MaintenanceInput(sessionmonitor.RoutineResult, key+strconv.Itoa(len(notes)+1), prompts.RenderText("automation", "routine-result", prompts.Values{
 		"definition": chat.Name, "at": due.Format(routineClock), "session": string(chat.Session), "report": ended.answer,
 	}), sessionmonitor.AtTurnBoundary)

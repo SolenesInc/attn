@@ -5937,7 +5937,7 @@
                       "field": {
                         "name": "due",
                         "kind": "text",
-                        "description": "When the run was due, in the routine's time zone, such as Mon 21 Dec 2026 08:30 CET."
+                        "description": "When the run was due, on the home's clock, such as Mon 21 Dec 2026 08:30 CET."
                       }
                     }
                   }
@@ -6023,7 +6023,7 @@
                   "field": {
                     "name": "at",
                     "kind": "text",
-                    "description": "When the run was due, as a clock time in the routine's time zone."
+                    "description": "When the run was due, as a clock time on the home's clock."
                   }
                 }
               },
@@ -12260,5 +12260,5 @@
       ]
     }
   ],
-  "definitions_hash": "6dd7996c8919469d0b27a6dd5caf902785b529faeb0d329aa90a134c3a74662e"
+  "definitions_hash": "82280352dbe079ad22562ef892c06f0971c7f06d0a74d5eea7c741768bfe5c03"
 }

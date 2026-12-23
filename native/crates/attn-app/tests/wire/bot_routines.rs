@@ -84,7 +84,6 @@ fn routine(id: i64, name: &str, when: &str, cron: &str) -> AutomationState {
         bot: Some("ledger".into()),
         when: when.into(),
         cron: Some(cron.into()),
-        time_zone: Some("Europe/Stockholm".into()),
         prompt: MORNING.into(),
         revision: 1,
         session: Some(format!("s-routine-{id}")),
@@ -449,19 +448,63 @@ fn the_form_makes_a_routine_with_each_kind_of_when_and_keeps_its_fields_when_ref
         answers(&world, "routine_new", "ok", "");
         click(&mut world, "routine.save");
         world.settle_until("the form closes", |world| !has(world, "routine.form"));
-        let mut sent = last(&world, "routine_new");
-        let zone = sent.as_object_mut().unwrap().remove("time_zone");
-        assert!(
-            zone.and_then(|z| z.as_str().map(|z| !z.is_empty()))
-                .unwrap_or(false),
-            "{kind}: the app gives its machine's time zone"
-        );
+        let sent = last(&world, "routine_new");
         let mut want = json!({"bot": "ledger", "name": "Call the dentist", "prompt": "Remind me."});
         want.as_object_mut()
             .unwrap()
             .extend(when.as_object().unwrap().clone());
-        assert_eq!(sent, want, "{kind}");
+        assert_eq!(
+            sent, want,
+            "{kind}: with no time zone, it follows the home's clock"
+        );
     }
+}
+
+#[test]
+fn the_form_shows_a_named_time_zone_beside_each_kind_of_when_and_a_save_keeps_it() {
+    let home = Home::default();
+    home.put(morning());
+    home.put(AutomationState {
+        time_zone: Some("America/New_York".into()),
+        ..routine(
+            2,
+            "Market",
+            "Weekdays at 16:00, New York time",
+            "0 16 * * 1-5",
+        )
+    });
+    let mut world = open_routines(&home);
+    click(&mut world, "routine.1.open");
+    click(&mut world, "routine.edit");
+    assert!(
+        !has(&world, "routine.zone"),
+        "a routine on the home's clock names no time zone"
+    );
+    click(&mut world, "routines.back");
+
+    click(&mut world, "routine.2.open");
+    assert_eq!(
+        says(&world, "routine.shown.when").as_deref(),
+        Some("Weekdays at 16:00, New York time")
+    );
+    click(&mut world, "routine.edit");
+    for kind in ["every", "monthly", "once", "cron", "days"] {
+        click(&mut world, &format!("routine.kind.{kind}"));
+        assert_eq!(
+            says(&world, "routine.zone").as_deref(),
+            Some("New York time"),
+            "{kind}"
+        );
+    }
+    fill(&mut world, "routine.time", "15:30");
+    answers(&world, "routine_set", "ok", "");
+    click(&mut world, "routine.save");
+    world.settle_until("the form closes", |world| !has(world, "routine.form"));
+    assert_eq!(
+        last(&world, "routine_set"),
+        json!({"routine": 2, "revision": 1, "name": "Market", "cron": "30 15 * * 1-5", "prompt": MORNING}),
+        "the save leaves the time zone alone"
+    );
 }
 
 #[test]
@@ -663,8 +706,9 @@ fn offers(world: &World, entry: i64) -> Vec<String> {
 fn a_routines_newest_change_reverts_and_a_removal_brings_it_back() {
     let home = Home::default();
     home.save(morning());
+    let zoned = "Weekdays at 08:30, New York time · Skip missed runs";
     home.save(AutomationState {
-        when: "Weekdays at 09:00".into(),
+        when: zoned.into(),
         revision: 2,
         ..morning()
     });
@@ -691,7 +735,10 @@ fn a_routines_newest_change_reverts_and_a_removal_brings_it_back() {
         (1, "+ Morning check-in · Weekdays at 08:30"),
         (2, "Changed the routine Morning check-in"),
         (2, "− Morning check-in · Weekdays at 08:30"),
-        (2, "+ Morning check-in · Weekdays at 09:00"),
+        (
+            2,
+            "+ Morning check-in · Weekdays at 08:30, New York time · Skip missed runs",
+        ),
     ] {
         assert!(
             lines(&world, entry).iter().any(|l| l == line),
@@ -726,7 +773,7 @@ fn a_routines_newest_change_reverts_and_a_removal_brings_it_back() {
 
     home.save(AutomationState {
         revision: 4,
-        when: "Weekdays at 09:00".into(),
+        when: zoned.into(),
         ..morning()
     });
     rows.push(change(

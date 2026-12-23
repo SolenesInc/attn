@@ -6639,8 +6639,8 @@ model RoutineNewMessage {
   bot: string;                  // The bot's id or name
   name: string;
   cron?: string;
-  at?: string;                  // One local date and time in time_zone
-  time_zone?: string;           // Absent is the home machine's
+  at?: string;                  // One local date and time in time_zone, or on the home's clock without one
+  time_zone?: string;           // Absent follows the home's clock
   catch_up?: RoutineCatchUp;    // Absent is latest
   prompt: string;
 }
@@ -6656,7 +6656,7 @@ model RoutineSetMessage {
   name?: string;
   cron?: string;
   at?: string;
-  time_zone?: string;
+  time_zone?: string;           // Empty goes back to the home's clock
   catch_up?: RoutineCatchUp;
   prompt?: string;
   enabled?: boolean;
@@ -10490,8 +10490,8 @@ model AutomationState {
   bot?: string;                 // The bot it runs as; such an automation is a routine
   when: string;                 // The trigger in words
   cron?: string;
-  at?: string;                  // One local date and time in time_zone
-  time_zone?: string;
+  at?: string;                  // One local date and time in time_zone, or on the home's clock without one
+  time_zone?: string;           // Absent on a routine that follows the home's clock
   next_run_at?: string;
   prompt: string;
   revision: int32;
@@ -10536,8 +10536,8 @@ model Routine {
   bot: string;                  // The bot's id
   name: string;                 // Unique among the bot's routines, compared without case
   cron?: string;
-  at?: string;                  // One local date and time in time_zone
-  time_zone: string;
+  at?: string;                  // One local date and time in time_zone, or on the home's clock without one
+  time_zone?: string;           // Absent follows the home's clock
   when: string;                 // The schedule in words
   next_run_at?: string;
   enabled: boolean;

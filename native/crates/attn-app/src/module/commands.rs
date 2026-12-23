@@ -718,7 +718,7 @@ fn on_routine(state: &mut State, command: &str, args: &Args) -> Result<Ran, Stri
                 name,
                 cron,
                 at,
-                time_zone: Some(time_zone.unwrap_or_else(crate::automations::form::local_zone)),
+                time_zone,
                 catch_up,
                 prompt,
                 request_id,

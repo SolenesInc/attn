@@ -64,6 +64,7 @@ func (d *Daemon) observeDueSchedules(ctx context.Context, now time.Time) {
 		d.logf("automation schedule observation list definitions: %v", err)
 		return
 	}
+	homeZone := homeTimeZone()
 	var due []*dueAutomationSchedule
 	var oneTime []int
 	for i := range definitions {
@@ -73,6 +74,7 @@ func (d *Daemon) observeDueSchedules(ctx context.Context, now time.Time) {
 			d.logf("automation schedule observation parse %d: %v", definition.ID, err)
 			continue
 		}
+		spec.Trigger.Schedule = spec.Trigger.Schedule.OnHomeClock(homeZone)
 		if spec.Trigger.Schedule.OneTime() {
 			oneTime = append(oneTime, definition.ID)
 		}
@@ -129,17 +131,17 @@ func (d *Daemon) observeDueSchedules(ctx context.Context, now time.Time) {
 		}
 		d.advanceAutomationSchedule(item.definition.ID, now)
 	}
-	d.removeFinishedOneTimeAutomations(oneTime, now)
+	d.removeFinishedOneTimeAutomations(oneTime, homeZone, now)
 }
 
-func (d *Daemon) removeFinishedOneTimeAutomations(definitionIDs []int, now time.Time) {
+func (d *Daemon) removeFinishedOneTimeAutomations(definitionIDs []int, homeZone string, now time.Time) {
 	if len(definitionIDs) == 0 {
 		return
 	}
 	d.home.automationMu.Lock()
 	defer d.home.automationMu.Unlock()
 	for _, id := range definitionIDs {
-		finished, err := d.oneTimeAutomationFinished(id, now)
+		finished, err := d.oneTimeAutomationFinished(id, homeZone, now)
 		if err == nil && finished {
 			err = d.removeAutomationLocked(id, now)
 		}
@@ -149,7 +151,7 @@ func (d *Daemon) removeFinishedOneTimeAutomations(definitionIDs []int, now time.
 	}
 }
 
-func (d *Daemon) oneTimeAutomationFinished(definitionID int, now time.Time) (bool, error) {
+func (d *Daemon) oneTimeAutomationFinished(definitionID int, homeZone string, now time.Time) (bool, error) {
 	definition, err := d.store.GetAutomationDefinition(definitionID)
 	if err != nil || definition == nil {
 		return false, err
@@ -158,7 +160,8 @@ func (d *Daemon) oneTimeAutomationFinished(definitionID int, now time.Time) (boo
 	if err := json.Unmarshal([]byte(definition.SpecJSON), &spec); err != nil {
 		return false, err
 	}
-	if passed, err := spec.Trigger.Schedule.OneTimePassed(now); err != nil || !passed {
+	schedule := spec.Trigger.Schedule.OnHomeClock(homeZone)
+	if passed, err := schedule.OneTimePassed(now); err != nil || !passed {
 		return false, err
 	}
 	if definition.Enabled {
@@ -166,7 +169,7 @@ func (d *Daemon) oneTimeAutomationFinished(definitionID int, now time.Time) (boo
 		if err != nil || !anchored {
 			return false, err
 		}
-		if handled, err := spec.Trigger.Schedule.OneTimePassed(cursor); err != nil || !handled {
+		if handled, err := schedule.OneTimePassed(cursor); err != nil || !handled {
 			return false, err
 		}
 	}

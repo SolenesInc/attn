@@ -93,7 +93,7 @@ fn summary(routine: &RoutineRecord) -> String {
         out.push_str(": removed\n");
         return out;
     }
-    let _ = write!(out, "\nwhen: {} ({})\n", routine.when, routine.time_zone);
+    let _ = write!(out, "\nwhen: {}\n", routine.when);
     match &routine.next_run_at {
         Some(next) => {
             let _ = writeln!(out, "next run: {next}");

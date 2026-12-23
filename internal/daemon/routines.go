@@ -215,7 +215,7 @@ func (d *Daemon) runRoutineSet(ctx context.Context, c command.Caller, a command.
 		return nil, err
 	}
 	return d.routineAnswer(d.setRoutine(ctx, scope.profile, routine, routineChange{
-		name: optional(a.Name), cron: optional(a.Cron), at: optional(a.At), timeZone: optional(a.TimeZone),
+		name: optional(a.Name), cron: optional(a.Cron), at: optional(a.At), timeZone: a.TimeZone,
 		catchUp: optional(a.CatchUp), prompt: optional(a.Prompt), enabled: a.Enabled,
 	}))
 }
@@ -237,7 +237,7 @@ func (d *Daemon) runRoutineRun(ctx context.Context, c command.Caller, a command.
 	if err != nil {
 		return nil, err
 	}
-	return d.routineRunWire(*run, routineLocation(routineSpec(routine))), nil
+	return d.routineRunWire(*run), nil
 }
 
 func (d *Daemon) runRoutineRevert(ctx context.Context, c command.Caller, a command.RoutineRevertArgs) (any, error) {
@@ -256,13 +256,6 @@ func (d *Daemon) routineAnswer(routine store.AutomationDefinition, err error) (a
 }
 
 func (d *Daemon) newRoutine(ctx context.Context, profile string, b bot.Bot, name, prompt string, schedule automation.ScheduleSpec, catchUp string) (store.AutomationDefinition, error) {
-	if schedule.TimeZone == "" {
-		zone, err := automation.MachineTimeZone()
-		if err != nil {
-			return store.AutomationDefinition{}, command.Refuse(routineBadSchedule, "%v; name the time zone", err)
-		}
-		schedule.TimeZone = zone
-	}
 	return d.saveRoutine(ctx, profile, automation.DefinitionSpec{
 		APIVersion: automation.APIVersion,
 		Name:       strings.TrimSpace(name),
@@ -483,9 +476,9 @@ func (d *Daemon) routineWire(definition store.AutomationDefinition, runs int) (p
 		Bot:      spec.Bot,
 		Cron:     optional(schedule.Cron),
 		At:       optional(schedule.At),
-		TimeZone: schedule.TimeZone,
+		TimeZone: optional(schedule.TimeZone),
 		CatchUp:  protocol.RoutineCatchUp(spec.Trigger.CatchUp),
-		When:     schedule.Words(),
+		When:     triggerWords(spec),
 		Prompt:   spec.Prompt,
 		Enabled:  definition.Enabled,
 		Revision: definition.Revision,
@@ -508,28 +501,44 @@ func (d *Daemon) routineWire(definition store.AutomationDefinition, runs int) (p
 	}
 	wire.Runs = make([]protocol.RoutineRun, 0, len(newest))
 	for _, run := range newest {
-		wire.Runs = append(wire.Runs, d.routineRunWire(run, routineLocation(spec)))
+		wire.Runs = append(wire.Runs, d.routineRunWire(run))
 	}
 	return wire, nil
 }
 
-func (d *Daemon) routineRunWire(run store.AutomationRun, location *time.Location) protocol.RoutineRun {
+func (d *Daemon) routineRunWire(run store.AutomationRun) protocol.RoutineRun {
 	return protocol.RoutineRun{
 		ID:      run.ID,
-		At:      d.routineRunDue(run).In(location).Format(time.RFC3339),
+		At:      d.routineRunDue(run).In(homeLocation()).Format(time.RFC3339),
 		State:   run.State,
 		Outcome: optional(run.Outcome),
 		Line:    optional(run.Line),
 	}
 }
 
-func routineLocation(spec automation.DefinitionSpec) *time.Location {
-	if spec.Trigger.Schedule != nil {
-		if location, err := time.LoadLocation(spec.Trigger.Schedule.TimeZone); err == nil {
-			return location
-		}
+func homeTimeZone() string {
+	zone, _ := automation.MachineTimeZone()
+	return zone
+}
+
+func runLocation(spec automation.DefinitionSpec) *time.Location {
+	switch {
+	case spec.Bot != "":
+		return homeLocation()
+	case spec.Trigger.Schedule != nil:
+		return locationOf(spec.Trigger.Schedule.TimeZone)
 	}
 	return time.UTC
+}
+
+func homeLocation() *time.Location { return locationOf(homeTimeZone()) }
+
+func locationOf(zone string) *time.Location {
+	location, err := time.LoadLocation(zone)
+	if err != nil {
+		return time.UTC
+	}
+	return location
 }
 
 func (d *Daemon) routineRunDue(run store.AutomationRun) time.Time {

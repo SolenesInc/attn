@@ -55,7 +55,7 @@ func (d *Daemon) automationStateWire(definition store.AutomationDefinition) (pro
 		Enabled:  definition.Enabled,
 		Removed:  definition.DeletedAt != nil,
 		Bot:      optional(spec.Bot),
-		When:     triggerWords(spec.Trigger),
+		When:     triggerWords(spec),
 		Prompt:   spec.Prompt,
 		Revision: definition.Revision,
 	}
@@ -80,7 +80,7 @@ func (d *Daemon) automationStateWire(definition store.AutomationDefinition) (pro
 	for _, run := range runs {
 		state.Runs = append(state.Runs, protocol.AutomationStateRun{
 			ID:      run.ID,
-			At:      d.routineRunDue(run).In(routineLocation(spec)).Format(time.RFC3339),
+			At:      d.routineRunDue(run).In(runLocation(spec)).Format(time.RFC3339),
 			State:   run.State,
 			Outcome: optional(run.Outcome),
 			Line:    optional(cmp.Or(run.Line, bot.FirstLine(run.LastError))),
@@ -97,11 +97,13 @@ func (d *Daemon) openSession(profile string, id protocol.SessionID) *protocol.Se
 	return &id
 }
 
-func triggerWords(trigger automation.TriggerSpec) string {
+func triggerWords(spec automation.DefinitionSpec) string {
 	switch {
-	case trigger.Schedule != nil:
-		return trigger.Schedule.Words()
-	case trigger.Type == "github_review_requested":
+	case spec.Bot != "":
+		return spec.Trigger.RoutineWords()
+	case spec.Trigger.Schedule != nil:
+		return spec.Trigger.Schedule.Words()
+	case spec.Trigger.Type == "github_review_requested":
 		return "When GitHub asks for a review"
 	}
 	return "When started"
@@ -123,7 +125,7 @@ func (d *Daemon) handleAutomationVersionsGet(client *wsClient, msg *protocol.Aut
 		for _, version := range versions {
 			spec := routineSpec(store.AutomationDefinition{SpecJSON: version.SpecJSON})
 			answer.Versions = append(answer.Versions, protocol.AutomationVersion{
-				Revision: version.Revision, Name: spec.Name, When: triggerWords(spec.Trigger), Prompt: spec.Prompt,
+				Revision: version.Revision, Name: spec.Name, When: triggerWords(spec), Prompt: spec.Prompt,
 				Removed: version.Removed, SavedAt: version.SavedAt.Format(time.RFC3339),
 			})
 		}

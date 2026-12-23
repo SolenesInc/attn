@@ -25,6 +25,7 @@ local DAYS = {
 type Form = {
 	routine: number?,
 	revision: number?,
+	zone: string?,
 	kind: whens.Kind,
 	every: string,
 	days: { [number]: boolean },
@@ -79,6 +80,7 @@ local function open_form(routine: any?)
 	form = {
 		routine = routine and routine.id,
 		revision = routine and routine.revision,
+		zone = routine and routine.time_zone,
 		kind = when.kind,
 		every = when.every,
 		days = when.days,
@@ -232,6 +234,14 @@ local function time_field()
 	return ui.field({ key = "routine.time", label = "Time", placeholder = "09:00", w = 90 })
 end
 
+local function zone_label(zone: string?)
+	if not zone then
+		return nil
+	end
+	local place = string.gsub(string.match(zone, "[^/]+$") or zone, "_", " ")
+	return ui.text(place .. " time", { key = "routine.zone", size = 12, color = "text-2" })
+end
+
 local function every_words(every: string): string
 	for _, choice in whens.EVERY do
 		if choice.key == every then
@@ -242,27 +252,31 @@ local function every_words(every: string): string
 end
 
 local function when_controls(open: Form): { any }
+	local zone = zone_label(open.zone)
 	if open.kind == "every" then
 		return {
-			ui.row({
-				key = "routine.every",
-				role = "button",
-				label = "Interval: " .. every_words(open.every),
-				w = 160,
-				px = 10,
-				py = 7,
-				radius = 6,
-				fill = "input",
-				border = "border",
-				hover = "elevated",
-				align = "center",
-				menuTrigger = true,
-				onPress = function()
-					open.picking = not open.picking
-				end,
-			}, {
-				ui.text(every_words(open.every), { key = "routine.every.value", size = 13, grow = 1 }),
-				ui.text("▾", { size = 12, color = "text-3" }),
+			ui.row({ gap = 8, align = "center" }, {
+				ui.row({
+					key = "routine.every",
+					role = "button",
+					label = "Interval: " .. every_words(open.every),
+					w = 160,
+					px = 10,
+					py = 7,
+					radius = 6,
+					fill = "input",
+					border = "border",
+					hover = "elevated",
+					align = "center",
+					menuTrigger = true,
+					onPress = function()
+						open.picking = not open.picking
+					end,
+				}, {
+					ui.text(every_words(open.every), { key = "routine.every.value", size = 13, grow = 1 }),
+					ui.text("▾", { size = 12, color = "text-3" }),
+				}),
+				zone,
 			}),
 			ui.menu({
 				key = "routine.every.menu",
@@ -302,7 +316,7 @@ local function when_controls(open: Form): { any }
 		end
 		return {
 			ui.row({ key = "routine.days", gap = 6, wrap = true }, days),
-			ui.row({ gap = 8, align = "center" }, { label("at"), time_field() }),
+			ui.row({ gap = 8, align = "center" }, { label("at"), time_field(), zone }),
 		}
 	elseif open.kind == "monthly" then
 		return {
@@ -311,6 +325,7 @@ local function when_controls(open: Form): { any }
 				ui.field({ key = "routine.day", label = "Day of month", placeholder = "1", w = 60 }),
 				label("at"),
 				time_field(),
+				zone,
 			}),
 		}
 	elseif open.kind == "once" then
@@ -318,10 +333,16 @@ local function when_controls(open: Form): { any }
 			ui.row({ gap = 8, align = "center" }, {
 				ui.field({ key = "routine.date", label = "Date", placeholder = "Sat 20 Dec", grow = 1 }),
 				time_field(),
+				zone,
 			}),
 		}
 	end
-	return { ui.field({ key = "routine.cron", label = "Cron", placeholder = "30 8 * * 1-5" }) }
+	return {
+		ui.row({ gap = 8, align = "center" }, {
+			ui.field({ key = "routine.cron", label = "Cron", placeholder = "30 8 * * 1-5", grow = 1 }),
+			zone,
+		}),
+	}
 end
 
 local function draw_form(bot: any, open: Form)

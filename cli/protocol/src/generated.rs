@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "fb4a662d0705";
+pub const PROTOCOL_VERSION: &str = "8893843e5d7c";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -18669,7 +18669,8 @@ pub struct Routine {
     pub runs: Option<Vec<RoutineRun>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub session: Option<SessionID>,
-    pub time_zone: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub time_zone: Option<String>,
     pub when: String,
 }
 pub type RoutineCatchUp = String;

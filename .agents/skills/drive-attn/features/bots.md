@@ -13,7 +13,7 @@ commands.
 - `bot-change`: each change of a bot's description or instructions is a numbered version, shown as a card in its chat with the changed lines. Revert brings back the text from before the newest change.
 - `bot-remove`: remove a bot and its chat; its folder stays.
 - `bot-page`: the bot's page beside its chat.
-- `routine-edit`: make, list, read, change, remove or revert a bot's routine, on a cron or once at a set time.
+- `routine-edit`: make, list, read, change, remove or revert a bot's routine, on a cron or once at a set time. It runs on the home's clock unless it names a time zone.
 - `routine-page`: the page's Routines tab lists a bot's routines with their state, schedule and switch, and makes, changes, runs and removes them. A routine that was removed, or whose one time has passed, leaves the list.
 - `routine-change`: each change of a routine is a change card in the bot chat. Revert undoes the newest one, and on a removal brings the routine back.
 - `routine-failed`: a run that could not finish places one line in the bot chat with why and **Open run**. The bot's row reads unread and the phone rings, unless the user has the chat in front.
@@ -61,6 +61,7 @@ Preconditions:
 - **The page.** Press `tile.<pane>.bot.page`, or pick "Show Bot in a tile" in the palette.
 - **A routine.** Run `./attn routine new --bot "Audit bot" --name "Rent check" --cron "0 9 * * *" --prompt "Say hello."` and `./attn routine run --bot "Audit bot" "Rent check"`. `./attn routine show --bot "Audit bot" "Rent check"` reads the run `answered` with the answer's first line, the bot chat shows "From the routine Rent check" once the bot replies, and `bridge tree` shows no row named "Rent check".
 - **A routine on the page.** Open the page, press `tab.routines`, then `routine.new`. Fill `routine.name.input`, press a `routine.kind.<every|days|monthly|once|cron>`, fill `routine.prompt.input` and press `routine.save`: the list and `./attn routine ls --bot "Audit bot"` show it, and the chat shows "Made the routine …". Press `routine.<id>.open`, then `routine.run`, `routine.shown.switch`, `routine.edit` or `routine.remove`. Change the routine with `./attn routine set` while its form is open, and `routine.save` is refused with the form's text kept.
+- **A routine's time zone and missed runs.** Run `./attn routine set "Rent check" --bot "Audit bot" --time-zone America/New_York --catch-up skip`: the list, the routine's page and the change card end the schedule with ", New York time · Skip missed runs", and the form shows "New York time" beside the schedule. `./attn routine set "Rent check" --bot "Audit bot" --time-zone ''` puts the routine back on the home's clock.
 - **A run that fails.** Give the stand-in an error for the routine's prompt, press `sidebar.home`, and run `./attn routine run --bot "Audit bot" "Rent check"`: the row reads `unread, idle` in `bridge tree` with the line. Open the chat and press the key ending in `run.open`.
 - **Remove.** Run `./attn bot remove "Audit bot"`: it prints that the bot folder stays, and the row leaves.
 - **Proof.** Keep each command's output and a `bridge shot` of the row and the chat.
@@ -72,7 +73,7 @@ Preconditions:
 
 ## Tests
 
-- Wire: `internal/daemon/bot_wire_test.go`, `internal/daemon/bot_turn_wire_test.go`, `internal/daemon/bot_change_wire_test.go`, `internal/daemon/bot_standing_text_wire_test.go`, `internal/daemon/routine_wire_test.go`, `internal/daemon/routine_cards_wire_test.go`, `internal/daemon/automation_states_wire_test.go`, `native/crates/attn-app/tests/wire/bots.rs`, `native/crates/attn-app/tests/wire/bot_change_cards.rs`, `native/crates/attn-app/tests/wire/bot_routines.rs`
+- Wire: `internal/daemon/bot_wire_test.go`, `internal/daemon/bot_turn_wire_test.go`, `internal/daemon/bot_change_wire_test.go`, `internal/daemon/bot_standing_text_wire_test.go`, `internal/daemon/routine_wire_test.go`, `internal/daemon/routine_zone_wire_test.go`, `internal/daemon/routine_cards_wire_test.go`, `internal/daemon/automation_states_wire_test.go`, `native/crates/attn-app/tests/wire/bots.rs`, `native/crates/attn-app/tests/wire/bot_change_cards.rs`, `native/crates/attn-app/tests/wire/bot_routines.rs`
 - Stack: `internal/daemon/bot_stack_test.go`
 
 ## Gotchas

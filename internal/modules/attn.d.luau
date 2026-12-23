@@ -91,10 +91,10 @@ export type Automation = {
 	enabled: boolean,
 	removed: boolean, -- true also once a one-time schedule's time has passed
 	bot: string?, -- the id of the bot whose routine it is
-	when: string, -- the trigger in words, such as "Weekdays at 08:30"
+	when: string, -- the trigger in words, such as "Weekdays at 08:30"; on a routine also its named time zone and "Skip missed runs"
 	cron: string?, -- on a schedule that repeats
-	at: string?, -- on a one-time schedule: the local time in time_zone, such as 2026-12-20T09:00
-	time_zone: string?,
+	at: string?, -- on a one-time schedule: the local time in time_zone, or on the home's clock without one, such as 2026-12-20T09:00
+	time_zone: string?, -- absent on a routine that follows the home's clock
 	next_run_at: string?,
 	prompt: string,
 	revision: number, -- counts each change
@@ -105,7 +105,7 @@ export type Automation = {
 
 export type AutomationRun = {
 	id: string,
-	at: string, -- when it was due, with the schedule's UTC offset
+	at: string, -- when it was due, with the UTC offset of the home on a routine and of the schedule otherwise
 	state: string, -- pending, delivered or failed
 	outcome: string?, -- once a routine's run ended: answered, no_reply, failed, cut_short or interrupted
 	line: string?, -- the first line of what the run said, or why it failed
@@ -376,9 +376,10 @@ declare attn: {
 	--   bot.page                 { bot }          opens or focuses the bot's page beside its chat
 	-- On routines, while bots are on as above (routine is the routine's id in automations; revision: refused unless it is the newest):
 	--   routine.new              { bot, name, prompt, cron?, at?, time_zone?, catch_up? }  gives the bot a routine; cron or at;
-	--                                              time_zone: this machine's when absent; catch_up, for runs that
+	--                                              time_zone: the home's clock when absent; catch_up, for runs that
 	--                                              came due while attn was not running: latest, the default, or skip
-	--   routine.set              { routine, revision?, name?, prompt?, cron?, at?, time_zone?, catch_up?, enabled? }  changes what is given
+	--   routine.set              { routine, revision?, name?, prompt?, cron?, at?, time_zone?, catch_up?, enabled? }  changes what is given;
+	--                                              an empty time_zone goes back to the home's clock
 	--   routine.remove           { routine, revision? }
 	--   routine.run              { routine }      runs it now
 	--   routine.revert           { routine, revision? }  takes back its newest change, a removal included

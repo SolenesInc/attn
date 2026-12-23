@@ -16077,7 +16077,7 @@ type Routine struct {
 	Session *SessionID `json:"session,omitempty,omitzero"`
 
 	// TimeZone corresponds to the JSON schema field "time_zone".
-	TimeZone string `json:"time_zone"`
+	TimeZone *string `json:"time_zone,omitempty,omitzero"`
 
 	// When corresponds to the JSON schema field "when".
 	When string `json:"when"`

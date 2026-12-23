@@ -96,6 +96,15 @@ func localInstant(at string, loc *time.Location) (time.Time, error) {
 	return time.Time{}, fmt.Errorf("schedule.at %s does not exist in %s: the clock skips it", at, loc)
 }
 
+func (s *ScheduleSpec) OnHomeClock(homeZone string) *ScheduleSpec {
+	if s == nil || s.TimeZone != "" {
+		return s
+	}
+	onHomeClock := *s
+	onHomeClock.TimeZone = homeZone
+	return &onHomeClock
+}
+
 func (s *ScheduleSpec) OneTime() bool {
 	return s != nil && s.At != ""
 }

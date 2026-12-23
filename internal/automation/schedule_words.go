@@ -8,6 +8,21 @@ import (
 	"time"
 )
 
+func (t TriggerSpec) RoutineWords() string {
+	words := t.Schedule.Words()
+	if t.Schedule.TimeZone != "" {
+		words += ", " + placeOfZone(t.Schedule.TimeZone) + " time"
+	}
+	if t.CatchUp == "skip" {
+		words += " · Skip missed runs"
+	}
+	return words
+}
+
+func placeOfZone(zone string) string {
+	return strings.ReplaceAll(zone[strings.LastIndex(zone, "/")+1:], "_", " ")
+}
+
 func (s ScheduleSpec) Words() string {
 	if s.OneTime() {
 		at, err := time.Parse(localMinute, s.At)

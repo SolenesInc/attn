@@ -149,7 +149,7 @@ func (d *Daemon) actionAutomationValidate(msg *protocol.AutomationValidateMessag
 		}
 	}
 	if err == nil {
-		err = spec.Trigger.Schedule.RefusePassedOneTime(d.clock.Now())
+		err = spec.Trigger.Schedule.OnHomeClock(homeTimeZone()).RefusePassedOneTime(d.clock.Now())
 	}
 	if err != nil {
 		result.Error = protocol.Ptr(err.Error())
@@ -342,7 +342,7 @@ func (d *Daemon) buildAutomationDefinitionSummary(def store.AutomationDefinition
 		} else {
 			summary.ScheduleCron = protocol.Ptr(spec.Trigger.Schedule.Cron)
 		}
-		summary.ScheduleTimeZone = protocol.Ptr(spec.Trigger.Schedule.TimeZone)
+		summary.ScheduleTimeZone = optional(spec.Trigger.Schedule.TimeZone)
 		if next, due := d.automationNextRun(def, *spec.Trigger.Schedule, d.clock.Now()); due {
 			summary.NextRunAt = protocol.Ptr(next.Format(time.RFC3339))
 		}
@@ -362,7 +362,7 @@ func (d *Daemon) automationNextRun(def store.AutomationDefinition, schedule auto
 	if !def.Enabled {
 		return time.Time{}, false
 	}
-	compiled, err := automation.CompileSchedule(schedule)
+	compiled, err := automation.CompileSchedule(*schedule.OnHomeClock(homeTimeZone()))
 	if err != nil {
 		d.logf("automation next run compile %d: %v", def.ID, err)
 		return time.Time{}, false
