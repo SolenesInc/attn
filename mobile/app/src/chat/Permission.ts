@@ -9,6 +9,7 @@ import { AppMessage, PermissionChoice } from '../model'
 import { monospace } from '../monospace'
 import type { ChatPalette, H } from '../ui'
 import { Icon, type ChatIcon } from './Marks'
+import { trayHeight } from './Pictures'
 import { patchColor } from './Rows'
 
 const Asking = { call: Schema.String }
@@ -139,14 +140,25 @@ const previewLines = 2
 // The approved command box is at most 160 tall, which holds 7 lines.
 const wholeLines = 7
 
-export const fieldHeight = (
+const tallestField = 120
+const oneLine = 44
+
+export const fieldFits = (
   { face, room }: Permission,
-  recovery: { readonly continues: boolean; readonly returned: boolean },
-): number => {
-  const fits = (others: number) => Math.max(44, Math.min(120, room - fieldFrame - others))
-  if (face.shows !== 'nothing') return fits(leastPanel + chatBesideLeast)
-  if (room === 0 || (!recovery.continues && !recovery.returned)) return 120
-  return fits(chatBesideRecovery + (recovery.returned ? returnedRow : 0))
+  beside: { readonly continues: boolean; readonly returned: boolean; readonly pictures: boolean },
+): { readonly height: number; readonly tray: boolean } => {
+  const asks = face.shows !== 'nothing'
+  const recovers = beside.continues || beside.returned
+  if (!asks && (room === 0 || (!recovers && !beside.pictures))) return { height: tallestField, tray: true }
+  const others = asks
+    ? leastPanel + chatBesideLeast
+    : recovers
+      ? chatBesideRecovery + (beside.returned ? returnedRow : 0)
+      : 0
+  const left = room - fieldFrame - others
+  const tray = left - trayHeight >= oneLine
+  const height = left - (beside.pictures && tray ? trayHeight : 0)
+  return { height: Math.max(oneLine, Math.min(tallestField, height)), tray }
 }
 
 type Form = 'measuring' | 'full' | 'compact' | 'least'

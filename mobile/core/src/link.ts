@@ -39,8 +39,7 @@ export const homePushReconcileApi = 17
 export const homeArtifactsApi = 18
 export const homePushRulesApi = 24
 export const homeAskDismissApi = 32
-export const homeChatApi = 34
-export const homeAfterTurnApi = 35
+export const homeChatApi = 35
 const firstRetryMs = 100
 const maxRetryMs = 10_000
 
@@ -451,6 +450,8 @@ const openSocket = (
       case 'ask_command_open_result':
       case 'ask_image_chunk':
       case 'ask_image_error':
+      case 'chat_picture_chunk':
+      case 'chat_picture_error':
       case 'artifact_chunk':
       case 'artifact_error':
       case 'artifact_comment_result':

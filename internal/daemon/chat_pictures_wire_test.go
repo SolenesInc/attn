@@ -1,16 +1,23 @@
 package daemon_test
 
 import (
+	"bytes"
 	"encoding/base64"
 	"encoding/json"
+	"image"
+	"image/color/palette"
+	_ "image/jpeg"
+	"image/png"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/protocol/homegateway"
 	"github.com/victorarias/attn/internal/testworld"
 )
 
@@ -160,5 +167,176 @@ func TestAPicturePastedIntoAChatReachesItsAgentWithTheWordsAndShowsInTheMessageU
 				t.Fatalf("closing a chat removed another chat's picture: %v", err)
 			}
 		})
+	}
+}
+
+func (p *testPhone) picture(session, id string) (mimeType string, data []byte, refusal string) {
+	p.t.Helper()
+	for {
+		request := uuid.NewString()
+		var answer struct {
+			homegateway.HomeGatewayChatPictureChunk
+			Message string `json:"message"`
+		}
+		if err := json.Unmarshal(p.request(homegateway.HomeGatewayChatPicture{Cmd: "chat_picture", RequestID: request, SessionID: session, PictureID: id, Offset: len(data)}, request), &answer); err != nil {
+			p.t.Fatal(err)
+		}
+		if answer.Event != "chat_picture_chunk" {
+			return "", nil, answer.Message
+		}
+		chunk, err := base64.StdEncoding.DecodeString(answer.DataBase64)
+		if err != nil || len(chunk) == 0 {
+			p.t.Fatalf("the home sent %d bytes of the picture at %d (%v), want more of its %d", len(chunk), len(data), err, answer.Size)
+		}
+		if data = append(data, chunk...); len(data) == answer.Size {
+			return answer.MimeType, data, ""
+		}
+	}
+}
+
+func TestAPhoneShowsAChatsPicturesAndSendsTheOnesItsStopGaveBackOnceWhenTheirReplyIsLost(t *testing.T) {
+	for _, fake := range chatFakes() {
+		t.Run(fake.name, func(t *testing.T) {
+			w := newWorld(t, fake.harness)
+			app := w.TrustedApp()
+			setSetting(t, app, "phone_access_enabled", "true")
+			session := fake.idle(t, w, app)
+			other := fake.idle(t, w, app)
+			phone, _ := welcomedPhone(t, w, app.SelectedProfile())
+			screen := watchChatOver(t, phone, session, "phone-1", nil)
+			paste := func(session string, seed uint64) (string, []byte) {
+				t.Helper()
+				picture := testworld.NoisePNG(t, seed, 200, 150)
+				id, err := pasteIntoChat(app, session, picture)
+				if err != nil {
+					t.Fatalf("paste into the chat: %v", err)
+				}
+				return id, picture
+			}
+			send := func(request, text, picture string) {
+				t.Helper()
+				requireTalked(t, "a picture from the desktop", talkToChat(app, request, protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: request, SessionID: protocol.SessionID(session), Text: text, Pictures: []string{picture}, AfterTurn: protocol.Ptr(true)}))
+			}
+			encoded := base64.StdEncoding.EncodeToString
+
+			held, _ := fake.held(t)
+			shown, shownBytes := paste(session, 1)
+			send("words-1", held, shown)
+			fake.received(t, w)
+			if mimeType, data, refusal := phone.picture(session, shown); mimeType != "image/png" || !bytes.Equal(data, shownBytes) {
+				t.Fatalf("the phone read %d bytes of %q (%s), want the desktop's picture of %d", len(data), mimeType, refusal, len(shownBytes))
+			}
+
+			running := screen.awaitState(func(s protocol.ChatState) bool { return s.StopTarget != nil })
+			second, secondBytes := paste(session, 2)
+			third, thirdBytes := paste(session, 3)
+			send("words-2", "match this", second)
+			send("words-3", "", third)
+			requirePhoneTalked(t, "stop", phone.stopChat(session, "stop-1", running.StopTarget))
+			fake.stopped(t, w, session)
+			screen.awaitState(statusIs(protocol.ChatStatusIdle))
+
+			again := homegateway.SubmitPrompt{Cmd: "submit_prompt", RequestID: "again-1", SessionID: session, Pictures: []string{second, third}}
+			before := fake.taken(w, session)
+			phone.send(again)
+			if words, images := fake.received(t, w); words != "" || !slices.Equal(images, []string{encoded(secondBytes), encoded(thirdBytes)}) {
+				t.Fatalf("the agent took %q with %d images, want the two returned pictures alone and in order", words, len(images))
+			}
+			phone.leave()
+			phone = phone.back()
+			requireSubmitted(t, "the pictures whose reply was lost, sent again", phone.submit(again))
+			if got := fake.taken(w, session) - before; got != 1 {
+				t.Fatalf("pictures sent twice under one request reached the chat %d times, want once", got)
+			}
+
+			theirs, _ := paste(other, 4)
+			if r := phone.submit(homegateway.SubmitPrompt{Cmd: "submit_prompt", RequestID: "theirs", SessionID: session, Text: "look", Pictures: []string{theirs}}); r.Delivered {
+				t.Error("the phone sent another chat's picture")
+			}
+			if r := phone.submitToChat(session, "nothing", " "); r.Delivered {
+				t.Error("a message with no words and no picture was taken")
+			}
+			if _, data, refusal := phone.picture(session, theirs); data != nil || refusal == "" {
+				t.Errorf("the phone read %d bytes of another chat's picture, want a refusal", len(data))
+			}
+			elsewhere, _ := welcomedPhone(t, w, createProfile(app, "Elsewhere").ID)
+			if _, data, refusal := elsewhere.picture(session, shown); data != nil || refusal == "" {
+				t.Errorf("a phone of another profile read %d bytes of the picture, want a refusal", len(data))
+			}
+			if r := elsewhere.submit(homegateway.SubmitPrompt{Cmd: "submit_prompt", RequestID: "elsewhere", SessionID: session, Pictures: []string{shown}}); r.Delivered {
+				t.Error("a phone of another profile sent the chat's picture")
+			}
+		})
+	}
+}
+
+func TestAPhoneGetsASmallerCopyOfALargePictureWhichLeavesWithItsChat(t *testing.T) {
+	flat := func(width, height int) []byte {
+		var encoded bytes.Buffer
+		if err := png.Encode(&encoded, image.NewPaletted(image.Rect(0, 0, width, height), palette.Plan9)); err != nil {
+			t.Fatal(err)
+		}
+		return encoded.Bytes()
+	}
+	fake := acpChatFake(fakeagent.Codex)
+	w := newWorld(t, fake.harness)
+	app := w.TrustedApp()
+	setSetting(t, app, "phone_access_enabled", "true")
+	session := fake.idle(t, w, app)
+	phone, _ := welcomedPhone(t, w, app.SelectedProfile())
+	other, _ := welcomedPhone(t, w, app.SelectedProfile())
+	var pasted []string
+	for _, large := range []struct {
+		name    string
+		picture []byte
+		width   int
+		height  int
+	}{
+		{"many bytes", testworld.NoisePNG(t, 1, 1200, 600), 1200, 600},
+		{"few bytes and many pixels", flat(6000, 3000), 6000, 3000},
+	} {
+		id, err := pasteIntoChat(app, session, large.picture)
+		if err != nil {
+			t.Fatalf("paste %s into the chat: %v", large.name, err)
+		}
+		pasted = append(pasted, id)
+		first := homegateway.HomeGatewayChatPicture{Cmd: "chat_picture", RequestID: "first", SessionID: session, PictureID: id}
+		phone.send(first)
+		other.send(first)
+		mimeType, data, refusal := phone.picture(session, id)
+		shown, format, err := image.DecodeConfig(bytes.NewReader(data))
+		if err != nil || mimeType != "image/"+format {
+			t.Fatalf("%s: the phone read %d bytes of %q (%s) that decode as %q: %v", large.name, len(data), mimeType, refusal, format, err)
+		}
+		fewerBytes, fewerPixels := len(data) < len(large.picture), shown.Width < large.width
+		if !fewerBytes && !fewerPixels || shown.Width/2 != shown.Height {
+			t.Errorf("%s: the phone read %d bytes at %d by %d, want a smaller picture of the same shape than %d bytes at %d by %d", large.name, len(data), shown.Width, shown.Height, len(large.picture), large.width, large.height)
+		}
+		if _, theirs, refusal := other.picture(session, id); !bytes.Equal(theirs, data) {
+			t.Errorf("%s: two phones that asked at once read %d and %d bytes (%s), want the same copy", large.name, len(data), len(theirs), refusal)
+		}
+	}
+
+	kept := func() []string {
+		t.Helper()
+		var files []string
+		for _, id := range pasted {
+			found, err := filepath.Glob(filepath.Join(w.Dir, "attachments", "*", id+"*"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			files = append(files, found...)
+		}
+		return files
+	}
+	if files := kept(); len(files) != 2*len(pasted) {
+		t.Fatalf("the open chat keeps %v, want each of its %d pictures with its copy", files, len(pasted))
+	}
+	cleaned := w.PassesOf(pausepoint.ChatAgentEndHandled)
+	closeSession(t, w.Client(), session, "done")
+	awaitClosed(app, session)
+	<-cleaned
+	if left := kept(); len(left) != 0 {
+		t.Fatalf("the closed chat left %v", left)
 	}
 }

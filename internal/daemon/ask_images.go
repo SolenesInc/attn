@@ -139,7 +139,12 @@ func (d *Daemon) askImage(askID, imagePath, profileID string) (string, []byte, e
 	if _, err := d.askShownTo(askID, profileID); err != nil {
 		return "", nil, err
 	}
-	return askImageCopy(askID, imagePath)
+	mimeType, file, err := askImageCopy(askID, imagePath)
+	if err != nil {
+		return "", nil, err
+	}
+	data, err := os.ReadFile(file)
+	return mimeType, data, err
 }
 
 func (d *Daemon) askShownTo(askID, profileID string) (store.Ask, error) {
@@ -160,16 +165,18 @@ func (d *Daemon) askShownTo(askID, profileID string) (store.Ask, error) {
 	return stored, nil
 }
 
-func askImageCopy(askID, imagePath string) (string, []byte, error) {
+func askImageCopy(askID, imagePath string) (mimeType, file string, err error) {
 	mimeType, ok := ask.ImageType(imagePath)
 	if !ok {
-		return "", nil, fmt.Errorf("%s is not a supported image type", imagePath)
+		return "", "", fmt.Errorf("%s is not a supported image type", imagePath)
 	}
-	data, err := os.ReadFile(askImageFile(askID, imagePath))
-	if errors.Is(err, os.ErrNotExist) {
-		return "", nil, fmt.Errorf("ask %s holds no copy of %s", askID, imagePath)
+	file = askImageFile(askID, imagePath)
+	if _, err := os.Stat(file); errors.Is(err, os.ErrNotExist) {
+		return "", "", fmt.Errorf("ask %s holds no copy of %s", askID, imagePath)
+	} else if err != nil {
+		return "", "", err
 	}
-	return mimeType, data, err
+	return mimeType, file, nil
 }
 
 func (d *Daemon) copyImagesOfAsksOpenedBeforeImagesTravelled() {

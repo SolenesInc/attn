@@ -118,15 +118,23 @@ export const SeedMention = Schema.Struct({ text: Schema.String, seed_id: Schema.
 export const Composer = Schema.Struct({ text: Schema.String, sending: Schema.Boolean, note: Schema.String })
 export type Composer = typeof Composer.Type
 
+export const ChatPicture = Schema.Struct({
+  id: Schema.String,
+  width: Schema.Finite,
+  height: Schema.Finite,
+})
+export type ChatPicture = typeof ChatPicture.Type
+
 export const ChatDraft = Schema.Struct({
   text: Schema.String,
+  pictures: Schema.Array(ChatPicture),
   note: Schema.String,
   returned: Schema.Finite,
-  picturesLeft: Schema.Finite,
   sending: Schema.NullOr(
     Schema.Struct({
       requestId: Schema.String,
       text: Schema.String,
+      pictures: Schema.Array(ChatPicture),
       afterTurn: Schema.Boolean,
       unconfirmed: Schema.Boolean,
     }),
@@ -286,6 +294,7 @@ const ownerCases = {
   FailedPrompt: { key: Schema.String, message: Schema.String },
   ChangedChatDraft: { ...Sessioned, value: Schema.String },
   SelectedInChatDraft: { ...Sessioned, start: Schema.Finite, end: Schema.Finite },
+  RemovedDraftPicture: { ...Sessioned, id: Schema.String },
   SubmittedChatDraft: { ...Sessioned, requestId: Schema.String, afterTurn: Schema.Boolean },
   DeliveredWords: { ...Sessioned, requestId: Schema.String },
   RefusedWords: { ...Sessioned, requestId: Schema.String, message: Schema.String },
@@ -297,8 +306,9 @@ const ownerCases = {
     returned: Schema.Array(
       Schema.Struct({
         requestId: Schema.String,
+        messages: Schema.Finite,
         texts: Schema.Array(Schema.String),
-        pictures: Schema.Finite,
+        pictures: Schema.Array(ChatPicture),
       }),
     ),
   },
@@ -414,6 +424,11 @@ const screenCases = {
   PressedReadFold: { rowId: Schema.String },
   MeasuredLongMessage: { rowId: Schema.String },
   PressedCopyMessage: { rowId: Schema.String, text: Schema.String },
+  DrewPicture: { id: Schema.String },
+  PressedPicture: { ids: Schema.Array(Schema.String), id: Schema.String },
+  PressedRetryPictures: { ids: Schema.Array(Schema.String) },
+  SucceededLoadPicture: { id: Schema.String, url: Schema.String },
+  FailedLoadPicture: { id: Schema.String, message: Schema.String, retry: Schema.Boolean },
   CompletedCopyMark: {},
   CompletedCopyToast: {},
   PressedStopChat: {},

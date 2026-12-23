@@ -8,6 +8,7 @@ import { Approvals } from './ApprovalsScreen'
 import { Artifact, LoadArtifact, SendArtifactComments } from './ArtifactScreen'
 import { AskCommand } from './AskCommandScreen'
 import { AnswerCall, ContinueChat, ReadRules, RevokeRule, StopChat, TellChat } from './chat/ChatScreen'
+import { LoadPicture } from './chat/Pictures'
 import { Ask, CopyText, GetAskSeedMentions } from './AskScreen'
 import { Garden, GetSeed, MoveSeed, Seed, ToggleSeedTodo } from './GardenScreen'
 import { AppMessage, isOwnerMessage } from './model'
@@ -228,6 +229,7 @@ export const appLayers = Layer.mergeAll(
   DismissAsk.layer,
   GetAskSeedMentions.layer,
   LoadImage.layer,
+  LoadPicture.layer,
   LoadArtifact.layer,
   SendArtifactComments.layer,
   CopyText.layer,

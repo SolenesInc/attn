@@ -41,6 +41,7 @@ import type {
   TerminalRequest,
   TerminalSink,
 } from 'attn-phone-core/link'
+import type { ImageSource } from 'attn-phone-core/images'
 import type { Fed, ModuleSave } from 'attn-phone-core/moduleData'
 import type { Pairing } from 'attn-phone-core/pairing'
 import type { CrewMemberBetweenSessions, QueueSession } from 'attn-phone-core/queue'
@@ -418,8 +419,7 @@ export type Call =
   | ({
       readonly kind: 'fetchImage'
       readonly pairingId: string
-      readonly askId: string
-      readonly src: string
+      readonly source: ImageSource
     } & Pending<string>)
   | ({ readonly kind: 'copy'; readonly text: string } & Pending<void>)
   | ({
@@ -562,12 +562,11 @@ const makeWorld = (options: Options) =>
         Effect.sync(() => {
           reconciled.push({ homeId, profileId, activeIds })
         }),
-      fetchImage: (pairingId, askId, src) =>
+      fetchImage: (pairingId, source) =>
         pending<string, PhoneError | ImageRefusedError>((answer) => ({
           kind: 'fetchImage',
           pairingId,
-          askId,
-          src,
+          source,
           ...answer,
         })),
       copy: (text) => pending((answer) => ({ kind: 'copy', text, ...answer })),
@@ -912,6 +911,19 @@ const makeWorld = (options: Options) =>
     }
   })
 
+export const htmlIn = (w: World, locator: Locator.Locator) =>
+  Effect.map(w.prop(Locator.inside(locator, Locator.tag('html-webview')), 'html'), String)
+
+export const galleryIn = (w: World) =>
+  Effect.map(htmlIn(w, testId('zoom')), (html): unknown =>
+    JSON.parse(/<script type="application\/json" id="gallery">(.*?)<\/script>/s.exec(html)?.[1] ?? 'null'),
+  )
+
+export const loadsAskImage =
+  (src: string, askId?: string) =>
+  ({ source }: Extract<Call, { kind: 'fetchImage' }>): boolean =>
+    source.cmd === 'ask_image' && source.src === src && (askId === undefined || source.ask_id === askId)
+
 const describeCall = (call: Call) => {
   switch (call.kind) {
     case 'request':
@@ -924,7 +936,7 @@ const describeCall = (call: Call) => {
     case 'registerPush':
       return { kind: call.kind, home: call.home, token: call.token }
     case 'fetchImage':
-      return { kind: call.kind, pairingId: call.pairingId, askId: call.askId, src: call.src }
+      return { kind: call.kind, pairingId: call.pairingId, source: call.source }
     case 'copy':
       return { kind: call.kind, text: call.text }
     case 'chat':

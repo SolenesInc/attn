@@ -1,6 +1,6 @@
 // To parse this data:
 //
-//   import { Convert, HomeGatewayApprovalRule, HomeGatewayApprovalRuleRevoke, HomeGatewayApprovalRuleScope, HomeGatewayApprovalRules, HomeGatewayArtifactBox, HomeGatewayArtifactChanged, HomeGatewayArtifactChunk, HomeGatewayArtifactClose, HomeGatewayArtifactComment, HomeGatewayArtifactCommentCommand, HomeGatewayArtifactCommentResult, HomeGatewayArtifactError, HomeGatewayArtifactGet, HomeGatewayArtifactOpen, HomeGatewayArtifactWindow, HomeGatewayAsk, HomeGatewayAskAnswer, HomeGatewayAskAnswerArtifact, HomeGatewayAskAnswerCommand, HomeGatewayAskAnswerResult, HomeGatewayAskChoice, HomeGatewayAskCommandBlock, HomeGatewayAskCommandOpen, HomeGatewayAskCommandOpenResult, HomeGatewayAskCommandRun, HomeGatewayAskCommandRunState, HomeGatewayAskDefault, HomeGatewayAskDismissCommand, HomeGatewayAskDismissResult, HomeGatewayAskEvent, HomeGatewayAskFile, HomeGatewayAskImage, HomeGatewayAskImageChunk, HomeGatewayAskImageError, HomeGatewayAskNumberSpec, HomeGatewayAskPart, HomeGatewayAskPlace, HomeGatewayAskQuestion, HomeGatewayAskQuestionKind, HomeGatewayAskReply, HomeGatewayAskSeedMentions, HomeGatewayAskSeedMentionsResult, HomeGatewayAskThread, HomeGatewayAskWhen, HomeGatewayAskWhenOp, HomeGatewayAsks, HomeGatewayAttnData, HomeGatewayChatApprovalChoice, HomeGatewayChatApprove, HomeGatewayChatApproveResult, HomeGatewayChatContinue, HomeGatewayChatResult, HomeGatewayChatRows, HomeGatewayChatRowsResult, HomeGatewayChatStop, HomeGatewayChatStopTarget, HomeGatewayChatWatch, HomeGatewayCheckState, HomeGatewayCheckTally, HomeGatewayCourierACK, HomeGatewayCourierClose, HomeGatewayCourierEnded, HomeGatewayCrewMemberBetweenSessions, HomeGatewayCrewStart, HomeGatewayCrewStartResult, HomeGatewayDataChange, HomeGatewayDelegationRole, HomeGatewayGarden, HomeGatewayGardenSeeds, HomeGatewayHello, HomeGatewayLaunch, HomeGatewayModule, HomeGatewayModuleDataIn, HomeGatewayModuleLocalData, HomeGatewayModuleScreen, HomeGatewayModuleSources, HomeGatewayPairingRevoke, HomeGatewayPairingRevokeResult, HomeGatewayPing, HomeGatewayPlotProgress, HomeGatewayPong, HomeGatewayProfile, HomeGatewayPushBell, HomeGatewayPushBellClear, HomeGatewayPushBellClearResult, HomeGatewayPushBellScope, HomeGatewayPushBellSet, HomeGatewayPushBellSetResult, HomeGatewayPushKey, HomeGatewayPushLevel, HomeGatewayPushNotify, HomeGatewayPushPrefs, HomeGatewayPushPrefsEvent, HomeGatewayPushPrefsSet, HomeGatewayPushPrefsSetResult, HomeGatewayPushRules, HomeGatewayRefused, HomeGatewaySeed, HomeGatewaySeedBlockToggle, HomeGatewaySeedBodyChunk, HomeGatewaySeedBodyFormat, HomeGatewaySeedBodyGet, HomeGatewaySeedBodyMismatch, HomeGatewaySeedChanged, HomeGatewaySeedCheck, HomeGatewaySeedDetail, HomeGatewaySeedError, HomeGatewaySeedGet, HomeGatewaySeedLogEntry, HomeGatewaySeedMention, HomeGatewaySeedMove, HomeGatewaySeedNoteCommand, HomeGatewaySeedResult, HomeGatewaySeedStatus, HomeGatewaySeedVerb, HomeGatewaySeedWait, HomeGatewaySeedWaitAction, HomeGatewaySeedWaitEndCommand, HomeGatewaySession, HomeGatewaySessionKind, HomeGatewaySessionState, HomeGatewaySessions, HomeGatewayUnserved, HomeGatewayWaitCondition, HomeGatewayWaitConditionKind, HomeGatewayWaitEnd, HomeGatewayWaitEndCause, HomeGatewayWaitWakes, HomeGatewayWakeCheck, HomeGatewayWakeCheckState, HomeGatewayWelcome, SubmitPrompt, SubmitResult, TerminalAttach, TerminalCredit, TerminalDetach, TerminalEnded, TerminalError, TerminalFocus, TerminalInput, TerminalResize, TerminalResized, TerminalScreen } from "./generated";
+//   import { Convert, HomeGatewayApprovalRule, HomeGatewayApprovalRuleRevoke, HomeGatewayApprovalRuleScope, HomeGatewayApprovalRules, HomeGatewayArtifactBox, HomeGatewayArtifactChanged, HomeGatewayArtifactChunk, HomeGatewayArtifactClose, HomeGatewayArtifactComment, HomeGatewayArtifactCommentCommand, HomeGatewayArtifactCommentResult, HomeGatewayArtifactError, HomeGatewayArtifactGet, HomeGatewayArtifactOpen, HomeGatewayArtifactWindow, HomeGatewayAsk, HomeGatewayAskAnswer, HomeGatewayAskAnswerArtifact, HomeGatewayAskAnswerCommand, HomeGatewayAskAnswerResult, HomeGatewayAskChoice, HomeGatewayAskCommandBlock, HomeGatewayAskCommandOpen, HomeGatewayAskCommandOpenResult, HomeGatewayAskCommandRun, HomeGatewayAskCommandRunState, HomeGatewayAskDefault, HomeGatewayAskDismissCommand, HomeGatewayAskDismissResult, HomeGatewayAskEvent, HomeGatewayAskFile, HomeGatewayAskImage, HomeGatewayAskImageChunk, HomeGatewayAskImageError, HomeGatewayAskNumberSpec, HomeGatewayAskPart, HomeGatewayAskPlace, HomeGatewayAskQuestion, HomeGatewayAskQuestionKind, HomeGatewayAskReply, HomeGatewayAskSeedMentions, HomeGatewayAskSeedMentionsResult, HomeGatewayAskThread, HomeGatewayAskWhen, HomeGatewayAskWhenOp, HomeGatewayAsks, HomeGatewayAttnData, HomeGatewayChatApprovalChoice, HomeGatewayChatApprove, HomeGatewayChatApproveResult, HomeGatewayChatContinue, HomeGatewayChatPicture, HomeGatewayChatPictureChunk, HomeGatewayChatPictureError, HomeGatewayChatResult, HomeGatewayChatRows, HomeGatewayChatRowsResult, HomeGatewayChatStop, HomeGatewayChatStopTarget, HomeGatewayChatWatch, HomeGatewayCheckState, HomeGatewayCheckTally, HomeGatewayCourierACK, HomeGatewayCourierClose, HomeGatewayCourierEnded, HomeGatewayCrewMemberBetweenSessions, HomeGatewayCrewStart, HomeGatewayCrewStartResult, HomeGatewayDataChange, HomeGatewayDelegationRole, HomeGatewayGarden, HomeGatewayGardenSeeds, HomeGatewayHello, HomeGatewayLaunch, HomeGatewayModule, HomeGatewayModuleDataIn, HomeGatewayModuleLocalData, HomeGatewayModuleScreen, HomeGatewayModuleSources, HomeGatewayPairingRevoke, HomeGatewayPairingRevokeResult, HomeGatewayPing, HomeGatewayPlotProgress, HomeGatewayPong, HomeGatewayProfile, HomeGatewayPushBell, HomeGatewayPushBellClear, HomeGatewayPushBellClearResult, HomeGatewayPushBellScope, HomeGatewayPushBellSet, HomeGatewayPushBellSetResult, HomeGatewayPushKey, HomeGatewayPushLevel, HomeGatewayPushNotify, HomeGatewayPushPrefs, HomeGatewayPushPrefsEvent, HomeGatewayPushPrefsSet, HomeGatewayPushPrefsSetResult, HomeGatewayPushRules, HomeGatewayRefused, HomeGatewaySeed, HomeGatewaySeedBlockToggle, HomeGatewaySeedBodyChunk, HomeGatewaySeedBodyFormat, HomeGatewaySeedBodyGet, HomeGatewaySeedBodyMismatch, HomeGatewaySeedChanged, HomeGatewaySeedCheck, HomeGatewaySeedDetail, HomeGatewaySeedError, HomeGatewaySeedGet, HomeGatewaySeedLogEntry, HomeGatewaySeedMention, HomeGatewaySeedMove, HomeGatewaySeedNoteCommand, HomeGatewaySeedResult, HomeGatewaySeedStatus, HomeGatewaySeedVerb, HomeGatewaySeedWait, HomeGatewaySeedWaitAction, HomeGatewaySeedWaitEndCommand, HomeGatewaySession, HomeGatewaySessionKind, HomeGatewaySessionState, HomeGatewaySessions, HomeGatewayUnserved, HomeGatewayWaitCondition, HomeGatewayWaitConditionKind, HomeGatewayWaitEnd, HomeGatewayWaitEndCause, HomeGatewayWaitWakes, HomeGatewayWakeCheck, HomeGatewayWakeCheckState, HomeGatewayWelcome, SubmitPrompt, SubmitResult, TerminalAttach, TerminalCredit, TerminalDetach, TerminalEnded, TerminalError, TerminalFocus, TerminalInput, TerminalResize, TerminalResized, TerminalScreen } from "./generated";
 //
 //   const homeGatewayApprovalRule = Convert.toHomeGatewayApprovalRule(json);
 //   const homeGatewayApprovalRuleRevoke = Convert.toHomeGatewayApprovalRuleRevoke(json);
@@ -53,6 +53,9 @@
 //   const homeGatewayChatApprove = Convert.toHomeGatewayChatApprove(json);
 //   const homeGatewayChatApproveResult = Convert.toHomeGatewayChatApproveResult(json);
 //   const homeGatewayChatContinue = Convert.toHomeGatewayChatContinue(json);
+//   const homeGatewayChatPicture = Convert.toHomeGatewayChatPicture(json);
+//   const homeGatewayChatPictureChunk = Convert.toHomeGatewayChatPictureChunk(json);
+//   const homeGatewayChatPictureError = Convert.toHomeGatewayChatPictureError(json);
 //   const homeGatewayChatResult = Convert.toHomeGatewayChatResult(json);
 //   const homeGatewayChatRows = Convert.toHomeGatewayChatRows(json);
 //   const homeGatewayChatRowsResult = Convert.toHomeGatewayChatRowsResult(json);
@@ -858,6 +861,44 @@ export interface HomeGatewayChatContinue {
 
 export enum HomeGatewayChatContinueCmd {
     ChatContinue = "chat_continue",
+}
+
+export interface HomeGatewayChatPicture {
+    cmd:        HomeGatewayChatPictureCmd;
+    offset:     number;
+    picture_id: string;
+    request_id: string;
+    session_id: string;
+    [property: string]: any;
+}
+
+export enum HomeGatewayChatPictureCmd {
+    ChatPicture = "chat_picture",
+}
+
+export interface HomeGatewayChatPictureChunk {
+    data_base64: string;
+    event:       HomeGatewayChatPictureChunkEvent;
+    mime_type:   string;
+    offset:      number;
+    request_id:  string;
+    size:        number;
+    [property: string]: any;
+}
+
+export enum HomeGatewayChatPictureChunkEvent {
+    ChatPictureChunk = "chat_picture_chunk",
+}
+
+export interface HomeGatewayChatPictureError {
+    event:      HomeGatewayChatPictureErrorEvent;
+    message:    string;
+    request_id: string;
+    [property: string]: any;
+}
+
+export enum HomeGatewayChatPictureErrorEvent {
+    ChatPictureError = "chat_picture_error",
 }
 
 export interface HomeGatewayChatResult {
@@ -1870,6 +1911,7 @@ export interface PushKey {
 export interface SubmitPrompt {
     after_turn?: boolean;
     cmd:         SubmitPromptCmd;
+    pictures?:   string[];
     request_id:  string;
     session_id:  string;
     text:        string;
@@ -2415,6 +2457,30 @@ export class Convert {
 
     public static homeGatewayChatContinueToJson(value: HomeGatewayChatContinue): string {
         return JSON.stringify(uncast(value, r("HomeGatewayChatContinue")), null, 2);
+    }
+
+    public static toHomeGatewayChatPicture(json: string): HomeGatewayChatPicture {
+        return cast(JSON.parse(json), r("HomeGatewayChatPicture"));
+    }
+
+    public static homeGatewayChatPictureToJson(value: HomeGatewayChatPicture): string {
+        return JSON.stringify(uncast(value, r("HomeGatewayChatPicture")), null, 2);
+    }
+
+    public static toHomeGatewayChatPictureChunk(json: string): HomeGatewayChatPictureChunk {
+        return cast(JSON.parse(json), r("HomeGatewayChatPictureChunk"));
+    }
+
+    public static homeGatewayChatPictureChunkToJson(value: HomeGatewayChatPictureChunk): string {
+        return JSON.stringify(uncast(value, r("HomeGatewayChatPictureChunk")), null, 2);
+    }
+
+    public static toHomeGatewayChatPictureError(json: string): HomeGatewayChatPictureError {
+        return cast(JSON.parse(json), r("HomeGatewayChatPictureError"));
+    }
+
+    public static homeGatewayChatPictureErrorToJson(value: HomeGatewayChatPictureError): string {
+        return JSON.stringify(uncast(value, r("HomeGatewayChatPictureError")), null, 2);
     }
 
     public static toHomeGatewayChatResult(json: string): HomeGatewayChatResult {
@@ -3742,6 +3808,26 @@ const typeMap: any = {
         { json: "request_id", js: "request_id", typ: "" },
         { json: "session_id", js: "session_id", typ: "" },
     ], "any"),
+    "HomeGatewayChatPicture": o([
+        { json: "cmd", js: "cmd", typ: r("HomeGatewayChatPictureCmd") },
+        { json: "offset", js: "offset", typ: 0 },
+        { json: "picture_id", js: "picture_id", typ: "" },
+        { json: "request_id", js: "request_id", typ: "" },
+        { json: "session_id", js: "session_id", typ: "" },
+    ], "any"),
+    "HomeGatewayChatPictureChunk": o([
+        { json: "data_base64", js: "data_base64", typ: "" },
+        { json: "event", js: "event", typ: r("HomeGatewayChatPictureChunkEvent") },
+        { json: "mime_type", js: "mime_type", typ: "" },
+        { json: "offset", js: "offset", typ: 0 },
+        { json: "request_id", js: "request_id", typ: "" },
+        { json: "size", js: "size", typ: 0 },
+    ], "any"),
+    "HomeGatewayChatPictureError": o([
+        { json: "event", js: "event", typ: r("HomeGatewayChatPictureErrorEvent") },
+        { json: "message", js: "message", typ: "" },
+        { json: "request_id", js: "request_id", typ: "" },
+    ], "any"),
     "HomeGatewayChatResult": o([
         { json: "error", js: "error", typ: u(undefined, "") },
         { json: "event", js: "event", typ: r("HomeGatewayChatResultEvent") },
@@ -4301,6 +4387,7 @@ const typeMap: any = {
     "SubmitPrompt": o([
         { json: "after_turn", js: "after_turn", typ: u(undefined, true) },
         { json: "cmd", js: "cmd", typ: r("SubmitPromptCmd") },
+        { json: "pictures", js: "pictures", typ: u(undefined, a("")) },
         { json: "request_id", js: "request_id", typ: "" },
         { json: "session_id", js: "session_id", typ: "" },
         { json: "text", js: "text", typ: "" },
@@ -4476,6 +4563,15 @@ const typeMap: any = {
     ],
     "HomeGatewayChatContinueCmd": [
         "chat_continue",
+    ],
+    "HomeGatewayChatPictureCmd": [
+        "chat_picture",
+    ],
+    "HomeGatewayChatPictureChunkEvent": [
+        "chat_picture_chunk",
+    ],
+    "HomeGatewayChatPictureErrorEvent": [
+        "chat_picture_error",
     ],
     "HomeGatewayChatResultEvent": [
         "chat_result",

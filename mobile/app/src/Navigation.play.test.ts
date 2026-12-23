@@ -3,7 +3,19 @@ import { assert, describe, it } from '@effect/vitest'
 import type { PhoneAsk } from 'attn-phone-core/asks/ask'
 import type { GardenSeed, SeedDetail } from 'attn-phone-core/garden/seed'
 import { Effect } from 'effect'
-import { minutesAgo, now, nth, personal, phone, role, session, testId, textbox, type World } from './world'
+import {
+  minutesAgo,
+  now,
+  nth,
+  personal,
+  phone,
+  role,
+  session,
+  testId,
+  textbox,
+  type World,
+  loadsAskImage,
+} from './world'
 
 const board = 'data:image/png;base64,Ym9hcmQ='
 
@@ -91,10 +103,7 @@ const mentioned = (w: World) =>
 const openLinkedAsk = (w: World) =>
   Effect.gen(function* () {
     yield* w.home(personal).asks([linked])
-    yield* w.answer(
-      w.take('fetchImage', (call) => call.src === 'shots/board.png'),
-      board,
-    )
+    yield* w.answer(w.take('fetchImage', loadsAskImage('shots/board.png')), board)
     yield* w.press(testId('ask-entry'))
     yield* mentioned(w)
   })

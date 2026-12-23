@@ -197,17 +197,17 @@ func (d *Daemon) homeGatewaySubmitPrompt(conn *homeGatewayConn, message homegate
 	switch {
 	case session == nil:
 		result.Message = protocol.Ptr(fmt.Sprintf("session %s is not a session of this pairing's profile", sessionID))
-	case strings.TrimSpace(message.Text) == "":
+	case strings.TrimSpace(message.Text) == "" && (len(message.Pictures) == 0 || session.Kind != protocol.SessionKindChat):
 		result.Message = protocol.Ptr("there is no text to send")
-	default:
-		delivery := sessionmonitor.ComposedInput(message.RequestID, message.Text)
-		if session.Kind == protocol.SessionKindChat {
-			delivery.AfterTurn = protocol.Deref(message.AfterTurn)
-			if strings.TrimSpace(message.Text) == "/compact" {
-				delivery = sessionmonitor.ChatCompactInput(message.RequestID)
-			}
+	case session.Kind == protocol.SessionKindChat:
+		err := d.sendToChat(context.Background(), conn.phone.ProfileID, protocol.ChatSendMessage{RequestID: message.RequestID, SessionID: sessionID, Text: message.Text, Pictures: message.Pictures, AfterTurn: message.AfterTurn})
+		if err != nil {
+			result.Message = protocol.Ptr(err.Error())
+		} else {
+			result.Delivered = true
 		}
-		attempt := d.placeDelivery(context.Background(), sessionID, delivery)
+	default:
+		attempt := d.placeDelivery(context.Background(), sessionID, sessionmonitor.ComposedInput(message.RequestID, message.Text))
 		if attempt.Stage == sessionmonitor.Placed {
 			result.Delivered = true
 		} else {

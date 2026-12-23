@@ -7,8 +7,10 @@ import type { ChatState } from 'attn-phone-core/chat/rows.generated'
 import { counted } from 'attn-phone-core/chat/words'
 import { Effect, Option } from 'effect'
 import { AppMessage, type ChatDraft, type OpenSession } from '../model'
+import { saysSomething } from '../Owner'
 import type { ChatPalette, H } from '../ui'
 import { Icon } from './Marks'
+import { DraftPictures, DraftPicturesTile, type PictureStates } from './Pictures'
 
 const Field = Native.ref('MessageField')
 
@@ -44,16 +46,6 @@ const ShowCaret = Command.make('attn/ShowCaret', { args: {} }, () =>
 )
 export const showCaret = ShowCaret.make().pipe(Command.asNoop)
 
-const returnedSaid = ({ returned, picturesLeft }: ChatDraft): string => {
-  const left = counted(picturesLeft, 'picture', 'pictures')
-  if (returned === 0) return `${left} did not come back`
-  const back = `${counted(returned, 'message', 'messages')} back in your draft`
-  return picturesLeft === 0 ? back : `${back}, without ${left}`
-}
-
-export const showsReturned = ({ returned, picturesLeft }: ChatDraft): boolean =>
-  returned > 0 || picturesLeft > 0
-
 const Returned = (h: H, palette: ChatPalette, draft: ChatDraft) =>
   h.view
     .key('returned')
@@ -69,8 +61,8 @@ const Returned = (h: H, palette: ChatPalette, draft: ChatDraft) =>
       h.text
         .prop('accessibilityLiveRegion', 'polite')
         .style({ flexShrink: 1, fontSize: 13, lineHeight: 17, color: palette.muted })
-        .children(returnedSaid(draft)),
-      draft.returned === 0
+        .children(`${counted(draft.returned, 'message', 'messages')} back in your draft`),
+      draft.text === ''
         ? null
         : Pressable(h, { onPress: AppMessage.PressedShowStart(), props: { pressedStyle: { opacity: 0.6 } } })
             .prop('accessibilityRole', 'button')
@@ -92,17 +84,17 @@ export const Composer = (
     readonly action: ComposerAction
     readonly live: boolean
     readonly stops: boolean
-    readonly takesAfterTurn: boolean
     readonly hidden: boolean
-    readonly fieldHeight: number
+    readonly fits: { readonly height: number; readonly tray: boolean }
+    readonly pictures: PictureStates
   },
 ) => {
   const { action } = options
   const enabled =
-    options.live && (action === 'Stop' ? options.stops : draft.sending === null && draft.text.trim() !== '')
+    options.live && (action === 'Stop' ? options.stops : draft.sending === null && saysSomething(draft))
   const submit = (afterTurn: boolean) => () =>
     AppMessage.SubmittedChatDraft({ ...open, requestId: crypto.randomUUID(), afterTurn })
-  const holds = action === 'Steer' && options.takesAfterTurn
+  const holds = action === 'Steer'
   const button = Pressable(h, {
     onPress: action === 'Stop' ? AppMessage.PressedStopChat() : submit(false),
     onLongPress: holds ? submit(true) : undefined,
@@ -136,6 +128,7 @@ export const Composer = (
               ),
         ),
     )
+  const attached = draft.pictures.length > 0
   const messageField = h.input
     .key('message')
     .ref(Field)
@@ -145,9 +138,8 @@ export const Composer = (
     .prop('accessibilityLabel', 'Message')
     .prop('placeholderTextColor', palette.muted)
     .style({
-      flex: 1,
       minHeight: 44,
-      maxHeight: options.fieldHeight,
+      maxHeight: options.fits.height,
       paddingVertical: 11,
       paddingHorizontal: 0,
       fontSize: 16,
@@ -164,7 +156,7 @@ export const Composer = (
       display: options.hidden ? 'none' : 'flex',
     })
     .children(
-      showsReturned(draft) ? Returned(h, palette, draft) : null,
+      draft.returned > 0 ? Returned(h, palette, draft) : null,
       h.view
         .key('field')
         .style({
@@ -180,11 +172,20 @@ export const Composer = (
           paddingRight: 2,
         })
         .children(
-          draft.putAhead === null
-            ? messageField
-            : messageField.on('selectionChange', ({ selection }) =>
-                AppMessage.SelectedInChatDraft({ ...open, start: selection.start, end: selection.end }),
-              ),
+          attached && !options.fits.tray ? DraftPicturesTile(h, palette, draft.pictures) : null,
+          h.view
+            .key('words')
+            .style({ flex: 1 })
+            .children(
+              attached && options.fits.tray
+                ? DraftPictures(h, palette, open, options.pictures, draft.pictures).key('pictures')
+                : null,
+              draft.putAhead === null
+                ? messageField
+                : messageField.on('selectionChange', ({ selection }) =>
+                    AppMessage.SelectedInChatDraft({ ...open, start: selection.start, end: selection.end }),
+                  ),
+            ),
           holds && enabled
             ? button
                 .prop('accessibilityActions', [{ name: 'longpress', label: 'Queue' }])
@@ -199,10 +200,11 @@ const shortWords = (text: string): string => {
   return line.length > 40 ? `${line.slice(0, 40).trimEnd()}…` : line
 }
 
-export const draftNote = ({ note, sending }: ChatDraft, homeName: string): string =>
-  sending?.unconfirmed
-    ? `“${shortWords(sending.text)}” is not confirmed yet. It is sent again once ${homeName} is back.`
-    : note
+export const draftNote = ({ note, sending }: ChatDraft, homeName: string): string => {
+  if (!sending?.unconfirmed) return note
+  const what = sending.text.trim() === '' ? 'Your message' : `“${shortWords(sending.text)}”`
+  return `${what} is not confirmed yet. It is sent again once ${homeName} is back.`
+}
 
 const stopSaid = (title: string, inbox: NonNullable<ChatState['inbox']>): string => {
   const returning = inbox.filter(({ author }) => author?.id !== 'attn').length

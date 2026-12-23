@@ -411,19 +411,27 @@ func (d *Daemon) attachmentDownload(profileID string, msg *protocol.AttachmentGe
 	return &protocol.AttachmentGetResult{DataBase64: base64.StdEncoding.EncodeToString(data), NextOffset: next, Eof: next == a.Attachment.Bytes}, nil
 }
 
+func (d *Daemon) chatPictureFile(profileID string, session protocol.SessionID, id string) (mediaType, path string, err error) {
+	a, err := d.profileStore(profileID).Attachment(id)
+	if err != nil && profiles.CodeOf(err) != profiles.CodeCrossProfile {
+		return "", "", err
+	}
+	if a == nil || a.State != store.AttachmentReady || a.Owner != (protocol.AttachmentOwner{Kind: protocol.AttachmentOwnerKindChat, ID: string(session)}) {
+		return "", "", fmt.Errorf("the picture %s is not in this chat", id)
+	}
+	_, path = d.attachmentPaths(*a)
+	return a.Attachment.MediaType, path, nil
+}
+
 func (d *Daemon) chatPictures(profileID string, session protocol.SessionID, ids []string) ([]protocol.SessionPlacePicture, error) {
 	d.home.attachmentMu.Lock()
 	defer d.home.attachmentMu.Unlock()
 	var pictures []protocol.SessionPlacePicture
 	for _, id := range ids {
-		a, err := d.profileStore(profileID).Attachment(id)
+		mediaType, path, err := d.chatPictureFile(profileID, session, id)
 		if err != nil {
 			return nil, err
 		}
-		if a == nil || a.State != store.AttachmentReady || a.Owner != (protocol.AttachmentOwner{Kind: protocol.AttachmentOwnerKindChat, ID: string(session)}) {
-			return nil, fmt.Errorf("the picture %s is not in this chat", id)
-		}
-		_, path := d.attachmentPaths(*a)
 		data, err := os.ReadFile(path)
 		if err != nil {
 			return nil, err
@@ -432,7 +440,7 @@ func (d *Daemon) chatPictures(profileID string, session protocol.SessionID, ids 
 		if err != nil {
 			return nil, fmt.Errorf("the picture %s is not a PNG: %w", id, err)
 		}
-		pictures = append(pictures, protocol.SessionPlacePicture{ID: id, MediaType: a.Attachment.MediaType, Width: size.Width, Height: size.Height, DataBase64: base64.StdEncoding.EncodeToString(data)})
+		pictures = append(pictures, protocol.SessionPlacePicture{ID: id, MediaType: mediaType, Width: size.Width, Height: size.Height, DataBase64: base64.StdEncoding.EncodeToString(data)})
 	}
 	return pictures, nil
 }
@@ -466,7 +474,7 @@ func (d *Daemon) attachmentDiscard(profileID string, msg *protocol.AttachmentDis
 
 func (d *Daemon) removeAttachmentFiles(a store.StoredAttachment) error {
 	stage, final := d.attachmentPaths(a)
-	for _, path := range []string{stage, final} {
+	for _, path := range []string{stage, final, final + phonePictureSuffix} {
 		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
 			return err
 		}

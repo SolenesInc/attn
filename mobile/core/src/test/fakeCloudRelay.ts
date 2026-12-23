@@ -238,7 +238,7 @@ export class FakeSocket implements Listener {
       })
       this.cloudRelay.sessions(this, [])
     }
-    if (message.cmd === 'ask_image') {
+    if (message.cmd === 'ask_image' || message.cmd === 'chat_picture') {
       const reply = () => this.answerImage(message)
       if (this.cloudRelay.holdImageReplies) this.cloudRelay.heldImageRequests.push(reply)
       else reply()
@@ -250,19 +250,26 @@ export class FakeSocket implements Listener {
     this.cloudRelay.onCommand?.(this, message)
   }
 
-  private answerImage(message: { request_id: string; ask_id: string; src: string; offset: number }) {
-    const image = this.cloudRelay.images.get(`${message.ask_id}\n${message.src}`)
+  private answerImage(
+    message: { request_id: string; offset: number } & (
+      | { cmd: 'ask_image'; ask_id: string; src: string }
+      | { cmd: 'chat_picture'; session_id: string; picture_id: string }
+    ),
+  ) {
+    const [owner, name] =
+      message.cmd === 'ask_image' ? [message.ask_id, message.src] : [message.session_id, message.picture_id]
+    const image = this.cloudRelay.images.get(`${owner}\n${name}`)
     if (!image) {
       this.toPhone({
-        event: 'ask_image_error',
+        event: `${message.cmd}_error`,
         request_id: message.request_id,
-        message: `no copy of ${message.src}`,
+        message: `no copy of ${name}`,
       })
       return
     }
     const chunk = image.bytes.subarray(message.offset, message.offset + imageChunkBytes)
     this.toPhone({
-      event: 'ask_image_chunk',
+      event: `${message.cmd}_chunk`,
       request_id: message.request_id,
       offset: message.offset,
       size: image.bytes.length,

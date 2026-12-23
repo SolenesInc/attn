@@ -15,7 +15,7 @@ import {
 import { answerOf, answersWithRules, patternWords } from 'attn-phone-core/chat/rules'
 import type { ChatState } from 'attn-phone-core/chat/rows.generated'
 import { counted, tokensShort } from 'attn-phone-core/chat/words'
-import { homeAfterTurnApi, homePushBellApi } from 'attn-phone-core/link'
+import { homePushBellApi } from 'attn-phone-core/link'
 import { activePushBell, type Home, type QueueSession } from 'attn-phone-core/queue'
 import { Effect, Schema, Stream } from 'effect'
 import { CopyText } from '../AskScreen'
@@ -25,16 +25,18 @@ import {
   FollowedChatView,
   HeldRule,
   PermissionChoice,
+  Zoom,
   isOwnerMessage,
   type OwnerModel,
 } from '../model'
-import { Owner, composerKey, emptyChatDraft, hideKeyboard, replyFailure } from '../Owner'
+import { Owner, composerKey, emptyChatDraft, hideKeyboard, replyFailure, saysSomething } from '../Owner'
+import { ZoomView, zoomAfter, zoomWidths } from '../Page'
 import { Phone, PhoneError, type HomeCommand } from '../Phone'
 import { launchText } from '../QueueScreen'
 import { navigationOf } from '../routes'
 import { Title, chatDark, chatLight, type ChatPalette, type H } from '../ui'
 import { days } from './Clocks'
-import { Composer, StopDialog, draftNote, showCaret, showStart, showsReturned } from './Composer'
+import { Composer, StopDialog, draftNote, showCaret, showStart } from './Composer'
 import { Icon, Spinner, StateMark, chatWhere, type ChatIcon } from './Marks'
 import {
   Permission,
@@ -42,13 +44,21 @@ import {
   PermissionReview,
   answers,
   askedCall,
-  fieldHeight,
+  fieldFits,
   isWriting,
   noPermission,
   permissionFollowing,
   showing,
   withMeasure,
 } from './Permission'
+import {
+  PictureState,
+  failedToLoad,
+  galleryOf,
+  loadPictures,
+  picturesAfter,
+  type PictureStates,
+} from './Pictures'
 import { ItemView, Retry, fullKey, leastHeight, type Revoke, type Shown } from './Rows'
 
 const ChatAsk = Schema.Union([
@@ -272,6 +282,9 @@ const ChatLocal = Schema.Struct({
   scrollTo: ScrollTo,
   copying: Schema.NullOr(Schema.String),
   copied: Schema.NullOr(Schema.String),
+  pictures: Schema.Record(Schema.String, PictureState),
+  zoom: Schema.NullOr(Zoom),
+  zoomWidth: Schema.NullOr(Schema.Finite),
   toast: Schema.NullOr(Schema.String),
   asked: Schema.ReadonlySet(Schema.String),
   held: Schema.Record(Schema.String, Schema.Array(HeldRule)),
@@ -793,6 +806,9 @@ export const ChatScreen = Native.component({
     scrollTo: { target: ScrollTarget.End(), id: 0 },
     copying: null,
     copied: null,
+    pictures: {},
+    zoom: null,
+    zoomWidth: null,
     toast: null,
     asked: new Set<string>(),
     held: {},
@@ -875,11 +891,14 @@ export const ChatScreen = Native.component({
         const returned = stops.length === 0 ? [] : returnedBy(view.rows, stops)
         const { permission, run } = faced(followed)
         const sought = soughtIn(view, opened, model.seeking)
+        const failed = cameLive ? failedToLoad(model.pictures, Object.keys(model.pictures)) : []
+        const loading = loadPictures(model.pictures, props, failed)
         const shown = $.evolve({
           view,
           permission,
           ...(stopOver ? { stop: null } : {}),
           inboxOpen: model.inboxOpen && (view.state?.inbox ?? []).length > 0,
+          ...(failed.length > 0 ? { pictures: loading.pictures } : {}),
           asked: unasked.length === 0 ? asked : new Set([...asked, ...unasked]),
           ...(follows ? toEnd(model) : {}),
           ...(toast === undefined ? {} : { toast }),
@@ -887,6 +906,7 @@ export const ChatScreen = Native.component({
         }).run(
           ...(model.seeking === null ? readFolds(view, opened) : sought.run),
           ...readRules(unasked),
+          ...loading.run,
           ...run,
           ...(toast === undefined ? [] : [WaitBeforeCopyToastEnds.make()]),
         )
@@ -1112,9 +1132,19 @@ export const ChatScreen = Native.component({
         return $.evolve({ inboxOpen: false })
       case 'SubmittedChatDraft':
         return $.evolve({ note: '', ...toEnd(model) }).send(Owner, message)
+      case 'PressedPicture': {
+        const gallery = galleryOf(model.pictures, message.ids, message.id)
+        return gallery ? $.evolve({ zoom: gallery }) : model
+      }
+      case 'PressedHideKeyboard':
+        return $.run(hideKeyboard)
       default: {
         const bell = bellAfter(model, message)
         if (bell) return $.evolve(bell)
+        const zoom = zoomAfter(message)
+        if (zoom) return $.evolve(zoom)
+        const loaded = picturesAfter(model.pictures, props, message)
+        if (loaded) return $.evolve({ pictures: loaded.pictures }).run(...loaded.run)
         const go = navigationOf(message)
         return go ? $.run(go) : isOwnerMessage(message) ? $.send(Owner, message) : model
       }
@@ -1129,6 +1159,7 @@ export const ChatScreen = Native.component({
     Dimensions.onChange(({ window: { width, fontScale } }) =>
       AppMessage.MeasuredWindow({ width, fontScale }),
     ),
+    zoomWidths,
     Subscription.make('days', days.pipe(Stream.map((now) => AppMessage.ReachedDay({ now })))),
   ],
   view: (h, local) => {
@@ -1155,6 +1186,7 @@ export const ChatScreen = Native.component({
       opened: local.opened,
       long: local.long,
       copied: local.copied,
+      pictures: local.pictures as PictureStates,
       held: local.held,
       revokes: local.revokes as Readonly<Record<string, Revoke>>,
     }
@@ -1199,12 +1231,16 @@ export const ChatScreen = Native.component({
                       .children(note)
                   : null,
                 Composer(h, palette, open, draft, {
-                  action: view === null ? 'Send' : composerAction(view, draft.text.trim() !== ''),
+                  action: view === null ? 'Send' : composerAction(view, saysSomething(draft)),
                   live: sends,
                   stops: local.stop?.status !== 'sent' && view?.state?.stopTarget !== undefined,
-                  takesAfterTurn: home.api >= homeAfterTurnApi,
                   hidden: isWriting(local.permission),
-                  fieldHeight: fieldHeight(local.permission, { continues, returned: showsReturned(draft) }),
+                  fits: fieldFits(local.permission, {
+                    continues,
+                    returned: draft.returned > 0,
+                    pictures: draft.pictures.length > 0,
+                  }),
+                  pictures: local.pictures as PictureStates,
                 }),
               ),
             local.toast === null ? null : Toast(h, palette, local.toast),
@@ -1213,6 +1249,7 @@ export const ChatScreen = Native.component({
               ? StopDialog(h, palette, session.crewMemberName ?? (session.title || session.id), queued)
               : null,
             PermissionReview(h, palette, local.permission, calls, sends),
+            ZoomView(h, owner, local.zoom, local.zoomWidth),
           ),
     })
   },

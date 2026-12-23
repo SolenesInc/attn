@@ -25,7 +25,8 @@ using TypeSpec.JsonSchema;
 // Since api 34, the phone sends a message larger than one frame as part frames
 // too, joined at most 8 MiB. Other commands may come between two parts, and
 // parts whose last one has not come when the connection ends are dropped.
-// Since api 35, submit_prompt says whether words wait for the running turn's end.
+// Since api 35, submit_prompt says whether words wait for the running turn's end
+// and carries pictures of the chat, which the phone reads with chat_picture.
 @jsonSchema
 namespace HomeGateway;
 
@@ -795,6 +796,34 @@ model HomeGatewayAskImageError {
   message: string;
 }
 
+// Since api 35: reads one chunk of a picture a person sent to a chat, by the id
+// in the chat's rows, from offset. The home answers with chat_picture_chunk, or
+// chat_picture_error for a picture that is not in this chat. Chunks follow
+// ask_image's rule: every chunk but the last holds the same number of bytes.
+model HomeGatewayChatPicture {
+  cmd: "chat_picture";
+  request_id: string;
+  session_id: string;
+  picture_id: string;
+  offset: int32;
+}
+
+// size is the whole picture's size in bytes; data_base64 holds the chunk.
+model HomeGatewayChatPictureChunk {
+  event: "chat_picture_chunk";
+  request_id: string;
+  offset: int32;
+  size: int32;
+  mime_type: string;
+  data_base64: string;
+}
+
+model HomeGatewayChatPictureError {
+  event: "chat_picture_error";
+  request_id: string;
+  message: string;
+}
+
 // Since api 18: reads one chunk of an artifact an ask links as
 // attn://artifact/<id>, from offset: of version, or of the latest version when
 // version is absent. The home answers with artifact_chunk, or artifact_error
@@ -1022,6 +1051,9 @@ model SubmitPrompt {
   // Since api 35: a working chat takes the text after its turn. Terminals
   // ignore it.
   after_turn?: boolean;
+  // Since api 35: the ids of pictures of this chat that go with the text, in
+  // order. The text may be empty beside them.
+  pictures?: string[];
 }
 
 model SubmitResult {

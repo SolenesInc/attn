@@ -54,7 +54,7 @@ func (d *Daemon) phoneArtifactChunk(conn *homeGatewayConn, command homegateway.H
 	if command.Offset < 0 || command.Offset > version.Bytes {
 		return homegateway.HomeGatewayArtifactChunk{}, fmt.Errorf("offset %d is outside version %d of artifact %s, which holds %d bytes", command.Offset, version.Version, artifact.Name, version.Bytes)
 	}
-	data, err := readArtifactChunk(artifactFile(artifact.ID, version.SHA256), command.Offset, min(homeGatewayImageChunkBytes, version.Bytes-command.Offset))
+	data, err := readFileChunk(artifactFile(artifact.ID, version.SHA256), command.Offset, min(homeGatewayImageChunkBytes, version.Bytes-command.Offset))
 	if errors.Is(err, fs.ErrNotExist) {
 		return homegateway.HomeGatewayArtifactChunk{}, fmt.Errorf("artifact %s was withdrawn", artifact.Name)
 	}
@@ -76,7 +76,7 @@ func (d *Daemon) phoneArtifactChunk(conn *homeGatewayConn, command homegateway.H
 	}, nil
 }
 
-func readArtifactChunk(path string, offset, length int) ([]byte, error) {
+func readFileChunk(path string, offset, length int) ([]byte, error) {
 	file, err := os.Open(path)
 	if err != nil {
 		return nil, err

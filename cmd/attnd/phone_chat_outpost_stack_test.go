@@ -1,11 +1,14 @@
 package main_test
 
 import (
+	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/victorarias/attn/internal/bridge"
 	"github.com/victorarias/attn/internal/courier"
 	"github.com/victorarias/attn/internal/fakeagent"
@@ -124,6 +127,22 @@ func (p *chatPhone) say(session, request, words string) {
 	if sent := p.do("words", request, homegateway.SubmitPrompt{Cmd: "submit_prompt", RequestID: request, SessionID: session, Text: words}); !sent.Delivered {
 		p.t.Fatalf("words from the phone to the outpost's chat: %s", protocol.Deref(sent.Message))
 	}
+}
+
+func (p *chatPhone) picture(session, id string) []byte {
+	p.t.Helper()
+	request := uuid.NewString()
+	p.socket.Send(homegateway.HomeGatewayChatPicture{Cmd: "chat_picture", RequestID: request, SessionID: session, PictureID: id})
+	var chunk homegateway.HomeGatewayChatPictureChunk
+	answer := p.take("the picture "+id, func(message []byte) bool {
+		chunk = homegateway.HomeGatewayChatPictureChunk{}
+		return json.Unmarshal(message, &chunk) == nil && chunk.RequestID == request
+	})
+	data, err := base64.StdEncoding.DecodeString(chunk.DataBase64)
+	if err != nil || chunk.Event != "chat_picture_chunk" || len(data) != chunk.Size {
+		p.t.Fatalf("the picture %s came as %.200s (%v), want it whole in one chunk", id, answer, err)
+	}
+	return data
 }
 
 func phoneStopTarget(screen *courierScreen) homegateway.HomeGatewayChatStopTarget {
@@ -247,6 +266,38 @@ func TestAPhoneReadsAndDrivesAChatOnAnOutpostAndALateStopSparesTheNextRun(t *tes
 	}
 	t.Log("(4) the phone stopped the run it saw and continued it")
 
+	screen.awaitState(func(s protocol.ChatState) bool { return s.Status == protocol.ChatStatusIdle })
+	pasted := testworld.NoisePNG(t, 1, 40, 30)
+	picture := uuid.NewString()
+	if _, err := pair.Home.TrustedApp().Attachment(protocol.AttachmentPutMessage{
+		Cmd: protocol.CmdAttachmentPut, Owner: protocol.AttachmentOwner{Kind: protocol.AttachmentOwnerKindChat, ID: session},
+		AttachmentID: picture, Name: "Screenshot.png", DataBase64: base64.StdEncoding.EncodeToString(pasted), Final: true,
+	}); err != nil {
+		t.Fatalf("paste into the outpost's chat: %v", err)
+	}
+	gated, _ = acpGate(t)
+	phone.say(session, "words-5", gated)
+	pair.Outpost.AwaitACPRead(acpPrompt)
+	screen.awaitRows(countTag("user", 5))
+	if r := testworld.Request(app, protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-6", SessionID: protocol.SessionID(session), Pictures: []string{picture}, AfterTurn: protocol.Ptr(true)},
+		protocol.EventChatResult, func(r protocol.ChatResultMessage) bool { return r.RequestID == "words-6" }); !r.Success {
+		t.Fatalf("a picture that waits for the run's end on the outpost: %s", protocol.Deref(r.Error))
+	}
+	phone.do("stop", "stop-2", homegateway.HomeGatewayChatStop{Cmd: "chat_stop", RequestID: "stop-2", SessionID: session, Target: phoneStopTarget(screen)})
+	pair.Outpost.AwaitACPRead(acpCancel)
+	screen.awaitState(func(s protocol.ChatState) bool { return s.Status == protocol.ChatStatusIdle })
+	if shown := phone.picture(session, picture); !bytes.Equal(shown, pasted) {
+		t.Fatalf("the phone read %d bytes of the outpost chat's picture, want the %d pasted at the home", len(shown), len(pasted))
+	}
+	if sent := phone.do("the returned picture", "words-7", homegateway.SubmitPrompt{Cmd: "submit_prompt", RequestID: "words-7", SessionID: session, Pictures: []string{picture}}); !sent.Delivered {
+		t.Fatalf("the returned picture from the phone to the outpost's chat: %s", protocol.Deref(sent.Message))
+	}
+	if got := pair.Outpost.AwaitACPRead(acpPrompt); !slices.Equal(got.Images, []string{base64.StdEncoding.EncodeToString(pasted)}) {
+		t.Fatalf("the outpost's agent took %q with %d images, want the picture that the stop returned", got.Text, len(got.Images))
+	}
+	screen.awaitRows(countTag("user", 6))
+	t.Log("(5) the phone's stop returned a picture that waited, and the phone showed it and sent it again")
+
 	pair.Disconnect()
 	lost := phone.courierEnded("phone-1")
 	mark = app.EventCount()
@@ -258,11 +309,11 @@ func TestAPhoneReadsAndDrivesAChatOnAnOutpostAndALateStopSparesTheNextRun(t *tes
 		t.Fatalf("losing the outpost ended the phone's courier with %+v, want it naming outpost %s", lost, returned.ID)
 	}
 	back := screen.resumeOver(phone, session)
-	phone.say(session, "words-5", "back again")
+	phone.say(session, "words-8", "back again")
 	if gap := back.next(); gap.N != screen.n+1 || gap.Fresh {
 		t.Fatalf("after the outpost returned the phone got n %d fresh %v, want only the gap from n %d", gap.N, gap.Fresh, screen.n+1)
 	}
 	back.ack()
-	back.awaitRows(countTag("user", 5))
-	t.Logf("(5) losing the outpost ended the phone's courier with %q, and the watch resumed from n %d once it returned", lost.Reason, screen.n)
+	back.awaitRows(countTag("user", 7))
+	t.Logf("(6) losing the outpost ended the phone's courier with %q, and the watch resumed from n %d once it returned", lost.Reason, screen.n)
 }

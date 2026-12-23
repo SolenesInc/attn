@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"sync"
 
@@ -127,6 +128,31 @@ func (d *Daemon) homeGatewayChatRows(conn *homeGatewayConn, command homegateway.
 		From: command.From, To: command.To, Limit: command.Limit, Work: command.Work, Waiting: command.Waiting,
 	}, failed)
 	return nil
+}
+
+func (d *Daemon) homeGatewayChatPicture(conn *homeGatewayConn, command homegateway.HomeGatewayChatPicture) error {
+	d.home.attachmentMu.Lock()
+	mediaType, file, err := d.chatPictureFile(conn.phone.ProfileID, protocol.SessionID(command.SessionID), command.PictureID)
+	if err == nil {
+		mediaType, file, err = phonePicture(mediaType, file)
+	}
+	d.home.attachmentMu.Unlock()
+	var chunk []byte
+	var size int
+	if err == nil {
+		chunk, size, err = homeGatewayImageChunk(file, "the picture "+command.PictureID, command.Offset)
+	}
+	if err != nil {
+		return homeGatewaySend(conn, homegateway.HomeGatewayChatPictureError{Event: "chat_picture_error", RequestID: command.RequestID, Message: err.Error()})
+	}
+	return homeGatewaySend(conn, homegateway.HomeGatewayChatPictureChunk{
+		Event:      "chat_picture_chunk",
+		RequestID:  command.RequestID,
+		Offset:     command.Offset,
+		Size:       size,
+		MimeType:   mediaType,
+		DataBase64: base64.StdEncoding.EncodeToString(chunk),
+	})
 }
 
 func (d *Daemon) homeGatewayChatStop(conn *homeGatewayConn, command homegateway.HomeGatewayChatStop) error {
