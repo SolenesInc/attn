@@ -1,0 +1,1 @@
+Two app tests failed on macOS only, where `/tmp` and `/var` are symbolic links. The app is unchanged: a clicked file still opens by the path it was named with, and a clicked folder is still resolved first, so a link to an app's bundle is never run. The tests now expect those paths.
