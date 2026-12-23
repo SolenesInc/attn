@@ -32,6 +32,7 @@ pub struct Download {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum DownloadState {
+    Confirming(String),
     Running { received: i64, total: Option<i64> },
     Saved(PathBuf),
     Failed(String),
@@ -43,8 +44,20 @@ impl Download {
         self.profile == other.profile && self.id == other.id
     }
 
+    fn confirming(&self) -> bool {
+        matches!(self.state, DownloadState::Confirming(_))
+    }
+
     fn running(&self) -> bool {
         matches!(self.state, DownloadState::Running { .. })
+    }
+
+    fn shelf_rank(&self) -> u8 {
+        match self.state {
+            DownloadState::Confirming(_) => 0,
+            DownloadState::Running { .. } => 1,
+            DownloadState::Saved(_) | DownloadState::Failed(_) | DownloadState::Cancelled => 2,
+        }
     }
 }
 
@@ -85,6 +98,24 @@ fn wake_peers(state: &State) {
         .wake_peers(state.window.tile.as_ref().map(|tile| tile.key()));
 }
 
+/// Notes on this window's clock since when each unconfirmed download stands. Every window has a
+/// clock of its own.
+pub(super) fn follow_confirming(state: &mut State, now: f64) {
+    let shared = state.shared.browser.lock().unwrap();
+    let confirming = (shared.downloads.iter())
+        .filter(|listed| listed.download.confirming())
+        .map(|listed| {
+            let download = &listed.download;
+            let since = (state.browser.confirming.iter())
+                .find(|(profile, id, _)| *profile == download.profile && *id == download.id)
+                .map_or(now, |(_, _, since)| *since);
+            (download.profile.clone(), download.id, since)
+        })
+        .collect();
+    drop(shared);
+    state.browser.confirming = confirming;
+}
+
 /// Tells how a download ended when its shelf is out of the person's sight, and clears the shelf
 /// of what the person has had time to see.
 pub(super) fn keep(state: &mut State, vis: &SurfaceVisibility, tx: &mut Tx) -> bool {
@@ -93,6 +124,7 @@ pub(super) fn keep(state: &mut State, vis: &SurfaceVisibility, tx: &mut Tx) -> b
     }
     let now = tx.clock();
     let mut said = None;
+    let mut discard = Vec::new();
     let mut changed = false;
     {
         let mut shared = state.shared.browser.lock().unwrap();
@@ -118,6 +150,14 @@ pub(super) fn keep(state: &mut State, vis: &SurfaceVisibility, tx: &mut Tx) -> b
             } else {
                 any_shown
             };
+            if download.confirming() {
+                if !has_tile {
+                    discard.push((download.profile.clone(), download.id));
+                    changed = true;
+                    return false;
+                }
+                return true;
+            }
             if download.running() {
                 if !has_tile && listed.told == Told::Nothing {
                     listed.told = Told::GoesOn;
@@ -144,13 +184,19 @@ pub(super) fn keep(state: &mut State, vis: &SurfaceVisibility, tx: &mut Tx) -> b
                 return true;
             }
             if listed.told != Told::Ended {
-                listed.told = Told::Ended;
-                said = Some(match &download.state {
+                match &download.state {
                     DownloadState::Failed(why) => {
-                        (format!("{} did not download: {why}", download.name), false)
+                        listed.told = Told::Ended;
+                        said = Some((format!("{} did not download: {why}", download.name), false));
                     }
-                    _ => (format!("Saved {} to Downloads.", download.name), true),
-                });
+                    DownloadState::Saved(_) => {
+                        listed.told = Told::Ended;
+                        said = Some((format!("Saved {} to Downloads.", download.name), true));
+                    }
+                    DownloadState::Confirming(_)
+                    | DownloadState::Running { .. }
+                    | DownloadState::Cancelled => return has_tile,
+                }
             }
             changed |= !has_tile;
             has_tile
@@ -159,6 +205,13 @@ pub(super) fn keep(state: &mut State, vis: &SurfaceVisibility, tx: &mut Tx) -> b
         if changed {
             shared.revision += 1;
         }
+    }
+    if !discard.is_empty() {
+        host::with_host(|host| {
+            for (profile, id) in discard {
+                host.confirm_download(&profile, id, false);
+            }
+        });
     }
     if changed {
         wake_peers(state);
@@ -185,7 +238,7 @@ pub(super) fn shelf(state: &State, page: &TileKey, t: &Tokens) -> Option<El> {
     if here.is_empty() {
         return None;
     }
-    here.sort_by_key(|download| !download.running());
+    here.sort_by_key(|download| download.shelf_rank());
     let key = format!("tile.{}.downloads.{}", page.tile, page.desktop);
     let more = here.len().saturating_sub(SHELF_ROWS);
     let rows = (here.into_iter().take(SHELF_ROWS)).map(|download| row(&key, download, t));
@@ -232,6 +285,26 @@ fn row(shelf: &str, download: &Download, t: &Tokens) -> El {
         .title(download.name.clone())
         .cut_middle();
     match &download.state {
+        DownloadState::Confirming(why) => {
+            let (discard_download, save_download) = (download.clone(), download.clone());
+            row.wrap().subtitle(why.clone(), t).controls(
+                [
+                    keyed(
+                        "discard",
+                        button("Discard").on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                            confirm(state, &discard_download, false, tx);
+                        }),
+                    ),
+                    keyed(
+                        "save",
+                        button("Save").on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                            confirm(state, &save_download, true, tx);
+                        }),
+                    ),
+                ],
+                Reveal::Always,
+            )
+        }
         DownloadState::Running { received, total } => {
             let (profile, id) = (download.profile.clone(), download.id);
             let said = match total {
@@ -288,6 +361,20 @@ fn row(shelf: &str, download: &Download, t: &Tokens) -> El {
         DownloadState::Cancelled => row,
     }
     .build(t)
+}
+
+fn confirm(state: &mut State, download: &Download, save: bool, tx: &mut Tx) {
+    let stands = (state.shared.browser.lock().unwrap().downloads.iter())
+        .any(|listed| listed.download.same(download) && listed.download.confirming());
+    let settled = (state.browser.confirming.iter()).any(|(profile, id, since)| {
+        profile == &download.profile
+            && *id == download.id
+            && tx.clock() >= since + super::permissions::SETTLES_SECONDS
+    });
+    if !stands || (save && !settled) {
+        return;
+    }
+    host::with_host(|host| host.confirm_download(&download.profile, download.id, save));
 }
 
 fn forget(state: &State, download: &Download) {

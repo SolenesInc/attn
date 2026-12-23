@@ -19,6 +19,7 @@ use objc2_av_foundation::{
 use super::super::Heard;
 use super::super::mac::tell;
 use super::super::permissions::{Capture, Devices, MacRefusal, Question, Wish};
+use super::downloads;
 use super::pages::Owner;
 use super::run;
 
@@ -192,7 +193,12 @@ pub(super) fn answer(id: u64, allowed: bool) {
                 granted(asked.browser, asked.question, devices);
             }
         }
-        Reply::Prompt(callback, _) => callback.cont(PermissionRequestResult::ACCEPT),
+        Reply::Prompt(callback, _) => {
+            if wish == Wish::SeveralFiles {
+                downloads::note_input_id(asked.browser);
+            }
+            callback.cont(PermissionRequestResult::ACCEPT);
+        }
     }
 }
 

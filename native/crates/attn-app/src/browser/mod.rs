@@ -144,6 +144,8 @@ pub struct Browsers {
     local_revision: u64,
     /// The question in front in each tile, and since when on this window's clock.
     fronts: Vec<(u64, f64)>,
+    /// Each download waiting for confirmation, and since when on this window's clock.
+    confirming: Vec<(String, u32, f64)>,
     /// The desktops the host last heard the browser tiles of.
     tiles_told: Arc<Vec<Desktop>>,
 }
@@ -440,6 +442,7 @@ pub(crate) fn follow(
     }
     if state.window.tile.is_some() {
         permissions::follow_fronts(state, tx.clock());
+        downloads::follow_confirming(state, tx.clock());
         return follow_out(state, vis, tx);
     }
     let mut changed = choose_tile_engine(state);
@@ -454,6 +457,7 @@ pub(crate) fn follow(
     }
     changed |= heard(state, tx);
     permissions::follow_fronts(state, tx.clock());
+    downloads::follow_confirming(state, tx.clock());
     tell_due_tabs(state, tx);
     changed |= probe_waits(state, tx);
     place_pages(state, vis, tx);
@@ -2664,7 +2668,12 @@ fn open_link(state: &mut State, page: &TileKey, url: &str, by: By) -> bool {
         if known_at && by == By::Agent {
             return false;
         }
-        host::with_host(|h| h.navigate(&id, url));
+        host::with_host(|h| {
+            if by == By::Person {
+                h.note_person_navigation(&id, url);
+            }
+            h.navigate(&id, url);
+        });
         return true;
     }
     if free && shown.is_empty() && by == By::Agent {
@@ -2676,6 +2685,9 @@ fn open_link(state: &mut State, page: &TileKey, url: &str, by: By) -> bool {
     if free && shown.pinned {
         host::with_host(|h| {
             if agents.url != url {
+                if by == By::Person {
+                    h.note_person_navigation(&id, url);
+                }
                 h.navigate_behind(&id, url);
             }
             h.select_tab(&id, open.agents);
@@ -2685,14 +2697,19 @@ fn open_link(state: &mut State, page: &TileKey, url: &str, by: By) -> bool {
     fail_waits(state, page, TAB_CHANGED);
     let empty = (shown.is_empty().then_some(open.shown))
         .or_else(|| open.tabs.iter().position(Tab::is_empty));
-    host::with_host(|h| match empty {
-        Some(at) => {
-            if at != open.shown {
-                h.select_tab(&id, at);
-            }
-            h.navigate(&id, url);
+    host::with_host(|h| {
+        if by == By::Person {
+            h.note_person_navigation(&id, url);
         }
-        None => show_new_tab(h, &id, Tab::at(url)),
+        match empty {
+            Some(at) => {
+                if at != open.shown {
+                    h.select_tab(&id, at);
+                }
+                h.navigate(&id, url);
+            }
+            None => show_new_tab(h, &id, Tab::at(url)),
+        }
     });
     true
 }
@@ -2711,8 +2728,10 @@ fn navigate_to(state: &mut State, page: &TileKey, url: &str, tx: &mut Tx) {
             None => false,
         }
     };
+    let id = PageId::Tile(page.clone());
+    host::with_host(|h| h.note_person_navigation(&id, url));
     if existed {
-        host::with_host(|h| h.navigate(&PageId::Tile(page.clone()), url));
+        host::with_host(|h| h.navigate(&id, url));
     } else {
         store_location(state, page.clone(), url.to_owned(), tx);
     }
@@ -2767,6 +2786,7 @@ pub(crate) fn open_beside(
     };
     let refused = Refused::Prefixed("Could not open the link");
     if !has_tile(state, &page) {
+        host::with_host(|h| h.note_person_navigation(&PageId::Tile(page.clone()), &url));
         state.act(
             |request_id| DesktopDockTileMessage {
                 request_id,
@@ -2788,6 +2808,7 @@ pub(crate) fn open_beside(
         open_link_here(state, &page, &url);
         return show_page(state, &page, tx);
     }
+    host::with_host(|h| h.note_person_navigation(&PageId::Tile(page.clone()), &url));
     let stored_already = stored_url(state, &page).as_ref() == Some(&url);
     let sent = url.clone();
     state.act(

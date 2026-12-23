@@ -74,6 +74,15 @@ pub trait BrowserHost {
     fn cancel_download(&mut self, profile: &str, id: u32) {
         let _ = (profile, id);
     }
+    /// Answers a download waiting for confirmation: saves it when `save`, discards it otherwise.
+    fn confirm_download(&mut self, profile: &str, id: u32, save: bool) {
+        let _ = (profile, id, save);
+    }
+    /// Marks the tile's next navigation to `url` as initiated by the person (address bar, link, or
+    /// favorite), not by an agent.
+    fn note_person_navigation(&mut self, page: &PageId, url: &str) {
+        let _ = (page, url);
+    }
     /// Opens a downloaded file in the app macOS has for it; false when it could not.
     fn open_file(&mut self, path: &Path) -> bool {
         let _ = path;
@@ -542,6 +551,12 @@ impl BrowserHost for Hosts {
     }
     fn cancel_download(&mut self, profile: &str, id: u32) {
         self.chromium().cancel_download(profile, id);
+    }
+    fn confirm_download(&mut self, profile: &str, id: u32, save: bool) {
+        self.chromium().confirm_download(profile, id, save);
+    }
+    fn note_person_navigation(&mut self, page: &PageId, url: &str) {
+        self.chromium().note_person_navigation(page, url);
     }
     fn open_file(&mut self, path: &Path) -> bool {
         self.chromium().open_file(path)

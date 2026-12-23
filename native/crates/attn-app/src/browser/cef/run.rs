@@ -59,6 +59,12 @@ pub(super) fn start(
     });
 }
 
+/// Current CoreFoundation time in seconds.
+pub(super) fn now() -> f64 {
+    // SAFETY: CoreFoundation clock getter, thread-safe with no preconditions.
+    unsafe { CFAbsoluteTimeGetCurrent() }
+}
+
 /// Runs `f` once on the main run loop's default mode, `seconds` from now.
 pub(in crate::browser) fn after(seconds: f64, f: impl FnOnce() + 'static) {
     let f: Box<Box<dyn FnOnce()>> = Box::new(Box::new(f));

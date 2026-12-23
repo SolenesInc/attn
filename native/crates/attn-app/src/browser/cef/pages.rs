@@ -214,6 +214,7 @@ impl Made {
             }
             return LEFT.with_borrow_mut(|left| left.push(self));
         }
+        downloads::forget_browser(&self.browser);
         if let Some(host) = self.browser.host() {
             host.close_browser(1);
         }
@@ -750,6 +751,7 @@ fn reopen(shared: &Shared, index: usize) {
         page.tabs[index].made.take()
     };
     if let Some(made) = made {
+        downloads::discard_browser(&made.browser);
         if close_devtools(&made.browser) {
             shared.borrow_mut().devtools_follow = true;
         }
@@ -847,6 +849,25 @@ impl Owner {
         };
         let folder = page.contexts.folder(&page.profile)?;
         Some((page.profile.clone(), folder, tile.clone()))
+    }
+
+    /// The page URL that initiated a download in this tab, falling back to its opener tab when a
+    /// popup tab never committed a document.
+    pub(super) fn page_url(&self, browser: &Browser) -> Option<String> {
+        let main = browser
+            .main_frame()
+            .map(|frame| CefString::from(&frame.url()).to_string())
+            .filter(|url| is_tracked_url(url));
+        if main.is_some() {
+            return main;
+        }
+        let shared = self.page()?;
+        let page = shared.try_borrow().ok()?;
+        let index = page.index_of(self.acting_id)?;
+        let opener = page.tabs[index].opener?;
+        let opener_index = page.index_of(opener)?;
+        let url = &page.tabs[opener_index].url;
+        is_tracked_url(url).then(|| url.clone())
     }
 
     /// What a tab's page asked for turned out to be a file. A tab that never had a page goes, or
@@ -1029,6 +1050,9 @@ impl Owner {
         made.hide(!(shown && page.seen()));
         let restore = (page.tabs[index].kept.clone())
             .map(|kept| (kept, made.tools.clone(), made.browser.clone()));
+        if page.tabs[index].opener.is_some() {
+            downloads::note_popup_navigation(&made.browser);
+        }
         made.blank_behind.set(restore.is_some());
         page.tabs[index].made = Some(made);
         let waiting = std::mem::take(&mut page.tabs[index].waiting);
@@ -1106,9 +1130,15 @@ impl Owner {
         browser: &Browser,
         url: String,
         disposition: &WindowOpenDisposition,
+        pressed: bool,
     ) -> bool {
         match opens(disposition) {
-            LinkOpens::InNewTab => self.open_tab(url),
+            LinkOpens::InNewTab => {
+                if pressed && let Some((_, _, tile)) = self.tile() {
+                    downloads::note_person_navigation(&tile, &url);
+                }
+                self.open_tab(url);
+            }
             LinkOpens::InDefaultBrowser => open_external(url),
             LinkOpens::InPlace => {
                 if let Some(frame) = browser.main_frame() {
@@ -1405,6 +1435,16 @@ impl BrowserHost for ChromiumHost {
 
     fn close_tab(&mut self, page: &PageId, index: usize) {
         if let Some(shared) = &self.page(page) {
+            let browser = {
+                let page = shared.borrow();
+                page.tabs
+                    .get(index)
+                    .and_then(|tab| tab.made.as_ref())
+                    .map(|made| made.browser.clone())
+            };
+            if let Some(browser) = browser {
+                downloads::discard_browser(&browser);
+            }
             remove_tab(shared, index);
         }
     }
@@ -1480,6 +1520,7 @@ impl BrowserHost for ChromiumHost {
             (keeping, made, gone.clip.clone())
         };
         for made in &made {
+            downloads::discard_browser(&made.browser);
             close_devtools(&made.browser);
         }
         let close = move || {
@@ -1626,6 +1667,16 @@ impl BrowserHost for ChromiumHost {
 
     fn cancel_download(&mut self, profile: &str, id: u32) {
         downloads::cancel(profile, id);
+    }
+
+    fn confirm_download(&mut self, profile: &str, id: u32, save: bool) {
+        downloads::confirm(profile, id, save);
+    }
+
+    fn note_person_navigation(&mut self, page: &PageId, url: &str) {
+        if let PageId::Tile(tile) = page {
+            downloads::note_person_navigation(tile, url);
+        }
     }
 
     fn open_file(&mut self, path: &Path) -> bool {

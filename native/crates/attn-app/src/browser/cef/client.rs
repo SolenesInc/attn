@@ -43,6 +43,10 @@ handler! { wrap_client!
             Some(TabKeys::new())
         }
 
+        fn input_handler(&self) -> Option<InputHandler> {
+            Some(TabInput::new())
+        }
+
         fn download_handler(&self) -> Option<DownloadHandler> {
             Some(TabDownloads::new(self.owner))
         }
@@ -175,10 +179,13 @@ handler! { wrap_load_handler!
             _transition_type: TransitionType,
         ) {
             if let Some(frame) = frame.filter(|f| f.is_main() == 1) {
+                let url = CefString::from(&frame.url()).to_string();
                 if let Some(browser) = browser {
                     permissions::left(browser);
+                    if !url.is_empty() && url != BLANK {
+                        downloads::navigated(browser);
+                    }
                 }
-                let url = CefString::from(&frame.url()).to_string();
                 self.owner.loading(&url);
                 self.owner.show_once_painted(false);
             }
@@ -233,7 +240,51 @@ wrap_keyboard_handler! {
             let Some(os_event) = (unsafe { os_event.cast::<NSEvent>().as_ref() }) else {
                 return 0;
             };
-            c_int::from(pre_key(browser, os_event))
+            if pre_key(browser, os_event) {
+                return 1;
+            }
+            if matches!(event.windows_key_code, 0x0D | 0x20) {
+                downloads::note_input(browser);
+            }
+            0
+        }
+    }
+}
+
+wrap_input_handler! {
+    struct TabInput;
+
+    impl InputHandler {
+        fn on_pre_mouse_event(
+            &self,
+            browser: Option<&mut Browser>,
+            event: Option<&MouseInputEvent>,
+        ) -> c_int {
+            if let (Some(browser), Some(event)) = (browser, event) {
+                let kind = event.type_.get_raw();
+                let press = kind == MouseInputEventType::DOWN.get_raw()
+                    || kind == MouseInputEventType::UP.get_raw();
+                let button = event.button.get_raw();
+                let activates = button == MouseButtonType::LEFT.get_raw()
+                    || button == MouseButtonType::MIDDLE.get_raw();
+                if press && activates {
+                    downloads::note_input(browser);
+                }
+            }
+            0
+        }
+
+        fn on_pre_gesture_event(
+            &self,
+            browser: Option<&mut Browser>,
+            event: Option<&GestureInputEvent>,
+        ) -> c_int {
+            if let (Some(browser), Some(event)) = (browser, event)
+                && event.type_.get_raw() == GestureInputEventType::TAP.get_raw()
+            {
+                downloads::note_input(browser);
+            }
+            0
         }
     }
 }
@@ -244,18 +295,47 @@ handler! { wrap_request_handler!
     }
 
     impl RequestHandler {
+        fn on_before_browse(
+            &self,
+            browser: Option<&mut Browser>,
+            frame: Option<&mut Frame>,
+            request: Option<&mut Request>,
+            user_gesture: c_int,
+            is_redirect: c_int,
+        ) -> c_int {
+            if let (Some(browser), Some(request)) = (browser, request) {
+                let url = CefString::from(&request.url()).to_string();
+                let tile = self.owner.tile().map(|(_, _, tile)| tile);
+                let main = frame.is_some_and(|f| f.is_main() == 1);
+                downloads::note_browse(
+                    tile.as_ref(),
+                    browser,
+                    main,
+                    url,
+                    user_gesture == 1,
+                    is_redirect == 1,
+                );
+            }
+            0
+        }
+
         fn on_open_urlfrom_tab(
             &self,
             browser: Option<&mut Browser>,
             _frame: Option<&mut Frame>,
             target_url: Option<&CefString>,
             target_disposition: WindowOpenDisposition,
-            _user_gesture: c_int,
+            user_gesture: c_int,
         ) -> c_int {
             let (Some(browser), Some(url)) = (browser, target_url) else {
                 return 0;
             };
-            c_int::from(self.owner.link(browser, url.to_string(), &target_disposition))
+            c_int::from(self.owner.link(
+                browser,
+                url.to_string(),
+                &target_disposition,
+                user_gesture == 1,
+            ))
         }
 
         fn on_render_process_terminated(
@@ -267,6 +347,7 @@ handler! { wrap_request_handler!
         ) {
             if let Some(browser) = browser {
                 permissions::left(browser);
+                downloads::navigated(browser);
             }
         }
     }

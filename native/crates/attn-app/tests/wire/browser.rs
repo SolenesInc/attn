@@ -70,6 +70,7 @@ pub(super) struct Engine {
     cookies: Rc<RefCell<GivenCookies>>,
     kept: Rc<RefCell<HashSet<TileKey>>>,
     files: Rc<RefCell<Vec<FileAsked>>>,
+    person_navigations: Rc<RefCell<Vec<String>>>,
     answers: Rc<RefCell<Vec<(u64, bool)>>>,
 }
 
@@ -77,6 +78,7 @@ pub(super) struct Engine {
 #[derive(Clone, Debug, PartialEq)]
 enum FileAsked {
     Cancel(String, u32),
+    Confirm(String, u32, bool),
     Open(PathBuf),
     Show(PathBuf),
 }
@@ -345,6 +347,12 @@ impl BrowserHost for Scripted {
     }
     fn cancel_download(&mut self, profile: &str, id: u32) {
         (self.0.files.borrow_mut()).push(FileAsked::Cancel(profile.to_owned(), id));
+    }
+    fn confirm_download(&mut self, profile: &str, id: u32, save: bool) {
+        (self.0.files.borrow_mut()).push(FileAsked::Confirm(profile.to_owned(), id, save));
+    }
+    fn note_person_navigation(&mut self, _page: &PageId, url: &str) {
+        self.0.person_navigations.borrow_mut().push(url.to_owned());
     }
     fn open_file(&mut self, path: &Path) -> bool {
         (self.0.files.borrow_mut()).push(FileAsked::Open(path.to_owned()));
@@ -4850,5 +4858,98 @@ fn a_download_out_of_sight_says_how_it_ended_once_and_only_in_its_own_profile() 
     let said = notice(&world).expect("its own profile tells the file once it is shown");
     assert!(said.contains("report-7.html"), "{said}");
     world.advance(Duration::from_secs(30));
+    rest(&mut world);
+}
+
+#[test]
+fn an_unconfirmed_download_waits_for_a_settled_save_or_discards_without_notifying_saved() {
+    let (mut world, engine) = start(START);
+    let confirming = |why: &str| DownloadState::Confirming(why.into());
+
+    ask(
+        &mut world,
+        "nav-1",
+        "navigate",
+        json!({ "url": "https://agent.example/file.pdf" }),
+    );
+    assert_eq!(
+        engine.person_navigations.take(),
+        Vec::<String>::new(),
+        "an agent navigation is never marked as initiated by the person"
+    );
+    press(&mut world, Action::BrowserOpenTile);
+    world.gesture(|app| app.type_text("https://person.example/file.pdf"));
+    key(&mut world, Key::Enter, Mods::default());
+    assert_eq!(
+        engine.person_navigations.take(),
+        ["https://person.example/file.pdf"],
+        "a navigation entered in the address bar is marked as initiated by the person"
+    );
+
+    page_says(
+        &mut world,
+        download("work", 1, confirming("This file type can run on your Mac.")),
+    );
+    assert!(on_shelf(&world, 1));
+    press_on_shelf(&mut world, 1, "save");
+    assert_eq!(
+        engine.files.take(),
+        [],
+        "a press meant for what was there before the shelf saves nothing"
+    );
+    press_on_shelf(&mut world, 1, "discard");
+    assert_eq!(
+        engine.files.take(),
+        [FileAsked::Confirm("work".into(), 1, false)],
+        "discard takes a press at once"
+    );
+    page_says(&mut world, download("work", 1, DownloadState::Cancelled));
+    assert!(!on_shelf(&world, 1));
+
+    page_says(
+        &mut world,
+        download(
+            "work",
+            2,
+            confirming("Offered by the page without a click."),
+        ),
+    );
+    world.advance(Duration::from_secs(1));
+    press_on_shelf(&mut world, 2, "save");
+    assert_eq!(
+        engine.files.take(),
+        [FileAsked::Confirm("work".into(), 2, true)]
+    );
+    page_says(&mut world, download("work", 2, arriving(512)));
+    page_says(&mut world, download("work", 2, saved(2)));
+    assert!(on_shelf(&world, 2));
+    world.advance(Duration::from_secs(20));
+    assert!(!on_shelf(&world, 2));
+
+    page_says(
+        &mut world,
+        download("work", 3, confirming("This file type can run on your Mac.")),
+    );
+    switch_to(&mut world, "work/desktop_2");
+    world.advance(Duration::from_secs(30));
+    assert_eq!(
+        notice(&world),
+        None,
+        "an unconfirmed download out of sight is never reported as saved"
+    );
+    assert_eq!(engine.files.take(), []);
+
+    switch_to(&mut world, DESKTOP);
+    assert!(
+        on_shelf(&world, 3),
+        "it still waits for the person's decision"
+    );
+    lay_out(&mut world, pane("a"), 9);
+    assert_eq!(
+        engine.files.take(),
+        [FileAsked::Confirm("work".into(), 3, false)],
+        "closing the tile discards an unconfirmed download"
+    );
+    assert_eq!(notice(&world), None);
     rest(&mut world);
 }

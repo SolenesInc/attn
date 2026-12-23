@@ -103,7 +103,10 @@ pub(super) fn open(state: &mut State, page: &TileKey, url: &str, tx: &mut Tx) {
 pub(super) fn open_behind(state: &mut State, page: &TileKey, url: &str, tx: &mut Tx) {
     let id = PageId::Tile(page.clone());
     if host::open_tabs(&id).is_some() {
-        host::with_host(|h| h.open_tab(&id, Tab::at(url)));
+        host::with_host(|h| {
+            h.note_person_navigation(&id, url);
+            h.open_tab(&id, Tab::at(url));
+        });
     } else {
         super::navigate_to(state, page, url, tx);
     }

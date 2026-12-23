@@ -15,7 +15,7 @@ use crate::State;
 const CHOICES: &str = "attn-permissions.json";
 /// How long a question stands before Allow takes a press, so a page cannot slip it under a press
 /// meant for something else.
-const SETTLES_SECONDS: f64 = 0.5;
+pub(super) const SETTLES_SECONDS: f64 = 0.5;
 
 /// What a page asks to listen or look with.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
