@@ -36,6 +36,7 @@ packages = [
   "internal/shortid",
   "internal/statemarker",
   "internal/store/migrations",
+  "internal/textdiff",
   "internal/toolhome",
   "internal/unixsock",
   "internal/who",
@@ -85,6 +86,8 @@ files = [
   "internal/enrollment/enrollment.go",
   "internal/layouttree/layouttree.go",
   "internal/layouttree/row.go",
+  "internal/livedoc/diff.go",
+  "internal/livedoc/splice.go",
   "internal/protocol/binaryframe.go",
   "internal/protocol/constants.go",
   "internal/protocol/delegate_json.go",
@@ -138,5 +141,4 @@ files = [
   "internal/store/sqlite.go",
   "internal/store/storage_split.go",
   "internal/store/store.go",
-  "internal/textdiff/standing.go",
 ]

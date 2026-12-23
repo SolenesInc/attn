@@ -1,0 +1,16 @@
+[package]
+name = "attn-livedoc"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+serde = { version = "1.0.229", features = ["derive"] }
+# 0.1.4 is Unicode 17, as Go 1.27's unicode package is; the word class test fails when Go moves.
+unicode-properties = { version = "=0.1.4", default-features = false, features = ["general-category"] }
+
+[dev-dependencies]
+serde_json = { version = "=1.0.154", features = ["float_roundtrip", "raw_value"] }
