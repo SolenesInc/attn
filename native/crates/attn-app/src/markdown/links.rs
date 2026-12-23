@@ -116,6 +116,7 @@ pub(crate) struct Document {
     pub(crate) seed: Option<String>,
     pub(crate) part: Option<usize>,
     pub(crate) ids: crate::terminal::Known,
+    pub(crate) ask: Option<String>,
     pub(crate) placed: Vec<Placed>,
     pub(crate) notebook_root: Option<String>,
     pub(crate) tile: Option<attn_client::TileKey>,
@@ -308,6 +309,7 @@ fn follow_as(state: &mut State, document: &Document, href: &str, browser: Browse
     if let Some(address) = document.file(href) {
         let link = files::Link {
             line: line_of(href),
+            ask: document.ask.clone(),
             session: document.session.clone(),
             beside: document.tile.clone(),
             ..files::Link::to(address)

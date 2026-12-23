@@ -12,7 +12,6 @@ import (
 
 	"github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/text"
-	"github.com/yuin/goldmark/util"
 
 	"github.com/victorarias/attn/internal/document"
 	"github.com/victorarias/attn/internal/machinename"
@@ -46,7 +45,7 @@ func References(markdown string, machines []machinename.Machine, place Place) ([
 		}
 		switch n := node.(type) {
 		case *ast.Link:
-			written := string(util.ResolveEntityNames(util.ResolveNumericReferences(util.UnescapePunctuations(n.Destination))))
+			written := writtenTarget(n.Destination)
 			reference, ok, err := fileReference(written, machines, place)
 			if err != nil {
 				refused = &document.LineError{Line: lineAt(nodeOffset(n, source)), Message: err.Error()}

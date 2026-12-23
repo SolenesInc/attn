@@ -54,6 +54,13 @@ func OpenFile(p *Peer, address protocol.FileAddress) protocol.FileOpenResultMess
 		protocol.EventFileOpenResult, func(r protocol.FileOpenResultMessage) bool { return r.RequestID == id })
 }
 
+// OpenFileShownBy opens a file as the app does from a link of an ask or a chat.
+func OpenFileShownBy(p *Peer, owner protocol.FileOwner, address protocol.FileAddress) protocol.FileOpenResultMessage {
+	id := uuid.NewString()
+	return Request(p, protocol.FileOpenMessage{Cmd: protocol.CmdFileOpen, RequestID: id, Address: address, ShownBy: &owner},
+		protocol.EventFileOpenResult, func(r protocol.FileOpenResultMessage) bool { return r.RequestID == id })
+}
+
 // Brought is the answer to one file_bring, with the progress events that came before it.
 type Brought struct {
 	protocol.FileBringResultMessage
@@ -111,11 +118,17 @@ func (w *World) ReadFile(p *Peer, address protocol.FileAddress) []byte {
 	if !opened.Success {
 		w.T.Fatalf("open %+v: %s", address, protocol.Deref(opened.Error))
 	}
-	answer := w.RequestTicket(opened.File.Ticket, nil)
+	return w.ReadOpened(*opened.File)
+}
+
+// ReadOpened reads all of a file that an app on this machine opened.
+func (w *World) ReadOpened(opened protocol.OpenedFile) []byte {
+	w.T.Helper()
+	answer := w.RequestTicket(opened.Ticket, nil)
 	defer answer.Body.Close()
 	content, err := io.ReadAll(answer.Body)
-	if err != nil || answer.StatusCode != http.StatusOK || len(content) != opened.File.Bytes {
-		w.T.Fatalf("reading %s answered %s with %d of its %d bytes: %v", opened.File.Name, answer.Status, len(content), opened.File.Bytes, err)
+	if err != nil || answer.StatusCode != http.StatusOK || len(content) != opened.Bytes {
+		w.T.Fatalf("reading %s answered %s with %d of its %d bytes: %v", opened.Name, answer.Status, len(content), opened.Bytes, err)
 	}
 	return content
 }

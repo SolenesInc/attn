@@ -175,7 +175,9 @@ func (d *Daemon) openInChosenTile(path string, callerSessionID protocol.SessionI
 		return false, err
 	}
 	tile.sessionID = location.sessionID
-	d.profileStore(location.profileID).RecordFileActivity(store.FileActivity{ProfileID: location.profileID, Host: d.machineFor("").ID(), Path: path, Source: store.FileActivitySourceOpened, SessionID: location.sessionID, At: d.clock.Wall()})
+	if !d.fileCache.Holds(path) {
+		d.profileStore(location.profileID).RecordFileActivity(store.FileActivity{ProfileID: location.profileID, Host: d.machineFor("").ID(), Path: path, Source: store.FileActivitySourceOpened, SessionID: location.sessionID, At: d.clock.Wall()})
+	}
 	d.openTileMu.Lock()
 	defer d.openTileMu.Unlock()
 	desktop, tileID, err := d.openAgentTile(location, tile, false)

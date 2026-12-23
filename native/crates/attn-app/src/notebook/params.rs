@@ -34,6 +34,13 @@ impl Params {
         }
     }
 
+    pub(crate) fn is_copy(&self) -> bool {
+        let (Some(root), Some(path)) = (&self.root, &self.path) else {
+            return false;
+        };
+        crate::files::brought_name(&super::model::join_posix(root, path)).is_some()
+    }
+
     pub(crate) fn wire(&self) -> String {
         match (&self.host, &self.root, &self.path) {
             (Some(host), root, path) => {

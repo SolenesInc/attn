@@ -827,6 +827,7 @@ func (d *Daemon) Start() error {
 		maintenanceHeld()
 		if startupHomeActive() {
 			d.life.Go("settleAllRoutines", d.settleAllRoutines)
+			d.life.Go("keepMissingAskFiles", func() { d.keepMissingAskFiles(startupHomeCtx, "") })
 		}
 		if d.home.IdleReason() == "" {
 			d.life.Go("reconcileUpdateRun", func() { d.reconcileUpdateRun(updateRunAtStart) })

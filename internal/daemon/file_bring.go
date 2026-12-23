@@ -21,7 +21,7 @@ const FileCachePruneTimer stepclock.Name = "file-cache-prune"
 const fileCachePruneInterval = 24 * time.Hour
 
 func (d *Daemon) newFileCache() *files.Cache {
-	return &files.Cache{Folder: filepath.Join(d.dataRoot, files.FolderName), Limit: files.CacheLimit, Now: func() time.Time { return d.clock.Wall() }}
+	return &files.Cache{Folder: filepath.Join(d.dataRoot, files.FolderName), Limit: files.CacheLimit, Now: func() time.Time { return d.clock.Wall() }, Lasts: d.askIsOpen}
 }
 
 func (d *Daemon) startFileCache() {

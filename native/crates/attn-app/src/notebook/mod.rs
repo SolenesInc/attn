@@ -25,7 +25,7 @@ use rune::Tx;
 pub(crate) use finder::take_keyboard as finder_takes_keyboard;
 pub use model::Notebook;
 pub(crate) use root_picker::{
-    machine_and_folder, overlay as root_picker_overlay, switch as switch_root,
+    machine_and_folder, overlay as root_picker_overlay, read_only_copy, switch as switch_root,
     trigger as root_picker,
 };
 pub(crate) use view::{fullscreen, tile_body};
@@ -420,7 +420,7 @@ fn land_carets(state: &mut State, tx: &mut Tx) -> bool {
             let named = match &open.home {
                 model::Home::Notebook(_) => (None, open.path.clone()),
                 model::Home::Folder(root) => (None, model::join_posix(root, &open.path)),
-                model::Home::Tile { host: None, .. } => return None,
+                model::Home::Tile { host: None, .. } if !open.is_copy() => return None,
                 model::Home::Tile { host, root } => {
                     (host.clone(), model::join_posix(root, &open.path))
                 }
@@ -499,7 +499,8 @@ fn shown_tiles(state: &State) -> Vec<(String, Params, bool, Option<String>)> {
                 ("notebook", params) => {
                     let params = Params::parse(params);
                     let host = params.host.clone();
-                    Some((leaf.id.clone(), params, host.is_some(), host))
+                    let pinned = host.is_some() || params.is_copy();
+                    Some((leaf.id.clone(), params, pinned, host))
                 }
                 ("markdown", params) => {
                     let key = attn_client::TileKey {
@@ -1966,6 +1967,7 @@ pub(crate) fn document_of_editor(
         seed: None,
         part: None,
         ids: state.readings.ids.clone(),
+        ask: None,
         placed: Vec::new(),
         notebook_root: on_notebook.then_some(root),
         tile: None,

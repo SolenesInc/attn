@@ -140,6 +140,7 @@ type Home struct {
 	moveCheckTerminalsPending   map[protocol.TerminalID]string
 	moveCheckTerminalsUnsettled atomic.Bool
 	botTurnsUnsubscribe         func()
+	fileCopiesUnsubscribe       func()
 	routineRunsUnsubscribe      func()
 	routineHandoffs             routineHandoffs
 	attention                   attentionCheckpoints
@@ -430,6 +431,7 @@ func (d *Daemon) activateHomeSubsystems(homeCtx context.Context) {
 		return
 	}
 	d.life.Go("settleAllRoutines", d.settleAllRoutines)
+	d.life.Go("keepMissingAskFiles", func() { d.keepMissingAskFiles(homeCtx, "") })
 	d.recoverInbox()
 	if homeCtx.Err() != nil {
 		return

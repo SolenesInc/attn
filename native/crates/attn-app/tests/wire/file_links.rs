@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use attn_protocol::{
     DesktopTileContentMessage, FileBringProgressMessage, InitialStateMessage, OutpostInfo, Session,
+    SettingsUpdatedMessage,
 };
 use attn_testkit::tree::{pane, row};
 use attn_testkit::{Daemon, Target, World, message};
@@ -40,22 +41,7 @@ fn linking(shown: Shown, files: &[&str]) -> World {
             super::asks::open_sheet(&mut world);
             world
         }
-        Shown::Chat => {
-            let session = Session {
-                host: Some("box".into()),
-                ..super::chat_tile::chat_session(None)
-            };
-            let on_box = |state| InitialStateMessage {
-                outposts: Some(vec![outpost()]),
-                ..state
-            };
-            let mut world = super::chat_tile::start_with(Daemon::scripted(), session, on_box);
-            world.open_desktop();
-            let rows = json!([{"_tag": "assistant", "id": "a1", "entry": 1, "text": links}]);
-            let said = super::chat_tile::timeline(rows, super::chat_tile::idle());
-            super::chat_tile::emit(&mut world, 1, true, said);
-            world
-        }
+        Shown::Chat => chat_saying(Daemon::scripted(), &links),
         Shown::Document => {
             let document = super::markdown::document_tile("m", "/far/notes.md");
             let mut world = super::markdown::start_with_state(
@@ -83,6 +69,23 @@ fn linking(shown: Shown, files: &[&str]) -> World {
             world
         }
     }
+}
+
+fn chat_saying(daemon: Daemon, words: &str) -> World {
+    let session = Session {
+        host: Some("box".into()),
+        ..super::chat_tile::chat_session(None)
+    };
+    let on_box = |state| InitialStateMessage {
+        outposts: Some(vec![outpost()]),
+        ..state
+    };
+    let mut world = super::chat_tile::start_with(daemon, session, on_box);
+    world.open_desktop();
+    let rows = json!([{"_tag": "assistant", "id": "a1", "entry": 1, "text": words}]);
+    let said = super::chat_tile::timeline(rows, super::chat_tile::idle());
+    super::chat_tile::emit(&mut world, 1, true, said);
+    world
 }
 
 fn outpost() -> OutpostInfo {
@@ -258,6 +261,18 @@ fn text_on_an_outpost_opens_in_the_editor_where_it_is_wherever_its_link_is_shown
     }
 }
 
+fn dock_tiles(world: &World) {
+    world.daemon.on("desktop_dock_tile", |asked| {
+        let tile = json!({"type": "tile", "tile_id": asked["tile_id"], "tile_kind": "notebook", "tile_params": asked["tile_params"]});
+        let mut arranged = super::chat_tile::arranged(row(vec![pane("c"), tile]), 2);
+        arranged.desktops[0].active_pane_id = asked["tile_id"].as_str().unwrap().into();
+        vec![
+            message(arranged),
+            json!({"event": "profile_action_result", "request_id": asked["request_id"], "success": true}),
+        ]
+    });
+}
+
 const MAIN_GO: &str = "package main\n\nfunc main() {}\n";
 
 #[test]
@@ -275,15 +290,7 @@ fn an_outposts_code_opens_at_the_links_line_saves_there_and_an_agents_change_sto
             json!({"event": "tile_document_write_result", "success": true, "hash": "h-2"})
         }
     });
-    world.daemon.on("desktop_dock_tile", |asked| {
-        let tile = json!({"type": "tile", "tile_id": asked["tile_id"], "tile_kind": "notebook", "tile_params": asked["tile_params"]});
-        let mut arranged = super::chat_tile::arranged(row(vec![pane("c"), tile]), 2);
-        arranged.desktops[0].active_pane_id = asked["tile_id"].as_str().unwrap().into();
-        vec![
-            message(arranged),
-            json!({"event": "profile_action_result", "request_id": asked["request_id"], "success": true}),
-        ]
-    });
+    dock_tiles(&world);
     follow(&mut world, Shown::Chat, "main.go:3", 0);
 
     let docked = world.daemon.sent_of("desktop_dock_tile").remove(0);
@@ -371,5 +378,175 @@ fn a_picture_in_a_message_of_an_agent_on_an_outpost_draws_from_that_outpost() {
             .is_some(),
         "a press shows it larger:\n{}",
         world.screen()
+    );
+}
+
+const COPIED: &str = "2026-01-02T12:00:00Z";
+const COPY_MADE: &str = "copy made ";
+
+#[test]
+fn a_link_that_opens_a_copy_says_when_the_copy_was_made_and_shows_the_copy() {
+    for (shown, shown_by) in [
+        (Shown::Ask, json!({"ask_id": "a-1"})),
+        (Shown::Chat, json!({"session_id": "sess-chat"})),
+    ] {
+        let mut world = linking(shown, &["clip.mp4", "odd.xyz", "shot.png"]);
+        world
+            .daemon
+            .on_copy_open(COPIED, super::chat_pictures::png(4, 3));
+        follow(&mut world, shown, "clip.mp4", 0);
+        assert_eq!(
+            world.daemon.sent_of("file_open")[0]["shown_by"],
+            shown_by,
+            "{shown:?}"
+        );
+        assert_eq!(
+            world.opened_links(),
+            [format!("file://{}/clip.mp4", Daemon::COPIES)],
+            "{shown:?}"
+        );
+        let said = notice(&world).unwrap_or_default();
+        assert!(
+            said.contains("clip.mp4") && said.contains(COPY_MADE),
+            "{shown:?}: {said:?}"
+        );
+
+        follow(&mut world, shown, "odd.xyz", 1);
+        let said = notice(&world).unwrap_or_default();
+        assert!(
+            said.contains("shown in its folder") && said.contains(COPY_MADE),
+            "{shown:?}: {said:?}"
+        );
+
+        follow(&mut world, shown, "shot.png", 2);
+        let caption = (world.screen().find(Target::key("gallery.caption.0")))
+            .and_then(|caption| caption.name)
+            .unwrap_or_default();
+        assert!(
+            caption.contains("shot.png") && caption.contains(COPY_MADE),
+            "{shown:?}: {caption:?}"
+        );
+    }
+}
+
+#[test]
+fn a_tile_restored_on_a_copy_of_a_markdown_file_says_it_is_a_read_only_copy_and_takes_no_typing() {
+    let path = format!("{}/plan.md", Daemon::COPIES);
+    let document = super::markdown::document_tile("m", &path);
+    let mut world = super::markdown::start_with_state(
+        row(vec![pane("a"), document]),
+        InitialStateMessage::new(),
+    );
+    world.daemon.emit(SettingsUpdatedMessage {
+        settings: Some([("attn_docs_enabled".to_owned(), "true".to_owned())].into()),
+        ..SettingsUpdatedMessage::new()
+    });
+    let written = "Ship the first version.\n\n| Service | Owner |\n| --- | --- |\n| api | ada |\n";
+    world.daemon.emit(DesktopTileContentMessage {
+        path,
+        ..super::markdown::content(written)
+    });
+    world.settle();
+    let place = Target::key("notebook.tile.m.place");
+    assert_eq!(
+        world.screen().find(place).and_then(|said| said.name),
+        Some("Read-only copy".into())
+    );
+    for changes in ["collab.button", "doc.convert-in-place"] {
+        let button = Target::key(format!("notebook.tile.m.{changes}"));
+        assert!(world.screen().find(button).is_none(), "{}", world.screen());
+    }
+
+    world.gesture(|app| app.click(Target::key("notebook.tile.m.editor")));
+    world.gesture(|app| app.type_text("mine"));
+    world.gesture(|app| app.key(rune::Key::Backspace.into()));
+    world.advance(Duration::from_secs(2));
+    let screen = world.screen().to_string();
+    assert!(screen.contains("Ship the first version."), "{screen}");
+    assert!(!screen.contains("mine"), "{screen}");
+
+    world.gesture(|app| app.click(Target::key("notebook.tile.m.editor.line.2")));
+    world.gesture(|app| app.type_text("mine"));
+    world.advance(Duration::from_secs(2));
+    let screen = world.screen().to_string();
+    assert!(
+        screen.contains("api") && !screen.contains("mine"),
+        "{screen}"
+    );
+    assert!(world.daemon.sent_of("tile_document_write").is_empty());
+}
+
+#[test]
+fn a_copy_of_code_opens_at_the_links_line_says_it_is_a_read_only_copy_and_takes_no_typing() {
+    let mut world = linking(Shown::Chat, &["main.go:3"]);
+    (world.daemon).on_copy_open(COPIED, MAIN_GO.as_bytes().to_vec());
+    world.daemon.on("tile_document_read", |_| {
+        json!({"event": "tile_document_read_result", "success": true, "content": MAIN_GO, "hash": "h-1"})
+    });
+    dock_tiles(&world);
+    follow(&mut world, Shown::Chat, "main.go:3", 0);
+    assert_eq!(
+        edited(&world),
+        [json!({"root": Daemon::COPIES, "path": "main.go"})]
+    );
+    let said = notice(&world).unwrap_or_default();
+    assert!(
+        said.contains("main.go") && said.contains(COPY_MADE),
+        "{said:?}"
+    );
+    world.advance(Duration::from_secs(1));
+    let docked = world.daemon.sent_of("desktop_dock_tile").remove(0);
+    let tile = docked["tile_id"].as_str().unwrap().to_owned();
+    let named = |world: &World, part: &str| {
+        let key = Target::key(format!("notebook.tile.{tile}.{part}"));
+        world.screen().find(key).and_then(|found| found.name)
+    };
+    assert_eq!(named(&world, "place"), Some("Read-only copy".into()));
+    let screen = world.screen().to_string();
+    assert!(screen.contains("func main()"), "{screen}");
+    let folder = Daemon::COPIES.rsplit('/').next().unwrap();
+    assert!(
+        !screen.contains(folder),
+        "the cache's folder shows:\n{screen}"
+    );
+
+    world.gesture(|app| app.type_text("// mine\n"));
+    world.advance(Duration::from_secs(2));
+    let screen = world.screen().to_string();
+    assert!(!screen.contains("// mine"), "{screen}");
+    assert!(world.daemon.sent_of("tile_document_write").is_empty());
+    assert!(world.daemon.sent_of("fs_write").is_empty());
+}
+
+#[test]
+fn a_copy_brought_from_the_home_to_the_apps_outpost_says_when_it_was_made_once_it_opens() {
+    let daemon = Daemon::scripted().relaying_to("box", "studio");
+    let mut world = chat_saying(daemon, "[clip.mp4](/far/clip.mp4)");
+    world.daemon.on_copy_open(COPIED, Vec::new());
+    follow(&mut world, Shown::Chat, "clip.mp4", 0);
+    assert_eq!(world.opened_links(), ["file:///brought/clip.mp4"]);
+    let said = notice(&world).unwrap_or_default();
+    assert!(
+        said.contains("clip.mp4") && said.contains(COPY_MADE),
+        "{said:?}"
+    );
+}
+
+#[test]
+fn a_picture_in_a_message_that_draws_from_a_copy_says_when_the_copy_was_made() {
+    let mut world = linking(Shown::Chat, &[]);
+    world
+        .daemon
+        .on_copy_open(COPIED, super::chat_pictures::png(4, 3));
+    let text = "Here it is:\n\n![shot](/far/shot.png)";
+    let rows = json!([{"_tag": "assistant", "id": "a2", "entry": 2, "text": text}]);
+    let said = super::chat_tile::timeline(rows, super::chat_tile::idle());
+    super::chat_tile::emit(&mut world, 1, true, said);
+    world.settle();
+
+    let screen = world.screen().to_string();
+    assert!(
+        screen.contains(&format!("shot.png · {COPY_MADE}")),
+        "{screen}"
     );
 }

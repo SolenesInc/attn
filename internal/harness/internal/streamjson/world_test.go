@@ -161,6 +161,7 @@ func (e events) Tool(_ harness.SessionID, use harness.ToolUse) error {
 
 func (events) Turn(harness.Reporter, time.Time, harness.TurnEvent)                        {}
 func (events) Prompt(harness.Reporter, time.Time, harness.Prompt)                         {}
+func (events) Said(harness.SessionID, string)                                             {}
 func (events) Replied(harness.SessionID)                                                  {}
 func (events) Settled(string, protocol.InboxRingRecord, bool, *protocol.PeerTurn, func()) {}
 func (events) Left(harness.SessionID, harness.Choice)                                     {}

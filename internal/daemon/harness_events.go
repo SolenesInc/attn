@@ -226,6 +226,10 @@ func (e harnessEvents) Usage(session protocol.SessionID, source string, root boo
 	e.daemon.sessionMonitor(session).ReportServerUsage(source, root, observations)
 }
 
+func (e harnessEvents) Said(session protocol.SessionID, text string) {
+	e.daemon.reportLinkedFiles(session, text)
+}
+
 func (e harnessEvents) Replied(session protocol.SessionID) {
 	e.reported(session, false)
 	e.daemon.publishFact(FactSessionAssistantWindowChanged, string(session), nil)

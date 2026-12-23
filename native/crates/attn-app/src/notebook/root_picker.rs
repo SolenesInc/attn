@@ -164,6 +164,10 @@ pub(crate) fn machine_and_folder(facts: &Facts, tile: &str, at: &Params, t: &Tok
         .help(on_machine(&super::model::join_posix(folder, file)))
 }
 
+pub(crate) fn read_only_copy(tile: &str, t: &Tokens) -> El {
+    words("Read-only copy", Type::Small, t.text_tertiary).key(format!("notebook.tile.{tile}.place"))
+}
+
 pub(crate) fn overlay(state: &State, t: &Tokens, layers: &mut Vec<El>) {
     let Some(tile) = state.notebook.root_picker.as_deref() else {
         return;

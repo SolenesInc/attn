@@ -150,6 +150,7 @@ const (
 	OutboxSessionRead              = "outbox-session-read"
 	FileStaged                     = "file-staged"
 	FilesForgotten                 = "files-forgotten"
+	FileCopyKept                   = "file-copy-kept"
 	OutboxSessionApplied           = "outbox-session-applied"
 	OutboxApprovalRulesApplied     = "outbox-approval-rules-applied"
 	SessionLinkSetting             = "session-link-setting"

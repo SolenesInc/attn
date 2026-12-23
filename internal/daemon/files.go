@@ -11,6 +11,7 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/victorarias/attn/internal/bridge"
 	"github.com/victorarias/attn/internal/command"
@@ -192,7 +193,7 @@ func (d *Daemon) pathOn(ctx context.Context, by files.Viewer, outpost string, at
 func (d *Daemon) handleFileOpen(client *wsClient, msg *protocol.FileOpenMessage) {
 	scope, profileID := client.profileContext()
 	result := protocol.FileOpenResultMessage{Event: protocol.EventFileOpenResult, RequestID: msg.RequestID}
-	opened, err := d.openFileFor(scope, client, profileID, msg.Address)
+	opened, err := d.openFileFor(scope, client, profileID, msg)
 	if err != nil {
 		result.Error = protocol.Ptr(err.Error())
 	} else {
@@ -201,24 +202,29 @@ func (d *Daemon) handleFileOpen(client *wsClient, msg *protocol.FileOpenMessage)
 	d.sendToClient(client, result)
 }
 
-func (d *Daemon) openFileFor(scope context.Context, client *wsClient, profileID string, address protocol.FileAddress) (protocol.OpenedFile, error) {
+func (d *Daemon) openFileFor(scope context.Context, client *wsClient, profileID string, msg *protocol.FileOpenMessage) (protocol.OpenedFile, error) {
 	if !client.isTrustedAppClient() {
 		return protocol.OpenedFile{}, errors.New("opening a file requires the authenticated attn app client")
 	}
-	at, err := d.fileAddress(profileID, address)
+	at, err := d.fileAddress(profileID, msg.Address)
 	if err != nil {
 		return protocol.OpenedFile{}, err
 	}
 	addressed := d.addressedFiles()
 	by := files.Viewer{ProfileID: profileID}
 	file, err := addressed.Open(scope, by, at)
+	var copyMadeAt *string
+	if kept, held := d.keptCopy(profileID, msg.ShownBy, at, err); held {
+		at, copyMadeAt = files.Brought{Path: kept.Path}, protocol.Ptr(kept.Made.UTC().Format(time.RFC3339Nano))
+		file, err = openBrought(kept.Path)
+	}
 	if err != nil {
 		return protocol.OpenedFile{}, err
 	}
 	info := file.Info()
 	outpost, place := addressed.Place(at, file)
 	opened := protocol.OpenedFile{
-		Ticket: d.fileTickets.Issue(scope, at, file), Name: info.Name, MediaType: info.MediaType, Bytes: int(info.Bytes), Version: info.Version, Text: info.Text,
+		Ticket: d.fileTickets.Issue(scope, at, file), Name: info.Name, MediaType: info.MediaType, Bytes: int(info.Bytes), Version: info.Version, Text: info.Text, CopyMadeAt: copyMadeAt,
 	}
 	if place != "" {
 		opened.Place = &protocol.PathAddress{Host: d.store.WireHost(outpost), Path: place}
@@ -389,8 +395,11 @@ func (d *Daemon) exchangeFile(ctx context.Context, host string, request fileRequ
 		return nil, fileAnswer{}, err
 	}
 	channel, requests, err := conn.Open(ctx, fileChannel, payload)
-	if err != nil {
+	if _, refused := errors.AsType[*bridge.CallRejected](err); refused {
 		return nil, fileAnswer{}, fmt.Errorf("%s: %w", name, err)
+	}
+	if err != nil {
+		return nil, fileAnswer{}, &outpostUnreachableError{message: fmt.Sprintf("%s: %v", name, err)}
 	}
 	stream := conn.Bulk(ctx, channel, requests)
 	exchange := &fileExchange{BulkStream: stream, reader: bufio.NewReader(stream), outpost: name}
@@ -411,7 +420,7 @@ func (e *fileExchange) next() (fileAnswer, error) {
 	var answer fileAnswer
 	line, err := e.reader.ReadBytes('\n')
 	if err != nil {
-		return answer, err
+		return answer, &outpostUnreachableError{message: err.Error()}
 	}
 	return answer, json.Unmarshal(line, &answer)
 }

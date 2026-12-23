@@ -7096,13 +7096,32 @@ model ModuleFileAddress {
   path: string;
 }
 
+// Who links a file, and so owns the home's copy of it: exactly one of the
+// fields is set.
+model FileOwner {
+  ask_id?: string;
+  session_id?: SessionID;
+}
+
 // Open a file by its address. The ticket in the answer names one version of the
 // file: GET /file/<ticket> on the app's daemon streams it, with Range, until the
-// app disconnects or changes profile.
+// app disconnects or changes profile. shown_by is the ask or chat whose link the
+// app follows: when the file is gone or its machine is unreachable, the answer
+// is the copy that the home kept for it, with copy_made_at.
 model FileOpenMessage {
   cmd: "file_open";
   request_id: string;
   address: FileAddress;
+  shown_by?: FileOwner;
+}
+
+// The machine that runs a chat tells the home which files a message of the
+// chat's agent links, once the message ended, so the home keeps copies of them.
+@extension("x-on", #{ home: true })
+model FilesLinkedMessage {
+  cmd: "files_linked";
+  session_id: SessionID;
+  paths: string[];
 }
 
 model OpenedFile {
@@ -7114,6 +7133,7 @@ model OpenedFile {
   text: boolean;                 // its first bytes are UTF-8 text, as the machine that has it read them
   path_here?: string;            // set when the file is on the app's own machine
   place?: PathAddress;           // the machine and path the file was read from; absent for a file inside a module's build
+  copy_made_at?: string;         // set when this is the home's copy, at place, and not the file the address names; an ISO timestamp
 }
 
 model FileOpenResultMessage {

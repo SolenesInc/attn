@@ -417,6 +417,34 @@ impl Daemon {
         })
     }
 
+    /// Opens every file the app asks for as the home's copy of it, made at `made`: the copy lies in
+    /// the home's file cache under the file's own name.
+    pub fn on_copy_open(&self, made: &str, bytes: Vec<u8>) -> &Daemon {
+        let (files, app_host) = (self.shared.files.clone(), self.shared.app_host.clone());
+        let made = made.to_owned();
+        self.on_file_open(|_| Ok(Vec::new()))
+            .on("file_open", move |request| {
+                let name = name_of(&place_of(&request["address"])).to_owned();
+                let path = format!("{}/{name}", Daemon::COPIES);
+                let here = app_host.lock().unwrap().is_empty();
+                let mut files = files.lock().unwrap();
+                let text = std::str::from_utf8(&bytes).is_ok() && !bytes.contains(&0);
+                files.push(bytes.clone());
+                json!({
+                    "event": "file_open_result", "success": true,
+                    "file": {
+                        "ticket": format!("ticket-{}", files.len() - 1), "name": name,
+                        "media_type": media_type_of(&request["address"]), "version": "1",
+                        "bytes": bytes.len(), "text": text, "path_here": here.then_some(&path), "place": {"path": path},
+                        "copy_made_at": made,
+                    },
+                })
+            })
+    }
+
+    /// The folder of the copies that `on_copy_open` opens.
+    pub const COPIES: &'static str = "/home/.attn/file-cache/files/p-1/0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
     /// Answers successive `cmd` requests in order. `Answer::Hold` leaves one unanswered, for
     /// `reply_to`; a request past the last answer breaks the script.
     pub fn answer_in_turn(&self, cmd: &str, answers: impl IntoIterator<Item = Answer>) -> &Daemon {

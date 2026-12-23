@@ -3,7 +3,6 @@ package daemon
 import (
 	"cmp"
 	"errors"
-	"fmt"
 	"strings"
 
 	"github.com/victorarias/attn/internal/machinename"
@@ -106,5 +105,5 @@ func (d *Daemon) machineByID(id string) (store.Machine, error) {
 			return row, nil
 		}
 	}
-	return store.Machine{}, fmt.Errorf("outpost %q does not exist", id)
+	return store.Machine{}, &outpostUnknownError{id: id}
 }

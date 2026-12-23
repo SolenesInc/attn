@@ -1728,10 +1728,18 @@ fn header(leaf: &Leaf, title: &str, look: &super::tile_look::Look, cx: &TileCx) 
                 let at = crate::notebook::Params::parse(params);
                 Some(if at.host.is_some() {
                     crate::notebook::machine_and_folder(cx.facts, &leaf.id, &at, t)
+                } else if at.is_copy() {
+                    crate::notebook::read_only_copy(&leaf.id, t)
                 } else {
                     let acting = (cx.desktop, cx.acting);
                     crate::notebook::root_picker(cx.facts, cx.notebook, acting, &leaf.id, params, t)
                 })
+            }
+            LeafKind::Tile { kind, params, .. } if kind == "markdown" => {
+                let params = params.as_deref().unwrap_or("");
+                let path = crate::markdown::path_from_params(params);
+                (path.filter(|path| crate::files::brought_name(path).is_some()))
+                    .map(|_| crate::notebook::read_only_copy(&leaf.id, t))
             }
             _ => None,
         })

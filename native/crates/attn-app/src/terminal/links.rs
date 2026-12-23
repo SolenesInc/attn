@@ -308,6 +308,7 @@ pub(crate) fn show_opened(
             let link = files::Link {
                 address: files::on_machine(host, path),
                 line,
+                ask: None,
                 session,
                 beside,
                 editor,

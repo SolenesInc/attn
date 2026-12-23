@@ -295,10 +295,13 @@ impl Editor {
     }
 
     pub(crate) fn can_open_table_grid(&self, lines: &std::ops::Range<usize>) -> bool {
-        table::TableModel::parse(&self.doc.lines()[lines.clone()]).is_some()
+        !self.doc.read_only && table::TableModel::parse(&self.doc.lines()[lines.clone()]).is_some()
     }
 
     pub(crate) fn open_table_grid(&mut self, block_start: usize, row: usize, col: usize) -> bool {
+        if self.doc.read_only {
+            return false;
+        }
         let Some(LineKind::Table { lines, .. }) = self.kinds().get(block_start).cloned() else {
             return false;
         };

@@ -289,6 +289,10 @@ func (d *Daemon) outpostConn(host string) (*bridge.Conn, string, error) {
 	return session.Conn(), name, nil
 }
 
+type outpostUnknownError struct{ id string }
+
+func (e *outpostUnknownError) Error() string { return fmt.Sprintf("outpost %q does not exist", e.id) }
+
 type outpostUnreachableError struct{ message string }
 
 func (e *outpostUnreachableError) Error() string { return e.message }

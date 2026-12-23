@@ -8157,6 +8157,9 @@ type FileOpenMessage struct {
 
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID string `json:"request_id"`
+
+	// ShownBy corresponds to the JSON schema field "shown_by".
+	ShownBy *FileOwner `json:"shown_by,omitempty,omitzero"`
 }
 
 type FileOpenResultMessage struct {
@@ -8176,6 +8179,14 @@ type FileOpenResultMessage struct {
 	Success bool `json:"success"`
 }
 
+type FileOwner struct {
+	// AskID corresponds to the JSON schema field "ask_id".
+	AskID *string `json:"ask_id,omitempty,omitzero"`
+
+	// SessionID corresponds to the JSON schema field "session_id".
+	SessionID *SessionID `json:"session_id,omitempty,omitzero"`
+}
+
 type FilesEditedMessage struct {
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
@@ -8185,6 +8196,17 @@ type FilesEditedMessage struct {
 
 	// Paths corresponds to the JSON schema field "paths".
 	Paths []string `json:"paths"`
+}
+
+type FilesLinkedMessage struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Paths corresponds to the JSON schema field "paths".
+	Paths []string `json:"paths"`
+
+	// SessionID corresponds to the JSON schema field "session_id".
+	SessionID SessionID `json:"session_id"`
 }
 
 type FindMissingFilesMessage struct {
@@ -13383,6 +13405,9 @@ type OpenSentFilesMessage struct {
 type OpenedFile struct {
 	// Bytes corresponds to the JSON schema field "bytes".
 	Bytes int `json:"bytes"`
+
+	// CopyMadeAt corresponds to the JSON schema field "copy_made_at".
+	CopyMadeAt *string `json:"copy_made_at,omitempty,omitzero"`
 
 	// MediaType corresponds to the JSON schema field "media_type".
 	MediaType string `json:"media_type"`

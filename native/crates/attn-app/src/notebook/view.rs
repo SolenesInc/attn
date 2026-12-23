@@ -696,6 +696,7 @@ fn page(
                 .label("File contents")
                 .auto_grow(3, usize::MAX)
                 .reveal_caret_on_focus(true)
+                .read_only(open.is_copy())
                 .on_edit(move |state: &mut State| draft_of(state, &field_id))
                 .on_change(move |state: &mut State, tx: &mut Tx| {
                     super::edited(state, &changed_id, tx)
@@ -922,6 +923,7 @@ fn doc_action_buttons(
     let mut out = Vec::new();
     let busy = open.action_busy;
     match open.kind {
+        _ if open.is_copy() => {}
         FileKind::Markdown if attn_docs => {
             if surface.on_notebook() {
                 let cid = id.clone();

@@ -7,7 +7,7 @@ use attn_ui::blocks::{
     chat_measure, chat_notice, chat_row, folded_body, person_said, spaced_row, thought_row,
     thought_said, within_work, work_line, work_rail,
 };
-use attn_ui::system::{Button, Look, Part, Said, Size};
+use attn_ui::system::{Button, Look, Part, Said, Size, Type, words};
 use attn_ui::{GlyphButton, Tokens, glyph};
 use rune::{El, Tx, col, memo, row};
 use rune_kit::Markdown;
@@ -573,7 +573,17 @@ fn following(
     let shown = images::in_message(source, &doc);
     let pictures = Rc::new(ctx.pictures.of_message(ctx.session, ctx.doc_host, &shown));
     let drawn = draw(crate::markdown::linked(markdown, doc, pictures, t));
-    let body = col().w_full().child(drawn);
+    let copied = (ctx.pictures)
+        .copied_in_message(ctx.session, ctx.doc_host, &shown)
+        .into_iter()
+        .map(|(path, made)| {
+            let name = path.rsplit('/').next().unwrap_or(path);
+            chat_measure(
+                words(format!("{name} · {made}"), Type::Small, t.text_secondary)
+                    .key(format!("{}.copied.{path}", ctx.view_id)),
+            )
+        });
+    let body = col().w_full().child(drawn).children(copied);
     if shown.is_empty() {
         return body;
     }
@@ -595,6 +605,7 @@ fn document(ctx: &RowCtx<'_>) -> crate::markdown::Document {
         seed: None,
         part: None,
         ids: ctx.ids.cloned().unwrap_or_default(),
+        ask: None,
         placed: Vec::new(),
         notebook_root: ctx.notebook_root.map(str::to_owned),
         tile: None,

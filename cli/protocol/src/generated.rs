@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "fb196376c1bd";
+pub const PROTOCOL_VERSION: &str = "a90c12ddf44c";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -9408,6 +9408,8 @@ pub struct FileOpenMessage {
     pub address: FileAddress,
     pub cmd: String,
     pub request_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shown_by: Option<FileOwner>,
 }
 
 impl Default for FileOpenMessage {
@@ -9416,6 +9418,7 @@ impl Default for FileOpenMessage {
             address: Default::default(),
             cmd: "file_open".to_string(),
             request_id: Default::default(),
+            shown_by: Default::default(),
         }
     }
 }
@@ -9455,6 +9458,13 @@ impl FileOpenResultMessage {
         Self::default()
     }
 }
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct FileOwner {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ask_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session_id: Option<SessionID>,
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FilesEditedMessage {
     pub cmd: String,
@@ -9474,6 +9484,30 @@ impl Default for FilesEditedMessage {
 }
 
 impl FilesEditedMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FilesLinkedMessage {
+    pub cmd: String,
+    #[serde(deserialize_with = "null_as_default")]
+    pub paths: Vec<String>,
+    pub session_id: SessionID,
+}
+
+impl Default for FilesLinkedMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "files_linked".to_string(),
+            paths: Default::default(),
+            session_id: Default::default(),
+        }
+    }
+}
+
+impl FilesLinkedMessage {
     #[must_use]
     pub fn new() -> Self {
         Self::default()
@@ -15559,6 +15593,8 @@ impl OpenSentFilesMessage {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct OpenedFile {
     pub bytes: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub copy_made_at: Option<String>,
     pub media_type: String,
     pub name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]

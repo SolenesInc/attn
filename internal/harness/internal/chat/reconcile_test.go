@@ -54,6 +54,7 @@ type reconcileTestEvents struct {
 	h *reconcileTestHost
 }
 
+func (e reconcileTestEvents) Said(harness.SessionID, string) {}
 func (e reconcileTestEvents) Replied(s harness.SessionID) {
 	e.h.replied = append(e.h.replied, s)
 }

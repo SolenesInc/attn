@@ -346,6 +346,14 @@ its folder. **Open in editor** on an outpost's folder still fails and names the
 outpost. With an outpost shell in front, the editor tile and the palette (Cmd+P)
 start at your notebook root.
 
+Attn keeps a copy at the home of each file that an ask links, and of each file
+that an agent links in a chat, up to 256 MiB a file. While the outpost can't be
+reached, or after the file is deleted, the link in that ask or chat opens the
+copy, read-only, and Attn says when the copy was made. Otherwise the link opens
+the file as it is now. A copy leaves 7 days after you last used it, but the
+copies of an open ask stay until you answer it. To make room, Attn removes the
+copies used longest ago first, and those of open asks last.
+
 ## Run agents on an outpost
 
 Install and log in to Claude Code or Codex on the outpost. Each machine uses its own harness executable and credentials, because harness executables are machine settings. See [Read and change settings](#read-and-change-settings).

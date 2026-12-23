@@ -23,6 +23,10 @@ Format: `[YYYY-MM-DD]` entries with categories: Added, Changed, Fixed, Removed.
   is. A chat message names the file where you put it, and a terminal gets the
   file's path typed, for you to send. A picture pasted into a terminal on another
   machine arrives the same way.
+- **Files an ask or a chat links still open after they are gone.** Attn keeps a
+  copy of each file that an ask or an agent's chat message links. When the
+  file's machine is off or the file was deleted, the link opens the copy and
+  Attn says when the copy was made.
 
 ### Changed
 - **A calmer top row in the browser tile.** The star now stands before the

@@ -1027,6 +1027,7 @@ fn handoffs_tab(state: &State, member: &CrewMember, t: &Tokens) -> Vec<Block> {
                     seed: None,
                     part: None,
                     ids: state.readings.ids.clone(),
+                    ask: None,
                     placed: Vec::new(),
                     notebook_root: None,
                     tile: None,

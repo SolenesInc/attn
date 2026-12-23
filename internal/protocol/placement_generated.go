@@ -123,6 +123,7 @@ var placements = sync.OnceValue(func() map[string][]Placement {
 		"drop_outpost_copy":              {Placement{LocatorHere, ""}},
 		"fetch_pr_details":               {Placement{LocatorHome, ""}},
 		"files_edited":                   {Placement{LocatorHere, ""}},
+		"files_linked":                   {Placement{LocatorHome, ""}},
 		"find_missing_files":             {Placement{LocatorMachine, "host"}, Placement{LocatorHere, ""}},
 		"forward_analytics":              {Placement{LocatorHome, ""}},
 		"get_kitty_image":                {Placement{LocatorTerminal, "id"}},
@@ -1436,6 +1437,18 @@ func (m FilesEditedMessage) Placement() Placement {
 }
 
 func (m FilesEditedMessage) Locate() string {
+	return ""
+}
+
+func (FilesLinkedMessage) CommandName() string {
+	return "files_linked"
+}
+
+func (m FilesLinkedMessage) Placement() Placement {
+	return Placement{LocatorHome, ""}
+}
+
+func (m FilesLinkedMessage) Locate() string {
 	return ""
 }
 
