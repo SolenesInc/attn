@@ -163,13 +163,14 @@ export const fieldFits = (
 
 type Form = 'measuring' | 'full' | 'compact' | 'least'
 
-const formOf = (permission: Permission, call: ChatCallRow): Form => {
-  const { room, window, measured } = permission
+const formOf = (permission: Permission, call: ChatCallRow, tray: boolean): Form => {
+  const { window, measured } = permission
   const size = measured[measureKey(permission, call.id)]
-  if (room === 0 || !size || size.height === 0 || size.lines === 0) return 'measuring'
-  if (size.lines <= wholeLines && room - oneLineField - size.height >= chatBesideFull) return 'full'
+  if (permission.room === 0 || !size || size.height === 0 || size.lines === 0) return 'measuring'
+  const room = permission.room - oneLineField - (tray ? trayHeight : 0)
+  if (size.lines <= wholeLines && room - size.height >= chatBesideFull) return 'full'
   const least = leastPanelFrame + lineHeight * window.fontScale * Math.min(size.lines, previewLines)
-  return room - oneLineField - chatBesideLeast < least ? 'least' : 'compact'
+  return room - chatBesideLeast < least ? 'least' : 'compact'
 }
 
 const cutShort = (permission: Permission, call: ChatCallRow, form: Form): boolean =>
@@ -412,7 +413,9 @@ const Full = (
   const reason = call.approval?.reason
   return Card(h, palette, key)
     .prop('pointerEvents', measuring ? 'none' : 'auto')
-    .style(measuring ? { position: 'absolute', left: 12, right: 12, bottom: 0, opacity: 0 } : {})
+    .style(
+      measuring ? { position: 'absolute', left: 12, right: 12, bottom: 0, opacity: 0 } : { flexShrink: 0 },
+    )
     .on('layout', ({ layout }) => AppMessage.MeasuredPermission({ key, height: layout.height }))
     .children(
       top(h, palette, calls, call),
@@ -635,6 +638,7 @@ export const PermissionPanel = (
   permission: Permission,
   calls: ReadonlyArray<ChatCallRow>,
   live: boolean,
+  tray: boolean,
 ) => {
   const { face } = permission
   const slot = h.view.key('permission').style({ flexShrink: 1, paddingHorizontal: 12, paddingBottom: 2 })
@@ -643,7 +647,7 @@ export const PermissionPanel = (
   const call = calls.find(({ id }) => id === face.call)
   if (!call) return null
   if (face.shows === 'words') return slot.children(Words(h, palette, permission, calls, call, live))
-  const form = formOf(permission, call)
+  const form = formOf(permission, call, tray)
   return slot.children(
     form === 'measuring' || form === 'full'
       ? Full(h, palette, permission, calls, call, live, form === 'measuring')

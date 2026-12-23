@@ -1177,6 +1177,12 @@ export const ChatScreen = Native.component({
     const continues = sends && !local.continuing && canContinue(view)
     const draft = owner.chatDrafts[composerKey(open)] ?? emptyChatDraft
     const note = local.note || draftNote(draft, home.pairing.homeName)
+    const pictured = draft.pictures.length > 0
+    const fits = fieldFits(local.permission, {
+      continues,
+      returned: draft.returned > 0,
+      pictures: pictured,
+    })
     const shown: Shown = {
       palette,
       state: view?.state,
@@ -1216,7 +1222,7 @@ export const ChatScreen = Native.component({
                       atEnd: local.atEnd || !view?.state,
                     }),
                   ),
-                PermissionPanel(h, palette, local.permission, calls, sends),
+                PermissionPanel(h, palette, local.permission, calls, sends, pictured && fits.tray),
                 Banner(h, palette, home, session, view),
                 note
                   ? h.text
@@ -1235,11 +1241,7 @@ export const ChatScreen = Native.component({
                   live: sends,
                   stops: local.stop?.status !== 'sent' && view?.state?.stopTarget !== undefined,
                   hidden: isWriting(local.permission),
-                  fits: fieldFits(local.permission, {
-                    continues,
-                    returned: draft.returned > 0,
-                    pictures: draft.pictures.length > 0,
-                  }),
+                  fits,
                   pictures: local.pictures as PictureStates,
                 }),
               ),
