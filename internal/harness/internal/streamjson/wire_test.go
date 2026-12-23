@@ -334,16 +334,28 @@ func TestAChatsClaudeStartsInItsWordForTheChatsPermissionMode(t *testing.T) {
 }
 
 func TestAPickedPermissionModeReachesClaudeWhileItWorks(t *testing.T) {
+	const refusal = "Cannot set permission mode to auto: auto mode unavailable for this model"
 	for _, c := range []struct {
+		name     string
 		from, to protocol.ChatPermissionMode
-		word     string
+		words    []string
+		refusal  string
 	}{
-		{protocol.ChatPermissionModeYolo, protocol.ChatPermissionModeAuto, "auto"},
-		{protocol.ChatPermissionModeAcceptEdits, protocol.ChatPermissionModeYolo, "bypassPermissions"},
+		{"YOLO to Accept edits", protocol.ChatPermissionModeYolo, protocol.ChatPermissionModeAcceptEdits, []string{"acceptEdits"}, ""},
+		{"YOLO to Auto", protocol.ChatPermissionModeYolo, protocol.ChatPermissionModeAuto, []string{"acceptEdits", "auto"}, ""},
+		{"YOLO to an Auto that Claude refuses", protocol.ChatPermissionModeYolo, protocol.ChatPermissionModeAuto, []string{"acceptEdits", "auto"}, refusal},
+		{"Accept edits to YOLO", protocol.ChatPermissionModeAcceptEdits, protocol.ChatPermissionModeYolo, []string{"bypassPermissions"}, ""},
 	} {
-		t.Run(string(c.from)+" to "+string(c.to), func(t *testing.T) {
-			w := scripted(t, expect("control_request/initialize"), initialized(claudesdk.Pinned.CLI), expect("user"), state("running"),
-				expect("control_request/set_permission_mode"), switchAnswer(map[string]any{"subtype": "success", "response": map[string]any{"mode": c.word}}))
+		t.Run(c.name, func(t *testing.T) {
+			steps := []step{expect("control_request/initialize"), initialized(claudesdk.Pinned.CLI), expect("user"), state("running")}
+			for i, word := range c.words {
+				answer := map[string]any{"subtype": "success", "response": map[string]any{"mode": word}}
+				if c.refusal != "" && i == len(c.words)-1 {
+					answer = map[string]any{"subtype": "error", "error": c.refusal}
+				}
+				steps = append(steps, expect("control_request/set_permission_mode"), switchAnswer(answer))
+			}
+			w := scripted(t, steps...)
 			if err := w.h.PermissionMode(context.Background(), session, c.from); err != nil {
 				t.Fatal(err)
 			}
@@ -353,13 +365,25 @@ func TestAPickedPermissionModeReachesClaudeWhileItWorks(t *testing.T) {
 			if err := w.h.PermissionMode(context.Background(), session, c.to); err != nil {
 				t.Fatal(err)
 			}
-			w.release(1)
-			w.until("Claude answers the switch", "", func(j journalRead) bool { return j.written >= 3 })
-			if got, want := stdinKinds(w), []string{"control_request/initialize", "user", "control_request/set_permission_mode"}; !slices.Equal(got, want) {
-				t.Fatalf("Claude read %v, want %v", got, want)
+			w.release(len(c.words))
+			w.until("Claude answers the switch", "", func(j journalRead) bool { return j.written >= 2+len(c.words) })
+			var asked []string
+			for _, line := range w.stdin()[2:] {
+				var sent struct {
+					Request struct{ Subtype, Mode string }
+				}
+				if err := json.Unmarshal(line, &sent); err != nil || sent.Request.Subtype != "set_permission_mode" {
+					t.Fatalf("Claude read %s, want only mode switches: %v", line, err)
+				}
+				asked = append(asked, sent.Request.Mode)
 			}
-			if line := string(w.stdin()[2]); !strings.Contains(line, `"mode":"`+c.word+`"`) {
-				t.Fatalf("Claude was asked for %s, want %s", line, c.word)
+			if !slices.Equal(asked, c.words) {
+				t.Fatalf("Claude was asked for %v, want %v", asked, c.words)
+			}
+			entries := w.entries()
+			last, _ := entries[len(entries)-1].Data.(chatlog.Notice)
+			if refused := strings.Contains(last.Text, refusal); refused != (c.refusal != "") {
+				t.Fatalf("the chat's last notice says %q, want a refusal: %v", last.Text, c.refusal != "")
 			}
 		})
 	}

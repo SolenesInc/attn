@@ -164,13 +164,23 @@ func (m *mapper) logf(format string, args ...any) {
 	m.h.host.Logf("%s: chat %s: "+format, append([]any{m.h.def.ID(), m.c.ID()}, args...)...)
 }
 
+func leavingBypassToAModeThatAsksFirst(from, to claudesdk.PermissionMode) []claudesdk.PermissionMode {
+	if from == claudesdk.PermissionModeBypassPermissions && to != claudesdk.PermissionModeAcceptEdits {
+		return []claudesdk.PermissionMode{claudesdk.PermissionModeAcceptEdits, to}
+	}
+	return []claudesdk.PermissionMode{to}
+}
+
 func (m *mapper) pump(ctx context.Context, fx *effects) error {
 	if !fx.s.Core.Ready() || fx.refused {
 		return nil
 	}
+	from := claudesdk.PermissionMode(fx.st.Applied.AgentMode)
 	if err := fx.st.SyncPermissionMode(func(agentMode string) error {
-		ref := modeRef + "/" + strconv.FormatInt(fx.st.Head.Position, 10)
-		fx.feed(claudesdk.Call{At: m.now(), Ref: ref, Request: claudesdk.SetPermissionModeRequest{Mode: claudesdk.PermissionMode(agentMode)}})
+		for _, mode := range leavingBypassToAModeThatAsksFirst(from, claudesdk.PermissionMode(agentMode)) {
+			ref := modeRef + "/" + strconv.FormatInt(fx.st.Head.Position, 10) + "/" + string(mode)
+			fx.feed(claudesdk.Call{At: m.now(), Ref: ref, Request: claudesdk.SetPermissionModeRequest{Mode: mode}})
+		}
 		return fx.err
 	}); err != nil {
 		return err
