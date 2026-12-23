@@ -1,0 +1,1 @@
+The Claude Agent SDK port now matches SDK 0.3.356 at three moments: a call made right after a string prompt, a call made after close(), and a claim under way when its query ends. attn's one-shot model calls still run cold when their spare refuses or ends during the claim.
