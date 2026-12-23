@@ -1,0 +1,1 @@
+The paired sender profile test no longer turns main red at random. It asked for Side's senders but read an older message, sent before the app switched to Side, so it failed at random and usually passed without checking Side at all. It now reads only what arrives after the switch. Only the test changed.
