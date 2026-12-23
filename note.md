@@ -1,0 +1,1 @@
+Five new tests hold what upstream Rune would change without a compile error, such as saving a field that closes while you type and where a saved annotation points, before attn moves off its Rune fork. attn also owns its alert kinds and its on-demand allocation counter, and gives diagrams the column's real width; nothing looks different.
