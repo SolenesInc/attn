@@ -1,6 +1,7 @@
 use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
 use std::path::PathBuf;
+use std::sync::atomic::Ordering;
 
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
@@ -47,7 +48,7 @@ pub(super) fn start(
     FLUSH_COOKIES.set(Some(Box::new(flush_cookies)));
     after(0.0, move || {
         if initialize() {
-            crate::crash_log::chromium_runs();
+            crate::crash_log::CHROMIUM_RUNS.store(true, Ordering::Relaxed);
             end_on_quit();
             rune::nested_loop(|| {
                 cef::run_message_loop();

@@ -30,7 +30,7 @@ const MESSAGE_CHARS: usize = 4_000;
 pub const STILL_RUNNING_AFTER: Duration = Duration::from_secs(10);
 
 static LOG: OnceLock<Log> = OnceLock::new();
-static CHROMIUM: AtomicBool = AtomicBool::new(false);
+pub(crate) static CHROMIUM_RUNS: AtomicBool = AtomicBool::new(false);
 static LAST_ACTION: Mutex<&'static str> = Mutex::new("none");
 
 struct Log {
@@ -100,10 +100,6 @@ pub fn quits_in_order() {
             .collect();
         log.settle(&files);
     }
-}
-
-pub(crate) fn chromium_runs() {
-    CHROMIUM.store(true, Ordering::Relaxed);
 }
 
 pub(crate) fn acts(id: &'static str) {
@@ -185,7 +181,7 @@ impl Log {
         if let Ok(action) = LAST_ACTION.try_lock() {
             let _ = writeln!(facts, "last action: {action}");
         }
-        let chromium = match CHROMIUM.load(Ordering::Relaxed) {
+        let chromium = match CHROMIUM_RUNS.load(Ordering::Relaxed) {
             true => "on",
             false => "off",
         };
