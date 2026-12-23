@@ -18,8 +18,8 @@ pub(crate) const TILE_SLICE_MS: f64 = 8.0;
 /// earned a turn on every frame, 120 in 2 s.
 pub(crate) const ANSWER_EVERY_S: f64 = 0.1;
 /// The drawing thread's time a turn spends placing a screen's waiting items, the rest of the
-/// slice left to the rows it moves and a collector step: 40 rows in view cost 0.7 ms and the worst
-/// collector step after first load 2.9 ms on an M5 (the timing child's report, s-4bszvg).
+/// slice left to the rows it moves and a collector step: a turn of the Sessions module's first load
+/// of 1,000 agents takes 6.0 ms at p99 and 6.5 ms at worst on an M5 (`measure shipped`, 2026-12-23).
 pub(crate) const PLACE_MS: f64 = 4.0;
 /// Honest tiles build at most 383 nodes a frame (Board); 4,000 boxes a frame cost 12 ms of update
 /// in the prototype. Building 20,000 took 7.4 of an entry's 8 ms; at 4,000 the cut lands at 1.4 ms.

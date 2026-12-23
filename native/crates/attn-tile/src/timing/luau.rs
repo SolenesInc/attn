@@ -8,7 +8,7 @@ use rune_luau::Script;
 
 use crate::doors::SharedDoors;
 use crate::host;
-use crate::screen::{Screen, Shared};
+use crate::screen::{Logos, Screen, Shared};
 use crate::store::{Change, path};
 
 pub(crate) struct Vm {
@@ -29,6 +29,10 @@ impl Vm {
     pub(crate) fn module(name: &str, entry: &str, files: &[(&str, &str)], now: &str) -> Vm {
         let shared = Rc::new(Shared::default());
         shared.set_now(now);
+        shared.set_logos(1, || Logos {
+            other: Some((&attn_ui::icon::AGENT).into()),
+            ..Default::default()
+        });
         let doors = SharedDoors::default();
         name.clone_into(&mut doors.borrow_mut().name);
         let screen = Screen::new(shared.clone(), doors.clone(), name.to_owned());
@@ -81,21 +85,20 @@ impl Vm {
         if self.drawn.replace(revision) == revision {
             return;
         }
-        drop(host::render::<()>(
-            &self.script,
-            &self.screen,
-            &self.doors,
-            true,
-        ));
-        if let Some(error) = self.script.error() {
-            panic!("render: {}", error.message);
-        }
+        self.script.begin_frame();
+        let (drawn, _) = host::render::<()>(&self.script, &self.screen, &self.doors, true);
+        self.expect_drawn("render", &drawn);
     }
 
     pub(crate) fn row(&self, id: usize, key: &str) {
-        drop(self.screen.build_shown::<()>(id, key));
-        if let Some(error) = self.script.error() {
-            panic!("row {key}: {}", error.message);
+        self.script.begin_frame();
+        let drawn = self.screen.build_shown::<()>(id, key);
+        self.expect_drawn(key, &drawn);
+    }
+
+    fn expect_drawn(&self, what: &str, drawn: &rune::El) {
+        if drawn.key_ref() == Some("luau-error") {
+            panic!("{what}: {:?}", self.script.log().last());
         }
     }
 

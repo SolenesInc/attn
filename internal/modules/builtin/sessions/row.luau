@@ -62,12 +62,17 @@ local function settling(s, read)
 	return is and (if is == "held" then { held = true } else { firesAt = s.auto_settle_fires_at })
 end
 
+local function key_in(band: string?, id: string): string
+	return (PREFIX[band or "working"] or "queue-settled") .. "." .. id
+end
+
 local function key_of(s, read): string
-	return (PREFIX[rules.band(s, read) or "working"] or "queue-settled") .. "." .. s.id
+	return key_in(rules.band(s, read), s.id)
 end
 
 local function agent(s, read, at, does)
-	local band, key = rules.band(s, read), key_of(s, read)
+	local band = rules.band(s, read)
+	local key = key_in(band, s.id)
 	local can, away = rules.controls(s, read, band), rules.offline(s, read)
 	local peeked, chain = does.peeked(s.id), read.value("chains", s.id)
 	return ui.agentRow({
