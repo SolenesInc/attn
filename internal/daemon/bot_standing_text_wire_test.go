@@ -15,13 +15,27 @@ import (
 	"github.com/victorarias/attn/internal/testworld"
 )
 
+// botAskCard is how a bot reads that it asks on the card in its chat.
+func botAskCard(t *testing.T, form string) string {
+	t.Helper()
+	approved, err := fs.ReadFile(prompts.Files(), map[string]string{"tools": "content/session/bot-ask-card.md", "cli": "content/session/bot-ask-card-cli.md"}[form])
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.TrimSuffix(string(approved), "\n")
+}
+
 func standingText(t *testing.T, form string, b protocol.Bot) string {
 	t.Helper()
+	card := ""
+	if !strings.HasPrefix(form, "interview-") {
+		card = botAskCard(t, form)
+	}
 	approved, err := fs.ReadFile(prompts.Files(), "content/session/bot-"+form+".md")
 	if err != nil {
 		t.Fatal(err)
 	}
-	return strings.TrimSpace(strings.NewReplacer("{{name}}", b.Name, "{{id}}", b.ID, "{{folder}}", b.Folder).Replace(string(approved)))
+	return strings.TrimSpace(strings.NewReplacer("{{card}}", card, "{{name}}", b.Name, "{{id}}", b.ID, "{{folder}}", b.Folder).Replace(string(approved)))
 }
 
 // botReads is what the bot's agent has read of attn's text once it took a message. A harness that
@@ -89,9 +103,27 @@ func TestARoutineRunOfABotWithNoInstructionsReadsNothingAboutAnInterview(t *test
 	r.hourly("Rent check", "Check the rent.")
 	r.run("Rent check")
 	read := r.HeadlessTask().Instructions
-	if !strings.Contains(read, standingText(t, "tools", r.bot)) || strings.Contains(read, "Start without instructions") {
+	if !strings.Contains(read, strings.Replace(standingText(t, "tools", r.bot), botAskCard(t, "tools"), "", 1)) || strings.Contains(read, "Start without instructions") {
 		t.Fatalf("a routine run of a bot with no instructions reads %q, want the bot's standing text and nothing about an interview", read)
 	}
+}
+
+func TestOnlyABotsOwnChatReadsHowToAskOnItsCardInPlaceOfAttnsRulesForEveryAsk(t *testing.T) {
+	r := newRoutineWorld(t)
+	setSetting(t, r.app, "asks_enabled", "true")
+	reads := func(who, read string, card bool) {
+		t.Helper()
+		if strings.Contains(read, botAskCard(t, "tools")) != card || strings.Contains(read, "## Asking the user") == card {
+			t.Errorf("%s reads %q, want how to ask on its card: %v, and attn's rules for every ask: %v", who, read, card, !card)
+		}
+	}
+	reads("a bot in its own chat", botReads(t, r.world, r.app, fakeagent.Claude, string(r.bot.SessionID), "words-1", ""), true)
+	r.hourly("Rent check", "Check the rent.")
+	r.run("Rent check")
+	run := r.HeadlessTask()
+	run.Answer("")
+	reads("a routine run", run.Instructions, false)
+	reads("a chat that is no bot's", botReads(t, r.world, r.app, fakeagent.Claude, chatAtRest(t, r.world, r.app, fakeagent.Claude), "words-2", ""), false)
 }
 
 func TestEveryBotReadsTheStandingTextWithItsOwnNameIDAndFolderAndARenamedBotReadsItsNewName(t *testing.T) {

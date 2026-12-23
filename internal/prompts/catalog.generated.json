@@ -44,6 +44,27 @@
                             "source": "content/session/bot-tools.md",
                             "bindings": [
                               {
+                                "name": "card",
+                                "node": {
+                                  "kind": "when",
+                                  "condition": {
+                                    "field": {
+                                      "name": "bot_chat",
+                                      "kind": "flag",
+                                      "description": "This session is the bot chat, where the user talks with that bot, and not one of the bot's routine chats."
+                                    },
+                                    "test": "enabled"
+                                  },
+                                  "children": [
+                                    {
+                                      "kind": "text",
+                                      "id": "session.bot-ask-card",
+                                      "source": "content/session/bot-ask-card.md"
+                                    }
+                                  ]
+                                }
+                              },
+                              {
                                 "name": "name",
                                 "node": {
                                   "kind": "input",
@@ -86,6 +107,27 @@
                             "id": "session.bot-cli",
                             "source": "content/session/bot-cli.md",
                             "bindings": [
+                              {
+                                "name": "card",
+                                "node": {
+                                  "kind": "when",
+                                  "condition": {
+                                    "field": {
+                                      "name": "bot_chat",
+                                      "kind": "flag",
+                                      "description": "This session is the bot chat, where the user talks with that bot, and not one of the bot's routine chats."
+                                    },
+                                    "test": "enabled"
+                                  },
+                                  "children": [
+                                    {
+                                      "kind": "text",
+                                      "id": "session.bot-ask-card-cli",
+                                      "source": "content/session/bot-ask-card-cli.md"
+                                    }
+                                  ]
+                                }
+                              },
                               {
                                 "name": "name",
                                 "node": {
@@ -863,82 +905,98 @@
                     "kind": "compose",
                     "children": [
                       {
-                        "kind": "text",
-                        "id": "ask.rules",
-                        "source": "content/ask/rules.md",
-                        "bindings": [
+                        "kind": "choose",
+                        "condition": {
+                          "field": {
+                            "name": "bot_chat",
+                            "kind": "flag",
+                            "description": "This session is the bot chat, where the user talks with that bot, and not one of the bot's routine chats."
+                          },
+                          "test": "enabled"
+                        },
+                        "children": [
                           {
-                            "name": "visuals",
-                            "node": {
-                              "kind": "text",
-                              "id": "ask.visuals",
-                              "source": "content/ask/visuals.md",
-                              "bindings": [
-                                {
-                                  "name": "artifact",
-                                  "node": {
-                                    "kind": "when",
-                                    "condition": {
-                                      "field": {
-                                        "name": "artifacts_enabled",
-                                        "kind": "flag",
-                                        "description": "Offer artifacts in the ask guidance when the session launched with artifacts_enabled on."
-                                      },
-                                      "test": "enabled"
-                                    },
-                                    "children": [
-                                      {
-                                        "kind": "text",
-                                        "id": "ask.visuals-artifact",
-                                        "source": "content/ask/visuals-artifact.md"
+                            "kind": "compose"
+                          },
+                          {
+                            "kind": "text",
+                            "id": "ask.rules",
+                            "source": "content/ask/rules.md",
+                            "bindings": [
+                              {
+                                "name": "visuals",
+                                "node": {
+                                  "kind": "text",
+                                  "id": "ask.visuals",
+                                  "source": "content/ask/visuals.md",
+                                  "bindings": [
+                                    {
+                                      "name": "artifact",
+                                      "node": {
+                                        "kind": "when",
+                                        "condition": {
+                                          "field": {
+                                            "name": "artifacts_enabled",
+                                            "kind": "flag",
+                                            "description": "Offer artifacts in the ask guidance when the session launched with artifacts_enabled on."
+                                          },
+                                          "test": "enabled"
+                                        },
+                                        "children": [
+                                          {
+                                            "kind": "text",
+                                            "id": "ask.visuals-artifact",
+                                            "source": "content/ask/visuals-artifact.md"
+                                          }
+                                        ]
                                       }
-                                    ]
-                                  }
-                                },
-                                {
-                                  "name": "module",
-                                  "node": {
-                                    "kind": "when",
-                                    "condition": {
-                                      "field": {
-                                        "name": "modules_enabled",
-                                        "kind": "flag",
-                                        "description": "Offer module screens in the ask guidance when the session launched with modules_enabled on."
-                                      },
-                                      "test": "enabled"
                                     },
-                                    "children": [
-                                      {
-                                        "kind": "text",
-                                        "id": "ask.visuals-module",
-                                        "source": "content/ask/visuals-module.md"
+                                    {
+                                      "name": "module",
+                                      "node": {
+                                        "kind": "when",
+                                        "condition": {
+                                          "field": {
+                                            "name": "modules_enabled",
+                                            "kind": "flag",
+                                            "description": "Offer module screens in the ask guidance when the session launched with modules_enabled on."
+                                          },
+                                          "test": "enabled"
+                                        },
+                                        "children": [
+                                          {
+                                            "kind": "text",
+                                            "id": "ask.visuals-module",
+                                            "source": "content/ask/visuals-module.md"
+                                          }
+                                        ]
                                       }
-                                    ]
-                                  }
-                                },
-                                {
-                                  "name": "surface",
-                                  "node": {
-                                    "kind": "when",
-                                    "condition": {
-                                      "field": {
-                                        "name": "surfaces_enabled",
-                                        "kind": "flag",
-                                        "description": "Offer surfaces in the ask guidance when the session launched with surfaces_enabled on."
-                                      },
-                                      "test": "enabled"
                                     },
-                                    "children": [
-                                      {
-                                        "kind": "text",
-                                        "id": "ask.visuals-surface",
-                                        "source": "content/ask/visuals-surface.md"
+                                    {
+                                      "name": "surface",
+                                      "node": {
+                                        "kind": "when",
+                                        "condition": {
+                                          "field": {
+                                            "name": "surfaces_enabled",
+                                            "kind": "flag",
+                                            "description": "Offer surfaces in the ask guidance when the session launched with surfaces_enabled on."
+                                          },
+                                          "test": "enabled"
+                                        },
+                                        "children": [
+                                          {
+                                            "kind": "text",
+                                            "id": "ask.visuals-surface",
+                                            "source": "content/ask/visuals-surface.md"
+                                          }
+                                        ]
                                       }
-                                    ]
-                                  }
+                                    }
+                                  ]
                                 }
-                              ]
-                            }
+                              }
+                            ]
                           }
                         ]
                       },
@@ -12961,5 +13019,5 @@
       ]
     }
   ],
-  "definitions_hash": "cc8487ea12cc7bd000a6b937c0846f07729523edd239760a84c5e6cf8e7bb664"
+  "definitions_hash": "7f86035d2376f12227b435ad8550ca07d9eaa13e825ba3cda499f061b997a8d4"
 }
