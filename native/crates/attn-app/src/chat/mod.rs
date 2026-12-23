@@ -697,7 +697,7 @@ pub(crate) fn body(
     (holder, session, held): (&Holder, &str, bool),
     (facts, chip): (&attn_client::Facts, Option<&ChipWords>),
     pictures: &crate::markdown::images::Pictures,
-    now_ms: i64,
+    (now_ms, still): (i64, bool),
     t: &Tokens,
 ) -> El {
     let pane = holder.pane.as_str();
@@ -746,7 +746,7 @@ pub(crate) fn body(
             let session = session.to_owned();
             move |s: &mut State, range| cards::seen(s, &session, range)
         });
-    let live_card = state_line::live_card((pane, session), chat, tile, now_ms, t);
+    let live_card = state_line::live_card((pane, session), chat, tile, (now_ms, still), t);
     let bottom_session = session.to_owned();
     let rows = col()
         .key(view_key(pane))

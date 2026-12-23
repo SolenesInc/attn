@@ -34,6 +34,7 @@ mod reading;
 mod said;
 mod search_field;
 mod segmented;
+mod shimmer;
 mod size;
 mod space;
 mod split;
@@ -100,6 +101,7 @@ pub use reading::{
 pub use said::{Part, Said};
 pub use search_field::{SEARCH_FLOOR, search_field};
 pub use segmented::{Segment, Segmented};
+pub use shimmer::shimmer_words;
 pub use size::Size;
 pub(crate) use space::Space;
 pub use split::{Join, split};

@@ -1,8 +1,8 @@
 use attn_client::{Chat, Connection, Facts, Live};
 use attn_ui::Tokens;
 use attn_ui::blocks::{
-    BackgroundTask, LiveCalls, chat_background_line, chat_background_list, chat_live_card,
-    chat_live_line, chat_meter, chat_offline_banner,
+    BackgroundTask, LiveCalls, LiveMark, chat_background_line, chat_background_list,
+    chat_live_card, chat_live_line, chat_meter, chat_offline_banner,
 };
 use rune::{El, KeyPlatform, col};
 use serde_json::Value;
@@ -14,10 +14,10 @@ pub(super) fn live_card(
     (pane, session): (&str, &str),
     chat: &Chat,
     tile: &Tile,
-    now_ms: i64,
+    (now_ms, still): (i64, bool),
     t: &Tokens,
 ) -> Option<El> {
-    let line = live_line((pane, session), chat, tile, now_ms, t);
+    let line = live_line((pane, session), chat, tile, (now_ms, still), t);
     let background = background((pane, session), chat, tile, line.is_some(), now_ms, t);
     let sections: Vec<El> = line.into_iter().chain(background).collect();
     (!sections.is_empty()).then(|| chat_live_card(sections, t))
@@ -122,7 +122,7 @@ fn live_line(
     (pane, session): (&str, &str),
     chat: &Chat,
     tile: &Tile,
-    now_ms: i64,
+    (now_ms, still): (i64, bool),
     t: &Tokens,
 ) -> Option<El> {
     let state = chat.state().filter(|_| super::talk::working(chat))?;
@@ -130,12 +130,20 @@ fn live_line(
         Some(since) => format!("{doing} for {}", elapsed(now_ms - since as i64)),
         None => doing.to_owned(),
     };
-    let (status, ink, spinning) = match state.get("status").and_then(Value::as_str) {
+    let (status, ink, mark) = match state.get("status").and_then(Value::as_str) {
         Some("working") if super::approval::waits(tile) => {
-            ("Needs your OK".to_owned(), t.warning, false)
+            ("Needs your OK".to_owned(), t.warning, LiveMark::None)
         }
-        Some("working") => (busy("Working"), t.state_working, true),
-        Some("compacting") => (busy("Compacting"), t.state_working, false),
+        Some("working") => (
+            busy("Working"),
+            t.state_working,
+            if still {
+                LiveMark::Still
+            } else {
+                LiveMark::Moving
+            },
+        ),
+        Some("compacting") => (busy("Compacting"), t.state_working, LiveMark::None),
         _ => return None,
     };
     let calls = tile.live.current.as_ref().map(|current| LiveCalls {
@@ -149,7 +157,7 @@ fn live_line(
         format!("tile.{pane}.chat.status"),
         status,
         ink,
-        spinning,
+        mark,
         calls,
         t,
     )

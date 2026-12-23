@@ -1,13 +1,13 @@
 use std::ops::Range;
 
-use rune::{Color, El, PillStyle, Pixels, TextHighlight, col, row};
+use rune::{Color, El, LoopSpec, PillStyle, Pixels, TextHighlight, col, row};
 use rune_kit::ScrollBar;
 
 use crate::Tokens;
 use crate::colors::{READS, moved_until_it_reads};
 use crate::system::{
-    IconSize, Radius, Said, Space, Type, door, icon, layers, meter_of, meter_ticked, tonal_chip,
-    words,
+    IconSize, Radius, Said, Space, Type, door, icon, layers, meter_of, meter_ticked, shimmer_words,
+    tonal_chip, words,
 };
 
 pub const CHAT_MEASURE: f32 = 736.0;
@@ -16,6 +16,8 @@ pub const USER_FOLD_HEIGHT: f32 = 176.0;
 
 const PERSON_SHARE: f32 = 0.8;
 const CALL_LINE: f32 = 24.0;
+const RING_TURN: f64 = 1.2;
+const RING_FPS: f32 = 30.0;
 const CALL_DETAIL_MAX_H: f32 = 320.0;
 const COMPOSER_MAX_H: f32 = 220.0;
 const THOUGHT_PREVIEW_MAX_H: f32 = 68.0;
@@ -265,11 +267,19 @@ pub fn chat_live_line(
     key: impl Into<String>,
     said: String,
     ink: rune::Color,
-    spinning: bool,
+    mark: LiveMark,
     calls: Option<LiveCalls>,
     t: &Tokens,
 ) -> El {
-    let head = live_head(key, said, ink, spinning.then_some(&crate::icon::WORKING));
+    let ring = || icon(&crate::icon::WORKING, IconSize::Small, ink);
+    let head = match mark {
+        LiveMark::None => live_head(key, said, ink, None),
+        LiveMark::Still => live_head(key, said, ink, Some(ring())),
+        LiveMark::Moving => live_head_of(
+            Some(ring().looping(LoopSpec::rotation(RING_TURN).fps(RING_FPS))),
+            shimmer_words(key, said, Type::Small, ink),
+        ),
+    };
     let Some(calls) = calls else {
         return live_section(head, None, None, t);
     };
@@ -283,6 +293,16 @@ pub fn chat_live_line(
         }))
         .child(words(count, Type::Small, activity_ink(t)).single_line());
     live_section(head, Some(calls.current), Some(calls.open), t)
+}
+
+/// What stands before a live line's words.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LiveMark {
+    None,
+    /// The working ring at rest, for someone who asked for less motion.
+    Still,
+    /// The working ring turning while light runs through the words.
+    Moving,
 }
 
 pub struct LiveCalls {
@@ -302,8 +322,13 @@ pub fn chat_background_line(
     open: Option<bool>,
     t: &Tokens,
 ) -> El {
-    let head = live_head(key, said, ink, Some(&crate::icon::BACKGROUND))
-        .children(aside.map(|aside| words(aside, Type::Small, activity_ink(t)).single_line()));
+    let head = live_head(
+        key,
+        said,
+        ink,
+        Some(icon(&crate::icon::BACKGROUND, IconSize::Small, ink)),
+    )
+    .children(aside.map(|aside| words(aside, Type::Small, activity_ink(t)).single_line()));
     live_section(head, latest.map(|task| task.build(t)), open, t)
 }
 
@@ -354,23 +379,20 @@ impl BackgroundTask {
     }
 }
 
-fn live_head(
-    key: impl Into<String>,
-    said: String,
-    ink: rune::Color,
-    mark: Option<&'static rune::Icon>,
-) -> El {
+fn live_head(key: impl Into<String>, said: String, ink: rune::Color, mark: Option<El>) -> El {
     let label = words(said.clone(), Type::Small, ink)
         .key(key.into())
         .label(said)
         .single_line()
-        .truncate()
-        .grow(1.0)
-        .min_w(0.0);
+        .truncate();
+    live_head_of(mark, label)
+}
+
+fn live_head_of(mark: Option<El>, label: El) -> El {
     door::gap(row().w_full().items_center().min_w(0.0), Space::S8)
         .min_h(CALL_LINE)
-        .children(mark.map(|mark| icon(mark, IconSize::Small, ink)))
-        .child(label)
+        .children(mark)
+        .child(label.grow(1.0).min_w(0.0))
 }
 
 fn live_section(head: El, below: Option<El>, open: Option<bool>, t: &Tokens) -> El {

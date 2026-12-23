@@ -229,7 +229,7 @@ fn a_chat_pane_on_the_shown_desktop_lists_its_chat_s_rows_and_keeps_them_when_th
 }
 
 #[test]
-fn a_working_chat_counts_its_seconds_only_while_its_tile_shows() {
+fn a_working_chat_moves_unless_motion_is_reduced_and_counts_its_seconds_while_its_tile_shows() {
     let mut world = opened(Daemon::scripted());
     let ops = json!([
         ["s", ["state", "status"], "working"],
@@ -246,6 +246,12 @@ fn a_working_chat_counts_its_seconds_only_while_its_tile_shows() {
         !world.runtime_rests_for(Duration::from_secs(2)),
         "the strip counts the run's seconds"
     );
+    assert!(world.runtime().animating);
+    world.reduce_motion();
+    assert!(
+        !world.runtime().animating,
+        "a working chat holds still for someone who asked for less motion"
+    );
 
     world.gesture(|app| app.click(Target::key("sidebar.home")));
     world.advance(Duration::from_secs(1));
@@ -257,7 +263,7 @@ fn a_working_chat_counts_its_seconds_only_while_its_tile_shows() {
 }
 
 #[test]
-fn a_working_chat_counts_its_seconds_again_once_what_covered_its_tile_goes() {
+fn a_working_chat_rests_while_covered_and_moves_and_counts_again_once_its_tile_shows() {
     use attn_app::Action;
     let garden = || vec![Action::BoardOpen, Action::BoardOpen];
     let desktop = || Action::GoToDesktop {
@@ -267,6 +273,7 @@ fn a_working_chat_counts_its_seconds_again_once_what_covered_its_tile_goes() {
         (garden(), Some("escape"), None),
         (garden(), None, Some(Action::BoardOpen)),
         (vec![Action::DesktopOverview], Some("enter"), None),
+        (vec![Action::UiOpenSettings], Some("escape"), None),
         (vec![Action::SessionGoToDashboard], None, Some(desktop())),
     ] {
         let mut world = opened(Daemon::scripted());
@@ -287,6 +294,10 @@ fn a_working_chat_counts_its_seconds_again_once_what_covered_its_tile_goes() {
             run(&mut world, action);
         }
         world.advance(Duration::from_secs(2));
+        assert!(
+            !world.runtime().animating,
+            "a chat under {covers:?} holds still"
+        );
         if let Some(key) = key {
             world.gesture(|app| app.press(key));
             world.settle();
@@ -300,6 +311,7 @@ fn a_working_chat_counts_its_seconds_again_once_what_covered_its_tile_goes() {
             "after {covers:?}: {}",
             world.screen()
         );
+        assert!(world.runtime().animating, "after {covers:?}");
     }
 }
 
@@ -3085,6 +3097,8 @@ fn a_message_sent_after_a_long_answer_leaves_the_answer_s_end_on_screen_as_its_t
     press(&mut world, Key::Enter);
     world.advance(Duration::from_secs(2));
     answer_shows(&world, "once a message is sent from further up");
+    change(&mut world, 5, json!([["s", ["state", "status"], "idle"]]));
+    world.advance(Duration::from_secs(2));
     assert!(world.runtime_is_at_rest());
 }
 
