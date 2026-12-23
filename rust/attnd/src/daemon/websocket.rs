@@ -185,27 +185,18 @@ impl WsClient {
 struct Hub {
     clients: HashMap<u64, Arc<WsClient>>,
     connections: HashMap<u64, Arc<WsClient>>,
-    stopped: bool,
 }
 
 #[derive(Default)]
 pub struct WsHub(Mutex<Hub>);
 
 impl WsHub {
-    fn track(&self, client: &Arc<WsClient>) -> bool {
-        let mut hub = self.0.lock();
-        if !hub.stopped {
-            hub.connections.insert(client.id, client.clone());
-        }
-        !hub.stopped
+    fn track(&self, client: &Arc<WsClient>) {
+        self.0.lock().connections.insert(client.id, client.clone());
     }
 
-    pub fn add(&self, client: &Arc<WsClient>) -> bool {
-        let mut hub = self.0.lock();
-        if !hub.stopped {
-            hub.clients.insert(client.id, client.clone());
-        }
-        !hub.stopped
+    pub fn add(&self, client: &Arc<WsClient>) {
+        self.0.lock().clients.insert(client.id, client.clone());
     }
 
     fn forget(&self, client: &WsClient) {
@@ -217,19 +208,6 @@ impl WsHub {
         hub.connections.remove(&client.id);
         hub.clients.remove(&client.id);
         client.close_send_channel_with_status(CloseCode::Normal, "");
-    }
-
-    pub fn close_all(&self) {
-        let connections = {
-            let mut hub = self.0.lock();
-            hub.stopped = true;
-            hub.clients.clear();
-            std::mem::take(&mut hub.connections)
-        };
-        for client in connections.values() {
-            client.close_send_channel_with_status(CloseCode::Normal, "");
-            client.abort_transport();
-        }
     }
 
     pub fn client_count(&self) -> usize {
@@ -508,9 +486,7 @@ impl Daemon {
             terminal_order: KeyedOrder::default(),
             arrangements: Mutex::default(),
         });
-        if !self.hub.track(&client) {
-            return client.abort_transport();
-        }
+        self.hub.track(&client);
         self.logf("WebSocket connection accepted, awaiting client_hello");
         let (sink, stream) = socket.split();
         let (pings, pinging) = mpsc::channel(1);

@@ -213,8 +213,4 @@ impl Store {
     pub async fn terminal_bindings(&self) -> Result<Vec<TerminalBinding>> {
         self.home.read(|tx| Ok(list_terminal_bindings(tx)?)).await
     }
-
-    pub async fn close(&self) {
-        self.home.close().await;
-    }
 }

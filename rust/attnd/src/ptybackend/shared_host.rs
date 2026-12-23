@@ -69,13 +69,11 @@ pub struct SharedHostControl {
 #[derive(Default)]
 pub struct SharedMonitors {
     running: HashMap<HostIncarnation, Arc<SharedHostMonitor>>,
-    stopping: bool,
 }
 
 pub struct SharedHostMonitor {
     incarnation: HostIncarnation,
     stop: CancellationToken,
-    done: CancellationToken,
     stopping: AtomicBool,
 }
 
@@ -183,18 +181,6 @@ impl WorkerBackend {
         ControlCall::Delivered(Box::new(accepted(session_id, answer)))
     }
 
-    pub async fn close_shared_controls(&self) {
-        let controls: Vec<_> = self
-            .shared_controls
-            .lock()
-            .drain()
-            .map(|(_, control)| control)
-            .collect();
-        for control in controls {
-            retire(&control).await;
-        }
-    }
-
     async fn close_shared_control(&self, inc: &HostIncarnation) {
         let control = self.shared_controls.lock().remove(inc);
         if let Some(control) = control {
@@ -218,9 +204,6 @@ impl WorkerBackend {
     pub fn start_shared_host_monitor(self: &Arc<Self>, session: &Arc<WorkerSession>) {
         let inc = HostIncarnation::of(session);
         let mut monitors = self.shared_monitors.lock();
-        if monitors.stopping {
-            return;
-        }
         if let Some(monitor) = monitors.running.get(&inc) {
             if !monitor.stopping.load(Ordering::Relaxed) {
                 let (backend, session) = (self.clone(), session.clone());
@@ -233,7 +216,6 @@ impl WorkerBackend {
         let monitor = Arc::new(SharedHostMonitor {
             incarnation: inc.clone(),
             stop: CancellationToken::new(),
-            done: CancellationToken::new(),
             stopping: AtomicBool::new(false),
         });
         monitors.running.insert(inc, monitor.clone());
@@ -248,8 +230,6 @@ impl WorkerBackend {
             {
                 monitors.running.remove(&monitor.incarnation);
             }
-            drop(monitors);
-            monitor.done.cancel();
         });
     }
 
@@ -334,23 +314,6 @@ impl WorkerBackend {
         }
     }
 
-    pub async fn close_shared_monitors(&self) {
-        let monitors: Vec<_> = {
-            let mut monitors = self.shared_monitors.lock();
-            monitors.stopping = true;
-            monitors
-                .running
-                .drain()
-                .map(|(_, monitor)| monitor)
-                .collect()
-        };
-        for monitor in monitors {
-            monitor.stopping.store(true, Ordering::Relaxed);
-            monitor.stop.cancel();
-            monitor.done.cancelled().await;
-        }
-    }
-
     fn drop_monitor_if_unused_locked(
         &self,
         monitors: &mut SharedMonitors,
@@ -360,7 +323,7 @@ impl WorkerBackend {
             .running
             .get(&monitor.incarnation)
             .is_some_and(|current| Arc::ptr_eq(current, monitor));
-        if monitors.stopping || monitor.stopping.load(Ordering::Relaxed) || !current {
+        if monitor.stopping.load(Ordering::Relaxed) || !current {
             return true;
         }
         if !self.shared_host_sessions(&monitor.incarnation).is_empty() {

@@ -58,11 +58,6 @@ impl Daemon {
             .map_err(|err| format!("start event bus: {err}"))
     }
 
-    pub async fn stop_event_bus(&self) {
-        self.listeners.lock().clear();
-        self.bus.stop().await;
-    }
-
     pub fn watch_event_bus(self: &Arc<Self>) {
         let bus = self.bus.clone();
         self.life.go("reportLoudProducersAtStart", async move {

@@ -65,7 +65,8 @@ impl Daemon {
             given(&m.client_id).trim(),
             m.capabilities
         ));
-        if first && self.hub.add(client) {
+        if first {
+            self.hub.add(client);
             self.logf(&format!(
                 "WebSocket client connected ({} total)",
                 self.hub.client_count()

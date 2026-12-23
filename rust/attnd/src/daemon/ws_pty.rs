@@ -369,9 +369,6 @@ impl Daemon {
     }
 
     async fn terminal_needs_resync(&self, terminal: &str) -> bool {
-        if self.stopping() {
-            return false;
-        }
         let (ctx, _done) = self.life.ctx().with_timeout(ENDED_STREAM_PROBE_TIMEOUT);
         match self.backend.session_info(&ctx, terminal).await {
             Err(err) if err.session_not_found() => return false,

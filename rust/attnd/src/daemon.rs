@@ -66,7 +66,6 @@ pub struct Daemon {
     recovery: Mutex<recovery::Recovery>,
     theme: Mutex<TerminalTheme>,
     transports: Lifetime,
-    stopping: AtomicBool,
     started: AtomicBool,
     log: Arc<LogFile>,
     _pid_file: File,
@@ -319,7 +318,6 @@ impl Daemon {
             recovery: Mutex::new(recovery::Recovery::pending()),
             theme: Default::default(),
             transports: Lifetime::new(),
-            stopping: AtomicBool::new(false),
             started: AtomicBool::new(false),
             log,
             _pid_file: pid_file,
@@ -384,27 +382,7 @@ impl Daemon {
         self.started.load(Ordering::Acquire)
     }
 
-    pub fn stopping(&self) -> bool {
-        self.stopping.load(Ordering::Acquire)
-    }
-
     pub fn terminal_theme(&self) -> TerminalTheme {
         self.theme.lock().clone()
-    }
-
-    /// Go's Daemon.Stop: refuse new work, end the connections, wait for every task, then close what they used.
-    pub async fn stop(&self) {
-        self.stopping.store(true, Ordering::Release);
-        self.life.end();
-        self.hub.close_all();
-        self.life.wait(|message| self.logf(message)).await;
-        self.transports.end();
-        self.transports.wait(|message| self.logf(message)).await;
-        self.backend.shutdown().await;
-        self.stop_event_bus().await;
-        self.store.close().await;
-        let _ = files::run(|fs| fs.remove_file(config::socket_path())).await;
-        self.logf("daemon stopped");
-        self.log.flush().await;
     }
 }

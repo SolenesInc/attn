@@ -57,11 +57,6 @@ impl Daemon {
 
     pub async fn startup_recovery(self: &Arc<Self>, previous: PreviousRun) {
         pausepoint::at(pausepoints::DAEMON_STARTUP_RECOVERY).await;
-        if self.stopping() {
-            return self.logf(
-                "startup recovery skipped: the daemon is stopping; the next daemon recovers",
-            );
-        }
         self.recover_sessions(Arc::new(previous)).await;
         let waiting = {
             let mut recovery = self.recovery.lock();
@@ -117,9 +112,6 @@ impl Daemon {
             if attempt > 1 {
                 tokio::time::sleep(STARTUP_RETRY_DELAY).await;
             }
-            if self.stopping() {
-                return;
-            }
             complete = self.recover_pty_backend(RETRY_TIMEOUT).await;
         }
         let unsettled = self.reconcile_sessions(&previous, complete, complete).await;
@@ -167,9 +159,6 @@ impl Daemon {
         complete: bool,
         settle: bool,
     ) -> usize {
-        if self.stopping() {
-            return 0;
-        }
         let ctx = CancelCtx::background();
         let teardowns = self.store.session_teardowns().await.unwrap_or_default();
         let closing: BTreeSet<&String> = teardowns.iter().map(|(session, _)| session).collect();

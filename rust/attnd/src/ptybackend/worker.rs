@@ -566,13 +566,6 @@ impl WorkerBackend {
         }
     }
 
-    pub async fn shutdown(&self) {
-        self.close_shared_monitors().await;
-        self.close_shared_controls().await;
-        self.tasks.end();
-        self.tasks.wait(|line| self.logf(line.to_string())).await;
-    }
-
     pub(super) fn registry_dir(&self) -> PathBuf {
         ptyhost::registry_dir(&self.cfg.data_root, &self.cfg.daemon_instance_id)
     }
