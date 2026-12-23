@@ -1,0 +1,54 @@
+# The accounts tier of SDK parity: the reference and the Go port on the pinned
+# CLI against Anthropic's API (docs/internal/sdk-parity.md, The accounts tier).
+# Each run spends from the API key, so it starts only by hand. The artifact is
+# public: it holds the command's report and recordings, never its run folders,
+# whose process logs hold the key.
+name: SDK parity accounts tier
+run-name: SDK parity accounts tier on ${{ inputs.ref }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 'The branch or commit to test'
+        required: true
+        default: main
+
+permissions:
+  contents: read
+
+jobs:
+  accounts:
+    name: Accounts tier
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: Set up Go and Node.js
+        uses: ./.github/actions/setup-toolchains
+        with:
+          go: 'true'
+          node: 'true'
+
+      - name: Fetch the pinned SDK and CLI
+        run: go run ./scripts/sdk-parity fetch
+
+      - name: Run the accounts tier
+        env:
+          SDK_PARITY_ANTHROPIC_API_KEY: ${{ secrets.SDK_PARITY_ANTHROPIC_API_KEY }}
+        run: go run ./scripts/sdk-parity accounts --out "$RUNNER_TEMP/sdk-parity-accounts"
+
+      - name: Print the driver logs
+        if: failure()
+        run: find /tmp/attn-sdk-parity/runs -name driver.log -size +0 -print -exec cat {} \;
+
+      - name: Upload the report and the recordings
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sdk-parity-accounts-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/sdk-parity-accounts
+          if-no-files-found: warn

@@ -16,16 +16,15 @@ import (
 	"github.com/victorarias/attn/internal/sdkparity"
 )
 
-// accountsTap is a test-account run's part of tap.json: the tap holds every stdin line but the initialize request
-// until the CLI's initialize answer shows the test account, and stops the CLI once the run's tokens pass the tripwire.
+// accountsTap is an accounts run's part of tap.json: the tap holds every stdin line but the initialize request
+// until the CLI's initialize answer shows the API key, and stops the CLI once the run's tokens pass the tripwire.
 type accountsTap struct {
 	TokenTripwire int `json:"tokenTripwire"`
 }
 
-// testAccountInfo is the accountInfo a CLI answers when it signed in with the token test-accounts installs as
-// CLAUDE_CODE_OAUTH_TOKEN (CLI 2.1.353, 2026-12-19). Any other sign-in names another tokenSource, an apiKeySource or
-// an email.
-var testAccountInfo = map[string]any{"tokenSource": "CLAUDE_CODE_OAUTH_TOKEN", "apiProvider": "firstParty"}
+// apiKeyInfo is the accountInfo a CLI answers when it takes its key from ANTHROPIC_API_KEY and holds no sign-in (CLI
+// 2.1.353, 2026-12-23). A subscription sign-in names a tokenSource or an email.
+var apiKeyInfo = map[string]any{"tokenSource": "none", "apiKeySource": "ANTHROPIC_API_KEY", "apiProvider": "firstParty"}
 
 const accountsFile = "accounts.json"
 
@@ -136,9 +135,9 @@ func initializeAccount(line []byte) (json.RawMessage, string) {
 	}
 	account := frame.Response.Response.Account
 	var got map[string]any
-	if json.Unmarshal(account, &got) != nil || !reflect.DeepEqual(got, testAccountInfo) {
-		want, _ := json.Marshal(testAccountInfo)
-		return account, fmt.Sprintf("the CLI signed in as %s, not as the test account (%s)", account, want)
+	if json.Unmarshal(account, &got) != nil || !reflect.DeepEqual(got, apiKeyInfo) {
+		want, _ := json.Marshal(apiKeyInfo)
+		return account, fmt.Sprintf("the CLI signed in as %s, not with the API key alone (%s)", account, want)
 	}
 	return account, ""
 }

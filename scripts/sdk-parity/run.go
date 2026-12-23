@@ -37,12 +37,12 @@ type runSpec struct {
 	port bool
 	// cli is the claude the tap runs in place of the pinned CLI in the cache.
 	cli string
-	// accounts runs against Anthropic's API, signed in to the subscription test account, in place of the fake API.
+	// accounts runs against Anthropic's API, with an API key, in place of the fake API.
 	accounts *accountsSpec
 }
 
 type accountsSpec struct {
-	testAccounts  string
+	apiKey        string
 	tokenTripwire int
 }
 
@@ -73,7 +73,7 @@ type driverRun struct {
 	Zod        string         `json:"zod"`
 }
 
-func runReference(spec runSpec) (_ runResult, err error) {
+func runReference(spec runSpec) (runResult, error) {
 	root := spec.root
 	rules, err := fakeclaudeapi.ScenarioScript(spec.scenario)
 	if err != nil {
@@ -94,13 +94,6 @@ func runReference(spec runSpec) (_ runResult, err error) {
 		}
 	}
 	work := filepath.Join(root, "work")
-	if spec.accounts != nil {
-		home := filepath.Join(root, "home")
-		defer func() { err = errors.Join(err, os.RemoveAll(home)) }()
-		if out, err := exec.Command(spec.accounts.testAccounts, "install", "claude", home).CombinedOutput(); err != nil {
-			return runResult{}, fmt.Errorf("%s install claude: %w\n%s", spec.accounts.testAccounts, err, out)
-		}
-	}
 	if err := fakeclaudeapi.WriteClaudeConfigFor(spec.fetched.CLI, filepath.Join(root, "home", ".claude"), work); err != nil {
 		return runResult{}, err
 	}
@@ -150,8 +143,10 @@ func runReference(spec runSpec) (_ runResult, err error) {
 		return runResult{}, err
 	}
 	env := baseEnv(root, api.URL, proxy.addr, path)
+	apiKey := fakeclaudeapi.APIKey
 	if spec.accounts != nil {
-		env = accountsEnv(env)
+		apiKey = spec.accounts.apiKey
+		env = accountsEnv(env, apiKey)
 	}
 	base, err := parentEnv(append(familyEnv(spec.scenario.Family(), env), spec.extraEnv...), spec.scenario.ParentEnv)
 	if err != nil {
@@ -216,14 +211,14 @@ func runReference(spec runSpec) (_ runResult, err error) {
 	if err != nil {
 		return runResult{}, err
 	}
-	portable := sdkparity.PortableText(root, fakeclaudeapi.APIKey)
+	portable := sdkparity.PortableText(root, apiKey)
 	ids := sdkparity.RunIDs(rec)
 	mask := sdkparity.MaskRunIDsText(ids)
 	if spec.accounts == nil {
 		rec.API = model.Requests(func(body []byte) []byte { return []byte(mask(portable(string(body)))) })
 	}
 	rec.Meta.DurationMS = float64(duration.Milliseconds())
-	rec = sdkparity.MaskRunIDs(sdkparity.Portable(rec, root, fakeclaudeapi.APIKey), ids)
+	rec = sdkparity.MaskRunIDs(sdkparity.Portable(rec, root, apiKey), ids)
 	return runResult{recording: rec, duration: duration, refused: refused, tokens: tokens}, nil
 }
 

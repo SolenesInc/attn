@@ -20,7 +20,7 @@ const usage = `usage: sdk-parity <command>
   fixture family/name ...                  record the pinned CLI's answers to control requests the reference never sends, ten identical runs
   account-answers                          record the pinned CLI's initialize account, with a made-up claude.ai sign-in and signed out, for the fake claude
   live [--family f] [--cli path] [family/name ...]  run the reference and the Go port on the pinned CLI and compare every live channel; every scenario in force when none is named
-  accounts [--out dir] [family/name ...]   run the reference and the Go port on the pinned CLI signed in to the subscription test account ($ATTN_TEST_ACCOUNTS); every scenario tagged live when none is named
+  accounts [--out dir] [family/name ...]   run the reference and the Go port on the pinned CLI against Anthropic's API, with the key in $SDK_PARITY_ANTHROPIC_API_KEY; every scenario tagged live when none is named
   prove [--out dir] [family]               run the port's tests and the live tier, and report each family's planned rows; with a family, fail on its planned rows and scenarios not in force
   matrix [--out dir]                       run the nightly matrix: live on the pinned, newest, floor and rotating CLIs, the player fidelity run and the drift report, with no network
   mutate [--out dir]                       kill mutants of the port's contract core with the in-force replay and list its unreached branches, each with its note from corpus/gaps.txt

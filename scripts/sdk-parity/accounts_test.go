@@ -27,11 +27,12 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-func TestAnAccountsRunStopsBeforeThePromptUnlessTheCLISignedInToTheTestAccount(t *testing.T) {
+func TestAnAccountsRunStopsBeforeThePromptUnlessTheCLISignedInWithTheAPIKeyAlone(t *testing.T) {
 	for name, answer := range map[string]string{
-		"a claude.ai sign-in": `{"subtype":"success","response":{"account":` + string(fakeagent.RecordedClaudeAccounts().Accounts[fakeagent.SignedInThroughClaudeAI]) + `}}`,
-		"an API key":          `{"subtype":"success","response":{"account":{"apiKeySource":"ANTHROPIC_API_KEY","apiProvider":"firstParty"}}}`,
-		"an error answer":     `{"subtype":"error","error":"initialize failed"}`,
+		"a claude.ai sign-in":                     `{"subtype":"success","response":{"account":` + string(fakeagent.RecordedClaudeAccounts().Accounts[fakeagent.SignedInThroughClaudeAI]) + `}}`,
+		"a subscription token":                    `{"subtype":"success","response":{"account":{"tokenSource":"CLAUDE_CODE_OAUTH_TOKEN","apiProvider":"firstParty"}}}`,
+		"a subscription token beside the API key": `{"subtype":"success","response":{"account":{"tokenSource":"CLAUDE_CODE_OAUTH_TOKEN","apiKeySource":"ANTHROPIC_API_KEY","apiProvider":"firstParty"}}}`,
+		"an error answer":                         `{"subtype":"error","error":"initialize failed"}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			cli := startSignedInCLI(t, signedInCLIConfig{Initialize: json.RawMessage(answer)})
@@ -42,22 +43,22 @@ func TestAnAccountsRunStopsBeforeThePromptUnlessTheCLISignedInToTheTestAccount(t
 			if got := cli.received(t); !slices.Equal(got, []string{"control_request/initialize"}) {
 				t.Fatalf("the CLI received %v, want only the initialize request", got)
 			}
-			if _, err := accountsOutcome(cli.out, cli.config.Tripwire); !errors.As(err, new(notTestAccount)) {
-				t.Fatalf("the run ended with %v, want it stopped as not the test account", err)
+			if _, err := accountsOutcome(cli.out, cli.config.Tripwire); !errors.As(err, new(notAPIKey)) {
+				t.Fatalf("the run ended with %v, want it stopped as not signed in with the API key alone", err)
 			}
 		})
 	}
 }
 
 func TestAnAccountsRunStopsTheCLIOncePastItsTokenTripwire(t *testing.T) {
-	testAccount := json.RawMessage(`{"subtype":"success","response":{"account":{"tokenSource":"CLAUDE_CODE_OAUTH_TOKEN","apiProvider":"firstParty"}}}`)
+	withAPIKey := json.RawMessage(`{"subtype":"success","response":{"account":{"tokenSource":"none","apiKeySource":"ANTHROPIC_API_KEY","apiProvider":"firstParty"}}}`)
 	for name, run := range map[string]struct {
 		config signedInCLIConfig
 		tokens int
 	}{
 		"a turn whose result passes it": {
 			config: signedInCLIConfig{
-				Initialize: testAccount,
+				Initialize: withAPIKey,
 				ModelUsage: json.RawMessage(`{"claude-haiku-5-5":{"inputTokens":2,"outputTokens":4,"cacheCreationInputTokens":15512,"cacheReadInputTokens":90000},"claude-sonnet-5-5":{"inputTokens":10,"outputTokens":20,"cacheCreationInputTokens":30}}`),
 				Tripwire:   15000,
 			},
@@ -65,7 +66,7 @@ func TestAnAccountsRunStopsTheCLIOncePastItsTokenTripwire(t *testing.T) {
 		},
 		"a turn that never ends": {
 			config: signedInCLIConfig{
-				Initialize: testAccount,
+				Initialize: withAPIKey,
 				Streamed: []json.RawMessage{
 					json.RawMessage(`{"input_tokens":2,"output_tokens":3,"cache_creation_input_tokens":8681,"cache_read_input_tokens":28258}`),
 					json.RawMessage(`{"input_tokens":2,"output_tokens":3,"cache_creation_input_tokens":8681,"cache_read_input_tokens":28258}`),

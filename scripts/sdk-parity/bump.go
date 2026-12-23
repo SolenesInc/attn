@@ -29,13 +29,13 @@ func bumpCommand(args []string) error {
 	if *verifyOnly == (flags.NArg() == 1) || flags.NArg() > 1 {
 		return errors.New("usage: sdk-parity bump <sdk-version> | bump --verify")
 	}
-	batch := filepath.Join(runsDir(), "bump-"+time.Now().Format("20060102-150405"))
 	if !*verifyOnly {
+		batch := filepath.Join(runsDir(), "bump-"+time.Now().Format("20060102-150405"))
 		if err := movePin(flags.Arg(0), batch); err != nil {
 			return err
 		}
 	}
-	return verifyPin(batch)
+	return verifyPin()
 }
 
 // movePin writes the pin, records every scenario and fixture at it, keeping each committed recording whose metadata
@@ -203,9 +203,9 @@ func checkClassification() ([]string, error) {
 	return problems, nil
 }
 
-// verifyPin updates rule probes for the current pin, then runs the port's tests and the live tier on the pinned CLI,
-// checks the floor and oldestDesktopSdk, and runs the accounts tier, and fails when any of them fails.
-func verifyPin(batch string) error {
+// verifyPin updates rule probes for the current pin, then runs the port's tests and the live tier on the pinned CLI and
+// checks the floor and oldestDesktopSdk, and fails when any of them fails.
+func verifyPin() error {
 	if err := syncProbes(); err != nil {
 		return err
 	}
@@ -221,7 +221,6 @@ func verifyPin(batch string) error {
 		{"live on the pinned CLI", func() error { return liveCommand(nil) }},
 		{"floor", checkFloor},
 		{"oldestDesktopSdk of the pinned CLI", func() error { return oldestSDKCommand(nil) }},
-		{"accounts", func() error { return accountsCommand([]string{"--out", filepath.Join(batch, "accounts")}) }},
 	}
 	var failed []string
 	for _, step := range steps {

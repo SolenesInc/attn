@@ -41,8 +41,8 @@ attach the reports you made (`attn seed attach <stake> --path <file> --move`).
    - Otherwise, `cli` is a 2.1.N above the pin's `cli`:
      [check the user's Claude Code](#check-the-users-claude-code).
    - Otherwise nothing moved. Note the guard's line on your stake. When the
-     user started this run, [run the accounts tier](#run-the-accounts-tier),
-     then stop.
+     user started this run,
+     [run the accounts tier](#run-the-accounts-tier) on `main`, then stop.
 
    When `cli` is unknown or not a 2.1.N, Claude chats on this machine do not
    run a Claude Code that attn can check. Note that on your stake and decide
@@ -100,8 +100,15 @@ your stake is the seed of this bump.
    set -o pipefail; go run ./scripts/sdk-parity bump <sdk> 2>&1 | tee bump.txt
    ```
 
-3. When `bump` stops at `bump: classify the N rows above`, classify each row its
-   `problem:` lines name in `internal/sdkparity/corpus/classification/<family>.txt`,
+3. When `sweep` fails because a new option or value has no case, add it to the
+   field's generator in `scripts/sdk-parity/sweep_generators.go`, or add a
+   generator for a new field, in this bump. The report says
+   `has no sweep generator` or `appears in no sweep case`. Then run
+   `go run ./scripts/sdk-parity sweep`. When it passes, the failure in
+   `bump.txt` is settled and does not count under step 7. Any other `sweep`
+   failure is a failed check there.
+4. When `bump` prints `problem:` lines, classify each row they
+   name in `internal/sdkparity/corpus/classification/<family>.txt`,
    by the statuses in [Classification](../../../docs/internal/sdk-parity.md#classification):
    - A row a glob covers needs nothing because it never shows as a problem. For
      a new member of a type the port carries raw that no glob covers, write
@@ -120,42 +127,43 @@ your stake is the seed of this bump.
 
    Ask the user only when a row needs a decision, such as an option attn
    might choose never to port.
-4. Refresh `internal/fakeagent/journals/claude.accounts.json` and run the
+5. Refresh `internal/fakeagent/journals/claude.accounts.json` and run the
    verification checks. `bump` never runs `account-answers`, so even a bump
    with no classification problems fails
    `TestTheStandInClaudeAnswersTheAccountsThePinnedCLIAnswered` until that file
    matches the new pin. `account-answers` uses a made-up sign-in and
-   reaches no host. When it fails, treat that as a failed check under step 6.
+   reaches no host. When it fails, treat that as a failed check under step 7.
 
    ```sh
    go run ./scripts/sdk-parity account-answers
    set -o pipefail; go run ./scripts/sdk-parity bump --verify 2>&1 | tee verify.txt
    ```
 
-5. Read the reports. `bump.txt` names each recording or `sweep` step that
+6. Read the reports. `bump.txt` names each recording or `sweep` step that
    failed, each recording the bump rewrote and its changed channels, the
    `identity:` count and any indented `identity:` differences, and the
    manifest's added, removed, changed and doc-changed rows. `verify.txt` ends
    with each check and whether it passed: the port's tests, `live` on the new
-   CLI, the floor, `oldest-sdk` and the accounts tier. To list the `ported`
+   CLI, the floor and `oldest-sdk`. To list the `ported`
    rows whose hash changed, compare the manifest's changed rows with
    `go run ./scripts/sdk-parity status --rows`.
-6. Move both reports to your stake, because `land` refuses untracked files:
+7. Move both reports to your stake, because `land` refuses untracked files:
    `attn seed attach <stake> --path bump.txt --move`, and the same for
    `verify.txt`. Then act on the outcome.
-   [The drift seed](#the-drift-seed) says how to find, plant and update it,
-   and [Run the accounts tier](#run-the-accounts-tier) what to do when that
-   tier cannot sign in.
+   [The drift seed](#the-drift-seed) says how to find, plant and update it.
+   Before you land, commit the bump and
+   [run the accounts tier](#run-the-accounts-tier) on its branch. It costs
+   money, so run it only when everything else would land.
 
    | Outcome | What you do |
    |---|---|
-   | Every check passes, `identity:` reports 0 differences, and there is no new `planned` row, `ported` row with a changed hash, or CHANGELOG entry left `planned` | Land the bump with `land`, as `.agents/skills/land-on-main/SKILL.md` says: `pin.json`, `internal/claudesdk/version.go`, `internal/fakeagent/journals/claude.accounts.json`, the manifest, the classification, the recordings, the fixtures, the sweep and the probes. Name the release in the commit, and the floor's move when `verify.txt` reports one. Note the landed commit on your stake. |
-   | Every check passes and `identity:` reports 0 differences, but there are new `planned` rows, `ported` rows with a changed hash, or CHANGELOG entries that need a scenario | Land the bump as above. Plant or update the drift seed with those items. |
-   | A recording, `sweep`, or a check failed, or `identity:` reports env differences beyond the SDK version | Land nothing so the pin stays. Plant or update the drift seed with each failure. For an identity change, also send the user the `identity:` lines with `attn tell`, since attn names itself by those rules (plan s-q7pqgq, D5). |
+   | Every check and the accounts tier pass, `identity:` reports 0 differences, and there is no new `planned` row, `ported` row with a changed hash, or CHANGELOG entry left `planned` | Land the bump with `land`, as `.agents/skills/land-on-main/SKILL.md` says: `pin.json`, `internal/claudesdk/version.go`, `internal/fakeagent/journals/claude.accounts.json`, the manifest, the classification, the recordings, the fixtures, the sweep, its generators when step 3 changed them, and the probes. Name the release in the commit, and the floor's move when `verify.txt` reports one. Note the landed commit on your stake. |
+   | Every check and the accounts tier pass and `identity:` reports 0 differences, but there are new `planned` rows, `ported` rows with a changed hash, or CHANGELOG entries that need a scenario | Land the bump as above. Plant or update the drift seed with those items. |
+   | A recording, `sweep`, a check or the accounts tier failed, or `identity:` reports env differences beyond the SDK version | Land nothing so the pin stays. Plant or update the drift seed with each failure. For an identity change, also send the user the `identity:` lines with `attn tell`, since attn names itself by those rules (plan s-q7pqgq, D5). |
 
    A failed `oldest-sdk` means the new CLI no longer serves the pin. Put
    that on the drift seed first.
-7. Harvest your stake with the landed commit or the drift seed as the reason.
+8. Harvest your stake with the landed commit or the drift seed as the reason.
 
 ## The drift seed
 
@@ -190,19 +198,31 @@ and check it against the pin:
 
 ## Run the accounts tier
 
-The accounts tier runs against Anthropic's real API, signed in to the
-subscription test account, never to the user's own account (plan s-q7pqgq,
-D19). `bump --verify` runs it. In a run the user started where nothing
-moved, run it alone:
+The accounts tier runs against Anthropic's real API with an API key that only
+its GitHub job has. Never run it on a machine, and never sign a scripted run in
+to a subscription (plan s-q7pqgq, D19).
 
-```sh
-set -o pipefail; go run ./scripts/sdk-parity accounts 2>&1 | tee accounts.txt
-```
+1. For a bump, push its branch: `git push origin HEAD:sdk-bump-<sdk>`.
+2. Start the job from `main`, naming the branch to test, or `main` when nothing
+   moved. It prints the run's URL, which ends in the run's id:
 
-It needs `ATTN_TEST_ACCOUNTS` on this machine. Without it, the tier fails:
-note that on your stake and tell the user, and never sign in any other
-way. A run that stops before the first prompt because the account is not the
-test account is a failure for the drift seed, not something to work around.
+   ```sh
+   gh workflow run sdk-parity-accounts.yml --repo SolenesInc/attn --ref main -f ref=<branch>
+   ```
+
+3. Wait for it in a background terminal with
+   `gh run watch <id> --repo SolenesInc/attn --exit-status`.
+4. Download its report with
+   `gh run download <id> --repo SolenesInc/attn --dir <folder outside the checkout>`,
+   attach `accounts.txt` to your stake, and note the run's URL and tokens.
+5. Delete the pushed branch, whatever the outcome, so a later bump can push it
+   again: `git push origin --delete sdk-bump-<sdk>`.
+
+When the job says it needs an API key, the repository secret
+`SDK_PARITY_ANTHROPIC_API_KEY` is missing: note that on your stake, tell the
+user with `attn tell`, and land nothing. A run that stops before the first
+prompt, because the CLI did not sign in with the API key alone, is a failure for
+the drift seed, not something to work around.
 
 ## Start a run by hand
 
