@@ -18,8 +18,9 @@ import (
 // TestInForceScenariosReplayOnTheKernel is the kernel replay tier: the contract core alone, stepped over each
 // recording in force, writes the reference's stdin and yields what the reference yielded. Signals are the driver's
 // timers and the stderr callback is the driver's read of stderr, not the core's, and what a method call returns is the
-// driver's typed method, not the core's, so both sides leave them out, as they leave out the spawn hook's call. A callback answers where the recording's stdin
-// shows the reference wrote its answer, with the answer the recording's callbacks channel gives it.
+// driver's typed method, not the core's, so both sides leave them out (withoutCallResults says which errors stay), as
+// they leave out the spawn hook's call. A callback answers where the recording's stdin shows the reference wrote its
+// answer, with the answer the recording's callbacks channel gives it.
 func TestInForceScenariosReplayOnTheKernel(t *testing.T) {
 	for _, e := range corpus.InForce(t) {
 		t.Run(e.Name, func(t *testing.T) {
@@ -29,7 +30,7 @@ func TestInForceScenariosReplayOnTheKernel(t *testing.T) {
 				}
 			}
 			want := withoutCallResults(withoutDriverEvents(*e.Recording))
-			sdkparity.Compare(t, want, kernelReplay(t, e.Scenario, want), sdkparity.Replay)
+			sdkparity.Compare(t, want, withoutCallResults(kernelReplay(t, e.Scenario, want)), sdkparity.Replay)
 		})
 	}
 }
@@ -40,14 +41,28 @@ func withoutDriverEvents(r sdkparity.Recording) sdkparity.Recording {
 	return r
 }
 
+// withoutCallResults leaves out what a method call returned, which the driver's typed method decides. It keeps the error
+// of a call that rejected before the query's error, whose order is the core's: a CLI's refusal is the method's to read,
+// and a call that fails later never reaches the core.
 func withoutCallResults(r sdkparity.Recording) sdkparity.Recording {
 	r.Calls = nil
-	r.Errors = slices.DeleteFunc(slices.Clone(r.Errors), func(line json.RawMessage) bool {
+	var kept []json.RawMessage
+	queryFails := false
+	for _, line := range slices.Backward(r.Errors) {
 		var e struct {
-			Source string `json:"source"`
+			Source     string `json:"source"`
+			ErrorClass string `json:"errorClass"`
 		}
-		return json.Unmarshal(line, &e) == nil && (strings.HasPrefix(e.Source, "call:") || e.Source == "claim")
-	})
+		_ = json.Unmarshal(line, &e)
+		queryFails = queryFails || e.Source == "query"
+		call := strings.HasPrefix(e.Source, "call:")
+		if e.Source == "claim" || call && (!queryFails || e.ErrorClass == "control_request_failed") {
+			continue
+		}
+		kept = append(kept, line)
+	}
+	slices.Reverse(kept)
+	r.Errors = kept
 	return r
 }
 
@@ -95,6 +110,8 @@ type kernel struct {
 	// parked says a prewarmed spare has no claim yet: it has no query, so its yields wait in held and its end fails
 	// no one.
 	parked bool
+	// methods names the Query method behind each call's Ref.
+	methods map[string]string
 }
 
 func kernelReplay(t *testing.T, sc sdkparity.Scenario, rec sdkparity.Recording) sdkparity.Recording {
@@ -127,7 +144,7 @@ func kernelReplay(t *testing.T, sc sdkparity.Scenario, rec sdkparity.Recording) 
 			t.Fatalf("the core starts CLI process %d for query %d, the reference started %d", proc+1, len(sessions), len(rec.Spawns))
 		}
 		got.Spawns = append(got.Spawns, sdkparity.Spawn{Argv: l.Args, Env: sdkparity.EnvDelta(host.Env, l.Env), Cwd: rec.Spawns[proc].Cwd})
-		k := &kernel{t: t, proc: proc, got: &got, seen: map[string]int{}, callbacks: rec.Callbacks, used: used, asks: map[string]claudesdk.Ask{}, askOrder: map[string]int{}, source: "query"}
+		k := &kernel{t: t, proc: proc, got: &got, seen: map[string]int{}, callbacks: rec.Callbacks, used: used, asks: map[string]claudesdk.Ask{}, askOrder: map[string]int{}, source: "query", methods: map[string]string{}}
 		for _, ev := range rec.Wire {
 			if ev.Proc == proc {
 				k.pending = append(k.pending, ev)
@@ -331,6 +348,7 @@ func (k *kernel) call(s sdkparity.StepSpec, ref string, markers portdriver.Marke
 		}
 		args[i] = resolved
 	}
+	k.methods[ref] = s.Call
 	state, err := claudesdk.CallMethod(k.state, m, ref, args, k)
 	if err != nil {
 		k.t.Fatalf("call %s: %v", s.Call, err)
@@ -628,6 +646,10 @@ func (k *kernel) Resolve(r claudesdk.Resolve) {
 	}
 	if r.Ref == claudesdk.ClaimedRef && r.Err != nil {
 		line, _ := json.Marshal(portdriver.ErrorLine("claimed", r.Err))
+		k.got.Errors = append(k.got.Errors, line)
+	}
+	if method, ok := k.methods[r.Ref]; ok && r.Err != nil {
+		line, _ := json.Marshal(portdriver.ErrorLine("call:"+method, r.Err))
 		k.got.Errors = append(k.got.Errors, line)
 	}
 	k.event("call:" + r.Ref)

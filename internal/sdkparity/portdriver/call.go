@@ -63,7 +63,9 @@ func (r *run) call(s sdkparity.StepSpec) error {
 	for len(args) < t.NumIn() {
 		args = append(args, reflect.Zero(t.In(len(args))))
 	}
+	r.expectOutcome()
 	record := func(results []reflect.Value) {
+		defer r.outcomeRecorded()
 		line := callLine{Call: s.Call}
 		if n := len(results); n > 0 && t.Out(n-1) == reflect.TypeFor[error]() {
 			if err, _ := results[n-1].Interface().(error); err != nil {
