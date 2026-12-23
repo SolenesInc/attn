@@ -378,6 +378,64 @@ func TestAnAgentThatDiesMidTurnEndsTheRunCutShort(t *testing.T) {
 	}
 }
 
+// TestAClaudeThatDiesWithARequestOpenShowsNoRefusal: Claude exits 1 before it answers what attn asked, and the chat
+// shows only that it died, not that it refused the model, the mode or the chat.
+func TestAClaudeThatDiesWithARequestOpenShowsNoRefusal(t *testing.T) {
+	start := []step{expect("control_request/initialize"), initialized(claudesdk.Pinned.CLI), expect("user")}
+	exited := func(j journalRead) bool { return j.exited }
+
+	t.Run("a model switch", func(t *testing.T) {
+		w := scripted(t, slices.Concat(start, answered("hello", 0.01), []step{expect("control_request/set_model"), {"exit": 1}})...)
+		w.deliver("first", "say hello", harness.VoiceUser)
+		w.release(6)
+		w.until("the turn ends", "", func(j journalRead) bool { return j.written >= 6 })
+		if _, err := w.h.Model(context.Background(), session, "opus", ""); err != nil {
+			t.Fatal(err)
+		}
+		w.until("the agent exits", "", exited)
+		requireKinds(t, w, "user say hello", "assistant", "end answered completed", "notice model")
+		if model := w.head().Desired.Model; model != "opus" {
+			t.Fatalf("the chat's next agent runs %q, want the model picked before the crash, opus", model)
+		}
+	})
+
+	t.Run("a permission mode", func(t *testing.T) {
+		w := scripted(t, slices.Concat(start, []step{state("running"), expect("control_request/set_permission_mode"), {"exit": 1}})...)
+		w.deliver("first", "say hello", harness.VoiceUser)
+		w.release(2)
+		w.until("Claude works", "", func(j journalRead) bool { return j.written >= 2 })
+		if err := w.h.PermissionMode(context.Background(), session, protocol.ChatPermissionModeAuto); err != nil {
+			t.Fatal(err)
+		}
+		w.until("the agent exits", "", exited)
+		requireKinds(t, w, "user say hello", "notice info", "end cut_short")
+	})
+
+	t.Run("initialize", func(t *testing.T) {
+		w := scripted(t, expect("control_request/initialize"), step{"exit": 1})
+		w.deliver("first", "say hello", harness.VoiceUser)
+		w.until("the agent exits", "", exited)
+		requireKinds(t, w, "user say hello", "end failed unsent")
+		const want = "attn could not start the agent: claudesdk: Claude Code exited with code 1"
+		if end := w.entries()[1].Data.(chatlog.End); end.Message != want {
+			t.Fatalf("the prompt failed saying %q, want %q", end.Message, want)
+		}
+	})
+
+	t.Run("initialize, with no conversation to resume", func(t *testing.T) {
+		w := scripted(t, expect("control_request/initialize"),
+			emit(map[string]any{"type": "result", "subtype": "error_during_execution", "is_error": true, "startup_failure_reason": "resume_target_not_found"}), step{"exit": 1})
+		w.deliver("first", "say hello", harness.VoiceUser)
+		w.release(1)
+		w.until("the agent exits", "", exited)
+		requireKinds(t, w, "user say hello", "end failed unsent", "notice reset")
+		const want = "Claude Code had no conversation to resume"
+		if end := w.entries()[1].Data.(chatlog.End); end.Message != want {
+			t.Fatalf("the prompt failed saying %q, want %q", end.Message, want)
+		}
+	})
+}
+
 func TestALineThatIsNoFrameEndsTheRunAndStopsClaude(t *testing.T) {
 	w := scripted(t, expect("control_request/initialize"), initialized(claudesdk.Pinned.CLI), expect("user"),
 		state("running"), assistant("half an answer"), step{"emit_raw": "42"})

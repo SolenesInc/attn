@@ -1,0 +1,9 @@
+{"seq":1,"t":11.895,"dir":"in","line":{"request_id":"65y0p0b1nol","type":"control_request","request":{"subtype":"initialize","systemPrompt":[""]}}}
+{"seq":2,"t":12.59,"dir":"in","line":{"type":"user","session_id":"","message":{"role":"user","content":[{"type":"text","text":"say hello"}]},"parent_tool_use_id":null}}
+{"seq":3,"t":12.774,"dir":"out","line":{"response":{"request_id":"65y0p0b1nol","response":{},"subtype":"success"},"type":"control_response"}}
+{"seq":4,"t":12.834,"dir":"out","line":{"type":"assistant","message":{"content":[{"text":"Noted.","type":"text"}],"id":"msg_scripted","model":"claude-opus-5-5","role":"assistant","stop_reason":null,"stop_sequence":null,"type":"message","usage":{"input_tokens":1,"output_tokens":1}},"parent_tool_use_id":null,"session_id":"00000000-0000-4000-8000-000000000001","uuid":"00000000-0000-4000-8000-000000000002"}}
+{"seq":5,"t":16.919,"dir":"in","line":{"request_id":"314ausqeqg","type":"control_request","request":{"subtype":"mcp_status"}}}
+{"seq":6,"t":17.349,"dir":"out","line":{"type":"assistant","message":{"content":[{"text":"Asked.","type":"text"}],"id":"msg_scripted_2","model":"claude-opus-5-5","role":"assistant","stop_reason":null,"stop_sequence":null,"type":"message","usage":{"input_tokens":1,"output_tokens":1}},"parent_tool_use_id":null,"session_id":"00000000-0000-4000-8000-000000000001","uuid":"00000000-0000-4000-8000-000000000003"}}
+{"seq":7,"t":24.181,"dir":"stdin_end"}
+{"seq":8,"t":519.526,"dir":"out","line":{"response":{"request_id":"314ausqeqg","response":{"mcpServers":[]},"subtype":"success"},"type":"control_response"}}
+{"seq":9,"t":720.491,"dir":"exit","code":0}

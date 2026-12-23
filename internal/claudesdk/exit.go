@@ -1,6 +1,10 @@
 package claudesdk
 
-import "fmt"
+import (
+	"cmp"
+	"errors"
+	"fmt"
+)
 
 type errorsState struct {
 	ResultError          bool   `json:"result_error,omitzero"`
@@ -13,6 +17,14 @@ type ExitError struct {
 	Stderr               string
 	FromResult           bool
 	StartupFailureReason string
+}
+
+// Unanswered says err rejects a call the CLI ended without answering, and is no refusal: ErrClosed, or the error the
+// query itself ended with.
+func Unanswered(err error) bool {
+	var exit *ExitError
+	var aborted *AbortError
+	return errors.Is(err, ErrClosed) || errors.As(err, &exit) || errors.As(err, &aborted)
 }
 
 func (e *ExitError) Error() string {
@@ -42,8 +54,9 @@ func (s *State) exited(ev Exited, to Effects) {
 	s.d.Calls, s.d.Asks = nil, nil
 	s.d.Ended = true
 	s.touch()
+	ended := s.endError(ev)
 	for _, c := range calls {
-		to.Resolve(Resolve{Ref: c.Ref, Err: ErrClosed})
+		to.Resolve(Resolve{Ref: c.Ref, Err: cmp.Or(ended, ErrClosed)})
 	}
 	for _, a := range asks {
 		to.Cancel(Cancel{ID: a.ID})
@@ -51,7 +64,7 @@ func (s *State) exited(ev Exited, to Effects) {
 	if s.d.Frames.Open {
 		s.runEnded(RunEndExit, nil, to)
 	}
-	to.Ended(Ended{Err: s.endError(ev)})
+	to.Ended(Ended{Err: ended})
 }
 
 func (s *State) endError(ev Exited) error {

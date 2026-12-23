@@ -109,7 +109,8 @@ func (s *State) stopStartupClock() {
 // query driver.
 type AbortController struct{}
 
-// ErrClosed is the error of a call still waiting for its answer when the query closed.
+// ErrClosed is the error of a call still waiting for its answer when the query ended with no error of its own, which
+// would be the call's too.
 var ErrClosed error = closedError{}
 
 type closedError struct{}

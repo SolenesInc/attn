@@ -10,8 +10,9 @@ import (
 
 // Call runs the Query method the SDK names method, such as "setModel", with each argument as its JSON: it starts the
 // method's row of claudesdk.Method on the core and returns what the row's Result makes of the CLI's answer. Each typed
-// Query method is a Call that decodes its result. The core answers every call, with claudesdk.ErrClosed once the CLI
-// exits, so Call returns by the time the query ends, and a Call after the end fails with claudesdk.ErrClosed.
+// Query method is a Call that decodes its result. The core answers every call, at the latest once the CLI exits,
+// with the error the query ends with or claudesdk.ErrClosed when it ends with none, so Call returns by the time the
+// query ends. A Call after the end fails with claudesdk.ErrClosed.
 func (q *Query) Call(method string, args ...any) (json.RawMessage, error) {
 	m, ok := claudesdk.Method(method)
 	if !ok {

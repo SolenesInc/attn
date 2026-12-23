@@ -2,7 +2,6 @@ package claudesdk_test
 
 import (
 	"encoding/json"
-	"errors"
 	"maps"
 	"slices"
 	"strconv"
@@ -641,7 +640,7 @@ func (k *kernel) Cancel(c claudesdk.Cancel) {
 }
 
 func (k *kernel) Resolve(r claudesdk.Resolve) {
-	if r.Ref == claudesdk.InitializeRef && r.Err != nil && !errors.Is(r.Err, claudesdk.ErrClosed) {
+	if r.Ref == claudesdk.InitializeRef && r.Err != nil && !claudesdk.Unanswered(r.Err) {
 		k.initErr = r.Err
 	}
 	if r.Ref == claudesdk.ClaimedRef && r.Err != nil {
