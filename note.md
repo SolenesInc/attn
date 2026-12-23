@@ -1,0 +1,3 @@
+attn can now put a file on another machine so that a program there can open it by its path. `file_bring` copies it into that machine's file cache, read-only and under its own name, and reports progress. Nothing in the app uses it yet: opening links, kept copies and dropped files come next (plot s-068j1m).
+
+The cache holds 2 GiB. The oldest use leaves first, and a file leaves 7 days after its last use. Deleting a profile clears its files on every machine; an outpost that was unreachable clears them when it reconnects. An arriving file briefly takes disk on top of the 2 GiB, so a failed bring never removes an older file.
