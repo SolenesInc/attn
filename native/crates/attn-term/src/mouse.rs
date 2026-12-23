@@ -29,6 +29,8 @@ pub const SECONDARY: u8 = 2;
 const NO_BUTTON: u8 = 3;
 const WHEEL_UP: u8 = 64;
 const WHEEL_DOWN: u8 = 65;
+const WHEEL_LEFT: u8 = 66;
+const WHEEL_RIGHT: u8 = 67;
 /// The most reports one wheel event sends, however far it turned.
 const WHEEL_REPORTS: u32 = 5;
 
@@ -71,28 +73,38 @@ pub fn reports_move(modes: Modes, pressed: Option<u8>, held: bool) -> bool {
 /// What `lines` rows of wheel send: button 64 or 65 reports to a program that tracks the
 /// mouse, arrow keys to one on the alternate screen that doesn't. Negative lines turn up.
 pub fn wheel(lines: i32, cell: (u16, u16), modes: Modes) -> String {
-    let count = lines.unsigned_abs().min(WHEEL_REPORTS) as usize;
     if !modes.tracking {
-        return if lines < 0 { "\x1b[A" } else { "\x1b[B" }.repeat(count);
+        return if lines < 0 { "\x1b[A" } else { "\x1b[B" }.repeat(wheel_count(lines));
     }
     let button = if lines < 0 { WHEEL_UP } else { WHEEL_DOWN };
-    report(Action::Press, Some(button), cell, modes.sgr, 0).repeat(count)
+    report(Action::Press, Some(button), cell, modes.sgr, 0).repeat(wheel_count(lines))
 }
 
-/// Wheel travel in rows, whole rows taken and the part of a row left kept for the next.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct WheelRows(f32);
+/// What `columns` columns of sideways wheel send a program that tracks the mouse: button 66
+/// or 67 reports. Negative columns turn left, toward the start of a line.
+pub fn wheel_sideways(columns: i32, cell: (u16, u16), sgr: bool) -> String {
+    let button = if columns < 0 { WHEEL_LEFT } else { WHEEL_RIGHT };
+    report(Action::Press, Some(button), cell, sgr, 0).repeat(wheel_count(columns))
+}
 
-impl WheelRows {
-    /// Adds `rows` and takes the whole rows, toward zero.
-    pub fn take(&mut self, rows: f32) -> i32 {
-        let total = self.0 + rows;
-        let lines = if total.abs() < 1.0 {
+fn wheel_count(cells: i32) -> usize {
+    cells.unsigned_abs().min(WHEEL_REPORTS) as usize
+}
+
+/// Wheel travel in cells, whole cells taken and the part of a cell left kept for the next.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct WheelCells(f32);
+
+impl WheelCells {
+    /// Adds `cells` and takes the whole cells, toward zero.
+    pub fn take(&mut self, cells: f32) -> i32 {
+        let total = self.0 + cells;
+        let whole = if total.abs() < 1.0 {
             0.0
         } else {
             total.trunc()
         };
-        self.0 = total - lines;
-        lines as i32
+        self.0 = total - whole;
+        whole as i32
     }
 }

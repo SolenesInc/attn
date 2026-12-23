@@ -129,6 +129,9 @@ the vision check and the model call spare. Rules for adding claims:
   ctrl+End (`\x1b[1;5F`) is bound to `scroll:bottom` and returns to the latest
   output exactly, keeping the composer's draft, so `AdapterFacts.ScrollToBottom`
   names it `[2.1.332]`.
+- **Sideways wheel:** in fullscreen, over a table wider than the screen, each
+  report moves the view one text column, at any rate: button 67 to the right,
+  button 66 back to the left `[2.1.357]`.
 
 ### Skills
 

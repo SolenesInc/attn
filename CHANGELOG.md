@@ -6,6 +6,14 @@ Format: `[YYYY-MM-DD]` entries with categories: Added, Changed, Fixed, Removed.
 
 ---
 
+## [2026-12-23]
+
+### Added
+- **Swipe sideways in a terminal.** A sideways trackpad swipe now reaches
+  programs that track the mouse, so a table wider than the screen in Claude Code
+  moves with your fingers. A swipe goes one way: scrolling up or down never
+  moves the table sideways. In a shell, a sideways swipe still does nothing.
+
 ## [2026-12-22]
 
 ### Added

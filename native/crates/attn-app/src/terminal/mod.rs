@@ -12,10 +12,10 @@ use attn_protocol::{
     TerminalPointerActivityMessage,
 };
 use attn_term::attach::{self, Attached, Chunk, Output, Policy, Snapshot, Stream};
-use attn_term::mouse::{self, Action, WheelRows};
+use attn_term::mouse::{self, Action, WheelCells};
 use attn_term::{FONT_SIZE, Grid, KeyInput, Metrics, SNAPSHOT_FORMAT, Vt, responses};
 use attn_ui::colors::{TerminalColors, to_hex};
-use rune::{Live, Tx};
+use rune::{Live, Tx, WheelEvent};
 
 mod annotating;
 mod blocks;
@@ -29,6 +29,7 @@ mod links;
 mod selection;
 mod snapshots;
 mod spoken;
+mod wheel;
 
 pub(crate) use annotating::{
     Anchor, Annotation, Marking, Miss, Notice, Outcome, Popup, Transcript,
@@ -42,6 +43,7 @@ pub(crate) use latency::type_into;
 pub(crate) use links::{accelerator, open_path, show_opened};
 pub(crate) use selection::Release;
 pub(crate) use snapshots::miniature_mark;
+use wheel::{Turn, WheelGesture};
 
 /// How often a terminal tells the daemon its new size while its tile is being resized.
 const RESIZE_INTERVAL: f64 = 0.25;
@@ -285,7 +287,9 @@ struct Pointer {
     reported: Option<u8>,
     cell: Option<(u16, u16)>,
     at: Option<(f32, f32)>,
-    wheel: WheelRows,
+    wheel: WheelCells,
+    wheel_sideways: WheelCells,
+    gesture: WheelGesture,
     active_at: f64,
 }
 
@@ -295,7 +299,9 @@ impl Default for Pointer {
             reported: None,
             cell: None,
             at: None,
-            wheel: WheelRows::default(),
+            wheel: WheelCells::default(),
+            wheel_sideways: WheelCells::default(),
+            gesture: WheelGesture::default(),
             active_at: f64::NEG_INFINITY,
         }
     }
@@ -1386,34 +1392,43 @@ impl Terminals {
         release(id, term, cell, mods, &self.links.to(term.via));
     }
 
-    pub(crate) fn wheel(&mut self, id: &str, dy: f32, at: (f32, f32)) -> bool {
+    pub(crate) fn wheel(&mut self, id: &str, event: &WheelEvent, now: f64) -> bool {
         let metrics = self.metrics();
         let Some(term) = self.panes.get_mut(id) else {
             return false;
         };
-        let row_h = term
+        let (column_w, row_h) = term
             .layout
             .slot
-            .map_or(metrics.cell_h, |(_, scale)| metrics.cell_points(scale).1);
-        let lines = term.pointer.wheel.take(-dy / row_h);
+            .map_or((metrics.cell_w, metrics.cell_h), |(_, scale)| {
+                metrics.cell_points(scale)
+            });
         let modes = term.vt.mouse_modes();
-        if !modes.tracking && !modes.alternate_screen {
-            if lines != 0 && Terminals::scroll_view(term, lines) {
-                self.undrawn = true;
+        let turn = match term.pointer.gesture.turn(event, column_w, now) {
+            turn if modes.tracking => turn,
+            _ => Turn::Rows(event.dy),
+        };
+        let cell = cell_at(term, &metrics, (event.x, event.y)).unwrap_or((0, 0));
+        let input = match turn {
+            Turn::Rows(dy) => {
+                let lines = term.pointer.wheel.take(-dy / row_h);
+                if !modes.tracking && !modes.alternate_screen {
+                    if lines != 0 && Terminals::scroll_view(term, lines) {
+                        self.undrawn = true;
+                    }
+                    return true;
+                }
+                mouse::wheel(lines, cell, modes)
             }
-            return true;
-        }
-        if lines != 0 && term.phase != Phase::Away {
+            Turn::Columns(dx) => {
+                let columns = term.pointer.wheel_sideways.take(-dx / column_w);
+                mouse::wheel_sideways(columns, cell, modes.sgr)
+            }
+        };
+        if !input.is_empty() && term.phase != Phase::Away {
             Terminals::anchor_selection(term);
-            let cell = cell_at(term, &metrics, at).unwrap_or((0, 0));
             let source = if modes.tracking { "pointer" } else { "user" };
-            send_input(
-                id,
-                mouse::wheel(lines, cell, modes).as_bytes(),
-                source,
-                None,
-                &self.links.to(term.via),
-            );
+            send_input(id, input.as_bytes(), source, None, &self.links.to(term.via));
         }
         true
     }

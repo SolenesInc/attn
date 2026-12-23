@@ -8,7 +8,7 @@ use attn_protocol::{
 use attn_term::{FONT_SIZE, Metrics, SNAPSHOT_FORMAT, Vt};
 use attn_testkit::{Answer, Daemon, World, message, tree};
 use base64::Engine;
-use rune::{Ime, Key, KeyEvent, Mods, PhysicalInput, PointerButton, WheelEvent};
+use rune::{GesturePhase, Ime, Key, KeyEvent, Mods, PhysicalInput, PointerButton, WheelEvent};
 
 pub(crate) fn pane(id: &str, runtime: &str) -> DesktopPane {
     DesktopPane {
@@ -1200,6 +1200,166 @@ fn the_wheel_reports_to_a_tracking_program_and_turns_into_arrow_keys_on_the_alte
             pointed("\x1b[M`\"!"),
         ]
     );
+}
+
+/// One trackpad swipe over cell (1, 0) of the first terminal: the fingers' `moves`, then the
+/// `coasting` ones, each in points of content moving right and down.
+fn swipe(world: &mut World, moves: &[(f32, f32)], coasting: &[(f32, f32)]) {
+    let at = cell(world, 1, 0);
+    let mut send = |(dx, dy): (f32, f32), phase| {
+        world.gesture(|app| {
+            app.runtime.wheel_event(
+                WheelEvent::new(dx, dy)
+                    .at(at.0, at.1)
+                    .phase(phase)
+                    .precise(true),
+            )
+        });
+    };
+    for part in [moves, coasting].into_iter().filter(|p| !p.is_empty()) {
+        send((0.0, 0.0), GesturePhase::Began);
+        for &by in part {
+            send(by, GesturePhase::Moved);
+        }
+        send((0.0, 0.0), GesturePhase::Ended);
+    }
+    world.advance(Duration::from_secs(1));
+}
+
+#[test]
+fn a_sideways_swipe_reports_columns_to_a_tracking_program_and_sends_any_other_nothing() {
+    let mut world = World::start(one_terminal());
+    world.open_desktop();
+    let column = Metrics::of(FONT_SIZE).cell_w;
+    let sideways = [(-1.5 * column, 0.0), (-1.5 * column, 0.0)];
+    swipe(&mut world, &sideways, &sideways);
+    output(&world, 1, b"\x1b[?1049h");
+    world.settle();
+    swipe(&mut world, &sideways, &sideways);
+    assert_eq!(inputs(&world), [], "neither screen has mouse tracking on");
+
+    output(&world, 2, b"\x1b[?1000h\x1b[?1006h");
+    world.settle();
+    swipe(&mut world, &sideways, &[]);
+    swipe(
+        &mut world,
+        &[(2.0 * column, 0.0), (40.0 * column, 0.0)],
+        &[],
+    );
+    output(&world, 3, b"\x1b[?1006l");
+    world.settle();
+    swipe(&mut world, &[(-column, 0.0)], &[]);
+    swipe(&mut world, &[(column, 0.0)], &[]);
+
+    assert_eq!(
+        inputs(&world),
+        [
+            pointed("\x1b[<67;2;1M"),
+            pointed(&"\x1b[<67;2;1M".repeat(2)),
+            pointed(&"\x1b[<66;2;1M".repeat(2)),
+            pointed(&"\x1b[<66;2;1M".repeat(5)),
+            pointed("\x1b[Mc\"!"),
+            pointed("\x1b[Mb\"!"),
+        ]
+    );
+}
+
+#[test]
+fn a_diagonal_swipe_goes_only_its_stronger_way_through_its_momentum() {
+    let mut world = live_with_modes(b"\x1b[?1000h\x1b[?1006h");
+    let metrics = Metrics::of(FONT_SIZE);
+    let (column, row) = (metrics.cell_w, metrics.cell_h);
+    let (down, right) = ("\x1b[<65;2;1M", "\x1b[<67;2;1M");
+    let sent = |world: &World, from: usize| -> String {
+        inputs(world)[from..]
+            .iter()
+            .map(|(data, _)| data.as_str())
+            .collect()
+    };
+
+    swipe(
+        &mut world,
+        &[(-2.0, -1.0), (-4.0, -row), (-3.0 * column, -row)],
+        &[(-3.0 * column, 0.0), (0.0, -row)],
+    );
+    assert_eq!(sent(&world, 0), down.repeat(3), "a swipe that turns down");
+
+    let before = inputs(&world).len();
+    swipe(
+        &mut world,
+        &[
+            (-1.0, -0.5),
+            (-2.0 * column, -0.9 * column),
+            (0.0, -2.0 * row),
+        ],
+        &[(0.0, -3.0 * row), (-2.0 * column, -row)],
+    );
+    assert_eq!(sent(&world, before), right.repeat(4), "a sideways swipe");
+
+    let before = inputs(&world).len();
+    let at = cell(&world, 1, 0);
+    world.gesture(|app| {
+        app.runtime
+            .wheel_event(WheelEvent::new(0.0, -row).at(at.0, at.1).notch(true))
+    });
+    assert_eq!(
+        sent(&world, before),
+        down,
+        "a mouse wheel after the swipe turns down at once"
+    );
+
+    world.advance(Duration::from_secs(1));
+    let before = inputs(&world).len();
+    let drift = (-0.6 * column, 0.0);
+    for (dx, dy) in [drift, (0.0, -row), drift, drift, (0.0, -row), drift] {
+        world.gesture(|app| {
+            app.runtime
+                .wheel_event(WheelEvent::new(dx, dy).at(at.0, at.1))
+        });
+    }
+    assert_eq!(
+        sent(&world, before),
+        down.repeat(2),
+        "a touchpad that sends each axis apart and no phases, as X11 does"
+    );
+
+    for (after, by, expected) in [
+        ("down", (-2.0 * column, 0.0), right.repeat(2)),
+        ("sideways", (0.0, -2.0 * row), down.repeat(2)),
+    ] {
+        world.advance(Duration::from_secs(1));
+        let before = inputs(&world).len();
+        world.gesture(|app| {
+            app.runtime
+                .wheel_event(WheelEvent::new(by.0, by.1).at(at.0, at.1))
+        });
+        assert_eq!(
+            sent(&world, before),
+            expected,
+            "after a pause, a touchpad with no phases is free of its last swipe {after}"
+        );
+    }
+}
+
+#[test]
+fn a_diagonal_swipe_scrolls_a_shells_history_by_its_vertical_part() {
+    let mut world = World::start(one_terminal());
+    world.open_desktop();
+    let lines: String = (0..200).map(|n| format!("line {n}\r\n")).collect();
+    output(&world, 1, lines.as_bytes());
+    world.settle();
+    let metrics = Metrics::of(FONT_SIZE);
+    let top_line = |world: &mut World| -> i32 {
+        world.terminal_text("r1")[0]["line ".len()..]
+            .parse()
+            .unwrap()
+    };
+
+    let before = top_line(&mut world);
+    let up = (9.0 * metrics.cell_w, 2.0 * metrics.cell_h);
+    swipe(&mut world, &[up, up], &[up]);
+    assert_eq!(top_line(&mut world), before - 6);
+    assert_eq!(inputs(&world), []);
 }
 
 #[test]

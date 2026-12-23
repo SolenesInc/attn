@@ -2418,7 +2418,7 @@ fn terminal_slot(
     let screen = el().absolute(0.0, 0.0).w_full().h_full().on_wheel(
         move |state: &mut State, e, tx: &mut Tx| {
             tx.live_only();
-            state.terminals.wheel(&wheeling, e.dy, (e.x, e.y))
+            state.terminals.wheel(&wheeling, &e, tx.clock())
         },
     );
     slot.child(screen).children(caret)
