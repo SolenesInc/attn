@@ -47,6 +47,7 @@ pub(super) fn start(
     FLUSH_COOKIES.set(Some(Box::new(flush_cookies)));
     after(0.0, move || {
         if initialize() {
+            crate::crash_log::chromium_runs();
             end_on_quit();
             rune::nested_loop(|| {
                 cef::run_message_loop();
@@ -134,7 +135,7 @@ extern "C" fn end_if_quitting(observer: *mut c_void, _activity: usize, _info: *m
     }
 }
 
-fn stopped_by_a_panic() -> bool {
+pub fn stopped_by_a_panic() -> bool {
     !rune::quitting()
         && MainThreadMarker::new()
             .is_some_and(|mtm| !NSApplication::sharedApplication(mtm).isRunning())

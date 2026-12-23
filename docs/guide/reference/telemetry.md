@@ -272,6 +272,14 @@ the chat is in the record.
 - `usd` is the call's cost at the price Attn knows for the model, absent when it
   knows none. On a ChatGPT plan it is what the call would cost on an API key.
 
+## What stays out: crash files
+
+When the app crashes, it writes the error message, the place in its code and a
+backtrace to a `crash-` file on your machine, in the folder that `attn debug ls`
+names. The message can quote a bit of the text Attn was handling. A `survived-`
+file holds an error the app kept running after. Attn keeps the last 10 crashes
+and never records these files in the outbox or sends them, whatever the settings above say.
+
 ## What is sent
 
 While sharing is on, Attn uploads to `https://attn-telemetry.caketroll.cloud`

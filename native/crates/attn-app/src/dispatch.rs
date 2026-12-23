@@ -38,6 +38,7 @@ pub fn dispatch(state: &mut State, action: Action, tx: &mut Tx) -> bool {
 }
 
 pub(crate) fn run(state: &mut State, action: Action, tx: &mut Tx) -> Outcome {
+    crate::crash_log::acts(action.id());
     if let Some(outcome) = dispatch_surface(state, &action, tx) {
         return outcome;
     }

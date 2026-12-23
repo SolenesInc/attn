@@ -17,6 +17,9 @@ pub fn prepare() -> Result<Option<Launch>, String> {
     if !rune::single_instance(&instance.bundle_id) {
         return Ok(None);
     }
+    if let Some(debug) = crate::instance::debug_dir(&instance.bundle_id) {
+        crate::crash_log::install(&debug);
+    }
     instance.route_environment();
     instance.hold_app_lock()?;
     let launch = Launch {
