@@ -47,6 +47,11 @@ func (d *Daemon) handleGetSettingsWS(client *wsClient, msg *protocol.GetSettings
 	d.sendToClient(client, d.harnessCatalogMessage())
 }
 
+func (d *Daemon) registerSettingCommands(commands *commandRegistry) {
+	onApp(commands, protocol.CmdSetSetting, holdsClient, refusedInRecovery, d.handleSetSettingWS)
+	onApp(commands, protocol.CmdBusSetConsumerEnabled, holdsClient, servedInRecovery, d.handleBusSetConsumerEnabled)
+}
+
 func (d *Daemon) handleSetSettingWS(client *wsClient, msg *protocol.SetSettingMessage) {
 	spec, known := lookupSetting(msg.Key)
 	if known {

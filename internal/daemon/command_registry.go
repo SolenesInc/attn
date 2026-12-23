@@ -23,12 +23,13 @@ func besideClient[M any](*wsClient, M) way { return runsBesideClient }
 type appCall struct {
 	client  *wsClient
 	profile string
+	stages  *commandStages
 }
 
 type appCommand struct {
 	recovery recoveryRule
 	unlogged bool
-	run      func(client *wsClient, msg any)
+	run      func(client *wsClient, msg any, stages *commandStages)
 }
 
 func (c *appCommand) quiet() { c.unlogged = true }
@@ -43,9 +44,9 @@ func onApp[M any](commands *commandRegistry, cmd string, pick func(*wsClient, M)
 }
 
 func onAppCall[M any](commands *commandRegistry, cmd string, pick func(*wsClient, M) way, recovery recoveryRule, handle func(appCall, M)) *appCommand {
-	command := &appCommand{recovery: recovery, run: func(client *wsClient, raw any) {
+	command := &appCommand{recovery: recovery, run: func(client *wsClient, raw any, stages *commandStages) {
 		msg := raw.(M)
-		call := appCall{client: client, profile: client.selectedProfile()}
+		call := appCall{client: client, profile: client.selectedProfile(), stages: stages}
 		commands.daemon.runAppCommand(cmd, pick(client, msg), func() { handle(call, msg) })
 	}}
 	commands.app[cmd] = command
@@ -83,4 +84,24 @@ func (d *Daemon) registerCommands() {
 	d.registerCrewCommands(commands)
 	d.registerFileCommands(commands)
 	d.registerDelegationCommands(commands)
+	d.registerSeedCommands(commands)
+	d.registerAutomationCommands(commands)
+	d.registerBotCommands(commands)
+	d.registerAskCommands(commands)
+	d.registerPluginCommands(commands)
+	d.registerHomeCommands(commands)
+	d.registerModuleCommands(commands)
+	d.registerWorktreeCommands(commands)
+	d.registerChatCommands(commands)
+	d.registerAnnotationCommands(commands)
+	d.registerPullRequestCommands(commands)
+	d.registerSessionCommands(commands)
+	d.registerLiveDocCommands(commands)
+	d.registerAppAnswerCommands(commands)
+	d.registerTileCommands(commands)
+	d.registerSettingCommands(commands)
+	d.registerTerminalCommands(commands)
+	d.registerUpdateCommands(commands)
+	d.registerOutpostCommands(commands)
+	d.registerClientCommands(commands)
 }

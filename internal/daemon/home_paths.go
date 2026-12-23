@@ -232,6 +232,12 @@ func (d *Daemon) homePathsCommands() map[string]command.Handler {
 	}
 }
 
+func (d *Daemon) registerHomeCommands(commands *commandRegistry) {
+	onApp(commands, protocol.CmdHomePaths, besideClient, servedInRecovery, d.handleHomePathsWS).quiet()
+	onApp(commands, protocol.CmdHomePathSet, besideClient, servedInRecovery, d.handleHomePathSetWS)
+	onApp(commands, protocol.CmdHomeFix, besideClient, servedInRecovery, d.handleHomeFixWS)
+}
+
 func (d *Daemon) handleHomePathsWS(client *wsClient, msg *protocol.HomePathsMessage) {
 	profile := client.selectedProfile()
 	result, err := d.homePathsResult(profile)

@@ -1011,6 +1011,11 @@ func sanitizeANSIPalette(values []string) (palette [16]string, ok bool) {
 	return palette, true
 }
 
+func (d *Daemon) registerTerminalCommands(commands *commandRegistry) {
+	onApp(commands, protocol.CmdSetTerminalTheme, holdsClientThenQueues, servedInRecovery, d.handleSetTerminalTheme)
+	onApp(commands, protocol.CmdSupportSnapshot, holdsClient, servedInRecovery, d.handleSupportSnapshot).quiet()
+}
+
 func (d *Daemon) handleSetTerminalTheme(client *wsClient, msg *protocol.SetTerminalThemeMessage) {
 	ansiPalette, paletteOK := sanitizeANSIPalette(msg.AnsiPalette)
 	theme := pty.TerminalTheme{

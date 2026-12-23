@@ -921,6 +921,16 @@ func (d *Daemon) handleLiveDocOpen(client *wsClient, msg *protocol.LiveDocOpenMe
 	})
 }
 
+func (d *Daemon) registerLiveDocCommands(commands *commandRegistry) {
+	onApp(commands, protocol.CmdLiveDocClose, holdsClientThenQueues, servedInRecovery, d.handleLiveDocClose)
+	onApp(commands, protocol.CmdLiveDocOp, holdsClientThenQueues, servedInRecovery, d.handleLiveDocOp)
+	onApp(commands, protocol.CmdLiveDocReview, holdsClientThenQueues, servedInRecovery, d.handleLiveDocReview)
+	onApp(commands, protocol.CmdLiveDocRevert, holdsClientThenQueues, servedInRecovery, d.handleLiveDocRevert)
+	onApp(commands, protocol.CmdLiveDocRefine, holdsClientThenQueues, servedInRecovery, d.handleLiveDocRefine)
+	onApp(commands, protocol.CmdLiveDocSuggestion, holdsClientThenQueues, servedInRecovery, d.handleLiveDocSuggestion)
+	onApp(commands, protocol.CmdDocBlockClose, holdsClient, servedInRecovery, d.handleDocBlockClose)
+}
+
 func (d *Daemon) handleLiveDocClose(client *wsClient, msg *protocol.LiveDocCloseMessage) {
 	if ld := d.liveDocMember(client, msg.Doc, msg.Client); ld != nil {
 		d.releaseLiveDoc(ld, msg.Client)

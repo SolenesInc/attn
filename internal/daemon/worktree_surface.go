@@ -192,6 +192,16 @@ func (d *Daemon) handleWorktreeRefresh(conn net.Conn, _ *protocol.WorktreeRefres
 	})
 }
 
+func (d *Daemon) registerWorktreeCommands(commands *commandRegistry) {
+	onApp(commands, protocol.CmdWorktreeList, holdsClient, servedInRecovery, d.handleWorktreeListWS)
+	onApp(commands, protocol.CmdWorktreeKeep, holdsClient, servedInRecovery, d.handleWorktreeKeepWS)
+	onApp(commands, protocol.CmdWorktreeSweepLog, holdsClient, servedInRecovery, d.handleWorktreeSweepLogWS)
+	onApp(commands, protocol.CmdWorktreeRefresh, holdsClient, servedInRecovery, d.handleWorktreeRefreshWS)
+	onApp(commands, protocol.CmdKeptConversationList, holdsClient, servedInRecovery, d.handleKeptConversationListWS)
+	onApp(commands, protocol.CmdKeptConversationKeep, holdsClient, servedInRecovery, d.handleKeptConversationKeepWS)
+	onApp(commands, protocol.CmdKeptConversationForget, holdsClient, servedInRecovery, d.handleKeptConversationForgetWS)
+}
+
 func (d *Daemon) handleWorktreeListWS(client *wsClient, msg *protocol.WorktreeListMessage) {
 	result := d.worktreeListResult(protocol.Deref(msg.MainRepo), int(protocol.Deref(msg.Limit)), d.worktreeAccessFor(d.life.Context(), client.selectedProfile()))
 	d.sendToClient(client, &protocol.WebSocketEvent{

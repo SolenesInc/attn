@@ -13,7 +13,20 @@ import (
 	"github.com/victorarias/attn/internal/who"
 )
 
-func (d *Daemon) handleClearWarningsWS() {
+func (d *Daemon) registerSessionCommands(commands *commandRegistry) {
+	onApp(commands, protocol.CmdClearWarnings, holdsClient, servedInRecovery, d.handleClearWarningsWS)
+	onApp(commands, protocol.CmdGetRecentLocations, holdsClient, servedInRecovery, d.handleGetRecentLocationsWS)
+	onApp(commands, protocol.CmdRecentFiles, besideClient, servedInRecovery, d.handleRecentFilesWS)
+	onApp(commands, protocol.CmdSetSessionPriority, holdsClient, servedInRecovery, func(client *wsClient, msg *protocol.SetSessionPriorityMessage) {
+		err := d.setSessionPriority(msg)
+		if !d.answerCommand(client, msg.RequestID, err) && err != nil {
+			d.sendCommandError(client, protocol.CmdSetSessionPriority, err.Error())
+		}
+	})
+	onApp(commands, protocol.CmdSetSessionContextWindowCap, holdsClientThenQueues, servedInRecovery, d.handleSetSessionContextWindowCap)
+}
+
+func (d *Daemon) handleClearWarningsWS(*wsClient, *protocol.ClearWarningsMessage) {
 	d.logf("Clearing daemon warnings")
 	d.clearWarnings()
 }

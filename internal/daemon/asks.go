@@ -353,6 +353,13 @@ func (d *Daemon) askerOf(a store.Ask) who.Party {
 	return who.Session(a.SessionID)
 }
 
+func (d *Daemon) registerAskCommands(commands *commandRegistry) {
+	onApp(commands, protocol.CmdAskGet, besideClient, servedInRecovery, d.handleAskGet).quiet()
+	onApp(commands, protocol.CmdAskDraftSave, holdsClient, servedInRecovery, d.handleAskDraftSave).quiet()
+	onApp(commands, protocol.CmdFileOpen, besideClient, servedInRecovery, d.handleFileOpen).quiet()
+	onApp(commands, protocol.CmdAskSeedMentions, besideClient, servedInRecovery, d.handleAskSeedMentions).quiet()
+}
+
 func (d *Daemon) handleAskGet(client *wsClient, msg *protocol.AskGetMessage) {
 	profileID := client.selectedProfile()
 	read := protocol.AskReadMessage{Event: protocol.EventAskRead, AskID: msg.AskID}

@@ -216,7 +216,7 @@ type closedPageKey struct {
 	at  time.Time
 }
 
-func (d *Daemon) handleGardenSeedsPage(client *wsClient, profileID string, msg *protocol.GardenSeedsPageMessage) {
+func (d *Daemon) handleGardenSeedsPage(call appCall, msg *protocol.GardenSeedsPageMessage) {
 	reply := protocol.GardenSeedsPageResultMessage{
 		Event:     protocol.EventGardenSeedsPageResult,
 		RequestID: msg.RequestID,
@@ -224,7 +224,7 @@ func (d *Daemon) handleGardenSeedsPage(client *wsClient, profileID string, msg *
 	}
 	fail := func(err error) {
 		reply.Error = protocol.Ptr(err.Error())
-		d.sendToClient(client, reply)
+		d.sendToClient(call.client, reply)
 	}
 	status := strings.TrimSpace(protocol.Deref(msg.Status))
 	if status == "" {
@@ -257,16 +257,16 @@ func (d *Daemon) handleGardenSeedsPage(client *wsClient, profileID string, msg *
 		}
 		hasCursor = true
 	}
-	if profileID == "" {
+	if call.profile == "" {
 		reply.Success = true
-		d.sendToClient(client, reply)
+		d.sendToClient(call.client, reply)
 		return
 	}
-	read, err := d.readGarden(profileID)
+	read, err := d.readGarden(call.profile)
 	if err != nil {
 		if docstore.IsUndeclaredCollection(err) {
 			reply.Success = true
-			d.sendToClient(client, reply)
+			d.sendToClient(call.client, reply)
 			return
 		}
 		fail(err)
@@ -383,63 +383,63 @@ func (d *Daemon) handleGardenSeedsPage(client *wsClient, profileID string, msg *
 		reply.NextBefore = protocol.Ptr(formatPageCursor(lastAt, page[len(page)-1].ID))
 	}
 	reply.Success = true
-	d.sendToClient(client, reply)
+	d.sendToClient(call.client, reply)
 }
 
-func (d *Daemon) handleGardenSeedsLookup(client *wsClient, profileID string, msg *protocol.GardenSeedsLookupMessage) {
+func (d *Daemon) handleGardenSeedsLookup(call appCall, msg *protocol.GardenSeedsLookupMessage) {
 	reply := protocol.GardenSeedsLookupResultMessage{
 		Event:     protocol.EventGardenSeedsLookupResult,
 		RequestID: msg.RequestID,
 		Seeds:     []protocol.Seed{},
 	}
 	asked := len(msg.Ids) + len(msg.Slugs)
-	if profileID == "" || asked == 0 {
+	if call.profile == "" || asked == 0 {
 		reply.Success = true
-		d.sendToClient(client, reply)
+		d.sendToClient(call.client, reply)
 		return
 	}
 	if asked > maxGardenLookupIDs {
 		reply.Error = protocol.Ptr(fmt.Sprintf("asked for %d seeds; lookup accepts at most %d", asked, maxGardenLookupIDs))
-		d.sendToClient(client, reply)
+		d.sendToClient(call.client, reply)
 		return
 	}
 	all, err := d.rememberedGardenSeeds()
 	if err != nil {
 		if docstore.IsUndeclaredCollection(err) {
 			reply.Success = true
-			d.sendToClient(client, reply)
+			d.sendToClient(call.client, reply)
 			return
 		}
 		reply.Error = protocol.Ptr(err.Error())
-		d.sendToClient(client, reply)
+		d.sendToClient(call.client, reply)
 		return
 	}
 	seen := make(map[string]bool, asked)
 	matchedIDs := make([]string, 0, asked)
-	for _, raw := range append(slices.Clone(msg.Ids), newestWithSlugs(all, profileID, msg.Slugs)...) {
+	for _, raw := range append(slices.Clone(msg.Ids), newestWithSlugs(all, call.profile, msg.Slugs)...) {
 		id := strings.TrimSpace(raw)
 		if id == "" || seen[id] {
 			continue
 		}
 		seen[id] = true
-		if seed, ok := all.plots.Seed(id); ok && seed.ProfileID == profileID {
+		if seed, ok := all.plots.Seed(id); ok && seed.ProfileID == call.profile {
 			matchedIDs = append(matchedIDs, id)
 		}
 	}
 	if len(matchedIDs) == 0 {
 		reply.Success = true
-		d.sendToClient(client, reply)
+		d.sendToClient(call.client, reply)
 		return
 	}
-	read, err := d.readGarden(profileID)
+	read, err := d.readGarden(call.profile)
 	if err != nil {
 		if docstore.IsUndeclaredCollection(err) {
 			reply.Success = true
-			d.sendToClient(client, reply)
+			d.sendToClient(call.client, reply)
 			return
 		}
 		reply.Error = protocol.Ptr(err.Error())
-		d.sendToClient(client, reply)
+		d.sendToClient(call.client, reply)
 		return
 	}
 	found := make([]garden.Seed, 0, len(matchedIDs))
@@ -452,7 +452,7 @@ func (d *Daemon) handleGardenSeedsLookup(client *wsClient, profileID string, msg
 		reply.Seeds = read.wire(found)
 	}
 	reply.Success = true
-	d.sendToClient(client, reply)
+	d.sendToClient(call.client, reply)
 }
 
 func newestWithSlugs(all gardenSeeds, profileID string, slugs []string) []string {

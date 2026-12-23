@@ -65,7 +65,14 @@ func (d *Daemon) mergePR(id, method string) error {
 	return ghClient.MergePR(repo, number, method)
 }
 
-func (d *Daemon) handleMutePRWS(msg *protocol.MutePRMessage) {
+func (d *Daemon) registerPullRequestCommands(commands *commandRegistry) {
+	onApp(commands, protocol.CmdMutePR, holdsClientThenQueues, servedInRecovery, d.handleMutePRWS)
+	onApp(commands, protocol.CmdMuteRepo, holdsClientThenQueues, servedInRecovery, d.handleMuteRepoWS)
+	onApp(commands, protocol.CmdMuteAuthor, holdsClient, servedInRecovery, d.handleMuteAuthorWS)
+	onApp(commands, protocol.CmdPRVisited, holdsClientThenQueues, servedInRecovery, d.handlePRVisitedWS)
+}
+
+func (d *Daemon) handleMutePRWS(_ *wsClient, msg *protocol.MutePRMessage) {
 	pr := d.store.GetPR(msg.ID)
 	wasMuted := pr != nil && pr.Muted
 
@@ -80,7 +87,7 @@ func (d *Daemon) handleMutePRWS(msg *protocol.MutePRMessage) {
 	d.publishFacts(facts)
 }
 
-func (d *Daemon) handleMuteRepoWS(msg *protocol.MuteRepoMessage) {
+func (d *Daemon) handleMuteRepoWS(_ *wsClient, msg *protocol.MuteRepoMessage) {
 	repoState := d.store.GetRepoState(msg.Repo)
 	wasMuted := repoState != nil && repoState.Muted
 
@@ -98,7 +105,7 @@ func (d *Daemon) handleMuteRepoWS(msg *protocol.MuteRepoMessage) {
 	d.publishFacts(facts)
 }
 
-func (d *Daemon) handleMuteAuthorWS(msg *protocol.MuteAuthorMessage) {
+func (d *Daemon) handleMuteAuthorWS(_ *wsClient, msg *protocol.MuteAuthorMessage) {
 	d.store.ToggleMuteAuthor(msg.Author)
 	d.publishFact(FactAuthorMuteChanged, msg.Author, nil)
 }
@@ -140,7 +147,7 @@ func (d *Daemon) handleFetchPRDetailsWS(client *wsClient, msg *protocol.FetchPRD
 	})
 }
 
-func (d *Daemon) handlePRVisitedWS(msg *protocol.PRVisitedMessage) {
+func (d *Daemon) handlePRVisitedWS(_ *wsClient, msg *protocol.PRVisitedMessage) {
 	d.logf("Marking PR %s as visited", msg.ID)
 	d.store.MarkPRVisited(msg.ID)
 	facts := []bus.Event{{Name: FactPRVisited, Subject: msg.ID}}

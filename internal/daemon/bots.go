@@ -361,6 +361,19 @@ func (d *Daemon) removeBot(profile, ref string) (bot.Bot, error) {
 	return b, nil
 }
 
+func (d *Daemon) registerBotCommands(commands *commandRegistry) {
+	onApp(commands, protocol.CmdBotVersionsGet, besideClient, servedInRecovery, d.handleBotVersionsGet).quiet()
+	onApp(commands, protocol.CmdBotNew, besideClient, servedInRecovery, d.handleBotMessage)
+	onApp(commands, protocol.CmdBotSet, besideClient, servedInRecovery, d.handleBotMessage)
+	onApp(commands, protocol.CmdBotRevert, besideClient, servedInRecovery, d.handleBotMessage)
+	onApp(commands, protocol.CmdBotRemove, besideClient, servedInRecovery, d.handleBotMessage)
+	onApp(commands, protocol.CmdRoutineNew, besideClient, servedInRecovery, d.handleRoutineMessage)
+	onApp(commands, protocol.CmdRoutineSet, besideClient, servedInRecovery, d.handleRoutineMessage)
+	onApp(commands, protocol.CmdRoutineRemove, besideClient, servedInRecovery, d.handleRoutineMessage)
+	onApp(commands, protocol.CmdRoutineRun, besideClient, servedInRecovery, d.handleRoutineMessage)
+	onApp(commands, protocol.CmdRoutineRevert, besideClient, servedInRecovery, d.handleRoutineMessage)
+}
+
 func (d *Daemon) handleBotMessage(client *wsClient, msg any) {
 	profile := client.selectedProfile()
 	var requestID string

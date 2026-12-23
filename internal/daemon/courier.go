@@ -36,6 +36,19 @@ func (d *Daemon) desktopChatWatches(client *wsClient) *chatWatches {
 		d.settleSeenBotChats)
 }
 
+func (d *Daemon) registerChatCommands(commands *commandRegistry) {
+	onApp(commands, protocol.CmdChatWatch, holdsClientThenQueues, servedInRecovery, d.handleChatWatch).quiet()
+	onApp(commands, protocol.CmdChatRows, holdsClient, servedInRecovery, d.handleChatRowsWS).quiet()
+	onApp(commands, protocol.CmdCourierAck, holdsClient, servedInRecovery, func(client *wsClient, msg *protocol.CourierAckMessage) {
+		client.chats.ack(msg.Courier, msg.Applied)
+	}).quiet()
+	onApp(commands, protocol.CmdCourierClose, holdsClient, servedInRecovery, func(client *wsClient, msg *protocol.CourierCloseMessage) {
+		client.chats.close(msg.Courier)
+	}).quiet()
+	onApp(commands, protocol.CmdApprovalRules, holdsClient, servedInRecovery, d.handleApprovalRules).quiet()
+	onApp(commands, protocol.CmdApprovalRuleRevoke, holdsClient, servedInRecovery, d.handleApprovalRuleRevoke)
+}
+
 func (d *Daemon) handleChatWatch(client *wsClient, msg *protocol.ChatWatchMessage) {
 	profileCtx, selected := client.profileContext()
 	client.chats.watch(profileCtx, selected, *msg)

@@ -6,6 +6,15 @@ import (
 	"github.com/victorarias/attn/internal/protocol"
 )
 
+func (d *Daemon) registerAutomationCommands(commands *commandRegistry) {
+	onApp(commands, protocol.CmdAutomationDefinitionsGet, holdsClient, servedInRecovery, d.handleAutomationDefinitionsGetWS)
+	onApp(commands, protocol.CmdAutomationDefinitionGet, holdsClient, servedInRecovery, d.handleAutomationDefinitionGetWS)
+	onApp(commands, protocol.CmdAutomationRunsGet, holdsClient, servedInRecovery, d.handleAutomationRunsGetWS)
+	onApp(commands, protocol.CmdAutomationSchedulePreview, holdsClient, servedInRecovery, d.handleAutomationSchedulePreviewWS)
+	onApp(commands, protocol.CmdAutomationStatesGet, besideClient, servedInRecovery, d.handleAutomationStatesGet).quiet()
+	onApp(commands, protocol.CmdAutomationVersionsGet, besideClient, servedInRecovery, d.handleAutomationVersionsGet).quiet()
+}
+
 func (d *Daemon) handleAutomationDefinitionsGetWS(client *wsClient, msg *protocol.AutomationDefinitionsGetMessage) {
 	result := d.actionAutomationDefinitionsGet(msg, client.selectedProfile())
 	d.sendToClient(client, result)

@@ -972,13 +972,11 @@ func (d *Daemon) handleClientMessage(client *wsClient, data []byte) (stages comm
 	}
 
 	if command := d.registry.app[cmd]; command != nil {
-		command.run(client, msg)
+		command.run(client, msg, &stages)
 		return
 	}
 
 	switch cmd {
-	case protocol.CmdClientHello:
-		return d.handleClientHello(client, msg.(*protocol.ClientHelloMessage))
 	case protocol.CmdDelegate:
 		request := msg.(*protocol.DelegateMessage)
 		profile, err := d.resolveGardenProfile(protocol.Deref(request.SourceSessionID), protocol.Deref(request.ProfileID), client.selectedProfile())
@@ -996,28 +994,8 @@ func (d *Daemon) handleClientMessage(client *wsClient, data []byte) (stages comm
 		}
 		request.ProfileID = protocol.Ptr(profile.ID)
 		d.life.Go("handleDelegateWS", func() { d.handleDelegateWS(client, request) })
-	case protocol.CmdSeedFileTransfer:
-		d.life.Go("handleSeedFileTransferWS", func() { d.handleSeedFileTransferWS(client, msg.(*protocol.SeedFileTransferMessage)) })
-	case protocol.CmdSeedFileTarget:
-		d.life.Go("handleSeedFileTarget", func() { d.handleSeedFileTarget(client, msg.(*protocol.SeedFileTargetMessage)) })
-	case protocol.CmdSeedResume:
-		d.life.Go("handleSeedResume", func() { d.handleSeedResume(client, msg.(*protocol.SeedResumeMessage)) })
-	case protocol.CmdSeedSendToChief:
-		d.life.Go("handleSeedSendToChiefWS", func() { d.handleSeedSendToChiefWS(client, msg.(*protocol.SeedSendToChiefMessage)) })
 	case protocol.CmdLiveDocOpen:
 		d.handleLiveDocOpen(client, msg.(*protocol.LiveDocOpenMessage))
-	case protocol.CmdLiveDocClose:
-		d.handleLiveDocClose(client, msg.(*protocol.LiveDocCloseMessage))
-	case protocol.CmdLiveDocOp:
-		d.handleLiveDocOp(client, msg.(*protocol.LiveDocOpMessage))
-	case protocol.CmdLiveDocReview:
-		d.handleLiveDocReview(client, msg.(*protocol.LiveDocReviewMessage))
-	case protocol.CmdLiveDocRevert:
-		d.handleLiveDocRevert(client, msg.(*protocol.LiveDocRevertMessage))
-	case protocol.CmdLiveDocRefine:
-		d.handleLiveDocRefine(client, msg.(*protocol.LiveDocRefineMessage))
-	case protocol.CmdLiveDocSuggestion:
-		d.handleLiveDocSuggestion(client, msg.(*protocol.LiveDocSuggestionMessage))
 	case protocol.CmdDocumentRefine:
 		d.handleDocumentRefine(client, msg.(*protocol.DocumentRefineMessage))
 	case protocol.CmdDocCollabGet:
@@ -1028,8 +1006,6 @@ func (d *Daemon) handleClientMessage(client *wsClient, data []byte) (stages comm
 		d.handleDocThreadAct(client, msg.(*protocol.DocThreadActMessage))
 	case protocol.CmdDocBlockOpen:
 		d.handleDocBlockOpen(client, msg.(*protocol.DocBlockOpenMessage))
-	case protocol.CmdDocBlockClose:
-		d.handleDocBlockClose(client, msg.(*protocol.DocBlockCloseMessage))
 	case protocol.CmdDocBlockOp:
 		d.handleDocBlockOp(client, msg.(*protocol.DocBlockOpMessage))
 	case protocol.CmdDocBlockComment:
@@ -1046,26 +1022,10 @@ func (d *Daemon) handleClientMessage(client *wsClient, data []byte) (stages comm
 		d.handleApprovePRWS(client, msg.(*protocol.ApprovePRMessage))
 	case protocol.CmdMergePR:
 		d.handleMergePRWS(client, msg.(*protocol.MergePRMessage))
-	case protocol.CmdMutePR:
-		d.handleMutePRWS(msg.(*protocol.MutePRMessage))
-	case protocol.CmdMuteRepo:
-		d.handleMuteRepoWS(msg.(*protocol.MuteRepoMessage))
-	case protocol.CmdMuteAuthor:
-		d.handleMuteAuthorWS(msg.(*protocol.MuteAuthorMessage))
-	case protocol.CmdSetSessionContextWindowCap:
-		d.handleSetSessionContextWindowCap(client, msg.(*protocol.SetSessionContextWindowCapMessage))
 	case protocol.CmdRefreshPRs:
 		d.handleRefreshPRsWS(client)
 	case protocol.CmdFetchPRDetails:
 		d.handleFetchPRDetailsWS(client, msg.(*protocol.FetchPRDetailsMessage))
-	case protocol.CmdClearWarnings:
-		d.handleClearWarningsWS()
-	case protocol.CmdSetSessionPriority:
-		priority := msg.(*protocol.SetSessionPriorityMessage)
-		err := d.setSessionPriority(priority)
-		if !d.answerCommand(client, priority.RequestID, err) && err != nil {
-			d.sendCommandError(client, protocol.CmdSetSessionPriority, err.Error())
-		}
 	case protocol.CmdSettleTurn:
 		settle := msg.(*protocol.SettleTurnMessage)
 		d.inSessionOrder(client, settle.SessionID, func() {
@@ -1122,36 +1082,12 @@ func (d *Daemon) handleClientMessage(client *wsClient, data []byte) (stages comm
 			}
 		})
 
-	case protocol.CmdPRVisited:
-		d.handlePRVisitedWS(msg.(*protocol.PRVisitedMessage))
 	case protocol.CmdCreateWorktree:
 		d.handleCreateWorktreeWS(client, msg.(*protocol.CreateWorktreeMessage))
 	case protocol.CmdDeleteWorktree:
 		d.handleDeleteWorktreeWS(client, msg.(*protocol.DeleteWorktreeMessage))
-	case protocol.CmdKeptConversationList:
-		d.handleKeptConversationListWS(client, msg.(*protocol.KeptConversationListMessage))
-	case protocol.CmdKeptConversationKeep:
-		d.handleKeptConversationKeepWS(client, msg.(*protocol.KeptConversationKeepMessage))
-	case protocol.CmdKeptConversationForget:
-		d.handleKeptConversationForgetWS(client, msg.(*protocol.KeptConversationForgetMessage))
-	case protocol.CmdModuleProgramSet:
-		d.life.Go("moduleProgramSetWS", func() { d.handleModuleProgramSet(client, msg.(*protocol.ModuleProgramSetMessage)) })
-	case protocol.CmdRunModuleCommand:
-		d.life.Go("runModuleCommandWS", func() { d.handleRunModuleCommand(client, msg.(*protocol.RunModuleCommandMessage)) })
-	case protocol.CmdChangeModuleData:
-		d.handleChangeModuleData(client, msg.(*protocol.ChangeModuleDataMessage))
 	case protocol.CmdModulePictureRead:
 		d.handleModulePictureRead(client, msg.(*protocol.ModulePictureReadMessage))
-	case protocol.CmdSurfaceAction:
-		d.life.Go("surfaceActionWS", func() { d.handleSurfaceAction(client, msg.(*protocol.SurfaceActionMessage)) })
-	case protocol.CmdWorktreeList:
-		d.handleWorktreeListWS(client, msg.(*protocol.WorktreeListMessage))
-	case protocol.CmdWorktreeKeep:
-		d.handleWorktreeKeepWS(client, msg.(*protocol.WorktreeKeepMessage))
-	case protocol.CmdWorktreeSweepLog:
-		d.handleWorktreeSweepLogWS(client, msg.(*protocol.WorktreeSweepLogMessage))
-	case protocol.CmdWorktreeRefresh:
-		d.handleWorktreeRefreshWS(client, msg.(*protocol.WorktreeRefreshMessage))
 	case protocol.CmdWorktreeRestore:
 		d.handleWorktreeRestoreWS(client, msg.(*protocol.WorktreeRestoreMessage))
 	case protocol.CmdWorktreeDiscard:
@@ -1160,10 +1096,6 @@ func (d *Daemon) handleClientMessage(client *wsClient, data []byte) (stages comm
 		d.handleWorktreeRemovalPreviewWS(client, msg.(*protocol.WorktreeRemovalPreviewMessage))
 	case protocol.CmdGetSettings:
 		d.handleGetSettingsWS(client, msg.(*protocol.GetSettingsMessage))
-	case protocol.CmdSetSetting:
-		d.handleSetSettingWS(client, msg.(*protocol.SetSettingMessage))
-	case protocol.CmdUpdateOutpost:
-		d.handleUpdateOutpost(client, msg.(*protocol.UpdateOutpostMessage).ID)
 	case protocol.CmdAddOutpost:
 		m := msg.(*protocol.AddOutpostMessage)
 		d.handleOutpostCommand(client, "add", "", m.Name, m.Destination)
@@ -1194,28 +1126,6 @@ func (d *Daemon) handleClientMessage(client *wsClient, data []byte) (stages comm
 		})
 	case protocol.CmdHomeMoveRollback:
 		d.handleHomeMoveWS(client, protocol.Deref(msg.(*protocol.HomeMoveRollbackMessage).RequestID), d.rollbackHomeMove)
-	case protocol.CmdHomePaths:
-		d.life.Go("handleHomePathsWS", func() { d.handleHomePathsWS(client, msg.(*protocol.HomePathsMessage)) })
-	case protocol.CmdHomePathSet:
-		d.life.Go("handleHomePathSetWS", func() { d.handleHomePathSetWS(client, msg.(*protocol.HomePathSetMessage)) })
-	case protocol.CmdHomeFix:
-		d.life.Go("handleHomeFixWS", func() { d.handleHomeFixWS(client, msg.(*protocol.HomeFixMessage)) })
-	case protocol.CmdListPlugins:
-		d.handleListPluginsWS(client)
-	case protocol.CmdInstallPlugin:
-		d.life.Go("handleInstallPluginWS", func() { d.handleInstallPluginWS(client, msg.(*protocol.InstallPluginMessage)) })
-	case protocol.CmdReloadPlugin:
-		d.life.Go("handleReloadPluginWS", func() { d.handleReloadPluginWS(client, msg.(*protocol.ReloadPluginMessage)) })
-	case protocol.CmdUpdatePlugin:
-		d.life.Go("handleUpdatePluginWS", func() { d.handleUpdatePluginWS(client, msg.(*protocol.UpdatePluginMessage)) })
-	case protocol.CmdUninstallPlugin:
-		d.life.Go("handleUninstallPluginWS", func() { d.handleUninstallPluginWS(client, msg.(*protocol.UninstallPluginMessage)) })
-	case protocol.CmdRemovePlugin:
-		d.life.Go("handleRemovePluginWS", func() { d.handleRemovePluginWS(client, msg.(*protocol.RemovePluginMessage)) })
-	case protocol.CmdSetPluginPriority:
-		d.life.Go("handleSetPluginPriorityWS", func() { d.handleSetPluginPriorityWS(client, msg.(*protocol.SetPluginPriorityMessage)) })
-	case protocol.CmdSetPluginEnabled:
-		d.life.Go("handleSetPluginEnabledWS", func() { d.handleSetPluginEnabledWS(client, msg.(*protocol.SetPluginEnabledMessage)) })
 	case protocol.CmdRetryLaunch:
 		d.handleRetryLaunchWS(client, msg.(*protocol.RetryLaunchMessage))
 	case protocol.CmdUnregister:
@@ -1225,12 +1135,6 @@ func (d *Daemon) handleClientMessage(client *wsClient, data []byte) (stages comm
 		} else {
 			d.handleUnregisterWS(client, close)
 		}
-	case protocol.CmdGetRecentLocations:
-		d.handleGetRecentLocationsWS(client, msg.(*protocol.GetRecentLocationsMessage))
-	case protocol.CmdRecentFiles:
-		d.life.Go("handleRecentFiles", func() {
-			d.handleRecentFilesWS(client, msg.(*protocol.RecentFilesMessage))
-		})
 	case protocol.CmdBrowseDirectory:
 		d.handleBrowseDirectoryWS(client, msg.(*protocol.BrowseDirectoryMessage))
 	case protocol.CmdInspectPath:
@@ -1245,8 +1149,6 @@ func (d *Daemon) handleClientMessage(client *wsClient, data []byte) (stages comm
 		d.handleTileDocumentWriteWS(client, msg.(*protocol.TileDocumentWriteMessage))
 	case protocol.CmdArtifactComment:
 		d.handleArtifactComment(client, msg.(*protocol.ArtifactCommentMessage))
-	case protocol.CmdModuleScreenReport:
-		d.handleModuleScreenReport(client, msg.(*protocol.ModuleScreenReportMessage))
 	case protocol.CmdReviewFile:
 		d.handleReviewFileWS(client, msg.(*protocol.ReviewFileMessage))
 	case protocol.CmdReviewSearch:
@@ -1259,10 +1161,6 @@ func (d *Daemon) handleClientMessage(client *wsClient, data []byte) (stages comm
 		d.handleReviewEditWS(client, msg.(*protocol.ReviewEditMessage))
 	case protocol.CmdAgentCatalog:
 		d.handleAgentCatalogWS(client, msg.(*protocol.AgentCatalogMessage))
-	case protocol.CmdFileOpen:
-		d.life.Go("handleFileOpen", func() { d.handleFileOpen(client, msg.(*protocol.FileOpenMessage)) })
-	case protocol.CmdAskSeedMentions:
-		d.life.Go("handleAskSeedMentions", func() { d.handleAskSeedMentions(client, msg.(*protocol.AskSeedMentionsMessage)) })
 	case protocol.CmdAskAnswer:
 		answer := msg.(*protocol.AskAnswerMessage)
 		if stored, err := d.clientStore(client).GetOpenAsk(strings.TrimSpace(answer.AskID)); err == nil {
@@ -1288,14 +1186,6 @@ func (d *Daemon) handleClientMessage(client *wsClient, data []byte) (stages comm
 			}
 		}
 		d.handleAskFollowUp(client, followUp)
-	case protocol.CmdAskDraftSave:
-		d.handleAskDraftSave(client, msg.(*protocol.AskDraftSaveMessage))
-	case protocol.CmdAutomationDefinitionsGet:
-		d.handleAutomationDefinitionsGetWS(client, msg.(*protocol.AutomationDefinitionsGetMessage))
-	case protocol.CmdAutomationDefinitionGet:
-		d.handleAutomationDefinitionGetWS(client, msg.(*protocol.AutomationDefinitionGetMessage))
-	case protocol.CmdAutomationRunsGet:
-		d.handleAutomationRunsGetWS(client, msg.(*protocol.AutomationRunsGetMessage))
 	case protocol.CmdAutomationSetEnabled:
 		d.handleAutomationSetEnabledWS(client, msg.(*protocol.AutomationSetEnabledMessage))
 	case protocol.CmdAutomationApply:
@@ -1304,8 +1194,6 @@ func (d *Daemon) handleClientMessage(client *wsClient, data []byte) (stages comm
 		d.handleAutomationApplyWS(client, apply)
 	case protocol.CmdAutomationValidate:
 		d.handleAutomationValidateWS(client, msg.(*protocol.AutomationValidateMessage))
-	case protocol.CmdAutomationSchedulePreview:
-		d.handleAutomationSchedulePreviewWS(client, msg.(*protocol.AutomationSchedulePreviewMessage))
 	case protocol.CmdAutomationDelete:
 		d.handleAutomationDeleteWS(client, msg.(*protocol.AutomationDeleteMessage))
 	case protocol.CmdAutomationCleanup:
@@ -1327,15 +1215,6 @@ func (d *Daemon) handleClientMessage(client *wsClient, data []byte) (stages comm
 		} else {
 			d.inTerminalOrder(client, attach.ID, attachNow)
 		}
-	case protocol.CmdChatWatch:
-		d.handleChatWatch(client, msg.(*protocol.ChatWatchMessage))
-	case protocol.CmdCourierAck:
-		ack := msg.(*protocol.CourierAckMessage)
-		client.chats.ack(ack.Courier, ack.Applied)
-	case protocol.CmdCourierClose:
-		client.chats.close(msg.(*protocol.CourierCloseMessage).Courier)
-	case protocol.CmdChatRows:
-		d.handleChatRowsWS(client, msg.(*protocol.ChatRowsMessage))
 	case protocol.CmdChatSend:
 		d.handleChatSend(client, msg.(*protocol.ChatSendMessage))
 	case protocol.CmdChatStop:
@@ -1346,10 +1225,6 @@ func (d *Daemon) handleClientMessage(client *wsClient, data []byte) (stages comm
 		d.inChatProfile(client, approve.SessionID, approve.RequestID, func(ctx context.Context) (chatAnswer, error) {
 			return d.answerChatCall(ctx, *approve)
 		})
-	case protocol.CmdApprovalRules:
-		d.handleApprovalRules(client, msg.(*protocol.ApprovalRulesMessage))
-	case protocol.CmdApprovalRuleRevoke:
-		d.handleApprovalRuleRevoke(client, msg.(*protocol.ApprovalRuleRevokeMessage))
 	case protocol.CmdChatContinue:
 		next := msg.(*protocol.ChatContinueMessage)
 		d.answerChat(client, next.SessionID, next.RequestID, *next)
@@ -1387,8 +1262,6 @@ func (d *Daemon) handleClientMessage(client *wsClient, data []byte) (stages comm
 		d.inTerminalOrder(client, image.ID, func() { d.handleGetKittyImage(client, image) })
 	case protocol.CmdPtyInput:
 		d.handlePtyInput(client, msg.(*protocol.PtyInputMessage))
-	case protocol.CmdSupportSnapshot:
-		d.handleSupportSnapshot(client, msg.(*protocol.SupportSnapshotMessage))
 	case protocol.CmdTerminalPointerActivity:
 		pointer := msg.(*protocol.TerminalPointerActivityMessage)
 		d.handleTerminalPointerActivity(client, pointer)
@@ -1396,8 +1269,6 @@ func (d *Daemon) handleClientMessage(client *wsClient, data []byte) (stages comm
 		d.handleTerminalFocus(client, msg.(*protocol.TerminalFocusMessage))
 	case protocol.CmdBusStatusGet:
 		d.handleBusStatusGet(client, msg.(*protocol.BusStatusGetMessage))
-	case protocol.CmdBusSetConsumerEnabled:
-		d.handleBusSetConsumerEnabled(client, msg.(*protocol.BusSetConsumerEnabledMessage))
 	case protocol.CmdPtyResize:
 		resize := msg.(*protocol.PtyResizeMessage)
 		d.handlePtyResize(client, resize)
@@ -1417,18 +1288,6 @@ func (d *Daemon) handleClientMessage(client *wsClient, data []byte) (stages comm
 		}
 	case protocol.CmdStartUpdate:
 		d.handleStartUpdate(client, msg.(*protocol.StartUpdateMessage))
-	case protocol.CmdDeclineUpdate:
-		d.handleDeclineUpdate(client, msg.(*protocol.DeclineUpdateMessage))
-	case protocol.CmdSetTerminalTheme:
-		d.handleSetTerminalTheme(client, msg.(*protocol.SetTerminalThemeMessage))
-	case protocol.CmdSetClientPresence:
-		return d.handleSetClientPresence(client, msg.(*protocol.SetClientPresenceMessage))
-	case protocol.CmdOpenMarkdown:
-		d.handleOpenMarkdownWS(client, msg.(*protocol.OpenMarkdownMessage))
-	case protocol.CmdOpenSeed:
-		d.handleOpenSeedWS(client, msg.(*protocol.OpenSeedMessage))
-	case protocol.CmdSeedDocumentGet:
-		d.handleSeedDocumentGet(client, msg.(*protocol.SeedDocumentGetMessage))
 	case protocol.CmdSeedTransition:
 		transition := msg.(*protocol.SeedTransitionMessage)
 		if harvestWhenRequested(transition) {
@@ -1436,49 +1295,14 @@ func (d *Daemon) handleClientMessage(client *wsClient, data []byte) (stages comm
 		} else {
 			d.handleSeedTransitionWS(client, transition)
 		}
-	case protocol.CmdSeedNote:
-		d.handleSeedNoteWS(client, msg.(*protocol.SeedNoteMessage))
-	case protocol.CmdSeedAuthorization:
-		d.handleSeedAuthorizationWS(client, msg.(*protocol.SeedAuthorizationMessage))
-	case protocol.CmdSeedCheck:
-		d.handleSeedCheckWS(client, msg.(*protocol.SeedCheckMessage))
 	case protocol.CmdGardenBedSave:
 		d.handleGardenBedSaveWS(client, msg.(*protocol.GardenBedSaveMessage))
-	case protocol.CmdGardenBedDelete:
-		d.handleGardenBedDeleteWS(client, msg.(*protocol.GardenBedDeleteMessage))
-	case protocol.CmdGardenSeedsPage:
-		selected := client.selectedProfile()
-		page := msg.(*protocol.GardenSeedsPageMessage)
-		d.life.Go("handleGardenSeedsPage", func() { d.handleGardenSeedsPage(client, selected, page) })
-	case protocol.CmdGardenSearch:
-		selected := client.selectedProfile()
-		search := msg.(*protocol.GardenSearchMessage)
-		d.life.Go("handleGardenSearch", func() { d.handleGardenSearch(client, selected, search) })
-	case protocol.CmdGardenSeedsLookup:
-		selected := client.selectedProfile()
-		lookup := msg.(*protocol.GardenSeedsLookupMessage)
-		d.life.Go("handleGardenSeedsLookup", func() { d.handleGardenSeedsLookup(client, selected, lookup) })
-	case protocol.CmdSeedBedSet:
-		d.handleSeedBedSetWS(client, msg.(*protocol.SeedBedSetMessage))
-	case protocol.CmdSeedWaitEnd:
-		waitEnd := msg.(*protocol.SeedWaitEndMessage)
-		d.life.Go("handleSeedWaitEndWS", func() { d.handleSeedWaitEndWS(client, waitEnd) })
 	case protocol.CmdSessionMessagesGet:
 		messages := msg.(*protocol.SessionMessagesGetMessage)
 		d.inSessionOrder(client, messages.SessionID, func() { d.handleSessionMessagesGet(client, messages) })
-	case protocol.CmdSessionAnnotationsGet:
-		d.handleSessionAnnotationsGet(client, msg.(*protocol.SessionAnnotationsGetMessage))
-	case protocol.CmdSessionAnnotationsSave:
-		d.handleSessionAnnotationsSave(client, msg.(*protocol.SessionAnnotationsSaveMessage))
-	case protocol.CmdSessionAnnotationsClear:
-		d.handleSessionAnnotationsClear(client, msg.(*protocol.SessionAnnotationsClearMessage))
 	case protocol.CmdSessionAnnotationsSubmit:
 		submit := msg.(*protocol.SessionAnnotationsSubmitMessage)
 		d.offPumpInSessionOrder(client, protocol.TrimID(submit.SessionID), func() { d.handleSessionAnnotationsSubmit(client, submit) })
-	case protocol.CmdMarkdownAnnotationsGet:
-		d.handleMarkdownAnnotationsGet(client, msg.(*protocol.MarkdownAnnotationsGetMessage))
-	case protocol.CmdMarkdownAnnotationsSave:
-		d.handleMarkdownAnnotationsSave(client, msg.(*protocol.MarkdownAnnotationsSaveMessage))
 	case protocol.CmdMarkdownAnnotationsSubmit:
 		submit := msg.(*protocol.MarkdownAnnotationsSubmitMessage)
 		if target := protocol.TrimID(protocol.SessionID(protocol.Deref(submit.TargetSessionID))); target != "" {
@@ -1486,43 +1310,9 @@ func (d *Daemon) handleClientMessage(client *wsClient, data []byte) (stages comm
 		} else {
 			d.handleMarkdownAnnotationsSubmit(client, submit)
 		}
-	case protocol.CmdCalloutResult:
-		d.handleCalloutResult(client, msg.(*protocol.CalloutResultMessage))
-	case protocol.CmdBrowserControlResult:
-		d.handleBrowserControlResult(client, msg.(*protocol.BrowserControlResultMessage))
-	case protocol.CmdTileResult:
-		d.handleTileResult(client, msg.(*protocol.TileResultMessage))
 	case protocol.CmdRenameSession:
 		rename := msg.(*protocol.RenameSessionMessage)
 		d.inSessionOrder(client, rename.SessionID, func() { d.handleRenameSession(client, rename) })
-	case protocol.CmdAutomationStatesGet:
-		d.life.Go("handleAutomationStatesGet", func() { d.handleAutomationStatesGet(client, msg.(*protocol.AutomationStatesGetMessage)) })
-	case protocol.CmdAutomationVersionsGet:
-		d.life.Go("handleAutomationVersionsGet", func() {
-			d.handleAutomationVersionsGet(client, msg.(*protocol.AutomationVersionsGetMessage))
-		})
-	case protocol.CmdBotVersionsGet:
-		d.life.Go("handleBotVersionsGet", func() { d.handleBotVersionsGet(client, msg.(*protocol.BotVersionsGetMessage)) })
-	case protocol.CmdAskGet:
-		d.life.Go("handleAskGet", func() { d.handleAskGet(client, msg.(*protocol.AskGetMessage)) })
-	case protocol.CmdBotNew:
-		d.life.Go("handleBotMessage", func() { d.handleBotMessage(client, msg) })
-	case protocol.CmdBotSet:
-		d.life.Go("handleBotMessage", func() { d.handleBotMessage(client, msg) })
-	case protocol.CmdBotRevert:
-		d.life.Go("handleBotMessage", func() { d.handleBotMessage(client, msg) })
-	case protocol.CmdBotRemove:
-		d.life.Go("handleBotMessage", func() { d.handleBotMessage(client, msg) })
-	case protocol.CmdRoutineNew:
-		d.life.Go("handleRoutineMessage", func() { d.handleRoutineMessage(client, msg) })
-	case protocol.CmdRoutineSet:
-		d.life.Go("handleRoutineMessage", func() { d.handleRoutineMessage(client, msg) })
-	case protocol.CmdRoutineRemove:
-		d.life.Go("handleRoutineMessage", func() { d.handleRoutineMessage(client, msg) })
-	case protocol.CmdRoutineRun:
-		d.life.Go("handleRoutineMessage", func() { d.handleRoutineMessage(client, msg) })
-	case protocol.CmdRoutineRevert:
-		d.life.Go("handleRoutineMessage", func() { d.handleRoutineMessage(client, msg) })
 	default:
 		if h, ok := d.clientCommands[cmd]; ok {
 			d.life.Go("handleClientCommand:"+cmd, func() {

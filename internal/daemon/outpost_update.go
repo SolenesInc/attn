@@ -28,6 +28,12 @@ type outpostPush struct {
 	installFailed bool
 }
 
+func (d *Daemon) registerOutpostCommands(commands *commandRegistry) {
+	onApp(commands, protocol.CmdUpdateOutpost, holdsClientThenQueues, servedInRecovery, func(client *wsClient, msg *protocol.UpdateOutpostMessage) {
+		d.handleUpdateOutpost(client, msg.ID)
+	})
+}
+
 func (d *Daemon) handleUpdateOutpost(client *wsClient, id string) {
 	r := &d.home.outposts
 	r.actions.Lock()

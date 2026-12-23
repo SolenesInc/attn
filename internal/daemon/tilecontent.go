@@ -453,6 +453,11 @@ func (d *Daemon) sentFileActivity(sessionID protocol.SessionID, host, path strin
 	return store.FileActivity{ProfileID: profileID, Host: d.machineFor(host).ID(), Path: path, Source: store.FileActivitySourceOpened, SessionID: sessionID, At: at}
 }
 
+func (d *Daemon) registerTileCommands(commands *commandRegistry) {
+	onApp(commands, protocol.CmdOpenMarkdown, holdsClient, refusedInRecovery, d.handleOpenMarkdownWS)
+	onApp(commands, protocol.CmdOpenSeed, holdsClient, servedInRecovery, d.handleOpenSeedWS)
+}
+
 func (d *Daemon) handleOpenMarkdownWS(client *wsClient, msg *protocol.OpenMarkdownMessage) {
 	result := protocol.OpenMarkdownResultMessage{
 		Event:   protocol.EventOpenMarkdownResult,

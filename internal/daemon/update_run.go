@@ -381,6 +381,10 @@ func (d *Daemon) resolveRequestNotifications(requests []store.UpdateRequest) err
 	return nil
 }
 
+func (d *Daemon) registerUpdateCommands(commands *commandRegistry) {
+	onApp(commands, protocol.CmdDeclineUpdate, holdsClient, servedInRecovery, d.handleDeclineUpdate)
+}
+
 func (d *Daemon) handleDeclineUpdate(client *wsClient, msg *protocol.DeclineUpdateMessage) {
 	result := protocol.DeclineUpdateResultMessage{Event: protocol.EventDeclineUpdateResult, RequestID: msg.RequestID, Success: true}
 	if err := d.declineUpdate(msg.UpdateRequestID); err != nil {

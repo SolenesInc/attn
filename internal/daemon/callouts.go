@@ -216,6 +216,12 @@ func calloutAnchorNames(anchors []protocol.CalloutAnchor) string {
 	return strings.Join(names, ", ")
 }
 
+func (d *Daemon) registerAppAnswerCommands(commands *commandRegistry) {
+	onApp(commands, protocol.CmdCalloutResult, holdsClient, servedInRecovery, d.handleCalloutResult)
+	onApp(commands, protocol.CmdBrowserControlResult, holdsClient, servedInRecovery, d.handleBrowserControlResult)
+	onApp(commands, protocol.CmdTileResult, holdsClient, servedInRecovery, d.handleTileResult).quiet()
+}
+
 func (d *Daemon) handleCalloutResult(client *wsClient, msg *protocol.CalloutResultMessage) {
 	if !client.isTrustedAppClient() {
 		d.sendCommandError(client, protocol.CmdCalloutResult, "trusted app required")
