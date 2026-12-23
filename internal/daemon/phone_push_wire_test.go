@@ -908,40 +908,42 @@ func awaitPhoneEvent[T any](t *testing.T, sock *testworld.PhoneSocket, event str
 	}
 }
 
-// The home sends the result and the push_prefs event from different paths, so either can come first.
-func awaitPushPrefsSet(t *testing.T, sock *testworld.PhoneSocket, requestID string, announced func(homegateway.HomeGatewayPushPrefsEvent) bool) {
+// The home sends a command's result and the event the command causes from different paths, so either can come first.
+func awaitResultAndEvent[T any](t *testing.T, sock *testworld.PhoneSocket, resultEvent, requestID, event string, announced func(T) bool) {
 	t.Helper()
 	var answered, announcedSeen bool
 	for !answered || !announcedSeen {
 		raw, err := sock.Next()
 		if err != nil {
-			t.Fatalf("waiting for push_prefs_set %s and its push_prefs event: %v", requestID, err)
+			t.Fatalf("waiting for %s %s (answered %v) and its %s event (seen %v): %v", resultEvent, requestID, answered, event, announcedSeen, err)
 		}
 		var head struct {
-			Event     string `json:"event"`
-			RequestID string `json:"request_id"`
+			Event     string  `json:"event"`
+			RequestID string  `json:"request_id"`
+			Error     *string `json:"error"`
 		}
 		if err := json.Unmarshal(raw, &head); err != nil {
 			continue
 		}
 		switch {
-		case head.Event == "push_prefs_set_result" && head.RequestID == requestID:
-			var result homegateway.HomeGatewayPushPrefsSetResult
-			if err := json.Unmarshal(raw, &result); err != nil {
-				t.Fatalf("decoding push_prefs_set_result: %v (%s)", err, raw)
-			}
-			if result.Error != nil {
-				t.Fatalf("push_prefs_set %s: %s", requestID, *result.Error)
+		case head.Event == resultEvent && head.RequestID == requestID:
+			if head.Error != nil {
+				t.Fatalf("%s %s: %s", resultEvent, requestID, *head.Error)
 			}
 			answered = true
-		case head.Event == "push_prefs":
-			var event homegateway.HomeGatewayPushPrefsEvent
-			if err := json.Unmarshal(raw, &event); err != nil {
-				t.Fatalf("decoding push_prefs: %v (%s)", err, raw)
+		case head.Event == event:
+			var msg T
+			if err := json.Unmarshal(raw, &msg); err != nil {
+				t.Fatalf("decoding %s: %v (%s)", event, err, raw)
 			}
-			announcedSeen = announcedSeen || announced(event)
+			announcedSeen = announcedSeen || announced(msg)
 		}
 	}
+}
+
+func awaitPushPrefsSet(t *testing.T, sock *testworld.PhoneSocket, requestID string, announced func(homegateway.HomeGatewayPushPrefsEvent) bool) {
+	t.Helper()
+	awaitResultAndEvent(t, sock, "push_prefs_set_result", requestID, "push_prefs", announced)
 }
 
 func openPushFrom(t *testing.T, push testworld.Push, phones map[string]*testworld.Phone) (string, testworld.PushNote) {
@@ -1149,10 +1151,7 @@ func TestPhonePushBellPrecedenceProfileIsolationAndHomeGatewayAPI(t *testing.T) 
 		Cmd: "push_bell_set", RequestID: "bell-a-none", SessionID: session,
 		Level: homegateway.HomeGatewayPushLevelNone, Scope: homegateway.HomeGatewayPushBellScopePhone,
 	})
-	if res := awaitPhoneEvent(t, sockA, "push_bell_set_result", func(m homegateway.HomeGatewayPushBellSetResult) bool { return m.RequestID == "bell-a-none" }); res.Error != nil {
-		t.Fatalf("push_bell_set phoneA: %s", *res.Error)
-	}
-	awaitPhoneEvent(t, sockA, "sessions", func(m homegateway.HomeGatewaySessions) bool {
+	awaitResultAndEvent(t, sockA, "push_bell_set_result", "bell-a-none", "sessions", func(m homegateway.HomeGatewaySessions) bool {
 		for _, s := range m.Sessions {
 			if s.ID == session && s.PushBell != nil && s.PushBell.Level == homegateway.HomeGatewayPushLevelNone && s.PushBell.Scope == homegateway.HomeGatewayPushBellScopePhone {
 				return true
@@ -1181,8 +1180,7 @@ func TestPhonePushBellPrecedenceProfileIsolationAndHomeGatewayAPI(t *testing.T) 
 	sockA.Send(homegateway.HomeGatewayPushBellClear{
 		Cmd: "push_bell_clear", RequestID: "clear-a", SessionID: session, Scope: homegateway.HomeGatewayPushBellScopePhone,
 	})
-	awaitPhoneEvent(t, sockA, "push_bell_clear_result", func(m homegateway.HomeGatewayPushBellClearResult) bool { return m.RequestID == "clear-a" })
-	awaitPhoneEvent(t, sockA, "sessions", func(m homegateway.HomeGatewaySessions) bool {
+	awaitResultAndEvent(t, sockA, "push_bell_clear_result", "clear-a", "sessions", func(m homegateway.HomeGatewaySessions) bool {
 		for _, s := range m.Sessions {
 			if s.ID == session && s.PushBell != nil && s.PushBell.Level == homegateway.HomeGatewayPushLevelAll && s.PushBell.Scope == homegateway.HomeGatewayPushBellScopeSession {
 				return true
