@@ -19,7 +19,7 @@ import (
 )
 
 func notebookPath(s *testworld.Stack, parts ...string) string {
-	return filepath.Join(append([]string{s.Dir, "notebook"}, parts...)...)
+	return filepath.Join(append([]string{s.Notebook}, parts...)...)
 }
 
 func writeFileAt(t *testing.T, path, content string) {

@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/victorarias/attn/internal/fsdoc"
 	"github.com/victorarias/attn/internal/notebook"
@@ -278,6 +279,9 @@ func (d *Daemon) readTileDocument(ctx context.Context, msg protocol.TileDocument
 		}
 		return protocol.TileDocument{}, err
 	}
+	if editorsOwner := protocol.Deref(msg.ProfileID); editorsOwner != "" {
+		return d.readEditorDocument(editorsOwner, msg.Path)
+	}
 	answer := protocol.TileDocument{Version: d.tileDocuments.version(msg.Path)}
 	content, err := readMarkdownFile(msg.Path)
 	answer.Content = content
@@ -301,9 +305,42 @@ func (d *Daemon) readTileDocument(ctx context.Context, msg protocol.TileDocument
 	return answer, nil
 }
 
-func (d *Daemon) handleTileDocumentReadWS(client *wsClient, msg *protocol.TileDocumentReadMessage) {
+func (d *Daemon) readEditorDocument(profileID, path string) (protocol.TileDocument, error) {
+	answer := protocol.TileDocument{Version: d.tileDocuments.version(path)}
+	if _, err := d.openPathHere(profileID, path); err != nil {
+		return answer, err
+	}
+	content, err := readTextFile(path, fsdoc.MaxFileSize)
+	if err == nil && !utf8.ValidString(content) {
+		err = fmt.Errorf("%s is not UTF-8 text", path)
+	}
+	if err != nil {
+		answer.Error = protocol.Ptr(err.Error())
+		return answer, nil
+	}
+	answer.Content, answer.Hash = content, protocol.Ptr(notebook.Hash([]byte(content)))
+	return answer, nil
+}
+
+func requireEditorsOwner(call appCall, profileID *string) error {
+	switch {
+	case profileID == nil:
+		return nil
+	case !call.trusted:
+		return errors.New("an editor tile's file requires the authenticated attn app client")
+	case *profileID == "" || *profileID != call.profile:
+		return errors.New("the editor tile belongs to another profile than the app shows")
+	}
+	return nil
+}
+
+func (d *Daemon) handleTileDocumentReadWS(call appCall, msg *protocol.TileDocumentReadMessage) {
+	client := call.client
 	result := protocol.TileDocumentReadResultMessage{Event: protocol.EventTileDocumentReadResult, RequestID: msg.RequestID}
-	document, err := Call[protocol.TileDocument](d.life.Context(), d.router(), *msg)
+	document, err := protocol.TileDocument{}, requireEditorsOwner(call, msg.ProfileID)
+	if err == nil {
+		document, err = Call[protocol.TileDocument](d.life.Context(), d.router(), *msg)
+	}
 	switch {
 	case err != nil:
 		result.Error = protocol.Ptr(d.tileDocumentError(protocol.Deref(msg.Host), err).Error())
@@ -318,12 +355,27 @@ func (d *Daemon) handleTileDocumentReadWS(client *wsClient, msg *protocol.TileDo
 }
 
 func (d *Daemon) allowedTileWriteDir(dir string) error {
+	return requireWritableDir(dir, d.notebookRoots())
+}
+
+func (d *Daemon) allowedEditorWrite(profileID, path string) error {
+	if err := d.refuseOtherProfilesNotebook(profileID, path); err != nil {
+		return err
+	}
+	own := map[string]struct{}{}
+	if root, err := d.notebookRoot(profileID); err == nil {
+		own[root] = struct{}{}
+	}
+	return requireWritableDir(filepath.Dir(path), own)
+}
+
+func requireWritableDir(dir string, notebookRoots map[string]struct{}) error {
 	_, err := normalizeExternalRoot(dir)
 	if err == nil {
 		return nil
 	}
 	canonDir := canonicalizeForComparison(dir)
-	for root := range d.notebookRoots() {
+	for root := range notebookRoots {
 		canonRoot := canonicalizeForComparison(root)
 		if canonDir == canonRoot || strings.HasPrefix(canonDir, canonRoot+string(filepath.Separator)) {
 			return nil
@@ -336,13 +388,18 @@ func (d *Daemon) writeTileDocument(_ context.Context, msg protocol.TileDocumentW
 	if !filepath.IsAbs(msg.Path) {
 		return protocol.TileDocumentWriteResultMessage{}, fmt.Errorf("the path must be absolute: %s", msg.Path)
 	}
-	raw := []byte(msg.Content)
-	if len(raw) > maxMarkdownBytes {
-		return protocol.TileDocumentWriteResultMessage{}, fmt.Errorf("file is too large to write (%d bytes, max %d)", len(raw), maxMarkdownBytes)
-	}
 	clean := filepath.Clean(msg.Path)
 	dir := filepath.Dir(clean)
-	if err := d.allowedTileWriteDir(dir); err != nil {
+	limit, allowed := maxMarkdownBytes, d.allowedTileWriteDir
+	if editorsOwner := protocol.Deref(msg.ProfileID); editorsOwner != "" {
+		limit = fsdoc.MaxFileSize
+		allowed = func(string) error { return d.allowedEditorWrite(editorsOwner, clean) }
+	}
+	raw := []byte(msg.Content)
+	if len(raw) > limit {
+		return protocol.TileDocumentWriteResultMessage{}, fmt.Errorf("file is too large to write (%d bytes, max %d)", len(raw), limit)
+	}
+	if err := allowed(dir); err != nil {
 		return protocol.TileDocumentWriteResultMessage{}, err
 	}
 	base := filepath.Base(clean)
@@ -408,21 +465,21 @@ func (d *Daemon) handleTileDocumentWriteWS(call appCall, msg *protocol.TileDocum
 		})
 		return
 	}
-	result, err := Call[protocol.TileDocumentWriteResultMessage](d.life.Context(), d.router(), *msg)
+	result, err := protocol.TileDocumentWriteResultMessage{}, requireEditorsOwner(call, msg.ProfileID)
+	if err == nil {
+		result, err = Call[protocol.TileDocumentWriteResultMessage](d.life.Context(), d.router(), *msg)
+	}
 	if err != nil {
 		result = protocol.TileDocumentWriteResultMessage{
 			Event: protocol.EventTileDocumentWriteResult,
 			Error: protocol.Ptr(d.tileDocumentError(protocol.Deref(msg.Host), err).Error()),
 		}
 	} else if result.Success && !protocol.Deref(result.Conflict) && result.Version != nil {
-		host := protocol.Deref(msg.Host)
-		docPath := msg.Path
-		if host == "" {
-			docPath = filepath.Clean(docPath)
-		} else {
-			docPath = path.Clean(docPath)
+		written := tileDocument{host: protocol.Deref(msg.Host), path: path.Clean(msg.Path), editorsOwner: protocol.Deref(msg.ProfileID)}
+		if written.host == "" {
+			written.path = filepath.Clean(msg.Path)
 		}
-		d.recordWrittenTileDocument(tileDocument{host: host, path: docPath}, msg.Content, protocol.Deref(result.Hash), *result.Version)
+		d.recordWrittenTileDocument(written, msg.Content, protocol.Deref(result.Hash), *result.Version)
 	}
 	result.RequestID = msg.RequestID
 	d.sendToClient(client, &result)

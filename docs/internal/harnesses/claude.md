@@ -148,6 +148,10 @@ the vision check and the model call spare. Rules for adding claims:
   Claude ignores `agents/openai.yaml`.
 - **Print-mode init:** `skills` and `slash_commands` in the `init` event
   list slash-only skills too, so they do not show what the model sees.
+- **Commands in a chat:** the `initialize` answer and `commands_changed` list
+  skills and commands together. Claude Code's own have `builtin: true`, its
+  bundled skills such as `dataviz` too; the person's, a project's and a
+  plugin's have no `builtin` `[2.1.357]`.
 - **Relative links:** a loaded skill arrives with its base directory, and the
   model resolves `../<other-skill>/…` from it. A typed slash-only skill read
   `../<other-skill>/references/<x>.md`; a typed skill read a file inside a
@@ -620,10 +624,17 @@ recording or contract page it names.
   `attn_do` sends a `can_use_tool` in `acceptEdits` and goes to the classifier
   in `auto`. Live turns on 2026-12-22, which called all of them but `tell`
   `[2.1.354]`.
-- **Modes:** a chat runs in `auto` for Auto, and in `acceptEdits` for Accept
-  edits and YOLO, because auto mode's classifier can refuse a call itself. A
-  switch goes out as `set_permission_mode`, also during a turn. The settings
-  files' `defaultMode` does not apply to a chat.
+- **Modes:** a chat runs in `acceptEdits` for Accept edits, `auto` for Auto
+  and `bypassPermissions` for YOLO. A switch goes out as
+  `set_permission_mode`, also during a turn. The settings files'
+  `defaultMode` does not apply to a chat.
+- **Bypass:** in `acceptEdits` a call that needs permission runs the user's
+  `PermissionRequest` hooks before attn sees its `can_use_tool`. In
+  `bypassPermissions` a Bash call ran with no hook and no `can_use_tool`.
+  Claude Code refuses a switch to `bypassPermissions` in a session started
+  without `--allow-dangerously-skip-permissions`, so attn starts every chat
+  with that flag. It refuses the flag as root, so a chat does not start there
+  (probes on 2026-12-22 and 2026-12-23) `[2.1.356]`.
 
 ### Model and sign-in
 

@@ -95,19 +95,19 @@ capture.argv:--session-id=                ported          claudesdk.argvSessionI
 capture.env:CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING  ported          claudesdk.envClaudeCodeEnableSdkFileCheckpointing
 capture.stdout:system/session_title_changed  ported          claudesdk.onSystemSessionTitleChanged
 
-export:ForkCopyOptions                    planned         whether attn ports the @alpha transcript copies for a fork: Victor decides
-export:ForkCopyResult                     planned         whether attn ports the @alpha transcript copies for a fork: Victor decides
-export:UsageStats                         planned         whether attn ports the @alpha /stats counts from transcripts: Victor decides
-export:UsageStatsOptions                  planned         whether attn ports the @alpha /stats counts from transcripts: Victor decides
-export:UsageStatsTokens                   planned         whether attn ports the @alpha /stats counts from transcripts: Victor decides
-export:copySubagentsForFork               planned         whether attn ports the @alpha transcript copies for a fork: Victor decides
-export:copyTranscriptForFork              planned         whether attn ports the @alpha transcript copies for a fork: Victor decides
-export:readUsageStats                     planned         whether attn ports the @alpha /stats counts from transcripts: Victor decides
-member:ForkCopyOptions.*                  planned         whether attn ports the @alpha transcript copies for a fork: Victor decides
-member:ForkCopyResult.*                   planned         whether attn ports the @alpha transcript copies for a fork: Victor decides
-member:UsageStats.*                       planned         whether attn ports the @alpha /stats counts from transcripts: Victor decides
-member:UsageStatsOptions.*                planned         whether attn ports the @alpha /stats counts from transcripts: Victor decides
-member:UsageStatsTokens.*                 planned         whether attn ports the @alpha /stats counts from transcripts: Victor decides
+export:ForkCopyOptions                    planned         the @alpha transcript copies for a fork: wanted, no date (Victor, 2026-12-23)
+export:ForkCopyResult                     planned         the @alpha transcript copies for a fork: wanted, no date (Victor, 2026-12-23)
+export:UsageStats                         planned         the @alpha /stats counts from transcripts: wanted, no date (Victor, 2026-12-23)
+export:UsageStatsOptions                  planned         the @alpha /stats counts from transcripts: wanted, no date (Victor, 2026-12-23)
+export:UsageStatsTokens                   planned         the @alpha /stats counts from transcripts: wanted, no date (Victor, 2026-12-23)
+export:copySubagentsForFork               planned         the @alpha transcript copies for a fork: wanted, no date (Victor, 2026-12-23)
+export:copyTranscriptForFork              planned         the @alpha transcript copies for a fork: wanted, no date (Victor, 2026-12-23)
+export:readUsageStats                     planned         the @alpha /stats counts from transcripts: wanted, no date (Victor, 2026-12-23)
+member:ForkCopyOptions.*                  planned         the @alpha transcript copies for a fork: wanted, no date (Victor, 2026-12-23)
+member:ForkCopyResult.*                   planned         the @alpha transcript copies for a fork: wanted, no date (Victor, 2026-12-23)
+member:UsageStats.*                       planned         the @alpha /stats counts from transcripts: wanted, no date (Victor, 2026-12-23)
+member:UsageStatsOptions.*                planned         the @alpha /stats counts from transcripts: wanted, no date (Victor, 2026-12-23)
+member:UsageStatsTokens.*                 planned         the @alpha /stats counts from transcripts: wanted, no date (Victor, 2026-12-23)
 
 # CHANGELOG from the floor (CLI 2.1.349) up to the pin, and each older entry a scenario names
 changelog:0.3.352#1   not-ported      a transcript-file helper; attn keeps its own chat log (D6)

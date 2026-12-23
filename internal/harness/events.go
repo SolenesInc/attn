@@ -101,6 +101,7 @@ type Events interface {
 	Prompt(r Reporter, at time.Time, p Prompt)
 	Tool(session SessionID, use ToolUse) error
 	Usage(session SessionID, source string, root bool, observations []sessioncost.Observation)
+	Said(session SessionID, text string)
 	Replied(session SessionID)
 	Named(session SessionID, title string)
 	Moved(r Reporter, m Move) (wait func(context.Context) error)

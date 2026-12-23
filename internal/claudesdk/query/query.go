@@ -4,7 +4,6 @@ package query
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"iter"
 	"maps"
 	"math/rand/v2"
@@ -107,7 +106,7 @@ func (q *Query) awaitInitialize(initialized <-chan claudesdk.Resolve) error {
 	if r.Err == nil {
 		return nil
 	}
-	if !errors.Is(r.Err, claudesdk.ErrClosed) {
+	if !claudesdk.Unanswered(r.Err) {
 		_ = q.Close()
 		return r.Err
 	}

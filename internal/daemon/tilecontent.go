@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/victorarias/attn/internal/command"
 	"github.com/victorarias/attn/internal/filetypes"
+	"github.com/victorarias/attn/internal/fsdoc"
 	"github.com/victorarias/attn/internal/layouttree"
 	"github.com/victorarias/attn/internal/profiles"
 	"github.com/victorarias/attn/internal/protocol"
@@ -26,8 +28,9 @@ import (
 const seedTileIDPrefix = "tile-seed-"
 
 type tileDocument struct {
-	host string
-	path string
+	host         string
+	path         string
+	editorsOwner string
 }
 
 type locatedTileDocument struct {
@@ -52,6 +55,18 @@ func (d *Daemon) markdownTileDocument(params string) (tileDocument, error) {
 		host = d.machineFor(located.Host).Outpost()
 	}
 	return tileDocument{host: host, path: located.Path}, nil
+}
+
+func (d *Daemon) editorTileDocument(profileID, params string) (tileDocument, bool) {
+	shown := notebookFileOf(params)
+	host := ""
+	if shown.Host != "" {
+		host = d.machineFor(shown.Host).Outpost()
+	}
+	if host == "" || shown.Path == "" {
+		return tileDocument{}, false
+	}
+	return tileDocument{host: host, path: path.Join(shown.Root, shown.Path), editorsOwner: profileID}, true
 }
 
 func (d *Daemon) storedTileParams(document tileDocument) string {
@@ -139,6 +154,10 @@ type tileContentSig struct {
 }
 
 func readMarkdownFile(path string) (string, error) {
+	return readTextFile(path, maxMarkdownBytes)
+}
+
+func readTextFile(path string, limit int64) (string, error) {
 	if strings.TrimSpace(path) == "" {
 		return "", fmt.Errorf("no file is associated with this tile")
 	}
@@ -158,15 +177,15 @@ func readMarkdownFile(path string) (string, error) {
 	if !info.Mode().IsRegular() {
 		return "", fmt.Errorf("not a regular file: %s", path)
 	}
-	if info.Size() > maxMarkdownBytes {
-		return "", fmt.Errorf("file is too large to preview (%d bytes, max %d)", info.Size(), maxMarkdownBytes)
+	if info.Size() > limit {
+		return "", fmt.Errorf("file is too large to preview (%d bytes, max %d)", info.Size(), limit)
 	}
-	data, err := io.ReadAll(io.LimitReader(file, maxMarkdownBytes+1))
+	data, err := io.ReadAll(io.LimitReader(file, limit+1))
 	if err != nil {
 		return "", err
 	}
-	if len(data) > maxMarkdownBytes {
-		return "", fmt.Errorf("file is too large to preview (more than %d bytes)", maxMarkdownBytes)
+	if int64(len(data)) > limit {
+		return "", fmt.Errorf("file is too large to preview (more than %d bytes)", limit)
 	}
 	return string(data), nil
 }
@@ -180,7 +199,7 @@ func statSig(path string) tileContentSig {
 }
 
 func refreshTileContentHash(path string, sig tileContentSig, now time.Time) tileContentSig {
-	content, err := readMarkdownFile(path)
+	content, err := readTextFile(path, fsdoc.MaxFileSize)
 	if err == nil {
 		sig.hash = sha256.Sum256([]byte(content))
 		sig.hasHash = true
@@ -236,7 +255,9 @@ func (d *Daemon) openMarkdownTile(host, path string, callerSessionID protocol.Se
 		params:    d.storedTileParams(document),
 		sessionID: location.sessionID,
 	}
-	d.store.RecordFileActivity(store.FileActivity{ProfileID: location.profileID, Host: d.machineFor(host).ID(), Path: document.path, Source: store.FileActivitySourceOpened, SessionID: location.sessionID, At: d.clock.Wall()})
+	if !d.fileCache.Holds(document.path) {
+		d.store.RecordFileActivity(store.FileActivity{ProfileID: location.profileID, Host: d.machineFor(host).ID(), Path: document.path, Source: store.FileActivitySourceOpened, SessionID: location.sessionID, At: d.clock.Wall()})
+	}
 	d.openTileMu.Lock()
 	defer d.openTileMu.Unlock()
 	desktop, tileID, err := d.openAgentTile(location, tile, focus)
@@ -459,7 +480,7 @@ func (d *Daemon) registerTileCommands(commands *commandRegistry) {
 	onSocketCall(commands, protocol.CmdOpenMarkdown, servedInRecovery, d.handleOpenMarkdown)
 	onSocketCall(commands, protocol.CmdOpenSeed, servedInRecovery, d.handleOpenSeed)
 	onSocketCall(commands, protocol.CmdOpenSentFiles, servedInRecovery, d.handleOpenSentFiles)
-	onApp(commands, protocol.CmdTileDocumentRead, besideClient, servedInRecovery, d.handleTileDocumentReadWS).quiet()
+	onAppCall(commands, protocol.CmdTileDocumentRead, besideClient, servedInRecovery, d.handleTileDocumentReadWS).quiet()
 	onAppCall(commands, protocol.CmdTileDocumentWrite, besideClient, servedInRecovery, d.handleTileDocumentWriteWS)
 	onAppCall(commands, protocol.CmdArtifactComment, besideClient, servedInRecovery, d.handleArtifactComment)
 	onApp(commands, protocol.CmdOpenMarkdown, holdsClient, refusedInRecovery, d.handleOpenMarkdownWS)

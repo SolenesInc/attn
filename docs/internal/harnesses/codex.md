@@ -428,7 +428,9 @@ on spike seed `s-0f85xz`, and
 - **Slash commands:** codex-acp runs a prompt as a command only when its first
   text block starts with `/` (`parseCommand` in `src/CodexCommands.ts`)
   `[2.13.0]`, so changed instructions wait for the next prompt that is no
-  command.
+  command. `available_commands_update` names each skill `$<name>`, which
+  Codex's own commands never start with (`buildAvailableCommands`)
+  `[2.13.0]`.
 - **attn's MCP server goes in `CODEX_CONFIG`:** codex-acp keeps only the URL and
   headers of a server that `session/new` names, so an approval sent there is
   lost (`prepareMcpServer`). attn puts its server in `CODEX_CONFIG` with

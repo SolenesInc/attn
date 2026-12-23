@@ -5926,8 +5926,8 @@ model DesktopTileContentMessage {
   annotations_generation?: safeint;
 }
 
-// The home sends each machine the full set of markdown documents its shown
-// tiles hold; the machine watches them and answers each one's version.
+// The home sends each machine the full set of documents its shown markdown
+// and editor tiles hold there; the machine watches them and answers each one's version.
 @extension("x-on", #[#{ machine: "host" }, #{ here: true }])
 model TileDocumentsWatchMessage {
   cmd: "tile_documents_watch";
@@ -5956,6 +5956,9 @@ model TileDocumentReadMessage {
   cmd: "tile_document_read";
   host?: string;
   path: string;
+  // Set for an editor tile, to the profile the app shows: the machine then reads any text file,
+  // and only where file_open opens it for that profile. Absent for a markdown document.
+  profile_id?: string;
   request_id?: string;
 }
 
@@ -5979,12 +5982,14 @@ model TileDocument {
   review?: ReviewBundle;
 }
 
-// Hash-CAS write of a markdown tile document on the machine that holds it.
+// Hash-CAS write of a tile's document on the machine that holds it. profile_id is set as it is on
+// tile_document_read, and the machine refuses a file of attn's own or of another profile's Notebook.
 @extension("x-on", #[#{ machine: "host" }, #{ here: true }])
 model TileDocumentWriteMessage {
   cmd: "tile_document_write";
   host?: string;
   path: string;
+  profile_id?: string;
   content: string;
   base_hash?: string; // omitted = create-only; present = hash-CAS edit
   request_id?: string;
@@ -7091,14 +7096,46 @@ model ModuleFileAddress {
   path: string;
 }
 
+// Who links a file, and so owns the home's copy of it: exactly one of the
+// fields is set.
+model FileOwner {
+  ask_id?: string;
+  session_id?: SessionID;
+}
+
 // Open a file by its address. The ticket in the answer names one version of the
 // file: GET /file/<ticket> on the app's daemon streams it, with Range, until the
-// app disconnects or changes profile.
+// app disconnects or changes profile. shown_by is the ask or chat whose link the
+// app follows: when the file is gone or its machine is unreachable, the answer
+// is the copy that the home kept for it, with copy_made_at.
 model FileOpenMessage {
   cmd: "file_open";
   request_id: string;
   address: FileAddress;
+  shown_by?: FileOwner;
 }
+
+// The machine that runs a chat tells the home which files a message of the
+// chat's agent links, once the message ended, so the home keeps copies of them.
+@extension("x-on", #{ home: true })
+model FilesLinkedMessage {
+  cmd: "files_linked";
+  session_id: SessionID;
+  paths: string[];
+}
+
+// The home asks the machine that runs a chat for the path behind a link that a
+// phone follows. It is refused unless entry is a message of the chat's agent
+// that links target.
+@extension("x-on", #{ session: "session_id" })
+model ChatLinkPathMessage {
+  cmd: "chat_link_path";
+  session_id: SessionID;
+  entry: string;
+  target: string;
+}
+
+model ChatLinkPathResult { path: string; }
 
 model OpenedFile {
   ticket: string;
@@ -7106,8 +7143,11 @@ model OpenedFile {
   media_type: string;
   bytes: safeint;
   version: string;
+  text: boolean;                 // its first bytes are UTF-8 text, as the machine that has it read them
   path_here?: string;            // set when the file is on the app's own machine
   place?: PathAddress;           // the machine and path the file was read from; absent for a file inside a module's build
+  copy_made_at?: string;         // set when this is the home's copy, at place, and not the file the address names; an ISO timestamp
+  leads_to?: string;             // set when the path in place is a symbolic link: the file it leads to, on the same machine
 }
 
 model FileOpenResultMessage {
@@ -13513,9 +13553,15 @@ model ChatQueuedInput {
   steer: boolean;
 }
 
+// How the harness marks the entry. Each harness draws the line itself: Claude
+// Code calls the skills it ships commands, and Codex calls them skills.
+enum ChatSlashCommandKind { command, skill }
+
 // A slash command offered by the chat's harness.
 model ChatSlashCommand {
   name: string;
+  // Missing when the harness does not say.
+  kind?: ChatSlashCommandKind;
   description?: string;
   hint?: string;
 }

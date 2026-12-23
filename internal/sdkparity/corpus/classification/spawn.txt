@@ -168,30 +168,30 @@ entry:./browser                                            not-applicable  query
 entry:./core                                               not-applicable  the root entry again; its own rows classify each declaration
 entry:./extract                                            not-applicable  copies a bundled CLI out of a binary; attn runs the user's CLI (D3)
 
-enum:EnvironmentCall.*                    planned         whether attn serves a computer's folders over Remote Control through the @alpha loadRemoteControlHost: Victor decides
-enum:SessionsWatchEnd=*                   planned         whether attn serves a computer's folders over Remote Control through the @alpha loadRemoteControlHost: Victor decides
-enum:SessionsWatchState=*                 planned         whether attn serves a computer's folders over Remote Control through the @alpha loadRemoteControlHost: Victor decides
-export:EnvironmentCall                    planned         whether attn serves a computer's folders over Remote Control through the @alpha loadRemoteControlHost: Victor decides
-export:EnvironmentCalls                   planned         whether attn serves a computer's folders over Remote Control through the @alpha loadRemoteControlHost: Victor decides
-export:FolderOffer                        planned         whether attn serves a computer's folders over Remote Control through the @alpha loadRemoteControlHost: Victor decides
-export:RemoteControlHost                  planned         whether attn serves a computer's folders over Remote Control through the @alpha loadRemoteControlHost: Victor decides
-export:SessionsWatch                      planned         whether attn serves a computer's folders over Remote Control through the @alpha loadRemoteControlHost: Victor decides
-export:SessionsWatchApi                   planned         whether attn serves a computer's folders over Remote Control through the @alpha loadRemoteControlHost: Victor decides
-export:SessionsWatchDeps                  planned         whether attn serves a computer's folders over Remote Control through the @alpha loadRemoteControlHost: Victor decides
-export:SessionsWatchEnd                   planned         whether attn serves a computer's folders over Remote Control through the @alpha loadRemoteControlHost: Victor decides
-export:SessionsWatchFrame                 planned         whether attn serves a computer's folders over Remote Control through the @alpha loadRemoteControlHost: Victor decides
-export:SessionsWatchState                 planned         whether attn serves a computer's folders over Remote Control through the @alpha loadRemoteControlHost: Victor decides
-export:SessionsWatchTiming                planned         whether attn serves a computer's folders over Remote Control through the @alpha loadRemoteControlHost: Victor decides
-export:loadRemoteControlHost              planned         whether attn serves a computer's folders over Remote Control through the @alpha loadRemoteControlHost: Victor decides
-member:EnvironmentCall.*                  planned         whether attn serves a computer's folders over Remote Control through the @alpha loadRemoteControlHost: Victor decides
-member:EnvironmentCalls.*                 planned         whether attn serves a computer's folders over Remote Control through the @alpha loadRemoteControlHost: Victor decides
-member:FolderOffer.*                      planned         whether attn serves a computer's folders over Remote Control through the @alpha loadRemoteControlHost: Victor decides
-member:RemoteControlHost.*                planned         whether attn serves a computer's folders over Remote Control through the @alpha loadRemoteControlHost: Victor decides
-member:SessionsWatch.*                    planned         whether attn serves a computer's folders over Remote Control through the @alpha loadRemoteControlHost: Victor decides
-member:SessionsWatchApi.*                 planned         whether attn serves a computer's folders over Remote Control through the @alpha loadRemoteControlHost: Victor decides
-member:SessionsWatchDeps.*                planned         whether attn serves a computer's folders over Remote Control through the @alpha loadRemoteControlHost: Victor decides
-member:SessionsWatchFrame.*               planned         whether attn serves a computer's folders over Remote Control through the @alpha loadRemoteControlHost: Victor decides
-member:SessionsWatchTiming.*              planned         whether attn serves a computer's folders over Remote Control through the @alpha loadRemoteControlHost: Victor decides
+enum:EnvironmentCall.*                    not-ported      @alpha; attn does not host Remote Control (Victor, 2026-12-23)
+enum:SessionsWatchEnd=*                   not-ported      @alpha; attn does not host Remote Control (Victor, 2026-12-23)
+enum:SessionsWatchState=*                 not-ported      @alpha; attn does not host Remote Control (Victor, 2026-12-23)
+export:EnvironmentCall                    not-ported      @alpha; attn does not host Remote Control (Victor, 2026-12-23)
+export:EnvironmentCalls                   not-ported      @alpha; attn does not host Remote Control (Victor, 2026-12-23)
+export:FolderOffer                        not-ported      @alpha; attn does not host Remote Control (Victor, 2026-12-23)
+export:RemoteControlHost                  not-ported      @alpha; attn does not host Remote Control (Victor, 2026-12-23)
+export:SessionsWatch                      not-ported      @alpha; attn does not host Remote Control (Victor, 2026-12-23)
+export:SessionsWatchApi                   not-ported      @alpha; attn does not host Remote Control (Victor, 2026-12-23)
+export:SessionsWatchDeps                  not-ported      @alpha; attn does not host Remote Control (Victor, 2026-12-23)
+export:SessionsWatchEnd                   not-ported      @alpha; attn does not host Remote Control (Victor, 2026-12-23)
+export:SessionsWatchFrame                 not-ported      @alpha; attn does not host Remote Control (Victor, 2026-12-23)
+export:SessionsWatchState                 not-ported      @alpha; attn does not host Remote Control (Victor, 2026-12-23)
+export:SessionsWatchTiming                not-ported      @alpha; attn does not host Remote Control (Victor, 2026-12-23)
+export:loadRemoteControlHost              not-ported      @alpha; attn does not host Remote Control (Victor, 2026-12-23)
+member:EnvironmentCall.*                  not-ported      @alpha; attn does not host Remote Control (Victor, 2026-12-23)
+member:EnvironmentCalls.*                 not-ported      @alpha; attn does not host Remote Control (Victor, 2026-12-23)
+member:FolderOffer.*                      not-ported      @alpha; attn does not host Remote Control (Victor, 2026-12-23)
+member:RemoteControlHost.*                not-ported      @alpha; attn does not host Remote Control (Victor, 2026-12-23)
+member:SessionsWatch.*                    not-ported      @alpha; attn does not host Remote Control (Victor, 2026-12-23)
+member:SessionsWatchApi.*                 not-ported      @alpha; attn does not host Remote Control (Victor, 2026-12-23)
+member:SessionsWatchDeps.*                not-ported      @alpha; attn does not host Remote Control (Victor, 2026-12-23)
+member:SessionsWatchFrame.*               not-ported      @alpha; attn does not host Remote Control (Victor, 2026-12-23)
+member:SessionsWatchTiming.*              not-ported      @alpha; attn does not host Remote Control (Victor, 2026-12-23)
 
 # CHANGELOG
 changelog:0.3.353#4                                        not-applicable  a CLI fix for a whitespace system prompt; the initialize line is unchanged

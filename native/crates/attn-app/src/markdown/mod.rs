@@ -153,6 +153,7 @@ pub(crate) fn body(
         seed: None,
         part: None,
         ids: kept.ids.clone(),
+        ask: None,
         placed: Vec::new(),
         notebook_root,
         tile: Some(attn_client::TileKey {
@@ -260,6 +261,7 @@ pub(crate) fn still(
                 seed: None,
                 part: None,
                 ids: ids.clone(),
+                ask: None,
                 placed: Vec::new(),
                 notebook_root: None,
                 tile: None,

@@ -54,6 +54,7 @@ pub(crate) struct Doc {
     pub(crate) anchor: Pos,
     pub(crate) caret: Pos,
     pub(crate) goal_x: Option<f32>,
+    pub(crate) read_only: bool,
     undo: Vec<Step>,
     redo: Vec<Step>,
     history_bytes: usize,
@@ -76,6 +77,7 @@ impl Doc {
             anchor: Pos::default(),
             caret: Pos::default(),
             goal_x: None,
+            read_only: false,
             undo: Vec::new(),
             redo: Vec::new(),
             history_bytes: 0,
@@ -285,7 +287,7 @@ impl Doc {
 
     pub(crate) fn replace_between(&mut self, a: Pos, b: Pos, text: &str, kind: Kind, now: f64) {
         let removed = self.slice(a, b);
-        if removed.is_empty() && text.is_empty() {
+        if self.read_only || removed.is_empty() && text.is_empty() {
             return;
         }
         let before = self.selection();
@@ -313,6 +315,9 @@ impl Doc {
         (kind, merge): (Kind, bool),
         now: f64,
     ) {
+        if self.read_only {
+            return;
+        }
         let old = self.slice(a, b);
         let Some((prefix, end_a, ins)) = minimal_edit(&old, text) else {
             return;

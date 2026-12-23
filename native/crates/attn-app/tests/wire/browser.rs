@@ -3052,6 +3052,8 @@ pub(super) fn docks(daemon: &Daemon) {
 #[test]
 fn a_shifted_web_link_click_docks_a_browser_tile_beside_the_terminal_and_any_other_link_click_opens_the_link()
  {
+    let folder = std::fs::canonicalize("/tmp").unwrap();
+    let folder = attn_term::links::file_url(&folder.to_string_lossy());
     for (col, url) in [
         (PRINTED, "https://example.test/page"),
         (HYPERLINK, "https://hidden.test/a"),
@@ -3079,7 +3081,7 @@ fn a_shifted_web_link_click_docks_a_browser_tile_beside_the_terminal_and_any_oth
             TILE
         );
 
-        for (link, opens) in [(PHONE, "tel:+15550100"), (PATH, "file:///tmp")] {
+        for (link, opens) in [(PHONE, "tel:+15550100"), (PATH, folder.as_str())] {
             for shift in [false, true] {
                 link_click(&mut world, link, shift);
                 assert_eq!(world.opened_links(), [opens]);
@@ -3814,6 +3816,19 @@ fn enter_in_the_address_field_opens_an_address_and_searches_for_anything_else() 
         ("bliss.co pricing", "bliss.co%20pricing"),
         ("see https://bliss.co/a", "see%20https%3A%2F%2Fbliss.co%2Fa"),
         (
+            "see https://medium.com/@author",
+            "see%20https%3A%2F%2Fmedium.com%2F%40author",
+        ),
+        (
+            "see https://localhost:3000/@vite/client",
+            "see%20https%3A%2F%2Flocalhost%3A3000%2F%40vite%2Fclient",
+        ),
+        (
+            "see https://[::1]:3000/@vite/client",
+            "see%20https%3A%2F%2F%5B%3A%3A1%5D%3A3000%2F%40vite%2Fclient",
+        ),
+        ("site:medium.com/@author", "site%3Amedium.com%2F%40author"),
+        (
             "https://bliss.co is down",
             "https%3A%2F%2Fbliss.co%20is%20down",
         ),
@@ -3839,10 +3854,26 @@ fn enter_in_the_address_field_opens_an_address_and_searches_for_anything_else() 
     }
     for typed in [
         "https://user:pa#ss@bliss.co",
+        "https://user:pa?ss@bliss.co",
+        "https://user:pa/ss@bliss.co",
+        "https:///user:pass@bliss.co:99999",
+        "https:/user:pass@bliss.co:99999",
         "https://user:pass@bliss.co:99999",
+        "https://:pass@bliss.co:99999",
+        "https://token:@bliss.co:99999",
+        "https://ghp_1234567890abcdef@github.com:99999",
         "user:pass@bliss.co:99999",
+        "user:pa/ss@bliss.co",
+        ":pass@bliss.co:99999",
+        "token:@bliss.co:99999",
         "git clone https://user:pass@bliss.co/repo",
+        "git clone https://ghp_1234567890abcdef@github.com/org/repo",
+        "git clone https:///ghp_1234567890abcdef@github.com/org/repo",
         "DATABASE_URL=postgres://user:pass@db/app",
+        "DATABASE_URL=postgres://user:pa/ss@db/app",
+        "REDIS_URL=redis://:mysecret@redis.internal:6379",
+        "REDIS_URL=redis://:my/secret@redis.internal:6379",
+        "curl https://sk_live_secret:@api.stripe.com/v1/charges",
         "?user:pass@bliss.co",
         "/Users/someone/notes.txt",
         "~/notes.txt",

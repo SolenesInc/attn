@@ -13,18 +13,18 @@ type gardenStanding struct {
 	releasesSessions bool
 }
 
-func (s gardenStanding) ClaimHolds(seed garden.Seed) bool {
+func (s gardenStanding) Claim(seed garden.Seed) garden.Claim {
 	if _, session := seed.Tender.Session(); session && s.releasesSessions {
-		return false
+		return garden.ClaimLapsed
 	}
-	return s.daemon.seedClaimHolds(seed)
+	return s.daemon.partiesNow().claim(seed)
 }
 
 func (s gardenStanding) Name(p who.Party) string { return s.daemon.partyName(p) }
 
 func (s gardenStanding) Oversees(actor who.Actor, held who.Party) bool {
 	asking, ok := s.daemon.sessionOfActor(actor)
-	if !ok || !s.daemon.sessionActive(asking) {
+	if !ok || s.daemon.partiesNow().sessions[asking].claim == garden.ClaimLapsed {
 		return false
 	}
 	caller := s.daemon.store.Get(asking)

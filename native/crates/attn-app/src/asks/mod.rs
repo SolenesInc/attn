@@ -1492,7 +1492,7 @@ pub(crate) fn focus_active(state: &mut State, tx: &mut Tx) {
         .focus_layer_target(Layer::Asks, target, ring, tx);
 }
 
-fn sync_store(state: &mut State, tx: &mut Tx) -> bool {
+pub(crate) fn follow_drafts(state: &mut State) {
     let open: Vec<String> = state
         .facts
         .asks
@@ -1501,6 +1501,11 @@ fn sync_store(state: &mut State, tx: &mut Tx) -> bool {
         .map(|a| a.id.clone())
         .collect();
     state.window.asks.drafts.retain(|id, _| open.contains(id));
+    saving::restore(state);
+}
+
+fn sync_store(state: &mut State, tx: &mut Tx) -> bool {
+    follow_drafts(state);
     let listed: Vec<String> = state.facts.asks.iter().map(|a| a.id.clone()).collect();
     state
         .window
@@ -1525,7 +1530,6 @@ fn sync_store(state: &mut State, tx: &mut Tx) -> bool {
             ..attn_protocol::UnregisterMessage::new()
         });
     }
-    saving::restore(state);
     motion::sync(state, tx);
     panel::follow_drawn(state, tx);
     if !is_open(state) {

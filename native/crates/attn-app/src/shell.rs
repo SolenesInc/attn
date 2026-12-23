@@ -1069,6 +1069,12 @@ pub(crate) fn uncover_tiles(state: &mut State, tx: &mut Tx) {
     if crate::garden::mode(state) == crate::garden::Mode::Full {
         crate::garden::close(state, tx);
     }
+    if state.notebook.fullscreen.is_some() {
+        crate::notebook::close_fullscreen(state, tx);
+    }
+    if crate::settings::is_open(state) {
+        crate::settings::close(state, tx);
+    }
 }
 
 fn close_layer(state: &mut State, tx: &mut Tx) {

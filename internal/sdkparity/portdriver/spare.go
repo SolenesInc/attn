@@ -80,9 +80,10 @@ func (d *driver) prewarm(spec sdkparity.QuerySpec) error {
 		return nil
 	}
 	recorded := make(chan struct{})
-	r.claimRecorded = recorded
+	r.expectOutcome()
 	go func() {
 		defer close(recorded)
+		defer r.outcomeRecorded()
 		claimed, err := spare.Claimed()
 		if err != nil {
 			d.record(&d.out.Calls, claudesdk.Record[any]{{Key: "call", Value: "claimed"}, {Key: "threw", Value: true}})

@@ -35,7 +35,7 @@ func (h *Harness) PermissionMode(ctx context.Context, s harness.SessionID, mode 
 	if err != nil {
 		return err
 	}
-	who := author(harness.VoiceUser)
+	who := h.person()
 	for {
 		head, err := c.log.Head(ctx)
 		if err != nil {

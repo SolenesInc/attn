@@ -265,6 +265,30 @@ func (s *Store) PendingGardenSeedMailboxItems() ([]GardenSeedMailboxItem, error)
 	return items, rows.Err()
 }
 
+func (s *Store) UnreadAuthorizations() ([]InboxKey, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	rows, err := s.home.db.Query(`SELECT address, coalesce_key FROM inbox_items
+  WHERE kind = ? AND read_at = ''`, inbox.Authorization)
+	if err != nil {
+		return nil, fmt.Errorf("read queued authorizations: %w", err)
+	}
+	defer rows.Close()
+	var keys []InboxKey
+	for rows.Next() {
+		key := InboxKey{Kind: inbox.Authorization}
+		var address string
+		if err := rows.Scan(&address, &key.Key); err != nil {
+			return nil, err
+		}
+		if key.To, err = who.ParseAddress(address); err != nil {
+			return nil, err
+		}
+		keys = append(keys, key)
+	}
+	return keys, rows.Err()
+}
+
 func (s *Store) PendingGardenSeedBellNames() ([]string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

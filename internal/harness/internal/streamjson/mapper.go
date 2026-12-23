@@ -626,16 +626,16 @@ func (p port) Show(id string, a chatlog.Approval) {
 
 func (fx *effects) Resolve(r claudesdk.Resolve) {
 	switch {
-	case r.Ref == claudesdk.InitializeRef && errors.Is(r.Err, claudesdk.ErrClosed):
+	case r.Ref == switchRef:
+		fx.switched(r.Err)
+	case claudesdk.Unanswered(r.Err):
 	case r.Ref == claudesdk.InitializeRef && r.Err != nil:
 		fx.refuse(r.Err)
 	case r.Ref == claudesdk.InitializeRef:
 		fx.initialized(r.Value)
-	case r.Ref == switchRef:
-		fx.switched(r.Err)
-	case strings.HasPrefix(r.Ref, modeRef+"/") && r.Err != nil && !errors.Is(r.Err, claudesdk.ErrClosed):
+	case strings.HasPrefix(r.Ref, modeRef+"/") && r.Err != nil:
 		fx.st.PermissionModeRefused(fx.m.agent.ID+"/"+r.Ref, fx.at(), r.Err.Error())
-	case r.Err != nil && !errors.Is(r.Err, claudesdk.ErrClosed):
+	case r.Err != nil:
 		fx.m.logf("Claude Code refused %s: %v", r.Ref, r.Err)
 	}
 }
@@ -670,7 +670,7 @@ func (fx *effects) switched(err error) {
 	asked := fx.s.Switching
 	fx.s.Switching, fx.dirty = nil, true
 	switch {
-	case errors.Is(err, claudesdk.ErrClosed):
+	case claudesdk.Unanswered(err):
 	case err == nil:
 		fx.s.Model = *asked
 		applied := fx.st.Applied

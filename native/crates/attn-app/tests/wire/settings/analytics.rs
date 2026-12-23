@@ -1004,3 +1004,31 @@ fn dismissing_a_focused_vent_keeps_the_keyboard_in_the_list_so_u_undoes_it() {
         );
     }
 }
+
+#[test]
+fn a_vents_transcript_opens_in_a_tile_and_closes_settings_and_one_that_is_gone_leaves_them_open() {
+    let mut world = triage();
+    super::super::chat_tile::arrange(&mut world, attn_testkit::tree::pane("c"), 1);
+    world
+        .daemon
+        .on_file_open(|_| Err("no such file or directory".into()));
+    press(&mut world, "t");
+    assert_eq!(
+        named(&world, "notice.text"),
+        "Could not open /tmp/transcript.jsonl: no such file or directory"
+    );
+    assert_eq!(state(&mut world)["open"], true);
+
+    world.daemon.on_file_open(|_| Ok(b"{}\n".to_vec()));
+    press(&mut world, "t");
+    world.settle();
+    assert_eq!(
+        super::super::terminal_links::edited(&world),
+        [json!({"root": "/tmp", "path": "transcript.jsonl"})]
+    );
+    assert_eq!(
+        state(&mut world)["open"],
+        false,
+        "Settings uncover the tile"
+    );
+}

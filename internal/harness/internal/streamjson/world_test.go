@@ -161,6 +161,7 @@ func (e events) Tool(_ harness.SessionID, use harness.ToolUse) error {
 
 func (events) Turn(harness.Reporter, time.Time, harness.TurnEvent)                        {}
 func (events) Prompt(harness.Reporter, time.Time, harness.Prompt)                         {}
+func (events) Said(harness.SessionID, string)                                             {}
 func (events) Replied(harness.SessionID)                                                  {}
 func (events) Settled(string, protocol.InboxRingRecord, bool, *protocol.PeerTurn, func()) {}
 func (events) Left(harness.SessionID, harness.Choice)                                     {}
@@ -532,8 +533,9 @@ func (w *world) answerCards() {
 	}
 }
 
-// settingsFileMode is the flag attn adds where a recording's Claude took a mode that asks from its settings file.
-const settingsFileMode = "--permission-mode=acceptEdits"
+// chatModeFlags are the flags attn adds, for Accept edits and YOLO, where a recording's Claude took a mode that asks from
+// its settings file.
+var chatModeFlags = []string{"--permission-mode=acceptEdits", "--permission-mode=bypassPermissions"}
 
 // played is what the player's processes saw and did, as a recording, with each env as its delta against what attn
 // itself gives a chat's claude.
@@ -545,7 +547,7 @@ func (w *world) played(meta sdkparity.Meta) sdkparity.Recording {
 	}
 	got := sdkparity.Recording{Meta: meta, Wire: sdkparity.MergeWire(spawns, wires)}
 	for _, s := range spawns {
-		argv := slices.DeleteFunc(s.Argv[1:], func(arg string) bool { return arg == settingsFileMode })
+		argv := slices.DeleteFunc(s.Argv[1:], func(arg string) bool { return slices.Contains(chatModeFlags, arg) })
 		got.Spawns = append(got.Spawns, sdkparity.Spawn{Argv: argv, Env: sdkparity.EnvDelta(w.base, s.Env), Cwd: s.Cwd})
 	}
 	return sdkparity.Portable(got, w.root)

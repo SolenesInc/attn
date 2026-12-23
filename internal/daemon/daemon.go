@@ -222,6 +222,7 @@ type Daemon struct {
 
 	recoveryMu          sync.RWMutex
 	recovering          bool
+	terminalsFound      atomic.Bool
 	recoverySettled     chan struct{}
 	notebookSync        notebookSyncRuntime
 	notebookMu          sync.Mutex
@@ -778,6 +779,8 @@ func (d *Daemon) Start() error {
 		}
 		d.settleLeftoverSaves(leftovers)
 		d.performStartupPTYRecovery(previousRunSessions, recoveryStartedAt)
+		d.terminalsFound.Store(true)
+		pausepoint.At(pausepoint.DaemonTerminalsFound)
 		d.settleAskTerminals()
 		if startupHomeActive() {
 			if err := d.store.EndRunningAskCommandRuns(recoveryStartedAt, "attn restarted while it ran"); err != nil {
@@ -827,6 +830,7 @@ func (d *Daemon) Start() error {
 		maintenanceHeld()
 		if startupHomeActive() {
 			d.life.Go("settleAllRoutines", d.settleAllRoutines)
+			d.life.Go("keepMissingAskFiles", func() { d.keepMissingAskFiles(startupHomeCtx, "") })
 		}
 		if d.home.IdleReason() == "" {
 			d.life.Go("reconcileUpdateRun", func() { d.reconcileUpdateRun(updateRunAtStart) })

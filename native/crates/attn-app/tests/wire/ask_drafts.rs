@@ -5,13 +5,15 @@ use attn_protocol::{
     Ask, AskDraft, AskDraftFile, AskDraftSaveResultMessage, Attachment, AttachmentPutResult,
     AttachmentResult, AttachmentResultMessage,
 };
-use attn_testkit::{Request, Target, World, message};
+use attn_testkit::{Answer, Request, Target, World, message};
 use base64::Engine;
 use rune::{ClipboardContent, ClipboardImage};
 use serde_json::Value;
 
+use super::ask_terminals::{dock_back, in_the_part, popped_out_drawing, the_drawn_ask};
 use super::asks::{
-    add_note, api_working, ask, checked, field_text, open_sheet, question, start, web_waiting,
+    add_note, api_working, ask, checked, field_text, open_sheet, question, start, update_asks,
+    web_waiting,
 };
 
 const NOTE: &str = "asks.note.field";
@@ -19,7 +21,33 @@ const NOTE: &str = "asks.note.field";
 /// The draft the daemon holds, as the app last saved it.
 type Kept = Arc<Mutex<Option<AskDraft>>>;
 
+fn uploaded(put: &Request) -> AttachmentResultMessage {
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(put["data_base64"].as_str().unwrap())
+        .unwrap();
+    AttachmentResultMessage {
+        request_id: put["request_id"].as_str().unwrap().into(),
+        profile_id: "work".into(),
+        success: true,
+        result: Some(AttachmentResult {
+            upload: Some(AttachmentPutResult {
+                next_offset: put["offset"].as_i64().unwrap() + bytes.len() as i64,
+                attachment: None,
+            }),
+            ..AttachmentResult::default()
+        }),
+        ..AttachmentResultMessage::new()
+    }
+}
+
 fn keeping(world: &World, kept: &Kept) {
+    keeping_drafts(world, kept);
+    world
+        .daemon
+        .on("attachment_put", |r: &Request| message(uploaded(r)));
+}
+
+fn keeping_drafts(world: &World, kept: &Kept) {
     let kept = kept.clone();
     world.daemon.on("ask_draft_save", move |r| {
         let draft: AskDraft = serde_json::from_value(r["draft"].clone()).unwrap();
@@ -31,24 +59,6 @@ fn keeping(world: &World, kept: &Kept) {
             success: true,
             generation,
             ..AskDraftSaveResultMessage::new()
-        })
-    });
-    world.daemon.on("attachment_put", |r: &Request| {
-        let bytes = base64::engine::general_purpose::STANDARD
-            .decode(r["data_base64"].as_str().unwrap())
-            .unwrap();
-        message(AttachmentResultMessage {
-            request_id: r["request_id"].as_str().unwrap().into(),
-            profile_id: "work".into(),
-            success: true,
-            result: Some(AttachmentResult {
-                upload: Some(AttachmentPutResult {
-                    next_offset: r["offset"].as_i64().unwrap() + bytes.len() as i64,
-                    attachment: None,
-                }),
-                ..AttachmentResult::default()
-            }),
-            ..AttachmentResultMessage::new()
         })
     });
 }
@@ -405,4 +415,390 @@ fn a_remote_draft_update_reconciles_into_a_clean_draft_without_clobbering_unsave
         "Updated from phone + local",
         "unsaved local edits must not be clobbered by a remote draft update"
     );
+}
+
+const ANYTHING_ELSE: &str = "asks.q.q2.text.field";
+
+fn type_in_window(world: &mut World, window: &str, text: &str) {
+    let field = in_the_part(ANYTHING_ELSE);
+    world.tile_gesture(window, |app| app.click(Target::key(field)));
+    world.tile_gesture(window, |app| app.type_text(text));
+}
+
+fn written_in_window(world: &World, window: &str) -> Option<String> {
+    let field = Target::key(in_the_part(ANYTHING_ELSE));
+    world.tile_screen(window).get(field).value
+}
+
+/// The home publishes the drawn ask with the draft it now holds.
+fn publish(world: &mut World, kept: &Kept) {
+    publish_draft(world, kept.lock().unwrap().clone());
+}
+
+fn publish_draft(world: &mut World, draft: Option<AskDraft>) {
+    let mut drawn = the_drawn_ask();
+    drawn.draft = draft;
+    update_asks(world, vec![drawn]);
+}
+
+fn taken(generation: i64) -> Answer {
+    Answer::Reply(message(AskDraftSaveResultMessage {
+        ask_id: the_drawn_ask().id,
+        success: true,
+        generation,
+        ..AskDraftSaveResultMessage::new()
+    }))
+}
+
+fn saved_words(world: &World) -> Vec<String> {
+    saves(world)
+        .iter()
+        .map(|r| {
+            r["draft"]["answers"][0]["text"]
+                .as_str()
+                .unwrap()
+                .to_owned()
+        })
+        .collect()
+}
+
+#[test]
+fn a_draft_typed_in_a_popped_out_window_is_the_one_the_panel_and_the_docked_tile_show() {
+    let (mut world, window) = popped_out_drawing(the_drawn_ask(), vec![]);
+    let kept = Kept::default();
+    keeping(&world, &kept);
+
+    type_in_window(&mut world, &window, "Back soon");
+    world.advance(Duration::from_millis(400));
+    assert_eq!(saved_words(&world), ["Back soon"]);
+
+    publish(&mut world, &kept);
+    open_sheet(&mut world);
+    assert_eq!(field_text(&world, ANYTHING_ELSE), "Back soon");
+
+    type_into(&mut world, ANYTHING_ELSE, ", by noon");
+    world.advance(Duration::from_millis(400));
+    publish(&mut world, &kept);
+    assert_eq!(
+        written_in_window(&world, &window).as_deref(),
+        Some("Back soon, by noon")
+    );
+
+    dock_back(&mut world);
+    open_sheet(&mut world);
+    world.open_desktop();
+    assert_eq!(
+        field_text(&world, &in_the_part(ANYTHING_ELSE)),
+        "Back soon, by noon"
+    );
+}
+
+#[test]
+fn a_popped_out_tile_docked_back_within_the_pause_still_saves_its_last_words() {
+    let (mut world, window) = popped_out_drawing(the_drawn_ask(), vec![]);
+    keeping(&world, &Kept::default());
+
+    type_in_window(&mut world, &window, "Back soon");
+    dock_back(&mut world);
+    assert_eq!(saves(&world).len(), 0, "still within the pause");
+
+    world.advance(Duration::from_millis(400));
+    assert_eq!(saved_words(&world), ["Back soon"]);
+}
+
+#[test]
+fn a_popped_out_window_shows_the_kept_draft_and_with_nothing_written_saves_nothing_and_rests() {
+    let mut drawn = the_drawn_ask();
+    drawn.draft = Some(AskDraft {
+        generation: 1,
+        answers: vec![attn_protocol::AskAnswer {
+            key: "q2".into(),
+            text: Some("From the panel".into()),
+            ..attn_protocol::AskAnswer::default()
+        }],
+        ..AskDraft::default()
+    });
+    let (mut world, window) = popped_out_drawing(drawn, vec![]);
+    keeping(&world, &Kept::default());
+
+    assert_eq!(
+        written_in_window(&world, &window).as_deref(),
+        Some("From the panel")
+    );
+    world.advance(Duration::from_secs(1));
+    assert_eq!(saves(&world).len(), 0);
+    assert!(world.tile_windows_are_at_rest());
+}
+
+#[test]
+fn a_snapshot_that_beats_the_saves_answer_leaves_the_words_typed_since() {
+    let (mut world, window) = popped_out_drawing(the_drawn_ask(), vec![]);
+    world
+        .daemon
+        .answer_in_turn("ask_draft_save", [Answer::Hold, taken(2)]);
+
+    type_in_window(&mut world, &window, "Back soon");
+    world.advance(Duration::from_millis(400));
+    let [first] = <[Request; 1]>::try_from(saves(&world)).unwrap();
+    type_in_window(&mut world, &window, ", by noon");
+    publish_draft(
+        &mut world,
+        Some(serde_json::from_value(first["draft"].clone()).unwrap()),
+    );
+    assert_eq!(
+        written_in_window(&world, &window).as_deref(),
+        Some("Back soon, by noon")
+    );
+
+    world.daemon.reply_to(
+        &first,
+        AskDraftSaveResultMessage {
+            request_id: first["request_id"].as_str().unwrap().into(),
+            ask_id: the_drawn_ask().id,
+            success: true,
+            generation: 1,
+            ..AskDraftSaveResultMessage::new()
+        },
+    );
+    world.settle();
+    world.advance(Duration::from_millis(400));
+    assert_eq!(saved_words(&world), ["Back soon", "Back soon, by noon"]);
+}
+
+#[test]
+fn a_window_that_takes_another_windows_draft_keeps_its_focus_and_saves_nothing_back() {
+    let (mut world, window) = popped_out_drawing(the_drawn_ask(), vec![]);
+    let kept = Kept::default();
+    keeping(&world, &kept);
+    let field = in_the_part(ANYTHING_ELSE);
+    world.tile_gesture(&window, |app| app.click(Target::key(field.clone())));
+
+    open_sheet(&mut world);
+    type_into(&mut world, ANYTHING_ELSE, "From the panel");
+    world.advance(Duration::from_millis(400));
+    publish(&mut world, &kept);
+    assert_eq!(
+        written_in_window(&world, &window).as_deref(),
+        Some("From the panel")
+    );
+    let focused = world.tile_screen(&window).focused().and_then(|n| n.key);
+    assert!(
+        focused.as_ref().is_some_and(|key| key.ends_with(&field)),
+        "the keyboard left the field for {focused:?}"
+    );
+    world.advance(Duration::from_secs(2));
+    assert_eq!(saved_words(&world), ["From the panel"]);
+
+    world.tile_gesture(&window, |app| app.type_text(", and here"));
+    world.advance(Duration::from_millis(400));
+    publish(&mut world, &kept);
+    assert_eq!(
+        field_text(&world, ANYTHING_ELSE),
+        "From the panel, and here"
+    );
+    assert_eq!(
+        world.screen().focused().and_then(|n| n.key).as_deref(),
+        Some(ANYTHING_ELSE)
+    );
+}
+
+/// As [`publish`], naming the draft's files as the home does while each one uploads.
+fn publish_with_files(world: &mut World, kept: &Kept, ready: bool) {
+    let mut drawn = the_drawn_ask();
+    drawn.draft = kept.lock().unwrap().clone();
+    drawn.draft_files = drawn.draft.as_ref().map(|draft| {
+        let answered = draft
+            .answers
+            .iter()
+            .flat_map(|a| a.attachments.iter().flatten());
+        let ids = draft.attachments.iter().flatten().chain(answered);
+        let held = ids.map(|id| AskDraftFile {
+            attachment: Attachment {
+                id: id.clone(),
+                name: "Pasted screenshot.png".into(),
+                media_type: "image/png".into(),
+                bytes: png().len() as i64,
+            },
+            ready,
+        });
+        held.collect()
+    });
+    update_asks(world, vec![drawn]);
+}
+
+#[test]
+fn a_picture_still_uploading_survives_the_other_windows_writing() {
+    let (mut world, window) = popped_out_drawing(the_drawn_ask(), vec![]);
+    let kept = Kept::default();
+    keeping_drafts(&world, &kept);
+    world
+        .daemon
+        .answer_in_turn("attachment_put", [Answer::Hold]);
+    open_sheet(&mut world);
+    add_note(&mut world);
+    world.gesture(|app| {
+        app.runtime.paste_content(
+            ClipboardContent::new("").with_image(ClipboardImage::from_png(png()).unwrap()),
+        )
+    });
+    world.advance(Duration::from_millis(400));
+    publish_with_files(&mut world, &kept, false);
+
+    type_in_window(&mut world, &window, "Back soon");
+    world.advance(Duration::from_millis(400));
+    publish_with_files(&mut world, &kept, false);
+    assert_eq!(field_text(&world, ANYTHING_ELSE), "Back soon");
+    assert_eq!(
+        tray(&world),
+        [("Pasted screenshot.png".to_owned(), "uploading".to_owned())]
+    );
+
+    let [put] = <[Request; 1]>::try_from(world.daemon.sent_of("attachment_put")).unwrap();
+    world.daemon.reply_to(&put, uploaded(&put));
+    world.settle();
+    assert_eq!(
+        tray(&world),
+        [("Pasted screenshot.png".to_owned(), "ready".to_owned())]
+    );
+    world.advance(Duration::from_secs(2));
+    assert_eq!(saves(&world).len(), 2, "an upload's end wrote a draft");
+}
+
+/// Answers draft saves as the home does: a generation it already has is refused as stale.
+fn keeping_the_newest(world: &World, kept: &Kept) {
+    let kept = kept.clone();
+    world.daemon.on("ask_draft_save", move |r| {
+        let draft: AskDraft = serde_json::from_value(r["draft"].clone()).unwrap();
+        let mut held = kept.lock().unwrap();
+        let newest = held.as_ref().map_or(0, |held| held.generation);
+        let stale = draft.generation <= newest;
+        let generation = if stale { newest } else { draft.generation };
+        if !stale {
+            *held = Some(draft);
+        }
+        message(AskDraftSaveResultMessage {
+            request_id: r["request_id"].as_str().unwrap().into(),
+            ask_id: r["ask_id"].as_str().unwrap().into(),
+            success: !stale,
+            stale: stale.then_some(true),
+            generation,
+            ..AskDraftSaveResultMessage::new()
+        })
+    });
+}
+
+#[test]
+fn an_upload_ending_after_the_tile_was_docked_back_keeps_the_words_written_since() {
+    let (mut world, window) = popped_out_drawing(the_drawn_ask(), vec![]);
+    let kept = Kept::default();
+    keeping_the_newest(&world, &kept);
+    world
+        .daemon
+        .answer_in_turn("attachment_put", [Answer::Hold]);
+    type_in_window(&mut world, &window, "Old words");
+    world.tile_gesture(&window, |app| {
+        app.runtime.paste_content(
+            ClipboardContent::new("").with_image(ClipboardImage::from_png(png()).unwrap()),
+        )
+    });
+    world.advance(Duration::from_millis(400));
+    let [put] = <[Request; 1]>::try_from(world.daemon.sent_of("attachment_put")).unwrap();
+
+    dock_back(&mut world);
+    publish_with_files(&mut world, &kept, false);
+    open_sheet(&mut world);
+    type_into(&mut world, ANYTHING_ELSE, ", and newer ones");
+    world.advance(Duration::from_millis(400));
+    publish_with_files(&mut world, &kept, false);
+
+    world.daemon.reply_to(&put, uploaded(&put));
+    world.settle();
+    world.advance(Duration::from_millis(400));
+    publish_with_files(&mut world, &kept, true);
+
+    assert_eq!(
+        field_text(&world, ANYTHING_ELSE),
+        "Old words, and newer ones"
+    );
+    let held = kept.lock().unwrap().clone().unwrap();
+    assert_eq!(
+        held.answers[0].text.as_deref(),
+        Some("Old words, and newer ones")
+    );
+    assert_eq!(
+        serde_json::to_value(&held)
+            .unwrap()
+            .to_string()
+            .matches(put["attachment_id"].as_str().unwrap())
+            .count(),
+        1,
+        "the kept draft holds the picture: {held:?}"
+    );
+}
+
+#[test]
+fn an_upload_that_ends_as_the_other_window_saves_leaves_its_words() {
+    let (mut world, window) = popped_out_drawing(the_drawn_ask(), vec![]);
+    let kept = Kept::default();
+    keeping_the_newest(&world, &kept);
+    world
+        .daemon
+        .answer_in_turn("attachment_put", [Answer::Hold]);
+    open_sheet(&mut world);
+    add_note(&mut world);
+    world.gesture(|app| {
+        app.runtime.paste_content(
+            ClipboardContent::new("").with_image(ClipboardImage::from_png(png()).unwrap()),
+        )
+    });
+    world.advance(Duration::from_millis(400));
+    publish_with_files(&mut world, &kept, false);
+
+    type_in_window(&mut world, &window, "A paragraph from the other window");
+    world.advance(Duration::from_millis(200));
+    let [put] = <[Request; 1]>::try_from(world.daemon.sent_of("attachment_put")).unwrap();
+    world.daemon.reply_to(&put, uploaded(&put));
+    world.settle();
+    world.advance(Duration::from_millis(200));
+    publish_with_files(&mut world, &kept, true);
+    world.advance(Duration::from_secs(1));
+    publish_with_files(&mut world, &kept, true);
+
+    assert_eq!(
+        field_text(&world, ANYTHING_ELSE),
+        "A paragraph from the other window"
+    );
+    assert_eq!(
+        written_in_window(&world, &window).as_deref(),
+        Some("A paragraph from the other window")
+    );
+}
+
+#[test]
+fn a_picture_from_a_popped_out_window_shows_as_arrived_in_the_panel_once_its_upload_ends() {
+    let (mut world, window) = popped_out_drawing(the_drawn_ask(), vec![]);
+    let kept = Kept::default();
+    keeping_drafts(&world, &kept);
+    world
+        .daemon
+        .answer_in_turn("attachment_put", [Answer::Hold]);
+    type_in_window(&mut world, &window, "See the shot");
+    world.tile_gesture(&window, |app| {
+        app.runtime.paste_content(
+            ClipboardContent::new("").with_image(ClipboardImage::from_png(png()).unwrap()),
+        )
+    });
+    world.advance(Duration::from_millis(400));
+    publish_with_files(&mut world, &kept, false);
+    open_sheet(&mut world);
+
+    let [put] = <[Request; 1]>::try_from(world.daemon.sent_of("attachment_put")).unwrap();
+    world.daemon.reply_to(&put, uploaded(&put));
+    world.settle();
+    publish_with_files(&mut world, &kept, true);
+    assert_eq!(
+        tray(&world),
+        [("Pasted screenshot.png".to_owned(), "ready".to_owned())]
+    );
+    assert_eq!(saves(&world).len(), 1, "nothing was written since");
 }

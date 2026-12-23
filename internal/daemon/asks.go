@@ -696,6 +696,9 @@ func (d *Daemon) handleAskDraftSave(client *wsClient, msg *protocol.AskDraftSave
 		result.Success = true
 	}
 	d.sendToClient(client, result)
+	if result.Success {
+		d.projectAsks()
+	}
 }
 
 func (d *Daemon) saveAskDraft(msg *protocol.AskDraftSaveMessage, profileID string) error {

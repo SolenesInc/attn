@@ -18,8 +18,16 @@ pub fn attndoc_block_row(gutter: El, body: El, active: bool, t: &Tokens) -> El {
     d::block_row(gutter, body, active, t)
 }
 
-pub fn attndoc_block_gutter_handle(key: String, label: String, active: bool, t: &Tokens) -> El {
-    d::block_gutter_handle(key, label, active, t)
+pub fn attndoc_block_gutter(controls: Vec<El>, held: bool) -> El {
+    d::block_gutter(controls, held)
+}
+
+pub fn attndoc_block_gutter_handle(key: String, label: String, t: &Tokens) -> El {
+    d::block_gutter_handle(key, label, t)
+}
+
+pub fn attndoc_block_gutter_add(key: String, label: String, t: &Tokens) -> El {
+    d::block_gutter_add(key, label, t)
 }
 
 pub fn attndoc_block_input(
@@ -103,8 +111,23 @@ pub fn attndoc_unknown_block(block_type: &str, block_id: &str, t: &Tokens) -> El
     d::unknown_block(block_type, block_id, t)
 }
 
-pub fn attndoc_popover_menu(key: String, label: String, items: Vec<El>, t: &Tokens) -> El {
-    d::popover_menu(key, label, items, t)
+pub fn attndoc_insert_menu(key: String, label: String, rows: Vec<El>, foot: El, t: &Tokens) -> El {
+    d::insert_menu(key, label, rows, foot, t)
+}
+
+pub fn attndoc_insert_menu_heading(said: &str, first: bool, t: &Tokens) -> El {
+    d::insert_menu_heading(said, first, t)
+}
+
+pub fn attndoc_insert_menu_row(
+    key: String,
+    label: &str,
+    icon: Option<&'static rune::Icon>,
+    shorthand: &str,
+    selected: bool,
+    t: &Tokens,
+) -> El {
+    d::insert_menu_row(key, label, icon, shorthand, selected, t)
 }
 
 pub fn attndoc_format_bar(key: String, items: Vec<El>, t: &Tokens) -> El {

@@ -51,6 +51,32 @@ func TestACopyOfProductionNeverRunsACopiedAgent(t *testing.T) {
 	copiedSession(t, w.App(), stopped)
 }
 
+func TestACopyOfProductionIsNotItsPhonesHome(t *testing.T) {
+	w := newWorld(t)
+	source := w.App()
+	setSetting(t, source, "phone_access_enabled", "true")
+	connectPhone(t, w, "Mika's phone", source.SelectedProfile()).welcomed()
+	home := phonesOnce(source, func(m protocol.PhonesUpdatedMessage) bool { return len(m.Pairings) == 1 })
+
+	copyProductionAndMoveWorldIntoIt(t, w)
+	w.start()
+	app := w.App()
+
+	if copied := phonesOnce(app, func(protocol.PhonesUpdatedMessage) bool { return true }); copied.Link.State != protocol.PhoneLinkStateOff || len(copied.Pairings) != 0 {
+		t.Errorf("the copy's phone link is %s with pairings %+v, want it off with none", copied.Link.State, copied.Pairings)
+	}
+	setSetting(t, app, "phone_access_enabled", "true")
+	turnedOn := phonesOnce(app, func(m protocol.PhonesUpdatedMessage) bool { return m.Link.State == protocol.PhoneLinkStateConnected })
+	if protocol.Deref(turnedOn.Link.HomeID) == protocol.Deref(home.Link.HomeID) || len(turnedOn.Pairings) != 0 {
+		t.Errorf("with phone access turned on, the copy is home %s with pairings %+v, want a home other than %s with none", protocol.Deref(turnedOn.Link.HomeID), turnedOn.Pairings, protocol.Deref(home.Link.HomeID))
+	}
+}
+
+func phonesOnce(app *testworld.Peer, shown func(protocol.PhonesUpdatedMessage) bool) protocol.PhonesUpdatedMessage {
+	app.T.Helper()
+	return testworld.Request(app, protocol.PhonesGetMessage{Cmd: protocol.CmdPhonesGet}, protocol.EventPhonesUpdated, shown)
+}
+
 func settleCopiedAgent(t *testing.T, w *world, app *testworld.Peer, session string) {
 	t.Helper()
 	run := w.Launched(session)

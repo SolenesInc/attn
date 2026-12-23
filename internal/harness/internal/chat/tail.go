@@ -15,6 +15,7 @@ type Tail struct {
 	seen       int64
 	last       int64
 	newest     chatlog.Entry
+	saying     chatlog.Entry
 	calls      map[string]chatlog.Call
 	compaction *Compaction
 	commands   []chatlog.SlashCommand
@@ -51,6 +52,7 @@ func (t *Tail) Sync(ctx context.Context, c *Chat, agentID string, position int64
 			t.loaded = false
 			return err
 		}
+		t.follow(c, t.newest)
 		c.ReportUsage(ctx)
 		return nil
 	}
@@ -64,6 +66,7 @@ func (t *Tail) Sync(ctx context.Context, c *Chat, agentID string, position int64
 	ended, answered := false, false
 	for _, e := range read.Entries {
 		t.Observe(string(c.h.def.ID()), agentID, e, turn, opts)
+		t.follow(c, e)
 		if end, ok := e.Data.(chatlog.End); ok {
 			ended, answered = true, answered || end.Outcome == chatlog.Answered
 		}
@@ -76,6 +79,17 @@ func (t *Tail) Sync(ctx context.Context, c *Chat, agentID string, position int64
 		c.ReportUsage(ctx)
 	}
 	return nil
+}
+
+// follow says a message of the agent once a later entry shows that the message ended.
+func (t *Tail) follow(c *Chat, e chatlog.Entry) {
+	if said, ok := t.saying.Data.(chatlog.Assistant); ok && e.Seq > t.saying.Seq {
+		c.h.host.Events().Said(c.ID(), said.Text)
+		t.saying = chatlog.Entry{}
+	}
+	if _, says := e.Data.(chatlog.Assistant); says {
+		t.saying = e
+	}
 }
 
 func (t *Tail) load(ctx context.Context, c *Chat, agentID string, turn *Turn, opts TailOptions) error {

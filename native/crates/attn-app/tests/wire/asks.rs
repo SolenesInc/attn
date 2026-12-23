@@ -2152,10 +2152,9 @@ fn file_links_in_an_ask_open_in_tabs_of_its_panel_read_from_the_machine_each_nam
     assert!(has(&world, "asks.sheet"), "closing tabs leaves Asks open");
 
     world.gesture(|app| app.click(Target::key("report.pdf")));
-    let canonical = std::fs::canonicalize(&report).unwrap();
     assert_eq!(
         world.opened_links(),
-        [attn_term::links::file_url(&canonical.to_string_lossy())],
+        [attn_term::links::file_url(&report)],
         "a file other than markdown keeps the system opener"
     );
 }

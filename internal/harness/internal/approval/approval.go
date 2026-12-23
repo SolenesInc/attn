@@ -132,7 +132,7 @@ func answer(st *chat.Step, port Port, h chatlog.Hold) {
 	if st.Released(h.Call) {
 		return
 	}
-	person := chat.Person().Name
+	person := st.Person().Name
 	shown := chatlog.Approval{Choice: h.Answer.Choice, Words: h.Answer.Words, Rule: h.Answer.Rule}
 	switch h.Answer.Choice {
 	case chatlog.ChoiceNow, chatlog.ChoiceSession, chatlog.ChoiceAlways:

@@ -1090,6 +1090,7 @@ pub(crate) fn view(state: &State, ask: &str, scale: f32, t: &Tokens) -> Option<E
             t,
         )),
         Reference::Markdown { host, path } => {
+            let named = crate::files::brought_name(path).unwrap_or(path);
             match state
                 .window
                 .asks
@@ -1106,12 +1107,11 @@ pub(crate) fn view(state: &State, ask: &str, scale: f32, t: &Tokens) -> Option<E
                     t,
                 )),
                 Some(Read::Failed(why)) => sheet.push(
-                    Prose::empty("asks.panel.note", format!("Could not read {path}: {why}"))
+                    Prose::empty("asks.panel.note", format!("Could not read {named}: {why}"))
                         .build(t),
                 ),
-                None | Some(Read::Reading) => {
-                    sheet.push(Prose::empty("asks.panel.note", format!("Reading {path}…")).build(t))
-                }
+                None | Some(Read::Reading) => sheet
+                    .push(Prose::empty("asks.panel.note", format!("Reading {named}…")).build(t)),
             }
         }
         Reference::Web(_) => sheet.drawing(crate::browser::page_slot(PAGE.to_owned())),
@@ -1337,6 +1337,7 @@ fn markdown(
         seed: None,
         part: None,
         ids: kept.ids.clone(),
+        ask: None,
         placed: Vec::new(),
         notebook_root: None,
         tile: None,

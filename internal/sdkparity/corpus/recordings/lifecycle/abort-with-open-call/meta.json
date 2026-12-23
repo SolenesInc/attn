@@ -1,0 +1,9 @@
+{
+  "scenario": "lifecycle/abort-with-open-call",
+  "scenario_sha256": "4e617a255b51e4f03740e7d0cb43d243ecc8d3634256d4406ab19fc45774f326",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
+  "platform": "linux-amd64",
+  "duration_ms": 870,
+  "identical_runs": 10
+}

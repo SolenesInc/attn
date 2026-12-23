@@ -75,6 +75,7 @@ pub struct Pictures {
     pub(super) cache: Option<ImageCache>,
     pub(super) gallery: Option<super::gallery::Gallery>,
     loads: HashMap<Source, Load>,
+    copied: HashMap<Source, String>,
     pub(crate) revision: u64,
     followed: Option<u64>,
     documents: HashMap<TileKey, u64>,
@@ -290,6 +291,21 @@ impl Pictures {
             .collect()
     }
 
+    /// The pictures at `paths` that a message shows from the home's copy, each with when that was made.
+    pub(crate) fn copied_in_message<'a>(
+        &self,
+        session: &str,
+        host: Option<&str>,
+        paths: &'a [String],
+    ) -> Vec<(&'a str, &str)> {
+        (paths.iter())
+            .filter_map(|path| {
+                let made = self.copied.get(&of_message(session, host, path))?;
+                Some((path.as_str(), made.as_str()))
+            })
+            .collect()
+    }
+
     pub(crate) fn of_notebook(&self, root: Option<&str>) -> HashMap<String, Option<Image>> {
         self.read_by(&Reader::Notebook {
             root: root.map(str::to_owned),
@@ -414,6 +430,9 @@ pub(crate) fn follow(
         let mut documents = HashMap::new();
         for (key, c) in &contents.tiles {
             let c = &c.message;
+            if c.tile_kind != "markdown" {
+                continue;
+            }
             if c.error.as_deref().is_some_and(|e| !e.is_empty()) {
                 continue;
             }
@@ -539,6 +558,8 @@ pub(crate) fn follow(
             Reader::Message { session, .. } => chats.contains(session),
             _ => wanted.contains_key(source),
         });
+        let pictures = &mut state.pictures;
+        (pictures.copied).retain(|source, _| pictures.loads.contains_key(source));
         let fetch: Vec<Source> = (wanted.keys())
             .filter(|s| !state.pictures.loads.contains_key(*s) || changed.contains(*s))
             .cloned()
@@ -698,6 +719,10 @@ pub(super) fn fetch(
     tx: &mut Tx,
 ) {
     let path = source.path.clone();
+    let shown_by = match &source.reader {
+        Reader::Message { session, .. } => Some(files::shown_by_chat(session)),
+        _ => None,
+    };
     let address = match source.reader.clone() {
         Reader::Seed(seed_id) => files::of_seed(seed_id, links::decoded(&path)),
         Reader::Tile { host } | Reader::Message { host, .. } => files::on_machine(host, path),
@@ -718,7 +743,14 @@ pub(super) fn fetch(
     files::read_picture(
         state,
         address,
-        move |state, contents| then(state, source, contents.ok()),
+        shown_by,
+        move |state, contents, copy_made_at| {
+            match copy_made_at.map(|at| files::copy_made(state, &at)) {
+                Some(made) => state.pictures.copied.insert(source.clone(), made),
+                None => state.pictures.copied.remove(&source),
+            };
+            then(state, source, contents.ok())
+        },
         tx,
     );
 }
@@ -1105,8 +1137,9 @@ pub(crate) fn over(
     });
     let preview = super::gallery::view(state, cx.chrome_insets().leading, t)
         .or_else(|| preview(state, reduced_motion, t));
-    let covered =
-        crate::asks::is_open(state) || crate::garden::mode(state) == crate::garden::Mode::Full;
+    let covered = crate::asks::is_open(state)
+        || crate::garden::mode(state) == crate::garden::Mode::Full
+        || state.window.layer() == Some(crate::shell::Layer::Notebook);
     if covered {
         root.children(layers).children(preview)
     } else {

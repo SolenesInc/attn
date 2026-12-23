@@ -1,0 +1,2 @@
+{"source":"call:mcpServerStatus","name":"Error","errorClass":"process_exited_nonzero","exitCode":3}
+{"source":"query","name":"Error","errorClass":"process_exited_nonzero","exitCode":3}

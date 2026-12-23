@@ -87,6 +87,7 @@ func (e *testEvents) Turn(r harness.Reporter, _ time.Time, ev harness.TurnEvent)
 	e.mu.Unlock()
 }
 
+func (e *testEvents) Said(harness.SessionID, string) {}
 func (e *testEvents) Replied(s harness.SessionID) {
 	e.mu.Lock()
 	e.replied = append(e.replied, s)

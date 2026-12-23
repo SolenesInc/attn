@@ -16,6 +16,8 @@ const BinaryFrameTypeChatRows byte = 0x04
 
 const BinaryFrameTypePart byte = 0x05
 
+const BinaryFrameTypeFileChunk byte = 0x06
+
 const HomeGatewayPartsAPI = 29
 
 const binaryPtyHeaderBytes = 1 + 1 + 4
@@ -188,27 +190,48 @@ func DecodeCourierFrame(frame []byte) (CourierFrame, error) {
 	}, nil
 }
 
+type FileChunkFrame struct {
+	RequestID string
+	Bytes     []byte
+}
+
+func EncodeFileChunkFrame(f FileChunkFrame) ([]byte, error) {
+	return encodeRequestFrame(BinaryFrameTypeFileChunk, f.RequestID, f.Bytes)
+}
+
+func DecodeFileChunkFrame(frame []byte) (FileChunkFrame, error) {
+	request, content, err := decodeRequestFrame(BinaryFrameTypeFileChunk, frame)
+	return FileChunkFrame{RequestID: request, Bytes: content}, err
+}
+
 type ChatRowsFrame struct {
 	RequestID string
 	Page      []byte
 }
 
 func EncodeChatRowsFrame(f ChatRowsFrame) ([]byte, error) {
-	if len(f.RequestID) > MaxFrameID {
-		return nil, fmt.Errorf("request id length %d past %d", len(f.RequestID), MaxFrameID)
-	}
-	frame := make([]byte, 2+len(f.RequestID)+len(f.Page))
-	frame[0] = BinaryFrameTypeChatRows
-	frame[1] = byte(len(f.RequestID))
-	offset := 2 + copy(frame[2:], f.RequestID)
-	copy(frame[offset:], f.Page)
-	return frame, nil
+	return encodeRequestFrame(BinaryFrameTypeChatRows, f.RequestID, f.Page)
 }
 
 func DecodeChatRowsFrame(frame []byte) (ChatRowsFrame, error) {
-	if len(frame) < 2 || frame[0] != BinaryFrameTypeChatRows || len(frame) < 2+int(frame[1]) {
-		return ChatRowsFrame{}, fmt.Errorf("not a chat rows frame: %d bytes", len(frame))
+	request, page, err := decodeRequestFrame(BinaryFrameTypeChatRows, frame)
+	return ChatRowsFrame{RequestID: request, Page: page}, err
+}
+
+func encodeRequestFrame(frameType byte, request string, body []byte) ([]byte, error) {
+	if len(request) > MaxFrameID {
+		return nil, fmt.Errorf("request id length %d past %d", len(request), MaxFrameID)
+	}
+	frame := make([]byte, 2+len(request)+len(body))
+	frame[0], frame[1] = frameType, byte(len(request))
+	copy(frame[2+copy(frame[2:], request):], body)
+	return frame, nil
+}
+
+func decodeRequestFrame(frameType byte, frame []byte) (request string, body []byte, err error) {
+	if len(frame) < 2 || frame[0] != frameType || len(frame) < 2+int(frame[1]) {
+		return "", nil, fmt.Errorf("not a frame of type %#02x: %d bytes", frameType, len(frame))
 	}
 	offset := 2 + int(frame[1])
-	return ChatRowsFrame{RequestID: string(frame[2:offset]), Page: frame[offset:]}, nil
+	return string(frame[2:offset]), frame[offset:], nil
 }

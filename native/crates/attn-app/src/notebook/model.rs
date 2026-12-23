@@ -198,6 +198,17 @@ pub(crate) enum Home {
     Tile { host: Option<String>, root: String },
 }
 
+impl Home {
+    pub(crate) fn holds_copy(&self, path: &str) -> bool {
+        match self {
+            Home::Folder(root) | Home::Tile { root, .. } => {
+                crate::files::brought_name(&join_posix(root, path)).is_some()
+            }
+            Home::Notebook(_) => false,
+        }
+    }
+}
+
 pub(crate) fn join_posix(root: &str, path: &str) -> String {
     format!("{}/{path}", root.trim_end_matches('/'))
 }
@@ -296,7 +307,7 @@ impl Open {
         content: String,
         hash: String,
     ) -> Open {
-        let draft = Draft::of(kind, &content, &path);
+        let draft = Draft::of(kind, &content, &path).read_only(home.holds_copy(&path));
         let (clean_rev, disk) = match &draft {
             Draft::AttnDoc(ed) => (ed.edit_rev, ed.to_canonical_json()),
             Draft::Field(_) | Draft::Note(_) => (0, content.clone()),
@@ -333,8 +344,12 @@ impl Open {
         .with_text(text)
     }
 
+    pub(crate) fn is_copy(&self) -> bool {
+        self.home.holds_copy(&self.path)
+    }
+
     fn with_text(mut self, text: &str) -> Open {
-        self.draft = Draft::of(self.kind, text, &self.path);
+        self.draft = Draft::of(self.kind, text, &self.path).read_only(self.is_copy());
         if let Draft::AttnDoc(ed) = &self.draft {
             self.clean_rev = ed.edit_rev;
         }
@@ -426,7 +441,8 @@ impl Handed {
     pub(crate) fn open(self) -> Open {
         let attndoc =
             (self.kind == FileKind::AttnDoc).then(|| crate::attndoc::parse_tolerant(&self.text));
-        let draft = Draft::of(self.kind, &self.text, &self.path);
+        let draft = Draft::of(self.kind, &self.text, &self.path)
+            .read_only(self.home.holds_copy(&self.path));
         let clean_rev = match &draft {
             Draft::AttnDoc(ed) => {
                 if self.was_dirty {
@@ -633,6 +649,15 @@ impl Draft {
             },
             _ => Draft::Field(Box::new(TextEdit::new(content))),
         }
+    }
+
+    fn read_only(mut self, read_only: bool) -> Draft {
+        match &mut self {
+            Draft::Note(editor) => editor.doc.read_only = read_only,
+            Draft::AttnDoc(editor) => editor.read_only = read_only,
+            Draft::Field(_) => {}
+        }
+        self
     }
 
     pub(crate) fn text(&self) -> String {

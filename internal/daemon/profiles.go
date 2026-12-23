@@ -166,11 +166,17 @@ func (d *Daemon) protocolDesktop(desktop profiles.Desktop) (protocol.Desktop, er
 
 func (d *Daemon) wireTree(tree layouttree.Node) layouttree.Node {
 	for _, leaf := range layouttree.TileLeaves(tree) {
-		if leaf.TileKind != string(layouttree.TileKindMarkdown) {
-			continue
-		}
-		if document, err := d.markdownTileDocument(leaf.TileParams); err == nil {
-			tree, _ = layouttree.UpdateTileParams(tree, leaf.TileID, d.wireTileParams(document))
+		switch layouttree.TileKind(leaf.TileKind) {
+		case layouttree.TileKindMarkdown:
+			if document, err := d.markdownTileDocument(leaf.TileParams); err == nil {
+				tree, _ = layouttree.UpdateTileParams(tree, leaf.TileID, d.wireTileParams(document))
+			}
+		case layouttree.TileKindNotebook:
+			if shown := notebookFileOf(leaf.TileParams); shown.Host != "" {
+				if params, err := d.locatedNotebookParams(shown); err == nil {
+					tree, _ = layouttree.UpdateTileParams(tree, leaf.TileID, params)
+				}
+			}
 		}
 	}
 	return tree
@@ -241,7 +247,7 @@ func (d *Daemon) sendInitialArrangement(client *wsClient, event *protocol.Initia
 	stages.finish("enqueue_initial_state")
 }
 
-func (d *Daemon) fillInitialProfileState(client *wsClient, event *protocol.InitialStateMessage) ([]desktopMarkdownTile, store.ArrangementCursor) {
+func (d *Daemon) fillInitialProfileState(client *wsClient, event *protocol.InitialStateMessage) ([]desktopDocumentTile, store.ArrangementCursor) {
 	live, err := d.liveProtocolProfiles()
 	if err != nil {
 		var profileErr *profiles.Error
@@ -269,7 +275,7 @@ func (d *Daemon) fillInitialProfileState(client *wsClient, event *protocol.Initi
 	}
 	event.SelectedProfileID = protocol.Ptr(selected)
 	event.Desktops = wire
-	return d.markdownTilesOnCurrentDesktop(profile, desktops), seq
+	return d.documentTilesOnCurrentDesktop(profile, desktops), seq
 }
 
 func (d *Daemon) runProfileAction(client *wsClient, action, requestID string, run func() (profileActionOutcome, error)) {
@@ -407,7 +413,7 @@ func (d *Daemon) arrangementMessage(profileID string) *arrangementDelivery {
 		d.logf("arrangement: encoding profile %s: %v", profileID, err)
 		return nil
 	}
-	return &arrangementDelivery{message: message, data: data, shown: d.markdownTilesOnCurrentDesktop(profile, desktops), cursor: seq, print: print}
+	return &arrangementDelivery{message: message, data: data, shown: d.documentTilesOnCurrentDesktop(profile, desktops), cursor: seq, print: print}
 }
 
 func arrangementPrint(message protocol.ProfileArrangementChangedMessage) ([sha256.Size]byte, error) {

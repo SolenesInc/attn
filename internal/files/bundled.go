@@ -20,7 +20,7 @@ func OpenBundled(name string, load func() ([]byte, error)) (File, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &bundled{load: load, info: Info{Name: name, MediaType: filetypes.MediaType(name), Bytes: int64(len(content)), Version: bundledVersion(name, content)}}, nil
+	return &bundled{load: load, info: Info{Name: name, MediaType: filetypes.MediaType(name), Bytes: int64(len(content)), Version: bundledVersion(name, content), Text: beginsAsText(content, int64(len(content)))}}, nil
 }
 
 func bundledVersion(name string, content []byte) string {

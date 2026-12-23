@@ -4892,6 +4892,57 @@ fn notebook_tile_note(dark: bool) {
     snap(&mut world, "notebook-tile-note", dark);
 }
 
+const BLOCKS: &str = r##"{"v":1,"blocks":[
+  {"id":"b_01","t":"h1","c":["Relay reconnect"]},
+  {"id":"b_02","t":"p","c":["What we know about the drop, and what to try next."]},
+  {"id":"b_03","t":"h2","c":["Findings"]},
+  {"id":"b_04","t":"p","c":["The relay closes an idle socket after a minute, so a laptop that sleeps comes back to a dead one. The client only notices when it next writes."]},
+  {"id":"b_05","t":"quote","kids":[{"id":"b_06","t":"p","c":["Keep it simple."]}]},
+  {"id":"b_07","t":"todo","attrs":{"checked":false},"c":["Measure the time to the first byte after a wake"]},
+  {"id":"b_08","t":"p","c":["Then decide on the keepalive."]}
+]}"##;
+
+fn block_document(dark: bool) {
+    let daemon = notebook_daemon(dark, Some(notebook_tile_on("relay.attndoc")));
+    daemon
+        .on("fs_read", |req: &Request| {
+            json!({ "event": "fs_read_result", "success": true,
+                "result": { "path": req["path"], "content": BLOCKS, "hash": "h1" } })
+        })
+        .on("doc_block_open", |req: &Request| {
+            json!({ "event": "doc_block_snapshot", "request_id": req["request_id"],
+                "success": true, "doc": "bd", "path": "relay.attndoc", "client": "c", "rev": 1,
+                "stamp": "s1", "doc_json": BLOCKS, "sidecar_json": "{}" })
+        });
+    let mut world = start(daemon);
+    world.settle();
+    snap(&mut world, "block-document", dark);
+    let part = |part: &str| Target::key(format!("notebook.tile.n.editor.{part}"));
+    let point_at = |world: &mut World, key: &str| {
+        let [x, y, w, h] = world.screen().bounds(part(key)).expect("a block");
+        world.gesture(|app| app.move_to((x + w / 2.0, y + h / 2.0)));
+        world.advance(std::time::Duration::from_secs(1));
+    };
+    point_at(&mut world, "block.b_03.input");
+    snap(&mut world, "block-document-hover", dark);
+    click(&mut world, part("block.b_04.input"));
+    world.gesture(|app| app.press("mod+a"));
+    world.advance(std::time::Duration::from_secs(1));
+    snap(&mut world, "block-document-format-bar", dark);
+    click(&mut world, part("block.b_03.handle"));
+    world.advance(std::time::Duration::from_secs(1));
+    snap(&mut world, "block-document-block-menu", dark);
+    world.gesture(|app| app.press("escape"));
+    world.advance(std::time::Duration::from_secs(1));
+    point_at(&mut world, "block.b_03.input");
+    click(&mut world, part("block.b_03.add"));
+    world.advance(std::time::Duration::from_secs(1));
+    snap(&mut world, "block-document-add", dark);
+    world.gesture(|app| app.type_text("/li"));
+    world.advance(std::time::Duration::from_secs(1));
+    snap(&mut world, "block-document-filter", dark);
+}
+
 fn notebook_tile_finder(dark: bool) {
     let mut world = notebook_tile_open(dark);
     run(&mut world, Action::FileOpen);
@@ -12302,6 +12353,7 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
         });
         scene("notebook_tile_empty", || notebook_tile_empty(dark));
         scene("notebook_tile_note", || notebook_tile_note(dark));
+        scene("block_document", || block_document(dark));
         scene("notebook_tile_finder", || notebook_tile_finder(dark));
         scene("notebook_tile_find", || notebook_tile_find(dark));
         for (tile, failure) in [

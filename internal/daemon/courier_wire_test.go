@@ -17,14 +17,17 @@ import (
 )
 
 type chatRow struct {
-	Tag       string `json:"_tag"`
-	ID        string `json:"id"`
-	Entry     int64  `json:"entry"`
-	Work      string `json:"work"`
-	Kind      string `json:"kind"`
-	Text      string `json:"text"`
-	Ask       string `json:"ask"`
-	Event     string `json:"event"`
+	Tag    string `json:"_tag"`
+	ID     string `json:"id"`
+	Entry  int64  `json:"entry"`
+	Work   string `json:"work"`
+	Kind   string `json:"kind"`
+	Text   string `json:"text"`
+	Ask    string `json:"ask"`
+	Event  string `json:"event"`
+	Author struct {
+		ID string `json:"id"`
+	} `json:"author"`
 	Status    string `json:"status"`
 	Outcome   string `json:"outcome"`
 	Message   string `json:"message"`

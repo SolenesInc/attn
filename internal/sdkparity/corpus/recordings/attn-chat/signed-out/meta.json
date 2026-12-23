@@ -1,9 +1,9 @@
 {
   "scenario": "attn-chat/signed-out",
-  "scenario_sha256": "699a36f73646b3a333ed1e4be9b58be393c1db4070f7a76b6b62ded47b0e04ce",
+  "scenario_sha256": "cc7a95c87e2205b564c4e2cf94ccd6e574071761028d5aeea5d2e11ad64204c1",
   "sdk": "0.3.356",
   "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 718,
+  "duration_ms": 422,
   "identical_runs": 10
 }

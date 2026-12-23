@@ -1,10 +1,11 @@
+use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use attn_app::{Action, Binding, Keymap};
 use attn_protocol::{
-    Desktop, GetCommandUsageResultMessage, InitialStateMessage, Profile,
-    ProfileActionResultMessage, ProfileArrangementChangedMessage, ProfilesChangedMessage,
+    Desktop, GetCommandUsageResultMessage, InitialStateMessage, ModuleScreen, ModuleSourceEvent,
+    Profile, ProfileActionResultMessage, ProfileArrangementChangedMessage, ProfilesChangedMessage,
     SettingsUpdatedMessage,
 };
 use attn_testkit::{Daemon, Request, Target, World, key_event, message};
@@ -686,5 +687,83 @@ fn a_profile_that_holds_work_is_refused_in_place() {
     press(&mut world, Key::Escape);
     assert_eq!(rows(&world), ["work", "home"]);
     assert_eq!(alert(&world), None);
+    rest(&mut world);
+}
+
+const KEYS: &str = r#"
+local ui = require("@rune/ui")
+return { render = function()
+	return ui.keys({ key = "keys", keys = { { "Enter", "open" } }, onKey = function() end, autofocus = true }, {
+		ui.box({ key = "body", w = "full", h = "full" }),
+	})
+end }
+"#;
+
+#[test]
+fn a_switch_from_a_module_tile_that_has_the_keyboard_shows_a_profile_with_more_in_it() {
+    let module = ModuleSourceEvent {
+        module: "watch".into(),
+        title: "Watch".into(),
+        profile_id: "work".into(),
+        version: 1,
+        files: BTreeMap::from([("main.luau".to_owned(), KEYS.to_owned())]),
+        screens: vec![ModuleScreen {
+            name: "main".into(),
+            place: "tile".into(),
+            script: Some("main.luau".into()),
+            ..ModuleScreen::default()
+        }],
+        ..ModuleSourceEvent::new()
+    };
+    let tile = json!({"type": "tile", "tile_id": "watch-tile", "tile_kind": "module",
+        "tile_params": r#"{"module":"watch","screen":"main"}"#});
+    let daemon = Daemon::scripted().state(InitialStateMessage {
+        desktops: Some(vec![Desktop {
+            tree_json: tile.to_string(),
+            active_pane_id: "watch-tile".into(),
+            ..desktop_of("work")
+        }]),
+        profiles: Some(vec![work(), home()]),
+        selected_profile_id: Some("work".into()),
+        settings: Some(BTreeMap::from([("modules_enabled".into(), "true".into())])),
+        ..InitialStateMessage::new()
+    });
+    daemon.on("profile_select", |_: &Request| {
+        let desktops = (1..=30).map(|n| Desktop {
+            id: format!("home-d{n}"),
+            order_key: format!("k{n:02}"),
+            shortcut_slot: None,
+            ..desktop_of("home")
+        });
+        vec![
+            message(ProfileArrangementChangedMessage {
+                profile: home(),
+                desktops: desktops.collect(),
+                ..ProfileArrangementChangedMessage::new()
+            }),
+            done("profile_select", Some(home())),
+        ]
+    });
+    let mut world = World::start(daemon);
+    world.open_desktop();
+    world.daemon.emit(module);
+    world.settle();
+    world.gesture(|app| app.click(Target::key("tile.watch-tile.content")));
+    let [x, y, w, h] = (world.screen())
+        .bounds(Target::key("sidebar.dock.toggle"))
+        .expect("the dock is on screen");
+    world.gesture(|app| app.move_to((x + w / 2.0, y + h / 2.0)));
+
+    hold(&mut world, chord_mods());
+    press_action(&mut world, &Action::ProfileSwitch);
+    hold(&mut world, Mods::default());
+
+    assert_eq!(selected(&mut world), "home");
+    assert!(
+        world
+            .screen()
+            .find(Target::key("sidebar.desktop.home-d30"))
+            .is_some()
+    );
     rest(&mut world);
 }

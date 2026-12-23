@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"encoding/json"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -173,10 +174,24 @@ func (d *Daemon) seedTileInProfile(profileID, params string) error {
 }
 
 func (d *Daemon) notebookTileParams(_, params string) (string, error) {
-	return params, nil
+	shown := notebookFileOf(params)
+	if shown.Host == "" {
+		return params, nil
+	}
+	if !filepath.IsAbs(shown.Root) || shown.Path == "" {
+		return "", profiles.Errorf(profiles.CodeInvalid, "an editor tile of another machine needs the absolute root and the path of its file, not %s", params)
+	}
+	return d.locatedNotebookParams(shown)
+}
+
+func (d *Daemon) locatedNotebookParams(shown notebookTile) (string, error) {
+	shown.Host = d.machineFor(shown.Host).Outpost()
+	encoded, err := json.Marshal(shown)
+	return string(encoded), err
 }
 
 type notebookTile struct {
+	Host string `json:"host,omitempty"`
 	Root string `json:"root"`
 	Path string `json:"path"`
 }

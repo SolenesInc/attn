@@ -199,9 +199,11 @@ type Compaction struct {
 }
 
 type SlashCommand struct {
-	Name        string `json:"name"`
-	Description string `json:"description,omitempty"`
-	Hint        string `json:"hint,omitempty"`
+	Name string `json:"name"`
+	// Kind is empty when the harness does not say.
+	Kind        protocol.ChatSlashCommandKind `json:"kind,omitempty"`
+	Description string                        `json:"description,omitempty"`
+	Hint        string                        `json:"hint,omitempty"`
 }
 
 type SlashCommands struct {

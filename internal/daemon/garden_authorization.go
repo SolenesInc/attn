@@ -115,10 +115,13 @@ func (d *Daemon) writeSeedAuthorization(seedID, text string, setter who.Actor, c
 			if err := d.checkSeedStanding(seed, setter, "set its authorization"); err != nil {
 				return authorizationChange{}, err
 			}
-			standing := gardenStanding{daemon: d, profileID: seed.ProfileID}
+			recorded, err := d.tenderOfRecord(seed, d.partiesNow())
+			if err != nil {
+				return authorizationChange{}, err
+			}
 			tender := seed.Tender
 			switch {
-			case !standing.ClaimHolds(seed):
+			case recorded.IsZero():
 			case tender.Actor() == setter:
 				change.callerTends = true
 				change.withdrawn = &store.InboxKey{To: tender.Address(), Kind: inbox.Authorization, Key: seed.ID}
@@ -154,6 +157,26 @@ func (d *Daemon) writeSeedAuthorization(seedID, text string, setter who.Actor, c
 		return change, nil
 	}
 	return authorizationChange{}, fmt.Errorf("%s was rewritten under all %d attempts to save its authorization; try again", seedID, attempts)
+}
+
+func (d *Daemon) withdrawFormerTendersAuthorizations() error {
+	unread, err := d.store.UnreadAuthorizations()
+	if err != nil {
+		return err
+	}
+	for _, update := range unread {
+		seed, _, err := d.readSeed(update.Key)
+		if err != nil {
+			return err
+		}
+		if seed.Tender.Address() == update.To {
+			continue
+		}
+		if err := d.withdrawFromInbox(update.To, update.Kind, update.Key); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (d *Daemon) wordsTenderLastReceived(tender who.Address, current *garden.Authorization) string {
@@ -227,10 +250,14 @@ func (d *Daemon) checkSeedStanding(seed garden.Seed, setter who.Actor, action st
 	}
 	standing := gardenStanding{daemon: d, profileID: seed.ProfileID}
 	held := seed.Tender
-	if !standing.ClaimHolds(seed) || held.Actor() == setter || standing.Oversees(setter, held) {
+	claim := standing.Claim(seed)
+	if claim == garden.ClaimLapsed || held.Actor() == setter || standing.Oversees(setter, held) {
 		return nil
 	}
 	tender := standing.Name(held)
+	if claim == garden.ClaimUnknown {
+		return fmt.Errorf("%s is tended by %s, and attn is still starting, so it does not know yet whether %s is running; try again in a few seconds", seed.ID, tender, tender)
+	}
 	return fmt.Errorf("%s is tended by %s; only %s, the sessions above %s in the delegation chain, the chief or the user can %s", seed.ID, tender, tender, tender, action)
 }
 

@@ -68,7 +68,7 @@ type wsClient struct {
 	identityMu        sync.RWMutex
 
 	arrangementMu      sync.Mutex
-	shownTiles         []desktopMarkdownTile
+	shownTiles         []desktopDocumentTile
 	arrangementsHeld   int
 	arrangementsMissed bool
 	arrangementPrint   [sha256.Size]byte

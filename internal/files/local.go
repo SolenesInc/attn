@@ -1,6 +1,7 @@
 package files
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -8,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"unicode/utf8"
 
 	"golang.org/x/sys/unix"
 
@@ -77,7 +79,11 @@ func openResolved(path, resolved string) (File, error) {
 		return nil, err
 	}
 	name := filepath.Base(path)
-	return openHere(resolved, Info{Path: path, Name: name, MediaType: filetypes.MediaType(name), Linked: link.Mode()&os.ModeSymlink != 0})
+	info := Info{Path: path, Name: name, MediaType: filetypes.MediaType(name)}
+	if link.Mode()&os.ModeSymlink != 0 {
+		info.LeadsTo = resolved
+	}
+	return openHere(resolved, info)
 }
 
 func isInside(folder, parent string) (bool, error) {
@@ -108,7 +114,34 @@ func openHere(path string, info Info) (File, error) {
 	}
 	defer opened.Close()
 	info.Bytes, info.Version = stat.Size(), versionOf(stat)
+	head := make([]byte, min(sniffedBytes, stat.Size()))
+	n, err := opened.ReadAt(head, 0)
+	if err != nil && err != io.EOF {
+		return nil, err
+	}
+	info.Text = beginsAsText(head[:n], stat.Size())
 	return &local{path: path, info: info}, nil
+}
+
+const sniffedBytes = 8 << 10
+
+func beginsAsText(head []byte, size int64) bool {
+	if int64(len(head)) < size {
+		head = withoutCutRune(head)
+	}
+	return utf8.Valid(head) && !bytes.Contains(head, []byte{0})
+}
+
+func withoutCutRune(head []byte) []byte {
+	for back := 1; back < utf8.UTFMax && back <= len(head); back++ {
+		if last := head[len(head)-back:]; utf8.RuneStart(last[0]) {
+			if !utf8.FullRune(last) {
+				return head[:len(head)-back]
+			}
+			break
+		}
+	}
+	return head
 }
 
 var errIrregular = errors.New("not a regular file")

@@ -1,9 +1,9 @@
 {
   "scenario": "attn-chat/rate-limit",
-  "scenario_sha256": "a601779743b4d481c45d34d44cfb924f3657e9d1b4267921fc5634ac6f8eb7b0",
+  "scenario_sha256": "6d064487a1371ba44f00bab40ad818b0d53ccca89245a8f8037c14a7a180461e",
   "sdk": "0.3.356",
   "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 7832,
+  "duration_ms": 1363,
   "identical_runs": 10
 }

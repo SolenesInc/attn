@@ -30,13 +30,13 @@ The claim does not cover:
 - CLI behaviour that only a subscription sign-in shows, such as the 1-hour cache TTL. No scripted run signs in to a subscription (D19).
 - CLI behaviour that remote feature flags turn on. Every run except the accounts tier sets `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`, which turns the flags off. Every run sets `DISABLE_AUTOUPDATER=1`.
 - SDK behaviour that `sdk.d.ts` does not declare and no scenario reaches yet.
-- Surface the port leaves out (D6): the bridge, browser and extract entry points, the `@alpha` session store, the settings helpers, internal-only control subtypes, and the ten functions that read and write transcript files.
+- Surface the port leaves out (D6): the bridge, browser and extract entry points, the `@alpha` Remote Control host and session store, the settings helpers, internal-only control subtypes, and the ten functions that read and write transcript files.
 
 ## Tiers
 
 | Tier | The CLI side | Channels compared | Runs |
 | --- | --- | --- | --- |
-| Kernel replay | the contract core stepped over a recording; signals, the `stderr` callback, the spawn hook's calls and what a method call returns are the driver's, so both sides leave them out | argv, env, stdin, lifecycle, stderr, yielded, callbacks, calls, errors | CI, `land` |
+| Kernel replay | the contract core stepped over a recording; signals, the `stderr` callback, the spawn hook's calls and what a method call returns are the driver's, so both sides leave them out, but for the error of a call that rejects before the query's error | argv, env, stdin, lifecycle, stderr, yielded, callbacks, calls, errors | CI, `land` |
 | Process replay | the player or the scripted CLI, in process and as executables the query driver starts through `os/exec` | as kernel replay, without the spawn hook's calls, whose input is the host's command line and environment, which only a live run shares with the reference; in process, on the bubble's clock, also a `timing` scenario's lifecycle delays, each within `sdkparity.TimingSlack` (100 ms) of the recording's | CI, `land` |
 | Chat replay | the player under a real harness host, behind attn's chat on a real chat log, run whole and restarted after every line it writes | argv, env against the environment attn gives the chat, stdin with attn's catch-up text in place of the scenario's, lifecycle | CI, `land` |
 | Live | the real CLI through the tap, the fake API behind it, once with the reference and once with the port | every channel | `sdk-parity live`, each family flip, each bump |

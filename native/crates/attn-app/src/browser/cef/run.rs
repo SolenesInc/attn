@@ -19,6 +19,8 @@ const BEFORE_WAITING: usize = 1 << 5;
 /// inferred, AppKit drops Chromium's event as the menu closes.
 const WAKE_PUMP_SECONDS: f64 = 0.05;
 
+const PANIC_EXIT: i32 = 101;
+
 thread_local! {
     static WAITING: RefCell<Option<Waiting>> = const { RefCell::new(Some(Vec::new())) };
     static GUARD: RefCell<Option<PathBuf>> = const { RefCell::new(None) };
@@ -51,6 +53,10 @@ pub(super) fn start(
                 PUMP_RETURNED.set(true);
                 if SHUTS_DOWN.get() {
                     cef::shutdown();
+                }
+                if stopped_by_a_panic() {
+                    // SAFETY: ends the process at once, running none of its destructors.
+                    unsafe { libc::_exit(PANIC_EXIT) }
                 }
             });
         } else {
@@ -117,7 +123,7 @@ fn end_on_quit() {
 }
 
 extern "C" fn end_if_quitting(observer: *mut c_void, _activity: usize, _info: *mut c_void) {
-    if !rune::quitting() {
+    if !rune::quitting() && !stopped_by_a_panic() {
         return;
     }
     // SAFETY: the observer whose callout this is, on the main thread.
@@ -126,6 +132,12 @@ extern "C" fn end_if_quitting(observer: *mut c_void, _activity: usize, _info: *m
         Some(before_quit) => before_quit(Box::new(end_pump)),
         None => end_pump(),
     }
+}
+
+fn stopped_by_a_panic() -> bool {
+    !rune::quitting()
+        && MainThreadMarker::new()
+            .is_some_and(|mtm| !NSApplication::sharedApplication(mtm).isRunning())
 }
 
 fn end_pump() {

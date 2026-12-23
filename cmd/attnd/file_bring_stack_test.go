@@ -17,7 +17,10 @@ import (
 
 func preparedPair(t *testing.T) *testworld.OutpostPair {
 	t.Helper()
-	return testworld.PrepareOutpostPair(t, testworld.NewStack(t, testworld.WithoutAgentKit()), testworld.NewStack(t, testworld.WithoutAgentKit()))
+	machine := func() *testworld.Stack {
+		return testworld.NewStack(t, testworld.WithoutAgentKit(), testworld.WithNotebooksBesideTheDataFolder())
+	}
+	return testworld.PrepareOutpostPair(t, machine(), machine())
 }
 
 func broughtTo(t *testing.T, app *testworld.Peer, address protocol.FileAddress, host *string) string {

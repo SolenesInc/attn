@@ -2,6 +2,7 @@ use serde_json::{Value, json};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Params {
+    pub(crate) host: Option<String>,
     pub(crate) root: Option<String>,
     pub(crate) path: Option<String>,
 }
@@ -22,21 +23,32 @@ impl Params {
                     .map(str::to_owned)
             };
             return Params {
+                host: field("host"),
                 root: field("root"),
                 path: field("path"),
             };
         }
         Params {
-            root: None,
             path: Some(raw.to_owned()),
+            ..Params::default()
         }
     }
 
+    pub(crate) fn is_copy(&self) -> bool {
+        let (Some(root), Some(path)) = (&self.root, &self.path) else {
+            return false;
+        };
+        crate::files::brought_name(&super::model::join_posix(root, path)).is_some()
+    }
+
     pub(crate) fn wire(&self) -> String {
-        match (&self.root, &self.path) {
-            (Some(root), Some(path)) => json!({ "root": root, "path": path }).to_string(),
-            (Some(root), None) => json!({ "root": root }).to_string(),
-            (None, path) => path.clone().unwrap_or_default(),
+        match (&self.host, &self.root, &self.path) {
+            (Some(host), root, path) => {
+                json!({ "host": host, "root": root, "path": path }).to_string()
+            }
+            (None, Some(root), Some(path)) => json!({ "root": root, "path": path }).to_string(),
+            (None, Some(root), None) => json!({ "root": root }).to_string(),
+            (None, None, path) => path.clone().unwrap_or_default(),
         }
     }
 }
@@ -47,39 +59,46 @@ mod tests {
 
     #[test]
     fn params_read_a_root_and_a_path_or_a_bare_path_and_write_them_back_the_same_way() {
+        let away = Params {
+            host: Some("box".into()),
+            root: Some("/w".into()),
+            path: Some("a.go".into()),
+        };
+        assert_eq!(Params::parse(&away.wire()), away);
         let both = Params {
             root: Some("/w".into()),
             path: Some("a.md".into()),
+            ..Params::default()
         };
         assert_eq!(Params::parse(&both.wire()), both);
         assert_eq!(both.wire(), r#"{"path":"a.md","root":"/w"}"#);
         assert_eq!(
             Params::parse("notes/a.md"),
             Params {
-                root: None,
-                path: Some("notes/a.md".into())
+                path: Some("notes/a.md".into()),
+                ..Params::default()
             }
         );
         assert_eq!(
             Params::parse("{not json"),
             Params {
-                root: None,
-                path: Some("{not json".into())
+                path: Some("{not json".into()),
+                ..Params::default()
             }
         );
         assert_eq!(
             Params::parse(r#"{"root":"","path":"a.md"}"#),
             Params {
-                root: None,
-                path: Some("a.md".into())
+                path: Some("a.md".into()),
+                ..Params::default()
             }
         );
         assert_eq!(Params::parse(""), Params::default());
         assert_eq!(Params::default().wire(), "");
         assert_eq!(
             Params {
-                root: None,
-                path: Some("a.md".into())
+                path: Some("a.md".into()),
+                ..Params::default()
             }
             .wire(),
             "a.md"

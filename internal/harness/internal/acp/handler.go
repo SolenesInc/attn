@@ -1369,6 +1369,7 @@ func (h *handler) availableCommands(s *step, u *acpconn.AvailableCommandsUpdate,
 		}
 		cmds = append(cmds, chatlog.SlashCommand{
 			Name:        name,
+			Kind:        h.harness.def.CommandKind(name),
 			Description: strings.TrimSpace(c.Description),
 			Hint:        hint,
 		})

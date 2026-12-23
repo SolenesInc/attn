@@ -385,6 +385,11 @@ fn a_whole_address_opens_as_typed_and_a_file_path_offers_no_search() {
     }
     types(&mut world, "/Users/someone/secret.txt");
     assert_eq!(rows(&mut world), [""; 0]);
+    types(
+        &mut world,
+        "https://ghp_1234567890abcdef@github.com/org/repo",
+    );
+    assert_eq!(rows(&mut world), [""; 0]);
 }
 
 #[test]

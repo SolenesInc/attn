@@ -164,6 +164,7 @@ type homeGatewayConn struct {
 	ctx       context.Context
 	chats     *chatWatches
 	chatQueue *homeGatewayQueue
+	files     phoneFiles
 
 	parts []byte
 }

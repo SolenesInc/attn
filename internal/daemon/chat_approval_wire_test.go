@@ -288,9 +288,10 @@ func TestRefusingAHeldCallTellsTheAgentWhoRefusedItAndTheirWords(t *testing.T) {
 			w := newWorld(t, fake.harness)
 			app := w.App()
 			session, screen, call := heldChat(t, w, app, fake)
+			setSetting(t, app, "your_name", "Vic")
 
 			requireTalked(t, "refuse", approve(t, app, session, call.ID, "refuse-1", "refuse", "use make clean"))
-			want := person() + " refused this call and wrote: use make clean. Do not try it again another way. If it is still needed, ask " + person() + " first."
+			want := "Vic refused this call and wrote: use make clean. Do not try it again another way. If it is still needed, ask Vic first."
 			got := fake.heard(t, w)
 			if got.allowed || got.cancelled {
 				t.Fatalf("after a refusal the agent heard %+v, want its call refused", got)

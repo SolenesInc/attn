@@ -297,15 +297,15 @@ func TestAStateThisBuildCannotReadEndsTheAgentAndTheNextPromptResumes(t *testing
 	}
 }
 
-// A YOLO chat's Claude runs in acceptEdits, where it asks attn, and attn says yes: in auto a reviewer of its own could
-// refuse a call.
+// A YOLO chat's Claude bypasses permissions, so no call waits on the person's PermissionRequest hooks. Claude refuses a
+// later switch to YOLO unless every chat starts with --allow-dangerously-skip-permissions.
 func TestAChatsClaudeStartsInItsWordForTheChatsPermissionMode(t *testing.T) {
 	for _, c := range []struct {
 		name   string
 		picked protocol.ChatPermissionMode
 		flag   string
 	}{
-		{"no pick, so YOLO", "", "--permission-mode=acceptEdits"},
+		{"no pick, so YOLO", "", "--permission-mode=bypassPermissions"},
 		{"Accept edits", protocol.ChatPermissionModeAcceptEdits, "--permission-mode=acceptEdits"},
 		{"Auto", protocol.ChatPermissionModeAuto, "--permission-mode=auto"},
 	} {
@@ -324,29 +324,44 @@ func TestAChatsClaudeStartsInItsWordForTheChatsPermissionMode(t *testing.T) {
 			if err != nil || len(spawns) != 1 {
 				t.Fatalf("read %d spawns: %v", len(spawns), err)
 			}
-			if !slices.Contains(spawns[0].Argv, c.flag) {
-				t.Fatalf("Claude started as %q, want %s", spawns[0].Argv, c.flag)
+			for _, flag := range []string{c.flag, "--allow-dangerously-skip-permissions"} {
+				if !slices.Contains(spawns[0].Argv, flag) {
+					t.Fatalf("Claude started as %q, want %s", spawns[0].Argv, flag)
+				}
 			}
 		})
 	}
 }
 
 func TestAPickedPermissionModeReachesClaudeWhileItWorks(t *testing.T) {
-	w := scripted(t, expect("control_request/initialize"), initialized(claudesdk.Pinned.CLI), expect("user"), state("running"),
-		expect("control_request/set_permission_mode"), switchAnswer(map[string]any{"subtype": "success", "response": map[string]any{"mode": "auto"}}))
-	w.deliver("first", "say hello", harness.VoiceUser)
-	w.release(2)
-	w.until("Claude works", "", func(j journalRead) bool { return j.written >= 2 })
-	if err := w.h.PermissionMode(context.Background(), session, protocol.ChatPermissionModeAuto); err != nil {
-		t.Fatal(err)
-	}
-	w.release(1)
-	w.until("Claude answers the switch", "", func(j journalRead) bool { return j.written >= 3 })
-	if got, want := stdinKinds(w), []string{"control_request/initialize", "user", "control_request/set_permission_mode"}; !slices.Equal(got, want) {
-		t.Fatalf("Claude read %v, want %v", got, want)
-	}
-	if line := string(w.stdin()[2]); !strings.Contains(line, `"mode":"auto"`) {
-		t.Fatalf("Claude was asked for %s, want auto", line)
+	for _, c := range []struct {
+		from, to protocol.ChatPermissionMode
+		word     string
+	}{
+		{protocol.ChatPermissionModeYolo, protocol.ChatPermissionModeAuto, "auto"},
+		{protocol.ChatPermissionModeAcceptEdits, protocol.ChatPermissionModeYolo, "bypassPermissions"},
+	} {
+		t.Run(string(c.from)+" to "+string(c.to), func(t *testing.T) {
+			w := scripted(t, expect("control_request/initialize"), initialized(claudesdk.Pinned.CLI), expect("user"), state("running"),
+				expect("control_request/set_permission_mode"), switchAnswer(map[string]any{"subtype": "success", "response": map[string]any{"mode": c.word}}))
+			if err := w.h.PermissionMode(context.Background(), session, c.from); err != nil {
+				t.Fatal(err)
+			}
+			w.deliver("first", "say hello", harness.VoiceUser)
+			w.release(2)
+			w.until("Claude works", "", func(j journalRead) bool { return j.written >= 2 })
+			if err := w.h.PermissionMode(context.Background(), session, c.to); err != nil {
+				t.Fatal(err)
+			}
+			w.release(1)
+			w.until("Claude answers the switch", "", func(j journalRead) bool { return j.written >= 3 })
+			if got, want := stdinKinds(w), []string{"control_request/initialize", "user", "control_request/set_permission_mode"}; !slices.Equal(got, want) {
+				t.Fatalf("Claude read %v, want %v", got, want)
+			}
+			if line := string(w.stdin()[2]); !strings.Contains(line, `"mode":"`+c.word+`"`) {
+				t.Fatalf("Claude was asked for %s, want %s", line, c.word)
+			}
+		})
 	}
 }
 
@@ -361,6 +376,64 @@ func TestAnAgentThatDiesMidTurnEndsTheRunCutShort(t *testing.T) {
 	if end := entries[len(entries)-1].Data.(chatlog.End); !slices.Equal(end.Calls, []string{entries[2].ID}) {
 		t.Fatalf("the run was cut short naming calls %v, want the command that never returned, %s", end.Calls, entries[2].ID)
 	}
+}
+
+// TestAClaudeThatDiesWithARequestOpenShowsNoRefusal: Claude exits 1 before it answers what attn asked, and the chat
+// shows only that it died, not that it refused the model, the mode or the chat.
+func TestAClaudeThatDiesWithARequestOpenShowsNoRefusal(t *testing.T) {
+	start := []step{expect("control_request/initialize"), initialized(claudesdk.Pinned.CLI), expect("user")}
+	exited := func(j journalRead) bool { return j.exited }
+
+	t.Run("a model switch", func(t *testing.T) {
+		w := scripted(t, slices.Concat(start, answered("hello", 0.01), []step{expect("control_request/set_model"), {"exit": 1}})...)
+		w.deliver("first", "say hello", harness.VoiceUser)
+		w.release(6)
+		w.until("the turn ends", "", func(j journalRead) bool { return j.written >= 6 })
+		if _, err := w.h.Model(context.Background(), session, "opus", ""); err != nil {
+			t.Fatal(err)
+		}
+		w.until("the agent exits", "", exited)
+		requireKinds(t, w, "user say hello", "assistant", "end answered completed", "notice model")
+		if model := w.head().Desired.Model; model != "opus" {
+			t.Fatalf("the chat's next agent runs %q, want the model picked before the crash, opus", model)
+		}
+	})
+
+	t.Run("a permission mode", func(t *testing.T) {
+		w := scripted(t, slices.Concat(start, []step{state("running"), expect("control_request/set_permission_mode"), {"exit": 1}})...)
+		w.deliver("first", "say hello", harness.VoiceUser)
+		w.release(2)
+		w.until("Claude works", "", func(j journalRead) bool { return j.written >= 2 })
+		if err := w.h.PermissionMode(context.Background(), session, protocol.ChatPermissionModeAuto); err != nil {
+			t.Fatal(err)
+		}
+		w.until("the agent exits", "", exited)
+		requireKinds(t, w, "user say hello", "notice info", "end cut_short")
+	})
+
+	t.Run("initialize", func(t *testing.T) {
+		w := scripted(t, expect("control_request/initialize"), step{"exit": 1})
+		w.deliver("first", "say hello", harness.VoiceUser)
+		w.until("the agent exits", "", exited)
+		requireKinds(t, w, "user say hello", "end failed unsent")
+		const want = "attn could not start the agent: claudesdk: Claude Code exited with code 1"
+		if end := w.entries()[1].Data.(chatlog.End); end.Message != want {
+			t.Fatalf("the prompt failed saying %q, want %q", end.Message, want)
+		}
+	})
+
+	t.Run("initialize, with no conversation to resume", func(t *testing.T) {
+		w := scripted(t, expect("control_request/initialize"),
+			emit(map[string]any{"type": "result", "subtype": "error_during_execution", "is_error": true, "startup_failure_reason": "resume_target_not_found"}), step{"exit": 1})
+		w.deliver("first", "say hello", harness.VoiceUser)
+		w.release(1)
+		w.until("the agent exits", "", exited)
+		requireKinds(t, w, "user say hello", "end failed unsent", "notice reset")
+		const want = "Claude Code had no conversation to resume"
+		if end := w.entries()[1].Data.(chatlog.End); end.Message != want {
+			t.Fatalf("the prompt failed saying %q, want %q", end.Message, want)
+		}
+	})
 }
 
 func TestALineThatIsNoFrameEndsTheRunAndStopsClaude(t *testing.T) {
@@ -1189,7 +1262,7 @@ func TestSlashCommandsFromInitializeAndCommandsChangedAreNotedQuietly(t *testing
 			"models":              []any{map[string]any{"value": "opus", "resolvedModel": "claude-opus-5-5"}},
 			"mcp_servers_applied": true,
 			"commands": []any{
-				map[string]any{"name": "compact", "description": "Long description", "menuDescription": "Compact context", "argumentHint": "[instructions]"},
+				map[string]any{"name": "compact", "description": "Long description", "menuDescription": "Compact context", "argumentHint": "[instructions]", "builtin": true},
 				map[string]any{"name": "__internal", "description": "Hidden internal command"},
 			},
 		},
@@ -1198,7 +1271,7 @@ func TestSlashCommandsFromInitializeAndCommandsChangedAreNotedQuietly(t *testing
 		"type":    "system",
 		"subtype": "commands_changed",
 		"commands": []any{
-			map[string]any{"name": "compact", "description": "Compact context", "argumentHint": "[instructions]"},
+			map[string]any{"name": "compact", "description": "Compact context", "argumentHint": "[instructions]", "builtin": true},
 			map[string]any{"name": "review", "description": "Review diff", "argumentHint": "[branch]"},
 		},
 	})
@@ -1222,11 +1295,11 @@ func TestSlashCommandsFromInitializeAndCommandsChangedAreNotedQuietly(t *testing
 		}
 	}
 	wantInit := []chatlog.SlashCommand{
-		{Name: "compact", Description: "Compact context", Hint: "[instructions]"},
+		{Name: "compact", Kind: protocol.ChatSlashCommandKindCommand, Description: "Compact context", Hint: "[instructions]"},
 	}
 	wantChanged := []chatlog.SlashCommand{
-		{Name: "compact", Description: "Compact context", Hint: "[instructions]"},
-		{Name: "review", Description: "Review diff", Hint: "[branch]"},
+		{Name: "compact", Kind: protocol.ChatSlashCommandKindCommand, Description: "Compact context", Hint: "[instructions]"},
+		{Name: "review", Kind: protocol.ChatSlashCommandKindSkill, Description: "Review diff", Hint: "[branch]"},
 	}
 	if len(noticed) != 2 {
 		t.Fatalf("commands notices = %d (%+v), want 2 (initialize + commands_changed)", len(noticed), noticed)

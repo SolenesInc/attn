@@ -64,6 +64,7 @@ impl Clip {
 struct Picture {
     source: Source,
     alt: String,
+    copied: Option<String>,
     look: Look,
 }
 
@@ -89,6 +90,11 @@ impl Picture {
             Look::Clip(clip) => Some(clip),
             _ => None,
         }
+    }
+
+    fn caption(&self, at: usize, total: usize) -> String {
+        let copied = (self.copied.as_ref()).map_or_else(String::new, |made| format!(" · {made}"));
+        format!("{at} of {total} · {}{copied}", self.named())
     }
 
     fn named(&self) -> &str {
@@ -399,22 +405,35 @@ pub(super) fn open(state: &mut State, ask: &str, path: &str, tx: &mut Tx) -> boo
             (Source { reader, path }, alt)
         })
         .collect();
-    show(state, pictures, at, tx);
+    show(state, pictures, at, None, tx);
     true
 }
 
-pub(crate) fn open_file(state: &mut State, host: Option<String>, path: String, tx: &mut Tx) {
+pub(crate) fn open_file(
+    state: &mut State,
+    host: Option<String>,
+    path: String,
+    copied: Option<String>,
+    tx: &mut Tx,
+) {
     let name = path.rsplit('/').next().unwrap_or(&path).to_owned();
     let reader = Reader::Tile { host };
-    show(state, vec![(Source { reader, path }, name)], 0, tx);
+    show(state, vec![(Source { reader, path }, name)], 0, copied, tx);
 }
 
-fn show(state: &mut State, pictures: Vec<(Source, String)>, at: usize, tx: &mut Tx) {
+fn show(
+    state: &mut State,
+    pictures: Vec<(Source, String)>,
+    at: usize,
+    copied: Option<String>,
+    tx: &mut Tx,
+) {
     let pictures: Vec<Picture> = pictures
         .into_iter()
         .map(|(source, alt)| Picture {
             source,
             alt,
+            copied: copied.clone(),
             look: Look::Reading,
         })
         .collect();
@@ -590,7 +609,7 @@ pub(super) fn view(state: &State, window_controls: f32, t: &Tokens) -> Option<El
         children.push(rounded(body, Radius::Card));
         children.push(
             words(
-                format!("{} of {total} · {}", index + 1, picture.named()),
+                picture.caption(index + 1, total),
                 Type::Name,
                 t.text_primary,
             )

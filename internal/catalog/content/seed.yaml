@@ -82,7 +82,7 @@ groups:
         commands: [seed check add, seed check edit, seed check remove, seed check restore, seed check report, seed check confirm, seed check reject, seed check uncheck, seed check reopen]
       - title: Rings and watches
         text: |
-          A plot's tender hears updates from every seed under the plot, including grandchildren, without a watch. When the claim ends, that coverage ends and attn withdraws unread updates unless a watch still covers them. Lifecycle moves ring current and covering tenders and watching sessions, and print who they rang. Harvesting or withering a blocker also rings the parties of each seed it was blocking, unless another open blocker still holds that seed. Notes stay quiet unless you add `--ring`. A successful action never rings the session that caused it. Automation acceptance is quiet, and its bell waits until the work is ready or the attempt needs attention.
+          A plot's tender hears updates from every seed under the plot, including grandchildren, without a watch. The updates wait while the tender's session is stopped. When the tender gives up the plot, or its session closes without an open wait, that coverage ends and attn withdraws unread updates unless a watch still covers them. A crew member's coverage lasts across the member's sessions. Lifecycle moves ring current and covering tenders and watching sessions, and print who they rang. Harvesting or withering a blocker also rings the parties of each seed it was blocking, unless another open blocker still holds that seed. Notes stay quiet unless you add `--ring`. A successful action never rings the session that caused it. Automation acceptance is quiet, and its bell waits until the work is ready or the attempt needs attention.
 
           A bell carries the seed, what moved, and the read that shows it: `attn seed show <id> --since <N>`, where N is the bookmark just before the first change the bell covers. Later changes join the unread bell, and the same read returns them too. Reading the log, with `notes` or with a `show` that has no `--section`, marks the bell read, and the next meaningful move rings again. You cannot recall updates already read or handed to an agent.
         commands: [seed watch, seed unwatch]
@@ -589,7 +589,7 @@ commands:
     grant: full
     effect: act
     doc: |
-      Subscribes this session to the seed and its descendants, including children planted later. Delegation starts the same watch on the seed it binds. Tending a plot already covers its descendants until the claim ends. A crew member's watch belongs to the member and lasts across the member's sessions. `seed_show` names the subscriptions that still cover a seed. Restarting or resuming the same delegation does not restore a removed watch.
+      Subscribes this session to the seed and its descendants, including children planted later. Delegation starts the same watch on the seed it binds. Tending a plot already covers its descendants. A crew member's watch belongs to the member and lasts across the member's sessions. `seed_show` names the subscriptions that still cover a seed. Restarting or resuming the same delegation does not restore a removed watch.
     args:
       - {name: seed, type: seed, required: true, cli: pos}
     result: SeedWatchResult

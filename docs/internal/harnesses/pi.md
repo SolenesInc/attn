@@ -108,4 +108,7 @@ two turns signed in to OpenAI with a ChatGPT account, on 2026-12-16
   installs `pi-acp` 0.0.36 with `@earendil-works/pi-coding-agent` 1.3.0
   into its own folder.
 - **Skills:** pi reads `~/.agents/skills` and `~/.pi/agent/skills`
-  (pi 1.3.0 source).
+  (pi 1.3.0 source) and names each skill's command `skill:<name>`
+  (`agent-session.js`), which pi-acp passes on unchanged
+  (`toAvailableCommands`) `[0.0.36, pi 1.3.0]`. The person's prompt templates
+  and extension commands have no prefix.

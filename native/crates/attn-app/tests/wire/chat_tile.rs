@@ -56,7 +56,12 @@ fn desktop(tree: Value, revision: i64) -> Desktop {
 }
 
 pub(super) fn arrange(world: &mut World, tree: Value, revision: i64) {
-    world.daemon.emit(ProfileArrangementChangedMessage {
+    world.daemon.emit(arranged(tree, revision));
+    world.settle();
+}
+
+pub(super) fn arranged(tree: Value, revision: i64) -> ProfileArrangementChangedMessage {
+    ProfileArrangementChangedMessage {
         profile: Profile {
             id: "work".into(),
             name: "Work".into(),
@@ -65,8 +70,7 @@ pub(super) fn arrange(world: &mut World, tree: Value, revision: i64) {
         },
         desktops: vec![desktop(tree, revision)],
         ..ProfileArrangementChangedMessage::new()
-    });
-    world.settle();
+    }
 }
 
 pub(super) fn chat_session(launch: Option<SessionLaunch>) -> Session {
@@ -96,6 +100,15 @@ pub(super) fn start_with(
     session: Session,
     shape: impl FnOnce(InitialStateMessage) -> InitialStateMessage,
 ) -> World {
+    start_sized(daemon, session, (1400.0, 900.0), shape)
+}
+
+fn start_sized(
+    daemon: Daemon,
+    session: Session,
+    size: (f32, f32),
+    shape: impl FnOnce(InitialStateMessage) -> InitialStateMessage,
+) -> World {
     let daemon = daemon.state(shape(InitialStateMessage {
         selected_profile_id: Some("work".into()),
         profiles: Some(vec![Profile {
@@ -108,7 +121,7 @@ pub(super) fn start_with(
         desktops: Some(vec![desktop(pane("c"), 1)]),
         ..InitialStateMessage::new()
     }));
-    World::start_sized(daemon, (1400.0, 900.0))
+    World::start_sized(daemon, size)
 }
 
 pub(super) fn emit(world: &mut World, n: i64, fresh: bool, load: Value) {
@@ -1141,6 +1154,67 @@ fn words_being_written_stay_in_the_composer_while_the_chat_leaves_the_desktop() 
     current(&mut world, DESKTOP, 3);
     emit(&mut world, 1, true, timeline(rows(), idle()));
 
+    assert_eq!(composed(&world), "half a thought");
+}
+
+/// Desktop 1 with the chat beside a second one whose pane `d` is active, after `shown` is the
+/// profile's current desktop.
+fn beside_a_second_chat(world: &mut World, shown: &str, revision: i64) {
+    let mut first = desktop(split(vec![pane("c"), pane("d")]), revision);
+    first.active_pane_id = "d".into();
+    first.panes.push(DesktopPane {
+        desktop_id: DESKTOP.into(),
+        pane_id: "d".into(),
+        session_id: "sess-chat-2".into(),
+        kind: "chat".into(),
+        ..DesktopPane::default()
+    });
+    let second = Desktop {
+        id: "work/desktop_2".into(),
+        profile_id: "work".into(),
+        name: "Desktop 2".into(),
+        shortcut_slot: Some(2),
+        order_key: "2".into(),
+        revision,
+        ..Desktop::default()
+    };
+    world.daemon.emit(ProfileArrangementChangedMessage {
+        profile: Profile {
+            id: "work".into(),
+            name: "Work".into(),
+            current_desktop_id: shown.into(),
+            ..Profile::default()
+        },
+        desktops: vec![first, second],
+        ..ProfileArrangementChangedMessage::new()
+    });
+    world.settle();
+}
+
+#[test]
+fn a_chat_left_while_writing_does_not_take_the_keyboard_back_from_the_chat_beside_it() {
+    let wide = (1800.0, 900.0);
+    let mut world = start_sized(Daemon::scripted(), chat_session(None), wide, |mut state| {
+        state.sessions.get_or_insert_default().push(Session {
+            id: "sess-chat-2".into(),
+            label: "Chat 2".into(),
+            ..chat_session(None)
+        });
+        state
+    });
+    world.open_desktop();
+    emit(&mut world, 1, true, timeline(rows(), idle()));
+    world.gesture(|app| app.type_text("half a thought"));
+    world.settle();
+    assert_eq!(focused(&world).as_deref(), Some(COMPOSER));
+
+    beside_a_second_chat(&mut world, "work/desktop_2", 2);
+    beside_a_second_chat(&mut world, DESKTOP, 3);
+    emit(&mut world, 1, true, timeline(rows(), idle()));
+
+    assert_ne!(focused(&world).as_deref(), Some(COMPOSER));
+    world.gesture(|app| app.type_text(" more"));
+    world.settle();
     assert_eq!(composed(&world), "half a thought");
 }
 
@@ -2733,6 +2807,106 @@ fn slash_command_drawer_filters_completes_and_dismisses_without_stopping_working
     assert!(
         sent(&world, "chat_stop").is_empty(),
         "dismissing the slash drawer must not stop the working chat"
+    );
+}
+
+#[test]
+fn a_command_completes_and_is_highlighted_inside_a_prompt() {
+    let daemon = Daemon::scripted();
+    daemon.on("chat_send", |_| talked());
+    let mut world = start(daemon);
+    let mut state = idle();
+    state["commands"] = json!([
+        {"name": "compact", "kind": "command", "description": "Summarize the conversation"},
+        {"name": "review", "kind": "skill", "description": "Fetch the diff and review it"},
+        {"name": "goal", "description": "Set a goal"},
+    ]);
+    emit(&mut world, 1, true, timeline(rows(), state));
+    let drawer = |world: &World| {
+        world
+            .screen()
+            .find(Target::key("tile.c.chat.commands"))
+            .is_some()
+    };
+    let highlighted = |world: &mut World| drawn_in(world, COMPOSER, |t| t.accent);
+
+    world.gesture(|app| app.click(Target::key(COMPOSER)));
+    world.gesture(|app| app.type_text("fix it and then"));
+    world.gesture(|app| {
+        for _ in 0.." and then".len() {
+            app.press("left");
+        }
+    });
+    world.gesture(|app| app.type_text(" /"));
+    world.settle();
+    let kinds: Vec<_> = (0..3)
+        .map(|i| {
+            let row = Target::key(format!("tile.c.chat.commands.item.{i}"));
+            let row = world.screen().find(row).expect("a row for each command");
+            row.description.clone()
+        })
+        .collect();
+    assert_eq!(
+        kinds,
+        [Some("Command".to_owned()), Some("Skill".to_owned()), None],
+        "each row says what its harness says it is"
+    );
+
+    world.gesture(|app| app.type_text("rev"));
+    world.settle();
+    assert!(!highlighted(&mut world), "/rev names no command");
+    press(&mut world, Key::Enter);
+    assert_eq!(composed(&world), "fix it /review and then");
+    assert!(
+        highlighted(&mut world),
+        "a command in the middle stands out"
+    );
+    assert!(!drawer(&world), "a pick closes the drawer");
+
+    world.gesture(|app| app.type_text("in /etc"));
+    world.settle();
+    assert!(!drawer(&world), "a path opens no drawer by a description");
+
+    world.gesture(|app| app.press("mod+a"));
+    world.gesture(|app| app.type_text("the bug"));
+    world.gesture(|app| {
+        for _ in 0.."the bug".len() {
+            app.press("left");
+        }
+    });
+    world.gesture(|app| app.type_text("/rev"));
+    press(&mut world, Key::Enter);
+    assert_eq!(
+        composed(&world),
+        "/review the bug",
+        "a pick leaves the words after the caret"
+    );
+
+    world.gesture(|app| app.press("mod+a"));
+    press(&mut world, Key::Backspace);
+    press(&mut world, Key::Escape);
+    world.gesture(|app| app.type_text("/"));
+    world.settle();
+    assert_eq!(composed(&world), "/");
+    assert!(drawer(&world), "typing on the tile opens the drawer too");
+
+    world.gesture(|app| app.press("mod+a"));
+    world.gesture(|app| app.type_text("first line"));
+    press_chord(&mut world, "shift+enter");
+    world.gesture(|app| app.type_text("/review"));
+    press(&mut world, Key::Escape);
+    press_chord(&mut world, "shift+enter");
+    world.gesture(|app| app.type_text("the last"));
+    press(&mut world, Key::Up);
+    assert!(
+        !drawer(&world),
+        "a caret that moves into a command leaves the drawer closed"
+    );
+
+    press(&mut world, Key::Enter);
+    assert_eq!(
+        sent(&world, "chat_send")[0]["text"],
+        "first line\n/review\nthe last"
     );
 }
 

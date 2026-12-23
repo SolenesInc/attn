@@ -22,6 +22,7 @@ import (
 	"github.com/victorarias/attn/internal/harnesshost"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/setting"
 	"github.com/victorarias/attn/internal/stepclock"
 )
 
@@ -717,7 +718,7 @@ func (c *Chat) interrupt(ctx context.Context, request string, target *protocol.C
 			return err
 		}
 		now := c.Now()
-		notice := chatlog.Notice{Event: chatlog.NoticeInterrupted, Author: ptr(author(harness.VoiceUser)), RequestID: request, At: now}
+		notice := chatlog.Notice{Event: chatlog.NoticeInterrupted, Author: ptr(c.h.person()), RequestID: request, At: now}
 		var moved []chatlog.InputChange
 		var compacts []string
 		for _, in := range inputs {
@@ -887,7 +888,7 @@ func (c *Chat) resume(ctx context.Context) error {
 		return err
 	}
 	id := "continue/" + run.endID
-	inputs := []chatlog.Input{{ID: id, Author: author(harness.VoiceAttn), Turn: harness.Queue, Text: run.facts(), From: &fromAttn}}
+	inputs := []chatlog.Input{{ID: id, Author: attnAuthor, Turn: harness.Queue, Text: run.facts(), From: &fromAttn}}
 	if run.end.StopReason == StopUnsent && len(run.prompt) > 0 {
 		inputs = run.resend(id)
 	}
@@ -895,7 +896,7 @@ func (c *Chat) resume(ctx context.Context) error {
 	for _, in := range inputs {
 		taken = append(taken, chatlog.Take{Input: in})
 	}
-	notice := chatlog.Add{ID: id, Data: chatlog.Notice{Event: chatlog.NoticeContinued, Author: ptr(author(harness.VoiceUser)), ByAttn: speech.ByAttn(), At: c.Now()}}
+	notice := chatlog.Add{ID: id, Data: chatlog.Notice{Event: chatlog.NoticeContinued, Author: ptr(c.h.person()), ByAttn: speech.ByAttn(), At: c.Now()}}
 	_, err = c.log.Commit(ctx, chatlog.Batch{
 		Inputs:    taken,
 		Entries:   []chatlog.Change{notice},
@@ -912,8 +913,6 @@ func (c *Chat) resume(ctx context.Context) error {
 }
 
 func (c *Chat) Now() int64 { return c.h.host.Clock().Now().UnixMilli() }
-
-func Person() chatlog.Author { return author(harness.VoiceUser) }
 
 func (c *Chat) approve(ctx context.Context, call string, a harness.Approval) error {
 	answer := chatlog.Answer{Call: call, Words: a.Words}
@@ -998,15 +997,18 @@ func (c *Chat) answered(ctx context.Context, call string, choice chatlog.Approva
 // fromAttn names attn itself as the source of its input.
 var fromAttn = protocol.ChatFrom{Kind: protocol.ChatFromKindAttn, Name: "attn"}
 
-func author(voice harness.Voice) chatlog.Author {
-	if voice == harness.VoiceUser {
-		name := strings.TrimSpace(os.Getenv("USER"))
-		if name == "" {
-			name = "you"
-		}
-		return chatlog.Author{ID: name, Name: name}
+var attnAuthor = chatlog.Author{ID: "attn", Name: "attn"}
+
+func (h *Harness) person() chatlog.Author {
+	login := strings.TrimSpace(os.Getenv("USER"))
+	if login == "" {
+		login = "you"
 	}
-	return chatlog.Author{ID: "attn", Name: "attn"}
+	name := strings.TrimSpace(h.host.Setting(setting.YourName))
+	if name == "" {
+		name = login
+	}
+	return chatlog.Author{ID: login, Name: name}
 }
 
 func ptr[T any](v T) *T { return &v }

@@ -212,7 +212,7 @@ func imageTargets(markdown string) []imageTarget {
 		}
 		switch n := node.(type) {
 		case *ast.Image:
-			targets = append(targets, imageTarget{src: string(util.ResolveEntityNames(util.ResolveNumericReferences(util.UnescapePunctuations(n.Destination))))})
+			targets = append(targets, imageTarget{src: writtenTarget(n.Destination)})
 		case *ast.RawHTML:
 			targets = append(targets, htmlImageSources(segmentsText(n.Segments, source))...)
 		case *ast.HTMLBlock:

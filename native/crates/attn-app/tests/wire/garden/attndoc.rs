@@ -277,6 +277,14 @@ fn garden_drawer_edits_a1_plan_inline_and_stays_at_rest() {
     );
     let op = ops.last().unwrap().clone();
     assert_eq!(op["doc"], "doc-garden-1");
+    let part = |part: &str| Target::key(format!("garden.plan.editor.{part}"));
+    world.gesture(|app| app.click(part("block.b_01.handle")));
+    assert!(
+        world.screen().find(part("block-menu.move.down")).is_some(),
+        "a block's handle opens its menu in the Garden drawer"
+    );
+    key(&mut world, Key::Escape);
+    assert!(world.screen().find(part("block-menu.move.down")).is_none());
     world.daemon.emit(DocBlockOpsMessage {
         doc: "doc-garden-1".into(),
         client: "client-garden-1".into(),

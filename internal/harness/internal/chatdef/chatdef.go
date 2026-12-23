@@ -37,6 +37,7 @@ type Definition struct {
 	PiCommand         string
 	ApprovedPrefix    string
 	MCPCaller         string
+	SkillPrefix       string
 	MarksBackground   bool
 	SteersByPrompt    bool
 	StopDropsSteers   bool
@@ -102,7 +103,7 @@ var ClaudeCode = Definition{
 	Modes: map[protocol.ChatPermissionMode]string{
 		protocol.ChatPermissionModeAcceptEdits: string(claudesdk.PermissionModeAcceptEdits),
 		protocol.ChatPermissionModeAuto:        string(claudesdk.PermissionModeAuto),
-		protocol.ChatPermissionModeYolo:        string(claudesdk.PermissionModeAcceptEdits),
+		protocol.ChatPermissionModeYolo:        string(claudesdk.PermissionModeBypassPermissions),
 	},
 	AutoCompact: func(_ string, window int64, _ func(*setting.Setting) string) int64 {
 		return window - claudeCompactReserve
@@ -205,6 +206,7 @@ var Codex = Definition{
 		protocol.ChatPermissionModeYolo:        "workspace-write",
 	},
 	Env:                 codexEnv,
+	SkillPrefix:         "$",
 	ReloadsAtCompaction: true,
 	AutoCompact: func(_ string, window int64, settingOf func(*setting.Setting) string) int64 {
 		percent := int64(codexCompactPercent)
@@ -316,6 +318,7 @@ var Pi = Definition{
 	AttnServerInEnv: true,
 	MapAtLaunch:     true,
 	PiCommand:       "pi",
+	SkillPrefix:     "skill:",
 	Models:          true,
 	Efforts:         EffortsBySwitching,
 	StartupMeta:     []string{"piAcp", "startupInfo"},
@@ -357,6 +360,16 @@ func Of(id harness.ID) (Definition, bool) {
 }
 
 func (def Definition) ID() harness.ID { return def.Harness.ID }
+
+func (def Definition) CommandKind(name string) protocol.ChatSlashCommandKind {
+	switch {
+	case def.SkillPrefix == "":
+		return ""
+	case strings.HasPrefix(name, def.SkillPrefix):
+		return protocol.ChatSlashCommandKindSkill
+	}
+	return protocol.ChatSlashCommandKindCommand
+}
 
 func (def Definition) ProviderID() string {
 	return cmp.Or(def.Harness.Provider.ID, string(def.ID()))

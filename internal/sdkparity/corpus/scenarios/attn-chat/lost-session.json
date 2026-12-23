@@ -24,6 +24,7 @@
           "append": "You run inside attn, which keeps this chat. Use the attn tools to reach other agents."
         },
         "includePartialMessages": true,
+        "allowDangerouslySkipPermissions": true,
         "resume": "5f0c6a1e-0b7d-4c1e-9a55-7b9e2f1d4c3a",
         "permissionMode": "auto",
         "settings": {

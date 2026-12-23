@@ -103,7 +103,7 @@ func (d *Daemon) shownNotebookFile(c command.Caller, tile placedTile) (string, e
 		}
 		shown.Root = root
 	}
-	return filepath.Join(shown.Root, filepath.FromSlash(shown.Path)), d.requireOnCallersMachine(c, tile, "")
+	return filepath.Join(shown.Root, filepath.FromSlash(shown.Path)), d.requireOnCallersMachine(c, tile, d.machineFor(shown.Host).Outpost())
 }
 
 func notebookFileOf(params string) notebookTile {

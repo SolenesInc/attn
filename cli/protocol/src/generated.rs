@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "66a5b9731389";
+pub const PROTOCOL_VERSION: &str = "df564254bb31";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -3976,6 +3976,35 @@ impl ChatInstallResultMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ChatLinkPathMessage {
+    pub cmd: String,
+    pub entry: String,
+    pub session_id: SessionID,
+    pub target: String,
+}
+
+impl Default for ChatLinkPathMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "chat_link_path".to_string(),
+            entry: Default::default(),
+            session_id: Default::default(),
+            target: Default::default(),
+        }
+    }
+}
+
+impl ChatLinkPathMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ChatLinkPathResult {
+    pub path: String,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ChatModelMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -4571,8 +4600,11 @@ pub struct ChatSlashCommand {
     pub description: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hint: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<ChatSlashCommandKind>,
     pub name: String,
 }
+pub type ChatSlashCommandKind = String;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ChatStartMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -9408,6 +9440,8 @@ pub struct FileOpenMessage {
     pub address: FileAddress,
     pub cmd: String,
     pub request_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shown_by: Option<FileOwner>,
 }
 
 impl Default for FileOpenMessage {
@@ -9416,6 +9450,7 @@ impl Default for FileOpenMessage {
             address: Default::default(),
             cmd: "file_open".to_string(),
             request_id: Default::default(),
+            shown_by: Default::default(),
         }
     }
 }
@@ -9455,6 +9490,13 @@ impl FileOpenResultMessage {
         Self::default()
     }
 }
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct FileOwner {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ask_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session_id: Option<SessionID>,
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FilesEditedMessage {
     pub cmd: String,
@@ -9474,6 +9516,30 @@ impl Default for FilesEditedMessage {
 }
 
 impl FilesEditedMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FilesLinkedMessage {
+    pub cmd: String,
+    #[serde(deserialize_with = "null_as_default")]
+    pub paths: Vec<String>,
+    pub session_id: SessionID,
+}
+
+impl Default for FilesLinkedMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "files_linked".to_string(),
+            paths: Default::default(),
+            session_id: Default::default(),
+        }
+    }
+}
+
+impl FilesLinkedMessage {
     #[must_use]
     pub fn new() -> Self {
         Self::default()
@@ -15559,12 +15625,17 @@ impl OpenSentFilesMessage {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct OpenedFile {
     pub bytes: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub copy_made_at: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub leads_to: Option<String>,
     pub media_type: String,
     pub name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub path_here: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub place: Option<PathAddress>,
+    pub text: bool,
     pub ticket: String,
     pub version: String,
 }
@@ -24299,6 +24370,8 @@ pub struct TileDocumentReadMessage {
     pub host: Option<String>,
     pub path: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
 }
 
@@ -24308,6 +24381,7 @@ impl Default for TileDocumentReadMessage {
             cmd: "tile_document_read".to_string(),
             host: Default::default(),
             path: Default::default(),
+            profile_id: Default::default(),
             request_id: Default::default(),
         }
     }
@@ -24372,6 +24446,8 @@ pub struct TileDocumentWriteMessage {
     pub host: Option<String>,
     pub path: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
 }
 
@@ -24383,6 +24459,7 @@ impl Default for TileDocumentWriteMessage {
             content: Default::default(),
             host: Default::default(),
             path: Default::default(),
+            profile_id: Default::default(),
             request_id: Default::default(),
         }
     }

@@ -538,6 +538,7 @@ pub(crate) fn sync_tile_window_snapshot(state: &mut State, tx: &mut Tx) -> bool 
         state.shared.artifact_feeds_reconnected();
     }
     state.window.follow(&state.facts);
+    asks::follow_drafts(state);
     desktop::follow_window_title(state, tx);
     state.tick_tile_window(tx);
     harness::logo::follow(state, tx);
@@ -800,6 +801,7 @@ fn poll_tile_window(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     let answered = requests::drain(state, tx);
     let mut vis = visibility::SurfaceVisibility::of(state, tx);
     let synced_terminals = sync_terminal_visibility(state, &vis, tx);
+    asks::save_drafts(state, now, tx);
 
     let parked = state
         .window

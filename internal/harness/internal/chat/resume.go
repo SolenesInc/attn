@@ -122,7 +122,7 @@ func (r lastRunRead) resend(id string) []chatlog.Input {
 		case chatlog.User:
 			in.Author, in.Text, in.Pictures, in.Ask, in.Shown = d.Author, d.Text, d.Pictures, d.Ask, d.Shown
 		case chatlog.Attn:
-			in.Author, in.Text, in.From = author(harness.VoiceAttn), d.Text, &d.From
+			in.Author, in.Text, in.From = attnAuthor, d.Text, &d.From
 		}
 		inputs = append(inputs, in)
 	}

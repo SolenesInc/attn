@@ -45,7 +45,7 @@ func memberKey(key string) who.MemberKey {
 }
 
 func holdsWhile(live func(protocol.SessionID) bool) func(Seed) bool {
-	return testStanding{live}.ClaimHolds
+	return func(seed Seed) bool { return testStanding{live}.Claim(seed) != ClaimLapsed }
 }
 
 func TestUnblocks(t *testing.T) {

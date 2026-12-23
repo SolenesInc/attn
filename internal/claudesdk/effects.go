@@ -32,7 +32,8 @@ type Ask struct {
 // Cancel withdraws an open Ask: the CLI no longer waits for its answer.
 type Cancel struct{ ID string }
 
-// Resolve answers the Call whose Ref it names: Value is the CLI's response, Err a refusal or ErrClosed.
+// Resolve answers the Call whose Ref it names: Value is the CLI's response, Err a refusal or, when Unanswered says so,
+// the end that came before an answer.
 type Resolve struct {
 	Ref   string
 	Value json.RawMessage

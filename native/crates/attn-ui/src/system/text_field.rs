@@ -455,6 +455,12 @@ impl TextArea {
         self
     }
 
+    /// Text to select and copy, which no key changes.
+    pub fn read_only(mut self, read_only: bool) -> Self {
+        self.editor.read_only = read_only;
+        self
+    }
+
     /// Brings the caret into view when the field takes focus.
     pub fn reveal_caret_on_focus(mut self, on: bool) -> Self {
         self.editor.input = self.editor.input.reveal_caret_on_focus(on);

@@ -118,7 +118,7 @@ pub const OPENAI_BILLING_MODELS: &[&str] = &["gpt-6.3-astra", "gpt-6.2-sol", "gp
 pub const MARKDOWN_FILE_TYPES: &[&str] = &["attndoc", "markdown", "md"];
 pub const TEXT_FILE_TYPES: &[&str] = &["bash", "c", "cc", "cfg", "cjs", "conf", "cpp", "cs", "css", "csv", "cxx", "env", "fish", "go", "h", "hpp", "htm", "html", "ini", "java", "js", "json", "jsonc", "jsonl", "jsx", "kt", "kts", "less", "log", "lua", "luau", "mjs", "php", "ps1", "py", "rb", "rs", "sass", "scala", "scss", "sh", "sql", "swift", "text", "toml", "ts", "tsv", "tsx", "txt", "xml", "yaml", "yml", "zsh"];
 pub const TEXT_FILE_NAMES: &[&str] = &["brewfile", "dockerfile", "license", "makefile", "readme"];
-pub const SCRIPT_FILE_TYPES: &[&str] = &["bash", "cjs", "fish", "js", "lua", "mjs", "php", "ps1", "py", "rb", "sh", "zsh"];
+pub const SCRIPT_FILE_TYPES: &[&str] = &["bash", "cjs", "fish", "htm", "html", "js", "lua", "mjs", "php", "ps1", "py", "rb", "sh", "xml", "zsh"];
 pub const DOCUMENT_FILE_TYPES: &[&str] = &["pdf", "rst", "text", "txt"];
 pub const IMAGE_FILE_TYPES: &[&str] = &["bmp", "gif", "jpeg", "jpg", "png", "tif", "tiff", "webp"];
 pub const VIDEO_FILE_TYPES: &[&str] = &["m4v", "mov", "mp4", "webm"];
@@ -276,6 +276,7 @@ pub const SETTINGS: &[Setting] = &[
     Setting { key: "new_chat_harness", machine: false, secret: false, default_on: false },
     Setting { key: "new_chat_model", machine: false, secret: false, default_on: false },
     Setting { key: "new_chat_effort", machine: false, secret: false, default_on: false },
+    Setting { key: "your_name", machine: false, secret: false, default_on: false },
     Setting { key: "chat_idle_compaction", machine: false, secret: false, default_on: false },
     Setting { key: "default_terminal_context_window_cap_<harness>", machine: false, secret: false, default_on: false },
     Setting { key: "session_cost.price.<model>", machine: false, secret: false, default_on: false },

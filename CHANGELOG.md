@@ -23,12 +23,23 @@ Format: `[YYYY-MM-DD]` entries with categories: Added, Changed, Fixed, Removed.
   is. A chat message names the file where you put it, and a terminal gets the
   file's path typed, for you to send. A picture pasted into a terminal on another
   machine arrives the same way.
+- **Files an ask or a chat links still open after they are gone.** Attn keeps a
+  copy of each file that an ask or an agent's chat message links. When the
+  file's machine is off or the file was deleted, the link opens the copy and
+  Attn says when the copy was made.
 
 ### Changed
 - **A calmer top row in the browser tile.** The star now stands before the
   address, and the new-tab button is inside the address field, at its right end.
   A tile too narrow for all the buttons hides DevTools, the pin or the star, so
   the address keeps its room.
+
+### Fixed
+- **Switching profiles from a module tile no longer quits Attn.** With the
+  keyboard in a module's tile, Cmd+Shift+U could close Attn when the pointer
+  rested low in the window and the other profile had more in it. And if Attn does
+  crash while Chromium runs its browser tiles, it now ends at once, so opening it
+  starts it again. Before, a dead Attn with no window stayed behind.
 
 ## [2026-12-22]
 

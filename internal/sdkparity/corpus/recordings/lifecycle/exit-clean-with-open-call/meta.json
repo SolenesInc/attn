@@ -1,0 +1,9 @@
+{
+  "scenario": "lifecycle/exit-clean-with-open-call",
+  "scenario_sha256": "227d56e3005be3dd243b89f9e7e11b4ace4729e0e64ad55460b0a18fb53118bf",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
+  "platform": "linux-amd64",
+  "duration_ms": 521,
+  "identical_runs": 10
+}

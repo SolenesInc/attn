@@ -19,11 +19,12 @@ func alive(protocol.SessionID) bool { return true }
 
 type testStanding struct{ live func(protocol.SessionID) bool }
 
-func (s testStanding) ClaimHolds(seed Seed) bool {
-	if id, ok := seed.Tender.Session(); ok {
-		return s.live(id)
+func (s testStanding) Claim(seed Seed) Claim {
+	id, session := seed.Tender.Session()
+	if seed.Tender.IsZero() || session && !s.live(id) {
+		return ClaimLapsed
 	}
-	return !seed.Tender.IsZero()
+	return ClaimHeld
 }
 func (testStanding) Oversees(who.Actor, who.Party) bool { return false }
 func (testStanding) Name(p who.Party) string            { return p.String() }

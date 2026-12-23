@@ -1,5 +1,6 @@
 use attn_protocol::FileAddress;
 use attn_protocol::go_values::{IMAGE_FILE_TYPES, MARKDOWN_FILE_TYPES};
+use attn_term::links::{looks_like_path, split_line_col};
 use percent_encoding::percent_decode_str;
 use rune::{PointerPress, PopupItem, PopupMenu, Tx};
 
@@ -55,7 +56,22 @@ pub(crate) fn resolve_with_root(
         let dir = document.rsplit_once('/').map_or("", |(dir, _)| dir);
         format!("{dir}/{relative}")
     };
-    Some(Target::Local(normalized(&joined)))
+    Some(Target::Local(normalized(without_line(&joined))))
+}
+
+pub(crate) fn line_of(href: &str) -> Option<u32> {
+    match href.trim().split_once('#') {
+        Some((_, fragment)) => {
+            let line = fragment.strip_prefix('L')?;
+            let digits = line.find(|c: char| !c.is_ascii_digit());
+            line[..digits.unwrap_or(line.len())].parse().ok()
+        }
+        None => split_line_col(href.trim()).map(|(_, line, _)| line),
+    }
+}
+
+pub(crate) fn without_line(path: &str) -> &str {
+    split_line_col(path).map_or(path, |(path, ..)| path)
 }
 
 pub(crate) fn is_image(path: &str) -> bool {
@@ -100,6 +116,7 @@ pub(crate) struct Document {
     pub(crate) seed: Option<String>,
     pub(crate) part: Option<usize>,
     pub(crate) ids: crate::terminal::Known,
+    pub(crate) ask: Option<String>,
     pub(crate) placed: Vec<Placed>,
     pub(crate) notebook_root: Option<String>,
     pub(crate) tile: Option<attn_client::TileKey>,
@@ -135,7 +152,7 @@ impl Document {
         }
         if let Some(placed) = self.placed(href) {
             return verdict(
-                Some(&Target::Local(placed.path.clone())),
+                Some(&Target::Local(without_line(&placed.path).to_owned())),
                 placed.away.as_deref(),
             );
         }
@@ -169,7 +186,8 @@ impl Document {
             return Some(files::of_seed(seed.clone(), decoded(&file)));
         }
         if let Some(placed) = self.placed(href) {
-            return Some(files::on_machine(placed.host.clone(), placed.path.clone()));
+            let path = without_line(&placed.path).to_owned();
+            return Some(files::on_machine(placed.host.clone(), path));
         }
         match resolve_with_root(&self.path, self.notebook_root.as_deref(), href)? {
             Target::Local(path) => Some(files::on_machine(self.host.clone(), path)),
@@ -290,6 +308,8 @@ fn follow_as(state: &mut State, document: &Document, href: &str, browser: Browse
     }
     if let Some(address) = document.file(href) {
         let link = files::Link {
+            line: line_of(href),
+            ask: document.ask.clone(),
             session: document.session.clone(),
             beside: document.tile.clone(),
             ..files::Link::to(address)
@@ -408,6 +428,9 @@ pub(crate) fn open_path(
 }
 
 pub(crate) fn scheme(href: &str) -> Option<&str> {
+    if split_line_col(href).is_some_and(|(path, ..)| looks_like_path(path)) {
+        return None;
+    }
     let (scheme, _) = href.split_once(':')?;
     let mut chars = scheme.chars();
     let first = chars.next()?;
@@ -437,8 +460,9 @@ fn file_url_path(rest: &str) -> Option<String> {
         None => rest,
     };
     let path = decoded(path_part(path));
+    let path = without_line(&path);
     Some(normalized(&if path.starts_with('/') {
-        path
+        path.to_owned()
     } else {
         format!("/{path}")
     }))
@@ -475,4 +499,38 @@ fn extension(path: &str) -> Option<String> {
     let name = path.trim_end_matches('/').rsplit('/').next()?;
     let (_, extension) = name.rsplit_once('.')?;
     Some(extension.to_ascii_lowercase())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_link_to_a_file_keeps_its_path_and_gives_the_line_it_names() {
+        for (href, path, line) in [
+            ("main.go", "/shop/src/main.go", None),
+            ("main.go:12", "/shop/src/main.go", Some(12)),
+            ("main.go:12:3", "/shop/src/main.go", Some(12)),
+            ("main.go#L12", "/shop/src/main.go", Some(12)),
+            ("../main.go#L12-L20", "/shop/main.go", Some(12)),
+            ("/etc/Makefile:7", "/etc/Makefile", Some(7)),
+            ("file:///etc/a%20b.conf:7", "/etc/a b.conf", Some(7)),
+            ("plan.md#Later", "/shop/src/plan.md", None),
+            ("plan.md#1-first", "/shop/src/plan.md", None),
+        ] {
+            let to = Some(Target::Local(path.to_owned()));
+            assert_eq!(resolve("/shop/src/notes.md", href), to, "{href}");
+            assert_eq!(line_of(href), line, "{href}");
+        }
+        for (href, to) in [
+            (
+                "http://localhost:3000",
+                Some(Target::External("http://localhost:3000".into())),
+            ),
+            ("localhost:3000", None),
+            ("tel:5551234", None),
+        ] {
+            assert_eq!(resolve("/shop/src/notes.md", href), to, "{href}");
+        }
+    }
 }

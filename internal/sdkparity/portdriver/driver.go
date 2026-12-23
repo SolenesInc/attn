@@ -273,9 +273,10 @@ type run struct {
 	parked     bool
 	wake       func() bool
 	pending    []waiter
-	// claimRecorded closes once a prewarm run wrote how its claim settled, which the reference driver does before the
-	// query's error; the kernel replay checks that the port settles them in that order.
-	claimRecorded chan struct{}
+	// unrecorded counts the calls and claims whose outcome is not written yet. The port settles each before it ends the
+	// query, as the kernel replay checks, and the reader writes the query's error once none is left, as the reference
+	// driver's one thread does.
+	unrecorded int
 }
 
 func (r *run) stream(yield func(claudesdk.UserMessage, error) bool) {
@@ -340,9 +341,7 @@ func (r *run) read() {
 			break
 		}
 		if err != nil {
-			if r.claimRecorded != nil {
-				<-r.claimRecorded
-			}
+			r.awaitRecorded()
 			r.d.record(&r.d.out.Errors, ErrorLine("query", err))
 			r.event("error")
 			return
@@ -502,6 +501,30 @@ func (r *run) unpark() {
 func (r *run) notify() {
 	close(r.changed)
 	r.changed = make(chan struct{})
+}
+
+func (r *run) expectOutcome() {
+	r.mu.Lock()
+	r.unrecorded++
+	r.mu.Unlock()
+}
+
+func (r *run) outcomeRecorded() {
+	r.mu.Lock()
+	r.unrecorded--
+	r.notify()
+	r.mu.Unlock()
+}
+
+func (r *run) awaitRecorded() {
+	r.mu.Lock()
+	for r.unrecorded > 0 {
+		changed := r.changed
+		r.mu.Unlock()
+		<-changed
+		r.mu.Lock()
+	}
+	r.mu.Unlock()
 }
 
 func (r *run) isReturned() bool {
@@ -705,6 +728,11 @@ func (r *run) waitFor(label string, w waiter) error {
 	case <-w.release:
 		return nil
 	case <-r.quit:
+	}
+	select {
+	case <-w.release:
+		return nil
+	default:
 		return errors.New("the query ended before a resolve step released " + label)
 	}
 }

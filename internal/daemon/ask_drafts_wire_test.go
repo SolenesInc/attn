@@ -2,6 +2,7 @@ package daemon_test
 
 import (
 	"database/sql"
+	"encoding/base64"
 	"path/filepath"
 	"reflect"
 	"testing"
@@ -53,9 +54,14 @@ func TestAHalfWrittenAnswerOutlivesARestartAndAnAmendmentAndGoesWithTheAnswer(t 
 		Note:        protocol.Ptr("Half of what I mean"),
 		Attachments: []string{ready, half},
 	}
+	otherApp := w.App()
 	if saved := saveDraft(app, asked.ID, draft); !saved.Success {
 		t.Fatalf("saving the draft = %+v", saved)
 	}
+	testworld.Await(otherApp, protocol.EventAsksUpdated, func(m protocol.AsksUpdatedMessage) bool {
+		a := shownAsk(m.Asks, asked.ID)
+		return a != nil && reflect.DeepEqual(a.Draft, &draft)
+	})
 	older := draft
 	older.Generation, older.Note = 1, protocol.Ptr("an edit that arrived late")
 	if refused := saveDraft(app, asked.ID, older); refused.Success || !protocol.Deref(refused.Stale) || refused.Generation != 2 {
@@ -105,6 +111,42 @@ func TestAHalfWrittenAnswerOutlivesARestartAndAnAmendmentAndGoesWithTheAnswer(t 
 	if refused := saveDraft(app, asked.ID, later); refused.Success {
 		t.Fatalf("a draft saved for an answered ask = %+v, want it refused", refused)
 	}
+}
+
+func TestAnUploadThatEndsTellsEveryAppTheFileArrived(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude)
+	app, cli := w.App(), w.Client()
+	setSetting(t, app, "asks_enabled", "true")
+	asker := w.Spawn(app, fakeagent.Claude, w.Path("shop"))
+	w.Launched(asker)
+	seed := plantSeedAs(t, cli, asker, "Ship the banner")
+	moveDelegationSeed(t, cli, asker, seed, "tend", "")
+	asked, err := cli.AskOpen(protocol.SessionID(asker), seed, cacheAsk, "", w.Path("shop"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner := protocol.AttachmentOwner{Kind: protocol.AttachmentOwnerKindAsk, ID: asked.ID}
+	shot := answerFile(t, w.TrustedApp(), owner, "screenshot.png", []byte("half of "), false)
+	otherApp := w.App()
+	draft := protocol.AskDraft{Generation: 1, Attachments: []string{shot}}
+	if saved := saveDraft(app, asked.ID, draft); !saved.Success {
+		t.Fatalf("saving the draft = %+v", saved)
+	}
+	fileIs := func(ready bool) func(protocol.AsksUpdatedMessage) bool {
+		return func(m protocol.AsksUpdatedMessage) bool {
+			a := shownAsk(m.Asks, asked.ID)
+			return a != nil && len(a.DraftFiles) == 1 && a.DraftFiles[0].Ready == ready
+		}
+	}
+	testworld.Await(otherApp, protocol.EventAsksUpdated, fileIs(false))
+
+	if _, err := w.TrustedApp().Attachment(protocol.AttachmentPutMessage{
+		Cmd: protocol.CmdAttachmentPut, Owner: owner, AttachmentID: shot, Name: "screenshot.png",
+		Offset: len("half of "), DataBase64: base64.StdEncoding.EncodeToString([]byte("a picture")), Final: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	testworld.Await(otherApp, protocol.EventAsksUpdated, fileIs(true))
 }
 
 func TestADraftThisBuildCannotReadLeavesItsAskReadableAndWritable(t *testing.T) {

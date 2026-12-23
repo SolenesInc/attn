@@ -25,6 +25,7 @@ func (d *Daemon) registerMonitorParts(parts map[string]machinePart) {
 	runs(parts, true, d.readClaudeModReach)
 	runs(parts, false, d.receiveClaudeModReachReport)
 	runs(parts, false, d.receiveModelCallReport)
+	runs(parts, false, d.takeLinkedFiles)
 	runs(parts, false, d.receiveNoticeRunReport)
 	runs(parts, false, d.beginCompactingClose)
 	runs(parts, true, d.checkCompactingClose)
@@ -36,6 +37,7 @@ func (d *Daemon) registerMonitorParts(parts map[string]machinePart) {
 	runs(parts, true, d.readMonitorStateTrace)
 	runs(parts, true, d.readMonitorTranscriptPage)
 	runs(parts, true, d.readMonitorLastAssistant)
+	runs(parts, true, d.readChatLinkPath)
 }
 
 func (d *Daemon) runMonitorCommand(_ context.Context, msg protocol.MonitorCommandMessage) (protocol.MonitorCommandResult, error) {

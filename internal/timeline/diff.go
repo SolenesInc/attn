@@ -85,6 +85,7 @@ func equalCommands(a, b []protocol.ChatSlashCommand) bool {
 	}
 	for i := range a {
 		if a[i].Name != b[i].Name ||
+			protocol.Deref(a[i].Kind) != protocol.Deref(b[i].Kind) ||
 			protocol.Deref(a[i].Description) != protocol.Deref(b[i].Description) ||
 			protocol.Deref(a[i].Hint) != protocol.Deref(b[i].Hint) {
 			return false

@@ -51,7 +51,7 @@ var frames = []string{
 
 // script draws a sequence of events a CLI and a caller could produce, answering requests the core wrote.
 func script(t *rapid.T, written func() []string) claudesdk.Event {
-	switch rapid.IntRange(0, 9).Draw(t, "kind") {
+	switch rapid.IntRange(0, 10).Draw(t, "kind") {
 	case 0, 1, 2:
 		return claudesdk.Line{Text: []byte(rapid.SampledFrom(frames).Draw(t, "frame"))}
 	case 3:
@@ -71,10 +71,14 @@ func script(t *rapid.T, written func() []string) claudesdk.Event {
 		return rapid.SampledFrom([]claudesdk.Event{claudesdk.Close{}, claudesdk.Abort{}}).Draw(t, "end")
 	case 8:
 		return claudesdk.Exited{Code: claudesdk.Value(rapid.IntRange(0, 3).Draw(t, "code"))}
+	case 9:
+		return claudesdk.Tick{At: startupBudget}
 	default:
 		return claudesdk.Answer{ID: rapid.SampledFrom([]string{"cli-1", "cli-2"}).Draw(t, "ask")}
 	}
 }
+
+const startupBudget = 1
 
 func begun(t *rapid.T, log *effectLog) claudesdk.State {
 	l, err := claudesdk.Prepare(claudesdk.Options{}, nil)
@@ -82,8 +86,10 @@ func begun(t *rapid.T, log *effectLog) claudesdk.State {
 		t.Fatal(err)
 	}
 	return claudesdk.Begin(l, claudesdk.Beginning{
-		Seed:         rapid.Uint64().Draw(t, "seed"),
-		StringPrompt: rapid.Bool().Draw(t, "string prompt"),
+		Seed:              rapid.Uint64().Draw(t, "seed"),
+		StringPrompt:      rapid.Bool().Draw(t, "string prompt"),
+		Startup:           rapid.Bool().Draw(t, "startup"),
+		InitializeTimeout: claudesdk.Value(int64(startupBudget)),
 	}, log)
 }
 
@@ -118,8 +124,8 @@ func TestTheZeroStateRefusesEveryEvent(t *testing.T) {
 }
 
 // TestTheCoreKeepsItsInvariants: over any sequence of events, initialize is the first line written, request ids
-// never repeat, runs open and end in turn, nothing follows the end, and a state decoded from its encoding steps as the
-// state itself.
+// never repeat, runs open and end in turn, each call resolves once by the end, nothing follows the end, and a state
+// decoded from its encoding steps as the state itself.
 func TestTheCoreKeepsItsInvariants(t *testing.T) {
 	rapid.Check(t, func(t *rapid.T) {
 		log := &effectLog{}
@@ -130,7 +136,11 @@ func TestTheCoreKeepsItsInvariants(t *testing.T) {
 		cut := rapid.IntRange(0, len(events)).Draw(t, "cut")
 		var decodedLog *effectLog
 		var decoded claudesdk.State
+		calls, ended := 1, false
 		for i, ev := range events {
+			if _, ok := ev.(claudesdk.Call); ok && !ended {
+				calls++
+			}
 			if i == cut {
 				var err error
 				if decoded, err = claudesdk.DecodeState(s.Encode()); err != nil {
@@ -139,6 +149,7 @@ func TestTheCoreKeepsItsInvariants(t *testing.T) {
 				decodedLog = &effectLog{}
 			}
 			s = claudesdk.Step(s, ev, log)
+			ended = slices.ContainsFunc(log.lines, func(l string) bool { return strings.HasPrefix(l, "ended") })
 			if decodedLog != nil {
 				decoded = claudesdk.Step(decoded, ev, decodedLog)
 				if got, want := decodedLog.lines, log.lines[len(log.lines)-len(decodedLog.lines):]; !slices.Equal(got, want) {
@@ -154,9 +165,11 @@ func TestTheCoreKeepsItsInvariants(t *testing.T) {
 		if len(slices.Compact(slices.Clone(ids))) != len(ids) {
 			t.Fatalf("request ids repeat: %q", ids)
 		}
-		open := false
+		open, resolved := false, 0
 		for i, l := range log.lines {
 			switch {
+			case strings.HasPrefix(l, "resolve"):
+				resolved++
 			case strings.HasPrefix(l, "run-opened"):
 				if open {
 					t.Fatalf("effect %d opens a run inside an open run", i)
@@ -172,6 +185,9 @@ func TestTheCoreKeepsItsInvariants(t *testing.T) {
 					t.Fatalf("the core went on after it ended: %q", rest)
 				}
 			}
+		}
+		if resolved > calls || ended && resolved != calls {
+			t.Fatalf("%d calls resolved %d times, ended %v", calls, resolved, ended)
 		}
 	})
 }

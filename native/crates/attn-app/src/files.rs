@@ -5,7 +5,8 @@ use std::sync::{Arc, Mutex};
 
 use attn_protocol::go_values::BROUGHT_FILES_FOLDER;
 use attn_protocol::{
-    AttachmentAddress, FileAddress, FileOpenMessage, FileOpenResultMessage, OpenedFile, PathAddress,
+    AttachmentAddress, FileAddress, FileOpenMessage, FileOpenResultMessage, FileOwner, OpenedFile,
+    PathAddress,
 };
 use rune::{Tx, Waker};
 
@@ -100,6 +101,21 @@ pub(crate) fn on_machine(host: Option<String>, path: String) -> FileAddress {
     }
 }
 
+pub(crate) fn shown_by_chat(session: &str) -> FileOwner {
+    FileOwner {
+        session_id: Some(session.to_owned()),
+        ..FileOwner::default()
+    }
+}
+
+pub(crate) fn copy_made(state: &State, at: &str) -> String {
+    let when = crate::calendar::ms_of_rfc3339(at).map_or_else(
+        || at.to_owned(),
+        |ms| crate::calendar::clock_or_day(ms, state.wall_ms()),
+    );
+    format!("copy made {when}")
+}
+
 pub(crate) fn attachment(id: String) -> FileAddress {
     FileAddress {
         attachment: Some(AttachmentAddress { id }),
@@ -130,21 +146,28 @@ pub(crate) fn opened(answer: Answer, daemon: Option<&str>) -> Result<(String, Op
 pub(crate) fn read_picture(
     state: &mut State,
     address: FileAddress,
-    then: impl FnOnce(&mut State, Contents) + 'static,
+    shown_by: Option<FileOwner>,
+    then: impl FnOnce(&mut State, Contents, Option<String>) + 'static,
     tx: &mut Tx,
 ) {
     state.ask(
         |request_id| FileOpenMessage {
             address,
+            shown_by,
             request_id,
             ..FileOpenMessage::new()
         },
         move |state, answer, _| match opened(answer, state.daemon.daemon()) {
             Ok((_, file)) if !file.media_type.starts_with("image/") => {
-                then(state, Err(format!("{} is not a picture", file.name)));
+                then(state, Err(format!("{} is not a picture", file.name)), None);
             }
-            Ok(file) => state.pictures.files.download(file, then),
-            Err(why) => then(state, Err(why)),
+            Ok((daemon, file)) => {
+                let made = file.copy_made_at.clone();
+                (state.pictures.files).download((daemon, file), move |state: &mut State, read| {
+                    then(state, read, made)
+                });
+            }
+            Err(why) => then(state, Err(why), None),
         },
         tx,
     );

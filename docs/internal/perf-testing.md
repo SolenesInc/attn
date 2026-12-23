@@ -69,13 +69,14 @@ eval "$(attn instance-env <name>)"
 ATTN_PPROF=6060 attn daemon ensure
 ```
 
-- `copy-production.sh` copies `~/.attn/attn.db` read-only and neutralizes
-  external links so copied sessions stay offline without monitors (idle numbers
-  on a copy therefore exclude monitors).
+- `copy-production.sh` copies `~/.attn/home.db` read-only and neutralizes
+  external links: copied sessions stay offline without monitors (idle numbers
+  on a copy therefore exclude monitors), and phone access is off with no phone
+  paired.
 - `ATTN_PPROF=<port>` serves `/debug/vars` and `/debug/pprof/{heap,allocs,profile}`
   on loopback. Per-session memory lives in the PTY host, not the daemon heap.
 - Before repeating a daemon run on a copy, back up and restore the copied DB
-  with `sqlite3 <dataDir>/attn.db ".backup <file>"`.
+  with `sqlite3 <dataDir>/home.db ".backup <file>"`.
 
 ## App frames and version memory
 

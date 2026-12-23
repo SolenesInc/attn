@@ -70,6 +70,7 @@ var placements = sync.OnceValue(func() map[string][]Placement {
 		"chat_approve":                   {Placement{LocatorSession, "session_id"}},
 		"chat_continue":                  {Placement{LocatorSession, "session_id"}},
 		"chat_install":                   {Placement{LocatorMachine, "host"}},
+		"chat_link_path":                 {Placement{LocatorSession, "session_id"}},
 		"chat_model":                     {Placement{LocatorSession, "session_id"}},
 		"chat_permission_mode":           {Placement{LocatorSession, "session_id"}},
 		"chat_place":                     {Placement{LocatorSession, "session_id"}},
@@ -123,6 +124,7 @@ var placements = sync.OnceValue(func() map[string][]Placement {
 		"drop_outpost_copy":              {Placement{LocatorHere, ""}},
 		"fetch_pr_details":               {Placement{LocatorHome, ""}},
 		"files_edited":                   {Placement{LocatorHere, ""}},
+		"files_linked":                   {Placement{LocatorHome, ""}},
 		"find_missing_files":             {Placement{LocatorMachine, "host"}, Placement{LocatorHere, ""}},
 		"forward_analytics":              {Placement{LocatorHome, ""}},
 		"get_kitty_image":                {Placement{LocatorTerminal, "id"}},
@@ -777,6 +779,18 @@ func (m ChatInstallMessage) Placement() Placement {
 
 func (m ChatInstallMessage) Locate() string {
 	return string(m.Host)
+}
+
+func (ChatLinkPathMessage) CommandName() string {
+	return "chat_link_path"
+}
+
+func (m ChatLinkPathMessage) Placement() Placement {
+	return Placement{LocatorSession, "session_id"}
+}
+
+func (m ChatLinkPathMessage) Locate() string {
+	return string(m.SessionID)
 }
 
 func (ChatModelMessage) CommandName() string {
@@ -1436,6 +1450,18 @@ func (m FilesEditedMessage) Placement() Placement {
 }
 
 func (m FilesEditedMessage) Locate() string {
+	return ""
+}
+
+func (FilesLinkedMessage) CommandName() string {
+	return "files_linked"
+}
+
+func (m FilesLinkedMessage) Placement() Placement {
+	return Placement{LocatorHome, ""}
+}
+
+func (m FilesLinkedMessage) Locate() string {
 	return ""
 }
 

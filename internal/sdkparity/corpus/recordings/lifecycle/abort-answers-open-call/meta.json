@@ -1,0 +1,9 @@
+{
+  "scenario": "lifecycle/abort-answers-open-call",
+  "scenario_sha256": "eb9149e6319376d2f3817e96bc0159bbc25b908a1946d0ed4459990812e1e3e7",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
+  "platform": "linux-amd64",
+  "duration_ms": 1332,
+  "identical_runs": 10
+}

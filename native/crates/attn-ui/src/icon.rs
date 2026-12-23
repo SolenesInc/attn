@@ -320,6 +320,97 @@ outline!(
     r#"<path d="M8 12.6V3.4"/><path d="M4.2 7.2 8 3.4l3.8 3.8"/>"#
 );
 outline!(
+    ARROW_DOWN,
+    16.0,
+    "1.8",
+    r#"<path d="M8 3.4v9.2"/><path d="M4.2 8.8 8 12.6l3.8-3.8"/>"#
+);
+outline!(
+    TEXT,
+    16.0,
+    "1.4",
+    r#"<path d="M3.4 4.9V3.3h9.2v1.6M8 3.3v9.4M6.2 12.7h3.6"/>"#
+);
+outline!(
+    HEADING_1,
+    16.0,
+    "1.4",
+    r#"<path d="M1.8 3.8v8.4M7.4 3.8v8.4M1.8 8h5.6"/><path d="m10.6 8.6 2-1.3v4.9"/>"#
+);
+outline!(
+    HEADING_2,
+    16.0,
+    "1.4",
+    r#"<path d="M1.8 3.8v8.4M7.4 3.8v8.4M1.8 8h5.6"/><path d="M10.4 8.7c.2-.9.9-1.4 1.8-1.4 1 0 1.8.6 1.8 1.5 0 1.3-2.5 1.9-3.6 3.4H14"/>"#
+);
+outline!(
+    HEADING_3,
+    16.0,
+    "1.4",
+    r#"<path d="M1.8 3.8v8.4M7.4 3.8v8.4M1.8 8h5.6"/><path d="M10.6 7.3h3.1l-1.8 1.9c1.2 0 2.1.6 2.1 1.5s-.8 1.5-1.8 1.5c-.8 0-1.5-.3-1.8-.9"/>"#
+);
+outline!(
+    CHECKLIST,
+    16.0,
+    "1.4",
+    r#"<rect x="2.5" y="2.5" width="11" height="11" rx="2"/><path d="m5.4 8.2 1.8 1.8 3.4-3.8"/>"#
+);
+outline!(
+    BULLETED_LIST,
+    16.0,
+    "1.4",
+    r#"<circle cx="3" cy="4.6" r="1" fill="currentColor" stroke="none"/><circle cx="3" cy="11.4" r="1" fill="currentColor" stroke="none"/><path d="M6.6 4.6h7M6.6 11.4h7"/>"#
+);
+outline!(
+    NUMBERED_LIST,
+    16.0,
+    "1.3",
+    r#"<path d="m2.2 3.2 1.2-.7v3.7"/><path d="M2 10.4c.1-.6.6-1 1.2-1s1.2.4 1.2 1c0 .9-1.7 1.4-2.4 2.6h2.4"/><path d="M7 4.6h6.6M7 11.4h6.6"/>"#
+);
+outline!(
+    QUOTE,
+    16.0,
+    "1.4",
+    r#"<path d="M2.8 3.2v9.6M6 4.6h7.4M6 8h7.4M6 11.4h4.6"/>"#
+);
+outline!(
+    TOGGLE,
+    16.0,
+    "1.4",
+    r#"<path d="M2.4 3 5 4.7 2.4 6.4Z" fill="currentColor"/><path d="M8 4.7h5.6M8 11.4h5.6"/>"#
+);
+outline!(
+    TABLE,
+    16.0,
+    "1.4",
+    r#"<rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="M2 6.4h12M2 9.7h12M7 6.4V13"/>"#
+);
+outline!(
+    COLUMNS,
+    16.0,
+    "1.4",
+    r#"<rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="M8 3v10"/>"#
+);
+outline!(
+    CODE,
+    16.0,
+    "1.4",
+    r#"<path d="M5.4 4.4 1.8 8l3.6 3.6M10.6 4.4 14.2 8l-3.6 3.6"/>"#
+);
+outline!(
+    DIAGRAM,
+    16.0,
+    "1.4",
+    r#"<rect x="2" y="2.5" width="5.4" height="4" rx="1"/><rect x="8.6" y="9.5" width="5.4" height="4" rx="1"/><path d="M4.7 6.5v5h3.9"/>"#
+);
+outline!(
+    IMAGE,
+    16.0,
+    "1.4",
+    r#"<rect x="2" y="3" width="12" height="10" rx="1.5"/><circle cx="5.4" cy="6.2" r="1"/><path d="m2.4 11.6 3.2-2.8 2.2 1.8 2.8-3 3.2 3.2"/>"#
+);
+outline!(DIVIDER, 16.0, "1.4", r#"<path d="M2 8h12"/>"#);
+outline!(
     PLAY,
     16.0,
     "1.5",
@@ -348,6 +439,12 @@ outline!(
     16.0,
     "1.4",
     r#"<path d="M6 2.2v3.3M10 2.2v3.3M4.4 5.5h7.2v2.3a3.6 3.6 0 0 1-7.2 0Z"/><path d="M8 11.4V14"/>"#
+);
+outline!(
+    SKILL,
+    16.0,
+    "1.4",
+    r#"<path d="M7.2 2.6 8.6 6.8 12.8 8.2 8.6 9.6 7.2 13.8 5.8 9.6 1.6 8.2 5.8 6.8Z"/><path d="M12.8 2v3M11.3 3.5h3"/>"#
 );
 outline!(
     SLASH,
@@ -670,6 +767,7 @@ pub fn named(name: &str) -> Option<&'static Icon> {
         "steer" => &STEER,
         "brain" => &BRAIN,
         "plug" => &PLUG,
+        "skill" => &SKILL,
         "slash" => &SLASH,
         "copy" => &COPY,
         "download" => &DOWNLOAD,

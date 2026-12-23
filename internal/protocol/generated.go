@@ -3633,6 +3633,25 @@ type ChatInstallResultMessage struct {
 	Success bool `json:"success"`
 }
 
+type ChatLinkPathMessage struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Entry corresponds to the JSON schema field "entry".
+	Entry string `json:"entry"`
+
+	// SessionID corresponds to the JSON schema field "session_id".
+	SessionID SessionID `json:"session_id"`
+
+	// Target corresponds to the JSON schema field "target".
+	Target string `json:"target"`
+}
+
+type ChatLinkPathResult struct {
+	// Path corresponds to the JSON schema field "path".
+	Path string `json:"path"`
+}
+
 type ChatModelMessage struct {
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
@@ -4138,9 +4157,17 @@ type ChatSlashCommand struct {
 	// Hint corresponds to the JSON schema field "hint".
 	Hint *string `json:"hint,omitempty,omitzero"`
 
+	// Kind corresponds to the JSON schema field "kind".
+	Kind *ChatSlashCommandKind `json:"kind,omitempty,omitzero"`
+
 	// Name corresponds to the JSON schema field "name".
 	Name string `json:"name"`
 }
+
+type ChatSlashCommandKind string
+
+const ChatSlashCommandKindCommand ChatSlashCommandKind = "command"
+const ChatSlashCommandKindSkill ChatSlashCommandKind = "skill"
 
 type ChatStartMessage struct {
 	// Agent corresponds to the JSON schema field "agent".
@@ -8157,6 +8184,9 @@ type FileOpenMessage struct {
 
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID string `json:"request_id"`
+
+	// ShownBy corresponds to the JSON schema field "shown_by".
+	ShownBy *FileOwner `json:"shown_by,omitempty,omitzero"`
 }
 
 type FileOpenResultMessage struct {
@@ -8176,6 +8206,14 @@ type FileOpenResultMessage struct {
 	Success bool `json:"success"`
 }
 
+type FileOwner struct {
+	// AskID corresponds to the JSON schema field "ask_id".
+	AskID *string `json:"ask_id,omitempty,omitzero"`
+
+	// SessionID corresponds to the JSON schema field "session_id".
+	SessionID *SessionID `json:"session_id,omitempty,omitzero"`
+}
+
 type FilesEditedMessage struct {
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
@@ -8185,6 +8223,17 @@ type FilesEditedMessage struct {
 
 	// Paths corresponds to the JSON schema field "paths".
 	Paths []string `json:"paths"`
+}
+
+type FilesLinkedMessage struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Paths corresponds to the JSON schema field "paths".
+	Paths []string `json:"paths"`
+
+	// SessionID corresponds to the JSON schema field "session_id".
+	SessionID SessionID `json:"session_id"`
 }
 
 type FindMissingFilesMessage struct {
@@ -13384,6 +13433,12 @@ type OpenedFile struct {
 	// Bytes corresponds to the JSON schema field "bytes".
 	Bytes int `json:"bytes"`
 
+	// CopyMadeAt corresponds to the JSON schema field "copy_made_at".
+	CopyMadeAt *string `json:"copy_made_at,omitempty,omitzero"`
+
+	// LeadsTo corresponds to the JSON schema field "leads_to".
+	LeadsTo *string `json:"leads_to,omitempty,omitzero"`
+
 	// MediaType corresponds to the JSON schema field "media_type".
 	MediaType string `json:"media_type"`
 
@@ -13395,6 +13450,9 @@ type OpenedFile struct {
 
 	// Place corresponds to the JSON schema field "place".
 	Place *PathAddress `json:"place,omitempty,omitzero"`
+
+	// Text corresponds to the JSON schema field "text".
+	Text bool `json:"text"`
 
 	// Ticket corresponds to the JSON schema field "ticket".
 	Ticket string `json:"ticket"`
@@ -21509,6 +21567,9 @@ type TileDocumentReadMessage struct {
 	// Path corresponds to the JSON schema field "path".
 	Path string `json:"path"`
 
+	// ProfileID corresponds to the JSON schema field "profile_id".
+	ProfileID *string `json:"profile_id,omitempty,omitzero"`
+
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID *string `json:"request_id,omitempty,omitzero"`
 }
@@ -21561,6 +21622,9 @@ type TileDocumentWriteMessage struct {
 
 	// Path corresponds to the JSON schema field "path".
 	Path string `json:"path"`
+
+	// ProfileID corresponds to the JSON schema field "profile_id".
+	ProfileID *string `json:"profile_id,omitempty,omitzero"`
 
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID *string `json:"request_id,omitempty,omitzero"`

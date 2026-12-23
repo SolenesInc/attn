@@ -77,6 +77,7 @@ type bgTestEvents struct{ harness.Events }
 
 func (bgTestEvents) Turn(harness.Reporter, time.Time, harness.TurnEvent) {}
 func (bgTestEvents) Prompt(harness.Reporter, time.Time, harness.Prompt)  {}
+func (bgTestEvents) Said(harness.SessionID, string)                      {}
 func (bgTestEvents) Replied(harness.SessionID)                           {}
 func (bgTestEvents) Usage(harness.SessionID, string, bool, []sessioncost.Observation) {
 }

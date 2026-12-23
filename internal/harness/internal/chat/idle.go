@@ -262,7 +262,7 @@ func (c *Chat) onCompactTimer(gen uint64) {
 	}
 	taken := chatlog.Take{Input: chatlog.Input{
 		ID:      "idle/" + strconv.FormatInt(read.endSeq, 10),
-		Author:  author(harness.VoiceAttn),
+		Author:  attnAuthor,
 		Turn:    harness.Queue,
 		Compact: chatlog.CompactIdle,
 	}}

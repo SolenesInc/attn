@@ -431,9 +431,9 @@ func TestACPChatProjectsSlashCommandsAndClearsThemOnHarnessSwitch(t *testing.T) 
 	screen := watchChat(t, app, session, "screen-cmds", nil)
 	got := screen.awaitState(func(st protocol.ChatState) bool { return len(st.Commands) > 0 })
 	if !slices.ContainsFunc(got.Commands, func(c protocol.ChatSlashCommand) bool {
-		return c.Name == "compact" && protocol.Deref(c.Hint) != ""
+		return c.Name == "compact" && protocol.Deref(c.Kind) == protocol.ChatSlashCommandKindCommand && protocol.Deref(c.Hint) != ""
 	}) {
-		t.Fatalf("Pi ACP commands = %+v, want compact with hint", got.Commands)
+		t.Fatalf("Pi ACP commands = %+v, want compact as Pi's own command, with hint", got.Commands)
 	}
 	idleRows(t, app, session, 0)
 

@@ -332,8 +332,8 @@ pub(crate) fn button(notebook: &super::Notebook, id: &SurfaceId, t: &Tokens) -> 
 
 pub(crate) fn button_for_tile(notebook: &super::Notebook, tile: &str, t: &Tokens) -> Option<El> {
     let id = SurfaceId::Tile(tile.to_owned());
-    let surface = notebook.surface(&id)?;
-    matches!(surface.open()?.draft, Draft::Note(_)).then(|| button(notebook, &id, t))
+    let open = notebook.surface(&id)?.open()?;
+    (matches!(open.draft, Draft::Note(_)) && !open.is_copy()).then(|| button(notebook, &id, t))
 }
 
 fn toggle_menu(state: &mut State, id: &SurfaceId, was_open: bool, tx: &mut Tx) {
