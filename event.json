@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: Linux apt layer evicted from the Actions cache",
+  "at": "2026-12-23T19:31:00.837Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/51412557539"
+}
