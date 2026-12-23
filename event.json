@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: macOS wire tests expect symlink-resolved paths",
+  "at": "2026-12-23T18:01:27.552Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/51389043564",
+  "repairs": "286ec8a34"
+}
