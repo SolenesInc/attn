@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: attnx compaction test race",
+  "at": "2026-12-23T06:55:07.428Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/51227560909"
+}
