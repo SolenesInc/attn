@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Linux clippy dead code in browser permissions",
+  "at": "2026-12-23T10:56:29.997Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/51310514456",
+  "severity": "p1",
+  "source": "ci",
+  "culprit": "5e0306e68ddfc5513ad503ef0112a1eb72a67f19"
+}
