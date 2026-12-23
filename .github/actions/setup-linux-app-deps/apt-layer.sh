@@ -51,8 +51,8 @@ install_from_layer() {
   )
   if ! sudo apt-get update "${only_the_layer[@]}" ||
     ! sudo apt-get install -y --allow-downgrades "${only_the_layer[@]}" "${packages[@]}"; then
-    printf '\n::error::the apt layer at %s could not install its packages (cache key %s). A corrupt layer stays broken until its cache entry is deleted: gh cache delete %s\n' \
-      "$layer" "${APT_LAYER_KEY:-unknown}" "${APT_LAYER_KEY:-unknown}"
+    printf '\n::error::the apt layer at %s could not install its packages (artifact %s). A corrupt layer stays broken until every artifact with that name is deleted\n' \
+      "$layer" "${APT_LAYER_NAME:-unknown}"
     exit 1
   fi
 }

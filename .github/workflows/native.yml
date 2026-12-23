@@ -31,7 +31,7 @@ jobs:
         if: runner.os == 'Linux'
         uses: ./.github/actions/setup-linux-app-deps
         with:
-          build-on-miss: 'true'
+          on-miss: build
 
       - name: Set up Go
         uses: ./.github/actions/setup-toolchains

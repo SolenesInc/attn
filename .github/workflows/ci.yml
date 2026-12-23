@@ -567,6 +567,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.native != 'carried'
     permissions:
+      actions: read
       contents: read
     uses: ./.github/workflows/native.yml
     with:
