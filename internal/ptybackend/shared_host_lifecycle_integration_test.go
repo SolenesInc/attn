@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -586,5 +587,82 @@ func TestSharedHost_ATerminalSpawnedWhileItsIDIsBeingRemovedStarts(t *testing.T)
 	}
 	if !info.Running {
 		t.Fatalf("second terminal info = %+v, want it running", info)
+	}
+}
+
+func TestSharedHost_ALateEventOfAReplacedTerminalIsNotTheReplacements(t *testing.T) {
+	t.Parallel()
+	binary, root := sharedHostTestRoot(t, "attn-host-late-")
+	stopHostsAtCleanup(t, root)
+	backend, err := NewSharedHost(WorkerBackendConfig{DataRoot: root, DaemonInstanceID: "d-late", BinaryPath: binary})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = backend.Shutdown(context.Background()) })
+	ctx := context.Background()
+	readerHeld, releaseReader := make(chan struct{}), make(chan struct{})
+	readerIsHeld := sync.OnceFunc(func() { close(readerHeld) })
+	letReaderGo := sync.OnceFunc(func() { close(releaseReader) })
+	t.Cleanup(letReaderGo)
+	var mu sync.Mutex
+	var agentStates []string
+	backend.SetStateHandler(func(id harness.TerminalID, state pty.Observation) {
+		if state.Detail == "hold the reader" {
+			readerIsHeld()
+			<-releaseReader
+		}
+		if id == "agent" {
+			mu.Lock()
+			defer mu.Unlock()
+			agentStates = append(agentStates, state.Detail)
+		}
+	})
+	exits := make(chan ExitInfo, 64)
+	backend.SetExitHandler(func(info ExitInfo) {
+		if info.LifecycleID == "replacement" {
+			exits <- info
+		}
+	})
+	spawn := func(id harness.TerminalID, run, script string) Stream {
+		t.Helper()
+		if err := backend.Spawn(ctx, SpawnOptions{ID: id, LifecycleID: run, CWD: root, Agent: "lifecycle-probe", TitleSignals: harness.TitlesClaude, AgentArgv: []string{"/bin/sh", "-c", script}, Cols: 80, Rows: 24}); err != nil {
+			t.Fatalf("Spawn(%s): %v", run, err)
+		}
+		_, stream, err := backend.Attach(ctx, id, run)
+		if err != nil {
+			t.Fatalf("Attach(%s): %v", run, err)
+		}
+		return stream
+	}
+	tell := func(id harness.TerminalID) {
+		t.Helper()
+		if err := backend.Input(ctx, id, []byte("go\n")); err != nil {
+			t.Fatalf("Input(%s): %v", id, err)
+		}
+	}
+	replaced := spawn("agent", "replaced", `read _; printf '\033]2;✳ replaced\007replaced-state-set\n'; exec cat`)
+	defer replaced.Close()
+	defer spawn("other", "other", `read _; printf '\033]2;✳ hold the reader\007'; exec cat`).Close()
+	tell("other")
+	<-readerHeld
+	tell("agent")
+	waitForStreamText(t, replaced, "replaced-state-set")
+	if err := backend.Kill(ctx, "agent", syscall.SIGTERM); err != nil {
+		t.Fatal(err)
+	}
+	if err := backend.Remove(ctx, "agent"); err != nil {
+		t.Fatal(err)
+	}
+	defer spawn("agent", "replacement", `read _; printf '\033]2;✳ replacement\007'; exit 9`).Close()
+	letReaderGo()
+	tell("agent")
+
+	if exit := <-exits; exit.ExitCode != 9 {
+		t.Fatalf("the replacement exited %+v, want its own exit 9", exit)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if slices.Contains(agentStates, "replaced") || !slices.Contains(agentStates, "replacement") {
+		t.Fatalf("states reported after the reload = %q, want the replacement's and none of the terminal it replaced", agentStates)
 	}
 }

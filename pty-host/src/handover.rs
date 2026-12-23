@@ -42,6 +42,8 @@ pub struct SessionHandoff {
     #[serde(default)]
     pub prompt_expected: bool,
     pub id: String,
+    #[serde(default)]
+    pub lifecycle_id: String,
     pub agent: String,
     pub cwd: String,
     pub child_pid: i32,

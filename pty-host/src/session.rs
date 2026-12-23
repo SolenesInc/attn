@@ -24,7 +24,7 @@ use crate::output_batch::{OUTPUT_BATCH_MAX_BYTES, OutputBatch};
 use crate::protocol::{
     ERR_INPUT_QUEUE_FULL, ERR_IO, ERR_SESSION_NOT_RUNNING, PreparedLaunchAttempt, SpawnParams,
     desync_event, exit_event, kitty_placements_event, output_event, resize_event, rfc3339,
-    state_event,
+    state_event, title_event,
 };
 use crate::queries::{
     ColorScheme, TerminalQueryStream, color_scheme_report, theme_color_scheme,
@@ -235,6 +235,7 @@ impl OutputAdmission<'_> {
 
 pub struct Session {
     pub id: String,
+    lifecycle_id: String,
     pub agent: String,
     pub cwd: String,
     pub child_pid: i32,
@@ -276,6 +277,7 @@ enum Ownership {
 
 struct Parts {
     id: String,
+    lifecycle_id: String,
     agent: String,
     cwd: String,
     child_pid: i32,
@@ -332,6 +334,7 @@ impl Session {
         let session = Arc::new(Self::assemble(
             Parts {
                 id: params.session_id.clone(),
+                lifecycle_id: params.lifecycle_id.clone(),
                 agent: params.agent.clone(),
                 cwd: params.cwd.clone(),
                 child_pid,
@@ -418,6 +421,7 @@ impl Session {
     ) -> Self {
         Self {
             id: parts.id,
+            lifecycle_id: parts.lifecycle_id,
             agent: parts.agent,
             cwd: parts.cwd,
             child_pid: parts.child_pid,
@@ -488,6 +492,7 @@ impl Session {
         let screen = model.wire.terminal().handover_vt()?;
         let handoff = SessionHandoff {
             id: self.id.clone(),
+            lifecycle_id: self.lifecycle_id.clone(),
             agent: self.agent.clone(),
             cwd: self.cwd.clone(),
             child_pid: self.child_pid,
@@ -563,6 +568,7 @@ impl Session {
         let session = Arc::new(Self::assemble(
             Parts {
                 id: handoff.id.clone(),
+                lifecycle_id: handoff.lifecycle_id.clone(),
                 agent: handoff.agent.clone(),
                 cwd: handoff.cwd.clone(),
                 child_pid: handoff.child_pid,
@@ -762,6 +768,7 @@ impl Session {
         let _ = sender.offer_value(&self.title_event(&model.signals.title.title()));
         let _ = sender.offer_value(&state_event(
             &self.id,
+            &self.lifecycle_id,
             &lifecycle.state,
             &lifecycle.state_detail,
             lifecycle.state_source,
@@ -770,6 +777,7 @@ impl Session {
         if !lifecycle.running {
             let _ = sender.offer_value(&exit_event(
                 &self.id,
+                &self.lifecycle_id,
                 lifecycle.exit_code.unwrap_or_default(),
                 lifecycle.exit_signal.as_deref(),
             ));
@@ -791,6 +799,7 @@ impl Session {
             self.title_event(&model.signals.title.title()),
             state_event(
                 &self.id,
+                &self.lifecycle_id,
                 &lifecycle.state,
                 &lifecycle.state_detail,
                 lifecycle.state_source,
@@ -800,6 +809,7 @@ impl Session {
         if !lifecycle.running {
             events.push(exit_event(
                 &self.id,
+                &self.lifecycle_id,
                 lifecycle.exit_code.unwrap_or_default(),
                 lifecycle.exit_signal.as_deref(),
             ));
@@ -1389,7 +1399,7 @@ impl Session {
     }
 
     fn title_event(&self, title: &str) -> Value {
-        json!({"type": "evt", "event": "title_changed", "session_id": self.id, "title": title})
+        title_event(&self.id, &self.lifecycle_id, title)
     }
 
     fn publish_title(&self, title: &str) {
@@ -1409,7 +1419,14 @@ impl Session {
             lifecycle.state_source = source;
             lifecycle.state_observed_at.clone_from(&observed_at);
         }
-        let event = state_event(&self.id, claim, detail, source, &observed_at);
+        let event = state_event(
+            &self.id,
+            &self.lifecycle_id,
+            claim,
+            detail,
+            source,
+            &observed_at,
+        );
         self.broadcast_watch(event.clone());
         self.publish(event);
     }
@@ -1448,7 +1465,7 @@ impl Session {
             let _model = self.model.lock().expect("model mutex poisoned");
             self.text_changed.notify_all();
         }
-        let event = exit_event(&self.id, exit_code, signal.as_deref());
+        let event = exit_event(&self.id, &self.lifecycle_id, exit_code, signal.as_deref());
         self.broadcast_watch(event.clone());
         self.publish(event);
         if self.connections.load(Ordering::Acquire) == 0 {

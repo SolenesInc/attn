@@ -467,10 +467,27 @@ func (b *WorkerBackend) handleSharedLifecycleEvent(inc hostIncarnation, evt ptyw
 	b.mu.RLock()
 	session := b.sessions[evt.SessionID]
 	b.mu.RUnlock()
-	if session == nil || incarnationOf(session) != inc {
+	if session == nil || incarnationOf(session) != inc || !b.eventOfRun(session, evt) {
 		return
 	}
 	b.handleLifecycleEvent(session, evt)
+}
+
+func (b *WorkerBackend) eventOfRun(session *workerSession, evt ptyworker.EventEnvelope) bool {
+	if evt.LifecycleID == "" && evt.Event == ptyworker.EventExit {
+		return b.hostConfirmsExit(session)
+	}
+	return evt.LifecycleID == "" || session.LifecycleID == "" || evt.LifecycleID == session.LifecycleID
+}
+
+func (b *WorkerBackend) hostConfirmsExit(session *workerSession) bool {
+	ctx, cancel := context.WithTimeout(context.Background(), livenessRPCTimeout)
+	defer cancel()
+	info, err := b.callInfo(ctx, session)
+	if err != nil {
+		return !errors.Is(err, pty.ErrSessionNotFound)
+	}
+	return !info.Running
 }
 
 func (b *WorkerBackend) syncSharedSessionLifecycle(session *workerSession) {

@@ -79,8 +79,7 @@ pub struct SpawnParams {
     #[serde(rename = "label")]
     pub _label: String,
     #[serde(default)]
-    #[serde(rename = "lifecycle_id")]
-    pub _lifecycle_id: String,
+    pub lifecycle_id: String,
     #[serde(default)]
     pub title_signals: String,
     pub cols: u16,
@@ -197,8 +196,28 @@ pub fn resize_event(session_id: &str, cols: u16, rows: u16, xpixel: u16, ypixel:
     })
 }
 
+pub fn title_event(session_id: &str, lifecycle_id: &str, title: &str) -> Value {
+    of_run(
+        lifecycle_id,
+        json!({
+            "type": "evt",
+            "event": "title_changed",
+            "session_id": session_id,
+            "title": title
+        }),
+    )
+}
+
+fn of_run(lifecycle_id: &str, mut event: Value) -> Value {
+    if !lifecycle_id.is_empty() {
+        event["lifecycle_id"] = Value::String(lifecycle_id.to_owned());
+    }
+    event
+}
+
 pub fn state_event(
     session_id: &str,
+    lifecycle_id: &str,
     state: &str,
     detail: &str,
     source: &str,
@@ -215,7 +234,7 @@ pub fn state_event(
     if !observed_at.is_empty() {
         event["state_observed_at"] = Value::String(observed_at.to_owned());
     }
-    event
+    of_run(lifecycle_id, event)
 }
 
 pub fn rfc3339(at: SystemTime) -> String {
@@ -238,7 +257,12 @@ pub fn rfc3339(at: SystemTime) -> String {
     )
 }
 
-pub fn exit_event(session_id: &str, exit_code: i32, exit_signal: Option<&str>) -> Value {
+pub fn exit_event(
+    session_id: &str,
+    lifecycle_id: &str,
+    exit_code: i32,
+    exit_signal: Option<&str>,
+) -> Value {
     let mut event = json!({
         "type": "evt",
         "event": "exit",
@@ -248,7 +272,7 @@ pub fn exit_event(session_id: &str, exit_code: i32, exit_signal: Option<&str>) -
     if let Some(signal) = exit_signal {
         event["exit_signal"] = Value::String(signal.to_owned());
     }
-    event
+    of_run(lifecycle_id, event)
 }
 
 #[cfg(test)]

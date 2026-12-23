@@ -97,6 +97,8 @@ type EventEnvelope struct {
 	StateObservedAt *string `json:"state_observed_at,omitempty"`
 
 	Placements []KittyPlacement `json:"placements,omitempty"`
+
+	LifecycleID string `json:"lifecycle_id,omitempty"`
 }
 
 type KittyPlacement struct {
