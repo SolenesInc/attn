@@ -107,7 +107,9 @@ pub fn check_document(
     Ok(())
 }
 
-#[cfg(test)]
+/// What a client is told in place of a command of the lists below.
+pub const COMMANDS_INSTEAD: &str = "this daemon runs only the commands it has converted";
+
 pub const APP: &[&str] = &[
     "add_outpost",
     "agent_catalog",
@@ -386,7 +388,6 @@ pub const APP: &[&str] = &[
     "worktree_sweep_log",
 ];
 
-#[cfg(test)]
 pub const SOCKET: &[&str] = &[
     "ask_amend",
     "ask_open",
@@ -477,8 +478,6 @@ pub const SOCKET: &[&str] = &[
     "worktree_sweep_log",
 ];
 
-/// Sent between a home and its outposts, over neither route.
-#[cfg(test)]
 pub const BETWEEN_MACHINES: &[&str] = &[
     "adopt_server_conversation",
     "agent_launch_close",

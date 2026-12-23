@@ -23,6 +23,8 @@ pub trait Host: Sized + Send + Sync + 'static {
     fn command_error(&self, client: &Arc<Self::Client>, cmd: &str, error: &str);
     fn hang_up_unannounced(&self, client: &Arc<Self::Client>, reason: &str);
     fn socket_caller<'a>(&'a self, frame: &'a [u8]) -> Borrowed<'a, SocketCaller>;
+    /// Go's sessionProfileOwner: the profile of the session, or empty when there is none.
+    fn session_profile<'a>(&'a self, session: &'a str) -> Borrowed<'a, String>;
 }
 
 pub trait Client: Send + Sync + 'static {
@@ -112,11 +114,17 @@ type Check<D, M> =
     Box<dyn for<'a> Fn(&'a D, &'a str, &'a M) -> Borrowed<'a, Result<(), Denied>> + Send + Sync>;
 
 /// Whom a command answers. There is no default, so every registration says it.
-pub struct Scope<D: ?Sized, M>(Option<Check<D, M>>);
+pub struct Scope<D: ?Sized, M> {
+    check: Option<Check<D, M>>,
+    caller: Option<fn(&M) -> Option<&str>>,
+}
 
 /// For a command that touches no profile's items. The reason is for the reader of the registration.
 pub fn everyone<D: ?Sized, M>(_reason: &'static str) -> Scope<D, M> {
-    Scope(None)
+    Scope {
+        check: None,
+        caller: None,
+    }
 }
 
 /// For a command about one profile's items: the check gets the caller's profile.
@@ -126,7 +134,21 @@ pub fn within_profile<D: ?Sized, M>(
     + Sync
     + 'static,
 ) -> Scope<D, M> {
-    Scope(Some(Box::new(check)))
+    Scope {
+        check: Some(Box::new(check)),
+        caller: None,
+    }
+}
+
+impl<D: ?Sized, M> Scope<D, M> {
+    /// For a socket command that names its caller's session in a field of its own: when the connection tells of no
+    /// caller, the check gets that session's profile.
+    pub fn caller_in(self, field: fn(&M) -> Option<&str>) -> Scope<D, M> {
+        Scope {
+            caller: Some(field),
+            ..self
+        }
+    }
 }
 
 type Refuses<D, M> = fn(&D, &Arc<<D as Host>::Client>, &M, &Refusal);
@@ -212,7 +234,7 @@ impl<D: Host, M: Command + DeserializeOwned + Send + Sync + 'static> App<D, M> {
             return self.refuse(d, client, &message, &Refusal::Recovering);
         }
         let Arrival { profile, ctx } = client.arrival();
-        if let Some(check) = &self.scope.0 {
+        if let Some(check) = &self.scope.check {
             let checked = if profile.is_empty() {
                 Err(Denied {
                     reason: format!(
@@ -343,11 +365,24 @@ impl<D: Host, M: Command + DeserializeOwned + Send + Sync + 'static> Socket<D, M
             Ok(message) => message,
             Err(error) => return refuse_frame(&mut conn, &error).await,
         };
-        if let Some(check) = &self.scope.0
-            && !caller.profile.is_empty()
-            && let Err(denied) = check(d, &caller.profile, &message).await
-        {
-            return refuse_frame(&mut conn, &denied.reason).await;
+        if let Some(check) = &self.scope.check {
+            let named = match self.scope.caller {
+                Some(field) if caller.profile.is_empty() => {
+                    d.session_profile(field(&message).unwrap_or_default().trim())
+                        .await
+                }
+                _ => String::new(),
+            };
+            let profile = if caller.profile.is_empty() {
+                &named
+            } else {
+                &caller.profile
+            };
+            if !profile.is_empty()
+                && let Err(denied) = check(d, profile, &message).await
+            {
+                return refuse_frame(&mut conn, &denied.reason).await;
+            }
         }
         (self.handler)(d.clone(), caller, message, conn).await;
     }
@@ -372,6 +407,7 @@ impl<D: Host, M: Command + DeserializeOwned + Send + Sync + 'static> SocketComma
 pub struct Commands<D: Host> {
     app: HashMap<&'static str, Box<dyn AppCommand<D>>>,
     socket: HashMap<&'static str, Box<dyn SocketCommand<D>>>,
+    left_out: HashMap<(Route, &'static str), &'static str>,
 }
 
 impl<D: Host> Default for Commands<D> {
@@ -379,8 +415,18 @@ impl<D: Host> Default for Commands<D> {
         Commands {
             app: HashMap::new(),
             socket: HashMap::new(),
+            left_out: HashMap::new(),
         }
     }
+}
+
+/// Where a command arrives.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Route {
+    App,
+    Socket,
+    /// Between a home and its outposts, over neither of the others.
+    BetweenMachines,
 }
 
 #[derive(serde::Deserialize)]
@@ -397,6 +443,10 @@ fn peek_cmd(frame: &[u8]) -> Result<String, String> {
         .map_err(|err| err.to_string())?;
     cmd.filter(|cmd| !cmd.is_empty())
         .ok_or_else(|| "missing cmd field".into())
+}
+
+fn left_out(cmd: &str, instead: &str) -> String {
+    format!("{cmd} is not converted: {instead}")
 }
 
 fn unserved(cmd: &str) -> String {
@@ -419,6 +469,11 @@ impl<D: Host> Commands<D> {
         M: Command + DeserializeOwned + Send + Sync + 'static,
         F: Future<Output = ()> + Send + 'static,
     {
+        assert!(
+            scope.caller.is_none(),
+            "{} names a caller field, which only a socket command reads",
+            M::CMD
+        );
         let handler =
             Box::new(move |d, from, message| Box::pin(handler(d, from, message)) as BoxFuture<()>);
         let before = self.app.insert(
@@ -436,6 +491,7 @@ impl<D: Host> Commands<D> {
             "{} is registered twice for the app",
             M::CMD
         );
+        self.refuse_left_out_and_served(Route::App, M::CMD);
     }
 
     /// For a command whose handler returns its one answer.
@@ -477,13 +533,45 @@ impl<D: Host> Commands<D> {
             "{} is registered twice for the socket",
             M::CMD
         );
+        self.refuse_left_out_and_served(Route::Socket, M::CMD);
     }
 
-    pub fn names(&self) -> (Vec<&'static str>, Vec<&'static str>) {
-        (
-            self.app.keys().copied().collect(),
-            self.socket.keys().copied().collect(),
-        )
+    /// Commands that a package leaves out on a route, refused with what happens in their place.
+    pub fn left_out(&mut self, route: Route, commands: &[&'static str], instead: &'static str) {
+        for &cmd in commands {
+            let before = self.left_out.insert((route, cmd), instead);
+            assert!(before.is_none(), "{cmd} is left out twice on {route:?}");
+            self.refuse_left_out_and_served(route, cmd);
+        }
+    }
+
+    fn refuse_left_out_and_served(&self, route: Route, cmd: &str) {
+        let served = match route {
+            Route::App => self.app.contains_key(cmd),
+            Route::Socket => self.socket.contains_key(cmd),
+            Route::BetweenMachines => false,
+        };
+        assert!(
+            !(served && self.left_out.contains_key(&(route, cmd))),
+            "{cmd} is both served and left out on {route:?}"
+        );
+    }
+
+    /// Panics naming every command of `all` that no route serves or leaves out, so a daemon that forgot one never runs.
+    pub fn account_for(&self, all: &[&str]) {
+        let forgotten: Vec<&str> = all
+            .iter()
+            .copied()
+            .filter(|cmd| {
+                !self.app.contains_key(cmd)
+                    && !self.socket.contains_key(cmd)
+                    && !self.left_out.keys().any(|(_, left)| left == cmd)
+            })
+            .collect();
+        assert!(
+            forgotten.is_empty(),
+            "commands neither served nor left out: {forgotten:?}"
+        );
     }
 
     /// Takes one frame of an app's connection and answers its command's name. The connection's pump awaits it before it
@@ -502,7 +590,10 @@ impl<D: Host> Commands<D> {
             None if !client.announced() && attn_protocol::COMMANDS.contains(&cmd.as_str()) => {
                 refuses_unannounced(d, client, &cmd)
             }
-            None => logs_parse_error(d, client, &cmd, &unserved(&cmd)),
+            None => match self.left_out.get(&(Route::App, cmd.as_str())) {
+                Some(instead) => logs_parse_error(d, client, &cmd, &left_out(&cmd, instead)),
+                None => logs_parse_error(d, client, &cmd, &unserved(&cmd)),
+            },
         }
         cmd
     }
@@ -515,7 +606,11 @@ impl<D: Host> Commands<D> {
             Err(error) => return refuse_frame(&mut conn, &error).await,
         };
         let Some(command) = self.socket.get(cmd.as_str()) else {
-            return refuse_frame(&mut conn, &unserved(&cmd)).await;
+            let refusal = match self.left_out.get(&(Route::Socket, cmd.as_str())) {
+                Some(instead) => left_out(&cmd, instead),
+                None => unserved(&cmd),
+            };
+            return refuse_frame(&mut conn, &refusal).await;
         };
         let caller = d.socket_caller(frame).await;
         command.receive(d, caller, frame, conn).await;

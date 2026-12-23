@@ -8,7 +8,7 @@ use attn_protocol::{
 };
 use attn_rt::golang::quote;
 use attn_rt::receive::{
-    Arrival, Beside, Client, Commands, Denied, Holds, Host, Recovery, Refusal, Rules, Scope,
+    Arrival, Beside, Client, Commands, Denied, Holds, Host, Recovery, Refusal, Route, Rules, Scope,
     SocketCaller, Way, everyone, within_profile,
 };
 use attn_rt::{KeyedOrder, Lifetime};
@@ -17,6 +17,7 @@ use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
 
 use super::Daemon;
 use super::websocket::WsClient;
+use crate::unconverted;
 
 pub fn commands() -> Commands<Daemon> {
     let mut r = Commands::default();
@@ -24,6 +25,18 @@ pub fn commands() -> Commands<Daemon> {
     sessions(&mut r);
     log(&mut r);
     documents(&mut r);
+    r.left_out(Route::App, unconverted::APP, unconverted::COMMANDS_INSTEAD);
+    r.left_out(
+        Route::Socket,
+        unconverted::SOCKET,
+        unconverted::COMMANDS_INSTEAD,
+    );
+    r.left_out(
+        Route::BetweenMachines,
+        unconverted::BETWEEN_MACHINES,
+        unconverted::COMMANDS_INSTEAD,
+    );
+    r.account_for(attn_protocol::COMMANDS);
     r
 }
 
@@ -266,6 +279,13 @@ impl Host for Daemon {
             SocketCaller { session, profile }
         })
     }
+
+    fn session_profile<'a>(
+        &'a self,
+        session: &'a str,
+    ) -> std::pin::Pin<Box<dyn Future<Output = String> + Send + 'a>> {
+        Box::pin(self.session_profile_owner(session))
+    }
 }
 
 impl Client for WsClient {
@@ -438,29 +458,8 @@ impl Daemon {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeSet;
-
-    use crate::unconverted::{APP, BETWEEN_MACHINES, SOCKET};
-
     #[test]
-    fn every_command_is_registered_or_listed_as_unconverted_on_each_of_its_routes() {
-        let (app, socket) = super::commands().names();
-        for (route, registered, unconverted) in [("app", app, APP), ("socket", socket, SOCKET)] {
-            let both: Vec<_> = registered
-                .iter()
-                .filter(|cmd| unconverted.contains(cmd))
-                .collect();
-            assert!(
-                both.is_empty(),
-                "registered on the {route} route and listed as unconverted: {both:?}"
-            );
-        }
-        let (app, socket) = super::commands().names();
-        let known: BTreeSet<&str> = [&app[..], &socket, APP, SOCKET, BETWEEN_MACHINES]
-            .concat()
-            .into_iter()
-            .collect();
-        let all: BTreeSet<&str> = attn_protocol::COMMANDS.iter().copied().collect();
-        assert_eq!(known, all);
+    fn every_command_is_served_or_left_out() {
+        super::commands();
     }
 }
