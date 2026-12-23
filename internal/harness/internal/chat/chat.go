@@ -82,11 +82,11 @@ func (c *Chat) Log() *chatlog.Chat { return c.log }
 
 func (c *Chat) epoch() string { return string(c.id) }
 
-func (c *Chat) start(ctx context.Context, dir string, inputs []chatlog.InputChange) error {
-	return c.startBatch(ctx, dir, chatlog.Batch{Inputs: inputs})
+func (c *Chat) start(ctx context.Context) error {
+	return c.startBatch(ctx, nil, chatlog.Batch{})
 }
 
-func (c *Chat) startBatch(ctx context.Context, dir string, extra chatlog.Batch) error {
+func (c *Chat) startBatch(ctx context.Context, launch *harness.LaunchRequest, extra chatlog.Batch) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.closing {
@@ -101,6 +101,16 @@ func (c *Chat) startBatch(ctx context.Context, dir string, extra chatlog.Batch) 
 				}
 			}
 			if _, err := c.log.Commit(ctx, extra); err != nil {
+				return err
+			}
+		}
+		if launch != nil {
+			_, err := os.Stat(launch.Dir)
+			switch {
+			case err == nil:
+				c.restartLocked(*c.agent, true)
+				return nil
+			case !errors.Is(err, os.ErrNotExist):
 				return err
 			}
 		}
@@ -134,6 +144,10 @@ func (c *Chat) startBatch(ctx context.Context, dir string, extra chatlog.Batch) 
 	hosts, err := c.h.deps.Hosts()
 	if err != nil {
 		return err
+	}
+	var dir string
+	if launch != nil {
+		dir = launch.Dir
 	}
 	if dir == "" {
 		if session := c.h.host.Sessions().Get(c.id); session != nil {
@@ -255,10 +269,14 @@ func (c *Chat) stopAgent(agent Agent) {
 func (c *Chat) restartAgent(agent Agent, again bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if again {
-		c.again = true
+	c.restartLocked(agent, again)
+}
+
+func (c *Chat) restartLocked(agent Agent, again bool) {
+	c.again = c.again || again
+	if !c.ending {
+		c.stopLocked(agent)
 	}
-	c.stopLocked(agent)
 }
 
 func (c *Chat) stopLocked(agent Agent) {
@@ -369,7 +387,7 @@ func (c *Chat) goOn(ctx context.Context) error {
 	if err != nil || !working {
 		return err
 	}
-	return c.start(ctx, "", nil)
+	return c.start(ctx)
 }
 
 func (c *Chat) reportRested(ctx context.Context) error {
@@ -762,7 +780,7 @@ func (c *Chat) place(ctx context.Context, card harness.Card) (string, error) {
 }
 
 func (c *Chat) serve(ctx context.Context) error {
-	err := c.start(ctx, "", nil)
+	err := c.start(ctx)
 	if err != nil {
 		c.startFailed(ctx, err)
 	}

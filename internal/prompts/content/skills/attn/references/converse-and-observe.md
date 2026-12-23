@@ -153,9 +153,10 @@ to the successful ids stay. Past deadlines and unknown sessions are errors. Run
 
 `attn agent reload <session-or-member>...` does the same thing as the palette's
 "Reload this agent" action. It interrupts running agents immediately and may
-lose non-persistent state. Before you reload, save anything you need. The
-session stays in place and resumes its saved conversation when one is
-available.
+lose non-persistent state. In chats, reload also stops background commands
+and cancels pending approval requests. Before you reload, save anything you
+need. The session stays in place and resumes its saved conversation when one
+is available.
 
 `reload` takes the same references as `peek`, and naming a member between
 sessions starts nothing. A session may reload itself and the agents below it in

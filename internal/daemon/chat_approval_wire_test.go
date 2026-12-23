@@ -234,6 +234,26 @@ func TestAWaitingCallSaysWhyTheAgentsModeLeftItToTheUserWhenTheAgentSays(t *test
 	}
 }
 
+func TestReloadingAChatInterruptsTheRunWaitingForApproval(t *testing.T) {
+	for _, fake := range approvalFakes() {
+		t.Run(fake.name, func(t *testing.T) {
+			w := newWorld(t, fake.harness)
+			app := w.App()
+			session, screen, _ := heldChat(t, w, app, fake)
+			reloadChat(t, app, session)
+			if end := screen.awaitRow(func(r chatRow) bool { return r.Tag == "end" }); end.Outcome != "interrupted" && end.Outcome != "cut_short" {
+				t.Fatalf("the run ended as %q, want interrupted or cut short", end.Outcome)
+			}
+			if waiting := readChatRows(t, app, protocol.ChatRowsMessage{SessionID: protocol.SessionID(session), Waiting: protocol.Ptr(true)}).Rows; len(waiting) != 0 {
+				t.Fatalf("after reload these calls still wait for approval: %+v", waiting)
+			}
+			mark := sendToChat(t, app, session, "after", "still there?")
+			fake.takesWords(t, w, "still there?")
+			turnEnded(app, session, mark)
+		})
+	}
+}
+
 func TestAHeldCallKeepsTheSessionPendingApprovalUntilNowLetsTheAgentRunItOnce(t *testing.T) {
 	for _, fake := range approvalFakes() {
 		t.Run(fake.name, func(t *testing.T) {

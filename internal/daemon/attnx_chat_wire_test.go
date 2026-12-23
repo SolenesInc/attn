@@ -24,6 +24,20 @@ func attnxChat(t *testing.T) (*world, *testworld.Peer, string) {
 	return w, app, attnxChatFake().idle(t, w, app)
 }
 
+func TestReloadingAnIdleChatStartsANewProcessOnTheSavedConversation(t *testing.T) {
+	w, app, session := attnxChat(t)
+	turnRows(t, app, session, sendToChat(t, app, session, "words-1", "check the build"))
+	first := w.AwaitACPRead(fakeagent.AttnxOpen)
+	reloadChat(t, app, session)
+	next := w.AwaitACPRead(fakeagent.AttnxOpen)
+	if next.PID == first.PID || next.Session != first.Session || first.Session == "" {
+		t.Fatalf("reload took process %d on %q to %d on %q, want a new process on the same conversation", first.PID, first.Session, next.PID, next.Session)
+	}
+	if got := answerTo(t, app, session, "words-2", "and the tests?"); got != "you said: and the tests?" {
+		t.Fatalf("after reload the chat answered %q", got)
+	}
+}
+
 func TestAnAttnxThatDiesInTheMiddleOfAnAnswerGoesOnWithItsRunAndTheChatShowsOneAnswer(t *testing.T) {
 	_, app, session := attnxChat(t)
 	shown := rowTexts(turnRows(t, app, session, sendToChat(t, app, session, "words-1", "die")))

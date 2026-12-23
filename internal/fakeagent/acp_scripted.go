@@ -153,6 +153,7 @@ const FakeACPDefaultRuns = "opus"
 // "<config id>=<value>". A session call carries its MCP servers, the instructions of its system prompt, and the
 // session session/new made or resume and load take back. A session/prompt also carries each block's text in Blocks.
 type ACPRead struct {
+	PID          int         `json:"pid,omitempty"`
 	Method       string      `json:"method"`
 	Text         string      `json:"text,omitempty"`
 	Env          []string    `json:"env,omitempty"`

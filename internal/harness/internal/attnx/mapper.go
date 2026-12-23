@@ -404,6 +404,11 @@ func (fx *effects) exited(exit chat.Exit) {
 		fx.commandEnded(task.ID, chatlog.CallInterrupted)
 	}
 	fx.s.Background = nil
+	if fx.st.Ending() {
+		fx.s.Stopping = fx.m.turn.Open
+		approval.Drop(fx.st, port{fx})
+		return
+	}
 	reason := cmp.Or(exit.Stderr, fmt.Sprintf("attnx ended with %d", exit.Code))
 	if exit.HostGone {
 		reason = "the harness host is gone"
@@ -418,7 +423,7 @@ func (fx *effects) exited(exit chat.Exit) {
 	}
 	switch {
 	case !left:
-	case fx.s.Opened || exit.HostGone || fx.st.Ending():
+	case fx.s.Opened || exit.HostGone:
 		if fx.s.Cut++; fx.s.Cut > maxCut {
 			fx.refuse(reason)
 			return

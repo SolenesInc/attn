@@ -173,7 +173,11 @@ open the Conversations tab and click Forget….
 Reload restarts an agent in place with its saved conversation. "Reload this
 agent" in the command palette (Cmd+Shift+K, or Ctrl+Alt+K on Linux), and Reload
 session in the ••• menu on the agent's sidebar row, both run it. Reload
-interrupts running work, and non-persistent state may be lost.
+interrupts running work, and non-persistent state may be lost. In a chat,
+reload also stops background commands and cancels pending approval requests.
+This applies to every chat the Chief reloads with `--all`. If Attn can't
+restore a chat's missing folder, it keeps the running agent so the chat can
+still answer.
 
 Agents can do the same with `attn agent reload <session-or-member>...`. An
 agent may reload itself and the agents it delegated to, including delegates

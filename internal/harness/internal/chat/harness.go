@@ -76,7 +76,7 @@ func (h *Harness) Launch(ctx context.Context, req harness.LaunchRequest) (harnes
 	if strings.TrimSpace(req.InitialPrompt) != "" {
 		first = append(first, chatlog.Take{Input: chatlog.Input{ID: string(req.Session) + ":" + req.Lifecycle, Author: author(harness.VoiceUser), Text: req.InitialPrompt, Turn: harness.Queue}})
 	}
-	return harness.Command{}, c.start(ctx, req.Dir, first)
+	return harness.Command{}, c.startBatch(ctx, &req, chatlog.Batch{Inputs: first})
 }
 
 func (h *Harness) chat(s harness.SessionID) (*Chat, error) {
@@ -183,7 +183,7 @@ func (cv conversation) Deliver(ctx context.Context, in harness.Input) harness.Cu
 		batch.StoppedAt = ptr(int64(0))
 	}
 	if in.Ring != nil {
-		if err := c.startBatch(ctx, "", batch); err != nil {
+		if err := c.startBatch(ctx, nil, batch); err != nil {
 			return harness.Custody{Outcome: harness.Deferred, Reason: err.Error()}
 		}
 		c.disarmCompactTimer()

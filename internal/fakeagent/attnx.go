@@ -417,7 +417,7 @@ func (a *attnxAgent) open(c attnxCommand) bool {
 		a.hears(call, "interrupted", "")
 	}
 	a.mu.Unlock()
-	read := ACPRead{Method: AttnxOpen, Text: a.runsOn(), Env: os.Environ(), Instructions: c.Setup.Instructions, Session: filepath.Base(a.path)}
+	read := ACPRead{Method: AttnxOpen, PID: os.Getpid(), Text: a.runsOn(), Env: os.Environ(), Instructions: c.Setup.Instructions, Session: filepath.Base(a.path)}
 	for name, s := range attnxServers() {
 		read.Servers = append(read.Servers, ACPServer{Name: name, URL: s.url, Authorization: s.authorization})
 	}
