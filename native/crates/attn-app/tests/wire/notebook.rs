@@ -1837,7 +1837,7 @@ fn word_motion_in_right_to_left_text_moves_the_way_the_arrow_points() {
         d.press(&word("backspace"));
     });
     assert_eq!(
-        editor_text(&world, "notebook.editor"),
+        editor_text(&world, "notebook.editor.read"),
         "אבג דהו\nאבג דהו \n## אבג דהו\n",
         "a word deletion takes the word before the caret in the text"
     );

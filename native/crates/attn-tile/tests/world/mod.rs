@@ -64,6 +64,7 @@ pub fn files(source: &str) -> ScreenFiles {
 }
 
 fn view(world: &World, cx: &mut Cx<World>) -> El {
+    cx.labelled_buttons_keep_text();
     let (el, ms) = cpu_ms(|| grid(world, cx));
     world.view_ms.set(world.view_ms.get() + ms);
     el

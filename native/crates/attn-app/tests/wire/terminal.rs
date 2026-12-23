@@ -1330,10 +1330,16 @@ fn a_screen_reader_reads_the_terminal_that_holds_the_keys_with_its_screen_and_cu
         ..showing(vec![shell], "daemon-1")
     }));
     world.open_desktop();
-    world.listen_as_screen_reader();
+    let commits = world.runtime().stats.commits;
     output(&world, 1, b"$ echo hello\r\nhello\r\n$ ");
     world.settle();
+    assert_eq!(
+        world.runtime().stats.commits,
+        commits,
+        "output does not run the view"
+    );
 
+    world.listen_as_screen_reader();
     let terminal = world
         .screen()
         .focused()
@@ -1349,15 +1355,8 @@ fn a_screen_reader_reads_the_terminal_that_holds_the_keys_with_its_screen_and_cu
         "the caret at the cursor, after the prompt's space"
     );
 
-    world.listen_as_screen_reader();
-    let commits = world.runtime().stats.commits;
     output(&world, 2, b"ls\r\nnotes.md\r\n$ ");
     world.settle();
-    assert_eq!(
-        world.runtime().stats.commits,
-        commits,
-        "output does not run the view"
-    );
     let heard = world
         .screen_reader_heard("terminal.r1")
         .expect("the new output is sent");

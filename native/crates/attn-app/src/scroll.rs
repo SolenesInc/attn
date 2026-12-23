@@ -21,8 +21,8 @@ pub(crate) fn by_share(view: &str, share: f32, tx: &mut Tx) {
     });
 }
 
-/// Lands the nearest element of `keys` below the top of the viewport `view`, or above it, on
-/// that top. With none past it the viewport stays.
+/// Lands the nearest element of `keys`, each a key or `scope/key`, below the top of the viewport
+/// `view`, or above it, on that top. With none past it the viewport stays.
 pub(crate) fn to_adjacent(view: &str, keys: Vec<String>, forward: bool, tx: &mut Tx) {
     let view = view.to_owned();
     tx.read_elements_erased(move |_, elements, tx| {
@@ -30,12 +30,16 @@ pub(crate) fn to_adjacent(view: &str, keys: Vec<String>, forward: bool, tx: &mut
             return;
         };
         let past = keys.iter().filter_map(|key| {
-            let below = named(elements, key)?.rect[1] - top;
+            let heading = match key.split_once('/') {
+                Some((scope, key)) => within(elements, scope, key),
+                None => named(elements, key),
+            }?;
+            let below = heading.rect[1] - top;
             let past = if forward { below } else { -below };
-            (past > REACHED).then_some((past, key))
+            (past > REACHED).then_some((past, heading))
         });
-        if let Some((_, key)) = past.min_by(|(a, _), (b, _)| a.total_cmp(b)) {
-            tx.scroll_key_to(key.as_str(), 0.0);
+        if let Some((_, heading)) = past.min_by(|(a, _), (b, _)| a.total_cmp(b)) {
+            tx.scroll_key_to(heading.path.as_str(), 0.0);
         }
     });
 }

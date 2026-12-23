@@ -323,12 +323,13 @@ impl Rewrite<'_> {
             return;
         }
         let written = &self.source[range.clone()];
-        let label = match kind {
-            LinkType::Shortcut => written,
-            LinkType::Collapsed => written.strip_suffix("[]").unwrap_or(written),
+        let (label, brackets) = match kind {
+            LinkType::Shortcut => (written, ""),
+            LinkType::Collapsed => (written.strip_suffix("[]").unwrap_or(written), "[]"),
             _ => return,
         };
-        let edit = InputEdit::new(range.start + label.len()..range.end, label);
+        let end = range.start + label.len();
+        let edit = InputEdit::new(end..end + brackets.len(), label);
         self.edits.push(edit);
     }
 
@@ -432,6 +433,7 @@ mod tests {
         let styled = words
             .spans
             .iter()
+            .filter(|(.., style)| *style != Style::CodePad)
             .map(|&(start, end, style)| {
                 (
                     words.text[start as usize..end as usize]

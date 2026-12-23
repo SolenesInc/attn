@@ -323,11 +323,30 @@ impl Grid {
             }))
         };
         let rows = (0..usize::from(self.rows)).map(row).collect();
-        let grid = rune::grid(self.cols, cell_w, cell_h, rows);
+        let grid = rune::grid(self.cols, cell_w, cell_h, rows).a11y_value(self.read_lines());
         match &self.cursor {
             Some(cursor) => grid.grid_caret(cursor.col, cursor.row),
             None => grid,
         }
+    }
+
+    /// The rows a screen reader reads, with the spaces before the cursor.
+    fn read_lines(&self) -> String {
+        let cursor = self.cursor.as_ref();
+        (0..self.rows)
+            .map(|y| {
+                let mut row = self.row_text(usize::from(y)).trim_end().to_owned();
+                if let Some(cursor) = cursor.filter(|cursor| cursor.row == y) {
+                    let blank = |cell: &Cell| self.text(cell.grapheme).trim().is_empty();
+                    let cells = self.row(usize::from(y));
+                    let read = cells.iter().rposition(|cell| !blank(cell)).map_or(0, |at| {
+                        at + if cells[at].width == Width::Wide { 2 } else { 1 }
+                    });
+                    row.extend((read..usize::from(cursor.col)).map(|_| ' '));
+                }
+                row + "\n"
+            })
+            .collect()
     }
 
     /// Every row as text, one per line.

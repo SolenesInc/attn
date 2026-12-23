@@ -708,7 +708,7 @@ fn cursor_and_scroll(window: &Window) -> (Option<String>, serde_json::Value) {
             name.split_once("at ")
                 .map(|(_, rest)| rest.rsplit(' ').next().unwrap_or("").to_owned())
         });
-    (at, list["scroll"].clone())
+    (at, list["scroll"][1].clone())
 }
 
 #[test]
@@ -732,7 +732,7 @@ fn a_new_version_of_the_screen_keeps_the_lists_cursor_and_scroll() {
     window.frames(2);
     let before = cursor_and_scroll(&window);
     assert_eq!(before.0.as_deref(), Some("i29"), "{}", said(&window));
-    assert_ne!(before.1[1], 0.0, "the list scrolled: {}", said(&window));
+    assert_ne!(before.1, 0.0, "the list scrolled: {}", said(&window));
 
     let applied = ITEMS.replace("\"item \" .. it.name", "\"entry \" .. it.name");
     window.update(|world| {

@@ -311,7 +311,9 @@ fn every_block(
         ),
         held(
             "inspector",
-            Inspector::new(format!("{key}.inspector.column"), said.clone()).build(t),
+            Inspector::new(format!("{key}.inspector.column"), said.clone())
+                .build(t)
+                .h(160.0),
         ),
         held(
             "listnote",
