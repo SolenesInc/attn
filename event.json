@@ -1,0 +1,6 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: hold the step clock between a command's answer and its after step",
+  "at": "2026-12-23T11:05:50.764Z"
+}
