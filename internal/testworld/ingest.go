@@ -70,7 +70,7 @@ func (c ClickHouse) User(t testing.TB, grants ...string) ClickHouse {
 	name, password := "attn_test_user_"+randomHex(t, 8), randomHex(t, 16)
 	clickHouseQuery(t, c.server, fmt.Sprintf("CREATE USER %s IDENTIFIED BY '%s'", name, password))
 	t.Cleanup(func() {
-		clickHouseQuery(t, c.server, "DROP DATABASE IF EXISTS "+c.database)
+		clickHouseQuery(t, c.server, "DROP DATABASE IF EXISTS "+c.database+" SYNC")
 		clickHouseQuery(t, c.server, "DROP USER IF EXISTS "+name)
 	})
 	for _, grant := range grants {

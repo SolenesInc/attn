@@ -20,12 +20,16 @@ type Server struct {
 	mu        sync.Mutex
 	databases map[string]*database
 	users     map[string]*user
+
+	databasesDroppedWithoutSync map[string]*database
 }
 
 func New() *Server {
 	return &Server{
 		databases: map[string]*database{"default": {relations: map[string]*stored{}}},
 		users:     map[string]*user{AdminUser: {name: AdminUser, password: AdminPassword, admin: true}},
+
+		databasesDroppedWithoutSync: map[string]*database{},
 	}
 }
 
