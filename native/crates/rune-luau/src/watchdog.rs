@@ -116,6 +116,11 @@ fn stop(d: Deadline) -> Option<Stop> {
     }
 }
 
+/// Whether the running entry has used up its time, so whatever it runs next would be stopped.
+pub(crate) fn spent() -> bool {
+    DEADLINE.get().is_some_and(|d| stop(d).is_some())
+}
+
 /// One line on stderr when the backstop, not the CPU budget, stops a script: its wall and CPU time
 /// and where it was, so a backstop that fires on a real machine is seen and its factor can be tuned.
 fn tell_backstop(state: *mut ffi::lua_State, d: Deadline) {

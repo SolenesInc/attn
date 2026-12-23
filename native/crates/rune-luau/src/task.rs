@@ -155,6 +155,22 @@ impl Sched {
         None
     }
 
+    /// The next parked task whose deadline passed by `now`, among those parked up to `newest`.
+    fn take_due(&mut self, now: f64, newest: u64) -> Option<Parked> {
+        while let Some(Reverse(Due(at, seq))) = self.timers.peek().copied() {
+            if at > now || seq > newest {
+                break;
+            }
+            self.timers.pop();
+            if let Some(due) = self.parked.remove(&seq) {
+                self.by_thread.remove(&due.thread.to_pointer());
+                return Some(due);
+            }
+        }
+        self.maybe_compact_timers();
+        None
+    }
+
     pub(crate) fn has_defers(&self) -> bool {
         !self.defers.is_empty()
     }
@@ -298,39 +314,29 @@ fn park(lua: &Lua, thread: &Thread, out: MultiValue) {
 }
 
 /// Runs what is due at frame time `now`: finished host calls, then deadlines that passed, then
-/// deferred tasks. Tasks parked during this run wait for a later poll. Returns how many tasks
-/// resumed.
+/// deferred tasks. Tasks parked during this run wait for a later poll, and so do the deadlines
+/// left once a task has spent the entry's time. Returns how many tasks resumed.
 pub(crate) fn poll(lua: &Lua, now: f64) -> usize {
-    let Some((done, due)) = with(lua, |s| {
-        s.clock = now;
-        s.read_at = rune::time::now();
+    let Some((done, newest)) = with(lua, |s| {
+        s.set_clock(now);
         let done: Vec<_> = s
             .shared
             .take_completions()
             .into_iter()
             .filter_map(|(id, value)| Some((s.jobs.remove(&id)?, value)))
             .collect();
-        let mut due = Vec::new();
-        while let Some(Reverse(Due(at, seq))) = s.timers.peek().copied() {
-            if at > now {
-                break;
-            }
-            s.timers.pop();
-            if let Some(p) = s.parked.remove(&seq) {
-                s.by_thread.remove(&p.thread.to_pointer());
-                due.push(p);
-            }
-        }
-        s.maybe_compact_timers();
-        (done, due)
+        (done, s.next)
     }) else {
         return 0;
     };
-    let mut resumed = done.len() + due.len();
+    let mut resumed = done.len();
     for (thread, value) in done {
         run(lua, &thread, value);
     }
-    for p in due {
+    while !crate::watchdog::spent()
+        && let Some(p) = with(lua, |s| s.take_due(now, newest)).flatten()
+    {
+        resumed += 1;
         match p.args {
             Some(args) => run(lua, &p.thread, args),
             None => run(lua, &p.thread, (now - p.since).max(0.0)),

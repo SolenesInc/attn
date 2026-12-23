@@ -1,5 +1,7 @@
 use std::time::Duration;
 
+use rune::{Cx, Env, Runtime};
+
 use crate::{ErrorKind, Script, ScriptOptions, Sources};
 
 const LONG_BUILTINS: &[(&str, &str, &str)] = &[
@@ -170,4 +172,40 @@ fn an_endless_loop_stops_at_the_time_limit() {
         script.query("ping", []).ok().and_then(|d| d.as_i64()),
         Some(1)
     );
+}
+
+#[test]
+fn timers_due_beside_one_that_overruns_run_on_the_next_poll() {
+    let src = r#"
+local ticks = 0
+return {
+    start = function()
+        task.delay(0.1, function() while true do end end)
+        task.delay(0.1, function()
+            while true do
+                ticks += 1
+                task.wait(0.1)
+            end
+        end)
+    end,
+    ticks = function() return ticks end,
+}
+"#;
+    let options = ScriptOptions::new().time_limit(Duration::from_millis(5));
+    let script = Script::with_options("beside", Sources::single(src), options);
+    assert!(script.error().is_none(), "start: {:?}", script.error());
+    let mut rt = Runtime::new(
+        script,
+        |_: &Script, _: &mut Cx<Script>| rune::el(),
+        (100.0, 100.0),
+        Env::new(true, 1.0),
+    );
+    rt.poll = Some(|s, now, tx| s.poll(now, tx));
+    rt.frame(0.0);
+    rt.state.call("start", []).expect("start");
+    for _ in 0..10 {
+        rt.frame(0.15);
+    }
+    let ticks = rt.state.query("ticks", []).expect("ticks").as_i64();
+    assert!(ticks >= Some(5), "the other timer ticks on: {ticks:?}");
 }
