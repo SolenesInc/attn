@@ -20,8 +20,8 @@ use std::cell::Cell;
 use attn_protocol::DesktopShowSessionMessage;
 use attn_ui::Tokens;
 use attn_ui::blocks::{
-    AgentFace, AgentLead, Countdown, SettlingLine, agent_tint, agent_title, row_control,
-    settling_line,
+    AgentFace, AgentLead, Countdown, DesktopMark, SettlingLine, agent_tint, agent_title,
+    row_control, settling_line,
 };
 use attn_ui::system::{
     self, DotSize, GroupHead, IconSize, ListRow, PillFace, PillWears, Type, words,
@@ -35,7 +35,6 @@ use model::{DesktopHeader, TabRow, TileRow};
 
 use crate::State;
 use crate::action::Action;
-use crate::desktop::DesktopMark;
 use crate::desktop::header_pop::{Marked, Shown};
 use crate::shell::View;
 

@@ -1,5 +1,6 @@
 use attn_protocol::DesktopMoveLeafMessage;
 use attn_ui::Tokens;
+use attn_ui::blocks::DesktopMark;
 use rune::{Drag, El, Phase, Tx};
 
 use super::layout::{self, Edge, Node, ShelfDrop, TILE_MIN_WIDTH};
@@ -135,13 +136,6 @@ enum Target {
     Tile(Dock),
     Desktop(String),
     NewDesktop,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(crate) enum DesktopMark {
-    Source,
-    Accepts,
-    Target,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

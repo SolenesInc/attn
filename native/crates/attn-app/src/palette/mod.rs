@@ -593,7 +593,7 @@ pub(crate) fn listing(state: &State) -> Listing {
                     key: format!("snooze:{}", choice.id()),
                     label: choice.label().into(),
                     look: Look::Choice {
-                        detail: choice.detail(snoozing.opened_ms),
+                        detail: choice.detail(snoozing.opened_ms, crate::calendar::hour_cycle()),
                         chosen: None,
                     },
                     pick: Some(Pick::Snooze(choice)),

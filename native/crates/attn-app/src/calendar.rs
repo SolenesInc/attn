@@ -1,12 +1,8 @@
 use std::cell::Cell;
 
+pub use attn_ui::calendar::HourCycle;
+pub(crate) use attn_ui::calendar::{DAY_S, iso, local_day, local_instant, weekday};
 use rune::time::LocalTime;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum HourCycle {
-    Twelve,
-    TwentyFour,
-}
 
 thread_local! {
     static HOUR_CYCLE: Cell<Option<HourCycle>> = const { Cell::new(None) };
@@ -60,41 +56,6 @@ fn cycle_of_time_format(format: &str) -> HourCycle {
     }
 }
 
-fn clock_in(local: &LocalTime, cycle: HourCycle, seconds: bool) -> String {
-    let second = match seconds {
-        true => format!(":{:02}", local.second),
-        false => String::new(),
-    };
-    match cycle {
-        HourCycle::TwentyFour => format!("{}:{:02}{second}", local.hour, local.minute),
-        HourCycle::Twelve => {
-            let hour = match local.hour % 12 {
-                0 => 12,
-                h => h,
-            };
-            let half = if local.hour < 12 { "AM" } else { "PM" };
-            format!("{hour}:{:02}{second} {half}", local.minute)
-        }
-    }
-}
-
-pub(crate) const DAY_S: i64 = 86_400;
-
-pub(crate) fn local_day(ms: i64) -> i64 {
-    (ms.div_euclid(1000) + i64::from(LocalTime::at(ms).offset)).div_euclid(DAY_S)
-}
-
-pub(crate) fn weekday(day: i64) -> i64 {
-    (day + 4).rem_euclid(7)
-}
-
-pub(crate) fn local_instant(day: i64, seconds: i64) -> i64 {
-    let local_s = day * DAY_S + seconds;
-    let guess = local_s * 1000;
-    let first = (local_s - i64::from(LocalTime::at(guess).offset)) * 1000;
-    (local_s - i64::from(LocalTime::at(first).offset)) * 1000
-}
-
 pub(crate) fn date_of_day(day: i64) -> String {
     let t = LocalTime::at_offset(day * DAY_S * 1000, 0);
     format!("{:04}-{:02}-{:02}", t.year, t.month, t.day)
@@ -139,7 +100,7 @@ fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
 }
 
 pub(crate) fn clock(ms: i64) -> String {
-    clock_in(&LocalTime::at(ms), hour_cycle(), false)
+    attn_ui::calendar::clock(ms, hour_cycle())
 }
 
 pub(crate) fn clock_two_digit(ms: i64) -> String {
@@ -165,7 +126,7 @@ pub(crate) fn clock_or_day(ms: i64, now_ms: i64) -> String {
 }
 
 pub(crate) fn time_of_day(ms: i64) -> String {
-    clock_in(&LocalTime::at(ms), hour_cycle(), true)
+    attn_ui::calendar::time_of_day(ms, hour_cycle())
 }
 
 pub(crate) fn date_time(ms: i64) -> String {
@@ -176,20 +137,6 @@ pub(crate) fn date_time(ms: i64) -> String {
         local.day,
         local.year,
         time_of_day(ms)
-    )
-}
-
-pub(crate) fn iso(ms: i64) -> String {
-    let t = LocalTime::at_offset(ms, 0);
-    format!(
-        "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}.{:03}Z",
-        t.year,
-        t.month,
-        t.day,
-        t.hour,
-        t.minute,
-        t.second,
-        ms.rem_euclid(1000)
     )
 }
 
@@ -260,29 +207,6 @@ mod tests {
             ("", HourCycle::TwentyFour),
         ] {
             assert_eq!(cycle_of_time_format(format), cycle, "{format:?}");
-        }
-    }
-
-    #[test]
-    fn a_clock_time_reads_as_its_hour_cycle_writes_it() {
-        let at = |hour, minute, second| {
-            let mut local = LocalTime::at_offset(0, 0);
-            (local.hour, local.minute, local.second) = (hour, minute, second);
-            local
-        };
-        for ((hour, minute, second), seconds, twelve, twenty_four) in [
-            ((0, 5, 9), false, "12:05 AM", "0:05"),
-            ((9, 30, 0), false, "9:30 AM", "9:30"),
-            ((12, 0, 0), false, "12:00 PM", "12:00"),
-            ((18, 7, 42), true, "6:07:42 PM", "18:07:42"),
-            ((23, 59, 59), true, "11:59:59 PM", "23:59:59"),
-        ] {
-            let local = at(hour, minute, second);
-            assert_eq!(clock_in(&local, HourCycle::Twelve, seconds), twelve);
-            assert_eq!(
-                clock_in(&local, HourCycle::TwentyFour, seconds),
-                twenty_four
-            );
         }
     }
 

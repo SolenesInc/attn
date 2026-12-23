@@ -582,6 +582,6 @@ pub(crate) fn reconnected(state: &mut State, tx: &mut Tx) {
 
 pub(crate) fn poll(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     let listed = is_open(state) && crate::settings::crew_poll(state, tx);
-    let rows = crate::sidebar::crew::poll(state, now, &crate::sidebar::crew::row_prefixes(), tx);
+    let rows = crate::sidebar::crew::poll(state, now, tx);
     charter::poll(state, now, tx) | listed | rows
 }

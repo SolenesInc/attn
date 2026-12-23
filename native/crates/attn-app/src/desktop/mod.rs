@@ -52,7 +52,7 @@ pub(crate) use actions::{
     take_back_ahead,
 };
 pub(crate) use close::{Closing, view as close_confirmation};
-pub(crate) use drag::{DesktopMark, overlay as drag_overlay};
+pub(crate) use drag::overlay as drag_overlay;
 pub(crate) use fit::Widths;
 pub(crate) use host::outpost_name;
 pub use overview::Overview;

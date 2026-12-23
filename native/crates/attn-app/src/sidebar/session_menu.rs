@@ -4,7 +4,7 @@ use attn_protocol::{
     SessionPushBellSetMessage, UnregisterMessage,
 };
 use attn_ui::Tokens;
-use attn_ui::system::{self, IconSize};
+use attn_ui::system;
 use rune::{El, Tx};
 use rune_kit::{MenuItem, Placement};
 
@@ -428,7 +428,7 @@ fn actions(state: &State, menu: &Menu, t: &Tokens) -> Vec<El> {
     let item = |id: &str, glyph: attn_ui::Glyph, label: &str| {
         MenuItem::new(label)
             .key(format!("{MENU}.{id}"))
-            .lead(system::glyph(glyph, IconSize::Regular, t.text_secondary))
+            .lead(system::menu_mark(glyph, t))
     };
     let id = menu.session.clone();
     let priority_label = if priority {

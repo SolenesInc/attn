@@ -5,6 +5,7 @@ use rune::{Color, Shadow};
 pub mod block_gallery;
 pub mod blocks;
 pub mod board_gallery;
+pub mod calendar;
 pub mod chat_gallery;
 pub mod chrome_gallery;
 pub mod colors;

@@ -1,6 +1,7 @@
 mod actions;
 mod agent;
 mod agent_row;
+mod arming;
 mod banner;
 mod bar;
 mod block;
@@ -12,6 +13,8 @@ mod chat;
 mod checklist;
 mod choices;
 mod columns;
+mod crew_pill;
+mod desktop_chip;
 mod dialog;
 mod disclosure;
 mod drag_marks;
@@ -53,6 +56,7 @@ mod setup;
 mod sheet;
 mod shelf;
 mod shelf_row;
+pub mod snooze;
 mod surface;
 mod table;
 mod tabs;
@@ -73,6 +77,7 @@ pub use agent_row::{
     AgentRow, agent_identity, agent_tint, asks_button, asks_marker, chain_mark, priority_flag,
     row_control, run_mark,
 };
+pub use arming::{Armed, Arming};
 pub use banner::{Banner, BannerTone};
 pub use bar::Bar;
 pub use block::Block;
@@ -95,6 +100,11 @@ pub use chat::{
 pub use checklist::{Checklist, StepMark};
 pub use choices::{Choices, swatches};
 pub use columns::Columns;
+pub use crew_pill::{ActivePill, ChiefSetup, RestingDoes, RestingPill, SetupPill};
+pub use desktop_chip::{
+    DesktopChip, DesktopMark, MoreDesktops, chip_strip, desktop_marked, desktop_named,
+    desktop_value, more_desktops, waiting_dot,
+};
 pub use dialog::{Dialog, DialogSize, TOUR_DRAWING};
 pub use disclosure::Disclosure;
 pub use drag_marks::{drag_ghost, drop_target};

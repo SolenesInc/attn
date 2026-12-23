@@ -129,6 +129,11 @@ pub fn row_menu(key: impl Into<String>) -> rune_kit::Menu {
     door::row_menu(key.into())
 }
 
+/// The mark that leads an item of a row's menu.
+pub fn menu_mark(mark: impl Into<crate::Glyph>, t: &Tokens) -> rune::El {
+    glyph(mark, IconSize::Regular, t.text_secondary)
+}
+
 /// `e` lifted over what is under it, on the raised surface with `radius` corners and a shadow.
 pub fn raised(e: rune::El, radius: Radius, t: &Tokens) -> rune::El {
     door::raised(e, radius, t)

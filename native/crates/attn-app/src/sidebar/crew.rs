@@ -1,6 +1,9 @@
+use std::rc::Rc;
+
 use attn_protocol::CrewMember;
 use attn_ui::Tokens;
-use attn_ui::system::{self, IconSize, ListRow, PillLook, Type, words};
+use attn_ui::blocks::{self, Armed, Arming, ChiefSetup, RestingDoes, RestingPill, SetupPill};
+use attn_ui::system::{self, ListRow};
 use rune::{El, Tx};
 use rune_kit::{MenuItem, Placement};
 
@@ -8,27 +11,7 @@ use super::model::AgentRow;
 use crate::State;
 use crate::desktop::role_icon::MemberIcon;
 
-/// How long an armed start waits for its second click: a tripwire about ten times the few
-/// hundred milliseconds a confirming click takes.
-pub(crate) const ARM_SECONDS: f64 = 4.0;
-
-/// How long a confirmed start shows its flare, during which further clicks do nothing.
-const BREAK_SECONDS: f64 = 0.62;
-
 const MENU: &str = "crew-member-menu";
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(crate) enum Phase {
-    Armed,
-    Breaking,
-}
-
-struct Arm {
-    member: String,
-    phase: Phase,
-    until: f64,
-    focus: Option<String>,
-}
 
 struct Menu {
     member: String,
@@ -37,39 +20,24 @@ struct Menu {
 
 #[derive(Default)]
 pub(crate) struct Rows {
-    arm: Option<Arm>,
+    armed: Armed,
     menu: Option<Menu>,
 }
 
 impl Rows {
-    pub(crate) fn armed(&self) -> Option<(String, Phase)> {
-        self.arm.as_ref().map(|arm| (arm.member.clone(), arm.phase))
+    pub(crate) fn armed(&self) -> Option<(String, Arming)> {
+        (self.armed.held()).map(|(key, phase)| (key.to_owned(), phase))
     }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct Resting {
+    pub(crate) key: String,
     pub(crate) member: String,
     pub(crate) name: String,
-    pub(crate) phase: Option<Phase>,
+    pub(crate) phase: Option<Arming>,
     pub(crate) chief: bool,
     pub(crate) icon: MemberIcon,
-}
-
-fn idle_lead(state: &State, harness: Option<&str>, t: &Tokens) -> El {
-    match harness {
-        Some(harness) => system::icon(
-            crate::harness::logo::of(state, harness),
-            IconSize::Regular,
-            t.state_idle,
-        )
-        .icon_one_color(),
-        None => system::dot(
-            t.state_idle,
-            system::DotShape::Filled,
-            system::DotSize::Regular,
-        ),
-    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -96,19 +64,21 @@ impl DesktopEntry {
     }
 }
 
-fn resting_of(member: &CrewMember, is_chief: bool, armed: Option<(&str, Phase)>) -> Resting {
+fn resting_of(member: &CrewMember, is_chief: bool, armed: &Armed) -> Resting {
     let name = if member.name.is_empty() {
         crate::asks::crew_display_name(&member.id)
     } else {
         member.name.clone()
     };
-    let phase = armed
-        .filter(|(id, _)| *id == member.id)
-        .map(|(_, phase)| phase);
+    let key = match is_chief {
+        true => crate::chief::SLOT.to_owned(),
+        false => format!("{CLASSIC_ROW}.{}", member.id),
+    };
     Resting {
+        phase: armed.phase(&key),
+        key,
         member: member.id.clone(),
         name,
-        phase,
         chief: is_chief,
         icon: MemberIcon::of(member),
     }
@@ -118,12 +88,7 @@ pub(crate) fn desktop_entries(state: &State) -> Vec<DesktopEntry> {
     let facts = &state.facts;
     let profile = &facts.profiles.selected;
     let on_screen = state.window.on_screen(facts);
-    let armed = state
-        .window
-        .crew_rows
-        .arm
-        .as_ref()
-        .map(|a| (a.member.as_str(), a.phase));
+    let armed = &state.window.crew_rows.armed;
     let session_by_id = |id: &str| {
         facts
             .sessions
@@ -265,267 +230,78 @@ pub(crate) fn pill_bar(state: &State, entries: &[DesktopEntry], logos: bool, t: 
 }
 
 fn chief_setup_pill(state: &State, chief: &crate::chief::View, logos: bool, t: &Tokens) -> El {
-    use crate::chief::{Phase as ChiefPhase, SLOT};
-    let cue = if chief.phase == ChiefPhase::Unconfigured {
-        "Set up"
-    } else {
-        "starting…"
-    };
-    let phase = match chief.phase {
-        ChiefPhase::Unconfigured => "unconfigured",
-        ChiefPhase::Configuring => "configuring",
-        _ => "starting",
-    };
-    let ground = PillLook::Elevated.ground(t);
-    let cue_ink = attn_ui::colors::moved_until_it_reads(
-        t.brand,
-        t.text_primary,
-        ground,
-        attn_ui::colors::READS,
-    );
-    let pill = system::pill_surface(
-        SLOT,
-        format!("Set up {}", chief.name),
-        PillLook::Elevated,
-        t,
-    )
-    .role("button")
-    .focusable(!chief.busy)
-    .a11y_value(phase)
-    .child(idle_lead(
-        state,
-        logos.then_some(chief.agent.as_deref().unwrap_or_default()),
-        t,
-    ))
-    .child(
-        words(chief.name.clone(), Type::Control, t.text_primary)
-            .key(format!("{SLOT}.name"))
-            .single_line()
-            .truncate()
-            .shrink()
-            .min_w(0.0),
-    )
-    .child(
-        words(cue, Type::Control, cue_ink)
-            .key(format!("{SLOT}.pill"))
-            .single_line(),
-    );
-    if chief.busy {
-        return pill;
-    }
-    pill.on_press_tx(crate::chief::edit).on_key(
-        |state: &mut State, ev: &rune::KeyEvent, tx: &mut Tx| {
-            if ev.key == rune::Key::Enter {
-                crate::chief::edit(state, tx);
-                return true;
-            }
-            false
+    use crate::chief::Phase as ChiefPhase;
+    SetupPill {
+        key: crate::chief::SLOT,
+        name: &chief.name,
+        setup: match chief.phase {
+            ChiefPhase::Unconfigured => ChiefSetup::Unconfigured,
+            ChiefPhase::Configuring => ChiefSetup::Configuring,
+            _ => ChiefSetup::Starting,
         },
-    )
+        busy: chief.busy,
+        logo: logos
+            .then(|| crate::harness::logo::of(state, chief.agent.as_deref().unwrap_or_default())),
+    }
+    .build(crate::chief::edit, t)
 }
 
 fn active_pill_view(state: &State, pill: &ActivePill, logos: bool, t: &Tokens) -> El {
-    let key = &pill.key;
-    let look = if pill.agent.selected {
-        PillLook::Current
-    } else {
-        PillLook::Elevated
-    };
-    let ground = look.ground(t);
-    let (title_kind, title_ink) = attn_ui::blocks::agent_title(
-        pill.agent.state,
-        pill.agent.asks,
-        pill.agent.selected,
-        false,
-        true,
-        t,
+    let ActivePill {
+        key, agent, icon, ..
+    } = pill;
+    let own = icon.as_ref().map(|icon| icon.glyph(&state.pictures));
+    let lead = super::lead(state, key, agent, logos, own.as_ref());
+    let (opened, asked) = (agent.id.clone(), agent.id.clone());
+    let (id, name, under) = (
+        agent.id.clone(),
+        agent.name.clone(),
+        format!("{key}.actions"),
     );
-    let title_kind = if title_kind == Type::Name {
-        Type::Control
-    } else {
-        Type::Small
-    };
-    let own = pill.icon.as_ref().map(|icon| icon.glyph(&state.pictures));
-    let session_id = pill.agent.id.clone();
-    let actions = {
-        let under = format!("{key}.actions");
-        let label = format!("Actions for {}", pill.agent.name);
-        let id = pill.agent.id.clone();
-        let name = pill.agent.name.clone();
-        El::from(
-            system::icon_button(under.clone(), label, "•••", IconSize::Small)
-                .size(system::Size::Small)
-                .ink(t.text_tertiary)
-                .on_press_tx(move |state: &mut State, tx: &mut Tx| {
-                    super::session_menu::open(state, &id, name.clone(), under.clone(), None, tx)
-                })
-                .build(t),
-        )
-    };
-    system::pill_surface(key.clone(), format!("Open {}", pill.agent.name), look, t)
-        .role("button")
-        .focusable(true)
-        .a11y_value(pill.agent.state.wire())
-        .help(pill.agent.hover())
-        .child(super::lead(state, key, &pill.agent, logos, own.as_ref()).build(ground, t))
-        .child(
-            words(pill.agent.name.clone(), title_kind, title_ink)
-                .key(format!("{key}.name"))
-                .single_line()
-                .truncate()
-                .shrink()
-                .min_w(0.0),
-        )
-        .children(crate::asks::opener(key, &pill.agent, t))
-        .children(pill.closing.then(|| {
-            words("closing…", Type::Mono, t.text_tertiary)
-                .key(format!("{key}.closing"))
-                .single_line()
-        }))
-        .child(actions)
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
-            super::open_agent(state, &session_id, tx)
+    blocks::ActivePill::new(key, &agent.name, lead)
+        .current(agent.selected)
+        .closing(pill.closing)
+        .asks(agent.asks)
+        .help(agent.hover())
+        .on_ask(move |state: &mut State, tx: &mut Tx| crate::asks::show_oldest(state, &asked, tx))
+        .on_actions(move |state: &mut State, tx: &mut Tx| {
+            super::session_menu::open(state, &id, name.clone(), under.clone(), None, tx)
         })
+        .build(t)
+        .on_press_tx(move |state: &mut State, tx: &mut Tx| super::open_agent(state, &opened, tx))
 }
 
 fn resting_pill_view(state: &State, m: &Resting, t: &Tokens) -> El {
-    let key = if m.chief {
-        crate::chief::SLOT.to_owned()
-    } else {
-        format!("{CLASSIC_ROW}.{}", m.member)
-    };
-    let armed = m.phase == Some(Phase::Armed);
-    let start_label = if armed {
-        format!("Start {} — click again to confirm", m.name)
-    } else {
-        format!("Start {}", m.name)
-    };
-    let look = if armed {
-        PillLook::Armed
-    } else {
-        PillLook::Quiet
-    };
-    let ink = if armed {
-        t.text_primary
-    } else if m.chief {
-        t.text_secondary
-    } else {
-        t.text_tertiary
-    };
-    let armed_ink = attn_ui::colors::moved_until_it_reads(
-        t.warning,
-        t.text_primary,
-        look.ground(t),
-        attn_ui::colors::READS,
-    );
-    let sun = {
-        let (member, row_key) = (m.member.clone(), key.clone());
-        let sun = system::icon_button(
-            format!("{key}.start"),
-            start_label.clone(),
-            m.icon.glyph(&state.pictures),
-            IconSize::Small,
-        )
-        .size(system::Size::Small);
-        let sun = match m.phase {
-            None => sun.ink(t.text_dimmed),
-            Some(_) => sun.ink(armed_ink).selected(true),
-        };
-        El::from(
-            sun.on_press_tx(move |state: &mut State, tx: &mut Tx| {
-                trigger(state, &row_key, &member, tx)
-            })
-            .build(t),
-        )
-    };
-    let actions = {
-        let (member, under) = (m.member.clone(), format!("{key}.actions"));
-        El::from(
-            system::icon_button(
-                under.clone(),
-                format!("Actions for {}", m.name),
-                "•••",
-                IconSize::Small,
-            )
-            .size(system::Size::Small)
-            .ink(t.text_dimmed)
-            .on_press_tx(move |state: &mut State, tx: &mut Tx| {
-                open_menu(state, &member, &under, tx)
-            })
-            .build(t),
-        )
-    };
-    let (member, pressed, outside) = (m.member.clone(), key.clone(), m.member.clone());
-    let mut pill = system::pill_surface(key.clone(), start_label, look, t)
-        .role("listitem")
-        .a11y_value(if armed { "armed" } else { "between sessions" })
-        .child(
-            words(m.name.clone(), Type::Small, ink)
-                .key(format!("{key}.name"))
-                .single_line()
-                .truncate()
-                .shrink()
-                .min_w(0.0),
-        )
-        .children(armed.then(|| {
-            words("confirm", Type::Tag, armed_ink)
-                .key(format!("{key}.confirm"))
-                .single_line()
-        }))
-        .child(sun)
-        .child(actions)
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| trigger(state, &pressed, &member, tx));
-    if armed {
-        pill = pill
-            .on_key(|state: &mut State, ev: &rune::KeyEvent, _: &mut Tx| {
-                ev.key == rune::Key::Escape && disarm(state)
-            })
-            .on_press_outside(move |state: &mut State, _: &mut Tx| {
-                if state
-                    .window
-                    .crew_rows
-                    .arm
-                    .as_ref()
-                    .is_some_and(|a| a.member == outside)
-                {
-                    disarm(state);
-                }
-            });
+    let (key, member) = (m.key.clone(), m.member.clone());
+    let (armed_key, menu_of) = (m.key.clone(), m.member.clone());
+    let under = format!("{key}.actions");
+    RestingPill {
+        key: &m.key,
+        name: &m.name,
+        chief: m.chief,
+        arming: m.phase,
+        mark: m.icon.glyph(&state.pictures),
     }
-    pill
+    .build(
+        RestingDoes {
+            press: Rc::new(move |state: &mut State, tx: &mut Tx| trigger(state, &key, &member, tx)),
+            disarm: Rc::new(move |state: &mut State, _: &mut Tx| {
+                state.window.crew_rows.armed.disarm_key(&armed_key)
+            }),
+            actions: Some(Rc::new(move |state: &mut State, tx: &mut Tx| {
+                open_menu(state, &menu_of, &under, tx)
+            })),
+        },
+        t,
+    )
 }
 
-pub(crate) fn trigger(state: &mut State, row_key: &str, member: &str, tx: &mut Tx) {
-    let now = tx.clock();
-    let one_click = crate::chief::member(state).is_some_and(|c| c.id == member);
-    let armed = match &state.window.crew_rows.arm {
-        Some(arm) if arm.member == member => arm.phase,
-        _ if one_click => Phase::Armed,
-        _ => {
-            state.window.crew_rows.arm = Some(Arm {
-                member: member.to_owned(),
-                phase: Phase::Armed,
-                until: now + ARM_SECONDS,
-                focus: tx
-                    .focused()
-                    .map(str::to_owned)
-                    .filter(|f| !f.starts_with(row_key)),
-            });
-            tx.wake_at(now + ARM_SECONDS);
-            return;
-        }
-    };
-    if armed == Phase::Breaking {
+fn trigger(state: &mut State, key: &str, member: &str, tx: &mut Tx) {
+    let chief = crate::chief::member(state).is_some_and(|c| c.id == member);
+    if !state.window.crew_rows.armed.press(key, chief, tx) {
         return;
     }
-    state.window.crew_rows.arm = Some(Arm {
-        member: member.to_owned(),
-        phase: Phase::Breaking,
-        until: now + BREAK_SECONDS,
-        focus: None,
-    });
-    tx.wake_at(now + BREAK_SECONDS);
-    if one_click {
+    if chief {
         crate::chief::start(state, tx);
     } else {
         crate::crew::start(state, member, tx);
@@ -533,40 +309,11 @@ pub(crate) fn trigger(state: &mut State, row_key: &str, member: &str, tx: &mut T
 }
 
 pub(crate) fn disarm(state: &mut State) -> bool {
-    let armed = state
-        .window
-        .crew_rows
-        .arm
-        .as_ref()
-        .is_some_and(|arm| arm.phase == Phase::Armed);
-    if armed {
-        state.window.crew_rows.arm = None;
-    }
-    armed
+    state.window.crew_rows.armed.disarm()
 }
 
-pub(crate) fn poll(state: &mut State, now: f64, row_prefixes: &[String], tx: &Tx) -> bool {
-    let Some(arm) = &state.window.crew_rows.arm else {
-        return false;
-    };
-    let focused = tx.focused();
-    let wandered = arm.phase == Phase::Armed
-        && focused != arm.focus.as_deref()
-        && !focused.is_some_and(|f| {
-            row_prefixes.iter().any(|p| {
-                let row = format!("{p}{}", arm.member);
-                f == row || f.starts_with(&format!("{row}."))
-            })
-        });
-    if now >= arm.until || wandered {
-        state.window.crew_rows.arm = None;
-        return true;
-    }
-    false
-}
-
-pub(crate) fn row_prefixes() -> [String; 1] {
-    [format!("{CLASSIC_ROW}.")]
+pub(crate) fn poll(state: &mut State, now: f64, tx: &Tx) -> bool {
+    state.window.crew_rows.armed.poll(now, tx.focused())
 }
 
 pub(crate) const CLASSIC_ROW: &str = "sidebar.crew";
@@ -660,11 +407,7 @@ pub(crate) fn menu_view(state: &State, t: &Tokens) -> Vec<El> {
             "Member details"
         })
         .key(format!("{MENU}.details"))
-        .lead(system::icon(
-            &attn_ui::icon::CHIEF,
-            IconSize::Small,
-            t.text_tertiary,
-        ))
+        .lead(system::menu_mark(&attn_ui::icon::CHIEF, t))
         .on_select_tx(move |state: &mut State, tx: &mut Tx| {
             let opener = state.window.crew_rows.menu.take().map(|m| m.under);
             state.window.leave_overlay(crate::focus::Overlay::CrewMenu);

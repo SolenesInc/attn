@@ -1,8 +1,11 @@
 use std::collections::{HashMap, HashSet};
 
 use attn_ui::Tokens;
-use attn_ui::blocks::{Inline, Rail};
-use attn_ui::system::{self, GroupHead, IconSize, ListRow, Type, words};
+use attn_ui::blocks::{
+    DesktopChip, DesktopMark, Inline, MoreDesktops, Rail, chip_strip, desktop_marked,
+    desktop_named, desktop_value, more_desktops, waiting_dot,
+};
+use attn_ui::system::{self, GroupHead, IconSize, Type, words};
 use rune::{El, Tx};
 use rune_kit::ScrollBar;
 
@@ -12,7 +15,6 @@ use super::queue::Bands;
 use crate::State;
 
 use super::crowding::{Contents, DesktopWidths, GivenUp, Part};
-use crate::desktop::DesktopMark;
 use crate::shell::View;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -103,47 +105,19 @@ fn slotted(chips: &[Chip], crowded: bool) -> (Vec<&Chip>, Extras) {
     (slotted, extras)
 }
 
-#[derive(Clone, Copy, PartialEq)]
-pub(crate) enum Look {
-    Strip,
-    Bar,
-}
-
 fn drop_on(state: &State, desktop: &str) -> Option<DesktopMark> {
     state.window.desk.drag.as_ref()?.desktop_mark(desktop)
 }
 
-fn said(chip: &Chip, look: Look) -> (String, String) {
-    let asks = if chip.asks { ", has open asks" } else { "" };
-    let named = match &chip.keys {
-        Some(keys) => format!("{} ({keys})", chip.title),
-        None => chip.title.clone(),
-    };
-    let label = format!("{named}{}{asks}", waiting_words(chip.waiting, look));
-    (named, label)
-}
-
-fn chip_value(current: bool, empty: bool) -> &'static str {
-    match (current, empty) {
-        (true, true) => "current, Empty desktop",
-        (true, false) => "current",
-        (false, true) => "Empty desktop",
-        (false, false) => "",
-    }
-}
-
-pub(crate) fn chip(
-    prefix: &str,
-    chip: &Chip,
-    look: Look,
-    drop: Option<DesktopMark>,
-    t: &Tokens,
-) -> El {
+fn bar_chip(chip: &Chip, drop: Option<DesktopMark>, t: &Tokens) -> El {
     let desktop = chip.desktop.clone();
-    let (named, label) = said(chip, look);
     let slot = chip.slot.unwrap_or_default();
+    let key = format!("queue-bar.desktop.{slot}");
+    let named = desktop_named(&chip.title, chip.keys.as_deref());
+    let asks = if chip.asks { ", has open asks" } else { "" };
+    let label = format!("{named}{}{asks}", turns_waiting(chip.waiting));
     let face = system::chip_button(
-        format!("{prefix}.{slot}"),
+        key.clone(),
         label,
         system::number_chip(slot, chip.current, chip.empty, t),
         false,
@@ -151,144 +125,91 @@ pub(crate) fn chip(
         t,
     )
     .help(named)
-    .a11y_value(chip_value(chip.current, chip.empty))
+    .a11y_value(desktop_value(chip.current, chip.empty))
     .on_press_tx(move |state: &mut State, tx: &mut Tx| open_desktop(state, &desktop, tx))
-    .children(waiting_mark(
-        &format!("{prefix}.{slot}"),
-        chip.waiting,
-        look,
-        t,
-    ));
-    dropped(face, drop, t)
+    .children(waiting_count(&key, chip.waiting, t));
+    desktop_marked(face, drop, t)
 }
 
-fn dropped(face: El, drop: Option<DesktopMark>, t: &Tokens) -> El {
-    match drop {
-        None => face,
-        Some(DesktopMark::Source) => face.opacity(0.4),
-        Some(DesktopMark::Accepts) => face.border(1.0, t.brand).border_dash(2.0, 2.0),
-        Some(DesktopMark::Target) => face.border(1.0, t.brand).fill(t.brand.alpha(0.18)),
+fn turns_waiting(waiting: usize) -> String {
+    match waiting {
+        0 => String::new(),
+        1 => ", 1 turn waiting".into(),
+        n => format!(", {n} turns waiting"),
     }
 }
 
-fn waiting_words(waiting: usize, look: Look) -> String {
-    match (waiting, look) {
-        (0, _) => String::new(),
-        (_, Look::Strip) => ", has turns waiting".into(),
-        (1, Look::Bar) => ", 1 turn waiting".into(),
-        (n, Look::Bar) => format!(", {n} turns waiting"),
-    }
-}
-
-fn waiting_mark(chip: &str, waiting: usize, look: Look, t: &Tokens) -> Option<El> {
-    (waiting > 0).then(|| match look {
-        Look::Strip => waiting_dot(t),
-        Look::Bar => system::count_badge(waiting, t.warning, attn_ui::ink_on(t.warning, t))
+fn waiting_count(chip: &str, waiting: usize, t: &Tokens) -> Option<El> {
+    (waiting > 0).then(|| {
+        system::count_badge(waiting, t.warning, attn_ui::ink_on(t.warning, t))
             .key(format!("{chip}.waiting"))
             .role("none")
             .pin(None, Some(-BADGE_RISE), Some(-BADGE_OVERHANG), None)
-            .inert(),
+            .inert()
     })
 }
 
-fn extras_chip(key: &str, extras: Extras, look: Look, t: &Tokens) -> Option<El> {
-    let Extras {
-        count,
-        waiting,
-        selected,
-        crowded,
-    } = extras;
+fn bar_extras(extras: &Extras, t: &Tokens) -> Option<El> {
+    const KEY: &str = "queue-bar.desktop-extras";
+    let count = extras.count;
     (count > 0).then(|| {
-        let ink = if selected {
-            t.text_primary
-        } else {
-            t.text_tertiary
+        let ink = match extras.selected {
+            true => t.text_primary,
+            false => t.text_tertiary,
         };
         system::chip_button(
-            key,
+            KEY,
             format!(
-                "{count} more desktop{}{}{}",
-                if count == 1 { "" } else { "s" },
-                if crowded { "" } else { " without a shortcut" },
-                waiting_words(waiting, look)
+                "{}{}",
+                more_desktops(count, extras.crowded),
+                turns_waiting(extras.waiting)
             ),
             system::tonal_chip(words(format!("+{count}"), Type::Tag, ink), t),
             false,
             system::Size::Compact,
             t,
         )
-        .on_press_tx(|state: &mut State, tx: &mut Tx| {
-            crate::dispatch(state, crate::Action::DesktopOverview, tx);
-        })
-        .children(waiting_mark(key, waiting, look, t))
+        .on_press_tx(overview)
+        .children(waiting_count(KEY, extras.waiting, t))
     })
+}
+
+fn overview(state: &mut State, tx: &mut Tx) {
+    crate::dispatch(state, crate::Action::DesktopOverview, tx);
 }
 
 fn strip_chip(chip: &Chip, drop: Option<DesktopMark>, t: &Tokens) -> El {
     let desktop = chip.desktop.clone();
-    let (named, label) = said(chip, Look::Strip);
     let slot = chip.slot.unwrap_or_default();
-    let face = system::number_chip(slot, chip.selected, chip.empty, t)
-        .children((chip.waiting > 0).then(|| waiting_dot(t)));
-    let button = system::chip_button(
-        format!("queue.desktop.{slot}"),
-        label,
-        face,
-        false,
-        system::Size::Small,
-        t,
-    )
-    .help(named)
-    .a11y_value(chip_value(chip.current, chip.empty))
-    .on_press_tx(move |state: &mut State, tx: &mut Tx| open_desktop(state, &desktop, tx));
-    dropped(button, drop, t)
+    DesktopChip {
+        key: format!("queue.desktop.{slot}"),
+        name: &chip.title,
+        slot,
+        current: chip.selected,
+        home: chip.selected && !chip.current,
+        empty: chip.empty,
+        waiting: chip.waiting > 0,
+        asks: chip.asks,
+        keys: chip.keys.as_deref(),
+        drop,
+    }
+    .build(t)
+    .on_press_tx(move |state: &mut State, tx: &mut Tx| open_desktop(state, &desktop, tx))
 }
 
-fn strip_extras(extras: Extras, t: &Tokens) -> Option<El> {
-    let Extras {
-        count,
-        waiting,
-        selected,
-        crowded,
-    } = extras;
-    (count > 0).then(|| {
-        let ink = if selected {
-            t.text_primary
-        } else {
-            t.text_tertiary
-        };
-        let face = system::tonal_chip(words(format!("+{count}"), Type::Tag, ink), t)
-            .children((waiting > 0).then(|| waiting_dot(t)));
-        system::chip_button(
-            "queue.desktop-extras",
-            format!(
-                "{count} more desktop{}{}{}",
-                if count == 1 { "" } else { "s" },
-                if crowded { "" } else { " without a shortcut" },
-                waiting_words(waiting, Look::Strip)
-            ),
-            face,
-            false,
-            system::Size::Small,
-            t,
-        )
-        .on_press_tx(|state: &mut State, tx: &mut Tx| {
-            crate::dispatch(state, crate::Action::DesktopOverview, tx);
-        })
+fn strip_extras(extras: &Extras, t: &Tokens) -> Option<El> {
+    (extras.count > 0).then(|| {
+        MoreDesktops {
+            key: "queue.desktop-extras".into(),
+            count: extras.count,
+            current: extras.selected,
+            waiting: extras.waiting > 0,
+            crowded: extras.crowded,
+        }
+        .build(t)
+        .on_press_tx(overview)
     })
 }
-
-fn waiting_dot(t: &Tokens) -> El {
-    system::ringed_dot(t.warning, t.bg_panel).pin(
-        None,
-        Some(-DOT_OVERHANG),
-        Some(-DOT_OVERHANG),
-        None,
-    )
-}
-
-/// How far a desktop chip's waiting dot hangs past its corner: half the dot.
-const DOT_OVERHANG: f32 = system::RINGED_DOT / 2.0;
 
 pub(crate) fn desktop_strip(state: &State, bands: &Bands<'_>, t: &Tokens) -> El {
     let current = state
@@ -299,38 +220,20 @@ pub(crate) fn desktop_strip(state: &State, bands: &Bands<'_>, t: &Tokens) -> El 
     let user_chips = visible_user_chips(state, turns_on(bands));
     let (chips, extras) = slotted(&user_chips, false);
     let overview_keys = crate::palette::label_of(state, &crate::Action::DesktopOverview);
-    let has_chips = !chips.is_empty() || extras.count > 0;
-    ListRow::column()
-        .key("queue.strip")
-        .border_sides([1.0, 0.0, 0.0, 0.0], t.border)
-        .children(has_chips.then(|| {
-            Inline::tight()
-                .key("queue.desktops")
-                .role("group")
-                .label("Desktops")
-                .w_full()
-                .children(
-                    chips
-                        .iter()
-                        .map(|c| strip_chip(c, drop_on(state, &c.desktop), t)),
-                )
-                .children(strip_extras(extras, t))
-        }))
-        .child(
-            GroupHead::new("queue.desktop-current", current.clone())
-                .heading()
-                .name(current)
-                .action(
-                    "queue.desktop-overview",
-                    "overview",
-                    "Desktop overview",
-                    |state: &mut State, tx: &mut Tx| {
-                        crate::dispatch(state, crate::Action::DesktopOverview, tx);
-                    },
-                )
-                .action_keys(overview_keys)
-                .build(t),
+    let chips = (chips.iter())
+        .map(|c| strip_chip(c, drop_on(state, &c.desktop), t))
+        .chain(strip_extras(&extras, t))
+        .collect();
+    let head = GroupHead::new("queue.desktop-current", current.clone())
+        .name(current)
+        .action(
+            "queue.desktop-overview",
+            "overview",
+            "Desktop overview",
+            overview,
         )
+        .action_keys(overview_keys);
+    chip_strip("queue.strip", "queue.desktops", "Desktops", chips, head, t)
 }
 
 fn turns_on<'a>(bands: &Bands<'a>) -> Vec<&'a str> {
@@ -512,19 +415,19 @@ fn rail_automations_chip(
 
 fn rail_chip(chip: &Chip, t: &Tokens) -> El {
     let desktop = chip.desktop.clone();
-    let (named, label) = said(chip, Look::Strip);
-    let face = system::number_chip(chip.number, chip.current, chip.empty, t)
-        .children((chip.waiting > 0).then(|| waiting_dot(t)));
-    system::chip_button(
-        format!("rail.desktop.{}", chip.number),
-        label,
-        face,
-        false,
-        system::Size::Small,
-        t,
-    )
-    .help(named)
-    .a11y_value(chip_value(chip.current, chip.empty))
+    DesktopChip {
+        key: format!("rail.desktop.{}", chip.number),
+        name: &chip.title,
+        slot: chip.number,
+        current: chip.current,
+        home: false,
+        empty: chip.empty,
+        waiting: chip.waiting > 0,
+        asks: chip.asks,
+        keys: chip.keys.as_deref(),
+        drop: None,
+    }
+    .build(t)
     .on_press_tx(move |state: &mut State, tx: &mut Tx| open_desktop(state, &desktop, tx))
 }
 
@@ -661,14 +564,9 @@ fn desktops(state: &State, chips: Vec<&Chip>, extras: Extras, t: &Tokens) -> El 
         .h_full()
         .children(chips.into_iter().map(|c| {
             let drop = drop_on(state, &c.desktop);
-            chip("queue-bar.desktop", c, Look::Bar, drop, t)
+            bar_chip(c, drop, t)
         }))
-        .children(extras_chip(
-            "queue-bar.desktop-extras",
-            extras,
-            Look::Bar,
-            t,
-        ))
+        .children(bar_extras(&extras, t))
         .child(rune::el().w(BADGE_OVERHANG))
 }
 
