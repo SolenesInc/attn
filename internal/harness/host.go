@@ -105,6 +105,7 @@ type HostSessions interface {
 	// BotInstructionsNote is what a prompt says of the changes that others made to the instructions of the session's bot
 	// since version sent, "" for none, and the version they are at, nil for a session without a bot.
 	BotInstructionsNote(id SessionID, sent *int) (note string, version *int)
+	RefuseStart(id SessionID) error
 	Reload(id SessionID, cols, rows int) error
 	LaunchUnconfirmed(id SessionID, reason string)
 	EnsureTranscriptWatcher(id SessionID, path string)

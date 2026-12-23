@@ -78,18 +78,6 @@ func gardenRulesWith(words func(id, path string) Node) Node {
 	return Use("session.garden", "content/garden.md", bind("ids"), bind("guide"), bind("search"), bind("planting"))
 }
 
-func botStanding(id, path string, more ...Binding) Node {
-	return Use(id, path, append(more, Bind("name", Input(botName)), Bind("id", Input(botID)), Bind("folder", Input(botFolder)))...)
-}
-
-func botCard(id, path string) Binding {
-	return Bind("card", When(Enabled(botChat), Use(id, path)))
-}
-
-func botInterview(id, path string) Node {
-	return Use(id, path, Bind("id", Input(botID)), Bind("folder", Input(botFolder)))
-}
-
 func cliWords(id, path string) Node { return Use(id+"-cli", path+"-cli.md") }
 
 var (
@@ -100,7 +88,7 @@ var (
 		forSurface("session.agent", "content/agent"),
 		cliTeaching(Trim(Join(" ",
 			Use("session.agent-reach", "content/agent-reach.md"),
-			Choose(Present(botName), Compose(), Use("session.rename-session", "content/session/rename-session.md")))), "agent", "session"),
+			Use("session.rename-session", "content/session/rename-session.md"))), "agent", "session"),
 		When(Enabled(claudeCodePeerTools), Use("session.claude-code-peer-tools", "content/claude-code-peer-tools.md")),
 		Use("session.agent-trust", "content/agent-trust.md"),
 		Choose(Enabled(chatSession), Compose(), Use("session.file-paths", "content/session/file-paths.md")),
@@ -134,11 +122,13 @@ var session = Recipient{
 			"hooks.Launch.Instructions: Claude appends system instructions; Codex sets developer instructions; capable plugins receive launch instructions. Triggering and delivery remain with the existing adapters.",
 			Compose(
 				When(Present(botName), Compose(
-					toolsOr(botStanding("session.bot-tools", "content/session/bot-tools.md", botCard("session.bot-ask-card", "content/session/bot-ask-card.md")), botStanding("session.bot-cli", "content/session/bot-cli.md", botCard("session.bot-ask-card-cli", "content/session/bot-ask-card-cli.md"))),
+					Use("session.bot-tools", "content/session/bot-tools.md",
+						Bind("name", Input(botName)), Bind("id", Input(botID)), Bind("folder", Input(botFolder)),
+						Bind("card", When(Enabled(botChat), Use("session.bot-ask-card", "content/session/bot-ask-card.md")))),
 					When(Enabled(botInstructionsCleared), Use("session.bot-instructions-cleared", "content/session/bot-instructions-cleared.md")),
 					Choose(Present(botInstructions),
 						Use("session.bot-instructions", "content/session/bot-instructions.md", Bind("instructions", Input(botInstructions))),
-						When(Enabled(botChat), toolsOr(botInterview("session.bot-interview-tools", "content/session/bot-interview-tools.md"), botInterview("session.bot-interview-cli", "content/session/bot-interview-cli.md")))),
+						When(Enabled(botChat), Use("session.bot-interview-tools", "content/session/bot-interview-tools.md", Bind("id", Input(botID)), Bind("folder", Input(botFolder))))),
 				)),
 				When(Present(crewPriming), Compose(crewCleared, Input(crewPriming), quickCaptureGuidance)),
 				launchAttnMap,

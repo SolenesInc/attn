@@ -124,7 +124,11 @@ func (d *Daemon) agentCallFor(r *http.Request) (*agentCall, error) {
 }
 
 func (d *Daemon) agentCaller(token string, header http.Header) (*agentCall, error) {
-	credential, err := d.agentKey.verify(token)
+	key, err := d.agentKey()
+	if err != nil {
+		return nil, err
+	}
+	credential, err := key.verify(token)
 	if err != nil {
 		return nil, err
 	}

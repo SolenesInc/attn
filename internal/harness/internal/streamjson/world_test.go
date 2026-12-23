@@ -183,6 +183,8 @@ func (s sessions) List() []*protocol.Session { return []*protocol.Session{s.Get(
 
 func (sessions) Remote(harness.SessionID) bool { return false }
 
+func (s sessions) RefuseStart(harness.SessionID) error { return nil }
+
 func (s sessions) Instructions(harness.SessionID, bool, string) (string, int) {
 	return s.instructions, 0
 }

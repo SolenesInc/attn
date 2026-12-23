@@ -300,6 +300,14 @@ func (h hostSessions) InstructionsVersion(id harness.SessionID) int {
 	return h.d.instructionsVersion(protocol.SessionID(id))
 }
 
+func (h hostSessions) RefuseStart(id harness.SessionID) error {
+	if _, bot := h.d.botRunning(id); !bot {
+		return nil
+	}
+	_, err := h.d.agentKey()
+	return err
+}
+
 func (h hostSessions) Instructions(id harness.SessionID, agentTools bool, launchMap string) (string, int) {
 	launch, _, version, err := h.d.prepareLaunchContextWithVersion(id, false, agentTools)
 	if err != nil {

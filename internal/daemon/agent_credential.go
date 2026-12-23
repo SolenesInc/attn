@@ -20,48 +20,60 @@ import (
 
 const agentKeyFile = "agent-key"
 
-type agentKey struct {
-	secret []byte
-	err    error
+const agentKeyBytes = 32
+
+type agentKey []byte
+
+func (d *Daemon) agentKey() (agentKey, error) {
+	d.agentKeyMu.Lock()
+	defer d.agentKeyMu.Unlock()
+	if d.loadedAgentKey != nil {
+		return d.loadedAgentKey, nil
+	}
+	key, replaced, err := loadAgentKey(filepath.Join(d.dataRoot, agentKeyFile))
+	if err != nil {
+		return nil, fmt.Errorf("attn cannot read its key for agent tools: %w", err)
+	}
+	if replaced {
+		d.logf("agent tools: %s held no key, so attn replaced it with a new one", agentKeyFile)
+	}
+	d.loadedAgentKey = key
+	return key, nil
 }
 
-func loadAgentKey(dataRoot string) agentKey {
-	path := filepath.Join(dataRoot, agentKeyFile)
+func loadAgentKey(path string) (key agentKey, replaced bool, err error) {
 	data, err := os.ReadFile(path)
-	if errors.Is(err, os.ErrNotExist) {
-		data, err = createAgentKey(dataRoot, path)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, false, err
 	}
-	if err != nil {
-		return agentKey{err: fmt.Errorf("agent key %s: %w", path, err)}
+	found := err == nil
+	if found {
+		if secret, err := hex.DecodeString(strings.TrimSpace(string(data))); err == nil && len(secret) == agentKeyBytes {
+			return secret, false, nil
+		}
 	}
-	secret, err := hex.DecodeString(strings.TrimSpace(string(data)))
-	if err != nil || len(secret) < 32 {
-		return agentKey{err: fmt.Errorf("agent key %s holds no 32-byte hex key", path)}
-	}
-	return agentKey{secret: secret}
+	key, err = writeAgentKey(path)
+	return key, found, err
 }
 
-func createAgentKey(dataRoot, path string) ([]byte, error) {
-	if err := os.MkdirAll(dataRoot, 0o700); err != nil {
+func writeAgentKey(path string) (agentKey, error) {
+	key := make(agentKey, agentKeyBytes)
+	if _, err := rand.Read(key); err != nil {
 		return nil, err
 	}
-	random := make([]byte, 32)
-	if _, err := rand.Read(random); err != nil {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return nil, err
 	}
-	data := []byte(hex.EncodeToString(random))
-	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
-	if errors.Is(err, os.ErrExist) {
-		return os.ReadFile(path)
-	}
+	draft, err := os.CreateTemp(filepath.Dir(path), agentKeyFile+".*")
 	if err != nil {
 		return nil, err
 	}
-	if _, err := file.Write(data); err != nil {
-		_ = file.Close()
+	defer os.Remove(draft.Name())
+	_, err = draft.WriteString(hex.EncodeToString(key))
+	if err = errors.Join(err, draft.Sync(), draft.Close()); err != nil {
 		return nil, err
 	}
-	return data, file.Close()
+	return key, os.Rename(draft.Name(), path)
 }
 
 type agentCredentialKind byte
@@ -79,15 +91,12 @@ type agentCredential struct {
 
 func (k agentKey) sign(c agentCredential) string {
 	subject := string(c.kind) + "." + c.name
-	mac := hmac.New(sha256.New, k.secret)
+	mac := hmac.New(sha256.New, k)
 	mac.Write([]byte(subject))
 	return subject + "." + hex.EncodeToString(mac.Sum(nil))
 }
 
 func (k agentKey) verify(token string) (agentCredential, error) {
-	if k.err != nil {
-		return agentCredential{}, k.err
-	}
 	subject, signature, signed := cutLast(token, ".")
 	kind, name, named := strings.Cut(subject, ".")
 	c := agentCredential{name: name}
@@ -120,7 +129,8 @@ func (d *Daemon) agentTools(t harness.TerminalID) *harness.AgentTools {
 }
 
 func (d *Daemon) agentToolsServed() bool {
-	return d.agentKey.err == nil
+	_, err := d.agentKey()
+	return err == nil
 }
 
 func (d *Daemon) carriesAgentTools(agent string, kind harness.Kind) bool {
@@ -148,8 +158,9 @@ func (d *Daemon) addressCarriesAgentTools(a who.Address) bool {
 }
 
 func (d *Daemon) agentToolsFor(c agentCredential) *harness.AgentTools {
-	if !d.agentToolsServed() {
+	key, err := d.agentKey()
+	if err != nil {
 		return nil
 	}
-	return &harness.AgentTools{URL: d.agentToolsURL(), Credential: d.agentKey.sign(c)}
+	return &harness.AgentTools{URL: d.agentToolsURL(), Credential: key.sign(c)}
 }
