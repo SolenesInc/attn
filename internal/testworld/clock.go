@@ -23,10 +23,10 @@ func listenForClock(t testing.TB, dir string) *stepclock.Hub {
 		t.Fatalf("listen for stepped clock: %v", err)
 	}
 	t.Cleanup(func() {
+		hub.Close()
 		if held := hub.Held(); len(held) > 0 {
 			t.Errorf("the stepped clock was still held when the test ended: %v", held)
 		}
-		hub.Close()
 	})
 	return hub
 }
