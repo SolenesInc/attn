@@ -327,9 +327,13 @@ impl AppStore {
     pub(crate) fn route_reply(&self, reply: Reply) {
         let owned = if !reply.request_id.is_empty() {
             let mut hub = self.hub.lock().unwrap();
-            hub.request_owners
-                .remove(&reply.request_id)
-                .and_then(|key| hub.windows.get(&key).map(|entry| entry.deliver.clone()))
+            let owners = &mut hub.request_owners;
+            let owner = if reply.event.ends_with("_progress") {
+                owners.get(&reply.request_id).cloned()
+            } else {
+                owners.remove(&reply.request_id)
+            };
+            owner.and_then(|key| hub.windows.get(&key).map(|entry| entry.deliver.clone()))
         } else {
             None
         };

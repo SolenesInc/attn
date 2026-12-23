@@ -1,0 +1,326 @@
+use std::path::PathBuf;
+
+use attn_app::Action;
+use attn_protocol::{
+    FileBringProgressMessage, FileBringResultMessage, InitialStateMessage, Session,
+};
+use attn_testkit::tree::{pane, row as split};
+use attn_testkit::{Answer, Daemon, Request, Target, World};
+use rune::{ClipboardContent, Key};
+use serde_json::{Value, json};
+
+use super::chat_tile::{
+    arrange, chat_session, emit, idle, press, rows, start_as, start_with, talked, timeline,
+};
+use super::keys::press as press_action;
+use super::remote_shell::{self, connected};
+
+const COMPOSER: &str = "tile.c.chat.composer";
+const OUTPOST: &str = "studio-id";
+
+fn held_brings(daemon: &Daemon) {
+    daemon.on("file_bring", |_| Vec::<Value>::new());
+}
+
+fn on_the_outpost() -> Session {
+    Session {
+        host: Some(OUTPOST.into()),
+        ..chat_session(None)
+    }
+}
+
+fn with_studio(state: InitialStateMessage) -> InitialStateMessage {
+    InitialStateMessage {
+        outposts: Some(vec![connected()]),
+        ..state
+    }
+}
+
+/// A chat whose agent runs on the outpost studio, with every bring held for the test to answer.
+fn remote_chat(daemon: Daemon) -> World {
+    held_brings(&daemon);
+    let mut world = start_with(daemon, on_the_outpost(), with_studio);
+    world.open_desktop();
+    emit(&mut world, 1, true, timeline(rows(), idle()));
+    world
+}
+
+fn file(world: &World, name: &str) -> PathBuf {
+    let path = world.data_dir().with_file_name(name);
+    std::fs::write(&path, b"%PDF-1.7").unwrap();
+    path
+}
+
+fn drop_on(world: &mut World, key: &str, paths: &[PathBuf]) {
+    let [x, y, w, h] = world.rect(key);
+    let middle = ((x + w / 2.0) as f32, (y + h / 2.0) as f32);
+    world.gesture(|app| app.runtime.drop_files(paths.to_vec(), Some(middle)));
+    world.settle();
+}
+
+fn drop_on_chat(world: &mut World, paths: &[PathBuf]) {
+    drop_on(world, "tile.c.chat.body", paths);
+}
+
+fn write(world: &mut World, text: &str) {
+    world.gesture(|app| app.type_text(text));
+    world.settle();
+}
+
+fn composed(world: &World) -> String {
+    (world.screen().get(Target::key(COMPOSER)).value).unwrap_or_default()
+}
+
+fn sends(world: &World) -> Vec<String> {
+    (world.daemon.sent_of("chat_send").iter())
+        .map(|sent| sent["text"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+fn progressed(world: &mut World, bring: &Request, bytes: i64, total: i64) {
+    world.daemon.reply_to(
+        bring,
+        FileBringProgressMessage {
+            bytes,
+            total,
+            ..FileBringProgressMessage::new()
+        },
+    );
+    world.settle();
+}
+
+fn arrived(world: &mut World, bring: &Request, path: &str) {
+    world.daemon.reply_to(
+        bring,
+        FileBringResultMessage {
+            success: true,
+            path: Some(path.into()),
+            ..FileBringResultMessage::new()
+        },
+    );
+    world.settle();
+}
+
+fn failed(world: &mut World, bring: &Request, error: &str) {
+    world.daemon.reply_to(
+        bring,
+        FileBringResultMessage {
+            error: Some(error.into()),
+            ..FileBringResultMessage::new()
+        },
+    );
+    world.settle();
+}
+
+fn typed(world: &World) -> Vec<(String, String)> {
+    (world.daemon.sent_of("pty_input").iter())
+        .filter(|sent| sent["source"] == "user")
+        .map(|sent| {
+            let said = |field: &str| sent[field].as_str().unwrap().to_owned();
+            (said("id"), said("data"))
+        })
+        .collect()
+}
+
+#[test]
+fn a_file_dropped_on_a_chat_is_brought_to_its_agent_and_the_message_waits_to_name_its_path_there() {
+    let daemon = Daemon::scripted();
+    daemon.answer_in_turn("chat_send", [Answer::Reply(talked())]);
+    let mut world = remote_chat(daemon);
+    let report = file(&world, "report.pdf");
+
+    drop_on_chat(&mut world, std::slice::from_ref(&report));
+    write(&mut world, "is this right?");
+    assert_eq!(composed(&world), "report.pdf is this right?");
+    let bring = world.daemon.sent_of("file_bring").remove(0);
+    assert_eq!(bring["host"], OUTPOST);
+    assert_eq!(bring["address"], json!({"path": {"path": report}}));
+
+    progressed(&mut world, &bring, 3, 8);
+    let screen = world.screen().to_string();
+    assert!(screen.contains("37%"), "{screen}");
+    press(&mut world, Key::Enter);
+    assert_eq!(composed(&world), "", "the message left the composer");
+    assert!(sends(&world).is_empty(), "and waits for its file");
+
+    arrived(&mut world, &bring, "/cache/1/report.pdf");
+    assert_eq!(sends(&world), ["`/cache/1/report.pdf` is this right?"]);
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn a_file_that_cannot_be_brought_gives_the_waiting_message_back_and_says_why() {
+    let mut world = remote_chat(Daemon::scripted());
+    let report = file(&world, "report.pdf");
+    drop_on_chat(&mut world, &[report]);
+    write(&mut world, "is this right?");
+    press(&mut world, Key::Enter);
+
+    let bring = world.daemon.sent_of("file_bring").remove(0);
+    failed(&mut world, &bring, "studio has no room left");
+
+    assert_eq!(composed(&world), "is this right?");
+    assert!(sends(&world).is_empty());
+    let screen = world.screen().to_string();
+    assert!(
+        screen.contains("Could not attach report.pdf: studio has no room left"),
+        "{screen}"
+    );
+}
+
+#[test]
+fn a_dropped_file_removed_before_sending_does_not_hold_the_message_or_go_with_it() {
+    let daemon = Daemon::scripted();
+    daemon.answer_in_turn("chat_send", [Answer::Reply(talked())]);
+    let mut world = remote_chat(daemon);
+    let report = file(&world, "report.pdf");
+    drop_on_chat(&mut world, &[report]);
+    write(&mut world, "never mind the report");
+    world.gesture(|app| app.click(Target::role("button").name("Remove report.pdf")));
+    world.settle();
+    press(&mut world, Key::Enter);
+    assert_eq!(sends(&world), ["never mind the report"]);
+
+    let bring = world.daemon.sent_of("file_bring").remove(0);
+    arrived(&mut world, &bring, "/cache/1/report.pdf");
+    assert_eq!(sends(&world).len(), 1);
+    assert_eq!(composed(&world), "");
+}
+
+#[test]
+fn a_file_for_an_agent_on_the_apps_own_machine_goes_by_its_own_path() {
+    let daemon = Daemon::scripted();
+    daemon.answer_in_turn("chat_send", [Answer::Reply(talked())]);
+    let mut world = start_as(daemon, chat_session(None));
+    emit(&mut world, 1, true, timeline(rows(), idle()));
+    let report = file(&world, "the report.pdf");
+    let files = ClipboardContent::new("the report.pdf").with_files([report.clone()]);
+    world.gesture(|app| app.click(Target::key(COMPOSER)));
+    world.gesture(|app| app.runtime.paste_content(files));
+    world.settle();
+    press(&mut world, Key::Enter);
+
+    assert_eq!(sends(&world), [format!("`{}`", report.display())]);
+    assert!(world.daemon.sent_of("file_bring").is_empty());
+}
+
+#[test]
+fn a_file_still_on_its_way_does_not_refuse_the_call_that_waits_for_an_answer() {
+    let daemon = Daemon::scripted();
+    held_brings(&daemon);
+    let mut world = start_with(daemon, on_the_outpost(), with_studio);
+    world.open_desktop();
+    let asking = json!({"_tag": "call", "id": "c1", "entry": 2, "kind": "execute", "name": "Bash",
+                        "status": "running", "subject": "make deploy", "approval": {"state": "waiting"}});
+    let working = json!({"status": "working", "since": 1});
+    emit(&mut world, 1, true, timeline(json!([asking]), working));
+    let report = file(&world, "report.pdf");
+    drop_on_chat(&mut world, &[report]);
+    write(&mut world, "do this instead");
+    press(&mut world, Key::Enter);
+    assert!(world.daemon.sent_of("chat_approve").is_empty());
+    assert_eq!(composed(&world), "report.pdf do this instead");
+
+    let bring = world.daemon.sent_of("file_bring").remove(0);
+    arrived(&mut world, &bring, "/cache/1/report.pdf");
+    press(&mut world, Key::Enter);
+    let refused = world.daemon.sent_of("chat_approve");
+    assert_eq!(refused.len(), 1);
+    assert_eq!(refused[0]["words"], "`/cache/1/report.pdf` do this instead");
+}
+
+#[test]
+fn a_file_dropped_on_a_chat_in_its_own_window_arrives_in_that_window() {
+    let daemon = Daemon::scripted();
+    daemon.answer_in_turn("chat_send", [Answer::Reply(talked())]);
+    let mut world = remote_chat(daemon);
+    let mut popped = pane("c");
+    popped["window"] = json!({"x": 60.0, "y": 60.0, "width": 900.0, "height": 700.0});
+    arrange(&mut world, split(vec![pane("a"), popped]), 2);
+    let window = world.tile_windows()[0].key.clone();
+    let report = file(&world, "report.pdf");
+    let middle = Some((450.0, 350.0));
+    world.tile_gesture(&window, |app| app.runtime.drop_files(vec![report], middle));
+    world.settle();
+    let bring = world.daemon.sent_of("file_bring").remove(0);
+    progressed(&mut world, &bring, 4, 8);
+    let screen = world.tile_screen(&window).to_string();
+    assert!(screen.contains("50%"), "{screen}");
+    arrived(&mut world, &bring, "/cache/1/report.pdf");
+    world.tile_gesture(&window, |app| app.press("enter"));
+    world.settle();
+    assert_eq!(sends(&world), ["`/cache/1/report.pdf`"]);
+}
+
+#[test]
+fn files_dropped_on_a_terminal_are_brought_to_its_machine_and_their_paths_typed_with_no_enter() {
+    let mut world = remote_shell::start(vec![connected()]);
+    held_brings(&world.daemon);
+    world.open_desktop();
+    let paths = [file(&world, "report.pdf"), file(&world, "it's new.pdf")];
+    drop_on(&mut world, "terminal.r1", &paths);
+
+    let brings = world.daemon.sent_of("file_bring");
+    assert!(brings.iter().all(|bring| bring["host"] == OUTPOST));
+    progressed(&mut world, &brings[0], 2, 8);
+    arrived(&mut world, &brings[1], "/cache/2/it's new.pdf");
+    assert!(typed(&world).is_empty(), "the paths go together, in order");
+    arrived(&mut world, &brings[0], "/cache/1/report.pdf");
+
+    let words = "/cache/1/report.pdf '/cache/2/it'\\''s new.pdf' ";
+    assert_eq!(typed(&world), [("r1".to_owned(), words.to_owned())]);
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn a_file_that_cannot_be_brought_to_a_terminal_types_nothing_and_says_why() {
+    let mut world = remote_shell::start(vec![connected()]);
+    held_brings(&world.daemon);
+    world.open_desktop();
+    let paths = [file(&world, "report.pdf")];
+    drop_on(&mut world, "terminal.r1", &paths);
+    let bring = world.daemon.sent_of("file_bring").remove(0);
+    failed(&mut world, &bring, "studio has no room left");
+
+    assert!(typed(&world).is_empty());
+    let screen = world.screen().to_string();
+    assert!(
+        screen.contains("Could not bring report.pdf to the terminal: studio has no room left"),
+        "{screen}"
+    );
+}
+
+#[test]
+fn a_file_that_arrives_while_its_terminal_is_hidden_is_typed_when_the_terminal_shows_again() {
+    let mut world = remote_shell::start(vec![connected()]);
+    held_brings(&world.daemon);
+    world.open_desktop();
+    let paths = [file(&world, "report.pdf")];
+    drop_on(&mut world, "terminal.r1", &paths);
+    press_action(&mut world, &Action::DesktopSelect2);
+    world.settle();
+    let bring = world.daemon.sent_of("file_bring").remove(0);
+    arrived(&mut world, &bring, "/cache/1/report.pdf");
+    assert!(typed(&world).is_empty());
+
+    press_action(&mut world, &Action::DesktopSelect1);
+    world.settle();
+    assert_eq!(
+        typed(&world),
+        [("r1".to_owned(), "/cache/1/report.pdf ".to_owned())]
+    );
+}
+
+#[test]
+fn a_file_whose_name_breaks_a_line_is_not_typed_into_a_terminal() {
+    let mut world = remote_shell::start(vec![connected()]);
+    world.open_desktop();
+    press_action(&mut world, &Action::DesktopSelect2);
+    world.settle();
+    let paths = [file(&world, "report\nrm -rf x.pdf")];
+    drop_on(&mut world, "terminal.r2", &paths);
+
+    assert!(typed(&world).is_empty());
+    let screen = world.screen().to_string();
+    assert!(screen.contains("a line break"), "{screen}");
+}

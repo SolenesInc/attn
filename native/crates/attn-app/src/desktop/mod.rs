@@ -9,6 +9,7 @@ mod close;
 mod delegates;
 mod divider;
 pub(crate) mod drag;
+pub(crate) mod file_drop;
 mod filter_panel;
 mod find_bar;
 mod fit;
@@ -103,6 +104,7 @@ pub struct Desk {
     pub(crate) awaited: Option<arrival::Awaited>,
     pub(crate) rings: Vec<arrival::Ring>,
     pub(crate) refusals: refusal::Refusals,
+    pub(crate) file_drops: file_drop::FileDrops,
     pub(crate) drag: Option<drag::LeafDrag>,
     pub(crate) rects: HashMap<String, [f32; 4]>,
     pub(crate) peeks: peek::Peeks,

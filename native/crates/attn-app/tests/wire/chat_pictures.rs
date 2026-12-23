@@ -10,7 +10,7 @@ use super::chat_tile::{
 };
 
 const COMPOSER: &str = "tile.c.chat.composer";
-const TRAY: &str = "tile.c.chat.pictures";
+const TRAY: &str = "tile.c.chat.attached";
 
 fn png(width: u32, height: u32) -> Vec<u8> {
     let pixels: Vec<u8> = (0..width * height)

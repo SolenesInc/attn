@@ -17,6 +17,7 @@ use crate::settings::route::{ChipSaid, ChipWords};
 mod approval;
 mod cards;
 mod composer_md;
+mod files;
 mod minimap;
 mod permission;
 mod pictures;
@@ -52,6 +53,7 @@ pub(crate) struct Tiles {
     stash_menu: Option<talk::StashMenu>,
     history_popover: Option<talk::HistoryPopover>,
     permission_menu: Option<permission::PermissionMenu>,
+    dragged_over: Option<String>,
     rules: rules::Rules,
     covered: bool,
     revision: u64,
@@ -829,7 +831,7 @@ pub(crate) fn body(
         .children(scroll_pill);
     let offline = state_line::offline_banner(pane, chat, facts, t);
     let meter = state_line::context_meter(pane, chat, t);
-    col()
+    let body = col()
         .key(format!("tile.{pane}.chat.body"))
         .w_full()
         .grow(1.0)
@@ -844,7 +846,13 @@ pub(crate) fn body(
             (chip, offline, live_card, meter),
             bot.map(|b| b.name.as_str()),
             t,
-        ))
+        ));
+    files::drop_zone(
+        body,
+        session,
+        tiles.dragged_over.as_deref() == Some(session),
+        t,
+    )
 }
 
 pub(crate) type Chip = (String, ChipWords);
@@ -976,6 +984,32 @@ pub(crate) fn paste(state: &mut State, text: &str, tx: &mut Tx) -> bool {
     talk.history_nav = None;
     talk.draft.insert(text);
     state.window.desk.chats.revision += 1;
+    tx.focus(talk::composer_key(&pane), false);
+    state.tick(tx);
+    true
+}
+
+pub(crate) fn paste_attached(
+    state: &mut State,
+    content: &rune::ClipboardContent,
+    tx: &mut Tx,
+) -> bool {
+    paste_files(state, content, tx) || paste_picture(state, content, tx)
+}
+
+pub(crate) fn paste_files(
+    state: &mut State,
+    content: &rune::ClipboardContent,
+    tx: &mut Tx,
+) -> bool {
+    if content.files().is_empty() || crate::held_shell::focused(tx.focused()) {
+        return false;
+    }
+    let Some((session, pane)) = held(state) else {
+        return false;
+    };
+    leave_stash_menu(state, &session, &pane);
+    files::add(state, &session, content.files(), tx);
     tx.focus(talk::composer_key(&pane), false);
     state.tick(tx);
     true

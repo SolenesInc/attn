@@ -141,7 +141,7 @@ pub(crate) fn area(state: &State, t: &Tokens, scale: f32, reduced: bool) -> El {
         desk.held_split().map(str::to_owned),
         (
             super::arrival::keys(&desk.rings),
-            desk.refusals.keys(),
+            (desk.refusals.keys(), desk.file_drops.revision()),
             reaches(state, desktop),
         ),
         (
@@ -1065,6 +1065,9 @@ fn tile(leaf: &Leaf, cx: &TileCx) -> El {
                 pointing_link,
                 (cx.terminal_colors, cx.scale),
             );
+            let drops = &cx.state.window.desk.file_drops;
+            let terminal = (runtime, pane.session_id.as_str());
+            let slot = super::file_drop::zone(slot, terminal, holder.clone(), drops, t);
             let slot = match cx.terminals.finding(runtime) {
                 Some(finding) => slot.child(super::find_bar::bar(runtime, finding, t)),
                 None => slot,
@@ -1092,19 +1095,13 @@ fn tile(leaf: &Leaf, cx: &TileCx) -> El {
                 .iter()
                 .find(|(s, _)| *s == pane.session_id)
                 .map(|(s, named)| super::fork_offer::notice(s, named, t));
-            let notices: Vec<_> = shared.into_iter().chain(stale).chain(fork).collect();
-            let slot = if notices.is_empty() {
-                slot
-            } else {
-                let (_, slot_h) = cx.terminals.slot_size(runtime).unwrap_or_default();
-                let rows = ROWS_UNDER_NOTICES * cx.terminals.row_height().unwrap_or_default();
-                slot.child(attn_ui::blocks::terminal_notices(
-                    format!("terminal.{}.notices", runtime),
-                    notices,
-                    (slot_h - rows).max(0.0),
-                    t,
-                ))
-            };
+            let bringing = super::file_drop::notice(drops, runtime, t);
+            let notices = (bringing.into_iter())
+                .chain(shared)
+                .chain(stale)
+                .chain(fork)
+                .collect();
+            let slot = under_notices(slot, runtime, notices, cx.terminals, t);
             let slot = match cx.terminals.marking(runtime) {
                 Some(marking) => slot.children(super::annotating::layers(
                     runtime,
@@ -2333,7 +2330,41 @@ pub(crate) fn ask_terminal(
     let colors = crate::color_scheme(&state.facts.settings)
         .colors(t.dark)
         .terminal;
-    embedded_terminal(&state.terminals, &colors, (runtime, session), held, scale)
+    let slot = embedded_terminal(&state.terminals, &colors, (runtime, session), held, scale);
+    let nowhere = Holder {
+        desktop: String::new(),
+        pane: String::new(),
+    };
+    let drops = &state.window.desk.file_drops;
+    let slot = super::file_drop::zone(slot, (runtime, session), nowhere, drops, t);
+    let bringing = super::file_drop::notice(drops, runtime, t);
+    under_notices(
+        slot,
+        runtime,
+        bringing.into_iter().collect(),
+        &state.terminals,
+        t,
+    )
+}
+
+fn under_notices(
+    slot: El,
+    runtime: &str,
+    notices: Vec<attn_ui::blocks::Block>,
+    terminals: &Terminals,
+    t: &Tokens,
+) -> El {
+    if notices.is_empty() {
+        return slot;
+    }
+    let (_, slot_h) = terminals.slot_size(runtime).unwrap_or_default();
+    let rows = ROWS_UNDER_NOTICES * terminals.row_height().unwrap_or_default();
+    slot.child(attn_ui::blocks::terminal_notices(
+        format!("terminal.{runtime}.notices"),
+        notices,
+        (slot_h - rows).max(0.0),
+        t,
+    ))
 }
 
 pub(crate) fn embedded_terminal(

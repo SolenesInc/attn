@@ -11,6 +11,9 @@ use rune::{Tx, Waker};
 use crate::State;
 use crate::requests::Answer;
 
+mod bring;
+pub(crate) use bring::{bring_from_here, percent, progressed};
+
 /// The largest file read whole into memory. An 8K screen's pixels are 133 MB (7680×4320×4).
 const WHOLE_BYTES: i64 = 256 << 20;
 
@@ -22,6 +25,7 @@ pub(crate) struct Files<S = State> {
     reading: HashMap<u64, Then<S>>,
     started: u64,
     arrived: Arc<Mutex<Vec<(u64, Contents)>>>,
+    bringing: HashMap<String, bring::Heard<S>>,
 }
 
 impl<S> Default for Files<S> {
@@ -31,6 +35,7 @@ impl<S> Default for Files<S> {
             reading: HashMap::new(),
             started: 0,
             arrived: Arc::default(),
+            bringing: HashMap::new(),
         }
     }
 }

@@ -17,7 +17,8 @@ use rune::{El, Key, KeyEvent, Mark, ScrollSpec, TextEdit, Tx, col};
 use rune_kit::{Placement, ScrollBar, TextInput};
 use serde_json::Value;
 
-use super::{Tiles, composer_md};
+use super::composer_md::Chip;
+use super::{Tiles, composer_md, files};
 use crate::State;
 use crate::markdown::images;
 use crate::requests::{Answer, Refused};
@@ -69,6 +70,7 @@ pub(super) struct Attached {
 struct Message {
     text: String,
     pictures: Vec<ChatPicture>,
+    files: Vec<files::Attached>,
     after_turn: bool,
 }
 
@@ -76,6 +78,7 @@ pub(super) struct Talk {
     pub(super) draft: TextEdit,
     /// Every picture pasted since the last send. The chips in `draft` say which of them go.
     pictures: Vec<Attached>,
+    files: Vec<files::Attached>,
     uploading: HashSet<String>,
     awaiting_uploads: VecDeque<Message>,
     pending_sends: PendingMutations<Message>,
@@ -96,6 +99,7 @@ impl Default for Talk {
         Self {
             draft: composer_md::new_draft(),
             pictures: Vec::new(),
+            files: Vec::new(),
             uploading: HashSet::new(),
             awaiting_uploads: VecDeque::new(),
             pending_sends: PendingMutations::new(0, 1),
@@ -127,35 +131,81 @@ impl Talk {
         let pictures: Vec<ChatPicture> = (self.attached().into_iter())
             .map(|held| held.picture)
             .collect();
-        let ids: Vec<String> = pictures.iter().map(|p| p.id.clone()).collect();
-        let text = match composer_md::holds_only_pictures(&self.draft) {
+        let files = self.attached_files();
+        let is_picture = |id: &str| pictures.iter().any(|p| p.id == id);
+        let text = match composer_md::holds_only_pictures(&self.draft, is_picture) {
             true => String::new(),
-            false => composer_md::to_markdown(&self.draft, &ids),
+            false => {
+                let pictures = (pictures.iter().enumerate())
+                    .map(|(i, picture)| Chip::picture(&picture.id, i + 1, i + 1));
+                let files = files.iter().map(|file| Chip::file(&file.id, &file.name));
+                composer_md::to_markdown(&self.draft, &pictures.chain(files).collect::<Vec<_>>())
+            }
         };
         Message {
             text,
             pictures,
+            files,
             ..Message::default()
         }
+    }
+
+    fn attached_files(&self) -> Vec<files::Attached> {
+        (self.files.iter())
+            .filter(|file| self.draft.pills().any(|(_, id)| id == file.id))
+            .cloned()
+            .collect()
     }
 
     fn compose(&mut self, messages: impl IntoIterator<Item = Message>) {
         let mut rebuilt = composer_md::Rebuilt::default();
         let mut number = 0;
         for message in messages {
-            if message.text.is_empty() && message.pictures.is_empty() {
+            if message.says_nothing() {
                 continue;
             }
-            let mut named = Vec::new();
-            for picture in message.pictures {
+            let mut chips = Vec::new();
+            for (i, picture) in message.pictures.into_iter().enumerate() {
                 number += 1;
-                named.push((picture.id.clone(), number));
+                chips.push(Chip::picture(&picture.id, i + 1, number));
                 self.pictures.retain(|held| held.picture.id != picture.id);
                 self.pictures.push(Attached { number, picture });
             }
-            rebuilt.add(&message.text, &named);
+            for file in message.files {
+                chips.push(Chip::file(&file.id, &file.name));
+                self.files.retain(|held| held.id != file.id);
+                self.files.push(file);
+            }
+            rebuilt.add(&message.text, &chips);
         }
         rebuilt.into_draft(&mut self.draft);
+    }
+}
+
+impl Message {
+    fn says_nothing(&self) -> bool {
+        self.text.is_empty() && self.pictures.is_empty() && self.files.is_empty()
+    }
+
+    fn words(&self) -> String {
+        let mut names = composer_md::picture_names(self.pictures.len());
+        names.extend(self.files.iter().map(|f| composer_md::file_named(&f.id)));
+        composer_md::words_alone(&self.text, &names)
+    }
+
+    fn name_paths(&mut self) -> bool {
+        let paths: Option<Vec<_>> = (self.files.iter())
+            .map(|file| Some((composer_md::file_named(&file.id), file.path.clone()?)))
+            .collect();
+        let Some(paths) = paths else {
+            return false;
+        };
+        for (named, path) in paths {
+            let path = composer_md::wrap_inline_code(&path);
+            self.text = self.text.replace(&named, &path);
+        }
+        self.files.clear();
+        true
     }
 }
 
@@ -319,7 +369,7 @@ fn all_history(chat: Option<&Chat>, talk: &Talk) -> Vec<String> {
                 && let Some(text) = row.value().get("text").and_then(Value::as_str)
             {
                 let sent = super::pictures::of(row.value()).len();
-                let words = composer_md::words_alone(text, sent);
+                let words = composer_md::words_alone(text, &composer_md::picture_names(sent));
                 if !words.is_empty() && entries.last() != Some(&words) {
                     entries.push(words);
                 }
@@ -357,13 +407,21 @@ fn say(state: &mut State, session: &str, after_turn: bool, tx: &mut Tx) {
         after_turn,
         ..talk.composed()
     };
-    if message.text.is_empty() && message.pictures.is_empty() {
+    if message.says_nothing() {
         return;
     }
-    let words = composer_md::words_alone(&message.text, message.pictures.len());
-    if !words.is_empty() {
+    let arrived = message.name_paths();
+    if !arrived && super::approval::refuses_with_words(state, session) {
+        let said = "A file is still on its way to the agent. Send your words when it has arrived.";
+        state.window.notify(said.to_owned(), tx);
+        return;
+    }
+    let talk = talk_of(state, session);
+    let words = message.words();
+    if arrived && !words.is_empty() {
         record_history(talk, &words);
     }
+    talk.files.clear();
     let left: Vec<String> = (std::mem::take(&mut talk.pictures).into_iter())
         .map(|held| held.picture.id)
         .filter(|id| message.pictures.iter().all(|p| p.id != *id))
@@ -381,7 +439,7 @@ fn say(state: &mut State, session: &str, after_turn: bool, tx: &mut Tx) {
     {
         message.text.clear();
     }
-    if !message.text.is_empty() || !message.pictures.is_empty() {
+    if !message.says_nothing() {
         if let Some(pane) = pane_of(state, session) {
             super::scroll_to_end(&pane, tx);
         }
@@ -393,10 +451,16 @@ fn say(state: &mut State, session: &str, after_turn: bool, tx: &mut Tx) {
 
 fn send_uploaded(state: &mut State, session: &str, tx: &mut Tx) {
     let talk = talk_of(state, session);
-    while let Some(message) = talk.awaiting_uploads.pop_front() {
-        if (message.pictures.iter()).any(|picture| talk.uploading.contains(&picture.id)) {
+    while let Some(mut message) = talk.awaiting_uploads.pop_front() {
+        let had_files = !message.files.is_empty();
+        if (message.pictures.iter()).any(|picture| talk.uploading.contains(&picture.id))
+            || !message.name_paths()
+        {
             talk.awaiting_uploads.push_front(message);
             break;
+        }
+        if had_files {
+            record_history(talk, &message.words());
         }
         talk.pending_sends.enqueue(message);
     }
@@ -412,13 +476,87 @@ pub(super) fn attach(state: &mut State, session: &str, picture: ChatPicture) {
     talk.writing = false;
     talk.history_nav = None;
     talk.uploading.insert(picture.id.clone());
-    composer_md::insert_picture(&mut talk.draft, &picture.id, number);
+    let label = composer_md::picture_label(number);
+    composer_md::insert_chip(&mut talk.draft, &picture.id, &label);
     talk.pictures.push(Attached { number, picture });
     changed(state);
 }
 
+pub(super) fn attach_file(state: &mut State, session: &str, file: files::Attached) {
+    let talk = talk_of(state, session);
+    talk.writing = false;
+    talk.history_nav = None;
+    composer_md::insert_chip(&mut talk.draft, &file.id, &file.name);
+    talk.files.push(file);
+    changed(state);
+}
+
+pub(super) fn file_changed(
+    state: &mut State,
+    session: &str,
+    id: &str,
+    change: impl FnOnce(&mut files::Attached),
+) {
+    let Some(talk) = state.window.desk.chats.talks.get_mut(session) else {
+        return;
+    };
+    let awaiting = talk.awaiting_uploads.iter_mut().flat_map(|m| &mut m.files);
+    if let Some(file) = (talk.files.iter_mut().chain(awaiting)).find(|file| file.id == id) {
+        change(file);
+        changed(state);
+    }
+}
+
+pub(super) fn file_arrived(
+    state: &mut State,
+    session: &str,
+    id: &str,
+    arrived: Result<String, String>,
+    tx: &mut Tx,
+) {
+    match arrived {
+        Ok(path) => file_changed(state, session, id, |file| file.path = Some(path)),
+        Err(why) => file_failed(state, session, id, &why, tx),
+    }
+    if state.window.desk.chats.talks.contains_key(session) {
+        send_uploaded(state, session, tx);
+    }
+}
+
+fn file_failed(state: &mut State, session: &str, id: &str, why: &str, tx: &mut Tx) {
+    let Some(talk) = state.window.desk.chats.talks.get_mut(session) else {
+        return;
+    };
+    give_back_holding(talk, |message| message.files.iter().any(|f| f.id == id));
+    let wanted = talk.draft.pills().any(|(_, held)| held == id);
+    composer_md::remove_chip(&mut talk.draft, id);
+    let Some(at) = talk.files.iter().position(|file| file.id == id) else {
+        return;
+    };
+    let file = talk.files.remove(at);
+    changed(state);
+    if !wanted {
+        return;
+    }
+    (state.window).notify(format!("Could not attach {}: {why}", file.name), tx);
+}
+
+fn give_back_holding(talk: &mut Talk, held: impl Fn(&Message) -> bool) {
+    if let Some(at) = talk.awaiting_uploads.iter().position(held)
+        && let Some(message) = talk.awaiting_uploads.remove(at)
+    {
+        give_back(talk, [message]);
+    }
+}
+
+pub(super) fn focus_composer(state: &State, session: &str, tx: &mut Tx) {
+    if let Some(pane) = pane_of(state, session) {
+        tx.focus(composer_key(&pane), false);
+    }
+}
+
 pub(super) fn detach(state: &mut State, session: &str, id: &str) {
-    composer_md::remove_picture(&mut talk_of(state, session).draft, id);
+    composer_md::remove_chip(&mut talk_of(state, session).draft, id);
     changed(state);
 }
 
@@ -450,14 +588,8 @@ pub(super) fn uploaded(
     let talk = talk_of(state, session);
     talk.uploading.remove(id);
     if let Some(why) = failed {
-        let goes_with = |message: &Message| message.pictures.iter().any(|p| p.id == id);
-        if let Some(at) = talk.awaiting_uploads.iter().position(goes_with)
-            && let Some(message) = talk.awaiting_uploads.remove(at)
-        {
-            give_back(talk, [message]);
-        }
-        let talk = talk_of(state, session);
-        composer_md::remove_picture(&mut talk.draft, id);
+        give_back_holding(talk, |message| message.pictures.iter().any(|p| p.id == id));
+        composer_md::remove_chip(&mut talk.draft, id);
         talk.pictures.retain(|held| held.picture.id != id);
         images::forget_chat(state, session, id);
         changed(state);
@@ -908,7 +1040,13 @@ pub(super) fn dock(
     let permission = super::permission::chip((pane, session), chat, permission_open, t);
     let acts = composer_actions(pane, session, chat, talk, waits, t);
     let card = chat_composer_card(
-        super::pictures::tray((pane, session), &talk.attached(), pictures, t),
+        super::pictures::tray(
+            (pane, session),
+            &talk.attached(),
+            pictures,
+            files::chips((pane, session), &talk.attached_files(), t),
+            t,
+        ),
         field((pane, session), chat, talk, pictures, waits, bot_name, t),
         model.into_iter().chain(permission).collect(),
         meter,
@@ -1199,7 +1337,7 @@ fn smart_stash(state: &mut State, pane: &str, session: &str, tx: &mut Tx) {
         return;
     }
     let composed = talk_of(state, session).composed();
-    let draft_text = composer_md::words_alone(&composed.text, composed.pictures.len());
+    let draft_text = composed.words();
     if !draft_text.is_empty() {
         if state.window.desk.chats.stash.len() >= MAX_STASH {
             state
@@ -1289,7 +1427,7 @@ fn field(
         .description(placeholder)
         .return_breaks_line()
         .on_edit(move |state: &mut State| &mut talk_of(state, &edited).draft)
-        .on_input_paste(super::paste_picture)
+        .on_input_paste(super::paste_attached)
         .pill_image(move |id| thumbnails.get(id).cloned())
         .on_pill_press(move |state: &mut State, id, _, tx: &mut Tx| {
             super::pictures::open(state, &pressed, id, tx);
@@ -1303,8 +1441,10 @@ fn field(
                 talk.slash_dismissed = None;
             }
             composer_md::apply_live_markdown(&mut talk.draft);
-            composer_md::keep_pictures(&mut talk.draft, |id| {
-                talk.pictures.iter().any(|held| held.picture.id == id)
+            let (pictures, files) = (&talk.pictures, &talk.files);
+            composer_md::keep_chips(&mut talk.draft, |id| {
+                pictures.iter().any(|held| held.picture.id == id)
+                    || files.iter().any(|file| file.id == id)
             });
             changed(state);
         })
@@ -1698,12 +1838,8 @@ fn apply_history_entry(state: &mut State, text: String, tx: &mut Tx) {
         return;
     };
     let talk = talk_of(state, &pop.session);
-    let pictures = talk.composed().pictures;
-    talk.compose([Message {
-        text,
-        pictures,
-        ..Message::default()
-    }]);
+    let composed = talk.composed();
+    talk.compose([Message { text, ..composed }]);
     talk.history_nav = None;
     changed(state);
     if state

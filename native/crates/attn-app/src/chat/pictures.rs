@@ -92,11 +92,12 @@ pub(super) fn discard(state: &mut State, id: &str, tx: &mut Tx) {
     );
 }
 
-/// The pictures that go with the next message, each with the button that takes it off.
+/// The pictures and files that go with the next message, each with the button that takes it off.
 pub(super) fn tray(
     (pane, session): (&str, &str),
     attached: &[Attached],
     pictures: &Pictures,
+    files: Vec<El>,
     t: &Tokens,
 ) -> Option<El> {
     let tiles: Vec<El> = (attached.iter())
@@ -121,12 +122,13 @@ pub(super) fn tray(
                 t,
             )
         })
+        .chain(files)
         .collect();
     (!tiles.is_empty()).then(|| {
         chat_pictures(tiles)
-            .key(format!("tile.{pane}.chat.pictures"))
+            .key(format!("tile.{pane}.chat.attached"))
             .role("list")
-            .label("Attached pictures")
+            .label("Attached to your message")
     })
 }
 

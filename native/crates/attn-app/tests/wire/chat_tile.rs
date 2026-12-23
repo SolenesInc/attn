@@ -55,7 +55,7 @@ fn desktop(tree: Value, revision: i64) -> Desktop {
     }
 }
 
-fn arrange(world: &mut World, tree: Value, revision: i64) {
+pub(super) fn arrange(world: &mut World, tree: Value, revision: i64) {
     world.daemon.emit(ProfileArrangementChangedMessage {
         profile: Profile {
             id: "work".into(),

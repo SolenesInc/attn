@@ -204,14 +204,27 @@ pub(crate) enum Typed {
 #[derive(Clone, Default)]
 pub(crate) struct HeldInput(Arc<Mutex<HashMap<String, Keys>>>);
 
-type Keys = Vec<(Vec<u8>, TraceId)>;
+type Keys = Vec<(Held, TraceId)>;
+
+enum Held {
+    Bytes(Vec<u8>),
+    Paste(String),
+}
 
 impl HeldInput {
     fn hold(&self, id: &str, data: &[u8], trace: &TraceId) {
+        self.keep(id, Held::Bytes(data.to_vec()), trace);
+    }
+
+    pub(crate) fn hold_paste(&self, id: &str, text: &str, trace: &TraceId) {
+        self.keep(id, Held::Paste(text.to_owned()), trace);
+    }
+
+    fn keep(&self, id: &str, input: Held, trace: &TraceId) {
         let mut held = self.0.lock().unwrap();
         held.entry(id.to_owned())
             .or_default()
-            .push((data.to_vec(), trace.clone()));
+            .push((input, trace.clone()));
     }
 
     fn take(&self, id: &str) -> Keys {
@@ -1207,7 +1220,11 @@ impl Terminals {
             return;
         }
         term.phase = Phase::Live;
-        for (data, trace) in self.held.take(&id) {
+        for (input, trace) in self.held.take(&id) {
+            let data = match input {
+                Held::Bytes(data) => data,
+                Held::Paste(text) => term.vt.encode_paste(&text),
+            };
             let left = input_trace::hop_time();
             let socket_open = send_input(&id, &data, "user", Some(&trace), daemon);
             let write = Write {
@@ -1291,6 +1308,10 @@ impl Terminals {
 
     pub(crate) fn encode_key(&mut self, id: &str, key: &KeyInput) -> Option<Vec<u8>> {
         Some(self.panes.get_mut(id)?.vt.encode_key(key))
+    }
+
+    pub(crate) fn stopped(&self, id: &str) -> bool {
+        (self.panes.get(id)).is_some_and(|term| term.phase == Phase::Stopped)
     }
 
     pub(crate) fn encode_paste(&mut self, id: &str, text: &str) -> Option<Vec<u8>> {
