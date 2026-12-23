@@ -9,7 +9,9 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::rc::{Rc, Weak};
 
-use attn_ui::blocks::Countdown;
+use attn_ui::Glyph;
+use attn_ui::blocks::{Armed, Arming, Countdown};
+use attn_ui::calendar::{HourCycle, clock};
 use rune::{El, GrowthSpec, KeyEvent, ScrollSpec, Tx, col};
 use rune_kit::ScrollBar;
 use rune_luau::mlua::{self, IntoLua, Lua, Table, Value};
@@ -161,8 +163,8 @@ pub(crate) const PLACE: &str = "__place";
 pub(crate) const ROW: &str = "__row";
 pub(crate) const HEAD: &str = "__head";
 
-/// What every screen of a window reads: attn's module data, the time as RFC 3339 in UTC, and the
-/// logos of the harnesses.
+/// What every screen of a window reads: attn's module data, the time as RFC 3339 in UTC and how the
+/// host writes one, the logos of the harnesses, and the icons of the crew.
 #[derive(Default)]
 pub struct Shared {
     pub(crate) store: RefCell<Store>,
@@ -173,6 +175,9 @@ pub struct Shared {
     row_ms: Cell<f64>,
     logos: RefCell<Logos>,
     logos_at: Cell<Option<u64>>,
+    member_icons: RefCell<HashMap<String, Glyph>>,
+    member_icons_at: Cell<Option<u64>>,
+    hour_cycle: Cell<HourCycle>,
     inks: Rc<Inks>,
     surfaces: Cell<bool>,
     files_out: Cell<bool>,
@@ -196,8 +201,19 @@ impl Shared {
         }
     }
 
-    pub(crate) fn logos_at(&self) -> Option<u64> {
-        self.logos_at.get()
+    pub(crate) fn set_member_icons(
+        &self,
+        revision: u64,
+        icons: impl FnOnce() -> HashMap<String, Glyph>,
+    ) {
+        if self.member_icons_at.get() != Some(revision) {
+            self.member_icons_at.set(Some(revision));
+            *self.member_icons.borrow_mut() = icons();
+        }
+    }
+
+    pub(crate) fn set_hour_cycle(&self, cycle: HourCycle) {
+        self.hour_cycle.set(cycle);
     }
 
     pub(crate) fn inks(&self) -> &Rc<Inks> {
@@ -620,6 +636,21 @@ pub(crate) struct Screen {
     drew_before: RefCell<Drawn>,
     drawing: RefCell<Drawn>,
     countdowns: RefCell<HashMap<String, Settling>>,
+    armed: RefCell<Armed>,
+    /// A count that moves with the armed pill.
+    armed_turns: Cell<u64>,
+}
+
+/// What decides how a screen's parts look besides what its script says: a drawing kept from before
+/// one of these moved is out of date.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub(crate) struct LookAt {
+    logos: Option<u64>,
+    member_icons: Option<u64>,
+    hour_cycle: HourCycle,
+    pub(crate) inks: u64,
+    dark: bool,
+    armed: u64,
 }
 
 /// A countdown a settling line draws, and the list item its row is of.
@@ -684,6 +715,8 @@ impl Screen {
             drew_before: RefCell::default(),
             drawing: RefCell::default(),
             countdowns: RefCell::default(),
+            armed: RefCell::default(),
+            armed_turns: Cell::default(),
         })
     }
 
@@ -748,6 +781,7 @@ impl Screen {
         *self.wake_at.borrow_mut() = None;
         *self.render_wake_at.borrow_mut() = None;
         self.render_clocked.set(false);
+        self.armed.borrow_mut().disarm();
         self.moved();
         self.shared.drew_others();
     }
@@ -835,9 +869,65 @@ impl Screen {
 
     /// What moves when attn's logos or colours do, light and dark included: everything the screen
     /// drew is drawn again.
-    pub(crate) fn look_at(&self) -> (Option<u64>, u64, bool) {
-        let dark = self.doors.borrow().dark;
-        (self.shared.logos_at(), self.shared.inks.given(), dark)
+    pub(crate) fn look_at(&self) -> LookAt {
+        LookAt {
+            logos: self.shared.logos_at.get(),
+            member_icons: self.shared.member_icons_at.get(),
+            hour_cycle: self.shared.hour_cycle.get(),
+            inks: self.shared.inks.given(),
+            dark: self.doors.borrow().dark,
+            armed: self.armed_turns.get(),
+        }
+    }
+
+    /// The icon of the crew member `id`, or none for one that keeps the crew's own.
+    pub(crate) fn member_icon(&self, id: &str) -> Option<Glyph> {
+        self.shared.member_icons.borrow().get(id).cloned()
+    }
+
+    pub(crate) fn hour_cycle(&self) -> HourCycle {
+        self.shared.hour_cycle.get()
+    }
+
+    pub(crate) fn now_ms(&self) -> i64 {
+        self.shared.now_ms.get()
+    }
+
+    /// Where the pill drawn as `key` stands between its two presses.
+    pub(crate) fn arming(&self, key: &str) -> Option<Arming> {
+        self.armed.borrow().phase(key)
+    }
+
+    /// A press on the pill drawn as `key`: whether it starts now, as [`Armed::press`] says.
+    pub(crate) fn press_to_arm(&self, key: &str, at_once: bool, tx: &mut Tx) -> bool {
+        let starts = self.armed.borrow_mut().press(key, at_once, tx);
+        self.arming_moved(true);
+        starts
+    }
+
+    /// Lets go of the screen's armed pill: whether one was.
+    pub(crate) fn disarm(&self) -> bool {
+        let armed = self.armed.borrow_mut().disarm();
+        self.arming_moved(armed)
+    }
+
+    pub(crate) fn disarm_key(&self, key: &str) -> bool {
+        let armed = self.armed.borrow_mut().disarm_key(key);
+        self.arming_moved(armed)
+    }
+
+    /// Lets go of a pill whose time is over or that the keyboard left: whether it did.
+    pub(crate) fn poll_armed(&self, tx: &Tx) -> bool {
+        let over = self.armed.borrow_mut().poll(tx.clock(), tx.focused());
+        self.arming_moved(over)
+    }
+
+    fn arming_moved(&self, moved: bool) -> bool {
+        if moved {
+            self.armed_turns.set(self.armed_turns.get().wrapping_add(1));
+            self.moved();
+        }
+        moved
     }
 
     pub(crate) fn logo(&self, harness: &str) -> Option<rune::IconSource> {
@@ -1674,7 +1764,7 @@ impl Screen {
             self.passed(&instant(now + left_s * 1000));
         }
         let local = rune::time::LocalTime::at(at);
-        let time = format!("{}:{:02}", local.hour, local.minute);
+        let time = clock(at, self.shared.hour_cycle.get());
         let day = |ms: i64| {
             let l = rune::time::LocalTime::at(ms);
             (l.year, l.month, l.day)

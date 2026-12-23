@@ -227,7 +227,7 @@ pub(crate) fn desktop_strip(state: &State, bands: &Bands<'_>, t: &Tokens) -> El 
     let head = GroupHead::new("queue.desktop-current", current.clone())
         .name(current)
         .action(
-            "queue.desktop-overview",
+            "queue.strip.overview",
             "overview",
             "Desktop overview",
             overview,

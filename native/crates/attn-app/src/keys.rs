@@ -159,7 +159,7 @@ fn heard_key(state: &mut State, ev: &KeyEvent, trace: &TraceId, tx: &mut Tx) -> 
         }
     }
     let escape = ev.key == Key::Escape;
-    let disarmed = escape && crate::sidebar::crew::disarm(state);
+    let disarmed = escape && (crate::sidebar::crew::disarm(state) | state.scripts.disarm());
     let ctx = context(state, tx, tx.in_text_field());
     if ctx.modal {
         return matches!(state.keymap.resolve(ev, tx, &ctx), Press::Held(_)) || disarmed;

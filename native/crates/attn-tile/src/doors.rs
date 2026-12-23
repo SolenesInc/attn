@@ -24,8 +24,9 @@ pub(crate) struct Doors {
     pub(crate) calls: Vec<Call>,
     pub(crate) focus: Option<(String, bool)>,
     pub(crate) reveal: Option<String>,
-    pub(crate) menus: BTreeSet<String>,
-    pub(crate) menus_were: BTreeSet<String>,
+    /// The menus the last render drew open, by name, and when each opened.
+    pub(crate) menus: BTreeMap<String, i64>,
+    pub(crate) menus_were: BTreeMap<String, i64>,
     pub(crate) texts: Vec<(String, rune::TextEdit)>,
     pub(crate) root: Option<String>,
     pub(crate) canvases: BTreeMap<String, Shared>,
@@ -39,7 +40,7 @@ pub(crate) struct Doors {
     /// `ui.keys`).
     pub(crate) key_owners: BTreeSet<String>,
     pub(crate) popovers: Vec<rune::El>,
-    /// Each `ui.drop` drawn since the screen started, by key, kept across renders as a list row
+    /// Each `ui.drop` and `ui.desktopChip` drawn since the screen started, by key, kept across renders as a list row
     /// a render reuses runs no node.
     pub(crate) drops: BTreeMap<String, String>,
     pub(crate) name: String,

@@ -120,6 +120,7 @@ mod wire {
     mod module_sessions_home;
     mod module_shots;
     mod module_sidebar_actions;
+    mod module_sidebar_parts;
     mod module_subjects;
     mod module_surfaces;
     mod module_titled;

@@ -826,7 +826,7 @@ const ACTS: &[Act] = &[
         name: "the overview action opens the desktop overview",
         world: three_desktops,
         prepare: nothing,
-        press: |w| click(w, "queue.desktop-overview"),
+        press: |w| click(w, "queue.strip.overview"),
         seen: |w| json!(has(w, "overview")),
         home: None,
     },

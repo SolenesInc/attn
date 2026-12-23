@@ -1,17 +1,18 @@
 use std::rc::Rc;
 
 use attn_ui::Frame;
-use attn_ui::blocks::Stack;
+use attn_ui::blocks::snooze::{self, Choice, SnoozeDoes, SnoozeMenu};
+use attn_ui::blocks::{self, Actions, Block, Stack};
 use attn_ui::system::{Beside, Button, FieldState, IconSize, ListRow, Look, Type, switch};
 use rune::{Align, Drag, El, KeyEvent, Phase, PointerEvent, Side, Tx, canvas_with, col, el, row};
-use rune_kit::{MenuItem, Placement, TextArea, TextInput};
+use rune_kit::{Menu, MenuItem, Placement, TextArea, TextInput};
 use rune_luau::{Data, HostNode, NodeArgs, Press};
 
 use crate::doors::SharedDoors;
 use crate::fields::{FieldsOf, Paste};
 use crate::pictures::Shown;
 use crate::screen::{Screen, Shows};
-use crate::{agents, parts};
+use crate::{agents, parts, sidebar};
 
 /// The standard props that set how an element looks. A part that attn-ui draws refuses them, so
 /// it looks the same wherever a script draws it.
@@ -138,12 +139,14 @@ pub(crate) fn nodes<S: 'static>(
         list::<S>(screen.clone(), doors.clone()),
         popover::<S>(screen.clone(), doors.clone()),
         menu::<S>(screen.clone(), doors.clone()),
+        snooze_menu::<S>(screen.clone(), doors.clone()),
         drop_on(doors.clone()),
         drag_file::<S>(screen.clone(), doors.clone()),
         field::<S>(doors.clone(), fields, pastes),
     ];
     nodes.extend(parts::nodes::<S>(doors, screen));
     nodes.extend(agents::nodes::<S>(doors, screen));
+    nodes.extend(sidebar::nodes::<S>(doors, screen));
     nodes
 }
 
@@ -356,7 +359,12 @@ fn popover<S: 'static>(screen: Rc<Screen>, doors: SharedDoors) -> HostNode {
         let align = align_of(args.string("align"))?;
         let gap = args.number("gap").unwrap_or(0.0) as f32;
         let label = args.string("label").map(str::to_owned);
-        if args.flag("open") {
+        if args.flag("open") && args.get("title").is_some() {
+            let shown = titled::<S>(args, &key, anchor, placed(side, align), gap, &doors)?;
+            doors.borrow_mut().popovers.push(shown);
+        } else if args.get("title").is_none() && args.get("actions").is_some() {
+            return Err("a popover with actions needs its title".into());
+        } else if args.flag("open") {
             let t = doors.borrow().tokens(args.dark());
             let panel = Frame::panel(&t).draw_clipped(
                 col()
@@ -390,6 +398,9 @@ fn popover<S: 'static>(screen: Rc<Screen>, doors: SharedDoors) -> HostNode {
                 shown =
                     shown.modal_tx(true, move |s: &mut S, tx: &mut Tx| p.run(s, tx, Vec::new()));
             }
+            if args.flag("returnFocus") {
+                shown = shown.focus_return(anchor.clone());
+            }
             let shown = args
                 .on_hover(shown, "onHover")
                 .anchored_fit(anchor, side, align, 0.0);
@@ -400,9 +411,102 @@ fn popover<S: 'static>(screen: Rc<Screen>, doors: SharedDoors) -> HostNode {
     .props(|n| {
         matches!(
             n,
-            "anchor" | "open" | "side" | "align" | "gap" | "label" | "w" | "onHover" | "onDismiss"
+            "anchor"
+                | "open"
+                | "side"
+                | "align"
+                | "gap"
+                | "label"
+                | "w"
+                | "title"
+                | "actions"
+                | "returnFocus"
+                | "onHover"
+                | "onAction"
+                | "onDismiss"
         )
     })
+}
+
+fn placed(side: Side, align: Align) -> Placement {
+    match (side, align) {
+        (Side::Top, Align::Start) => Placement::TopStart,
+        (Side::Top, Align::End) => Placement::TopEnd,
+        (Side::Top, _) => Placement::Top,
+        (Side::Bottom, Align::Start) => Placement::BottomStart,
+        (Side::Bottom, Align::End) => Placement::BottomEnd,
+        (Side::Bottom, _) => Placement::Bottom,
+        (Side::Left, Align::Start) => Placement::LeftStart,
+        (Side::Left, Align::End) => Placement::LeftEnd,
+        (Side::Left, _) => Placement::Left,
+        (Side::Right | Side::Over, Align::Start) => Placement::RightStart,
+        (Side::Right | Side::Over, Align::End) => Placement::RightEnd,
+        (Side::Right | Side::Over, _) => Placement::Right,
+    }
+}
+
+/// The popover `key` with a `title`: attn's small form, its children one under another over a line
+/// of its `actions`, as wide as attn's own.
+fn titled<S: 'static>(
+    args: &mut NodeArgs,
+    key: &str,
+    anchor: String,
+    placement: Placement,
+    gap: f32,
+    doors: &SharedDoors,
+) -> Result<El, String> {
+    if ["w", "onHover", "label"]
+        .iter()
+        .any(|prop| args.get(prop).is_some())
+    {
+        return Err("a popover with a title takes no w, onHover or label: it has attn's own width and its title names it".into());
+    }
+    let t = doors.borrow().tokens(args.dark());
+    let title = args.string("title").ok_or("title is text")?.to_owned();
+    let body = std::mem::take(&mut args.children).into_iter().enumerate();
+    let mut popover = blocks::Popover::new(key, title)
+        .push_all(body.map(|(at, part)| Block::custom(format!("{key}.part.{at}"), part)));
+    let named = parts::items(args, "actions")?;
+    if !named.is_empty() {
+        let press = args
+            .press_later("onAction")
+            .ok_or("actions need onAction")?;
+        let mut line = Actions::new(format!("{key}.actions")).then_end();
+        for action in &named {
+            let field = |name| action.get(name).and_then(Data::as_str);
+            let (Some(action_key), Some(label)) = (field("key"), field("label")) else {
+                return Err("each of actions is { key, label, look, disabled }".into());
+            };
+            let (press, pressed) = (press.clone(), action_key.to_owned());
+            let button = Button::new(label.to_owned())
+                .look(look_of(field("look"))?)
+                .disabled(parts::is(action, "disabled"))
+                .on_press_tx(move |s: &mut S, tx: &mut Tx| {
+                    press.run(s, tx, vec![("key", Data::from(pressed.as_str()))]);
+                });
+            line = line.push(El::from(button.build(&t)).key(format!("{key}.{action_key}")));
+        }
+        popover = popover.actions(line);
+    }
+    let mut shown = popover.build(&t);
+    if let Some(p) = args.press_later("onDismiss") {
+        shown = shown.modal_tx(true, move |s: &mut S, tx: &mut Tx| p.run(s, tx, Vec::new()));
+    }
+    let shown = rune_kit::popover::anchored(attn_ui::kit(&t), shown, &anchor, placement, gap);
+    Ok(match args.flag("returnFocus") {
+        true => shown.focus_return(anchor),
+        false => shown,
+    })
+}
+
+fn look_of(look: Option<&str>) -> Result<Look, String> {
+    match look {
+        None => Ok(Look::Plain),
+        Some("primary") => Ok(Look::Primary),
+        Some("quiet") => Ok(Look::Quiet),
+        Some("danger") => Ok(Look::Danger),
+        Some(other) => Err(format!("look is primary, quiet or danger, not {other}")),
+    }
 }
 
 /// A script's `ui.menu({ key = "menu", anchor = "row.actions", open = shown, items = { ... },
@@ -440,7 +544,7 @@ fn menu<S: 'static>(screen: Rc<Screen>, doors: SharedDoors) -> HostNode {
             built = built.label(label.to_owned());
         }
         if let Some(title) = args.string("title") {
-            built = built.group_label(title.to_uppercase());
+            built = built.group_label(title.to_owned());
         }
         if let Some(p) = args.press_later("onDismiss") {
             built = built.on_close_tx(move |s: &mut S, tx: &mut Tx| p.run(s, tx, Vec::new()));
@@ -473,13 +577,9 @@ fn menu<S: 'static>(screen: Rc<Screen>, doors: SharedDoors) -> HostNode {
                 entry = entry.detail(detail);
             }
             if let Some(name) = field("icon") {
-                entry = entry.lead(attn_ui::system::glyph(
-                    glyph_named(&name)?,
-                    IconSize::Regular,
-                    t.text_secondary,
-                ));
+                entry = entry.lead(attn_ui::system::menu_mark(glyph_named(&name)?, &t));
             } else if let Some(mark) = field("glyph") {
-                entry = entry.lead(attn_ui::system::glyph(mark, IconSize::Regular, t.text_secondary));
+                entry = entry.lead(attn_ui::system::menu_mark(mark, &t));
             }
             if let Some(p) = pick.clone() {
                 entry = entry.on_select_tx(move |s: &mut S, tx: &mut Tx| {
@@ -491,18 +591,8 @@ fn menu<S: 'static>(screen: Rc<Screen>, doors: SharedDoors) -> HostNode {
         if let Some(note) = args.string("note") {
             built = built.note(note.to_owned());
         }
-        let mut layer = Vec::new();
-        built.build(attn_ui::kit(&t), &mut layer);
-        let mut d = doors.borrow_mut();
-        if let Some(item) = first.filter(|_| !d.menus_were.contains(&key))
-            && let Some(surface) = layer.pop()
-        {
-            layer.push(surface.on_mount(move |_: &mut S, tx: &mut Tx| {
-                tx.focus(item.clone(), true);
-            }));
-        }
-        d.popovers.extend(layer);
-        d.menus.insert(key);
+        let opened = opened_at(&doors, &key, &screen);
+        show_menu::<S>(built, &key, opened, first, &doors, &t);
         Ok(el().absolute(0.0, 0.0))
     })
     .props(|n| {
@@ -510,6 +600,104 @@ fn menu<S: 'static>(screen: Rc<Screen>, doors: SharedDoors) -> HostNode {
             n,
             "key" | "anchor" | "open" | "align" | "width" | "label" | "title" | "items" | "note"
                 | "onPick" | "onDismiss"
+        )
+    })
+}
+
+/// When the menu that a screen names `menu` opened: now, unless the last render drew it too.
+fn opened_at(doors: &SharedDoors, menu: &str, screen: &Screen) -> i64 {
+    (doors.borrow().menus_were.get(menu).copied()).unwrap_or_else(|| screen.now_ms())
+}
+
+/// Puts `built` over the window as the menu that a screen names `menu`, with the keyboard on the item
+/// `first` once it opens.
+fn show_menu<S: 'static>(
+    built: Menu,
+    menu: &str,
+    opened: i64,
+    first: Option<String>,
+    doors: &SharedDoors,
+    t: &attn_ui::Tokens,
+) {
+    let mut layer = Vec::new();
+    built.build(attn_ui::kit(t), &mut layer);
+    let mut d = doors.borrow_mut();
+    if let Some(item) = first.filter(|_| !d.menus_were.contains_key(menu))
+        && let Some(surface) = layer.pop()
+    {
+        layer.push(surface.on_mount(move |_: &mut S, tx: &mut Tx| {
+            tx.focus(item.clone(), true);
+        }));
+    }
+    d.popovers.extend(layer);
+    d.menus.insert(menu.to_owned(), opened);
+}
+
+/// A script's `ui.snoozeMenu({ key, anchor, open, name, wait, onPick, onWait, onDismiss })`: while
+/// `open`, attn's menu of how long to snooze `name`, or with `wait` how long to wait for it. Its
+/// times count from when it opened, and `onPick` hears the `key` of a choice and the time it ends,
+/// as RFC 3339, in `until`.
+fn snooze_menu<S: 'static>(screen: Rc<Screen>, doors: SharedDoors) -> HostNode {
+    attn_part("snoozeMenu", &[], move |args| {
+        let own = parts::key_of(args)?;
+        let anchor = (args.string("anchor"))
+            .ok_or("needs anchor = the key of the element it opens beside")?
+            .to_owned();
+        if !args.flag("open") {
+            return Ok(el().absolute(0.0, 0.0));
+        }
+        let name = args
+            .string("name")
+            .ok_or("needs name = whose turn it is about")?;
+        let pick = args.press_later("onPick").ok_or("needs onPick")?;
+        let (on_wait, close) = (args.press_later("onWait"), args.press_later("onDismiss"));
+        let wait = args.flag("wait");
+        if !wait && on_wait.is_none() {
+            return Err("needs onWait, which its \"Wait until…\" runs, or wait = true".into());
+        }
+        let runs = |press: Option<Press>| {
+            move |s: &mut S, tx: &mut Tx| {
+                if let Some(press) = &press {
+                    press.run(s, tx, vec![]);
+                }
+            }
+        };
+        let (key, anchor) = (doors.borrow().part(&own), doors.borrow().part(&anchor));
+        let opened_ms = opened_at(&doors, &own, &screen);
+        let built = SnoozeMenu {
+            key: &key,
+            name,
+            wait,
+            opened_ms,
+            cycle: screen.hour_cycle(),
+        }
+        .build(SnoozeDoes {
+            pick: move |s: &mut S, choice: Choice, tx: &mut Tx| {
+                let until = attn_ui::calendar::iso(choice.until(opened_ms));
+                pick.run(
+                    s,
+                    tx,
+                    vec![
+                        ("key", Data::from(choice.id())),
+                        ("until", Data::from(until.as_str())),
+                    ],
+                );
+            },
+            wait: runs(on_wait),
+            close: runs(close),
+        })
+        .anchor(screen.drawn_key(anchor));
+        let t = doors.borrow().tokens(args.dark());
+        let first = snooze::first_item(&key, wait);
+        let shown_as = format!("{own}.{}", if wait { "wait" } else { "snooze" });
+        show_menu::<S>(built, &shown_as, opened_ms, Some(first), &doors, &t);
+        doors.borrow_mut().menus.insert(own, opened_ms);
+        Ok(el().absolute(0.0, 0.0))
+    })
+    .props(|n| {
+        matches!(
+            n,
+            "key" | "anchor" | "open" | "name" | "wait" | "onPick" | "onWait" | "onDismiss"
         )
     })
 }
@@ -663,13 +851,17 @@ fn field<S: 'static>(
             Some("search") => true,
             Some(other) => return Err(format!("look is search, not {other}")),
         };
+        if search && args.flag("failed") {
+            return Err("a field with look = \"search\" takes no failed".into());
+        }
+        let state = FieldState::failed_if(args.flag("failed"));
         let field: El = match input {
             Editor::Lines(_) if search => {
                 return Err("a field with look = \"search\" has one line: take out lines".into());
             }
             Editor::Line(line) if search => attn_ui::system::search_field(line, &t).into(),
-            Editor::Line(line) => attn_ui::system::line_box(line, FieldState::Ready, &t).into(),
-            Editor::Lines(lines) => attn_ui::system::area_box(lines, FieldState::Ready, &t).into(),
+            Editor::Line(line) => attn_ui::system::line_box(line, state, &t).into(),
+            Editor::Lines(lines) => attn_ui::system::area_box(lines, state, &t).into(),
         };
         Ok(field.key(shown_as))
     })
@@ -681,6 +873,7 @@ fn field<S: 'static>(
                 | "lines"
                 | "look"
                 | "clears"
+                | "failed"
                 | "onChange"
                 | "onSubmit"
                 | "onPaste"
@@ -753,10 +946,13 @@ fn section_names(args: &NodeArgs, prop: &str) -> Result<Option<Rc<[String]>>, St
     Ok(Some(seen.into()))
 }
 
-/// The part of a module screen holding the keyboard that Escape goes to, in the order D27 of
-/// the modules plot settles: the focused `ui.field` that binds it, else the innermost `ui.keys`
-/// around the focus that binds it, else the focused field lets go, else the screen is left.
+/// The part of a module screen holding the keyboard that Escape goes to: a pill waiting for its
+/// second press, else in the order D27 of the modules plot settles, the focused `ui.field` that
+/// binds it, else the innermost `ui.keys` around the focus that binds it, else the focused field
+/// lets go, else the screen is left.
 pub enum Escape {
+    /// The pill let go, and the keyboard stays where it is.
+    Disarmed,
     Field,
     Keys(TileKeys),
     /// The field lets go, and the keyboard goes to the innermost `ui.keys` around it, by key.

@@ -1,5 +1,5 @@
 use std::cell::{Cell, RefCell};
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -17,7 +17,7 @@ use crate::kinds;
 use crate::local::{Kept, Saved};
 use crate::nodes::{self, Dragged};
 use crate::pictures::{Drawn, Pictures};
-use crate::screen::{self, Screen, Shared};
+use crate::screen::{self, LookAt, Screen, Shared};
 use crate::store::{Change, Touched};
 use crate::surface;
 use crate::times::{ChangeSummary, ChangeTimes};
@@ -310,7 +310,7 @@ struct Tile<K> {
     told_size: Cell<[f32; 2]>,
     start_ms: Cell<f64>,
     starts: Cell<u64>,
-    inks_given: Cell<u64>,
+    looked_at: Cell<LookAt>,
     quiet: Cell<u64>,
 }
 
@@ -560,8 +560,8 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
         let tile = self.tile(key, name, source, given);
         tile.screen.give_pictures(pictures);
         let dark = tile.doors.borrow().dark;
-        let inks_given = self.shared.inks().given();
-        if tile.inks_given.replace(inks_given) != inks_given {
+        let look_at = tile.screen.look_at();
+        if tile.looked_at.replace(look_at) != look_at {
             forget_memos(&tile.script.borrow());
         }
         let was_animating = tile.doors.borrow().animate;
@@ -661,7 +661,7 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
             told_size: Cell::new([0.0, 0.0]),
             start_ms: Cell::new(0.0),
             starts: Cell::new(0),
-            inks_given: Cell::new(self.shared.inks().given()),
+            looked_at: Cell::default(),
             quiet: Cell::new(0),
         });
         self.started(&tile);
@@ -811,6 +811,7 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
         });
         for tile in &tiles {
             follow.changed |= tile.screen.due();
+            follow.changed |= tile.screen.poll_armed(tx);
         }
         let mut waiting = false;
         let mut planned_ms = 0.0;
@@ -1051,8 +1052,29 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
         self.shared.set_logos(revision, logos);
     }
 
-    /// The desktop of the screen at `key`'s `ui.drop` that a part on `path` lies in, a path of
-    /// element keys joined by slashes.
+    /// The icon of each crew member who has one of their own, by member id, which `icons` makes
+    /// when `revision` differs from the last one given.
+    pub fn set_member_icons(
+        &self,
+        revision: u64,
+        icons: impl FnOnce() -> HashMap<String, attn_ui::Glyph>,
+    ) {
+        self.shared.set_member_icons(revision, icons);
+    }
+
+    /// Writes clock times as `cycle` says, which is 24-hour until the host says otherwise.
+    pub fn set_hour_cycle(&self, cycle: attn_ui::calendar::HourCycle) {
+        self.shared.set_hour_cycle(cycle);
+    }
+
+    /// Lets go of a pill that waits for its second press in any screen: whether one did.
+    pub fn disarm(&self) -> bool {
+        let tiles = self.tiles.borrow();
+        tiles.values().filter(|tile| tile.screen.disarm()).count() > 0
+    }
+
+    /// The desktop of the screen at `key`'s `ui.drop` or `ui.desktopChip` that a part on `path`
+    /// lies in, a path of element keys joined by slashes.
     pub fn drop_at(&self, key: &K, path: &str) -> Option<String> {
         let tiles = self.tiles.borrow();
         let doors = tiles.get(key)?.doors.borrow();
@@ -1145,6 +1167,9 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
         let Some(tile) = tiles.get(key).filter(|tile| tile.running()) else {
             return nodes::Escape::Leave;
         };
+        if tile.screen.disarm() {
+            return nodes::Escape::Disarmed;
+        }
         let doors = tile.doors.borrow();
         let name = tile.name.borrow();
         nodes::escape(&doors.field_keys, &doors.keys, tx, |field| {
@@ -1616,7 +1641,7 @@ fn reveal(name: &str, key: &str, tx: &mut Tx) {
 }
 
 /// Builds again whatever a script keeps with `view:Memo` and `ui.each`, which know light from dark
-/// but not one scheme from another: a script drops them all when its motion setting moves.
+/// but nothing else of [`LookAt`]: a script drops them all when its motion setting moves.
 fn forget_memos(script: &Script) {
     script.set_reduced_motion(true);
     script.set_reduced_motion(false);

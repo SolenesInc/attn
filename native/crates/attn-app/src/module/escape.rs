@@ -42,6 +42,7 @@ fn step(state: &mut State, place: &TileKey, last: Last, ev: &KeyEvent, tx: &mut 
         return false;
     }
     match state.scripts.escape(place, tx) {
+        Escape::Disarmed => {}
         Escape::Field => return false,
         Escape::Keys(keys) => _ = keys.press(state, ev, tx),
         Escape::LetGo(Some(keys)) => tx.focus(keys, false),

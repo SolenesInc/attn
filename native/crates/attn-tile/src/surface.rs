@@ -1710,7 +1710,7 @@ fn draw<S: 'static>(
             screen.reading(tree.nodes.clone());
         }
     }
-    let look = (dark, screen.look_at().1);
+    let look = (dark, screen.look_at().inks);
     let place = Rc::new(Place {
         screen: screen.clone(),
         doors: doors.clone(),

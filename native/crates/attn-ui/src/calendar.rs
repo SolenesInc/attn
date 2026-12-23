@@ -3,9 +3,10 @@
 use rune::time::LocalTime;
 
 /// Whether the clock counts to 12 twice a day or to 24 once.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum HourCycle {
     Twelve,
+    #[default]
     TwentyFour,
 }
 

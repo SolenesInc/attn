@@ -33,7 +33,7 @@ pub(crate) struct Lead {
     id: Option<String>,
     slot: Option<String>,
     offline: bool,
-    label: Option<String>,
+    pub(crate) label: Option<String>,
 }
 
 impl Lead {
@@ -138,7 +138,7 @@ fn ask_mark<S: 'static>(doors: SharedDoors) -> HostNode {
     .props(|n| matches!(n, "count" | "onPress"))
 }
 
-fn count(args: &NodeArgs, prop: &str) -> Result<usize, String> {
+pub(crate) fn count(args: &NodeArgs, prop: &str) -> Result<usize, String> {
     match args.data(prop) {
         None | Some(Data::Nil) => Ok(0),
         Some(Data::Integer(n)) if n >= 0 => Ok(n as usize),
@@ -198,7 +198,10 @@ pub(crate) fn settled(
 }
 
 /// Runs `press` with the key of the control pressed, which a menu or a popover opens beside.
-fn anchored<S: 'static>(press: Press, anchor: String) -> impl Fn(&mut S, &mut Tx) + 'static {
+pub(crate) fn anchored<S: 'static>(
+    press: Press,
+    anchor: String,
+) -> impl Fn(&mut S, &mut Tx) + 'static {
     move |s, tx| press.run(s, tx, vec![("anchor", Data::from(anchor.as_str()))])
 }
 

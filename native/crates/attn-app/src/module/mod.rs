@@ -675,7 +675,7 @@ pub(crate) struct Feed {
     automation_versions_asked: BTreeMap<i64, i64>,
     chats_global_at: (usize, usize, u64, u64),
     chats_inputs: BTreeMap<String, app_data::ChatInput>,
-    chief: Option<(String, crate::chief::Phase)>,
+    chief: Option<crate::chief::View>,
     harnesses_at: usize,
     phones_at: usize,
     phones_asked: bool,
@@ -695,7 +695,7 @@ pub(crate) struct Seen<'a> {
     drag: Option<(String, Option<String>)>,
     following: bool,
     chats: Option<BTreeMap<String, Data>>,
-    chief: Option<(String, crate::chief::Phase)>,
+    chief: Option<crate::chief::View>,
     home_open: bool,
 }
 
@@ -1051,6 +1051,10 @@ fn desktops_and_placements(
                 ),
                 ("home".to_owned(), Data::Bool(d.is_home())),
                 (
+                    "empty".to_owned(),
+                    Data::Bool(crate::desktop::holds_nothing(d)),
+                ),
+                (
                     "listed".to_owned(),
                     Data::Bool(listing.lists(d, current == Some(d.id.as_str()))),
                 ),
@@ -1201,9 +1205,7 @@ pub(crate) fn feed(state: &mut State, vis: &crate::visibility::SurfaceVisibility
         following: state.window.follow_next_turn,
         home_open: crate::home::shown(state),
         chats,
-        chief: crate::chief::member(state)
-            .zip(crate::chief::view(state))
-            .map(|(member, view)| (member.id.clone(), view.phase)),
+        chief: crate::chief::view(state),
     };
     let changes = state.modules.feed(&state.facts, seen);
     state.modules.chats_global_at = chats_global_key;
@@ -1255,6 +1257,15 @@ pub(crate) fn feed(state: &mut State, vis: &crate::visibility::SurfaceVisibility
             terminal,
         }
     });
+    (state.scripts).set_member_icons(at(&state.facts.crew) as u64, || {
+        use crate::desktop::role_icon::MemberIcon;
+        (state.facts.crew.iter())
+            .map(|member| (member.id.clone(), MemberIcon::of(member)))
+            .filter(|(_, icon)| !icon.is_default())
+            .map(|(id, icon)| (id, icon.glyph(&state.pictures)))
+            .collect()
+    });
+    (state.scripts).set_hour_cycle(crate::calendar::hour_cycle());
     state.scripts.set_now_ms(state.wall_ms());
     let second = state.wall_ms().div_euclid(1000);
     if Some(second) != state.modules.second {

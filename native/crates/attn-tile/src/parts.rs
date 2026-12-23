@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use attn_ui::Tokens;
-use attn_ui::blocks::{AgentState, Inline};
+use attn_ui::blocks::{AgentState, Inline, Refusal};
 use attn_ui::system::{
     self, DotSize, GroupHead, IconButton, IconSize, ListRow, PillFace, PillLook, PillWears, Type,
 };
@@ -29,6 +29,8 @@ pub(crate) fn nodes<S: 'static>(doors: &SharedDoors, screen: &Rc<Screen>) -> Vec
         column(doors.clone()),
         pill::<S>(doors.clone()),
         fold_row::<S>(doors.clone()),
+        pill_strip(doors.clone()),
+        refusal(doors.clone()),
     ]
 }
 
@@ -42,7 +44,7 @@ pub(crate) fn fields(args: &NodeArgs, prop: &str) -> Result<Option<Fields>, Stri
 }
 
 /// The tables in `prop`, in order.
-fn items(args: &NodeArgs, prop: &str) -> Result<Vec<Fields>, String> {
+pub(crate) fn items(args: &NodeArgs, prop: &str) -> Result<Vec<Fields>, String> {
     let wants = || format!("{prop} is a list of tables");
     match args.data(prop) {
         None | Some(Data::Nil) => Ok(Vec::new()),
@@ -313,6 +315,33 @@ fn name_of(args: &NodeArgs, t: &Tokens) -> Result<(Option<El>, String), String> 
     Ok((Some(Inline::joined().children(words)), together.join(" ")))
 }
 
+/// `head` with the `action` the script gives at its end, as the part keyed `key`.
+pub(crate) fn with_action<S: 'static>(
+    head: GroupHead,
+    args: &NodeArgs,
+    key: &str,
+    doors: &SharedDoors,
+) -> Result<GroupHead, String> {
+    let Some(action) = fields(args, "action")? else {
+        return Ok(head);
+    };
+    let field = |name| action.get(name).and_then(Data::as_str);
+    let (Some(named), Some(words)) = (field("key"), field("words")) else {
+        return Err("action is { key, words, label, keys }".into());
+    };
+    let press = (args.press_later("onAction")).ok_or("action needs onAction")?;
+    let anchor = format!("{key}.{named}");
+    let drawn = doors.borrow().part(&anchor);
+    Ok(head
+        .action::<S>(
+            drawn,
+            words.to_owned(),
+            field("label").unwrap_or(words),
+            pressed::<S>(press, named.to_owned(), anchor),
+        )
+        .action_keys(field("keys").map(str::to_owned)))
+}
+
 /// A script's `ui.head({ key, name, open, action, onPress }, asides)`: the heading of a group in
 /// one of attn's lists, with its children after its name. Without `onPress` it only names the
 /// group.
@@ -335,23 +364,7 @@ fn head<S: 'static>(doors: SharedDoors) -> HostNode {
         if let Some(Data::Bool(open)) = args.data("open") {
             line = line.open(open);
         }
-        if let Some(action) = fields(args, "action")? {
-            let field = |name| action.get(name).and_then(Data::as_str);
-            let (Some(named), Some(words)) = (field("key"), field("words")) else {
-                return Err("action is { key, words, label, keys }".into());
-            };
-            let press = (args.press_later("onAction")).ok_or("action needs onAction")?;
-            let anchor = format!("{key}.{named}");
-            let drawn = doors.borrow().part(&anchor);
-            line = line
-                .action::<S>(
-                    drawn,
-                    words.to_owned(),
-                    field("label").unwrap_or(words),
-                    pressed::<S>(press, named.to_owned(), anchor),
-                )
-                .action_keys(field("keys").map(str::to_owned));
-        }
+        line = with_action::<S>(line, args, &key, &doors)?;
         let press = args.press_later("onPress");
         if press.is_none() || args.flag("heading") {
             line = line.heading();
@@ -498,4 +511,29 @@ fn fold_row<S: 'static>(doors: SharedDoors) -> HostNode {
         Ok(pressable::<S>(line, args))
     })
     .props(|n| matches!(n, "key" | "label" | "open" | "onPress"))
+}
+
+/// A script's `ui.pillStrip({ key, label }, pills)`: pills side by side, wrapping onto more lines, as
+/// attn's sidebar sets its crew.
+fn pill_strip(doors: SharedDoors) -> HostNode {
+    attn_part("pillStrip", &[], move |args| {
+        let key = doors.borrow().part(&key_of(args)?);
+        let label = args.string("label").ok_or("needs its label")?.to_owned();
+        Ok(ListRow::pill_strip(key)
+            .role("list")
+            .label(label)
+            .children(std::mem::take(&mut args.children)))
+    })
+    .props(|n| matches!(n, "key" | "label"))
+}
+
+/// A script's `ui.refusal("That name is taken.", { key = "why" })`: why attn refused what a control
+/// holds, for the line under it.
+fn refusal(doors: SharedDoors) -> HostNode {
+    attn_part("refusal", &[], move |args| {
+        let reason = args.content().ok_or("needs its text")?.to_owned();
+        let key = doors.borrow().part(&key_of(args)?);
+        Ok(Refusal::new(key, reason).build(&tokens(args, &doors)))
+    })
+    .props(|n| n == "key")
 }

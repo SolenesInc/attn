@@ -306,22 +306,27 @@ pub(super) fn phones(facts: &Facts) -> BTreeMap<String, Data> {
         .collect()
 }
 
-pub(super) fn crew(
-    facts: &Facts,
-    chief: Option<&(String, crate::chief::Phase)>,
-) -> BTreeMap<String, Data> {
+pub(super) fn crew(facts: &Facts, chief: Option<&crate::chief::View>) -> BTreeMap<String, Data> {
     (facts.crew.iter())
         .filter(|m| super::in_profile(facts, &m.profile_id))
         .map(|m| {
             let mut fields = BTreeMap::from([
+                ("id".to_owned(), Data::from(m.id.as_str())),
                 ("name".to_owned(), Data::from(m.name.as_str())),
                 ("chief".to_owned(), Data::Bool(m.chief == Some(true))),
             ]);
+            if let Some(harness) = m.agent.as_deref().filter(|a| !a.is_empty()) {
+                fields.insert("harness".to_owned(), Data::from(harness));
+            }
+            if let Some(desktop) = (m.launch_desktop.as_ref()).and_then(|d| d.label.as_deref()) {
+                fields.insert("launch_desktop".to_owned(), Data::from(desktop));
+            }
             if let Some(session) = m.binding_session.as_deref().filter(|s| !s.is_empty()) {
                 fields.insert("session".to_owned(), Data::from(session));
             }
-            if let Some((_, phase)) = chief.filter(|(id, _)| *id == m.id) {
-                fields.insert("phase".to_owned(), Data::from(phase.wire()));
+            if let Some(chief) = chief.filter(|chief| chief.key == m.id) {
+                fields.insert("phase".to_owned(), Data::from(chief.phase.wire()));
+                fields.insert("busy".to_owned(), Data::Bool(chief.busy));
             }
             (m.id.clone(), Data::Map(fields))
         })

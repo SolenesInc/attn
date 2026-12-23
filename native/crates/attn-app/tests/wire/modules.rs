@@ -696,6 +696,11 @@ fn the_module_guide_s_types_name_every_field_attn_feeds_a_screen() {
             name: "Chief".into(),
             profile_id: "work".into(),
             chief: Some(true),
+            agent: Some("claude".into()),
+            launch_desktop: Some(attn_protocol::LaunchDesktopSetting {
+                label: Some("Home".into()),
+                ..Default::default()
+            }),
             ..CrewMember::default()
         },
     ]);

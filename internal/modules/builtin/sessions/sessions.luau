@@ -9,19 +9,8 @@ local groups = require("./groups")
 local row = require("./row")
 
 local UNMATCHED = "~ "
-local ARM_SECONDS = 4 -- attn's own crew pill stays armed 4 s (sidebar/crew.rs ARM_SECONDS)
 local PEEK_W = 400 -- attn's own chain peek stands 400 wide (desktop/chain.rs CHAIN_W)
 local PEEK_CLOSES = 0.12 -- attn's own row peek closes 0.12 s after the pointer leaves (desktop/header_pop.rs delays)
-local CHOICES = {
-	{ "30m", "For 30 minutes", 1800 },
-	{ "1h", "For an hour", 3600 },
-	{ "2h", "For 2 hours", 7200 },
-	{ "4h", "For 4 hours", 14400 },
-	{ "8h", "For 8 hours", 28800 },
-	{ "tomorrow", "Until tomorrow" },
-	{ "saturday", "Until Saturday" },
-	{ "monday", "Until Monday" },
-}
 local ROLE_ICON = {
 	crew = "crew-sun", orchestrators = "role-spark", builders = "role-code", pathfinders = "role-search",
 	prototypers = "role-layers", ["other-roles"] = "role-list", sessions = "agent",
@@ -35,7 +24,7 @@ local function plural(n: number, one: string, many: string): string
 end
 
 local OPEN = "agent.open"
-local menu: any, renaming: any, armed: any, peek_turn = nil, nil, nil, 0
+local menu: any, renaming: any, peek_turn = nil, nil, 0
 local chained: any = nil
 
 local function base_section(section: string): string
@@ -1055,141 +1044,78 @@ local function home_row()
 	})
 end
 
-local function more_button(key: string, name: string, press, ink: string)
-	return ui.row({ key = key .. ".actions", w = 24, h = 20, center = true, radius = 4, hover = "hover", role = "button", label = "Actions for " .. name, onPress = press }, {
-		ui.text("•••", { size = 14, color = ink }),
+local SETS_UP = { unconfigured = true, configuring = true, starting = true }
+
+local function setup_pill(key: string, m)
+	return ui.crewPill({
+		key = key, kind = "setup", member = m.id, name = m.name, chief = true, phase = m.phase, busy = m.busy, harness = m.harness,
+		onPress = function()
+			run("chief.setup")
+		end,
 	})
 end
 
-local LOOKS = {
-	current = { fill = "selected", border = "border-hover" },
-	elevated = { fill = "elevated", border = "border" },
-	quiet = { wash = 0.04 },
-	tonal = { wash = 0.06 },
-	armed = { wash = 0.14, border = "warning", ink = "warning" },
-}
-
-local function surface(face: any, parts: { any }, look: string)
-	local it = LOOKS[look]
-	face.fill, face.border = it.fill, it.border
-	if it.wash then
-		table.insert(parts, 1, row.wash(it.ink or "text", it.wash, face.radius))
-	end
-	return ui.row(face, parts)
-end
-
-local function capsule(face: any): any
-	face.h, face.px, face.gap, face.align, face.radius = 26, 8, 4, "center", 13
-	return face
-end
-
-local function tag(words: string, lit: boolean, dot: any?)
-	local parts = { ui.text(words, { size = 12, weight = "semibold", mono = true, tracking = 0.8, color = if lit then "text" else "text-3" }) }
-	add(parts, dot)
-	return surface({ minW = 18, h = 14, px = 4, center = true, radius = 4 }, parts, if lit then "current" else "tonal")
-end
-
-local function start(member: string, chief: boolean)
-	if chief or (armed and armed.member == member) then
-		armed = nil
-		return run("crew.start", { member = member })
-	end
-	local at = attn.now()
-	armed = { member = member, at = at }
-	task.delay(ARM_SECONDS, function()
-		if armed and armed.at == at then
-			armed = nil
-		end
-	end)
-end
-
-local SETUP = { unconfigured = "Set up", configuring = "starting…", starting = "starting…" }
-
-local function setup_pill(key: string, name: string, phase: string)
-	local busy = phase ~= "unconfigured"
-	return surface(capsule({
-		key = key, role = "button", label = "Set up " .. name,
-		hover = if busy then nil else "hover",
-		onPress = if busy then nil else function()
-			run("chief.setup")
-		end,
-	}), {
-		ui.box({ w = 8, h = 8, radius = 4, fill = "idle" }),
-		ui.text(name, { key = key .. ".name", size = 12, weight = "semibold", color = "text", truncate = true, shrink = true }),
-		ui.text(SETUP[phase], { key = key .. ".pill", size = 12, weight = "semibold", color = "brand" }),
-	}, "elevated")
-end
-
-local function pill(key: string, name: string, s, member: string?, chief: boolean, phase: string?)
+local function active_pill(key: string, name: string, s, m: any?)
 	local read = from_attn.read
-	local parts = {}
-	local face = capsule({ key = key, hover = "hover" })
-	if chief and phase and SETUP[phase] then
-		return setup_pill(key, name, phase)
-	end
-	if s then
-		local strong = rules.active(s, read) or rules.needs_you(s, read)
-		table.insert(parts, ui.logo({ key = key, harness = s.agent, state = s.state, id = s.id, offline = rules.offline(s, read), label = row.says(s, read), on = if rules.active(s, read) then "selected" else "elevated" }))
-		table.insert(parts, ui.text(name, { key = key .. ".name", size = 12, weight = if strong then "semibold" else nil, color = if strong or s.state == "working" then "text" else "text-2", truncate = true, shrink = true }))
-		add(parts, rules.asks(s, read) > 0 and ui.askMark({
-			key = key .. ".ask", count = rules.asks(s, read),
-			onPress = function()
-				open_oldest_ask(s)
-			end,
-		}))
-		add(parts, phase == "closing" and ui.text("closing…", { key = key .. ".closing", size = 12, color = "text-3" }))
-		table.insert(parts, more_button(key, name, function()
-			open_menu("session", s, key .. ".actions")
-		end, "text-3"))
-		face.role, face.label, face.help = "button", "Open " .. name, rules.harness(s, read)
-		face.onPress = function()
+	return ui.crewPill({
+		key = key, kind = "active", member = m and m.id, id = s.id, name = name, chief = m and m.chief, harness = s.agent, state = s.state,
+		offline = rules.offline(s, read), says = row.says(s, read), help = rules.harness(s, read), asks = rules.asks(s, read),
+		closing = m and m.phase == "closing", current = rules.active(s, read),
+		onPress = function()
 			open_agent(s.id)
-		end
-		return surface(face, parts, if rules.active(s, read) then "current" else "elevated")
-	end
-	local ready = armed ~= nil and armed.member == member
-	local label = "Start " .. name .. (if ready then " — click again to confirm" else "")
-	local function press()
-		start(member :: string, chief)
-	end
-	table.insert(parts, ui.text(name, { key = key .. ".name", size = 12, color = if ready then "text" elseif chief then "text-2" else "text-3", truncate = true, shrink = true }))
-	if ready then
-		table.insert(parts, ui.text("CONFIRM", { key = key .. ".confirm", size = 12, weight = "semibold", mono = true, tracking = 0.8, color = "warning" }))
-	end
-	table.insert(parts, ui.row({ key = key .. ".start", w = 20, h = 20, center = true, radius = 4, hover = "hover", fill = if ready then "selected" else nil, role = "button", label = label, onPress = press }, {
-		ui.icon("crew-sun", { size = "small", color = if ready then "warning" else "muted" }),
-	}))
-	table.insert(parts, more_button(key, name, function()
-		menu = { kind = "member", member = member, name = name, chief = chief, anchor = key .. ".actions" }
-	end, "muted"))
-	face.role, face.label, face.onPress = "listitem", label, press
-	return surface(face, parts, if ready then "armed" else "quiet")
+		end,
+		onActions = function(event)
+			open_menu("session", s, event.anchor)
+		end,
+		onAsk = function()
+			open_oldest_ask(s)
+		end,
+	})
+end
+
+local function resting_pill(key: string, m)
+	local name = if m.name ~= "" then m.name else string.upper(string.sub(m.id, 1, 1)) .. string.sub(m.id, 2)
+	return ui.crewPill({
+		key = key, kind = "resting", member = m.id, name = name, chief = m.chief,
+		onStart = function()
+			run("crew.start", { member = m.id })
+		end,
+		onActions = function(event)
+			menu = { kind = "member", member = m.id, name = name, anchor = event.anchor }
+		end,
+	})
 end
 
 local function crew_section(): any
 	local read = from_attn.read
 	local roster, pills, covered = {}, {}, {}
-	for member, m in read.value("crew") or {} do
-		table.insert(roster, { member = member, m = m })
+	for _, m in read.value("crew") or {} do
+		table.insert(roster, m)
 	end
 	table.sort(roster, function(a, b)
-		return if a.m.chief ~= b.m.chief then a.m.chief else a.member < b.member
+		return if a.chief ~= b.chief then a.chief else a.id < b.id
 	end)
 	local live = {}
 	for _, s in crew_sessions:items() do
 		live[rules.member_of(s, read) or ""] = live[rules.member_of(s, read) or ""] or s
 	end
-	for _, it in roster do
-		local s = (it.m.session and read.value("sessions", it.m.session)) or live[it.member]
-		local name = if it.m.name ~= "" then it.m.name else it.member
+	for _, m in roster do
+		local s = (m.session and read.value("sessions", m.session)) or live[m.id]
+		local key = "sidebar.crew." .. m.id
 		if s then
 			covered[s.id] = true
 		end
-		table.insert(pills, pill("sidebar.crew." .. it.member, name, s, it.member, it.m.chief, it.m.phase))
+		if m.chief and SETS_UP[m.phase] then
+			table.insert(pills, setup_pill(key, m))
+		elseif s then
+			table.insert(pills, active_pill(key, if m.name ~= "" then m.name else rules.name_of(s, read), s, m))
+		else
+			table.insert(pills, resting_pill(key, m))
+		end
 	end
 	for _, s in crew_sessions:items() do
 		if not covered[s.id] then
-			table.insert(pills, pill("sidebar.crew.session." .. s.id, s.crew_member_name or rules.name_of(s, read), s, nil, false, nil))
+			table.insert(pills, active_pill("sidebar.crew.session." .. s.id, s.crew_member_name or rules.name_of(s, read), s, nil))
 		end
 	end
 	if #pills == 0 then
@@ -1203,7 +1129,7 @@ local function crew_section(): any
 				run("crew.manage")
 			end,
 		}),
-		ui.row({ key = "sidebar.crew", role = "list", label = "Crew", wrap = true, gap = 4, py = 4 }, pills),
+		ui.pillStrip({ key = "sidebar.crew", label = "Crew" }, pills),
 	})
 end
 
@@ -1211,20 +1137,17 @@ local function role_chips(by_role, present, total: number, roles: any?): any
 	if #present <= 1 then
 		return nil
 	end
-	local function chip(key: string, said: string, lit: boolean, face, press)
-		return surface(capsule({ key = key, hover = "hover", role = "button", label = said, help = said, selected = lit, onPress = press }), { face }, if lit then "current" else "quiet")
+	local function chip(key: string, said: string, lit: boolean, face: { icon: string?, text: string? }, press)
+		return ui.pill({ key = key, label = said, help = said, look = if lit then "current" else "quiet", icon = face.icon, text = face.text, onPress = press })
 	end
 	local chips = {
-		chip("queue.chip.all", "All " .. total, roles == nil, ui.text("All", { size = 12, color = if roles == nil then "text" else "text-3" }), function()
+		chip("queue.chip.all", "All " .. total, roles == nil, { text = "All" }, function()
 			keep_view("roles", nil)
 		end),
 	}
 	for _, role in present do
 		local lit = roles ~= nil and roles[role.key] ~= nil
-		local ink = if lit then "text" else "text-3"
-		local icon = ROLE_ICON[role.key]
-		local face = if icon then ui.icon(icon, { size = "small", color = ink }) else ui.text(string.sub(role.label, 1, 1), { size = 12, weight = "semibold", color = ink })
-		table.insert(chips, chip("queue.chip." .. role.key, role.label .. " " .. by_role[role.key], lit, face, function()
+		table.insert(chips, chip("queue.chip." .. role.key, role.label .. " " .. by_role[role.key], lit, { icon = ROLE_ICON[role.key] }, function()
 			local chosen, all = {}, true
 			for _, other in present do
 				if (other.key == role.key) ~= (roles ~= nil and roles[other.key] ~= nil) then
@@ -1236,7 +1159,7 @@ local function role_chips(by_role, present, total: number, roles: any?): any
 			keep_view("roles", if all or next(chosen) == nil then nil else chosen)
 		end))
 	end
-	return ui.row({ key = "queue.chips", role = "list", label = "Filter by role", wrap = true, gap = 4, py = 4 }, chips)
+	return ui.pillStrip({ key = "queue.chips", label = "Filter by role" }, chips)
 end
 
 local function toggle_agent_list()
@@ -1312,79 +1235,63 @@ local function typing(key: string, child, more_open: boolean)
 	}, { child })
 end
 
+local function drop_on(desktop: string, from: string?, to: string?): string?
+	if from == nil then
+		return nil
+	end
+	return if desktop == from then "source" elseif desktop == to then "target" else "accepts"
+end
+
 local function desktop_strip()
 	local read = from_attn.read
-	local from, to = read.value("drag", "from"), read.value("drag", "to")
-	local waiting, asking = {}, {}
-	for _, desktop in turns_on:sections() do
-		waiting[desktop] = true
-	end
+	local from, to, home = read.value("drag", "from"), read.value("drag", "to"), read.value("app", "home_open") == true
+	local asks = {}
 	for id in read.value("open_asks") or {} do
 		local here = read.value("placements", id)
 		if here then
-			asking[here.desktop] = true
+			asks[here.desktop] = (asks[here.desktop] or 0) + 1
 		end
 	end
 	local chips = {}
 	for _, d in desktops:items("slotted") do
-		local keys = keys_of("desktop.select" .. d.slot)
-		local named = if keys then d.name .. " (" .. keys .. ")" else d.name
-		local dot = waiting[d.id] and ui.box({ w = 8, h = 8, radius = 4, fill = "warning", border = "panel", pin = { top = -4, right = -4 } })
-		local face = { tag(tostring(d.slot), d.current, dot) }
-		table.insert(chips, ui.drop({ key = "queue.desktop-drop." .. d.slot, desktop = d.id }, {
-			ui.row({
-				key = "queue.desktop." .. d.slot, h = 20, px = 4, center = true, radius = 6, hover = "hover", role = "button",
-				fill = if to == d.id then "selected" else nil, opacity = if from == d.id then 0.4 else 1,
-				border = if from and from ~= d.id then "brand" else nil,
-				label = named .. (if waiting[d.id] then ", has turns waiting" else "") .. (if asking[d.id] then ", has open asks" else ""),
-				help = named,
-				onPress = function()
-					run("desktop.goTo", { id = d.id })
-				end,
-			}, face),
+		table.insert(chips, ui.desktopChip({
+			key = "queue.desktop." .. d.slot, id = d.id, name = d.name, slot = d.slot, keys = keys_of("desktop.select" .. d.slot),
+			current = d.current, home = home, empty = d.empty, waiting = turns_on:count(d.id), asks = asks[d.id], drop = drop_on(d.id, from, to),
+			onPress = function()
+				run("desktop.goTo", { id = d.id })
+			end,
 		}))
 	end
-	local extras, current, turns, here = desktops:items("extras"), false, false, ""
+	local extras, current, waiting, here = desktops:items("extras"), false, 0, ""
 	for _, d in extras do
-		current, turns = current or d.current, turns or waiting[d.id] ~= nil
+		current, waiting = current or d.current, waiting + turns_on:count(d.id)
 	end
 	if #extras > 0 then
-		table.insert(chips, ui.row({
-			key = "queue.desktop-extras", h = 20, px = 4, center = true, radius = 6, hover = "hover", role = "button",
-			label = plural(#extras, "more desktop", "more desktops") .. " without a shortcut" .. (if turns then ", has turns waiting" else ""),
+		table.insert(chips, ui.desktopChip({
+			key = "queue.desktop-extras", more = #extras, current = current, waiting = waiting,
 			onPress = function()
 				run("desktop.overview")
 			end,
-		}, { tag("+" .. #extras, current) }))
+		}))
 	end
 	for _, d in read.value("desktops") or {} do
 		here = if d.current then d.name else here
 	end
-	local strip = {}
-	if #chips > 0 then
-		table.insert(strip, ui.row({ key = "queue.desktops", role = "group", label = "Desktops", gap = 4, wrap = true }, chips))
-	end
-	local keys = keys_of("desktop.overview")
-	local overview = { ui.text("overview", { size = 12, color = "text-3" }) }
-	add(overview, keys and ui.text(keys, { size = 12, mono = true, color = "muted" }))
-	table.insert(strip, ui.row({ key = "queue.desktop-current", h = 24, px = 4, gap = 6, align = "center", role = "heading", label = here }, {
-		ui.text(here, { size = 12, color = "muted", grow = 1, shrink = true, truncate = true }),
-		ui.row({
-			key = "queue.desktop-overview", h = 20, px = 4, gap = 4, align = "center", radius = 5, hover = "hover", role = "button", label = "Desktop overview", help = keys,
-			onPress = function()
-				run("desktop.overview")
-			end,
-		}, overview),
-	}))
-	return ui.col({ key = "queue.strip" }, { ui.box({ h = 1, fill = "border" }), ui.col({ px = 6, py = 2 }, strip) })
+	return ui.chipStrip({
+		key = "queue.strip", name = here, label = "Desktops",
+		action = { key = "overview", words = "overview", label = "Desktop overview", keys = keys_of("desktop.overview") },
+		onAction = function()
+			run("desktop.overview")
+		end,
+	}, chips)
 end
 
--- attn's own: session_menu.rs and snooze.rs at 216, crew.rs at 200
+-- attn's own: session_menu.rs at 216, crew.rs at 200
 local WIDE_MENU, MEMBER_MENU = 216, 200
 
-local function popup(key: string, width: number?, label: string, title: string?, items, note: string?, pick)
+local function popup(key: string, width: number?, label: string, title: string?, items, pick)
 	return ui.menu({
-		key = key, anchor = menu.anchor, open = true, width = width, label = label, title = title, items = items, note = note,
+		key = key, anchor = menu.anchor, open = true, width = width, label = label, title = title, items = items,
 		onPick = function(event)
 			local picked = menu
 			menu = nil
@@ -1419,7 +1326,7 @@ local function session_menu()
 	local crewed = member and read.value("crew", member)
 	add(items, member and { key = "ask-close", label = "Ask " .. (if crewed and crewed.name ~= "" then crewed.name else name) .. " to close", icon = "moon" })
 	add(items, not s.chief_of_staff and { key = "close", label = "Close session", glyph = "×" })
-	return popup("session.menu", nil, "Actions for " .. name, nil, items, nil, function(key: string, picked)
+	return popup("session.menu", nil, "Actions for " .. name, nil, items, function(key: string, picked)
 		if key == "route" then
 			run("chief.setup")
 		elseif key == "member-details" then
@@ -1463,7 +1370,7 @@ local function phones_menu()
 	end
 	table.insert(items, { key = "back", label = "Back" })
 	local levels = { all = "all", attention = "attention", ["mute-1h"] = "none", ["mute-4h"] = "none", mute = "none", reset = "default" }
-	return popup("session.menu.phones", WIDE_MENU, "Phone notifications for " .. rules.name_of(s, read), "Phone notifications", items, nil, function(key: string, picked)
+	return popup("session.menu.phones", WIDE_MENU, "Phone notifications for " .. rules.name_of(s, read), string.upper("Phone notifications"), items, function(key: string, picked)
 		if levels[key] then
 			run("session.phoneNotifications", { id = s.id, level = levels[key], ["until"] = soon[key] })
 		else
@@ -1474,84 +1381,97 @@ end
 
 local function snooze_menu()
 	local s, waits = menu.s, menu.kind == "wait"
-	local name = rules.name_of(s, from_attn.read)
-	local title = if waits then "Wait " .. name .. " until" else "Snooze " .. name
-	local items = {}
-	for _, choice in CHOICES do
-		table.insert(items, { key = choice[1], label = choice[2], detail = choice[3] and from_attn.read.timeLabel(later(menu.opened, choice[3])) })
-	end
-	if not waits then
-		table.insert(items, { separator = true })
-		table.insert(items, { key = "wait", label = "Wait until…" })
-	end
-	local note = "↑ ↓ choose · ↵ " .. (if waits then "wait" else "snooze") .. " · esc cancel"
-	return popup(if waits then "snooze.menu.wait" else "snooze.menu.snooze", WIDE_MENU, title, title, items, note, function(key: string, picked)
-		if key == "wait" then
-			open_menu("wait", s, picked.anchor)
-		else
-			run(if waits then "session.wait" else "session.snooze", { id = s.id, ["until"] = key })
-		end
-	end)
+	return ui.snoozeMenu({
+		key = "snooze.menu", anchor = menu.anchor, open = true, name = rules.name_of(s, from_attn.read), wait = waits,
+		onPick = function(event)
+			menu = nil
+			run(if waits then "session.wait" else "session.snooze", { id = s.id, ["until"] = event["until"] })
+		end,
+		onWait = function()
+			open_menu("wait", s, menu.anchor)
+		end,
+		onDismiss = function()
+			menu = nil
+		end,
+	})
 end
 
 local function member_menu()
+	local m, name = from_attn.read.value("crew", menu.member) or {}, menu.name
 	local items = {}
-	add(items, menu.chief and { key = "route", label = "Harness and model…" })
-	table.insert(items, { key = "details", label = if menu.chief then "Edit charter" else "Member details", icon = "chief" })
-	add(items, menu.chief and { key = "start", label = "Start " .. menu.name })
+	add(items, m.chief and { key = "route", label = "Harness and model…" })
+	table.insert(items, { key = "details", label = if m.chief then "Edit charter" else "Member details", icon = "chief" })
+	add(items, m.chief and m.harness and { key = "start", label = "Start " .. name })
 	local member = menu.member
-	return popup("crew-member-menu", MEMBER_MENU, "Actions for " .. menu.name, nil, items, nil, function(key: string)
+	return popup("crew-member-menu", MEMBER_MENU, "Actions for " .. name, m.launch_desktop, items, function(key: string)
 		run(if key == "route" then "chief.setup" elseif key == "details" then "crew.details" else "crew.start", { member = member })
 	end)
 end
 
 local function save_name()
 	local it = renaming
+	if it.saving then
+		return
+	end
 	local name = trimmed(it.text)
 	if name == trimmed(it.was) then
 		renaming = nil
 	elseif name == "" and it.s.agent ~= "shell" then
 		it.refused = "An agent name cannot be empty; only shell terminals have automatic titles"
 	else
+		it.saving = true
 		local result = attn.run("session.rename", { id = it.s.id, name = name })
-		if result.outcome == "ok" then
-			renaming = nil
-		else
+		it.saving = false
+		if result.outcome ~= "ok" then
 			it.refused = result.reason or "The daemon did not answer; the name was not saved"
+		elseif renaming == it then
+			renaming = nil
 		end
 	end
 end
 
 local function rename_popover()
-	local parts = {
+	local it = renaming
+	local function cancel()
+		renaming = nil
+	end
+	return ui.popover({
+		key = "session.rename", anchor = it.anchor, open = true, align = "end", gap = 4, title = "Rename session", returnFocus = true,
+		actions = { { key = "cancel", label = "Cancel", disabled = it.saving }, { key = "save", label = "Save", look = "primary", disabled = it.saving } },
+		onAction = function(event)
+			if event.key == "save" then
+				return save_name()
+			end
+			cancel()
+		end,
+		onDismiss = cancel,
+	}, {
 		ui.field({
-			key = "session.rename.field", label = "Rename session",
+			key = "session.rename.field", label = "Rename session", failed = it.refused ~= nil,
 			onChange = function(event)
-				renaming.text = event.text
+				it.text = event.text
 			end,
 			onSubmit = function(event)
-				renaming.text = event.text
+				it.text = event.text
 				save_name()
 			end,
 		}),
-	}
-	table.insert(parts, 1, ui.text("Rename session", { size = 13, weight = "semibold", role = "heading" }))
-	add(parts, renaming.refused and ui.text(renaming.refused, { key = "session.rename.refused", size = 12, color = "error" }))
-	table.insert(parts, ui.row({ key = "session.rename.actions", gap = 6, justify = "end" }, {
-		ui.button({ label = "Cancel", onPress = function()
-			renaming = nil
-		end }),
-		ui.button({ label = "Save", look = "primary", onPress = save_name }),
-	}))
-	return ui.popover({
-		key = "session.rename", anchor = renaming.anchor, open = true, w = 280, gap = 4, align = "start", label = "Rename session",
-		onDismiss = function()
-			renaming = nil
-		end,
-	}, { ui.col({ pad = 12, gap = 12 }, parts) })
+		it.refused and ui.refusal(it.refused, { key = "session.rename.refused" }) or nil,
+	})
 end
 
 local MENUS = { session = session_menu, phones = phones_menu, member = member_menu, snooze = snooze_menu, wait = snooze_menu }
+
+local function let_go_of_gone()
+	local read = from_attn.read
+	local of = menu and menu.s and read.value("sessions", menu.s.id)
+	if menu and menu.s and (not of or ((menu.kind == "snooze" or menu.kind == "wait") and rules.offline(of, read))) then
+		menu = nil
+	end
+	if renaming and not read.value("sessions", renaming.s.id) then
+		renaming = nil
+	end
+end
 
 local function held_agent_sections(prefix: string): ({ string }, { string })
 	local matching = {}
@@ -1621,6 +1541,7 @@ return {
 			table.insert(children, ui.list({ key = "agents", from = agents, sections = sections, rowHeight = 32, onOpen = open_key }))
 			return ui.col({ key = "sessions", grow = 1, minH = 0, py = 6 }, children)
 		end
+		let_go_of_gone()
 		local more_open, finished_open = is_open("agents"), is_open("finished")
 		local queue = {}
 		local chips = role_chips(by_role, present, total, active)

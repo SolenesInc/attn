@@ -47,6 +47,7 @@ export type Desktop = {
 	home: boolean, -- true for the profile's home desktop
 	listed: boolean, -- true for a desktop attn's sidebar lists, as its desktop strip does
 	current: boolean, -- true for the desktop the app shows
+	empty: boolean, -- true while it holds no tile
 	order_key: string, -- sorts desktops in the order attn's sidebar uses
 	slot: number, -- the desktop's number key, 0 when it has none
 }
@@ -56,9 +57,13 @@ export type Shown = {
 }
 
 export type Crew = {
-	name: string,
+	id: string, -- what crew.start takes as member; ui.crewPill draws the member's own icon by it
+	name: string, -- "" for a member without one
 	chief: boolean, -- true for the profile's Chief
+	harness: string?, -- the harness the member is set up with
+	launch_desktop: string?, -- the desktop its sessions open on, as attn's menu of the member shows it
 	phase: string?, -- the Chief's alone: unconfigured, configuring, starting, in_session, closing or between_sessions
+	busy: boolean?, -- the Chief's alone: true while attn sets it up, starts it or closes it
 	session: string?, -- the member's session while it is in session
 }
 
@@ -445,8 +450,19 @@ declare ui: {
 	switch: (props: Props) -> any, -- { label, hideLabel, on, onToggle, name, disabled }; with hideLabel, only assistive technology reads the label
 	drag: (props: Props, children: { Child }?) -> any, -- { onDrag = fn(e) }: makes its child draggable
 	canvas: (props: Props) -> any, -- { key, onPointer }: shows the drawing of attn.canvas(key)
-	popover: (props: Props, children: { Child }?) -> any, -- { key, anchor, open, side, align, gap, w, label, onHover, onDismiss }: draws its children in attn's own panel beside the part keyed anchor, so its child takes no fill, border or shadow of its own
-	menu: (props: Props) -> any, -- { key, anchor, open, align, width, label, title, items, note, onPick, onDismiss }: attn's row menu
+	popover: (props: Props, children: { Child }?) -> any, -- { key, anchor, open, side, align, gap, w, label, title, actions = { { key, label, look, disabled } }, returnFocus, onHover, onAction, onDismiss }: draws its children in attn's own panel beside the part keyed anchor, so its child takes no fill, border or shadow of its own. With title it is attn's small form: the title, the children one under another, and the actions, whose key onAction hears and whose look is "primary", "quiet", "danger" or absent; it sets its own width and takes no w, onHover or label. returnFocus = true gives the keyboard back to the anchor as it closes
+	menu: (props: Props) -> any, -- { key, anchor, open, align, width, label, title, items, note, onPick, onDismiss }: attn's row menu, with title as written over its items
+	snoozeMenu: (props: {
+		key: string,
+		anchor: string, -- the part it opens beside, such as an agent row's event.anchor
+		open: boolean?,
+		name: string, -- the agent's
+		wait: boolean?, -- true: how long to wait for the agent, instead of how long to snooze it
+		onPick: (event: { key: string, ["until"]: string }) -> (), -- key: the choice, such as "2h"; until: the time it showed, as session.snooze and session.wait take it
+		onWait: (() -> ())?, -- the person asks to wait instead: draw it again with wait = true; needed without wait
+		onDismiss: (() -> ())?,
+		[string]: any,
+	}) -> any, -- attn's menu of snooze times, counted from when it opened
 	drop: (props: Props, children: { Child }?) -> any, -- { key, desktop }: a tile let go over it moves to that desktop
 	dragFile: (props: Props, children: { Child }?) -> any, -- { key, path, onPress }: the person drags its children into another app as a copy of the file at path, a full path on the home's machine. A press on a child with an onPress of its own drags nothing, so give the press to dragFile
 	logo: (props: {
@@ -461,7 +477,8 @@ declare ui: {
 	}) -> any, -- a harness's logo in the ring of an agent's state; the state's dot where attn shows no logos: on the phone, and while the person has them off
 	dot: (props: Props) -> any, -- { state, offline }: the dot of an agent's state
 	askMark: (props: Props) -> any, -- { key, count, onPress }: how many asks an agent has open, nothing at 0
-	field: (props: Props) -> any, -- { key, label, placeholder, lines, look, clears, onChange, onSubmit, onPaste, keys, whenEmpty, onKey, onFocus }: attn's text field, of one line or of lines = n; look = "search" draws the one that filters a list
+	refusal: (text: string, props: Props) -> any, -- { key }: why attn refused what a control holds, on the line under it
+	field: (props: Props) -> any, -- { key, label, placeholder, lines, look, clears, failed, onChange, onSubmit, onPaste, keys, whenEmpty, onKey, onFocus }: attn's text field, of one line or of lines = n; look = "search" draws the one that filters a list, and failed = true, which that one does not take, marks a field whose text was refused
 	icon: (name: string, props: Props?) -> any, -- one of attn's icons, { size, color }; a delegation role's is role-search, role-diamond, role-code, role-arrow, role-list, role-bug, role-spark, role-circle, role-layers or role-chain
 	well: (props: Props, children: { Child }?) -> any, -- { key }: attn's tonal well
 	-- The parts of attn's lists. Each needs its key, except gap.
@@ -554,6 +571,55 @@ declare ui: {
 	note: (text: string, props: Props) -> any, -- { key }: a quiet line in a list that is not a row, such as "Nobody else."
 	gap: (between: string) -> any, -- the room between two "section"s of a list, or two "group"s in one
 	pill: (props: Props) -> any, -- { key, label, help, look, tone, icon, text, dot, onPress }: a round button, with look = "current", "quiet", "elevated" or "armed", or with tone = a palette colour
+	pillStrip: (props: Props, children: { Child }) -> any, -- { key, label }: pills side by side, wrapping onto more lines
+	crewPill: (props: {
+		key: string,
+		kind: string, -- "setup" for a Chief who never ran or is starting, "active" for a member with a session, "resting" for one without
+		member: string?, -- active and resting: its id in crew, which draws the member's own icon
+		name: string,
+		chief: boolean?,
+		phase: string?, -- setup, which needs it: "unconfigured", "configuring" or "starting", as the Chief's phase in crew says
+		busy: boolean?, -- setup: the Chief's busy, which takes no press
+		harness: string?, -- setup and active, which needs it
+		id: string?, -- active: the session, as are the props down to current
+		state: string?,
+		offline: boolean?, -- its machine is out of reach
+		says: string?, -- as in ui.agentRow
+		asks: number?, -- how many asks it has open
+		closing: boolean?,
+		current: boolean?, -- the person acts on it
+		help: string?, -- active: a tooltip
+		onPress: (() -> ())?, -- setup and active
+		onAsk: (() -> ())?, -- active: makes the mark of its asks a button
+		onActions: ((event: { anchor: string }) -> ())?, -- active and resting: shows the ••• button
+		onStart: (() -> ())?, -- resting, which needs it: the person confirmed the start
+		[string]: any,
+	}) -> any, -- a crew member as attn's sidebar draws it. A first press on a resting member asks for a second, which runs onStart; the Chief starts at one press
+	desktopChip: (props: {
+		key: string,
+		id: string?, -- in a sidebar screen, the desktop a tile dropped on the chip moves to
+		name: string?, -- needed, as slot is, without more
+		slot: number?, -- the number it shows
+		current: boolean?,
+		home: boolean?, -- the window shows Home, so no desktop is in view
+		empty: boolean?,
+		waiting: number?, -- how many agents wait for the person there
+		asks: number?, -- how many asks are open there
+		keys: string?, -- the shortcut that goes there
+		drop: string?, -- while a tile is dragged: "source" for the desktop it left, "target" for the one it is over, "accepts" for any other
+		more: number?, -- draws +more instead, for desktops without a chip of their own; takes current, waiting and crowded
+		crowded: boolean?, -- with more: they are left out for want of room, not of a shortcut
+		onPress: (() -> ())?,
+		[string]: any,
+	}) -> any, -- a desktop as its number in attn's strip
+	chipStrip: (props: {
+		key: string,
+		name: string, -- the words under the chips, such as the current desktop's name
+		label: string?, -- what a screen reader calls the chips; the name when absent
+		action: { key: string, words: string, label: string?, keys: string? }?, -- as in ui.head
+		onAction: ((event: { key: string, anchor: string }) -> ())?,
+		[string]: any,
+	}, children: { Child }?) -> any, -- the strip of chips at the foot of attn's sidebar
 	steady: (props: Props, children: { Child }) -> any, -- shows its first child in the room of the tallest of them, so what stands below stays put as the shown one changes; the others are never seen, and each child takes keys of its own
 	image: (props: Props) -> any, -- { key, src, w, h, fit, radius, alt, help, onPress }: a picture from the module's files folder
 	list: (props: {

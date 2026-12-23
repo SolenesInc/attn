@@ -3275,6 +3275,36 @@ fn a_part_attn_draws_refuses_a_prop_that_sets_its_look_and_names_both() {
             "ui.askMark",
             "color",
         ),
+        (
+            r##"ui.crewPill({ key = "p", kind = "resting", name = "Ash", onStart = print, fill = "accent" })"##,
+            "ui.crewPill",
+            "fill",
+        ),
+        (
+            r##"ui.pillStrip({ key = "s", label = "Crew", px = 2 }, {})"##,
+            "ui.pillStrip",
+            "px",
+        ),
+        (
+            r##"ui.desktopChip({ key = "d", name = "Work", slot = 1, border = "accent" })"##,
+            "ui.desktopChip",
+            "border",
+        ),
+        (
+            r##"ui.chipStrip({ key = "c", name = "Work", pad = 2 }, {})"##,
+            "ui.chipStrip",
+            "pad",
+        ),
+        (
+            r##"ui.snoozeMenu({ key = "z", anchor = "a", radius = 2 })"##,
+            "ui.snoozeMenu",
+            "radius",
+        ),
+        (
+            r##"ui.refusal("Taken", { key = "why", color = "accent" })"##,
+            "ui.refusal",
+            "color",
+        ),
     ] {
         let problems = drawing(part);
         assert!(
@@ -3471,6 +3501,46 @@ fn a_part_says_what_it_needs_and_what_its_props_take() {
         (
             r#"ui.listRow({ key = "r", title = "Ash", settling = {} })"#,
             "settling is { firesAt = a time } or { held = true }",
+        ),
+        (
+            r#"ui.crewPill({ key = "p", kind = "asleep", name = "Ash" })"#,
+            "kind is setup, active or resting, not asleep",
+        ),
+        (
+            r#"ui.crewPill({ key = "p", kind = "resting", name = "Ash" })"#,
+            "a resting pill needs onStart",
+        ),
+        (
+            r#"ui.crewPill({ key = "p", kind = "setup", name = "Ash" })"#,
+            "needs phase = unconfigured, configuring or starting",
+        ),
+        (
+            r#"ui.desktopChip({ key = "d", name = "Work" })"#,
+            "needs its slot",
+        ),
+        (
+            r#"ui.desktopChip({ key = "d", name = "Work", slot = 1, drop = "lost" })"#,
+            "drop is source, accepts or target, not lost",
+        ),
+        (
+            r#"ui.snoozeMenu({ key = "z", anchor = "a", open = true, name = "Ash", onPick = print })"#,
+            "needs onWait",
+        ),
+        (
+            r#"ui.field({ key = "f", look = "search", failed = true })"#,
+            "takes no failed",
+        ),
+        (
+            r#"ui.popover({ anchor = "a", open = true, title = "Rename", w = 200 })"#,
+            "takes no w, onHover or label",
+        ),
+        (
+            r#"ui.popover({ anchor = "a", open = true, actions = { { key = "save", label = "Save" } } })"#,
+            "a popover with actions needs its title",
+        ),
+        (
+            r#"ui.popover({ anchor = "a", open = true, title = "Rename", actions = { { key = "save", label = "Save" } } })"#,
+            "actions need onAction",
         ),
     ] {
         let problems = drawing(part);
