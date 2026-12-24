@@ -1,13 +1,14 @@
 use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
 
+use super::opt::zero_list;
 use super::opt::{Raw, is_false, parse, present, present_raw, to_raw, zero};
 use super::{Answer, Error, InboundRequest, State};
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct HooksState {
-    #[serde(deserialize_with = "zero", skip_serializing_if = "Vec::is_empty")]
+    #[serde(deserialize_with = "zero_list", skip_serializing_if = "Vec::is_empty")]
     pub callback_ids: Vec<String>,
     #[serde(deserialize_with = "zero", skip_serializing_if = "is_false")]
     pub block: bool,

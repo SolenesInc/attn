@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::Message;
+use super::opt::zero_list;
 use super::opt::{Float, Null, present, zero};
 
 pub const ASSISTANT_ERROR_AUTHENTICATION_FAILED: &str = "authentication_failed";
@@ -62,7 +63,7 @@ pub struct APIRetryUsageLimit {
 pub struct AuthStatusMessage {
     #[serde(rename = "isAuthenticating", deserialize_with = "zero")]
     pub is_authenticating: bool,
-    #[serde(deserialize_with = "zero")]
+    #[serde(deserialize_with = "zero_list")]
     pub output: Vec<String>,
     #[serde(deserialize_with = "present", skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -242,7 +243,7 @@ pub struct ModelRefusalNoFallbackMessage {
 pub struct SessionWritesLostMessage {
     #[serde(deserialize_with = "zero")]
     pub error_code: String,
-    #[serde(deserialize_with = "zero")]
+    #[serde(deserialize_with = "zero_list")]
     pub lost: Vec<String>,
     #[serde(deserialize_with = "present", skip_serializing_if = "Option::is_none")]
     pub transcript_session_ids: Option<Vec<String>>,

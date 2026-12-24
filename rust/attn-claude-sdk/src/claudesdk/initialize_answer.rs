@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 
+use super::opt::zero_list;
 use super::opt::{Obj, Raw, is_false, present_raw, zero};
 use super::{
     Cancel, Effects, Ended, Error, INITIALIZE_REF, PendingCall, Resolve, RunEnd, State,
@@ -23,7 +24,7 @@ pub struct ControlState {
         skip_serializing_if = "Option::is_none"
     )]
     pub commands: Option<Raw>,
-    #[serde(deserialize_with = "zero", skip_serializing_if = "Vec::is_empty")]
+    #[serde(deserialize_with = "zero_list", skip_serializing_if = "Vec::is_empty")]
     pub reads: Vec<String>,
     #[serde(
         deserialize_with = "present_raw",

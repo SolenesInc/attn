@@ -1,4 +1,5 @@
 use super::Query;
+use super::spawn_task;
 use crate::claudesdk::*;
 
 impl Query {
@@ -41,7 +42,7 @@ impl Query {
         }
         if !shared.rest.ending {
             shared.rest.ending = true;
-            self.inner.life.go("claude sdk stop", self.clone().finish());
+            spawn_task(&self.inner.life, "claude sdk stop", self.clone().finish());
         }
     }
 

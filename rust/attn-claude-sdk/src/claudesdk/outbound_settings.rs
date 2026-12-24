@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 
+use super::opt::{Null, nullable_list, parse_object};
 use super::opt::{Raw, parse, present};
 use super::{Effects, Error, OutboundRequest, State};
 
@@ -24,8 +25,8 @@ impl OutboundRequest for ReloadOutputStylesRequest {
 pub struct ReloadPluginsOptions {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub hold_on_cache_impact: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub add_plugins: Option<Vec<Raw>>,
+    #[serde(skip_serializing_if = "Null::is_absent")]
+    pub add_plugins: Null<Vec<Raw>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub refuse_if_busy: Option<bool>,
 }
@@ -41,10 +42,10 @@ pub struct ReloadPluginsRequest {
     pub hold_on_cache_impact: Option<bool>,
     #[serde(
         rename(serialize = "add_plugins", deserialize = "addPlugins"),
-        deserialize_with = "present",
-        skip_serializing_if = "Option::is_none"
+        deserialize_with = "nullable_list",
+        skip_serializing_if = "Null::is_absent"
     )]
-    pub add_plugins: Option<Vec<Raw>>,
+    pub add_plugins: Null<Vec<Raw>>,
     #[serde(
         rename(serialize = "refuse_if_busy", deserialize = "refuseIfBusy"),
         deserialize_with = "present",
@@ -109,7 +110,7 @@ pub(super) fn call_reload_plugins(
     to: &mut dyn Effects,
 ) -> Result<(), Error> {
     let request = match settings_argument(args, 0) {
-        Some(options) => parse::<ReloadPluginsRequest>(options.get())
+        Some(options) => parse_object::<ReloadPluginsRequest>(options.get())
             .map_err(|e| Error::Other(format!("claudesdk: reloadPlugins options: {e}")))?,
         None => ReloadPluginsRequest::default(),
     };

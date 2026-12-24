@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
-use super::opt::{Raw, parse, present};
+use super::opt::parse_object;
+use super::opt::{Raw, present};
 use super::{Effects, Error, OutboundRequest, State};
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -23,9 +24,8 @@ pub(super) fn call_get_context_usage(
     to: &mut dyn Effects,
 ) -> Result<(), Error> {
     let request = match args.first() {
-        Some(options) => parse::<Option<GetContextUsageRequest>>(options.get())
-            .map_err(|e| Error::Other(format!("claudesdk: getContextUsage options: {e}")))?
-            .unwrap_or_default(),
+        Some(options) => parse_object::<GetContextUsageRequest>(options.get())
+            .map_err(|e| Error::Other(format!("claudesdk: getContextUsage options: {e}")))?,
         None => GetContextUsageRequest::default(),
     };
     s.call(reference.into(), request.into(), to);

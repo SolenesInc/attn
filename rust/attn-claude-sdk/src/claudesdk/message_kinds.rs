@@ -1,6 +1,7 @@
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
+use super::opt::zero_list;
 use super::opt::{Float, Null, parse, present, zero};
 use super::{Error, Message};
 
@@ -99,9 +100,9 @@ pub struct ControlRequestProgressMessage {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct FilesPersistedEvent {
-    #[serde(deserialize_with = "zero")]
+    #[serde(deserialize_with = "zero_list")]
     pub files: Vec<PersistedFile>,
-    #[serde(deserialize_with = "zero")]
+    #[serde(deserialize_with = "zero_list")]
     pub failed: Vec<UnpersistedFile>,
     #[serde(deserialize_with = "zero")]
     pub processed_at: String,
@@ -153,7 +154,7 @@ pub struct InformationalMessage {
 pub struct MemoryRecallMessage {
     #[serde(deserialize_with = "zero")]
     pub mode: String,
-    #[serde(deserialize_with = "zero")]
+    #[serde(deserialize_with = "zero_list")]
     pub memories: Vec<RecalledMemory>,
     #[serde(deserialize_with = "zero")]
     pub uuid: String,
@@ -288,7 +289,7 @@ pub struct ToolProgressSubagentRetry {
 pub struct ToolUseSummaryMessage {
     #[serde(deserialize_with = "zero")]
     pub summary: String,
-    #[serde(deserialize_with = "zero")]
+    #[serde(deserialize_with = "zero_list")]
     pub preceding_tool_use_ids: Vec<String>,
     #[serde(deserialize_with = "zero")]
     pub uuid: String,

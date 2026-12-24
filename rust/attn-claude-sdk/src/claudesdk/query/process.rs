@@ -5,14 +5,15 @@ use std::path::{Path, PathBuf};
 use std::process::{ExitStatus, Stdio};
 use std::time::Duration;
 
-use attn_rt::{CancelCtx, Lifetime, files, process};
+use attn_rt::{CancelCtx, Lifetime, files, golang, process};
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader};
 use tokio::net::UnixStream;
 use tokio::process::{Child, Command};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, oneshot};
 
 use super::Query;
 use super::driver::random;
+use super::spawn_task;
 use crate::claudesdk::*;
 
 // A spawn of the claude on PATH returned in 0.4 ms at the median and 2.5 ms at worst over 50 starts.
@@ -36,7 +37,7 @@ pub async fn exec(o: SpawnOptions) -> Result<Spawned, Error> {
     let not_found = || Error::ExecutableNotFound {
         path: o.command.clone(),
     };
-    let Some(command) = command else {
+    let Some(command) = command? else {
         return Err(not_found());
     };
     let other = |e: io::Error| Error::Other(e.to_string());
@@ -83,12 +84,14 @@ pub async fn exec(o: SpawnOptions) -> Result<Spawned, Error> {
 }
 
 /// Go's exec.LookPath: a name without a slash is found on this process's PATH, not on the child's.
-fn look_path(fs: &files::Fs, name: &str) -> Option<PathBuf> {
+fn look_path(fs: &files::Fs, name: &str) -> Result<Option<PathBuf>, Error> {
     if name.contains('/') {
-        return Some(PathBuf::from(name));
+        return Ok(Some(PathBuf::from(name)));
     }
-    let path = std::env::var_os("PATH")?;
-    std::env::split_paths(&path)
+    let Some(path) = std::env::var_os("PATH") else {
+        return Ok(None);
+    };
+    let found = std::env::split_paths(&path)
         .map(|dir| {
             if dir.as_os_str().is_empty() {
                 Path::new(".").join(name)
@@ -100,7 +103,14 @@ fn look_path(fs: &files::Fs, name: &str) -> Option<PathBuf> {
             use std::os::unix::fs::PermissionsExt;
             fs.metadata(candidate)
                 .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
-        })
+        });
+    if found.as_ref().is_some_and(|found| found.is_relative()) {
+        return Err(Error::Other(format!(
+            "exec: {}: cannot run executable found relative to current directory",
+            golang::quote(name)
+        )));
+    }
+    Ok(found)
 }
 
 /// The one owner of the child: a signal reaches it only before it is reaped, so never a process that took its pid.
@@ -151,8 +161,14 @@ fn signal_name(signal: i32) -> String {
         libc::SIGHUP => "SIGHUP",
         libc::SIGQUIT => "quit",
         libc::SIGILL => "illegal instruction",
+        #[cfg(target_os = "linux")]
         libc::SIGTRAP => "trace/breakpoint trap",
+        #[cfg(target_os = "macos")]
+        libc::SIGTRAP => "trace/BPT trap",
+        #[cfg(target_os = "linux")]
         libc::SIGABRT => "aborted",
+        #[cfg(target_os = "macos")]
+        libc::SIGABRT => "abort trap",
         libc::SIGBUS => "bus error",
         libc::SIGFPE => "floating point exception",
         libc::SIGUSR1 => "user defined signal 1",
@@ -160,6 +176,25 @@ fn signal_name(signal: i32) -> String {
         libc::SIGUSR2 => "user defined signal 2",
         libc::SIGPIPE => "broken pipe",
         libc::SIGALRM => "alarm clock",
+        libc::SIGSYS => "bad system call",
+        libc::SIGVTALRM => "virtual timer expired",
+        libc::SIGPROF => "profiling timer expired",
+        #[cfg(target_os = "linux")]
+        libc::SIGXCPU => "CPU time limit exceeded",
+        #[cfg(target_os = "linux")]
+        libc::SIGXFSZ => "file size limit exceeded",
+        #[cfg(target_os = "linux")]
+        libc::SIGSTKFLT => "stack fault",
+        #[cfg(target_os = "linux")]
+        libc::SIGPWR => "power failure",
+        #[cfg(target_os = "linux")]
+        libc::SIGIO => "I/O possible",
+        #[cfg(target_os = "macos")]
+        libc::SIGXCPU => "cputime limit exceeded",
+        #[cfg(target_os = "macos")]
+        libc::SIGXFSZ => "filesize limit exceeded",
+        #[cfg(target_os = "macos")]
+        libc::SIGEMT => "EMT trap",
         other => return format!("signal {other}"),
     };
     name.to_string()
@@ -186,7 +221,7 @@ impl LineWriter {
             closed: CancelCtx::background(),
         };
         let (abandoned, closed) = (writer.abandoned.clone(), writer.closed.clone());
-        life.go("claude sdk stdin", async move {
+        spawn_task(life, "claude sdk stdin", async move {
             let written = async {
                 while let Some(feed) = queued.recv().await {
                     match feed {
@@ -277,23 +312,26 @@ pub(super) async fn read_process(q: Query, output: Output, parking: Option<Parki
             }
         }
     };
-    let stderr = async {
-        let mut stderr = BufReader::new(output.stderr);
+    let (stderr_done, stderr_ended) = oneshot::channel::<()>();
+    let (pipe, callback) = (output.stderr, q.inner.options.stderr.clone());
+    spawn_task(&q.inner.life, "claude sdk stderr", async move {
+        let mut stderr = BufReader::new(pipe);
         let mut line = Vec::new();
         loop {
             line.clear();
             let read = stderr.read_until(b'\n', &mut line).await;
             if !line.is_empty()
-                && let Some(callback) = &q.inner.options.stderr
+                && let Some(callback) = &callback
             {
                 callback(&String::from_utf8_lossy(&line));
             }
             if !matches!(read, Ok(1..)) {
-                return;
+                break;
             }
         }
-    };
-    let ((), (), exit) = tokio::join!(lines, stderr, output.exit);
+        let _ = stderr_done.send(());
+    });
+    let ((), _, exit) = tokio::join!(lines, stderr_ended, output.exit);
     if let Some(process) = &q.inner.process {
         process.stdin.abandon();
     }

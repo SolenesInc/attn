@@ -130,9 +130,9 @@ pub struct SpareState {
     pub parked: bool,
     #[serde(deserialize_with = "zero", skip_serializing_if = "is_false")]
     pub claimed: bool,
-    #[serde(deserialize_with = "zero", skip_serializing_if = "Vec::is_empty")]
+    #[serde(deserialize_with = "zero_list", skip_serializing_if = "Vec::is_empty")]
     pub waits: Vec<String>,
-    #[serde(deserialize_with = "zero", skip_serializing_if = "Vec::is_empty")]
+    #[serde(deserialize_with = "zero_list", skip_serializing_if = "Vec::is_empty")]
     pub holds: Vec<String>,
     #[serde(
         deserialize_with = "present_raw",
@@ -355,7 +355,7 @@ fn claimed_result(answer: &str) -> Raw {
         cwd: String,
         #[serde(deserialize_with = "super::opt::lenient")]
         session_id: String,
-        #[serde(deserialize_with = "super::opt::lenient")]
+        #[serde(deserialize_with = "super::opt::present_lenient")]
         parked_ms: Option<Float>,
         #[serde(deserialize_with = "super::opt::lenient")]
         sdk_mcp_settled: bool,

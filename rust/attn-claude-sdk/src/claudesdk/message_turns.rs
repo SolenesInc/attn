@@ -2,6 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use super::Message;
 use super::opt::{Float, Raw, lenient, parse};
+use super::opt::{lenient_list, present_raw};
 
 pub const COMMAND_QUEUED: &str = "queued";
 pub const COMMAND_STARTED: &str = "started";
@@ -56,7 +57,7 @@ pub struct SystemInit {
     pub model: String,
     #[serde(rename = "permissionMode", deserialize_with = "lenient")]
     pub permission_mode: String,
-    #[serde(deserialize_with = "lenient")]
+    #[serde(deserialize_with = "lenient_list")]
     pub tools: Vec<String>,
 }
 
@@ -71,13 +72,13 @@ pub struct Assistant {
     pub session_id: String,
     #[serde(deserialize_with = "lenient")]
     pub parent_tool_use_id: Option<String>,
-    #[serde(deserialize_with = "lenient")]
+    #[serde(deserialize_with = "present_raw")]
     pub message: Option<Raw>,
     #[serde(deserialize_with = "lenient")]
     pub error: String,
     #[serde(deserialize_with = "lenient")]
     pub user_message_uuid: String,
-    #[serde(deserialize_with = "lenient")]
+    #[serde(deserialize_with = "lenient_list")]
     pub user_message_uuids: Vec<String>,
 }
 
@@ -92,9 +93,9 @@ pub struct User {
     pub session_id: String,
     #[serde(deserialize_with = "lenient")]
     pub parent_tool_use_id: Option<String>,
-    #[serde(deserialize_with = "lenient")]
+    #[serde(deserialize_with = "present_raw")]
     pub message: Option<Raw>,
-    #[serde(deserialize_with = "lenient")]
+    #[serde(deserialize_with = "present_raw")]
     pub tool_use_result: Option<Raw>,
     #[serde(rename = "isSynthetic", deserialize_with = "lenient")]
     pub is_synthetic: bool,
@@ -113,11 +114,11 @@ pub struct PartialAssistant {
     pub session_id: String,
     #[serde(deserialize_with = "lenient")]
     pub parent_tool_use_id: Option<String>,
-    #[serde(deserialize_with = "lenient")]
+    #[serde(deserialize_with = "present_raw")]
     pub event: Option<Raw>,
     #[serde(deserialize_with = "lenient")]
     pub user_message_uuid: String,
-    #[serde(deserialize_with = "lenient")]
+    #[serde(deserialize_with = "lenient_list")]
     pub user_message_uuids: Vec<String>,
 }
 
@@ -155,21 +156,21 @@ pub struct ResultMessage {
     pub stop_reason: Option<String>,
     #[serde(deserialize_with = "lenient")]
     pub terminal_reason: String,
-    #[serde(deserialize_with = "lenient")]
+    #[serde(deserialize_with = "lenient_list")]
     pub errors: Vec<String>,
     #[serde(deserialize_with = "lenient")]
     pub total_cost_usd: Float,
-    #[serde(deserialize_with = "lenient")]
+    #[serde(deserialize_with = "present_raw")]
     pub usage: Option<Raw>,
-    #[serde(rename = "modelUsage", deserialize_with = "lenient")]
+    #[serde(rename = "modelUsage", deserialize_with = "present_raw")]
     pub model_usage: Option<Raw>,
-    #[serde(deserialize_with = "lenient")]
+    #[serde(deserialize_with = "present_raw")]
     pub permission_denials: Option<Raw>,
-    #[serde(deserialize_with = "lenient")]
+    #[serde(deserialize_with = "present_raw")]
     pub structured_output: Option<Raw>,
     #[serde(deserialize_with = "lenient")]
     pub user_message_uuid: String,
-    #[serde(deserialize_with = "lenient")]
+    #[serde(deserialize_with = "lenient_list")]
     pub user_message_uuids: Vec<String>,
 }
 

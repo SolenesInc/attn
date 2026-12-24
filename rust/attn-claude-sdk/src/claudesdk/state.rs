@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 
+use super::opt::zero_list;
 use super::opt::{Obj, Raw, is_false, is_zero, marshal, parse, present_raw, zero};
 use super::{
     BackgroundState, ContextState, ControlState, Error, ErrorsState, FramesState, HooksState,
@@ -33,11 +34,11 @@ pub(super) struct StateData {
     pub string_prompt: bool,
     #[serde(deserialize_with = "zero", skip_serializing_if = "is_false")]
     pub waits_for_idle: bool,
-    #[serde(deserialize_with = "zero", skip_serializing_if = "Vec::is_empty")]
+    #[serde(deserialize_with = "zero_list", skip_serializing_if = "Vec::is_empty")]
     pub calls: Vec<PendingCall>,
-    #[serde(deserialize_with = "zero", skip_serializing_if = "Vec::is_empty")]
+    #[serde(deserialize_with = "zero_list", skip_serializing_if = "Vec::is_empty")]
     pub asks: Vec<PendingAsk>,
-    #[serde(deserialize_with = "zero", skip_serializing_if = "Vec::is_empty")]
+    #[serde(deserialize_with = "zero_list", skip_serializing_if = "Vec::is_empty")]
     pub held: Vec<Raw>,
     #[serde(deserialize_with = "zero", skip_serializing_if = "is_false")]
     pub input_ended: bool,

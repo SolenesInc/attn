@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
 
+use super::opt::zero_list;
 use super::opt::{Raw, is_false, parse, present, present_raw, raw, to_raw, zero};
 use super::{Answer, Error, InboundRequest, Options, State, init_mcp_servers};
 
@@ -9,7 +10,7 @@ use super::{Answer, Error, InboundRequest, Options, State, init_mcp_servers};
 pub struct McpState {
     #[serde(deserialize_with = "zero", skip_serializing_if = "is_false")]
     pub sent_servers: bool,
-    #[serde(deserialize_with = "zero", skip_serializing_if = "Vec::is_empty")]
+    #[serde(deserialize_with = "zero_list", skip_serializing_if = "Vec::is_empty")]
     pub sdk_servers: Vec<String>,
     #[serde(deserialize_with = "zero", skip_serializing_if = "is_false")]
     pub elicits: bool,

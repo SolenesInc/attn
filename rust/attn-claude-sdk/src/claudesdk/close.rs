@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 
+use super::opt::zero_list;
 use super::opt::{Obj, Raw, is_false, is_zero, zero};
 use super::{
     Beginning, Effects, Error, INITIALIZE_BUDGET, INITIALIZE_REF, Launch, Message, Resolve,
@@ -51,7 +52,7 @@ pub struct StartupClock {
     pub left: i64,
     #[serde(deserialize_with = "zero", skip_serializing_if = "is_false")]
     pub hook_time: bool,
-    #[serde(deserialize_with = "zero", skip_serializing_if = "Vec::is_empty")]
+    #[serde(deserialize_with = "zero_list", skip_serializing_if = "Vec::is_empty")]
     pub hooks: Vec<String>,
     #[serde(deserialize_with = "zero", skip_serializing_if = "String::is_empty")]
     pub mark: String,

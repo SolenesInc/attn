@@ -317,7 +317,13 @@ fn refuse_unsendable(o: &Options) -> Result<(), Error> {
         ("maxBudgetUsd", o.max_budget_usd),
         ("taskBudget", o.task_budget.as_ref().map(|b| b.total)),
     ];
-    for (option, number) in numbers {
+    let timeouts = o
+        .hooks
+        .iter()
+        .flat_map(|events| events.iter())
+        .flat_map(|(_, matchers)| matchers)
+        .map(|matcher| ("hooks", matcher.timeout));
+    for (option, number) in numbers.into_iter().chain(timeouts) {
         let Some(Float(number)) = number.filter(|n| !n.0.is_finite()) else {
             continue;
         };

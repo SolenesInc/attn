@@ -5,6 +5,7 @@ use std::sync::Arc;
 use attn_rt::CancelCtx;
 use serde::{Deserialize, Deserializer, Serialize};
 
+use super::opt::present_record;
 use super::opt::{Float, Null, Raw, Record, parse, present, present_raw};
 use super::{
     AbortController, McpServerConfig, OutputFormat, SessionStore, SpawnOptions, Spawned,
@@ -66,7 +67,10 @@ pub struct Options {
     pub project_config_root: Option<String>,
     #[serde(deserialize_with = "present", skip_serializing_if = "Option::is_none")]
     pub agent: Option<String>,
-    #[serde(deserialize_with = "present", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        deserialize_with = "present_record",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub agents: Option<Record<Raw>>,
     #[serde(deserialize_with = "present", skip_serializing_if = "Option::is_none")]
     pub allowed_tools: Option<Vec<String>>,
@@ -82,7 +86,10 @@ pub struct Options {
     pub cwd: Option<String>,
     #[serde(deserialize_with = "present", skip_serializing_if = "Option::is_none")]
     pub disallowed_tools: Option<Vec<String>>,
-    #[serde(deserialize_with = "present", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        deserialize_with = "present_record",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub tool_aliases: Option<Record<String>>,
     #[serde(deserialize_with = "present", skip_serializing_if = "Option::is_none")]
     pub tools: Option<ToolsOption>,
@@ -92,7 +99,10 @@ pub struct Options {
     pub executable: Option<String>,
     #[serde(deserialize_with = "present", skip_serializing_if = "Option::is_none")]
     pub executable_args: Option<Vec<String>>,
-    #[serde(deserialize_with = "present", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        deserialize_with = "present_record",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub extra_args: Option<Record<Null<String>>>,
     #[serde(deserialize_with = "present", skip_serializing_if = "Option::is_none")]
     pub fallback_model: Option<String>,
@@ -151,7 +161,10 @@ pub struct Options {
     pub max_budget_usd: Option<Float>,
     #[serde(deserialize_with = "present", skip_serializing_if = "Option::is_none")]
     pub task_budget: Option<TaskBudget>,
-    #[serde(deserialize_with = "present", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        deserialize_with = "present_record",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub mcp_servers: Option<Record<McpServerConfig>>,
     #[serde(deserialize_with = "present", skip_serializing_if = "Option::is_none")]
     pub mcp_servers_delivery: Option<String>,

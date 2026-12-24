@@ -4,6 +4,7 @@ use attn_rt::Lifetime;
 use tokio::sync::mpsc;
 
 use super::Query;
+use super::spawn_task;
 use crate::claudesdk::*;
 
 /// A stream of user messages. An error aborts the query, as an input stream that throws does.
@@ -35,7 +36,7 @@ impl Prompt {
 
     /// A stream that ends when every sender is dropped.
     pub fn channel(buffer: usize) -> (mpsc::Sender<UserMessage>, Prompt) {
-        let (send, receive) = mpsc::channel(buffer);
+        let (send, receive) = mpsc::channel(buffer.max(1));
         (send, Prompt::Stream(Box::new(Received(receive))))
     }
 
@@ -44,7 +45,7 @@ impl Prompt {
             return;
         };
         let stop = life.ctx().clone();
-        life.go("claude sdk prompt", async move {
+        spawn_task(life, "claude sdk prompt", async move {
             while let Ok(Some(_)) = stop.wait(stream.next()).await {}
         });
     }
@@ -74,9 +75,11 @@ impl Query {
                 });
             }
             Prompt::Stream(stream) => {
-                self.inner
-                    .life
-                    .go("claude sdk prompt", self.clone().feed(stream));
+                spawn_task(
+                    &self.inner.life,
+                    "claude sdk prompt",
+                    self.clone().feed(stream),
+                );
             }
         }
     }

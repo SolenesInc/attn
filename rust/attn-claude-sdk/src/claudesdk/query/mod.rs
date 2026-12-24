@@ -10,8 +10,19 @@ mod methods;
 mod process;
 mod spare;
 
+use attn_rt::Lifetime;
+
 pub use driver::*;
 pub use input::*;
 pub use mcpserver::*;
 pub use process::*;
 pub use spare::*;
+
+fn spawn_task(life: &Lifetime, name: &str, work: impl Future<Output = ()> + Send + 'static) {
+    if let Err(work) = life.go_or_hand_back(name, work)
+        && let Ok(runtime) = tokio::runtime::Handle::try_current()
+    {
+        #[allow(clippy::disallowed_methods)]
+        runtime.spawn(work);
+    }
+}

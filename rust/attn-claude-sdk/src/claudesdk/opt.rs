@@ -29,8 +29,10 @@ pub fn marshal(value: &(impl Serialize + ?Sized)) -> String {
     }
 }
 
+/// Mends what Go's decoder mends and serde refuses, only when serde refuses, so a member kept raw stays as written.
 pub fn parse<T: DeserializeOwned>(text: &str) -> Result<T, serde_json::Error> {
-    serde_json::from_str(&golang::tolerant_json(text.as_bytes()))
+    serde_json::from_str(text)
+        .or_else(|_| serde_json::from_str(&golang::tolerant_json(text.as_bytes())))
 }
 
 pub(crate) fn is_false(value: &bool) -> bool {
@@ -57,6 +59,56 @@ pub(crate) fn present<'de, D: Deserializer<'de>, T: Deserialize<'de> + Default>(
 
 pub(crate) fn present_raw<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Raw>, D::Error> {
     Raw::deserialize(d).map(Some)
+}
+
+pub(crate) fn zero_list<'de, D: Deserializer<'de>, T: Deserialize<'de> + Default>(
+    d: D,
+) -> Result<Vec<T>, D::Error> {
+    let list = Option::<Vec<Option<T>>>::deserialize(d)?.unwrap_or_default();
+    Ok(list.into_iter().map(Option::unwrap_or_default).collect())
+}
+
+pub(crate) fn nullable_list<'de, D: Deserializer<'de>, T: Deserialize<'de> + Default>(
+    d: D,
+) -> Result<Null<Vec<T>>, D::Error> {
+    Ok(
+        Option::<Vec<Option<T>>>::deserialize(d)?.map_or(Null::Null, |list| {
+            Null::Some(list.into_iter().map(Option::unwrap_or_default).collect())
+        }),
+    )
+}
+
+pub(crate) fn lenient_list<'de, D: Deserializer<'de>, T: DeserializeOwned + Default>(
+    d: D,
+) -> Result<Vec<T>, D::Error> {
+    let list: Vec<Raw> = lenient(d)?;
+    Ok(list
+        .iter()
+        .map(|value| parse(value.get()).unwrap_or_default())
+        .collect())
+}
+
+/// Set by any value that is there, the zero value for one of another type.
+pub(crate) fn present_lenient<'de, D: Deserializer<'de>, T: DeserializeOwned + Default>(
+    d: D,
+) -> Result<Option<T>, D::Error> {
+    lenient(d).map(Some)
+}
+
+pub(crate) fn present_record<'de, D: Deserializer<'de>, V: Deserialize<'de>>(
+    d: D,
+) -> Result<Option<Record<V>>, D::Error> {
+    Record::deserialize(d).map(Some)
+}
+
+/// An options object. serde also reads a struct from an array, which Go refuses.
+pub(crate) fn parse_object<T: DeserializeOwned + Default>(text: &str) -> Result<T, String> {
+    if text.trim_start().starts_with('[') {
+        return Err("json: cannot unmarshal array into an options object".to_string());
+    }
+    parse::<Option<T>>(text)
+        .map(Option::unwrap_or_default)
+        .map_err(|e| e.to_string())
 }
 
 /// A field of another type keeps the zero value and the rest of the struct is still read, as json.Unmarshal does.

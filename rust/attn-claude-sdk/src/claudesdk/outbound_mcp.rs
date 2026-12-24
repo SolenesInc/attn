@@ -1,9 +1,8 @@
 use serde::Serialize;
+use serde::de::DeserializeOwned;
 
 use super::opt::{Null, Obj, Raw, Record, parse, raw};
-use super::{
-    Effects, Error, McpServerConfig, OutboundRequest, State, argument, takes, zero_argument,
-};
+use super::{Effects, Error, McpServerConfig, OutboundRequest, State};
 
 #[derive(Debug, Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -64,13 +63,37 @@ impl OutboundRequest for SetMcpPermissionModeOverrideRequest {
     const SUBTYPE: &'static str = "set_mcp_permission_mode_override";
 }
 
+/// Go counts these methods' arguments from 0, and reads the ones a method takes before it refuses another.
+fn method_argument<T: DeserializeOwned + Default>(
+    method: &str,
+    args: &[Raw],
+    i: usize,
+) -> Result<T, Error> {
+    let Some(arg) = args.get(i) else {
+        return Ok(T::default());
+    };
+    parse::<Option<T>>(arg.get())
+        .map(Option::unwrap_or_default)
+        .map_err(|e| Error::Other(format!("claudesdk: argument {i} of {method}: {e}")))
+}
+
+fn no_more_arguments(method: &str, args: &[Raw], count: usize) -> Result<(), Error> {
+    if args.len() > count {
+        return Err(Error::Other(format!(
+            "claudesdk: {method} takes {count} arguments, not {}",
+            args.len()
+        )));
+    }
+    Ok(())
+}
+
 pub(super) fn call_mcp_server_status(
     s: &mut State,
     reference: &str,
     args: &[Raw],
     to: &mut dyn Effects,
 ) -> Result<(), Error> {
-    takes("mcpServerStatus", args, 0)?;
+    no_more_arguments("mcpServerStatus", args, 0)?;
     s.call(reference.into(), McpStatusRequest {}.into(), to);
     Ok(())
 }
@@ -89,11 +112,11 @@ pub(super) fn call_read_mcp_resource(
     to: &mut dyn Effects,
 ) -> Result<(), Error> {
     const METHOD: &str = "readMcpResource";
-    takes(METHOD, args, 2)?;
     let request = McpReadResourceRequest {
-        server_name: zero_argument(METHOD, args, 0)?,
-        uri: zero_argument(METHOD, args, 1)?,
+        server_name: method_argument(METHOD, args, 0)?,
+        uri: method_argument(METHOD, args, 1)?,
     };
+    no_more_arguments(METHOD, args, 2)?;
     s.call(reference.into(), request.into(), to);
     Ok(())
 }
@@ -105,8 +128,8 @@ pub(super) fn call_reconnect_mcp_server(
     to: &mut dyn Effects,
 ) -> Result<(), Error> {
     const METHOD: &str = "reconnectMcpServer";
-    takes(METHOD, args, 1)?;
-    let server_name = zero_argument(METHOD, args, 0)?;
+    let server_name = method_argument(METHOD, args, 0)?;
+    no_more_arguments(METHOD, args, 1)?;
     s.call(
         reference.into(),
         McpReconnectRequest { server_name }.into(),
@@ -122,11 +145,11 @@ pub(super) fn call_set_mcp_permission_mode_override(
     to: &mut dyn Effects,
 ) -> Result<(), Error> {
     const METHOD: &str = "setMcpPermissionModeOverride";
-    takes(METHOD, args, 2)?;
     let request = SetMcpPermissionModeOverrideRequest {
-        server_name: zero_argument(METHOD, args, 0)?,
-        mode: argument(METHOD, args, 1)?.unwrap_or_default(),
+        server_name: method_argument(METHOD, args, 0)?,
+        mode: method_argument(METHOD, args, 1)?,
     };
+    no_more_arguments(METHOD, args, 2)?;
     s.call(reference.into(), request.into(), to);
     Ok(())
 }
@@ -147,12 +170,8 @@ pub(super) fn call_set_mcp_servers(
     to: &mut dyn Effects,
 ) -> Result<(), Error> {
     const METHOD: &str = "setMcpServers";
-    takes(METHOD, args, 1)?;
-    let servers: Record<McpServerConfig> = match args.first() {
-        Some(servers) => parse(servers.get())
-            .map_err(|e| Error::Other(format!("claudesdk: argument 1 of {METHOD}: {e}")))?,
-        None => Record::new(),
-    };
+    let servers: Record<McpServerConfig> = method_argument(METHOD, args, 0)?;
+    no_more_arguments(METHOD, args, 1)?;
     for (name, server) in servers.iter() {
         if server.in_process() && !s.d.mcp.sdk_servers.contains(name) {
             s.d.mcp.sdk_servers.push(name.clone());
@@ -174,11 +193,11 @@ pub(super) fn call_toggle_mcp_server(
     to: &mut dyn Effects,
 ) -> Result<(), Error> {
     const METHOD: &str = "toggleMcpServer";
-    takes(METHOD, args, 2)?;
     let request = McpToggleRequest {
-        server_name: zero_argument(METHOD, args, 0)?,
-        enabled: zero_argument(METHOD, args, 1)?,
+        server_name: method_argument(METHOD, args, 0)?,
+        enabled: method_argument(METHOD, args, 1)?,
     };
+    no_more_arguments(METHOD, args, 2)?;
     s.call(reference.into(), request.into(), to);
     Ok(())
 }

@@ -6,6 +6,7 @@ use parking_lot::Mutex;
 use tokio::sync::{oneshot, watch};
 
 use super::driver::{Entry, Launching, launch, startup_beginning};
+use super::spawn_task;
 use super::{Prompt, Query};
 use crate::claudesdk::clean;
 use crate::claudesdk::*;
@@ -88,6 +89,23 @@ impl std::fmt::Display for SpareError {
 
 impl std::error::Error for SpareError {}
 
+/// Closes the query when the future that was starting it is dropped, which Go's caller cannot do.
+pub(super) struct CloseOnDrop(pub(super) Option<Query>);
+
+impl CloseOnDrop {
+    pub(super) fn disarm(mut self) {
+        self.0 = None;
+    }
+}
+
+impl Drop for CloseOnDrop {
+    fn drop(&mut self) {
+        if let Some(q) = self.0.take() {
+            q.begin_close();
+        }
+    }
+}
+
 #[derive(Default)]
 struct Binding {
     taken: bool,
@@ -119,11 +137,13 @@ pub async fn prewarm(life: &Lifetime, ctx: &CancelCtx, p: PrewarmParams) -> Resu
         waits: vec![(INITIALIZE_REF, initialized), (CLAIMED_REF, claimed)],
     };
     let q = launch(life, ctx, launching).await?;
+    let abandoned = CloseOnDrop(Some(q.clone()));
     q.await_initialize(initialize_answer).await?;
+    abandoned.disarm();
     let (settle, settled) = watch::channel(None);
     let exited = CancelCtx::background();
     let (gone, ended) = (q.inner.gone.clone(), exited.clone());
-    life.go("claude sdk spare", async move {
+    spawn_task(life, "claude sdk spare", async move {
         let result = match claim_answer.await {
             Ok(resolve) => resolve.result.and_then(|value| {
                 parse(value.as_ref().map_or("", |v| v.get()))
@@ -195,15 +215,14 @@ impl Spare {
 }
 
 fn absolute(path: &str) -> Result<String, Error> {
-    let joined = if path.starts_with('/') {
-        path.to_string()
+    if path.starts_with('/') {
+        return Ok(path.to_string());
+    }
+    let cwd = std::env::current_dir().map_err(|e| Error::Other(e.to_string()))?;
+    let cwd = cwd.to_string_lossy();
+    Ok(clean(&if path.is_empty() {
+        cwd.into_owned()
     } else {
-        let cwd = std::env::current_dir().map_err(|e| Error::Other(e.to_string()))?;
-        if path.is_empty() {
-            cwd.to_string_lossy().into_owned()
-        } else {
-            format!("{}/{path}", cwd.to_string_lossy())
-        }
-    };
-    Ok(clean(&joined))
+        format!("{cwd}/{path}")
+    }))
 }

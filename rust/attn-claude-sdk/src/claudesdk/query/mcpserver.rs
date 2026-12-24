@@ -4,6 +4,7 @@ use attn_rt::CancelCtx;
 use serde::Deserialize;
 use serde::Serialize;
 
+use crate::claudesdk::opt::zero;
 use crate::claudesdk::*;
 
 #[derive(Default)]
@@ -61,11 +62,12 @@ const JSON_SCHEMA_DRAFT_07: &str = "http://json-schema.org/draft-07/schema#";
 
 struct SdkMcpServer(Arc<CreateSdkMcpServerOptions>);
 
-#[derive(Deserialize)]
+#[derive(Default, Deserialize)]
+#[serde(default)]
 struct SdkMcpMessage {
-    #[serde(default, deserialize_with = "present_raw")]
+    #[serde(deserialize_with = "present_raw")]
     id: Option<Raw>,
-    #[serde(default)]
+    #[serde(deserialize_with = "zero")]
     method: String,
     params: Option<Raw>,
 }
@@ -74,7 +76,9 @@ impl McpServerInstance for SdkMcpServer {
     fn answer(&self, ctx: CancelCtx, message: Raw) -> Answered<Option<Raw>> {
         let options = self.0.clone();
         Box::pin(async move {
-            let m: SdkMcpMessage = parse(message.get()).map_err(|e| e.to_string())?;
+            let m = parse::<Option<SdkMcpMessage>>(message.get())
+                .map_err(|e| e.to_string())?
+                .unwrap_or_default();
             let Some(id) = m.id else {
                 return Ok(None);
             };

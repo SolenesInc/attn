@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 
+use super::opt::{Null, nullable_list};
 use super::opt::{Raw, Record, parse, present, present_raw, to_raw, zero};
 use super::{Error, InboundRequest};
 
@@ -10,8 +11,11 @@ pub struct PermissionsState {}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ToolPermissionOptions {
-    #[serde(deserialize_with = "present", skip_serializing_if = "Option::is_none")]
-    pub suggestions: Option<Vec<PermissionUpdate>>,
+    #[serde(
+        deserialize_with = "nullable_list",
+        skip_serializing_if = "Null::is_absent"
+    )]
+    pub suggestions: Null<Vec<PermissionUpdate>>,
     #[serde(rename = "blockedPath", skip_serializing_if = "Option::is_none")]
     pub blocked_path: Option<String>,
     #[serde(
@@ -88,8 +92,8 @@ struct CanUseToolWire {
     mcp_server: Option<Raw>,
     #[serde(deserialize_with = "present_raw")]
     input: Option<Raw>,
-    #[serde(deserialize_with = "present")]
-    permission_suggestions: Option<Vec<PermissionUpdate>>,
+    #[serde(deserialize_with = "nullable_list")]
+    permission_suggestions: Null<Vec<PermissionUpdate>>,
     #[serde(deserialize_with = "present")]
     blocked_path: Option<String>,
     #[serde(deserialize_with = "present")]
@@ -233,14 +237,20 @@ pub const PERMISSION_ASK: &str = "ask";
 pub struct PermissionUpdate {
     #[serde(rename = "type", deserialize_with = "zero")]
     pub update_type: String,
-    #[serde(deserialize_with = "present", skip_serializing_if = "Option::is_none")]
-    pub rules: Option<Vec<PermissionRuleValue>>,
+    #[serde(
+        deserialize_with = "nullable_list",
+        skip_serializing_if = "Null::is_absent"
+    )]
+    pub rules: Null<Vec<PermissionRuleValue>>,
     #[serde(deserialize_with = "present", skip_serializing_if = "Option::is_none")]
     pub behavior: Option<String>,
     #[serde(deserialize_with = "present", skip_serializing_if = "Option::is_none")]
     pub mode: Option<String>,
-    #[serde(deserialize_with = "present", skip_serializing_if = "Option::is_none")]
-    pub directories: Option<Vec<String>>,
+    #[serde(
+        deserialize_with = "nullable_list",
+        skip_serializing_if = "Null::is_absent"
+    )]
+    pub directories: Null<Vec<String>>,
     #[serde(deserialize_with = "zero")]
     pub destination: String,
 }

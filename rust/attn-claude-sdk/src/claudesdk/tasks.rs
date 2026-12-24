@@ -1,12 +1,13 @@
 use serde::{Deserialize, Serialize};
 
+use super::opt::zero_list;
 use super::opt::{Obj, is_false, is_zero, parse, zero};
 use super::{Message, State};
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct BackgroundState {
-    #[serde(deserialize_with = "zero", skip_serializing_if = "Vec::is_empty")]
+    #[serde(deserialize_with = "zero_list", skip_serializing_if = "Vec::is_empty")]
     pub tasks: Vec<Task>,
 }
 
@@ -42,9 +43,9 @@ impl BackgroundState {
 #[derive(Default, Deserialize)]
 #[serde(default)]
 struct BackgroundTasksChanged {
-    #[serde(deserialize_with = "zero")]
+    #[serde(deserialize_with = "zero_list")]
     tasks: Vec<ChangedTask>,
-    #[serde(deserialize_with = "zero")]
+    #[serde(deserialize_with = "zero_list")]
     waiting_task_ids: Vec<String>,
 }
 

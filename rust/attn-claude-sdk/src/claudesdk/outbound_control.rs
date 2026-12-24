@@ -1,6 +1,7 @@
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
+use super::opt::parse_object;
 use super::opt::{Null, Obj, Raw, Record, parse, present, to_raw};
 use super::{Effects, Error, InboundRequest, OutboundRequest, PendingCall, State, control_request};
 
@@ -160,6 +161,17 @@ pub(super) fn argument<T: DeserializeOwned>(
         .transpose()
 }
 
+pub(super) fn object_argument<T: DeserializeOwned + Default>(
+    method: &str,
+    args: &[Raw],
+    i: usize,
+) -> Result<T, Error> {
+    args.get(i).map_or(Ok(T::default()), |arg| {
+        parse_object(arg.get())
+            .map_err(|e| Error::Other(format!("claudesdk: argument {} of {method}: {e}", i + 1)))
+    })
+}
+
 /// The argument at i, where a null and no argument are the zero value.
 pub(super) fn zero_argument<T: DeserializeOwned + Default>(
     method: &str,
@@ -219,9 +231,10 @@ pub(super) fn call_read_file(
 ) -> Result<(), Error> {
     const METHOD: &str = "readFile";
     takes(METHOD, args, 2)?;
-    let options: ReadFileOptions = zero_argument(METHOD, args, 1)?;
+    let path = zero_argument(METHOD, args, 0)?;
+    let options: ReadFileOptions = object_argument(METHOD, args, 1)?;
     let request = ReadFileRequest {
-        path: zero_argument(METHOD, args, 0)?,
+        path,
         max_bytes: options.max_bytes,
         encoding: options.encoding,
     };
@@ -366,7 +379,7 @@ pub(super) fn call_usage_experimental(
 ) -> Result<(), Error> {
     const METHOD: &str = "usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET";
     takes(METHOD, args, 1)?;
-    let options: UsageOptions = zero_argument(METHOD, args, 0)?;
+    let options: UsageOptions = object_argument(METHOD, args, 0)?;
     let request = GetUsageRequest {
         skip_behaviors: options.skip_behaviors,
     };

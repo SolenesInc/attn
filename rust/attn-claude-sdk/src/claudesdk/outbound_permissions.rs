@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 
+use super::opt::parse;
 use super::opt::{Obj, Raw, to_raw};
 use super::{Effects, Error, OutboundRequest, State};
 
@@ -45,7 +46,9 @@ pub(super) fn call_set_permission_mode(
             args.len()
         )));
     };
-    let mode = super::zero_argument("setPermissionMode", std::slice::from_ref(mode), 0)?;
+    let mode = parse::<Option<String>>(mode.get())
+        .map_err(|e| Error::Other(format!("claudesdk: setPermissionMode takes a mode: {e}")))?
+        .unwrap_or_default();
     s.call(
         reference.into(),
         SetPermissionModeRequest { mode }.into(),

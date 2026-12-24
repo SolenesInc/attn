@@ -10,6 +10,8 @@ use tokio::time::Instant;
 
 use super::mcp::McpInstances;
 use super::process::{Running, exec, make_parking_folder, read_process};
+use super::spare::CloseOnDrop;
+use super::spawn_task;
 use super::{Prompt, Warm};
 use crate::claudesdk::*;
 
@@ -163,7 +165,9 @@ pub async fn startup(life: &Lifetime, ctx: &CancelCtx, p: StartupParams) -> Resu
         waits: vec![(INITIALIZE_REF, initialized)],
     };
     let q = launch(life, ctx, launching).await?;
+    let abandoned = CloseOnDrop(Some(q.clone()));
     q.await_initialize(answer).await?;
+    abandoned.disarm();
     Ok(Warm::new(q))
 }
 
@@ -254,12 +258,13 @@ pub(super) async fn launch(
         shared.state = begin(&l, beginning, &mut fx);
         q.schedule_tick(&shared);
     }
-    life.go("claude sdk ticks", q.clone().tick());
-    life.go(
+    spawn_task(life, "claude sdk ticks", q.clone().tick());
+    spawn_task(
+        life,
         "claude sdk reader",
         read_process(q.clone(), process, parking),
     );
-    life.go("claude sdk abort", q.clone().abort_with_ctx());
+    spawn_task(life, "claude sdk abort", q.clone().abort_with_ctx());
     Ok(q)
 }
 
@@ -327,7 +332,7 @@ impl Effects for Effector<'_> {
         let name = ask.request.callback();
         let Some(callback) = self.q.callback(name) else {
             let q = self.q.clone();
-            self.q.inner.life.go("claude sdk callback", async move {
+            spawn_task(&self.q.inner.life, "claude sdk callback", async move {
                 q.step(Event::Answer(Answer {
                     at: q.now(),
                     id: ask.id,
@@ -351,7 +356,7 @@ impl Effects for Effector<'_> {
         let q = self.q.clone();
         let input = ask.request.input();
         let id = ask.id;
-        self.q.inner.life.go("claude sdk callback", async move {
+        spawn_task(&self.q.inner.life, "claude sdk callback", async move {
             let _calling = calling;
             q.wait_until_reader_took(before).await;
             let answering = async move { callback(ctx, input).await };
@@ -404,9 +409,9 @@ impl Effects for Effector<'_> {
             let q = self.q.clone();
             let life = &self.q.inner.life;
             if ended.no_grace {
-                life.go("claude sdk stop", q.stop_after_stdin_ends());
+                spawn_task(life, "claude sdk stop", q.stop_after_stdin_ends());
             } else {
-                life.go("claude sdk stop", q.finish());
+                spawn_task(life, "claude sdk stop", q.finish());
             }
         }
         self.q.end(self.rest, ended.error);
@@ -547,7 +552,7 @@ impl Query {
         self.inner.done.cancel();
         let q = self.clone();
         let mut callbacks = self.inner.callbacks.subscribe();
-        self.inner.life.go("claude sdk settle", async move {
+        spawn_task(&self.inner.life, "claude sdk settle", async move {
             let _ = callbacks.wait_for(|running| *running == 0).await;
             q.inner.gone.done().await;
             q.inner.settled.cancel();

@@ -2,11 +2,9 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
+use super::opt::parse_object;
 use super::opt::{Raw, is_false, is_zero, parse, present_raw, raw, zero};
-use super::{
-    Effects, Error, Event, OutboundRequest, PendingCall, Request, State, control_request,
-    zero_argument,
-};
+use super::{Effects, Error, Event, OutboundRequest, PendingCall, Request, State, control_request};
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -67,11 +65,9 @@ pub(super) fn call_interrupt(
     to: &mut dyn Effects,
 ) -> Result<(), Error> {
     let options = match args.first() {
-        Some(options) => parse::<Option<InterruptOptions>>(options.get())
-            .map_err(|e| {
-                Error::Other(format!("claudesdk: interrupt takes an options object: {e}"))
-            })?
-            .unwrap_or_default(),
+        Some(options) => parse_object::<InterruptOptions>(options.get()).map_err(|e| {
+            Error::Other(format!("claudesdk: interrupt takes an options object: {e}"))
+        })?,
         None => InterruptOptions::default(),
     };
     let request: Request = InterruptRequest {
@@ -124,7 +120,12 @@ pub(super) fn call_stop_task(
     args: &[Raw],
     to: &mut dyn Effects,
 ) -> Result<(), Error> {
-    let task_id = zero_argument("stopTask", args, 0)?;
+    let task_id = match args.first() {
+        Some(id) => parse::<Option<String>>(id.get())
+            .map_err(|e| Error::Other(format!("claudesdk: stopTask takes a task id string: {e}")))?
+            .unwrap_or_default(),
+        None => String::new(),
+    };
     s.call(reference.into(), StopTaskRequest { task_id }.into(), to);
     Ok(())
 }

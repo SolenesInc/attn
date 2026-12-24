@@ -2,6 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use attn_rt::golang;
 
+use super::opt::Record;
 use super::opt::{Raw, parse, zero};
 use super::{
     Error, Options, argv_await_initialize, flag_settings, json_stringify, refuse_flag_settings,
@@ -83,7 +84,7 @@ pub(super) fn argv_plugin_dir(o: &Options) -> Vec<String> {
         .iter()
         .flatten()
         .map(|raw| {
-            let plugin = parse::<PluginDirEntry>(raw.get()).unwrap_or_default();
+            let plugin = plugin_dir_entry(raw.get()).unwrap_or_default();
             if plugin.skip_mcp_discovery {
                 format!("--plugin-dir-no-mcp={}", plugin.path)
             } else {
@@ -141,10 +142,10 @@ pub(super) fn refuse_settings(o: &Options) -> Result<(), Error> {
         }
     }
     for raw in o.plugins.iter().flatten() {
-        if let Err(e) = parse::<Option<PluginDirEntry>>(raw.get()) {
+        if let Err(reason) = plugin_dir_entry(raw.get()) {
             return Err(Error::Option {
                 option: "plugins".into(),
-                reason: e.to_string(),
+                reason,
             });
         }
     }
@@ -152,13 +153,29 @@ pub(super) fn refuse_settings(o: &Options) -> Result<(), Error> {
     refuse_flag_settings(o)
 }
 
-#[derive(Default, Deserialize)]
-#[serde(default)]
+#[derive(Default)]
 struct PluginDirEntry {
-    #[serde(deserialize_with = "zero")]
     path: String,
-    #[serde(rename = "skipMcpDiscovery", deserialize_with = "zero")]
     skip_mcp_discovery: bool,
+}
+
+/// Keys match in any case and the last one wins, as Go's decoder reads a struct.
+fn plugin_dir_entry(text: &str) -> Result<PluginDirEntry, String> {
+    let fields: Option<Record<Raw>> = parse(text).map_err(|e| e.to_string())?;
+    let mut entry = PluginDirEntry::default();
+    for (key, value) in fields.unwrap_or_default().iter() {
+        let failed = |e: serde_json::Error| e.to_string();
+        if key.eq_ignore_ascii_case("path") {
+            if let Some(path) = parse(value.get()).map_err(failed)? {
+                entry.path = path;
+            }
+        } else if key.eq_ignore_ascii_case("skipMcpDiscovery")
+            && let Some(skip) = parse(value.get()).map_err(failed)?
+        {
+            entry.skip_mcp_discovery = skip;
+        }
+    }
+    Ok(entry)
 }
 
 pub(super) fn plugins_by_initialize(o: &Options) -> bool {

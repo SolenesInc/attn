@@ -254,7 +254,7 @@ lint: lint-go lint-js
 
 GO_PACKAGES ?= ./...
 
-.PHONY: compile-go check-go check-js-tools lint-harness lint-harness-apps lint-js check-mobile check-harness check-browser-runtime check-cli check-native check-rust test-native test-native-wire
+.PHONY: compile-go check-go check-js-tools lint-harness lint-harness-apps lint-js check-mobile check-harness check-browser-runtime check-cli check-native check-rust test-rust-claude-sdk test-native test-native-wire
 compile-go: $(NATIVE_VT_DEP)
 	go list -test -deps -export $(GO_PACKAGES) >/dev/null
 
@@ -333,6 +333,13 @@ check-native: $(NATIVE_VT_DEP)
 check-rust:
 	cd rust && cargo fmt --all --check
 	cd rust && cargo clippy --locked --workspace --all-targets -- -D warnings
+
+CLAUDESDK_EXAMPLES := $(CURDIR)/rust/target/debug/examples
+
+test-rust-claude-sdk:
+	cd rust && cargo build --locked -p attn-claude-sdk --example port_driver --example parity_core
+	ATTN_CLAUDESDK_DRIVER=$(CLAUDESDK_EXAMPLES)/port_driver ATTN_CLAUDESDK_CORE=$(CLAUDESDK_EXAMPLES)/parity_core \
+		./scripts/test-go.sh --packages -run 'ReplayThroughTheRustDriver|ReplayOnTheRustKernel' ./internal/claudesdk ./internal/claudesdk/query
 
 test-native: $(NATIVE_VT_DEP)
 	cd native && cargo test --workspace --locked
