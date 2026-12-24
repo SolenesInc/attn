@@ -110,10 +110,8 @@ fn manifests_are_read_or_refused_as_go_does() {
     let printed = values("manifests.json");
     let mut wrong = Vec::new();
     for case in each(&printed["cases"]) {
-        let (name, files) = match case["builtin"].as_str() {
-            Some(name) => (name, modules::shipped(name).expect("a built-in")),
-            None => ("board", files_of(text(&case["manifest"]).as_bytes())),
-        };
+        let name = "board";
+        let files = files_of(text(&case["manifest"]).as_bytes());
         let parsed = modules::parse_manifest(name, &files);
         let ours = match &parsed {
             Ok(manifest) => json!({ "read": dump(manifest) }),
@@ -155,6 +153,32 @@ fn manifests_are_read_or_refused_as_go_does() {
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n\n"));
+}
+
+#[test]
+fn every_built_in_module_is_embedded_whole_and_parses() {
+    let folder = format!(
+        "{}/../../internal/modules/builtin",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    attn_rt::files::here(|fs| {
+        let listed = fs.read_dir(&folder).expect("the built-ins");
+        let names: Vec<String> = listed
+            .iter()
+            .map(|entry| entry.file_name().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(modules::built_ins(), names);
+        for name in names {
+            let files = modules::shipped(&name).expect("a built-in");
+            for (file, content) in &files {
+                assert_eq!(
+                    &fs.read(format!("{folder}/{name}/{file}")).expect(file),
+                    content
+                );
+            }
+            modules::parse_manifest(&name, &files).expect(&name);
+        }
+    });
 }
 
 #[test]
@@ -268,6 +292,20 @@ fn shortened(content: &[u8]) -> String {
                 .collect();
             format!("{} bytes, sha256 {sum}", content.len())
         }
+    }
+}
+
+fn summarize_built_ins(value: &mut Value) {
+    match value {
+        Value::Array(items) => items.iter_mut().for_each(summarize_built_ins),
+        Value::Object(fields) if fields.get("builtIn") == Some(&Value::Bool(true)) => {
+            let versions = fields["versions"].as_array().map_or(0, Vec::len);
+            fields.insert("versions".into(), json!(versions));
+            fields.remove("storedBytes");
+            fields.remove("plugin");
+        }
+        Value::Object(fields) => fields.values_mut().for_each(summarize_built_ins),
+        _ => {}
     }
 }
 
@@ -468,7 +506,7 @@ impl Run<'_> {
             other => panic!("no step {other}"),
         };
         let mut expected = json!({ "outcome": outcome });
-        if !name.is_empty() {
+        if !name.is_empty() && !modules::built_in(name) {
             expected["folder"] = self.tree(&folder);
             expected["versions"] = self.read(format!(
                 "{}/{PROFILE}/.versions/{name}/versions.json",
@@ -479,7 +517,9 @@ impl Run<'_> {
             expected["data"] = self.tree(&self.store.data_folder(PROFILE, name));
         }
         let cleaned = expected.to_string().replace(&self.root, "<root>");
-        serde_json::from_str(&cleaned).expect("JSON")
+        let mut cleaned: Value = serde_json::from_str(&cleaned).expect("JSON");
+        summarize_built_ins(&mut cleaned["outcome"]);
+        cleaned
     }
 }
 
@@ -489,9 +529,27 @@ fn the_store_does_what_gos_does() {
     let temp = tempfile::tempdir().expect("a folder");
     let root = temp.path().to_str().expect("a path").to_owned();
     attn_rt::files::here(|fs| {
+        let store = Store::new(&root);
+        let manifest = "name = \"extra\"\ntitle = \"Extra\"\n[screen.a]\nscript = \"main.luau\"\nplace = \"tile\"\n";
+        let files = [
+            ("module.toml", manifest),
+            ("main.luau", "return 1"),
+            ("run.sh", "#!/bin/sh\n"),
+        ];
+        store.set_plugin_modules(BTreeMap::from([(
+            "extra".to_owned(),
+            modules::PluginModule {
+                plugin: "maker".into(),
+                files: files
+                    .iter()
+                    .map(|(name, content)| ((*name).to_owned(), content.as_bytes().to_vec()))
+                    .collect(),
+                executables: ["run.sh".to_owned()].into(),
+            },
+        )]));
         let mut run = Run {
             fs,
-            store: Store::new(&root),
+            store,
             root,
             copy: Copy::default(),
             now: UNIX_EPOCH + Duration::from_secs(1_798_099_200),

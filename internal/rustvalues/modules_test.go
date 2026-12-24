@@ -147,14 +147,6 @@ func TestModuleManifests(t *testing.T) {
 	for _, manifest := range manifestCases() {
 		cases = append(cases, parse(manifest))
 	}
-	for _, name := range []string{"about", "bots", "pull-requests", "sessions"} {
-		files, _ := modules.Shipped(name)
-		m, err := modules.ParseManifest(name, files)
-		if err != nil {
-			t.Fatal(err)
-		}
-		cases = append(cases, map[string]any{"builtin": name, "read": dumpManifest(m)})
-	}
 	syntax := []any{}
 	for _, manifest := range syntaxCases() {
 		_, err := modules.ParseManifest("board", modules.Files{"module.toml": []byte(manifest)})
@@ -387,6 +379,24 @@ func checkBad(dir string, manifest modules.Manifest) ([]modules.Problem, error) 
 	return problems, nil
 }
 
+func summaryOfBuiltIns(value any) any {
+	switch v := value.(type) {
+	case []any:
+		for i := range v {
+			v[i] = summaryOfBuiltIns(v[i])
+		}
+	case map[string]any:
+		if builtIn, _ := v["builtIn"].(bool); builtIn {
+			versions, _ := v["versions"].([]any)
+			return map[string]any{"name": v["name"], "builtIn": true, "folder": v["folder"], "running": v["running"], "versions": len(versions), "changed": v["changed"], "problems": v["problems"]}
+		}
+		for key := range v {
+			v[key] = summaryOfBuiltIns(v[key])
+		}
+	}
+	return value
+}
+
 func (r *storeRun) do(step storeStep) any {
 	const profile = "work"
 	s, name := r.store, step.Name
@@ -500,8 +510,8 @@ func (r *storeRun) do(step storeStep) any {
 		r.t.Fatalf("no step %s", step.Do)
 		return nil
 	}()
-	expected := map[string]any{"outcome": outcome}
-	if name != "" {
+	expected := map[string]any{"outcome": summaryOfBuiltIns(r.clean(outcome))}
+	if name != "" && !modules.BuiltIn(name) {
 		versions, _ := os.ReadFile(filepath.Join(r.root, profile, ".versions", name, "versions.json"))
 		starts, _ := os.ReadFile(filepath.Join(r.root, profile, ".programs", name+".json"))
 		expected["folder"] = r.tree(folder)
@@ -511,6 +521,10 @@ func (r *storeRun) do(step storeStep) any {
 	}
 	return r.clean(expected)
 }
+
+const extraManifest = "name = \"extra\"\ntitle = \"Extra\"\n[screen.a]\nscript = \"main.luau\"\nplace = \"tile\"\n"
+
+func undoOf(name string, to int) storeStep { return storeStep{Do: "undo", Name: name, To: &to} }
 
 func storeSteps() []storeStep {
 	manifest := "name = \"board\"\ntitle = \"Board\"\n[screen.a]\nscript = \"board.luau\"\nplace = \"tile\"\n[data.cards]\nsaved = true\n[program.sync]\nrun = [\"./sync.sh\"]\nwhen = \"always\"\n[command.go]\neffect = \"act\"\nallow = [\"person\"]\nprogram = \"sync\"\n"
@@ -539,6 +553,8 @@ func storeSteps() []storeStep {
 		write(map[string]string{"module.toml": "name = \"board\"\ntitle = \"Board\"\n[program.sync]\nrun = [\"x\"]\nevery = \"1m\"\n[command.go]\neffect = \"act\"\nallow = [\"person\"]\nprogram = \"sync\"\n"}), step("take", "board"),
 		value("stop", "sync"), step("starts", "board"), value("save", "{}"), step("load", "board"),
 		step("list", ""), step("remove", "board"), step("remove", "board"), step("get", "board"), step("remove", "about"),
+		step("get", "extra"), step("create", "extra"), step("remove", "extra"), step("setUp", "extra"), step("take", "extra"),
+		{Do: "write", Name: "extra", Files: map[string]string{"module.toml": extraManifest, "main.luau": "return 2"}}, step("take", "extra"), step("setUp", "extra"), step("pull", "extra"), step("undo", "extra"), step("setUp", "extra"), step("undo", "extra"), undoOf("extra", 0), step("remove", "extra"),
 		step("setUp", "about"), step("get", "about"), step("take", "about"),
 		{Do: "write", Name: "about", Files: map[string]string{"extra.luau": "return 1"}}, step("take", "about"), step("undo", "about"), step("undo", "about"),
 		step("setUp", "sessions"), step("setUp", "pull-requests"), step("setUp", "bots"), step("list", ""),
@@ -548,7 +564,9 @@ func storeSteps() []storeStep {
 
 func TestModuleStore(t *testing.T) {
 	root := t.TempDir()
-	run := &storeRun{t: t, root: root, store: modules.NewStore(root), now: time.Date(2026, 12, 24, 8, 0, 0, 0, time.UTC)}
+	store := modules.NewStore(root)
+	store.SetPluginModules(map[string]modules.PluginModule{"extra": {Plugin: "maker", Files: modules.Files{"module.toml": []byte(extraManifest), "main.luau": []byte("return 1"), "run.sh": []byte("#!/bin/sh\n")}, Executables: map[string]bool{"run.sh": true}}})
+	run := &storeRun{t: t, root: root, store: store, now: time.Date(2026, 12, 24, 8, 0, 0, 0, time.UTC)}
 	steps := storeSteps()
 	for i, step := range steps {
 		steps[i].Expected = run.do(step)
