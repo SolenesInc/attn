@@ -38,6 +38,10 @@ pub const PARTS_LEFT_OUT: &[(&str, &str)] = &[
         "only the launch step carries the failure",
     ),
     (
+        "a session's terminal ending while another of its terminals runs, which only a plugin harness opens",
+        "the session is taken as ended: it shows not running, a clean exit closes it, and its other terminals go with it",
+    ),
+    (
         "agents and chats that the Go daemon started",
         "they keep the state it left them in, and starting one again is refused",
     ),
