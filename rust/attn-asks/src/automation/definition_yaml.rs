@@ -1,8 +1,10 @@
 //! A definition as YAML, read and written as yaml.v3 does with its fields.
 
-use attn_rt::golang::text::{is_digit, is_letter};
+use std::collections::HashSet;
 
-use super::yaml::{self, Decoder, Document, NodeId, Plain, is_break};
+use attn_rt::golang::text::{is_digit, is_letter};
+use attn_rt::yaml::{self, Decoder, Document, NodeId, Plain, is_break};
+
 use super::{
     DefinitionSpec, LaunchSpec, LocationSpec, RepositoryFilterSpec, RepositorySource,
     RepositorySources, ScheduleSpec, TriggerSpec,
@@ -14,6 +16,21 @@ pub fn read(document: &Document) -> Result<DefinitionSpec, String> {
     let mut spec = DefinitionSpec::default();
     yaml::read(document, |from, root| definition(from, root, &mut spec))?;
     Ok(spec)
+}
+
+/// The names at the top of the document, which is read as a map of anything.
+pub fn top_fields(document: Option<&Document>) -> Result<HashSet<String>, String> {
+    let mut names = HashSet::new();
+    let Some(document) = document else {
+        return Ok(names);
+    };
+    yaml::read(document, |from, root| {
+        from.pairs(root, "map[string]interface {}", |from, name, value| {
+            names.insert(name.to_owned());
+            from.anything(value).map(|_| ())
+        })
+    })?;
+    Ok(names)
 }
 
 fn definition(from: &mut Decoder, id: NodeId, to: &mut DefinitionSpec) -> Read {
@@ -115,13 +132,10 @@ fn sources(from: &mut Decoder, id: NodeId, to: &mut RepositorySources) -> Read {
             "default" => source(from, value, &mut to.default)?,
             "overrides" => {
                 let name = "map[string]automation.RepositorySource";
-                from.pairs(value, name, |from, key, value| {
-                    let mut identity = String::new();
-                    if from.text(key, &mut identity)? {
-                        let mut read = RepositorySource::default();
-                        source(from, value, &mut read)?;
-                        to.overrides.insert(identity, read);
-                    }
+                from.pairs(value, name, |from, identity, value| {
+                    let mut read = RepositorySource::default();
+                    source(from, value, &mut read)?;
+                    to.overrides.insert(identity.to_owned(), read);
                     Ok(())
                 })?
             }

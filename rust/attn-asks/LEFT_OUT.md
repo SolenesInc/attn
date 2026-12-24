@@ -18,10 +18,11 @@ Each thing that Go has and this crate has not, with what happens in its place. A
 ## automation
 
 - The `Deliverer` interface. Nothing in Go uses it, and the daemon that is converted later calls its delivery directly.
-- YAML that yaml.v3 and libyaml-safer read differently. 400,000 broken variants of definitions were compared. Both refuse almost all that differ, with other words or another line. The rest:
+- YAML that yaml.v3 and libyaml-safer read differently (`attn_rt::yaml`, which the catalog reads with too). 400,000 broken variants of definitions were compared. Both refuse almost all that differ, with other words or another line. The rest:
   - Refused here and read by Go: a colon at the end of a plain value inside `{}` or `[]`, such as `{driver: codex:}`, a tag with a comma or a bracket in it, and a block text at the end of the file whose last line is only spaces past its indent. The library panics on a tag that a comma follows, and on that last line. `parse` catches it and answers "cannot read this document".
-  - Read here and refused by Go: a question mark in a plain value inside `{}` or `[]`, such as `{driver: co?dex}`, the escape `\/` in quotes, a fault in a second document behind `---` or `...`, and a line that starts with `%` behind the definition. What stands behind is not read. Both ignore a second document without a fault.
+  - Read here and refused by Go: a question mark in a plain value inside `{}` or `[]`, such as `{driver: co?dex}`, and the escape `\/` in quotes.
   - `overrides: {}` alone in the location of an automation with a member or a bot.
+- What is left of 60,019 mutated definitions, 60: another refusal in 43, another of several faults in `overrides` named first in 15, and in 2 a name with U+FEFF that both read alike and Go writes back with more escapes after it.
 - The random order in which Go names one of several faults in `overrides`. It is fixed here.
 - A zip file as `ZONEINFO`. A folder is read.
 - A guard whose background process left its process group and holds the output open. Go waits for that process after it killed the group. Here the guard ends with the kill.

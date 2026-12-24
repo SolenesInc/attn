@@ -14,9 +14,7 @@ attn-markdown = { path = "../attn-markdown" }
 attn-protocol = { path = "../../cli/protocol", features = ["missing_as_zero"] }
 attn-rt = { path = "../attn-rt" }
 attn-transcript = { path = "../attn-transcript" }
-base64 = "0.23.1"
 flate2 = "1.1.11"
-libyaml-safer = { version = "0.3.0", default-features = false }
 parking_lot = "=0.12.5"
 regex = "1.13.2"
 serde = { version = "1.0.230", features = ["derive"] }
@@ -28,4 +26,5 @@ tokio = { version = "1", features = ["io-util", "macros", "net", "process", "rt"
 toml_edit = "0.25"
 
 [dev-dependencies]
+base64 = "0.23.1"
 tempfile = "3"

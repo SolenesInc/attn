@@ -2,12 +2,15 @@
 
 use std::collections::{HashMap, HashSet};
 
-use attn_rt::golang::{quote, tolerant_text};
-use attn_rt::panics;
 use base64::Engine;
 use base64::alphabet::STANDARD;
 use base64::engine::{GeneralPurpose, GeneralPurposeConfig};
-use libyaml_safer::{Error, ErrorKind, Event, EventData, Parser, ScalarStyle};
+use libyaml_safer::{
+    Error, ErrorKind, Event, EventData, Mark, Parser, ScalarStyle, Scanner, TokenData,
+};
+
+use crate::golang::{quote, tolerant_text};
+use crate::panics;
 
 /// Of the standard library's stack: how much a level takes at least, and how much to add when less is left.
 const RED_ZONE: usize = 64 << 10;
@@ -97,7 +100,17 @@ fn build(text: &str) -> Result<Option<Document>, String> {
             start_mark,
             end_mark,
             ..
-        } = parser.parse().map_err(|err| parser_error(&err))?;
+        } = match parser.parse() {
+            Ok(event) => event,
+            Err(err) => {
+                if err.kind() == ErrorKind::Parser
+                    && let Some(mark) = err.problem_mark()
+                {
+                    look_ahead(&ended_text, mark.index)?;
+                }
+                return Err(parser_error(&err));
+            }
+        };
         let id = NodeId(nodes.len());
         let line = start_mark.line + 1;
         let mut add = |kind, anchor: Option<String>, tag: String, value: String| {
@@ -176,8 +189,8 @@ fn build(text: &str) -> Result<Option<Document>, String> {
         }
         match open.last_mut() {
             None => {
-                let end = parser.parse();
-                end.map_err(|err| parser_error(&err))?;
+                let end = parser.parse().map_err(|err| parser_error(&err))?;
+                look_ahead(&ended_text, end.start_mark.index)?;
                 return Ok(Some(Document { nodes, root: ended }));
             }
             Some((_, Open::Sequence(items))) => items.push(ended),
@@ -196,9 +209,27 @@ fn refuse_too_deep(open: &[(NodeId, Open)]) -> Result<(), String> {
     }
 }
 
+/// Refuses what yaml.v3 stumbles over first: it has read two tokens past the one it looks at.
+fn look_ahead(text: &str, end: u64) -> Result<(), String> {
+    let mut input = text.as_bytes();
+    let mut scanner = Scanner::new();
+    scanner.set_input_string(&mut input);
+    let mut left = 3;
+    for token in scanner {
+        let token = token.map_err(|err| parser_error(&err))?;
+        if token.start_mark.index >= end && (left < 3 || token.data != TokenData::BlockEnd) {
+            left -= 1;
+        }
+        if left == 0 {
+            break;
+        }
+    }
+    Ok(())
+}
+
 /// The line that yaml.v3 names: one short for an error that its parser found and not its scanner.
 fn parser_error(err: &Error) -> String {
-    let line = |mark: Option<libyaml_safer::Mark>| mark.map(|mark| mark.line).filter(|&at| at != 0);
+    let line = |mark: Option<Mark>| mark.map(|mark| mark.line).filter(|&at| at != 0);
     let line = line(err.context_mark()).or(line(err.problem_mark()));
     let place = match line {
         Some(line) if err.kind() == ErrorKind::Scanner => format!("line {}: ", line + 1),
@@ -218,7 +249,7 @@ fn given(tag: Option<String>) -> Option<String> {
 
 /// The type of a value that has no quotes and no tag. "<<" is a text here.
 pub fn resolve_plain(value: &str) -> Plain {
-    if is_timestamp(value) {
+    if timestamp(value).is_some() {
         return Plain::Timestamp;
     }
     resolve_untimed(value)
@@ -299,54 +330,112 @@ fn float(text: &str) -> Option<f64> {
     value.is_finite().then_some(value)
 }
 
-/// 2006-1-2, alone or with a time as RFC 3339 writes it, or with a space and no zone.
-fn is_timestamp(text: &str) -> bool {
-    let bytes = text.as_bytes();
-    if bytes.len() < 5 || !bytes[..4].iter().all(u8::is_ascii_digit) || bytes[4] != b'-' {
-        return false;
-    }
-    fn short<'a>(text: &'a str, after: &str) -> Option<(i64, &'a str)> {
-        let digits = text.bytes().take(2).take_while(u8::is_ascii_digit).count();
-        let rest = text[digits..].strip_prefix(after)?;
-        Some((text[..digits].parse().ok()?, rest))
-    }
-    let read = || {
-        let (month, rest) = short(&text[5..], "-")?;
-        let (day, rest) = short(rest, "")?;
-        let year = text[..4].parse().ok()?;
-        let month = i8::try_from(month).ok()?;
-        jiff::civil::Date::new(year, month, i8::try_from(day).ok()?).ok()?;
-        let Some(mark) = rest.chars().next() else {
-            return Some(());
-        };
-        let rest = rest.strip_prefix(['T', 't', ' '])?;
-        let (hour, rest) = short(rest, ":")?;
-        let (minute, rest) = short(rest, ":")?;
-        let (second, mut rest) = short(rest, "")?;
-        if hour > 23 || minute > 59 || second > 59 {
+/// One of the four layouts of yaml.v3's timestamps, as Go's JSON writes that time.
+pub fn timestamp(text: &str) -> Option<String> {
+    let mut rest = text;
+    let mut number = |min: usize, max: usize, before: &str| {
+        rest = rest.strip_prefix(before)?;
+        let digits = rest
+            .bytes()
+            .take(max)
+            .take_while(u8::is_ascii_digit)
+            .count();
+        if digits < min {
             return None;
         }
-        if let Some(fraction) = rest.strip_prefix(['.', ',']) {
-            let after = fraction.trim_start_matches(|c: char| c.is_ascii_digit());
-            if after.len() == fraction.len() {
-                return None;
-            }
-            rest = after;
-        }
-        let zone = rest.as_bytes();
-        let zoned = match zone {
-            b"Z" => true,
-            [b'+' | b'-', a, b, b':', c, d] => {
-                let digits = [a, b, c, d].iter().all(|b| b.is_ascii_digit());
-                let two = |a: &u8, b: &u8| (a - b'0') * 10 + (b - b'0');
-                digits && two(a, b) <= 24 && two(c, d) <= 60
-            }
-            _ => false,
-        };
-        let fits = if mark == ' ' { zone.is_empty() } else { zoned };
-        fits.then_some(())
+        let n: u32 = rest[..digits].parse().ok()?;
+        rest = &rest[digits..];
+        Some(n)
     };
-    read().is_some()
+    let year = number(4, 4, "")?;
+    let month = number(1, 2, "-")?;
+    let day = number(1, 2, "-")?;
+    let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+    let days = match month {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 if leap => 29,
+        2 => 28,
+        _ => return None,
+    };
+    if day == 0 || day > days {
+        return None;
+    }
+    let date = format!("{year:04}-{month:02}-{day:02}");
+    if rest.is_empty() {
+        return Some(format!("{date}T00:00:00Z"));
+    }
+    let zoned = !rest.starts_with(' ');
+    rest = if zoned {
+        rest.strip_prefix(['T', 't'])?
+    } else {
+        rest.trim_start_matches(' ')
+    };
+    let mut number = |before: &str| {
+        rest = rest.strip_prefix(before)?;
+        let digits = rest.bytes().take(2).take_while(u8::is_ascii_digit).count();
+        let n: u32 = rest[..digits].parse().ok()?;
+        rest = &rest[digits..];
+        Some(n)
+    };
+    let hour = number("")?;
+    let minute = number(":")?;
+    let second = number(":")?;
+    if hour > 23 || minute > 59 || second > 59 {
+        return None;
+    }
+    let mut fraction = String::new();
+    if let Some(after) = rest.strip_prefix(['.', ',']) {
+        let digits = after.bytes().take_while(u8::is_ascii_digit).count();
+        if digits > 0 {
+            let nanos: String = after[..digits].chars().take(9).collect();
+            let nanos = nanos.trim_end_matches('0');
+            if !nanos.is_empty() {
+                fraction = format!(".{nanos}");
+            }
+            rest = &after[digits..];
+        }
+    }
+    let zone = if !zoned {
+        rest.is_empty().then(|| "Z".to_string())?
+    } else {
+        zone(rest)?
+    };
+    Some(format!(
+        "{date}T{hour:02}:{minute:02}:{second:02}{fraction}{zone}"
+    ))
+}
+
+fn zone(text: &str) -> Option<String> {
+    if text == "Z" {
+        return Some("Z".to_string());
+    }
+    let bytes = text.as_bytes();
+    let shaped = bytes.len() == 6
+        && matches!(bytes[0], b'+' | b'-')
+        && bytes[3] == b':'
+        && [1, 2, 4, 5].iter().all(|&i| bytes[i].is_ascii_digit());
+    if !shaped {
+        return None;
+    }
+    let hours: u32 = text[1..3].parse().ok()?;
+    let minutes: u32 = text[4..].parse().ok()?;
+    let offset = hours * 60 + minutes;
+    if hours > 24 || minutes > 60 || offset >= 24 * 60 {
+        return None;
+    }
+    Some(match offset {
+        0 => "Z".to_string(),
+        _ => format!("{}{:02}:{:02}", &text[..1], offset / 60, offset % 60),
+    })
+}
+
+struct Pair<'a> {
+    key: NodeId,
+    name: &'a str,
+    value: NodeId,
+    /// Whether the mapping has had this name already, by an alias or in another spelling.
+    again: bool,
 }
 
 /// Reads a document into a type, as yaml.v3 does with KnownFields: it goes on past a value of another type, and fails at
@@ -355,21 +444,34 @@ pub struct Decoder<'d> {
     document: &'d Document,
     errors: Vec<String>,
     inside: Vec<NodeId>,
+    depth: usize,
+    max_depth: usize,
     decoded: usize,
     aliased: usize,
 }
 
 /// Err ends the reading at once. Ok tells whether there was a value of the type.
-type Decoded = Result<bool, String>;
+pub type Decoded = Result<bool, String>;
 
 pub fn read<'d>(
     document: &'d Document,
+    into: impl FnOnce(&mut Decoder<'d>, NodeId) -> Decoded,
+) -> Result<(), String> {
+    read_to(document, usize::MAX, into)
+}
+
+/// Refuses a document whose values nest deeper, for a reader that calls itself for each level.
+pub fn read_to<'d>(
+    document: &'d Document,
+    max_depth: usize,
     into: impl FnOnce(&mut Decoder<'d>, NodeId) -> Decoded,
 ) -> Result<(), String> {
     let mut decoder = Decoder {
         document,
         errors: Vec::new(),
         inside: Vec::new(),
+        depth: 0,
+        max_depth,
         decoded: 0,
         aliased: 0,
     };
@@ -383,28 +485,41 @@ pub fn read<'d>(
     }
 }
 
-/// The names at the top of the document, which is read as a map of anything.
-pub fn top_fields(document: Option<&Document>) -> Result<HashSet<String>, String> {
-    let mut names = HashSet::new();
-    let Some(document) = document else {
-        return Ok(names);
-    };
-    read(document, |decoder, root| {
-        decoder.pairs(root, "map[string]interface {}", |decoder, key, value| {
-            let mut name = String::new();
-            if decoder.text(key, &mut name)? {
-                names.insert(name);
-                decoder.anything(value)?;
-            }
-            Ok(())
-        })
-    })?;
-    Ok(names)
-}
-
 impl<'d> Decoder<'d> {
     fn node(&self, id: NodeId) -> &'d Node {
         &self.document.nodes[id.0]
+    }
+
+    fn target(&self, id: NodeId) -> &'d Node {
+        match self.node(id).kind {
+            Kind::Alias(named) => self.node(named),
+            _ => self.node(id),
+        }
+    }
+
+    pub fn line(&self, id: NodeId) -> u64 {
+        self.node(id).line
+    }
+
+    pub fn is_null(&self, id: NodeId) -> bool {
+        self.target(id).tag == "!!null"
+    }
+
+    pub fn is_sequence(&self, id: NodeId) -> bool {
+        matches!(self.target(id).kind, Kind::Sequence(_))
+    }
+
+    pub fn is_mapping(&self, id: NodeId) -> bool {
+        matches!(self.target(id).kind, Kind::Mapping(_))
+    }
+
+    /// Whether each key of the mapping is a text, so that a map from texts holds it.
+    pub fn has_text_keys(&self, id: NodeId) -> bool {
+        let Kind::Mapping(pairs) = &self.target(id).kind else {
+            return false;
+        };
+        let mut tags = pairs.iter().map(|&(key, _)| &self.target(key).tag[..]);
+        tags.all(|tag| tag == "!!str" || tag == "!!merge")
     }
 
     /// Follows an alias and refuses a document that is mostly made of them.
@@ -415,25 +530,40 @@ impl<'d> Decoder<'d> {
         if self.aliased > 100 && self.decoded > 1000 && share > allowed_alias_share(self.decoded) {
             return Err("yaml: document contains excessive aliasing".into());
         }
+        if self.depth == self.max_depth {
+            return Err(format!("yaml: exceeded max depth of {}", self.max_depth));
+        }
+        self.depth += 1;
+        let done = stacker::maybe_grow(RED_ZONE, MORE_STACK, || self.followed(id, read));
+        self.depth -= 1;
+        done
+    }
+
+    fn followed(&mut self, id: NodeId, read: impl FnOnce(&mut Self, NodeId) -> Decoded) -> Decoded {
         let Kind::Alias(named) = self.node(id).kind else {
-            return stacker::maybe_grow(RED_ZONE, MORE_STACK, || read(self, id));
+            return read(self, id);
         };
         if self.inside.contains(&id) {
             let name = &self.node(id).value;
             return Err(format!("yaml: anchor '{name}' value contains itself"));
         }
         self.inside.push(id);
-        let done = stacker::maybe_grow(RED_ZONE, MORE_STACK, || self.entered(named, read));
+        let done = self.entered(named, read);
         self.inside.pop();
         done
     }
 
     fn mismatch(&mut self, id: NodeId, wanted: &str) -> Decoded {
+        if let Kind::Mapping(pairs) = &self.node(id).kind
+            && self.repeats(pairs)
+        {
+            return Ok(false);
+        }
         let Node {
             tag, value, line, ..
         } = self.node(id);
         let value = match (&tag[..], value.len()) {
-            ("!!seq" | "!!map", _) => String::new(),
+            ("!!seq" | "!!map", _) => value.clone(),
             (_, 11..) => format!(" `{}...`", tolerant_text(&value.as_bytes()[..7])),
             _ => format!(" `{value}`"),
         };
@@ -477,6 +607,19 @@ impl<'d> Decoder<'d> {
         Ok(Some((found, value.clone())))
     }
 
+    /// Hands over a value that is no list and no map, with its text.
+    pub fn plain(
+        &mut self,
+        id: NodeId,
+        wanted: &str,
+        take: impl FnOnce(Plain, String) -> Decoded,
+    ) -> Decoded {
+        self.entered(id, |decoder, id| match decoder.scalar(id)? {
+            Some((found, text)) => take(found, text),
+            None => decoder.mismatch(id, wanted),
+        })
+    }
+
     pub fn text(&mut self, id: NodeId, into: &mut String) -> Decoded {
         self.entered(id, |decoder, id| match decoder.scalar(id)? {
             None => decoder.mismatch(id, "string"),
@@ -517,19 +660,32 @@ impl<'d> Decoder<'d> {
     }
 
     pub fn texts(&mut self, id: NodeId, into: &mut Vec<String>) -> Decoded {
+        into.clear();
+        self.items(id, "[]string", |decoder, item| {
+            let mut text = String::new();
+            if decoder.text(item, &mut text)? {
+                into.push(text);
+            }
+            Ok(())
+        })
+    }
+
+    /// The items of a list. A null is an empty one.
+    pub fn items(
+        &mut self,
+        id: NodeId,
+        wanted: &str,
+        mut each: impl FnMut(&mut Self, NodeId) -> Result<(), String>,
+    ) -> Decoded {
         self.entered(id, |decoder, id| {
-            into.clear();
             let Kind::Sequence(items) = &decoder.node(id).kind else {
                 return match decoder.scalar(id)? {
                     Some((Plain::Null, _)) => Ok(true),
-                    _ => decoder.mismatch(id, "[]string"),
+                    _ => decoder.mismatch(id, wanted),
                 };
             };
             for &item in items {
-                let mut text = String::new();
-                if decoder.text(item, &mut text)? {
-                    into.push(text);
-                }
+                each(decoder, item)?;
             }
             Ok(true)
         })
@@ -542,33 +698,59 @@ impl<'d> Decoder<'d> {
         name: &str,
         mut field: impl FnMut(&mut Self, &str, NodeId) -> Decoded,
     ) -> Decoded {
-        self.pairs(id, name, |decoder, key, value| {
-            let mut found = String::new();
-            if decoder.text(key, &mut found)? && !field(decoder, &found, value)? {
-                let line = decoder.node(key).line;
-                let error = format!("line {line}: field {found} not found in type {name}");
+        let mut unknown = HashSet::new();
+        self.mapping(
+            id,
+            name,
+            &mut None,
+            &mut Self::name,
+            &mut |decoder, pair| {
+                let (found, line) = (pair.name, decoder.line(pair.key));
+                let error = if unknown.contains(found) {
+                    "not found"
+                } else if pair.again {
+                    "already set"
+                } else if !field(decoder, found, pair.value)? {
+                    unknown.insert(found.to_owned());
+                    "not found"
+                } else {
+                    return Ok(());
+                };
+                let error = format!("line {line}: field {found} {error} in type {name}");
                 decoder.errors.push(error);
-            }
-            Ok(())
-        })
+                Ok(())
+            },
+        )
     }
 
-    /// The pairs of a mapping, and those that it merges and does not have itself. False for a null.
+    /// The pairs of a map from texts, and those that it merges and does not have itself. False for a null.
     pub fn pairs(
         &mut self,
         id: NodeId,
         wanted: &str,
-        mut each: impl FnMut(&mut Self, NodeId, NodeId) -> Result<(), String>,
+        mut each: impl FnMut(&mut Self, &str, NodeId) -> Result<(), String>,
     ) -> Decoded {
-        self.pairs_except(id, wanted, &mut None, &mut each)
+        self.mapping(
+            id,
+            wanted,
+            &mut None,
+            &mut Self::name,
+            &mut |decoder, pair| each(decoder, pair.name, pair.value),
+        )
     }
 
-    fn pairs_except(
+    fn name(&mut self, key: NodeId) -> Result<Option<String>, String> {
+        let mut name = String::new();
+        Ok(self.text(key, &mut name)?.then_some(name))
+    }
+
+    fn mapping(
         &mut self,
         id: NodeId,
         wanted: &str,
         merged: &mut Option<HashSet<String>>,
-        each: &mut dyn FnMut(&mut Self, NodeId, NodeId) -> Result<(), String>,
+        name: &mut dyn FnMut(&mut Self, NodeId) -> Result<Option<String>, String>,
+        each: &mut dyn FnMut(&mut Self, Pair) -> Result<(), String>,
     ) -> Decoded {
         self.entered(id, |decoder, id| {
             let Kind::Mapping(pairs) = &decoder.node(id).kind else {
@@ -581,23 +763,47 @@ impl<'d> Decoder<'d> {
                 return Ok(false);
             }
             let mut merge = None;
+            let mut own = HashSet::new();
             for &(key, value) in pairs {
-                if decoder.node(key).tag == "!!merge" {
+                if decoder.node(key).tag == "!!merge" && decoder.node(key).value == "<<" {
                     merge = Some(value);
                     continue;
                 }
-                let name = &decoder.node(key).value;
-                if merged.as_mut().is_none_or(|seen| seen.insert(name.clone())) {
-                    each(decoder, key, value)?;
+                let Some(name) = name(decoder, key)? else {
+                    continue;
+                };
+                if merged
+                    .as_mut()
+                    .is_some_and(|seen| !seen.insert(name.clone()))
+                {
+                    continue;
                 }
+                let again = !own.insert(name.clone());
+                let name = &name;
+                each(
+                    decoder,
+                    Pair {
+                        key,
+                        name,
+                        value,
+                        again,
+                    },
+                )?;
             }
             let Some(merge) = merge else {
                 return Ok(true);
             };
-            let named = pairs
-                .iter()
-                .map(|&(key, _)| decoder.node(key).value.clone());
-            let named: HashSet<String> = named.collect();
+            // yaml.v3 compares the keys with their types, so 1 does not stand for "1".
+            let mut named = HashSet::from(["<<".to_owned()]);
+            for &(key, _) in pairs {
+                let target = decoder.target(key);
+                if !matches!(
+                    &target.tag[..],
+                    "!!null" | "!!bool" | "!!int" | "!!float" | "!!timestamp"
+                ) {
+                    named.insert(target.value.clone());
+                }
+            }
             let mut own = Some(named);
             let seen = match merged {
                 Some(_) => merged,
@@ -608,16 +814,12 @@ impl<'d> Decoder<'d> {
                 _ => &[merge],
             };
             for &source in sources {
-                let named = match decoder.node(source).kind {
-                    Kind::Alias(named) => named,
-                    _ => source,
-                };
-                if !matches!(decoder.node(named).kind, Kind::Mapping(_)) {
+                if !decoder.is_mapping(source) {
                     return Err(
                         "yaml: map merge requires map or sequence of maps as the value".into(),
                     );
                 }
-                decoder.pairs_except(source, wanted, seen, each)?;
+                decoder.mapping(source, wanted, seen, name, each)?;
             }
             Ok(true)
         })
@@ -646,30 +848,23 @@ impl<'d> Decoder<'d> {
         !repeated.is_empty()
     }
 
-    fn anything(&mut self, id: NodeId) -> Decoded {
-        self.entered(id, |decoder, id| match &decoder.node(id).kind {
-            Kind::Sequence(items) => {
-                for &item in items {
-                    decoder.anything(item)?;
-                }
-                Ok(true)
+    /// Reads the value for its errors alone.
+    pub fn anything(&mut self, id: NodeId) -> Decoded {
+        if self.is_sequence(id) {
+            return self.items(id, "", |decoder, item| decoder.anything(item).map(|_| ()));
+        }
+        if !self.is_mapping(id) {
+            return self.plain(id, "", |_, _| Ok(true));
+        }
+        let mut key = |decoder: &mut Self, key| {
+            decoder.anything(key)?;
+            if decoder.is_sequence(key) || decoder.is_mapping(key) {
+                return Err("yaml: invalid map key".into());
             }
-            Kind::Mapping(_) => decoder.pairs(id, "", |decoder, key, value| {
-                decoder.anything(key)?;
-                let named = match decoder.node(key).kind {
-                    Kind::Alias(named) => named,
-                    _ => key,
-                };
-                if matches!(
-                    decoder.node(named).kind,
-                    Kind::Sequence(_) | Kind::Mapping(_)
-                ) {
-                    return Err("yaml: invalid map key".into());
-                }
-                decoder.anything(value)?;
-                Ok(())
-            }),
-            _ => decoder.scalar(id).map(|_| true),
+            Ok(Some(decoder.target(key).value.clone()))
+        };
+        self.mapping(id, "", &mut None, &mut key, &mut |decoder, pair| {
+            decoder.anything(pair.value).map(|_| ())
         })
     }
 }

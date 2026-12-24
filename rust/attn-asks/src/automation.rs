@@ -10,6 +10,7 @@ use attn_rt::gojson;
 use attn_rt::golang::text::{PathError, to_lower};
 use attn_rt::golang::url::Url;
 use attn_rt::golang::{self, filepath, quote, zero_if_null};
+use attn_rt::yaml;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
@@ -22,7 +23,6 @@ mod guard;
 mod machine_time_zone;
 mod schedule;
 mod schedule_words;
-mod yaml;
 mod zone;
 
 pub use guard::{GuardResult, run_guard};
@@ -172,7 +172,7 @@ pub fn parse_definition_edit(
 ) -> Result<(DefinitionSpec, String), Error> {
     let parsing = |err| format!("parse definition: {err}");
     let document = yaml::parse(data).map_err(parsing)?;
-    let fields = yaml::top_fields(document.as_ref()).map_err(parsing)?;
+    let fields = definition_yaml::top_fields(document.as_ref()).map_err(parsing)?;
     if fields.contains("enabled") {
         return Err(RefusedError::new(
             REFUSAL_INVALID_INPUT,

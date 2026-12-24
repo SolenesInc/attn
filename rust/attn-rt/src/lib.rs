@@ -16,6 +16,7 @@ pub mod random;
 pub mod receive;
 pub mod snapshots;
 pub mod socket;
+pub mod yaml;
 
 pub use cancel::{CancelCtx, CancelGuard, CtxError};
 pub use clock::{Clock, Hold, Timer};

@@ -31,7 +31,7 @@ Differences from Go:
 
 - Unknown example keys are listed sorted; Go lists them at random.
 - `yaml.v3` takes `,`, `[` and `]` written straight after a tag as part of the tag and loads `[!x, a]`; `libyaml-safer` 0.3.0 does not, and panics on the comma inside a flow collection. Each is refused.
-- `libyaml-safer` against `yaml.v3`, otherwise: an unquoted `?` inside a flow value loads; `{a: b:}` and some tab-indented comments are refused; some error texts differ.
+- `libyaml-safer` against `yaml.v3` in `attn_rt::yaml`, otherwise: an unquoted `?` inside a flow value loads; `{a: b:}` and some tab-indented comments are refused; some error texts differ. Of 60,019 mutated automation definitions, which the same reader reads, 58 are refused in other words or for another of their faults first, and none is accepted by one side alone.
 - A timestamp whose offset is 24 hours or more (`+24:00`) is read as text; Go reads a time it cannot write as JSON.
 - `!!null` written on a mapping where Go has a pointer (a group's `map` or `reference`) loads; yaml.v3 refuses it. Only the built-in YAML is read, and nothing writes that.
 
