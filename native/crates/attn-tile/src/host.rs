@@ -1146,6 +1146,12 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
         self.shared.set_member_icons(revision, icons);
     }
 
+    /// The states `ui.botRow` marks the mentions of a bot's line with, which `mentions` makes when
+    /// `revision` differs from the last one given.
+    pub fn set_mentions(&self, revision: u64, mentions: impl FnOnce() -> crate::screen::Mentions) {
+        self.shared.set_mentions(revision, mentions);
+    }
+
     /// Writes clock times as `cycle` says, which is 24-hour until the host says otherwise.
     pub fn set_hour_cycle(&self, cycle: attn_ui::calendar::HourCycle) {
         self.shared.set_hour_cycle(cycle);

@@ -83,7 +83,7 @@ func (d *Daemon) automationStateWire(definition store.AutomationDefinition) (pro
 			At:      d.routineRunDue(run).In(runLocation(spec)).Format(time.RFC3339),
 			State:   run.State,
 			Outcome: optional(run.Outcome),
-			Line:    optional(cmp.Or(run.Line, bot.FirstLine(run.LastError))),
+			Line:    optional(cmp.Or(run.Line, bot.FirstLine(run.LastError).Text)),
 			Session: d.openSession(definition.ProfileID, run.SessionID),
 		})
 	}

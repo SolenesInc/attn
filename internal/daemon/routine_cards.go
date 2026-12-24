@@ -99,7 +99,7 @@ func (d *Daemon) announceFailedRun(ctx context.Context, b bot.Bot, definition st
 	}
 	cards, line := routineRunCards, failure.why
 	if failure.notStarted {
-		cards, line = unstartedRunCards, "did not start: "+bot.FirstLine(failure.why)
+		cards, line = unstartedRunCards, "did not start: "+bot.FirstLine(failure.why).Text
 		subject["not_started"], subject["error"] = true, failure.why
 	} else {
 		subject["line"] = line

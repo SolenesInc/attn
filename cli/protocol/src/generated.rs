@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "dad3282b2ac2";
+pub const PROTOCOL_VERSION: &str = "ff44e8bd1c04";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -3410,6 +3410,9 @@ pub struct Bot {
     pub instructions_version: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_line: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "missing_as_zero", serde(deserialize_with = "Many::read"))]
+    pub last_line_mentions: Option<Vec<BotLineMention>>,
     #[cfg_attr(feature = "missing_as_zero", serde(deserialize_with = "null_as_default"))]
     pub name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -3422,6 +3425,17 @@ pub struct Bot {
     #[cfg_attr(feature = "missing_as_zero", serde(deserialize_with = "Many::read"))]
     pub versions: Option<Vec<BotVersion>>,
 }
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
+pub struct BotLineMention {
+    #[cfg_attr(feature = "missing_as_zero", serde(deserialize_with = "null_as_default"))]
+    pub at: i64,
+    #[cfg_attr(feature = "missing_as_zero", serde(deserialize_with = "null_as_default"))]
+    pub id: String,
+    #[cfg_attr(feature = "missing_as_zero", serde(deserialize_with = "null_as_default"))]
+    pub kind: BotLineMentionKind,
+}
+pub type BotLineMentionKind = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct BotListResult {

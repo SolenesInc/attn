@@ -16,9 +16,30 @@ pub enum MentionMark {
     Closed,
 }
 
-/// How large a mark is beside reading text, and its room before the words.
-const DOT: (f32, f32) = (8.0, 5.0);
-const DRAWING: (f32, f32) = (17.0, 3.0);
+/// The text a mark stands in, which decides how large it is and its room before the words.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MarkIn {
+    /// Reading text, 15 high.
+    Reading,
+    /// The quiet line of a row, 12 high.
+    Row,
+}
+
+impl MarkIn {
+    const fn dot(self) -> (f32, f32) {
+        match self {
+            MarkIn::Reading => (8.0, 5.0),
+            MarkIn::Row => (6.0, 4.0),
+        }
+    }
+
+    const fn drawing(self) -> (f32, f32) {
+        match self {
+            MarkIn::Reading => (17.0, 3.0),
+            MarkIn::Row => (13.6, 2.4),
+        }
+    }
+}
 
 impl MentionMark {
     fn ink(&self, t: &Tokens) -> Color {
@@ -39,12 +60,12 @@ impl MentionMark {
     }
 
     /// The mark as an icon in a line of text, right before the mention's first word.
-    pub fn icon(&self, t: &Tokens) -> InlineIcon {
+    pub fn icon(&self, text: MarkIn, t: &Tokens) -> InlineIcon {
         let (glyph, (size, gap)) = match self {
-            MentionMark::Seed(status) => (icon::seed(status), DRAWING),
-            MentionMark::Live(_) => (&icon::STATE_DOT, DOT),
-            MentionMark::Offline(_) => (&icon::STATE_STRUCK, DOT),
-            MentionMark::Closed => (&icon::STATE_RING, DOT),
+            MentionMark::Seed(status) => (icon::seed(status), text.drawing()),
+            MentionMark::Live(_) => (&icon::STATE_DOT, text.dot()),
+            MentionMark::Offline(_) => (&icon::STATE_STRUCK, text.dot()),
+            MentionMark::Closed => (&icon::STATE_RING, text.dot()),
         };
         door::inline_icon(glyph, size, gap)
             .color(self.ink(t))

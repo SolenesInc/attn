@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+	"unicode"
 )
 
 const (
@@ -230,19 +231,62 @@ func firstHeadingText(blocks []Block) string {
 
 func PlainText(doc Doc) string {
 	var parts []string
-	collectPlainText(doc.Blocks, &parts)
+	visitPlainParts(doc.Blocks, func(_ []Run, part string) { parts = append(parts, part) })
 	return strings.Join(parts, "\n")
 }
 
-func collectPlainText(blocks []Block, parts *[]string) {
+func visitPlainParts(blocks []Block, visit func(runs []Run, part string)) {
 	for _, blk := range blocks {
-		if text := strings.TrimSpace(RunsPlainText(blk.C)); text != "" {
-			*parts = append(*parts, text)
+		if part := strings.TrimSpace(RunsPlainText(blk.C)); part != "" {
+			visit(blk.C, part)
 		}
-		if len(blk.Kids) > 0 {
-			collectPlainText(blk.Kids, parts)
+		visitPlainParts(blk.Kids, visit)
+	}
+}
+
+// PlainLink is a link of a doc whose words start at byte At of the doc's plain text.
+type PlainLink struct {
+	At   int
+	Href string
+}
+
+func PlainTextLinks(doc Doc) (string, []PlainLink) {
+	var text strings.Builder
+	var links []PlainLink
+	visitPlainParts(doc.Blocks, func(runs []Run, part string) {
+		if text.Len() > 0 {
+			text.WriteByte('\n')
+		}
+		at := text.Len() - leadingSpace(RunsPlainText(runs))
+		text.WriteString(part)
+		within := ""
+		for _, r := range runs {
+			href, words := linkOf(r), leadingSpace(r.Text)
+			if href != within {
+				within = ""
+			}
+			if words < len(r.Text) && href != within {
+				links = append(links, PlainLink{At: at + words, Href: href})
+				within = href
+			}
+			at += len(r.Text)
+		}
+	})
+	return text.String(), links
+}
+
+func leadingSpace(s string) int {
+	return len(s) - len(strings.TrimLeftFunc(s, unicode.IsSpace))
+}
+
+func linkOf(r Run) string {
+	href := ""
+	for _, m := range r.Marks {
+		if m.Tag == MarkLink && len(m.Args) > 0 {
+			_ = json.Unmarshal(m.Args[0], &href)
 		}
 	}
+	return href
 }
 
 func DocLinks(doc Doc) []string {

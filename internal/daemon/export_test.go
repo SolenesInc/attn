@@ -1489,7 +1489,7 @@ func VerifyConsumersEvaluateCarriedSnapshotAfterLiveMutation(t testing.TB, dir s
 	botFact := sessionRuntimeFact(FactSessionStateChanged, botSessionID, botIdleView, "")
 	d.botRunEnded(botSessionID, bus.Event{Name: botFact.Name, Subject: botFact.Subject, Payload: json.RawMessage(botFact.Payload)})
 	gotBot, found, err := st.BotOfSession(botSessionID)
-	if err != nil || !found || gotBot.LastLine != "Snapshot reply first line" {
+	if err != nil || !found || gotBot.LastLine.Text != "Snapshot reply first line" {
 		t.Fatalf("bot after botRunEnded with carried snapshot = (%+v, found=%t, err=%v), want LastLine=%q", gotBot, found, err, "Snapshot reply first line")
 	}
 }

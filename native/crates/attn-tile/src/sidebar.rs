@@ -4,8 +4,8 @@
 use std::rc::Rc;
 
 use attn_ui::blocks::{
-    ActivePill, AgentFace, AgentState, BotRow, ChiefSetup, DesktopChip, DesktopMark, MonogramSize,
-    MoreDesktops, RestingDoes, RestingPill, SetupPill, chip_strip,
+    ActivePill, AgentFace, AgentState, BotRow, ChiefSetup, DesktopChip, DesktopMark, MentionMark,
+    MonogramSize, MoreDesktops, RestingDoes, RestingPill, SetupPill, chip_strip,
 };
 use attn_ui::system::GroupHead;
 use attn_ui::{Glyph, Tokens};
@@ -194,7 +194,7 @@ fn monogram(doors: SharedDoors) -> HostNode {
     .props(|n| matches!(n, "name" | "size"))
 }
 
-/// A script's `ui.botRow({ key, name, subtitle, state, unread, inView, atCursor })`: a bot as
+/// A script's `ui.botRow({ key, name, subtitle, mentions, state, unread, inView, atCursor })`: a bot as
 /// attn's sidebar shows it, a row of a `ui.list` whose `onOpen` opens the bot.
 fn bot_row(screen: Rc<Screen>, doors: SharedDoors) -> HostNode {
     attn_part("botRow", &[], move |args| {
@@ -202,6 +202,7 @@ fn bot_row(screen: Rc<Screen>, doors: SharedDoors) -> HostNode {
             key: doors.borrow().part(&key_of(args)?),
             name: args.string("name").ok_or("needs its name")?,
             subtitle: args.string("subtitle").filter(|said| !said.is_empty()),
+            mentions: mentions(args, &screen)?,
             state: args
                 .string("state")
                 .map_or(AgentState::Idle, AgentState::parse),
@@ -218,9 +219,33 @@ fn bot_row(screen: Rc<Screen>, doors: SharedDoors) -> HostNode {
     .props(|n| {
         matches!(
             n,
-            "key" | "name" | "subtitle" | "state" | "unread" | "inView" | "atCursor"
+            "key" | "name" | "subtitle" | "mentions" | "state" | "unread" | "inView" | "atCursor"
         )
     })
+}
+
+fn mentions(args: &NodeArgs, screen: &Screen) -> Result<Vec<(i64, MentionMark)>, String> {
+    const SHAPE: &str = "mentions is a bot's last_line_mentions: a list of { at, kind, id }";
+    let named = match args.data("mentions") {
+        None | Some(Data::Nil) => return Ok(Vec::new()),
+        Some(Data::List(named)) => named,
+        Some(Data::Map(none)) if none.is_empty() => return Ok(Vec::new()),
+        Some(_) => return Err(SHAPE.into()),
+    };
+    let mut marks = Vec::new();
+    for mention in named {
+        let Data::Map(mention) = mention else {
+            return Err(SHAPE.into());
+        };
+        let word = |field: &str| mention.get(field).and_then(Data::as_str);
+        let (Some(Data::Integer(at)), Some(kind), Some(id)) =
+            (mention.get("at"), word("kind"), word("id"))
+        else {
+            return Err(SHAPE.into());
+        };
+        marks.extend(screen.mention(kind, id).map(|mark| (*at, mark)));
+    }
+    Ok(marks)
 }
 
 /// A script's `ui.desktopChip({ key, id, name, slot, ... })`: a desktop as its number, where a

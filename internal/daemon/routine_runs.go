@@ -553,9 +553,9 @@ func (e endedRun) failure() runFailure {
 func (e endedRun) line() string {
 	switch e.outcome {
 	case chatlog.Answered:
-		return bot.FirstLine(e.answer)
+		return bot.FirstLine(e.answer).Text
 	case chatlog.Failed, chatlog.CutShort:
-		message := bot.FirstLine(e.end.Why())
+		message := bot.FirstLine(e.end.Why()).Text
 		if reset := e.limitReset(); reset != "" {
 			return strings.TrimPrefix(message+" · "+reset, " · ")
 		}

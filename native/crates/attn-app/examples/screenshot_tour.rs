@@ -9,7 +9,7 @@ use attn_protocol::{
     ActorView, AgentCatalogResult, AgentCatalogResultMessage, Ask, AskChoice, AskPart, AskQuestion,
     AskReference, AutomationDefinitionResultMessage, AutomationDefinitionSummary,
     AutomationDefinitionsResultMessage, AutomationProvenance, AutomationRunSummary,
-    AutomationRunsResultMessage, AutomationSchedulePreviewResultMessage,
+    AutomationRunsResultMessage, AutomationSchedulePreviewResultMessage, Bot, BotLineMention,
     BrowseDirectoryResultMessage, BusConsumerStatus, BusStatusResultMessage,
     CalloutShowRequestMessage, CalloutStep, CrewCharterDocument, CrewCharterGetResultMessage,
     CrewHandoffsGetResultMessage, CrewMember, DelegationChoice, DelegationFallback,
@@ -19,18 +19,19 @@ use attn_protocol::{
     GetRepoInfoResultMessage, Harness, HarnessModel, HarnessModelsResultMessage,
     InitialStateMessage, InstallCodexUpdateResultMessage, LaunchDesktopResultMessage,
     LaunchDesktopSetting, LaunchStep, MachineAgents, MachineCapacity, MachineDisk, MachineReading,
-    MachineVitals, MachinesReadResultMessage, ModuleScreen, ModuleSourceEvent, Notification,
-    NotificationListResultMessage, OutpostInfo, OutpostUpdate, PR, PartyView, PhoneLink,
-    PhonesUpdatedMessage, Profile, RateLimitedMessage, RecentFilesResultMessage, RecentLocation,
-    RecentLocationsResultMessage, RecordCommandUsageResultMessage, RefreshPRsResultMessage,
-    RepoInfo, RepositoriesReadResultMessage, Repository, RepositoryCheckout, RepositoryPlace,
-    ResolveSessionsResultMessage, ResolvedSession, ReviewBundle, ReviewFile, ReviewFlow,
-    ReviewFlowGroup, ReviewFlowMessage, ReviewFlowParticipant, ReviewNotShown, ReviewNote,
-    ReviewRow, ReviewStop, Seed, SeedCheck, SeedContinuation, SeedDocument,
-    SeedDocumentGetResultMessage, SeedEdge, SeedNote, SeedPlotProgress, Session, SessionLaunch,
-    SessionLedgerEntry, SessionListResult, SessionListResultMessage, SessionMessage,
-    SessionMessagesGetResultMessage, SessionPullRequest, SessionReopen, SessionReopenResultMessage,
-    SessionUsage, SessionUsageModel, SharedCodexBlocker, SharedCodexState, TerminalBinding,
+    MachineVitals, MachinesReadResultMessage, ModuleLocalData, ModuleScreen, ModuleSourceEvent,
+    Notification, NotificationListResultMessage, OutpostInfo, OutpostUpdate, PR, PartyView,
+    PhoneLink, PhonesUpdatedMessage, Profile, RateLimitedMessage, RecentFilesResultMessage,
+    RecentLocation, RecentLocationsResultMessage, RecordCommandUsageResultMessage,
+    RefreshPRsResultMessage, RepoInfo, RepositoriesReadResultMessage, Repository,
+    RepositoryCheckout, RepositoryPlace, ResolveSessionsResultMessage, ResolvedSession,
+    ReviewBundle, ReviewFile, ReviewFlow, ReviewFlowGroup, ReviewFlowMessage,
+    ReviewFlowParticipant, ReviewNotShown, ReviewNote, ReviewRow, ReviewStop, Seed, SeedCheck,
+    SeedContinuation, SeedDocument, SeedDocumentGetResultMessage, SeedEdge, SeedNote,
+    SeedPlotProgress, Session, SessionLaunch, SessionLedgerEntry, SessionListResult,
+    SessionListResultMessage, SessionMessage, SessionMessagesGetResultMessage, SessionPullRequest,
+    SessionReopen, SessionReopenResultMessage, SessionUsage, SessionUsageModel,
+    SettingsUpdatedMessage, SharedCodexBlocker, SharedCodexState, TerminalBinding,
     UpdateChangedMessage, UpdateOutpostProgress, UpdateRun, Worktree, WorktreeListResult,
     WorktreeListResultEvent,
 };
@@ -8656,6 +8657,151 @@ fn built_in_screen(
     }
 }
 
+/// Bots whose lines name agents and seeds, in attn's own sidebar and in the Sessions module's.
+fn sidebar_bot_marks(dark: bool, module: bool) {
+    let mut state = initial(dark, document_tile("m", "/repo/plan.md"), vec![]);
+    state.seeds = Some(vec![
+        seed("s-csvbug", "The CSV export bug", "planted", None),
+        seed("s-login7", "The login timeout fix", "growing", None),
+        seed("s-totals", "Row sums", "harvested", None),
+    ]);
+    state.seeds_total = Some(3);
+    let chat = |id: &str, state: &str, unread: bool| Session {
+        kind: "chat".into(),
+        bot: Some(id.into()),
+        turn_owed: Some(unread),
+        ..session(&format!("chat-{id}"), state)
+    };
+    state.sessions.get_or_insert_default().extend([
+        chat("atlas", "idle", false),
+        chat("ledger", "working", false),
+        chat("scout", "idle", true),
+        chat("penny", "idle", false),
+        chat("wren", "idle", false),
+    ]);
+    let bot = |id: &str, name: &str, line: &str, named: &[(&str, &str, &str)]| Bot {
+        id: id.into(),
+        profile_id: PROFILE.into(),
+        name: name.into(),
+        session_id: format!("chat-{id}"),
+        last_line: Some(line.into()),
+        last_line_mentions: Some(
+            (named.iter())
+                .map(|(words, kind, id)| BotLineMention {
+                    at: line.find(words).expect("the line names it") as i64,
+                    kind: (*kind).into(),
+                    id: (*id).into(),
+                })
+                .collect(),
+        ),
+        ..Bot::default()
+    };
+    state.bots = Some(vec![
+        bot(
+            "atlas",
+            "Atlas",
+            "Heron is on it and working now, under the login timeout fix.",
+            &[
+                ("Heron", "session", "s0"),
+                ("the login", "seed", "s-login7"),
+            ],
+        ),
+        bot(
+            "ledger",
+            "Ledger",
+            "Kestrel has a question about the December invoices",
+            &[("Kestrel", "session", "s1")],
+        ),
+        bot(
+            "scout",
+            "Scout",
+            "Planted the CSV export bug, with a regression test as its done check.",
+            &[("the CSV", "seed", "s-csvbug")],
+        ),
+        bot(
+            "penny",
+            "Penny",
+            "Spotify renews on Saturday for 119 kr.",
+            &[],
+        ),
+        bot(
+            "wren",
+            "Wren",
+            "Otter left, Row sums and Login next",
+            &[
+                ("Otter", "session", CLOSED_AGENT),
+                ("Row", "seed", "s-totals"),
+                ("Login", "seed", "s-login7"),
+            ],
+        ),
+    ]);
+    let shown = &mut state.desktops.get_or_insert_default()[0].panes[0];
+    shown.session_id = "chat-atlas".into();
+    shown.kind = "chat".into();
+    let settings = state.settings.get_or_insert_default();
+    for on in ["modules_enabled", "chat_agents_enabled", "bots_enabled"] {
+        settings.insert(on.into(), "true".into());
+    }
+    let mut in_module = settings.clone();
+    in_module.insert("queue_mode_enabled".into(), "true".into());
+    in_module.insert("sidebar.screen".into(), "sessions/sessions".into());
+    let daemon = scripted().state(state);
+    daemon.on("resolve_sessions", |r: &Request| {
+        message(ResolveSessionsResultMessage {
+            request_id: request_id(r),
+            success: true,
+            found: vec![ResolvedSession {
+                r#ref: CLOSED_AGENT.into(),
+                closed: SessionLedgerEntry {
+                    id: CLOSED_AGENT.into(),
+                    label: "Otter".into(),
+                    agent: "claude".into(),
+                    profile_id: PROFILE.into(),
+                    closed_at: Some("2026-11-12T06:00:00Z".into()),
+                    ..SessionLedgerEntry::default()
+                },
+            }],
+            ..ResolveSessionsResultMessage::new()
+        })
+    });
+    let mut world = start(daemon);
+    let mut name = "sidebar-bot-marks";
+    if module {
+        name = "sidebar-bot-marks-module";
+        let mut sessions = built_in_screen(
+            "sessions",
+            "sessions",
+            built_in_files!("sessions": "sessions.luau", "rules.luau", "groups.luau", "row.luau"),
+        );
+        sessions.screens[0].place = "sidebar".into();
+        sessions.local_data = [
+            ("filter", "window"),
+            ("lists", "window"),
+            ("view", "machine"),
+        ]
+        .map(|(name, place)| ModuleLocalData {
+            name: name.into(),
+            r#in: place.into(),
+        })
+        .into();
+        world.daemon.emit(sessions);
+        world.daemon.emit(SettingsUpdatedMessage {
+            settings: Some(in_module),
+            ..SettingsUpdatedMessage::new()
+        });
+        world.settle_until("the module draws the sidebar", |world| {
+            (world.screen())
+                .find(Target::role("list-item").name("Open Wren"))
+                .is_some()
+                && (world.screen())
+                    .find(Target::key("module.sidebar"))
+                    .is_some()
+        });
+    }
+    deliver(&mut world, "/repo/plan.md", DOCUMENT, None);
+    snap(&mut world, name, dark);
+}
+
 fn home_desktop(dark: bool) {
     let mut state = home_full_state(dark);
     let screen = |module: &str, screen: &str| {
@@ -11935,6 +12081,8 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
         scene("sidebar_and_terminal", || sidebar_and_terminal(dark));
         scene("sidebar_crew_and_empty", || sidebar_crew_and_empty(dark));
         scene("sidebar_crew_icons", || sidebar_crew_icons(dark));
+        scene("sidebar_bot_marks", || sidebar_bot_marks(dark, false));
+        scene("sidebar_bot_marks", || sidebar_bot_marks(dark, true));
         scene("sidebar_automations", || sidebar_automations(dark));
         scene("tile_headers", || tile_headers(dark, false));
         scene("browser_tile", || browser_tile(dark));

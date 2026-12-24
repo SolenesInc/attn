@@ -1534,7 +1534,7 @@ func (s *Store) MarkAutomationRunFailed(id, message string, fix *AutomationRunFi
 	if _, err := tx.Exec(`UPDATE automation_runs SET state=?,last_error=?,fix_agent=?,fix_directory=?,updated_at=? WHERE id=?`, AutomationRunStateFailed, message, fix.Agent, fix.Directory, stamp, id); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(`UPDATE automation_runs SET outcome=?,line=?,ended_at=? WHERE id=? AND json_extract(snapshot_json,'$.bot')<>''`, AutomationRunStateFailed, bot.FirstLine(message), now.UTC().Format(sortableTimeFormat), id); err != nil {
+	if _, err := tx.Exec(`UPDATE automation_runs SET outcome=?,line=?,ended_at=? WHERE id=? AND json_extract(snapshot_json,'$.bot')<>''`, AutomationRunStateFailed, bot.FirstLine(message).Text, now.UTC().Format(sortableTimeFormat), id); err != nil {
 		return err
 	}
 	if releaseUnstartedBinding {

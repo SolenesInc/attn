@@ -6,8 +6,9 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use attn_client::Facts;
+use attn_protocol::BotLineMention;
 use attn_ui::Tokens;
-use attn_ui::blocks::{AgentState, MentionMark};
+use attn_ui::blocks::{AgentState, MarkIn, MentionMark};
 use rune::{El, LinkPaint, ShownLink, Span, Tx};
 use rune_kit::Markdown;
 
@@ -62,6 +63,17 @@ pub(crate) fn mention(href: &str) -> Option<Mention> {
     subject
         .map(Mention::Subject)
         .or_else(|| id(WRITTEN_BOT).map(Mention::Bot))
+}
+
+/// What a bot's line names, by the kind its mention gives. Nothing for a kind attn does not know.
+pub(crate) fn in_line(named: &BotLineMention) -> Option<Mention> {
+    let id = named.id.clone();
+    Some(match named.kind.as_str() {
+        "seed" => Mention::Subject(Subject::Seed(id)),
+        "session" => Mention::Subject(Subject::Session(id)),
+        "bot" => Mention::Bot(id),
+        _ => return None,
+    })
 }
 
 pub(crate) fn subject(href: &str) -> Option<Subject> {
@@ -289,7 +301,7 @@ pub(crate) fn marked(
             named_in_code(code).into_iter().find_map(whole)
         })
         .link_mark(move |href| match marks.drawn(href) {
-            Drawn::Marked(mark) => Some(mark.icon(&t)),
+            Drawn::Marked(mark) => Some(mark.icon(MarkIn::Reading, &t)),
             Drawn::Ordinary | Drawn::Gone => None,
         })
         .link_plain(move |href| matches!(plain.drawn(href), Drawn::Gone))

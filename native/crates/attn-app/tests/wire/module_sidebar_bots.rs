@@ -2,8 +2,8 @@
 //! screen that replaces it.
 
 use attn_protocol::{
-    BotsUpdatedMessage, InitialStateMessage, SessionRegisteredMessage, SessionStateChangedMessage,
-    SettingsUpdatedMessage,
+    Bot, BotLineMention, BotsUpdatedMessage, GardenSeedsChangedMessage, InitialStateMessage, Seed,
+    SessionRegisteredMessage, SessionStateChangedMessage, SettingsUpdatedMessage,
 };
 use attn_testkit::tree::row;
 use attn_testkit::{Answer, Node, Target, World};
@@ -18,6 +18,7 @@ use super::module_kept_data::every_module_of;
 use super::module_sidebar_actions::{MODULE_SCREEN, click, has, sent, started, started_sized};
 use super::modules::the_sessions_module;
 use super::queue::{one_desktop, plain, turn};
+use super::terminal_ids::{MAPPER, SEED, mapped, mapper, resolves};
 
 const SIDEBARS: [&str; 2] = ["", MODULE_SCREEN];
 const FIELD: &str = "sidebar.bots.name";
@@ -487,6 +488,110 @@ fn bots_stand_in_attns_order_and_the_arrows_and_enter_open_one() {
             ["Open Atlas", "Open Ledger", "Open Scout"],
             "{place}"
         );
+    });
+}
+
+fn bots_and_a_seed() -> InitialStateMessage {
+    let mut initial = bots();
+    initial.seeds = Some(vec![mapped()]);
+    initial.seeds_total = Some(1);
+    initial
+}
+
+/// Ledger says `line`, in which each of `names` is where its words start, its kind and its id.
+fn says(world: &mut World, line: &str, names: &[(i64, &str, &str)]) {
+    let mut said = bots().bots.unwrap_or_default();
+    let names = names.iter().map(|(at, kind, id)| BotLineMention {
+        at: *at,
+        kind: (*kind).into(),
+        id: (*id).into(),
+    });
+    said[1] = Bot {
+        description: Some("Tracks expenses".into()),
+        last_line: (!line.is_empty()).then(|| line.to_owned()),
+        last_line_mentions: Some(names.collect()),
+        ..said[1].clone()
+    };
+    world.daemon.emit(BotsUpdatedMessage {
+        profile_id: "work".into(),
+        bots: said,
+        ..BotsUpdatedMessage::new()
+    });
+    world.settle();
+}
+
+/// The marks in Ledger's line, left to right.
+fn marks(world: &World) -> Vec<String> {
+    let its_own = |node: &Node| {
+        node.key
+            .as_deref()
+            .is_some_and(|key| key.ends_with(".state"))
+    };
+    (world.screen())
+        .descendants(Target::role("list-item").name("Open Ledger"))
+        .into_iter()
+        .filter(|node| node.role == "image" && !its_own(node))
+        .filter_map(|node| node.name)
+        .collect()
+}
+
+#[test]
+fn a_bots_line_marks_each_thing_it_names_with_the_state_it_has_now() {
+    in_each_sidebar(bots_and_a_seed, |world, place| {
+        resolves(world, vec![mapper()]);
+        assert!(marks(world).is_empty(), "{place}");
+
+        let line = "Blå 🦐: Al, map, Bo, Cy, Di";
+        let at = |name: &str| line.find(name).unwrap() as i64;
+        let named = [
+            (at("Al"), "session", "s-scout"),
+            (at("map"), "seed", SEED),
+            (at("Bo"), "session", MAPPER),
+            (at("Cy"), "bot", "atlas"),
+            (at("Di"), "bot", "penny"),
+        ];
+        says(world, line, &named);
+        let states = ["working", "harvested seed", "closed", "idle"];
+        assert_eq!(marks(world), states, "{place}");
+        assert_eq!(rows(world)[1], "Open Ledger", "{place}");
+
+        world.daemon.emit(SessionStateChangedMessage {
+            session: bot_session("s-scout", "scout", "Scout", "waiting_input"),
+            ..SessionStateChangedMessage::new()
+        });
+        world.daemon.emit(GardenSeedsChangedMessage {
+            profile_id: "work".into(),
+            order: vec![SEED.into()],
+            seeds: vec![Seed {
+                status: "growing".into(),
+                ..mapped()
+            }],
+            total: 1,
+            ..GardenSeedsChangedMessage::new()
+        });
+        world.settle();
+        let states = ["waiting input", "growing seed", "closed", "idle"];
+        assert_eq!(marks(world), states, "{place}, once two of them moved");
+        assert!(
+            world.runtime_rests_for(std::time::Duration::from_secs(1)),
+            "{place}"
+        );
+
+        says(world, line, &[(at("Al"), "seed", SEED)]);
+        assert_eq!(marks(world), ["growing seed"], "{place}, same words");
+    });
+}
+
+#[test]
+fn a_place_that_is_none_in_the_bots_line_gets_no_mark() {
+    in_each_sidebar(bots_and_a_seed, |world, place| {
+        let places = [-1, 2, 6, 7, 4000];
+        says(world, "På kö", &places.map(|at| (at, "seed", SEED)));
+        assert_eq!(marks(world), Vec::<String>::new(), "{place}");
+        says(world, "På kö", &[(4, "seed", SEED)]);
+        assert_eq!(marks(world), ["harvested seed"], "{place}");
+        says(world, "", &[(0, "seed", SEED)]);
+        assert_eq!(marks(world), Vec::<String>::new(), "{place}, described");
     });
 }
 

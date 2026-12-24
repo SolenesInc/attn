@@ -68,6 +68,8 @@ export type Crew = {
 	session: string?, -- the member's session while it is in session
 }
 
+export type BotLineMention = { at: number, kind: string, id: string } -- at: where the name starts in last_line, in bytes from 0; kind: "seed", "session" or "bot"
+
 export type Bot = {
 	id: string,
 	profile_id: string,
@@ -80,6 +82,7 @@ export type Bot = {
 	folder: string,
 	session_id: string,
 	last_line: string?, -- the first line of the bot's last reply as plain text
+	last_line_mentions: { BotLineMention }?, -- the seeds, agents and bots that line names
 	index: number, -- sorts bots in the order attn's sidebar uses
 }
 
@@ -610,6 +613,7 @@ declare ui: {
 		key: string,
 		name: string,
 		subtitle: string?, -- the line under its name: its last_line, or its description
+		mentions: { BotLineMention }?, -- pass the bot's last_line_mentions when subtitle is its last_line, unchanged: attn draws each one's state before its name
 		state: string?, -- its session's state; idle when absent
 		unread: boolean?, -- its session's turn_owed
 		inView: boolean?, -- its chat is the one the person acts on

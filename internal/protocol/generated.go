@@ -2474,6 +2474,9 @@ type Bot struct {
 	// LastLine corresponds to the JSON schema field "last_line".
 	LastLine *string `json:"last_line,omitempty,omitzero"`
 
+	// LastLineMentions corresponds to the JSON schema field "last_line_mentions".
+	LastLineMentions []BotLineMention `json:"last_line_mentions,omitempty,omitzero"`
+
 	// Name corresponds to the JSON schema field "name".
 	Name string `json:"name"`
 
@@ -2489,6 +2492,23 @@ type Bot struct {
 	// Versions corresponds to the JSON schema field "versions".
 	Versions []BotVersion `json:"versions,omitempty,omitzero"`
 }
+
+type BotLineMention struct {
+	// At corresponds to the JSON schema field "at".
+	At int `json:"at"`
+
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
+
+	// Kind corresponds to the JSON schema field "kind".
+	Kind BotLineMentionKind `json:"kind"`
+}
+
+type BotLineMentionKind string
+
+const BotLineMentionKindBot BotLineMentionKind = "bot"
+const BotLineMentionKindSeed BotLineMentionKind = "seed"
+const BotLineMentionKindSession BotLineMentionKind = "session"
 
 type BotListResult struct {
 	// Bots corresponds to the JSON schema field "bots".

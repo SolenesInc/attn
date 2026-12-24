@@ -178,6 +178,9 @@ pub struct Shared {
     logos_at: Cell<Option<u64>>,
     member_icons: RefCell<HashMap<String, Glyph>>,
     member_icons_at: Cell<Option<u64>>,
+    mentions: RefCell<Mentions>,
+    mentions_at: Cell<Option<u64>>,
+    mentions_moved: Cell<u64>,
     hour_cycle: Cell<HourCycle>,
     inks: Rc<Inks>,
     surfaces: Cell<bool>,
@@ -194,7 +197,23 @@ pub struct Logos {
     pub terminal: String,
 }
 
+/// The state of each thing that a bot's line names, by its kind and id.
+pub type Mentions = HashMap<(String, String), attn_ui::blocks::MentionMark>;
+
 impl Shared {
+    /// Keeps the states that `mentions` gives when `revision` differs from the last one given.
+    /// What screens drew is out of date only when a state did change.
+    pub(crate) fn set_mentions(&self, revision: u64, mentions: impl FnOnce() -> Mentions) {
+        if self.mentions_at.replace(Some(revision)) == Some(revision) {
+            return;
+        }
+        let now = mentions();
+        if *self.mentions.borrow() != now {
+            *self.mentions.borrow_mut() = now;
+            self.mentions_moved.set(self.mentions_moved.get() + 1);
+        }
+    }
+
     pub(crate) fn set_logos(&self, revision: u64, logos: impl FnOnce() -> Logos) {
         if self.logos_at.get() != Some(revision) {
             self.logos_at.set(Some(revision));
@@ -649,6 +668,7 @@ pub(crate) struct Screen {
 pub(crate) struct LookAt {
     logos: Option<u64>,
     member_icons: Option<u64>,
+    mentions: u64,
     hour_cycle: HourCycle,
     pub(crate) inks: u64,
     dark: bool,
@@ -880,6 +900,7 @@ impl Screen {
         LookAt {
             logos: self.shared.logos_at.get(),
             member_icons: self.shared.member_icons_at.get(),
+            mentions: self.shared.mentions_moved.get(),
             hour_cycle: self.shared.hour_cycle.get(),
             inks: self.shared.inks.given(),
             dark: self.doors.borrow().dark,
@@ -890,6 +911,13 @@ impl Screen {
     /// The icon of the crew member `id`, or none for one that keeps the crew's own.
     pub(crate) fn member_icon(&self, id: &str) -> Option<Glyph> {
         self.shared.member_icons.borrow().get(id).cloned()
+    }
+
+    /// The state of the thing `id` of `kind` that a bot's line names, or none while attn knows
+    /// no such thing.
+    pub(crate) fn mention(&self, kind: &str, id: &str) -> Option<attn_ui::blocks::MentionMark> {
+        let named = (kind.to_owned(), id.to_owned());
+        self.shared.mentions.borrow().get(&named).cloned()
     }
 
     pub(crate) fn hour_cycle(&self) -> HourCycle {

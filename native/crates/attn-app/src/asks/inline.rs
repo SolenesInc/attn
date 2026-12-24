@@ -1,6 +1,7 @@
 use std::ops::Range;
 
 use attn_ui::Tokens;
+use attn_ui::blocks::MarkIn;
 use pulldown_cmark::{Event, Parser, Tag, TagEnd};
 use rune::{El, Link, Span};
 
@@ -100,7 +101,8 @@ impl Line {
                         }
                         _ => link,
                     };
-                    el.inline_icon(at.start, mark.icon(t)).link(link)
+                    el.inline_icon(at.start, mark.icon(MarkIn::Reading, t))
+                        .link(link)
                 }
             }
         })

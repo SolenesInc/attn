@@ -2,6 +2,7 @@ package store
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -30,7 +31,7 @@ type BotSaved struct {
 	Versions []bot.Version
 }
 
-const botColumns = `id, profile_id, name, folder, session_id, last_line, description_version, instructions_version,
+const botColumns = `id, profile_id, name, folder, session_id, last_line, last_line_mentions, description_version, instructions_version,
 	COALESCE((SELECT text FROM bot_versions WHERE bot_id = bots.id AND what = 'description' AND version = description_version), ''),
 	COALESCE((SELECT text FROM bot_versions WHERE bot_id = bots.id AND what = 'instructions' AND version = instructions_version), '')`
 
@@ -40,8 +41,14 @@ func errBotsNeedSQLite() error {
 
 func scanBot(row interface{ Scan(...any) error }) (bot.Bot, error) {
 	var b bot.Bot
-	err := row.Scan(&b.ID, &b.ProfileID, &b.Name, &b.Folder, &b.SessionID, &b.LastLine, &b.DescriptionVersion, &b.InstructionsVersion, &b.Description, &b.Instructions)
-	return b, err
+	var mentions string
+	if err := row.Scan(&b.ID, &b.ProfileID, &b.Name, &b.Folder, &b.SessionID, &b.LastLine.Text, &mentions, &b.DescriptionVersion, &b.InstructionsVersion, &b.Description, &b.Instructions); err != nil {
+		return b, err
+	}
+	if err := json.Unmarshal([]byte(mentions), &b.LastLine.Mentions); err != nil {
+		return b, fmt.Errorf("read what the last line of the bot %s names: %w", b.ID, err)
+	}
+	return b, nil
 }
 
 func botIn(tx *sql.Tx, id string) (bot.Bot, error) {
@@ -174,7 +181,7 @@ func (s *Store) SetBot(id string, change BotChange, facts ...BusEvent) (BotSaved
 		}
 		versions = append(versions, saved)
 	}
-	if next == current {
+	if next.Name == current.Name && len(versions) == 0 {
 		return BotSaved{Bot: current}, nil
 	}
 	if next.Name != current.Name {
@@ -194,7 +201,11 @@ func (s *Store) SetBot(id string, change BotChange, facts ...BusEvent) (BotSaved
 	return BotSaved{Bot: next, Written: true, Versions: versions}, tx.Commit()
 }
 
-func (s *Store) SetBotLastLine(session protocol.SessionID, line string, facts ...BusEvent) (bool, error) {
+func (s *Store) SetBotLastLine(session protocol.SessionID, line bot.Line, facts ...BusEvent) (bool, error) {
+	mentions, err := json.Marshal(append([]bot.Mention{}, line.Mentions...))
+	if err != nil {
+		return false, err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.home.db == nil {
@@ -205,7 +216,8 @@ func (s *Store) SetBotLastLine(session protocol.SessionID, line string, facts ..
 		return false, err
 	}
 	defer tx.Rollback()
-	result, err := tx.Exec(`UPDATE bots SET last_line = ? WHERE session_id = ? AND last_line != ?`, line, string(session), line)
+	result, err := tx.Exec(`UPDATE bots SET last_line = ?, last_line_mentions = ? WHERE session_id = ? AND (last_line != ? OR last_line_mentions != ?)`,
+		line.Text, string(mentions), string(session), line.Text, string(mentions))
 	if err != nil {
 		return false, err
 	}
