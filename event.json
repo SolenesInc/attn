@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: attn-network fails to compile: process::spawn takes attn-rt Command",
+  "at": "2026-12-24T09:04:05.093Z",
+  "fixesBug": "523867a3546cbf5ede1276ea5cc41c089135adce"
+}
