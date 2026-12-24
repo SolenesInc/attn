@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.15.0",
+  "base": "0c44e1a7265273bb98fecbb3791628295414d7b2",
+  "head": "0c8e47263bc475981f96f8aee72a8c39e9e1fc3f",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 1071.23,
+    "ranOn": "ef62fa9484eae09942a3b244c713df3ce0c1d379"
+  },
+  "noMediaReason": "no pixel changes; the note shows when the document is opened in a diagram",
+  "recordings": []
+}
