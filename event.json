@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: TestEveryFileHasOneFamily",
+  "at": "2026-12-24T07:07:17.603Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/51528788302",
+  "repairs": "13bdb9842"
+}
