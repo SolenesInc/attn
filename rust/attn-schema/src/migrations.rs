@@ -8,7 +8,7 @@ use std::path::Path;
 use std::sync::LazyLock;
 
 use attn_rt::db;
-use attn_rt::files::Fs;
+use attn_rt::files::{self, Fs};
 use rusqlite::{Connection, OpenFlags};
 
 use crate::error::{Context, Error, Result, path_error};
@@ -194,7 +194,7 @@ fn read_only_history(fs: &Fs, path: &Path) -> std::result::Result<History, Histo
 
 /// Reads a copy of the database and its journal, so the database itself stays as the crash left it.
 fn recovered_history(fs: &Fs, path: &Path) -> Result<History> {
-    let temp = std::env::temp_dir();
+    let temp = files::temp_dir();
     let dir = fs
         .create_temp_dir(&temp, "attn-schema-check-")
         .map_err(|err| path_error("mkdir", &temp, &err))?;

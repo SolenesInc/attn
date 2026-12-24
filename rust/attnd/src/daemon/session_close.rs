@@ -10,8 +10,8 @@ use super::Daemon;
 use super::projections::*;
 use super::websocket::WsClient;
 use crate::pausepoints;
-use crate::pty::Error;
 use crate::store::{Session, SessionClose};
+use attn_terminals::ptybackend::{Error, Kind};
 
 pub struct SessionTeardown {
     id: String,
@@ -213,8 +213,8 @@ impl Daemon {
         let ctx = CancelCtx::background();
         for terminal in terminals {
             self.terminals.note_ending(terminal, id);
-            match self.backend.kill(&ctx, terminal, "SIGTERM").await {
-                Err(err) if !err.session_not_found() => {
+            match self.backend.kill(&ctx, terminal, libc::SIGTERM).await {
+                Err(err) if !err.is(Kind::SessionNotFound) => {
                     self.terminals.forget_ending(terminal);
                     return Err(err);
                 }
@@ -223,7 +223,7 @@ impl Daemon {
         }
         for terminal in terminals {
             match self.backend.remove(&ctx, terminal).await {
-                Err(err) if !err.session_not_found() => return Err(err),
+                Err(err) if !err.gone() => return Err(err),
                 _ => {}
             }
         }

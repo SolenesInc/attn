@@ -152,7 +152,7 @@ impl Drop for Folder {
 
 async fn read_footprint(ctx: &CancelCtx, pids: &[i32]) -> Result<Report, String> {
     let dir = files::run(|fs| {
-        let parent = std::env::temp_dir();
+        let parent = files::temp_dir();
         match fs.create_temp_dir(&parent, "attn-footprint-") {
             Ok(dir) => Ok(Folder(dir.to_string_lossy().into_owned())),
             Err(err) => Err(PathError::new("mkdir", &parent.to_string_lossy(), err).to_string()),

@@ -352,7 +352,7 @@ pub struct KittyImageResult {
 pub struct ReadTextParams {
     pub mode: String,
     #[serde(skip_serializing_if = "is_default")]
-    pub lines: i32,
+    pub lines: i64,
 }
 
 /// Go's JSON of bytes.

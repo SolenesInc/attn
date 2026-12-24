@@ -15,6 +15,14 @@ pub async fn run<T: Send + 'static>(work: impl FnOnce(&Fs) -> T + Send + 'static
     start(work).await
 }
 
+/// Go's os.TempDir, for which an empty TMPDIR is none.
+pub fn temp_dir() -> PathBuf {
+    match std::env::var_os("TMPDIR") {
+        Some(dir) if !dir.is_empty() => dir.into(),
+        _ => "/tmp".into(),
+    }
+}
+
 /// `run` that starts at once, also when nothing awaits it, as for what a `Drop` cleans up.
 #[allow(clippy::disallowed_methods)]
 pub fn start<T: Send + 'static>(

@@ -15,7 +15,7 @@ pub struct Scratch(String);
 impl Scratch {
     pub async fn dir(prefix: &'static str) -> Result<Scratch, Error> {
         let made = files::run(move |fs| {
-            let above = temp_dir();
+            let above = files::temp_dir();
             let made = fs.create_temp_dir(&above, prefix);
             let failed = |err: io::Error| {
                 let op = match err.kind() {
@@ -35,7 +35,7 @@ impl Scratch {
         content: Vec<u8>,
     ) -> Result<Scratch, Error> {
         let made = files::run(move |fs| {
-            let path = temp_dir().join(format!("{prefix}{}{suffix}", random::hex(8)));
+            let path = files::temp_dir().join(format!("{prefix}{}{suffix}", random::hex(8)));
             write_new(fs, &path, &content)
                 .map_err(|err| PathError::new("open", &path.to_string_lossy(), err))
         });
@@ -72,14 +72,6 @@ fn write_new(fs: &Fs, path: &PathBuf, content: &[u8]) -> io::Result<Scratch> {
     let made = Scratch::at(path.clone());
     file.write_all(content)?;
     Ok(made)
-}
-
-/// Go's os.TempDir, for which an empty TMPDIR is none.
-fn temp_dir() -> PathBuf {
-    match std::env::var_os("TMPDIR") {
-        Some(dir) if !dir.is_empty() => dir.into(),
-        _ => "/tmp".into(),
-    }
 }
 
 impl Drop for Scratch {

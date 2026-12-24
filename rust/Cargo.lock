@@ -503,6 +503,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "attn-terminals"
+version = "0.0.0"
+dependencies = [
+ "attn-foundation",
+ "attn-harness",
+ "attn-machine",
+ "attn-ptyhost",
+ "attn-rt",
+ "base64 0.23.1",
+ "libc",
+ "parking_lot",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tokio-util",
+]
+
+[[package]]
 name = "attn-transcript"
 version = "0.0.0"
 dependencies = [
@@ -529,6 +548,7 @@ dependencies = [
  "attn-network",
  "attn-protocol",
  "attn-rt",
+ "attn-terminals",
  "base64 0.23.1",
  "bytes",
  "flate2",

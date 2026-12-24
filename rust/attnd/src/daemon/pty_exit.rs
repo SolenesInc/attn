@@ -3,13 +3,13 @@ use std::time::Duration;
 
 use attn_rt::bus::Event;
 use attn_rt::{BoxFuture, CancelCtx, golang, pausepoint};
+use attn_terminals::pty::Observation;
+use attn_terminals::ptybackend::{Error, ExitInfo, Hooks, SharedArtifactRejection};
 use serde_json::json;
 
 use super::Daemon;
 use super::projections::*;
 use crate::pausepoints;
-use crate::pty::{Error, ExitInfo, Observation, RUNTIME_LOST_SIGNAL};
-use crate::ptybackend::Hooks;
 use crate::store::{ExitScreen, SessionClose};
 
 // Go's own numbers: removePTYSession tries 4 more times from 250 ms, each call within 2 s.
@@ -66,6 +66,13 @@ impl Hooks for TerminalHooks {
                 }
             })
         })
+    }
+
+    fn on_shared_artifact_rejected(
+        &self,
+        _: SharedArtifactRejection,
+    ) -> BoxFuture<Result<(), String>> {
+        Box::pin(async { Err("this daemon shows no notifications yet".into()) })
     }
 }
 
@@ -153,7 +160,7 @@ impl Daemon {
             ));
         }
         let stopped = self.terminals.take_stop(&info.id);
-        if info.signal == RUNTIME_LOST_SIGNAL
+        if info.runtime_lost()
             && !stopped
             && matches!(self.store.get(&session_id).await, Ok(Some(_)))
         {
@@ -234,18 +241,20 @@ impl Daemon {
     async fn exit_of(&self, session_id: &str, info: &ExitInfo) -> ExitScreen {
         let (ctx, _done) = CancelCtx::background().with_timeout(EXIT_SCREEN_SNAPSHOT_TIMEOUT);
         let mut screen = ExitScreen {
-            exit_code: info.exit_code,
+            exit_code: i64::from(info.exit_code),
             exit_signal: info.signal.clone(),
             exited_at: golang::rfc3339_nano(self.clock.wall()),
             ..Default::default()
         };
         match self.backend.screen_snapshot(&ctx, &info.id).await {
             Ok(snapshot) => {
-                if let Some(text) = snapshot.screen_text.filter(|text| !text.is_empty()) {
+                if let Some(shown) = snapshot.screen
+                    && let Some(text) = shown.text.filter(|text| !text.is_empty())
+                {
                     (screen.text, screen.cols, screen.rows) = (
                         clamp_exit_screen_text(text),
-                        i64::from(snapshot.screen_cols),
-                        i64::from(snapshot.screen_rows),
+                        i64::from(shown.cols),
+                        i64::from(shown.rows),
                     );
                 }
             }
@@ -278,7 +287,7 @@ impl Daemon {
             self.backend.remove_runtime(&ctx, terminal, lifecycle).await
         };
         match removed {
-            Err(err) if !err.session_not_found() => Err(err),
+            Err(err) if !err.gone() => Err(err),
             _ => Ok(()),
         }
     }

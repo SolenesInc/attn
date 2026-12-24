@@ -9,7 +9,11 @@ use attn_protocol::{
 };
 use attn_rt::receive::{From, in_order};
 use attn_rt::{CancelCtx, pausepoint};
+use attn_terminals::pty::{AttachBlock, KittyPlacement, TerminalTheme};
+use attn_terminals::ptybackend::{AttachInfo, AttachOptions, Error, Kind, OutputEvent, Stream};
+use attn_terminals::ptyworker::ResizeParams;
 use base64::Engine;
+use base64::prelude::BASE64_STANDARD;
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
 
@@ -17,9 +21,6 @@ use super::pty_size_owner::PtySize;
 use super::websocket::{Outbound, WsClient};
 use super::{Daemon, projections};
 use crate::pausepoints;
-use crate::pty::Error;
-use crate::ptybackend::{AttachInfo, OutputEvent, Stream, TerminalTheme};
-use crate::ptyworker::{AttachBlock, KittyPlacement};
 
 const BINARY_FRAME_TYPE_PTY_OUTPUT: u8 = 1;
 const MAX_PTY_DIM_VALUE: i64 = 65535;
@@ -35,12 +36,12 @@ fn is_hex_color(value: &str) -> bool {
     value.len() == 7 && value.starts_with('#') && value[1..].bytes().all(|b| b.is_ascii_hexdigit())
 }
 
-fn known_signal(name: &str) -> &'static str {
+fn known_signal(name: &str) -> i32 {
     match name.trim().to_uppercase().as_str() {
-        "SIGINT" | "INT" => "SIGINT",
-        "SIGHUP" | "HUP" => "SIGHUP",
-        "SIGKILL" | "KILL" => "SIGKILL",
-        _ => "SIGTERM",
+        "SIGINT" | "INT" => libc::SIGINT,
+        "SIGHUP" | "HUP" => libc::SIGHUP,
+        "SIGKILL" | "KILL" => libc::SIGKILL,
+        _ => libc::SIGTERM,
     }
 }
 
@@ -97,7 +98,7 @@ fn encode_pty_output(client: &WsClient, terminal: &str, seq: u32, data: Vec<u8>)
         frame.extend(data);
         return Outbound::Binary(frame);
     }
-    let encoded = base64::engine::general_purpose::STANDARD.encode(data);
+    let encoded = BASE64_STANDARD.encode(data);
     Outbound::Text(
         json!({"event": "pty_output", "id": terminal, "data": encoded, "seq": seq}).to_string(),
     )
@@ -137,14 +138,14 @@ impl Daemon {
         });
     }
 
-    async fn stop_terminals(&self, session: &str, terminals: &[String], signal: &str) {
+    async fn stop_terminals(&self, session: &str, terminals: &[String], signal: i32) {
         let mut failed = None;
         for terminal in terminals {
             self.terminals.note_stop(terminal);
             let ctx = CancelCtx::background();
             if let Err(err) = self.backend.kill(&ctx, terminal, signal).await {
                 self.terminals.take_stop(terminal);
-                if !err.session_not_found() {
+                if !err.is(Kind::SessionNotFound) {
                     failed.get_or_insert(err);
                 }
             }
@@ -192,25 +193,18 @@ impl Daemon {
             SUBSCRIBERS.fetch_add(1, Ordering::Relaxed)
         );
         let omit_replay = policy == "fresh_spawn";
-        let mut attached = self
-            .backend
-            .attach(ctx, terminal, &subscriber, omit_replay)
-            .await;
+        let opts = AttachOptions { omit_replay };
+        let mut attached = self.backend.attach(ctx, terminal, &subscriber, opts).await;
         let mut revived = false;
-        if attached.as_ref().is_err_and(Error::session_not_found)
-            && policy == "revive"
-            && ctx.err().is_none()
-        {
+        let not_found = |err: &Error| err.is(Kind::SessionNotFound);
+        if attached.as_ref().is_err_and(not_found) && policy == "revive" && ctx.err().is_none() {
             match self.revive_session_for_attach(terminal, &m).await {
                 Ok(()) => {
-                    attached = self
-                        .backend
-                        .attach(ctx, terminal, &subscriber, omit_replay)
-                        .await;
+                    attached = self.backend.attach(ctx, terminal, &subscriber, opts).await;
                     revived = attached.is_ok();
                 }
                 Err(err) => {
-                    attached = Err(Error::other(format!(
+                    attached = Err(Error::new(format!(
                         "{}\n{err}",
                         attached
                             .err()
@@ -227,9 +221,9 @@ impl Daemon {
             return;
         }
         let (info, stream, events) = match attached {
-            Ok(attached) => attached,
+            Ok((info, stream, events)) => (info, Arc::new(stream), events),
             Err(err) => {
-                if err.session_not_found()
+                if err.is(Kind::SessionNotFound)
                     && policy != "revive"
                     && self.answer_with_exit_screen(client, terminal).await
                 {
@@ -371,7 +365,7 @@ impl Daemon {
     async fn terminal_needs_resync(&self, terminal: &str) -> bool {
         let (ctx, _done) = self.life.ctx().with_timeout(ENDED_STREAM_PROBE_TIMEOUT);
         match self.backend.session_info(&ctx, terminal).await {
-            Err(err) if err.session_not_found() => return false,
+            Err(err) if err.is(Kind::SessionNotFound) => return false,
             Ok(info) if !info.running => return false,
             _ => {}
         }
@@ -417,7 +411,7 @@ impl Daemon {
             .await;
         let elapsed = received.elapsed();
         if let Err(err) = &written {
-            if !err.session_not_found() {
+            if !err.is(Kind::SessionNotFound) {
                 if is_user_keystroke_source(source) {
                     self.send_to_client(client, &json!({"event": "command_error", "cmd": "pty_input", "error": err.to_string(), "terminal_id": terminal}));
                 }
@@ -495,10 +489,12 @@ impl Daemon {
             .resize(
                 self.life.ctx(),
                 terminal,
-                cols,
-                rows,
-                xpixel as u16,
-                ypixel as u16,
+                ResizeParams {
+                    cols,
+                    rows,
+                    xpixel: xpixel as u16,
+                    ypixel: ypixel as u16,
+                },
             )
             .await
         {
@@ -511,7 +507,7 @@ impl Daemon {
                     .await
             }
             Ok(_) => {}
-            Err(err) if err.session_not_found() => {}
+            Err(err) if err.is(Kind::SessionNotFound) => {}
             Err(err) => self.logf(&format!("pty_resize failed for {terminal}: {err}")),
         }
     }
@@ -562,7 +558,7 @@ impl Daemon {
             .read_text(&ctx, &m.terminal_id, &m.mode, m.lines)
             .await
         {
-            Ok(read) => (reply["success"], reply["text"]) = (json!(true), read["text"].clone()),
+            Ok(read) => (reply["success"], reply["text"]) = (json!(true), json!(read.text)),
             Err(err) => (reply["success"], reply["error"]) = (json!(false), json!(err.to_string())),
         }
         self.send_to_client(&from.client, &reply);
@@ -574,8 +570,8 @@ fn attach_result(terminal: &str, info: &AttachInfo, omit_replay: bool, revived: 
     if revived {
         result["revived"] = json!(true);
     }
-    if !omit_replay && !info.ghostty_snapshot_b64.is_empty() {
-        let mut snapshot = json!({"cols": info.cols, "rows": info.rows, "snapshot_b64": info.ghostty_snapshot_b64, "format": info.ghostty_snapshot_format, "scrollback_truncated": info.ghostty_scrollback_truncated});
+    if !omit_replay && !info.ghostty_snapshot.is_empty() {
+        let mut snapshot = json!({"cols": info.cols, "rows": info.rows, "snapshot_b64": BASE64_STANDARD.encode(&info.ghostty_snapshot), "format": info.ghostty_snapshot_format, "scrollback_truncated": info.ghostty_scrollback_truncated});
         if !info.ghostty_blocks.is_empty() {
             snapshot["blocks"] = attach_blocks_to_protocol(&info.ghostty_blocks);
         }

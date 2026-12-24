@@ -4,12 +4,12 @@ use std::time::{Duration, SystemTime};
 
 use attn_rt::bus::Event;
 use attn_rt::{CancelCtx, pausepoint};
+use attn_terminals::ptybackend::Error;
 
 use super::Daemon;
 use super::projections::*;
 use super::websocket::WsClient;
 use crate::pausepoints;
-use crate::pty::{Error, Observation};
 use crate::store::{LaunchStep, SessionClose};
 
 // Go's own numbers, unmeasured there too.
@@ -88,7 +88,7 @@ impl Daemon {
                 ));
                 report.missing == 0 && report.failed == 0
             }
-            Err(err) => {
+            Err((_, err)) => {
                 self.logf(&format!("PTY recovery failed: {err}"));
                 false
             }
@@ -290,12 +290,9 @@ impl Daemon {
         if info.running && previous.sessions.contains(session) {
             self.recover_live_session(session).await;
         }
-        let claim = Observation {
-            source: info.last_signal_source,
-            claim: info.last_signal_claim,
-            at: attn_rt::golang::parse_rfc3339(&info.last_signal_at),
-        };
-        self.handle_pty_state(terminal, &claim).await;
+        if let Some(seen) = info.last_signal {
+            self.handle_pty_state(terminal, &seen).await;
+        }
     }
 
     async fn recover_live_session(&self, id: &str) {

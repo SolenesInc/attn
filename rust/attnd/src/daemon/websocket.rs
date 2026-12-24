@@ -35,8 +35,8 @@ use tokio_util::sync::CancellationToken;
 
 use super::Daemon;
 use crate::pausepoints;
-use crate::ptybackend::Stream;
 use attn_machine::daemonctl;
+use attn_terminals::ptybackend::Stream;
 
 const STREAM_QUEUE_SLOTS: usize = 256;
 const CONTROL_QUEUE_SLOTS: usize = 256;

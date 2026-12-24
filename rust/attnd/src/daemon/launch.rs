@@ -7,13 +7,13 @@ use attn_rt::bus::Event;
 use attn_rt::files::{self, Fs};
 use attn_rt::receive::From;
 use attn_rt::{CancelCtx, golang, pausepoint};
+use attn_terminals::ptybackend::SpawnOptions;
 use serde_json::json;
 
 use super::Daemon;
 use super::projections::*;
 use super::websocket::WsClient;
 use crate::pausepoints;
-use crate::ptybackend::SpawnOptions;
 use crate::store::{LaunchPlace, LaunchStep, Placed, Session, now};
 
 const MAX_PTY_DIM_VALUE: i64 = 65535;
@@ -303,18 +303,15 @@ impl Daemon {
         pausepoint::at(pausepoints::AGENT_LAUNCH_ACTIVATING).await;
         let lifecycle_id = uuid::Uuid::new_v4().to_string();
         let options = SpawnOptions {
-            host_name: String::new(),
             id: terminal.into(),
             cwd: cwd.into(),
             agent: "shell".into(),
-            label: String::new(),
             cols,
             rows,
             theme: self.terminal_theme(),
-            shell: String::new(),
             daemon_env: self.run_env(&lifecycle_id).await,
             lifecycle_id,
-            login_shell_env: Vec::new(),
+            ..SpawnOptions::default()
         };
         if let Err(err) = self.backend.spawn(ctx, options).await {
             self.terminals.unexpect(terminal);

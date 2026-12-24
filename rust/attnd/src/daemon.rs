@@ -34,9 +34,10 @@ use attn_rt::files::{self, Fs};
 use attn_rt::receive::Commands;
 use attn_rt::snapshots::Snapshots;
 use attn_rt::{Clock, Lifetime, clock, golang, pausepoint};
+use attn_terminals::pty::TerminalTheme;
+use attn_terminals::ptybackend::{WorkerBackend, WorkerBackendConfig};
 use parking_lot::Mutex;
 
-use crate::ptybackend::{TerminalTheme, WorkerBackend, WorkerBackendConfig};
 use crate::sessionmonitor::Registry;
 use crate::store::Store;
 use crate::{pausepoints, unconverted};
@@ -285,16 +286,13 @@ impl Daemon {
             check: unconverted::check_document,
         });
         let hosts = WorkerBackendConfig {
-            data_root: data_root.clone(),
+            data_root: data_root.to_string_lossy().into_owned(),
             daemon_instance_id: daemon_instance_id.clone(),
-            binary_path: std::env::var("ATTN_PTY_HOST_BINARY")
-                .ok()
-                .filter(|path| !path.is_empty())
-                .map(PathBuf::from),
+            binary_path: String::new(),
             logf,
+            known_agent: |_| false,
         };
-        let tasks = Lifetime::new();
-        let backend = files::run(move |fs| WorkerBackend::new_shared_host(fs, hosts, tasks))
+        let backend = WorkerBackend::new_shared_host(hosts)
             .await
             .map_err(|err| format!("terminal host: {err}"))?;
         let life = Lifetime::new();

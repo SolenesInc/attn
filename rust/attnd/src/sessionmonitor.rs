@@ -10,17 +10,22 @@ use attn_rt::{Clock, Lifetime};
 use parking_lot::Mutex;
 use tokio::sync::mpsc;
 
-use crate::pty::Observation;
+use attn_terminals::pty::{
+    Observation, PROGRAM_BLOCKED, PROGRAM_BLOCKED_AUTH, PROGRAM_BLOCKED_PERMISSION,
+    PROGRAM_BLOCKED_QUESTION, PROGRAM_DONE, PROGRAM_ERROR, PROGRAM_IDLE, PROGRAM_WORKING,
+};
 
 pub const RESOLVER_TIMER: &str = "session-resolver";
 
 fn program_status_claim(claim: &str) -> Option<Claim> {
     match claim {
-        "working" => Some(Claim::Busy),
-        "blocked_permission" => Some(Claim::ApprovalPending),
-        "blocked" | "blocked_question" | "blocked_auth" => Some(Claim::NeedsInput),
-        "error" => Some(Claim::StopFailed),
-        "done" | "idle" => Some(Claim::Settled),
+        PROGRAM_WORKING => Some(Claim::Busy),
+        PROGRAM_BLOCKED_PERMISSION => Some(Claim::ApprovalPending),
+        PROGRAM_BLOCKED | PROGRAM_BLOCKED_QUESTION | PROGRAM_BLOCKED_AUTH => {
+            Some(Claim::NeedsInput)
+        }
+        PROGRAM_ERROR => Some(Claim::StopFailed),
+        PROGRAM_DONE | PROGRAM_IDLE => Some(Claim::Settled),
         _ => None,
     }
 }
@@ -95,7 +100,7 @@ impl Registry {
     }
 
     pub fn record_pty(&self, session: &str, observation: &Observation) {
-        let at = observation.at.unwrap_or_else(|| self.clock.wall());
+        let at = observation.at;
         let seen = |source, claim| sessionstate::Observation {
             source,
             claim,

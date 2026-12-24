@@ -720,7 +720,7 @@ impl Staged {
 }
 
 async fn temp_scratch(prefix: &'static str, what: &'static str) -> Result<Scratch, Error> {
-    let temp = std::env::temp_dir().to_string_lossy().into_owned();
+    let temp = files::temp_dir().to_string_lossy().into_owned();
     files::run(move |fs| Scratch::make(fs, &temp, prefix))
         .await
         .map_err(|err| Error::new(format!("create plugin {what} directory: {err}")))
