@@ -9,7 +9,8 @@ use attn_rt::{
 };
 use tokio::sync::Notify;
 
-use super::cron::{CRON_KEY, PendingArm};
+use super::cron::{CRON_KEY, PendingArm, not_armed};
+use super::cron_panics::CronPanics;
 use super::{CommitGuard, Error, Failure, Job, State, Store};
 
 pub const MAX_ATTEMPTS: i64 = 5;
@@ -65,6 +66,8 @@ pub struct Options {
     pub store: Option<Arc<dyn Store>>,
     /// The folder where a panic wrote down the job that it stopped.
     pub data_dir: String,
+    /// Names this build of the daemon.
+    pub build: String,
     pub log: Log,
     pub clock: Clock,
 }
@@ -81,6 +84,7 @@ pub(super) struct Registry {
     callbacks: Callbacks,
     pub handlers: BTreeMap<String, Entry>,
     pub pending_arms: BTreeMap<String, PendingArm>,
+    pub cron_panics: BTreeMap<String, CronPanics>,
     pub start_error: Option<String>,
     runs: HashMap<String, Arc<ActiveRun>>,
     inflight: HashMap<String, usize>,
@@ -132,7 +136,8 @@ impl Deref for Queue {
 
 pub(super) struct Inner {
     pub store: Arc<dyn Store>,
-    data_dir: String,
+    pub data_dir: String,
+    pub build: String,
     pub log: Log,
     clock: Clock,
     life: Lifetime,
@@ -154,6 +159,7 @@ impl Runner {
             Queue(Arc::new(Inner {
                 store,
                 data_dir: options.data_dir,
+                build: options.build,
                 log: options.log,
                 clock: options.clock,
                 life: Lifetime::new(),
@@ -394,6 +400,9 @@ impl Inner {
         if interval.is_some() && options.unique_key != CRON_KEY {
             return Err(Error::CronKind(kind.into()));
         }
+        if let Some(why) = self.cron_left_off(kind) {
+            return Err(not_armed(kind, why));
+        }
         let now = self.now();
         let delay = if options.run_now {
             Duration::ZERO
@@ -602,6 +611,9 @@ impl Inner {
         };
         if let Some(interval) = self.cron_interval(&job.kind) {
             job.result = result;
+            if failure.is_none() {
+                self.forget_cron_panics(&job.kind).await;
+            }
             self.rearm_cron(job, interval, failure.as_ref()).await;
             return;
         }
@@ -692,6 +704,9 @@ impl Inner {
 
     /// Whether the kind may run one more job, which then counts as running.
     fn claim(&self, job: &Job) -> Result<Option<(Entry, Arc<ActiveRun>)>, Error> {
+        if self.cron_left_off(&job.kind).is_some() {
+            return Ok(None);
+        }
         let mut state = self.state.lock();
         let Some(entry) = state.handlers.get(&job.kind).cloned() else {
             return Err(Error::UnknownKind(job.kind.clone()));
@@ -719,13 +734,16 @@ impl Inner {
     }
 
     /// Counts the job whose panic stopped the daemon as failed, before the jobs that merely ran then are queued again.
-    async fn count_panicked_job(&self) {
+    async fn count_panicked_job(&self, same_build: bool) {
         let dir = self.data_dir.clone();
         let panicked = files::run(move |fs| panics::read(fs, dir.as_ref())).await;
         match panicked {
             Ok(None) => return,
             Ok(Some(panicked)) => match self.store.load(&panicked.job).await {
                 Ok(Some(job)) if job.state == State::Running => {
+                    if same_build && self.cron_interval(&job.kind).is_some() {
+                        self.count_cron_panic(&job.kind, &panicked.error).await;
+                    }
                     let failure = Failure::from(panicked.error);
                     self.finish(&panicked.job, Err(failure)).await;
                 }
@@ -780,7 +798,8 @@ impl Queue {
         self.state.lock().start_error = token.as_ref().err().cloned();
         turn.token = Some(token?);
 
-        self.count_panicked_job().await;
+        let same_build = self.read_cron_panics().await;
+        self.count_panicked_job(same_build).await;
         let recovered = {
             let _io = self.io.lock().await;
             self.store.recover_orphans(self.now()).await

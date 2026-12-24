@@ -39,7 +39,7 @@ Each thing that Go has and this crate has not, with what happens in its place. `
 
 ## jobs
 
-- The recovery of a panic in a handler. The panic stops the daemon, and the next start counts it as that job's failure (`attn_rt::panics`). A cron job that panics each time it runs stops the daemon each time, because a cron job is never given up on.
+- The recovery of a panic in a handler. The panic stops the daemon, and the next start counts it as that job's failure (`attn_rt::panics`). A cron kind that does so 5 times without a good run between is left off, and `cron_entry` says why. A start by another build begins the count again. Go fails each run and goes on.
 - A job's name in the record of a panic on a task that its handler started. The record then names no job.
 - A start after a stop. A runner starts once.
 - `errors.Is` on why a handler's context ended. `CtxError::Cause` holds the text, also for a timeout.
