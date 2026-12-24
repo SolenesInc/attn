@@ -6,6 +6,7 @@ mod diagnostics;
 mod documents;
 mod launch;
 mod migration_failure;
+mod notifications;
 mod projections;
 mod pty_exit;
 mod pty_size_owner;
@@ -13,6 +14,7 @@ mod recovery;
 mod session_close;
 mod session_lifecycle;
 mod session_monitor;
+mod session_runtime;
 mod socket;
 mod terminals;
 mod websocket;
@@ -31,16 +33,16 @@ use std::time::Duration;
 use attn_foundation::logging::Logger;
 use attn_foundation::{buildinfo, config};
 use attn_rt::bus::{Bus, Logf, Rules, Subscription};
-use attn_rt::docstore::{self, DocStore};
+use attn_rt::docstore::DocStore;
 use attn_rt::files::{self, Fs};
 use attn_rt::receive::Commands;
 use attn_rt::snapshots::Snapshots;
 use attn_rt::{Clock, Lifetime, clock, golang, pausepoint};
+use attn_store::Store;
 use attn_terminals::pty::TerminalTheme;
 use attn_terminals::ptybackend::{WorkerBackend, WorkerBackendConfig};
 use parking_lot::Mutex;
 
-use crate::store::Store;
 use crate::{pausepoints, unconverted};
 use attn_machine::daemonctl::StartupSignal;
 use attn_network::enrollment;
@@ -49,7 +51,8 @@ pub struct Daemon {
     pub data_root: PathBuf,
     pub clock: Clock,
     pub life: Lifetime,
-    pub store: Arc<Store>,
+    pub store: Store,
+    pub home_name: String,
     pub bus: Arc<Bus>,
     pub documents: Arc<DocStore>,
     rules: Rules<Daemon>,
@@ -211,20 +214,22 @@ struct Opened {
     client_token: String,
     daemon_instance_id: String,
     store: Store,
+    home_name: String,
 }
 
 impl Opened {
-    fn open(fs: &Fs, data_root: &Path, log: &Logger) -> Result<Opened, StartError> {
+    fn open(fs: &Fs, data_root: &Path, logf: Logf) -> Result<Opened, StartError> {
         let root = data_root.to_string_lossy();
         let client_token = config::ensure_client_token(fs, &root)
             .map_err(|err| format!("ensure client token: {err}"))?;
         let daemon_instance_id = enrollment::ensure_daemon_id(fs, &root)
             .map_err(|err| format!("ensure daemon id: {err}"))?;
-        let store = migration_failure::open_store(fs, data_root, log)?;
+        let (store, home_name) = migration_failure::open_store(fs, data_root, logf)?;
         Ok(Opened {
             client_token,
             daemon_instance_id,
             store,
+            home_name,
         })
     }
 }
@@ -269,22 +274,17 @@ impl Daemon {
             std::process::id(),
             pid_path.display()
         ));
-        let (root, opening) = (data_root.clone(), log.clone());
+        let logs = log.clone();
+        let logf: Logf = Arc::new(move |message| logs.info(&message));
+        let (root, store_logf) = (data_root.clone(), logf.clone());
         let Opened {
             client_token,
             daemon_instance_id,
             store,
-        } = files::run(move |fs| Opened::open(fs, &root, &opening)).await?;
-        let store = Arc::new(store);
-        let logs = log.clone();
-        let logf: Logf = Arc::new(move |message| logs.info(&message));
-        let bus = bus::open(store.home(), logf.clone()).await;
-        let documents = DocStore::new(docstore::Options {
-            db: store.home(),
-            clock: clock::process(),
-            logf: logf.clone(),
-            check: unconverted::check_document,
-        });
+            home_name,
+        } = files::run(move |fs| Opened::open(fs, &root, store_logf)).await?;
+        let bus = bus::open(&store, logf.clone()).await;
+        let documents = store.documents();
         let hosts = WorkerBackendConfig {
             data_root: data_root.to_string_lossy().into_owned(),
             daemon_instance_id: daemon_instance_id.clone(),
@@ -302,8 +302,9 @@ impl Daemon {
             clock: clock::process(),
             life: life.clone(),
             store,
+            home_name,
             bus,
-            documents: Arc::new(documents),
+            documents,
             rules: bus::rules(),
             listeners: Default::default(),
             backend,
@@ -334,7 +335,7 @@ impl Daemon {
         });
         d.load_terminals().await?;
         d.start_event_bus().await?;
-        let previous = d.previous_run().await?;
+        let previous = d.previous_run().await;
         d.backend
             .set_hooks(Arc::new(pty_exit::TerminalHooks(Arc::downgrade(&d))));
         let http = websocket::bind(&d.ws_port).await?;
@@ -354,19 +355,13 @@ impl Daemon {
 
     async fn load_terminals(self: &Arc<Self>) -> Result<(), String> {
         let shown = Arc::downgrade(self);
-        self.store.on_terminal_bindings(Box::new(move |bindings| {
+        let sync = move |bindings: Vec<_>| {
             if let Some(d) = shown.upgrade() {
                 d.terminals.sync(&bindings);
             }
-        }));
-        self.terminals.sync(
-            &self
-                .store
-                .terminal_bindings()
-                .await
-                .map_err(|err| err.to_string())?,
-        );
-        Ok(())
+        };
+        let listening = self.store.on_terminal_bindings(sync).await;
+        listening.map_err(|err| err.to_string())
     }
 
     pub fn logf(&self, message: &str) {

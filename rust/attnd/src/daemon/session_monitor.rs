@@ -107,7 +107,7 @@ impl Daemon {
         if let Some(monitor) = monitors.of(session) {
             return Some(monitor);
         }
-        let row = self.store.get(session).await.ok().flatten()?;
+        let row = self.store.session(session).await?;
         let launch = Launch {
             known: true,
             agent: row.agent,

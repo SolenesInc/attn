@@ -5,12 +5,11 @@ use attn_rt::bus::{Pin, PinEpisodes};
 use attn_rt::golang;
 
 use super::Daemon;
-use crate::store::{Notification, now};
+use super::notifications::Notification;
 
 const TIMER: &str = "bus_pin_alarm";
 // Go's own number, unmeasured there too.
 const MIN_INTERVAL: Duration = Duration::from_secs(60);
-const NOTIFICATION_CREATED: &str = "notification.created";
 
 /// A job of the daemon's queue in Go. Without the queue it is a loop, whose first check comes one interval after the start.
 pub async fn run(d: &Arc<Daemon>, age: Duration) {
@@ -54,10 +53,7 @@ impl Daemon {
             source_kind: "bus_consumer",
             source_id: pin.consumer.clone(),
         };
-        let added = self
-            .store
-            .add_notification(notification, now(), NOTIFICATION_CREATED);
-        if let Err(err) = added.await {
+        if let Err(err) = self.add_notification(notification).await {
             return self.logf(&format!(
                 "notifications: add bus-pin notification for {}: {err}",
                 pin.consumer

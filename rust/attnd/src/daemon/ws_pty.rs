@@ -112,7 +112,10 @@ impl Daemon {
     pub async fn terminal_focus(self: Arc<Self>, from: From<Self>, m: TerminalFocusMessage) {
         self.claim_pty_size(&from.client, &m.id).await;
         if let Some(session) = self.terminals.showing(&m.id)
-            && let Err(err) = self.store.record_session_focus(&session).await
+            && let Err(err) = self
+                .store
+                .record_session_focus(&session, self.clock.wall())
+                .await
         {
             self.logf(&format!("session focus: {session}: {err}"));
         }
@@ -272,13 +275,10 @@ impl Daemon {
         let Some(session) = self.terminals.showing(terminal) else {
             return false;
         };
-        let Ok(Some(screen)) = self.store.session_exit_screen(&session).await else {
+        let Some(screen) = self.store.session_exit_screen(&session).await else {
             return false;
         };
-        let mut exit = json!({"at": screen.exited_at, "code": screen.exit_code});
-        if !screen.exit_signal.is_empty() {
-            exit["signal"] = json!(screen.exit_signal);
-        }
+        let exit = screen.terminal_exit();
         self.send_to_client(client, &json!({"event": "attach_result", "id": terminal, "success": true, "running": false, "exit": exit, "screen": {"text": screen.text, "cols": screen.cols, "rows": screen.rows}}))
     }
 
@@ -372,7 +372,7 @@ impl Daemon {
         let Some(session) = self.terminals.showing(terminal) else {
             return true;
         };
-        !matches!(self.store.session_exit_screen(&session).await, Ok(Some(_)))
+        self.store.session_exit_screen(&session).await.is_none()
     }
 
     fn send_pty_desync(&self, client: &Arc<WsClient>, terminal: &str, reason: &str) {

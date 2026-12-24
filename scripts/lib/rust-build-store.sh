@@ -92,7 +92,8 @@ load_recipe() {
       workspace=rust binary=attnd profile=release
       cargo_args=(--release -p attnd)
       roots=(rust/Cargo.toml rust/Cargo.lock rust/clippy.toml cli/protocol internal/store internal/colors/schemes
-        internal/attnskill/retired_attn_skill_blobs.txt internal/chatlog/migrations internal/prompts)
+        internal/attnskill/retired_attn_skill_blobs.txt internal/chatlog/migrations internal/prompts docs/guide internal/catalog/content
+        internal/modules/{attn.d.luau,builtin,guide.md,luau.md,programs.md,surface.md} internal/surface/{guide.md,reference.md})
       while IFS= read -r crate; do roots+=("$crate"); done < <(cd "$repo" && compgen -G 'rust/attn*' | grep -vxF rust/attnd-linked)
       ;;
     *) die "unknown recipe '$recipe'"$'\n'"$usage" ;;

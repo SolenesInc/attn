@@ -22,6 +22,7 @@ attn-protocol = { path = "../../cli/protocol", features = ["missing_as_zero"] }
 attn-rt = { path = "../attn-rt" }
 attn-schema = { path = "../attn-schema" }
 attn-session-monitor = { path = "../attn-session-monitor" }
+attn-store = { path = "../attn-store" }
 attn-terminals = { path = "../attn-terminals" }
 base64 = "0.23.1"
 bytes = "1.12.2"

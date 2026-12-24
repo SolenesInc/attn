@@ -610,6 +610,7 @@ dependencies = [
  "attn-rt",
  "attn-schema",
  "attn-session-monitor",
+ "attn-store",
  "attn-terminals",
  "base64 0.23.1",
  "bytes",

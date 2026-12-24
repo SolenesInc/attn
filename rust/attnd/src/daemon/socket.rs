@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use attn_foundation::config;
-use attn_protocol::{QueryMessage, RunCommandMessage};
+use attn_protocol::{QueryMessage, RunCommandMessage, Session};
 use attn_rt::golang::quote;
 use attn_rt::receive::SocketCaller;
 use attn_rt::{pausepoint, socket};
@@ -11,7 +11,6 @@ use super::Daemon;
 use super::callers::CommandRefusal;
 use super::websocket::DEFAULT_WS_WRITE_TIMEOUT;
 use crate::pausepoints;
-use crate::store::{Session, StoreError};
 
 pub async fn listen(d: &Arc<Daemon>) -> Result<(), String> {
     let limits = socket::Limits {
@@ -52,7 +51,8 @@ impl Daemon {
                 quote(name)
             )));
         }
-        let (sessions, profiles) = (self.store.list().await?, self.store.list_profiles().await?);
+        let profiles = self.store.list_profiles(false).await?;
+        let sessions = self.store.sessions("").await;
         let name = |id: &str| {
             profiles
                 .iter()
@@ -69,25 +69,17 @@ impl Daemon {
     }
 
     pub async fn query(self: Arc<Self>, from: SocketCaller, m: QueryMessage) -> Value {
-        let read = async {
-            Ok::<_, StoreError>((self.store.list().await?, self.store.list_profiles().await?))
+        let filter = m.filter.unwrap_or_default();
+        let mut profiles = match self.live_protocol_profiles().await {
+            Ok(profiles) => profiles,
+            Err(err) => return json!({"ok": false, "error": format!("query: {err}")}),
         };
-        match read.await {
-            Ok((sessions, mut profiles)) => {
-                let filter = m.filter.unwrap_or_default();
-                let visible = |profile: &str| from.profile.is_empty() || profile == from.profile;
-                let sessions: Vec<Value> = sessions
-                    .iter()
-                    .filter(|session| {
-                        visible(&session.profile_id)
-                            && (filter.is_empty() || session.state == filter)
-                    })
-                    .map(|session| self.session_for_broadcast(session))
-                    .collect();
-                profiles.retain(|profile| visible(&profile.id));
-                json!({"ok": true, "sessions": sessions, "profiles": profiles})
-            }
-            Err(err) => json!({"ok": false, "error": format!("query: {err}")}),
-        }
+        let sessions = match from.profile.as_str() {
+            "" => self.store.sessions(&filter).await,
+            profile => self.store.sessions_of_profile(profile, &filter).await,
+        };
+        profiles.retain(|profile| from.profile.is_empty() || profile.id == from.profile);
+        let sessions = self.sessions_for_broadcast(sessions).await;
+        json!({"ok": true, "sessions": sessions, "profiles": profiles})
     }
 }

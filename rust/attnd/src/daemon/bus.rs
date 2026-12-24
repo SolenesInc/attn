@@ -1,7 +1,8 @@
 use std::sync::Arc;
 
 use attn_rt::bus::{self, Bus, Event, EventLog, Filter, Options, Rules};
-use attn_rt::{Database, clock};
+use attn_rt::clock;
+use attn_store::{Store, trim_garden_receipts};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
@@ -16,8 +17,8 @@ const COMPACTABLE: &[&str] = &[
     "session.assistant_window.changed",
 ];
 
-pub async fn open(db: Arc<Database>, logf: bus::Logf) -> Arc<Bus> {
-    let log = EventLog::new(db, Box::new(unconverted::events_trimmed));
+pub async fn open(store: &Store, logf: bus::Logf) -> Arc<Bus> {
+    let log = EventLog::new(store.database(), Box::new(trim_garden_receipts));
     let options = Options {
         retention: bus::retention_from_env(|line| logf(line)),
         pin_alarm_age: bus::pin_alarm_age_from_env(|line| logf(line)),

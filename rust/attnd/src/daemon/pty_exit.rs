@@ -1,8 +1,10 @@
 use std::sync::{Arc, Weak};
 use std::time::Duration;
 
+use attn_foundation::who::Party;
 use attn_rt::bus::Event;
-use attn_rt::{BoxFuture, CancelCtx, golang, pausepoint};
+use attn_rt::{BoxFuture, CancelCtx, pausepoint};
+use attn_store::{SessionClose, SessionExitScreen, SessionExitWrite};
 use attn_terminals::pty::Observation;
 use attn_terminals::ptybackend::{Error, ExitInfo, Hooks, SharedArtifactRejection};
 use serde_json::json;
@@ -10,7 +12,6 @@ use serde_json::json;
 use super::Daemon;
 use super::projections::*;
 use crate::pausepoints;
-use crate::store::{ExitScreen, SessionClose};
 
 // Go's own numbers: removePTYSession tries 4 more times from 250 ms, each call within 2 s.
 const REMOVAL_TIMEOUT: Duration = Duration::from_secs(2);
@@ -88,10 +89,10 @@ impl Daemon {
     /// Whether the store has the state. `explained` says that its reason changed, which the store does not keep.
     pub async fn publish_state(&self, session_id: &str, state: &str, explained: bool) -> bool {
         let _monitor = self.monitors.lock(session_id.to_string()).await;
-        let Ok(Some(session)) = self.store.get(session_id).await else {
+        let Some(session) = self.store.session(session_id).await else {
             return false;
         };
-        if !session.live {
+        if !self.store.session_runtime_records(session_id).await.live {
             return false;
         }
         if session.state == state {
@@ -101,14 +102,7 @@ impl Daemon {
             return true;
         }
         match self
-            .store
-            .save_session_runtime(
-                session_id,
-                state,
-                true,
-                None,
-                vec![Event::new(SESSION_STATE_CHANGED, session_id)],
-            )
+            .save_session_runtime(session_id, state, true, None)
             .await
         {
             Ok(_) => {
@@ -162,7 +156,7 @@ impl Daemon {
             self.terminals.take_stop(&info.id);
             self.terminals.forget_title(&info.id);
             self.remove_retrying(&info.id, &info.lifecycle_id).await;
-            if let Ok(Some(_)) = self.store.get(&session_id).await {
+            if self.store.session(&session_id).await.is_some() {
                 return;
             }
             return self.announce_run_exit(&session_id, info).await;
@@ -175,34 +169,24 @@ impl Daemon {
             ));
         }
         let stopped = self.terminals.take_stop(&info.id);
-        if info.runtime_lost()
-            && !stopped
-            && matches!(self.store.get(&session_id).await, Ok(Some(_)))
-        {
+        if info.runtime_lost() && !stopped && self.store.session(&session_id).await.is_some() {
             drop(ends);
             return self.bring_back_lost_runtime(&session_id, info).await;
         }
-        let screen = self.exit_of(&session_id, info).await;
+        let exit = self.exit_of(&session_id, info).await;
         if let Some(monitor) = self.session_monitors.of(&session_id) {
             monitor.record_process_exit().await;
         }
         {
             let _monitor = self.monitors.lock(session_id.clone()).await;
-            if let Ok(Some(session)) = self.store.get(&session_id).await {
+            if let Some(session) = self.store.session(&session_id).await {
                 let state = if session.state == "launching" {
                     "launching"
                 } else {
                     "idle"
                 };
                 match self
-                    .store
-                    .save_session_runtime(
-                        &session_id,
-                        state,
-                        false,
-                        Some(screen),
-                        vec![Event::new(SESSION_LIVE_CHANGED, &session_id)],
-                    )
+                    .save_session_runtime(&session_id, state, false, Some(exit))
                     .await
                 {
                     Ok(_) => self.announce_committed().await,
@@ -231,9 +215,10 @@ impl Daemon {
             info.id
         ));
         self.remove_retrying(&info.id, &info.lifecycle_id).await;
-        let lost = Event::new(SESSION_STATE_CHANGED, session_id);
-        self.recover_runtime(session_id, "recoverable", false, lost)
-            .await;
+        {
+            let _monitor = self.monitors.lock(session_id.to_string()).await;
+            self.recover_runtime(session_id, "recoverable", false).await;
+        }
         let size = self.pty_sizes.owned(&info.id);
         let (cols, rows) = size.map_or((80, 24), |size| (size.cols, size.rows));
         if let Err(err) = self.revive(&info.id, cols, rows).await {
@@ -255,13 +240,13 @@ impl Daemon {
         pausepoint::at(pausepoints::SESSION_EXIT_OBSERVED).await;
     }
 
-    async fn exit_of(&self, session_id: &str, info: &ExitInfo) -> ExitScreen {
+    async fn exit_of(&self, session_id: &str, info: &ExitInfo) -> SessionExitWrite {
         let (ctx, _done) = CancelCtx::background().with_timeout(EXIT_SCREEN_SNAPSHOT_TIMEOUT);
-        let mut screen = ExitScreen {
+        let mut screen = SessionExitScreen {
+            session_id: session_id.into(),
             exit_code: i64::from(info.exit_code),
             exit_signal: info.signal.clone(),
-            exited_at: golang::rfc3339_nano(self.clock.wall()),
-            ..Default::default()
+            ..SessionExitScreen::default()
         };
         match self.backend.screen_snapshot(&ctx, &info.id).await {
             Ok(snapshot) => {
@@ -279,14 +264,17 @@ impl Daemon {
                 "exit screen unavailable: session={session_id} err={err}"
             )),
         }
-        screen
+        SessionExitWrite {
+            screen,
+            at: self.clock.wall(),
+        }
     }
 
     async fn close_normally_exited_session(self: &Arc<Self>, session_id: &str) {
         let closed = SessionClose {
-            by: format!("session:{session_id}"),
+            by: Some(Party::session(session_id).actor()),
             reason: "exited normally".into(),
-            fallback_label: String::new(),
+            ..SessionClose::default()
         };
         match self.begin_session_close(session_id, closed, None).await {
             Ok(teardown) => self.terminate_session_async(teardown).await,

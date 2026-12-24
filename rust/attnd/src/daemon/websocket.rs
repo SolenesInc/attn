@@ -380,7 +380,7 @@ impl Daemon {
     }
 
     async fn health(&self) -> Response<Full<Bytes>> {
-        let sessions = self.store.list().await.map_or(0, |sessions| sessions.len());
+        let sessions = self.store.sessions("").await.len();
         let paths = files::run(|fs| {
             [config::data_dir(), config::socket_path()]
                 .map(|path| config::canonical_runtime_path(fs, &path).unwrap_or(path))
@@ -392,7 +392,7 @@ impl Daemon {
             "protocol": attn_protocol::PROTOCOL_VERSION,
             "source_fingerprint": buildinfo::get().source_fingerprint,
             "daemon_instance_id": self.daemon_instance_id,
-            "machine_id": self.store.machine_id,
+            "machine_id": self.store.machine_id(),
             "relays": false,
             "sessions": sessions,
             "ws_clients": self.hub.client_count(),

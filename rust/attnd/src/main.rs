@@ -1,7 +1,6 @@
 mod daemon;
 mod isolation;
 mod pausepoints;
-mod store;
 mod unconverted;
 
 use std::process::ExitCode;

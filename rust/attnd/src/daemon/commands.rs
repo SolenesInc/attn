@@ -309,11 +309,7 @@ impl Daemon {
         if id.is_empty() {
             return String::new();
         }
-        self.store
-            .session_profile_id(id)
-            .await
-            .unwrap_or_default()
-            .unwrap_or_default()
+        self.store.session_profile_id(id).await.unwrap_or_default()
     }
 
     async fn require_session_in_profile(&self, selected: &str, id: &str) -> Result<(), Denied> {
@@ -348,7 +344,7 @@ impl Daemon {
         if requested.is_empty() || requested == selected {
             return Ok(());
         }
-        let profiles = self.store.list_profiles().await.unwrap_or_default();
+        let profiles = self.store.list_profiles(false).await.unwrap_or_default();
         if profiles.iter().any(|profile| {
             profile.id == selected && profile.name.to_lowercase() == requested.to_lowercase()
         }) {
@@ -372,14 +368,16 @@ impl Daemon {
         if desktop.is_empty() {
             return Ok(());
         }
-        match self.store.desktop_profile_id(desktop).await {
-            Ok(Some(owner)) if !owner.is_empty() && owner != selected => Err(Denied {
-                reason: format!(
-                    "desktop {desktop} belongs to profile {}, not profile {}",
-                    quote(&owner),
-                    quote(selected)
-                ),
-            }),
+        match self.store.get_desktop(desktop).await {
+            Ok(found) if !found.profile_id.is_empty() && found.profile_id != selected => {
+                Err(Denied {
+                    reason: format!(
+                        "desktop {desktop} belongs to profile {}, not profile {}",
+                        quote(&found.profile_id),
+                        quote(selected)
+                    ),
+                })
+            }
             _ => Ok(()),
         }
     }
