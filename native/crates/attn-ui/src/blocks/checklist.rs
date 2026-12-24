@@ -163,7 +163,7 @@ fn line(step: Step, t: &Tokens) -> El {
 }
 
 /// `error` in Mono on a well washed in the error's tone, scrolling past [`ERROR_LINES`].
-fn well(key: String, error: String, t: &Tokens) -> El {
+pub(super) fn well(key: String, error: String, t: &Tokens) -> El {
     let said = words(error.clone(), Type::Mono, t.text_primary)
         .wrap_anywhere()
         .selectable(true);

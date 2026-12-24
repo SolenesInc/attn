@@ -1,7 +1,7 @@
 use rune::{El, ScrollSpec, col, el, row};
 use rune_kit::ScrollBar;
 
-use super::checklist::Checklist;
+use super::checklist::{Checklist, well};
 use super::prose::Prose;
 use super::surface::Surface;
 use crate::Tokens;
@@ -13,13 +13,14 @@ const MEASURE: f32 = 560.0;
 /// How far down a tall tile the card stands at most, so it reads as the tile's own.
 const DROP: f32 = 160.0;
 
-/// A start that has not shown its terminal yet, on one card high in its tile: what it starts and
-/// where, its steps, and once a step failed, the buttons that deal with it under them.
+/// A start that has not shown its terminal yet, or a run that failed, on one card: what it is and
+/// where, its steps or its error, and once it failed, the buttons that deal with it under them.
 pub struct LaunchCard {
     key: String,
     title: Said,
     place: Option<String>,
     steps: Option<Checklist>,
+    error: Option<(String, String)>,
     actions: Vec<El>,
     close: Option<El>,
     note: Option<Prose>,
@@ -33,6 +34,7 @@ impl LaunchCard {
             title: title.into(),
             place: None,
             steps: None,
+            error: None,
             actions: Vec::new(),
             close: None,
             note: None,
@@ -50,7 +52,13 @@ impl LaunchCard {
         self
     }
 
-    /// A button that deals with a failed step, after those before it: the first is the main one.
+    /// Why it failed when no step of it did, in a well keyed `key`, read exactly as given.
+    pub fn error(mut self, key: impl Into<String>, error: impl Into<String>) -> Self {
+        self.error = Some((key.into(), error.into()));
+        self
+    }
+
+    /// A button that deals with the failure, after those before it: the first is the main one.
     pub fn action(mut self, button: impl Into<El>) -> Self {
         self.actions.push(button.into());
         self
@@ -68,7 +76,8 @@ impl LaunchCard {
         self
     }
 
-    pub fn build(self, t: &Tokens) -> El {
+    /// The card alone, as wide as its place up to its measure.
+    pub fn card(self, t: &Tokens) -> El {
         let head = door::gap(col().w_full(), Space::S2)
             .child(
                 words(self.title, Type::Heading, t.text_primary)
@@ -82,6 +91,13 @@ impl LaunchCard {
         let steps = self
             .steps
             .map(|steps| door::ruled_above(steps.build(t).el, Space::S16, t.border_subtle));
+        let error = self.error.map(|(key, error)| {
+            door::ruled_above(
+                col().w_full().child(well(key, error, t)),
+                Space::S16,
+                t.border_subtle,
+            )
+        });
         let foot = (!self.actions.is_empty() || self.close.is_some()).then(|| {
             let buttons = door::gaps(
                 row().w_full().flex_wrap().items_center(),
@@ -99,12 +115,19 @@ impl LaunchCard {
         let body = door::gap(col().w_full(), Space::S16)
             .child(head)
             .children(steps)
+            .children(error)
             .children(foot);
-        let card = Surface::card(
+        Surface::card(
             door::inset(col().w_full(), Space::S24, Space::S24).child(body),
             t,
         )
-        .key(format!("{}.card", self.key));
+        .key(format!("{}.card", self.key))
+        .max_w(MEASURE)
+    }
+
+    /// The card high in a tile of its own, which scrolls when the card is taller.
+    pub fn build(self, t: &Tokens) -> El {
+        let card = self.card(t);
         let placed = col()
             .w_full()
             .shrink()

@@ -871,19 +871,35 @@ fn a_question_between_routine_cards_answers_with_one_press_and_leaves_them_their
 }
 
 #[test]
-fn a_failed_message_goes_out_on_continue_also_after_a_card_came_below_it() {
+fn a_message_whose_agent_did_not_start_shows_why_on_a_card_and_goes_out_again_also_after_a_card_came_below_it()
+ {
     let home = Home::default();
     home.save(morning());
     let said = json!({"_tag": "user", "id": "u1", "entry": 1, "author": {"id": "ana", "name": "Ana"},
         "text": "Which receipts came in?"});
     let failed = json!({"_tag": "end", "id": "end/u1", "entry": 2, "outcome": "failed", "at": 1794475860000_i64,
-        "message": "attn could not start the agent"});
+        "notStarted": true, "harness": "codex", "message": "open /home/ana/agent-key: permission denied"});
     let made = change(3, "made", 1, "Made the routine Morning check-in");
     let mut world = start(&home, json!([said, failed, made]));
     world.settle_until("the card draws", |world| !offers(world, 3).is_empty());
 
-    click(&mut world, "tile.p-bot.chat.continue");
+    let failed = "tile.p-bot.chat.failed.end/u1";
+    let named = |part: &str| {
+        let key = Target::key(format!("{failed}.{part}"));
+        world.screen().get(key).name.unwrap_or_default()
+    };
+    assert_eq!(named("card"), "Ledger did not start");
+    assert_eq!(named("step"), "Start the Codex conversation, failed");
+    assert_eq!(
+        named("error"),
+        "open /home/ana/agent-key: permission denied"
+    );
+
+    click(&mut world, "tile.p-bot.chat.retry");
     assert_eq!(world.daemon.sent_of("chat_continue").len(), 1);
+    world.gesture(|app| app.press("mod+enter"));
+    world.settle();
+    assert_eq!(world.daemon.sent_of("chat_continue").len(), 2);
 }
 
 #[test]

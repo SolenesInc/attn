@@ -3563,6 +3563,9 @@ type ChatEndRow struct {
 	// Entry corresponds to the JSON schema field "entry".
 	Entry int `json:"entry"`
 
+	// Harness corresponds to the JSON schema field "harness".
+	Harness *string `json:"harness,omitempty,omitzero"`
+
 	// ID corresponds to the JSON schema field "id".
 	ID string `json:"id"`
 
@@ -3571,6 +3574,9 @@ type ChatEndRow struct {
 
 	// Ms corresponds to the JSON schema field "ms".
 	Ms *int `json:"ms,omitempty,omitzero"`
+
+	// NotStarted corresponds to the JSON schema field "notStarted".
+	NotStarted *bool `json:"notStarted,omitempty,omitzero"`
 
 	// Outcome corresponds to the JSON schema field "outcome".
 	Outcome ChatRunOutcome `json:"outcome"`

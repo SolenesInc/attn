@@ -268,11 +268,13 @@ const ReasonRateLimited = "rate_limited"
 // Completed: the agent ended the run by itself, with or without something to show.
 func (o Outcome) Completed() bool { return o == Answered || o == NoReply }
 
+// End is how a run ended. When its agent did not start, NotStarted holds and Message is the error alone.
 type End struct {
 	Outcome        Outcome    `json:"outcome"`
 	StopReason     string     `json:"stop_reason,omitempty"`
 	Message        string     `json:"message,omitempty"`
 	Reason         string     `json:"reason,omitempty"`
+	NotStarted     bool       `json:"not_started,omitempty"`
 	RateLimit      *RateLimit `json:"rate_limit,omitempty"`
 	Calls          []string   `json:"calls,omitempty"`
 	Usage          *Usage     `json:"usage,omitempty"`
@@ -282,6 +284,14 @@ type End struct {
 	Model          string     `json:"model,omitempty"`
 	Harness        string     `json:"harness,omitempty"`
 	At             int64      `json:"at"`
+}
+
+// Why is Message as a sentence that stands without the run it ended.
+func (e End) Why() string {
+	if e.NotStarted {
+		return "attn could not start the agent: " + e.Message
+	}
+	return e.Message
 }
 
 type RateLimit struct {

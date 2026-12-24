@@ -13558,6 +13558,10 @@ model ChatEndRow {
   // Why, when a screen acts on it: signed_out offers to sign in again;
   // rate_limited names the limit in rateLimit.
   reason?: string;
+  // The agent did not start, and message is its error alone.
+  notStarted?: boolean;
+  // The id of the harness that ran it, which the chat may have left since.
+  harness?: string;
   rateLimit?: ChatRateLimit;
   // As a turn row's.
   at?: safeint;

@@ -297,8 +297,8 @@ func callInput(c chatlog.Call) string {
 }
 
 func endText(e chatlog.End) string {
-	if e.Message != "" {
-		return e.Message
+	if why := e.Why(); why != "" {
+		return why
 	}
 	return "the run ended " + string(e.Outcome)
 }

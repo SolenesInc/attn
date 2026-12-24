@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "5d70d93f9864";
+pub const PROTOCOL_VERSION: &str = "b08840258ad7";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -3842,11 +3842,15 @@ pub struct ChatEndRow {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub at: Option<i64>,
     pub entry: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub harness: Option<String>,
     pub id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ms: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notStarted: Option<bool>,
     pub outcome: ChatRunOutcome,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rateLimit: Option<ChatRateLimit>,
@@ -3860,9 +3864,11 @@ impl Default for ChatEndRow {
             _tag: "end".to_string(),
             at: Default::default(),
             entry: Default::default(),
+            harness: Default::default(),
             id: Default::default(),
             message: Default::default(),
             ms: Default::default(),
+            notStarted: Default::default(),
             outcome: Default::default(),
             rateLimit: Default::default(),
             reason: Default::default(),

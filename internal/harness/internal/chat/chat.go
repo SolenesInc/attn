@@ -803,7 +803,8 @@ func (c *Chat) startFailed(ctx context.Context, reason error) {
 		return
 	}
 	var b chatlog.Batch
-	message := "attn could not start the agent: " + reason.Error()
+	unsent := NotStarted(c.h.def.ID(), reason.Error())
+	message := unsent.Why()
 	if comp != nil {
 		b.Entries = append(b.Entries, comp.failed(message))
 	}
@@ -812,13 +813,13 @@ func (c *Chat) startFailed(ctx context.Context, reason error) {
 		if err != nil {
 			return
 		}
-		cut := chatlog.End{Outcome: chatlog.CutShort, Message: message, At: c.Now()}
+		cut := chatlog.End{Outcome: chatlog.CutShort, NotStarted: true, Message: unsent.Message, Harness: unsent.Harness, At: c.Now()}
 		if !open {
-			cut.Outcome, cut.Message = chatlog.Answered, ""
+			cut.Outcome, cut.NotStarted, cut.Message = chatlog.Answered, false, ""
 		}
 		b.Entries = append(b.Entries, chatlog.Add{ID: "end/after/" + head.Journal.Host, Data: cut})
 	}
-	inputs, entries := Unsent(stored, message, c.Now())
+	inputs, entries := Unsent(stored, unsent, c.Now())
 	b.Inputs, b.Entries = inputs, append(b.Entries, entries...)
 	head, err := c.log.Commit(ctx, b)
 	if err != nil {
@@ -855,18 +856,25 @@ func (c *Chat) startFailed(ctx context.Context, reason error) {
 	}
 }
 
-func Unsent(stored []chatlog.Input, message string, at int64) ([]chatlog.InputChange, []chatlog.Change) {
+// NotStarted ends the run of words that no agent read, because id's agent did not start.
+func NotStarted(id harness.ID, why string) chatlog.End {
+	return chatlog.End{Outcome: chatlog.Failed, StopReason: StopUnsent, NotStarted: true, Message: why, Harness: string(id)}
+}
+
+// Unsent gives back each stored input, whose run ends as end says.
+func Unsent(stored []chatlog.Input, end chatlog.End, at int64) ([]chatlog.InputChange, []chatlog.Change) {
+	end.At = at
 	var inputs []chatlog.InputChange
 	var entries []chatlog.Change
 	for _, in := range stored {
 		inputs = append(inputs, chatlog.Move{ID: in.ID, To: chatlog.InputUnsent})
 		if in.Compact != "" {
-			entries = append(entries, chatlog.Add{ID: "n/unsent/c/" + in.ID, Data: chatlog.Notice{Event: chatlog.NoticeCompactionFailed, Compaction: &chatlog.Compaction{Trigger: in.Compact, Message: message}, At: at}})
+			entries = append(entries, chatlog.Add{ID: "n/unsent/c/" + in.ID, Data: chatlog.Notice{Event: chatlog.NoticeCompactionFailed, Compaction: &chatlog.Compaction{Trigger: in.Compact, Message: end.Why()}, At: at}})
 			continue
 		}
 		entries = append(entries,
 			handed(in, at),
-			chatlog.Add{ID: "end/" + in.ID, Data: chatlog.End{Outcome: chatlog.Failed, StopReason: StopUnsent, Message: message, At: at}})
+			chatlog.Add{ID: "end/" + in.ID, Data: end})
 	}
 	return inputs, entries
 }

@@ -124,15 +124,17 @@ export interface ChatCardRow {
 export type ChatCardRowTag = "card";
 
 export interface ChatEndRow {
-    readonly _tag:       ChatEndRowTag;
-    readonly at?:        number;
-    readonly entry:      number;
-    readonly id:         string;
-    readonly message?:   string;
-    readonly ms?:        number;
-    readonly outcome:    Outcome;
-    readonly rateLimit?: RateLimit;
-    readonly reason?:    string;
+    readonly _tag:        ChatEndRowTag;
+    readonly at?:         number;
+    readonly entry:       number;
+    readonly harness?:    string;
+    readonly id:          string;
+    readonly message?:    string;
+    readonly ms?:         number;
+    readonly notStarted?: boolean;
+    readonly outcome:     Outcome;
+    readonly rateLimit?:  RateLimit;
+    readonly reason?:     string;
     [property: string]: unknown;
 }
 

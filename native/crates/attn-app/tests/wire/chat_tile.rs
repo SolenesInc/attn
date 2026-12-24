@@ -818,6 +818,87 @@ fn a_subagent_s_row_says_what_its_calls_did_and_unfolds_them_beside_the_notices_
 }
 
 #[test]
+fn a_run_that_failed_ends_on_a_card_whose_retry_continues_the_newest_and_a_stopped_run_keeps_its_line()
+ {
+    let end = |id: &str, entry: i64, outcome: &str, message: &str| json!({"_tag": "end", "id": id, "entry": entry, "outcome": outcome, "message": message});
+    let said =
+        |id: &str, entry: i64| json!({"_tag": "user", "id": id, "entry": entry, "text": "Go on"});
+    let mut world = start(Daemon::scripted());
+    let rows = json!([
+        said("u1", 1),
+        end("e2", 2, "interrupted", "you stopped it"),
+        said("u3", 3),
+        end("e4", 4, "failed", "the first error"),
+        said("u5", 5),
+        end("e6", 6, "cut_short", "the agent stopped before it answered"),
+    ]);
+    emit(&mut world, 1, true, timeline(rows, idle()));
+
+    let card = |world: &World, id: &str| {
+        world
+            .screen()
+            .find(Target::key(format!("tile.c.chat.failed.{id}.card")))
+    };
+    let error = |world: &World, id: &str| {
+        let well = Target::key(format!("tile.c.chat.failed.{id}.error"));
+        world.screen().get(well).name
+    };
+    assert!(says(&world, "Stopped before it answered: you stopped it"));
+    assert!(card(&world, "e2").is_none(), "{}", world.screen());
+    for (id, why) in [
+        ("e4", "the first error"),
+        ("e6", "the agent stopped before it answered"),
+    ] {
+        let drawn = card(&world, id).expect("a failed run draws its card");
+        assert_eq!(drawn.name.as_deref(), Some("The run failed"));
+        assert_eq!(error(&world, id).as_deref(), Some(why));
+        let step = Target::key(format!("tile.c.chat.failed.{id}.step"));
+        assert!(world.screen().find(step).is_none(), "{}", world.screen());
+    }
+    let retries = |world: &World, id: &str| {
+        let within = Target::key(format!("tile.c.chat.failed.{id}.card"));
+        (world.screen().descendants(within).iter())
+            .any(|node| node.key.as_deref() == Some("tile.c.chat.retry"))
+    };
+    assert!(!retries(&world, "e4") && retries(&world, "e6"));
+
+    world.gesture(|app| app.click(Target::key("tile.c.chat.retry")));
+    world.settle();
+    assert_eq!(world.daemon.sent_of("chat_continue").len(), 1);
+    press_chord(&mut world, "mod+enter");
+    assert_eq!(world.daemon.sent_of("chat_continue").len(), 2);
+
+    let ops = json!([
+        ["s", ["state", "status"], "working"],
+        ["s", ["state", "since"], 0]
+    ]);
+    let working = json!([{"_tag": "change", "ops": ops}]);
+    emit(&mut world, 2, false, working);
+    assert!(
+        !retries(&world, "e6"),
+        "a chat at work has nothing to retry"
+    );
+    assert!(card(&world, "e6").is_some());
+}
+
+#[test]
+fn a_start_that_a_signed_out_agent_refused_shows_the_card_of_an_agent_that_did_not_start() {
+    let refused = json!({"_tag": "end", "id": "e2", "entry": 2, "outcome": "failed", "reason": "signed_out",
+        "notStarted": true, "harness": "codex", "message": "Authentication required"});
+    let mut world = start(Daemon::scripted());
+    let rows = json!([{"_tag": "user", "id": "u1", "entry": 1, "text": "Go on"}, refused]);
+    emit(&mut world, 1, true, timeline(rows, idle()));
+
+    let named = |part: &str| {
+        let key = Target::key(format!("tile.c.chat.failed.e2.{part}"));
+        world.screen().get(key).name.unwrap_or_default()
+    };
+    assert_eq!(named("card"), "Codex did not start");
+    assert_eq!(named("step"), "Start the Codex conversation, failed");
+    assert_eq!(named("error"), "Authentication required");
+}
+
+#[test]
 fn an_open_subagent_s_row_reads_its_calls_again_as_the_subagent_makes_and_ends_them() {
     fn read(id: &str, entry: i64, kind: &str, status: &str, subject: &str) -> Value {
         json!({"_tag": "call", "id": id, "entry": entry, "kind": kind, "name": "Tool",

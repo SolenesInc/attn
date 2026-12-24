@@ -532,7 +532,7 @@ func (e endedRun) line() string {
 	case chatlog.Answered:
 		return bot.FirstLine(e.answer)
 	case chatlog.Failed, chatlog.CutShort:
-		message := bot.FirstLine(e.end.Message)
+		message := bot.FirstLine(e.end.Why())
 		if reset := e.limitReset(); reset != "" {
 			return strings.TrimPrefix(message+" · "+reset, " · ")
 		}

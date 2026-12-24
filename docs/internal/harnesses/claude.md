@@ -474,8 +474,8 @@ recording or contract page it names.
   `[2.1.353]`.
 - **Floor:** attn drives Claude Code 2.1.349 (`claudesdk.Floor`) or newer.
   A chat reads `claude_code_version` from the `initialize` answer, and on an
-  older CLI it fails the waiting prompts as unsent ("attn could not start the
-  agent") and stops the CLI. Health names the version each machine runs beside
+  older CLI it ends the waiting prompts as unsent, by an agent that did not
+  start, and stops the CLI. Health names the version each machine runs beside
   the floor and the pin, and an older one as too old. The
   [nightly matrix](../sdk-parity.md#the-nightly-matrix) runs the floor each
   night beside the pin and the newest CLI.
