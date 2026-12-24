@@ -345,6 +345,10 @@ impl AppStore {
             .insert(request_id.to_owned(), window_key.to_owned());
     }
 
+    pub(crate) fn release_request(&self, request_id: &str) {
+        self.hub.lock().unwrap().request_owners.remove(request_id);
+    }
+
     pub(crate) fn route_reply(&self, reply: Reply) {
         let owned = if !reply.request_id.is_empty() {
             let mut hub = self.hub.lock().unwrap();

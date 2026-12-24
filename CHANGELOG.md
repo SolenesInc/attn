@@ -15,6 +15,9 @@ Format: `[YYYY-MM-DD]` entries with categories: Added, Changed, Fixed, Removed.
   a folder around it. They now refuse and say why, and a folder around it no
   longer shows it. On a Mac, typing the folder's name in another letter case does
   not get past this either.
+- **A chat in its own window hears every answer.** An answer that came back at
+  once could go to the main window instead, so what the chat's window had asked
+  for, such as saving an unsent prompt, never finished there.
 
 ## [2026-12-23]
 

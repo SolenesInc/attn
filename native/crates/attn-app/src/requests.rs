@@ -183,13 +183,16 @@ impl State {
     ) {
         let id = self.next_request_id();
         let command = build(id.clone());
+        self.claim_request(&id);
         match self.daemon.send(&command) {
             Ok(()) => {
-                self.claim_request(&id);
                 self.requests
                     .wait(id, &command, attn_client::Reach::Home, Box::new(then));
             }
-            Err(_) => then(self, Answer::NotSent, tx),
+            Err(_) => {
+                self.shared.release_request(&id);
+                then(self, Answer::NotSent, tx);
+            }
         }
     }
 
@@ -221,6 +224,7 @@ impl State {
         then: impl FnOnce(&mut State, Answer, &mut Tx) + 'static,
         tx: &mut Tx,
     ) -> bool {
+        self.claim_request(&id);
         let sent = match on {
             attn_client::Reach::Machine => self.terminals.links.to(on).send(command),
             attn_client::Reach::Home
@@ -232,11 +236,11 @@ impl State {
         };
         match sent {
             Ok(()) => {
-                self.claim_request(&id);
                 self.requests.wait(id, command, on, Box::new(then));
                 true
             }
             Err(_) => {
+                self.shared.release_request(&id);
                 then(self, Answer::NotSent, tx);
                 false
             }
