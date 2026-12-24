@@ -27,7 +27,7 @@ impl World {
         let mut image = Vec::new();
         std::io::Read::read_to_end(&mut flate2::read::GzDecoder::new(SCHEMA_IMAGE), &mut image)
             .unwrap();
-        files::here(|fs| fs.write(world.path(), image)).unwrap();
+        files::here(|fs| fs.write(world.path(), image, 0o600)).unwrap();
         world
     }
 

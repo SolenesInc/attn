@@ -162,7 +162,7 @@ fn copy_migrated_schema_with_identity(
     std::io::Read::read_to_end(&mut flate2::read::GzDecoder::new(SCHEMA_IMAGE), &mut image)
         .map_err(failed)?;
     let staged = PathBuf::from(format!("{}.new", path.display()));
-    fs.write(&staged, image).map_err(failed)?;
+    fs.write(&staged, image, 0o600).map_err(failed)?;
     let mut conn = db::connect(fs, &staged, unconverted::home_setting)?;
     let tx = conn.transaction()?;
     let (profile, at) = (uuid::Uuid::new_v4().to_string(), golang::sortable(now()));

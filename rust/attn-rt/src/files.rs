@@ -38,15 +38,20 @@ impl Fs {
         std::fs::read_to_string(path)
     }
 
-    /// Creates the file private to the user, as Go writes the files of the data folder.
-    pub fn write(&self, path: impl AsRef<Path>, content: impl AsRef<[u8]>) -> Result<()> {
+    /// Go's os.WriteFile: the mode applies when the file is created.
+    pub fn write(
+        &self,
+        path: impl AsRef<Path>,
+        content: impl AsRef<[u8]>,
+        mode: u32,
+    ) -> Result<()> {
         use std::io::Write;
         use std::os::unix::fs::OpenOptionsExt;
         OpenOptions::new()
             .write(true)
             .create(true)
             .truncate(true)
-            .mode(0o600)
+            .mode(mode)
             .open(path)?
             .write_all(content.as_ref())
     }

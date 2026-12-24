@@ -273,7 +273,7 @@ pub fn write_artifact_receipt(
     let staged = path.with_extension("json.tmp");
     let payload =
         serde_json::to_vec_pretty(&receipt).map_err(|err| Error::other(err.to_string()))?;
-    fs.write(&staged, payload)?;
+    fs.write(&staged, payload, 0o600)?;
     fs.rename(&staged, &path)?;
     Ok(())
 }

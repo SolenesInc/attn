@@ -157,7 +157,6 @@ fn pending(history: &History) -> Vec<Pending> {
     pending
 }
 
-/// Go's upgradeSchema: a backup, then every pending migration in one transaction that may write copies.
 /// The SQL migrations a home database still needs, once nothing it needs is a migration only the Go daemon runs.
 pub struct Plan {
     history: History,
@@ -183,6 +182,7 @@ pub fn plan(path: &Path, history: History) -> Result<Plan> {
     Ok(Plan { history, pending })
 }
 
+/// Go's upgradeSchema: a backup, then every pending migration in one transaction that may write copies.
 pub fn upgrade(fs: &Fs, path: &Path, plan: Plan) -> Result<()> {
     let Plan { history, pending } = plan;
     if pending.is_empty() {

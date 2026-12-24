@@ -99,7 +99,7 @@ pub fn clear(fs: &Fs, dir: &Path) -> io::Result<()> {
 fn write(record: &PathBuf, panicked: &PanickedJob) -> io::Result<()> {
     let staged = record.with_extension("json.new");
     files::here(|fs| {
-        fs.write(&staged, serde_json::to_vec(panicked)?)?;
+        fs.write(&staged, serde_json::to_vec(panicked)?, 0o600)?;
         fs.rename(&staged, record)
     })
 }
