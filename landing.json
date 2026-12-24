@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.15.0",
+  "base": "10b72080062b6f4acc2add4704de740507b50fc0",
+  "head": "d58e529ebc13d35571b87e6381626d623cfc56f4",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 125.546,
+    "ranOn": "d58e529ebc13d35571b87e6381626d623cfc56f4"
+  },
+  "noMediaReason": "The note shows the refusal in a code block; no layout or wording changed",
+  "recordings": []
+}
