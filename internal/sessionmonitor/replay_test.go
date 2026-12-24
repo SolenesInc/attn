@@ -138,6 +138,7 @@ type replayer struct {
 	fakeHost
 	root     string
 	registry *Registry
+	turn     sync.Mutex
 	mu       sync.Mutex
 	idle     *sync.Cond
 	running  int
@@ -264,8 +265,12 @@ func (r *replayer) play(line recordedLine) {
 		r.write(line.Args[0].(string), line.Args[1].([]any))
 		r.clock.Fire(TranscriptPoll)
 	case strings.HasPrefix(line.Op, "Registry."):
+		r.turn.Lock()
+		defer r.turn.Unlock()
 		r.call(reflect.ValueOf(r.registry).MethodByName(strings.TrimPrefix(line.Op, "Registry.")), line.Args)
 	default:
+		r.turn.Lock()
+		defer r.turn.Unlock()
 		m := r.monitor(line.Monitor)
 		if m == nil {
 			return
@@ -632,6 +637,14 @@ func (r *replayer) shown(m *Monitor, view map[string]any) map[string]any {
 }
 
 func (r *replayer) Clock() *stepclock.Clock { return r.clock }
+
+// Do runs the resolver only between two calls. A call wakes it before it publishes its own change, so the two could come in
+// either order.
+func (r *replayer) Do(name string, fn func()) bool {
+	r.turn.Lock()
+	defer r.turn.Unlock()
+	return r.fakeHost.Do(name, fn)
+}
 
 func (r *replayer) Go(name string, fn func()) bool {
 	if name == "runTranscriptWatcher" {
