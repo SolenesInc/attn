@@ -101,7 +101,7 @@ func (d *Daemon) draftFiles(profileID string, draft protocol.Draft) []protocol.D
 			d.logf("drafts: reading file %s of the draft of %s: %v", id, owner.ID, err)
 			continue
 		}
-		if a == nil || a.Owner != owner || (a.State != store.AttachmentStaged && a.State != store.AttachmentReady) {
+		if a == nil || !uploadedFor(*a, owner) || (a.State != store.AttachmentStaged && a.State != store.AttachmentReady) {
 			continue
 		}
 		files = append(files, protocol.DraftFile{Attachment: a.Attachment, Ready: a.State == store.AttachmentReady})

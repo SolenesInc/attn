@@ -1319,6 +1319,13 @@ func (p ProfileStore) SaveAttachment(a StoredAttachment) error {
 	return p.store.SaveAttachment(a)
 }
 
+func (p ProfileStore) GiveAttachment(id string, owner protocol.AttachmentOwner) error {
+	if a, err := p.Attachment(id); err != nil || a == nil {
+		return err
+	}
+	return p.store.GiveAttachment(id, owner)
+}
+
 func (p ProfileStore) AttachmentsOwnedBy(owner protocol.AttachmentOwner) ([]StoredAttachment, error) {
 	if !p.valid() {
 		return nil, ErrProfileRequired

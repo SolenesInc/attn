@@ -251,7 +251,7 @@ func (d *Daemon) attachmentPut(profileID string, msg *protocol.AttachmentPutMess
 			}
 		}
 	}
-	if a.ProfileID != profileID || a.Owner != msg.Owner {
+	if a.ProfileID != profileID || !uploadedFor(*a, msg.Owner) {
 		return nil, fmt.Errorf("attachment %s belongs to another owner", msg.AttachmentID)
 	}
 	if a.Attachment.Name != msg.Name {
@@ -373,6 +373,45 @@ func (d *Daemon) attachmentPut(profileID string, msg *protocol.AttachmentPutMess
 		return nil, err
 	}
 	return &protocol.AttachmentPutResult{NextOffset: size, Attachment: &a.Attachment}, nil
+}
+
+// uploadedFor says whether owner may name a. A profile writes one Quick Capture at a time, and what is written
+// can become another capture, so a file belongs to whichever capture names it until one is sent with it.
+func uploadedFor(a store.StoredAttachment, owner protocol.AttachmentOwner) bool {
+	return a.Owner == owner || a.State != store.AttachmentCommitted && a.Owner.Kind == protocol.AttachmentOwnerKindQuickCapture && owner.Kind == a.Owner.Kind
+}
+
+func (d *Daemon) giveFilesToCapture(profileID, captureID string, ids []string) error {
+	owner := protocol.AttachmentOwner{Kind: protocol.AttachmentOwnerKindQuickCapture, ID: captureID}
+	ps := d.profileStore(profileID)
+	for _, id := range ids {
+		a, err := ps.Attachment(id)
+		if err != nil {
+			return err
+		}
+		if a == nil || a.State != store.AttachmentReady || a.Owner == owner || !uploadedFor(*a, owner) {
+			continue
+		}
+		_, from := d.attachmentPaths(*a)
+		a.Owner = owner
+		_, to := d.attachmentPaths(*a)
+		if err := os.MkdirAll(filepath.Dir(to), 0700); err != nil {
+			return err
+		}
+		if err := os.Link(from, to); err != nil && !os.IsExist(err) {
+			return err
+		}
+		if err := syncDir(filepath.Dir(to)); err != nil {
+			return err
+		}
+		if err := ps.GiveAttachment(id, owner); err != nil {
+			return err
+		}
+		if err := os.Remove(from); err != nil {
+			d.logf("attachments: %s now belongs to quick capture %s, and its earlier name stays: %v", id, captureID, err)
+		}
+	}
+	return nil
 }
 
 func (d *Daemon) saveUploadedAttachment(a store.StoredAttachment) error {
