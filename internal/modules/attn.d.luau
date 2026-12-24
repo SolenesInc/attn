@@ -13,7 +13,6 @@
 --   beds          key: bed id          Bed: every bed of the profile
 --   settings      key: setting name    string: "true" or "false" for a switch, read with
 --                                      store.of("attn").read.value("settings", name)
--- On the desktop only, not on the phone:
 --   shown         key: session id      Shown: each agent in a tile on screen, and the one the person acts on
 --   chains        key: session id      Chain: each agent that delegated or was delegated, whose row shows a chain mark
 --   crew          key: member id       Crew: each crew member of the profile
@@ -398,8 +397,7 @@ declare attn: {
 	-- sidebar.agentList, desktop.overview, ui.actionMenu, ui.openSettings, whatsNew.open,
 	-- session.toggleSidebar. sidebar.agentList calls action("sidebar.agentList") of the screen that
 	-- draws the sidebar, when it exports action. whatsNew.dismiss hides the What's new banner for this release.
-	-- A command that changes the home gives its outcome once the home answers. On the phone
-	-- only agent.open runs; the others refuse.
+	-- A command that changes the home gives its outcome once the home answers.
 	-- Any other name runs the module's own [command.<name>] with args as given.
 	-- A handler's first call is one command or write to home data. After its answer, the handler
 	-- may call only store.put, store.remove and reads, any number of times, each after the one
@@ -480,7 +478,7 @@ declare ui: {
 		id: string?, -- the session, which picks the mark an agent wears while it launches
 		on: string?, -- "panel", "well", "elevated" or "selected": what it lies on
 		[string]: any,
-	}) -> any, -- a harness's logo in the ring of an agent's state; the state's dot where attn shows no logos: on the phone, and while the person has them off
+	}) -> any, -- a harness's logo in the ring of an agent's state; the state's dot while the person has logos off
 	dot: (props: Props) -> any, -- { state, offline }: the dot of an agent's state
 	askMark: (props: Props) -> any, -- { key, count, onPress }: how many asks an agent has open, nothing at 0
 	refusal: (text: string, props: Props) -> any, -- { key }: why attn refused what a control holds, on the line under it

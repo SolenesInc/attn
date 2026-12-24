@@ -53,8 +53,6 @@ import {
   type HomeGatewaySeedError,
   type HomeGatewaySeedResult,
   type HomeGatewaySessions,
-  type HomeGatewayModuleSources,
-  type HomeGatewayAttnData,
   type HomeGatewayUnserved,
   type HomeGatewayWelcome,
   type SubmitResult,
@@ -109,8 +107,6 @@ export type HomeGatewayEvent =
   | HomeGatewayPushBellClearResult
   | HomeGatewayPushPrefsSetResult
   | HomeGatewayUnserved
-  | HomeGatewayModuleSources
-  | HomeGatewayAttnData
 
 const sessionStates = new Set<string>(Object.values(HomeGatewaySessionState))
 
@@ -372,10 +368,6 @@ export function decodeHomeGatewayEvent(frame: string): HomeGatewayEvent | null {
       return Convert.toHomeGatewayPushPrefsSetResult(frame)
     case 'unserved':
       return Convert.toHomeGatewayUnserved(frame)
-    case 'module_sources':
-      return Convert.toHomeGatewayModuleSources(frame)
-    case 'attn_data':
-      return Convert.toHomeGatewayAttnData(frame)
     default:
       return null
   }

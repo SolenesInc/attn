@@ -939,10 +939,8 @@ func changeStoredFile(t *testing.T, folder, from, to string) {
 func TestABrokenRunningModuleFailsAloneAndRecoversWithSavedData(t *testing.T) {
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
-	setSetting(t, app, "phone_access_enabled", "true")
 	placeSessions(t, w, app, cli, "s1")
 	setSetting(t, app, "modules_enabled", "true")
-	profile := app.SelectedProfile()
 
 	newFeedModule(t, w, cli)
 	notesFolder := newModuleFolder(t, cli, "notes")
@@ -968,20 +966,6 @@ func TestABrokenRunningModuleFailsAloneAndRecoversWithSavedData(t *testing.T) {
 	sent := awaitEveryModule(app, 0)
 	loadedModule(t, sent, "sessions", 0)
 	loadedModule(t, sent, "feed", 1)
-	phone := connectPhone(t, w, "phone-broken", profile)
-	phone.welcomed()
-	phoneMods := phone.moduleSources()
-	var phoneNames []string
-	for _, m := range phoneMods {
-		phoneNames = append(phoneNames, m.Name)
-	}
-	if !strings.Contains(strings.Join(phoneNames, ","), "sessions") || !strings.Contains(strings.Join(phoneNames, ","), "feed") {
-		t.Fatalf("phone received modules %v, want sessions and feed despite broken notes", phoneNames)
-	}
-	if strings.Contains(strings.Join(phoneNames, ","), "notes") {
-		t.Fatalf("phone received broken module notes in %v", phoneNames)
-	}
-
 	progs := asPerson[protocol.ModuleProgramsResult](t, cli, "module programs", command.ModuleProgramsArgs{}).Programs
 	if len(progs) != 1 || progs[0].Module != "feed" {
 		t.Fatalf("module programs = %+v, want feed's program alone", progs)

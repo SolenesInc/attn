@@ -23,26 +23,11 @@ import (
 
 const homeGatewayClosedSeedShownFor = 24 * time.Hour
 
-func (d *Daemon) homeGatewaySendGardenChange(conn *homeGatewayConn) error {
-	read, err := d.homeGatewayReadGarden(conn)
-	if err != nil {
-		return err
-	}
-	if err := d.homeGatewaySendGarden(conn, read); err != nil {
-		return err
-	}
-	return d.homeGatewaySendGardenModuleData(conn, read)
-}
-
-func (d *Daemon) homeGatewayReadGarden(conn *homeGatewayConn) (gardenRead, error) {
+func (d *Daemon) homeGatewaySendGarden(conn *homeGatewayConn) error {
 	read, err := d.readGarden(conn.phone.ProfileID)
-	if docstore.IsUndeclaredCollection(err) {
-		return gardenRead{}, nil
+	if err != nil && !docstore.IsUndeclaredCollection(err) {
+		return err
 	}
-	return read, err
-}
-
-func (d *Daemon) homeGatewaySendGarden(conn *homeGatewayConn, read gardenRead) error {
 	ids := []string{}
 	seeds := map[string]homegateway.HomeGatewaySeed{}
 	shownSince := d.gardenTime().Add(-homeGatewayClosedSeedShownFor)

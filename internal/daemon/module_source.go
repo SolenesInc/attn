@@ -278,7 +278,6 @@ func (d *Daemon) runModuleRemove(_ context.Context, c command.Caller, a command.
 		d.logf("module %s: removing its pasted pictures: %v", a.Module, err)
 	}
 	d.toProfileClients(profile, protocol.ModuleRemovedEvent{Event: protocol.EventModuleRemoved, ProfileID: profile, Module: a.Module})
-	d.home.homeGateway.nudgeModules()
 	d.sendFileOpeners()
 	return protocol.ModuleRemoveResult{Module: a.Module}, nil
 }
@@ -386,11 +385,9 @@ func (d *Daemon) moduleVersionChanged(profile, name string) {
 		d.syncModulePrograms(profile, name)
 		d.forgetModuleData(profile, name)
 		d.toProfileClients(profile, protocol.ModuleRemovedEvent{Event: protocol.EventModuleRemoved, ProfileID: profile, Module: name})
-		d.home.homeGateway.nudgeModules()
 		return
 	}
 	d.toProfileClients(profile, moduleSourceEvent(profile, source))
-	d.home.homeGateway.nudgeModules()
 	d.reconcileModuleData(profile, source.Manifest)
 	d.syncModulePrograms(profile, name)
 }
@@ -486,7 +483,6 @@ func (d *Daemon) builtInModuleChanged(name string) {
 	if on {
 		d.setUpModules()
 	}
-	d.home.homeGateway.nudgeModules()
 }
 
 func (d *Daemon) modulesTurnedOn() {
@@ -519,7 +515,6 @@ func (d *Daemon) syncSurfaceModules(on bool) {
 	if on {
 		d.wsHub.ForEachClient(d.sendModuleSources)
 		d.setUpAgain(pluginNames)
-		d.home.homeGateway.nudgeModules()
 		return
 	}
 	if d.store != nil {
@@ -544,7 +539,6 @@ func (d *Daemon) syncSurfaceModules(on bool) {
 			}
 		}
 	})
-	d.home.homeGateway.nudgeModules()
 }
 
 func (d *Daemon) toProfileClients(profile string, message any) {

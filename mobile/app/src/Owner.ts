@@ -27,14 +27,6 @@ import { fromHomeGatewaySeed, type GardenSeed } from 'attn-phone-core/garden/see
 import { stillOf } from 'attn-phone-core/gif'
 import { WaitAction, waitKey, endedWaitShownMs, type WaitRequest } from 'attn-phone-core/garden/wait'
 import { homeAskDismissApi, homeForgetApi, homePushReconcileApi, type LinkEvent } from 'attn-phone-core/link'
-import {
-  DataChange,
-  MachineData,
-  applyChanges,
-  everything,
-  savedIn,
-  type Fed,
-} from 'attn-phone-core/moduleData'
 import { Pairing, linkTarget, pairingId as pairingIdOf, type LinkTarget } from 'attn-phone-core/pairing'
 import {
   KnownPushBellScope,
@@ -78,16 +70,9 @@ export class LoadPairings extends Command.Service<LoadPairings>()('attn/LoadPair
     Effect.gen(function* () {
       const phone = yield* Phone
       return () =>
-        Effect.all({
-          pairings: phone.loadPairings,
-          moduleData: phone.loadModuleData.pipe(
-            Effect.catch((error) =>
-              Effect.as(Effect.logError('attn could not read what module screens keep', error), {}),
-            ),
-          ),
-        }).pipe(
+        phone.loadPairings.pipe(
           Effect.match({
-            onSuccess: (stored) => OwnerMessage.SucceededLoadPairings(stored),
+            onSuccess: (pairings) => OwnerMessage.SucceededLoadPairings({ pairings }),
             onFailure: ({ message }) => OwnerMessage.FailedLoadPairings({ message }),
           }),
         )
@@ -508,46 +493,6 @@ export class ReconcilePush extends Command.Service<ReconcilePush>()('attn/Reconc
   )
 }
 
-export class FeedModule extends Command.Service<FeedModule>()('attn/FeedModule', {
-  args: { instance: Schema.String, reset: Schema.Boolean, changes: Schema.Array(DataChange) },
-  success: Schema.Void,
-  mode: 'queue',
-}) {
-  static readonly layer = this.toLayer(
-    Effect.gen(function* () {
-      const phone = yield* Phone
-      return ({ instance, reset, changes }) => phone.feedModule(instance, { reset, changes })
-    }),
-  )
-}
-
-export class SaveModuleData extends Command.Service<SaveModuleData>()('attn/SaveModuleData', {
-  args: { data: Schema.Record(Schema.String, MachineData) },
-  success: Schema.Void,
-  mode: 'queue',
-}) {
-  static readonly layer = this.toLayer(
-    Effect.gen(function* () {
-      const phone = yield* Phone
-      return ({ data }) =>
-        phone
-          .saveModuleData(data)
-          .pipe(
-            Effect.catch((error) => Effect.logError('attn could not save what module screens keep', error)),
-          )
-    }),
-  )
-}
-
-const modulePrefix = 'module:'
-
-export const moduleInstance = (pairingId: string) => `${modulePrefix}${pairingId}`
-
-const feedModule = (pairingId: string, fed: Fed) =>
-  FeedModule.make({ instance: moduleInstance(pairingId), ...fed }).pipe(Command.asNoop)
-
-const saveModuleData = (data: OwnerModel['moduleData']) => SaveModuleData.make({ data }).pipe(Command.asNoop)
-
 const reconcilePush = (homeId: string, profileId: string, activeIds: ReadonlyArray<string>) =>
   ReconcilePush.make({ homeId, profileId, activeIds }).pipe(Command.asNoop)
 
@@ -596,8 +541,6 @@ const newHome = (pairing: Pairing): Home => ({
   asks: [],
   garden: null,
   pushPrefs: defaultPushPrefs,
-  modules: [],
-  attnData: {},
 })
 
 const updateHome = (homes: ReadonlyArray<Home>, pairingId: string, change: (home: Home) => Home) =>
@@ -786,7 +729,6 @@ const forgotten = (model: OwnerModel, pairingId: string) => {
     pushRefusals: Object.fromEntries(
       Object.entries(model.pushRefusals).filter(([key]) => pushHomes.has(key)),
     ),
-    moduleData: withKey(model.moduleData, pairingId, null),
     pushSync: withKey(model.pushSync, pairingId, null),
     pushBellRequests: withoutPrefix(model.pushBellRequests, composerKey({ pairingId, sessionId: '' })),
     pushPrefsRequests: withKey(model.pushPrefsRequests, pairingId, null),
@@ -804,15 +746,10 @@ const forgotten = (model: OwnerModel, pairingId: string) => {
   }
 }
 
-const forgetCommands = (
-  model: OwnerModel,
-  { homes, moduleData }: Pick<OwnerModel, 'homes' | 'moduleData'>,
-  pairingId: string,
-) => {
+const forgetCommands = (model: OwnerModel, { homes }: Pick<OwnerModel, 'homes'>, pairingId: string) => {
   const removed = model.homes.find((home) => home.pairing.id === pairingId)
   return [
     save(homes),
-    ...(pairingId in model.moduleData ? [saveModuleData(moduleData)] : []),
     ...(removed ? [reconcilePush(removed.pairing.homeId, removed.pairing.profileId, [])] : []),
   ]
 }
@@ -1083,10 +1020,6 @@ const linkMessage = (pairingId: string, event: LinkEvent): OwnerMessage | null =
       return OwnerMessage.ReceivedGarden({ pairingId, seeds: event.seeds.map(fromHomeGatewaySeed) })
     case 'SeedChanged':
       return OwnerMessage.ChangedSeed({ pairingId, seedId: event.seedId })
-    case 'ModuleSources':
-      return OwnerMessage.ReceivedModules({ pairingId, modules: event.modules })
-    case 'AttnData':
-      return OwnerMessage.ReceivedAttnData({ pairingId, changes: event.changes })
     case 'HomeOffline':
       return OwnerMessage.WentOffline({ pairingId })
     case 'Lost':
@@ -1141,15 +1074,6 @@ export const notificationTaps = Subscription.make(
   ),
 )
 
-export const moduleSaves = Subscription.make(
-  'module-saves',
-  Stream.unwrap(Effect.map(Phone, (phone) => phone.moduleSaves)).pipe(
-    Stream.map(({ instance, saves }) =>
-      OwnerMessage.SavedModuleData({ pairingId: instance.slice(modulePrefix.length), saves }),
-    ),
-  ),
-)
-
 const clock = Subscription.make(
   'clock',
   Stream.tick('30 seconds').pipe(
@@ -1191,7 +1115,6 @@ export const initialModel: OwnerModel = {
   unreadablePairings: '',
   foreground: true,
   homes: [],
-  moduleData: {},
   crewStarts: {},
   forgets: {},
   pairingFlow: 'idle',
@@ -1230,8 +1153,7 @@ export const Owner = Native.component({
 }).make({
   init: ($) => $.set(initialModel).run(LoadPairings.make(), detectPlatform),
   update: {
-    SucceededLoadPairings: ($, { pairings, moduleData }) =>
-      $.evolve({ loaded: true, homes: pairings.map(newHome), moduleData }),
+    SucceededLoadPairings: ($, { pairings }) => $.evolve({ loaded: true, homes: pairings.map(newHome) }),
     FailedLoadPairings: ($, { message }) =>
       $.evolve({ loaded: true, unreadablePairings: `attn could not read this phone’s pairings: ${message}` }),
     SucceededSavePairings: ($) => $.model,
@@ -1277,7 +1199,6 @@ export const Owner = Native.component({
         revoked: false,
         pairing: { ...home.pairing, homeName, profileName },
         pushPrefs: pushPrefs ?? defaultPushPrefs,
-        attnData: {},
       }))
       const home = homes.find((candidate) => candidate.pairing.id === pairingId)
       const unconfirmed = unconfirmedIn($.model.chatDrafts, pairingId)
@@ -1298,7 +1219,6 @@ export const Owner = Native.component({
       }).run(
         ...(renamed ? [save(homes)] : []),
         ...(home && $.model.pushToken ? registerWith([home.pairing], $.model.pushToken) : []),
-        feedModule(pairingId, { reset: true, changes: [] }),
         ...unconfirmed.map(({ open, sending }) => sendWords(open, sending)),
       )
     },
@@ -1341,28 +1261,6 @@ export const Owner = Native.component({
       return $.set(out.model).run(...(out.commands ?? []))
     },
     ReceivedGarden: ($, { pairingId, seeds }) => receiveGarden($.model, pairingId, seeds),
-    ReceivedModules: ($, { pairingId, modules }) =>
-      $.evolve({ homes: (homes) => updateHome(homes, pairingId, (home) => ({ ...home, modules })) }),
-    ReceivedAttnData: ($, { pairingId, changes }) =>
-      $.evolve({
-        homes: (homes) =>
-          updateHome(homes, pairingId, (home) => ({
-            ...home,
-            attnData: applyChanges(home.attnData, changes),
-          })),
-      }).run(feedModule(pairingId, { reset: false, changes })),
-    ReadiedModuleView: ($, { pairingId }) => {
-      const home = $.model.homes.find((candidate) => candidate.pairing.id === pairingId)
-      return home ? $.run(feedModule(pairingId, everything(home.attnData))) : $.model
-    },
-    SavedModuleData: ($, { pairingId, saves }) => {
-      if (!$.model.homes.some((home) => home.pairing.id === pairingId)) return $.model
-      const moduleData = {
-        ...$.model.moduleData,
-        [pairingId]: savedIn($.model.moduleData[pairingId] ?? {}, saves),
-      }
-      return $.evolve({ moduleData }).run(saveModuleData(moduleData))
-    },
     ChangedSeed: ($, { pairingId, seedId }) =>
       $.evolve({
         seedChanges: (changes) => bump(changes, seedKey(pairingId, seedId)),
@@ -1830,7 +1728,6 @@ export const Owner = Native.component({
     model.foreground && ticks(model) && clock,
     pushTokens,
     notificationTaps,
-    moduleSaves,
   ],
   parts: (_, model) => ({ dark: model.dark }),
 })

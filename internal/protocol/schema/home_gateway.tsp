@@ -14,11 +14,7 @@ using TypeSpec.JsonSchema;
 // as part frames: 0x05 | last u8 (1 on the message's last part, else 0) |
 // a slice of the message's bytes. The phone joins the slices and decodes them
 // as one message at the last part. Other frames may come between two parts.
-// Since api 30, module screens on the phone gain attn.appendText, ui.menu
-// width and glyph, ui.icon role-* marks, and ui.keys child-key preservation.
-// Since api 31, module screens use @attn/store, paths in parts, and the final module names.
 // Since api 32, a phone dismisses an ask without questions with ask_dismiss.
-// Since api 33, a module names the data the phone keeps itself.
 // Since api 34, the phone reads and drives chats: chat_watch, courier_ack,
 // courier_close, chat_rows, chat_stop, chat_continue, approval_rules and
 // approval_rule_revoke, beside submit_prompt and chat_approve.
@@ -465,27 +461,22 @@ model HomeGatewaySessions {
   crew_between_sessions?: HomeGatewayCrewMemberBetweenSessions[];
 }
 
-// Since api 27, while the setting modules_enabled is on: the modules of the
-// pairing's profile, each with its source, after welcome and whenever one is
-// applied, undone, restored or removed. An empty list means the phone shows no
-// module; the home sends one when modules_enabled turns off.
+// No longer sent: the phone shows no module screens. This message and
+// HomeGatewayAttnData, with the types only they use, go with the next change that
+// raises HOME_GATEWAY_OLDEST_API_VERSION.
 model HomeGatewayModuleSources {
   event: "module_sources";
   modules: HomeGatewayModule[];
 }
 
-// A module as `attn module show` names it: its running version, its screens
-// and its files, each path relative to the module's folder.
 model HomeGatewayModule {
   name: string;
   version: int32;
   screens: HomeGatewayModuleScreen[];
   files: Record<string>;
-  // Since api 33: the data names the phone keeps itself, for a screen to write.
   local_data?: HomeGatewayModuleLocalData[];
 }
 
-// window: gone when the app closes; machine: also saved on the phone for the pairing.
 enum HomeGatewayModuleDataIn {
   window,
   machine,
@@ -499,17 +490,10 @@ model HomeGatewayModuleLocalData {
 model HomeGatewayModuleScreen {
   name: string;
   script: string;
-  // sidebar, tile, title-bar or chat, as module.toml says.
   place: string;
 }
 
-// Since api 27, while the setting modules_enabled is on: attn's own data as a
-// module screen reads it, the same values the desktop app gives its screens.
-// Each change puts value at path, or removes path when value is absent. Paths
-// are ["attn", <slice>, <key>], slice one of sessions, desktops, placements,
-// settings, machines and asks. The home sends every item after welcome, then
-// only what changed, over as many frames as it needs; when modules_enabled
-// turns off, it removes every item.
+// No longer sent, as HomeGatewayModuleSources says.
 model HomeGatewayAttnData {
   event: "attn_data";
   changes: HomeGatewayDataChange[];

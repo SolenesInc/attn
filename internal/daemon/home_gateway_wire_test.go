@@ -648,6 +648,23 @@ func TestHomeGatewayShowsThePairedProfilesAsksAndAnswersThemAsTheDesktopDoes(t *
 	}
 }
 
+func TestAMessageLargerThanAFrameReachesAPhoneWhole(t *testing.T) {
+	w := newWorld(t)
+	app := w.App()
+	setSetting(t, app, "phone_access_enabled", "true")
+	profile := app.SelectedProfile()
+	phone := connectPhone(t, w, "phone", profile)
+	phone.welcomed()
+
+	label := strings.Repeat("é", cloudlink.MaxMessageBytes)
+	if err := w.InjectSession("long", label, w.Path("long"), "claude", profile); err != nil {
+		t.Fatal(err)
+	}
+	phone.sessionsFrameUntil(func(shown homegateway.HomeGatewaySessions) bool {
+		return slices.ContainsFunc(shown.Sessions, func(s homegateway.HomeGatewaySession) bool { return s.ID == "long" && s.Title == label })
+	})
+}
+
 func TestHomeGatewayTellsThePhoneAnAskIsTooLargeForAFrame(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
