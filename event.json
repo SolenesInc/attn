@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: shared Codex scenarios depended on attn's path",
+  "at": "2026-12-24T16:34:25.880Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/51622381189",
+  "repairs": "38b289aba"
+}
