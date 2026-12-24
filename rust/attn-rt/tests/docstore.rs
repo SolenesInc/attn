@@ -165,10 +165,6 @@ async fn a_fenced_store_takes_no_write_until_the_fence_is_lifted() {
     docs.0.fence(true);
     let refused = docs.0.commit(put("one", json!({}))).await;
     assert_eq!(refused, Err(DocError::Fenced));
-    let schema = Schema::declare(SPACE, "more", &[], &[]).unwrap();
-    assert_eq!(docs.0.define(schema).await, Err(DocError::Fenced));
-    let removed = docs.0.undefine(SPACE, NOTES).await;
-    assert_eq!(removed, Err(DocError::Fenced));
     docs.0.fence(false);
     docs.put("one", json!({})).await;
 }

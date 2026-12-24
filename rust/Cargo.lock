@@ -487,6 +487,7 @@ name = "attn-store"
 version = "0.0.0"
 dependencies = [
  "attn-foundation",
+ "attn-garden",
  "attn-harness",
  "attn-protocol",
  "attn-rt",

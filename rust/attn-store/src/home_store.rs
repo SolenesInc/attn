@@ -27,6 +27,7 @@ pub struct Fence(Arc<Shared>);
 
 impl Drop for Fence {
     fn drop(&mut self) {
+        self.0.documents.fence(false);
         self.0.writes.fence(false);
     }
 }
@@ -77,6 +78,7 @@ impl Files<'_> {
 impl HomeStore {
     /// Refuses every write of the home's state until the fence is dropped.
     pub fn fence(&self) -> Fence {
+        self.0.documents.fence(true);
         self.0.writes.fence(true);
         Fence(self.0.clone())
     }

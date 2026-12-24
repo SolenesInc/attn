@@ -2,6 +2,8 @@
 #![allow(clippy::disallowed_methods, dead_code)]
 
 mod bus;
+mod documents;
+mod live_docs;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -48,9 +50,11 @@ pub fn execute(path: &Path, statements: &[String]) {
 
 const SCHEMA_IMAGE: &[u8] = include_bytes!("../../../../internal/store/schema.sqlite.gz");
 /// The scenes of each group of files. The first also has the statements that make a machine.db and a mirror.db.
-pub const VALUES: [&str; 2] = [
+pub const VALUES: [&str; 4] = [
     include_str!("../../testdata/store.json"),
     include_str!("../../testdata/store_bus.json"),
+    include_str!("../../testdata/store_documents.json"),
+    include_str!("../../testdata/store_live_docs.json"),
 ];
 
 #[derive(serde::Deserialize)]
@@ -104,6 +108,7 @@ fn open(dir: &Path, mirror: &[String]) -> Store {
             execute(path, &statements);
             Ok(connect(path))
         }),
+        check_document: documents::check,
     };
     files::here(|fs| Store::over(fs, opened, options)).unwrap()
 }
@@ -322,6 +327,12 @@ impl World {
             }
             op => {
                 if let Some(answer) = bus::answer(&store, op, given).await {
+                    return answer;
+                }
+                if let Some(answer) = documents::answer(&store, op, given).await {
+                    return answer;
+                }
+                if let Some(answer) = live_docs::answer(&store, op, given).await {
                     return answer;
                 }
                 panic!("the crate's player has no call {op}")

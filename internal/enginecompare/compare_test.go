@@ -327,7 +327,7 @@ var explained = []struct {
 	at  *regexp.Regexp
 	why string
 }{
-	{regexp.MustCompile("^match .*nearly"), "the last digit of a score: Go computes a logarithm with its own code, and Rust with the system's"},
+	{regexp.MustCompile("^(match|MatchText) .*nearly"), "the last digit of a score: Go computes a logarithm with its own code, and Rust with the system's"},
 	{regexp.MustCompile(`^match \.error`), "a document whose key is null fails the search in both, in the words of each database driver"},
 	{regexp.MustCompile("^undefine : go json.Number, rust object"), "Go's store answers 0 for a collection nobody declared and its daemon refuses before that; in Rust the store refuses"},
 	{regexp.MustCompile(`^row of text rows \[4\]`), "half of a surrogate pair stands in Rust's search copy of a field as U+FFFD, which is what Go makes of it when it reads the field; the document itself is stored as written in both"},

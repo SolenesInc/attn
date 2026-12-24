@@ -18,6 +18,34 @@ Each thing that Go has and this crate has not, with what happens in its place. A
 - A limit of 0 for `BusEventsSince`, which Go reads as 100. No caller gives it.
 - The time of a single event given to `AppendBusEvents`. Go writes `now` for it, and the log here writes the event's own time. `sqlBusStore` hands on no such time.
 
+## documents.go, documents_memo.go and document_text.go
+
+- The documents themselves. They are `attn_rt::docstore`, over `Store::database`, and `Store::documents` hands them out. `documents.rs` holds only the writes that commit with rows of the store, and the bodies that seeds still carry.
+- `DocumentChangedFact`. The write makes its own event. Every caller of Go's passes exactly that one.
+- `getDocumentWith` and `commitDocumentWritesWith` under those names. A transaction of another file calls `docstore::document_in` and `Writing::commit`, and `Writing::reset` when it changed documents by a statement of its own.
+- `PutDocument`, `DeleteDocument`, `QueryPlan` and `CommitDocumentWrites`, which only tests and the comparer call. `DocStore::commit` and `commit_all` do what they do.
+- The `now` of `DefineDocumentCollection`. `DocStore::define` asks the store's clock.
+- A schema that carries the name of its table. A collection is found by its name in the transaction that uses it, so one that was deleted in between is "not declared", where Go says that there is no such table.
+- A `removedFact` hook for `DeleteDocumentCollection`. `DocStore::undefine` makes the event, and refuses a collection that nobody declared, where Go's store answers 0 and its daemon refuses before that.
+- `ErrFenced` as a kind of `StoreError`. Nobody outside the store asks for it.
+- `checkSeedProfileWrite`, which is in `garden_profiles.go`. `Options::check_document` takes it. The scenes and the comparer give one that knows a seed without a profile, so they do not test the real one.
+- A body that is not UTF-8. A body is a `String` here, so none is written, and a stored one is an error of the read.
+- The last digit of a search score. Go computes a logarithm with its own code, and Rust with the system's.
+
+## live_docs.go
+
+- A text that is not UTF-8. A `LiveDoc` and its operations are `String`s, so none can be stored changed: who opens the file refuses it. A stored row that is not UTF-8 is an error of the read.
+- A `collab` that is neither an object nor null. Go reads a number there as its text, and here it is an error of the read. Both writers put a struct there (`internal/daemon/livedoc.go`, `internal/livedoc/attribution.go`).
+
+## attndoc.go
+
+- State, operations and authors that are not UTF-8, as in `live_docs.go`.
+
+## garden_nudges.go, inbox.go and seed_waits.go
+
+- Everything but what a dispatch commits with its documents: `subscribe`, `withdraw_inbox`, `end_seed_wait` and `WaitEnding::by_new_tender`, which is `WaitEndingFor`. The files are not converted.
+- A watcher that is no session or member. A `Party` is one, so Go's refusal by its database driver has no place here.
+
 ## home_store.go
 
 - `BackupNow`. It comes with the file half of `backup.go`, from `attn-schema`. Nothing here makes a backup until then.

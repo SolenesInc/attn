@@ -4,6 +4,7 @@
 package storeplay
 
 import (
+	"bytes"
 	"compress/gzip"
 	"context"
 	"database/sql"
@@ -28,7 +29,8 @@ import (
 )
 
 // Call is a method of the store by its name, with what it is given. "Home.", "Mirror." and "Machine." before the name
-// ask that part of the store. "Rows" answers with those of a table, and "Reopen" and "Lift" do what they say. A context is not given. In place of a hook stands anything: what the hook hears is told.
+// ask that part of the store. "Rows" answers with those of a table, and "Reopen" and "Lift" do what they say. A context is not given. In place of a hook stands what it answers,
+// or anything when it answers nothing: what such a hook hears is told.
 type Call struct {
 	Op   string `json:"op"`
 	Args []any  `json:"args"`
@@ -171,7 +173,7 @@ func (w *World) answer(call Call) any {
 		var next any
 		next, given = given[0], given[1:]
 		if kind.Kind() == reflect.Func {
-			return w.hook(kind)
+			return w.hook(kind, next)
 		}
 		return value(kind, next)
 	}
@@ -227,39 +229,113 @@ func (w *World) rows(table string) any {
 
 func failed(err error) any { return map[string]any{"error": err.Error()} }
 
-func (w *World) hook(kind reflect.Type) reflect.Value {
+func (w *World) hook(kind reflect.Type, answer any) reflect.Value {
 	return reflect.MakeFunc(kind, func(told []reflect.Value) []reflect.Value {
+		var out []reflect.Value
+		for n := range kind.NumOut() {
+			out = append(out, value(kind.Out(n), answer))
+		}
+		if len(out) > 0 {
+			return out
+		}
 		for _, value := range told {
 			w.heard = append(w.heard, Told(value))
 		}
-		var out []reflect.Value
-		for n := range kind.NumOut() {
-			out = append(out, reflect.Zero(kind.Out(n)))
-		}
-		return out
+		return nil
 	})
 }
 
+// value is what a method is given. A struct is given by the names under which Told tells its fields, or by its Go names,
+// a time by its text, and bytes and JSON by theirs.
 func value(kind reflect.Type, given any) reflect.Value {
-	out := reflect.New(kind)
-	if text, ok := given.(string); ok && kind == reflect.TypeFor[time.Time]() {
+	raw, err := json.Marshal(given)
+	if err != nil {
+		panic(err)
+	}
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.UseNumber()
+	var plain any
+	if err := decoder.Decode(&plain); err != nil {
+		panic(err)
+	}
+	out := reflect.New(kind).Elem()
+	fill(out, plain)
+	return out
+}
+
+func fill(out reflect.Value, given any) {
+	if given == nil {
+		return
+	}
+	text, isText := given.(string)
+	fields, isStruct := given.(map[string]any)
+	list, isList := given.([]any)
+	isBytes := out.Kind() == reflect.Slice && out.Type().Elem().Kind() == reflect.Uint8
+	switch {
+	case isText && out.Type() == reflect.TypeFor[time.Time]():
 		if text == "" {
-			return out.Elem()
+			return
 		}
 		at, err := time.Parse(time.RFC3339Nano, text)
 		if err != nil {
 			panic(err)
 		}
-		return reflect.ValueOf(at)
+		out.Set(reflect.ValueOf(at))
+	case isText && isBytes:
+		out.SetBytes([]byte(text))
+	case out.Kind() == reflect.Pointer:
+		out.Set(reflect.New(out.Type().Elem()))
+		fill(out.Elem(), given)
+	case isStruct && out.Kind() == reflect.Struct && !readsItself(out):
+		for name, given := range fields {
+			field := fieldNamed(out, name)
+			if !field.IsValid() {
+				panic(fmt.Sprintf("%s has no field %q", out.Type(), name))
+			}
+			fill(field, given)
+		}
+	case isList && out.Kind() == reflect.Slice && !isBytes && !readsItself(out):
+		out.Set(reflect.MakeSlice(out.Type(), len(list), len(list)))
+		for n, given := range list {
+			fill(out.Index(n), given)
+		}
+	default:
+		raw, err := json.Marshal(given)
+		if err == nil {
+			err = json.Unmarshal(raw, out.Addr().Interface())
+		}
+		if err != nil {
+			panic(err)
+		}
 	}
-	raw, err := json.Marshal(given)
-	if err == nil {
-		err = json.Unmarshal(raw, out.Interface())
+}
+
+func readsItself(v reflect.Value) bool {
+	switch v.Addr().Interface().(type) {
+	case json.Unmarshaler, encoding.TextUnmarshaler:
+		return true
 	}
-	if err != nil {
-		panic(err)
+	return false
+}
+
+func fieldNamed(in reflect.Value, name string) reflect.Value {
+	for n := range in.NumField() {
+		field := in.Type().Field(n)
+		if !field.IsExported() {
+			continue
+		}
+		tagged, _, _ := strings.Cut(field.Tag.Get("json"), ",")
+		if field.Anonymous && tagged == "" && field.Type.Kind() == reflect.Struct {
+			if found := fieldNamed(in.Field(n), name); found.IsValid() {
+				return found
+			}
+			continue
+		}
+		if name == tagged || name == snake(field.Name) || strings.EqualFold(name, field.Name) {
+			return in.Field(n)
+		}
 	}
-	return out.Elem()
+	return reflect.Value{}
 }
 
 // Told is a value as a comparison reads it: a struct by its JSON names, or by its Go names in snake case where it has

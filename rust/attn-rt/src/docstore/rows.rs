@@ -3,7 +3,9 @@ use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
 
 use rusqlite::types::Value;
-use rusqlite::{Connection, OptionalExtension, Row, Transaction, params, params_from_iter};
+use rusqlite::{
+    Connection, OptionalExtension, Row, Transaction, TransactionBehavior, params, params_from_iter,
+};
 use serde::Serialize;
 
 use super::live::LiveQueries;
@@ -33,6 +35,13 @@ const SLOW_QUERY: Duration = Duration::from_millis(50);
 pub struct Collection {
     pub schema: Schema,
     pub(super) table: String,
+}
+
+impl Collection {
+    /// For a feature's own statement over its documents. The name can stand in SQL as it is.
+    pub fn table(&self) -> &str {
+        &self.table
+    }
 }
 
 /// Runs in the transaction of a write, before it. A feature whose documents have rules of their own checks them here.
@@ -68,6 +77,12 @@ pub struct Write {
     pub change: Change,
     /// The revision that must be there: `EXPECT_ABSENT` for none, or None for any.
     pub expected: Option<i64>,
+}
+
+impl Write {
+    fn address(&self) -> String {
+        format!("{}/{}/{}", self.namespace, self.collection, self.id)
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -195,16 +210,29 @@ fn document(row: &Row) -> rusqlite::Result<Document> {
     })
 }
 
-fn get_in(conn: &Connection, from: &Collection, id: &str) -> Result<Option<Document>> {
+/// The document as this transaction sees it.
+pub fn document_in(conn: &Connection, from: &Collection, id: &str) -> Result<Option<Document>> {
     let table = &from.table;
-    conn.prepare_cached(&format!("SELECT {COLUMNS} FROM {table} WHERE id = ?"))?
-        .query_row([id], document)
-        .optional()
+    conn.prepare_cached(&format!("SELECT {COLUMNS} FROM {table} WHERE id = ?"))
+        .and_then(|mut read| read.query_row([id], document).optional())
         .map_err(failed(format!("reading {}/{id}", from.schema.target())))
 }
 
 fn as_of_seq(conn: &Connection) -> Result<i64> {
     log::head(conn).map_err(failed("reading the log position of this answer"))
+}
+
+/// An event that a caller gives with its writes has their time.
+fn append_event(tx: &Transaction, event: Event, now: SystemTime) -> Result<i64> {
+    let event = Event {
+        created_at: None,
+        ..event
+    };
+    let seqs = log::append(tx, std::slice::from_ref(&event), now).map_err(failed(format!(
+        "appending semantic event {} for {}",
+        event.name, event.subject
+    )))?;
+    Ok(seqs[0])
 }
 
 fn field_index(tx: &Transaction, table: &str, column: &str) -> rusqlite::Result<()> {
@@ -269,6 +297,12 @@ pub struct Writing {
 }
 
 impl Writing {
+    /// For a transaction that changed documents by a statement of its own: every memo of the collection reads it again.
+    /// Call it with the database's lock held.
+    pub fn reset(&self, of: &Collection) {
+        self.writes.reset(&of.table);
+    }
+
     /// Runs on the writer's thread, so a reader that takes the lock finds the write counted only with its rows.
     pub fn commit(
         &self,
@@ -435,7 +469,8 @@ impl DocStore {
         self.writing.clone()
     }
 
-    /// Refuses every write of a document until it is lifted.
+    /// Refuses every write of a document until it is lifted. A declaration is refused by the commit hook of the home's
+    /// database, as in Go, so one that changes nothing still passes.
     pub fn fence(&self, fenced: bool) {
         self.writing.writes.fence(fenced);
     }
@@ -444,10 +479,29 @@ impl DocStore {
     pub async fn define(&self, schema: Schema) -> Result<bool> {
         let writing = self.writing.clone();
         let now = self.clock.wall();
+        let target = schema.target();
+        self.redeclare(
+            format!("defining {target}"),
+            format!("committing declaration of {target}"),
+            move |tx| define(tx, &writing.writes, &schema, now),
+        )
+        .await
+    }
+
+    async fn redeclare<T: Send + 'static>(
+        &self,
+        beginning: String,
+        committing: String,
+        job: impl FnOnce(&Transaction) -> Result<T> + Send + 'static,
+    ) -> Result<T> {
         self.db
-            .write(move |tx| {
-                writing.writes.check_open()?;
-                define(tx, &writing.writes, &schema, now)
+            .with_writer(move |conn| {
+                let tx = conn
+                    .transaction_with_behavior(TransactionBehavior::Immediate)
+                    .map_err(failed(beginning))?;
+                let done = job(&tx)?;
+                tx.commit().map_err(failed(committing))?;
+                Ok(done)
             })
             .await
     }
@@ -458,12 +512,13 @@ impl DocStore {
         validate_collection(collection)?;
         let (namespace, collection) = (namespace.to_string(), collection.to_string());
         let writing = self.writing.clone();
-        self.db
-            .write(move |tx| {
-                writing.writes.check_open()?;
+        let target = format!("{namespace}/{collection}");
+        self.redeclare(
+            format!("deleting {target}"),
+            format!("committing deletion of {target}"),
+            move |tx| {
                 let removing = require_collection(tx, &namespace, &collection)?;
                 writing.writes.reset(&removing.table);
-                let target = removing.schema.target();
                 let documents = count_in(tx, &removing)?;
                 if !removing.schema.text.is_empty() {
                     tx.execute_batch(&format!("DROP TABLE {}_text", removing.table))?;
@@ -484,8 +539,9 @@ impl DocStore {
                 log::append(tx, &[fact], writing.clock.wall())
                     .map_err(failed(format!("recording deletion of {target}")))?;
                 Ok(documents)
-            })
-            .await
+            },
+        )
+        .await
     }
 
     pub async fn collections(&self) -> Result<Vec<Collection>> {
@@ -511,15 +567,79 @@ impl DocStore {
 
     pub async fn commit(&self, write: Write) -> Result<Written> {
         let now = self.clock.wall();
-        let written = self.commit_all(vec![write], now).await?;
-        Ok(written.into_iter().next().unwrap_or_default())
+        let (written, _) = self
+            .commit_one_with(write, Vec::new(), now, |_| Ok(false))
+            .await?;
+        Ok(written)
     }
 
     /// Commits all of the writes or none. `Writing` does the same beside other rows.
     pub async fn commit_all(&self, writes: Vec<Write>, now: SystemTime) -> Result<Vec<Written>> {
+        let (written, _) = self
+            .commit_all_with(writes, Vec::new(), now, |_| Ok(false))
+            .await?;
+        Ok(written)
+    }
+
+    /// `commit_all` together with events of the caller's, whose seqs it answers with, and with the rows that `beside`
+    /// writes. `beside` runs after the documents are written, and says whether it changed something. When neither did,
+    /// nothing is committed and there are no events. Without a write, `beside` does not run.
+    pub async fn commit_all_with(
+        &self,
+        writes: Vec<Write>,
+        events: Vec<Event>,
+        now: SystemTime,
+        beside: impl FnOnce(&Transaction) -> Result<bool> + Send + 'static,
+    ) -> Result<(Vec<Written>, Vec<i64>)> {
+        let committing = format!("committing {} document writes", writes.len());
+        self.commit_together(writes, events, now, committing, beside)
+            .await
+    }
+
+    /// `commit_all_with` for one write.
+    pub async fn commit_one_with(
+        &self,
+        write: Write,
+        events: Vec<Event>,
+        now: SystemTime,
+        beside: impl FnOnce(&Transaction) -> Result<bool> + Send + 'static,
+    ) -> Result<(Written, Vec<i64>)> {
+        let committing = format!("committing the write to {}", write.address());
+        let (written, seqs) = self
+            .commit_together(vec![write], events, now, committing, beside)
+            .await?;
+        Ok((written.into_iter().next().unwrap_or_default(), seqs))
+    }
+
+    async fn commit_together(
+        &self,
+        writes: Vec<Write>,
+        events: Vec<Event>,
+        now: SystemTime,
+        committing: String,
+        beside: impl FnOnce(&Transaction) -> Result<bool> + Send + 'static,
+    ) -> Result<(Vec<Written>, Vec<i64>)> {
+        let Some(first) = writes.first().map(Write::address) else {
+            return Ok(Default::default());
+        };
         let writing = self.writing.clone();
         self.db
-            .write(move |tx| writing.commit(tx, &writes, now))
+            .with_writer(move |conn| {
+                let tx = conn
+                    .transaction_with_behavior(TransactionBehavior::Immediate)
+                    .map_err(failed(format!("writing {first}")))?;
+                let written = writing.commit(&tx, &writes, now)?;
+                let wrote_beside = beside(&tx)?;
+                if !wrote_beside && !written.iter().any(|written| written.changed) {
+                    return Ok((written, Vec::new()));
+                }
+                let seqs = events
+                    .into_iter()
+                    .map(|event| append_event(&tx, event, now));
+                let seqs = seqs.collect::<Result<_>>()?;
+                tx.commit().map_err(failed(committing))?;
+                Ok((written, seqs))
+            })
             .await
     }
 
@@ -532,7 +652,7 @@ impl DocStore {
             .snapshot(move |tx| {
                 let from = require_collection(tx, &namespace, &collection)?;
                 Ok(DocumentRead {
-                    document: get_in(tx, &from, &id)?,
+                    document: document_in(tx, &from, &id)?,
                     as_of_seq: as_of_seq(tx)?,
                 })
             })
@@ -541,7 +661,9 @@ impl DocStore {
 
     pub async fn get(&self, from: &Collection, id: &str) -> Result<Option<Document>> {
         let (from, id) = (from.clone(), id.to_string());
-        self.db.snapshot(move |tx| get_in(tx, &from, &id)).await
+        self.db
+            .snapshot(move |tx| document_in(tx, &from, &id))
+            .await
     }
 
     pub async fn all(&self, from: &Collection) -> Result<Vec<Document>> {
@@ -551,9 +673,12 @@ impl DocStore {
                 let mut rows = tx
                     .prepare_cached(&format!("SELECT {COLUMNS} FROM {}", from.table))
                     .map_err(failed(format!("reading {}", from.schema.target())))?;
-                Ok(rows
-                    .query_map([], document)?
-                    .collect::<rusqlite::Result<_>>()?)
+                rows.query_map([], document)?
+                    .collect::<rusqlite::Result<_>>()
+                    .map_err(failed(format!(
+                        "scanning a {} document",
+                        from.schema.target()
+                    )))
             })
             .await
     }
@@ -577,9 +702,13 @@ impl DocStore {
                     ))
                     .map_err(failed(format!("reading {} by id", from.schema.target())))?;
                 let found = rows.query_map(params_from_iter(ids), document)?;
-                Ok(found
+                found
                     .map(|document| document.map(|document| (document.id.clone(), document)))
-                    .collect::<rusqlite::Result<_>>()?)
+                    .collect::<rusqlite::Result<_>>()
+                    .map_err(failed(format!(
+                        "scanning a {} document",
+                        from.schema.target()
+                    )))
             })
             .await
     }
@@ -669,7 +798,7 @@ fn compile_in(conn: &Connection, query: &Query) -> Result<(Collection, Compiled)
     let from = require_collection(conn, &query.namespace, &query.collection)?;
     let anchor = match &query.after[..] {
         "" => None,
-        after => get_in(conn, &from, after)?,
+        after => document_in(conn, &from, after)?,
     };
     let compiled = query.compile(&from, anchor.as_ref())?;
     Ok((from, compiled))

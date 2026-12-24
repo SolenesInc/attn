@@ -1,6 +1,7 @@
 use std::fmt;
 
 use attn_rt::db::DbError;
+use attn_rt::docstore::DocError;
 
 /// What a caller asks of an error, as Go's errors.Is asks for one of the store's own.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -10,6 +11,8 @@ pub enum Kind {
     NoRows,
     /// The store takes no more calls.
     Closed,
+    /// A document is not at the revision that its write expected.
+    Conflict,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -71,6 +74,24 @@ impl From<DbError> for StoreError {
             DbError::Sqlite(err) => err.into(),
             DbError::Closed => StoreError::of(Kind::Closed, err.to_string()),
         }
+    }
+}
+
+/// For a write of documents beside the store's own rows.
+impl From<DocError> for StoreError {
+    fn from(err: DocError) -> StoreError {
+        let kind = match &err {
+            DocError::Conflict(_) => Kind::Conflict,
+            _ => Kind::Other,
+        };
+        StoreError::of(kind, err.to_string())
+    }
+}
+
+/// For the store's own rows beside a write of documents.
+impl From<StoreError> for DocError {
+    fn from(err: StoreError) -> DocError {
+        DocError::Other(err.text)
     }
 }
 

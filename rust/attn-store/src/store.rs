@@ -6,6 +6,7 @@ use attn_foundation::setting::{self, Class};
 use attn_protocol::SessionID;
 use attn_rt::bus::{Event, Logf};
 use attn_rt::db::{self, Connections};
+use attn_rt::docstore::{self, DocStore, WriteCheck};
 use attn_rt::files::{self, Fs};
 use attn_rt::{Clock, Database};
 use parking_lot::{Mutex, RwLock};
@@ -45,6 +46,8 @@ pub struct Options {
     pub logf: Logf,
     /// Makes mirror.db when the first copy arrives on a machine that has none.
     pub open_mirror: OpenMirror,
+    /// Go's checkSeedProfileWrite, which runs before each write of a document.
+    pub check_document: WriteCheck,
 }
 
 /// Go's Store. A clone is the same store.
@@ -58,6 +61,7 @@ pub struct Store(pub(crate) Arc<Shared>);
 pub struct Shared {
     pub(crate) db: Arc<Database>,
     closed: OnceCell<Result<()>>,
+    pub(crate) documents: Arc<DocStore>,
     path: PathBuf,
     pub(crate) clock: Clock,
     logf: Logf,
@@ -135,7 +139,6 @@ impl Shared {
 
     /// Where Go reads home.db without a lock. Never the event log: a change is in memory only when the lock goes, so who
     /// reads an event without it can ask the memory too early.
-    #[allow(dead_code)]
     pub(crate) async fn unlocked_read<T: Send + 'static>(
         &self,
         work: impl FnOnce(&Connection) -> Result<T> + Send + 'static,
@@ -229,10 +232,17 @@ impl Store {
             mirror,
             machine: Some(machine),
         });
-        let db = Database::over(writer, readers, snapshots)?;
+        let db = Arc::new(Database::over(writer, readers, snapshots)?);
+        let documents = DocStore::new(docstore::Options {
+            db: db.clone(),
+            clock: options.clock.clone(),
+            logf: options.logf.clone(),
+            check: options.check_document,
+        });
         Ok(Store(Arc::new(Shared {
             closed: OnceCell::new(),
-            db: Arc::new(db),
+            db,
+            documents: Arc::new(documents),
             path,
             clock: options.clock,
             logf: options.logf,

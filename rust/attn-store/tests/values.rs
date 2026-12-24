@@ -33,11 +33,34 @@ struct Call {
 fn alike(go: &Value, rust: &Value) -> bool {
     let error = |answer: &Value| Some(answer.get("error")?.as_str()?.to_string());
     match (error(go), error(rust)) {
-        (Some(go), Some(rust)) => match go.split_once("invalid character") {
-            Some((doing, _)) => rust.starts_with(doing),
-            None => go == rust,
-        },
-        _ => *go == *rust,
+        (Some(go), Some(rust)) => {
+            let words = ["invalid character", "json: "];
+            match words.iter().find_map(|words| go.split_once(words)) {
+                Some((doing, _)) => rust.starts_with(doing),
+                None => go == rust,
+            }
+        }
+        _ => same(go, rust),
+    }
+}
+
+/// The last digits of a search score are those of each system's logarithm.
+fn same(go: &Value, rust: &Value) -> bool {
+    match (go, rust) {
+        (Value::Number(go), Value::Number(rust)) if go.is_f64() && rust.is_f64() => {
+            let (go, rust) = (go.as_f64().unwrap(), rust.as_f64().unwrap());
+            (go - rust).abs() <= 1e-12 * go.abs()
+        }
+        (Value::Array(go), Value::Array(rust)) => {
+            go.len() == rust.len() && go.iter().zip(rust).all(|(go, rust)| same(go, rust))
+        }
+        (Value::Object(go), Value::Object(rust)) => {
+            go.len() == rust.len()
+                && go
+                    .iter()
+                    .all(|(key, go)| rust.get(key).is_some_and(|rust| same(go, rust)))
+        }
+        _ => go == rust,
     }
 }
 

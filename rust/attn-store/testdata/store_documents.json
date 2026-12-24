@@ -1,0 +1,4588 @@
+{
+ "scenes": [
+  {
+   "name": "documents and events that commit together",
+   "seeds": null,
+   "calls": [
+    {
+     "op": "DocumentCollection",
+     "args": [
+      "test/space",
+      "notes"
+     ],
+     "answer": [
+      null,
+      false
+     ]
+    },
+    {
+     "op": "ListDocumentCollections",
+     "args": [],
+     "answer": []
+    },
+    {
+     "op": "ReadDocument",
+     "args": [
+      "test/space",
+      "notes",
+      "a"
+     ],
+     "answer": [
+      {
+       "as_of_seq": 0,
+       "document": null,
+       "found": false
+      },
+      false
+     ]
+    },
+    {
+     "op": "DefineDocumentCollection",
+     "args": [
+      {
+       "collection": "notes",
+       "fields": [
+        {
+         "name": "title",
+         "type": "string"
+        },
+        {
+         "name": "n",
+         "type": "number"
+        }
+       ],
+       "namespace": "test/space",
+       "table": "doc_1",
+       "text": [
+        "title"
+       ]
+      },
+      "2027-01-01T00:00:00.5Z",
+      {
+       "name": "document.collection.redeclared",
+       "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\"}",
+       "subject": "test/space/notes"
+      }
+     ],
+     "answer": false
+    },
+    {
+     "op": "DefineDocumentCollection",
+     "args": [
+      {
+       "collection": "notes",
+       "fields": [
+        {
+         "name": "title",
+         "type": "string"
+        },
+        {
+         "name": "n",
+         "type": "number"
+        }
+       ],
+       "namespace": "test/space",
+       "table": "doc_1",
+       "text": [
+        "title"
+       ]
+      },
+      "2027-01-01T00:00:00.5Z",
+      {
+       "name": "document.collection.redeclared",
+       "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\"}",
+       "subject": "test/space/notes"
+      }
+     ],
+     "answer": false
+    },
+    {
+     "op": "DefineDocumentCollection",
+     "args": [
+      {
+       "collection": "more",
+       "fields": null,
+       "namespace": "test/space",
+       "table": "",
+       "text": null
+      },
+      "2027-01-01T00:00:00.5Z",
+      {
+       "name": "document.collection.redeclared",
+       "payload": "{\"namespace\":\"test/space\",\"collection\":\"more\"}",
+       "subject": "test/space/more"
+      }
+     ],
+     "answer": false
+    },
+    {
+     "op": "DocumentCollection",
+     "args": [
+      "test/space",
+      "notes"
+     ],
+     "answer": [
+      {
+       "collection": "notes",
+       "fields": [
+        {
+         "name": "title",
+         "type": "string"
+        },
+        {
+         "name": "n",
+         "type": "number"
+        }
+       ],
+       "namespace": "test/space"
+      },
+      true
+     ]
+    },
+    {
+     "op": "ListDocumentCollections",
+     "args": [],
+     "answer": [
+      {
+       "collection": "more",
+       "fields": [],
+       "namespace": "test/space"
+      },
+      {
+       "collection": "notes",
+       "fields": [
+        {
+         "name": "title",
+         "type": "string"
+        },
+        {
+         "name": "n",
+         "type": "number"
+        }
+       ],
+       "namespace": "test/space"
+      }
+     ]
+    },
+    {
+     "op": "CommitDocumentWriteWithEvents",
+     "args": [
+      {
+       "body": "{\"title\":\"A <b> & é\",\"n\":1.50}",
+       "expected": null,
+       "id": "a",
+       "schema": {
+        "collection": "notes",
+        "fields": [
+         {
+          "name": "title",
+          "type": "string"
+         },
+         {
+          "name": "n",
+          "type": "number"
+         }
+        ],
+        "namespace": "test/space",
+        "table": "doc_1",
+        "text": [
+         "title"
+        ]
+       }
+      },
+      {
+       "name": "document.changed",
+       "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\",\"id\":\"a\"}",
+       "subject": "test/space/notes/a"
+      },
+      [
+       {
+        "created_at": "2025-01-01T00:00:59Z",
+        "name": "a.one",
+        "payload": "{}",
+        "source": "test",
+        "subject": "x"
+       },
+       {
+        "created_at": "2025-01-01T00:00:59Z",
+        "name": "a.two",
+        "payload": "{}",
+        "source": "test",
+        "subject": "y"
+       }
+      ],
+      "2025-01-01T00:00:02.5Z"
+     ],
+     "answer": [
+      {
+       "changed": true,
+       "rev": 1,
+       "seq": 1
+      },
+      [
+       2,
+       3
+      ]
+     ]
+    },
+    {
+     "op": "CommitDocumentWriteWithEvents",
+     "args": [
+      {
+       "body": "{\"title\":\"again\"}",
+       "expected": 0,
+       "id": "a",
+       "schema": {
+        "collection": "notes",
+        "fields": [
+         {
+          "name": "title",
+          "type": "string"
+         },
+         {
+          "name": "n",
+          "type": "number"
+         }
+        ],
+        "namespace": "test/space",
+        "table": "doc_1",
+        "text": [
+         "title"
+        ]
+       }
+      },
+      {
+       "name": "document.changed",
+       "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\",\"id\":\"a\"}",
+       "subject": "test/space/notes/a"
+      },
+      [],
+      "2025-01-01T00:00:02.5Z"
+     ],
+     "answer": {
+      "error": "docstore: test/space/notes/a already exists at rev 1, and this write expected it not to exist yet"
+     }
+    },
+    {
+     "op": "CommitDocumentWriteWithEvents",
+     "args": [
+      {
+       "body": "{\"title\":\"again\"}",
+       "expected": 7,
+       "id": "a",
+       "schema": {
+        "collection": "notes",
+        "fields": [
+         {
+          "name": "title",
+          "type": "string"
+         },
+         {
+          "name": "n",
+          "type": "number"
+         }
+        ],
+        "namespace": "test/space",
+        "table": "doc_1",
+        "text": [
+         "title"
+        ]
+       }
+      },
+      {
+       "name": "document.changed",
+       "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\",\"id\":\"a\"}",
+       "subject": "test/space/notes/a"
+      },
+      [
+       {
+        "created_at": "2025-01-01T00:00:59Z",
+        "name": "a.one",
+        "payload": "{}",
+        "source": "test",
+        "subject": "x"
+       }
+      ],
+      "2025-01-01T00:00:02.5Z"
+     ],
+     "answer": {
+      "error": "docstore: test/space/notes/a expected rev 7 but is at rev 1; re-read it and apply your change to that version"
+     }
+    },
+    {
+     "op": "CommitDocumentWriteWithEvents",
+     "args": [
+      {
+       "body": "{}",
+       "expected": 1,
+       "id": "b",
+       "schema": {
+        "collection": "notes",
+        "fields": [
+         {
+          "name": "title",
+          "type": "string"
+         },
+         {
+          "name": "n",
+          "type": "number"
+         }
+        ],
+        "namespace": "test/space",
+        "table": "doc_1",
+        "text": [
+         "title"
+        ]
+       }
+      },
+      {
+       "name": "document.changed",
+       "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\",\"id\":\"b\"}",
+       "subject": "test/space/notes/b"
+      },
+      [],
+      "2025-01-01T00:00:02.5Z"
+     ],
+     "answer": {
+      "error": "docstore: test/space/notes/b expected rev 1 but no document is there; it was removed since you read it"
+     }
+    },
+    {
+     "op": "CommitDocumentWriteWithEvents",
+     "args": [
+      {
+       "body": "{\"title\":\"again\"}",
+       "expected": 1,
+       "id": "a",
+       "schema": {
+        "collection": "notes",
+        "fields": [
+         {
+          "name": "title",
+          "type": "string"
+         },
+         {
+          "name": "n",
+          "type": "number"
+         }
+        ],
+        "namespace": "test/space",
+        "table": "doc_1",
+        "text": [
+         "title"
+        ]
+       }
+      },
+      {
+       "name": "document.changed",
+       "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\",\"id\":\"a\"}",
+       "subject": "test/space/notes/a"
+      },
+      [],
+      "2025-01-01T00:00:02.5Z"
+     ],
+     "answer": [
+      {
+       "changed": true,
+       "rev": 2,
+       "seq": 4
+      },
+      []
+     ]
+    },
+    {
+     "op": "CommitDocumentWriteWithEvents",
+     "args": [
+      {
+       "delete": true,
+       "expected": null,
+       "id": "b",
+       "schema": {
+        "collection": "notes",
+        "fields": [
+         {
+          "name": "title",
+          "type": "string"
+         },
+         {
+          "name": "n",
+          "type": "number"
+         }
+        ],
+        "namespace": "test/space",
+        "table": "doc_1",
+        "text": [
+         "title"
+        ]
+       }
+      },
+      {
+       "name": "document.changed",
+       "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\",\"id\":\"b\",\"deleted\":true}",
+       "subject": "test/space/notes/b"
+      },
+      [
+       {
+        "created_at": "2025-01-01T00:00:59Z",
+        "name": "a.one",
+        "payload": "{}",
+        "source": "test",
+        "subject": "x"
+       }
+      ],
+      "2025-01-01T00:00:02.5Z"
+     ],
+     "answer": [
+      {
+       "changed": false,
+       "rev": 0,
+       "seq": 0
+      },
+      []
+     ]
+    },
+    {
+     "op": "CommitDocumentWriteWithEvents",
+     "args": [
+      {
+       "delete": true,
+       "expected": 0,
+       "id": "b",
+       "schema": {
+        "collection": "notes",
+        "fields": [
+         {
+          "name": "title",
+          "type": "string"
+         },
+         {
+          "name": "n",
+          "type": "number"
+         }
+        ],
+        "namespace": "test/space",
+        "table": "doc_1",
+        "text": [
+         "title"
+        ]
+       }
+      },
+      {
+       "name": "document.changed",
+       "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\",\"id\":\"b\",\"deleted\":true}",
+       "subject": "test/space/notes/b"
+      },
+      [],
+      "2025-01-01T00:00:02.5Z"
+     ],
+     "answer": {
+      "error": "store: deleting test/space/notes/b: rev 0 means the document must not exist, which a delete cannot expect; pass the revision you read, or none to delete unconditionally"
+     }
+    },
+    {
+     "op": "CommitDocumentWriteWithEvents",
+     "args": [
+      {
+       "delete": true,
+       "expected": 1,
+       "id": "a",
+       "schema": {
+        "collection": "notes",
+        "fields": [
+         {
+          "name": "title",
+          "type": "string"
+         },
+         {
+          "name": "n",
+          "type": "number"
+         }
+        ],
+        "namespace": "test/space",
+        "table": "doc_1",
+        "text": [
+         "title"
+        ]
+       }
+      },
+      {
+       "name": "document.changed",
+       "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\",\"id\":\"a\",\"deleted\":true}",
+       "subject": "test/space/notes/a"
+      },
+      [],
+      "2025-01-01T00:00:02.5Z"
+     ],
+     "answer": {
+      "error": "docstore: test/space/notes/a expected rev 1 but is at rev 2; re-read it and apply your change to that version"
+     }
+    },
+    {
+     "op": "CommitDocumentWriteWithEvents",
+     "args": [
+      {
+       "body": "{\"title\":7}",
+       "expected": null,
+       "id": "c",
+       "schema": {
+        "collection": "notes",
+        "fields": [
+         {
+          "name": "title",
+          "type": "string"
+         },
+         {
+          "name": "n",
+          "type": "number"
+         }
+        ],
+        "namespace": "test/space",
+        "table": "doc_1",
+        "text": [
+         "title"
+        ]
+       }
+      },
+      {
+       "name": "document.changed",
+       "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\",\"id\":\"c\"}",
+       "subject": "test/space/notes/c"
+      },
+      [],
+      "2025-01-01T00:00:02.5Z"
+     ],
+     "answer": {
+      "error": "store: text field \"title\" in doc_1/c must be a string: json: cannot unmarshal number into Go value of type string"
+     }
+    },
+    {
+     "op": "CommitDocumentWritesWithEvents",
+     "args": [
+      [],
+      [
+       {
+        "created_at": "2025-01-01T00:00:59Z",
+        "name": "a.one",
+        "payload": "{}",
+        "source": "test",
+        "subject": "x"
+       }
+      ],
+      "2025-01-01T00:00:03Z"
+     ],
+     "answer": [
+      [],
+      []
+     ]
+    },
+    {
+     "op": "CommitDocumentWritesWithEvents",
+     "args": [
+      [
+       {
+        "fact": {
+         "name": "document.changed",
+         "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\",\"id\":\"b\"}",
+         "subject": "test/space/notes/b"
+        },
+        "write": {
+         "body": "{\"title\":\"B\"}",
+         "expected": 0,
+         "id": "b",
+         "schema": {
+          "collection": "notes",
+          "fields": [
+           {
+            "name": "title",
+            "type": "string"
+           },
+           {
+            "name": "n",
+            "type": "number"
+           }
+          ],
+          "namespace": "test/space",
+          "table": "doc_1",
+          "text": [
+           "title"
+          ]
+         }
+        }
+       },
+       {
+        "fact": {
+         "name": "document.changed",
+         "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\",\"id\":\"c\"}",
+         "subject": "test/space/notes/c"
+        },
+        "write": {
+         "body": "{\"title\":\"C\"}",
+         "expected": null,
+         "id": "c",
+         "schema": {
+          "collection": "notes",
+          "fields": [
+           {
+            "name": "title",
+            "type": "string"
+           },
+           {
+            "name": "n",
+            "type": "number"
+           }
+          ],
+          "namespace": "test/space",
+          "table": "doc_1",
+          "text": [
+           "title"
+          ]
+         }
+        }
+       },
+       {
+        "fact": {
+         "name": "document.changed",
+         "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\",\"id\":\"a\",\"deleted\":true}",
+         "subject": "test/space/notes/a"
+        },
+        "write": {
+         "delete": true,
+         "expected": 2,
+         "id": "a",
+         "schema": {
+          "collection": "notes",
+          "fields": [
+           {
+            "name": "title",
+            "type": "string"
+           },
+           {
+            "name": "n",
+            "type": "number"
+           }
+          ],
+          "namespace": "test/space",
+          "table": "doc_1",
+          "text": [
+           "title"
+          ]
+         }
+        }
+       }
+      ],
+      [
+       {
+        "created_at": "2025-01-01T00:00:59Z",
+        "name": "a.one",
+        "payload": "{}",
+        "source": "test",
+        "subject": "x"
+       }
+      ],
+      "2025-01-01T00:00:03Z"
+     ],
+     "answer": [
+      [
+       {
+        "changed": true,
+        "rev": 1,
+        "seq": 5
+       },
+       {
+        "changed": true,
+        "rev": 1,
+        "seq": 6
+       },
+       {
+        "changed": true,
+        "rev": 0,
+        "seq": 7
+       }
+      ],
+      [
+       8
+      ]
+     ]
+    },
+    {
+     "op": "CommitDocumentWritesWithEvents",
+     "args": [
+      [
+       {
+        "fact": {
+         "name": "document.changed",
+         "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\",\"id\":\"d\"}",
+         "subject": "test/space/notes/d"
+        },
+        "write": {
+         "body": "{}",
+         "expected": null,
+         "id": "d",
+         "schema": {
+          "collection": "notes",
+          "fields": [
+           {
+            "name": "title",
+            "type": "string"
+           },
+           {
+            "name": "n",
+            "type": "number"
+           }
+          ],
+          "namespace": "test/space",
+          "table": "doc_1",
+          "text": [
+           "title"
+          ]
+         }
+        }
+       },
+       {
+        "fact": {
+         "name": "document.changed",
+         "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\",\"id\":\"b\"}",
+         "subject": "test/space/notes/b"
+        },
+        "write": {
+         "body": "{}",
+         "expected": 9,
+         "id": "b",
+         "schema": {
+          "collection": "notes",
+          "fields": [
+           {
+            "name": "title",
+            "type": "string"
+           },
+           {
+            "name": "n",
+            "type": "number"
+           }
+          ],
+          "namespace": "test/space",
+          "table": "doc_1",
+          "text": [
+           "title"
+          ]
+         }
+        }
+       }
+      ],
+      [
+       {
+        "created_at": "2025-01-01T00:00:59Z",
+        "name": "a.one",
+        "payload": "{}",
+        "source": "test",
+        "subject": "x"
+       }
+      ],
+      "2025-01-01T00:00:03Z"
+     ],
+     "answer": {
+      "error": "docstore: test/space/notes/b expected rev 9 but is at rev 1; re-read it and apply your change to that version"
+     }
+    },
+    {
+     "op": "CommitDocumentWritesWithEvents",
+     "args": [
+      [
+       {
+        "fact": {
+         "name": "document.changed",
+         "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\",\"id\":\"x\",\"deleted\":true}",
+         "subject": "test/space/notes/x"
+        },
+        "write": {
+         "delete": true,
+         "expected": null,
+         "id": "x",
+         "schema": {
+          "collection": "notes",
+          "fields": [
+           {
+            "name": "title",
+            "type": "string"
+           },
+           {
+            "name": "n",
+            "type": "number"
+           }
+          ],
+          "namespace": "test/space",
+          "table": "doc_1",
+          "text": [
+           "title"
+          ]
+         }
+        }
+       },
+       {
+        "fact": {
+         "name": "document.changed",
+         "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\",\"id\":\"y\",\"deleted\":true}",
+         "subject": "test/space/notes/y"
+        },
+        "write": {
+         "delete": true,
+         "expected": null,
+         "id": "y",
+         "schema": {
+          "collection": "notes",
+          "fields": [
+           {
+            "name": "title",
+            "type": "string"
+           },
+           {
+            "name": "n",
+            "type": "number"
+           }
+          ],
+          "namespace": "test/space",
+          "table": "doc_1",
+          "text": [
+           "title"
+          ]
+         }
+        }
+       }
+      ],
+      [
+       {
+        "created_at": "2025-01-01T00:00:59Z",
+        "name": "a.one",
+        "payload": "{}",
+        "source": "test",
+        "subject": "x"
+       }
+      ],
+      "2025-01-01T00:00:03Z"
+     ],
+     "answer": [
+      [
+       {
+        "changed": false,
+        "rev": 0,
+        "seq": 0
+       },
+       {
+        "changed": false,
+        "rev": 0,
+        "seq": 0
+       }
+      ],
+      []
+     ]
+    },
+    {
+     "op": "CommitDocumentWrite",
+     "args": [
+      {
+       "body": "{\"n\":2}",
+       "expected": null,
+       "id": "d",
+       "schema": {
+        "collection": "notes",
+        "fields": [
+         {
+          "name": "title",
+          "type": "string"
+         },
+         {
+          "name": "n",
+          "type": "number"
+         }
+        ],
+        "namespace": "test/space",
+        "table": "doc_1",
+        "text": [
+         "title"
+        ]
+       }
+      },
+      {
+       "name": "document.changed",
+       "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\",\"id\":\"d\"}",
+       "subject": "test/space/notes/d"
+      },
+      "2025-01-01T00:00:05Z"
+     ],
+     "answer": {
+      "changed": true,
+      "rev": 1,
+      "seq": 9
+     }
+    },
+    {
+     "op": "ReadDocument",
+     "args": [
+      "test/space",
+      "notes",
+      "b"
+     ],
+     "answer": [
+      {
+       "as_of_seq": 9,
+       "document": {
+        "body": "{\"title\":\"B\"}",
+        "created_at": "2025-01-01T00:00:03.000000000Z",
+        "id": "b",
+        "rev": 1,
+        "updated_at": "2025-01-01T00:00:03.000000000Z"
+       },
+       "found": true
+      },
+      true
+     ]
+    },
+    {
+     "op": "ReadDocument",
+     "args": [
+      "test/space",
+      "notes",
+      "a"
+     ],
+     "answer": [
+      {
+       "as_of_seq": 9,
+       "document": null,
+       "found": false
+      },
+      true
+     ]
+    },
+    {
+     "op": "ReadAllDocuments",
+     "args": [
+      {
+       "collection": "notes",
+       "fields": [
+        {
+         "name": "title",
+         "type": "string"
+        },
+        {
+         "name": "n",
+         "type": "number"
+        }
+       ],
+       "namespace": "test/space",
+       "table": "doc_1",
+       "text": [
+        "title"
+       ]
+      }
+     ],
+     "answer": [
+      {
+       "body": "{\"title\":\"B\"}",
+       "created_at": "2025-01-01T00:00:03.000000000Z",
+       "id": "b",
+       "rev": 1,
+       "updated_at": "2025-01-01T00:00:03.000000000Z"
+      },
+      {
+       "body": "{\"title\":\"C\"}",
+       "created_at": "2025-01-01T00:00:03.000000000Z",
+       "id": "c",
+       "rev": 1,
+       "updated_at": "2025-01-01T00:00:03.000000000Z"
+      },
+      {
+       "body": "{\"n\":2}",
+       "created_at": "2025-01-01T00:00:05.000000000Z",
+       "id": "d",
+       "rev": 1,
+       "updated_at": "2025-01-01T00:00:05.000000000Z"
+      }
+     ]
+    },
+    {
+     "op": "CountDocuments",
+     "args": [
+      {
+       "collection": "notes",
+       "fields": [
+        {
+         "name": "title",
+         "type": "string"
+        },
+        {
+         "name": "n",
+         "type": "number"
+        }
+       ],
+       "namespace": "test/space",
+       "table": "doc_1",
+       "text": [
+        "title"
+       ]
+      }
+     ],
+     "answer": 3
+    },
+    {
+     "op": "GetDocument",
+     "args": [
+      {
+       "collection": "notes",
+       "fields": [
+        {
+         "name": "title",
+         "type": "string"
+        },
+        {
+         "name": "n",
+         "type": "number"
+        }
+       ],
+       "namespace": "test/space",
+       "table": "doc_1",
+       "text": [
+        "title"
+       ]
+      },
+      "b"
+     ],
+     "answer": [
+      {
+       "body": "{\"title\":\"B\"}",
+       "created_at": "2025-01-01T00:00:03.000000000Z",
+       "id": "b",
+       "rev": 1,
+       "updated_at": "2025-01-01T00:00:03.000000000Z"
+      },
+      true
+     ]
+    },
+    {
+     "op": "GetDocument",
+     "args": [
+      {
+       "collection": "notes",
+       "fields": [
+        {
+         "name": "title",
+         "type": "string"
+        },
+        {
+         "name": "n",
+         "type": "number"
+        }
+       ],
+       "namespace": "test/space",
+       "table": "doc_1",
+       "text": [
+        "title"
+       ]
+      },
+      "a"
+     ],
+     "answer": [
+      null,
+      false
+     ]
+    },
+    {
+     "op": "DefineDocumentCollection",
+     "args": [
+      {
+       "collection": "notes",
+       "fields": [
+        {
+         "name": "title",
+         "type": "string"
+        }
+       ],
+       "namespace": "test/space",
+       "table": "doc_1",
+       "text": null
+      },
+      "2027-01-01T00:00:00.5Z",
+      {
+       "name": "document.collection.redeclared",
+       "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\"}",
+       "subject": "test/space/notes"
+      }
+     ],
+     "answer": true
+    },
+    {
+     "op": "ReadAllDocuments",
+     "args": [
+      {
+       "collection": "notes",
+       "fields": [
+        {
+         "name": "title",
+         "type": "string"
+        },
+        {
+         "name": "n",
+         "type": "number"
+        }
+       ],
+       "namespace": "test/space",
+       "table": "doc_1",
+       "text": [
+        "title"
+       ]
+      }
+     ],
+     "answer": [
+      {
+       "body": "{\"title\":\"B\"}",
+       "created_at": "2025-01-01T00:00:03.000000000Z",
+       "id": "b",
+       "rev": 1,
+       "updated_at": "2025-01-01T00:00:03.000000000Z"
+      },
+      {
+       "body": "{\"title\":\"C\"}",
+       "created_at": "2025-01-01T00:00:03.000000000Z",
+       "id": "c",
+       "rev": 1,
+       "updated_at": "2025-01-01T00:00:03.000000000Z"
+      },
+      {
+       "body": "{\"n\":2}",
+       "created_at": "2025-01-01T00:00:05.000000000Z",
+       "id": "d",
+       "rev": 1,
+       "updated_at": "2025-01-01T00:00:05.000000000Z"
+      }
+     ]
+    },
+    {
+     "op": "DeleteDocumentCollection",
+     "args": [
+      "test/space",
+      "more",
+      {
+       "name": "document.collection.removed",
+       "payload": "{\"namespace\":\"test/space\",\"collection\":\"more\",\"documents\":0}",
+       "subject": "test/space/more"
+      }
+     ],
+     "answer": 0
+    },
+    {
+     "op": "DeleteDocumentCollection",
+     "args": [
+      "test/space",
+      "more",
+      {
+       "name": "document.collection.removed",
+       "payload": "{\"namespace\":\"test/space\",\"collection\":\"more\",\"documents\":0}",
+       "subject": "test/space/more"
+      }
+     ],
+     "answer": 0
+    },
+    {
+     "op": "Reopen",
+     "args": [],
+     "answer": null
+    },
+    {
+     "op": "CountDocuments",
+     "args": [
+      {
+       "collection": "notes",
+       "fields": [
+        {
+         "name": "title",
+         "type": "string"
+        },
+        {
+         "name": "n",
+         "type": "number"
+        }
+       ],
+       "namespace": "test/space",
+       "table": "doc_1",
+       "text": [
+        "title"
+       ]
+      }
+     ],
+     "answer": 3
+    }
+   ],
+   "rows": {
+    "home.bus_events": [
+     {
+      "created_at": "2025-01-01T00:00:02Z",
+      "name": "a.one",
+      "payload": "{}",
+      "seq": 2,
+      "source": "test",
+      "subject": "x"
+     },
+     {
+      "created_at": "2025-01-01T00:00:02Z",
+      "name": "a.two",
+      "payload": "{}",
+      "seq": 3,
+      "source": "test",
+      "subject": "y"
+     },
+     {
+      "created_at": "2025-01-01T00:00:02Z",
+      "name": "document.changed",
+      "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\",\"id\":\"a\"}",
+      "seq": 1,
+      "source": "",
+      "subject": "test/space/notes/a"
+     },
+     {
+      "created_at": "2025-01-01T00:00:02Z",
+      "name": "document.changed",
+      "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\",\"id\":\"a\"}",
+      "seq": 4,
+      "source": "",
+      "subject": "test/space/notes/a"
+     },
+     {
+      "created_at": "2025-01-01T00:00:03Z",
+      "name": "a.one",
+      "payload": "{}",
+      "seq": 8,
+      "source": "test",
+      "subject": "x"
+     },
+     {
+      "created_at": "2025-01-01T00:00:03Z",
+      "name": "document.changed",
+      "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\",\"id\":\"a\",\"deleted\":true}",
+      "seq": 7,
+      "source": "",
+      "subject": "test/space/notes/a"
+     },
+     {
+      "created_at": "2025-01-01T00:00:03Z",
+      "name": "document.changed",
+      "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\",\"id\":\"b\"}",
+      "seq": 5,
+      "source": "",
+      "subject": "test/space/notes/b"
+     },
+     {
+      "created_at": "2025-01-01T00:00:03Z",
+      "name": "document.changed",
+      "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\",\"id\":\"c\"}",
+      "seq": 6,
+      "source": "",
+      "subject": "test/space/notes/c"
+     },
+     {
+      "created_at": "2025-01-01T00:00:05Z",
+      "name": "document.changed",
+      "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\",\"id\":\"d\"}",
+      "seq": 9,
+      "source": "",
+      "subject": "test/space/notes/d"
+     },
+     {
+      "created_at": "nowTZ",
+      "name": "document.collection.redeclared",
+      "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\"}",
+      "seq": 10,
+      "source": "",
+      "subject": "test/space/notes"
+     },
+     {
+      "created_at": "nowTZ",
+      "name": "document.collection.removed",
+      "payload": "{\"namespace\":\"test/space\",\"collection\":\"more\",\"documents\":0}",
+      "seq": 11,
+      "source": "",
+      "subject": "test/space/more"
+     }
+    ],
+    "home.doc_1": [
+     {
+      "body": "{\"n\":2}",
+      "created_at": "2025-01-01T00:00:05.000000000Z",
+      "f_title": null,
+      "id": "d",
+      "rev": 1,
+      "updated_at": "2025-01-01T00:00:05.000000000Z"
+     },
+     {
+      "body": "{\"title\":\"B\"}",
+      "created_at": "2025-01-01T00:00:03.000000000Z",
+      "f_title": "B",
+      "id": "b",
+      "rev": 1,
+      "updated_at": "2025-01-01T00:00:03.000000000Z"
+     },
+     {
+      "body": "{\"title\":\"C\"}",
+      "created_at": "2025-01-01T00:00:03.000000000Z",
+      "f_title": "C",
+      "id": "c",
+      "rev": 1,
+      "updated_at": "2025-01-01T00:00:03.000000000Z"
+     }
+    ],
+    "home.document_collections": [
+     {
+      "collection": "notes",
+      "fields_json": "[{\"name\":\"title\",\"type\":\"string\"}]",
+      "id": 1,
+      "namespace": "test/space",
+      "text_json": "null",
+      "updated_at": "nowT.Z"
+     }
+    ],
+    "home.sqlite_sequence": [
+     {
+      "name": "automation_definitions",
+      "seq": 0
+     },
+     {
+      "name": "bus_events",
+      "seq": 11
+     },
+     {
+      "name": "document_collections",
+      "seq": 2
+     },
+     {
+      "name": "outpost_outbox",
+      "seq": 0
+     }
+    ]
+   }
+  },
+  {
+   "name": "questions about documents",
+   "seeds": null,
+   "calls": [
+    {
+     "op": "DefineDocumentCollection",
+     "args": [
+      {
+       "collection": "notes",
+       "fields": [
+        {
+         "name": "title",
+         "type": "string"
+        },
+        {
+         "name": "n",
+         "type": "number"
+        }
+       ],
+       "namespace": "test/space",
+       "table": "doc_1",
+       "text": [
+        "title"
+       ]
+      },
+      "2027-01-01T00:00:00.5Z",
+      {
+       "name": "document.collection.redeclared",
+       "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\"}",
+       "subject": "test/space/notes"
+      }
+     ],
+     "answer": false
+    },
+    {
+     "op": "CommitDocumentWritesWithEvents",
+     "args": [
+      [
+       {
+        "fact": {
+         "name": "document.changed",
+         "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\",\"id\":\"a\"}",
+         "subject": "test/space/notes/a"
+        },
+        "write": {
+         "body": "{\"title\":\"Reading <b> words & é\",\"n\":1.50}",
+         "expected": null,
+         "id": "a",
+         "schema": {
+          "collection": "notes",
+          "fields": [
+           {
+            "name": "title",
+            "type": "string"
+           },
+           {
+            "name": "n",
+            "type": "number"
+           }
+          ],
+          "namespace": "test/space",
+          "table": "doc_1",
+          "text": [
+           "title"
+          ]
+         }
+        }
+       },
+       {
+        "fact": {
+         "name": "document.changed",
+         "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\",\"id\":\"b\"}",
+         "subject": "test/space/notes/b"
+        },
+        "write": {
+         "body": "{\"title\":\"reads a word\",\"n\":2}",
+         "expected": null,
+         "id": "b",
+         "schema": {
+          "collection": "notes",
+          "fields": [
+           {
+            "name": "title",
+            "type": "string"
+           },
+           {
+            "name": "n",
+            "type": "number"
+           }
+          ],
+          "namespace": "test/space",
+          "table": "doc_1",
+          "text": [
+           "title"
+          ]
+         }
+        }
+       },
+       {
+        "fact": {
+         "name": "document.changed",
+         "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\",\"id\":\"c\"}",
+         "subject": "test/space/notes/c"
+        },
+        "write": {
+         "body": "{\"n\":2}",
+         "expected": null,
+         "id": "c",
+         "schema": {
+          "collection": "notes",
+          "fields": [
+           {
+            "name": "title",
+            "type": "string"
+           },
+           {
+            "name": "n",
+            "type": "number"
+           }
+          ],
+          "namespace": "test/space",
+          "table": "doc_1",
+          "text": [
+           "title"
+          ]
+         }
+        }
+       },
+       {
+        "fact": {
+         "name": "document.changed",
+         "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\",\"id\":\"d\"}",
+         "subject": "test/space/notes/d"
+        },
+        "write": {
+         "body": "{\"title\":null,\"n\":\"x\"}",
+         "expected": null,
+         "id": "d",
+         "schema": {
+          "collection": "notes",
+          "fields": [
+           {
+            "name": "title",
+            "type": "string"
+           },
+           {
+            "name": "n",
+            "type": "number"
+           }
+          ],
+          "namespace": "test/space",
+          "table": "doc_1",
+          "text": [
+           "title"
+          ]
+         }
+        }
+       }
+      ],
+      [],
+      "2025-01-01T00:00:03Z"
+     ],
+     "answer": [
+      [
+       {
+        "changed": true,
+        "rev": 1,
+        "seq": 1
+       },
+       {
+        "changed": true,
+        "rev": 1,
+        "seq": 2
+       },
+       {
+        "changed": true,
+        "rev": 1,
+        "seq": 3
+       },
+       {
+        "changed": true,
+        "rev": 1,
+        "seq": 4
+       }
+      ],
+      []
+     ]
+    },
+    {
+     "op": "ReadQuery",
+     "args": [
+      {
+       "collection": "notes",
+       "namespace": "test/space"
+      }
+     ],
+     "answer": [
+      {
+       "as_of_seq": 4,
+       "documents": [
+        {
+         "body": "{\"title\":\"Reading <b> words & é\",\"n\":1.50}",
+         "created_at": "2025-01-01T00:00:03.000000000Z",
+         "id": "a",
+         "rev": 1,
+         "updated_at": "2025-01-01T00:00:03.000000000Z"
+        },
+        {
+         "body": "{\"title\":\"reads a word\",\"n\":2}",
+         "created_at": "2025-01-01T00:00:03.000000000Z",
+         "id": "b",
+         "rev": 1,
+         "updated_at": "2025-01-01T00:00:03.000000000Z"
+        },
+        {
+         "body": "{\"n\":2}",
+         "created_at": "2025-01-01T00:00:03.000000000Z",
+         "id": "c",
+         "rev": 1,
+         "updated_at": "2025-01-01T00:00:03.000000000Z"
+        },
+        {
+         "body": "{\"title\":null,\"n\":\"x\"}",
+         "created_at": "2025-01-01T00:00:03.000000000Z",
+         "id": "d",
+         "rev": 1,
+         "updated_at": "2025-01-01T00:00:03.000000000Z"
+        }
+       ],
+       "schema": {
+        "collection": "notes",
+        "fields": [
+         {
+          "name": "title",
+          "type": "string"
+         },
+         {
+          "name": "n",
+          "type": "number"
+         }
+        ],
+        "namespace": "test/space"
+       }
+      },
+      true
+     ]
+    },
+    {
+     "op": "CountQuery",
+     "args": [
+      {
+       "collection": "notes",
+       "namespace": "test/space"
+      }
+     ],
+     "answer": [
+      {
+       "as_of_seq": 4,
+       "count": 4,
+       "schema": {
+        "collection": "notes",
+        "fields": [
+         {
+          "name": "title",
+          "type": "string"
+         },
+         {
+          "name": "n",
+          "type": "number"
+         }
+        ],
+        "namespace": "test/space"
+       }
+      },
+      true
+     ]
+    },
+    {
+     "op": "ReadQuery",
+     "args": [
+      {
+       "collection": "notes",
+       "limit": 2,
+       "namespace": "test/space",
+       "sort": {
+        "desc": true,
+        "field": "n"
+       }
+      }
+     ],
+     "answer": [
+      {
+       "as_of_seq": 4,
+       "documents": [
+        {
+         "body": "{\"title\":null,\"n\":\"x\"}",
+         "created_at": "2025-01-01T00:00:03.000000000Z",
+         "id": "d",
+         "rev": 1,
+         "updated_at": "2025-01-01T00:00:03.000000000Z"
+        },
+        {
+         "body": "{\"n\":2}",
+         "created_at": "2025-01-01T00:00:03.000000000Z",
+         "id": "c",
+         "rev": 1,
+         "updated_at": "2025-01-01T00:00:03.000000000Z"
+        }
+       ],
+       "schema": {
+        "collection": "notes",
+        "fields": [
+         {
+          "name": "title",
+          "type": "string"
+         },
+         {
+          "name": "n",
+          "type": "number"
+         }
+        ],
+        "namespace": "test/space"
+       }
+      },
+      true
+     ]
+    },
+    {
+     "op": "ReadQuery",
+     "args": [
+      {
+       "after": "b",
+       "collection": "notes",
+       "limit": 2,
+       "namespace": "test/space",
+       "sort": {
+        "desc": true,
+        "field": "n"
+       }
+      }
+     ],
+     "answer": [
+      {
+       "as_of_seq": 4,
+       "documents": [
+        {
+         "body": "{\"title\":\"Reading <b> words & é\",\"n\":1.50}",
+         "created_at": "2025-01-01T00:00:03.000000000Z",
+         "id": "a",
+         "rev": 1,
+         "updated_at": "2025-01-01T00:00:03.000000000Z"
+        }
+       ],
+       "schema": {
+        "collection": "notes",
+        "fields": [
+         {
+          "name": "title",
+          "type": "string"
+         },
+         {
+          "name": "n",
+          "type": "number"
+         }
+        ],
+        "namespace": "test/space"
+       }
+      },
+      true
+     ]
+    },
+    {
+     "op": "ReadQuery",
+     "args": [
+      {
+       "after": "gone",
+       "collection": "notes",
+       "namespace": "test/space"
+      }
+     ],
+     "answer": {
+      "error": "docstore: test/space/notes cannot page after \"gone\", which no longer exists; page again from the start, or use the id of a document that is still stored"
+     }
+    },
+    {
+     "op": "CountQuery",
+     "args": [
+      {
+       "after": "b",
+       "collection": "notes",
+       "namespace": "test/space"
+      }
+     ],
+     "answer": [
+      {
+       "as_of_seq": 4,
+       "count": 2,
+       "schema": {
+        "collection": "notes",
+        "fields": [
+         {
+          "name": "title",
+          "type": "string"
+         },
+         {
+          "name": "n",
+          "type": "number"
+         }
+        ],
+        "namespace": "test/space"
+       }
+      },
+      true
+     ]
+    },
+    {
+     "op": "ReadQuery",
+     "args": [
+      {
+       "collection": "notes",
+       "filters": [
+        {
+         "field": "n",
+         "op": "gte",
+         "value": 1.5
+        },
+        {
+         "field": "title",
+         "op": "eq",
+         "value": "reads a word"
+        }
+       ],
+       "namespace": "test/space"
+      }
+     ],
+     "answer": [
+      {
+       "as_of_seq": 4,
+       "documents": [
+        {
+         "body": "{\"title\":\"reads a word\",\"n\":2}",
+         "created_at": "2025-01-01T00:00:03.000000000Z",
+         "id": "b",
+         "rev": 1,
+         "updated_at": "2025-01-01T00:00:03.000000000Z"
+        }
+       ],
+       "schema": {
+        "collection": "notes",
+        "fields": [
+         {
+          "name": "title",
+          "type": "string"
+         },
+         {
+          "name": "n",
+          "type": "number"
+         }
+        ],
+        "namespace": "test/space"
+       }
+      },
+      true
+     ]
+    },
+    {
+     "op": "CountQuery",
+     "args": [
+      {
+       "collection": "notes",
+       "filters": [
+        {
+         "field": "n",
+         "op": "gte",
+         "value": 1.5
+        }
+       ],
+       "namespace": "test/space"
+      }
+     ],
+     "answer": [
+      {
+       "as_of_seq": 4,
+       "count": 4,
+       "schema": {
+        "collection": "notes",
+        "fields": [
+         {
+          "name": "title",
+          "type": "string"
+         },
+         {
+          "name": "n",
+          "type": "number"
+         }
+        ],
+        "namespace": "test/space"
+       }
+      },
+      true
+     ]
+    },
+    {
+     "op": "ReadQuery",
+     "args": [
+      {
+       "collection": "notes",
+       "filters": [
+        {
+         "field": "nothing",
+         "op": "eq",
+         "value": 1
+        }
+       ],
+       "namespace": "test/space"
+      }
+     ],
+     "answer": {
+      "error": "docstore: test/space/notes cannot filter on \"nothing\", which the collection does not declare (queryable: n, title, created_at, updated_at)"
+     }
+    },
+    {
+     "op": "ReadQuery",
+     "args": [
+      {
+       "collection": "notes",
+       "filters": [
+        {
+         "field": "n",
+         "op": "like",
+         "value": 1
+        }
+       ],
+       "namespace": "test/space"
+      }
+     ],
+     "answer": {
+      "error": "docstore: test/space/notes filter on \"n\" uses operator \"like\"; use eq, lt, lte, gt or gte"
+     }
+    },
+    {
+     "op": "CountQuery",
+     "args": [
+      {
+       "collection": "notes",
+       "filters": [
+        {
+         "field": "n",
+         "op": "eq",
+         "value": "x"
+        }
+       ],
+       "namespace": "test/space"
+      }
+     ],
+     "answer": {
+      "error": "docstore: test/space/notes filter on \"n\" needs a number value, got string (x)"
+     }
+    },
+    {
+     "op": "ReadQuery",
+     "args": [
+      {
+       "collection": "notes",
+       "limit": -1,
+       "namespace": "test/space"
+      }
+     ],
+     "answer": {
+      "error": "docstore: test/space/notes limit is -1; a limit must be positive"
+     }
+    },
+    {
+     "op": "ReadQuery",
+     "args": [
+      {
+       "collection": "notes",
+       "limit": 5000,
+       "namespace": "test/space"
+      }
+     ],
+     "answer": {
+      "error": "docstore: test/space/notes limit is 5000, above the maximum of 1000; page instead, passing the last document's id as the query's after cursor"
+     }
+    },
+    {
+     "op": "ReadQuery",
+     "args": [
+      {
+       "collection": "notes",
+       "namespace": "test/space",
+       "sort": {
+        "field": "nothing"
+       }
+      }
+     ],
+     "answer": {
+      "error": "docstore: test/space/notes cannot sort on \"nothing\", which the collection does not declare (queryable: n, title, created_at, updated_at)"
+     }
+    },
+    {
+     "op": "ReadQuery",
+     "args": [
+      {
+       "collection": "nothing",
+       "namespace": "test/space"
+      }
+     ],
+     "answer": [
+      {
+       "as_of_seq": 0,
+       "documents": [],
+       "schema": {
+        "collection": "",
+        "fields": [],
+        "namespace": ""
+       }
+      },
+      false
+     ]
+    },
+    {
+     "op": "CountQuery",
+     "args": [
+      {
+       "collection": "nothing",
+       "namespace": "test/space"
+      }
+     ],
+     "answer": [
+      {
+       "as_of_seq": 0,
+       "count": 0,
+       "schema": {
+        "collection": "",
+        "fields": [],
+        "namespace": ""
+       }
+      },
+      false
+     ]
+    },
+    {
+     "op": "ReadDocumentsByID",
+     "args": [
+      {
+       "collection": "notes",
+       "fields": [
+        {
+         "name": "title",
+         "type": "string"
+        },
+        {
+         "name": "n",
+         "type": "number"
+        }
+       ],
+       "namespace": "test/space",
+       "table": "doc_1",
+       "text": [
+        "title"
+       ]
+      },
+      []
+     ],
+     "answer": {}
+    },
+    {
+     "op": "ReadDocumentsByID",
+     "args": [
+      {
+       "collection": "notes",
+       "fields": [
+        {
+         "name": "title",
+         "type": "string"
+        },
+        {
+         "name": "n",
+         "type": "number"
+        }
+       ],
+       "namespace": "test/space",
+       "table": "doc_1",
+       "text": [
+        "title"
+       ]
+      },
+      [
+       "a",
+       "c",
+       "x"
+      ]
+     ],
+     "answer": {
+      "a": {
+       "body": "{\"title\":\"Reading <b> words & é\",\"n\":1.50}",
+       "created_at": "2025-01-01T00:00:03.000000000Z",
+       "id": "a",
+       "rev": 1,
+       "updated_at": "2025-01-01T00:00:03.000000000Z"
+      },
+      "c": {
+       "body": "{\"n\":2}",
+       "created_at": "2025-01-01T00:00:03.000000000Z",
+       "id": "c",
+       "rev": 1,
+       "updated_at": "2025-01-01T00:00:03.000000000Z"
+      }
+     }
+    },
+    {
+     "op": "MatchText",
+     "args": [
+      {
+       "collection": "notes",
+       "fields": [
+        {
+         "name": "title",
+         "type": "string"
+        },
+        {
+         "name": "n",
+         "type": "number"
+        }
+       ],
+       "namespace": "test/space",
+       "table": "doc_1",
+       "text": [
+        "title"
+       ]
+      },
+      [
+       "read",
+       "word"
+      ],
+      ""
+     ],
+     "answer": [
+      {
+       "carries": [
+        [
+         true,
+         true
+        ]
+       ],
+       "created_at": "2025-01-01T00:00:03.000000000Z",
+       "id": "a",
+       "key": "",
+       "score": [
+        0.9838218046657288
+       ]
+      },
+      {
+       "carries": [
+        [
+         true,
+         true
+        ]
+       ],
+       "created_at": "2025-01-01T00:00:03.000000000Z",
+       "id": "b",
+       "key": "",
+       "score": [
+        1.1508858847033054
+       ]
+      }
+     ]
+    },
+    {
+     "op": "MatchText",
+     "args": [
+      {
+       "collection": "notes",
+       "fields": [
+        {
+         "name": "title",
+         "type": "string"
+        },
+        {
+         "name": "n",
+         "type": "number"
+        }
+       ],
+       "namespace": "test/space",
+       "table": "doc_1",
+       "text": [
+        "title"
+       ]
+      },
+      [
+       "read"
+      ],
+      "title"
+     ],
+     "answer": [
+      {
+       "carries": [
+        [
+         true
+        ]
+       ],
+       "created_at": "2025-01-01T00:00:03.000000000Z",
+       "id": "a",
+       "key": "Reading <b> words & é",
+       "score": [
+        0.4919109023328644
+       ]
+      },
+      {
+       "carries": [
+        [
+         true
+        ]
+       ],
+       "created_at": "2025-01-01T00:00:03.000000000Z",
+       "id": "b",
+       "key": "reads a word",
+       "score": [
+        0.5754429423516527
+       ]
+      }
+     ]
+    },
+    {
+     "op": "MatchText",
+     "args": [
+      {
+       "collection": "notes",
+       "fields": [
+        {
+         "name": "title",
+         "type": "string"
+        },
+        {
+         "name": "n",
+         "type": "number"
+        }
+       ],
+       "namespace": "test/space",
+       "table": "doc_1",
+       "text": [
+        "title"
+       ]
+      },
+      [],
+      ""
+     ],
+     "answer": []
+    },
+    {
+     "op": "MatchText",
+     "args": [
+      {
+       "collection": "notes",
+       "fields": [
+        {
+         "name": "title",
+         "type": "string"
+        },
+        {
+         "name": "n",
+         "type": "number"
+        }
+       ],
+       "namespace": "test/space",
+       "table": "doc_1",
+       "text": [
+        "title"
+       ]
+      },
+      [
+       "read"
+      ],
+      "n"
+     ],
+     "answer": {
+      "error": "store: test/space/notes has no string key field \"n\""
+     }
+    },
+    {
+     "op": "MatchText",
+     "args": [
+      {
+       "collection": "notes",
+       "fields": [
+        {
+         "name": "title",
+         "type": "string"
+        },
+        {
+         "name": "n",
+         "type": "number"
+        }
+       ],
+       "namespace": "test/space",
+       "table": "doc_1",
+       "text": [
+        "title"
+       ]
+      },
+      [
+       "nowhere"
+      ],
+      ""
+     ],
+     "answer": []
+    },
+    {
+     "op": "TextSpans",
+     "args": [
+      {
+       "collection": "notes",
+       "fields": [
+        {
+         "name": "title",
+         "type": "string"
+        },
+        {
+         "name": "n",
+         "type": "number"
+        }
+       ],
+       "namespace": "test/space",
+       "table": "doc_1",
+       "text": [
+        "title"
+       ]
+      },
+      [
+       "a",
+       "b",
+       "c"
+      ],
+      [
+       "read",
+       "word"
+      ]
+     ],
+     "answer": {
+      "a": {
+       "spans": [
+        [
+         [
+          0,
+          7
+         ],
+         [
+          12,
+          17
+         ]
+        ]
+       ],
+       "text": [
+        "Reading <b> words & é"
+       ]
+      },
+      "b": {
+       "spans": [
+        [
+         [
+          0,
+          5
+         ],
+         [
+          8,
+          12
+         ]
+        ]
+       ],
+       "text": [
+        "reads a word"
+       ]
+      }
+     }
+    },
+    {
+     "op": "TextSpans",
+     "args": [
+      {
+       "collection": "notes",
+       "fields": [
+        {
+         "name": "title",
+         "type": "string"
+        },
+        {
+         "name": "n",
+         "type": "number"
+        }
+       ],
+       "namespace": "test/space",
+       "table": "doc_1",
+       "text": [
+        "title"
+       ]
+      },
+      [],
+      [
+       "read"
+      ]
+     ],
+     "answer": {}
+    },
+    {
+     "op": "TextSpans",
+     "args": [
+      {
+       "collection": "notes",
+       "fields": [
+        {
+         "name": "title",
+         "type": "string"
+        },
+        {
+         "name": "n",
+         "type": "number"
+        }
+       ],
+       "namespace": "test/space",
+       "table": "doc_1",
+       "text": [
+        "title"
+       ]
+      },
+      [
+       "a"
+      ],
+      []
+     ],
+     "answer": {}
+    }
+   ],
+   "rows": {
+    "home.bus_events": [
+     {
+      "created_at": "2025-01-01T00:00:03Z",
+      "name": "document.changed",
+      "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\",\"id\":\"a\"}",
+      "seq": 1,
+      "source": "",
+      "subject": "test/space/notes/a"
+     },
+     {
+      "created_at": "2025-01-01T00:00:03Z",
+      "name": "document.changed",
+      "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\",\"id\":\"b\"}",
+      "seq": 2,
+      "source": "",
+      "subject": "test/space/notes/b"
+     },
+     {
+      "created_at": "2025-01-01T00:00:03Z",
+      "name": "document.changed",
+      "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\",\"id\":\"c\"}",
+      "seq": 3,
+      "source": "",
+      "subject": "test/space/notes/c"
+     },
+     {
+      "created_at": "2025-01-01T00:00:03Z",
+      "name": "document.changed",
+      "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\",\"id\":\"d\"}",
+      "seq": 4,
+      "source": "",
+      "subject": "test/space/notes/d"
+     }
+    ],
+    "home.doc_1": [
+     {
+      "body": "{\"n\":2}",
+      "created_at": "2025-01-01T00:00:03.000000000Z",
+      "f_n": 2,
+      "f_title": null,
+      "id": "c",
+      "rev": 1,
+      "updated_at": "2025-01-01T00:00:03.000000000Z"
+     },
+     {
+      "body": "{\"title\":\"Reading <b> words & é\",\"n\":1.50}",
+      "created_at": "2025-01-01T00:00:03.000000000Z",
+      "f_n": 1.5,
+      "f_title": "Reading <b> words & é",
+      "id": "a",
+      "rev": 1,
+      "updated_at": "2025-01-01T00:00:03.000000000Z"
+     },
+     {
+      "body": "{\"title\":\"reads a word\",\"n\":2}",
+      "created_at": "2025-01-01T00:00:03.000000000Z",
+      "f_n": 2,
+      "f_title": "reads a word",
+      "id": "b",
+      "rev": 1,
+      "updated_at": "2025-01-01T00:00:03.000000000Z"
+     },
+     {
+      "body": "{\"title\":null,\"n\":\"x\"}",
+      "created_at": "2025-01-01T00:00:03.000000000Z",
+      "f_n": "x",
+      "f_title": null,
+      "id": "d",
+      "rev": 1,
+      "updated_at": "2025-01-01T00:00:03.000000000Z"
+     }
+    ],
+    "home.doc_1_text": [
+     {
+      "created_at": "2025-01-01T00:00:03.000000000Z",
+      "f_title": "",
+      "fields_json": "{\"title\":null}",
+      "id": "d"
+     },
+     {
+      "created_at": "2025-01-01T00:00:03.000000000Z",
+      "f_title": "",
+      "fields_json": "{}",
+      "id": "c"
+     },
+     {
+      "created_at": "2025-01-01T00:00:03.000000000Z",
+      "f_title": "Reading <b> words & é",
+      "fields_json": "{\"title\":\"Reading \\u003cb\\u003e words \\u0026 é\"}",
+      "id": "a"
+     },
+     {
+      "created_at": "2025-01-01T00:00:03.000000000Z",
+      "f_title": "reads a word",
+      "fields_json": "{\"title\":\"reads a word\"}",
+      "id": "b"
+     }
+    ],
+    "home.doc_1_text_content": [
+     {
+      "c0id": "a",
+      "c1f_title": "Reading <b> words & é",
+      "c2created_at": "2025-01-01T00:00:03.000000000Z",
+      "c3fields_json": "{\"title\":\"Reading \\u003cb\\u003e words \\u0026 é\"}",
+      "docid": 1
+     },
+     {
+      "c0id": "b",
+      "c1f_title": "reads a word",
+      "c2created_at": "2025-01-01T00:00:03.000000000Z",
+      "c3fields_json": "{\"title\":\"reads a word\"}",
+      "docid": 2
+     },
+     {
+      "c0id": "c",
+      "c1f_title": "",
+      "c2created_at": "2025-01-01T00:00:03.000000000Z",
+      "c3fields_json": "{}",
+      "docid": 3
+     },
+     {
+      "c0id": "d",
+      "c1f_title": "",
+      "c2created_at": "2025-01-01T00:00:03.000000000Z",
+      "c3fields_json": "{\"title\":null}",
+      "docid": 4
+     }
+    ],
+    "home.doc_1_text_docsize": [
+     {
+      "docid": 1,
+      "size": "x00040000"
+     },
+     {
+      "docid": 2,
+      "size": "x00030000"
+     },
+     {
+      "docid": 3,
+      "size": "x00000000"
+     },
+     {
+      "docid": 4,
+      "size": "x00000000"
+     }
+    ],
+    "home.doc_1_text_segdir": [
+     {
+      "end_block": "0 33",
+      "idx": 1,
+      "leaves_end_block": 0,
+      "level": 0,
+      "root": "x0001610502010103000004726561640502010102000004776f7264050201010400",
+      "start_block": 0
+     },
+     {
+      "end_block": "0 43",
+      "idx": 0,
+      "leaves_end_block": 0,
+      "level": 0,
+      "root": "x0001620501010103000004726561640501010102000004776f72640501010104000002c3a9050101010500",
+      "start_block": 0
+     }
+    ],
+    "home.doc_1_text_segments": [],
+    "home.doc_1_text_stat": [
+     {
+      "id": 0,
+      "value": "x040007000022"
+     }
+    ],
+    "home.document_collections": [
+     {
+      "collection": "notes",
+      "fields_json": "[{\"name\":\"title\",\"type\":\"string\"},{\"name\":\"n\",\"type\":\"number\"}]",
+      "id": 1,
+      "namespace": "test/space",
+      "text_json": "[\"title\"]",
+      "updated_at": "nowT.Z"
+     }
+    ],
+    "home.sqlite_sequence": [
+     {
+      "name": "automation_definitions",
+      "seq": 0
+     },
+     {
+      "name": "bus_events",
+      "seq": 4
+     },
+     {
+      "name": "document_collections",
+      "seq": 1
+     },
+     {
+      "name": "outpost_outbox",
+      "seq": 0
+     }
+    ]
+   }
+  },
+  {
+   "name": "documents of a fenced home",
+   "seeds": null,
+   "calls": [
+    {
+     "op": "DefineDocumentCollection",
+     "args": [
+      {
+       "collection": "notes",
+       "fields": [
+        {
+         "name": "title",
+         "type": "string"
+        },
+        {
+         "name": "n",
+         "type": "number"
+        }
+       ],
+       "namespace": "test/space",
+       "table": "doc_1",
+       "text": [
+        "title"
+       ]
+      },
+      "2027-01-01T00:00:00.5Z",
+      {
+       "name": "document.collection.redeclared",
+       "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\"}",
+       "subject": "test/space/notes"
+      }
+     ],
+     "answer": false
+    },
+    {
+     "op": "CommitDocumentWriteWithEvents",
+     "args": [
+      {
+       "body": "{}",
+       "expected": null,
+       "id": "a",
+       "schema": {
+        "collection": "notes",
+        "fields": [
+         {
+          "name": "title",
+          "type": "string"
+         },
+         {
+          "name": "n",
+          "type": "number"
+         }
+        ],
+        "namespace": "test/space",
+        "table": "doc_1",
+        "text": [
+         "title"
+        ]
+       }
+      },
+      {
+       "name": "document.changed",
+       "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\",\"id\":\"a\"}",
+       "subject": "test/space/notes/a"
+      },
+      [],
+      "2025-01-01T00:00:02.5Z"
+     ],
+     "answer": [
+      {
+       "changed": true,
+       "rev": 1,
+       "seq": 1
+      },
+      []
+     ]
+    },
+    {
+     "op": "Home.Fence",
+     "args": [],
+     "answer": null
+    },
+    {
+     "op": "DefineDocumentCollection",
+     "args": [
+      {
+       "collection": "notes",
+       "fields": [
+        {
+         "name": "title",
+         "type": "string"
+        },
+        {
+         "name": "n",
+         "type": "number"
+        }
+       ],
+       "namespace": "test/space",
+       "table": "doc_1",
+       "text": [
+        "title"
+       ]
+      },
+      "2027-01-01T00:00:00.5Z",
+      {
+       "name": "document.collection.redeclared",
+       "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\"}",
+       "subject": "test/space/notes"
+      }
+     ],
+     "answer": false
+    },
+    {
+     "op": "DefineDocumentCollection",
+     "args": [
+      {
+       "collection": "notes",
+       "fields": [
+        {
+         "name": "title",
+         "type": "string"
+        }
+       ],
+       "namespace": "test/space",
+       "table": "doc_1",
+       "text": null
+      },
+      "2027-01-01T00:00:00.5Z",
+      {
+       "name": "document.collection.redeclared",
+       "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\"}",
+       "subject": "test/space/notes"
+      }
+     ],
+     "answer": {
+      "error": "store: committing declaration of test/space/notes: constraint failed"
+     }
+    },
+    {
+     "op": "DefineDocumentCollection",
+     "args": [
+      {
+       "collection": "more",
+       "fields": null,
+       "namespace": "test/space",
+       "table": "",
+       "text": null
+      },
+      "2027-01-01T00:00:00.5Z",
+      {
+       "name": "document.collection.redeclared",
+       "payload": "{\"namespace\":\"test/space\",\"collection\":\"more\"}",
+       "subject": "test/space/more"
+      }
+     ],
+     "answer": {
+      "error": "store: committing declaration of test/space/more: constraint failed"
+     }
+    },
+    {
+     "op": "DeleteDocumentCollection",
+     "args": [
+      "test/space",
+      "notes",
+      {
+       "name": "document.collection.removed",
+       "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\",\"documents\":1}",
+       "subject": "test/space/notes"
+      }
+     ],
+     "answer": {
+      "error": "store: committing deletion of test/space/notes: constraint failed"
+     }
+    },
+    {
+     "op": "CommitDocumentWriteWithEvents",
+     "args": [
+      {
+       "body": "{}",
+       "expected": null,
+       "id": "a",
+       "schema": {
+        "collection": "notes",
+        "fields": [
+         {
+          "name": "title",
+          "type": "string"
+         },
+         {
+          "name": "n",
+          "type": "number"
+         }
+        ],
+        "namespace": "test/space",
+        "table": "doc_1",
+        "text": [
+         "title"
+        ]
+       }
+      },
+      {
+       "name": "document.changed",
+       "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\",\"id\":\"a\"}",
+       "subject": "test/space/notes/a"
+      },
+      [
+       {
+        "created_at": "2025-01-01T00:00:59Z",
+        "name": "a.one",
+        "payload": "{}",
+        "source": "test",
+        "subject": "x"
+       }
+      ],
+      "2025-01-01T00:00:02.5Z"
+     ],
+     "answer": {
+      "error": "the home is moving; this database takes no writes until the move ends"
+     }
+    },
+    {
+     "op": "CommitDocumentWriteWithEvents",
+     "args": [
+      {
+       "delete": true,
+       "expected": 0,
+       "id": "a",
+       "schema": {
+        "collection": "notes",
+        "fields": [
+         {
+          "name": "title",
+          "type": "string"
+         },
+         {
+          "name": "n",
+          "type": "number"
+         }
+        ],
+        "namespace": "test/space",
+        "table": "doc_1",
+        "text": [
+         "title"
+        ]
+       }
+      },
+      {
+       "name": "document.changed",
+       "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\",\"id\":\"a\",\"deleted\":true}",
+       "subject": "test/space/notes/a"
+      },
+      [],
+      "2025-01-01T00:00:02.5Z"
+     ],
+     "answer": {
+      "error": "the home is moving; this database takes no writes until the move ends"
+     }
+    },
+    {
+     "op": "CommitDocumentWritesWithEvents",
+     "args": [
+      [],
+      [],
+      "2025-01-01T00:00:03Z"
+     ],
+     "answer": [
+      [],
+      []
+     ]
+    },
+    {
+     "op": "CommitGardenDispatchWrites",
+     "args": [
+      [
+       {
+        "fact": {
+         "name": "document.changed",
+         "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\",\"id\":\"a\"}",
+         "subject": "test/space/notes/a"
+        },
+        "write": {
+         "body": "{}",
+         "expected": null,
+         "id": "a",
+         "schema": {
+          "collection": "notes",
+          "fields": [
+           {
+            "name": "title",
+            "type": "string"
+           },
+           {
+            "name": "n",
+            "type": "number"
+           }
+          ],
+          "namespace": "test/space",
+          "table": "doc_1",
+          "text": [
+           "title"
+          ]
+         }
+        }
+       }
+      ],
+      {
+       "seed_id": "s-old",
+       "watcher": "session:new"
+      },
+      "2025-01-01T00:00:01Z"
+     ],
+     "answer": {
+      "error": "the home is moving; this database takes no writes until the move ends"
+     }
+    },
+    {
+     "op": "ReadAllDocuments",
+     "args": [
+      {
+       "collection": "notes",
+       "fields": [
+        {
+         "name": "title",
+         "type": "string"
+        },
+        {
+         "name": "n",
+         "type": "number"
+        }
+       ],
+       "namespace": "test/space",
+       "table": "doc_1",
+       "text": [
+        "title"
+       ]
+      }
+     ],
+     "answer": [
+      {
+       "body": "{}",
+       "created_at": "2025-01-01T00:00:02.500000000Z",
+       "id": "a",
+       "rev": 1,
+       "updated_at": "2025-01-01T00:00:02.500000000Z"
+      }
+     ]
+    },
+    {
+     "op": "Lift",
+     "args": [],
+     "answer": null
+    },
+    {
+     "op": "CommitDocumentWriteWithEvents",
+     "args": [
+      {
+       "body": "{}",
+       "expected": 1,
+       "id": "a",
+       "schema": {
+        "collection": "notes",
+        "fields": [
+         {
+          "name": "title",
+          "type": "string"
+         },
+         {
+          "name": "n",
+          "type": "number"
+         }
+        ],
+        "namespace": "test/space",
+        "table": "doc_1",
+        "text": [
+         "title"
+        ]
+       }
+      },
+      {
+       "name": "document.changed",
+       "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\",\"id\":\"a\"}",
+       "subject": "test/space/notes/a"
+      },
+      [],
+      "2025-01-01T00:00:02.5Z"
+     ],
+     "answer": [
+      {
+       "changed": true,
+       "rev": 2,
+       "seq": 2
+      },
+      []
+     ]
+    },
+    {
+     "op": "DefineDocumentCollection",
+     "args": [
+      {
+       "collection": "more",
+       "fields": null,
+       "namespace": "test/space",
+       "table": "",
+       "text": null
+      },
+      "2027-01-01T00:00:00.5Z",
+      {
+       "name": "document.collection.redeclared",
+       "payload": "{\"namespace\":\"test/space\",\"collection\":\"more\"}",
+       "subject": "test/space/more"
+      }
+     ],
+     "answer": false
+    }
+   ],
+   "rows": {
+    "home.bus_events": [
+     {
+      "created_at": "2025-01-01T00:00:02Z",
+      "name": "document.changed",
+      "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\",\"id\":\"a\"}",
+      "seq": 1,
+      "source": "",
+      "subject": "test/space/notes/a"
+     },
+     {
+      "created_at": "2025-01-01T00:00:02Z",
+      "name": "document.changed",
+      "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\",\"id\":\"a\"}",
+      "seq": 2,
+      "source": "",
+      "subject": "test/space/notes/a"
+     }
+    ],
+    "home.doc_1": [
+     {
+      "body": "{}",
+      "created_at": "2025-01-01T00:00:02.500000000Z",
+      "f_n": null,
+      "f_title": null,
+      "id": "a",
+      "rev": 2,
+      "updated_at": "2025-01-01T00:00:02.500000000Z"
+     }
+    ],
+    "home.doc_1_text": [
+     {
+      "created_at": "2025-01-01T00:00:02.500000000Z",
+      "f_title": "",
+      "fields_json": "{}",
+      "id": "a"
+     }
+    ],
+    "home.doc_1_text_content": [
+     {
+      "c0id": "a",
+      "c1f_title": "",
+      "c2created_at": "2025-01-01T00:00:02.500000000Z",
+      "c3fields_json": "{}",
+      "docid": 1
+     }
+    ],
+    "home.doc_1_text_docsize": [
+     {
+      "docid": 1,
+      "size": "x00000000"
+     }
+    ],
+    "home.doc_1_text_segdir": [],
+    "home.doc_1_text_segments": [],
+    "home.doc_1_text_stat": [
+     {
+      "id": 0,
+      "value": "x010000000000"
+     }
+    ],
+    "home.doc_2": [],
+    "home.document_collections": [
+     {
+      "collection": "more",
+      "fields_json": "null",
+      "id": 2,
+      "namespace": "test/space",
+      "text_json": "null",
+      "updated_at": "nowT.Z"
+     },
+     {
+      "collection": "notes",
+      "fields_json": "[{\"name\":\"title\",\"type\":\"string\"},{\"name\":\"n\",\"type\":\"number\"}]",
+      "id": 1,
+      "namespace": "test/space",
+      "text_json": "[\"title\"]",
+      "updated_at": "nowT.Z"
+     }
+    ],
+    "home.sqlite_sequence": [
+     {
+      "name": "automation_definitions",
+      "seq": 0
+     },
+     {
+      "name": "bus_events",
+      "seq": 2
+     },
+     {
+      "name": "document_collections",
+      "seq": 2
+     },
+     {
+      "name": "outpost_outbox",
+      "seq": 0
+     }
+    ]
+   }
+  },
+  {
+   "name": "dispatches with their watches",
+   "seeds": [
+    {
+     "file": "home",
+     "sql": "INSERT INTO seed_waits (seed_id, profile_id, tender, note, deadline, set_at, set_by, ended, resume_blocked_reason) VALUES\n\t\t\t('s-old', 'p', 'session:old', 'n', 1, '2025-01-01T00:00:00Z', 'user', '', 'blocked'), ('s-same', 'p', 'session:new', 'n', 1, '2025-01-01T00:00:00Z', 'user', '', 'blocked'),\n\t\t\t('s-none', 'p', 'member:amy', 'n', 1, '2025-01-01T00:00:00Z', 'user', '', ''), ('s-ended', 'p', 'session:old', 'n', 1, '2025-01-01T00:00:00Z', 'user', '{\"at\":\"2025-01-01T00:00:00Z\",\"cause\":\"canceled\"}', 'blocked')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO inbox_items (id, address, kind, coalesce_key, created_at, notified_at, read_at) VALUES\n\t\t\t('wake', 'seed:s-old', 'maintenance_prompt', 'wait-deadline', '', '', ''), ('read', 'seed:s-old', 'maintenance_prompt', 'wait-deadline', '', 'x', 'x'), ('other', 'seed:s-old', 'maintenance_prompt', 'other', '', '', ''),\n\t\t\t('same', 'seed:s-same', 'maintenance_prompt', 'wait-deadline', '', '', ''), ('ended', 'seed:s-ended', 'maintenance_prompt', 'wait-deadline', '', '', ''), ('none', 'seed:s-none', 'maintenance_prompt', 'wait-deadline', '', '', '')"
+    }
+   ],
+   "calls": [
+    {
+     "op": "DefineDocumentCollection",
+     "args": [
+      {
+       "collection": "notes",
+       "fields": [
+        {
+         "name": "title",
+         "type": "string"
+        },
+        {
+         "name": "n",
+         "type": "number"
+        }
+       ],
+       "namespace": "test/space",
+       "table": "doc_1",
+       "text": [
+        "title"
+       ]
+      },
+      "2027-01-01T00:00:00.5Z",
+      {
+       "name": "document.collection.redeclared",
+       "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\"}",
+       "subject": "test/space/notes"
+      }
+     ],
+     "answer": false
+    },
+    {
+     "op": "CommitGardenDispatchWrites",
+     "args": [
+      [
+       {
+        "fact": {
+         "name": "document.changed",
+         "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\",\"id\":\"d1\"}",
+         "subject": "test/space/notes/d1"
+        },
+        "write": {
+         "body": "{}",
+         "expected": 0,
+         "id": "d1",
+         "schema": {
+          "collection": "notes",
+          "fields": [
+           {
+            "name": "title",
+            "type": "string"
+           },
+           {
+            "name": "n",
+            "type": "number"
+           }
+          ],
+          "namespace": "test/space",
+          "table": "doc_1",
+          "text": [
+           "title"
+          ]
+         }
+        }
+       }
+      ],
+      {
+       "seed_id": "s-old",
+       "watcher": "session:new"
+      },
+      "2025-01-01T00:00:01Z"
+     ],
+     "answer": [
+      {
+       "changed": true,
+       "rev": 1,
+       "seq": 1
+      }
+     ]
+    },
+    {
+     "op": "CommitGardenDispatchWrites",
+     "args": [
+      [
+       {
+        "fact": {
+         "name": "document.changed",
+         "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\",\"id\":\"d1\"}",
+         "subject": "test/space/notes/d1"
+        },
+        "write": {
+         "body": "{}",
+         "expected": 0,
+         "id": "d1",
+         "schema": {
+          "collection": "notes",
+          "fields": [
+           {
+            "name": "title",
+            "type": "string"
+           },
+           {
+            "name": "n",
+            "type": "number"
+           }
+          ],
+          "namespace": "test/space",
+          "table": "doc_1",
+          "text": [
+           "title"
+          ]
+         }
+        }
+       }
+      ],
+      {
+       "seed_id": "s-old",
+       "watcher": "session:other"
+      },
+      "2025-01-01T00:00:01Z"
+     ],
+     "answer": {
+      "error": "docstore: test/space/notes/d1 already exists at rev 1, and this write expected it not to exist yet"
+     }
+    },
+    {
+     "op": "CommitGardenDispatchWrites",
+     "args": [
+      [
+       {
+        "fact": {
+         "name": "document.changed",
+         "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\",\"id\":\"d2\"}",
+         "subject": "test/space/notes/d2"
+        },
+        "write": {
+         "body": "{}",
+         "expected": 0,
+         "id": "d2",
+         "schema": {
+          "collection": "notes",
+          "fields": [
+           {
+            "name": "title",
+            "type": "string"
+           },
+           {
+            "name": "n",
+            "type": "number"
+           }
+          ],
+          "namespace": "test/space",
+          "table": "doc_1",
+          "text": [
+           "title"
+          ]
+         }
+        }
+       }
+      ],
+      {
+       "seed_id": "s-old",
+       "watcher": ""
+      },
+      "2025-01-01T00:00:01Z"
+     ],
+     "answer": [
+      {
+       "changed": true,
+       "rev": 1,
+       "seq": 2
+      }
+     ]
+    },
+    {
+     "op": "CommitGardenDispatchWrites",
+     "args": [
+      [
+       {
+        "fact": {
+         "name": "document.changed",
+         "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\",\"id\":\"d3\"}",
+         "subject": "test/space/notes/d3"
+        },
+        "write": {
+         "body": "{}",
+         "expected": 0,
+         "id": "d3",
+         "schema": {
+          "collection": "notes",
+          "fields": [
+           {
+            "name": "title",
+            "type": "string"
+           },
+           {
+            "name": "n",
+            "type": "number"
+           }
+          ],
+          "namespace": "test/space",
+          "table": "doc_1",
+          "text": [
+           "title"
+          ]
+         }
+        }
+       }
+      ],
+      {
+       "seed_id": "",
+       "watcher": "session:new"
+      },
+      "2025-01-01T00:00:01Z"
+     ],
+     "answer": [
+      {
+       "changed": true,
+       "rev": 1,
+       "seq": 3
+      }
+     ]
+    },
+    {
+     "op": "CommitGardenDispatchWrites",
+     "args": [
+      [],
+      {
+       "seed_id": "s-9",
+       "watcher": "session:new"
+      },
+      "2025-01-01T00:00:01Z"
+     ],
+     "answer": []
+    },
+    {
+     "op": "CommitGardenDispatchWrites",
+     "args": [
+      [
+       {
+        "fact": {
+         "name": "document.changed",
+         "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\",\"id\":\"d9\",\"deleted\":true}",
+         "subject": "test/space/notes/d9"
+        },
+        "write": {
+         "delete": true,
+         "expected": null,
+         "id": "d9",
+         "schema": {
+          "collection": "notes",
+          "fields": [
+           {
+            "name": "title",
+            "type": "string"
+           },
+           {
+            "name": "n",
+            "type": "number"
+           }
+          ],
+          "namespace": "test/space",
+          "table": "doc_1",
+          "text": [
+           "title"
+          ]
+         }
+        }
+       }
+      ],
+      {
+       "seed_id": "s-old",
+       "watcher": "session:new"
+      },
+      "2025-01-01T00:00:02Z"
+     ],
+     "answer": [
+      {
+       "changed": false,
+       "rev": 0,
+       "seq": 0
+      }
+     ]
+    },
+    {
+     "op": "CommitGardenDispatchWritesWithEvents",
+     "args": [
+      [
+       {
+        "fact": {
+         "name": "document.changed",
+         "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\",\"id\":\"d1\"}",
+         "subject": "test/space/notes/d1"
+        },
+        "write": {
+         "body": "{}",
+         "expected": 9,
+         "id": "d1",
+         "schema": {
+          "collection": "notes",
+          "fields": [
+           {
+            "name": "title",
+            "type": "string"
+           },
+           {
+            "name": "n",
+            "type": "number"
+           }
+          ],
+          "namespace": "test/space",
+          "table": "doc_1",
+          "text": [
+           "title"
+          ]
+         }
+        }
+       }
+      ],
+      "s-old",
+      "session:new",
+      [
+       {
+        "seed_id": "s-1",
+        "watcher": "session:new"
+       }
+      ],
+      [
+       {
+        "created_at": "2025-01-01T00:00:59Z",
+        "name": "a.one",
+        "payload": "{}",
+        "source": "test",
+        "subject": "x"
+       }
+      ],
+      "2025-01-01T00:00:04Z"
+     ],
+     "answer": {
+      "error": "docstore: test/space/notes/d1 expected rev 9 but is at rev 1; re-read it and apply your change to that version"
+     }
+    },
+    {
+     "op": "Rows",
+     "args": [
+      "home.seed_waits"
+     ],
+     "answer": [
+      {
+       "conditions": "[]",
+       "deadline": 1,
+       "ended": "",
+       "note": "n",
+       "profile_id": "p",
+       "resume_blocked_reason": "",
+       "seed_id": "s-none",
+       "set_at": "2025-01-01T00:00:00Z",
+       "set_by": "user",
+       "tender": "member:amy"
+      },
+      {
+       "conditions": "[]",
+       "deadline": 1,
+       "ended": "",
+       "note": "n",
+       "profile_id": "p",
+       "resume_blocked_reason": "blocked",
+       "seed_id": "s-old",
+       "set_at": "2025-01-01T00:00:00Z",
+       "set_by": "user",
+       "tender": "session:old"
+      },
+      {
+       "conditions": "[]",
+       "deadline": 1,
+       "ended": "",
+       "note": "n",
+       "profile_id": "p",
+       "resume_blocked_reason": "blocked",
+       "seed_id": "s-same",
+       "set_at": "2025-01-01T00:00:00Z",
+       "set_by": "user",
+       "tender": "session:new"
+      },
+      {
+       "conditions": "[]",
+       "deadline": 1,
+       "ended": "{\"at\":\"2025-01-01T00:00:00Z\",\"cause\":\"canceled\"}",
+       "note": "n",
+       "profile_id": "p",
+       "resume_blocked_reason": "blocked",
+       "seed_id": "s-ended",
+       "set_at": "2025-01-01T00:00:00Z",
+       "set_by": "user",
+       "tender": "session:old"
+      }
+     ]
+    },
+    {
+     "op": "CommitGardenDispatchWritesWithEvents",
+     "args": [
+      [
+       {
+        "fact": {
+         "name": "document.changed",
+         "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\",\"id\":\"d1\"}",
+         "subject": "test/space/notes/d1"
+        },
+        "write": {
+         "body": "{}",
+         "expected": 1,
+         "id": "d1",
+         "schema": {
+          "collection": "notes",
+          "fields": [
+           {
+            "name": "title",
+            "type": "string"
+           },
+           {
+            "name": "n",
+            "type": "number"
+           }
+          ],
+          "namespace": "test/space",
+          "table": "doc_1",
+          "text": [
+           "title"
+          ]
+         }
+        }
+       }
+      ],
+      "s-old",
+      "session:new",
+      [
+       {
+        "seed_id": "s-old",
+        "watcher": "session:new"
+       },
+       {
+        "seed_id": "s-old",
+        "watcher": "member:amy"
+       },
+       {
+        "seed_id": "s-old",
+        "watcher": ""
+       }
+      ],
+      [
+       {
+        "created_at": "2025-01-01T00:00:59Z",
+        "name": "a.one",
+        "payload": "{}",
+        "source": "test",
+        "subject": "x"
+       },
+       {
+        "created_at": "2025-01-01T00:00:59Z",
+        "name": "a.two",
+        "payload": "{}",
+        "source": "test",
+        "subject": "x"
+       }
+      ],
+      "2025-01-01T00:00:04Z"
+     ],
+     "answer": [
+      [
+       {
+        "changed": true,
+        "rev": 2,
+        "seq": 4
+       }
+      ],
+      [
+       5,
+       6
+      ]
+     ]
+    },
+    {
+     "op": "CommitGardenDispatchWritesWithEvents",
+     "args": [
+      [
+       {
+        "fact": {
+         "name": "document.changed",
+         "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\",\"id\":\"d1\"}",
+         "subject": "test/space/notes/d1"
+        },
+        "write": {
+         "body": "{}",
+         "expected": 2,
+         "id": "d1",
+         "schema": {
+          "collection": "notes",
+          "fields": [
+           {
+            "name": "title",
+            "type": "string"
+           },
+           {
+            "name": "n",
+            "type": "number"
+           }
+          ],
+          "namespace": "test/space",
+          "table": "doc_1",
+          "text": [
+           "title"
+          ]
+         }
+        }
+       }
+      ],
+      "s-same",
+      "session:new",
+      [],
+      [],
+      "2025-01-01T00:00:04Z"
+     ],
+     "answer": [
+      [
+       {
+        "changed": true,
+        "rev": 3,
+        "seq": 7
+       }
+      ],
+      []
+     ]
+    },
+    {
+     "op": "CommitGardenDispatchWritesWithEvents",
+     "args": [
+      [
+       {
+        "fact": {
+         "name": "document.changed",
+         "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\",\"id\":\"d1\"}",
+         "subject": "test/space/notes/d1"
+        },
+        "write": {
+         "body": "{}",
+         "expected": 3,
+         "id": "d1",
+         "schema": {
+          "collection": "notes",
+          "fields": [
+           {
+            "name": "title",
+            "type": "string"
+           },
+           {
+            "name": "n",
+            "type": "number"
+           }
+          ],
+          "namespace": "test/space",
+          "table": "doc_1",
+          "text": [
+           "title"
+          ]
+         }
+        }
+       }
+      ],
+      "s-ended",
+      "session:new",
+      [],
+      [],
+      "2025-01-01T00:00:04Z"
+     ],
+     "answer": [
+      [
+       {
+        "changed": true,
+        "rev": 4,
+        "seq": 8
+       }
+      ],
+      []
+     ]
+    },
+    {
+     "op": "CommitGardenDispatchWritesWithEvents",
+     "args": [
+      [
+       {
+        "fact": {
+         "name": "document.changed",
+         "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\",\"id\":\"d1\"}",
+         "subject": "test/space/notes/d1"
+        },
+        "write": {
+         "body": "{}",
+         "expected": 4,
+         "id": "d1",
+         "schema": {
+          "collection": "notes",
+          "fields": [
+           {
+            "name": "title",
+            "type": "string"
+           },
+           {
+            "name": "n",
+            "type": "number"
+           }
+          ],
+          "namespace": "test/space",
+          "table": "doc_1",
+          "text": [
+           "title"
+          ]
+         }
+        }
+       }
+      ],
+      "s-unknown",
+      "session:new",
+      [],
+      [],
+      "2025-01-01T00:00:04Z"
+     ],
+     "answer": [
+      [
+       {
+        "changed": true,
+        "rev": 5,
+        "seq": 9
+       }
+      ],
+      []
+     ]
+    },
+    {
+     "op": "CommitGardenDispatchWritesWithEvents",
+     "args": [
+      [
+       {
+        "fact": {
+         "name": "document.changed",
+         "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\",\"id\":\"d9\",\"deleted\":true}",
+         "subject": "test/space/notes/d9"
+        },
+        "write": {
+         "delete": true,
+         "expected": null,
+         "id": "d9",
+         "schema": {
+          "collection": "notes",
+          "fields": [
+           {
+            "name": "title",
+            "type": "string"
+           },
+           {
+            "name": "n",
+            "type": "number"
+           }
+          ],
+          "namespace": "test/space",
+          "table": "doc_1",
+          "text": [
+           "title"
+          ]
+         }
+        }
+       }
+      ],
+      "s-none",
+      "",
+      [],
+      [
+       {
+        "created_at": "2025-01-01T00:00:59Z",
+        "name": "a.one",
+        "payload": "{}",
+        "source": "test",
+        "subject": "x"
+       }
+      ],
+      "2025-01-01T00:00:04Z"
+     ],
+     "answer": [
+      [
+       {
+        "changed": false,
+        "rev": 0,
+        "seq": 0
+       }
+      ],
+      []
+     ]
+    },
+    {
+     "op": "Rows",
+     "args": [
+      "home.seed_waits"
+     ],
+     "answer": [
+      {
+       "conditions": "[]",
+       "deadline": 1,
+       "ended": "",
+       "note": "n",
+       "profile_id": "p",
+       "resume_blocked_reason": "",
+       "seed_id": "s-none",
+       "set_at": "2025-01-01T00:00:00Z",
+       "set_by": "user",
+       "tender": "member:amy"
+      },
+      {
+       "conditions": "[]",
+       "deadline": 1,
+       "ended": "",
+       "note": "n",
+       "profile_id": "p",
+       "resume_blocked_reason": "blocked",
+       "seed_id": "s-same",
+       "set_at": "2025-01-01T00:00:00Z",
+       "set_by": "user",
+       "tender": "session:new"
+      },
+      {
+       "conditions": "[]",
+       "deadline": 1,
+       "ended": "{\"at\":\"2025-01-01T00:00:00Z\",\"cause\":\"canceled\"}",
+       "note": "n",
+       "profile_id": "p",
+       "resume_blocked_reason": "blocked",
+       "seed_id": "s-ended",
+       "set_at": "2025-01-01T00:00:00Z",
+       "set_by": "user",
+       "tender": "session:old"
+      },
+      {
+       "conditions": "[]",
+       "deadline": 1,
+       "ended": "{\"at\":\"2025-01-01T00:00:04Z\",\"cause\":\"new_tender\"}",
+       "note": "n",
+       "profile_id": "p",
+       "resume_blocked_reason": "",
+       "seed_id": "s-old",
+       "set_at": "2025-01-01T00:00:00Z",
+       "set_by": "user",
+       "tender": "session:old"
+      }
+     ]
+    },
+    {
+     "op": "CommitGardenDispatchWritesWithEvents",
+     "args": [
+      [
+       {
+        "fact": {
+         "name": "document.changed",
+         "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\",\"id\":\"d9\",\"deleted\":true}",
+         "subject": "test/space/notes/d9"
+        },
+        "write": {
+         "delete": true,
+         "expected": null,
+         "id": "d9",
+         "schema": {
+          "collection": "notes",
+          "fields": [
+           {
+            "name": "title",
+            "type": "string"
+           },
+           {
+            "name": "n",
+            "type": "number"
+           }
+          ],
+          "namespace": "test/space",
+          "table": "doc_1",
+          "text": [
+           "title"
+          ]
+         }
+        }
+       }
+      ],
+      "s-none",
+      "",
+      [
+       {
+        "seed_id": "s-none",
+        "watcher": "session:new"
+       }
+      ],
+      [
+       {
+        "created_at": "2025-01-01T00:00:59Z",
+        "name": "a.one",
+        "payload": "{}",
+        "source": "test",
+        "subject": "x"
+       }
+      ],
+      "2025-01-01T00:00:04Z"
+     ],
+     "answer": [
+      [
+       {
+        "changed": false,
+        "rev": 0,
+        "seq": 0
+       }
+      ],
+      [
+       10
+      ]
+     ]
+    }
+   ],
+   "rows": {
+    "home.bus_events": [
+     {
+      "created_at": "2025-01-01T00:00:01Z",
+      "name": "document.changed",
+      "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\",\"id\":\"d1\"}",
+      "seq": 1,
+      "source": "",
+      "subject": "test/space/notes/d1"
+     },
+     {
+      "created_at": "2025-01-01T00:00:01Z",
+      "name": "document.changed",
+      "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\",\"id\":\"d2\"}",
+      "seq": 2,
+      "source": "",
+      "subject": "test/space/notes/d2"
+     },
+     {
+      "created_at": "2025-01-01T00:00:01Z",
+      "name": "document.changed",
+      "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\",\"id\":\"d3\"}",
+      "seq": 3,
+      "source": "",
+      "subject": "test/space/notes/d3"
+     },
+     {
+      "created_at": "2025-01-01T00:00:04Z",
+      "name": "a.one",
+      "payload": "{}",
+      "seq": 10,
+      "source": "test",
+      "subject": "x"
+     },
+     {
+      "created_at": "2025-01-01T00:00:04Z",
+      "name": "a.one",
+      "payload": "{}",
+      "seq": 5,
+      "source": "test",
+      "subject": "x"
+     },
+     {
+      "created_at": "2025-01-01T00:00:04Z",
+      "name": "a.two",
+      "payload": "{}",
+      "seq": 6,
+      "source": "test",
+      "subject": "x"
+     },
+     {
+      "created_at": "2025-01-01T00:00:04Z",
+      "name": "document.changed",
+      "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\",\"id\":\"d1\"}",
+      "seq": 4,
+      "source": "",
+      "subject": "test/space/notes/d1"
+     },
+     {
+      "created_at": "2025-01-01T00:00:04Z",
+      "name": "document.changed",
+      "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\",\"id\":\"d1\"}",
+      "seq": 7,
+      "source": "",
+      "subject": "test/space/notes/d1"
+     },
+     {
+      "created_at": "2025-01-01T00:00:04Z",
+      "name": "document.changed",
+      "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\",\"id\":\"d1\"}",
+      "seq": 8,
+      "source": "",
+      "subject": "test/space/notes/d1"
+     },
+     {
+      "created_at": "2025-01-01T00:00:04Z",
+      "name": "document.changed",
+      "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\",\"id\":\"d1\"}",
+      "seq": 9,
+      "source": "",
+      "subject": "test/space/notes/d1"
+     }
+    ],
+    "home.doc_1": [
+     {
+      "body": "{}",
+      "created_at": "2025-01-01T00:00:01.000000000Z",
+      "f_n": null,
+      "f_title": null,
+      "id": "d1",
+      "rev": 5,
+      "updated_at": "2025-01-01T00:00:04.000000000Z"
+     },
+     {
+      "body": "{}",
+      "created_at": "2025-01-01T00:00:01.000000000Z",
+      "f_n": null,
+      "f_title": null,
+      "id": "d2",
+      "rev": 1,
+      "updated_at": "2025-01-01T00:00:01.000000000Z"
+     },
+     {
+      "body": "{}",
+      "created_at": "2025-01-01T00:00:01.000000000Z",
+      "f_n": null,
+      "f_title": null,
+      "id": "d3",
+      "rev": 1,
+      "updated_at": "2025-01-01T00:00:01.000000000Z"
+     }
+    ],
+    "home.doc_1_text": [
+     {
+      "created_at": "2025-01-01T00:00:01.000000000Z",
+      "f_title": "",
+      "fields_json": "{}",
+      "id": "d1"
+     },
+     {
+      "created_at": "2025-01-01T00:00:01.000000000Z",
+      "f_title": "",
+      "fields_json": "{}",
+      "id": "d2"
+     },
+     {
+      "created_at": "2025-01-01T00:00:01.000000000Z",
+      "f_title": "",
+      "fields_json": "{}",
+      "id": "d3"
+     }
+    ],
+    "home.doc_1_text_content": [
+     {
+      "c0id": "d1",
+      "c1f_title": "",
+      "c2created_at": "2025-01-01T00:00:01.000000000Z",
+      "c3fields_json": "{}",
+      "docid": 4
+     },
+     {
+      "c0id": "d2",
+      "c1f_title": "",
+      "c2created_at": "2025-01-01T00:00:01.000000000Z",
+      "c3fields_json": "{}",
+      "docid": 2
+     },
+     {
+      "c0id": "d3",
+      "c1f_title": "",
+      "c2created_at": "2025-01-01T00:00:01.000000000Z",
+      "c3fields_json": "{}",
+      "docid": 3
+     }
+    ],
+    "home.doc_1_text_docsize": [
+     {
+      "docid": 2,
+      "size": "x00000000"
+     },
+     {
+      "docid": 3,
+      "size": "x00000000"
+     },
+     {
+      "docid": 4,
+      "size": "x00000000"
+     }
+    ],
+    "home.doc_1_text_segdir": [],
+    "home.doc_1_text_segments": [],
+    "home.doc_1_text_stat": [
+     {
+      "id": 0,
+      "value": "x030000000000"
+     }
+    ],
+    "home.document_collections": [
+     {
+      "collection": "notes",
+      "fields_json": "[{\"name\":\"title\",\"type\":\"string\"},{\"name\":\"n\",\"type\":\"number\"}]",
+      "id": 1,
+      "namespace": "test/space",
+      "text_json": "[\"title\"]",
+      "updated_at": "nowT.Z"
+     }
+    ],
+    "home.garden_seed_watches": [
+     {
+      "created_at": "2025-01-01T00:00:01.000000000Z",
+      "seed_id": "s-old",
+      "watcher": "session:new"
+     },
+     {
+      "created_at": "2025-01-01T00:00:04.000000000Z",
+      "seed_id": "s-none",
+      "watcher": "session:new"
+     },
+     {
+      "created_at": "2025-01-01T00:00:04.000000000Z",
+      "seed_id": "s-old",
+      "watcher": "member:amy"
+     }
+    ],
+    "home.inbox_items": [
+     {
+      "address": "seed:s-ended",
+      "after_seq": 0,
+      "attempted_at": "",
+      "attempts": 0,
+      "bell_name": "",
+      "coalesce_key": "wait-deadline",
+      "created_at": "",
+      "held": 0,
+      "hint": "",
+      "id": "ended",
+      "kind": "maintenance_prompt",
+      "notice": "",
+      "notified_at": "",
+      "read_at": "",
+      "read_by": "",
+      "source_id": "",
+      "text": ""
+     },
+     {
+      "address": "seed:s-old",
+      "after_seq": 0,
+      "attempted_at": "",
+      "attempts": 0,
+      "bell_name": "",
+      "coalesce_key": "other",
+      "created_at": "",
+      "held": 0,
+      "hint": "",
+      "id": "other",
+      "kind": "maintenance_prompt",
+      "notice": "",
+      "notified_at": "",
+      "read_at": "",
+      "read_by": "",
+      "source_id": "",
+      "text": ""
+     },
+     {
+      "address": "seed:s-old",
+      "after_seq": 0,
+      "attempted_at": "",
+      "attempts": 0,
+      "bell_name": "",
+      "coalesce_key": "wait-deadline",
+      "created_at": "",
+      "held": 0,
+      "hint": "",
+      "id": "read",
+      "kind": "maintenance_prompt",
+      "notice": "",
+      "notified_at": "x",
+      "read_at": "x",
+      "read_by": "",
+      "source_id": "",
+      "text": ""
+     },
+     {
+      "address": "seed:s-same",
+      "after_seq": 0,
+      "attempted_at": "",
+      "attempts": 0,
+      "bell_name": "",
+      "coalesce_key": "wait-deadline",
+      "created_at": "",
+      "held": 0,
+      "hint": "",
+      "id": "same",
+      "kind": "maintenance_prompt",
+      "notice": "",
+      "notified_at": "",
+      "read_at": "",
+      "read_by": "",
+      "source_id": "",
+      "text": ""
+     }
+    ],
+    "home.seed_waits": [
+     {
+      "conditions": "[]",
+      "deadline": 1,
+      "ended": "",
+      "note": "n",
+      "profile_id": "p",
+      "resume_blocked_reason": "blocked",
+      "seed_id": "s-same",
+      "set_at": "2025-01-01T00:00:00Z",
+      "set_by": "user",
+      "tender": "session:new"
+     },
+     {
+      "conditions": "[]",
+      "deadline": 1,
+      "ended": "{\"at\":\"2025-01-01T00:00:00Z\",\"cause\":\"canceled\"}",
+      "note": "n",
+      "profile_id": "p",
+      "resume_blocked_reason": "blocked",
+      "seed_id": "s-ended",
+      "set_at": "2025-01-01T00:00:00Z",
+      "set_by": "user",
+      "tender": "session:old"
+     },
+     {
+      "conditions": "[]",
+      "deadline": 1,
+      "ended": "{\"at\":\"2025-01-01T00:00:04Z\",\"cause\":\"new_tender\"}",
+      "note": "n",
+      "profile_id": "p",
+      "resume_blocked_reason": "",
+      "seed_id": "s-none",
+      "set_at": "2025-01-01T00:00:00Z",
+      "set_by": "user",
+      "tender": "member:amy"
+     },
+     {
+      "conditions": "[]",
+      "deadline": 1,
+      "ended": "{\"at\":\"2025-01-01T00:00:04Z\",\"cause\":\"new_tender\"}",
+      "note": "n",
+      "profile_id": "p",
+      "resume_blocked_reason": "",
+      "seed_id": "s-old",
+      "set_at": "2025-01-01T00:00:00Z",
+      "set_by": "user",
+      "tender": "session:old"
+     }
+    ],
+    "home.sqlite_sequence": [
+     {
+      "name": "automation_definitions",
+      "seq": 0
+     },
+     {
+      "name": "bus_events",
+      "seq": 10
+     },
+     {
+      "name": "document_collections",
+      "seq": 1
+     },
+     {
+      "name": "outpost_outbox",
+      "seq": 0
+     }
+    ]
+   }
+  },
+  {
+   "name": "seeds",
+   "seeds": [
+    {
+     "file": "home",
+     "sql": "INSERT INTO profiles (id, name, current_desktop_id, last_used_at, created_at) VALUES ('profile-work', 'Work', '', '', '2025-01-01T00:00:00Z')"
+    }
+   ],
+   "calls": [
+    {
+     "op": "DefineDocumentCollection",
+     "args": [
+      {
+       "collection": "seeds",
+       "fields": [
+        {
+         "name": "status",
+         "type": "string"
+        }
+       ],
+       "namespace": "core/garden",
+       "table": "doc_1",
+       "text": null
+      },
+      "2027-01-01T00:00:00.5Z",
+      {
+       "name": "document.collection.redeclared",
+       "payload": "{\"namespace\":\"core/garden\",\"collection\":\"seeds\"}",
+       "subject": "core/garden/seeds"
+      }
+     ],
+     "answer": false
+    },
+    {
+     "op": "CommitDocumentWriteWithEvents",
+     "args": [
+      {
+       "body": "{\"id\":\"s-1\",\"title\":\"t\",\"status\":\"planted\"}",
+       "expected": null,
+       "id": "s-1",
+       "schema": {
+        "collection": "seeds",
+        "fields": [
+         {
+          "name": "status",
+          "type": "string"
+         }
+        ],
+        "namespace": "core/garden",
+        "table": "doc_1",
+        "text": null
+       }
+      },
+      {
+       "name": "document.changed",
+       "payload": "{\"namespace\":\"core/garden\",\"collection\":\"seeds\",\"id\":\"s-1\"}",
+       "subject": "core/garden/seeds/s-1"
+      },
+      [
+       {
+        "created_at": "2025-01-01T00:00:59Z",
+        "name": "a.one",
+        "payload": "{}",
+        "source": "test",
+        "subject": "x"
+       }
+      ],
+      "2025-01-01T00:00:02.5Z"
+     ],
+     "answer": {
+      "error": "seed s-1 needs profile_id: every seed belongs to one profile"
+     }
+    },
+    {
+     "op": "CommitDocumentWriteWithEvents",
+     "args": [
+      {
+       "body": "{\"id\":\"s-1\",\"profile_id\":\"profile-work\",\"title\":\"t\",\"status\":\"planted\",\"body\":\"text <b> é\"}",
+       "expected": null,
+       "id": "s-1",
+       "schema": {
+        "collection": "seeds",
+        "fields": [
+         {
+          "name": "status",
+          "type": "string"
+         }
+        ],
+        "namespace": "core/garden",
+        "table": "doc_1",
+        "text": null
+       }
+      },
+      {
+       "name": "document.changed",
+       "payload": "{\"namespace\":\"core/garden\",\"collection\":\"seeds\",\"id\":\"s-1\"}",
+       "subject": "core/garden/seeds/s-1"
+      },
+      [],
+      "2025-01-01T00:00:02.5Z"
+     ],
+     "answer": [
+      {
+       "changed": true,
+       "rev": 1,
+       "seq": 1
+      },
+      []
+     ]
+    },
+    {
+     "op": "CommitDocumentWriteWithEvents",
+     "args": [
+      {
+       "body": "{\"id\":\"s-2\",\"profile_id\":\"profile-work\",\"title\":\"t\",\"status\":\"planted\",\"body\":\"\"}",
+       "expected": null,
+       "id": "s-2",
+       "schema": {
+        "collection": "seeds",
+        "fields": [
+         {
+          "name": "status",
+          "type": "string"
+         }
+        ],
+        "namespace": "core/garden",
+        "table": "doc_1",
+        "text": null
+       }
+      },
+      {
+       "name": "document.changed",
+       "payload": "{\"namespace\":\"core/garden\",\"collection\":\"seeds\",\"id\":\"s-2\"}",
+       "subject": "core/garden/seeds/s-2"
+      },
+      [],
+      "2025-01-01T00:00:02.5Z"
+     ],
+     "answer": [
+      {
+       "changed": true,
+       "rev": 1,
+       "seq": 2
+      },
+      []
+     ]
+    },
+    {
+     "op": "CommitDocumentWriteWithEvents",
+     "args": [
+      {
+       "body": "{\"id\":\"s-3\",\"profile_id\":\"profile-work\",\"title\":\"t\",\"status\":\"planted\"}",
+       "expected": null,
+       "id": "s-3",
+       "schema": {
+        "collection": "seeds",
+        "fields": [
+         {
+          "name": "status",
+          "type": "string"
+         }
+        ],
+        "namespace": "core/garden",
+        "table": "doc_1",
+        "text": null
+       }
+      },
+      {
+       "name": "document.changed",
+       "payload": "{\"namespace\":\"core/garden\",\"collection\":\"seeds\",\"id\":\"s-3\"}",
+       "subject": "core/garden/seeds/s-3"
+      },
+      [],
+      "2025-01-01T00:00:02.5Z"
+     ],
+     "answer": [
+      {
+       "changed": true,
+       "rev": 1,
+       "seq": 3
+      },
+      []
+     ]
+    },
+    {
+     "op": "ReadInlineSeedBodies",
+     "args": [
+      {
+       "collection": "seeds",
+       "fields": [
+        {
+         "name": "status",
+         "type": "string"
+        }
+       ],
+       "namespace": "core/garden",
+       "table": "doc_1",
+       "text": null
+      }
+     ],
+     "answer": [
+      {
+       "body": "text <b> é",
+       "id": "s-1"
+      }
+     ]
+    }
+   ],
+   "rows": {
+    "home.bus_events": [
+     {
+      "created_at": "2025-01-01T00:00:02Z",
+      "name": "document.changed",
+      "payload": "{\"namespace\":\"core/garden\",\"collection\":\"seeds\",\"id\":\"s-1\"}",
+      "seq": 1,
+      "source": "",
+      "subject": "core/garden/seeds/s-1"
+     },
+     {
+      "created_at": "2025-01-01T00:00:02Z",
+      "name": "document.changed",
+      "payload": "{\"namespace\":\"core/garden\",\"collection\":\"seeds\",\"id\":\"s-2\"}",
+      "seq": 2,
+      "source": "",
+      "subject": "core/garden/seeds/s-2"
+     },
+     {
+      "created_at": "2025-01-01T00:00:02Z",
+      "name": "document.changed",
+      "payload": "{\"namespace\":\"core/garden\",\"collection\":\"seeds\",\"id\":\"s-3\"}",
+      "seq": 3,
+      "source": "",
+      "subject": "core/garden/seeds/s-3"
+     }
+    ],
+    "home.doc_1": [
+     {
+      "body": "{\"id\":\"s-1\",\"profile_id\":\"profile-work\",\"title\":\"t\",\"status\":\"planted\",\"body\":\"text <b> é\"}",
+      "created_at": "2025-01-01T00:00:02.500000000Z",
+      "f_status": "planted",
+      "id": "s-1",
+      "rev": 1,
+      "updated_at": "2025-01-01T00:00:02.500000000Z"
+     },
+     {
+      "body": "{\"id\":\"s-2\",\"profile_id\":\"profile-work\",\"title\":\"t\",\"status\":\"planted\",\"body\":\"\"}",
+      "created_at": "2025-01-01T00:00:02.500000000Z",
+      "f_status": "planted",
+      "id": "s-2",
+      "rev": 1,
+      "updated_at": "2025-01-01T00:00:02.500000000Z"
+     },
+     {
+      "body": "{\"id\":\"s-3\",\"profile_id\":\"profile-work\",\"title\":\"t\",\"status\":\"planted\"}",
+      "created_at": "2025-01-01T00:00:02.500000000Z",
+      "f_status": "planted",
+      "id": "s-3",
+      "rev": 1,
+      "updated_at": "2025-01-01T00:00:02.500000000Z"
+     }
+    ],
+    "home.document_collections": [
+     {
+      "collection": "seeds",
+      "fields_json": "[{\"name\":\"status\",\"type\":\"string\"}]",
+      "id": 1,
+      "namespace": "core/garden",
+      "text_json": "null",
+      "updated_at": "nowT.Z"
+     }
+    ],
+    "home.sqlite_sequence": [
+     {
+      "name": "automation_definitions",
+      "seq": 0
+     },
+     {
+      "name": "bus_events",
+      "seq": 3
+     },
+     {
+      "name": "document_collections",
+      "seq": 1
+     },
+     {
+      "name": "outpost_outbox",
+      "seq": 0
+     }
+    ]
+   }
+  }
+ ]
+}

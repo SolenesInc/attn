@@ -9,6 +9,7 @@ workspace = true
 
 [dependencies]
 attn-foundation = { path = "../attn-foundation" }
+attn-garden = { path = "../attn-garden" }
 attn-harness = { path = "../attn-harness" }
 attn-protocol = { path = "../../cli/protocol", features = ["missing_as_zero"] }
 attn-rt = { path = "../attn-rt" }
