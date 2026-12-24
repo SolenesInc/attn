@@ -261,7 +261,7 @@ describe('a module’s card in a chat', () => {
         assert.deepStrictEqual(w.cardAnswers(), [
           { id: 'r-1', outcome: 'refused', reason: 'attn.run("agent.open") needs id' },
         ])
-        yield* asks(w, run('agent.open', { id: 's-2' }))
+        yield* asks(w, run('link.open', { url: 'attn://session/s-2' }))
         assert.deepStrictEqual(w.sent('module_run'), [])
         yield* w.expect(screen).toBeAbsent()
         yield* sees(w, 'Fix the gap')

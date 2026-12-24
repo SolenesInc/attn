@@ -172,10 +172,23 @@ const pageOf = (pairingId: string, command: string, args: unknown) => {
       return byId((askId) => open(AppRoute.Ask({ params: { pairingId, askId } })))
     case 'seed.open':
       return byId((seedId) => open(AppRoute.Seed({ params: { pairingId, seedId } })))
-    case 'link.open':
+    case 'link.open': {
+      const [, kind, id] = /^attn:\/\/(seed|session)\/([^/?#]+)$/.exec(text('url')) ?? []
+      if (id !== undefined)
+        return {
+          refusal: '',
+          page:
+            kind === 'seed'
+              ? open(AppRoute.Seed({ params: { pairingId, seedId: id } }))
+              : session(pairingId, id),
+        }
       return webAddress(text('url'))
         ? { refusal: '', page: openUrl(text('url')) }
-        : { refusal: 'attn.run("link.open") needs url, an http or https address' }
+        : {
+            refusal:
+              'attn.run("link.open") needs url, an http or https address, or attn://seed/<id> or attn://session/<id>',
+          }
+    }
     default:
       return null
   }

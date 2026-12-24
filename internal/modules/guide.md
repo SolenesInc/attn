@@ -29,10 +29,10 @@ A push carries every file in the folder, except dotfiles other than `.luaurc`, f
 A `chat` screen is a chat card that an agent places with `attn chat place`. Its script restarts each time the card scrolls into view. On a phone:
 
 - A card is as wide as the phone's chat, so let rows wrap. A phone has no hover and no key shortcuts.
-- `attn.run` and writes to module data work as on the desktop. attn's commands that open something open the phone's own page. A command that acts on the desktop app's window, or opens a menu there because an argument is absent, ends as refused, and its reason says so.
+- `attn.run` and writes to module data work as on the desktop. `agent.open`, `asks.show`, `seed.open`, `link.open`, `pr.open`, `crew.start` and `bot.new` open the phone's own page. A command that acts on the desktop app's window, such as `file.open` or `module.showScreen`, or that opens a menu there because an argument is absent, ends as refused, and its reason says so.
 - `shown`, `bot_maker`, `keys`, `drag` and `window` of attn's own data are absent.
 - `ui.ask` draws a button that opens the ask.
-- Data with `in = "window"` lasts while the phone's app runs.
+- Data with `in = "window"` lasts while the card's chat stays open.
 
 ### Go back to an earlier version
 
