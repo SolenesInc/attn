@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "TestEveryFileHasOneFamily: transcript_rust.go has no family",
+  "at": "2026-12-24T07:07:22.165Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/51528788302",
+  "severity": "p1",
+  "source": "ci",
+  "culprit": "13bdb98428a29e35a22d08bf380da9433d45aa3d"
+}
