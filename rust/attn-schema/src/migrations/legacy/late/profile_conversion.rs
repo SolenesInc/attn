@@ -12,12 +12,12 @@ use rusqlite::{Connection, params};
 use super::automation_ids_migration::migrate_automation_ids;
 use super::desktop_focus::add_desktop_focus_history;
 use super::legacy_desktop_writer::write_desktop_arrangement;
+use super::now;
 use super::profiles::{PaneText, new_profile_entity_id};
-use super::{now, query_one, query_row};
 use crate::error::{Context, Error, Result};
 use crate::go_json::quote_bytes;
 use crate::layouttree::decode_layout;
-use crate::scan::{self, Text};
+use crate::scan::{self, Text, trim_space};
 use crate::sqlite::{column_exists, table_exists};
 
 pub const PROFILE_CONVERSION_SCHEMA_VERSION: i64 = 159;
@@ -91,7 +91,7 @@ struct WorkspaceConversion<'a> {
 }
 
 pub fn apply_profile_conversion(conn: &Connection) -> Result<()> {
-    let converted = query_row(
+    let converted = scan::first_row(
         conn,
         "SELECT 1 FROM profile_migration WHERE id = 1",
         [],
@@ -100,7 +100,7 @@ pub fn apply_profile_conversion(conn: &Connection) -> Result<()> {
     if converted.is_some() {
         return Ok(());
     }
-    let existing = query_one(conn, "SELECT count(*) FROM profiles", [], |row| {
+    let existing = scan::one_row(conn, "SELECT count(*) FROM profiles", [], |row| {
         scan::int(row, 0)
     })?;
     if existing > 0 {
@@ -493,18 +493,6 @@ fn build_desktops(
         });
     }
     Ok(result)
-}
-
-fn trim_space(text: &[u8]) -> &[u8] {
-    let first = text.utf8_chunks().next().map_or("", |chunk| chunk.valid());
-    let start = first.len() - first.trim_start().len();
-    let last = text.utf8_chunks().last();
-    let end = last
-        .filter(|chunk| chunk.invalid().is_empty())
-        .map_or(0, |chunk| {
-            chunk.valid().len() - chunk.valid().trim_end().len()
-        });
-    text.get(start..text.len() - end).unwrap_or_default()
 }
 
 fn legacy_desktop_pane(

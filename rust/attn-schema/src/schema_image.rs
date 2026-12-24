@@ -13,7 +13,7 @@ use rusqlite::types::ToSql;
 use rusqlite::{Connection, MAIN_DB};
 
 use crate::error::{Context, Error, Result};
-use crate::migrations::{self, all_migrations, apply_pending, read_history};
+use crate::migrations::{self, all_migrations, apply_pending, new_profile_entity_id, read_history};
 use crate::sqlite::{self, MEMORY, begin};
 use crate::{backup, scan};
 
@@ -133,7 +133,7 @@ fn copy_with_identity(
     stamp_identity(
         &source,
         &Identity {
-            profile_id: format!("profile-{}", uuid::Uuid::new_v4()),
+            profile_id: new_profile_entity_id("profile"),
             machine_id,
             machine_name,
             home_tree,
@@ -147,10 +147,6 @@ struct Identity {
     machine_id: String,
     machine_name: String,
     home_tree: String,
-}
-
-fn exists(conn: &Connection, query: &str) -> Result<bool> {
-    Ok(conn.query_row(query, [], |row| row.get::<_, i64>(0))? != 0)
 }
 
 /// Go's stampIdentity: gives a copy of the image its own ids and times.
@@ -179,12 +175,7 @@ fn stamp_identity(conn: &Connection, identity: &Identity) -> Result<()> {
         ]);
     }
     statements.push("UPDATE schema_migrations SET applied_at = :applied");
-    if seeded.is_some()
-        && exists(
-            &tx,
-            "SELECT EXISTS(SELECT 1 FROM pragma_table_info('desktops') WHERE name = 'kind')",
-        )?
-    {
+    if seeded.is_some() && sqlite::column_exists(&tx, "desktops", "kind")? {
         statements.push("UPDATE desktops SET tree_json = :home WHERE kind = 'home'");
     }
     if has_table("machines")? {

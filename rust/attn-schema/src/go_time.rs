@@ -8,6 +8,14 @@ pub(crate) fn parse_rfc3339(value: &[u8]) -> Result<SystemTime, String> {
     Parsing { value, rest: value }.time()
 }
 
+/// A time that was formatted, with a year before 1 written as Go writes it.
+pub(crate) fn four_digit_year(mut formatted: String) -> String {
+    if formatted.starts_with('-') {
+        formatted.insert(1, '0');
+    }
+    formatted
+}
+
 struct Parsing<'a> {
     value: &'a [u8],
     rest: &'a [u8],

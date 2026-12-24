@@ -18,14 +18,15 @@ use std::time::SystemTime;
 use attn_foundation::automode;
 use attn_garden::garden;
 use attn_rt::{clock, golang};
-use rusqlite::{Connection, Params, Row, params};
+use rusqlite::{Connection, params};
 
 use crate::documents::{collection_id, table_name};
 use crate::error::{Context, Error, Result};
 use crate::go_json::{self, Target};
+use crate::go_time;
 use crate::scan::{self, Text};
 use crate::session_cost::decode_session_cost_state;
-use crate::sqlite::{column_exists, table_exists};
+use crate::sqlite::{add_missing_column, column_exists, table_exists};
 
 pub(super) use delegation_preferences::apply_migration_153;
 pub(super) use desktop_focus::add_desktop_focus_history as apply_migration_171;
@@ -33,69 +34,16 @@ pub(super) use garden_profiles::migrate_garden_profiles as apply_migration_165;
 pub(super) use garden_watch_migration::migrate_garden_dispatch_watches as apply_migration_139;
 pub(super) use launch_desktops::apply_migration_167;
 pub(super) use profile_conversion::apply_profile_conversion as apply_migration_159;
+pub(crate) use profiles::new_profile_entity_id;
 
 fn now() -> SystemTime {
     clock::process().wall()
 }
 
-/// Go's Scan into `*int64`, whose refusals name that type.
-fn int64(row: &Row<'_>, column: usize) -> Result<i64> {
-    match scan::optional_int(row, column) {
-        Ok(Some(number)) => Ok(number),
-        Ok(None) => {
-            let name = row.as_ref().column_name(column).unwrap_or_default();
-            Err(Error::new(format!(
-                "sql: Scan error on column index {column}, name {}: converting NULL to int64 is unsupported",
-                golang::quote(name)
-            )))
-        }
-        Err(err) => {
-            let text = err.to_string();
-            let text = text.replace(") to a int: ", ") to a int64: ");
-            Err(Error::new(text))
-        }
-    }
-}
-
-/// Go's QueryRow and Scan, with None for sql.ErrNoRows.
-fn query_row<T>(
-    conn: &Connection,
-    sql: &str,
-    params: impl Params,
-    read: impl FnOnce(&Row<'_>) -> Result<T>,
-) -> Result<Option<T>> {
-    let mut statement = conn.prepare(sql)?;
-    let mut rows = statement.query(params)?;
-    rows.next()?.map(read).transpose()
-}
-
-fn query_one<T>(
-    conn: &Connection,
-    sql: &str,
-    params: impl Params,
-    read: impl FnOnce(&Row<'_>) -> Result<T>,
-) -> Result<T> {
-    query_row(conn, sql, params, read)?.ok_or_else(|| rusqlite::Error::QueryReturnedNoRows.into())
-}
-
-/// Go's queryColumn.
-fn query_texts(conn: &Connection, sql: &str, params: impl Params) -> Result<Vec<Text>> {
-    let mut statement = conn.prepare(sql)?;
-    let mut rows = statement.query(params)?;
-    let mut found = Vec::new();
-    while let Some(row) = rows.next()? {
-        found.push(scan::text(row, 0)?);
-    }
-    Ok(found)
-}
-
 fn add_missing_columns(conn: &Connection, table: &str, columns: &[(&str, &str)]) -> Result<()> {
     for (column, definition) in columns {
-        if !column_exists(conn, table, column)? {
-            conn.execute_batch(&format!(
-                "ALTER TABLE {table} ADD COLUMN {column} {definition}"
-            ))?;
-        }
+        let add = format!("ALTER TABLE {table} ADD COLUMN {column} {definition}");
+        add_missing_column(conn, table, column, &add)?;
     }
     Ok(())
 }
@@ -696,7 +644,7 @@ pub(super) fn apply_migration_124(conn: &Connection) -> Result<()> {
     if !column_exists(conn, "automode_config", "classifier_models")? {
         return Ok(());
     }
-    let lists = query_row(
+    let lists = scan::first_row(
         conn,
         "SELECT classifier_models, escalation_models FROM automode_config WHERE id = 1",
         [],
@@ -723,7 +671,7 @@ fn a_model_was_ever_promoted(conn: &Connection) -> Result<bool> {
     if !table_exists(conn, "automode_proposals")? {
         return Ok(false);
     }
-    let count = query_one(
+    let count = scan::one_row(
         conn,
         "SELECT COUNT(*) FROM automode_proposals WHERE kind = ? AND state = ?",
         ["model", automode::STATE_PROMOTED],
@@ -756,7 +704,7 @@ pub(super) fn apply_migration_125(conn: &Connection) -> Result<()> {
     if !column_exists(conn, "automode_config", "environment")? {
         return Ok(());
     }
-    let found = query_row(
+    let found = scan::first_row(
         conn,
         "SELECT environment FROM automode_config WHERE id = 1",
         [],
@@ -784,11 +732,11 @@ pub(super) fn apply_migration_125(conn: &Connection) -> Result<()> {
 }
 
 pub(super) fn apply_migration_126(conn: &Connection) -> Result<()> {
-    let found = query_row(
+    let found = scan::first_row(
         conn,
         "SELECT id FROM document_collections WHERE namespace = ? AND collection = ?",
         [garden::NAMESPACE, garden::COLLECTION_SEEDS],
-        |row| int64(row, 0),
+        |row| scan::int64(row, 0),
     )?;
     let Some(collection) = found else {
         return Ok(());
@@ -813,17 +761,11 @@ fn reslugged(conn: &Connection, table: &str) -> Result<Vec<(Text, Text)>> {
         let id = scan::text(row, 0)?;
         let raw = scan::text(row, 1)?;
         let target = Target::of("");
-        let Ok(members) = go_json::valid(&raw.0)
-            .and_then(|value| target.object(value, "map[string]jsontext.Value"))
-        else {
+        let Ok(members) = go_json::valid(&raw.0).and_then(|value| target.raw_fields(value)) else {
             continue;
         };
         let is_nil = members.is_none();
-        let mut body: BTreeMap<String, Vec<u8>> = members
-            .into_iter()
-            .flatten()
-            .map(|(name, value)| (name, go_json::raw_message(value)))
-            .collect();
+        let mut body = members.unwrap_or_default();
         let member = |name: &str| {
             let raw = body.get(name)?;
             target.string(go_json::valid(raw).ok()?).ok()?
@@ -1001,7 +943,7 @@ fn convert_auto_mode_globs(conn: &Connection) -> Result<()> {
     if !has_allow && !has_deny {
         return Ok(());
     }
-    let found = query_row(
+    let found = scan::first_row(
         conn,
         "SELECT allow_patterns, hard_deny, rules FROM automode_config WHERE id = 1",
         [],
@@ -1175,7 +1117,7 @@ pub(super) fn apply_migration_145(conn: &Connection) -> Result<()> {
 fn mint_automation_migration_seed_id(conn: &Connection) -> Result<String> {
     for _ in 0..10 {
         let seed_id = garden::new_id();
-        let used = query_one(
+        let used = scan::one_row(
             conn,
             "SELECT EXISTS(
 			SELECT 1 FROM automation_runs WHERE seed_id=?
@@ -1190,7 +1132,7 @@ fn mint_automation_migration_seed_id(conn: &Connection) -> Result<String> {
         let Some(seeds) = collection_id(conn, garden::NAMESPACE, garden::COLLECTION_SEEDS)? else {
             return Ok(seed_id);
         };
-        let planted = query_one(
+        let planted = scan::one_row(
             conn,
             &format!(
                 "SELECT EXISTS(SELECT 1 FROM {} WHERE id=?)",
@@ -1371,9 +1313,10 @@ pub(super) fn apply_migration_155(conn: &Connection) -> Result<()> {
     while let Some(row) = rows.next()? {
         let id = scan::text(row, 0)?;
         let last_seen = scan::text(row, 1)?;
-        let Some(stamp) = std::str::from_utf8(&last_seen.0).ok().and_then(utc_stamp) else {
+        let Ok(at) = go_time::parse_rfc3339(&last_seen.0) else {
             continue;
         };
+        let stamp = go_time::four_digit_year(golang::rfc3339_nano(at));
         if last_seen != stamp.as_str() {
             in_utc.insert(id, stamp);
         }
@@ -1385,21 +1328,6 @@ pub(super) fn apply_migration_155(conn: &Connection) -> Result<()> {
         )?;
     }
     Ok(())
-}
-
-/// Go's time.Parse of RFC3339Nano, which also takes an hour of one digit, formatted again in UTC.
-fn utc_stamp(written: &str) -> Option<String> {
-    let mut written = written.to_string();
-    if matches!(written.as_bytes().get(10..13), Some([b'T', hour, b':']) if hour.is_ascii_digit()) {
-        written.insert(11, '0');
-    }
-    let at = golang::parse_rfc3339(&written)?;
-    let stamp = golang::rfc3339_nano(at);
-    let year = golang::civil_utc(at).year;
-    match stamp.split_at_checked(4) {
-        Some((_, rest)) if year < 0 => Some(format!("-{:04}{rest}", -year)),
-        _ => Some(stamp),
-    }
 }
 
 pub(super) fn apply_migration_156(conn: &Connection) -> Result<()> {
@@ -1415,7 +1343,7 @@ pub(super) fn apply_migration_157(conn: &Connection) -> Result<()> {
         conn.prepare("SELECT id FROM document_collections WHERE namespace LIKE 'app/%'")?;
     let mut rows = statement.query([])?;
     while let Some(row) = rows.next()? {
-        collection_ids.push(int64(row, 0)?);
+        collection_ids.push(scan::int64(row, 0)?);
     }
     for id in collection_ids {
         conn.execute_batch(&format!("DROP TABLE IF EXISTS {}", table_name(id)))?;

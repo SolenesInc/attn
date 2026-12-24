@@ -2,9 +2,9 @@
 
 use rusqlite::Connection;
 
-use super::{query_one, query_texts};
 use crate::error::Result;
 use crate::scan;
+use crate::sqlite::table_columns;
 
 pub fn migrate_automation_ids(conn: &Connection) -> Result<()> {
     conn.execute_batch(
@@ -20,24 +20,20 @@ pub fn migrate_automation_ids(conn: &Connection) -> Result<()> {
         "automation_continuity_bindings",
     ];
     for table in tables {
-        let schema = query_one(
+        let schema = scan::one_row(
             conn,
             "SELECT sql FROM sqlite_master WHERE type='table' AND name=?",
             [table],
             |row| scan::text(row, 0),
         )?;
         let mut schema = schema.into_string();
-        let indexes = query_texts(
+        let indexes = scan::all_rows(
             conn,
             "SELECT sql FROM sqlite_master WHERE type='index' AND tbl_name=? AND sql IS NOT NULL ORDER BY name",
             [table],
+            |row| scan::text(row, 0),
         )?;
-        let columns = query_texts(
-            conn,
-            "SELECT name FROM pragma_table_info(?) ORDER BY cid",
-            [table],
-        )?;
-        let columns: Vec<String> = columns.into_iter().map(scan::Text::into_string).collect();
+        let columns = table_columns(conn, table)?;
         let temporary = format!("{table}_numeric");
         schema = schema.replacen(table, &temporary, 1);
         let definitions = table == "automation_definitions";

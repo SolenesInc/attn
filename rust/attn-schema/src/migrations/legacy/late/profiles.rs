@@ -8,7 +8,6 @@ use attn_rt::golang;
 use rusqlite::{Connection, Row, params};
 use uuid::Uuid;
 
-use super::{int64, query_one, query_row};
 use crate::error::{Error, Result};
 use crate::go_json;
 use crate::layouttree::decode_layout;
@@ -23,7 +22,7 @@ pub struct PaneText {
     pub error: Text,
 }
 
-pub fn new_profile_entity_id(prefix: &str) -> String {
+pub(crate) fn new_profile_entity_id(prefix: &str) -> String {
     format!("{prefix}-{}", Uuid::new_v4())
 }
 
@@ -42,7 +41,7 @@ fn desktop_columns(row: &Row<'_>) -> Result<DesktopRow> {
     }
     Ok(DesktopRow {
         texts,
-        revision: int64(row, 7)?,
+        revision: scan::int64(row, 7)?,
     })
 }
 
@@ -73,7 +72,7 @@ fn scan_desktop_row(row: DesktopRow) -> Result<Desktop> {
 
 pub fn load_desktop_row(conn: &Connection, id: &str) -> Result<Desktop> {
     let sql = format!("SELECT {DESKTOP_COLUMNS} FROM desktops WHERE id = ?");
-    scan_desktop_row(query_one(conn, &sql, [id], desktop_columns)?)
+    scan_desktop_row(scan::one_row(conn, &sql, [id], desktop_columns)?)
 }
 
 fn load_desktop_panes(conn: &Connection, desktop_id: &str) -> Result<Vec<Pane>> {
@@ -148,7 +147,7 @@ fn pane_persisted(
     pane_id: &str,
     session_id: &Text,
 ) -> Result<bool> {
-    let count = query_one(
+    let count = scan::one_row(
         conn,
         "SELECT count(*) FROM desktop_panes WHERE pane_id = ? AND session_id = ? AND desktop_id = ?",
         params![pane_id, session_id, desktop_id],
@@ -164,7 +163,7 @@ fn check_pane_session(
     session_id: &Text,
     persisted: bool,
 ) -> Result<bool> {
-    let found = query_row(
+    let found = scan::first_row(
         conn,
         "SELECT profile_id, closed_at FROM sessions WHERE id = ?",
         [session_id],
@@ -195,7 +194,7 @@ fn check_pane_session(
 }
 
 fn check_tile_id(conn: &Connection, desktop: &Desktop, pane_id: &str) -> Result<()> {
-    let holder = query_row(
+    let holder = scan::first_row(
         conn,
         "SELECT desktop_id FROM desktop_panes WHERE pane_id = ?",
         [pane_id],
@@ -224,7 +223,7 @@ fn refuse_second_tile(
             )));
         }
     }
-    let held = query_row(
+    let held = scan::first_row(
         conn,
         "SELECT desktop_id, pane_id FROM desktop_panes WHERE session_id = ? AND desktop_id != ? LIMIT 1",
         params![session_id, desktop.id],

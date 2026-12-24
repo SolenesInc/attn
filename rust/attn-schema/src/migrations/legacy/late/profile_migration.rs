@@ -5,7 +5,6 @@ use attn_rt::golang;
 use rusqlite::Connection;
 
 use super::profiles::list_desktops;
-use super::{int64, query_row};
 use crate::error::{Error, Result};
 use crate::go_json;
 use crate::scan;
@@ -32,14 +31,14 @@ fn check_plan(raw: &[u8]) -> Result<()> {
 /// The manifest of the conversion. What Go then works out from the plan and the desktops has no lasting effect here, so
 /// only what can fail is kept.
 pub fn load_profile_migration(conn: &Connection) -> Result<Manifest> {
-    let found = query_row(
+    let found = scan::first_row(
         conn,
         "SELECT schema_version, phase, revision, imported_groups, draft FROM profile_migration WHERE id = 1",
         [],
         |row| {
             scan::int(row, 0)?;
             let phase = scan::text(row, 1)?;
-            int64(row, 2)?;
+            scan::int64(row, 2)?;
             Ok((phase, scan::text(row, 3)?, scan::text(row, 4)?))
         },
     )?;

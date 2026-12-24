@@ -3,6 +3,8 @@
 mod early;
 mod late;
 
+pub(crate) use late::new_profile_entity_id;
+
 use super::{Body, Migration};
 
 pub(super) const LEGACY: &[Migration] = &[    Migration {

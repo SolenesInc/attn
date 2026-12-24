@@ -11,7 +11,6 @@ use rusqlite::{Connection, params};
 use super::profiles::{
     PaneText, check_pane_membership, load_desktop_row, pane_creation_times, save_desktop,
 };
-use super::query_row;
 use crate::error::{Error, Result};
 use crate::scan::{self, Text};
 
@@ -76,7 +75,7 @@ fn shelf_layout_value(value: &str) -> bool {
 }
 
 fn shelf_layout_on(conn: &Connection) -> Result<bool> {
-    let value = query_row(
+    let value = scan::first_row(
         conn,
         "SELECT value FROM settings WHERE key = ?",
         [setting::RETIRED_SHELF_LAYOUT_ENABLED],

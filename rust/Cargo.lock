@@ -456,6 +456,7 @@ dependencies = [
 name = "attn-schema"
 version = "0.0.0"
 dependencies = [
+ "attn-documents",
  "attn-foundation",
  "attn-garden",
  "attn-markdown",

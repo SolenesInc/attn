@@ -6,7 +6,7 @@ use rusqlite::{Connection, params};
 
 use super::migration_1792096233604386_crew_member_file_names::base;
 use crate::error::Result;
-use crate::scan;
+use crate::scan::{self, trim_space};
 
 pub(super) fn apply(tx: &Connection) -> Result<()> {
     tx.execute_batch(
@@ -56,17 +56,4 @@ pub(super) fn apply(tx: &Connection) -> Result<()> {
         )?;
     }
     Ok(())
-}
-
-fn trim_space(mut text: &[u8]) -> &[u8] {
-    let space = |part: &[u8]| std::str::from_utf8(part).is_ok_and(|part| part.trim().is_empty());
-    while let Some(length) = (1..=text.len().min(4)).find(|&length| space(&text[..length])) {
-        text = &text[length..];
-    }
-    while let Some(length) =
-        (1..=text.len().min(4)).find(|&length| space(&text[text.len() - length..]))
-    {
-        text = &text[..text.len() - length];
-    }
-    text
 }

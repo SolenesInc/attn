@@ -4,6 +4,7 @@ use rusqlite::{Connection, params};
 
 use crate::error::Result;
 use crate::scan;
+use crate::sqlite::table_columns;
 
 pub(super) fn apply(tx: &Connection) -> Result<()> {
     let columns = table_columns(tx, "recent_locations")?;
@@ -76,13 +77,4 @@ pub(super) fn apply(tx: &Connection) -> Result<()> {
 	"#,
     )?;
     Ok(())
-}
-
-fn table_columns(tx: &Connection, table: &str) -> Result<Vec<String>> {
-    scan::all_rows(
-        tx,
-        &[r#"PRAGMA table_info(""#, table, r#"")"#].concat(),
-        [],
-        |row| Ok(scan::text(row, 1)?.lossy().into_owned()),
-    )
 }

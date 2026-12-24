@@ -182,6 +182,16 @@ pub fn first_row<T>(
     rows.next()?.map(read).transpose()
 }
 
+/// Go's QueryRow and Scan where no row is a failure: its sql.ErrNoRows.
+pub fn one_row<T>(
+    conn: &Connection,
+    sql: &str,
+    values: impl Params,
+    read: impl FnOnce(&Row<'_>) -> Result<T>,
+) -> Result<T> {
+    first_row(conn, sql, values, read)?.ok_or_else(|| rusqlite::Error::QueryReturnedNoRows.into())
+}
+
 /// Every row of a query. An error of any step fails it, as where Go asks its rows.Err.
 pub fn all_rows<T>(
     conn: &Connection,
@@ -212,4 +222,18 @@ pub fn rows_before_an_error<T>(
         all.push(read(row)?);
     }
     Ok(all)
+}
+
+/// Go's bytes.TrimSpace, which stops at a byte that is not UTF-8.
+pub(crate) fn trim_space(mut text: &[u8]) -> &[u8] {
+    let space = |part: &[u8]| std::str::from_utf8(part).is_ok_and(|part| part.trim().is_empty());
+    while let Some(length) = (1..=text.len().min(4)).find(|&length| space(&text[..length])) {
+        text = &text[length..];
+    }
+    while let Some(length) =
+        (1..=text.len().min(4)).find(|&length| space(&text[text.len() - length..]))
+    {
+        text = &text[..text.len() - length];
+    }
+    text
 }

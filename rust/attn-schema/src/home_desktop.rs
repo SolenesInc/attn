@@ -7,20 +7,11 @@ use rusqlite::{Connection, params};
 
 use crate::error::{Error, Result};
 use crate::scan::{self, Text};
-
-fn desktop_kinds_stored(conn: &Connection) -> Result<bool> {
-    let stored = scan::first_row(
-        conn,
-        "SELECT EXISTS(SELECT 1 FROM pragma_table_info('desktops') WHERE name = 'kind')",
-        [],
-        |row| scan::boolean(row, 0),
-    )?;
-    Ok(stored.unwrap_or_default())
-}
+use crate::sqlite::column_exists;
 
 /// Go's insertHomeDesktop.
 pub(crate) fn insert_home_desktop(conn: &Connection, now: &str, profile_id: &Text) -> Result<()> {
-    if !desktop_kinds_stored(conn)? {
+    if !column_exists(conn, "desktops", "kind")? {
         return Ok(());
     }
     let first = scan::first_row(

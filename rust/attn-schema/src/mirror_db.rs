@@ -120,11 +120,10 @@ fn indexes_of(conn: &Connection) -> Result<Vec<String>> {
 }
 
 fn sql_of(conn: &Connection, kind: &str, name: &str) -> Result<String> {
-    let mut statement =
-        conn.prepare("SELECT sql FROM sqlite_master WHERE type = ? AND name = ?")?;
-    let mut rows = statement.query([kind, name])?;
-    let row = rows.next()?.ok_or(rusqlite::Error::QueryReturnedNoRows)?;
-    Ok(scan::text(row, 0)?.into_string())
+    let sql = "SELECT sql FROM sqlite_master WHERE type = ? AND name = ?";
+    scan::one_row(conn, sql, [kind, name], |row| {
+        Ok(scan::text(row, 0)?.into_string())
+    })
 }
 
 static SCHEMA: OnceLock<Schema> = OnceLock::new();

@@ -4,20 +4,14 @@ use rusqlite::Connection;
 
 use crate::documents::collection_table;
 use crate::error::Result;
-use crate::scan;
+use crate::sqlite::object_exists;
 
 pub(super) fn apply(tx: &Connection) -> Result<()> {
     let Some(seeds) = collection_table(tx, "core/garden", "seeds")? else {
         return Ok(());
     };
     let index = format!("{seeds}_text");
-    let indexed = {
-        let mut statement = tx.prepare(r"SELECT count(*) FROM sqlite_master WHERE name = ?")?;
-        let mut rows = statement.query([&index])?;
-        let row = rows.next()?.ok_or(rusqlite::Error::QueryReturnedNoRows)?;
-        scan::int(row, 0)?
-    };
-    if indexed == 0 {
+    if !object_exists(tx, &index)? {
         return Ok(());
     }
     tx.execute_batch(&format!(

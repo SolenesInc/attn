@@ -2,19 +2,18 @@
 
 use std::collections::{BTreeMap, btree_map::Entry};
 
+use attn_documents::notebook::default_root;
 use attn_foundation::config;
 use attn_rt::files::Fs;
 use attn_rt::golang::filepath;
-use attn_rt::golang::text::to_lower;
 use rusqlite::{Connection, params};
 
 use crate::error::Result;
 use crate::scan::{self, Text};
+use crate::sqlite::table_columns;
 
 pub(super) fn apply(tx: &Connection) -> Result<()> {
-    let columns = scan::all_rows(tx, r#"PRAGMA table_info("file_activity")"#, [], |row| {
-        scan::text(row, 1)
-    })?;
+    let columns = table_columns(tx, "file_activity")?;
     tx.execute_batch(
         r#"
 		CREATE TABLE file_activity_new (
@@ -32,7 +31,7 @@ pub(super) fn apply(tx: &Connection) -> Result<()> {
     )?;
     let quoted = columns
         .iter()
-        .map(|column| format!("\"{}\"", column.lossy().replace('"', "\"\"")))
+        .map(|column| format!("\"{}\"", column.replace('"', "\"\"")))
         .collect::<Vec<_>>()
         .join(", ");
     tx.execute_batch(&format!(
@@ -86,14 +85,6 @@ fn default_notebook_root(fs: &Fs) -> String {
     config::user_home_dir()
         .map(|home| default_root(&home, &config::instance()))
         .unwrap_or_default()
-}
-
-fn default_root(home: &str, instance: &str) -> String {
-    let base = filepath::join(&[home, "attn-notebook"]);
-    match to_lower(instance.trim()).as_str() {
-        "" | "default" => base,
-        instance => format!("{base}-{instance}"),
-    }
 }
 
 fn canonical_path(fs: &Fs, raw: &str) -> String {

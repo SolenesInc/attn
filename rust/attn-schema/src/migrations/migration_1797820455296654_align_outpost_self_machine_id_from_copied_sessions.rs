@@ -6,13 +6,12 @@ use crate::error::{Context, Result};
 use crate::scan::{self, Text};
 
 pub(super) fn apply(tx: &Connection) -> Result<()> {
-    let own = scan::first_row(
+    let own = scan::one_row(
         tx,
         r#"SELECT id FROM machines WHERE transport = 'self'"#,
         [],
         |row| scan::text(row, 0),
     )?;
-    let own = own.ok_or(rusqlite::Error::QueryReturnedNoRows)?;
     let outposts: i64 = tx.query_row(
         r#"SELECT COUNT(*) FROM machines WHERE transport != 'self'"#,
         [],

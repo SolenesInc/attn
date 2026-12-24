@@ -5,9 +5,7 @@ use std::collections::BTreeMap;
 use attn_rt::{clock, golang};
 use rusqlite::{Connection, params};
 
-use super::migration_1793534250941634_fold_role_stopping_points::{
-    fold_stopping_point, raw_fields,
-};
+use super::migration_1793534250941634_fold_role_stopping_points::fold_stopping_point;
 use crate::error::{Context, Result};
 use crate::go_json::{self, Target};
 use crate::scan::{self, Text};
@@ -44,7 +42,7 @@ fn fold_operations(tx: &Connection) -> Result<()> {
 
 fn fold_resolved(raw: &Text) -> Result<Option<Text>> {
     let json = go_json::valid(&raw.0)?;
-    let mut resolved = raw_fields(&Target::of(""), json)?.unwrap_or_default();
+    let mut resolved = Target::of("").raw_fields(json)?.unwrap_or_default();
     Ok(fold_stopping_point(&mut resolved)?.then(|| Text(go_json::object(&resolved))))
 }
 

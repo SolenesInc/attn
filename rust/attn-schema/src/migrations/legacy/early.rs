@@ -1,7 +1,6 @@
 //! The migrations numbered up to 99 that internal/store/sqlite.go writes in Go.
 
 use std::str;
-use std::time::SystemTime;
 
 use attn_foundation::rankkey;
 use attn_rt::docstore::{FIRST_REV, Schema, create_collection_table};
@@ -11,8 +10,9 @@ use rusqlite::types::{ToSql, ToSqlOutput, ValueRef};
 
 use crate::documents::{FieldSpec, decode_fields, table_name};
 use crate::error::{Context, Error, Result};
+use crate::go_time;
 use crate::scan::{self, Text};
-use crate::sqlite::{column_exists, table_exists};
+use crate::sqlite::{add_missing_column, column_exists, table_exists};
 
 pub(super) const DELEGATION_OPERATIONS_SCHEMA: &str =
     "CREATE TABLE IF NOT EXISTS delegation_operations (
@@ -119,13 +119,6 @@ const MIGRATION_99_SQL: &str = "
 			UNION
 			SELECT ticket_id, ('role:' || role) FROM ticket_role_owners WHERE role != '';
 ";
-
-fn add_missing_column(conn: &Connection, table: &str, column: &str, add: &str) -> Result<()> {
-    if column_exists(conn, table, column)? {
-        return Ok(());
-    }
-    Ok(conn.execute_batch(add)?)
-}
 
 fn add_column_to_existing(conn: &Connection, table: &str, column: &str, add: &str) -> Result<()> {
     if !table_exists(conn, table)? {
@@ -732,12 +725,8 @@ pub(super) fn apply_migration_89(conn: &Connection) -> Result<()> {
             .context(|| format!("carrying {}/{} across", c.namespace, c.collection))?;
     }
 
-    let stored = {
-        let mut statement = conn.prepare("SELECT COUNT(*) FROM documents")?;
-        let mut rows = statement.query([])?;
-        let row = rows.next()?.ok_or(rusqlite::Error::QueryReturnedNoRows)?;
-        scan::int(row, 0)?
-    };
+    let sql = "SELECT COUNT(*) FROM documents";
+    let stored = scan::one_row(conn, sql, [], |row| scan::int(row, 0))?;
     if carried != stored {
         return Err(Error::new(format!(
             "carried {carried} of {stored} stored documents; refusing to drop the rest"
@@ -940,21 +929,9 @@ impl ToSql for Held {
     }
 }
 
-fn parse_as_gos_time_parse(text: &str) -> Option<SystemTime> {
-    let mut text = text.to_string();
-    if matches!(text.as_bytes().get(11..13), Some([b'0'..=b'9', b':'])) {
-        text.insert(11, '0');
-    }
-    golang::parse_rfc3339(&text)
-}
-
 fn restamped(stamp: &[u8]) -> Option<String> {
-    let parsed = parse_as_gos_time_parse(str::from_utf8(stamp).ok()?)?;
-    let mut encoded = golang::sortable(parsed);
-    if encoded.starts_with('-') {
-        encoded.insert(1, '0');
-    }
-    Some(encoded)
+    let parsed = go_time::parse_rfc3339(stamp).ok()?;
+    Some(go_time::four_digit_year(golang::sortable(parsed)))
 }
 
 fn restamp_table(conn: &Connection, table: &str, key: &str, columns: &[&str]) -> Result<usize> {

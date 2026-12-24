@@ -135,10 +135,8 @@ pub fn open_upgraded_db(
 }
 
 pub fn is_empty_database(conn: &Connection) -> Result<bool> {
-    let mut statement = conn.prepare("SELECT count(*) FROM sqlite_master")?;
-    let mut rows = statement.query([])?;
-    let row = rows.next()?.ok_or(rusqlite::Error::QueryReturnedNoRows)?;
-    Ok(scan::int(row, 0)? == 0)
+    let sql = "SELECT count(*) FROM sqlite_master";
+    Ok(scan::one_row(conn, sql, [], |row| scan::int(row, 0))? == 0)
 }
 
 pub fn table_exists(conn: &Connection, table: &str) -> Result<bool> {
@@ -155,6 +153,23 @@ pub fn column_exists(conn: &Connection, table: &str, column: &str) -> Result<boo
     Ok(table_columns(conn, table)?
         .iter()
         .any(|found| found == column))
+}
+
+pub(crate) fn object_exists(conn: &Connection, name: &str) -> Result<bool> {
+    let sql = "SELECT count(*) FROM sqlite_master WHERE name = ?";
+    Ok(scan::one_row(conn, sql, [name], |row| scan::int(row, 0))? > 0)
+}
+
+pub(crate) fn add_missing_column(
+    conn: &Connection,
+    table: &str,
+    column: &str,
+    add: &str,
+) -> Result<()> {
+    if column_exists(conn, table, column)? {
+        return Ok(());
+    }
+    Ok(conn.execute_batch(add)?)
 }
 
 /// Go's dbTableColumns: none for a table that does not exist.
@@ -174,15 +189,10 @@ pub(crate) fn legacy_schema_version(conn: &Connection, recorded: i64) -> Result<
     if recorded > 0 {
         return Ok(recorded);
     }
-    let columns: i64 = conn.query_row(
-        "SELECT COUNT(*) FROM pragma_table_info('prs') WHERE name = 'head_sha'",
-        [],
-        |row| row.get(0),
-    )?;
-    Ok(if columns == 0 {
-        0
-    } else {
+    Ok(if column_exists(conn, "prs", "head_sha")? {
         LEGACY_UNVERSIONED_SCHEMA_VERSION
+    } else {
+        0
     })
 }
 

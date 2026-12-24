@@ -5,7 +5,7 @@ use rusqlite::Connection;
 
 use crate::documents::collection_table;
 use crate::error::Result;
-use crate::scan;
+use crate::sqlite::object_exists;
 
 const ANSWERS: &str = r"json_extract(body, '$.kind') = 'note'
 		AND COALESCE(json_extract(body, '$.author_session'), '') = ''
@@ -16,13 +16,7 @@ pub(super) fn apply(tx: &Connection) -> Result<()> {
     let Some(table) = collection_table(tx, "core/garden", "notes")? else {
         return Ok(());
     };
-    let indexed = {
-        let mut statement = tx.prepare(r"SELECT count(*) FROM sqlite_master WHERE name = ?")?;
-        let mut rows = statement.query([format!("{table}_text")])?;
-        let row = rows.next()?.ok_or(rusqlite::Error::QueryReturnedNoRows)?;
-        scan::int(row, 0)?
-    };
-    if indexed > 0 {
+    if object_exists(tx, &format!("{table}_text"))? {
         tx.execute_batch(&format!(
             "UPDATE {table}_text SET fields_json = json_set(fields_json, '$.kind', 'answer')
 			WHERE id IN (SELECT id FROM {table} WHERE {ANSWERS})"

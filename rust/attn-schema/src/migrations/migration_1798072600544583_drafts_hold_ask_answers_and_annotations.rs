@@ -5,7 +5,7 @@ use rusqlite::{Connection, params};
 
 use crate::documents::read_collection;
 use crate::error::{Context, Result};
-use crate::go_json::{self, Value};
+use crate::go_json::{self, Target};
 use crate::scan::{self, Text};
 
 pub(super) fn apply(tx: &Connection) -> Result<()> {
@@ -126,28 +126,11 @@ fn ask_drafts(tx: &Connection) -> Result<Vec<Draft>> {
 }
 
 fn answer_of(written: &[u8]) -> Result<Vec<u8>> {
-    let json = go_json::unmarshal(written)?;
-    let root = json.root();
-    match json.value(root) {
-        Value::Null => return Ok(b"null".to_vec()),
-        Value::Object(_) => {}
-        _ => {
-            let go_type = "map[string]jsontext.Value";
-            return Err(go_json::type_error(json.kind(root), "", &[], go_type));
-        }
-    }
-    let mut answer = vec![b'{'];
-    let members = json.entries(root).into_iter();
-    for (name, member) in members.filter(|(name, _)| *name != "generation") {
-        if answer.len() > 1 {
-            answer.push(b',');
-        }
-        answer.extend_from_slice(go_json::write_string(name).as_bytes());
-        answer.push(b':');
-        answer.extend(go_json::raw_message(json.raw(member)));
-    }
-    answer.push(b'}');
-    Ok(answer)
+    let Some(mut answer) = Target::of("").raw_fields(go_json::valid(written)?)? else {
+        return Ok(b"null".to_vec());
+    };
+    answer.remove("generation");
+    Ok(go_json::object(&answer))
 }
 
 fn annotation_drafts(tx: &Connection) -> Result<Vec<Draft>> {

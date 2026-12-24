@@ -80,12 +80,12 @@ pub(crate) fn read_collection_with_text(
     let Some(mut schema) = read_collection(conn, namespace, collection)? else {
         return Ok(None);
     };
-    let mut statement = conn.prepare(
+    let text = scan::one_row(
+        conn,
         "SELECT text_json FROM document_collections WHERE namespace = ? AND collection = ?",
+        [namespace, collection],
+        |row| scan::text(row, 0),
     )?;
-    let mut rows = statement.query([namespace, collection])?;
-    let row = rows.next()?.ok_or(rusqlite::Error::QueryReturnedNoRows)?;
-    let text = scan::text(row, 0)?;
     let value = go_json::valid(&text.0)?;
     schema.text = Target::of("").strings(value)?.unwrap_or_default();
     Ok(Some(schema))

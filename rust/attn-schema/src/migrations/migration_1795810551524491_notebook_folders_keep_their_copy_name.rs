@@ -2,8 +2,8 @@
 
 use std::collections::BTreeMap;
 
-use attn_rt::golang::text::to_lower;
-use attn_rt::golang::{filepath, tolerant_text};
+use attn_documents::notebook::copy_name;
+use attn_rt::golang::tolerant_text;
 use rusqlite::{Connection, params};
 
 use crate::error::Result;
@@ -25,14 +25,4 @@ pub(super) fn apply(tx: &Connection) -> Result<()> {
         )?;
     }
     Ok(())
-}
-
-fn copy_name(home_path: &str) -> String {
-    to_lower(filepath::base(home_path))
-        .chars()
-        .map(|c| match c {
-            'a'..='z' | '0'..='9' | '.' | '_' | '-' => c,
-            _ => '-',
-        })
-        .collect()
 }

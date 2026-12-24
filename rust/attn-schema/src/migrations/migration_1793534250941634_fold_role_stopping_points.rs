@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use rusqlite::{Connection, params};
 
 use crate::error::{Context, Result};
-use crate::go_json::{self, Target};
+use crate::go_json::{self, RawFields, Target};
 use crate::scan::{self, Text};
 
 pub(super) fn apply(tx: &Connection) -> Result<()> {
@@ -32,22 +32,8 @@ pub(super) fn apply(tx: &Connection) -> Result<()> {
     Ok(())
 }
 
-/// Go's `map[string]json.RawMessage`, each value written as Go writes it back.
-pub(super) type Fields = BTreeMap<String, Vec<u8>>;
-
-/// Decodes into a `map[string]json.RawMessage`: nothing for a null.
-pub(super) fn raw_fields(at: &Target, json: &[u8]) -> Result<Option<Fields>> {
-    let members = at.object(json, "map[string]jsontext.Value")?;
-    Ok(members.map(|members| {
-        members
-            .into_iter()
-            .map(|(name, value)| (name, go_json::raw_message(value)))
-            .collect()
-    }))
-}
-
 /// Takes the stopping point out, and puts a non-blank one at the end of the instructions.
-pub(super) fn fold_stopping_point(fields: &mut Fields) -> Result<bool> {
+pub(super) fn fold_stopping_point(fields: &mut RawFields) -> Result<bool> {
     let at = Target::of("");
     let Some(stopping) = fields.remove("stopping_point") else {
         return Ok(false);
@@ -72,13 +58,13 @@ pub(super) fn fold_stopping_point(fields: &mut Fields) -> Result<bool> {
 
 fn fold_role_stopping_points(raw: &Text) -> Result<Option<Text>> {
     let at = Target::of("");
-    let mut config = raw_fields(&at, go_json::valid(&raw.0)?)?.unwrap_or_default();
+    let mut config = at.raw_fields(go_json::valid(&raw.0)?)?.unwrap_or_default();
     let mut roles = Vec::new();
     if let Some(json) = config.get("roles") {
         let value = go_json::valid(json)?;
         let items = at.list(value, "[]map[string]jsontext.Value")?;
         for (index, item) in items.unwrap_or_default().into_iter().enumerate() {
-            roles.push(raw_fields(&at.at(index), item)?);
+            roles.push(at.at(index).raw_fields(item)?);
         }
     }
     let mut changed = false;

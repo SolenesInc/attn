@@ -38,6 +38,8 @@ mod migration_1797985168201440_drop_stored_views;
 mod migration_1798072600544583_drafts_hold_ask_answers_and_annotations;
 mod timestamped;
 
+pub(crate) use legacy::new_profile_entity_id;
+
 use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::LazyLock;

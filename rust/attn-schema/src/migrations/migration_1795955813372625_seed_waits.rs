@@ -5,6 +5,7 @@ use std::time::SystemTime;
 use attn_rt::golang::{rfc3339_nano, zero_time};
 use rusqlite::{Connection, params};
 
+use crate::documents::table_name;
 use crate::error::{Error, Result};
 use crate::go_json::{self, Value};
 use crate::go_time;
@@ -81,7 +82,7 @@ fn move_reminders_alone_to_waits(tx: &Connection) -> Result<()> {
             r#"SELECT r.seed_id, r.remind_at, r.reminder,
 			COALESCE(json_extract(d.body, '$.profile_id'), ''), COALESCE(json_extract(d.body, '$.tender'), '')
 		FROM seed_reminders r JOIN "#,
-            &format!("doc_{collection}"),
+            &table_name(collection),
             r#" d ON d.id = r.seed_id
 		WHERE r.seed_id NOT IN (SELECT seed_id FROM seed_standby)"#,
         ]

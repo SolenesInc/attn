@@ -9,7 +9,8 @@ use attn_rt::golang::filepath;
 use attn_rt::golang::text::os_error;
 use rusqlite::Connection;
 
-use crate::error::{Context, Error, Result};
+use crate::documents::table_name;
+use crate::error::{Context, Result};
 use crate::scan;
 
 pub(super) fn apply(tx: &Connection) -> Result<()> {
@@ -27,13 +28,12 @@ pub(super) fn apply(tx: &Connection) -> Result<()> {
     drop_view_documents(tx)?;
     tx.execute_batch(r#"UPDATE attachments SET state = 'discarded' WHERE owner_kind = 'view'"#)
         .context(|| "discard the files of views".to_string())?;
-    let database = scan::first_row(
+    let database = scan::one_row(
         tx,
         r#"SELECT file FROM pragma_database_list WHERE name = 'main'"#,
         [],
         |row| scan::text(row, 0),
     )
-    .and_then(|database| database.ok_or_else(|| Error::from(rusqlite::Error::QueryReturnedNoRows)))
     .context(|| "find the database file".to_string())?;
     #[allow(clippy::disallowed_methods)]
     attn_rt::files::here(|fs| remove_view_folders(fs, &database.lossy()));
@@ -81,8 +81,8 @@ fn drop_view_documents(tx: &Connection) -> Result<()> {
     drop(rows);
     for id in ids {
         for statement in [
-            [r#"DROP TABLE IF EXISTS "#, &format!("doc_{id}"), r#"_text"#].concat(),
-            [r#"DROP TABLE IF EXISTS "#, &format!("doc_{id}")].concat(),
+            [r#"DROP TABLE IF EXISTS "#, &table_name(id), r#"_text"#].concat(),
+            [r#"DROP TABLE IF EXISTS "#, &table_name(id)].concat(),
             format!("DELETE FROM document_collections WHERE id = {id}"),
         ] {
             tx.execute_batch(&statement)

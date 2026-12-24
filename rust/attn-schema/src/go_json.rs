@@ -18,6 +18,9 @@ pub(crate) type Id = usize;
 
 pub(crate) type Members<'a> = Vec<(String, &'a [u8])>;
 
+/// Go's `map[string]json.RawMessage`, each value written as Go writes it back.
+pub(crate) type RawFields = BTreeMap<String, Vec<u8>>;
+
 pub(crate) enum Value {
     Null,
     Bool(bool),
@@ -528,6 +531,17 @@ impl Target {
             "object" => members(value).map(Some),
             found => Err(self.refuse(found, go_type)),
         }
+    }
+
+    /// Decodes into a `map[string]json.RawMessage`: nothing for a null.
+    pub(crate) fn raw_fields(&self, value: &[u8]) -> Result<Option<RawFields>> {
+        let members = self.object(value, "map[string]jsontext.Value")?;
+        Ok(members.map(|members| {
+            members
+                .into_iter()
+                .map(|(name, value)| (name, raw_message(value)))
+                .collect()
+        }))
     }
 
     pub(crate) fn list<'a>(&self, value: &'a [u8], go_type: &str) -> Result<Option<Vec<&'a [u8]>>> {
