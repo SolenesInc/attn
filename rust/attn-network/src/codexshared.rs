@@ -11,6 +11,7 @@ use std::sync::{Arc, OnceLock};
 use attn_rt::golang::filepath::eval_symlinks;
 use attn_rt::golang::text::os_error;
 use attn_rt::{BoxFuture, CancelCtx, CtxError, Lifetime, files};
+use futures_util::future::OptionFuture;
 use futures_util::stream::{SplitSink, SplitStream};
 use futures_util::{SinkExt, StreamExt};
 use parking_lot::Mutex;
@@ -177,10 +178,8 @@ impl Client {
             };
             let observing = reader.read(incoming, observe, ended).await;
             reader.closing.cancel();
-            reader.out.lock().await.take();
-            if let Some(observing) = observing {
-                observing.await;
-            }
+            let disconnecting = async { drop(reader.out.lock().await.take()) };
+            tokio::join!(disconnecting, OptionFuture::from(observing));
             reader.done.cancel();
         };
         if !life.go("codex-client", reading) {

@@ -318,7 +318,8 @@ impl Manager {
         }
     }
 
-    /// Finds the program, prepares the workspace, starts the server and runs it to its exit.
+    /// Finds the program, prepares the workspace, starts the server and runs it to its exit. Nothing that the host does for
+    /// the server is waited for after that.
     async fn serve(self: &Arc<Self>, entry: &Arc<Entry>, def: Definition, start: &Start) {
         let launched = self.launch(entry, def, start).await;
         start.settled.cancel();
@@ -328,12 +329,16 @@ impl Manager {
         };
         let beginning = async {
             if is_needed {
-                server.initialize(&*self.cfg.host).await;
+                server.initialize(self.life.ctx(), &*self.cfg.host).await;
             } else {
                 server.stop().await;
             }
+            std::future::pending().await
         };
-        tokio::join!(server.run(started), beginning);
+        tokio::select! {
+            () = server.run(started) => {}
+            () = beginning => {}
+        }
     }
 
     async fn launch(
@@ -413,7 +418,9 @@ impl Manager {
         };
         let ctx = self.life.ctx();
         let inputs = self.cfg.host.inputs(ctx, &key.folder, &prepare.inputs);
-        let inputs = inputs.await.map_err(|err| {
+        let inputs = ctx.wait(inputs).await;
+        let inputs = inputs.unwrap_or_else(|ended| Err(ended.to_string()));
+        let inputs = inputs.map_err(|err| {
             let globs = prepare.inputs.join(" ");
             format!("list the prepare inputs [{globs}]: {err}")
         })?;

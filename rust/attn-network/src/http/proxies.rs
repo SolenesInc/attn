@@ -25,7 +25,12 @@ enum Direct {
     },
 }
 
+/// What stands before an IPv4 address that is written as an IPv6 one.
+const MAPPED_BITS: u32 = 96;
+
 impl Proxies {
+    /// The names in capitals come first, as in the copy of httpproxy that Go's net/http has. The module of that name reads
+    /// the others first.
     pub fn of_environment() -> Proxies {
         let first = |names: [&str; 2]| {
             let mut set = names.iter().filter_map(|name| std::env::var(name).ok());
@@ -82,7 +87,12 @@ impl Direct {
             && let (Ok(network), Ok(bits)) = (network.parse::<IpAddr>(), bits.parse())
             && bits <= width(network)
         {
-            return Some(Direct::Network(network, bits));
+            return Some(match network.to_canonical() {
+                IpAddr::V4(mapped) if network.is_ipv6() && bits >= MAPPED_BITS => {
+                    Direct::Network(mapped.into(), bits - MAPPED_BITS)
+                }
+                _ => Direct::Network(network, bits),
+            });
         }
         let (host, port) = match entry.rsplit_once(':') {
             Some((host, port)) if host.starts_with('[') && host.ends_with(']') => {

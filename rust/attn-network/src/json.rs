@@ -81,14 +81,12 @@ pub fn read_object<T: DeserializeOwned + Default>(raw: &[u8]) -> Result<T, Strin
     read(raw)
 }
 
-/// Go's json.Decoder: the first value of the text, whatever follows it.
-pub fn read_first<T: DeserializeOwned + Default>(raw: &[u8]) -> Result<T, String> {
+/// Go's json.Decoder: `read_object` of the first value of the text, whatever follows it.
+pub fn read_first_object<T: DeserializeOwned + Default>(raw: &[u8]) -> Result<T, String> {
     let text = golang::tolerant_json(raw);
-    let mut values = serde_json::Deserializer::from_str(&text).into_iter::<Option<T>>();
+    let mut values = serde_json::Deserializer::from_str(&text).into_iter::<&RawValue>();
     let first = values.next().unwrap_or_else(|| serde_json::from_str(""));
-    first
-        .map(Option::unwrap_or_default)
-        .map_err(|err| err.to_string())
+    read_object(first.map_err(|err| err.to_string())?.get().as_bytes())
 }
 
 fn depth(json: &[u8]) -> usize {

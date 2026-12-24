@@ -41,7 +41,8 @@ record! {
 }
 
 /// Puts a version of a program in `dir`. `fill` writes the program into its second folder and may keep its working files in
-/// the first. The program takes the place of `dir` only once `fill` succeeds, so `dir` never holds a partial one.
+/// the first. The program takes the place of `dir` only once `fill` succeeds, so `dir` never holds a partial one. A caller
+/// ends it through the context of `fill` and awaits it: dropped, it leaves its working folder until the next install.
 pub async fn install<F: Future<Output = Result<(), String>>>(
     dir: &str,
     version: &str,

@@ -128,6 +128,26 @@ impl Held {
     }
 }
 
+/// The pairing window of a new code. Unless it opens, also when nobody waits for that any more, the code is forgotten.
+struct Window<'a> {
+    link: &'a Link,
+    pairing_id: &'a str,
+    is_open: bool,
+}
+
+impl Drop for Window<'_> {
+    fn drop(&mut self) {
+        if self.is_open {
+            return;
+        }
+        let mut held = self.link.held.lock();
+        held.codes
+            .retain(|_, code| code.pairing_id != self.pairing_id);
+        drop(held);
+        self.link.cfg.home.changed();
+    }
+}
+
 impl Link {
     pub async fn new(cfg: Config) -> Arc<Link> {
         let status = Status {
@@ -236,16 +256,15 @@ impl Link {
         let Some(session) = session else {
             return Ok(code);
         };
-        if let Err(err) = session.allowlist_applied().await {
-            self.held
-                .lock()
-                .codes
-                .retain(|_, held| held.pairing_id != code.pairing_id);
-            self.cfg.home.changed();
-            return Err(format!(
-                "the Cloud Relay did not open the pairing window: {err}"
-            ));
-        }
+        let mut window = Window {
+            link: self,
+            pairing_id: &code.pairing_id,
+            is_open: false,
+        };
+        let opened = session.allowlist_applied().await;
+        window.is_open = opened.is_ok();
+        drop(window);
+        opened.map_err(|err| format!("the Cloud Relay did not open the pairing window: {err}"))?;
         Ok(code)
     }
 

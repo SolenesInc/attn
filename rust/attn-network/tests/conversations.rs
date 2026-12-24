@@ -183,6 +183,52 @@ async fn a_close_ends_the_connection_at_once_and_waits_for_the_message_that_is_o
     life.wait(|_| {}).await;
 }
 
+#[tokio::test]
+async fn a_stop_ends_an_answer_that_codex_does_not_read() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("codex.sock");
+    let listener = UnixListener::bind(&path).unwrap();
+    let (stuck, is_stuck) = oneshot::channel();
+    let codex = tokio::spawn(async move {
+        let mut socket = accept_async(listener.accept().await.unwrap().0)
+            .await
+            .unwrap();
+        socket.next().await.unwrap().unwrap();
+        let introduced = Sent::text(r#"{"id":1,"result":{}}"#);
+        socket.send(introduced).await.unwrap();
+        socket.next().await.unwrap().unwrap();
+        let asks = Sent::text(r#"{"id":99,"method":"approval/request"}"#);
+        socket.send(asks).await.unwrap();
+        socket.get_ref().readable().await.unwrap();
+        stuck.send(socket).unwrap();
+    });
+    let (ctx, life) = (CancelCtx::background(), Lifetime::new());
+    let (hand_over, client) = oneshot::channel::<Arc<Client>>();
+    let mut client = Some(client);
+    let observe: Observe = Box::new(move |message| {
+        let client = client.take().unwrap();
+        Box::pin(async move {
+            let answer = "x".repeat(LARGE_REQUEST);
+            let ctx = CancelCtx::background();
+            let answered = client
+                .await
+                .unwrap()
+                .respond(&ctx, &message.id, &answer)
+                .await;
+            assert!(answered.is_err());
+        })
+    });
+    let info = ClientInfo::default();
+    let client = Client::connect(&ctx, &life, path.to_str().unwrap(), &info, Some(observe)).await;
+    let client = client.unwrap();
+    assert!(hand_over.send(client.clone()).is_ok());
+    let _unread = is_stuck.await.unwrap();
+    life.end();
+    life.wait(|_| {}).await;
+    assert!(!client.connected());
+    codex.await.unwrap();
+}
+
 struct Repository {
     definitions: Definitions,
     life: Lifetime,
@@ -454,6 +500,18 @@ async fn an_open_file_that_becomes_a_folder_fails_only_the_questions_about_it() 
     assert_eq!(world.count("log", "textDocument/didClose"), 1);
     let refused = world.ask(&ctx).await.unwrap_err().to_string();
     assert_eq!(refused, format!("read {file}: is a directory"));
+    world.manager.stop().await;
+}
+
+#[tokio::test]
+async fn a_stop_waits_for_nothing_that_git_does_for_a_starting_server() {
+    let world = World::new("");
+    world.git_hangs.store(true, Ordering::Relaxed);
+    let paths = [world.at("repo/a.go")];
+    world
+        .manager
+        .need("review", &world.at("repo"), &paths)
+        .await;
     world.manager.stop().await;
 }
 

@@ -1069,3 +1069,14 @@ fn told_of(answer: &Answer, outcome: String) -> String {
     }));
     line.join("|")
 }
+
+#[test]
+fn a_definition_is_an_object_that_nests_no_deeper_than_go_reads() {
+    let nested = |levels: usize| {
+        let settings = "[".repeat(levels) + &"]".repeat(levels);
+        format!(r#"{{"command":["a"],"extensions":[".a"],"settings":{settings}}}"#)
+    };
+    assert!(codenav::parse_definition(&nested(9_999)).is_ok());
+    assert!(codenav::parse_definition(&nested(10_000)).is_err());
+    assert!(codenav::parse_definition(r#"[["a"],[".a"]]"#).is_err());
+}

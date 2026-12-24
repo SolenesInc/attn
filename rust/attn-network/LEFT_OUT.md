@@ -32,6 +32,7 @@ Each thing that Go has and this crate has not, with what happens in its place. N
 - Failing a question about one file because another file that the server holds open can no longer be read. The server is told that the other file is closed.
 - What a prepare command started and still runs when the daemon stops, and what a language server started and still runs when it exits. They are killed with it. Go leaves them running.
 - A wait without end for the output of a server or a prepare command that has exited, when something that it started left its process group and holds the output. The wait ends 5 s after the exit. In Go a question about a file then waits until its own 2 minutes are over, and a stop of the server does not end.
+- A stop without end of a server that no longer reads. It is killed 15 s after the stop at the latest.
 - The order of the fields in a position. Servers read them by name.
 
 ## download

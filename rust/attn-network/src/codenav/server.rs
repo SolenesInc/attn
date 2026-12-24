@@ -312,12 +312,11 @@ impl Server {
         json!([{"uri": file_uri(folder), "name": base(folder)}])
     }
 
-    pub async fn initialize(&self, host: &dyn Host) {
-        let ctx = CancelCtx::background();
+    pub async fn initialize(&self, ctx: &CancelCtx, host: &dyn Host) {
         let folder = &self.key.folder;
         let read = {
             let mut told = self.told.lock().await;
-            let changes = self.disk_changes(&ctx, host, &told).await;
+            let changes = self.disk_changes(ctx, host, &told).await;
             changes.map(|(_, head, dirty)| {
                 told.head = head;
                 told.dirty = dirty;
@@ -342,7 +341,7 @@ impl Server {
             },
         });
         params["initializationOptions"] = self.def.settings.read().unwrap_or_default();
-        if let Err(err) = self.conn.call(&ctx, "initialize", &params).await {
+        if let Err(err) = self.conn.call(ctx, "initialize", &params).await {
             return self.abandon(format!("initialize: {err}"));
         }
         if let Err(err) = self.conn.notify("initialized", &json!({})).await {
@@ -401,10 +400,12 @@ impl Server {
     /// Asks the server to exit, and kills it when it does not.
     pub async fn stop(&self) {
         if self.ready.is_cancelled() {
-            let (ctx, _guard) = CancelCtx::background().with_timeout(SHUTDOWN_GRACE);
+            let ctx = CancelCtx::background();
             let asking = async {
-                let _ = self.conn.call(&ctx, "shutdown", &()).await;
-                let _ = self.conn.notify("exit", &()).await;
+                let shutdown = self.conn.call(&ctx, "shutdown", &());
+                let _ = tokio::time::timeout(SHUTDOWN_GRACE, shutdown).await;
+                let exit = self.conn.notify("exit", &());
+                let _ = tokio::time::timeout(SHUTDOWN_GRACE, exit).await;
             };
             tokio::select! {
                 () = asking => {}

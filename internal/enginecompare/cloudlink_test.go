@@ -25,6 +25,7 @@ type homeAnswer struct {
 	Error      string   `json:"error"`
 	PushSilent bool     `json:"push_silent"`
 	OldApps    []string `json:"old_apps"`
+	Codes      int      `json:"codes"`
 }
 
 // startRustHome runs the Rust end of the link. The home ends when the test does, and its exit says that it stopped cleanly.
@@ -195,6 +196,15 @@ func TestARustHomeThatLeavesIsOfflineWhileItStillWorksForAPhone(t *testing.T) {
 	home.asked("leave", nil)
 	socket.AwaitPresence(false)
 	home.asked("finish", nil)
+}
+
+func TestARustHomeForgetsAPairingCodeThatNobodyWaitsFor(t *testing.T) {
+	cloud := testworld.StartCloud(t)
+	home := startRustHome(t, cloud.HomeURL)
+	if left := home.asked("pair_without_waiting", nil).Codes; left != 0 {
+		t.Fatalf("%d pairing codes are left", left)
+	}
+	paired(t, testworld.NewPhone(t, cloud, "Phone"), home.qr())
 }
 
 func TestARustHomeNamesAPhoneAppThatIsTooOld(t *testing.T) {

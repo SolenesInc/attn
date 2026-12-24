@@ -90,7 +90,7 @@ pub fn no_definition(language: &str) -> String {
 }
 
 pub fn parse_definition(value: &str) -> Result<Definition, String> {
-    let def: Definition = json::read_first(value.as_bytes()).map_err(|err| {
+    let def: Definition = json::read_first_object(value.as_bytes()).map_err(|err| {
         format!(r#"a server definition is JSON like {{"command": ["gopls"], "extensions": [".go"]}}: {err}"#)
     })?;
     if def

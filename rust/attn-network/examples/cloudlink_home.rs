@@ -24,6 +24,8 @@ const PROFILE: &str = "profile-1";
 enum Asked {
     Connected,
     Pair,
+    /// Stops waiting for a pairing code before the Cloud Relay has answered, and says how many codes are left.
+    PairWithoutWaiting,
     Phones,
     Push {
         phone: String,
@@ -164,6 +166,17 @@ async fn answer(link: &Arc<Link>, home: &Echo, asked: Asked) -> Value {
             Ok(code) => json!({"qr": code.qr}),
             Err(err) => json!({"error": err}),
         },
+        Asked::PairWithoutWaiting => {
+            tokio::select! {
+                biased;
+                _ = link.new_pairing_code(PROFILE, "Work", None) => panic!("the relay answered"),
+                () = std::future::poll_fn(|_| match link.pairing_codes().is_empty() {
+                    true => std::task::Poll::Pending,
+                    false => std::task::Poll::Ready(()),
+                }) => {}
+            }
+            json!({"codes": link.pairing_codes().len()})
+        }
         Asked::Phones => {
             let ids = |phones: std::collections::BTreeSet<Phone>| {
                 phones.into_iter().map(|phone| phone.id).collect::<Vec<_>>()
