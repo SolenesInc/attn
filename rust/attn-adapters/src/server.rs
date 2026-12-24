@@ -13,10 +13,10 @@ pub use recover::{
 };
 pub use subprocess::{Stopping, Subprocess, SubprocessTimes, TailBuffer, run_subprocess};
 pub use supervisor::{
-    Adopted, After, Config, EnsureOps, Ensured, Lease, Probe, Server, Supervisor, Swapped, Waited,
-    acquire_lease, acquire_lease_on, drift_pending, ensure, idle_soon, instance, kill_process,
-    poll_ready, reconcile_all_when_quiet, reconcile_when_quiet, release_if_idle, request_restart,
-    running, stop_process, terminal_exited,
+    Adopted, After, Config, EnsureOps, Lease, Probe, Server, Supervisor, Swapped, Waited,
+    acquire_lease, acquire_lease_on, drift_pending, ensure, idle_soon, instance, poll_ready,
+    reconcile_all_when_quiet, reconcile_when_quiet, release_if_idle, request_restart, running,
+    stop_process, terminal_exited,
 };
 
 use std::io::ErrorKind;

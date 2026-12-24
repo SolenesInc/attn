@@ -11,12 +11,14 @@ use attn_foundation::setting::Setting;
 use attn_harness::Error;
 use attn_harness::harness::*;
 use attn_protocol::{BackgroundTask, InboxRingRecord, PeerTurn, Response, Session};
+use attn_rt::golang::quote;
 use attn_rt::{CancelCtx, Clock, Lifetime as Life};
 use attn_transcript::sessioncost::Observation;
 use futures_util::future::BoxFuture;
 use parking_lot::Mutex;
 use serde_json::Value;
 use tokio::net::UnixListener;
+use tokio::sync::Semaphore;
 
 pub struct TestHost {
     pub life: Life,
@@ -31,7 +33,17 @@ pub struct TestHost {
     pub executable: Mutex<String>,
     pub one_shot: Mutex<Option<Arc<dyn OneShot>>>,
     pub compactions: Mutex<Vec<(SessionID, Compaction)>>,
+    pub data: tempfile::TempDir,
+    /// What the adapter reported, in words.
+    pub told: Mutex<Vec<String>>,
+    pub on_compaction: Mutex<Option<OnCompaction>>,
+    pub settings: Mutex<HashMap<String, String>>,
+    pub mcp_servers: Mutex<Vec<McpServer>>,
+    pub server_tools: Mutex<Option<AgentTools>>,
 }
+
+pub type OnCompaction = Box<dyn Fn(&str, &Compaction) + Send + Sync>;
+pub type OnStart = Box<dyn Fn(&TerminalSpec) + Send + Sync>;
 
 impl TestHost {
     pub fn new() -> Arc<TestHost> {
@@ -47,7 +59,22 @@ impl TestHost {
             executable: Mutex::default(),
             one_shot: Mutex::default(),
             compactions: Mutex::default(),
+            data: tempfile::tempdir().unwrap(),
+            told: Mutex::default(),
+            on_compaction: Mutex::default(),
+            settings: Mutex::default(),
+            mcp_servers: Mutex::default(),
+            server_tools: Mutex::default(),
         })
+    }
+
+    /// What the adapter reported since the last call.
+    pub fn told(&self) -> Vec<String> {
+        std::mem::take(&mut self.told.lock())
+    }
+
+    fn tell(&self, report: String) {
+        self.told.lock().push(report);
     }
 
     pub fn log(&self) -> Vec<String> {
@@ -63,6 +90,18 @@ pub struct TestTerminals {
     pub silent: bool,
     pub not_owned: Mutex<HashSet<TerminalID>>,
     pub asked: Mutex<Vec<String>>,
+    pub started: Mutex<Vec<TerminalSpec>>,
+    pub on_start: Mutex<Option<OnStart>>,
+    /// Has a permit for each terminal that was removed.
+    pub removed: Notified,
+}
+
+pub struct Notified(pub Semaphore);
+
+impl Default for Notified {
+    fn default() -> Notified {
+        Notified(Semaphore::new(0))
+    }
 }
 
 impl TestTerminals {
@@ -99,6 +138,12 @@ pub struct TestSessions {
     pub unconfirmed: Mutex<Vec<String>>,
     /// The conversations of the sessions that a caller can name.
     pub stored: Mutex<HashMap<SessionID, StoredConversation>>,
+    /// The session that holds a conversation, by profile and conversation.
+    pub holders: Mutex<HashMap<(String, String), SessionID>>,
+    pub conversations: Mutex<HashMap<SessionID, String>>,
+    pub lifetime: Mutex<Option<(ID, Kind, Lifetime)>>,
+    pub remote: Mutex<HashSet<SessionID>>,
+    pub unprompted: Mutex<HashSet<SessionID>>,
 }
 
 #[derive(Default)]
@@ -116,6 +161,7 @@ impl Host for TestHost {
     }
 
     fn logf(&self, line: &str) {
+        self.tell(format!("log {line}"));
         self.said.lock().push(line.into());
     }
 
@@ -152,7 +198,7 @@ impl Host for TestHost {
     }
 
     fn data_dir(&self) -> &str {
-        unimplemented!()
+        self.data.path().to_str().unwrap()
     }
 
     fn daemon_socket(&self) -> &str {
@@ -164,11 +210,14 @@ impl Host for TestHost {
     }
 
     fn plugin_mcp_servers(&self) -> Vec<McpServer> {
-        unimplemented!()
+        self.mcp_servers.lock().clone()
     }
 
     fn setting<'a>(&'a self, setting: &'a Setting) -> BoxFuture<'a, String> {
-        unimplemented!()
+        Box::pin(async {
+            let settings = self.settings.lock();
+            settings.get(&*setting.key).cloned().unwrap_or_default()
+        })
     }
 
     fn secret<'a>(
@@ -184,7 +233,11 @@ impl Host for TestHost {
     }
 
     fn server_tools<'a>(&'a self, subject: &'a str) -> BoxFuture<'a, Option<AgentTools>> {
-        unimplemented!()
+        Box::pin(async move {
+            let mut tools = self.server_tools.lock().clone()?;
+            tools.credential += subject;
+            Some(tools)
+        })
     }
 
     fn terminal_tools<'a>(&'a self, terminal: &'a str) -> BoxFuture<'a, Option<AgentTools>> {
@@ -213,6 +266,9 @@ impl Host for TestHost {
         configured: &'a str,
     ) -> BoxFuture<'a, Result<String, Error>> {
         Box::pin(async move {
+            if !configured.is_empty() {
+                return Ok(configured.into());
+            }
             match self.executable.lock().clone() {
                 none if none.is_empty() => Err(format!("no {id} was found").into()),
                 found => Ok(found),
@@ -226,7 +282,7 @@ impl Host for TestHost {
         kind: Option<Kind>,
         profile: &'a str,
     ) -> BoxFuture<'a, ()> {
-        unimplemented!()
+        Box::pin(async move { self.tell(format!("models {id} {profile}")) })
     }
 
     fn machines(&self) -> BoxFuture<'_, Result<Vec<Machine>, Error>> {
@@ -310,6 +366,12 @@ impl Host for TestHost {
     }
 }
 
+fn named(from: &Reporter) -> &str {
+    match from {
+        Reporter::Session(id) | Reporter::Terminal(id) => id,
+    }
+}
+
 impl Events for TestHost {
     fn turn<'a>(
         &'a self,
@@ -317,7 +379,20 @@ impl Events for TestHost {
         at: SystemTime,
         event: TurnEvent,
     ) -> BoxFuture<'a, ()> {
-        unimplemented!()
+        Box::pin(async move {
+            let said = match &event.said {
+                Some(said) => quote(said),
+                None => "nothing".into(),
+            };
+            self.tell(format!(
+                "turn {} {} inferred={} status={} {} said {said}",
+                named(from),
+                event.turn as u8,
+                event.inferred,
+                event.status,
+                quote(&event.detail),
+            ));
+        })
     }
 
     fn compacting<'a>(
@@ -326,7 +401,10 @@ impl Events for TestHost {
         active: bool,
         trigger: &'a str,
     ) -> BoxFuture<'a, ()> {
-        unimplemented!()
+        Box::pin(async move {
+            let (from, trigger) = (named(from), quote(trigger));
+            self.tell(format!("compacting {from} {active} {trigger}"));
+        })
     }
 
     fn prompt<'a>(
@@ -335,11 +413,17 @@ impl Events for TestHost {
         at: SystemTime,
         prompt: Prompt,
     ) -> BoxFuture<'a, ()> {
-        unimplemented!()
+        Box::pin(async move {
+            let (from, text, live) = (named(from), quote(&prompt.text), prompt.live);
+            self.tell(format!("prompt {from} {text} live={live}"));
+        })
     }
 
     fn tool<'a>(&'a self, session: &'a str, used: ToolUse) -> BoxFuture<'a, Result<(), Error>> {
-        unimplemented!()
+        Box::pin(async move {
+            self.tell(format!("edited {session} {}", used.edited_files.join(",")));
+            Ok(())
+        })
     }
 
     fn usage<'a>(
@@ -349,7 +433,19 @@ impl Events for TestHost {
         root: bool,
         observations: Vec<Observation>,
     ) -> BoxFuture<'a, ()> {
-        unimplemented!()
+        Box::pin(async move {
+            for spent in observations {
+                let (id, model, used) = (spent.observation_id, spent.model, spent.usage);
+                self.tell(format!(
+                    "usage {session} {source} root={root} {id} {model} in={} out={} read={} write={} cost={}",
+                    used.input_tokens,
+                    used.output_tokens,
+                    used.cache_read_input_tokens,
+                    used.unclassified_cache_write_tokens,
+                    used.reported_cost_usd,
+                ));
+            }
+        })
     }
 
     fn said<'a>(&'a self, session: &'a str, text: &'a str) -> BoxFuture<'a, ()> {
@@ -357,15 +453,24 @@ impl Events for TestHost {
     }
 
     fn replied<'a>(&'a self, session: &'a str) -> BoxFuture<'a, ()> {
-        unimplemented!()
+        Box::pin(async move { self.tell(format!("replied {session}")) })
     }
 
     fn named<'a>(&'a self, session: &'a str, title: &'a str) -> BoxFuture<'a, ()> {
-        unimplemented!()
+        Box::pin(async move { self.tell(format!("named {session} {}", quote(title))) })
     }
 
     fn moved<'a>(&'a self, from: &'a Reporter, to: Move) -> BoxFuture<'a, Option<Receipt>> {
-        unimplemented!()
+        Box::pin(async move {
+            self.tell(format!(
+                "moved {} {} confirmed={} forked={}",
+                named(from),
+                to.conversation,
+                to.server_confirmed,
+                to.forked
+            ));
+            None
+        })
     }
 
     fn adopted(&self, adoption: Adoption) -> BoxFuture<'_, Option<Receipt>> {
@@ -373,7 +478,19 @@ impl Events for TestHost {
     }
 
     fn compaction<'a>(&'a self, session: &'a str, compaction: Compaction) -> BoxFuture<'a, ()> {
-        Box::pin(async move { self.compactions.lock().push((session.into(), compaction)) })
+        Box::pin(async move {
+            self.tell(format!(
+                "compaction {session} {} {} {}",
+                quote(&compaction.input),
+                compaction.result as u8,
+                quote(&compaction.reason)
+            ));
+            let kept = (session.into(), compaction.clone());
+            self.compactions.lock().push(kept);
+            if let Some(also) = &*self.on_compaction.lock() {
+                also(session, &compaction);
+            }
+        })
     }
 
     fn model_called<'a>(
@@ -461,7 +578,11 @@ impl HostSessions for TestSessions {
     }
 
     fn holder<'a>(&'a self, profile: &'a str, conversation: &'a str) -> BoxFuture<'a, SessionID> {
-        unimplemented!()
+        Box::pin(async move {
+            let holders = self.holders.lock();
+            let holder = holders.get(&(profile.into(), conversation.into()));
+            holder.cloned().unwrap_or_default()
+        })
     }
 
     fn stored_conversation<'a>(&'a self, id: &'a str) -> BoxFuture<'a, StoredConversation> {
@@ -490,11 +611,14 @@ impl HostSessions for TestSessions {
     }
 
     fn lifetime<'a>(&'a self, id: &'a str) -> BoxFuture<'a, Option<(ID, Kind, Lifetime)>> {
-        unimplemented!()
+        Box::pin(async { self.lifetime.lock().clone() })
     }
 
     fn conversation<'a>(&'a self, id: &'a str) -> BoxFuture<'a, String> {
-        unimplemented!()
+        Box::pin(async move {
+            let conversations = self.conversations.lock();
+            conversations.get(id).cloned().unwrap_or_default()
+        })
     }
 
     fn hidden<'a>(&'a self, id: &'a str) -> BoxFuture<'a, bool> {
@@ -506,7 +630,12 @@ impl HostSessions for TestSessions {
     }
 
     fn launch_info<'a>(&'a self, id: &'a str, agent: &'a str) -> BoxFuture<'a, SessionLaunchInfo> {
-        unimplemented!()
+        Box::pin(async move {
+            SessionLaunchInfo {
+                unprompted: self.unprompted.lock().contains(id),
+                ..SessionLaunchInfo::default()
+            }
+        })
     }
 
     fn instructions<'a>(
@@ -554,7 +683,7 @@ impl HostSessions for TestSessions {
     }
 
     fn remote<'a>(&'a self, id: &'a str) -> BoxFuture<'a, bool> {
-        unimplemented!()
+        Box::pin(async move { self.remote.lock().contains(id) })
     }
 
     fn primary_terminal<'a>(&'a self, id: &'a str) -> BoxFuture<'a, TerminalID> {
@@ -638,6 +767,7 @@ impl HostTerminals for TestTerminals {
         Box::pin(async move {
             self.asked.lock().push(format!("remove {terminal}"));
             self.drop_terminal(terminal);
+            self.removed.0.add_permits(1);
             Ok(())
         })
     }
@@ -659,7 +789,14 @@ impl HostTerminals for TestTerminals {
         ctx: &'a CancelCtx,
         spec: TerminalSpec,
     ) -> BoxFuture<'a, Result<(), Error>> {
-        unimplemented!()
+        Box::pin(async move {
+            self.put(&spec.id, true, 0);
+            if let Some(also) = &*self.on_start.lock() {
+                also(&spec);
+            }
+            self.started.lock().push(spec);
+            Ok(())
+        })
     }
 
     fn require_startable<'a>(&'a self, ctx: &'a CancelCtx) -> BoxFuture<'a, Result<(), Error>> {
@@ -667,7 +804,7 @@ impl HostTerminals for TestTerminals {
     }
 
     fn adopt<'a>(&'a self, ctx: &'a CancelCtx, terminal: &'a str) -> BoxFuture<'a, ()> {
-        unimplemented!()
+        Box::pin(async {})
     }
 }
 

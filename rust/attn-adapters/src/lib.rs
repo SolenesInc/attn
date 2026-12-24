@@ -6,7 +6,7 @@ pub mod chatdef;
 mod claude;
 pub mod codex;
 mod marks;
-mod opencode;
+pub mod opencode;
 mod server;
 #[cfg(test)]
 mod testhost;

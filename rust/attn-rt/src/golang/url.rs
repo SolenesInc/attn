@@ -39,6 +39,7 @@ impl UserInfo {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Part {
     Path,
+    Segment,
     Host,
     Zone,
     User,
@@ -49,6 +50,7 @@ enum Part {
 fn must_escape(byte: u8, part: Part) -> bool {
     let also: &[u8] = match part {
         Part::Path => b"$&+,/:;=@",
+        Part::Segment => b"$&+:=@",
         Part::Host | Part::Zone => b"!\"$&'()*+,:;<=>[]",
         Part::User => b"$&+,;=",
         Part::Query => b"",
@@ -71,6 +73,11 @@ fn escape(text: &[u8], part: Part) -> String {
 
 pub fn query_escape(text: &str) -> String {
     escape(text.as_bytes(), Part::Query)
+}
+
+/// Go's url.PathEscape: a text as one part of a path.
+pub fn path_escape(text: &str) -> String {
+    escape(text.as_bytes(), Part::Segment)
 }
 
 fn hex(byte: u8) -> Option<u8> {

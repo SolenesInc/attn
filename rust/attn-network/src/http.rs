@@ -35,11 +35,11 @@ pub(crate) fn status_line(answer: &Response) -> String {
 }
 
 /// Go's words for a request that got no answer: `Get "https://…": connection refused`.
-pub(crate) fn unanswered(method: &str, url: &str, err: &reqwest::Error) -> String {
+pub fn unanswered(method: &str, url: &str, err: &reqwest::Error) -> String {
     format!("{method} {}: {}", quote(url), innermost(err))
 }
 
-pub(crate) fn innermost(err: &(dyn Error + 'static)) -> String {
+pub fn innermost(err: &(dyn Error + 'static)) -> String {
     let mut last = err;
     loop {
         if let Some(system) = last.downcast_ref::<std::io::Error>()
@@ -55,7 +55,7 @@ pub(crate) fn innermost(err: &(dyn Error + 'static)) -> String {
 }
 
 /// At most the first `limit` bytes of an answer.
-pub(crate) async fn read_up_to(answer: &mut Response, limit: usize) -> Result<Vec<u8>, String> {
+pub async fn read_up_to(answer: &mut Response, limit: usize) -> Result<Vec<u8>, String> {
     let mut read = Vec::new();
     while read.len() < limit {
         match answer.chunk().await {
