@@ -31,7 +31,7 @@
  "resolved": {
   "": "ROOT",
   "./.": ".",
-  "./../x/..": "error: lstat ../x: no such file or directory",
+  "./../nobody-has-this/..": "error: lstat ../nobody-has-this: no such file or directory",
   "././file": "file",
   "./absolute": "ROOT/dir",
   "./absolute/sub/../missing": "error: lstat ROOT/dir/missing: no such file or directory",
@@ -40,7 +40,7 @@
   "./dir/sub/back": ".",
   "./to-dir/..": ".",
   "./to-dir/../file": "file",
-  "./up/../../x": "error: lstat dir/../../../x: no such file or directory",
+  "./up/../../nobody-has-this": "error: lstat dir/../../../nobody-has-this: no such file or directory",
   "./up/../dir": "error: lstat dir/../../dir: no such file or directory",
   "absolute/../file": "ROOT/file",
   "absolute/sub": "ROOT/dir/sub",

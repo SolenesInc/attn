@@ -57,7 +57,7 @@ func TestTheRustDaemonsPathsAndTextsAreGos(t *testing.T) {
 		values.Resolved[path] = named(filepath.EvalSymlinks(root + "/" + path))
 	}
 	t.Chdir(root)
-	for _, path := range []string{"dir/../dir/sub", "to-dir/..", "to-dir/../file", "../x/..", ".", "./file", "up/../dir", "up/../../x", "dir/sub/back", "absolute", "absolute/sub/../missing", "chain/sub/inner"} {
+	for _, path := range []string{"dir/../dir/sub", "to-dir/..", "to-dir/../file", "../nobody-has-this/..", ".", "./file", "up/../dir", "up/../../nobody-has-this", "dir/sub/back", "absolute", "absolute/sub/../missing", "chain/sub/inner"} {
 		values.Resolved["./"+path] = named(filepath.EvalSymlinks(path))
 	}
 	for _, path := range []string{"new/one/two", "dir", "dir/new/", "file", "file/new", "to-dir/made", "to-file", "broken", "broken/x", "loop/x"} {
