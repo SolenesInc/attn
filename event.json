@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Ask and crew writes take a document writer the store already owns",
+  "at": "2026-12-24T21:17:09.444Z",
+  "detail": "`reply_to_ask_with_note`, `move_crew_home` and `rename_crew_member_moving_home` take a `Writing` from the caller, though `Store` owns the `DocStore` with the seed profile check, fencing and memo tracking.\n\nCommit: bf6eae5e0f90926db9da52322aff28757629b575\nLocation: `rust/attn-store/src/asks.rs` lines 556-577, `profile_store_features.rs` lines 110-123, `crew_members.rs` lines 378-423\n\nTrigger: any caller of these methods; one with its own `DocStore` writes a note past the store's checks, as `tests/play/asks.rs` lines 17-27 already does. `inbox::put_inbox_with_note` shares `asks::commit_note` and the same parameter.\n\nWhat a fix needs: drop the parameter from these methods (and `commit_note`, `move_home`, `put_inbox_with_note`), use `files.store.documents.writing()`, and delete the test's own `DocStore`.\n\nFound by review-main pass 236, unit A, confirmed by a second reader.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "rust/attn-store/src/asks.rs",
+    "line": 556
+  },
+  "culprit": "bf6eae5e0f90926db9da52322aff28757629b575"
+}
