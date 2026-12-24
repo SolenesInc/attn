@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: prompt editor cannot build promptgen (generateRustValues)",
+  "at": "2026-12-24T08:07:01.701Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/51536261838",
+  "repairs": "f6bc2a546"
+}
