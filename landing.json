@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.15.0",
+  "base": "ad3eb109ae8691bea041a8b19800fc4bdf01cab4",
+  "head": "5da6aa99b4e8cdeb85f03d5b079a64af25b21a4a",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 542.148,
+    "ranOn": "5da6aa99b4e8cdeb85f03d5b079a64af25b21a4a"
+  },
+  "noMediaReason": "the Rust daemon runs in no app or package; nothing a person sees changes",
+  "recordings": []
+}
