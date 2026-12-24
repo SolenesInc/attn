@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "attn-network fails to compile: process::spawn takes attn-rt Command",
+  "at": "2026-12-24T09:04:00.543Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/51544540310",
+  "severity": "p1",
+  "source": "ci",
+  "culprit": "1fda05e846d39a25f8f431f5d33ee47edf91289d"
+}
