@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Links step tests fail on Ubuntu: scenarios record one shell's missing-program message",
+  "at": "2026-12-24T20:03:49.037Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/51646376332",
+  "severity": "p1",
+  "source": "ci",
+  "culprit": "72213167926b6b3c0ac9b2f41e98b605ca2c7ebc"
+}
