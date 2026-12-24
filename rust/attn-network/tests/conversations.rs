@@ -5,7 +5,7 @@ use std::fs;
 use std::io::BufRead;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use attn_machine::procreap::ReapOutcome;
 use attn_network::codenav::{
@@ -248,6 +248,11 @@ struct World {
 impl World {
     /// A repository of one file and one language, whose server is the stand-in and is prepared with that shell command.
     fn new(prepare: &str) -> World {
+        World::served_by("", prepare)
+    }
+
+    /// As `new`, with a shell command for the server unless it is empty.
+    fn served_by(server: &str, prepare: &str) -> World {
         let dir = tempfile::tempdir().unwrap();
         for folder in ["repo", "answers"] {
             fs::create_dir(dir.path().join(folder)).unwrap();
@@ -261,6 +266,9 @@ impl World {
         let mut definition = json!({
             "command": ["/bin/sh", script, at("log"), at("answers")], "extensions": [".go"],
         });
+        if !server.is_empty() {
+            definition["command"] = json!(["/bin/sh", "-c", server]);
+        }
         if !prepare.is_empty() {
             let command = ["/bin/sh", "-c", prepare];
             definition["prepare"] = json!({"command": command, "inputs": ["go.mod"]});
@@ -446,6 +454,34 @@ async fn an_open_file_that_becomes_a_folder_fails_only_the_questions_about_it() 
     assert_eq!(world.count("log", "textDocument/didClose"), 1);
     let refused = world.ask(&ctx).await.unwrap_err().to_string();
     assert_eq!(refused, format!("read {file}: is a directory"));
+    world.manager.stop().await;
+}
+
+#[tokio::test]
+async fn a_server_that_exits_has_failed_though_what_it_started_holds_its_pipes() {
+    let world = World::served_by("sleep 1000 & exit 3", "");
+    let failed = world.ask(&CancelCtx::background()).await;
+    let failed = failed.unwrap_err().to_string();
+    assert!(failed.starts_with("/bin/sh failed: "), "{failed}");
+    world.manager.stop().await;
+}
+
+#[tokio::test]
+async fn a_server_that_exits_has_failed_though_what_left_its_group_holds_its_pipes() {
+    let daemonizes = "pipe my $r, my $w; if (!fork) { setpgrp; syswrite $w, 'x'; exec 'sleep', 60 } \
+                      sysread $r, $_, 1; exit 3";
+    let world = World::served_by(
+        &format!("exec perl -e \"{}\"", daemonizes.replace('$', "\\$")),
+        "",
+    );
+    let asked = Instant::now();
+    let failed = world.ask(&CancelCtx::background()).await;
+    let failed = failed.unwrap_err().to_string();
+    assert_eq!(failed, "/bin/sh failed: exited: exit status 3");
+    assert!(
+        asked.elapsed() < Duration::from_secs(60),
+        "it waited for the child"
+    );
     world.manager.stop().await;
 }
 

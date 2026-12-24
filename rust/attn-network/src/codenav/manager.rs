@@ -19,7 +19,7 @@ use sha2::{Digest, Sha256};
 use tokio::net::unix::pipe::Receiver;
 use tokio_util::sync::CancellationToken;
 
-use super::server::{SHUTDOWN_GRACE, Server, Worktree, stamp_of, tail_of};
+use super::server::{PIPE_DRAIN_LIMIT, SHUTDOWN_GRACE, Server, Tail, Worktree, stamp_of};
 use super::{Definition, Definitions, Key, Location, State, locate};
 
 /// What the manager asks of the daemon.
@@ -597,15 +597,13 @@ async fn run_in(ctx: &CancelCtx, folder: &str, command: &[String]) -> Result<(),
     let output = piped.map_err(|err| failed(os_error(&err)))?;
     let started = process::spawn(START_DEADLINE, starting).await;
     let mut child = started.map_err(|err| failed(start_error(&command[0], &err)))?;
-    let group = child.id().and_then(|pid| i32::try_from(pid).ok());
-    let running = async { tokio::join!(child.wait(), tail_of(output)) };
-    let (ended, said) = match ctx.wait(running).await {
-        Ok(ran) => ran,
+    let mut said = Tail::default();
+    let running = process::drained(PIPE_DRAIN_LIMIT, child.wait(), said.read_from(output));
+    let ended = match ctx.wait(running).await {
+        Ok((ended, _)) => ended,
         Err(ended) => {
-            if let Some(group) = group {
-                unsafe { libc::kill(-group, libc::SIGKILL) };
-            }
-            let _ = child.wait().await;
+            process::kill_group(&child);
+            let _ = process::reap_group(&mut child).await;
             return Err(failed(ended.to_string()));
         }
     };
@@ -613,7 +611,7 @@ async fn run_in(ctx: &CancelCtx, folder: &str, command: &[String]) -> Result<(),
     if error.is_empty() {
         Ok(())
     } else {
-        Err((error, said))
+        Err((error, said.text()))
     }
 }
 

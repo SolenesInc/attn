@@ -118,36 +118,17 @@ pub async fn run_command(
     }
 }
 
-/// A process group from its start until its leader has been waited for. After that its number may be another's.
-struct Group {
-    leader: Child,
-    id: Option<i32>,
-}
+struct Group(Child);
 
 impl Group {
-    fn kill(&self) {
-        if let Some(id) = self.id {
-            // SAFETY: kill takes no pointers.
-            unsafe {
-                libc::kill(-id, libc::SIGKILL);
-            }
-        }
-    }
-
-    async fn wait(&mut self) -> std::io::Result<ExitStatus> {
-        let ended = self.leader.wait().await;
-        self.id = None;
-        ended
-    }
-
     /// Whether it was the context that ended it, and how it ended.
     async fn end(&mut self, ctx: &CancelCtx) -> (Option<Error>, std::io::Result<ExitStatus>) {
         tokio::select! {
             biased;
-            ended = self.wait() => (None, ended),
+            ended = self.0.wait() => (None, ended),
             why = ctx.done() => {
-                self.kill();
-                (Some(why.into()), self.wait().await)
+                process::kill_group(&self.0);
+                (Some(why.into()), process::reap_group(&mut self.0).await)
             }
         }
     }
@@ -155,7 +136,7 @@ impl Group {
 
 impl Drop for Group {
     fn drop(&mut self) {
-        self.kill();
+        process::kill_group(&self.0);
     }
 }
 
@@ -212,29 +193,16 @@ async fn run_group(
         leader.stdout.take(),
         leader.stderr.take(),
     );
-    let id = leader.id().and_then(|id| i32::try_from(id).ok());
-    let mut group = Group { leader, id };
+    let mut group = Group(leader);
     let (Some(mut input), Some(output), Some(errors)) = pipes else {
         return Err("the program started without its pipes".into());
     };
     let feed = async move {
         let _ = input.write_all(prompt.as_bytes()).await;
     };
-    let mut talk = std::pin::pin!(join3(
-        feed,
-        stdout.read_from(output),
-        stderr.read_from(errors)
-    ));
-    let (mut drained, mut end) = (false, std::pin::pin!(group.end(ctx)));
-    let (ended_by, status) = loop {
-        tokio::select! {
-            ended = &mut end => break ended,
-            _ = &mut talk, if !drained => drained = true,
-        }
-    };
-    if !drained {
-        drained = tokio::time::timeout(PIPE_DRAIN_LIMIT, talk).await.is_ok();
-    }
+    let talk = join3(feed, stdout.read_from(output), stderr.read_from(errors));
+    let ((ended_by, status), talked) =
+        process::drained(PIPE_DRAIN_LIMIT, group.end(ctx), talk).await;
     let error = exit_of(&status).error;
     if !error.is_empty() {
         return Err(error.into());
@@ -242,9 +210,9 @@ async fn run_group(
     if let Some(ended_by) = ended_by {
         return Err(ended_by);
     }
-    match drained {
-        true => Ok(()),
-        false => Err("exec: WaitDelay expired before I/O complete".into()),
+    match talked {
+        Some(_) => Ok(()),
+        None => Err("exec: WaitDelay expired before I/O complete".into()),
     }
 }
 

@@ -99,9 +99,7 @@ impl Conn {
             let message = match read_message(&mut from).await {
                 Ok(message) => message,
                 Err(why) => {
-                    let mut calls = self.calls.lock();
-                    calls.closed.get_or_insert_with(|| why.clone());
-                    calls.pending.clear();
+                    self.close(&why);
                     return why;
                 }
             };
@@ -122,6 +120,13 @@ impl Conn {
                 let _ = self.send(|| answer).await;
             }
         }
+    }
+
+    /// Fails the calls that wait, and those to come.
+    pub fn close(&self, why: &str) {
+        let mut calls = self.calls.lock();
+        calls.closed.get_or_insert_with(|| why.into());
+        calls.pending.clear();
     }
 
     fn ended(&self) -> String {
