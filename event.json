@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Session monitor replay never matches a recorded custody answer",
+  "at": "2026-12-24T19:12:48.208Z",
+  "detail": "The replay that proves the Rust session monitor behaves as Go does never gets a recorded `host.Custody` answer, so conversation delivery is not compared.\n\nCommit: 13035b85b48139be30da1f7429611ddbfb3674cd\nLocation: `internal/sessionmonitor/replay_test.go` lines 168-170 and 719-730, `rust/attn-session-monitor/tests/replay.rs` lines 130-139 and 1098-1127\n\nTrigger: every run of the replay. All 31 `host.Custody` entries in `rust/attn-session-monitor/testdata/recorded.json` have three arguments (session id, input id, custody). Both replays queue them under the session id, and delivery looks them up by input id.\n\nWhat happens: 0 of 31 entries match, and every Place and Compact call in the 19 scripts with recorded custody answers falls back to `Outcome::NotMine` in both Go and Rust (`testdata/replayed.json`). No other test exercises Taken, Held, Deferred, Stopped, Compact, TookAs, Uncertain or the custody reason, so the replay passes even if Rust handles conversation delivery differently from Go.\n\nWhat a fix needs: key `host.Custody` by session id and input id in both replays, with the custody as the value, regenerate `replayed.json` with Go, and confirm the Rust replay matches.\n\nFound by review-main pass 235, unit B, confirmed by a second reader.\n"
+}
