@@ -4,7 +4,9 @@ use std::sync::atomic::{AtomicI32, AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
+use attn_foundation::{buildinfo, config, launchenv};
 use attn_rt::files::{self, Fs};
+use attn_rt::golang::filepath;
 use attn_rt::{CancelCtx, CancelGuard, CtxError, Lifetime, clock, pausepoint};
 use parking_lot::{Mutex, RwLock};
 use serde_json::{Value, json};
@@ -21,11 +23,11 @@ use super::{
 use crate::pausepoints;
 use crate::pty::{Error, ExitInfo, Observation, RUNTIME_LOST_SIGNAL};
 use crate::ptyhost::{self, RegistryEntry};
+use crate::ptyworker;
 use crate::ptyworker::{
     AttachResult, EventEnvelope, Frame, FrameReader, FrameWriter, HelloResult, HostConn,
     InfoResult, RPC_MAJOR, RPC_MINOR, RpcError, ScreenSnapshotResult,
 };
-use crate::{buildinfo, ptyworker};
 
 pub const DEFAULT_RPC_TIMEOUT: Duration = Duration::from_secs(5);
 const KILL_RPC_TIMEOUT: Duration = Duration::from_secs(15);
@@ -73,19 +75,12 @@ pub struct WorkerBackend {
 }
 
 fn shared_host_binary(fs: &Fs) -> PathBuf {
-    let explicit = std::env::var("ATTN_PTY_HOST_BINARY")
-        .ok()
-        .map(|path| path.trim().to_string())
-        .filter(|path| !path.is_empty())
-        .map(PathBuf::from);
-    let beside = std::env::current_exe()
-        .ok()
-        .and_then(|exe| exe.parent().map(|dir| dir.join(ptyhost::BINARY_NAME)));
-    [explicit, beside]
-        .into_iter()
-        .flatten()
-        .find(|path| crate::launchenv::is_executable_file(fs, path))
-        .unwrap_or_else(|| PathBuf::from(ptyhost::BINARY_NAME))
+    let beside = config::executable()
+        .map(|exe| filepath::join(&[&filepath::dir(exe), ptyhost::BINARY_NAME]));
+    let candidates = [Some(config::env("ATTN_PTY_HOST_BINARY")), beside];
+    launchenv::first_executable_path(fs, candidates.into_iter().flatten())
+        .unwrap_or_else(|| ptyhost::BINARY_NAME.into())
+        .into()
 }
 
 impl WorkerBackend {
@@ -667,7 +662,7 @@ impl WorkerBackend {
                     "rpc_minor": RPC_MINOR,
                     "daemon_instance_id": self.cfg.daemon_instance_id,
                     "control_token": session.control_token,
-                    "snapshot_format": buildinfo::snapshot_format(),
+                    "snapshot_format": buildinfo::get().snapshot_format,
                 });
                 if !session.session_id.is_empty() {
                     params["session_id"] = json!(session.session_id);

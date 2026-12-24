@@ -91,7 +91,7 @@ load_recipe() {
     rust-attnd)
       workspace=rust binary=attnd profile=release
       cargo_args=(--release -p attnd)
-      roots=(rust/Cargo.toml rust/Cargo.lock rust/clippy.toml cli/protocol internal/store)
+      roots=(rust/Cargo.toml rust/Cargo.lock rust/clippy.toml cli/protocol internal/store internal/colors/schemes)
       while IFS= read -r crate; do roots+=("$crate"); done < <(cd "$repo" && compgen -G 'rust/attn*' | grep -vxF rust/attnd-linked)
       ;;
     *) die "unknown recipe '$recipe'"$'\n'"$usage" ;;

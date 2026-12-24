@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use attn_foundation::config;
 use attn_protocol::ClientHelloMessage;
 use attn_protocol::go_values::CLIENT_KIND_NATIVE_APP;
 use attn_rt::files;
@@ -9,7 +10,6 @@ use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
 
 use super::Daemon;
 use super::websocket::WsClient;
-use crate::config;
 
 fn token_matches(required: &str, provided: &str) -> bool {
     let (required, provided) = (required.as_bytes(), provided.trim().as_bytes());
@@ -47,8 +47,7 @@ impl Daemon {
                 String::new()
             }
         };
-        let root = self.data_root.clone();
-        let browser_token = files::run(move |fs| config::browser_host_token(fs, &root)).await;
+        let browser_token = files::run(config::browser_host_token).await;
         let first = {
             let mut identity = client.identity.lock();
             let first = !identity.said_hello;

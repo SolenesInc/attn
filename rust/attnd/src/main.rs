@@ -1,17 +1,13 @@
-mod buildinfo;
-mod config;
 mod daemon;
 mod daemonctl;
-mod launchenv;
+mod isolation;
 mod layouttree;
-mod logging;
 mod pausepoints;
 mod pty;
 mod pty_launch;
 mod ptybackend;
 mod ptyhost;
 mod ptyworker;
-mod random;
 mod sessionmonitor;
 mod store;
 mod unconverted;
@@ -19,6 +15,7 @@ mod unconverted;
 use std::process::ExitCode;
 use std::time::Duration;
 
+use attn_foundation::{buildinfo, config};
 use serde_json::json;
 
 // The rule's numbers, not measured yet: the results file records what they cost.
@@ -35,14 +32,14 @@ fn run() -> ExitCode {
             return ExitCode::from(1);
         }
     };
-    let checked = attn_rt::files::here(config::check_isolated)
-        .and_then(|()| daemonctl::exit_when_harness_goes());
+    let checked =
+        attn_rt::files::here(isolation::check).and_then(|()| daemonctl::exit_when_harness_goes());
     if let Err(err) = checked {
         signal.fail(&err);
         eprintln!("{err}");
         return ExitCode::from(1);
     }
-    attn_rt::panics::install(&config::data_dir());
+    attn_rt::panics::install(config::data_dir().as_ref());
     let cores = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(cores.min(MAX_WORKER_THREADS))
@@ -82,7 +79,7 @@ fn main() -> ExitCode {
     if identity("--build-info-json") {
         println!(
             "{}",
-            json!({"version": buildinfo::version(), "sourceFingerprint": buildinfo::source_fingerprint(), "protocolVersion": attn_protocol::PROTOCOL_VERSION})
+            json!({"version": buildinfo::get().version, "sourceFingerprint": buildinfo::get().source_fingerprint, "protocolVersion": attn_protocol::PROTOCOL_VERSION})
         );
         return ExitCode::SUCCESS;
     }
@@ -92,7 +89,7 @@ fn main() -> ExitCode {
         ["version", ..] => {
             println!(
                 "{}",
-                json!({"version": buildinfo::version(), "sourceFingerprint": buildinfo::source_fingerprint(), "protocolVersion": attn_protocol::PROTOCOL_VERSION, "snapshotFormat": buildinfo::snapshot_format()})
+                json!({"version": buildinfo::get().version, "sourceFingerprint": buildinfo::get().source_fingerprint, "protocolVersion": attn_protocol::PROTOCOL_VERSION, "snapshotFormat": buildinfo::get().snapshot_format})
             );
             ExitCode::SUCCESS
         }

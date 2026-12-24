@@ -250,7 +250,7 @@ impl Host for Daemon {
     }
 
     fn logf(&self, line: &str) {
-        self.log.logf(line);
+        self.log.info(line);
     }
 
     fn recovering(&self) -> bool {

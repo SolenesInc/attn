@@ -1,21 +1,40 @@
 use std::sync::Arc;
 
+use attn_foundation::config;
 use attn_protocol::{AttachSessionMessage, SpawnSessionMessage};
 use attn_rt::bus::Event;
+use attn_rt::files::{self, Fs};
 use attn_rt::receive::From;
-use attn_rt::{CancelCtx, files, golang, pausepoint};
+use attn_rt::{CancelCtx, golang, pausepoint};
 use serde_json::json;
 
 use super::Daemon;
 use super::projections::*;
 use super::websocket::WsClient;
-use crate::config;
 use crate::layouttree::{DIRECTION_HORIZONTAL, DIRECTION_VERTICAL};
 use crate::pausepoints;
 use crate::ptybackend::SpawnOptions;
 use crate::store::{LaunchPlace, LaunchStep, Placed, Session, now};
 
 const MAX_PTY_DIM_VALUE: i64 = 65535;
+
+/// What tells the attn commands in a terminal which daemon, data and run they belong to.
+fn run_env(fs: &Fs, lifecycle: &str) -> Vec<String> {
+    let data_dir = config::data_dir();
+    let routes = [
+        ("ATTN_INSTANCE", config::instance()),
+        ("ATTN_DB_PATH", config::db_path()),
+        ("ATTN_SOCKET_PATH", config::socket_path()),
+        ("ATTN_WS_PORT", config::ws_port(fs)),
+        ("ATTN_CONFIG_PATH", config::config_path()),
+        ("ATTN_PLUGIN_DIR", config::plugin_dir()),
+        ("ATTN_RUNTIME_LIFECYCLE", lifecycle.into()),
+    ];
+    let mut env = config::session_marker_env(fs, &data_dir).to_vec();
+    env.push(format!("ATTN_DATA_DIR={data_dir}"));
+    env.extend(routes.map(|(name, value)| format!("{name}={value}")));
+    env
+}
 
 struct SpawnRequest {
     session: Session,
@@ -262,8 +281,8 @@ impl Daemon {
     }
 
     async fn run_env(&self, lifecycle: &str) -> Vec<String> {
-        let (root, lifecycle) = (self.data_root.clone(), lifecycle.to_string());
-        files::run(move |fs| config::run_env(fs, &root, &lifecycle)).await
+        let lifecycle = lifecycle.to_string();
+        files::run(move |fs| run_env(fs, &lifecycle)).await
     }
 
     async fn start_on_machine(

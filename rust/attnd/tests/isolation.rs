@@ -73,6 +73,22 @@ fn an_instance_never_opens_the_default_data() {
             ],
             "this daemon opens only",
         ),
+        (
+            vec![
+                ("HOME", String::new()),
+                ("ATTN_DATA_DIR", at(".attn")),
+                port(),
+            ],
+            "HOME is not set",
+        ),
+        (
+            vec![
+                ("HOME", "/".into()),
+                ("ATTN_DATA_DIR", "/.attn".into()),
+                port(),
+            ],
+            "where an attn instance keeps its data",
+        ),
     ];
     for (env, why) in refused {
         let said = start(home.path(), &env);

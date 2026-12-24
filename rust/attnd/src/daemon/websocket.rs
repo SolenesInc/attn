@@ -5,6 +5,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
+use attn_foundation::{buildinfo, config};
 use attn_rt::{
     CancelCtx, CancelGuard, ClientQueue, KeyedOrder, Offer, Outbox, clock, files, golang,
     pausepoint,
@@ -34,7 +35,7 @@ use tokio_util::sync::CancellationToken;
 
 use super::Daemon;
 use crate::ptybackend::Stream;
-use crate::{buildinfo, config, daemonctl, pausepoints};
+use crate::{daemonctl, pausepoints};
 
 const STREAM_QUEUE_SLOTS: usize = 256;
 const CONTROL_QUEUE_SLOTS: usize = 256;
@@ -324,8 +325,8 @@ pub async fn listener(address: &str, inherited: &str) -> Result<TcpListener, Str
 
 /// Bound before the socket appears: the app finds a daemon by this port and the CLI by the socket, and a daemon that had
 /// only one of them would split the two.
-pub async fn bind() -> Result<TcpListener, String> {
-    let address = format!("{}:{}", config::ws_bind_address(), config::ws_port());
+pub async fn bind(port: &str) -> Result<TcpListener, String> {
+    let address = format!("{}:{port}", config::ws_bind_address());
     listener(&address, "ATTN_HARNESS_WS_LISTENER_FD")
         .await
         .map_err(|err| {
@@ -386,9 +387,9 @@ impl Daemon {
         let [data_dir, socket_path] = paths.await;
         let health = json!({
             "status": if self.has_started() { "ok" } else { "starting" },
-            "version": buildinfo::version(),
+            "version": buildinfo::get().version,
             "protocol": attn_protocol::PROTOCOL_VERSION,
-            "source_fingerprint": buildinfo::source_fingerprint(),
+            "source_fingerprint": buildinfo::get().source_fingerprint,
             "daemon_instance_id": self.daemon_instance_id,
             "machine_id": self.store.machine_id,
             "relays": false,
@@ -397,7 +398,7 @@ impl Daemon {
             "instance": config::instance_label(),
             "data_dir": data_dir,
             "socket_path": socket_path,
-            "port": config::ws_port(),
+            "port": self.ws_port,
         });
         let mut response = answer(StatusCode::OK, format!("{health}\n"));
         let headers = response.headers_mut();
@@ -432,7 +433,7 @@ impl Daemon {
             ));
             let refusal = format!(
                 "Host {host:?} refused: attn answers only requests addressed to localhost or an IP address, such as 127.0.0.1:{}\n",
-                config::ws_port()
+                self.ws_port
             );
             return answer(StatusCode::FORBIDDEN, refusal);
         }

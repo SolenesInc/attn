@@ -86,6 +86,7 @@ dependencies = [
 name = "attnd"
 version = "0.0.0"
 dependencies = [
+ "attn-foundation",
  "attn-protocol",
  "attn-rt",
  "base64",
