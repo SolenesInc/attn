@@ -96,4 +96,12 @@ The `rust/` workspace, the Rust daemon that no package may carry
 `make check-rust`, and in CI's `Rust` jobs on Linux and macOS. By hand:
 `scripts/landing-tests.sh rust`; the Go tests that the Rust `attnd` passes,
 `scripts/rust-target-tests.sh`; the comparer on made-up data,
-`scripts/enginecompare-made-up.sh`.
+`scripts/enginecompare-made-up.sh`. The landing gate runs on Linux only, so run
+the macOS job on a pushed branch before landing a change to `rust/`:
+
+```sh
+git push origin HEAD:rust-probe/<seed>
+gh workflow run rust.yml --ref rust-probe/<seed> -f os=macos-15
+gh run watch "$(gh run list --workflow rust.yml --branch rust-probe/<seed> --limit 1 --json databaseId --jq '.[0].databaseId')"
+git push origin --delete rust-probe/<seed>
+```

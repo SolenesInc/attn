@@ -10,6 +10,16 @@ on:
       os:
         required: true
         type: string
+  workflow_dispatch:
+    inputs:
+      os:
+        required: true
+        type: choice
+        options: [macos-15, ubuntu-24.04]
+
+permissions:
+  actions: read
+  contents: read
 
 jobs:
   rust:
