@@ -8,7 +8,6 @@ use attn_rt::golang::url::{Url, UserInfo};
 use attn_rt::{BoxFuture, CancelCtx, process};
 use tokio::io::AsyncReadExt;
 use tokio::net::unix::pipe::Receiver;
-use tokio::process::Command;
 
 use super::Error;
 
@@ -39,7 +38,7 @@ pub(super) async fn env_command(
     if let Some(ended) = ctx.err() {
         return (Vec::new(), Err(ended.to_string()));
     }
-    let mut command = Command::new(ENV);
+    let mut command = process::command(ENV);
     command.args(args).stdin(Stdio::null()).kill_on_drop(true);
     if let Some(dir) = dir {
         command.current_dir(dir);

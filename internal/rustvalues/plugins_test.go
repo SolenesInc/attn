@@ -626,7 +626,7 @@ type tarEntry struct {
 	body string
 }
 
-func tarred(entries ...tarEntry) []byte {
+func pluginTarred(entries ...tarEntry) []byte {
 	var out bytes.Buffer
 	writer := tar.NewWriter(&out)
 	for _, e := range entries {
@@ -690,32 +690,32 @@ func archiveScenarios() []scenario {
 	index := regular("index.ts", "// entry\n")
 	under := func(dir string, e tarEntry) tarEntry { e.name = dir + e.name; return e }
 	long := strings.Repeat("long-folder-name/", 9) + "file.txt"
-	cut := tarred(manifest, index, regular("big", strings.Repeat("b", 2000)))
-	whole := gzipped(tarred(manifest, index))
-	badSum := tarred(manifest, index)
+	cut := pluginTarred(manifest, index, regular("big", strings.Repeat("b", 2000)))
+	whole := gzipped(pluginTarred(manifest, index))
+	badSum := pluginTarred(manifest, index)
 	badSum[0] ^= 1
-	wrongCRC := gzipped(tarred(manifest, index))
+	wrongCRC := gzipped(pluginTarred(manifest, index))
 	wrongCRC[len(wrongCRC)-6] ^= 1
-	plain := tarred(manifest, index)
+	plain := pluginTarred(manifest, index)
 	archives := map[string][]byte{
-		"flat": gzipped(tarred(manifest, index, tarEntry{name: "bin/", kind: tar.TypeDir, mode: 0o555},
+		"flat": gzipped(pluginTarred(manifest, index, tarEntry{name: "bin/", kind: tar.TypeDir, mode: 0o555},
 			tarEntry{name: "tool", kind: tar.TypeReg, mode: 0o4755, body: "#!"}, regular("deep/er/x", "x"), tarEntry{name: "./", kind: tar.TypeDir, mode: 0o755})),
-		"one folder":     gzipped(tarred(tarEntry{name: "kit-1.0/", kind: tar.TypeDir, mode: 0o755}, under("kit-1.0/", manifest), under("kit-1.0/", index))),
-		"two folders":    gzipped(tarred(under("a/", manifest), under("b/", index))),
-		"too deep":       gzipped(tarred(under("a/b/", manifest), under("a/b/", index))),
-		"empty tar":      gzipped(tarred()),
-		"global header":  gzipped(tarred(tarEntry{kind: tar.TypeXGlobalHeader}, manifest, index)),
-		"long name":      gzipped(tarred(manifest, index, regular(long, "long"))),
-		"absolute":       gzipped(tarred(manifest, regular("/etc/x", "x"))),
-		"leaves":         gzipped(tarred(manifest, regular("../x", "x"))),
-		"leaves later":   gzipped(tarred(manifest, regular("a/../../x", "x"))),
-		"returns":        gzipped(tarred(manifest, index, regular("a/../y", "y"))),
-		"symlink":        gzipped(tarred(manifest, special("alias", tar.TypeSymlink))),
-		"hard link":      gzipped(tarred(manifest, special("alias", tar.TypeLink))),
-		"fifo":           gzipped(tarred(manifest, special("pipe", tar.TypeFifo))),
-		"device":         gzipped(tarred(manifest, special("null", tar.TypeChar))),
-		"twice":          gzipped(tarred(manifest, index, index)),
-		"file as folder": gzipped(tarred(manifest, index, regular("index.ts/x", "x"))),
+		"one folder":     gzipped(pluginTarred(tarEntry{name: "kit-1.0/", kind: tar.TypeDir, mode: 0o755}, under("kit-1.0/", manifest), under("kit-1.0/", index))),
+		"two folders":    gzipped(pluginTarred(under("a/", manifest), under("b/", index))),
+		"too deep":       gzipped(pluginTarred(under("a/b/", manifest), under("a/b/", index))),
+		"empty tar":      gzipped(pluginTarred()),
+		"global header":  gzipped(pluginTarred(tarEntry{kind: tar.TypeXGlobalHeader}, manifest, index)),
+		"long name":      gzipped(pluginTarred(manifest, index, regular(long, "long"))),
+		"absolute":       gzipped(pluginTarred(manifest, regular("/etc/x", "x"))),
+		"leaves":         gzipped(pluginTarred(manifest, regular("../x", "x"))),
+		"leaves later":   gzipped(pluginTarred(manifest, regular("a/../../x", "x"))),
+		"returns":        gzipped(pluginTarred(manifest, index, regular("a/../y", "y"))),
+		"symlink":        gzipped(pluginTarred(manifest, special("alias", tar.TypeSymlink))),
+		"hard link":      gzipped(pluginTarred(manifest, special("alias", tar.TypeLink))),
+		"fifo":           gzipped(pluginTarred(manifest, special("pipe", tar.TypeFifo))),
+		"device":         gzipped(pluginTarred(manifest, special("null", tar.TypeChar))),
+		"twice":          gzipped(pluginTarred(manifest, index, index)),
+		"file as folder": gzipped(pluginTarred(manifest, index, regular("index.ts/x", "x"))),
 		"nothing":        {},
 		"short":          whole[:5],
 		"not gzip":       []byte("this is not a gzip stream at all"),
@@ -729,11 +729,11 @@ func archiveScenarios() []scenario {
 		"two members":    append(gzipped(plain[:1024]), gzipped(plain[1024:])...),
 		"trailing bytes": append(gzipped(plain), []byte("junk")...),
 	}
-	signed := tarred(manifest, index)
+	signed := pluginTarred(manifest, index)
 	signed[265] = 0xff
 	signSum(signed[:512])
 	archives["signed header sum"] = gzipped(signed)
-	archives["path too long"] = gzipped(tarred(manifest, regular(strings.Repeat(strings.Repeat("p", 200)+"/", 21)+"x", "x")))
+	archives["path too long"] = gzipped(pluginTarred(manifest, regular(strings.Repeat(strings.Repeat("p", 200)+"/", 21)+"x", "x")))
 	names := make([]string, 0, len(archives))
 	for name := range archives {
 		names = append(names, name)
