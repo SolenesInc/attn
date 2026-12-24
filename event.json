@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "shared Codex scenarios pass only on the recording machine",
+  "at": "2026-12-24T16:34:30.218Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/51622381189",
+  "severity": "p1",
+  "source": "ci",
+  "culprit": "38b289abacd09e1f1f6ecf39caceb62430feb743"
+}
