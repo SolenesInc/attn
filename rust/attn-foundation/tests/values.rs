@@ -6,6 +6,7 @@ use std::fs;
 use std::os::unix::fs::{PermissionsExt, symlink};
 
 use attn_foundation::command::{self, Caller, Handler, HandlerError, Layer, Then};
+use attn_foundation::http::Proxies;
 use attn_foundation::launchcontract::{ApprovalRoute, PreparedLaunchAttempt, UnattendedLaunchSpec};
 use attn_foundation::protocol::{self, CourierFrame, KittyImageFrame, RefusedError, RequestFrame};
 use attn_foundation::setting::{self, Class};
@@ -17,6 +18,7 @@ use attn_foundation::{
 use attn_rt::CancelCtx;
 use attn_rt::files::here;
 use attn_rt::golang;
+use reqwest::Url;
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -78,6 +80,7 @@ fn the_foundations_answer_as_go_does() {
     texts(&mut go);
     launches(&mut go);
     wire(&mut go);
+    proxies(&mut go);
     people(&mut go);
     delegation(&mut go);
     commands(&mut go);
@@ -694,4 +697,17 @@ fn a_socket_folder_is_this_users_and_a_new_listener_replaces_the_last() {
     assert!(second.accept().is_ok());
     assert_eq!(first.accept().unwrap_err().kind(), ErrorKind::WouldBlock);
     assert_eq!(fs::read_dir(&folder).unwrap().count(), 1);
+}
+
+fn proxies(go: &mut Go) {
+    go.agrees("http.proxies", |question| {
+        let asked: Vec<_> = question.split('|').collect();
+        let proxies = Proxies::new(asked[0], asked[1], asked[2]);
+        let Some(proxy) = proxies.proxy_of(&Url::parse(asked[3]).unwrap()) else {
+            return "none".into();
+        };
+        let host = format!("{}:{}", proxy.host_str().unwrap(), proxy.port().unwrap());
+        let password = proxy.password().unwrap_or_default().replace("%40", "@");
+        [proxy.scheme(), &host, proxy.username(), &password].join(" ")
+    });
 }

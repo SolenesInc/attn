@@ -2,6 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use attn_foundation::http::Proxies;
 use attn_rt::golang::duration_string;
 use attn_rt::{CancelCtx, CtxError, Lifetime, clock, random};
 use parking_lot::Mutex;
@@ -18,7 +19,7 @@ use super::cloud_relay::{
 use super::noise::relay_token;
 use super::session::Session;
 use super::{Home, Identity, Pairing, Phone, b64};
-use crate::http::{self, Proxies};
+use crate::http;
 use crate::json;
 
 pub const PAIRING_LIFETIME: Duration = Duration::from_mins(10);

@@ -5,6 +5,7 @@ use std::fs::{File, OpenOptions};
 use std::io::{BufReader, Read, Write};
 use std::os::unix::fs::OpenOptionsExt;
 
+use attn_foundation::http::Proxies;
 use attn_rt::CancelCtx;
 use attn_rt::files::{self, Fs};
 use attn_rt::golang::filepath::{base, dir as parent_of, is_local, join, mkdir_all};
@@ -18,7 +19,7 @@ use tar::EntryType;
 use zip::ZipArchive;
 
 use crate::disk;
-use crate::http::{Proxies, client, innermost, status_line, unanswered};
+use crate::http::{client, innermost, status_line, unanswered};
 use crate::json::record;
 
 /// A tripwire on a download's size, so a server that streams without end fails here and not when the disk is full. Receipt

@@ -1,48 +1,27 @@
-//! HTTP as Go's http.Client speaks it: the proxies of the environment, the certificates of the system, ten requests at most.
+//! What the crate asks over HTTP, and the words for what goes wrong.
 
 use std::error::Error;
 use std::time::Duration;
 
-use attn_rt::files;
+use attn_foundation::http::Proxies;
 use attn_rt::golang::text::os_error;
 use attn_rt::golang::{quote, tolerant_text};
 use hyper::ext::ReasonPhrase;
-use reqwest::redirect::Policy;
-use reqwest::{Client, Proxy, Response};
-
-mod proxies;
-
-pub use proxies::Proxies;
+use reqwest::{Client, ClientBuilder, Response};
 
 /// The sum of what Go's client allows: 30 s to connect and 10 s for the TLS handshake.
 const CONNECT_WITHIN: Duration = Duration::from_secs(40);
 
-const MOST_REDIRECTS: usize = 9;
-
-/// A client that opens a connection for each request. Building one reads the certificates of the system. Where there are
-/// none, only a request that needs them fails.
+/// A client that opens a connection for each request.
 pub async fn client(proxies: Proxies) -> Result<Client, String> {
-    let builder = move || {
-        let proxies = proxies.clone();
-        Client::builder()
-            .user_agent("attn")
+    let settle = |builder: ClientBuilder| {
+        builder
             .http1_only()
-            .redirect(Policy::limited(MOST_REDIRECTS))
             .pool_max_idle_per_host(0)
             .connect_timeout(CONNECT_WITHIN)
-            .proxy(Proxy::custom(move |url| {
-                let mut proxy = proxies.proxy_of(url)?.clone();
-                if proxy.scheme() == "socks5" {
-                    proxy.set_scheme("socks5h").ok()?;
-                }
-                Some(proxy)
-            }))
     };
-    let built = files::run(move |_| {
-        let trusting_nobody = |_| builder().tls_certs_only([]).build();
-        builder().build().or_else(trusting_nobody)
-    });
-    built.await.map_err(|err| innermost(&err))
+    let built = attn_foundation::http::client(proxies, settle).await;
+    built.map_err(|err| innermost(&err))
 }
 
 /// The code of an answer and the reason its server gave: `404 Not Found`.

@@ -1,8 +1,9 @@
 //! What the crate asks of servers over HTTP.
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 
+use attn_foundation::http::Proxies;
 use attn_network::download::{self, Archive};
-use attn_network::http::{Proxies, client};
+use attn_network::http::client;
 use attn_rt::CancelCtx;
 use sha2::{Digest, Sha256};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};

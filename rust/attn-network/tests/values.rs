@@ -14,7 +14,6 @@ use attn_network::acp::{self, Decoded};
 use attn_network::codenav::{self, Answer, Definitions, Host, Key, Manager, Question, Worktree};
 use attn_network::download::{self, Archive};
 use attn_network::enrollment::{self, Home};
-use attn_network::http::Proxies;
 use attn_network::json::read_object;
 use attn_network::mcpserver::{self, Annotations, Content, Schema, Server, Tool};
 use attn_network::probetui::{self, Style};
@@ -29,7 +28,6 @@ use futures_util::{SinkExt, StreamExt};
 use hyper::Request;
 use parking_lot::Mutex;
 use regex::Regex;
-use reqwest::Url;
 use serde::Deserialize;
 use serde_json::value::RawValue;
 use serde_json::{Value, json};
@@ -105,7 +103,6 @@ async fn the_network_packages_answer_as_go_does() {
     codex_proxy(&mut go).await;
     screens(&mut go).await;
     downloads(&mut go).await;
-    proxies(&mut go);
     snapshots(&mut go);
     navigation(&mut go).await;
     let left: Vec<_> = go.values.keys().collect();
@@ -748,19 +745,6 @@ async fn screens(go: &mut Go) {
     .await;
     go.agrees("probetui.style", |text| {
         or(Style::parse(text).map(Style::as_str))
-    });
-}
-
-fn proxies(go: &mut Go) {
-    go.agrees("http.proxies", |question| {
-        let asked: Vec<_> = question.split('|').collect();
-        let proxies = Proxies::new(asked[0], asked[1], asked[2]);
-        let Some(proxy) = proxies.proxy_of(&Url::parse(asked[3]).unwrap()) else {
-            return "none".into();
-        };
-        let host = format!("{}:{}", proxy.host_str().unwrap(), proxy.port().unwrap());
-        let password = proxy.password().unwrap_or_default().replace("%40", "@");
-        [proxy.scheme(), &host, proxy.username(), &password].join(" ")
     });
 }
 

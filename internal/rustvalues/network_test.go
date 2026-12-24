@@ -19,7 +19,6 @@ import (
 	"math/rand/v2"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -41,7 +40,6 @@ import (
 	"github.com/victorarias/attn/internal/probetui"
 	"github.com/victorarias/attn/internal/stepclock"
 	"github.com/victorarias/attn/internal/tooldetect"
-	"golang.org/x/net/http/httpproxy"
 	"nhooyr.io/websocket"
 )
 
@@ -57,7 +55,6 @@ func TestTheRustDaemonsNetworkPackagesAnswerAsGos(t *testing.T) {
 	askTools(t, ask)
 	askScreens(t, ask)
 	askDownloads(t, ask)
-	askProxies(ask)
 	askSnapshots(t, ask)
 	askNavigation(t, ask)
 	matches(t, "../../rust/attn-network/testdata/values.json", values)
@@ -649,38 +646,6 @@ func askScreens(t *testing.T, ask asker) {
 		style, err := probetui.ParseStyle(text)
 		return or(string(style), err)
 	}, "codex", "claude", "", "vi")
-}
-
-func askProxies(ask asker) {
-	var questions []string
-	settings := []string{
-		"http://web:3128|https://user:p%40ss@secure:3129|", "socks5://sock:1081|web:8080|", "|socks5h://sock:1081|", "bad url%|http://web:3128|*", "http://web:3128||",
-		"http://web:3128|http://web:3128| Cloud.Test , .inner.test:8443,*.wild.test,192.0.2.0/24,198.51.100.7:8080,[2001:db8::1]:443,2001:db8:1::/48,::ffff:203.0.113.9,:99,bad/33",
-		"http://web:3128||::ffff:192.0.2.0/120,::ffff:10.0.0.0/90", "http://web:3128||::ffff:0.0.0.0/96", "http://web:3128||::/0",
-	}
-	for _, setting := range settings {
-		for _, url := range []string{
-			"http://cloud.test/x", "https://cloud.test/x", "https://sub.cloud.test", "https://mycloud.test", "https://inner.test:8443", "https://a.inner.test:8443", "https://a.inner.test",
-			"http://wild.test", "http://a.wild.test", "http://localhost:4300", "http://127.0.0.1:4300", "http://127.9.9.9", "https://[::1]:9", "http://192.0.2.200", "http://192.0.3.1", "http://198.51.100.7:8080",
-			"http://198.51.100.7", "https://[2001:db8::1]", "http://[2001:db8::1]:81", "http://[2001:db8:1:2::3]", "http://203.0.113.9", "http://[::ffff:192.0.2.5]", "http://10.0.0.1", "ftp://cloud.test",
-		} {
-			questions = append(questions, setting+"|"+url)
-		}
-	}
-	ask("http.proxies", func(question string) string {
-		asked := strings.Split(question, "|")
-		config := httpproxy.Config{HTTPProxy: asked[0], HTTPSProxy: asked[1], NoProxy: asked[2]}
-		to, _ := url.Parse(asked[3])
-		proxy, err := config.ProxyFunc()(to)
-		if err != nil {
-			return "error: " + err.Error()
-		}
-		if proxy == nil {
-			return "none"
-		}
-		password, _ := proxy.User.Password()
-		return strings.Join([]string{proxy.Scheme, proxy.Host, proxy.User.Username(), password}, " ")
-	}, questions...)
 }
 
 func askDownloads(t *testing.T, ask asker) {
