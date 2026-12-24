@@ -189,14 +189,17 @@ impl TileRuntime {
         Screen::read(self.runtime.accessibility_json())
     }
 
-    /// Runs what the app handed the window, and draws it.
+    /// Runs what the app handed the window, and draws it when that asks for a frame.
     pub(crate) fn settle(&mut self) {
+        let mut asked = !self.terminals.is_empty();
         let updates = std::mem::take(&mut *self.inbox.lock().unwrap());
         for update in updates {
-            self.runtime.update_if(update);
+            asked |= self.runtime.update_if(update);
         }
-        crate::frames::draw(&mut self.runtime, 0.0);
-        self.land_motion();
+        if asked {
+            crate::frames::draw(&mut self.runtime, 0.0);
+            self.land_motion();
+        }
         loop {
             while crate::frames::owed(&self.runtime) {
                 crate::frames::draw(&mut self.runtime, 0.0);

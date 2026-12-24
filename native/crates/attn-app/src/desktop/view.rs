@@ -145,7 +145,10 @@ pub(crate) fn area(state: &State, t: &Tokens, scale: f32, reduced: bool) -> El {
             (crate::visibility::SurfaceVisibility::layout(state)
                 .unseen_leaves
                 .into_iter())
-            .map(|tile| (state.window.tile_requests.opening(&tile), tile))
+            .map(|tile| {
+                let requests = &state.window.tile_requests;
+                (requests.marks(&tile), requests.open(&tile), tile)
+            })
             .collect::<Vec<_>>(),
         ),
         (
@@ -948,14 +951,12 @@ fn laid_out(
     row.child_exit(super::row_slide::leaving(slide, Shelf::row_spring()))
 }
 
-/// Tells the request `id` that a frame drew its tile open to the agent's pointer.
-fn open_mark(id: String) -> El {
-    el().key(format!("unseen.open.{id}"))
+/// Tells the request of `mark` that a frame drew its tile.
+fn drawn_mark(mark: crate::tile_agent::Mark) -> El {
+    el().key(format!("unseen.drawn.{}.{}", mark.request, mark.look))
         .absolute(0.0, 0.0)
         .on_drawn_layout_tx(move |state: &mut State, _, tx| {
-            if !state.window.tile_requests.opened(&id) {
-                tx.live_only();
-            }
+            crate::tile_agent::drawn(state, &mark, tx);
         })
 }
 
@@ -987,14 +988,16 @@ fn unseen_tile(leaf: &Leaf, place: [f32; 4], cx: &TileCx) -> El {
         .on_press(|_: &mut State| {});
     let layer = el()
         .a11y_hidden()
+        .transition(rune::Transition::none())
         .paint_order(-1)
         .child(el().w_full().h_full().layer_opacity(0.0).child(drawn))
         .child(cover);
-    let opening = cx.state.window.tile_requests.opening(&leaf.id);
-    let layer = if opening.is_empty() {
-        layer.inert()
+    let requests = &cx.state.window.tile_requests;
+    let layer = layer.children(requests.marks(&leaf.id).into_iter().map(drawn_mark));
+    let layer = if requests.open(&leaf.id) {
+        layer
     } else {
-        layer.children(opening.into_iter().map(open_mark))
+        layer.inert()
     };
     pinned(layer, cx.screen.place(place))
 }

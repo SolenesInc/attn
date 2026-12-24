@@ -30,31 +30,30 @@ fn ask(world: &mut World, tile: &str, request: TileRequestMessage) -> Value {
         request.desktop_id.clone()
     };
     let id = format!("ask-{}", world.daemon.sent_of("tile_result").len());
-    world.daemon.emit(TileRequestMessage {
+    let answer = world.agent_asks(TileRequestMessage {
         request_id: id.clone(),
         desktop_id,
         tile_id: tile.into(),
         ..request
     });
-    world.settle();
-    world.present();
-    (world.daemon.sent_of("tile_result").into_iter())
-        .find(|r| r["request_id"] == id.as_str())
-        .unwrap_or_else(|| panic!("the window never answered about {tile}"))
+    answer.unwrap_or_else(|| panic!("the window never answered about {tile}"))
 }
 
 #[test]
 fn a_shot_of_a_terminal_and_of_a_tile_attn_draws_is_the_whole_tile() {
     let mut world = a_terminal_beside_the_machines();
     for tile in ["p0", "m1"] {
-        let answer = ask(
-            &mut world,
-            tile,
-            TileRequestMessage {
-                action: "shot".into(),
-                ..TileRequestMessage::new()
-            },
-        );
+        world.agent_asks(TileRequestMessage {
+            action: "shot".into(),
+            request_id: tile.into(),
+            desktop_id: "d1".into(),
+            tile_id: tile.into(),
+            ..TileRequestMessage::new()
+        });
+        world.present();
+        let answer = (world.daemon.sent_of("tile_result").into_iter())
+            .find(|r| r["request_id"] == tile)
+            .unwrap_or_else(|| panic!("the window never answered about {tile}"));
         let png = (base64::engine::general_purpose::STANDARD)
             .decode((answer["png"].as_str()).unwrap_or_else(|| panic!("{tile}: {answer}")))
             .unwrap();

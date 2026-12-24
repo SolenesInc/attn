@@ -715,7 +715,14 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
             .on_mount(move |_: &mut S, tx: &mut Tx| {
                 let _ = flush_doors_focus(&mount_doors, &mount_screen, tx);
             })
-            .on_layout_any(move |rect, _| doors.borrow_mut().size = [rect[2], rect[3]])
+            .on_layout_any(move |[_, _, w, h], tx| {
+                let mut doors = doors.borrow_mut();
+                let resized = [w, h] != std::mem::replace(&mut doors.size, [w, h]);
+                let draws_anyway = doors.animate;
+                if resized && !draws_anyway {
+                    tx.request_poll();
+                }
+            })
             .child(body)
     }
 

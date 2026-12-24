@@ -236,10 +236,6 @@ impl State {
         self.scripts.placing()
     }
 
-    pub fn acting_in_an_unseen_tile(&self) -> bool {
-        self.window.tile_requests.acting()
-    }
-
     pub(crate) fn attach_shared(&mut self, shared: Arc<AppStore>) {
         if let Some(dir) = self.shared.logo_cache_dir()
             && shared.logo_cache_dir().is_none()
