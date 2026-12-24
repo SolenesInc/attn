@@ -25,10 +25,12 @@ pub fn pty_host() -> &'static str {
             env!("CARGO_MANIFEST_DIR"),
             "/../../scripts/lib/rust-build-store.sh"
         );
-        let built = Command::new("bash")
-            .args([script, "provide", "attn-pty-host"])
-            .output()
-            .unwrap();
+        let mut build = Command::new("bash");
+        build.args([script, "provide", "attn-pty-host"]);
+        for (name, _) in std::env::vars().filter(|(name, _)| name.starts_with("CARGO_PKG_")) {
+            build.env_remove(name);
+        }
+        let built = build.output().unwrap();
         let said = String::from_utf8_lossy(&built.stderr);
         assert!(built.status.success(), "build attn-pty-host: {said}");
         String::from_utf8(built.stdout).unwrap().trim().into()
