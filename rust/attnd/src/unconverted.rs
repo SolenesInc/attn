@@ -221,6 +221,7 @@ pub const APP: &[&str] = &[
     "doc_export_markdown",
     "doc_thread_act",
     "document_refine",
+    "draft_save",
     "fetch_pr_details",
     "file_bring",
     "file_open",
