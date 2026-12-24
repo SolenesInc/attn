@@ -6,6 +6,9 @@
 //	ATTN_COMPARE_ANSWER_STORE  the example answer_store of rust/attn-rt, built
 //	ATTN_COMPARE_ATTN          attn, beside the Rust attnd
 //
+// ATTN_COMPARE_ANSWER_CALLS, the example answer_calls of rust/attn-store, is for the calls on the whole store, which are
+// made up. They need ATTN_COMPARE_DIR and nothing else.
+//
 // ATTN_COMPARE_CLOUDLINK_HOME, the example cloudlink_home of rust/attn-network, is for the tests that speak to a Rust home
 // as a phone. They need nothing else.
 //

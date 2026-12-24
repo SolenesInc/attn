@@ -1,0 +1,104 @@
+use std::fmt;
+
+use attn_rt::db::DbError;
+
+/// What a caller asks of an error, as Go's errors.Is asks for one of the store's own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    Other,
+    /// A query for one row found none.
+    NoRows,
+    /// The store takes no more calls.
+    Closed,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StoreError {
+    kind: Kind,
+    text: String,
+}
+
+pub type Result<T> = std::result::Result<T, StoreError>;
+
+impl StoreError {
+    pub fn new(text: impl Into<String>) -> StoreError {
+        StoreError::of(Kind::Other, text)
+    }
+
+    pub fn of(kind: Kind, text: impl Into<String>) -> StoreError {
+        StoreError {
+            kind,
+            text: text.into(),
+        }
+    }
+
+    pub fn is(&self, kind: Kind) -> bool {
+        self.kind == kind
+    }
+
+    /// Go's fmt.Errorf("doing: %w", err): the kind stays.
+    #[must_use]
+    pub fn context(self, doing: impl fmt::Display) -> StoreError {
+        StoreError {
+            kind: self.kind,
+            text: format!("{doing}: {}", self.text),
+        }
+    }
+}
+
+/// `result.doing(|| format!("set setting {key}"))` for Go's wrap of an error in what was being done.
+pub trait Doing<T> {
+    fn doing<D: fmt::Display>(self, doing: impl FnOnce() -> D) -> Result<T>;
+}
+
+impl<T, E: Into<StoreError>> Doing<T> for std::result::Result<T, E> {
+    fn doing<D: fmt::Display>(self, doing: impl FnOnce() -> D) -> Result<T> {
+        self.map_err(|err| err.into().context(doing()))
+    }
+}
+
+impl fmt::Display for StoreError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.text)
+    }
+}
+
+impl std::error::Error for StoreError {}
+
+impl From<DbError> for StoreError {
+    fn from(err: DbError) -> StoreError {
+        match err {
+            DbError::Sqlite(err) => err.into(),
+            DbError::Closed => StoreError::of(Kind::Closed, err.to_string()),
+        }
+    }
+}
+
+impl From<String> for StoreError {
+    fn from(text: String) -> StoreError {
+        StoreError::new(text)
+    }
+}
+
+impl From<rusqlite::Error> for StoreError {
+    fn from(err: rusqlite::Error) -> StoreError {
+        match err {
+            rusqlite::Error::QueryReturnedNoRows => {
+                StoreError::of(Kind::NoRows, "sql: no rows in result set")
+            }
+            err => StoreError::new(err.to_string()),
+        }
+    }
+}
+
+impl From<serde_json::Error> for StoreError {
+    fn from(err: serde_json::Error) -> StoreError {
+        StoreError::new(err.to_string())
+    }
+}
+
+impl From<std::io::Error> for StoreError {
+    fn from(err: std::io::Error) -> StoreError {
+        StoreError::new(attn_rt::golang::text::os_error(&err))
+    }
+}

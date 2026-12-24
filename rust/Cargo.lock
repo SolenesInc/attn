@@ -463,6 +463,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "attn-store"
+version = "0.0.0"
+dependencies = [
+ "attn-foundation",
+ "attn-harness",
+ "attn-protocol",
+ "attn-rt",
+ "attn-transcript",
+ "base64 0.23.1",
+ "flate2",
+ "parking_lot",
+ "regex",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
 name = "attn-transcript"
 version = "0.0.0"
 dependencies = [

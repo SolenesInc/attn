@@ -1,0 +1,402 @@
+//! Replays on the crate's store the calls that internal/storeplay plays on Go's, and answers in the same shape.
+#![allow(clippy::disallowed_methods, dead_code)]
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::SystemTime;
+
+use attn_rt::bus::Event;
+use attn_rt::{CancelCtx, clock, db, files, golang};
+use attn_store::{Fence, Opened, Options, Result, Store, TerminalBinding, TurnStamps};
+use parking_lot::Mutex;
+use rusqlite::Connection;
+use rusqlite::types::ValueRef;
+use serde::de::DeserializeOwned;
+use serde_json::{Map, Value, json};
+
+pub type Rows = BTreeMap<String, Vec<Value>>;
+
+const FILES: [&str; 3] = ["home", "machine", "mirror"];
+
+fn path(dir: &Path, file: &str) -> PathBuf {
+    dir.join(format!("{file}.db"))
+}
+
+fn exists(path: &Path) -> bool {
+    files::here(|fs| fs.metadata(path).is_ok())
+}
+
+fn home_setting(key: &str) -> std::result::Result<bool, String> {
+    use attn_foundation::setting::{Class, class_of};
+    Ok(class_of(key) == Class::Home)
+}
+
+fn connect(path: &Path) -> Connection {
+    files::here(|fs| db::connect(fs, path, home_setting)).unwrap()
+}
+
+pub fn execute(path: &Path, statements: &[String]) {
+    let conn = connect(path);
+    for statement in statements {
+        conn.execute_batch(statement)
+            .unwrap_or_else(|err| panic!("{statement}: {err}"));
+    }
+}
+
+const SCHEMA_IMAGE: &[u8] = include_bytes!("../../../../internal/store/schema.sqlite.gz");
+pub const VALUES: &str = include_str!("../../testdata/store.json");
+
+#[derive(serde::Deserialize)]
+struct Statements {
+    machine: Vec<String>,
+    mirror: Vec<String>,
+}
+
+#[derive(serde::Deserialize)]
+pub struct Seed {
+    pub file: String,
+    pub sql: String,
+}
+
+/// A home and a machine as Go makes them. The answer are the statements that make an empty mirror.db.
+pub fn new_folder(dir: &Path, seeds: &[Seed]) -> Vec<String> {
+    let mut home = Vec::new();
+    std::io::Read::read_to_end(&mut flate2::read::GzDecoder::new(SCHEMA_IMAGE), &mut home).unwrap();
+    files::here(|fs| fs.write(path(dir, "home"), home, 0o600)).unwrap();
+    let statements: Statements = serde_json::from_str(VALUES).unwrap();
+    execute(&path(dir, "machine"), &statements.machine);
+    for seed in seeds {
+        execute(&path(dir, &seed.file), std::slice::from_ref(&seed.sql));
+    }
+    statements.mirror
+}
+
+pub struct World {
+    dir: PathBuf,
+    mirror: Vec<String>,
+    pub store: Store,
+    heard: Arc<Mutex<Vec<Value>>>,
+    fences: Vec<Fence>,
+    before: Rows,
+}
+
+fn open(dir: &Path, mirror: &[String]) -> Store {
+    let opened = Opened {
+        path: path(dir, "home"),
+        home: connect(&path(dir, "home")),
+        machine: connect(&path(dir, "machine")),
+        mirror: Some(path(dir, "mirror"))
+            .filter(|path| exists(path))
+            .map(|path| connect(&path)),
+    };
+    let statements = mirror.to_vec();
+    let options = Options {
+        clock: clock::process(),
+        logf: Arc::new(|_| {}),
+        open_mirror: Box::new(move |_, path| {
+            execute(path, &statements);
+            Ok(connect(path))
+        }),
+    };
+    files::here(|fs| Store::over(fs, opened, options)).unwrap()
+}
+
+/// What a call is given, taken from the front.
+struct Given<'a>(std::slice::Iter<'a, Value>);
+
+impl Given<'_> {
+    fn take<T: DeserializeOwned>(&mut self) -> T {
+        let value = self.0.next().expect("the call is given too little");
+        serde_json::from_value(value.clone()).unwrap_or_else(|err| panic!("{value}: {err}"))
+    }
+
+    fn text(&mut self) -> String {
+        self.take()
+    }
+
+    fn time(&mut self) -> Option<SystemTime> {
+        let text = self.text();
+        (!text.is_empty()).then(|| golang::parse_rfc3339(&text).expect("a time"))
+    }
+
+    fn facts(&mut self) -> Vec<Event> {
+        let fact = |fact: &Value| {
+            let text = |name| fact[name].as_str().unwrap_or_default().to_string();
+            Event {
+                payload: text("payload"),
+                ..Event::new(&text("name"), &text("subject"))
+            }
+        };
+        self.0.by_ref().map(fact).collect()
+    }
+
+    fn hook(&mut self) {
+        self.0.next().expect("the call is given too little");
+    }
+}
+
+fn told<T: serde::Serialize>(value: T) -> Result<Value> {
+    Ok(serde_json::to_value(value)?)
+}
+
+fn time(at: Option<SystemTime>) -> Value {
+    at.map_or(Value::Null, |at| golang::sortable(at).into())
+}
+
+fn stamps(stamps: TurnStamps) -> Value {
+    json!({
+        "opened_at": time(stamps.opened_at), "settled_at": time(stamps.settled_at),
+        "snoozed_until": time(stamps.snoozed_until), "agent_at": time(stamps.agent_at),
+        "requested_at": time(stamps.requested_at), "capture_at": time(stamps.capture_at),
+    })
+}
+
+fn binding(b: TerminalBinding) -> Value {
+    json!({
+        "terminal_id": b.terminal_id, "session_id": b.session_id, "copied": b.copied,
+        "ask_id": b.ask_id, "move_check": b.move_check, "chat_sign_in": b.chat_sign_in,
+    })
+}
+
+fn totals(totals: attn_transcript::sessioncost::Totals) -> Value {
+    json!({
+        "usage_unavailable": totals.usage_unavailable,
+        "measurement_incomplete": totals.measurement_incomplete, "ledger": totals.ledger,
+    })
+}
+
+impl World {
+    /// `mirror` are the statements that make an empty mirror.db.
+    pub fn open(dir: &Path, mirror: &[String]) -> World {
+        World {
+            dir: dir.into(),
+            mirror: mirror.into(),
+            store: open(dir, mirror),
+            heard: Arc::default(),
+            fences: Vec::new(),
+            before: read_rows(dir),
+        }
+    }
+
+    pub async fn close(&self) {
+        self.store.close().await.unwrap();
+    }
+
+    /// The answer, and what a hook heard meanwhile.
+    pub async fn play(&mut self, op: &str, args: &[Value]) -> (Value, Vec<Value>) {
+        let mut given = Given(args.iter());
+        let answer = self.answer(op, &mut given).await;
+        assert!(given.0.next().is_none(), "{op} is given too much");
+        let answer = answer.unwrap_or_else(|err| json!({"error": err.to_string()}));
+        let heard = std::mem::take(&mut *self.heard.lock());
+        (same(answer), heard.into_iter().map(same).collect())
+    }
+
+    async fn answer(&mut self, op: &str, given: &mut Given<'_>) -> Result<Value> {
+        let store = self.store.clone();
+        let (home, machine, mirror) = (store.home(), store.machine(), store.mirror());
+        match op {
+            "Reopen" => {
+                store.close().await?;
+                self.store = open(&self.dir, &self.mirror);
+                Ok(Value::Null)
+            }
+            "Rows" => told(read_rows(&self.dir).remove(&given.text())),
+            "Lift" => {
+                self.fences.clear();
+                Ok(Value::Null)
+            }
+            "Home.Fence" => {
+                self.fences.push(home.fence());
+                Ok(Value::Null)
+            }
+            "Home.Fenced" => told(home.fenced()),
+            "Home.GetSetting" => told(home.setting(&given.text())),
+            "Home.AllSettings" => told(home.all_settings()),
+            "Home.SetSettingChecked" => {
+                let (key, value) = (given.text(), given.text());
+                told(home.set_setting(&key, &value, given.facts()).await?)
+            }
+            "Home.RememberGitHubHost" => told(home.remember_github_host(&given.text()).await?),
+            "Home.IsGitHubHost" => told(home.is_github_host(&given.text()).await),
+            "Machine.GetSetting" => {
+                let found = machine.setting(&given.text());
+                told((found.clone().unwrap_or_default(), found.is_some()))
+            }
+            "Machine.SetSetting" => told(machine.set_setting(&given.text(), &given.text()).await?),
+            "Machine.DeleteSetting" => told(machine.delete_setting(&given.text()).await?),
+            "Machine.AllSettings" => told(machine.all_settings()),
+            "Mirror.Active" => told(mirror.active()),
+            "Mirror.HomeID" => told(mirror.home_id()),
+            "Mirror.HasSession" => told(mirror.has_session(&given.text())),
+            "Mirror.HasRuntime" => told(mirror.has_runtime(&given.text())),
+            "MachineID" => told(store.machine_id()),
+            "GetSetting" => told(store.setting(&given.text())),
+            "GetAllSettings" => told(store.all_settings()),
+            "SetSettingChecked" => {
+                let (key, value) = (given.text(), given.text());
+                told(store.set_setting(&key, &value, given.facts()).await?)
+            }
+            "DeleteSetting" => told(store.delete_setting(&given.text()).await?),
+            "CopiedSetting" => told(store.copied_setting(&given.text(), &given.text())),
+            "CopiedSettings" => told(store.copied_settings(&given.text())),
+            "OutboxBatch" => {
+                let batch = home.outbox_batch(&given.text(), given.take()).await?;
+                Ok(json!({"ids": batch.ids, "rows": batch.rows}))
+            }
+            "AckOutbox" => told(home.ack_outbox(given.take()).await?),
+            "SessionCopy" => told(home.session_copy(&given.text()).await?),
+            "LaunchCopy" => told(home.launch_copy(&given.text(), &given.text()).await?),
+            "RequeueOutpostCopy" => told(home.requeue_outpost_copy(&given.text()).await?),
+            "ApplyCopy" => {
+                let ctx = CancelCtx::background();
+                told(mirror.apply_copy(&ctx, &given.text(), given.take()).await?)
+            }
+            "StartCopyOrder" => told(mirror.start_copy_order().await?),
+            "DropCopyNotFrom" => told(mirror.drop_copy_not_from(&given.text()).await?),
+            "AdoptCopySource" => told(
+                mirror
+                    .adopt_copy_source(&given.text(), &given.text())
+                    .await?,
+            ),
+            "SessionHost" => {
+                let found = store.session_host(&given.text()).await;
+                let known = found.is_some();
+                let (host, copied) = found.unwrap_or_default();
+                told((host, copied, known))
+            }
+            "OnTerminalBindings" => {
+                given.hook();
+                let heard = self.heard.clone();
+                let hear = move |bindings: Vec<TerminalBinding>| {
+                    let bindings = bindings.into_iter().map(binding).collect();
+                    heard.lock().push(Value::Array(bindings));
+                };
+                told(store.on_terminal_bindings(hear).await?)
+            }
+            "TurnStamps" => Ok(stamps(store.turn_stamps(&given.text()).await)),
+            "SetTurn" => told(
+                store
+                    .set_turn(&given.text(), given.time(), given.time())
+                    .await,
+            ),
+            "SetSessionPriority" => told(
+                store
+                    .set_session_priority(&given.text(), given.take())
+                    .await,
+            ),
+            "SnoozedSessions" => {
+                let snoozed = store.snoozed_sessions().await.into_iter();
+                Ok(snoozed.map(|(id, at)| (id, time(Some(at)))).collect())
+            }
+            "SessionCost" => Ok(totals(store.session_cost(&given.text()).await?)),
+            "SessionCostCheckpoint" => told(store.session_cost_checkpoint(&given.text()).await?),
+            "SessionMainLoopModel" => told(store.session_main_loop_model(&given.text()).await?),
+            "SessionCostUsages" => {
+                let usages = store.session_cost_usages(given.take()).await?;
+                let usages = usages.into_iter().map(|(id, usage)| (id, totals(usage)));
+                Ok(usages.collect())
+            }
+            "ApplySessionCostSnapshot" => {
+                let (id, state) = (given.text(), given.take());
+                let applied = store.apply_session_cost_snapshot(&id, state, given.take());
+                told(applied.await?)
+            }
+            unknown => panic!("the crate's player has no call {unknown}"),
+        }
+    }
+
+    /// The rows of the tables that hold something else than when the folder was opened.
+    pub fn changed(&self) -> Rows {
+        let mut after = read_rows(&self.dir);
+        after.retain(|table, rows| self.before.get(table) != Some(rows));
+        after
+    }
+}
+
+/// Go's Same: "nowT.Z" for each moment from 2026 on, with the marks of its format, and "id" for each random id.
+pub fn same(value: Value) -> Value {
+    match value {
+        Value::String(text) => Value::String(same_text(&text)),
+        Value::Array(values) => values.into_iter().map(same).collect(),
+        Value::Object(fields) => {
+            let field = |(name, value): (String, Value)| (same_text(&name), same(value));
+            Value::Object(fields.into_iter().map(field).collect::<Map<_, _>>())
+        }
+        Value::Number(number) => match number.as_f64() {
+            Some(float) if number.is_f64() && float.fract() == 0.0 => json!(float as i64),
+            _ => Value::Number(number),
+        },
+        other => other,
+    }
+}
+
+fn same_text(text: &str) -> String {
+    static MOMENT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(r"20(2[6-9]|[3-9]\d)-\d\d-\d\d[T ]\d\d:\d\d:\d\d(\.\d+)?Z?").unwrap()
+    });
+    static ID: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}").unwrap()
+    });
+    let shape = |moment: &regex::Captures| {
+        let fraction = if moment[0].contains('.') { "." } else { "" };
+        let zone = if moment[0].ends_with('Z') { "Z" } else { "" };
+        format!("now{}{fraction}{zone}", &moment[0][10..11])
+    };
+    let text = MOMENT.replace_all(text, shape);
+    let named = |id: &regex::Captures| match &id[0] {
+        nobody @ "00000000-0000-0000-0000-000000000000" => nobody.to_string(),
+        _ => "id".to_string(),
+    };
+    ID.replace_all(&text, named).into_owned()
+}
+
+pub fn read_rows(dir: &Path) -> Rows {
+    let mut out = Rows::new();
+    for file in FILES {
+        let path = path(dir, file);
+        if !exists(&path) {
+            continue;
+        }
+        let conn = files::here(|fs| db::connect_read_only(fs, &path)).unwrap();
+        let tables: Vec<String> = conn
+            .prepare("SELECT name FROM sqlite_master WHERE type = 'table'")
+            .and_then(|mut listed| listed.query_map([], |row| row.get(0))?.collect())
+            .unwrap();
+        for table in tables {
+            let rows = rows_of(&conn, &table).unwrap_or_else(|err| panic!("{table}: {err}"));
+            out.insert(format!("{file}.{table}"), rows);
+        }
+    }
+    out
+}
+
+fn rows_of(conn: &Connection, table: &str) -> rusqlite::Result<Vec<Value>> {
+    let mut query = conn.prepare(&format!("SELECT * FROM \"{table}\""))?;
+    let names: Vec<String> = query.column_names().map(String::from).collect();
+    let row = |row: &rusqlite::Row| {
+        let field = |(at, name): (usize, &String)| {
+            let value = match row.get_ref(at)? {
+                ValueRef::Null => Value::Null,
+                ValueRef::Integer(number) => number.into(),
+                ValueRef::Real(number) => number.into(),
+                ValueRef::Text(text) => String::from_utf8_lossy(text).into(),
+                ValueRef::Blob(bytes) => {
+                    let digits = bytes.iter().map(|byte| format!("{byte:02x}"));
+                    format!("x{}", digits.collect::<String>()).into()
+                }
+            };
+            Ok((name.clone(), value))
+        };
+        let fields: rusqlite::Result<Map<_, _>> = names.iter().enumerate().map(field).collect();
+        Ok(same(Value::Object(fields?)))
+    };
+    let rows: rusqlite::Result<Vec<Value>> = query.query_map([], row)?.collect();
+    Ok(in_order(rows?))
+}
+
+pub fn in_order(mut rows: Vec<Value>) -> Vec<Value> {
+    rows.sort_by_key(ToString::to_string);
+    rows
+}

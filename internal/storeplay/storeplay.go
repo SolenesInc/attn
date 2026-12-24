@@ -1,0 +1,514 @@
+// Package storeplay plays calls on Go's store and tells what it answered, for the store under rust/attn-store to be
+// compared with. internal/rustvalues prints scenes that the crate's tests replay, and internal/enginecompare sends both
+// stores the same made-up calls. Only tests import it.
+package storeplay
+
+import (
+	"compress/gzip"
+	"context"
+	"database/sql"
+	"encoding"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"reflect"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+	"unicode"
+
+	_ "github.com/mattn/go-sqlite3"
+
+	"github.com/victorarias/attn/internal/store"
+)
+
+// Call is a method of the store by its name, with what it is given. "Home.", "Mirror." and "Machine." before the name
+// ask that part of the store. "Rows" answers with those of a table, and "Reopen" and "Lift" do what they say. A context is not given. In place of a hook stands anything: what the hook hears is told.
+type Call struct {
+	Op   string `json:"op"`
+	Args []any  `json:"args"`
+}
+
+type Played struct {
+	Call
+	Answer any `json:"answer"`
+	Heard  any `json:"heard,omitempty"`
+}
+
+func Do(op string, args ...any) Call { return Call{op, append([]any{}, args...)} }
+
+// Seed is a statement that writes one of the files, "home", "machine" or "mirror", before the store opens. It writes no
+// settings: the triggers on those ask a function that only the store's own connections have.
+type Seed struct {
+	File string `json:"file"`
+	SQL  string `json:"sql"`
+}
+
+// Rows are the rows of each table, "home.sessions" for one.
+type Rows map[string][]any
+
+type World struct {
+	Dir    string
+	store  *store.Store
+	heard  []any
+	lifts  []func()
+	before Rows
+}
+
+const nobody = "00000000-0000-0000-0000-000000000000"
+
+var files = []string{"home", "machine", "mirror"}
+
+func path(dir, file string) string { return filepath.Join(dir, file+".db") }
+
+// NewFolder makes a folder's databases from the schema image, whose ids are zeros and so the same in every run.
+func NewFolder(dir, image string, seeds []Seed) error {
+	packed, err := os.Open(image)
+	if err != nil {
+		return err
+	}
+	defer packed.Close()
+	reader, err := gzip.NewReader(packed)
+	if err != nil {
+		return err
+	}
+	home, err := io.ReadAll(reader)
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(path(dir, "home"), home, 0o600); err != nil {
+		return err
+	}
+	s, err := store.NewWithDB(path(dir, "home"))
+	if err != nil {
+		return err
+	}
+	if err := s.Close(); err != nil {
+		return err
+	}
+	for _, seed := range seeds {
+		if err := execute(path(dir, seed.File), seed.SQL); err != nil {
+			return fmt.Errorf("%s: %w", seed.SQL, err)
+		}
+	}
+	return nil
+}
+
+func execute(path, statement string) error {
+	db, err := sql.Open("sqlite3", path)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	_, err = db.Exec(statement)
+	return err
+}
+
+func Open(dir string) (*World, error) {
+	before, err := ReadRows(dir)
+	if err != nil {
+		return nil, err
+	}
+	s, err := store.NewWithDB(path(dir, "home"))
+	return &World{Dir: dir, store: s, before: before}, err
+}
+
+func (w *World) Close() error { return w.store.Close() }
+
+func (w *World) Reopen() error {
+	if err := w.store.Close(); err != nil {
+		return err
+	}
+	s, err := store.NewWithDB(path(w.Dir, "home"))
+	w.store = s
+	return err
+}
+
+func (w *World) Play(call Call) Played {
+	w.heard = nil
+	answer := w.answer(call)
+	played := Played{Call: call, Answer: Same(answer)}
+	if len(w.heard) > 0 {
+		played.Heard = Same(w.heard)
+	}
+	return played
+}
+
+func (w *World) answer(call Call) any {
+	switch call.Op {
+	case "Lift":
+		for _, lift := range w.lifts {
+			lift()
+		}
+		w.lifts = nil
+		return nil
+	case "Rows":
+		return w.rows(call.Args[0].(string))
+	case "Reopen":
+		if err := w.Reopen(); err != nil {
+			return failed(err)
+		}
+		return nil
+	}
+	on, name := reflect.ValueOf(w.store), call.Op
+	if part, method, ok := strings.Cut(call.Op, "."); ok {
+		on, name = on.MethodByName(part).Call(nil)[0], method
+	}
+	method := on.MethodByName(name)
+	if !method.IsValid() {
+		panic("the store has no method " + call.Op)
+	}
+	given := call.Args
+	take := func(kind reflect.Type) reflect.Value {
+		if len(given) == 0 {
+			panic(call.Op + " is given too little")
+		}
+		var next any
+		next, given = given[0], given[1:]
+		if kind.Kind() == reflect.Func {
+			return w.hook(kind)
+		}
+		return value(kind, next)
+	}
+	var in []reflect.Value
+	kind := method.Type()
+	for n := range kind.NumIn() {
+		at := kind.In(n)
+		switch {
+		case at == reflect.TypeFor[context.Context]():
+			in = append(in, reflect.ValueOf(context.Background()))
+		case kind.IsVariadic() && n == kind.NumIn()-1:
+			for len(given) > 0 {
+				in = append(in, take(at.Elem()))
+			}
+		default:
+			in = append(in, take(at))
+		}
+	}
+	if len(given) > 0 {
+		panic(call.Op + " is given too much")
+	}
+	answers := []any{}
+	for _, out := range method.Call(in) {
+		if err, ok := out.Interface().(error); ok && err != nil {
+			return failed(err)
+		}
+		if out.Type() == reflect.TypeFor[error]() {
+			continue
+		}
+		if lift, ok := out.Interface().(func()); ok {
+			w.lifts = append(w.lifts, lift)
+			continue
+		}
+		answers = append(answers, Told(out))
+	}
+	switch len(answers) {
+	case 0:
+		return nil
+	case 1:
+		return answers[0]
+	}
+	return answers
+}
+
+// rows are those of one table as another process reads them now.
+func (w *World) rows(table string) any {
+	rows, err := ReadRows(w.Dir)
+	if err != nil {
+		return failed(err)
+	}
+	return rows[table]
+}
+
+func failed(err error) any { return map[string]any{"error": err.Error()} }
+
+func (w *World) hook(kind reflect.Type) reflect.Value {
+	return reflect.MakeFunc(kind, func(told []reflect.Value) []reflect.Value {
+		for _, value := range told {
+			w.heard = append(w.heard, Told(value))
+		}
+		var out []reflect.Value
+		for n := range kind.NumOut() {
+			out = append(out, reflect.Zero(kind.Out(n)))
+		}
+		return out
+	})
+}
+
+func value(kind reflect.Type, given any) reflect.Value {
+	out := reflect.New(kind)
+	if text, ok := given.(string); ok && kind == reflect.TypeFor[time.Time]() {
+		if text == "" {
+			return out.Elem()
+		}
+		at, err := time.Parse(time.RFC3339Nano, text)
+		if err != nil {
+			panic(err)
+		}
+		return reflect.ValueOf(at)
+	}
+	raw, err := json.Marshal(given)
+	if err == nil {
+		err = json.Unmarshal(raw, out.Interface())
+	}
+	if err != nil {
+		panic(err)
+	}
+	return out.Elem()
+}
+
+// Told is a value as a comparison reads it: a struct by its JSON names, or by its Go names in snake case where it has
+// none, a time in the store's own format or null for the zero one, and an empty list for a missing one.
+func Told(v reflect.Value) any {
+	switch at := v.Interface().(type) {
+	case time.Time:
+		if at.IsZero() {
+			return nil
+		}
+		return at.UTC().Format("2006-01-02T15:04:05.000000000Z")
+	case []byte:
+		return string(at)
+	case json.RawMessage:
+		return string(at)
+	}
+	switch v.Kind() {
+	case reflect.Pointer, reflect.Interface:
+		if v.IsNil() {
+			return nil
+		}
+		return Told(v.Elem())
+	case reflect.Slice, reflect.Array:
+		out := []any{}
+		for n := range v.Len() {
+			out = append(out, Told(v.Index(n)))
+		}
+		return out
+	case reflect.Map:
+		out := map[string]any{}
+		for _, key := range v.MapKeys() {
+			name := fmt.Sprint(key.Interface())
+			if named, ok := key.Interface().(encoding.TextMarshaler); ok {
+				text, err := named.MarshalText()
+				if err != nil {
+					panic(err)
+				}
+				name = string(text)
+			}
+			out[name] = Told(v.MapIndex(key))
+		}
+		return out
+	case reflect.Struct:
+		out := map[string]any{}
+		for n := range v.NumField() {
+			field := v.Type().Field(n)
+			if !field.IsExported() {
+				continue
+			}
+			name, options, _ := strings.Cut(field.Tag.Get("json"), ",")
+			if name == "-" || strings.Contains(options, "omitempty") && empty(v.Field(n)) {
+				continue
+			}
+			if field.Anonymous && name == "" {
+				if inner, ok := Told(v.Field(n)).(map[string]any); ok {
+					for name, value := range inner {
+						out[name] = value
+					}
+					continue
+				}
+			}
+			if name == "" {
+				name = snake(field.Name)
+			}
+			out[name] = Told(v.Field(n))
+		}
+		return out
+	}
+	return v.Interface()
+}
+
+// empty is what encoding/json leaves out for omitempty.
+func empty(v reflect.Value) bool {
+	switch v.Kind() {
+	case reflect.Map, reflect.Slice, reflect.Array:
+		return v.Len() == 0
+	case reflect.Struct:
+		return false
+	}
+	return v.IsZero()
+}
+
+func snake(name string) string {
+	var out []rune
+	letters := []rune(strings.ReplaceAll(name, "IDs", "Ids"))
+	for n, letter := range letters {
+		starts := n > 0 && unicode.IsUpper(letter) && (unicode.IsLower(letters[n-1]) || n+1 < len(letters) && unicode.IsLower(letters[n+1]))
+		if starts {
+			out = append(out, '_')
+		}
+		out = append(out, unicode.ToLower(letter))
+	}
+	return string(out)
+}
+
+var (
+	thisYear = regexp.MustCompile(`20(2[6-9]|[3-9]\d)-\d\d-\d\d[T ]\d\d:\d\d:\d\d(\.\d+)?Z?`)
+	anID     = regexp.MustCompile(`[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}`)
+)
+
+// Same writes "nowT.Z" for each moment from 2026 on, with the marks that its format has, and "id" for each random id: they
+// differ between two runs. A scene gives only moments from before that year.
+func Same(value any) any {
+	raw, err := json.Marshal(value)
+	if err != nil {
+		panic(err)
+	}
+	text := thisYear.ReplaceAllStringFunc(string(raw), func(moment string) string {
+		shape := "now" + moment[10:11]
+		if strings.Contains(moment, ".") {
+			shape += "."
+		}
+		return shape + strings.Repeat("Z", strings.Count(moment, "Z"))
+	})
+	text = anID.ReplaceAllStringFunc(text, func(id string) string {
+		if id == nobody {
+			return id
+		}
+		return "id"
+	})
+	decoder := json.NewDecoder(strings.NewReader(text))
+	decoder.UseNumber()
+	var out any
+	if err := decoder.Decode(&out); err != nil {
+		panic(err)
+	}
+	return out
+}
+
+// Changed are the rows of the tables that hold something else than when the folder was opened. The order is that of the
+// rows' text.
+func (w *World) Changed() (Rows, error) {
+	after, err := ReadRows(w.Dir)
+	if err != nil {
+		return nil, err
+	}
+	for table, rows := range after {
+		if text(rows) == text(w.before[table]) {
+			delete(after, table)
+		}
+	}
+	return after, nil
+}
+
+func text(value any) string {
+	raw, err := json.Marshal(value)
+	if err != nil {
+		panic(err)
+	}
+	return string(raw)
+}
+
+func ReadRows(dir string) (Rows, error) {
+	out := Rows{}
+	for _, file := range files {
+		if _, err := os.Stat(path(dir, file)); errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err := readFile(dir, file, out); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+func readFile(dir, file string, out Rows) error {
+	db, err := sql.Open("sqlite3", "file:"+path(dir, file)+"?mode=ro")
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	tables, err := column(db, "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")
+	if err != nil {
+		return err
+	}
+	for _, table := range tables {
+		found, err := db.Query(fmt.Sprintf("SELECT * FROM %q", table))
+		if err != nil {
+			return err
+		}
+		columns, err := found.Columns()
+		if err != nil {
+			return err
+		}
+		rows := []any{}
+		for found.Next() {
+			values, into := make([]any, len(columns)), make([]any, len(columns))
+			for n := range values {
+				into[n] = &values[n]
+			}
+			if err := found.Scan(into...); err != nil {
+				return err
+			}
+			row := map[string]any{}
+			for n, value := range values {
+				if raw, ok := value.([]byte); ok {
+					value = "x" + hex.EncodeToString(raw)
+				}
+				row[columns[n]] = value
+			}
+			rows = append(rows, Same(row))
+		}
+		if err := errors.Join(found.Err(), found.Close()); err != nil {
+			return err
+		}
+		slices.SortFunc(rows, func(a, b any) int { return strings.Compare(text(a), text(b)) })
+		out[file+"."+table] = rows
+	}
+	return nil
+}
+
+func column(db *sql.DB, query string) ([]string, error) {
+	rows, err := db.Query(query)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []string{}
+	for rows.Next() {
+		var value string
+		if err := rows.Scan(&value); err != nil {
+			return nil, err
+		}
+		out = append(out, value)
+	}
+	return out, rows.Err()
+}
+
+// Statements make an empty file of the same schema, with the rows of the tables named.
+func Statements(dir, file string, tables ...string) ([]string, error) {
+	db, err := sql.Open("sqlite3", "file:"+path(dir, file)+"?mode=ro")
+	if err != nil {
+		return nil, err
+	}
+	defer db.Close()
+	out, err := column(db, "SELECT sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' ORDER BY rowid")
+	if err != nil {
+		return nil, err
+	}
+	for _, table := range tables {
+		columns, err := column(db, fmt.Sprintf("SELECT 'quote(' || name || ')' FROM pragma_table_info('%s')", table))
+		if err != nil {
+			return nil, err
+		}
+		rows, err := column(db, fmt.Sprintf("SELECT 'INSERT INTO %s VALUES (' || %s || ')' FROM %s", table, strings.Join(columns, " || ', ' || "), table))
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, rows...)
+	}
+	return out, nil
+}

@@ -14,7 +14,7 @@ entities = "1.0.1"
 libc = "=0.2.191"
 libyaml-safer = { version = "0.3.0", default-features = false }
 parking_lot = "=0.12.5"
-rusqlite = { version = "=0.42.0", features = ["bundled", "functions"] }
+rusqlite = { version = "=0.42.0", features = ["bundled", "functions", "hooks"] }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = { version = "=1.0.154", features = ["float_roundtrip", "raw_value", "unbounded_depth"] }
 stacker = "0.1.25"

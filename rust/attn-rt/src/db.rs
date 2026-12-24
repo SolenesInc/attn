@@ -15,7 +15,25 @@ use crate::files::Fs;
 use crate::golang::text::PathError;
 use crate::panics;
 
-type Job = Box<dyn FnOnce(&mut Connection) + Send>;
+type Job = Box<dyn FnOnce(&mut Connections) + Send>;
+
+/// The files that one database thread has open. Every thread of a `Database` has the same ones, and one lock covers them,
+/// so a closure can write one file and then another without waiting for a second thread.
+pub struct Connections {
+    pub home: Connection,
+    pub mirror: Option<Connection>,
+    pub machine: Option<Connection>,
+}
+
+impl From<Connection> for Connections {
+    fn from(home: Connection) -> Connections {
+        Connections {
+            home,
+            mirror: None,
+            machine: None,
+        }
+    }
+}
 
 // Not measured: a caller past it waits for room, so the number bounds memory and never fails a write.
 const QUEUED_JOBS: usize = 1024;
@@ -115,6 +133,17 @@ pub fn connect(fs: &Fs, path: &Path, home_setting: HomeSetting) -> rusqlite::Res
     open_connection(fs, path, home_setting, false)
 }
 
+/// A connection of a thread that only reads.
+pub fn connect_reader(
+    fs: &Fs,
+    path: &Path,
+    home_setting: HomeSetting,
+) -> rusqlite::Result<Connection> {
+    let conn = connect(fs, path, home_setting)?;
+    conn.pragma_update(None, "query_only", "ON")?;
+    Ok(conn)
+}
+
 /// A connection whose writes may change rows that are copies of another machine's, as Go's transactWritingCopies lets
 /// the migrations do.
 pub fn connect_writing_copies(
@@ -206,7 +235,7 @@ fn open_connection(
 #[allow(clippy::disallowed_methods)]
 fn serve(
     name: String,
-    mut conn: Connection,
+    mut files: Connections,
     jobs: Arc<Mutex<mpsc::Receiver<Job>>>,
     serving: TaskTrackerToken,
 ) -> std::io::Result<()> {
@@ -214,11 +243,11 @@ fn serve(
         loop {
             let job = jobs.lock().blocking_recv();
             match job {
-                Some(job) => job(&mut conn),
+                Some(job) => job(&mut files),
                 None => break,
             }
         }
-        drop(conn);
+        drop(files);
         drop(serving);
     };
     std::thread::Builder::new()
@@ -237,34 +266,56 @@ impl Database {
         home_setting: HomeSetting,
     ) -> Result<Database, String> {
         let failed = |err: &dyn std::fmt::Display| format!("open {}: {err}", path.display());
+        let writer = connect(fs, path, home_setting).map_err(|err| failed(&err))?;
+        let reading = || -> rusqlite::Result<Vec<Connections>> {
+            if path == Path::new(":memory:") {
+                return Ok(Vec::new());
+            }
+            (0..readers)
+                .map(|_| connect_reader(fs, path, home_setting).map(Connections::from))
+                .collect()
+        };
+        let (readers, snapshots) = (
+            reading().map_err(|err| failed(&err))?,
+            reading().map_err(|err| failed(&err))?,
+        );
+        Database::over(writer.into(), readers, snapshots).map_err(|err| failed(&err))
+    }
+
+    /// Serves connections that are open already. Without `readers` or without `snapshots`, the writer's thread serves
+    /// those too.
+    pub fn over(
+        writer: Connections,
+        readers: Vec<Connections>,
+        snapshots: Vec<Connections>,
+    ) -> std::io::Result<Database> {
         let threads = TaskTracker::new();
         let (write, writes) = mpsc::channel(QUEUED_JOBS);
-        let writer = connect(fs, path, home_setting).map_err(|err| failed(&err))?;
         serve(
             "db-writer".into(),
             writer,
             Arc::new(Mutex::new(writes)),
             threads.token(),
-        )
-        .map_err(|err| failed(&err))?;
-        let reading = |name: &str| {
-            if readers == 0 || path == Path::new(":memory:") {
+        )?;
+        let reading = |name: &str, serving: Vec<Connections>| {
+            if serving.is_empty() {
                 return Ok(write.clone());
             }
             let (read, reads) = mpsc::channel(QUEUED_JOBS);
             let reads = Arc::new(Mutex::new(reads));
-            for n in 0..readers {
-                let conn = connect(fs, path, home_setting).map_err(|err| failed(&err))?;
-                conn.pragma_update(None, "query_only", "ON")
-                    .map_err(|err| failed(&err))?;
-                let name = format!("db-{name}-{n}");
-                serve(name, conn, reads.clone(), threads.token()).map_err(|err| failed(&err))?;
+            for (n, files) in serving.into_iter().enumerate() {
+                serve(
+                    format!("db-{name}-{n}"),
+                    files,
+                    reads.clone(),
+                    threads.token(),
+                )?;
             }
-            Ok::<_, String>(read)
+            Ok::<_, std::io::Error>(read)
         };
         Ok(Database {
-            read: Mutex::new(Some(reading("reader")?)),
-            snapshot: Mutex::new(Some(reading("snapshot")?)),
+            read: Mutex::new(Some(reading("reader", readers)?)),
+            snapshot: Mutex::new(Some(reading("snapshot", snapshots)?)),
             write: Mutex::new(Some(write)),
             lock: Arc::default(),
             threads,
@@ -273,13 +324,13 @@ impl Database {
 
     async fn submit<T: Send + 'static, E: From<DbError> + Send + 'static>(
         queue: &Queue,
-        job: impl FnOnce(&mut Connection) -> Result<T, E> + Send + 'static,
+        job: impl FnOnce(&mut Connections) -> Result<T, E> + Send + 'static,
     ) -> Result<T, E> {
         let queue = queue.lock().clone().ok_or(DbError::Closed)?;
         let (answer, answered) = oneshot::channel();
         let running = panics::running_job();
-        let boxed: Job = Box::new(move |conn| {
-            let _ = answer.send(panics::carrying(running, || job(conn)));
+        let boxed: Job = Box::new(move |files| {
+            let _ = answer.send(panics::carrying(running, || job(files)));
         });
         queue.send(boxed).await.map_err(|_| DbError::Closed)?;
         drop(queue);
@@ -319,12 +370,29 @@ impl Database {
         &self,
         section: impl FnOnce(&mut Connection) -> Result<T, E> + Send + 'static,
     ) -> Result<T, E> {
+        self.write_files(move |files| section(&mut files.home))
+            .await
+    }
+
+    /// `with_writer` over every file of the thread.
+    pub async fn write_files<T: Send + 'static, E: From<DbError> + Send + 'static>(
+        &self,
+        section: impl FnOnce(&mut Connections) -> Result<T, E> + Send + 'static,
+    ) -> Result<T, E> {
         let lock = self.lock.clone();
-        Database::submit(&self.write, move |conn| {
+        Database::submit(&self.write, move |files| {
             let _writing = lock.write();
-            section(conn)
+            section(files)
         })
         .await
+    }
+
+    /// `write_files` without the lock. It still waits its turn behind the writes before it.
+    pub async fn write_files_unlocked<T: Send + 'static, E: From<DbError> + Send + 'static>(
+        &self,
+        section: impl FnOnce(&mut Connections) -> Result<T, E> + Send + 'static,
+    ) -> Result<T, E> {
+        Database::submit(&self.write, section).await
     }
 
     /// Runs the closure in one transaction under the read lock.
@@ -332,11 +400,22 @@ impl Database {
         &self,
         job: impl FnOnce(&Transaction) -> Result<T, E> + Send + 'static,
     ) -> Result<T, E> {
-        let lock = self.lock.clone();
-        Database::submit(&self.read, move |conn| {
-            let _reading = lock.read();
-            let tx = conn.transaction().map_err(DbError::from)?;
+        self.read_files(move |files| {
+            let tx = files.home.transaction().map_err(DbError::from)?;
             job(&tx)
+        })
+        .await
+    }
+
+    /// Runs the closure under the read lock over every file of the thread, in no transaction.
+    pub async fn read_files<T: Send + 'static, E: From<DbError> + Send + 'static>(
+        &self,
+        job: impl FnOnce(&mut Connections) -> Result<T, E> + Send + 'static,
+    ) -> Result<T, E> {
+        let lock = self.lock.clone();
+        Database::submit(&self.read, move |files| {
+            let _reading = lock.read();
+            job(files)
         })
         .await
     }
@@ -346,11 +425,19 @@ impl Database {
         &self,
         job: impl FnOnce(&Transaction) -> Result<T, E> + Send + 'static,
     ) -> Result<T, E> {
-        Database::submit(&self.snapshot, move |conn| {
-            let tx = conn.transaction().map_err(DbError::from)?;
+        self.snapshot_files(move |files| {
+            let tx = files.home.transaction().map_err(DbError::from)?;
             job(&tx)
         })
         .await
+    }
+
+    /// Runs the closure without the lock over every file of the thread, in no transaction.
+    pub async fn snapshot_files<T: Send + 'static, E: From<DbError> + Send + 'static>(
+        &self,
+        job: impl FnOnce(&mut Connections) -> Result<T, E> + Send + 'static,
+    ) -> Result<T, E> {
+        Database::submit(&self.snapshot, job).await
     }
 
     /// Refuses new jobs, then waits until the queued ones have run and every connection is closed. Each caller waits.
