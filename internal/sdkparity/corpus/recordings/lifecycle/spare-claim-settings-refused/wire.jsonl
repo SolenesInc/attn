@@ -1,0 +1,10 @@
+{"seq":1,"t":9.472,"dir":"in","line":{"request_id":"n2re2p3z3u","type":"control_request","request":{"subtype":"initialize","systemPrompt":[""]}}}
+{"seq":2,"t":11.259,"dir":"out","line":{"response":{"request_id":"n2re2p3z3u","response":{},"subtype":"success"},"type":"control_response"}}
+{"seq":3,"t":18.555,"dir":"in","line":{"request_id":"0a02p1wh21aa","type":"control_request","request":{"subtype":"apply_flag_settings","settings":{"effortLevel":"high"}}}}
+{"seq":4,"t":18.744,"dir":"in","line":{"request":{"cwd":"\u003croot\u003e/work","include_initialize":true,"sdk_mcp_servers":[],"subtype":"claim_session"},"request_id":"jb3z80ham8","type":"control_request"}}
+{"seq":5,"t":18.912,"dir":"out","line":{"response":{"error":"bad settings","request_id":"0a02p1wh21aa","subtype":"error"},"type":"control_response"}}
+{"seq":6,"t":19.056,"dir":"out","line":{"response":{"request_id":"jb3z80ham8","response":{"cwd":"/x","initialize":{},"parked_ms":5,"sdk_mcp_settled":true,"session_id":"00000000-0000-4000-8000-000000000001"},"subtype":"success"},"type":"control_response"}}
+{"seq":7,"t":19.072,"dir":"in","line":{"request_id":"az5mgc6xdak","type":"control_request","request":{"subtype":"set_model","model":"opus"}}}
+{"seq":8,"t":20.222,"dir":"out","line":{"response":{"error":"bad model","request_id":"az5mgc6xdak","subtype":"error"},"type":"control_response"}}
+{"seq":9,"t":26.049,"dir":"stdin_end"}
+{"seq":10,"t":26.306,"dir":"exit","code":1}

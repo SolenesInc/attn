@@ -114,10 +114,9 @@ pub(super) fn build(
     } else {
         None
     };
-    let ids = if is_assistant {
-        Some(state.terminals.known_ids().clone())
-    } else {
-        None
+    let ids = match is_assistant {
+        true => state.readings.ids.clone(),
+        false => state.readings.ids.only_links(),
     };
     let failed = (state.facts.chats.get(session))
         .and_then(|chat| super::failed_run::of(&state.facts, session, chat, &item.row));
@@ -163,7 +162,7 @@ pub(super) fn build(
                 doc_host: doc.doc_host.as_deref(),
                 doc_away: doc.doc_away.as_deref(),
                 notebook_root: doc.notebook_root.as_deref(),
-                ids: ids.as_ref(),
+                ids: &ids,
                 row: &item.row,
                 folded_in: within.is_some(),
                 open,
@@ -276,7 +275,7 @@ struct RowCtx<'a> {
     doc_host: Option<&'a str>,
     doc_away: Option<&'a str>,
     notebook_root: Option<&'a str>,
-    ids: Option<&'a crate::terminal::Known>,
+    ids: &'a crate::markdown::ids::Ids,
     row: &'a Row,
     folded_in: bool,
     open: bool,
@@ -639,7 +638,7 @@ fn document(ctx: &RowCtx<'_>) -> crate::markdown::Document {
         opens_seed: None,
         seed: None,
         part: None,
-        ids: ctx.ids.cloned().unwrap_or_default(),
+        ids: ctx.ids.clone(),
         ask: None,
         placed: Vec::new(),
         notebook_root: ctx.notebook_root.map(str::to_owned),

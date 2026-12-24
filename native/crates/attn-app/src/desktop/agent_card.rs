@@ -518,7 +518,7 @@ pub(super) fn open_seed(state: &mut State, seed: &str, beside: Option<&str>, tx:
     }
 }
 
-pub(super) fn select(state: &mut State, session: &str, tx: &mut Tx) {
+pub(crate) fn select(state: &mut State, session: &str, tx: &mut Tx) {
     header_pop::close(state);
     crate::shell::uncover_tiles(state, tx);
     let session = session.to_owned();

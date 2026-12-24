@@ -4,6 +4,7 @@ use attn_protocol::{
     Ask, DocBlockOpsMessage, DocBlockRefusedMessage, DocBlockSnapshotMessage, InitialStateMessage,
     MarkdownAnnotation, MarkdownAnnotationAnchor, MarkdownAnnotationsGetResultMessage,
     MarkdownAnnotationsSaveResultMessage, MarkdownAnnotationsSubmitResultMessage,
+    ProfileArrangementChangedMessage,
 };
 use attn_testkit::{Daemon, Request, Target, World, message};
 use rune::Key;
@@ -1338,4 +1339,77 @@ fn a_seed_tile_gives_the_keyboard_back_to_the_agent_from_a_block_or_a_comment_an
     }
     world.advance(std::time::Duration::from_secs(5));
     assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn a_seed_tile_sends_the_plan_changes_still_unsent_at_a_profile_switch() {
+    let seed = a1_seed("s-a1");
+    let daemon = Daemon::scripted().state(InitialStateMessage {
+        profiles: Some(vec![profile()]),
+        desktops: Some(vec![desktop(
+            attn_testkit::tree::row(vec![attn_testkit::tree::pane("a"), seed_tile("s-a1")]),
+            1,
+        )]),
+        settings: Some(a1_settings()),
+        ..initial(vec![seed.clone()], vec![session("agent", "Agent a")])
+    });
+    daemon.on("seed_document_get", move |req| {
+        tile::document(req, seed.clone(), Vec::new(), &[])
+    });
+    daemon.on("doc_block_open", |req| {
+        snapshot_reply(req, "doc-seed-tile", "client-tile-1", A1_DOC_JSON)
+    });
+    let mut world = World::start_sized(daemon, (1600.0, 900.0));
+    world.open_desktop();
+    world.settle();
+    world.gesture(|app| {
+        app.click(Target::key("seed-tile.t.plan.editor.block.b_02.input"));
+        app.type_text("!");
+    });
+    world.gesture(|app| app.type_text(" more"));
+    let in_flight = world.daemon.sent_of("doc_block_op");
+    assert_eq!(
+        in_flight.len(),
+        1,
+        "one change is on its way: {in_flight:?}"
+    );
+
+    let mut side = desktop(
+        attn_testkit::tree::row(vec![attn_testkit::tree::pane("a")]),
+        1,
+    );
+    side.id = "side/desktop_1".into();
+    side.profile_id = "side".into();
+    world.daemon.emit(ProfileArrangementChangedMessage {
+        profile: Profile {
+            id: "side".into(),
+            name: "Side".into(),
+            current_desktop_id: "side/desktop_1".into(),
+            ..Profile::default()
+        },
+        desktops: vec![side],
+        ..ProfileArrangementChangedMessage::new()
+    });
+    world.settle();
+    let acknowledge = |world: &mut World, op: &Value, rev: i64| {
+        world.daemon.emit(DocBlockOpsMessage {
+            doc: "doc-seed-tile".into(),
+            client: "client-tile-1".into(),
+            rev,
+            op_id: op["op_id"].as_str().unwrap().into(),
+            ops_json: op["ops_json"].as_str().unwrap().into(),
+            ..DocBlockOpsMessage::new()
+        });
+        world.settle();
+    };
+    acknowledge(&mut world, &in_flight[0], 2);
+
+    let sent = world.daemon.sent_of("doc_block_op");
+    let ops: Vec<Value> = serde_json::from_str(sent[1]["ops_json"].as_str().unwrap()).unwrap();
+    let rest: String = ops.iter().map(|op| op["ins"].as_str().unwrap()).collect();
+    assert_eq!(rest, " more");
+    assert!(world.daemon.sent_of("doc_block_close").is_empty());
+
+    acknowledge(&mut world, &sent[1], 3);
+    assert_eq!(world.daemon.sent_of("doc_block_close").len(), 1);
 }

@@ -2477,6 +2477,9 @@ type Bot struct {
 	// Name corresponds to the JSON schema field "name".
 	Name string `json:"name"`
 
+	// NotStarted corresponds to the JSON schema field "not_started".
+	NotStarted *string `json:"not_started,omitempty,omitzero"`
+
 	// ProfileID corresponds to the JSON schema field "profile_id".
 	ProfileID string `json:"profile_id"`
 

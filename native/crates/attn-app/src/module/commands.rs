@@ -512,15 +512,19 @@ pub(crate) fn confirmation(state: &State, t: &Tokens) -> Vec<El> {
     layer
 }
 
-/// Opens `args.url`, an http or https address: in attn's browser tile with `args.where` tile, in
-/// the system browser with system, and without it as a link in a document opens for the keys
-/// held.
+/// Opens what `args.url` names: the seed, agent or bot of an `attn://` address, or an http or
+/// https address in attn's browser tile with `args.where` tile, in the system browser with system,
+/// and without it as a link in a document opens for the keys held.
 fn open_link(state: &mut State, args: &Args, tx: &mut Tx) -> Result<(), String> {
     let Some(url) = args.text("url") else {
         return Err(format!(
             "attn.run(\"{LINK_OPEN}\") needs url, an http or https address"
         ));
     };
+    if let Some(mention) = crate::markdown::ids::mention(&url) {
+        crate::markdown::ids::open(state, &url, mention, tx);
+        return Ok(());
+    }
     let url = crate::browser::validate_web_url(&url).map_err(|why| format!("{why}: {url}"))?;
     let in_tile = match args.text("where").as_deref() {
         None => crate::markdown::links::wants_browser_tile(tx),

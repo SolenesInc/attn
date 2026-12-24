@@ -5,6 +5,7 @@ use attn_client::Facts;
 use attn_protocol::{Seed, SeedDocument, SeedNote, Session};
 use attn_ui::Tokens;
 use attn_ui::blocks::{Actions, Block, Card, HeaderPiece, Inline, Menu, Popover, Prose, Stack};
+use attn_ui::colors::seed_state;
 use attn_ui::system::{Button, IconSize, Link, ListRow, Look, Size, Type, glyph, keys_hint, words};
 use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
 use rune::{Color, El, Key, KeyEvent, Tx, row};
@@ -114,19 +115,6 @@ fn state_meaning(status: &str) -> &'static str {
         "harvested" => "The work is complete.",
         "withered" => "Closed without a harvest.",
         _ => "Seed details are not available yet.",
-    }
-}
-
-pub(crate) fn state_color(status: &str, t: &Tokens) -> Color {
-    let mix = attn_ui::colors::mix_srgb;
-    match status {
-        "planted" => mix(t.text_secondary, t.warning, 0.23),
-        "growing" => mix(t.text_primary, t.success, 0.5),
-        "parked" => mix(t.text_secondary, t.accent, 0.3),
-        "harvested" => mix(t.text_primary, t.warning, 0.55),
-        "withered" => mix(t.text_secondary, t.error, 0.34),
-        "plot" => t.text_secondary,
-        _ => t.text_tertiary,
     }
 }
 
@@ -313,7 +301,7 @@ enum Ink<'a> {
 
 fn ink(t: &Tokens) -> impl Fn(Ink) -> Color + '_ {
     move |ink| match ink {
-        Ink::State(status) => state_color(status, t),
+        Ink::State(status) => seed_state(status, t),
         Ink::Label => t.text_secondary,
         Ink::Count => t.text_tertiary,
     }
@@ -502,7 +490,7 @@ fn context(state: &State, pop: &Pop, chip: &Chip, t: &Tokens) -> El {
             }
         })
         .unwrap_or_default();
-    let ink = state_color(status, t);
+    let ink = seed_state(status, t);
     let standing = Inline::top()
         .key(format!("{surface_key}.state"))
         .child(glyph(attn_ui::icon::seed(status), IconSize::Large, ink))
@@ -679,7 +667,7 @@ fn option(
         .lead(glyph(
             attn_ui::icon::seed(status),
             IconSize::Regular,
-            state_color(status, t),
+            seed_state(status, t),
         ))
         .title(entry.title.clone())
         .aside(words(side, Type::Small, t.text_tertiary))

@@ -1,14 +1,15 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use attn_protocol::{
-    DocBlockCloseMessage, DocBlockCommittedOp, DocBlockOpenMessage, DocBlockOpsMessage,
-    DocBlockRefusedMessage, DocBlockSnapshotMessage,
+    DocBlockCommittedOp, DocBlockOpenMessage, DocBlockOpsMessage, DocBlockRefusedMessage,
+    DocBlockSnapshotMessage,
 };
 use rune::Tx;
 
 use super::model::{Draft, Site, Surface, SurfaceId};
 use crate::State;
 use crate::attndoc::Doc;
+use crate::attndoc::leaving::{self, close_remote};
 use crate::attndoc::ot::BlockOp;
 use crate::attndoc::session::{BlockOtSession, OnOpsOutcome};
 use crate::sync_queue::RefusalOutcome;
@@ -32,32 +33,35 @@ impl BlockDocs {
 }
 
 pub(crate) fn attach(state: &mut State, id: &SurfaceId, tx: &mut Tx) {
-    let Some((load, path, host)) = state.notebook.surface(id).and_then(|s| {
+    let Some((load, path, host, shown)) = state.notebook.surface(id).and_then(|s| {
         let open = s.open()?;
-        if !matches!(open.draft, Draft::AttnDoc(_)) {
+        let Draft::AttnDoc(ed) = &open.draft else {
             return None;
-        }
+        };
         let (path, host) = match &open.home.site {
             Site::Notebook(_) => (open.path.clone(), None),
             Site::Folder(root) => (super::model::join_posix(root, &open.path), None),
             Site::Tile { host, root } => (super::model::join_posix(root, &open.path), host.clone()),
         };
-        Some((s.load, path, host))
+        Some((s.load, path, host, ed.doc.clone()))
     }) else {
         detach(state, id);
         return;
     };
+    if !has_session(state, id) && saves_first(state, id, tx) {
+        return;
+    }
 
     state.notebook.block_docs.reconnect_wanted.remove(id);
-    let (stale, since_rev, pending_op_id) = match state.notebook.block_docs.sessions.get_mut(id) {
-        Some(sess) => {
-            let stale = sess.mark_detached();
-            let since_rev = sess.since_rev();
-            let pending_op_id = sess.pending_op_id().map(str::to_owned);
-            (stale, since_rev, pending_op_id)
-        }
-        None => (None, None, None),
-    };
+    let sess = state
+        .notebook
+        .block_docs
+        .sessions
+        .entry(id.clone())
+        .or_insert_with(|| BlockOtSession::detached(shown));
+    let stale = sess.mark_detached();
+    let since_rev = sess.since_rev();
+    let pending_op_id = sess.pending_op_id().map(str::to_owned);
     if let Some((doc_id, client_id)) = stale {
         close_remote(state, doc_id, client_id);
     }
@@ -134,6 +138,31 @@ pub(crate) fn attach(state: &mut State, id: &SurfaceId, tx: &mut Tx) {
     );
 }
 
+fn saves_first(state: &mut State, id: &SurfaceId, tx: &mut Tx) -> bool {
+    let Some(open) = state.notebook.surface(id).and_then(Surface::open) else {
+        return false;
+    };
+    if open.save.writing.is_some() || open.save.conflict.is_some() {
+        return true;
+    }
+    let dirty = open.dirty();
+    if dirty {
+        super::io::write(state, super::io::Place::Surface(id.clone()), None, tx);
+    }
+    dirty
+}
+
+pub(crate) fn attach_once_saved(state: &mut State, id: &SurfaceId, tx: &mut Tx) {
+    let saved = state
+        .notebook
+        .surface(id)
+        .and_then(Surface::open)
+        .is_some_and(|open| matches!(open.draft, Draft::AttnDoc(_)) && !open.dirty());
+    if saved && !has_session(state, id) {
+        attach(state, id, tx);
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn adopt_snapshot(
     state: &mut State,
@@ -193,24 +222,29 @@ fn fall_back_to_file(state: &mut State, id: &SurfaceId, tx: &mut Tx) {
     }
 }
 
-fn close_remote(state: &mut State, doc_id: String, client_id: String) {
-    let _ = state.daemon.send(&DocBlockCloseMessage {
-        doc: doc_id,
-        client: client_id,
-        ..DocBlockCloseMessage::new()
-    });
+pub(crate) fn abandon_open(state: &mut State, id: &SurfaceId) {
+    if state.notebook.block_docs.attaching.contains_key(id) {
+        detach(state, id);
+    }
 }
 
 pub(crate) fn detach(state: &mut State, id: &SurfaceId) {
     state.notebook.block_docs.attaching.remove(id);
     state.notebook.block_docs.reconnect_wanted.remove(id);
     state.notebook.block_docs.after_sync.remove(id);
-    if let Some(mut sess) = state.notebook.block_docs.sessions.remove(id)
-        && let Some((doc_id, client_id)) = sess.mark_detached()
-    {
-        close_remote(state, doc_id, client_id);
+    let Some(sess) = state.notebook.block_docs.sessions.remove(id) else {
+        return set_block_ot(state, id, false);
+    };
+    let label = state
+        .notebook
+        .surface(id)
+        .and_then(Surface::open)
+        .map(|open| open.path.clone())
+        .unwrap_or_default();
+    let waits = leaving::close_once_answered(state, label, sess);
+    if !waits {
+        set_block_ot(state, id, false);
     }
-    set_block_ot(state, id, false);
 }
 
 pub(crate) fn has_pending_ops(state: &State, id: &SurfaceId) -> bool {

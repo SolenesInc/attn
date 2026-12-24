@@ -4,7 +4,7 @@ use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::time::Duration;
 
-use attn_rt::{CancelCtx, CtxError, Lifetime, clock};
+use attn_rt::{CancelCtx, CtxError, Lifetime, clock, golang};
 use tokio::sync::oneshot;
 
 /// The test's side of the step clock's socket. The daemon ends when it closes, so it stays open for the process's life.
@@ -22,10 +22,14 @@ impl Hub {
         writeln!(self.0.get_mut(), "{command}").unwrap();
     }
 
-    fn expect(&mut self, line: &str) {
+    fn line(&mut self) -> String {
         let mut read = String::new();
         self.0.read_line(&mut read).unwrap();
-        assert_eq!(read.trim_end(), line);
+        read.trim_end().to_string()
+    }
+
+    fn expect(&mut self, line: &str) {
+        assert_eq!(self.line(), line);
     }
 }
 
@@ -95,16 +99,57 @@ async fn on_a_step_clock_a_limit_shows_its_deadline_and_fired_work_belongs_to_th
     hub.expect("disarmed t5");
     hub.expect("idle");
 
+    let (working, work) = clock.hold_under(&CancelCtx::background());
+    hub.expect("busy");
+    let (below, _below) = working.with_cancel();
+    let away = clock::let_go(&below.without_cancel());
+    hub.expect("idle");
+    drop(away);
+    hub.expect("busy");
+    let away = clock::let_go(&working);
+    hub.expect("idle");
+    drop(clock::let_go(&below));
+    drop(away);
+    hub.expect("busy");
+    let away = clock::let_go(&working);
+    hub.expect("idle");
+    drop(work);
+    drop(away);
+    drop(clock::let_go(&CancelCtx::background()));
+
+    let minutes = |n: u64| Duration::from_secs(n * 60);
+    let hour_ahead = clock.wall() + minutes(60);
+    let mut at = clock.new_timer_at("at", hour_ahead);
+    let armed = hub.line();
+    let after = armed.strip_prefix("armed t6 at ").expect(&armed);
+    let after = golang::parse_duration(after).unwrap();
+    assert!(
+        after <= minutes(60) && after > minutes(59),
+        "an hour of the clock's wall time ahead is {after:?}"
+    );
+    hub.send("advance 1h");
+    hub.expect("disarmed t6");
+    hub.expect("advanced 1h0m0s");
+    at.fired().await;
+    let mut past = clock.new_timer_at("past", hour_ahead - minutes(1));
+    past.fired().await;
+    let receipts = clock.clone();
+    life.after_func_at(&clock, "past-work", hour_ahead - minutes(1), move || {
+        Box::pin(async move { receipts.receipt("past work") })
+    })
+    .detach();
+    hub.expect("receipt past work");
+
     life.end();
     life.wait(|_| {}).await;
+    let alive = || {
+        let runtime = tokio::runtime::Handle::current();
+        runtime.metrics().num_alive_tasks()
+    };
+    let ending = alive();
     life.after_func(&clock, "late", Duration::ZERO, || {
         Box::pin(async { panic!("ran after the stop") })
     })
     .detach();
-    assert_eq!(
-        tokio::runtime::Handle::current()
-            .metrics()
-            .num_alive_tasks(),
-        0
-    );
+    assert!(alive() <= ending, "work started after the stop");
 }

@@ -89,20 +89,21 @@ func lineBounds(text string) []int {
 	return bounds
 }
 
+func wordClass(r rune) int {
+	switch {
+	case unicode.IsLetter(r) || unicode.IsDigit(r) || r == '_':
+		return 1
+	case unicode.IsSpace(r):
+		return 2
+	}
+	return 0
+}
+
 func wordBounds(text string) []int {
 	bounds := []int{0}
-	class := func(r rune) int {
-		switch {
-		case unicode.IsLetter(r) || unicode.IsDigit(r) || r == '_':
-			return 1
-		case unicode.IsSpace(r):
-			return 2
-		}
-		return 0
-	}
 	prev := -1
 	for i, r := range text {
-		c := class(r)
+		c := wordClass(r)
 		if i > 0 && (c != prev || c == 0) {
 			bounds = append(bounds, i)
 		}

@@ -343,7 +343,10 @@ declare attn: {
 	--   link.open                { url, where? }  opens an http or https address; where: tile for attn's
 	--                                              browser tile, system for the system browser; without
 	--                                              where, as a document's link opens for the keys held; the
-	--                                              system browser where attn shows no web pages
+	--                                              system browser where attn shows no web pages. Also opens
+	--                                              attn://seed/<id>, attn://session/<id> and attn://bot/<id>
+	--                                              in attn, whatever where says; ok once attn asked, and
+	--                                              attn says so when it cannot find the thing
 	--   file.open                { path }         opens the file at an absolute path as a document's link
 	--                                              does; ok once attn asked, and attn shows why when the
 	--                                              file cannot open; needs tile_calls_enabled

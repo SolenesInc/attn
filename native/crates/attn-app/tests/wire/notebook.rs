@@ -456,6 +456,9 @@ fn start_in(disk: &Disk, tree: Option<Value>, window: Window) -> World {
         "desktop_dock_tile",
         |_| json!({ "event": "profile_action_result", "success": true }),
     );
+    daemon.on("doc_block_open", |_| {
+        json!({ "event": "doc_block_snapshot", "success": false, "error": "not a block document" })
+    });
     let mut world = World::start_sized(daemon, window.size);
     if tree.is_some() {
         world.open_desktop();

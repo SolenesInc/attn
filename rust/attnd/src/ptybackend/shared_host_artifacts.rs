@@ -2,8 +2,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Instant, SystemTime};
 
+use attn_foundation::buildinfo;
 use attn_rt::files::{self, Fs};
-use attn_rt::{CancelCtx, golang, pausepoint};
+use attn_rt::{CancelCtx, golang, pausepoint, random};
 use serde_json::json;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
@@ -14,10 +15,10 @@ use super::worker::{
     DEFAULT_RPC_TIMEOUT, Stream, WorkerBackend, WorkerSession, decode, pid_alive,
     with_default_rpc_timeout,
 };
+use crate::pausepoints;
 use crate::pty::Error;
 use crate::ptyhost::{self, Artifact, ArtifactEnvironment, HostRegistry};
 use crate::ptyworker::{FrameWriter, HostConn, RPC_MAJOR};
-use crate::{buildinfo, pausepoints, random};
 
 const SHARED_HOST_PROBE_CONTRACT: i64 = 1;
 const SHARED_HOST_PROBE_COLS: u16 = 97;
@@ -50,7 +51,7 @@ fn shared_artifact_environment() -> ArtifactEnvironment {
         os: os.to_string(),
         arch: arch.to_string(),
         core_protocol: RPC_MAJOR,
-        snapshot_format: buildinfo::snapshot_format().to_string(),
+        snapshot_format: buildinfo::get().snapshot_format.clone(),
         probe_contract: SHARED_HOST_PROBE_CONTRACT,
     }
 }

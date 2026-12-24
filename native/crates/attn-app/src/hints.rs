@@ -14,7 +14,7 @@ use crate::State;
 use crate::desktop::header_pop::{Front, Place};
 use crate::desktop::role_icon;
 use crate::keys::covers;
-use crate::markdown::ids;
+use crate::markdown::ids::{self, Mention};
 use crate::sidebar::model::AgentState;
 use crate::terminal::{Mark, Subject};
 
@@ -69,6 +69,7 @@ struct Pane {
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 enum Target {
     Id(Subject),
+    Bot(String),
     Link { ask: String, href: String },
     Command { ask: String, n: usize },
 }
@@ -136,7 +137,7 @@ impl Ink {
         match self {
             Ink::Needs(needs) => needs.ink(t),
             Ink::Agent(state) => state.ink(t),
-            Ink::Seed(status) => crate::desktop::seed_chip::state_color(status, t),
+            Ink::Seed(status) => attn_ui::colors::seed_state(status, t),
             Ink::Closed => t.text_muted,
             Ink::Reference => t.accent,
         }
@@ -298,11 +299,12 @@ fn elements(state: &State) -> Vec<String> {
 
 fn readings(state: &State, links: &[ShownLink], elements: &[Option<ElementInfo>]) -> Vec<Reading> {
     let known = links.iter().filter_map(|link| {
-        let target = ids::subject(&link.id).filter(|target| state.terminals.knows(target))?;
-        Some((
-            Spot::new(Target::Id(target), *link.lines.first()?),
-            link.clip,
-        ))
+        let target = match ids::mention(&link.id)? {
+            Mention::Subject(subject) if state.terminals.knows(&subject) => Target::Id(subject),
+            Mention::Bot(id) if bot(state, &id).is_some() => Target::Bot(id),
+            _ => return None,
+        };
+        Some((Spot::new(target, *link.lines.first()?), link.clip))
     });
     let found: Vec<(Spot, [f32; 4])> = known.chain(in_question(state, links, elements)).collect();
     let mut boxes: Vec<[f32; 4]> = Vec::new();
@@ -334,7 +336,7 @@ fn in_question(
     let document = crate::asks::document(state, ask);
     let followed = links.iter().filter_map(|link| {
         let line = *link.lines.first()?;
-        let follows = ids::subject(&link.id).is_none() && document.verdict(&link.id).follows;
+        let follows = ids::mention(&link.id).is_none() && document.verdict(&link.id).follows;
         let target = Target::Link {
             ask: ask.id.clone(),
             href: link.id.clone(),
@@ -445,6 +447,7 @@ fn open(state: &mut State, target: &Target, tx: &mut Tx) {
                 crate::desktop::header_pop::pin_mark(state, place, mark, tx);
             }
         }
+        Target::Bot(id) => ids::open_bot(state, id, tx),
         Target::Link { ask, href } => crate::asks::follow_href(state, ask, href, tx),
         Target::Command { ask, n } => crate::asks::panel::open_command(state, ask, *n, tx),
     }
@@ -558,6 +561,7 @@ fn draw(state: &State, held: &Held, panes: Vec<Pane>) -> Shown {
 fn label(state: &State, target: &Target, keys: String) -> Option<Label> {
     let (id, name, said, ink, icon) = match target {
         Target::Id(subject) => id_label(state, subject)?,
+        Target::Bot(id) => bot_label(state, id)?,
         Target::Link { href, .. } => link_label(href),
         Target::Command { ask, n } => command_label(state, ask, *n)?,
     };
@@ -615,6 +619,24 @@ fn command_label(state: &State, ask: &str, n: usize) -> Option<Said> {
         "command".to_owned(),
         Ink::Reference,
         Icon::Command,
+    ))
+}
+
+fn bot<'a>(state: &'a State, id: &str) -> Option<&'a attn_protocol::Bot> {
+    state.facts.bots.iter().find(|bot| bot.id == id)
+}
+
+fn bot_label(state: &State, id: &str) -> Option<Said> {
+    let bot = bot(state, id)?;
+    let mut sessions = state.facts.sessions.iter();
+    let session = sessions.find(|session| session.id == bot.session_id);
+    let standing = session.map_or(AgentState::Idle, |s| AgentState::parse(&s.state));
+    Some((
+        String::new(),
+        bot.name.clone(),
+        standing.spoken().to_owned(),
+        Ink::Agent(standing),
+        Icon::Role(role_icon::Mark::of(None)),
     ))
 }
 

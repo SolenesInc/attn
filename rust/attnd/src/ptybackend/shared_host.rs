@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use std::time::Duration;
 
-use attn_rt::{CancelCtx, clock, files, pausepoint, process};
+use attn_rt::{CancelCtx, clock, files, pausepoint, process, random};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio::time::Instant;
@@ -18,11 +18,11 @@ use super::worker::{
     DEFAULT_RPC_TIMEOUT, LIVENESS_RPC_TIMEOUT, WorkerBackend, WorkerSession, accepted, decode,
     is_retryable_persistent_conn_error, pid_alive, validate_session_id, with_default_rpc_timeout,
 };
+use crate::pausepoints;
 use crate::pty::Error;
 use crate::pty_launch;
 use crate::ptyhost::{self, Artifact, HostRegistry};
 use crate::ptyworker::{EventEnvelope, Frame, HostConn};
-use crate::{pausepoints, random};
 
 const MONITOR_RETRY_INTERVAL: Duration = Duration::from_secs(1);
 const WATCH_RESPONSE_TIMEOUT: Duration = Duration::from_secs(5);

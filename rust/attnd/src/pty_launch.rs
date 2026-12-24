@@ -2,22 +2,12 @@ use std::fs::OpenOptions;
 use std::path::{Path, PathBuf};
 
 use attn_rt::files::{self, Fs};
-use serde::Serialize;
+use attn_rt::golang::filepath;
 
-use crate::launchenv::{self, lookup, merge_environment, without};
 use crate::pty::Error;
 use crate::ptybackend::SpawnOptions;
-
-#[derive(Debug, Clone, Serialize)]
-pub struct PreparedLaunchAttempt {
-    pub executable: String,
-    pub args: Vec<String>,
-    pub env: Vec<String>,
-    pub cwd: String,
-    #[serde(skip_serializing_if = "String::is_empty")]
-    pub cleanup_dir: String,
-    pub shell_path: String,
-}
+use attn_foundation::launchcontract::PreparedLaunchAttempt;
+use attn_foundation::launchenv::{self, merge_environment, without};
 
 pub struct PreparedLaunch {
     pub agent: String,
@@ -85,10 +75,7 @@ pub fn prepare_launch(
     }
     let attn = launchenv::active_attn_executable(fs);
     let env = build_spawn_env(opts, &attn);
-    let attn_dir = attn
-        .parent()
-        .map(|dir| dir.to_string_lossy().into_owned())
-        .unwrap_or_default();
+    let attn_dir = filepath::dir(&attn);
     let shells = if opts.shell.is_empty() {
         preferred_shell_candidates(&get_user_login_shell(fs))
     } else {
@@ -179,10 +166,23 @@ fn preferred_shell_candidates(primary: &str) -> Vec<String> {
     candidates
 }
 
-fn build_spawn_env(opts: &SpawnOptions, attn: &Path) -> Vec<String> {
-    let env = merge_environment(launchenv::environ(), opts.login_shell_env.clone());
+fn environ() -> Vec<String> {
+    std::env::vars_os()
+        .map(|(key, value)| format!("{}={}", key.to_string_lossy(), value.to_string_lossy()))
+        .collect()
+}
+
+fn lookup<'a>(env: &'a [String], key: &str) -> Option<&'a str> {
+    let set = env.iter().filter_map(|entry| entry.split_once('='));
+    set.filter(|(name, _)| *name == key)
+        .map(|(_, value)| value)
+        .next_back()
+}
+
+fn build_spawn_env(opts: &SpawnOptions, attn: &str) -> Vec<String> {
+    let env = merge_environment(&environ(), &opts.login_shell_env);
     let env = without(
-        env,
+        &env,
         &[
             "ATTN_PAUSE_AT",
             "ATTN_PAUSE_SOCK",
@@ -191,25 +191,24 @@ fn build_spawn_env(opts: &SpawnOptions, attn: &Path) -> Vec<String> {
         ],
     );
     let env = merge_environment(
-        env,
-        [
+        &env,
+        &[
             "TERM=xterm-256color",
             "TERM_PROGRAM=ghostty",
             "COLORTERM=truecolor",
         ]
-        .map(String::from)
-        .to_vec(),
+        .map(String::from),
     );
-    let env = launchenv::with_active_attn_first(env, attn);
-    let env = without(env, &["ATTN_TERMINAL_ID", "ATTN_SESSION_ID", "ATTN_AGENT"]);
+    let env = launchenv::with_active_attn_first(&env, attn);
+    let env = without(&env, &["ATTN_TERMINAL_ID", "ATTN_SESSION_ID", "ATTN_AGENT"]);
     let env = without(
-        merge_environment(env, opts.daemon_env.clone()),
+        &merge_environment(&env, &opts.daemon_env),
         &["ATTN_HOST", "ATTN_PTY_HOST_NAME"],
     );
     if opts.host_name.is_empty() {
         return env;
     }
-    merge_environment(env, vec![format!("ATTN_HOST={}", opts.host_name)])
+    merge_environment(&env, &[format!("ATTN_HOST={}", opts.host_name)])
 }
 
 fn shell_kind(fs: &Fs, shell: &str) -> &'static str {
@@ -301,7 +300,7 @@ fn prepare_shell_pane_launch(
                 .extend(lookup(env, "ZDOTDIR").map(|dir| format!("ATTN_SHELL_USER_ZDOTDIR={dir}")));
             Ok(ShellPaneLaunch {
                 args: args(&["-l"]),
-                env: merge_environment(env.to_vec(), start),
+                env: merge_environment(env, &start),
                 overlay_dir: dir,
             })
         }
@@ -328,7 +327,7 @@ fn prepare_shell_pane_launch(
             };
             Ok(ShellPaneLaunch {
                 args,
-                env: merge_environment(env.to_vec(), start),
+                env: merge_environment(env, &start),
                 overlay_dir: dir,
             })
         }
@@ -342,7 +341,7 @@ fn prepare_shell_pane_launch(
             start.push(format!("ATTN_SHELL_ATTN_DIR={attn_dir}"));
             Ok(ShellPaneLaunch {
                 args: args(&["-i"]),
-                env: merge_environment(env.to_vec(), start),
+                env: merge_environment(env, &start),
                 overlay_dir: dir,
             })
         }

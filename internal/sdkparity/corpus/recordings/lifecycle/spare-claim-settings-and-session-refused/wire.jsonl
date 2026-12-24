@@ -1,0 +1,10 @@
+{"seq":1,"t":1.633,"dir":"in","line":{"request_id":"4kldgc3ry2s","type":"control_request","request":{"subtype":"initialize","systemPrompt":[""]}}}
+{"seq":2,"t":2.189,"dir":"out","line":{"response":{"request_id":"4kldgc3ry2s","response":{},"subtype":"success"},"type":"control_response"}}
+{"seq":3,"t":4.262,"dir":"in","line":{"request_id":"h06y6bcvghd","type":"control_request","request":{"subtype":"apply_flag_settings","settings":{"effortLevel":"high"}}}}
+{"seq":4,"t":4.409,"dir":"in","line":{"request":{"cwd":"\u003croot\u003e/work","include_initialize":true,"sdk_mcp_servers":[],"subtype":"claim_session"},"request_id":"jet8minn39","type":"control_request"}}
+{"seq":5,"t":4.512,"dir":"out","line":{"response":{"error":"bad settings","request_id":"h06y6bcvghd","subtype":"error"},"type":"control_response"}}
+{"seq":6,"t":4.644,"dir":"out","line":{"response":{"error":"cwd_not_found: gone","request_id":"jet8minn39","subtype":"error"},"type":"control_response"}}
+{"seq":7,"t":4.674,"dir":"in","line":{"request_id":"6nfr5zlxsui","type":"control_request","request":{"subtype":"set_model","model":"opus"}}}
+{"seq":8,"t":4.797,"dir":"out","line":{"response":{"error":"bad model","request_id":"6nfr5zlxsui","subtype":"error"},"type":"control_response"}}
+{"seq":9,"t":6.039,"dir":"stdin_end"}
+{"seq":10,"t":6.118,"dir":"exit","code":0}

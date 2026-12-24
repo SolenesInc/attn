@@ -1422,6 +1422,121 @@ fn a_restored_file_of_any_length_arrives_whole() {
 }
 
 #[test]
+fn a_file_whose_last_chunk_arrived_as_the_daemon_stopped_is_finished_on_reconnect() {
+    let (daemon, kept) = home();
+    let mut world = World::start(daemon);
+    let bytes: Vec<u8> = (0..524_293).map(|i| i as u8).collect();
+    let path = world.data_dir().with_file_name("large.bin");
+    std::fs::write(&path, &bytes).unwrap();
+    open(&mut world);
+    let holding = held_puts(&world.daemon, &kept);
+    drop_file(&mut world, &path);
+    let put = world.daemon.sent_of("attachment_put")[0].clone();
+    let id = put["attachment_id"].as_str().unwrap().to_owned();
+    let home = kept.lock().unwrap().drafts.clone();
+    home.restore(&id, bytes.clone());
+    world.daemon.disconnect();
+    world.settle();
+
+    holding.store(false, std::sync::atomic::Ordering::Relaxed);
+    world.advance(Duration::from_secs(30));
+    assert!(home.has(&id), "the home was told the file is whole");
+    press(&mut world, "enter");
+    assert_eq!(kept.lock().unwrap().records[0].attachments[0].id, id);
+    assert!(home.bytes(&id).unwrap() == bytes);
+    rest(&mut world);
+}
+
+/// What another device saved while a send from here had no answer.
+fn save_elsewhere(world: &World, kept: &Kept, text: &str) {
+    let home = kept.lock().unwrap().drafts.clone();
+    let held = home.get("quick_capture", PROFILE);
+    let mut theirs = held.unwrap_or_else(|| super::drafts::draft("quick_capture", PROFILE, 0));
+    theirs.generation += 1;
+    theirs.quick_capture = Some(QuickCaptureDraft {
+        capture_id: "7d1c3a4e-0000-4000-8000-00000000c0de".into(),
+        text: text.into(),
+        ..QuickCaptureDraft::default()
+    });
+    home.hold(theirs.clone());
+    world.daemon.emit(pushed(theirs));
+    world.daemon.answer_hello_with(InitialStateMessage {
+        drafts: Some(home.all()),
+        ..state(PROFILE)
+    });
+}
+
+#[test]
+fn a_capture_another_device_wrote_while_a_send_had_no_answer_stays() {
+    for (kept_it, relaunched, shown) in [
+        (true, false, "From the other Mac"),
+        (true, true, "From the other Mac"),
+        (false, false, "From the other Mac\nSent from here"),
+        (false, true, "From the other Mac\nSent from here"),
+    ] {
+        let (daemon, kept) = home();
+        daemon.answer_in_turn("quick_capture_send", [Answer::Hold]);
+        daemon.on("quick_capture_get", |_| Vec::<Value>::new());
+        let mut world = World::start(daemon);
+        open(&mut world);
+        type_text(&mut world, "Sent from here");
+        rest(&mut world);
+        press(&mut world, "enter");
+        if kept_it {
+            kept_send(&kept, &world.daemon.sent_of("quick_capture_send")[0]);
+        }
+        save_elsewhere(&world, &kept, "From the other Mac");
+        world.reconnect();
+        if relaunched {
+            world.restart_capture();
+            open(&mut world);
+        }
+        rest(&mut world);
+        assert_eq!(message_text(&world), "Sent from here");
+        let asked = world.daemon.sent_of("quick_capture_get");
+        let asked = asked.last().unwrap();
+        world.daemon.reply_to(asked, kept_get(&kept, asked));
+        world.settle();
+        rest(&mut world);
+        assert_eq!(message_text(&world), shown);
+        let stored = kept.lock().unwrap().draft(PROFILE).unwrap();
+        assert_eq!(stored.text, shown);
+    }
+}
+
+#[test]
+fn a_capture_another_device_wrote_just_before_a_send_was_kept_shows_after_it() {
+    for saved_first in [true, false] {
+        let (daemon, kept) = home();
+        daemon.answer_in_turn("quick_capture_send", [Answer::Hold]);
+        if !saved_first {
+            daemon.on("draft_save", |_| Vec::<Value>::new());
+        }
+        let mut world = World::start(daemon);
+        open(&mut world);
+        type_text(&mut world, "Sent from here");
+        world.advance(Duration::from_secs(1));
+        press(&mut world, "enter");
+        save_elsewhere(&world, &kept, "From the other Mac");
+        world.settle();
+        let home = kept.lock().unwrap().drafts.clone();
+        home.keep(&world.daemon);
+        if !saved_first {
+            let save = &world.daemon.sent_of("draft_save")[0];
+            world.daemon.reply_to(save, home.save(save).remove(0));
+            world.settle();
+        }
+        let sent = &world.daemon.sent_of("quick_capture_send")[0];
+        world.daemon.reply_to(sent, kept_send(&kept, sent));
+        world.settle();
+        rest(&mut world);
+        assert_eq!(message_text(&world), "From the other Mac");
+        let stored = kept.lock().unwrap().draft(PROFILE).unwrap();
+        assert_eq!(stored.text, "From the other Mac");
+    }
+}
+
+#[test]
 fn a_read_receipt_that_lands_while_a_page_loads_still_shows() {
     let (daemon, _) = home();
     let mut world = World::start(daemon);

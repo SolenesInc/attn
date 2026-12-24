@@ -132,6 +132,7 @@ pub(crate) struct Node<'a, S> {
     pub(crate) choice: Option<ChoiceParts<S>>,
     pub(crate) steps: Option<StepsParts<S>>,
     pub(crate) media: Option<MediaShown>,
+    pub(crate) doors: &'a SharedDoors,
 }
 
 pub(crate) fn apart(props: &Props) -> Apart {
@@ -189,6 +190,7 @@ pub(crate) fn build<S: 'static>(kind: &str, node: Node<S>) -> Result<El, String>
         choice,
         steps,
         media,
+        doors,
         ..
     } = node;
     let el: El = match kind {
@@ -229,10 +231,12 @@ pub(crate) fn build<S: 'static>(kind: &str, node: Node<S>) -> Result<El, String>
         .key(key),
         "md" => {
             let source = props.text("text").unwrap_or_default();
+            let doors = doors.clone();
             let read = Markdown::new(source)
                 .streaming(true)
                 .input_transform(attn_ui::markdown::as_written(source))
-                .style(attn_ui::system::note_style(t.text_primary, &t));
+                .style(attn_ui::system::note_style(t.text_primary, &t))
+                .on_link(move |_: &mut S, url: &str| doors.borrow_mut().open_link(url));
             attn_ui::system::dress(read, &t)
                 .build(attn_ui::kit(&t))
                 .key(key)
@@ -779,6 +783,7 @@ pub(crate) fn nodes<S: 'static>(doors: &SharedDoors) -> Vec<HostNode> {
                         choice: None,
                         steps: None,
                         media: None,
+                        doors: &doors,
                     },
                 )
             })

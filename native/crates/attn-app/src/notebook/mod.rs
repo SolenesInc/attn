@@ -918,9 +918,12 @@ fn sync_shared(state: &mut State, tx: &mut Tx) -> bool {
     if state.window.tile.is_some() {
         return false;
     }
-    let (rereads, settled, stopped_live) = {
+    let (rereads, settled, stopped_live, unkept) = {
         let mut shared = state.shared.notebook.lock().unwrap();
-        if shared.rereads.is_empty() && shared.settled.is_empty() && shared.stopped_live.is_empty()
+        if shared.rereads.is_empty()
+            && shared.settled.is_empty()
+            && shared.stopped_live.is_empty()
+            && shared.unkept.is_empty()
         {
             return false;
         }
@@ -928,12 +931,14 @@ fn sync_shared(state: &mut State, tx: &mut Tx) -> bool {
             std::mem::take(&mut shared.rereads),
             std::mem::take(&mut shared.settled),
             std::mem::take(&mut shared.stopped_live),
+            std::mem::take(&mut shared.unkept),
         )
     };
     let mut changed = false;
     for reread in rereads {
         let sid = SurfaceId::Tile(reread.tile);
-        if let Some(surface) = state.notebook.surface_mut(&sid)
+        if !block_docs::has_session(state, &sid)
+            && let Some(surface) = state.notebook.surface_mut(&sid)
             && surface.host == reread.host
             && surface.root == reread.root
             && let Some(shown) = surface.open_mut()
@@ -961,6 +966,10 @@ fn sync_shared(state: &mut State, tx: &mut Tx) -> bool {
     }
     for stopped in stopped_live {
         live_docs::accept_stopped(state, stopped, tx);
+        changed = true;
+    }
+    for said in unkept {
+        state.window.notify(said, tx);
         changed = true;
     }
     changed
@@ -1252,6 +1261,7 @@ fn follow_tile_surface(state: &mut State, id: &SurfaceId, now: f64, tx: &mut Tx)
         return false;
     }
     let cached = cached_ref.clone();
+    let has_session = block_docs::has_session(state, id);
     let Some(surface) = state.notebook.surface_mut(id) else {
         return false;
     };
@@ -1276,6 +1286,7 @@ fn follow_tile_surface(state: &mut State, id: &SurfaceId, now: f64, tx: &mut Tx)
                     path,
                     error: error.to_owned(),
                 };
+                block_docs::detach(state, id);
             }
         }
         return true;
@@ -1287,7 +1298,8 @@ fn follow_tile_surface(state: &mut State, id: &SurfaceId, now: f64, tx: &mut Tx)
                 return false;
             }
             let had_error = open.save.error.take().is_some();
-            if !open.dirty()
+            if !has_session
+                && !open.dirty()
                 && open.save.writing.is_none()
                 && open.save.conflict.is_none()
                 && (!hash.is_empty() && open.hash != hash
@@ -1965,8 +1977,8 @@ pub(crate) fn follow_document_link(
     href: &str,
     tx: &mut Tx,
 ) {
-    if let Some(target) = crate::markdown::ids::subject(href) {
-        crate::markdown::ids::open(state, target, tx);
+    if let Some(mention) = crate::markdown::ids::mention(href) {
+        crate::markdown::ids::open(state, href, mention, tx);
         return;
     }
     follow_link(state, &document.view, href, tx);

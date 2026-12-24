@@ -1,0 +1,9 @@
+{
+  "scenario": "lifecycle/startup-hooks-open-by-event",
+  "scenario_sha256": "19e25ce35042e32068fb1a35be618659c3b5a45b5ded6945e537347cea0de9f7",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
+  "platform": "linux-amd64",
+  "duration_ms": 1718,
+  "identical_runs": 10
+}

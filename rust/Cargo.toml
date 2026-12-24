@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["attn-rt", "attn-script", "attnd"]
+members = ["attn-foundation", "attn-git", "attn-livedoc", "attn-markdown", "attn-rt", "attn-script", "attnd"]
 exclude = ["attnd-linked"]
 
 [workspace.lints.clippy]

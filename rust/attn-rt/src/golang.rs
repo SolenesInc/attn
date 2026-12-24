@@ -1,3 +1,8 @@
+pub mod filepath;
+pub mod pathmatch;
+pub mod text;
+pub mod url;
+
 use std::borrow::Cow;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -127,6 +132,14 @@ pub fn round(d: Duration, unit: Duration) -> Duration {
     Duration::from_nanos(u64::try_from(rounded).unwrap_or(u64::MAX))
 }
 
+/// A null leaves a field of Go's at its zero value. Go writes one for each list that it never made.
+pub fn zero_if_null<'de, D: serde::Deserializer<'de>, T: Default + serde::Deserialize<'de>>(
+    from: D,
+) -> Result<T, D::Error> {
+    use serde::Deserialize;
+    Ok(Option::deserialize(from)?.unwrap_or_default())
+}
+
 /// Go's json.Marshal, which also escapes what HTML reads as markup. For JSON that is stored.
 pub fn json(value: &impl serde::Serialize) -> serde_json::Result<String> {
     Ok(escape_html(&serde_json::to_string(value)?))
@@ -228,6 +241,26 @@ pub fn log_time(t: SystemTime) -> String {
         local.tm_hour,
         local.tm_min,
         local.tm_sec
+    )
+}
+
+/// In the machine's time zone, as Go formats a time.Unix() with time.RFC3339.
+pub fn rfc3339_local(t: SystemTime) -> String {
+    let seconds = unix(t).0 as libc::time_t;
+    let mut local: libc::tm = unsafe { std::mem::zeroed() };
+    unsafe { libc::localtime_r(&raw const seconds, &raw mut local) };
+    let past_utc = local.tm_gmtoff;
+    let written = rfc3339(at_unix(unix(t).0 + past_utc, 0));
+    if past_utc == 0 {
+        return written;
+    }
+    let minutes = past_utc.abs() / 60;
+    format!(
+        "{}{}{:02}:{:02}",
+        written.trim_end_matches('Z'),
+        if past_utc < 0 { '-' } else { '+' },
+        minutes / 60,
+        minutes % 60
     )
 }
 

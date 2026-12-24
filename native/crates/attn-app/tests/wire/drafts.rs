@@ -105,7 +105,7 @@ impl Drafts {
         daemon.on("draft_save", move |r| home.save(r));
     }
 
-    fn save(&self, request: &Request) -> Vec<Value> {
+    pub(super) fn save(&self, request: &Request) -> Vec<Value> {
         let coming: Draft = serde_json::from_value(request["draft"].clone()).unwrap();
         let owner = coming.owner.clone();
         let held = self.get(&owner.kind, &owner.id);
@@ -173,7 +173,7 @@ impl Drafts {
         let offset = put["offset"].as_u64().unwrap() as usize;
         let id = put["attachment_id"].as_str().unwrap().to_owned();
         let name = put["name"].as_str().unwrap().to_owned();
-        let next_offset = {
+        let (next_offset, attachment) = {
             let mut held = self.0.lock().unwrap();
             let bytes = held.bytes.entry(id.clone()).or_default();
             assert!(offset <= bytes.len(), "a chunk past what arrived of {name}");
@@ -195,8 +195,9 @@ impl Drafts {
                 },
                 ready: ready || put["final"] == true,
             };
+            let whole = file.ready.then(|| file.attachment.clone());
             held.files.insert(id.clone(), file);
-            size
+            (size, whole)
         };
         let result = message(AttachmentResultMessage {
             request_id: put["request_id"].as_str().unwrap().into(),
@@ -205,7 +206,7 @@ impl Drafts {
             result: Some(AttachmentResult {
                 upload: Some(AttachmentPutResult {
                     next_offset,
-                    attachment: None,
+                    attachment,
                 }),
                 ..AttachmentResult::default()
             }),

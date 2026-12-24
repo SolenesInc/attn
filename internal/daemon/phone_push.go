@@ -835,6 +835,8 @@ func (d *Daemon) waitingNote(ctx context.Context, pushes *phonePushes, ev bus.Ev
 		}
 	}
 	switch {
+	case session.State == protocol.SessionStateWaitingInput && d.failedRunIsNewest(ctx, sessionID, said):
+		kind = phonePushWaiting
 	case session.State == protocol.SessionStateWaitingInput && (botChat || attention.RunFailed(view.State.V.Reason)):
 		kind = phonePushRunFailed
 	case session.State == protocol.SessionStateWaitingInput && !view.NotificationStop.V:

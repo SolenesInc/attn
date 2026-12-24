@@ -43,11 +43,13 @@ type Claimed struct {
 }
 
 // ClaimError is why SpareProcess.claimed rejected: Reason is the code a host branches on, such as spare_closed or
-// env_key_not_claimable, and Refused says the CLI refused the claim's request.
+// env_key_not_claimable, and Refused says the CLI refused claim_session. Claim is the Claimed of a session that the
+// CLI did bind, when what failed is an option sent beside it.
 type ClaimError struct {
-	Reason  string `json:"reason"`
-	Message string `json:"message,omitzero"`
-	Refused bool   `json:"refused,omitzero"`
+	Reason  string          `json:"reason"`
+	Message string          `json:"message,omitzero"`
+	Refused bool            `json:"refused,omitzero"`
+	Claim   json.RawMessage `json:"claim,omitzero"`
 }
 
 func (e *ClaimError) Error() string {
@@ -61,6 +63,9 @@ func (e *ClaimError) Kind() ErrorKind {
 	fields := Record[any]{{Key: "reason", Value: e.Reason}}
 	if e.Refused {
 		fields = append(fields, Field[any]{Key: "errorClass", Value: "control_request_failed"})
+	}
+	if e.Claim != nil {
+		return ErrorKind{Name: "TelemetrySafeError", Fields: append(fields, Field[any]{Key: "claim", Value: e.Claim})}
 	}
 	return ErrorKind{Name: "Error", Fields: fields}
 }
@@ -174,16 +179,25 @@ func (s *State) claim(ev Claim, to Effects) {
 
 func isClaimRef(ref string) bool { return strings.HasPrefix(ref, claimRefs) }
 
-// claimAnswered takes the CLI's answer to one of a claim's requests. A refused claim_session or overlay drops the
-// prompt it held; a refused model or thinking budget leaves the session running (sdk.d.ts, SpareProcess.claimed).
+// claimAnswered takes the CLI's answer to one of a claim's requests. A refused claim_session rejects claimed at once,
+// whatever else the CLI has not answered, and ends stdin with the prompt it held unwritten. A refused option waits for
+// the other answers. After a refused overlay the SDK closes the query, and after a refused model or thinking budget
+// the session runs on.
 func (s *State) claimAnswered(ref string, res Resolve, to Effects) {
 	sp := &s.d.Lifecycle.Spare
-	sp.Waits = slices.DeleteFunc(sp.Waits, func(r string) bool { return r == ref })
+	if sp.Settled {
+		return
+	}
 	s.touch()
-	switch {
-	case res.Err != nil && sp.Refusal == nil:
-		sp.Refusal = claimRefusal(ref, res.Err)
-	case res.Err == nil && ref == claimSessionRef:
+	if refused, ok := res.Err.(*ControlError); ok && ref == claimSessionRef {
+		reason, _, _ := strings.Cut(refused.Message, ":")
+		sp.Holds, s.d.Held = nil, nil
+		s.rejectClaim(&ClaimError{Reason: reason, Message: refused.Message, Refused: true}, to)
+		s.closeInput(to)
+		return
+	}
+	sp.Waits = slices.DeleteFunc(sp.Waits, func(r string) bool { return r == ref })
+	if ref == claimSessionRef {
 		sp.Result = claimedResult(res.Value)
 		var answer struct {
 			Initialize json.RawMessage `json:"initialize"`
@@ -192,8 +206,8 @@ func (s *State) claimAnswered(ref string, res Resolve, to Effects) {
 			s.d.Control.Answer = answer.Initialize
 		}
 	}
-	if res.Err != nil && (ref == claimSessionRef || ref == claimSettingsRef) && sp.holdsPrompt() {
-		sp.Holds, s.d.Held = nil, nil
+	if res.Err != nil {
+		sp.refuseOption(ref, res.Err)
 	}
 	if res.Err == nil && slices.Contains(sp.Holds, ref) {
 		sp.Holds = slices.DeleteFunc(sp.Holds, func(r string) bool { return r == ref })
@@ -206,24 +220,24 @@ func (s *State) claimAnswered(ref string, res Resolve, to Effects) {
 			s.mayCloseInput(to)
 		}
 	}
-	if len(sp.Waits) == 0 {
-		s.settleClaim(to)
+	if len(sp.Waits) > 0 {
+		return
+	}
+	s.settleClaim(to)
+	if sp.holdsPrompt() {
+		s.closeCalls(to)
+		s.refuse(nil, false, nil, to)
 	}
 }
 
-func claimRefusal(ref string, err error) *ClaimError {
-	switch ref {
-	case claimSessionRef:
-		refusal := &ClaimError{Reason: "claim_failed", Message: err.Error()}
-		if refused, ok := err.(*ControlError); ok {
-			reason, _, _ := strings.Cut(refused.Message, ":")
-			refusal = &ClaimError{Reason: reason, Message: refused.Message, Refused: true}
-		}
-		return refusal
-	case claimSettingsRef:
-		return &ClaimError{Reason: "settings_not_applied", Message: err.Error()}
+// refuseOption keeps the first refusal, but an overlay's over a model's or a thinking budget's.
+func (sp *spareState) refuseOption(ref string, err error) {
+	switch {
+	case ref == claimSettingsRef:
+		sp.Refusal = &ClaimError{Reason: "settings_not_applied", Message: err.Error()}
+	case sp.Refusal == nil:
+		sp.Refusal = &ClaimError{Reason: "option_not_applied", Message: err.Error()}
 	}
-	return &ClaimError{Reason: "option_not_applied", Message: err.Error()}
 }
 
 func claimedResult(answer json.RawMessage) json.RawMessage {
@@ -238,44 +252,55 @@ func claimedResult(answer json.RawMessage) json.RawMessage {
 	return b
 }
 
+// settleClaim settles a claim whose session the CLI bound.
 func (s *State) settleClaim(to Effects) {
 	sp := &s.d.Lifecycle.Spare
-	sp.Settled = true
-	s.touch()
 	if sp.Refusal != nil {
-		to.Resolve(Resolve{Ref: ClaimedRef, Err: sp.Refusal})
+		sp.Refusal.Claim = sp.Result
+		s.rejectClaim(sp.Refusal, to)
 		return
 	}
+	sp.Settled = true
+	s.touch()
 	to.Resolve(Resolve{Ref: ClaimedRef, Value: sp.Result})
+}
+
+func (s *State) rejectClaim(err error, to Effects) {
+	s.d.Lifecycle.Spare.Settled = true
+	s.touch()
+	to.Resolve(Resolve{Ref: ClaimedRef, Err: err})
 }
 
 // spareClosed rejects claimed with spare_closed when close() comes before a claim (lifecycle/spare-close-unclaimed).
 func (s *State) spareClosed(to Effects) {
-	sp := &s.d.Lifecycle.Spare
+	sp := s.d.Lifecycle.Spare
 	if sp.Parked && !sp.Claimed && !sp.Settled {
-		sp.Refusal = &ClaimError{Reason: "spare_closed"}
-		s.settleClaim(to)
+		s.rejectClaim(&ClaimError{Reason: "spare_closed"}, to)
 	}
 }
 
 // spareEnded settles a claim the query's end left open: spare_exited before a claim
 // (lifecycle/spare-killed-before-claim, spare-terminated-before-claim, spare-scalar-line-before-claim), and the error
-// a waiting call would get once one began (lifecycle/spare-claim-open-at-exit, spare-claim-open-at-clean-exit,
-// spare-claim-open-at-abort, spare-claim-open-at-close, spare-scalar-line-during-claim).
+// a waiting call would get while claim_session has no answer (lifecycle/spare-claim-open-at-exit,
+// spare-claim-open-at-clean-exit, spare-claim-open-at-abort, spare-claim-open-at-close,
+// spare-scalar-line-during-claim, spare-claim-settings-refused-at-exit). Once the CLI bound the session, an option
+// without an answer counts as refused (lifecycle/spare-claim-model-open-at-exit).
 func (s *State) spareEnded(err error, to Effects) {
 	sp := &s.d.Lifecycle.Spare
-	if !sp.Parked || sp.Settled {
+	if !sp.Parked {
 		return
 	}
 	s.d.Calls = slices.DeleteFunc(s.d.Calls, func(c pendingCall) bool { return isClaimRef(c.Ref) })
-	if sp.Claimed && sp.Refusal == nil {
-		sp.Settled = true
-		s.touch()
-		to.Resolve(Resolve{Ref: ClaimedRef, Err: err})
-		return
+	switch {
+	case sp.Settled:
+	case !sp.Claimed:
+		s.rejectClaim(&ClaimError{Reason: "spare_exited"}, to)
+	case sp.Result == nil:
+		s.rejectClaim(err, to)
+	default:
+		for _, ref := range sp.Waits {
+			sp.refuseOption(ref, err)
+		}
+		s.settleClaim(to)
 	}
-	if sp.Refusal == nil {
-		sp.Refusal = &ClaimError{Reason: "spare_exited"}
-	}
-	s.settleClaim(to)
 }

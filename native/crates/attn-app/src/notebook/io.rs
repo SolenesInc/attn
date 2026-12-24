@@ -140,6 +140,7 @@ pub(crate) fn leave_then(
         return then(state, tx);
     }
     let writing = open.save.writing.is_some();
+    super::block_docs::abandon_open(state, id);
     state.notebook.after_save.insert(id.clone(), Box::new(then));
     if !writing {
         write(state, Place::Surface(id.clone()), None, tx);
@@ -301,6 +302,9 @@ pub(crate) fn refresh_after_detach(state: &mut State, id: &SurfaceId, tx: &mut T
             let Ok((content, hash)) = parse_remote_read(answer) else {
                 return;
             };
+            if super::block_docs::has_session(state, &id) {
+                return;
+            }
             let Some(open) = state
                 .notebook
                 .surface_mut(&id)
@@ -635,6 +639,8 @@ fn landed(state: &mut State, place: &Place, tx: &mut Tx) {
                 .is_some_and(|o| o.dirty() && o.edited_at.is_none())
             {
                 super::edited(state, id, tx);
+            } else {
+                super::block_docs::attach_once_saved(state, id, tx);
             }
         }
         Place::Shelf(id) => {

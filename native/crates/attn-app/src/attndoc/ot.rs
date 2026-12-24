@@ -2659,7 +2659,8 @@ pub(crate) fn diff_doc_for_rebase(base: &Doc, snapshot: &Doc) -> Vec<BlockOp> {
                 let old_text = blk.plain_text();
                 let new_text = next.plain_text();
                 if old_text != new_text {
-                    for sp in crate::notebook::live::diff(&old_text, &new_text) {
+                    let words = crate::notebook::live::word_changes(&old_text, &new_text);
+                    for sp in attn_livedoc::in_turn(words) {
                         ops.push(BlockOp::Splice {
                             block_id: blk.id.clone(),
                             at: sp.at,
@@ -2694,7 +2695,9 @@ mod tests {
     use std::path::PathBuf;
 
     use super::*;
-    use crate::attndoc::{marshal_canonical, parse_strict};
+    use attn_markdown::attndoc::parse_strict;
+
+    use crate::attndoc::marshal_canonical;
 
     fn read_golden(name: &str) -> String {
         let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))

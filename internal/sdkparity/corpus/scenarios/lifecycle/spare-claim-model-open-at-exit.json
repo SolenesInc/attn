@@ -1,0 +1,63 @@
+{
+  "queries": [
+    {
+      "entry": "prewarm",
+      "prompt": "string",
+      "options": {},
+      "claim": {
+        "model": "opus"
+      },
+      "steps": [
+        {
+          "send": "hello"
+        },
+        {
+          "await": "error"
+        }
+      ]
+    }
+  ],
+  "cli": [
+    {
+      "expect": "control_request/initialize"
+    },
+    {
+      "answer": {
+        "type": "control_response",
+        "response": {
+          "subtype": "success",
+          "request_id": "",
+          "response": {}
+        }
+      }
+    },
+    {
+      "expect": "control_request/claim_session"
+    },
+    {
+      "answer": {
+        "type": "control_response",
+        "response": {
+          "subtype": "success",
+          "request_id": "",
+          "response": {
+            "cwd": "/x",
+            "session_id": "00000000-0000-4000-8000-000000000001",
+            "parked_ms": 5,
+            "sdk_mcp_settled": true,
+            "initialize": {}
+          }
+        }
+      }
+    },
+    {
+      "expect": "control_request/set_model"
+    },
+    {
+      "expect": "user"
+    },
+    {
+      "exit": 3
+    }
+  ]
+}

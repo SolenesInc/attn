@@ -1,0 +1,9 @@
+{
+  "scenario": "lifecycle/spare-claim-model-open-at-exit",
+  "scenario_sha256": "8ba7ab2d9aaa60345e0a7efe821633ccb7e1bb0b834cf40446814328fc482c90",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
+  "platform": "linux-amd64",
+  "duration_ms": 645,
+  "identical_runs": 10
+}

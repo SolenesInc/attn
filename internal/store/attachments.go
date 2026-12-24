@@ -141,6 +141,14 @@ func (s *Store) AttachmentsOwnedBy(profileID string, owner protocol.AttachmentOw
 	return result, rows.Err()
 }
 
+// GiveAttachment makes owner the owner of an attachment that nothing was sent with.
+func (s *Store) GiveAttachment(id string, owner protocol.AttachmentOwner) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, err := s.home.db.Exec(`UPDATE attachments SET owner_kind=?,owner_id=? WHERE attachment_id=? AND state='ready'`, owner.Kind, owner.ID, id)
+	return err
+}
+
 func (s *Store) ForgetAttachment(id string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

@@ -8,7 +8,7 @@ use rune::Tx;
 use crate::State;
 use crate::markdown::ids;
 use crate::requests::Answer;
-use crate::terminal::{Known, Subject};
+use crate::terminal::Subject;
 
 pub(crate) struct Mentions {
     ask: String,
@@ -88,7 +88,7 @@ pub(crate) fn of<'a>(state: &'a State, ask: &str) -> &'a [AskSeedMention] {
 pub(crate) fn links(
     run: &str,
     names: &[AskSeedMention],
-    ids: &Known,
+    ids: &ids::Ids,
 ) -> Vec<(Range<usize>, String)> {
     let seeds = found(run, names).into_iter();
     let seeds = seeds.map(|(at, seed)| (at, Subject::Seed(seed.to_owned())));

@@ -161,7 +161,7 @@ func (d *Daemon) launchSteps(req *spawnRequest) []launchStep {
 			},
 		})
 	}
-	if !req.isShell && (host != "" || !req.hasPluginDriver) {
+	if !req.isShell && !d.makesBot(req) && (host != "" || !req.hasPluginDriver) {
 		label := "Check " + name
 		if host != "" {
 			label += " on " + d.outpostName(host)

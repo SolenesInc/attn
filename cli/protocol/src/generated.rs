@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "bba85a15b588";
+pub const PROTOCOL_VERSION: &str = "fa20cf47ba09";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -3412,6 +3412,8 @@ pub struct Bot {
     pub last_line: Option<String>,
     #[cfg_attr(feature = "missing_as_zero", serde(deserialize_with = "null_as_default"))]
     pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub not_started: Option<String>,
     #[cfg_attr(feature = "missing_as_zero", serde(deserialize_with = "null_as_default"))]
     pub profile_id: String,
     #[cfg_attr(feature = "missing_as_zero", serde(deserialize_with = "null_as_default"))]

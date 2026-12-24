@@ -1241,7 +1241,11 @@ export const ChatScreen = Native.component({
     })
     const shown: Shown = {
       open,
-      agent: { id: session.agent, name: session.agentName ?? session.agent },
+      agent: {
+        id: session.agent,
+        name: session.agentName ?? session.agent,
+        ...(session.bot === null ? {} : { bot: session.title }),
+      },
       palette,
       mention: mentionsShown(owner, open.pairingId),
       state: view?.state,

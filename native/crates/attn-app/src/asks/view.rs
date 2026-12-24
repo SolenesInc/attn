@@ -24,7 +24,7 @@ use crate::desktop::header_pop::{self, Pop, What};
 use crate::keymap::Press;
 use crate::markdown::{self, ids, images, links};
 use crate::sidebar::queue;
-use crate::terminal::{Known, Subject};
+use crate::terminal::Subject;
 use crate::uploads::{File, TILE};
 
 pub(super) const SNOOZE: &str = "asks.snooze";
@@ -586,7 +586,7 @@ fn list_row(item: &Item<'_>, selected: bool, now_ms: i64, t: &Tokens) -> El {
 struct Prose<'a> {
     names: &'a [AskSeedMention],
     mentions_hash: u64,
-    ids: &'a Known,
+    ids: &'a ids::Ids,
     measure: Option<f32>,
     pictures: Rc<HashMap<String, Option<Image>>>,
     pictures_revision: u64,
@@ -634,11 +634,11 @@ impl<'a> Prose<'a> {
 
     fn line(&self, source: &str) -> (String, bool, impl FnOnce(El) -> El + 'static) {
         let line = Line::of(source, |text| mentions::links(text, self.names, self.ids));
-        let t = *self.t;
+        let (t, ids) = (*self.t, self.ids.clone());
         let document = self.document();
         let (words, linked) = (line.text.clone(), line.has_links());
         (words, linked, move |el: El| {
-            let el = line.drawn(el, &t);
+            let el = line.drawn(el, &ids, &t);
             if !linked {
                 return el;
             }
@@ -698,11 +698,14 @@ impl<'a> Prose<'a> {
                 width.map(|w| w as f32),
             );
             let read = markdown::diagrams(read, bars, &style, self.t);
-            let read = markdown::pictured(read, &document, self.pictures.clone(), self.t)
-                .text_links((self.mentions_hash, self.ids.clone()), {
-                    let (names, ids) = (self.names.to_vec(), self.ids.clone());
-                    move |run| ids::in_prose(mentions::links(run, &names, &ids))
-                })
+            let read = markdown::pictured(read, &document, self.pictures.clone(), self.t);
+            let (ids, names) = (self.ids.clone(), self.names.to_vec());
+            let named = {
+                let ids = ids.clone();
+                move |run: &str| mentions::links(run, &names, &ids)
+            };
+            let read = ids::marked(read, self.ids, self.mentions_hash, named, self.t)
+                .link_style(move |href| ids::look(&ids, href, &t))
                 .style(style)
                 .on_link_secondary({
                     let document = document.clone();

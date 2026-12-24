@@ -48,7 +48,7 @@ commands:
     args:
       - {name: name, type: text, required: true, cli: pos, placeholder: "<name>", doc: "the bot's name, unique in its profile"}
     result: Bot
-    receipt: [id, name, folder, session_id]
+    receipt: [id, name, folder, session_id, not_started]
     errors:
       - {code: bad_name, fix: "Give the bot a name of one line that does not look like a bot id."}
       - {code: exists, fix: "Pick another {name}, or change that bot with bot_set."}

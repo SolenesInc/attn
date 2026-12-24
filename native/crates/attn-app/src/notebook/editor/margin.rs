@@ -297,7 +297,7 @@ fn previewed_on(editor: &Editor, line: usize) -> Vec<WordChange> {
     if line < from.line || to.line < line {
         return Vec::new();
     }
-    crate::notebook::live::changes(&editor.doc.slice(from, to), alternative)
+    crate::notebook::live::word_changes(&editor.doc.slice(from, to), alternative)
         .into_iter()
         .map(|c| WordChange {
             from: editor.doc.pos(start + c.at),

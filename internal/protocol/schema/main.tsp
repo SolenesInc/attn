@@ -10523,6 +10523,7 @@ model Bot {
   folder: string;               // The bot folder, on the home's machine
   session_id: SessionID;        // The bot chat
   last_line?: string;           // The first line of the bot's last message
+  not_started?: string;         // Only in bot new's answer: why the new bot's agent did not start
   versions?: BotVersion[];      // Only in bot show's answer: the kept versions of the instructions, then of the description, newest first
 }
 

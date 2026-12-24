@@ -1,0 +1,22 @@
+{
+  "queries": [
+    {
+      "entry": "prewarm",
+      "prompt": "string",
+      "options": {},
+      "claim": {
+        "settings": {
+          "effortLevel": "high"
+        },
+        "env": {
+          "SDK_PARITY_EXTRA": "1"
+        }
+      },
+      "steps": [
+        {
+          "send": "hello"
+        }
+      ]
+    }
+  ]
+}

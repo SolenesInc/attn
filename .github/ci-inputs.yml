@@ -116,6 +116,7 @@ native:
   - 'cmd/**'
   - 'docs/**'
   - 'internal/**'
+  - '!internal/attndoc/testdata/**'
   - '!internal/chromium/engine.lock'
   - '!internal/colors/schemes/**'
   - '!internal/harness/internal/marks/**'

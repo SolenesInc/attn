@@ -216,6 +216,7 @@ fn changes(update: Update) -> UpdateIf {
 
 fn park_tile_window(state: &mut State, tx: &mut Tx) {
     state.reset_ephemeral_window(tx);
+    crate::garden::plan_editor::detach_all(state);
     crate::module::forget_screens(state);
     if let Some(tile) = &mut state.window.tile {
         state.shared.set_pop_out_target(&tile.key, None);

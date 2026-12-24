@@ -1648,7 +1648,7 @@ fn markdown_block(
                 let doc_press = std::rc::Rc::clone(doc);
                 let doc_menu = std::rc::Rc::clone(doc);
                 let edit_key = key.to_owned();
-                md = crate::markdown::linked(
+                md = crate::markdown::linked_unmarked(
                     md,
                     (**doc).clone(),
                     pictures_for_place(pictures, place),
@@ -1835,21 +1835,26 @@ fn details_block(
                 let is_pinned = *is_pinned;
                 let doc_press = std::rc::Rc::clone(doc);
                 let doc_menu = std::rc::Rc::clone(doc);
-                crate::markdown::linked(md, (**doc).clone(), pictures_for_place(pictures, place), t)
-                    .on_link_secondary(move |_: &mut State, href: &str, at, tx: &mut Tx| {
-                        crate::markdown::links::menu(
-                            &doc_menu,
-                            href,
-                            at,
-                            crate::notebook::follow_document_link,
-                            tx,
-                        );
-                    })
-                    .on_link_tx(move |state: &mut State, href: &str, tx: &mut Tx| {
-                        if is_pinned || tx.mods().cmd || tx.mods().ctrl {
-                            crate::notebook::follow_document_link(state, &doc_press, href, tx);
-                        }
-                    })
+                crate::markdown::linked_unmarked(
+                    md,
+                    (**doc).clone(),
+                    pictures_for_place(pictures, place),
+                    t,
+                )
+                .on_link_secondary(move |_: &mut State, href: &str, at, tx: &mut Tx| {
+                    crate::markdown::links::menu(
+                        &doc_menu,
+                        href,
+                        at,
+                        crate::notebook::follow_document_link,
+                        tx,
+                    );
+                })
+                .on_link_tx(move |state: &mut State, href: &str, tx: &mut Tx| {
+                    if is_pinned || tx.mods().cmd || tx.mods().ctrl {
+                        crate::notebook::follow_document_link(state, &doc_press, href, tx);
+                    }
+                })
             } else {
                 md
             };

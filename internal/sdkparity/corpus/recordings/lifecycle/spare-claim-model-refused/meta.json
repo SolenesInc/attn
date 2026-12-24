@@ -1,0 +1,9 @@
+{
+  "scenario": "lifecycle/spare-claim-model-refused",
+  "scenario_sha256": "58db3937c1975af67e34336ba50e4b1670e3c25f92b15d13cd9745dc87fdb79f",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
+  "platform": "linux-amd64",
+  "duration_ms": 432,
+  "identical_runs": 10
+}

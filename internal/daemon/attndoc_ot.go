@@ -224,7 +224,7 @@ func (d *Daemon) reloadBlockDocLocked(ctx context.Context, bd *blockDoc) error {
 				bd.rev = nextRev
 				protoAuthor := protocolLiveDocAuthor(author)
 				for clientID, member := range bd.members {
-					if member.selectedProfile() != bd.profileID {
+					if !bd.isFor(member) {
 						continue
 					}
 					d.sendToClient(member, protocol.DocBlockOpsMessage{
@@ -255,6 +255,10 @@ func (d *Daemon) reloadBlockDocLocked(ctx context.Context, bd *blockDoc) error {
 		})
 	}
 	return nil
+}
+
+func (bd *blockDoc) isFor(client *wsClient) bool {
+	return client.isTrustedAppClient() || client.selectedProfile() == bd.profileID
 }
 
 func (d *Daemon) dropBlockDocClient(client *wsClient) {
@@ -492,7 +496,7 @@ func (d *Daemon) handleDocBlockOp(client *wsClient, msg *protocol.DocBlockOpMess
 	}
 
 	bd.mu.Lock()
-	if bd.members[msg.Client] != client || client.selectedProfile() != bd.profileID {
+	if bd.members[msg.Client] != client || !bd.isFor(client) {
 		bd.mu.Unlock()
 		refuse(errors.New("this client has not opened the document"))
 		return
@@ -597,7 +601,7 @@ func (d *Daemon) handleDocBlockOp(client *wsClient, msg *protocol.DocBlockOpMess
 	bd.repairedIDs = 0
 	recipients := make(map[string]*wsClient, len(bd.members))
 	for cid, c := range bd.members {
-		if c.selectedProfile() == bd.profileID {
+		if bd.isFor(c) {
 			recipients[cid] = c
 		}
 	}
@@ -642,7 +646,7 @@ func (d *Daemon) handleDocBlockComment(client *wsClient, msg *protocol.DocBlockC
 		kind = livedoc.ThreadKindComment
 	}
 	bd.mu.Lock()
-	if bd.members[msg.Client] != client || client.selectedProfile() != bd.profileID {
+	if bd.members[msg.Client] != client || !bd.isFor(client) {
 		bd.mu.Unlock()
 		fail(errors.New("this client has not opened the document"))
 		return
@@ -699,7 +703,7 @@ func (d *Daemon) handleDocBlockReply(client *wsClient, msg *protocol.DocBlockRep
 		return
 	}
 	bd.mu.Lock()
-	if bd.members[msg.Client] != client || client.selectedProfile() != bd.profileID {
+	if bd.members[msg.Client] != client || !bd.isFor(client) {
 		bd.mu.Unlock()
 		fail(errors.New("this client has not opened the document"))
 		return
@@ -1248,7 +1252,7 @@ func (d *Daemon) syncOpenSeedBlockDoc(profileID, seedID, expectedPreHash string,
 	}
 	recipients := make(map[string]*wsClient, len(bd.members))
 	for cid, c := range bd.members {
-		if c.selectedProfile() == bd.profileID {
+		if bd.isFor(c) {
 			recipients[cid] = c
 		}
 	}

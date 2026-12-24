@@ -44,6 +44,10 @@ func newStartupClock(b Beginning) startupClock {
 
 func (c startupClock) waiting() bool { return c.Due != 0 || c.Left != 0 }
 
+// startupHookEvents are the hook events that hold the startup budget and count as startupHooksOpen, each hook_id once
+// (lifecycle/startup-hooks-open-by-event).
+var startupHookEvents = []string{"SessionStart", "Setup"}
+
 func (s *State) observeStartup(m Message, at int64) {
 	c := &s.d.Lifecycle.Startup
 	if !c.waiting() {
@@ -62,7 +66,7 @@ func (s *State) observeStartup(m Message, at int64) {
 		}
 		c.Mark, c.MarkAt = f.StartupMark, at
 	case "system/hook_started":
-		if f.HookEvent != "SessionStart" {
+		if !slices.Contains(startupHookEvents, f.HookEvent) || slices.Contains(c.Hooks, f.HookID) {
 			return
 		}
 		if len(c.Hooks) == 0 && !c.HookTime {

@@ -1,0 +1,18 @@
+[
+  {"name":"a folder under the projects folder nobody worked in","folder":"projects/scratch","worked":[],"trusted":true},
+  {"name":"the projects folder itself","folder":"projects","worked":[],"trusted":true},
+  {"name":"a repository under the projects folder nobody worked in","folder":"projects/garden","worked":[],"trusted":true},
+  {"name":"a folder in the Notebook nobody worked in","folder":"notebook/crew/keel","worked":[],"trusted":true},
+  {"name":"a folder beside the projects folder whose name starts the same","folder":"projects-old/scratch","worked":[],"trusted":false},
+  {"name":"the repository an agent worked in","folder":"shop","worked":["shop"],"trusted":true},
+  {"name":"a worktree of a repository an agent worked in","folder":"shop--nightly","worked":["shop"],"trusted":true},
+  {"name":"the repository of a worktree an agent worked in","folder":"shop","worked":["shop--nightly"],"trusted":true},
+  {"name":"a subfolder of a repository an agent worked in","folder":"shop/pkg2","worked":["shop"],"trusted":true},
+  {"name":"a subfolder beside the one an agent worked in","folder":"shop/pkg2","worked":["shop/pkg1"],"trusted":true},
+  {"name":"another clone of a repository an agent worked in","folder":"shop-review","worked":["shop"],"trusted":true},
+  {"name":"a clone of another repository whose origin ends the same way","folder":"other-shop","worked":["team-shop"],"trusted":false},
+  {"name":"a repository nobody worked in","folder":"shop","worked":["warehouse","notes"],"trusted":false},
+  {"name":"a folder outside any repository an agent worked in","folder":"notes","worked":["notes"],"trusted":true},
+  {"name":"a subfolder of a folder outside any repository an agent worked in","folder":"notes/drafts","worked":["notes"],"trusted":false},
+  {"name":"a folder outside any repository nobody worked in","folder":"notes","worked":["shop"],"trusted":false}
+]

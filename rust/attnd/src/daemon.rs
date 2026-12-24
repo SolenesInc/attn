@@ -26,20 +26,21 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
+use attn_foundation::logging::Logger;
+use attn_foundation::{buildinfo, config};
 use attn_rt::bus::{Bus, Logf, Rules, Subscription};
 use attn_rt::docstore::{self, DocStore};
 use attn_rt::files::{self, Fs};
 use attn_rt::receive::Commands;
 use attn_rt::snapshots::Snapshots;
-use attn_rt::{Clock, Lifetime, clock, golang, pausepoint};
+use attn_rt::{Clock, Lifetime, clock, golang, pausepoint, random};
 use parking_lot::Mutex;
 
 use crate::daemonctl::StartupSignal;
-use crate::logging::LogFile;
 use crate::ptybackend::{TerminalTheme, WorkerBackend, WorkerBackendConfig};
 use crate::sessionmonitor::Registry;
 use crate::store::Store;
-use crate::{buildinfo, config, pausepoints, unconverted};
+use crate::{pausepoints, unconverted};
 
 pub struct Daemon {
     pub data_root: PathBuf,
@@ -54,6 +55,7 @@ pub struct Daemon {
     commands: Commands<Daemon>,
     pub client_token: String,
     pub daemon_instance_id: String,
+    pub ws_port: String,
     pub debug_logging: bool,
     pub hub: websocket::WsHub,
     pub terminals: terminals::TerminalRegistry,
@@ -67,7 +69,7 @@ pub struct Daemon {
     theme: Mutex<TerminalTheme>,
     transports: Lifetime,
     started: AtomicBool,
-    log: Arc<LogFile>,
+    log: Arc<Logger>,
     _pid_file: File,
 }
 
@@ -173,7 +175,7 @@ async fn lock_pid_file(path: &Path, mut file: File) -> Result<File, StartError> 
 }
 
 async fn acquire_pid_lock() -> Result<(File, PathBuf), StartError> {
-    let path = config::socket_path().with_file_name("attn.pid");
+    let path = PathBuf::from(config::pid_path());
     let at = path.clone();
     let file = files::run(move |fs| {
         fs.open(
@@ -210,10 +212,10 @@ struct Opened {
 
 impl Opened {
     fn open(fs: &Fs, data_root: &Path) -> Result<Opened, StartError> {
-        let client_token = config::ensure_client_token(fs, data_root)
+        let client_token = config::ensure_client_token(fs, &data_root.to_string_lossy())
             .map_err(|err| format!("ensure client token: {err}"))?;
-        let daemon_instance_id = config::ensure_daemon_id(fs, data_root)
-            .map_err(|err| format!("ensure daemon id: {err}"))?;
+        let daemon_instance_id =
+            ensure_daemon_id(fs, data_root).map_err(|err| format!("ensure daemon id: {err}"))?;
         let store =
             Store::open(fs, data_root).map_err(|err| format!("open the database: {err}"))?;
         Ok(Opened {
@@ -224,17 +226,29 @@ impl Opened {
     }
 }
 
-fn open_log(fs: &Fs, data_root: &Path) -> Result<Arc<LogFile>, String> {
+fn ensure_daemon_id(fs: &Fs, data_root: &Path) -> Result<String, String> {
+    let path = data_root.join("daemon-id");
+    let kept = fs.read_to_string(&path).unwrap_or_default();
+    if !kept.trim().is_empty() {
+        return Ok(kept.trim().to_string());
+    }
+    let id = format!("d-{}", random::hex(16));
+    fs.write(&path, &id, 0o600)
+        .map_err(|err| format!("write {}: {err}", path.display()))?;
+    Ok(id)
+}
+
+fn open_log(fs: &Fs, data_root: &Path) -> Result<Arc<Logger>, String> {
     fs.create_dir_all(data_root, 0o700)
         .map_err(|err| format!("create data directory {}: {err}", data_root.display()))?;
-    LogFile::open(fs, &data_root.join("daemon.log"))
+    Logger::open(fs, &config::log_path())
         .map(Arc::new)
         .map_err(|err| format!("open the log: {err}"))
 }
 
 impl Daemon {
     pub async fn start(signal: &mut StartupSignal) -> Result<Arc<Daemon>, StartError> {
-        let root = config::data_dir();
+        let root = PathBuf::from(config::data_dir());
         let log = files::run(move |fs| open_log(fs, &root)).await?;
         let started = Daemon::start_logging_to(log.clone()).await;
         match &started {
@@ -247,17 +261,17 @@ impl Daemon {
                 }
             }
             Err(err) => {
-                log.logf(&format!("daemon start failed: {err}"));
+                log.error(&format!("daemon start failed: {err}"));
                 log.flush().await;
             }
         }
         started
     }
 
-    async fn start_logging_to(log: Arc<LogFile>) -> Result<Arc<Daemon>, StartError> {
-        let data_root = config::data_dir();
+    async fn start_logging_to(log: Arc<Logger>) -> Result<Arc<Daemon>, StartError> {
+        let data_root = PathBuf::from(config::data_dir());
         let (pid_file, pid_path) = acquire_pid_lock().await?;
-        log.logf(&format!(
+        log.info(&format!(
             "Acquired PID lock (PID {}, file {})",
             std::process::id(),
             pid_path.display()
@@ -270,7 +284,7 @@ impl Daemon {
         } = files::run(move |fs| Opened::open(fs, &root)).await?;
         let store = Arc::new(store);
         let logs = log.clone();
-        let logf: Logf = Arc::new(move |message| logs.logf(&message));
+        let logf: Logf = Arc::new(move |message| logs.info(&message));
         let bus = bus::open(store.home(), logf.clone()).await;
         let documents = DocStore::new(docstore::Options {
             db: store.home(),
@@ -305,8 +319,8 @@ impl Daemon {
             commands: commands::commands(),
             client_token,
             daemon_instance_id,
-            debug_logging: std::env::var("DEBUG")
-                .is_ok_and(|level| level == "debug" || level == "trace"),
+            ws_port: files::run(config::ws_port).await,
+            debug_logging: log.debug_enabled(),
             hub: websocket::WsHub::default(),
             terminals: Default::default(),
             pty_sizes: Default::default(),
@@ -327,7 +341,7 @@ impl Daemon {
         let previous = d.previous_run().await?;
         d.backend
             .set_hooks(Arc::new(pty_exit::TerminalHooks(Arc::downgrade(&d))));
-        let http = websocket::bind().await?;
+        let http = websocket::bind(&d.ws_port).await?;
         socket::listen(&d).await?;
         websocket::serve(&d, http);
         diagnostics::listen(&d).await;
@@ -366,14 +380,14 @@ impl Daemon {
     }
 
     pub fn logf(&self, message: &str) {
-        self.log.logf(message);
+        self.log.info(message);
     }
 
     pub fn home_build(&self) -> String {
         format!(
             "{} (source {}, protocol {})",
-            buildinfo::version(),
-            buildinfo::source_fingerprint(),
+            buildinfo::get().version,
+            buildinfo::get().source_fingerprint,
             attn_protocol::PROTOCOL_VERSION
         )
     }

@@ -103,6 +103,8 @@ version = "0.0.0"
 dependencies = [
  "attn-automation",
  "attn-client",
+ "attn-livedoc",
+ "attn-markdown",
  "attn-protocol",
  "attn-term",
  "attn-testkit",
@@ -177,6 +179,23 @@ dependencies = [
  "serde_json",
  "tokio",
  "tokio-tungstenite",
+]
+
+[[package]]
+name = "attn-livedoc"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "unicode-properties",
+]
+
+[[package]]
+name = "attn-markdown"
+version = "0.0.0"
+dependencies = [
+ "regex",
+ "serde_json",
+ "sha2",
 ]
 
 [[package]]
@@ -3210,6 +3229,12 @@ name = "unicode-ident"
 version = "1.0.27"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
+
+[[package]]
+name = "unicode-properties"
+version = "0.1.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7df058c713841ad818f1dc5d3fd88063241cc61f49f5fbea4b951e8cf5a8d71d"
 
 [[package]]
 name = "unicode-width"

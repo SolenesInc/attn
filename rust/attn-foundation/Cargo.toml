@@ -1,0 +1,28 @@
+[package]
+name = "attn-foundation"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+attn-protocol = { path = "../../cli/protocol", features = ["missing_as_zero"] }
+attn-rt = { path = "../attn-rt" }
+base64 = "0.23.1"
+libc = "=0.2.191"
+regex = "1.13.2"
+rusqlite = { version = "=0.42.0", features = ["bundled"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = { version = "=1.0.154", features = ["float_roundtrip", "raw_value"] }
+sha2 = "0.11.1"
+tokio = { version = "=1.55.0", features = ["sync", "rt", "time", "net"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+futures-util = "0.3.34"
+zbus = { version = "=5.19.0", default-features = false, features = ["tokio"] }
+
+[dev-dependencies]
+tempfile = "3"
+tokio = { version = "=1.55.0", features = ["rt"] }

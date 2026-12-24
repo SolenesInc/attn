@@ -1,0 +1,80 @@
+{
+  "queries": [
+    {
+      "entry": "prewarm",
+      "prompt": "string",
+      "options": {},
+      "claim": {
+        "settings": {
+          "effortLevel": "high"
+        },
+        "model": "opus"
+      },
+      "steps": [
+        {
+          "send": "hello"
+        }
+      ]
+    }
+  ],
+  "cli": [
+    {
+      "expect": "control_request/initialize"
+    },
+    {
+      "answer": {
+        "type": "control_response",
+        "response": {
+          "subtype": "success",
+          "request_id": "",
+          "response": {}
+        }
+      }
+    },
+    {
+      "expect": "control_request/apply_flag_settings"
+    },
+    {
+      "answer": {
+        "type": "control_response",
+        "response": {
+          "subtype": "error",
+          "request_id": "",
+          "error": "bad settings"
+        }
+      }
+    },
+    {
+      "expect": "control_request/claim_session"
+    },
+    {
+      "answer": {
+        "type": "control_response",
+        "response": {
+          "subtype": "error",
+          "request_id": "",
+          "error": "cwd_not_found: gone"
+        }
+      }
+    },
+    {
+      "expect": "control_request/set_model"
+    },
+    {
+      "answer": {
+        "type": "control_response",
+        "response": {
+          "subtype": "error",
+          "request_id": "",
+          "error": "bad model"
+        }
+      }
+    },
+    {
+      "expect": "stdin_end"
+    },
+    {
+      "exit": 0
+    }
+  ]
+}

@@ -1,6 +1,7 @@
 package daemon_test
 
 import (
+	"bytes"
 	"reflect"
 	"testing"
 
@@ -48,5 +49,49 @@ func TestAQuickCaptureNotSentOutlivesARestartWithItsFilesInItsOwnProfile(t *test
 	}
 	if elsewhere := w.AppOn(side.ID).Initial.Drafts; len(elsewhere) != 0 {
 		t.Fatalf("the other profile's app reads the drafts %+v, want none", elsewhere)
+	}
+}
+
+func TestFilesOfAQuickCaptureGoWithTheOneThatTakesItsPlace(t *testing.T) {
+	w := newWorld(t)
+	app := w.TrustedApp()
+	data := quickCapturePNG(t)
+	begun, taken := uuid.NewString(), uuid.NewString()
+	whole, half, sent := uuid.NewString(), uuid.NewString(), uuid.NewString()
+	uploadQuickCapture(t, app, begun, whole, data, true)
+	uploadQuickCapture(t, app, begun, half, data[:8], false)
+	uploadQuickCapture(t, app, begun, sent, data, true)
+	if _, err := app.QuickCapture(protocol.QuickCaptureSendMessage{Cmd: protocol.CmdQuickCaptureSend, CaptureID: begun, Mailbox: toTheChief(), AttachmentIds: []string{sent}}); err != nil {
+		t.Fatal(err)
+	}
+
+	owner := protocol.DraftOwner{Kind: protocol.DraftKindQuickCapture, ID: app.SelectedProfile()}
+	keepDraft(app, protocol.Draft{Owner: owner, Generation: 1, QuickCapture: &protocol.QuickCaptureDraft{CaptureID: taken, Attachments: []string{whole, half, sent}}})
+	ready := map[string]bool{}
+	for _, file := range w.App().Initial.Drafts[0].Files {
+		ready[file.Attachment.ID] = file.Ready
+	}
+	if want := (map[string]bool{whole: true, half: false}); !reflect.DeepEqual(ready, want) {
+		t.Fatalf("the files of the capture that took over = %v, want %v", ready, want)
+	}
+
+	uploadQuickCapture(t, app, taken, half, data, true)
+	msg := protocol.QuickCaptureSendMessage{Cmd: protocol.CmdQuickCaptureSend, CaptureID: taken, Mailbox: toTheChief(), AttachmentIds: []string{whole, half}}
+	if _, err := app.QuickCapture(msg); err != nil {
+		t.Fatal(err)
+	}
+	w.restart()
+	app = w.TrustedApp()
+	if again, err := app.QuickCapture(msg); err != nil || len(again.Record.Attachments) != 2 {
+		t.Fatalf("the capture sent again = %+v, %v, want its two files", again, err)
+	}
+	for _, id := range msg.AttachmentIds {
+		if got := w.ReadFile(app, testworld.AttachmentOf(id)); !bytes.Equal(got, data) {
+			t.Fatalf("file %s opens as %d bytes, want %d", id, len(got), len(data))
+		}
+	}
+	msg.CaptureID, msg.AttachmentIds = uuid.NewString(), []string{sent}
+	if _, err := app.QuickCapture(msg); err == nil {
+		t.Fatal("a file already sent went with another capture")
 	}
 }

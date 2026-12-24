@@ -61,8 +61,9 @@ func (h *Harness) Plan(req harness.LaunchRequest) (harness.Planned, error) {
 }
 
 func (h *Harness) Launch(ctx context.Context, req harness.LaunchRequest) (harness.Command, error) {
-	if err := h.Off(); err != nil {
-		return harness.Command{}, err
+	off := h.Off()
+	if off != nil && !req.KeepsFailedStart {
+		return harness.Command{}, off
 	}
 	c, err := h.chat(req.Session)
 	if err != nil {
@@ -76,7 +77,14 @@ func (h *Harness) Launch(ctx context.Context, req harness.LaunchRequest) (harnes
 	if strings.TrimSpace(req.InitialPrompt) != "" {
 		first = append(first, chatlog.Take{Input: chatlog.Input{ID: string(req.Session) + ":" + req.Lifecycle, Author: h.person(), Text: req.InitialPrompt, Turn: harness.Queue}})
 	}
-	return harness.Command{}, c.startBatch(ctx, &req, chatlog.Batch{Inputs: first})
+	err = off
+	if err == nil {
+		err = c.startBatch(ctx, &req, chatlog.Batch{Inputs: first})
+	}
+	if err != nil && req.KeepsFailedStart && ctx.Err() == nil {
+		err = c.showNotStarted(ctx, firstStart, err)
+	}
+	return harness.Command{}, err
 }
 
 func (h *Harness) chat(s harness.SessionID) (*Chat, error) {

@@ -1,6 +1,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use attn_foundation::config;
 use attn_rt::files;
 use bytes::Bytes;
 use http_body_util::Full;
@@ -13,13 +14,12 @@ use tokio::net::{TcpListener, TcpStream};
 
 use super::Daemon;
 use super::websocket::{ACCEPT_RETRY, answer, listener};
-use crate::config;
 
 const INDEX: &str = "attn diagnostics\n\n/debug/vars    process + session snapshot (JSON)\n";
 
 /// Serves what the process holds, when `ATTN_PPROF` asks for it. A daemon that cannot serve it runs without.
 pub async fn listen(d: &Arc<Daemon>) {
-    let Some(address) = config::diagnostics_address() else {
+    let Some(address) = config::pprof_addr() else {
         return;
     };
     match listener(&address, "ATTN_HARNESS_DIAG_LISTENER_FD").await {
@@ -117,7 +117,7 @@ impl Daemon {
         let runtime = tokio::runtime::Handle::current().metrics();
         json!({
             "pid": std::process::id(),
-            "ws_addr": format!("{}:{}", config::ws_bind_address(), config::ws_port()),
+            "ws_addr": format!("{}:{}", config::ws_bind_address(), self.ws_port),
             "tasks": runtime.num_alive_tasks(),
             "workers": runtime.num_workers(),
             "resident_bytes": resident_bytes,

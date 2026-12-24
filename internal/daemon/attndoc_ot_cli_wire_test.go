@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/victorarias/attn/internal/attndoc"
 	"github.com/victorarias/attn/internal/command"
 	"github.com/victorarias/attn/internal/fakeagent"
@@ -951,4 +952,56 @@ func TestAttnDocExternalRewriteRefusesStaleEditorOpsAndTellsAttachedClients(t *t
 			t.Fatalf("splice after resync did not land in the new text:\n%s", onDisk)
 		}
 	})
+}
+
+func TestABlockChangeSentAfterAProfileSwitchIsWrittenOnlyForTheApp(t *testing.T) {
+	const typed = "{\"v\":1,\"blocks\":[\n  {\"id\":\"b_01\",\"t\":\"p\",\"c\":[%q]}\n]}\n"
+	w := newWorld(t, fakeagent.Claude)
+	side := createProfile(w.TrustedApp(), "Side")
+	root := fsNotebookRoot(t, w)
+	for _, tc := range []struct {
+		name string
+		peer *testworld.Peer
+		want string
+	}{
+		{"the app", w.TrustedApp(), "start more"},
+		{"a client that is not the app", w.App(), "start"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join("knowledge", uuid.NewString()+".attndoc")
+			fsWriteFile(t, filepath.Join(root, path), fmt.Appendf(nil, typed, "start"))
+			snap := testworld.Request(tc.peer, protocol.DocBlockOpenMessage{
+				Cmd: protocol.CmdDocBlockOpen, RequestID: protocol.Ptr(path), Path: path,
+			}, protocol.EventDocBlockSnapshot, func(m protocol.DocBlockSnapshotMessage) bool {
+				return protocol.Deref(m.RequestID) == path
+			})
+			if !snap.Success {
+				t.Fatalf("open: %s", protocol.Deref(snap.Error))
+			}
+
+			selectProfile(tc.peer, side.ID)
+			op := protocol.DocBlockOpMessage{
+				Cmd: protocol.CmdDocBlockOp, Doc: protocol.Deref(snap.Doc), Client: protocol.Deref(snap.Client),
+				OpID: "late", BaseRev: protocol.Deref(snap.Rev), OpsJson: `[{"op":"splice","block_id":"b_01","at":5,"ins":" more"}]`,
+			}
+			tc.peer.Send(op)
+			if tc.want == "start" {
+				testworld.Await(tc.peer, protocol.EventDocBlockRefused, func(m protocol.DocBlockRefusedMessage) bool {
+					return protocol.Deref(m.OpID) == op.OpID
+				})
+			} else {
+				testworld.Await(tc.peer, protocol.EventDocBlockOps, func(m protocol.DocBlockOpsMessage) bool {
+					return m.OpID == op.OpID && m.Client == op.Client
+				})
+			}
+
+			got, err := os.ReadFile(filepath.Join(root, path))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if want := fmt.Sprintf(typed, tc.want); string(got) != want {
+				t.Errorf("the file holds %s, want %s", got, want)
+			}
+		})
+	}
 }

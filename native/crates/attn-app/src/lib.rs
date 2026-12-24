@@ -180,6 +180,7 @@ pub struct State {
     pub(crate) scripts: scripts::Scripts,
     pub opener: opener::Opener,
     pub notebook: notebook::Notebook,
+    leaving_docs: attndoc::leaving::LeavingDocs,
     pub(crate) browser: browser::Browsers,
     capture: Option<Arc<dyn quick_capture::Window>>,
     capture_shortcut: quick_capture::shortcut::Global,
@@ -417,6 +418,7 @@ pub fn bind(
             }
             if was && !is {
                 harness::logo::disconnected(state);
+                attndoc::leaving::disconnected(state);
                 notebook::disconnected(state);
                 garden::disconnected(state);
                 settings::disconnected(state);
@@ -549,6 +551,7 @@ pub(crate) fn take_shared_snapshot(state: &mut State, tx: &mut Tx) -> bool {
     }
     if was && !is {
         harness::logo::disconnected(state);
+        attndoc::leaving::disconnected(state);
         notebook::disconnected(state);
         garden::disconnected(state);
     }

@@ -1,0 +1,418 @@
+{
+  "queries": [
+    {
+      "entry": "startup",
+      "startupTimeout": 1000,
+      "prompt": "stream",
+      "steps": [
+        {
+          "send": "say hello"
+        },
+        {
+          "end": "input"
+        }
+      ]
+    }
+  ],
+  "cli": [
+    {
+      "expect": "control_request/initialize"
+    },
+    {
+      "emit": {
+        "type": "system",
+        "subtype": "hook_started",
+        "hook_id": "00000000-0000-4000-8000-000000000100",
+        "hook_name": "ConfigChange:x",
+        "hook_event": "ConfigChange",
+        "uuid": "00000000-0000-4000-8000-000000000004",
+        "session_id": "00000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "emit": {
+        "type": "system",
+        "subtype": "hook_started",
+        "hook_id": "00000000-0000-4000-8000-000000000101",
+        "hook_name": "CwdChanged:x",
+        "hook_event": "CwdChanged",
+        "uuid": "00000000-0000-4000-8000-000000000004",
+        "session_id": "00000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "emit": {
+        "type": "system",
+        "subtype": "hook_started",
+        "hook_id": "00000000-0000-4000-8000-000000000102",
+        "hook_name": "DirectoryAdded:x",
+        "hook_event": "DirectoryAdded",
+        "uuid": "00000000-0000-4000-8000-000000000004",
+        "session_id": "00000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "emit": {
+        "type": "system",
+        "subtype": "hook_started",
+        "hook_id": "00000000-0000-4000-8000-000000000103",
+        "hook_name": "Elicitation:x",
+        "hook_event": "Elicitation",
+        "uuid": "00000000-0000-4000-8000-000000000004",
+        "session_id": "00000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "emit": {
+        "type": "system",
+        "subtype": "hook_started",
+        "hook_id": "00000000-0000-4000-8000-000000000104",
+        "hook_name": "ElicitationResult:x",
+        "hook_event": "ElicitationResult",
+        "uuid": "00000000-0000-4000-8000-000000000004",
+        "session_id": "00000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "emit": {
+        "type": "system",
+        "subtype": "hook_started",
+        "hook_id": "00000000-0000-4000-8000-000000000105",
+        "hook_name": "FileChanged:x",
+        "hook_event": "FileChanged",
+        "uuid": "00000000-0000-4000-8000-000000000004",
+        "session_id": "00000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "emit": {
+        "type": "system",
+        "subtype": "hook_started",
+        "hook_id": "00000000-0000-4000-8000-000000000106",
+        "hook_name": "InstructionsLoaded:x",
+        "hook_event": "InstructionsLoaded",
+        "uuid": "00000000-0000-4000-8000-000000000004",
+        "session_id": "00000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "emit": {
+        "type": "system",
+        "subtype": "hook_started",
+        "hook_id": "00000000-0000-4000-8000-000000000107",
+        "hook_name": "Interrupt:x",
+        "hook_event": "Interrupt",
+        "uuid": "00000000-0000-4000-8000-000000000004",
+        "session_id": "00000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "emit": {
+        "type": "system",
+        "subtype": "hook_started",
+        "hook_id": "00000000-0000-4000-8000-000000000108",
+        "hook_name": "MessageDisplay:x",
+        "hook_event": "MessageDisplay",
+        "uuid": "00000000-0000-4000-8000-000000000004",
+        "session_id": "00000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "emit": {
+        "type": "system",
+        "subtype": "hook_started",
+        "hook_id": "00000000-0000-4000-8000-000000000109",
+        "hook_name": "Notification:x",
+        "hook_event": "Notification",
+        "uuid": "00000000-0000-4000-8000-000000000004",
+        "session_id": "00000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "emit": {
+        "type": "system",
+        "subtype": "hook_started",
+        "hook_id": "00000000-0000-4000-8000-000000000110",
+        "hook_name": "PermissionDenied:x",
+        "hook_event": "PermissionDenied",
+        "uuid": "00000000-0000-4000-8000-000000000004",
+        "session_id": "00000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "emit": {
+        "type": "system",
+        "subtype": "hook_started",
+        "hook_id": "00000000-0000-4000-8000-000000000111",
+        "hook_name": "PermissionRequest:x",
+        "hook_event": "PermissionRequest",
+        "uuid": "00000000-0000-4000-8000-000000000004",
+        "session_id": "00000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "emit": {
+        "type": "system",
+        "subtype": "hook_started",
+        "hook_id": "00000000-0000-4000-8000-000000000112",
+        "hook_name": "PostCompact:x",
+        "hook_event": "PostCompact",
+        "uuid": "00000000-0000-4000-8000-000000000004",
+        "session_id": "00000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "emit": {
+        "type": "system",
+        "subtype": "hook_started",
+        "hook_id": "00000000-0000-4000-8000-000000000113",
+        "hook_name": "PostModelSwitch:x",
+        "hook_event": "PostModelSwitch",
+        "uuid": "00000000-0000-4000-8000-000000000004",
+        "session_id": "00000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "emit": {
+        "type": "system",
+        "subtype": "hook_started",
+        "hook_id": "00000000-0000-4000-8000-000000000114",
+        "hook_name": "PostToolBatch:x",
+        "hook_event": "PostToolBatch",
+        "uuid": "00000000-0000-4000-8000-000000000004",
+        "session_id": "00000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "emit": {
+        "type": "system",
+        "subtype": "hook_started",
+        "hook_id": "00000000-0000-4000-8000-000000000115",
+        "hook_name": "PostToolUse:x",
+        "hook_event": "PostToolUse",
+        "uuid": "00000000-0000-4000-8000-000000000004",
+        "session_id": "00000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "emit": {
+        "type": "system",
+        "subtype": "hook_started",
+        "hook_id": "00000000-0000-4000-8000-000000000116",
+        "hook_name": "PostToolUseFailure:x",
+        "hook_event": "PostToolUseFailure",
+        "uuid": "00000000-0000-4000-8000-000000000004",
+        "session_id": "00000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "emit": {
+        "type": "system",
+        "subtype": "hook_started",
+        "hook_id": "00000000-0000-4000-8000-000000000117",
+        "hook_name": "PreCompact:x",
+        "hook_event": "PreCompact",
+        "uuid": "00000000-0000-4000-8000-000000000004",
+        "session_id": "00000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "emit": {
+        "type": "system",
+        "subtype": "hook_started",
+        "hook_id": "00000000-0000-4000-8000-000000000118",
+        "hook_name": "PreModelSwitch:x",
+        "hook_event": "PreModelSwitch",
+        "uuid": "00000000-0000-4000-8000-000000000004",
+        "session_id": "00000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "emit": {
+        "type": "system",
+        "subtype": "hook_started",
+        "hook_id": "00000000-0000-4000-8000-000000000119",
+        "hook_name": "PreSkillShellCommand:x",
+        "hook_event": "PreSkillShellCommand",
+        "uuid": "00000000-0000-4000-8000-000000000004",
+        "session_id": "00000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "emit": {
+        "type": "system",
+        "subtype": "hook_started",
+        "hook_id": "00000000-0000-4000-8000-000000000120",
+        "hook_name": "PreToolUse:x",
+        "hook_event": "PreToolUse",
+        "uuid": "00000000-0000-4000-8000-000000000004",
+        "session_id": "00000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "emit": {
+        "type": "system",
+        "subtype": "hook_started",
+        "hook_id": "00000000-0000-4000-8000-000000000121",
+        "hook_name": "SessionEnd:x",
+        "hook_event": "SessionEnd",
+        "uuid": "00000000-0000-4000-8000-000000000004",
+        "session_id": "00000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "emit": {
+        "type": "system",
+        "subtype": "hook_started",
+        "hook_id": "00000000-0000-4000-8000-000000000122",
+        "hook_name": "SessionStart:x",
+        "hook_event": "SessionStart",
+        "uuid": "00000000-0000-4000-8000-000000000004",
+        "session_id": "00000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "emit": {
+        "type": "system",
+        "subtype": "hook_started",
+        "hook_id": "00000000-0000-4000-8000-000000000123",
+        "hook_name": "Setup:x",
+        "hook_event": "Setup",
+        "uuid": "00000000-0000-4000-8000-000000000004",
+        "session_id": "00000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "emit": {
+        "type": "system",
+        "subtype": "hook_started",
+        "hook_id": "00000000-0000-4000-8000-000000000124",
+        "hook_name": "Stop:x",
+        "hook_event": "Stop",
+        "uuid": "00000000-0000-4000-8000-000000000004",
+        "session_id": "00000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "emit": {
+        "type": "system",
+        "subtype": "hook_started",
+        "hook_id": "00000000-0000-4000-8000-000000000125",
+        "hook_name": "StopFailure:x",
+        "hook_event": "StopFailure",
+        "uuid": "00000000-0000-4000-8000-000000000004",
+        "session_id": "00000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "emit": {
+        "type": "system",
+        "subtype": "hook_started",
+        "hook_id": "00000000-0000-4000-8000-000000000126",
+        "hook_name": "SubagentStart:x",
+        "hook_event": "SubagentStart",
+        "uuid": "00000000-0000-4000-8000-000000000004",
+        "session_id": "00000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "emit": {
+        "type": "system",
+        "subtype": "hook_started",
+        "hook_id": "00000000-0000-4000-8000-000000000127",
+        "hook_name": "SubagentStop:x",
+        "hook_event": "SubagentStop",
+        "uuid": "00000000-0000-4000-8000-000000000004",
+        "session_id": "00000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "emit": {
+        "type": "system",
+        "subtype": "hook_started",
+        "hook_id": "00000000-0000-4000-8000-000000000128",
+        "hook_name": "TaskCompleted:x",
+        "hook_event": "TaskCompleted",
+        "uuid": "00000000-0000-4000-8000-000000000004",
+        "session_id": "00000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "emit": {
+        "type": "system",
+        "subtype": "hook_started",
+        "hook_id": "00000000-0000-4000-8000-000000000129",
+        "hook_name": "TaskCreated:x",
+        "hook_event": "TaskCreated",
+        "uuid": "00000000-0000-4000-8000-000000000004",
+        "session_id": "00000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "emit": {
+        "type": "system",
+        "subtype": "hook_started",
+        "hook_id": "00000000-0000-4000-8000-000000000130",
+        "hook_name": "TeammateIdle:x",
+        "hook_event": "TeammateIdle",
+        "uuid": "00000000-0000-4000-8000-000000000004",
+        "session_id": "00000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "emit": {
+        "type": "system",
+        "subtype": "hook_started",
+        "hook_id": "00000000-0000-4000-8000-000000000131",
+        "hook_name": "UserPromptExpansion:x",
+        "hook_event": "UserPromptExpansion",
+        "uuid": "00000000-0000-4000-8000-000000000004",
+        "session_id": "00000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "emit": {
+        "type": "system",
+        "subtype": "hook_started",
+        "hook_id": "00000000-0000-4000-8000-000000000132",
+        "hook_name": "UserPromptSubmit:x",
+        "hook_event": "UserPromptSubmit",
+        "uuid": "00000000-0000-4000-8000-000000000004",
+        "session_id": "00000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "emit": {
+        "type": "system",
+        "subtype": "hook_started",
+        "hook_id": "00000000-0000-4000-8000-000000000133",
+        "hook_name": "WorktreeCreate:x",
+        "hook_event": "WorktreeCreate",
+        "uuid": "00000000-0000-4000-8000-000000000004",
+        "session_id": "00000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "emit": {
+        "type": "system",
+        "subtype": "hook_started",
+        "hook_id": "00000000-0000-4000-8000-000000000134",
+        "hook_name": "WorktreeRemove:x",
+        "hook_event": "WorktreeRemove",
+        "uuid": "00000000-0000-4000-8000-000000000004",
+        "session_id": "00000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "emit": {
+        "type": "system",
+        "subtype": "hook_started",
+        "hook_id": "00000000-0000-4000-8000-000000000123",
+        "hook_name": "Setup:x",
+        "hook_event": "Setup",
+        "uuid": "00000000-0000-4000-8000-000000000004",
+        "session_id": "00000000-0000-4000-8000-000000000001"
+      }
+    }
+  ]
+}

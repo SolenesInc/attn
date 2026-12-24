@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"testing"
+	"unicode"
 
 	"github.com/victorarias/attn/internal/livedoc"
 )
@@ -16,8 +17,10 @@ var update = flag.Bool("update", false, "rewrite testdata/transform-vectors.json
 const vectorsPath = "testdata/transform-vectors.json"
 
 type vectors struct {
-	Transforms []transformCase `json:"transforms"`
-	Documents  []scenario      `json:"documents"`
+	Transforms  []transformCase `json:"transforms"`
+	Documents   []scenario      `json:"documents"`
+	Diffs       []diffCase      `json:"diffs"`
+	WordClasses []classRange    `json:"word_classes"`
 }
 
 func TestTransformVectors(t *testing.T) {
@@ -32,6 +35,18 @@ func TestTransformVectors(t *testing.T) {
 		for _, c := range attributionCases {
 			v.Documents = append(v.Documents, c.played())
 		}
+		for _, c := range transformCases {
+			a, b := c[0], c[1]
+			v.Transforms = append(v.Transforms, transformCase{A: a, B: b, AAfterB: livedoc.Transform(a, b), BAfterA: livedoc.Transform(b, a)})
+		}
+		for _, c := range diffCases {
+			v.Diffs = append(v.Diffs, diffed(c[0], c[1]))
+		}
+		for i := range 400 {
+			v.Diffs = append(v.Diffs, diffs.Example(i))
+		}
+		v.Diffs = append(v.Diffs, budgetCases(t)...)
+		v.WordClasses = wordClasses()
 		if err := os.WriteFile(vectorsPath, oneVectorPerLine(t, v), 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -51,6 +66,14 @@ func TestTransformVectors(t *testing.T) {
 		if got, want := marshal(livedoc.Transform(tc.B, tc.A)), marshal(tc.BAfterA); got != want {
 			t.Errorf("transform %d: b after a is %s, the corpus says %s", i, got, want)
 		}
+	}
+	for i, tc := range v.Diffs {
+		if got, want := marshal(livedoc.Diff(tc.A, tc.B)), marshal(tc.Splices); got != want {
+			t.Errorf("diff %d: %q to %q is %s, the corpus says %s", i, tc.A, tc.B, got, want)
+		}
+	}
+	if marshal(wordClasses()) != marshal(v.WordClasses) {
+		t.Errorf("the word classes of Unicode %s differ from the corpus", unicode.Version)
 	}
 	for i, sc := range v.Documents {
 		doc := livedoc.NewDocument(sc.Start)
@@ -92,16 +115,24 @@ func oneVectorPerLine(t *testing.T, v vectors) []byte {
 		}
 		b.WriteString("\n")
 	}
-	var transformLines, documentLines []string
+	var transformLines, documentLines, diffLines, classLines []string
 	for _, tc := range v.Transforms {
 		transformLines = append(transformLines, marshal(tc))
 	}
 	for _, sc := range v.Documents {
 		documentLines = append(documentLines, marshal(sc))
 	}
+	for _, c := range v.Diffs {
+		diffLines = append(diffLines, marshal(c))
+	}
+	for _, c := range v.WordClasses {
+		classLines = append(classLines, marshal(c))
+	}
 	b.WriteString("{\n")
 	section("transforms", transformLines, false)
-	section("documents", documentLines, true)
+	section("documents", documentLines, false)
+	section("diffs", diffLines, false)
+	section("word_classes", classLines, true)
 	b.WriteString("}\n")
 	if !json.Valid(b.Bytes()) {
 		t.Fatal("the corpus is not valid JSON")

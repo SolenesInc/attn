@@ -73,7 +73,7 @@ load_recipe() {
     attn-app)
       workspace=native binary=attn-app profile=debug
       cargo_args=(-p attn-app)
-      roots=(native cli/protocol internal/modules/builtin internal/chromium/engine.lock
+      roots=(native cli/protocol rust/Cargo.toml rust/attn-livedoc/Cargo.toml rust/attn-livedoc/src rust/attn-markdown/Cargo.toml rust/attn-markdown/src internal/modules/builtin internal/chromium/engine.lock
         internal/colors/schemes ghostty-vt-native.lock ghostty-vt-wasm.lock scripts/snapshot-format.sh "$vt/lib" "$vt/include")
       ;;
     attn-module-check)
@@ -91,7 +91,7 @@ load_recipe() {
     rust-attnd)
       workspace=rust binary=attnd profile=release
       cargo_args=(--release -p attnd)
-      roots=(rust/Cargo.toml rust/Cargo.lock rust/clippy.toml cli/protocol internal/store)
+      roots=(rust/Cargo.toml rust/Cargo.lock rust/clippy.toml cli/protocol internal/store internal/colors/schemes)
       while IFS= read -r crate; do roots+=("$crate"); done < <(cd "$repo" && compgen -G 'rust/attn*' | grep -vxF rust/attnd-linked)
       ;;
     *) die "unknown recipe '$recipe'"$'\n'"$usage" ;;

@@ -8,6 +8,8 @@ use crate::State;
 use crate::files;
 use crate::terminal::Subject;
 
+use super::ids::{self, Mention};
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Target {
     Fragment(String),
@@ -115,7 +117,7 @@ pub(crate) struct Document {
     pub(crate) opens_seed: Option<fn(&mut State, &str, &mut Tx)>,
     pub(crate) seed: Option<String>,
     pub(crate) part: Option<usize>,
-    pub(crate) ids: crate::terminal::Known,
+    pub(crate) ids: ids::Ids,
     pub(crate) ask: Option<String>,
     pub(crate) placed: Vec<Placed>,
     pub(crate) notebook_root: Option<String>,
@@ -132,10 +134,10 @@ pub(crate) struct Placed {
 
 impl Document {
     pub(crate) fn verdict(&self, href: &str) -> Verdict {
-        if super::ids::subject(href).is_some() {
+        if let Some(mention) = ids::mention(href) {
             return Verdict {
                 help: None,
-                follows: true,
+                follows: self.ids.mark(&mention).is_some(),
             };
         }
         if let Some(seed) = self.seed(href) {
@@ -163,10 +165,8 @@ impl Document {
     }
 
     fn copied(&self, href: &str) -> String {
-        if let Some(subject) = super::ids::subject(href) {
-            return match subject {
-                Subject::Seed(id) | Subject::Session(id) => id,
-            };
+        if let Some(mention) = ids::mention(href) {
+            return mention.id().to_owned();
         }
         if let Some(seed) = self.seed(href) {
             return seed;
@@ -293,10 +293,10 @@ pub(crate) fn follow_pressed(state: &mut State, document: &Document, href: &str,
 }
 
 fn follow_as(state: &mut State, document: &Document, href: &str, browser: Browser, tx: &mut Tx) {
-    if let Some(target) = super::ids::subject(href) {
-        match (target, document.opens_seed) {
-            (Subject::Seed(seed), Some(open)) => open(state, &seed, tx),
-            (target, _) => super::ids::open(state, target, tx),
+    if let Some(mention) = ids::mention(href) {
+        match (mention, document.opens_seed) {
+            (Mention::Subject(Subject::Seed(seed)), Some(open)) => open(state, &seed, tx),
+            (mention, _) => ids::open(state, href, mention, tx),
         }
         return;
     }

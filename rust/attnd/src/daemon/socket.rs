@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use attn_foundation::config;
 use attn_protocol::{QueryMessage, RunCommandMessage};
 use attn_rt::golang::quote;
 use attn_rt::receive::SocketCaller;
@@ -9,8 +10,8 @@ use serde_json::{Value, json};
 use super::Daemon;
 use super::callers::CommandRefusal;
 use super::websocket::DEFAULT_WS_WRITE_TIMEOUT;
+use crate::pausepoints;
 use crate::store::{Session, StoreError};
-use crate::{config, pausepoints};
 
 pub async fn listen(d: &Arc<Daemon>) -> Result<(), String> {
     let limits = socket::Limits {
@@ -18,7 +19,7 @@ pub async fn listen(d: &Arc<Daemon>) -> Result<(), String> {
         write_after_stop: DEFAULT_WS_WRITE_TIMEOUT,
         on_admitted: || Box::pin(pausepoint::at(pausepoints::SOCKET_COMMAND_READ)),
     };
-    socket::serve(d, &config::socket_path(), &d.transports, limits).await
+    socket::serve(d, config::socket_path().as_ref(), &d.transports, limits).await
 }
 
 impl Daemon {

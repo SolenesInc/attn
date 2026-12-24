@@ -7,6 +7,8 @@ publish = false
 [dependencies]
 attn-automation = { path = "../attn-automation" }
 attn-client = { path = "../attn-client" }
+attn-livedoc = { path = "../../../rust/attn-livedoc" }
+attn-markdown = { path = "../../../rust/attn-markdown" }
 attn-protocol = { path = "../../../cli/protocol" }
 attn-term = { path = "../attn-term" }
 attn-tile = { path = "../attn-tile" }

@@ -32,6 +32,11 @@ const (
 // claim. A cold claude takes it as any other instruction.
 const SpareEndsAtClaim = "End the spare at its claim."
 
+// SpareRefusesClaim is a system instruction whose claim a spare refuses, as claude refuses an environment variable it
+// does not take: it fails the input that follows, and exits 1 once its stdin ends. A cold claude takes it as any other
+// instruction.
+const SpareRefusesClaim = "Refuse the spare's claim."
+
 // Spare is a stand-in claude started ahead of a model call, waiting on stdin.
 type Spare struct {
 	Argv   []string
@@ -95,11 +100,14 @@ func claudeSpare(cfg config) int {
 		return 1
 	}
 	asked := headlessTask{Harness: Claude, launchedAs: started}
-	claimed := false
+	claimed, refused := false, false
 	input := bufio.NewReader(os.Stdin)
 	for {
 		line, err := input.ReadBytes('\n')
 		if err != nil {
+			if refused {
+				return 1
+			}
 			return 0
 		}
 		var message struct {
@@ -121,6 +129,7 @@ func claudeSpare(cfg config) int {
 		}
 		switch message.Type {
 		case "control_request":
+			response := map[string]any{"subtype": "success", "request_id": message.RequestID}
 			answer := map[string]any{}
 			switch message.Request.Subtype {
 			case "initialize":
@@ -129,6 +138,11 @@ func claudeSpare(cfg config) int {
 				if message.Request.AppendSystemPrompt == SpareEndsAtClaim {
 					return 3
 				}
+				if message.Request.AppendSystemPrompt == SpareRefusesClaim {
+					refused = true
+					response["subtype"], response["error"] = "error", "env_key_not_claimable: ATTN_FAKE"
+					break
+				}
 				claimed = true
 				asked.Dir = message.Request.Cwd
 				asked.Prompt = message.Request.AppendSystemPrompt
@@ -136,12 +150,19 @@ func claudeSpare(cfg config) int {
 			case "set_model":
 				asked.Model = message.Request.Model
 			}
-			if err := printJSONLines(map[string]any{"type": "control_response", "response": map[string]any{
-				"subtype": "success", "request_id": message.RequestID, "response": answer,
-			}}); err != nil {
+			if !refused {
+				response["response"] = answer
+			}
+			if err := printJSONLines(map[string]any{"type": "control_response", "response": response}); err != nil {
 				return 1
 			}
 		case "user":
+			if refused {
+				if err := printJSONLines(claudeResult(true, "the claim was refused")); err != nil {
+					return 1
+				}
+				continue
+			}
 			if !claimed {
 				asked.Refusal = "a spare claude got its input before its claim"
 			}

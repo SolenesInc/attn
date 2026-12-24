@@ -74,7 +74,7 @@ pub(super) fn popover(state: &State, pop: &Pop, t: &Tokens) -> Option<El> {
     let state = words(
         super::seed_chip::state_label(&seed.status),
         Type::Label,
-        super::seed_chip::state_color(&seed.status, t),
+        attn_ui::colors::seed_state(&seed.status, t),
     );
     let title = words(seed.title.clone(), Type::Name, t.text_primary)
         .key(format!("{surface}.heading"))
