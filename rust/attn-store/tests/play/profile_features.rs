@@ -26,8 +26,7 @@ pub async fn answer(store: &Store, op: &str, given: &mut Given<'_>) -> Option<Re
             let answer = asks::item(&given.take());
             let beside = asks::note(given);
             let extra = given.facts();
-            let writing = asks::writing(store);
-            let replied = of.reply_to_ask_with_note(writing, &id, reply, answer, beside, extra);
+            let replied = of.reply_to_ask_with_note(&id, reply, answer, beside, extra);
             replied.await.map(asks::written)
         }
         "CloseAsk" => {

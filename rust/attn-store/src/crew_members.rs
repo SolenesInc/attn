@@ -5,7 +5,7 @@ use attn_foundation::who::{MemberKey, Party};
 use attn_garden::crew::{CHIEF_NAME, name_from_key, unused_name, validate_name};
 use attn_protocol::SessionID;
 use attn_rt::bus::Event;
-use attn_rt::docstore::{self, DocError, Write, Writing, Written};
+use attn_rt::docstore::{self, DocError, Write, Written};
 use attn_rt::golang::{self, quote, text::to_lower};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
@@ -117,7 +117,6 @@ pub(crate) fn record_member_session(tx: &Connection, key: &str, id: &str) -> Res
 /// The home's documents, sessions and events of a move, in one transaction of its own.
 fn move_home(
     files: &Files,
-    writing: &Writing,
     home: &CrewHomeMove,
     extra: &[Event],
     now: SystemTime,
@@ -129,6 +128,7 @@ fn move_home(
             first.namespace, first.collection, first.id
         ))
     })?;
+    let writing = files.store.documents.writing();
     let written = writing.commit(&tx, &home.documents, now)?;
     let followed = follow_sessions(&tx, home, &files.store.machine_id).map_err(doc_error)?;
     if !followed && !written.iter().any(|written| written.changed) {
@@ -377,7 +377,6 @@ impl Store {
 
     pub async fn move_crew_home(
         &self,
-        writing: Writing,
         home: CrewHomeMove,
         now: SystemTime,
         extra: Vec<Event>,
@@ -386,7 +385,7 @@ impl Store {
             return Ok(Vec::new());
         }
         self.0
-            .locked(move |files| Ok(move_home(files, &writing, &home, &extra, now)))
+            .locked(move |files| Ok(move_home(files, &home, &extra, now)))
             .await
             .map_err(doc_error)?
     }
@@ -394,7 +393,6 @@ impl Store {
     /// The name that the member had, and what was written.
     pub async fn rename_crew_member_moving_home(
         &self,
-        writing: Writing,
         key: &str,
         name: &str,
         home: CrewHomeMove,
@@ -405,12 +403,13 @@ impl Store {
         self.0
             .locked(move |files| {
                 let machine = files.store.machine_id.clone();
+                let files_writing = files.store.documents.writing();
                 let work = |at: &Arranging| {
                     let tx = at.tx;
                     let previous = rename_crew_member(tx, &key, &name).map_err(doc_error)?;
                     let written = match home.documents.as_slice() {
                         [] => Vec::new(),
-                        documents => writing.commit(tx, documents, now)?,
+                        documents => files_writing.commit(tx, documents, now)?,
                     };
                     follow_sessions(tx, &home, &machine).map_err(doc_error)?;
                     append(tx, &extra, now).map_err(doc_error)?;

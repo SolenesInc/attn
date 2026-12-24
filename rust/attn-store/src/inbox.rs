@@ -8,7 +8,7 @@ use attn_garden::inbox::{
     SEED_UPDATE,
 };
 use attn_protocol::{SessionID, SupervisorNotice};
-use attn_rt::docstore::{Writing, Written};
+use attn_rt::docstore::Written;
 use attn_rt::golang;
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
@@ -484,14 +484,13 @@ impl Store {
     /// An item that the seed's log keeps as a note. The note, the item and every event commit together.
     pub async fn put_inbox_with_note(
         &self,
-        writing: Writing,
         item: Item,
         note: NoteBeside,
     ) -> Result<(Written, Vec<i64>)> {
         self.0
             .locked(move |files| {
                 let now = note.now;
-                commit_note(files, &writing, note, |tx| put_new_inbox(tx, &item, now))
+                commit_note(files, note, |tx| put_new_inbox(tx, &item, now))
             })
             .await
     }

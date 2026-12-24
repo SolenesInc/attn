@@ -10,7 +10,7 @@ use attn_protocol::{
     PairedSender as ListedSender, QuickCaptureRecord, QuickCaptureSendMessage, TaskCost,
 };
 use attn_rt::bus::Event;
-use attn_rt::docstore::{Writing, Written};
+use attn_rt::docstore::Written;
 use attn_rt::gojson;
 
 use crate::analytics::AnalyticsPage;
@@ -109,7 +109,6 @@ impl ProfileStore {
 
     pub async fn reply_to_ask_with_note(
         &self,
-        writing: Writing,
         id: &str,
         reply: AskReply,
         answer: Option<Item>,
@@ -118,7 +117,7 @@ impl ProfileStore {
     ) -> Result<(Written, Vec<i64>)> {
         self.get_open_ask(id).await?;
         self.store
-            .reply_to_ask_with_note(writing, &self.profile_id, id, reply, answer, note, extra)
+            .reply_to_ask_with_note(&self.profile_id, id, reply, answer, note, extra)
             .await
     }
 
