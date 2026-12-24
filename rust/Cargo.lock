@@ -116,6 +116,26 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1505bd5d3d116872e7271a6d4e16d81d0c8570876c8de68093a09ac269d8aac0"
 
 [[package]]
+name = "attn-asks"
+version = "0.0.0"
+dependencies = [
+ "attn-foundation",
+ "attn-git",
+ "attn-protocol",
+ "attn-rt",
+ "base64 0.23.1",
+ "jiff",
+ "libc",
+ "libyaml-safer",
+ "regex",
+ "serde",
+ "serde_json",
+ "stacker",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
 name = "attn-claude-sdk"
 version = "0.0.0"
 dependencies = [
