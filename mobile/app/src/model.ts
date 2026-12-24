@@ -14,6 +14,9 @@ import {
   QueueSession,
 } from 'attn-phone-core/queue'
 import type { ChatView } from 'attn-phone-core/chat/chat'
+import type { SurfaceChange } from 'attn-phone-core/link'
+import type { StepMove } from 'attn-phone-core/surface/answers'
+import type { Places } from 'attn-phone-core/surface/places'
 import { terminalKeys } from 'attn-phone-core/terminal/keys'
 import { artifactKeys } from './artifactPage'
 import { Schema } from 'effect'
@@ -179,6 +182,8 @@ export const SeedVisuals = Schema.Struct({
   mentioned: Schema.Array(Mentioned),
   /** Whether the screen says how long ago things happened, which the clock keeps true. */
   ages: Schema.Boolean,
+  /** Whether the person carries a surface's node, so that the page under it must not scroll with the finger. */
+  carrying: Schema.optionalKey(Schema.Boolean),
 })
 export type SeedVisuals = typeof SeedVisuals.Type
 
@@ -188,6 +193,55 @@ export const TodoToggleState = Schema.Struct({
   error: Schema.String,
 })
 export type TodoToggleState = typeof TodoToggleState.Type
+
+export const SurfaceDraft = Schema.Struct({
+  typed: Schema.Record(Schema.String, Schema.String),
+  picked: Schema.Record(Schema.String, Schema.Array(Schema.String)),
+  checked: Schema.Record(Schema.String, Schema.Boolean),
+  steps: Schema.Record(
+    Schema.String,
+    Schema.Struct({
+      index: Schema.Finite,
+      verdicts: Schema.Record(Schema.String, Schema.Literals(['kept', 'skipped'])),
+    }),
+  ),
+})
+
+export const SurfaceMove = Schema.Struct({
+  dragged: Schema.String,
+  target: Schema.String,
+  before: Schema.NullOr(Schema.String),
+})
+export type SurfaceMove = typeof SurfaceMove.Type
+
+/** What the person set under a form or steps and has not sent, by node id. */
+export const SurfaceUnsent = Schema.Record(
+  Schema.String,
+  Schema.Struct({ within: Schema.String, title: Schema.String }),
+)
+export type SurfaceUnsent = typeof SurfaceUnsent.Type
+
+/** What the program behind a surface makes of the last action on a node. */
+export const SurfaceRun = Schema.Union([
+  Schema.Struct({
+    status: Schema.Literal('busy'),
+    takes: SurfaceDraft,
+    move: Schema.NullOr(SurfaceMove),
+    gives: Schema.NullOr(Schema.String),
+    sending: SurfaceUnsent,
+  }),
+  Schema.Struct({ status: Schema.Literal('failed'), reason: Schema.String }),
+  Schema.Struct({ status: Schema.Literal('sent') }),
+])
+export type SurfaceRun = typeof SurfaceRun.Type
+
+/** What the person did in one surface that its program has not taken, and what became of it, by node id. */
+export const SurfaceWork = Schema.Struct({
+  draft: SurfaceDraft,
+  runs: Schema.Record(Schema.String, SurfaceRun),
+  unsent: SurfaceUnsent,
+})
+export type SurfaceWork = typeof SurfaceWork.Type
 
 export const OwnerModel = Schema.Struct({
   composers: Schema.Record(Schema.String, Composer),
@@ -208,6 +262,7 @@ export const OwnerModel = Schema.Struct({
   answering: Schema.Record(Schema.String, AnswerState),
   images: Schema.Record(Schema.String, ImageState),
   diagrams: Schema.Record(Schema.String, DiagramState),
+  surfaces: Schema.Record(Schema.String, SurfaceWork),
   seedNotes: Schema.Record(Schema.String, NoteDraft),
   seedChanges: Schema.Record(Schema.String, Schema.Finite),
   gardenChanges: Schema.Record(Schema.String, Schema.Finite),
@@ -223,7 +278,7 @@ export const OwnerModel = Schema.Struct({
 })
 export type OwnerModel = typeof OwnerModel.Type
 
-/** A file as the phone names it: the link, and the ask, chat message or seed that shows it. */
+/** A file as the phone names it: the link, and the ask, chat message, seed or surface that shows it. */
 export const FileNamed = Schema.Struct({
   pairingId: Schema.String,
   target: Schema.String,
@@ -231,12 +286,18 @@ export const FileNamed = Schema.Struct({
   sessionId: Schema.optional(Schema.String),
   entryId: Schema.optional(Schema.String),
   seedId: Schema.optional(Schema.String),
+  surfaceId: Schema.optional(Schema.String),
 })
 export type FileNamed = typeof FileNamed.Type
 
 const Seeded = { pairingId: Schema.String, seedId: Schema.String }
 const Asked = { pairingId: Schema.String, askId: Schema.String }
 const Sessioned = { pairingId: Schema.String, sessionId: Schema.String }
+const Surfaced = { pairingId: Schema.String, surfaceId: Schema.String }
+
+export const ShownSurface = Schema.declare((input): input is SurfaceChange => typeof input === 'object')
+export const SurfacePlaces = Schema.declare((input): input is Places => typeof input === 'object')
+export const StepTo = Schema.declare((input): input is StepMove => typeof input === 'object')
 
 export const DraftSaveAnswer = Schema.Struct({
   generation: Schema.Finite,
@@ -356,6 +417,29 @@ const ownerCases = {
       }),
     ),
   },
+  DraftedSurface: {
+    ...Surfaced,
+    change: SurfaceDraft,
+    /** The form or steps that sends the change, and its surface's title. */
+    answers: Schema.NullOr(Schema.Struct({ within: Schema.String, title: Schema.String })),
+  },
+  RanSurfaceAction: {
+    ...Surfaced,
+    nodeId: Schema.String,
+    action: Schema.String,
+    args: Schema.Record(Schema.String, Schema.Unknown),
+    takes: SurfaceDraft,
+    move: Schema.NullOr(SurfaceMove),
+    gives: Schema.NullOr(Schema.String),
+  },
+  SettledSurfaceAction: {
+    ...Surfaced,
+    nodeId: Schema.String,
+    /** Empty when the program took the action. */
+    failure: Schema.String,
+  },
+  /** The program took these nodes away, or, with null, closed the surface. */
+  LostSurfaceNodes: { ...Surfaced, ids: Schema.NullOr(Schema.Array(Schema.String)) },
   UpdatedSeedNote: { ...Seeded, value: Schema.String },
   PressedAddNote: Seeded,
   SucceededAddNote: { key: Schema.String, text: Schema.String },
@@ -396,6 +480,23 @@ const screenCases = {
   PressedNotifications: { pairingId: Schema.String },
   PressedSeed: Seeded,
   PressedFile: FileNamed.fields,
+  PressedSurface: Surfaced,
+  ChangedSurface: { change: ShownSurface },
+  PressedInSurface: { id: Schema.String },
+  ShowedMoreInSurface: { id: Schema.String },
+  TypedInSurface: { id: Schema.String, text: Schema.String },
+  SubmittedInSurface: { id: Schema.String },
+  CheckedInSurface: { id: Schema.String, checked: Schema.Boolean },
+  PickedInSurface: { id: Schema.String, option: Schema.String },
+  SteppedInSurface: { id: Schema.String, move: StepTo },
+  LiftedInSurface: { id: Schema.String },
+  LetGoInSurface: {},
+  StartedCarry: { id: Schema.String, x: Schema.Finite, y: Schema.Finite },
+  MovedCarry: { x: Schema.Finite, y: Schema.Finite },
+  EndedCarry: {},
+  CancelledCarry: {},
+  MeasuredSurface: { places: SurfacePlaces },
+  NearedPageEdge: {},
   ReceivedFilePart: { file: OpenedFile, received: Schema.Finite },
   SavedFile: { file: SavedFile },
   FailedFile: { message: Schema.String, refused: Schema.Boolean },

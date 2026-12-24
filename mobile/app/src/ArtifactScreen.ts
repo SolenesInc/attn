@@ -35,7 +35,7 @@ import {
 } from './artifactPage'
 import { AskScreen, AskSend, askContext, type OpenAsk } from './AskScreen'
 import { AppMessage, isOwnerMessage, type OwnerModel } from './model'
-import { Owner, answeringOf, askRowOf, draftOf, replyFailure } from './Owner'
+import { Owner, answeringOf, askRowOf, draftOf, replyFailure, unsentIn } from './Owner'
 import { paletteOf } from './Page'
 import { Phone, PhoneError } from './Phone'
 import { mounted, navigationOf } from './routes'
@@ -564,6 +564,7 @@ export const Artifact = Native.component({
       sending: answering?.status === 'sending',
       error: answering?.status === 'failed' ? answering.message : '',
       followsOpen: false,
+      unsent: row ? unsentIn(owner, pairingId, row.ask) : [],
       offered: answerable ? model.offered : null,
     }
     const versioned = model.batch.some((comment) => comment.version !== model.batch[0]?.version)

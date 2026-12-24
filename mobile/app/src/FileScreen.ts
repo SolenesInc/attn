@@ -127,7 +127,7 @@ const heard = (news: FileNews): AppMessage => {
 }
 
 const fileNews = (named: FileNamed, attempt: number) => {
-  const { pairingId, target, askId, sessionId, entryId, seedId } = named
+  const { pairingId, target, askId, sessionId, entryId, seedId, surfaceId } = named
   return Subscription.make('file', [JSON.stringify(named), attempt], () =>
     Stream.unwrap(
       Effect.map(Phone, (phone) =>
@@ -138,6 +138,7 @@ const fileNews = (named: FileNamed, attempt: number) => {
             ...(sessionId === undefined ? {} : { session_id: sessionId }),
             ...(entryId === undefined ? {} : { entry_id: entryId }),
             ...(seedId === undefined ? {} : { seed_id: seedId }),
+            ...(surfaceId === undefined ? {} : { surface_id: surfaceId }),
           },
         }),
       ),

@@ -234,7 +234,7 @@ describe('a file on its way to the phone', () => {
     vi.unstubAllGlobals()
   })
 
-  effectIt.live('goes on whole for the screen that opened its link last', () =>
+  effectIt.live('goes on whole for every screen that shows it, when one of them closes', () =>
     onPairedPhone(({ files, open, holdChunks, releaseChunks }) =>
       Effect.gen(function* () {
         holdChunks()
@@ -243,12 +243,14 @@ describe('a file on its way to the phone', () => {
         releaseChunks(1)
         yield* first.until(received(fileChunkBytes))
         const second = yield* open('run.mp4')
+        const third = yield* open('run.mp4')
         yield* second.until(received(fileChunkBytes))
+        yield* first.leave
         releaseChunks()
 
-        expect(yield* first.until(ended)).toMatchObject({ _tag: 'Failed', refused: true })
         const saved = yield* second.until(ended)
         if (saved._tag !== 'Saved') throw new Error(`the second screen heard ${JSON.stringify(saved)}`)
+        expect(yield* third.until(ended)).toEqual(saved)
         expect(files.paths()).toEqual([saved.file.path])
         expect(files.bytesOf(saved.file.path)).toEqual(run)
       }),

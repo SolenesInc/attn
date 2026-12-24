@@ -7,6 +7,7 @@ import {
   htmlImages,
   onlyParagraph,
   parsedMarkdown,
+  surfaceLink,
   textOf,
   type Parsed,
 } from 'attn-phone-core/asks/markdown'
@@ -77,10 +78,13 @@ export type MarkdownContext = {
 
 export const pressLink =
   (shownBy: Omit<FileNamed, 'target'>, files?: ReadonlyMap<string, Place>) =>
-  (href: string): AppMessage =>
-    files?.has(href) || isFileLink(href)
-      ? AppMessage.PressedFile({ ...shownBy, target: href })
-      : AppMessage.PressedLink({ url: href })
+  (href: string): AppMessage => {
+    if (files?.has(href) || isFileLink(href)) return AppMessage.PressedFile({ ...shownBy, target: href })
+    const surfaceId = surfaceLink(href)
+    return surfaceId === null
+      ? AppMessage.PressedLink({ url: href })
+      : AppMessage.PressedSurface({ pairingId: shownBy.pairingId, surfaceId })
+  }
 
 export const plainContext = (
   palette: Palette,

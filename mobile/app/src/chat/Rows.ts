@@ -1,5 +1,5 @@
 import { Pressable } from '@effect/ui-native/kit'
-import { parseMarkdown, type Parsed } from 'attn-phone-core/asks/markdown'
+import { linkedSurfaces, parseMarkdown, type Parsed } from 'attn-phone-core/asks/markdown'
 import type { ChatItem } from 'attn-phone-core/chat/items'
 import { foldKey, isCompaction } from 'attn-phone-core/chat/items'
 import type { ChatRow } from 'attn-phone-core/chat/rows'
@@ -22,6 +22,7 @@ import {
 import { withBroughtNames } from 'attn-phone-core/files'
 import { idIndex } from 'attn-phone-core/mentions'
 import { ParsedMarkdown, plainContext, pressLink, type MarkdownContext, type MarkdownLook } from '../Markdown'
+import { Surface } from '../Surface'
 import type { ShowMention } from '../mentions'
 import { AppMessage, type HeldRule, type OpenSession } from '../model'
 import { monospace } from '../monospace'
@@ -724,6 +725,17 @@ export const ItemView = (h: H, shown: Shown, item: ChatItem, next: ChatItem | un
         .style({ paddingTop: 10 })
         .children(
           ParsedMarkdown(h, contextOf(shown, item.row.id, 'answer'), parsedRow(item.row)),
+          ...linkedSurfaces(item.row.text, parsedRow(item.row)).map((surfaceId) =>
+            h.view
+              .key(`surface/${surfaceId}`)
+              .style({ paddingTop: 10 })
+              .children(
+                Surface(h, {
+                  key: `${item.row.id}/${surfaceId}`,
+                  props: { pairingId: shown.open.pairingId, surfaceId },
+                }),
+              ),
+          ),
           item.settled
             ? h.view
                 .style({ flexDirection: 'row', alignItems: 'center', minHeight: 36, marginLeft: -10 })

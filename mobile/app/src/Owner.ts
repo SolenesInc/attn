@@ -21,7 +21,7 @@ import {
   type Draft,
   type PhoneAsk,
 } from 'attn-phone-core/asks/ask'
-import { keepParsed, visualsOf } from 'attn-phone-core/asks/markdown'
+import { keepParsed, linkedSurfaces, visualsOf } from 'attn-phone-core/asks/markdown'
 import { noWords, withoutPicture } from 'attn-phone-core/chat/draft'
 import { fromBase64, toBase64 } from 'attn-phone-core/bytes'
 import { fromHomeGatewaySeed, type GardenSeed } from 'attn-phone-core/garden/seed'
@@ -52,6 +52,13 @@ import {
   type CrewMemberBetweenSessions,
   type Home,
 } from 'attn-phone-core/queue'
+import {
+  draftAfter,
+  draftWithout,
+  drafted,
+  draftedIds,
+  emptyDraft as emptySurfaceDraft,
+} from 'attn-phone-core/surface/answers'
 import { Clock, Effect, Schema, Stream } from 'effect'
 import type { AskRow } from './AskScreen'
 import { mentionKey } from './mentions'
@@ -80,6 +87,7 @@ import {
   type LookedUp,
   type NoteDraft,
   type OpenSession,
+  type SurfaceWork,
 } from './model'
 import { ImageRefusedError, Phone, type PushEvent } from './Phone'
 import { PushToken, pushHomeKey, type PushHome } from 'attn-phone-core/push'
@@ -486,6 +494,50 @@ export const seedResultMessage = <M>(
       onFailure: ({ message }) => onFailure(message),
     }),
   )
+
+export const surfaceKey = (pairingId: string, surfaceId: string) => `${pairingId}/${surfaceId}`
+
+const unanswered = 'No answer came back, so this may not have arrived.'
+
+export class RunSurfaceAction extends Command.Service<RunSurfaceAction>()('attn/RunSurfaceAction', {
+  args: {
+    pairingId: Schema.String,
+    surfaceId: Schema.String,
+    nodeId: Schema.String,
+    action: Schema.String,
+    args: Schema.Record(Schema.String, Schema.Unknown),
+  },
+  success: OwnerMessage,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const phone = yield* Phone
+      return ({ pairingId, surfaceId, nodeId, action, args }) => {
+        const settled = (failure: string) =>
+          OwnerMessage.SettledSurfaceAction({ pairingId, surfaceId, nodeId, failure })
+        return phone
+          .request(pairingId, {
+            cmd: 'surface_action',
+            run_id: crypto.randomUUID(),
+            surface: surfaceId,
+            node_id: nodeId,
+            action,
+            args,
+          })
+          .pipe(
+            Effect.match({
+              onSuccess: (reply) => {
+                if (reply.event !== 'surface_action_result') return settled(replyFailure(reply.event))
+                if (reply.error) return settled(reply.error)
+                return settled(reply.outcome === 'ok' ? '' : reply.reason || unanswered)
+              },
+              onFailure: () => settled(unanswered),
+            }),
+          )
+      }
+    }),
+  )
+}
 
 export class AddNote extends Command.Service<AddNote>()('attn/AddNote', {
   args: { key: Schema.String, pairingId: Schema.String, seedId: Schema.String, body: Schema.String },
@@ -905,6 +957,56 @@ const withNote = (model: OwnerModel, key: string, change: (note: NoteDraft) => N
   }
 }
 
+const entriesWhere = <A>(record: Readonly<Record<string, A>>, keep: (id: string, value: A) => boolean) =>
+  Object.fromEntries(Object.entries(record).filter(([id, value]) => keep(id, value)))
+
+export const noSurfaceWork: SurfaceWork = { draft: emptySurfaceDraft, runs: {}, unsent: {} }
+
+const withSurface = (
+  model: OwnerModel,
+  key: string,
+  change: (work: SurfaceWork) => SurfaceWork,
+): OwnerModel['surfaces'] => {
+  const next = change(model.surfaces[key] ?? noSurfaceWork)
+  const held = new Set(draftedIds(next.draft))
+  const holds = held.size > 0 || Object.keys(next.runs).length > 0
+  const unsent = entriesWhere(next.unsent, (id) => held.has(id))
+  return withKey(model.surfaces, key, holds ? { ...next, unsent } : null)
+}
+
+/** The titles of the surfaces that an ask links and that hold answers the person has not sent. */
+export const unsentIn = (model: OwnerModel, pairingId: string, ask: PhoneAsk): ReadonlyArray<string> => [
+  ...new Set(
+    [ask.subject, ...askMarkdowns(ask)]
+      .flatMap((markdown) => linkedSurfaces(markdown))
+      .flatMap((id) => Object.values(model.surfaces[surfaceKey(pairingId, id)]?.unsent ?? {}))
+      .map(({ title }) => title),
+  ),
+]
+
+const settledSurface = (
+  { draft, runs, unsent }: SurfaceWork,
+  nodeId: string,
+  failure: string,
+): SurfaceWork => {
+  const run = runs[nodeId]
+  if (run?.status !== 'busy') return { draft, runs, unsent }
+  const setsItself = run.takes.checked[nodeId] !== undefined
+  return {
+    draft: failure === '' || setsItself ? draftAfter(draft, run.takes) : draft,
+    runs: withKey(
+      runs,
+      nodeId,
+      failure !== ''
+        ? { status: 'failed', reason: failure }
+        : run.gives === nodeId
+          ? { status: 'sent' }
+          : null,
+    ),
+    unsent: failure === '' ? unsent : { ...run.sending, ...unsent },
+  }
+}
+
 const bump = (counts: Readonly<Record<string, number>>, key: string) => ({
   ...counts,
   [key]: (counts[key] ?? 0) + 1,
@@ -1195,6 +1297,7 @@ export const initialModel: OwnerModel = {
   answering: {},
   images: {},
   diagrams: {},
+  surfaces: {},
   seedNotes: {},
   seedChanges: {},
   gardenChanges: {},
@@ -1463,7 +1566,7 @@ export const Owner = Native.component({
               },
         ),
       )
-      if (!answersInOneTap(ask)) return picked
+      if (!answersInOneTap(ask) || unsentIn($.model, pairingId, ask).length > 0) return picked
       const out = sendDraft(picked, pairingId, askId)
       return $.set(out.model).run(...(out.commands ?? []))
     },
@@ -1564,6 +1667,60 @@ export const Owner = Native.component({
     PressedLink: ($, { url }) => $.set($.model).run(Linking.Open.make({ url }).pipe(Command.asNoop)),
     UpdatedSeedNote: ($, { pairingId, seedId, value }) =>
       withNote($.model, seedKey(pairingId, seedId), (note) => ({ ...note, text: value, error: '' })),
+    DraftedSurface: ($, { pairingId, surfaceId, change, answers }) => {
+      const changed = new Set(draftedIds(change))
+      return $.evolve({
+        surfaces: withSurface($.model, surfaceKey(pairingId, surfaceId), ({ draft, runs, unsent }) => ({
+          draft: drafted(draft, change),
+          runs: entriesWhere(
+            runs,
+            (id, run) => run.status === 'busy' || (run.status === 'failed' && !changed.has(id)),
+          ),
+          unsent:
+            answers === null
+              ? unsent
+              : { ...unsent, ...Object.fromEntries([...changed].map((id) => [id, answers])) },
+        })),
+      })
+    },
+    RanSurfaceAction: ($, { pairingId, surfaceId, nodeId, action, args, takes, move, gives }) => {
+      const key = surfaceKey(pairingId, surfaceId)
+      if ($.model.surfaces[key]?.runs[nodeId]?.status === 'busy') return $.model
+      return $.evolve({
+        surfaces: withSurface($.model, key, ({ draft, runs, unsent }) => ({
+          draft: drafted(draft, takes),
+          runs: {
+            ...runs,
+            [nodeId]: {
+              status: 'busy',
+              takes,
+              move,
+              gives,
+              sending: entriesWhere(unsent, (_, { within }) => within === gives),
+            },
+          },
+          unsent: entriesWhere(unsent, (_, { within }) => within !== gives),
+        })),
+      }).run(RunSurfaceAction.make({ pairingId, surfaceId, nodeId, action, args }))
+    },
+    SettledSurfaceAction: ($, { pairingId, surfaceId, nodeId, failure }) =>
+      $.evolve({
+        surfaces: withSurface($.model, surfaceKey(pairingId, surfaceId), (work) =>
+          settledSurface(work, nodeId, failure),
+        ),
+      }),
+    LostSurfaceNodes: ($, { pairingId, surfaceId, ids }) => {
+      const key = surfaceKey(pairingId, surfaceId)
+      if (ids === null) return $.evolve({ surfaces: withKey($.model.surfaces, key, null) })
+      const lost = new Set(ids)
+      return $.evolve({
+        surfaces: withSurface($.model, key, ({ draft, runs, unsent }) => ({
+          draft: draftWithout(draft, lost),
+          runs: entriesWhere(runs, (id) => !lost.has(id)),
+          unsent,
+        })),
+      })
+    },
     PressedAddNote: ($, { pairingId, seedId }) => {
       const key = seedKey(pairingId, seedId)
       const note = $.model.seedNotes[key] ?? emptyNote

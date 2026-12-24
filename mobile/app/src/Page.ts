@@ -59,6 +59,8 @@ export const PairHint = (h: H, owner: OwnerModel, palette: Palette) =>
     PrimaryButton(h, palette, 'Pair a home', AppMessage.PressedPairingsTab(), false),
   )
 
+export const carries = (owner: OwnerModel) => owner.seedVisuals.some(({ carrying }) => carrying === true)
+
 export const pageScroll = (h: H) =>
   h.scroll
     .style({ flex: 1 })

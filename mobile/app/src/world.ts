@@ -37,10 +37,12 @@ import type {
   LinkEvent,
   OpenTerminal,
   Reply,
+  SurfaceChange,
   TerminalRequest,
   TerminalSink,
 } from 'attn-phone-core/link'
 import type { FileLink } from 'attn-phone-core/files'
+import type { Box } from 'attn-phone-core/surface/places'
 import type { ImageSource } from 'attn-phone-core/images'
 import type { Pairing } from 'attn-phone-core/pairing'
 import type { CrewMemberBetweenSessions, QueueSession } from 'attn-phone-core/queue'
@@ -49,6 +51,7 @@ import { TestClock } from 'effect/testing'
 import { AppNoDeps, appLayers } from './App'
 import type { DraftCopy } from 'attn-phone-core/chat/draft'
 import { composerKey } from './chatDrafts'
+import { OnScreen } from './onScreen'
 import { AppRoute } from './routes'
 import { islandName } from './terminal/Island'
 import { deliverWebViewMessage } from './webViewMessages'
@@ -510,6 +513,7 @@ const makeWorld = (options: Options) =>
     const posted: Array<{ readonly node: unknown; readonly message: unknown }> = []
     const injected: Array<string> = []
     const artifactWatches: Array<string> = []
+    const surfaceWatches: Array<string> = []
     const chats: Array<FollowedChat> = []
     const openedLinks: Array<OpenedLink> = []
     const filesKeptFor: Array<ReadonlyArray<string>> = []
@@ -524,6 +528,8 @@ const makeWorld = (options: Options) =>
           Effect.sync(() => artifactChanges.set(key, created)),
         )
       })
+    const surfaceChanges = new Map<string, Set<(change: SurfaceChange) => void>>()
+    const boxes = new Map<string, Box>()
     const links = new Map<string, Queue.Queue<LinkEvent>>()
     const linkLog: Array<string> = []
     const linkOf = (pairingId: string) =>
@@ -644,6 +650,24 @@ const makeWorld = (options: Options) =>
             )
           }),
         ),
+      watchSurface: (pairingId, surface) =>
+        Stream.callback<SurfaceChange>((queue) => {
+          const key = `${pairingId}/${surface}`
+          const watchers = surfaceChanges.get(key) ?? new Set()
+          surfaceChanges.set(key, watchers)
+          const tell = (change: SurfaceChange) => Queue.offerUnsafe(queue, change)
+          return Effect.acquireRelease(
+            Effect.sync(() => {
+              watchers.add(tell)
+              surfaceWatches.push(`open ${surface}`)
+            }),
+            () =>
+              Effect.sync(() => {
+                watchers.delete(tell)
+                surfaceWatches.push(`close ${surface}`)
+              }),
+          ).pipe(Effect.andThen(Effect.never))
+        }),
       followChat: (pairingId, sessionId) =>
         Stream.callback<ChatView>(
           (queue) =>
@@ -724,13 +748,17 @@ const makeWorld = (options: Options) =>
       accessibilityEvent: () => {},
     })
 
+    const standing = Layer.succeed(OnScreen, (node) => boxes.get(String(node.props['testID'])) ?? wholeWindow)
+
     yield* TestClock.setTime(now)
     const device = yield* TestDevice.TestDevice
     const native = yield* Native.Device
     const keyboard = Effect.provideService(Keyboard.get, Native.Device, native)
     yield* keyboard
     const app = AppNoDeps.pipe(
-      Component.provide(Layer.merge(appLayers, host).pipe(Layer.provideMerge(Layer.succeed(Phone, phone)))),
+      Component.provide(
+        Layer.mergeAll(appLayers, host, standing).pipe(Layer.provideMerge(Layer.succeed(Phone, phone))),
+      ),
     )
     const play = yield* Play.make(app, yield* NativeRouter.props(AppRoute))
 
@@ -805,6 +833,13 @@ const makeWorld = (options: Options) =>
         artifactChangesOf(pairing.id, artifactId).pipe(
           Effect.tap((changes) => Queue.offer(changes, { ...change, receiver: change.receiver ?? false })),
           Effect.andThen(settle),
+        ),
+      surfaceChanged: (surface: string, change: SurfaceChange) =>
+        Effect.andThen(
+          Effect.sync(() => {
+            for (const tell of surfaceChanges.get(`${pairing.id}/${surface}`) ?? []) tell(change)
+          }),
+          settle,
         ),
       offline: () => linkEvent(pairing.id, { _tag: 'HomeOffline' }),
       lost: (reason: string) => linkEvent(pairing.id, { _tag: 'Lost', reason }),
@@ -944,6 +979,9 @@ const makeWorld = (options: Options) =>
       posted: () => posted.map((entry) => entry.message),
       injected: () => injected,
       artifactWatches: () => artifactWatches,
+      surfaceWatches: () => surfaceWatches,
+      /** Says where a view stands on the screen, by its testID, for what measures it. */
+      stands: (id: string, box: Box) => Effect.sync(() => void boxes.set(id, box)),
       openedLinks: () => openedLinks,
       filesKeptFor: () => filesKeptFor,
       tellFile: (news: FileNews) =>

@@ -28,6 +28,7 @@ import {
   ReconcilePush,
   RegisterPush,
   RevokePairing,
+  RunSurfaceAction,
   SavePairings,
   ScanCode,
   SendAnswer,
@@ -46,6 +47,7 @@ import { AppRoute, ShowRoot, navigationOf, type TabRoot } from './routes'
 import { Notifications } from './NotificationsScreen'
 import { RunTiming, Timing } from './TimingScreen'
 import { SendKey, Session } from './SessionScreen'
+import { SurfaceScreen } from './Surface'
 import { readRendered, rendererPage, webView } from './WebView'
 import { dark, light, type H, type Palette } from './ui'
 
@@ -152,6 +154,7 @@ const ScreenOf = (s: Native.H<never>, stack: NativeRouter.Stack<AppRoute>, entry
     Ask: ({ params }) => Ask(s, { props: params }),
     Seed: ({ params }) => Seed(s, { props: { ...params, under } }),
     Session: ({ params, search }) => Session(s, { props: { ...params, ...search } }),
+    Surface: ({ params }) => SurfaceScreen(s, { props: params }),
     Notifications: ({ params }) => Notifications(s, { props: params }),
     Approvals: ({ params }) => Approvals(s, { props: params }),
     AskCommand: ({ params }) => AskCommand(s, { props: params }),
@@ -234,6 +237,7 @@ export const appLayers = Layer.mergeAll(
   DismissAsk.layer,
   GetAskSeedMentions.layer,
   LoadImage.layer,
+  RunSurfaceAction.layer,
   LoadPicture.layer,
   LoadArtifact.layer,
   ReadFile.layer,
