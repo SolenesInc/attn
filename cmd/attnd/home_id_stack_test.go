@@ -199,6 +199,7 @@ func TestAHomeIDOutlivesTheDaemonThatRanTheHome(t *testing.T) {
 	}
 	mark := app.EventCount()
 	remote.Stop()
+	remote.LetAHomeStart()
 	outpostStateSince(app, "outpost", protocol.OutpostStateLost, mark)
 	stopRetries := home.FireTimers(bridge.RetryTimer)
 	outpostStateSince(app, "outpost", protocol.OutpostStateConnected, mark)

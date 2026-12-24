@@ -122,6 +122,7 @@ func TestAnOutpostSessionStaysOpenAndTakesMailWhenTheOutpostRestartsDuringItsCom
 
 	m.outpost.Stop()
 	m.outpost.Start()
+	defer m.home.FireTimers(bridge.RetryTimer)()
 	outpostStateOnConnect(m.app, "outpost", protocol.OutpostStateConnected)
 	m.outpost.AwaitTimer(claudemod.PollHoldTimer)
 	release()

@@ -1594,9 +1594,11 @@ func TestHomeMoveSurvivesAKillAtEachStep(t *testing.T) {
 				return
 			}
 			killed.Start()
+			stopRetries := m.Home.FireTimers(bridge.RetryTimer)
 			awaitOutpost(t, m.Home.App(), m.Host, func(row protocol.OutpostInfo) bool {
 				return row.State == protocol.OutpostStateConnected || strings.Contains(protocol.Deref(row.LastError), "since move")
 			})
+			stopRetries()
 			if move := homeMoveJSON(t, m.Home, "move", "outpost", "--via", "oldhome"); move.Step != "committed" {
 				t.Fatalf("running the move again: %s", describeMove(move))
 			}
@@ -1703,7 +1705,9 @@ func TestHomeMoveSurvivesAKillAtEachStep(t *testing.T) {
 		_ = m.Home.Attn("home", "move", "outpost", "--via", "oldhome")
 		m.Outpost.AwaitCrash()
 		m.Outpost.Start()
+		stopRetries := m.Home.FireTimers(bridge.RetryTimer)
 		awaitOutpost(t, m.Home.App(), m.Host, func(row protocol.OutpostInfo) bool { return row.State == protocol.OutpostStateConnected })
+		stopRetries()
 		if back := homeMoveJSON(t, m.Home, "rollback"); back.Step != "aborted" {
 			t.Fatalf("rollback: %s", describeMove(back))
 		}
