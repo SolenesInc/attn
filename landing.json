@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.15.0",
+  "base": "802582e38dc3aefc3d3a38b20a4fc68a51567e1d",
+  "head": "2fd683018de862f3612ecdc39983e684c1ad663f",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 185.78,
+    "ranOn": "5d574e472856ab5642dc073a1e9d61d88307c416"
+  },
+  "noMediaReason": "The script draws the same card; only loading it without a run changes",
+  "recordings": []
+}
