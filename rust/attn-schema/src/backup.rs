@@ -307,9 +307,13 @@ pub fn take(fs: &Fs, source: &Connection, dir: &Path, at: SystemTime) -> Result<
     let taken = stamp(at);
     let mut existing = list_rotating(fs, dir)?.into_iter();
     let last = existing.rfind(|backup| backup.taken == taken);
-    let number = last.map_or(1, |last| last.number + 1);
-    let target = dir.join(Rotating { taken, number }.name());
-    let unfinished = dir.join(UNFINISHED_NAME);
+    let number = last.map_or(1, |last| last.number.wrapping_add(1));
+    let within = |name: &str| {
+        let joined = |dir| PathBuf::from(filepath::join(&[dir, name]));
+        dir.to_str().map_or_else(|| dir.join(name), joined)
+    };
+    let target = within(&Rotating { taken, number }.name());
+    let unfinished = within(UNFINISHED_NAME);
     remove_unfinished(fs, &unfinished);
     let copied = copy_to_file(fs, source, &unfinished)
         .context(|| format!("copy into {}", unfinished.display()));

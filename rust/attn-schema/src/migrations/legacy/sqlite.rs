@@ -15,7 +15,6 @@ use super::{legacy_migration_policy, profile_conversion};
 use crate::documents::{FieldSpec, collection_id, decode_fields, table_name};
 use crate::error::{Context, Error, Result};
 use crate::go_json::{self, Target};
-use crate::go_time;
 use crate::scan::{self, Text};
 use crate::session_cost::decode_session_cost_state;
 use crate::sqlite::{add_missing_column, column_exists, table_exists};
@@ -936,8 +935,8 @@ impl ToSql for Held {
 }
 
 fn restamped(stamp: &[u8]) -> Option<String> {
-    let parsed = go_time::parse_rfc3339(stamp).ok()?;
-    Some(go_time::four_digit_year(golang::sortable(parsed)))
+    let parsed = golang::timeparse::rfc3339(stamp).ok()?;
+    Some(golang::sortable(parsed))
 }
 
 fn restamp_table(conn: &Connection, table: &str, key: &str, columns: &[&str]) -> Result<usize> {
@@ -2337,10 +2336,10 @@ pub(super) fn apply_migration_155(conn: &Connection) -> Result<()> {
     while let Some(row) = rows.next()? {
         let id = scan::text(row, 0)?;
         let last_seen = scan::text(row, 1)?;
-        let Ok(at) = go_time::parse_rfc3339(&last_seen.0) else {
+        let Ok(at) = golang::timeparse::rfc3339(&last_seen.0) else {
             continue;
         };
-        let stamp = go_time::four_digit_year(golang::rfc3339_nano(at));
+        let stamp = golang::rfc3339_nano(at);
         if last_seen != stamp.as_str() {
             in_utc.insert(id, stamp);
         }

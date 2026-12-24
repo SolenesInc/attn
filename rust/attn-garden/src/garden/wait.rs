@@ -149,16 +149,6 @@ pub fn parse_wait(
     })
 }
 
-/// A person may write the hour with one digit, which `time.Parse` takes.
-fn parse_time(at: &str) -> Option<SystemTime> {
-    match at.as_bytes() {
-        [_, _, _, _, _, _, _, _, _, _, b'T', b'0'..=b'9', b':', ..] => {
-            golang::parse_rfc3339(&format!("{}0{}", &at[..11], &at[11..]))
-        }
-        _ => golang::parse_rfc3339(at),
-    }
-}
-
 fn deadline(seed_id: &str, at: &str, within: &str, now: SystemTime) -> Refusable<Moment> {
     let when = match (at, within) {
         ("", "") => {
@@ -183,7 +173,7 @@ fn deadline(seed_id: &str, at: &str, within: &str, now: SystemTime) -> Refusable
             now + Duration::from_nanos(nanos.unsigned_abs())
         }
         (at, "") => {
-            let Some(when) = parse_time(at) else {
+            let Some(when) = golang::parse_rfc3339(at) else {
                 return refuse(
                     REFUSAL_INVALID_INPUT,
                     format!(

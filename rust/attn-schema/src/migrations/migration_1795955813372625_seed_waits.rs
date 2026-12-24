@@ -2,13 +2,12 @@
 
 use std::time::SystemTime;
 
-use attn_rt::golang::{rfc3339_nano, zero_time};
+use attn_rt::golang::{rfc3339_nano, timeparse, zero_time};
 use rusqlite::{Connection, params};
 
 use crate::documents::table_name;
 use crate::error::{Error, Result};
 use crate::go_json::{self, Value};
-use crate::go_time;
 use crate::scan::{self, Text};
 
 const NO_DEADLINE: &str = "\n\nattn turned this standby into a wait when it replaced standby. The standby had no time, and every wait now has a deadline, so this wait's deadline was the upgrade. When you wait again, give it a deadline: attn seed wait <seed> -m \"…\" --in <duration>.";
@@ -114,7 +113,7 @@ fn move_reminders_alone_to_waits(tx: &Connection) -> Result<()> {
                 moved.tender,
                 moved.reminder.message,
                 moved.at,
-                go_time::four_digit_year(rfc3339_nano(moved.reminder.set_at)),
+                rfc3339_nano(moved.reminder.set_at),
                 moved.reminder.set_by
             ],
         )?;
@@ -147,12 +146,10 @@ fn read_reminder(stored: &[u8]) -> Result<Reminder> {
         };
         match (field, json.value(value)) {
             (None, _) | (_, Value::Null) => {}
-            (Some("set_at"), Value::String(text)) => {
-                match go_time::parse_rfc3339(text.as_bytes()) {
-                    Ok(at) => reminder.set_at = at,
-                    Err(why) => return Err(mismatch.unwrap_or_else(|| Error::new(why))),
-                }
-            }
+            (Some("set_at"), Value::String(text)) => match timeparse::rfc3339(text.as_bytes()) {
+                Ok(at) => reminder.set_at = at,
+                Err(why) => return Err(mismatch.unwrap_or_else(|| Error::new(why))),
+            },
             (Some("set_at"), _) => {
                 mismatch.get_or_insert_with(|| refused("time.Time"));
             }

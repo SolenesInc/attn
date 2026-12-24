@@ -4,7 +4,7 @@
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
-use attn_rt::files::Fs;
+use attn_rt::files::{self, Fs};
 use attn_rt::golang::filepath;
 use rusqlite::Connection;
 
@@ -51,7 +51,7 @@ pub(crate) fn remove_database(fs: &Fs, path: &Path) {
     }
 }
 
-fn copy_file_private(fs: &Fs, from: &Path, to: &Path) -> Result<()> {
+pub(crate) fn copy_file_private(fs: &Fs, from: &Path, to: &Path) -> Result<()> {
     use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
     let mut source = fs
         .open(std::fs::OpenOptions::new().read(true), from)
@@ -61,11 +61,13 @@ fn copy_file_private(fs: &Fs, from: &Path, to: &Path) -> Result<()> {
     let mut target = fs
         .open(&how, to)
         .map_err(|err| path_error("open", to, &err))?;
-    if let Err(err) = std::io::copy(&mut source, &mut target) {
+    let written = std::io::copy(&mut source, &mut target)
+        .map_err(|err| path_error("write", to, &err))
+        .and_then(|_| files::close(target).map_err(|err| path_error("close", to, &err)));
+    if let Err(err) = written {
         let _ = fs.remove_file(to);
-        return Err(path_error("write", to, &err));
+        return Err(err);
     }
-    drop(target);
     fs.set_permissions(to, std::fs::Permissions::from_mode(0o600))
         .map_err(|err| path_error("chmod", to, &err))
 }

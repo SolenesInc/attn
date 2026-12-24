@@ -2,10 +2,12 @@
 
 #![allow(clippy::disallowed_methods)]
 
+use std::collections::HashSet;
 use std::path::Path;
+use std::time::SystemTime;
 
 use attn_rt::files::{Fs, here};
-use attn_schema::{open_current_store, open_upgraded_store};
+use attn_schema::{backup, open_current_store, open_upgraded_store};
 
 fn identity(fs: &Fs, path: &Path) -> String {
     let store = open_current_store(fs, path).unwrap();
@@ -67,5 +69,30 @@ fn a_database_of_a_newer_attn_is_refused_and_left_as_it_is() {
         );
         assert!(open_current_store(fs, &home).is_err());
         assert_eq!(fs.read(&home).unwrap(), before);
+    });
+}
+
+#[test]
+fn a_protected_backup_stays_whatever_way_its_folder_was_named() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir(dir.path().join("elsewhere")).unwrap();
+    let named = dir.path().join("elsewhere/../backups");
+    here(|fs| {
+        let source = rusqlite::Connection::open_in_memory().unwrap();
+        let taken = backup::take(fs, &source, &named, SystemTime::UNIX_EPOCH).unwrap();
+        backup::prune(fs, &named, 0, &HashSet::from([taken.clone()])).unwrap();
+        assert!(fs.metadata(&taken).is_ok(), "{}", taken.display());
+    });
+}
+
+#[test]
+fn a_backup_after_the_highest_number_is_taken_as_go_takes_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let highest = format!("attn-19700101-000000-{}.db", i64::MAX);
+    std::fs::write(dir.path().join(highest), "").unwrap();
+    here(|fs| {
+        let source = rusqlite::Connection::open_in_memory().unwrap();
+        let taken = backup::take(fs, &source, dir.path(), SystemTime::UNIX_EPOCH).unwrap();
+        assert!(fs.metadata(&taken).is_ok(), "{}", taken.display());
     });
 }

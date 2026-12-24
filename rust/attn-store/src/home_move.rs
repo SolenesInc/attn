@@ -221,7 +221,8 @@ fn copy_snapshot(fs: &Fs, from: &Path, to: &Path) -> Result<()> {
     let mut write = OpenOptions::new();
     let write = write.create(true).write(true).truncate(true).mode(0o600);
     let mut copy = fs.open(write, to).map_err(|err| opening(to, err))?;
-    if let Err(err) = std::io::copy(&mut source, &mut copy) {
+    let written = std::io::copy(&mut source, &mut copy).and_then(|_| files::close(copy));
+    if let Err(err) = written {
         let _ = fs.remove_file(to);
         return Err(err.into());
     }

@@ -225,12 +225,8 @@ fn recovered_history(fs: &Fs, path: &Path) -> Result<History> {
         let recovered = dir.join("attn.db");
         for suffix in ["", "-journal"] {
             let source = storage_split::suffixed(path, suffix);
-            let content = fs
-                .read(&source)
-                .map_err(|err| path_error("open", &source, &err))?;
             let target = storage_split::suffixed(&recovered, suffix);
-            fs.write(&target, content, 0o600)
-                .map_err(|err| path_error("open", &target, &err))?;
+            storage_split::copy_file_private(fs, &source, &target)?;
         }
         read_history(&recover(fs, &recovered)?)
     };
@@ -438,4 +434,34 @@ pub(crate) fn apply_pending(conn: &Connection, history: &History, through: i64) 
         }
         Ok(tx.commit()?)
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use attn_rt::golang::valid_stamp;
+
+    use super::*;
+
+    #[test]
+    fn every_migration_id_is_one_that_go_registers() {
+        for pair in all_migrations().windows(2) {
+            assert!(pair[0].version < pair[1].version, "{}", pair[1].version);
+        }
+        let after_legacy = SQL_MIGRATIONS
+            .iter()
+            .map(|&(version, ..)| version)
+            .chain(timestamped::WRITTEN_IN_GO.iter().map(|m| m.version));
+        for version in after_legacy {
+            assert!(version > LAST_LEGACY_VERSION, "{version}");
+            assert!(version < 1 << 53, "{version}");
+            let id = version.to_string();
+            match id.len() {
+                14 => assert!(valid_stamp(&format!("{}-{}", &id[..8], &id[8..])), "{id}"),
+                length => assert_eq!(length, 16, "{id}"),
+            }
+        }
+        for &(version, _, sql) in SQL_MIGRATIONS {
+            assert!(!sql.is_empty(), "{version}");
+        }
+    }
 }

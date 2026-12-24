@@ -4,9 +4,9 @@ use std::sync::Arc;
 
 use attn_protocol::{CopyRow, SessionID};
 use attn_rt::bus::{Event, log};
-use attn_rt::db;
 use attn_rt::files::Fs;
 use attn_rt::golang::{self, quote};
+use attn_rt::{db, panics};
 use attn_schema::backup;
 use rusqlite::{Connection, params};
 
@@ -244,8 +244,11 @@ impl HomeStore {
         }
         let (dir, at) = (dir.to_path_buf(), self.0.clock.wall());
         let take = move |fs: &Fs| {
-            let source = db::connect_read_only(fs, &from).doing(|| "backup")?;
-            backup::take(fs, &source, &dir, at).doing(|| "backup")
+            panics::catch(|| {
+                let source = db::connect_read_only(fs, &from).doing(|| "backup")?;
+                backup::take(fs, &source, &dir, at).doing(|| "backup")
+            })
+            .unwrap_or_else(|panic| Err(StoreError::new(format!("backup: panicked: {panic}"))))
         };
         self.0.db.alone(take).await
     }

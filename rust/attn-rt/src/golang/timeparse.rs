@@ -1,19 +1,11 @@
-//! Go's time.Parse of an RFC 3339 time, as time.Time reads one from JSON, with the words of its errors.
+//! Go's time.Parse of an RFC 3339 time, with the words of its errors.
 
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 const LAYOUT: &str = "2006-01-02T15:04:05Z07:00";
 
-pub(crate) fn parse_rfc3339(value: &[u8]) -> Result<SystemTime, String> {
+pub fn rfc3339(value: &[u8]) -> Result<SystemTime, String> {
     Parsing { value, rest: value }.time()
-}
-
-/// A time that was formatted, with a year before 1 written as Go writes it.
-pub(crate) fn four_digit_year(mut formatted: String) -> String {
-    if formatted.starts_with('-') {
-        formatted.insert(1, '0');
-    }
-    formatted
 }
 
 struct Parsing<'a> {
