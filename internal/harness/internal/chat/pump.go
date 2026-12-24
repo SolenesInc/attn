@@ -120,17 +120,14 @@ func (t *Turn) Pump(ctx context.Context, st *Step, stored *[]chatlog.Input, opts
 		}
 		st.SetCaughtUp()
 	}
-	botInstructions, err := st.chat.log.BotInstructionsSent(ctx, owed)
+	told, err := st.chat.log.BotTold(ctx, owed)
 	if err != nil {
 		return err
 	}
 	if !isCompact && !isCommand && (plan.Action == InjectPrompt || st.Applied.InstructionsVersion == st.Desired.InstructionsVersion) {
-		if note, version := st.chat.h.host.Sessions().BotInstructionsNote(st.chat.ID(), cmp.Or(prompt.BotInstructions, botInstructions)); version != nil {
-			botInstructions = version
-			if note != "" {
-				preface = append(preface, note)
-			}
-		}
+		told.Instructions = cmp.Or(prompt.BotInstructions, told.Instructions)
+		notes, now := st.chat.h.host.Sessions().BotNotes(ctx, st.chat.ID(), told)
+		preface, told = append(preface, notes...), now
 	}
 	if err := opts.Send(prompt, plan, strings.Join(preface, "\n\n")); err != nil {
 		return err
@@ -140,7 +137,7 @@ func (t *Turn) Pump(ctx context.Context, st *Step, stored *[]chatlog.Input, opts
 		opts.BeforeBegin(prompt, now)
 	}
 	for _, part := range parts {
-		if added, ok := t.Take(st, stored, part, prompt.ID, botInstructions, now); ok && opts.OnInputEntry != nil {
+		if added, ok := t.Take(st, stored, part, prompt.ID, told, now); ok && opts.OnInputEntry != nil {
 			opts.OnInputEntry(added)
 		}
 	}
@@ -165,9 +162,9 @@ func (t *Turn) steer(st *Step, stored []chatlog.Input, opts PumpOptions) error {
 	return nil
 }
 
-// Take marks that the agent has in, which the prompt that goes by the id prompt carried, with its bot's instructions at botInstructions.
-func (t *Turn) Take(st *Step, stored *[]chatlog.Input, in chatlog.Input, prompt string, botInstructions *int, at int64) (chatlog.Entry, bool) {
-	sent := chatlog.Move{ID: in.ID, To: chatlog.InputSent, BotInstructions: botInstructions}
+// Take marks that the agent has in, which the prompt that goes by the id prompt carried, and that it has been told of its bot up to told.
+func (t *Turn) Take(st *Step, stored *[]chatlog.Input, in chatlog.Input, prompt string, told harness.BotTold, at int64) (chatlog.Entry, bool) {
+	sent := chatlog.Move{ID: in.ID, To: chatlog.InputSent, BotTold: told}
 	if prompt != in.ID {
 		sent.Prompt = prompt
 	}

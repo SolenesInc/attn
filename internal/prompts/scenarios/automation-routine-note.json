@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "id": "automation-routine-note",
+  "description": "A Revert of the bot's change, for the bot chat.",
+  "recipient": "automation",
+  "event": "routine-note",
+  "values": {
+    "definition": "Morning check-in",
+    "reverted": "true",
+    "removed": "Morning check-in · Weekdays at 07:00\n4. List every order that waits to be packed.",
+    "added": "Morning check-in · Weekdays at 08:30",
+    "something_removed": "true"
+  }
+}

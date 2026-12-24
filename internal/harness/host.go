@@ -88,6 +88,15 @@ type MCPServer struct {
 	Env         map[string]string `json:"env,omitempty"`
 }
 
+// BotTold is how far a chat's agent has been told what others changed in its bot.
+type BotTold struct {
+	// Instructions is the version of the bot's instructions that the agent has, nil when attn knows of none.
+	Instructions *int
+	// RoutineChanges is the entry of the bot chat up to which the agent was told of changed routines, nil when attn knows
+	// of none.
+	RoutineChanges *int64
+}
+
 type HostSessions interface {
 	Get(id SessionID) *protocol.Session
 	List() []*protocol.Session
@@ -102,9 +111,9 @@ type HostSessions interface {
 	LaunchInfo(id SessionID, agent ID) SessionLaunchInfo
 	Instructions(id SessionID, agentTools bool, launchMap string) (string, int)
 	InstructionsVersion(id SessionID) int
-	// BotInstructionsNote is what a prompt says of the changes that others made to the instructions of the session's bot
-	// since version sent, "" for none, and the version they are at, nil for a session without a bot.
-	BotInstructionsNote(id SessionID, sent *int) (note string, version *int)
+	// BotNotes are what a prompt says of the changes that others made to the session's bot since told, and what its agent
+	// has been told with them.
+	BotNotes(ctx context.Context, id SessionID, told BotTold) (notes []string, now BotTold)
 	RefuseStart(id SessionID) error
 	Reload(id SessionID, cols, rows int) error
 	LaunchUnconfirmed(id SessionID, reason string)

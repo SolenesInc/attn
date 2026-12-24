@@ -91,6 +91,14 @@ func leafOpening(body Node) Node {
 		Bind("identity", leafIdentity), Bind("brief", Trim(body)))
 }
 
+func routineChange(whenReverted, whenChanged Node) Node {
+	return Join("",
+		Choose(Enabled(reverted), whenReverted, whenChanged),
+		When(Present(linesRemoved), onNextLine(changeRemoved)),
+		When(Present(linesAdded), onNextLine(changeAdded)),
+		When(Enabled(somethingRemoved), onNextLine(changeNoLongerApplies)))
+}
+
 func originRecipients() []Recipient {
 	return []Recipient{
 		{ID: "delegation", Description: "Visible delegated session; appended after launch instructions.", Events: []Event{
@@ -127,13 +135,13 @@ func originRecipients() []Recipient {
 					When(Present(newestTalk), Use("automation.routine-run-newest", "content/automation/routine-run-newest.md", Bind("newest", Input(newestTalk)))),
 					Use("automation.routine-run-prompt", "content/automation/routine-run-prompt.md", Bind("prompt", Input(brief))))),
 			On("routine-changed", "message_fragment", "What others changed in a routine since its last run, placed among the messages in the prompt of its next run.",
-				Join("",
-					Choose(Enabled(reverted),
-						Use("automation.routine-reverted", "content/automation/routine-reverted.md"),
-						Use("automation.routine-changed", "content/automation/routine-changed.md")),
-					When(Present(linesRemoved), onNextLine(changeRemoved)),
-					When(Present(linesAdded), onNextLine(changeAdded)),
-					When(Enabled(somethingRemoved), onNextLine(changeNoLongerApplies)))),
+				routineChange(
+					Use("automation.routine-reverted", "content/automation/routine-reverted.md"),
+					Use("automation.routine-changed", "content/automation/routine-changed.md"))),
+			On("routine-note", "message_fragment", "In front of the next prompt of a bot's chat, after someone other than the bot changed one of its routines.",
+				Use("automation.routine-note", "content/automation/routine-note.md", Bind("text", routineChange(
+					Use("automation.bot-routine-reverted", "content/automation/bot-routine-reverted.md", Bind("name", Quoted(automationName))),
+					Use("automation.bot-routine-changed", "content/automation/bot-routine-changed.md", Bind("name", Quoted(automationName))))))),
 			On("routine-result", "user_message", "What a run in a routine chat answered, handed to the bot in its bot chat as attn's note.",
 				Use("automation.routine-result", "content/automation/routine-result.md",
 					Bind("name", Quoted(automationName)),

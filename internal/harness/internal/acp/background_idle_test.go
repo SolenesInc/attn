@@ -73,7 +73,9 @@ func (bgTestSessions) RefuseStart(harness.SessionID) error                   { r
 
 func (bgTestSessions) Instructions(harness.SessionID, bool, string) (string, int) { return "", 0 }
 func (bgTestSessions) InstructionsVersion(harness.SessionID) int                  { return 0 }
-func (bgTestSessions) BotInstructionsNote(harness.SessionID, *int) (string, *int) { return "", nil }
+func (bgTestSessions) BotNotes(_ context.Context, _ harness.SessionID, told harness.BotTold) ([]string, harness.BotTold) {
+	return nil, told
+}
 
 type bgTestEvents struct{ harness.Events }
 

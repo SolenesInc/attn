@@ -433,7 +433,7 @@ func (h *handler) steered(s *step, got received, input string) {
 }
 
 func (h *handler) takeSteer(s *step, in chatlog.Input, at int64) {
-	if added, ok := h.turn.Take(s.Step, &s.stored, in, in.ID, nil, at); ok {
+	if added, ok := h.turn.Take(s.Step, &s.stored, in, in.ID, harness.BotTold{}, at); ok {
 		h.tail.SetNewest(added)
 	}
 }

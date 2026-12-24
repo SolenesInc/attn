@@ -401,7 +401,7 @@ func (fx *effects) read(request string) {
 	for _, part := range parts {
 		i := slices.IndexFunc(fx.stored, func(in chatlog.Input) bool { return in.ID == part.Input })
 		if i >= 0 {
-			fx.m.turn.Take(fx.st, &fx.stored, fx.stored[i], parts[0].Input, nil, fx.at())
+			fx.m.turn.Take(fx.st, &fx.stored, fx.stored[i], parts[0].Input, harness.BotTold{}, fx.at())
 		}
 	}
 }
