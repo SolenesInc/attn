@@ -7,6 +7,7 @@ extern crate self as attn_store;
 #[path = "../tests/play/mod.rs"]
 mod play;
 
+mod bus;
 mod error;
 mod files;
 mod home_store;
@@ -23,6 +24,7 @@ mod timestamps;
 mod turn;
 mod writes;
 
+pub use bus::trim_garden_receipts;
 pub use error::{Kind, Result, StoreError};
 pub use files::Files;
 pub use home_store::{Fence, HomeStore};

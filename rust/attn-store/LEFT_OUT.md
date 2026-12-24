@@ -5,9 +5,18 @@ Each thing that Go has and this crate has not, with what happens in its place. A
 ## All files
 
 - A store without a database, which keeps its rows in maps. Every store here has a home.db and a machine.db. `:memory:` opens, and one thread then serves everything.
-- Go's tests one by one. `internal/rustvalues` prints what Go answers to `testdata/store.json`, and `tests/values.rs` plays the same calls. `internal/enginecompare` sends both stores made-up ones.
+- What `cmd/attnd` never reaches: `New` and `newMapBackedStore` (`store.go`), which only Go's tests call, and `Store.queryDocuments` (`documents.go`).
+- Go's tests one by one. `internal/rustvalues` prints what Go answers to `testdata/store*.json`, and `tests/values.rs` plays the same calls. `internal/enginecompare` sends both stores made-up ones.
 - The words of Go's JSON reader. What stands before them is the same, and the words are serde's.
 - A write that takes no lock and runs beside a locked one. It takes no lock here either, and it waits for its turn on the writer's thread.
+
+## bus.go
+
+- The log and its consumers. They are `attn_rt::bus::log::EventLog`, over `Store::database` and with `trim_garden_receipts`. The comparer and the scenes of this crate play them too.
+- `AdvanceBusConsumerCursor`, which only Go's tests call.
+- `BusLogSize`, which only `attn bus trim` calls. That command stays Go's, and the method comes with it.
+- A limit of 0 for `BusEventsSince`, which Go reads as 100. No caller gives it.
+- The time of a single event given to `AppendBusEvents`. Go writes `now` for it, and the log here writes the event's own time. `sqlBusStore` hands on no such time.
 
 ## home_store.go
 

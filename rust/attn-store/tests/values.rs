@@ -43,9 +43,9 @@ fn alike(go: &Value, rust: &Value) -> bool {
 
 #[tokio::test]
 async fn the_store_answers_as_go_does() {
-    let values: Values = serde_json::from_str(play::VALUES).unwrap();
+    let groups = play::VALUES.map(|group| serde_json::from_str::<Values>(group).unwrap());
     let mut differences = Vec::new();
-    for scene in &values.scenes {
+    for scene in groups.iter().flat_map(|group| &group.scenes) {
         let dir = tempfile::tempdir().unwrap();
         let mirror = play::new_folder(dir.path(), scene.seeds.as_deref().unwrap_or_default());
         let mut world = World::open(dir.path(), &mirror);

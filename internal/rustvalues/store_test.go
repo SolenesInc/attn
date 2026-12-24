@@ -40,6 +40,12 @@ func aScene(t *testing.T, name string, seeds []storeplay.Seed, calls ...storepla
 	return played
 }
 
+// matchesScenes compares the scenes of one group of the store's files with those that the crate replays.
+func matchesScenes(t *testing.T, group string, scenes ...scene) {
+	t.Helper()
+	matches(t, "../../rust/attn-store/testdata/store_"+group+".json", map[string]any{"scenes": scenes})
+}
+
 func inHome(statements ...string) []storeplay.Seed {
 	var seeds []storeplay.Seed
 	for _, statement := range statements {

@@ -1,6 +1,8 @@
 //! Replays on the crate's store the calls that internal/storeplay plays on Go's, and answers in the same shape.
 #![allow(clippy::disallowed_methods, dead_code)]
 
+mod bus;
+
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -45,7 +47,11 @@ pub fn execute(path: &Path, statements: &[String]) {
 }
 
 const SCHEMA_IMAGE: &[u8] = include_bytes!("../../../../internal/store/schema.sqlite.gz");
-pub const VALUES: &str = include_str!("../../testdata/store.json");
+/// The scenes of each group of files. The first also has the statements that make a machine.db and a mirror.db.
+pub const VALUES: [&str; 2] = [
+    include_str!("../../testdata/store.json"),
+    include_str!("../../testdata/store_bus.json"),
+];
 
 #[derive(serde::Deserialize)]
 struct Statements {
@@ -64,7 +70,7 @@ pub fn new_folder(dir: &Path, seeds: &[Seed]) -> Vec<String> {
     let mut home = Vec::new();
     std::io::Read::read_to_end(&mut flate2::read::GzDecoder::new(SCHEMA_IMAGE), &mut home).unwrap();
     files::here(|fs| fs.write(path(dir, "home"), home, 0o600)).unwrap();
-    let statements: Statements = serde_json::from_str(VALUES).unwrap();
+    let statements: Statements = serde_json::from_str(VALUES[0]).unwrap();
     execute(&path(dir, "machine"), &statements.machine);
     for seed in seeds {
         execute(&path(dir, &seed.file), std::slice::from_ref(&seed.sql));
@@ -121,18 +127,29 @@ impl Given<'_> {
     }
 
     fn facts(&mut self) -> Vec<Event> {
-        let fact = |fact: &Value| {
-            let text = |name| fact[name].as_str().unwrap_or_default().to_string();
-            Event {
-                payload: text("payload"),
-                ..Event::new(&text("name"), &text("subject"))
-            }
-        };
-        self.0.by_ref().map(fact).collect()
+        self.0.by_ref().map(event).collect()
+    }
+
+    fn event(&mut self) -> Event {
+        event(self.0.next().expect("the call is given too little"))
+    }
+
+    fn events(&mut self) -> Vec<Event> {
+        self.take::<Vec<Value>>().iter().map(event).collect()
     }
 
     fn hook(&mut self) {
         self.0.next().expect("the call is given too little");
+    }
+}
+
+fn event(given: &Value) -> Event {
+    let text = |name| given[name].as_str().unwrap_or_default().to_string();
+    Event {
+        payload: text("payload"),
+        source: text("source"),
+        created_at: golang::parse_rfc3339(&text("CreatedAt")),
+        ..Event::new(&text("name"), &text("subject"))
     }
 }
 
@@ -303,7 +320,12 @@ impl World {
                 let applied = store.apply_session_cost_snapshot(&id, state, given.take());
                 told(applied.await?)
             }
-            unknown => panic!("the crate's player has no call {unknown}"),
+            op => {
+                if let Some(answer) = bus::answer(&store, op, given).await {
+                    return answer;
+                }
+                panic!("the crate's player has no call {op}")
+            }
         }
     }
 
