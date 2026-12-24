@@ -6,14 +6,14 @@ use attn_garden::inbox;
 use attn_git::prreadiness::{Cursor, Evaluation, Mode, preserve_feedback_cursor, validate_config};
 use attn_protocol::SessionID;
 use attn_rt::golang::{self, text::equal_fold};
-use rusqlite::{Connection, OptionalExtension, Row, ToSql, params};
+use rusqlite::{Connection, OptionalExtension, ToSql, params};
 
 use crate::error::{Result, StoreError};
 use crate::inbox::put_inbox;
 use crate::session_pull_requests::{
     RECORD_COLUMNS, SessionPullRequestRecord, SessionPullRequestStatus, insert, record_at,
 };
-use crate::sql::Sql;
+use crate::sql::{Row, Sql};
 use crate::store::Store;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -217,9 +217,9 @@ impl Store {
                 let current = tx
                     .one(query, params![to, rec.pr_id], |row| {
                         Ok((
-                            row.get::<_, String>(0)?,
-                            row.get::<_, String>(1)?,
-                            row.get::<_, String>(2)?,
+                            row.get::<String>(0)?,
+                            row.get::<String>(1)?,
+                            row.get::<String>(2)?,
                         ))
                     })
                     .optional()?;
@@ -561,11 +561,11 @@ impl Store {
                 let (current_mode, current_reviewer, current_created_at, active, previous_error) =
                     tx.one(query, params![to, pr_id], |row| {
                         Ok((
-                            row.get::<_, String>(0)?,
-                            row.get::<_, String>(1)?,
-                            row.get::<_, String>(2)?,
-                            row.get::<_, bool>(3)?,
-                            row.get::<_, String>(4)?,
+                            row.get::<String>(0)?,
+                            row.get::<String>(1)?,
+                            row.get::<String>(2)?,
+                            row.get::<bool>(3)?,
+                            row.get::<String>(4)?,
                         ))
                     })?;
                 let stored = (

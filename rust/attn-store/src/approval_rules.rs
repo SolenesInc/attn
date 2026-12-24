@@ -3,10 +3,10 @@ use std::time::SystemTime;
 
 use attn_foundation::{protocol, shortid};
 use attn_protocol::{ApprovalRule, SessionID};
-use rusqlite::{Connection, OptionalExtension, Row, ToSql, params};
+use rusqlite::{Connection, OptionalExtension, ToSql, params};
 
 use crate::error::{Kind, Result, StoreError};
-use crate::sql::Sql;
+use crate::sql::{Row, Sql};
 use crate::store::Store;
 
 const APPROVAL_RULE_COLUMNS: &str = "id, tool, pattern, scope, made_in, made_at";

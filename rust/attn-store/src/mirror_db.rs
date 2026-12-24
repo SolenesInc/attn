@@ -7,7 +7,7 @@ use rusqlite::{Connection, OptionalExtension};
 
 use crate::error::{Doing, Result};
 use crate::outpost_copy::{APPROVAL_RULES, SESSIONS, SETTINGS, TERMINAL_BINDINGS};
-use crate::sql::Sql;
+use crate::sql::{Row, Sql};
 
 pub const MIRROR_DB_FILE_NAME: &str = "mirror.db";
 
@@ -93,10 +93,10 @@ pub(crate) fn load_mirror_state(mirror: &Connection) -> Result<MirrorState> {
     let runtimes: Vec<SessionID> = mirror
         .column("SELECT session_id FROM session_runtime", [])
         .doing(|| "read mirror session runtime")?;
-    let setting = |row: &rusqlite::Row| {
+    let setting = |row: &Row| {
         Ok((
             row.get(0)?,
-            row.get::<_, Option<String>>(1)?.unwrap_or_default(),
+            row.get::<Option<String>>(1)?.unwrap_or_default(),
         ))
     };
     let settings = mirror

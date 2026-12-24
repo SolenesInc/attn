@@ -11,14 +11,14 @@ use rusqlite::{Connection, OptionalExtension, params};
 use crate::bus;
 use crate::conversation::SessionConversation;
 use crate::crew_members::record_member_session;
-use crate::error::{Doing, Result, StoreError};
+use crate::error::{Doing, Result};
 use crate::files::Files;
 use crate::launch_desktops::bind_terminal;
 use crate::profiles::{
     Arranging, load_desktop, pane_creation_times, remove_session_tiles, require_terminal,
     write_arrangement,
 };
-use crate::session_ledger::{SESSION_CLOSED, SessionClose};
+use crate::session_ledger::{SessionClose, session_is_closed};
 use crate::sql::Sql;
 use crate::store::Store;
 use crate::terminal_views::route_through_terminal;
@@ -94,7 +94,7 @@ fn succeed(
     let open = "SELECT 1 FROM sessions WHERE id = ? AND closed_at = ''";
     let open: Option<i64> = tx.value(open, [from]).optional().doing(succeeding)?;
     if open.is_none() {
-        return Err(StoreError::new(SESSION_CLOSED).context(succeeding()));
+        return Err(session_is_closed().context(succeeding()));
     }
     let moment = golang::rfc3339_nano(clock.wall());
     open_successor(tx, succession, &moment).doing(|| format!("open successor {to}"))?;

@@ -54,7 +54,7 @@ impl Files<'_> {
         let mut ids = Vec::new();
         for conn in self.all() {
             let _ = conn.each(query, params, |row| {
-                let Ok(id) = row.get::<_, SessionID>(0) else {
+                let Ok(id) = row.get::<SessionID>(0) else {
                     return ControlFlow::Break(());
                 };
                 if seen.insert(id.clone()) {

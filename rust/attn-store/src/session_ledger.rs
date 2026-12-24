@@ -11,7 +11,7 @@ use attn_protocol::{
 };
 use attn_rt::golang;
 use rusqlite::types::Value;
-use rusqlite::{Connection, OptionalExtension, Row, params, params_from_iter};
+use rusqlite::{Connection, OptionalExtension, params, params_from_iter};
 
 use crate::asks::close_session_asks;
 use crate::bots::remove_session_bot;
@@ -25,13 +25,15 @@ use crate::session_monitor_cost::{
     ON_RUNTIME_COST_CONFLICT, UPSERT_RUNTIME_COST, decode_session_monitor_cost,
     finalize_session_cost,
 };
-use crate::sql::{Sql, filled, text};
+use crate::sql::{Row, Sql};
 use crate::store::Store;
 use crate::timestamps::parse_store_time;
 use crate::turn::settle_owed_turns;
 
 /// Go's ErrSessionClosed.
-pub(crate) const SESSION_CLOSED: &str = "session is closed";
+pub(crate) fn session_is_closed() -> StoreError {
+    StoreError::of(Kind::SessionClosed, "session is closed")
+}
 
 const SESSION_LEDGER_DEFAULT_LIMIT: i64 = 20;
 const SESSION_LEDGER_MAX_LIMIT: i64 = 1000;
@@ -200,7 +202,7 @@ fn count_by(conn: &Connection, column: &str, window: &Selection) -> Result<BTree
     );
     let counts = conn
         .all(&query, params_from_iter(&window.args), |row| {
-            Ok((filled(row, 0)?, row.get(1)?))
+            Ok((row.filled(0)?, row.get(1)?))
         })
         .doing(|| format!("count ledger {column}"))?;
     let named = |(value, count): (Option<String>, i64)| Some((value?, count));
@@ -218,9 +220,9 @@ fn count_profiles(conn: &Connection, window: &Selection) -> Result<Vec<SessionLe
     );
     conn.all(&query, params_from_iter(&window.args), |row| {
         Ok(SessionLedgerProfileFacet {
-            profile_id: text(row, 0)?,
-            name: text(row, 1)?,
-            deleted: filled(row, 2)?.map(|_| true),
+            profile_id: row.get(0)?,
+            name: row.get(1)?,
+            deleted: row.filled(2)?.map(|_| true),
             count: row.get(3)?,
         })
     })
@@ -232,13 +234,13 @@ fn directory_uses(conn: &Connection) -> Result<Vec<SessionDirectoryUse>> {
     let used = |row: &Row| {
         let mut last_at = None;
         for column in 3..6 {
-            let at = filled(row, column)?.and_then(|at| parse_store_time(&at));
+            let at = row.filled(column)?.and_then(|at| parse_store_time(&at));
             last_at = last_at.max(at);
         }
         Ok(SessionDirectoryUse {
-            directory: text(row, 0)?,
-            host: text(row, 1)?,
-            profile: text(row, 2)?,
+            directory: row.get(0)?,
+            host: row.get(1)?,
+            profile: row.get(2)?,
             last_at,
         })
     };
@@ -267,13 +269,13 @@ pub(crate) fn finalize_session_cost_in(tx: &Connection, id: &str) -> Result<()> 
 }
 
 fn conversation_released_by(tx: &Connection, id: &str) -> Result<String> {
-    let released = tx
+    let released: Option<String> = tx
         .one(
             "SELECT closed.resume_session_id FROM sessions AS closed
 		WHERE closed.id = ? AND TRIM(closed.resume_session_id) != ''
 		AND NOT EXISTS (SELECT 1 FROM sessions AS other WHERE other.resume_session_id = closed.resume_session_id AND other.host = closed.host AND other.agent = closed.agent AND other.closed_at = '' AND other.id != closed.id)",
             [id],
-            |row| text(row, 0),
+            |row| row.get(0),
         )
         .optional()?;
     Ok(released.unwrap_or_default().trim().to_string())
@@ -282,14 +284,15 @@ fn conversation_released_by(tx: &Connection, id: &str) -> Result<String> {
 impl Files<'_> {
     fn ledger_entry(&self, row: &Row) -> Result<SessionLedgerEntry> {
         let labels = SessionLabels {
-            user_label: text(row, 3)?,
-            harness_title: text(row, 4)?,
+            user_label: row.get(3)?,
+            harness_title: row.get(4)?,
         };
-        let (id, agent, directory) = (text(row, 2)?, text(row, 5)?, text(row, 7)?);
-        let member_key = filled(row, 0)?;
-        let closed_at = filled(row, 18)?;
-        let closed_by = or_nobody(filled(row, 19)?.as_deref(), Actor::parse)?;
-        let snoozed_until = golang::parse_rfc3339(&text(row, 21)?)
+        let (id, agent, directory): (String, String, String) =
+            (row.get(2)?, row.get(5)?, row.get(7)?);
+        let member_key = row.filled(0)?;
+        let closed_at = row.filled(18)?;
+        let closed_by = or_nobody(row.filled(19)?.as_deref(), Actor::parse)?;
+        let snoozed_until = golang::parse_rfc3339(&row.get::<String>(21)?)
             .filter(|until| *until > self.store.clock.wall() && closed_at.is_none());
         Ok(SessionLedgerEntry {
             label: labels.shown(&id, &directory, &agent),
@@ -297,27 +300,27 @@ impl Files<'_> {
             agent,
             directory,
             member_name: match member_key {
-                Some(_) => Some(text(row, 1)?),
+                Some(_) => Some(row.get(1)?),
                 None => None,
             },
             member_key,
-            kind: text(row, 6)?,
-            profile_id: text(row, 8)?,
-            priority: (row.get::<_, i64>(9)? != 0).then_some(true),
-            profile_name: text(row, 10)?,
-            profile_deleted: filled(row, 11)?.map(|_| true),
-            branch: filled(row, 12)?,
-            is_worktree: (row.get::<_, i64>(13)? == 1).then_some(true),
-            main_repo: filled(row, 14)?,
-            repository: filled(row, 15)?,
-            state: text(row, 16)?,
-            last_seen: text(row, 17)?,
+            kind: row.get(6)?,
+            profile_id: row.get(8)?,
+            priority: (row.get::<i64>(9)? != 0).then_some(true),
+            profile_name: row.get(10)?,
+            profile_deleted: row.filled(11)?.map(|_| true),
+            branch: row.filled(12)?,
+            is_worktree: (row.get::<i64>(13)? == 1).then_some(true),
+            main_repo: row.filled(14)?,
+            repository: row.filled(15)?,
+            state: row.get(16)?,
+            last_seen: row.get(17)?,
             closed_by: closed_at.is_some().then(|| closed_by_wire(closed_by)),
-            close_reason: filled(row, 20)?.filter(|_| closed_at.is_some()),
+            close_reason: row.filled(20)?.filter(|_| closed_at.is_some()),
             closed_at,
             turn_snoozed_until: snoozed_until.map(golang::rfc3339_nano),
-            host: Some(self.wire_host(text(row, 22)?)).filter(|host| !host.is_empty()),
-            conversation_pinned_at: filled(row, 23)?,
+            host: Some(self.wire_host(row.get(22)?)).filter(|host| !host.is_empty()),
+            conversation_pinned_at: row.filled(23)?,
             ..SessionLedgerEntry::default()
         })
     }
@@ -626,7 +629,7 @@ impl Store {
             while named.len() < limit
                 && let Some(row) = rows.next().doing(matching)?
             {
-                let entry = files.ledger_entry(row).doing(matching)?;
+                let entry = files.ledger_entry(&Row::of(row)).doing(matching)?;
                 if sessionref::names(&reference, &entry.id) {
                     named.push(entry);
                 }

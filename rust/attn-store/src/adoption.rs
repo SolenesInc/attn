@@ -2,8 +2,9 @@ use attn_protocol::SessionID;
 use attn_rt::golang;
 use rusqlite::{Connection, OptionalExtension, params};
 
-use crate::error::{Doing, Kind, Result, StoreError};
+use crate::error::{Doing, Result, StoreError};
 use crate::profiles::load_live_profile;
+use crate::session_ledger::session_is_closed;
 use crate::sql::Sql;
 use crate::store::Store;
 
@@ -51,7 +52,7 @@ fn adopt(tx: &Connection, a: &Adoption, created_at: String) -> Result<(AdoptionO
         .optional()
         .doing(under)?;
     let Some((profile, _, agent, host)) = parent else {
-        return Err(StoreError::of(Kind::SessionClosed, "session is closed").context(under()));
+        return Err(session_is_closed().context(under()));
     };
 
     let holder = params![profile, agent, host, conversation];

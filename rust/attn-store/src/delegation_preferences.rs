@@ -3,10 +3,10 @@ use std::time::SystemTime;
 use attn_foundation::delegationprefs;
 use attn_protocol::DelegationPreferences;
 use attn_rt::{gojson, golang};
-use rusqlite::{Connection, OptionalExtension, Row, params};
+use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::error::{Doing, Kind, Result, StoreError};
-use crate::sql::Sql;
+use crate::sql::{Row, Sql};
 use crate::store::Store;
 use crate::timestamps::parse_store_time;
 

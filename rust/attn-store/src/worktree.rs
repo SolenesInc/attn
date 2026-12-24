@@ -5,12 +5,12 @@ use attn_foundation::protocol::timestamp_time;
 use attn_rt::bus::Event;
 use attn_rt::gojson::{self, is_default};
 use attn_rt::golang::{self, rfc3339_local};
-use rusqlite::{Row, params};
+use rusqlite::params;
 use serde::{Deserialize, Serialize};
 
 use crate::error::Result;
 use crate::files::{Files, begin};
-use crate::sql::Sql;
+use crate::sql::{Row, Sql};
 use crate::store::Store;
 
 pub const WORKTREE_ORIGIN_ATTN: &str = "attn";
@@ -154,7 +154,7 @@ fn worktree(row: &Row) -> rusqlite::Result<Option<Worktree>> {
             path: row.get(0)?,
             branch: row.get(1)?,
             main_repo: row.get(2)?,
-            created_at: timestamp_time(&row.get::<_, String>(3)?),
+            created_at: timestamp_time(&row.get::<String>(3)?),
             origin: row.get(4)?,
             pinned_at: row.get(5)?,
             observed_at: row.get(6)?,
@@ -243,7 +243,7 @@ impl Files<'_> {
         let count = format!("SELECT COUNT(*) FROM worktree_sweep_log{only}");
         let total: i64 = self.machine().value(&count, &*of)?;
         of.push(&limit);
-        let entries = self.machine().all(
+        let entries = self.machine().readable(
             &format!(
                 "SELECT id, path, main_repo, branch, action, reason, at
 		FROM worktree_sweep_log{only}
@@ -349,7 +349,7 @@ impl Store {
     pub async fn monitored_worktree_repositories(&self) -> Vec<String> {
         let read = |files: &Files| {
             let query = "SELECT main_repo FROM monitored_worktree_repositories ORDER BY main_repo";
-            Ok(files.machine().column(query, [])?)
+            Ok(files.machine().readable(query, [], |row| row.get(0))?)
         };
         self.0.machine_read(read).await.unwrap_or_default()
     }
@@ -567,7 +567,11 @@ impl Store {
             };
             let query = "SELECT branch, merged_at, number, url, head_sha
 		FROM repo_merged_branches WHERE main_repo = ?";
-            Ok(by_name(files.machine().all(query, [main_repo], branch)?))
+            Ok(by_name(files.machine().readable(
+                query,
+                [main_repo],
+                branch,
+            )?))
         };
         self.0.machine_read(read).await.unwrap_or_default()
     }
@@ -585,7 +589,7 @@ impl Store {
             };
             let query = "SELECT head_branch, number, url, head_sha FROM session_pull_requests
 		WHERE state = 'merged' AND head_branch != ''";
-            Ok(by_name(files.home().all(query, [], branch)?))
+            Ok(by_name(files.home().readable(query, [], branch)?))
         };
         self.0.read(read).await.unwrap_or_default()
     }

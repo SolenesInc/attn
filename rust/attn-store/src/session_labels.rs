@@ -2,11 +2,11 @@ use std::sync::LazyLock;
 
 use attn_rt::golang::filepath;
 use regex::Regex;
-use rusqlite::{Connection, Row};
+use rusqlite::Connection;
 
 use crate::error::Result;
 use crate::files::Files;
-use crate::sql::{Sql, Text};
+use crate::sql::{Row, Sql};
 use crate::store::Store;
 
 pub const SESSION_NAME_RUNES: usize = 48;
@@ -64,7 +64,7 @@ pub fn session_label_is_placeholder(label: &str, directory: &str, id: &str) -> b
 #[allow(dead_code)]
 pub(crate) fn session_label_in(tx: &Connection, id: &str) -> Result<String> {
     let shown = |row: &Row| {
-        let text = |column| Ok::<_, rusqlite::Error>(row.get::<_, Text>(column)?.0);
+        let text = |column| row.get::<String>(column);
         let labels = SessionLabels {
             user_label: text(0)?,
             harness_title: text(1)?,
@@ -83,8 +83,8 @@ impl Store {
             let query = "SELECT user_label,harness_title FROM sessions_with_runtime WHERE id=?";
             let labels = files.of_session(&id).0.one(query, [&id], |row| {
                 Ok(SessionLabels {
-                    user_label: row.get::<_, Text>(0)?.0,
-                    harness_title: row.get::<_, Text>(1)?.0,
+                    user_label: row.get(0)?,
+                    harness_title: row.get(1)?,
                 })
             });
             Ok(labels?)

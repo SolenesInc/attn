@@ -210,6 +210,7 @@ pub use session_runtime::{
     SessionCostWrite, SessionExitWrite, SessionRuntimeBundle, SessionRuntimeRecords,
     SessionRuntimeState,
 };
+pub use sql::Row;
 pub use store::{OpenMirror, Opened, Options, Store};
 pub use store_sessions::{
     ActiveAgentDriverRun, AgentDriverReportCursor, ChatHarness, LaunchIntent, TerminalCommand,

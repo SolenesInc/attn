@@ -125,11 +125,10 @@ pub(crate) fn copy_row(
 ) -> Result<CopyRow> {
     let columns = home
         .one(query, params, |row| {
-            let names = row.as_ref().column_names();
-            let values = names.enumerate();
-            values
-                .map(|(at, name)| Ok((name.to_string(), wire_value(row.get_ref(at)?))))
-                .collect::<rusqlite::Result<BTreeMap<_, _>>>()
+            let values = row.columns()?.into_iter();
+            Ok(values
+                .map(|(name, value)| (name.to_string(), wire_value(value)))
+                .collect::<BTreeMap<_, _>>())
         })
         .optional()?;
     Ok(CopyRow {

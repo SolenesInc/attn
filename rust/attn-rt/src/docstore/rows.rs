@@ -18,6 +18,7 @@ use super::{
     stored_time,
 };
 use crate::bus::{Event, Logf, log};
+use crate::db::scan;
 use crate::{Clock, Database, golang, pausepoint};
 
 pub const QUERY_READING: &str = "document-query-reading";
@@ -150,10 +151,10 @@ fn table_name(id: i64) -> String {
 fn declared(row: &Row) -> rusqlite::Result<(i64, String, String, String, String)> {
     Ok((
         row.get(0)?,
-        row.get(1)?,
-        row.get(2)?,
-        row.get(3)?,
-        row.get(4)?,
+        scan(row, 1)?,
+        scan(row, 2)?,
+        scan(row, 3)?,
+        scan(row, 4)?,
     ))
 }
 
@@ -200,10 +201,10 @@ fn require_collection(conn: &Connection, namespace: &str, name: &str) -> Result<
 }
 
 fn document(row: &Row) -> rusqlite::Result<Document> {
-    let (created_at, updated_at): (String, String) = (row.get(3)?, row.get(4)?);
+    let (created_at, updated_at): (String, String) = (scan(row, 3)?, scan(row, 4)?);
     Ok(Document {
-        id: row.get(0)?,
-        body: row.get(1)?,
+        id: scan(row, 0)?,
+        body: scan(row, 1)?,
         rev: row.get(2)?,
         created_at: stored_time(&created_at),
         updated_at: stored_time(&updated_at),
@@ -381,7 +382,7 @@ impl Writing {
         (self.check)(tx, into, id, body)?;
         let writing = || failed(format!("writing {}/{id}", into.schema.target()));
         let at = golang::sortable(now);
-        let row = |row: &Row| Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?));
+        let row = |row: &Row| Ok((row.get::<_, i64>(0)?, scan::<String>(row, 1)?));
         let put = match write.expected {
             Some(expected) if expected != EXPECT_ABSENT => tx
                 .prepare_cached(&format!("UPDATE {table} SET body = ?, rev = rev + 1, updated_at = ? WHERE id = ? AND rev = ? RETURNING rev, created_at"))

@@ -1,10 +1,10 @@
 use std::time::SystemTime;
 
 use attn_rt::golang;
-use rusqlite::{Connection, OptionalExtension, Params, Row, params};
+use rusqlite::{Connection, OptionalExtension, Params, params};
 
 use crate::error::{Doing, Result};
-use crate::sql::{Sql, Text};
+use crate::sql::{Row, Sql};
 use crate::store::Store;
 use crate::timestamps::parse_store_time;
 
@@ -89,12 +89,12 @@ fn job_row(row: &Row) -> rusqlite::Result<JobRecord> {
         state: row.get(6)?,
         attempts: row.get(7)?,
         max_attempts: row.get(8)?,
-        scheduled_at: stored_time(&row.get::<_, String>(9)?),
-        last_error: row.get::<_, Text>(10)?.0,
-        last_diagnostic: row.get::<_, Text>(11)?.0,
+        scheduled_at: stored_time(&row.get::<String>(9)?),
+        last_error: row.get(10)?,
+        last_diagnostic: row.get(11)?,
         requeued: requeued != 0,
-        created_at: stored_time(&row.get::<_, String>(13)?),
-        updated_at: stored_time(&row.get::<_, String>(14)?),
+        created_at: stored_time(&row.get::<String>(13)?),
+        updated_at: stored_time(&row.get::<String>(14)?),
     })
 }
 
@@ -108,7 +108,7 @@ fn collect_job_rows(
         .prepare_cached(query)
         .doing(|| format!("store: {what}"))?;
     let rows = statement
-        .query_map(args, job_row)
+        .query_map(args, |row| job_row(&Row::of(row)))
         .doing(|| format!("store: {what}"))?;
     rows.collect::<rusqlite::Result<_>>()
         .doing(|| format!("store: scan job ({what})"))

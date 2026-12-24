@@ -2,14 +2,14 @@ use std::time::SystemTime;
 
 use attn_rt::bus::{Event, log};
 use attn_rt::golang;
-use rusqlite::{Row, params, params_from_iter};
+use rusqlite::{params, params_from_iter};
 
 use crate::error::Result;
 use crate::files::Files;
 use crate::phone_push_bells::{
     PHONE_PUSH_LEVEL_ALL, format_optional_time, invalid_push_level, valid_phone_push_level,
 };
-use crate::sql::Sql;
+use crate::sql::{Row, Sql};
 use crate::store::Store;
 
 /// A phone, as one profile paired it.
@@ -64,7 +64,7 @@ fn stored_pairing(row: &Row) -> rusqlite::Result<StoredPairing> {
                 key: push_key.unwrap_or_default(),
             }),
             push_default: row.get(9)?,
-            push_paused: row.get::<_, i64>(10)? != 0,
+            push_paused: row.get::<i64>(10)? != 0,
             api: row.get(12)?,
             ..PhonePairing::default()
         },
@@ -284,8 +284,8 @@ impl Store {
             let query = "SELECT push_key_id, push_key FROM phone_pairings WHERE device_id = ? AND profile_id = ?";
             let key = files.home().one(query, [&phone_id, &profile_id], |row| {
                 Ok(PhonePushKey {
-                    id: row.get::<_, Option<Vec<u8>>>(0)?.unwrap_or_default(),
-                    key: row.get::<_, Option<Vec<u8>>>(1)?.unwrap_or_default(),
+                    id: row.get::<Option<Vec<u8>>>(0)?.unwrap_or_default(),
+                    key: row.get::<Option<Vec<u8>>>(1)?.unwrap_or_default(),
                 })
             })?;
             Ok(key)

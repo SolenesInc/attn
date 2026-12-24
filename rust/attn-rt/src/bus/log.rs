@@ -4,7 +4,7 @@ use std::time::SystemTime;
 use rusqlite::types::Value;
 use rusqlite::{Connection, OptionalExtension, Row, Transaction, params, params_from_iter};
 
-use crate::db::{Database, DbError};
+use crate::db::{Database, DbError, scan};
 use crate::{golang, pausepoint};
 
 pub const PRODUCERS_READING: &str = "bus-producers-reading";
@@ -104,21 +104,21 @@ pub fn head(tx: &Connection) -> rusqlite::Result<i64> {
 fn event(row: &Row) -> rusqlite::Result<Event> {
     Ok(Event {
         seq: row.get(0)?,
-        name: row.get(1)?,
-        subject: row.get(2)?,
-        payload: row.get(3)?,
-        source: row.get(4)?,
-        created_at: golang::parse_rfc3339(&row.get::<_, String>(5)?),
+        name: scan(row, 1)?,
+        subject: scan(row, 2)?,
+        payload: scan(row, 3)?,
+        source: scan(row, 4)?,
+        created_at: golang::parse_rfc3339(&scan::<String>(row, 5)?),
     })
 }
 
 fn consumer(row: &Row) -> rusqlite::Result<Consumer> {
     Ok(Consumer {
-        name: row.get(0)?,
+        name: scan(row, 0)?,
         cursor: row.get(1)?,
-        filter: row.get(2)?,
+        filter: scan(row, 2)?,
         enabled: row.get::<_, i64>(3)? != 0,
-        updated_at: golang::parse_rfc3339(&row.get::<_, String>(4)?),
+        updated_at: golang::parse_rfc3339(&scan::<String>(row, 4)?),
     })
 }
 
@@ -207,7 +207,7 @@ impl EventLog {
                     .query_row(
                         "SELECT created_at FROM bus_events ORDER BY seq DESC LIMIT 1",
                         [],
-                        |row| row.get(0),
+                        |row| scan(row, 0),
                     )
                     .optional()?;
                 Ok(newest.and_then(|at| golang::parse_rfc3339(&at)))
@@ -388,7 +388,7 @@ impl EventLog {
                     .prepare_cached(
                         "SELECT created_at FROM bus_events WHERE seq >= ? ORDER BY seq ASC LIMIT 1",
                     )?
-                    .query_row([seq], |row| row.get(0))
+                    .query_row([seq], |row| scan(row, 0))
                     .optional()?;
                 Ok(at.and_then(|at| golang::parse_rfc3339(&at)))
             })

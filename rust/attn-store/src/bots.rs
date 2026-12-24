@@ -5,14 +5,14 @@ use attn_foundation::protocol;
 use attn_protocol::{BotLineMention, SessionID};
 use attn_rt::bus::Event;
 use attn_rt::golang;
-use rusqlite::{Connection, OptionalExtension, Row, ToSql, params, params_from_iter};
+use rusqlite::{Connection, OptionalExtension, ToSql, params, params_from_iter};
 use serde::Serialize;
 
 use crate::bot_versions::delete_bot_versions;
 use crate::bot_versions::{bot_text, save_bot_text};
 use crate::bus::{append, append_facts_for_ids};
 use crate::error::{Doing, Kind, Result, StoreError};
-use crate::sql::Sql;
+use crate::sql::{Row, Sql};
 use crate::store::Store;
 use attn_protocol::Session;
 

@@ -10,7 +10,7 @@ use attn_rt::bus::Event;
 use attn_rt::docstore::{self, DocError, Write, Writing, Written};
 use attn_rt::golang;
 use rusqlite::{
-    Connection, OptionalExtension, Params, Row, ToSql, Transaction, params, params_from_iter,
+    Connection, OptionalExtension, Params, ToSql, Transaction, params, params_from_iter,
 };
 
 use crate::attachments::commit_attachments;
@@ -18,7 +18,7 @@ use crate::bus::{append, append_facts_for_ids};
 use crate::error::{Doing, Kind, Result, StoreError};
 use crate::files::Files;
 use crate::inbox::put_inbox;
-use crate::sql::Sql;
+use crate::sql::{Row, Sql};
 use crate::store::Store;
 use crate::timestamps::turn_stamp;
 
@@ -180,7 +180,7 @@ fn asks_of(conn: &Connection, query: &str, args: &[String]) -> Result<Vec<Ask>> 
         let mut statement = conn.prepare_cached(query)?;
         let mut rows = statement.query(params_from_iter(args))?;
         while let Some(row) = rows.next()? {
-            asks.push(scan_ask(row)?);
+            asks.push(scan_ask(&Row::of(row))?);
         }
     }
     for ask in &mut asks {
@@ -194,7 +194,7 @@ fn ask_of(conn: &Connection, id: &str, condition: &str) -> Result<Ask> {
     let mut ask = {
         let mut statement = conn.prepare_cached(&query)?;
         let mut rows = statement.query([id])?;
-        scan_ask(rows.next()?.ok_or_else(gone)?)?
+        scan_ask(&Row::of(rows.next()?.ok_or_else(gone)?))?
     };
     read_afterward(conn, &mut ask)?;
     Ok(ask)
@@ -236,7 +236,7 @@ fn references_of(conn: &Connection, ask_id: &str) -> Result<HashMap<i64, Vec<Ask
                 path: row.get(4)?,
                 line: row.get(5)?,
             };
-            Ok((row.get::<_, i64>(0)?, reference))
+            Ok((row.get::<i64>(0)?, reference))
         },
     )?;
     let mut references: HashMap<i64, Vec<AskReference>> = HashMap::new();
@@ -254,7 +254,7 @@ fn amendments_of(
     let rows = conn.all(
         "SELECT seq, markdown, amended_at FROM ask_amendments WHERE ask_id = ? ORDER BY seq",
         [ask_id],
-        |row| Ok((row.get::<_, i64>(0)?, row.get(1)?, row.get::<_, String>(2)?)),
+        |row| Ok((row.get::<i64>(0)?, row.get(1)?, row.get::<String>(2)?)),
     )?;
     let amendment = |(seq, markdown, at): (i64, String, String)| {
         let amended_at = parse_sortable(&at)

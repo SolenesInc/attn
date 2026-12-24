@@ -18,7 +18,7 @@ func TestTheStoresEventsAreAsRustsTestsSay(t *testing.T) {
 			do("NewestBusEventAt"), do("BusBounds"), do("BusEventsSince", 1, 2), do("BusEventsNamedBetween", 0, 3, "a.*", 10), do("BusEventsNamedBetween", 0, 4, "a.*", 1),
 			do("BusEventsAbout", "a.one", []string{"x", "y"}, 0, 9), do("BusEventsAbout", "a.one", []string{}, 0, 9), do("BusPendingBytes", 2), do("BusPendingBytes", 9), do("BusEventTimeAt", 2), do("BusEventTimeAt", 9),
 			do("BusProducers", []string{at("05"), at("00")}), do("BusProducers", []string{}), do("CompactBusEvents", []string{}, 9), do("CompactBusEvents", []string{"a.one", "a.two"}, 3), do("BusEventsSince", 0, 10), do("BusBounds")),
-		aScene(t, "consumers and trimming", inHome("INSERT INTO garden_seed_event_receipts VALUES (1, ''), (3, ''), (99, '')"),
+		aScene(t, "consumers and trimming", inHome("INSERT INTO garden_seed_event_receipts VALUES (1, ''), (3, ''), (99, '')", "INSERT INTO bus_consumers (name, cursor, filter, enabled, updated_at) VALUES ('odd', 0, CAST(x'61ff' AS TEXT), 0, '2025-01-01T00:00:00Z')"),
 			do("SaveBusConsumer", made{"name": "one", "cursor": 1, "filter": "a.*", "enabled": true}, at("01")), do("SaveBusConsumer", made{"name": "one", "cursor": 5, "filter": "b", "enabled": false}, at("02")), do("SaveBusConsumer", made{"name": "off"}, at("02")),
 			do("GetBusConsumer", "one"), do("GetBusConsumer", "nobody"), do("ListBusConsumers"), do("AppendBusEvents", []made{fact("a", "x"), fact("a", "y"), fact("a", "z")}, at("03")),
 			do("TrimBusEvents", at("03")), do("TrimBusEvents", at("04")), do("SetBusConsumerCursor", "one", 2, at("05")), do("SetBusConsumerCursor", "off", 2, at("05")), do("SetBusConsumerCursor", "nobody", 2, at("05")),

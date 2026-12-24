@@ -1,9 +1,9 @@
-use rusqlite::{Connection, Row, params};
+use rusqlite::{Connection, params};
 use serde::Serialize;
 
 use crate::error::Result;
 use crate::files::Files;
-use crate::sql::Sql;
+use crate::sql::{Row, Sql};
 use crate::store::Store;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]

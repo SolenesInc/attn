@@ -84,7 +84,7 @@ fn merged(fs: &Fs, stored: Vec<RecentLocation>) -> (Vec<RecentLocation>, Vec<Str
 impl Files<'_> {
     fn recent_locations(&self, profile: &str, home_only: bool) -> Result<Vec<RecentLocation>> {
         let machine = &self.store.machine_id;
-        let rows = self.home().all(
+        let rows = self.home().readable(
             "SELECT host, path, COALESCE(repo_root, ''), last_seen, use_count
 				FROM recent_locations
 				WHERE (?1 = '' OR profile_id = ?1) AND (host = ?2 OR NOT ?3)",

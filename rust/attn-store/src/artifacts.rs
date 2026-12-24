@@ -2,11 +2,11 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use attn_rt::bus::Event;
 use attn_rt::golang;
-use rusqlite::{Connection, OptionalExtension, Params, Row, params};
+use rusqlite::{Connection, OptionalExtension, Params, params};
 
 use crate::bus::append;
 use crate::error::{Kind, Result, StoreError};
-use crate::sql::Sql;
+use crate::sql::{Row, Sql};
 use crate::store::Store;
 
 /// A seed or a session, whichever is not empty.
@@ -120,7 +120,7 @@ fn versions_of(conn: &Connection, id: &str) -> Result<Vec<ArtifactVersion>> {
             published_by: row.get(5)?,
             published_at: from_unix_millis(row.get(6)?),
         };
-        Ok((version, row.get::<_, String>(3)?))
+        Ok((version, row.get::<String>(3)?))
     })?;
     rows.into_iter()
         .map(|(mut version, states)| {

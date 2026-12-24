@@ -399,6 +399,10 @@
     {
      "file": "home",
      "sql": "INSERT INTO garden_seed_event_receipts VALUES (1, ''), (3, ''), (99, '')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO bus_consumers (name, cursor, filter, enabled, updated_at) VALUES ('odd', 0, CAST(x'61ff' AS TEXT), 0, '2025-01-01T00:00:00Z')"
     }
    ],
    "calls": [
@@ -476,6 +480,14 @@
      "op": "ListBusConsumers",
      "args": [],
      "answer": [
+      {
+       "cursor": 0,
+       "enabled": false,
+       "filter": "a�",
+       "name": "odd",
+       "pins_retention": false,
+       "updated_at": "2025-01-01T00:00:00.000000000Z"
+      },
       {
        "cursor": 0,
        "enabled": false,
@@ -620,6 +632,14 @@
       {
        "cursor": 0,
        "enabled": false,
+       "filter": "a�",
+       "name": "odd",
+       "pins_retention": false,
+       "updated_at": "2025-01-01T00:00:00.000000000Z"
+      },
+      {
+       "cursor": 0,
+       "enabled": false,
        "filter": "",
        "name": "off",
        "pins_retention": false,
@@ -636,6 +656,13 @@
       "filter": "",
       "name": "off",
       "updated_at": "2025-01-01T00:00:02Z"
+     },
+     {
+      "cursor": 0,
+      "enabled": 0,
+      "filter": "a�",
+      "name": "odd",
+      "updated_at": "2025-01-01T00:00:00Z"
      }
     ],
     "home.garden_seed_event_receipts": [],

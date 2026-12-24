@@ -2,13 +2,13 @@ use std::time::SystemTime;
 
 use attn_protocol::SessionID;
 use attn_rt::golang;
-use rusqlite::{OptionalExtension, Row, params, params_from_iter};
+use rusqlite::{OptionalExtension, params, params_from_iter};
 
 use crate::error::Result;
 use crate::files::Files;
 use crate::session_labels::SessionLabels;
 use crate::session_ledger::LEDGER_AT;
-use crate::sql::{Sql, Text};
+use crate::sql::{Row, Sql};
 use crate::store::Store;
 use crate::timestamps::parse_store_time;
 
@@ -46,14 +46,14 @@ pub struct ConversationSession {
 const COLUMNS: &str = "resume_id, agent, source_path, bytes, stored_bytes, copied_at, released_at, deleted_at, deleted_by";
 
 fn instant(row: &Row, column: usize) -> rusqlite::Result<Option<SystemTime>> {
-    Ok(parse_store_time(&row.get::<_, String>(column)?))
+    Ok(parse_store_time(&row.get::<String>(column)?))
 }
 
 fn kept_conversation(row: &Row) -> rusqlite::Result<KeptConversation> {
     Ok(KeptConversation {
         resume_id: row.get(0)?,
         agent: row.get(1)?,
-        source_path: row.get::<_, Text>(2)?.0,
+        source_path: row.get(2)?,
         bytes: row.get(3)?,
         stored_bytes: row.get(4)?,
         copied_at: instant(row, 5)?,
@@ -68,7 +68,7 @@ fn stored(at: Option<SystemTime>) -> String {
 }
 
 fn conversation_session(row: &Row) -> rusqlite::Result<ConversationSession> {
-    let text = |column| Ok::<_, rusqlite::Error>(row.get::<_, Text>(column)?.0);
+    let text = |column| row.get::<String>(column);
     let labels = SessionLabels {
         user_label: text(1)?,
         harness_title: text(2)?,

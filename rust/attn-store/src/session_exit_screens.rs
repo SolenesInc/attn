@@ -6,7 +6,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::error::{Result, StoreError};
 use crate::files::Files;
-use crate::sql::{Sql, Text};
+use crate::sql::Sql;
 use crate::store::Store;
 
 /// What a session's terminal showed last, and how its program ended.
@@ -70,7 +70,7 @@ impl Store {
                 |row| {
                     Ok(SessionExitScreen {
                         session_id: id.clone(),
-                        text: row.get::<_, Text>(0)?.0,
+                        text: row.get(0)?,
                         cols: row.get(1)?,
                         rows: row.get(2)?,
                         exit_code: row.get(3)?,

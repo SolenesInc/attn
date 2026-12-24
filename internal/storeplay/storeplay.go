@@ -291,6 +291,10 @@ func (w *World) answer(call Call) any {
 		if isOpaque(out.Type()) {
 			opaque = append(opaque, out)
 		}
+		if cursor, ok := out.Interface().(store.ArrangementCursor); ok {
+			answers = append(answers, w.order(cursor))
+			continue
+		}
 		answers = append(answers, Told(out))
 	}
 	for _, arg := range in {
@@ -311,6 +315,16 @@ func (w *World) answer(call Call) any {
 		return answers[0]
 	}
 	return answers
+}
+
+// order tells whether changes were counted since the last cursor. How many a call counts is not compared: a reset of Home is
+// one change in Rust and four in Go.
+func (w *World) order(cursor store.ArrangementCursor) any {
+	last := store.ArrangementCursor{}
+	if answers := w.opaque[reflect.TypeOf(cursor)]; len(answers) > 0 {
+		last = answers[len(answers)-1].Interface().(store.ArrangementCursor)
+	}
+	return map[string]any{"later": cursor.Seq > last.Seq}
 }
 
 // declared gives each write the table of its collection, which the caller of the store reads before it writes.

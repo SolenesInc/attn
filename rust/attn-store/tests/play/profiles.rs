@@ -24,6 +24,16 @@ pub struct Around {
     pub stores: Vec<ProfileStore>,
 }
 
+impl Around {
+    /// Whether changes were counted since the last cursor.
+    pub(super) fn order(&mut self, cursor: ArrangementCursor) -> Value {
+        let last = self.cursors.last().map_or(0, |last| last.seq);
+        let later = cursor.seq > last;
+        self.cursors.push(cursor);
+        json!({"later": later})
+    }
+}
+
 pub(super) fn profile(p: Profile) -> Value {
     json!({
         "id": p.id, "name": p.name, "current_desktop_id": p.current_desktop_id,
@@ -262,9 +272,7 @@ async fn of_profiles(
             }
             "ProfileArrangementSeq" => {
                 let (of, on, cursor) = store.profile_arrangement_seq(&given.text()).await?;
-                let seq = cursor.seq;
-                around.cursors.push(cursor);
-                json!([profile(of), desktops(on), {"seq": seq}])
+                json!([profile(of), desktops(on), around.order(cursor)])
             }
             "ArrangementCursor.MovesSince" => moves_since(given, around)?,
             "ProfileSessionIDs" => told(store.profile_session_ids(&given.text()).await?)?,

@@ -2,12 +2,12 @@ use std::collections::HashMap;
 
 use attn_protocol::{SessionID, SessionKind, SessionState};
 use attn_rt::gojson;
-use rusqlite::{Connection, Row};
+use rusqlite::Connection;
 
 use crate::error::Result;
 use crate::files::Files;
 use crate::session_labels::SessionLabels;
-use crate::sql::{Sql, text};
+use crate::sql::{Row, Sql};
 use crate::store::Store;
 use crate::store_sessions::LaunchIntent;
 
@@ -35,17 +35,17 @@ fn decodes_launch_intent(stored: &str) -> bool {
 /// The columns that both files have, in the order of the two queries.
 fn open_claim(row: &Row) -> rusqlite::Result<SessionClaim> {
     let labels = SessionLabels {
-        user_label: text(row, 3)?,
-        harness_title: text(row, 4)?,
+        user_label: row.get(3)?,
+        harness_title: row.get(4)?,
     };
-    let id = text(row, 0)?;
+    let id: String = row.get(0)?;
     Ok(SessionClaim {
-        label: labels.shown(&id, &text(row, 6)?, &text(row, 5)?),
+        label: labels.shown(&id, &row.get::<String>(6)?, &row.get::<String>(5)?),
         id,
-        kind: text(row, 1)?,
-        state: text(row, 2)?,
+        kind: row.get(1)?,
+        state: row.get(2)?,
         open: true,
-        launch_intent: decodes_launch_intent(&text(row, 7)?),
+        launch_intent: decodes_launch_intent(&row.get::<String>(7)?),
         runtime_live: row.get(8)?,
         ..SessionClaim::default()
     })
@@ -62,7 +62,7 @@ impl Files<'_> {
             [],
             |row| {
                 Ok(SessionClaim {
-                    host: self.wire_host(text(row, 9)?),
+                    host: self.wire_host(row.get(9)?),
                     has_launch: row.get(10)?,
                     ..open_claim(row)?
                 })

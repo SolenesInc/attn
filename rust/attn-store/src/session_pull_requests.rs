@@ -7,13 +7,13 @@ use attn_protocol::SessionID;
 use attn_rt::bus::Event;
 use attn_rt::docstore::{Collection, FieldType, field_column};
 use attn_rt::golang::{self, quote};
-use rusqlite::{Connection, OptionalExtension, Params, Row, params, params_from_iter};
+use rusqlite::{Connection, OptionalExtension, Params, params, params_from_iter};
 
 use crate::bus;
 use crate::error::{Doing, Result, StoreError};
 use crate::files::Files;
 use crate::pull_request_watches::clear_unread_pull_request_items;
-use crate::sql::{Sql, text};
+use crate::sql::{Row, Sql};
 use crate::store::Store;
 use crate::store_sessions::all_or_none;
 
@@ -65,7 +65,7 @@ fn record(row: &Row) -> rusqlite::Result<SessionPullRequestRecord> {
 }
 
 pub(crate) fn record_at(row: &Row, first: usize) -> rusqlite::Result<SessionPullRequestRecord> {
-    let text = |column| text(row, first + column);
+    let text = |column| row.get(first + column);
     Ok(SessionPullRequestRecord {
         session_id: text(0)?,
         pr_id: text(1)?,

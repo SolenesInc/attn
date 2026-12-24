@@ -253,6 +253,7 @@ The sessions are in `store_sessions.rs`, pull requests, repositories and authors
 ## home_desktop.go and desktop_narrowest_cols.go
 
 - The questions whether `desktops` has the columns `kind` and `narrowest_cols`. The current schema has both, and they are read with the desktop's row.
+- The moments between the four steps of `ResetHomeDesktop`. Go reads Home, writes its tiles, reads the arrangement and writes the order one after the other, so another write can come between and a failure leaves the first half. Here it is one transaction. It counts one change of the arrangement and announces the terminal bindings once, where Go does each four times; readers only compare the order of two counts.
 
 ## desktop_focus.go
 

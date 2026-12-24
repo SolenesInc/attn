@@ -9,10 +9,10 @@ use attn_protocol::{Attachment, AttachmentOwner, VentContext};
 use attn_rt::golang::{self};
 use attn_store::{
     JobRecord, ModelCallFilter, ModuleCommandRun, PullRequestWatch, PullRequestWatchReconcile,
-    Result, SessionPullRequestRecord, SessionPullRequestStatus, Store, VentRows,
+    Result, Row, SessionPullRequestRecord, SessionPullRequestStatus, Store, VentRows,
     WatchedPullRequest,
 };
-use rusqlite::{Connection, Row, params};
+use rusqlite::{Connection, params};
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
@@ -602,15 +602,15 @@ const VENT_COLUMNS: &str = "id, profile_id, session_id, kind, turn, text, contex
 /// vents.go's scanVent, as far as a comparison reads a vent.
 fn vent(row: &Row) -> rusqlite::Result<Value> {
     let optional =
-        |at| Ok::<_, rusqlite::Error>(row.get::<_, Option<String>>(at)?.unwrap_or_default());
+        |at| Ok::<_, rusqlite::Error>(row.get::<Option<String>>(at)?.unwrap_or_default());
     let stamp = |text: String| golang::parse_rfc3339(&text).map_or(Value::Null, time);
-    let context: VentContext = serde_json::from_str(&row.get::<_, String>(6)?).unwrap_or_default();
+    let context: VentContext = serde_json::from_str(&row.get::<String>(6)?).unwrap_or_default();
     Ok(json!({
-        "id": row.get::<_, String>(0)?, "profile_id": row.get::<_, String>(1)?,
-        "session_id": row.get::<_, String>(2)?, "kind": row.get::<_, String>(3)?,
-        "turn": row.get::<_, String>(4)?, "text": row.get::<_, String>(5)?, "context": context,
+        "id": row.get::<String>(0)?, "profile_id": row.get::<String>(1)?,
+        "session_id": row.get::<String>(2)?, "kind": row.get::<String>(3)?,
+        "turn": row.get::<String>(4)?, "text": row.get::<String>(5)?, "context": context,
         "created_at": stamp(row.get(7)?), "withdrawn_at": stamp(optional(8)?),
         "dismissed_at": stamp(optional(9)?), "planted_seed_id": optional(10)?,
-        "sent_at": stamp(optional(11)?), "queued": row.get::<_, bool>(12)?,
+        "sent_at": stamp(optional(11)?), "queued": row.get::<bool>(12)?,
     }))
 }

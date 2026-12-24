@@ -6,7 +6,7 @@ use rusqlite::{Connection, OptionalExtension, Params};
 
 use crate::error::{Doing, Result};
 use crate::files::Files;
-use crate::sql::Sql;
+use crate::sql::{Row, Sql};
 use crate::store::Shared;
 
 pub const MACHINE_DB_FILE_NAME: &str = "machine.db";
@@ -16,10 +16,10 @@ pub const MACHINE_DB_FILE_NAME: &str = "machine.db";
 pub struct MachineStore(pub(crate) Arc<Shared>);
 
 pub(crate) fn read_machine_settings(machine: &Connection) -> Result<BTreeMap<String, String>> {
-    let setting = |row: &rusqlite::Row| {
+    let setting = |row: &Row| {
         Ok((
             row.get(0)?,
-            row.get::<_, Option<String>>(1)?.unwrap_or_default(),
+            row.get::<Option<String>>(1)?.unwrap_or_default(),
         ))
     };
     let read = machine.all("SELECT key, value FROM machine_settings", [], setting);

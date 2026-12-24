@@ -1,9 +1,9 @@
 use std::time::SystemTime;
 
-use rusqlite::{Row, Transaction};
+use rusqlite::Transaction;
 
 use crate::error::{Doing, Result};
-use crate::sql::Sql;
+use crate::sql::{Row, Sql};
 use crate::store::Store;
 use crate::timestamps::parse_store_time;
 
@@ -24,7 +24,7 @@ pub struct LegacyTaskRecord {
 }
 
 fn legacy_task(row: &Row) -> rusqlite::Result<LegacyTaskRecord> {
-    let time = |column| Ok::<_, rusqlite::Error>(parse_store_time(&row.get::<_, String>(column)?));
+    let time = |column| Ok::<_, rusqlite::Error>(parse_store_time(&row.get::<String>(column)?));
     Ok(LegacyTaskRecord {
         id: row.get(0)?,
         kind: row.get(1)?,
@@ -34,7 +34,7 @@ fn legacy_task(row: &Row) -> rusqlite::Result<LegacyTaskRecord> {
         next_attempt_at: time(5)?,
         last_error: row.get(6)?,
         meta_json: row.get(7)?,
-        requeued: row.get::<_, i64>(8)? != 0,
+        requeued: row.get::<i64>(8)? != 0,
         created_at: time(9)?,
         updated_at: time(10)?,
     })
@@ -55,7 +55,7 @@ impl Store {
 		 FROM tasks WHERE state <> 'done'";
                 let mut listed = tx.prepare_cached(query).doing(migrating)?;
                 let owed: Vec<LegacyTaskRecord> = listed
-                    .query_map([], legacy_task)
+                    .query_map([], |row| legacy_task(&Row::of(row)))
                     .doing(migrating)?
                     .collect::<rusqlite::Result<_>>()
                     .doing(|| "store: scan legacy task")?;
