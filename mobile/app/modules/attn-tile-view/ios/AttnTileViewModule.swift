@@ -242,7 +242,6 @@ final class TileField: UITextView, UITextViewDelegate {
     textColor = .clear
     tintColor = .clear
     isUserInteractionEnabled = false
-    accessibilityElementsHidden = true
   }
 
   required init?(coder: NSCoder) { nil }
@@ -343,6 +342,7 @@ public final class AttnTileView: ExpoView {
     }
     addGestureRecognizer(drag)
     let center = NotificationCenter.default
+    appWatches.append(center.addObserver(forName: UIResponder.keyboardDidShowNotification, object: nil, queue: .main) { [weak self] _ in self?.showField() })
     appWatches = [
       center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
         self?.appActive = false
@@ -412,8 +412,21 @@ public final class AttnTileView: ExpoView {
     guard editing, let view = host?.view else { return }
     var caret: (Float, Float, Float, Float) = (0, 0, 0, 0)
     let found = withUnsafeMutablePointer(to: &caret) { attn_tile_view_caret(view, $0) }
-    if found {
-      field.frame = CGRect(x: CGFloat(caret.0), y: CGFloat(caret.1), width: 1, height: CGFloat(caret.3))
+    let at = CGRect(x: CGFloat(caret.0), y: CGFloat(caret.1), width: 1, height: CGFloat(caret.3))
+    if found && field.frame != at {
+      field.frame = at
+      showField()
+    }
+  }
+
+  private func showField() {
+    guard editing else { return }
+    var up = superview
+    while let view = up {
+      if let scroll = view as? UIScrollView {
+        scroll.scrollRectToVisible(convert(field.frame.insetBy(dx: 0, dy: -24), to: scroll), animated: true)
+      }
+      up = view.superview
     }
   }
 
