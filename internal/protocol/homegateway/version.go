@@ -2,5 +2,5 @@
 
 package homegateway
 
-const APIVersion = 36
+const APIVersion = 37
 const OldestAPIVersion = 10

@@ -25,10 +25,13 @@ using TypeSpec.JsonSchema;
 // and carries pictures of the chat, which the phone reads with chat_picture.
 // Since api 36, the phone opens a file that an ask or a chat links, or that a
 // seed keeps, with file_open, file_chunk and file_close.
+// Since api 37, a session names the bot whose chat it is, and the phone asks
+// about seeds and closed sessions it does not hold with seed_lookup and
+// sessions_closed.
 @jsonSchema
 namespace HomeGateway;
 
-const HOME_GATEWAY_API_VERSION = 36;
+const HOME_GATEWAY_API_VERSION = 37;
 
 // The home refuses a hello below it, with a message the phone shows.
 const HOME_GATEWAY_OLDEST_API_VERSION = 10;
@@ -171,6 +174,24 @@ model HomeGatewaySession {
   kind?: HomeGatewaySessionKind;
   // Since api 34: the name people read for agent, such as Claude Code.
   agent_name?: string;
+  // Since api 37: the bot whose chat this session is.
+  bot?: string;
+}
+
+// Since api 37: which of these ids name a closed session of the paired
+// profile. ids are whole session ids.
+model HomeGatewaySessionsClosed {
+  cmd: "sessions_closed";
+  request_id: string;
+  ids: string[];
+}
+
+// error is absent on success.
+model HomeGatewaySessionsClosedResult {
+  event: "sessions_closed_result";
+  request_id: string;
+  closed: string[];
+  error?: string;
 }
 
 enum HomeGatewaySessionKind {
@@ -1303,6 +1324,22 @@ model HomeGatewaySeedGet {
   cmd: "seed_get";
   request_id: string;
   seed_id: string;
+}
+
+// Since api 37: reads seeds of the paired profile that the phone does not
+// hold, 200 ids at most. An id absent from the answer names no seed.
+model HomeGatewaySeedLookup {
+  cmd: "seed_lookup";
+  request_id: string;
+  ids: string[];
+}
+
+// error is absent on success.
+model HomeGatewaySeedLookupResult {
+  event: "seed_lookup_result";
+  request_id: string;
+  seeds: HomeGatewaySeed[];
+  error?: string;
 }
 
 enum HomeGatewayCheckState {

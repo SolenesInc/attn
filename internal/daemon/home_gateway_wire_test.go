@@ -438,6 +438,8 @@ func TestHomeGatewayAnswersACommandItCannotReadOrDoesNotServeAndKeepsThePhoneCon
 		{`{"cmd":"crew_start","request_id":"r-crew","crew_member":["keel"]}`, "crew_start_result", "crew_member"},
 		{`{"cmd":"seed_body_get","request_id":"r-body","seed_id":"s-1","offset":"start"}`, "seed_error", "offset"},
 		{`{"cmd":"seed_get","request_id":"r-get","seed_id":true}`, "seed_error", "seed_id"},
+		{`{"cmd":"seed_lookup","request_id":"r-lookup","ids":"s-1"}`, "seed_lookup_result", "ids"},
+		{`{"cmd":"sessions_closed","request_id":"r-closed","ids":"s-1"}`, "sessions_closed_result", "ids"},
 		{`{"cmd":"seed_note","request_id":"r-note","seed_id":"s-1","body":{}}`, "seed_result", "body"},
 		{`{"cmd":"seed_move","request_id":"r-move","seed_id":"s-1","verb":"park","text":1}`, "seed_result", "text"},
 		{`{"cmd":"seed_wait_end","request_id":"r-wait","seed_id":"s-1","action":2}`, "seed_result", "action"},

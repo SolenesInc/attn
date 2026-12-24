@@ -392,55 +392,54 @@ func (d *Daemon) handleGardenSeedsLookup(call appCall, msg *protocol.GardenSeeds
 		RequestID: msg.RequestID,
 		Seeds:     []protocol.Seed{},
 	}
-	asked := len(msg.Ids) + len(msg.Slugs)
-	if call.profile == "" || asked == 0 {
+	read, found, err := d.lookUpSeeds(call.profile, msg.Ids, msg.Slugs)
+	if err != nil {
+		reply.Error = protocol.Ptr(err.Error())
+	} else {
 		reply.Success = true
-		d.sendToClient(call.client, reply)
-		return
+		if len(found) > 0 {
+			reply.Seeds = read.wire(found)
+		}
+	}
+	d.sendToClient(call.client, reply)
+}
+
+func (d *Daemon) lookUpSeeds(profile string, ids, slugs []string) (gardenRead, []garden.Seed, error) {
+	asked := len(ids) + len(slugs)
+	if profile == "" || asked == 0 {
+		return gardenRead{}, nil, nil
 	}
 	if asked > maxGardenLookupIDs {
-		reply.Error = protocol.Ptr(fmt.Sprintf("asked for %d seeds; lookup accepts at most %d", asked, maxGardenLookupIDs))
-		d.sendToClient(call.client, reply)
-		return
+		return gardenRead{}, nil, fmt.Errorf("asked for %d seeds; lookup accepts at most %d", asked, maxGardenLookupIDs)
 	}
 	all, err := d.rememberedGardenSeeds()
+	if docstore.IsUndeclaredCollection(err) {
+		return gardenRead{}, nil, nil
+	}
 	if err != nil {
-		if docstore.IsUndeclaredCollection(err) {
-			reply.Success = true
-			d.sendToClient(call.client, reply)
-			return
-		}
-		reply.Error = protocol.Ptr(err.Error())
-		d.sendToClient(call.client, reply)
-		return
+		return gardenRead{}, nil, err
 	}
 	seen := make(map[string]bool, asked)
 	matchedIDs := make([]string, 0, asked)
-	for _, raw := range append(slices.Clone(msg.Ids), newestWithSlugs(all, call.profile, msg.Slugs)...) {
+	for _, raw := range append(slices.Clone(ids), newestWithSlugs(all, profile, slugs)...) {
 		id := strings.TrimSpace(raw)
 		if id == "" || seen[id] {
 			continue
 		}
 		seen[id] = true
-		if seed, ok := all.plots.Seed(id); ok && seed.ProfileID == call.profile {
+		if seed, ok := all.plots.Seed(id); ok && seed.ProfileID == profile {
 			matchedIDs = append(matchedIDs, id)
 		}
 	}
 	if len(matchedIDs) == 0 {
-		reply.Success = true
-		d.sendToClient(call.client, reply)
-		return
+		return gardenRead{}, nil, nil
 	}
-	read, err := d.readGarden(call.profile)
+	read, err := d.readGarden(profile)
+	if docstore.IsUndeclaredCollection(err) {
+		return gardenRead{}, nil, nil
+	}
 	if err != nil {
-		if docstore.IsUndeclaredCollection(err) {
-			reply.Success = true
-			d.sendToClient(call.client, reply)
-			return
-		}
-		reply.Error = protocol.Ptr(err.Error())
-		d.sendToClient(call.client, reply)
-		return
+		return gardenRead{}, nil, err
 	}
 	found := make([]garden.Seed, 0, len(matchedIDs))
 	for _, id := range matchedIDs {
@@ -448,11 +447,7 @@ func (d *Daemon) handleGardenSeedsLookup(call appCall, msg *protocol.GardenSeeds
 			found = append(found, seed)
 		}
 	}
-	if len(found) > 0 {
-		reply.Seeds = read.wire(found)
-	}
-	reply.Success = true
-	d.sendToClient(call.client, reply)
+	return read, found, nil
 }
 
 func newestWithSlugs(all gardenSeeds, profileID string, slugs []string) []string {

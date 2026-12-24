@@ -231,6 +231,18 @@ func (d *Daemon) homeGatewaySeedGet(conn *homeGatewayConn, command homegateway.H
 	return conn.sendRaw(frame)
 }
 
+func (d *Daemon) homeGatewaySeedLookup(conn *homeGatewayConn, command homegateway.HomeGatewaySeedLookup) error {
+	result := homegateway.HomeGatewaySeedLookupResult{Event: "seed_lookup_result", RequestID: command.RequestID, Seeds: []homegateway.HomeGatewaySeed{}}
+	read, found, err := d.lookUpSeeds(conn.phone.ProfileID, command.Ids, nil)
+	if err != nil {
+		result.Error = protocol.Ptr(err.Error())
+	}
+	for _, seed := range found {
+		result.Seeds = append(result.Seeds, read.homeGatewaySeed(seed, conn.api))
+	}
+	return homeGatewaySend(conn, result)
+}
+
 func (d *Daemon) homeGatewaySeedDetail(conn *homeGatewayConn, command homegateway.HomeGatewaySeedGet) (homegateway.HomeGatewaySeedDetail, error) {
 	seed, err := d.homeGatewayProfileSeed(conn, command.SeedID)
 	if err != nil {

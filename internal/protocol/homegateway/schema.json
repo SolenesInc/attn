@@ -2845,6 +2845,55 @@
     ],
     "type": "object"
   },
+  "HomeGatewaySeedLookup": {
+    "properties": {
+      "cmd": {
+        "const": "seed_lookup",
+        "type": "string"
+      },
+      "ids": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "request_id": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "cmd",
+      "request_id",
+      "ids"
+    ],
+    "type": "object"
+  },
+  "HomeGatewaySeedLookupResult": {
+    "properties": {
+      "error": {
+        "type": "string"
+      },
+      "event": {
+        "const": "seed_lookup_result",
+        "type": "string"
+      },
+      "request_id": {
+        "type": "string"
+      },
+      "seeds": {
+        "items": {
+          "$ref": "HomeGatewaySeed.json"
+        },
+        "type": "array"
+      }
+    },
+    "required": [
+      "event",
+      "request_id",
+      "seeds"
+    ],
+    "type": "object"
+  },
   "HomeGatewaySeedMention": {
     "properties": {
       "seed_id": {
@@ -3038,6 +3087,9 @@
       "agent_name": {
         "type": "string"
       },
+      "bot": {
+        "type": "string"
+      },
       "chief": {
         "type": "boolean"
       },
@@ -3146,6 +3198,55 @@
     "required": [
       "event",
       "sessions"
+    ],
+    "type": "object"
+  },
+  "HomeGatewaySessionsClosed": {
+    "properties": {
+      "cmd": {
+        "const": "sessions_closed",
+        "type": "string"
+      },
+      "ids": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "request_id": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "cmd",
+      "request_id",
+      "ids"
+    ],
+    "type": "object"
+  },
+  "HomeGatewaySessionsClosedResult": {
+    "properties": {
+      "closed": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "error": {
+        "type": "string"
+      },
+      "event": {
+        "const": "sessions_closed_result",
+        "type": "string"
+      },
+      "request_id": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "event",
+      "request_id",
+      "closed"
     ],
     "type": "object"
   },

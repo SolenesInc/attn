@@ -95,6 +95,8 @@ var oldPhoneSteps = []oldPhoneStep{
 	{36, `{"cmd":"file_open","shown_by":{"seed_id":"$seed"},"target":"run.txt","request_id":"file-open"}`, []string{"file_opened"}},
 	{36, `{"cmd":"file_chunk","file":"$file","offset":0,"length":6,"request_id":"file-chunk"}`, []string{homeChunkReply}},
 	{36, `{"cmd":"file_close","file":"$file"}`, nil},
+	{37, `{"cmd":"seed_lookup","ids":["$seed","s-000000"],"request_id":"seed-lookup"}`, []string{"seed_lookup_result"}},
+	{37, `{"cmd":"sessions_closed","ids":["$session"],"request_id":"sessions-closed"}`, []string{"sessions_closed_result"}},
 	{13, `{"cmd":"plant_seed_from_the_future","request_id":"future"}`, []string{"unserved"}},
 }
 

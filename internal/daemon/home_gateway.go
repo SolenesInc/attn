@@ -95,6 +95,8 @@ const homeGatewayPushRulesAPI = 24
 
 const homeGatewayAttnDocAPI = 26
 
+const homeGatewayMentionsAPI = 37
+
 func homeGatewayDelegationRole(role protocol.SessionDelegationRole) *homegateway.HomeGatewayDelegationRole {
 	out := &homegateway.HomeGatewayDelegationRole{Name: role.Name, Icon: role.Icon}
 	if role.Builtin != nil {
@@ -543,6 +545,7 @@ func (d *Daemon) homeGatewaySessions(phone HomeGatewayPhone, api int) homegatewa
 	sessions := []homegateway.HomeGatewaySession{}
 	launches := d.store.SessionLaunches()
 	roles := d.sessionDelegationRoles()
+	bots := d.botSessions().bots
 	ps := d.profileStore(profileID)
 	var bellsBySession map[string][]store.PhonePushBell
 	if api >= homeGatewayPushBellAPI {
@@ -594,6 +597,9 @@ func (d *Daemon) homeGatewaySessions(phone HomeGatewayPhone, api int) homegatewa
 			out.Kind = protocol.Ptr(homegateway.HomeGatewaySessionKind(session.Kind))
 			out.AgentName = optionalText(d.harnessOf(session.Agent).DisplayName)
 		}
+		if api >= homeGatewayMentionsAPI {
+			out.Bot = optionalText(bots[session.ID])
+		}
 		if api >= homeGatewayPushClearAPI && protocol.Deref(session.TurnOwed) {
 			out.TurnOwed = protocol.Ptr(true)
 		}
@@ -620,6 +626,17 @@ func (d *Daemon) homeGatewaySessions(phone HomeGatewayPhone, api int) homegatewa
 		sessions = append(sessions, out)
 	}
 	return homegateway.HomeGatewaySessions{Event: "sessions", Sessions: sessions, CrewBetweenSessions: roster.betweenSessions}
+}
+
+func (d *Daemon) homeGatewaySessionsClosed(conn *homeGatewayConn, command homegateway.HomeGatewaySessionsClosed) error {
+	result := homegateway.HomeGatewaySessionsClosedResult{Event: "sessions_closed_result", RequestID: command.RequestID, Closed: []string{}}
+	ps := d.profileStore(conn.phone.ProfileID)
+	for _, id := range command.Ids {
+		if entry := ps.SessionLedgerEntry(protocol.SessionID(id)); entry != nil && entry.ClosedAt != nil {
+			result.Closed = append(result.Closed, id)
+		}
+	}
+	return homeGatewaySend(conn, result)
 }
 
 type homeGatewayRoster struct {
