@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "promptgen fails to build from the prompt package alone",
+  "at": "2026-12-24T08:07:05.849Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/51536261838",
+  "severity": "p1",
+  "source": "ci",
+  "culprit": "f6bc2a546a09b6831f05b07229d4bad6228e201e"
+}
