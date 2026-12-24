@@ -2092,10 +2092,14 @@ model NotificationMarkReadMessage {
 // ============================================================================
 // Generic filesystem surface (fs_*). A plain view over the configurable root
 // (the notebook.root setting): list a directory, read a file, write a file with
-// a hash-CAS contract. It is NOT .md-aware or PARA-aware: it surfaces every file
-// and directory as it is on disk, so the UI can render a real folder tree over
-// arbitrary content. This is how the app reads and writes the Notebook;
-// notebook_backlinks answers the one question that needs the notes' links.
+// a hash-CAS contract. It is NOT .md-aware or PARA-aware: it surfaces files and
+// directories as they are on disk, so the UI can render a real folder tree over
+// arbitrary content. The exception is another profile's Notebook: fs_list,
+// fs_read, fs_write, fs_index and fs_watch refuse a root or path in it,
+// fs_exists and fs_exists_many answer that it does not exist, and a list, an
+// index or fs_changed of a folder around it leaves it out. This is how the app
+// reads and writes the Notebook; notebook_backlinks answers the one question
+// that needs the notes' links.
 // ============================================================================
 
 // List the immediate children (files and subdirectories) of one directory under
@@ -5956,9 +5960,10 @@ model TileDocumentReadMessage {
   cmd: "tile_document_read";
   host?: string;
   path: string;
-  // Set for an editor tile, to the profile the app shows: the machine then reads any text file,
-  // and only where file_open opens it for that profile. Absent for a markdown document.
-  profile_id?: string;
+  // Whose document it is: the app sends the profile it shows. The machine reads only what it opens for
+  // that profile, and nothing when it is empty.
+  profile_id: string;
+  editor?: boolean; // for an editor tile, which takes any text file; absent for a markdown document
   request_id?: string;
 }
 
@@ -5982,14 +5987,15 @@ model TileDocument {
   review?: ReviewBundle;
 }
 
-// Hash-CAS write of a tile's document on the machine that holds it. profile_id is set as it is on
-// tile_document_read, and the machine refuses a file of attn's own or of another profile's Notebook.
+// Hash-CAS write of a tile's document on the machine that holds it. profile_id and editor are set as they
+// are on tile_document_read, and the machine refuses a file of attn's own or of another profile's Notebook.
 @extension("x-on", #[#{ machine: "host" }, #{ here: true }])
 model TileDocumentWriteMessage {
   cmd: "tile_document_write";
   host?: string;
   path: string;
-  profile_id?: string;
+  profile_id: string;
+  editor?: boolean;
   content: string;
   base_hash?: string; // omitted = create-only; present = hash-CAS edit
   request_id?: string;
@@ -6250,6 +6256,7 @@ model ReviewFileMessage {
   cmd: "review_file";
   host?: string;
   document: string;
+  profile_id: string;            // whose document it is, as on tile_document_read
   path: string;                  // relative to the review's repository
   request_id?: string;
 }
@@ -6272,6 +6279,7 @@ model ReviewEditMessage {
   cmd: "review_edit";
   host?: string;
   document: string;
+  profile_id: string;            // whose document it is, as on tile_document_read
   path: string;                  // relative to the review's repository
   base_hash: string;             // sha256 of the file the text was edited against
   from: int32;                   // the lines now that the text replaces
@@ -6297,6 +6305,7 @@ model ReviewSearchMessage {
   cmd: "review_search";
   host?: string;
   document: string;
+  profile_id: string;            // whose document it is, as on tile_document_read
   query: string;
   request_id?: string;
 }
@@ -6324,6 +6333,7 @@ model ReviewSentMessage {
   cmd: "review_sent";
   host?: string;
   document: string;
+  profile_id: string;            // whose document it is, as on tile_document_read
 }
 
 
@@ -6334,6 +6344,7 @@ model CodeNavMessage {
   cmd: "code_nav";
   host?: string;
   document: string;
+  profile_id: string;            // whose document it is, as on tile_document_read
   path: string;                  // relative to the review's repository, or absolute outside it
   line: int32;                   // 1-based
   character: int32;              // UTF-16 code units, 0-based
@@ -6732,6 +6743,8 @@ model InitialStateMessage {
   bots?: Bot[];
   // The selected profile's asks, as asks_updated carries them.
   asks?: Ask[];
+  // What the selected profile's user has written and not sent.
+  drafts?: Draft[];
   // Every vent the selected profile keeps, newest first.
   vents?: Vent[];
   // The selected profile's shared Codex versions, absent while Shared Codex is
@@ -7351,6 +7364,114 @@ model AskDraftSaveResultMessage {
   error?: string;
   stale?: boolean;
   generation: safeint;
+}
+
+enum DraftKind {
+  chat: "chat",
+}
+
+// Where a draft belongs. id names a chat's session.
+model DraftOwner {
+  kind: DraftKind;
+  id: string;
+}
+
+// What the user has written in one place and not sent, saved whole. The last
+// writer wins, and generation only rises: a save whose generation is not past
+// the stored one is refused as stale. A draft without the content of its kind
+// was emptied; it keeps its generation until its owner goes.
+model Draft {
+  owner: DraftOwner;
+  generation: safeint;
+  chat?: ChatDraft;
+}
+
+// A chat's composer. marks and blocks are places in text, in UTF-8 bytes and in
+// lines. A chip mark covers the label of the picture or file whose id is its
+// value.
+model ChatDraft {
+  text: string;
+  marks?: ChatDraftMark[];
+  blocks?: ChatDraftBlock[];
+  pictures?: ChatDraftPicture[];
+  files?: ChatDraftFile[];
+}
+
+enum ChatDraftMarkKind {
+  bold: "bold",
+  italic: "italic",
+  strike: "strike",
+  code: "code",
+  link: "link",
+  chip: "chip",
+}
+
+// value is a link's address or a chip's id.
+model ChatDraftMark {
+  start: safeint;
+  end: safeint;
+  kind: ChatDraftMarkKind;
+  value?: string;
+}
+
+enum ChatDraftBlockKind {
+  heading: "heading",
+  bullet: "bullet",
+  numbered: "numbered",
+  quote: "quote",
+  code: "code",
+}
+
+// A line that is not a plain paragraph. level is a heading's level or a list
+// item's depth.
+model ChatDraftBlock {
+  line: safeint;
+  kind: ChatDraftBlockKind;
+  level?: int32;
+}
+
+// number is the one in the picture's label.
+model ChatDraftPicture {
+  number: int32;
+  picture: ChatPicture;
+}
+
+// path is where the file is on the agent's machine, absent until it arrives.
+model ChatDraftFile {
+  id: string;
+  name: string;
+  size?: safeint;
+  path?: string;
+}
+
+model DraftSaveMessage {
+  cmd: "draft_save";
+  request_id: string;
+  draft: Draft;
+}
+
+// stale says the daemon holds a draft at generation or later, and kept it.
+model DraftSaveResultMessage {
+  event: "draft_save_result";
+  request_id: string;
+  success: boolean;
+  error?: string;
+  stale?: boolean;
+  generation: safeint;
+}
+
+// One draft as just saved, sent to every app that shows the profile.
+model DraftUpdatedMessage {
+  event: "draft_updated";
+  profile_id: string;
+  draft: Draft;
+}
+
+// Every draft of the profile, sent when an app switches to it.
+model DraftsUpdatedMessage {
+  event: "drafts_updated";
+  profile_id: string;
+  drafts: Draft[];
 }
 
 // The profile's open asks, oldest first, then the asks the user answered in the
@@ -12802,6 +12923,9 @@ alias DaemonEvent =
   | AskDismissResultMessage
   | AskFollowUpResultMessage
   | AskDraftSaveResultMessage
+  | DraftSaveResultMessage
+  | DraftUpdatedMessage
+  | DraftsUpdatedMessage
   | ArtifactCommentResultMessage
   | FileOpenResultMessage
   | FileBringProgressMessage

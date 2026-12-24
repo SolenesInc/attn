@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/victorarias/attn/internal/attention"
 	"github.com/victorarias/attn/internal/client"
 	"github.com/victorarias/attn/internal/daemon"
 	"github.com/victorarias/attn/internal/fakeagent"
@@ -588,6 +589,69 @@ func TestADelegateWithNoLiveDispatcherGetsTheVerdictsActionAtOnce(t *testing.T) 
 			}
 		})
 	}
+}
+
+func TestADelegateThatAsksTheUserOpensItsTurnWithoutAskingItsDispatcher(t *testing.T) {
+	const asksUserAnswer = `{"verdict":"OPEN","label":"asks you","reason":"the delegate needs the user to sign in"}`
+	t.Run("it opened an ask", func(t *testing.T) {
+		w := newTitlingWorld(t, fakeagent.Claude)
+		w.AnswerHeadlessTasks(func(task *fakeagent.HeadlessTask) {
+			switch {
+			case strings.Contains(task.Prompt, supervisorQuestion):
+				t.Errorf("the supervisor asked a model although rule:ask_open applies: %q", task.Prompt)
+				task.Answer(openDelegateAnswer)
+			case strings.Contains(task.Prompt, "Classify how this assistant message ends"):
+				task.Answer(`{"verdict":"DONE"}`)
+			default:
+				task.Answer("Migration")
+			}
+		})
+		app, cli := w.App(), w.Client()
+		setSetting(t, app, "queue_mode_enabled", "true")
+		setSetting(t, app, "attention_supervisor", "true")
+		registerSessions(t, w, cli, "reviewer")
+		cwd := registerDelegationCaller(t, w, cli, "caller")
+		delegated, err := cli.Delegate(delegateFrom("caller", cwd, "Migrate the first table", fakeagent.Claude))
+		if err != nil {
+			t.Fatal(err)
+		}
+		delegate := string(delegated.SessionID)
+		agent := w.Launched(delegate)
+		agent.Prompted()
+		working := testworld.AwaitSession(app, delegate, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
+		stopped := runEnds(w, app, agent, working, "Migrated the first table.")
+		if protocol.Deref(stopped.TurnOwed) {
+			stopped = settleFromApp(app, stopped)
+		}
+		working, _ = notificationRunStarts(t, app, cli, agent, delegate, stopped, "the review is in")
+		if _, err := cli.AskOpen(protocol.SessionID(delegate), delegated.SeedID, cacheAsk, "", cwd); err != nil {
+			t.Fatal(err)
+		}
+		if quiet := runEnds(w, app, agent, working, "Waiting on your answer in the ask queue."); protocol.Deref(quiet.TurnOwed) {
+			t.Fatalf("the delegate's quiet stop opened a turn: %+v", quiet)
+		}
+		w.awaitTimer(daemon.AttentionStopTimer)
+		w.advance(attentionStopWait)
+
+		owed := testworld.AwaitSession(app, delegate, func(s protocol.Session) bool { return protocol.Deref(s.TurnOwed) && s.Attention != nil })
+		if owed.Attention.Decider != "rule:ask_open" || protocol.Deref(owed.Attention.Label) != string(attention.LabelAsksYou) {
+			t.Errorf("the delegate's turn carries %+v, want rule:ask_open (%s)", owed.Attention, attention.LabelAsksYou)
+		}
+		if notices := supervisorNotices(t, cli, "caller"); len(notices) != 0 {
+			t.Errorf("the dispatcher got notices %q for a delegate that opened an ask", notices)
+		}
+	})
+	t.Run("the supervisor judged it asks you", func(t *testing.T) {
+		d := delegateStopsQuietly(t, true, "", asksUserAnswer)
+		d.judged()
+		owed := testworld.AwaitSession(d.app, d.delegate, func(s protocol.Session) bool { return protocol.Deref(s.TurnOwed) && s.Attention != nil })
+		if owed.Attention.Decider != "headless/claude-sonnet-fake" || protocol.Deref(owed.Attention.Label) != string(attention.LabelAsksYou) {
+			t.Errorf("the delegate's turn carries %+v, want the model's asks you verdict directly", owed.Attention)
+		}
+		if notices := supervisorNotices(t, d.cli, "caller"); len(notices) != 0 {
+			t.Errorf("the dispatcher got notices %q for a delegate that asks the user", notices)
+		}
+	})
 }
 
 func TestADelegateWhoseTurnIsOwedSendsItsDispatcherNoNoticeWhileItWaits(t *testing.T) {

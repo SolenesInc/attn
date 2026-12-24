@@ -12,8 +12,8 @@ type Unread struct {
 	Reverted bool
 	// Unlisted is a change whose lines cannot be told, as attn no longer keeps the version that the agent last had.
 	Unlisted bool
-	TakenOut []string
-	PutIn    []string
+	Removed  []string
+	Added    []string
 	// Newest is the version that the newest change by others made.
 	Newest int
 }
@@ -45,12 +45,12 @@ func UnreadChange(kept []Version, had int) (Unread, bool) {
 	for _, v := range later {
 		versions = append(versions, textdiff.Version{Text: v.Text, Own: !v.madeByOther()})
 	}
-	takenOut, putIn := textdiff.Standing(versions)
+	removed, added := textdiff.Standing(versions)
 	newest, before := later[len(later)-1], later[:len(later)-1]
 	undone := read
 	if len(before) > 0 {
 		undone = before[len(before)-1]
 	}
 	reverted := newest.MadeBy == ByUser && newest.RestoredFrom != nil && undone.MadeBy == ByBot && !slices.ContainsFunc(before, Version.madeByOther)
-	return Unread{Reverted: reverted, TakenOut: takenOut, PutIn: putIn, Newest: byOthers}, len(takenOut)+len(putIn) > 0
+	return Unread{Reverted: reverted, Removed: removed, Added: added, Newest: byOthers}, len(removed)+len(added) > 0
 }

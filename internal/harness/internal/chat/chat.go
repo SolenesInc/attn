@@ -141,6 +141,9 @@ func (c *Chat) startBatch(ctx context.Context, launch *harness.LaunchRequest, ex
 		}
 		return nil
 	}
+	if err := c.h.host.Sessions().RefuseStart(c.id); err != nil {
+		return err
+	}
 	if head, err = c.syncDesired(ctx); err != nil {
 		return err
 	}

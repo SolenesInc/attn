@@ -73,7 +73,7 @@ func TestABotsAgentStartsWithItsInstructionsStartsAgainWithEachChangeKeepsThemTh
 	second.AwaitExited()
 	cleared := s.HeadlessTask()
 	if !resumes(cleared) || !strings.Contains(cleared.Instructions, "instructions were cleared") || strings.Contains(cleared.Instructions, "Answer in one word.") || cleared.Prompt != changedNote("Answer in one word.", "")+"\n\nplainly now?" {
-		t.Fatalf("after the instructions were cleared the agent started as %q with %q and was prompted with %q, want it resuming with word that they were cleared, and what was taken out in front of the words", cleared.Argv, cleared.Instructions, cleared.Prompt)
+		t.Fatalf("after the instructions were cleared the agent started as %q with %q and was prompted with %q, want it resuming with word that they were cleared, and what was removed in front of the words", cleared.Argv, cleared.Instructions, cleared.Prompt)
 	}
 	cleared.Answer("sure")
 	screen.awaitRow(func(r chatRow) bool { return r.Tag == "assistant" && r.Text == "sure" })

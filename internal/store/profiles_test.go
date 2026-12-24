@@ -336,6 +336,9 @@ func TestDeleteProfileLeavesZeroOrphanedRowsAcrossEveryProfileTable(t *testing.T
 		"artifacts": func(f profileFixture) {
 			mustExec(`INSERT INTO artifacts (id, profile_id, owner_session_id, name, created_at_ms) VALUES (?, ?, ?, ?, 100)`, f.artifactID, f.profileID, f.sessionID, "report-"+f.tag)
 		},
+		"drafts": func(f profileFixture) {
+			mustExec(`INSERT INTO drafts (profile_id, kind, id, generation, content, updated_at) VALUES (?, 'chat', ?, 1, '{}', ?)`, f.profileID, f.sessionID, now)
+		},
 		"attachments": func(f profileFixture) {
 			mustExec(`INSERT INTO attachments (attachment_id, profile_id, owner_kind, owner_id, name, state) VALUES (?, ?, 'ask', ?, 'pic.png', 'ready')`, "att-"+f.tag, f.profileID, f.askIDs[0])
 		},

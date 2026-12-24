@@ -47,16 +47,12 @@ type World struct {
 
 func Prepare(t testing.TB, wrapper string, harnesses ...fakeagent.Harness) *World {
 	t.Helper()
-	return prepareIn(t, worldDir(t), wrapper, stackSetup{harnesses: harnesses})
+	return PrepareInDataDirNamed(t, "data", wrapper, harnesses...)
 }
 
 func PrepareInDataDirNamed(t testing.TB, name, wrapper string, harnesses ...fakeagent.Harness) *World {
 	t.Helper()
-	dir := filepath.Join(worldDir(t), name)
-	if err := os.Mkdir(dir, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	return prepareIn(t, dir, wrapper, stackSetup{harnesses: harnesses})
+	return prepareIn(t, filepath.Join(worldDir(t), name), wrapper, stackSetup{harnesses: harnesses})
 }
 
 func worldDir(t testing.TB) string {
@@ -90,11 +86,14 @@ func prepareIn(t testing.TB, dir, wrapper string, setup stackSetup) *World {
 	if resolved, err := config.CanonicalRuntimePath(dir); err != nil || strings.HasPrefix(resolved+"/", production+"/") {
 		t.Fatalf("world directory %s resolves under production %s (%v)", dir, production, err)
 	}
-	harnessDir := dir
-	if setup.besideNotebooks {
-		harnessDir = filepath.Dir(dir)
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
 	}
-	w := &World{T: t, Dir: dir, Notebook: filepath.Join(harnessDir, "notebook"), Socket: filepath.Join(dir, "attn.sock")}
+	harnessDir, notebooks := filepath.Dir(dir), dir
+	if setup.besideNotebooks {
+		notebooks = harnessDir
+	}
+	w := &World{T: t, Dir: dir, Notebook: filepath.Join(notebooks, "notebook"), Socket: filepath.Join(dir, "attn.sock")}
 	t.Cleanup(func() { codenav.Reap(nil, filepath.Join(dir, "code-navigation", "servers")) })
 	t.Cleanup(func() {
 		for _, outside := range append(unixsock.SocketDirs(dir), w.outsideDirs...) {
@@ -106,6 +105,7 @@ func prepareIn(t testing.TB, dir, wrapper string, setup stackSetup) *World {
 	}
 	if !setup.withoutAgentKit {
 		w.kit = fakeagent.Install(t, dir, FakeAgentBinary(t), setup.harnesses, wrapper, setup.realClaude)
+		w.kit.SetClaudeFolderTrust(w.Path())
 	} else {
 		if err := os.MkdirAll(filepath.Join(dir, "bin"), 0700); err != nil {
 			t.Fatal(err)
@@ -184,8 +184,9 @@ func pathOf(env []string) string {
 	return path
 }
 
+// Path names a file of the person's own, beside attn's data folder as on a real machine.
 func (w *World) Path(elem ...string) string {
-	return filepath.Join(append([]string{w.Dir, "work"}, elem...)...)
+	return filepath.Join(append([]string{filepath.Dir(w.Dir), "work"}, elem...)...)
 }
 
 func (w *World) Client() *client.Client {

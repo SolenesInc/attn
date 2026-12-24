@@ -36,11 +36,14 @@ func (d *Daemon) fsStoreFor(client *wsClient, rawRoot string) (*fsdoc.Store, str
 	if err != nil {
 		return nil, "", err
 	}
-	store := d.fsStore(root)
 	if d.isNotebookRoot(root) {
 		d.ensureNotebookWatcher(root)
 	}
-	return store, root, nil
+	return d.fsStoreIn(client.selectedProfile(), root), root, nil
+}
+
+func (d *Daemon) fsStoreIn(profileID, root string) *fsdoc.Store {
+	return d.fsStore(root).Refusing(d.notebooksOfOthers(profileID).refuse)
 }
 
 func (d *Daemon) fsStore(root string) *fsdoc.Store {

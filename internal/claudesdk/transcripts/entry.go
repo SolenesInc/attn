@@ -77,13 +77,30 @@ func readEntry(text []byte) entry {
 	return e
 }
 
-func (e entry) str(key string) (string, bool) {
-	raw, _ := e.fields.last(key)
+func (e entry) str(key string) (string, bool) { return e.fields.str(key) }
+
+func (f fields) str(key string) (string, bool) {
+	raw, _ := f.last(key)
 	var s *string
 	if json.Unmarshal(raw, &s) != nil || s == nil {
 		return "", false
 	}
 	return *s, true
+}
+
+func (f fields) finite(key string) (float64, bool) {
+	raw, _ := f.last(key)
+	var n *float64
+	if json.Unmarshal(raw, &n) != nil || n == nil {
+		return 0, false
+	}
+	return *n, true
+}
+
+// number is 0 for a field that holds no finite number.
+func (f fields) number(key string) float64 {
+	n, _ := f.finite(key)
+	return n
 }
 
 // is reports whether a field holds what JavaScript takes for true.

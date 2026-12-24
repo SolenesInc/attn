@@ -3512,6 +3512,87 @@ type ChatContinueMessage struct {
 	SessionID SessionID `json:"session_id"`
 }
 
+type ChatDraft struct {
+	// Blocks corresponds to the JSON schema field "blocks".
+	Blocks []ChatDraftBlock `json:"blocks,omitempty,omitzero"`
+
+	// Files corresponds to the JSON schema field "files".
+	Files []ChatDraftFile `json:"files,omitempty,omitzero"`
+
+	// Marks corresponds to the JSON schema field "marks".
+	Marks []ChatDraftMark `json:"marks,omitempty,omitzero"`
+
+	// Pictures corresponds to the JSON schema field "pictures".
+	Pictures []ChatDraftPicture `json:"pictures,omitempty,omitzero"`
+
+	// Text corresponds to the JSON schema field "text".
+	Text string `json:"text"`
+}
+
+type ChatDraftBlock struct {
+	// Kind corresponds to the JSON schema field "kind".
+	Kind ChatDraftBlockKind `json:"kind"`
+
+	// Level corresponds to the JSON schema field "level".
+	Level *int `json:"level,omitempty,omitzero"`
+
+	// Line corresponds to the JSON schema field "line".
+	Line int `json:"line"`
+}
+
+type ChatDraftBlockKind string
+
+const ChatDraftBlockKindBullet ChatDraftBlockKind = "bullet"
+const ChatDraftBlockKindCode ChatDraftBlockKind = "code"
+const ChatDraftBlockKindHeading ChatDraftBlockKind = "heading"
+const ChatDraftBlockKindNumbered ChatDraftBlockKind = "numbered"
+const ChatDraftBlockKindQuote ChatDraftBlockKind = "quote"
+
+type ChatDraftFile struct {
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
+
+	// Name corresponds to the JSON schema field "name".
+	Name string `json:"name"`
+
+	// Path corresponds to the JSON schema field "path".
+	Path *string `json:"path,omitempty,omitzero"`
+
+	// Size corresponds to the JSON schema field "size".
+	Size *int `json:"size,omitempty,omitzero"`
+}
+
+type ChatDraftMark struct {
+	// End corresponds to the JSON schema field "end".
+	End int `json:"end"`
+
+	// Kind corresponds to the JSON schema field "kind".
+	Kind ChatDraftMarkKind `json:"kind"`
+
+	// Start corresponds to the JSON schema field "start".
+	Start int `json:"start"`
+
+	// Value corresponds to the JSON schema field "value".
+	Value *string `json:"value,omitempty,omitzero"`
+}
+
+type ChatDraftMarkKind string
+
+const ChatDraftMarkKindBold ChatDraftMarkKind = "bold"
+const ChatDraftMarkKindChip ChatDraftMarkKind = "chip"
+const ChatDraftMarkKindCode ChatDraftMarkKind = "code"
+const ChatDraftMarkKindItalic ChatDraftMarkKind = "italic"
+const ChatDraftMarkKindLink ChatDraftMarkKind = "link"
+const ChatDraftMarkKindStrike ChatDraftMarkKind = "strike"
+
+type ChatDraftPicture struct {
+	// Number corresponds to the JSON schema field "number".
+	Number int `json:"number"`
+
+	// Picture corresponds to the JSON schema field "picture".
+	Picture ChatPicture `json:"picture"`
+}
+
 type ChatEndRow struct {
 	// Tag corresponds to the JSON schema field "_tag".
 	Tag string `json:"_tag"`
@@ -4703,6 +4784,9 @@ type CodeNavMessage struct {
 
 	// Path corresponds to the JSON schema field "path".
 	Path string `json:"path"`
+
+	// ProfileID corresponds to the JSON schema field "profile_id".
+	ProfileID string `json:"profile_id"`
 
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID *string `json:"request_id,omitempty,omitzero"`
@@ -8049,6 +8133,82 @@ type DocumentSort struct {
 	Field string `json:"field"`
 }
 
+type Draft struct {
+	// Chat corresponds to the JSON schema field "chat".
+	Chat *ChatDraft `json:"chat,omitempty,omitzero"`
+
+	// Generation corresponds to the JSON schema field "generation".
+	Generation int `json:"generation"`
+
+	// Owner corresponds to the JSON schema field "owner".
+	Owner DraftOwner `json:"owner"`
+}
+
+type DraftKind string
+
+const DraftKindChat DraftKind = "chat"
+
+type DraftOwner struct {
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
+
+	// Kind corresponds to the JSON schema field "kind".
+	Kind DraftKind `json:"kind"`
+}
+
+type DraftSaveMessage struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Draft corresponds to the JSON schema field "draft".
+	Draft Draft `json:"draft"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+}
+
+type DraftSaveResultMessage struct {
+	// Error corresponds to the JSON schema field "error".
+	Error *string `json:"error,omitempty,omitzero"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// Generation corresponds to the JSON schema field "generation".
+	Generation int `json:"generation"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// Stale corresponds to the JSON schema field "stale".
+	Stale *bool `json:"stale,omitempty,omitzero"`
+
+	// Success corresponds to the JSON schema field "success".
+	Success bool `json:"success"`
+}
+
+type DraftUpdatedMessage struct {
+	// Draft corresponds to the JSON schema field "draft".
+	Draft Draft `json:"draft"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// ProfileID corresponds to the JSON schema field "profile_id".
+	ProfileID string `json:"profile_id"`
+}
+
+type DraftsUpdatedMessage struct {
+	// Drafts corresponds to the JSON schema field "drafts".
+	Drafts []Draft `json:"drafts"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// ProfileID corresponds to the JSON schema field "profile_id".
+	ProfileID string `json:"profile_id"`
+}
+
 type DropOutpostCopyMessage struct {
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
@@ -10034,6 +10194,9 @@ type InitialStateMessage struct {
 
 	// Desktops corresponds to the JSON schema field "desktops".
 	Desktops []Desktop `json:"desktops,omitempty,omitzero"`
+
+	// Drafts corresponds to the JSON schema field "drafts".
+	Drafts []Draft `json:"drafts,omitempty,omitzero"`
 
 	// Event corresponds to the JSON schema field "event".
 	Event string `json:"event"`
@@ -15746,6 +15909,9 @@ type ReviewEditMessage struct {
 	// Path corresponds to the JSON schema field "path".
 	Path string `json:"path"`
 
+	// ProfileID corresponds to the JSON schema field "profile_id".
+	ProfileID string `json:"profile_id"`
+
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID *string `json:"request_id,omitempty,omitzero"`
 
@@ -15811,6 +15977,9 @@ type ReviewFileMessage struct {
 
 	// Path corresponds to the JSON schema field "path".
 	Path string `json:"path"`
+
+	// ProfileID corresponds to the JSON schema field "profile_id".
+	ProfileID string `json:"profile_id"`
 
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID *string `json:"request_id,omitempty,omitzero"`
@@ -16027,6 +16196,9 @@ type ReviewSearchMessage struct {
 	// Host corresponds to the JSON schema field "host".
 	Host *string `json:"host,omitempty,omitzero"`
 
+	// ProfileID corresponds to the JSON schema field "profile_id".
+	ProfileID string `json:"profile_id"`
+
 	// Query corresponds to the JSON schema field "query".
 	Query string `json:"query"`
 
@@ -16066,6 +16238,9 @@ type ReviewSentMessage struct {
 
 	// Host corresponds to the JSON schema field "host".
 	Host *string `json:"host,omitempty,omitzero"`
+
+	// ProfileID corresponds to the JSON schema field "profile_id".
+	ProfileID string `json:"profile_id"`
 }
 
 type ReviewStartResult struct {
@@ -21561,6 +21736,9 @@ type TileDocumentReadMessage struct {
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
 
+	// Editor corresponds to the JSON schema field "editor".
+	Editor *bool `json:"editor,omitempty,omitzero"`
+
 	// Host corresponds to the JSON schema field "host".
 	Host *string `json:"host,omitempty,omitzero"`
 
@@ -21568,7 +21746,7 @@ type TileDocumentReadMessage struct {
 	Path string `json:"path"`
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
-	ProfileID *string `json:"profile_id,omitempty,omitzero"`
+	ProfileID string `json:"profile_id"`
 
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID *string `json:"request_id,omitempty,omitzero"`
@@ -21617,6 +21795,9 @@ type TileDocumentWriteMessage struct {
 	// Content corresponds to the JSON schema field "content".
 	Content string `json:"content"`
 
+	// Editor corresponds to the JSON schema field "editor".
+	Editor *bool `json:"editor,omitempty,omitzero"`
+
 	// Host corresponds to the JSON schema field "host".
 	Host *string `json:"host,omitempty,omitzero"`
 
@@ -21624,7 +21805,7 @@ type TileDocumentWriteMessage struct {
 	Path string `json:"path"`
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
-	ProfileID *string `json:"profile_id,omitempty,omitzero"`
+	ProfileID string `json:"profile_id"`
 
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID *string `json:"request_id,omitempty,omitzero"`

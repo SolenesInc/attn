@@ -1,0 +1,365 @@
+{
+  "call": "readUsageStats",
+  "options": {},
+  "files": {
+    "projects/-work/a.jsonl": [
+      {
+        "type": "user",
+        "uuid": "u-2026-12-22T07:00:00.000Z",
+        "timestamp": "2026-12-22T07:00:00.000Z",
+        "sessionId": "s",
+        "userType": "external",
+        "entrypoint": "cli",
+        "message": {
+          "role": "user",
+          "content": "q"
+        }
+      },
+      {
+        "type": "assistant",
+        "uuid": "a-2026-12-22T07:01:00.000Z",
+        "timestamp": "2026-12-22T07:01:00.000Z",
+        "sessionId": "s",
+        "userType": "external",
+        "entrypoint": "cli",
+        "message": {
+          "id": "m1",
+          "role": "assistant",
+          "model": "claude-opus-5-6",
+          "content": [
+            {
+              "type": "text",
+              "text": "a"
+            }
+          ],
+          "usage": {
+            "input_tokens": 1,
+            "output_tokens": 10,
+            "cache_read_input_tokens": 100,
+            "cache_creation_input_tokens": 1000
+          }
+        }
+      }
+    ],
+    "projects/-work/a/subagents/agent-1.jsonl": [
+      {
+        "type": "user",
+        "uuid": "u-2026-12-22T07:02:00.000Z",
+        "timestamp": "2026-12-22T07:02:00.000Z",
+        "sessionId": "s",
+        "userType": "external",
+        "entrypoint": "cli",
+        "message": {
+          "role": "user",
+          "content": "q"
+        },
+        "isSidechain": true
+      },
+      {
+        "type": "assistant",
+        "uuid": "a-2026-12-22T07:03:00.000Z",
+        "timestamp": "2026-12-22T07:03:00.000Z",
+        "sessionId": "s",
+        "userType": "external",
+        "entrypoint": "cli",
+        "message": {
+          "id": "m2",
+          "role": "assistant",
+          "model": "claude-opus-5-6",
+          "content": [
+            {
+              "type": "tool_use",
+              "id": "t0",
+              "name": "Read",
+              "input": {}
+            },
+            {
+              "type": "tool_use",
+              "id": "t1",
+              "name": "Read",
+              "input": {}
+            }
+          ],
+          "usage": {
+            "input_tokens": 2,
+            "output_tokens": 0,
+            "cache_read_input_tokens": 0,
+            "cache_creation_input_tokens": 0
+          }
+        },
+        "isSidechain": true
+      }
+    ],
+    "projects/-work/a/subagents/deep/agent-4.jsonl": [
+      {
+        "type": "assistant",
+        "uuid": "a-2026-12-22T07:04:00.000Z",
+        "timestamp": "2026-12-22T07:04:00.000Z",
+        "sessionId": "s",
+        "userType": "external",
+        "entrypoint": "cli",
+        "message": {
+          "id": "m7",
+          "role": "assistant",
+          "model": "claude-opus-5-6",
+          "content": [
+            {
+              "type": "text",
+              "text": "a"
+            }
+          ],
+          "usage": {
+            "input_tokens": 64,
+            "output_tokens": 0,
+            "cache_read_input_tokens": 0,
+            "cache_creation_input_tokens": 0
+          }
+        }
+      }
+    ],
+    "projects/-work/a/subagents/other.jsonl": [
+      {
+        "type": "assistant",
+        "uuid": "a-2026-12-22T07:04:00.000Z",
+        "timestamp": "2026-12-22T07:04:00.000Z",
+        "sessionId": "s",
+        "userType": "external",
+        "entrypoint": "cli",
+        "message": {
+          "id": "m6",
+          "role": "assistant",
+          "model": "claude-opus-5-6",
+          "content": [
+            {
+              "type": "text",
+              "text": "a"
+            }
+          ],
+          "usage": {
+            "input_tokens": 32,
+            "output_tokens": 0,
+            "cache_read_input_tokens": 0,
+            "cache_creation_input_tokens": 0
+          }
+        }
+      }
+    ],
+    "projects/-work/a/subagents/workflows/w1/agent-3.jsonl": [
+      {
+        "type": "assistant",
+        "uuid": "a-2026-12-22T07:04:00.000Z",
+        "timestamp": "2026-12-22T07:04:00.000Z",
+        "sessionId": "s",
+        "userType": "external",
+        "entrypoint": "cli",
+        "message": {
+          "id": "m4",
+          "role": "assistant",
+          "model": "claude-opus-5-6",
+          "content": [
+            {
+              "type": "text",
+              "text": "a"
+            }
+          ],
+          "usage": {
+            "input_tokens": 8,
+            "output_tokens": 0,
+            "cache_read_input_tokens": 0,
+            "cache_creation_input_tokens": 0
+          }
+        },
+        "isSidechain": true
+      }
+    ],
+    "projects/-work/a/subagents/workflows/w1/journal.jsonl": [
+      {
+        "type": "assistant",
+        "uuid": "a-2026-12-22T07:04:00.000Z",
+        "timestamp": "2026-12-22T07:04:00.000Z",
+        "sessionId": "s",
+        "userType": "external",
+        "entrypoint": "cli",
+        "message": {
+          "id": "m5",
+          "role": "assistant",
+          "model": "claude-opus-5-6",
+          "content": [
+            {
+              "type": "text",
+              "text": "a"
+            }
+          ],
+          "usage": {
+            "input_tokens": 16,
+            "output_tokens": 0,
+            "cache_read_input_tokens": 0,
+            "cache_creation_input_tokens": 0
+          }
+        }
+      }
+    ],
+    "projects/-work/gone/subagents/agent-2.jsonl": [
+      {
+        "type": "assistant",
+        "uuid": "a-2026-12-23T07:03:00.000Z",
+        "timestamp": "2026-12-23T07:03:00.000Z",
+        "sessionId": "s",
+        "userType": "external",
+        "entrypoint": "cli",
+        "message": {
+          "id": "m3",
+          "role": "assistant",
+          "model": "claude-opus-5-6",
+          "content": [
+            {
+              "type": "tool_use",
+              "id": "t0",
+              "name": "Read",
+              "input": {}
+            },
+            {
+              "type": "tool_use",
+              "id": "t1",
+              "name": "Read",
+              "input": {}
+            },
+            {
+              "type": "tool_use",
+              "id": "t2",
+              "name": "Read",
+              "input": {}
+            }
+          ],
+          "usage": {
+            "input_tokens": 4,
+            "output_tokens": 0,
+            "cache_read_input_tokens": 0,
+            "cache_creation_input_tokens": 0
+          }
+        },
+        "isSidechain": true
+      }
+    ],
+    "projects/-work/notes.txt": [
+      {
+        "type": "assistant",
+        "uuid": "a-2026-12-22T07:04:00.000Z",
+        "timestamp": "2026-12-22T07:04:00.000Z",
+        "sessionId": "s",
+        "userType": "external",
+        "entrypoint": "cli",
+        "message": {
+          "id": "m9",
+          "role": "assistant",
+          "model": "claude-opus-5-6",
+          "content": [
+            {
+              "type": "text",
+              "text": "a"
+            }
+          ],
+          "usage": {
+            "input_tokens": 256,
+            "output_tokens": 0,
+            "cache_read_input_tokens": 0,
+            "cache_creation_input_tokens": 0
+          }
+        }
+      }
+    ],
+    "projects/agent-5.jsonl": [
+      {
+        "type": "assistant",
+        "uuid": "a-2026-12-22T07:04:00.000Z",
+        "timestamp": "2026-12-22T07:04:00.000Z",
+        "sessionId": "s",
+        "userType": "external",
+        "entrypoint": "cli",
+        "message": {
+          "id": "m8",
+          "role": "assistant",
+          "model": "claude-opus-5-6",
+          "content": [
+            {
+              "type": "text",
+              "text": "a"
+            }
+          ],
+          "usage": {
+            "input_tokens": 128,
+            "output_tokens": 0,
+            "cache_read_input_tokens": 0,
+            "cache_creation_input_tokens": 0
+          }
+        }
+      }
+    ]
+  },
+  "times": {
+    "projects/-work/a.jsonl": "2026-12-22T07:01:00Z",
+    "projects/-work/a/subagents/agent-1.jsonl": "2026-12-22T07:03:00Z",
+    "projects/-work/a/subagents/deep/agent-4.jsonl": "2026-12-22T07:04:00Z",
+    "projects/-work/a/subagents/other.jsonl": "2026-12-22T07:04:00Z",
+    "projects/-work/a/subagents/workflows/w1/agent-3.jsonl": "2026-12-22T07:04:00Z",
+    "projects/-work/a/subagents/workflows/w1/journal.jsonl": "2026-12-22T07:04:00Z",
+    "projects/-work/gone/subagents/agent-2.jsonl": "2026-12-23T07:03:00Z",
+    "projects/-work/notes.txt": "2026-12-22T07:04:00Z",
+    "projects/agent-5.jsonl": "2026-12-22T07:04:00Z"
+  },
+  "now": "2026-12-23T12:00:00.000Z",
+  "want": {
+    "result": {
+      "totalSessions": 1,
+      "totalMessages": 2,
+      "totalDays": 1,
+      "activeDays": 1,
+      "streaks": {
+        "currentStreak": 1,
+        "longestStreak": 1
+      },
+      "dailyActivity": [
+        {
+          "date": "2026-12-22",
+          "messageCount": 2,
+          "sessionCount": 1,
+          "toolCallCount": 2
+        }
+      ],
+      "dailyModelTokens": [
+        {
+          "date": "2026-12-22",
+          "tokensByModel": {
+            "claude-opus-5-6": 1121
+          }
+        },
+        {
+          "date": "2026-12-23",
+          "tokensByModel": {
+            "claude-opus-5-6": 4
+          }
+        }
+      ],
+      "longestSession": {
+        "sessionId": "a",
+        "duration": 60000,
+        "messageCount": 2,
+        "timestamp": "2026-12-22T07:00:00.000Z"
+      },
+      "modelUsage": {
+        "claude-opus-5-6": {
+          "inputTokens": 15,
+          "outputTokens": 10,
+          "cacheReadInputTokens": 100,
+          "cacheCreationInputTokens": 1000,
+          "webSearchRequests": 0,
+          "costUSD": 0,
+          "contextWindow": 0,
+          "maxOutputTokens": 0
+        }
+      },
+      "peakActivityDay": "2026-12-22",
+      "peakActivityHour": 7
+    }
+  }
+}

@@ -15,9 +15,9 @@ var (
 	automationName   = TextField("definition", "Automation name.")
 	newestTalk       = TextField("newest", "What the user and the bot said in the bot chat since the routine last ran, oldest first, with what others changed in the routine at its place; blank when nothing.")
 	reverted         = FlagField("reverted", "The one change was the user's Revert of the bot's change.")
-	linesTakenOut    = TextField("taken_out", "The lines others took out that are still out, one per line; blank when none.")
-	linesPutIn       = TextField("put_in", "The lines others put in that are still in, one per line; blank when none.")
-	somethingOut     = FlagField("something_out", "Lines were taken out, or attn no longer keeps the text from before the change.")
+	linesRemoved     = TextField("removed", "The lines others removed that are still gone, one per line; blank when none.")
+	linesAdded       = TextField("added", "The lines others added that are still there, one per line; blank when none.")
+	somethingRemoved = FlagField("something_removed", "Lines were removed, or attn no longer keeps the text from before the change.")
 	occurrenceData   = Use("automation.data", "content/automation/data.md", Bind("input_path", Input(inputPath)))
 	requestID        = TextField("request_id", "The failed delegation's request id.")
 	failure          = TextField("failure", "Why the delegation failed, as the operation records it.")
@@ -73,10 +73,10 @@ func template(id, source string, fields ...Field) Node {
 }
 
 var (
-	changeTakenOut = template("automation.change-taken-out", "content/automation/change-taken-out.md", linesTakenOut)
-	changePutIn    = Choose(Enabled(reverted),
-		template("automation.change-put-back", "content/automation/change-put-back.md", linesPutIn),
-		template("automation.change-put-in", "content/automation/change-put-in.md", linesPutIn))
+	changeRemoved = template("automation.change-removed", "content/automation/change-removed.md", linesRemoved)
+	changeAdded   = Choose(Enabled(reverted),
+		template("automation.change-restored", "content/automation/change-restored.md", linesAdded),
+		template("automation.change-added", "content/automation/change-added.md", linesAdded))
 	changeNoLongerApplies = Use("automation.change-no-longer-applies", "content/automation/change-no-longer-applies.md")
 )
 
@@ -131,9 +131,9 @@ func originRecipients() []Recipient {
 					Choose(Enabled(reverted),
 						Use("automation.routine-reverted", "content/automation/routine-reverted.md"),
 						Use("automation.routine-changed", "content/automation/routine-changed.md")),
-					When(Present(linesTakenOut), onNextLine(changeTakenOut)),
-					When(Present(linesPutIn), onNextLine(changePutIn)),
-					When(Enabled(somethingOut), onNextLine(changeNoLongerApplies)))),
+					When(Present(linesRemoved), onNextLine(changeRemoved)),
+					When(Present(linesAdded), onNextLine(changeAdded)),
+					When(Enabled(somethingRemoved), onNextLine(changeNoLongerApplies)))),
 			On("routine-result", "user_message", "What a run in a routine chat answered, handed to the bot in its bot chat as attn's note.",
 				Use("automation.routine-result", "content/automation/routine-result.md",
 					Bind("name", Quoted(automationName)),

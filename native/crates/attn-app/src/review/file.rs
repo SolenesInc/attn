@@ -182,10 +182,12 @@ pub(super) fn read(
     then: impl FnOnce(&mut State, Result<ReviewFileResultMessage, String>, &mut Tx) + 'static,
     tx: &mut Tx,
 ) {
+    let profile_id = state.facts.profiles.selected.clone();
     state.ask(
         |id| ReviewFileMessage {
             host,
             document,
+            profile_id,
             path,
             request_id: Some(id),
             ..ReviewFileMessage::new()

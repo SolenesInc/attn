@@ -71,7 +71,7 @@ func TestEveryStepOfAnOutpostsReviewActsOnTheOutpostAndNotTheHome(t *testing.T) 
 	app := pair.App
 
 	fileID := uuid.NewString()
-	viewed := testworld.Request(app, protocol.ReviewFileMessage{Cmd: protocol.CmdReviewFile, Host: protocol.Ptr(pair.Host), Document: document, Path: "calc.go", RequestID: protocol.Ptr(fileID)},
+	viewed := testworld.Request(app, protocol.ReviewFileMessage{Cmd: protocol.CmdReviewFile, ProfileID: app.SelectedProfile(), Host: protocol.Ptr(pair.Host), Document: document, Path: "calc.go", RequestID: protocol.Ptr(fileID)},
 		protocol.EventReviewFileResult, func(r protocol.ReviewFileResultMessage) bool { return protocol.Deref(r.RequestID) == fileID })
 	var rows []string
 	for _, row := range viewed.Rows {
@@ -82,21 +82,21 @@ func TestEveryStepOfAnOutpostsReviewActsOnTheOutpostAndNotTheHome(t *testing.T) 
 	}
 
 	searchID := uuid.NewString()
-	search := testworld.Request(app, protocol.ReviewSearchMessage{Cmd: protocol.CmdReviewSearch, Host: protocol.Ptr(pair.Host), Document: document, Query: "sum", RequestID: protocol.Ptr(searchID)},
+	search := testworld.Request(app, protocol.ReviewSearchMessage{Cmd: protocol.CmdReviewSearch, ProfileID: app.SelectedProfile(), Host: protocol.Ptr(pair.Host), Document: document, Query: "sum", RequestID: protocol.Ptr(searchID)},
 		protocol.EventReviewSearchResult, func(r protocol.ReviewSearchResultMessage) bool { return protocol.Deref(r.RequestID) == searchID })
 	if !search.Success || len(search.Hits) != 1 || search.Hits[0].Path != "calc.go" || search.Hits[0].Line != 3 {
 		t.Fatalf("review_search on the outpost answered %+v, want the outpost's calc.go:3", search)
 	}
 
 	homeID := uuid.NewString()
-	atHome := testworld.Request(app, protocol.ReviewFileMessage{Cmd: protocol.CmdReviewFile, Document: document, Path: "calc.go", RequestID: protocol.Ptr(homeID)},
+	atHome := testworld.Request(app, protocol.ReviewFileMessage{Cmd: protocol.CmdReviewFile, ProfileID: app.SelectedProfile(), Document: document, Path: "calc.go", RequestID: protocol.Ptr(homeID)},
 		protocol.EventReviewFileResult, func(r protocol.ReviewFileResultMessage) bool { return protocol.Deref(r.RequestID) == homeID })
 	if len(atHome.Rows) != 3 || atHome.Rows[2].Text != "// home" {
 		t.Fatalf("review_file of the same path at home answered %+v, want the home's file", atHome)
 	}
 
 	editID := uuid.NewString()
-	edited := testworld.Request(app, protocol.ReviewEditMessage{Cmd: protocol.CmdReviewEdit, Host: protocol.Ptr(pair.Host), Document: document, Path: "calc.go",
+	edited := testworld.Request(app, protocol.ReviewEditMessage{Cmd: protocol.CmdReviewEdit, ProfileID: app.SelectedProfile(), Host: protocol.Ptr(pair.Host), Document: document, Path: "calc.go",
 		BaseHash: protocol.Deref(viewed.Hash), From: 3, To: 3, Text: "// the outpost's sum, edited", RequestID: protocol.Ptr(editID)},
 		protocol.EventReviewEditResult, func(r protocol.ReviewEditResultMessage) bool { return protocol.Deref(r.RequestID) == editID })
 	if !edited.Success || edited.Conflict {

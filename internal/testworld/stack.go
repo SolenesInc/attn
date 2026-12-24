@@ -86,14 +86,7 @@ func NewStack(t *testing.T, opts ...StackOption) *Stack {
 		opt(&setup)
 	}
 	binary := AttnBinary(t)
-	dir := worldDir(t)
-	if setup.besideNotebooks {
-		dir = filepath.Join(dir, "data")
-		if err := os.Mkdir(dir, 0o700); err != nil {
-			t.Fatal(err)
-		}
-	}
-	return StackOf(prepareIn(t, dir, binary, setup), binary)
+	return StackOf(prepareIn(t, filepath.Join(worldDir(t), "data"), binary, setup), binary)
 }
 
 // StackOf runs the daemon of a prepared world as the attn binary, a program the test reaches only through its sockets,

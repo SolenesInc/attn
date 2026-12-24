@@ -1,0 +1,200 @@
+{
+  "call": "readUsageStats",
+  "options": {
+    "recent": true
+  },
+  "files": {
+    "projects/-work/a.jsonl": [
+      {
+        "type": "user",
+        "uuid": "u-2026-12-22T04:59:00.000Z",
+        "timestamp": "2026-12-22T04:59:00.000Z",
+        "sessionId": "s",
+        "userType": "external",
+        "entrypoint": "cli",
+        "message": {
+          "role": "user",
+          "content": "q"
+        }
+      },
+      {
+        "type": "assistant",
+        "uuid": "a-2026-12-22T05:00:00.000Z",
+        "timestamp": "2026-12-22T05:00:00.000Z",
+        "sessionId": "s",
+        "userType": "external",
+        "entrypoint": "cli",
+        "message": {
+          "id": "m1",
+          "role": "assistant",
+          "model": "claude-opus-5-6",
+          "content": [
+            {
+              "type": "text",
+              "text": "a"
+            }
+          ],
+          "usage": {
+            "input_tokens": 1,
+            "output_tokens": 10,
+            "cache_read_input_tokens": 100,
+            "cache_creation_input_tokens": 1000
+          }
+        }
+      },
+      {
+        "type": "assistant",
+        "uuid": "a-2026-12-23T04:59:00.000Z",
+        "timestamp": "2026-12-23T04:59:00.000Z",
+        "sessionId": "s",
+        "userType": "external",
+        "entrypoint": "cli",
+        "message": {
+          "id": "m2",
+          "role": "assistant",
+          "model": "claude-opus-5-6",
+          "content": [
+            {
+              "type": "text",
+              "text": "a"
+            }
+          ],
+          "usage": {
+            "input_tokens": 1,
+            "output_tokens": 10,
+            "cache_read_input_tokens": 100,
+            "cache_creation_input_tokens": 1000
+          }
+        }
+      },
+      {
+        "type": "assistant",
+        "uuid": "a-2026-12-23T05:00:00.000Z",
+        "timestamp": "2026-12-23T05:00:00.000Z",
+        "sessionId": "s",
+        "userType": "external",
+        "entrypoint": "cli",
+        "message": {
+          "id": "m3",
+          "role": "assistant",
+          "model": "claude-opus-5-6",
+          "content": [
+            {
+              "type": "text",
+              "text": "a"
+            }
+          ],
+          "usage": {
+            "input_tokens": 1,
+            "output_tokens": 10,
+            "cache_read_input_tokens": 100,
+            "cache_creation_input_tokens": 1000
+          }
+        }
+      }
+    ]
+  },
+  "times": {
+    "projects/-work/a.jsonl": "2026-12-23T05:00:00Z"
+  },
+  "now": "2026-12-23T12:00:00.000Z",
+  "timeZone": "America/New_York",
+  "want": {
+    "result": {
+      "totalSessions": 1,
+      "totalMessages": 4,
+      "totalDays": 3,
+      "activeDays": 3,
+      "streaks": {
+        "currentStreak": 3,
+        "longestStreak": 3
+      },
+      "dailyActivity": [
+        {
+          "date": "2026-12-21",
+          "messageCount": 1,
+          "sessionCount": 1,
+          "toolCallCount": 0
+        },
+        {
+          "date": "2026-12-22",
+          "messageCount": 2,
+          "sessionCount": 0,
+          "toolCallCount": 0
+        },
+        {
+          "date": "2026-12-23",
+          "messageCount": 1,
+          "sessionCount": 0,
+          "toolCallCount": 0
+        }
+      ],
+      "dailyModelTokens": [
+        {
+          "date": "2026-12-22",
+          "tokensByModel": {
+            "claude-opus-5-6": 2222
+          }
+        },
+        {
+          "date": "2026-12-23",
+          "tokensByModel": {
+            "claude-opus-5-6": 1111
+          }
+        }
+      ],
+      "longestSession": {
+        "sessionId": "a",
+        "duration": 86460000,
+        "messageCount": 4,
+        "timestamp": "2026-12-22T04:59:00.000Z"
+      },
+      "modelUsage": {
+        "claude-opus-5-6": {
+          "inputTokens": 3,
+          "outputTokens": 30,
+          "cacheReadInputTokens": 300,
+          "cacheCreationInputTokens": 3000,
+          "webSearchRequests": 0,
+          "costUSD": 0,
+          "contextWindow": 0,
+          "maxOutputTokens": 0
+        }
+      },
+      "peakActivityDay": "2026-12-22",
+      "peakActivityHour": 23,
+      "recent": {
+        "fromDate": "2026-11-24",
+        "days": [
+          {
+            "date": "2026-12-21",
+            "usageByModel": {},
+            "longestSessionMs": 86460000
+          },
+          {
+            "date": "2026-12-22",
+            "usageByModel": {
+              "claude-opus-5-6": {
+                "inputTokens": 2,
+                "outputTokens": 20,
+                "cacheReadInputTokens": 200,
+                "cacheCreationInputTokens": 2000
+              }
+            }
+          },
+          {
+            "date": "2026-12-23",
+            "usageByModel": {
+              "claude-opus-5-6": {
+                "inputTokens": 1,
+                "outputTokens": 10,
+                "cacheReadInputTokens": 100,
+                "cacheCreationInputTokens": 1000
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}

@@ -12,8 +12,8 @@ use serde_json::{Value, json};
 
 use super::chat_pictures::{png, taken};
 use super::chat_tile::{
-    SESSION, arrange, chat_session, emit, idle, press, press_chord, rows, start_as, start_with,
-    talked, timeline,
+    SESSION, arrange, chat_session, draft_saves, emit, idle, press, press_chord, rows, start_as,
+    start_with, talked, timeline,
 };
 use super::keys::press as press_action;
 use super::remote_shell::{self, connected};
@@ -25,14 +25,14 @@ fn held_brings(daemon: &Daemon) {
     daemon.on("file_bring", |_| Vec::<Value>::new());
 }
 
-fn on_the_outpost() -> Session {
+pub(super) fn on_the_outpost() -> Session {
     Session {
         host: Some(OUTPOST.into()),
         ..chat_session(None)
     }
 }
 
-fn with_studio(state: InitialStateMessage) -> InitialStateMessage {
+pub(super) fn with_studio(state: InitialStateMessage) -> InitialStateMessage {
     InitialStateMessage {
         outposts: Some(vec![connected()]),
         ..state
@@ -61,7 +61,7 @@ fn drop_on(world: &mut World, key: &str, paths: &[PathBuf]) {
     world.settle();
 }
 
-fn drop_on_chat(world: &mut World, paths: &[PathBuf]) {
+pub(super) fn drop_on_chat(world: &mut World, paths: &[PathBuf]) {
     drop_on(world, "tile.c.chat.body", paths);
 }
 
@@ -100,7 +100,7 @@ fn progressed(world: &mut World, bring: &Request, bytes: i64, total: i64) {
     world.settle();
 }
 
-fn arrived(world: &mut World, bring: &Request, path: &str) {
+pub(super) fn arrived(world: &mut World, bring: &Request, path: &str) {
     world.daemon.reply_to(
         bring,
         FileBringResultMessage {
@@ -166,6 +166,7 @@ fn a_file_dropped_on_a_chat_is_brought_to_its_agent_and_the_message_waits_to_nam
     assert_eq!(sends(&world), told);
     let row = Target::key("tile.c.chat.queue_tray.0");
     assert!(world.screen().find(row).is_none());
+    draft_saves(&mut world);
     assert!(world.runtime_is_at_rest());
 }
 

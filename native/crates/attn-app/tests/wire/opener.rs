@@ -372,6 +372,32 @@ fn recents_show_before_the_index_answers_then_both_rank_in_one_list_each_file_on
 }
 
 #[test]
+fn a_folder_that_may_not_be_indexed_says_why_instead_of_matching_nothing() {
+    let mut world = start(Setup {
+        index: None,
+        ..Setup::default()
+    });
+    let refusal = "/repo is in another profile's Notebook";
+    let held = sent(&world, "fs_index").remove(0);
+    world.daemon.reply_to(
+        &held,
+        json!({ "event": "fs_index_result", "request_id": held["request_id"], "success": false,
+            "error": refusal, "root": "/repo", "files": [], "truncated": false }),
+    );
+    world.settle();
+    search(&mut world, "zzz");
+    assert!(rows(&world).is_empty());
+    assert_eq!(
+        world
+            .screen()
+            .get(Target::key("opener.empty"))
+            .name
+            .as_deref(),
+        Some(refusal)
+    );
+}
+
+#[test]
 fn enter_opens_the_highlighted_file_by_its_absolute_path_for_the_agent_and_shows_it() {
     let mut world = start(Setup::default());
     for key in ["down", "down", "up", "down"] {

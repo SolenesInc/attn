@@ -17,9 +17,10 @@ type bridgeSession struct {
 	cancel          context.CancelFunc
 	stopParentWatch func() bool
 
-	mu     sync.Mutex
-	closed bool
-	wg     sync.WaitGroup
+	mu        sync.Mutex
+	closed    bool
+	wg        sync.WaitGroup
+	recovered atomic.Bool
 }
 
 func newBridgeSession(life *lifetime, parent context.Context, conn *bridge.Conn, host string) *bridgeSession {
@@ -55,6 +56,16 @@ func (s *bridgeSession) Host() string {
 
 func (s *bridgeSession) Active() bool {
 	return s != nil && s.ctx.Err() == nil && s.parent.Err() == nil
+}
+
+func (s *bridgeSession) MarkRecovered() {
+	if s != nil {
+		s.recovered.Store(true)
+	}
+}
+
+func (s *bridgeSession) Recovered() bool {
+	return s != nil && s.recovered.Load()
 }
 
 func (s *bridgeSession) Cancel() {

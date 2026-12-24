@@ -28,6 +28,8 @@ mod deep_link;
 pub mod desktop;
 mod diagnostic_report;
 mod dispatch;
+mod draft_local;
+mod draft_sync;
 mod editor;
 mod file_openers;
 mod files;
@@ -219,6 +221,10 @@ impl State {
         self.shared.set_logo_cache_dir(dir);
     }
 
+    pub fn copy_drafts_in(&mut self, dir: std::path::PathBuf) {
+        self.shared.set_draft_copies(dir);
+    }
+
     pub fn measure_frames(&mut self, cost: scripts::FrameCost) {
         self.shared.set_frame_cost(cost.clone());
         self.frame_cost = cost;
@@ -237,6 +243,9 @@ impl State {
             && shared.logo_cache_dir().is_none()
         {
             shared.set_logo_cache_dir(dir);
+        }
+        if let Some(dir) = self.shared.draft_copies() {
+            shared.set_draft_copies(dir.to_owned());
         }
         if let Some(dir) = self.shared.debug_dir()
             && shared.debug_dir().is_none()
@@ -690,6 +699,7 @@ fn poll(state: &mut State, now: f64, tx: &mut Tx) -> bool {
             && asks::panel::follow_drawn(state, tx))
         | recounted;
     asks::save_drafts(state, now, tx);
+    let followed = chat::save_drafts(state, now, tx);
     let unanswered = asks::give_up_unanswered(state, now, tx);
     annotations::draft::follow(state, tx);
     let expired = annotations::draft::expire(state, now) | annotations::draft::due(state, now, tx);
@@ -756,6 +766,7 @@ fn poll(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     let artifacts = artifacts_active && artifact::feeds::poll(state);
 
     let pre_changed = expired
+        || followed
         || synced_domains
         || unanswered
         || pulsed
@@ -808,6 +819,7 @@ fn poll_tile_window(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     let mut vis = visibility::SurfaceVisibility::of(state, tx);
     let synced_terminals = sync_terminal_visibility(state, &vis, tx);
     asks::save_drafts(state, now, tx);
+    let followed = chat::save_drafts(state, now, tx);
 
     let parked = state
         .window
@@ -822,7 +834,14 @@ fn poll_tile_window(state: &mut State, now: f64, tx: &mut Tx) -> bool {
         let drafted = (!state.drafts.is_idle() && markdown::drafts::follow(state, now, tx))
             | markdown::annotating::expire(state, now)
             | markdown::sending::expire(state, now);
-        return recounted || told || answered || synced_terminals || expired || noted || drafted;
+        return recounted
+            || told
+            || followed
+            || answered
+            || synced_terminals
+            || expired
+            || noted
+            || drafted;
     }
 
     let (is_review, is_notebook_or_md, is_draft_tile, is_artifact, is_machines) =

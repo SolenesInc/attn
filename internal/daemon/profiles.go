@@ -529,6 +529,7 @@ func (d *Daemon) handleProfileDelete(client *wsClient, msg *protocol.ProfileDele
 		if d.dataRoot != "" {
 			_ = os.RemoveAll(filepath.Join(d.dataRoot, "attachments", deleted.ID))
 			_ = os.RemoveAll(filepath.Join(d.dataRoot, "quick-captures", deleted.ID))
+			_ = os.RemoveAll(filepath.Join(d.dataRoot, "drafts", deleted.ID))
 		}
 		d.cleanupDeletedProfileChatLogs(deleted.ID)
 		d.forgetProfileWorktreeCreators(deleted.ID)
@@ -1146,6 +1147,12 @@ func clientProfileSnapshots() []clientProfileSnapshot {
 			name: "asks",
 			send: func(d *Daemon, client *wsClient, profileID string) {
 				d.sendToClient(client, d.asksSnapshot(profileID, d.asks()))
+			},
+		},
+		{
+			name: "drafts",
+			send: func(d *Daemon, client *wsClient, profileID string) {
+				d.sendToClient(client, d.draftsSnapshot(profileID))
 			},
 		},
 		{

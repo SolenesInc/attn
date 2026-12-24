@@ -8,6 +8,7 @@ use rune::Tx;
 use super::on_machine;
 use crate::State;
 use crate::machine::Machines;
+use crate::requests::Failure;
 
 pub(crate) type Heard<S> = Box<dyn Fn(&mut S, u64, u64, &mut Tx)>;
 
@@ -16,7 +17,7 @@ pub(crate) fn bring(
     address: FileAddress,
     host: String,
     heard: impl Fn(&mut State, u64, u64, &mut Tx) + 'static,
-    then: impl FnOnce(&mut State, Result<String, String>, &mut Tx) + 'static,
+    then: impl FnOnce(&mut State, Result<String, Failure>, &mut Tx) + 'static,
     tx: &mut Tx,
 ) {
     let request_id = state.next_request_id();
@@ -34,10 +35,10 @@ pub(crate) fn bring(
         &message,
         move |state, answer, tx| {
             state.pictures.files.bringing.remove(&asked);
-            let brought = answer.outcome().and_then(|reply| {
+            let brought = answer.settled().and_then(|reply| {
                 (reply.parse::<FileBringResultMessage>())
                     .and_then(|result| result.path)
-                    .ok_or_else(|| "the daemon sent no path".to_owned())
+                    .ok_or_else(|| Failure::Refused("the daemon sent no path".into()))
             });
             then(state, brought, tx);
         },
@@ -66,11 +67,12 @@ pub(crate) fn bring_from_here(
     path: &Path,
     host: Option<&str>,
     heard: impl Fn(&mut State, u64, u64, &mut Tx) + 'static,
-    then: impl FnOnce(&mut State, Result<String, String>, &mut Tx) + 'static,
+    then: impl FnOnce(&mut State, Result<String, Failure>, &mut Tx) + 'static,
     tx: &mut Tx,
 ) {
     let Some(named) = path.to_str().map(str::to_owned) else {
-        return then(state, Err("its name is not valid text".to_owned()), tx);
+        let why = "its name is not valid text".to_owned();
+        return then(state, Err(Failure::Refused(why)), tx);
     };
     let machines = Machines::of(&state.facts);
     if machines.on_app_machine(host) {
@@ -81,7 +83,7 @@ pub(crate) fn bring_from_here(
             "it is a folder, and attn brings only files to {}",
             machines.name(host)
         );
-        return then(state, Err(why), tx);
+        return then(state, Err(Failure::Refused(why)), tx);
     }
     let address = on_machine(machines.app_host(), named);
     let host = host.unwrap_or_default().to_owned();

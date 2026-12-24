@@ -543,7 +543,7 @@ func pickerAppOn(w *world, profileID string) *testworld.Peer {
 		hello.ProfileID = protocol.Ptr(profileID)
 	}
 	p := w.Connect(hello, nil)
-	testworld.Await[protocol.InitialStateMessage](p, protocol.EventInitialState, nil)
+	p.Initial = testworld.Await[protocol.InitialStateMessage](p, protocol.EventInitialState, nil)
 	return p
 }
 

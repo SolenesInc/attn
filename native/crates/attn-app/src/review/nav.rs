@@ -258,10 +258,12 @@ pub(crate) fn ask(
     let (host, document) = source;
     let tile = tile.to_owned();
     let (path, at, character) = (line.path.clone(), line.line, name.character as i64);
+    let profile_id = state.facts.profiles.selected.clone();
     state.ask(
         |id| CodeNavMessage {
             host,
             document,
+            profile_id,
             path,
             line: at,
             character,

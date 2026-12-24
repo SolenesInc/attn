@@ -67,6 +67,23 @@ pub(crate) fn block_gutter(controls: Vec<El>, held: bool) -> El {
     }
 }
 
+/// A block in [`quote_of_blocks`]: `handle` fills the space between the quote's rail and the text.
+pub(crate) fn quoted_block_row(handle: El, held: bool, body: El, active: bool, t: &Tokens) -> El {
+    let gutter = block_gutter(vec![handle.w(QUOTE_PAD - document::RAIL)], held);
+    let mut r = row()
+        .w_full()
+        .items_start()
+        .py(Space::S2.pt())
+        .radius(Radius::Control.pt())
+        .hover_group_pointer()
+        .child(gutter)
+        .child(body.grow(1.0).min_w(0.0));
+    if active {
+        r = r.fill(t.accent.alpha(0.04));
+    }
+    r
+}
+
 pub(crate) fn block_gutter_handle(key: String, label: String, t: &Tokens) -> El {
     gutter_control(key, label, &crate::icon::GRIP, t).cursor(Cursor::Grab)
 }
@@ -501,8 +518,16 @@ pub(crate) fn list_row(marker: El, body: El, nested: Option<El>) -> El {
 }
 
 pub(crate) fn quote_frame(body: El, t: &Tokens) -> El {
+    railed(QUOTE_PAD, body, t)
+}
+
+pub(crate) fn quote_of_blocks(rows: Vec<El>, t: &Tokens) -> El {
+    railed(document::RAIL, stack_tight(rows), t)
+}
+
+fn railed(pad: f32, body: El, t: &Tokens) -> El {
     el().w_full()
-        .pl(QUOTE_PAD)
+        .pl(pad)
         .py(Space::S2.pt())
         .child(document::quote_rail(
             document::RAIL,

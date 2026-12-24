@@ -4,8 +4,11 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -22,6 +25,10 @@ type TranscriptCase struct {
 	Files map[string]Lines `json:"files,omitempty"`
 	// Times are when files were written; one it does not name has transcriptTime.
 	Times map[string]time.Time `json:"times,omitempty"`
+	// Links are symbolic links and what each points to, both under the case's own folder.
+	Links map[string]string `json:"links,omitempty"`
+	// Modes are the permissions of files and folders, in octal; the call runs with them.
+	Modes map[string]string `json:"modes,omitempty"`
 	// Refuse names the files createFile fails for, and Lose those it says it wrote and did not.
 	Refuse []string `json:"refuse,omitempty"`
 	Lose   []string `json:"lose,omitempty"`
@@ -157,7 +164,8 @@ func (c TranscriptCase) Encode() ([]byte, error) {
 	return out.Bytes(), nil
 }
 
-// Place writes the case's files under root and returns its options with root in them.
+// Place writes the case's files under root and returns its options with root in them. Unlock gives a root back the
+// permissions that removing it takes.
 func (c TranscriptCase) Place(root string) (json.RawMessage, error) {
 	for name, lines := range c.Files {
 		if !filepath.IsLocal(name) {
@@ -183,11 +191,41 @@ func (c TranscriptCase) Place(root string) (json.RawMessage, error) {
 			return nil, fmt.Errorf("the case gives a time to %s, which is not in its files", name)
 		}
 	}
+	for name, target := range c.Links {
+		if !filepath.IsLocal(name) || !filepath.IsLocal(target) {
+			return nil, fmt.Errorf("a case's link stays under its folder: %s", name)
+		}
+		path := filepath.Join(root, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			return nil, err
+		}
+		if err := os.Symlink(filepath.Join(root, target), path); err != nil {
+			return nil, err
+		}
+	}
+	for _, name := range slices.Backward(slices.Sorted(maps.Keys(c.Modes))) {
+		bits, err := strconv.ParseUint(c.Modes[name], 8, 32)
+		if err != nil {
+			return nil, fmt.Errorf("the mode of %s: %w", name, err)
+		}
+		if err := os.Chmod(filepath.Join(root, name), os.FileMode(bits)); err != nil {
+			return nil, err
+		}
+	}
 	options := string(c.Options)
 	if options == "" {
 		options = "{}"
 	}
 	return json.RawMessage(strings.ReplaceAll(options, "<root>", root)), nil
+}
+
+func (c TranscriptCase) Unlock(root string) error {
+	for _, name := range slices.Sorted(maps.Keys(c.Modes)) {
+		if err := os.Chmod(filepath.Join(root, name), 0o700); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // Difference is the first part of got that is not want's, byte for byte but for the order of a result's keys, or "".

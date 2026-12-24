@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -20,8 +21,12 @@ func (d *Daemon) handleFsIndex(client *wsClient, requestID, rawRoot string, exte
 	var files []string
 	var truncated bool
 	root, err := d.resolveFsRoot(client, rawRoot)
+	others := d.notebooksOfOthers(client.selectedProfile())
 	if err == nil {
-		files, truncated, err = d.indexRoot(root, maxFsIndexEntries, extensions)
+		err = others.refuse(root)
+	}
+	if err == nil {
+		files, truncated, err = d.indexRoot(root, others, maxFsIndexEntries, extensions)
 	}
 	msg := protocol.FsIndexResultMessage{
 		Event:     protocol.EventFsIndexResult,
@@ -78,7 +83,7 @@ func skippedDirName(name string) bool {
 	return name == ".git"
 }
 
-func (d *Daemon) indexRoot(root string, cap int, extensions []string) ([]string, bool, error) {
+func (d *Daemon) indexRoot(root string, others notebooksOfOthers, cap int, extensions []string) ([]string, bool, error) {
 	info, err := os.Stat(root)
 	if err != nil {
 		return nil, false, err
@@ -87,15 +92,15 @@ func (d *Daemon) indexRoot(root string, cap int, extensions []string) ([]string,
 		return nil, false, fmt.Errorf("root %s is not a directory", root)
 	}
 	wanted := normalizeExtensions(extensions)
-	if files, truncated, ok, gitErr := d.indexRootViaGit(root, cap, wanted); gitErr != nil {
+	if files, truncated, ok, gitErr := d.indexRootViaGit(root, others, cap, wanted); gitErr != nil {
 		return nil, false, gitErr
 	} else if ok {
 		return files, truncated, nil
 	}
-	return indexRootViaWalk(root, cap, wanted)
+	return indexRootViaWalk(root, others, cap, wanted)
 }
 
-func (d *Daemon) indexRootViaGit(root string, cap int, extensions []string) (files []string, truncated bool, ok bool, admissionErr error) {
+func (d *Daemon) indexRootViaGit(root string, others notebooksOfOthers, cap int, extensions []string) (files []string, truncated bool, ok bool, admissionErr error) {
 	out, err := gitValue(context.Background(), d.gitExecution(), gitTask{Kind: gitTaskFileIndex, Lane: gitInteractive}, func(ctx context.Context, client *git.Client) ([]byte, error) {
 		return client.Output(ctx, git.OpMetadata, root, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
 	})
@@ -108,8 +113,9 @@ func (d *Daemon) indexRootViaGit(root string, cap int, extensions []string) (fil
 	}
 
 	seen := make(map[string]struct{})
+	held := others.foldersHeldUnder(root)
 	for _, rel := range strings.Split(string(out), "\x00") {
-		if rel == "" || skippedPath(rel) || !matchesExtension(rel, extensions) {
+		if rel == "" || skippedPath(rel) || !matchesExtension(rel, extensions) || held(path.Dir(rel)) {
 			continue
 		}
 		if _, dup := seen[rel]; dup {
@@ -130,22 +136,23 @@ func (d *Daemon) indexRootViaGit(root string, cap int, extensions []string) (fil
 	return files, truncated, true, nil
 }
 
-func indexRootViaWalk(root string, cap int, extensions []string) ([]string, bool, error) {
+func indexRootViaWalk(root string, others notebooksOfOthers, cap int, extensions []string) ([]string, bool, error) {
 	var files []string
 	truncated := false
-	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+	top := canonicalizeForComparison(root)
+	err := filepath.WalkDir(root, func(at string, d fs.DirEntry, err error) error {
 		if err != nil {
 			if d != nil && d.IsDir() {
 				return fs.SkipDir
 			}
 			return nil
 		}
-		if path == root {
+		if at == root {
 			return nil
 		}
 		name := d.Name()
 		if d.IsDir() {
-			if skippedDirName(name) || name == "node_modules" {
+			if skippedDirName(name) || name == "node_modules" || others.startAt(top+strings.TrimPrefix(at, root)) {
 				return fs.SkipDir
 			}
 			return nil
@@ -160,7 +167,7 @@ func indexRootViaWalk(root string, cap int, extensions []string) ([]string, bool
 			truncated = true
 			return fs.SkipAll
 		}
-		rel, relErr := filepath.Rel(root, path)
+		rel, relErr := filepath.Rel(root, at)
 		if relErr != nil {
 			return nil
 		}

@@ -530,6 +530,7 @@ impl World {
                 state.use_system_probe(system);
                 state.use_sound_player(player);
                 state.cache_logos_in(data_dir.join("cache").join("harness-logos"));
+                state.copy_drafts_in(data_dir.join("drafts"));
                 state.log_input_to(&data_dir.join("debug"));
             });
         }

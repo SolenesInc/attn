@@ -144,14 +144,14 @@ func TestAReviewDocumentsProblemsReachWhoeverOpensOrChecksIt(t *testing.T) {
 func requestReviewFile(app *testworld.Peer, document, path string) protocol.ReviewFileResultMessage {
 	app.T.Helper()
 	id := uuid.NewString()
-	return testworld.Request(app, protocol.ReviewFileMessage{Cmd: protocol.CmdReviewFile, Document: document, Path: path, RequestID: protocol.Ptr(id)},
+	return testworld.Request(app, protocol.ReviewFileMessage{Cmd: protocol.CmdReviewFile, ProfileID: app.SelectedProfile(), Document: document, Path: path, RequestID: protocol.Ptr(id)},
 		protocol.EventReviewFileResult, func(r protocol.ReviewFileResultMessage) bool { return protocol.Deref(r.RequestID) == id })
 }
 
 func requestReviewSearch(app *testworld.Peer, document, query string) protocol.ReviewSearchResultMessage {
 	app.T.Helper()
 	id := uuid.NewString()
-	return testworld.Request(app, protocol.ReviewSearchMessage{Cmd: protocol.CmdReviewSearch, Document: document, Query: query, RequestID: protocol.Ptr(id)},
+	return testworld.Request(app, protocol.ReviewSearchMessage{Cmd: protocol.CmdReviewSearch, ProfileID: app.SelectedProfile(), Document: document, Query: query, RequestID: protocol.Ptr(id)},
 		protocol.EventReviewSearchResult, func(r protocol.ReviewSearchResultMessage) bool { return protocol.Deref(r.RequestID) == id })
 }
 

@@ -47,6 +47,9 @@ func (d *Daemon) handleFsWatch(client *wsClient, requestID, rawRoot, rawPath str
 	if err == nil {
 		path, err = cleanFsWatchPath(rawPath)
 	}
+	if err == nil {
+		err = d.refuseOtherProfilesNotebook(client.selectedProfile(), filepath.Join(root, path))
+	}
 	if err == nil && !d.clientNotebookRoot(client, root) {
 		key := fsWatchKey{root: root, path: path}
 		err = d.addFsWatchRef(client, key)
@@ -183,21 +186,26 @@ func (d *Daemon) sendFsChangedToWatchers(root string, msg protocol.FsChangedMess
 		}
 	}
 	d.fsWatchMu.Unlock()
-	isNotebook := d.isNotebookRoot(root)
-	for c := range full {
-		if isNotebook && d.clientNotebookRoot(c, root) {
-			continue
-		}
-		d.sendToClient(c, msg)
-	}
-	for c, paths := range filtered {
-		if isNotebook && d.clientNotebookRoot(c, root) {
-			continue
-		}
+	for _, paths := range filtered {
 		sort.Strings(paths)
+	}
+	for c := range full {
+		filtered[c] = msg.Paths
+	}
+	d.sendFsChangedOutsideOthersNotebooks(msg, filtered)
+}
+
+func (d *Daemon) sendFsChangedOutsideOthersNotebooks(msg protocol.FsChangedMessage, heard map[*wsClient][]string) {
+	isNotebook := d.isNotebookRoot(msg.Root)
+	for c, paths := range heard {
+		if isNotebook && d.clientNotebookRoot(c, msg.Root) {
+			continue
+		}
 		narrow := msg
-		narrow.Paths = paths
-		d.sendToClient(c, narrow)
+		narrow.Paths = d.notebooksOfOthers(c.selectedProfile()).without(msg.Root, paths)
+		if len(narrow.Paths) > 0 {
+			d.sendToClient(c, narrow)
+		}
 	}
 }
 
@@ -206,29 +214,18 @@ func (d *Daemon) fileChanged(key fsWatchKey, paths []string) {
 	d.fsWatchMu.Lock()
 	rootRefs := d.fsWatchRefs[fsWatchKey{root: key.root}]
 	refs := d.fsWatchRefs[key]
-	clients := make([]*wsClient, 0, len(refs))
+	heard := make(map[*wsClient][]string, len(refs))
 	for c := range refs {
 		if _, hasRoot := rootRefs[c]; !hasRoot {
-			clients = append(clients, c)
+			heard[c] = paths
 		}
 	}
 	d.fsWatchMu.Unlock()
-	if len(clients) == 0 {
-		return
-	}
-	isNotebook := d.isNotebookRoot(key.root)
-	msg := protocol.FsChangedMessage{
+	d.sendFsChangedOutsideOthersNotebooks(protocol.FsChangedMessage{
 		Event:  protocol.EventFsChanged,
-		Paths:  paths,
 		Origin: originExternal,
 		Root:   key.root,
-	}
-	for _, c := range clients {
-		if isNotebook && d.clientNotebookRoot(c, key.root) {
-			continue
-		}
-		d.sendToClient(c, msg)
-	}
+	}, heard)
 }
 
 func openFsWatch(clock *stepclock.Clock, root, onlyFile string, changed func([]string)) (*notebook.Watcher, error) {

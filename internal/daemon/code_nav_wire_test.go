@@ -43,7 +43,7 @@ func linkFakeLanguageServer(t *testing.T, w *world, cli *client.Client) {
 func requestCodeNav(app *testworld.Peer, document, path string, line, character int, kind string) protocol.CodeNavResultMessage {
 	app.T.Helper()
 	id := uuid.NewString()
-	return testworld.Request(app, protocol.CodeNavMessage{Cmd: protocol.CmdCodeNav, Document: document, Path: path, Line: line, Character: character, Kind: kind, RequestID: protocol.Ptr(id)},
+	return testworld.Request(app, protocol.CodeNavMessage{Cmd: protocol.CmdCodeNav, ProfileID: app.SelectedProfile(), Document: document, Path: path, Line: line, Character: character, Kind: kind, RequestID: protocol.Ptr(id)},
 		protocol.EventCodeNavResult, func(r protocol.CodeNavResultMessage) bool { return protocol.Deref(r.RequestID) == id })
 }
 

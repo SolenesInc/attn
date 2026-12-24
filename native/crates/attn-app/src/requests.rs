@@ -25,14 +25,36 @@ impl Answer {
     }
 
     pub(crate) fn outcome(self) -> Result<Reply, String> {
+        self.settled().map_err(String::from)
+    }
+
+    pub(crate) fn settled(self) -> Result<Reply, Failure> {
         match self {
             Answer::Reply(reply) if reply.body["success"] == true => Ok(reply),
-            Answer::Reply(reply) => Err(reply.body["error"]
-                .as_str()
-                .filter(|e| !e.is_empty())
-                .map_or_else(|| format!("{} failed", reply.event), str::to_owned)),
-            Answer::NotSent => Err("not connected to the daemon".into()),
-            Answer::Dropped => Err("the daemon did not answer".into()),
+            Answer::Reply(reply) => Err(Failure::Refused(
+                (reply.body["error"].as_str())
+                    .filter(|e| !e.is_empty())
+                    .map_or_else(|| format!("{} failed", reply.event), str::to_owned),
+            )),
+            Answer::NotSent => Err(Failure::Lost("not connected to the daemon")),
+            Answer::Dropped => Err(Failure::Lost("the daemon did not answer")),
+        }
+    }
+}
+
+/// Why a request did not go through: the daemon was out of reach, so it can go again as it is, or
+/// something refused it.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Failure {
+    Lost(&'static str),
+    Refused(String),
+}
+
+impl From<Failure> for String {
+    fn from(failure: Failure) -> String {
+        match failure {
+            Failure::Lost(why) => why.into(),
+            Failure::Refused(why) => why,
         }
     }
 }

@@ -13,7 +13,8 @@ use crate::system::{
     Button, Check, FieldState, IconSize, ListRow, Look, Reading, Segment, Segmented, Space,
     TextInput, attndoc_block_gutter, attndoc_block_gutter_add, attndoc_block_gutter_handle,
     attndoc_block_input, attndoc_block_row, attndoc_insert_menu, attndoc_insert_menu_heading,
-    attndoc_insert_menu_row, door, file_chip, icon_button, image_tile, line_box, pager,
+    attndoc_insert_menu_row, attndoc_quote_of_blocks, attndoc_quoted_block_row, door, file_chip,
+    icon_button, image_tile, line_box, pager,
 };
 
 /// What a story over the window shows: the state its variant sets.
@@ -130,7 +131,7 @@ pub const FLOATING_SUBJECTS: &[FloatingSubject] = &[
     (
         "block-gutter",
         "Library/Block gutter",
-        &["story.block", "story.block.held"],
+        &["story.block", "story.block.held", "story.quoted"],
         &["Rest"],
         Some(""),
     ),
@@ -694,10 +695,34 @@ fn block_gutter_story(s: &Floating, cx: &mut Cx<Floating>) -> El {
         .key(format!("{key}.input"));
         attndoc_block_row(gutter, body, false, &t).key(key.to_owned())
     };
+    let quoted = attndoc_quoted_block_row(
+        attndoc_block_gutter_handle(
+            "story.quoted.handle".to_owned(),
+            "Block actions".to_owned(),
+            &t,
+        ),
+        false,
+        attndoc_block_input(
+            &TextEdit::new("What you typed stays."),
+            Reading::Text,
+            false,
+            rune::Align::Start,
+            None,
+            &t,
+        )
+        .key("story.quoted.input"),
+        false,
+        &t,
+    )
+    .key("story.quoted");
     column(
         s,
         &t,
-        vec![block("story.block", false), block("story.block.held", true)],
+        vec![
+            block("story.block", false),
+            block("story.block.held", true),
+            attndoc_quote_of_blocks(vec![quoted], &t),
+        ],
     )
 }
 

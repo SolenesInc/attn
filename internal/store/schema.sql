@@ -2,6 +2,7 @@ CREATE INDEX approval_rules_by_session ON approval_rules(made_in) WHERE scope = 
 CREATE UNIQUE INDEX approval_rules_once ON approval_rules(profile_id, scope, CASE scope WHEN 'session' THEN made_in ELSE '' END, tool, pattern);
 CREATE INDEX attachments_by_owner ON attachments(profile_id, owner_kind, owner_id);
 CREATE UNIQUE INDEX desktops_one_home ON desktops(profile_id) WHERE kind = 'home';
+CREATE INDEX drafts_by_profile ON drafts (profile_id);
 CREATE INDEX idx_analytics_outbox_at ON analytics_outbox(at);
 CREATE INDEX idx_analytics_outbox_stream ON analytics_outbox(stream, id);
 CREATE INDEX idx_analytics_outbox_unsent ON analytics_outbox(id) WHERE sent_at IS NULL;
@@ -97,6 +98,7 @@ CREATE TABLE delegation_preference_revisions ( revision INTEGER PRIMARY KEY, par
 CREATE TABLE "desktop_panes" ( pane_id TEXT PRIMARY KEY, desktop_id TEXT NOT NULL, kind TEXT NOT NULL, session_id TEXT NOT NULL, title TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'ready', error TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, updated_at TEXT NOT NULL, runtime_id TEXT NOT NULL DEFAULT '' );
 CREATE TABLE desktops ( id TEXT PRIMARY KEY, profile_id TEXT NOT NULL, name TEXT NOT NULL DEFAULT '', order_key TEXT NOT NULL, tree_json TEXT NOT NULL DEFAULT '', active_pane_id TEXT NOT NULL DEFAULT '', revision INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL, updated_at TEXT NOT NULL , focus_history TEXT NOT NULL DEFAULT '[]', empty_since TEXT NOT NULL DEFAULT '', ephemeral INTEGER NOT NULL DEFAULT 0, kind TEXT NOT NULL DEFAULT 'desktop' CHECK (kind IN ('desktop', 'home')), narrowest_cols INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE document_collections ( id INTEGER PRIMARY KEY AUTOINCREMENT, namespace TEXT NOT NULL, collection TEXT NOT NULL, fields_json TEXT NOT NULL, updated_at TEXT NOT NULL , text_json TEXT NOT NULL DEFAULT '[]');
+CREATE TABLE drafts ( profile_id TEXT NOT NULL, kind TEXT NOT NULL, id TEXT NOT NULL, generation INTEGER NOT NULL, content TEXT NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY (kind, id) );
 CREATE TABLE "file_activity" ( path TEXT NOT NULL, source TEXT NOT NULL, session_id TEXT, last_at TEXT NOT NULL, count INTEGER NOT NULL DEFAULT 1, host TEXT NOT NULL DEFAULT '', use_score REAL NOT NULL DEFAULT 0, profile_id TEXT NOT NULL DEFAULT '', PRIMARY KEY (profile_id, host, path, source) );
 CREATE TABLE garden_seed_artifact_observations ( seed_id TEXT PRIMARY KEY, checksum TEXT NOT NULL, event_seq INTEGER NOT NULL UNIQUE, observed_at TEXT NOT NULL );
 CREATE TABLE garden_seed_event_receipts ( event_seq INTEGER PRIMARY KEY, handled_at TEXT NOT NULL );
@@ -167,6 +169,8 @@ CREATE TRIGGER ask_command_runs_die_with_their_ask AFTER DELETE ON asks BEGIN DE
 CREATE TRIGGER ask_drafts_die_with_their_ask AFTER DELETE ON asks BEGIN DELETE FROM ask_drafts WHERE ask_id = OLD.id; END;
 CREATE TRIGGER ask_files_die_with_their_ask AFTER DELETE ON asks BEGIN UPDATE attachments SET state = 'discarded' WHERE owner_kind = 'ask' AND owner_id = OLD.id AND state IN ('staged', 'ready'); END;
 CREATE TRIGGER ask_references_die_with_their_ask AFTER DELETE ON asks BEGIN DELETE FROM ask_references WHERE ask_id = OLD.id; END;
+CREATE TRIGGER chat_drafts_die_with_their_chat AFTER DELETE ON sessions BEGIN DELETE FROM drafts WHERE kind = 'chat' AND id = OLD.id; END;
+CREATE TRIGGER chat_drafts_end_with_their_chat AFTER UPDATE OF closed_at ON sessions WHEN NEW.closed_at != '' BEGIN DELETE FROM drafts WHERE kind = 'chat' AND id = NEW.id; END;
 CREATE TRIGGER launch_automation_deleted AFTER UPDATE OF deleted_at ON automation_definitions WHEN NEW.deleted_at != '' BEGIN DELETE FROM launch_desktops WHERE kind = 'automation' AND item_id = NEW.id; END;
 CREATE TRIGGER launch_review_crew_insert AFTER INSERT ON crew_members BEGIN UPDATE profile_migration SET revision = revision + 1 WHERE phase = 'launch_required'; END;
 CREATE TRIGGER launch_review_crew_update AFTER UPDATE ON crew_members WHEN OLD.profile_id != NEW.profile_id OR OLD.name != NEW.name BEGIN UPDATE profile_migration SET revision = revision + 1 WHERE phase = 'launch_required'; END;

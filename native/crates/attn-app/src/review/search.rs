@@ -166,10 +166,12 @@ fn ask(state: &mut State, tx: &mut Tx) {
     let asked = search.asked;
     let (host, document) = search.source.clone();
     let asked_text = text.clone();
+    let profile_id = state.facts.profiles.selected.clone();
     state.ask(
         |id| ReviewSearchMessage {
             host,
             document,
+            profile_id,
             query: asked_text,
             request_id: Some(id),
             ..ReviewSearchMessage::new()

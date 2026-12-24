@@ -75,6 +75,8 @@ internal/claudesdk/tasks.go background
 internal/claudesdk/transcripts/entry.go sessions
 internal/claudesdk/transcripts/fork.go sessions
 internal/claudesdk/transcripts/rewrite.go sessions
+internal/claudesdk/transcripts/stats.go sessions
+internal/claudesdk/transcripts/stats_totals.go sessions
 internal/claudesdk/transcripts/subagents.go sessions
 internal/claudesdk/user.go turns
 internal/claudesdk/version.go lifecycle

@@ -612,6 +612,10 @@ func (d *Daemon) ensureAutomationOccurrenceNote(req automation.WorkRequest) erro
 	}
 	return nil
 }
+func automationCheckouts(dataRoot string) string {
+	return filepath.Join(dataRoot, "automation", "worktrees")
+}
+
 func (d *Daemon) prepareAutomationLocation(ctx context.Context, req automation.WorkRequest) (automation.PreparedLocation, error) {
 	if req.Location.Type == "directory" {
 		directory, err := validateDelegationDirectory(req.Location.Path)
@@ -652,7 +656,7 @@ func (d *Daemon) prepareAutomationLocation(ctx context.Context, req automation.W
 	if root == "" {
 		root = filepath.Dir(d.socketPath)
 	}
-	worktree := filepath.Join(root, "automation", "worktrees", string(req.IDs.SessionID), pr.Repository)
+	worktree := filepath.Join(automationCheckouts(root), string(req.IDs.SessionID), pr.Repository)
 	sessionPersisted := false
 	if d.store != nil {
 		if existing := d.store.Get(req.IDs.SessionID); existing != nil {

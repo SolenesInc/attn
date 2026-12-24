@@ -5,8 +5,8 @@ use crate::chat::Chat;
 use crate::layout::{Leaf, Node};
 use attn_protocol::{
     Ask, AuthorState, AutomationState, AutomationVersion, Bot, BotVersion, CrewMember,
-    DaemonWarning, DesktopTileContentMessage, GardenBed, GardenClosedCounts, GitOperation, Harness,
-    HomePathsResult, InitialStateMessage, ModuleDataChangedEvent, ModuleFolderEvent,
+    DaemonWarning, DesktopTileContentMessage, Draft, GardenBed, GardenClosedCounts, GitOperation,
+    Harness, HomePathsResult, InitialStateMessage, ModuleDataChangedEvent, ModuleFolderEvent,
     ModuleLocalData, ModulePersonCommand, ModuleProgramsEvent, ModuleScreen, ModuleScreenProgram,
     ModuleSourceEvent, ModuleSourcesEvent, OutpostInfo, PR, PairedSender, PhonesUpdatedMessage,
     PluginInfo, PluginIssue, Profile, RepoState, Seed, SenderPairingRequest, SendersUpdatedMessage,
@@ -214,6 +214,8 @@ pub struct Facts {
     pub garden: Arc<Garden>,
     /// The selected profile's open asks, then the ones answered in the last day.
     pub asks: Arc<Vec<Ask>>,
+    /// What the selected profile's user has written and not sent, as the daemon holds it.
+    pub drafts: Arc<Drafts>,
     /// The asks out of that list that the app read by id, such as one a chat's card names; none
     /// for an id with no ask in the profile.
     pub asks_read: Arc<BTreeMap<String, Option<Ask>>>,
@@ -773,6 +775,43 @@ impl AppMachine {
     }
 }
 
+/// One profile's drafts. `profile` is empty until the daemon sent them.
+#[derive(Clone, Debug, Default)]
+pub struct Drafts {
+    pub profile: String,
+    of: BTreeMap<String, BTreeMap<String, Arc<Draft>>>,
+}
+
+impl Drafts {
+    fn all(profile: &str, drafts: Vec<Draft>) -> Drafts {
+        let mut held = Drafts {
+            profile: profile.to_owned(),
+            ..Drafts::default()
+        };
+        drafts.into_iter().for_each(|draft| _ = held.take(draft));
+        held
+    }
+
+    fn take(&mut self, draft: Draft) -> bool {
+        let kind = self.of.entry(draft.owner.kind.clone()).or_default();
+        if (kind.get(&draft.owner.id)).is_some_and(|held| held.generation >= draft.generation) {
+            return false;
+        }
+        kind.insert(draft.owner.id.clone(), Arc::new(draft));
+        true
+    }
+
+    fn forget(&mut self, kind: &str, id: &str) {
+        if let Some(kind) = self.of.get_mut(kind) {
+            kind.remove(id);
+        }
+    }
+
+    pub fn get(&self, kind: &str, id: &str) -> Option<&Arc<Draft>> {
+        self.of.get(kind)?.get(id)
+    }
+}
+
 /// Which slices of `Facts` a change touched, and which a window reads.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Slices(u64);
@@ -813,6 +852,7 @@ impl Slices {
     pub const CHATS: Slices = Slices(1 << 31);
     pub const MODULES: Slices = Slices(1 << 32);
     pub const BOTS: Slices = Slices(1 << 33);
+    pub const DRAFTS: Slices = Slices(1 << 34);
     pub const ALL: Slices = Slices(u64::MAX);
 
     pub const fn union(self, other: Slices) -> Slices {
@@ -1084,6 +1124,10 @@ impl Store {
                 full_push: facts.garden.full_push + 1,
             });
             facts.asks = Arc::new(state.asks.unwrap_or_default());
+            facts.drafts = Arc::new(Drafts::all(
+                &facts.profiles.selected,
+                state.drafts.unwrap_or_default(),
+            ));
             facts.held_terminals = Arc::new(held_in_place_of_panes(
                 state.terminal_bindings.unwrap_or_default(),
             ));
@@ -1343,6 +1387,25 @@ impl Store {
             }
             facts.asks = Arc::new(asks);
             Slices::ASKS
+        });
+    }
+
+    pub(crate) fn set_drafts(&self, profile: &str, drafts: Vec<Draft>) {
+        self.change(|facts| {
+            if profile != facts.profiles.selected {
+                return Slices::NONE;
+            }
+            facts.drafts = Arc::new(Drafts::all(profile, drafts));
+            Slices::DRAFTS
+        });
+    }
+
+    pub(crate) fn set_draft(&self, profile: &str, draft: Draft) {
+        self.change(|facts| {
+            if profile != facts.drafts.profile || !Arc::make_mut(&mut facts.drafts).take(draft) {
+                return Slices::NONE;
+            }
+            Slices::DRAFTS
         });
     }
 
@@ -1783,6 +1846,7 @@ impl Store {
                 }
                 facts.asks = Arc::default();
                 facts.asks_read = Arc::default();
+                facts.drafts = Arc::default();
                 facts.held_terminals = Arc::default();
                 facts.vents = Arc::default();
                 facts.home_paths = Arc::default();
@@ -1796,6 +1860,7 @@ impl Store {
                 facts.automation_versions = Arc::default();
                 changed |= Slices::SETTINGS
                     | Slices::ASKS
+                    | Slices::DRAFTS
                     | Slices::VENTS
                     | Slices::HOME_PATHS
                     | Slices::MODULES
@@ -1881,7 +1946,8 @@ impl Store {
                     .collect(),
             );
             Arc::make_mut(&mut facts.session_revisions).of.remove(id);
-            Slices::SESSIONS
+            Arc::make_mut(&mut facts.drafts).forget("chat", id);
+            Slices::SESSIONS | Slices::DRAFTS
         });
     }
 

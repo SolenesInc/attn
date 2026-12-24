@@ -35,9 +35,9 @@ func instructionsNoteEvent() Event {
 				Use("session.instructions-changed-unlisted", "content/session/instructions-changed-unlisted.md"),
 				Compose(
 					Choose(Enabled(reverted), Use("session.instructions-reverted", "content/session/instructions-reverted.md"), Use("session.instructions-changed", "content/session/instructions-changed.md")),
-					When(Present(linesTakenOut), changeTakenOut),
-					When(Present(linesPutIn), changePutIn),
-					When(Present(linesTakenOut), changeNoLongerApplies))))))
+					When(Present(linesRemoved), changeRemoved),
+					When(Present(linesAdded), changeAdded),
+					When(Present(linesRemoved), changeNoLongerApplies))))))
 }
 
 var (

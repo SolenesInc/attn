@@ -11,6 +11,7 @@ use rune::{ClipboardContent, FileDialogOptions, Image, Tx};
 
 use super::Stop;
 use crate::State;
+use crate::requests::Failure;
 
 /// The bytes one upload request carries, as Quick Capture's do.
 pub(crate) const CHUNK: u64 = 524_288;
@@ -256,7 +257,7 @@ pub(crate) struct Chunked {
 
 pub(crate) enum Uploaded {
     Done,
-    Failed(String),
+    Failed(Failure),
     Unwanted,
 }
 
@@ -266,7 +267,10 @@ pub(crate) fn upload(state: &mut State, file: Rc<Chunked>, offset: u64, tx: &mut
     }
     let bytes = match (file.read)(state, offset) {
         Ok(bytes) => bytes,
-        Err(why) => return (file.ended)(state, Uploaded::Failed(why), tx),
+        Err(why) => {
+            let refused = Uploaded::Failed(Failure::Refused(why));
+            return (file.ended)(state, refused, tx);
+        }
     };
     let message = AttachmentPutMessage {
         owner: file.owner.clone(),
@@ -287,13 +291,13 @@ pub(crate) fn upload(state: &mut State, file: Rc<Chunked>, offset: u64, tx: &mut
                 return (file.ended)(state, Uploaded::Unwanted, tx);
             }
             let next = answer
-                .outcome()
+                .settled()
                 .and_then(|reply| {
                     reply
                         .parse::<AttachmentResultMessage>()
                         .and_then(|m| m.result)
                         .and_then(|r| r.upload)
-                        .ok_or_else(|| "the daemon sent no upload receipt".to_owned())
+                        .ok_or_else(|| Failure::Refused("the daemon sent no upload receipt".into()))
                 })
                 .map(|upload| upload.next_offset.max(0) as u64);
             match next {
@@ -333,7 +337,7 @@ fn put(state: &mut State, ask: String, id: String, tx: &mut Tx) {
                 set(state, &a, &i, Upload::Done);
                 super::uploaded(state, &a, tx);
             }
-            Uploaded::Failed(why) => failed(state, &a, &i, why, tx),
+            Uploaded::Failed(why) => failed(state, &a, &i, why.into(), tx),
             Uploaded::Unwanted => discard(state, a.clone(), i.clone(), tx),
         },
     );

@@ -27,7 +27,7 @@ pub(crate) struct Touch {
 pub(crate) struct Finder {
     pub(crate) surface: SurfaceId,
     pub(crate) query: TextEdit,
-    pub(crate) files: Option<Vec<String>>,
+    pub(crate) files: Option<Result<Vec<String>, String>>,
     pub(crate) recents: Vec<(String, Touch)>,
     pub(crate) current: Option<String>,
     pub(crate) highlighted: usize,
@@ -126,12 +126,14 @@ pub(crate) fn open(state: &mut State, id: SurfaceId, tx: &mut Tx) {
             ..FsIndexMessage::new()
         },
         move |state, answer, _| {
-            let mut files = answer
-                .parse::<FsIndexResultMessage>()
-                .filter(|r| r.success)
-                .map(|r| r.files)
-                .unwrap_or_default();
-            files.sort();
+            let files = answer.outcome().map(|reply| {
+                let mut files = reply
+                    .parse::<FsIndexResultMessage>()
+                    .map(|r| r.files)
+                    .unwrap_or_default();
+                files.sort();
+                files
+            });
             if let Some(finder) = state
                 .notebook
                 .finder
@@ -208,15 +210,16 @@ pub(crate) fn close(state: &mut State, _: &mut Tx) {
 }
 
 fn ranked(finder: &Finder) -> Vec<(String, Option<Touch>)> {
-    let files = finder.files.as_deref().unwrap_or_default();
+    let indexed = finder
+        .files
+        .as_ref()
+        .map(|files| files.as_deref().unwrap_or_default());
+    let files = indexed.unwrap_or_default();
     let query = finder.query.text.trim();
     if query.is_empty() {
         let mut out: Vec<(String, Option<Touch>)> = Vec::new();
         let exists = |path: &str| {
-            finder
-                .files
-                .as_ref()
-                .is_none_or(|indexed| indexed.binary_search_by(|f| f.as_str().cmp(path)).is_ok())
+            indexed.is_none_or(|files| files.binary_search_by(|f| f.as_str().cmp(path)).is_ok())
         };
         let mut current_row: Option<(String, Option<Touch>)> = None;
         for (path, touch) in &finder.recents {
@@ -349,9 +352,10 @@ pub(crate) fn view(
             .on_key(on_key),
     )
     .build(attn_ui::kit(t));
-    let empty = match finder.files {
+    let empty = match &finder.files {
         None => "Loading notes…",
-        Some(_) => "No notes match.",
+        Some(Ok(_)) => "No notes match.",
+        Some(Err(refusal)) => refusal,
     };
     let list = finder::list(
         LIST,
@@ -362,7 +366,7 @@ pub(crate) fn view(
             })
             .chain(
                 rows.is_empty()
-                    .then(|| finder::empty(t, "notebook.finder.empty", empty)),
+                    .then(|| finder::empty(t, "notebook.finder.empty", empty.to_owned())),
             )
             .collect(),
     )

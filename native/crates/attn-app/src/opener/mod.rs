@@ -30,6 +30,7 @@ pub struct Opener {
     index: Vec<String>,
     truncated: bool,
     indexing: bool,
+    refused: Option<String>,
     browse: Browse,
     pub(crate) scope: Scope,
     highlighted: Option<String>,
@@ -164,9 +165,14 @@ pub(crate) fn open(state: &mut State, tx: &mut Tx) {
                 return;
             }
             state.opener.indexing = false;
-            if let Some(result) = answer.parse::<FsIndexResultMessage>().filter(|r| r.success) {
-                state.opener.index = result.files;
-                state.opener.truncated = result.truncated;
+            match answer.outcome() {
+                Ok(reply) => {
+                    if let Some(result) = reply.parse::<FsIndexResultMessage>() {
+                        state.opener.index = result.files;
+                        state.opener.truncated = result.truncated;
+                    }
+                }
+                Err(refusal) => state.opener.refused = Some(refusal),
             }
         },
         tx,
@@ -247,12 +253,13 @@ pub(crate) fn rows(state: &State) -> (Vec<Row>, String) {
             edited: f.edited,
         })
         .collect();
-    let empty = match &opener.scope {
-        Scope::Machine(host) if query.trim().is_empty() => format!(
+    let empty = match (&opener.scope, &opener.refused) {
+        (Scope::Machine(host), _) if query.trim().is_empty() => format!(
             "No recent files on {}.",
             crate::launcher::machine_name(&crate::launcher::offered(state, crate::launcher::outposts(state)), host.as_deref())
         ),
         _ if opener.indexing => "Loading files…".to_owned(),
+        (_, Some(refusal)) => refusal.clone(),
         _ if query.trim().is_empty() => {
             "No recently opened files. Type to search, or a path to browse.".to_owned()
         }

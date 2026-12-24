@@ -81,6 +81,7 @@ pub(crate) fn area(state: &State, t: &Tokens, scale: f32, reduced: bool) -> El {
     let tile_look = super::TileLook::chosen();
     let arranging = super::arrange::open(state);
     let nudged = super::nudge::shown(desk, reduced);
+    let still = reduced || !crate::visibility::tiles_show(state, true);
     let reads = (
         (
             version(&facts.desktops),
@@ -106,6 +107,7 @@ pub(crate) fn area(state: &State, t: &Tokens, scale: f32, reduced: bool) -> El {
             focus_style,
             tile_look,
             arranging,
+            still,
             nudged
                 .as_ref()
                 .map(|(leaf, [x, y])| (leaf.clone(), x.to_bits(), y.to_bits())),
@@ -256,6 +258,7 @@ pub(crate) fn area(state: &State, t: &Tokens, scale: f32, reduced: bool) -> El {
                     scale,
                     state.window.now_ms,
                     (focus_style, arranging, nudged.as_ref()),
+                    still,
                 ),
             ))
         })
@@ -596,7 +599,7 @@ pub(super) fn lone(
     desktop: &Desktop,
     leaf: &Leaf,
     t: &Tokens,
-    scale: f32,
+    (scale, still): (f32, bool),
     chrome_leading: f32,
 ) -> El {
     let settles = settles(desktop, &state.facts);
@@ -669,6 +672,7 @@ pub(super) fn lone(
         ),
         t,
         scale,
+        still,
         now_ms: state.window.now_ms,
         chrome_leading,
         unseen: false,
@@ -687,6 +691,7 @@ type Drawing<'a> = (
     f32,
     i64,
     (super::FocusStyle, bool, Option<&'a super::nudge::Shown>),
+    bool,
 );
 
 type Stores<'a> = (
@@ -708,7 +713,7 @@ fn screen(
     (settles, keys, sublines): HeaderReads,
     holder: Option<&Holder>,
     (terminals, pictures, notebook, seeds, marks, (hints, machines, chips)): Stores,
-    (t, scale, now_ms, (focus_style, arranging, nudged)): Drawing,
+    (t, scale, now_ms, (focus_style, arranging, nudged), still): Drawing,
 ) -> El {
     let (desk, facts) = (&state.window.desk, &state.facts);
     match desktop {
@@ -780,6 +785,7 @@ fn screen(
                     shared: &shared,
                     t,
                     scale,
+                    still,
                     now_ms,
                     chrome_leading: 0.0,
                     folded: &folded,
@@ -888,6 +894,7 @@ struct TileCx<'a> {
     now_ms: i64,
     t: &'a Tokens,
     scale: f32,
+    still: bool,
     chrome_leading: f32,
     folded: &'a [String],
     unseen: bool,
@@ -1237,7 +1244,7 @@ fn tile(leaf: &Leaf, cx: &TileCx) -> El {
                     .map(|(_, said)| said),
             ),
             cx.pictures,
-            cx.now_ms,
+            (cx.now_ms, cx.still),
             t,
         ),
         (LeafKind::Pane, _) => empty(t, "Starting…"),

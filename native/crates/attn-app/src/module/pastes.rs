@@ -97,6 +97,7 @@ fn arrived(state: &mut State, key: &TileKey, id: &str, how: Uploaded, tx: &mut T
     };
     sending.uploading.remove(id);
     if let Uploaded::Failed(why) = how {
+        let why = String::from(why);
         sending
             .failed
             .push(format!("a pasted picture did not reach the home: {why}"));

@@ -1,0 +1,105 @@
+{
+  "call": "readUsageStats",
+  "options": {
+    "recent": true
+  },
+  "files": {
+    "projects/-work/a.jsonl": [
+      {
+        "type": "user",
+        "uuid": "u-2026-12-22T09:00:00.000Z",
+        "timestamp": "2026-12-22T09:00:00.000Z",
+        "sessionId": "s",
+        "userType": "external",
+        "entrypoint": "cli",
+        "message": {
+          "role": "user",
+          "content": "q"
+        }
+      },
+      {
+        "type": "user",
+        "uuid": "u-2026-12-22T08:00:00.000Z",
+        "timestamp": "2026-12-22T08:00:00.000Z",
+        "sessionId": "s",
+        "userType": "external",
+        "entrypoint": "cli",
+        "message": {
+          "role": "user",
+          "content": "q"
+        }
+      }
+    ],
+    "projects/-work/b.jsonl": [
+      {
+        "type": "user",
+        "uuid": "u-2026-12-22T14:00:00.000Z",
+        "timestamp": "2026-12-22T14:00:00.000Z",
+        "sessionId": "s",
+        "userType": "external",
+        "entrypoint": "cli",
+        "message": {
+          "role": "user",
+          "content": "q"
+        }
+      },
+      {
+        "type": "user",
+        "uuid": "u-2026-12-22T13:30:00.000Z",
+        "timestamp": "2026-12-22T13:30:00.000Z",
+        "sessionId": "s",
+        "userType": "external",
+        "entrypoint": "cli",
+        "message": {
+          "role": "user",
+          "content": "q"
+        }
+      }
+    ]
+  },
+  "times": {
+    "projects/-work/a.jsonl": "2026-12-22T09:00:00Z",
+    "projects/-work/b.jsonl": "2026-12-22T14:00:00Z"
+  },
+  "now": "2026-12-23T12:00:00.000Z",
+  "want": {
+    "result": {
+      "totalSessions": 2,
+      "totalMessages": 4,
+      "totalDays": 1,
+      "activeDays": 1,
+      "streaks": {
+        "currentStreak": 1,
+        "longestStreak": 1
+      },
+      "dailyActivity": [
+        {
+          "date": "2026-12-22",
+          "messageCount": 4,
+          "sessionCount": 2,
+          "toolCallCount": 0
+        }
+      ],
+      "dailyModelTokens": [],
+      "longestSession": {
+        "sessionId": "b",
+        "duration": -1800000,
+        "messageCount": 2,
+        "timestamp": "2026-12-22T14:00:00.000Z"
+      },
+      "modelUsage": {},
+      "peakActivityDay": "2026-12-22",
+      "peakActivityHour": 9,
+      "recent": {
+        "fromDate": "2026-11-24",
+        "days": [
+          {
+            "date": "2026-12-22",
+            "usageByModel": {},
+            "longestSessionMs": 0
+          }
+        ]
+      }
+    }
+  }
+}

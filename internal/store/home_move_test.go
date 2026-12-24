@@ -388,6 +388,7 @@ func TestEverySchemaTableIsClassifiedForHomeMove(t *testing.T) {
 		"desktop_panes":                     true,
 		"desktops":                          true,
 		"document_collections":              true,
+		"drafts":                            true,
 		"file_activity":                     true,
 		"garden_seed_artifact_observations": true,
 		"garden_seed_event_receipts":        true,

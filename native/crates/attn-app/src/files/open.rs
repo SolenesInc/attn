@@ -14,6 +14,7 @@ use crate::file_openers::{EDITOR, Openers};
 use crate::machine::Machines;
 use crate::markdown::{gallery, links};
 use crate::notebook::file_kind::{FileKind, file_kind};
+use crate::requests::Failure;
 
 pub(crate) struct Link {
     pub(crate) address: FileAddress,
@@ -321,8 +322,9 @@ fn bring(
             state.window.notify(format!("{saying}: {percent}%"), tx);
         }
     };
-    let brought = move |state: &mut State, brought: Result<String, String>, tx: &mut Tx| {
+    let brought = move |state: &mut State, brought: Result<String, Failure>, tx: &mut Tx| {
         state.window.end_notice(&saying);
+        let brought = brought.map_err(String::from);
         if let Err(why) = brought.and_then(|path| then(state, path, tx)) {
             could_not_open(state, &file.name, &why, tx);
         }

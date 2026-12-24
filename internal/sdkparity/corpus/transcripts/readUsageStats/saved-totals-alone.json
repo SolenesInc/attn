@@ -1,0 +1,315 @@
+{
+  "call": "readUsageStats",
+  "options": {},
+  "files": {
+    "stats-cache.json": [
+      {
+        "version": 5,
+        "lastComputedDate": "2026-12-22",
+        "countedBefore": "2026-12-23T00:00:00.000Z",
+        "dailyActivity": [
+          {
+            "date": "2026-11-02",
+            "messageCount": 6,
+            "sessionCount": 1,
+            "toolCallCount": 6
+          },
+          {
+            "date": "2026-11-03",
+            "messageCount": 5,
+            "sessionCount": 1,
+            "toolCallCount": 0
+          },
+          {
+            "date": "2026-11-04",
+            "messageCount": 3,
+            "sessionCount": 0,
+            "toolCallCount": 0
+          },
+          {
+            "date": "2026-11-20",
+            "messageCount": 2,
+            "sessionCount": 1,
+            "toolCallCount": 0
+          },
+          {
+            "date": "2026-12-19",
+            "messageCount": 10,
+            "sessionCount": 1,
+            "toolCallCount": 5
+          },
+          {
+            "date": "2026-12-20",
+            "messageCount": 4,
+            "sessionCount": 1,
+            "toolCallCount": 0
+          },
+          {
+            "date": "2026-12-21",
+            "messageCount": 4,
+            "sessionCount": 1,
+            "toolCallCount": 0
+          },
+          {
+            "date": "2026-12-22",
+            "messageCount": 4,
+            "sessionCount": 1,
+            "toolCallCount": 0
+          }
+        ],
+        "dailyModelTokens": [
+          {
+            "date": "2026-11-02",
+            "tokensByModel": {
+              "claude-opus-5-6": 3486
+            }
+          },
+          {
+            "date": "2026-11-03",
+            "tokensByModel": {
+              "claude-sonnet-5-6": 2325
+            }
+          },
+          {
+            "date": "2026-11-04",
+            "tokensByModel": {
+              "claude-sonnet-5-6": 2329
+            }
+          },
+          {
+            "date": "2026-11-20",
+            "tokensByModel": {
+              "claude-opus-5-6": 1163
+            }
+          },
+          {
+            "date": "2026-12-19",
+            "tokensByModel": {
+              "claude-opus-5-6": 5830
+            }
+          },
+          {
+            "date": "2026-12-20",
+            "tokensByModel": {
+              "claude-haiku-5-5": 2331
+            }
+          },
+          {
+            "date": "2026-12-21",
+            "tokensByModel": {
+              "claude-opus-5-6": 2333
+            }
+          },
+          {
+            "date": "2026-12-22",
+            "tokensByModel": {
+              "claude-opus-5-6": 2335
+            }
+          }
+        ],
+        "dailyModelTokensVersion": 6,
+        "modelUsage": {
+          "claude-opus-5-6": {
+            "inputTokens": 182,
+            "outputTokens": 1315,
+            "cacheReadInputTokens": 13000,
+            "cacheCreationInputTokens": 650,
+            "webSearchRequests": 0,
+            "costUSD": 0,
+            "contextWindow": 0,
+            "maxOutputTokens": 0
+          },
+          "claude-sonnet-5-6": {
+            "inputTokens": 48,
+            "outputTokens": 406,
+            "cacheReadInputTokens": 4000,
+            "cacheCreationInputTokens": 200,
+            "webSearchRequests": 0,
+            "costUSD": 0,
+            "contextWindow": 0,
+            "maxOutputTokens": 0
+          },
+          "claude-haiku-5-5": {
+            "inputTokens": 30,
+            "outputTokens": 201,
+            "cacheReadInputTokens": 2000,
+            "cacheCreationInputTokens": 100,
+            "webSearchRequests": 0,
+            "costUSD": 0,
+            "contextWindow": 0,
+            "maxOutputTokens": 0
+          }
+        },
+        "totalSessions": 7,
+        "totalMessages": 38,
+        "longestSession": {
+          "sessionId": "00000004-1111-4111-8111-111111111111",
+          "duration": 16200000,
+          "messageCount": 10,
+          "timestamp": "2026-12-19T08:00:00.000Z"
+        },
+        "firstSessionDate": "2026-11-02T09:00:00.000Z",
+        "hourCounts": {
+          "8": 1,
+          "9": 1,
+          "14": 4,
+          "22": 1
+        },
+        "shotDistribution": {}
+      }
+    ]
+  },
+  "now": "2026-12-23T12:00:00.000Z",
+  "want": {
+    "result": {
+      "totalSessions": 7,
+      "totalMessages": 38,
+      "totalDays": 51,
+      "activeDays": 8,
+      "streaks": {
+        "currentStreak": 4,
+        "longestStreak": 4
+      },
+      "dailyActivity": [
+        {
+          "date": "2026-11-02",
+          "messageCount": 6,
+          "sessionCount": 1,
+          "toolCallCount": 6
+        },
+        {
+          "date": "2026-11-03",
+          "messageCount": 5,
+          "sessionCount": 1,
+          "toolCallCount": 0
+        },
+        {
+          "date": "2026-11-04",
+          "messageCount": 3,
+          "sessionCount": 0,
+          "toolCallCount": 0
+        },
+        {
+          "date": "2026-11-20",
+          "messageCount": 2,
+          "sessionCount": 1,
+          "toolCallCount": 0
+        },
+        {
+          "date": "2026-12-19",
+          "messageCount": 10,
+          "sessionCount": 1,
+          "toolCallCount": 5
+        },
+        {
+          "date": "2026-12-20",
+          "messageCount": 4,
+          "sessionCount": 1,
+          "toolCallCount": 0
+        },
+        {
+          "date": "2026-12-21",
+          "messageCount": 4,
+          "sessionCount": 1,
+          "toolCallCount": 0
+        },
+        {
+          "date": "2026-12-22",
+          "messageCount": 4,
+          "sessionCount": 1,
+          "toolCallCount": 0
+        }
+      ],
+      "dailyModelTokens": [
+        {
+          "date": "2026-11-02",
+          "tokensByModel": {
+            "claude-opus-5-6": 3486
+          }
+        },
+        {
+          "date": "2026-11-03",
+          "tokensByModel": {
+            "claude-sonnet-5-6": 2325
+          }
+        },
+        {
+          "date": "2026-11-04",
+          "tokensByModel": {
+            "claude-sonnet-5-6": 2329
+          }
+        },
+        {
+          "date": "2026-11-20",
+          "tokensByModel": {
+            "claude-opus-5-6": 1163
+          }
+        },
+        {
+          "date": "2026-12-19",
+          "tokensByModel": {
+            "claude-opus-5-6": 5830
+          }
+        },
+        {
+          "date": "2026-12-20",
+          "tokensByModel": {
+            "claude-haiku-5-5": 2331
+          }
+        },
+        {
+          "date": "2026-12-21",
+          "tokensByModel": {
+            "claude-opus-5-6": 2333
+          }
+        },
+        {
+          "date": "2026-12-22",
+          "tokensByModel": {
+            "claude-opus-5-6": 2335
+          }
+        }
+      ],
+      "longestSession": {
+        "sessionId": "00000004-1111-4111-8111-111111111111",
+        "timestamp": "2026-12-19T08:00:00.000Z",
+        "duration": 16200000,
+        "messageCount": 10
+      },
+      "modelUsage": {
+        "claude-opus-5-6": {
+          "inputTokens": 182,
+          "outputTokens": 1315,
+          "cacheReadInputTokens": 13000,
+          "cacheCreationInputTokens": 650,
+          "webSearchRequests": 0,
+          "costUSD": 0,
+          "contextWindow": 0,
+          "maxOutputTokens": 0
+        },
+        "claude-sonnet-5-6": {
+          "inputTokens": 48,
+          "outputTokens": 406,
+          "cacheReadInputTokens": 4000,
+          "cacheCreationInputTokens": 200,
+          "webSearchRequests": 0,
+          "costUSD": 0,
+          "contextWindow": 0,
+          "maxOutputTokens": 0
+        },
+        "claude-haiku-5-5": {
+          "inputTokens": 30,
+          "outputTokens": 201,
+          "cacheReadInputTokens": 2000,
+          "cacheCreationInputTokens": 100,
+          "webSearchRequests": 0,
+          "costUSD": 0,
+          "contextWindow": 0,
+          "maxOutputTokens": 0
+        }
+      },
+      "peakActivityDay": "2026-12-19",
+      "peakActivityHour": 14
+    }
+  }
+}

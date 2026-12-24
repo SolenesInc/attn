@@ -24,7 +24,7 @@ type editorFile struct {
 func (f editorFile) read() protocol.TileDocumentReadResultMessage {
 	id := uuid.NewString()
 	return testworld.Request(f.app, protocol.TileDocumentReadMessage{
-		Cmd: protocol.CmdTileDocumentRead, RequestID: &id, Host: &f.host, Path: f.path, ProfileID: f.app.Initial.SelectedProfileID,
+		Cmd: protocol.CmdTileDocumentRead, RequestID: &id, Host: &f.host, Path: f.path, ProfileID: f.app.SelectedProfile(), Editor: protocol.Ptr(true),
 	}, protocol.EventTileDocumentReadResult, func(r protocol.TileDocumentReadResultMessage) bool { return protocol.Deref(r.RequestID) == id })
 }
 
@@ -49,7 +49,7 @@ func (f editorFile) dock(tileID string) {
 func (f editorFile) save(content, over string) protocol.TileDocumentWriteResultMessage {
 	id := uuid.NewString()
 	return testworld.Request(f.app, protocol.TileDocumentWriteMessage{
-		Cmd: protocol.CmdTileDocumentWrite, RequestID: &id, Host: &f.host, Path: f.path, ProfileID: f.app.Initial.SelectedProfileID,
+		Cmd: protocol.CmdTileDocumentWrite, RequestID: &id, Host: &f.host, Path: f.path, ProfileID: f.app.SelectedProfile(), Editor: protocol.Ptr(true),
 		Content: content, BaseHash: protocol.Ptr(notebook.Hash([]byte(over))),
 	}, protocol.EventTileDocumentWriteResult, func(r protocol.TileDocumentWriteResultMessage) bool {
 		return protocol.Deref(r.RequestID) == id
@@ -231,13 +231,6 @@ func TestAnEditorTileNeitherReadsNorWritesAttnsOwnFilesOrAnotherProfilesNotebook
 				t.Errorf("%s reading its own Notebook's copy: %s", owner, protocol.Deref(read.Error))
 			}
 		}
-	}
-
-	id := uuid.NewString()
-	asOther := testworld.Request(apps["Default"], protocol.TileDocumentReadMessage{Cmd: protocol.CmdTileDocumentRead, RequestID: &id, Host: &pair.Host, Path: kept, ProfileID: apps["Side"].Initial.SelectedProfileID},
-		protocol.EventTileDocumentReadResult, func(r protocol.TileDocumentReadResultMessage) bool { return protocol.Deref(r.RequestID) == id })
-	if asOther.Success || !strings.Contains(protocol.Deref(asOther.Error), "another profile") {
-		t.Errorf("reading as a profile the app does not show answered success=%v %q, want it refused", asOther.Success, protocol.Deref(asOther.Error))
 	}
 }
 

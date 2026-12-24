@@ -743,6 +743,9 @@ func buildWSCommandScopes() map[string]commandScopeRule {
 		protocol.CmdAskDraftSave: profileAuthorized(func(d *Daemon, selected string, msg any) error {
 			return d.requireAskInProfile(selected, msg.(*protocol.AskDraftSaveMessage).AskID)
 		}),
+		protocol.CmdDraftSave: profileAuthorized(func(d *Daemon, selected string, msg any) error {
+			return d.requireDraftOwnerInProfile(selected, msg.(*protocol.DraftSaveMessage).Draft.Owner)
+		}),
 		protocol.CmdAskSeedMentions: profileAuthorized(func(d *Daemon, selected string, msg any) error {
 			return d.requireAskInProfile(selected, msg.(*protocol.AskSeedMentionsMessage).AskID)
 		}),
@@ -2020,6 +2023,8 @@ func (d *Daemon) sendWSProfileRefusal(client *wsClient, cmd string, msg any, err
 		d.sendToClient(client, protocol.AskFollowUpResultMessage{Event: protocol.EventAskFollowUpResult, RequestID: m.RequestID, AskID: m.AskID, Error: protocol.Ptr(reason)})
 	case *protocol.AskDraftSaveMessage:
 		d.sendToClient(client, protocol.AskDraftSaveResultMessage{Event: protocol.EventAskDraftSaveResult, RequestID: m.RequestID, AskID: m.AskID, Error: protocol.Ptr(reason)})
+	case *protocol.DraftSaveMessage:
+		d.sendToClient(client, protocol.DraftSaveResultMessage{Event: protocol.EventDraftSaveResult, RequestID: m.RequestID, Generation: m.Draft.Generation, Error: protocol.Ptr(reason)})
 	case *protocol.FileOpenMessage:
 		d.sendToClient(client, protocol.FileOpenResultMessage{Event: protocol.EventFileOpenResult, RequestID: m.RequestID, Error: protocol.Ptr(reason)})
 	case *protocol.FileBringMessage:

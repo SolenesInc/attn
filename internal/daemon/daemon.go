@@ -135,7 +135,8 @@ type Daemon struct {
 	dataRoot              string
 	daemonInstanceID      string
 	clientToken           string
-	agentKey              agentKey
+	agentKeyMu            sync.Mutex
+	loadedAgentKey        agentKey
 	agentToolSet          agentToolServers
 	store                 *store.Store
 	repositoryStores      repositoryStores
@@ -609,9 +610,8 @@ func (d *Daemon) Start() error {
 		}
 		d.clientToken = token
 	}
-	d.agentKey = loadAgentKey(d.dataRoot)
-	if d.agentKey.err != nil {
-		d.logf("agent tools refuse every call: %v", d.agentKey.err)
+	if _, err := d.agentKey(); err != nil {
+		d.logf("agent tools refuse every call: %v", err)
 	}
 	if err := d.dropStaleCopyBeforeStart(); err != nil {
 		d.logf("drop the copy of terminals run for another home: %v", err)

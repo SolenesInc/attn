@@ -312,7 +312,7 @@ func (d *Daemon) othersChangedInstructions(b bot.Bot, had *int) (note string, ne
 	}
 	return prompts.RenderText("session", "instructions-note", prompts.Values{
 		"reverted": strconv.FormatBool(unread.Reverted), "unlisted": strconv.FormatBool(unread.Unlisted),
-		"taken_out": strings.Join(unread.TakenOut, "\n"), "put_in": strings.Join(unread.PutIn, "\n"),
+		"removed": strings.Join(unread.Removed, "\n"), "added": strings.Join(unread.Added, "\n"),
 	}), unread.Newest, nil
 }
 

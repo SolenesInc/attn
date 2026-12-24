@@ -22,6 +22,10 @@ pub fn attndoc_block_gutter(controls: Vec<El>, held: bool) -> El {
     d::block_gutter(controls, held)
 }
 
+pub fn attndoc_quoted_block_row(handle: El, held: bool, body: El, active: bool, t: &Tokens) -> El {
+    d::quoted_block_row(handle, held, body, active, t)
+}
+
 pub fn attndoc_block_gutter_handle(key: String, label: String, t: &Tokens) -> El {
     d::block_gutter_handle(key, label, t)
 }
@@ -140,6 +144,10 @@ pub fn attndoc_list_row(marker: El, body: El, nested: Option<El>) -> El {
 
 pub fn attndoc_quote_frame(body: El, t: &Tokens) -> El {
     d::quote_frame(body, t)
+}
+
+pub fn attndoc_quote_of_blocks(rows: Vec<El>, t: &Tokens) -> El {
+    d::quote_of_blocks(rows, t)
 }
 
 pub fn attndoc_image_frame(width: Option<f32>, header: El, caption: Option<El>, t: &Tokens) -> El {

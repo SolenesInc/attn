@@ -430,10 +430,12 @@ fn save(state: &mut State, tx: &mut Tx) {
     let edited = from as i64 + 1 + changed;
     state.readings.revision += 1;
     let asked_path = path.clone();
+    let profile_id = state.facts.profiles.selected.clone();
     state.ask(
         |id| ReviewEditMessage {
             host,
             document,
+            profile_id,
             path: asked_path,
             base_hash: hash,
             from: from as i64 + 1,
@@ -601,10 +603,12 @@ pub(crate) fn undo(
             let to = at + now.split('\n').count() as i64 - 1;
             let (id, was) = (mark.id.clone(), mark.edit_was.clone().unwrap_or_default());
             let asked_path = p.clone();
+            let profile_id = state.facts.profiles.selected.clone();
             state.ask(
                 |rid| ReviewEditMessage {
                     host,
                     document,
+                    profile_id,
                     path: asked_path,
                     base_hash: m.hash.clone().unwrap_or_default(),
                     from: at,

@@ -38,6 +38,8 @@ type reconcileACPSessions struct {
 func (s *reconcileACPSessions) Get(id harness.SessionID) *protocol.Session {
 	return &protocol.Session{ID: id, Directory: "/work"}
 }
+func (s *reconcileACPSessions) RefuseStart(harness.SessionID) error { return nil }
+
 func (s *reconcileACPSessions) Instructions(harness.SessionID, bool, string) (string, int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

@@ -512,6 +512,7 @@ impl AttnDocEditor {
     }
 
     pub(crate) fn add_block_below(&mut self, block_id: &str) -> Option<String> {
+        self.block_menu = None;
         let (parent_id, index) = self.doc.block_location(block_id)?;
         let new_id = self.doc.next_id("b");
         if !self.apply_local_ops(
