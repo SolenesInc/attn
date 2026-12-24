@@ -1,9 +1,19 @@
 //! The migrations numbered up to 171 of Go's internal/store/sqlite.go.
 
-mod early;
-mod late;
+mod automation_ids_migration;
+mod delegation_preferences;
+mod desktop_focus;
+mod garden_profiles;
+mod garden_watch_migration;
+mod launch_desktops;
+mod legacy_desktop_writer;
+mod legacy_migration_policy;
+mod profile_conversion;
+mod profile_migration;
+mod profiles;
+mod sqlite;
 
-pub(crate) use late::new_profile_entity_id;
+pub(crate) use profiles::new_profile_entity_id;
 
 use super::{Body, Migration};
 
@@ -153,22 +163,22 @@ pub(super) const LEGACY: &[Migration] = &[    Migration {
     Migration {
         version: 20,
         desc: "add host to prs and migrate ids",
-        body: Body::Code(early::apply_migration_20),
+        body: Body::Code(sqlite::apply_migration_20),
     },
     Migration {
         version: 21,
         desc: "add agent to sessions",
-        body: Body::Code(early::apply_migration_21),
+        body: Body::Code(sqlite::apply_migration_21),
     },
     Migration {
         version: 22,
         desc: "add recoverable to sessions",
-        body: Body::Code(early::apply_migration_22),
+        body: Body::Code(sqlite::apply_migration_22),
     },
     Migration {
         version: 23,
         desc: "add resume_session_id to sessions",
-        body: Body::Code(early::apply_migration_23),
+        body: Body::Code(sqlite::apply_migration_23),
     },
     Migration {
         version: 24,
@@ -272,12 +282,12 @@ pub(super) const LEGACY: &[Migration] = &[    Migration {
     Migration {
         version: 28,
         desc: "add result_text to review_loop_iterations",
-        body: Body::Code(early::apply_migration_28),
+        body: Body::Code(sqlite::apply_migration_28),
     },
     Migration {
         version: 29,
         desc: "add change_stats_json to review_loop_iterations",
-        body: Body::Code(early::apply_migration_29),
+        body: Body::Code(sqlite::apply_migration_29),
     },
     Migration {
         version: 30,
@@ -304,7 +314,7 @@ pub(super) const LEGACY: &[Migration] = &[    Migration {
     Migration {
         version: 31,
         desc: "add endpoint_id to sessions",
-        body: Body::Code(early::apply_migration_31),
+        body: Body::Code(sqlite::apply_migration_31),
     },
     Migration {
         version: 32,
@@ -321,17 +331,17 @@ pub(super) const LEGACY: &[Migration] = &[    Migration {
     Migration {
         version: 33,
         desc: "drop unused wont_fix columns from review_comments",
-        body: Body::Code(early::apply_migration_33),
+        body: Body::Code(sqlite::apply_migration_33),
     },
     Migration {
         version: 34,
         desc: "add profile to endpoints",
-        body: Body::Code(early::apply_migration_34),
+        body: Body::Code(sqlite::apply_migration_34),
     },
     Migration {
         version: 35,
         desc: "create canvas-workspaces table and add workspace_id to sessions",
-        body: Body::Code(early::apply_migration_35),
+        body: Body::Code(sqlite::apply_migration_35),
     },
     Migration {
         version: 36,
@@ -360,27 +370,27 @@ pub(super) const LEGACY: &[Migration] = &[    Migration {
     Migration {
         version: 37,
         desc: "migrate session layouts to workspace layouts",
-        body: Body::Code(early::apply_migration_37),
+        body: Body::Code(sqlite::apply_migration_37),
     },
     Migration {
         version: 38,
         desc: "add opaque agent metadata to sessions",
-        body: Body::Code(early::apply_migration_38),
+        body: Body::Code(sqlite::apply_migration_38),
     },
     Migration {
         version: 39,
         desc: "add agent driver report cursor to sessions",
-        body: Body::Code(early::apply_migration_39),
+        body: Body::Code(sqlite::apply_migration_39),
     },
     Migration {
         version: 40,
         desc: "add workspace pane lifecycle status",
-        body: Body::Code(early::apply_migration_40),
+        body: Body::Code(sqlite::apply_migration_40),
     },
     Migration {
         version: 41,
         desc: "move session mute state to workspaces",
-        body: Body::Code(early::apply_migration_41),
+        body: Body::Code(sqlite::apply_migration_41),
     },
     Migration {
         version: 42,
@@ -431,7 +441,7 @@ pub(super) const LEGACY: &[Migration] = &[    Migration {
     Migration {
         version: 45,
         desc: "add structured coordination report to chief dispatches",
-        body: Body::Code(early::apply_migration_45),
+        body: Body::Code(sqlite::apply_migration_45),
     },
     Migration {
         version: 46,
@@ -473,17 +483,17 @@ pub(super) const LEGACY: &[Migration] = &[    Migration {
     Migration {
         version: 48,
         desc: "drop label from recent_locations",
-        body: Body::Code(early::apply_migration_48),
+        body: Body::Code(sqlite::apply_migration_48),
     },
     Migration {
         version: 49,
         desc: "add rank to workspaces",
-        body: Body::Code(early::apply_migration_49),
+        body: Body::Code(sqlite::apply_migration_49),
     },
     Migration {
         version: 50,
         desc: "repair missing workspace rank",
-        body: Body::Code(early::apply_migration_49),
+        body: Body::Code(sqlite::apply_migration_49),
     },
     Migration {
         version: 51,
@@ -535,17 +545,17 @@ CREATE INDEX IF NOT EXISTS idx_workflow_agent_calls_run_id
     Migration {
         version: 52,
         desc: "rename workspace context janitor backups to keeper compact backups",
-        body: Body::Code(early::apply_migration_52),
+        body: Body::Code(sqlite::apply_migration_52),
     },
     Migration {
         version: 53,
         desc: "add closed_state to chief of staff dispatches",
-        body: Body::Code(early::apply_migration_53),
+        body: Body::Code(sqlite::apply_migration_53),
     },
     Migration {
         version: 54,
         desc: "add pinned to workspaces",
-        body: Body::Code(early::apply_migration_54),
+        body: Body::Code(sqlite::apply_migration_54),
     },
     Migration {
         version: 55,
@@ -621,7 +631,7 @@ CREATE TABLE IF NOT EXISTS ticket_event_cursors (
     Migration {
         version: 57,
         desc: "add resume_session_id to tickets",
-        body: Body::Code(early::apply_migration_57),
+        body: Body::Code(sqlite::apply_migration_57),
     },
     Migration {
         version: 58,
@@ -648,7 +658,7 @@ CREATE TABLE IF NOT EXISTS ticket_event_cursors (
     Migration {
         version: 60,
         desc: "add reconciled_at to tickets",
-        body: Body::Code(early::apply_migration_60),
+        body: Body::Code(sqlite::apply_migration_60),
     },
     Migration {
         version: 61,
@@ -726,12 +736,12 @@ CREATE TABLE IF NOT EXISTS ticket_event_cursors (
     Migration {
         version: 64,
         desc: "add closed_intentionally_at to sessions",
-        body: Body::Code(early::apply_migration_64),
+        body: Body::Code(sqlite::apply_migration_64),
     },
     Migration {
         version: 65,
         desc: "add verdict to presentation_rounds",
-        body: Body::Code(early::apply_migration_65),
+        body: Body::Code(sqlite::apply_migration_65),
     },
     Migration {
         version: 66,
@@ -789,22 +799,22 @@ CREATE TABLE IF NOT EXISTS ticket_event_cursors (
     Migration {
         version: 70,
         desc: "create delegation operations table",
-        body: Body::Sql(early::DELEGATION_OPERATIONS_SCHEMA),
+        body: Body::Sql(sqlite::DELEGATION_OPERATIONS_SCHEMA),
     },
     Migration {
         version: 71,
         desc: "add delegation worktree ownership token",
-        body: Body::Code(early::apply_migration_71),
+        body: Body::Code(sqlite::apply_migration_71),
     },
     Migration {
         version: 72,
         desc: "add delegation initiating chief identity",
-        body: Body::Code(early::apply_migration_72),
+        body: Body::Code(sqlite::apply_migration_72),
     },
     Migration {
         version: 73,
         desc: "create automation foundation tables",
-        body: Body::Code(early::apply_migration_73),
+        body: Body::Code(sqlite::apply_migration_73),
     },
     Migration {
         version: 74,
@@ -856,27 +866,27 @@ CREATE TABLE IF NOT EXISTS ticket_event_cursors (
     Migration {
         version: 75,
         desc: "persist the applied automation definition YAML",
-        body: Body::Code(early::apply_migration_75),
+        body: Body::Code(sqlite::apply_migration_75),
     },
     Migration {
         version: 76,
         desc: "automations v2: definitions clean slate",
-        body: Body::Code(early::apply_migration_76),
+        body: Body::Code(sqlite::apply_migration_76),
     },
     Migration {
         version: 77,
         desc: "automations v2: explicit run and binding state",
-        body: Body::Code(early::apply_migration_77),
+        body: Body::Code(sqlite::apply_migration_77),
     },
     Migration {
         version: 78,
         desc: "add launch_intent to sessions",
-        body: Body::Code(early::apply_migration_78),
+        body: Body::Code(sqlite::apply_migration_78),
     },
     Migration {
         version: 79,
         desc: "convert recoverable flag to session state",
-        body: Body::Code(early::apply_migration_79),
+        body: Body::Code(sqlite::apply_migration_79),
     },
     Migration {
         version: 80,
@@ -894,7 +904,7 @@ CREATE TABLE IF NOT EXISTS ticket_event_cursors (
     Migration {
         version: 81,
         desc: "add turn stamps to sessions",
-        body: Body::Code(early::apply_migration_81),
+        body: Body::Code(sqlite::apply_migration_81),
     },
     Migration {
         version: 82,
@@ -950,7 +960,7 @@ CREATE TABLE IF NOT EXISTS bus_consumers (
     Migration {
         version: 85,
         desc: "add the snooze deadline to sessions",
-        body: Body::Code(early::apply_migration_85),
+        body: Body::Code(sqlite::apply_migration_85),
     },
     Migration {
         version: 86,
@@ -1015,371 +1025,371 @@ CREATE TABLE IF NOT EXISTS document_collections (
     Migration {
         version: 89,
         desc: "rebuild the document store as a table per collection",
-        body: Body::Code(early::apply_migration_89),
+        body: Body::Code(sqlite::apply_migration_89),
     },
     Migration {
         version: 90,
         desc: "give every document a revision",
-        body: Body::Code(early::apply_migration_90),
+        body: Body::Code(sqlite::apply_migration_90),
     },
     Migration {
         version: 91,
         desc: "store document timestamps in an encoding that sorts",
-        body: Body::Code(early::apply_migration_91),
+        body: Body::Code(sqlite::apply_migration_91),
     },
     Migration {
         version: 92,
         desc: "add the session pin and the satellite parent to sessions",
-        body: Body::Code(early::apply_migration_92),
+        body: Body::Code(sqlite::apply_migration_92),
     },
     Migration {
         version: 93,
         desc: "add the note to session annotation drafts",
-        body: Body::Code(early::apply_migration_93),
+        body: Body::Code(sqlite::apply_migration_93),
     },
     Migration {
         version: 94,
         desc: "store job and notification timestamps in an encoding that sorts",
-        body: Body::Code(early::apply_migration_94),
+        body: Body::Code(sqlite::apply_migration_94),
     },
     Migration {
         version: 95,
         desc: "store turn, cursor and listing timestamps in an encoding that sorts",
-        body: Body::Code(early::apply_migration_95),
+        body: Body::Code(sqlite::apply_migration_95),
     },
     Migration {
         version: 96,
         desc: "add the context-window cap pin to sessions",
-        body: Body::Code(early::apply_migration_96),
+        body: Body::Code(sqlite::apply_migration_96),
     },
     Migration {
         version: 97,
         desc: "add the activity line and its transcript cursor to sessions",
-        body: Body::Code(early::apply_migration_97),
+        body: Body::Code(sqlite::apply_migration_97),
     },
     Migration {
         version: 99,
         desc: "attribute role-acted ticket events to the role",
-        body: Body::Code(early::apply_migration_99),
+        body: Body::Code(sqlite::apply_migration_99),
     },
     Migration {
         version: 100,
         desc: "add the severity level to notifications",
-        body: Body::Code(late::apply_migration_100),
+        body: Body::Code(sqlite::apply_migration_100),
     },
     Migration {
         version: 101,
         desc: "create agent messages and drop the dispatch message table",
-        body: Body::Sql(late::MIGRATION_101_SQL),
+        body: Body::Sql(sqlite::MIGRATION_101_SQL),
     },
     Migration {
         version: 104,
         desc: "remember a parked supervised child across daemon restarts",
-        body: Body::Sql(late::MIGRATION_104_SQL),
+        body: Body::Sql(sqlite::MIGRATION_104_SQL),
     },
     Migration {
         version: 106,
         desc: "add durable per-session token cost state",
-        body: Body::Code(late::apply_migration_106),
+        body: Body::Code(sqlite::apply_migration_106),
     },
     Migration {
         version: 107,
         desc: "record which ticket event a delivery covered",
-        body: Body::Code(late::apply_migration_107),
+        body: Body::Code(sqlite::apply_migration_107),
     },
     Migration {
         version: 109,
         desc: "auto mode config, proposals and denials",
-        body: Body::Sql(late::MIGRATION_109_SQL),
+        body: Body::Sql(sqlite::MIGRATION_109_SQL),
     },
     Migration {
         version: 110,
         desc: "record which rule denied an auto mode call",
-        body: Body::Code(late::apply_migration_110),
+        body: Body::Code(sqlite::apply_migration_110),
     },
     Migration {
         version: 111,
         desc: "one pending auto mode proposal per asker",
-        body: Body::Sql(late::MIGRATION_111_SQL),
+        body: Body::Sql(sqlite::MIGRATION_111_SQL),
     },
     Migration {
         version: 114,
         desc: "auto mode judges from an ordered model list per layer",
-        body: Body::Code(late::apply_migration_114),
+        body: Body::Code(sqlite::apply_migration_114),
     },
     Migration {
         version: 117,
         desc: "index automation provenance lookups",
-        body: Body::Sql(late::MIGRATION_117_SQL),
+        body: Body::Sql(sqlite::MIGRATION_117_SQL),
     },
     Migration {
         version: 118,
         desc: "the ticket board's font scale becomes the garden's",
-        body: Body::Sql(late::MIGRATION_118_SQL),
+        body: Body::Sql(sqlite::MIGRATION_118_SQL),
     },
     Migration {
         version: 119,
         desc: "record review automation activation baselines",
-        body: Body::Code(late::apply_migration_119),
+        body: Body::Code(sqlite::apply_migration_119),
     },
     Migration {
         version: 120,
         desc: "watch seeds and coalesce their unread bells",
-        body: Body::Sql(late::MIGRATION_120_SQL),
+        body: Body::Sql(sqlite::MIGRATION_120_SQL),
     },
     Migration {
         version: 121,
         desc: "record the last observed model request per session",
-        body: Body::Code(late::apply_migration_121),
+        body: Body::Code(sqlite::apply_migration_121),
     },
     Migration {
         version: 122,
         desc: "journal the one-time legacy ticket recovery",
-        body: Body::Sql(late::MIGRATION_122_SQL),
+        body: Body::Sql(sqlite::MIGRATION_122_SQL),
     },
     Migration {
         version: 123,
         desc: "persist session transcript bindings",
-        body: Body::Code(late::apply_migration_123),
+        body: Body::Code(sqlite::apply_migration_123),
     },
     Migration {
         version: 124,
         desc: "one model list for both classifier passes",
-        body: Body::Code(late::apply_migration_124),
+        body: Body::Code(sqlite::apply_migration_124),
     },
     Migration {
         version: 125,
         desc: "the environment becomes slots the rules can look up",
-        body: Body::Code(late::apply_migration_125),
+        body: Body::Code(sqlite::apply_migration_125),
     },
     Migration {
         version: 126,
         desc: "seed slugs drop their stop words",
-        body: Body::Code(late::apply_migration_126),
+        body: Body::Code(sqlite::apply_migration_126),
     },
     Migration {
         version: 127,
         desc: "pull requests a session's agent opened",
-        body: Body::Sql(late::MIGRATION_127_SQL),
+        body: Body::Sql(sqlite::MIGRATION_127_SQL),
     },
     Migration {
         version: 128,
         desc: "session pull request refresh keeps its own pacing cursor",
-        body: Body::Code(late::apply_migration_128),
+        body: Body::Code(sqlite::apply_migration_128),
     },
     Migration {
         version: 129,
         desc: "the screen a session showed when its process exited",
-        body: Body::Sql(late::MIGRATION_129_SQL),
+        body: Body::Sql(sqlite::MIGRATION_129_SQL),
     },
     Migration {
         version: 130,
         desc: "intentional session teardown survives session removal",
-        body: Body::Sql(late::MIGRATION_130_SQL),
+        body: Body::Sql(sqlite::MIGRATION_130_SQL),
     },
     Migration {
         version: 131,
         desc: "repair partial agent driver cursor schemas",
-        body: Body::Code(late::apply_migration_131),
+        body: Body::Code(sqlite::apply_migration_131),
     },
     Migration {
         version: 132,
         desc: "separate agent mailbox receipts from message content",
-        body: Body::Code(late::apply_migration_132),
+        body: Body::Code(sqlite::apply_migration_132),
     },
     Migration {
         version: 133,
         desc: "index unread agent mailbox delivery",
-        body: Body::Sql(late::MIGRATION_133_SQL),
+        body: Body::Sql(sqlite::MIGRATION_133_SQL),
     },
     Migration {
         version: 134,
         desc: "remove the workspace context and the keeper duties",
-        body: Body::Sql(late::MIGRATION_134_SQL),
+        body: Body::Sql(sqlite::MIGRATION_134_SQL),
     },
     Migration {
         version: 135,
         desc: "closing a session records it instead of deleting it",
-        body: Body::Code(late::apply_migration_135),
+        body: Body::Code(sqlite::apply_migration_135),
     },
     Migration {
         version: 136,
         desc: "observed worktree state, the keep pin and the sweep log",
-        body: Body::Code(late::apply_migration_136),
+        body: Body::Code(sqlite::apply_migration_136),
     },
     Migration {
         version: 137,
         desc: "name the repository a session ran in so the ledger can filter by it",
-        body: Body::Code(late::apply_migration_137),
+        body: Body::Code(sqlite::apply_migration_137),
     },
     Migration {
         version: 138,
         desc: "persist delegation preferences",
-        body: Body::Code(late::apply_migration_138),
+        body: Body::Code(sqlite::apply_migration_138),
     },
     Migration {
         version: 139,
         desc: "convert dispatch notifications to Garden subscriptions",
-        body: Body::Code(late::apply_migration_139),
+        body: Body::Code(garden_watch_migration::migrate_garden_dispatch_watches),
     },
     Migration {
         version: 140,
         desc: "auto mode globs become prefix rules, hosts and an approval policy",
-        body: Body::Code(late::apply_migration_140),
+        body: Body::Code(sqlite::apply_migration_140),
     },
     Migration {
         version: 141,
         desc: "record where a plugin session's harness writes its transcript",
-        body: Body::Code(late::apply_migration_141),
+        body: Body::Code(sqlite::apply_migration_141),
     },
     Migration {
         version: 142,
         desc: "add explicit delegation recovery facts",
-        body: Body::Code(late::apply_migration_142),
+        body: Body::Code(sqlite::apply_migration_142),
     },
     Migration {
         version: 143,
         desc: "snapshot accepted delegation handovers",
-        body: Body::Code(late::apply_migration_143),
+        body: Body::Code(sqlite::apply_migration_143),
     },
     Migration {
         version: 144,
         desc: "snapshot accepted delegation parents",
-        body: Body::Code(late::apply_migration_144),
+        body: Body::Code(sqlite::apply_migration_144),
     },
     Migration {
         version: 145,
         desc: "move automation continuity from tickets to Garden seeds",
-        body: Body::Code(late::apply_migration_145),
+        body: Body::Code(sqlite::apply_migration_145),
     },
     Migration {
         version: 146,
         desc: "guardian model selection",
-        body: Body::Code(late::apply_migration_146),
+        body: Body::Code(sqlite::apply_migration_146),
     },
     Migration {
         version: 147,
         desc: "record structured task failure diagnostics",
-        body: Body::Code(late::apply_migration_147),
+        body: Body::Code(sqlite::apply_migration_147),
     },
     Migration {
         version: 148,
         desc: "durable Garden seed event handling",
-        body: Body::Code(late::apply_migration_148),
+        body: Body::Code(sqlite::apply_migration_148),
     },
     Migration {
         version: 149,
         desc: "index delegation session identity",
-        body: Body::Sql(late::MIGRATION_149_SQL),
+        body: Body::Sql(sqlite::MIGRATION_149_SQL),
     },
     Migration {
         version: 150,
         desc: "durable pull request readiness watches",
-        body: Body::Code(late::apply_migration_150),
+        body: Body::Code(sqlite::apply_migration_150),
     },
     Migration {
         version: 151,
         desc: "rename install profiles to instances",
-        body: Body::Code(late::apply_migration_151),
+        body: Body::Code(sqlite::apply_migration_151),
     },
     Migration {
         version: 152,
         desc: "file long-context session cost observations under their tier",
-        body: Body::Code(late::apply_migration_152),
+        body: Body::Code(sqlite::apply_migration_152),
     },
     Migration {
         version: 153,
         desc: "keep every delegation preferences revision",
-        body: Body::Code(late::apply_migration_153),
+        body: Body::Code(delegation_preferences::apply_migration_153),
     },
     Migration {
         version: 154,
         desc: "record when a session's agent process launched",
-        body: Body::Code(late::apply_migration_154),
+        body: Body::Code(sqlite::apply_migration_154),
     },
     Migration {
         version: 155,
         desc: "session last-seen stamps move to UTC so the ledger window compares instants",
-        body: Body::Code(late::apply_migration_155),
+        body: Body::Code(sqlite::apply_migration_155),
     },
     Migration {
         version: 156,
         desc: "drop session todos",
-        body: Body::Code(late::apply_migration_156),
+        body: Body::Code(sqlite::apply_migration_156),
     },
     Migration {
         version: 157,
         desc: "retire the apps platform state",
-        body: Body::Code(late::apply_migration_157),
+        body: Body::Code(sqlite::apply_migration_157),
     },
     Migration {
         version: 158,
         desc: "create profiles, desktops and their panes beside the workspace tables",
-        body: Body::Code(late::apply_migration_158),
+        body: Body::Code(sqlite::apply_migration_158),
     },
     Migration {
         version: 159,
         desc: "convert legacy workspaces into the Default profile and its desktops",
-        body: Body::Code(late::apply_migration_159),
+        body: Body::Code(profile_conversion::apply_profile_conversion),
     },
     Migration {
         version: 160,
         desc: "record the profile each crew member belongs to",
-        body: Body::Sql(late::MIGRATION_160_SQL),
+        body: Body::Sql(sqlite::MIGRATION_160_SQL),
     },
     Migration {
         version: 161,
         desc: "give each profile its own chief of staff",
-        body: Body::Code(late::apply_migration_161),
+        body: Body::Code(sqlite::apply_migration_161),
     },
     Migration {
         version: 162,
         desc: "drop the retired workspace tables and columns",
-        body: Body::Code(late::apply_migration_162),
+        body: Body::Code(sqlite::apply_migration_162),
     },
     Migration {
         version: 163,
         desc: "file GPT-6.1 Sol long-context observations under their tier",
-        body: Body::Code(late::apply_migration_163),
+        body: Body::Code(sqlite::apply_migration_163),
     },
     Migration {
         version: 164,
         desc: "keep conversations referenced by open work",
-        body: Body::Sql(late::MIGRATION_164_SQL),
+        body: Body::Sql(sqlite::MIGRATION_164_SQL),
     },
     Migration {
         version: 165,
         desc: "scope the Garden to profiles",
-        body: Body::Code(late::apply_migration_165),
+        body: Body::Code(garden_profiles::migrate_garden_profiles),
     },
     Migration {
         version: 166,
         desc: "pin and forget kept conversations",
-        body: Body::Code(late::apply_migration_166),
+        body: Body::Code(sqlite::apply_migration_166),
     },
     Migration {
         version: 167,
         desc: "place background launches and remember the desktop each item starts on",
-        body: Body::Code(late::apply_migration_167),
+        body: Body::Code(launch_desktops::apply_migration_167),
     },
     Migration {
         version: 168,
         desc: "addressed inbox delivery",
-        body: Body::Sql(late::MIGRATION_168_SQL),
+        body: Body::Sql(sqlite::MIGRATION_168_SQL),
     },
     Migration {
         version: 169,
         desc: "record the session a successor replaced in its terminal, and the terminal each pane holds",
-        body: Body::Code(late::apply_migration_169),
+        body: Body::Code(sqlite::apply_migration_169),
     },
     Migration {
         version: 170,
         desc: "let several terminal tiles show one session",
-        body: Body::Sql(late::MIGRATION_170_SQL),
+        body: Body::Sql(sqlite::MIGRATION_170_SQL),
     },
     Migration {
         version: 171,
         desc: "remember the focus order of each desktop",
-        body: Body::Code(late::apply_migration_171),
+        body: Body::Code(desktop_focus::add_desktop_focus_history),
     },
 ];

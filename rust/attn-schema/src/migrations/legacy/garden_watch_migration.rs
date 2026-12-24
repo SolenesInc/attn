@@ -5,7 +5,7 @@ use attn_rt::golang;
 use rusqlite::types::ValueRef;
 use rusqlite::{Connection, params};
 
-use super::now;
+use super::sqlite::now;
 use crate::documents::read_collection;
 use crate::error::{Context, Error, Result};
 use crate::go_json;

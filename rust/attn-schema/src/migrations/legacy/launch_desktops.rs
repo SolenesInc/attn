@@ -2,7 +2,8 @@
 
 use rusqlite::Connection;
 
-use super::{MIGRATION_167_SQL, add_missing_columns, profile_conversion};
+use super::profile_conversion;
+use super::sqlite::{MIGRATION_167_SQL, add_missing_columns};
 use crate::error::Result;
 use crate::sqlite::column_exists;
 
