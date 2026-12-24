@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: chat send test hangs across profile switch",
+  "at": "2026-12-24T07:56:21.289Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/51512252158",
+  "repairs": "b197f089b"
+}
