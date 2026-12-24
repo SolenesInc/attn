@@ -1,5 +1,4 @@
 mod daemon;
-mod daemonctl;
 mod isolation;
 mod layouttree;
 mod pausepoints;
@@ -16,6 +15,7 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use attn_foundation::{buildinfo, config};
+use attn_machine::daemonctl;
 use serde_json::json;
 
 // The rule's numbers, not measured yet: the results file records what they cost.

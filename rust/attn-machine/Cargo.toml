@@ -1,0 +1,28 @@
+[package]
+name = "attn-machine"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+attn-foundation = { path = "../attn-foundation" }
+attn-protocol = { path = "../../cli/protocol", features = ["missing_as_zero"] }
+attn-rt = { path = "../attn-rt" }
+bytes = "1"
+flate2 = { version = "1.1.11", features = ["zlib-rs"] }
+http-body-util = "0.1.5"
+hyper = { version = "1.13.0", features = ["client", "http1", "server"] }
+hyper-util = { version = "0.1.21", features = ["tokio"] }
+libc = "=0.2.191"
+parking_lot = "=0.12.5"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = { version = "=1.0.154", features = ["float_roundtrip", "raw_value"] }
+sha2 = "0.11.1"
+tokio = { version = "=1.55.0", features = ["rt", "net", "io-util", "sync", "time", "macros", "process"] }
+
+[dev-dependencies]
+tempfile = "3"
+tokio = { version = "=1.55.0", features = ["rt-multi-thread", "test-util"] }

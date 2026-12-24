@@ -137,6 +137,15 @@ impl Clock {
         })
     }
 
+    /// Time since the process first asked, which nobody who sets the machine's clock moves. Go measures so between two `Now`.
+    pub fn monotonic(&self) -> Duration {
+        static FIRST: OnceLock<Instant> = OnceLock::new();
+        match &self.0 {
+            None => FIRST.get_or_init(Instant::now).elapsed(),
+            Some(_) => self.advanced(),
+        }
+    }
+
     pub fn wall(&self) -> SystemTime {
         SystemTime::now() + self.advanced()
     }

@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicI32, AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
@@ -399,6 +399,14 @@ impl WorkerBackend {
 
     pub fn terminal_ids(&self) -> Vec<String> {
         self.sessions.read().keys().cloned().collect()
+    }
+
+    pub fn worker_pids(&self) -> BTreeMap<String, i32> {
+        let sessions = self.sessions.read();
+        let pids = sessions
+            .iter()
+            .map(|(id, session)| (id.clone(), session.worker_pid.load(Ordering::Relaxed)));
+        pids.filter(|(_, pid)| *pid > 0).collect()
     }
 
     pub fn runtime_lifecycle(&self, id: &str) -> Option<String> {
