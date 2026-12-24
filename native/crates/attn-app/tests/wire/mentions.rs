@@ -12,11 +12,14 @@ use super::ledger::ledger_daemon;
 use super::markdown_ids::{click, document, links, opened_seeds, reads, said, to};
 use super::terminal::{inputs, pane, showing};
 use super::terminal_ids::{
-    BUILDER, BUILDER_SHORT, MAPPER, SEED, STRANGER, agent, builder, mapped, mapper, resolves,
-    sessions_shown,
+    BUILDER, BUILDER_SHORT, MAPPER, SEED, STRANGER, agent, builder, looks_up, mapped, mapper,
+    resolves, sessions_shown,
 };
 
 const READING: &str = "s-read77";
+const READING_CODE: &str = "s-c0de77";
+const OTHER_SEED: &str = "s-0ther7";
+const SLUG: &str = "retry-the-uploads";
 const LEDGER: &str = "s-ledger";
 const ASSISTANT: &str = "sess-chat";
 const LEDGER_CHAT: &str = "chat.s-ledger.a1";
@@ -77,28 +80,32 @@ fn start(tile: Value, asks: Vec<attn_protocol::Ask>) -> World {
     state.asks = Some(asks);
     let daemon = ledger_daemon(state, vec![mapper()]);
     daemon.on("seed_document_get", |r| {
-        let seed = if r["seed_id"] == READING {
-            Seed {
-                id: READING.into(),
-                title: "What the map says".into(),
-                body: every_mention(),
-                ..mapped()
-            }
-        } else {
-            mapped()
+        let page = |id: &str, body: String| Seed {
+            id: id.into(),
+            title: "What the map says".into(),
+            body,
+            ..mapped()
+        };
+        let seed = match r["seed_id"].as_str() {
+            Some(READING) => page(READING, every_mention()),
+            Some(READING_CODE) => page(READING_CODE, names_in_code()),
+            Some(OTHER_SEED) => other_seed("planted"),
+            _ => mapped(),
         };
         document_reply(r, Some(seed))
     });
     let mut world = World::start_sized(daemon, (1800.0, 900.0));
     resolves(&world, vec![mapper()]);
+    looks_up(&world, vec![mapped(), other_seed("planted")]);
     world.open_desktop();
     world
 }
 
 fn other_seed(status: &str) -> Seed {
     Seed {
-        id: "s-0ther7".into(),
+        id: OTHER_SEED.into(),
         title: "Something else".into(),
+        step_slug: SLUG.into(),
         status: status.into(),
         ..mapped()
     }
@@ -159,13 +166,13 @@ fn a_press_on_a_mention_opens_the_agent_the_bots_chat_the_seed_or_the_closed_age
     assert_eq!(inputs(&world), []);
 }
 
-fn page_of_the_reading_seed() -> Value {
-    json!({"type": "tile", "tile_id": "m", "tile_kind": "seed", "tile_params": READING})
+fn page_of(seed: &str) -> Value {
+    json!({"type": "tile", "tile_id": "m", "tile_kind": "seed", "tile_params": seed})
 }
 
 #[test]
 fn a_seeds_page_and_a_review_mark_what_they_name() {
-    let mut world = start(page_of_the_reading_seed(), vec![]);
+    let mut world = start(page_of(READING), vec![]);
     world.settle();
     assert_mentions_are_marked(&world, "tile.m");
 
@@ -245,6 +252,54 @@ fn an_ask_marks_what_its_words_and_its_questions_name_and_a_bot_opens_from_it() 
     assert_eq!(marks(&world, "asks.ask"), KNOWN_MARKS.repeat(2));
     click(&mut world, "attn://bot/ledger");
     assert_eq!(sessions_shown(&world), [LEDGER]);
+}
+
+fn names_in_code() -> String {
+    format!(
+        "`{SEED}`, `{SLUG}` and `{BUILDER}` are named. \
+         `attn seed show {SEED}`, `s-n0ne77` and `no-such-slug` are code.\n\n```\n{SEED}\n```"
+    )
+}
+
+fn assert_only_whole_names_are_marked(world: &World, within: &str) {
+    let linked = [
+        to(SEED, &format!("attn-seed:{SEED}")),
+        to(SLUG, &format!("attn-seed:{OTHER_SEED}")),
+        to(BUILDER, &format!("attn-session:{BUILDER}")),
+    ];
+    assert_eq!(links(world, within), linked, "{within}");
+    let states = ["harvested seed", "planted seed", "working"];
+    assert_eq!(marks(world, within), states, "{within}");
+}
+
+#[test]
+fn code_that_is_nothing_but_a_known_id_or_slug_is_a_mention_and_other_code_stays_code() {
+    let slug = format!("attn-seed:{OTHER_SEED}");
+
+    let mut world = start(document(), vec![]);
+    says(&mut world, ASSISTANT, &names_in_code());
+    assert_only_whole_names_are_marked(&world, ASSISTANT_CHAT);
+    click(&mut world, &slug);
+    assert_eq!(opened_seeds(&world), [OTHER_SEED]);
+    click(&mut world, &format!("attn-session:{BUILDER}"));
+    assert_eq!(sessions_shown(&world), [BUILDER]);
+
+    let mut world = start(page_of(READING_CODE), vec![]);
+    assert_only_whole_names_are_marked(&world, "tile.m");
+    click(&mut world, &slug);
+    assert_eq!(opened_seeds(&world), [OTHER_SEED]);
+
+    let words = vec![prose(&names_in_code())];
+    let asks = vec![ask("a-1", ASSISTANT, "Which one?", 30, words)];
+    let mut world = start(document(), asks);
+    mentions_answered(&world, &[(SEED, SEED), (SLUG, OTHER_SEED)]);
+    open_sheet(&mut world);
+    assert_only_whole_names_are_marked(&world, "asks.ask");
+    click(&mut world, &slug);
+    let title = world
+        .screen()
+        .get(Target::key("asks.panel.seed.head.title"));
+    assert_eq!(title.name.as_deref(), Some("Something else"));
 }
 
 fn turns(world: &mut World, id: &str, state: &str) {
