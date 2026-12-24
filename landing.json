@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.15.0",
+  "base": "e410f18a43d52c3101b93d8f83c5b7c95a9a450b",
+  "head": "b611a850564bbfa4e8a20c15b83d827280a046c3",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 280.267,
+    "ranOn": "99f841a1f2e84805f842f3297e9fe7ad128c97b2"
+  },
+  "noMediaReason": "Nothing on screen changes: this moves the Rune pin",
+  "recordings": []
+}
