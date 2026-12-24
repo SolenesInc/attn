@@ -38,16 +38,19 @@ impl Runner {
         if queue.cron_interval(kind).is_none() {
             return Err(Error::NotCron(kind.into()));
         }
-        let entry = self.get_by_key(kind, CRON_KEY).await?;
-        if entry.is_none()
-            && let Some(why) = queue.cron_arm_error(kind)
-        {
-            return Err(Error::Failed(format!(
-                "jobs: cron entry for {kind} is not armed: {why}"
-            )));
+        if let Some(why) = queue.cron_left_off(kind) {
+            return Err(not_armed(kind, why));
         }
-        Ok(entry)
+        let entry = self.get_by_key(kind, CRON_KEY).await?;
+        match queue.cron_arm_error(kind) {
+            Some(why) if entry.is_none() => Err(not_armed(kind, why)),
+            _ => Ok(entry),
+        }
     }
+}
+
+pub(super) fn not_armed(kind: &str, why: String) -> Error {
+    Error::Failed(format!("jobs: cron entry for {kind} is not armed: {why}"))
 }
 
 impl Inner {
@@ -64,7 +67,30 @@ impl Inner {
                 .collect()
         };
         for (kind, interval) in crons {
-            self.arm_cron_kind(kind, interval).await;
+            match self.cron_left_off(&kind) {
+                Some(why) => self.leave_cron_off(&kind, why).await,
+                None => self.arm_cron_kind(kind, interval).await,
+            }
+        }
+    }
+
+    /// Its entry stays, dead, and arming the kind again revives it.
+    async fn leave_cron_off(&self, kind: &str, why: String) {
+        (self.log)(format!("jobs: CRON {kind} IS LEFT OFF: {why}"));
+        let left = match self.store.load_by_key(kind, CRON_KEY).await {
+            Ok(Some(entry)) if !entry.state.terminal() => {
+                let entry = Job {
+                    state: State::Dead,
+                    updated_at: self.now(),
+                    last_error: why,
+                    ..entry
+                };
+                self.store.save(&entry).await
+            }
+            found => found.map(|_| ()),
+        };
+        if let Err(err) = left {
+            (self.log)(format!("jobs: leave cron {kind} off: {err}"));
         }
     }
 

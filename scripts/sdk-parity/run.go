@@ -232,9 +232,15 @@ func runReference(spec runSpec) (_ runResult, err error) {
 	return runResult{recording: rec, duration: duration, refused: refused, tokens: tokens}, stopped
 }
 
-// driverCommand is the caller the run drives the CLI with: the reference's node driver, or this binary's port-driver.
+// portDriverEnv names a build of rust/attn-claude-sdk's port_driver example, which then drives the port's run.
+const portDriverEnv = "ATTN_CLAUDESDK_DRIVER"
+
+// driverCommand is the caller the run drives the CLI with: the reference's node driver, or a port's driver.
 func driverCommand(spec runSpec, self, runFile string) (*exec.Cmd, error) {
 	if spec.port {
+		if bin := os.Getenv(portDriverEnv); bin != "" {
+			return exec.Command(bin, runFile), nil
+		}
 		return exec.Command(self, portDriverCommand, runFile), nil
 	}
 	nodePath, err := nodeBinary()

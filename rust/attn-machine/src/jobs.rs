@@ -3,6 +3,7 @@
 
 mod commit_guard;
 mod cron;
+mod cron_panics;
 mod failure;
 mod job;
 mod lock;

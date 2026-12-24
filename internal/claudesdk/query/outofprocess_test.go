@@ -81,6 +81,23 @@ func holdCopy(t *testing.T, c syscall.Conn) {
 
 func replayOutOfProcess(t *testing.T, e corpus.Entry, spawn claudesdk.SpawnClaudeCodeProcess) {
 	t.Helper()
+	replayThrough(t, e, func(stand standInRun) portdriver.Channels {
+		out, err := portdriver.Drive(e.Scenario, portdriver.Host{Executable: stand.claude, Cwd: stand.work, Env: stand.env, Spawn: spawn, MCPServers: portdriver.ReplayMCPServers(e.Scenario)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	})
+}
+
+// standInRun is a run root where the test binary stands in for claude, and what a driver is given to run in it.
+type standInRun struct {
+	scenario, claude, work string
+	env                    []string
+}
+
+func replayThrough(t *testing.T, e corpus.Entry, drive func(standInRun) portdriver.Channels) {
+	t.Helper()
 	self, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
@@ -117,10 +134,7 @@ func replayOutOfProcess(t *testing.T, e corpus.Entry, spawn claudesdk.SpawnClaud
 		t.Fatal(err)
 	}
 	env := append(portdriver.HostEnv(e.Scenario), "CLAUDE_CONFIG_DIR="+filepath.Join(root, "home", ".claude"))
-	out, err := portdriver.Drive(e.Scenario, portdriver.Host{Executable: claude, Cwd: work, Env: env, Spawn: spawn, MCPServers: portdriver.ReplayMCPServers(e.Scenario)})
-	if err != nil {
-		t.Fatal(err)
-	}
+	out := drive(standInRun{scenario: stream.Scenario, claude: claude, work: work, env: env})
 	if left, _ := os.ReadDir(filepath.Join(root, "home", ".claude", "spares")); len(left) > 0 {
 		t.Errorf("%d spare folders outlive the run, the first %s", len(left), left[0].Name())
 	}

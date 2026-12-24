@@ -4,6 +4,7 @@ mod world;
 
 use std::collections::BTreeMap;
 use std::fs;
+use std::path::Path;
 use std::process::Command;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -143,6 +144,7 @@ fn runner_in(store: &Memory, clock: Clock, data_dir: &str) -> Runner {
     Runner::new(Options {
         store: Some(Arc::new(store.clone())),
         data_dir: data_dir.into(),
+        build: "build".into(),
         log: Arc::new(|_| {}),
         clock,
     })
@@ -432,6 +434,7 @@ async fn done_jobs_are_trimmed_after_their_retention_and_dead_ones_kept() {
     let runner = Runner::new(Options {
         store: Some(Arc::new(Memory::default())),
         data_dir: "/nonexistent".into(),
+        build: String::new(),
         log: Arc::new(move |line| drop(log.send(line))),
         clock: clock.clock(),
     });
@@ -498,6 +501,15 @@ async fn a_start_counts_the_job_whose_panic_stopped_the_daemon_and_queues_the_ot
     after.stop().await;
 }
 
+/// Stops the process on a panic, as the daemon does, without a core dump for the machine to report.
+fn install_panics(dir: &str) {
+    #[cfg(target_os = "linux")]
+    unsafe {
+        libc::prctl(libc::PR_SET_DUMPABLE, 0);
+    }
+    panics::install(dir.as_ref());
+}
+
 /// The handler panics before it returns its future. The panic stops the process, so that is a process of its own.
 #[test]
 fn a_panic_anywhere_in_a_handler_is_written_down_as_that_jobs() {
@@ -505,7 +517,7 @@ fn a_panic_anywhere_in_a_handler_is_written_down_as_that_jobs() {
     if let Ok(dir) = std::env::var(CHILD) {
         let runtime = tokio::runtime::Runtime::new().unwrap();
         runtime.block_on(async {
-            panics::install(dir.as_ref());
+            install_panics(&dir);
             let runner = runner_in(&Memory::default(), Clock::default(), &dir);
             let panics =
                 |_, job: Job| -> BoxFuture<Result<String, Failure>> { panic!("{}", job.id) };
@@ -526,6 +538,167 @@ fn a_panic_anywhere_in_a_handler_is_written_down_as_that_jobs() {
     assert!(!child.status.success());
     let read = here(|fs| panics::read(fs, dir.path())).unwrap().unwrap();
     assert_eq!(read.error, format!("jobs: handler panic: {}", read.job));
+}
+
+/// Keeps the two cron entries of the test below in a file, for the daemon's next start.
+fn save_entries(store: &Memory, path: &Path) {
+    let kept = store.0.lock();
+    let lines = kept.jobs.values().map(|job| {
+        let Job { id, kind, .. } = job;
+        let due = job.scheduled_at.duration_since(SystemTime::UNIX_EPOCH);
+        format!(
+            "{id} {kind} {} {}\n",
+            job.state.as_str(),
+            due.unwrap().as_secs()
+        )
+    });
+    let staged = path.with_extension("new");
+    fs::write(&staged, lines.collect::<String>()).unwrap();
+    fs::rename(&staged, path).unwrap();
+}
+
+fn load_entries(path: &Path) -> Memory {
+    let store = Memory::default();
+    for line in fs::read_to_string(path).unwrap_or_default().lines() {
+        let [id, kind, state, due] = line.split(' ').collect::<Vec<_>>()[..] else {
+            panic!("{line}");
+        };
+        let due = SystemTime::UNIX_EPOCH + Duration::from_secs(due.parse().unwrap());
+        let entry = Job {
+            id: id.into(),
+            kind: kind.into(),
+            unique_key: "cron".into(),
+            priority: 0,
+            payload: String::new(),
+            result: String::new(),
+            state: State::parse(state).unwrap(),
+            attempts: 0,
+            max_attempts: 0,
+            scheduled_at: due,
+            last_error: String::new(),
+            last_diagnostic: String::new(),
+            created_at: due,
+            updated_at: due,
+            requeued: false,
+            commit_guard: Arc::default(),
+        };
+        store.0.lock().jobs.insert(id.into(), entry);
+    }
+    store
+}
+
+/// One life of a daemon with two cron kinds. The one called bad panics, fails or works; then it is stopped.
+async fn live(dir: &str, build: &str, bad: String) {
+    let mut clock = step_clock().await;
+    let entries = Path::new(dir).join("entries");
+    let store = load_entries(&entries);
+    let runner = Runner::new(Options {
+        store: Some(Arc::new(store.clone())),
+        data_dir: dir.into(),
+        build: build.into(),
+        log: Arc::new(|line| println!("{line}")),
+        clock: clock.clock(),
+    });
+    let running = store.clone();
+    let run_bad = handler(move |_, _| {
+        save_entries(&running, &entries);
+        let bad = bad.clone();
+        async move {
+            match bad.as_str() {
+                "panics" => panic!("oh"),
+                "fails" => Err("no".to_string().into()),
+                _ => Ok(String::new()),
+            }
+        }
+    });
+    let config = HandlerConfig::default();
+    runner
+        .register_cron("bad", MINUTE, run_bad, config)
+        .unwrap();
+    let good = handler(|_, _| async {
+        println!("the good cron ran");
+        Ok(String::new())
+    });
+    runner.register_cron("good", HOUR, good, config).unwrap();
+    runner.start().await.unwrap();
+    let now = EnqueueOptions {
+        unique_key: "cron".into(),
+        run_now: true,
+        ..EnqueueOptions::default()
+    };
+    if let Err(err) = runner.enqueue("bad", now).await {
+        println!("run now: {err}");
+    }
+    clock.advance(MINUTE).await;
+    clock.settled().await;
+    if let Err(err) = runner.cron_entry("bad").await {
+        println!("entry: {err}");
+    }
+    clock.advance(HOUR).await;
+    clock.settled().await;
+    runner.stop().await;
+    save_entries(&store, &Path::new(dir).join("entries"));
+}
+
+#[test]
+fn a_cron_kind_that_stops_the_daemon_five_times_without_a_good_run_is_left_off() {
+    const CHILD: &str = "CRON_CHILD";
+    let child = |name| std::env::var(format!("{CHILD}_{name}"));
+    if let Ok(dir) = child("DIR") {
+        install_panics(&dir);
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        let (build, bad) = (child("BUILD").unwrap(), child("BAD").unwrap());
+        return runtime.block_on(live(&dir, &build, bad));
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let start = |build: &str, bad: &str| {
+        let name = "a_cron_kind_that_stops_the_daemon_five_times_without_a_good_run_is_left_off";
+        let ended = Command::new(std::env::current_exe().unwrap())
+            .args([name, "--exact", "--nocapture"])
+            .env(format!("{CHILD}_DIR"), dir.path())
+            .env(format!("{CHILD}_BUILD"), build)
+            .env(format!("{CHILD}_BAD"), bad)
+            .output()
+            .unwrap();
+        let said = String::from_utf8(ended.stdout).unwrap();
+        (ended.status.success(), said)
+    };
+    let stops = |build: &str, times: usize| {
+        for time in 1..=times {
+            let (survived, said) = start(build, "panics");
+            assert!(!survived, "build {build}, panic {time}: {said}");
+        }
+    };
+    let runs = |build: &str, bad: &str| {
+        let (survived, said) = start(build, bad);
+        assert!(survived && !said.contains("LEFT OFF"), "{said}");
+    };
+
+    let left_off = |build: &str| {
+        let (survived, said) = start(build, "panics");
+        assert!(survived, "{said}");
+        assert!(said.contains("the good cron ran"), "{said}");
+        let why = "it stopped the daemon 5 times without a good run between, last: jobs: handler panic: oh; another build of attn tries it again";
+        for line in [
+            format!("jobs: CRON bad IS LEFT OFF: {why}"),
+            format!("run now: jobs: cron entry for bad is not armed: {why}"),
+            format!("entry: jobs: cron entry for bad is not armed: {why}"),
+        ] {
+            assert!(said.contains(&line), "{said}");
+        }
+    };
+
+    stops("one", 4);
+    runs("one", "works");
+    stops("one", 4);
+    runs("one", "fails");
+    stops("one", 1);
+    left_off("one");
+    left_off("one");
+    stops("two", 4);
+    stops("three", 5);
+    left_off("three");
+    runs("one", "works");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -567,6 +740,7 @@ async fn a_runner_starts_once_alone_and_a_start_during_its_stop_is_refused() {
     let none = Runner::new(Options {
         store: None,
         data_dir: String::new(),
+        build: String::new(),
         log: Arc::new(|_| {}),
         clock: clock.clock(),
     });

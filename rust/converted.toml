@@ -6,9 +6,14 @@ commit = "b611a850564bbfa4e8a20c15b83d827280a046c3"
 # Converted whole.
 packages = [
   "internal/analytics",
+  "internal/approvaljudge",
   "internal/automode",
   "internal/buildinfo",
   "internal/bus",
+  "internal/claudemod",
+  "internal/claudesdk",
+  "internal/claudesdk/query",
+  "internal/claudesdk/transcripts",
   "internal/colors",
   "internal/command",
   "internal/config",

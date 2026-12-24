@@ -1,0 +1,24 @@
+[package]
+name = "attn-claude-sdk"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+attn-foundation = { path = "../attn-foundation" }
+attn-rt = { path = "../attn-rt" }
+attnd-approval = { path = "../attnd-linked/approval" }
+jiff = "=1.1.1"
+libc = "=0.2.191"
+parking_lot = "=0.12.5"
+regex = "=1.13.2"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = { version = "=1.0.154", features = ["float_roundtrip", "raw_value"] }
+tokio = { version = "=1.55.0", features = ["rt-multi-thread", "net", "io-util", "sync", "time", "macros", "process", "signal"] }
+
+[dev-dependencies]
+tempfile = "3"
+parking_lot = "=0.12.5"

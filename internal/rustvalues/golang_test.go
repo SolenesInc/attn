@@ -5,8 +5,8 @@ import (
 	"go/parser"
 	"go/token"
 	"os"
+	"os/exec"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -124,7 +124,11 @@ func folds() string {
 func valid(r rune) bool { return r < 0xD800 || r > 0xDFFF }
 
 func systemErrors(t *testing.T, system string) string {
-	source := filepath.Join(runtime.GOROOT(), "src/syscall/zerrors_"+system+".go")
+	root, err := exec.Command("go", "env", "GOROOT").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := filepath.Join(strings.TrimSpace(string(root)), "src/syscall/zerrors_"+system+".go")
 	file, err := parser.ParseFile(token.NewFileSet(), source, nil, 0)
 	if err != nil {
 		t.Fatal(err)

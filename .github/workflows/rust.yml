@@ -91,6 +91,9 @@ jobs:
             cargo check --locked --all-targets -p "$crate"
           done
 
+      - name: The Claude SDK corpus replayed on the Rust port
+        run: make test-rust-claude-sdk
+
       - name: The Go tests that the Rust attnd passes
         run: scripts/rust-target-tests.sh -v
 
