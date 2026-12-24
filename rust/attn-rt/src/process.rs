@@ -363,15 +363,22 @@ fn start<C, T>(
     Err(Error::from_raw_os_error(i32::from_ne_bytes(errno)))
 }
 
-/// A started process on its way to who asked for it. Dropping it kills the process.
+/// A started process on its way to who asked for it. Dropping it kills the process, and the group that it leads.
 struct HandedOver(Option<Child>);
 
 impl Drop for HandedOver {
     fn drop(&mut self) {
         if let Some(child) = &mut self.0 {
+            if child.id().is_some_and(leads_a_group) {
+                kill_group(child);
+            }
             let _ = child.start_kill();
         }
     }
+}
+
+fn leads_a_group(process: u32) -> bool {
+    i32::try_from(process).is_ok_and(|process| unsafe { libc::getpgid(process) } == process)
 }
 
 /// Starts a process on a thread that may block: the fork and the exec take as long as the disk and the kernel need. A
