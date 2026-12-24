@@ -11,11 +11,11 @@ type_complexity = "allow"
 opt-level = 3
 lto = "thin"
 codegen-units = 1
-panic = "abort"
+panic = "unwind"
 strip = "debuginfo"
 
 [profile.dev]
-panic = "abort"
+panic = "unwind"
 debug = "line-tables-only"
 
 # As Go builds QuickJS. On x86-64, in a script's 512 KB of stack a plain recursion gets 726 calls deep at 2, as in Go, and 628 at 3.
