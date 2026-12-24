@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "rustvalues test cannot find Go's source in CI",
+  "at": "2026-12-24T06:28:41.436Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/51518726813",
+  "severity": "p1",
+  "source": "ci",
+  "culprit": "f563c9c3d68c2889fa72e1b0fbc9a5fcde299de7"
+}
