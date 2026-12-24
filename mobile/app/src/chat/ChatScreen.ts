@@ -13,7 +13,7 @@ import {
   type ChatItem,
 } from 'attn-phone-core/chat/items'
 import { answerOf, answersWithRules, patternWords } from 'attn-phone-core/chat/rules'
-import type { ChatState } from 'attn-phone-core/chat/rows.generated'
+import type { ChatAssistantRow, ChatReasoningRow, ChatState } from 'attn-phone-core/chat/rows.generated'
 import { counted, tokensShort } from 'attn-phone-core/chat/words'
 import { withBroughtNames } from 'attn-phone-core/files'
 import { homePushBellApi } from 'attn-phone-core/link'
@@ -23,7 +23,7 @@ import { activePushBell, type Home, type QueueSession } from 'attn-phone-core/qu
 import { Effect, Schema, Stream } from 'effect'
 import { CopyText } from '../AskScreen'
 import { BellLocal, BellPanel, bellAfter, bellSaid, closedBell } from '../Bell'
-import { mentionedIn, mentionsShown } from '../mentions'
+import { mentionedIn, mentionsShown, wordsShown } from '../mentions'
 import {
   AppMessage,
   FollowedChatView,
@@ -744,10 +744,10 @@ const rowSize = 60
 
 const idsOfRow = new WeakMap<ChatRow, MentionedIds>()
 
-const idsInRow = (row: ChatRow & { readonly text: string }): MentionedIds => {
+const idsInRow = (row: ChatAssistantRow | ChatReasoningRow): MentionedIds => {
   const known = idsOfRow.get(row)
   if (known) return known
-  const ids = writtenIds(row.text)
+  const ids = writtenIds(row.text, row.streaming === true)
   idsOfRow.set(row, ids)
   return ids
 }
@@ -755,14 +755,16 @@ const idsInRow = (row: ChatRow & { readonly text: string }): MentionedIds => {
 const idsInRows = ({ rows, unfolded }: ChatView): MentionedIds => {
   const seeds = new Set<string>()
   const sessions = new Set<string>()
+  const slugs = new Set<string>()
   for (const shown of [rows, ...Array.from(unfolded.values(), (work) => work.rows)])
     for (const row of shown) {
       if (row._tag !== 'assistant' && row._tag !== 'reasoning') continue
       const ids = idsInRow(row)
       for (const id of ids.seeds) seeds.add(id)
       for (const id of ids.sessions) sessions.add(id)
+      for (const slug of ids.slugs) slugs.add(slug)
     }
-  return { seeds: [...seeds], sessions: [...sessions] }
+  return { seeds: [...seeds], sessions: [...sessions], slugs: [...slugs] }
 }
 
 const Feed = (h: H, shown: Shown, local: ChatLocal, view: ChatView, pills: boolean, carrying: boolean) => {
@@ -1259,6 +1261,7 @@ export const ChatScreen = Native.component({
       },
       palette,
       mention: mentionsShown(owner, open.pairingId),
+      mentions: wordsShown(owner, open.pairingId),
       state: view?.state,
       waits: calls.length > 0,
       ringed: calls.length > 1 ? (askedCall(local.permission) ?? calls[0]!.id) : undefined,

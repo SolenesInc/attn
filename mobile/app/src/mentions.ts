@@ -3,7 +3,7 @@ import { Image } from '@effect/ui-native/kit'
 import type * as Native from '@effect/ui-native/Native'
 import type { SeedStatus } from 'attn-phone-core/garden/seed'
 import { homeMentionsApi } from 'attn-phone-core/link'
-import type { Mention, MentionedIds } from 'attn-phone-core/mentions'
+import { wordIndex, type Mention, type MentionedIds, type MentionIndex } from 'attn-phone-core/mentions'
 import type { QueueSession } from 'attn-phone-core/queue'
 import { AppMessage, type Mentioned, type OwnerModel } from './model'
 import { seedIcons } from './seedIcons.generated'
@@ -36,7 +36,11 @@ export type ShowMention = (mention: Mention) => MentionShown
 export const mentionKey = (pairingId: string, id: string) => `${pairingId}/${id}`
 
 export const mentionedIn = (pairingId: string, ids: MentionedIds): ReadonlyArray<Mentioned> =>
-  ids.seeds.length + ids.sessions.length === 0 ? [] : [{ pairingId, ...ids }]
+  ids.seeds.length + ids.sessions.length + ids.slugs.length === 0 ? [] : [{ pairingId, ...ids }]
+
+/** The ids in a text, and the words that the home knows as a seed's slug. */
+export const wordsShown = (owner: OwnerModel, pairingId: string): MentionIndex =>
+  wordIndex((slug) => owner.slugs[mentionKey(pairingId, slug)]?.seedId ?? null)
 
 const seedLabels: Record<SeedStatus, string> = {
   planted: 'Planted',

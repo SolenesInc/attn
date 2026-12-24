@@ -20,7 +20,7 @@ import {
   type Agent,
 } from 'attn-phone-core/chat/words'
 import { withBroughtNames } from 'attn-phone-core/files'
-import { idIndex } from 'attn-phone-core/mentions'
+import type { MentionIndex } from 'attn-phone-core/mentions'
 import { ParsedMarkdown, plainContext, pressLink, type MarkdownContext, type MarkdownLook } from '../Markdown'
 import { Surface } from '../Surface'
 import { Card } from './Card'
@@ -39,6 +39,7 @@ export type Shown = {
   readonly agent: Agent
   readonly palette: ChatPalette
   readonly mention: ShowMention
+  readonly mentions: MentionIndex
   readonly state: ChatState | undefined
   readonly waits: boolean
   readonly ringed: string | undefined
@@ -84,12 +85,12 @@ const lookOf = (palette: ChatPalette, size: 'answer' | 'work'): MarkdownLook => 
 })
 
 const contextOf = (
-  { palette, open, mention }: Shown,
+  { palette, open, mention, mentions }: Shown,
   entryId: string,
   size: 'answer' | 'work',
 ): MarkdownContext => ({
   ...plainContext(palette, () => ({ status: 'loading' }), mention, pressLink({ ...open, entryId })),
-  mentions: idIndex,
+  mentions,
   look: lookOf(palette, size),
 })
 

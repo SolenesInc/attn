@@ -2,6 +2,7 @@ package daemon_test
 
 import (
 	"encoding/json"
+	"maps"
 	"slices"
 	"testing"
 	"time"
@@ -16,9 +17,14 @@ import (
 
 func (p *testPhone) lookUpSeeds(ids ...string) homegateway.HomeGatewaySeedLookupResult {
 	p.t.Helper()
-	requestID := uuid.NewString()
+	return p.lookUp(homegateway.HomeGatewaySeedLookup{Ids: ids})
+}
+
+func (p *testPhone) lookUp(command homegateway.HomeGatewaySeedLookup) homegateway.HomeGatewaySeedLookupResult {
+	p.t.Helper()
+	command.Cmd, command.RequestID = "seed_lookup", uuid.NewString()
 	var result homegateway.HomeGatewaySeedLookupResult
-	if err := json.Unmarshal(p.request(homegateway.HomeGatewaySeedLookup{Cmd: "seed_lookup", RequestID: requestID, Ids: ids}, requestID), &result); err != nil || result.Event != "seed_lookup_result" || result.Error != nil {
+	if err := json.Unmarshal(p.request(command, command.RequestID), &result); err != nil || result.Event != "seed_lookup_result" || result.Error != nil {
 		p.t.Fatalf("the home answered seed_lookup with %+v (%v)", result, err)
 	}
 	return result
@@ -72,6 +78,36 @@ func TestAPhoneLooksUpMentionedSeedsAndClosedSessionsOfItsProfileOnly(t *testing
 	other.welcomed()
 	if closed := other.closedAmong("mine", "mine-closed", "theirs-closed"); !slices.Equal(closed, []string{"theirs-closed"}) {
 		t.Errorf("the work phone's closed sessions are %v, want theirs-closed alone", closed)
+	}
+}
+
+func TestAPhoneLooksUpTheNewestSeedOfEachSlug(t *testing.T) {
+	w := newWorld(t)
+	app, cli := w.App(), w.Client()
+	setSetting(t, app, "phone_access_enabled", "true")
+	personal := app.SelectedProfile()
+	work := createProfile(app, "Work")
+	for _, s := range []struct{ id, profile string }{{"mine", personal}, {"theirs", work.ID}} {
+		if err := w.InjectSession(s.id, s.id+" label", w.Path(s.id), "claude", s.profile); err != nil {
+			t.Fatal(err)
+		}
+	}
+	plantSeedAs(t, cli, "mine", "Fix the total")
+	w.advance(time.Hour)
+	newest := plantSeedAs(t, cli, "mine", "Fix the total")
+	other := plantSeedAs(t, cli, "mine", "Old export")
+	w.advance(time.Hour)
+	plantSeedAs(t, cli, "theirs", "Fix the total")
+	plantSeedAs(t, cli, "theirs", "Work only")
+
+	phone := connectPhone(t, w, "phone", personal)
+	phone.welcomed()
+	bySlug := map[string]string{}
+	for _, seed := range phone.lookUp(homegateway.HomeGatewaySeedLookup{Ids: []string{other}, Slugs: []string{"fix-total", "work-only", "no-such-seed"}}).Seeds {
+		bySlug[seed.Slug] = seed.ID
+	}
+	if want := map[string]string{"fix-total": newest, "old-export": other}; !maps.Equal(bySlug, want) {
+		t.Errorf("the seeds by slug are %v, want %v", bySlug, want)
 	}
 }
 

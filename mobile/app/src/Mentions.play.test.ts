@@ -18,10 +18,10 @@ const agents: ReadonlyArray<QueueSession> = [
   { ...session('ledger-chat', 'Ledger', 'waiting'), kind: 'chat', bot: 'b-4m2k8p' },
 ]
 
-const answers = (w: World, text: string) => {
+const answers = (w: World, text: string, streaming = false) => {
   const rows: ReadonlyArray<ChatRow> = [
     { _tag: 'user', id: 'u', entry: 1, at: now, text: 'Where is everything?' },
-    { _tag: 'assistant', id: 'a', text },
+    { _tag: 'assistant', id: 'a', text, ...(streaming ? { streaming } : {}) },
     { _tag: 'turn', id: 't', entry: 1, at: now, ms: 1_000 },
   ]
   return w.showChat({
@@ -68,8 +68,10 @@ const marked = (words: string, state: string): Locator.Locator => ({
       ),
 })
 
-const answerSeeds = (w: World, seeds: ReadonlyArray<{ readonly id: string; readonly status: string }>) =>
-  w.replyTo(w.home(personal).request('seed_lookup'), { event: 'seed_lookup_result', seeds })
+const answerSeeds = (
+  w: World,
+  seeds: ReadonlyArray<{ readonly id: string; readonly slug?: string; readonly status: string }>,
+) => w.replyTo(w.home(personal).request('seed_lookup'), { event: 'seed_lookup_result', seeds })
 
 const answerSessions = (w: World, closed: ReadonlyArray<string>) =>
   w.replyTo(w.home(personal).request('sessions_closed'), { event: 'sessions_closed_result', closed })
@@ -211,12 +213,99 @@ describe('a mention in a chat', () => {
   )
 })
 
+const slugsAsked = (w: World) =>
+  w.sent('seed_lookup').flatMap(({ command }) => (command['slugs'] === undefined ? [] : [command['slugs']]))
+
+describe('a seed’s slug in a chat', () => {
+  it.effect('shows the state of the seed its home names, and opens it', () =>
+    inChat(
+      'I planted fix-the-rounding, or `fix-the-rounding`. The old-export is done.',
+      (w) =>
+        Effect.gen(function* () {
+          yield* w.expect(role('link')).toBeAbsent()
+          assert.deepStrictEqual(slugsAsked(w), [['fix-the-rounding', 'old-export']])
+          yield* answerSeeds(w, [
+            { id: 's-4n8r2k', slug: 'fix-the-rounding', status: 'growing' },
+            { id: 's-0d0d0d', slug: 'old-export', status: 'harvested' },
+          ])
+          yield* w.expect(marked('fix-the-rounding', 'Growing')).toHaveCount(2)
+          yield* w.expect(marked('old-export', 'Harvested')).toExist()
+          yield* w.press(link('old-export'))
+          assert.strictEqual(w.home(personal).request('seed_get').command['seed_id'], 's-0d0d0d')
+        }),
+      41,
+    ),
+  )
+
+  it.effect('leaves other words plain, and marks the id inside a word that is no slug', () =>
+    inChat(
+      'A well-known way: merge --ff-only my_old-export Xold-export old-export_2 fix-s-4n8r2k.',
+      (w) =>
+        Effect.gen(function* () {
+          assert.deepStrictEqual(slugsAsked(w), [['well-known', 'fix-s-4n8r2k']])
+          yield* answerSeeds(w, [])
+          yield* w.expect(marked('s-4n8r2k', 'Growing')).toExist()
+          yield* w.expect(role('link')).toHaveCount(1)
+        }),
+      41,
+    ),
+  )
+
+  it.effect('asks about a word once, and again after the garden changes', () =>
+    inChat(
+      'See old-export.',
+      (w) =>
+        Effect.gen(function* () {
+          yield* answerSeeds(w, [{ id: 's-0d0d0d', slug: 'old-export', status: 'harvested' }])
+          yield* answers(w, 'See old-export and new-export.')
+          assert.deepStrictEqual(slugsAsked(w), [['old-export'], ['new-export']])
+          yield* answerSeeds(w, [])
+
+          yield* w.home(personal).garden([seed('s-5e5e5e', 'New export', { status: 'planted' })])
+          assert.deepStrictEqual(slugsAsked(w).slice(2), [['old-export', 'new-export']])
+          yield* w.expect(marked('old-export', 'Harvested')).toExist()
+          yield* answerSeeds(w, [{ id: 's-5e5e5e', slug: 'new-export', status: 'planted' }])
+          yield* w.expect(marked('new-export', 'Planted')).toExist()
+          yield* w.expect(role('link')).toHaveCount(1)
+        }),
+      41,
+    ),
+  )
+
+  it.effect('does not ask about a word that is still being written', () =>
+    inChat(
+      'Hello.',
+      (w) =>
+        Effect.gen(function* () {
+          yield* answers(w, 'See old-export and new-ex', true)
+          assert.deepStrictEqual(slugsAsked(w), [['old-export']])
+          yield* answers(w, 'See old-export and new-export')
+          assert.deepStrictEqual(slugsAsked(w), [['old-export'], ['new-export']])
+        }),
+      41,
+    ),
+  )
+
+  it.effect('stays plain with a home older than api 41', () =>
+    inChat(
+      'I planted fix-the-rounding (s-4n8r2k), and old-export.',
+      (w) =>
+        Effect.gen(function* () {
+          yield* w.expect(marked('s-4n8r2k', 'Growing')).toExist()
+          yield* w.expect(role('link')).toHaveCount(1)
+          assert.strictEqual(w.sent('seed_lookup').length, 0)
+        }),
+      40,
+    ),
+  )
+})
+
 const namingAsk: PhoneAsk = {
   id: 'a-1',
   sessionId: 's1',
   subject: 'Which way?',
   parts: [
-    { markdown: 'Read old-work first, or `s-abcdef`, not `old-work`.', question: null, amendedAt: null },
+    { markdown: 'Read old-work first, or `s-abcdef`, then `old-work`.', question: null, amendedAt: null },
   ],
   createdAt: now - 60_000,
   seedSlug: 'cache-store',
@@ -249,9 +338,9 @@ it.effect('marks the seeds that an ask names, and one its garden no longer lists
         ],
       })
       yield* answerSeeds(w, [{ id: 's-abcdef', status: 'withered' }])
-      yield* w.expect(marked('old-work', 'Withered')).toExist()
+      yield* w.expect(marked('old-work', 'Withered')).toHaveCount(2)
       yield* w.expect(marked('s-abcdef', 'Withered')).toExist()
-      yield* w.expect(role('link')).toHaveCount(2)
+      yield* w.expect(role('link')).toHaveCount(3)
     }),
   ),
 )

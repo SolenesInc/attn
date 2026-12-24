@@ -3287,6 +3287,12 @@
       },
       "request_id": {
         "type": "string"
+      },
+      "slugs": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
       }
     },
     "required": [

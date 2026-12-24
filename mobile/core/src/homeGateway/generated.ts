@@ -2015,6 +2015,7 @@ export interface HomeGatewaySeedLookup {
     cmd:        HomeGatewaySeedLookupCmd;
     ids:        string[];
     request_id: string;
+    slugs?:     string[];
     [property: string]: any;
 }
 
@@ -5145,6 +5146,7 @@ const typeMap: any = {
         { json: "cmd", js: "cmd", typ: r("HomeGatewaySeedLookupCmd") },
         { json: "ids", js: "ids", typ: a("") },
         { json: "request_id", js: "request_id", typ: "" },
+        { json: "slugs", js: "slugs", typ: u(undefined, a("")) },
     ], "any"),
     "HomeGatewaySeedLookupResult": o([
         { json: "error", js: "error", typ: u(undefined, "") },

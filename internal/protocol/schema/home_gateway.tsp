@@ -35,10 +35,11 @@ using TypeSpec.JsonSchema;
 // surface_open, surface_close and surface_action.
 // Since api 40, the phone draws a module's chat cards, with card_watch,
 // card_unwatch, module_write and module_run.
+// Since api 41, seed_lookup also takes seeds by their slugs.
 @jsonSchema
 namespace HomeGateway;
 
-const HOME_GATEWAY_API_VERSION = 40;
+const HOME_GATEWAY_API_VERSION = 41;
 
 // The home refuses a hello below it, with a message the phone shows.
 const HOME_GATEWAY_OLDEST_API_VERSION = 10;
@@ -1551,11 +1552,14 @@ model HomeGatewaySeedGet {
 }
 
 // Since api 37: reads seeds of the paired profile that the phone does not
-// hold, 200 ids at most. An id absent from the answer names no seed.
+// hold, 200 ids and slugs at most. An id or slug absent from the answer names
+// no seed.
 model HomeGatewaySeedLookup {
   cmd: "seed_lookup";
   request_id: string;
   ids: string[];
+  // Since api 41. A slug that several seeds share answers the newest.
+  slugs?: string[];
 }
 
 // error is absent on success.

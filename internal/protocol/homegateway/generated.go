@@ -1920,6 +1920,9 @@ type HomeGatewaySeedLookup struct {
 
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID string `json:"request_id"`
+
+	// Slugs corresponds to the JSON schema field "slugs".
+	Slugs []string `json:"slugs,omitempty,omitzero"`
 }
 
 type HomeGatewaySeedLookupResult struct {
