@@ -348,7 +348,7 @@
     1048574,
     1048575
    ],
-   "sha256": "39084c45edf66d239072b96d0ee33fab853827a60f19783f5e85d10948b2eb0c"
+   "sha256": "e36c71d393bb14d074ab317f7748a0a74935e010e6ce4f8a8a6b1213cf58dae9"
   },
   {
    "recipient": "session",
@@ -1414,7 +1414,7 @@
    "masks": [
     0
    ],
-   "sha256": "91f4883de790af668b7937025fa96b6033fcb416e003fbd51b0dfd8cc7b181d3"
+   "sha256": "6b18c61d934aa4133ffc2fb51ec6ca1ee0718bec500786a6ce0e8e85a858eed2"
   },
   {
    "recipient": "attn-skill",
@@ -1423,7 +1423,7 @@
    "masks": [
     0
    ],
-   "sha256": "58874e2b84d84063a201a88441468f179e14313259941691be2a23632ac768b1"
+   "sha256": "e19ceb295cf95654e198fb4a2db25333d9253877048a712ea890793eddb3b6fc"
   },
   {
    "recipient": "attn-skill",
@@ -2473,7 +2473,7 @@
     6,
     7
    ],
-   "sha256": "d50f244357e8ea2bbbe8ccc4ec170aa692bc0255b8d4f7fbc28b33d5e8909ce5"
+   "sha256": "f441e4f9b608b2911e020e00730c3176de600d9429f04d5594201beaa7dba861"
   },
   {
    "recipient": "ask",
@@ -2502,7 +2502,7 @@
     6,
     7
    ],
-   "sha256": "6da2736312e74726aebffbba2138052a202e7b3b37b6995820e886ffc5a9133f"
+   "sha256": "0d566049e91c11e6217e3b390212591ef2a8de26696e3705c790e4ff6d8c4144"
   },
   {
    "recipient": "ask",
@@ -3226,7 +3226,7 @@
     "IntentMap": "A map.",
     "ClaudeCodePeerTools": false
    },
-   "instructions": "6833b73eb0177fb6557eb2eefefc35643d794ba939a685d86f9a4433b13adef9",
+   "instructions": "9353d31746d6befd63b9820c9f0fafb5e0ff05f95ba20f737f679ab7e66d4684",
    "shell_hints": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
   },
   {
@@ -3780,7 +3780,7 @@
    "name": "attn",
    "leaf": false,
    "description": "",
-   "files": "df888a77e5560645c548d93d270cf6a96da519492e56c68cc88f31b5f30be6b8"
+   "files": "9d54102d7ccaed55c59e9e24c2c3e1deffe2f36dab8e76bc9b1ac86fa7b2400b"
   },
   {
    "name": "attn-workflow",
