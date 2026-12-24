@@ -31,6 +31,7 @@ import expo.modules.kotlin.modules.ModuleDefinition
 import expo.modules.kotlin.viewevent.EventDispatcher
 import expo.modules.kotlin.views.ExpoView
 import org.json.JSONObject
+import kotlin.math.abs
 
 object TileNative {
   init { System.loadLibrary("attn_tile_mobile") }
@@ -93,6 +94,40 @@ class AttnTileViewModule : Module() {
 
 private class Shown(val name: String, val entry: String, val files: String, val subject: String)
 
+/**
+ * Creates the Rune views of cards one at a time, the lowest on the screen first. A card is one line
+ * high until it draws, so each waits until the one before it has its height, which may push it out of view.
+ */
+private object CardTurns {
+  private val main = Handler(Looper.getMainLooper())
+  private val waiting = LinkedHashSet<AttnTileView>()
+  private var taking: AttnTileView? = null
+  private val turn = Runnable { take() }
+
+  fun wait(view: AttnTileView) {
+    if (view !== taking && waiting.add(view)) next()
+  }
+
+  fun done(view: AttnTileView) {
+    waiting.remove(view)
+    if (view !== taking) return
+    taking = null
+    next()
+  }
+
+  private fun next() {
+    main.removeCallbacks(turn)
+    if (taking == null && waiting.isNotEmpty()) main.post(turn)
+  }
+
+  private fun take() {
+    val view = waiting.maxByOrNull { it.top() } ?: return
+    waiting.remove(view)
+    taking = view
+    if (!view.start()) done(view)
+  }
+}
+
 class TileHost(private val instance: String) : Choreographer.FrameCallback {
   companion object {
     val all = HashMap<String, TileHost>()
@@ -112,7 +147,11 @@ class TileHost(private val instance: String) : Choreographer.FrameCallback {
   var onEditor: ((String?) -> Unit)? = null
   var onHeight: ((Float) -> Unit)? = null
   var onFrame: (() -> Unit)? = null
-  private var height = 0f
+  var height = 0f
+    private set
+  /** Whether the script has what it reads, so a card with no height now draws nothing. */
+  var heard = false
+    private set
   private var fits = false
   var shown = false
     set(value) {
@@ -186,6 +225,7 @@ class TileHost(private val instance: String) : Choreographer.FrameCallback {
   }
 
   fun feed(value: String) {
+    heard = true
     if (handle != 0L) TileNative.feed(handle, value) else fed.add(value)
     want()
   }
@@ -404,6 +444,8 @@ class AttnTileView(context: Context, appContext: AppContext) : ExpoView(context,
     if (editor != null) typing.show(editor) else typing.leave()
   }
 
+  private fun hasItsHeight(h: Float) = host.let { it != null && it.height > 0 && abs(h - it.height) < 1 }
+
   private fun placeField() {
     if (!editing) return
     val caret = TileNative.caret(host?.handle ?: return)
@@ -444,6 +486,7 @@ class AttnTileView(context: Context, appContext: AppContext) : ExpoView(context,
     next.onFrame = {
       placeField()
       takeKeys()
+      if (next.heard && next.height == 0f) CardTurns.done(this)
     }
     next.setFits(fits)
     giveKept()
@@ -462,11 +505,25 @@ class AttnTileView(context: Context, appContext: AppContext) : ExpoView(context,
     if (moduleKept.isNotEmpty()) host?.setKept(moduleKept)
   }
 
+  fun top(): Int {
+    getLocationInWindow(at)
+    return at[1]
+  }
+
+  /** Creates the card's Rune view, in its turn. */
+  fun start(): Boolean = holderReady && host?.handle == 0L && surfaceTaken()
+
   private fun giveSurface() {
-    val h = host ?: return
+    if (host?.handle != 0L) surfaceTaken()
+  }
+
+  private fun surfaceTaken(): Boolean {
+    val h = host ?: return false
     if (!h.surfaceReady(surfaceView.holder.surface, width / density, height / density, density, dark)) {
       Log.w("attn-tile", "no host for ${instance}")
+      return false
     }
+    return true
   }
 
   override fun surfaceCreated(holder: SurfaceHolder) {}
@@ -477,6 +534,7 @@ class AttnTileView(context: Context, appContext: AppContext) : ExpoView(context,
       giveSurface()
     } else {
       host?.resize(w / density, h / density, density)
+      if (hasItsHeight(h / density)) CardTurns.done(this)
     }
     look()
   }
@@ -495,6 +553,7 @@ class AttnTileView(context: Context, appContext: AppContext) : ExpoView(context,
   override fun onDetachedFromWindow() {
     viewTreeObserver.removeOnPreDrawListener(drawing)
     host?.shown = false
+    CardTurns.done(this)
     super.onDetachedFromWindow()
   }
 
@@ -530,6 +589,7 @@ class AttnTileView(context: Context, appContext: AppContext) : ExpoView(context,
     val h = host ?: return
     val visible = findVisible()
     h.shown = visible
+    if (!visible) CardTurns.done(this) else if (holderReady && h.handle == 0L) CardTurns.wait(this)
     surfaceView.visibility = if (visible) VISIBLE else INVISIBLE
     surfaceView.clipBounds = if (!visible || (seen.width() == width && seen.height() == height)) null else seen
   }

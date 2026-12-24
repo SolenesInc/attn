@@ -88,6 +88,44 @@ final class Waking {
   weak var host: TileHost?
 }
 
+/// Creates the Rune views of cards one at a time, the lowest on the screen first. A card is one line
+/// high until it draws, so each waits until the one before it has its height, which may push it out of view.
+final class CardTurns {
+  static let shared = CardTurns()
+  private let waiting = NSHashTable<AttnTileView>.weakObjects()
+  private weak var taking: AttnTileView?
+  private var posted = false
+
+  func wait(_ view: AttnTileView) {
+    guard view !== taking, !waiting.contains(view) else { return }
+    waiting.add(view)
+    next()
+  }
+
+  func done(_ view: AttnTileView) {
+    waiting.remove(view)
+    guard view === taking else { return }
+    taking = nil
+    next()
+  }
+
+  private func next() {
+    guard !posted, taking == nil, waiting.anyObject != nil else { return }
+    posted = true
+    DispatchQueue.main.async { [self] in
+      posted = false
+      take()
+    }
+  }
+
+  private func take() {
+    guard taking == nil, let view = waiting.allObjects.max(by: { $0.top < $1.top }) else { return }
+    waiting.remove(view)
+    taking = view
+    if !view.attach() { done(view) }
+  }
+}
+
 final class TileHost {
   static var all: [String: TileHost] = [:]
   static var onSave: ((String, String) -> Void)?
@@ -103,7 +141,9 @@ final class TileHost {
   var onEditor: ((String?) -> Void)?
   var onHeight: ((CGFloat) -> Void)?
   var onFrame: (() -> Void)?
-  private var height: CGFloat = 0
+  private(set) var height: CGFloat = 0
+  /// Whether the script has what it reads, so a card with no height now draws nothing.
+  private(set) var heard = false
   var shown = false {
     didSet {
       if shown != oldValue {
@@ -200,6 +240,7 @@ final class TileHost {
   }
 
   func feed(_ fed: String) {
+    heard = true
     attn_tile_view_feed(view, fed)
     want()
   }
@@ -341,7 +382,7 @@ public final class AttnTileView: ExpoView {
   private var editing = false
   private var tapped = false
   private var room: CGFloat = 0
-  var instance: String? { didSet { if instance != oldValue { attach() } } }
+  var instance: String? { didSet { if instance != oldValue { letGo() } } }
   var moduleName = "" { didSet { if moduleName != oldValue { giveModule() } } }
   var moduleEntry = "" { didSet { if moduleEntry != oldValue { giveModule() } } }
   var moduleFiles = "" { didSet { if moduleFiles != oldValue { giveModule() } } }
@@ -383,16 +424,24 @@ public final class AttnTileView: ExpoView {
     if host?.layer.superlayer === layer { host?.shown = false }
   }
 
-  private func attach() {
-    guard let instance, bounds.width > 0, bounds.height > 0 else { return }
-    if let host, TileHost.all[instance] === host { return }
+  var top: CGFloat { convert(bounds, to: nil).minY }
+
+  private func letGo() {
     host?.shown = false
     host?.onAsk = nil
     host?.layer.removeFromSuperlayer()
+    host = nil
+    look()
+  }
+
+  /// Takes the card's Rune view, which it creates when there is none yet.
+  @discardableResult
+  func attach() -> Bool {
+    guard let instance, host == nil, bounds.width > 0, bounds.height > 0 else { return false }
     let scale = window?.screen.scale ?? UIScreen.main.scale
     let host = TileHost.all[instance] ?? TileHost(instance: instance, size: bounds.size, scale: scale, dark: traitCollection.userInterfaceStyle == .dark)
     self.host = host
-    guard let host else { return }
+    guard let host else { return false }
     TileHost.all[instance] = host
     layer.addSublayer(host.layer)
     host.onAsk = { [weak self] asks in self?.onAsk(["asks": asks]) }
@@ -401,6 +450,7 @@ public final class AttnTileView: ExpoView {
     host.onFrame = { [weak self] in
       self?.placeField()
       self?.takeKeys()
+      self?.drewNothing()
     }
     host.setFits(fits)
     host.resize(bounds.size, scale: scale)
@@ -408,6 +458,11 @@ public final class AttnTileView: ExpoView {
     giveModule()
     look()
     onReady([:])
+    return true
+  }
+
+  private func drewNothing() {
+    if let host, host.heard, host.height == 0 { CardTurns.shared.done(self) }
   }
 
   private func edit(_ editor: String?) {
@@ -483,8 +538,8 @@ public final class AttnTileView: ExpoView {
 
   public override func layoutSubviews() {
     super.layoutSubviews()
-    if host == nil { attach() }
     host?.resize(bounds.size, scale: window?.screen.scale ?? UIScreen.main.scale)
+    if let host, host.height > 0, abs(bounds.height - host.height) < 1 { CardTurns.shared.done(self) }
     look()
   }
 
@@ -516,8 +571,14 @@ public final class AttnTileView: ExpoView {
 
   private func look() {
     followRoom()
-    guard let host, host.layer.superlayer === layer else { return }
-    host.shown = appActive && !visibleRect().isEmpty
+    let visible = appActive && !visibleRect().isEmpty
+    if !visible { CardTurns.shared.done(self) }
+    guard let host else {
+      guard visible, let instance else { return }
+      if TileHost.all[instance] == nil { CardTurns.shared.wait(self) } else { attach() }
+      return
+    }
+    if host.layer.superlayer === layer { host.shown = visible }
   }
 
   private func visibleRect() -> CGRect {

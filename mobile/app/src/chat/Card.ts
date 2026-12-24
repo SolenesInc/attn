@@ -306,7 +306,11 @@ export const Card = Native.component({
             .prop('moduleFiles', JSON.stringify(view.files))
             .prop('moduleSubject', row.subject === undefined ? '' : JSON.stringify(row.subject))
             .prop('moduleKept', view.kept)
-            .style({ height: Math.max(1, height), margin: -ringReach })
+            .style(
+              height > 0
+                ? { height, margin: -ringReach }
+                : { height: 1, position: 'absolute', left: -ringReach, right: -ringReach, bottom: 0 },
+            )
             .on('ready', () => Message.Readied())
             .on('height', (event: { readonly height: number }) => Message.Measured({ height: event.height }))
             .on('keyboard', () => Message.TookKeyboard())
