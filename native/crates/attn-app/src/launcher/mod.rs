@@ -160,6 +160,7 @@ pub(crate) enum Listing {
     },
     Missing,
     Failed(String),
+    Refused(String),
 }
 
 pub(crate) enum Inspection {
@@ -1236,6 +1237,15 @@ fn request_listing(
                     }
                     fetch_wanted(state, which, tx);
                 }
+                Some(BrowseDirectoryResultMessage {
+                    refused: Some(true),
+                    error: Some(why),
+                    ..
+                }) => {
+                    if let Some(launcher) = this(state, which, opening) {
+                        launcher.listings.insert(asked_key, Listing::Refused(why));
+                    }
+                }
                 other => {
                     let error = other
                         .and_then(|r| r.error)
@@ -2275,19 +2285,19 @@ fn launch(
         },
         move |state, reply, tx| {
             let result: Option<InspectPathResultMessage> = reply.parse();
-            match result.and_then(|r| r.inspection) {
+            let (inspection, refusal) = result.map_or((None, None), |r| {
+                (r.inspection, r.error.filter(|_| r.refused == Some(true)))
+            });
+            match inspection {
                 Some(inspection) if inspection.exists && inspection.is_directory => {
                     let path = inspection.resolved_path;
                     let repo = inspection.repo_root.filter(|root| *root == path);
                     to_destination(state, start, Some(path), repo, None, tx);
                 }
-                _ => failed(
-                    state,
-                    &start,
-                    None,
-                    format!("Directory not found: {typed}"),
-                    tx,
-                ),
+                _ => {
+                    let why = refusal.unwrap_or_else(|| format!("Directory not found: {typed}"));
+                    failed(state, &start, None, why, tx);
+                }
             }
         },
         tx,

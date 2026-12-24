@@ -3262,11 +3262,13 @@ model RecentFilesMessage {
 // Lists one directory. Directories are always returned; extensions adds regular
 // files with those extensions (no dots, e.g. ["md"]) to the listing. Asking for
 // files exposes document names rather than just tree shape, so that variant is
-// restricted to the authenticated app client.
+// restricted to the authenticated app client. A directory in another profile's
+// Notebook is refused, and a directory around it leaves it out.
 @extension("x-on", #[#{ machine: "host" }, #{ here: true }])
 model BrowseDirectoryMessage {
   cmd: "browse_directory";
   host?: string;
+  profile_id?: string; // The home sets it to the profile the asking client shows
   input_path: string;
   extensions?: string[];
   request_id?: string;
@@ -3326,10 +3328,13 @@ model MissingFiles {
   missing: string[];
 }
 
+// Says whether a path exists, and whether it is a directory or a repository. A
+// path in another profile's Notebook is refused.
 @extension("x-on", #[#{ machine: "host" }, #{ here: true }])
 model InspectPathMessage {
   cmd: "inspect_path";
   host?: string;
+  profile_id?: string; // The home sets it to the profile the asking client shows
   path: string;
   request_id?: string;
 }
@@ -8025,6 +8030,7 @@ model BrowseDirectoryResultMessage {
   home_path?: string;
   success: boolean;
   error?: string;
+  refused?: boolean; // The directory is in another profile's Notebook, and error is a sentence that says so
 }
 
 model InspectPathResultMessage {
@@ -8033,6 +8039,7 @@ model InspectPathResultMessage {
   request_id?: string;
   success: boolean;
   error?: string;
+  refused?: boolean; // The path is in another profile's Notebook, and error is a sentence that says so
 }
 
 model RepoInfo {

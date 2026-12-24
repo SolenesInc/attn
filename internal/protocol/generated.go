@@ -2753,6 +2753,9 @@ type BrowseDirectoryMessage struct {
 	// InputPath corresponds to the JSON schema field "input_path".
 	InputPath string `json:"input_path"`
 
+	// ProfileID corresponds to the JSON schema field "profile_id".
+	ProfileID *string `json:"profile_id,omitempty,omitzero"`
+
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID *string `json:"request_id,omitempty,omitzero"`
 }
@@ -2775,6 +2778,9 @@ type BrowseDirectoryResultMessage struct {
 
 	// InputPath corresponds to the JSON schema field "input_path".
 	InputPath string `json:"input_path"`
+
+	// Refused corresponds to the JSON schema field "refused".
+	Refused *bool `json:"refused,omitempty,omitzero"`
 
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID *string `json:"request_id,omitempty,omitzero"`
@@ -10332,6 +10338,9 @@ type InspectPathMessage struct {
 	// Path corresponds to the JSON schema field "path".
 	Path string `json:"path"`
 
+	// ProfileID corresponds to the JSON schema field "profile_id".
+	ProfileID *string `json:"profile_id,omitempty,omitzero"`
+
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID *string `json:"request_id,omitempty,omitzero"`
 }
@@ -10345,6 +10354,9 @@ type InspectPathResultMessage struct {
 
 	// Inspection corresponds to the JSON schema field "inspection".
 	Inspection *PathInspection `json:"inspection,omitempty,omitzero"`
+
+	// Refused corresponds to the JSON schema field "refused".
+	Refused *bool `json:"refused,omitempty,omitzero"`
 
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID *string `json:"request_id,omitempty,omitzero"`

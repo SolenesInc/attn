@@ -398,6 +398,42 @@ fn a_folder_that_may_not_be_indexed_says_why_instead_of_matching_nothing() {
 }
 
 #[test]
+fn a_typed_folder_that_may_not_be_listed_says_why() {
+    let mut world = start(Setup::default());
+    let refusal = "/notes/theirs is in another profile's Notebook";
+    world.daemon.on("browse_directory", move |r| {
+        let input = r["input_path"].as_str().unwrap();
+        let refused = input == "/notes/theirs/";
+        message(BrowseDirectoryResultMessage {
+            input_path: input.into(),
+            success: false,
+            error: Some(if refused {
+                refusal.into()
+            } else {
+                "open /notes/gone: no such file or directory".into()
+            }),
+            refused: refused.then_some(true),
+            ..BrowseDirectoryResultMessage::new()
+        })
+    });
+    for (typed, said) in [
+        ("/notes/theirs/", refusal),
+        ("/notes/gone/", "That folder could not be listed."),
+    ] {
+        search(&mut world, typed);
+        assert!(rows(&world).is_empty());
+        assert_eq!(
+            world
+                .screen()
+                .get(Target::key("opener.empty"))
+                .name
+                .as_deref(),
+            Some(said)
+        );
+    }
+}
+
+#[test]
 fn enter_opens_the_highlighted_file_by_its_absolute_path_for_the_agent_and_shows_it() {
     let mut world = start(Setup::default());
     for key in ["down", "down", "up", "down"] {

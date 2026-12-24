@@ -2,9 +2,12 @@ package main_test
 
 import (
 	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
@@ -163,4 +166,43 @@ func TestLauncherReadsRunOnTheNamedOutpost(t *testing.T) {
 		t.Errorf("after a home restart the outposts = %+v; want one with home %s", rows, machineHome)
 	}
 	t.Logf("outpost reads answered; with the outpost lost: %v", failed)
+}
+
+func TestBrowsingAnOutpostShowsNothingOfAnotherProfilesNotebook(t *testing.T) {
+	t.Parallel()
+	pair, apps := pairWithSide(t)
+	seed := plant(t, pair.Home, "Side notes", "--profile", "Side")
+	copied := reportedCopy(t, pair.Outpost, seed.ID, "--profile", "Side")
+
+	browse := func(app *testworld.Peer, folder string) protocol.BrowseDirectoryResultMessage {
+		id := uuid.NewString()
+		return testworld.Request(app, protocol.BrowseDirectoryMessage{Cmd: protocol.CmdBrowseDirectory, Host: protocol.Ptr(pair.Host), InputPath: folder + "/", RequestID: protocol.Ptr(id)},
+			protocol.EventBrowseDirectoryResult, func(r protocol.BrowseDirectoryResultMessage) bool { return protocol.Deref(r.RequestID) == id })
+	}
+	inspect := func(app *testworld.Peer, path string) protocol.InspectPathResultMessage {
+		id := uuid.NewString()
+		return testworld.Request(app, protocol.InspectPathMessage{Cmd: protocol.CmdInspectPath, Host: protocol.Ptr(pair.Host), Path: path, RequestID: protocol.Ptr(id)},
+			protocol.EventInspectPathResult, func(r protocol.InspectPathResultMessage) bool { return protocol.Deref(r.RequestID) == id })
+	}
+	beside := func(app *testworld.Peer) bool {
+		listed := browse(app, filepath.Dir(copied))
+		if !listed.Success {
+			t.Fatalf("browsing the folder around the copy: %s", protocol.Deref(listed.Error))
+		}
+		return slices.ContainsFunc(listed.Entries, func(e protocol.DirectoryEntry) bool { return e.Path == copied })
+	}
+
+	const why = "another profile's Notebook"
+	if listed := browse(apps["Default"], copied); listed.Success || !strings.Contains(protocol.Deref(listed.Error), why) || len(listed.Entries) != 0 {
+		t.Errorf("Default browsing Side's copy answered %+v (%s), want %q", listed.Entries, protocol.Deref(listed.Error), why)
+	}
+	if inspected := inspect(apps["Default"], copied); inspected.Success || !strings.Contains(protocol.Deref(inspected.Error), why) {
+		t.Errorf("Default inspecting Side's copy answered %+v (%s), want %q", inspected.Inspection, protocol.Deref(inspected.Error), why)
+	}
+	if beside(apps["Default"]) {
+		t.Errorf("Default finds Side's copy in the folder around it")
+	}
+	if listed := browse(apps["Side"], copied); !listed.Success || !beside(apps["Side"]) {
+		t.Errorf("Side browsing its own copy answered success=%v (%s), and finds it in the folder around it: %v", listed.Success, protocol.Deref(listed.Error), beside(apps["Side"]))
+	}
 }

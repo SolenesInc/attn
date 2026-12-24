@@ -10,10 +10,11 @@ Format: `[YYYY-MM-DD]` entries with categories: Added, Changed, Fixed, Removed.
 
 ### Fixed
 - **A profile's Notebook stays in its profile.** An editor tile, the files pane,
-  the note finder and the file opener's search could read, list and change files
-  in another profile's Notebook when they were pointed at its folder or at a
-  folder around it. They now refuse and say why, and a folder around it no longer
-  shows it.
+  the note finder, the file opener and the New Agent folder picker could reach
+  files in another profile's Notebook when they were pointed at its folder or at
+  a folder around it. They now refuse and say why, and a folder around it no
+  longer shows it. On a Mac, typing the folder's name in another letter case does
+  not get past this either.
 
 ## [2026-12-23]
 

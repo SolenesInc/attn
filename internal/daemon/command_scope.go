@@ -110,8 +110,8 @@ func buildWSCommandScopes() map[string]commandScopeRule {
 		protocol.CmdRepositoryPin:            globalScope("repository pin preferences are home-wide"),
 		protocol.CmdRepositoryDefaultClone:   globalScope("repository default clone choices are home-wide"),
 		protocol.CmdGetRepoInfo:              globalScope("git repository inspection on disk is machine-wide"),
-		protocol.CmdBrowseDirectory:          globalScope("filesystem directory picker is machine-wide"),
-		protocol.CmdInspectPath:              globalScope("filesystem path inspection is machine-wide"),
+		protocol.CmdBrowseDirectory:          profileHandlerScoped(),
+		protocol.CmdInspectPath:              profileHandlerScoped(),
 		protocol.CmdBroutApply:               globalScope("brout gateway config is machine-wide"),
 		protocol.CmdBroutTest:                globalScope("brout gateway test is machine-wide"),
 

@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "dd511ae06b73";
+pub const PROTOCOL_VERSION: &str = "1742b78df46b";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -3018,6 +3018,8 @@ pub struct BrowseDirectoryMessage {
     pub host: Option<String>,
     pub input_path: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
 }
 
@@ -3028,6 +3030,7 @@ impl Default for BrowseDirectoryMessage {
             extensions: Default::default(),
             host: Default::default(),
             input_path: Default::default(),
+            profile_id: Default::default(),
             request_id: Default::default(),
         }
     }
@@ -3051,6 +3054,8 @@ pub struct BrowseDirectoryResultMessage {
     pub home_path: Option<String>,
     pub input_path: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refused: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
     pub success: bool,
 }
@@ -3064,6 +3069,7 @@ impl Default for BrowseDirectoryResultMessage {
             event: "browse_directory_result".to_string(),
             home_path: Default::default(),
             input_path: Default::default(),
+            refused: Default::default(),
             request_id: Default::default(),
             success: Default::default(),
         }
@@ -12308,6 +12314,8 @@ pub struct InspectPathMessage {
     pub host: Option<String>,
     pub path: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
 }
 
@@ -12317,6 +12325,7 @@ impl Default for InspectPathMessage {
             cmd: "inspect_path".to_string(),
             host: Default::default(),
             path: Default::default(),
+            profile_id: Default::default(),
             request_id: Default::default(),
         }
     }
@@ -12336,6 +12345,8 @@ pub struct InspectPathResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub inspection: Option<PathInspection>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refused: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
     pub success: bool,
 }
@@ -12346,6 +12357,7 @@ impl Default for InspectPathResultMessage {
             error: Default::default(),
             event: "inspect_path_result".to_string(),
             inspection: Default::default(),
+            refused: Default::default(),
             request_id: Default::default(),
             success: Default::default(),
         }

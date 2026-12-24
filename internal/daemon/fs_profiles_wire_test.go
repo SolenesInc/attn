@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
 )
@@ -219,5 +220,80 @@ func TestWatchingAParentFolderReportsNothingFromAnotherProfilesNotebook(t *testi
 	})
 	if heard := at.heardSince(mark); slices.ContainsFunc(heard, func(path string) bool { return strings.HasPrefix(path, at.notebook) }) {
 		t.Errorf("a watch of the parent folder heard %v, want nothing from %s", heard, at.notebook)
+	}
+}
+
+func inspectForPicker(p *testworld.Peer, path string) protocol.InspectPathResultMessage {
+	p.T.Helper()
+	requestID := uuid.NewString()
+	return testworld.Request(p, protocol.InspectPathMessage{Cmd: protocol.CmdInspectPath, Path: path, RequestID: protocol.Ptr(requestID)},
+		protocol.EventInspectPathResult, func(r protocol.InspectPathResultMessage) bool { return protocol.Deref(r.RequestID) == requestID })
+}
+
+func TestBrowsingForAFileOrAFolderShowsNothingOfAnotherProfilesNotebook(t *testing.T) {
+	at := newTwoNotebooks(t)
+	fsLink(t, at.notebook, filepath.Join(at.beside, "folder"))
+	fsWriteFile(t, filepath.Join(at.beside, "kept-elsewhere", "open.md"), []byte("ordinary"))
+	fsWriteFile(t, filepath.Join(at.beside, "open.md"), []byte("ordinary"))
+	documents := []string{"md"}
+
+	for name, folder := range map[string]string{"its own folder": at.notebook, "a folder inside it": filepath.Join(at.notebook, "deep"), "a link to it": filepath.Join(at.beside, "folder")} {
+		for asked, extensions := range map[string][]string{"files": documents, "folders": nil} {
+			listed := browseForPicker(at.browsing, folder+"/", extensions)
+			refusedAsAnotherProfiles(t, "browsing "+name+" for "+asked, listed.Success, listed.Error)
+			if len(listed.Entries) != 0 || !protocol.Deref(listed.Refused) {
+				t.Errorf("browsing %s for %s lists %v, marked refused: %v", name, asked, pickerEntryNames(listed.Entries), protocol.Deref(listed.Refused))
+			}
+		}
+		for _, path := range []string{folder, filepath.Join(folder, "secret.md")} {
+			inspected := inspectForPicker(at.browsing, path)
+			refusedAsAnotherProfiles(t, "inspecting "+path, inspected.Success, inspected.Error)
+			if inspected.Inspection != nil || !protocol.Deref(inspected.Refused) {
+				t.Errorf("inspecting %s answers %+v, marked refused: %v", path, inspected.Inspection, protocol.Deref(inspected.Refused))
+			}
+		}
+	}
+
+	if gone := browseForPicker(at.browsing, at.beside+"/gone/", documents); gone.Success || protocol.Deref(gone.Refused) {
+		t.Errorf("browsing a missing folder = success %v, marked refused: %v; want an ordinary failure", gone.Success, protocol.Deref(gone.Refused))
+	}
+	if got, want := pickerEntryNames(browseForPicker(at.browsing, at.beside+"/", documents).Entries), []string{"kept-elsewhere", "open.md"}; !slices.Equal(got, want) {
+		t.Errorf("browsing the parent folder = %v, want %v", got, want)
+	}
+	if got := pickerEntryNames(browseForPicker(at.browsing, at.beside+"/kept", nil).Entries); !slices.Equal(got, []string{"kept-elsewhere"}) {
+		t.Errorf("typing the start of its name lists %v, want only the ordinary folder", got)
+	}
+	if got, want := pickerEntryNames(browseForPicker(at.owner, at.notebook+"/", documents).Entries), []string{"deep", "secret.md"}; !slices.Equal(got, want) {
+		t.Errorf("the profile whose Notebook it is browses %v, want %v", got, want)
+	}
+	if inspected := inspectForPicker(at.owner, at.notebook); !inspected.Success || !inspected.Inspection.IsDirectory {
+		t.Errorf("the profile whose Notebook it is inspects it as %+v (%s)", inspected.Inspection, protocol.Deref(inspected.Error))
+	}
+}
+
+func TestAnotherProfilesNotebookIsRefusedInAnyLetterCaseItsDiskAccepts(t *testing.T) {
+	at := newTwoNotebooks(t)
+	shouted := filepath.Join(at.beside, "KEPT")
+	if _, err := os.Stat(shouted); err != nil {
+		t.Skip("this disk tells letter case apart")
+	}
+	fsWriteFile(t, filepath.Join(at.beside, "open.md"), []byte("ordinary"))
+
+	for _, set := range []string{at.notebook, shouted} {
+		at.ownerTakes(t, set)
+		for _, asked := range []string{at.notebook, shouted} {
+			what := asked + " while the Notebook is set as " + set
+			read := fsAskRead(at.browsing, asked, "secret.md")
+			refusedAsAnotherProfiles(t, "reading in "+what, read.Success, read.Error)
+			created := fsAskWrite(at.browsing, asked, "planted.md", "planted", "")
+			refusedAsAnotherProfiles(t, "writing in "+what, created.Success, created.Error)
+			listed := browseForPicker(at.browsing, asked+"/", nil)
+			refusedAsAnotherProfiles(t, "browsing "+what, listed.Success, listed.Error)
+		}
+		for _, list := range [][]string{fsAskIndex(at.browsing, at.beside).Files, pickerEntryNames(browseForPicker(at.browsing, at.beside+"/", []string{"md"}).Entries)} {
+			if !slices.Equal(list, []string{"open.md"}) {
+				t.Errorf("the parent folder shows %v while the Notebook is set as %s, want only open.md", list, set)
+			}
+		}
 	}
 }
