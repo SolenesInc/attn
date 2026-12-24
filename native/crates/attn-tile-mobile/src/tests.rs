@@ -151,3 +151,100 @@ fn a_settling_line_whose_time_is_up_leaves_the_phone_at_rest() {
     assert!(says(&view, "Settling"));
     assert!(!view.frame().animating);
 }
+
+const NOTES: &str = r#"
+local ui = require("@rune/ui")
+local notes = {}
+return {
+	render = function()
+		local rows = {}
+		for i, note in notes do
+			rows[i] = ui.text(note, { key = "note" .. i })
+		end
+		return ui.col({ gap = 8 }, {
+			ui.col({}, rows),
+			ui.field({ key = "add", placeholder = "Add a note", clears = true, onSubmit = function(e)
+				table.insert(notes, e.text)
+			end }),
+			ui.field({ key = "long", lines = 4 }),
+		})
+	end,
+}
+"#;
+
+fn card(name: &str, source: &str) -> View {
+    let mut view = module(name, source);
+    view.set_fits(true);
+    view.shown(true);
+    frames(&mut view);
+    view
+}
+
+fn field(view: &View) -> Option<(String, u64, u64)> {
+    let editor: Value = serde_json::from_str(&view.editor()?).unwrap();
+    Some((
+        editor["text"].as_str()?.to_owned(),
+        editor["start"].as_u64()?,
+        editor["end"].as_u64()?,
+    ))
+}
+
+#[test]
+fn the_phones_keyboard_edits_the_field_a_person_tapped() {
+    let mut view = card("notes", NOTES);
+    assert_eq!(field(&view), None);
+    tap(&mut view, "add.input");
+    assert_eq!(field(&view), Some((String::new(), 0, 0)));
+    for (text, start, end) in [
+        ("H", 1, 1),
+        ("Helo", 4, 4),
+        ("Hello", 5, 5),
+        ("Hello 😀", 8, 8),
+        ("Hello 😀 café", 13, 13),
+        ("Hello café", 6, 10),
+        ("Hello tea", 9, 9),
+    ] {
+        view.typed(text, start, end);
+        assert!(
+            !view.frame().edited,
+            "attn changed what the keyboard wrote: {text}"
+        );
+        assert_eq!(
+            field(&view),
+            Some((text.to_owned(), start as u64, end as u64))
+        );
+        assert!(says(&view, text), "{text}");
+    }
+    view.typed("Hello te", 8, 8);
+    view.typed("Hello ten", 9, 9);
+    view.typed("Hello ten cups", 14, 14);
+    assert!(!view.frame().edited, "three edits before one frame");
+    view.key("Enter", true, false);
+    assert!(view.frame().edited);
+    frames(&mut view);
+    assert_eq!(field(&view), Some((String::new(), 0, 0)));
+    assert!(says(&view, "Hello ten cups"));
+    view.leave_field();
+    frames(&mut view);
+    assert_eq!(field(&view), None);
+}
+
+#[test]
+fn a_card_reports_its_own_height_whatever_the_views_is() {
+    let mut view = card("notes", NOTES);
+    let short = view.frame().height;
+    view.resize(300.0, 1.0, 1.0);
+    frames(&mut view);
+    assert_eq!(view.frame().height, short);
+    view.resize(300.0, short, 1.0);
+    frames(&mut view);
+    tap(&mut view, "add.input");
+    view.typed("One more", 8, 8);
+    view.key("Enter", true, false);
+    frames(&mut view);
+    let taller = view.frame().height;
+    assert!(taller > short + 10.0, "{short} then {taller}");
+    view.resize(300.0, 2000.0, 1.0);
+    frames(&mut view);
+    assert_eq!(view.frame().height, taller);
+}

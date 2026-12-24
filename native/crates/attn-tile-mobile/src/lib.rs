@@ -16,11 +16,14 @@ use rune::embed::{EmbedFrame, LayerHost};
 use rune::{AppSpec, Cx, El, Key, KeyEvent, Mods, TouchPhase, Tx, Waker, col};
 use serde_json::{Value, json};
 
+use editor::Editor;
+
 #[cfg(not(any(target_os = "ios", target_os = "android")))]
 use headless::{EmbedFrame, LayerHost};
 
 #[cfg(target_os = "android")]
 mod android;
+mod editor;
 #[cfg(not(any(target_os = "ios", target_os = "android")))]
 mod headless;
 #[cfg(target_os = "ios")]
@@ -56,12 +59,16 @@ pub struct Phone {
     update_ms: f64,
     asked: Vec<Ask>,
     saves: Vec<Saved>,
+    fits: bool,
+    height: f32,
 }
 
 impl Phone {
     fn new(dark: bool) -> Phone {
+        let mut scripts = Scripts::default();
+        scripts.keep_fields(|phone: &mut Phone| phone.scripts.fields_mut());
         Phone {
-            scripts: Scripts::default(),
+            scripts,
             module: None,
             fed: HashSet::new(),
             now: String::new(),
@@ -70,6 +77,8 @@ impl Phone {
             update_ms: 0.0,
             asked: Vec::new(),
             saves: Vec::new(),
+            fits: false,
+            height: 0.0,
         }
     }
 
@@ -238,7 +247,16 @@ fn view(phone: &Phone, cx: &mut Cx<Phone>) -> El {
         )
     });
     let t = scheme_for(None).colors(cx.system_dark()).ui;
-    col().w_full().h_full().fill(t.bg_tile).children(body)
+    let screen = col().w_full().h_full().fill(t.bg_tile);
+    if !phone.fits {
+        return screen.children(body);
+    }
+    screen.child(
+        col()
+            .w_full()
+            .on_measure(|phone: &mut Phone, [_, _, _, h]| phone.height = h)
+            .children(body),
+    )
 }
 
 fn poll(phone: &mut Phone, now: f64, tx: &mut Tx) -> bool {
@@ -264,15 +282,18 @@ pub struct Frame {
     pub animating: bool,
     pub wake_after: Option<f64>,
     pub asked: bool,
+    pub edited: bool,
+    pub height: f32,
 }
 
 pub struct View {
     host: LayerHost<Phone>,
+    editor: Option<Editor>,
 }
 
 impl View {
     fn new(host: LayerHost<Phone>) -> View {
-        View { host }
+        View { host, editor: None }
     }
 
     pub fn frame(&mut self) -> Frame {
@@ -286,11 +307,16 @@ impl View {
         if drew {
             phone.update_ms = cpu_us as f64 / 1000.0;
         }
+        let editor = phone.scripts.fields_mut().focused().map(Editor::of);
+        let edited = editor != self.editor;
+        self.editor = editor;
         Frame {
             drew,
             animating,
             wake_after: wake_after_secs,
             asked: !phone.asked.is_empty() || !phone.saves.is_empty(),
+            edited,
+            height: phone.height,
         }
     }
 
@@ -324,6 +350,43 @@ impl View {
                 rt.key_up(event);
             }
         }
+    }
+
+    /// Draws the screen at its own height, which each [`Frame`] reports, whatever the view's is.
+    pub fn set_fits(&mut self, fits: bool) {
+        self.host
+            .runtime_mut()
+            .update(move |phone, _| phone.fits = fits);
+    }
+
+    #[cfg(target_os = "android")]
+    pub fn height(&self) -> f32 {
+        self.host.runtime().state.height
+    }
+
+    /// What the hidden native field shows once a frame says `edited`, as JSON
+    /// `{"text", "start", "end"}`, or none while no field has the keyboard.
+    pub fn editor(&self) -> Option<String> {
+        self.editor.as_ref().map(Editor::json)
+    }
+
+    /// The person changed the hidden native field to `text`, with `start..end` selected.
+    pub fn typed(&mut self, text: &str, start: usize, end: usize) {
+        let now = Editor::new(text, start, end);
+        if let Some(was) = self.editor.replace(now.clone()) {
+            editor::change(self.host.runtime_mut(), &was, &now);
+        } else {
+            self.editor = None;
+        }
+    }
+
+    pub fn leave_field(&mut self) {
+        self.host.runtime_mut().update(|_, tx| tx.blur());
+    }
+
+    /// Where the caret of the field that has the keyboard is, `[x, y, w, h]`.
+    pub fn caret(&self) -> Option<[f32; 4]> {
+        self.host.runtime().ime_area
     }
 
     pub fn drags(&self, x: f32, y: f32) -> bool {

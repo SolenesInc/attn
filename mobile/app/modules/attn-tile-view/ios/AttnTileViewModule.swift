@@ -39,7 +39,8 @@ public class AttnTileViewModule: Module {
     .runOnQueue(DispatchQueue(label: "attn.timing", qos: .userInitiated))
 
     View(AttnTileView.self) {
-      Events("onAsk", "onReady")
+      Events("onAsk", "onReady", "onHeight")
+      Prop("fits") { (view: AttnTileView, fits: Bool) in view.fits = fits }
       Prop("instance") { (view: AttnTileView, instance: String) in view.instance = instance }
       Prop("moduleName") { (view: AttnTileView, name: String) in view.moduleName = name }
       Prop("moduleEntry") { (view: AttnTileView, entry: String) in view.moduleEntry = entry }
@@ -94,6 +95,10 @@ final class TileHost {
   private var wanted = true
   private var size = CGSize.zero
   var onAsk: ((String) -> Void)?
+  var onEditor: ((String?) -> Void)?
+  var onHeight: ((CGFloat) -> Void)?
+  var onFrame: (() -> Void)?
+  private var height: CGFloat = 0
   var shown = false {
     didSet {
       if shown != oldValue {
@@ -165,6 +170,17 @@ final class TileHost {
     want()
   }
 
+  func setFits(_ fits: Bool) {
+    attn_tile_view_set_fits(view, fits)
+    want()
+  }
+
+  private func editor() -> String? {
+    guard let editor = attn_tile_view_editor(view) else { return nil }
+    defer { attn_tile_string_free(editor) }
+    return String(cString: editor)
+  }
+
   func setKept(_ kept: String) {
     attn_tile_view_set_kept(view, kept)
     giveSaves()
@@ -203,8 +219,67 @@ final class TileHost {
       }
       giveSaves()
     }
+    if frame.edited { onEditor?(editor()) }
+    if CGFloat(frame.height) != height {
+      height = CGFloat(frame.height)
+      onHeight?(height)
+    }
+    onFrame?()
     schedule()
   }
+}
+
+final class TileField: UITextView, UITextViewDelegate {
+  var typed: ((String, NSRange) -> Void)?
+  var entered: (() -> Void)?
+  var left: (() -> Void)?
+  private var showing = false
+
+  init() {
+    super.init(frame: .zero, textContainer: nil)
+    delegate = self
+    backgroundColor = .clear
+    textColor = .clear
+    tintColor = .clear
+    isUserInteractionEnabled = false
+    accessibilityElementsHidden = true
+  }
+
+  required init?(coder: NSCoder) { nil }
+
+  func show(_ editor: String) {
+    guard let editor = try? JSONSerialization.jsonObject(with: Data(editor.utf8)) as? [String: Any],
+      let shown = editor["text"] as? String, let start = editor["start"] as? Int, let end = editor["end"] as? Int
+    else { return }
+    showing = true
+    if text != shown { text = shown }
+    selectedRange = NSRange(location: start, length: end - start)
+    showing = false
+    if !isFirstResponder { becomeFirstResponder() }
+  }
+
+  func leave() {
+    showing = true
+    text = ""
+    resignFirstResponder()
+    showing = false
+  }
+
+  private func tell() {
+    if !showing && isFirstResponder { typed?(text, selectedRange) }
+  }
+
+  func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText written: String) -> Bool {
+    if written == "\n" {
+      entered?()
+      return false
+    }
+    return true
+  }
+
+  func textViewDidChange(_ textView: UITextView) { tell() }
+  func textViewDidChangeSelection(_ textView: UITextView) { tell() }
+  func textViewDidEndEditing(_ textView: UITextView) { if !showing { left?() } }
 }
 
 final class TileDrag: UIGestureRecognizer, UIGestureRecognizerDelegate {
@@ -243,6 +318,10 @@ final class TileDrag: UIGestureRecognizer, UIGestureRecognizerDelegate {
 public final class AttnTileView: ExpoView {
   let onAsk = EventDispatcher()
   let onReady = EventDispatcher()
+  let onHeight = EventDispatcher()
+  var fits = false { didSet { host?.setFits(fits) } }
+  private let field = TileField()
+  private var editing = false
   var instance: String? { didSet { if instance != oldValue { attach() } } }
   var moduleName = "" { didSet { if moduleName != oldValue { giveModule() } } }
   var moduleEntry = "" { didSet { if moduleEntry != oldValue { giveModule() } } }
@@ -294,11 +373,48 @@ public final class AttnTileView: ExpoView {
     TileHost.all[instance] = host
     layer.addSublayer(host.layer)
     host.onAsk = { [weak self] asks in self?.onAsk(["asks": asks]) }
+    host.onHeight = { [weak self] height in self?.onHeight(["height": height]) }
+    host.onEditor = { [weak self] editor in self?.edit(editor) }
+    host.onFrame = { [weak self] in self?.placeField() }
+    host.setFits(fits)
     host.resize(bounds.size, scale: scale)
     giveKept()
     giveModule()
     look()
     onReady([:])
+  }
+
+  private func edit(_ editor: String?) {
+    if field.superview == nil {
+      insertSubview(field, at: 0)
+      field.typed = { [weak self] text, range in
+        guard let host = self?.host else { return }
+        attn_tile_view_typed(host.view, text, UInt32(range.location), UInt32(range.location + range.length))
+        host.want()
+      }
+      field.entered = { [weak self] in
+        guard let host = self?.host else { return }
+        attn_tile_view_key(host.view, "Enter", true, false)
+        attn_tile_view_key(host.view, "Enter", false, false)
+        host.want()
+      }
+      field.left = { [weak self] in
+        guard let host = self?.host else { return }
+        attn_tile_view_leave_field(host.view)
+        host.want()
+      }
+    }
+    editing = editor != nil
+    if let editor { field.show(editor) } else { field.leave() }
+  }
+
+  private func placeField() {
+    guard editing, let view = host?.view else { return }
+    var caret: (Float, Float, Float, Float) = (0, 0, 0, 0)
+    let found = withUnsafeMutablePointer(to: &caret) { attn_tile_view_caret(view, $0) }
+    if found {
+      field.frame = CGRect(x: CGFloat(caret.0), y: CGFloat(caret.1), width: 1, height: CGFloat(caret.3))
+    }
   }
 
   private func giveModule() {
@@ -371,7 +487,7 @@ public final class AttnTileView: ExpoView {
   }
 
   public override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
-    becomeFirstResponder()
+    if !editing { becomeFirstResponder() }
     send(touches, 0)
   }
   public override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) { send(touches, 1) }
@@ -381,7 +497,7 @@ public final class AttnTileView: ExpoView {
   public override var canBecomeFirstResponder: Bool { true }
 
   private func press(_ presses: Set<UIPress>, down: Bool) -> Bool {
-    guard let view = host?.view else { return false }
+    guard !editing, let view = host?.view else { return false }
     var took = false
     for press in presses {
       guard let key = press.key, let name = keyName(key) else { continue }

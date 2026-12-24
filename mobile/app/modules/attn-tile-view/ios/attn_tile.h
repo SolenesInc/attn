@@ -8,6 +8,8 @@ typedef struct {
   bool drew;
   bool animating;
   bool asked;
+  bool edited;
+  float height;
   double wake_after;
 } AttnTileFrame;
 
@@ -17,6 +19,11 @@ AttnTileFrame attn_tile_view_frame(AttnTileHandle *v);
 void attn_tile_view_touch(AttnTileHandle *v, uint64_t id, int32_t phase, float x, float y, double time);
 void attn_tile_view_key(AttnTileHandle *v, const char *name, bool down, bool shift);
 bool attn_tile_view_drags(AttnTileHandle *v, float x, float y);
+void attn_tile_view_set_fits(AttnTileHandle *v, bool fits);
+char *attn_tile_view_editor(AttnTileHandle *v);
+void attn_tile_view_typed(AttnTileHandle *v, const char *now, uint32_t start, uint32_t end);
+void attn_tile_view_leave_field(AttnTileHandle *v);
+bool attn_tile_view_caret(AttnTileHandle *v, float (*caret)[4]);
 void attn_tile_view_shown(AttnTileHandle *v, bool shown);
 void attn_tile_view_set_dark(AttnTileHandle *v, bool dark);
 void attn_tile_view_set_module(AttnTileHandle *v, const char *name, const char *entry, const char *files);

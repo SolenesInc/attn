@@ -10,6 +10,8 @@ pub struct AttnTileFrame {
     pub drew: bool,
     pub animating: bool,
     pub asked: bool,
+    pub edited: bool,
+    pub height: f32,
     pub wake_after: f64,
 }
 
@@ -90,6 +92,8 @@ pub unsafe extern "C" fn attn_tile_view_frame(v: *mut View) -> AttnTileFrame {
             drew: false,
             animating: false,
             asked: false,
+            edited: false,
+            height: 0.0,
             wake_after: -1.0,
         };
     };
@@ -98,6 +102,8 @@ pub unsafe extern "C" fn attn_tile_view_frame(v: *mut View) -> AttnTileFrame {
         drew: f.drew,
         animating: f.animating,
         asked: f.asked,
+        edited: f.edited,
+        height: f.height,
         wake_after: f.wake_after.unwrap_or(-1.0),
     }
 }
@@ -134,6 +140,59 @@ pub unsafe extern "C" fn attn_tile_view_key(
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn attn_tile_view_drags(v: *mut View, x: f32, y: f32) -> bool {
     view!(v).drags(x, y)
+}
+
+/// # Safety
+/// `v` is a live view from `attn_tile_view_new`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn attn_tile_view_set_fits(v: *mut View, fits: bool) {
+    view!(v).set_fits(fits);
+}
+
+/// The field that has the keyboard, as JSON the caller frees with `attn_tile_string_free`, or null.
+///
+/// # Safety
+/// `v` is a live view from `attn_tile_view_new`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn attn_tile_view_editor(v: *mut View) -> *mut c_char {
+    let Some(view) = (unsafe { v.as_mut() }) else {
+        return std::ptr::null_mut();
+    };
+    view.editor()
+        .and_then(|editor| CString::new(editor).ok())
+        .map_or(std::ptr::null_mut(), CString::into_raw)
+}
+
+/// # Safety
+/// `v` is a live view from `attn_tile_view_new`; `now` is NUL-terminated.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn attn_tile_view_typed(
+    v: *mut View,
+    now: *const c_char,
+    start: u32,
+    end: u32,
+) {
+    // SAFETY: as the function's contract says.
+    view!(v).typed(unsafe { text(now) }, start as usize, end as usize);
+}
+
+/// # Safety
+/// `v` is a live view from `attn_tile_view_new`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn attn_tile_view_leave_field(v: *mut View) {
+    view!(v).leave_field();
+}
+
+/// # Safety
+/// `v` is a live view from `attn_tile_view_new`; `caret` has room for x, y, width and height.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn attn_tile_view_caret(v: *mut View, caret: *mut [f32; 4]) -> bool {
+    let Some(at) = view!(v).caret() else {
+        return false;
+    };
+    // SAFETY: as the function's contract says.
+    unsafe { *caret = at };
+    true
 }
 
 /// # Safety
