@@ -186,37 +186,82 @@ fn open_dir(above: BorrowedFd<'_>, name: &Path, how: OFlags) -> Result<OwnedFd, 
     retry_on_intr(|| rustix::fs::openat(above, name, how, Mode::empty()))
 }
 
-/// Goes through open folders, so that a link put in the place of a folder meanwhile leads nowhere.
+struct Emptying {
+    dir: OwnedFd,
+    names: std::vec::IntoIter<Vec<u8>>,
+    /// The first that could not be removed.
+    left: Option<Error>,
+}
+
+/// Goes through open folders, so that a link put in the place of a folder meanwhile leads nowhere. The folders it is in
+/// are a list and not calls, because folders can lie deeper in each other than a stack goes.
 fn remove_from(above: BorrowedFd<'_>, name: &Path, path: &Path) -> Result<()> {
-    let unlink = |how| match retry_on_intr(|| rustix::fs::unlinkat(above, name, how)) {
+    let mut open = Vec::from_iter(remove_or_open(above, name, path)?);
+    let mut path = path.to_path_buf();
+    while let Some(folder) = open.last_mut() {
+        if let Some(name) = folder.names.next() {
+            let name = path_of(&name);
+            path.push(name);
+            match remove_or_open(folder.dir.as_fd(), name, &path) {
+                Ok(Some(inner)) => {
+                    open.push(inner);
+                    continue;
+                }
+                Ok(None) => {}
+                Err(err) => {
+                    folder.left.get_or_insert(err);
+                }
+            }
+            path.pop();
+            continue;
+        }
+        let left = folder.left.take();
+        open.pop();
+        let holder = open.last().map_or(above, |folder| folder.dir.as_fd());
+        let name = Path::new(path.file_name().unwrap_or_default());
+        let removed = unlink_at(holder, name, AtFlags::REMOVEDIR)
+            .map_err(|err| left.unwrap_or_else(|| failed("unlinkat", &path, err.into())));
+        match (removed, open.last_mut()) {
+            (Err(err), Some(folder)) => {
+                folder.left.get_or_insert(err);
+            }
+            (Err(err), None) => return Err(err),
+            (Ok(()), _) => {}
+        }
+        path.pop();
+    }
+    Ok(())
+}
+
+fn unlink_at(above: BorrowedFd<'_>, name: &Path, how: AtFlags) -> Result<(), Errno> {
+    match retry_on_intr(|| rustix::fs::unlinkat(above, name, how)) {
         Err(Errno::NOENT) => Ok(()),
         removed => removed,
-    };
-    let refused = match unlink(AtFlags::empty()) {
-        Ok(()) => return Ok(()),
+    }
+}
+
+/// Gives the folder that has to be emptied first, or None once nothing is there.
+fn remove_or_open(above: BorrowedFd<'_>, name: &Path, path: &Path) -> Result<Option<Emptying>> {
+    let refused = match unlink_at(above, name, AtFlags::empty()) {
+        Ok(()) => return Ok(None),
         Err(err) => err,
     };
     if !matches!(refused, Errno::ISDIR | Errno::PERM | Errno::ACCESS) {
         return Err(failed("unlinkat", path, refused.into()));
     }
-    let left = match open_dir(above, name, OFlags::NOFOLLOW) {
+    match open_dir(above, name, OFlags::NOFOLLOW) {
         Ok(dir) => {
             let names = names_in(&dir).map_err(|err| failed("readdirnames", path, err.into()))?;
-            let mut left = None;
-            for name in &names {
-                let name = path_of(name);
-                if let Err(err) = remove_from(dir.as_fd(), name, &path.join(name)) {
-                    left.get_or_insert(err);
-                }
-            }
-            left
+            let (names, left) = (names.into_iter(), None);
+            Ok(Some(Emptying { dir, names, left }))
         }
-        Err(Errno::NOENT) => return Ok(()),
-        Err(Errno::NOTDIR | Errno::LOOP) => return Err(failed("unlinkat", path, refused.into())),
-        Err(err) => Some(failed("openfdat", path, err.into())),
-    };
-    unlink(AtFlags::REMOVEDIR)
-        .map_err(|err| left.unwrap_or_else(|| failed("unlinkat", path, err.into())))
+        Err(Errno::NOENT) => Ok(None),
+        Err(Errno::NOTDIR | Errno::LOOP) => Err(failed("unlinkat", path, refused.into())),
+        Err(err) => match unlink_at(above, name, AtFlags::REMOVEDIR) {
+            Ok(()) => Ok(None),
+            Err(_) => Err(failed("openfdat", path, err.into())),
+        },
+    }
 }
 
 fn names_in(dir: &OwnedFd) -> Result<Vec<Vec<u8>>, Errno> {
@@ -318,19 +363,42 @@ pub fn walk(fs: &Fs, root: &Path, see: &mut dyn FnMut(Entry<'_>) -> Result<Walk>
         error,
     };
     if see(entry)? == Walk::On && is_dir && !unseen {
-        walk_dir(fs, root, name.into(), see)?;
+        let mut folders = Vec::from_iter(entries_of(fs, root, name.into(), see)?);
+        while let Some(folder) = folders.last_mut() {
+            let Some(entry) = folder.next() else {
+                folders.pop();
+                continue;
+            };
+            let (path, name) = (entry.path(), entry.file_name());
+            let name: &BStr = name.as_bytes().into();
+            let is_dir = entry.file_type().is_ok_and(|kind| kind.is_dir());
+            let seen = see(Entry {
+                path: &path,
+                name,
+                is_dir,
+                error: None,
+            })?;
+            match seen {
+                Walk::On if is_dir => folders.extend(entries_of(fs, &path, name, see)?),
+                Walk::Skip if !is_dir => {
+                    folders.pop();
+                }
+                _ => {}
+            }
+        }
     }
     Ok(())
 }
 
-fn walk_dir(
+/// None for a folder that cannot be read, which is shown with its error.
+fn entries_of(
     fs: &Fs,
     dir: &Path,
     name: &BStr,
     see: &mut dyn FnMut(Entry<'_>) -> Result<Walk>,
-) -> Result<()> {
-    let entries = match read_dir(fs, dir) {
-        Ok(entries) => entries,
+) -> Result<Option<std::vec::IntoIter<DirEntry>>> {
+    match read_dir(fs, dir) {
+        Ok(entries) => Ok(Some(entries.into_iter())),
         Err(err) => {
             let unread = Entry {
                 path: dir,
@@ -339,23 +407,72 @@ fn walk_dir(
                 error: Some(err),
             };
             see(unread)?;
-            return Ok(());
-        }
-    };
-    for entry in entries {
-        let (path, name) = (entry.path(), entry.file_name());
-        let is_dir = entry.file_type().is_ok_and(|kind| kind.is_dir());
-        let seen = see(Entry {
-            path: &path,
-            name: name.as_bytes().into(),
-            is_dir,
-            error: None,
-        })?;
-        match seen {
-            Walk::On if is_dir => walk_dir(fs, &path, name.as_bytes().into(), see)?,
-            Walk::Skip if !is_dir => return Ok(()),
-            _ => {}
+            Ok(None)
         }
     }
-    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Recursion overflowed the 2 MiB of a file thread between 1,000 and 2,000 folders in a debug build, and between
+    /// 2,000 and 4,000 in a release build.
+    const DEPTH: usize = 5_000;
+
+    /// Go does this as it starts: every folder on the way down is open during a removal.
+    fn allow_open_files(wanted: libc::rlim_t) {
+        let mut limit = libc::rlimit {
+            rlim_cur: 0,
+            rlim_max: 0,
+        };
+        unsafe {
+            assert_eq!(libc::getrlimit(libc::RLIMIT_NOFILE, &mut limit), 0);
+            limit.rlim_cur = limit.rlim_cur.max(wanted);
+            assert_eq!(libc::setrlimit(libc::RLIMIT_NOFILE, &limit), 0);
+        }
+    }
+
+    #[tokio::test]
+    async fn folders_deeper_than_a_stack_goes_are_walked_and_removed() {
+        allow_open_files(DEPTH as libc::rlim_t + 1_000);
+        let root = tempfile::tempdir().unwrap().keep();
+        let made = root.clone();
+        attn_rt::files::run(move |_| {
+            let mut at = open_dir(rustix::fs::CWD, &made, OFlags::empty()).unwrap();
+            for _ in 0..DEPTH {
+                rustix::fs::mkdirat(&at, "d", Mode::RWXU).unwrap();
+                at = open_dir(at.as_fd(), Path::new("d"), OFlags::empty()).unwrap();
+            }
+        })
+        .await;
+        let walked = root.clone();
+        let (shown, unread) = attn_rt::files::run(move |fs| {
+            let (mut shown, mut unread) = (0, 0);
+            let mut see = |entry: Entry<'_>| {
+                shown += 1;
+                unread += usize::from(entry.error.is_some());
+                Ok(Walk::On)
+            };
+            walk(fs, &walked, &mut see).unwrap();
+            (shown, unread)
+        })
+        .await;
+        assert_eq!(
+            unread, 1,
+            "a path has an end, and a walk names each by its path"
+        );
+        assert!(shown > 400, "{shown}");
+        let (removed, left) = attn_rt::files::run(move |fs| {
+            let removed = remove_all(fs, &root);
+            (removed, exists(fs, &root.to_string_lossy()))
+        })
+        .await;
+        assert!(
+            removed.is_ok(),
+            "{:?}",
+            removed.err().map(|err| err.to_string().len())
+        );
+        assert!(!left);
+    }
 }

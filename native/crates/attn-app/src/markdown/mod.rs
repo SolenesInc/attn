@@ -386,7 +386,7 @@ pub(crate) fn reader(
         });
     let markdown = diagrams(markdown, bars, &style, t);
     let markdown = linked(markdown, document, pictures, t);
-    let markdown = attn_ui::system::dress(markdown.style(style), t);
+    let markdown = attn_ui::system::dress_with_mentions(markdown.style(style), t, ids::is_mention);
     let Some(Marking { by, highlights }) = marking else {
         return ids::pointed(markdown.build(attn_ui::kit(t)), ids::Cards::All);
     };

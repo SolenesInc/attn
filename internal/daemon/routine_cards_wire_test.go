@@ -13,6 +13,7 @@ import (
 	"github.com/victorarias/attn/internal/command"
 	"github.com/victorarias/attn/internal/daemon"
 	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
@@ -278,6 +279,52 @@ func TestAFailedRoutineRunIsShownOnceThroughARestart(t *testing.T) {
 }
 
 func TestARoutineThatStartsLeavesABotThatAskedAQuestionWaiting(t *testing.T) {
+	asks := func(r *routineWorld) {
+		r.say(r.bot.SessionID, "start the server")
+		r.awaitState(r.bot.SessionID, protocol.SessionStateWaitingInput)
+	}
+	for name, waits := range map[string]func(*routineWorld){
+		"at once": asks,
+		"after a restart": func(r *routineWorld) {
+			asks(r)
+			r.restart()
+			r.reconnect()
+		},
+		"asked since a run did not start": func(r *routineWorld) {
+			r.runWithoutAgent("Rent check")
+			r.awaitState(r.bot.SessionID, protocol.SessionStateWaitingInput)
+			r.run("Rent check")
+			r.awaitState(r.bot.SessionID, protocol.SessionStateIdle)
+			asks(r)
+		},
+		"after a restart and a run that did not start": func(r *routineWorld) {
+			asks(r)
+			r.runWithoutAgent("Rent check")
+			r.restart()
+			r.reconnect()
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := botWithAQuestion(t)
+			rent := r.hourly("Rent check", "Check the rent.")
+			waits(r)
+			r.awaitState(r.bot.SessionID, protocol.SessionStateWaitingInput)
+			mark := len(r.app.Log())
+			r.run("Rent check")
+			r.settle()
+			r.awaitOutcome(rent.ID, "no_reply")
+			for _, state := range sessionStatesSince(t, r.app, r.bot.SessionID, mark) {
+				if state != protocol.SessionStateWaitingInput {
+					t.Errorf("as the routine ran, the bot that asked a question became %s, want %s", state, protocol.SessionStateWaitingInput)
+				}
+			}
+		})
+	}
+}
+
+// botWithAQuestion is a bot whose answer to "start the server" ends in a question that attn's classifier finds.
+func botWithAQuestion(t *testing.T) *routineWorld {
+	t.Helper()
 	w := newTitlingWorld(t, fakeagent.Claude)
 	w.AnswerHeadlessTasks(func(task *fakeagent.HeadlessTask) {
 		switch {
@@ -297,13 +344,29 @@ func TestARoutineThatStartsLeavesABotThatAskedAQuestionWaiting(t *testing.T) {
 	turnBotsOn(t, r.app)
 	r.bot = runBot[protocol.Bot](t, r.cli, "bot new", command.BotNewArgs{Name: "Ledger"})
 	r.awaitState(r.bot.SessionID, protocol.SessionStateIdle)
-	rent := r.hourly("Rent check", "Check the rent.")
-	r.say(r.bot.SessionID, "start the server")
-	r.awaitState(r.bot.SessionID, protocol.SessionStateWaitingInput)
-	mark := len(r.app.Log())
-	r.run("Rent check")
-	r.awaitOutcome(rent.ID, "no_reply")
-	for _, raw := range r.app.Log()[mark:] {
+	return r
+}
+
+// runWithoutAgent runs the routine once while its bot's agent is missing, so the run does not start.
+func (r *routineWorld) runWithoutAgent(name string) {
+	r.t.Helper()
+	gone := filepath.Join(r.t.TempDir(), "claude")
+	if err := os.WriteFile(gone, []byte("#!/bin/sh\n"), 0o755); err != nil {
+		r.t.Fatal(err)
+	}
+	setSetting(r.t, r.app, "claude_chat_executable", gone)
+	if err := os.Remove(gone); err != nil {
+		r.t.Fatal(err)
+	}
+	_ = r.cli.RunCommand("routine run", "", command.RoutineRunArgs{Bot: r.bot.ID, Routine: name}, &protocol.RoutineRun{})
+	r.awaitOutcome(r.routine(name).ID, "failed")
+	setSetting(r.t, r.app, "claude_chat_executable", "")
+}
+
+func sessionStatesSince(t *testing.T, app *testworld.Peer, id protocol.SessionID, mark int) []protocol.SessionState {
+	t.Helper()
+	var states []protocol.SessionState
+	for _, raw := range app.Log()[mark:] {
 		var sent struct {
 			Session  *protocol.Session  `json:"session"`
 			Sessions []protocol.Session `json:"sessions"`
@@ -315,9 +378,82 @@ func TestARoutineThatStartsLeavesABotThatAskedAQuestionWaiting(t *testing.T) {
 			sent.Sessions = append(sent.Sessions, *sent.Session)
 		}
 		for _, session := range sent.Sessions {
-			if session.ID == r.bot.SessionID && session.State != protocol.SessionStateWaitingInput {
-				t.Errorf("as the routine ran, the bot that asked a question became %s, want %s", session.State, protocol.SessionStateWaitingInput)
+			if session.ID == id {
+				states = append(states, session.State)
 			}
 		}
 	}
+	return states
+}
+
+func TestABotThatWaitsSinceARunDidNotStartRestsOnceARoutineStartsAfterARestart(t *testing.T) {
+	r := newRoutineWorld(t)
+	r.hourly("Rent check", "Check the rent.")
+	r.talk("which receipts came in?", "Two receipts.")
+	r.runWithoutAgent("Rent check")
+	r.awaitState(r.bot.SessionID, protocol.SessionStateWaitingInput)
+	r.runWithoutAgent("Rent check")
+	r.restart()
+	r.reconnect()
+	r.awaitState(r.bot.SessionID, protocol.SessionStateWaitingInput)
+	r.run("Rent check")
+	started := r.HeadlessTask()
+	r.awaitState(r.bot.SessionID, protocol.SessionStateIdle)
+	started.Answer(noReply)
+}
+
+func TestABotWhoseFirstStartWasRetriedRestsOnceARoutineStartsAfterARunThatDidNot(t *testing.T) {
+	r := newRoutineWorld(t)
+	_, readable := r.losesItsKey()
+	r.bot = runBot[protocol.Bot](t, r.cli, "bot new", command.BotNewArgs{Name: "Quill"})
+	r.hourly("Rent check", "Check the rent.")
+	r.runWithoutAgent("Rent check")
+	r.awaitState(r.bot.SessionID, protocol.SessionStateWaitingInput)
+	readable()
+	for range 2 {
+		r.run("Rent check")
+		r.HeadlessTask().Answer(noReply)
+		r.settle()
+		r.awaitState(r.bot.SessionID, protocol.SessionStateWaitingInput)
+		r.restart()
+		r.reconnect()
+	}
+
+	requireTalked(t, "a retry once the key is readable", r.retry(r.bot.SessionID))
+	r.awaitState(r.bot.SessionID, protocol.SessionStateIdle)
+	r.runWithoutAgent("Rent check")
+	r.awaitState(r.bot.SessionID, protocol.SessionStateWaitingInput)
+	r.run("Rent check")
+	r.HeadlessTask().Answer(noReply)
+	r.awaitState(r.bot.SessionID, protocol.SessionStateIdle)
+}
+
+func TestABotThatCompactsWhileItWaitsSinceARunDidNotStartRestsOnceARoutineStarts(t *testing.T) {
+	r := newRoutineWorld(t)
+	setSetting(t, r.app, "chat_idle_compaction_enabled", "true")
+	r.hourly("Rent check", "Check the rent.")
+	r.set("Rent check", command.RoutineSetArgs{Cron: "0 0 1 1 *"})
+	mark := len(r.app.Log())
+	r.say(r.bot.SessionID, "which receipts came in?")
+	r.HeadlessTask().AnswerWithCache("Two receipts.", 200_000, time.Hour)
+	turnEnded(r.app, string(r.bot.SessionID), mark)
+	r.awaitArmed(harness.ChatCompactTimer)
+	r.runWithoutAgent("Rent check")
+	r.awaitState(r.bot.SessionID, protocol.SessionStateWaitingInput)
+
+	r.advance(58 * time.Minute)
+	compacting := r.HeadlessTask()
+	if compacting.Prompt != "/compact" {
+		t.Fatalf("the waiting bot's agent reads %q, want the idle compaction", compacting.Prompt)
+	}
+	compacting.StartCompacting()
+	r.HeadlessTask().Compacted(200_000, 15_000)
+	r.HeadlessTask().Answer("")
+	r.awaitRow(r.bot.SessionID, func(row chatRow) bool {
+		return row.Tag == "notice" && strings.HasPrefix(row.Text, "Compacted while idle")
+	})
+	r.awaitState(r.bot.SessionID, protocol.SessionStateWaitingInput)
+	r.run("Rent check")
+	r.HeadlessTask().Answer(noReply)
+	r.awaitState(r.bot.SessionID, protocol.SessionStateIdle)
 }

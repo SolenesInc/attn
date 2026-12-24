@@ -354,7 +354,8 @@ fn executable(fs: &Fs, path: &Path) -> bool {
     })
 }
 
-/// The system gives one error for a folder and for a program that are not there. Go names the one it is.
+/// The system gives one error for a folder and for a program that are not there. Go names the one it is. macOS 15 also
+/// says that a folder is not there when it is a file or closed, so the folder itself is asked.
 async fn not_started(dir: Option<&str>, program: PathBuf, err: std::io::Error) -> Error {
     let text = os_error(&err);
     let program = program.to_string_lossy().into_owned();
@@ -366,7 +367,11 @@ async fn not_started(dir: Option<&str>, program: PathBuf, err: std::io::Error) -
             format!("chdir {dir}: {}", os_error(&err)),
             Cause::File(err.kind()),
         ),
-        Ok(_) => Error::new(format!("fork/exec {program}: {text}")),
+        Ok(_) => {
+            let entered = fs.metadata(Path::new(&dir).join("."));
+            let text = entered.map_or_else(|err| os_error(&err), |_| text);
+            Error::new(format!("fork/exec {program}: {text}"))
+        }
     })
     .await
 }

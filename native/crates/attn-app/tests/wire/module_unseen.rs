@@ -3,7 +3,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use attn_protocol::{
     BotsUpdatedMessage, CrewMember, CrewUpdatedMessage, GardenSeedsUpdatedMessage,
     HarnessCatalogMessage, InitialStateMessage, ModuleScreen, ModuleSourceEvent, PR,
-    PRsUpdatedMessage, Session, SettingsUpdatedMessage, TilePoint, TileRequestMessage,
+    PRsUpdatedMessage, Session, SessionsUpdatedMessage, SettingsUpdatedMessage, TilePoint,
+    TileRequestMessage,
 };
 use attn_testkit::tree::{below, pane, row, tile};
 use attn_testkit::{Daemon, Target, World, built_in_harnesses};
@@ -14,6 +15,8 @@ use super::chat_tile::{COMPOSER, arranged, chat_session, emit, idle, start_with,
 use super::module_screens::{in_a_window_beside_an_agent, says};
 use super::module_sessions_home::waiting;
 use super::module_shots::{ONE_TILE, arrange, unnoticed};
+use super::queue::turn;
+use super::sidebar::{self, session};
 
 /// The screen the person uses.
 const NEAR: &str = r#"
@@ -335,6 +338,8 @@ pub(super) fn a_crew_member() -> CrewUpdatedMessage {
     }
 }
 
+const OUT_OF_VIEW: &str = "refused: The person does not see this screen, so it cannot open or move anything in their window. Ask them to go to it.";
+
 #[test]
 fn a_command_that_confirms_is_refused_out_of_view_and_asks_the_person_who_sees_its_tile() {
     for command in [
@@ -362,9 +367,7 @@ fn a_command_that_confirms_is_refused_out_of_view_and_asks_the_person_who_sees_i
         go_to(&mut world, "module-tile");
         assert_eq!(
             says(&world, "far.said").as_deref(),
-            Some(
-                "refused: The person does not see this screen, so it cannot ask them to confirm. Ask them to go to it."
-            ),
+            Some(OUT_OF_VIEW),
             "{command}"
         );
         world.gesture(|app| app.click(Target::key("far.opens")));
@@ -374,16 +377,25 @@ fn a_command_that_confirms_is_refused_out_of_view_and_asks_the_person_who_sees_i
     }
 }
 
+/// An agent on no desktop.
+const ELSEWHERE: &str = "elsewhere";
+
 /// A chat that the person writes in under a folded tile whose button runs attn's `command`.
 fn over_a_chat(command: &str) -> World {
     let chat = Session {
         kind: "chat".into(),
         ..chat_session(None)
     };
-    let mut world = start_with(Daemon::scripted(), chat, |state| with_bots(state, false));
+    let mut world = start_with(Daemon::scripted(), chat, |state| {
+        let mut state = with_bots(state, true);
+        let sessions = state.sessions.as_mut().expect("the chat");
+        sessions.push(session(ELSEWHERE, "working"));
+        sessions.push(turn("next", 30));
+        state
+    });
     world.open_desktop();
-    let mut settings = with_bots(InitialStateMessage::new(), false).settings;
-    (settings.as_mut().expect("the settings with bots off"))
+    let mut settings = with_bots(InitialStateMessage::new(), true).settings;
+    (settings.as_mut().expect("the settings with bots on"))
         .insert("queue_mode_enabled".into(), "true".into());
     world.daemon.emit(SettingsUpdatedMessage {
         settings,
@@ -395,6 +407,17 @@ fn over_a_chat(command: &str) -> World {
     });
     world.daemon.emit(a_pull_request());
     world.daemon.emit(a_crew_member());
+    world.daemon.emit(GardenSeedsUpdatedMessage {
+        profile_id: "work".into(),
+        total: 1,
+        seeds: vec![waiting("s-later", "Ship", "Land", 240)],
+        ..GardenSeedsUpdatedMessage::new()
+    });
+    world.daemon.emit(BotsUpdatedMessage {
+        profile_id: "work".into(),
+        bots: vec![bot("ledger", "Ledger", ELSEWHERE)],
+        ..BotsUpdatedMessage::new()
+    });
     world.daemon.emit(ModuleSourceEvent {
         module: "board".into(),
         profile_id: "work".into(),
@@ -414,23 +437,231 @@ fn over_a_chat(command: &str) -> World {
 }
 
 fn unfold(world: &mut World, active: &str, revision: i64) {
+    arrange_far(world, true, active, revision);
+}
+
+fn arrange_far(world: &mut World, folds: bool, active: &str, revision: i64) {
     let params = json!({"module": "board", "screen": "far"}).to_string();
     let far = json!({"type": "tile", "tile_id": "module-tile", "tile_kind": "module", "tile_params": params});
     let mut stack = below(far, pane("c"));
-    stack["children"][0]["accordion"] = true.into();
+    stack["children"][0]["accordion"] = folds.into();
     let mut arranged = arranged(stack, revision);
     arranged.desktops[0].active_pane_id = active.into();
+    let mut other = arranged.desktops[0].clone();
+    other.id = OTHER_DESKTOP.into();
+    other.name = "Desktop 2".into();
+    other.order_key = "2".into();
+    other.shortcut_slot = Some(2);
+    other.tree_json = pane("n").to_string();
+    other.active_pane_id = "n".into();
+    other.panes = vec![sidebar::pane(OTHER_DESKTOP, "n", "next")];
+    arranged.desktops.push(other);
     world.daemon.emit(arranged);
     world.settle();
 }
 
-#[test]
-fn a_command_that_opens_attns_menu_is_refused_out_of_view() {
-    let press = || TileRequestMessage {
+/// Where the next agent that owes the person a turn is.
+const OTHER_DESKTOP: &str = "work/desktop_2";
+
+fn a_press_over_the_chat() -> TileRequestMessage {
+    TileRequestMessage {
         desktop_id: "work/desktop_1".into(),
         ..a_press()
+    }
+}
+
+fn shown_agents(world: &World) -> Vec<Value> {
+    (world.daemon.sent_of("desktop_show_session").into_iter())
+        .map(|sent| sent["session_id"].clone())
+        .collect()
+}
+
+#[test]
+fn a_command_that_opens_or_moves_something_is_refused_out_of_view() {
+    for (command, sends) in [
+        (
+            r#""desktop.goTo", { id = "work/desktop_2" }"#,
+            Some("desktop_set_current"),
+        ),
+        (
+            r#""agent.open", { id = "elsewhere" }"#,
+            Some("desktop_show_session"),
+        ),
+        (
+            r#""module.showScreen", { screen = "far", subject = { item = "one" } }"#,
+            Some("desktop_dock_tile"),
+        ),
+        (
+            r#""link.open", { url = "https://example.test/", where = "system" }"#,
+            None,
+        ),
+    ] {
+        let mut world = over_a_chat(command);
+        let opened = |world: &mut World| match sends {
+            Some(cmd) => world.daemon.sent_of(cmd).len(),
+            None => world.opened_links().len(),
+        };
+        let before = opened(&mut world);
+        unnoticed_in_any_frame(&mut world, "opens", a_press_over_the_chat());
+        assert_eq!(opened(&mut world), before, "{command}");
+
+        unfold(&mut world, "module-tile", 3);
+        assert_eq!(
+            says(&world, "far.said").as_deref(),
+            Some(OUT_OF_VIEW),
+            "{command}"
+        );
+        world.gesture(|app| app.click(Target::key("far.opens")));
+        world.settle();
+        assert_eq!(opened(&mut world), before + 1, "{command}");
+    }
+}
+
+#[test]
+fn a_command_that_changes_attn_does_so_out_of_view_and_opens_nothing() {
+    for (command, sends, opens) in [
+        (r#""crew.start", { member = "scout" }"#, "crew_start", true),
+        (r#""bot.new", { name = "Ledger" }"#, "bot_new", true),
+        (
+            r#""seed.resumeHere", { id = "s-later" }"#,
+            "seed_resume",
+            true,
+        ),
+        (
+            r#""session.close", { id = "sess-chat" }"#,
+            "unregister",
+            false,
+        ),
+        (
+            r#""session.rename", { id = "sess-chat", name = "Atlas" }"#,
+            "rename_session",
+            false,
+        ),
+        (
+            r#""chat.model", { id = "sess-chat", model = "claude-sonnet-4-6", anchor = "far.opens" }"#,
+            "chat_model",
+            false,
+        ),
+    ] {
+        let mut world = over_a_chat(command);
+        for (cmd, event) in [
+            ("crew_start", "crew_start_result"),
+            ("seed_resume", "seed_resume_result"),
+        ] {
+            world.daemon.on(cmd, move |request| {
+                vec![json!({"event": event, "request_id": request["request_id"],
+                    "success": true, "session_id": ELSEWHERE})]
+            });
+        }
+        world.daemon.on("bot_new", |request| {
+            vec![json!({"event": "command_outcome", "request_id": request["request_id"], "outcome": "ok"})]
+        });
+        unnoticed_in_any_frame(&mut world, "changes", a_press_over_the_chat());
+        assert_eq!(world.daemon.sent_of(sends).len(), 1, "{command}");
+        assert_eq!(shown_agents(&world), [json!(null); 0], "{command}");
+        if sends == "crew_start" {
+            let sent = &world.daemon.sent_of(sends)[0];
+            assert_eq!(
+                sent["no_focus"], true,
+                "the home shows the member it starts"
+            );
+        }
+
+        if opens {
+            unfold(&mut world, "module-tile", 3);
+            assert_eq!(
+                says(&world, "far.said").as_deref(),
+                Some("ok: -"),
+                "{command}"
+            );
+            world.gesture(|app| app.click(Target::key("far.opens")));
+            world.settle();
+            assert_eq!(world.daemon.sent_of(sends).len(), 2, "{command}");
+            assert_eq!(shown_agents(&world), [ELSEWHERE], "{command}");
+        }
+    }
+}
+
+/// The agents of [`over_a_chat`], where the chat the person reads owes them a turn or no longer does.
+fn the_chats_turn(world: &mut World, owed: bool) {
+    let chat = Session {
+        kind: "chat".into(),
+        state: "waiting_input".into(),
+        turn_owed: owed.then_some(true),
+        turn_opened_at: turn("chat", 60).turn_opened_at,
+        ..chat_session(None)
     };
+    world.daemon.emit(SessionsUpdatedMessage {
+        sessions: Some(vec![chat, session(ELSEWHERE, "working"), turn("next", 30)]),
+        ..SessionsUpdatedMessage::new()
+    });
+    world.settle();
+}
+
+const ENDS_THE_CHATS_TURN: [(&str, &str); 3] = [
+    (r#""session.settle", { id = "sess-chat" }"#, "settle_turn"),
+    (
+        r#""session.snooze", { id = "sess-chat", ["until"] = "1h" }"#,
+        "snooze_turn",
+    ),
+    (
+        r#""session.wait", { id = "sess-chat", ["until"] = "1h" }"#,
+        "wait_session",
+    ),
+];
+
+#[test]
+fn a_turn_that_a_press_out_of_view_ends_leaves_the_window_on_its_agent() {
+    for (command, sends) in ENDS_THE_CHATS_TURN {
+        let mut world = over_a_chat(command);
+        the_chats_turn(&mut world, true);
+        unnoticed_in_any_frame(&mut world, "ends", a_press_over_the_chat());
+        assert_eq!(world.daemon.sent_of(sends).len(), 1, "{command}");
+        the_chats_turn(&mut world, false);
+        assert_eq!(shown_agents(&world), [json!(null); 0], "{command}");
+
+        the_chats_turn(&mut world, true);
+        arrange_far(&mut world, false, "c", 3);
+        world.gesture(|app| app.click(Target::key("far.opens")));
+        world.settle();
+        assert_eq!(world.daemon.sent_of(sends).len(), 2, "{command}");
+        the_chats_turn(&mut world, false);
+        assert_eq!(shown_agents(&world), ["next"], "{command}, in view");
+    }
+}
+
+#[test]
+fn the_window_moves_on_when_the_person_ends_a_turn_that_a_press_out_of_view_was_to_end() {
+    let [_, _, (wait, _)] = ENDS_THE_CHATS_TURN;
+    for presses in [
+        &["queue-turn.sess-chat.settle"][..],
+        &["queue-turn.sess-chat.snooze", "snooze.menu.snooze.30m"],
+    ] {
+        let mut world = over_a_chat(wait);
+        the_chats_turn(&mut world, true);
+        unnoticed_in_any_frame(&mut world, "ends", a_press_over_the_chat());
+        for &key in presses {
+            world.gesture(|app| app.click(Target::key(key)));
+        }
+        the_chats_turn(&mut world, false);
+        assert_eq!(shown_agents(&world), ["next"], "{presses:?}");
+    }
+}
+
+#[test]
+fn a_bots_name_the_person_types_outlives_what_an_agent_presses_out_of_view() {
+    for command in [r#""bot.cancel", {}"#, r#""bot.new", { name = "Ledger" }"#] {
+        let mut world = over_a_chat(command);
+        world.gesture(|app| app.click(Target::role("button").name("Make a bot")));
+        world.gesture(|app| app.type_text("Atlas"));
+        unnoticed_in_any_frame(&mut world, "presses", a_press_over_the_chat());
+    }
+}
+
+#[test]
+fn a_command_that_opens_attns_menu_is_refused_out_of_view() {
     for (command, menu) in [
+        (r#""ui.openSettings""#, "settings.nav.general"),
         (
             r#""pr.chooseHarness", { id = "pr-1", anchor = "far.opens" }"#,
             "harness-menu.claude",
@@ -462,15 +693,13 @@ fn a_command_that_opens_attns_menu_is_refused_out_of_view() {
         ),
     ] {
         let mut world = over_a_chat(command);
-        unnoticed_in_any_frame(&mut world, "opens", press());
+        unnoticed_in_any_frame(&mut world, "opens", a_press_over_the_chat());
         assert_eq!(focus(&world).as_deref(), Some(COMPOSER), "{command}");
 
         unfold(&mut world, "module-tile", 3);
         assert_eq!(
             says(&world, "far.said").as_deref(),
-            Some(
-                "refused: The person does not see this screen, so it cannot open a menu for them. Ask them to go to it."
-            ),
+            Some(OUT_OF_VIEW),
             "{command}"
         );
         world.gesture(|app| app.click(Target::key("far.opens")));
@@ -481,12 +710,6 @@ fn a_command_that_opens_attns_menu_is_refused_out_of_view() {
             "{command}: {bounds:?}"
         );
     }
-
-    let with_a_model =
-        r#""chat.model", { id = "sess-chat", model = "claude-sonnet-4-6", anchor = "far.opens" }"#;
-    let mut world = over_a_chat(with_a_model);
-    unnoticed_in_any_frame(&mut world, "sets", press());
-    assert_eq!(world.daemon.sent_of("chat_model").len(), 1);
 }
 
 #[test]

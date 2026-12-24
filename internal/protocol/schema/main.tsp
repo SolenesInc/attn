@@ -7321,9 +7321,12 @@ model AnnotationsDraft {
 
 // A chat's composer. marks and blocks are places in text, in UTF-8 bytes and in
 // lines. A chip mark covers the label of the picture or file whose id is its
-// value.
+// value. markdown is the message that sending it now would give the agent, absent
+// where that is text. A phone edits only the message: it saves a draft with
+// markdown and an empty text, whose parts the app then makes from markdown.
 model ChatDraft {
   text: string;
+  markdown?: string;
   marks?: ChatDraftMark[];
   blocks?: ChatDraftBlock[];
   pictures?: ChatDraftPicture[];
@@ -10523,8 +10526,21 @@ model Bot {
   folder: string;               // The bot folder, on the home's machine
   session_id: SessionID;        // The bot chat
   last_line?: string;           // The first line of the bot's last message
+  last_line_mentions?: BotLineMention[]; // The seeds, agents and bots that the line names, in the line's order
   not_started?: string;         // Only in bot new's answer: why the new bot's agent did not start
   versions?: BotVersion[];      // Only in bot show's answer: the kept versions of the instructions, then of the description, newest first
+}
+
+enum BotLineMentionKind {
+  seed,
+  session,
+  bot,
+}
+
+model BotLineMention {
+  at: int32;                    // Where the name starts in last_line, in UTF-8 bytes
+  kind: BotLineMentionKind;
+  id: string;
 }
 
 model BotListResult {
@@ -10802,6 +10818,8 @@ model CrewStartMessage {
   // The calling session, for a start asked by an agent; its profile applies as
   // profile_id does.
   source_session_id?: SessionID;
+  // Over WebSocket, start the member without showing its session.
+  no_focus?: boolean;
 }
 
 // CrewStartResultMessage replies to a websocket crew_start, correlated by

@@ -96,6 +96,7 @@ pub(super) fn bot(id: &str, name: &str, session_id: &str) -> Bot {
         session_id: session_id.into(),
         last_line: None,
         not_started: None,
+        last_line_mentions: None,
     }
 }
 

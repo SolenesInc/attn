@@ -126,11 +126,6 @@ local function name_of(s, read): string
 	return if read then harness(s, read) else s.agent or s.id
 end
 
-local function party_dispatched(s): boolean
-	local by = s.dispatcher
-	return by ~= nil and (string.sub(by.ref, 1, 7) == "member:" or string.sub(by.ref, 1, 8) == "session:")
-end
-
 local function round(n: number, by: number): number
 	return math.floor((n + math.floor(by / 2)) / by)
 end
@@ -195,5 +190,5 @@ return {
 	ROLES = ROLES, setting = setting, bots_on = bots_on, routine_chat = routine_chat, runs_as_a_bot = runs_as_a_bot, offline = offline, snoozed = snoozed, active = active, asks = asks,
 	needs_you = needs_you, band = band, sort = sort, finished = finished, run_needs_you = run_needs_you, role = role,
 	harness = harness, name_of = name_of, age = age, controls = controls, settling = settling, chief = chief,
-	member_of = member_of, bell = bell, owed = owed, party_dispatched = party_dispatched,
+	member_of = member_of, bell = bell, owed = owed,
 }

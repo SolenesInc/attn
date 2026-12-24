@@ -2,7 +2,7 @@ import { ASK_SHELLS } from '../goValues.generated'
 import { decodeNamedCharacterReference } from 'decode-named-character-reference'
 import type { Code, Nodes, Root } from 'mdast'
 import type { Part } from './ask'
-import type { MentionIndex } from '../mentions'
+import { mentionOfWhole, type MentionIndex } from '../mentions'
 import { fromMarkdown } from 'mdast-util-from-markdown'
 import { gfmFromMarkdown } from 'mdast-util-gfm'
 import { gfm } from 'micromark-extension-gfm'
@@ -149,6 +149,9 @@ const links = (node: Nodes, { definitions }: Parsed, mentions: MentionIndex | nu
     } else if (part.type === 'text' && mentions) {
       for (const piece of mentions.split(part.value))
         if (typeof piece !== 'string') targets.add(piece.mention.id)
+    } else if (part.type === 'inlineCode') {
+      const mention = mentionOfWhole(mentions, part.value)
+      if (mention) targets.add(mention.id)
     } else if ('children' in part) part.children.forEach(collect)
   }
   collect(node)

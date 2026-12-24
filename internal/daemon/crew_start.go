@@ -257,7 +257,7 @@ func (d *Daemon) registerCrewCommands(commands *commandRegistry) {
 func (d *Daemon) handleCrewStartWS(client *wsClient, msg *protocol.CrewStartMessage) {
 	result, err := d.crewStartAsked(msg, crewStartRequest{UserStarted: true})
 	var showErr error
-	if err == nil {
+	if err == nil && !protocol.Deref(msg.NoFocus) {
 		showErr = d.showCrewStart(result, client, protocol.Deref(msg.RequestID))
 	}
 	response := protocol.CrewStartResultMessage{

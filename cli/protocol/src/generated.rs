@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "fa20cf47ba09";
+pub const PROTOCOL_VERSION: &str = "b3fbaa2920ec";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -3410,6 +3410,9 @@ pub struct Bot {
     pub instructions_version: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_line: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "missing_as_zero", serde(deserialize_with = "Many::read"))]
+    pub last_line_mentions: Option<Vec<BotLineMention>>,
     #[cfg_attr(feature = "missing_as_zero", serde(deserialize_with = "null_as_default"))]
     pub name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -3422,6 +3425,17 @@ pub struct Bot {
     #[cfg_attr(feature = "missing_as_zero", serde(deserialize_with = "Many::read"))]
     pub versions: Option<Vec<BotVersion>>,
 }
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
+pub struct BotLineMention {
+    #[cfg_attr(feature = "missing_as_zero", serde(deserialize_with = "null_as_default"))]
+    pub at: i64,
+    #[cfg_attr(feature = "missing_as_zero", serde(deserialize_with = "null_as_default"))]
+    pub id: String,
+    #[cfg_attr(feature = "missing_as_zero", serde(deserialize_with = "null_as_default"))]
+    pub kind: BotLineMentionKind,
+}
+pub type BotLineMentionKind = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct BotListResult {
@@ -4899,6 +4913,8 @@ pub struct ChatDraft {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "missing_as_zero", serde(deserialize_with = "Many::read"))]
     pub files: Option<Vec<ChatDraftFile>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub markdown: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "missing_as_zero", serde(deserialize_with = "Many::read"))]
     pub marks: Option<Vec<ChatDraftMark>>,
@@ -8451,6 +8467,8 @@ pub struct CrewStartMessage {
     #[cfg_attr(feature = "missing_as_zero", serde(deserialize_with = "null_as_default"))]
     pub member: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub no_focus: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub profile_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
@@ -8465,6 +8483,7 @@ impl Default for CrewStartMessage {
             cmd: "crew_start".to_string(),
             kind: Default::default(),
             member: Default::default(),
+            no_focus: Default::default(),
             profile_id: Default::default(),
             request_id: Default::default(),
             source_session_id: Default::default(),

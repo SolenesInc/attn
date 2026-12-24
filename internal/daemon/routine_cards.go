@@ -2,7 +2,9 @@ package daemon
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -19,6 +21,7 @@ const (
 	routineChangeCards = "routine/"
 	routineRunCards    = "run/"
 	unstartedRunCards  = "run-not-started/"
+	startedTheWait     = "started_the_wait"
 )
 
 func routineChangeCardsOf(routine int) string {
@@ -99,8 +102,10 @@ func (d *Daemon) announceFailedRun(ctx context.Context, b bot.Bot, definition st
 	}
 	cards, line := routineRunCards, failure.why
 	if failure.notStarted {
-		cards, line = unstartedRunCards, "did not start: "+bot.FirstLine(failure.why)
+		cards, line = unstartedRunCards, "did not start: "+bot.FirstLine(failure.why).Text
 		subject["not_started"], subject["error"] = true, failure.why
+		view, ok := d.sessionRuntimeView(protocol.SessionID(b.SessionID))
+		subject[startedTheWait] = ok && view.State.V.State == protocol.SessionStateIdle
 	} else {
 		subject["line"] = line
 		if run.SessionID != "" && d.store.Get(run.SessionID) != nil {
@@ -128,7 +133,7 @@ func (d *Daemon) showRoutineStart(botChat protocol.SessionID, state, detail stri
 	})
 }
 
-// routineAgentStarted rests the bot that waits for the user since a run did not start, unless its own chat ends in a failure.
+// routineAgentStarted rests the bot that waits for the user since a run did not start.
 func (d *Daemon) routineAgentStarted(routineChat protocol.SessionID) {
 	b, ok := d.botRunning(routineChat)
 	if !ok {
@@ -139,14 +144,43 @@ func (d *Daemon) routineAgentStarted(routineChat protocol.SessionID) {
 	if !ok || view.State.V.State != protocol.SessionStateWaitingInput {
 		return
 	}
-	end, _, err := d.newestEnd(d.life.Context(), session)
+	waits, err := d.waitsSinceUnstartedRun(d.life.Context(), session)
 	if err != nil {
-		d.logf("routines: read how the chat of %s ended: %v", b.Name, err)
+		d.logf("routines: read why %s waits: %v", b.Name, err)
 		return
 	}
-	if !couldNotFinish(string(end.Outcome)) {
+	if waits {
 		d.showRoutineStart(session, protocol.StateIdle, string(routineChat))
 	}
+}
+
+func (d *Daemon) waitsSinceUnstartedRun(ctx context.Context, session protocol.SessionID) (bool, error) {
+	log, err := d.chatLog()
+	if err != nil {
+		return false, err
+	}
+	chat := log.Chat(string(session))
+	cards, err := chat.EntriesWithPrefix(ctx, chatlog.CardEntry+unstartedRunCards)
+	if err != nil {
+		return false, err
+	}
+	for _, entry := range slices.Backward(cards.Entries) {
+		var subject map[string]any
+		if err := json.Unmarshal(entry.Data.(chatlog.Card).Subject, &subject); err != nil {
+			return false, fmt.Errorf("read the card %s: %w", entry.ID, err)
+		}
+		if subject[startedTheWait] == true {
+			said, err := chat.Count(ctx, entry.Seq, chatlog.Newest, chatlog.KindUser, chatlog.KindAttn, chatlog.KindAssistant, chatlog.KindCall)
+			if err != nil || said > 0 {
+				return false, err
+			}
+			ends, err := chat.Ends(ctx, entry.Seq)
+			return !slices.ContainsFunc(ends.Entries, func(ended chatlog.Entry) bool {
+				return couldNotFinish(string(ended.Data.(chatlog.End).Outcome))
+			}), err
+		}
+	}
+	return false, nil
 }
 
 func (d *Daemon) newestEnd(ctx context.Context, session protocol.SessionID) (chatlog.End, bool, error) {

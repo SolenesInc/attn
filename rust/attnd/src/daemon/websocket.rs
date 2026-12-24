@@ -34,8 +34,9 @@ use tokio_tungstenite::tungstenite::protocol::{CloseFrame, Role, WebSocketConfig
 use tokio_util::sync::CancellationToken;
 
 use super::Daemon;
+use crate::pausepoints;
 use crate::ptybackend::Stream;
-use crate::{daemonctl, pausepoints};
+use attn_machine::daemonctl;
 
 const STREAM_QUEUE_SLOTS: usize = 256;
 const CONTROL_QUEUE_SLOTS: usize = 256;

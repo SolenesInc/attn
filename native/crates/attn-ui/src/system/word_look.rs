@@ -9,15 +9,25 @@ use crate::Tokens;
 
 /// The parts of a document's look that sit on its words and not on its blocks: a quote reads in
 /// italics, code keeps one size in a heading, a table and a sentence, and a table's cells read
-/// quieter than the text.
-pub fn word_look(t: &Tokens) -> impl Fn(&InlineTextCtx<'_>, &str) -> InlineDecorations + 'static {
-    let cell = document::table_cell_ink(false, t);
+/// quieter than the text. Code that is a link to what `mentions` tells is underlined, as the
+/// mentions in prose are.
+pub fn word_look(
+    t: &Tokens,
+    mentions: fn(&str) -> bool,
+) -> impl Fn(&InlineTextCtx<'_>, &str) -> InlineDecorations + 'static {
+    let (cell, mention_line) = (document::table_cell_ink(false, t), t.border_focus);
     move |words, text| {
         let code = document::code_beside(words.style().body_text_style());
         let mut look = InlineDecorations::new();
         for &(start, end, style) in words.spans() {
             if style == Style::Code {
-                look = look.with_span(sized(Span::new(start as usize, end as usize), code));
+                let (start, end) = (start as usize, end as usize);
+                let mut span = sized(Span::new(start, end), code);
+                let mut links = words.links().iter();
+                if links.any(|(a, b, to)| (*a, *b) == (start, end) && mentions(to)) {
+                    span = span.underline(mention_line);
+                }
+                look = look.with_span(span);
             }
         }
         if words.in_quote_ink() {
@@ -35,10 +45,15 @@ pub fn word_look(t: &Tokens) -> impl Fn(&InlineTextCtx<'_>, &str) -> InlineDecor
 
 /// `markdown` with [`word_look`].
 pub fn dress(markdown: Markdown, t: &Tokens) -> Markdown {
-    let cell = document::table_cell_ink(false, t);
+    dress_with_mentions(markdown, t, |_| false)
+}
+
+/// [`dress`], where a link is a mention when `mentions` tells so of its destination.
+pub fn dress_with_mentions(markdown: Markdown, t: &Tokens, mentions: fn(&str) -> bool) -> Markdown {
+    let inks = [document::table_cell_ink(false, t), t.border_focus];
     markdown
-        .on_inline_text(word_look(t))
-        .on_inline_text_key([cell.r, cell.g, cell.b, cell.a].map(f32::to_bits))
+        .on_inline_text(word_look(t, mentions))
+        .on_inline_text_key(inks.map(|c| [c.r, c.g, c.b, c.a].map(f32::to_bits)))
 }
 
 /// The parts of `text` that no span of one of `styles` covers.

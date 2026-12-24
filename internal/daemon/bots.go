@@ -542,8 +542,11 @@ func (d *Daemon) botWire(b bot.Bot) protocol.Bot {
 	if b.Description != "" {
 		wire.Description = protocol.Ptr(b.Description)
 	}
-	if b.LastLine != "" {
-		wire.LastLine = protocol.Ptr(b.LastLine)
+	if b.LastLine.Text != "" {
+		wire.LastLine = protocol.Ptr(b.LastLine.Text)
+	}
+	for _, m := range b.LastLine.Mentions {
+		wire.LastLineMentions = append(wire.LastLineMentions, protocol.BotLineMention{At: m.At, Kind: protocol.BotLineMentionKind(m.Kind), ID: m.ID})
 	}
 	return wire
 }

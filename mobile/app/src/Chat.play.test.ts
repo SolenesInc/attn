@@ -1,5 +1,6 @@
-import { Locator } from '@effect/ui/testing'
+import { Locator, TestHost } from '@effect/ui/testing'
 import { assert, describe, it } from '@effect/vitest'
+import type { DraftCopy } from 'attn-phone-core/chat/draft'
 import type { ChatView } from 'attn-phone-core/chat/chat'
 import type { ChatRow } from 'attn-phone-core/chat/rows'
 import type { ChatCallRow } from 'attn-phone-core/chat/rows.generated'
@@ -1066,6 +1067,229 @@ describe('the message field of a chat', () => {
           assert.propertyVal(holds.command, 'after_turn', true)
           yield* w.replyTo(holds, { event: 'submit_result', delivered: true })
         }
+      }),
+    ),
+  )
+})
+
+describe('a message not sent yet', () => {
+  const draft = (generation: number, text: string, ...pictures: ReadonlyArray<string>) => ({
+    session_id: ordinary.id,
+    generation,
+    text,
+    pictures: pictures.map(shot),
+  })
+  const saving = (w: World) => w.home(personal).request('chat_draft_save')
+  const saved = (w: World, call: ReturnType<typeof saving>, more: object = {}) =>
+    w.replyTo(call, { event: 'chat_draft_save_result', generation: call.command['generation'], ...more })
+  const pause = Effect.andThen(TestClock.adjust('400 millis'), TestHost.settle)
+  const connects = (w: World, ...drafts: ReadonlyArray<ReturnType<typeof draft>>) =>
+    Effect.gen(function* () {
+      yield* w.home(personal).welcome(38)
+      yield* w.home(personal).drafts(...drafts)
+      yield* w.home(personal).sessions([ordinary])
+    })
+  /** Runs the app over the drafts an earlier run left, and answers with the ones it leaves. */
+  const killed = <E>(left: ReadonlyArray<DraftCopy>, body: (w: World) => Effect.Effect<void, E, any>) =>
+    Effect.gen(function* () {
+      let leaves: ReadonlyArray<DraftCopy> = []
+      yield* phone({ pairings: [personal], drafts: left }, (w) =>
+        Effect.ensuring(
+          body(w),
+          Effect.sync(() => (leaves = w.drafts())),
+        ),
+      )
+      return leaves
+    })
+  const open = (w: World) =>
+    Effect.andThen(w.press(Locator.text(ordinary.title)), shows(w, chatOf([settled('t')])))
+  const words = (text: string, ...pictures: ReadonlyArray<string>) => ({
+    text,
+    pictures: pictures.map(shot),
+  })
+
+  it.effect(
+    'is on the phone at once, goes home after a pause, and leaves the phone when the home has it',
+    () =>
+      phone({ pairings: [personal] }, (w) =>
+        Effect.gen(function* () {
+          yield* connects(w)
+          yield* open(w)
+          yield* w.type(field, 'Fix')
+          assert.deepStrictEqual(w.drafts()[0]?.words, words('Fix'))
+          yield* w.type(field, 'Fix the gap')
+          assert.isEmpty(w.sent('chat_draft_save'))
+          yield* pause
+          const save = saving(w)
+          assert.deepInclude(save.command, {
+            session_id: ordinary.id,
+            generation: 1,
+            text: 'Fix the gap',
+            pictures: [],
+          })
+          yield* w.type(field, 'Fix the gap now')
+          yield* pause
+          yield* saved(w, save)
+          assert.deepStrictEqual(w.drafts()[0]?.words, words('Fix the gap now'))
+          yield* pause
+          const next = saving(w)
+          assert.deepInclude(next.command, { generation: 2, text: 'Fix the gap now' })
+          yield* saved(w, next)
+          assert.isEmpty(w.drafts())
+          yield* pause
+          assert.lengthOf(w.sent('chat_draft_save'), 2)
+        }),
+      ),
+  )
+
+  it.effect('comes back after the app was killed, and goes home then', () =>
+    Effect.gen(function* () {
+      const left = yield* killed([], (w) =>
+        Effect.gen(function* () {
+          yield* w.home(personal).welcome(38)
+          yield* w.home(personal).sessions([ordinary])
+          yield* open(w)
+          yield* w.type(field, 'Written on the train')
+        }),
+      )
+      const after = yield* killed(left, (w) =>
+        Effect.gen(function* () {
+          yield* connects(w)
+          yield* open(w)
+          assert.strictEqual(yield* written(w), 'Written on the train')
+          yield* pause
+          yield* saved(w, saving(w))
+        }),
+      )
+      assert.isEmpty(after)
+    }),
+  )
+
+  it.effect('shows and edits what another device wrote, and keeps its pictures', () =>
+    phone({ pairings: [personal] }, (w) =>
+      Effect.gen(function* () {
+        yield* connects(w, draft(4, '**Match** [Picture 1]', 'a'))
+        yield* open(w)
+        assert.strictEqual(yield* written(w), '**Match** [Picture 1]')
+        yield* w.expect(button('Remove picture')).toExist()
+        yield* w.type(field, '**Match** [Picture 1] today')
+        yield* pause
+        const save = saving(w)
+        assert.deepInclude(save.command, {
+          generation: 5,
+          text: '**Match** [Picture 1] today',
+          pictures: ['a'],
+        })
+        yield* saved(w, save)
+        yield* w.home(personal).draft(draft(5, '**Match** [Picture 1] today', 'a'))
+        yield* w.home(personal).draft(draft(6, 'Never mind'))
+        assert.strictEqual(yield* written(w), 'Never mind')
+        yield* w.expect(button('Remove picture')).toBeAbsent()
+        yield* pause
+        assert.lengthOf(w.sent('chat_draft_save'), 1)
+        assert.isEmpty(w.drafts())
+      }),
+    ),
+  )
+
+  it.effect('saves over a newer draft it had not heard of while the user types', () =>
+    phone({ pairings: [personal] }, (w) =>
+      Effect.gen(function* () {
+        yield* connects(w)
+        yield* open(w)
+        yield* w.type(field, 'Mine')
+        yield* pause
+        yield* saved(w, saving(w), { stale: true, generation: 7, error: 'the draft is already at 7' })
+        assert.deepInclude(saving(w).command, { generation: 8, text: 'Mine' })
+      }),
+    ),
+  )
+
+  it.effect('puts the home’s words first when both changed while apart', () =>
+    phone({ pairings: [personal] }, (w) =>
+      Effect.gen(function* () {
+        yield* connects(w, draft(1, 'Fix the gap'))
+        yield* open(w)
+        yield* w.home(personal).offline()
+        yield* w.type(field, 'Fix the gap and the docs')
+        yield* pause
+        assert.isEmpty(w.sent('chat_draft_save'))
+        yield* connects(w, draft(2, 'From the desk [Picture 1]', 'a'))
+        assert.strictEqual(yield* written(w), 'From the desk [Picture 1]\n\nFix the gap and the docs')
+        yield* pause
+        assert.deepInclude(saving(w).command, { generation: 3, pictures: ['a'] })
+      }),
+    ),
+  )
+
+  it.effect('empties at the home at once when it is sent, and returns unsent if the app is killed', () =>
+    Effect.gen(function* () {
+      const left = yield* killed([], (w) =>
+        Effect.gen(function* () {
+          yield* connects(w, draft(1, 'Fix the gap'))
+          yield* open(w)
+          yield* w.press(button('Send'))
+          const emptied = saving(w)
+          assert.deepInclude(emptied.command, { generation: 2, text: '', pictures: [] })
+          yield* saved(w, emptied)
+          yield* w.type(field, 'And the docs')
+        }),
+      )
+      const after = yield* killed(left, (w) =>
+        Effect.gen(function* () {
+          yield* connects(w, draft(2, ''))
+          yield* open(w)
+          assert.strictEqual(yield* written(w), 'Fix the gap\n\nAnd the docs')
+          yield* sees(w, '1 message back in your draft')
+          assert.isEmpty(w.sent('submit_prompt'))
+          yield* pause
+          yield* saved(w, saving(w))
+          yield* w.press(button('Send'))
+          yield* saved(w, saving(w))
+          yield* w.replyTo(submitted(w), { event: 'submit_result', delivered: true })
+        }),
+      )
+      assert.isEmpty(after)
+    }),
+  )
+
+  it.effect('goes with its chat', () =>
+    Effect.gen(function* () {
+      const left = yield* killed([], (w) =>
+        Effect.gen(function* () {
+          yield* w.home(personal).welcome(38)
+          yield* w.home(personal).sessions([ordinary])
+          yield* open(w)
+          yield* w.type(field, 'Too late')
+        }),
+      )
+      assert.lengthOf(left, 1)
+      const chatClosed = yield* killed(left, (w) =>
+        Effect.gen(function* () {
+          yield* w.home(personal).welcome(38)
+          yield* w.home(personal).drafts()
+          yield* w.home(personal).sessions([])
+          yield* pause
+          yield* saved(w, saving(w), { closed: true, error: 'the chat is closed' })
+        }),
+      )
+      assert.isEmpty(chatClosed)
+    }),
+  )
+
+  it.effect('stays on the phone for a home too old to keep it', () =>
+    phone({ pairings: [personal] }, (w) =>
+      Effect.gen(function* () {
+        yield* w.home(personal).welcome(37)
+        yield* w.home(personal).sessions([ordinary])
+        yield* open(w)
+        yield* w.type(field, 'Fix the gap')
+        yield* pause
+        assert.isEmpty(w.sent('chat_draft_save'))
+        assert.deepStrictEqual(w.drafts()[0]?.words, words('Fix the gap'))
+        yield* w.press(button('Send'))
+        yield* w.replyTo(submitted(w), { event: 'submit_result', delivered: true })
+        assert.isEmpty(w.drafts())
       }),
     ),
   )

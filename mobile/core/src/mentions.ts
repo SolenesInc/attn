@@ -42,6 +42,12 @@ export const idIndex: MentionIndex = {
   },
 }
 
+/** The mention whose id is the whole of a text, as an agent writes it in inline code. */
+export const mentionOfWhole = (mentions: MentionIndex | null, text: string): Mention | null => {
+  const [piece] = mentions?.split(text) ?? []
+  return typeof piece === 'object' && piece.mention.id === text ? piece.mention : null
+}
+
 const idsOf = (mentions: Iterable<Mention>): MentionedIds => {
   const seeds = new Set<string>()
   const sessions = new Set<string>()

@@ -14,6 +14,7 @@ use attn_ui::blocks::{Block, Reader};
 use rune::{El, Tx, col};
 
 use crate::State;
+use crate::markdown::ids;
 use crate::setting;
 use crate::shell::Holder;
 
@@ -261,8 +262,32 @@ pub(crate) fn has_popover(state: &State) -> bool {
     !popover_screens(state).is_empty()
 }
 
+/// Whether a screen that the person sees has a menu open, or a popover that holds the keyboard.
+pub(crate) fn has_modal(state: &State) -> bool {
+    !in_view(state, state.scripts.with_modals()).is_empty()
+}
+
+/// Whether the screen at `place` is in the person's view and draws the row `at`.
+pub(crate) fn draws_agent(state: &State, place: &TileKey, at: &attn_tile::AgentAt) -> bool {
+    state.scripts.draws_agent(place, at) && !in_view(state, vec![place.clone()]).is_empty()
+}
+
+/// Where a card opens beside a row of the screen at `place`. A row as wide as its tile can leave no
+/// room to its right.
+pub(crate) fn beside_a_row(place: &TileKey) -> rune_kit::Placement {
+    match place.desktop.as_str() {
+        SIDEBAR => rune_kit::Placement::RightStart,
+        TITLE_BAR => rune_kit::Placement::BottomStart,
+        _ => rune_kit::Placement::BottomEnd,
+    }
+}
+
 fn popover_screens(state: &State) -> Vec<TileKey> {
-    let mut open = state.scripts.with_popovers();
+    in_view(state, state.scripts.with_popovers())
+}
+
+/// Those of `open` that the person sees.
+fn in_view(state: &State, mut open: Vec<TileKey>) -> Vec<TileKey> {
     if open.is_empty() || !enabled(&state.facts) {
         return Vec::new();
     }
@@ -1288,6 +1313,25 @@ pub(crate) fn feed(state: &mut State, vis: &crate::visibility::SurfaceVisibility
             .map(|(id, icon)| (id, icon.glyph(&state.pictures)))
             .collect()
     });
+    let mentions_at = {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::hash::DefaultHasher::new();
+        let on = crate::sidebar::bots::enabled(&state.facts);
+        (on, at(&state.facts.bots), &state.readings.ids).hash(&mut h);
+        h.finish()
+    };
+    state.scripts.set_mentions(mentions_at, || {
+        if !crate::sidebar::bots::enabled(&state.facts) {
+            return Default::default();
+        }
+        (state.facts.bots.iter())
+            .flat_map(|bot| bot.last_line_mentions.iter().flatten())
+            .filter_map(|named| {
+                let mark = state.readings.ids.mark(&ids::in_line(named)?)?;
+                Some(((named.kind.clone(), named.id.clone()), mark))
+            })
+            .collect()
+    });
     (state.scripts).set_hour_cycle(crate::calendar::hour_cycle());
     state.scripts.set_now_ms(state.wall_ms());
     let second = state.wall_ms().div_euclid(1000);
@@ -1503,9 +1547,6 @@ pub(crate) fn carry_out(state: &mut State, called: Called<TileKey>, tx: &mut Tx)
         if unprompted {
             return outcome.needs_press(&command);
         }
-        if command == SHOW_SCREEN {
-            return show_screen(state, &tile, &args, outcome, tx);
-        }
         return commands::run(state, &tile, &command, &args, outcome, tx);
     }
     let Some(module) = owner.or_else(|| module_of(&state.facts, &tile)) else {
@@ -1563,21 +1604,17 @@ fn is_shipped_builtin(facts: &Facts, key: &TileKey) -> bool {
 fn show_screen(
     state: &mut State,
     key: &TileKey,
-    args: &Data,
+    args: &commands::Args,
     outcome: attn_tile::Outcome,
     tx: &mut Tx,
 ) {
-    let field = |name: &str| match args {
-        Data::Map(fields) => fields.get(name),
-        _ => None,
-    };
-    let Some(name) = field("screen").and_then(Data::as_str) else {
+    let Some(name) = args.text("screen") else {
         return outcome.refused(format!(
             "attn.run(\"{SHOW_SCREEN}\") needs screen, the name of the screen to show"
         ));
     };
-    let module = match field("module").and_then(Data::as_str) {
-        Some(module) => module.to_owned(),
+    let module = match args.text("module") {
+        Some(module) => module,
         None => match module_of(&state.facts, key) {
             Some(module) => module,
             None => {
@@ -1587,9 +1624,9 @@ fn show_screen(
             }
         },
     };
-    let subject = (field("subject").filter(|s| !matches!(s, Data::Nil)))
+    let subject = (args.get("subject").filter(|s| !matches!(s, Data::Nil)))
         .map(|s| crate::scripts::value_of(s).to_string());
-    match show_tile(state, &module, name, subject.as_deref(), tx) {
+    match show_tile(state, &module, &name, subject.as_deref(), tx) {
         Ok(()) => outcome.ok(),
         Err(why) => outcome.refused(why),
     }

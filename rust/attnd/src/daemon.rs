@@ -36,11 +36,11 @@ use attn_rt::snapshots::Snapshots;
 use attn_rt::{Clock, Lifetime, clock, golang, pausepoint, random};
 use parking_lot::Mutex;
 
-use crate::daemonctl::StartupSignal;
 use crate::ptybackend::{TerminalTheme, WorkerBackend, WorkerBackendConfig};
 use crate::sessionmonitor::Registry;
 use crate::store::Store;
 use crate::{pausepoints, unconverted};
+use attn_machine::daemonctl::StartupSignal;
 
 pub struct Daemon {
     pub data_root: PathBuf,
@@ -254,7 +254,9 @@ impl Daemon {
         match &started {
             Ok(d) => {
                 d.started.store(true, Ordering::Release);
-                signal.ready();
+                if let Err(err) = signal.ready() {
+                    eprintln!("daemon readiness signal error: {err}");
+                }
                 d.logf(&format!("daemon started: {}", d.home_build()));
                 for (part, instead) in unconverted::PARTS_LEFT_OUT {
                     d.logf(&format!("not converted: {part}; {instead}"));

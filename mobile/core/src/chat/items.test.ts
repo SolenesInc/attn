@@ -339,9 +339,11 @@ it('returns the words of its own stops alone, and only those of whoever stopped'
   expect(returnedBy([interrupted('mine'), interrupted('desktop')], ['mine', 'waits'])).toEqual([
     {
       requestId: 'mine',
-      messages: 3,
-      texts: ['first for mine', 'second'],
-      pictures: [{ id: 'shot' }, { id: 'a' }, { id: 'b' }],
+      messages: [
+        { text: 'first for mine', pictures: [] },
+        { text: 'second', pictures: [{ id: 'shot' }] },
+        { text: '', pictures: [{ id: 'a' }, { id: 'b' }] },
+      ],
     },
   ])
 })

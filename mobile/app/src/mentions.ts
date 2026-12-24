@@ -22,7 +22,12 @@ export type KnownMention = {
   readonly press: AppMessage
 }
 
-export type MentionFont = { readonly fontSize: number; readonly lineHeight?: number }
+/** The font of the text around a mention. `wordSize` is the size of the mention's own words when it differs. */
+export type MentionFont = {
+  readonly fontSize: number
+  readonly lineHeight?: number
+  readonly wordSize?: number
+}
 
 export type MentionShown = KnownMention | { readonly status: 'absent' } | { readonly status: 'unserved' }
 
@@ -146,7 +151,11 @@ export const MentionWords = (
     .children(
       ...(mark === null
         ? []
-        : [zeroWidthSpace, MarkView(h, mark, font.fontSize, textIsRaised ? textRaise(font) : 0), wordJoiner]),
+        : [
+            zeroWidthSpace,
+            MarkView(h, mark, font.wordSize ?? font.fontSize, textIsRaised ? textRaise(font) : 0),
+            wordJoiner,
+          ]),
       h.text
         .key('words')
         .style({ color: ink, textDecorationLine: 'underline', textDecorationColor: line })

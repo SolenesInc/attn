@@ -68,6 +68,8 @@ export type Crew = {
 	session: string?, -- the member's session while it is in session
 }
 
+export type BotLineMention = { at: number, kind: string, id: string } -- at: where the name starts in last_line, in bytes from 0; kind: "seed", "session" or "bot"
+
 export type Bot = {
 	id: string,
 	profile_id: string,
@@ -80,6 +82,7 @@ export type Bot = {
 	folder: string,
 	session_id: string,
 	last_line: string?, -- the first line of the bot's last reply as plain text
+	last_line_mentions: { BotLineMention }?, -- the seeds, agents and bots that line names
 	index: number, -- sorts bots in the order attn's sidebar uses
 }
 
@@ -362,7 +365,8 @@ declare attn: {
 	--   seed.cancelWait          { id }           asks the person to confirm ending the wait without waking its agent;
 	--                                              ok once attn asked
 	--   seed.resumeHere          { id }           resumes the waiting agent's closed session where it ran; ok once attn
-	--                                              asked, and attn shows why when that fails
+	--                                              asked, and attn shows why when that fails; in a screen the
+	--                                              person does not see, the outcome says why instead
 	--   seed.handOver            { id }           opens attn's delegation of the seed to another agent
 	-- On the crew member that member names, a key of crew:
 	--   crew.start               { member }       starts the member and shows its agent
@@ -401,6 +405,9 @@ declare attn: {
 	-- session.toggleSidebar. sidebar.agentList calls action("sidebar.agentList") of the screen that
 	-- draws the sidebar, when it exports action. whatsNew.dismiss hides the What's new banner for this release.
 	-- A command that changes the home gives its outcome once the home answers.
+	-- In a screen the person does not see, a command that opens or moves something in their window is
+	-- refused, and so are session.follow, pr.newSession and bot.cancel. Every other command makes its
+	-- change and leaves the window as it is.
 	-- Any other name runs the module's own [command.<name>] with args as given.
 	-- A handler's first call is one command or write to home data. After its answer, the handler
 	-- may call only store.put, store.remove and reads, any number of times, each after the one
@@ -526,7 +533,7 @@ declare ui: {
 	}, asides: { Child }?) -> any, -- a row of attn's lists; its children stand at its end
 	agentRow: (props: {
 		key: string,
-		id: string?, -- the session
+		id: string?, -- the session; needed for attn's own agent card
 		name: string,
 		harness: string,
 		state: string,
@@ -544,7 +551,7 @@ declare ui: {
 		tint: string?, -- "error" or "accent"
 		settling: { firesAt: string?, held: boolean? }?, -- as in ui.listRow
 		run: { definition: string, number: number?, label: string? }?, -- definition: its automation's name (a session's automation.definition_name); number: the pull request it is about; label: "Automation: <definition>" when absent
-		chain: Chain?, -- its value in chains; needs onChain
+		chain: Chain?, -- its value in chains; without onChain it needs id
 		settle: boolean?, -- which buttons it shows on hover; each needs its handler
 		snooze: boolean?,
 		unsnooze: boolean?,
@@ -553,8 +560,8 @@ declare ui: {
 		onUnsnooze: (() -> ())?,
 		onActions: ((event: { anchor: string }) -> ())?, -- shows the ••• button
 		onAsk: (() -> ())?, -- makes the mark of its asks a button
-		onChain: ((event: { anchor: string }) -> ())?, -- a press of its chain mark
-		onChainHover: ((event: { entered: boolean }) -> ())?, -- the pointer came onto the row, or left it
+		onChain: ((event: { anchor: string }) -> ())?, -- a press of its chain mark; without it, attn opens its own agent card: hovering the row shows it, a press on the mark pins it. It closes under a menu or a ui.popover with onDismiss, so a row inside such a popover shows none
+		onChainHover: ((event: { entered: boolean }) -> ())?, -- the pointer came onto the row, or left it; goes only with onChain
 		onPress: (() -> ())?, -- as in ui.listRow
 		[string]: any,
 	}) -> any, -- an agent's row as attn's sidebar draws it
@@ -610,6 +617,7 @@ declare ui: {
 		key: string,
 		name: string,
 		subtitle: string?, -- the line under its name: its last_line, or its description
+		mentions: { BotLineMention }?, -- pass the bot's last_line_mentions when subtitle is its last_line, unchanged: attn draws each one's state before its name
 		state: string?, -- its session's state; idle when absent
 		unread: boolean?, -- its session's turn_owed
 		inView: boolean?, -- its chat is the one the person acts on

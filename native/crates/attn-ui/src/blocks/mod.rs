@@ -129,7 +129,7 @@ pub use lane::{Lane, board, lanes};
 pub use launch_card::LaunchCard;
 pub use list::List;
 pub use match_code::MatchCode;
-pub use mention::MentionMark;
+pub use mention::{MarkIn, MentionMark};
 pub use menu::Menu;
 pub use miniature::{Miniature, Overview};
 pub use monogram::{MonogramSize, monogram};

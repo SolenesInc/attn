@@ -852,8 +852,9 @@ fn pick(state: &mut State, row: Row, tx: &mut Tx) {
     let action = match row.pick {
         None => return,
         Some(Pick::Snooze(choice)) => {
-            if let Some(snoozing) = &state.window.search.snoozing {
-                snooze::snooze_turn(state, &snoozing.session, choice, snoozing.opened_ms);
+            let snoozing = state.window.search.snoozing.as_ref();
+            if let Some((session, opened_ms)) = snoozing.map(|s| (s.session.clone(), s.opened_ms)) {
+                snooze::snooze_turn(state, &session, choice, opened_ms);
             }
             leave_snooze(state);
             return;

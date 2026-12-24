@@ -1,0 +1,303 @@
+import * as Command from '@effect/ui/Command'
+import {
+  DraftCopy,
+  Words,
+  heard,
+  homeHas,
+  includes,
+  met,
+  noWords,
+  nothingKept,
+  sameWords,
+  saysNothing,
+  together,
+} from 'attn-phone-core/chat/draft'
+import type { Home } from 'attn-phone-core/queue'
+import { Effect, Schema } from 'effect'
+import {
+  OwnerMessage,
+  type ChatDraft,
+  type DraftSaveAnswer,
+  type HomeChatDraft,
+  type OpenSession,
+  type OwnerModel,
+} from './model'
+import { Phone } from './Phone'
+
+type Drafts = OwnerModel['chatDrafts']
+
+const Sessioned = { pairingId: Schema.String, sessionId: Schema.String }
+
+export class KeepChatDraft extends Command.Service<KeepChatDraft>()('attn/KeepChatDraft', {
+  args: { ...Sessioned, copy: Schema.NullOr(DraftCopy) },
+  mode: 'queue',
+  group: ['pairingId', 'sessionId'],
+}) {
+  static readonly layer = this.toLayer(
+    Effect.map(
+      Phone,
+      (phone) =>
+        ({ copy, ...open }) =>
+          phone.keepDraft(open, copy),
+    ),
+  )
+}
+
+export class RestChatDraft extends Command.Service<RestChatDraft>()('attn/RestChatDraft', {
+  args: Sessioned,
+  success: OwnerMessage,
+  mode: 'switch',
+  group: ['pairingId', 'sessionId'],
+}) {
+  // The pause of the desktop's drafts, PAUSE in draft_sync.rs, measured there.
+  static readonly layer = this.toLayer(
+    Effect.succeed((open) => Effect.as(Effect.sleep('400 millis'), OwnerMessage.RestedChatDraft(open))),
+  )
+}
+
+export class SaveChatDraft extends Command.Service<SaveChatDraft>()('attn/SaveChatDraft', {
+  args: { ...Sessioned, generation: Schema.Finite, words: Words },
+  success: OwnerMessage,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const phone = yield* Phone
+      return ({ pairingId, sessionId, generation, words }) => {
+        const answered = (outcome: DraftSaveAnswer['outcome'], held = generation) =>
+          OwnerMessage.AnsweredChatDraftSave({ pairingId, sessionId, generation, outcome, held })
+        const command = {
+          cmd: 'chat_draft_save',
+          session_id: sessionId,
+          generation,
+          text: words.text,
+          pictures: words.pictures.map(({ id }) => id),
+        }
+        return phone.request(pairingId, command).pipe(
+          Effect.match({
+            onSuccess: (reply) => {
+              if (reply.event !== 'chat_draft_save_result') return answered('refused')
+              if (reply.stale) return answered('stale', reply.generation)
+              if (reply.closed) return answered('closed')
+              return answered(reply.error === undefined ? 'saved' : 'refused')
+            },
+            onFailure: () => answered('lost'),
+          }),
+        )
+      }
+    }),
+  )
+}
+
+type DraftCommand =
+  | ReturnType<typeof KeepChatDraft.make>
+  | ReturnType<typeof RestChatDraft.make>
+  | ReturnType<typeof SaveChatDraft.make>
+
+export const composerKey = (open: OpenSession) => `${open.pairingId}/${open.sessionId}`
+
+export const emptyChatDraft: ChatDraft = {
+  ...noWords,
+  note: '',
+  returned: 0,
+  sending: null,
+  stops: [],
+  putAhead: null,
+  kept: nothingKept,
+}
+
+const wordsOf = ({ text, pictures }: Words): Words => ({ text, pictures })
+
+const ahead = (words: string, text: string): string => (text.trim() === '' ? words : `${words}\n\n${text}`)
+
+export const withMessagesAhead = (draft: ChatDraft, back: ReadonlyArray<Words>): ChatDraft => {
+  const all = together([...back, draft])
+  const words = together(back).text
+  if (words === '') return { ...draft, ...all, text: draft.pictures.length > 0 ? all.text : draft.text }
+  const { putAhead } = draft
+  return {
+    ...draft,
+    ...all,
+    putAhead:
+      putAhead === null
+        ? { words, of: draft.text }
+        : { words: ahead(words, putAhead.words), of: putAhead.of },
+  }
+}
+
+const editSize = (from: string, to: string): number => {
+  const shorter = Math.min(from.length, to.length)
+  let start = 0
+  while (start < shorter && from[start] === to[start]) start++
+  let end = 0
+  while (end < shorter - start && from.at(-1 - end) === to.at(-1 - end)) end++
+  return from.length + to.length - 2 * (start + end)
+}
+
+export const typedInto = (draft: ChatDraft, value: string): ChatDraft => {
+  const { text, putAhead } = draft
+  if (value === text) return draft
+  const missedWords = putAhead !== null && editSize(putAhead.of, value) < editSize(text, value)
+  return missedWords
+    ? { ...draft, text: ahead(putAhead.words, value), putAhead: { ...putAhead, of: value } }
+    : { ...draft, text: value, returned: 0, putAhead: null }
+}
+
+const copyOf = (open: OpenSession, draft: ChatDraft): DraftCopy | null =>
+  draft.sending === null && homeHas(draft.kept, draft)
+    ? null
+    : {
+        ...open,
+        words: wordsOf(draft),
+        sending: draft.sending && wordsOf(draft.sending),
+        kept: { ...draft.kept, saving: null },
+      }
+
+const storageFollows = (open: OpenSession, before: ChatDraft, after: ChatDraft) => {
+  const untouched = sameWords(before, after) && before.sending === after.sending && before.kept === after.kept
+  const copy = untouched ? null : copyOf(open, after)
+  return untouched || (copy === null && copyOf(open, before) === null)
+    ? []
+    : [KeepChatDraft.make({ ...open, copy })]
+}
+
+const homeReached = (homes: ReadonlyArray<Home>, pairingId: string) =>
+  homes.some((home) => home.pairing.id === pairingId && home.status === 'online' && home.draftsRead)
+
+/** When words that the home does not have go to it: after a pause once edited, or as asked. Emptied ones go at once. */
+type Going = 'edited' | 'rested' | 'now'
+
+type Changed = { readonly chatDrafts: Drafts; readonly commands: ReadonlyArray<DraftCommand> }
+
+/** Changes a chat's draft, puts it on this phone's storage, and sends it on to its home. */
+export const changedDraft = (
+  { homes, chatDrafts }: Pick<OwnerModel, 'homes' | 'chatDrafts'>,
+  open: OpenSession,
+  change: (draft: ChatDraft) => ChatDraft,
+  going: Going = 'edited',
+): Changed => {
+  const key = composerKey(open)
+  const before = chatDrafts[key] ?? emptyChatDraft
+  const changed = change(before)
+  const words = wordsOf(changed)
+  const { kept } = changed
+  const unsaved = homeReached(homes, open.pairingId) && kept.saving === null && !homeHas(kept, words)
+  const moves = unsaved && (going !== 'edited' || !sameWords(before, words))
+  const saves = moves && (going === 'now' || saysNothing(words))
+  const generation = kept.generation + 1
+  const after = saves ? { ...changed, kept: { ...kept, sent: words, saving: generation } } : changed
+  const { note, sending, stops } = after
+  const blank =
+    saysNothing(words) &&
+    note === '' &&
+    sending === null &&
+    stops.length === 0 &&
+    after.kept.generation === 0 &&
+    homeHas(after.kept, words)
+  const { [key]: _, ...others } = chatDrafts
+  return {
+    chatDrafts: blank ? others : { ...others, [key]: after },
+    commands: [
+      ...storageFollows(open, before, after),
+      ...(saves ? [SaveChatDraft.make({ ...open, generation, words })] : []),
+      ...(moves && !saves ? [RestChatDraft.make(open)] : []),
+    ],
+  }
+}
+
+const changedDrafts = (
+  model: Pick<OwnerModel, 'homes' | 'chatDrafts'>,
+  opens: ReadonlyArray<OpenSession>,
+  change: (draft: ChatDraft, open: OpenSession) => ChatDraft,
+  going?: Going,
+): Changed =>
+  opens.reduce<Changed>(
+    ({ chatDrafts, commands }, open) => {
+      const next = changedDraft({ ...model, chatDrafts }, open, (draft) => change(draft, open), going)
+      return { chatDrafts: next.chatDrafts, commands: [...commands, ...next.commands] }
+    },
+    { chatDrafts: model.chatDrafts, commands: [] },
+  )
+
+const takes = (draft: ChatDraft, { take, kept }: ReturnType<typeof met>, theirs: Words): ChatDraft => {
+  if (take === 'mine') return { ...draft, kept }
+  if (take === 'theirs' || includes(theirs, draft))
+    return { ...draft, ...wordsOf(theirs), returned: 0, putAhead: null, kept }
+  return { ...(includes(draft, theirs) ? draft : withMessagesAhead(draft, [theirs])), kept }
+}
+
+const chatsOf = (drafts: Drafts, pairingId: string): ReadonlyArray<OpenSession> => {
+  const prefix = composerKey({ pairingId, sessionId: '' })
+  return Object.keys(drafts)
+    .filter((key) => key.startsWith(prefix))
+    .map((key) => ({ pairingId, sessionId: key.slice(prefix.length) }))
+}
+
+/** Meets every draft of a home that has just connected. */
+export const metDrafts = (
+  model: Pick<OwnerModel, 'homes' | 'chatDrafts'>,
+  pairingId: string,
+  drafts: ReadonlyArray<HomeChatDraft>,
+): Changed => {
+  const theirs = new Map(drafts.map((draft) => [draft.sessionId, draft]))
+  const mine = chatsOf(model.chatDrafts, pairingId).filter(({ sessionId }) => !theirs.has(sessionId))
+  const opens = [...mine, ...drafts.map(({ sessionId }) => ({ pairingId, sessionId }))]
+  return changedDrafts(
+    model,
+    opens,
+    (draft, { sessionId }) => {
+      const { generation, words } = theirs.get(sessionId) ?? { generation: 0, words: noWords }
+      return takes(draft, met(draft.kept, draft, generation, words), words)
+    },
+    'rested',
+  )
+}
+
+export const heardDraft = (
+  model: Pick<OwnerModel, 'homes' | 'chatDrafts'>,
+  pairingId: string,
+  { sessionId, generation, words }: HomeChatDraft,
+): Changed =>
+  changedDraft(model, { pairingId, sessionId }, (draft) =>
+    takes(draft, heard(draft.kept, draft, generation, words), words),
+  )
+
+export const answeredSave = (
+  model: Pick<OwnerModel, 'homes' | 'chatDrafts'>,
+  open: OpenSession,
+  { generation, outcome, held }: DraftSaveAnswer,
+): Changed => {
+  const { kept } = model.chatDrafts[composerKey(open)] ?? emptyChatDraft
+  if (kept.saving !== generation) return { chatDrafts: model.chatDrafts, commands: [] }
+  const settled = { ...kept, saving: null }
+  switch (outcome) {
+    case 'saved': {
+      const confirmed = kept.sent ?? noWords
+      const saved = { generation, confirmed, sent: null, saving: null }
+      return changedDraft(model, open, (draft) => ({ ...draft, kept: saved }), 'rested')
+    }
+    case 'stale':
+      return changedDraft(
+        model,
+        open,
+        (draft) => ({ ...draft, kept: { ...settled, generation: held } }),
+        'now',
+      )
+    case 'closed':
+      return changedDraft(model, open, () => emptyChatDraft)
+    case 'refused':
+      return changedDraft(model, open, (draft) => ({ ...draft, kept: { ...settled, sent: null } }))
+    case 'lost':
+      return changedDraft(model, open, (draft) => ({ ...draft, kept: settled }))
+  }
+}
+
+/** The drafts that an earlier run of the app left on this phone. A message not sent then is back in its draft. */
+export const restoredDrafts = (copies: ReadonlyArray<DraftCopy>): Drafts =>
+  Object.fromEntries(
+    copies.map(({ words, sending, kept, ...open }) => {
+      const draft = { ...emptyChatDraft, ...words, kept }
+      const restored =
+        sending === null ? draft : { ...withMessagesAhead(draft, [sending]), returned: 1, putAhead: null }
+      return [composerKey(open), restored]
+    }),
+  )

@@ -606,7 +606,8 @@ fn following(
     let shown = images::in_message(source, &doc);
     let pictures = Rc::new(ctx.pictures.of_message(ctx.session, ctx.doc_host, &shown));
     let markdown = own(crate::markdown::linked(markdown, doc, pictures, t));
-    let drawn = attn_ui::system::dress(markdown, t).build(attn_ui::kit(t));
+    let drawn = attn_ui::system::dress_with_mentions(markdown, t, crate::markdown::ids::is_mention)
+        .build(attn_ui::kit(t));
     let copied = (ctx.pictures)
         .copied_in_message(ctx.session, ctx.doc_host, &shown)
         .into_iter()

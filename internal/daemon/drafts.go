@@ -32,6 +32,9 @@ func (d *Daemon) handleDraftSave(client *wsClient, msg *protocol.DraftSaveMessag
 }
 
 func (d *Daemon) projectDraft(profileID string, owner protocol.DraftOwner) {
+	if owner.Kind == protocol.DraftKindChat {
+		d.home.homeGateway.draftChanged(profileID, owner.ID)
+	}
 	d.projectSnapshot(protocol.EventDraftUpdated+":"+string(owner.Kind)+":"+owner.ID, func() {
 		draft, err := d.profileStore(profileID).Draft(owner)
 		if err != nil {

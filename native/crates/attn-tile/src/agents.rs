@@ -4,25 +4,30 @@
 use std::rc::Rc;
 
 use attn_ui::blocks::{
-    AgentFace, AgentLead, AgentRow, AgentState, SettlingLine, asks_marker, chain_mark, run_mark,
-    settling_line,
+    AgentFace, AgentLead, AgentRow, AgentState, SettlingLine, agent_tint, asks_marker, chain_mark,
+    run_mark, settling_line,
 };
 use attn_ui::system::{self, DotSize, ListRow};
 use attn_ui::{Glyph, Tokens};
 use rune::{Color, El, Tx, el};
 use rune_luau::{Data, HostNode, NodeArgs, Press};
 
+use crate::cards::{AgentAt, CardCall, CardLook, Cards};
 use crate::doors::SharedDoors;
 use crate::nodes::{attn_part, glyph_named};
 use crate::parts::{fields, is, key_of, pressable, said, surface, tint, tokens};
 use crate::screen::Screen;
 
-pub(crate) fn nodes<S: 'static>(doors: &SharedDoors, screen: &Rc<Screen>) -> Vec<HostNode> {
+pub(crate) fn nodes<S: 'static>(
+    doors: &SharedDoors,
+    screen: &Rc<Screen>,
+    cards: Option<Cards<S>>,
+) -> Vec<HostNode> {
     vec![
         logo(screen.clone(), doors.clone()),
         dot(doors.clone()),
         ask_mark::<S>(doors.clone()),
-        agent_row::<S>(screen.clone(), doors.clone()),
+        agent_row::<S>(screen.clone(), doors.clone(), cards),
     ]
 }
 
@@ -217,8 +222,12 @@ fn control(args: &NodeArgs, flag: &str, on: &str) -> Result<Option<Press>, Strin
 
 /// A script's `ui.agentRow({ key, name, harness, state, ... })`: one agent on a line, as attn's
 /// sidebar shows it. In a `ui.list` the list holds the keyboard and its `onOpen` is the row's
-/// press.
-fn agent_row<S: 'static>(screen: Rc<Screen>, doors: SharedDoors) -> HostNode {
+/// press. Its chain mark runs `onChain`, or without it opens the host's own card of the agent `id`.
+fn agent_row<S: 'static>(
+    screen: Rc<Screen>,
+    doors: SharedDoors,
+    cards: Option<Cards<S>>,
+) -> HostNode {
     attn_part("agentRow", &[], move |args| {
         let own = key_of(args)?;
         let key = doors.borrow().part(&own);
@@ -229,6 +238,16 @@ fn agent_row<S: 'static>(screen: Rc<Screen>, doors: SharedDoors) -> HostNode {
             label: args.string("says").map(str::to_owned),
             ..Lead::of(|name| args.data(name))?
         };
+        let at = (lead.id.clone()).map(|agent| AgentAt {
+            row: key.clone(),
+            agent,
+        });
+        let look = (at.clone()).map_or_else(CardLook::default, |at| screen.drew_agent(at));
+        let on_chain = args.press_later("onChain");
+        if on_chain.is_none() && args.get("onChainHover").is_some() {
+            return Err("onChainHover needs onChain".into());
+        }
+        let mut opens_card = None;
         let settles = settles(args, &screen, &key)?;
         let run = match fields(args, "run")? {
             None => None,
@@ -248,11 +267,24 @@ fn agent_row<S: 'static>(screen: Rc<Screen>, doors: SharedDoors) -> HostNode {
             None => None,
             Some(chain) => {
                 let label = said(chain.get("label")).ok_or("chain needs its label")?;
-                let press = args.press_later("onChain").ok_or("chain needs onChain")?;
                 let anchor = format!("{own}.chain");
                 let drawn = doors.borrow().part(&anchor);
                 let mark = chain_mark(drawn, label, mark_of(chain.get("mark"))?, &t);
-                Some(mark.on_press(anchored::<S>(press, anchor)))
+                Some(match on_chain {
+                    Some(press) => mark.on_press(anchored::<S>(press, anchor)),
+                    None => {
+                        let at = at.ok_or(
+                            "chain needs onChain, or the agent's id for attn's own card to open",
+                        )?;
+                        opens_card = cards.clone().map(|cards| (cards, at));
+                        match opens_card.clone() {
+                            Some((cards, at)) => mark.on_press(move |s: &mut S, tx: &mut Tx| {
+                                cards(s, &at, CardCall::Pressed, tx);
+                            }),
+                            None => mark,
+                        }
+                    }
+                })
             }
         };
         let (settle, snooze, unsnooze) = (
@@ -264,7 +296,10 @@ fn agent_row<S: 'static>(screen: Rc<Screen>, doors: SharedDoors) -> HostNode {
         let listed = screen.row_opens();
         let asks = count(args, "asks")?;
         let trailing = said(args.data("trailing").as_ref());
-        let tint = tint(args, &t)?;
+        let tint = match look.picked {
+            true => agent_tint(true, false, &t),
+            false => tint(args, &t)?,
+        };
         let help = args.string("help").map(str::to_owned);
         let row = with_line(settles, &screen, &key, |line| {
             let mut row = AgentRow::new(key.as_str(), name, lead.drawn(Some(&key), &screen))
@@ -273,7 +308,7 @@ fn agent_row<S: 'static>(screen: Rc<Screen>, doors: SharedDoors) -> HostNode {
                 .in_well(args.string("on") == Some("well"))
                 .in_view(args.flag("inView"))
                 .at_cursor(args.flag("atCursor"))
-                .ringed(args.flag("ring"))
+                .ringed(args.flag("ring") || look.opened)
                 .priority(args.flag("priority"))
                 .asks(asks)
                 .trailing(trailing)
@@ -303,6 +338,20 @@ fn agent_row<S: 'static>(screen: Rc<Screen>, doors: SharedDoors) -> HostNode {
         });
         let row = match opens {
             Some(p) => row.on_press(move |s: &mut S, tx: &mut Tx| p.run(s, tx, vec![])),
+            None => row,
+        };
+        let row = match opens_card {
+            Some((cards, at)) => {
+                let (left, left_at) = (cards.clone(), at.clone());
+                row.on_pointer_move_local(move |s: &mut S, _, tx: &mut Tx| {
+                    cards(s, &at, CardCall::Over, tx);
+                })
+                .on_hover_change(move |s: &mut S, entered, tx: &mut Tx| {
+                    if !entered {
+                        left(s, &left_at, CardCall::Left, tx);
+                    }
+                })
+            }
             None => row,
         };
         Ok(match args.press_later("onChainHover") {

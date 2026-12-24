@@ -97,6 +97,8 @@ const homeGatewayAttnDocAPI = 26
 
 const homeGatewayMentionsAPI = 37
 
+const homeGatewayChatDraftsAPI = 38
+
 func homeGatewayDelegationRole(role protocol.SessionDelegationRole) *homegateway.HomeGatewayDelegationRole {
 	out := &homegateway.HomeGatewayDelegationRole{Name: role.Name, Icon: role.Icon}
 	if role.Builtin != nil {
@@ -147,6 +149,10 @@ type homeGatewayConn struct {
 
 	changedSeedsMu sync.Mutex
 	changedSeeds   map[string]struct{}
+
+	draftChanges    chan struct{}
+	changedDraftsMu sync.Mutex
+	changedDrafts   map[string]struct{}
 
 	artifactsChanged chan struct{}
 	artifactsMu      sync.Mutex
@@ -306,6 +312,7 @@ func (d *Daemon) ServeHomeGateway(phone HomeGatewayPhone, stream HomeGatewayStre
 	defer stopClosing()
 
 	conn := &homeGatewayConn{phone: phone, caller: phoneCaller(phone), stream: stream, changed: make(chan struct{}, 1), gardenChanged: make(chan struct{}, 1), seedChanges: make(chan struct{}, 1), pinged: make(chan struct{}, 1), terminals: map[protocol.TerminalID]*homeGatewayTerminal{},
+		draftChanges: make(chan struct{}, 1), changedDrafts: map[string]struct{}{},
 		artifactsChanged: make(chan struct{}, 1), openArtifacts: map[string]struct{}{}, changedArtifacts: map[string]struct{}{}, chatQueue: newHomeGatewayQueue()}
 	ctx, cancel := context.WithCancel(d.life.Context())
 	defer cancel()
@@ -353,6 +360,10 @@ func (d *Daemon) ServeHomeGateway(phone HomeGatewayPhone, stream HomeGatewayStre
 				return d.homeGatewayRefuse(conn, phoneAccessOff)
 			}
 			if err := d.homeGatewaySendSeedChanges(conn); err != nil {
+				return err
+			}
+		case <-conn.draftChanges:
+			if err := d.homeGatewaySendDraftChanges(conn); err != nil {
 				return err
 			}
 		case <-conn.artifactsChanged:
@@ -419,6 +430,9 @@ func (d *Daemon) homeGatewayWelcome(conn *homeGatewayConn) error {
 		return err
 	}
 	if err := d.homeGatewaySendState(conn); err != nil {
+		return err
+	}
+	if err := d.homeGatewaySendDrafts(conn); err != nil {
 		return err
 	}
 	return d.homeGatewaySendGarden(conn)

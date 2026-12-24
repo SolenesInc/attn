@@ -112,6 +112,44 @@ describe('a mention in a chat', () => {
     ),
   )
 
+  it.effect('marks and opens an id that is the whole text of inline code', () =>
+    inChat(
+      `I planted \`fix-the-rounding\` (\`s-4n8r2k\`), and \`${heron}\` works on it. \`${reviewer}\` closed.`,
+      (w) =>
+        Effect.gen(function* () {
+          yield* answerSessions(w, [reviewer])
+          yield* w.expect(marked('s-4n8r2k', 'Growing')).toExist()
+          yield* w.expect(marked(heron, 'Working')).toExist()
+          yield* w.expect(marked(reviewer, 'Closed')).toExist()
+          yield* w.expect(role('link')).toHaveCount(3)
+          yield* w.press(link('s-4n8r2k'))
+          assert.strictEqual(w.home(personal).request('seed_get').command['seed_id'], 's-4n8r2k')
+          yield* w.press(role('button', /^‹/))
+          yield* w.press(link(heron))
+          assert.strictEqual(w.chats().at(-1)?.sessionId, heron)
+        }),
+    ),
+  )
+
+  it.effect('keeps other code as code', () =>
+    inChat(
+      [
+        `Run \`attn seed show s-4n8r2k\` or \`s-4n8r2k --json\`, not \`s-000000\` or \`${stranger}\`.`,
+        `\`\`\`\ns-4n8r2k\n\`\`\``,
+      ].join('\n\n'),
+      (w) =>
+        Effect.gen(function* () {
+          yield* w.expect(role('link')).toBeAbsent()
+          yield* answerSeeds(w, [])
+          yield* answerSessions(w, [])
+          yield* w.expect(role('link')).toBeAbsent()
+          const said = (yield* w.texts(testId('chat-answer'))).join('\n')
+          for (const code of ['attn seed show s-4n8r2k', 's-4n8r2k --json', 's-000000', stranger])
+            assert.include(said, code)
+        }),
+    ),
+  )
+
   it.effect('asks nothing about an address that is still being written', () =>
     inChat('[The old export](attn://seed/s-0d0', (w) =>
       Effect.gen(function* () {
@@ -161,7 +199,7 @@ describe('a mention in a chat', () => {
 
   it.effect('stays as it was with a home older than api 37', () =>
     inChat(
-      '[the total](attn://seed/s-4n8r2k) is s-4n8r2k.',
+      '[the total](attn://seed/s-4n8r2k) is s-4n8r2k, or `s-4n8r2k`.',
       (w) =>
         Effect.gen(function* () {
           yield* w.expect(role('link')).toHaveCount(1)
@@ -177,7 +215,9 @@ const namingAsk: PhoneAsk = {
   id: 'a-1',
   sessionId: 's1',
   subject: 'Which way?',
-  parts: [{ markdown: 'Read old-work first.', question: null, amendedAt: null }],
+  parts: [
+    { markdown: 'Read old-work first, or `s-abcdef`, not `old-work`.', question: null, amendedAt: null },
+  ],
   createdAt: now - 60_000,
   seedSlug: 'cache-store',
   seedTitle: 'Cache store',
@@ -203,10 +243,38 @@ it.effect('marks the seeds that an ask names, and one its garden no longer lists
       yield* w.press(Locator.text('Which way?'))
       yield* w.replyTo(w.home(personal).request('ask_seed_mentions'), {
         event: 'ask_seed_mentions_result',
-        mentions: [{ text: 'old-work', seed_id: 's-abcdef' }],
+        mentions: [
+          { text: 'old-work', seed_id: 's-abcdef' },
+          { text: 's-abcdef', seed_id: 's-abcdef' },
+        ],
       })
       yield* answerSeeds(w, [{ id: 's-abcdef', status: 'withered' }])
       yield* w.expect(marked('old-work', 'Withered')).toExist()
+      yield* w.expect(marked('s-abcdef', 'Withered')).toExist()
+      yield* w.expect(role('link')).toHaveCount(2)
+    }),
+  ),
+)
+
+it.effect('keeps the subject of an ask when only it names a seed in backticks', () =>
+  phone({ pairings: [personal] }, (w) =>
+    Effect.gen(function* () {
+      yield* w.home(personal).welcome(37)
+      yield* w.home(personal).sessions([])
+      yield* w.home(personal).garden([seed('s-4n8r2k', 'Fix the rounding', { status: 'growing' })])
+      yield* w.home(personal).asks([
+        {
+          ...namingAsk,
+          subject: 'Ship `s-4n8r2k` today?',
+          parts: [{ markdown: '# Ready to ship\n\nIt passed.', question: null, amendedAt: null }],
+        },
+      ])
+      yield* w.press(Locator.text('Ship s-4n8r2k today?'))
+      yield* w.replyTo(w.home(personal).request('ask_seed_mentions'), {
+        event: 'ask_seed_mentions_result',
+        mentions: [{ text: 's-4n8r2k', seed_id: 's-4n8r2k' }],
+      })
+      yield* w.expect(marked('s-4n8r2k', 'Growing')).toExist()
     }),
   ),
 )

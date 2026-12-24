@@ -120,7 +120,7 @@ pub use text_field::{TextArea, TextInput};
 pub use trigger::{Trigger, TriggerLook};
 pub(crate) use type_role::lines_at;
 pub use type_role::{Type, width_of, words};
-pub use word_look::{dress, word_look};
+pub use word_look::{dress, dress_with_mentions, word_look};
 
 use crate::Tokens;
 

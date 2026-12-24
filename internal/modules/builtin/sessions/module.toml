@@ -14,9 +14,6 @@ in = "window"
 [data.filter]
 in = "window"
 
-[data.peek]
-in = "window"
-
 [screen.home]
 script = "home.luau"
 place  = "tile"

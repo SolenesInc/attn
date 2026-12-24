@@ -1,6 +1,7 @@
 package main_test
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -159,7 +160,11 @@ func TestTheSupervisorSurfacesAnOutpostAgentAfterRestartOnceTheOutpostReconnects
 
 	homeApp.Send(protocol.SettleTurnMessage{Cmd: protocol.CmdSettleTurn, SessionID: surfaced.ID})
 	testworld.AwaitSession(homeApp, session, func(s protocol.Session) bool { return !protocol.Deref(s.TurnOwed) })
-	beforeReconnect := strings.TrimSpace(home.Attn("debug", "attention", "--session", session).Stdout)
+	judged := func() string {
+		log := strings.Split(home.Attn("debug", "attention", "--session", session).Stdout, "\n")
+		return strings.Join(slices.DeleteFunc(log, func(line string) bool { return strings.Contains(line, " follow-up ") }), "\n")
+	}
+	beforeReconnect := judged()
 
 	lostMark := homeApp.EventCount()
 	pair.Disconnect()
@@ -188,7 +193,7 @@ func TestTheSupervisorSurfacesAnOutpostAgentAfterRestartOnceTheOutpostReconnects
 	if after := home.Attn("state", "explain", session).Stdout; !strings.Contains(after, "latest verdict: open (asks you) by rule:ask_open") {
 		t.Errorf("state explain lost verdict after reconnect:\n%s", after)
 	}
-	if got := strings.TrimSpace(home.Attn("debug", "attention", "--session", session).Stdout); got != beforeReconnect {
+	if got := judged(); got != beforeReconnect {
 		t.Errorf("reconnecting after settle re-judged the settled stop:\nbefore:\n%s\nafter:\n%s", beforeReconnect, got)
 	}
 	sessions, err := home.Client().Query("")

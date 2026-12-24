@@ -231,7 +231,7 @@ func (d *Daemon) readMonitorLastAssistant(ctx context.Context, msg protocol.Moni
 		return protocol.MonitorLastAssistantResult{Text: message}, err
 	}
 	reply, err := d.conversationsOf(ref).LastReply(ctx, ref, math.MaxInt)
-	return protocol.MonitorLastAssistantResult{Text: lastRunes(reply, agentPeekMessageMaxChars), FirstLine: protocol.Ptr(bot.FirstLine(reply))}, err
+	return protocol.MonitorLastAssistantResult{Text: lastRunes(reply, agentPeekMessageMaxChars), FirstLine: protocol.Ptr(bot.FirstLine(reply).Text)}, err
 }
 
 func lastRunes(text string, limit int) string {

@@ -210,8 +210,12 @@ impl Talk {
     }
 
     pub(super) fn composed(&self) -> Message {
-        let pictures: Vec<Held> = (self.attached().into_iter()).map(|at| at.held).collect();
-        let files = self.attached_files();
+        self.composed_of(self.attached(), self.attached_files())
+    }
+
+    /// The message that a send makes of the words with these of its pictures and files.
+    fn composed_of(&self, pictures: Vec<Attached>, files: Vec<files::Attached>) -> Message {
+        let pictures: Vec<Held> = pictures.into_iter().map(|at| at.held).collect();
         let is_picture = |id: &str| pictures.iter().any(|held| held.picture.id == id);
         let text = match composer_md::holds_only_pictures(&self.draft, is_picture) {
             true => String::new(),
@@ -228,6 +232,25 @@ impl Talk {
             files,
             ..Message::default()
         }
+    }
+
+    /// The Markdown that a send gives the agent when only these pictures and files go.
+    pub(super) fn sent_markdown(
+        &self,
+        pictures: Vec<Attached>,
+        files: Vec<files::Attached>,
+    ) -> String {
+        let mut message = self.composed_of(pictures, files);
+        message.name_paths();
+        message.text
+    }
+
+    pub(super) fn compose_from(&mut self, markdown: String, pictures: Vec<Held>) {
+        self.compose([Message {
+            text: markdown,
+            pictures,
+            ..Message::default()
+        }]);
     }
 
     fn held_behind_files(&self) -> impl Iterator<Item = &Message> {

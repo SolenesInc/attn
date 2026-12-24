@@ -1,6 +1,6 @@
 use rune::El;
 
-use super::{AgentState, MonogramSize, agent_title, monogram};
+use super::{AgentState, MarkIn, MentionMark, MonogramSize, agent_title, monogram};
 use crate::Tokens;
 use crate::system::{DotShape, DotSize, ListRow, Type, dot, words};
 
@@ -10,6 +10,9 @@ pub struct BotRow<'a> {
     pub name: &'a str,
     /// The line under its name, such as the last thing it said.
     pub subtitle: Option<&'a str>,
+    /// The state of each thing that line names, with the byte of the line its name starts at. A
+    /// place that is none in the line draws no mark.
+    pub mentions: Vec<(i64, MentionMark)>,
     pub state: AgentState,
     /// It said something the person has not seen.
     pub unread: bool,
@@ -52,12 +55,18 @@ impl BotRow<'_> {
             line = line.unfocusable();
         }
         if let Some(said) = self.subtitle {
-            line = line.subtitle_el(
-                words(said.to_owned(), Type::Small, subtitle_ink)
-                    .single_line()
-                    .truncate()
-                    .shrink(),
-            );
+            let said = words(said.to_owned(), Type::Small, subtitle_ink)
+                .single_line()
+                .truncate()
+                .shrink();
+            let marked = self
+                .mentions
+                .iter()
+                .fold(said, |said, (at, mark)| match usize::try_from(*at) {
+                    Ok(at) => said.inline_icon(at, mark.icon(MarkIn::Row, t)),
+                    Err(_) => said,
+                });
+            line = line.subtitle_el(marked);
         }
         let value = match (self.in_view, unread) {
             (true, _) => format!("selected, {}", state.wire()),

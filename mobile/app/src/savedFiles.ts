@@ -5,7 +5,10 @@ import { HomeGatewayFileKind, type HomeGatewayFileOpened } from 'attn-phone-core
 import { Schema } from 'effect'
 import type * as native from './native'
 
-type NativeFiles = ReturnType<typeof native.files>
+type NativeFiles = Pick<
+  ReturnType<typeof native.files>,
+  'held' | 'append' | 'rename' | 'remove' | 'uri' | 'openedAt'
+>
 
 // The time that the user chose for the copies a home keeps (ask a-8qvc6n), so that a phone keeps none longer.
 export const fileKeptMs = 7 * 24 * 60 * 60 * 1000
@@ -30,6 +33,14 @@ export type SavedFile = typeof SavedFile.Type
 const hashed = (text: string) => bytesToHex(sha256(new TextEncoder().encode(text))).slice(0, 32)
 
 export const folderOf = (pairingId: string) => hashed(pairingId)
+
+export const draftPath = ({
+  pairingId,
+  sessionId,
+}: {
+  readonly pairingId: string
+  readonly sessionId: string
+}) => `${folderOf(pairingId)}/${hashed(sessionId)}.json`
 
 const openedFile = (opened: HomeGatewayFileOpened): OpenedFile => ({
   name: opened.name,

@@ -28,10 +28,13 @@ using TypeSpec.JsonSchema;
 // Since api 37, a session names the bot whose chat it is, and the phone asks
 // about seeds and closed sessions it does not hold with seed_lookup and
 // sessions_closed.
+// Since api 38, the phone shares each chat's unsent message with the apps: the
+// home sends chat_drafts and chat_draft, and the phone saves with
+// chat_draft_save.
 @jsonSchema
 namespace HomeGateway;
 
-const HOME_GATEWAY_API_VERSION = 37;
+const HOME_GATEWAY_API_VERSION = 38;
 
 // The home refuses a hello below it, with a message the phone shows.
 const HOME_GATEWAY_OLDEST_API_VERSION = 10;
@@ -829,6 +832,59 @@ model HomeGatewayChatPictureError {
   event: "chat_picture_error";
   request_id: string;
   message: string;
+}
+
+// Since api 38: every unsent message of the profile's chats, once in each
+// conversation, after welcome. A chat that is not in it has none.
+model HomeGatewayChatDrafts {
+  event: "chat_drafts";
+  drafts: HomeGatewayChatDraft[];
+}
+
+// Since api 38: one chat's unsent message, after each save of it, the phone's
+// own included.
+model HomeGatewayChatDraftChanged {
+  event: "chat_draft";
+  draft: HomeGatewayChatDraft;
+}
+
+// text is the Markdown that submit_prompt takes, and names the pictures by
+// their place, as [Picture 1]. Both are empty once the message is sent or
+// emptied. generation rises with each save.
+model HomeGatewayChatDraft {
+  session_id: string;
+  generation: int32;
+  text: string;
+  pictures: HomeGatewayChatDraftPicture[];
+}
+
+model HomeGatewayChatDraftPicture {
+  id: string;
+  width: int32;
+  height: int32;
+}
+
+// Since api 38: saves the whole message, one generation after the last one the
+// phone knows. pictures holds the ids of pictures of this chat.
+model HomeGatewayChatDraftSave {
+  cmd: "chat_draft_save";
+  request_id: string;
+  session_id: string;
+  generation: int32;
+  text: string;
+  pictures: string[];
+}
+
+// error is absent on success. stale says that the home holds the draft at
+// generation or later, and kept it. closed says that the chat is gone, and its
+// draft with it.
+model HomeGatewayChatDraftSaveResult {
+  event: "chat_draft_save_result";
+  request_id: string;
+  generation: int32;
+  stale?: boolean;
+  closed?: boolean;
+  error?: string;
 }
 
 // Where the phone shows the link it follows: an ask, one message of a chat's

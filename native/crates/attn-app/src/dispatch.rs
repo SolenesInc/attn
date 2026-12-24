@@ -117,7 +117,7 @@ fn dispatch_tile_window(state: &mut State, action: Action, tx: &mut Tx) -> Outco
     match action {
         Action::FileOpen if crate::notebook::find_note(state, tx) => Outcome::Ran,
         Action::TerminalFind => Outcome::from_bool(crate::desktop::find_in_tile(state, tx)),
-        Action::SessionDetails if crate::desktop::shows_mark_card(state) => {
+        Action::SessionDetails if crate::desktop::shows_card_in_tile_window(state) => {
             crate::desktop::header_pop::take_keyboard(state, tx);
             Outcome::Ran
         }

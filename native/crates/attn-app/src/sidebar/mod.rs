@@ -302,6 +302,7 @@ fn desktop_sidebar(state: &State, t: &Tokens) -> El {
             std::sync::Arc::as_ptr(&facts.bots) as usize,
             bots::enabled(facts),
             state.window.bots.reads(),
+            state.readings.ids.clone(),
             facts.tile_contents.revision,
         ),
         (

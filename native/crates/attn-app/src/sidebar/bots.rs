@@ -7,6 +7,7 @@ use rune::{El, Key, KeyEvent, TextEdit, Tx, col};
 
 use super::model::AgentState;
 use crate::State;
+use crate::markdown::ids;
 use crate::requests::Answer;
 use crate::setting;
 use crate::shell::Layer;
@@ -446,7 +447,7 @@ pub(crate) fn section(state: &State, active_session: Option<&str>, t: &Tokens) -
         .map(|(index, bot)| {
             let session = state.facts.sessions.iter().find(|s| s.id == bot.session_id);
             let selected = active_session == Some(bot.session_id.as_str());
-            bot_row(bot, session, selected, index, &bot_ids, t)
+            bot_row(state, bot, session, selected, index, &bot_ids, t)
         })
         .collect();
     Some(
@@ -506,7 +507,9 @@ fn make_card(make: &MakeBox, t: &Tokens) -> El {
     .build(&make.draft.text, input, submit_typed, close_make, t)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn bot_row(
+    state: &State,
     bot: &Bot,
     session: Option<&Session>,
     selected: bool,
@@ -514,10 +517,17 @@ fn bot_row(
     bot_ids: &[String],
     t: &Tokens,
 ) -> El {
+    let said = bot.last_line.as_deref().filter(|line| !line.is_empty());
+    let described = || bot.description.as_deref().filter(|line| !line.is_empty());
+    let named = said.and(bot.last_line_mentions.as_deref());
+    let ids = &state.readings.ids;
     let row = BotRow {
         key: format!("sidebar.bot.{}", bot.id),
         name: &bot.name,
-        subtitle: subtitle(bot),
+        subtitle: said.or_else(described),
+        mentions: (named.unwrap_or_default().iter())
+            .filter_map(|m| Some((m.at, ids.mark(&ids::in_line(m)?)?)))
+            .collect(),
         state: session
             .map(|s| AgentState::parse(&s.state))
             .unwrap_or(AgentState::Idle),
@@ -560,10 +570,4 @@ fn bot_row(
                 _ => false,
             },
         )
-}
-
-fn subtitle(bot: &Bot) -> Option<&str> {
-    let said = |line: &'_ str| !line.is_empty();
-    (bot.last_line.as_deref().filter(|line| said(line)))
-        .or_else(|| bot.description.as_deref().filter(|line| said(line)))
 }

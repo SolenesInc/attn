@@ -62,6 +62,7 @@ fn choose(state: &mut State, choice: Choice, tx: &mut Tx) {
     };
     state.window.pop_overlay(crate::focus::Overlay::Snooze, tx);
     if menu.wait {
+        super::actions::turn_ends(state, &menu.session, true);
         let _ = state.daemon.send(&WaitSessionMessage {
             session_id: menu.session,
             until: iso(choice.until(menu.opened_ms)),
@@ -72,7 +73,8 @@ fn choose(state: &mut State, choice: Choice, tx: &mut Tx) {
     }
 }
 
-pub(crate) fn snooze_turn(state: &State, session: &str, choice: Choice, opened_ms: i64) {
+pub(crate) fn snooze_turn(state: &mut State, session: &str, choice: Choice, opened_ms: i64) {
+    super::actions::turn_ends(state, session, true);
     let _ = state.daemon.send(&SnoozeTurnMessage {
         session_id: session.into(),
         until: iso(choice.until(opened_ms)),

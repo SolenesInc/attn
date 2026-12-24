@@ -716,7 +716,8 @@ impl<'a> Prose<'a> {
                 .on_link_tx(move |state: &mut State, href: &str, tx: &mut Tx| {
                     follow_pressed_link(state, &document, href, tx)
                 });
-            attn_ui::system::dress(read, self.t).build(attn_ui::kit(self.t))
+            attn_ui::system::dress_with_mentions(read, self.t, ids::is_mention)
+                .build(attn_ui::kit(self.t))
         });
         let shows = markdown::Shows::Ask(self.at.ask.to_string());
         col()

@@ -12,7 +12,7 @@ use rune::{Color, El, Key, KeyEvent, Tx, col};
 use rune_kit::Placement;
 
 use super::agent_card::{
-    Card, Go, Link, doing, follow, go_button, goes, held, open_seed, role_ink, select, who,
+    Card, Go, Link, doing, follow, go_button, goes, held, name_of, open_seed, role_ink, select, who,
 };
 use super::fit::{Level, Widths};
 use super::header_pop::{self, Pop, What};
@@ -172,6 +172,9 @@ pub(crate) fn tree<'a>(id: &str, facts: &'a Facts) -> (Vec<(Link<'a>, usize)>, O
         if let Some(dispatcher) = link.dispatcher_id() {
             delegates.entry(dispatcher).or_default().push(*link);
         }
+    }
+    for level in delegates.values_mut() {
+        level.sort_by_cached_key(|link| (name_of(*link, facts).to_lowercase(), link.id()));
     }
     let mut ancestors = HashSet::new();
     let mut root = current;
@@ -449,8 +452,8 @@ pub(crate) fn popover(state: &State, pop: &Pop, t: &Tokens) -> Option<El> {
     let surface = if pop.pinned {
         surface
             .on_key(pinned_key)
-            .modal_tx(true, |state: &mut State, _: &mut Tx| {
-                header_pop::close(state)
+            .modal_tx(true, |state: &mut State, tx: &mut Tx| {
+                header_pop::close_returning_focus(state, tx);
             })
             .modal_press_through(true)
             .modal_wheel_outside(true)
@@ -460,6 +463,10 @@ pub(crate) fn popover(state: &State, pop: &Pop, t: &Tokens) -> Option<El> {
     let (anchor, placement) = match &pop.host {
         header_pop::Host::Tile(_) => (pop.anchor(), Placement::BottomStart),
         header_pop::Host::Row(row) => (row.clone(), Placement::RightStart),
+        header_pop::Host::Screen { place, at } => (
+            state.scripts.agent_drawn_as(place, at),
+            crate::module::beside_a_row(place),
+        ),
         header_pop::Host::Mark(_) => (pop.anchor(), Placement::BottomStart),
     };
     Some(rune_kit::popover::anchored(

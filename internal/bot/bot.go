@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -29,7 +30,32 @@ type Bot struct {
 	InstructionsVersion int
 	Folder              string
 	SessionID           string
-	LastLine            string
+	LastLine            Line
+}
+
+// Line is one plain line with the seeds, agents and bots it names, in the line's order.
+type Line struct {
+	Text     string
+	Mentions []Mention
+}
+
+type MentionKind string
+
+const (
+	NamesSeed    MentionKind = "seed"
+	NamesSession MentionKind = "session"
+	NamesBot     MentionKind = "bot"
+)
+
+// Mention is a thing that a line names by words starting at byte At of its text.
+type Mention struct {
+	At   int         `json:"at"`
+	Kind MentionKind `json:"kind"`
+	ID   string      `json:"id"`
+}
+
+func (l Line) Equal(other Line) bool {
+	return l.Text == other.Text && slices.Equal(l.Mentions, other.Mentions)
 }
 
 type Maker string
@@ -144,11 +170,36 @@ func ReserveFolder(parent, name string) (string, error) {
 	}
 }
 
-func FirstLine(message string) string {
+func FirstLine(message string) Line {
 	for _, line := range strings.Split(message, "\n") {
-		if plain := strings.TrimSpace(attndoc.PlainText(attndoc.ImportMarkdown(line))); plain != "" {
-			return plain
+		plain, links := attndoc.PlainTextLinks(attndoc.ImportMarkdown(line))
+		if plain == "" {
+			continue
 		}
+		first := Line{Text: plain}
+		for _, link := range links {
+			if kind, id, ok := named(link.Href); ok {
+				first.Mentions = append(first.Mentions, Mention{At: link.At, Kind: kind, ID: id})
+			}
+		}
+		return first
 	}
-	return ""
+	return Line{}
+}
+
+func named(href string) (MentionKind, string, bool) {
+	path, ok := strings.CutPrefix(href, "attn://")
+	if !ok {
+		return "", "", false
+	}
+	kind, id, _ := strings.Cut(path, "/")
+	switch kind := MentionKind(kind); kind {
+	case NamesSeed, NamesSession, NamesBot:
+		return kind, id, id != "" && !strings.ContainsFunc(id, notInID)
+	}
+	return "", "", false
+}
+
+func notInID(r rune) bool {
+	return r != '-' && (r > unicode.MaxASCII || !unicode.IsLetter(r) && !unicode.IsDigit(r))
 }

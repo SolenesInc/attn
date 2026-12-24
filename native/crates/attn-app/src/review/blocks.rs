@@ -3,7 +3,7 @@ use std::rc::Rc;
 
 use attn_protocol::{MarkdownAnnotation, ReviewRow, ReviewStop};
 use attn_ui::Tokens;
-use attn_ui::blocks::{Stack, edged};
+use attn_ui::blocks::{MarkIn, Stack, edged};
 use attn_ui::system::{Reading, grounded, read_as};
 use pulldown_cmark::{Event, HeadingLevel, Options, Parser, Tag, TagEnd, TextMergeStream};
 use rune::{El, Image, Link, Span, col, text};
@@ -438,7 +438,7 @@ fn worded(ops: &[(Op, Word)], key: String, document: &Document, t: &Tokens) -> E
         .into_iter()
         .fold(text(said), |said, (range, href)| {
             let said = match document.ids.drawn(&href) {
-                Drawn::Marked(mark) => said.inline_icon(range.start, mark.icon(t)),
+                Drawn::Marked(mark) => said.inline_icon(range.start, mark.icon(MarkIn::Reading, t)),
                 Drawn::Ordinary | Drawn::Gone => said,
             };
             said.link(Link::new(range, href))
@@ -481,7 +481,8 @@ fn drawn(source: &str, (document, pictures): File, t: &Tokens) -> El {
         Some(crate::markdown::PROSE_MEASURE),
         None,
     ));
-    let read = attn_ui::system::dress(read, t).build(attn_ui::kit(t));
+    let read =
+        attn_ui::system::dress_with_mentions(read, t, ids::is_mention).build(attn_ui::kit(t));
     ids::pointed(read, ids::Cards::All)
 }
 

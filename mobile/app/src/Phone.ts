@@ -3,6 +3,7 @@ import { FileLeft, FileRefused, fetchFile, type FileLink } from 'attn-phone-core
 import { ImageRefused, fetchImageData, type ImageSource } from 'attn-phone-core/images'
 import { fromBase64Url, toBase64, toBase64Url } from 'attn-phone-core/bytes'
 import { newChat, type Chat, type ChatView } from 'attn-phone-core/chat/chat'
+import { DraftCopy } from 'attn-phone-core/chat/draft'
 import {
   inlineReplyCommand,
   sendInlineReply,
@@ -33,7 +34,15 @@ import { phoneKeysFromSecrets, randomPhoneKeySecrets, type PhoneKeys } from 'att
 import { Clock, Context, Data, Effect, Layer, Queue, Schema, Stream } from 'effect'
 import * as TurboModuleRegistry from 'react-native/Libraries/TurboModule/TurboModuleRegistry'
 import * as native from './native'
-import { fileKeptMs, folderOf, saving, type OpenedFile, type SavedFile, type Saving } from './savedFiles'
+import {
+  draftPath,
+  fileKeptMs,
+  folderOf,
+  saving,
+  type OpenedFile,
+  type SavedFile,
+  type Saving,
+} from './savedFiles'
 import {
   pushTokenBody,
   signPushToken,
@@ -102,6 +111,10 @@ type Following = {
   readonly chat: Chat
   close: (() => void) | null
 }
+
+export type DraftOf = Pick<DraftCopy, 'pairingId' | 'sessionId'>
+
+const StoredDraft = Schema.fromJsonString(DraftCopy)
 
 const StoredPairings = Schema.fromJsonString(Schema.Array(Pairing))
 const pairingsKey = 'pairings'
@@ -369,6 +382,9 @@ export class Phone extends Context.Service<
       file: Pick<SavedFile, 'path' | 'mediaType'>,
     ) => Effect.Effect<boolean, PhoneError>
     readonly shareFile: (file: Pick<SavedFile, 'path' | 'mediaType'>) => Effect.Effect<void, PhoneError>
+    /** Puts a draft on this phone's storage, or removes it once its home has it. */
+    readonly keepDraft: (open: DraftOf, copy: DraftCopy | null) => Effect.Effect<void>
+    readonly keptDrafts: (pairings: ReadonlyArray<Pairing>) => Effect.Effect<ReadonlyArray<DraftCopy>>
     readonly forgetOldFiles: (pairings: ReadonlyArray<Pairing>) => Effect.Effect<void>
     readonly copy: (text: string) => Effect.Effect<void, PhoneError>
     readonly timing: (reps: number) => Effect.Effect<string, PhoneError>
@@ -623,6 +639,29 @@ export class Phone extends Context.Service<
           Effect.tryPromise({ try: () => native.files()[how](path, mediaType), catch: phoneError }),
         shareFile: ({ path, mediaType }) =>
           Effect.tryPromise({ try: () => native.files().share(path, mediaType), catch: phoneError }),
+        keepDraft: (open, copy) =>
+          Effect.try(() =>
+            native.files().keepDraft(draftPath(open), copy === null ? null : JSON.stringify(copy)),
+          ).pipe(
+            Effect.catch((error) => Effect.logError('attn could not keep a draft on this phone', error)),
+          ),
+        keptDrafts: (pairings) =>
+          Effect.try(() => native.files().drafts()).pipe(
+            Effect.flatMap(
+              Effect.forEach((stored) =>
+                Schema.decodeEffect(StoredDraft)(stored).pipe(
+                  Effect.map((copy) => (pairings.some(({ id }) => id === copy.pairingId) ? [copy] : [])),
+                  Effect.catch((error) =>
+                    Effect.as(Effect.logError('attn could not read a draft on this phone', error), []),
+                  ),
+                ),
+              ),
+            ),
+            Effect.map((drafts) => drafts.flat()),
+            Effect.catch((error) =>
+              Effect.as(Effect.logError('attn could not read the drafts on this phone', error), []),
+            ),
+          ),
         forgetOldFiles,
         copy: (text) =>
           Effect.tryPromise({

@@ -135,6 +135,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "attn-machine"
+version = "0.0.0"
+dependencies = [
+ "attn-foundation",
+ "attn-protocol",
+ "attn-rt",
+ "bytes",
+ "flate2",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "libc",
+ "parking_lot",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
 name = "attn-markdown"
 version = "0.0.0"
 dependencies = [
@@ -186,6 +207,7 @@ name = "attnd"
 version = "0.0.0"
 dependencies = [
  "attn-foundation",
+ "attn-machine",
  "attn-protocol",
  "attn-rt",
  "base64",

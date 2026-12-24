@@ -29,6 +29,9 @@ import {
   type HomeGatewayChatPictureChunk,
   type HomeGatewayChatPictureError,
   type HomeGatewayAskSeedMentionsResult,
+  type HomeGatewayChatDraftChanged,
+  type HomeGatewayChatDrafts,
+  type HomeGatewayChatDraftSaveResult,
   type HomeGatewayAsks,
   type HomeGatewayChatApproveResult,
   type HomeGatewayChatResult,
@@ -78,6 +81,9 @@ export type HomeGatewayEvent =
   | HomeGatewayChatPictureChunk
   | HomeGatewayChatPictureError
   | HomeGatewayAskSeedMentionsResult
+  | HomeGatewayChatDraftChanged
+  | HomeGatewayChatDrafts
+  | HomeGatewayChatDraftSaveResult
   | HomeGatewayAskCommandOpenResult
   | HomeGatewayFileOpened
   | HomeGatewayFileError
@@ -360,6 +366,12 @@ export function decodeHomeGatewayEvent(frame: string): HomeGatewayEvent | null {
           ),
         }),
       )
+    case 'chat_drafts':
+      return Convert.toHomeGatewayChatDrafts(frame)
+    case 'chat_draft':
+      return Convert.toHomeGatewayChatDraftChanged(frame)
+    case 'chat_draft_save_result':
+      return Convert.toHomeGatewayChatDraftSaveResult(frame)
     case 'chat_rows_result':
       return Convert.toHomeGatewayChatRowsResult(frame)
     case 'courier_ended':

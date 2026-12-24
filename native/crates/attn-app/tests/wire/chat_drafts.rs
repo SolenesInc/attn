@@ -381,6 +381,44 @@ fn a_composer_follows_what_another_window_saves() {
     assert!(world.runtime_is_at_rest());
 }
 
+#[test]
+fn a_phones_edit_of_a_formatted_prompt_keeps_its_format_picture_and_file() {
+    let (held, data) = (Drafts::default(), tempfile::tempdir().unwrap());
+    let daemon = Daemon::scripted();
+    daemon.on("attachment_put", taken);
+    let mut world = launch(daemon, &held, data.path());
+    write(&mut world, "- match **this** ");
+    let shot = paste(&mut world, &png(40, 30));
+    draft_saves(&mut world);
+    let kept = held.get("chat", SESSION).unwrap();
+    let mut chat = kept.chat.clone().unwrap();
+    assert_eq!(
+        chat.markdown.as_deref(),
+        Some("- match **this** [Picture 1]")
+    );
+
+    let file = "`/home/v/.cache/attn/files/4f/notes.txt`";
+    chat = ChatDraft {
+        markdown: Some(format!("- match **this** [Picture 1]\n- see {file}")),
+        pictures: chat.pictures,
+        ..ChatDraft::default()
+    };
+    world.daemon.emit(pushed(Draft {
+        chat: Some(chat),
+        generation: kept.generation + 1,
+        ..kept
+    }));
+    world.settle();
+    assert_eq!(attached(&world), std::slice::from_ref(&shot));
+    draft_saves(&mut world);
+    assert_eq!(world.daemon.sent_of("draft_save").len(), 1);
+    press_send(&mut world);
+    let said = format!("- match **this** [Picture 1]\n- see {file}");
+    assert_eq!(sends(&world), [(said, vec![shot])]);
+    draft_saves(&mut world);
+    assert!(held.get("chat", SESSION).unwrap().chat.is_none());
+}
+
 fn pop_out(world: &mut World) -> String {
     let mut chat = pane("c");
     chat["window"] = json!({"x": 60.0, "y": 60.0, "width": 900.0, "height": 700.0});

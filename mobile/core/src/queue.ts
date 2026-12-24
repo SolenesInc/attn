@@ -140,6 +140,7 @@ export const Home = Schema.Struct({
   asks: Schema.Array(PhoneAsk),
   garden: Schema.NullOr(Schema.Array(GardenSeed)),
   pushPrefs: PushPrefs,
+  draftsRead: Schema.Boolean,
 })
 export type Home = typeof Home.Type
 

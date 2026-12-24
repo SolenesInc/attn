@@ -16,6 +16,7 @@ import type {
   HomeGatewayAskCommandRunState as RunState,
   HomeGatewayAskQuestionKind as QuestionKind,
   HomeGatewayAskWhenOp as WhenOp,
+  HomeGatewayChatDraft,
   HomeGatewayChatStopTarget,
   HomeGatewayCrewMemberBetweenSessions,
   HomeGatewayPushBellScope,
@@ -46,6 +47,8 @@ import type { CrewMemberBetweenSessions, QueueSession } from 'attn-phone-core/qu
 import { Effect, Layer, Queue, Stream } from 'effect'
 import { TestClock } from 'effect/testing'
 import { AppNoDeps, appLayers } from './App'
+import type { DraftCopy } from 'attn-phone-core/chat/draft'
+import { composerKey } from './chatDrafts'
 import { AppRoute } from './routes'
 import { islandName } from './terminal/Island'
 import { deliverWebViewMessage } from './webViewMessages'
@@ -485,6 +488,7 @@ type Options = {
   readonly unreadablePairings?: string
   readonly pairingsLoad?: 'answered' | 'pending'
   readonly platform?: 'android' | 'ios'
+  readonly drafts?: ReadonlyArray<DraftCopy>
 }
 
 const sendingFailure = (message: string) => new PhoneError({ message })
@@ -494,6 +498,7 @@ const makeWorld = (options: Options) =>
     let stored: ReadonlyArray<Pairing> = options.pairings ?? []
     const saves: Array<ReadonlyArray<Pairing>> = []
     let saveFailure: string | null = null
+    const drafts = new Map((options.drafts ?? []).map((copy) => [composerKey(copy), copy]))
     const calls: Array<Call> = []
     const sent: Array<{ readonly pairingId: string; readonly command: HomeCommand }> = []
     const reconciled: Array<{
@@ -621,6 +626,12 @@ const makeWorld = (options: Options) =>
         pending((answer) => ({ kind: 'showFile', how, path, mediaType, ...answer })),
       shareFile: ({ path, mediaType }) =>
         pending((answer) => ({ kind: 'shareFile', path, mediaType, ...answer })),
+      keepDraft: (open, copy) =>
+        Effect.sync(() => {
+          drafts.delete(composerKey(open))
+          if (copy !== null) drafts.set(composerKey(open), copy)
+        }),
+      keptDrafts: () => Effect.sync(() => [...drafts.values()]),
       forgetOldFiles: (pairings) => Effect.sync(() => void filesKeptFor.push(pairings.map(({ id }) => id))),
       copy: (text) => pending((answer) => ({ kind: 'copy', text, ...answer })),
       timing: (reps) => pending((answer) => ({ kind: 'timing', reps, ...answer })),
@@ -783,6 +794,9 @@ const makeWorld = (options: Options) =>
         linkEvent(pairing.id, { _tag: 'Asks', asks: asks.map(gatewayAsk) }),
       garden: (seeds: ReadonlyArray<GardenSeed>) =>
         linkEvent(pairing.id, { _tag: 'Garden', seeds: seeds.map(gatewaySeed) }),
+      drafts: (...drafts: ReadonlyArray<HomeGatewayChatDraft>) =>
+        linkEvent(pairing.id, { _tag: 'ChatDrafts', drafts }),
+      draft: (draft: HomeGatewayChatDraft) => linkEvent(pairing.id, { _tag: 'ChatDraftChanged', draft }),
       seedChanged: (seedId: string) => linkEvent(pairing.id, { _tag: 'SeedChanged', seedId }),
       artifactChanged: (
         artifactId: string,
@@ -942,6 +956,7 @@ const makeWorld = (options: Options) =>
           }),
         ).pipe(Effect.andThen(settle)),
       chats: () => chats,
+      drafts: () => [...drafts.values()],
       endScrolls: () => endScrolls.count,
       showChat: (view: ChatView) =>
         Effect.andThen(

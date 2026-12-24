@@ -830,7 +830,7 @@ func (d *Daemon) waitingNote(ctx context.Context, pushes *phonePushes, ev bus.Ev
 		if d.botChatSeen(sessionID) {
 			return phonePushNote{}, false
 		}
-		if said = d.botLastSaid(ctx, sessionID); (said.line == "" || said.asks) && session.State == protocol.SessionStateIdle {
+		if said = d.botLastSaid(ctx, sessionID); (said.line.Text == "" || said.asks) && session.State == protocol.SessionStateIdle {
 			return phonePushNote{}, false
 		}
 	}
@@ -1167,7 +1167,7 @@ func (d *Daemon) phoneSessionTitle(session *protocol.Session) string {
 
 func (d *Daemon) chatReplyLine(ctx context.Context, sessionID protocol.SessionID) string {
 	if d.monitors().monitor(sessionID).Policy().Bot {
-		return d.botLastSaid(ctx, sessionID).line
+		return d.botLastSaid(ctx, sessionID).line.Text
 	}
 	return protocol.Deref(d.lastAssistant(ctx, sessionID).FirstLine)
 }

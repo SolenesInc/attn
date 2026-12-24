@@ -416,7 +416,7 @@ pub(crate) fn view(state: &State, t: &Tokens) -> El {
             std::sync::Arc::as_ptr(&facts.crew) as usize,
             std::sync::Arc::as_ptr(&facts.bots) as usize,
             super::bots::enabled(facts),
-            window.bots.reads(),
+            (window.bots.reads(), state.readings.ids.clone()),
             std::sync::Arc::as_ptr(&facts.harnesses) as usize,
             std::sync::Arc::as_ptr(&state.keymap) as usize,
             logos_on,

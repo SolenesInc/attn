@@ -23,6 +23,7 @@ impl Default for Scripts {
             draw: crate::asks::part,
             reads: crate::asks::reads,
         });
+        scripts.open_cards(crate::desktop::header_pop::on_module_row);
         Scripts(scripts)
     }
 }
@@ -145,7 +146,11 @@ pub(crate) fn follow(
         crate::chat::follow(state, tx);
     }
     report(state);
-    fed || follow.changed || pressed
+    let changed = fed || follow.changed || pressed;
+    if changed && state.window.desk.header_pop.open.is_some() {
+        tx.wake_after(std::time::Duration::ZERO);
+    }
+    changed
 }
 
 fn report(state: &mut State) {

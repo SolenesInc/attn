@@ -22,9 +22,11 @@ import {
   type PhoneAsk,
 } from 'attn-phone-core/asks/ask'
 import { keepParsed, visualsOf } from 'attn-phone-core/asks/markdown'
+import { noWords, withoutPicture } from 'attn-phone-core/chat/draft'
 import { fromBase64, toBase64 } from 'attn-phone-core/bytes'
 import { fromHomeGatewaySeed, type GardenSeed } from 'attn-phone-core/garden/seed'
 import { stillOf } from 'attn-phone-core/gif'
+import type { HomeGatewayChatDraft } from 'attn-phone-core/homeGateway/generated'
 import { WaitAction, waitKey, endedWaitShownMs, type WaitRequest } from 'attn-phone-core/garden/wait'
 import {
   homeAskDismissApi,
@@ -53,6 +55,17 @@ import {
 import { Clock, Effect, Schema, Stream } from 'effect'
 import type { AskRow } from './AskScreen'
 import { mentionKey } from './mentions'
+import {
+  answeredSave,
+  changedDraft,
+  composerKey,
+  emptyChatDraft,
+  heardDraft,
+  metDrafts,
+  restoredDrafts,
+  typedInto,
+  withMessagesAhead,
+} from './chatDrafts'
 import { AppRoute, showRoot } from './routes'
 import {
   OwnerMessage,
@@ -60,9 +73,9 @@ import {
   SeedVisuals,
   ownerTags,
   type ChatDraft,
-  type ChatPicture,
   type Composer,
   type DiagramState,
+  type HomeChatDraft,
   type ImageState,
   type LookedUp,
   type NoteDraft,
@@ -81,8 +94,11 @@ export class LoadPairings extends Command.Service<LoadPairings>()('attn/LoadPair
       const phone = yield* Phone
       return () =>
         phone.loadPairings.pipe(
+          Effect.flatMap((pairings) =>
+            Effect.map(phone.keptDrafts(pairings), (drafts) => ({ pairings, drafts })),
+          ),
           Effect.match({
-            onSuccess: (pairings) => OwnerMessage.SucceededLoadPairings({ pairings }),
+            onSuccess: (loaded) => OwnerMessage.SucceededLoadPairings(loaded),
             onFailure: ({ message }) => OwnerMessage.FailedLoadPairings({ message }),
           }),
         )
@@ -590,6 +606,7 @@ const newHome = (pairing: Pairing): Home => ({
   asks: [],
   garden: null,
   pushPrefs: defaultPushPrefs,
+  draftsRead: false,
 })
 
 const updateHome = (homes: ReadonlyArray<Home>, pairingId: string, change: (home: Home) => Home) =>
@@ -683,8 +700,6 @@ export const hideKeyboard = Keyboard.Dismiss.make().pipe(Command.asNoop)
 
 export const emptyComposer: Composer = { text: '', sending: false, note: '' }
 
-export const composerKey = (open: OpenSession) => `${open.pairingId}/${open.sessionId}`
-
 const withComposer = (
   composers: OwnerModel['composers'],
   key: string,
@@ -694,67 +709,8 @@ const withComposer = (
   return withKey(composers, key, next.text === '' && !next.sending && next.note === '' ? null : next)
 }
 
-export const emptyChatDraft: ChatDraft = {
-  text: '',
-  pictures: [],
-  note: '',
-  returned: 0,
-  sending: null,
-  stops: [],
-  putAhead: null,
-}
-
 export const saysSomething = ({ text, pictures }: Pick<ChatDraft, 'text' | 'pictures'>): boolean =>
   text.trim() !== '' || pictures.length > 0
-
-const withChatDraft = (
-  drafts: OwnerModel['chatDrafts'],
-  open: OpenSession,
-  change: (draft: ChatDraft) => ChatDraft,
-): OwnerModel['chatDrafts'] => {
-  const key = composerKey(open)
-  const next = change(drafts[key] ?? emptyChatDraft)
-  const { text, pictures, note, sending, stops } = next
-  const blank = text === '' && pictures.length === 0 && note === '' && sending === null && stops.length === 0
-  return withKey(drafts, key, blank ? null : next)
-}
-
-const ahead = (texts: ReadonlyArray<string>, text: string): string =>
-  [...texts, ...(text.trim() === '' ? [] : [text])].join('\n\n')
-
-const withMessagesAhead = (
-  draft: ChatDraft,
-  back: { readonly texts: ReadonlyArray<string>; readonly pictures: ReadonlyArray<ChatPicture> },
-): ChatDraft => {
-  const pictures = [...back.pictures, ...draft.pictures]
-  const texts = back.texts.filter((text) => text !== '')
-  if (texts.length === 0) return { ...draft, pictures }
-  const { words, of } = draft.putAhead ?? { words: '', of: draft.text }
-  return {
-    ...draft,
-    pictures,
-    text: ahead(texts, draft.text),
-    putAhead: { words: ahead(texts, words), of },
-  }
-}
-
-const editSize = (from: string, to: string): number => {
-  const shorter = Math.min(from.length, to.length)
-  let start = 0
-  while (start < shorter && from[start] === to[start]) start++
-  let end = 0
-  while (end < shorter - start && from.at(-1 - end) === to.at(-1 - end)) end++
-  return from.length + to.length - 2 * (start + end)
-}
-
-const typedInto = (draft: ChatDraft, value: string): ChatDraft => {
-  const { text, putAhead } = draft
-  if (value === text) return draft
-  const missedWords = putAhead !== null && editSize(putAhead.of, value) < editSize(text, value)
-  return missedWords
-    ? { ...draft, text: ahead([putAhead.words], value), putAhead: { ...putAhead, of: value } }
-    : { ...draft, text: value, returned: 0, putAhead: null }
-}
 
 const unconfirmedIn = (drafts: OwnerModel['chatDrafts'], pairingId: string) => {
   const prefix = composerKey({ pairingId, sessionId: '' })
@@ -1097,6 +1053,12 @@ const sendWaitEnd = (model: OwnerModel, pairingId: string, seedId: string, actio
       }
 }
 
+const homeChatDraft = ({ session_id, generation, text, pictures }: HomeGatewayChatDraft): HomeChatDraft => ({
+  sessionId: session_id,
+  generation,
+  words: { text, pictures },
+})
+
 const linkMessage = (pairingId: string, event: LinkEvent): OwnerMessage | null => {
   switch (event._tag) {
     case 'Welcomed':
@@ -1124,6 +1086,10 @@ const linkMessage = (pairingId: string, event: LinkEvent): OwnerMessage | null =
       return OwnerMessage.ReceivedGarden({ pairingId, seeds: event.seeds.map(fromHomeGatewaySeed) })
     case 'SeedChanged':
       return OwnerMessage.ChangedSeed({ pairingId, seedId: event.seedId })
+    case 'ChatDrafts':
+      return OwnerMessage.ReceivedChatDrafts({ pairingId, drafts: event.drafts.map(homeChatDraft) })
+    case 'ChatDraftChanged':
+      return OwnerMessage.ReceivedChatDraft({ pairingId, draft: homeChatDraft(event.draft) })
     case 'HomeOffline':
       return OwnerMessage.WentOffline({ pairingId })
     case 'Lost':
@@ -1258,7 +1224,8 @@ export const Owner = Native.component({
 }).make({
   init: ($) => $.set(initialModel).run(LoadPairings.make(), detectPlatform),
   update: {
-    SucceededLoadPairings: ($, { pairings }) => $.evolve({ loaded: true, homes: pairings.map(newHome) }),
+    SucceededLoadPairings: ($, { pairings, drafts }) =>
+      $.evolve({ loaded: true, homes: pairings.map(newHome), chatDrafts: restoredDrafts(drafts) }),
     FailedLoadPairings: ($, { message }) =>
       $.evolve({ loaded: true, unreadablePairings: `attn could not read this phone’s pairings: ${message}` }),
     SucceededSavePairings: ($) => $.model,
@@ -1304,6 +1271,7 @@ export const Owner = Native.component({
         revoked: false,
         pairing: { ...home.pairing, homeName, profileName },
         pushPrefs: pushPrefs ?? defaultPushPrefs,
+        draftsRead: false,
       }))
       const home = homes.find((candidate) => candidate.pairing.id === pairingId)
       const unconfirmed = unconfirmedIn($.model.chatDrafts, pairingId)
@@ -1312,10 +1280,10 @@ export const Owner = Native.component({
         chatDrafts: (drafts) =>
           unconfirmed.reduce(
             (sent, { open, sending }) =>
-              withChatDraft(sent, open, (draft) => ({
-                ...draft,
+              withKey(sent, composerKey(open), {
+                ...(sent[composerKey(open)] ?? emptyChatDraft),
                 sending: { ...sending, unconfirmed: false },
-              })),
+              }),
             drafts,
           ),
         forgets: (forgets) => withKey(forgets, pairingId, null),
@@ -1709,107 +1677,106 @@ export const Owner = Native.component({
         composers: (composers) =>
           withComposer(composers, key, (composer) => ({ ...composer, sending: false, note: message })),
       }),
-    ChangedChatDraft: ($, { pairingId, sessionId, value }) =>
-      $.evolve({
-        chatDrafts: (drafts) =>
-          withChatDraft(drafts, { pairingId, sessionId }, (draft) => typedInto(draft, value)),
-      }),
-    SelectedInChatDraft: ($, { start, end, ...open }) =>
-      $.evolve({
-        chatDrafts: (drafts) =>
-          withChatDraft(drafts, open, (draft) =>
-            start !== end || end === draft.text.length ? { ...draft, putAhead: null } : draft,
-          ),
-      }),
-    RemovedDraftPicture: ($, { id, ...open }) =>
-      $.evolve({
-        chatDrafts: (drafts) =>
-          withChatDraft(drafts, open, (draft) => ({
-            ...draft,
-            pictures: draft.pictures.filter((picture) => picture.id !== id),
-            returned: 0,
-            putAhead: null,
-          })),
-      }),
+    ReceivedChatDrafts: ($, { pairingId, drafts }) => {
+      const homes = updateHome($.model.homes, pairingId, (home) => ({ ...home, draftsRead: true }))
+      const { chatDrafts, commands } = metDrafts({ ...$.model, homes }, pairingId, drafts)
+      return $.evolve({ homes, chatDrafts }).run(...commands)
+    },
+    ReceivedChatDraft: ($, { pairingId, draft }) => {
+      const { chatDrafts, commands } = heardDraft($.model, pairingId, draft)
+      return $.evolve({ chatDrafts }).run(...commands)
+    },
+    RestedChatDraft: ($, open) => {
+      const { chatDrafts, commands } = changedDraft($.model, open, (draft) => draft, 'now')
+      return $.evolve({ chatDrafts }).run(...commands)
+    },
+    AnsweredChatDraftSave: ($, { pairingId, sessionId, ...answer }) => {
+      const { chatDrafts, commands } = answeredSave($.model, { pairingId, sessionId }, answer)
+      return $.evolve({ chatDrafts }).run(...commands)
+    },
+    ChangedChatDraft: ($, { value, ...open }) => {
+      const { chatDrafts, commands } = changedDraft($.model, open, (draft) => typedInto(draft, value))
+      return $.evolve({ chatDrafts }).run(...commands)
+    },
+    SelectedInChatDraft: ($, { start, end, ...open }) => {
+      const { chatDrafts } = changedDraft($.model, open, (draft) =>
+        start !== end || end === draft.text.length ? { ...draft, putAhead: null } : draft,
+      )
+      return $.evolve({ chatDrafts })
+    },
+    RemovedDraftPicture: ($, { id, ...open }) => {
+      const { chatDrafts, commands } = changedDraft($.model, open, (draft) => ({
+        ...draft,
+        ...withoutPicture(draft, id),
+        returned: 0,
+        putAhead: null,
+      }))
+      return $.evolve({ chatDrafts }).run(...commands)
+    },
     SubmittedChatDraft: ($, { pairingId, sessionId, requestId, afterTurn }) => {
       const open = { pairingId, sessionId }
       const draft = $.model.chatDrafts[composerKey(open)] ?? emptyChatDraft
       if (draft.sending !== null || !saysSomething(draft)) return $.model
       const { text, pictures } = draft
       const sending = { requestId, text, pictures, afterTurn, unconfirmed: false }
-      return $.evolve({
-        chatDrafts: (drafts) =>
-          withChatDraft(drafts, open, () => ({
-            ...draft,
-            text: '',
-            pictures: [],
-            note: '',
-            returned: 0,
-            putAhead: null,
-            sending,
-          })),
-      }).run(sendWords(open, sending))
+      const { chatDrafts, commands } = changedDraft($.model, open, () => ({
+        ...draft,
+        ...noWords,
+        note: '',
+        returned: 0,
+        putAhead: null,
+        sending,
+      }))
+      return $.evolve({ chatDrafts }).run(sendWords(open, sending), ...commands)
     },
-    DeliveredWords: ($, { requestId, ...open }) =>
-      $.evolve({
-        chatDrafts: (drafts) =>
-          withChatDraft(drafts, open, (draft) =>
-            draft.sending?.requestId === requestId ? { ...draft, sending: null } : draft,
-          ),
-      }),
-    RefusedWords: ($, { requestId, message, ...open }) =>
-      $.evolve({
-        chatDrafts: (drafts) =>
-          withChatDraft(drafts, open, (draft) =>
-            draft.sending?.requestId === requestId
-              ? {
-                  ...withMessagesAhead(draft, {
-                    texts: [draft.sending.text],
-                    pictures: draft.sending.pictures,
-                  }),
-                  note: message,
-                  sending: null,
-                }
-              : draft,
-          ),
-      }),
-    LostWords: ($, { requestId, ...open }) =>
-      $.evolve({
-        chatDrafts: (drafts) =>
-          withChatDraft(drafts, open, (draft) =>
-            draft.sending?.requestId === requestId
-              ? { ...draft, sending: { ...draft.sending, unconfirmed: true } }
-              : draft,
-          ),
-      }),
-    StoppedChat: ($, { requestId, ...open }) =>
-      $.evolve({
-        chatDrafts: (drafts) =>
-          withChatDraft(drafts, open, (draft) => ({ ...draft, stops: [...draft.stops, requestId] })),
-      }),
-    RefusedStop: ($, { requestId, ...open }) =>
-      $.evolve({
-        chatDrafts: (drafts) =>
-          withChatDraft(drafts, open, (draft) => ({
-            ...draft,
-            stops: draft.stops.filter((stop) => stop !== requestId),
-          })),
-      }),
-    ReturnedWords: ($, { returned, ...open }) =>
-      $.evolve({
-        chatDrafts: (drafts) =>
-          withChatDraft(drafts, open, (draft) => {
-            const mine = returned.filter(({ requestId }) => draft.stops.includes(requestId))
-            return {
-              ...withMessagesAhead(draft, {
-                texts: mine.flatMap(({ texts }) => texts),
-                pictures: mine.flatMap(({ pictures }) => pictures),
-              }),
-              returned: mine.reduce((returned, { messages }) => returned + messages, draft.returned),
-              stops: draft.stops.filter((stop) => !mine.some(({ requestId }) => requestId === stop)),
-            }
-          }),
-      }),
+    DeliveredWords: ($, { requestId, ...open }) => {
+      const { chatDrafts, commands } = changedDraft($.model, open, (draft) =>
+        draft.sending?.requestId === requestId ? { ...draft, sending: null } : draft,
+      )
+      return $.evolve({ chatDrafts }).run(...commands)
+    },
+    RefusedWords: ($, { requestId, message, ...open }) => {
+      const { chatDrafts, commands } = changedDraft($.model, open, (draft) =>
+        draft.sending?.requestId === requestId
+          ? { ...withMessagesAhead(draft, [draft.sending]), note: message, sending: null }
+          : draft,
+      )
+      return $.evolve({ chatDrafts }).run(...commands)
+    },
+    LostWords: ($, { requestId, ...open }) => {
+      const { chatDrafts, commands } = changedDraft($.model, open, (draft) =>
+        draft.sending?.requestId === requestId
+          ? { ...draft, sending: { ...draft.sending, unconfirmed: true } }
+          : draft,
+      )
+      return $.evolve({ chatDrafts }).run(...commands)
+    },
+    StoppedChat: ($, { requestId, ...open }) => {
+      const { chatDrafts } = changedDraft($.model, open, (draft) => ({
+        ...draft,
+        stops: [...draft.stops, requestId],
+      }))
+      return $.evolve({ chatDrafts })
+    },
+    RefusedStop: ($, { requestId, ...open }) => {
+      const { chatDrafts } = changedDraft($.model, open, (draft) => ({
+        ...draft,
+        stops: draft.stops.filter((stop) => stop !== requestId),
+      }))
+      return $.evolve({ chatDrafts })
+    },
+    ReturnedWords: ($, { returned, ...open }) => {
+      const { chatDrafts, commands } = changedDraft($.model, open, (draft) => {
+        const mine = returned.filter(({ requestId }) => draft.stops.includes(requestId))
+        const messages = mine.flatMap(({ messages }) => messages)
+        return {
+          ...withMessagesAhead(draft, messages),
+          returned: draft.returned + messages.length,
+          stops: draft.stops.filter((stop) => !mine.some(({ requestId }) => requestId === stop)),
+        }
+      })
+      return $.evolve({ chatDrafts }).run(...commands)
+    },
     PressedSetPushBell: ($, { pairingId, sessionId, level, scope, durationMs }) => {
       const key = composerKey({ pairingId, sessionId })
       if ($.model.pushBellRequests[key]?.status === 'sending') return $.model

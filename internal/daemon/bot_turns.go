@@ -55,7 +55,7 @@ func (d *Daemon) botRunEnded(session protocol.SessionID, ev bus.Event) {
 	}
 	said := d.botLastSaid(d.life.Context(), session)
 	d.keepBotLastLine(b, said.row)
-	if said.line == "" && view.State.V.State == protocol.SessionStateIdle {
+	if said.line.Text == "" && view.State.V.State == protocol.SessionStateIdle {
 		if live, hasLive := d.sessionRuntimeView(session); hasLive && (!turnOwed(live) || !live.Turn.V.OpenedAt.Equal(view.Turn.V.OpenedAt) || live.State.V.State != protocol.SessionStateIdle) {
 			return
 		}
@@ -132,8 +132,8 @@ func (d *Daemon) asksStill(askID string) bool {
 	return err == nil
 }
 
-func (d *Daemon) keepBotLastLine(b bot.Bot, line string) {
-	if line == b.LastLine {
+func (d *Daemon) keepBotLastLine(b bot.Bot, line bot.Line) {
+	if line.Equal(b.LastLine) {
 		return
 	}
 	written, err := d.store.SetBotLastLine(protocol.SessionID(b.SessionID), line, busFact(FactBotChanged, b.ID))
@@ -146,8 +146,8 @@ func (d *Daemon) keepBotLastLine(b bot.Bot, line string) {
 }
 
 type botSaid struct {
-	line string
-	row  string
+	line bot.Line
+	row  bot.Line
 	asks bool
 	card string
 	seq  int64
@@ -202,7 +202,7 @@ func (d *Daemon) botLastSaid(ctx context.Context, session protocol.SessionID) bo
 func saidBy(last chatlog.Entry) botSaid {
 	switch said := last.Data.(type) {
 	case chatlog.Card:
-		return botSaid{line: said.Text, asks: strings.HasPrefix(last.ID, chatlog.CardEntry+botAskCards), card: last.ID, seq: last.Seq, at: time.UnixMilli(said.At)}
+		return botSaid{line: bot.Line{Text: said.Text}, asks: strings.HasPrefix(last.ID, chatlog.CardEntry+botAskCards), card: last.ID, seq: last.Seq, at: time.UnixMilli(said.At)}
 	case chatlog.Assistant:
 		return botSaid{line: bot.FirstLine(statemarker.Strip(said.Text)), at: time.UnixMilli(said.At)}
 	}
