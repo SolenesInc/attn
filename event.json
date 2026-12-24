@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: TestTheRustDaemonsLinksAnswerAsGos: stale values.json",
+  "at": "2026-12-24T22:41:37.675Z",
+  "fixesBug": "4ab2439c14f8249ed8782fad2ad35f02fb0d949d"
+}
