@@ -75,27 +75,26 @@ func transcriptName(id string) string { return "agent-" + id + ".jsonl" }
 
 func metaName(id string) string { return "agent-" + id + ".meta.json" }
 
-// list finds the subagents of the source, and reports whether the copy goes on, as it does without a folder. A subagent
-// whose transcript is gone still has its meta, and comes last.
+// list finds the subagents of the source, and reports whether the copy goes on, as it does without a folder. Any
+// file named for one stands for a subagent, and one without a transcript comes last.
 func (c *subagentCopy) list() bool {
-	if isLink(filepath.Dir(c.from)) || isLink(c.from) {
-		return false
+	for _, folder := range []string{filepath.Dir(c.from), c.from} {
+		if info, err := os.Lstat(folder); err == nil && !info.IsDir() {
+			return false
+		}
 	}
-	written := map[string]time.Time{}
 	entries, err := os.ReadDir(c.from)
-	if errors.Is(err, syscall.ENOTDIR) {
-		return false
-	}
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		c.o.Warn("Couldn't list the subagents to copy: " + errorCode(err))
 		return false
 	}
+	written := map[string]time.Time{}
 	for _, e := range entries {
-		id, _ := strings.CutPrefix(e.Name(), "agent-")
-		id, _, _ = strings.Cut(id, ".")
-		if e.Name() != transcriptName(id) && e.Name() != metaName(id) {
+		id, ok := strings.CutPrefix(e.Name(), "agent-")
+		if !ok {
 			continue
 		}
+		id, _, _ = strings.Cut(id, ".")
 		at := written[id]
 		if info, err := e.Info(); err == nil && e.Name() == transcriptName(id) {
 			at = info.ModTime()
@@ -106,11 +105,6 @@ func (c *subagentCopy) list() bool {
 		return cmp.Or(written[b].Compare(written[a]), strings.Compare(transcriptName(a), transcriptName(b)))
 	})
 	return true
-}
-
-func isLink(path string) bool {
-	info, err := os.Lstat(path)
-	return err == nil && info.Mode()&fs.ModeSymlink != 0
 }
 
 func (c *subagentCopy) first() {
@@ -192,7 +186,9 @@ func makeFolder(path string) error {
 	if !errors.Is(err, syscall.ENOTDIR) && !errors.Is(err, syscall.EEXIST) {
 		return err
 	}
-	if _, err := os.Lstat(path); err != nil {
+	if _, err := os.Lstat(path); errors.Is(err, syscall.ELOOP) {
+		return err
+	} else if err != nil {
 		return syscall.ENOTDIR
 	}
 	if _, err := os.Stat(path); err != nil {

@@ -194,7 +194,8 @@ func (c TranscriptCase) Place(root string) (json.RawMessage, error) {
 			return nil, fmt.Errorf("the case gives a time to %s, which is not in its files", name)
 		}
 	}
-	for name, target := range c.Links {
+	for _, name := range slices.Sorted(maps.Keys(c.Links)) {
+		target := c.Links[name]
 		if !filepath.IsLocal(name) || !filepath.IsLocal(target) {
 			return nil, fmt.Errorf("a case's link stays under its folder: %s", name)
 		}

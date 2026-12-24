@@ -45,7 +45,8 @@
           {
             "$text": "{\"agentType\":\"general-purpose\",\"finished\":true}"
           }
-        ]
+        ],
+        "time": "2026-01-01T00:00:00.000Z"
       },
       {
         "folder": "<root>/dst/F/subagents",
@@ -60,7 +61,8 @@
               "content": "go"
             }
           }
-        ]
+        ],
+        "time": "2026-01-01T00:00:00.000Z"
       }
     ]
   }

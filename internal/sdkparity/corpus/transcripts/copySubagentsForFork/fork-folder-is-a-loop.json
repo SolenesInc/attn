@@ -1,0 +1,100 @@
+{
+  "call": "copySubagentsForFork",
+  "options": {
+    "sourceFile": "<root>/src/S.jsonl",
+    "forkFile": "<root>/dst/F.jsonl",
+    "agentIds": [
+      "a1"
+    ]
+  },
+  "files": {
+    "dst/F.jsonl": [
+      {
+        "type": "user",
+        "message": {
+          "role": "user",
+          "content": [
+            {
+              "type": "tool_result",
+              "tool_use_id": "t1",
+              "content": "launched"
+            }
+          ]
+        },
+        "toolUseResult": {
+          "status": "async_launched",
+          "agentId": "b2"
+        }
+      }
+    ],
+    "src/S/subagents/agent-a1.jsonl": [
+      {
+        "type": "user",
+        "isSidechain": true,
+        "agentId": "a1",
+        "message": {
+          "role": "user",
+          "content": "go"
+        }
+      },
+      {
+        "type": "user",
+        "message": {
+          "role": "user",
+          "content": [
+            {
+              "type": "tool_result",
+              "tool_use_id": "t1",
+              "content": "launched"
+            }
+          ]
+        },
+        "toolUseResult": {
+          "status": "async_launched",
+          "agentId": "c3"
+        }
+      }
+    ],
+    "src/S/subagents/agent-a1.meta.json": [
+      {
+        "agentType": "general-purpose",
+        "isBuiltIn": true,
+        "description": "d",
+        "toolUseId": "t1",
+        "spawnDepth": 1,
+        "finished": true
+      }
+    ],
+    "src/S/subagents/agent-b2.jsonl": [
+      {
+        "type": "user",
+        "isSidechain": true,
+        "agentId": "b2",
+        "message": {
+          "role": "user",
+          "content": "go"
+        }
+      }
+    ],
+    "src/S/subagents/agent-c3.jsonl": [
+      {
+        "type": "user",
+        "isSidechain": true,
+        "agentId": "c3",
+        "message": {
+          "role": "user",
+          "content": "go"
+        }
+      }
+    ]
+  },
+  "links": {
+    "dst/F": "dst/F"
+  },
+  "want": {
+    "warnings": [
+      "Couldn't copy agent-a1.jsonl: ELOOP",
+      "Couldn't copy agent-b2.jsonl: ELOOP"
+    ]
+  }
+}
