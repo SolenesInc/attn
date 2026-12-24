@@ -169,6 +169,41 @@ func TestAHomeBehindByAMigrationWrittenInGoIsRefusedByRustAndBroughtUpByGo(t *te
 	})
 }
 
+func TestAHomeFromBeforeTheSplitIsRefusedWithoutATraceAndGoMovesItsMachineDataOut(t *testing.T) {
+	split := 1797838018224678
+	from := before(migrationFiles(t), split)
+	successors(t, func(t *testing.T, binary string) {
+		s := testworld.NewStack(t)
+		home := filepath.Join(s.Dir, "home.db")
+		db, err := store.OpenDBAtSchemaVersion(home, from)
+		if err != nil {
+			t.Fatal(err)
+		}
+		execute(t, db, "INSERT INTO repo_integration_branches (main_repo, branch, source, resolved_at) VALUES ('/repo', 'main', 'origin', '2026-12-24T00:00:00Z')")
+		execute(t, db, "INSERT INTO settings (key, value) VALUES ('capture.shortcut', 'Cmd+Shift+K')")
+		if err := db.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if binary != testworld.AttnBinary(t) {
+			if reason := s.StartBinaryRefused(binary); !strings.Contains(reason, fmt.Sprint(split)) {
+				t.Errorf("the refusal says %q, want it to name the split %d", reason, split)
+			}
+			if leftovers, _ := filepath.Glob(filepath.Join(s.Dir, "machine.db*")); len(leftovers) != 0 {
+				t.Fatalf("the refusal left %v, want the folder as it was", leftovers)
+			}
+		}
+		s.StartBinary(testworld.AttnBinary(t))
+		s.Stop()
+		machine := open(t, "file:"+filepath.Join(s.Dir, "machine.db")+"?mode=ro")
+		defer machine.Close()
+		branches := rows(t, machine, func(r *sql.Rows, line *string) error { return r.Scan(line) }, "SELECT main_repo || ' ' || branch FROM repo_integration_branches")
+		shortcut := rows(t, machine, func(r *sql.Rows, line *string) error { return r.Scan(line) }, "SELECT value FROM machine_settings WHERE key = 'capture.shortcut'")
+		if !slices.Equal(branches, []string{"/repo main"}) || !slices.Equal(shortcut, []string{"Cmd+Shift+K"}) {
+			t.Errorf("machine.db after Go's split holds branches %v and shortcut %v, want the home's [/repo main] and [Cmd+Shift+K]", branches, shortcut)
+		}
+	})
+}
+
 func TestADatabaseWithAMigrationThisBuildDoesNotKnowIsRefusedInGosWords(t *testing.T) {
 	latest := store.LatestSchemaVersion()
 	for _, c := range []struct{ name, file, want string }{

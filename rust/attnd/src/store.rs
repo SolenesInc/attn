@@ -205,11 +205,11 @@ impl Store {
     /// Go's Open: a folder's databases as this build's migrations leave them, or a refusal that changes nothing.
     pub fn open(fs: &Fs, dir: &Path) -> Result<Store> {
         let path = dir.join("home.db");
-        let history = match fs.metadata(&path) {
+        let plan = match fs.metadata(&path) {
             Ok(_) => {
                 let history = migrations::read_history(&db::connect_read_only(fs, &path)?)?;
                 migrations::refuse_unsupported(&path, &history)?;
-                Some(history)
+                Some(migrations::plan(&path, history)?)
             }
             Err(_) if fs.metadata(dir.join("attn.db")).is_ok() => {
                 return Err(StoreError::Refused(format!(
@@ -220,9 +220,9 @@ impl Store {
             Err(_) => None,
         };
         let (machine_id, machine_name) =
-            machine_identity(fs, dir, history.as_ref().map(|_| path.as_path()))?;
-        match history {
-            Some(history) => migrations::upgrade(fs, &path, history)?,
+            machine_identity(fs, dir, plan.as_ref().map(|_| path.as_path()))?;
+        match plan {
+            Some(plan) => migrations::upgrade(fs, &path, plan)?,
             None => copy_migrated_schema_with_identity(fs, &path, &machine_id, &machine_name)?,
         }
         let home = Database::open(fs, &path, READERS, unconverted::home_setting)
