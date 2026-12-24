@@ -5,12 +5,11 @@ use attn_foundation::who::Address;
 use attn_garden::inbox;
 use attn_git::prreadiness::{Cursor, Mode};
 use attn_machine::analytics::Record;
-use attn_protocol::{Attachment, AttachmentOwner, VentContext};
+use attn_protocol::{Attachment, AttachmentOwner};
 use attn_rt::golang::{self};
 use attn_store::{
     JobRecord, ModelCallFilter, ModuleCommandRun, PullRequestWatch, PullRequestWatchReconcile,
-    Result, Row, SessionPullRequestRecord, SessionPullRequestStatus, Store, VentRows,
-    WatchedPullRequest,
+    Result, SessionPullRequestRecord, SessionPullRequestStatus, Store, WatchedPullRequest,
 };
 use rusqlite::{Connection, params};
 use serde::de::DeserializeOwned;
@@ -259,12 +258,8 @@ async fn analytics(store: &Store, op: &str, given: &mut Given<'_>) -> Option<Res
         "MarkAnalyticsSent" => {
             let records: Vec<Value> = given.take();
             let records: Vec<Record> = records.iter().map(reread).collect();
-            let vents = VentRows {
-                columns: VENT_COLUMNS,
-                read: vent,
-            };
-            let sent = store.mark_analytics_sent(records, at(given), vents).await;
-            sent.and_then(told)
+            let sent = store.mark_analytics_sent(records, at(given)).await;
+            sent.and_then(|sent| told(sent.into_iter().map(super::crew::vent).collect::<Vec<_>>()))
         }
         "DeleteUnsentAnalyticsRecords" => {
             store.delete_unsent_analytics_records().await.and_then(told)
@@ -594,23 +589,4 @@ fn committed_attachments(
         })
     })?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
-}
-
-/// vents.go's ventColumns.
-const VENT_COLUMNS: &str = "id, profile_id, session_id, kind, turn, text, context, created_at, withdrawn_at, dismissed_at, planted_seed_id, sent_at, EXISTS (SELECT 1 FROM analytics_outbox WHERE stream = 'vent' AND seq = vents.outbox_seq AND sent_at IS NULL)";
-
-/// vents.go's scanVent, as far as a comparison reads a vent.
-fn vent(row: &Row) -> rusqlite::Result<Value> {
-    let optional =
-        |at| Ok::<_, rusqlite::Error>(row.get::<Option<String>>(at)?.unwrap_or_default());
-    let stamp = |text: String| golang::parse_rfc3339(&text).map_or(Value::Null, time);
-    let context: VentContext = serde_json::from_str(&row.get::<String>(6)?).unwrap_or_default();
-    Ok(json!({
-        "id": row.get::<String>(0)?, "profile_id": row.get::<String>(1)?,
-        "session_id": row.get::<String>(2)?, "kind": row.get::<String>(3)?,
-        "turn": row.get::<String>(4)?, "text": row.get::<String>(5)?, "context": context,
-        "created_at": stamp(row.get(7)?), "withdrawn_at": stamp(optional(8)?),
-        "dismissed_at": stamp(optional(9)?), "planted_seed_id": optional(10)?,
-        "sent_at": stamp(optional(11)?), "queued": row.get::<bool>(12)?,
-    }))
 }

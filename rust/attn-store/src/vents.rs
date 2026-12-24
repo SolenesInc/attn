@@ -55,7 +55,7 @@ impl From<StoreError> for AddVentError {
     }
 }
 
-const VENT_COLUMNS: &str = "id, profile_id, session_id, kind, turn, text, context, created_at, withdrawn_at, dismissed_at, planted_seed_id, sent_at, EXISTS (SELECT 1 FROM analytics_outbox WHERE stream = 'vent' AND seq = vents.outbox_seq AND sent_at IS NULL)";
+pub(crate) const VENT_COLUMNS: &str = "id, profile_id, session_id, kind, turn, text, context, created_at, withdrawn_at, dismissed_at, planted_seed_id, sent_at, EXISTS (SELECT 1 FROM analytics_outbox WHERE stream = 'vent' AND seq = vents.outbox_seq AND sent_at IS NULL)";
 const VENT_STREAM: &str = "vent";
 const KIND_ATTN: &str = "attn";
 const DELETE_UNSENT_RECORD: &str = "DELETE FROM analytics_outbox WHERE stream = ? AND sent_at IS NULL AND seq = (SELECT outbox_seq FROM vents WHERE id = ?)";
@@ -98,7 +98,7 @@ fn read_context((mut vent, context): (Vent, String)) -> Result<Vent> {
     Ok(vent)
 }
 
-fn vents_of(conn: &Connection, query: &str, args: &[&dyn ToSql]) -> Result<Vec<Vent>> {
+pub(crate) fn vents_of(conn: &Connection, query: &str, args: &[&dyn ToSql]) -> Result<Vec<Vent>> {
     let rows = conn.all(query, params_from_iter(args), vent_row)?;
     rows.into_iter().map(read_context).collect()
 }
