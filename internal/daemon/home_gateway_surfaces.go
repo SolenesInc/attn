@@ -23,6 +23,7 @@ func (d *Daemon) phoneSurfaceFrame(conn *homeGatewayConn, id string) ([]byte, er
 	}
 	s, err := d.lookupSessionSurface(conn.phone.ProfileID, id)
 	if err != nil {
+		conn.surfaces.release(id)
 		changed.Closed = protocol.Ptr(true)
 		return homeGatewayMarshal(changed)
 	}

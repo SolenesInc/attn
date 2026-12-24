@@ -398,22 +398,19 @@ func TestAPhoneReachesOnlyItsOwnProfilesSurfacesAndTheFilesTheyShow(t *testing.T
 	stranger.actionFails(stranger.acts(opened.Surface, "m", "press", nil), "no surface "+opened.Surface+" in this profile")
 	stranger.refusedFile("another profile's picture", shown, picture)
 	s.openFile("s1", opened.Surface, fmt.Sprintf(oneText, "Changed", "again"))
-	stranger.hearsTitleOf("Changed")
+	stranger.toldOfNoSurface("a change of another profile's surface")
+	runSurface[protocol.SurfaceCloseResult](t, s.cli, "s1", "surface close", command.SurfaceCloseArgs{Surface: opened.Surface})
+	stranger.toldOfNoSurface("the close of another profile's surface")
 }
 
-// hearsTitleOf fails when the home tells this phone a surface's title.
-func (p *testPhone) hearsTitleOf(title string) {
+// toldOfNoSurface fails when the home tells this phone of a surface after what: a surface the phone
+// opens now is told with or after every change before it.
+func (p *testPhone) toldOfNoSurface(what string) {
 	p.t.Helper()
-	p.send(homegateway.HomeGatewaySurfaceOpen{Cmd: "surface_open", Surface: "sf-fence1"})
-	for {
-		changed := p.surface()
-		if changed.Title != nil || changed.Nodes != nil {
-			p.t.Fatalf("a phone of another profile was told %+v of the surface titled %s", changed, title)
-		}
-		if changed.Surface == "sf-fence1" {
-			return
-		}
+	if told := p.opensSurface("sf-fence1"); !protocol.Deref(told.Closed) {
+		p.t.Fatalf("a surface that never was = %+v, want closed", told)
 	}
+	p.hearsNo("surface_changed")
 }
 
 func TestASurfaceThatAnOpenAskLinksOutlivesItsTile(t *testing.T) {
