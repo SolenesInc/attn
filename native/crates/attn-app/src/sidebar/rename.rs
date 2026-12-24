@@ -117,7 +117,7 @@ fn open(
         ret,
         tx,
     );
-    state.window.rename = Some(Rename {
+    state.window.ephemeral.rename = Some(Rename {
         named,
         under,
         was,
@@ -131,6 +131,7 @@ fn open(
 pub(crate) fn follow(state: &mut State) {
     let gone = state
         .window
+        .ephemeral
         .rename
         .as_ref()
         .is_some_and(|r| match &r.named {
@@ -138,13 +139,13 @@ pub(crate) fn follow(state: &mut State) {
             Named::Desktop(id) => !state.facts.desktops.iter().any(|d| &d.id == id),
         });
     if gone {
-        state.window.rename = None;
+        state.window.ephemeral.rename = None;
         state.window.leave_overlay(crate::focus::Overlay::Rename);
     }
 }
 
 fn submit(state: &mut State, tx: &mut Tx) {
-    let Some(rename) = &mut state.window.rename else {
+    let Some(rename) = &mut state.window.ephemeral.rename else {
         return;
     };
     if rename.saving {
@@ -152,7 +153,7 @@ fn submit(state: &mut State, tx: &mut Tx) {
     }
     let name = rename.edit.text.trim().to_owned();
     if name == rename.was.trim() {
-        state.window.rename = None;
+        state.window.ephemeral.rename = None;
         state.window.pop_overlay(crate::focus::Overlay::Rename, tx);
         return;
     }
@@ -217,6 +218,7 @@ fn submit(state: &mut State, tx: &mut Tx) {
 fn settle(state: &mut State, named: &Named, refused: Option<String>, tx: &mut Tx) {
     let Some(rename) = state
         .window
+        .ephemeral
         .rename
         .as_mut()
         .filter(|r| &r.named == named && r.saving)
@@ -225,7 +227,7 @@ fn settle(state: &mut State, named: &Named, refused: Option<String>, tx: &mut Tx
     };
     match refused {
         None => {
-            state.window.rename = None;
+            state.window.ephemeral.rename = None;
             state.window.pop_overlay(crate::focus::Overlay::Rename, tx);
         }
         Some(why) => {
@@ -236,7 +238,7 @@ fn settle(state: &mut State, named: &Named, refused: Option<String>, tx: &mut Tx
 }
 
 pub(crate) fn view(state: &State, t: &Tokens) -> Option<El> {
-    let rename = state.window.rename.as_ref()?;
+    let rename = state.window.ephemeral.rename.as_ref()?;
     Some(
         rune_kit::popover::anchored(
             attn_ui::kit(t),
@@ -265,6 +267,7 @@ fn popover(rename: &Rename, t: &Tokens) -> El {
         .on_edit(|state: &mut State| {
             &mut state
                 .window
+                .ephemeral
                 .rename
                 .as_mut()
                 .expect("the rename field shows only while renaming")
@@ -315,6 +318,6 @@ fn popover(rename: &Rename, t: &Tokens) -> El {
 }
 
 fn cancel(state: &mut State, tx: &mut Tx) {
-    state.window.rename = None;
+    state.window.ephemeral.rename = None;
     state.window.pop_overlay(crate::focus::Overlay::Rename, tx);
 }

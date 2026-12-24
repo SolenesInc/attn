@@ -95,7 +95,7 @@ enum Phase {
     Done(f64),
 }
 
-struct Merging {
+pub(crate) struct Merging {
     pr: String,
     number: i64,
 }
@@ -103,7 +103,6 @@ struct Merging {
 #[derive(Default)]
 pub(crate) struct PullRequests {
     acts: HashMap<(Act, String), Phase>,
-    merging: Option<Merging>,
     muting: HashSet<String>,
     merged: HashSet<String>,
     folded_repos: HashSet<String>,
@@ -244,7 +243,7 @@ pub(crate) fn ask_merge(state: &mut State, pr: &str, number: i64, button: String
         key: button.clone(),
         ring: true,
     };
-    state.window.pull_requests.merging = Some(Merging {
+    state.window.ephemeral.merging = Some(Merging {
         pr: pr.to_owned(),
         number,
     });
@@ -260,7 +259,7 @@ fn confirm_merge(state: &mut State, tx: &mut Tx) {
 }
 
 fn end_merge(state: &mut State, tx: &mut Tx) -> Option<String> {
-    let Merging { pr, .. } = state.window.pull_requests.merging.take()?;
+    let Merging { pr, .. } = state.window.ephemeral.merging.take()?;
     state
         .window
         .pop_overlay(crate::focus::Overlay::PullRequestMerge, tx);
@@ -871,7 +870,7 @@ fn open_url(state: &mut State, url: &str, tx: &mut Tx) {
 }
 
 pub(crate) fn merge_confirmation(state: &State, t: &Tokens) -> Vec<El> {
-    let Some(Merging { number, .. }) = &state.window.pull_requests.merging else {
+    let Some(Merging { number, .. }) = &state.window.ephemeral.merging else {
         return Vec::new();
     };
     let mut layer = Vec::new();

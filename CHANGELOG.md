@@ -18,6 +18,9 @@ Format: `[YYYY-MM-DD]` entries with categories: Added, Changed, Fixed, Removed.
 - **A chat in its own window hears every answer.** An answer that came back at
   once could go to the main window instead, so what the chat's window had asked
   for, such as saving an unsent prompt, never finished there.
+- **A chat opens at once in a window used again.** After a switch to another
+  profile, a chat in its own window could stay at "Opening the chat…" until
+  something else in Attn changed.
 
 ## [2026-12-23]
 

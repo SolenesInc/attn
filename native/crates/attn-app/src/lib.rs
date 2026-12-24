@@ -499,12 +499,20 @@ pub fn bind(
 }
 
 pub(crate) fn sync_tile_window_snapshot(state: &mut State, tx: &mut Tx) -> bool {
+    if !take_shared_snapshot(state, tx) {
+        return sync_shared_domains(state, tx.clock());
+    }
+    follow_tile_window(state, tx);
+    true
+}
+
+pub(crate) fn take_shared_snapshot(state: &mut State, tx: &mut Tx) -> bool {
     let facts = state.shared.facts();
     let keymap = state.shared.keymap();
     let facts_changed = !Arc::ptr_eq(&state.facts, &facts);
     let keymap_changed = !Arc::ptr_eq(&state.keymap, &keymap);
     if !facts_changed && !keymap_changed {
-        return sync_shared_domains(state, tx.clock());
+        return false;
     }
     let connected = |facts: &Facts| facts.connection == attn_client::Connection::Connected;
     let (was, is) = (connected(&state.facts), connected(&facts));
@@ -544,6 +552,10 @@ pub(crate) fn sync_tile_window_snapshot(state: &mut State, tx: &mut Tx) -> bool 
         scripts::reconnected(state);
         state.shared.artifact_feeds_reconnected();
     }
+    true
+}
+
+pub(crate) fn follow_tile_window(state: &mut State, tx: &mut Tx) {
     state.window.follow(&state.facts);
     asks::follow_drafts(state);
     desktop::follow_window_title(state, tx);
@@ -563,7 +575,6 @@ pub(crate) fn sync_tile_window_snapshot(state: &mut State, tx: &mut Tx) -> bool 
     follow_terminals(state, tx);
     focus::sync_tile_keyboard(state, tx);
     annotations::draft::follow(state, tx);
-    true
 }
 
 pub(crate) fn follow_terminals(state: &mut State, tx: &mut Tx) {

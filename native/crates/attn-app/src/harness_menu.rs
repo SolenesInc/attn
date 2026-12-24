@@ -44,11 +44,11 @@ pub(crate) fn open(state: &mut State, start: Start, beside: (String, Placement),
     if let Some(agent) = focused {
         tx.focus(item_key(&agent), true);
     }
-    state.window.harness_menu = Some(Open { start, beside });
+    state.window.ephemeral.harness_menu = Some(Open { start, beside });
 }
 
 fn choose(state: &mut State, agent: &str, tx: &mut Tx) {
-    let Some(open) = state.window.harness_menu.take() else {
+    let Some(open) = state.window.ephemeral.harness_menu.take() else {
         return;
     };
     state
@@ -86,7 +86,7 @@ fn digit(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
 }
 
 pub(crate) fn view(state: &State, t: &Tokens) -> Vec<El> {
-    let Some(open) = &state.window.harness_menu else {
+    let Some(open) = &state.window.ephemeral.harness_menu else {
         return Vec::new();
     };
     let facts = &state.facts;
@@ -97,7 +97,7 @@ pub(crate) fn view(state: &State, t: &Tokens) -> Vec<El> {
         .label("Choose a harness")
         .open(true)
         .on_close_tx(|state: &mut State, tx: &mut Tx| {
-            state.window.harness_menu = None;
+            state.window.ephemeral.harness_menu = None;
             state
                 .window
                 .pop_overlay(crate::focus::Overlay::HarnessMenu, tx);

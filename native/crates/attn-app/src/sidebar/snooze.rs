@@ -33,7 +33,7 @@ pub(crate) fn open(
         tx,
     );
     state.tick(tx);
-    state.window.snooze = Some(Menu {
+    state.window.ephemeral.snooze = Some(Menu {
         session: session.to_owned(),
         name,
         under,
@@ -43,7 +43,7 @@ pub(crate) fn open(
 }
 
 pub(crate) fn follow(state: &mut State) {
-    let gone = state.window.snooze.as_ref().is_some_and(|menu| {
+    let gone = state.window.ephemeral.snooze.as_ref().is_some_and(|menu| {
         !state
             .facts
             .sessions
@@ -51,13 +51,13 @@ pub(crate) fn follow(state: &mut State) {
             .any(|s| s.id == menu.session && !crate::outpost::offline(s, &state.facts))
     });
     if gone {
-        state.window.snooze = None;
+        state.window.ephemeral.snooze = None;
         state.window.leave_overlay(crate::focus::Overlay::Snooze);
     }
 }
 
 fn choose(state: &mut State, choice: Choice, tx: &mut Tx) {
-    let Some(menu) = state.window.snooze.take() else {
+    let Some(menu) = state.window.ephemeral.snooze.take() else {
         return;
     };
     state.window.pop_overlay(crate::focus::Overlay::Snooze, tx);
@@ -83,7 +83,7 @@ pub(crate) fn snooze_turn(state: &State, session: &str, choice: Choice, opened_m
 pub const MENU: &str = "snooze.menu";
 
 pub(crate) fn view(state: &State, t: &Tokens) -> Vec<El> {
-    let Some(menu) = state.window.snooze.as_ref() else {
+    let Some(menu) = state.window.ephemeral.snooze.as_ref() else {
         return Vec::new();
     };
     let built = SnoozeMenu {
@@ -96,13 +96,13 @@ pub(crate) fn view(state: &State, t: &Tokens) -> Vec<El> {
     .build(SnoozeDoes {
         pick: choose,
         wait: |state: &mut State, tx: &mut Tx| {
-            if let Some(menu) = &mut state.window.snooze {
+            if let Some(menu) = &mut state.window.ephemeral.snooze {
                 menu.wait = true;
             }
             tx.focus(first_item(MENU, true), true);
         },
         close: |state: &mut State, tx: &mut Tx| {
-            state.window.snooze = None;
+            state.window.ephemeral.snooze = None;
             state.window.pop_overlay(crate::focus::Overlay::Snooze, tx);
         },
     });
