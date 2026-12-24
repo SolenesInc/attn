@@ -293,6 +293,77 @@ fn a_name_card_an_agent_opens_in_a_tile_out_of_view_takes_the_keyboard_once_the_
     assert_eq!(focus(&world), far_part("far.card.name"));
 }
 
+/// A screen that draws the row of an agent whose mark opens attn's own card.
+const AN_AGENTS_ROW: &str = r#"
+local ui = require("@rune/ui")
+return {
+	render = function()
+		return ui.col({ grow = 1, minH = 0 }, {
+			ui.agentRow({ key = "far.row", id = "a2", name = "Ash", harness = "claude", state = "working",
+				chain = { label = "Chain", mark = { icon = "role-chain" } } }),
+		})
+	end,
+}
+"#;
+
+#[test]
+fn an_agents_press_and_hover_on_a_row_out_of_view_leave_the_card_the_person_opened() {
+    let mut world = beside_the_view_of(AN_AGENTS_ROW.into());
+    world.daemon.emit(SessionsUpdatedMessage {
+        sessions: Some(vec![
+            session("a1", "working"),
+            Session {
+                dispatcher_session_id: Some("a1".into()),
+                ..session("a2", "working")
+            },
+        ]),
+        ..SessionsUpdatedMessage::new()
+    });
+    world.settle();
+
+    go_to(&mut world, "module-tile");
+    let bounds = |world: &World, key: &str| {
+        (world.screen().bounds(Target::key(key))).unwrap_or_else(|| panic!("{}", world.screen()))
+    };
+    let [left, top, _, _] = bounds(&world, "module.module-tile.body");
+    let [x, y, w, h] = bounds(&world, "far.row.chain");
+    let on_the_mark = Some(TilePoint {
+        x: f64::from(x + w / 2.0 - left),
+        y: f64::from(y + h / 2.0 - top),
+    });
+    let press = TileRequestMessage {
+        at: on_the_mark.clone(),
+        ..a_press()
+    };
+    let hover = TileRequestMessage {
+        at: None,
+        hover: on_the_mark,
+        ..a_press()
+    };
+    world.gesture(|app| app.click(Target::key("far.row.chain")));
+    let far_card = "far.row.chain.popover";
+    assert!(world.screen().find(Target::key(far_card)).is_some());
+    world.gesture(|app| app.press("escape"));
+
+    go_to(&mut world, "near-tile");
+    click_near(&mut world, 2);
+    let card = "tile.p0.role.popover";
+    let [x, y, w, h] = bounds(&world, "tile.p0.role");
+    world.gesture(|app| app.move_to((x + w / 2.0, y + h / 2.0)));
+    assert!(
+        world.screen().find(Target::key(card)).is_some(),
+        "the person's hover opens the card: {}",
+        world.screen()
+    );
+    unnoticed_in_any_frame(&mut world, "hovers under a hovered card", hover.clone());
+    unnoticed_in_any_frame(&mut world, "presses under a hovered card", press.clone());
+
+    world.gesture(|app| app.click(Target::key("tile.p0.role")));
+    assert_eq!(focus(&world).as_deref(), Some(card), "a click pins it");
+    unnoticed_in_any_frame(&mut world, "hovers under a pinned card", hover);
+    unnoticed_in_any_frame(&mut world, "presses under a pinned card", press);
+}
+
 /// A screen whose one large button runs attn's command `COMMAND` and says what came of it.
 pub(super) const ASKS_ATTN: &str = r#"
 local attn = require("@attn/attn")
