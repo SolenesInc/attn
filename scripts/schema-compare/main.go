@@ -63,7 +63,11 @@ func openGo(mode, dir string) (result outcome) {
 	case "copy":
 		err = copyGo(path)
 	default:
-		err = pruneGo(mode, path)
+		if version, ok := strings.CutPrefix(mode, "to:"); ok {
+			err = upgradeGoTo(path, version)
+		} else {
+			err = pruneGo(mode, path)
+		}
 	}
 	if err != nil {
 		result.Error = err.Error()
@@ -85,6 +89,19 @@ func copyGo(path string) error {
 		return err
 	}
 	return os.RemoveAll(filepath.Dir(taken))
+}
+
+// upgradeGoTo stops at a version, so that a migration is compared without the ones after it.
+func upgradeGoTo(path, version string) error {
+	through, err := strconv.Atoi(version)
+	if err != nil {
+		return err
+	}
+	db, err := store.OpenDBAtSchemaVersion(path, through)
+	if err != nil {
+		return err
+	}
+	return db.Close()
 }
 
 func pruneGo(mode, path string) error {

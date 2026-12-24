@@ -75,7 +75,7 @@ pub fn short_hostname() -> String {
 }
 
 /// Closes a database as Go does, with a checkpoint of its own, before its file is moved.
-pub(crate) fn close(fs: &Fs, conn: Connection, path: &Path) -> Result<()> {
+pub fn close(fs: &Fs, conn: Connection, path: &Path) -> Result<()> {
     conn.close().map_err(|(_, err)| err)?;
     if in_memory(path) {
         return Ok(());

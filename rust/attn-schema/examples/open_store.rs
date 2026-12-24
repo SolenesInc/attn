@@ -4,7 +4,9 @@ use std::collections::HashSet;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use attn_schema::{SchemaUpgrade, backup, migrations, open_current_store, open_upgraded_store};
+use attn_schema::{
+    SchemaUpgrade, backup, migrations, open_current_store, open_upgraded_store, sqlite,
+};
 
 fn report(upgrade: &SchemaUpgrade, error: Option<String>) -> ExitCode {
     let failed = error.is_some();
@@ -25,7 +27,7 @@ fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let [mode, path] = &args[..] else {
         eprintln!(
-            "usage: open_store upgraded|current|check|copy|prune:N|prune-premigration:N <home.db>"
+            "usage: open_store upgraded|current|check|copy|to:N|prune:N|prune-premigration:N <home.db>"
         );
         return ExitCode::from(2);
     };
@@ -63,6 +65,12 @@ fn main() -> ExitCode {
                 backup::prune_premigration(fs, &dir, keep, &protected)
             };
             report(&nothing, pruned.err().map(|error| error.to_string()))
+        }
+        other if other.starts_with("to:") => {
+            let through = other.trim_start_matches("to:").parse().unwrap_or(0);
+            let opened = migrations::open_db_at_schema_version(fs, &path, through)
+                .and_then(|conn| sqlite::close(fs, conn, &path));
+            report(&nothing, opened.err().map(|error| error.to_string()))
         }
         other => {
             eprintln!("unknown mode {other}");
