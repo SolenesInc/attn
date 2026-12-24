@@ -28,9 +28,11 @@ func newWorkerBackendTestRoot(t *testing.T) string {
 	return root
 }
 
-func mustHostSocketPath(t *testing.T, backend *WorkerBackend) string {
+const testDaemon = "d-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+
+func mustHostSocketPath(t *testing.T, root string) string {
 	t.Helper()
-	path, err := ptyhost.SocketPath(backend.cfg.DataRoot, backend.cfg.DaemonInstanceID, "host-1")
+	path, err := ptyhost.SocketPath(root, testDaemon, "host-1")
 	if err != nil {
 		t.Fatalf("ptyhost.SocketPath() error: %v", err)
 	}
@@ -40,18 +42,18 @@ func mustHostSocketPath(t *testing.T, backend *WorkerBackend) string {
 func TestWorkerBackend_Recover_QuarantinesOwnershipMismatch(t *testing.T) {
 	t.Parallel()
 	root := newWorkerBackendTestRoot(t)
-	backend, err := NewSharedHost(WorkerBackendConfig{
+	backend, err := newTestBackend(t, WorkerBackendConfig{
 		DataRoot:         root,
-		DaemonInstanceID: "d-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+		DaemonInstanceID: testDaemon,
 		BinaryPath:       "/bin/true",
 	})
 	if err != nil {
-		t.Fatalf("NewSharedHost() error: %v", err)
+		t.Fatalf("newTestBackend(t, ) error: %v", err)
 	}
 
-	socketPath := mustHostSocketPath(t, backend)
+	socketPath := mustHostSocketPath(t, root)
 
-	registryPath := filepath.Join(backend.registryDir(), "sess-1.json")
+	registryPath := filepath.Join(ptyhost.RegistryDir(root, testDaemon), "sess-1.json")
 	entry := ptyworker.NewRegistryEntry(
 		"d-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
 		"sess-1",
@@ -76,7 +78,7 @@ func TestWorkerBackend_Recover_QuarantinesOwnershipMismatch(t *testing.T) {
 	if _, err := os.Stat(registryPath); !os.IsNotExist(err) {
 		t.Fatalf("registry file should be moved to quarantine, stat err=%v", err)
 	}
-	files, err := filepath.Glob(filepath.Join(backend.quarantineDir(), "sess-1.json.*"))
+	files, err := filepath.Glob(filepath.Join(ptyhost.Root(root, testDaemon), "quarantine", "sess-1.json.*"))
 	if err != nil {
 		t.Fatalf("Glob() error: %v", err)
 	}
@@ -88,13 +90,13 @@ func TestWorkerBackend_Recover_QuarantinesOwnershipMismatch(t *testing.T) {
 func TestWorkerBackend_Recover_RejectsUnexpectedSocketPath(t *testing.T) {
 	t.Parallel()
 	root := newWorkerBackendTestRoot(t)
-	backend, err := NewSharedHost(WorkerBackendConfig{
+	backend, err := newTestBackend(t, WorkerBackendConfig{
 		DataRoot:         root,
-		DaemonInstanceID: "d-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+		DaemonInstanceID: testDaemon,
 		BinaryPath:       "/bin/true",
 	})
 	if err != nil {
-		t.Fatalf("NewSharedHost() error: %v", err)
+		t.Fatalf("newTestBackend(t, ) error: %v", err)
 	}
 
 	externalSocketPath := filepath.Join(t.TempDir(), "external.sock")
@@ -102,9 +104,9 @@ func TestWorkerBackend_Recover_RejectsUnexpectedSocketPath(t *testing.T) {
 		t.Fatalf("WriteFile(external socket) error: %v", err)
 	}
 
-	registryPath := filepath.Join(backend.registryDir(), "sess-unsafe.json")
+	registryPath := filepath.Join(ptyhost.RegistryDir(root, testDaemon), "sess-unsafe.json")
 	entry := ptyworker.NewRegistryEntry(
-		"d-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+		testDaemon,
 		"sess-unsafe",
 		os.Getpid(),
 		os.Getpid(),
@@ -128,7 +130,7 @@ func TestWorkerBackend_Recover_RejectsUnexpectedSocketPath(t *testing.T) {
 		t.Fatalf("external socket path should not be removed, stat err=%v", err)
 	}
 
-	files, err := filepath.Glob(filepath.Join(backend.quarantineDir(), "sess-unsafe.json.socket_path_mismatch.*"))
+	files, err := filepath.Glob(filepath.Join(ptyhost.Root(root, testDaemon), "quarantine", "sess-unsafe.json.socket_path_mismatch.*"))
 	if err != nil {
 		t.Fatalf("Glob() error: %v", err)
 	}
@@ -140,19 +142,19 @@ func TestWorkerBackend_Recover_RejectsUnexpectedSocketPath(t *testing.T) {
 func TestWorkerBackend_SessionLikelyAlive_UsesValidatedRegistry(t *testing.T) {
 	t.Parallel()
 	root := newWorkerBackendTestRoot(t)
-	backend, err := NewSharedHost(WorkerBackendConfig{
+	backend, err := newTestBackend(t, WorkerBackendConfig{
 		DataRoot:         root,
-		DaemonInstanceID: "d-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+		DaemonInstanceID: testDaemon,
 		BinaryPath:       "/bin/true",
 	})
 	if err != nil {
-		t.Fatalf("NewSharedHost() error: %v", err)
+		t.Fatalf("newTestBackend(t, ) error: %v", err)
 	}
 
-	registryPath := filepath.Join(backend.registryDir(), "sess-1.json")
-	socketPath := mustHostSocketPath(t, backend)
+	registryPath := filepath.Join(ptyhost.RegistryDir(root, testDaemon), "sess-1.json")
+	socketPath := mustHostSocketPath(t, root)
 	entry := ptyworker.NewRegistryEntry(
-		"d-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+		testDaemon,
 		"sess-1",
 		os.Getpid(),
 		os.Getpid(),
@@ -164,7 +166,7 @@ func TestWorkerBackend_SessionLikelyAlive_UsesValidatedRegistry(t *testing.T) {
 	if err := ptyworker.WriteRegistryAtomic(registryPath, entry); err != nil {
 		t.Fatalf("WriteRegistryAtomic() error: %v", err)
 	}
-	stopServer := startFakeWorkerRPCServer(t, backend.cfg.DaemonInstanceID, "sess-1", "tok", socketPath, "codex", t.TempDir())
+	stopServer := startFakeWorkerRPCServer(t, testDaemon, "sess-1", "tok", socketPath, "codex", t.TempDir())
 	defer stopServer()
 
 	alive, err := backend.SessionLikelyAlive(context.Background(), "sess-1")

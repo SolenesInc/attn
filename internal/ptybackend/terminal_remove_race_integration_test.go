@@ -26,7 +26,7 @@ func TestTerminalRemovalCanRaceItsExitCleanup(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			root := newWorkerBackendTestRoot(t)
 			stopHostsAtCleanup(t, root)
-			backend, err := NewSharedHost(WorkerBackendConfig{DataRoot: root, DaemonInstanceID: "d-remove", BinaryPath: binary})
+			backend, err := newTestBackend(t, WorkerBackendConfig{DataRoot: root, DaemonInstanceID: "d-remove", BinaryPath: binary})
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -16,6 +16,7 @@ import (
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/pty"
+	"github.com/victorarias/attn/internal/ptyhost"
 	"github.com/victorarias/attn/internal/ptyworker"
 )
 
@@ -33,7 +34,7 @@ func TestAnExitWaitKeepsItsTerminalResultWhenTheHostReplyIsLost(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			root := newWorkerBackendTestRoot(t)
 			stopHostsAtCleanup(t, root)
-			backend, err := NewSharedHost(WorkerBackendConfig{DataRoot: root, DaemonInstanceID: "d-wait", BinaryPath: binary})
+			backend, err := newTestBackend(t, WorkerBackendConfig{DataRoot: root, DaemonInstanceID: "d-wait", BinaryPath: binary})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -53,7 +54,7 @@ func TestAnExitWaitKeepsItsTerminalResultWhenTheHostReplyIsLost(t *testing.T) {
 			if exits {
 				backend.SetExitHandler(func(info ExitInfo) { removed <- backend.Remove(context.Background(), info.ID) })
 			}
-			registry, err := ptyworker.ReadRegistry(filepath.Join(backend.registryDir(), string(terminal)+".json"))
+			registry, err := ptyworker.ReadRegistry(ptyhost.SessionRegistryPath(root, "d-wait", string(terminal)))
 			if err != nil {
 				t.Fatal(err)
 			}

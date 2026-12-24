@@ -20,7 +20,7 @@ func TestShellExitIsReportedWhileBackgroundJobHoldsTheTerminal(t *testing.T) {
 		t.Skip("set ATTN_TEST_PTY_HOST")
 	}
 	root := newWorkerBackendTestRoot(t)
-	backend, err := NewSharedHost(WorkerBackendConfig{DataRoot: root, DaemonInstanceID: "d-surv", BinaryPath: host})
+	backend, err := newTestBackend(t, WorkerBackendConfig{DataRoot: root, DaemonInstanceID: "d-surv", BinaryPath: host})
 	if err != nil {
 		t.Fatal(err)
 	}

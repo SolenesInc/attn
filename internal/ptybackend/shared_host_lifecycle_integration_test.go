@@ -82,7 +82,7 @@ func copyExecutable(t *testing.T, from, to string, suffix []byte) {
 	}
 }
 
-func spawnCat(t *testing.T, backend *WorkerBackend, id, cwd string) {
+func spawnCat(t *testing.T, backend testBackend, id, cwd string) {
 	t.Helper()
 	if err := backend.Spawn(context.Background(), SpawnOptions{
 		ID: harness.TerminalID(id), CWD: cwd, Agent: "lifecycle-probe", AgentArgv: []string{"/bin/cat"}, Cols: 80, Rows: 24,
@@ -154,7 +154,7 @@ func TestSharedHost_DaemonStaysPinnedWhenTheBundleIsReplaced(t *testing.T) {
 	stopHostsAtCleanup(t, root)
 	bundle := filepath.Join(root, "bundle-host")
 	copyExecutable(t, binary, bundle, nil)
-	backend, err := NewSharedHost(WorkerBackendConfig{DataRoot: root, DaemonInstanceID: "d-pin", BinaryPath: bundle})
+	backend, err := newTestBackend(t, WorkerBackendConfig{DataRoot: root, DaemonInstanceID: "d-pin", BinaryPath: bundle})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -169,7 +169,7 @@ func TestSharedHost_DaemonStaysPinnedWhenTheBundleIsReplaced(t *testing.T) {
 	}
 
 	copyExecutable(t, binary, bundle, nil)
-	pinned, err := NewSharedHost(WorkerBackendConfig{DataRoot: root, DaemonInstanceID: "d-pin", BinaryPath: bundle})
+	pinned, err := newTestBackend(t, WorkerBackendConfig{DataRoot: root, DaemonInstanceID: "d-pin", BinaryPath: bundle})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -223,7 +223,7 @@ func TestSharedHost_OperatesARetainedOlderArtifact(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	current, err := NewSharedHost(cfg)
+	current, err := newTestBackend(t, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -400,7 +400,7 @@ func TestSharedHost_ProbeChildThatExitsRejectsTheBuildWithoutReportingTheProbe(t
 	binary, root := sharedHostTestRoot(t, "attn-host-mute-")
 	stopHostsAtCleanup(t, root)
 	cfg := WorkerBackendConfig{DataRoot: root, DaemonInstanceID: "d-mute", BinaryPath: binary}
-	good, err := NewSharedHost(cfg)
+	good, err := newTestBackend(t, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -413,7 +413,7 @@ func TestSharedHost_ProbeChildThatExitsRejectsTheBuildWithoutReportingTheProbe(t
 	var rejections int
 	cfg.BinaryPath = mute
 	cfg.OnSharedArtifactRejected = func(SharedArtifactRejection) error { rejections++; return nil }
-	backend, err := NewSharedHost(cfg)
+	backend, err := newTestBackend(t, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -424,7 +424,7 @@ func TestSharedHost_ProbeChildThatExitsRejectsTheBuildWithoutReportingTheProbe(t
 	if err := backend.ValidateSharedCandidate(context.Background(), false); err == nil {
 		t.Fatal("a build whose probe child never answers passed validation")
 	}
-	if _, rejected := backend.candidateRejection(); rejections != 1 || !rejected {
+	if rejected := rejectionRecorded(t, cfg); rejections != 1 || !rejected {
 		t.Fatalf("a build whose probe child exits was not rejected: rejections=%d recorded=%v", rejections, rejected)
 	}
 
@@ -453,14 +453,20 @@ func TestSharedHost_InterruptedProbeLeavesNoTerminalBehind(t *testing.T) {
 	}
 	stalled := wrapHost(t, root, "stalled-probe-host", binary, "IFS= read -r line; echo started > '"+started+"'; exec sleep 30")
 	var rejections int
-	backend, err := NewSharedHost(WorkerBackendConfig{
+	cfg := WorkerBackendConfig{
 		DataRoot: root, DaemonInstanceID: "d-stalled", BinaryPath: stalled,
 		OnSharedArtifactRejected: func(SharedArtifactRejection) error { rejections++; return nil },
-	})
+	}
+	backend, err := newTestBackend(t, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = backend.Shutdown(context.Background()) })
+	observer, err := NewSharedHost(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = observer.Shutdown(context.Background()) })
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -470,19 +476,19 @@ func TestSharedHost_InterruptedProbeLeavesNoTerminalBehind(t *testing.T) {
 		t.Fatal(err)
 	}
 	host := onlyHost(t, root)
-	probes := hostSessions(t, backend, host)
+	probes := hostSessions(t, observer, host)
 	if len(probes) != 1 {
 		t.Fatalf("host sessions during the check = %v, want the probe", probes)
 	}
-	probeExit := watchHostTerminal(t, backend, host, probes[0])
+	probeExit := watchHostTerminal(t, observer, host, probes[0])
 	cancel()
 	if err := <-checked; err == nil {
 		t.Fatal("an interrupted check passed")
 	}
-	if _, rejected := backend.candidateRejection(); rejections != 0 || rejected {
+	if rejected := rejectionRecorded(t, cfg); rejections != 0 || rejected {
 		t.Fatalf("an interrupted check was recorded: rejections=%d recorded=%v", rejections, rejected)
 	}
-	requireAbandoned(t, backend, host, probes[0], probeExit)
+	requireAbandoned(t, observer, host, probes[0], probeExit)
 }
 
 func TestSharedHost_ReapingAHostDuringASpawnStopsTheHostAndItsTerminal(t *testing.T) {
@@ -554,7 +560,7 @@ const attemptsThatHoldASpawnOpen = 1000
 func TestSharedHost_ATerminalSpawnedWhileItsIDIsBeingRemovedStarts(t *testing.T) {
 	t.Parallel()
 	binary, root := sharedHostTestRoot(t, "pty-respawn-")
-	backend, err := NewSharedHost(WorkerBackendConfig{DataRoot: root, DaemonInstanceID: "d-respawn", BinaryPath: binary})
+	backend, err := newTestBackend(t, WorkerBackendConfig{DataRoot: root, DaemonInstanceID: "d-respawn", BinaryPath: binary})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -594,7 +600,7 @@ func TestSharedHost_ALateEventOfAReplacedTerminalIsNotTheReplacements(t *testing
 	t.Parallel()
 	binary, root := sharedHostTestRoot(t, "attn-host-late-")
 	stopHostsAtCleanup(t, root)
-	backend, err := NewSharedHost(WorkerBackendConfig{DataRoot: root, DaemonInstanceID: "d-late", BinaryPath: binary})
+	backend, err := newTestBackend(t, WorkerBackendConfig{DataRoot: root, DaemonInstanceID: "d-late", BinaryPath: binary})
 	if err != nil {
 		t.Fatal(err)
 	}

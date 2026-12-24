@@ -48,6 +48,16 @@ func storeCheckedBuild(t *testing.T, root, dir, name, body string, receipt ptyho
 	return id
 }
 
+func rejectionRecorded(t *testing.T, cfg WorkerBackendConfig) bool {
+	t.Helper()
+	id, err := ptyhost.HashArtifact(cfg.BinaryPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	receipt, err := ptyhost.ReadArtifactReceipt(ptyhost.ArtifactsDir(cfg.DataRoot, cfg.DaemonInstanceID), id)
+	return err == nil && !receipt.Passed && receipt.Environment == sharedArtifactEnvironment()
+}
+
 func TestLastKnownGoodFromAnotherEnvironmentIsNotTrusted(t *testing.T) {
 	t.Parallel()
 	root := sharedArtifactTestRoot(t)
@@ -56,7 +66,7 @@ func TestLastKnownGoodFromAnotherEnvironmentIsNotTrusted(t *testing.T) {
 	storeCheckedBuild(t, root, ptyhost.ArtifactsDir(root, "d-env"), "previous-host", "exit 0", ptyhost.ArtifactReceipt{Environment: stale, Passed: true})
 	candidate := filepath.Join(root, "candidate-host")
 	writeScript(t, candidate, "exit 1")
-	backend, err := NewSharedHost(WorkerBackendConfig{DataRoot: root, DaemonInstanceID: "d-env", BinaryPath: candidate})
+	backend, err := newTestBackend(t, WorkerBackendConfig{DataRoot: root, DaemonInstanceID: "d-env", BinaryPath: candidate})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -76,7 +86,7 @@ func TestAHostThatRetiresBeforeTheCheckReachesItIsNotARejection(t *testing.T) {
 		return strings.Count(string(data), "run")
 	}
 	var rejections []SharedArtifactRejection
-	backend, err := NewSharedHost(WorkerBackendConfig{
+	backend, err := newTestBackend(t, WorkerBackendConfig{
 		DataRoot:                 root,
 		DaemonInstanceID:         "d-retiring",
 		BinaryPath:               retiring,
@@ -110,20 +120,20 @@ func TestUndeliveredRejectionIsReportedAgainWithoutRecheck(t *testing.T) {
 		DataRoot: root, DaemonInstanceID: "d-report", BinaryPath: broken,
 		OnSharedArtifactRejected: func(SharedArtifactRejection) error { return errors.New("notification store unavailable") },
 	}
-	backend, err := NewSharedHost(cfg)
+	backend, err := newTestBackend(t, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := backend.ValidateSharedCandidate(context.Background(), false); err == nil {
 		t.Fatal("a host that exits at startup passed its check")
 	}
-	if _, rejected := backend.candidateRejection(); !rejected {
+	if !rejectionRecorded(t, cfg) {
 		t.Fatal("a rejection whose report failed was not recorded")
 	}
 
 	var reports []SharedArtifactRejection
 	cfg.OnSharedArtifactRejected = func(r SharedArtifactRejection) error { reports = append(reports, r); return nil }
-	restarted, err := NewSharedHost(cfg)
+	restarted, err := newTestBackend(t, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -151,11 +161,11 @@ func TestLastKnownGoodIsTheMostRecentlyPassedBuild(t *testing.T) {
 	}
 	candidate := filepath.Join(root, "candidate-host")
 	writeScript(t, candidate, "exit 9")
-	backend, err := NewSharedHost(WorkerBackendConfig{DataRoot: root, DaemonInstanceID: "d-latest", BinaryPath: candidate})
+	backend, err := newTestBackend(t, WorkerBackendConfig{DataRoot: root, DaemonInstanceID: "d-latest", BinaryPath: candidate})
 	if err != nil {
 		t.Fatal(err)
 	}
-	artifact, err := backend.launchArtifact()
+	artifact, err := backend.LaunchArtifact(context.Background())
 	if err != nil || artifact.ID != ids[1] {
 		t.Fatalf("launch artifact = %s, %v; want the most recently passed build %s", artifact.ID, err, ids[1])
 	}
@@ -176,7 +186,7 @@ func TestRejectedUpdatesDoNotAccumulate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	backend, err := NewSharedHost(WorkerBackendConfig{
+	backend, err := newTestBackend(t, WorkerBackendConfig{
 		DataRoot: root, DaemonInstanceID: "d-collect", BinaryPath: candidate,
 		OnSharedArtifactRejected: func(SharedArtifactRejection) error { return nil },
 	})

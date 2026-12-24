@@ -62,7 +62,7 @@ func TestCancellingAStartTheHostHasNotAnsweredEndsItAtOnce(t *testing.T) {
 	}
 }
 
-func servedBackend(t *testing.T) (*testworld.Terminals, *ptybackend.WorkerBackend, func(context.Context, harness.TerminalID) error) {
+func servedBackend(t *testing.T) (*testworld.Terminals, ptybackend.RecoverableRuntime, func(context.Context, harness.TerminalID) error) {
 	t.Helper()
 	terms := testworld.NewTerminals(t)
 	for _, pair := range terms.ServePTYHost(t, nil) {
@@ -74,7 +74,7 @@ func servedBackend(t *testing.T) (*testworld.Terminals, *ptybackend.WorkerBacken
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(data) })
-	backend, err := ptybackend.NewSharedHost(ptybackend.WorkerBackendConfig{DataRoot: data, DaemonInstanceID: "held-spawn", BinaryPath: os.Getenv("ATTN_PTY_HOST_BINARY"), Logf: t.Logf})
+	backend, err := ptybackend.NewTestBackend(t, ptybackend.WorkerBackendConfig{DataRoot: data, DaemonInstanceID: "held-spawn", BinaryPath: os.Getenv("ATTN_PTY_HOST_BINARY"), Logf: t.Logf})
 	if err != nil {
 		t.Fatal(err)
 	}

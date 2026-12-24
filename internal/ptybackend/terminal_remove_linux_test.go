@@ -24,7 +24,7 @@ func TestTerminalRemovalStopsJobsAfterTheLeaderExits(t *testing.T) {
 	}
 	root := newWorkerBackendTestRoot(t)
 	stopHostsAtCleanup(t, root)
-	backend, err := NewSharedHost(WorkerBackendConfig{DataRoot: root, DaemonInstanceID: "d-exited", BinaryPath: binary})
+	backend, err := newTestBackend(t, WorkerBackendConfig{DataRoot: root, DaemonInstanceID: "d-exited", BinaryPath: binary})
 	if err != nil {
 		t.Fatal(err)
 	}
