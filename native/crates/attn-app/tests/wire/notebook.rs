@@ -1442,20 +1442,43 @@ fn a_shorter_index_answer_after_reopening_leaves_the_arrows_and_enter_on_its_row
     );
 }
 
-#[test]
-fn the_finder_says_why_a_folder_may_not_be_indexed() {
-    let disk = Disk::with(&[("knowledge/index.md", INDEX)]);
-    let mut world = start(&disk);
-    let refusal = "/work/a is in another profile's Notebook";
-    world.daemon.on("fs_index", move |_| {
-        json!({ "event": "fs_index_result", "success": false, "error": refusal,
-            "root": "/work/a", "files": [], "truncated": false })
+fn find_in_the_active_editor_tile(world: &mut World, tiles: Value) {
+    let mut active = desktop(tiles, 2);
+    active.active_pane_id = "n".into();
+    world.daemon.emit(ProfileArrangementChangedMessage {
+        profile: Profile {
+            id: "work".into(),
+            name: "Work".into(),
+            current_desktop_id: DESKTOP.into(),
+            ..Profile::default()
+        },
+        desktops: vec![active],
+        ..ProfileArrangementChangedMessage::new()
     });
-    open_fullscreen(&mut world);
+    world.settle();
+
     world
         .automate("run", json!({ "name": "file.open" }))
         .unwrap();
     world.settle();
+}
+
+#[test]
+fn the_finder_says_why_a_folder_may_not_be_indexed() {
+    let disk = Disk::with(&[("plan.md", PLAN)]);
+    let tiles = || {
+        row(vec![
+            editor_tile("n", r#"{"root":"/work/a","path":"plan.md"}"#),
+            editor_tile("m", r#"{"root":"/work/m","path":"plan.md"}"#),
+        ])
+    };
+    let mut world = start_with(&disk, Some(tiles()));
+    let refusal = "/work/a is in another profile's Notebook";
+    world.daemon.on("fs_index", move |req| {
+        json!({ "event": "fs_index_result", "success": false, "error": refusal,
+            "root": req["root"], "files": [], "truncated": false })
+    });
+    find_in_the_active_editor_tile(&mut world, tiles());
     assert_eq!(
         world
             .screen()
@@ -1480,24 +1503,7 @@ fn the_finder_of_the_active_editor_tile_lists_what_its_folder_indexed_even_cut_s
         json!({ "event": "fs_index_result", "success": true, "root": req["root"],
             "files": ["README.md", "plan.md"], "truncated": true })
     });
-    let mut active = desktop(tiles(), 2);
-    active.active_pane_id = "n".into();
-    world.daemon.emit(ProfileArrangementChangedMessage {
-        profile: Profile {
-            id: "work".into(),
-            name: "Work".into(),
-            current_desktop_id: DESKTOP.into(),
-            ..Profile::default()
-        },
-        desktops: vec![active],
-        ..ProfileArrangementChangedMessage::new()
-    });
-    world.settle();
-
-    world
-        .automate("run", json!({ "name": "file.open" }))
-        .unwrap();
-    world.settle();
+    find_in_the_active_editor_tile(&mut world, tiles());
     let index = world.daemon.sent_of("fs_index");
     assert_eq!(index.len(), 1);
     assert_eq!(index[0]["root"], "/private/work/a");

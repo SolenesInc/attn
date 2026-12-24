@@ -2092,12 +2092,14 @@ model NotificationMarkReadMessage {
 // ============================================================================
 // Generic filesystem surface (fs_*). A plain view over the configurable root
 // (the notebook.root setting): list a directory, read a file, write a file with
-// a hash-CAS contract. It is NOT .md-aware or PARA-aware: it surfaces every file
-// and directory as it is on disk, so the UI can render a real folder tree over
-// arbitrary content. This is how the app reads and writes the Notebook;
-// notebook_backlinks answers the one question that needs the notes' links.
-// A file or folder in another profile's Notebook is refused as a root or a path,
-// left out of a list, an index and fs_changed, and does not exist to fs_exists.
+// a hash-CAS contract. It is NOT .md-aware or PARA-aware: it surfaces files and
+// directories as they are on disk, so the UI can render a real folder tree over
+// arbitrary content. The exception is another profile's Notebook: fs_list,
+// fs_read, fs_write, fs_index and fs_watch refuse a root or path in it,
+// fs_exists and fs_exists_many answer that it does not exist, and a list, an
+// index or fs_changed of a folder around it leaves it out. This is how the app
+// reads and writes the Notebook; notebook_backlinks answers the one question
+// that needs the notes' links.
 // ============================================================================
 
 // List the immediate children (files and subdirectories) of one directory under
