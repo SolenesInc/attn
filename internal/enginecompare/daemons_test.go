@@ -73,12 +73,13 @@ func requireNothingToActOn(t *testing.T, path string, s source) {
 
 func startEngine(t *testing.T, work, name, binary string, s source) *engine {
 	t.Helper()
-	dir, err := os.MkdirTemp(work, name+"-")
+	parent, err := os.MkdirTemp(work, name+"-")
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	t.Cleanup(func() { _ = os.RemoveAll(parent) })
 	testworld.RemoveTempDirsAfterTheDaemon(t)
+	dir := filepath.Join(parent, "world")
 	world := testworld.PrepareAt(t, dir, binary)
 	path := freshHome(t, dir, s)
 	requireNothingToActOn(t, path, s)
