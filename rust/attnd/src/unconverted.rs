@@ -71,13 +71,6 @@ pub const PARTS_LEFT_OUT: &[(&str, &str)] = &[
     ),
 ];
 
-/// Go's setting.ClassOf, for the triggers that copy home settings to outposts. A write that asks it fails.
-pub fn home_setting(key: &str) -> Result<bool, String> {
-    Err(format!(
-        "the setting classes are not converted, so this daemon cannot tell whether {key} belongs to the home"
-    ))
-}
-
 const GARDEN_SEED_BELLS: &str = "garden-seed-bells";
 
 /// The consumers of features that are not converted. Each keeps its place in the log and refuses what it is handed, so

@@ -136,6 +136,7 @@ files = [
   "internal/daemon/exit_screen.go",
   "internal/daemon/launch.go",
   "internal/daemon/lifetime.go",
+  "internal/daemon/migration_failure.go",
   "internal/daemon/plugin_rpc.go",
   "internal/daemon/profiles.go",
   "internal/daemon/pty_settings.go",

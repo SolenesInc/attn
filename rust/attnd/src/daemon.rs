@@ -5,6 +5,7 @@ mod commands;
 mod diagnostics;
 mod documents;
 mod launch;
+mod migration_failure;
 mod projections;
 mod pty_exit;
 mod pty_size_owner;
@@ -213,14 +214,13 @@ struct Opened {
 }
 
 impl Opened {
-    fn open(fs: &Fs, data_root: &Path) -> Result<Opened, StartError> {
+    fn open(fs: &Fs, data_root: &Path, log: &Logger) -> Result<Opened, StartError> {
         let root = data_root.to_string_lossy();
         let client_token = config::ensure_client_token(fs, &root)
             .map_err(|err| format!("ensure client token: {err}"))?;
         let daemon_instance_id = enrollment::ensure_daemon_id(fs, &root)
             .map_err(|err| format!("ensure daemon id: {err}"))?;
-        let store =
-            Store::open(fs, data_root).map_err(|err| format!("open the database: {err}"))?;
+        let store = migration_failure::open_store(fs, data_root, log)?;
         Ok(Opened {
             client_token,
             daemon_instance_id,
@@ -269,12 +269,12 @@ impl Daemon {
             std::process::id(),
             pid_path.display()
         ));
-        let root = data_root.clone();
+        let (root, opening) = (data_root.clone(), log.clone());
         let Opened {
             client_token,
             daemon_instance_id,
             store,
-        } = files::run(move |fs| Opened::open(fs, &root)).await?;
+        } = files::run(move |fs| Opened::open(fs, &root, &opening)).await?;
         let store = Arc::new(store);
         let logs = log.clone();
         let logf: Logf = Arc::new(move |message| logs.info(&message));

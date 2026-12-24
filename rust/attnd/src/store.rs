@@ -1,29 +1,25 @@
-mod migrations;
 mod notifications;
 mod profiles;
 mod sessions;
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::{Arc, OnceLock};
 use std::time::SystemTime;
 
-use attn_garden::layouttree::encode_layout;
-use attn_garden::profiles::home_tree;
 use attn_rt::bus::{self, Event};
-use attn_rt::db::{self, DbError};
+use attn_rt::db::DbError;
 use attn_rt::files::Fs;
 use attn_rt::{Database, clock, golang};
 
-use crate::unconverted;
-use rusqlite::{Connection, Transaction, params};
+use attn_schema::storage_split::HOME_FILE_NAME;
+use attn_schema::{Error, OpenFailure, SchemaUpgrade, machine_db, open_upgraded_store};
+use rusqlite::{Connection, Transaction};
 use serde::Serialize;
 
 pub use notifications::Notification;
 pub use profiles::{Desktop, LaunchPlace, Placed, Profile};
 pub use sessions::{ExitScreen, LaunchStep, Session, SessionClose, SessionProfile};
 
-const SCHEMA_IMAGE: &[u8] = include_bytes!("../../../internal/store/schema.sqlite.gz");
-const IMAGE_ID: &str = "00000000-0000-0000-0000-000000000000";
 // Go's pool holds 16 connections for all its reads. Here 8 read under the lock and 8 without it.
 const READERS: usize = 8;
 
@@ -80,119 +76,6 @@ pub fn now() -> SystemTime {
     clock::process().wall()
 }
 
-fn hostname() -> String {
-    let mut name = [0u8; 256];
-    let named = unsafe { libc::gethostname(name.as_mut_ptr().cast(), name.len()) } == 0;
-    let name = std::ffi::CStr::from_bytes_until_nul(&name)
-        .ok()
-        .filter(|_| named)
-        .map(|name| name.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    name.split('.').next().unwrap_or_default().to_string()
-}
-
-/// Go's machine identity of a home.db that has no machine.db yet: the row of the home's own machine.
-fn home_self_identity(fs: &Fs, home: &Path) -> Result<Option<(String, String, String)>> {
-    let conn = db::connect_read_only(fs, home)?;
-    let machines: i64 = conn.query_row(
-        "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'machines'",
-        [],
-        |row| row.get(0),
-    )?;
-    if machines == 0 {
-        return Ok(None);
-    }
-    let found = conn.query_row(
-        "SELECT id, name, added_at FROM machines WHERE transport = 'self'",
-        [],
-        |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
-    );
-    match found {
-        Ok(identity) => {
-            Ok(Some(identity).filter(|(id, ..): &(String, String, String)| !id.is_empty()))
-        }
-        Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
-        Err(err) => Err(err.into()),
-    }
-}
-
-/// Creates no other table and claims no schema version, so the Go daemon still brings the file to its own schema.
-fn machine_identity(fs: &Fs, dir: &Path, home: Option<&Path>) -> Result<(String, String)> {
-    let path = dir.join("machine.db");
-    if fs.metadata(&path).is_ok() {
-        migrations::refuse_unsupported_machine(&path, &db::connect_read_only(fs, &path)?)?;
-    }
-    let conn = db::connect(fs, &path, unconverted::home_setting)?;
-    conn.execute_batch(
-        "CREATE TABLE IF NOT EXISTS machine_identity (singleton INTEGER PRIMARY KEY CHECK (singleton = 1), id TEXT NOT NULL, name TEXT NOT NULL DEFAULT '', added_at TEXT NOT NULL DEFAULT '');",
-    )?;
-    if let Some((id, name, added_at)) = home
-        .map(|home| home_self_identity(fs, home))
-        .transpose()?
-        .flatten()
-    {
-        conn.execute(
-            "INSERT OR IGNORE INTO machine_identity VALUES (1, ?, ?, ?)",
-            params![id, name, added_at],
-        )?;
-    }
-    conn.execute(
-        "INSERT OR IGNORE INTO machine_identity VALUES (1, ?, ?, ?)",
-        params![
-            uuid::Uuid::new_v4().to_string(),
-            hostname(),
-            golang::sortable(now())
-        ],
-    )?;
-    Ok(
-        conn.query_row("SELECT id, name FROM machine_identity", [], |row| {
-            Ok((row.get(0)?, row.get(1)?))
-        })?,
-    )
-}
-
-/// Writes the migrated schema image with this machine's ids in place of the image's zero ids, then renames it into
-/// place, so a crash leaves either no database or a whole one.
-fn copy_migrated_schema_with_identity(
-    fs: &Fs,
-    path: &Path,
-    machine_id: &str,
-    machine_name: &str,
-) -> Result<()> {
-    let failed = |err: std::io::Error| StoreError::Db(format!("create {}: {err}", path.display()));
-    let mut image = Vec::new();
-    std::io::Read::read_to_end(&mut flate2::read::GzDecoder::new(SCHEMA_IMAGE), &mut image)
-        .map_err(failed)?;
-    let staged = PathBuf::from(format!("{}.new", path.display()));
-    fs.write(&staged, image, 0o600).map_err(failed)?;
-    let mut conn = db::connect(fs, &staged, unconverted::home_setting)?;
-    let tx = conn.transaction()?;
-    let started = now();
-    let home_tree = encode_layout(&home_tree()).map_err(StoreError::Refused)?;
-    let (profile, at) = (uuid::Uuid::new_v4().to_string(), golang::sortable(started));
-    tx.execute("UPDATE profiles SET id = replace(id, ?1, ?2), current_desktop_id = replace(current_desktop_id, ?1, ?2), created_at = ?3", params![IMAGE_ID, profile, at])?;
-    tx.execute("UPDATE desktops SET id = replace(id, ?1, ?2), profile_id = replace(profile_id, ?1, ?2), created_at = ?3, updated_at = ?3", params![IMAGE_ID, profile, at])?;
-    tx.execute(
-        "UPDATE profile_migration SET imported_groups = replace(imported_groups, ?1, ?2)",
-        params![IMAGE_ID, profile],
-    )?;
-    tx.execute(
-        "UPDATE schema_migrations SET applied_at = ?",
-        [golang::date_time(started)],
-    )?;
-    tx.execute(
-        "UPDATE desktops SET tree_json = ? WHERE kind = 'home'",
-        [home_tree],
-    )?;
-    tx.execute(
-        "UPDATE machines SET id = ?1, name = ?2, added_at = ?3 WHERE transport = 'self'",
-        params![machine_id, machine_name, at],
-    )?;
-    tx.commit()?;
-    conn.close().map_err(|(_, err)| err)?;
-    fs.rename(&staged, path).map_err(failed)
-}
-
 /// Appends facts in the transaction of the change they tell of. The caller announces them after the commit.
 fn append_facts(tx: &Transaction, facts: &[Event]) -> rusqlite::Result<()> {
     bus::log::append(tx, facts, now()).map(|_| ())
@@ -214,39 +97,31 @@ fn list_terminal_bindings(conn: &Connection) -> rusqlite::Result<Vec<TerminalBin
 }
 
 impl Store {
-    /// Go's Open: a folder's databases as this build's migrations leave them, or a refusal that changes nothing.
-    pub fn open(fs: &Fs, dir: &Path) -> Result<Store> {
-        let path = dir.join("home.db");
-        let plan = match fs.metadata(&path) {
-            Ok(_) => {
-                let history = migrations::read_history(&db::connect_read_only(fs, &path)?)?;
-                migrations::refuse_unsupported(&path, &history)?;
-                Some(migrations::plan(&path, history)?)
-            }
-            Err(_) if fs.metadata(dir.join("attn.db")).is_ok() => {
-                return Err(StoreError::Refused(format!(
-                    "the folder {} holds attn.db from before home.db and machine.db were split, which only the Go daemon splits; start the Go daemon on this folder once, then this one",
-                    dir.display()
-                )));
-            }
-            Err(_) => None,
-        };
-        let (machine_id, machine_name) =
-            machine_identity(fs, dir, plan.as_ref().map(|_| path.as_path()))?;
-        match plan {
-            Some(plan) => migrations::upgrade(fs, &path, plan)?,
-            None => copy_migrated_schema_with_identity(fs, &path, &machine_id, &machine_name)?,
+    /// Go's Open: a folder's databases as this build's migrations leave them, with what was done to its home.db. A
+    /// refusal carries the upgrade that was under way, which the failure marker names.
+    pub fn open(fs: &Fs, dir: &Path) -> std::result::Result<(Store, SchemaUpgrade), OpenFailure> {
+        let path = dir.join(HOME_FILE_NAME);
+        let opened = open_upgraded_store(fs, &path)?;
+        let upgrade = opened.upgrade.clone();
+        let opened = machine_db::read_identity(&opened.machine).and_then(|own| {
+            let own = own.ok_or_else(|| Error::new("machine.db names no machine"))?;
+            let home = Database::open(fs, &path, READERS, attn_schema::sqlite::home_setting)
+                .map_err(Error::new)?;
+            Ok((own, home))
+        });
+        match opened {
+            Ok((own, home)) => Ok((
+                Store {
+                    home: Arc::new(home),
+                    machine_id: own.id.into_string(),
+                    machine_name: own.name.into_string(),
+                    on_terminal_bindings: Default::default(),
+                    profiles_seq: Default::default(),
+                },
+                upgrade,
+            )),
+            Err(error) => Err(OpenFailure { upgrade, error }),
         }
-        let home = Database::open(fs, &path, READERS, unconverted::home_setting)
-            .map_err(StoreError::Db)?;
-        let home = Arc::new(home);
-        Ok(Store {
-            home,
-            machine_id,
-            machine_name,
-            on_terminal_bindings: Default::default(),
-            profiles_seq: Default::default(),
-        })
     }
 
     pub fn home(&self) -> Arc<Database> {
