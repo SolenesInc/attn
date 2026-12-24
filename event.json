@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: Rust harness_hosts tests could not build attn-pty-host on Ubuntu",
+  "at": "2026-12-24T15:23:12.618Z",
+  "fixesBug": "e2147882fb9abef5c4fcb7dd050895608524ba37"
+}
