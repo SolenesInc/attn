@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use attn_documents::notebook::{SelfWrite, Watcher, clean_path, hash};
+use attn_documents::notebook::{Document, SelfWrite, Watcher, clean_path, hash};
 use attn_rt::files::{OUTSIDE, outside, run};
 use attn_rt::{Clock, Lifetime};
 use tokio::sync::mpsc;
@@ -279,4 +279,17 @@ async fn a_folder_that_is_not_there_cannot_be_watched() {
     let refused = Watcher::new(&life, &Clock::default(), missing, clean_path, on_change).await;
     let want = format!("notebook watcher: stat {missing}: no such file or directory");
     assert_eq!(refused.err(), Some(want));
+}
+
+/// yaml.v3 reads these two. The YAML library here panics on them, and a panic stops the daemon.
+#[test]
+fn a_note_whose_front_matter_the_yaml_library_cannot_take_is_all_body() {
+    for value in ["[!x, a]", "{!x, a}"] {
+        let note = format!("---\ntitle: {value}\n---\nbody\n");
+        assert!(Document::parse(note.as_bytes()).is_err());
+        assert_eq!(
+            Document::parse_permissive(note.as_bytes()).body,
+            note.as_bytes()
+        );
+    }
 }

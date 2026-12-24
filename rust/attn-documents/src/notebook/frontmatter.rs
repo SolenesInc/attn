@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, HashMap};
 
+use attn_rt::panics;
 use base64::Engine;
 use base64::alphabet::STANDARD;
 use base64::engine::{DecodePaddingMode, GeneralPurpose, GeneralPurposeConfig};
@@ -34,7 +35,12 @@ struct Open {
     key: Option<Option<String>>,
 }
 
+/// The YAML library panics on a tag with a comma behind it, such as `[!x, a]`, which yaml.v3 reads.
 pub fn decode(text: &str) -> Result<Frontmatter, String> {
+    panics::catch(|| read(text))?
+}
+
+fn read(text: &str) -> Result<Frontmatter, String> {
     let mut bytes = text.as_bytes();
     let mut reader = Reader {
         parser: Parser::new(),

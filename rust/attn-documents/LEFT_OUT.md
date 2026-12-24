@@ -36,7 +36,7 @@ Each thing that Go has and this crate has not, with what happens in its place. A
 - fsnotify. `watcher/linux.rs` reads inotify and `watcher/mac.rs` reads FSEvents and kqueue, as Go does on each.
 - The loss of a folder that is renamed inside the tree. When Go hears of the new name before the old folder's own event, it drops the new watch and tells of nothing more below it. This is a defect in Go. The watch here stays, also when a folder moves into one that was made just before.
 - Values of the front matter inside a list or an object, and what an alias stands for inside them. Only the text at the top level is read, as every caller does. A value that is not text is `None`.
-- A few forms of YAML that yaml.v3 reads against the standard. In 652,503 made-up texts 17 are read differently: a second document whose first line Go does not reach, a comment after `? `, a key over two lines in `{}`, `!!binary` that is not UTF-8, a tag that holds a flow character, such as `!x[y`, and some text after a mapping in `{}`. Such a note is read as one without front matter.
+- A few forms of YAML that yaml.v3 reads against the standard. In 652,503 made-up texts 17 are read differently: a second document whose first line Go does not reach, a comment after `? `, a key over two lines in `{}`, `!!binary` that is not UTF-8, a tag that holds a flow character or has a comma behind it, such as `!x[y` or `[!x, a]`, and some text after a mapping in `{}`. Such a note is read as one without front matter.
 - The folder of a `Watcher` whose daemon has begun to stop. `new` refuses it.
 
 ## files
