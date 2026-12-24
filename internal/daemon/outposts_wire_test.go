@@ -289,7 +289,6 @@ func TestAnUnreachableOutpostPublishesOnlyWhenItsFailureChanges(t *testing.T) {
 		app.Sync()
 
 		mark := len(app.Log())
-		far.resetEachLink()
 		far.silence()
 		w.advance(3 * time.Second)
 		got := awaitOutpostUpdate(app, mark, func(o protocol.OutpostInfo) bool { return o.State == protocol.OutpostStateStalled })
@@ -306,6 +305,7 @@ func TestAnUnreachableOutpostPublishesOnlyWhenItsFailureChanges(t *testing.T) {
 		if len(got) < 2 || got[1].State != protocol.OutpostStateLost || got[1].Reach != protocol.OutpostReachUnreachable {
 			t.Fatalf("after 60s silence: %s", describeOutposts(got))
 		}
+		far.resetEachLink()
 		w.awaitArmedSince(bridge.RetryTimer, armings)
 		for _, delay := range []time.Duration{2 * time.Second, 4 * time.Second, 8 * time.Second, 16 * time.Second} {
 			armings = w.clock.Armings()
