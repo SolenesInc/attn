@@ -213,11 +213,23 @@ func TestBothStoresAnswerTheSameCalls(t *testing.T) {
 	p := picker{rand.New(rand.NewSource(1))}
 	requests, answers := keepIn(t, filepath.Join(dir, "requests.jsonl")), keepIn(t, filepath.Join(dir, "go-answers.jsonl"))
 	ops := sortedKeys(madeUpCalls)
-	for range madeUpStoreCalls {
-		call := madeUpCall(p, ops)
+	play := func(call storeplay.Call) {
 		requests.add(call)
 		played := world.Play(call)
 		answers.add(map[string]any{"answer": played.Answer, "heard": played.Heard})
+	}
+	opened := func() {
+		for range 3 {
+			play(storeplay.Do("ForProfile", madeUpCalls["ForProfile"](p)...))
+		}
+	}
+	opened()
+	for range madeUpStoreCalls {
+		call := madeUpCall(p, ops)
+		play(call)
+		if call.Op == "Reopen" {
+			opened()
+		}
 	}
 	if err := world.Close(); err != nil {
 		t.Fatal(err)

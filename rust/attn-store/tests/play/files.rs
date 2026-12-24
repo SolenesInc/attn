@@ -63,7 +63,7 @@ fn worktree(w: Worktree) -> Value {
     )
 }
 
-fn saved_checkout(saved: SavedCheckout) -> Value {
+pub(super) fn saved_checkout(saved: SavedCheckout) -> Value {
     let setup = saved.setup.iter().map(|of| {
         let mut told = serde_json::to_value(of).unwrap();
         if let Some(setup) = &of.setup {
@@ -161,7 +161,7 @@ fn given_saved(given: &mut Given<'_>) -> SavedCheckout {
     }
 }
 
-fn given_activity(given: &mut Given<'_>) -> FileActivity {
+pub(super) fn given_activity(given: &mut Given<'_>) -> FileActivity {
     let of = Fields(given.take());
     FileActivity {
         profile_id: of.text("ProfileID"),

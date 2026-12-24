@@ -1,5 +1,5 @@
 use std::collections::{BTreeMap, HashSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use attn_protocol::{CopyRow, SessionID};
@@ -7,6 +7,7 @@ use attn_rt::bus::{Event, log};
 use attn_rt::db;
 use attn_rt::files::Fs;
 use attn_rt::golang::{self, quote};
+use attn_schema::backup;
 use rusqlite::{Connection, params};
 
 use crate::error::{Doing, Result, StoreError};
@@ -15,7 +16,7 @@ use crate::outpost_copy::{
     OutboxBatch, SESSIONS, TERMINAL_BINDINGS, copy_row, copy_seq, current_copy_rows, query_outbox,
 };
 use crate::sql::Sql;
-use crate::store::Shared;
+use crate::store::{Shared, in_memory};
 
 /// Go's HomeStore: what of home.db needs no session, no copy and nothing of the machine.
 #[derive(Clone)]
@@ -231,6 +232,22 @@ impl HomeStore {
             carry_secrets(&to)
         };
         self.0.db.alone(copy).await
+    }
+
+    /// Writes home.db as it is now to a file in `dir` that is named by the moment. The answer is its path.
+    pub async fn backup_now(&self, dir: &Path) -> Result<PathBuf> {
+        let from = self.0.home_path().to_path_buf();
+        if in_memory(&from) {
+            return Err(StoreError::new(
+                "backup: store is not durably backed (in-memory fallback), skipping backup",
+            ));
+        }
+        let (dir, at) = (dir.to_path_buf(), self.0.clock.wall());
+        let take = move |fs: &Fs| {
+            let source = db::connect_read_only(fs, &from).doing(|| "backup")?;
+            backup::take(fs, &source, &dir, at).doing(|| "backup")
+        };
+        self.0.db.alone(take).await
     }
 }
 

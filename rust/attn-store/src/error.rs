@@ -116,6 +116,12 @@ impl From<profiles::Error> for StoreError {
     }
 }
 
+impl From<attn_schema::Error> for StoreError {
+    fn from(err: attn_schema::Error) -> StoreError {
+        StoreError::new(err.to_string())
+    }
+}
+
 impl From<String> for StoreError {
     fn from(text: String) -> StoreError {
         StoreError::new(text)

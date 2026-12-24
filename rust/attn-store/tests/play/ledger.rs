@@ -30,7 +30,7 @@ fn given_close(given: &Value) -> SessionClose {
     }
 }
 
-fn given_query(given: &Value) -> SessionLedgerQuery {
+pub fn given_query(given: &Value) -> SessionLedgerQuery {
     let at = |name| attn_rt::golang::parse_rfc3339(&part(given, name));
     SessionLedgerQuery {
         scope: match given["Scope"].as_str() {
@@ -72,7 +72,7 @@ fn given_status(given: &Value) -> SessionPullRequestStatus {
     }
 }
 
-fn page(page: SessionLedgerPage) -> Value {
+pub fn page(page: SessionLedgerPage) -> Value {
     json!({
         "entries": page.entries, "omitted": page.omitted, "next_before": page.next_before,
         "facets": page.facets,

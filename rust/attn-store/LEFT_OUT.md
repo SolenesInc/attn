@@ -10,7 +10,7 @@ Each thing that Go has and this crate has not, with what happens in its place. A
 - The words of Go's JSON reader. What stands before them is the same, and the words are serde's.
 - The words of the database driver for a column that is null or of another kind than Go scans, and for a file that it cannot open. rusqlite's own stand there.
 - The space at the start of a statement that a log line quotes.
-- A method that `Store` and one of its parts both have. It is here once, where the daemon asks for it: the worktrees and the saved checkouts on `Store`, the adapters' terminals on `MachineStore`, and `Fence` and `Snapshot` on `HomeStore`.
+- A method that `Store` and one of its parts both have. It is here once, where the daemon asks for it: the worktrees and the saved checkouts on `Store`, the adapters' terminals on `MachineStore`, and `BackupNow`, `Fence` and `Snapshot` on `HomeStore`.
 - A write that takes no lock and runs beside a locked one. It takes no lock here either, and it waits for its turn on the writer's thread.
 
 ## adapter_terminals.go
@@ -54,8 +54,12 @@ Each thing that Go has and this crate has not, with what happens in its place. A
 
 ## garden_nudges.go, inbox.go and seed_waits.go
 
-- Everything but what a dispatch commits with its documents: `subscribe`, `withdraw_inbox`, `end_seed_wait` and `WaitEnding::by_new_tender`, which is `WaitEndingFor`. The files are not converted.
+- Everything but what a dispatch commits with its documents, and the notice of a command that was not typed: `subscribe`, `withdraw_inbox`, `put_inbox`, `end_seed_wait` and `WaitEnding::by_new_tender`, which is `WaitEndingFor`. The files are not converted.
 - A watcher that is no session or member. A `Party` is one, so Go's refusal by its database driver has no place here.
+
+## crew_members.go
+
+- Not converted yet, but for `recordMemberSessionTx`, which `succession.go` needs.
 
 ## command_terminals.go
 
@@ -80,9 +84,14 @@ Each thing that Go has and this crate has not, with what happens in its place. A
 
 - `ConversationBoundToOtherSession`, which nothing in the daemon calls.
 
+## backup.go
+
+- The files themselves, which are `attn_schema::backup`. `HomeStore::backup_now` copies over a read-only connection of its own, and `close` waits for it.
+- Taking a copy for whole when home.db was busy. Go does, and keeps a part of one. Here it is an error, and no file stays.
+- The context of `BackupNow`. Go asks it only before it takes a connection, and here a copy that has begun ends also when its caller gave up.
+
 ## home_store.go
 
-- `BackupNow`. It comes with the file half of `backup.go`, from `attn-schema`. Nothing here makes a backup until then.
 - What `Snapshot` does about secrets in the keychain. `secrets.go` is not converted, so the caller hands `snapshot` what carries them.
 - A snapshot of a store in memory. It is refused, because the copy is made over a connection of its own.
 - Errors of closing a connection. Every connection is dropped by its thread, and `close` answers with what the checkpoints say.
@@ -167,6 +176,19 @@ The sessions are in `store_sessions.rs`, pull requests, repositories and authors
 - A command without a list of arguments in a launch intent, which Go writes as `null`. Here it is an empty list. No caller gives none.
 - `touchedAt`, from which `Remove` and `CloseSession` delete. Nothing in Go writes to it.
 
+## succession.go
+
+- `touchedAt` of the session that is left. Nothing in Go writes it.
+- A desktop without an id for the terminal's tile, which Go reads as no tile. Every desktop has one.
+
+## terminal_open_commands.go
+
+- Nothing.
+
+## terminal_views.go
+
+- A stored lifetime that attn does not know. It reads as `terminal` here. Nothing writes one.
+
 ## timestamps.go
 
 - `formatStoredTime`. `attn_rt::golang::rfc3339` is that. The Rust file holds how the store reads and writes a moment that may be missing.
@@ -193,6 +215,31 @@ The sessions are in `store_sessions.rs`, pull requests, repositories and authors
 ## profile_settings.go
 
 - `LiveProfileSettingValues`, which only Go's tests call.
+
+## profile_store.go
+
+- `ErrCrossProfile`, which nobody asks for, and the answers of a `ProfileStore` without a store.
+- Not converted yet, each with the table that it needs. The builder of the features adds them in another `impl ProfileStore`, with the checks `valid`, `required`, `require_session`, `require_desktop` and `require_tile`:
+  - `asks` and `ask_command_runs`: `GetAsk`, `GetOpenAsk`, `OpenAsksFrom`, `AskCommandRuns`, `ReplyToAsk`, `ReplyToAskWithNote`, `CloseAsk`, `AmendAsk`, with `askOwnerProfile` and `requireAsk`.
+  - `seed_waits`: `OpenWaitsTendedBy`.
+  - `automation_definitions`, `automation_runs` and the tables beside them: `ListAutomationDefinitions`, `GetAutomationDefinition`, `GetAutomationDefinitionIncludingDeleted`, `UpsertAutomationDefinition`, `UpsertAutomationDefinitionWithLaunch`, `SetAutomationEnabled`, `DeleteAutomationDefinition`, `ListAutomationRuns`, `ListAutomationRunsWithOccurrenceKeys`, `GetAutomationRun`, `GetAutomationProvenanceRecord`, `GetAutomationGuardCheck`, `GetAutomationScheduleCursor`.
+  - `crew_members`: `CrewIdentities`, `EnsureCrewMember`, `CreateCrewMember`, `CreateChiefMember`.
+  - `command_usage`: `RecordCommandUsage`, `GetCommandUsage`.
+  - `model_calls`: `AddModelCall`, `ModelCalls`, `TaskCosts`.
+  - `notice_runs`: `AddNoticeRun`, `NoticeRunCost`.
+  - The analytics tables: `AnalyticsRecords`.
+  - `update_requests`: `DeclinePendingUpdateRequests`.
+  - `phone_pairings` and `phone_push_bells`: `PhonePairings`, `ActivePhonePairings`, `SetPhonePairingPushPrefs`, `RemovePhonePairing`, `SetPhonePushBell`, `ClearPhonePushBell`, `LivePhonePushBells`, `LiveSessionPhonePushBells`.
+  - `bots` and `bot_versions`: `Bots`, `BotOfSession`, `SetBot`, `RevertBot`, `BotVersions`, with `ownsBot`.
+  - `notifications`: `ListNotifications`, `GetNotification`, `UnreadNotificationCount`, `UnreadCriticalNotifications`, `MarkNotificationRead`, `MarkAllNotificationsRead`.
+  - `paired_senders`: `PairedSenders`, `AddPairedSender`, `PairedSenderNameTaken`, `RemovePairedSender`.
+  - `approval_rules`: `ApprovalRules`, `ApprovalRulesInScope`, `KeepApprovalRules`, `RevokeApprovalRule`.
+  - `vents`: `Vents`, `Vent`, `DeleteDismissedVents`, `SetVentDismissed`, `SetVentKind`, `SetVentPlanted`, `ClearVentPlanted`.
+  - `quick_captures`: `QuickCaptureReplay`, `SaveQuickCapture`, `QuickCapture`, `QuickCaptures`.
+  - `attachments`: `Attachment`, `SaveAttachment`, `GiveAttachment`, `AttachmentsOwnedBy`, `OwnedAttachments`.
+  - `artifacts`: `LiveArtifact`, `LiveArtifacts`, `Artifact`.
+  - `module_command_runs`: `ModuleCommandRun`, `EndModuleCommandRun`.
+  - `delegation_operations`: `DelegationOperation`, `SetDelegationSessionRouting`.
 
 ## profile_migration.go
 

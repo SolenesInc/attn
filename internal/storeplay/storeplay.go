@@ -163,7 +163,7 @@ func (w *World) Reopen() error {
 func (w *World) Play(call Call) Played {
 	w.heard = nil
 	answer := w.answer(Call{call.Op, replaced(call.Args, folder, w.Dir)})
-	played := Played{Call: call, Answer: replaced(Same(answer), w.Dir, folder)}
+	played := Played{Call: call, Answer: Same(replaced(answer, w.Dir, folder))}
 	if len(w.heard) > 0 {
 		played.Heard = Same(w.heard)
 	}
@@ -538,11 +538,12 @@ func snake(name string) string {
 
 var (
 	thisYear = regexp.MustCompile(`20(2[6-9]|[3-9]\d)-\d\d-\d\d[T ]\d\d:\d\d:\d\d(\.\d+)?Z?`)
+	aStamp   = regexp.MustCompile(`20(2[6-9]|[3-9]\d)\d{4}-\d{6}(-\d+)?`)
 	anID     = regexp.MustCompile(`[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}`)
 )
 
-// Same writes "nowT.Z" for each moment from 2026 on, with the marks that its format has, and "id" for each random id: they
-// differ between two runs. A scene gives only moments from before that year.
+// Same writes "nowT.Z" for each moment from 2026 on, with the marks that its format has, "now" for one in a file's name
+// with its number, and "id" for each random id: they differ between two runs. A scene gives only moments from before that year.
 func Same(value any) any {
 	raw, err := json.Marshal(value)
 	if err != nil {
@@ -555,6 +556,7 @@ func Same(value any) any {
 		}
 		return shape + strings.Repeat("Z", strings.Count(moment, "Z"))
 	})
+	text = aStamp.ReplaceAllString(text, "now")
 	text = anID.ReplaceAllStringFunc(text, func(id string) string {
 		if id == nobody {
 			return id

@@ -28,14 +28,14 @@ use crate::launch_desktops::{mark_ephemeral_desktops, stamp_empty_desktops};
 use crate::sql::Sql;
 use crate::store::{Shared, Store};
 
-pub(crate) use arrange::{checked_edit, write_arrangement};
+pub(crate) use arrange::{checked_edit, pane_creation_times, write_arrangement};
 pub use delete::DeleteProfileFacts;
 pub use moves::{LeafMove, LeafMoveRequest, SessionDesktopMove};
 pub use place::SessionPlacementRequest;
 #[allow(unused_imports)]
 pub(crate) use place::{
     SessionTile, load_launch_desktop, open_session_profile_id, place_session_in_tree,
-    remove_session_placement, remove_session_tiles,
+    remove_session_placement, remove_session_tiles, require_terminal,
 };
 pub(crate) use rows::{
     delete_desktop, insert_desktop, load_desktop, load_live_profile, load_profile, new_desktop_id,
@@ -162,6 +162,25 @@ pub(crate) fn new_split_id() -> String {
 }
 
 impl Files<'_> {
+    pub(crate) fn arrange<T>(
+        &self,
+        moved: fn(&T) -> Option<&LeafMove>,
+        work: impl FnOnce(&Arranging) -> Result<T>,
+    ) -> Result<T> {
+        let store = self.store;
+        store.profiles.changes.lock().seq += 1;
+        let tx = self.begin()?;
+        let at = store.clock.wall();
+        let now = &golang::sortable(at)[..];
+        let done = work(&Arranging {
+            tx: &tx,
+            now,
+            store,
+        })?;
+        self.commit_arrangement(tx, at, moved(&done))?;
+        Ok(done)
+    }
+
     /// Commits rows that may have emptied a desktop, and then says what changed.
     fn commit_arrangement(
         &self,
@@ -196,21 +215,7 @@ impl Shared {
         moved: fn(&T) -> Option<&LeafMove>,
         work: impl FnOnce(&Arranging) -> Result<T> + Send + 'static,
     ) -> Result<T> {
-        let arrange = move |files: &mut Files| {
-            let store = files.store;
-            store.profiles.changes.lock().seq += 1;
-            let tx = files.begin()?;
-            let at = store.clock.wall();
-            let now = &golang::sortable(at)[..];
-            let done = work(&Arranging {
-                tx: &tx,
-                now,
-                store,
-            })?;
-            files.commit_arrangement(tx, at, moved(&done))?;
-            Ok(done)
-        };
-        self.locked(arrange).await
+        self.locked(move |files| files.arrange(moved, work)).await
     }
 }
 

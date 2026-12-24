@@ -11,6 +11,7 @@ mod bots;
 mod bus;
 mod command_terminals;
 mod conversation;
+mod crew_members;
 mod desktop_narrowest_cols;
 mod documents;
 mod error;
@@ -33,6 +34,7 @@ mod mirror_store;
 mod outpost_copy;
 mod profile_migration;
 mod profile_settings;
+mod profile_store;
 mod profiles;
 mod pull_request_watches;
 mod pull_requests;
@@ -55,6 +57,9 @@ mod sql;
 mod storage_split;
 mod store;
 mod store_sessions;
+mod succession;
+mod terminal_open_commands;
+mod terminal_views;
 mod timestamps;
 mod turn;
 mod worktree;
@@ -83,6 +88,7 @@ pub use machines::TRANSPORT_REVERSE;
 pub use mirror_store::MirrorStore;
 pub use outpost_copy::OutboxBatch;
 pub use profile_settings::ProfileSettingChange;
+pub use profile_store::ProfileStore;
 pub use profiles::{
     ArrangementCursor, DeleteProfileFacts, LeafMove, LeafMoveRequest, SessionDesktopMove,
     SessionPlacementRequest,
@@ -109,5 +115,8 @@ pub use store::{OpenMirror, Opened, Options, Store};
 pub use store_sessions::{
     ActiveAgentDriverRun, AgentDriverReportCursor, ChatHarness, LaunchIntent, TerminalCommand,
 };
+pub use succession::{Succession, SuccessionFacts, SuccessionOutcome};
+pub use terminal_open_commands::TerminalOpenCommand;
+pub use terminal_views::TerminalView;
 pub use turn::{TurnOpening, TurnOpeningOutcome, TurnStamps, apply_turn_stamps};
 pub use worktree::*;

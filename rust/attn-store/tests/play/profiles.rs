@@ -6,8 +6,8 @@ use attn_garden::profiles::{Desktop, Pane, Placement, Profile};
 use attn_rt::docstore::{Change, Write};
 use attn_store::{
     ArrangementCursor, DeleteProfileFacts, LaunchDesktopItem, LaunchDesktopSetting, LeafMove,
-    LeafMoveRequest, ProfileSettingChange, Result, SessionPlacementRequest, Store, StoreError,
-    default_session_label, session_label_is_placeholder,
+    LeafMoveRequest, ProfileSettingChange, ProfileStore, Result, SessionPlacementRequest, Store,
+    StoreError, default_session_label, session_label_is_placeholder,
 };
 use parking_lot::Mutex;
 use serde_json::{Value, json};
@@ -20,9 +20,11 @@ pub struct Around {
     pub heard: Arc<Mutex<Vec<Value>>>,
     /// What `ProfileArrangementSeq` answered since the store opened.
     pub cursors: Vec<ArrangementCursor>,
+    /// What `ForProfile` answered since then.
+    pub stores: Vec<ProfileStore>,
 }
 
-fn profile(p: Profile) -> Value {
+pub(super) fn profile(p: Profile) -> Value {
     json!({
         "id": p.id, "name": p.name, "current_desktop_id": p.current_desktop_id,
         "last_used_at": p.last_used_at, "revision": p.revision, "deleted_at": p.deleted_at,
@@ -38,7 +40,7 @@ fn pane(p: Pane) -> Value {
     })
 }
 
-fn desktop(d: Desktop) -> Value {
+pub(super) fn desktop(d: Desktop) -> Value {
     json!({
         "id": d.id, "profile_id": d.profile_id, "name": d.name, "kind": d.kind,
         "shortcut_slot": d.shortcut_slot, "ephemeral": d.ephemeral, "order_key": d.order_key,
@@ -48,24 +50,24 @@ fn desktop(d: Desktop) -> Value {
     })
 }
 
-fn desktops(all: Vec<Desktop>) -> Value {
+pub(super) fn desktops(all: Vec<Desktop>) -> Value {
     all.into_iter().map(desktop).collect()
 }
 
-fn leaf_move(m: LeafMove) -> Value {
+pub(super) fn leaf_move(m: LeafMove) -> Value {
     json!({
         "source": desktop(m.source), "target": desktop(m.target),
         "final_leaf_id": m.final_leaf_id, "moved": m.moved,
     })
 }
 
-fn placement(p: Option<Placement>) -> Value {
+pub(super) fn placement(p: Option<Placement>) -> Value {
     let found = p.is_some();
     let p = p.unwrap_or_default();
     json!([{"profile_id": p.profile_id, "desktop_id": p.desktop_id, "pane_id": p.pane_id}, found])
 }
 
-fn item(i: LaunchDesktopItem) -> Value {
+pub(super) fn item(i: LaunchDesktopItem) -> Value {
     json!({
         "kind": i.kind, "id": i.id, "name": i.name, "profile_id": i.profile_id,
         "profile_name": i.profile_name, "desktop_id": i.desktop_id, "label": i.label,
@@ -74,27 +76,27 @@ fn item(i: LaunchDesktopItem) -> Value {
 }
 
 /// The fields of a struct that a call is given.
-struct Fields(Value);
+pub(super) struct Fields(pub(super) Value);
 
 impl Fields {
-    fn text(&self, name: &str) -> String {
+    pub(super) fn text(&self, name: &str) -> String {
         self.0[name].as_str().unwrap_or_default().into()
     }
 
-    fn flag(&self, name: &str) -> bool {
+    pub(super) fn flag(&self, name: &str) -> bool {
         self.0[name].as_bool().unwrap_or_default()
     }
 
-    fn number(&self, name: &str) -> i64 {
+    pub(super) fn number(&self, name: &str) -> i64 {
         self.0[name].as_i64().unwrap_or_default()
     }
 
-    fn float(&self, name: &str) -> f64 {
+    pub(super) fn float(&self, name: &str) -> f64 {
         self.0[name].as_f64().unwrap_or_default()
     }
 }
 
-fn given_desktop(of: Fields) -> Desktop {
+pub(super) fn given_desktop(of: Fields) -> Desktop {
     let panes = of.0["panes"].as_array().cloned().unwrap_or_default();
     let pane = |of: Fields| Pane {
         pane_id: of.text("pane_id"),
@@ -113,7 +115,7 @@ fn given_desktop(of: Fields) -> Desktop {
     }
 }
 
-fn move_request(given: &mut Given<'_>) -> LeafMoveRequest {
+pub(super) fn move_request(given: &mut Given<'_>) -> LeafMoveRequest {
     let of = Fields(given.take());
     LeafMoveRequest {
         source_desktop_id: of.text("source_desktop_id"),
@@ -147,7 +149,7 @@ fn placement_request(given: &mut Given<'_>) -> SessionPlacementRequest {
     }
 }
 
-fn launch_setting(given: &mut Given<'_>) -> LaunchDesktopSetting {
+pub(super) fn launch_setting(given: &mut Given<'_>) -> LaunchDesktopSetting {
     let of = Fields(given.take());
     LaunchDesktopSetting {
         desktop_id: of.text("desktop_id"),
@@ -167,7 +169,17 @@ fn document_write(given: &mut Given<'_>) -> Write {
     }
 }
 
-fn setting_changes(given: &mut Given<'_>) -> Vec<ProfileSettingChange> {
+pub(super) fn frame(given: &mut Given<'_>) -> TileWindow {
+    let of = Fields(given.take());
+    TileWindow {
+        x: of.float("x"),
+        y: of.float("y"),
+        width: of.float("width"),
+        height: of.float("height"),
+    }
+}
+
+pub(super) fn setting_changes(given: &mut Given<'_>) -> Vec<ProfileSettingChange> {
     let changes: Vec<Value> = given.take();
     let change = |of: Fields| ProfileSettingChange {
         key: of.text("key"),
@@ -359,14 +371,7 @@ async fn of_tiles(store: &Store, op: &str, given: &mut Given<'_>) -> Option<Resu
             }
             "PopOutLeaf" => {
                 let (id, leaf) = (given.text(), given.text());
-                let of = Fields(given.take());
-                let frame = TileWindow {
-                    x: of.float("x"),
-                    y: of.float("y"),
-                    width: of.float("width"),
-                    height: of.float("height"),
-                };
-                desktop(store.pop_out_leaf(&id, &leaf, frame).await?)
+                desktop(store.pop_out_leaf(&id, &leaf, frame(given)).await?)
             }
             "BringBackLeaf" => desktop(store.bring_back_leaf(&given.text(), &given.text()).await?),
             "SetDesktopSplitRatio" => {

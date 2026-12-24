@@ -75,6 +75,28 @@ async fn a_snapshot_is_a_whole_home_that_only_its_owner_reads() {
     assert_eq!(the_theme_in(&to), "dark");
 }
 
+#[tokio::test]
+async fn a_backup_is_a_whole_home_that_only_its_owner_reads() {
+    let (dir, world) = a_folder();
+    let (store, backups) = (&world.store, dir.path().join("backups"));
+    let set = store.set_setting("theme", "dark", Vec::new());
+    set.await.unwrap();
+    let first = store.home().backup_now(&backups).await.unwrap();
+    let second = store.home().backup_now(&backups).await.unwrap();
+    assert_ne!(first, second);
+    let names = files::here(|fs| fs.read_dir(&backups)).unwrap();
+    assert_eq!(names.len(), 2);
+    for backup in [first, second] {
+        assert_eq!(the_theme_in(&backup), "dark");
+        use std::os::unix::fs::PermissionsExt;
+        let about = files::here(|fs| fs.metadata(&backup)).unwrap();
+        assert_eq!(about.permissions().mode() & 0o777, 0o600);
+    }
+    store.close().await.unwrap();
+    let refused = store.home().backup_now(&backups).await.unwrap_err();
+    assert_eq!(refused.to_string(), "sql: database is closed");
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn after_writes_of_one_setting_at_once_memory_and_row_agree() {
     let (dir, world) = a_folder();

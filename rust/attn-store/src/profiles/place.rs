@@ -321,7 +321,7 @@ pub(super) fn terminal_tile(tx: &Connection, terminal: &str) -> Result<Option<(S
     Ok(tile.optional()?)
 }
 
-pub(super) fn require_terminal(terminal: &str) -> Result<()> {
+pub(crate) fn require_terminal(terminal: &str) -> Result<()> {
     match terminal {
         "" => Err(StoreError::new(NO_TERMINAL)),
         _ => Ok(()),

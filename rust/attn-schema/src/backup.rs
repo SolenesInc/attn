@@ -1,11 +1,13 @@
-//! Go's internal/store/backup.go. `BackupNow` is the store's: it calls `copy_to_file`.
+//! Go's internal/store/backup.go. `BackupNow` is the store's: it calls `take`.
 
 use std::collections::HashSet;
 use std::io::ErrorKind;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
+use attn_foundation::crashpoint;
 use attn_rt::db;
 use attn_rt::files::Fs;
 use attn_rt::golang::filepath;
@@ -13,7 +15,7 @@ use attn_rt::{clock, golang};
 use rusqlite::Connection;
 use rusqlite::backup::{Backup, StepResult};
 
-use crate::error::{Context, Error, Result, path_error};
+use crate::error::{Context, Error, Result, path_error, rename_error};
 use crate::scan::Text;
 use crate::sqlite;
 use crate::sqlite::parent;
@@ -134,8 +136,8 @@ fn valid_stamp(stamp: &[u8]) -> bool {
     (1..=days).contains(&day) && number(9, 11) < 24 && number(11, 13) < 60 && number(13, 15) < 60
 }
 
-fn stamp() -> String {
-    let at = golang::civil_utc(clock::process().wall());
+fn stamp(at: SystemTime) -> String {
+    let at = golang::civil_utc(at);
     format!(
         "{:04}{:02}{:02}-{:02}{:02}{:02}",
         at.year, at.month, at.day, at.hour, at.minute, at.second
@@ -150,6 +152,13 @@ pub fn directory_for(database: &Path) -> PathBuf {
     ]))
 }
 
+fn make_private_dir(fs: &Fs, dir: &Path) -> Result<()> {
+    sqlite::make_dir(fs, dir).context(|| format!("create dir {}", dir.display()))?;
+    set_mode(fs, dir, 0o700)
+        .map_err(|err| path_error("chmod", dir, &err))
+        .context(|| format!("chmod dir {}", dir.display()))
+}
+
 pub fn premigration_keep() -> usize {
     PREMIGRATION_KEEP
 }
@@ -162,11 +171,8 @@ pub fn before_migration(
     version: i64,
 ) -> Result<PathBuf> {
     let dir = directory_for(database);
-    sqlite::make_dir(fs, &dir).context(|| format!("create dir {}", dir.display()))?;
-    set_mode(fs, &dir, 0o700)
-        .map_err(|err| path_error("chmod", &dir, &err))
-        .context(|| format!("chmod dir {}", dir.display()))?;
-    let stamp = stamp();
+    make_private_dir(fs, &dir)?;
+    let stamp = stamp(clock::process().wall());
     let mut target = dir.join(format!(
         "{PREMIGRATION_PREFIX}{version}-{stamp}{NAME_SUFFIX}"
     ));
@@ -281,12 +287,40 @@ fn parse_rotating(name: &str) -> Option<Rotating> {
     })
 }
 
-/// Go's RotatingBackups: the names, oldest first.
-pub fn rotating(fs: &Fs, dir: &Path) -> Result<Vec<String>> {
+fn list_rotating(fs: &Fs, dir: &Path) -> Result<Vec<Rotating>> {
     let mut backups: Vec<Rotating> = files_in(fs, dir)?
         .iter()
         .filter_map(|name| parse_rotating(name))
         .collect();
     backups.sort();
-    Ok(backups.iter().map(Rotating::name).collect())
+    Ok(backups)
+}
+
+/// Go's RotatingBackups: the names, oldest first.
+pub fn rotating(fs: &Fs, dir: &Path) -> Result<Vec<String>> {
+    Ok(list_rotating(fs, dir)?.iter().map(Rotating::name).collect())
+}
+
+/// Go's BackupNow: what `source` sees, in `dir` under the name of the moment. The name is there only when the copy is whole.
+pub fn take(fs: &Fs, source: &Connection, dir: &Path, at: SystemTime) -> Result<PathBuf> {
+    make_private_dir(fs, dir)?;
+    let taken = stamp(at);
+    let mut existing = list_rotating(fs, dir)?.into_iter();
+    let last = existing.rfind(|backup| backup.taken == taken);
+    let number = last.map_or(1, |last| last.number + 1);
+    let target = dir.join(Rotating { taken, number }.name());
+    let unfinished = dir.join(UNFINISHED_NAME);
+    remove_unfinished(fs, &unfinished);
+    let copied = copy_to_file(fs, source, &unfinished)
+        .context(|| format!("copy into {}", unfinished.display()));
+    let named = copied.and_then(|()| {
+        crashpoint::at_blocking("database-backup-copied-unnamed");
+        fs.rename(&unfinished, &target)
+            .map_err(|err| rename_error(&unfinished, &target, &err))
+    });
+    if let Err(err) = named {
+        remove_unfinished(fs, &unfinished);
+        return Err(err);
+    }
+    Ok(target)
 }

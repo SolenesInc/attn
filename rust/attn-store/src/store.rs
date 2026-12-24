@@ -85,7 +85,7 @@ pub(crate) fn home_setting(key: &str) -> std::result::Result<bool, String> {
     Ok(setting::class_of(key) == Class::Home)
 }
 
-fn in_memory(path: &Path) -> bool {
+pub(crate) fn in_memory(path: &Path) -> bool {
     path == Path::new(":memory:")
 }
 

@@ -8,6 +8,7 @@ mod ledger;
 mod live_docs;
 mod profiles;
 mod sessions;
+mod succession;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -57,7 +58,7 @@ pub fn execute(path: &Path, statements: &[String]) {
 
 const SCHEMA_IMAGE: &[u8] = include_bytes!("../../../../internal/store/schema.sqlite.gz");
 /// The scenes of each group of files. The first also has the statements that make a machine.db and a mirror.db.
-pub const VALUES: [&str; 8] = [
+pub const VALUES: [&str; 9] = [
     include_str!("../../testdata/store.json"),
     include_str!("../../testdata/store_bus.json"),
     include_str!("../../testdata/store_documents.json"),
@@ -66,6 +67,7 @@ pub const VALUES: [&str; 8] = [
     include_str!("../../testdata/store_sessions.json"),
     include_str!("../../testdata/store_profiles.json"),
     include_str!("../../testdata/store_ledger.json"),
+    include_str!("../../testdata/store_succession.json"),
 ];
 
 #[derive(serde::Deserialize)]
@@ -234,7 +236,7 @@ impl World {
         let answer = answer.unwrap_or_else(|err| json!({"error": err.to_string()}));
         let heard = std::mem::take(&mut *self.heard.lock());
         let folder = self.dir.to_str().unwrap();
-        let answer = replaced(same(answer), folder, FOLDER);
+        let answer = same(replaced(answer, folder, FOLDER));
         (answer, heard.into_iter().map(same).collect())
     }
 
@@ -250,6 +252,7 @@ impl World {
                 store.close().await?;
                 self.store = open(&self.dir, &self.mirror);
                 self.profiles.cursors.clear();
+                self.profiles.stores.clear();
                 Ok(Value::Null)
             }
             "Rows" => told(rows_in(&self.dir, &given.text())),
@@ -376,6 +379,11 @@ impl World {
                 if let Some(answer) = ledger::answer(&store, op, given).await {
                     return answer;
                 }
+                if let Some(answer) =
+                    succession::answer(&store, op, given, &mut self.profiles).await
+                {
+                    return answer;
+                }
                 panic!("the crate's player has no call {op}")
             }
         }
@@ -408,7 +416,8 @@ fn replaced(value: Value, old: &str, new: &str) -> Value {
     }
 }
 
-/// Go's Same: "nowT.Z" for each moment from 2026 on, with the marks of its format, and "id" for each random id.
+/// Go's Same: "nowT.Z" for each moment from 2026 on, with the marks of its format, "now" for one in a file's name with
+/// its number, and "id" for each random id.
 pub fn same(value: Value) -> Value {
     match value {
         Value::String(text) => Value::String(same_text(&text)),
@@ -429,6 +438,9 @@ fn same_text(text: &str) -> String {
     static MOMENT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
         regex::Regex::new(r"20(2[6-9]|[3-9]\d)-\d\d-\d\d[T ]\d\d:\d\d:\d\d(\.\d+)?Z?").unwrap()
     });
+    static STAMP: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(r"20(2[6-9]|[3-9]\d)\d{4}-\d{6}(-\d+)?").unwrap()
+    });
     static ID: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
         regex::Regex::new(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}").unwrap()
     });
@@ -438,6 +450,7 @@ fn same_text(text: &str) -> String {
         format!("now{}{fraction}{zone}", &moment[0][10..11])
     };
     let text = MOMENT.replace_all(text, shape);
+    let text = STAMP.replace_all(&text, "now");
     let named = |id: &regex::Captures| match &id[0] {
         nobody @ "00000000-0000-0000-0000-000000000000" => nobody.to_string(),
         _ => "id".to_string(),

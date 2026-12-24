@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use super::{Given, told};
 
 /// JSON is given as its text, or as a value that both sides write as Go does.
-fn raw(given: &Value) -> String {
+pub(super) fn raw(given: &Value) -> String {
     match given {
         Value::String(text) => text.clone(),
         value => golang::json(value).unwrap(),
@@ -57,7 +57,7 @@ fn collab(doc: Option<LiveDocCollab>) -> Value {
     })
 }
 
-fn sidecar(found: Option<AttnDocSidecar>) -> Value {
+pub(super) fn sidecar(found: Option<AttnDocSidecar>) -> Value {
     let found = found.unwrap_or(AttnDocSidecar {
         profile_id: String::new(),
         doc_key: String::new(),
@@ -71,14 +71,14 @@ fn sidecar(found: Option<AttnDocSidecar>) -> Value {
     })
 }
 
-fn sidecar_op(op: AttnDocSidecarOp) -> Value {
+pub(super) fn sidecar_op(op: AttnDocSidecarOp) -> Value {
     json!({
         "rev": op.rev, "op_id": op.op_id, "client_id": op.client_id, "ops": op.ops,
         "author": op.author, "created_at": op.created_at,
     })
 }
 
-fn given_sidecar_op(given: &Value) -> AttnDocSidecarOp {
+pub(super) fn given_sidecar_op(given: &Value) -> AttnDocSidecarOp {
     AttnDocSidecarOp {
         rev: given["rev"].as_i64().unwrap_or_default(),
         op_id: raw(&given["op_id"]),

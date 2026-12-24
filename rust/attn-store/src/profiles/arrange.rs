@@ -125,7 +125,10 @@ fn check_pane_membership(
     Ok(())
 }
 
-fn pane_creation_times(tx: &Connection, desktop_id: &str) -> Result<HashMap<String, String>> {
+pub(crate) fn pane_creation_times(
+    tx: &Connection,
+    desktop_id: &str,
+) -> Result<HashMap<String, String>> {
     let query = "SELECT pane_id, created_at FROM desktop_panes WHERE desktop_id = ?";
     let times = tx.all(query, [desktop_id], |row| Ok((row.get(0)?, row.get(1)?)))?;
     Ok(times.into_iter().collect())

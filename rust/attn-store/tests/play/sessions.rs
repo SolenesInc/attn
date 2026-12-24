@@ -5,8 +5,8 @@ use attn_protocol::Session;
 use attn_rt::golang;
 use attn_store::{
     ActiveAgentDriverRun, AgentDriverReportCursor, ChatHarness, KeptConversation, LaunchIntent,
-    Result, SessionCostWrite, SessionExitScreen, SessionExitWrite, SessionLaunch,
-    SessionRuntimeBundle, SessionRuntimeState, Store, TurnStamps,
+    Result, SessionActivity, SessionConversation, SessionCostWrite, SessionExitScreen,
+    SessionExitWrite, SessionLaunch, SessionRuntimeBundle, SessionRuntimeState, Store, TurnStamps,
 };
 use serde_json::{Value, json};
 
@@ -159,6 +159,22 @@ fn runs(runs: Vec<ActiveAgentDriverRun>) -> Value {
         })
     };
     runs.into_iter().map(run).collect()
+}
+
+pub(super) fn exit_screen(screen: SessionExitScreen) -> Value {
+    json!({
+        "session_id": screen.session_id, "text": screen.text, "cols": screen.cols,
+        "rows": screen.rows, "exit_code": screen.exit_code, "exit_signal": screen.exit_signal,
+        "exited_at": screen.exited_at,
+    })
+}
+
+pub(super) fn conversation(of: SessionConversation) -> Value {
+    json!({"native_id": of.native_id, "transcript_path": of.transcript_path})
+}
+
+pub(super) fn activity(of: SessionActivity) -> Value {
+    json!({"line": of.line, "at": time(of.at), "cursor": of.cursor})
 }
 
 fn launch(launch: SessionLaunch) -> Value {
@@ -327,13 +343,7 @@ async fn closing(store: &Store, op: &str, given: &mut Given<'_>) -> Option<Resul
         }
         "GetSessionExitScreen" => {
             let screen = store.session_exit_screen(&given.text()).await;
-            told(screen.map(|screen| {
-                json!({
-                    "session_id": screen.session_id, "text": screen.text, "cols": screen.cols,
-                    "rows": screen.rows, "exit_code": screen.exit_code,
-                    "exit_signal": screen.exit_signal, "exited_at": screen.exited_at,
-                })
-            }))
+            told(screen.map(exit_screen))
         }
         "GetSessionExit" => told(store.session_exit(&given.text()).await),
         "DeleteSessionExitScreenBefore" => {
@@ -369,10 +379,9 @@ async fn conversations(store: &Store, op: &str, given: &mut Given<'_>) -> Option
             let moved = store.transition_session_resume_id(&id, &native);
             moved.await.and_then(told)
         }
-        "GetSessionConversation" => {
-            let of = store.session_conversation(&given.text()).await;
-            Ok(json!({"native_id": of.native_id, "transcript_path": of.transcript_path}))
-        }
+        "GetSessionConversation" => Ok(conversation(
+            store.session_conversation(&given.text()).await,
+        )),
         "ConversationOwner" => {
             let (id, native) = (given.text(), given.text());
             told(store.conversation_owner(&id, &native).await)
@@ -386,11 +395,7 @@ async fn conversations(store: &Store, op: &str, given: &mut Given<'_>) -> Option
         "ConversationsOpenInManySessions" => {
             told(store.conversations_open_in_many_sessions().await)
         }
-        "GetSessionActivity" => {
-            let activity = store.session_activity(&given.text()).await;
-            let at = time(activity.at);
-            Ok(json!({"line": activity.line, "at": at, "cursor": activity.cursor}))
-        }
+        "GetSessionActivity" => Ok(activity(store.session_activity(&given.text()).await)),
         "UpdateSessionActivity" => {
             let (id, line) = (given.text(), given.text());
             let (at, cursor) = (given.time(), given.text());
