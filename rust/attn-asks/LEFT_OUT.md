@@ -31,3 +31,8 @@ Each thing that Go has and this crate has not, with what happens in its place. A
 
 - The words of SQLite's errors, when a database cannot be opened.
 - The parts of a data folder's path that SQLite reads as its own, such as `?mode=ro`. A path is a path here.
+
+## review
+
+- A path of the repository that is not UTF-8. It has replacement characters, so its file is not found.
+- The words of the system's errors when the document cannot be written.

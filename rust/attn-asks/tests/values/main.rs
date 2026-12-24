@@ -4,6 +4,8 @@
 mod ask;
 mod automation;
 mod homemove;
+mod reading;
+mod review;
 
 use std::collections::BTreeMap;
 use std::fmt::Display;
