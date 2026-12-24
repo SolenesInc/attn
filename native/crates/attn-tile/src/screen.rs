@@ -1747,7 +1747,6 @@ impl Screen {
             .key(key)
             .w_full()
             .focusable(true)
-            .no_focus_ring()
             .active_descendant(at)
             .on_focus_change(move |_: &mut S, focused: bool, tx: &mut Tx| {
                 focus_screen.list_focus_changed(id, &focus_key, focused, tx);
