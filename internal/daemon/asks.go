@@ -1053,6 +1053,33 @@ func (d *Daemon) refuseReleaseWithOpenAsks(seedID, then string) error {
 	return nil
 }
 
+func (d *Daemon) openUnansweredAsksHeldBy(sessionID protocol.SessionID) ([]store.Ask, error) {
+	if d == nil || d.store == nil || sessionID == "" {
+		return nil, nil
+	}
+	asks, err := d.store.OpenAsks()
+	if err != nil {
+		return nil, err
+	}
+	held := d.askAddressHeldBy(sessionID)
+	var open []store.Ask
+	for _, a := range asks {
+		if awaitsAnswer(a) && held(a.To) {
+			open = append(open, a)
+		}
+	}
+	return open, nil
+}
+
+func (d *Daemon) hasUnansweredAsks(sessionID protocol.SessionID) bool {
+	asks, err := d.openUnansweredAsksHeldBy(sessionID)
+	if err != nil {
+		d.logf("asks: reading open asks of %s: %v", sessionID, err)
+		return true
+	}
+	return len(asks) > 0
+}
+
 func awaitsAnswer(a store.Ask) bool {
 	parts, err := ask.Read(a.Markdown, time.Time{})
 	return err != nil || ask.AwaitsAnswer(parts)

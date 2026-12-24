@@ -77,7 +77,7 @@ func sessionAttention(entry attention.LogEntry, at time.Time) protocol.SessionAt
 	return verdict
 }
 
-func (d *Daemon) actOnAttentionVerdict(verdict attention.LogEntry, facts attention.Facts, raw attention.Verdict) bool {
+func (d *Daemon) actOnAttentionVerdict(verdict attention.LogEntry, facts attention.Facts, raw attention.Verdict) (bool, protocol.SessionID) {
 	record := func() {
 		if verdict.Verdict != attention.Finished && verdict.Decider != attention.DeciderNone {
 			d.endFinished(verdict.Session)
@@ -86,19 +86,19 @@ func (d *Daemon) actOnAttentionVerdict(verdict attention.LogEntry, facts attenti
 	}
 	if facts.TurnOwed || facts.OpenTool != nil || verdict.Verdict == attention.Finished && !restingAt(facts.State) {
 		record()
-		return true
+		return true, ""
 	}
 	if attention.ClosesAgent(verdict.Decider) && facts.Stake != nil {
-		return d.closeFinishedDelegate(verdict, facts.Stake, raw)
+		return d.closeFinishedDelegate(verdict, facts.Stake, raw), ""
 	}
 	if view, _ := d.sessionRuntimeView(verdict.Session); verdict.Checkpoint.Elapsed() && waitsOnBackground(view) && !onlyTheUserCanAct(verdict) {
 		record()
 		if verdict.Checkpoint != attention.CheckpointElapsed20m || verdict.Verdict == attention.Open {
 			d.checkOnWait(verdict, facts, view)
 		}
-		return true
+		return true, ""
 	}
-	return d.raiseAttention(verdict, record)
+	return d.raiseAttentionWithTarget(verdict, record)
 }
 
 func onlyTheUserCanAct(verdict attention.LogEntry) bool {
@@ -110,11 +110,16 @@ func asksUser(verdict attention.LogEntry) bool {
 }
 
 func (d *Daemon) raiseAttention(verdict attention.LogEntry, beforeLog func()) bool {
+	acted, _ := d.raiseAttentionWithTarget(verdict, beforeLog)
+	return acted
+}
+
+func (d *Daemon) raiseAttentionWithTarget(verdict attention.LogEntry, beforeLog func()) (bool, protocol.SessionID) {
 	if verdict.Verdict != attention.Open && verdict.Verdict != attention.Finished {
 		if beforeLog != nil {
 			beforeLog()
 		}
-		return true
+		return true, ""
 	}
 	if !asksUser(verdict) {
 		if dispatcher, ok := d.dispatcherToAsk(verdict.Session); ok {
@@ -122,7 +127,7 @@ func (d *Daemon) raiseAttention(verdict attention.LogEntry, beforeLog func()) bo
 				beforeLog()
 			}
 			d.askDispatcher(dispatcher, verdict)
-			return true
+			return true, dispatcher
 		}
 	}
 	if verdict.Verdict == attention.Finished {
@@ -130,9 +135,9 @@ func (d *Daemon) raiseAttention(verdict attention.LogEntry, beforeLog func()) bo
 			beforeLog()
 		}
 		d.checkFinished(verdict)
-		return true
+		return true, ""
 	}
-	return d.surfaceAttention(verdict, beforeLog)
+	return d.surfaceAttention(verdict, beforeLog), ""
 }
 
 func (d *Daemon) dispatcherToAsk(session protocol.SessionID) (protocol.SessionID, bool) {

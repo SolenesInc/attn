@@ -82,9 +82,9 @@ func (d *Daemon) readAttentionFacts(ctx context.Context, session *protocol.Sessi
 			}
 		}
 	}
-	facts.Wakes = append(facts.Wakes, d.seedWakes(ctx, session, tended, seeds)...)
-	facts.Wakes = append(facts.Wakes, d.askWakes(session.ID, now, latest(turn.OpenedAt, turn.SettledAt))...)
-	facts.Delegates = d.attentionDelegates(ctx, session.ID)
+	facts.Wakes = append(facts.Wakes, d.seedWakes(ctx, session, tended, seeds, now)...)
+	facts.Wakes = append(facts.Wakes, d.askWakes(session.ID, now)...)
+	facts.Delegates = d.attentionDelegates(ctx, session.ID, seeds, now)
 	facts.WatchedPRs = d.watchedPullRequests(session.ID)
 	facts.Automation = d.automationOf(session.ID, now)
 	return facts, msgErr
@@ -218,7 +218,7 @@ func (s attentionSeeds) seed(id string) *attention.Seed {
 	return &attention.Seed{ID: id, Slug: seed.StepSlug, Title: seed.Title, Status: string(seed.Status), ChecksDone: tally.Reported + tally.Confirmed, ChecksTotal: tally.Total}
 }
 
-func (d *Daemon) seedWakes(ctx context.Context, session *protocol.Session, tended []string, seeds attentionSeeds) []attention.Wake {
+func (d *Daemon) seedWakes(ctx context.Context, session *protocol.Session, tended []string, seeds attentionSeeds, now time.Time) []attention.Wake {
 	party := d.partyOfSession(session.ID)
 	var wakes []attention.Wake
 	watched, err := d.store.GardenSeedsWatchedBy(party)
@@ -232,23 +232,122 @@ func (d *Daemon) seedWakes(ctx context.Context, session *protocol.Session, tende
 		}
 		wake := attention.Wake{Kind: attention.WakeWatchedSeed, Seed: id, SeedStatus: string(seed.Status)}
 		if !seed.Tender.IsZero() {
-			wake.TenderLive = protocol.Ptr(d.partyLive(ctx, seed.Tender))
+			tender, live := d.partyLiveSession(ctx, seed.Tender)
+			wake.TenderLive = protocol.Ptr(live)
+			if live {
+				state, _ := d.sessionStateOf(tender)
+				wake.TenderState = state
+				active := d.sessionMakingProgress(ctx, tender, seeds, now, map[protocol.SessionID]bool{session.ID: true})
+				wake.TenderActive = protocol.Ptr(active)
+			}
 		}
 		wakes = append(wakes, wake)
 	}
 	return wakes
 }
 
-func (d *Daemon) partyLive(ctx context.Context, party who.Party) bool {
+func (d *Daemon) partyLiveSession(ctx context.Context, party who.Party) (protocol.SessionID, bool) {
 	if session, ok := party.Session(); ok {
-		return d.sessionLive(ctx, session)
+		return session, d.sessionLive(ctx, session)
 	}
-	_, live := d.liveSessionOf(party)
-	return live
+	return d.liveSessionOf(party)
 }
 
-func (d *Daemon) askWakes(session protocol.SessionID, now, turnMoved time.Time) []attention.Wake {
-	asks, err := d.store.OpenAsksFrom(session)
+func (d *Daemon) sessionStateOf(session protocol.SessionID) (protocol.SessionState, sessionmonitor.TurnStamps) {
+	if view, hasView := d.sessionRuntimeView(session); hasView {
+		return view.State.V.State, view.Turn.V
+	}
+	if record := d.store.Get(session); record != nil {
+		return record.State, sessionmonitor.TurnStamps{}
+	}
+	return "", sessionmonitor.TurnStamps{}
+}
+
+func (d *Daemon) tendedSeedsInGarden(ctx context.Context, session protocol.SessionID, seeds attentionSeeds) []string {
+	var tended []string
+	if stake, ok := d.gardenDispatchCrown(session); ok && stake != "" {
+		if _, ok := seeds.byID[stake]; ok {
+			tended = append(tended, stake)
+		}
+	}
+	party := d.partyOfSession(session)
+	for id, seed := range seeds.byID {
+		if seed.Status != garden.StatusGrowing || seed.Tender.IsZero() || slices.Contains(tended, id) {
+			continue
+		}
+		if seed.Tender == party {
+			tended = append(tended, id)
+			continue
+		}
+		if tender, live := d.partyLiveSession(ctx, seed.Tender); live && tender == session {
+			tended = append(tended, id)
+		}
+	}
+	return tended
+}
+
+func (d *Daemon) sessionMakingProgress(ctx context.Context, session protocol.SessionID, seeds attentionSeeds, now time.Time, visited map[protocol.SessionID]bool) bool {
+	if session == "" || visited[session] {
+		return false
+	}
+	visited[session] = true
+	if d.store.Get(session) == nil {
+		return false
+	}
+	state, turn := d.sessionStateOf(session)
+	if attention.SessionActive(state) || d.snoozing(turn.SnoozedUntil) {
+		return true
+	}
+	tended := d.tendedSeedsInGarden(ctx, session, seeds)
+	for _, id := range tended {
+		if seed, ok := seeds.byID[id]; ok {
+			if row, ok := seeds.read.parties.waits[id]; ok && waitOf(seed, &row) != nil {
+				return true
+			}
+		}
+	}
+	if slices.ContainsFunc(d.watchedPullRequests(session), func(pr attention.PR) bool { return pr.State == "open" }) {
+		return true
+	}
+	if auto := d.automationOf(session, now); auto != nil && auto.NextRunIn != nil {
+		return true
+	}
+	for delegate, actor := range d.gardenDispatchersBySession() {
+		dispatcher, _ := d.sessionOfActor(actor)
+		if dispatcher != session || !d.sessionLive(ctx, delegate) {
+			continue
+		}
+		stake, ok := d.gardenDispatchCrown(delegate)
+		if !ok {
+			continue
+		}
+		dispatch, _ := d.gardenDispatch(delegate)
+		if d.resultRecipient(delegate, stake, dispatch) != attention.ResultToDispatcher {
+			continue
+		}
+		if d.sessionMakingProgress(ctx, delegate, seeds, now, visited) {
+			return true
+		}
+	}
+	watched, err := d.store.GardenSeedsWatchedBy(d.partyOfSession(session))
+	if err != nil {
+		d.logf("attention facts: seeds watched by %s: %v", session, err)
+		return false
+	}
+	for _, id := range watched {
+		seed, ok := seeds.byID[id]
+		if !ok || slices.Contains(tended, id) || garden.Closed(string(seed.Status)) || seed.Tender.IsZero() {
+			continue
+		}
+		if tender, live := d.partyLiveSession(ctx, seed.Tender); live && d.sessionMakingProgress(ctx, tender, seeds, now, visited) {
+			return true
+		}
+	}
+	return false
+}
+
+func (d *Daemon) askWakes(session protocol.SessionID, now time.Time) []attention.Wake {
+	asks, err := d.openUnansweredAsksHeldBy(session)
 	if err != nil {
 		d.logf("attention facts: asks of %s: %v", session, err)
 	}
@@ -257,14 +356,13 @@ func (d *Daemon) askWakes(session protocol.SessionID, now, turnMoved time.Time) 
 		wake := attention.Wake{Kind: attention.WakeAsk, Subject: ask.Subject}
 		if asked := protocol.Timestamp(ask.CreatedAt).Time(); !asked.IsZero() {
 			wake.Waited = protocol.Ptr(attention.AgeOf(asked, now))
-			wake.SentSinceTurn = asked.After(turnMoved)
 		}
 		wakes = append(wakes, wake)
 	}
 	return wakes
 }
 
-func (d *Daemon) attentionDelegates(ctx context.Context, session protocol.SessionID) []attention.Delegate {
+func (d *Daemon) attentionDelegates(ctx context.Context, session protocol.SessionID, seeds attentionSeeds, now time.Time) []attention.Delegate {
 	var delegates []attention.Delegate
 	for delegate, actor := range d.gardenDispatchersBySession() {
 		dispatcher, _ := d.sessionOfActor(actor)
@@ -279,10 +377,12 @@ func (d *Daemon) attentionDelegates(ctx context.Context, session protocol.Sessio
 			state = view.State.V.State
 			owesTurn = view.Turn.V.OpenedAt.After(view.Turn.V.SettledAt)
 		}
+		live := d.sessionLive(ctx, delegate)
 		entry := attention.Delegate{
 			Session:      delegate,
-			Live:         d.sessionLive(ctx, delegate),
+			Live:         live,
 			State:        state,
+			Active:       live && d.sessionMakingProgress(ctx, delegate, seeds, now, map[protocol.SessionID]bool{session: true}),
 			OwesUserTurn: owesTurn,
 		}
 		if stake, ok := d.gardenDispatchCrown(delegate); ok {

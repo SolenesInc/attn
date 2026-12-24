@@ -203,6 +203,48 @@ func TestAnAnsweredAskIsTypedIntoTheAgentsConversationAndHandsItsTurnBack(t *tes
 	if again.Success {
 		t.Fatal("an answered ask took a second answer")
 	}
+
+	agent.Reply("Using Postgres. <!-- attn:state=idle -->")
+	idleAfterFirst := testworld.AwaitStateAfter(app, waiting, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+	setSetting(t, app, "queue_mode_enabled", "true")
+	app.TypeLine(asker, "pick cache and queue stores")
+	agent.Prompted()
+	askingTwo := testworld.AwaitStateAfter(app, idleAfterFirst, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
+	firstAsk, err := cli.AskOpen(protocol.SessionID(asker), "", cacheAsk, "Cache store", w.Path("shop"))
+	if err != nil {
+		t.Fatalf("first ask: %v", err)
+	}
+	secondAsk, err := cli.AskOpen(protocol.SessionID(asker), "", cacheAsk, "Queue store", w.Path("shop"))
+	if err != nil {
+		t.Fatalf("second ask: %v", err)
+	}
+	agent.Reply("Asked both questions. <!-- attn:state=waiting_input -->")
+	bothWaiting := testworld.AwaitStateAfter(app, askingTwo, func(s protocol.Session) bool {
+		return s.State == protocol.SessionStateWaitingInput && protocol.Deref(s.TurnOwed)
+	})
+	answerCacheAsk(t, app, firstAsk.ID)
+	testworld.Await(app, protocol.EventAsksUpdated, func(m protocol.AsksUpdatedMessage) bool {
+		for _, a := range m.Asks {
+			if a.ID == firstAsk.ID && a.Reply != nil {
+				return true
+			}
+		}
+		return false
+	})
+	if got := agent.Prompted(); !strings.Contains(got, firstAsk.ID) {
+		t.Fatalf("after answering first ask, agent got %q, want %s", got, firstAsk.ID)
+	}
+	handlingFirst := testworld.AwaitStateAfter(app, bothWaiting, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
+	if !protocol.Deref(handlingFirst.TurnOwed) {
+		t.Fatalf("queue mode settled the turn while working on %s with %s still unanswered: %+v", firstAsk.ID, secondAsk.ID, handlingFirst)
+	}
+	agent.Reply("Applied the first answer; waiting on the queue store. <!-- attn:state=waiting_input -->")
+	stillWaiting := testworld.AwaitStateAfter(app, handlingFirst, func(s protocol.Session) bool { return s.State == protocol.SessionStateWaitingInput })
+	if !protocol.Deref(stillWaiting.TurnOwed) {
+		t.Fatalf("after stopping with %s still unanswered, turn closed: %+v", secondAsk.ID, stillWaiting)
+	}
+	answerCacheAsk(t, app, secondAsk.ID)
+	testworld.AwaitStateAfter(app, stillWaiting, func(s protocol.Session) bool { return s.TurnOwed == nil && protocol.Deref(s.TurnByAgent) })
 }
 
 func TestAnAnswerRingsAloneAndTheDoorbellFollowsForTheItemsLeftUnread(t *testing.T) {
@@ -579,6 +621,22 @@ func TestADelegatesAskIsAboutItsSeedAndItsAnswerIsTypedToTheNextTender(t *testin
 			t.Fatal(err)
 		}
 		successor := w.Launched(string(second.SessionID))
+		if predFacts, predRaw := attentionFactsOf(t, cli, string(first.SessionID)); slices.ContainsFunc(predFacts.Wakes, func(w struct {
+			Kind string `json:"kind"`
+			Seed string `json:"seed"`
+		}) bool {
+			return w.Kind == "ask"
+		}) {
+			t.Fatalf("after handover the still-live predecessor still owns the ask wake: %s", predRaw)
+		}
+		if succFacts, succRaw := attentionFactsOf(t, cli, string(second.SessionID)); !slices.ContainsFunc(succFacts.Wakes, func(w struct {
+			Kind string `json:"kind"`
+			Seed string `json:"seed"`
+		}) bool {
+			return w.Kind == "ask"
+		}) {
+			t.Fatalf("after handover the successor does not own the ask wake: %s", succRaw)
+		}
 		if closed := closeFromApp(app, string(first.SessionID)); !closed.Accepted {
 			t.Fatalf("close %s: %+v", first.SessionID, closed)
 		}

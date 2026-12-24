@@ -10137,6 +10137,9 @@ type InboxRingRecord struct {
 	// Captures corresponds to the JSON schema field "captures".
 	Captures []string `json:"captures,omitempty,omitzero"`
 
+	// KeepTurn corresponds to the JSON schema field "keep_turn".
+	KeepTurn *bool `json:"keep_turn,omitempty,omitzero"`
+
 	// Notice corresponds to the JSON schema field "notice".
 	Notice *SupervisorNotice `json:"notice,omitempty,omitzero"`
 

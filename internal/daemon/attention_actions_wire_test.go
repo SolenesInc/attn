@@ -458,3 +458,244 @@ func TestClosingASessionDuringJudgingRecordsNoVerdict(t *testing.T) {
 		t.Errorf("a session closed during judging emitted follow-up verdicts %q, want none", verdicts)
 	}
 }
+
+func TestAnUnansweredAskReopensASettledTurnAfterStopWaitAndAcrossRestart(t *testing.T) {
+	inWorldWithVerdicts(t, func(t *testing.T, w *world) {
+		var modelCalls atomic.Int32
+		w.AnswerHeadlessTasks(func(task *fakeagent.HeadlessTask) {
+			switch {
+			case strings.Contains(task.Prompt, supervisorQuestion):
+				modelCalls.Add(1)
+				task.Answer(`{"verdict":"QUIET","label":null,"reason":"nothing else to do"}`)
+			case strings.Contains(task.Prompt, "Classify how this assistant message ends"):
+				task.Answer(`{"verdict":"DONE"}`)
+			default:
+				task.Answer("Cache store")
+			}
+		})
+		app, cli := w.TrustedApp(), w.Client()
+		setSetting(t, app, "queue_mode_enabled", "true")
+		setSetting(t, app, "attention_supervisor", "true")
+		setSetting(t, app, "asks_enabled", "true")
+		claude := w.terminalClaude(t, app, "shop")
+		if booted := queriedSession(t, cli, claude.id); protocol.Deref(booted.TurnOwed) {
+			settleFromApp(app, booted)
+		}
+
+		app.TypeLine(claude.id, "pick a cache store")
+		w.settle()
+		asked, err := cli.AskOpen(protocol.SessionID(claude.id), "", cacheAsk, "", w.Path("shop"))
+		if err != nil {
+			t.Fatalf("ask open: %v", err)
+		}
+		claude.reply("Asked about the store. <!-- attn:state=waiting_input -->")
+		owed := testworld.AwaitSession(app, claude.id, func(s protocol.Session) bool { return protocol.Deref(s.TurnOwed) })
+
+		settleFromApp(app, owed)
+		w.advance(attentionStopWait - time.Minute)
+		if s := queriedSession(t, cli, claude.id); protocol.Deref(s.TurnOwed) {
+			t.Fatalf("before stop wait passed the settled ask reopened early: %+v", s)
+		}
+		w.advance(time.Minute)
+		reopened := testworld.AwaitSession(app, claude.id, func(s protocol.Session) bool {
+			return protocol.Deref(s.TurnOwed) && s.Attention != nil && s.Attention.Decider == "rule:ask_open"
+		})
+		if protocol.Deref(reopened.Attention.Label) != "asks you" {
+			t.Fatalf("reopened turn carries %+v, want asks you", reopened.Attention)
+		}
+
+		snoozeUntil(app, claude.id, w.wall().Add(2*time.Hour))
+		testworld.AwaitSession(app, claude.id, func(s protocol.Session) bool { return protocol.Deref(s.TurnSnoozedUntil) != "" })
+		w.advance(30 * time.Minute)
+		if s := queriedSession(t, cli, claude.id); protocol.Deref(s.TurnOwed) {
+			t.Fatalf("a snoozed session with an open ask reopened before snooze ended: %+v", s)
+		}
+		beforeWake := len(app.Log())
+		app.Send(protocol.WakeTurnMessage{Cmd: protocol.CmdWakeTurn, SessionID: protocol.SessionID(claude.id)})
+		awake := testworld.AwaitSessionSince(app, beforeWake, claude.id, func(s protocol.Session) bool {
+			return s.TurnSnoozedUntil == nil && protocol.Deref(s.TurnOwed)
+		})
+
+		settleFromApp(app, awake)
+		w.advance(5 * time.Minute)
+		w.restart()
+		w.settle()
+		claude.cli, app = w.Client(), w.TrustedApp()
+		if s := queriedSession(t, claude.cli, claude.id); protocol.Deref(s.TurnOwed) {
+			t.Fatalf("restarting 5 minutes after settle reopened the ask before 15 minutes passed: %+v", s)
+		}
+		w.advance(9 * time.Minute)
+		if s := queriedSession(t, claude.cli, claude.id); protocol.Deref(s.TurnOwed) {
+			t.Fatalf("14 minutes after settle across restart reopened the ask early: %+v", s)
+		}
+		w.advance(time.Minute)
+		reopenedAfterRestart := testworld.AwaitSession(app, claude.id, func(s protocol.Session) bool {
+			return protocol.Deref(s.TurnOwed) && s.Attention != nil && s.Attention.Decider == "rule:ask_open"
+		})
+
+		settleFromApp(app, reopenedAfterRestart)
+		w.stop()
+		w.advance(attentionStopWait + time.Minute)
+		w.start()
+		claude.cli, app = w.Client(), w.TrustedApp()
+		afterFullRestart := testworld.AwaitSessionFromConnect(app, claude.id, func(s protocol.Session) bool {
+			return protocol.Deref(s.TurnOwed) && s.Attention != nil && s.Attention.Decider == "rule:ask_open"
+		})
+
+		answerCacheAsk(t, app, asked.ID)
+		handedBack := testworld.AwaitStateAfter(app, afterFullRestart, func(s protocol.Session) bool { return s.TurnOwed == nil && protocol.Deref(s.TurnByAgent) })
+		claude.reply("Postgres it is. <!-- attn:state=idle -->")
+		testworld.AwaitStateAfter(app, handedBack, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+
+		app.TypeLine(claude.id, "land unit 3")
+		w.settle()
+		if _, err := claude.cli.AskOpen(protocol.SessionID(claude.id), "", landedAsk, "", w.Path("shop")); err != nil {
+			t.Fatalf("tell open: %v", err)
+		}
+		claude.reply("Unit 3 landed. <!-- attn:state=idle -->")
+		toldTurn := testworld.AwaitStateAfter(app, handedBack, func(s protocol.Session) bool { return protocol.Deref(s.TurnOwed) })
+		settleFromApp(app, toldTurn)
+		w.advance(attentionStopWait)
+		if s := queriedSession(t, claude.cli, claude.id); protocol.Deref(s.TurnOwed) {
+			t.Fatalf("an undismissed tell reopened a settled turn after stop wait: %+v", s)
+		}
+		if n := modelCalls.Load(); n != 0 {
+			t.Errorf("ask_open reopens and settled tell called the supervisor model %d times before restart, want 0", n)
+		}
+		w.restart()
+		claude.cli = w.Client()
+		w.advance(attentionStopWait)
+		if s := queriedSession(t, claude.cli, claude.id); protocol.Deref(s.TurnOwed) {
+			t.Fatalf("an undismissed tell reopened a settled turn across restart: %+v", s)
+		}
+		if got := explainedVerdict(t, w, claude.id); strings.Contains(got, "rule:ask_open") {
+			t.Errorf("an undismissed tell triggered rule:ask_open across restart: %q", got)
+		}
+	})
+}
+
+func TestStuckWatchedChildChainsFallOutOfWakeRegisteredWhileActiveSubtreesStayQuiet(t *testing.T) {
+	setupChain := func(t *testing.T) (*world, *testworld.Peer, chan string, string, string, string, string, *fakeagent.Run, protocol.Session) {
+		t.Helper()
+		w, app, judged := supervisorWorld(t, func(task *fakeagent.HeadlessTask) {
+			task.Answer(`{"verdict":"OPEN","label":"nothing wakes it","reason":"its watched child stopped with nothing moving it"}`)
+		})
+		cli := w.Client()
+		setSetting(t, app, "asks_enabled", "true")
+
+		pathfinder, pathfinderAgent, pathfinderSettled := settledAgent(t, w, app)
+		orchestrator, orchestratorAgent, orchestratorSettled := settledAgent(t, w, app)
+
+		orchSeed, err := cli.SeedPlant(protocol.SessionID(orchestrator), "Orchestrate routines", "Coordinate builders.", "", "")
+		if err != nil {
+			t.Fatalf("seed plant: %v", err)
+		}
+		var tended map[string]any
+		if err := cli.RunCommand("seed tend", protocol.SessionID(orchestrator), map[string]any{"seed": orchSeed.ID}, &tended); err != nil {
+			t.Fatalf("seed tend: %v", err)
+		}
+		if _, err := cli.SeedWatch(protocol.SessionID(pathfinder), orchSeed.ID, false); err != nil {
+			t.Fatalf("seed watch: %v", err)
+		}
+
+		delegated, err := cli.Delegate(delegateFrom(orchestrator, w.Path("shop"), "Build the worker", fakeagent.Claude))
+		if err != nil {
+			t.Fatalf("delegate: %v", err)
+		}
+		builder := string(delegated.SessionID)
+		builderAgent := w.Launched(builder)
+		builderAgent.Prompted()
+		builderWorking := testworld.AwaitSession(app, builder, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
+
+		orchWorking, _ := notificationRunStarts(t, app, cli, orchestratorAgent, orchestrator, orchestratorSettled, "builder started")
+		runEnds(w, app, orchestratorAgent, orchWorking, "Waiting on the builder to finish.")
+		w.awaitTimer(daemon.AttentionStopTimer)
+
+		pfWorking, _ := notificationRunStarts(t, app, cli, pathfinderAgent, pathfinder, pathfinderSettled, "orchestrator dispatched")
+		runEnds(w, app, pathfinderAgent, pfWorking, "Waiting on the orchestrator.")
+		w.awaitTimer(daemon.AttentionStopTimer)
+
+		w.advance(attentionStopWait)
+		for name, id := range map[string]string{"orchestrator": orchestrator, "pathfinder": pathfinder} {
+			if got := explainedVerdict(t, w, id); !strings.HasPrefix(got, "quiet () by rule:wake_registered:") {
+				t.Fatalf("%s while builder works has verdict %q, want quiet by rule:wake_registered", name, got)
+			}
+			if s := queriedSession(t, cli, id); protocol.Deref(s.TurnOwed) {
+				t.Fatalf("%s opened a turn while builder works: %+v", name, s)
+			}
+		}
+		if n := judgedCount(judged); n != 0 {
+			t.Fatalf("supervisor called the model %d times while builder works, want 0", n)
+		}
+		return w, app, judged, pathfinder, orchestrator, orchSeed.ID, builder, builderAgent, builderWorking
+	}
+
+	t.Run("child_stopped_with_open_ask", func(t *testing.T) {
+		w, app, judged, pathfinder, orchestrator, orchSeedID, builder, builderAgent, builderWorking := setupChain(t)
+		cli := w.Client()
+		if _, err := cli.AskOpen(protocol.SessionID(builder), "", cacheAsk, "", w.Path("shop")); err != nil {
+			t.Fatalf("builder ask: %v", err)
+		}
+		builderStopped := runEnds(w, app, builderAgent, builderWorking, "Asked the user which store to use.")
+		if protocol.Deref(builderStopped.TurnOwed) {
+			settleFromApp(app, builderStopped)
+		}
+		w.awaitTimer(daemon.AttentionStopTimer)
+		w.advance(attentionStopWait)
+
+		testworld.AwaitSession(app, builder, func(s protocol.Session) bool {
+			return protocol.Deref(s.TurnOwed) && s.Attention != nil && s.Attention.Decider == "rule:ask_open"
+		})
+		testworld.AwaitSession(app, orchestrator, func(s protocol.Session) bool {
+			return protocol.Deref(s.TurnOwed) && s.Attention != nil && protocol.Deref(s.Attention.Label) == "nothing wakes it"
+		})
+		testworld.AwaitSession(app, pathfinder, func(s protocol.Session) bool {
+			return protocol.Deref(s.TurnOwed) && s.Attention != nil && protocol.Deref(s.Attention.Label) == "nothing wakes it"
+		})
+
+		prompts := judgedSoFar(judged)
+		sawStoppedOrchestrator := false
+		for _, prompt := range prompts {
+			if strings.Contains(prompt, `"seed": "`+orchSeedID+`"`) &&
+				strings.Contains(prompt, `"tender_state": "idle"`) &&
+				strings.Contains(prompt, `"tender_active": false`) {
+				sawStoppedOrchestrator = true
+			}
+		}
+		if !sawStoppedOrchestrator {
+			t.Errorf("pathfinder prompt did not report stopped watched tender %s:\n%q", orchSeedID, prompts)
+		}
+	})
+
+	t.Run("child_settled_without_ask", func(t *testing.T) {
+		w, app, _, pathfinder, orchestrator, _, _, builderAgent, builderWorking := setupChain(t)
+		builderStopped := runEnds(w, app, builderAgent, builderWorking, "Stopped without harvesting.")
+		if !protocol.Deref(builderStopped.TurnOwed) {
+			t.Fatalf("builder's initial stop did not owe a turn: %+v", builderStopped)
+		}
+		settleFromApp(app, builderStopped)
+
+		testworld.AwaitSession(app, orchestrator, func(s protocol.Session) bool {
+			return protocol.Deref(s.TurnOwed) && s.Attention != nil && protocol.Deref(s.Attention.Label) == "nothing wakes it"
+		})
+		testworld.AwaitSession(app, pathfinder, func(s protocol.Session) bool {
+			return protocol.Deref(s.TurnOwed) && s.Attention != nil && protocol.Deref(s.Attention.Label) == "nothing wakes it"
+		})
+	})
+
+	t.Run("child_stopped_across_restart", func(t *testing.T) {
+		w, app, _, pathfinder, orchestrator, _, _, builderAgent, builderWorking := setupChain(t)
+		builderStopped := runEnds(w, app, builderAgent, builderWorking, "Stopped without harvesting.")
+		if !protocol.Deref(builderStopped.TurnOwed) {
+			t.Fatalf("builder's initial stop did not owe a turn: %+v", builderStopped)
+		}
+		w.restart()
+		app = w.App()
+		testworld.AwaitSession(app, orchestrator, func(s protocol.Session) bool {
+			return protocol.Deref(s.TurnOwed) && s.Attention != nil && protocol.Deref(s.Attention.Label) == "nothing wakes it"
+		})
+		testworld.AwaitSession(app, pathfinder, func(s protocol.Session) bool {
+			return protocol.Deref(s.TurnOwed) && s.Attention != nil && protocol.Deref(s.Attention.Label) == "nothing wakes it"
+		})
+	})
+}

@@ -152,6 +152,10 @@ func (s *Store) AsksTo(to who.Address) ([]Ask, error) {
 	return s.queryAsks("SELECT "+askColumns+" FROM asks WHERE address = ? ORDER BY created_at, id", to.String())
 }
 
+func (s *Store) OpenAsks() ([]Ask, error) {
+	return s.queryAsks("SELECT " + askColumns + " FROM asks WHERE " + openAsk + " ORDER BY created_at, id")
+}
+
 func (s *Store) OpenAsksTo(to who.Address) ([]Ask, error) {
 	return s.queryAsks("SELECT "+askColumns+" FROM asks WHERE address = ? AND "+openAsk+" ORDER BY created_at, id", to.String())
 }

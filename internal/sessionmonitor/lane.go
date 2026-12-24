@@ -183,14 +183,16 @@ type runState struct {
 }
 
 type notification struct {
-	source Maintenance
-	notice *protocol.SupervisorNotice
+	source   Maintenance
+	notice   *protocol.SupervisorNotice
+	keepTurn bool
 }
 
 func (delivery Delivery) notification() notification {
 	took := notification{source: delivery.origin.source}
 	if delivery.Ring != nil {
 		took.notice = delivery.Ring.Notice
+		took.keepTurn = protocol.Deref(delivery.Ring.KeepTurn)
 	}
 	return took
 }
@@ -646,6 +648,10 @@ func (l *lane) observePhaseLocked(phase protocol.SessionState) {
 
 func (l *lane) inNotificationRunLocked() bool {
 	return l.run != nil && l.run.startedByNotification()
+}
+
+func (l *lane) notificationKeepsTurnLocked() bool {
+	return l.run != nil && l.run.notification.keepTurn
 }
 
 func (l *lane) runStartedAfterLocked(at time.Time) bool {

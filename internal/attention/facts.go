@@ -165,14 +165,15 @@ const (
 )
 
 type Wake struct {
-	Kind          WakeKind `json:"kind"`
-	Seed          string   `json:"seed,omitempty"`
-	SeedStatus    string   `json:"seed_status,omitempty"`
-	TenderLive    *bool    `json:"tender_live,omitempty"`
-	Subject       string   `json:"subject,omitempty"`
-	SentSinceTurn bool     `json:"sent_since_turn,omitempty"`
-	In            *Age     `json:"in,omitempty"`
-	Waited        *Age     `json:"waited,omitempty"`
+	Kind         WakeKind              `json:"kind"`
+	Seed         string                `json:"seed,omitempty"`
+	SeedStatus   string                `json:"seed_status,omitempty"`
+	TenderLive   *bool                 `json:"tender_live,omitempty"`
+	TenderState  protocol.SessionState `json:"tender_state,omitempty"`
+	TenderActive *bool                 `json:"tender_active,omitempty"`
+	Subject      string                `json:"subject,omitempty"`
+	In           *Age                  `json:"in,omitempty"`
+	Waited       *Age                  `json:"waited,omitempty"`
 }
 
 type Delegate struct {
@@ -180,6 +181,7 @@ type Delegate struct {
 	Stake        string                `json:"stake,omitempty"`
 	Live         bool                  `json:"live"`
 	State        protocol.SessionState `json:"state"`
+	Active       bool                  `json:"active"`
 	OwesUserTurn bool                  `json:"owes_user_turn"`
 	ReportsHere  bool                  `json:"reports_here"`
 }

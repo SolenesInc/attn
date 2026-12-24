@@ -13089,6 +13089,8 @@ model InboxRingRecord {
   // The supervisor notice the ring delivers, when every item it delivers is
   // one; the newest when there are several. The run the ring starts links to it.
   notice?: SupervisorNotice;
+  // Leave an owed turn open when this ring starts a notification run (for example while another ask still awaits the user).
+  keep_turn?: boolean;
 }
 
 enum InboxRingOutcome { Placed: "placed", Returned: "returned" }

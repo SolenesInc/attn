@@ -21,6 +21,9 @@ func (d *Daemon) handleSettleTurn(msg *protocol.SettleTurnMessage) error {
 }
 
 func (d *Daemon) handBackTurn(sessionID protocol.SessionID) {
+	if d.hasUnansweredAsks(sessionID) {
+		return
+	}
 	if err := d.closeTurn(sessionID, sessionmonitor.HandBack); err != nil {
 		d.logf("hand back turn: %v", err)
 	}
