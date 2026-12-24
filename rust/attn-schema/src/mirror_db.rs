@@ -244,11 +244,6 @@ const MIGRATIONS: &[AuxMigration] = &[AuxMigration {
     body: Body::Code(create),
 }];
 
-/// Go's LatestMirrorSchemaVersion.
-pub fn latest_schema_version() -> i64 {
-    MIGRATIONS.last().map_or(0, |migration| migration.version)
-}
-
 fn migrate(fs: &Fs, conn: &Connection, path: &Path) -> std::result::Result<(), Failure> {
     let inspect = || "inspect mirror.db schema".to_string();
     if !sqlite::table_exists(conn, "schema_migrations").context(inspect)? {

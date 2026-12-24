@@ -160,11 +160,6 @@ const MIGRATIONS: &[AuxMigration] = &[AuxMigration {
     body: Body::Sql(SCHEMA_V1),
 }];
 
-/// Go's LatestMachineSchemaVersion.
-pub fn latest_schema_version() -> i64 {
-    MIGRATIONS.last().map_or(0, |migration| migration.version)
-}
-
 /// Go's connectAuxSQLite.
 pub(crate) fn connect_aux(fs: &Fs, path: &Path) -> Result<Connection> {
     if !in_memory(path) {
@@ -413,8 +408,26 @@ pub(crate) fn export_from_legacy(home: &Connection, machine: &Connection) -> Res
     Ok(tx.commit()?)
 }
 
+/// Go's readSelfMachineID: the id that a home.db gives its own machine, empty before there is a table of machines.
+pub fn read_self_machine_id(home: &Connection) -> Result<String> {
+    let id = home.query_row(
+        "SELECT id FROM machines WHERE transport = 'self'",
+        [],
+        |row| Ok(scan::text(row, 0)),
+    );
+    match id {
+        Ok(id) => Ok(id?.into_string()),
+        Err(err) => {
+            if !matches!(sqlite::table_exists(home, "machines"), Ok(true)) {
+                return Ok(String::new());
+            }
+            Err(Error::from(err).context("this database names no machine of its own"))
+        }
+    }
+}
+
 /// Copies the columns that both tables have, with their values as they are stored. Nothing without the source table.
-pub(crate) fn copy_table_rows(
+pub fn copy_table_rows(
     source: &Connection,
     destination: &Connection,
     from: &str,

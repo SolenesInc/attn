@@ -54,7 +54,8 @@ fn committed_is_prefix(image: &Image) -> bool {
 }
 
 /// A database in memory that holds `image`.
-pub(crate) fn open_image(fs: &Fs, image: &[u8]) -> Result<Connection> {
+/// A connection of its own over the image of a database.
+pub fn open_image(fs: &Fs, image: &[u8]) -> Result<Connection> {
     let mut conn = sqlite::connect(fs, MEMORY.as_ref())?;
     conn.deserialize_read_exact(MAIN_DB, image, image.len(), false)?;
     Ok(conn)
@@ -69,7 +70,8 @@ fn built_through(fs: &Fs, version: i64) -> Result<Vec<u8>> {
 }
 
 /// The schema as this build's migrations leave it.
-pub(crate) fn migrated_image(fs: &Fs) -> Result<Vec<u8>> {
+/// A database that has this build's schema and no rows of its own.
+pub fn migrated_image(fs: &Fs) -> Result<Vec<u8>> {
     let image = committed(fs)?;
     if image.versions.iter().copied().eq(versions()) {
         return Ok(image.bytes.clone());

@@ -51,7 +51,7 @@ pub fn copy_to_file(fs: &Fs, source: &Connection, target: &Path) -> Result<()> {
 }
 
 /// Every page in one step. Go takes a step that found the database busy for done, and leaves a part of a copy.
-pub(crate) fn copy_database(source: &Connection, destination: &mut Connection) -> Result<()> {
+pub fn copy_database(source: &Connection, destination: &mut Connection) -> Result<()> {
     let backup = Backup::new(source, destination)?;
     match backup.step(-1)? {
         StepResult::Done => Ok(()),
