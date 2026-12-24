@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: Generated types: ghostty/vt.h missing building internal/rustvalues",
+  "at": "2026-12-24T16:43:00.889Z",
+  "fixesBug": "d54c2767f4ab359ca5497718f3d4c77270814950"
+}
