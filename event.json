@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: The pop-out chat draft wire test fails about 4 in 10 runs on Linux",
+  "at": "2026-12-24T02:04:29.423Z",
+  "detail": "Commit c2603cf51735d61be80da8221fd170508ad65476 (s-g8km66), review-main pass 226, confirmed by a fresh verifier with reproductions.\n\nWhere: native/crates/attn-app/tests/wire/chat_drafts.rs:24-41 and 274-303, native/crates/attn-client/src/link.rs:544-565.\n\nTrigger: cd native && cargo test -p attn-app --test wire a_composer_goes_with_its_chat_to_a_window_of_its_own_and_back_while_its_picture_uploads. 21 of 50 runs failed at 9eaaea3f7 with \"dropped an unreadable draft_updated: missing field generation\" and left: 1, right: 0. It can fail land and CI.\n\nWhy: the scripted draft_save answers with result and draft_updated, so the testkit stamps the request_id on draft_updated (the real daemon never does) and Header::answers routes it as the reply to draft_save; when it wins the race the real draft_save_result is dropped.\n\nA fix needs: exempt draft_updated and drafts_updated in Header::answers, or send it uncorrelated from the test as internal/daemon/drafts.go does; show repeated runs passing.\n"
+}
