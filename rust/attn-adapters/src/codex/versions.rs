@@ -14,9 +14,9 @@ use attn_rt::golang::{self, quote, rfc3339_nano, tolerant_text};
 use attn_rt::{CancelCtx, files, gojson, pausepoint};
 
 use super::harness::{CODEX_ID, facts};
-use super::release::{older, released};
 use super::restart::restart_owed;
 use super::shared::{CodexShared, CodexView, Link};
+use crate::release::{older, released};
 use crate::server::{self, RestartState, Server, Spec};
 
 pub const UPDATE_CHECK_KIND: &str = "codex_update_check";

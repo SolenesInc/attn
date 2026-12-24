@@ -3,10 +3,12 @@
 
 pub mod builtinfacts;
 pub mod chatdef;
-mod claude;
+pub mod claude;
 pub mod codex;
 mod marks;
 pub mod opencode;
+pub mod plugin;
+mod release;
 mod server;
 #[cfg(test)]
 mod testhost;

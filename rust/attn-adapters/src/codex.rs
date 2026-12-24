@@ -8,7 +8,6 @@ mod instructions;
 mod instructions_service;
 mod models;
 mod oneshot;
-mod release;
 #[cfg(test)]
 mod replay;
 mod restart;

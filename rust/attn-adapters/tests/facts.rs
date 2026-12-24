@@ -75,8 +75,7 @@ fn shown_definition(def: &Definition) -> Value {
     json!({
         "harness": words![def.harness.id, def.harness.display_name, def.harness.logo.hash(), provider, provider_name, provider_logo, def.harness.owner, skills, def.provider_id()],
         "texts": words![def.protocol.as_str(), def.feature.map_or("", |feature| &feature.key), def.args.join(" "), def.pi_command, def.approved_prefix, def.mcp_caller, def.skill_prefix, def.instructions_meta.join(" "), def.startup_meta.join(" "), def.approved_tools().join(" ")],
-        // No definition of Go's has a way to close, and none of the crate's can name one.
-        "flags": words![def.reloads_at_compaction, def.http_tools, def.attn_server_in_env, def.map_at_launch, def.marks_background, def.steers_by_prompt, def.stop_drops_steers, def.models, def.sign_in_unconfirmed, def.updates_itself, false],
+        "flags": words![def.reloads_at_compaction, def.http_tools, def.attn_server_in_env, def.map_at_launch, def.marks_background, def.steers_by_prompt, def.stop_drops_steers, def.models, def.sign_in_unconfirmed, def.updates_itself, def.close.is_some()],
         "efforts": match def.efforts {
             EffortSource::None => 0,
             EffortSource::BySwitching => 1,

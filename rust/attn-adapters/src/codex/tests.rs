@@ -1,6 +1,7 @@
 //! Codex's answers, against what Go answered (internal/harness/internal/codex/rustvalues_test.go).
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 
+use std::cmp::Ordering;
 use std::collections::BTreeMap;
 use std::fs;
 use std::os::unix::fs::{PermissionsExt, symlink};
@@ -38,6 +39,7 @@ use super::trust::{
     FolderTrusts, TrustConfig, codex_config_path, codex_home, read_codex_folder_trust,
 };
 use super::{hooks, oneshot, transcript};
+use crate::release;
 use crate::testhost::TestHost;
 
 /// Passed only when what a test waits for never comes.
@@ -486,6 +488,23 @@ fn the_question_of_trust_is_known_by_its_choice() {
     for (screen, go) in answers("screens") {
         let shows = transcript::shows_folder_trust_question(screen.as_str().unwrap());
         assert_eq!(json!(shows), *go, "{screen}");
+    }
+}
+
+#[test]
+fn versions_are_ordered_as_go_orders_them() {
+    let versions: Vec<_> = answers("versions").collect();
+    for (version, go) in &versions {
+        let version = version.as_str().unwrap();
+        let others = versions.iter().map(|(other, _)| other.as_str().unwrap());
+        let order = others.map(|other| match release::compare(version, other) {
+            Ordering::Less => '<',
+            Ordering::Equal => '=',
+            Ordering::Greater => '>',
+        });
+        let order: String = order.collect();
+        let ours = json!({"released": release::released(version), "order": order});
+        assert_eq!(ours, **go, "{version}");
     }
 }
 

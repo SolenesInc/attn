@@ -22,6 +22,7 @@ import (
 	"github.com/victorarias/attn/internal/harness/internal/rustvalues"
 	"github.com/victorarias/attn/internal/headless"
 	"github.com/victorarias/attn/internal/protocol"
+	"golang.org/x/mod/semver"
 	"nhooyr.io/websocket"
 )
 
@@ -45,11 +46,30 @@ func TestTheRustDaemonsCodexAnswersAsGos(t *testing.T) {
 		"servers":      userServers(t),
 		"transcripts":  watchedLines(),
 		"screens":      trustScreens(),
+		"versions":     orderedVersions(),
 		"compactions":  compactionSteps(),
 		"calls":        sharedCalls(t),
 		"tasks":        headlessTasks(t),
 		"instructions": instructionAnswers(t),
 	})
+}
+
+// orderedVersions says for each version whether Codex releases under it, and how it compares with each of the others.
+func orderedVersions() []answered {
+	versions := []string{
+		"", "0.150.0", "0.150.1", "0.99.0", "1", "1.2", "1.2.0", "1.2.3", "1.10.0", "01.2.3", "1.02.3", "1.2.03", "1.2.3.4", "1.", "1.2.", "v1.2.3", " 1.2.3", "a.b.c",
+		"1.2.3-alpha", "1.2.3-alpha.1", "1.2.3-alpha.2", "1.2.3-alpha.10", "1.2.3-alpha.beta", "1.2.3-1", "1.2.3-01", "1.2.3-0a", "1.2.3-", "1.2.3-a..b", "1.2.3-é", "1.2-alpha",
+		"1.2.3+build", "1.2.3+01", "1.2.3+", "1.2.3-rc.1+build.5", "1.2.3+a+b", "1.2.3+a-b", "99999999999999999999.0.0", "100000000000000000000.0.0",
+	}
+	answers := make([]answered, len(versions))
+	for i, version := range versions {
+		order := ""
+		for _, other := range versions {
+			order += string("<=>"[semver.Compare("v"+version, "v"+other)+1])
+		}
+		answers[i] = answered{In: version, Out: map[string]any{"released": codexReleaseVersion(version), "order": order}}
+	}
+	return answers
 }
 
 func launches() []answered {

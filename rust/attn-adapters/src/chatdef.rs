@@ -13,6 +13,7 @@ use attn_harness::harness::{
     AGENT_CREDENTIAL_ENV, APPROVED_AGENT_TOOLS, AdapterFacts, AgentTools, Executable, Harness, ID,
     Options, Provider, Recovery, Signals, StateAuthority,
 };
+use attn_ptyhost::harnesshost::Finish;
 use attn_rt::golang::{self, filepath, quote};
 use serde_json::{Value, json};
 
@@ -47,6 +48,8 @@ pub struct Definition {
     pub reloads_at_compaction: bool,
     /// The setting that offers the harness, besides chat_agents_enabled.
     pub feature: Option<&'static Setting>,
+    /// How a chat host ends the program, instead of at once.
+    pub close: Option<Finish>,
     pub harness: Harness,
     pub executable: Executable,
     pub args: Vec<&'static str>,
@@ -125,6 +128,7 @@ fn definition(protocol: Protocol, harness: Harness, executable: Executable) -> D
         protocol,
         reloads_at_compaction: false,
         feature: None,
+        close: None,
         harness,
         executable,
         args: Vec::new(),

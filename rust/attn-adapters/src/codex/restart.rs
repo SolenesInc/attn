@@ -15,11 +15,11 @@ use serde_json::json;
 use std::process::Stdio;
 
 use super::hidden::{ThreadStatus, running_turn};
-use super::release::released;
 use super::shared::{
     CLIENT_NAME, CodexProxy, CodexServer, CodexShared, Link, Loaded, SERVER_CALL_LIMIT,
     SERVER_START_LIMIT, STOPPING, ServerSeen, call, read_thread, remove_socket,
 };
+use crate::release::released;
 use crate::server::{
     self, After, Instance, RestartState, Server, Spec, Stopping, Subprocess, SubprocessTimes,
     Supervisor, Swapped, TailBuffer, last_line, profile_key, reload_terminal, run_subprocess,

@@ -50,6 +50,18 @@ impl Scratch {
     pub fn path(&self) -> &str {
         &self.0
     }
+
+    /// Removes it now, and answers once it is gone.
+    pub async fn remove(&self) {
+        let path = self.0.clone();
+        files::run(move |fs| remove(fs, &path)).await;
+    }
+}
+
+fn remove(fs: &Fs, path: &str) {
+    if fs.remove_file(path).is_err() {
+        let _ = fs.remove_dir_all(path);
+    }
 }
 
 fn write_new(fs: &Fs, path: &PathBuf, content: &[u8]) -> io::Result<Scratch> {
@@ -73,10 +85,6 @@ fn temp_dir() -> PathBuf {
 impl Drop for Scratch {
     fn drop(&mut self) {
         let path = std::mem::take(&mut self.0);
-        drop(files::start(move |fs| {
-            if fs.remove_file(&path).is_err() {
-                let _ = fs.remove_dir_all(&path);
-            }
-        }));
+        drop(files::start(move |fs| remove(fs, &path)));
     }
 }

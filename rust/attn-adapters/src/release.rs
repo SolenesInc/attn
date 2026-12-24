@@ -9,9 +9,14 @@ pub fn released(version: &str) -> bool {
 
 /// Whether both are versions and the first is the older one.
 pub fn older(version: &str, than: &str) -> bool {
-    match (Release::parse(version), Release::parse(than)) {
-        (Some(version), Some(than)) => version.cmp(&than) == Ordering::Less,
-        _ => false,
+    released(version) && released(than) && compare(version, than) == Ordering::Less
+}
+
+/// A text that is no version comes before every version.
+pub fn compare(a: &str, b: &str) -> Ordering {
+    match (Release::parse(a), Release::parse(b)) {
+        (Some(a), Some(b)) => a.cmp(&b),
+        (a, b) => a.is_some().cmp(&b.is_some()),
     }
 }
 

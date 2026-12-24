@@ -20,8 +20,8 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 
 use super::harness::CODEX_ID;
-use super::release::{older, released};
 use super::shared::CodexShared;
+use crate::release::{older, released};
 
 const UPDATE_AVAILABLE: &str = "codex_update_available";
 const INSTALL_UPDATE: &str = "install_codex_update";
