@@ -207,12 +207,26 @@ func (r *replayer) settle() int {
 		r.clock.AwaitIdle(context.Background())
 		watched = r.watched()
 		r.mu.Lock()
-		settled := r.running == 0 && r.watching <= watched
+		settled := r.running == 0 && r.watching <= watched && r.polling() >= watched
 		r.mu.Unlock()
 		if settled {
 			return watched
 		}
 	}
+}
+
+// polling counts the armed polls of transcripts. A watcher that ends stops its poll before it says that it is done.
+func (r *replayer) polling() int {
+	now, cancel := context.WithCancel(context.Background())
+	cancel()
+	armed, _ := r.clock.AwaitTimer(now, "")
+	polls := 0
+	for _, timer := range armed {
+		if strings.HasPrefix(timer, string(TranscriptPoll)) {
+			polls++
+		}
+	}
+	return polls
 }
 
 func (r *replayer) watched() int {
