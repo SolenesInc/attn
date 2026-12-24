@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Generated types: ghostty/vt.h missing building internal/rustvalues",
+  "at": "2026-12-24T16:42:56.994Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/51622381189",
+  "severity": "p1",
+  "source": "ci",
+  "culprit": "28156dac5752e39e1565a157f952781cdfb77cc6"
+}
