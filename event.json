@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: TestModulesRunTheBuiltInAgainWhenItsFirstVersionIsUndone still expected the removed peek data",
+  "at": "2026-12-24T07:22:26.531Z",
+  "fixesBug": "ad1d7baa5341315c724c052a8d9333e8101094c0"
+}
