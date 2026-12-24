@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: A new Quick Capture id strands its uploaded files and the send fails for good",
+  "at": "2026-12-24T03:19:37.733Z",
+  "detail": "Commit 42c64b3f668f2b2083688429112decb14f007b86 (s-ztqnhg), review-main pass 227, confirmed by a fresh verifier. Read from code.\n\nWhere: native/crates/attn-app/src/quick_capture/mod.rs:95-100, keeping.rs:165-184, internal/daemon/attachments.go:254-256, internal/daemon/drafts.go:104-106, internal/store/attachments.go:155-158.\n\nTrigger: a file is uploaded or staged under capture C1, then apart_from or Draft::join changes the draft id to another capture.\n\nWhy: the attachment keeps owner_id C1, so attachment_put fails with \"belongs to another owner\", draft files omit it and quick_capture_send fails every time. A pasted screenshot already dropped from disk is lost on restart. tests/wire/drafts.rs does not check the owner.\n\nA fix needs: when the id changes, mint new attachment ids and upload again from the local file (or re-own them on the daemon), with wire tests for both paths that check owner_id.\n"
+}
