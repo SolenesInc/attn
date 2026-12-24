@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: TestTheRustDaemonsPathsAndTextsAreGos",
+  "at": "2026-12-24T06:28:36.821Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/51518726813",
+  "repairs": "f563c9c3d"
+}
