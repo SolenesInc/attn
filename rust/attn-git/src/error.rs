@@ -32,6 +32,8 @@ pub enum Cause {
     HeadChanged,
     /// The gh on this machine is older than attn needs.
     GhTooOld,
+    /// An error that the caller of this crate made and tells apart by this name.
+    Named(&'static str),
 }
 
 /// Go's exec.ExitError.
@@ -77,6 +79,15 @@ impl Error {
 
     pub fn cause(&self) -> &Cause {
         &self.cause
+    }
+
+    pub fn is_named(&self, name: &str) -> bool {
+        matches!(&self.cause, Cause::Named(named) if *named == name)
+    }
+
+    /// Whether the call ended because its context did, with this cause.
+    pub fn ended_by(&self, cause: &str) -> bool {
+        matches!(&self.cause, Cause::Ended(CtxError::Cause(ended)) if ended == cause)
     }
 
     pub fn exit(&self) -> Option<&ExitError> {

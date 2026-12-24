@@ -200,13 +200,13 @@ fn removal_paths(saved: &SavedCheckout) -> Result<Removal> {
 
 async fn there(path: &str) -> bool {
     let path = path.to_string();
-    files::run(move |fs| disk::exists(fs, &path)).await
+    files::outside(move |fs| disk::exists(fs, &path)).await
 }
 
 async fn finish_removal(saved: &SavedCheckout, removed: &str) -> Result<()> {
     let (git_dir, path) = (saved.git_dir.clone(), saved.path.clone());
     let removed = removed.to_string();
-    files::run(move |fs| {
+    files::outside(move |fs| {
         disk::remove_all(fs, &removed)?;
         if check_worktree_registration(fs, &git_dir, &path).is_err() {
             return Ok(());
@@ -232,7 +232,7 @@ fn check_worktree_registration(fs: &Fs, git_dir: &str, root: &str) -> Result<()>
 
 async fn registered_at(git_dir: &str, root: &str) -> Result<()> {
     let (git_dir, root) = (git_dir.to_string(), root.to_string());
-    files::run(move |fs| check_worktree_registration(fs, &git_dir, &root))
+    files::outside(move |fs| check_worktree_registration(fs, &git_dir, &root))
         .await
         .map_err(|err| refuse(err.to_string()))
 }
@@ -336,7 +336,7 @@ impl Client {
             }
         }
         let (from, to) = (live.root, paths.aside.clone());
-        files::run(move |fs| disk::rename(fs, &from, &to))
+        files::outside(move |fs| disk::rename(fs, &from, &to))
             .await
             .map_err(|err| refuse(format!("move aside: {err}")))?;
         self.remove_aside(ctx, saved, paths).await
@@ -362,7 +362,7 @@ impl Client {
         let disposed = self.dispose_aside(ctx, saved, &paths.aside).await;
         let (aside, removed) = (paths.aside.clone(), paths.removed.clone());
         let original = saved.path.clone();
-        files::run(move |fs| {
+        files::outside(move |fs| {
             let Err(err) = disposed.and_then(|()| disk::rename(fs, &aside, &removed)) else {
                 return Ok(());
             };
@@ -404,7 +404,7 @@ impl Client {
             return Ok(());
         }
         let root = aside.to_string();
-        files::run(move |fs| {
+        files::outside(move |fs| {
             live.ignored.iter().try_for_each(|ignored| {
                 let ignored = ignored.strip_suffix(b"/").unwrap_or(ignored);
                 disk::remove_all(fs, disk::inside(&root, ignored.into()))
@@ -437,7 +437,7 @@ impl Client {
             Disposable::Declared(saved) => {
                 let (root, ignored) = (root.to_string(), live.ignored.clone());
                 let (vouched, rebuildable) = (saved.vouched.clone(), saved.rebuildable.clone());
-                files::run(move |fs| sort_ignored(fs, &root, &ignored, &vouched, &rebuildable))
+                files::outside(move |fs| sort_ignored(fs, &root, &ignored, &vouched, &rebuildable))
                     .await
                     .kept
             }
@@ -573,7 +573,7 @@ impl Client {
         let git_dir = self.ask(ctx, Operation::Metadata, root, &args).await?;
         let admin = trimmed(&git_dir);
         let setup = state.setup.clone();
-        files::run(move |fs| {
+        files::outside(move |fs| {
             let sparse = join(&[&admin, "info", SETUP_SPARSE]);
             let config = join(&[&admin, SETUP_WORKTREE_CONFIG]);
             for (name, target) in [(SETUP_SPARSE, sparse), (SETUP_WORKTREE_CONFIG, config)] {
@@ -599,7 +599,7 @@ impl Client {
         let entries = [&state.work[..], &state.untracked[..]].concat();
         self.write_files(ctx, root, &entries).await?;
         let (top, empty_dirs) = (root.to_string(), state.empty_dirs.clone());
-        files::run(move |fs| {
+        files::outside(move |fs| {
             empty_dirs
                 .iter()
                 .try_for_each(|dir| disk::make_dirs(fs, disk::inside(&top, dir.as_ref()), 0o777))
@@ -826,7 +826,7 @@ impl Client {
         let cwd = clean(cwd);
         let (top, whole) = (root.to_string(), reasons.is_empty());
         let (listed, unsaved, empty_dirs);
-        (state.work, state.untracked, listed, unsaved, empty_dirs) = files::run(move |fs| {
+        (state.work, state.untracked, listed, unsaved, empty_dirs) = files::outside(move |fs| {
             let unsaved = if whole {
                 unsaved_on_disk(fs, &top, &ignored, &[&work, &extra])
             } else {
@@ -856,7 +856,7 @@ impl Client {
         let skipped = skipped.filter(|(fields, _)| fields.first().is_some_and(|tag| tag == "S"));
         let paths: Vec<BString> = skipped.map(|(_, path)| path.into()).collect();
         let root = root.to_string();
-        files::run(move |fs| {
+        files::outside(move |fs| {
             let there =
                 |path: &BString| disk::lstat(fs, disk::inside(&root, path.as_ref())).is_ok();
             paths.into_iter().filter(there).collect()
@@ -870,7 +870,7 @@ impl Client {
         git_dir: &str,
     ) -> Result<(BTreeMap<String, Vec<u8>>, Vec<String>)> {
         let top = git_dir.to_string();
-        let names = files::run(move |fs| {
+        let names = files::outside(move |fs| {
             let entries = disk::read_dir(fs, &top)?.into_iter();
             let names = entries.map(|entry| entry.file_name().to_string_lossy().into_owned());
             Ok::<Vec<_>, Error>(names.collect())
@@ -885,10 +885,11 @@ impl Client {
             match &name[..] {
                 "logs" | "refs" => {
                     let top = git_dir.to_string();
-                    reasons.extend(files::run(move |fs| local_refs(fs, &top, &path)).await?);
+                    reasons.extend(files::outside(move |fs| local_refs(fs, &top, &path)).await?);
                 }
                 "info" => {
-                    let (sparse, others) = files::run(move |fs| git_dir_info(fs, &path)).await?;
+                    let (sparse, others) =
+                        files::outside(move |fs| git_dir_info(fs, &path)).await?;
                     setup.extend(sparse.map(|content| (SETUP_SPARSE.into(), content)));
                     reasons.extend(others);
                 }
@@ -902,7 +903,7 @@ impl Client {
                             reasons.push(format!("private setting {key} in config.worktree"));
                         }
                     }
-                    let content = files::run(move |fs| disk::read(fs, &path)).await?;
+                    let content = files::outside(move |fs| disk::read(fs, &path)).await?;
                     setup.insert(name, content);
                 }
                 "locked" => reasons.push("the worktree is locked".into()),
@@ -924,7 +925,7 @@ impl Client {
     ) -> Result<usize> {
         let own = join(&[git_dir, "logs", "HEAD"]);
         let shared = join(&[common_dir, "logs"]);
-        let asked = files::run(move |fs| {
+        let asked = files::outside(move |fs| {
             let mut asked = String::new();
             for oid in reflog_commits(fs, Path::new(&own))? {
                 asked.push_str(&format!("{oid}\n"));
@@ -968,7 +969,7 @@ impl Client {
         write: bool,
     ) -> Result<(Vec<TreeEntry>, Vec<String>)> {
         let top = root.to_string();
-        let found = files::run(move |fs| find_files(fs, &top, paths)).await;
+        let found = files::outside(move |fs| find_files(fs, &top, paths)).await;
         let mut entries = found.entries;
         if !found.reasons.is_empty() {
             return Ok((entries, found.reasons));
@@ -1302,7 +1303,7 @@ async fn write_blob(stdout: &mut Stdout, root: &str, entry: &TreeEntry) -> Resul
     let target = disk::inside(root, entry.path.as_ref());
     if entry.mode == LINK {
         let link = read_part(stdout, left).await?;
-        files::run(move |fs| {
+        files::outside(move |fs| {
             disk::make_dirs(fs, target.parent().unwrap_or(&target), 0o777)?;
             disk::symlink(fs, &link, &target)
         })
@@ -1313,7 +1314,7 @@ async fn write_blob(stdout: &mut Stdout, root: &str, entry: &TreeEntry) -> Resul
             let part = read_part(stdout, left.min(BLOB_PART)).await?;
             left -= part.len();
             let (target, perm) = (target.clone(), entry.perm);
-            file = files::run(move |fs| {
+            file = files::outside(move |fs| {
                 let mut open = match file {
                     Some(open) => open,
                     None => {

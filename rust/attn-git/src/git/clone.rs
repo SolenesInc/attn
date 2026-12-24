@@ -46,7 +46,7 @@ impl Client {
         let target = expand_path(target);
         let authorization = authorization_for_git_url(url, authorization)?;
         let path = target.clone();
-        files::run(move |fs| {
+        files::outside(move |fs| {
             if disk::stat(fs, &path).is_ok() {
                 return Err(Error::new(format!("target path already exists: {path}")));
             }

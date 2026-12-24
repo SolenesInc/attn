@@ -63,7 +63,7 @@ impl Verdict {
             ..CheckoutInspection::default()
         };
         let looked = path.to_string();
-        let state = match files::run(move |fs| disk::stat(fs, &looked)).await {
+        let state = match files::outside(move |fs| disk::stat(fs, &looked)).await {
             Err(err) if err.not_found() => State::Missing,
             Err(err) => State::Failed(Some(err)),
             Ok(info) => {
@@ -272,7 +272,7 @@ where
         return Err(Error::new("launch names no directory to start in").into());
     }
     let looked = cwd.clone();
-    let refused = match files::run(move |fs| disk::stat(fs, &looked)).await {
+    let refused = match files::outside(move |fs| disk::stat(fs, &looked)).await {
         Ok(info) if info.is_dir() => return start(Ready { directory: cwd }).await,
         Ok(_) => Error::new(format!("launch directory is not a directory: {cwd}")),
         Err(err) if err.not_found() => Error::new(format!(

@@ -1,6 +1,8 @@
 mod daemon;
 mod isolation;
 mod pausepoints;
+#[expect(dead_code)]
+mod repositories;
 mod unconverted;
 
 use std::process::ExitCode;

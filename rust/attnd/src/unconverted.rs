@@ -49,6 +49,10 @@ pub const PARTS_LEFT_OUT: &[(&str, &str)] = &[
         "only the log tells of them",
     ),
     (
+        "removing the native build caches of checkouts that are gone",
+        "they stay until the Go daemon runs",
+    ),
+    (
         "removing desktops that are left empty",
         "they stay until the Go daemon runs on this data",
     ),

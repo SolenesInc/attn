@@ -59,7 +59,7 @@ impl Client {
         let out = self
             .output(ctx, Operation::Worktree, repo_dir, &args)
             .await?;
-        Ok(files::run(move |fs| {
+        Ok(files::outside(move |fs| {
             let mut states: Vec<WorktreeState> = Vec::new();
             for line in text(&out)
                 .split('\n')
@@ -132,7 +132,7 @@ impl Client {
             "-z",
         ];
         let ignored = self.output(ctx, Operation::Status, &root, &args).await?;
-        Ok(files::run(move |fs| {
+        Ok(files::outside(move |fs| {
             let ignored: Vec<BString> = split_nul(&ignored).into_iter().map(Into::into).collect();
             sort_ignored(fs, &root, &ignored, &[], &Rebuildable::default())
         })
@@ -144,7 +144,7 @@ impl Client {
         let args = ["rev-parse", "--absolute-git-dir"];
         let out = self.output(ctx, Operation::Metadata, &root, &args).await?;
         let git_dir = trimmed(&out);
-        files::run(move |fs| worktree_setup(fs, &git_dir)).await
+        files::outside(move |fs| worktree_setup(fs, &git_dir)).await
     }
 
     pub async fn is_ancestor(
@@ -307,7 +307,7 @@ const IDLE_WALK_SKIP_DIRS: [&str; 9] = [
 /// When a file in the tree last changed, or the folder itself when it holds none. None when that is not known.
 pub async fn newest_tree_mod_time(ctx: &CancelCtx, path: &str) -> Result<Option<SystemTime>> {
     let (ctx, root) = (ctx.clone(), PathBuf::from(path));
-    files::run(move |fs| {
+    files::outside(move |fs| {
         let mut newest = None;
         disk::walk(fs, &root, &mut |entry| {
             if let Some(cause) = ctx.err() {

@@ -35,7 +35,7 @@ where
     F: Future<Output = String>,
 {
     let (folder, directories) = (folder.to_string(), worked.directories.clone());
-    match files::run(move |fs| known(fs, &folder, &roots, &directories)).await {
+    match files::outside(move |fs| known(fs, &folder, &roots, &directories)).await {
         Known::Trusted => true,
         Known::No => false,
         Known::ByOrigin(repository) => {

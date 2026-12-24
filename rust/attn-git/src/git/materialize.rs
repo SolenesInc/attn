@@ -72,7 +72,7 @@ impl Client {
     ) -> Result<(String, String)> {
         let path = canonical(path).await;
         let looked = path.clone();
-        let info = files::run(move |fs| disk::stat(fs, &looked))
+        let info = files::outside(move |fs| disk::stat(fs, &looked))
             .await
             .map_err(|err| err.within("local clone"))?;
         if !info.is_dir() {
@@ -83,7 +83,7 @@ impl Client {
         let not_root = || Error::new(format!("local clone is not a repository root: {path}"));
         let root = self.repo_root(ctx, &path).await.map_err(|_| not_root())?;
         let (left, right) = (root.clone(), path.clone());
-        if !files::run(move |fs| same_directory(fs, &left, &right)).await {
+        if !files::outside(move |fs| same_directory(fs, &left, &right)).await {
             return Err(not_root());
         }
         let main_repo = self.resolve_main_repo_path(ctx, &root).await;
@@ -114,7 +114,7 @@ impl Client {
         authorization: &str,
     ) -> Result<(String, bool)> {
         let looked = target.to_string();
-        match files::run(move |fs| disk::stat(fs, &looked)).await {
+        match files::outside(move |fs| disk::stat(fs, &looked)).await {
             Ok(_) => {
                 let validated = self.validate_local_clone(ctx, target, expected_identity);
                 return Ok((validated.await?, false));
@@ -159,7 +159,7 @@ impl Client {
         bitmaps: bool,
     ) -> Result<String> {
         let parent = dir(target);
-        let staging = files::run(move |fs| {
+        let staging = files::outside(move |fs| {
             disk::make_dirs(fs, &parent, 0o700).map_err(|err| err.within("create clone parent"))?;
             disk::make_temp_dir(fs, &parent, ".clone-")
                 .map_err(|err| err.within("create clone staging directory"))
@@ -176,7 +176,7 @@ impl Client {
                 .await
         }
         .await;
-        let _ = files::run(move |fs| disk::remove_all(fs, &staging)).await;
+        let _ = files::outside(move |fs| disk::remove_all(fs, &staging)).await;
         published
     }
 
@@ -206,7 +206,7 @@ impl Client {
         self.validate_local_clone(ctx, staging, expected_identity)
             .await?;
         let (from, to) = (staging.to_string(), target.to_string());
-        files::run(move |fs| disk::rename(fs, &from, &to))
+        files::outside(move |fs| disk::rename(fs, &from, &to))
             .await
             .map_err(|err| err.within("publish managed clone"))?;
         self.validate_local_clone(ctx, target, expected_identity)

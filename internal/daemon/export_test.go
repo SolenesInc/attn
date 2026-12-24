@@ -1865,3 +1865,118 @@ func VerifyInstructionsVersionTracksCrewPrimingAndNotebookRoot(t testing.TB, dir
 		t.Fatal("instructionSettingKey(NotebookRoot) = false, want true")
 	}
 }
+
+type WorktreeRemovalCase struct {
+	Idle    time.Duration `json:"idle"`
+	Unknown bool          `json:"unknown,omitempty"`
+	Volume  string        `json:"volume"`
+	Holds   []string      `json:"holds,omitempty"`
+	Size    int64         `json:"size"`
+	Fails   string        `json:"fails,omitempty"`
+}
+
+type WorktreeRemovalAnswer struct {
+	Action      string        `json:"action"`
+	Status      string        `json:"status,omitempty"`
+	Reasons     []string      `json:"reasons"`
+	EligibleIn  time.Duration `json:"eligible_in,omitempty"`
+	Reclaimable int64         `json:"reclaimable,omitempty"`
+	Measured    bool          `json:"measured,omitempty"`
+}
+
+func PlanWorktreeRemovals(cases []WorktreeRemovalCase, free map[string]uint64, window time.Duration) []WorktreeRemovalAnswer {
+	now := time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC)
+	volumes := map[string]worktreeVolumeSpace{"unread": {}}
+	for volume, bytes := range free {
+		volumes[volume] = worktreeVolumeSpace{free: bytes, known: true}
+	}
+	var candidates []worktreeRemovalCandidate
+	for _, c := range cases {
+		candidate := worktreeRemovalCandidate{volume: c.Volume, measure: func() (int64, error) {
+			if c.Fails != "" {
+				return 0, errors.New(c.Fails)
+			}
+			return c.Size, nil
+		}}
+		if !c.Unknown {
+			candidate.lastUse = now.Add(-c.Idle)
+		}
+		for _, why := range c.Holds {
+			candidate.holds = append(candidate.holds, worktreeHold{status: store.WorktreeSweepKeptDirty, why: why})
+		}
+		candidates = append(candidates, candidate)
+	}
+	var answers []WorktreeRemovalAnswer
+	for _, decision := range planWorktreeRemovals(candidates, volumes, now, window) {
+		answer := WorktreeRemovalAnswer{Action: string(decision.action), Status: string(decision.status), Reasons: decision.reasons, Reclaimable: decision.reclaimable, Measured: decision.measured}
+		if !decision.eligibleAt.IsZero() {
+			answer.EligibleIn = decision.eligibleAt.Sub(now)
+		}
+		answers = append(answers, answer)
+	}
+	return answers
+}
+
+type WorktreeSweepCase struct {
+	CreatedAt      string   `json:"created_at,omitempty"`
+	LastActivityAt string   `json:"last_activity_at,omitempty"`
+	ObservedAt     string   `json:"observed_at,omitempty"`
+	PinnedAt       string   `json:"pinned_at,omitempty"`
+	RefreshError   string   `json:"refresh_error,omitempty"`
+	Branch         string   `json:"branch,omitempty"`
+	HeadSHA        string   `json:"head_sha,omitempty"`
+	MergedSignal   string   `json:"merged_signal,omitempty"`
+	Detached       bool     `json:"detached,omitempty"`
+	Prunable       bool     `json:"prunable,omitempty"`
+	Locked         bool     `json:"locked,omitempty"`
+	DirtyFiles     int      `json:"dirty_files,omitempty"`
+	Stashes        int      `json:"stashes,omitempty"`
+	Unpushed       int      `json:"unpushed,omitempty"`
+	Sessions       []string `json:"sessions,omitempty"`
+	SeedOwned      bool     `json:"seed_owned,omitempty"`
+	Integration    string   `json:"integration,omitempty"`
+}
+
+type WorktreeSweepAnswer struct {
+	Status string `json:"status"`
+	Reason string `json:"reason"`
+	At     string `json:"at,omitempty"`
+}
+
+// SweepVerdicts gives the verdict before a look into the worktree, nil when it takes a look, and the one after it.
+func SweepVerdicts(c WorktreeSweepCase, now time.Time, idleFor time.Duration) (cheap *WorktreeSweepAnswer, looked WorktreeSweepAnswer) {
+	const path = "/w/one"
+	created, _ := time.Parse(time.RFC3339, c.CreatedAt)
+	wt := &store.Worktree{
+		Path: path, Branch: c.Branch, CreatedAt: created, PinnedAt: c.PinnedAt, ObservedAt: c.ObservedAt, HeadSHA: c.HeadSHA,
+		Detached: c.Detached, Dirty: c.DirtyFiles > 0, DirtyFiles: c.DirtyFiles, Stashes: c.Stashes, Unpushed: c.Unpushed,
+		MergedSignal: store.MergedSignal(c.MergedSignal), Prunable: c.Prunable, LastActivityAt: c.LastActivityAt, RefreshError: c.RefreshError,
+	}
+	facts := sweepContext{liveSessions: map[string][]string{path: c.Sessions}, seedOwned: map[string]bool{path: c.SeedOwned}, integration: c.Integration}
+	answer := func(verdict sweepVerdict) WorktreeSweepAnswer {
+		out := WorktreeSweepAnswer{Status: string(verdict.Status), Reason: verdict.Reason}
+		if !verdict.At.IsZero() {
+			out.At = verdict.At.UTC().Format(time.RFC3339)
+		}
+		return out
+	}
+	if verdict, decided := cheapWorktreeSweepVerdict(wt, git.WorktreeState{Path: path, Prunable: c.Prunable, Locked: c.Locked}, facts, now, idleFor); decided {
+		early := answer(verdict)
+		cheap = &early
+	}
+	return cheap, answer(worktreeSweepVerdict(wt, facts, now, idleFor))
+}
+
+type KeptContentsCase struct {
+	Status  string `json:"status,omitempty"`
+	SweepAt string `json:"sweep_at,omitempty"`
+	LastUse string `json:"last_use,omitempty"`
+	Save    bool   `json:"save,omitempty"`
+	Kept    bool   `json:"kept"`
+}
+
+func KeptForContents(c KeptContentsCase, now time.Time) bool {
+	lastUse, _ := time.Parse(time.RFC3339Nano, c.LastUse)
+	_, kept := keptForContents(&store.Worktree{SweepStatus: store.WorktreeSweepStatus(c.Status), SweepReason: "why", SweepAt: c.SweepAt}, lastUse, now, c.Save)
+	return kept
+}

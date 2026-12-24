@@ -7,6 +7,9 @@
 //! becomes U+FFFD, as it does in Go once the daemon writes the name as JSON. A path inside a repository is a `BString`,
 //! because files are saved, hashed and removed by it.
 //!
+//! Every look at a checkout, a clone or a folder with clones runs on `files::outside`, because the user names those and
+//! they can lie on a disk that never answers. Only the temporary index and the search for git stay on `files::run`.
+//!
 //! Nothing is left out. These things differ from Go:
 //! - A folder whose name is not UTF-8 is not found again by its name, where Go finds it until the name went through JSON.
 //! - Errors keep Go's words up to the ones of the system, or of the reader of JSON, dates and HTTP, which are this side's

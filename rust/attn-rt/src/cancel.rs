@@ -36,6 +36,7 @@ struct Node {
     shown: Option<Instant>,
     parent: Option<CancelCtx>,
     hold: Option<Arc<ContextHold>>,
+    mark: Option<&'static str>,
 }
 
 #[derive(Clone)]
@@ -86,10 +87,10 @@ fn earliest(mine: Option<Instant>, asked: Option<Instant>) -> Option<Instant> {
 
 impl CancelCtx {
     pub fn background() -> CancelCtx {
-        CancelCtx::alone(None)
+        CancelCtx::alone(None, None)
     }
 
-    fn alone(hold: Option<Arc<ContextHold>>) -> CancelCtx {
+    fn alone(hold: Option<Arc<ContextHold>>, mark: Option<&'static str>) -> CancelCtx {
         CancelCtx(Arc::new(Node {
             token: CancellationToken::new(),
             ended: OnceLock::new(),
@@ -97,6 +98,7 @@ impl CancelCtx {
             shown: None,
             parent: None,
             hold,
+            mark,
         }))
     }
 
@@ -108,6 +110,7 @@ impl CancelCtx {
             shown: earliest(self.0.shown, shown),
             parent: Some(self.clone()),
             hold: self.0.hold.clone(),
+            mark: self.0.mark,
         }));
         (
             ctx.clone(),
@@ -133,18 +136,32 @@ impl CancelCtx {
     }
 
     pub fn without_cancel(&self) -> CancelCtx {
-        CancelCtx::alone(self.0.hold.clone())
+        CancelCtx::alone(self.0.hold.clone(), self.0.mark)
+    }
+
+    /// Go's context.WithValue for one fact about the caller. Every context made from this one keeps it.
+    pub fn marked(&self, mark: &'static str) -> CancelCtx {
+        self.with(self.0.hold.clone(), Some(mark))
+    }
+
+    pub fn mark(&self) -> Option<&'static str> {
+        self.0.mark
     }
 
     /// The same context, whose work holds the step clock.
     pub(crate) fn holding(&self, hold: Arc<ContextHold>) -> CancelCtx {
+        self.with(Some(hold), self.0.mark)
+    }
+
+    fn with(&self, hold: Option<Arc<ContextHold>>, mark: Option<&'static str>) -> CancelCtx {
         CancelCtx(Arc::new(Node {
             token: self.0.token.child_token(),
             ended: OnceLock::new(),
             enforced: self.0.enforced,
             shown: self.0.shown,
             parent: Some(self.clone()),
-            hold: Some(hold),
+            hold,
+            mark,
         }))
     }
 

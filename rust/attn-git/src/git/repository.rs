@@ -52,7 +52,7 @@ pub fn canonicalize_path(fs: &Fs, path: &str) -> String {
 
 pub(super) async fn canonical(path: &str) -> String {
     let path = path.to_string();
-    files::run(move |fs| canonicalize_path(fs, &path)).await
+    files::outside(move |fs| canonicalize_path(fs, &path)).await
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -234,7 +234,7 @@ impl Client {
             |name: &&str| std::env::var_os(name).is_some_and(|value| !value.is_empty());
         if !REDIRECTS.iter().any(redirected) {
             let (ctx, folder) = (ctx.clone(), folder.to_string());
-            let read = files::run(move |fs| branch_info_from_files(fs, &ctx, &folder)).await;
+            let read = files::outside(move |fs| branch_info_from_files(fs, &ctx, &folder)).await;
             if let Some(info) = read {
                 return info;
             }
@@ -292,7 +292,7 @@ impl Client {
     ) -> Option<String> {
         let resolved = canonical(folder).await;
         let root = self.repo_root(ctx, &resolved).await.ok()?;
-        files::run(move |fs| {
+        files::outside(move |fs| {
             if root.is_empty() || !same_directory(fs, &resolved, &root) {
                 return None;
             }

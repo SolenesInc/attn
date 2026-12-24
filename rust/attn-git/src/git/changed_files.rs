@@ -55,7 +55,7 @@ impl Client {
             sum.update(part);
             sum.update([0]);
         }
-        files::run(move |fs| {
+        files::outside(move |fs| {
             let mut files = Vec::new();
             let mut entries = split_nul(&status).into_iter();
             while let Some(entry) = entries.next() {
