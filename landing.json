@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.15.0",
+  "base": "f72c6a70880418c65dcead0deac093e9d9e35640",
+  "head": "5de2967014d77a503a0c2b48c35d2d867bd74e8b",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 83.712,
+    "ranOn": "5de2967014d77a503a0c2b48c35d2d867bd74e8b"
+  },
+  "noMediaReason": "No one sees this: the Rust daemon is in no app. The note has a table and a diagram.",
+  "recordings": []
+}
