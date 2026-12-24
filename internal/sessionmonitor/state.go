@@ -188,7 +188,7 @@ func (m *Monitor) takesRoutineStartLocked(state string) bool {
 	case protocol.SessionStateIdle:
 		return state == protocol.StateWaitingInput
 	case protocol.SessionStateWaitingInput:
-		return state == protocol.StateIdle && m.state.Cause != CauseName(resolverObservation{})
+		return state == protocol.StateIdle
 	default:
 		return false
 	}
