@@ -7,8 +7,9 @@ use std::path::Path;
 
 use attn_protocol::CopyRow;
 use attn_rt::bus::log::EventLog;
+use attn_rt::docstore::{Change, DocumentsMemo, Schema, Write};
 use attn_rt::{CancelCtx, files};
-use attn_store::trim_garden_receipts;
+use attn_store::{DeleteProfileFacts, trim_garden_receipts};
 use play::World;
 use serde_json::json;
 
@@ -229,6 +230,37 @@ async fn a_worktree_counts_for_its_repository_and_a_folder_that_is_gone_is_forgo
     let rows = &play::read_rows(dir.path())["home.recent_locations"];
     let paths: Vec<_> = rows.iter().map(|row| row["path"].clone()).collect();
     assert_eq!(paths, [json!(main)]);
+}
+
+#[tokio::test]
+async fn what_is_remembered_of_documents_forgets_those_of_a_deleted_profile() {
+    let (_dir, world) = a_folder();
+    let (store, docs) = (&world.store, world.store.documents());
+    let (profile, _) = store.create_profile("Work", "").await.unwrap();
+    docs.define(Schema::declare("core/garden", "seeds", &[], &[]).unwrap())
+        .await
+        .unwrap();
+    let seed = json!({"id": "s-1", "profile_id": profile.id, "status": "harvested"});
+    let put = Write {
+        namespace: "core/garden".into(),
+        collection: "seeds".into(),
+        id: "s-1".into(),
+        change: Change::Put(seed.to_string()),
+        expected: None,
+    };
+    docs.commit(put).await.unwrap();
+    let of = docs.collection("core/garden", "seeds").await.unwrap();
+    let memo = DocumentsMemo::default();
+    let seeds = || {
+        let read = || async { Ok(docs.all(&of).await?.len()) };
+        docs.remember(&memo, &of, read, |kept, _| async move { Ok(kept) })
+    };
+    assert_eq!(seeds().await.unwrap(), 1);
+    let revision = store.live_profile(&profile.id).await.unwrap().revision;
+    let facts = DeleteProfileFacts::default();
+    let deleted = store.delete_profile(&profile.id, revision, 0, facts).await;
+    deleted.unwrap();
+    assert_eq!(seeds().await.unwrap(), 0);
 }
 
 #[tokio::test]

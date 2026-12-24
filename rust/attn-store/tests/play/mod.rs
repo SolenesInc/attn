@@ -5,11 +5,12 @@ mod bus;
 mod documents;
 mod files;
 mod live_docs;
+mod profiles;
 mod sessions;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 use std::time::SystemTime;
 
 use attn_rt::bus::Event;
@@ -55,13 +56,14 @@ pub fn execute(path: &Path, statements: &[String]) {
 
 const SCHEMA_IMAGE: &[u8] = include_bytes!("../../../../internal/store/schema.sqlite.gz");
 /// The scenes of each group of files. The first also has the statements that make a machine.db and a mirror.db.
-pub const VALUES: [&str; 6] = [
+pub const VALUES: [&str; 7] = [
     include_str!("../../testdata/store.json"),
     include_str!("../../testdata/store_bus.json"),
     include_str!("../../testdata/store_documents.json"),
     include_str!("../../testdata/store_live_docs.json"),
     include_str!("../../testdata/store_files.json"),
     include_str!("../../testdata/store_sessions.json"),
+    include_str!("../../testdata/store_profiles.json"),
 ];
 
 #[derive(serde::Deserialize)]
@@ -78,15 +80,19 @@ pub struct Seed {
 
 /// A home and a machine as Go makes them. The answer are the statements that make an empty mirror.db.
 pub fn new_folder(dir: &Path, seeds: &[Seed]) -> Vec<String> {
-    let mut home = Vec::new();
-    std::io::Read::read_to_end(&mut flate2::read::GzDecoder::new(SCHEMA_IMAGE), &mut home).unwrap();
+    static NEW: LazyLock<(Vec<u8>, Statements)> = LazyLock::new(|| {
+        let mut home = Vec::new();
+        let mut image = flate2::read::GzDecoder::new(SCHEMA_IMAGE);
+        std::io::Read::read_to_end(&mut image, &mut home).unwrap();
+        (home, serde_json::from_str(VALUES[0]).unwrap())
+    });
+    let (home, statements) = &*NEW;
     here(|fs| fs.write(path(dir, "home"), home, 0o600)).unwrap();
-    let statements: Statements = serde_json::from_str(VALUES[0]).unwrap();
     execute(&path(dir, "machine"), &statements.machine);
     for seed in seeds {
         execute(&path(dir, &seed.file), std::slice::from_ref(&seed.sql));
     }
-    statements.mirror
+    statements.mirror.clone()
 }
 
 pub struct World {
@@ -95,6 +101,7 @@ pub struct World {
     pub store: Store,
     heard: Heard,
     fences: Vec<Fence>,
+    profiles: profiles::Around,
     before: Rows,
 }
 
@@ -115,7 +122,6 @@ fn open(dir: &Path, mirror: &[String]) -> Store {
             execute(path, &statements);
             Ok(connect(path))
         }),
-        check_document: documents::check,
     };
     here(|fs| Store::over(fs, opened, options)).unwrap()
 }
@@ -198,11 +204,16 @@ fn totals(totals: attn_transcript::sessioncost::Totals) -> Value {
 impl World {
     /// `mirror` are the statements that make an empty mirror.db.
     pub fn open(dir: &Path, mirror: &[String]) -> World {
+        let heard = Arc::<Mutex<Vec<Value>>>::default();
         World {
             dir: dir.into(),
             mirror: mirror.into(),
             store: open(dir, mirror),
-            heard: Arc::default(),
+            profiles: profiles::Around {
+                heard: heard.clone(),
+                ..profiles::Around::default()
+            },
+            heard,
             fences: Vec::new(),
             before: read_rows(dir),
         }
@@ -236,6 +247,7 @@ impl World {
             "Reopen" => {
                 store.close().await?;
                 self.store = open(&self.dir, &self.mirror);
+                self.profiles.cursors.clear();
                 Ok(Value::Null)
             }
             "Rows" => told(rows_in(&self.dir, &given.text())),
@@ -353,6 +365,10 @@ impl World {
                     return answer;
                 }
                 if let Some(answer) = sessions::answer(&store, op, given, &self.heard).await {
+                    return answer;
+                }
+                if let Some(answer) = profiles::answer(&store, op, given, &mut self.profiles).await
+                {
                     return answer;
                 }
                 panic!("the crate's player has no call {op}")

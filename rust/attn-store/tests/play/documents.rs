@@ -4,27 +4,9 @@ use attn_rt::docstore::{
     Write, Written,
 };
 use attn_store::{Result, SeedWatch, Store};
-use rusqlite::Transaction;
 use serde_json::{Value, json};
 
 use super::{Given, told};
-
-/// Stands for Go's checkSeedProfileWrite until garden_profiles.go is converted. The calls give it seeds that Go takes, and
-/// one without a profile.
-pub fn check(
-    _: &Transaction,
-    of: &Collection,
-    id: &str,
-    body: &str,
-) -> std::result::Result<(), DocError> {
-    let seeds = of.schema.namespace == "core/garden" && of.schema.collection == "seeds";
-    if seeds && !body.contains("\"profile_id\"") {
-        return Err(DocError::Other(format!(
-            "seed {id} needs profile_id: every seed belongs to one profile"
-        )));
-    }
-    Ok(())
-}
 
 fn text<'a>(given: &'a Value, name: &str) -> &'a str {
     given[name].as_str().unwrap_or_default()

@@ -3,15 +3,21 @@
 
 mod activity;
 mod adapter_terminals;
+mod asks;
 mod attndoc;
+mod automation_versions;
+mod bot_versions;
 mod bus;
 mod command_terminals;
 mod conversation;
+mod desktop_narrowest_cols;
 mod documents;
 mod error;
 mod file_activity;
 mod files;
 mod garden_nudges;
+mod garden_profiles;
+mod home_desktop;
 mod home_move;
 mod home_paths;
 mod home_store;
@@ -24,6 +30,8 @@ mod machines;
 mod mirror_db;
 mod mirror_store;
 mod outpost_copy;
+mod profile_migration;
+mod profile_settings;
 mod profiles;
 mod pull_requests;
 mod recent_locations;
@@ -64,12 +72,17 @@ pub use home_paths::{
 pub use home_store::{Fence, HomeStore};
 pub use inbox::InboxKey;
 pub use kept_conversations::{ConversationPin, ConversationSession, KeptConversation};
-pub use launch_desktops::TerminalBinding;
+pub use launch_desktops::{LaunchDesktopItem, LaunchDesktopSetting, TerminalBinding};
 pub use live_docs::{LiveDoc, LiveDocCollab, LiveDocOp};
 pub use machine_store::MachineStore;
 pub use machines::TRANSPORT_REVERSE;
 pub use mirror_store::MirrorStore;
 pub use outpost_copy::OutboxBatch;
+pub use profile_settings::ProfileSettingChange;
+pub use profiles::{
+    ArrangementCursor, DeleteProfileFacts, LeafMove, LeafMoveRequest, SessionDesktopMove,
+    SessionPlacementRequest,
+};
 pub use pull_requests::{PRChanges, PRDetails};
 pub use saved_checkouts::*;
 pub use seed_waits::WaitEnding;

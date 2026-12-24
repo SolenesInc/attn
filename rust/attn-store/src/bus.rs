@@ -31,7 +31,6 @@ pub(crate) fn append(tx: &Connection, events: &[Event], now: SystemTime) -> Resu
 }
 
 /// Go's appendFactsForIDs.
-#[allow(dead_code)]
 pub(crate) fn append_facts_for_ids(
     tx: &Connection,
     fact: &str,

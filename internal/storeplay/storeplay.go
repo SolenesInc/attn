@@ -32,7 +32,9 @@ import (
 // ask that part of the store, and the name of one of `functions` calls that. "Rows" answers with those of a table, in any
 // database of the folder, and "Reopen" and "Lift" do what they say. A context is not given. In place of a hook stands what
 // it answers, or anything when it answers nothing: what such a hook hears is told. "{folder}" in what is given and answered
-// is the world's folder.
+// is the world's folder. A struct with unexported fields, which JSON cannot carry, is given as a
+// number: 0 for the last one that a call answered, 1 for the one before it. Its name before a method asks the first of
+// the arguments.
 type Call struct {
 	Op   string `json:"op"`
 	Args []any  `json:"args"`
@@ -58,10 +60,12 @@ type Rows map[string][]any
 
 // functions are those of the package that need no store.
 var functions = map[string]any{
-	"BuildMovedHome":    store.BuildMovedHome,
-	"BuildMovedOutpost": store.BuildMovedOutpost,
-	"ExpandFromHome":    store.ExpandFromHome,
-	"FollowNotebook":    store.FollowNotebook,
+	"DefaultSessionLabel":       store.DefaultSessionLabel,
+	"SessionLabelIsPlaceholder": store.SessionLabelIsPlaceholder,
+	"BuildMovedHome":            store.BuildMovedHome,
+	"BuildMovedOutpost":         store.BuildMovedOutpost,
+	"ExpandFromHome":            store.ExpandFromHome,
+	"FollowNotebook":            store.FollowNotebook,
 }
 
 const folder = "{folder}"
@@ -78,6 +82,7 @@ type World struct {
 	store  *store.Store
 	heard  []any
 	lifts  []func()
+	opaque map[reflect.Type][]reflect.Value
 	before Rows
 }
 
@@ -151,7 +156,7 @@ func (w *World) Reopen() error {
 		return err
 	}
 	s, err := store.NewWithDB(path(w.Dir, "home"))
-	w.store = s
+	w.store, w.opaque = s, nil
 	return err
 }
 
@@ -196,9 +201,15 @@ func (w *World) answer(call Call) any {
 		}
 		return nil
 	}
-	on, name := reflect.ValueOf(w.store), call.Op
-	if part, method, ok := strings.Cut(call.Op, "."); ok {
+	on, name, given := reflect.ValueOf(w.store), call.Op, call.Args
+	if part, method, ok := strings.Cut(call.Op, "."); ok && on.MethodByName(part).IsValid() {
 		on, name = on.MethodByName(part).Call(nil)[0], method
+	} else if ok {
+		var err error
+		if on, err = w.answered(part, given[0]); err != nil {
+			return failed(err)
+		}
+		name, given = method, given[1:]
 	}
 	method := on.MethodByName(name)
 	if function, ok := functions[name]; ok {
@@ -207,7 +218,7 @@ func (w *World) answer(call Call) any {
 	if !method.IsValid() {
 		panic("the store has no method " + call.Op)
 	}
-	given := call.Args
+	var missing error
 	take := func(kind reflect.Type) reflect.Value {
 		if len(given) == 0 {
 			panic(call.Op + " is given too little")
@@ -216,6 +227,14 @@ func (w *World) answer(call Call) any {
 		next, given = given[0], given[1:]
 		if kind.Kind() == reflect.Func {
 			return w.hook(kind, next)
+		}
+		if isOpaque(kind) {
+			kept, err := w.answered(kind.Name(), next)
+			if err != nil {
+				missing = err
+				return reflect.Zero(kind)
+			}
+			return kept
 		}
 		return value(kind, next)
 	}
@@ -237,7 +256,10 @@ func (w *World) answer(call Call) any {
 	if len(given) > 0 {
 		panic(call.Op + " is given too much")
 	}
-	answers := []any{}
+	if missing != nil {
+		return failed(missing)
+	}
+	answers, opaque := []any{}, []reflect.Value{}
 	for _, out := range method.Call(in) {
 		if err, ok := out.Interface().(error); ok && err != nil {
 			return failed(err)
@@ -249,7 +271,16 @@ func (w *World) answer(call Call) any {
 			w.lifts = append(w.lifts, lift)
 			continue
 		}
+		if isOpaque(out.Type()) {
+			opaque = append(opaque, out)
+		}
 		answers = append(answers, Told(out))
+	}
+	for _, out := range opaque {
+		if w.opaque == nil {
+			w.opaque = map[reflect.Type][]reflect.Value{}
+		}
+		w.opaque[out.Type()] = append(w.opaque[out.Type()], out)
 	}
 	switch len(answers) {
 	case 0:
@@ -272,10 +303,32 @@ func (w *World) rows(table string) any {
 
 func failed(err error) any { return map[string]any{"error": err.Error()} }
 
+func isOpaque(kind reflect.Type) bool {
+	if kind.Kind() != reflect.Struct || reflect.PointerTo(kind).Implements(reflect.TypeFor[encoding.TextUnmarshaler]()) {
+		return false
+	}
+	return slices.ContainsFunc(reflect.VisibleFields(kind), func(field reflect.StructField) bool { return !field.IsExported() })
+}
+
+// answered is what a call answered of the type with this name, that many answers back.
+func (w *World) answered(name string, back any) (reflect.Value, error) {
+	for kind, answers := range w.opaque {
+		at := len(answers) - 1 - int(value(reflect.TypeFor[int](), back).Int())
+		if kind.Name() == name && at >= 0 {
+			return answers[at], nil
+		}
+	}
+	return reflect.Value{}, fmt.Errorf("no such %s was answered", name)
+}
+
 func (w *World) hook(kind reflect.Type, answer any) reflect.Value {
 	return reflect.MakeFunc(kind, func(told []reflect.Value) []reflect.Value {
 		var out []reflect.Value
 		for n := range kind.NumOut() {
+			if kind.Out(n) == reflect.TypeFor[error]() {
+				out = append(out, reflect.Zero(kind.Out(n)))
+				continue
+			}
 			out = append(out, value(kind.Out(n), answer))
 		}
 		if len(out) > 0 {

@@ -1,0 +1,98 @@
+use attn_foundation::rankkey;
+use attn_garden::layouttree;
+use attn_garden::profiles::{self, Code, DESKTOP_KIND_HOME, Desktop};
+use rusqlite::{Connection, OptionalExtension, params};
+
+use crate::error::{Result, StoreError};
+use crate::profiles::{Arranging, load_desktop, new_split_id, refused};
+use crate::sql::Sql;
+use crate::store::{Shared, Store};
+
+pub(crate) const HOME_UNLISTED: &str =
+    "Home is a desktop only while surfaces_enabled and modules_enabled are on";
+
+impl Shared {
+    pub(crate) fn listed_desktops(&self, desktops: Vec<Desktop>) -> Vec<Desktop> {
+        match self.profiles.home_listed() {
+            true => desktops,
+            false => ordinary_desktops(desktops),
+        }
+    }
+
+    pub(crate) fn unlisted_home(&self, desktop: &Desktop) -> bool {
+        desktop.kind == DESKTOP_KIND_HOME && !self.profiles.home_listed()
+    }
+}
+
+pub(crate) fn ordinary_desktops(mut desktops: Vec<Desktop>) -> Vec<Desktop> {
+    desktops.retain(|desktop| desktop.kind != DESKTOP_KIND_HOME);
+    desktops
+}
+
+pub(crate) fn insert_home_desktop(tx: &Connection, now: &str, profile_id: &str) -> Result<()> {
+    let first: String = tx.value(
+        "SELECT COALESCE(MIN(order_key), '') FROM desktops WHERE profile_id = ?",
+        [profile_id],
+    )?;
+    let order_key = rankkey::between("", &first)?;
+    if !first.is_empty() && order_key >= first {
+        return Err(StoreError::new(format!(
+            "no order key sorts before {first}"
+        )));
+    }
+    let tree = layouttree::encode_layout(&profiles::home_tree())?;
+    let id = profiles::home_desktop_id(profile_id);
+    tx.exec(
+        "INSERT INTO desktops (id, profile_id, name, kind, order_key, tree_json, active_pane_id, revision, created_at, updated_at)
+		VALUES (?, ?, '', 'home', ?, ?, '', 1, ?, ?)",
+        params![id, profile_id, order_key, tree, now, now],
+    )?;
+    Ok(())
+}
+
+pub(crate) fn refuse_home_desktop(desktop: &Desktop, refusal: &str) -> Result<()> {
+    match desktop.kind == DESKTOP_KIND_HOME {
+        true => Err(refused(Code::Invalid, refusal)),
+        false => Ok(()),
+    }
+}
+
+impl Store {
+    /// Says whether a Home is one of its profile's desktops. It is none until this is called.
+    pub fn list_home_desktop(&self, listed: bool) {
+        self.0.profiles.list_home(listed);
+    }
+
+    /// The profile's Home, listed or not.
+    pub async fn home_desktop(&self, profile_id: &str) -> Result<Desktop> {
+        let profile_id = profile_id.to_string();
+        let read = move |at: &Arranging| {
+            let query = "SELECT id FROM desktops WHERE profile_id = ? AND kind = 'home'";
+            let id: Option<String> = at.tx.value(query, [&profile_id]).optional()?;
+            let Some(id) = id else {
+                let reason = format!("profile {profile_id} has no Home desktop");
+                return Err(refused(Code::NotFound, reason));
+            };
+            load_desktop(at.tx, &id)
+        };
+        self.0.profiles_tx(read).await
+    }
+
+    /// Gives Home its built-in tiles back, and puts it first.
+    pub async fn reset_home_desktop(&self, profile_id: &str) -> Result<Vec<Desktop>> {
+        let home = self.home_desktop(profile_id).await?;
+        if self.0.unlisted_home(&home) {
+            return Err(refused(Code::Invalid, HOME_UNLISTED));
+        }
+        let reset = |desktop: Desktop| {
+            let tree = profiles::reset_home_tree(&desktop.tree, new_split_id);
+            Ok::<_, StoreError>(Desktop { tree, ..desktop })
+        };
+        self.edit_desktop_arrangement(&home.id, reset).await?;
+        let (_, desktops) = self.profile_arrangement(profile_id).await?;
+        let others = desktops.into_iter().map(|desktop| desktop.id);
+        let others = others.filter(|id| *id != home.id);
+        let order = std::iter::once(home.id.clone()).chain(others).collect();
+        self.set_desktop_order(profile_id, order).await
+    }
+}

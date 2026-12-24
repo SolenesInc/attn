@@ -1209,6 +1209,30 @@
       }
      ],
      "answer": 3
+    },
+    {
+     "op": "DeleteDocumentCollection",
+     "args": [
+      "test/space",
+      "notes",
+      {
+       "name": "document.collection.removed",
+       "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\",\"documents\":3}",
+       "subject": "test/space/notes"
+      }
+     ],
+     "answer": 3
+    },
+    {
+     "op": "DocumentCollection",
+     "args": [
+      "test/space",
+      "notes"
+     ],
+     "answer": [
+      null,
+      false
+     ]
     }
    ],
    "rows": {
@@ -1300,42 +1324,14 @@
       "seq": 11,
       "source": "",
       "subject": "test/space/more"
-     }
-    ],
-    "home.doc_1": [
-     {
-      "body": "{\"n\":2}",
-      "created_at": "2025-01-01T00:00:05.000000000Z",
-      "f_title": null,
-      "id": "d",
-      "rev": 1,
-      "updated_at": "2025-01-01T00:00:05.000000000Z"
      },
      {
-      "body": "{\"title\":\"B\"}",
-      "created_at": "2025-01-01T00:00:03.000000000Z",
-      "f_title": "B",
-      "id": "b",
-      "rev": 1,
-      "updated_at": "2025-01-01T00:00:03.000000000Z"
-     },
-     {
-      "body": "{\"title\":\"C\"}",
-      "created_at": "2025-01-01T00:00:03.000000000Z",
-      "f_title": "C",
-      "id": "c",
-      "rev": 1,
-      "updated_at": "2025-01-01T00:00:03.000000000Z"
-     }
-    ],
-    "home.document_collections": [
-     {
-      "collection": "notes",
-      "fields_json": "[{\"name\":\"title\",\"type\":\"string\"}]",
-      "id": 1,
-      "namespace": "test/space",
-      "text_json": "null",
-      "updated_at": "nowT.Z"
+      "created_at": "nowTZ",
+      "name": "document.collection.removed",
+      "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\",\"documents\":3}",
+      "seq": 12,
+      "source": "",
+      "subject": "test/space/notes"
      }
     ],
     "home.sqlite_sequence": [
@@ -1345,7 +1341,7 @@
      },
      {
       "name": "bus_events",
-      "seq": 11
+      "seq": 12
      },
      {
       "name": "document_collections",

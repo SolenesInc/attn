@@ -39,7 +39,6 @@ Each thing that Go has and this crate has not, with what happens in its place. A
 - A schema that carries the name of its table. A collection is found by its name in the transaction that uses it, so one that was deleted in between is "not declared", where Go says that there is no such table.
 - A `removedFact` hook for `DeleteDocumentCollection`. `DocStore::undefine` makes the event, and refuses a collection that nobody declared, where Go's store answers 0 and its daemon refuses before that.
 - `ErrFenced` as a kind of `StoreError`. Nobody outside the store asks for it.
-- `checkSeedProfileWrite`, which is in `garden_profiles.go`. `Options::check_document` takes it. The scenes and the comparer give one that knows a seed without a profile, so they do not test the real one.
 - A body that is not UTF-8. A body is a `String` here, so none is written, and a stored one is an error of the read.
 - The last digit of a search score. Go computes a logarithm with its own code, and Rust with the system's.
 
@@ -118,12 +117,6 @@ Each thing that Go has and this crate has not, with what happens in its place. A
 
 - Not converted yet, but for `removeSQLiteFiles`, which `home_move.go` needs.
 
-## store.go
-
-- Pull requests, repositories and authors are in `pull_requests.rs`, and recent locations in `recent_locations.rs`.
-- The caller's own pull requests that `ReplacePRsOfHosts` completes from the stored ones. `replace_prs_of_hosts` does that too, and also when it fails.
-- The goroutine that forgets the locations whose folder is gone. The write is queued before the answer and nobody waits for it, so `close` waits for it, where Go may lose it.
-
 ## session_context_cap.go, session_focus.go, session_labels.go, session_routings.go, session_rows.go
 
 - Nothing.
@@ -147,19 +140,61 @@ Each thing that Go has and this crate has not, with what happens in its place. A
 
 ## store.go
 
-The sessions are in `store_sessions.rs`, and the rest that is converted is in `store.rs`.
+The sessions are in `store_sessions.rs`, pull requests, repositories and authors in `pull_requests.rs`, recent locations in `recent_locations.rs`, and the rest that is converted in `store.rs`.
 
+- The caller's own pull requests that `ReplacePRsOfHosts` completes from the stored ones. `replace_prs_of_hosts` does that too, and also when it fails.
+- The goroutine that forgets the locations whose folder is gone. The write is queued before the answer and nobody waits for it, so `close` waits for it, where Go may lose it.
 - `Add`, which only Go's tests call. `Store::add_checked` adds.
 - `ClearLaunchIntent`, which nothing in the daemon calls.
 - The session that a caller gives to be added changes in Go: it gets the agent and the kind that were saved. Here the answer is that session.
 - A command without a list of arguments in a launch intent, which Go writes as `null`. Here it is an empty list. No caller gives none.
-- Not converted yet: `Remove` with `deleteSessionRows`, the pull requests, and the recent locations.
+- Not converted yet: `Remove` with `deleteSessionRows`.
 
 ## timestamps.go
 
 - `formatStoredTime`. `attn_rt::golang::rfc3339` is that. The Rust file holds how the store reads and writes a moment that may be missing.
 
 ## session_monitor_cost.go
+
+- Nothing.
+
+## profiles.go
+
+- `OldestProfile`, `PlaceSession` and `RemoveSessionPlacement`, which only Go's tests call. What the last one does is `remove_session_placement`, for the closing of a session.
+- What a method answers beside an error, such as `DeleteProfile`'s profile. Here it is an answer or an error.
+- `SessionProfileID` asks the rows alone, and not the sessions in memory first.
+- `DeleteProfile` goes on when a collection's `text_json` or `fields_json` is no JSON. Here the collection does not open, and the profile stays.
+
+## home_desktop.go and desktop_narrowest_cols.go
+
+- The questions whether `desktops` has the columns `kind` and `narrowest_cols`. The current schema has both, and they are read with the desktop's row.
+
+## desktop_focus.go
+
+- All of it. It is a step of a migration, which belongs to `attn-schema`.
+
+## profile_settings.go
+
+- `LiveProfileSettingValues`, which only Go's tests call.
+
+## profile_migration.go
+
+- `ProfileMigration`, which only Go's tests call. `finish_pending_profile_migration` reads the same for itself.
+
+## garden_profiles.go
+
+- `migrateGardenProfiles`, a step of a migration, which belongs to `attn-schema`.
+- The code of a refused profile when the refusal ends the write of a document. The write fails with its words.
+- The words for a stored seed whose `profile_id` is null. The write fails in both, in the words of each database driver.
+
+## launch_desktops.go
+
+- `applyMigration167`, a step of a migration, which belongs to `attn-schema`.
+- The question whether `desktops` has the columns `ephemeral` and `kind`, and with it `removableUnnamedDesktop`. The current schema has both.
+- The `fact` of `CommitCrewSettings`. A write of a document tells `document.changed` by itself, which is the one that Go's caller gives.
+- The words of Go's time parser for an `empty_since` that is no moment.
+
+## session_labels.go
 
 - Nothing.
 

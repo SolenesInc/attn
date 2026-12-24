@@ -6,7 +6,7 @@ use attn_foundation::setting::{self, Class};
 use attn_protocol::SessionID;
 use attn_rt::bus::{Event, Logf};
 use attn_rt::db::{self, Connections};
-use attn_rt::docstore::{self, DocStore, WriteCheck};
+use attn_rt::docstore::{self, DocStore};
 use attn_rt::files::{self, Fs};
 use attn_rt::{Clock, Database};
 use parking_lot::{Mutex, RwLock};
@@ -15,6 +15,7 @@ use tokio::sync::OnceCell;
 
 use crate::error::{Doing, Kind, Result, StoreError};
 use crate::files::Files;
+use crate::garden_profiles::check_seed_profile_write;
 use crate::home_store::{HomeStore, read_settings};
 use crate::launch_desktops::BindingsHook;
 use crate::machine_store::{
@@ -22,6 +23,7 @@ use crate::machine_store::{
 };
 use crate::mirror_db::{MIRROR_DB_FILE_NAME, MirrorState, load_mirror_state};
 use crate::mirror_store::MirrorStore;
+use crate::profiles::ProfilesMemory;
 use crate::session_monitor_cost::CostEntry;
 use crate::session_rows::SessionRows;
 use crate::sql::KEPT_STATEMENTS;
@@ -47,8 +49,6 @@ pub struct Options {
     pub logf: Logf,
     /// Makes mirror.db when the first copy arrives on a machine that has none.
     pub open_mirror: OpenMirror,
-    /// Go's checkSeedProfileWrite, which runs before each write of a document.
-    pub check_document: WriteCheck,
 }
 
 /// Go's Store. A clone is the same store.
@@ -78,6 +78,7 @@ pub struct Shared {
     pub(crate) live_costs: Mutex<HashMap<SessionID, CostEntry>>,
     pub(crate) session_rows: SessionRows,
     pub(crate) terminal_bindings: Mutex<Option<BindingsHook>>,
+    pub(crate) profiles: ProfilesMemory,
 }
 
 pub(crate) fn home_setting(key: &str) -> std::result::Result<bool, String> {
@@ -239,7 +240,7 @@ impl Store {
             db: db.clone(),
             clock: options.clock.clone(),
             logf: options.logf.clone(),
-            check: options.check_document,
+            check: check_seed_profile_write,
         });
         Ok(Store(Arc::new(Shared {
             closed: OnceCell::new(),
@@ -259,6 +260,7 @@ impl Store {
             live_costs: Mutex::default(),
             session_rows: SessionRows::default(),
             terminal_bindings: Mutex::default(),
+            profiles: ProfilesMemory::default(),
         })))
     }
 

@@ -18,6 +18,8 @@ pub enum Kind {
     Profile(Code),
     /// Another open session is in the conversation.
     ConversationClaimed,
+    /// Go's ErrAskNotOpen.
+    AskNotOpen,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
