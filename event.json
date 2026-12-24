@@ -1,0 +1,13 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "A module's list no longer shows that it has the keyboard when no row draws the cursor",
+  "at": "2026-12-24T07:56:46.125Z",
+  "severity": "p2",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-tile/src/screen.rs",
+    "line": 1750
+  },
+  "culprit": "90b590222873ec802a239cbf05319264791d009a"
+}
