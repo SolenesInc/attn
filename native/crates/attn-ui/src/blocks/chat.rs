@@ -277,7 +277,7 @@ pub fn chat_live_line(
         LiveMark::Still => live_head(key, said, ink, Some(ring())),
         LiveMark::Moving => live_head_of(
             Some(ring().looping(LoopSpec::rotation(RING_TURN).fps(RING_FPS))),
-            shimmer_words(key, said, Type::Small, ink),
+            shimmer_words(key, said, Type::Small, ink, t.bg_panel),
         ),
     };
     let Some(calls) = calls else {

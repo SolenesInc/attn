@@ -228,6 +228,9 @@ fn a_chat_pane_on_the_shown_desktop_lists_its_chat_s_rows_and_keeps_them_when_th
     assert!(says(&world, "Not live"));
 }
 
+/// Longer than a moving line waits for its next frame, shorter than the clock's next second.
+const BETWEEN_FRAMES: Duration = Duration::from_millis(100);
+
 #[test]
 fn a_working_chat_moves_unless_motion_is_reduced_and_counts_its_seconds_while_its_tile_shows() {
     let mut world = opened(Daemon::scripted());
@@ -246,10 +249,10 @@ fn a_working_chat_moves_unless_motion_is_reduced_and_counts_its_seconds_while_it
         !world.runtime_rests_for(Duration::from_secs(2)),
         "the strip counts the run's seconds"
     );
-    assert!(world.runtime().animating);
+    assert!(!world.runtime_rests_for(BETWEEN_FRAMES));
     world.reduce_motion();
     assert!(
-        !world.runtime().animating,
+        world.runtime_rests_for(BETWEEN_FRAMES),
         "a working chat holds still for someone who asked for less motion"
     );
 
@@ -295,7 +298,7 @@ fn a_working_chat_rests_while_covered_and_moves_and_counts_again_once_its_tile_s
         }
         world.advance(Duration::from_secs(2));
         assert!(
-            !world.runtime().animating,
+            world.runtime_rests_for(Duration::from_secs(2)),
             "a chat under {covers:?} holds still"
         );
         if let Some(key) = key {
@@ -311,7 +314,7 @@ fn a_working_chat_rests_while_covered_and_moves_and_counts_again_once_its_tile_s
             "after {covers:?}: {}",
             world.screen()
         );
-        assert!(world.runtime().animating, "after {covers:?}");
+        assert!(!world.runtime_rests_for(BETWEEN_FRAMES), "after {covers:?}");
     }
 }
 
