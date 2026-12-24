@@ -353,8 +353,10 @@ class TileField(context: Context) : EditText(context) {
   fun leave() {
     showing = true
     setText("")
-    keyboard().hideSoftInputFromWindow(windowToken, 0)
-    clearFocus()
+    if (isFocused) {
+      keyboard().hideSoftInputFromWindow(windowToken, 0)
+      clearFocus()
+    }
     showing = false
   }
 
