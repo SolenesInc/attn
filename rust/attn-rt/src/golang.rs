@@ -439,6 +439,15 @@ pub fn sortable(t: SystemTime) -> String {
     format!("{}.{nanos:09}Z", rfc3339(t).trim_end_matches('Z'))
 }
 
+/// Go's time.DateTime, in UTC.
+pub fn date_time(t: SystemTime) -> String {
+    let c = civil_utc(t);
+    format!(
+        "{:04}-{:02}-{:02} {:02}:{:02}:{:02}",
+        c.year, c.month, c.day, c.hour, c.minute, c.second
+    )
+}
+
 pub fn rfc3339(t: SystemTime) -> String {
     let c = civil_utc(t);
     format!(

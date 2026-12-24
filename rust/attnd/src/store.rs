@@ -22,6 +22,9 @@ pub use sessions::{ExitScreen, LaunchStep, Session, SessionClose, SessionProfile
 
 const SCHEMA_IMAGE: &[u8] = include_bytes!("../../../internal/store/schema.sqlite.gz");
 const IMAGE_ID: &str = "00000000-0000-0000-0000-000000000000";
+/// Go's layouttree.EncodeLayout(profiles.HomeTree()), which internal/store's
+/// TestTheRustDaemonIsGivenTheLayoutGoGivesAFreshHomeDesktop holds equal.
+const HOME_TREE: &str = include_str!("../testdata/home_tree.json");
 // Go's pool holds 16 connections for all its reads. Here 8 read under the lock and 8 without it.
 const READERS: usize = 8;
 
@@ -165,12 +168,21 @@ fn copy_migrated_schema_with_identity(
     fs.write(&staged, image, 0o600).map_err(failed)?;
     let mut conn = db::connect(fs, &staged, unconverted::home_setting)?;
     let tx = conn.transaction()?;
-    let (profile, at) = (uuid::Uuid::new_v4().to_string(), golang::sortable(now()));
+    let started = now();
+    let (profile, at) = (uuid::Uuid::new_v4().to_string(), golang::sortable(started));
     tx.execute("UPDATE profiles SET id = replace(id, ?1, ?2), current_desktop_id = replace(current_desktop_id, ?1, ?2), created_at = ?3", params![IMAGE_ID, profile, at])?;
     tx.execute("UPDATE desktops SET id = replace(id, ?1, ?2), profile_id = replace(profile_id, ?1, ?2), created_at = ?3, updated_at = ?3", params![IMAGE_ID, profile, at])?;
     tx.execute(
         "UPDATE profile_migration SET imported_groups = replace(imported_groups, ?1, ?2)",
         params![IMAGE_ID, profile],
+    )?;
+    tx.execute(
+        "UPDATE schema_migrations SET applied_at = ?",
+        [golang::date_time(started)],
+    )?;
+    tx.execute(
+        "UPDATE desktops SET tree_json = ? WHERE kind = 'home'",
+        [HOME_TREE],
     )?;
     tx.execute(
         "UPDATE machines SET id = ?1, name = ?2, added_at = ?3 WHERE transport = 'self'",
