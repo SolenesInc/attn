@@ -74,6 +74,8 @@ fn run() -> ExitCode {
 }
 
 fn main() -> ExitCode {
+    attn_rt::process::launch_if_asked();
+    attn_rt::process::raise_open_files();
     let args: Vec<String> = std::env::args().skip(1).collect();
     let identity = |name: &str| args.iter().any(|arg| arg == name);
     if identity("--build-info-json") {

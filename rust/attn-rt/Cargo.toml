@@ -19,6 +19,10 @@ tokio-util = { version = "=0.7.20", features = ["rt"] }
 # 0.1.4 is Unicode 17, as Go 1.27's unicode package is; tests/golang.rs fails when Go moves.
 unicode-properties = { version = "=0.1.4", default-features = false, features = ["general-category"] }
 
+[[test]]
+name = "open_files"
+harness = false
+
 [dev-dependencies]
 flate2 = "1.1.11"
 tempfile = "3"

@@ -4,7 +4,6 @@ use attn_rt::golang::text::os_error;
 use attn_rt::{CancelCtx, golang, process};
 use tokio::io::AsyncReadExt;
 use tokio::net::unix::pipe::Receiver;
-use tokio::process::Command;
 
 use crate::supervise::{START_DEADLINE, exit_of};
 
@@ -28,7 +27,7 @@ pub async fn combined_output(ctx: &CancelCtx, name: &str, args: &[&str]) -> Ran 
     if let Some(ended) = ctx.err() {
         return Ran::failed(ended.to_string());
     }
-    let mut command = Command::new(name);
+    let mut command = attn_rt::process::command(name);
     command.args(args).stdin(Stdio::null()).kill_on_drop(true);
     let piped = std::io::pipe().and_then(|(reader, writer)| {
         command.stdout(writer.try_clone()?).stderr(writer);

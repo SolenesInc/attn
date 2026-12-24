@@ -8,7 +8,7 @@ use std::time::Duration;
 use attn_rt::{CancelCtx, Lifetime, files, golang, process};
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader};
 use tokio::net::UnixStream;
-use tokio::process::{Child, Command};
+use tokio::process::Child;
 use tokio::sync::{mpsc, oneshot};
 
 use super::Query;
@@ -44,7 +44,7 @@ pub async fn exec(o: SpawnOptions) -> Result<Spawned, Error> {
     let (theirs, ours) = UnixStream::pair().map_err(other)?;
     let theirs = theirs.into_std().map_err(other)?;
     theirs.set_nonblocking(false).map_err(other)?;
-    let mut cli = Command::new(command);
+    let mut cli = attn_rt::process::command(command);
     cli.arg0(&o.command)
         .args(&o.args)
         .env_clear()

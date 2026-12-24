@@ -639,7 +639,7 @@ async fn a_process_that_starts_after_its_limit_is_killed() {
     use std::os::fd::AsRawFd;
     let (gate, mut open) = std::io::pipe().unwrap();
     let (mut printed, output) = std::io::pipe().unwrap();
-    let mut command = tokio::process::Command::new("cat");
+    let mut command = process::command("cat");
     command.stdin(std::process::Stdio::piped()).stdout(output);
     let waits_on = gate.as_raw_fd();
     unsafe {

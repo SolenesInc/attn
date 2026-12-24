@@ -676,7 +676,7 @@ impl WorkerBackend {
         let token = random::hex(32);
         let log = self.open_host_log().await.map_err(not_launched)?;
         let log_err = log.try_clone().map_err(|err| not_launched(err.into()))?;
-        let mut command = tokio::process::Command::new(&artifact.path);
+        let mut command = process::command(&artifact.path);
         command
             .args([
                 "--daemon-instance-id",

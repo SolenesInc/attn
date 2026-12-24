@@ -51,7 +51,6 @@ mod macos {
 
     use attn_rt::golang::text::os_error;
     use attn_rt::{golang, process};
-    use tokio::process::Command;
 
     use crate::run::start_error;
     use crate::supervise::{START_DEADLINE, exit_of};
@@ -61,7 +60,7 @@ mod macos {
     /// Whether the process has the pid file open.
     pub async fn pid_holds_pid_file(pid: i32, pid_path: &str) -> Result<bool, String> {
         let failed = |why: String| format!("lsof -t {pid_path}: {why}");
-        let mut command = Command::new(LSOF);
+        let mut command = process::command(LSOF);
         command.args(["-t", "--", pid_path]);
         command.stdin(Stdio::null());
         command.stdout(Stdio::piped()).stderr(Stdio::piped());

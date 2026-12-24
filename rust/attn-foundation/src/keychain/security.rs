@@ -57,7 +57,9 @@ mod running {
 
     use std::io::Write;
     use std::os::unix::process::ExitStatusExt;
-    use std::process::{Command, ExitStatus, Stdio};
+    use std::process::{ExitStatus, Stdio};
+
+    use attn_rt::process::std_command;
 
     use super::super::Fault;
     use super::{decoded, set_line};
@@ -83,10 +85,13 @@ mod running {
     }
 
     fn security(args: &[&str]) -> Result<String, Fault> {
-        let output = Command::new(SECURITY)
+        let mut command = std_command(SECURITY);
+        command
             .args(args)
             .stdin(Stdio::null())
-            .output();
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        let output = command.spawn().and_then(|child| child.wait_with_output());
         let output = output.map_err(unstarted)?;
         let printed = [output.stdout, output.stderr].concat();
         let printed = String::from_utf8_lossy(&printed).into_owned();
@@ -110,7 +115,7 @@ mod running {
     /// The secret goes in on the standard input, because everyone on the machine can read a process's arguments.
     pub fn set(service: &str, user: &str, secret: &str) -> Result<(), Fault> {
         let line = set_line(service, user, secret)?;
-        let mut command = Command::new(SECURITY);
+        let mut command = std_command(SECURITY);
         let started = command
             .arg("-i")
             .stdin(Stdio::piped())
@@ -133,9 +138,16 @@ mod running {
     }
 
     pub fn forget(service: &str, account: &str) -> Result<(), Fault> {
-        let mut command = Command::new(SECURITY);
-        command.args(["delete-generic-password", "-s", service, "-a", account]);
-        let ran = command.stdin(Stdio::null()).output().map_err(unstarted)?;
+        let mut command = std_command(SECURITY);
+        command
+            .args(["delete-generic-password", "-s", service, "-a", account])
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        let ran = command
+            .spawn()
+            .and_then(|child| child.wait_with_output())
+            .map_err(unstarted)?;
         match ran.status.code() {
             Some(0 | NOT_FOUND) => Ok(()),
             _ => Err(failure(ran.status)),

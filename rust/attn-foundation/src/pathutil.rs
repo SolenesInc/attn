@@ -28,10 +28,10 @@ pub fn ensure_gui_path(fs: &Fs) {
 pub fn ensure_gui_path(_: &Fs) {}
 
 #[cfg(target_os = "macos")]
-#[allow(clippy::disallowed_methods)]
 fn run_path_helper() -> Option<String> {
-    let mut helper = std::process::Command::new("/usr/libexec/path_helper");
-    let output = helper.arg("-s").output().ok()?;
+    let mut helper = attn_rt::process::std_command("/usr/libexec/path_helper");
+    helper.arg("-s").stdout(std::process::Stdio::piped());
+    let output = helper.spawn().ok()?.wait_with_output().ok()?;
     let said = String::from_utf8_lossy(&output.stdout);
     output.status.success().then(|| path_of(&said).to_string())
 }

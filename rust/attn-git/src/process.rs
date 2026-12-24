@@ -16,7 +16,7 @@ use attn_rt::golang::text::os_error;
 use bstr::BString;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::unix::pipe;
-use tokio::process::{ChildStdout, Command};
+use tokio::process::ChildStdout;
 use tokio::time::Instant;
 
 use crate::error::{Cause, Error, ExitError};
@@ -75,7 +75,7 @@ async fn run_into(
     if let Some(err) = ctx.err() {
         return Err(Error::ended(err));
     }
-    let mut command = Command::new(&resolved);
+    let mut command = attn_rt::process::command(&resolved);
     command.arg0(process.program);
     command.args(process.args.iter().map(|arg| OsStr::from_bytes(arg)));
     command.kill_on_drop(true);

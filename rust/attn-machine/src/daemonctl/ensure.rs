@@ -6,6 +6,7 @@ use std::time::Duration;
 use attn_foundation::{buildinfo, config, launchenv};
 use attn_rt::golang::filepath;
 use attn_rt::golang::text::{PathError, os_error};
+use attn_rt::process::Command;
 use attn_rt::{CancelCtx, Clock, CtxError, files, golang, pausepoint, process};
 use bytes::Bytes;
 use http_body_util::{BodyExt, Empty};
@@ -16,7 +17,6 @@ use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::net::unix::pipe::Receiver;
 use tokio::net::{TcpStream, UnixStream};
-use tokio::process::Command;
 use tokio::sync::oneshot;
 
 use super::stop_note::{remove_stop_note, write_stop_note};
@@ -403,7 +403,7 @@ async fn spawn_daemon(binary_path: &str) -> Result<Receiver, String> {
             .map_err(|err| format!("duplicate {name}: {}", os_error(&err)))?;
         env.push(format!("{name}={at}"));
     }
-    let mut command = Command::new(binary_path);
+    let mut command = attn_rt::process::command(binary_path);
     command.arg("daemon").env_clear();
     command.envs(env.iter().filter_map(|entry| entry.split_once('=')));
     command.stdin(Stdio::null());
