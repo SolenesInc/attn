@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.15.0",
+  "base": "c2603cf51735d61be80da8221fd170508ad65476",
+  "head": "c64cc39dc6aa9f6d91a77411c46a2354ffa05bae",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 333.001,
+    "ranOn": "c64cc39dc6aa9f6d91a77411c46a2354ffa05bae"
+  },
+  "noMediaReason": "Only words that a bot reads change; the note shows them",
+  "recordings": []
+}
