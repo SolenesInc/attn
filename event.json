@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "An agent acting on a hidden module tile closes the person's open agent card",
+  "at": "2026-12-24T07:45:44.058Z",
+  "detail": "Found by review-main pass 229 (unit C, seed s-5tvbrr), confirmed by a fresh verifier with a targeted wire test. Culprit: 90b590222873ec802a239cbf05319264791d009a, head 103ca9df82b83464fdf2437d4fb0e16a1dd58e9f.\n\nLocation: native/crates/attn-app/src/desktop/header_pop.rs:251-267 (also 180, 290-321, 434-447, 737-753), tile_agent.rs:475-479, module/mod.rs:271-273.\n\nTrigger: the person has an agent card or header popover open, pinned or hovered. An agent sends a tile_request (press or hover on a row's chain mark) to a module tile out of view (a folded accordion tile or an off-screen column, built-in or user module) that renders ui.agentRow with id and chain and no onChain. tile_agent::press dispatches the synthetic pointer event into the unseen tile, and header_pop::on_module_row acts without checking module::seen. Pressed overwrites header_pop.open through hold; Over overwrites any unpinned card through rests. On the next frame follow_hosts sees draws_agent false and closes it.\n\nEffect: an agent acting on a hidden module tile closes the card or popover the person is reading, and drops focus from a pinned card.\n\nA fix needs: header_pop::on_module_row ignores CardCall::Over and CardCall::Pressed when the place is not in the person's view, with a regression case in module_unseen.rs.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-app/src/desktop/header_pop.rs",
+    "line": 251
+  },
+  "culprit": "90b590222873ec802a239cbf05319264791d009a"
+}
