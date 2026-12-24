@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.15.0",
+  "base": "9cc617d8c591fab2ba8835e183a27e9d41490e0f",
+  "head": "5b08bf112091003eec6f3935b7be12964bc6083f",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 625.42,
+    "ranOn": "4c3ef9c3a9c440d23df0f8be155386a1cc95f10d"
+  },
+  "noMediaReason": "The note shows the one visible change as before and after text",
+  "recordings": []
+}
