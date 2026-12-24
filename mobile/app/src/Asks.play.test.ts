@@ -503,7 +503,7 @@ describe('asks on the phone', () => {
       ),
   )
 
-  it.effect('shows a link to a file as the machine and the path the home placed it at, not as a link', () =>
+  it.effect('shows a link to a file beside the machine and the path the home placed it at', () =>
     onPhone((w) =>
       Effect.gen(function* () {
         const planned = {
@@ -521,7 +521,7 @@ describe('asks on the phone', () => {
         yield* arrive(w, personal, [planned])
         yield* openFirstAsk(w)
         yield* w.expect(testId('ask-file')).toHaveText('Cache plan far · /far/shop/notes/plan.md')
-        yield* w.expect(role('link', 'Cache plan')).toBeAbsent()
+        yield* w.expect(role('link', 'Cache plan')).toExist()
         yield* w.expect(Locator.inside(testId('ask-screen'), role('header'))).toHaveCount(1)
         assert.strictEqual(
           yield* w.prop(role('link', 'the guide'), 'accessibilityHint'),

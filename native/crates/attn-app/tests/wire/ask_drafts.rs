@@ -775,10 +775,10 @@ fn an_upload_that_ends_as_the_other_window_saves_leaves_its_words() {
 }
 
 #[test]
-fn a_picture_from_a_popped_out_window_shows_as_arrived_in_the_panel_once_its_upload_ends() {
+fn a_file_that_reaches_the_home_after_the_draft_that_names_it_stays_in_the_other_windows_draft() {
     let (mut world, window) = popped_out_drawing(the_drawn_ask(), vec![]);
     let kept = Kept::default();
-    keeping_drafts(&world, &kept);
+    keeping_the_newest(&world, &kept);
     world
         .daemon
         .answer_in_turn("attachment_put", [Answer::Hold]);
@@ -789,16 +789,36 @@ fn a_picture_from_a_popped_out_window_shows_as_arrived_in_the_panel_once_its_upl
         )
     });
     world.advance(Duration::from_millis(400));
-    publish_with_files(&mut world, &kept, false);
-    open_sheet(&mut world);
-
     let [put] = <[Request; 1]>::try_from(world.daemon.sent_of("attachment_put")).unwrap();
-    world.daemon.reply_to(&put, uploaded(&put));
-    world.settle();
+    let file = put["attachment_id"].as_str().unwrap();
+    publish(&mut world, &kept);
+    open_sheet(&mut world);
+    world.gesture(|app| app.press("mod+enter"));
+    assert!(
+        world.daemon.sent_of("ask_answer").is_empty(),
+        "an answer went without the file its draft names"
+    );
+
+    publish_with_files(&mut world, &kept, false);
     publish_with_files(&mut world, &kept, true);
     assert_eq!(
         tray(&world),
         [("Pasted screenshot.png".to_owned(), "ready".to_owned())]
     );
-    assert_eq!(saves(&world).len(), 1, "nothing was written since");
+    world.advance(Duration::from_millis(400));
+    assert_eq!(saves(&world).len(), 1, "the file's arrival wrote a draft");
+
+    type_into(&mut world, ANYTHING_ELSE, ", and the log");
+    world.advance(Duration::from_millis(400));
+    let held = kept.lock().unwrap().clone().unwrap();
+    assert_eq!(held.generation, 2);
+    assert_eq!(
+        held.answers[0].text.as_deref(),
+        Some("See the shot, and the log")
+    );
+    assert_eq!(held.attachments, Some(vec![file.to_owned()]));
+
+    world.gesture(|app| app.press("mod+enter"));
+    let [answer] = <[Request; 1]>::try_from(world.daemon.sent_of("ask_answer")).unwrap();
+    assert_eq!(answer["attachments"], serde_json::json!([file]));
 }

@@ -17,6 +17,7 @@ const usage = `usage: sdk-parity <command>
   timings [--runs N] [--env K=V] family/name  run the reference N times and print each lifecycle event's time and the window it derives
   probes [--manifest path] [--out dir]     write the rule probes the manifest calls for into the scenario folders; delete those it no longer does
   sweep                                    run every Options value and every pair of fields through the reference, forward and reversed, into corpus/sweep.jsonl
+  transcripts [case.json ...]              run the functions that read transcripts over each made-up case with the reference and the Go port, write the reference's answers into corpus/transcripts, and compare
   fixture family/name ...                  record the pinned CLI's answers to control requests the reference never sends, ten identical runs
   account-answers                          record the pinned CLI's initialize account, with a made-up claude.ai sign-in and signed out, for the fake claude
   live [--family f] [--cli path] [family/name ...]  run the reference and the Go port on the pinned CLI and compare every live channel; every scenario in force when none is named
@@ -68,6 +69,8 @@ func main() {
 		err = probesCommand(os.Args[2:])
 	case "sweep":
 		err = sweepCommand(os.Args[2:])
+	case "transcripts":
+		err = transcriptsCommand(os.Args[2:])
 	case "fixture":
 		err = fixtureCommand(os.Args[2:])
 	case "account-answers":

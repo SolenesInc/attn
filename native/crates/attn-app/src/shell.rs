@@ -702,7 +702,7 @@ pub(crate) fn view(state: &State, cx: &mut Cx<State>) -> El {
     if !bands {
         return root;
     }
-    crate::markdown::with_image_preview(root, layers(state, &t, cx.env().scale), state, cx, &t)
+    crate::markdown::with_image_preview(root, layers(state, cx, &t), state, cx, &t)
         .children(
             crate::hints::words_layers(state, &t)
                 .into_iter()
@@ -981,15 +981,16 @@ pub(crate) fn chrome_overlays(state: &State, t: &Tokens) -> Vec<El> {
     layers
 }
 
-fn layers(state: &State, t: &Tokens, scale: f32) -> Vec<El> {
-    let mut layers = over_tiles(state, t, scale);
+fn layers(state: &State, cx: &Cx<State>, t: &Tokens) -> Vec<El> {
+    let mut layers = over_tiles(state, cx, t);
     layers
         .extend(crate::desktop::arrange::hint_bar(state, t).map(|layer| layer.modal_exempt(true)));
     layers.extend(chrome_overlays(state, t));
     layers
 }
 
-fn over_tiles(state: &State, t: &Tokens, scale: f32) -> Vec<El> {
+fn over_tiles(state: &State, cx: &Cx<State>, t: &Tokens) -> Vec<El> {
+    let scale = cx.env().scale;
     let window = &state.window;
     let mut layers: Vec<El> = crate::garden::frame_layer(state, t).into_iter().collect();
     match window.layer() {
@@ -1032,13 +1033,13 @@ fn over_tiles(state: &State, t: &Tokens, scale: f32) -> Vec<El> {
         layers.extend(crate::desktop::header_popover(state, t));
     }
     layers.extend(crate::sidebar::bar_peek::view(state, t));
-    layers.extend(crate::module::popovers(state));
+    layers.extend(crate::module::popovers(state, t));
     layers.extend(crate::machines::card(state, t));
-    layers.extend(crate::harness_menu::view(state, t));
+    layers.extend(crate::harness_menu::view(state, cx, t));
     layers.extend(crate::sidebar::session_menu::view(state, t));
     layers.extend(crate::sidebar::crew::menu_view(state, t));
     crate::chief::setup::overlay(state, t, &mut layers);
-    layers.extend(crate::sidebar::rename::view(state, t));
+    layers.extend(crate::sidebar::rename::view(state, cx, t));
     crate::context_cap::view(state, t, &mut layers);
     layers.extend(crate::desktop::width_label(state, t));
     layers.extend(crate::desktop::drag_overlay(state, t));

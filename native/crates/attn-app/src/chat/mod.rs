@@ -1,4 +1,5 @@
 use std::borrow::Cow;
+use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -28,8 +29,8 @@ mod state_line;
 mod talk;
 
 pub(crate) use cards::{
-    asks_named, in_view as cards_in_view, screen_at as card_screen_at, shown as cards_shown,
-    subjects_shown,
+    asks_named, draw_cards, in_view as cards_in_view, screen_at as card_screen_at,
+    shown as cards_shown, subjects_shown,
 };
 pub(crate) use state_line::{model_id, next_change};
 pub(crate) use talk::{composer_key, model_target, session_of_target};
@@ -49,18 +50,23 @@ pub(crate) struct Tiles {
     tiles: HashMap<String, Tile>,
     remembered: VecDeque<(String, Remembered)>,
     talks: HashMap<String, talk::Talk>,
-    stash: Vec<talk::StashEntry>,
+    stashes: HashMap<String, Vec<talk::StashEntry>>,
     next_stash_id: u64,
     stash_menu: Option<talk::StashMenu>,
     history_popover: Option<talk::HistoryPopover>,
     permission_menu: Option<permission::PermissionMenu>,
     dragged_over: Option<String>,
+    cards_drawn: RefCell<BTreeMap<attn_client::TileKey, Option<El>>>,
     rules: rules::Rules,
     covered: bool,
     revision: u64,
 }
 
 impl Tiles {
+    fn stash_of(&self, profile: &str) -> &[talk::StashEntry] {
+        self.stashes.get(profile).map_or(&[], Vec::as_slice)
+    }
+
     pub(crate) fn clear_overlays(&mut self) {
         if self.stash_menu.take().is_some()
             || self.history_popover.take().is_some()
@@ -841,7 +847,7 @@ pub(crate) fn body(
             (pane, session),
             chat,
             talk,
-            (tiles, pictures),
+            (tiles, tiles.stash_of(&facts.profiles.selected), pictures),
             (chip, offline, live_card, meter),
             bot.map(|b| b.name.as_str()),
             t,

@@ -88,9 +88,40 @@ case "$1 $2" in
     printf 'soak %s\n' "$*" >>"$LAND_CHECK_LOG"
     git --git-dir="$LAND_REMOTE" for-each-ref --format='%(refname)' refs/heads/land-scenarios >>"$LAND_SOAK_REFS"
     ;;
-  "run list") echo 7 ;;
-  "run view") echo https://example.invalid/runs/7 ;;
+  "run list")
+    case "$*" in
+      *native-clippy.yml*)
+        branch="$(sed -n 's/.* --branch \([^ ]*\).*/\1/p' <<<"$*")"
+        pushed="$(git --git-dir="$LAND_REMOTE" rev-parse --verify --quiet "refs/heads/$branch")" || exit 0
+        echo "clippy ran on $pushed" >>"$LAND_CHECK_LOG"
+        echo 8
+        ;;
+      *) echo 7 ;;
+    esac
+    ;;
+  "run view")
+    case "$*" in
+      "run view 8 --log-failed")
+        [ -n "${LAND_CLIPPY_REJECTS:-}" ] || { printf 'Native clippy\tCargo clippy\t2026-12-23T21:11:41.0000000Z %s\n' '##[error]no apt layer'; exit 0; }
+        printf 'Native clippy\tCargo clippy\t2026-12-23T21:13:34.7434738Z %s\n' \
+          '    Checking demo v0.0.0' \
+          'error: function `origin` is never used' \
+          '  --> crates/demo/src/lib.rs:1:4' \
+          'error: could not compile `demo` (lib) due to 1 previous error' \
+          '##[error]Process completed with exit code 101.'
+        ;;
+      *) echo "https://example.invalid/runs/$3" ;;
+    esac
+    ;;
   "run watch")
+    if [ "$3" = 8 ]; then
+      if [ -n "${LAND_CLIPPY_HOLD:-}" ]; then
+        echo watching >"$LAND_CLIPPY_HOLD/watching"
+        read -r _ <>"$LAND_CLIPPY_HOLD/release"
+      fi
+      [ -n "${LAND_CLIPPY_REJECTS:-}${LAND_CLIPPY_BREAKS:-}" ] && [[ "$*" == *--exit-status* ]] && exit 1
+      exit 0
+    fi
     if [ -n "${LAND_SOAK_HOLD:-}" ]; then
       echo watching >"$LAND_SOAK_HOLD/watching"
       read -r _ <"$LAND_SOAK_HOLD/release"
@@ -112,22 +143,6 @@ cat >"$work/bin/pnpm" <<'EOF'
 set -euo pipefail
 args="$*"
 case "$args" in
-  *"real-app:linux sync "*)
-    printf 'runner %s\n' "${args#*real-app:linux }" >>"$LAND_CHECK_LOG"
-    [ -z "${LAND_CLIPPY_BUSY:-}" ] || { echo 'Runner is busy; wait for its active command before syncing' >&2; exit 1; }
-    ;;
-  *"real-app:linux run "*)
-    printf 'runner %s\n' "${args#*real-app:linux }" >>"$LAND_CHECK_LOG"
-    if [ -n "${LAND_CLIPPY_HOLD:-}" ]; then
-      trap 'echo "clippy stopped" >>"$LAND_CHECK_LOG"; exit 143' TERM
-      echo running >"$LAND_CLIPPY_HOLD/watching"
-      read -r _ <>"$LAND_CLIPPY_HOLD/release"
-    fi
-    if [ -n "${LAND_CLIPPY_REJECTS:-}" ]; then
-      printf '    Checking demo v0.0.0\nerror: function `origin` is never used\n   --> crates/demo/src/lib.rs:1:4\nerror: could not compile `demo` (lib) due to 1 previous error\n' >&2
-      exit 2
-    fi
-    ;;
   *"real-app:linux status --provider ssh --target "*) exit "${LAND_RUNNER_REACH_EXIT:-0}" ;;
   *"real-app:linux soak "*)
     printf 'runner %s\n' "${args#*real-app:linux }" >>"$LAND_CHECK_LOG"
@@ -176,7 +191,7 @@ git config user.name 'Landing Test'
 git config user.email 'landing@example.invalid'
 git config core.hooksPath /dev/null
 git switch -qc work
-mkdir -p internal/example internal/removed scripts internal/protocol/schema internal/prompts
+mkdir -p internal/example internal/removed scripts/lib internal/protocol/schema internal/prompts
 printf 'package example\n' >internal/example/example.go
 printf 'package example\n' >internal/example/other.go
 printf 'package removed\n' >internal/removed/removed.go
@@ -201,6 +216,7 @@ exit "${LAND_TESTS_EXIT:-0}"
 EOF
 chmod +x scripts/landing-tests.sh
 cp "$root/scripts/land-linux.sh" scripts/land-linux.sh
+cp "$root/scripts/lib/github-run.sh" scripts/lib/github-run.sh
 cp "$root/scripts/land-resolve.sh" scripts/land-resolve.sh
 cp "$root/scripts/land-record.sh" scripts/land-record.sh
 mkdir -p app/scripts/real-app-harness
@@ -709,33 +725,37 @@ printf '// native\n' >>native/crates/demo/src/lib.rs
 gate 'Native change' LAND_SELECTED='cargo .'
 if grep -qF runner "$LAND_CHECK_LOG"; then echo 'a native change ran the wire suite on the landing runner, though the wire suite gives the same result on every host' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; fi
 
-git config --add attn.landRunner ssh:second.invalid
+git config --unset-all attn.landRunner
+no_land_clippy_refs() {
+  [ -z "$(git --git-dir="$work/remote" for-each-ref refs/heads/land-clippy)" ] || { echo 'Linux clippy left its branch on the remote' >&2; exit 1; }
+}
 printf '// from a Mac\n' >>native/crates/demo/src/lib.rs
-gate 'Native change landed from a Mac' LAND_HOST_OS=Darwin LAND_CLIPPY_EXITS="$work/clippy-exits"
-grep -qxF 'runner sync --provider ssh --target second.invalid --checkout clippy' "$LAND_CHECK_LOG" &&
-  grep -qxF 'runner run --provider ssh --target second.invalid --checkout clippy -- make -s clippy-native' "$LAND_CHECK_LOG" || { echo 'a native change landed from a Mac did not run Linux clippy on the last landing runner' >&2; cat "$LAND_CHECK_LOG" "$work/output" >&2; exit 1; }
-expect_output 'Linux clippy passed on second.invalid'
+gate 'Native change landed from a Mac whose clone names no landing runner' LAND_HOST_OS=Darwin LAND_CLIPPY_EXITS="$work/clippy-exits"
+grep -qxF "clippy ran on $(git rev-parse HEAD)" "$LAND_CHECK_LOG" || { echo 'a native change landed from a Mac did not run Linux clippy on the landing' >&2; cat "$LAND_CHECK_LOG" "$work/output" >&2; exit 1; }
+expect_output 'Linux clippy passed: https://example.invalid/runs/8'
+no_land_clippy_refs
 
 printf '\n' >>internal/example/example.go
 gate 'Go change landed from a Mac' LAND_HOST_OS=Darwin
-if grep -qF runner "$LAND_CHECK_LOG"; then echo 'a landing without native code ran Linux clippy' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; fi
+if grep -qF clippy "$LAND_CHECK_LOG"; then echo 'a landing without native code ran Linux clippy' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; fi
 
-printf '// while the runner is busy\n' >>native/crates/demo/src/lib.rs
-gate 'Native change landed from a Mac while the runner is busy' LAND_HOST_OS=Darwin LAND_CLIPPY_BUSY=1 LAND_CLIPPY_EXITS="$work/clippy-exits"
-expect_output "second.invalid could not run Linux clippy, so CI's Linux Native job runs clippy on this landing instead"
+printf '// while GitHub is broken\n' >>native/crates/demo/src/lib.rs
+gate 'Native change landed from a Mac while GitHub cannot run clippy' LAND_HOST_OS=Darwin LAND_CLIPPY_BREAKS=1 LAND_CLIPPY_EXITS="$work/clippy-exits"
+expect_output "https://example.invalid/runs/8 gave no clippy verdict, so CI's Linux Native job runs clippy on this landing instead"
 
 mkdir "$work/clippy-hold"
 mkfifo "$work/clippy-hold/watching" "$work/clippy-hold/release"
 printf '// while clippy is slow\n' >>native/crates/demo/src/lib.rs
 gate 'Native change landed from a Mac while Linux clippy is slow' LAND_HOST_OS=Darwin LAND_CLIPPY_HOLD="$work/clippy-hold" LAND_GATE_AWAITS_SOAK="$work/clippy-hold/watching"
 expect_output 'Linux clippy was still running when every other check had passed'
-grep -qxF 'clippy stopped' "$LAND_CHECK_LOG" || { echo 'the gate left Linux clippy running' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
+grep -qxF 'soak run cancel 8' "$LAND_CHECK_LOG" || { echo 'the gate left Linux clippy running' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
+no_land_clippy_refs
 
 export LAND_CLIPPY_REJECTS=1 LAND_CLIPPY_EXITS="$work/clippy-exits"
 refuses 'code that Linux clippy rejects' LAND_HOST_OS=Darwin native/crates/demo/src/lib.rs
 unset LAND_CLIPPY_REJECTS LAND_CLIPPY_EXITS
 grep -qF 'function `origin` is never used' "$work/failure" && grep -qF 'native-clippy-on-linux: Linux clippy rejects this landing' "$work/failure" || { echo 'the landing Linux clippy rejected did not say why' >&2; cat "$work/failure" >&2; exit 1; }
-git config --unset-all attn.landRunner
+no_land_clippy_refs
 
 git config attn.landRunner runner.invalid
 refuses 'a landing runner that names no runner' GIT_CONFIG_NOSYSTEM=1 app/scripts/real-app-harness/scenario-native-row-overview.mjs

@@ -1,6 +1,7 @@
 use attn_protocol::{Harness, PR};
 use attn_ui::Tokens;
-use rune::{El, Key, KeyEvent, Tx};
+use attn_ui::system::Spot;
+use rune::{Cx, El, Key, KeyEvent, Tx};
 use rune_kit::MenuItem;
 
 use crate::State;
@@ -15,7 +16,7 @@ pub(crate) enum Start {
 
 pub(crate) struct Open {
     start: Start,
-    under: String,
+    spot: Spot,
 }
 
 pub(crate) fn last_pick(
@@ -33,7 +34,7 @@ fn item_key(agent: &str) -> String {
     format!("{MENU}.{agent}")
 }
 
-pub(crate) fn open(state: &mut State, start: Start, under: String, tx: &mut Tx) {
+pub(crate) fn open(state: &mut State, start: Start, spot: Spot, tx: &mut Tx) {
     let facts = &state.facts;
     let focused = last_pick(&facts.settings, &facts.harnesses)
         .or_else(|| offered(&facts.harnesses).next().map(|h| h.id.clone()));
@@ -44,7 +45,7 @@ pub(crate) fn open(state: &mut State, start: Start, under: String, tx: &mut Tx) 
     if let Some(agent) = focused {
         tx.focus(item_key(&agent), true);
     }
-    state.window.harness_menu = Some(Open { start, under });
+    state.window.harness_menu = Some(Open { start, spot });
 }
 
 fn choose(state: &mut State, agent: &str, tx: &mut Tx) {
@@ -85,7 +86,7 @@ fn digit(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     true
 }
 
-pub(crate) fn view(state: &State, t: &Tokens) -> Vec<El> {
+pub(crate) fn view(state: &State, cx: &Cx<State>, t: &Tokens) -> Vec<El> {
     let Some(open) = &state.window.harness_menu else {
         return Vec::new();
     };
@@ -101,7 +102,7 @@ pub(crate) fn view(state: &State, t: &Tokens) -> Vec<El> {
                 .window
                 .pop_overlay(crate::focus::Overlay::HarnessMenu, tx);
         })
-        .anchor(open.under.clone());
+        .spot(&open.spot, cx);
     let mut any = false;
     for (place, harness) in offered(&facts.harnesses).enumerate() {
         any = true;

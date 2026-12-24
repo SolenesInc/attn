@@ -36,6 +36,7 @@ import {
   InlineMarkdown,
   Markdown,
   plainContext,
+  pressLink,
   type ImageShown,
   type MarkdownContext,
   type NumberCommand,
@@ -619,6 +620,11 @@ const inPart = (
     ? { ...context, commands: { ...context.commands, numbered: numbering(partIndex) } }
     : context
 
+const askFiles = (row: AskRow) => {
+  const files = new Map(row.ask.files.map((file) => [file.text, file]))
+  return { files, press: pressLink({ pairingId: row.pairing.id, askId: row.ask.id }, files) }
+}
+
 export const askContext = (
   owner: OwnerModel,
   copied: Copied | null,
@@ -631,7 +637,7 @@ export const askContext = (
   diagram: diagramShown(owner),
   mentions: createSeedMentionIndex(mentions),
   openMention: (seedId) => AppMessage.PressedSeed({ pairingId: row.pairing.id, seedId }),
-  files: new Map(row.ask.files.map((file) => [file.text, file])),
+  ...askFiles(row),
   commands: {
     place: (address) =>
       (address ? row.ask.commands.find((command) => command.text === address) : undefined) ?? row.ask.runsAt,

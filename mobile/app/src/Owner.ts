@@ -114,6 +114,19 @@ export class SavePairings extends Command.Service<SavePairings>()('attn/SavePair
   )
 }
 
+export class ForgetOldFiles extends Command.Service<ForgetOldFiles>()('attn/ForgetOldFiles', {
+  args: { pairings: Schema.Array(Pairing) },
+}) {
+  static readonly layer = this.toLayer(
+    Effect.map(
+      Phone,
+      (phone) =>
+        ({ pairings }) =>
+          phone.forgetOldFiles(pairings),
+    ),
+  )
+}
+
 export class ScanCode extends Command.Service<ScanCode>()('attn/ScanCode', { success: OwnerMessage }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
@@ -1241,7 +1254,11 @@ export const Owner = Native.component({
                     listed: false,
                   }))
                 : homes,
-          })
+          }).run(
+            ...(foreground && $.model.loaded && $.model.unreadablePairings === ''
+              ? [ForgetOldFiles.make({ pairings: $.model.homes.map((home) => home.pairing) })]
+              : []),
+          )
     },
     ChangedColorScheme: ($, { scheme }) => $.evolve({ dark: scheme === 'dark' }),
     DetectedPlatform: ($, { os }) => $.evolve({ os }),

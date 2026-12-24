@@ -241,7 +241,10 @@ pub(crate) fn start(state: &mut State, tile: &str, tx: &mut Tx) -> bool {
             crate::harness_menu::Start::CodeNavSetup {
                 tile: tile.to_owned(),
             },
-            format!("{}.setup.start", super::prefix(tile)),
+            attn_ui::system::Spot::Beside(
+                format!("{}.setup.start", super::prefix(tile)),
+                rune_kit::Placement::BottomStart,
+            ),
             tx,
         ),
     }

@@ -1,0 +1,37 @@
+name: Native clippy
+description: Set up a runner to build the native workspace, and run clippy on it. CI's Native job and the Native clippy workflow share it, so a landing's Linux clippy is the one CI runs. Its Rust cache is keyed by job id, so both name their job native.
+runs:
+  using: composite
+  steps:
+    - name: Install Linux window and Vulkan libraries
+      if: runner.os == 'Linux'
+      uses: ./.github/actions/setup-linux-app-deps
+      with:
+        on-miss: build
+
+    - name: Set up Go
+      uses: ./.github/actions/setup-toolchains
+      with:
+        go: 'true'
+
+    - name: Set up Rust
+      uses: dtolnay/rust-toolchain@master
+      with:
+        toolchain: '1.100.0'
+        components: clippy, rustfmt
+
+    - name: Ensure ghostty-vt artifacts
+      uses: ./.github/actions/cache-ghostty-vt
+
+    - name: Cache Rust build
+      uses: Swatinem/rust-cache@v2
+      with:
+        workspaces: |
+          native
+          rust/attnd-linked
+        save-if: ${{ github.ref == 'refs/heads/main' }}
+
+    - name: Cargo clippy
+      shell: bash
+      working-directory: native
+      run: cargo clippy --color never --locked --workspace --all-targets -- -D warnings

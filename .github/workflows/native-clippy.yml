@@ -1,0 +1,25 @@
+name: Native clippy
+run-name: Native clippy at ${{ github.ref_name }}
+
+env:
+  GH_TOKEN: ${{ github.token }}
+
+on:
+  push:
+    branches: ['land-clippy/**']
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  native:
+    name: Native clippy
+    runs-on: ubuntu-24.04
+    env:
+      CARGO_BUILD_BUILD_DIR: ${{ github.workspace }}/native/target
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cargo clippy
+        uses: ./.github/actions/native-clippy

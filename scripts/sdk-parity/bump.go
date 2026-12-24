@@ -111,6 +111,11 @@ func movePin(version, batch string) error {
 		fmt.Printf("sweep: FAILED: %v\n", err)
 		failed = append(failed, "sweep")
 	}
+	fmt.Println("== transcripts")
+	if err := transcriptsCommand(nil); err != nil {
+		fmt.Printf("transcripts: FAILED: %v\n", err)
+		failed = append(failed, "transcripts")
+	}
 	problems, err := checkClassification()
 	if err != nil {
 		return err

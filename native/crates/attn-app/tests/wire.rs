@@ -115,6 +115,7 @@ mod wire {
     mod module_escape;
     mod module_kept_data;
     mod module_menus;
+    mod module_menus_shown;
     mod module_pictures;
     mod module_problems;
     mod module_programs;

@@ -3,11 +3,13 @@ import type { ChatEnd } from './chat/chat'
 import {
   decodeChatRowsFrame,
   decodeCourierFrame,
+  decodeFileChunkFrame,
   decodeHomeGatewayEvent,
   FrameKind,
   partsOf,
   type ChatPage,
   type CourierFrame,
+  type FileBytes,
   type HomeGatewayEvent,
 } from './homeGateway/decode'
 import type {
@@ -40,6 +42,7 @@ export const homeArtifactsApi = 18
 export const homePushRulesApi = 24
 export const homeAskDismissApi = 32
 export const homeChatApi = 35
+export const homeFilesApi = 36
 const firstRetryMs = 100
 const maxRetryMs = 10_000
 
@@ -105,7 +108,7 @@ export type LinkEvent =
 
 type Pairing = { readonly pairingId: string; readonly secret: Uint8Array }
 
-export type Reply = Extract<HomeGatewayEvent, { request_id: string }> | ChatPage
+export type Reply = Extract<HomeGatewayEvent, { request_id: string }> | ChatPage | FileBytes
 
 export type Command = { readonly cmd: string; readonly [field: string]: unknown }
 
@@ -165,6 +168,7 @@ export type Link = Omit<Socket, 'send'> & {
   readonly openTerminal: (terminalId: string, request: TerminalRequest, sink: TerminalSink) => OpenTerminal
   readonly watchArtifact: (artifactId: string, changed: (change: ArtifactChange) => void) => () => void
   readonly openChat: (chat: LinkedChat) => () => void
+  readonly closeFile: (file: string) => void
 }
 
 type LinkedChat = { readonly sessionId: string; readonly end: ChatEnd }
@@ -359,6 +363,8 @@ const openSocket = (
         return onCourier({ _tag: 'Frame', frame: decodeCourierFrame(message) })
       case FrameKind.chatRows:
         return settle(decodeChatRowsFrame(message))
+      case FrameKind.fileChunk:
+        return settle(decodeFileChunkFrame(message))
       default:
         return receiveMessage(message)
     }
@@ -452,6 +458,8 @@ const openSocket = (
       case 'ask_image_error':
       case 'chat_picture_chunk':
       case 'chat_picture_error':
+      case 'file_opened':
+      case 'file_error':
       case 'artifact_chunk':
       case 'artifact_error':
       case 'artifact_comment_result':
@@ -683,6 +691,7 @@ export const runLink = (
       chats.clear()
     },
     request: (command, requestId) => socket!.request(command, requestId),
+    closeFile: (file) => void socket?.send({ cmd: 'file_close', file }),
     openChat: (chat) => {
       chats.add(chat)
       connectChat(chat)

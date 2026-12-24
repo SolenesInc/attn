@@ -543,29 +543,44 @@ func runInstanceClaimPort(args []string) {
 	fmt.Println(port)
 }
 
-func runInstanceStopApp(args []string) {
-	instance := config.Instance()
+func stopAppPlan(args []string) (normalized string, err error) {
+	name, force := config.Instance(), false
 	for i := 0; i < len(args); i++ {
 		switch args[i] {
+		case "--force", "-f":
+			force = true
 		case "--instance":
 			if i+1 >= len(args) {
-				instanceFatal("--instance requires a value")
+				return "", fmt.Errorf("--instance requires a value")
 			}
 			i++
-			p, err := config.NormalizeInstanceName(args[i])
-			if err != nil {
-				instanceFatal(err.Error())
-			}
-			instance = p
-		case "-h", "--help":
-			printInstanceHelp(os.Stdout)
-			return
+			name = args[i]
 		default:
 			recordUsageError("instance stop-app", usageErrorUnknownFlag)
-			instanceFatal(fmt.Sprintf("unknown flag %q", args[i]))
+			return "", fmt.Errorf("unknown flag %q", args[i])
 		}
 	}
-	msg, err := stopInstanceApp(resolveInstance(instance))
+	normalized, err = config.NormalizeInstanceName(name)
+	if err != nil {
+		return "", err
+	}
+	if normalized == "" && !force {
+		return "", fmt.Errorf("refusing to quit the default (production) instance's app, %s; pass --instance <name> to quit another instance's app, or --force to quit this one",
+			config.AppPathForInstance(""))
+	}
+	return normalized, nil
+}
+
+func runInstanceStopApp(args []string) {
+	if slices.Contains(args, "-h") || slices.Contains(args, "--help") {
+		printInstanceHelp(os.Stdout)
+		return
+	}
+	normalized, err := stopAppPlan(args)
+	if err != nil {
+		instanceFatal(err.Error())
+	}
+	msg, err := stopInstanceApp(resolveInstance(normalized))
 	if err != nil {
 		instanceFatal(err.Error())
 	}
@@ -926,8 +941,8 @@ Usage:
   attn instance env <name>      alias of: attn instance-env <name>
 
 Instance names must match [a-z0-9][a-z0-9-]{0,15}. "dev" is the development
-sibling (port 29849, ~/.attn-dev). `+"`clean`"+` refuses the default (production)
-instance unless given --force.`)
+sibling (port 29849, ~/.attn-dev). `+"`clean` and `stop-app`"+` refuse the default
+(production) instance unless given --force.`)
 }
 
 func fileExists(path string) bool {

@@ -247,8 +247,11 @@ pub(crate) fn title_middle(state: &State, t: &Tokens) -> Option<El> {
     })
 }
 
-/// The popovers of the module screens the person sees, for the window's layers.
-pub(crate) fn popovers(state: &State) -> Vec<El> {
+/// The popovers of the module screens the person sees, for the window's layers. Draws the chat
+/// cards first: a chat builds its rows after the window's layers, too late to read what a card
+/// opened.
+pub(crate) fn popovers(state: &State, t: &Tokens) -> Vec<El> {
+    crate::chat::draw_cards(state, t);
     (popover_screens(state).iter())
         .flat_map(|key| state.scripts.popovers(key))
         .collect()

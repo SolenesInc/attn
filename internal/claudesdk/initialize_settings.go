@@ -100,7 +100,7 @@ func readFlagSettings(o *Options) (settingsLayer, error) {
 			}
 			return settingsLayer{path: text}, nil
 		}
-		layer.text = jsonStringify(object)
+		layer.text = JSONStringify(object)
 		if text != "" && !hasSandbox {
 			layer.text = text
 		}
@@ -116,7 +116,7 @@ func readFlagSettings(o *Options) (settingsLayer, error) {
 		base, _ := layer.inline.Get("sandbox")
 		merged := mergeSandbox(sandboxObject(base), withFailIfUnavailable(option, sandboxObject(base)), "")
 		layer.inline = sandboxSet(layer.inline, "sandbox", sandboxEncode(sandboxExceptions(merged, option)))
-		layer.text = jsonStringify(sandboxEncode(layer.inline))
+		layer.text = JSONStringify(sandboxEncode(layer.inline))
 	}
 	return layer, nil
 }

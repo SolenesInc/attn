@@ -7,11 +7,12 @@ use attn_protocol::{
 };
 use attn_ui::blocks::{Actions, Block, BoardCard, Inline, Notice, Prose, Stack};
 use attn_ui::system::{
-    self, DotShape, DotSize, GroupHead, IconSize, ListRow, Look, Size, Tone, Type, count_chip,
-    icon_button, tag, words,
+    self, DotShape, DotSize, GroupHead, IconSize, ListRow, Look, Size, Spot, Tone, Type,
+    count_chip, icon_button, tag, words,
 };
 use attn_ui::{Dialog, Tokens, glyph, icon};
 use rune::{El, Key, KeyEvent, Tx, memo};
+use rune_kit::Placement;
 
 use crate::State;
 use crate::requests::Answer;
@@ -481,24 +482,25 @@ fn new_worktree_session(state: &mut State, pr: &PR, key: &str, tx: &mut Tx) {
 }
 
 fn choose_harness(state: &mut State, pr: &PR, key: &str, tx: &mut Tx) {
-    ask_harness(state, pr, format!("{key}.new"), tx);
+    let button = Spot::Beside(format!("{key}.new"), Placement::BottomStart);
+    ask_harness(state, pr, button, tx);
 }
 
-fn ask_harness(state: &mut State, pr: &PR, beside: String, tx: &mut Tx) {
+fn ask_harness(state: &mut State, pr: &PR, spot: Spot, tx: &mut Tx) {
     crate::harness_menu::open(
         state,
         crate::harness_menu::Start::Worktree(Box::new(pr.clone())),
-        beside,
+        spot,
         tx,
     );
 }
 
 /// Starts a session for the pull request `id` with the harness last picked. To `choose`, or
-/// before any pick, opens the menu that asks for one at what `beside` gives.
+/// before any pick, opens the menu that asks for one at the `spot` given.
 pub(crate) fn start_session(
     state: &mut State,
     id: &str,
-    beside: impl FnOnce(&State) -> Result<String, String>,
+    spot: impl FnOnce(&State) -> Result<Spot, String>,
     choose: bool,
     tx: &mut Tx,
 ) -> Result<(), String> {
@@ -512,8 +514,8 @@ pub(crate) fn start_session(
     match last.filter(|_| !choose) {
         Some(agent) => crate::picker::pull_request::open_in_worktree(state, &pr, agent, tx),
         None => {
-            let beside = beside(state)?;
-            ask_harness(state, &pr, beside, tx);
+            let spot = spot(state)?;
+            ask_harness(state, &pr, spot, tx);
         }
     }
     Ok(())

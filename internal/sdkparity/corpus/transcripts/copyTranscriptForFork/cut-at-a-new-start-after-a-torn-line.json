@@ -1,0 +1,100 @@
+{
+  "call": "copyTranscriptForFork",
+  "options": {
+    "sessionId": "99999999-9999-4999-8999-999999999999",
+    "before": "00000000-0000-4000-8000-000000000005"
+  },
+  "source": [
+    {
+      "parentUuid": null,
+      "isSidechain": false,
+      "type": "user",
+      "message": {
+        "role": "user",
+        "content": "message 1"
+      },
+      "uuid": "00000000-0000-4000-8000-000000000001",
+      "sessionId": "11111111-1111-4111-8111-111111111111"
+    },
+    {
+      "parentUuid": "00000000-0000-4000-8000-000000000001",
+      "isSidechain": false,
+      "type": "assistant",
+      "message": {
+        "role": "assistant",
+        "content": "message 2"
+      },
+      "uuid": "00000000-0000-4000-8000-000000000002",
+      "sessionId": "11111111-1111-4111-8111-111111111111"
+    },
+    {
+      "parentUuid": "00000000-0000-4000-8000-000000000002",
+      "isSidechain": false,
+      "type": "user",
+      "message": {
+        "role": "user",
+        "content": "message 3"
+      },
+      "uuid": "00000000-0000-4000-8000-000000000003",
+      "sessionId": "11111111-1111-4111-8111-111111111111"
+    },
+    "{\"parentUuid\":\"00000000-0000-4000-8000-000000000003\",\"isSidechain\":false,\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":\"message 4\"},\"uuid\":\"00000000-0000-4000-8000-000000000004\",\"sessionId\":\"11111111-1111-4111",
+    {
+      "parentUuid": null,
+      "isSidechain": false,
+      "type": "user",
+      "message": {
+        "role": "user",
+        "content": "message 5"
+      },
+      "uuid": "00000000-0000-4000-8000-000000000005"
+    }
+  ],
+  "want": {
+    "result": {
+      "wasCut": true
+    },
+    "output": [
+      {
+        "parentUuid": null,
+        "isSidechain": false,
+        "type": "user",
+        "message": {
+          "role": "user",
+          "content": "message 1"
+        },
+        "uuid": "00000000-0000-4000-8000-000000000001",
+        "sessionId": "11111111-1111-4111-8111-111111111111"
+      },
+      {
+        "parentUuid": "00000000-0000-4000-8000-000000000001",
+        "isSidechain": false,
+        "type": "assistant",
+        "message": {
+          "role": "assistant",
+          "content": "message 2"
+        },
+        "uuid": "00000000-0000-4000-8000-000000000002",
+        "sessionId": "11111111-1111-4111-8111-111111111111"
+      },
+      {
+        "parentUuid": "00000000-0000-4000-8000-000000000002",
+        "isSidechain": false,
+        "type": "user",
+        "message": {
+          "role": "user",
+          "content": "message 3"
+        },
+        "uuid": "00000000-0000-4000-8000-000000000003",
+        "sessionId": "11111111-1111-4111-8111-111111111111"
+      },
+      "{\"parentUuid\":\"00000000-0000-4000-8000-000000000003\",\"isSidechain\":false,\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":\"message 4\"},\"uuid\":\"00000000-0000-4000-8000-000000000004\",\"sessionId\":\"11111111-1111-4111",
+      {
+        "type": "last-prompt",
+        "leafUuid": null,
+        "explicit": true,
+        "rewound": true
+      }
+    ]
+  }
+}

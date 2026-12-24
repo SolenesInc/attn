@@ -2,7 +2,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use attn_protocol::{
-    AttachmentPutResult, AttachmentResult, AttachmentResultMessage, TileRequestMessage,
+    AttachmentPutResult, AttachmentResult, AttachmentResultMessage, Desktop, DesktopPane, Profile,
+    ProfileArrangementChangedMessage, Session, TileRequestMessage,
 };
 use attn_testkit::tree::{below, pane, tile};
 use attn_testkit::{Answer, Daemon, Request, Target, World, message};
@@ -277,6 +278,9 @@ fn a_stash_keeps_its_pictures_for_whichever_chat_takes_it() {
     world.settle();
     press_chord(&mut world, "mod+s");
     assert_eq!((composed(&world).as_str(), attached(&world)), ("", vec![]));
+    let discards = world.daemon.sent_of("attachment_discard");
+    let let_go: Vec<&Value> = discards.iter().map(|r| &r["attachment_id"]).collect();
+    assert_eq!(let_go, [&json!(stashed)], "the chat keeps no copy");
 
     world.gesture(|app| app.click(Target::key("tile.d.chat.composer")));
     world.settle();
@@ -297,6 +301,87 @@ fn a_stash_keeps_its_pictures_for_whichever_chat_takes_it() {
         sends(&world),
         [("look [Picture 1] here".to_owned(), vec![id])]
     );
+}
+
+fn switch_profile(world: &mut World, profile: &str, (pane_id, session): (&str, &str)) {
+    let desktop = format!("{profile}/desktop_1");
+    world.daemon.emit(ProfileArrangementChangedMessage {
+        profile: Profile {
+            id: profile.into(),
+            name: profile.into(),
+            current_desktop_id: desktop.clone(),
+            ..Profile::default()
+        },
+        desktops: vec![Desktop {
+            id: desktop.clone(),
+            profile_id: profile.into(),
+            order_key: "1".into(),
+            tree_json: pane(pane_id).to_string(),
+            active_pane_id: pane_id.into(),
+            panes: vec![DesktopPane {
+                desktop_id: desktop,
+                pane_id: pane_id.into(),
+                session_id: session.into(),
+                kind: "chat".into(),
+                ..DesktopPane::default()
+            }],
+            revision: 2,
+            ..Desktop::default()
+        }],
+        ..ProfileArrangementChangedMessage::new()
+    });
+    world.settle();
+    let courier = format!("wire-client/{session}");
+    (world.daemon).deliver(&courier, 1, true, &timeline(rows(), idle()));
+    world.settle();
+}
+
+#[test]
+fn a_stash_stays_in_the_profile_it_was_made_in() {
+    let daemon = Daemon::scripted();
+    daemon.on("attachment_put", taken);
+    let mut world = start_with(daemon, chat_session(None), |mut state| {
+        state.sessions.as_mut().unwrap().push(Session {
+            id: OTHER_SESSION.into(),
+            profile_id: "home".into(),
+            ..chat_session(None)
+        });
+        state.profiles.as_mut().unwrap().push(Profile {
+            id: "home".into(),
+            name: "home".into(),
+            ..Profile::default()
+        });
+        state
+    });
+    world.open_desktop();
+    emit(&mut world, 1, true, timeline(rows(), idle()));
+    paste(&mut world, &png(40, 30));
+    press_chord(&mut world, "mod+s");
+    world.gesture(|app| app.type_text("later"));
+    world.settle();
+    press_chord(&mut world, "mod+s");
+    press_chord(&mut world, "mod+s");
+    let menu = |world: &World, pane: &str| {
+        let key = format!("tile.{pane}.chat.stash_menu");
+        world.screen().find(Target::key(key)).is_some()
+    };
+    assert!(menu(&world, "c"));
+
+    switch_profile(&mut world, "home", ("h", OTHER_SESSION));
+    let composer = "tile.h.chat.composer";
+    world.gesture(|app| app.click(Target::key(composer)));
+    world.settle();
+    press_chord(&mut world, "mod+s");
+    let badge = Target::key("tile.h.chat.stash_badge");
+    assert!(!world.screen().find(badge).is_some(), "{}", world.screen());
+    assert!(!menu(&world, "h"));
+    let given = world.screen().get(Target::key(composer)).value;
+    assert_eq!(given.unwrap_or_default(), "");
+    assert_eq!(world.daemon.sent_of("attachment_put").len(), 1);
+
+    switch_profile(&mut world, "work", ("c", SESSION));
+    assert!(says(&world, "Stash · 2"), "{}", world.screen());
+    assert!(!menu(&world, "c"), "the switch closed the menu");
 }
 
 #[test]

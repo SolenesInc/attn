@@ -1,0 +1,434 @@
+{
+  "call": "copySubagentsForFork",
+  "options": {
+    "sourceFile": "<root>/src/S.jsonl",
+    "forkFile": "<root>/dst/F.jsonl",
+    "agentIds": [
+      "p",
+      "x"
+    ]
+  },
+  "files": {
+    "dst/F.jsonl": [],
+    "src/S/subagents/agent-child.jsonl": [
+      {
+        "type": "user",
+        "isSidechain": true,
+        "agentId": "child",
+        "message": {
+          "role": "user",
+          "content": "go"
+        }
+      }
+    ],
+    "src/S/subagents/agent-child.meta.json": [
+      {
+        "agentType": "general-purpose",
+        "isBuiltIn": true,
+        "description": "d",
+        "toolUseId": "t1",
+        "spawnDepth": 1,
+        "finished": true,
+        "parentAgentId": "p"
+      }
+    ],
+    "src/S/subagents/agent-no-parent-named.jsonl": [
+      {
+        "type": "user",
+        "isSidechain": true,
+        "agentId": "no-parent-named",
+        "message": {
+          "role": "user",
+          "content": "go"
+        }
+      }
+    ],
+    "src/S/subagents/agent-no-parent-named.meta.json": [
+      {
+        "agentType": "general-purpose",
+        "isBuiltIn": true,
+        "description": "d",
+        "toolUseId": "t1",
+        "spawnDepth": 1,
+        "finished": true
+      }
+    ],
+    "src/S/subagents/agent-of-x.jsonl": [
+      {
+        "type": "user",
+        "isSidechain": true,
+        "agentId": "of-x",
+        "message": {
+          "role": "user",
+          "content": "go"
+        }
+      }
+    ],
+    "src/S/subagents/agent-of-x.meta.json": [
+      {
+        "agentType": "general-purpose",
+        "isBuiltIn": true,
+        "description": "d",
+        "toolUseId": "t1",
+        "spawnDepth": 1,
+        "finished": true,
+        "parentAgentId": "x"
+      }
+    ],
+    "src/S/subagents/agent-p.jsonl": [
+      {
+        "type": "user",
+        "isSidechain": true,
+        "agentId": "p",
+        "message": {
+          "role": "user",
+          "content": "go"
+        }
+      },
+      {
+        "type": "user",
+        "message": {
+          "role": "user",
+          "content": [
+            {
+              "type": "tool_result",
+              "tool_use_id": "t1",
+              "content": "launched"
+            }
+          ]
+        },
+        "toolUseResult": {
+          "status": "async_launched",
+          "agentId": "child"
+        }
+      },
+      {
+        "type": "user",
+        "message": {
+          "role": "user",
+          "content": [
+            {
+              "type": "tool_result",
+              "tool_use_id": "t1",
+              "content": "launched"
+            }
+          ]
+        },
+        "toolUseResult": {
+          "status": "async_launched",
+          "agentId": "no-parent-named"
+        }
+      },
+      {
+        "type": "user",
+        "message": {
+          "role": "user",
+          "content": [
+            {
+              "type": "tool_result",
+              "tool_use_id": "t1",
+              "content": "launched"
+            }
+          ]
+        },
+        "toolUseResult": {
+          "status": "async_launched",
+          "agentId": "running"
+        }
+      }
+    ],
+    "src/S/subagents/agent-p.meta.json": [
+      {
+        "agentType": "general-purpose",
+        "isBuiltIn": true,
+        "description": "d",
+        "toolUseId": "t1",
+        "spawnDepth": 1,
+        "finished": true
+      }
+    ],
+    "src/S/subagents/agent-running.jsonl": [
+      {
+        "type": "user",
+        "isSidechain": true,
+        "agentId": "running",
+        "message": {
+          "role": "user",
+          "content": "go"
+        }
+      }
+    ],
+    "src/S/subagents/agent-running.meta.json": [
+      {
+        "agentType": "general-purpose",
+        "isBuiltIn": true,
+        "description": "d",
+        "toolUseId": "t1",
+        "spawnDepth": 1,
+        "parentAgentId": "p"
+      }
+    ],
+    "src/S/subagents/agent-x.jsonl": [
+      {
+        "type": "user",
+        "isSidechain": true,
+        "agentId": "x",
+        "message": {
+          "role": "user",
+          "content": "go"
+        }
+      },
+      {
+        "type": "user",
+        "message": {
+          "role": "user",
+          "content": [
+            {
+              "type": "tool_result",
+              "tool_use_id": "t1",
+              "content": "launched"
+            }
+          ]
+        },
+        "toolUseResult": {
+          "status": "async_launched",
+          "agentId": "of-x"
+        }
+      }
+    ],
+    "src/S/subagents/agent-x.meta.json": [
+      {
+        "agentType": "reviewer",
+        "finished": true
+      }
+    ]
+  },
+  "want": {
+    "created": [
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-p.meta.json",
+        "content": [
+          {
+            "$text": "{\"agentType\":\"general-purpose\",\"isBuiltIn\":true,\"description\":\"d\",\"toolUseId\":\"t1\",\"spawnDepth\":1,\"finished\":true}"
+          }
+        ],
+        "time": "2026-01-01T00:00:00.000Z"
+      },
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-p.jsonl",
+        "content": [
+          {
+            "type": "user",
+            "isSidechain": true,
+            "agentId": "p",
+            "message": {
+              "role": "user",
+              "content": "go"
+            }
+          },
+          {
+            "type": "user",
+            "message": {
+              "role": "user",
+              "content": [
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "t1",
+                  "content": "launched"
+                }
+              ]
+            },
+            "toolUseResult": {
+              "status": "async_launched",
+              "agentId": "child"
+            }
+          },
+          {
+            "type": "user",
+            "message": {
+              "role": "user",
+              "content": [
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "t1",
+                  "content": "launched"
+                }
+              ]
+            },
+            "toolUseResult": {
+              "status": "async_launched",
+              "agentId": "no-parent-named"
+            }
+          },
+          {
+            "type": "user",
+            "message": {
+              "role": "user",
+              "content": [
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "t1",
+                  "content": "launched"
+                }
+              ]
+            },
+            "toolUseResult": {
+              "status": "async_launched",
+              "agentId": "running"
+            }
+          }
+        ],
+        "time": "2026-01-01T00:00:00.000Z"
+      },
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-x.meta.json",
+        "content": [
+          {
+            "$text": "{\"finished\":true,\"requireCanUseTool\":true,\"stoppedByUser\":true,\"stoppedForCopy\":true}"
+          }
+        ],
+        "time": "2026-01-01T00:00:00.000Z"
+      },
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-x.jsonl",
+        "content": [
+          {
+            "type": "user",
+            "isSidechain": true,
+            "agentId": "x",
+            "message": {
+              "role": "user",
+              "content": "go"
+            }
+          },
+          {
+            "type": "user",
+            "message": {
+              "role": "user",
+              "content": [
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "t1",
+                  "content": "launched"
+                }
+              ]
+            },
+            "toolUseResult": {
+              "status": "async_launched",
+              "agentId": "of-x"
+            }
+          }
+        ],
+        "time": "2026-01-01T00:00:00.000Z"
+      },
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-child.meta.json",
+        "content": [
+          {
+            "$text": "{\"agentType\":\"general-purpose\",\"isBuiltIn\":true,\"description\":\"d\",\"toolUseId\":\"t1\",\"spawnDepth\":1,\"finished\":true,\"parentAgentId\":\"p\"}"
+          }
+        ],
+        "time": "2026-01-01T00:00:00.000Z"
+      },
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-child.jsonl",
+        "content": [
+          {
+            "type": "user",
+            "isSidechain": true,
+            "agentId": "child",
+            "message": {
+              "role": "user",
+              "content": "go"
+            }
+          }
+        ],
+        "time": "2026-01-01T00:00:00.000Z"
+      },
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-no-parent-named.meta.json",
+        "content": [
+          {
+            "$text": "{\"finished\":true,\"requireCanUseTool\":true,\"stoppedByUser\":true,\"stoppedForCopy\":true,\"toolUseId\":\"t1\"}"
+          }
+        ],
+        "time": "2026-01-01T00:00:00.000Z"
+      },
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-no-parent-named.jsonl",
+        "content": [
+          {
+            "type": "user",
+            "isSidechain": true,
+            "agentId": "no-parent-named",
+            "message": {
+              "role": "user",
+              "content": "go"
+            }
+          }
+        ],
+        "time": "2026-01-01T00:00:00.000Z"
+      },
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-running.meta.json",
+        "content": [
+          {
+            "$text": "{\"requireCanUseTool\":true,\"stoppedByUser\":true,\"toolUseId\":\"t1\",\"parentAgentId\":\"p\"}"
+          }
+        ],
+        "time": "2026-01-01T00:00:00.000Z"
+      },
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-running.jsonl",
+        "content": [
+          {
+            "type": "user",
+            "isSidechain": true,
+            "agentId": "running",
+            "message": {
+              "role": "user",
+              "content": "go"
+            }
+          }
+        ],
+        "time": "2026-01-01T00:00:00.000Z"
+      },
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-of-x.meta.json",
+        "content": [
+          {
+            "$text": "{\"finished\":true,\"requireCanUseTool\":true,\"stoppedByUser\":true,\"stoppedForCopy\":true,\"toolUseId\":\"t1\",\"parentAgentId\":\"x\"}"
+          }
+        ],
+        "time": "2026-01-01T00:00:00.000Z"
+      },
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-of-x.jsonl",
+        "content": [
+          {
+            "type": "user",
+            "isSidechain": true,
+            "agentId": "of-x",
+            "message": {
+              "role": "user",
+              "content": "go"
+            }
+          }
+        ],
+        "time": "2026-01-01T00:00:00.000Z"
+      }
+    ]
+  }
+}

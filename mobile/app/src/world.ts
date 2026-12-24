@@ -41,6 +41,7 @@ import type {
   TerminalRequest,
   TerminalSink,
 } from 'attn-phone-core/link'
+import type { FileLink } from 'attn-phone-core/files'
 import type { ImageSource } from 'attn-phone-core/images'
 import type { Fed, ModuleSave } from 'attn-phone-core/moduleData'
 import type { Pairing } from 'attn-phone-core/pairing'
@@ -55,6 +56,7 @@ import {
   ImageRefusedError,
   Phone,
   PhoneError,
+  type FileNews,
   type HomeCommand,
   type ModuleSaved,
   type PhoneModuleData,
@@ -421,6 +423,14 @@ export type Call =
       readonly source: ImageSource
     } & Pending<string>)
   | ({ readonly kind: 'copy'; readonly text: string } & Pending<void>)
+  | ({ readonly kind: 'readFile'; readonly path: string; readonly atMost: number } & Pending<string>)
+  | ({
+      readonly kind: 'showFile'
+      readonly how: 'play' | 'open'
+      readonly path: string
+      readonly mediaType: string
+    } & Pending<boolean>)
+  | ({ readonly kind: 'shareFile'; readonly path: string; readonly mediaType: string } & Pending<void>)
   | ({
       readonly kind: 'chat'
       readonly sessionId: string
@@ -445,6 +455,14 @@ export type FollowedChat = {
   readonly sessionId: string
   readonly told: Array<string>
   readonly show: (view: ChatView) => void
+  open: boolean
+}
+
+/** One transfer of a file that a screen asked for. It stays open until the screen has the file or closes. */
+export type OpenedLink = {
+  readonly pairingId: string
+  readonly link: FileLink
+  readonly tell: (news: FileNews) => void
   open: boolean
 }
 
@@ -478,6 +496,8 @@ const makeWorld = (options: Options) =>
     const injected: Array<string> = []
     const artifactWatches: Array<string> = []
     const chats: Array<FollowedChat> = []
+    const openedLinks: Array<OpenedLink> = []
+    const filesKeptFor: Array<ReadonlyArray<string>> = []
     const endScrolls = { count: 0 }
     const artifactChanges = new Map<string, Queue.Queue<ArtifactChange>>()
     const artifactChangesOf = (pairingId: string, artifactId: string) =>
@@ -568,6 +588,31 @@ const makeWorld = (options: Options) =>
           source,
           ...answer,
         })),
+      openFile: (pairingId, link) =>
+        Stream.callback<FileNews>((queue) =>
+          Effect.acquireRelease(
+            Effect.sync(() => {
+              const opened: OpenedLink = {
+                pairingId,
+                link,
+                tell: (news) => Queue.offerUnsafe(queue, news),
+                open: true,
+              }
+              openedLinks.push(opened)
+              return opened
+            }),
+            (opened) =>
+              Effect.sync(() => {
+                opened.open = false
+              }),
+          ).pipe(Effect.andThen(Effect.never)),
+        ),
+      readFile: (path, atMost) => pending((answer) => ({ kind: 'readFile', path, atMost, ...answer })),
+      showFile: (how, { path, mediaType }) =>
+        pending((answer) => ({ kind: 'showFile', how, path, mediaType, ...answer })),
+      shareFile: ({ path, mediaType }) =>
+        pending((answer) => ({ kind: 'shareFile', path, mediaType, ...answer })),
+      forgetOldFiles: (pairings) => Effect.sync(() => void filesKeptFor.push(pairings.map(({ id }) => id))),
       copy: (text) => pending((answer) => ({ kind: 'copy', text, ...answer })),
       timing: (reps) => pending((answer) => ({ kind: 'timing', reps, ...answer })),
       loadModuleData: Effect.sync(() => storedModuleData),
@@ -896,6 +941,17 @@ const makeWorld = (options: Options) =>
       posted: () => posted.map((entry) => entry.message),
       injected: () => injected,
       artifactWatches: () => artifactWatches,
+      openedLinks: () => openedLinks,
+      filesKeptFor: () => filesKeptFor,
+      tellFile: (news: FileNews) =>
+        Effect.andThen(
+          settle,
+          Effect.sync(() => {
+            const opened = openedLinks.findLast(({ open }) => open)
+            if (opened === undefined) throw new Error('no file is on its way')
+            opened.tell(news)
+          }),
+        ).pipe(Effect.andThen(settle)),
       chats: () => chats,
       endScrolls: () => endScrolls.count,
       showChat: (view: ChatView) =>
@@ -938,6 +994,12 @@ const describeCall = (call: Call) => {
       return { kind: call.kind, pairingId: call.pairingId, source: call.source }
     case 'copy':
       return { kind: call.kind, text: call.text }
+    case 'readFile':
+      return { kind: call.kind, path: call.path }
+    case 'showFile':
+      return { kind: call.kind, how: call.how, path: call.path, mediaType: call.mediaType }
+    case 'shareFile':
+      return { kind: call.kind, path: call.path, mediaType: call.mediaType }
     case 'chat':
       return { kind: call.kind, sessionId: call.sessionId, asked: call.asked, answered: call.answered }
     case 'timing':

@@ -1,0 +1,424 @@
+{
+  "call": "copySubagentsForFork",
+  "options": {
+    "sourceFile": "<root>/src/S.jsonl",
+    "forkFile": "<root>/dst/F.jsonl",
+    "agentIds": [
+      "explore",
+      "explore-running",
+      "explore-worktree",
+      "explore-stopped",
+      "explore-fork-running",
+      "explore-not-built-in",
+      "plan-running",
+      "web-fetch-running",
+      "another-running"
+    ]
+  },
+  "files": {
+    "dst/F.jsonl": [],
+    "src/S/subagents/agent-another-running.jsonl": [
+      {
+        "type": "user",
+        "isSidechain": true,
+        "agentId": "another-running",
+        "message": {
+          "role": "user",
+          "content": "go"
+        }
+      }
+    ],
+    "src/S/subagents/agent-another-running.meta.json": [
+      {
+        "agentType": "statusline-setup",
+        "isBuiltIn": true
+      }
+    ],
+    "src/S/subagents/agent-explore-fork-running.jsonl": [
+      {
+        "type": "user",
+        "isSidechain": true,
+        "agentId": "explore-fork-running",
+        "message": {
+          "role": "user",
+          "content": "go"
+        }
+      }
+    ],
+    "src/S/subagents/agent-explore-fork-running.meta.json": [
+      {
+        "agentType": "Explore",
+        "isBuiltIn": true,
+        "isFork": true,
+        "requireCanUseTool": false
+      }
+    ],
+    "src/S/subagents/agent-explore-not-built-in.jsonl": [
+      {
+        "type": "user",
+        "isSidechain": true,
+        "agentId": "explore-not-built-in",
+        "message": {
+          "role": "user",
+          "content": "go"
+        }
+      }
+    ],
+    "src/S/subagents/agent-explore-not-built-in.meta.json": [
+      {
+        "agentType": "Explore",
+        "finished": true
+      }
+    ],
+    "src/S/subagents/agent-explore-running.jsonl": [
+      {
+        "type": "user",
+        "isSidechain": true,
+        "agentId": "explore-running",
+        "message": {
+          "role": "user",
+          "content": "go"
+        }
+      }
+    ],
+    "src/S/subagents/agent-explore-running.meta.json": [
+      {
+        "agentType": "Explore",
+        "isBuiltIn": true,
+        "description": "d",
+        "toolUseId": "t1"
+      }
+    ],
+    "src/S/subagents/agent-explore-stopped.jsonl": [
+      {
+        "type": "user",
+        "isSidechain": true,
+        "agentId": "explore-stopped",
+        "message": {
+          "role": "user",
+          "content": "go"
+        }
+      }
+    ],
+    "src/S/subagents/agent-explore-stopped.meta.json": [
+      {
+        "agentType": "Explore",
+        "isBuiltIn": true,
+        "finished": true,
+        "stoppedByUser": true,
+        "stoppedForCopy": true
+      }
+    ],
+    "src/S/subagents/agent-explore-worktree.jsonl": [
+      {
+        "type": "user",
+        "isSidechain": true,
+        "agentId": "explore-worktree",
+        "message": {
+          "role": "user",
+          "content": "go"
+        }
+      }
+    ],
+    "src/S/subagents/agent-explore-worktree.meta.json": [
+      {
+        "agentType": "Explore",
+        "isBuiltIn": true,
+        "worktreePath": "/w",
+        "finished": true
+      }
+    ],
+    "src/S/subagents/agent-explore.jsonl": [
+      {
+        "type": "user",
+        "isSidechain": true,
+        "agentId": "explore",
+        "message": {
+          "role": "user",
+          "content": "go"
+        }
+      }
+    ],
+    "src/S/subagents/agent-explore.meta.json": [
+      {
+        "agentType": "Explore",
+        "isBuiltIn": true,
+        "description": "d",
+        "toolUseId": "t1",
+        "finished": true
+      }
+    ],
+    "src/S/subagents/agent-plan-running.jsonl": [
+      {
+        "type": "user",
+        "isSidechain": true,
+        "agentId": "plan-running",
+        "message": {
+          "role": "user",
+          "content": "go"
+        }
+      }
+    ],
+    "src/S/subagents/agent-plan-running.meta.json": [
+      {
+        "agentType": "Plan",
+        "isBuiltIn": true
+      }
+    ],
+    "src/S/subagents/agent-web-fetch-running.jsonl": [
+      {
+        "type": "user",
+        "isSidechain": true,
+        "agentId": "web-fetch-running",
+        "message": {
+          "role": "user",
+          "content": "go"
+        }
+      }
+    ],
+    "src/S/subagents/agent-web-fetch-running.meta.json": [
+      {
+        "agentType": "web-fetch",
+        "isBuiltIn": true
+      }
+    ]
+  },
+  "want": {
+    "created": [
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-another-running.meta.json",
+        "content": [
+          {
+            "$text": "{\"requireCanUseTool\":true,\"stoppedByUser\":true}"
+          }
+        ],
+        "time": "2026-01-01T00:00:00.000Z"
+      },
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-another-running.jsonl",
+        "content": [
+          {
+            "type": "user",
+            "isSidechain": true,
+            "agentId": "another-running",
+            "message": {
+              "role": "user",
+              "content": "go"
+            }
+          }
+        ],
+        "time": "2026-01-01T00:00:00.000Z"
+      },
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-explore-fork-running.meta.json",
+        "content": [
+          {
+            "$text": "{\"agentType\":\"Explore\",\"isBuiltIn\":true,\"requireCanUseTool\":true,\"stoppedByUser\":true}"
+          }
+        ],
+        "time": "2026-01-01T00:00:00.000Z"
+      },
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-explore-fork-running.jsonl",
+        "content": [
+          {
+            "type": "user",
+            "isSidechain": true,
+            "agentId": "explore-fork-running",
+            "message": {
+              "role": "user",
+              "content": "go"
+            }
+          }
+        ],
+        "time": "2026-01-01T00:00:00.000Z"
+      },
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-explore-not-built-in.meta.json",
+        "content": [
+          {
+            "$text": "{\"finished\":true,\"requireCanUseTool\":true,\"stoppedByUser\":true,\"stoppedForCopy\":true}"
+          }
+        ],
+        "time": "2026-01-01T00:00:00.000Z"
+      },
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-explore-not-built-in.jsonl",
+        "content": [
+          {
+            "type": "user",
+            "isSidechain": true,
+            "agentId": "explore-not-built-in",
+            "message": {
+              "role": "user",
+              "content": "go"
+            }
+          }
+        ],
+        "time": "2026-01-01T00:00:00.000Z"
+      },
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-explore-running.meta.json",
+        "content": [
+          {
+            "$text": "{\"agentType\":\"Explore\",\"isBuiltIn\":true,\"requireCanUseTool\":true,\"stoppedByUser\":true,\"toolUseId\":\"t1\"}"
+          }
+        ],
+        "time": "2026-01-01T00:00:00.000Z"
+      },
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-explore-running.jsonl",
+        "content": [
+          {
+            "type": "user",
+            "isSidechain": true,
+            "agentId": "explore-running",
+            "message": {
+              "role": "user",
+              "content": "go"
+            }
+          }
+        ],
+        "time": "2026-01-01T00:00:00.000Z"
+      },
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-explore-stopped.meta.json",
+        "content": [
+          {
+            "$text": "{\"agentType\":\"Explore\",\"isBuiltIn\":true,\"finished\":true,\"requireCanUseTool\":true,\"stoppedByUser\":true}"
+          }
+        ],
+        "time": "2026-01-01T00:00:00.000Z"
+      },
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-explore-stopped.jsonl",
+        "content": [
+          {
+            "type": "user",
+            "isSidechain": true,
+            "agentId": "explore-stopped",
+            "message": {
+              "role": "user",
+              "content": "go"
+            }
+          }
+        ],
+        "time": "2026-01-01T00:00:00.000Z"
+      },
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-explore-worktree.meta.json",
+        "content": [
+          {
+            "$text": "{\"agentType\":\"Explore\",\"isBuiltIn\":true,\"finished\":true,\"requireCanUseTool\":true,\"stoppedByUser\":false}"
+          }
+        ],
+        "time": "2026-01-01T00:00:00.000Z"
+      },
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-explore-worktree.jsonl",
+        "content": [
+          {
+            "type": "user",
+            "isSidechain": true,
+            "agentId": "explore-worktree",
+            "message": {
+              "role": "user",
+              "content": "go"
+            }
+          }
+        ],
+        "time": "2026-01-01T00:00:00.000Z"
+      },
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-explore.meta.json",
+        "content": [
+          {
+            "$text": "{\"agentType\":\"Explore\",\"isBuiltIn\":true,\"description\":\"d\",\"toolUseId\":\"t1\",\"finished\":true}"
+          }
+        ],
+        "time": "2026-01-01T00:00:00.000Z"
+      },
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-explore.jsonl",
+        "content": [
+          {
+            "type": "user",
+            "isSidechain": true,
+            "agentId": "explore",
+            "message": {
+              "role": "user",
+              "content": "go"
+            }
+          }
+        ],
+        "time": "2026-01-01T00:00:00.000Z"
+      },
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-plan-running.meta.json",
+        "content": [
+          {
+            "$text": "{\"agentType\":\"Plan\",\"isBuiltIn\":true,\"requireCanUseTool\":true,\"stoppedByUser\":true}"
+          }
+        ],
+        "time": "2026-01-01T00:00:00.000Z"
+      },
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-plan-running.jsonl",
+        "content": [
+          {
+            "type": "user",
+            "isSidechain": true,
+            "agentId": "plan-running",
+            "message": {
+              "role": "user",
+              "content": "go"
+            }
+          }
+        ],
+        "time": "2026-01-01T00:00:00.000Z"
+      },
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-web-fetch-running.meta.json",
+        "content": [
+          {
+            "$text": "{\"agentType\":\"web-fetch\",\"isBuiltIn\":true,\"requireCanUseTool\":true,\"stoppedByUser\":true}"
+          }
+        ],
+        "time": "2026-01-01T00:00:00.000Z"
+      },
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-web-fetch-running.jsonl",
+        "content": [
+          {
+            "type": "user",
+            "isSidechain": true,
+            "agentId": "web-fetch-running",
+            "message": {
+              "role": "user",
+              "content": "go"
+            }
+          }
+        ],
+        "time": "2026-01-01T00:00:00.000Z"
+      }
+    ]
+  }
+}

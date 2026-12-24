@@ -21,23 +21,13 @@ record_pass() {
   mv "$record.$$" "$record"
 }
 
-listed_run() {
-  local run
-  # A dispatched run was listed about 4s later on 2026-11-06.
-  for _ in $(seq 60); do
-    run="$(gh run list --workflow "$workflow" --branch "$ref" --limit 1 --json databaseId --jq '.[0].databaseId // empty')"
-    [ -z "$run" ] || { echo "$run"; return; }
-    sleep 2
-  done
-}
-
 cleanup() {
   if [ -n "$runner_pid" ]; then
     kill -TERM -- "-$runner_pid" 2>/dev/null || true
     record_runner_passes
   fi
   if [ -n "$watch_pid" ]; then kill "$watch_pid" 2>/dev/null || true; fi
-  if [ -z "$run_id" ] && [ -n "$dispatched" ]; then run_id="$(listed_run)"; fi
+  if [ -z "$run_id" ] && [ -n "$dispatched" ]; then run_id="$(listed_run "$workflow" "$ref")"; fi
   if [ -n "$run_id" ] && [ "${finished:-}" != 1 ]; then gh run cancel "$run_id" >/dev/null 2>&1 || true; fi
   if [ -n "$ref" ]; then git push --quiet origin --delete "$ref" >/dev/null 2>&1 || true; fi
 }
@@ -54,7 +44,7 @@ run_on_github() {
   fi
   dispatched=1
   gh workflow run "$workflow" --ref "$ref" -f "scenarios=$scenarios" -f repeat=1 >/dev/null
-  run_id="$(listed_run)"
+  run_id="$(listed_run "$workflow" "$ref")"
   [ -n "$run_id" ] || { echo "land: GitHub listed no $workflow run on $ref within 120s; nothing was pushed to main" >&2; exit 1; }
 
   url="$(gh run view "$run_id" --json url --jq .url)"
@@ -165,6 +155,7 @@ run_linux_checks() {
   shift
 
   cd "$(git rev-parse --show-toplevel)"
+  source scripts/lib/github-run.sh
 
   scenarios="$(git diff --name-only "$base...HEAD" | node app/scripts/real-app-harness/landing-scenarios.mjs "$@")"
   record="$(git rev-parse --git-common-dir)/attn-land-scenarios/$(git diff "$base...HEAD" | git patch-id --verbatim | cut -d' ' -f1)"

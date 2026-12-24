@@ -115,10 +115,27 @@ type AttnTileView = {
   ) => NativeSubscription
 }
 
+type AttnFiles = {
+  /** The size of a saved file, or -1. */
+  readonly held: (path: string) => number
+  readonly append: (path: string, bytes: Uint8Array) => void
+  readonly rename: (path: string, to: string) => void
+  readonly uri: (path: string) => string
+  readonly openedAt: (folder: string, at: number) => void
+  readonly read: (path: string, atMost: number) => Promise<Uint8Array>
+  /** Removes the files of every pairing but these, and each file last opened before a time. */
+  readonly prune: (pairings: ReadonlyArray<string>, openedBefore: number) => Promise<void>
+  /** Each answers false when this phone has nothing that shows the file. */
+  readonly play: (path: string, mediaType: string) => Promise<boolean>
+  readonly open: (path: string, mediaType: string) => Promise<boolean>
+  readonly share: (path: string, mediaType: string) => Promise<void>
+}
+
 export const crypto = (): AttnCrypto => expoModule('AttnCrypto')
 export const keychain = (): AttnKeychain => expoModule('AttnKeychain')
 export const scanner = (): AttnScanner => expoModule('AttnScanner')
 export const push = (): AttnPush | undefined => installedModule('AttnPush')
+export const files = (): AttnFiles => expoModule('AttnFiles')
 export const clipboard = (): ExpoClipboard => expoModule('ExpoClipboard')
 export const tileView = (): AttnTileView => expoModule('AttnTileView')
 

@@ -1,0 +1,75 @@
+{
+  "call": "copyTranscriptForFork",
+  "source": [
+    {
+      "parentUuid": null,
+      "isSidechain": false,
+      "type": "user",
+      "message": {
+        "role": "user",
+        "content": "message 1"
+      },
+      "uuid": "00000000-0000-4000-8000-000000000001",
+      "sessionId": "11111111-1111-4111-8111-111111111111"
+    },
+    {
+      "type": "file-history-snapshot",
+      "messageId": "00000000-0000-4000-8000-000000000001",
+      "snapshot": {
+        "messageId": "00000000-0000-4000-8000-000000000001",
+        "trackedFileBackups": {
+          "/work/a": {
+            "version": 1
+          }
+        },
+        "timestamp": "2026-12-01T00:00:00.000Z"
+      },
+      "isSnapshotUpdate": false
+    },
+    {
+      "type": "file-history-delta",
+      "messageId": "00000000-0000-4000-8000-000000000001",
+      "delta": {}
+    },
+    {
+      "type": "file-history-snapshot",
+      "messageId": "00000000-0000-4000-8000-000000000001",
+      "snapshot": null
+    }
+  ],
+  "want": {
+    "result": {
+      "wasCut": false
+    },
+    "output": [
+      {
+        "parentUuid": null,
+        "isSidechain": false,
+        "type": "user",
+        "message": {
+          "role": "user",
+          "content": "message 1"
+        },
+        "uuid": "00000000-0000-4000-8000-000000000001",
+        "sessionId": "11111111-1111-4111-8111-111111111111"
+      },
+      {
+        "type": "file-history-snapshot",
+        "messageId": "00000000-0000-4000-8000-000000000001",
+        "snapshot": {
+          "messageId": "00000000-0000-4000-8000-000000000001",
+          "trackedFileBackups": {},
+          "timestamp": "2026-12-01T00:00:00.000Z"
+        },
+        "isSnapshotUpdate": false
+      },
+      {
+        "type": "file-history-snapshot",
+        "messageId": "00000000-0000-4000-8000-000000000001",
+        "snapshot": {
+          "trackedFileBackups": {}
+        }
+      }
+    ]
+  }
+}

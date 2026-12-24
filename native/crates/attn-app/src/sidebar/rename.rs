@@ -1,8 +1,8 @@
 use attn_protocol::{DesktopRenameMessage, RenameResultMessage, RenameSessionMessage};
 use attn_ui::Tokens;
 use attn_ui::blocks::{Actions, Block, Popover, Refusal};
-use attn_ui::system::{Button, FieldState, Look, TextInput, line_box};
-use rune::{El, TextEdit, Tx};
+use attn_ui::system::{Button, FieldState, Look, Spot, TextInput, line_box};
+use rune::{Cx, El, TextEdit, Tx};
 use rune_kit::Placement;
 
 use crate::State;
@@ -34,12 +34,13 @@ impl Named {
 pub enum Opener {
     Control(String),
     Tile(String),
+    Screen(String),
 }
 
 impl Opener {
     fn key(&self) -> &str {
         match self {
-            Opener::Control(key) | Opener::Tile(key) => key,
+            Opener::Control(key) | Opener::Tile(key) | Opener::Screen(key) => key,
         }
     }
 }
@@ -234,24 +235,15 @@ fn settle(state: &mut State, named: &Named, refused: Option<String>, tx: &mut Tx
     }
 }
 
-pub(crate) fn view(state: &State, t: &Tokens) -> Option<El> {
+pub(crate) fn view(state: &State, cx: &Cx<State>, t: &Tokens) -> Option<El> {
     let rename = state.window.rename.as_ref()?;
-    Some(
-        rune_kit::popover::anchored(
-            attn_ui::kit(t),
-            popover(rename, t),
-            rename.under.key(),
-            match rename.under {
-                Opener::Control(_) => Placement::BottomEnd,
-                Opener::Tile(_) => Placement::BottomStart,
-            },
-            match rename.under {
-                Opener::Control(_) => 4.0,
-                Opener::Tile(_) => 0.0,
-            },
-        )
-        .focus_return(rename.under.key().to_owned()),
-    )
+    let (spot, gap) = match rename.under.clone() {
+        Opener::Control(key) => (Spot::Beside(key, Placement::BottomEnd), 4.0),
+        Opener::Tile(key) => (Spot::Beside(key, Placement::BottomStart), 0.0),
+        Opener::Screen(key) => (Spot::Over(key), 0.0),
+    };
+    let field = popover(rename, t).focus_return(rename.under.key().to_owned());
+    Some(spot.mount(field, gap, t, cx))
 }
 
 fn popover(rename: &Rename, t: &Tokens) -> El {

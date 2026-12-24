@@ -456,9 +456,6 @@ branch message_turns.go view: return v, false
 branch message_turns.go view: _ = json.Unmarshal(m.Raw, &v)
 	reason: a typed view of a message for attn's own readers (the stream-json mapper); the replay compares the raw lines the port yields, so no judge test reads a view
 
-branch opt.go Some: return Null[T]{value: v, state: nullSet} }
-	reason: a Go constructor for attn's callers; the replay reads Null values from JSON
-
 branch opt.go Null.IsNull: return n.state == nullNull }
 	reason: an accessor for attn's callers; the core reads Null values through Get
 
@@ -469,10 +466,10 @@ branch opt.go Record.MarshalJSON: return nil, err #2
 	reason: json.Marshal fails only on a value it cannot encode (a func, a channel, a NaN or an invalid json.RawMessage); this value holds only JSON the core decoded and Options values refuseUnsendable already encoded
 
 branch opt.go Record.UnmarshalJSON: return err
-	reason: the bytes already parsed: encoding/json validates the whole input before it calls UnmarshalJSON, and jsonStringify reads only values that decoded or that refuseUnsendable encoded, so the decoder cannot fail here
+	reason: the bytes already parsed: encoding/json validates the whole input before it calls UnmarshalJSON, and JSONStringify reads only values that decoded or that refuseUnsendable encoded, so the decoder cannot fail here
 
 branch opt.go Record.UnmarshalJSON: return err #2
-	reason: the bytes already parsed: encoding/json validates the whole input before it calls UnmarshalJSON, and jsonStringify reads only values that decoded or that refuseUnsendable encoded, so the decoder cannot fail here
+	reason: the bytes already parsed: encoding/json validates the whole input before it calls UnmarshalJSON, and JSONStringify reads only values that decoded or that refuseUnsendable encoded, so the decoder cannot fail here
 
 branch opt.go Record.UnmarshalJSON: return err #3
 	reason: a keyed object whose value does not fit the Record's value type; sdk.d.ts types every option and argument the core reads as a Record, and every CLI line fits its declaration
@@ -768,53 +765,41 @@ branch step.go Method: return MethodRow{}, false
 branch step.go CallMethod: return s, errNotBegun
 	reason: the zero State, which the query driver never steps because it always calls Begin first; TestTheZeroStateRefusesEveryEvent covers it
 
+branch stringify.go JSONStringify: return string(raw)
+	reason: the transcript case copySubagentsForFork/every-meta (agent not-json) pins it against the reference, and the judge runs no transcript case
+
+branch stringify.go arrayIndex: return int(n)
+	reason: the transcript case copyTranscriptForFork/rewritten-text pins it against the reference, and the judge runs no transcript case
+
 branch stringify.go jsNumber: mantissa, exponent, _ := strings.Cut(strconv.FormatFloat(f, 'e', -1, 64), "e")
 	request: a sweep case whose JSON option holds a number of 1e21 or more and one below 1e-6, so the argv token pins the SDK's exponent form
 
-branch stringify.go jsonStringify: return string(raw)
-	request: a sweep case whose JSON option holds a number beyond float64's range (1e400), nested in an object and in a list, so the argv token pins what the SDK writes for it
+branch stringify.go jsWriter.escape: after := w.in
+	reason: the transcript case copyTranscriptForFork/rewritten-text pins it against the reference, and the judge runs no transcript case
 
-branch stringify.go writeJSValue: return err
-	reason: the bytes already parsed: encoding/json validates the whole input before it calls UnmarshalJSON, and jsonStringify reads only values that decoded or that refuseUnsendable encoded, so the decoder cannot fail here
+branch stringify.go jsWriter.escape: hex := strconv.FormatInt(int64(r), 16)
+	reason: the transcript case copyTranscriptForFork/rewritten-text pins it against the reference, and the judge runs no transcript case
 
-branch stringify.go writeJSValue: return err #2
-	request: a sweep case whose JSON option holds a number beyond float64's range (1e400), nested in an object and in a list, so the argv token pins what the SDK writes for it
+branch stringify.go jsWriter.escape: w.in = after
+	reason: the transcript case copyTranscriptForFork/rewritten-text pins it against the reference, and the judge runs no transcript case
 
-branch stringify.go writeJSValue: return err #3
-	reason: the bytes already parsed: encoding/json validates the whole input before it calls UnmarshalJSON, and jsonStringify reads only values that decoded or that refuseUnsendable encoded, so the decoder cannot fail here
+branch stringify.go jsWriter.escape: w.out.WriteByte('/')
+	reason: the transcript case copyTranscriptForFork/rewritten-text pins it against the reference, and the judge runs no transcript case
 
-branch stringify.go writeJSValue: return err #4
-	request: a sweep case whose JSON option holds a number beyond float64's range (1e400), nested in an object and in a list, so the argv token pins what the SDK writes for it
+branch stringify.go jsWriter.escape: w.out.WriteRune(pair)
+	reason: the transcript case copyTranscriptForFork/rewritten-text pins it against the reference, and the judge runs no transcript case
 
-branch stringify.go writeJSValue: return err #5
-	request: a sweep case whose JSON option holds a number beyond float64's range (1e400), nested in an object and in a list, so the argv token pins what the SDK writes for it
+branch stringify.go jsWriter.number: end = len(w.in)
+	reason: the transcript case copyTranscriptForFork/bridge pins it against the reference, and the judge runs no transcript case
 
-branch stringify.go writeJSValue: b.WriteString("null")
-	request: a scenario or sweep case whose JSON option (settings or managedSettings) holds a null value, so the argv token pins how the SDK writes it
+branch stringify.go jsWriter.number: w.out.WriteString("null")
+	reason: the transcript case copyTranscriptForFork/rewritten-text pins it against the reference, and the judge runs no transcript case
 
-branch stringify.go writeJSValue: return fmt.Errorf("claudesdk: unexpected JSON token %v", t)
-	reason: json.Decoder's Token yields only delimiters, strings, numbers, booleans and null, so no other token reaches the default case
+branch stringify.go jsWriter.object: members[i].value = value
+	reason: the transcript case copyTranscriptForFork/rewritten-text pins it against the reference, and the judge runs no transcript case
 
-branch stringify.go hexByte: const digits = "0123456789abcdef"
-	request: a scenario or sweep case whose JSON option (settings, a jsonSchema or a managedSettings value) holds a string with \b, \f, \n, \r, \t and another control character below 0x20, so the argv token pins how the SDK escapes each
-
-branch stringify.go writeJSString: b.WriteString("\\b")
-	request: a scenario or sweep case whose JSON option (settings, a jsonSchema or a managedSettings value) holds a string with \b, \f, \n, \r, \t and another control character below 0x20, so the argv token pins how the SDK escapes each
-
-branch stringify.go writeJSString: b.WriteString("\\f")
-	request: a scenario or sweep case whose JSON option (settings, a jsonSchema or a managedSettings value) holds a string with \b, \f, \n, \r, \t and another control character below 0x20, so the argv token pins how the SDK escapes each
-
-branch stringify.go writeJSString: b.WriteString("\\n")
-	request: a scenario or sweep case whose JSON option (settings, a jsonSchema or a managedSettings value) holds a string with \b, \f, \n, \r, \t and another control character below 0x20, so the argv token pins how the SDK escapes each
-
-branch stringify.go writeJSString: b.WriteString("\\r")
-	request: a scenario or sweep case whose JSON option (settings, a jsonSchema or a managedSettings value) holds a string with \b, \f, \n, \r, \t and another control character below 0x20, so the argv token pins how the SDK escapes each
-
-branch stringify.go writeJSString: b.WriteString("\\t")
-	request: a scenario or sweep case whose JSON option (settings, a jsonSchema or a managedSettings value) holds a string with \b, \f, \n, \r, \t and another control character below 0x20, so the argv token pins how the SDK escapes each
-
-branch stringify.go writeJSString: b.WriteString("\\u00")
-	request: a scenario or sweep case whose JSON option (settings, a jsonSchema or a managedSettings value) holds a string with \b, \f, \n, \r, \t and another control character below 0x20, so the argv token pins how the SDK escapes each
+branch stringify.go jsWriter.value: end = len("null")
+	reason: the transcript case copyTranscriptForFork/rewritten-text pins it against the reference, and the judge runs no transcript case
 
 branch tasks.go State.replaceTasks: return
 	reason: a CLI frame or answer whose fields do not fit its sdk.d.ts declaration; every recorded line fits, and a scripted frame must cite a real example or its declaration

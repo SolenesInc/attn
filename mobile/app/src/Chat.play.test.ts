@@ -532,6 +532,22 @@ describe('a live chat', () => {
     ),
   )
 
+  it.effect('names a file dropped on a queued message, and never its place in a cache', () =>
+    opened((w) =>
+      Effect.gen(function* () {
+        const dropped = `/home/v/.attn/file-cache/files/p-1/${'a'.repeat(64)}/budget.pdf`
+        const inbox = [
+          { author: { id: 'local', name: 'You' }, text: `Then read \`${dropped}\``, steer: false },
+        ]
+        yield* shows(w, chatOf([asked('u', 'Fix it')], { state: { status: 'working', since: now, inbox } }))
+        yield* w.press(fold('Open queue, 1 message'))
+        const shown = (yield* w.texts(testId('chat-inbox')))[0]!
+        assert.include(shown, 'Then read budget.pdf')
+        assert.notInclude(shown, 'file-cache')
+      }),
+    ),
+  )
+
   it.effect('leaves a terminal session on the screen it had', () =>
     opened(
       (w) =>

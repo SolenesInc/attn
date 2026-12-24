@@ -28,8 +28,8 @@ Usage:
   attn instance env <name>      alias of: attn instance-env <name>
 
 Instance names must match [a-z0-9][a-z0-9-]{0,15}. "dev" is the development
-sibling (port 29849, ~/.attn-dev). `clean` refuses the default (production)
-instance unless given --force.
+sibling (port 29849, ~/.attn-dev). `clean` and `stop-app` refuse the default
+(production) instance unless given --force.
 "#;
 
 const VALID_FIELDS: &str = "instance,label,dataDir,socket,dbPath,wsPort,bundleId,appName,appPath,appExecutable,appDaemon,appCli,appLocalDataDir,appLockPath,deepLinkScheme,desktopEntry,mockGitHubPort";

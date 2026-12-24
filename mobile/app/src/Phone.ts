@@ -1,4 +1,5 @@
 import * as Native from '@effect/ui-native/Native'
+import { FileRefused, fetchFile, type FileLink } from 'attn-phone-core/files'
 import { ImageRefused, fetchImageData, type ImageSource } from 'attn-phone-core/images'
 import { fromBase64Url, toBase64, toBase64Url } from 'attn-phone-core/bytes'
 import { newChat, type Chat, type ChatView } from 'attn-phone-core/chat/chat'
@@ -33,6 +34,7 @@ import { phoneKeysFromSecrets, randomPhoneKeySecrets, type PhoneKeys } from 'att
 import { Clock, Context, Data, Effect, Layer, Queue, Schema, Stream } from 'effect'
 import * as TurboModuleRegistry from 'react-native/Libraries/TurboModule/TurboModuleRegistry'
 import * as native from './native'
+import { fileKeptMs, folderOf, saving, type OpenedFile, type SavedFile, type Saving } from './savedFiles'
 import {
   pushTokenBody,
   signPushToken,
@@ -52,6 +54,13 @@ const phoneError = (error: unknown) =>
   new PhoneError({ message: error instanceof Error ? error.message : String(error) })
 
 export class ImageRefusedError extends Data.TaggedError('ImageRefusedError')<{ readonly message: string }> {}
+
+class FileRefusedError extends Data.TaggedError('FileRefusedError')<{ readonly message: string }> {}
+
+export type FileNews =
+  | { readonly _tag: 'Receiving'; readonly file: OpenedFile; readonly received: number }
+  | { readonly _tag: 'Saved'; readonly file: SavedFile }
+  | { readonly _tag: 'Failed'; readonly message: string; readonly refused: boolean }
 
 export type HomeCommand = { readonly cmd: string; readonly [field: string]: unknown }
 
@@ -361,6 +370,16 @@ export class Phone extends Context.Service<
       pairingId: string,
       source: ImageSource,
     ) => Effect.Effect<string, PhoneError | ImageRefusedError>
+    /** Saves the file behind a link on this phone, going on from what an earlier try saved. Its end closes the file. */
+    readonly openFile: (pairingId: string, link: FileLink) => Stream.Stream<FileNews>
+    readonly readFile: (path: string, atMost: number) => Effect.Effect<string, PhoneError>
+    /** Answers false when nothing on this phone shows the file. */
+    readonly showFile: (
+      how: 'play' | 'open',
+      file: Pick<SavedFile, 'path' | 'mediaType'>,
+    ) => Effect.Effect<boolean, PhoneError>
+    readonly shareFile: (file: Pick<SavedFile, 'path' | 'mediaType'>) => Effect.Effect<void, PhoneError>
+    readonly forgetOldFiles: (pairings: ReadonlyArray<Pairing>) => Effect.Effect<void>
     readonly copy: (text: string) => Effect.Effect<void, PhoneError>
     readonly timing: (reps: number) => Effect.Effect<string, PhoneError>
     readonly loadModuleData: Effect.Effect<PhoneModuleData, PhoneError>
@@ -441,6 +460,18 @@ export class Phone extends Context.Service<
             : Effect.succeed(link)
         })
 
+      const forgetOldFiles = (pairings: ReadonlyArray<Pairing>) =>
+        Effect.flatMap(Clock.currentTimeMillis, (now) =>
+          Effect.tryPromise(() =>
+            native.files().prune(
+              pairings.map(({ id }) => folderOf(id)),
+              now - fileKeptMs,
+            ),
+          ),
+        ).pipe(
+          Effect.catch((error) => Effect.logError('attn could not remove old files from this phone', error)),
+        )
+
       const savePairings = (pairings: ReadonlyArray<Pairing>) =>
         Effect.tryPromise({
           try: async () => {
@@ -449,7 +480,7 @@ export class Phone extends Context.Service<
             await forgetPushKeysOutside(pairings)
           },
           catch: phoneError,
-        })
+        }).pipe(Effect.andThen(forgetOldFiles(pairings)))
 
       return {
         loadPairings: Effect.gen(function* () {
@@ -457,7 +488,7 @@ export class Phone extends Context.Service<
             try: () => readStoredPairings(keychain),
             catch: phoneError,
           })
-          if (merged) yield* savePairings(pairings)
+          yield* merged ? savePairings(pairings) : forgetOldFiles(pairings)
           return pairings
         }),
         savePairings,
@@ -549,6 +580,51 @@ export class Phone extends Context.Service<
             ),
             Effect.map(({ bytes, mimeType }) => `data:${mimeType};base64,${toBase64(bytes)}`),
           ),
+        openFile: (pairingId, fileLink) =>
+          Stream.callback<FileNews>(
+            (queue) =>
+              Effect.gen(function* () {
+                const link = yield* linked(pairingId)
+                const now = yield* Clock.currentTimeMillis
+                let saved: Saving | undefined
+                yield* Effect.tryPromise({
+                  try: (left) =>
+                    fetchFile(
+                      link,
+                      fileLink,
+                      (opened) => (saved = saving(native.files(), pairingId, fileLink, opened)).part,
+                      (received) =>
+                        Queue.offerUnsafe(queue, { _tag: 'Receiving', file: saved!.file, received }),
+                      left,
+                    ),
+                  catch: (error) =>
+                    error instanceof FileRefused
+                      ? new FileRefusedError({ message: error.message })
+                      : phoneError(error),
+                })
+                Queue.offerUnsafe(queue, { _tag: 'Saved', file: saved!.finish(now) })
+              }).pipe(
+                Effect.catch((error) =>
+                  Queue.offer(queue, {
+                    _tag: 'Failed',
+                    message: error.message,
+                    refused: error instanceof FileRefusedError,
+                  }),
+                ),
+                Effect.andThen(Effect.never),
+              ),
+            { bufferSize: 1, strategy: 'sliding' },
+          ),
+        readFile: (path, atMost) =>
+          Effect.tryPromise({
+            try: async () => new TextDecoder().decode(await native.files().read(path, atMost)),
+            catch: phoneError,
+          }),
+        showFile: (how, { path, mediaType }) =>
+          Effect.tryPromise({ try: () => native.files()[how](path, mediaType), catch: phoneError }),
+        shareFile: ({ path, mediaType }) =>
+          Effect.tryPromise({ try: () => native.files().share(path, mediaType), catch: phoneError }),
+        forgetOldFiles,
         copy: (text) =>
           Effect.tryPromise({
             try: async () => {

@@ -2,6 +2,7 @@ use attn_protocol::{SnoozeTurnMessage, WaitSessionMessage};
 use attn_ui::Tokens;
 pub(crate) use attn_ui::blocks::snooze::{CHOICES, Choice};
 use attn_ui::blocks::snooze::{SnoozeDoes, SnoozeMenu, first_item};
+use attn_ui::system::Spot;
 use rune::{Cx, El, Tx};
 
 use crate::State;
@@ -111,10 +112,8 @@ pub(crate) fn view(state: &State, cx: &Cx<State>, t: &Tokens) -> Vec<El> {
     let placed = match &menu.under {
         Some(under) => built.anchor(under.clone()),
         None => {
-            let tile = crate::desktop::on_screen_tile(state, &menu.session)
-                .and_then(|tile| cx.layout(&tile))
-                .or_else(|| cx.layout("window"));
-            built.centered_in(tile.unwrap_or_default())
+            let tile = crate::desktop::on_screen_tile(state, &menu.session);
+            built.spot(&Spot::Over(tile.unwrap_or_else(|| "window".into())), cx)
         }
     };
     let mut layer = Vec::new();

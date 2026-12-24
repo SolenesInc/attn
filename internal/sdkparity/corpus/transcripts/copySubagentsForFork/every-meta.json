@@ -1,0 +1,688 @@
+{
+  "call": "copySubagentsForFork",
+  "options": {
+    "sourceFile": "<root>/src/S.jsonl",
+    "forkFile": "<root>/dst/F.jsonl",
+    "agentIds": [
+      "fin",
+      "running",
+      "custom",
+      "custom-running",
+      "stopped",
+      "copied",
+      "fork",
+      "fork-running",
+      "unknown-field",
+      "every-field",
+      "other-built-in",
+      "other-built-in-running",
+      "not-json",
+      "no-meta",
+      "not-built-in"
+    ]
+  },
+  "files": {
+    "dst/F.jsonl": [],
+    "src/S/subagents/agent-copied.jsonl": [
+      {
+        "type": "user",
+        "isSidechain": true,
+        "agentId": "copied",
+        "message": {
+          "role": "user",
+          "content": "go"
+        }
+      }
+    ],
+    "src/S/subagents/agent-copied.meta.json": [
+      {
+        "agentType": "general-purpose",
+        "isBuiltIn": true,
+        "description": "d",
+        "toolUseId": "t1",
+        "spawnDepth": 1,
+        "finished": true,
+        "stoppedByUser": true,
+        "stoppedForCopy": true
+      }
+    ],
+    "src/S/subagents/agent-custom-running.jsonl": [
+      {
+        "type": "user",
+        "isSidechain": true,
+        "agentId": "custom-running",
+        "message": {
+          "role": "user",
+          "content": "go"
+        }
+      }
+    ],
+    "src/S/subagents/agent-custom-running.meta.json": [
+      {
+        "agentType": "reviewer",
+        "toolUseId": "t1"
+      }
+    ],
+    "src/S/subagents/agent-custom.jsonl": [
+      {
+        "type": "user",
+        "isSidechain": true,
+        "agentId": "custom",
+        "message": {
+          "role": "user",
+          "content": "go"
+        }
+      }
+    ],
+    "src/S/subagents/agent-custom.meta.json": [
+      {
+        "agentType": "reviewer",
+        "isBuiltIn": false,
+        "finished": true,
+        "toolUseId": "t1"
+      }
+    ],
+    "src/S/subagents/agent-every-field.jsonl": [
+      {
+        "type": "user",
+        "isSidechain": true,
+        "agentId": "every-field",
+        "message": {
+          "role": "user",
+          "content": "go"
+        }
+      }
+    ],
+    "src/S/subagents/agent-every-field.meta.json": [
+      {
+        "agentType": "general-purpose",
+        "isBuiltIn": true,
+        "launchedWithDefaults": true,
+        "description": "d",
+        "toolUseId": "t1",
+        "spawnDepth": 1,
+        "requestShape": "background",
+        "requestNonInteractive": true,
+        "model": "m",
+        "pickedEffortModel": "m",
+        "modelNotNamed": true,
+        "name": "n",
+        "effort": "high",
+        "stoppedByUser": false,
+        "finished": true
+      }
+    ],
+    "src/S/subagents/agent-fin.jsonl": [
+      {
+        "type": "user",
+        "isSidechain": true,
+        "agentId": "fin",
+        "message": {
+          "role": "user",
+          "content": "go"
+        }
+      }
+    ],
+    "src/S/subagents/agent-fin.meta.json": [
+      {
+        "agentType": "general-purpose",
+        "isBuiltIn": true,
+        "description": "d",
+        "toolUseId": "t1",
+        "spawnDepth": 1,
+        "finished": true
+      }
+    ],
+    "src/S/subagents/agent-fork-running.jsonl": [
+      {
+        "type": "user",
+        "isSidechain": true,
+        "agentId": "fork-running",
+        "message": {
+          "role": "user",
+          "content": "go"
+        }
+      }
+    ],
+    "src/S/subagents/agent-fork-running.meta.json": [
+      {
+        "agentType": "fork",
+        "isFork": true
+      }
+    ],
+    "src/S/subagents/agent-fork.jsonl": [
+      {
+        "type": "user",
+        "isSidechain": true,
+        "agentId": "fork",
+        "message": {
+          "role": "user",
+          "content": "go"
+        }
+      }
+    ],
+    "src/S/subagents/agent-fork.meta.json": [
+      {
+        "agentType": "fork",
+        "isFork": true,
+        "finished": true
+      }
+    ],
+    "src/S/subagents/agent-no-meta.jsonl": [
+      {
+        "type": "user",
+        "isSidechain": true,
+        "agentId": "no-meta",
+        "message": {
+          "role": "user",
+          "content": "go"
+        }
+      }
+    ],
+    "src/S/subagents/agent-not-built-in.jsonl": [
+      {
+        "type": "user",
+        "isSidechain": true,
+        "agentId": "not-built-in",
+        "message": {
+          "role": "user",
+          "content": "go"
+        }
+      }
+    ],
+    "src/S/subagents/agent-not-built-in.meta.json": [
+      {
+        "agentType": "general-purpose",
+        "isBuiltIn": false,
+        "toolUseId": "t1",
+        "finished": true
+      }
+    ],
+    "src/S/subagents/agent-not-json.jsonl": [
+      {
+        "type": "user",
+        "isSidechain": true,
+        "agentId": "not-json",
+        "message": {
+          "role": "user",
+          "content": "go"
+        }
+      }
+    ],
+    "src/S/subagents/agent-not-json.meta.json": [
+      "nope"
+    ],
+    "src/S/subagents/agent-other-built-in-running.jsonl": [
+      {
+        "type": "user",
+        "isSidechain": true,
+        "agentId": "other-built-in-running",
+        "message": {
+          "role": "user",
+          "content": "go"
+        }
+      }
+    ],
+    "src/S/subagents/agent-other-built-in-running.meta.json": [
+      {
+        "agentType": "Explore",
+        "isBuiltIn": true
+      }
+    ],
+    "src/S/subagents/agent-other-built-in.jsonl": [
+      {
+        "type": "user",
+        "isSidechain": true,
+        "agentId": "other-built-in",
+        "message": {
+          "role": "user",
+          "content": "go"
+        }
+      }
+    ],
+    "src/S/subagents/agent-other-built-in.meta.json": [
+      {
+        "agentType": "Explore",
+        "isBuiltIn": true,
+        "finished": true
+      }
+    ],
+    "src/S/subagents/agent-running.jsonl": [
+      {
+        "type": "user",
+        "isSidechain": true,
+        "agentId": "running",
+        "message": {
+          "role": "user",
+          "content": "go"
+        }
+      }
+    ],
+    "src/S/subagents/agent-running.meta.json": [
+      {
+        "agentType": "general-purpose",
+        "isBuiltIn": true,
+        "description": "d",
+        "toolUseId": "t1",
+        "spawnDepth": 1
+      }
+    ],
+    "src/S/subagents/agent-stopped.jsonl": [
+      {
+        "type": "user",
+        "isSidechain": true,
+        "agentId": "stopped",
+        "message": {
+          "role": "user",
+          "content": "go"
+        }
+      }
+    ],
+    "src/S/subagents/agent-stopped.meta.json": [
+      {
+        "agentType": "general-purpose",
+        "isBuiltIn": true,
+        "description": "d",
+        "toolUseId": "t1",
+        "spawnDepth": 1,
+        "finished": true,
+        "stoppedByUser": true
+      }
+    ],
+    "src/S/subagents/agent-unknown-field.jsonl": [
+      {
+        "type": "user",
+        "isSidechain": true,
+        "agentId": "unknown-field",
+        "message": {
+          "role": "user",
+          "content": "go"
+        }
+      }
+    ],
+    "src/S/subagents/agent-unknown-field.meta.json": [
+      {
+        "agentType": "general-purpose",
+        "isBuiltIn": true,
+        "description": "d",
+        "toolUseId": "t1",
+        "spawnDepth": 1,
+        "finished": true,
+        "worktreePath": "/work/a"
+      }
+    ]
+  },
+  "want": {
+    "created": [
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-copied.meta.json",
+        "content": [
+          {
+            "$text": "{\"finished\":true,\"requireCanUseTool\":true,\"stoppedByUser\":true,\"stoppedForCopy\":true,\"toolUseId\":\"t1\"}"
+          }
+        ],
+        "time": "2026-01-01T00:00:00.000Z"
+      },
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-copied.jsonl",
+        "content": [
+          {
+            "type": "user",
+            "isSidechain": true,
+            "agentId": "copied",
+            "message": {
+              "role": "user",
+              "content": "go"
+            }
+          }
+        ],
+        "time": "2026-01-01T00:00:00.000Z"
+      },
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-custom-running.meta.json",
+        "content": [
+          {
+            "$text": "{\"requireCanUseTool\":true,\"stoppedByUser\":true,\"toolUseId\":\"t1\"}"
+          }
+        ],
+        "time": "2026-01-01T00:00:00.000Z"
+      },
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-custom-running.jsonl",
+        "content": [
+          {
+            "type": "user",
+            "isSidechain": true,
+            "agentId": "custom-running",
+            "message": {
+              "role": "user",
+              "content": "go"
+            }
+          }
+        ],
+        "time": "2026-01-01T00:00:00.000Z"
+      },
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-custom.meta.json",
+        "content": [
+          {
+            "$text": "{\"finished\":true,\"requireCanUseTool\":true,\"stoppedByUser\":true,\"stoppedForCopy\":true,\"toolUseId\":\"t1\"}"
+          }
+        ],
+        "time": "2026-01-01T00:00:00.000Z"
+      },
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-custom.jsonl",
+        "content": [
+          {
+            "type": "user",
+            "isSidechain": true,
+            "agentId": "custom",
+            "message": {
+              "role": "user",
+              "content": "go"
+            }
+          }
+        ],
+        "time": "2026-01-01T00:00:00.000Z"
+      },
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-every-field.meta.json",
+        "content": [
+          {
+            "$text": "{\"agentType\":\"general-purpose\",\"isBuiltIn\":true,\"launchedWithDefaults\":true,\"description\":\"d\",\"toolUseId\":\"t1\",\"spawnDepth\":1,\"requestShape\":\"background\",\"requestNonInteractive\":true,\"model\":\"m\",\"pickedEffortModel\":\"m\",\"modelNotNamed\":true,\"name\":\"n\",\"effort\":\"high\",\"stoppedByUser\":false,\"finished\":true}"
+          }
+        ],
+        "time": "2026-01-01T00:00:00.000Z"
+      },
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-every-field.jsonl",
+        "content": [
+          {
+            "type": "user",
+            "isSidechain": true,
+            "agentId": "every-field",
+            "message": {
+              "role": "user",
+              "content": "go"
+            }
+          }
+        ],
+        "time": "2026-01-01T00:00:00.000Z"
+      },
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-fin.meta.json",
+        "content": [
+          {
+            "$text": "{\"agentType\":\"general-purpose\",\"isBuiltIn\":true,\"description\":\"d\",\"toolUseId\":\"t1\",\"spawnDepth\":1,\"finished\":true}"
+          }
+        ],
+        "time": "2026-01-01T00:00:00.000Z"
+      },
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-fin.jsonl",
+        "content": [
+          {
+            "type": "user",
+            "isSidechain": true,
+            "agentId": "fin",
+            "message": {
+              "role": "user",
+              "content": "go"
+            }
+          }
+        ],
+        "time": "2026-01-01T00:00:00.000Z"
+      },
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-fork-running.jsonl",
+        "content": [
+          {
+            "type": "user",
+            "isSidechain": true,
+            "agentId": "fork-running",
+            "message": {
+              "role": "user",
+              "content": "go"
+            }
+          }
+        ],
+        "time": "2026-01-01T00:00:00.000Z"
+      },
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-fork.meta.json",
+        "content": [
+          {
+            "$text": "{\"agentType\":\"general-purpose\",\"finished\":true}"
+          }
+        ],
+        "time": "2026-01-01T00:00:00.000Z"
+      },
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-fork.jsonl",
+        "content": [
+          {
+            "type": "user",
+            "isSidechain": true,
+            "agentId": "fork",
+            "message": {
+              "role": "user",
+              "content": "go"
+            }
+          }
+        ],
+        "time": "2026-01-01T00:00:00.000Z"
+      },
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-no-meta.meta.json",
+        "content": [
+          {
+            "$text": "{\"requireCanUseTool\":true,\"stoppedByUser\":true}"
+          }
+        ]
+      },
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-no-meta.jsonl",
+        "content": [
+          {
+            "type": "user",
+            "isSidechain": true,
+            "agentId": "no-meta",
+            "message": {
+              "role": "user",
+              "content": "go"
+            }
+          }
+        ],
+        "time": "2026-01-01T00:00:00.000Z"
+      },
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-not-built-in.meta.json",
+        "content": [
+          {
+            "$text": "{\"finished\":true,\"requireCanUseTool\":true,\"stoppedByUser\":true,\"stoppedForCopy\":true,\"toolUseId\":\"t1\"}"
+          }
+        ],
+        "time": "2026-01-01T00:00:00.000Z"
+      },
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-not-built-in.jsonl",
+        "content": [
+          {
+            "type": "user",
+            "isSidechain": true,
+            "agentId": "not-built-in",
+            "message": {
+              "role": "user",
+              "content": "go"
+            }
+          }
+        ],
+        "time": "2026-01-01T00:00:00.000Z"
+      },
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-not-json.meta.json",
+        "content": [
+          {
+            "$text": "{\"requireCanUseTool\":true,\"stoppedByUser\":true}"
+          }
+        ],
+        "time": "2026-01-01T00:00:00.000Z"
+      },
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-not-json.jsonl",
+        "content": [
+          {
+            "type": "user",
+            "isSidechain": true,
+            "agentId": "not-json",
+            "message": {
+              "role": "user",
+              "content": "go"
+            }
+          }
+        ],
+        "time": "2026-01-01T00:00:00.000Z"
+      },
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-other-built-in-running.meta.json",
+        "content": [
+          {
+            "$text": "{\"agentType\":\"Explore\",\"isBuiltIn\":true,\"requireCanUseTool\":true,\"stoppedByUser\":true}"
+          }
+        ],
+        "time": "2026-01-01T00:00:00.000Z"
+      },
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-other-built-in-running.jsonl",
+        "content": [
+          {
+            "type": "user",
+            "isSidechain": true,
+            "agentId": "other-built-in-running",
+            "message": {
+              "role": "user",
+              "content": "go"
+            }
+          }
+        ],
+        "time": "2026-01-01T00:00:00.000Z"
+      },
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-other-built-in.meta.json",
+        "content": [
+          {
+            "$text": "{\"agentType\":\"Explore\",\"isBuiltIn\":true,\"finished\":true}"
+          }
+        ],
+        "time": "2026-01-01T00:00:00.000Z"
+      },
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-other-built-in.jsonl",
+        "content": [
+          {
+            "type": "user",
+            "isSidechain": true,
+            "agentId": "other-built-in",
+            "message": {
+              "role": "user",
+              "content": "go"
+            }
+          }
+        ],
+        "time": "2026-01-01T00:00:00.000Z"
+      },
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-running.jsonl",
+        "content": [
+          {
+            "type": "user",
+            "isSidechain": true,
+            "agentId": "running",
+            "message": {
+              "role": "user",
+              "content": "go"
+            }
+          }
+        ],
+        "time": "2026-01-01T00:00:00.000Z"
+      },
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-stopped.meta.json",
+        "content": [
+          {
+            "$text": "{\"finished\":true,\"requireCanUseTool\":true,\"stoppedByUser\":true,\"toolUseId\":\"t1\"}"
+          }
+        ],
+        "time": "2026-01-01T00:00:00.000Z"
+      },
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-stopped.jsonl",
+        "content": [
+          {
+            "type": "user",
+            "isSidechain": true,
+            "agentId": "stopped",
+            "message": {
+              "role": "user",
+              "content": "go"
+            }
+          }
+        ],
+        "time": "2026-01-01T00:00:00.000Z"
+      },
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-unknown-field.meta.json",
+        "content": [
+          {
+            "$text": "{\"finished\":true,\"requireCanUseTool\":true,\"stoppedByUser\":true,\"stoppedForCopy\":true,\"toolUseId\":\"t1\"}"
+          }
+        ],
+        "time": "2026-01-01T00:00:00.000Z"
+      },
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-unknown-field.jsonl",
+        "content": [
+          {
+            "type": "user",
+            "isSidechain": true,
+            "agentId": "unknown-field",
+            "message": {
+              "role": "user",
+              "content": "go"
+            }
+          }
+        ],
+        "time": "2026-01-01T00:00:00.000Z"
+      }
+    ]
+  }
+}

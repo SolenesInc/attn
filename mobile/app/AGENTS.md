@@ -98,6 +98,10 @@ appropriate for ASCII-8BIT` unless `LANG=en_US.UTF-8`.
   frames, and stops while it is off screen. Its Android view overrides `onLayout`
   with nothing: an `ExpoView` is a `LinearLayout`, which would lay out again the
   children that React Native has placed.
+- iOS draws nothing for a text view that is thousands of rows tall.
+  `textBlocks` in `src/longText.ts` cuts a file's text into views it can draw.
+- The app is portrait on iOS, except while `attn-files` plays a video:
+  `PlayerOrientation` in `modules/attn-files` then allows landscape.
 - `attn-rounded-text` draws the rounded background behind inline code, which React
   Native text cannot. It rests on React Native's text effects, whose API is
   marked unstable: check inline code on both phones after a React Native upgrade.
@@ -159,9 +163,11 @@ uploads for team `VMGP8G85TK`.
 - **Runner:** `testflight.yml` pins `macos-26` + Xcode 26.6 via `DEVELOPER_DIR`.
   Ad-hoc archive fails locally under Xcode 26.3/26.6 ("requires a provisioning
   profile"); test archive changes on `macos-26`.
-- **Dropped builds:** when GitHub has no `macos-26` machine, it ends the upload
-  job as cancelled. `scripts/testflight-retry.sh` then starts the workflow again,
-  and the workflow alerts Discord when it gives up.
+- **Dropped builds:** when GitHub has no `macos-26` machine, it drops the upload
+  job. The jobs API then says `cancelled`, but `needs.upload.result` holds
+  `abandoned`, a word that GitHub's docs leave out.
+  `scripts/testflight-retry.sh` then starts the workflow again, and the workflow
+  alerts Discord when it gives up.
 - **App record:** `codes.attn.mobile` + `codes.attn.mobile.NotificationService`.
   `409 Upload limit reached` clears after 24 h.
 

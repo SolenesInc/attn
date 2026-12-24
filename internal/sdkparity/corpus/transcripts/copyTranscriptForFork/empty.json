@@ -1,0 +1,11 @@
+{
+  "call": "copyTranscriptForFork",
+  "options": {
+    "sessionId": "99999999-9999-4999-8999-999999999999"
+  },
+  "want": {
+    "result": {
+      "wasCut": false
+    }
+  }
+}

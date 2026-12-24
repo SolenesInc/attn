@@ -23,6 +23,16 @@ export const AppRoute = Route.union({
   AskCommand: Route.make('/ask-command/:pairingId/:askId/:index', {
     params: { pairingId: Schema.String, askId: Schema.String, index: Schema.String },
   }),
+  File: Route.make('/file/:pairingId', {
+    params: { pairingId: Schema.String },
+    search: {
+      target: Schema.String,
+      askId: Schema.optional(Schema.String),
+      sessionId: Schema.optional(Schema.String),
+      entryId: Schema.optional(Schema.String),
+      seedId: Schema.optional(Schema.String),
+    },
+  }),
   Artifact: Route.make('/artifact/:pairingId/:askId/:artifactId', {
     params: { pairingId: Schema.String, askId: Schema.String, artifactId: Schema.String },
     search: { state: Schema.optional(Schema.String) },
@@ -87,6 +97,10 @@ export const navigationOf = (message: AppMessage) => {
       )
     case 'PressedSeed':
       return open(AppRoute.Seed({ params: { pairingId: message.pairingId, seedId: message.seedId } }))
+    case 'PressedFile': {
+      const { _tag, pairingId, ...search } = message
+      return open(AppRoute.File({ params: { pairingId }, search }))
+    }
     case 'PressedModule':
       return open(AppRoute.Module({ params: { pairingId: message.pairingId } }))
     case 'PressedNotifications':

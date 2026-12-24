@@ -89,7 +89,7 @@ pub use mark::{
     bar_stack, code_span, dot_on_line, grounded, marked, meter, meter_of, meter_ticked, sparkline,
     strong_span, whole_code, whole_code_layout, with_command, written_footnote_span,
 };
-pub use menu::Menu;
+pub use menu::{Menu, Spot};
 pub use pager::pager;
 pub use press_area::{hears_press_outside, holds_keys, pick_area, press_area};
 pub use radius::Radius;

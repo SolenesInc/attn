@@ -95,6 +95,10 @@ impl Overlay {
                 | Overlay::ChatPermission
                 | Overlay::ImagePreview
                 | Overlay::ModuleConfirm
+                | Overlay::Snooze
+                | Overlay::HarnessMenu
+                | Overlay::Rename
+                | Overlay::PullRequestMerge
         )
     }
 }

@@ -258,11 +258,12 @@ mock GitHub, `$ATTN_TOOL_HOME`, and the env file (keeping the env file if a
 local step fails so you can re-run). Close any terminal that sourced the env
 file.
 
-Never pass `--force` to `attn instance clean` (it already refuses the default
-production instance). If `clean` reports a live app, run `./attn instance
-stop-app` in the instance shell and run `clean.sh` again. If it reports
-anything else it could not stop, leave the process alone and bring `clean`'s
-output to the user; never kill by lookup or delete a data folder by hand.
+Never pass `--force` to `attn instance clean` or `attn instance stop-app`.
+Without it, both refuse the default production instance. If `clean` reports a
+live app, run `./attn instance stop-app` in the instance shell and run
+`clean.sh` again. If it reports anything else it could not stop, leave the
+process alone and bring `clean`'s output to the user; never kill by lookup or
+delete a data folder by hand.
 
 Keep proof in your own folder or on your stake, which cleaning leaves alone.
 

@@ -12,15 +12,16 @@ use attn_protocol::{
 };
 use attn_tile::{Data, Outcome};
 use attn_ui::blocks::Actions;
-use attn_ui::system::{Button, Look};
+use attn_ui::system::{Button, Look, Spot};
 use attn_ui::{Dialog, Tokens};
 use rune::{El, Tx};
+use rune_kit::Placement;
 use serde::Serialize;
 use serde_json::Value;
 
 use super::in_profile;
 use crate::requests::Answer;
-use crate::sidebar::{actions, queue, session_menu, snooze};
+use crate::sidebar::{actions, queue, rename, session_menu, snooze};
 use crate::{Action, State};
 
 /// attn's own commands are its actions, named by action id; a module's own command names hold no dot.
@@ -299,7 +300,7 @@ fn execute(
                     .refused(format!("attn.run(\"{command}\") needs id, the agent's id"));
             };
             let ran = agent(state, &id)
-                .and_then(|session| on_agent(state, Some(tile), command, &session, &args, tx));
+                .and_then(|session| on_agent(state, tile, command, &session, &args, tx));
             ask_home(state, ran, outcome, tx);
         }
         Target::Member => {
@@ -407,17 +408,25 @@ fn drawing_name(tile: &TileKey) -> String {
     }
 }
 
-/// What one of attn's own menus opens beside for a command run from `tile`: the part that its
-/// `anchor` names, else the whole tile. Refused where the person does not see the tile, because
-/// the menu would hold their keyboard beside a part that is gone.
-fn menu_anchor(state: &State, tile: &TileKey, args: &Args) -> Result<String, String> {
+/// Where one of attn's own menus opens for a command run from `tile`: under the part that its
+/// `anchor` names, else over the middle of the screen. Refused where the person does not see the
+/// tile, because the menu would hold their keyboard beside a part that is gone.
+fn menu_anchor(state: &State, tile: &TileKey, args: &Args) -> Result<Spot, String> {
+    let screen = screen_anchor(state, tile)?;
+    Ok(match args.text("anchor").filter(|key| !key.is_empty()) {
+        Some(key) => {
+            let part = attn_tile::part_key(&drawing_name(tile), &key);
+            Spot::Beside(part, Placement::BottomStart)
+        }
+        None => Spot::Over(screen),
+    })
+}
+
+fn screen_anchor(state: &State, tile: &TileKey) -> Result<String, String> {
     if !super::seen(state).contains(tile) {
         return Err(MENU_OUT_OF_VIEW.into());
     }
-    Ok(match args.text("anchor").filter(|key| !key.is_empty()) {
-        Some(key) => attn_tile::part_key(&drawing_name(tile), &key),
-        None => format!("tile.{}", tile.tile),
-    })
+    Ok(format!("tile.{}.render", drawing_name(tile)))
 }
 
 fn keyboard_of(tile: &TileKey) -> Option<String> {
@@ -956,7 +965,7 @@ fn agent(state: &State, id: &str) -> Result<Session, String> {
 
 fn on_agent(
     state: &mut State,
-    tile: Option<&TileKey>,
+    tile: &TileKey,
     command: &str,
     session: &Session,
     args: &Args,
@@ -996,12 +1005,12 @@ fn on_agent(
                 if (target.read)(state, &target.id).is_none() {
                     return Err(format!("open {name}'s chat before changing its model"));
                 }
-                let part = tile
-                    .filter(|_| args.text("anchor").is_some_and(|key| !key.is_empty()))
-                    .map(|tile| menu_anchor(state, tile, args))
-                    .transpose()?;
-                let anchor = part
-                    .or_else(|| crate::chat::chip_mounted(state, &id).then(|| target.chip_key()));
+                let anchor = match menu_anchor(state, tile, args)? {
+                    Spot::Beside(part, _) => Some(part),
+                    Spot::Over(_) => {
+                        crate::chat::chip_mounted(state, &id).then(|| target.chip_key())
+                    }
+                };
                 crate::settings::open_route_picker_at(state, target, anchor, None, tx);
                 return Ok(Ran::Here);
             }
@@ -1031,6 +1040,7 @@ fn on_agent(
         )),
         "session.snooze" => match args.text("until") {
             None => {
+                screen_anchor(state, tile)?;
                 snooze::open(state, &id, name, None, tx);
                 Ok(Ran::Here)
             }
@@ -1071,7 +1081,12 @@ fn on_agent(
         ),
         "session.rename" => match args.text("name") {
             None => {
-                crate::dispatch(state, Action::RenameSession { session: id }, tx);
+                let screen = screen_anchor(state, tile)?;
+                let under = match crate::desktop::on_screen_tile(state, &id) {
+                    Some(agent) => rename::Opener::Tile(format!("{agent}.header")),
+                    None => rename::Opener::Screen(screen),
+                };
+                rename::session(state, &id, under, tx);
                 Ok(Ran::Here)
             }
             Some(label) => at_home(

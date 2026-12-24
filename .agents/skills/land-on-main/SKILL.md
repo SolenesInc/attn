@@ -87,12 +87,12 @@ verifier with the finding, its `file:line`, `HEAD`, the direction, and
 
 ## Note
 
-Write a short `.land/note.md` for readers of the feed
-(`https://land-feed.caketroll.cloud/SolenesInc/attn`): one or two sentences on
-what changed for users or maintainers and why. For an app-visible change on
-macOS, you can capture a clip with `land record <name> --instance <instance>
-[--seconds N]` (which wraps `scripts/pr-evidence.sh record` into `$LAND_MEDIA`)
-and paste the printed markdown line into `.land/note.md`.
+Write `.land/note.md` as `land guide` says. attn's feed is
+`https://land-feed.caketroll.cloud/SolenesInc/attn`.
+
+To record a clip of the app on macOS, run `land record <name> --instance
+<instance> [--seconds N]` (which wraps `scripts/pr-evidence.sh record` into
+`$LAND_MEDIA`) and paste the printed markdown line into `.land/note.md`.
 
 ## Land
 
@@ -108,6 +108,13 @@ land
 One selected scenario adds about five minutes, and 23 added about 17. The gate
 prints the run's URL while checks run, cancels the scenario run if checks fail,
 and skips any scenario that already passed for the same diff.
+
+When a native landing comes from a Mac, the gate also pushes it to a temporary
+`land-clippy/` branch, where GitHub runs the clippy of CI's Linux Native job
+(`scripts/native-clippy-on-linux`). The gate does not wait for it. It refuses
+the landing if clippy rejects the code before the other checks pass. If GitHub
+gives no verdict by then, the landing goes through and CI's Linux Native job
+checks it.
 
 A failing landing test stops the push like any other check, whether you touched
 the test or not. Never re-run `land` or the test blindly hoping it passes:

@@ -10,6 +10,7 @@ import { AskCommand } from './AskCommandScreen'
 import { AnswerCall, ContinueChat, ReadRules, RevokeRule, StopChat, TellChat } from './chat/ChatScreen'
 import { LoadPicture } from './chat/Pictures'
 import { Ask, CopyText, GetAskSeedMentions } from './AskScreen'
+import { FileScreen, ReadFile, ShareFile, ShowFile } from './FileScreen'
 import { Garden, GetSeed, MoveSeed, Seed, ToggleSeedTodo } from './GardenScreen'
 import { AppMessage, isOwnerMessage } from './model'
 import {
@@ -18,6 +19,7 @@ import {
   DismissAsk,
   EndWait,
   FeedModule,
+  ForgetOldFiles,
   LoadImage,
   LoadPairings,
   Owner,
@@ -155,6 +157,7 @@ const ScreenOf = (s: Native.H<never>, stack: NativeRouter.Stack<AppRoute>, entry
     Notifications: ({ params }) => Notifications(s, { props: params }),
     Approvals: ({ params }) => Approvals(s, { props: params }),
     AskCommand: ({ params }) => AskCommand(s, { props: params }),
+    File: ({ params, search }) => FileScreen(s, { props: { ...params, ...search } }),
     Artifact: ({ params, search }) => Artifact(s, { props: { ...params, state: search.state ?? '' } }),
   })
 }
@@ -207,6 +210,7 @@ export const appLayers = Layer.mergeAll(
   ShowRoot.layer,
   LoadPairings.layer,
   SavePairings.layer,
+  ForgetOldFiles.layer,
   ScanCode.layer,
   PairWithCode.layer,
   StartCrewMember.layer,
@@ -231,6 +235,9 @@ export const appLayers = Layer.mergeAll(
   LoadImage.layer,
   LoadPicture.layer,
   LoadArtifact.layer,
+  ReadFile.layer,
+  ShowFile.layer,
+  ShareFile.layer,
   SendArtifactComments.layer,
   CopyText.layer,
   GetSeed.layer,
