@@ -515,6 +515,7 @@ fn a_seed_tile_copies_and_opens_a_file_its_body_links_as_the_seeds_own_file() {
     let linked = || {
         with(seed("s-link11", "Linked plan"), |s| {
             s.body = "Read [the report](report.pdf), not [the script](run.command).\n\n\
+                      Watch [the scene](demo.mp4#t=12).\n\n\
                       Then [the notes](notes.md) and [the plan](file:///repo/plan.md).\n"
                 .into()
         })
@@ -537,6 +538,7 @@ fn a_seed_tile_copies_and_opens_a_file_its_body_links_as_the_seeds_own_file() {
     for (link, path) in [
         ("the report", "/notebook/seeds/s-link11/report.pdf"),
         ("the script", "/notebook/seeds/s-link11/run.command"),
+        ("the scene", "/notebook/seeds/s-link11/demo.mp4"),
     ] {
         world.gesture(|app| app.right_click(Target::role("link").name(link)));
         crate::wire::terminal_blocks::pick(&mut world, "copy");
@@ -561,6 +563,13 @@ fn a_seed_tile_copies_and_opens_a_file_its_body_links_as_the_seeds_own_file() {
     assert_eq!(
         world.opened_links(),
         vec!["file:///notebook/seeds/s-link11/report.pdf".to_owned()]
+    );
+
+    world.gesture(|app| app.click(Target::role("link").name("the scene")));
+    world.settle();
+    assert_eq!(
+        world.opened_links(),
+        vec!["file:///notebook/seeds/s-link11/demo.mp4".to_owned()]
     );
 
     for link in ["the notes", "the plan"] {
