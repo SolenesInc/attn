@@ -61,6 +61,14 @@ impl BlockOtSession {
         self.queue.has_pending()
     }
 
+    pub(crate) fn awaits_answer(&self) -> bool {
+        self.attached
+            && self
+                .queue
+                .in_flight()
+                .is_some_and(|flight| flight.dispatched)
+    }
+
     pub(crate) fn is_synced(&self) -> bool {
         self.queue.is_synced()
     }

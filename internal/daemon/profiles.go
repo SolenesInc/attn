@@ -77,9 +77,9 @@ func (d *Daemon) selectProfile(client *wsClient, profileID string) {
 	if left {
 		d.detachProfileSessions(client)
 		d.endPhonePairingCodesHeldBy(client)
-		d.dropBlockDocsOutside(client, profileID)
 		d.dropFsWatchClient(client)
 		if !client.isTrustedAppClient() {
+			d.dropBlockDocsOutside(client, profileID)
 			d.dropLiveDocClient(client)
 		}
 	}

@@ -1,13 +1,14 @@
 use std::collections::BTreeMap;
 
 use attn_protocol::{
-    DocBlockCloseMessage, DocBlockOpenMessage, DocBlockOpsMessage, DocBlockRefusedMessage,
-    DocBlockSnapshotMessage, MarkdownAnnotationAnchor, Seed,
+    DocBlockOpenMessage, DocBlockOpsMessage, DocBlockRefusedMessage, DocBlockSnapshotMessage,
+    MarkdownAnnotationAnchor, Seed,
 };
 use rune::{TextEdit, Tx};
 
 use crate::State;
 use crate::attndoc::editor::AttnDocEditor;
+use crate::attndoc::leaving::{self, close_remote};
 use crate::attndoc::session::{BlockOtSession, OnOpsOutcome};
 use crate::attndoc::{Block, Doc, ParseOutcome, Run, SCHEMA_VERSION, parse_tolerant};
 use crate::markdown::{anchoring, drafts, marks};
@@ -680,12 +681,18 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
     }
 }
 
-fn close_remote(state: &mut State, doc_id: String, client_id: String) {
-    let _ = state.daemon.send(&DocBlockCloseMessage {
-        doc: doc_id,
-        client: client_id,
-        ..DocBlockCloseMessage::new()
-    });
+pub(crate) fn detach_all(state: &mut State) {
+    let keys: Vec<String> = state
+        .window
+        .garden
+        .plan_editors
+        .surfaces
+        .keys()
+        .cloned()
+        .collect();
+    for key in keys {
+        detach_and_remove(state, &key);
+    }
 }
 
 pub(crate) fn detach_key(state: &mut State, editor_key: &str) {
@@ -693,10 +700,8 @@ pub(crate) fn detach_key(state: &mut State, editor_key: &str) {
 }
 
 fn detach_and_remove(state: &mut State, editor_key: &str) {
-    if let Some(mut surface) = state.window.garden.plan_editors.surfaces.remove(editor_key)
-        && let Some((doc_id, client_id)) = surface.session.mark_detached()
-    {
-        close_remote(state, doc_id, client_id);
+    if let Some(surface) = state.window.garden.plan_editors.surfaces.remove(editor_key) {
+        let _ = leaving::close_once_answered(state, surface.seed_id, surface.session);
     }
 }
 

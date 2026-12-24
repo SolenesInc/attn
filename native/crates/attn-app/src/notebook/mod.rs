@@ -918,9 +918,12 @@ fn sync_shared(state: &mut State, tx: &mut Tx) -> bool {
     if state.window.tile.is_some() {
         return false;
     }
-    let (rereads, settled, stopped_live) = {
+    let (rereads, settled, stopped_live, unkept) = {
         let mut shared = state.shared.notebook.lock().unwrap();
-        if shared.rereads.is_empty() && shared.settled.is_empty() && shared.stopped_live.is_empty()
+        if shared.rereads.is_empty()
+            && shared.settled.is_empty()
+            && shared.stopped_live.is_empty()
+            && shared.unkept.is_empty()
         {
             return false;
         }
@@ -928,6 +931,7 @@ fn sync_shared(state: &mut State, tx: &mut Tx) -> bool {
             std::mem::take(&mut shared.rereads),
             std::mem::take(&mut shared.settled),
             std::mem::take(&mut shared.stopped_live),
+            std::mem::take(&mut shared.unkept),
         )
     };
     let mut changed = false;
@@ -961,6 +965,10 @@ fn sync_shared(state: &mut State, tx: &mut Tx) -> bool {
     }
     for stopped in stopped_live {
         live_docs::accept_stopped(state, stopped, tx);
+        changed = true;
+    }
+    for said in unkept {
+        state.window.notify(said, tx);
         changed = true;
     }
     changed

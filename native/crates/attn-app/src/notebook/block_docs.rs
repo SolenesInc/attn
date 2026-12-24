@@ -1,14 +1,15 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use attn_protocol::{
-    DocBlockCloseMessage, DocBlockCommittedOp, DocBlockOpenMessage, DocBlockOpsMessage,
-    DocBlockRefusedMessage, DocBlockSnapshotMessage,
+    DocBlockCommittedOp, DocBlockOpenMessage, DocBlockOpsMessage, DocBlockRefusedMessage,
+    DocBlockSnapshotMessage,
 };
 use rune::Tx;
 
 use super::model::{Draft, Site, Surface, SurfaceId};
 use crate::State;
 use crate::attndoc::Doc;
+use crate::attndoc::leaving::{self, close_remote};
 use crate::attndoc::ot::BlockOp;
 use crate::attndoc::session::{BlockOtSession, OnOpsOutcome};
 use crate::sync_queue::RefusalOutcome;
@@ -193,24 +194,23 @@ fn fall_back_to_file(state: &mut State, id: &SurfaceId, tx: &mut Tx) {
     }
 }
 
-fn close_remote(state: &mut State, doc_id: String, client_id: String) {
-    let _ = state.daemon.send(&DocBlockCloseMessage {
-        doc: doc_id,
-        client: client_id,
-        ..DocBlockCloseMessage::new()
-    });
-}
-
 pub(crate) fn detach(state: &mut State, id: &SurfaceId) {
     state.notebook.block_docs.attaching.remove(id);
     state.notebook.block_docs.reconnect_wanted.remove(id);
     state.notebook.block_docs.after_sync.remove(id);
-    if let Some(mut sess) = state.notebook.block_docs.sessions.remove(id)
-        && let Some((doc_id, client_id)) = sess.mark_detached()
-    {
-        close_remote(state, doc_id, client_id);
+    let Some(sess) = state.notebook.block_docs.sessions.remove(id) else {
+        return set_block_ot(state, id, false);
+    };
+    let label = state
+        .notebook
+        .surface(id)
+        .and_then(Surface::open)
+        .map(|open| open.path.clone())
+        .unwrap_or_default();
+    let waits = leaving::close_once_answered(state, label, sess);
+    if !waits {
+        set_block_ot(state, id, false);
     }
-    set_block_ot(state, id, false);
 }
 
 pub(crate) fn has_pending_ops(state: &State, id: &SurfaceId) -> bool {

@@ -371,3 +371,163 @@ fn the_fullscreen_notebook_leaves_a_collab_document_of_the_other_profile_when_bo
     let text = files.work.get("knowledge/index.md").unwrap();
     assert!(text.contains("Typed in Work."), "{text}");
 }
+
+const BLOCKS: &str = r#"{"v":1,"blocks":[
+  {"id":"b_01","t":"p","c":["Hello"]}
+]}
+"#;
+
+/// Work's block document `live.attndoc`, answered as the daemon does: each op is written to the
+/// file until the app closes the document, whichever profile it shows, and refused after that.
+#[derive(Clone, Default)]
+struct Blocks {
+    typed: Arc<Mutex<Vec<String>>>,
+    /// Leaves each op without an answer.
+    holds: Arc<Mutex<bool>>,
+    closed: Arc<Mutex<bool>>,
+}
+
+impl Blocks {
+    fn serve(&self, world: &World, files: &TwoProfiles) {
+        let (blocks, work) = (self.clone(), files.work.clone());
+        world.daemon.on("doc_block_open", move |_| {
+            json!({ "event": "doc_block_snapshot", "success": true, "doc": "bd", "client": "c",
+                "path": "live.attndoc", "rev": blocks.typed.lock().unwrap().len(), "stamp": "s",
+                "doc_json": work.get("live.attndoc").unwrap(), "sidecar_json": "{}" })
+        });
+        let closed = self.closed.clone();
+        world.daemon.on("doc_block_close", move |_| {
+            *closed.lock().unwrap() = true;
+            None::<Value>
+        });
+        let (blocks, files) = (self.clone(), files.clone());
+        world.daemon.on("doc_block_op", move |req| {
+            let holds = *blocks.holds.lock().unwrap();
+            (!holds).then(|| blocks.write(&files, req))
+        });
+    }
+
+    fn write(&self, files: &TwoProfiles, req: &Value) -> Value {
+        if *self.closed.lock().unwrap() {
+            return json!({ "event": "doc_block_refused", "doc": "bd", "client": "c",
+                "op_id": req["op_id"], "error": "this client has not opened the document" });
+        }
+        let ops: Value = serde_json::from_str(req["ops_json"].as_str().unwrap()).unwrap();
+        let added = ops
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|o| o["ins"].as_str().unwrap());
+        let mut typed = self.typed.lock().unwrap();
+        typed.push(added.collect());
+        let content = BLOCKS.replace("Hello", &format!("Hello{}", typed.concat()));
+        files.work.put("live.attndoc", &content);
+        json!({ "event": "doc_block_ops", "doc": "bd", "client": "c", "op_id": req["op_id"],
+            "rev": typed.len(), "stamp": "s", "ops_json": req["ops_json"], "sidecar_json": "{}" })
+    }
+}
+
+/// Opens `live.attndoc` with one change on its way to the daemon and " more" typed after it, and
+/// switches to Side. Gives back the change.
+fn switched_with_a_block_change_in_flight(
+    files: &TwoProfiles,
+    blocks: &Blocks,
+    fullscreen: bool,
+) -> (World, Value) {
+    files.work.put("live.attndoc", BLOCKS);
+    let mut world = files.start(Some(row(vec![pane("a")])));
+    blocks.serve(&world, files);
+    let input = if fullscreen {
+        world.daemon.on("fs_index", |_| {
+            json!({ "event": "fs_index_result", "success": true, "root": NOTEBOOK,
+                "files": ["live.attndoc"], "truncated": false })
+        });
+        open_fullscreen(&mut world);
+        world
+            .automate("run", json!({ "name": "file.open" }))
+            .unwrap();
+        world.settle();
+        world.gesture(|d| {
+            d.type_text("live");
+            d.press("enter");
+        });
+        world.settle();
+        "notebook.editor.block.b_01.input"
+    } else {
+        let tree = row(vec![pane("a"), editor_tile("n", "live.attndoc")]);
+        arrange(&mut world, tree, 2);
+        "notebook.tile.n.editor.block.b_01.input"
+    };
+    *blocks.holds.lock().unwrap() = true;
+    world.gesture(|d| {
+        d.click(Target::key(input));
+        d.press("end");
+        d.type_text("!");
+    });
+    world.gesture(|d| d.type_text(" more"));
+    let held = world.daemon.sent_of("doc_block_op");
+    assert_eq!(held.len(), 1, "one change is on its way: {held:?}");
+    files.switch_to_side(&mut world);
+    *blocks.holds.lock().unwrap() = false;
+    (world, held[0].clone())
+}
+
+fn block_document_keeps_what_was_typed(fullscreen: bool) {
+    let (files, blocks) = (TwoProfiles::new(), Blocks::default());
+    let (mut world, held) = switched_with_a_block_change_in_flight(&files, &blocks, fullscreen);
+
+    world.daemon.reply_to(&held, blocks.write(&files, &held));
+    world.settle();
+
+    assert_eq!(
+        files.work.get("live.attndoc").unwrap(),
+        BLOCKS.replace("Hello", "Hello! more")
+    );
+    assert_eq!(world.daemon.sent_of("doc_block_close").len(), 1);
+    assert!(world.daemon.sent_of("fs_write").is_empty());
+    let notice = world.screen().find(Target::key("notice.text"));
+    assert!(notice.is_none(), "the window says {notice:?}");
+}
+
+#[test]
+fn an_editor_tile_sends_the_block_changes_still_unsent_at_a_profile_switch() {
+    block_document_keeps_what_was_typed(false);
+}
+
+#[test]
+fn the_fullscreen_notebook_sends_the_block_changes_still_unsent_at_a_profile_switch() {
+    block_document_keeps_what_was_typed(true);
+}
+
+#[test]
+fn a_block_change_refused_after_a_profile_switch_is_said_and_the_document_closed() {
+    let (files, blocks) = (TwoProfiles::new(), Blocks::default());
+    let (mut world, held) = switched_with_a_block_change_in_flight(&files, &blocks, false);
+
+    world.daemon.reply_to(
+        &held,
+        json!({ "event": "doc_block_refused", "doc": "bd", "client": "c",
+            "op_id": held["op_id"], "error": "the disk is full" }),
+    );
+    world.settle();
+    world.daemon.emit(SettingsUpdatedMessage {
+        profile_id: Some("side".into()),
+        settings: Some(BTreeMap::from([
+            (
+                "notebook.root.effective".to_owned(),
+                SIDE_NOTEBOOK.to_owned(),
+            ),
+            ("uiScale".to_owned(), "1.1".to_owned()),
+        ])),
+        ..SettingsUpdatedMessage::new()
+    });
+    world.settle();
+
+    let notice = world.screen().find(Target::key("notice.text"));
+    let said = notice.and_then(|n| n.name).unwrap_or_default();
+    assert!(
+        said.contains("Could not keep your edit of live.attndoc: the disk is full"),
+        "the window says {said:?}"
+    );
+    assert_eq!(world.daemon.sent_of("doc_block_close").len(), 1);
+}

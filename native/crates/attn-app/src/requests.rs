@@ -313,6 +313,7 @@ pub(crate) fn drain(state: &mut State, tx: &mut Tx) -> bool {
         if crate::callouts::receive(state, &reply, tx)
             || crate::browser::receive(state, &reply, tx)
             || crate::tile_agent::receive(state, &reply, tx)
+            || crate::attndoc::leaving::receive(state, &reply)
             || crate::notebook::receive(state, &reply, tx)
             || crate::garden::receive(state, &reply, tx)
         {

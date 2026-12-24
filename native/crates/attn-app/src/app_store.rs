@@ -90,6 +90,7 @@ pub(crate) struct SharedNotebook {
     pub(crate) rereads: Vec<crate::notebook::SharedReread>,
     pub(crate) settled: Vec<crate::notebook::SharedSettled>,
     pub(crate) stopped_live: Vec<crate::notebook::SharedStoppedLive>,
+    pub(crate) unkept: Vec<String>,
     pub(crate) revision: u64,
 }
 
@@ -540,6 +541,7 @@ impl AppStore {
         !notebook.rereads.is_empty()
             || !notebook.settled.is_empty()
             || !notebook.stopped_live.is_empty()
+            || !notebook.unkept.is_empty()
             || !notebook.landing.is_empty()
     }
 
