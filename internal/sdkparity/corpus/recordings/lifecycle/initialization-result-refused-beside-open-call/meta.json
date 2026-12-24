@@ -1,0 +1,9 @@
+{
+  "scenario": "lifecycle/initialization-result-refused-beside-open-call",
+  "scenario_sha256": "f7118aa9f7e783dd0f036b6f3ec9346ca994b3b04f164cd2c50bc6c4be0544d6",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
+  "platform": "linux-amd64",
+  "duration_ms": 853,
+  "identical_runs": 10
+}

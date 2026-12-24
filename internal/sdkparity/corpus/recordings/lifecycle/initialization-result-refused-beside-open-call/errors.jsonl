@@ -1,0 +1,3 @@
+{"source":"call:initializationResult","name":"Error","errorClass":"control_request_failed"}
+{"source":"call:setModel","name":"Error","errorClass":"process_exited_nonzero","exitCode":1}
+{"source":"query","name":"Error","errorClass":"process_exited_nonzero","exitCode":1}

@@ -1,0 +1,73 @@
+{
+  "queries": [
+    {
+      "entry": "query",
+      "prompt": "stream",
+      "steps": [
+        {
+          "call": "initializationResult",
+          "as": "r"
+        },
+        {
+          "call": "setModel",
+          "args": [
+            "opus"
+          ],
+          "as": "m"
+        },
+        {
+          "await": "call:r"
+        },
+        {
+          "await": "call:m"
+        },
+        {
+          "end": "input"
+        }
+      ]
+    }
+  ],
+  "cli": [
+    {
+      "expect": "control_request/initialize"
+    },
+    {
+      "sleep": 50
+    },
+    {
+      "answer": {
+        "type": "control_response",
+        "response": {
+          "subtype": "success",
+          "request_id": "",
+          "response": {
+            "commands": [],
+            "models": []
+          }
+        }
+      }
+    },
+    {
+      "expect": "control_request/set_model"
+    },
+    {
+      "sleep": 50
+    },
+    {
+      "answer": {
+        "type": "control_response",
+        "response": {
+          "subtype": "success",
+          "request_id": "",
+          "response": {}
+        }
+      }
+    },
+    {
+      "expect": "stdin_end"
+    },
+    {
+      "exit": 0
+    }
+  ]
+}

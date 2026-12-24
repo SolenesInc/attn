@@ -246,17 +246,11 @@ branch initialize.go fieldName: return row
 branch initialize_answer.go TooOldError.Error: return "Claude Code " + e.Found + " is older than " + e.Floor + ", the oldest that attn drives. Run claude update."
 	reason: error text is attn's own and no tier compares it (deviation error-text): the judge reads an error's kind and data, never its Error()
 
-branch initialize_answer.go State.initialized: to.Resolve(Resolve{Ref: ref, Err: res.Err})
-	request: a scenario that calls initializationResult() before the initialize answer in a run whose initialize fails (the CLI answers it with an error or exits first)
-
 branch initialize_answer.go McpServersNotAppliedError.Error: return "claudesdk: Claude Code did not confirm it applied the mcpServers sent in initialize"
 	reason: error text is attn's own and no tier compares it (deviation error-text): the judge reads an error's kind and data, never its Error()
 
 branch initialize_answer.go State.refuse: to.Resolve(Resolve{Ref: ref, Err: err})
 	request: a scenario that calls initializationResult() before the initialize answer in a run whose answer the port refuses (mcpServers, settings or blocking hooks not confirmed)
-
-branch initialize_answer.go State.takeReads: kept = append(kept, c)
-	request: a scenario that calls initializationResult() before the initialize answer while another outbound request is pending
 
 branch initialize_answer.go marshalRaw: return []byte("null"), nil
 	reason: the zero InitializeResult, which the core never hands out: it resolves initializationResult() only with the CLI's answer

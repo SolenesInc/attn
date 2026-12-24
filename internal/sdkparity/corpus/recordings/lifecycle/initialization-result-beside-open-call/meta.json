@@ -1,0 +1,9 @@
+{
+  "scenario": "lifecycle/initialization-result-beside-open-call",
+  "scenario_sha256": "fab5811553ed42be1f0c0733fc9f38cd21597bd7048d17f92c3a739e3950ee49",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
+  "platform": "linux-amd64",
+  "duration_ms": 1083,
+  "identical_runs": 10
+}

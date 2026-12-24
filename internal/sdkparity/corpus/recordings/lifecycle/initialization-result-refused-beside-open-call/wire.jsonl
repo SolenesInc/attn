@@ -1,0 +1,4 @@
+{"seq":1,"t":28.772,"dir":"in","line":{"request_id":"042caruul8n5","type":"control_request","request":{"subtype":"initialize","systemPrompt":[""]}}}
+{"seq":2,"t":29.466,"dir":"in","line":{"request_id":"rl0g6vx6vv","type":"control_request","request":{"subtype":"set_model","model":"opus"}}}
+{"seq":3,"t":83.352,"dir":"out","line":{"response":{"error":"initialize refused","request_id":"042caruul8n5","subtype":"error"},"type":"control_response"}}
+{"seq":4,"t":134.977,"dir":"exit","code":1}

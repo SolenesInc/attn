@@ -18,8 +18,9 @@ import (
 // recording in force, writes the reference's stdin and yields what the reference yielded. Signals are the driver's
 // timers and the stderr callback is the driver's read of stderr, not the core's, and what a method call returns is the
 // driver's typed method, not the core's, so both sides leave them out (withoutCallResults says which errors stay), as
-// they leave out the spawn hook's call. A callback answers where the recording's stdin shows the reference wrote its
-// answer, with the answer the recording's callbacks channel gives it.
+// they leave out the spawn hook's call. The order in which the calls settle is the core's: the driver of the process
+// replay writes overlapping calls in the order they were made, so only this tier compares it. A callback answers where
+// the recording's stdin shows the reference wrote its answer, with the answer the recording's callbacks channel gives it.
 func TestInForceScenariosReplayOnTheKernel(t *testing.T) {
 	for _, e := range corpus.InForce(t) {
 		t.Run(e.Name, func(t *testing.T) {
@@ -44,7 +45,7 @@ func withoutDriverEvents(r sdkparity.Recording) sdkparity.Recording {
 // of a call that rejected before the query's error, whose order is the core's: a CLI's refusal is the method's to read,
 // and a call that fails later never reaches the core.
 func withoutCallResults(r sdkparity.Recording) sdkparity.Recording {
-	r.Calls = nil
+	r.Calls = callOrder(r.Calls)
 	var kept []json.RawMessage
 	queryFails := false
 	for _, line := range slices.Backward(r.Errors) {
@@ -63,6 +64,22 @@ func withoutCallResults(r sdkparity.Recording) sdkparity.Recording {
 	slices.Reverse(kept)
 	r.Errors = kept
 	return r
+}
+
+// callOrder is the order in which the calls settled, by name: what each returned is the driver's typed method, and a
+// claim() that throws never reaches the core.
+func callOrder(calls []json.RawMessage) []json.RawMessage {
+	var order []json.RawMessage
+	for _, line := range calls {
+		var c struct {
+			Call string `json:"call"`
+		}
+		if json.Unmarshal(line, &c) == nil && c.Call != "claim" {
+			name, _ := json.Marshal(c)
+			order = append(order, name)
+		}
+	}
+	return order
 }
 
 // isDriverCallback is a callback the driver's I/O runs, not the core: the stderr reader and the spawn hook.
@@ -113,6 +130,8 @@ type kernel struct {
 	afterQueryError []json.RawMessage
 	// methods names the Query method behind each call's Ref.
 	methods map[string]string
+	// open holds the methods with a call the core has not settled.
+	open map[string]bool
 }
 
 func kernelReplay(t *testing.T, sc sdkparity.Scenario, rec sdkparity.Recording) sdkparity.Recording {
@@ -145,7 +164,7 @@ func kernelReplay(t *testing.T, sc sdkparity.Scenario, rec sdkparity.Recording) 
 			t.Fatalf("the core starts CLI process %d for query %d, the reference started %d", proc+1, len(sessions), len(rec.Spawns))
 		}
 		got.Spawns = append(got.Spawns, sdkparity.Spawn{Argv: l.Args, Env: sdkparity.EnvDelta(host.Env, l.Env), Cwd: rec.Spawns[proc].Cwd})
-		k := &kernel{t: t, proc: proc, got: &got, seen: map[string]int{}, callbacks: rec.Callbacks, used: used, asks: map[string]claudesdk.Ask{}, askOrder: map[string]int{}, source: "query", methods: map[string]string{}}
+		k := &kernel{t: t, proc: proc, got: &got, seen: map[string]int{}, callbacks: rec.Callbacks, used: used, asks: map[string]claudesdk.Ask{}, askOrder: map[string]int{}, source: "query", methods: map[string]string{}, open: map[string]bool{}}
 		for _, ev := range rec.Wire {
 			if ev.Proc == proc {
 				k.pending = append(k.pending, ev)
@@ -330,14 +349,16 @@ func (k *kernel) drain() {
 	}
 }
 
-// call starts a Query method on the core; the Resolve that answers ref marks the step's call:<as> event.
+// call starts a Query method on the core; the Resolve that answers ref marks the step's call:<as> event. A call that
+// throws on its argument or comes after the query ended settles in package query, before it reaches the core.
 func (k *kernel) call(s sdkparity.StepSpec, ref string, markers portdriver.Markers) {
 	m, ok := claudesdk.Method(s.Call)
 	if !ok {
 		k.t.Fatalf("the core has no method %s", s.Call)
 	}
 	markers.Tasks = k.tasks
-	if slices.ContainsFunc(s.Args, portdriver.IsThrows) {
+	if slices.ContainsFunc(s.Args, portdriver.IsThrows) || k.seen["end"] > 0 {
+		k.settled(s.Call)
 		k.event("call:" + ref)
 		return
 	}
@@ -349,7 +370,10 @@ func (k *kernel) call(s sdkparity.StepSpec, ref string, markers portdriver.Marke
 		}
 		args[i] = resolved
 	}
-	k.methods[ref] = s.Call
+	if k.open[s.Call] {
+		k.t.Fatalf("two %s calls overlap: calls.jsonl names a call by its method, so it cannot show which settled first", s.Call)
+	}
+	k.methods[ref], k.open[s.Call] = s.Call, true
 	state, err := claudesdk.CallMethod(k.state, m, ref, args, k)
 	if err != nil {
 		k.t.Fatalf("call %s: %v", s.Call, err)
@@ -653,12 +677,25 @@ func (k *kernel) Resolve(r claudesdk.Resolve) {
 			k.got.Errors = append(k.got.Errors, line)
 		}
 	}
-	if method, ok := k.methods[r.Ref]; ok && r.Err != nil {
-		line, _ := json.Marshal(portdriver.ErrorLine("call:"+method, r.Err))
-		k.got.Errors = append(k.got.Errors, line)
+	if r.Ref == claudesdk.ClaimedRef {
+		k.settled("claimed")
+	}
+	if method, ok := k.methods[r.Ref]; ok {
+		delete(k.open, method)
+		k.settled(method)
+		if r.Err != nil {
+			line, _ := json.Marshal(portdriver.ErrorLine("call:"+method, r.Err))
+			k.got.Errors = append(k.got.Errors, line)
+		}
 	}
 	k.event("call:" + r.Ref)
 }
+
+func (k *kernel) settled(call string) {
+	line, _ := json.Marshal(map[string]string{"call": call})
+	k.got.Calls = append(k.got.Calls, line)
+}
+
 func (k *kernel) RunOpened(claudesdk.RunOpened) {}
 func (k *kernel) RunEnded(claudesdk.RunEnded)   {}
 
