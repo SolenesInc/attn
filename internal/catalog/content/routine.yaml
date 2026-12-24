@@ -13,7 +13,7 @@ groups:
       - {name: profile, placeholder: "<name|id>", doc: "the profile whose routines these are; required outside attn when several profiles exist"}
     sections:
       - title: Commands
-        commands: [routine ls, routine show, routine new, routine set, routine remove, routine run, routine revert]
+        commands: [routine ls, routine show, routine new, routine set, routine remove, routine run, routine revert, routine report]
 
 commands:
   - name: routine ls
@@ -36,7 +36,7 @@ commands:
     grant: full
     effect: read
     doc: |
-      Reads one routine: its name, schedule and prompt, and its newest 10 runs, each with how it ended and the first line of its report.
+      Reads one routine: its name, schedule and prompt, and its newest 10 runs, each with how it ended and the first line of its report, or of its last answer when it reported nothing.
     args:
       - {name: routine, type: routine, required: true, cli: pos}
       - {name: bot, type: routine_bot, cli: "--bot"}
@@ -163,3 +163,14 @@ commands:
       - {code: nothing_to_revert, fix: "Change the routine with routine_set."}
       - {code: exists, fix: "Rename the bot's other routine with routine_set, then revert."}
       - {code: revision_conflict, fix: "Read the routine again with routine_show, then revert it if you still want to."}
+
+  - name: routine report
+    summary: report from a routine's run to the bot chat
+    runs: home
+    grant: own
+    effect: record
+    doc: |
+      Only in a routine's run. When the run ends, attn hands `report` to you in the bot chat as a note. A second call replaces the first report. A run that ends without a report tells the bot chat nothing.
+    args:
+      - {name: report, type: text, required: true, cli: pos, placeholder: "<report>"}
+    result: RoutineReportResult

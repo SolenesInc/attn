@@ -2474,6 +2474,7 @@ enum AgentTurnOutcome {
   settled,        // The turn the agent opened is closed.
   withdrawn,      // The turn was going to open at the stop; it no longer will.
   not_open,       // No turn was open; nothing changed.
+  hidden,         // The user sees none of the bot's words from its current turn.
 }
 
 model AgentTurnResult {
@@ -8052,9 +8053,10 @@ model AutomationRunSummary {
   automation?: AutomationProvenance;
   // The crew member whose mailbox received the run's message; such a run has no seed or session.
   member?: PartyView;
-  // How a routine's run ended: answered, no_reply, interrupted, failed or cut_short. Absent while it works.
+  // How a routine's run ended: answered when it reported, no_reply when it did not, interrupted, failed or cut_short.
+  // Absent while it works.
   outcome?: string;
-  // The first line of a routine's run's answer, or why it failed.
+  // The first line of a routine's run's report, or of what it last wrote when it reported nothing, or why it failed.
   line?: string;
 }
 
@@ -10653,6 +10655,13 @@ model Routine {
   removed: boolean;
   session?: SessionID;          // The routine chat, once a run started one
   runs?: RoutineRun[];          // The newest runs that started or failed, newest first
+}
+
+// What became of a run's report: attn hands it to the bot when the run ends.
+enum RoutineReportOutcome { handed_at_end }
+
+model RoutineReportResult {
+  outcome: RoutineReportOutcome;
 }
 
 model RoutineRun {
@@ -13554,7 +13563,8 @@ model ChatNoticeRow {
 }
 
 // cut_short: the agent's process was gone before the run ended. no_reply: the
-// agent answered attn's input with nothing for the person; no row shows it.
+// agent said nothing to the person in answer to attn's input, or hid what it
+// said; no row shows it.
 enum ChatRunOutcome { interrupted, failed, cut_short, no_reply }
 
 // A run answered: the boundary after its rows, which has no text of its own.
@@ -13682,7 +13692,8 @@ model ChatState {
   // began. ms since the epoch.
   since?: safeint;
   // While working: attn's input began the run, and it has nothing to show yet,
-  // so a screen draws nothing for it.
+  // so a screen draws nothing for it. A bot chat's screen shows that such a run
+  // works, and its words once it has ended.
   silent?: boolean;
   // While compacting. The phone reads it: idle leaves it nothing to stop. When it
   // is missing, Stop can cancel the compaction.

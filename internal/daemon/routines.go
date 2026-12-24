@@ -14,6 +14,7 @@ import (
 
 	"github.com/victorarias/attn/internal/automation"
 	"github.com/victorarias/attn/internal/bot"
+	"github.com/victorarias/attn/internal/chatlog"
 	"github.com/victorarias/attn/internal/command"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/store"
@@ -32,6 +33,7 @@ const (
 	routineOff              = "off"
 	routineWorking          = "working"
 	routineNothingToRevert  = "nothing_to_revert"
+	routineNotInRun         = "not_in_a_run"
 )
 
 const (
@@ -69,6 +71,7 @@ func (d *Daemon) routineCommands() map[string]command.Handler {
 		"routine remove": command.Typed(d.runRoutineRemove),
 		"routine run":    command.Typed(d.runRoutineRun),
 		"routine revert": command.Typed(d.runRoutineRevert),
+		"routine report": command.Typed(d.runRoutineReport),
 	}
 }
 
@@ -227,6 +230,32 @@ func (d *Daemon) runRoutineRemove(ctx context.Context, c command.Caller, a comma
 		return nil, err
 	}
 	return d.routineAnswer(d.removeRoutine(ctx, scope, routine, nil))
+}
+
+func (d *Daemon) runRoutineReport(ctx context.Context, c command.Caller, a command.RoutineReportArgs) (any, error) {
+	report := strings.TrimSpace(a.Report)
+	if report == "" {
+		return nil, command.Usage("{report} is empty")
+	}
+	notInRun := command.Refuse(routineNotInRun, "{attn routine report} works only in a routine's run.")
+	if _, ok := d.routineChatOfSession(c.Session); !ok {
+		return nil, notInRun
+	}
+	err := d.noteOnRun(ctx, c.Session, chatlog.Notice{Event: chatlog.NoticeReported, Text: report})
+	if errors.Is(err, chatlog.ErrNotRunning) {
+		return nil, notInRun
+	}
+	return protocol.RoutineReportResult{Outcome: protocol.RoutineReportOutcomeHandedAtEnd}, err
+}
+
+func (d *Daemon) noteOnRun(ctx context.Context, session protocol.SessionID, notice chatlog.Notice) error {
+	log, err := d.chatLog()
+	if err != nil {
+		return err
+	}
+	notice.At = d.clock.Now().UnixMilli()
+	_, err = log.Chat(string(session)).Commit(ctx, chatlog.Batch{Entries: []chatlog.Change{chatlog.Note{Notice: notice}}})
+	return err
 }
 
 func (d *Daemon) runRoutineRun(ctx context.Context, c command.Caller, a command.RoutineRunArgs) (any, error) {

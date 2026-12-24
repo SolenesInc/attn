@@ -14,23 +14,23 @@ pub const CARD_ENTRY: &str = "card/";
 /// Starts the id of the entry of an input that an agent took. The input's id follows.
 pub const HANDED_ENTRY: &str = "u/";
 
-/// What an agent writes, and nothing else, when attn's input needs nothing from the person.
-pub const NO_REPLY_TEXT: &str = "NO_REPLY";
-
 /// What a run has said so far to the person.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Speech {
     begun: bool,
     continued: bool,
     by_attn: bool,
-    shows: bool,
+    held: bool,
+    hidden: bool,
+    pub(super) wrote: bool,
     words: bool,
 }
 
 impl Speech {
-    pub(super) fn begun() -> Speech {
+    pub(super) fn begun(wrote: bool) -> Speech {
         Speech {
             begun: true,
+            wrote,
             ..Speech::default()
         }
     }
@@ -43,21 +43,23 @@ impl Speech {
             self.continued = true;
             self.by_attn = notice.by_attn;
         }
+        if let Data::Notice(notice) = data
+            && notice.event == NoticeEvent::HIDDEN
+        {
+            self.hidden = true;
+        }
         if !data.in_run() {
             return;
         }
         if !self.begun {
             let attns = matches!(data, Data::Attn(_));
+            self.held = matches!(data, Data::Attn(handed) if handed.held);
             self.begun = true;
             self.by_attn = attns && (self.by_attn || !self.continued);
         }
         match data {
-            Data::User(_) => self.shows = true,
-            Data::Assistant(said) => {
-                let said = said.text.trim();
-                self.shows |= !NO_REPLY_TEXT.starts_with(said);
-                self.words |= !said.is_empty() && said != NO_REPLY_TEXT;
-            }
+            Data::User(_) => self.wrote = true,
+            Data::Assistant(said) => self.words |= !said.text.trim().is_empty(),
             _ => {}
         }
     }
@@ -67,9 +69,9 @@ impl Speech {
         self.begun && self.by_attn
     }
 
-    /// Holds while all the open run said could still become NO_REPLY_TEXT.
+    /// Holds while the person may still never read what the open run said.
     pub fn holds_words(&self) -> bool {
-        self.by_attn() && !self.shows
+        self.by_attn() && !self.wrote && (self.held || !self.words)
     }
 
     /// Holds while the open run shows nothing. A run that the person continued shows from its start.
@@ -77,8 +79,13 @@ impl Speech {
         self.holds_words() && !self.continued
     }
 
+    /// Holds while the open run has said nothing and a screen does not show that it works. A held run shows that it works.
+    pub fn unseen(&self) -> bool {
+        self.waits() && !self.held
+    }
+
     pub(super) fn silent(&self) -> bool {
-        self.holds_words() && !self.words
+        self.by_attn() && !self.wrote && (self.hidden || !self.words)
     }
 }
 

@@ -61,6 +61,7 @@ impl Family for Routine {
                 let started: RoutineRun = command::decode(run, self, cmd, &result)?;
                 format!("{}\n", run_line(&started))
             }
+            "report" => "The bot chat gets your report when this run ends.\n".to_owned(),
             _ => {
                 let routine: RoutineRecord = command::decode(run, self, cmd, &result)?;
                 summary(&routine)

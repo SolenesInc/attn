@@ -6162,7 +6162,7 @@
         {
           "id": "routine-run",
           "delivery": "user_message",
-          "description": "A run of a bot's routine, as attn's prompt in its routine chat: what the run may do and what its answer becomes, the newest part of the bot chat, then the routine's prompt.",
+          "description": "A run of a bot's routine, as attn's prompt in its routine chat: what the run may do and how it reports, the newest part of the bot chat, then the routine's prompt.",
           "body": {
             "kind": "compose",
             "children": [
@@ -6631,7 +6631,7 @@
         {
           "id": "routine-result",
           "delivery": "user_message",
-          "description": "What a run in a routine chat answered, handed to the bot in its bot chat as attn's note.",
+          "description": "What a run in a routine chat reported, handed to the bot in its bot chat as attn's note.",
           "body": {
             "kind": "text",
             "id": "automation.routine-result",
@@ -13163,5 +13163,5 @@
       ]
     }
   ],
-  "definitions_hash": "c3328907d04ebe76ec14bd2083fafdd71027fd0b50b97018d9c1eac2e19e3ce9"
+  "definitions_hash": "191a6eef02147a8ac0bb18560be9edef9040af4b2aa0cd97779e518d14839b00"
 }

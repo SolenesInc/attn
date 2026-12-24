@@ -195,6 +195,7 @@ func TestARoutinesRunFailsWithTheReasonWhileAttnCannotReadItsKeyAndRunsOnceTheFi
 	r.run("Rent check")
 	started := r.HeadlessTask()
 	r.awaitState(r.bot.SessionID, protocol.SessionStateIdle)
-	started.Answer("Rent is due.")
+	r.report(r.chatOf(rent.ID), "Rent is due.")
+	started.Answer("Done.")
 	r.takesNote("Rent is due.")
 }

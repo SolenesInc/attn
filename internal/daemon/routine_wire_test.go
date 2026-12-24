@@ -3,6 +3,7 @@ package daemon_test
 import (
 	"fmt"
 	"os"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -138,6 +139,23 @@ func (r *routineWorld) chatOf(routine int) protocol.SessionID {
 	return *session
 }
 
+// report is what the agent of the routine chat reports from its open run.
+func (r *routineWorld) report(chat protocol.SessionID, report string) {
+	r.t.Helper()
+	var out protocol.RoutineReportResult
+	if err := r.cli.RunCommand("routine report", chat, command.RoutineReportArgs{Report: report}, &out); err != nil {
+		r.t.Fatalf("report %q: %v", report, err)
+	}
+}
+
+// reports has the routine's run, which was asked already, report and end.
+func (r *routineWorld) reports(routine int, report string) {
+	r.t.Helper()
+	asked := r.HeadlessTask()
+	r.report(r.chatOf(routine), report)
+	asked.Answer("Done.")
+}
+
 func (r *routineWorld) takesNote(report string) {
 	r.t.Helper()
 	note := r.HeadlessTask()
@@ -166,7 +184,7 @@ func (r *routineWorld) requireNotes(reports ...string) {
 	}
 }
 
-func TestADueRoutineRunsInItsOwnChatAndItsAnswerReachesTheBotsChat(t *testing.T) {
+func TestADueRoutineRunsInItsOwnChatAndItsReportReachesTheBotsChat(t *testing.T) {
 	r := newRoutineWorld(t)
 	rent := r.hourly("Rent check", "Check whether the rent was paid.")
 
@@ -176,14 +194,15 @@ func TestADueRoutineRunsInItsOwnChatAndItsAnswerReachesTheBotsChat(t *testing.T)
 		t.Fatalf("with nothing said to the bot, its run was asked %q, want the approved prompt with no excerpt", first.Prompt)
 	}
 	chat := r.chatOf(rent.ID)
-	first.Answer("**Paid** on the first.\nThe receipt is in the folder.")
+	r.report(chat, "**Paid** on the first.\nThe receipt is in the folder.")
+	first.Answer("I reported it.")
 	r.awaitRow(chat, func(row chatRow) bool {
 		return row.Tag == "attn" && row.Text == first.Prompt && row.Source.Kind == protocol.ChatFromKindAutomation && row.Source.Name == "Rent check"
 	})
 	r.takesNote("**Paid** on the first.\nThe receipt is in the folder.")
 	answered := r.awaitOutcome(rent.ID, "answered")
 	if due, err := time.Parse(time.RFC3339, answered.At); protocol.Deref(answered.Line) != "Paid on the first." || err != nil || due.Minute() != 0 {
-		t.Errorf("the run reads %+v (%v), want its due hour and its answer's first line", answered, err)
+		t.Errorf("the run reads %+v (%v), want its due hour and its report's first line", answered, err)
 	}
 	note := r.notes()[0]
 	if note.Source.Kind != protocol.ChatFromKindAutomation || note.Source.Name != "Rent check" || protocol.Deref(note.Source.Session) != chat {
@@ -201,7 +220,7 @@ func TestADueRoutineRunsInItsOwnChatAndItsAnswerReachesTheBotsChat(t *testing.T)
 	if second.Model != "claude-sonnet-fake" || second.Effort != "low" || !strings.Contains(second.Instructions, "Answer in rhymes.") {
 		t.Errorf("the second run is on %s at %s with the instructions %q, want the bot's new model, effort and instructions", second.Model, second.Effort, second.Instructions)
 	}
-	second.Answer(noReply)
+	second.Answer(noWords)
 	r.awaitOutcome(rent.ID, "no_reply")
 	if again := r.chatOf(rent.ID); again != chat {
 		t.Errorf("the second run went to the chat %s, want the first's %s", again, chat)
@@ -217,7 +236,7 @@ func TestARoutinesScheduleCountsFromTheMomentItIsSet(t *testing.T) {
 	r.advance(time.Hour + r.untilNextHour() - daemon.AutomationScheduleTick - 10*time.Second)
 	rent := r.hourly("Rent check", "Check the rent.")
 	r.advance(daemon.AutomationScheduleTick)
-	r.HeadlessTask().Answer(noReply)
+	r.HeadlessTask().Answer(noWords)
 	first := r.awaitOutcome(rent.ID, "no_reply")
 	if due, err := time.Parse(time.RFC3339, first.At); err != nil || due.Minute() != 0 {
 		t.Errorf("made ten seconds before the hour, the routine ran for %s (%v), want that hour", first.At, err)
@@ -230,7 +249,7 @@ func TestARoutinesScheduleCountsFromTheMomentItIsSet(t *testing.T) {
 		t.Errorf("moved to half past at a quarter to, the routine ran for a time already past: %+v", runs)
 	}
 	r.advance(45 * time.Minute)
-	r.HeadlessTask().Answer(noReply)
+	r.HeadlessTask().Answer(noWords)
 	next := r.awaitRun(rent.ID, "no_reply", func(run protocol.RoutineRun) bool {
 		return run.ID != first.ID && protocol.Deref(run.Outcome) == "no_reply"
 	})
@@ -251,7 +270,7 @@ func TestARoutineSwitchedOffOverItsTimeRunsNextAtItsNextTime(t *testing.T) {
 		t.Fatalf("switched on after its hour had passed, the routine ran for %+v", runs)
 	}
 	r.nextHour()
-	r.HeadlessTask().Answer(noReply)
+	r.HeadlessTask().Answer(noWords)
 	run := r.awaitOutcome(rent.ID, "no_reply")
 	ran, ranErr := time.Parse(time.RFC3339, run.At)
 	next, nextErr := time.Parse(time.RFC3339, protocol.Deref(on.NextRunAt))
@@ -267,7 +286,7 @@ func TestARoutineRunGetsOnlyTheNewestPartOfALongBotChat(t *testing.T) {
 		asked := r.HeadlessTask()
 		_, talk, _ := strings.Cut(asked.Prompt, "oldest first:\n")
 		talk, _, _ = strings.Cut(talk, "\n\nThe routine:")
-		asked.Answer(noReply)
+		asked.Answer(noWords)
 		return strings.Split(talk, "\n")
 	}
 	t.Run("at most forty messages", func(t *testing.T) {
@@ -300,7 +319,7 @@ func TestARoutinesResultIsHandedOnceThroughARestartAndAStop(t *testing.T) {
 		rent := r.hourly("Rent check", "Check the rent.")
 		handing := r.PauseAt(pausepoint.RoutineResultHanding)
 		r.run("Rent check")
-		r.HeadlessTask().Answer(report)
+		r.reports(rent.ID, report)
 		r.crashAt(handing)
 		handing.Await()
 		handing.Release()
@@ -318,11 +337,12 @@ func TestARoutinesResultIsHandedOnceThroughARestartAndAStop(t *testing.T) {
 		asked := r.HeadlessTask()
 		r.crashAt(placed)
 		run := r.awaitRun(rent.ID, "delivered", func(run protocol.RoutineRun) bool { return run.State == "delivered" })
-		asked.Answer(report)
+		r.report(r.chatOf(rent.ID), report)
+		asked.Answer("Done.")
 		r.takesNote(report)
 		r.requireNotes(report)
 		if ended := r.awaitOutcome(rent.ID, "answered"); ended.ID != run.ID {
-			t.Errorf("the run that answered is %s, want the one before the restart, %s", ended.ID, run.ID)
+			t.Errorf("the run that reported is %s, want the one before the restart, %s", ended.ID, run.ID)
 		}
 		if prompts := attnRows(r.rows(r.chatOf(rent.ID))); len(prompts) != 1 {
 			t.Errorf("the routine chat holds the prompts %q, want it once", cardTexts(prompts))
@@ -335,7 +355,7 @@ func TestARoutinesResultIsHandedOnceThroughARestartAndAStop(t *testing.T) {
 		r.say(r.bot.SessionID, "sort the receipts")
 		r.HeadlessTask()
 		r.run("Rent check")
-		r.HeadlessTask().Answer(report)
+		r.reports(rent.ID, report)
 		<-placed
 		r.awaitOutcome(rent.ID, "answered")
 		r.stop(r.bot.SessionID)
@@ -357,7 +377,7 @@ func TestARoutinesResultIsHandedOnceThroughARestartAndAStop(t *testing.T) {
 			return row.Tag == "call" && row.Approval != nil && row.Approval.State == "waiting"
 		})
 		r.run("Rent check")
-		r.HeadlessTask().Answer(report)
+		r.reports(rent.ID, report)
 		r.awaitOutcome(rent.ID, "answered")
 		r.requireNotes()
 		if result := approve(t, r.app, string(r.bot.SessionID), waiting.ID, "approve-1", "now", ""); !result.Success {
@@ -373,10 +393,10 @@ func TestARoutinesResultIsHandedOnceThroughARestartAndAStop(t *testing.T) {
 		r.say(r.bot.SessionID, "sort the receipts")
 		sorting := r.HeadlessTask()
 		r.run("Rent check")
-		r.HeadlessTask().Answer(report)
+		r.reports(rent.ID, report)
 		r.awaitOutcome(rent.ID, "answered")
 		r.run("Rent check")
-		r.HeadlessTask().Answer(noReply)
+		r.HeadlessTask().Answer(noWords)
 		r.awaitOutcome(rent.ID, "no_reply")
 		r.requireNotes()
 		sorting.Answer("Sorted.")
@@ -385,22 +405,68 @@ func TestARoutinesResultIsHandedOnceThroughARestartAndAStop(t *testing.T) {
 	})
 }
 
-func TestARoutineRunThatEndsWithNoReplyHandsNothingWhateverItSaidOnTheWay(t *testing.T) {
+func TestARoutineRunTellsTheBotOnlyWhatItLastReportedAndOnlyOnceItEnds(t *testing.T) {
 	r := newRoutineWorld(t)
 	rent := r.hourly("Rent check", "Check the rent.")
 	r.run("Rent check")
 	r.HeadlessTask().AskToUse(fakeagent.ToolAsk{Name: "Bash", Input: map[string]any{"command": "cat rent.md"}, Says: "I will read the ledger first."})
-	r.HeadlessTask().Answer(noReply)
-	if quiet := r.awaitOutcome(rent.ID, "no_reply"); protocol.Deref(quiet.Line) != "" {
-		t.Errorf("the quiet run reads %+v, want no line", quiet)
+	reading := r.HeadlessTask()
+	r.report(r.chatOf(rent.ID), "The rent may be due.")
+	r.report(r.chatOf(rent.ID), "The rent is due\nPay it by Friday.")
+	r.requireNotes()
+	reading.Answer("I told the bot.")
+	r.takesNote("The rent is due\nPay it by Friday.")
+	if told := r.awaitOutcome(rent.ID, "answered"); protocol.Deref(told.Line) != "The rent is due" {
+		t.Errorf("the run that reported reads %+v, want its last report's first line", told)
 	}
-	r.run("Rent check")
-	r.HeadlessTask().Answer("The rent is due")
-	r.takesNote("The rent is due")
-	r.requireNotes("The rent is due")
+
+	for _, quiet := range []struct{ says, line string }{{"**No news** on the rent.\nI checked rent.md.", "No news on the rent."}, {"", ""}, {"NO_REPLY", ""}} {
+		before := r.routine(rent.ID).Runs[0].ID
+		r.run("Rent check")
+		r.HeadlessTask().Answer(quiet.says)
+		ended := r.awaitRun(rent.ID, "no_reply", func(run protocol.RoutineRun) bool {
+			return run.ID != before && protocol.Deref(run.Outcome) == "no_reply"
+		})
+		if protocol.Deref(ended.Line) != quiet.line {
+			t.Errorf("the run that wrote %q and reported nothing reads %+v, want the line %q", quiet.says, ended, quiet.line)
+		}
+	}
+	r.requireNotes("The rent is due\nPay it by Friday.")
+
+	before := r.routine(rent.ID).Runs
+	r.restart()
+	r.reconnect()
+	if after := r.routine(rent.ID).Runs; !reflect.DeepEqual(after, before) {
+		t.Errorf("after a restart the runs read %+v, want %+v", after, before)
+	}
 }
 
-func TestEveryAnswerInARoutineChatIsHandedToTheBotWhoeverStartedTheRun(t *testing.T) {
+func TestARunThatReportedAndThenFailedOrWasStoppedStillTellsTheBot(t *testing.T) {
+	for name, ending := range map[string]struct {
+		outcome string
+		end     func(r *routineWorld, asked *fakeagent.HeadlessTask, chat protocol.SessionID)
+	}{
+		"failed": {"failed", func(r *routineWorld, asked *fakeagent.HeadlessTask, _ protocol.SessionID) {
+			asked.Fail("the network is down")
+		}},
+		"died":    {"cut_short", func(r *routineWorld, asked *fakeagent.HeadlessTask, _ protocol.SessionID) { asked.Die() }},
+		"stopped": {"interrupted", func(r *routineWorld, _ *fakeagent.HeadlessTask, chat protocol.SessionID) { r.stop(chat) }},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newRoutineWorld(t)
+			rent := r.hourly("Rent check", "Check the rent.")
+			r.run("Rent check")
+			asked := r.HeadlessTask()
+			r.report(r.chatOf(rent.ID), "The rent is due.")
+			ending.end(r, asked, r.chatOf(rent.ID))
+			r.takesNote("The rent is due.")
+			r.awaitOutcome(rent.ID, ending.outcome)
+			r.requireNotes("The rent is due.")
+		})
+	}
+}
+
+func TestWhatThePersonAsksInARoutineChatReachesTheBotOnlyWhenTheRunReportsIt(t *testing.T) {
 	r := newRoutineWorld(t)
 	rent := r.hourly("Rent check", "Check the rent.")
 	r.run("Rent check")
@@ -412,21 +478,44 @@ func TestEveryAnswerInARoutineChatIsHandedToTheBotWhoeverStartedTheRun(t *testin
 	chat := r.chatOf(rent.ID)
 
 	requireTalked(t, "continue", talkToChat(r.app, "continue-1", protocol.ChatContinueMessage{Cmd: protocol.CmdChatContinue, RequestID: "continue-1", SessionID: chat}))
-	r.HeadlessTask().Answer("Paid after all.")
+	r.reports(rent.ID, "Paid after all.")
 	r.takesNote("Paid after all.")
 	r.awaitOutcome(rent.ID, "answered")
 
+	r.say(chat, "and the water?")
+	r.HeadlessTask().Answer("The water is paid too.")
+	r.awaitRow(chat, func(row chatRow) bool { return row.Tag == "assistant" && row.Text == "The water is paid too." })
 	r.say(chat, "and the deposit?")
-	r.HeadlessTask().Answer("The deposit is back.")
+	r.reports(rent.ID, "The deposit is back.")
 	r.takesNote("The deposit is back.")
 
 	r.run("Rent check")
 	last := r.HeadlessTask()
+	r.report(chat, "Paid again.")
 	r.asBot("routine remove", command.RoutineRemoveArgs{Routine: "Rent check"})
-	last.Answer("Paid again.")
+	last.Answer("Done.")
 	r.takesNote("Paid again.")
 	r.awaitOutcome(rent.ID, "answered")
 	r.requireNotes("Paid after all.", "The deposit is back.", "Paid again.")
+}
+
+func TestOnlyARoutinesRunReports(t *testing.T) {
+	r := newRoutineWorld(t)
+	rent := r.hourly("Rent check", "Check the rent.")
+	r.run("Rent check")
+	r.HeadlessTask().Answer("")
+	r.awaitOutcome(rent.ID, "no_reply")
+	r.say(r.bot.SessionID, "how is the rent?")
+	r.HeadlessTask()
+	plain := chatAtRest(t, r.world, r.app, fakeagent.Claude)
+	for who, session := range map[string]protocol.SessionID{
+		"the bot in its own chat": r.bot.SessionID, "a routine chat between runs": r.chatOf(rent.ID), "an ordinary chat": protocol.SessionID(plain),
+	} {
+		if read := r.refusal(session, `routine_report({report: "The rent is due."})`); read != reportElsewhere {
+			t.Errorf("a report from %s answers %q, want %q", who, read, reportElsewhere)
+		}
+	}
+	r.requireNotes()
 }
 
 func TestARoutineRunThatCannotFinishReadsWhy(t *testing.T) {
@@ -485,7 +574,8 @@ func TestARoutineRunCanRemoveOrSwitchOffItsOwnRoutineAndItsResultIsHandedOnce(t 
 			if after := act(r, r.chatOf(rent.ID)); after.ID != rent.ID || after.Enabled && !after.Removed {
 				t.Fatalf("%s from the run left %+v", name, after)
 			}
-			asked.Answer("Paid, so I stopped checking.")
+			r.report(r.chatOf(rent.ID), "Paid, so I stopped checking.")
+			asked.Answer("Done.")
 			r.takesNote("Paid, so I stopped checking.")
 			r.awaitOutcome(rent.ID, "answered")
 			r.requireNotes("Paid, so I stopped checking.")
@@ -502,7 +592,7 @@ func TestWhatAttnsInboxRingsInABotsChatIsWrappedAsANoteAndNowhereElse(t *testing
 	plain.Answer("Seen.")
 	sendAgentMessage(t, r.cli, "lead", string(r.bot.SessionID), "the build is red")
 	rung := r.HeadlessTask()
-	rung.Answer(noReply)
+	rung.Answer(noWords)
 	if strings.Contains(plain.Prompt, "attn-note") || !strings.Contains(plain.Prompt, "attn inbox") {
 		t.Errorf("an ordinary chat was rung with %q", plain.Prompt)
 	}
@@ -572,7 +662,7 @@ func TestTheRoutineCommandsMakeChangeRunRevertAndRemoveABotsRoutines(t *testing.
 	}
 
 	run := runBot[protocol.RoutineRun](t, r.cli, "routine run", command.RoutineRunArgs{Routine: id})
-	r.HeadlessTask().Answer(noReply)
+	r.HeadlessTask().Answer(noWords)
 	if ended := r.awaitOutcome(made.ID, "no_reply"); ended.ID != run.ID {
 		t.Errorf("the run that ended is %s, want the one routine run started, %s", ended.ID, run.ID)
 	}
@@ -610,7 +700,7 @@ return JSON.stringify([id, shown, removed]);`)
 	if said, _ := scriptAnswer(t, text); failed || said != fmt.Sprintf(`[%d,"Renewals",true]`, rent.ID) {
 		t.Fatalf("the routine commands given the id routine_ls prints answered %q, want each to take it", text)
 	}
-	r.HeadlessTask().Answer(noReply)
+	r.HeadlessTask().Answer(noWords)
 	if back := r.routine(rent.ID); back.Removed || back.Name != "Renewals" {
 		t.Errorf("the routine reads %+v, want it renamed and back", back)
 	}
@@ -658,11 +748,11 @@ func TestABotsChatAndItsRoutineChatsReadEachOthersAsksAndNobodyElseDoes(t *testi
 		}
 	}
 
-	run.Answer(noReply)
+	run.Answer(noWords)
 	r.awaitOutcome(rent.ID, "no_reply")
 	answerCacheAsk(t, r.app, fromRun)
 	told := r.HeadlessTask()
-	told.Answer(noReply)
+	told.Answer(noWords)
 	r.awaitRow(chat, func(row chatRow) bool { return row.Text == told.Prompt && strings.Contains(row.Text, fromRun) })
 	for _, row := range r.rows(r.bot.SessionID) {
 		if strings.Contains(row.Text, fromRun) {
@@ -711,7 +801,7 @@ func TestRemovingABotRemovesItsRoutinesAndTheirChats(t *testing.T) {
 	r := newRoutineWorld(t)
 	rent := r.hourly("Rent check", "Check the rent.")
 	r.run("Rent check")
-	r.HeadlessTask().Answer(noReply)
+	r.HeadlessTask().Answer(noWords)
 	r.awaitOutcome(rent.ID, "no_reply")
 	chat := r.chatOf(rent.ID)
 	runBot[protocol.Bot](t, r.cli, "bot remove", command.BotRemoveArgs{Bot: "Ledger"})
@@ -737,7 +827,7 @@ func TestARoutineChatClosesOnceItsRoutineIsRemovedAndItsRunHasEnded(t *testing.T
 	if working := closing("working"); working.Outcome != protocol.CommandOutcomeRefused || strings.Contains(protocol.Deref(working.Reason), "attn routine remove") {
 		t.Errorf("closing the chat while the removed routine's run works = %+v, want it refused until the run ends", working)
 	}
-	r.HeadlessTask().Answer("The rent is paid")
+	r.reports(rent.ID, "The rent is paid")
 	r.takesNote("The rent is paid")
 	mustProfileRequest(r.app, protocol.DesktopShowSessionMessage{Cmd: protocol.CmdDesktopShowSession, RequestID: "open-run", SessionID: chat}, "open-run")
 	if done := closing("done"); done.Outcome != protocol.CommandOutcomeOk {
@@ -750,7 +840,7 @@ func TestClosingTheTileOfARoutineChatOnlyTakesItOffTheDesktop(t *testing.T) {
 	r := newRoutineWorld(t)
 	rent := r.hourly("Rent check", "Check the rent.")
 	r.run("Rent check")
-	r.HeadlessTask().Answer(noReply)
+	r.HeadlessTask().Answer(noWords)
 	r.awaitOutcome(rent.ID, "no_reply")
 	chat := r.chatOf(rent.ID)
 	for _, removed := range []bool{false, true} {
@@ -828,7 +918,7 @@ func TestOldRoutineRunsGoAndARemovedRoutinesChatClosesWithIt(t *testing.T) {
 		made := runBot[protocol.Routine](t, r.cli, "routine new", command.RoutineNewArgs{Bot: "Ledger", Name: name, Prompt: "Check.", Cron: "0 9 1 6 *"})
 		for n := range runs {
 			r.run(name)
-			r.HeadlessTask().Answer("Report " + strconv.Itoa(n))
+			r.reports(made.ID, "Report "+strconv.Itoa(n))
 			r.takesNote("Report " + strconv.Itoa(n))
 			r.awaitOutcome(made.ID, "answered")
 			r.advance(time.Minute)

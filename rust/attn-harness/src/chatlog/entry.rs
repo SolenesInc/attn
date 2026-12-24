@@ -154,6 +154,9 @@ pub struct Attn {
     pub input: String,
     pub from: ChatFrom,
     pub text: String,
+    /// The person reads the words of the run that this starts once the run has ended, because the agent may hide them.
+    #[serde(skip_serializing_if = "is_default")]
+    pub held: bool,
     pub at: i64,
 }
 
@@ -217,6 +220,10 @@ stored_names! {
         COMPACTION_FAILED = "compaction_failed",
         INSTRUCTIONS = "instructions",
         COMMANDS = "commands",
+        /// The agent hid the words of its open run from the person.
+        HIDDEN = "hidden",
+        /// A routine's run reported the text to its bot.
+        REPORTED = "reported",
     }
 
     pub struct CompactTrigger {
@@ -394,7 +401,9 @@ impl Notice {
         let settles = self.model.is_some()
             || self.instructions.is_some()
             || self.event == NoticeEvent::COMMANDS;
-        settles && self.author.is_none() && self.text.is_empty()
+        self.event == NoticeEvent::HIDDEN
+            || self.event == NoticeEvent::REPORTED
+            || settles && self.author.is_none() && self.text.is_empty()
     }
 }
 

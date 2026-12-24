@@ -276,6 +276,11 @@ func inPlace(talk []talkPart, notes ...talkPart) string {
 // each change's card that it passes by the version of the instructions that the change made.
 func newestTalk(ctx context.Context, botChat *chatlog.Chat, since int64) (talk []talkPart, instructions map[int]int64, err error) {
 	instructions = map[int]int64{}
+	speech, err := botChat.Speech(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	unsaid := speech.HoldsWords()
 	room, before := excerptChars, chatlog.Newest
 	for {
 		page, err := botChat.Page(ctx, before, talkPage)
@@ -289,8 +294,11 @@ func newestTalk(ctx context.Context, botChat *chatlog.Chat, since int64) (talk [
 			if version, ok := instructionsVersion(entry.Data); ok {
 				instructions[version] = entry.Seq
 			}
+			if end, ok := entry.Data.(chatlog.End); ok {
+				unsaid = end.Outcome == chatlog.NoReply
+			}
 			line := talkLine(entry.Data)
-			if line == "" {
+			if line == "" || unsaid && entry.Data.Kind() == chatlog.KindAssistant {
 				continue
 			}
 			size := len([]rune(line)) + 1
@@ -343,7 +351,7 @@ func talkLine(data chatlog.Data) string {
 		speaker, text = "You: ", statemarker.Strip(data.Text)
 	}
 	text = strings.TrimSpace(text)
-	if text == "" || text == chatlog.NoReplyText {
+	if text == "" {
 		return ""
 	}
 	if message := []rune(text); len(message) > excerptMessageChars {
@@ -431,7 +439,7 @@ func (d *Daemon) settleRoutineLocked(ctx context.Context, chat store.RoutineChat
 		}
 		if ok {
 			newest[ended.run.ID] = ended
-			if hasBot && ended.answer != "" {
+			if hasBot && ended.report != "" {
 				handed, err := d.handRoutineResult(ctx, log, chat, b, ended)
 				if err != nil {
 					return err
@@ -467,7 +475,8 @@ type endedRun struct {
 	definition store.AutomationDefinition
 	end        chatlog.End
 	outcome    chatlog.Outcome
-	answer     string
+	report     string
+	words      string
 	neverBegan bool
 }
 
@@ -502,9 +511,11 @@ func (d *Daemon) endedRunAt(ctx context.Context, record *chatlog.Chat, entry cha
 		}
 		ended.neverBegan = failedToStart(ends.Entries[0])
 	}
-	if end.Outcome == chatlog.Answered {
-		if ended.answer, err = answerBefore(ctx, record, entry.Seq); ended.answer == "" {
-			ended.outcome = chatlog.NoReply
+	ended.report, ended.words, err = saidInRun(ctx, record, entry.Seq)
+	if end.Outcome.Completed() {
+		ended.outcome = chatlog.NoReply
+		if ended.report != "" {
+			ended.outcome = chatlog.Answered
 		}
 	}
 	return ended, true, err
@@ -515,29 +526,29 @@ func failedToStart(entry chatlog.Entry) bool {
 	return ok && end.NotStarted && end.Outcome == chatlog.Failed
 }
 
-func answerBefore(ctx context.Context, record *chatlog.Chat, end int64) (string, error) {
+func saidInRun(ctx context.Context, record *chatlog.Chat, end int64) (report, words string, err error) {
 	before := end
 	for {
 		page, err := record.Page(ctx, before, talkPage)
 		if err != nil {
-			return "", err
+			return "", "", err
 		}
 		for _, entry := range slices.Backward(page.Entries) {
 			switch data := entry.Data.(type) {
 			case chatlog.End:
-				return "", nil
+				return report, words, nil
+			case chatlog.Notice:
+				if data.Event == chatlog.NoticeReported {
+					report = data.Text
+				}
 			case chatlog.Assistant:
-				switch text := strings.TrimSpace(statemarker.Strip(data.Text)); text {
-				case "":
-				case chatlog.NoReplyText:
-					return "", nil
-				default:
-					return text, nil
+				if words == "" {
+					words = strings.TrimSpace(statemarker.Strip(data.Text))
 				}
 			}
 		}
 		if len(page.Entries) < talkPage {
-			return "", nil
+			return report, words, nil
 		}
 		before = page.Entries[0].Seq
 	}
@@ -550,10 +561,18 @@ func (e endedRun) failure() runFailure {
 	return runFailure{why: e.line()}
 }
 
+// oldNothingToReport is the answer of a run whose routine's own prompt, written before routine_report, still asks for it.
+const oldNothingToReport = "NO_REPLY"
+
 func (e endedRun) line() string {
 	switch e.outcome {
 	case chatlog.Answered:
-		return bot.FirstLine(e.answer).Text
+		return bot.FirstLine(e.report).Text
+	case chatlog.NoReply:
+		if e.words == oldNothingToReport {
+			return ""
+		}
+		return bot.FirstLine(e.words).Text
 	case chatlog.Failed, chatlog.CutShort:
 		message := bot.FirstLine(e.end.Why()).Text
 		if reset := e.limitReset(); reset != "" {
@@ -579,7 +598,7 @@ func (d *Daemon) recordRoutineOutcomes(newest map[string]endedRun) error {
 	written := false
 	for _, ended := range newest {
 		at := time.UnixMilli(ended.end.At)
-		if ended.run.Outcome == string(ended.outcome) && ended.run.EndedAt != nil && ended.run.EndedAt.Equal(at) {
+		if ended.run.Outcome != "" && ended.run.EndedAt != nil && ended.run.EndedAt.Equal(at) {
 			continue
 		}
 		if err := d.store.SetAutomationRunOutcome(ended.run.ID, string(ended.outcome), ended.line(), at, d.clock.Now(), busFact(FactAutomationChanged, strconv.Itoa(ended.run.DefinitionID))); err != nil {
@@ -611,7 +630,7 @@ func (d *Daemon) handRoutineResult(ctx context.Context, log *chatlog.Log, chat s
 	pausepoint.At(pausepoint.RoutineResultHanding)
 	due := d.routineRunDue(ended.run).In(homeLocation())
 	note := sessionmonitor.MaintenanceInput(sessionmonitor.RoutineResult, key+strconv.Itoa(len(notes)+1), prompts.RenderText("automation", "routine-result", prompts.Values{
-		"definition": chat.Name, "at": due.Format(routineClock), "session": string(chat.Session), "report": ended.answer,
+		"definition": chat.Name, "at": due.Format(routineClock), "session": string(chat.Session), "report": ended.report,
 	}), sessionmonitor.AtTurnBoundary)
 	note.From = routineSource(chat.Routine, chat.Name)
 	note.From.Session = protocol.Ptr(chat.Session)

@@ -328,7 +328,7 @@ func (v *view) state(inputs []chatlog.Input) protocol.ChatState {
 	case v.run.entry != 0:
 		state.Status = protocol.ChatStatusWorking
 		state.Since = nonzero(v.run.at)
-		state.Silent = truthy(v.run.speech.Waits())
+		state.Silent = truthy(v.run.speech.Unseen())
 	}
 	switch {
 	case v.run.entry != 0:

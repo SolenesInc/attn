@@ -81,6 +81,7 @@ pub const UNCONVERTED: Unconverted = Unconverted {
         "routine ls",
         "routine new",
         "routine remove",
+        "routine report",
         "routine revert",
         "routine run",
         "routine set",

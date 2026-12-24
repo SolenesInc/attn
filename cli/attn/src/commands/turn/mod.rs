@@ -28,6 +28,7 @@ fn outcome_text(outcome: &str) -> &'static str {
             "The user snoozed you; your turn opens once the snooze ends and you have stopped."
         }
         "settled" => "Your turn is settled.",
+        "hidden" => "The user sees none of your words from this turn.",
         "withdrawn" => "Your turn will not open when you stop.",
         _ => "No turn was open; nothing changed.",
     }

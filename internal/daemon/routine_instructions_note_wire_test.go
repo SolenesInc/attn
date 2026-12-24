@@ -76,7 +76,7 @@ func TestARoutineRunReadsWhatOthersChangedInTheBotsInstructionsWhereTheyChangedI
 	r.revertsInstructions()
 	mark := len(r.app.Log())
 	r.say(r.chatOf(rent.ID), "and here?")
-	r.HeadlessTask().Answer(noReply)
+	r.HeadlessTask().Answer(noWords)
 	turnEnded(r.app, string(r.chatOf(rent.ID)), mark)
 	require("the routine's chat was told since its last run", askedMaple+"\n"+instructionsNote(mapleReverted))
 }
@@ -116,6 +116,6 @@ func TestARoutineRunReadsInFrontOfItsPromptOnlyWhatChangedAfterThePromptWasWritt
 	if front, rest, _ := strings.Cut(asked.Prompt, "\n\nRun your routine "); front != changedNote(basalt, cedar) || !strings.Contains(rest, askedMaple+"\n"+instructionsNote(mapleReverted)+"\n\nThe routine:") {
 		t.Errorf("the run was asked\n%s\n\nwant the later change in front, and the Revert after the messages", asked.Prompt)
 	}
-	asked.Answer(noReply)
+	asked.Answer(noWords)
 	r.awaitOutcome(rent.ID, "no_reply")
 }

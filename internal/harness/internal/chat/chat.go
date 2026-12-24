@@ -925,7 +925,7 @@ func Unsent(stored []chatlog.Input, end chatlog.End, at int64) ([]chatlog.InputC
 			continue
 		}
 		entries = append(entries,
-			handed(in, at),
+			handed(in, false, at),
 			chatlog.Add{ID: "end/" + in.ID, Data: end})
 	}
 	return inputs, entries

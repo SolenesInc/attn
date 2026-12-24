@@ -14,7 +14,7 @@ import (
 	"github.com/victorarias/attn/internal/testworld"
 )
 
-const noReply = "NO_REPLY"
+const noWords = ""
 
 // rungAgent is a chat's agent that answers what attn hands it with one text.
 type rungAgent struct {
@@ -163,9 +163,9 @@ func TestAChatIsTitledFromThePersonsFirstWordsAndNotFromWhatAttnHandedIt(t *test
 	awaitLabel(app, session, "Fix login flow")
 }
 
-func TestARunAttnStartedThatEndsWithNoReplyShowsNothingAndTheSameTextShowsInARunThePersonStarted(t *testing.T) {
+func TestARunAttnStartedThatEndsWithNoWordsShowsNothing(t *testing.T) {
 	for _, agent := range rungAgents() {
-		for name, silence := range map[string]string{"the text": noReply, "the text and a line end": noReply + "\n", "no words": ""} {
+		for name, silence := range map[string]string{"no words": noWords, "a line end": "\n"} {
 			t.Run(string(agent.harness)+"/"+name, func(t *testing.T) {
 				w := newWorld(t, agent.harness)
 				app, cli := w.App(), w.Client()
@@ -198,21 +198,15 @@ func TestARunAttnStartedThatEndsWithNoReplyShowsNothingAndTheSameTextShowsInARun
 				if err != nil {
 					t.Fatalf("read the chat's transcript: %v", err)
 				}
-				if kept := transcriptTexts(read.Events); !slices.ContainsFunc(kept, func(e string) bool { return strings.HasPrefix(e, "attn: ") }) || silence != "" && !slices.ContainsFunc(kept, func(e string) bool { return strings.HasPrefix(e, "assistant: "+noReply) }) {
-					t.Fatalf("the transcript holds %q, want what attn handed the agent and what it answered", kept)
+				if kept := transcriptTexts(read.Events); !slices.ContainsFunc(kept, func(e string) bool { return strings.HasPrefix(e, "attn: ") }) {
+					t.Fatalf("the transcript holds %q, want what attn handed the agent", kept)
 				}
-				if silence == "" {
-					return
-				}
-
-				agent.says(t, w, app, session, silence)
-				screen.awaitRow(func(r chatRow) bool { return r.Tag == "assistant" && strings.TrimSpace(r.Text) == noReply })
 			})
 		}
 	}
 }
 
-func TestARunAttnStartedShowsFromItsFirstWordThatIsNoSilenceAndACallThatWaitsShowsAtOnce(t *testing.T) {
+func TestARunAttnStartedShowsFromItsFirstWordAndACallThatWaitsShowsAtOnce(t *testing.T) {
 	t.Run("words", func(t *testing.T) {
 		w := newWorld(t, fakeagent.Codex)
 		app, cli := w.App(), w.Client()
@@ -264,7 +258,7 @@ func TestARunAttnStartedShowsFromItsFirstWordThatIsNoSilenceAndACallThatWaitsSho
 	}
 }
 
-func TestModulesCardPlacedInARunThatEndsWithNoReplyStillShows(t *testing.T) {
+func TestModulesCardPlacedInARunThatEndsWithNoWordsStillShows(t *testing.T) {
 	requireModuleChecker(t)
 	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
@@ -281,7 +275,7 @@ func TestModulesCardPlacedInARunThatEndsWithNoReplyStillShows(t *testing.T) {
 		t.Fatalf("chat place: %v", err)
 	}
 	screen.awaitRow(func(r chatRow) bool { return r.Tag == "card" })
-	task.Answer(noReply)
+	task.Answer(noWords)
 	turnEnded(app, session, mark)
 	screen.awaitState(statusIs(protocol.ChatStatusIdle))
 	want := []string{"card: The build is red"}
@@ -293,7 +287,7 @@ func TestModulesCardPlacedInARunThatEndsWithNoReplyStillShows(t *testing.T) {
 	}
 }
 
-func TestABotsRunWithNoReplyMarksNothingAndRingsNoPhone(t *testing.T) {
+func TestABotsRunWithNoWordsMarksNothingAndRingsNoPhone(t *testing.T) {
 	for _, agent := range rungAgents() {
 		for _, flow := range phonePushFlows {
 			t.Run(string(agent.harness)+"/"+flow.name, func(t *testing.T) {
@@ -303,7 +297,7 @@ func TestABotsRunWithNoReplyMarksNothingAndRingsNoPhone(t *testing.T) {
 				made := runBot[protocol.Bot](t, cli, "bot new", command.BotNewArgs{Name: "Ledger"})
 				session := string(made.SessionID)
 				resting := testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
-				answered := agent.expects(t, w, app, session, noReply)
+				answered := agent.expects(t, w, app, session, noWords)
 				if agent.harness == fakeagent.Codex {
 					phone.expect("waiting", "noted")
 					owed := testworld.AwaitSession(app, session, func(s protocol.Session) bool { return protocol.Deref(s.TurnOwed) })
@@ -395,6 +389,15 @@ func restartedAgents() []rungAgent {
 	return agents
 }
 
+func lastReply(t *testing.T, w *world, session string) string {
+	t.Helper()
+	peek, err := w.Client().AgentPeek(session)
+	if err != nil {
+		t.Fatalf("peek: %v", err)
+	}
+	return protocol.Deref(peek.LastAssistantMessage)
+}
+
 func TestAfterARestartAChatKeepsWhatAttnHandedItAndItsSilentRunAndItsAgentReadsOnlyTheNextWords(t *testing.T) {
 	for _, agent := range restartedAgents() {
 		t.Run(string(agent.harness), func(t *testing.T) {
@@ -415,7 +418,7 @@ func TestAfterARestartAChatKeepsWhatAttnHandedItAndItsSilentRunAndItsAgentReadsO
 				readInbox(t, w.Client(), session, 0)
 			}
 			ring(app, "the build is red", "On it.")
-			ring(app, "the build is green", noReply)
+			ring(app, "the build is green", noWords)
 			shown := func(app *testworld.Peer, id string) []string {
 				screen := watchChat(t, app, session, id, nil)
 				screen.awaitState(statusIs(protocol.ChatStatusIdle))
@@ -432,12 +435,12 @@ func TestAfterARestartAChatKeepsWhatAttnHandedItAndItsSilentRunAndItsAgentReadsO
 			if r := talkToChat(app, "continue-1", protocol.ChatContinueMessage{Cmd: protocol.CmdChatContinue, RequestID: "continue-1", SessionID: protocol.SessionID(session)}); r.Success {
 				t.Fatal("a chat whose last run ended with no reply was continued")
 			}
-			peek, err := w.Client().AgentPeek(session)
-			if err != nil {
-				t.Fatalf("peek: %v", err)
+			replied := "On it."
+			if agent.harness != fakeagent.Claude {
+				replied = "noted"
 			}
-			if reply := protocol.Deref(peek.LastAssistantMessage); strings.Contains(reply, noReply) || reply == "" {
-				t.Fatalf("after a silent run the chat's last reply reads %q, want the reply before it", reply)
+			if reply := lastReply(t, w, session); reply != replied {
+				t.Fatalf("after a silent run the chat's last reply reads %q, want the reply before it, %q", reply, replied)
 			}
 
 			sendToChat(t, app, session, "words-after", "say \"back\"")
@@ -502,7 +505,7 @@ func TestContinueRunsAgainARunAttnStarted(t *testing.T) {
 	}
 }
 
-func TestARunThePersonContinuesShowsFromItsStartAndMayEndWithNoReplyOnlyWhenAttnStartedTheFirst(t *testing.T) {
+func TestARunThePersonContinuesShowsFromItsStartAndEndsHiddenWithNoWordsOnlyWhenAttnStartedTheFirst(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
 		byAttn    bool
@@ -537,12 +540,11 @@ func TestARunThePersonContinuesShowsFromItsStartAndMayEndWithNoReplyOnlyWhenAttn
 			if len(lines) == 0 || !strings.Contains(lines[len(lines)-1].Text, "Carry on") {
 				t.Fatalf("while the continued run works the chat shows %q, want the line of what continued it", cardTexts(screen.rows))
 			}
-			running.Answer(noReply)
+			running.Answer(noWords)
 			turnEnded(app, session, mark)
 			screen.awaitState(statusIs(protocol.ChatStatusIdle))
-			said := slices.ContainsFunc(screen.rows, func(r chatRow) bool { return r.Tag == "assistant" && r.Text == noReply })
-			if left := len(attnRows(screen.rows)); said == tc.byAttn || (left < len(lines)) != tc.byAttn {
-				t.Fatalf("after the continued run said %s the chat shows %q", noReply, cardTexts(screen.rows))
+			if left := len(attnRows(screen.rows)); (left < len(lines)) != tc.byAttn {
+				t.Fatalf("after the continued run said nothing the chat shows %q", cardTexts(screen.rows))
 			}
 		})
 	}
@@ -561,7 +563,7 @@ func TestContinueRunsAgainTheFailedRunThatASilentRunFollowed(t *testing.T) {
 	failed := cardTexts(screen.rows)
 	mark := len(app.Log())
 	sendAgentMessage(t, cli, "lead", session, "the build is red")
-	w.HeadlessTask().Answer(noReply)
+	w.HeadlessTask().Answer(noWords)
 	turnEnded(app, session, mark)
 	if after := cardTexts(watchChat(t, app, session, "screen-2", nil).opened()); !slices.Equal(after, failed) {
 		t.Fatalf("after the silent run the chat shows %q, want the failed run alone, %q", after, failed)
@@ -581,7 +583,7 @@ func TestAnAnswerThatASilentRunFollowsAtOnceStillMarksTheBotsChatAndRingsThePhon
 	session := string(made.SessionID)
 	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
 	fake := acpChatFake(fakeagent.Codex)
-	turnEnded(app, session, sendToChat(t, app, session, "words-1", "noted say "+strconv.Quote(noReply)))
+	turnEnded(app, session, sendToChat(t, app, session, "words-1", "noted say "+strconv.Quote(noWords)))
 	fake.prompted(t, w, session)
 	phone.expect("waiting", "noted")
 	settleFromApp(app, testworld.AwaitSession(app, session, func(s protocol.Session) bool { return protocol.Deref(s.TurnOwed) }))
@@ -608,7 +610,7 @@ func TestAfterARestartAnAnswerThatASilentRunFollowsAtOnceStillOpensATurn(t *test
 	session := string(made.SessionID)
 	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
 	fake := acpChatFake(fakeagent.Codex)
-	turnEnded(app, session, sendToChat(t, app, session, "words-1", "noted say "+strconv.Quote(noReply)))
+	turnEnded(app, session, sendToChat(t, app, session, "words-1", "noted say "+strconv.Quote(noWords)))
 	fake.prompted(t, w, session)
 	settleFromApp(app, testworld.AwaitSession(app, session, func(s protocol.Session) bool { return protocol.Deref(s.TurnOwed) }))
 
@@ -689,7 +691,7 @@ func TestStoppingAPiChatDoesNotHandItsAgentAgainWhatAttnHandedItInOnePrompt(t *t
 	}
 }
 
-func TestAHarnessAChatSwitchesToIsToldWhatAttnHandedItAndWhichRunEndedWithNoReply(t *testing.T) {
+func TestAHarnessAChatSwitchesToIsToldWhatAttnHandedItAndWhichRunEndedWithNoWords(t *testing.T) {
 	for _, tc := range []struct {
 		from, to int
 		model    string
@@ -704,7 +706,7 @@ func TestAHarnessAChatSwitchesToIsToldWhatAttnHandedItAndWhichRunEndedWithNoRepl
 			app, cli := w.App(), w.Client()
 			registerSessions(t, w, cli, "lead")
 			session := chatAtRest(t, w, app, agent.harness)
-			answered := agent.expects(t, w, app, session, noReply)
+			answered := agent.expects(t, w, app, session, noWords)
 			mark := len(app.Log())
 			sendAgentMessage(t, cli, "lead", session, "the build is red")
 			answered()
@@ -720,13 +722,13 @@ func TestAHarnessAChatSwitchesToIsToldWhatAttnHandedItAndWhichRunEndedWithNoRepl
 			} else {
 				told = w.AwaitACPRead(acpPrompt).Text
 			}
-			requireTold(t, string(next.harness), told, []string{"<attn from=\"lead\">\n", "<assistant replied=\"nothing\"/>"}, []string{noReply + "\n</assistant>"}, "and now?")
+			requireTold(t, string(next.harness), told, []string{"<attn from=\"lead\">\n", "<assistant replied=\"nothing\"/>"}, nil, "and now?")
 		})
 	}
 }
 
-func TestAnIdleClaudeChatCompactsAfterARunAttnStartedWithAndWithoutAReply(t *testing.T) {
-	for name, answer := range map[string]string{"a reply": "On it.", "no reply": noReply} {
+func TestAnIdleClaudeChatCompactsAfterARunAttnStartedWithAndWithoutWords(t *testing.T) {
+	for name, answer := range map[string]string{"a reply": "On it.", "no reply": noWords} {
 		t.Run(name, func(t *testing.T) {
 			w := newWorld(t, fakeagent.Claude)
 			app, cli := w.App(), w.Client()
@@ -763,7 +765,7 @@ func TestAChatOpensOnItsNewestEntriesThatShowPastADozenSilentRuns(t *testing.T) 
 	registerSessions(t, w, cli, senders...)
 	session := chatAtRest(t, w, app, fakeagent.Codex)
 	turnEnded(app, session, sendToChat(t, app, session, "words-1", "call 30"))
-	turnEnded(app, session, sendToChat(t, app, session, "words-2", "noted say \"NO_REPLY\""))
+	turnEnded(app, session, sendToChat(t, app, session, "words-2", "noted say \"\""))
 	screen := watchChat(t, app, session, "screen-1", nil)
 	screen.awaitState(statusIs(protocol.ChatStatusIdle))
 	before := cardTexts(screen.rows)

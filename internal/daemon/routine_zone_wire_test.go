@@ -51,7 +51,7 @@ func (r *routineWorld) until(instant string) {
 func (r *routineWorld) staysQuiet(times int) {
 	r.t.Helper()
 	for range times {
-		r.HeadlessTask().Answer(noReply)
+		r.HeadlessTask().Answer(noWords)
 	}
 }
 
@@ -116,9 +116,10 @@ func TestARoutineFollowsTheHomeToAnotherTimeZoneUnlessItNamesItsOwn(t *testing.T
 	r.requireRuns("back in Stockholm", checkIn, "2000-01-02T08:30:00+01:00", "2000-01-01T14:30:00+01:00", "2000-01-01T08:30:00+01:00")
 	r.until("2000-01-02T21:01:00Z")
 	asked := r.HeadlessTask()
-	asked.Answer("Closed higher.")
+	r.report(r.chatOf(market), "Closed higher.")
+	asked.Answer("Done.")
 	note := r.HeadlessTask()
-	note.Answer(noReply)
+	note.Answer(noWords)
 	if !strings.Contains(asked.Prompt, "22:00 CET") || !strings.Contains(note.Prompt, "22:00") {
 		t.Errorf("the run was asked %q and the bot was told %q, want both to say 22:00, the home's clock", asked.Prompt, note.Prompt)
 	}

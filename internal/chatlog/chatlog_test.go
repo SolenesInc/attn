@@ -165,17 +165,18 @@ func (m model) apply(b chatlog.Batch) (model, bool) {
 }
 
 // runIsSilent: attn's input started the open run and any run it continues, the person wrote nothing in it, and each
-// message of the agent's is blank or NO_REPLY.
+// message of the agent's is blank or the agent hid them.
 func (m model) runIsSilent() bool {
 	var run []chatlog.Data
-	continuesAPersons := false
+	continuesAPersons, hidden := false, false
 	for _, e := range m.entries {
 		if e.data.Kind() == chatlog.KindEnd {
-			run, continuesAPersons = nil, false
+			run, continuesAPersons, hidden = nil, false, false
 		} else if n, ok := e.data.(chatlog.Notice); ok {
 			if n.Event == chatlog.NoticeContinued && len(run) == 0 {
 				continuesAPersons = !n.ByAttn
 			}
+			hidden = hidden || n.Event == chatlog.NoticeHidden
 		} else {
 			run = append(run, e.data)
 		}
@@ -186,7 +187,7 @@ func (m model) runIsSilent() bool {
 	return !slices.ContainsFunc(run, func(d chatlog.Data) bool {
 		said, ok := d.(chatlog.Assistant)
 		text := strings.TrimSpace(said.Text)
-		return d.Kind() == chatlog.KindUser || ok && text != "" && text != "NO_REPLY"
+		return d.Kind() == chatlog.KindUser || ok && text != "" && !hidden
 	})
 }
 
@@ -542,10 +543,10 @@ func drawData(t *rapid.T, label string, kind chatlog.Kind) chatlog.Data {
 	case chatlog.KindUser:
 		return chatlog.User{Input: "i0", Author: chatlog.Author{ID: "person:p-1", Name: "Ana"}, Text: text, At: at}
 	case chatlog.KindAttn:
-		return chatlog.Attn{Input: "i0", From: ringer, Text: text, At: at}
+		return chatlog.Attn{Input: "i0", Held: rapid.Bool().Draw(t, label+"held"), From: ringer, Text: text, At: at}
 	case chatlog.KindAssistant:
 		if rapid.Bool().Draw(t, label+"nothing") {
-			text = rapid.SampledFrom([]string{"NO_REPLY", "NO_REPLY\n", " \n", "NO_REPLY."}).Draw(t, label+"said")
+			text = rapid.SampledFrom([]string{"", " \n"}).Draw(t, label+"said")
 		}
 		return chatlog.Assistant{Text: text, At: at}
 	case chatlog.KindReasoning:
@@ -564,7 +565,7 @@ func drawData(t *rapid.T, label string, kind chatlog.Kind) chatlog.Data {
 		}
 		return call
 	case chatlog.KindNotice:
-		event := rapid.SampledFrom([]chatlog.NoticeEvent{chatlog.NoticeInterrupted, chatlog.NoticeContinued}).Draw(t, label+"event")
+		event := rapid.SampledFrom([]chatlog.NoticeEvent{chatlog.NoticeInterrupted, chatlog.NoticeContinued, chatlog.NoticeHidden}).Draw(t, label+"event")
 		n := chatlog.Notice{Event: event, ByAttn: event == chatlog.NoticeContinued && rapid.Bool().Draw(t, label+"byAttn"), Text: text, RequestID: "r1", At: at}
 		if rapid.Bool().Draw(t, label+"withdrew") {
 			n.Author = &chatlog.Author{ID: "person:p-1", Name: "Ana"}

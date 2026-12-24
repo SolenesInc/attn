@@ -169,6 +169,14 @@ func (s *Step) SettleModel(harnessID harness.ID, model, effort string, notice *c
 
 func (s *Step) Switching() bool { return s.chat.leavesFor(s.Head) != nil }
 
+func (s *Step) inBotChat() bool {
+	if s.chat == nil {
+		return false
+	}
+	session := s.chat.h.host.Sessions().Get(s.chat.ID())
+	return session != nil && session.Bot != nil
+}
+
 func (s *Step) NextSeq() int64 { return s.Head.OutSeq + int64(len(s.batch.Out)) + 1 }
 
 func (s *Step) Send(line []byte) int64 {

@@ -339,6 +339,10 @@ pub enum Change {
         id: String,
         card: Card,
     },
+    /// Puts a notice on the open run, in place of the one of the same event that the run has. It is refused with NotRunning
+    /// when no run is open. A hidden notice needs a run that attn's input started, and is refused with PersonWrote once the
+    /// person wrote in the run.
+    Note(Notice),
 }
 
 #[derive(Clone, Debug)]
@@ -441,6 +445,7 @@ fn conflict(how: impl Into<String>) -> Error {
 
 errors! {
     NotRunning = "chatlog: what the batch is for no longer runs";
+    PersonWrote = "chatlog: the person wrote in the open run";
     Removed = "chatlog: the chat's log is removed";
 }
 
@@ -1085,8 +1090,10 @@ fn speech_before(
     touched: &BTreeMap<String, Data>,
 ) -> Result<Speech> {
     let opener = run_start(tx, chat, before, "kind", |row| text(row, 0))?;
-    if opener.is_some_and(|kind| kind != Kind::Attn.to_string()) {
-        return Ok(Speech::begun());
+    if let Some(kind) = opener
+        && kind != Kind::Attn.to_string()
+    {
+        return Ok(Speech::begun(kind == Kind::User.to_string()));
     }
     let mut query = tx.prepare_cached(
         "SELECT id, kind, data FROM entry WHERE chat = ?1 AND seq < ?2 AND kind IN ('notice', 'attn', 'user', 'assistant') AND seq > COALESCE((SELECT seq FROM entry WHERE chat = ?1 AND seq < ?2 AND kind = 'end' ORDER BY seq DESC LIMIT 1), 0) ORDER BY seq",
@@ -1516,6 +1523,29 @@ impl Writer<'_> {
                 self.touched.insert(id, data);
                 Ok(())
             }
+            Change::Note(notice) => self.note(notice),
+        }
+    }
+
+    fn note(&mut self, notice: Notice) -> Result<()> {
+        let Some(run) = run_start(self.tx, self.chat, NEWEST, "id", |row| text(row, 0))? else {
+            return Err(NotRunning.into());
+        };
+        if notice.event == NoticeEvent::HIDDEN {
+            let speech = speech_before(self.tx, self.chat, NEWEST, &self.touched)?;
+            if speech.wrote {
+                return Err(PersonWrote.into());
+            }
+            if !speech.by_attn() {
+                return Err(NotRunning.into());
+            }
+        }
+        let id = format!("{}/{run}", notice.event);
+        let data = Data::Notice(notice);
+        match self.load(&id) {
+            Ok(_) => self.entry(Change::Set { id, data }),
+            Err(err) if crate::cause::<Conflict>(&*err).is_some() => self.add(Add { id, data }),
+            Err(err) => Err(err),
         }
     }
 

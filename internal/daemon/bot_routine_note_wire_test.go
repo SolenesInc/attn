@@ -211,7 +211,7 @@ func TestABotIsNotToldOfAChangeToAOneTimeRoutineThatIsGoneAfterItsTime(t *testin
 	r.talk("hello", "hi")
 	r.set("Rent", command.RoutineSetArgs{Prompt: rentPrompt})
 	r.advance(at.Sub(r.now()) + daemon.AutomationScheduleTick)
-	r.HeadlessTask().Answer(noReply)
+	r.HeadlessTask().Answer(noWords)
 	r.advance(daemon.AutomationScheduleTick)
 	var left protocol.RoutineListResult
 	if err := r.cli.RunCommand("routine ls", "", command.RoutineLsArgs{Bot: r.bot.ID}, &left); err != nil || len(left.Routines) != 0 {

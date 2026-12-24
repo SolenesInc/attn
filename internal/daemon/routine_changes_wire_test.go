@@ -77,7 +77,7 @@ func (r *routineWorld) givenTalk(routine protocol.Routine) string {
 		r.t.Fatalf("the run was asked %q, want what it is to do first and the routine named at the end", asked.Prompt)
 	}
 	_, talk, _ := strings.Cut(before, "oldest first:\n")
-	asked.Answer(noReply)
+	asked.Answer(noWords)
 	r.awaitOutcome(routine.ID, "no_reply")
 	r.advance(time.Minute)
 	return talk
@@ -181,6 +181,6 @@ func TestARoutineRunGetsWhatTheUserWroteWhileItsChatStarted(t *testing.T) {
 	if !strings.Contains(asked.Prompt, "User: I paid the rent.\nYou: Noted.\n\nThe routine:") {
 		t.Errorf("the run was asked %q, want what the user wrote while the routine chat started", asked.Prompt)
 	}
-	asked.Answer(noReply)
+	asked.Answer(noWords)
 	r.awaitOutcome(rent.ID, "no_reply")
 }

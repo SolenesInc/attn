@@ -58,13 +58,14 @@ pub(crate) fn entry_of(add: &Add) -> Entry {
     }
 }
 
-pub(super) fn handed(input: &Input, at: i64) -> Add {
+pub(super) fn handed(input: &Input, held: bool, at: i64) -> Add {
     let (of, text) = (input.id.clone(), input.text.clone());
     let data = match &input.from {
         Some(from) => Data::Attn(Attn {
             input: of,
             from: from.clone(),
             text,
+            held,
             at,
         }),
         None => Data::User(User {
@@ -121,7 +122,7 @@ impl Turn {
     pub fn begin(&mut self, st: &mut Step, input: &Input, at: i64) -> Option<Entry> {
         let mut added = None;
         if input.compact.is_empty() {
-            let add = handed(input, at);
+            let add = handed(input, st.in_bot_chat, at);
             added = Some(entry_of(&add));
             st.change(Change::Add(add));
         }

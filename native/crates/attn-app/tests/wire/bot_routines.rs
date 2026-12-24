@@ -115,6 +115,12 @@ fn morning() -> AutomationState {
                 "failed",
                 "The Gmail sign-in expired",
             ),
+            ran(
+                "r0",
+                "2026-11-09T08:30:00+01:00",
+                "no_reply",
+                "Your inbox holds nothing new.",
+            ),
         ],
         ..routine(1, "Morning check-in", "Weekdays at 08:30", "30 8 * * 1-5")
     }
@@ -603,7 +609,7 @@ fn one_routine_shows_its_runs_and_is_run_switched_and_removed() {
         says(&world, "routine.shown.prompt").as_deref(),
         Some(MORNING)
     );
-    let runs: Vec<_> = (["r3", "r2", "r1"].iter())
+    let runs: Vec<_> = (["r3", "r2", "r1", "r0"].iter())
         .map(|id| {
             let line = says(&world, &format!("run.{id}.at")).unwrap();
             (
@@ -626,6 +632,11 @@ fn one_routine_shows_its_runs_and_is_run_switched_and_removed() {
                 "Tue 10 Nov 08:30".into(),
                 "The Gmail sign-in expired".into(),
                 "red"
+            ),
+            (
+                "Mon 9 Nov 08:30".into(),
+                "Your inbox holds nothing new.".into(),
+                "grey"
             ),
         ]
     );
@@ -1084,7 +1095,7 @@ fn a_module_that_is_not_built_in_reads_every_automation_and_the_versions_its_sub
         .emit(arrangement(bot_desktop("s-ledger", "Ledger", &[reader], 2)));
     world.settle_until("the module reads the automations", |world| {
         says(world, "tile.reader-tile.render").as_deref()
-            == Some("1 Morning check-in Weekdays at 08:30 3 nil; 2 PR reviewer When GitHub asks for a review 0 1")
+            == Some("1 Morning check-in Weekdays at 08:30 4 nil; 2 PR reviewer When GitHub asks for a review 0 1")
     });
 }
 
