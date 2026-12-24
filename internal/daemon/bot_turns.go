@@ -53,9 +53,9 @@ func (d *Daemon) botRunEnded(session protocol.SessionID, ev bus.Event) {
 		d.showOpenQuestion(b)
 		return
 	}
-	line := d.botLastSaid(d.life.Context(), session).line
-	d.keepBotLastLine(b, line)
-	if line == "" && view.State.V.State == protocol.SessionStateIdle {
+	said := d.botLastSaid(d.life.Context(), session)
+	d.keepBotLastLine(b, said.row)
+	if said.line == "" && view.State.V.State == protocol.SessionStateIdle {
 		if live, hasLive := d.sessionRuntimeView(session); hasLive && (!turnOwed(live) || !live.Turn.V.OpenedAt.Equal(view.Turn.V.OpenedAt) || live.State.V.State != protocol.SessionStateIdle) {
 			return
 		}
@@ -75,7 +75,7 @@ func (d *Daemon) showOpenQuestion(b bot.Bot) {
 	if !said.asks || !ok || view.State.V.State != protocol.SessionStateIdle {
 		return
 	}
-	d.keepBotLastLine(b, said.line)
+	d.keepBotLastLine(b, said.row)
 	if turnOwed(view) || !said.at.After(view.Turn.V.SettledAt) || d.botChatSeen(session) {
 		return
 	}
@@ -91,7 +91,7 @@ func (d *Daemon) botQuestionClosed(askID string) {
 	}
 	session := protocol.SessionID(b.SessionID)
 	said := d.botLastSaid(d.life.Context(), session)
-	d.keepBotLastLine(b, said.line)
+	d.keepBotLastLine(b, said.row)
 	view, ok := d.sessionRuntimeView(session)
 	if !ok || view.State.V.State != protocol.SessionStateIdle || !turnOwed(view) || said.at.After(view.Turn.V.SettledAt) {
 		return
@@ -147,6 +147,7 @@ func (d *Daemon) keepBotLastLine(b bot.Bot, line string) {
 
 type botSaid struct {
 	line string
+	row  string
 	asks bool
 	card string
 	at   time.Time
@@ -157,13 +158,31 @@ func (d *Daemon) botLastSaid(ctx context.Context, session protocol.SessionID) bo
 	if err != nil {
 		return botSaid{}
 	}
-	last, _, err := log.Chat(string(session)).LastSaid(ctx, func(key string) bool {
+	speaksInRow := func(key string) bool {
 		askID, asks := strings.CutPrefix(key, botAskCards)
 		return strings.HasPrefix(key, routineRunCards) || asks && d.asksStill(askID)
+	}
+	record := log.Chat(string(session))
+	last, _, err := record.LastSaid(ctx, func(key string) bool {
+		return strings.HasPrefix(key, unstartedRunCards) || speaksInRow(key)
 	})
 	if err != nil {
 		d.logf("bots: read what the chat %s said last: %v", session, err)
 	}
+	said := saidBy(last)
+	if !strings.HasPrefix(last.ID, chatlog.CardEntry+unstartedRunCards) {
+		said.row = said.line
+		return said
+	}
+	inRow, _, err := record.LastSaid(ctx, speaksInRow)
+	if err != nil {
+		d.logf("bots: read what the row of the chat %s says: %v", session, err)
+	}
+	said.row = saidBy(inRow).line
+	return said
+}
+
+func saidBy(last chatlog.Entry) botSaid {
 	switch said := last.Data.(type) {
 	case chatlog.Card:
 		return botSaid{line: said.Text, asks: strings.HasPrefix(last.ID, chatlog.CardEntry+botAskCards), card: last.ID, at: time.UnixMilli(said.At)}

@@ -482,6 +482,7 @@ declare ui: {
 	dot: (props: Props) -> any, -- { state, offline }: the dot of an agent's state
 	askMark: (props: Props) -> any, -- { key, count, onPress }: how many asks an agent has open, nothing at 0
 	refusal: (text: string, props: Props) -> any, -- { key }: why attn refused what a control holds, on the line under it
+	errorBox: (text: string, props: Props) -> any, -- { key }: an error as it came, its lines kept, in the box of attn's launch card; a long one scrolls
 	field: (props: Props) -> any, -- { key, label, placeholder, lines, look, clears, failed, onChange, onSubmit, onPaste, keys, whenEmpty, onKey, onFocus }: attn's text field, of one line or of lines = n; look = "search" draws the one that filters a list, and failed = true, which that one does not take, marks a field whose text was refused
 	icon: (name: string, props: Props?) -> any, -- one of attn's icons, { size = "small", color }: disclose-open and disclose-closed mark what folds; others include file, folder, search, refresh, copy, pencil, trash, plus, check, play, stop, star, pin, bell, eye, chevron-down and arrow-up; a delegation role's is role-search, role-diamond, role-code, role-arrow, role-list, role-bug, role-spark, role-circle, role-layers or role-chain
 	well: (props: Props, children: { Child }?) -> any, -- { key }: attn's tonal well

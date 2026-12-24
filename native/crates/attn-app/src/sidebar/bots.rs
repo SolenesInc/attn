@@ -45,6 +45,16 @@ pub(crate) fn bot_for_session<'a>(facts: &'a Facts, session: &Session) -> Option
     facts.bots.iter().find(|b| b.id == bot_id)
 }
 
+/// The bot whose agent runs in the chat `session`: its own chat, or one of its routines'.
+pub(crate) fn bot_running_in<'a>(facts: &'a Facts, session: &Session) -> Option<&'a Bot> {
+    let of_routine = || {
+        let routine = session.routine.filter(|_| enabled(facts))?;
+        let bot_id = facts.automations.get(&routine)?.bot.as_deref()?;
+        facts.bots.iter().find(|b| b.id == bot_id)
+    };
+    bot_for_session(facts, session).or_else(of_routine)
+}
+
 pub(crate) fn resolve<'a>(facts: &'a Facts, name_or_id: &str) -> Option<&'a Bot> {
     let key = name_or_id.trim();
     if key.is_empty() {

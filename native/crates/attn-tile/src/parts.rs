@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
-use attn_ui::blocks::{AgentState, Inline, Refusal};
+use attn_ui::blocks::{AgentState, Inline, Refusal, error_box};
 use attn_ui::system::{
     self, DotSize, GroupHead, IconButton, IconSize, ListRow, PillFace, PillLook, PillWears, Size,
     Type,
@@ -32,6 +32,7 @@ pub(crate) fn nodes<S: 'static>(doors: &SharedDoors, screen: &Rc<Screen>) -> Vec
         fold_row::<S>(doors.clone()),
         pill_strip(doors.clone()),
         refusal(doors.clone()),
+        error_part(doors.clone()),
     ]
 }
 
@@ -572,6 +573,17 @@ fn refusal(doors: SharedDoors) -> HostNode {
         let reason = args.content().ok_or("needs its text")?.to_owned();
         let key = doors.borrow().part(&key_of(args)?);
         Ok(Refusal::new(key, reason).build(&tokens(args, &doors)))
+    })
+    .props(|n| n == "key")
+}
+
+/// A script's `ui.errorBox("open /tmp/key: permission denied", { key = "why" })`: an error as it
+/// came, in the box attn's launch card shows one in.
+fn error_part(doors: SharedDoors) -> HostNode {
+    attn_part("errorBox", &[], move |args| {
+        let error = args.content().ok_or("needs its text")?.to_owned();
+        let key = doors.borrow().part(&key_of(args)?);
+        Ok(error_box(key, error, &tokens(args, &doors)))
     })
     .props(|n| n == "key")
 }

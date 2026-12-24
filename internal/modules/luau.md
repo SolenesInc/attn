@@ -63,7 +63,7 @@ Props every element takes, spelled as here:
 - Spacing: `pad`, `px`, `py`, `pt`, `pr`, `pb`, `pl`, the same with `m` for margins, `gap`, `align` (`start`, `center`, `end`, `stretch`), `justify` (`start`, `center`, `end`, `between`), `center = true`, `wrap = true`, `cols`.
 - Look: `fill`, `border`, `hover`, `press` (each a colour), `borderWidth`, `radius`, `clip`, `opacity`, `shadow`, `gradient`, `cursor`, `selected`, `disabled`.
 - Text, on `ui.text` and `ui.rich`: `size`, `weight` (`regular`, `medium`, `semibold`, `bold`), `color`, `mono`, `tabular`, `truncate`, `maxLines`, `noWrap`, `textAlign` (`start`, `center`, `end`), `lineHeight`.
-- Input: `key`, `onPress`, `onHover`, `focusable`, `role`, `label`, `help` (a tooltip).
+- Input: `key`, `onPress`, `onHover`, `focusable`, `role`, `label`, `help` (a tooltip), `expanded` (on a control that unfolds something, whether it is open, for a screen reader).
 - Place and motion: `pin = { left, top, right, bottom }` (points from the edges of the parent `ui.box`; give two to place a label, all four to cover the box), `offset = { x, y }`, `scale`, `rotate` (degrees), `raise` (draw above siblings), `layout = true` (spring to a new place), `matched = "name"` (fly between two renders), `enter` and `exit` (such as `"fade slide-up:8 spring:0.25"`, or `"none"`).
 
 A wrong type stops the script with an error naming the prop, such as `pad must be a number, got string`. Flags take `true`, not `1`.
@@ -75,7 +75,7 @@ Colours are attn's palette names: `bg`, `panel`, `tile`, `elevated`, `selected`,
 `attn module guide types` lists every prop; the rest is below:
 
 - `ui.words` sets text as attn sets its own, in a type role: `page-title`, `heading`, `name`, `body`, `small`, `label`, `tag`, `mono`, `control` or `compose`. `ui.text` sets text by `size` and `weight`.
-- The parts attn draws (`ui.words`, `ui.ask`, `ui.button`, `ui.field`, `ui.switch`, `ui.well`, `ui.menu`, `ui.popover` and the list, agent, crew, bot and desktop parts below) keep attn's look: a prop that sets their fill, border, radius, shadow, opacity, padding or text style is an error, except `color` on `ui.words` and an `opacity` made with `ui.live`. Size and place them with `w`, `h`, `grow` and margins.
+- The parts attn draws (`ui.words`, `ui.ask`, `ui.button`, `ui.field`, `ui.switch`, `ui.well`, `ui.errorBox`, `ui.menu`, `ui.popover` and the list, agent, crew, bot and desktop parts below) keep attn's look: a prop that sets their fill, border, radius, shadow, opacity, padding or text style is an error, except `color` on `ui.words` and an `opacity` made with `ui.live`. Size and place them with `w`, `h`, `grow` and margins.
 - Colours follow the person's colour scheme. The palette also names `separator` (a border with no colour gets it) and `dimmed` (ages and keys).
 - To look like attn's sidebar, build a list from `ui.listRow`, `ui.head`, `ui.foldRow`, `ui.note`, `ui.gap` and `ui.pill` in a `ui.column`. A `store.list`'s `row` returns a `ui.listRow` or `ui.agentRow`, and its `head` a `ui.head`.
 - `ui.listRow` and `ui.head`: `onControl` and `onAction` hear the control's `event.key` and, for a `ui.menu` or `ui.popover` beside it, `event.anchor`. In a `ui.list`, a row takes no `onPress` and passes `atCursor = at.selected`.
