@@ -11,9 +11,9 @@ import {
   type Parsed,
 } from 'attn-phone-core/asks/markdown'
 import { broughtName, isFileLink } from 'attn-phone-core/files'
-import { mentionOf, type MentionIndex } from 'attn-phone-core/mentions'
+import { mentionOf, mentionOfWhole, type MentionIndex } from 'attn-phone-core/mentions'
 import type { Code as CodeNode, Nodes, RootContent, Table } from 'mdast'
-import { type MentionFont, MentionWords, type ShowMention } from './mentions'
+import { type KnownMention, type MentionFont, MentionWords, type ShowMention } from './mentions'
 import { AppMessage, type DiagramState, type FileNamed } from './model'
 import { monospace } from './monospace'
 import { RoundedWords, roundedBackdrop, type RoundedLook } from './roundedText'
@@ -170,7 +170,7 @@ const renderer = (h: H, context: MarkdownContext, definitions: ReadonlyMap<strin
   const drawsEffects = (node: Nodes): boolean => {
     switch (node.type) {
       case 'inlineCode':
-        return look.inlineCode.rounded !== undefined
+        return look.inlineCode.rounded !== undefined || idInCode(node.value) !== null
       case 'link':
       case 'linkReference':
       case 'delete':
@@ -203,6 +203,12 @@ const renderer = (h: H, context: MarkdownContext, definitions: ReadonlyMap<strin
         .on('press', () => openMention(piece.mention.id))
         .children(piece.text)
     })
+  }
+
+  const idInCode = (code: string): KnownMention | null => {
+    const mention = mentionOfWhole(context.mentions, code)
+    const shown = mention && context.mention(mention)
+    return shown?.status === 'known' ? shown : null
   }
 
   const inlineChildren = (
@@ -257,7 +263,16 @@ const renderer = (h: H, context: MarkdownContext, definitions: ReadonlyMap<strin
       case 'inlineCode': {
         const { rounded, ...style } = look.inlineCode
         const written = broughtName(node.value) ?? node.value
-        const code = h.text.style({ ...monospace, ...style, ...(inLink ? { color: undefined } : {}) })
+        const known = inLink ? null : idInCode(node.value)
+        const code = h.text.style({
+          ...monospace,
+          ...style,
+          ...(inLink || known ? { color: undefined } : {}),
+        })
+        if (known)
+          return [
+            MentionWords(h, known, { ...font, wordSize: style.fontSize }, written, [code.children(written)]),
+          ]
         if (rounded === undefined) return [code.children(written)]
         return [RoundedWords(h, rounded, code, written)]
       }
