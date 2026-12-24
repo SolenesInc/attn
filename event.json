@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Resolving an unconfirmed Quick Capture send wipes another device's newer draft",
+  "at": "2026-12-24T03:19:22.793Z",
+  "detail": "Commit 42c64b3f668f2b2083688429112decb14f007b86 (s-ztqnhg), review-main pass 227, confirmed by a fresh verifier. Read from code.\n\nWhere: native/crates/attn-app/src/quick_capture/keeping.rs:65-81 and 165-168, quick_capture/mod.rs:525-562, draft_keeping.rs:213-239 and 306-312.\n\nTrigger: device A sends Quick Capture C1 and quits or disconnects before the reply. Device B saves a newer draft C2. A reconnects or relaunches.\n\nWhy: keeping::poll meets the daemon before quick_capture_get answers: take_daemons advances confirmed_rev and sets met, and Draft::join drops C2 because the draft is uncertain. If C1 was saved, accept empties the draft and the next save wipes C2; if not, the save of C1 overwrites C2.\n\nA fix needs: do not meet or sync Quick Capture while uncertain, with wire tests of both outcomes.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-app/src/quick_capture/keeping.rs",
+    "line": 65
+  },
+  "culprit": "42c64b3f668f2b2083688429112decb14f007b86"
+}
