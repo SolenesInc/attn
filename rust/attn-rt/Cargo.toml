@@ -16,7 +16,8 @@ serde = { version = "1.0.230", features = ["derive"] }
 serde_json = { version = "=1.0.154", features = ["float_roundtrip", "raw_value"] }
 tokio = { version = "=1.55.0", features = ["rt-multi-thread", "net", "io-util", "sync", "time", "macros", "process", "signal"] }
 tokio-util = { version = "=0.7.20", features = ["rt"] }
-unicode-general-category = "1.1.0"
+# 0.1.4 is Unicode 17, as Go 1.27's unicode package is; tests/golang.rs fails when Go moves.
+unicode-properties = { version = "=0.1.4", default-features = false, features = ["general-category"] }
 
 [dev-dependencies]
 flate2 = "1.1.11"

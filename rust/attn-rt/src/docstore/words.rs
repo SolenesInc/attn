@@ -1,30 +1,4 @@
-use unicode_general_category::{GeneralCategory::*, get_general_category};
-
-fn is_letter(c: char) -> bool {
-    matches!(
-        get_general_category(c),
-        UppercaseLetter | LowercaseLetter | TitlecaseLetter | ModifierLetter | OtherLetter
-    )
-}
-
-fn is_digit(c: char) -> bool {
-    get_general_category(c) == DecimalNumber
-}
-
-fn is_upper(c: char) -> bool {
-    get_general_category(c) == UppercaseLetter
-}
-
-fn is_lower(c: char) -> bool {
-    get_general_category(c) == LowercaseLetter
-}
-
-/// Go's strings.ToLower: each character by itself, and one for one.
-fn lower(text: &str) -> String {
-    text.chars()
-        .map(|c| c.to_lowercase().next().unwrap_or(c))
-        .collect()
-}
+use crate::golang::text::{is_digit, is_letter, is_lower, is_upper, to_lower};
 
 struct Identifier {
     start: usize,
@@ -75,7 +49,7 @@ pub fn words(text: &str) -> Vec<String> {
     for id in identifiers(text) {
         let whole = text[id.start..id.end].split('_');
         for word in whole.chain(id.parts.iter().map(String::as_str)) {
-            let word = lower(word);
+            let word = to_lower(word);
             if !word.is_empty() && !found.contains(&word) {
                 found.push(word);
             }
@@ -109,7 +83,7 @@ fn indexed_text(text: &str) -> (String, Vec<Alias>) {
         let mut words: Vec<String> = whole
             .iter()
             .filter(|word| !word.is_ascii())
-            .map(|word| (word, lower(word)))
+            .map(|word| (word, to_lower(word)))
             .filter(|(word, lower)| lower != *word)
             .map(|(_, lower)| lower)
             .collect();
@@ -119,7 +93,7 @@ fn indexed_text(text: &str) -> (String, Vec<Alias>) {
         if !words.is_empty() {
             out.push('\n');
             let start = out.len();
-            out.push_str(&lower(&words.join(" ")));
+            out.push_str(&to_lower(&words.join(" ")));
             aliases.push(Alias {
                 start,
                 end: out.len(),

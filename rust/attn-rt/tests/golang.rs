@@ -20,14 +20,15 @@ struct Go {
     tree: BTreeMap<String, String>,
     resolved: BTreeMap<String, String>,
     made: BTreeMap<String, String>,
+    letters: String,
+    digits: String,
+    uppers: String,
+    lowers: String,
 }
 
 fn go() -> Go {
     serde_json::from_str(include_str!("../testdata/golang.json")).unwrap()
 }
-
-/// Rust knows the letters of Unicode 18, Go 1.27 those of 17.
-const NEWER_THAN_GO: &str = "\u{a7dd}\u{a7e2}\u{ab6c}\u{ab6d}\u{1df40}\u{1df48}\u{1df4a}\u{1df4d}\u{1df51}\u{1df68}\u{1df6a}\u{1df6c}\u{1df6e}\u{1df72}\u{1df74}\u{1df76}\u{1df78}\u{1df7a}\u{1df7c}\u{1df7e}";
 
 fn rows(lines: &str) -> impl Iterator<Item = Vec<&str>> {
     lines.split('\n').map(|line| line.split('|').collect())
@@ -39,7 +40,7 @@ fn every_letter_is_lowered_and_folded_as_gos_is() {
     let letters: Vec<char> = go.lowered.chars().collect();
     let lowered: HashMap<char, char> = letters.chunks(2).map(|two| (two[0], two[1])).collect();
     let mut folded = HashMap::<char, String>::new();
-    for c in ('\0'..=char::MAX).filter(|c| !NEWER_THAN_GO.contains(*c)) {
+    for c in '\0'..=char::MAX {
         let want = lowered.get(&c).unwrap_or(&c);
         assert_eq!(text::to_lower(&c.to_string()), want.to_string(), "{c:?}");
         folded.entry(text::fold(c)).or_default().push(c);
@@ -57,6 +58,33 @@ fn every_letter_is_lowered_and_folded_as_gos_is() {
     assert_eq!(got, want);
     assert!(text::equal_fold("Straße K", "STRAßE \u{212a}"));
     assert!(!text::equal_fold("ab", "abc"));
+}
+
+#[test]
+fn every_character_is_a_letter_a_digit_or_a_case_as_in_go() {
+    let go = go();
+    let classes: [(&str, &str, fn(char) -> bool); 4] = [
+        ("letter", &go.letters, text::is_letter),
+        ("digit", &go.digits, text::is_digit),
+        ("upper", &go.uppers, text::is_upper),
+        ("lower", &go.lowers, text::is_lower),
+    ];
+    for (class, ends, is) in classes {
+        let ends: Vec<char> = ends.chars().collect();
+        let inside = |c: char| {
+            let after = ends.partition_point(|end| *end < c);
+            after % 2 == 1 || ends.get(after) == Some(&c)
+        };
+        let differ: Vec<char> = ('\0'..=char::MAX)
+            .filter(|c| is(*c) != inside(*c))
+            .collect();
+        assert!(
+            differ.is_empty(),
+            "{class}: {} characters differ, the first {:?}",
+            differ.len(),
+            &differ[..differ.len().min(8)]
+        );
+    }
 }
 
 #[test]

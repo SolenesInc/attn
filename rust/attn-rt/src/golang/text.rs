@@ -2,6 +2,8 @@
 
 use std::io::Error;
 
+use unicode_properties::{GeneralCategory, GeneralCategoryGroup, UnicodeGeneralCategory};
+
 /// Go lowers each character by itself: a capital sigma at the end of a word, and a capital I with a dot, come out
 /// differently in str::to_lowercase.
 pub fn to_lower(text: &str) -> String {
@@ -9,7 +11,29 @@ pub fn to_lower(text: &str) -> String {
 }
 
 fn lower(c: char) -> char {
-    c.to_lowercase().next().unwrap_or(c)
+    let lowered = c.to_lowercase().next();
+    lowered.filter(|_| known_to_go(c)).unwrap_or(c)
+}
+
+pub fn is_letter(c: char) -> bool {
+    c.general_category_group() == GeneralCategoryGroup::Letter
+}
+
+pub fn is_digit(c: char) -> bool {
+    c.general_category() == GeneralCategory::DecimalNumber
+}
+
+pub fn is_upper(c: char) -> bool {
+    c.general_category() == GeneralCategory::UppercaseLetter
+}
+
+pub fn is_lower(c: char) -> bool {
+    c.general_category() == GeneralCategory::LowercaseLetter
+}
+
+/// Rust's case mappings are those of a newer Unicode than Go's: a character Go does not know keeps its case.
+fn known_to_go(c: char) -> bool {
+    c.general_category() != GeneralCategory::Unassigned
 }
 
 /// Go's strings.EqualFold.
@@ -28,7 +52,7 @@ pub fn fold(c: char) -> char {
     }
     let mut upper = c.to_uppercase();
     match (upper.next(), upper.next()) {
-        (Some(upper), None) => lower(upper),
+        (Some(upper), None) if known_to_go(upper) => lower(upper),
         _ => lower(c),
     }
 }

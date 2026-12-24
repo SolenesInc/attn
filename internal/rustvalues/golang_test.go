@@ -25,6 +25,10 @@ type golangValues struct {
 	Tree     map[string]string `json:"tree"`
 	Resolved map[string]string `json:"resolved"`
 	Made     map[string]string `json:"made"`
+	Letters  string            `json:"letters"`
+	Digits   string            `json:"digits"`
+	Uppers   string            `json:"uppers"`
+	Lowers   string            `json:"lowers"`
 }
 
 func TestTheRustDaemonsPathsAndTextsAreGos(t *testing.T) {
@@ -39,6 +43,10 @@ func TestTheRustDaemonsPathsAndTextsAreGos(t *testing.T) {
 		Tree:     tree,
 		Resolved: map[string]string{},
 		Made:     map[string]string{},
+		Letters:  ranges(unicode.IsLetter),
+		Digits:   ranges(unicode.IsDigit),
+		Uppers:   ranges(unicode.IsUpper),
+		Lowers:   ranges(unicode.IsLower),
 	}
 	for _, list := range []string{"", ":", "/a", "/a:/b", "/a::/b", ":/a"} {
 		values.Lists[list] = len(filepath.SplitList(list))
@@ -84,6 +92,19 @@ func lowered() string {
 		}
 	}
 	return pairs.String()
+}
+
+func ranges(is func(rune) bool) string {
+	var ends strings.Builder
+	for r := range unicode.MaxRune + 1 {
+		if is(r) && (r == 0 || !is(r-1)) {
+			ends.WriteRune(r)
+		}
+		if is(r) && (r == unicode.MaxRune || !is(r+1)) {
+			ends.WriteRune(r)
+		}
+	}
+	return ends.String()
 }
 
 func folds() string {
