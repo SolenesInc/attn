@@ -1978,7 +1978,9 @@ fn read_element(
     read: impl FnOnce(&mut State, Option<rune::ElementInfo>, &mut Tx) + 'static,
 ) {
     tx.read_elements(move |state: &mut State, elements, tx| {
-        let area = elements.iter().find(|e| e.key.as_deref() == Some(&key));
+        let area = elements
+            .iter()
+            .find(|e| !e.exiting && e.key.as_deref() == Some(&key));
         read(state, area.cloned(), tx);
     });
 }
