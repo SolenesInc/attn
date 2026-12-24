@@ -25,7 +25,7 @@ desktop                 one arrangement of tiles; like a macOS Space or a
 ├─ tile (0..n)          one rectangle on a desktop; like a tile in a tiling
 │  │                    window manager
 │  ├─ terminal tile     shows 1 terminal
-│  ├─ browser, markdown, seed, editor or artifact tile
+│  ├─ browser, markdown, seed, editor, artifact or video tile
 │  ├─ tile method (0..n)  something an agent or a person can ask the tile to
 │  │                    do, such as going to a page; like an RPC method
 │  └─ tile event (0..n)  something the tile reports when it happens, such as
@@ -557,7 +557,7 @@ window (1..n)           one macOS app window
 │  │                    window below the title bar; like a mail reader
 │  └─ panel (0..1)      the column beside the question that shows what the
 │                       ask names, one tab each: a seed, a markdown file, a
-│                       web page or one of the ask's terminals
+│                       recording, a web page or one of the ask's terminals
 ├─ dialog (0..1)        a modal window that waits for an answer: settings,
 │                       confirmations
 └─ callout (0..1)       short text from an agent that points at part of the
