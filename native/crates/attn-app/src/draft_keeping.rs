@@ -20,6 +20,9 @@ pub(crate) struct Keeping {
     pub(crate) sync: DraftSync,
     pub(crate) profile: String,
     met: bool,
+    /// Whether it was undecided since it last met the daemon's draft. Its words then stay beside
+    /// theirs, also when the daemon had them: the user meant to send them.
+    was_undecided: bool,
     read_at: Option<u64>,
     copy: LocalCopy,
     form: Value,
@@ -100,6 +103,12 @@ pub(crate) trait Kept: Sized + 'static {
     /// Whether another window's or device's save may replace it now.
     fn follows(&self) -> bool {
         true
+    }
+
+    /// Whether it waits for an answer that decides whether its words were sent. Until then it does
+    /// not meet the daemon's draft, which its form would replace.
+    fn undecided(&self) -> bool {
+        false
     }
 
     /// The bytes of what was pasted and has not reached the daemon.
@@ -222,8 +231,11 @@ pub(crate) fn take_daemons<K: Kept>(kept: &mut K, stored: Option<&Draft>) -> boo
         }
         kept.adopt(&content(K::KIND, stored));
     } else {
-        kept.keeping_mut().met = true;
-        let (theirs, current, follows) = (content(K::KIND, stored), kept.form(), kept.follows());
+        let keeping = kept.keeping_mut();
+        keeping.met = true;
+        let was_undecided = std::mem::take(&mut keeping.was_undecided);
+        let (theirs, current) = (content(K::KIND, stored), kept.form());
+        let follows = kept.follows() && !was_undecided;
         match (kept.keeping_mut().sync).meet((generation, &theirs), &current, follows) {
             Meeting::Ours => return false,
             Meeting::Theirs => kept.adopt(&theirs),
@@ -288,8 +300,11 @@ pub(crate) fn follow<K: Kept>(
     let place = kept.keeping().place(root, K::KIND, id)?;
     let reached =
         facts.connection == Connection::Connected && facts.drafts.profile == kept.keeping().profile;
+    let undecided = kept.undecided();
+    kept.keeping_mut().was_undecided |= undecided;
+    let meets = reached && !undecided;
     let mut changed = false;
-    if reached {
+    if meets {
         let stored = facts.drafts.get(K::KIND, id).map(Arc::as_ref);
         changed = take_daemons(kept, stored);
         if changed {
@@ -303,7 +318,7 @@ pub(crate) fn follow<K: Kept>(
     read(kept, revision);
     keep(kept, &place);
     let mut due = Due::Nothing;
-    if reached {
+    if meets {
         let keeping = kept.keeping_mut();
         let form = keeping.form.clone();
         let pause = if form.is_null() { 0.0 } else { PAUSE };
@@ -369,6 +384,10 @@ pub(crate) fn save<K: Kept>(keeper: &mut K::Keeper, id: &str, tx: &mut Tx) {
                 return;
             };
             let keeping = kept.keeping_mut();
+            let saved = match saved {
+                Saved::Stale(_) if !keeping.met => Saved::Lost,
+                saved => saved,
+            };
             if keeping.sync.answered(sending, saved) && keeping.met {
                 save::<K>(keeper, &id, tx);
             }

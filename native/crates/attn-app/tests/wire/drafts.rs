@@ -105,7 +105,7 @@ impl Drafts {
         daemon.on("draft_save", move |r| home.save(r));
     }
 
-    fn save(&self, request: &Request) -> Vec<Value> {
+    pub(super) fn save(&self, request: &Request) -> Vec<Value> {
         let coming: Draft = serde_json::from_value(request["draft"].clone()).unwrap();
         let owner = coming.owner.clone();
         let held = self.get(&owner.kind, &owner.id);

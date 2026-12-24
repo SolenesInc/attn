@@ -136,8 +136,8 @@ impl Kept for Draft {
         self.uncertain || self.files.iter().any(File::only_here)
     }
 
-    fn follows(&self) -> bool {
-        !self.uncertain
+    fn undecided(&self) -> bool {
+        self.uncertain
     }
 
     fn pasted(&self) -> Vec<(&str, &[u8])> {
@@ -163,8 +163,11 @@ impl Kept for Draft {
     }
 
     fn join(&mut self, form: &Value) {
-        if self.uncertain || form.is_null() {
+        if form.is_null() {
             return;
+        }
+        if self.form().is_null() {
+            return self.adopt(form);
         }
         let mut theirs = Draft::default();
         theirs.adopt(form);
