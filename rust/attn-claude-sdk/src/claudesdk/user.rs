@@ -67,7 +67,7 @@ impl State {
     pub(super) fn send(&mut self, message: &UserMessage, to: &mut dyn Effects) {
         match check_stream_item(message) {
             Err(error) => {
-                self.refuse(error, false, Vec::new(), to);
+                self.refuse(Some(error), false, Vec::new(), to);
                 return;
             }
             Ok(false) => return,

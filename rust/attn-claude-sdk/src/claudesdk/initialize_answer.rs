@@ -77,7 +77,7 @@ impl State {
             None
         };
         if let Some(refusal) = refusal {
-            self.refuse(refusal.clone(), true, reads, to);
+            self.refuse(Some(refusal.clone()), true, reads, to);
             return Resolve {
                 reference: resolve.reference,
                 result: Err(refusal),
@@ -102,12 +102,13 @@ impl State {
 
     pub(super) fn refuse(
         &mut self,
-        error: Error,
+        error: Option<Error>,
         no_grace: bool,
         reads: Vec<String>,
         to: &mut dyn Effects,
     ) {
-        self.spare_ended(error.clone(), to);
+        let failure = error.clone().unwrap_or(Error::Closed);
+        self.spare_ended(failure.clone(), to);
         let calls = std::mem::take(&mut self.d.calls);
         let asks = std::mem::take(&mut self.d.asks);
         self.d.held.clear();
@@ -119,7 +120,7 @@ impl State {
         for reference in waiting {
             to.resolve(Resolve {
                 reference,
-                result: Err(error.clone()),
+                result: Err(failure.clone()),
             });
         }
         for ask in asks {
@@ -129,10 +130,7 @@ impl State {
             self.end_run(RunEnd::Exit, None, to);
         }
         self.close_input(to);
-        to.ended(Ended {
-            error: Some(error),
-            no_grace,
-        });
+        to.ended(Ended { error, no_grace });
     }
 
     pub(super) fn read_answer(&mut self, reference: String, to: &mut dyn Effects) {

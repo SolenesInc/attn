@@ -3,7 +3,7 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-use super::opt::{Raw, Record, is_false, to_raw, zero};
+use super::opt::{Raw, Record, is_false, present_raw, to_raw, zero};
 
 /// An error as the SDK's caller sees it, without its message text.
 #[derive(Debug, Clone)]
@@ -28,7 +28,7 @@ impl ErrorKind {
     }
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct ClaimError {
     #[serde(deserialize_with = "zero")]
@@ -37,6 +37,21 @@ pub struct ClaimError {
     pub message: String,
     #[serde(deserialize_with = "zero", skip_serializing_if = "is_false")]
     pub refused: bool,
+    /// The Claimed of a session that the CLI did bind, when what failed is an option sent beside it.
+    #[serde(
+        deserialize_with = "present_raw",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub claim: Option<Raw>,
+}
+
+impl PartialEq for ClaimError {
+    fn eq(&self, other: &ClaimError) -> bool {
+        let claim = |e: &ClaimError| e.claim.as_ref().map(|c| c.get().to_string());
+        (&self.reason, &self.message, self.refused)
+            == (&other.reason, &other.message, other.refused)
+            && claim(self) == claim(other)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -162,12 +177,18 @@ impl Error {
             }
             Error::Type | Error::StreamItem => ErrorKind::new("TypeError"),
             Error::Claim(claim) => {
-                let kind = ErrorKind::new("Error").with("reason", json!(claim.reason));
+                let name = match claim.claim {
+                    Some(_) => "TelemetrySafeError",
+                    None => "Error",
+                };
+                let mut kind = ErrorKind::new(name).with("reason", json!(claim.reason));
                 if claim.refused {
-                    kind.with("errorClass", json!("control_request_failed"))
-                } else {
-                    kind
+                    kind = kind.with("errorClass", json!("control_request_failed"));
                 }
+                if let Some(claimed) = &claim.claim {
+                    kind.fields.push("claim", claimed.clone());
+                }
+                kind
             }
             Error::Option { .. }
             | Error::TooOld { .. }

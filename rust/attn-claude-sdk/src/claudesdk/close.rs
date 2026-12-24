@@ -60,6 +60,10 @@ pub struct StartupClock {
     pub mark_at: i64,
 }
 
+/// The hook events that hold the startup budget and count as startupHooksOpen, each hook_id once
+/// (lifecycle/startup-hooks-open-by-event).
+const STARTUP_HOOK_EVENTS: [&str; 2] = ["SessionStart", "Setup"];
+
 impl StartupClock {
     fn new(beginning: &Beginning) -> StartupClock {
         if !beginning.startup {
@@ -102,14 +106,16 @@ impl State {
                 clock.mark_at = at;
             }
             "system/hook_started" => {
-                if frame.text("hook_event") != "SessionStart" {
+                let id = frame.text("hook_id");
+                let event = frame.text("hook_event");
+                if !STARTUP_HOOK_EVENTS.contains(&event.as_str()) || clock.hooks.contains(&id) {
                     return;
                 }
                 if clock.hooks.is_empty() && !clock.hook_time {
                     clock.left = clock.due.wrapping_sub(at);
                     clock.due = 0;
                 }
-                clock.hooks.push(frame.text("hook_id"));
+                clock.hooks.push(id);
             }
             "system/hook_response" => {
                 let id = frame.text("hook_id");
@@ -164,7 +170,7 @@ impl State {
 
     /// Rejects each waiting call at the close, so an answer the CLI still writes reaches no one
     /// (lifecycle/close-with-open-call).
-    fn close_calls(&mut self, to: &mut dyn Effects) {
+    pub(super) fn close_calls(&mut self, to: &mut dyn Effects) {
         self.stop_startup_clock();
         for call in std::mem::take(&mut self.d.calls) {
             to.resolve(Resolve {

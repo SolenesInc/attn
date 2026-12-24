@@ -159,6 +159,20 @@ impl SpareState {
             && self.refusal.is_none()
             && !self.settled
     }
+
+    /// Keeps the first refusal, but an overlay's over a model's or a thinking budget's.
+    fn refuse_option(&mut self, reference: &str, error: &Error) {
+        let reason = match reference {
+            CLAIM_SETTINGS_REF => "settings_not_applied",
+            _ if self.refusal.is_none() => "option_not_applied",
+            _ => return,
+        };
+        self.refusal = Some(ClaimError {
+            reason: reason.to_string(),
+            message: error.to_string(),
+            ..ClaimError::default()
+        });
+    }
 }
 
 impl State {
@@ -221,33 +235,47 @@ impl State {
         }
     }
 
-    /// Takes the CLI's answer to one of a claim's requests. A refused claim_session or overlay drops the prompt it held;
-    /// a refused model or thinking budget leaves the session running (sdk.d.ts, SpareProcess.claimed).
+    /// Takes the CLI's answer to one of a claim's requests. A refused claim_session rejects claimed at once, whatever
+    /// else the CLI has not answered, and ends stdin with the prompt it held unwritten. A refused option waits for the
+    /// other answers. After a refused overlay the SDK closes the query, and after a refused model or thinking budget the
+    /// session runs on.
     pub(super) fn claim_answered(&mut self, resolve: Resolve, to: &mut dyn Effects) {
+        if self.d.lifecycle.spare.settled {
+            return;
+        }
         let reference = resolve.reference.as_str();
-        self.d.lifecycle.spare.waits.retain(|r| r != reference);
         self.touch();
-        match &resolve.result {
-            Err(error) => {
-                if self.d.lifecycle.spare.refusal.is_none() {
-                    self.d.lifecycle.spare.refusal = Some(claim_refusal(reference, error));
-                }
-                let dropped = reference == CLAIM_SESSION_REF || reference == CLAIM_SETTINGS_REF;
-                if dropped && self.d.lifecycle.spare.holds_prompt() {
-                    self.d.lifecycle.spare.holds.clear();
-                    self.d.held.clear();
-                }
+        if reference == CLAIM_SESSION_REF
+            && let Err(Error::Control { message, .. }) = &resolve.result
+        {
+            self.d.lifecycle.spare.holds.clear();
+            self.d.held.clear();
+            let reason = message
+                .split_once(':')
+                .map_or(message.as_str(), |(reason, _)| reason);
+            let refusal = ClaimError {
+                reason: reason.to_string(),
+                message: message.clone(),
+                refused: true,
+                claim: None,
+            };
+            self.reject_claim(Error::Claim(refusal), to);
+            self.close_input(to);
+            return;
+        }
+        self.d.lifecycle.spare.waits.retain(|r| r != reference);
+        if reference == CLAIM_SESSION_REF
+            && let Ok(value) = &resolve.result
+        {
+            let answer = value.as_deref().map(RawValue::get).unwrap_or_default();
+            self.d.lifecycle.spare.result = Some(claimed_result(answer));
+            if let Some(initialize) = Obj::read(answer).and_then(|a| a.raw("initialize").cloned()) {
+                self.d.control.answer = Some(initialize);
             }
-            Ok(value) => {
-                if reference == CLAIM_SESSION_REF {
-                    let answer = value.as_deref().map(RawValue::get).unwrap_or_default();
-                    self.d.lifecycle.spare.result = Some(claimed_result(answer));
-                    if let Some(initialize) =
-                        Obj::read(answer).and_then(|a| a.raw("initialize").cloned())
-                    {
-                        self.d.control.answer = Some(initialize);
-                    }
-                }
+        }
+        match &resolve.result {
+            Err(error) => self.d.lifecycle.spare.refuse_option(reference, error),
+            Ok(_) => {
                 if self.d.lifecycle.spare.holds.iter().any(|r| r == reference) {
                     self.d.lifecycle.spare.holds.retain(|r| r != reference);
                     if !self.d.lifecycle.spare.holds_prompt() {
@@ -259,63 +287,74 @@ impl State {
                 }
             }
         }
-        if self.d.lifecycle.spare.waits.is_empty() {
-            self.settle_claim(to);
+        if !self.d.lifecycle.spare.waits.is_empty() {
+            return;
+        }
+        self.settle_claim(to);
+        if self.d.lifecycle.spare.holds_prompt() {
+            self.close_calls(to);
+            self.refuse(None, false, Vec::new(), to);
         }
     }
 
+    /// Settles a claim whose session the CLI bound.
     fn settle_claim(&mut self, to: &mut dyn Effects) {
-        self.d.lifecycle.spare.settled = true;
+        let spare = &mut self.d.lifecycle.spare;
+        if let Some(refusal) = &mut spare.refusal {
+            refusal.claim = spare.result.clone();
+            let error = Error::Claim(refusal.clone());
+            self.reject_claim(error, to);
+            return;
+        }
+        spare.settled = true;
+        let result = spare.result.clone();
         self.touch();
-        let spare = &self.d.lifecycle.spare;
-        let result = match &spare.refusal {
-            Some(refusal) => Err(Error::Claim(refusal.clone())),
-            None => Ok(spare.result.clone()),
-        };
         to.resolve(Resolve {
             reference: CLAIMED_REF.to_string(),
-            result,
+            result: Ok(result),
+        });
+    }
+
+    fn reject_claim(&mut self, error: Error, to: &mut dyn Effects) {
+        self.d.lifecycle.spare.settled = true;
+        self.touch();
+        to.resolve(Resolve {
+            reference: CLAIMED_REF.to_string(),
+            result: Err(error),
         });
     }
 
     /// Rejects claimed with spare_closed when close() comes before a claim (lifecycle/spare-close-unclaimed).
     pub(super) fn spare_closed(&mut self, to: &mut dyn Effects) {
-        let spare = &mut self.d.lifecycle.spare;
+        let spare = &self.d.lifecycle.spare;
         if spare.parked && !spare.claimed && !spare.settled {
-            spare.refusal = Some(ClaimError {
-                reason: "spare_closed".into(),
-                ..ClaimError::default()
-            });
-            self.settle_claim(to);
+            self.reject_claim(unbound("spare_closed"), to);
         }
     }
 
     /// Settles a claim the query's end left open: spare_exited before a claim (lifecycle/spare-killed-before-claim,
-    /// spare-terminated-before-claim, spare-scalar-line-before-claim), and the error a waiting call would get once one
-    /// began (lifecycle/spare-claim-open-at-exit, spare-claim-open-at-clean-exit, spare-claim-open-at-abort,
-    /// spare-claim-open-at-close, spare-scalar-line-during-claim).
+    /// spare-terminated-before-claim, spare-scalar-line-before-claim), and the error a waiting call would get while
+    /// claim_session has no answer (lifecycle/spare-claim-open-at-exit, spare-claim-open-at-clean-exit,
+    /// spare-claim-open-at-abort, spare-claim-open-at-close, spare-scalar-line-during-claim,
+    /// spare-claim-settings-refused-at-exit). Once the CLI bound the session, an option without an answer counts as
+    /// refused (lifecycle/spare-claim-model-open-at-exit).
     pub(super) fn spare_ended(&mut self, error: Error, to: &mut dyn Effects) {
-        if !self.d.lifecycle.spare.parked || self.d.lifecycle.spare.settled {
+        if !self.d.lifecycle.spare.parked {
             return;
         }
         self.d.calls.retain(|c| !is_claim_ref(&c.reference));
         let spare = &mut self.d.lifecycle.spare;
-        if spare.claimed && spare.refusal.is_none() {
-            spare.settled = true;
-            self.touch();
-            to.resolve(Resolve {
-                reference: CLAIMED_REF.to_string(),
-                result: Err(error),
-            });
-            return;
+        if spare.settled {
+        } else if !spare.claimed {
+            self.reject_claim(unbound("spare_exited"), to);
+        } else if spare.result.is_none() {
+            self.reject_claim(error, to);
+        } else {
+            for reference in spare.waits.clone() {
+                spare.refuse_option(&reference, &error);
+            }
+            self.settle_claim(to);
         }
-        if spare.refusal.is_none() {
-            spare.refusal = Some(ClaimError {
-                reason: "spare_exited".into(),
-                ..ClaimError::default()
-            });
-        }
-        self.settle_claim(to);
     }
 }
 
@@ -323,28 +362,11 @@ pub(super) fn is_claim_ref(reference: &str) -> bool {
     reference.starts_with(CLAIM_REFS)
 }
 
-fn claim_refusal(reference: &str, error: &Error) -> ClaimError {
-    let message = error.to_string();
-    let reason = match reference {
-        CLAIM_SESSION_REF => "claim_failed",
-        CLAIM_SETTINGS_REF => "settings_not_applied",
-        _ => "option_not_applied",
-    };
-    match error {
-        Error::Control { message, .. } if reference == CLAIM_SESSION_REF => ClaimError {
-            reason: message
-                .split_once(':')
-                .map_or(message.as_str(), |(reason, _)| reason)
-                .to_string(),
-            message: message.clone(),
-            refused: true,
-        },
-        _ => ClaimError {
-            reason: reason.to_string(),
-            message,
-            refused: false,
-        },
-    }
+fn unbound(reason: &str) -> Error {
+    Error::Claim(ClaimError {
+        reason: reason.to_string(),
+        ..ClaimError::default()
+    })
 }
 
 fn claimed_result(answer: &str) -> Raw {

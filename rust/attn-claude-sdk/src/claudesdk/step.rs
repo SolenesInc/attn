@@ -276,7 +276,7 @@ impl State {
         let m = match read_frame(text) {
             Frame::Skipped => return,
             Frame::Scalar => {
-                self.refuse(Error::Type, false, Vec::new(), to);
+                self.refuse(Some(Error::Type), false, Vec::new(), to);
                 return;
             }
             Frame::Message(m) => m,
