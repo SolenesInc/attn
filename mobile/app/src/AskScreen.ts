@@ -41,6 +41,7 @@ import {
   type MarkdownContext,
   type NumberCommand,
 } from './Markdown'
+import { mentionedIn, mentionsShown } from './mentions'
 import {
   AppMessage,
   Copied,
@@ -206,7 +207,7 @@ const Choices = (
                 h.text
                   .style({ fontSize: 15, fontWeight: '600', color: palette.text })
                   .children(
-                    ...InlineMarkdown(h, context, choice.label),
+                    ...InlineMarkdown(h, context, choice.label, { fontSize: 15 }),
                     proposed
                       ? h.text
                           .prop('testID', 'ask-proposed')
@@ -221,7 +222,7 @@ const Choices = (
                 choice.description
                   ? h.text
                       .style({ fontSize: 13, color: palette.muted })
-                      .children(...InlineMarkdown(h, context, choice.description))
+                      .children(...InlineMarkdown(h, context, choice.description, { fontSize: 13 }))
                   : null,
               ),
             oneTap && picked && sending ? Muted(h, palette, 'Sending…') : null,
@@ -354,7 +355,7 @@ const QuestionCard = (
         .style({ fontSize: 16, fontWeight: '600', color: palette.text, lineHeight: 22 })
         .children(
           h.text.style({ color: palette.muted }).children(`${index}  `),
-          ...InlineMarkdown(h, context, question.prompt),
+          ...InlineMarkdown(h, context, question.prompt, { fontSize: 16, lineHeight: 22 }),
         ),
       question.context ? Markdown(h, context, question.context) : null,
       !ask.reply && question.default
@@ -490,7 +491,7 @@ export const AskScreen = (
             .prop('accessibilityRole', 'header')
             .prop('accessibilityLabel', plainInline(ask.subject))
             .style({ fontSize: 22, fontWeight: '700', color: palette.text })
-            .children(...InlineMarkdown(h, context, ask.subject)),
+            .children(...InlineMarkdown(h, context, ask.subject, { fontSize: 22 })),
       shows === 'whole ask'
         ? Muted(h, palette, `${row.from} · ${where(row.pairing)} · ${age(ask.createdAt, now)}`)
         : null,
@@ -635,6 +636,7 @@ export const askContext = (
   palette,
   image: (src) => imageShown(owner, { pairingId: row.pairing.id, askId: row.ask.id }, src),
   diagram: diagramShown(owner),
+  mention: mentionsShown(owner, row.pairing.id),
   mentions: createSeedMentionIndex(mentions),
   openMention: (seedId) => AppMessage.PressedSeed({ pairingId: row.pairing.id, seedId }),
   ...askFiles(row),
@@ -725,7 +727,21 @@ export const Ask = Native.component({
     sending: Schema.Boolean,
   }),
   message: AppMessage,
-  reads: { owner: { owner: Owner, onChange: () => AppMessage.ChangedOwner() } },
+  reads: {
+    owner: {
+      owner: Owner,
+      onChange: () => AppMessage.ChangedOwner(),
+      report: ({ mentions }, { pairingId }) => ({
+        markdowns: [],
+        diagrams: [],
+        mentioned: mentionedIn(pairingId, {
+          seeds: mentions.list.map(({ seed_id }) => seed_id),
+          sessions: [],
+        }),
+        ages: false,
+      }),
+    },
+  },
 }).make({
   init: ($) =>
     $.set({
@@ -819,7 +835,7 @@ export const Ask = Native.component({
             palette,
             row
               ? askContext(owner, model.copied, model.mentions.list, palette, row)
-              : plainContext(palette, diagramShown(owner)),
+              : plainContext(palette, diagramShown(owner), mentionsShown(owner, pairingId)),
             {
               row,
               draft: draftOf(owner, key),

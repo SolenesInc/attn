@@ -1,5 +1,6 @@
 import { Pressable } from '@effect/ui-native/kit'
 import type * as Native from '@effect/ui-native/Native'
+import type { SeedStatus } from 'attn-phone-core/garden/seed'
 import type { Pairing } from 'attn-phone-core/pairing'
 import type { AppMessage } from './model'
 import { monospace } from './monospace'
@@ -47,6 +48,8 @@ export type ChatPalette = Palette & {
   readonly added: string
   readonly removed: string
   readonly shade: string
+  /** `state_color` in the desktop's `desktop/seed_chip.rs`, worked out from the attn colour scheme. */
+  readonly seeds: Readonly<Record<SeedStatus, string>>
 }
 
 export const chatLight: ChatPalette = {
@@ -64,6 +67,14 @@ export const chatLight: ChatPalette = {
   added: '#1a7846',
   removed: '#b8263a',
   shade: 'rgba(20, 20, 18, 0.36)',
+  seeds: {
+    planted: '#54463a',
+    growing: '#16452d',
+    parked: '#2d4c58',
+    harvested: '#5c3a0e',
+    withered: '#693743',
+    unknown: '#5f5f68',
+  },
 }
 
 export const chatDark: ChatPalette = {
@@ -79,6 +90,14 @@ export const chatDark: ChatPalette = {
   added: '#3ee69a',
   removed: '#ff7a62',
   shade: 'rgba(0, 0, 0, 0.6)',
+  seeds: {
+    planted: '#ccbca9',
+    growing: '#96eac6',
+    parked: '#92c9d4',
+    harvested: '#f7d095',
+    withered: '#d39b96',
+    unknown: '#96969f',
+  },
 }
 
 export const where = (pairing: Pairing, host: string | null = null) =>

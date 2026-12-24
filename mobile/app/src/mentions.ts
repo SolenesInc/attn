@@ -1,0 +1,154 @@
+import type * as View from '@effect/ui/View'
+import { Image } from '@effect/ui-native/kit'
+import type * as Native from '@effect/ui-native/Native'
+import type { SeedStatus } from 'attn-phone-core/garden/seed'
+import { homeMentionsApi } from 'attn-phone-core/link'
+import type { Mention, MentionedIds } from 'attn-phone-core/mentions'
+import type { QueueSession } from 'attn-phone-core/queue'
+import { AppMessage, type Mentioned, type OwnerModel } from './model'
+import { seedIcons } from './seedIcons.generated'
+import { chatDark, chatLight, type ChatPalette, type H } from './ui'
+
+type Mark =
+  | { readonly drawn: 'seed'; readonly status: SeedStatus; readonly color: string; readonly label: string }
+  | { readonly drawn: 'dot' | 'ring'; readonly color: string; readonly label: string }
+
+export type KnownMention = {
+  readonly status: 'known'
+  readonly mark: Mark
+  readonly ink: string
+  readonly line: string
+  readonly textIsRaised: boolean
+  readonly press: AppMessage
+}
+
+export type MentionFont = { readonly fontSize: number; readonly lineHeight?: number }
+
+export type MentionShown = KnownMention | { readonly status: 'absent' } | { readonly status: 'unserved' }
+
+export type ShowMention = (mention: Mention) => MentionShown
+
+export const mentionKey = (pairingId: string, id: string) => `${pairingId}/${id}`
+
+export const mentionedIn = (pairingId: string, ids: MentionedIds): ReadonlyArray<Mentioned> =>
+  ids.seeds.length + ids.sessions.length === 0 ? [] : [{ pairingId, ...ids }]
+
+const seedLabels: Record<SeedStatus, string> = {
+  planted: 'Planted',
+  growing: 'Growing',
+  parked: 'Parked',
+  harvested: 'Harvested',
+  withered: 'Withered',
+  unknown: 'Seed',
+}
+
+const stateLabels = {
+  working: 'Working',
+  waiting: 'Waiting',
+  needs_approval: 'Needs approval',
+  idle: 'Idle',
+} as const
+
+const sessionMark = (palette: ChatPalette, state: QueueSession['state'], live: boolean): Mark => {
+  if (!live) return { drawn: 'ring', color: palette.muted, label: 'Offline' }
+  const shown = state === 'working' || state === 'waiting' || state === 'needs_approval' ? state : 'idle'
+  const color = shown === 'needs_approval' ? palette.approvalFill : palette[shown]
+  return { drawn: 'dot', color, label: stateLabels[shown] }
+}
+
+export const mentionsShown = (owner: OwnerModel, pairingId: string): ShowMention => {
+  const home = owner.homes.find((candidate) => candidate.pairing.id === pairingId)
+  if (home === undefined) return () => ({ status: 'absent' })
+  if (home.api > 0 && home.api < homeMentionsApi) return () => ({ status: 'unserved' })
+  const palette = owner.dark ? chatDark : chatLight
+  const known = (mark: Mark, press: AppMessage): MentionShown => ({
+    status: 'known',
+    mark,
+    ink: palette.text,
+    line: palette.offline,
+    textIsRaised: owner.os === 'ios',
+    press,
+  })
+  const lookedUp = (id: string) => owner.lookedUp[mentionKey(pairingId, id)]
+  return ({ kind, id }) => {
+    if (kind === 'seed') {
+      const found = lookedUp(id)
+      const status =
+        home.garden?.find((seed) => seed.id === id)?.status ?? (found?.found === 'seed' ? found.status : null)
+      if (status === null) return { status: 'absent' }
+      return known(
+        { drawn: 'seed', status, color: palette.seeds[status], label: seedLabels[status] },
+        AppMessage.PressedSeed({ pairingId, seedId: id }),
+      )
+    }
+    const session = home.sessions.find((candidate) => (kind === 'bot' ? candidate.bot : candidate.id) === id)
+    if (session !== undefined)
+      return known(
+        sessionMark(palette, session.state, home.status === 'online' && !session.offline),
+        AppMessage.PressedSession({ pairingId, sessionId: session.id }),
+      )
+    return kind === 'session' && lookedUp(id)?.found === 'closed'
+      ? known(
+          { drawn: 'ring', color: palette.muted, label: 'Closed' },
+          AppMessage.PressedSession({ pairingId, sessionId: id }),
+        )
+      : { status: 'absent' }
+  }
+}
+
+// Sizes at a 15 pt text, from the look the user chose. `middle` is how far the mark's middle stands above the baseline.
+const seedSize = { width: 17, gap: 3, middle: 5.2 }
+const dotSize = { width: 8, gap: 5, middle: 5.4 }
+
+// The line height of the iOS text font over its size: 19.09 pt at 16 pt.
+const iosFontLine = 1.193
+
+const textRaise = ({ fontSize, lineHeight = 0 }: MentionFont) =>
+  Math.max(0, (lineHeight - fontSize * iosFontLine) / 2)
+
+const MarkView = (h: H, mark: Mark, fontSize: number, raise: number) => {
+  const scale = fontSize / 15
+  const { width, gap, middle } = mark.drawn === 'seed' ? seedSize : dotSize
+  const side = width * scale
+  const place = { position: 'absolute', left: 0, top: 0, width: side, height: side } as const
+  return h.view
+    .key('mark')
+    .prop('accessibilityLabel', mark.label)
+    .style({ width: side + gap * scale, height: middle * scale + side / 2 + raise })
+    .children(
+      mark.drawn === 'seed'
+        ? Image(h, { source: { uri: seedIcons[mark.status].uri } }).style({ ...place, tintColor: mark.color })
+        : h.view.style({
+            ...place,
+            borderRadius: side / 2,
+            ...(mark.drawn === 'dot'
+              ? { backgroundColor: mark.color }
+              : { borderWidth: 1.5 * scale, borderColor: mark.color }),
+          }),
+    )
+}
+
+const zeroWidthSpace = String.fromCharCode(0x200b)
+
+const wordJoiner = String.fromCharCode(0x2060)
+
+export const MentionWords = (
+  h: H,
+  { mark, ink, line, textIsRaised, press }: Omit<KnownMention, 'mark'> & { readonly mark: Mark | null },
+  font: MentionFont,
+  label: string,
+  words: ReadonlyArray<View.Content<AppMessage, any> | string>,
+): Native.TextElement<AppMessage, any, Native.TextEvents> =>
+  h.text
+    .prop('accessibilityRole', 'link')
+    .prop('accessibilityLabel', label)
+    .on('press', () => press)
+    .children(
+      ...(mark === null
+        ? []
+        : [zeroWidthSpace, MarkView(h, mark, font.fontSize, textIsRaised ? textRaise(font) : 0), wordJoiner]),
+      h.text
+        .key('words')
+        .style({ color: ink, textDecorationLine: 'underline', textDecorationColor: line })
+        .children(...words),
+    )

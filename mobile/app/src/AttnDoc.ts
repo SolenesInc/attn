@@ -12,6 +12,8 @@ import {
   type Run,
 } from 'attn-phone-core/attndoc/codec'
 import type { GardenSeed, SeedDetail } from 'attn-phone-core/garden/seed'
+import { mentionOf } from 'attn-phone-core/mentions'
+import { type MentionFont, MentionWords, type ShowMention } from './mentions'
 import { AppMessage, type DiagramState } from './model'
 import { monospace } from './monospace'
 import type { H, Palette } from './ui'
@@ -26,6 +28,7 @@ export type AttnDocContext = {
   readonly canToggleTodo: boolean
   readonly seeds: ReadonlyArray<GardenSeed>
   readonly diagram: (code: string) => DiagramState
+  readonly mention: ShowMention
   readonly press: (href: string) => AppMessage
   readonly toggleOpen: (blockId: string, defaultCollapsed: boolean) => boolean
   readonly optimisticTodo: (blockId: string) => boolean | null
@@ -286,7 +289,12 @@ export const AttnDoc = (h: H, context: AttnDocContext, detail: SeedDetail) => {
   const resolveSeed = (id: string) => (seedById ??= seedIndexOf(context.seeds)).get(id)
   const bodyStyle = { fontSize: 15, lineHeight: 21, color: palette.text }
 
-  const renderRun = (run: Run, key: string): Inline => {
+  const hrefOf = (run: Run | undefined): string | null => {
+    const mark = run?.marks.findLast(({ tag }) => tag === 'link')
+    return (mark && markArgString(mark, 0)) || null
+  }
+
+  const renderRun = (run: Run, key: string, before: Run | undefined, font: MentionFont): Inline => {
     let bold = false
     let italic = false
     let strike = false
@@ -390,6 +398,10 @@ export const AttnDoc = (h: H, context: AttnDocContext, detail: SeedDetail) => {
         .children(` ${fallback} `)
     }
 
+    const mention = linkHref === null ? null : mentionOf(linkHref)
+    const mentioned = mention && context.mention(mention)
+    if (mentioned?.status === 'absent') linkHref = null
+
     const decoration =
       strike && underline
         ? 'underline line-through'
@@ -409,6 +421,22 @@ export const AttnDoc = (h: H, context: AttnDocContext, detail: SeedDetail) => {
       style['color'] = palette.code
     }
     if (bgColor) style['backgroundColor'] = bgColor
+    if (mentioned?.status === 'known') {
+      delete style['textDecorationLine']
+      if (strike) style['textDecorationLine'] = 'line-through'
+      return h.text
+        .key(key)
+        .style(style)
+        .children(
+          MentionWords(
+            h,
+            hrefOf(before) === linkHref ? { ...mentioned, mark: null } : mentioned,
+            font,
+            run.text,
+            [run.text],
+          ),
+        )
+    }
     if (linkHref !== null) {
       style['color'] = textColor ?? palette.accent
       return h.text
@@ -425,8 +453,12 @@ export const AttnDoc = (h: H, context: AttnDocContext, detail: SeedDetail) => {
     return h.text.key(key).style(style).children(run.text)
   }
 
-  const renderRuns = (runs: ReadonlyArray<Run> | undefined, key: string): ReadonlyArray<Inline> =>
-    runs ? runs.map((run, index) => renderRun(run, `${key}/r${index}`)) : []
+  const renderRuns = (
+    runs: ReadonlyArray<Run> | undefined,
+    key: string,
+    font: MentionFont = bodyStyle,
+  ): ReadonlyArray<Inline> =>
+    runs ? runs.map((run, index) => renderRun(run, `${key}/r${index}`, runs[index - 1], font)) : []
 
   const renderCodeBox = (key: string, text: string, lang: string | null): BlockView =>
     h.view
@@ -561,7 +593,7 @@ export const AttnDoc = (h: H, context: AttnDocContext, detail: SeedDetail) => {
                                 fontWeight: isHeader ? '600' : '400',
                                 textAlign: align,
                               })
-                              .children(...renderRuns(cell.c, cellKey))
+                              .children(...renderRuns(cell.c, cellKey, { fontSize: 13, lineHeight: 18 }))
                           : null,
                         ...(cell?.kids ? renderBlocks(cell.kids, cellKey) : []),
                       )
@@ -607,17 +639,14 @@ export const AttnDoc = (h: H, context: AttnDocContext, detail: SeedDetail) => {
       }
       case 'h1':
       case 'h2':
-      case 'h3':
+      case 'h3': {
+        const fontSize = headingSizes[blk.t] ?? 17
         return h.text
           .key(key)
           .prop('accessibilityRole', 'header')
-          .style({
-            ...bodyStyle,
-            fontSize: headingSizes[blk.t] ?? 17,
-            lineHeight: undefined,
-            fontWeight: '700',
-          })
-          .children(...renderRuns(blk.c, key))
+          .style({ ...bodyStyle, fontSize, lineHeight: undefined, fontWeight: '700' })
+          .children(...renderRuns(blk.c, key, { fontSize }))
+      }
       case 'ul':
         return h.view
           .key(key)

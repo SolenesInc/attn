@@ -108,6 +108,25 @@ export const session = (
   scrollToBottom: null,
   pushBell: null,
   turnOwed: false,
+  bot: null,
+})
+
+export const seed = (id: string, title: string, fields: Partial<GardenSeed> = {}): GardenSeed => ({
+  id,
+  slug: title.toLowerCase().replaceAll(' ', '-'),
+  title,
+  status: 'planted',
+  tender: null,
+  claimed: false,
+  ready: true,
+  plotId: null,
+  waitsFor: [],
+  progress: null,
+  checks: null,
+  stateChangedAt: now - 60_000,
+  reason: null,
+  wait: null,
+  ...fields,
 })
 
 export const testId = (id: string): Locator.Locator => ({
@@ -245,6 +264,7 @@ const gatewaySession = (session: QueueSession): HomeGatewaySession => ({
   ...(session.crewMemberIcon === null ? {} : { crew_member_icon: session.crewMemberIcon }),
   ...(session.crewMemberIconPng === null ? {} : { crew_member_icon_png: session.crewMemberIconPng }),
   ...(session.chief ? { chief: true } : {}),
+  ...(session.bot === null ? {} : { bot: session.bot }),
   ...(session.delegationRole === null
     ? {}
     : {

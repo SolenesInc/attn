@@ -1,6 +1,6 @@
 import * as UiSchema from '@effect/ui/UiSchema'
 import { Draft, PhoneAsk, Proposal } from 'attn-phone-core/asks/ask'
-import { GardenSeed, SeedDetail, Verb } from 'attn-phone-core/garden/seed'
+import { GardenSeed, SeedDetail, SeedStatus, Verb } from 'attn-phone-core/garden/seed'
 import { WaitRequest } from 'attn-phone-core/garden/wait'
 import { Pairing } from 'attn-phone-core/pairing'
 import {
@@ -158,9 +158,27 @@ export const PushControlState = Schema.Union([
 ])
 export type PushControlState = typeof PushControlState.Type
 
+/** The seeds and sessions that a screen's texts name. */
+export const Mentioned = Schema.Struct({
+  pairingId: Schema.String,
+  seeds: Schema.Array(Schema.String),
+  sessions: Schema.Array(Schema.String),
+})
+export type Mentioned = typeof Mentioned.Type
+
+/** What the home knows of a seed or session that the phone's garden and sessions lack. */
+export const LookedUp = Schema.Union([
+  Schema.Struct({ found: Schema.Literals(['asking', 'nothing', 'closed']) }),
+  Schema.Struct({ found: Schema.Literal('seed'), status: SeedStatus }),
+])
+export type LookedUp = typeof LookedUp.Type
+
 export const SeedVisuals = Schema.Struct({
   markdowns: Schema.Array(Schema.String),
   diagrams: Schema.Array(Schema.String),
+  mentioned: Schema.Array(Mentioned),
+  /** Whether the screen says how long ago things happened, which the clock keeps true. */
+  ages: Schema.Boolean,
 })
 export type SeedVisuals = typeof SeedVisuals.Type
 
@@ -194,6 +212,7 @@ export const OwnerModel = Schema.Struct({
   seedChanges: Schema.Record(Schema.String, Schema.Finite),
   gardenChanges: Schema.Record(Schema.String, Schema.Finite),
   seedVisuals: Schema.Array(SeedVisuals),
+  lookedUp: Schema.Record(Schema.String, LookedUp),
   waitRequests: Schema.Record(Schema.String, WaitRequest),
   pushToken: Schema.NullOr(PushToken),
   pushNote: Schema.String,
@@ -346,6 +365,8 @@ const ownerCases = {
   SucceededPushPrefs: { pairingId: Schema.String },
   FailedPushPrefs: { pairingId: Schema.String, message: Schema.String },
   ShowedSeeds: { visuals: Schema.Array(SeedVisuals) },
+  SucceededLookUp: { pairingId: Schema.String, answers: Schema.Record(Schema.String, LookedUp) },
+  FailedLookUp: { pairingId: Schema.String, ids: Schema.Array(Schema.String) },
 }
 
 const screenCases = {

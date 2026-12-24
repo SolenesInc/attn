@@ -2,7 +2,7 @@ import { ASK_SHELLS } from '../goValues.generated'
 import { decodeNamedCharacterReference } from 'decode-named-character-reference'
 import type { Code, Nodes, Root } from 'mdast'
 import type { Part } from './ask'
-import type { SeedMentionIndex } from './seedMentions'
+import type { MentionIndex } from '../mentions'
 import { fromMarkdown } from 'mdast-util-from-markdown'
 import { gfmFromMarkdown } from 'mdast-util-gfm'
 import { gfm } from 'micromark-extension-gfm'
@@ -139,7 +139,7 @@ export const plainInline = (text: string): string => {
   return line ? textOf(line.only) : text
 }
 
-const links = (node: Nodes, { definitions }: Parsed, mentions: SeedMentionIndex | null) => {
+const links = (node: Nodes, { definitions }: Parsed, mentions: MentionIndex | null) => {
   const targets = new Set<string>()
   const collect = (part: Nodes) => {
     if (part.type === 'link') targets.add(part.url)
@@ -147,14 +147,15 @@ const links = (node: Nodes, { definitions }: Parsed, mentions: SeedMentionIndex 
       const url = definitions.get(part.identifier)
       if (url) targets.add(url)
     } else if (part.type === 'text' && mentions) {
-      for (const piece of mentions.split(part.value)) if (typeof piece !== 'string') targets.add(piece.seedId)
+      for (const piece of mentions.split(part.value))
+        if (typeof piece !== 'string') targets.add(piece.mention.id)
     } else if ('children' in part) part.children.forEach(collect)
   }
   collect(node)
   return targets
 }
 
-export const redundantTitle = (subject: string, first: string, mentions: SeedMentionIndex | null) => {
+export const redundantTitle = (subject: string, first: string, mentions: MentionIndex | null) => {
   const body = parsedMarkdown(first)
   const heading = body.root.children[0]
   if (heading?.type !== 'heading' || heading.depth !== 1 || !textOf(heading).trim()) return null
