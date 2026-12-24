@@ -1,7 +1,7 @@
 # The Go that rust/ is converted from. Every listed file is converted as it stands at this one commit.
 # `go run ./scripts/rust-catchup` shows what main has changed in it since. The catch-up moves the commit
 # forward after porting that. Whoever converts a package adds it here in the landing that converts it.
-commit = "2b2fa23c2bbf1f6f25270ec3de93e7a31292b2e7"
+commit = "b611a850564bbfa4e8a20c15b83d827280a046c3"
 
 # Converted whole.
 packages = [
@@ -88,6 +88,7 @@ files = [
   "internal/sessionmonitor/resolver.go",
   "internal/sessionstate/sessionstate.go",
   "internal/stepclock/stepclock.go",
+  "internal/store/backup.go",
   "internal/store/bus.go",
   "internal/store/document_text.go",
   "internal/store/documents.go",
@@ -97,6 +98,7 @@ files = [
   "internal/store/machine_db.go",
   "internal/store/migrations.go",
   "internal/store/notifications.go",
+  "internal/store/outpost_copy.go",
   "internal/store/profiles.go",
   "internal/store/schema.sql",
   "internal/store/schema_image.go",
@@ -106,6 +108,7 @@ files = [
   "internal/store/session_ledger.go",
   "internal/store/session_runtime.go",
   "internal/store/sqlite.go",
+  "internal/store/storage_split.go",
   "internal/store/store.go",
   "internal/unixsock/unixsock.go",
 ]

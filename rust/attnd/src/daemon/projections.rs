@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
 use super::Daemon;
-use super::websocket::{Outbound, WsClient};
+use super::websocket::{Arrangements, Outbound, WsClient};
 use crate::pausepoints;
 use crate::store::{Desktop, Profile, Session};
 
@@ -52,6 +52,7 @@ impl Drop for HoldingArrangements<'_> {
 }
 
 struct Arrangement {
+    profile_id: String,
     message: Value,
     seq: i64,
     print: [u8; 32],
@@ -135,11 +136,14 @@ pub fn rules(rules: &mut Rules<Daemon>) {
     rules.on([PROFILE_ARRANGEMENT_CHANGED], |d, event| async move {
         d.project_snapshot(Snapshot::Profiles).await;
         d.project_snapshot(Snapshot::TerminalBindings).await;
+        let shows = |client: &Arc<WsClient>| client.selected_profile() == event.subject;
+        if !d.hub.clients().iter().any(shows) {
+            return;
+        }
+        pausepoint::at(pausepoints::ARRANGEMENT_PROJECTION).await;
         if let Some(arrangement) = d.arrangement_message(&event.subject).await {
-            for client in d.hub.clients() {
-                if client.selected_profile() == event.subject {
-                    d.deliver_arrangement(&client, &arrangement);
-                }
+            for client in d.hub.clients().iter().filter(|client| shows(client)) {
+                d.deliver_arrangement(client, &arrangement);
             }
         }
     });
@@ -269,6 +273,7 @@ impl Daemon {
         }
         let print = Sha256::digest(printed.to_string().as_bytes()).into();
         Some(Arrangement {
+            profile_id: profile.id,
             message,
             seq,
             print,
@@ -281,35 +286,44 @@ impl Daemon {
             known.missed = true;
             return;
         }
-        if arrangement.seq <= known.seq {
+        self.deliver_arrangement_locked(client, &mut known, arrangement, "");
+    }
+
+    fn deliver_arrangement_locked(
+        &self,
+        client: &Arc<WsClient>,
+        known: &mut Arrangements,
+        arrangement: &Arrangement,
+        request_id: &str,
+    ) {
+        if arrangement.seq <= known.seq || client.selected_profile() != arrangement.profile_id {
             return;
         }
-        if arrangement.print == known.print {
+        let payload = if !request_id.is_empty() {
+            let mut answer = arrangement.message.clone();
+            answer["request_id"] = json!(request_id);
+            answer.to_string()
+        } else if arrangement.print == known.print {
             known.seq = arrangement.seq;
             return;
-        }
-        if self.send_outbound(client, Outbound::Text(arrangement.message.to_string())) {
+        } else {
+            arrangement.message.to_string()
+        };
+        if self.send_outbound(client, Outbound::Text(payload)) {
             (known.print, known.seq) = (arrangement.print, arrangement.seq);
         }
     }
 
     pub async fn send_arrangement(&self, client: &Arc<WsClient>, request_id: &str) {
-        let Some(mut arrangement) = self.arrangement_message(&client.selected_profile()).await
-        else {
+        let profile_id = client.selected_profile();
+        if profile_id.is_empty() {
+            return;
+        }
+        let Some(arrangement) = self.arrangement_message(&profile_id).await else {
             return;
         };
-        if !request_id.is_empty() {
-            arrangement.message["request_id"] = json!(request_id);
-        }
         let mut known = client.arrangements.lock();
-        if arrangement.seq <= known.seq
-            || (request_id.is_empty() && arrangement.print == known.print)
-        {
-            return;
-        }
-        if self.send_outbound(client, Outbound::Text(arrangement.message.to_string())) {
-            (known.print, known.seq) = (arrangement.print, arrangement.seq);
-        }
+        self.deliver_arrangement_locked(client, &mut known, &arrangement, request_id);
     }
 
     pub async fn holding_arrangements<T>(

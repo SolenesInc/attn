@@ -58,6 +58,7 @@ impl Daemon {
     pub async fn startup_recovery(self: &Arc<Self>, previous: PreviousRun) {
         pausepoint::at(pausepoints::DAEMON_STARTUP_RECOVERY).await;
         self.recover_sessions(Arc::new(previous)).await;
+        pausepoint::at(pausepoints::DAEMON_TERMINALS_FOUND).await;
         let waiting = {
             let mut recovery = self.recovery.lock();
             recovery.recovering = false;
