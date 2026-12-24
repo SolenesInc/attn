@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Cross-platform Linux builds fail: the Rust prompt generator runs built for the target",
+  "at": "2026-12-24T09:14:38.137Z",
+  "detail": "Found by review-main pass 230 (unit B, seed s-67p77e), confirmed by a fresh verifier and reproduced with make. Culprit: bf56c4f26641263e7b1be354f974897c533d3fbc, head 0099db2107609895645fcb2f048bc1f6af0bb319.\n\nLocation: Makefile:683 and Makefile:687.\n\nTrigger: any cross-OS or cross-arch `make build-linux-amd64` or `make build-linux-arm64`, such as `make install` on a Mac (outpost prebuilds, scripts/build-outpost-binaries.sh) or a source-channel Mac daemon updating a Linux outpost (internal/outpostbuild/acquire.go). build depends on generate-prompts; line 682 runs cmd/promptgen with the host GOOS, GOARCH and CGO_ENABLED=0, but line 683 runs cmd/promptgen/rustvalues with the target values and fails with exec format error. check-prompts (line 687) lacks the same override.\n\nEffect: macOS to Linux source builds and outpost updates fail. Native Linux release CI is unaffected.\n\nA fix needs: the same host prefix (GOOS=$$(go env GOHOSTOS) GOARCH=$$(go env GOHOSTARCH) CGO_ENABLED=0) on lines 683 and 687 as on 682 and 686.\n"
+}
