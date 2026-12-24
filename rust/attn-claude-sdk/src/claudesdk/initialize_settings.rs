@@ -313,7 +313,7 @@ fn allow_read_closed(entry: &str, closed: &[String]) -> bool {
 }
 
 /// Go's path.Clean.
-fn clean(path: &str) -> String {
+pub(crate) fn clean(path: &str) -> String {
     let rooted = path.starts_with('/');
     let mut parts: Vec<&str> = Vec::new();
     for part in path.split('/') {

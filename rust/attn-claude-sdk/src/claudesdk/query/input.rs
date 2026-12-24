@@ -1,0 +1,122 @@
+use std::pin::Pin;
+
+use attn_rt::Lifetime;
+use tokio::sync::mpsc;
+
+use super::Query;
+use crate::claudesdk::*;
+
+/// A stream of user messages. An error aborts the query, as an input stream that throws does.
+pub trait PromptStream: Send {
+    fn next(&mut self) -> Next<'_>;
+}
+
+/// The next message of a stream, None at its end.
+pub type Next<'a> = Pin<Box<dyn Future<Output = Option<Result<UserMessage, String>>> + Send + 'a>>;
+
+/// What a query sends the CLI: one string, or a stream of user messages.
+pub enum Prompt {
+    Text(String),
+    Stream(Box<dyn PromptStream>),
+}
+
+struct Listed(std::vec::IntoIter<UserMessage>);
+
+impl PromptStream for Listed {
+    fn next(&mut self) -> Next<'_> {
+        Box::pin(std::future::ready(self.0.next().map(Ok)))
+    }
+}
+
+impl Prompt {
+    pub fn list(messages: Vec<UserMessage>) -> Prompt {
+        Prompt::Stream(Box::new(Listed(messages.into_iter())))
+    }
+
+    /// A stream that ends when every sender is dropped.
+    pub fn channel(buffer: usize) -> (mpsc::Sender<UserMessage>, Prompt) {
+        let (send, receive) = mpsc::channel(buffer);
+        (send, Prompt::Stream(Box::new(Received(receive))))
+    }
+
+    pub(super) fn drain(self, life: &Lifetime) {
+        let Prompt::Stream(mut stream) = self else {
+            return;
+        };
+        let stop = life.ctx().clone();
+        life.go("claude sdk prompt", async move {
+            while let Ok(Some(_)) = stop.wait(stream.next()).await {}
+        });
+    }
+}
+
+struct Received(mpsc::Receiver<UserMessage>);
+
+impl PromptStream for Received {
+    fn next(&mut self) -> Next<'_> {
+        Box::pin(async move { self.0.recv().await.map(Ok) })
+    }
+}
+
+impl Query {
+    /// Feeds p. The core has a string prompt before send returns, so ahead of any call its caller makes next
+    /// (lifecycle/call-right-after-prompt, startup-call-right-after-prompt, spare-call-right-after-claim).
+    pub(super) fn send(&self, p: Prompt) {
+        match p {
+            Prompt::Text(text) => {
+                self.step(Event::Send {
+                    at: self.now(),
+                    message: UserMessage::string_prompt(&text),
+                });
+                self.step(Event::EndInput {
+                    at: self.now(),
+                    string_prompt: true,
+                });
+            }
+            Prompt::Stream(stream) => {
+                self.inner
+                    .life
+                    .go("claude sdk prompt", self.clone().feed(stream));
+            }
+        }
+    }
+
+    async fn feed(self, mut stream: Box<dyn PromptStream>) {
+        let stop = self.inner.life.ctx().clone();
+        loop {
+            match stop.wait(stream.next()).await {
+                Ok(Some(Ok(message))) => self.step(Event::Send {
+                    at: self.now(),
+                    message,
+                }),
+                Ok(Some(Err(_))) => return self.abort(),
+                Ok(None) => break,
+                Err(_) => return,
+            }
+        }
+        self.step(Event::EndInput {
+            at: self.now(),
+            string_prompt: false,
+        });
+    }
+
+    pub async fn stream_input(&self, p: Prompt) -> Result<(), Error> {
+        let mut stream = match p {
+            Prompt::Text(text) => {
+                Box::new(Listed(vec![UserMessage::string_prompt(&text)].into_iter()))
+            }
+            Prompt::Stream(stream) => stream,
+        };
+        while let Some(message) = stream.next().await {
+            let message = message.map_err(Error::Other)?;
+            if check_stream_item(&message)? {
+                self.step(Event::Send {
+                    at: self.now(),
+                    message,
+                });
+            }
+        }
+        self.call("streamInput", &[]).await?;
+        Ok(())
+    }
+}

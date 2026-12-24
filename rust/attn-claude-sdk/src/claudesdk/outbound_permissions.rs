@@ -1,4 +1,4 @@
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use super::opt::{Obj, Raw, to_raw};
 use super::{Effects, Error, OutboundRequest, State};
@@ -28,7 +28,7 @@ impl OutboundRequest for SetPermissionModeRequest {
     const SUBTYPE: &'static str = "set_permission_mode";
 }
 
-#[derive(Debug, Clone, Default, Serialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct SetPermissionModeResponse {
     pub mode: String,
 }
