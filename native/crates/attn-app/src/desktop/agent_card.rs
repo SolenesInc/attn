@@ -116,7 +116,7 @@ impl Needs {
     }
 }
 
-fn name_of(link: Link<'_>, facts: &Facts) -> String {
+pub(super) fn name_of(link: Link<'_>, facts: &Facts) -> String {
     match link {
         Link::Live(session) => display_name(session, &facts.harnesses),
         Link::Dormant(_, tender) => dormant_name(tender, &facts.harnesses),

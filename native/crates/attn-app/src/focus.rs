@@ -72,6 +72,22 @@ impl Overlay {
         )
     }
 
+    /// Whether it is a menu or a popover that holds the keyboard, which an agent's card closes under.
+    pub(crate) fn closes_card(self) -> bool {
+        !matches!(
+            self,
+            Overlay::HeaderPop
+                | Overlay::HeaderPopInSheet
+                | Overlay::Callout
+                | Overlay::ChiefSetup
+                | Overlay::ChatHistory
+                | Overlay::LaunchDesktop
+                | Overlay::MachinesCard
+                | Overlay::DeskPeek
+                | Overlay::BarPeek
+        )
+    }
+
     pub(crate) fn covers_tiles(self) -> bool {
         !matches!(self, Overlay::HeaderPopInSheet)
     }
@@ -261,6 +277,13 @@ impl FocusStack {
     pub(crate) fn has_modal_overlay(&self) -> bool {
         self.entries.iter().any(|e| match e.scope {
             FocusScope::Overlay(overlay) => overlay.is_modal(),
+            _ => false,
+        })
+    }
+
+    pub(crate) fn has_menu(&self) -> bool {
+        self.entries.iter().any(|e| match e.scope {
+            FocusScope::Overlay(overlay) => overlay.closes_card(),
             _ => false,
         })
     }

@@ -262,8 +262,32 @@ pub(crate) fn has_popover(state: &State) -> bool {
     !popover_screens(state).is_empty()
 }
 
+/// Whether a screen that the person sees has a menu open, or a popover that holds the keyboard.
+pub(crate) fn has_modal(state: &State) -> bool {
+    !in_view(state, state.scripts.with_modals()).is_empty()
+}
+
+/// Whether the screen at `place` is in the person's view and draws the row `at`.
+pub(crate) fn draws_agent(state: &State, place: &TileKey, at: &attn_tile::AgentAt) -> bool {
+    state.scripts.draws_agent(place, at) && !in_view(state, vec![place.clone()]).is_empty()
+}
+
+/// Where a card opens beside a row of the screen at `place`. A row as wide as its tile can leave no
+/// room to its right.
+pub(crate) fn beside_a_row(place: &TileKey) -> rune_kit::Placement {
+    match place.desktop.as_str() {
+        SIDEBAR => rune_kit::Placement::RightStart,
+        TITLE_BAR => rune_kit::Placement::BottomStart,
+        _ => rune_kit::Placement::BottomEnd,
+    }
+}
+
 fn popover_screens(state: &State) -> Vec<TileKey> {
-    let mut open = state.scripts.with_popovers();
+    in_view(state, state.scripts.with_popovers())
+}
+
+/// Those of `open` that the person sees.
+fn in_view(state: &State, mut open: Vec<TileKey>) -> Vec<TileKey> {
     if open.is_empty() || !enabled(&state.facts) {
         return Vec::new();
     }

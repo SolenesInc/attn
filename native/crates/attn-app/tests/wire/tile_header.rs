@@ -959,9 +959,9 @@ fn a_chain_marks_what_each_agent_needs_from_the_user_counts_them_and_folds_the_n
         chain(&world).expect("a press pins the chain"),
         [
             "attn--sweep · Unknown harness · current",
-            "attn--sweep-terms · Codex",
-            "attn--sweep-links · Codex",
             "attn--sweep (2) · Codex",
+            "attn--sweep-links · Codex",
+            "attn--sweep-terms · Codex",
             "release notes · Codex",
         ],
         "a screen reader hears each whole name"
@@ -973,9 +973,9 @@ fn a_chain_marks_what_each_agent_needs_from_the_user_counts_them_and_folds_the_n
         Some("3 need you")
     );
     for (i, shown, needs) in [
-        (1, "-terms", Some("waiting for you")),
+        (1, "attn--sweep (2)", None),
         (2, "-links", Some("wants approval")),
-        (3, "attn--sweep (2)", None),
+        (3, "-terms", Some("waiting for you")),
         (4, "release notes", Some("2 asks")),
     ] {
         let said = texts(&world, &format!("{surface}.agent.{i}"));
@@ -989,7 +989,8 @@ fn a_chain_marks_what_each_agent_needs_from_the_user_counts_them_and_folds_the_n
         named(&world, format!("{surface}.picked.name")).as_deref(),
         Some("attn--sweep")
     );
-    key(&mut world, Key::Down);
+    key(&mut world, Key::End);
+    key(&mut world, Key::Up);
     assert_eq!(
         named(&world, format!("{surface}.picked.name")).as_deref(),
         Some("attn--sweep-terms"),
@@ -1125,7 +1126,7 @@ fn a_closed_orchestrator_keeps_its_place_in_the_chain_from_below_and_above_and_r
         ),
         session("b", "notebook", None),
         under_closed("push", "sync push", &sync),
-        under_closed("folders", "sync folders", &sync),
+        under_closed("uploads", "sync uploads", &sync),
     ]);
     assert_eq!(
         world
@@ -1145,7 +1146,7 @@ fn a_closed_orchestrator_keeps_its_place_in_the_chain_from_below_and_above_and_r
             ("sync plan".to_owned(), 2),
             ("sync push".to_owned(), 3),
             ("push review".to_owned(), 4),
-            ("sync folders".to_owned(), 3),
+            ("sync uploads".to_owned(), 3),
         ],
         "the closed orchestrator holds its place between the top and its builders"
     );
@@ -1184,7 +1185,7 @@ fn with_vim_keys_on_h_j_k_l_walk_a_pinned_chain_as_the_arrows_and_l_leaves_the_l
                 delegate_of("a", "push review", "push"),
                 session("b", "notebook", None),
                 under_closed("push", "sync push", &sync),
-                under_closed("folders", "sync folders", &sync),
+                under_closed("uploads", "sync uploads", &sync),
             ]),
             ..InitialStateMessage::new()
         });

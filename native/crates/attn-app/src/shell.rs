@@ -500,14 +500,6 @@ impl Window {
         }
         let was = self.desk.shown_desktop().map(str::to_owned);
         self.desk.follow(facts);
-        if self.desk.header_pop.open.is_none() {
-            self.ephemeral
-                .focus
-                .leave_overlay(crate::focus::Overlay::HeaderPop);
-            self.ephemeral
-                .focus
-                .leave_overlay(crate::focus::Overlay::HeaderPopInSheet);
-        }
         if self.tile.is_some() {
             return;
         }
@@ -619,6 +611,7 @@ pub(crate) fn view(state: &State, cx: &mut Cx<State>) -> El {
     cx.focus_leaves_with_its_control();
     let t = crate::colors(&state.facts.settings, cx.system_dark()).ui;
     (state.scripts).draw_in(&crate::color_scheme(&state.facts.settings));
+    (state.scripts).show_card(crate::desktop::header_pop::Marked::of(state).on_module_rows());
     cx.caption_color(t.text_secondary);
     cx.zoom(crate::settings::text_scale(&state.facts.settings));
     let connection = &state.facts.connection;

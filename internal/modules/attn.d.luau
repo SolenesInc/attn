@@ -529,7 +529,7 @@ declare ui: {
 	}, asides: { Child }?) -> any, -- a row of attn's lists; its children stand at its end
 	agentRow: (props: {
 		key: string,
-		id: string?, -- the session
+		id: string?, -- the session; needed for attn's own agent card
 		name: string,
 		harness: string,
 		state: string,
@@ -547,7 +547,7 @@ declare ui: {
 		tint: string?, -- "error" or "accent"
 		settling: { firesAt: string?, held: boolean? }?, -- as in ui.listRow
 		run: { definition: string, number: number?, label: string? }?, -- definition: its automation's name (a session's automation.definition_name); number: the pull request it is about; label: "Automation: <definition>" when absent
-		chain: Chain?, -- its value in chains; needs onChain
+		chain: Chain?, -- its value in chains; without onChain it needs id
 		settle: boolean?, -- which buttons it shows on hover; each needs its handler
 		snooze: boolean?,
 		unsnooze: boolean?,
@@ -556,8 +556,8 @@ declare ui: {
 		onUnsnooze: (() -> ())?,
 		onActions: ((event: { anchor: string }) -> ())?, -- shows the ••• button
 		onAsk: (() -> ())?, -- makes the mark of its asks a button
-		onChain: ((event: { anchor: string }) -> ())?, -- a press of its chain mark
-		onChainHover: ((event: { entered: boolean }) -> ())?, -- the pointer came onto the row, or left it
+		onChain: ((event: { anchor: string }) -> ())?, -- a press of its chain mark; without it, attn opens its own agent card: hovering the row shows it, a press on the mark pins it. It closes under a menu or a ui.popover with onDismiss, so a row inside such a popover shows none
+		onChainHover: ((event: { entered: boolean }) -> ())?, -- the pointer came onto the row, or left it; goes only with onChain
 		onPress: (() -> ())?, -- as in ui.listRow
 		[string]: any,
 	}) -> any, -- an agent's row as attn's sidebar draws it

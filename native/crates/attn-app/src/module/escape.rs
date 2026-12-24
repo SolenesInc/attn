@@ -41,6 +41,10 @@ fn step(state: &mut State, place: &TileKey, last: Last, ev: &KeyEvent, tx: &mut 
     if ev.mods.cmd || ev.mods.ctrl || ev.mods.alt {
         return false;
     }
+    if state.window.desk.header_pop.open.is_some() {
+        crate::desktop::header_pop::close_returning_focus(state, tx);
+        return true;
+    }
     match state.scripts.escape(place, tx) {
         Escape::Disarmed => {}
         Escape::Field => return false,
@@ -52,6 +56,11 @@ fn step(state: &mut State, place: &TileKey, last: Last, ev: &KeyEvent, tx: &mut 
             Last::Composer(pane) => tx.focus(crate::chat::composer_key(&pane), false),
         },
         Escape::Leave => match last {
+            Last::GiveBack
+                if !holds_asks(state, place) && state.scripts.on_a_control(place, tx) =>
+            {
+                return false;
+            }
             Last::LeaveTile => crate::scripts::leave_tile(state, tx),
             Last::GiveBack => give_back(state, place, tx),
             Last::Composer(pane) => tx.focus(crate::chat::composer_key(&pane), false),
@@ -60,8 +69,12 @@ fn step(state: &mut State, place: &TileKey, last: Last, ev: &KeyEvent, tx: &mut 
     true
 }
 
+fn holds_asks(state: &State, place: &TileKey) -> bool {
+    state.window.ephemeral.focus.asks_surface() == Some(place)
+}
+
 fn give_back(state: &mut State, place: &TileKey, tx: &mut Tx) {
-    if state.window.ephemeral.focus.asks_surface() == Some(place) {
+    if holds_asks(state, place) {
         tx.focus(crate::asks::panel::SURFACE_KEYS, false);
     } else {
         tx.blur();

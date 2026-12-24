@@ -11,6 +11,7 @@ use rune_luau::{Data, HostNode, NodeArgs, Press};
 use crate::asks::AsksOf;
 use crate::doors::SharedDoors;
 use crate::fields::{FieldsOf, Paste};
+use crate::host::Hooks;
 use crate::pictures::Shown;
 use crate::screen::{Screen, Shows};
 use crate::{agents, parts, sidebar};
@@ -123,10 +124,14 @@ fn number(v: f32) -> Data {
 pub(crate) fn nodes<S: 'static>(
     doors: &SharedDoors,
     screen: &Rc<Screen>,
-    fields: Option<FieldsOf<S>>,
-    pastes: Option<Paste<S>>,
-    asks: Option<AsksOf<S>>,
+    hooks: Hooks<S>,
 ) -> Vec<HostNode> {
+    let Hooks {
+        fields,
+        pastes,
+        asks,
+        cards,
+    } = hooks;
     let mut nodes = vec![
         keys::<S>(doors.clone()),
         drag::<S>(doors.clone()),
@@ -149,7 +154,7 @@ pub(crate) fn nodes<S: 'static>(
         name_card::<S>(doors.clone(), fields),
     ];
     nodes.extend(parts::nodes::<S>(doors, screen));
-    nodes.extend(agents::nodes::<S>(doors, screen));
+    nodes.extend(agents::nodes::<S>(doors, screen, cards));
     nodes.extend(sidebar::nodes::<S>(doors, screen));
     nodes
 }
@@ -399,6 +404,7 @@ fn popover<S: 'static>(screen: Rc<Screen>, doors: SharedDoors) -> HostNode {
                 shown = shown.label(label);
             }
             if let Some(p) = args.press_later("onDismiss") {
+                doors.borrow_mut().modal = true;
                 shown =
                     shown.modal_tx(true, move |s: &mut S, tx: &mut Tx| p.run(s, tx, Vec::new()));
             }
@@ -494,6 +500,7 @@ fn titled<S: 'static>(
     }
     let mut shown = popover.build(&t);
     if let Some(p) = args.press_later("onDismiss") {
+        doors.borrow_mut().modal = true;
         shown = shown.modal_tx(true, move |s: &mut S, tx: &mut Tx| p.run(s, tx, Vec::new()));
     }
     let shown = rune_kit::popover::anchored(attn_ui::kit(&t), shown, &anchor, placement, gap);
@@ -633,6 +640,7 @@ fn show_menu<S: 'static>(
             tx.focus(item.clone(), true);
         }));
     }
+    d.modal = true;
     d.popovers.extend(layer);
     d.menus.insert(menu.to_owned(), opened);
 }

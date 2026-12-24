@@ -4,10 +4,11 @@
 
 use attn_app::Action;
 use attn_protocol::{
-    AutomationProvenance, CrewMember, InitialStateMessage, LaunchDesktopSetting, ModuleScreen,
-    ModuleSourceEvent, NotificationsUpdatedMessage, OutpostInfo, PhonePairing,
-    PhonesUpdatedMessage, Session, SessionDelegationRole, SessionPullRequest, SessionPushBell,
-    SessionStateChangedMessage, SessionUnregisteredMessage, SettingsUpdatedMessage,
+    AutomationProvenance, CrewMember, Desktop, InitialStateMessage, LaunchDesktopSetting,
+    ModuleScreen, ModuleSourceEvent, NotificationsUpdatedMessage, OutpostInfo, PhonePairing,
+    PhonesUpdatedMessage, ProfileArrangementChangedMessage, Session, SessionDelegationRole,
+    SessionPullRequest, SessionPushBell, SessionStateChangedMessage, SessionUnregisteredMessage,
+    SettingsUpdatedMessage,
 };
 use std::collections::BTreeMap;
 
@@ -1405,6 +1406,127 @@ fn a_pinned_chain_goes_as_its_agent_s_row_leaves_the_waiting_list() {
 }
 
 #[test]
+fn the_card_of_a_module_tiles_row_stays_while_the_row_is_drawn_on_its_desktop_and_in_its_own_window()
+ {
+    for popped_out in [false, true] {
+        let mut initial = with_a_chain();
+        let desktop = (initial.desktops.as_mut().and_then(|d| d.first_mut())).expect("one desktop");
+        let beside: Value = serde_json::from_str(&desktop.tree_json).expect("a tree");
+        let mut tile = json!({"type": "tile", "tile_id": "tile-sessions", "tile_kind": "module",
+            "tile_params": json!({"module": "sessions", "screen": "sessions"}).to_string()});
+        if popped_out {
+            tile["window"] = json!({"x": 60.0, "y": 60.0, "width": 900.0, "height": 700.0});
+        }
+        desktop.tree_json = row([beside, tile]).to_string();
+        let mut world = started_sized(initial, "", (4000.0, 900.0));
+        open_row(&mut world, "tb");
+        world.settle();
+        let window = (world.tile_windows().first()).map(|window| window.key.clone());
+        assert_eq!(window.is_some(), popped_out);
+        let seen = |w: &World| match &window {
+            Some(window) => w.tile_screen(window),
+            None => w.screen(),
+        };
+        let its_row = |w: &World| {
+            (seen(w)
+                .all(Target::role("list-item").name("Open tb"))
+                .into_iter())
+            .filter_map(|node| node.key)
+            .find(|key| key.contains("tile-sessions"))
+        };
+        let row = its_row(&world).expect("the tile draws the row");
+        let [x, y, w, h] = seen(&world)
+            .bounds(Target::key(row))
+            .expect("the row is on screen");
+        let at = (x + w / 2.0, y + h / 2.0);
+        match &window {
+            Some(window) => world.tile_gesture(window, |app| app.move_to(at)),
+            None => world.gesture(|app| app.move_to(at)),
+        }
+        let open = |w: &World| seen(w).find(Target::key(PEEK)).is_some();
+        world.advance(std::time::Duration::from_secs(5));
+        assert!(open(&world), "popped out {popped_out}: the card stays");
+        let sidebar = (world.screen().bounds(Target::key("sidebar"))).expect("the sidebar");
+        let [left, top, wide, _] = (seen(&world))
+            .bounds(Target::key(PEEK))
+            .expect("the card is on screen");
+        assert!(top >= y + h, "popped out {popped_out}: below its row");
+        assert!(wide >= 300.0, "popped out {popped_out}: {wide} wide");
+        assert!(
+            popped_out || left >= sidebar[0] + sidebar[2],
+            "the card stays off the sidebar"
+        );
+        world.daemon.emit(SessionUnregisteredMessage {
+            session: session("tb", "idle"),
+            ..SessionUnregisteredMessage::new()
+        });
+        world.settle();
+        assert!(its_row(&world).is_none());
+        assert!(
+            !open(&world),
+            "popped out {popped_out}: the card goes with the row"
+        );
+    }
+}
+
+#[test]
+fn a_card_pinned_in_a_tiles_own_window_is_gone_when_the_window_holds_the_next_tile() {
+    let mut initial = with_a_chain();
+    let profile = (initial.profiles.as_ref().and_then(|p| p.first()))
+        .expect("one profile")
+        .clone();
+    let desktop = (initial.desktops.as_mut().and_then(|d| d.first_mut())).expect("one desktop");
+    let beside: Value = serde_json::from_str(&desktop.tree_json).expect("a tree");
+    let tile = |id: &str| {
+        json!({"type": "tile", "tile_id": id, "tile_kind": "module",
+            "tile_params": json!({"module": "sessions", "screen": "sessions"}).to_string()})
+    };
+    let popped = |id: &str| {
+        let mut tile = tile(id);
+        tile["window"] = json!({"x": 60.0, "y": 60.0, "width": 900.0, "height": 700.0});
+        tile
+    };
+    desktop.tree_json = row([beside.clone(), popped("tile-first")]).to_string();
+    let desktop = desktop.clone();
+    let mut world = started_sized(initial, "", (4000.0, 900.0));
+    let window = world.tile_windows()[0].key.clone();
+    let mark = (world.tile_screen(&window))
+        .all(Target::role("button"))
+        .into_iter()
+        .filter_map(|node| node.key)
+        .find(|key| key.ends_with("queue-turn.tb.chain"))
+        .expect("the row's chain mark");
+    world.tile_gesture(&window, |app| app.click(Target::key(mark)));
+    world.settle();
+    let card = |w: &World| {
+        (w.tile_screen(&window))
+            .find(Target::role("dialog").name("Delegation chain"))
+            .is_some()
+    };
+    assert!(card(&world), "{}", world.tile_screen(&window));
+
+    for (revision, tree) in [
+        (3, row([beside.clone(), tile("tile-first")])),
+        (4, row([beside, popped("tile-next")])),
+    ] {
+        world.daemon.emit(ProfileArrangementChangedMessage {
+            profile: profile.clone(),
+            desktops: vec![Desktop {
+                tree_json: tree.to_string(),
+                revision,
+                ..desktop.clone()
+            }],
+            ..ProfileArrangementChangedMessage::new()
+        });
+        world.settle();
+    }
+    let windows = world.tile_windows();
+    assert_eq!(windows[0].key, window, "the window is used again");
+    assert!(windows[0].shown);
+    assert!(!card(&world), "{}", world.tile_screen(&window));
+}
+
+#[test]
 fn the_chain_peek_opens_beside_the_row_it_was_asked_for_when_the_sidebar_and_a_tile_show_the_sessions_screen()
  {
     let mut initial = with_a_chain();
@@ -1425,6 +1547,210 @@ fn the_chain_peek_opens_beside_the_row_it_was_asked_for_when_the_sidebar_and_a_t
         world.gesture(|app| app.move_to((x + w / 2.0, y + h / 2.0)));
         world.advance(std::time::Duration::from_secs(1));
         assert_eq!(world.screen().all(Target::key(PEEK)).len(), 1);
+    }
+}
+
+#[test]
+fn the_card_of_a_row_lists_agents_of_one_level_by_name_and_takes_its_keys_in_both_sidebars() {
+    let named = |id: &str, label: &str| Session {
+        label: label.into(),
+        dispatcher_session_id: Some("lead".into()),
+        ..turn(id, 20)
+    };
+    let shown = |screen: &str| {
+        let mut initial = queue(one_desktop(vec![
+            named("w3", "cedar"),
+            named("w1", "Birch"),
+            Session {
+                seed_id: Some("s-mzfdzj".into()),
+                ..named("w2", "ash")
+            },
+            session("lead", "working"),
+        ]));
+        initial.seeds = Some(vec![slugged("s-mzfdzj", "retry-uploads", &ago(60))]);
+        let mut world = started(initial, screen);
+        click(&mut world, "queue-turn.w2.chain");
+        let card = "queue-turn.w2.chain.popover";
+        let agents: Vec<String> = (world.screen())
+            .descendants(Target::key(format!("{card}.agents")))
+            .into_iter()
+            .filter(|node| node.role == "tree-item")
+            .filter_map(|node| node.name?.split(" · ").next().map(str::to_owned))
+            .collect();
+        world.gesture(|app| app.press("s"));
+        world.settle();
+        (
+            agents,
+            has(&world, card),
+            world.screen().to_string().contains("retry-uploads"),
+        )
+    };
+    let native = shown("");
+    assert_eq!(native.0, ["lead", "ash", "Birch", "cedar"]);
+    assert_eq!(shown(MODULE_SCREEN), native);
+}
+
+#[test]
+fn a_hovered_card_goes_as_a_menu_opens_over_it_in_both_sidebars() {
+    for screen in ["", MODULE_SCREEN] {
+        let mut world = started(with_a_chain(), screen);
+        rest_on(&mut world, Target::key("queue-turn.tb.state"));
+        assert!(has(&world, PEEK), "{screen:?}");
+        click(&mut world, "queue-turn.tb.actions");
+        assert!(
+            world.screen().find(Target::role("menu-item")).is_some(),
+            "{screen:?}: the row's menu opens"
+        );
+        assert!(!has(&world, PEEK), "{screen:?}: the card goes under it");
+    }
+}
+
+#[test]
+fn a_hovered_card_goes_as_its_row_leaves_from_under_a_still_pointer_in_both_sidebars() {
+    for screen in ["", MODULE_SCREEN] {
+        let mut world = started(with_a_chain(), screen);
+        rest_on(&mut world, Target::key("queue-turn.tb.state"));
+        assert!(has(&world, PEEK), "{screen:?}");
+        world.daemon.emit(SessionStateChangedMessage {
+            session: Session {
+                dispatcher_session_id: Some("lead".into()),
+                ..session("tb", "working")
+            },
+            ..SessionStateChangedMessage::new()
+        });
+        world.settle();
+        assert!(!has(&world, "queue-turn.tb"), "{screen:?}: the row left");
+        assert!(!has(&world, PEEK), "{screen:?}: the card goes with it");
+    }
+}
+
+#[test]
+fn a_hovered_card_goes_as_its_row_slides_from_under_a_still_pointer_in_both_sidebars() {
+    for screen in ["", MODULE_SCREEN] {
+        let mut world = started(with_a_chain(), screen);
+        rest_on(&mut world, Target::key("queue-turn.tb.state"));
+        assert!(has(&world, PEEK), "{screen:?}");
+        let before = world.screen().bounds(Target::key("queue-turn.tb.state"));
+        world.daemon.emit(SessionStateChangedMessage {
+            session: Session {
+                dispatcher_session_id: Some("lead".into()),
+                ..turn("w2", 90)
+            },
+            ..SessionStateChangedMessage::new()
+        });
+        world.settle();
+        world.advance(std::time::Duration::from_secs(1));
+        assert_ne!(
+            world.screen().bounds(Target::key("queue-turn.tb.state")),
+            before,
+            "{screen:?}: the row slides"
+        );
+        assert!(!has(&world, PEEK), "{screen:?}: the card goes");
+    }
+}
+
+#[test]
+fn choosing_a_role_and_all_again_leaves_no_card_open_in_both_sidebars() {
+    for screen in ["", MODULE_SCREEN] {
+        let mut agents = with_a_chain().sessions.expect("sessions");
+        agents.extend((0..6).map(|n| session(&format!("more{n}"), "working")));
+        let mut world = started(queue(one_desktop(agents)), screen);
+        more_agents(&mut world);
+        for chip in ["queue.chip.builders", "queue.chip.all"] {
+            click(&mut world, chip);
+            world.advance(std::time::Duration::from_secs(1));
+            let card = (world.runtime().elements().iter())
+                .filter_map(|e| e.key.clone())
+                .find(|key| key.ends_with(".popover"));
+            assert_eq!(card, None, "{screen:?}: after {chip}");
+        }
+    }
+}
+
+#[test]
+fn a_pinned_card_goes_as_its_agent_closes_and_the_next_hover_opens_a_card_in_both_sidebars() {
+    for screen in ["", MODULE_SCREEN] {
+        let mut agents = with_a_chain().sessions.expect("sessions");
+        agents.push(Session {
+            dispatcher_session_id: Some("lead".into()),
+            ..turn("other", 5)
+        });
+        let mut world = started(queue(one_desktop(agents)), screen);
+        click(&mut world, "queue-turn.tb.chain");
+        assert!(has(&world, PEEK), "{screen:?}");
+        world.daemon.emit(SessionUnregisteredMessage {
+            session: session("tb", "idle"),
+            ..SessionUnregisteredMessage::new()
+        });
+        world.settle();
+        assert!(
+            !has(&world, PEEK),
+            "{screen:?}: the card goes with its agent"
+        );
+        rest_on(&mut world, Target::key("queue-turn.other.state"));
+        world.advance(std::time::Duration::from_secs(1));
+        assert!(
+            has(&world, "queue-turn.other.chain.popover"),
+            "{screen:?}: the next hover opens a card"
+        );
+    }
+}
+
+#[test]
+fn a_press_outside_a_pinned_card_gives_the_keyboard_back_as_escape_does_in_both_sidebars() {
+    for screen in ["", MODULE_SCREEN] {
+        let after = |leave: fn(&mut World)| {
+            let mut world = started(with_a_chain(), screen);
+            open_row(&mut world, "tb");
+            click(&mut world, "queue-turn.tb.chain");
+            assert!(has(&world, PEEK), "{screen:?}");
+            leave(&mut world);
+            assert!(!has(&world, PEEK), "{screen:?}");
+            world.screen().focused().and_then(|node| node.key)
+        };
+        assert_eq!(
+            after(|w| w.gesture(|app| app.click_at((900.0, 700.0)))),
+            after(|w| w.gesture(|app| app.press("escape"))),
+            "{screen:?}"
+        );
+    }
+}
+
+/// The part that holds the keyboard once Escape is pressed on the first control Tab reaches whose
+/// key starts with `part`, and whether that is the control.
+fn escape_on(initial: InitialStateMessage, screen: &str, part: &str) -> (String, bool) {
+    let mut world = started(initial, screen);
+    let focused = |w: &World| {
+        let key = w.screen().focused().and_then(|node| node.key)?;
+        key.rsplit(':').next().map(str::to_owned)
+    };
+    let mut walked = Vec::new();
+    loop {
+        world.gesture(|app| app.press("tab"));
+        let at = focused(&world).unwrap_or_default();
+        if at.starts_with(part) {
+            world.gesture(|app| app.press("escape"));
+            world.settle();
+            let stays = focused(&world).as_ref() == Some(&at);
+            return (at, stays);
+        }
+        assert!(
+            walked.len() < 60,
+            "{screen:?}: Tab reaches {part}: {walked:?}"
+        );
+        walked.push(at);
+    }
+}
+
+#[test]
+fn escape_on_a_crew_pill_and_a_desktop_chip_keeps_the_keyboard_there_in_both_sidebars() {
+    for (initial, part) in [
+        (with_crew as fn() -> InitialStateMessage, "sidebar.crew."),
+        (three_desktops, "queue.desktop."),
+    ] {
+        let native = escape_on(initial(), "", part);
+        assert!(native.1, "{native:?}");
+        assert_eq!(escape_on(initial(), MODULE_SCREEN, part), native);
     }
 }
 
@@ -1547,7 +1873,7 @@ fn pressing_a_role_chip_takes_the_keyboard_out_of_the_filter_as_attn_s_sidebar_d
 }
 
 #[test]
-fn bots_and_their_routines_stay_out_of_the_sessions_screen_and_the_peek_seed_is_not_pressable() {
+fn bots_and_their_routines_stay_out_of_the_sessions_screen() {
     let mut initial = with_a_chain();
     let settings = initial.settings.get_or_insert_with(Default::default);
     settings.insert("bots_enabled".into(), "true".into());
@@ -1583,14 +1909,7 @@ fn bots_and_their_routines_stay_out_of_the_sessions_screen_and_the_peek_seed_is_
     );
     let row = Target::role("list-item").name("Open tb");
     rest_on(&mut world, row);
-    let seed = world
-        .screen()
-        .find(Target::key(format!("{PEEK}.picked.s")))
-        .expect("the chain peek shows the seed");
-    assert_eq!(
-        seed.role, "group",
-        "the non-pressable seed is a group, not a button"
-    );
+    assert!(has(&world, PEEK), "the row opens attn's own agent card");
 }
 
 #[test]

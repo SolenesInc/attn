@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use attn_app::Action;
-use attn_protocol::{ModuleScreen, ModuleSourceEvent};
+use attn_protocol::{ModuleScreen, ModuleSourceEvent, Session};
 use attn_testkit::tree::{pane, row};
 use attn_testkit::{Daemon, Node, Target, World};
 
@@ -562,4 +562,75 @@ fn escape_lets_go_of_a_field_that_will_not_handle_escape_and_then_leaves_the_til
             "{name}: second Escape left the tile so Enter goes back in and focuses the field"
         );
     }
+}
+
+const A_ROW_AND_A_FIELD: &str = r#"
+local ui = require("@rune/ui")
+local menu = false
+return {
+	render = function()
+		local children = {
+			ui.agentRow({ key = "mine.row", id = "a1", name = "Ash", harness = "claude", state = "working",
+				chain = { label = "Chain", mark = { icon = "role-chain" } } }),
+			ui.field({ key = "mine.field", label = "Note", keys = { { "Down", "menu" } }, onKey = function()
+				menu = true
+			end }),
+		}
+		if menu then
+			table.insert(children, ui.popover({ anchor = "mine.field", open = true, label = "Menu", onDismiss = function()
+				menu = false
+			end }, { ui.text("Menu", { key = "mine.menu" }) }))
+		end
+		return ui.col({ grow = 1, minH = 0 }, children)
+	end,
+}
+"#;
+
+#[test]
+fn a_hovered_card_goes_at_escape_before_the_field_lets_go_and_as_the_screen_opens_its_menu() {
+    let delegate = Session {
+        dispatcher_session_id: Some("a1".into()),
+        ..session("a2", "working")
+    };
+    let mut state = one_desktop(vec![session("a1", "working"), delegate]);
+    let settings = state.settings.get_or_insert_with(BTreeMap::new);
+    settings.insert("modules_enabled".into(), "true".into());
+    settings.insert("sidebar.screen".into(), "mine/screen".into());
+    settings.insert("queue_mode_enabled".into(), "true".into());
+    let mut world = World::start(Daemon::scripted().state(state));
+    world
+        .daemon
+        .emit(placed("mine", A_ROW_AND_A_FIELD, "sidebar"));
+    world.settle_until("the screen draws in the sidebar", |world| {
+        text_input(world, "mine.field").is_some()
+    });
+    let card = |world: &World| {
+        world
+            .screen()
+            .find(Target::key("mine.row.chain.popover"))
+            .is_some()
+    };
+    let hover = |world: &mut World| {
+        let [x, y, _, h] = (world.screen().bounds(Target::key("mine.row"))).expect("the row");
+        world.gesture(|app| app.move_to((x + 60.0, y + h / 2.0)));
+        world.advance(std::time::Duration::from_secs(1));
+        assert!(card(world), "the hover opens the card");
+    };
+    world.gesture(|app| app.click(Target::key("mine.field")));
+    hover(&mut world);
+
+    world.gesture(|app| app.press("escape"));
+    world.settle();
+    assert!(!card(&world), "Escape closes the card first");
+    assert!(
+        focused_in(&world, "mine.field"),
+        "the field keeps the keyboard"
+    );
+
+    world.gesture(|app| app.move_to((900.0, 700.0)));
+    hover(&mut world);
+    world.gesture(|app| app.press("down"));
+    world.settle();
+    assert!(world.screen().find(Target::key("mine.menu")).is_some());
+    assert!(!card(&world), "the card goes under the screen's menu");
 }

@@ -529,6 +529,7 @@ pub(crate) fn view(state: &State, cx: &mut rune::Cx<State>) -> El {
     cx.focus_leaves_with_its_control();
     let t = crate::colors(&state.facts.settings, cx.system_dark()).ui;
     (state.scripts).draw_in(&crate::color_scheme(&state.facts.settings));
+    (state.scripts).show_card(super::header_pop::Marked::of(state).on_module_rows());
     cx.zoom(crate::settings::text_scale(&state.facts.settings));
     let shown = state.window.tile.as_ref().and_then(|tile| {
         let desktop = state.facts.desktops.iter().find(|d| d.id == tile.desktop)?;
@@ -575,7 +576,7 @@ pub(crate) fn view(state: &State, cx: &mut rune::Cx<State>) -> El {
     }
     layers.extend(crate::home::pull_requests::merge_confirmation(state, &t));
     layers.extend(crate::module::confirmation(state, &t));
-    if super::shows_mark_card(state) {
+    if super::shows_card_in_tile_window(state) {
         layers.extend(super::header_popover(state, &t));
     }
     layers.extend(crate::module::popovers(state, &t));

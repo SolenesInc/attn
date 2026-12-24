@@ -18,6 +18,7 @@ use rune_luau::mlua::{self, IntoLua, Lua, Table, Value};
 use rune_luau::{Data, Host, Press, Script};
 
 use crate::asks::{Asks, AsksOf};
+use crate::cards::{AgentAt, CardLook, CardShown};
 use crate::doors::{self, Failure, SharedDoors};
 use crate::fences;
 use crate::inks::Inks;
@@ -186,6 +187,9 @@ pub struct Shared {
     surfaces: Cell<bool>,
     files_out: Cell<bool>,
     drew: Cell<u64>,
+    card: RefCell<CardShown>,
+    /// A count that moves when the card shown makes a row look otherwise.
+    card_turns: Cell<u64>,
 }
 
 /// Each harness's logo by harness id, and the logo of a harness the host does not know.
@@ -312,6 +316,15 @@ impl Shared {
     /// A count that moves whenever a screen comes to show another set of pictures.
     pub(crate) fn pictures_drawn(&self) -> u64 {
         self.drew.get()
+    }
+
+    pub(crate) fn card_turns(&self) -> u64 {
+        self.card_turns.get()
+    }
+
+    /// Takes the card the host shows now, and gives the one it showed before.
+    pub(crate) fn show_card(&self, now: CardShown) -> CardShown {
+        self.card.replace(now)
     }
 
     fn drew_others(&self) {
@@ -629,6 +642,15 @@ fn row_key(list: &str, row: &str) -> String {
     format!("{list}/{row}")
 }
 
+/// The function of a script that a part is built by: `render`, or the row or head function of the
+/// list with this id.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+enum BuiltBy {
+    Render,
+    Row(usize, String),
+    Head(usize, String),
+}
+
 /// One screen's lists and the reads of the function running now.
 pub(crate) struct Screen {
     shared: Rc<Shared>,
@@ -656,6 +678,8 @@ pub(crate) struct Screen {
     drew_before: RefCell<Drawn>,
     drawing: RefCell<Drawn>,
     asks: Asks,
+    /// The rows of agents that the last build of each function drew.
+    agents: RefCell<HashMap<BuiltBy, HashSet<AgentAt>>>,
     countdowns: RefCell<HashMap<String, Settling>>,
     armed: RefCell<Armed>,
     /// A count that moves with the armed pill.
@@ -738,6 +762,7 @@ impl Screen {
             drawing: RefCell::default(),
             countdowns: RefCell::default(),
             asks: Asks::default(),
+            agents: RefCell::default(),
             armed: RefCell::default(),
             armed_turns: Cell::default(),
         })
@@ -745,6 +770,74 @@ impl Screen {
 
     pub(crate) fn module(&self) -> String {
         self.module.borrow().clone()
+    }
+
+    fn built_by(&self) -> BuiltBy {
+        if let Some((id, key, _)) = &*self.building.borrow() {
+            return BuiltBy::Row(*id, key.clone());
+        }
+        match &*self.heading.borrow() {
+            Some((id, section)) => BuiltBy::Head(*id, section.clone()),
+            None => BuiltBy::Render,
+        }
+    }
+
+    /// Keeps that the function running now drew the row `at`, and gives how the card shown marks it.
+    pub(crate) fn drew_agent(&self, at: AgentAt) -> CardLook {
+        let look = self.shared.card.borrow().look(&at.agent);
+        (self.agents.borrow_mut().entry(self.built_by()).or_default()).insert(at);
+        look
+    }
+
+    /// Whether the script's render drew an agent's row itself, outside a `ui.list`.
+    pub(crate) fn render_drew_agents(&self) -> bool {
+        self.agents.borrow().contains_key(&BuiltBy::Render)
+    }
+
+    /// Whether the screen still draws the row `at`.
+    pub(crate) fn draws_agent(&self, at: &AgentAt) -> bool {
+        let agents = self.agents.borrow();
+        let mut lists = self.lists.borrow_mut();
+        (agents.iter())
+            .filter(|(_, rows)| rows.contains(at))
+            .any(|(by, _)| match by {
+                BuiltBy::Render => true,
+                BuiltBy::Row(id, key) => (lists.get_mut(*id))
+                    .is_some_and(|list| list.shown && list.drawing(key).is_some()),
+                BuiltBy::Head(id, section) => (lists.get(*id)).is_some_and(|list| {
+                    list.shown && list.ordered.sections().any(|present| present == section)
+                }),
+            })
+    }
+
+    /// Builds again each row that the card shown now marks otherwise than `was` did.
+    pub(crate) fn card_moved(&self, was: &CardShown) {
+        let now = self.shared.card.borrow();
+        if *now == *was {
+            return;
+        }
+        let mut moved = false;
+        for (by, rows) in self.agents.borrow().iter() {
+            if (rows.iter()).all(|at| was.look(&at.agent) == now.look(&at.agent)) {
+                continue;
+            }
+            moved = true;
+            let (id, key) = match by {
+                BuiltBy::Render => {
+                    self.moved();
+                    continue;
+                }
+                BuiltBy::Row(id, key) => (*id, key.clone()),
+                BuiltBy::Head(id, section) => (*id, format!("{HEAD_ROW}{section}")),
+            };
+            if let Some(list) = self.lists.borrow_mut().get_mut(id) {
+                list.redraw(&key);
+            }
+        }
+        if moved {
+            let turns = &self.shared.card_turns;
+            turns.set(turns.get().wrapping_add(1));
+        }
     }
 
     pub(crate) fn asks(&self) -> &Asks {
@@ -809,6 +902,7 @@ impl Screen {
         *self.render_wake_at.borrow_mut() = None;
         self.render_clocked.set(false);
         self.armed.borrow_mut().disarm();
+        self.agents.borrow_mut().clear();
         self.moved();
         self.shared.drew_others();
     }
@@ -1197,6 +1291,7 @@ impl Screen {
             list.drawn.clear();
         }
         self.reads.borrow_mut().clear();
+        self.agents.borrow_mut().remove(&BuiltBy::Render);
         *self.wake_at.borrow_mut() = None;
         self.read_clock.set(false);
         self.read_box.set(false);
@@ -1340,6 +1435,7 @@ impl Screen {
             list.versions.remove(key);
             list.drawn_as.remove(key);
             list.clocked.remove(key);
+            (self.agents.borrow_mut()).remove(&BuiltBy::Row(id, key.to_owned()));
             if list.cursor.as_deref() == Some(key) {
                 list.cursor = None;
             }
@@ -1460,6 +1556,7 @@ impl Screen {
         self.drawing.borrow_mut().clear();
         self.read_clock.set(false);
         *self.building.borrow_mut() = Some((id, key.to_owned(), selected));
+        self.agents.borrow_mut().remove(&self.built_by());
         let dark = self.doors.borrow().dark;
         self.doors.borrow_mut().drawing = true;
         let (el, ms) = fences::cpu_ms(|| script.render_uncached::<S>(ROW, dark));
@@ -1495,6 +1592,7 @@ impl Screen {
         self.reads.borrow_mut().clear();
         self.drawing.borrow_mut().clear();
         *self.heading.borrow_mut() = Some((id, section.to_owned()));
+        self.agents.borrow_mut().remove(&self.built_by());
         let dark = self.doors.borrow().dark;
         self.doors.borrow_mut().drawing = true;
         let (el, ms) = fences::cpu_ms(|| script.render_uncached::<S>(HEAD, dark));
@@ -1649,6 +1747,7 @@ impl Screen {
             .key(key)
             .w_full()
             .focusable(true)
+            .no_focus_ring()
             .active_descendant(at)
             .on_focus_change(move |_: &mut S, focused: bool, tx: &mut Tx| {
                 focus_screen.list_focus_changed(id, &focus_key, focused, tx);

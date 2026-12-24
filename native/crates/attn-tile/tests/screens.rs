@@ -3604,7 +3604,11 @@ fn a_part_says_what_it_needs_and_what_its_props_take() {
         ),
         (
             r#"ui.agentRow({ key = "a", name = "Ash", harness = "codex", state = "idle", chain = { label = "Chain", mark = { letter = "B" } } })"#,
-            "chain needs onChain",
+            "chain needs onChain, or the agent's id for attn's own card to open",
+        ),
+        (
+            r#"ui.agentRow({ key = "a", id = "a", name = "Ash", harness = "codex", state = "idle", onChainHover = function() end })"#,
+            "onChainHover needs onChain",
         ),
         (
             r#"ui.listRow({ key = "r", title = "Ash", settling = {} })"#,
@@ -4349,4 +4353,123 @@ fn a_held_settling_line_stands_whole_and_still() {
     assert!(said(&window).contains("Settling paused"));
     assert!(line_left(&mut window, "elm") > 290);
     assert!(!window.rt.frame(0.1));
+}
+
+const COUNTS_ITS_ROWS: &str = r#"
+local ui = require("@rune/ui")
+local store = require("@attn/store")
+local built = {}
+local items = store.of("t").list("items", {
+	order = function(it)
+		return { "all", it.rank, it.id }
+	end,
+	row = function(it)
+		built[it.name] = (built[it.name] or 0) + 1
+		return ui.agentRow({ key = "row." .. it.id, id = it.id, name = it.name .. " built " .. built[it.name],
+			harness = "codex", state = "idle", chain = { label = "Chain", mark = { icon = "role-chain" } } })
+	end,
+})
+return {
+	render = function()
+		return ui.col({ grow = 1 }, { ui.list({ key = "items", from = items }) })
+	end,
+}
+"#;
+
+#[test]
+fn rows_that_a_screen_keeps_between_renders_stay_drawn_and_take_the_marks_of_the_card_shown() {
+    let source = r#"
+local ui = require("@rune/ui")
+local store = require("@attn/store")
+local built = {}
+local function row(id)
+	built[id] = (built[id] or 0) + 1
+	return ui.agentRow({ key = "row." .. id, id = id, name = id .. " built " .. built[id],
+		harness = "codex", state = "idle", chain = { label = "Chain", mark = { icon = "role-chain" } } })
+end
+return {
+	render = function()
+		return ui.col({ grow = 1 }, {
+			ui.text(store.of("t").read.value("words") or ""),
+			ui.col({}, ui.each({ { id = "each", at = 1 } }, "id", "at", function(it) return row(it.id) end)),
+			ui.virtualList({ key = "long", count = 1, estimatedRowHeight = 32, grow = 1, minH = 0, version = 1,
+				rowKey = function() return "long.1" end,
+				renderRow = function() return row("virtual") end }),
+		})
+	end,
+}
+"#;
+    let words = |text: &str| Change::put(path(&["t", "words"]), Data::from(text));
+    let mut window = Window::screen("rows", source);
+    window.update(|world| {
+        (world.scripts).set_logos(1, attn_tile::screen::Logos::default);
+        world.scripts.apply(vec![words("first")]);
+    });
+    window.frames(3);
+    let drawn = |window: &Window| {
+        ["each", "virtual"].map(|id| {
+            let at = attn_tile::AgentAt {
+                row: attn_tile::part_key("rows", &format!("row.{id}")),
+                agent: id.to_owned(),
+            };
+            window.world().scripts.draws_agent(&"rows".to_owned(), &at)
+        })
+    };
+    assert_eq!(drawn(&window), [true; 2]);
+    window.update(|world| world.scripts.apply(vec![words("second")]));
+    window.frames(3);
+    assert!(said(&window).contains("second"));
+    assert_eq!(drawn(&window), [true; 2], "after the screen renders again");
+
+    let before = said(&window);
+    window.update(|world| {
+        world.scripts.show_card(attn_tile::CardShown {
+            opened: Some("each".into()),
+            picked: Some("virtual".into()),
+        });
+    });
+    window.frames(3);
+    assert_eq!(drawn(&window), [true; 2], "with the card open");
+    for id in ["each", "virtual"] {
+        let now = said(&window);
+        let count = |said: &str| (1..20).rfind(|n| said.contains(&format!("{id} built {n}")));
+        assert!(count(&now) > count(&before), "{id} takes its mark: {now}");
+    }
+}
+
+#[test]
+fn a_card_shown_builds_again_only_the_rows_it_marks() {
+    let mut window = Window::screen("rows", COUNTS_ITS_ROWS);
+    window.update(|world| {
+        (world.scripts).set_logos(1, attn_tile::screen::Logos::default);
+        world
+            .scripts
+            .apply(vec![item("Ash", 1), item("Birch", 2), item("Cedar", 3)]);
+    });
+    window.frames(3);
+    let built = |window: &Window| {
+        let said = said(window);
+        ["Ash", "Birch", "Cedar"]
+            .map(|name| (1..9).rfind(|n| said.contains(&format!("{name} built {n}"))))
+    };
+    assert_eq!(built(&window), [Some(1); 3]);
+    let mut show = |opened: Option<&str>, picked: Option<&str>| {
+        let shown = attn_tile::CardShown {
+            opened: opened.map(str::to_owned),
+            picked: picked.map(str::to_owned),
+        };
+        window.update(|world| world.scripts.show_card(shown));
+        window.frames(3);
+        built(&window)
+    };
+    assert_eq!(show(Some("id-Ash"), None), [Some(2), Some(1), Some(1)]);
+    assert_eq!(
+        show(Some("id-Ash"), Some("id-Birch")),
+        [Some(2), Some(2), Some(1)]
+    );
+    assert_eq!(
+        show(Some("id-Ash"), Some("id-Birch")),
+        [Some(2), Some(2), Some(1)]
+    );
+    assert_eq!(show(None, None), [Some(3), Some(3), Some(1)]);
 }

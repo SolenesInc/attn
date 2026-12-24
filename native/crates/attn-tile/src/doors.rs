@@ -29,6 +29,8 @@ pub(crate) struct Doors {
     /// The menus the last render drew open, by name, and when each opened.
     pub(crate) menus: BTreeMap<String, i64>,
     pub(crate) menus_were: BTreeMap<String, i64>,
+    /// Whether the last render opened a menu, or a popover that holds the keyboard.
+    pub(crate) modal: bool,
     /// The name cards the last render drew, by the key of the field in each.
     pub(crate) name_cards: BTreeMap<String, crate::nodes::DrawnNameCard>,
     pub(crate) name_cards_were: BTreeMap<String, crate::nodes::DrawnNameCard>,

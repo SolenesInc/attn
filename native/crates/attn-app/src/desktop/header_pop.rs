@@ -1,4 +1,5 @@
-use attn_client::Facts;
+use attn_client::{Facts, TileKey};
+use attn_tile::{AgentAt, CardCall, CardShown};
 use attn_ui::Tokens;
 use attn_ui::blocks::Actions;
 use attn_ui::system::keys_hint;
@@ -69,6 +70,7 @@ fn has(what: What, session: &str, facts: &Facts) -> bool {
 pub(crate) enum Host {
     Tile(String),
     Row(String),
+    Screen { place: TileKey, at: AgentAt },
     Mark(Marking),
 }
 
@@ -150,13 +152,14 @@ impl Pop {
         match &self.host {
             Host::Tile(leaf) => anchor(leaf, self.what),
             Host::Row(row) => row_anchor(row),
+            Host::Screen { at, .. } => row_anchor(&at.row),
             Host::Mark(on) => mark_anchor(&on.place),
         }
     }
 
     pub(crate) fn beside(&self) -> Option<&str> {
         match &self.host {
-            Host::Tile(_) | Host::Row(_) => Some(&self.session),
+            Host::Tile(_) | Host::Row(_) | Host::Screen { .. } => Some(&self.session),
             Host::Mark(on) => match &on.place {
                 Place::Terminal { reader, .. } => Some(reader),
                 Place::Words(_) => None,
@@ -167,7 +170,7 @@ impl Pop {
     pub(crate) fn marking(&self) -> Option<&Marking> {
         match &self.host {
             Host::Mark(on) => Some(on),
-            Host::Tile(_) | Host::Row(_) => None,
+            Host::Tile(_) | Host::Row(_) | Host::Screen { .. } => None,
         }
     }
 
@@ -242,6 +245,25 @@ pub(crate) fn hovers_on(piece: El, host: Host, session: &str, what: What) -> El 
                 leave(&mut state.window.desk.header_pop, &left, what, tx);
             }
         })
+}
+
+/// Carries out what the pointer did to a row of a module's screen, as on a row of attn's sidebar.
+pub(crate) fn on_module_row(
+    state: &mut State,
+    place: &TileKey,
+    at: &AgentAt,
+    call: CardCall,
+    tx: &mut Tx,
+) {
+    let host = Host::Screen {
+        place: place.clone(),
+        at: at.clone(),
+    };
+    match call {
+        CardCall::Over => rest(state, &host, &at.agent, What::Chain, tx),
+        CardCall::Left => leave(&mut state.window.desk.header_pop, &host, What::Chain, tx),
+        CardCall::Pressed => press_on(state, host, &at.agent, What::Chain, tx),
+    }
 }
 
 fn leave(pop: &mut HeaderPop, host: &Host, what: What, tx: &mut Tx) {
@@ -341,7 +363,7 @@ pub(crate) fn open_mark(state: &mut State, place: Place, mark: Mark, tx: &mut Tx
             }
             Subject::Session(_) => hold(state, pop, 0, tx),
         },
-        Host::Tile(_) | Host::Row(_) => {}
+        Host::Tile(_) | Host::Row(_) | Host::Screen { .. } => {}
     }
 }
 
@@ -514,6 +536,14 @@ impl Marked {
         }
     }
 
+    /// What the rows of modules' screens show of the card, by the rule attn's own rows follow.
+    pub(crate) fn on_module_rows(self) -> CardShown {
+        CardShown {
+            opened: self.opened,
+            picked: self.picked,
+        }
+    }
+
     pub(crate) fn shown(&self, session: &str) -> Shown {
         Shown {
             opened: self.opened.as_deref() == Some(session),
@@ -675,57 +705,49 @@ impl HeaderPop {
     pub(crate) fn mark_anchor(&self) -> Option<Anchor> {
         self.marking().map(|on| (on.place.clone(), on.mark.at))
     }
-
-    pub(crate) fn follow(&mut self, facts: &attn_client::Facts) {
-        let stands = |pop: &Pop| {
-            let hosted = match &pop.host {
-                Host::Tile(leaf) => facts
-                    .current_desktop()
-                    .is_some_and(|d| d.panes.iter().any(|p| &p.pane_id == leaf)),
-                Host::Row(_) => true,
-                Host::Mark(_) => return true,
-            };
-            hosted
-                && facts
-                    .sessions
-                    .iter()
-                    .find(|s| s.id == pop.session)
-                    .is_some_and(|s| pop.what.shown_for(s, facts))
-        };
-        if self.open.as_ref().is_some_and(|p| !stands(p)) {
-            self.open = None;
-        }
-        if matches!(&self.timer, Some(Timer::Open(pop, ..)) if !stands(pop)) {
-            self.timer = None;
-        }
-    }
 }
 
-pub(crate) fn follow_hosts(state: &mut State) -> bool {
-    let gone = |state: &State, pop: &Pop| match &pop.host {
-        Host::Row(row) => !crate::sidebar::draws_row(state, row),
+fn stands(state: &State, pop: &Pop) -> bool {
+    let facts = &state.facts;
+    let hosted = match &pop.host {
         Host::Mark(on) => {
             let shows = match &on.place {
                 Place::Terminal { runtime, .. } => state.terminals.draws(runtime),
                 Place::Words(front) => *front == Front::of(state),
             };
-            !shows || !state.terminals.knows(&on.mark.target)
+            return shows && state.terminals.knows(&on.mark.target);
         }
-        Host::Tile(_) => false,
+        Host::Tile(leaf) => facts
+            .current_desktop()
+            .is_some_and(|d| d.panes.iter().any(|p| &p.pane_id == leaf)),
+        Host::Row(row) => crate::sidebar::draws_row(state, row),
+        Host::Screen { place, at } => crate::module::draws_agent(state, place, at),
     };
+    hosted && has(pop.what, &pop.session, facts)
+}
+
+/// Whether a menu, a popover that holds the keyboard or the asks screen is over the agent's card.
+fn is_covered(state: &State, pop: &Pop) -> bool {
+    pop.what == What::Chain
+        && (state.window.ephemeral.focus.has_menu()
+            || crate::module::has_modal(state)
+            || (pop.marking().is_none() && state.window.layer() == Some(Layer::Asks)))
+}
+
+pub(crate) fn follow_hosts(state: &mut State, tx: &mut Tx) -> bool {
     let pop = &state.window.desk.header_pop;
-    let open_gone = pop.open.as_ref().is_some_and(|p| gone(state, p));
-    let timer_gone = matches!(&pop.timer, Some(Timer::Open(p, ..)) if gone(state, p));
-    let pop = &mut state.window.desk.header_pop;
-    if open_gone {
-        pop.open = None;
-        pop.timer = None;
-    }
+    let gone = |pop: &Pop| !stands(state, pop) || is_covered(state, pop);
+    let timer_gone = matches!(&pop.timer, Some(Timer::Open(opening, ..)) if gone(opening));
+    let open_gone = pop.open.as_ref().filter(|open| gone(open));
+    let holds_keyboard = open_gone.is_some_and(|open| tx.focus_within(&open.surface()));
+    let open_gone = open_gone.is_some();
     if timer_gone {
-        pop.timer = None;
+        state.window.desk.header_pop.timer = None;
     }
-    if open_gone {
-        clear_overlay(state);
+    if holds_keyboard {
+        close_returning_focus(state, tx);
+    } else if open_gone {
+        close(state);
     }
     open_gone || timer_gone
 }

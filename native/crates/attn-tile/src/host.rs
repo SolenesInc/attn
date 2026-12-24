@@ -11,6 +11,7 @@ use rune::{El, Tx, Waker, col};
 use rune_luau::{Data, LogLevel, Script, ScriptOptions, Sources, mlua};
 
 use crate::asks::{self, AsksOf};
+use crate::cards::{AgentAt, CardShown, Cards, CardsOf};
 use crate::doors::{self, Done, Doors, Failure, SharedDoors};
 use crate::fences::{self, Account};
 use crate::fields::{Fields, FieldsOf, Paste, PastesOf};
@@ -387,6 +388,7 @@ pub struct Scripts<S, K = String> {
     fields_of: Option<FieldsOf<S>>,
     pastes_of: Option<PastesOf<S, K>>,
     asks_of: Option<AsksOf<S>>,
+    cards_of: Option<CardsOf<S, K>>,
     shared: Rc<Shared>,
     waker: RefCell<Option<Waker>>,
     forgotten: Vec<K>,
@@ -406,6 +408,7 @@ impl<S: 'static, K: Ord> Default for Scripts<S, K> {
             fields_of: None,
             pastes_of: None,
             asks_of: None,
+            cards_of: None,
             shared: Rc::default(),
             waker: RefCell::default(),
             forgotten: Vec::new(),
@@ -437,6 +440,35 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
     /// draws it again when it moves also while the screen's script has no turn.
     pub fn draw_asks(&mut self, of: AsksOf<S>) {
         self.asks_of = Some(of);
+    }
+
+    /// Opens the host's own card of an agent from the chain mark of each `ui.agentRow` that gives
+    /// no `onChain`, as `of` does. Without it such a mark opens nothing.
+    pub fn open_cards(&mut self, of: CardsOf<S, K>) {
+        self.cards_of = Some(of);
+    }
+
+    /// Marks the rows of the agents that the host's card shows now, and builds again only the rows
+    /// that this makes look otherwise.
+    pub fn show_card(&self, now: CardShown) {
+        let was = self.shared.show_card(now);
+        for tile in self.tiles.borrow().values() {
+            tile.screen.card_moved(&was);
+        }
+    }
+
+    /// Whether the screen at `key` still draws the row `at`.
+    pub fn draws_agent(&self, key: &K, at: &AgentAt) -> bool {
+        (self.tiles.borrow().get(key))
+            .is_some_and(|tile| tile.running() && tile.screen.draws_agent(at))
+    }
+
+    /// The key of the element that the screen at `key` drew the row `at` as.
+    pub fn agent_drawn_as(&self, key: &K, at: &AgentAt) -> String {
+        (self.tiles.borrow().get(key)).map_or_else(
+            || at.row.clone(),
+            |tile| tile.screen.drawn_key(at.row.clone()),
+        )
     }
 
     /// The asks that running screens named in their last builds.
@@ -485,6 +517,21 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
             .filter(|tile| tile.running())
             .map(|tile| tile.doors.borrow().popovers.clone())
             .unwrap_or_default()
+    }
+
+    /// The screens that opened a menu, or a popover that holds the keyboard, in their last render,
+    /// in view or not.
+    pub fn with_modals(&self) -> Vec<K> {
+        (self.tiles.borrow().iter())
+            .filter(|(_, tile)| tile.running() && tile.doors.borrow().modal)
+            .map(|(key, _)| key.clone())
+            .collect()
+    }
+
+    /// Whether the keyboard is on a control of the screen at `key`, such as a button: on neither a
+    /// field nor a part with keys of its own.
+    pub fn on_a_control(&self, key: &K, tx: &Tx) -> bool {
+        (self.tiles.borrow().get(key)).is_some_and(|tile| tile.doors.borrow().on_a_control(tx))
     }
 
     /// The screens that opened a popover in their last render, in view or not.
@@ -704,9 +751,7 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
             &script,
             &doors,
             &screen,
-            self.fields_of,
-            self.paste_at(&at),
-            self.asks_of,
+            self.hooks_at(&at),
         ));
         screen.attach(&first);
         let tile = Rc::new(Tile {
@@ -751,6 +796,26 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
         ))
     }
 
+    fn hooks_at(&self, at: &Rc<RefCell<K>>) -> Hooks<S> {
+        Hooks {
+            fields: self.fields_of,
+            pastes: self.paste_at(at),
+            asks: self.asks_of,
+            cards: self.cards_at(at),
+        }
+    }
+
+    fn cards_at(&self, at: &Rc<RefCell<K>>) -> Option<Cards<S>> {
+        let of = self.cards_of?;
+        let at = at.clone();
+        Some(Rc::new(
+            move |s: &mut S, row: &AgentAt, call, tx: &mut Tx| {
+                let key = at.borrow().clone();
+                of(s, &key, row, call, tx);
+            },
+        ))
+    }
+
     fn start(&self, tile: &Tile<K>) {
         tile.starts.set(tile.starts.get() + 1);
         {
@@ -764,9 +829,7 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
             &tile.source.borrow(),
             &tile.doors,
             &tile.screen,
-            self.fields_of,
-            self.paste_at(&tile.key),
-            self.asks_of,
+            self.hooks_at(&tile.key),
         ));
         tile.screen.attach(&script);
         tile.screen.asks().forget();
@@ -1311,6 +1374,7 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
         let mut h = DefaultHasher::new();
         self.changes.hash(&mut h);
         self.fields.hash(&mut h);
+        self.shared.card_turns().hash(&mut h);
         for (key, tile) in self.tiles.borrow().iter() {
             (
                 key,
@@ -1490,16 +1554,33 @@ pub(crate) fn line_of(problem: &str) -> Option<u32> {
     rest.split(':').next()?.parse().ok()
 }
 
+/// What the host does for the parts of one screen that need it.
+pub(crate) struct Hooks<S> {
+    pub(crate) fields: Option<FieldsOf<S>>,
+    pub(crate) pastes: Option<Paste<S>>,
+    pub(crate) asks: Option<AsksOf<S>>,
+    pub(crate) cards: Option<Cards<S>>,
+}
+
+impl<S> Default for Hooks<S> {
+    fn default() -> Self {
+        Hooks {
+            fields: None,
+            pastes: None,
+            asks: None,
+            cards: None,
+        }
+    }
+}
+
 fn start<S: 'static>(
     key: &str,
     source: &Source,
     doors: &SharedDoors,
     screen: &Rc<Screen>,
-    fields: Option<FieldsOf<S>>,
-    pastes: Option<Paste<S>>,
-    asks: Option<AsksOf<S>>,
+    hooks: Hooks<S>,
 ) -> Script {
-    let options = options::<S>(source.file(), doors, screen, fields, pastes, asks);
+    let options = options::<S>(source.file(), doors, screen, hooks);
     Script::with_options(key, source.sources(), options)
 }
 
@@ -1509,10 +1590,9 @@ pub(crate) fn options<S: 'static>(
     file: &str,
     doors: &SharedDoors,
     screen: &Rc<Screen>,
-    fields: Option<FieldsOf<S>>,
-    pastes: Option<Paste<S>>,
-    asks: Option<AsksOf<S>>,
+    hooks: Hooks<S>,
 ) -> ScriptOptions {
+    let fields = hooks.fields;
     let (around, read, logged) = (doors.clone(), doors.clone(), doors.clone());
     let (around_screen, binds) = (screen.clone(), screen.clone());
     let (bound, started_doors) = (doors.clone(), doors.clone());
@@ -1585,7 +1665,7 @@ pub(crate) fn options<S: 'static>(
                 }
             }
         });
-    for node in nodes::nodes::<S>(doors, screen, fields, pastes, asks) {
+    for node in nodes::nodes::<S>(doors, screen, hooks) {
         options = options.node(node);
     }
     if screen.shows_surfaces() {
@@ -1631,7 +1711,7 @@ fn surface<S: 'static, K>(
     rune::memo::memo_with_hash(id.clone(), hash, || {
         let outside = tile.doors.borrow_mut().error.take();
         tile.doors.borrow_mut().fields = typed;
-        if tile.screen.asks().names_at(RENDER) {
+        if tile.screen.asks().names_at(RENDER) || tile.screen.render_drew_agents() {
             forget_memos(&script);
         }
         let cpu_ms = Cell::new(0.0);
@@ -1689,6 +1769,7 @@ pub(crate) fn render<S: 'static>(
         doors.field_keys.clear();
         doors.key_owners.clear();
         doors.popovers.clear();
+        doors.modal = false;
         doors.menus_were = std::mem::take(&mut doors.menus);
         doors.name_cards_were = std::mem::take(&mut doors.name_cards);
         doors.drawing = true;
@@ -1830,7 +1911,7 @@ pub fn screen_names() -> Vec<String> {
         files: Arc::new(BTreeMap::from([(entry.clone(), source)])),
         entry,
     };
-    let script = start::<()>("names", &source, &doors, &screen, None, None, None);
+    let script = start::<()>("names", &source, &doors, &screen, Hooks::default());
     match script.query("names", []) {
         Ok(Data::List(names)) => names
             .iter()

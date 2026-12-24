@@ -762,7 +762,7 @@ fn poll(state: &mut State, now: f64, tx: &mut Tx) -> bool {
             && home::pull_requests::poll(state, now));
     let automated = (automations::is_open(state) || !state.window.automations.running.is_empty())
         && automations::poll(state, now, tx);
-    let pointed = desktop::header_pop::follow_hosts(state) | hints::follow(state);
+    let pointed = desktop::header_pop::follow_hosts(state, tx) | hints::follow(state);
     let reported =
         state.window.diagnostic_report.is_some() && diagnostic_report::poll(state, now, tx);
     let expired = shell::expire(state, now, tx) || expired;
@@ -881,7 +881,7 @@ fn poll_tile_window(state: &mut State, now: f64, tx: &mut Tx) -> bool {
         chat::follow_clock(state);
         state.tick_tile_window(tx);
     }
-    let pointed = desktop::header_pop::follow_hosts(state)
+    let pointed = desktop::header_pop::follow_hosts(state, tx)
         | hints::follow(state)
         | settings::poll_route_picker(state, tx);
     desktop::header_pop::preview_marks(state);

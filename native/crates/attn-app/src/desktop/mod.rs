@@ -209,8 +209,15 @@ pub(crate) fn header_popover(state: &State, t: &attn_ui::Tokens) -> Option<rune:
     }
 }
 
-pub(crate) fn shows_mark_card(state: &State) -> bool {
-    state.window.desk.header_pop.marking().is_some()
+/// Whether the open card belongs in a tile's own window: it opened from a mark or a module's row.
+pub(crate) fn shows_card_in_tile_window(state: &State) -> bool {
+    let open = state.window.desk.header_pop.open.as_ref();
+    open.is_some_and(|pop| {
+        matches!(
+            pop.host,
+            header_pop::Host::Mark(_) | header_pop::Host::Screen { .. }
+        )
+    })
 }
 
 pub(crate) fn expire(state: &mut State, tx: &mut Tx) -> bool {
@@ -355,7 +362,6 @@ impl Desk {
             }
         }
         self.follow_current(facts);
-        self.header_pop.follow(facts);
         if let Some(desktop) = facts.current_desktop()
             && !desktop.active_pane_id.is_empty()
         {
