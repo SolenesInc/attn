@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "A reconnect or pop-out wipes a picture or file still uploading when another device advanced the draft",
+  "at": "2026-12-24T02:04:16.594Z",
+  "detail": "Commit c2603cf51735d61be80da8221fd170508ad65476 (s-g8km66), review-main pass 226, confirmed by a fresh verifier with reproductions.\n\nWhere: native/crates/attn-app/src/chat/drafts.rs:180-186, 201-258, 399-402, 601-603, draft_sync.rs:103-112.\n\nTrigger: paste a picture or drop a file in a chat on an outpost where the transfer takes over 0.4 s. The draft saves without the unarrived item; another device (phone or second window) saves a newer generation; before the transfer ends the connection drops and reconnects, or the chat is popped out or brought back.\n\nWhy: the connected path guards in_transit() in follow_draft, but the !keeping.met branch does not: DraftSync::meet sees the form unchanged and returns Theirs, so adopt wipes the uploading picture or bringing file, its chip and the local text. A file's disk copy is removed and never retried; a picture uploads as an orphan.\n\nA fix needs: treat a composer with something in transit as changed (merge with Meeting::Both), with a wire test of reconnect and pop-out. The reviewer reproduced all four cases.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-app/src/chat/drafts.rs",
+    "line": 241
+  },
+  "culprit": "c2603cf51735d61be80da8221fd170508ad65476"
+}
