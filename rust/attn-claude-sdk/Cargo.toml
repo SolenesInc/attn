@@ -18,3 +18,4 @@ tokio = { version = "=1.55.0", features = ["rt-multi-thread", "net", "io-util", 
 
 [dev-dependencies]
 tempfile = "3"
+parking_lot = "=0.12.5"

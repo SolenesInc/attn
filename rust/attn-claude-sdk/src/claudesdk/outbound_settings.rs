@@ -19,8 +19,8 @@ impl OutboundRequest for ReloadOutputStylesRequest {
     const SUBTYPE: &'static str = "reload_output_styles";
 }
 
-#[derive(Debug, Clone, Default, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
 pub struct ReloadPluginsOptions {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub hold_on_cache_impact: Option<bool>,
