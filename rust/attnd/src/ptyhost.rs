@@ -205,7 +205,7 @@ pub fn import_artifact(fs: &Fs, dir: &Path, source: &Path, id: &str) -> Result<A
         return Ok(stored);
     }
     let home = dir.join(id);
-    fs.create_dir_all(&home, 0o777)?;
+    fs.create_dir_all(&home, 0o700)?;
     let staged = home.join(format!("{BINARY_NAME}.{}.tmp", std::process::id()));
     let publish = || -> Result<Artifact, Error> {
         let mut tmp = fs.open(

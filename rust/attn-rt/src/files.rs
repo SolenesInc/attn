@@ -38,8 +38,17 @@ impl Fs {
         std::fs::read_to_string(path)
     }
 
+    /// Creates the file private to the user, as Go writes the files of the data folder.
     pub fn write(&self, path: impl AsRef<Path>, content: impl AsRef<[u8]>) -> Result<()> {
-        std::fs::write(path, content)
+        use std::io::Write;
+        use std::os::unix::fs::OpenOptionsExt;
+        OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .mode(0o600)
+            .open(path)?
+            .write_all(content.as_ref())
     }
 
     pub fn metadata(&self, path: impl AsRef<Path>) -> Result<Metadata> {

@@ -1,6 +1,6 @@
 #![allow(clippy::disallowed_types)]
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -132,13 +132,45 @@ pub fn connect_read_only(_: &Fs, path: &Path) -> rusqlite::Result<Connection> {
     Ok(conn)
 }
 
+/// Go's ensurePrivateSQLiteFile: the database and the journals that SQLite gives its mode are the user's alone.
+fn make_private(fs: &Fs, path: &Path) -> std::io::Result<()> {
+    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+    fs.open(
+        std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .mode(0o600),
+        path,
+    )?;
+    for suffix in ["", "-wal", "-shm"] {
+        let file = PathBuf::from(format!("{}{suffix}", path.display()));
+        match fs.set_permissions(&file, std::fs::Permissions::from_mode(0o600)) {
+            Err(err) if !(!suffix.is_empty() && err.kind() == std::io::ErrorKind::NotFound) => {
+                return Err(err);
+            }
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
 #[allow(clippy::disallowed_methods)]
 fn open_connection(
-    _: &Fs,
+    fs: &Fs,
     path: &Path,
     home_setting: HomeSetting,
     writes_copies: bool,
 ) -> rusqlite::Result<Connection> {
+    if path != Path::new(":memory:") {
+        make_private(fs, path).map_err(|err| {
+            rusqlite::Error::SqliteFailure(
+                rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_CANTOPEN),
+                Some(format!("make {} private: {err}", path.display())),
+            )
+        })?;
+    }
     let conn = Connection::open(path)?;
     conn.busy_timeout(BUSY_TIMEOUT)?;
     for (pragma, value) in PRAGMAS {
