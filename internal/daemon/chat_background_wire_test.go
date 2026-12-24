@@ -75,6 +75,7 @@ func TestAClaudeChatShowsWhatItRunsInTheBackgroundUntilItEnds(t *testing.T) {
 		return s.State == protocol.SessionStateWorking && protocol.Deref(s.StateReason) == "background_parked"
 	})
 
+	w.advance(0)
 	mark = len(app.Log())
 	armings := w.clock.Armings()
 	idle.SetBackgroundTasks()
@@ -97,6 +98,7 @@ func TestAClaudeChatThatEndsARunWithNoWordsStillWorksWhileItsCommandsRun(t *test
 	restsOnBackground(app, session, mark)
 	screen.awaitBackground("Run unit")
 
+	w.advance(0)
 	mark = len(app.Log())
 	armings := w.clock.Armings()
 	idle.SetBackgroundTasks()
