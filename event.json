@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: A retried new bot stays waiting after a routine fails once and then starts",
+  "at": "2026-12-24T05:31:07.684Z",
+  "detail": "Found by review-main pass 228 (unit D, seed s-gja49h), confirmed and reproduced with a daemon wire test by a fresh verifier. Culprit: 0589878bb8efd2e3cf14a3cbe0f97f86a440ef3e, head 5d4fcc45bacbf4627c6a23b1201075442b58b183.\n\nLocation: internal/daemon/routine_cards.go:132-150, internal/harness/internal/chat/chat.go:894-907.\n\nTrigger: a new bot's agent fails its first start (the card writes end/start with outcome failed, NotStarted). The person presses Retry; startAgain starts the agent, commits only continue/end/start (a notice, NoticeContinued) with no new end, and reports the bot idle. With no chat turn in the bot's own chat, a routine of that bot later fails to start (the bot moves to waiting_input) and a following run starts cleanly. routineAgentStarted asks newestEnd, which still returns end/start (failed), so couldNotFinish is true and the move back to idle is skipped.\n\nEffect: the bot stays in waiting_input with a turn owed, although its start was retried and its routine started cleanly, until the person sends the bot a message.\n\nA fix needs: routineAgentStarted treats a failed end/start that already has its continue notice as not ending in a failure, as chat/talk.rs and mobile/core/src/chat/items.ts do.\n"
+}
