@@ -178,11 +178,11 @@ impl Spare {
         check_claim(&options).map_err(SpareError::Refused)?;
         options.cwd = absolute(&options.cwd).map_err(SpareError::Refused)?;
         binding.taken = true;
-        self.q.step(Event::Claim(Box::new(Claim {
+        let claim = Event::Claim(Box::new(Claim {
             at: self.q.now(),
             options,
-        })));
-        self.q.send(p);
+        }));
+        self.q.send_after(Some(claim), p);
         Ok(self.q.clone())
     }
 

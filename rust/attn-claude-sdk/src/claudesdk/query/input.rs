@@ -63,18 +63,25 @@ impl Query {
     /// Feeds p. The core has a string prompt before send returns, so ahead of any call its caller makes next
     /// (lifecycle/call-right-after-prompt, startup-call-right-after-prompt, spare-call-right-after-claim).
     pub(super) fn send(&self, p: Prompt) {
+        self.send_after(None, p);
+    }
+
+    /// send, with first stepped before the prompt. No CLI line comes between first and a string prompt.
+    pub(super) fn send_after(&self, first: Option<Event>, p: Prompt) {
         match p {
             Prompt::Text(text) => {
-                self.step(Event::Send {
+                let message = Event::Send {
                     at: self.now(),
                     message: UserMessage::string_prompt(&text),
-                });
-                self.step(Event::EndInput {
+                };
+                let ended = Event::EndInput {
                     at: self.now(),
                     string_prompt: true,
-                });
+                };
+                self.step_together(first.into_iter().chain([message, ended]));
             }
             Prompt::Stream(stream) => {
+                self.step_together(first);
                 spawn_task(
                     &self.inner.life,
                     "claude sdk prompt",

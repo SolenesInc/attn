@@ -470,9 +470,15 @@ impl Query {
     }
 
     pub(super) fn step(&self, event: Event) {
-        self.drive(&mut self.inner.shared.lock(), |state, fx| {
-            step(state, event, fx)
-        });
+        self.step_together([event]);
+    }
+
+    /// Steps the events with no CLI line between them.
+    pub(super) fn step_together(&self, events: impl IntoIterator<Item = Event>) {
+        let mut shared = self.inner.shared.lock();
+        for event in events {
+            self.drive(&mut shared, |state, fx| step(state, event, fx));
+        }
     }
 
     fn schedule_tick(&self, shared: &Shared) {
