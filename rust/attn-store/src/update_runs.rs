@@ -1,12 +1,12 @@
 use std::time::SystemTime;
 
 use attn_rt::golang;
-use rusqlite::{Connection, OptionalExtension, Row, params};
+use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
 
 use crate::error::{Doing, Result};
 use crate::files::Files;
-use crate::sql::Sql;
+use crate::sql::{Row, Sql};
 use crate::store::Store;
 
 pub const UPDATE_REQUEST_PENDING: &str = "pending";

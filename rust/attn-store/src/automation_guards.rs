@@ -5,7 +5,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::automations::parse_time;
 use crate::error::Result;
-use crate::sql::{Sql, Text};
+use crate::sql::Sql;
 use crate::store::Store;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -56,9 +56,9 @@ impl Store {
                                 guard: row.get(0)?,
                                 checked_at: golang::zero_time(),
                                 outcome: row.get(2)?,
-                                detail: row.get::<_, Text>(3)?.0,
+                                detail: row.get(3)?,
                                 checks_since_run: row.get(4)?,
-                                handled_output: row.get::<_, Text>(5)?.0,
+                                handled_output: row.get(5)?,
                                 handled_run_id: row.get(6)?,
                                 handled_run_state: row.get(7)?,
                             };

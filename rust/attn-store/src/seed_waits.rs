@@ -9,13 +9,13 @@ use attn_garden::inbox::{Item, NOTICE};
 use attn_rt::bus::Event;
 use attn_rt::docstore::{self, Write, Written};
 use attn_rt::{gojson, golang};
-use rusqlite::{Connection, OptionalExtension, Row, ToSql, params, params_from_iter};
+use rusqlite::{Connection, OptionalExtension, ToSql, params, params_from_iter};
 
 use crate::automations::{RFC3339_NANO_LAYOUT, parse_time_as};
 use crate::error::{Result, StoreError};
 use crate::garden_nudges::scanned_who;
 use crate::inbox::{InboxKey, put_inbox, withdraw_inbox};
-use crate::sql::Sql;
+use crate::sql::{Row, Sql};
 use crate::store::Store;
 
 const SEED_WAIT_COLUMNS: &str =
@@ -235,7 +235,7 @@ impl Store {
                 let mut rows = statement.query([since])?;
                 let mut waits = HashMap::new();
                 while let Some(row) = rows.next()? {
-                    let (seed_id, wait) = seed_wait_of(stored(row)?)?;
+                    let (seed_id, wait) = seed_wait_of(stored(&Row::of(row))?)?;
                     waits.insert(seed_id, wait);
                 }
                 Ok(waits)

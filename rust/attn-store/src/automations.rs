@@ -7,7 +7,7 @@ use attn_protocol::SessionID;
 use attn_rt::bus::Event;
 use attn_rt::golang::text::to_lower;
 use attn_rt::{gojson, golang};
-use rusqlite::{Connection, OptionalExtension, Params, Row, params};
+use rusqlite::{Connection, OptionalExtension, Params, params};
 use serde_json::Value;
 
 use crate::automation_guards::{AutomationGuardCheck, record_automation_guard_launch};
@@ -19,7 +19,7 @@ use crate::launch_desktops::{
     start_on_own_desktop,
 };
 use crate::profiles::load_live_profile;
-use crate::sql::{Sql, Text};
+use crate::sql::{Row, Sql};
 use crate::store::Store;
 use crate::timestamps::parse_store_time;
 
@@ -209,7 +209,7 @@ fn definition(row: &Row) -> rusqlite::Result<AutomationDefinition> {
     Ok(AutomationDefinition {
         id: row.get(0)?,
         name: row.get(1)?,
-        enabled: row.get::<_, i64>(2)? != 0,
+        enabled: row.get::<i64>(2)? != 0,
         revision: row.get(3)?,
         spec_json: row.get(4)?,
         profile_id: row.get(5)?,
@@ -258,7 +258,7 @@ pub(crate) fn run(row: &Row) -> rusqlite::Result<AutomationRun> {
         state: row.get(5)?,
         cancel_reason: row.get(6)?,
         attempts: row.get(7)?,
-        last_error: row.get::<_, Text>(8)?.0,
+        last_error: row.get(8)?,
         seed_id: row.get(9)?,
         session_id: row.get(10)?,
         profile_id: row.get(11)?,
@@ -269,7 +269,7 @@ pub(crate) fn run(row: &Row) -> rusqlite::Result<AutomationRun> {
         launched_at: optional_time(row, 16)?,
         fix: (!agent.is_empty()).then_some(AutomationRunFix { agent, directory }),
         outcome: row.get(19)?,
-        line: row.get::<_, Text>(20)?.0,
+        line: row.get(20)?,
         ended_at: optional_time(row, 21)?,
     })
 }
@@ -535,7 +535,7 @@ fn claimable(tx: &Connection, definition_id: i64) -> Result<Claimable> {
         |row| {
             Ok(Claimable {
                 revision: row.get(0)?,
-                enabled: row.get::<_, i64>(1)? != 0,
+                enabled: row.get::<i64>(1)? != 0,
                 profile_id: row.get(2)?,
             })
         },

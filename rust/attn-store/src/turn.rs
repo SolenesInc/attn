@@ -4,11 +4,11 @@ use std::time::SystemTime;
 use attn_harness::attention;
 use attn_protocol::{Session, SessionID};
 use attn_rt::golang;
-use rusqlite::{Connection, Row, ToSql, params};
+use rusqlite::{Connection, ToSql, params};
 
 use crate::error::Kind;
 use crate::files::Files;
-use crate::sql::Sql;
+use crate::sql::{Row, Sql};
 use crate::store::Store;
 use crate::timestamps::{parse_store_time, turn_stamp};
 
@@ -35,7 +35,7 @@ pub struct TurnOpeningOutcome {
 }
 
 fn stamp(row: &Row, column: usize) -> rusqlite::Result<Option<SystemTime>> {
-    Ok(parse_store_time(&row.get::<_, String>(column)?))
+    Ok(parse_store_time(&row.get::<String>(column)?))
 }
 
 /// Marks the turns as settled that the sessions still owe. `sessions` is a query for their ids, whose parameters are
@@ -110,18 +110,14 @@ impl Store {
         let read = |files: &Files| {
             let mut snoozed = HashMap::new();
             for conn in files.all() {
-                let rows = conn.all(
+                let rows = files.readable_or_log(
+                    conn,
+                    "SnoozedSessions: failed",
                     "SELECT id, turn_snoozed_until FROM sessions_with_runtime WHERE turn_snoozed_until != '' AND closed_at = ''",
-                    [],
-                    |row| Ok((row.get(0)?, stamp(row, 1)?)),
+                    |row| Ok((row.get::<SessionID>(0)?, stamp(row, 1)?)),
                 );
-                match rows {
-                    Ok(rows) => snoozed.extend(
-                        rows.into_iter()
-                            .filter_map(|(id, until): (SessionID, _)| Some((id, until?))),
-                    ),
-                    Err(err) => files.store.log(format!("SnoozedSessions: failed: {err}")),
-                }
+                let until = |(id, until): (SessionID, Option<SystemTime>)| Some((id, until?));
+                snoozed.extend(rows.into_iter().filter_map(until));
             }
             Ok(snoozed)
         };

@@ -1,5 +1,4 @@
 use std::collections::HashMap;
-use std::ops::ControlFlow;
 use std::time::SystemTime;
 
 use attn_git::git::BranchInfo;
@@ -370,7 +369,7 @@ impl Store {
                         server_completion: row.get(7)?,
                         background: row.get(8)?,
                         notification_stop: row.get(9)?,
-                        judged_through: parse_store_time(&row.get::<_, String>(10)?),
+                        judged_through: parse_store_time(&row.get::<String>(10)?),
                         home_id: match mirrored {
                             true => files.store.mirror.read().home_id.clone(),
                             false => String::new(),
@@ -431,21 +430,12 @@ impl Store {
         let read = |files: &Files| {
             let mut pending = HashMap::new();
             for conn in files.all() {
-                let read = conn.each(
+                pending.extend(files.readable_or_log(
+                    conn,
+                    "pending conversations",
                     "SELECT session_id, pending_conversations FROM session_runtime WHERE pending_conversations != ''",
-                    [],
-                    |row| {
-                        let columns = || Ok::<_, rusqlite::Error>((row.get(0)?, row.get(1)?));
-                        match columns() {
-                            Ok((id, chain)) => drop(pending.insert(id, chain)),
-                            Err(err) => files.store.log(format!("pending conversation: {err}")),
-                        }
-                        ControlFlow::Continue(())
-                    },
-                );
-                if let Err(err) = read {
-                    files.store.log(format!("pending conversations: {err}"));
-                }
+                    |row| Ok((row.get(0)?, row.get(1)?)),
+                ));
             }
             Ok(pending)
         };

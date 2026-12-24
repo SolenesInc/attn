@@ -10,11 +10,11 @@ use attn_garden::inbox::{
 use attn_protocol::{SessionID, SupervisorNotice};
 use attn_rt::docstore::{Writing, Written};
 use attn_rt::golang;
-use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
+use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
 use crate::asks::{NoteBeside, commit_note};
 use crate::error::{Doing, Kind, Result, StoreError};
-use crate::sql::{Sql, Text};
+use crate::sql::{Row, Sql};
 use crate::store::Store;
 use crate::timestamps::parse_store_time;
 
@@ -84,7 +84,7 @@ fn item_row(row: &Row) -> rusqlite::Result<(InboxItem, String)> {
             source: row.get(3)?,
             key: row.get(4)?,
             hint: row.get(5)?,
-            text: row.get::<_, Text>(6)?.0,
+            text: row.get(6)?,
             notice: None,
         },
         created_at: row.get(7)?,
@@ -182,7 +182,7 @@ fn deliveries(conn: &Connection, addresses: &str) -> Result<Vec<InboxDelivery>> 
     let mut rows = statement.query([PEER_MESSAGE, addresses]).doing(listing)?;
     let mut deliveries = Vec::new();
     while let Some(row) = rows.next().doing(listing)? {
-        deliveries.push(delivery(row).doing(|| "scan unread inbox item")?);
+        deliveries.push(delivery(&Row::of(row)).doing(|| "scan unread inbox item")?);
     }
     Ok(deliveries)
 }
@@ -277,7 +277,7 @@ fn count_unread(conn: &Connection, addresses: &[Address], last: &str) -> Result<
                 as_user: row.get(3)?,
                 ..Message::default()
             };
-            Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?, peer))
+            Ok((row.get::<String>(0)?, row.get::<i64>(1)?, peer))
         },
     )?;
     for (kind, attempts, peer) in rows {

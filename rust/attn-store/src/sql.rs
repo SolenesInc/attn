@@ -1,30 +1,42 @@
 use std::ops::ControlFlow;
 
-use attn_rt::golang;
-use rusqlite::types::{FromSql, FromSqlResult, ValueRef};
-use rusqlite::{Connection, Params, Result, Row};
+use attn_rt::db::scan;
+use rusqlite::types::{FromSql, ValueRef};
+use rusqlite::{Connection, Params, Result};
 
 /// Statements that a connection keeps prepared, as Go's driver does.
 pub const KEPT_STATEMENTS: usize = 64;
 
-/// A text in which a byte that is not UTF-8 reads as U+FFFD, as it does in Go once the text is sent. A `String` refuses it.
-pub struct Text(pub String);
+/// A row that reads every text that Go reads, through `scan`.
+pub struct Row<'a>(&'a rusqlite::Row<'a>);
 
-impl FromSql for Text {
-    fn column_result(value: ValueRef<'_>) -> FromSqlResult<Text> {
-        let raw = value.as_bytes()?;
-        Ok(Text(golang::tolerant_text(raw).into_owned()))
+impl<'a> Row<'a> {
+    pub fn of(row: &'a rusqlite::Row<'a>) -> Row<'a> {
+        Row(row)
     }
-}
 
-pub fn text(row: &Row, column: usize) -> Result<String> {
-    Ok(row.get::<_, Text>(column)?.0)
-}
+    pub fn get<T: FromSql>(&self, column: usize) -> Result<T> {
+        scan(self.0, column)
+    }
 
-/// None for a column that is null or empty.
-pub fn filled(row: &Row, column: usize) -> Result<Option<String>> {
-    let text: Option<Text> = row.get(column)?;
-    Ok(text.map(|text| text.0).filter(|text| !text.is_empty()))
+    /// None for a column that is null or empty.
+    pub fn filled(&self, column: usize) -> Result<Option<String>> {
+        let text: Option<String> = self.get(column)?;
+        Ok(text.filter(|text| !text.is_empty()))
+    }
+
+    /// Each column with its name, as SQLite holds it.
+    pub fn columns(&self) -> Result<Vec<(&str, ValueRef<'_>)>> {
+        let names = self.0.as_ref().column_names();
+        names
+            .enumerate()
+            .map(|(at, name)| Ok((name, self.0.get_ref(at)?)))
+            .collect()
+    }
+
+    pub fn column_name(&self, column: usize) -> Result<&str> {
+        self.0.as_ref().column_name(column)
+    }
 }
 
 pub trait Sql {
@@ -51,6 +63,21 @@ pub trait Sql {
         read: impl FnMut(&Row) -> ControlFlow<()>,
     ) -> Result<()>;
 
+    /// The rows that can be read, as Go's loop that continues after a Scan that failed.
+    fn readable<T>(
+        &self,
+        sql: &str,
+        params: impl Params,
+        mut read: impl FnMut(&Row) -> Result<T>,
+    ) -> Result<Vec<T>> {
+        let mut found = Vec::new();
+        self.each(sql, params, |row| {
+            found.extend(read(row));
+            ControlFlow::Continue(())
+        })?;
+        Ok(found)
+    }
+
     /// The first column of the one row.
     fn value<T: FromSql>(&self, sql: &str, params: impl Params) -> Result<T> {
         self.one(sql, params, |row| row.get(0))
@@ -73,16 +100,19 @@ impl Sql for Connection {
         params: impl Params,
         read: impl FnOnce(&Row) -> Result<T>,
     ) -> Result<T> {
-        self.prepare_cached(sql)?.query_row(params, read)
+        self.prepare_cached(sql)?
+            .query_row(params, |row| read(&Row::of(row)))
     }
 
     fn all<T>(
         &self,
         sql: &str,
         params: impl Params,
-        read: impl FnMut(&Row) -> Result<T>,
+        mut read: impl FnMut(&Row) -> Result<T>,
     ) -> Result<Vec<T>> {
-        self.prepare_cached(sql)?.query_map(params, read)?.collect()
+        let mut query = self.prepare_cached(sql)?;
+        let rows = query.query_map(params, |row| read(&Row::of(row)))?;
+        rows.collect()
     }
 
     fn each(
@@ -94,7 +124,7 @@ impl Sql for Connection {
         let mut query = self.prepare_cached(sql)?;
         let mut rows = query.query(params)?;
         while let Ok(Some(row)) = rows.next() {
-            if read(row).is_break() {
+            if read(&Row::of(row)).is_break() {
                 break;
             }
         }

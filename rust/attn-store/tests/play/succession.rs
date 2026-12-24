@@ -288,9 +288,7 @@ async fn of_desktops(
         }
         "ArrangementSeq" => {
             let (on, all, cursor) = of.arrangement_seq().await?;
-            let seq = cursor.seq;
-            around.cursors.push(cursor);
-            json!([profile(on), desktops(all), {"seq": seq}])
+            json!([profile(on), desktops(all), around.order(cursor)])
         }
         "HomeDesktop" => desktop(of.home_desktop().await?),
         "ResetHomeDesktop" => desktops(of.reset_home_desktop().await?),

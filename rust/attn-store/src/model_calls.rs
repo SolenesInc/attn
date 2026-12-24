@@ -2,10 +2,10 @@ use std::time::SystemTime;
 
 use attn_protocol::{ModelCall, TaskCost};
 use attn_rt::golang;
-use rusqlite::{Row, params};
+use rusqlite::params;
 
 use crate::error::Result;
-use crate::sql::Sql;
+use crate::sql::{Row, Sql};
 use crate::store::Store;
 
 /// A moment as the model calls keep it, to the millisecond.

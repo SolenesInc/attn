@@ -11,6 +11,7 @@ use super::{
     DocError, DocStore, FIRST_REV, FieldType, Result, failed, original_spans, stored_time,
 };
 use crate::bus::log::placeholders;
+use crate::db::scan;
 use crate::golang::{self, quote};
 
 /// A document that carries at least one of the words, with a score for each text field.
@@ -51,7 +52,7 @@ pub(super) fn create_text_index(tx: &Transaction, of: &Collection) -> Result<()>
     let mut rows = documents.query([])?;
     while let Some(row) = rows.next()? {
         let (id, body, created_at): (String, String, String) =
-            (row.get(0)?, row.get(1)?, row.get(2)?);
+            (scan(row, 0)?, scan(row, 1)?, scan(row, 2)?);
         insert_text(tx, of, &id, &body, &created_at)?;
     }
     Ok(())
@@ -133,8 +134,7 @@ fn key_text(row: &Row) -> rusqlite::Result<String> {
     Ok(match row.get_ref(1)? {
         ValueRef::Integer(number) => number.to_string(),
         ValueRef::Real(number) => golang::float(number),
-        ValueRef::Text(text) => String::from_utf8_lossy(text).into_owned(),
-        ValueRef::Null | ValueRef::Blob(_) => row.get(1)?,
+        ValueRef::Text(_) | ValueRef::Null | ValueRef::Blob(_) => scan(row, 1)?,
     })
 }
 
@@ -232,9 +232,9 @@ impl DocStore {
                     let info: Vec<u8> = row.get(3)?;
                     let (score, carries) = scores(&info, from.schema.text.len());
                     Ok(TextMatch {
-                        id: row.get(0)?,
+                        id: scan(row, 0)?,
                         key: key_text(row)?,
-                        created_at: stored_time(&row.get::<_, String>(2)?),
+                        created_at: stored_time(&scan::<String>(row, 2)?),
                         score,
                         carries,
                     })
@@ -269,7 +269,7 @@ impl DocStore {
                 let mut rows = found.query(params_from_iter(args))?;
                 while let Some(row) = rows.next()? {
                     let (id, offsets, body): (String, String, String) =
-                        (row.get(0)?, row.get(1)?, row.get(2)?);
+                        (scan(row, 0)?, scan(row, 1)?, scan(row, 2)?);
                     quotes.insert(id, quote_text(&from.schema.text, &body, &offsets)?);
                 }
                 Ok(quotes)

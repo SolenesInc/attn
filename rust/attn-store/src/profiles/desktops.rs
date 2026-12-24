@@ -123,6 +123,24 @@ fn show_leaf(
     Ok((profile, desktop))
 }
 
+pub(crate) fn order_desktops(
+    at: &Arranging,
+    profile_id: &str,
+    ids: &[String],
+) -> Result<Vec<Desktop>> {
+    load_live_profile(at.tx, profile_id)?;
+    let desktops = profile_desktops(at.tx, profile_id)?;
+    let mut desktops = at.store.listed_desktops(desktops);
+    mark_ephemeral_desktops(at.tx, profile_id, &mut desktops)?;
+    let mut ordered = in_order(profile_id, desktops, ids)?;
+    let keys = rankkey::seed(ordered.len());
+    for (desktop, key) in ordered.iter_mut().zip(keys) {
+        desktop.order_key = key;
+        save_desktop(at.tx, at.now, desktop)?;
+    }
+    Ok(ordered)
+}
+
 impl Store {
     /// Makes the desktop the profile's current one. `take_free_slot` gives it the lowest free slot when `shortcut_slot` is 0.
     pub async fn create_desktop(
@@ -206,20 +224,7 @@ impl Store {
         ids: Vec<String>,
     ) -> Result<Vec<Desktop>> {
         let profile_id = profile_id.to_string();
-        let set = move |at: &Arranging| {
-            load_live_profile(at.tx, &profile_id)?;
-            let mut desktops = at
-                .store
-                .listed_desktops(profile_desktops(at.tx, &profile_id)?);
-            mark_ephemeral_desktops(at.tx, &profile_id, &mut desktops)?;
-            let mut ordered = in_order(&profile_id, desktops, &ids)?;
-            let keys = rankkey::seed(ordered.len());
-            for (desktop, key) in ordered.iter_mut().zip(keys) {
-                desktop.order_key = key;
-                save_desktop(at.tx, at.now, desktop)?;
-            }
-            Ok(ordered)
-        };
+        let set = move |at: &Arranging| order_desktops(at, &profile_id, &ids);
         self.0.profiles_tx(set).await
     }
 

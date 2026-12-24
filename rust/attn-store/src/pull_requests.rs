@@ -9,11 +9,11 @@ use attn_foundation::protocol::{
 };
 use attn_protocol::{AuthorState, PR, RepoState};
 use attn_rt::golang::{self, rfc3339_local};
-use rusqlite::{Connection, Row, params};
+use rusqlite::{Connection, params};
 
 use crate::error::{Doing, Result};
 use crate::files::Files;
-use crate::sql::Sql;
+use crate::sql::{Row, Sql};
 use crate::store::Store;
 
 const HOT: &str = "hot";
@@ -82,7 +82,7 @@ fn normalize_identity(pr: &mut PR) {
 }
 
 fn pull_request(row: &Row) -> rusqlite::Result<PR> {
-    let is_one = |column| Ok::<_, rusqlite::Error>(row.get::<_, i64>(column)? == 1);
+    let is_one = |column| Ok::<_, rusqlite::Error>(row.get::<i64>(column)? == 1);
     let heat: Option<String> = row.get(21)?;
     let mut pr = PR {
         id: row.get(0)?,
@@ -98,9 +98,7 @@ fn pull_request(row: &Row) -> rusqlite::Result<PR> {
         muted: is_one(10)?,
         details_fetched: is_one(11)?,
         details_fetched_at: row.get(12)?,
-        mergeable: row
-            .get::<_, Option<i64>>(13)?
-            .map(|mergeable| mergeable == 1),
+        mergeable: row.get::<Option<i64>>(13)?.map(|mergeable| mergeable == 1),
         mergeable_state: row.get(14)?,
         ci_status: row.get(15)?,
         review_status: row.get(16)?,
@@ -118,15 +116,13 @@ fn pull_request(row: &Row) -> rusqlite::Result<PR> {
     Ok(pr)
 }
 
-/// Those that Go can read. It passes over a row that it cannot.
 fn readable(
     home: &Connection,
     only: &str,
     params: impl rusqlite::Params,
 ) -> rusqlite::Result<Vec<PR>> {
     let query = format!("{SELECT_PRS}{only}");
-    let rows = home.all(&query, params, |row| Ok(pull_request(row).ok()))?;
-    Ok(rows.into_iter().flatten().collect())
+    home.readable(&query, params, pull_request)
 }
 
 fn every(tx: &Connection) -> rusqlite::Result<Vec<PR>> {
@@ -341,16 +337,16 @@ impl Files<'_> {
     fn prs_last_seen(&self) -> HashMap<String, Seen> {
         let seen = |row: &Row| {
             let seen = Seen {
-                head_sha: row.get::<_, Option<String>>(1)?.unwrap_or_default(),
-                comments: row.get::<_, Option<i64>>(2)?.unwrap_or_default(),
-                ci_status: row.get::<_, Option<String>>(3)?.unwrap_or_default(),
+                head_sha: row.get::<Option<String>>(1)?.unwrap_or_default(),
+                comments: row.get::<Option<i64>>(2)?.unwrap_or_default(),
+                ci_status: row.get::<Option<String>>(3)?.unwrap_or_default(),
             };
             Ok((row.get(0)?, seen))
         };
         let query = "SELECT pr_id, last_seen_sha, last_seen_comment_count, last_seen_ci_status FROM pr_interactions";
-        let rows = self.home().all(query, [], seen).map_err(Into::into);
         let doing = "ListPRs: failed to read pr_interactions";
-        self.store.or_log(doing, rows).into_iter().collect()
+        let rows = self.readable_or_log(self.home(), doing, query, seen);
+        rows.into_iter().collect()
     }
 
     fn list_prs(&self, state: &str) -> Result<Vec<PR>> {
@@ -401,9 +397,9 @@ impl Files<'_> {
         let query = "SELECT head_sha, comment_count, ci_status FROM prs WHERE id = ?";
         let seen = self.home().one(query, [id], |row| {
             Ok(Seen {
-                head_sha: row.get::<_, Option<String>>(0)?.unwrap_or_default(),
+                head_sha: row.get::<Option<String>>(0)?.unwrap_or_default(),
                 comments: row.get(1)?,
-                ci_status: row.get::<_, Option<String>>(2)?.unwrap_or_default(),
+                ci_status: row.get::<Option<String>>(2)?.unwrap_or_default(),
             })
         });
         Ok(seen?)
@@ -449,9 +445,9 @@ impl Files<'_> {
 
     fn prs_needing_details(&self) -> Result<Vec<PR>> {
         let query = "SELECT repo FROM repos WHERE muted = 1";
-        let muted = self.home().column(query, []).map_err(Into::into);
         let doing = "GetPRsNeedingDetailRefresh: failed to query muted repos";
-        let muted: Vec<String> = self.store.or_log(doing, muted);
+        let repo = |row: &Row| row.get(0);
+        let muted: Vec<String> = self.readable_or_log(self.home(), doing, query, repo);
         let now = self.store.clock.wall();
         let mut prs = readable(self.home(), " WHERE muted = 0", [])?;
         prs.retain(|pr| {
@@ -569,11 +565,11 @@ impl Store {
         let read = move |files: &Files| {
             let query = format!("SELECT repo, muted, collapsed FROM repos{only}");
             let of = rusqlite::params_from_iter(of);
-            Ok(files.home().all(&query, of, |row| {
+            Ok(files.home().readable(&query, of, |row| {
                 Ok(RepoState {
                     repo: row.get(0)?,
-                    muted: row.get::<_, i64>(1)? == 1,
-                    collapsed: row.get::<_, i64>(2)? == 1,
+                    muted: row.get::<i64>(1)? == 1,
+                    collapsed: row.get::<i64>(2)? == 1,
                 })
             })?)
         };
@@ -625,10 +621,10 @@ impl Store {
     pub async fn author_states(&self) -> Vec<AuthorState> {
         let read = |files: &Files| {
             let query = "SELECT author, muted FROM authors";
-            Ok(files.home().all(query, [], |row| {
+            Ok(files.home().readable(query, [], |row| {
                 Ok(AuthorState {
                     author: row.get(0)?,
-                    muted: row.get::<_, i64>(1)? == 1,
+                    muted: row.get::<i64>(1)? == 1,
                 })
             })?)
         };

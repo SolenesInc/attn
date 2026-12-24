@@ -136,7 +136,7 @@ impl Files<'_> {
     }
 
     fn recent_files(&self, profile: &str) -> Result<Vec<attn_protocol::FileActivity>> {
-        let rows = self.home().all(
+        let rows = self.home().readable(
             "SELECT host, path, source, session_id, last_at, count, use_score FROM file_activity WHERE profile_id = ?",
             [profile],
             |row| {
@@ -148,7 +148,7 @@ impl Files<'_> {
                     count: row.get(5)?,
                     host: None,
                 };
-                Ok((row.get::<_, String>(0)?, file, row.get::<_, f64>(6)?))
+                Ok((row.get::<String>(0)?, file, row.get::<f64>(6)?))
             },
         )?;
         let now = self.store.clock.wall();

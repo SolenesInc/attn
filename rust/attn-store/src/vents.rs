@@ -4,12 +4,12 @@ use attn_machine::analytics::Record;
 use attn_protocol::{AnalyticsBuild, SessionID, VentContext, VentKind};
 use attn_rt::bus::Event;
 use attn_rt::golang;
-use rusqlite::{Connection, OptionalExtension, Row, ToSql, params, params_from_iter};
+use rusqlite::{Connection, OptionalExtension, ToSql, params, params_from_iter};
 
 use crate::analytics::append_stream_record;
 use crate::bus::{append, append_facts_for_ids};
 use crate::error::{Doing, Kind, Result, StoreError};
-use crate::sql::Sql;
+use crate::sql::{Row, Sql};
 use crate::store::Store;
 use crate::timestamps::parse_store_time;
 
@@ -81,10 +81,10 @@ fn vent_row(row: &Row) -> rusqlite::Result<(Vent, String)> {
         turn: row.get(4)?,
         text: row.get(5)?,
         context: VentContext::default(),
-        created_at: parse_store_time(&row.get::<_, String>(7)?),
+        created_at: parse_store_time(&row.get::<String>(7)?),
         withdrawn_at: time(8)?,
         dismissed_at: time(9)?,
-        planted_seed_id: row.get::<_, Option<String>>(10)?.unwrap_or_default(),
+        planted_seed_id: row.get::<Option<String>>(10)?.unwrap_or_default(),
         sent_at: time(11)?,
         queued: row.get(12)?,
     };

@@ -2,12 +2,12 @@ use std::time::SystemTime;
 
 use attn_rt::bus::Event;
 use attn_rt::golang::{self, quote};
-use rusqlite::{OptionalExtension, Row, params};
+use rusqlite::{OptionalExtension, params};
 use serde::Serialize;
 
 use crate::error::{Kind, Result, StoreError};
 use crate::files::Files;
-use crate::sql::Sql;
+use crate::sql::{Row, Sql};
 use crate::store::Store;
 
 /// A program that may send as the user, in the profile that allowed it.

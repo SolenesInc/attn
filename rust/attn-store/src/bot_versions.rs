@@ -74,7 +74,7 @@ impl Store {
                         text: row.get(3)?,
                         restored_from: row.get(4)?,
                         saved_at: row.get(5)?,
-                        made_by: Maker::read(&row.get::<_, String>(6)?),
+                        made_by: Maker::read(&row.get::<String>(6)?),
                     })
                 })?)
             })

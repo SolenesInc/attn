@@ -3,12 +3,12 @@ use std::time::SystemTime;
 use attn_protocol::SessionID;
 use attn_rt::bus::Event;
 use attn_rt::{from_json, gojson, golang, to_json};
-use rusqlite::{Connection, OptionalExtension, Row, params};
+use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
 
 use crate::bus;
 use crate::error::{Doing, Result, StoreError};
-use crate::sql::{Sql, Text};
+use crate::sql::{Row, Sql};
 use crate::store::Store;
 use crate::timestamps::parse_store_time;
 
@@ -143,7 +143,7 @@ fn insert_notification_tx(
 }
 
 fn scan_notification_row(row: &Row) -> Result<NotificationRecord> {
-    let text = |column| row.get::<_, Text>(column).map(|text| text.0);
+    let text = |column| row.get(column);
     let moment = |stored: String| parse_store_time(&stored).unwrap_or_else(golang::zero_time);
     let mut rec = NotificationRecord {
         id: text(0)?,
@@ -261,7 +261,7 @@ impl Store {
                 let mut rows = query.query([&profile_id]).doing(failed)?;
                 let mut out = Vec::new();
                 while let Some(row) = rows.next()? {
-                    out.push(scan_notification_row(row).doing(|| "store: scan notification")?);
+                    out.push(scan_notification_row(&Row::of(row)).doing(|| "store: scan notification")?);
                 }
                 Ok(out)
             })
@@ -295,10 +295,8 @@ impl Store {
 		 FROM notifications WHERE read_at = '' AND severity = ? AND {NOTIFICATIONS_SEEN_BY}"
                 );
                 let args = params![critical, profile_id, critical, profile_id];
-                home.one(&query, args, |row| {
-                    Ok((row.get(0)?, row.get::<_, Text>(1)?.0))
-                })
-                .doing(|| "store: unread critical notifications")
+                home.one(&query, args, |row| Ok((row.get(0)?, row.get(1)?)))
+                    .doing(|| "store: unread critical notifications")
             })
             .await
     }
@@ -394,7 +392,7 @@ impl Store {
                 );
                 let args = params![golang::sortable(now), profile_id];
                 let ids = tx
-                    .all(&query, args, |row| Ok(row.get::<_, Text>(0)?.0))
+                    .all(&query, args, |row| row.get(0))
                     .doing(failed)?;
                 bus::append_facts_for_ids(&tx, &read_fact, &ids, now).doing(failed)?;
                 tx.commit().doing(failed)?;

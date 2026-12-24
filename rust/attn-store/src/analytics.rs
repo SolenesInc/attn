@@ -4,12 +4,12 @@ use attn_foundation::setting;
 use attn_machine::analytics::{MACHINE_STREAM_LIKE, Record, Stream, hash_subject};
 use attn_protocol::AnalyticsBuild;
 use attn_rt::golang;
-use rusqlite::{Connection, OptionalExtension, Row, ToSql, params};
+use rusqlite::{Connection, OptionalExtension, ToSql, params};
 
 use crate::error::{Doing, Kind, Result, StoreError};
 use crate::files::Files;
 use crate::mirror_store::clear_analytics_outbox;
-use crate::sql::Sql;
+use crate::sql::{Row, Sql};
 use crate::store::Store;
 use crate::timestamps::parse_store_time;
 
@@ -173,7 +173,7 @@ impl Store {
                 let query = "SELECT o.build_id, b.build FROM analytics_outbox o LEFT JOIN analytics_builds b ON b.id = o.build_id
 		WHERE o.sent_at IS NULL ORDER BY o.id LIMIT 1";
                 let oldest = files.home().one(query, [], |row| {
-                    Ok((row.get::<_, Option<i64>>(0)?, row.get::<_, Option<String>>(1)?))
+                    Ok((row.get::<Option<i64>>(0)?, row.get::<Option<String>>(1)?))
                 });
                 let Some((build_id, build)) = oldest.optional()? else {
                     return Ok(unsent);

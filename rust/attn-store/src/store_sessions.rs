@@ -9,7 +9,7 @@ use attn_protocol::{Session, SessionID, TerminalID};
 use attn_rt::bus::Event;
 use attn_rt::gojson::{from_json, is_default, to_json};
 use attn_rt::{gojson, golang};
-use rusqlite::{Connection, OptionalExtension, Params, Row, params};
+use rusqlite::{Connection, OptionalExtension, Params, params};
 use serde::Serialize;
 
 use crate::activity::apply_activity;
@@ -18,8 +18,8 @@ use crate::bot_versions::delete_bot_versions;
 use crate::error::{Doing, Result, StoreError};
 use crate::files::Files;
 use crate::session_labels::SessionLabels;
-use crate::session_ledger::{SESSION_CLOSED, session_closed_in};
-use crate::sql::{Sql, Text};
+use crate::session_ledger::{session_closed_in, session_is_closed};
+use crate::sql::{Row, Sql};
 use crate::store::Store;
 use crate::timestamps::parse_store_time;
 use crate::turn::{TurnStamps, apply_turn_stamps};
@@ -131,21 +131,6 @@ pub(crate) fn stored_seq(seq: u64, argument: usize) -> Result<i64> {
     })
 }
 
-/// The rows that can be read, without a word about the others.
-pub(crate) fn readable<T>(
-    conn: &Connection,
-    sql: &str,
-    params: impl Params,
-    mut read: impl FnMut(&Row) -> rusqlite::Result<T>,
-) -> Vec<T> {
-    let mut found = Vec::new();
-    let _ = conn.each(sql, params, |row| {
-        found.extend(read(row));
-        ControlFlow::Continue(())
-    });
-    found
-}
-
 /// Every row, or none when one of them cannot be read.
 pub(crate) fn all_or_none<T>(
     conn: &Connection,
@@ -177,7 +162,7 @@ const DRIVER_RUNS: &str =
 		WHERE";
 
 fn driver_run(row: &Row) -> rusqlite::Result<ActiveAgentDriverRun> {
-    let text = |column| Ok::<_, rusqlite::Error>(row.get::<_, String>(column)?.trim().to_string());
+    let text = |column| Ok::<_, rusqlite::Error>(row.get::<String>(column)?.trim().to_string());
     Ok(ActiveAgentDriverRun {
         session_id: row.get(0)?,
         run_id: text(1)?,
@@ -221,14 +206,10 @@ fn refuse_joining_deleted_profile(conn: &Connection, session: &Session) -> Resul
 
 impl Files<'_> {
     fn session(&self, row: &Row) -> rusqlite::Result<Session> {
-        let text = |column| Ok::<_, rusqlite::Error>(row.get::<_, Text>(column)?.0);
-        let filled = |column| {
-            let text: Option<Text> = row.get(column)?;
-            Ok::<_, rusqlite::Error>(text.map(|text| text.0).filter(|text| !text.is_empty()))
-        };
-        let set = |column| Ok::<_, rusqlite::Error>(row.get::<_, i64>(column)? != 0);
-        let at =
-            |column| Ok::<_, rusqlite::Error>(parse_store_time(&row.get::<_, String>(column)?));
+        let text = |column| row.get::<String>(column);
+        let filled = |column| row.filled(column);
+        let set = |column| Ok::<_, rusqlite::Error>(row.get::<i64>(column)? != 0);
+        let at = |column| Ok::<_, rusqlite::Error>(parse_store_time(&row.get::<String>(column)?));
         let labels = SessionLabels {
             user_label: text(1)?,
             harness_title: text(2)?,
@@ -242,7 +223,7 @@ impl Files<'_> {
             kind: text(4)?,
             profile_id: text(6)?,
             branch: filled(7)?,
-            is_worktree: (row.get::<_, i64>(8)? == 1).then_some(true),
+            is_worktree: (row.get::<i64>(8)? == 1).then_some(true),
             main_repo: filled(9)?,
             repository: filled(10)?,
             repository_origin: filled(11)?,
@@ -299,10 +280,10 @@ impl Files<'_> {
         let read = |row: &Row| self.session(row);
         if state.is_empty() {
             let query = format!("{SESSIONS} closed_at = '' ORDER BY id");
-            return readable(conn, &query, [], read);
+            return conn.readable(&query, [], read).unwrap_or_default();
         }
         let query = format!("{SESSIONS} state = ? AND closed_at = '' ORDER BY id");
-        readable(conn, &query, [state], read)
+        conn.readable(&query, [state], read).unwrap_or_default()
     }
 
     /// Go's addCheckedIn. It hands back the session with the agent and the kind that were saved.
@@ -326,9 +307,7 @@ impl Files<'_> {
             }
         }
         if session_closed_in(conn, &id) {
-            return Err(StoreError::new(format!(
-                "add session {id}: {SESSION_CLOSED}"
-            )));
+            return Err(session_is_closed().context(format!("add session {id}")));
         }
         refuse_joining_deleted_profile(conn, &session).doing(|| format!("add session {id}"))?;
         session.agent = golang::text::to_lower(&session.agent).trim().to_string();
@@ -601,8 +580,9 @@ impl Store {
     async fn started(&self, profile_id: &str, query: &'static str) -> Vec<String> {
         let profile = profile_id.to_string();
         let read = move |files: &Files| {
-            let text = |row: &Row| Ok(row.get::<_, Text>(0)?.0);
-            Ok(readable(files.home(), query, [&profile, "shell"], text))
+            Ok(files
+                .home()
+                .readable(query, [&profile, "shell"], |row| row.get(0))?)
         };
         self.0.read(read).await.unwrap_or_default()
     }
@@ -665,12 +645,13 @@ impl Store {
                     |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
                 )
                 .optional()?;
-            let refused = |why: &str| Err(StoreError::new(format!("session {id}: {why}")));
+            let of_session = || format!("session {id}");
             let Some((was, kind, intent)) = found else {
-                return refused(SESSION_CLOSED);
+                return Err(session_is_closed().context(of_session()));
             };
             if kind != "chat" {
-                return refused("a terminal session keeps its harness");
+                let refusal = StoreError::new("a terminal session keeps its harness");
+                return Err(refusal.context(of_session()));
             }
             if was == to.agent {
                 return Ok(());
@@ -822,7 +803,7 @@ impl Store {
 
     pub async fn session_teardown_intent_ids(&self) -> Vec<SessionID> {
         let query = "SELECT session_id FROM session_teardown_tombstones";
-        let read = move |files: &Files| Ok(readable(files.home(), query, [], |row| row.get(0)));
+        let read = move |files: &Files| Ok(files.home().readable(query, [], |row| row.get(0))?);
         self.0.read(read).await.unwrap_or_default()
     }
 

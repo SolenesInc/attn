@@ -1390,6 +1390,260 @@
    }
   },
   {
+   "name": "rows that cannot be read",
+   "seeds": [
+    {
+     "file": "home",
+     "sql": "INSERT INTO session_pull_requests (session_id, pr_id, repository, number, url, created_at, state, head_branch) VALUES ('s', 'p-1', 'o/a', 'many', 'u', '', 'merged', 'bad'), ('s', 'p-2', 'o/a', 2, 'u', '', 'merged', 'good')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO file_activity (path, source, last_at, count, host, profile_id) VALUES ('/bad', 'opened', '2025-01-01T00:00:00Z', 'many', 'box', 'profile-work'), ('/good', 'opened', '2025-01-01T00:00:00Z', 1, 'box', 'profile-work')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO recent_locations (profile_id, host, path, last_seen, use_count) VALUES ('profile-work', 'box', '/bad', '2025-01-01T00:00:00Z', 'many'), ('profile-work', 'box', '/usr', '2025-01-01T00:00:00Z', 1)"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO prs (id, repo, number, title, url, role, state, reason, head_sha) VALUES ('h:r#1', 'r', 1, '', '', 'author', 's', '', 'new'), ('h:r#2', 'r', 2, '', '', 'author', 's', '', 'new'), ('h:r#3', 'r', 'many', '', '', 'author', 's', '', ''), ('h:quiet#4', 'quiet', 4, '', '', 'author', 's', '', '')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO pr_interactions (pr_id, last_seen_sha, last_seen_comment_count) VALUES ('h:r#1', 'old', 'many'), ('h:r#2', 'old', 0)"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO repos (repo, muted, collapsed) VALUES (NULL, 1, 0), ('bad', 0, 'many'), ('quiet', 1, 0)"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO authors (author, muted) VALUES ('bad', 'many'), ('good', 1)"
+    },
+    {
+     "file": "machine",
+     "sql": "INSERT INTO worktree_sweep_log (id, path, main_repo, action, at) VALUES (NULL, '/bad', '/r', 'removed', '2025-01-01T00:00:01Z'), ('good', '/good', '/r', 'removed', '2025-01-01T00:00:02Z')"
+    },
+    {
+     "file": "machine",
+     "sql": "INSERT INTO repo_merged_branches (main_repo, branch, number, observed_at) VALUES ('/r', 'bad', 'many', ''), ('/r', 'good', 1, '')"
+    }
+   ],
+   "calls": [
+    {
+     "op": "WorktreeSweepLog",
+     "args": [
+      "",
+      10
+     ],
+     "answer": [
+      [
+       {
+        "action": "removed",
+        "at": "2025-01-01T00:00:02Z",
+        "id": "good",
+        "main_repo": "/r",
+        "path": "/good"
+       }
+      ],
+      1
+     ]
+    },
+    {
+     "op": "RepoMergedBranches",
+     "args": [
+      "/r"
+     ],
+     "answer": {
+      "good": {
+       "branch": "good",
+       "number": 1
+      }
+     }
+    },
+    {
+     "op": "MergedSessionPullRequestBranches",
+     "args": [],
+     "answer": {
+      "good": {
+       "branch": "good",
+       "number": 2,
+       "url": "u"
+      }
+     }
+    },
+    {
+     "op": "GetRecentFiles",
+     "args": [
+      "profile-work"
+     ],
+     "answer": [
+      {
+       "count": 1,
+       "host": "box",
+       "last_at": "2025-01-01T00:00:00Z",
+       "path": "/good",
+       "source": "opened"
+      }
+     ]
+    },
+    {
+     "op": "GetRecentLocations",
+     "args": [
+      "profile-work",
+      10,
+      false
+     ],
+     "answer": [
+      {
+       "host": "box",
+       "last_seen": "2025-01-01T00:00:00Z",
+       "path": "/usr",
+       "use_count": 1
+      }
+     ]
+    },
+    {
+     "op": "ListPRs",
+     "args": [
+      ""
+     ],
+     "answer": [
+      {
+       "approved_by_me": false,
+       "author": "",
+       "comment_count": 0,
+       "details_fetched": false,
+       "has_new_changes": false,
+       "head_sha": "",
+       "heat_state": "cold",
+       "host": "github.com",
+       "id": "h:quiet#4",
+       "muted": false,
+       "number": 4,
+       "reason": "",
+       "repo": "quiet",
+       "role": "author",
+       "state": "s",
+       "title": "",
+       "url": ""
+      },
+      {
+       "approved_by_me": false,
+       "author": "",
+       "comment_count": 0,
+       "details_fetched": false,
+       "has_new_changes": false,
+       "head_sha": "new",
+       "heat_state": "cold",
+       "host": "github.com",
+       "id": "h:r#1",
+       "muted": false,
+       "number": 1,
+       "reason": "",
+       "repo": "r",
+       "role": "author",
+       "state": "s",
+       "title": "",
+       "url": ""
+      },
+      {
+       "approved_by_me": false,
+       "author": "",
+       "comment_count": 0,
+       "details_fetched": false,
+       "has_new_changes": true,
+       "head_sha": "new",
+       "heat_state": "cold",
+       "host": "github.com",
+       "id": "h:r#2",
+       "muted": false,
+       "number": 2,
+       "reason": "",
+       "repo": "r",
+       "role": "author",
+       "state": "s",
+       "title": "",
+       "url": ""
+      }
+     ]
+    },
+    {
+     "op": "GetPRsNeedingDetailRefresh",
+     "args": [],
+     "answer": [
+      {
+       "approved_by_me": false,
+       "author": "",
+       "comment_count": 0,
+       "details_fetched": false,
+       "has_new_changes": false,
+       "head_sha": "new",
+       "heat_state": "cold",
+       "host": "github.com",
+       "id": "h:r#1",
+       "muted": false,
+       "number": 1,
+       "reason": "",
+       "repo": "r",
+       "role": "author",
+       "state": "s",
+       "title": "",
+       "url": ""
+      },
+      {
+       "approved_by_me": false,
+       "author": "",
+       "comment_count": 0,
+       "details_fetched": false,
+       "has_new_changes": false,
+       "head_sha": "new",
+       "heat_state": "cold",
+       "host": "github.com",
+       "id": "h:r#2",
+       "muted": false,
+       "number": 2,
+       "reason": "",
+       "repo": "r",
+       "role": "author",
+       "state": "s",
+       "title": "",
+       "url": ""
+      }
+     ]
+    },
+    {
+     "op": "ListRepoStates",
+     "args": [],
+     "answer": [
+      {
+       "collapsed": false,
+       "muted": true,
+       "repo": "quiet"
+      }
+     ]
+    },
+    {
+     "op": "GetRepoState",
+     "args": [
+      "bad"
+     ],
+     "answer": null
+    },
+    {
+     "op": "ListAuthorStates",
+     "args": [],
+     "answer": [
+      {
+       "author": "good",
+       "muted": true
+      }
+     ]
+    }
+   ],
+   "rows": {}
+  },
+  {
    "name": "saved checkouts",
    "seeds": null,
    "calls": [

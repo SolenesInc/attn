@@ -7,7 +7,7 @@ use attn_protocol::{
     DelegateResult, DelegationFailure, DelegationOperation, SessionDelegationRole, SessionID,
 };
 use attn_rt::{gojson, golang};
-use rusqlite::{Connection, OptionalExtension, Row, params};
+use rusqlite::{Connection, OptionalExtension, params};
 use serde::Deserialize;
 use serde_json::Value;
 use tokio::sync::watch;
@@ -16,7 +16,7 @@ use crate::delegation_preferences::read_delegation_preferences;
 use crate::error::{Doing, Kind, Result, StoreError};
 use crate::garden_nudges::scanned_who;
 use crate::profiles::load_live_profile;
-use crate::sql::{Sql, Text};
+use crate::sql::{Row, Sql};
 use crate::store::Store;
 
 const ACCEPTED: &str = "accepted";
@@ -104,7 +104,7 @@ fn record(row: &Row) -> rusqlite::Result<(DelegationOperationRecord, String, Str
     let directory: String = row.get(7)?;
     let branch: String = row.get(8)?;
     let worktree_path: String = row.get(12)?;
-    let Text(error) = row.get(19)?;
+    let error: String = row.get(19)?;
     let mut failure_code: String = row.get(20)?;
     let mut operation = DelegationOperation {
         request_id: row.get(0)?,
@@ -135,7 +135,7 @@ fn record(row: &Row) -> rusqlite::Result<(DelegationOperationRecord, String, Str
         base_commit: row.get(9)?,
         parent_seed_id: row.get(10)?,
         handoff_note_id: row.get(11)?,
-        worktree_owned: row.get::<_, i64>(13)? == 1,
+        worktree_owned: row.get::<i64>(13)? == 1,
         worktree_token: row.get(14)?,
         chief_session_id: row.get(15)?,
         handover_seed_rev: row.get(16)?,
@@ -328,7 +328,7 @@ impl Store {
                 let found = files
                     .home()
                     .all(&query, rusqlite::params_from_iter(arg), |row| {
-                        Ok((row.get::<_, SessionID>(0)?, row.get::<_, String>(1)?))
+                        Ok((row.get::<SessionID>(0)?, row.get::<String>(1)?))
                     })
                     .doing(|| "read session delegation roles")?;
                 let mut roles = HashMap::new();

@@ -3,11 +3,13 @@ package enginecompare_test
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"math/rand"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"testing"
 	"time"
 
@@ -260,6 +262,9 @@ func TestBothStoresAnswerTheSameCalls(t *testing.T) {
 		if call.Op == "OutboxBatch" {
 			gos, rusts = sizeUnsaid(gos), sizeUnsaid(rusts)
 		}
+		if strings.HasSuffix(call.Op, "ResetHomeDesktop") {
+			gos = heardOnce(gos)
+		}
 		report.compare(call.Op, json.RawMessage(line), gos, rusts)
 	}
 	left, right := rowsIn(t, goFolder), rowsIn(t, rustFolder)
@@ -281,6 +286,22 @@ func rowsIn(t *testing.T, folder string) storeplay.Rows {
 		t.Fatal(fmt.Errorf("%s: %w", folder, err))
 	}
 	return rows
+}
+
+// heardOnce leaves of what Go's reset of Home announced only its last step. Go takes four steps and announces each, also the
+// first of a reset that it then refuses; Rust takes one, and a refused one announces nothing.
+func heardOnce(played any) any {
+	of := played.(map[string]any)
+	heard, _ := of["heard"].([]any)
+	if len(heard) == 0 {
+		return played
+	}
+	once := maps.Clone(of)
+	once["heard"] = heard[len(heard)-1:]
+	if answer, isObject := of["answer"].(map[string]any); isObject && answer["error"] != nil {
+		once["heard"] = nil
+	}
+	return once
 }
 
 var batchSize = regexp.MustCompile(`is \d+ bytes, over the`)

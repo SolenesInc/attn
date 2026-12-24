@@ -2,10 +2,10 @@ use std::time::SystemTime;
 
 use attn_protocol::ModuleCommandOutcome;
 use attn_rt::golang;
-use rusqlite::{OptionalExtension, Row, params};
+use rusqlite::{OptionalExtension, params};
 
 use crate::error::Result;
-use crate::sql::Sql;
+use crate::sql::{Row, Sql};
 use crate::store::Store;
 
 /// One run of a module's command. An empty outcome means that it still runs.
@@ -43,8 +43,8 @@ fn run(row: &Row) -> rusqlite::Result<ModuleCommandRun> {
         caller: row.get(5)?,
         outcome: row.get(6)?,
         reason: row.get(7)?,
-        result: Some(row.get::<_, String>(8)?).filter(|result| !result.is_empty()),
-        started_at: started_at(&row.get::<_, String>(9)?),
+        result: Some(row.get::<String>(8)?).filter(|result| !result.is_empty()),
+        started_at: started_at(&row.get::<String>(9)?),
     })
 }
 

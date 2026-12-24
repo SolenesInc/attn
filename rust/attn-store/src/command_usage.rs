@@ -1,13 +1,13 @@
 use std::time::{Duration, SystemTime};
 
 use attn_rt::golang;
-use rusqlite::{OptionalExtension, Row, params};
+use rusqlite::{OptionalExtension, params};
 
 use crate::automations::{RFC3339_NANO_LAYOUT, parse_time_as};
 use crate::error::Result;
 use crate::file_activity::halved;
 use crate::profiles::load_live_profile;
-use crate::sql::Sql;
+use crate::sql::{Row, Sql};
 use crate::store::Store;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -41,7 +41,7 @@ impl Store {
                 let query = "SELECT score, last_used_at FROM command_usage WHERE profile_id = ? AND command_id = ?";
                 let found = tx
                     .one(query, [&profile, &command], |row| {
-                        Ok((row.get::<_, f64>(0)?, row.get::<_, String>(1)?))
+                        Ok((row.get::<f64>(0)?, row.get::<String>(1)?))
                     })
                     .optional()?;
                 let mut now = files.store.clock.wall();

@@ -5,11 +5,13 @@ mod play;
 
 use std::path::Path;
 
-use attn_protocol::CopyRow;
+use attn_protocol::{CopyRow, Session};
 use attn_rt::bus::log::EventLog;
 use attn_rt::docstore::{Change, DocumentsMemo, Schema, Write};
 use attn_rt::{CancelCtx, files};
-use attn_store::{DeleteProfileFacts, trim_garden_receipts};
+use attn_store::{
+    ChatHarness, DeleteProfileFacts, Kind, Succession, SuccessionFacts, trim_garden_receipts,
+};
 use play::World;
 use serde_json::json;
 
@@ -73,6 +75,56 @@ async fn a_snapshot_is_a_whole_home_that_only_its_owner_reads() {
         .mode();
     assert_eq!(mode & 0o777, 0o600);
     assert_eq!(the_theme_in(&to), "dark");
+}
+
+#[tokio::test]
+async fn whoever_acts_on_a_closed_session_can_tell_that_it_is_closed() {
+    let (dir, world) = a_folder();
+    an_outpost(dir.path());
+    let closed = "INSERT INTO sessions (id, user_label, directory, agent, kind, host, closed_at) VALUES ('gone', 'Gone', '/', 'claude', 'chat', 'box', '2025-01-01T00:00:00Z')";
+    play::execute(&dir.path().join("home.db"), &[closed.to_string()]);
+    let store = &world.store;
+    let again = Session {
+        id: "gone".into(),
+        agent: "claude".into(),
+        ..Session::default()
+    };
+    let added = store.add_checked(again, "Gone").await.map(drop);
+    let harness = ChatHarness {
+        agent: "codex".into(),
+        ..ChatHarness::default()
+    };
+    let switched = store.set_session_agent("gone", harness, Vec::new()).await;
+    let succession = Succession {
+        from: "gone".into(),
+        to: "next".into(),
+        ..Succession::default()
+    };
+    let facts = SuccessionFacts::default();
+    let succeeded = store.commit_succession(succession, "t-1", facts).await;
+    for refused in [added, switched, succeeded.map(drop)] {
+        assert_eq!(refused.unwrap_err().kind(), Kind::SessionClosed);
+    }
+}
+
+#[tokio::test]
+async fn a_home_desktop_that_cannot_be_put_first_keeps_its_tiles() {
+    let (dir, world) = a_folder();
+    let store = &world.store;
+    let (profile, desktop) = store.create_profile("Work", "").await.unwrap();
+    store.list_home_desktop(true);
+    let statements = [
+        "UPDATE desktops SET tree_json = '' WHERE kind = 'home'".to_string(),
+        format!(
+            "CREATE TRIGGER stays BEFORE UPDATE OF order_key ON desktops WHEN NEW.id = '{}' BEGIN SELECT RAISE(ABORT, 'stays'); END",
+            desktop.id
+        ),
+    ];
+    play::execute(&dir.path().join("home.db"), &statements);
+    let before = store.home_desktop(&profile.id).await.unwrap();
+    let refused = store.reset_home_desktop(&profile.id).await.unwrap_err();
+    assert_eq!(refused.to_string(), "stays");
+    assert_eq!(store.home_desktop(&profile.id).await.unwrap(), before);
 }
 
 #[tokio::test]

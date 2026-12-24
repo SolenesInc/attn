@@ -2590,6 +2590,432 @@
    }
   },
   {
+   "name": "documents that a migration stored as bytes",
+   "seeds": [
+    {
+     "file": "home",
+     "sql": "INSERT INTO document_collections (id, namespace, collection, fields_json, text_json, updated_at) VALUES (1, 'test/space', 'notes', '[]', '[]', '')"
+    },
+    {
+     "file": "home",
+     "sql": "CREATE TABLE doc_1 (id TEXT NOT NULL PRIMARY KEY, body TEXT NOT NULL, rev INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL, updated_at TEXT NOT NULL) WITHOUT ROWID"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO doc_1 VALUES ('a', '{\"title\":\"words\",\"n\":1}', 1, '2025-01-01T00:00:00Z', '2025-01-01T00:00:00Z')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO doc_1 VALUES ('b', '{\"title\":\"other\",\"n\":2}', 1, '2025-01-01T00:00:00Z', '2025-01-01T00:00:00Z')"
+    },
+    {
+     "file": "home",
+     "sql": "UPDATE doc_1 SET body = CAST(body AS BLOB) WHERE id = 'a'"
+    },
+    {
+     "file": "home",
+     "sql": "UPDATE doc_1 SET body = CAST(x'7b227469746c65223a2261ff62227d' AS TEXT) WHERE id = 'b'"
+    }
+   ],
+   "calls": [
+    {
+     "op": "ReadAllDocuments",
+     "args": [
+      {
+       "collection": "notes",
+       "fields": [
+        {
+         "name": "title",
+         "type": "string"
+        }
+       ],
+       "namespace": "test/space",
+       "table": "doc_1",
+       "text": null
+      }
+     ],
+     "answer": [
+      {
+       "body": "{\"title\":\"words\",\"n\":1}",
+       "created_at": "2025-01-01T00:00:00.000000000Z",
+       "id": "a",
+       "rev": 1,
+       "updated_at": "2025-01-01T00:00:00.000000000Z"
+      },
+      {
+       "body": "{\"title\":\"a�b\"}",
+       "created_at": "2025-01-01T00:00:00.000000000Z",
+       "id": "b",
+       "rev": 1,
+       "updated_at": "2025-01-01T00:00:00.000000000Z"
+      }
+     ]
+    },
+    {
+     "op": "DefineDocumentCollection",
+     "args": [
+      {
+       "collection": "notes",
+       "fields": [
+        {
+         "name": "title",
+         "type": "string"
+        }
+       ],
+       "namespace": "test/space",
+       "table": "doc_1",
+       "text": null
+      },
+      "2027-01-01T00:00:00.5Z",
+      {
+       "name": "document.collection.redeclared",
+       "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\"}",
+       "subject": "test/space/notes"
+      }
+     ],
+     "answer": true
+    },
+    {
+     "op": "GetDocument",
+     "args": [
+      {
+       "collection": "notes",
+       "fields": [
+        {
+         "name": "title",
+         "type": "string"
+        }
+       ],
+       "namespace": "test/space",
+       "table": "doc_1",
+       "text": null
+      },
+      "a"
+     ],
+     "answer": [
+      {
+       "body": "{\"title\":\"words\",\"n\":1}",
+       "created_at": "2025-01-01T00:00:00.000000000Z",
+       "id": "a",
+       "rev": 1,
+       "updated_at": "2025-01-01T00:00:00.000000000Z"
+      },
+      true
+     ]
+    },
+    {
+     "op": "GetDocument",
+     "args": [
+      {
+       "collection": "notes",
+       "fields": [
+        {
+         "name": "title",
+         "type": "string"
+        }
+       ],
+       "namespace": "test/space",
+       "table": "doc_1",
+       "text": null
+      },
+      "b"
+     ],
+     "answer": [
+      {
+       "body": "{\"title\":\"a�b\"}",
+       "created_at": "2025-01-01T00:00:00.000000000Z",
+       "id": "b",
+       "rev": 1,
+       "updated_at": "2025-01-01T00:00:00.000000000Z"
+      },
+      true
+     ]
+    },
+    {
+     "op": "ReadQuery",
+     "args": [
+      {
+       "collection": "notes",
+       "filters": [
+        {
+         "field": "title",
+         "op": "eq",
+         "value": "words"
+        }
+       ],
+       "namespace": "test/space"
+      }
+     ],
+     "answer": [
+      {
+       "as_of_seq": 1,
+       "documents": [
+        {
+         "body": "{\"title\":\"words\",\"n\":1}",
+         "created_at": "2025-01-01T00:00:00.000000000Z",
+         "id": "a",
+         "rev": 1,
+         "updated_at": "2025-01-01T00:00:00.000000000Z"
+        }
+       ],
+       "schema": {
+        "collection": "notes",
+        "fields": [
+         {
+          "name": "title",
+          "type": "string"
+         }
+        ],
+        "namespace": "test/space"
+       }
+      },
+      true
+     ]
+    },
+    {
+     "op": "DefineDocumentCollection",
+     "args": [
+      {
+       "collection": "notes",
+       "fields": [
+        {
+         "name": "title",
+         "type": "string"
+        },
+        {
+         "name": "n",
+         "type": "number"
+        }
+       ],
+       "namespace": "test/space",
+       "table": "doc_1",
+       "text": [
+        "title"
+       ]
+      },
+      "2027-01-01T00:00:00.5Z",
+      {
+       "name": "document.collection.redeclared",
+       "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\"}",
+       "subject": "test/space/notes"
+      }
+     ],
+     "answer": true
+    },
+    {
+     "op": "MatchText",
+     "args": [
+      {
+       "collection": "notes",
+       "fields": [
+        {
+         "name": "title",
+         "type": "string"
+        },
+        {
+         "name": "n",
+         "type": "number"
+        }
+       ],
+       "namespace": "test/space",
+       "table": "doc_1",
+       "text": [
+        "title"
+       ]
+      },
+      [
+       "words"
+      ],
+      ""
+     ],
+     "answer": [
+      {
+       "carries": [
+        [
+         true
+        ]
+       ],
+       "created_at": "2025-01-01T00:00:00.000000000Z",
+       "id": "a",
+       "key": "",
+       "score": [
+        0.8713850269896455
+       ]
+      }
+     ]
+    },
+    {
+     "op": "TextSpans",
+     "args": [
+      {
+       "collection": "notes",
+       "fields": [
+        {
+         "name": "title",
+         "type": "string"
+        },
+        {
+         "name": "n",
+         "type": "number"
+        }
+       ],
+       "namespace": "test/space",
+       "table": "doc_1",
+       "text": [
+        "title"
+       ]
+      },
+      [
+       "a"
+      ],
+      [
+       "words"
+      ]
+     ],
+     "answer": {
+      "a": {
+       "spans": [
+        [
+         [
+          0,
+          5
+         ]
+        ]
+       ],
+       "text": [
+        "words"
+       ]
+      }
+     }
+    }
+   ],
+   "rows": {
+    "home.bus_events": [
+     {
+      "created_at": "nowTZ",
+      "name": "document.collection.redeclared",
+      "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\"}",
+      "seq": 1,
+      "source": "",
+      "subject": "test/space/notes"
+     },
+     {
+      "created_at": "nowTZ",
+      "name": "document.collection.redeclared",
+      "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\"}",
+      "seq": 2,
+      "source": "",
+      "subject": "test/space/notes"
+     }
+    ],
+    "home.doc_1": [
+     {
+      "body": "x7b227469746c65223a22776f726473222c226e223a317d",
+      "created_at": "2025-01-01T00:00:00Z",
+      "f_n": 1,
+      "f_title": "words",
+      "id": "a",
+      "rev": 1,
+      "updated_at": "2025-01-01T00:00:00Z"
+     },
+     {
+      "body": "{\"title\":\"a�b\"}",
+      "created_at": "2025-01-01T00:00:00Z",
+      "f_n": null,
+      "f_title": "a�b",
+      "id": "b",
+      "rev": 1,
+      "updated_at": "2025-01-01T00:00:00Z"
+     }
+    ],
+    "home.doc_1_text": [
+     {
+      "created_at": "2025-01-01T00:00:00Z",
+      "f_title": "a   b",
+      "fields_json": "{\"title\":\"a�b\"}",
+      "id": "b"
+     },
+     {
+      "created_at": "2025-01-01T00:00:00Z",
+      "f_title": "words",
+      "fields_json": "{\"title\":\"words\"}",
+      "id": "a"
+     }
+    ],
+    "home.doc_1_text_content": [
+     {
+      "c0id": "a",
+      "c1f_title": "words",
+      "c2created_at": "2025-01-01T00:00:00Z",
+      "c3fields_json": "{\"title\":\"words\"}",
+      "docid": 1
+     },
+     {
+      "c0id": "b",
+      "c1f_title": "a   b",
+      "c2created_at": "2025-01-01T00:00:00Z",
+      "c3fields_json": "{\"title\":\"a�b\"}",
+      "docid": 2
+     }
+    ],
+    "home.doc_1_text_docsize": [
+     {
+      "docid": 1,
+      "size": "x00010000"
+     },
+     {
+      "docid": 2,
+      "size": "x00020000"
+     }
+    ],
+    "home.doc_1_text_segdir": [
+     {
+      "end_block": "0 30",
+      "idx": 0,
+      "leaves_end_block": 0,
+      "level": 0,
+      "root": "x0001610502010102000001620502010103000004776f7264050101010200",
+      "start_block": 0
+     }
+    ],
+    "home.doc_1_text_segments": [],
+    "home.doc_1_text_stat": [
+     {
+      "id": 0,
+      "value": "x02000300000a"
+     }
+    ],
+    "home.document_collections": [
+     {
+      "collection": "notes",
+      "fields_json": "[{\"name\":\"title\",\"type\":\"string\"},{\"name\":\"n\",\"type\":\"number\"}]",
+      "id": 1,
+      "namespace": "test/space",
+      "text_json": "[\"title\"]",
+      "updated_at": "nowT.Z"
+     }
+    ],
+    "home.sqlite_sequence": [
+     {
+      "name": "automation_definitions",
+      "seq": 0
+     },
+     {
+      "name": "bus_events",
+      "seq": 2
+     },
+     {
+      "name": "document_collections",
+      "seq": 1
+     },
+     {
+      "name": "outpost_outbox",
+      "seq": 0
+     }
+    ]
+   }
+  },
+  {
    "name": "documents of a fenced home",
    "seeds": null,
    "calls": [

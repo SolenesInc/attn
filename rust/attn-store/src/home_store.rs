@@ -15,7 +15,7 @@ use crate::files::Files;
 use crate::outpost_copy::{
     OutboxBatch, SESSIONS, TERMINAL_BINDINGS, copy_row, copy_seq, current_copy_rows, query_outbox,
 };
-use crate::sql::Sql;
+use crate::sql::{Row, Sql};
 use crate::store::{Shared, in_memory};
 
 /// Go's HomeStore: what of home.db needs no session, no copy and nothing of the machine.
@@ -34,10 +34,10 @@ impl Drop for Fence {
 }
 
 pub(crate) fn read_settings(home: &Connection) -> Result<BTreeMap<String, String>> {
-    let setting = |row: &rusqlite::Row| {
+    let setting = |row: &Row| {
         Ok((
             row.get(0)?,
-            row.get::<_, Option<String>>(1)?.unwrap_or_default(),
+            row.get::<Option<String>>(1)?.unwrap_or_default(),
         ))
     };
     let read = home.all("SELECT key, value FROM settings", [], setting);

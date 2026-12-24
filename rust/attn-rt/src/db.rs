@@ -6,8 +6,8 @@ use std::time::Duration;
 
 use parking_lot::{Mutex, RwLock};
 use rusqlite::functions::{Context, FunctionFlags};
-use rusqlite::types::ValueRef;
-use rusqlite::{Connection, OpenFlags, Transaction, TransactionBehavior};
+use rusqlite::types::{FromSql, ValueRef};
+use rusqlite::{Connection, OpenFlags, Row, Transaction, TransactionBehavior};
 use tokio::sync::{mpsc, oneshot};
 use tokio_util::task::TaskTracker;
 use tokio_util::task::task_tracker::TaskTrackerToken;
@@ -91,6 +91,22 @@ fn register_functions(
         FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC,
         move |ctx| home_setting(&string_argument(ctx, 0)?).map_err(refused),
     )
+}
+
+/// A column whose text may be stored as bytes, which Go scans like a text. A byte that is not UTF-8 becomes U+FFFD, where a
+/// string of Go keeps it until it is sent. rusqlite refuses both.
+pub fn scan<T: FromSql>(row: &Row, column: usize) -> rusqlite::Result<T> {
+    let value = row.get_ref(column)?;
+    let (ValueRef::Text(raw) | ValueRef::Blob(raw)) = value else {
+        return row.get(column);
+    };
+    let as_text = || {
+        let text = golang::tolerant_text(raw);
+        T::column_result(ValueRef::Text(text.as_bytes()))
+    };
+    T::column_result(value)
+        .or_else(|_| as_text())
+        .or_else(|_| row.get(column))
 }
 
 /// What go-sqlite3 gives a function that takes a string, short of the bytes that are not UTF-8.

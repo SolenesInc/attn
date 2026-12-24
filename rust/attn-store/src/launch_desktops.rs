@@ -9,7 +9,7 @@ use attn_protocol::{ChatSignInPlace, SessionID};
 use attn_rt::bus::Event;
 use attn_rt::docstore::{self, Change, Write, Written};
 use attn_rt::golang::{self, quote};
-use rusqlite::{Connection, OptionalExtension, Params, Row, params};
+use rusqlite::{Connection, OptionalExtension, Params, params};
 
 use crate::asks::{OPEN_ASK, expect_open_ask};
 use crate::bus;
@@ -22,7 +22,7 @@ use crate::profiles::{
     place_session_in_tree, profile_desktops, refused, write_arrangement,
 };
 use crate::session_labels::session_label_in;
-use crate::sql::Sql;
+use crate::sql::{Row, Sql};
 use crate::store::Store;
 
 /// Where an automation or a crew member opens its sessions: a desktop of its own, a new one of this name, or the one

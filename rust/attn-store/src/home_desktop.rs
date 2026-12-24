@@ -4,7 +4,9 @@ use attn_garden::profiles::{self, Code, DESKTOP_KIND_HOME, Desktop};
 use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::error::{Result, StoreError};
-use crate::profiles::{Arranging, load_desktop, new_split_id, refused};
+use crate::profiles::{
+    Arranging, checked_edit, load_desktop, new_split_id, order_desktops, profile_desktops, refused,
+};
 use crate::sql::Sql;
 use crate::store::{Shared, Store};
 
@@ -57,6 +59,16 @@ pub(crate) fn refuse_home_desktop(desktop: &Desktop, refusal: &str) -> Result<()
     }
 }
 
+fn home_of(at: &Arranging, profile_id: &str) -> Result<Desktop> {
+    let query = "SELECT id FROM desktops WHERE profile_id = ? AND kind = 'home'";
+    let id: Option<String> = at.tx.value(query, [profile_id]).optional()?;
+    let Some(id) = id else {
+        let reason = format!("profile {profile_id} has no Home desktop");
+        return Err(refused(Code::NotFound, reason));
+    };
+    load_desktop(at.tx, &id)
+}
+
 impl Store {
     /// Says whether a Home is one of its profile's desktops. It is none until this is called.
     pub fn list_home_desktop(&self, listed: bool) {
@@ -66,33 +78,29 @@ impl Store {
     /// The profile's Home, listed or not.
     pub async fn home_desktop(&self, profile_id: &str) -> Result<Desktop> {
         let profile_id = profile_id.to_string();
-        let read = move |at: &Arranging| {
-            let query = "SELECT id FROM desktops WHERE profile_id = ? AND kind = 'home'";
-            let id: Option<String> = at.tx.value(query, [&profile_id]).optional()?;
-            let Some(id) = id else {
-                let reason = format!("profile {profile_id} has no Home desktop");
-                return Err(refused(Code::NotFound, reason));
-            };
-            load_desktop(at.tx, &id)
-        };
+        let read = move |at: &Arranging| home_of(at, &profile_id);
         self.0.profiles_tx(read).await
     }
 
     /// Gives Home its built-in tiles back, and puts it first.
     pub async fn reset_home_desktop(&self, profile_id: &str) -> Result<Vec<Desktop>> {
-        let home = self.home_desktop(profile_id).await?;
-        if self.0.unlisted_home(&home) {
-            return Err(refused(Code::Invalid, HOME_UNLISTED));
-        }
-        let reset = |desktop: Desktop| {
-            let tree = profiles::reset_home_tree(&desktop.tree, new_split_id);
-            Ok::<_, StoreError>(Desktop { tree, ..desktop })
+        let profile_id = profile_id.to_string();
+        let reset = move |at: &Arranging| {
+            let home = home_of(at, &profile_id)?;
+            if at.store.unlisted_home(&home) {
+                return Err(refused(Code::Invalid, HOME_UNLISTED));
+            }
+            checked_edit(at, &home.id, |desktop| {
+                let tree = profiles::reset_home_tree(&desktop.tree, new_split_id);
+                Ok(Desktop { tree, ..desktop })
+            })?;
+            let desktops = profile_desktops(at.tx, &profile_id)?;
+            let desktops = at.store.listed_desktops(desktops).into_iter();
+            let others = desktops.map(|desktop| desktop.id);
+            let others = others.filter(|id| *id != home.id);
+            let order: Vec<String> = std::iter::once(home.id.clone()).chain(others).collect();
+            order_desktops(at, &profile_id, &order)
         };
-        self.edit_desktop_arrangement(&home.id, reset).await?;
-        let (_, desktops) = self.profile_arrangement(profile_id).await?;
-        let others = desktops.into_iter().map(|desktop| desktop.id);
-        let others = others.filter(|id| *id != home.id);
-        let order = std::iter::once(home.id.clone()).chain(others).collect();
-        self.set_desktop_order(profile_id, order).await
+        self.0.profiles_tx(reset).await
     }
 }

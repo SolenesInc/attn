@@ -2,13 +2,13 @@ use std::time::SystemTime;
 
 use attn_rt::gojson::{self, is_default};
 use attn_rt::golang::{self, quote, rfc3339_nano, zero_if_null};
-use rusqlite::{Row, params};
+use rusqlite::params;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::value::RawValue;
 
 use crate::error::{Result, StoreError};
 use crate::files::{Files, begin};
-use crate::sql::Sql;
+use crate::sql::{Row, Sql};
 use crate::store::Store;
 use crate::worktree::{SetupPlugins, read_setup, setup_column};
 

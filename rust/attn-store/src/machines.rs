@@ -2,7 +2,7 @@ use attn_rt::bus::{Event, log};
 use attn_rt::docstore::collection_in;
 use attn_rt::golang::{self, quote};
 use attn_schema::outpost_rekey::rekey_outpost_references;
-use rusqlite::{Connection, OptionalExtension, Row, params};
+use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
 
 use crate::error::{Result, StoreError};
@@ -10,7 +10,7 @@ use crate::files::Files;
 use crate::home_store::read_settings;
 use crate::machine_store::read_machine_settings;
 use crate::mirror_db::load_mirror_state;
-use crate::sql::Sql;
+use crate::sql::{Row, Sql};
 use crate::store::{Shared, Store};
 
 pub const TRANSPORT_REVERSE: &str = "reverse";
@@ -314,7 +314,7 @@ impl Store {
             let tx = files.begin()?;
             let query = "SELECT COALESCE(home,''), projects_directory FROM machines WHERE id=? AND transport != 'self'";
             let current = tx.one(query, [&id], |row| {
-                Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+                Ok((row.get::<String>(0)?, row.get::<String>(1)?))
             });
             let Some((current_home, current_projects)) = current.optional()? else {
                 return Err(no_outpost(&id));

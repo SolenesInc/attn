@@ -12,7 +12,7 @@ use crate::Store;
 use crate::error::{Doing, Result};
 use crate::garden_nudges::{SeedWatch, subscribe};
 use crate::seed_waits::{WaitEnding, end_seed_wait};
-use crate::sql::Sql;
+use crate::sql::{Row, Sql};
 
 /// The body of a seed that still holds it itself, from before bodies had a collection of their own.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -72,7 +72,7 @@ impl Store {
         );
         self.0
             .unlocked_read(move |home| {
-                let inline = |row: &rusqlite::Row| {
+                let inline = |row: &Row| {
                     Ok(InlineSeedBody {
                         id: row.get(0)?,
                         body: row.get(1)?,

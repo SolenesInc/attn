@@ -6,13 +6,13 @@ use attn_protocol::{
     AttachmentOwner, QuickCaptureMailbox, QuickCaptureRecord, QuickCaptureSendMessage,
 };
 use attn_rt::golang;
-use rusqlite::{Connection, OptionalExtension, Row, params};
+use rusqlite::{Connection, OptionalExtension, params};
 use uuid::Uuid;
 
 use crate::attachments::{commit_attachments, committed_attachments};
 use crate::error::{Doing, Kind, Result, StoreError};
 use crate::inbox::put_inbox;
-use crate::sql::Sql;
+use crate::sql::{Row, Sql};
 use crate::store::Store;
 
 const QUICK_CAPTURE_SELECT: &str = "SELECT u.id,u.mailbox_kind,u.mailbox_member_id,u.mailbox_session_id,u.body,u.created_at,COALESCE(i.read_at,'')

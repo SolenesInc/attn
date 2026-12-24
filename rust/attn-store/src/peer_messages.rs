@@ -4,12 +4,12 @@ use attn_foundation::who::{Address, Party};
 use attn_garden::inbox::{Item, Message, PEER_MESSAGE, PeerGuardCounts, PeerRecord};
 use attn_protocol::{PeerTurn, SessionID};
 use attn_rt::golang;
-use rusqlite::{Connection, Row, params};
+use rusqlite::{Connection, params};
 
 use crate::asks::no_time;
 use crate::error::{Doing, Kind, Result, StoreError};
 use crate::inbox::{acknowledge_read, address_json, items_json, put_inbox};
-use crate::sql::Sql;
+use crate::sql::{Row, Sql};
 use crate::store::Store;
 
 const RFC3339_NANO_LAYOUT: &str = "2006-01-02T15:04:05.999999999Z07:00";
@@ -73,7 +73,8 @@ fn record_of(conn: &Connection, id: &str) -> Result<PeerRecord> {
 	",
         )?;
         let mut rows = statement.query([PEER_MESSAGE, id])?;
-        rows.next()?.map(scan_record).transpose()
+        let found = rows.next()?.map(|row| scan_record(&Row::of(row)));
+        found.transpose()
     };
     read().doing(|| "read peer message")?.ok_or_else(not_found)
 }
@@ -151,7 +152,7 @@ impl Store {
         let body = body.to_string();
         self.0
             .locked(move |files| {
-                let counts = files.home().query_row(
+                let counts = files.home().one(
                     "
 		SELECT
 			EXISTS (
@@ -186,8 +187,8 @@ impl Store {
                     |row| {
                         Ok(PeerGuardCounts {
                             duplicate_from_sender: row.get(0)?,
-                            from_sender_in_window: row.get::<_, i64>(1)? as usize,
-                            unread_for_recipient: row.get::<_, i64>(2)? as usize,
+                            from_sender_in_window: row.get::<i64>(1)? as usize,
+                            unread_for_recipient: row.get::<i64>(2)? as usize,
                         })
                     },
                 );

@@ -5,11 +5,11 @@ use attn_foundation::who::{Address, Party};
 use attn_garden::garden::events::stronger_change;
 use attn_garden::inbox::{AUTHORIZATION, Item, SEED_UPDATE};
 use attn_rt::golang;
-use rusqlite::{Connection, OptionalExtension, Row, params};
+use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::error::{Doing, Result, StoreError};
 use crate::inbox::{InboxKey, put_inbox};
-use crate::sql::Sql;
+use crate::sql::{Row, Sql};
 use crate::store::Store;
 
 /// Who hears of what happens to a seed.
@@ -62,7 +62,7 @@ pub(crate) fn scanned_who<T>(
     match parse(&text) {
         Ok(found) => Ok(Some(found)),
         Err(err) => {
-            let name = row.as_ref().column_name(index)?;
+            let name = row.column_name(index)?;
             let failed = StoreError::new(format!(
                 "sql: Scan error on column index {index}, name {}: {err}",
                 golang::quote(name)
@@ -130,6 +130,7 @@ impl Store {
                     .doing(|| "list garden seed watches")?;
                 let watches = listed
                     .query_map([ids], |row| {
+                        let row = &Row::of(row);
                         let watcher = scanned_who(row, 0, Party::parse)?;
                         let seed_id = row.get(1)?;
                         Ok(watcher.map(|watcher| SeedWatch { watcher, seed_id }))
@@ -224,7 +225,7 @@ impl Store {
                         .one(
                             "SELECT id, hint FROM inbox_items WHERE address=? AND kind=? AND coalesce_key=? AND read_at=''",
                             params![to, SEED_UPDATE, seed_id],
-                            |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)),
+                            |row| Ok((row.get::<String>(0)?, row.get::<String>(1)?)),
                         )
                         .optional()?;
                     let Some((existing, held)) = held else {
@@ -293,7 +294,7 @@ impl Store {
                 let found = files
                     .home()
                     .all(query, [SEED_UPDATE], |row| {
-                        Ok((row.get::<_, String>(0)?, row.get(1)?, row.get(2)?))
+                        Ok((row.get::<String>(0)?, row.get(1)?, row.get(2)?))
                     })
                     .doing(|| "read all queued Garden seed mailbox items")?;
                 let mut items = Vec::with_capacity(found.len());
@@ -317,7 +318,7 @@ impl Store {
                 let found = files
                     .home()
                     .all(query, [AUTHORIZATION], |row| {
-                        Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+                        Ok((row.get::<String>(0)?, row.get::<String>(1)?))
                     })
                     .doing(|| "read queued authorizations")?;
                 let mut keys = Vec::with_capacity(found.len());

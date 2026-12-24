@@ -32,7 +32,7 @@ impl Store {
                 |row| {
                     Ok(SessionActivity {
                         line: row.get(0)?,
-                        at: parse_store_time(&row.get::<_, String>(1)?),
+                        at: parse_store_time(&row.get::<String>(1)?),
                         cursor: row.get(2)?,
                     })
                 },

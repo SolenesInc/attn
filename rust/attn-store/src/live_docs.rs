@@ -1,10 +1,10 @@
 use attn_rt::golang;
-use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
+use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
 use crate::Store;
 use crate::error::Result;
 use crate::files::Files;
-use crate::sql::Sql;
+use crate::sql::{Row, Sql};
 
 /// Go's receipt: the tripwire of `attndoc.rs` (measured at most 50 operations in one session). It keeps the ids of recent
 /// operations, so a client that comes back sends none twice.

@@ -4,7 +4,7 @@ use rusqlite::{Connection, Transaction, TransactionBehavior};
 
 use crate::error::Result;
 use crate::mirror_db::MIRROR_DB_FILE_NAME;
-use crate::sql::{KEPT_STATEMENTS, Sql};
+use crate::sql::{KEPT_STATEMENTS, Row, Sql};
 use crate::store::{Shared, home_setting};
 
 /// What a closure on a database thread works with: every file, and the store's memory. Which lock the closure holds is
@@ -113,6 +113,19 @@ impl<'a> Files<'a> {
             self.store
                 .log(format!("exec error: {err} (query: {start}...)"));
         }
+    }
+
+    /// The rows that can be read. Those that cannot are only logged.
+    pub(crate) fn readable_or_log<T>(
+        &self,
+        conn: &Connection,
+        doing: &str,
+        query: &str,
+        mut read: impl FnMut(&Row) -> rusqlite::Result<T>,
+    ) -> Vec<T> {
+        let log = |err: &rusqlite::Error| self.store.log(format!("{doing}: {err}"));
+        let rows = conn.readable(query, [], |row| read(row).inspect_err(&log));
+        rows.inspect_err(&log).unwrap_or_default()
     }
 
     /// A transaction on home.db. Dropping it rolls it back.

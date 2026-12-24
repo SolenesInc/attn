@@ -1,8 +1,8 @@
 use attn_protocol::{Attachment, AttachmentOwner};
-use rusqlite::{Connection, OptionalExtension, Params, Row, params};
+use rusqlite::{Connection, OptionalExtension, Params, params};
 
 use crate::error::{Kind, Result, StoreError};
-use crate::sql::Sql;
+use crate::sql::{Row, Sql};
 use crate::store::Store;
 
 pub const ATTACHMENT_STAGED: &str = "staged";

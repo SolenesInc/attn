@@ -888,6 +888,775 @@
    }
   },
   {
+   "name": "names that are not UTF-8",
+   "seeds": [
+    {
+     "file": "home",
+     "sql": "INSERT INTO machines (id, name, transport, destination, added_at) VALUES ('box', 'box', 'ssh', 'me@box', '2025-01-01T00:00:00Z')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO profiles (id, name, current_desktop_id, last_used_at, created_at) VALUES ('profile-work', 'Work', 'profile-work/desktop_1', '2024-01-01T00:00:00Z', '2025-01-01T00:00:00Z')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO desktops (id, profile_id, name, kind, order_key, tree_json, active_pane_id, revision, created_at, updated_at) VALUES\n\t\t('profile-work/home', 'profile-work', '', 'home', '9', '', '', 1, '', ''), ('profile-work/desktop_1', 'profile-work', '', 'desktop', 'i', '{\"type\":\"split\",\"split_id\":\"s-1\",\"direction\":\"vertical\",\"ratio\":0.4,\"ratio_locked\":true,\"children\":[{\"type\":\"pane\",\"pane_id\":\"a\"},{\"type\":\"split\",\"split_id\":\"s-2\",\"direction\":\"vertical\",\"ratio\":0.5,\"children\":[\n\t\t{\"type\":\"split\",\"split_id\":\"s-3\",\"direction\":\"horizontal\",\"ratio\":0.5,\"children\":[{\"type\":\"pane\",\"pane_id\":\"b\"},{\"type\":\"tile\",\"tile_id\":\"w\",\"tile_kind\":\"markdown\",\"tile_params\":\"/srv/a <b>.md\"}]},{\"type\":\"tile\",\"tile_id\":\"web\",\"tile_kind\":\"browser\",\"tile_params\":\"https://example.com\"}]}]}', 'a', 3, '', ''),\n\t\t('profile-work/desktop_2', 'profile-work', 'Second', 'desktop', 'r', '{\"type\":\"pane\",\"pane_id\":\"c\"}', 'c', 1, '', ''), ('named', 'profile-work', 'Named', 'desktop', 'v', '', '', 1, '', ''), ('empty', 'profile-work', '', 'desktop', 'x', '', '', 1, '', '')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO sessions (id, user_label, directory, agent, profile_id, host, closed_at) VALUES\n\t\t('here', 'Here <1>', '/srv', 'claude', 'profile-00000000-0000-0000-0000-000000000000', '00000000-0000-0000-0000-000000000000', ''), ('one', 'One', '/srv', 'claude', 'profile-work', '00000000-0000-0000-0000-000000000000', ''),\n\t\t('two', '', '/srv/two', 'codex', 'profile-work', '00000000-0000-0000-0000-000000000000', ''), ('three', 'Three', '/srv', 'claude', 'profile-work', 'box', ''),\n\t\t('loose', '', '/', 'claude', 'profile-work', '00000000-0000-0000-0000-000000000000', ''), ('shell', '', '/srv', 'shell', 'profile-work', '00000000-0000-0000-0000-000000000000', ''),\n\t\t('gone', 'Gone', '/srv', 'claude', 'profile-work', '00000000-0000-0000-0000-000000000000', '2025-01-02T00:00:00Z'), ('nowhere', '', '/srv', 'claude', '', '00000000-0000-0000-0000-000000000000', '')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO session_runtime (session_id, harness_title) VALUES ('two', 'A title')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO terminal_bindings (terminal_id, session_id) VALUES ('t-one', 'one'), ('t-two', 'two'), ('t-three', 'three'), ('t-loose', 'loose')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO desktop_panes (pane_id, desktop_id, kind, session_id, runtime_id, title, status, created_at, updated_at) VALUES ('a', 'profile-work/desktop_1', 'agent', 'one', 't-one', 'One', 'ready', '2025-01-01T00:00:00Z', ''),\n\t\t('b', 'profile-work/desktop_1', 'agent', 'two', 't-two', 'Two', 'ready', '2025-01-02T00:00:00Z', ''), ('c', 'profile-work/desktop_2', 'agent', 'three', 't-three', 'Three', 'ready', '2025-01-03T00:00:00Z', '')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO automation_definitions (id, name, enabled, revision, spec_json, created_at, updated_at, deleted_at, profile_id) VALUES (7, 'Nightly', 1, 1, '{}', '', '', '', 'profile-work'), (8, 'Weekly', 1, 1, '{}', '', '', '', 'profile-work'),\n\t\t(9, 'To a member', 1, 1, '{\"member\":\"ada\"}', '', '', '', 'profile-work'), (10, 'Deleted', 1, 1, '{}', '', '', '2025-01-01T00:00:00Z', 'profile-work'), (11, 'New', 1, 1, '{}', '', '', '', 'profile-work')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO crew_members (member_key, profile_id, name, retired_at) VALUES ('ada', 'profile-work', 'Ada', ''), ('bee', 'profile-work', 'Bee', ''), ('cee', 'profile-work', 'Cee', ''), ('dee', 'profile-work', 'Dee', '2025-01-01T00:00:00Z'), ('eve', 'profile-00000000-0000-0000-0000-000000000000', 'Eve', '')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO launch_desktops VALUES ('automation', '7', 'named', 1), ('automation', '8', 'missing', 1), ('crew', 'ada', 'profile-work/desktop_2', 0), ('crew', 'bee', 'missing', 0), ('crew', 'cee', 'profile-work/desktop_5', 1), ('crew', 'eve', 'missing-too', 1)"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO document_collections (id, namespace, collection, fields_json, text_json, updated_at) VALUES (6, 'core/crew', 'members', '[]', '[]', '')"
+    },
+    {
+     "file": "home",
+     "sql": "CREATE TABLE doc_6 (id TEXT NOT NULL PRIMARY KEY, body TEXT NOT NULL, rev INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL, updated_at TEXT NOT NULL) WITHOUT ROWID"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO doc_6 VALUES ('ada', '{\"name\":\"Ada\"}', 1, '2025-01-01T00:00:00Z', '2025-01-01T00:00:00Z')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO doc_6 VALUES ('bee', '{\"name\":\"Bee\"}', 1, '2025-01-01T00:00:00Z', '2025-01-01T00:00:00Z')"
+    },
+    {
+     "file": "home",
+     "sql": "UPDATE profiles SET name = CAST(x'57ff6b' AS TEXT) WHERE id = 'profile-work'"
+    },
+    {
+     "file": "home",
+     "sql": "UPDATE desktops SET name = CAST(x'4eff' AS TEXT) WHERE id = 'named'"
+    },
+    {
+     "file": "home",
+     "sql": "UPDATE desktop_panes SET title = CAST(x'61e282' AS TEXT), error = CAST(x'ff62' AS TEXT) WHERE pane_id = 'a'"
+    },
+    {
+     "file": "home",
+     "sql": "UPDATE automation_definitions SET name = CAST(x'41ff' AS TEXT)"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO profile_settings (profile_id, key, value) VALUES ('profile-work', 'k', CAST(x'76ff' AS TEXT))"
+    }
+   ],
+   "calls": [
+    {
+     "op": "GetProfile",
+     "args": [
+      "profile-work"
+     ],
+     "answer": {
+      "chief_session_id": "",
+      "current_desktop_id": "profile-work/desktop_1",
+      "deleted_at": "",
+      "id": "profile-work",
+      "last_used_at": "2024-01-01T00:00:00Z",
+      "name": "W�k",
+      "revision": 1
+     }
+    },
+    {
+     "op": "ListProfiles",
+     "args": [
+      true
+     ],
+     "answer": [
+      {
+       "chief_session_id": "",
+       "current_desktop_id": "profile-00000000-0000-0000-0000-000000000000/desktop_1",
+       "deleted_at": "",
+       "id": "profile-00000000-0000-0000-0000-000000000000",
+       "last_used_at": "",
+       "name": "Default",
+       "revision": 1
+      },
+      {
+       "chief_session_id": "",
+       "current_desktop_id": "profile-work/desktop_1",
+       "deleted_at": "",
+       "id": "profile-work",
+       "last_used_at": "2024-01-01T00:00:00Z",
+       "name": "W�k",
+       "revision": 1
+      }
+     ]
+    },
+    {
+     "op": "ProfileArrangement",
+     "args": [
+      "profile-work"
+     ],
+     "answer": [
+      {
+       "chief_session_id": "",
+       "current_desktop_id": "profile-work/desktop_1",
+       "deleted_at": "",
+       "id": "profile-work",
+       "last_used_at": "2024-01-01T00:00:00Z",
+       "name": "W�k",
+       "revision": 1
+      },
+      [
+       {
+        "active_pane_id": "a",
+        "ephemeral": false,
+        "focus_history": [],
+        "id": "profile-work/desktop_1",
+        "kind": "desktop",
+        "name": "",
+        "narrowest_cols": 0,
+        "order_key": "i",
+        "panes": [
+         {
+          "desktop_id": "profile-work/desktop_1",
+          "error": "�b",
+          "kind": "agent",
+          "pane_id": "a",
+          "runtime_id": "t-one",
+          "session_id": "one",
+          "status": "ready",
+          "title": "a��"
+         },
+         {
+          "desktop_id": "profile-work/desktop_1",
+          "error": "",
+          "kind": "agent",
+          "pane_id": "b",
+          "runtime_id": "t-two",
+          "session_id": "two",
+          "status": "ready",
+          "title": "Two"
+         }
+        ],
+        "profile_id": "profile-work",
+        "revision": 3,
+        "shortcut_slot": 1,
+        "tree": {
+         "children": [
+          {
+           "pane_id": "a",
+           "type": "pane"
+          },
+          {
+           "children": [
+            {
+             "children": [
+              {
+               "pane_id": "b",
+               "type": "pane"
+              },
+              {
+               "tile_id": "w",
+               "tile_kind": "markdown",
+               "tile_params": "/srv/a <b>.md",
+               "type": "tile"
+              }
+             ],
+             "direction": "horizontal",
+             "ratio": 0.5,
+             "split_id": "s-3",
+             "type": "split"
+            },
+            {
+             "tile_id": "web",
+             "tile_kind": "browser",
+             "tile_params": "https://example.com",
+             "type": "tile"
+            }
+           ],
+           "direction": "vertical",
+           "ratio": 0.5,
+           "split_id": "s-2",
+           "type": "split"
+          }
+         ],
+         "direction": "vertical",
+         "ratio": 0.4,
+         "ratio_locked": true,
+         "split_id": "s-1",
+         "type": "split"
+        }
+       },
+       {
+        "active_pane_id": "c",
+        "ephemeral": false,
+        "focus_history": [],
+        "id": "profile-work/desktop_2",
+        "kind": "desktop",
+        "name": "Second",
+        "narrowest_cols": 0,
+        "order_key": "r",
+        "panes": [
+         {
+          "desktop_id": "profile-work/desktop_2",
+          "error": "",
+          "kind": "agent",
+          "pane_id": "c",
+          "runtime_id": "t-three",
+          "session_id": "three",
+          "status": "ready",
+          "title": "Three"
+         }
+        ],
+        "profile_id": "profile-work",
+        "revision": 1,
+        "shortcut_slot": 2,
+        "tree": {
+         "pane_id": "c",
+         "type": "pane"
+        }
+       },
+       {
+        "active_pane_id": "",
+        "ephemeral": false,
+        "focus_history": [],
+        "id": "named",
+        "kind": "desktop",
+        "name": "N�",
+        "narrowest_cols": 0,
+        "order_key": "v",
+        "panes": [],
+        "profile_id": "profile-work",
+        "revision": 1,
+        "shortcut_slot": 0,
+        "tree": {
+         "type": ""
+        }
+       },
+       {
+        "active_pane_id": "",
+        "ephemeral": false,
+        "focus_history": [],
+        "id": "empty",
+        "kind": "desktop",
+        "name": "",
+        "narrowest_cols": 0,
+        "order_key": "x",
+        "panes": [],
+        "profile_id": "profile-work",
+        "revision": 1,
+        "shortcut_slot": 0,
+        "tree": {
+         "type": ""
+        }
+       }
+      ]
+     ]
+    },
+    {
+     "op": "GetDesktop",
+     "args": [
+      "named"
+     ],
+     "answer": {
+      "active_pane_id": "",
+      "ephemeral": false,
+      "focus_history": [],
+      "id": "named",
+      "kind": "desktop",
+      "name": "N�",
+      "narrowest_cols": 0,
+      "order_key": "v",
+      "panes": [],
+      "profile_id": "profile-work",
+      "revision": 1,
+      "shortcut_slot": 0,
+      "tree": {
+       "type": ""
+      }
+     }
+    },
+    {
+     "op": "RenameDesktop",
+     "args": [
+      "profile-work/desktop_2",
+      "Later"
+     ],
+     "answer": {
+      "active_pane_id": "c",
+      "ephemeral": false,
+      "focus_history": [],
+      "id": "profile-work/desktop_2",
+      "kind": "desktop",
+      "name": "Later",
+      "narrowest_cols": 0,
+      "order_key": "r",
+      "panes": [
+       {
+        "desktop_id": "profile-work/desktop_2",
+        "error": "",
+        "kind": "agent",
+        "pane_id": "c",
+        "runtime_id": "t-three",
+        "session_id": "three",
+        "status": "ready",
+        "title": "Three"
+       }
+      ],
+      "profile_id": "profile-work",
+      "revision": 2,
+      "shortcut_slot": 2,
+      "tree": {
+       "pane_id": "c",
+       "type": "pane"
+      }
+     }
+    },
+    {
+     "op": "RemoveLeaf",
+     "args": [
+      "profile-work/desktop_1",
+      "w"
+     ],
+     "answer": {
+      "active_pane_id": "a",
+      "ephemeral": false,
+      "focus_history": [
+       "a"
+      ],
+      "id": "profile-work/desktop_1",
+      "kind": "desktop",
+      "name": "",
+      "narrowest_cols": 0,
+      "order_key": "i",
+      "panes": [
+       {
+        "desktop_id": "profile-work/desktop_1",
+        "error": "�b",
+        "kind": "agent",
+        "pane_id": "a",
+        "runtime_id": "t-one",
+        "session_id": "one",
+        "status": "ready",
+        "title": "a��"
+       },
+       {
+        "desktop_id": "profile-work/desktop_1",
+        "error": "",
+        "kind": "agent",
+        "pane_id": "b",
+        "runtime_id": "t-two",
+        "session_id": "two",
+        "status": "ready",
+        "title": "Two"
+       }
+      ],
+      "profile_id": "profile-work",
+      "revision": 4,
+      "shortcut_slot": 1,
+      "tree": {
+       "children": [
+        {
+         "pane_id": "a",
+         "type": "pane"
+        },
+        {
+         "children": [
+          {
+           "pane_id": "b",
+           "type": "pane"
+          },
+          {
+           "tile_id": "web",
+           "tile_kind": "browser",
+           "tile_params": "https://example.com",
+           "type": "tile"
+          }
+         ],
+         "direction": "vertical",
+         "ratio": 0.5,
+         "split_id": "s-2",
+         "type": "split"
+        }
+       ],
+       "direction": "vertical",
+       "ratio": 0.4,
+       "ratio_locked": true,
+       "split_id": "s-1",
+       "type": "split"
+      }
+     }
+    },
+    {
+     "op": "GetDesktop",
+     "args": [
+      "profile-work/desktop_1"
+     ],
+     "answer": {
+      "active_pane_id": "a",
+      "ephemeral": false,
+      "focus_history": [
+       "a"
+      ],
+      "id": "profile-work/desktop_1",
+      "kind": "desktop",
+      "name": "",
+      "narrowest_cols": 0,
+      "order_key": "i",
+      "panes": [
+       {
+        "desktop_id": "profile-work/desktop_1",
+        "error": "�b",
+        "kind": "agent",
+        "pane_id": "a",
+        "runtime_id": "t-one",
+        "session_id": "one",
+        "status": "ready",
+        "title": "a��"
+       },
+       {
+        "desktop_id": "profile-work/desktop_1",
+        "error": "",
+        "kind": "agent",
+        "pane_id": "b",
+        "runtime_id": "t-two",
+        "session_id": "two",
+        "status": "ready",
+        "title": "Two"
+       }
+      ],
+      "profile_id": "profile-work",
+      "revision": 4,
+      "shortcut_slot": 1,
+      "tree": {
+       "children": [
+        {
+         "pane_id": "a",
+         "type": "pane"
+        },
+        {
+         "children": [
+          {
+           "pane_id": "b",
+           "type": "pane"
+          },
+          {
+           "tile_id": "web",
+           "tile_kind": "browser",
+           "tile_params": "https://example.com",
+           "type": "tile"
+          }
+         ],
+         "direction": "vertical",
+         "ratio": 0.5,
+         "split_id": "s-2",
+         "type": "split"
+        }
+       ],
+       "direction": "vertical",
+       "ratio": 0.4,
+       "ratio_locked": true,
+       "split_id": "s-1",
+       "type": "split"
+      }
+     }
+    },
+    {
+     "op": "LaunchDesktopItem",
+     "args": [
+      "automation",
+      "7"
+     ],
+     "answer": {
+      "confirmed": true,
+      "desktop_id": "named",
+      "id": "7",
+      "kind": "automation",
+      "label": "N� (no ⌘ number)",
+      "name": "A�",
+      "profile_id": "profile-work",
+      "profile_name": "W�k"
+     }
+    },
+    {
+     "op": "LaunchDesktopItems",
+     "args": [
+      "profile-work"
+     ],
+     "answer": [
+      {
+       "confirmed": true,
+       "desktop_id": "named",
+       "id": "7",
+       "kind": "automation",
+       "label": "N� (no ⌘ number)",
+       "name": "A�",
+       "profile_id": "profile-work",
+       "profile_name": "W�k"
+      },
+      {
+       "confirmed": true,
+       "desktop_id": "missing",
+       "id": "8",
+       "kind": "automation",
+       "label": "A� (no ⌘ number)",
+       "name": "A�",
+       "profile_id": "profile-work",
+       "profile_name": "W�k"
+      },
+      {
+       "confirmed": false,
+       "desktop_id": "",
+       "id": "11",
+       "kind": "automation",
+       "label": "A� (new)",
+       "name": "A�",
+       "profile_id": "profile-work",
+       "profile_name": "W�k"
+      },
+      {
+       "confirmed": false,
+       "desktop_id": "profile-work/desktop_2",
+       "id": "ada",
+       "kind": "crew",
+       "label": "2 · Later",
+       "name": "Ada",
+       "profile_id": "profile-work",
+       "profile_name": "W�k"
+      },
+      {
+       "confirmed": false,
+       "desktop_id": "missing",
+       "id": "bee",
+       "kind": "crew",
+       "label": "Bee (no ⌘ number)",
+       "name": "Bee",
+       "profile_id": "profile-work",
+       "profile_name": "W�k"
+      },
+      {
+       "confirmed": true,
+       "desktop_id": "profile-work/desktop_5",
+       "id": "cee",
+       "kind": "crew",
+       "label": "5 · Cee",
+       "name": "Cee",
+       "profile_id": "profile-work",
+       "profile_name": "W�k"
+      }
+     ]
+    },
+    {
+     "op": "ProfileSetting",
+     "args": [
+      "profile-work",
+      "k"
+     ],
+     "answer": "v�"
+    }
+   ],
+   "rows": {
+    "home.bus_events": [
+     {
+      "created_at": "nowTZ",
+      "name": "crew.updated",
+      "payload": "",
+      "seq": 1,
+      "source": "",
+      "subject": "ada"
+     }
+    ],
+    "home.desktop_panes": [
+     {
+      "created_at": "2025-01-01T00:00:00Z",
+      "desktop_id": "profile-work/desktop_1",
+      "error": "�b",
+      "kind": "agent",
+      "pane_id": "a",
+      "runtime_id": "t-one",
+      "session_id": "one",
+      "status": "ready",
+      "title": "a��",
+      "updated_at": "nowT.Z"
+     },
+     {
+      "created_at": "2025-01-02T00:00:00Z",
+      "desktop_id": "profile-work/desktop_1",
+      "error": "",
+      "kind": "agent",
+      "pane_id": "b",
+      "runtime_id": "t-two",
+      "session_id": "two",
+      "status": "ready",
+      "title": "Two",
+      "updated_at": "nowT.Z"
+     },
+     {
+      "created_at": "2025-01-03T00:00:00Z",
+      "desktop_id": "profile-work/desktop_2",
+      "error": "",
+      "kind": "agent",
+      "pane_id": "c",
+      "runtime_id": "t-three",
+      "session_id": "three",
+      "status": "ready",
+      "title": "Three",
+      "updated_at": ""
+     }
+    ],
+    "home.desktops": [
+     {
+      "active_pane_id": "",
+      "created_at": "",
+      "empty_since": "",
+      "ephemeral": 0,
+      "focus_history": "[]",
+      "id": "named",
+      "kind": "desktop",
+      "name": "N�",
+      "narrowest_cols": 0,
+      "order_key": "v",
+      "profile_id": "profile-work",
+      "revision": 1,
+      "tree_json": "",
+      "updated_at": ""
+     },
+     {
+      "active_pane_id": "",
+      "created_at": "",
+      "empty_since": "",
+      "ephemeral": 0,
+      "focus_history": "[]",
+      "id": "profile-work/home",
+      "kind": "home",
+      "name": "",
+      "narrowest_cols": 0,
+      "order_key": "9",
+      "profile_id": "profile-work",
+      "revision": 1,
+      "tree_json": "",
+      "updated_at": ""
+     },
+     {
+      "active_pane_id": "",
+      "created_at": "",
+      "empty_since": "nowT.Z",
+      "ephemeral": 0,
+      "focus_history": "[]",
+      "id": "empty",
+      "kind": "desktop",
+      "name": "",
+      "narrowest_cols": 0,
+      "order_key": "x",
+      "profile_id": "profile-work",
+      "revision": 1,
+      "tree_json": "",
+      "updated_at": ""
+     },
+     {
+      "active_pane_id": "",
+      "created_at": "1970-01-01T00:00:00.000000000Z",
+      "empty_since": "",
+      "ephemeral": 0,
+      "focus_history": "[]",
+      "id": "profile-00000000-0000-0000-0000-000000000000/desktop_1",
+      "kind": "desktop",
+      "name": "",
+      "narrowest_cols": 0,
+      "order_key": "i",
+      "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+      "revision": 1,
+      "tree_json": "",
+      "updated_at": "1970-01-01T00:00:00.000000000Z"
+     },
+     {
+      "active_pane_id": "",
+      "created_at": "1970-01-01T00:00:00.000000000Z",
+      "empty_since": "",
+      "ephemeral": 0,
+      "focus_history": "[]",
+      "id": "profile-00000000-0000-0000-0000-000000000000/home",
+      "kind": "home",
+      "name": "",
+      "narrowest_cols": 0,
+      "order_key": "9",
+      "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+      "revision": 1,
+      "tree_json": "",
+      "updated_at": "1970-01-01T00:00:00.000000000Z"
+     },
+     {
+      "active_pane_id": "a",
+      "created_at": "",
+      "empty_since": "",
+      "ephemeral": 0,
+      "focus_history": "[\"a\"]",
+      "id": "profile-work/desktop_1",
+      "kind": "desktop",
+      "name": "",
+      "narrowest_cols": 0,
+      "order_key": "i",
+      "profile_id": "profile-work",
+      "revision": 4,
+      "tree_json": "{\"type\":\"split\",\"split_id\":\"s-1\",\"direction\":\"vertical\",\"ratio\":0.4,\"ratio_locked\":true,\"children\":[{\"type\":\"pane\",\"pane_id\":\"a\"},{\"type\":\"split\",\"split_id\":\"s-2\",\"direction\":\"vertical\",\"ratio\":0.5,\"children\":[{\"type\":\"pane\",\"pane_id\":\"b\"},{\"type\":\"tile\",\"tile_id\":\"web\",\"tile_kind\":\"browser\",\"tile_params\":\"https://example.com\"}]}]}",
+      "updated_at": "nowT.Z"
+     },
+     {
+      "active_pane_id": "c",
+      "created_at": "",
+      "empty_since": "",
+      "ephemeral": 0,
+      "focus_history": "[]",
+      "id": "profile-work/desktop_2",
+      "kind": "desktop",
+      "name": "Later",
+      "narrowest_cols": 0,
+      "order_key": "r",
+      "profile_id": "profile-work",
+      "revision": 2,
+      "tree_json": "{\"type\":\"pane\",\"pane_id\":\"c\"}",
+      "updated_at": "nowT.Z"
+     }
+    ],
+    "home.sqlite_sequence": [
+     {
+      "name": "automation_definitions",
+      "seq": 11
+     },
+     {
+      "name": "bus_events",
+      "seq": 1
+     },
+     {
+      "name": "document_collections",
+      "seq": 6
+     },
+     {
+      "name": "outpost_outbox",
+      "seq": 3
+     }
+    ]
+   }
+  },
+  {
    "name": "no profile",
    "seeds": [
     {
@@ -11117,7 +11886,7 @@
        }
       ],
       {
-       "seq": 1
+       "later": true
       }
      ]
     },
@@ -11657,7 +12426,7 @@
        }
       ],
       {
-       "seq": 7
+       "later": true
       }
      ]
     },
@@ -12047,7 +12816,7 @@
        }
       ],
       {
-       "seq": 10
+       "later": true
       }
      ]
     },
@@ -12134,7 +12903,7 @@
        }
       ],
       {
-       "seq": 11
+       "later": true
       }
      ]
     },
@@ -12984,7 +13753,7 @@
        }
       ],
       {
-       "seq": 1
+       "later": true
       }
      ]
     },
@@ -13299,7 +14068,7 @@
        }
       ],
       {
-       "seq": 3
+       "later": true
       }
      ]
     },

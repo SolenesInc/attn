@@ -7,11 +7,11 @@ use attn_garden::profiles::{
 };
 use attn_rt::gojson;
 use attn_rt::golang::{self, quote};
-use rusqlite::{Connection, OptionalExtension, Row, params};
+use rusqlite::{Connection, OptionalExtension, params};
 
 use super::{new_profile_entity_id, refused};
 use crate::error::Result;
-use crate::sql::Sql;
+use crate::sql::{Row, Sql};
 
 const PROFILE_COLUMNS: &str =
     "id, name, current_desktop_id, last_used_at, revision, deleted_at, chief_session_id";

@@ -4,11 +4,11 @@ use std::time::SystemTime;
 use attn_foundation::protocol;
 use attn_protocol::SessionID;
 use attn_rt::golang::{self, quote};
-use rusqlite::{Row, params, params_from_iter};
+use rusqlite::{params, params_from_iter};
 
 use crate::error::{Result, StoreError};
 use crate::files::Files;
-use crate::sql::Sql;
+use crate::sql::{Row, Sql};
 use crate::store::Store;
 
 pub const PHONE_PUSH_LEVEL_ALL: &str = "all";

@@ -1,10 +1,10 @@
 use attn_rt::golang;
-use rusqlite::{Connection, OptionalExtension, Row, params};
+use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::Store;
 use crate::error::Result;
 use crate::files::Files;
-use crate::sql::Sql;
+use crate::sql::{Row, Sql};
 
 /// Go's receipt: a tripwire above a normal burst of editing together (measured at most 50 operations in one session). A
 /// client that is further behind gets a fresh snapshot.

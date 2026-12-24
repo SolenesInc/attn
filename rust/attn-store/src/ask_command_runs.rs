@@ -4,13 +4,13 @@ use attn_garden::inbox::Item;
 use attn_protocol::{AskCommandRunState, SessionID};
 use attn_rt::bus::Event;
 use attn_rt::golang;
-use rusqlite::{OptionalExtension, Row, params};
+use rusqlite::{OptionalExtension, params};
 
 use crate::asks::{OPEN_ASK, parse_sortable};
 use crate::bus::append;
 use crate::error::{Kind, Result, StoreError};
 use crate::inbox::put_new_inbox;
-use crate::sql::{Sql, Text};
+use crate::sql::{Row, Sql};
 use crate::store::Store;
 
 /// One run of a command of an ask.
@@ -45,9 +45,8 @@ fn command_run(row: &Row) -> rusqlite::Result<AskCommandRun> {
         state: row.get(5)?,
         exit_code: row.get(6)?,
         duration_ms: row.get(7)?,
-        why: row.get::<_, Text>(8)?.0,
-        started_at: parse_sortable(&row.get::<_, String>(9)?)
-            .filter(|at| *at != golang::zero_time()),
+        why: row.get(8)?,
+        started_at: parse_sortable(&row.get::<String>(9)?).filter(|at| *at != golang::zero_time()),
     })
 }
 
