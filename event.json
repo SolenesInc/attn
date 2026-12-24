@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: TestModulesRunTheBuiltInAgainWhenItsFirstVersionIsUndone",
+  "at": "2026-12-24T07:22:16.339Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/51530694481",
+  "repairs": "90b5902228"
+}
