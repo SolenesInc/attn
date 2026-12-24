@@ -40,9 +40,6 @@ func generate(root string, check bool) error {
 	if err := generateCatalog(root, check, "native/crates/attn-app/prompts/catalog.generated.json", func(id string) bool { return id == "annotation-terminal" || id == "annotation-label" }); err != nil {
 		return err
 	}
-	if err := generateRustValues(root, check, catalog); err != nil {
-		return err
-	}
 	return writeGenerated(root, check, "internal/prompts/"+prompts.ManifestPath, manifest)
 }
 

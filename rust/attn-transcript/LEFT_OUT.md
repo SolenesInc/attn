@@ -4,7 +4,7 @@ Each thing that Go has and this crate has not, with what happens in its place. A
 
 ## All packages
 
-- Go's tests that show wiring. The tests here compare values that Go prints: `internal/rustvalues` prints `testdata/values.json`, and `cmd/promptgen` prints `testdata/prompts.json`.
+- Go's tests that show wiring. The tests here compare values that Go prints: `internal/rustvalues` prints `testdata/values.json`, and `cmd/promptgen/rustvalues` prints `testdata/prompts.json`.
 - Go's zero value of a type that may hold nothing. `Option` takes its place, such as `Option<SystemTime>` for a time that a transcript does not give.
 - JSON that only Go's reader takes, and no writer of these files produces. A name in another case is read as an unknown name, which only a rate card refuses. A field that is given twice, a whole number written as `-0`, a null in the list of finished observations, and an object with serde's own key `$serde_json::private::RawValue` make the transcript line or the ledger unreadable. A tool call with that key is shown as it is written, its secrets too. The words of a refusal are serde's.
 - The bytes of a character that a limit cuts in two. U+FFFD takes their place, as in Go once the text is written as JSON.

@@ -1,11 +1,14 @@
 package main
 
 import (
+	"bytes"
 	"cmp"
 	"crypto/sha256"
 	"encoding/json"
+	"flag"
 	"fmt"
 	"io/fs"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -17,7 +20,7 @@ import (
 	"github.com/victorarias/attn/internal/protocol"
 )
 
-const rustValues = "rust/attn-transcript/testdata/prompts.json"
+const output = "rust/attn-transcript/testdata/prompts.json"
 
 // Five conditions make 32 cases. The launch prompt has 20, so an event with more takes each condition alone, each pair, and all but one.
 const everyMaskUpTo = 5
@@ -48,7 +51,21 @@ type bundledSkill struct {
 	Files       string `json:"files"`
 }
 
-func generateRustValues(root string, check bool, catalog *prompts.Catalog) error {
+// The prompt editor builds promptgen from the prompt package alone, so what needs other packages is printed here.
+func main() {
+	check := flag.Bool("check", false, "Fail if the values are stale")
+	flag.Parse()
+	if err := generate(*check); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
+
+func generate(check bool) error {
+	catalog, err := prompts.Load(os.DirFS("internal/prompts"))
+	if err != nil {
+		return err
+	}
 	var events []renderedEvent
 	for _, recipient := range catalog.Recipients() {
 		for _, event := range recipient.Events {
@@ -86,7 +103,14 @@ func generateRustValues(root string, check bool, catalog *prompts.Catalog) error
 	if err != nil {
 		return err
 	}
-	return writeGenerated(root, check, rustValues, data)
+	data = append(data, '\n')
+	if existing, _ := os.ReadFile(output); bytes.Equal(existing, data) {
+		return nil
+	}
+	if check {
+		return fmt.Errorf("%s is stale; run make generate-prompts", output)
+	}
+	return os.WriteFile(output, data, 0o644)
 }
 
 func hash(text string) string { return fmt.Sprintf("%x", sha256.Sum256([]byte(text))) }
@@ -118,7 +142,8 @@ func renderAcrossConditions(catalog *prompts.Catalog, recipient string, event pr
 	if err != nil {
 		return rendered, err
 	}
-	conditions := conditionalFields(event.Body)
+	conditions := map[string]bool{}
+	conditionalFields(event.Body, conditions)
 	for _, field := range fields {
 		if conditions[field.Name] {
 			rendered.Variables = append(rendered.Variables, field.Name)
@@ -247,5 +272,17 @@ func delegationTexts() map[string]map[string]string {
 			task, guidance, _ := strings.Cut(question, "|")
 			return hash(prompts.DelegationOpeningWithGuidance(task, guidance))
 		}, "|", "Task {{guidance}}|Guidance", " Task \n|"),
+	}
+}
+
+func conditionalFields(node prompts.Node, found map[string]bool) {
+	if node.Condition != nil {
+		found[node.Condition.Field.Name] = true
+	}
+	for _, child := range node.Children {
+		conditionalFields(child, found)
+	}
+	for _, binding := range node.Bindings {
+		conditionalFields(binding.Node, found)
 	}
 }
