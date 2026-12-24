@@ -1,6 +1,7 @@
 package foldertrust
 
 import (
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -9,6 +10,7 @@ import (
 	"github.com/victorarias/attn/internal/git"
 )
 
+// testdata/cases.json is what the Rust port in rust/attn-git is checked against too.
 func TestAFolderIsTrustedUnderATrustedRootOrWhereAnAgentOfTheProfileWorked(t *testing.T) {
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
@@ -52,39 +54,28 @@ func TestAFolderIsTrustedUnderATrustedRootOrWhereAnAgentOfTheProfileWorked(t *te
 	}
 	roots := []string{filepath.Join(root, "projects"), filepath.Join(root, "notebook")}
 
-	for _, c := range []struct {
-		name    string
-		folder  string
-		worked  []string
-		trusted bool
-	}{
-		{name: "a folder under the projects folder nobody worked in", folder: "projects/scratch", trusted: true},
-		{name: "the projects folder itself", folder: "projects", trusted: true},
-		{name: "a repository under the projects folder nobody worked in", folder: "projects/garden", trusted: true},
-		{name: "a folder in the Notebook nobody worked in", folder: "notebook/crew/keel", trusted: true},
-		{name: "a folder beside the projects folder whose name starts the same", folder: "projects-old/scratch"},
-		{name: "the repository an agent worked in", folder: "shop", worked: []string{"shop"}, trusted: true},
-		{name: "a worktree of a repository an agent worked in", folder: "shop--nightly", worked: []string{"shop"}, trusted: true},
-		{name: "the repository of a worktree an agent worked in", folder: "shop", worked: []string{"shop--nightly"}, trusted: true},
-		{name: "a subfolder of a repository an agent worked in", folder: "shop/pkg2", worked: []string{"shop"}, trusted: true},
-		{name: "a subfolder beside the one an agent worked in", folder: "shop/pkg2", worked: []string{"shop/pkg1"}, trusted: true},
-		{name: "another clone of a repository an agent worked in", folder: "shop-review", worked: []string{"shop"}, trusted: true},
-		{name: "a clone of another repository whose origin ends the same way", folder: "other-shop", worked: []string{"team-shop"}},
-		{name: "a repository nobody worked in", folder: "shop", worked: []string{"warehouse", "notes"}},
-		{name: "a folder outside any repository an agent worked in", folder: "notes", worked: []string{"notes"}, trusted: true},
-		{name: "a subfolder of a folder outside any repository an agent worked in", folder: "notes/drafts", worked: []string{"notes"}},
-		{name: "a folder outside any repository nobody worked in", folder: "notes", worked: []string{"shop"}},
-	} {
-		t.Run(c.name, func(t *testing.T) {
+	var cases []struct {
+		Name    string   `json:"name"`
+		Folder  string   `json:"folder"`
+		Worked  []string `json:"worked"`
+		Trusted bool     `json:"trusted"`
+	}
+	if text, err := os.ReadFile("testdata/cases.json"); err != nil {
+		t.Fatal(err)
+	} else if err := json.Unmarshal(text, &cases); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range cases {
+		t.Run(c.Name, func(t *testing.T) {
 			worked := Worked{}
-			for _, dir := range c.worked {
+			for _, dir := range c.Worked {
 				worked.Directories = append(worked.Directories, filepath.Join(root, dir))
 				if origin := originOf(filepath.Join(root, dir)); origin != "" {
 					worked.Origins = append(worked.Origins, origin)
 				}
 			}
-			if got := Trusts(filepath.Join(root, c.folder), roots, worked, originOf); got != c.trusted {
-				t.Fatalf("trusted = %v, want %v", got, c.trusted)
+			if got := Trusts(filepath.Join(root, c.Folder), roots, worked, originOf); got != c.Trusted {
+				t.Fatalf("trusted = %v, want %v", got, c.Trusted)
 			}
 		})
 	}

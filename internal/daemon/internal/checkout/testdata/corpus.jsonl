@@ -1,0 +1,43 @@
+{"got":[true,false,false,true,true],"name":"local "}
+{"got":"","name":"require "}
+{"got":"started","name":"ready "}
+{"got":[true,false,false,true,true],"name":"local ."}
+{"got":"","name":"require ."}
+{"got":"started","name":"ready ."}
+{"got":[false,true,false,false,false],"name":"local gone"}
+{"error":"delegation directory {ROOT}/gone does not exist","name":"require gone"}
+{"error":"launch directory {ROOT}/gone is unavailable; the worktree sweep may have removed it before launch","name":"ready gone"}
+{"got":[false,false,false,true,false],"name":"local file"}
+{"error":"delegation directory is not a directory: {ROOT}/file","name":"require file"}
+{"error":"launch directory is not a directory: {ROOT}/file","name":"ready file"}
+{"got":[false,false,true,false,false],"name":"local file/under"}
+{"error":"delegation directory: stat {ROOT}/file/under: not a directory","name":"require file/under"}
+{"error":"launch directory {ROOT}/file/under: stat {ROOT}/file/under: not a directory","name":"ready file/under"}
+{"got":[false,true,false,false,false],"name":"local dangling"}
+{"error":"delegation directory {ROOT}/dangling does not exist","name":"require dangling"}
+{"error":"launch directory {ROOT}/dangling is unavailable; the worktree sweep may have removed it before launch","name":"ready dangling"}
+{"got":[false,false,true,false,false],"name":"local loop"}
+{"error":"delegation directory: stat {ROOT}/loop: too many levels of symbolic links","name":"require loop"}
+{"error":"launch directory {ROOT}/loop: stat {ROOT}/loop: too many levels of symbolic links","name":"ready loop"}
+{"error":"launch names no directory to start in","name":"ready nothing"}
+{"error":"delegation directory was not inspected","name":"never inspected"}
+{"got":[{"cmd":"checkout_inspect","cwd":"/work/web","host":"studio","refs":["main"],"worktree_branch":"topic"}],"name":"found: asked"}
+{"got":"admitted","name":"found"}
+{"got":"/work/web/","name":"found: a on studio"}
+{"error":"directory /work/web/ was admitted to start a, not b","name":"found: b on studio"}
+{"error":"directory /work/web/ was admitted on machine \"studio\", not \"\"","name":"found: a on "}
+{"got":[],"name":"found for no start: asked"}
+{"error":"admit a directory for no start","name":"found for no start"}
+{"got":[{"cmd":"checkout_inspect","cwd":"/work/web","host":"studio"}],"name":"gone: asked"}
+{"error":"delegation directory /work/web/ does not exist","name":"gone"}
+{"got":[{"cmd":"checkout_inspect","cwd":"/work/web","host":"studio","refs":["main"],"worktree_branch":"topic"}],"name":"down: asked"}
+{"error":"delegation directory: bridge down","name":"down"}
+{"got":[{"cmd":"checkout_inspect","cwd":"/work/web","host":"studio"}],"name":"a file: asked"}
+{"error":"delegation directory is not a directory: /work/web/","name":"a file"}
+{"got":[],"name":"recorded: asked"}
+{"got":"admitted","name":"recorded"}
+{"got":"/work/gone","name":"recorded: a on studio"}
+{"error":"directory /work/gone was admitted to start a, not b","name":"recorded: b on studio"}
+{"error":"directory /work/gone was admitted on machine \"studio\", not \"\"","name":"recorded: a on "}
+{"got":[],"name":"recorded for no start: asked"}
+{"error":"admit a directory for no start","name":"recorded for no start"}
