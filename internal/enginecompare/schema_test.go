@@ -17,7 +17,6 @@ import (
 type migrationFile struct {
 	version int
 	inGo    bool
-	desc    string
 }
 
 // migrationFiles lists the migrations after the frozen legacy ladder, from the files both daemons read.
@@ -34,12 +33,12 @@ func migrationFiles(t *testing.T) []migrationFile {
 			if strings.HasSuffix(stem, "_test") {
 				continue
 			}
-			version, slug, _ := strings.Cut(stem, "_")
+			version, _, _ := strings.Cut(stem, "_")
 			n, err := strconv.Atoi(version)
 			if err != nil {
 				t.Fatalf("%s: %v", path, err)
 			}
-			found = append(found, migrationFile{version: n, inGo: inGo, desc: strings.ReplaceAll(slug, "_", " ")})
+			found = append(found, migrationFile{version: n, inGo: inGo})
 		}
 	}
 	add("../store/migrations/*.sql", false, func(name string) string { return strings.TrimSuffix(name, ".sql") })
@@ -110,66 +109,50 @@ func before(files []migrationFile, version int) int {
 	return files[at-1].version
 }
 
-func TestAHomeBehindBySQLMigrationsIsBroughtUpAsGoBringsItAndGoOpensIt(t *testing.T) {
+func TestAHomeBehindByMigrationsIsBroughtUpAsGoBringsItAndGoOpensIt(t *testing.T) {
 	files := migrationFiles(t)
 	behind := 0
 	for behind < 3 && !files[len(files)-1-behind].inGo {
 		behind++
 	}
-	if behind == 0 {
-		t.Skip("the newest migration is written in Go; TestAHomeBehindByAMigrationWrittenInGoIsRefusedByRustAndBroughtUpByGo covers it")
-	}
-	from := files[len(files)-1-behind].version
-	successors(t, func(t *testing.T, binary string) {
-		s := testworld.NewStack(t)
-		home := filepath.Join(s.Dir, "home.db")
-		atVersion(t, home, from)
-		want := migratedByGo(t, home)
-		s.StartBinary(binary)
-		s.Stop()
-		if got := schemaOf(t, home); got != want {
-			t.Errorf("from version %d the database became\n%s\nwant it as Go's store leaves it\n%s", from, got, want)
-		}
-		if backups, _ := filepath.Glob(filepath.Join(s.Dir, "backups", fmt.Sprintf("attn-premigration-%d-*.db", from))); len(backups) != 1 {
-			t.Errorf("backups before the upgrade from %d: %v, want one", from, backups)
-		}
-		s.StartBinary(testworld.AttnBinary(t))
-		s.Stop()
-	})
-}
-
-func TestAHomeBehindByAMigrationWrittenInGoIsRefusedByRustAndBroughtUpByGo(t *testing.T) {
-	files := migrationFiles(t)
-	var inGo migrationFile
+	var newestInGo int
 	for _, m := range files {
 		if m.inGo {
-			inGo = m
+			newestInGo = m.version
 		}
 	}
-	from := before(files, inGo.version)
-	successors(t, func(t *testing.T, binary string) {
-		s := testworld.NewStack(t)
-		home := filepath.Join(s.Dir, "home.db")
-		atVersion(t, home, from)
-		want, left := migratedByGo(t, home), schemaOf(t, home)
-		if binary != testworld.AttnBinary(t) {
-			reason := s.StartBinaryRefused(binary)
-			if named := fmt.Sprintf("%d %s", inGo.version, inGo.desc); !strings.Contains(reason, "only the Go daemon runs") || !strings.Contains(reason, named) {
-				t.Errorf("the refusal says %q, want it to name %q as a migration only the Go daemon runs", reason, named)
+	for _, c := range []struct {
+		name string
+		from int
+	}{
+		{"in SQL", files[len(files)-1-behind].version},
+		{"written in Go", before(files, newestInGo)},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if c.from == files[len(files)-1].version {
+				t.Skip("the newest migration is written in Go, so no home is behind by SQL alone")
 			}
-			if got := schemaOf(t, home); got != left {
-				t.Fatalf("the refused database changed to\n%s\nwant it left\n%s", got, left)
-			}
-		}
-		s.StartBinary(testworld.AttnBinary(t))
-		s.Stop()
-		if got := schemaOf(t, home); got != want {
-			t.Errorf("after the Go daemon the database is\n%s\nwant\n%s", got, want)
-		}
-	})
+			successors(t, func(t *testing.T, binary string) {
+				s := testworld.NewStack(t)
+				home := filepath.Join(s.Dir, "home.db")
+				atVersion(t, home, c.from)
+				want := migratedByGo(t, home)
+				s.StartBinary(binary)
+				s.Stop()
+				if got := schemaOf(t, home); got != want {
+					t.Errorf("from version %d the database became\n%s\nwant it as Go's store leaves it\n%s", c.from, got, want)
+				}
+				if backups, _ := filepath.Glob(filepath.Join(s.Dir, "backups", fmt.Sprintf("attn-premigration-%d-*.db", c.from))); len(backups) != 1 {
+					t.Errorf("backups before the upgrade from %d: %v, want one", c.from, backups)
+				}
+				s.StartBinary(testworld.AttnBinary(t))
+				s.Stop()
+			})
+		})
+	}
 }
 
-func TestAHomeFromBeforeTheSplitIsRefusedWithoutATraceAndGoMovesItsMachineDataOut(t *testing.T) {
+func TestAHomeFromBeforeTheSplitHasItsMachineDataMovedOut(t *testing.T) {
 	split := 1797838018224678
 	from := before(migrationFiles(t), split)
 	successors(t, func(t *testing.T, binary string) {
@@ -184,22 +167,14 @@ func TestAHomeFromBeforeTheSplitIsRefusedWithoutATraceAndGoMovesItsMachineDataOu
 		if err := db.Close(); err != nil {
 			t.Fatal(err)
 		}
-		if binary != testworld.AttnBinary(t) {
-			if reason := s.StartBinaryRefused(binary); !strings.Contains(reason, fmt.Sprint(split)) {
-				t.Errorf("the refusal says %q, want it to name the split %d", reason, split)
-			}
-			if leftovers, _ := filepath.Glob(filepath.Join(s.Dir, "machine.db*")); len(leftovers) != 0 {
-				t.Fatalf("the refusal left %v, want the folder as it was", leftovers)
-			}
-		}
-		s.StartBinary(testworld.AttnBinary(t))
+		s.StartBinary(binary)
 		s.Stop()
 		machine := open(t, "file:"+filepath.Join(s.Dir, "machine.db")+"?mode=ro")
 		defer machine.Close()
 		branches := rows(t, machine, func(r *sql.Rows, line *string) error { return r.Scan(line) }, "SELECT main_repo || ' ' || branch FROM repo_integration_branches")
 		shortcut := rows(t, machine, func(r *sql.Rows, line *string) error { return r.Scan(line) }, "SELECT value FROM machine_settings WHERE key = 'capture.shortcut'")
 		if !slices.Equal(branches, []string{"/repo main"}) || !slices.Equal(shortcut, []string{"Cmd+Shift+K"}) {
-			t.Errorf("machine.db after Go's split holds branches %v and shortcut %v, want the home's [/repo main] and [Cmd+Shift+K]", branches, shortcut)
+			t.Errorf("machine.db after the split holds branches %v and shortcut %v, want the home's [/repo main] and [Cmd+Shift+K]", branches, shortcut)
 		}
 	})
 }

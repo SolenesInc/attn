@@ -27,7 +27,6 @@ var writtenByWhatIsNotConverted = map[string]string{
 	"home.db profile_migration.revision":               "the crew's start finishing the profile migration (internal/daemon/crew.go)",
 	"home.db profile_migration.draft":                  "the crew's start finishing the profile migration (internal/daemon/crew.go)",
 	"home.db profile_migration.launch_review_complete": "the crew's start finishing the profile migration (internal/daemon/crew.go)",
-	"machine.db schema_migrations":                     "machine.db's migrations: the Rust daemon claims no version there, so Go's migrations bring the file up (rust/attnd/src/store.rs machine_identity)",
 }
 
 var (
