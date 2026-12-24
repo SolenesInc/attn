@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "land": "0.15.0",
+  "base": "d58e529ebc13d35571b87e6381626d623cfc56f4",
+  "head": "0c6d8f045d9a43fe9fe1da04e890e846d8f0ff2b",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 368.921,
+    "ranOn": "0c6d8f045d9a43fe9fe1da04e890e846d8f0ff2b"
+  },
+  "fixesBugs": [
+    "35b8a66",
+    "ffcfdd5"
+  ],
+  "noMediaReason": "no pixel changes; the note shows the changed message order in a diagram",
+  "recordings": []
+}
