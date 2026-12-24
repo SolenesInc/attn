@@ -278,6 +278,7 @@ func (d *Daemon) runModuleRemove(_ context.Context, c command.Caller, a command.
 		d.logf("module %s: removing its pasted pictures: %v", a.Module, err)
 	}
 	d.toProfileClients(profile, protocol.ModuleRemovedEvent{Event: protocol.EventModuleRemoved, ProfileID: profile, Module: a.Module})
+	d.cardModuleChanged(a.Module)
 	d.sendFileOpeners()
 	return protocol.ModuleRemoveResult{Module: a.Module}, nil
 }
@@ -379,6 +380,7 @@ func isExecutable(path string) bool {
 
 func (d *Daemon) moduleVersionChanged(profile, name string) {
 	defer d.sendFileOpeners()
+	defer d.cardModuleChanged(name)
 	source, err := d.home.modules.Running(profile, name)
 	if err != nil {
 		d.logf("module %s: reading the version that runs: %v", name, err)
@@ -406,10 +408,7 @@ func moduleSource(source modules.Source) protocol.ModuleSource {
 	for _, screen := range source.Manifest.Screens {
 		screens = append(screens, moduleScreen(screen))
 	}
-	var builtIn *bool
-	if source.Version == 0 && source.Plugin == "" && modules.BuiltIn(source.Name) {
-		builtIn = protocol.Ptr(true)
-	}
+	builtIn := optionalTrue(shippedModule(source))
 	local := []protocol.ModuleLocalData{}
 	for _, data := range source.Manifest.Data {
 		if data.In != modules.DataAtHome {
@@ -454,6 +453,7 @@ func (d *Daemon) sendModuleSources(client *wsClient) {
 }
 
 func (d *Daemon) builtInModuleChanged(name string) {
+	defer d.cardModuleChanged(name)
 	if !d.on(setting.ModulesEnabled) {
 		return
 	}
@@ -487,12 +487,14 @@ func (d *Daemon) builtInModuleChanged(name string) {
 
 func (d *Daemon) modulesTurnedOn() {
 	d.wsHub.ForEachClient(d.sendModuleSources)
+	d.everyCardModuleChanged()
 	d.setUpModules()
 }
 
 func (d *Daemon) modulesTurnedOff() {
 	d.stopModules()
 	d.wsHub.ForEachClient(d.sendModuleSources)
+	d.everyCardModuleChanged()
 }
 
 func (d *Daemon) surfacesRefusal() error {
@@ -503,6 +505,7 @@ func (d *Daemon) surfacesRefusal() error {
 }
 
 func (d *Daemon) syncSurfaceModules(on bool) {
+	defer d.everyCardModuleChanged()
 	d.builtInModuleChanged("about")
 	d.builtInModuleChanged("pull-requests")
 	if !d.on(setting.ModulesEnabled) {
@@ -640,4 +643,9 @@ func moduleScreen(screen modules.Screen) protocol.ModuleScreen {
 		shown.At = &at
 	}
 	return shown
+}
+
+// shippedModule says whether what runs is attn's own version of one of its modules.
+func shippedModule(source modules.Source) bool {
+	return source.Version == 0 && source.Plugin == "" && modules.BuiltIn(source.Name)
 }

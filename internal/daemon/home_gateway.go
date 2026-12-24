@@ -16,6 +16,7 @@ import (
 	"github.com/victorarias/attn/internal/docstore"
 	"github.com/victorarias/attn/internal/garden"
 	seedEvents "github.com/victorarias/attn/internal/garden/events"
+	"github.com/victorarias/attn/internal/modules"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/protocol/homegateway"
 	"github.com/victorarias/attn/internal/setting"
@@ -157,6 +158,7 @@ type homeGatewayConn struct {
 	artifacts      *phoneWatches
 	surfaces       *phoneWatches
 	surfaceResults chan homegateway.HomeGatewaySurfaceActionResult
+	cards          *phoneCards
 
 	order       terminalOrder
 	terminalsMu sync.Mutex
@@ -221,6 +223,9 @@ func (d *Daemon) handleHomeGatewayFact(ev bus.Event) {
 		if seedID, ok := strings.CutPrefix(ev.Subject, docstore.Target(garden.Namespace, garden.CollectionSeedBodies)+"/"); ok && seedID != "" {
 			d.home.homeGateway.seedChanged(seedID)
 		}
+	}
+	if attnDataFacts.Matches(ev.Name) || (ev.Name == FactDocumentChanged && (isGardenSeedsFact(ev.Subject) || isGardenBedsFact(ev.Subject))) {
+		d.cardModuleChanged(modules.ReservedName)
 	}
 	if ev.Name == FactArtifactChanged {
 		d.home.homeGateway.noteChanged(artifactWatches, ev.Subject)
@@ -312,7 +317,7 @@ func (d *Daemon) ServeHomeGateway(phone HomeGatewayPhone, stream HomeGatewayStre
 
 	conn := &homeGatewayConn{phone: phone, caller: phoneCaller(phone), stream: stream, changed: make(chan struct{}, 1), gardenChanged: make(chan struct{}, 1), seedChanges: make(chan struct{}, 1), pinged: make(chan struct{}, 1), terminals: map[protocol.TerminalID]*homeGatewayTerminal{},
 		draftChanges: make(chan struct{}, 1), changedDrafts: map[string]struct{}{},
-		artifacts: newPhoneWatches(), surfaces: newPhoneWatches(), surfaceResults: make(chan homegateway.HomeGatewaySurfaceActionResult), chatQueue: newHomeGatewayQueue()}
+		artifacts: newPhoneWatches(), surfaces: newPhoneWatches(), surfaceResults: make(chan homegateway.HomeGatewaySurfaceActionResult), cards: newPhoneCards(), chatQueue: newHomeGatewayQueue()}
 	ctx, cancel := context.WithCancel(d.life.Context())
 	defer cancel()
 	conn.ctx = ctx
@@ -375,6 +380,14 @@ func (d *Daemon) ServeHomeGateway(phone HomeGatewayPhone, stream HomeGatewayStre
 			}
 		case result := <-conn.surfaceResults:
 			if err := d.homeGatewaySendSurfaceChangesThenResult(conn, result); err != nil {
+				return err
+			}
+		case <-conn.cards.pending:
+			if err := d.homeGatewaySendCardChanges(conn); err != nil {
+				return err
+			}
+		case result := <-conn.cards.results:
+			if err := d.homeGatewaySendCardChangesThenResult(conn, result); err != nil {
 				return err
 			}
 		case <-conn.pinged:

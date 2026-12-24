@@ -89,6 +89,7 @@ func (d *Daemon) changeModuleDataWith(profile string, manifest modules.Manifest,
 		}
 	}
 	d.toProfileClients(profile, event)
+	d.cardModuleChanged(manifest.Name)
 	return true, nil
 }
 

@@ -43,6 +43,15 @@ func (w *phoneWatches) noteChanged(id string) {
 	}
 }
 
+func (w *phoneWatches) noteEveryChanged() {
+	w.mu.Lock()
+	open := slices.Collect(maps.Keys(w.open))
+	w.mu.Unlock()
+	for _, id := range open {
+		w.noteChanged(id)
+	}
+}
+
 func (w *phoneWatches) takeChanged() []string {
 	w.mu.Lock()
 	defer w.mu.Unlock()

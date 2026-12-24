@@ -33,10 +33,12 @@ using TypeSpec.JsonSchema;
 // chat_draft_save.
 // Since api 39, the phone draws the surfaces that asks and chats link, with
 // surface_open, surface_close and surface_action.
+// Since api 40, the phone draws a module's chat cards, with card_watch,
+// card_unwatch, module_write and module_run.
 @jsonSchema
 namespace HomeGateway;
 
-const HOME_GATEWAY_API_VERSION = 39;
+const HOME_GATEWAY_API_VERSION = 40;
 
 // The home refuses a hello below it, with a message the phone shows.
 const HOME_GATEWAY_OLDEST_API_VERSION = 10;
@@ -1143,6 +1145,101 @@ model HomeGatewaySurfaceActionResult {
   outcome?: HomeGatewayActionOutcome;
   reason?: string;
   error?: string;
+}
+
+// Since api 40: a phone watches a module from card_watch until card_unwatch or
+// the end of the conversation, while it shows one of the module's chat cards.
+// The home answers card_watch with module_changed for the module and for attn's
+// own data, named "attn", then sends what changes in either. subjects holds the
+// subjects of the cards shown: attn's data has the versions of a bot or an
+// automation only while one names it. A card_watch for a module already watched
+// replaces its subjects.
+model HomeGatewayCardWatch {
+  cmd: "card_watch";
+  module: string;
+  subjects?: unknown[];
+}
+
+model HomeGatewayCardUnwatch {
+  cmd: "card_unwatch";
+  module: string;
+}
+
+// A chat screen draws with script or shows the surface that the module's data
+// keeps under the name surface.
+model HomeGatewayCardScreen {
+  name: string;
+  script?: string;
+  surface?: string;
+}
+
+model HomeGatewayCardSource {
+  version: int32;
+  files: Record<string>;
+  screens: HomeGatewayCardScreen[];
+  local_data?: HomeGatewayModuleLocalData[];
+}
+
+// source is absent when it did not change. With reset, changes holds the whole
+// data and the phone drops what it held for the module before. A change's path
+// starts with the module's name, or with "attn"; without a value it removes.
+model HomeGatewayModuleChanged {
+  event: "module_changed";
+  module: string;
+  source?: HomeGatewayCardSource;
+  reset: boolean;
+  changes: HomeGatewayDataChange[];
+  // No version of the module runs: it is gone or stopped, or modules_enabled is off.
+  gone?: boolean;
+}
+
+// Writes one path of a module's data, or removes it without a value. path
+// starts with the data's name. The home answers with module_result.
+model HomeGatewayModuleWrite {
+  cmd: "module_write";
+  request_id: string;
+  module: string;
+  path: string[];
+  value?: unknown;
+}
+
+// Runs a command for a card of module: one of attn's, whose name has a dot, or
+// one that the module declares. unprompted says that no press or key of the
+// person ran it. confirmed says that the person agreed to the confirm of an
+// earlier answer. The home answers with module_result.
+model HomeGatewayModuleRun {
+  cmd: "module_run";
+  request_id: string;
+  run_id: string;
+  module: string;
+  command: string;
+  args: Record<unknown>;
+  unprompted?: boolean;
+  confirmed?: boolean;
+}
+
+// What the phone asks the person before it runs the command with confirmed.
+model HomeGatewayCardConfirm {
+  title: string;
+  lead: string;
+  yes: string;
+}
+
+// What the phone opens once the command ran.
+model HomeGatewayCardOpens {
+  session?: string;
+  url?: string;
+}
+
+// The home ran nothing when it answers with confirm.
+model HomeGatewayModuleResult {
+  event: "module_result";
+  request_id: string;
+  outcome?: HomeGatewayActionOutcome;
+  reason?: string;
+  result?: unknown;
+  confirm?: HomeGatewayCardConfirm;
+  opens?: HomeGatewayCardOpens;
 }
 
 // version is the latest version.
