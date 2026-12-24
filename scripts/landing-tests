@@ -58,6 +58,9 @@ group prompts \.go$|^go\.(mod|sum)$|^internal/prompts/
 go ./internal/prompts TestEverySourceIsRegistered
 go ./internal/prompts TestEveryEventRendersAcrossItsConditions
 
+group built-in-modules ^internal/modules/builtin/
+go ./internal/daemon TestModulesThatAreBuiltInPassTheCheckTheirFoldersGetWhenAPersonEditsThem
+
 group agent-tools ^internal/daemon/agent_(tools|script)
 go ./internal/daemon TestTheServerOffersExactlyFiveToolsEachWholeInTheFirstRequest
 

@@ -5,7 +5,7 @@ local from_attn = store.of("attn")
 local attn = require("@attn/attn")
 
 local subject = attn.subject() or {}
-local clock = string.sub(subject.at, 12, 16)
+local clock = string.sub(subject.at or "", 12, 16)
 
 local unfolded = false
 local starting = false
