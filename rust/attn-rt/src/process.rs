@@ -241,6 +241,52 @@ pub fn launch_if_asked() {
     std::process::exit(127);
 }
 
+/// Go's syscall.ForkLock, held for reading: no process starts until it is dropped. A process that is being started holds
+/// every open file for a moment, and Linux refuses to run a program that somebody still has open for writing.
+pub fn hold_starts() -> impl Drop {
+    STARTING.lock()
+}
+
+/// Makes a pipe or a socket. A Mac first makes one that every process inherits and then marks it, so no process starts in
+/// between: it would keep it open for as long as it runs.
+async fn uninherited<T: Send + 'static>(
+    make: impl FnOnce() -> std::io::Result<T> + Send + 'static,
+) -> std::io::Result<T> {
+    if cfg!(target_os = "linux") {
+        return make();
+    }
+    crate::files::run(move |_| {
+        let _none_starts = hold_starts();
+        make()
+    })
+    .await
+}
+
+pub async fn pipe() -> std::io::Result<(std::io::PipeReader, std::io::PipeWriter)> {
+    uninherited(std::io::pipe).await
+}
+
+/// Two sockets that are connected to each other. They block.
+#[allow(clippy::disallowed_types)]
+pub async fn socket_pair() -> std::io::Result<(
+    std::os::unix::net::UnixStream,
+    std::os::unix::net::UnixStream,
+)> {
+    uninherited(std::os::unix::net::UnixStream::pair).await
+}
+
+/// Connects to a Unix socket.
+#[allow(clippy::disallowed_types)]
+pub async fn dial(path: &str) -> std::io::Result<tokio::net::UnixStream> {
+    if cfg!(target_os = "linux") {
+        return tokio::net::UnixStream::connect(path).await;
+    }
+    let path = path.to_string();
+    let dialed = uninherited(|| std::os::unix::net::UnixStream::connect(path)).await?;
+    dialed.set_nonblocking(true)?;
+    tokio::net::UnixStream::from_std(dialed)
+}
+
 fn start<C, T>(
     command: &mut C,
     launched: bool,
@@ -281,11 +327,22 @@ fn start<C, T>(
     Err(Error::from_raw_os_error(i32::from_ne_bytes(errno)))
 }
 
+/// A started process on its way to who asked for it. Dropping it kills the process.
+struct HandedOver(Option<Child>);
+
+impl Drop for HandedOver {
+    fn drop(&mut self) {
+        if let Some(child) = &mut self.0 {
+            let _ = child.start_kill();
+        }
+    }
+}
+
 /// Starts a process on a thread that may block: the fork and the exec take as long as the disk and the kernel need. A
 /// process that starts after the limit is killed, because nobody holds it.
 #[allow(clippy::disallowed_methods)]
 pub async fn spawn(limit: Duration, mut command: Command) -> std::io::Result<Child> {
-    let (hand_over, started) = oneshot::channel();
+    let (hand_over, started) = oneshot::channel::<std::io::Result<HandedOver>>();
     let starting = crate::files::run(move |_| {
         let started = start(
             &mut command.inner,
@@ -298,16 +355,17 @@ pub async fn spawn(limit: Duration, mut command: Command) -> std::io::Result<Chi
                 let _ = child.start_kill();
             },
         );
-        if let Err(Ok(mut late)) = hand_over.send(started) {
-            let _ = late.start_kill();
-        }
+        let _ = hand_over.send(started.map(|child| HandedOver(Some(child))));
     });
     let started = async {
         starting.await;
         started.await
     };
     match tokio::time::timeout(limit, started).await {
-        Ok(Ok(started)) => started,
+        Ok(Ok(started)) => started.and_then(|mut handed| {
+            let child = handed.0.take();
+            child.ok_or_else(|| Error::other("the process was taken"))
+        }),
         _ => Err(Error::new(
             ErrorKind::TimedOut,
             format!(

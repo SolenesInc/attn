@@ -365,6 +365,7 @@ impl Store {
             files: source.files.clone(),
             executables: source.executables.clone(),
         };
+        let _none_starts = attn_rt::process::hold_starts();
         write_folder(fs, &dir, &Contents::default(), &contents)?;
         Ok(dir)
     }

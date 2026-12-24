@@ -65,7 +65,9 @@ pub fn listen_atomically(fs: &Fs, path: &str) -> Result<UnixListener, String> {
         let why = why.unwrap_or_else(|| "invalid argument".into());
         format!("listen unix {staging}: bind: {why}")
     };
+    let none_starts = attn_rt::process::hold_starts();
     let listener = UnixListener::bind(&staging).map_err(refused)?;
+    drop(none_starts);
     listener.set_nonblocking(true).map_err(refused)?;
     let _ = fs.remove_file(path);
     if let Err(err) = fs.rename(&staging, path) {

@@ -1,0 +1,36 @@
+//! What the tests of the hosts share: the program that attn ships as its host, and waits that say what they waited for.
+#![allow(dead_code, clippy::disallowed_methods)]
+
+use std::process::Command;
+use std::sync::OnceLock;
+use std::time::Duration;
+
+/// Healthy waits take milliseconds. No test needs it to pass: it turns a wait for nothing into a failure that says so.
+const STUCK: Duration = Duration::from_secs(60);
+
+pub async fn soon<T>(what: &str, wait: impl Future<Output = T>) -> T {
+    tokio::time::timeout(STUCK, wait)
+        .await
+        .unwrap_or_else(|_| panic!("waited {STUCK:?} for {what}"))
+}
+
+/// The path of attn-pty-host, built from pty-host/ of this checkout.
+pub fn pty_host() -> &'static str {
+    static HOST: OnceLock<String> = OnceLock::new();
+    HOST.get_or_init(|| {
+        if let Ok(path) = std::env::var("ATTN_TEST_PTY_HOST") {
+            return path;
+        }
+        let script = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../scripts/lib/rust-build-store.sh"
+        );
+        let built = Command::new("bash")
+            .args([script, "provide", "attn-pty-host"])
+            .output()
+            .unwrap();
+        let said = String::from_utf8_lossy(&built.stderr);
+        assert!(built.status.success(), "build attn-pty-host: {said}");
+        String::from_utf8(built.stdout).unwrap().trim().into()
+    })
+}

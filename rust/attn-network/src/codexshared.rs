@@ -102,7 +102,7 @@ pub async fn dial(ctx: &CancelCtx, path: &str) -> Result<Socket, CallError> {
     })
     .await;
     let dialed = async {
-        let connected = UnixStream::connect(&path).await;
+        let connected = attn_rt::process::dial(&path).await;
         let stream =
             connected.map_err(|err| format!("dial unix {path}: connect: {}", os_error(&err)))?;
         let unlimited = WebSocketConfig::default()

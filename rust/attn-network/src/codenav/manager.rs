@@ -597,7 +597,7 @@ async fn run_in(ctx: &CancelCtx, folder: &str, command: &[String]) -> Result<(),
     let mut starting = process::command(&command[0]);
     starting.args(&command[1..]).current_dir(folder);
     starting.process_group(0).stdin(Stdio::null());
-    let piped = std::io::pipe().and_then(|(reader, writer)| {
+    let piped = process::pipe().await.and_then(|(reader, writer)| {
         starting.stdout(writer.try_clone()?).stderr(writer);
         Receiver::from_owned_fd(reader.into())
     });

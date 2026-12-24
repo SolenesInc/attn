@@ -41,9 +41,9 @@ pub async fn exec(o: SpawnOptions) -> Result<Spawned, Error> {
         return Err(not_found());
     };
     let other = |e: io::Error| Error::Other(e.to_string());
-    let (theirs, ours) = UnixStream::pair().map_err(other)?;
-    let theirs = theirs.into_std().map_err(other)?;
-    theirs.set_nonblocking(false).map_err(other)?;
+    let (theirs, ours) = process::socket_pair().await.map_err(other)?;
+    ours.set_nonblocking(true).map_err(other)?;
+    let ours = UnixStream::from_std(ours).map_err(other)?;
     let mut cli = attn_rt::process::command(command);
     cli.arg0(&o.command)
         .args(&o.args)

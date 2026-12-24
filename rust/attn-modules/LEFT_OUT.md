@@ -5,7 +5,6 @@ Nothing calls this crate yet. Each entry says what happens instead.
 ## modules
 
 - Every function of `internal/modules` is converted. `Types()` returns the Session types that `cmd/cligen` prints from Go into `src/modules/guide/generated.rs`; once the Go goes, that needs a Rust generator.
-- `RunFolder` holds no `syscall.ForkLock`. A program started at the moment another process is spawned can fail with "text file busy"; `attn_rt::process` offers no such lock; whoever converts program starts decides.
 
 Differences from Go:
 

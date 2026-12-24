@@ -118,7 +118,10 @@ async fn listen_atomically(path: &Path) -> io::Result<UnixListener> {
     let staging = std::path::PathBuf::from(format!("{}.listen", path.display()));
     let (binding, target) = (staging.clone(), path.to_path_buf());
     files::run(move |fs| fs.remove_file(&binding)).await.ok();
-    let listener = UnixListener::bind(&staging)?;
+    let listener = {
+        let _none_starts = crate::process::hold_starts();
+        UnixListener::bind(&staging)?
+    };
     files::run(move |fs| {
         fs.set_permissions(
             &staging,

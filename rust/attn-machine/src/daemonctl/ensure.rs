@@ -373,7 +373,7 @@ impl Handed {
 
 /// Starts a daemon in a session of its own. It says on the pipe how its start went.
 async fn spawn_daemon(binary_path: &str) -> Result<Receiver, String> {
-    let piped = std::io::pipe().and_then(|(reader, writer)| {
+    let piped = process::pipe().await.and_then(|(reader, writer)| {
         let writer = File::from(OwnedFd::from(writer));
         Ok((
             Receiver::from_owned_fd(reader.into())?,
