@@ -41,7 +41,7 @@ pub(super) fn of(facts: &Facts, session: &str, chat: &Chat, row: &Row) -> Option
     }
     let session = facts.sessions.iter().find(|s| s.id == session)?;
     let harness = crate::harness::catalog::name(&facts.harnesses, text(row.value(), "harness"));
-    let who = crate::sidebar::bots::bot_for_session(facts, session)
+    let who = crate::sidebar::bots::bot_running_in(facts, session)
         .map_or(harness.as_str(), |bot| bot.name.as_str());
     Some(FailedRun {
         heading: format!("{who} did not start"),

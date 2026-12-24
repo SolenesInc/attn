@@ -1,7 +1,7 @@
 use rune::{El, ScrollSpec, col, el, row};
 use rune_kit::ScrollBar;
 
-use super::checklist::{Checklist, well};
+use super::checklist::{Checklist, error_box};
 use super::prose::Prose;
 use super::surface::Surface;
 use crate::Tokens;
@@ -93,7 +93,7 @@ impl LaunchCard {
             .map(|steps| door::ruled_above(steps.build(t).el, Space::S16, t.border_subtle));
         let error = self.error.map(|(key, error)| {
             door::ruled_above(
-                col().w_full().child(well(key, error, t)),
+                col().w_full().child(error_box(key, error, t)),
                 Space::S16,
                 t.border_subtle,
             )

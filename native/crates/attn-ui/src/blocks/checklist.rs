@@ -137,7 +137,7 @@ fn line(step: Step, t: &Tokens) -> El {
                 .key(format!("{}.warning", step.key))
                 .wrap()
         }))
-        .children(step.error.map(|(key, error)| well(key, error, t)));
+        .children(step.error.map(|(key, error)| error_box(key, error, t)));
     let time = step.time.map(|time| {
         door::on_band(
             words(time, Type::Mono, t.text_tertiary)
@@ -163,12 +163,13 @@ fn line(step: Step, t: &Tokens) -> El {
 }
 
 /// `error` in Mono on a well washed in the error's tone, scrolling past [`ERROR_LINES`].
-pub(super) fn well(key: String, error: String, t: &Tokens) -> El {
+pub fn error_box(key: impl Into<String>, error: impl Into<String>, t: &Tokens) -> El {
+    let error = error.into();
     let said = words(error.clone(), Type::Mono, t.text_primary)
         .wrap_anywhere()
         .selectable(true);
     let well = col()
-        .key(key)
+        .key(key.into())
         .role("alert")
         .label(error)
         .w_full()

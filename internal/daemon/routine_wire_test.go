@@ -786,13 +786,36 @@ func TestARoutineRunWhoseAgentCannotStartReadsWhy(t *testing.T) {
 	if failed := r.awaitRun(rent.ID, "failed", func(run protocol.RoutineRun) bool { return run.State == "failed" }); protocol.Deref(failed.Outcome) != "failed" || !strings.Contains(protocol.Deref(failed.Line), "Not a directory") {
 		t.Errorf("the run whose agent could not start reads %+v, want failed with the reason", failed)
 	} else {
-		line := "Rent check · " + r.dueClock(failed) + " · " + protocol.Deref(failed.Line)
-		r.awaitOwed("after the agent could not start", line)
-		if card := r.requireRunCards("after the agent could not start", line)[0]; card.Session != nil {
-			t.Errorf("the card opens the session %s, and no routine chat started", *card.Session)
+		r.awaitOwed("after the agent could not start", "")
+		line := "Rent check · " + r.dueClock(failed) + " · did not start: " + protocol.Deref(failed.Line)
+		if card := r.requireRunCards("after the agent could not start", line)[0]; !card.NotStarted || card.Session != nil {
+			t.Errorf("the card's subject is %+v, want a run that did not start and opens no session", card)
 		}
 	}
 	r.requireNotes()
+}
+
+func TestAStoppedRoutineRunKeepsItsOpenRunWhenTheAgentCannotStartForLaterWords(t *testing.T) {
+	r := newRoutineWorld(t)
+	rent := r.hourly("Rent check", "Check the rent.")
+	r.run("Rent check")
+	r.HeadlessTask()
+	chat := r.chatOf(rent.ID)
+	r.stop(chat)
+	r.awaitOutcome(rent.ID, "interrupted")
+	r.stack.KillHarnessHosts()
+	if err := os.Rename(r.bot.Folder, r.bot.Folder+"-moved"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(r.bot.Folder, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r.say(chat, "carry on")
+	failed := r.awaitOutcome(rent.ID, "failed")
+	line := "Rent check · " + r.dueClock(failed) + " · " + protocol.Deref(failed.Line)
+	if card := r.requireRunCards("after the agent could not start for later words", line)[0]; card.NotStarted || protocol.Deref(card.Session) != string(chat) {
+		t.Errorf("the card's subject is %+v, want a run that opens the routine chat %s", card, chat)
+	}
 }
 
 func TestOldRoutineRunsGoAndARemovedRoutinesChatClosesWithIt(t *testing.T) {

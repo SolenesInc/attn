@@ -119,6 +119,7 @@ atoms! {
     Selected = "selected",
     Focusable = "focusable",
     Disabled = "disabled",
+    Expanded = "expanded",
     HelpSide = "helpSide",
     HelpOpen = "helpOpen",
     FadeOut = "fadeOut",
@@ -233,6 +234,8 @@ pub(crate) struct Props {
     corners: Option<[f32; 4]>,
     selected: bool,
     pub(crate) disabled: bool,
+    /// `expanded`: whether what this control unfolds is shown, for assistive tools.
+    expanded: Option<bool>,
     /// `menuTrigger`: the `onPress` opens a menu, so a mouse runs it as its button goes down.
     menu_trigger: bool,
     text: TextStyle,
@@ -279,6 +282,7 @@ impl Props {
             corners: None,
             selected: false,
             disabled: false,
+            expanded: None,
             menu_trigger: false,
             text: env.text,
             color: None,
@@ -387,6 +391,9 @@ impl Props {
         }
         if self.disabled {
             with(e, |e| e.disabled(true));
+        }
+        if let Some(open) = self.expanded {
+            with(e, |e| e.expanded(open));
         }
         if is_text {
             e.set_font(self.text)
@@ -686,6 +693,7 @@ impl Props {
                 }
             }
             Atom::Disabled => self.disabled = flag(v)?,
+            Atom::Expanded => self.expanded = Some(flag(v)?),
             Atom::MenuTrigger => self.menu_trigger = flag(v)?,
             Atom::HelpSide => {
                 if let Some(side) = help_side(v) {

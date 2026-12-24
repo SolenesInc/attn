@@ -17,6 +17,7 @@ const (
 	routineChangeWhat  = "routine"
 	routineChangeCards = "routine/"
 	routineRunCards    = "run/"
+	unstartedRunCards  = "run-not-started/"
 )
 
 func routineChangeCardsOf(routine int) string {
@@ -82,23 +83,35 @@ func (d *Daemon) routineRunFailedToStart(ctx context.Context, run *store.Automat
 	if err != nil || current == nil {
 		return err
 	}
-	return d.announceFailedRun(ctx, b, *definition, *current, bot.FirstLine(reason))
+	return d.announceFailedRun(ctx, b, *definition, *current, runFailure{notStarted: true, why: reason})
 }
 
-func (d *Daemon) announceFailedRun(ctx context.Context, b bot.Bot, definition store.AutomationDefinition, run store.AutomationRun, reason string) error {
+type runFailure struct {
+	notStarted bool
+	why        string
+}
+
+func (d *Daemon) announceFailedRun(ctx context.Context, b bot.Bot, definition store.AutomationDefinition, run store.AutomationRun, failure runFailure) error {
 	due := d.routineRunDue(run).In(homeLocation())
 	subject := map[string]any{
-		"bot": b.ID, "routine": definition.ID, "name": definition.Name, "run": run.ID, "at": due.Format(time.RFC3339), "line": reason,
+		"bot": b.ID, "routine": definition.ID, "name": definition.Name, "run": run.ID, "at": due.Format(time.RFC3339),
 	}
-	if run.SessionID != "" && d.store.Get(run.SessionID) != nil {
-		subject["session"] = run.SessionID
+	cards, line := routineRunCards, failure.why
+	if failure.notStarted {
+		cards, line = unstartedRunCards, "did not start: "+bot.FirstLine(failure.why)
+		subject["not_started"], subject["error"] = true, failure.why
+	} else {
+		subject["line"] = line
+		if run.SessionID != "" && d.store.Get(run.SessionID) != nil {
+			subject["session"] = run.SessionID
+		}
 	}
-	text := strings.Join([]string{definition.Name, due.Format(routineClock), reason}, " · ")
-	if err := d.placeBotCard(b, botRunScreen, routineRunCards+run.ID, subject, text); err != nil {
+	text := strings.Join([]string{definition.Name, due.Format(routineClock), line}, " · ")
+	if err := d.placeBotCard(b, botRunScreen, cards+run.ID, subject, text); err != nil {
 		return fmt.Errorf("place the card of the failed run %s: %w", run.ID, err)
 	}
 	session := protocol.SessionID(b.SessionID)
-	d.keepBotLastLine(b, d.botLastSaid(ctx, session).line)
+	d.keepBotLastLine(b, d.botLastSaid(ctx, session).row)
 	if _, err := d.monitorCommand(session, "surface", time.Time{}, ""); err != nil {
 		d.logf("routines: open the turn of %s for the failed run %s: %v", b.Name, run.ID, err)
 	}
