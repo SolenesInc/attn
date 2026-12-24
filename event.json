@@ -1,0 +1,14 @@
+{
+  "kind": "evidence",
+  "state": "info",
+  "title": "Evidence: bot-line-light.png",
+  "at": "2026-12-24T05:38:29.679Z",
+  "detail": "The same rows in light: attn's sidebar and the Sessions module.\n\n![bot-line-light](https://land-feed.caketroll.cloud/m/SolenesInc/attn/e4352b33effdfd30e07444f1753921c177d9679418719123b4f33aba8aa85115.png)\n",
+  "recordings": [
+    {
+      "sha256": "e4352b33effdfd30e07444f1753921c177d9679418719123b4f33aba8aa85115",
+      "ext": "png",
+      "bytes": 58433
+    }
+  ]
+}
