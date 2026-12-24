@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -37,7 +38,9 @@ type SubagentCopyOptions struct {
 // launched, and those that they launched. It reads each transcript whole, and gives each copy its source's time.
 func CopySubagentsForFork(o SubagentCopyOptions) {
 	c := subagentCopy{o: o, from: subagentFolder(o.SourceFile), to: subagentFolder(o.ForkFile), queued: map[string]bool{}, trusted: map[string]bool{}}
-	c.list()
+	if !c.list() {
+		return
+	}
 	c.first()
 	for len(c.queue) > 0 {
 		next := c.queue[0]
@@ -71,10 +74,18 @@ func transcriptName(id string) string { return "agent-" + id + ".jsonl" }
 
 func metaName(id string) string { return "agent-" + id + ".meta.json" }
 
-// list finds the subagents of the source. One whose transcript is gone still has its meta, and comes last.
-func (c *subagentCopy) list() {
+// list finds the subagents of the source, and reports whether there is a folder to copy from or none at all. One whose
+// transcript is gone still has its meta, and comes last.
+func (c *subagentCopy) list() bool {
 	written := map[string]time.Time{}
-	entries, _ := os.ReadDir(c.from)
+	entries, err := os.ReadDir(c.from)
+	if errors.Is(err, syscall.ENOTDIR) {
+		return false
+	}
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		c.o.Warn("Couldn't list the subagents to copy: " + errorCode(err))
+		return false
+	}
 	for _, e := range entries {
 		id, _ := strings.CutPrefix(e.Name(), "agent-")
 		id, _, _ = strings.Cut(id, ".")
@@ -90,6 +101,7 @@ func (c *subagentCopy) list() {
 	c.present = slices.SortedFunc(maps.Keys(written), func(a, b string) int {
 		return cmp.Or(written[b].Compare(written[a]), strings.Compare(transcriptName(a), transcriptName(b)))
 	})
+	return true
 }
 
 func (c *subagentCopy) first() {
@@ -146,7 +158,7 @@ func (c *subagentCopy) write(s queuedSubagent, transcript os.FileInfo, content [
 	if err := makeFolder(c.to); err != nil {
 		return false, err
 	}
-	metaInfo, metaContent, hadMeta := readSubagentFile(filepath.Join(c.from, metaName(s.id)))
+	metaInfo, metaContent, _ := readSubagentFile(filepath.Join(c.from, metaName(s.id)))
 	meta := c.meta(s, metaContent)
 	if meta != "" {
 		if err := c.o.CreateFile(c.to, metaName(s.id), meta); err != nil {
@@ -159,7 +171,7 @@ func (c *subagentCopy) write(s queuedSubagent, transcript os.FileInfo, content [
 	if err := c.keepTime(transcriptName(s.id), transcript); err != nil {
 		return true, err
 	}
-	if meta == "" || !hadMeta {
+	if meta == "" || metaInfo == nil {
 		return true, nil
 	}
 	return true, c.keepTime(metaName(s.id), metaInfo)
@@ -185,6 +197,7 @@ func (c *subagentCopy) keepTime(name string, source os.FileInfo) error {
 	return os.Chtimes(filepath.Join(c.to, name), time.Time{}, source.ModTime().Round(time.Millisecond))
 }
 
+// readSubagentFile returns what it knows of a file that it cannot read.
 func readSubagentFile(path string) (os.FileInfo, []byte, bool) {
 	info, err := os.Lstat(path)
 	if err != nil || !info.Mode().IsRegular() || info.Size() > maxSubagentTranscript {
