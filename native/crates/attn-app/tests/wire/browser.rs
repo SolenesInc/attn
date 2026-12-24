@@ -1179,7 +1179,7 @@ fn current_becomes(current: &str) -> ProfileArrangementChangedMessage {
     }
 }
 
-fn switch_to(world: &mut World, current: &str) {
+pub(super) fn switch_to(world: &mut World, current: &str) {
     world.daemon.emit(current_becomes(current));
     world.settle();
 }

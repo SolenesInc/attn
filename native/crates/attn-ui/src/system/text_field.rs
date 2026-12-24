@@ -1,6 +1,9 @@
 //! attn's text fields: Rune's editor with a key of its own, in the box the kit's fields draw.
 #![allow(clippy::disallowed_methods)]
 
+use std::cell::Cell;
+use std::rc::Rc;
+
 use rune::{
     ClipboardContent, Color, Drag, El, Key, KeyEvent, KeyPlatform, Mods, Phase, Span, TextEdit,
     TextStyle, Tx, col, el, row,
@@ -105,7 +108,9 @@ macro_rules! editor_builders {
             mut self,
             f: impl Fn(&mut S, bool, &mut Tx) + 'static,
         ) -> Self {
-            self.editor.edits.focus_change(f);
+            self.editor
+                .edits
+                .handler(move |e| e.chain_on_focus_change(f));
             self
         }
 
@@ -203,21 +208,23 @@ impl Editor {
     }
 
     /// Rune says a field lost focus when focus moves or the window goes inactive, and that focus
-    /// changed when focus moves or the field is gone. `f` runs once for each way out.
+    /// changed when focus moves or the field is gone. When focus moves it says both, in that
+    /// order. `f` runs once for each way out.
     fn leave_with<S: 'static>(&mut self, f: impl Fn(&mut S, &mut Tx) + 'static) {
-        let left = std::rc::Rc::new(f);
-        let window_left = left.clone();
+        let left = Rc::new(f);
+        let told = Rc::new(Cell::new(false));
+        let (lost, already) = (left.clone(), told.clone());
         self.edits.blur(move |state: &mut S, tx: &mut Tx| {
-            if tx.focused().is_some() {
-                window_left(state, tx);
-            }
+            told.set(true);
+            lost(state, tx);
         });
-        self.edits
-            .focus_change(move |state: &mut S, focused, tx: &mut Tx| {
-                if !focused {
+        self.edits.handler(move |e| {
+            e.chain_on_focus_change(move |state: &mut S, focused, tx: &mut Tx| {
+                if !already.take() && !focused {
                     left(state, tx);
                 }
-            });
+            })
+        });
     }
 
     fn inks(&self, k: &Kit) -> (Color, Color) {
