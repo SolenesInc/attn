@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "The Rust codexshared client turns a timeout or cancel into a plain failure",
+  "at": "2026-12-24T09:27:30.144Z",
+  "detail": "Found by review-main pass 230 (unit C, seed s-26ekxd), confirmed by a fresh verifier. Culprit: 690cfceb2eeeec2524d8cc86cdb6eca131609b8a, head 0099db2107609895645fcb2f048bc1f6af0bb319.\n\nLocation: rust/attn-network/src/codexshared.rs:60-67, 283, 321-329. Nothing calls this client yet; the caller comes with the next phase of the conversion.\n\nTrigger: a codexshared::Client::call whose CancelCtx hits its deadline or is cancelled (write lock, send, or waiting for the reply) returns CallError::Failed with the words of the context error, not a structured CtxError.\n\nEffect: Go's Call keeps context.DeadlineExceeded and context.Canceled (internal/codexshared/rpc.go:151-152, 189), and its caller (internal/harness/internal/codex/shared.go:1117-1153) branches on them to return the timeout refusal to the Codex TUI and to log the reason. The Rust caller could not tell them apart from a disconnect. LEFT_OUT.md says nothing of codexshared is left out.\n\nA fix needs: an Ended(CtxError) variant in codexshared::CallError, as in codenav::AskError, kept through write and call (and connect if it fits), with a case in rust/attn-network/tests/conversations.rs.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "rust/attn-network/src/codexshared.rs",
+    "line": 60
+  },
+  "culprit": "690cfceb2eeeec2524d8cc86cdb6eca131609b8a"
+}
