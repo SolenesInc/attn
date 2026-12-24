@@ -1,5 +1,5 @@
 use std::any::Any;
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::io;
 use std::panic::{self, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
@@ -13,6 +13,7 @@ pub const RECORD: &str = "panicked-job.json";
 
 thread_local! {
     static CATCHING: Cell<usize> = const { Cell::new(0) };
+    static CARRIED: RefCell<Option<String>> = const { RefCell::new(None) };
 }
 
 tokio::task_local! {
@@ -40,6 +41,22 @@ pub async fn as_job<F: Future>(job: String, work: F) -> F::Output {
     JOB.scope(job, work).await
 }
 
+/// The job whose work runs here: on its task, or on a thread of the base that runs work for it.
+pub(crate) fn running_job() -> Option<String> {
+    JOB.try_with(Clone::clone)
+        .ok()
+        .or_else(|| CARRIED.with(|job| job.borrow().clone()))
+}
+
+/// Runs work handed to a thread of the base as part of the job that handed it, as Go's recover covers what a handler
+/// calls in its own goroutine.
+pub(crate) fn carrying<T>(job: Option<String>, work: impl FnOnce() -> T) -> T {
+    let before = CARRIED.replace(job);
+    let done = work();
+    CARRIED.set(before);
+    done
+}
+
 /// Makes a panic that `catch` does not catch stop the process, also inside a task, after writing down the job it stopped
 /// in the data folder.
 pub fn install(dir: &Path) {
@@ -50,7 +67,7 @@ pub fn install(dir: &Path) {
             return;
         }
         report(info);
-        if let Ok(job) = JOB.try_with(Clone::clone) {
+        if let Some(job) = running_job() {
             let error = format!("jobs: handler panic: {}", message(info.payload()));
             if let Err(err) = write(&record, &PanickedJob { job, error }) {
                 eprintln!("write down the panicked job in {}: {err}", record.display());

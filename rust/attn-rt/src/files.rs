@@ -10,7 +10,10 @@ pub struct Fs(());
 /// Runs on a thread of its own and, once started, to its end, whether or not the caller still waits.
 #[allow(clippy::disallowed_methods)]
 pub async fn run<T: Send + 'static>(work: impl FnOnce(&Fs) -> T + Send + 'static) -> T {
-    match tokio::task::spawn_blocking(move || work(&Fs(()))).await {
+    let running = crate::panics::running_job();
+    match tokio::task::spawn_blocking(move || crate::panics::carrying(running, || work(&Fs(()))))
+        .await
+    {
         Ok(done) => done,
         Err(_) => std::future::pending().await,
     }

@@ -12,6 +12,7 @@ use tokio_util::task::TaskTracker;
 use tokio_util::task::task_tracker::TaskTrackerToken;
 
 use crate::files::Fs;
+use crate::panics;
 
 type Job = Box<dyn FnOnce(&mut Connection) + Send>;
 
@@ -221,8 +222,9 @@ impl Database {
     ) -> Result<T, E> {
         let queue = queue.lock().clone().ok_or(DbError::Closed)?;
         let (answer, answered) = oneshot::channel();
+        let running = panics::running_job();
         let boxed: Job = Box::new(move |conn| {
-            let _ = answer.send(job(conn));
+            let _ = answer.send(panics::carrying(running, || job(conn)));
         });
         queue.send(boxed).await.map_err(|_| DbError::Closed)?;
         drop(queue);

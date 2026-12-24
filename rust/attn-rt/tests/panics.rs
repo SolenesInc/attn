@@ -26,6 +26,27 @@ fn child() {
                 .await;
                 assert_eq!(caught, Err("the icon does not parse".to_string()));
             }
+            "database panics" => {
+                let db = files::here(|fs| {
+                    attn_rt::Database::open(fs, &Path::new(&dir).join("t.db"), 1, |_| Ok(false))
+                })
+                .unwrap();
+                panics::as_job("j-3".into(), async move {
+                    let _ = db
+                        .read(|_| -> Result<(), attn_rt::db::DbError> {
+                            panic!("a row does not decode")
+                        })
+                        .await;
+                })
+                .await;
+            }
+            "file panics" => {
+                panics::as_job(
+                    "j-4".into(),
+                    files::run(|_| panic!("a file does not parse")),
+                )
+                .await;
+            }
             "task panics" => {
                 let _ = tokio::spawn(async { panic!("outside any job") }).await;
             }
@@ -60,6 +81,26 @@ fn a_job_that_panics_stops_the_process_and_the_next_start_reads_it_until_it_is_c
     assert_eq!(panicked(dir.path()), want, "read twice");
     files::here(|fs| panics::clear(fs, dir.path())).unwrap();
     assert_eq!(panicked(dir.path()), None);
+}
+
+#[test]
+fn a_job_that_panics_in_its_database_or_file_work_is_written_down_as_that_job() {
+    for (mode, job, message) in [
+        ("database panics", "j-3", "a row does not decode"),
+        ("file panics", "j-4", "a file does not parse"),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let status = run_child(mode, dir.path());
+        assert_eq!(status.signal(), Some(libc::SIGABRT), "{mode}: {status}");
+        assert_eq!(
+            panicked(dir.path()),
+            Some(PanickedJob {
+                job: job.into(),
+                error: format!("jobs: handler panic: {message}"),
+            }),
+            "{mode}"
+        );
+    }
 }
 
 #[test]
