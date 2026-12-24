@@ -357,7 +357,7 @@ func linksChecks() []linksScenario {
 	add("of an app elsewhere", linksPreflight{Agent: "claude", AppPath: " {world}/other/app/ "}, nil)
 	add("of a daemon that starts", claude, healthy(`"ok"`, `" starting ","headless_tasks":" off "`))
 	add("of a daemon that cannot route", claude, healthy(`"ok"`, `"ok","routing_path_error":"no way"`))
-	add("of a daemon with a numbered port", claude, healthy(`"{port}"`, "1234567"))
+	add("of a daemon with a numbered port", claude, healthy(`"{port}"`, "7777777"))
 	add("of a daemon with a large port", claude, healthy(`"{port}"`, "1e21"))
 	add("of a daemon that says nothing", claude, page("/health", linksPage{Body: "{}"}))
 	add("of a daemon that fails", claude, page("/health", linksPage{Status: 500, Body: "no"}))

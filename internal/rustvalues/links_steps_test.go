@@ -108,7 +108,7 @@ type linksWorld struct {
 	scenario  *linksScenario
 }
 
-var linksStaging = regexp.MustCompile(`(\.?build-|attn-preflight-)[0-9A-Za-z]{6,}(/|\.log|: |$)`)
+var linksStaging = regexp.MustCompile(`(\.?build-|attn-preflight-)[0-9]+(/|\.log|: |$)`)
 
 func (w linksWorld) real(text string) string {
 	return strings.NewReplacer("{world}", w.dir, "{server}", "http://127.0.0.1:"+w.port, "{port}", w.port, "{protocol}", protocol.ProtocolVersion).Replace(text)
