@@ -1,0 +1,181 @@
+use std::sync::Arc;
+use std::time::SystemTime;
+
+use attn_machine::jobs::{self, DirLock, Job, State};
+use attn_rt::{BoxFuture, files};
+use parking_lot::Mutex;
+
+use crate::error::Result;
+use crate::jobs::JobRecord;
+use crate::store::Store;
+
+type Log = Arc<dyn Fn(String) + Send + Sync>;
+
+/// The job queue's store: the store's job rows, and a lock on a folder for the one runner.
+pub struct JobStore {
+    kinds: Vec<String>,
+    store: Store,
+    lock_dir: String,
+    log: Log,
+    lock: Arc<Mutex<Option<DirLock>>>,
+}
+
+impl JobStore {
+    pub fn new(store: Store, lock_dir: &str, log: Log) -> JobStore {
+        JobStore {
+            kinds: Vec::new(),
+            store,
+            lock_dir: lock_dir.to_string(),
+            log,
+            lock: Arc::default(),
+        }
+    }
+
+    /// Jobs of another kind stay queued.
+    pub fn only_kinds(&mut self, kinds: &[String]) {
+        self.kinds = kinds.to_vec();
+    }
+
+    fn call<T: Send + 'static, F>(
+        &self,
+        work: impl FnOnce(Store) -> F + Send + 'static,
+    ) -> BoxFuture<std::result::Result<T, String>>
+    where
+        F: Future<Output = Result<T>> + Send + 'static,
+    {
+        let store = self.store.clone();
+        Box::pin(async move { work(store).await.map_err(|err| err.to_string()) })
+    }
+}
+
+fn record_to_job(rec: JobRecord) -> Job {
+    let json = |text: String| match text.trim().is_empty() {
+        true => String::new(),
+        false => text,
+    };
+    Job {
+        id: rec.id,
+        kind: rec.kind,
+        unique_key: rec.unique_key,
+        priority: rec.priority,
+        payload: json(rec.payload),
+        result: json(rec.result),
+        state: State::parse(&rec.state).unwrap_or(State::Dead),
+        attempts: rec.attempts,
+        max_attempts: rec.max_attempts,
+        scheduled_at: rec.scheduled_at,
+        last_error: rec.last_error,
+        last_diagnostic: rec.last_diagnostic,
+        requeued: rec.requeued,
+        created_at: rec.created_at,
+        updated_at: rec.updated_at,
+        commit_guard: Arc::default(),
+    }
+}
+
+fn job_to_record(job: &Job) -> JobRecord {
+    JobRecord {
+        id: job.id.clone(),
+        kind: job.kind.clone(),
+        unique_key: job.unique_key.clone(),
+        priority: job.priority,
+        payload: job.payload.clone(),
+        result: job.result.clone(),
+        state: job.state.as_str().to_string(),
+        attempts: job.attempts,
+        max_attempts: job.max_attempts,
+        scheduled_at: job.scheduled_at,
+        last_error: job.last_error.clone(),
+        last_diagnostic: job.last_diagnostic.clone(),
+        requeued: job.requeued,
+        created_at: job.created_at,
+        updated_at: job.updated_at,
+    }
+}
+
+fn records_to_jobs(recs: Vec<JobRecord>) -> Vec<Job> {
+    recs.into_iter().map(record_to_job).collect()
+}
+
+impl jobs::Store for JobStore {
+    fn init(&self) -> BoxFuture<std::result::Result<(), String>> {
+        Box::pin(async { Ok(()) })
+    }
+
+    fn acquire_lock(&self) -> BoxFuture<std::result::Result<String, String>> {
+        let (dir, log, held) = (self.lock_dir.clone(), self.log.clone(), self.lock.clone());
+        Box::pin(async move {
+            let lock = files::run(move |fs| DirLock::acquire(fs, &dir, log)).await?;
+            let path = lock.path().to_string();
+            *held.lock() = Some(lock);
+            Ok(path)
+        })
+    }
+
+    fn release_lock(&self, token: String) -> BoxFuture<()> {
+        let held = self.lock.clone();
+        Box::pin(async move {
+            let mut held = held.lock();
+            if held.as_ref().is_some_and(|lock| lock.path() == token) {
+                *held = None;
+            }
+        })
+    }
+
+    fn recover_orphans(&self, now: SystemTime) -> BoxFuture<std::result::Result<usize, String>> {
+        self.call(move |store| async move { store.recover_running_jobs(now).await })
+    }
+
+    fn load(&self, id: &str) -> BoxFuture<std::result::Result<Option<Job>, String>> {
+        let id = id.to_string();
+        self.call(move |store| async move { Ok(store.job(&id).await?.map(record_to_job)) })
+    }
+
+    fn load_by_key(
+        &self,
+        kind: &str,
+        unique_key: &str,
+    ) -> BoxFuture<std::result::Result<Option<Job>, String>> {
+        let (kind, unique_key) = (kind.to_string(), unique_key.to_string());
+        self.call(move |store| async move {
+            let found = store.job_by_unique_key(&kind, &unique_key).await?;
+            Ok(found.map(record_to_job))
+        })
+    }
+
+    fn save(&self, job: &Job) -> BoxFuture<std::result::Result<(), String>> {
+        let record = job_to_record(job);
+        self.call(move |store| async move { store.upsert_job(record).await })
+    }
+
+    fn delete(&self, id: &str) -> BoxFuture<std::result::Result<(), String>> {
+        let id = id.to_string();
+        self.call(move |store| async move { store.delete_job(&id).await })
+    }
+
+    fn list(&self) -> BoxFuture<std::result::Result<Vec<Job>, String>> {
+        self.call(|store| async move { store.jobs().await.map(records_to_jobs) })
+    }
+
+    fn eligible(
+        &self,
+        now: SystemTime,
+        limit: usize,
+    ) -> BoxFuture<std::result::Result<Vec<Job>, String>> {
+        let kinds = self.kinds.clone();
+        let limit = i64::try_from(limit).unwrap_or(i64::MAX);
+        self.call(move |store| async move {
+            let found = store.eligible_jobs(now, limit, &kinds).await;
+            found.map(records_to_jobs)
+        })
+    }
+
+    fn next_scheduled(&self) -> BoxFuture<std::result::Result<Option<SystemTime>, String>> {
+        let kinds = self.kinds.clone();
+        self.call(move |store| async move { store.next_scheduled_job(&kinds).await })
+    }
+
+    fn trim_done(&self, cutoff: SystemTime) -> BoxFuture<std::result::Result<usize, String>> {
+        self.call(move |store| async move { store.trim_done_jobs(cutoff).await })
+    }
+}

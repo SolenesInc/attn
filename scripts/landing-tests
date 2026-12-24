@@ -100,12 +100,14 @@ go ./cmd/attnd TestAgentsOwedATurnAndAsksPushToEveryPhoneOfTheirProfileOnly
 group old-phones ^internal/daemon/home_gateway|^internal/daemon/testdata/old_phones/|^internal/protocol/(schema/home_gateway\.tsp|homegateway/)
 go ./internal/daemon TestAPhoneOfEveryHomeGatewayAPIKeepsWorkingAgainstThisHome
 
-group native ^native/|^internal/protocol/schema/|^cli/protocol/|^rust/attn-(livedoc|markdown)/|^internal/attndoc/testdata/|^internal/colors/schemes/|^internal/livedoc/testdata/
+group native ^native/|^internal/protocol/schema/|^cli/protocol/|^rust/attn-(livedoc|markdown)/|^internal/attndoc/testdata/|^internal/colors/schemes/|^internal/livedoc/testdata/|^internal/modules/testdata/
 cargo .
 
 group attnd-linked ^rust/attnd-linked/
 cargo rust/attnd-linked
 
 # Warm on ai-sandbox, 2026-12-24: 31 s with make check-rust. The group runs the whole workspace.
-group rust ^rust/(Cargo\.(toml|lock)|clippy\.toml|attn-[^/]+/|attnd/)|^cli/protocol/|^internal/protocol/schema/|^internal/store/(schema\.sqlite\.gz|sqlite\.go|migration_[^/]*\.go|migrations/)|^internal/attndoc/testdata/|^internal/script/(prelude\.js|testdata/)|^internal/(git|github|prreadiness|foldertrust|daemon/internal/checkout)/testdata/|^internal/catalog/testdata/nearest_names\.json$|^internal/livedoc/testdata/
+# The crates embed or read files of many Go packages, so every file under internal/ that does not end in .go counts, and
+# their tests build the host in pty-host/.
+group rust ^rust/(Cargo\.(toml|lock)|clippy\.toml|attn-[^/]+/|attnd/|attnd-linked/approval/)|^cli/(protocol|testdata)/|^docs/guide/|^pty-host/|^(ghostty-vt\.pin|scripts/lib/rust-build-store\.sh)$|^internal/store/(sqlite|migration_[^/]*)\.go$|^internal/.*([^o]|[^g]o|[^.]go)$
 cargo rust

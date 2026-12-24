@@ -11,15 +11,12 @@
 //!   signal_name knows the ones a crash or a kill gives.
 //! - rquickjs bundles a later snapshot of QuickJS 0.18.0 than quickjs-go does. An unusual function's length and the
 //!   class of some syntax errors differ.
-//! - catalog.NearestNames is the only part of internal/catalog here. The crate that converts the catalog takes it over.
 
 mod engine;
 mod heap;
-mod nearest;
 mod script;
 mod serve;
 
-pub use nearest::nearest_names;
 pub use script::{
     ARGUMENTS, Answer, COMMAND, Job, Limits, Output, RESULT_TEXT, Refusal, Search, run,
 };

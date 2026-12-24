@@ -5,9 +5,10 @@ use std::process::{ExitStatus, Stdio};
 use std::sync::Arc;
 
 use attn_rt::golang::text::os_error;
+use attn_rt::process::Command;
 use attn_rt::{BoxFuture, process};
 use parking_lot::Mutex;
-use tokio::process::{Child, Command};
+use tokio::process::Child;
 
 use super::{Exit, Process, START_DEADLINE};
 use crate::run::start_error;
@@ -25,11 +26,7 @@ pub async fn start_command(
         }
     };
     command.stdin(Stdio::null()).stdout(out).stderr(err);
-    let name = command
-        .as_std()
-        .get_program()
-        .to_string_lossy()
-        .into_owned();
+    let name = command.program().to_string_lossy().into_owned();
     let started = process::spawn(START_DEADLINE, command).await;
     let child = started.map_err(|err| start_error(&name, &err))?;
     Ok(Arc::new(ExecProcess(Mutex::new(child).into())))

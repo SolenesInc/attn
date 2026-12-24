@@ -191,7 +191,7 @@ impl TileRuntime {
         Screen::read(&self.runtime)
     }
 
-    /// Runs what the app handed the window, and draws it.
+    /// Runs what the app handed the window, and draws it when that asks for a frame.
     pub(crate) fn settle(&mut self) {
         let updates = std::mem::take(&mut *self.inbox.lock().unwrap());
         for update in updates {

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"io"
 	"net"
+	"os/exec"
 	"slices"
 	"strings"
 	"testing"
@@ -13,6 +14,7 @@ import (
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/ptyhost"
 	"github.com/victorarias/attn/internal/testworld"
 )
 
@@ -250,6 +252,105 @@ func TestACloseThatARestartFinishesIsRecordedAsAttns(t *testing.T) {
 		}
 		if by := protocol.Deref(shown.Entry.ClosedBy); by != "attn" {
 			t.Errorf("the close that the restart finished is recorded as by %q, want attn", by)
+		}
+	})
+}
+
+func launchOf(steps []protocol.LaunchStep) string {
+	shape := make([]string, 0, len(steps))
+	for _, step := range steps {
+		shape = append(shape, string(step.Kind)+":"+string(step.State))
+	}
+	return strings.Join(shape, " ")
+}
+
+func TestTheGoDaemonFinishesALaunchThatAKillCut(t *testing.T) {
+	successors(t, func(t *testing.T, binary string) {
+		s := testworld.NewStack(t)
+		stored := s.PauseAt(pausepoint.LaunchSessionStored)
+		s.StartBinary(binary)
+		id := uuid.NewString()
+		s.App().Send(protocol.SpawnSessionMessage{
+			Cmd: protocol.CmdSpawnSession, ID: protocol.SessionID(id), Agent: string(shellHarness), Cwd: s.Dir,
+			Placement: &protocol.SessionPlacement{}, Cols: 100, Rows: 30,
+		})
+		stored.Await()
+		s.Kill()
+
+		s.StartBinary(testworld.AttnBinary(t), "ATTN_PAUSE_AT=")
+		testworld.AwaitSessionFromConnect(s.App(), id, func(x protocol.Session) bool {
+			if x.Launch != nil && strings.Contains(launchOf(x.Launch.Steps), "failed") {
+				t.Fatalf("the Go daemon could not finish the launch that a kill cut: %s", protocol.Deref(x.Launch.Steps[0].Error))
+			}
+			return x.Launch == nil
+		})
+	})
+}
+
+func TestTheRustDaemonSaysWhichStepOfALaunchARestartCut(t *testing.T) {
+	s := testworld.NewStack(t)
+	activating := s.PauseAt(pausepoint.AgentLaunchActivating)
+	s.Start()
+	repo := s.Path("shop")
+	git := func(args ...string) {
+		t.Helper()
+		if out, err := exec.Command("git", append([]string{"-C", repo, "-c", "user.name=attn", "-c", "user.email=attn@example.com"}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	if out, err := exec.Command("git", "init", "-b", "main", repo).CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v\n%s", err, out)
+	}
+	git("commit", "--allow-empty", "-m", "first")
+	app := s.App()
+	id := uuid.NewString()
+	app.Send(protocol.SpawnSessionMessage{
+		Cmd: protocol.CmdSpawnSession, ID: protocol.SessionID(id), Agent: string(shellHarness), Cwd: repo, ProfileID: app.SelectedProfile(),
+		Placement: &protocol.SessionPlacement{}, Cols: 100, Rows: 30, Worktree: &protocol.LaunchWorktree{Branch: "brisk-heron"},
+	})
+	activating.Await()
+	s.Kill()
+
+	s.StartBinary(setting(t, "ATTN_COMPARE_ATTN"), "ATTN_PAUSE_AT=")
+	cut := testworld.AwaitSessionFromConnect(s.App(), id, func(x protocol.Session) bool {
+		return x.Launch != nil && strings.Contains(launchOf(x.Launch.Steps), "failed")
+	})
+	if got, want := launchOf(cut.Launch.Steps), "worktree:done terminal:failed"; !strings.HasSuffix(got, want) {
+		t.Fatalf("the launch that a restart cut at its terminal shows %q, want it to end in %q", got, want)
+	}
+	s.Stop()
+
+	s.StartBinary(testworld.AttnBinary(t), "ATTN_PAUSE_AT=")
+	app = s.App()
+	retried := testworld.Request(app, protocol.RetryLaunchMessage{Cmd: protocol.CmdRetryLaunch, RequestID: "retry", SessionID: protocol.SessionID(id)},
+		protocol.EventRetryLaunchResult, func(r protocol.RetryLaunchResultMessage) bool { return r.RequestID == "retry" })
+	if !retried.Success {
+		t.Errorf("the Go daemon cannot start the cut launch again: %s", protocol.Deref(retried.Error))
+	}
+}
+
+func TestTheGoDaemonBringsAShellBackAfterARebootAndRemembersItsFolder(t *testing.T) {
+	successors(t, func(t *testing.T, binary string) {
+		s := testworld.NewStack(t)
+		s.StartBinary(binary)
+		app := s.App()
+		id := s.Spawn(app, shellHarness, s.Path("shop"))
+		closeSession(app, s.Spawn(app, shellHarness, s.Path("shop")))
+		s.Stop()
+		ptyhost.ReapDataDir(s.Dir)
+
+		s.StartBinary(testworld.AttnBinary(t))
+		app = s.App()
+		found := testworld.Request(app, protocol.GetRecentLocationsMessage{Cmd: protocol.CmdGetRecentLocations, RequestID: protocol.Ptr("recent")},
+			protocol.EventRecentLocationsResult, func(r protocol.RecentLocationsResultMessage) bool { return protocol.Deref(r.RequestID) == "recent" })
+		if !slices.ContainsFunc(found.RecentLocations, func(l protocol.RecentLocation) bool { return l.Path == s.Path("shop") && l.UseCount == 2 }) {
+			t.Errorf("the recent locations are %+v, want %s, used twice", found.RecentLocations, s.Path("shop"))
+		}
+		testworld.AwaitSessionFromConnect(app, id, func(x protocol.Session) bool { return x.State == protocol.SessionStateRecoverable })
+		back := testworld.Request(app, protocol.ReloadSessionMessage{Cmd: protocol.CmdReloadSession, ID: protocol.SessionID(id), Cols: 100, Rows: 30},
+			protocol.EventReloadSessionResult, func(r protocol.ReloadSessionResultMessage) bool { return string(r.ID) == id })
+		if !back.Success {
+			t.Errorf("the shell does not come back after a reboot: %s", protocol.Deref(back.Error))
 		}
 	})
 }

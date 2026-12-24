@@ -10,11 +10,15 @@ public class AttnTileViewModule: Module {
     OnCreate { TileHost.onSave = { [weak self] instance, saves in self?.sendEvent("onSave", ["instance": instance, "saves": saves]) } }
 
     Function("forget") { (instance: String) in
-      TileHost.all.removeValue(forKey: instance)?.close()
+      DispatchQueue.main.async { TileHost.all.removeValue(forKey: instance)?.close() }
     }
 
     Function("feed") { (instance: String, fed: String) in
       DispatchQueue.main.async { TileHost.all[instance]?.feed(fed) }
+    }
+
+    Function("answer") { (instance: String, answer: String) in
+      DispatchQueue.main.async { TileHost.all[instance]?.answer(answer) }
     }
 
     AsyncFunction("moduleTiming") { (instance: String) -> String? in
@@ -39,11 +43,13 @@ public class AttnTileViewModule: Module {
     .runOnQueue(DispatchQueue(label: "attn.timing", qos: .userInitiated))
 
     View(AttnTileView.self) {
-      Events("onAsk", "onReady")
+      Events("onAsk", "onReady", "onHeight", "onKeyboard")
+      Prop("fits") { (view: AttnTileView, fits: Bool) in view.fits = fits }
       Prop("instance") { (view: AttnTileView, instance: String) in view.instance = instance }
       Prop("moduleName") { (view: AttnTileView, name: String) in view.moduleName = name }
       Prop("moduleEntry") { (view: AttnTileView, entry: String) in view.moduleEntry = entry }
       Prop("moduleFiles") { (view: AttnTileView, files: String) in view.moduleFiles = files }
+      Prop("moduleSubject") { (view: AttnTileView, subject: String) in view.moduleSubject = subject }
       Prop("moduleKept") { (view: AttnTileView, kept: String) in view.moduleKept = kept }
     }
   }
@@ -82,6 +88,44 @@ final class Waking {
   weak var host: TileHost?
 }
 
+/// Creates the Rune views of cards one at a time, the lowest on the screen first. A card is one line
+/// high until it draws, so each waits until the one before it has its height, which may push it out of view.
+final class CardTurns {
+  static let shared = CardTurns()
+  private let waiting = NSHashTable<AttnTileView>.weakObjects()
+  private weak var taking: AttnTileView?
+  private var posted = false
+
+  func wait(_ view: AttnTileView) {
+    guard view !== taking, !waiting.contains(view) else { return }
+    waiting.add(view)
+    next()
+  }
+
+  func done(_ view: AttnTileView) {
+    waiting.remove(view)
+    guard view === taking else { return }
+    taking = nil
+    next()
+  }
+
+  private func next() {
+    guard !posted, taking == nil, waiting.anyObject != nil else { return }
+    posted = true
+    DispatchQueue.main.async { [self] in
+      posted = false
+      take()
+    }
+  }
+
+  private func take() {
+    guard taking == nil, let view = waiting.allObjects.max(by: { $0.top < $1.top }) else { return }
+    waiting.remove(view)
+    taking = view
+    if !view.attach() { done(view) }
+  }
+}
+
 final class TileHost {
   static var all: [String: TileHost] = [:]
   static var onSave: ((String, String) -> Void)?
@@ -94,6 +138,12 @@ final class TileHost {
   private var wanted = true
   private var size = CGSize.zero
   var onAsk: ((String) -> Void)?
+  var onEditor: ((String?) -> Void)?
+  var onHeight: ((CGFloat) -> Void)?
+  var onFrame: (() -> Void)?
+  private(set) var height: CGFloat = 0
+  /// Whether the script has what it reads, so a card with no height now draws nothing.
+  private(set) var heard = false
   var shown = false {
     didSet {
       if shown != oldValue {
@@ -131,6 +181,7 @@ final class TileHost {
   }
 
   func close() {
+    shown = false
     link?.invalidate()
     link = nil
     timer?.cancel()
@@ -160,9 +211,20 @@ final class TileHost {
     want()
   }
 
-  func setModule(name: String, entry: String, files: String) {
-    attn_tile_view_set_module(view, name, entry, files)
+  func setModule(name: String, entry: String, files: String, subject: String) {
+    attn_tile_view_set_module(view, name, entry, files, subject)
     want()
+  }
+
+  func setFits(_ fits: Bool) {
+    attn_tile_view_set_fits(view, fits)
+    want()
+  }
+
+  private func editor() -> String? {
+    guard let editor = attn_tile_view_editor(view) else { return nil }
+    defer { attn_tile_string_free(editor) }
+    return String(cString: editor)
   }
 
   func setKept(_ kept: String) {
@@ -178,15 +240,27 @@ final class TileHost {
   }
 
   func feed(_ fed: String) {
+    heard = true
     attn_tile_view_feed(view, fed)
     want()
   }
 
+  func answer(_ answer: String) {
+    attn_tile_view_answer(view, answer)
+    want()
+  }
+
   @objc private func tick(_ link: CADisplayLink) {
-    guard shown, let view else {
+    guard shown else {
       link.isPaused = true
       return
     }
+    now()
+  }
+
+  /// Draws at once, so what a script does with a key shows before the next key arrives.
+  func now() {
+    guard shown, let view else { return }
     let frame = attn_tile_view_frame(view)
     wanted = frame.animating
     timer?.cancel()
@@ -203,8 +277,66 @@ final class TileHost {
       }
       giveSaves()
     }
+    if frame.edited { onEditor?(editor()) }
+    if CGFloat(frame.height) != height {
+      height = CGFloat(frame.height)
+      onHeight?(height)
+    }
+    onFrame?()
     schedule()
   }
+}
+
+final class TileField: UITextView, UITextViewDelegate {
+  var typed: ((String, NSRange) -> Void)?
+  var entered: (() -> Void)?
+  var left: (() -> Void)?
+  private var showing = false
+
+  init() {
+    super.init(frame: .zero, textContainer: nil)
+    delegate = self
+    backgroundColor = .clear
+    textColor = .clear
+    tintColor = .clear
+    isUserInteractionEnabled = false
+  }
+
+  required init?(coder: NSCoder) { nil }
+
+  func show(_ editor: String) {
+    guard let editor = try? JSONSerialization.jsonObject(with: Data(editor.utf8)) as? [String: Any],
+      let shown = editor["text"] as? String, let start = editor["start"] as? Int, let end = editor["end"] as? Int
+    else { return }
+    showing = true
+    if text != shown { text = shown }
+    selectedRange = NSRange(location: start, length: end - start)
+    showing = false
+    if !isFirstResponder { becomeFirstResponder() }
+  }
+
+  func leave() {
+    showing = true
+    text = ""
+    resignFirstResponder()
+    showing = false
+  }
+
+  private func tell() {
+    if !showing && isFirstResponder { typed?(text, selectedRange) }
+  }
+
+  func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText written: String) -> Bool {
+    if written == "\n" {
+      entered?()
+      return false
+    }
+    return true
+  }
+
+  func textViewDidChange(_ textView: UITextView) { tell() }
+  func textViewDidChangeSelection(_ textView: UITextView) { tell() }
+  func textViewDidEndEditing(_ textView: UITextView) { if !showing { left?() } }
 }
 
 final class TileDrag: UIGestureRecognizer, UIGestureRecognizerDelegate {
@@ -240,13 +372,25 @@ final class TileDrag: UIGestureRecognizer, UIGestureRecognizerDelegate {
   }
 }
 
+private let aboveField: CGFloat = 24
+/// Clears the round buttons that `Floats` in `src/chat/ChatScreen.ts` draws 10 to 54 above the chat's lower edge, and the field's own frame.
+private let belowField: CGFloat = 72
+
 public final class AttnTileView: ExpoView {
   let onAsk = EventDispatcher()
   let onReady = EventDispatcher()
-  var instance: String? { didSet { if instance != oldValue { attach() } } }
+  let onHeight = EventDispatcher()
+  let onKeyboard = EventDispatcher()
+  var fits = false { didSet { host?.setFits(fits) } }
+  private let field = TileField()
+  private var editing = false
+  private var tapped = false
+  private var room: CGFloat = 0
+  var instance: String? { didSet { if instance != oldValue { letGo() } } }
   var moduleName = "" { didSet { if moduleName != oldValue { giveModule() } } }
   var moduleEntry = "" { didSet { if moduleEntry != oldValue { giveModule() } } }
   var moduleFiles = "" { didSet { if moduleFiles != oldValue { giveModule() } } }
+  var moduleSubject = "" { didSet { if moduleSubject != oldValue { giveModule() } } }
   var moduleKept = "" { didSet { if moduleKept != oldValue { giveKept() } } }
   private var host: TileHost?
   private var placeWatches: [NSKeyValueObservation] = []
@@ -265,6 +409,9 @@ public final class AttnTileView: ExpoView {
     addGestureRecognizer(drag)
     let center = NotificationCenter.default
     appWatches = [
+      center.addObserver(forName: UIResponder.keyboardDidShowNotification, object: nil, queue: .main) { [weak self] _ in
+        self?.showField()
+      },
       center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
         self?.appActive = false
         self?.look()
@@ -281,29 +428,112 @@ public final class AttnTileView: ExpoView {
     if host?.layer.superlayer === layer { host?.shown = false }
   }
 
-  private func attach() {
-    guard let instance, bounds.width > 0, bounds.height > 0 else { return }
-    if let host, TileHost.all[instance] === host { return }
+  var top: CGFloat { convert(bounds, to: nil).minY }
+
+  private func letGo() {
     host?.shown = false
     host?.onAsk = nil
     host?.layer.removeFromSuperlayer()
+    host = nil
+    look()
+  }
+
+  /// Takes the card's Rune view, which it creates when there is none yet.
+  @discardableResult
+  func attach() -> Bool {
+    guard let instance, host == nil, bounds.width > 0, bounds.height > 0 else { return false }
     let scale = window?.screen.scale ?? UIScreen.main.scale
     let host = TileHost.all[instance] ?? TileHost(instance: instance, size: bounds.size, scale: scale, dark: traitCollection.userInterfaceStyle == .dark)
     self.host = host
-    guard let host else { return }
+    guard let host else { return false }
     TileHost.all[instance] = host
     layer.addSublayer(host.layer)
     host.onAsk = { [weak self] asks in self?.onAsk(["asks": asks]) }
+    host.onHeight = { [weak self] height in self?.onHeight(["height": height]) }
+    host.onEditor = { [weak self] editor in self?.edit(editor) }
+    host.onFrame = { [weak self] in
+      self?.placeField()
+      self?.takeKeys()
+      self?.drewNothing()
+    }
+    host.setFits(fits)
     host.resize(bounds.size, scale: scale)
     giveKept()
     giveModule()
     look()
     onReady([:])
+    return true
+  }
+
+  private func drewNothing() {
+    if let host, host.heard, host.height == 0 { CardTurns.shared.done(self) }
+  }
+
+  private func edit(_ editor: String?) {
+    if field.superview == nil {
+      insertSubview(field, at: 0)
+      field.typed = { [weak self] text, range in
+        guard let host = self?.host else { return }
+        attn_tile_view_typed(host.view, text, UInt32(range.location), UInt32(range.location + range.length))
+        host.want()
+      }
+      field.entered = { [weak self] in
+        guard let host = self?.host else { return }
+        attn_tile_view_key(host.view, "Enter", true, false)
+        attn_tile_view_key(host.view, "Enter", false, false)
+        host.now()
+      }
+      field.left = { [weak self] in
+        guard let host = self?.host else { return }
+        attn_tile_view_leave_field(host.view)
+        host.want()
+      }
+    }
+    if editor != nil && !editing { onKeyboard([:]) }
+    editing = editor != nil
+    if let editor { field.show(editor) } else { field.leave() }
+  }
+
+  private func placeField() {
+    guard editing, let view = host?.view else { return }
+    var caret: (Float, Float, Float, Float) = (0, 0, 0, 0)
+    let found = withUnsafeMutablePointer(to: &caret) { attn_tile_view_caret(view, $0) }
+    let at = CGRect(x: CGFloat(caret.0), y: CGFloat(caret.1), width: 1, height: CGFloat(caret.3))
+    if found && field.frame != at {
+      field.frame = at
+      showField()
+    }
+  }
+
+  private func takeKeys() {
+    if tapped && !editing { becomeFirstResponder() }
+    tapped = false
+  }
+
+  private var scroll: UIScrollView? {
+    var up = superview
+    while let view = up {
+      if let scroll = view as? UIScrollView { return scroll }
+      up = view.superview
+    }
+    return nil
+  }
+
+  private func showField() {
+    guard editing, let scroll else { return }
+    let room = UIEdgeInsets(top: -aboveField, left: 0, bottom: -belowField, right: 0)
+    scroll.scrollRectToVisible(convert(field.frame.inset(by: room), to: scroll), animated: true)
+  }
+
+  private func followRoom() {
+    guard let now = scroll?.bounds.height, now != room else { return }
+    room = now
+    showField()
   }
 
   private func giveModule() {
     guard !moduleName.isEmpty, !moduleEntry.isEmpty, !moduleFiles.isEmpty else { return }
-    host?.setModule(name: moduleName, entry: moduleEntry, files: moduleFiles)
+    host?.setModule(name: moduleName, entry: moduleEntry, files: moduleFiles, subject: moduleSubject)
   }
 
   private func giveKept() {
@@ -313,8 +543,8 @@ public final class AttnTileView: ExpoView {
 
   public override func layoutSubviews() {
     super.layoutSubviews()
-    if host == nil { attach() }
     host?.resize(bounds.size, scale: window?.screen.scale ?? UIScreen.main.scale)
+    if let host, host.height > 0, abs(bounds.height - host.height) < 1 { CardTurns.shared.done(self) }
     look()
   }
 
@@ -345,8 +575,15 @@ public final class AttnTileView: ExpoView {
   }
 
   private func look() {
-    guard let host, host.layer.superlayer === layer else { return }
-    host.shown = appActive && !visibleRect().isEmpty
+    followRoom()
+    let visible = appActive && !visibleRect().isEmpty
+    if !visible { CardTurns.shared.done(self) }
+    guard let host else {
+      guard visible, let instance else { return }
+      if TileHost.all[instance] == nil { CardTurns.shared.wait(self) } else { attach() }
+      return
+    }
+    if host.layer.superlayer === layer { host.shown = visible }
   }
 
   private func visibleRect() -> CGRect {
@@ -371,17 +608,19 @@ public final class AttnTileView: ExpoView {
   }
 
   public override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
-    becomeFirstResponder()
     send(touches, 0)
   }
   public override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) { send(touches, 1) }
-  public override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) { send(touches, 2) }
+  public override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+    tapped = true
+    send(touches, 2)
+  }
   public override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) { send(touches, 3) }
 
   public override var canBecomeFirstResponder: Bool { true }
 
   private func press(_ presses: Set<UIPress>, down: Bool) -> Bool {
-    guard let view = host?.view else { return false }
+    guard !editing, let view = host?.view else { return false }
     var took = false
     for press in presses {
       guard let key = press.key, let name = keyName(key) else { continue }

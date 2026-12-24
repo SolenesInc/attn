@@ -1,4 +1,5 @@
 gate = "scripts/land-gate.sh"
+recheck = "scripts/land-recheck.sh"
 resolve = "scripts/land-resolve.sh"
 record = "scripts/land-record.sh"
 feed = "https://land-feed.caketroll.cloud"

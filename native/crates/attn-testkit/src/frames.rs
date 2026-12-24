@@ -12,15 +12,13 @@ pub(crate) fn woken<S: 'static>(rt: &mut Runtime<S>) -> bool {
     draws.unwrap_or(true)
 }
 
-/// Whether `rt` has work only another frame does: input it took, a view out of date, an agent's
-/// shot or press in a tile the person does not see, or a module screen's items, of which a frame
-/// places what fits in a few milliseconds, so a busy machine takes more frames. A timer that is
-/// due wakes `rt` first.
+/// Whether `rt` has work only another frame does: input it took, a view out of date, or a
+/// module screen's items, of which a frame places what fits in a few milliseconds, so a busy
+/// machine takes more frames. A timer that is due wakes `rt` first.
 pub(crate) fn owed(rt: &mut Runtime<State>) -> bool {
     rt.has_pending_input()
         || rt.needs_commit()
         || rt.state.module_screens_placing()
-        || rt.state.acting_in_an_unseen_tile()
         || (rt.core().has_immediate_wake_pending() && woken(rt))
 }
 

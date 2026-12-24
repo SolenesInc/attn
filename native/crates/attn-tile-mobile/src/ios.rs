@@ -1,15 +1,38 @@
 use std::ffi::{CStr, CString, c_char, c_void};
 use std::sync::Arc;
 
+use rune::AppSpec;
 use rune::embed::LayerHost;
 
 use crate::{Phone, View, log, spec};
+
+static EMOJI: &[u8] = include_bytes!("../fonts/NotoColorEmoji.ttf");
+
+const FONTS: &[&[u8]] = &{
+    let mut fonts = [EMOJI; attn_ui::INTERFACE_FONTS.len() + 1];
+    let mut at = 0;
+    while at < attn_ui::INTERFACE_FONTS.len() {
+        fonts[at] = attn_ui::INTERFACE_FONTS[at];
+        at += 1;
+    }
+    fonts
+};
+
+/// The app carries its own emoji, because iOS gives no app the outlines of its emoji font.
+fn ios_spec() -> AppSpec<Phone> {
+    AppSpec {
+        fonts: FONTS,
+        ..spec()
+    }
+}
 
 #[repr(C)]
 pub struct AttnTileFrame {
     pub drew: bool,
     pub animating: bool,
     pub asked: bool,
+    pub edited: bool,
+    pub height: f32,
     pub wake_after: f64,
 }
 
@@ -58,15 +81,19 @@ pub unsafe extern "C" fn attn_tile_view_new(
     match unsafe {
         LayerHost::from_core_animation_layer(
             layer,
-            &spec(),
-            Phone::new(dark),
+            &ios_spec(),
+            Phone::new(dark, scale),
             (w, h),
             scale,
             dark,
             waker,
         )
     } {
-        Ok(host) => Box::into_raw(Box::new(View::new(host))),
+        Ok(mut host) => {
+            host.runtime_mut()
+                .set_emoji_family(Some("Noto Color Emoji"));
+            Box::into_raw(Box::new(View::new(host)))
+        }
         Err(e) => {
             log(&format!("no host: {e}"));
             std::ptr::null_mut()
@@ -90,6 +117,8 @@ pub unsafe extern "C" fn attn_tile_view_frame(v: *mut View) -> AttnTileFrame {
             drew: false,
             animating: false,
             asked: false,
+            edited: false,
+            height: 0.0,
             wake_after: -1.0,
         };
     };
@@ -98,6 +127,8 @@ pub unsafe extern "C" fn attn_tile_view_frame(v: *mut View) -> AttnTileFrame {
         drew: f.drew,
         animating: f.animating,
         asked: f.asked,
+        edited: f.edited,
+        height: f.height,
         wake_after: f.wake_after.unwrap_or(-1.0),
     }
 }
@@ -139,6 +170,59 @@ pub unsafe extern "C" fn attn_tile_view_drags(v: *mut View, x: f32, y: f32) -> b
 /// # Safety
 /// `v` is a live view from `attn_tile_view_new`.
 #[unsafe(no_mangle)]
+pub unsafe extern "C" fn attn_tile_view_set_fits(v: *mut View, fits: bool) {
+    view!(v).set_fits(fits);
+}
+
+/// The field that has the keyboard, as JSON the caller frees with `attn_tile_string_free`, or null.
+///
+/// # Safety
+/// `v` is a live view from `attn_tile_view_new`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn attn_tile_view_editor(v: *mut View) -> *mut c_char {
+    let Some(view) = (unsafe { v.as_mut() }) else {
+        return std::ptr::null_mut();
+    };
+    view.editor()
+        .and_then(|editor| CString::new(editor).ok())
+        .map_or(std::ptr::null_mut(), CString::into_raw)
+}
+
+/// # Safety
+/// `v` is a live view from `attn_tile_view_new`; `now` is NUL-terminated.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn attn_tile_view_typed(
+    v: *mut View,
+    now: *const c_char,
+    start: u32,
+    end: u32,
+) {
+    // SAFETY: as the function's contract says.
+    view!(v).typed(unsafe { text(now) }, start as usize, end as usize);
+}
+
+/// # Safety
+/// `v` is a live view from `attn_tile_view_new`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn attn_tile_view_leave_field(v: *mut View) {
+    view!(v).leave_field();
+}
+
+/// # Safety
+/// `v` is a live view from `attn_tile_view_new`; `caret` has room for x, y, width and height.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn attn_tile_view_caret(v: *mut View, caret: *mut [f32; 4]) -> bool {
+    let Some(at) = view!(v).caret() else {
+        return false;
+    };
+    // SAFETY: as the function's contract says.
+    unsafe { *caret = at };
+    true
+}
+
+/// # Safety
+/// `v` is a live view from `attn_tile_view_new`.
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn attn_tile_view_shown(v: *mut View, shown: bool) {
     view!(v).shown(shown);
 }
@@ -151,20 +235,22 @@ pub unsafe extern "C" fn attn_tile_view_set_dark(v: *mut View, dark: bool) {
 }
 
 /// # Safety
-/// `v` is a live view from `attn_tile_view_new`; `name` and `entry` are NUL-terminated and
-/// `files` is a NUL-terminated JSON object of each file's path and text.
+/// `v` is a live view from `attn_tile_view_new`; `name` and `entry` are NUL-terminated,
+/// `files` is a NUL-terminated JSON object of each file's path and text, and `subject` is
+/// NUL-terminated JSON or empty.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn attn_tile_view_set_module(
     v: *mut View,
     name: *const c_char,
     entry: *const c_char,
     files: *const c_char,
+    subject: *const c_char,
 ) {
     // SAFETY: as the function's contract says.
-    if let Err(e) = view!(v).set_module(unsafe { text(name) }, unsafe { text(entry) }, unsafe {
-        text(files)
-    }) {
-        log(&format!("module files are not JSON: {e}"));
+    let [name, entry, files, subject] =
+        [name, entry, files, subject].map(|given| unsafe { text(given) });
+    if let Err(e) = view!(v).set_module(name, entry, files, subject) {
+        log(&format!("module files or subject are not JSON: {e}"));
     }
 }
 
@@ -185,6 +271,16 @@ pub unsafe extern "C" fn attn_tile_view_feed(v: *mut View, fed: *const c_char) {
     // SAFETY: as the function's contract says.
     if let Err(e) = view!(v).feed(unsafe { text(fed) }) {
         log(&format!("fed data is not JSON: {e}"));
+    }
+}
+
+/// # Safety
+/// `v` is a live view from `attn_tile_view_new`; `answer` is NUL-terminated JSON.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn attn_tile_view_answer(v: *mut View, answer: *const c_char) {
+    // SAFETY: as the function's contract says.
+    if let Err(e) = view!(v).answer(unsafe { text(answer) }) {
+        log(&format!("an answer is not JSON: {e}"));
     }
 }
 

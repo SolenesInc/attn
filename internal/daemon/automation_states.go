@@ -117,18 +117,26 @@ func (d *Daemon) handleAutomationVersionsGet(client *wsClient, msg *protocol.Aut
 	}
 	answer := protocol.AutomationVersionsMessage{Event: protocol.EventAutomationVersions, DefinitionID: msg.DefinitionID, Versions: []protocol.AutomationVersion{}}
 	if definition != nil {
-		versions, err := d.store.ListAutomationVersions(definition.ID)
-		if err != nil {
+		if answer.Versions, err = d.automationVersionsWire(definition.ID); err != nil {
 			d.logf("automations: read the versions of %d: %v", definition.ID, err)
 			return
 		}
-		for _, version := range versions {
-			spec := routineSpec(store.AutomationDefinition{SpecJSON: version.SpecJSON})
-			answer.Versions = append(answer.Versions, protocol.AutomationVersion{
-				Revision: version.Revision, Name: spec.Name, When: triggerWords(spec), Prompt: spec.Prompt,
-				Removed: version.Removed, SavedAt: version.SavedAt.Format(time.RFC3339),
-			})
-		}
 	}
 	d.sendToClient(client, answer)
+}
+
+func (d *Daemon) automationVersionsWire(definitionID int) ([]protocol.AutomationVersion, error) {
+	versions, err := d.store.ListAutomationVersions(definitionID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]protocol.AutomationVersion, 0, len(versions))
+	for _, version := range versions {
+		spec := routineSpec(store.AutomationDefinition{SpecJSON: version.SpecJSON})
+		out = append(out, protocol.AutomationVersion{
+			Revision: version.Revision, Name: spec.Name, When: triggerWords(spec), Prompt: spec.Prompt,
+			Removed: version.Removed, SavedAt: version.SavedAt.Format(time.RFC3339),
+		})
+	}
+	return out, nil
 }

@@ -1,0 +1,127 @@
+{
+ "artifact_ids": {
+  "": "4oymiquy7qobjgx3",
+  "a": "zklycewkdo64v6wc",
+  "attn-pty-host": "zmvmmgfcnv3ourtq",
+  "long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long ": "qyw3heblpo4oeyqd"
+ },
+ "changed": {
+  "": "PTY host binary changed after the daemon started"
+ },
+ "checked_at": {
+  "\"\"": "refused",
+  "\"2026-12-24T13:00:00+02:00\"": "2026-12-24T11:00:00Z",
+  "\"2026-12-24T13:00:00.5Z\"": "2026-12-24T13:00:00.5Z",
+  "\"yesterday\"": "refused",
+  "5": "refused"
+ },
+ "messages.empty": {
+  "ArtifactReceipt": "{\"environment\":{\"os\":\"\",\"arch\":\"\",\"core_protocol\":0,\"snapshot_format\":\"\",\"probe_contract\":0},\"passed\":false,\"checked_at\":\"0001-01-01T00:00:00Z\"}",
+  "AttachParams": "{}",
+  "AttachResult": "{\"last_seq\":0,\"cols\":0,\"rows\":0,\"pid\":0,\"running\":false}",
+  "CommitParams": "{\"session_id\":\"\"}",
+  "EventEnvelope": "{\"type\":\"\",\"event\":\"\",\"session_id\":\"\"}",
+  "Exit": "{\"code\":0,\"stderr\":\"\"}",
+  "HandoverParams": "{\"executable\":\"\",\"generation\":\"\"}",
+  "HandoverResult": "{\"terminals\":0}",
+  "HelloParams": "{\"rpc_major\":0,\"rpc_minor\":0,\"daemon_instance_id\":\"\",\"control_token\":\"\"}",
+  "HelloResult": "{\"worker_version\":\"\",\"rpc_major\":0,\"rpc_minor\":0,\"daemon_instance_id\":\"\",\"session_id\":\"\"}",
+  "HostInfoResult": "{\"host_pid\":0,\"session_ids\":null,\"snapshot_format\":\"\"}",
+  "HostRegistry": "{\"version\":0,\"daemon_instance_id\":\"\",\"host_pid\":0,\"socket_path\":\"\",\"control_token\":\"\",\"executable\":\"\",\"started_at\":\"\",\"snapshot_format\":\"\",\"generation\":\"\"}",
+  "InfoResult": "{\"title\":\"\",\"running\":false,\"agent\":\"\",\"cwd\":\"\",\"cols\":0,\"rows\":0,\"worker_pid\":0,\"child_pid\":0,\"last_seq\":0,\"state\":\"\"}",
+  "InputParams": "{\"data\":\"\"}",
+  "KittyImageParams": "{\"image_id\":0}",
+  "KittyImageResult": "{\"image_id\":0,\"width\":0,\"height\":0,\"format\":\"\",\"generation\":0,\"data\":\"\"}",
+  "ReadTextParams": "{\"mode\":\"\"}",
+  "RegistryEntry": "{\"version\":0,\"daemon_instance_id\":\"\",\"session_id\":\"\",\"worker_pid\":0,\"child_pid\":0,\"socket_path\":\"\",\"agent\":\"\",\"cwd\":\"\",\"started_at\":\"\",\"control_token\":\"\"}",
+  "ResizeParams": "{\"cols\":0,\"rows\":0}",
+  "ResizeResult": "{\"ok\":false}",
+  "ResponseEnvelope": "{\"type\":\"\",\"id\":\"\",\"ok\":false}",
+  "ScreenSnapshotResult": "{\"last_seq\":0,\"cols\":0,\"rows\":0,\"running\":false}",
+  "SetThemeParams": "{\"foreground\":\"\",\"background\":\"\",\"cursor\":\"\",\"ansi_palette\":[\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\"]}",
+  "SignalParams": "{\"signal\":\"\"}",
+  "SpawnParams": "{\"session_id\":\"\",\"agent\":\"\",\"cwd\":\"\",\"cols\":0,\"rows\":0,\"theme\":{\"foreground\":\"\",\"background\":\"\",\"cursor\":\"\",\"ansi_palette\":[\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\"]},\"attempts\":null}",
+  "SpawnResult": "{\"host_pid\":0,\"child_pid\":0,\"attempt_index\":0}"
+ },
+ "messages.full": {
+  "ArtifactReceipt": "{\"environment\":{\"os\":\"\\u003cé\\u003exxx\",\"arch\":\"\\u003cé\\u003exxxx\",\"core_protocol\":-5,\"snapshot_format\":\"\\u003cé\\u003exxxxxx\",\"probe_contract\":-7},\"passed\":true,\"reason\":\"\\u003cé\\u003exx\",\"checked_at\":\"2027-01-15T08:00:10.005Z\"}",
+  "AttachParams": "{\"subscriber_id\":\"\\u003cé\\u003exx\",\"omit_replay\":true}",
+  "AttachResult": "{\"last_seq\":2,\"cols\":3,\"rows\":4,\"pid\":-5,\"running\":true,\"exit_code\":-8,\"exit_signal\":\"\\u003cé\\u003exxx\",\"ghostty_snapshot\":\"DA0=\",\"ghostty_snapshot_format\":\"\\u003cé\\u003e\",\"ghostty_blocks\":[{\"id\":17,\"pending\":true,\"prompt_row\":-19,\"input_row\":-21,\"input_col\":-23,\"output_start_row\":-25,\"end_row\":-27,\"output_start_col\":-29,\"end_col\":-31,\"end_inclusive\":true,\"command\":\"\\u003cé\\u003exxxxxx\",\"exit_code\":-36},{\"id\":38,\"pending\":true,\"prompt_row\":-40,\"input_row\":-42,\"input_col\":-44,\"output_start_row\":-46,\"end_row\":-48,\"output_start_col\":-50,\"end_col\":-52,\"end_inclusive\":true,\"command\":\"\\u003cé\\u003exxxxxx\",\"exit_code\":-57}],\"ghostty_placements\":[{\"image_id\":60,\"placement_id\":61,\"virtual\":true,\"z\":-63,\"pixel_width\":64,\"pixel_height\":65,\"grid_cols\":66,\"grid_rows\":67,\"viewport_col\":-68,\"viewport_row\":-69,\"viewport_visible\":true,\"source_x\":71,\"source_y\":72,\"source_width\":73,\"source_height\":74,\"image_generation\":75},{\"image_id\":77,\"placement_id\":78,\"virtual\":true,\"z\":-80,\"pixel_width\":81,\"pixel_height\":82,\"grid_cols\":83,\"grid_rows\":84,\"viewport_col\":-85,\"viewport_row\":-86,\"viewport_visible\":true,\"source_x\":88,\"source_y\":89,\"source_width\":90,\"source_height\":91,\"image_generation\":92}],\"ghostty_scrollback_truncated\":true}",
+  "CommitParams": "{\"session_id\":\"\\u003cé\\u003exx\"}",
+  "EventEnvelope": "{\"type\":\"\\u003cé\\u003exx\",\"event\":\"\\u003cé\\u003exxx\",\"session_id\":\"\\u003cé\\u003exxxx\",\"seq\":6,\"data\":\"CAk=\",\"reason\":\"\\u003cé\\u003exxxx\",\"cols\":13,\"rows\":15,\"xpixel\":17,\"ypixel\":19,\"title\":\"\\u003cé\\u003e\",\"state\":\"\\u003cé\\u003exx\",\"exit_code\":-25,\"exit_signal\":\"\\u003cé\\u003exxxxxx\",\"state_source\":\"\\u003cé\\u003ex\",\"state_detail\":\"\\u003cé\\u003exxx\",\"state_observed_at\":\"\\u003cé\\u003exxxxx\",\"placements\":[{\"image_id\":36,\"placement_id\":37,\"virtual\":true,\"z\":-39,\"pixel_width\":40,\"pixel_height\":41,\"grid_cols\":42,\"grid_rows\":43,\"viewport_col\":-44,\"viewport_row\":-45,\"viewport_visible\":true,\"source_x\":47,\"source_y\":48,\"source_width\":49,\"source_height\":50,\"image_generation\":51},{\"image_id\":53,\"placement_id\":54,\"virtual\":true,\"z\":-56,\"pixel_width\":57,\"pixel_height\":58,\"grid_cols\":59,\"grid_rows\":60,\"viewport_col\":-61,\"viewport_row\":-62,\"viewport_visible\":true,\"source_x\":64,\"source_y\":65,\"source_width\":66,\"source_height\":67,\"image_generation\":68}],\"lifecycle_id\":\"\\u003cé\\u003exxxxxx\"}",
+  "Exit": "{\"code\":-2,\"stderr\":\"\\u003cé\\u003exxx\"}",
+  "HandoverParams": "{\"executable\":\"\\u003cé\\u003exx\",\"generation\":\"\\u003cé\\u003exxx\"}",
+  "HandoverResult": "{\"terminals\":-2}",
+  "HelloParams": "{\"rpc_major\":-2,\"rpc_minor\":-3,\"daemon_instance_id\":\"\\u003cé\\u003exxxx\",\"control_token\":\"\\u003cé\\u003exxxxx\",\"session_id\":\"\\u003cé\\u003exxxxxx\",\"snapshot_format\":\"\\u003cé\\u003e\"}",
+  "HelloResult": "{\"worker_version\":\"\\u003cé\\u003exx\",\"rpc_major\":-3,\"rpc_minor\":-4,\"daemon_instance_id\":\"\\u003cé\\u003exxxxx\",\"session_id\":\"\\u003cé\\u003exxxxxx\",\"snapshot_format\":\"\\u003cé\\u003e\"}",
+  "HostInfoResult": "{\"host_pid\":-2,\"session_ids\":[\"\\u003cé\\u003exxxx\",\"\\u003cé\\u003exxxxx\"],\"snapshot_format\":\"\\u003cé\\u003exxxxxx\",\"capabilities\":[\"\\u003cé\\u003ex\",\"\\u003cé\\u003exx\"]}",
+  "HostRegistry": "{\"version\":-2,\"daemon_instance_id\":\"\\u003cé\\u003exxx\",\"host_pid\":-4,\"socket_path\":\"\\u003cé\\u003exxxxx\",\"control_token\":\"\\u003cé\\u003exxxxxx\",\"executable\":\"\\u003cé\\u003e\",\"started_at\":\"\\u003cé\\u003ex\",\"snapshot_format\":\"\\u003cé\\u003exx\",\"generation\":\"\\u003cé\\u003exxx\"}",
+  "InfoResult": "{\"title\":\"\\u003cé\\u003exx\",\"running\":true,\"agent\":\"\\u003cé\\u003exxxx\",\"cwd\":\"\\u003cé\\u003exxxxx\",\"cols\":6,\"rows\":7,\"worker_pid\":-8,\"child_pid\":-9,\"last_seq\":10,\"state\":\"\\u003cé\\u003exxxx\",\"last_signal_claim\":\"\\u003cé\\u003exxxxx\",\"last_signal_detail\":\"\\u003cé\\u003exxxxxx\",\"last_signal_source\":\"\\u003cé\\u003e\",\"last_signal_at\":\"\\u003cé\\u003ex\",\"exit_code\":-17,\"exit_signal\":\"\\u003cé\\u003exxxxx\"}",
+  "InputParams": "{\"data\":\"\\u003cé\\u003exx\",\"place_within_ms\":-3}",
+  "KittyImageParams": "{\"image_id\":2}",
+  "KittyImageResult": "{\"image_id\":2,\"width\":3,\"height\":4,\"format\":\"\\u003cé\\u003exxxxx\",\"generation\":6,\"data\":\"\\u003cé\\u003e\"}",
+  "ReadTextParams": "{\"mode\":\"\\u003cé\\u003exx\",\"lines\":-3}",
+  "RegistryEntry": "{\"version\":-2,\"daemon_instance_id\":\"\\u003cé\\u003exxx\",\"session_id\":\"\\u003cé\\u003exxxx\",\"worker_pid\":-5,\"child_pid\":-6,\"socket_path\":\"\\u003cé\\u003e\",\"agent\":\"\\u003cé\\u003ex\",\"cwd\":\"\\u003cé\\u003exx\",\"started_at\":\"\\u003cé\\u003exxx\",\"control_token\":\"\\u003cé\\u003exxxx\",\"launch_params_recorded\":true,\"yolo_mode\":true,\"approval_route\":\"\\u003cé\\u003e\",\"executable\":\"\\u003cé\\u003ex\",\"claude_executable\":\"\\u003cé\\u003exx\",\"codex_executable\":\"\\u003cé\\u003exxx\",\"model\":\"\\u003cé\\u003exxxx\",\"effort\":\"\\u003cé\\u003exxxxx\",\"unattended_launch\":{\"driver\":\"\\u003cé\\u003e\",\"model\":\"\\u003cé\\u003ex\",\"effort\":\"\\u003cé\\u003exx\",\"advisor\":\"\\u003cé\\u003exxx\",\"executable\":\"\\u003cé\\u003exxxx\",\"approval_product_mode\":\"\\u003cé\\u003exxxxx\",\"approval_driver_mode\":\"\\u003cé\\u003exxxxxx\",\"directory_trust\":\"\\u003cé\\u003e\",\"recovery\":\"\\u003cé\\u003ex\"}}",
+  "ResizeParams": "{\"cols\":2,\"rows\":3,\"xpixel\":4,\"ypixel\":5}",
+  "ResizeResult": "{\"ok\":true,\"changed\":true,\"stream_ordered\":true}",
+  "ResponseEnvelope": "{\"type\":\"\\u003cé\\u003exx\",\"id\":\"\\u003cé\\u003exxx\",\"ok\":true,\"result\":{\"n\":[1,\"x\"]},\"error\":{\"code\":\"\\u003cé\\u003ex\",\"message\":\"\\u003cé\\u003exx\"}}",
+  "ScreenSnapshotResult": "{\"last_seq\":2,\"cols\":3,\"rows\":4,\"running\":true,\"screen_snapshot\":\"Bwg=\",\"screen_text\":\"\\u003cé\\u003exxx\",\"screen_cols\":11,\"screen_rows\":12}",
+  "SetThemeParams": "{\"foreground\":\"\\u003cé\\u003exx\",\"background\":\"\\u003cé\\u003exxx\",\"cursor\":\"\\u003cé\\u003exxxx\",\"ansi_palette\":[\"\\u003cé\\u003exxxxxx\",\"\\u003cé\\u003e\",\"\\u003cé\\u003ex\",\"\\u003cé\\u003exx\",\"\\u003cé\\u003exxx\",\"\\u003cé\\u003exxxx\",\"\\u003cé\\u003exxxxx\",\"\\u003cé\\u003exxxxxx\",\"\\u003cé\\u003e\",\"\\u003cé\\u003ex\",\"\\u003cé\\u003exx\",\"\\u003cé\\u003exxx\",\"\\u003cé\\u003exxxx\",\"\\u003cé\\u003exxxxx\",\"\\u003cé\\u003exxxxxx\",\"\\u003cé\\u003e\"]}",
+  "SignalParams": "{\"signal\":\"\\u003cé\\u003exx\"}",
+  "SpawnParams": "{\"session_id\":\"\\u003cé\\u003exx\",\"agent\":\"\\u003cé\\u003exxx\",\"cwd\":\"\\u003cé\\u003exxxx\",\"label\":\"\\u003cé\\u003exxxxx\",\"lifecycle_id\":\"\\u003cé\\u003exxxxxx\",\"title_signals\":\"\\u003cé\\u003e\",\"cols\":8,\"rows\":9,\"theme\":{\"foreground\":\"\\u003cé\\u003exxxx\",\"background\":\"\\u003cé\\u003exxxxx\",\"cursor\":\"\\u003cé\\u003exxxxxx\",\"ansi_palette\":[\"\\u003cé\\u003ex\",\"\\u003cé\\u003exx\",\"\\u003cé\\u003exxx\",\"\\u003cé\\u003exxxx\",\"\\u003cé\\u003exxxxx\",\"\\u003cé\\u003exxxxxx\",\"\\u003cé\\u003e\",\"\\u003cé\\u003ex\",\"\\u003cé\\u003exx\",\"\\u003cé\\u003exxx\",\"\\u003cé\\u003exxxx\",\"\\u003cé\\u003exxxxx\",\"\\u003cé\\u003exxxxxx\",\"\\u003cé\\u003e\",\"\\u003cé\\u003ex\",\"\\u003cé\\u003exx\"]},\"attempts\":[{\"executable\":\"\\u003cé\\u003exxxxx\",\"args\":[\"\\u003cé\\u003e\",\"\\u003cé\\u003ex\"],\"env\":[\"\\u003cé\\u003exxx\",\"\\u003cé\\u003exxxx\"],\"cwd\":\"\\u003cé\\u003exxxxx\",\"cleanup_dir\":\"\\u003cé\\u003exxxxxx\",\"shell_path\":\"\\u003cé\\u003e\"},{\"executable\":\"\\u003cé\\u003exx\",\"args\":[\"\\u003cé\\u003exxxx\",\"\\u003cé\\u003exxxxx\"],\"env\":[\"\\u003cé\\u003e\",\"\\u003cé\\u003ex\"],\"cwd\":\"\\u003cé\\u003exx\",\"cleanup_dir\":\"\\u003cé\\u003exxx\",\"shell_path\":\"\\u003cé\\u003exxxx\"}],\"yolo_mode\":true,\"approval_route\":\"\\u003cé\\u003exxxxxx\",\"executable\":\"\\u003cé\\u003e\",\"claude_executable\":\"\\u003cé\\u003ex\",\"codex_executable\":\"\\u003cé\\u003exx\",\"model\":\"\\u003cé\\u003exxx\",\"effort\":\"\\u003cé\\u003exxxx\",\"unattended_launch\":{\"driver\":\"\\u003cé\\u003exxxxxx\",\"model\":\"\\u003cé\\u003e\",\"effort\":\"\\u003cé\\u003ex\",\"advisor\":\"\\u003cé\\u003exx\",\"executable\":\"\\u003cé\\u003exxx\",\"approval_product_mode\":\"\\u003cé\\u003exxxx\",\"approval_driver_mode\":\"\\u003cé\\u003exxxxx\",\"directory_trust\":\"\\u003cé\\u003exxxxxx\",\"recovery\":\"\\u003cé\\u003e\"}}",
+  "SpawnResult": "{\"host_pid\":-2,\"child_pid\":-3,\"attempt_index\":-4}"
+ },
+ "paths": {
+  "": "[\"pty-hosts/d-1\",\"pty-hosts/d-1/registry\",\"pty-hosts/d-1/registry/s 1.json\",\"pty-hosts/d-1/hosts\",\"pty-hosts/d-1/hosts/i1.json\",\"pty-hosts/d-1/log/host.log\",\"pty-hosts/d-1/artifacts\",\"a1/attn-pty-host\",\"harness-hosts/d-1\",\"harness-hosts/d-1/agents/a\",\"journal\",\"exit\"]",
+  "/data": "[\"/data/pty-hosts/d-1\",\"/data/pty-hosts/d-1/registry\",\"/data/pty-hosts/d-1/registry/s 1.json\",\"/data/pty-hosts/d-1/hosts\",\"/data/pty-hosts/d-1/hosts/i1.json\",\"/data/pty-hosts/d-1/log/host.log\",\"/data/pty-hosts/d-1/artifacts\",\"/data/a1/attn-pty-host\",\"/data/harness-hosts/d-1\",\"/data/harness-hosts/d-1/agents/a\",\"/data/journal\",\"/data/exit\"]",
+  "/data/": "[\"/data/pty-hosts/d-1\",\"/data/pty-hosts/d-1/registry\",\"/data/pty-hosts/d-1/registry/s 1.json\",\"/data/pty-hosts/d-1/hosts\",\"/data/pty-hosts/d-1/hosts/i1.json\",\"/data/pty-hosts/d-1/log/host.log\",\"/data/pty-hosts/d-1/artifacts\",\"/data/a1/attn-pty-host\",\"/data/harness-hosts/d-1\",\"/data/harness-hosts/d-1/agents/a\",\"/data/journal\",\"/data/exit\"]",
+  "/ü": "[\"/ü/pty-hosts/d-1\",\"/ü/pty-hosts/d-1/registry\",\"/ü/pty-hosts/d-1/registry/s 1.json\",\"/ü/pty-hosts/d-1/hosts\",\"/ü/pty-hosts/d-1/hosts/i1.json\",\"/ü/pty-hosts/d-1/log/host.log\",\"/ü/pty-hosts/d-1/artifacts\",\"/ü/a1/attn-pty-host\",\"/ü/harness-hosts/d-1\",\"/ü/harness-hosts/d-1/agents/a\",\"/ü/journal\",\"/ü/exit\"]",
+  "rel/../x": "[\"x/pty-hosts/d-1\",\"x/pty-hosts/d-1/registry\",\"x/pty-hosts/d-1/registry/s 1.json\",\"x/pty-hosts/d-1/hosts\",\"x/pty-hosts/d-1/hosts/i1.json\",\"x/pty-hosts/d-1/log/host.log\",\"x/pty-hosts/d-1/artifacts\",\"x/a1/attn-pty-host\",\"x/harness-hosts/d-1\",\"x/harness-hosts/d-1/agents/a\",\"x/journal\",\"x/exit\"]"
+ },
+ "refused": {
+  "hash a folder": "read PTY host binary: read T/folder: is a directory",
+  "hash no file": "read PTY host binary: open T/folder/none: no such file or directory",
+  "import a folder": "copy PTY host artifact: read T/folder: is a directory",
+  "read a folder as a record": "read T/folder/a1: is a directory",
+  "read no record": "open T/folder/none.json: no such file or directory",
+  "write a record over a folder": "write temp registry: open T/folder/s.json.tmp: is a directory"
+ },
+ "request": {
+  "null": "{\"type\":\"req\",\"id\":\"a-1\",\"method\":\"input\",\"params\":null}",
+  "{\"data\":\"<&>\u2028\"}": "{\"type\":\"req\",\"id\":\"a-1\",\"method\":\"input\",\"params\":{\"data\":\"\\u003c\\u0026\\u003e\\u2028\"}}",
+  "{}": "{\"type\":\"req\",\"id\":\"a-1\",\"method\":\"input\",\"params\":{}}"
+ },
+ "socket_inside": {
+  "": "refused: host socket is outside its socket directory",
+  "/data/a.sock": "refused: host socket is outside its socket directory",
+  "/data/sock": "refused: host socket is outside its socket directory",
+  "/data/sock/..a.sock": "refused: host socket is outside its socket directory",
+  "/data/sock/.sock": "inside",
+  "/data/sock//a.sock": "inside",
+  "/data/sock/a": "refused: host socket has an invalid filename",
+  "/data/sock/a.sock": "inside",
+  "/data/sock/a.socket": "refused: host socket has an invalid filename",
+  "/data/sock/x/../a.sock": "inside",
+  "/data/sock/x/a.sock": "refused: host socket is outside its socket directory",
+  "/data/sock2/a.sock": "refused: host socket is outside its socket directory",
+  "a.sock": "refused: host socket is outside its socket directory"
+ },
+ "socket_names": {
+  "": "refused: invalid host incarnation",
+  " ": "refused: invalid host incarnation",
+  " abc\n": "/data/sock/abc.sock",
+  "..": "/data/sock/...sock",
+  "0123456789abcdef": "/data/sock/0123456789abcdef.sock",
+  "a/b": "refused: invalid host incarnation",
+  "a\\b": "refused: invalid host incarnation",
+  "abc": "/data/sock/abc.sock"
+ },
+ "socket_roots": {
+  "/data/sock": "[true,true]",
+  "/rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr": "[true,true]",
+  "/rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr": "refused: unix socket directory path too long: /rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr"
+ },
+ "written": {
+  "": "{\n  \"environment\": {\n    \"os\": \"\",\n    \"arch\": \"\",\n    \"core_protocol\": 0,\n    \"snapshot_format\": \"\",\n    \"probe_contract\": 0\n  },\n  \"passed\": false,\n  \"reason\": \"\\u003cno\\u003e\",\n  \"checked_at\": \"2026-12-24T13:00:00.12Z\"\n}\n{\n  \"version\": 1,\n  \"daemon_instance_id\": \"\",\n  \"session_id\": \"\",\n  \"worker_pid\": 0,\n  \"child_pid\": 0,\n  \"socket_path\": \"\",\n  \"agent\": \"\",\n  \"cwd\": \"/a\\u0026b\",\n  \"started_at\": \"\",\n  \"control_token\": \"\"\n}\n"
+ }
+}

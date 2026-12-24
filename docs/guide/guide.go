@@ -3,6 +3,7 @@ package guide
 import (
 	"embed"
 	"fmt"
+	"io/fs"
 	"path"
 	"regexp"
 	"slices"
@@ -12,6 +13,14 @@ import (
 
 //go:embed tutorials/*.md reference/*.md diagrams/*.txt
 var content embed.FS
+
+// Guide is the guide over a folder laid out as this one is.
+type Guide struct{ files fs.FS }
+
+// In is the guide over files, for tests that fix the pages.
+func In(files fs.FS) Guide { return Guide{files} }
+
+var shipped = In(content)
 
 var sections = []string{"tutorials", "reference"}
 
@@ -32,11 +41,11 @@ type page struct {
 	text  string
 }
 
-func sectionPages(section string) []page {
-	entries, _ := content.ReadDir(section)
+func (g Guide) sectionPages(section string) []page {
+	entries, _ := fs.ReadDir(g.files, section)
 	pages := make([]page, 0, len(entries))
 	for _, entry := range entries {
-		data, _ := content.ReadFile(section + "/" + entry.Name())
+		data, _ := fs.ReadFile(g.files, section+"/"+entry.Name())
 		pages = append(pages, page{topic: strings.TrimSuffix(entry.Name(), ".md"), text: string(data)})
 	}
 	slices.SortStableFunc(pages, func(a, b page) int { return readingRank(a.topic) - readingRank(b.topic) })
@@ -50,34 +59,38 @@ func readingRank(topic string) int {
 	return len(readingOrder)
 }
 
-func Topics() []string {
+func Topics() []string { return shipped.Topics() }
+
+func (g Guide) Topics() []string {
 	var topics []string
 	for _, section := range sections {
-		for _, p := range sectionPages(section) {
+		for _, p := range g.sectionPages(section) {
 			topics = append(topics, p.topic)
 		}
 	}
 	return topics
 }
 
-func Topic(name string) ([]byte, error) {
+func Topic(name string) ([]byte, error) { return shipped.Topic(name) }
+
+func (g Guide) Topic(name string) ([]byte, error) {
 	if !strings.ContainsAny(name, `/\`) {
 		for _, section := range sections {
-			if data, err := content.ReadFile(section + "/" + name + ".md"); err == nil {
-				return []byte(forTerminal(section, string(data))), nil
+			if data, err := fs.ReadFile(g.files, section+"/"+name+".md"); err == nil {
+				return []byte(g.forTerminal(section, string(data))), nil
 			}
 		}
 	}
-	return nil, fmt.Errorf("no topic %q; topics: %s\nattn <command> --help prints a command's usage", name, strings.Join(Topics(), ", "))
+	return nil, fmt.Errorf("no topic %q; topics: %s\nattn <command> --help prints a command's usage", name, strings.Join(g.Topics(), ", "))
 }
 
-func forTerminal(section, text string) string {
+func (g Guide) forTerminal(section, text string) string {
 	text = htmlCommentLine().ReplaceAllString(text, "")
 	return imageLink().ReplaceAllStringFunc(text, func(link string) string {
 		match := imageLink().FindStringSubmatch(link)
 		alt, target := match[1], path.Clean(path.Join(section, match[2]))
 		if strings.HasPrefix(target, "diagrams/") {
-			if diagram, err := content.ReadFile(strings.TrimSuffix(target, path.Ext(target)) + ".txt"); err == nil {
+			if diagram, err := fs.ReadFile(g.files, strings.TrimSuffix(target, path.Ext(target))+".txt"); err == nil {
 				return "\n```text\n" + strings.TrimRight(string(diagram), "\n") + "\n```\n"
 			}
 		}
@@ -85,12 +98,14 @@ func forTerminal(section, text string) string {
 	})
 }
 
-func Index() []byte {
+func Index() []byte { return shipped.Index() }
+
+func (g Guide) Index() []byte {
 	var out strings.Builder
 	out.WriteString("The Attn guide\n\nRead a page with attn guide <topic>.\n")
 	for _, section := range sections {
 		out.WriteString("\n" + strings.ToUpper(section[:1]) + section[1:] + "\n")
-		for _, p := range sectionPages(section) {
+		for _, p := range g.sectionPages(section) {
 			writeOutline(&out, p)
 		}
 	}

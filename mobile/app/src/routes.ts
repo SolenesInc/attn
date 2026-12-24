@@ -30,7 +30,11 @@ export const AppRoute = Route.union({
       sessionId: Schema.optional(Schema.String),
       entryId: Schema.optional(Schema.String),
       seedId: Schema.optional(Schema.String),
+      surfaceId: Schema.optional(Schema.String),
     },
+  }),
+  Surface: Route.make('/surface/:pairingId/:surfaceId', {
+    params: { pairingId: Schema.String, surfaceId: Schema.String },
   }),
   Artifact: Route.make('/artifact/:pairingId/:askId/:artifactId', {
     params: { pairingId: Schema.String, askId: Schema.String, artifactId: Schema.String },
@@ -100,6 +104,10 @@ export const navigationOf = (message: AppMessage) => {
       const { _tag, pairingId, ...search } = message
       return open(AppRoute.File({ params: { pairingId }, search }))
     }
+    case 'PressedSurface':
+      return open(
+        AppRoute.Surface({ params: { pairingId: message.pairingId, surfaceId: message.surfaceId } }),
+      )
     case 'PressedNotifications':
       return open(AppRoute.Notifications({ params: { pairingId: message.pairingId } }))
     case 'PressedApprovals':

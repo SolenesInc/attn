@@ -8,7 +8,7 @@ use std::time::Duration;
 use attn_rt::{CancelCtx, Lifetime, files, golang, process};
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader};
 use tokio::net::UnixStream;
-use tokio::process::{Child, Command};
+use tokio::process::Child;
 use tokio::sync::{mpsc, oneshot};
 
 use super::Query;
@@ -44,7 +44,7 @@ pub async fn exec(o: SpawnOptions) -> Result<Spawned, Error> {
     let (theirs, ours) = UnixStream::pair().map_err(other)?;
     let theirs = theirs.into_std().map_err(other)?;
     theirs.set_nonblocking(false).map_err(other)?;
-    let mut cli = Command::new(command);
+    let mut cli = attn_rt::process::command(command);
     cli.arg0(&o.command)
         .args(&o.args)
         .env_clear()
@@ -62,9 +62,7 @@ pub async fn exec(o: SpawnOptions) -> Result<Spawned, Error> {
             ErrorKind::NotFound => not_found(),
             _ => other(e),
         })?;
-    let (Some(stdout), Some(stderr), Some(group)) =
-        (child.stdout.take(), child.stderr.take(), child.id())
-    else {
+    let (Some(stdout), Some(stderr)) = (child.stdout.take(), child.stderr.take()) else {
         return Err(Error::Other(
             "claudesdk: the CLI started without its pipes".into(),
         ));
@@ -79,7 +77,7 @@ pub async fn exec(o: SpawnOptions) -> Result<Spawned, Error> {
                 .send(number)
                 .map_err(|_| io::Error::other("os: process already finished"))
         }),
-        exit: Box::pin(wait_then_kill_group(child, group as i32, signals)),
+        exit: Box::pin(wait_then_kill_group(child, signals)),
     })
 }
 
@@ -114,14 +112,10 @@ fn look_path(fs: &files::Fs, name: &str) -> Result<Option<PathBuf>, Error> {
 }
 
 /// The one owner of the child: a signal reaches it only before it is reaped, so never a process that took its pid.
-async fn wait_then_kill_group(
-    mut child: Child,
-    group: i32,
-    mut signals: mpsc::UnboundedReceiver<i32>,
-) -> Exit {
+async fn wait_then_kill_group(mut child: Child, mut signals: mpsc::UnboundedReceiver<i32>) -> Exit {
     let status = loop {
         tokio::select! {
-            status = child.wait() => break status,
+            status = process::reap_group(&mut child) => break status,
             Some(number) = signals.recv() => {
                 if let Some(pid) = child.id() {
                     kill(pid as i32, number);
@@ -129,7 +123,6 @@ async fn wait_then_kill_group(
             }
         }
     };
-    kill(-group, libc::SIGKILL);
     status.map(exit_of).unwrap_or_default()
 }
 

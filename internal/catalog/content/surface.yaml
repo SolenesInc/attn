@@ -39,7 +39,7 @@ commands:
     grant: full
     effect: act
     doc: |
-      Reads surface frames from `path` (a single JSON object with `nodes`/`ops`, or JSON Lines) and shows the surface in a tile beside your session, returning its id (such as `sf-7k3f9m`) and `attn://surface/<id>` address. Pass `id` to update an existing surface in place without opening another tile. When the user submits a `form` or finishes `steps` with no script attached, their answers go to your session's inbox. On the CLI, omitting `path` or passing `-` streams lines bidirectionally over stdin/stdout (`hello`, `ops`/`nodes`, `call`/`done`, and `closed` when the tile closes). Outside attn (when attn is not running, or when opening a surface file outside an attn session), prints the surface's plain form.
+      Reads surface frames from `path` (a single JSON object with `nodes`/`ops`, or JSON Lines) and shows the surface in a tile beside your session, returning its id (such as `sf-7k3f9m`) and `attn://surface/<id>` address. Pass `id` to update an existing surface in place without opening another tile. When the user submits a `form` or finishes `steps` with no script attached, their answers go to your session's inbox. On the CLI, omitting `path` or passing `-` streams lines bidirectionally over stdin/stdout (`hello`, `ops`/`nodes`, `call`/`done`, and `closed` when the surface closes). Outside attn (when attn is not running, or when opening a surface file outside an attn session), prints the surface's plain form.
     args:
       - {name: path, type: path, cli: pos, placeholder: "<file|->", doc: "surface JSON or JSONL file; leave out or pass - on the CLI to stream from stdin"}
       - {name: title, type: text, cli: "--title", placeholder: "<title>", doc: "title shown on the tile"}

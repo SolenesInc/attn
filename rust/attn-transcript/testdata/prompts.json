@@ -1,0 +1,3858 @@
+{
+ "asked": {
+  "activity first": "252c9e20cd58f7409adf327ddd16c4000d0248d63537919ab078164c03ec9636",
+  "activity system": "076627dc2ebf59eac63a71040913b109284c2773e65c48cbd64c765e2c42778a",
+  "activity user": "a1483eb93f9082e9e7b097908bcb4d6dd829b0752efa3218e8ce1a98544e4c0f",
+  "classifier": "741dfde81ae734e22bc8bf2eedc56898853e0c1c919196747c4575b5bb1082d3",
+  "garden guidance": "2829355e5ba4c5438d60bd71b338234e420d65acdef1d545ef54cdebc57efd3c"
+ },
+ "attn_map": [
+  "dcc5a32ca9f52ef07a05824ddaa7bb7ccdbd45f0099ee6ccbfd28eff94777700",
+  "3cfcd5991f64867bf36355b4fda607e3828d9f556cb4453da7e4a904f27843cd"
+ ],
+ "attn_stack": [
+  {
+   "Name": "a-discuss",
+   "Description": "Develop an idea or investigate a question through a grounded discussion."
+  },
+  {
+   "Name": "a-align",
+   "Description": "Test that you and the agent understand the work the same way, before a consequential step."
+  },
+  {
+   "Name": "a-plan",
+   "Description": "Write an implementation plan in the garden and arrange its handoff."
+  },
+  {
+   "Name": "a-prototype",
+   "Description": "Build options for a UI or an interface, compare them, and recommend one."
+  },
+  {
+   "Name": "a-debug",
+   "Description": "Find the cause of unexpected behavior through evidence and experiments."
+  },
+  {
+   "Name": "a-correct",
+   "Description": "Make a kind of mistake that keeps coming back impossible to repeat in the repository."
+  },
+  {
+   "Name": "a-reframe",
+   "Description": "Learn the expert words for what you are building, then rewrite its description with them."
+  },
+  {
+   "Name": "a-sharpen",
+   "Description": "Make a task deeper, not bigger, then rewrite its prompt."
+  },
+  {
+   "Name": "a-reflect",
+   "Description": "Find what this conversation taught that should outlast it, and propose for each lesson the change that keeps the mistake from coming back."
+  },
+  {
+   "Name": "a-catchup",
+   "Description": "Catch up on what changed since your last message, check for stale work, and send waiting calls in an ask."
+  },
+  {
+   "Name": "a-catchup-video",
+   "Description": "Catch up with a short subtitled video of slides for what changed, and send waiting calls in an ask."
+  }
+ ],
+ "blank": " \n\t",
+ "delegation": {
+  "execution": {
+   " |x": "058a21b65486df3dd755af4493289ebbf3ef00e4603ba47990ba1373c2a70737",
+   "Builder|": "0c0cabf0747d2d255b63e61557bf555c22ab12d571769a3be98a4ff227d9d239",
+   "Builder|Do it.": "2fb519a9907150fb1228174a9515e24c832205a3c08ec57c440545ee098e15fa",
+   "|": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "| \n": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "|Do it.": "abe529ec93785e235afd945fd1c63b5207a262b7513688f610d49be2e863bab4"
+  },
+  "expanded": {
+   "[]": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+   "[{\"id\":\"builder\",\"builtin\":\"builder\",\"enabled\":true,\"name\":\"old\",\"icon\":\"\",\"description\":\"\",\"instructions\":\"\",\"default_choice_id\":\"b\",\"choices\":[{\"id\":\"a\",\"name\":\"A \u003c\u0026\u003e\",\"when\":\"small {{x}}\",\"selection\":{\"harness\":\"codex\",\"model\":\"m\",\"effort\":\"high\"}},{\"id\":\"b\",\"name\":\"B\",\"when\":\"never shown\",\"selection\":{\"harness\":\"claude\",\"model\":\"\",\"effort\":\"\"}}]},{\"id\":\"mine\",\"enabled\":false,\"name\":\"Mine\",\"icon\":\"star\",\"description\":\"D\",\"instructions\":\"I\",\"default_choice_id\":\"\",\"choices\":[]}]": "efb43b17f0a1cc828972680b67e2894732ae152a6d8ed05b75daffba843a3901"
+  },
+  "guidance": {
+   "": "ce74612b075ce768311e2746deeb1cc3b8a1074991eeec42e2e3739b3322e13b"
+  },
+  "opening": {
+   " Task \n|": "c866712c5eb8ca03f4153af562a40577c0251e8838474bcfb0a96abfeacba303",
+   "Task {{guidance}}|Guidance": "6c62577724f2a935e1992e605405b79d670d33b4fde8c57520e2fcd4e44a4bca",
+   "|": "75a11da44c802486bc6f65640aa48a730f0f684c5c07a42ba3cd1735eb3fb070"
+  },
+  "roles_text": {
+   "{\"guidance\":\"G\",\"roles\":[],\"fallback\":{\"selection\":{\"harness\":\"codex\",\"model\":\"m \u003cx\u003e\",\"effort\":\"\"},\"instructions\":\"Fall back.\"}}": "a76ea967ce3e46de22a65069c3cb43607a798beebde789c85797a2cf1db971da",
+   "{\"guidance\":\"G\",\"roles\":[]}": "e0511530e3eec537b4309960c7b0be5fca07da1efb77b81b20105b1a29416ae4",
+   "{\"guidance\":\"G\",\"roles\":[{\"id\":\"builder\",\"builtin\":\"builder\",\"enabled\":true,\"name\":\"old\",\"icon\":\"\",\"description\":\"\",\"instructions\":\"\",\"default_choice_id\":\"b\",\"choices\":[{\"id\":\"a\",\"name\":\"A \u003c\u0026\u003e\",\"when\":\"small {{x}}\",\"selection\":{\"harness\":\"codex\",\"model\":\"m\",\"effort\":\"high\"}},{\"id\":\"b\",\"name\":\"B\",\"when\":\"never shown\",\"selection\":{\"harness\":\"claude\",\"model\":\"\",\"effort\":\"\"}}]},{\"id\":\"mine\",\"enabled\":false,\"name\":\"Mine\",\"icon\":\"star\",\"description\":\"D\",\"instructions\":\"I\",\"default_choice_id\":\"\",\"choices\":[]}],\"fallback\":{\"selection\":{\"harness\":\"codex\",\"model\":\"m \u003cx\u003e\",\"effort\":\"\"},\"instructions\":\"Fall back.\"}}": "016bd92aea88b15a35d3baf4359af0d52370a90826acb8948b098ac758d542fd",
+   "{\"guidance\":\"G\",\"roles\":[{\"id\":\"builder\",\"builtin\":\"builder\",\"enabled\":true,\"name\":\"old\",\"icon\":\"\",\"description\":\"\",\"instructions\":\"\",\"default_choice_id\":\"b\",\"choices\":[{\"id\":\"a\",\"name\":\"A \u003c\u0026\u003e\",\"when\":\"small {{x}}\",\"selection\":{\"harness\":\"codex\",\"model\":\"m\",\"effort\":\"high\"}},{\"id\":\"b\",\"name\":\"B\",\"when\":\"never shown\",\"selection\":{\"harness\":\"claude\",\"model\":\"\",\"effort\":\"\"}}]},{\"id\":\"mine\",\"enabled\":false,\"name\":\"Mine\",\"icon\":\"star\",\"description\":\"D\",\"instructions\":\"I\",\"default_choice_id\":\"\",\"choices\":[]}]}": "5c2b4bb0dad9de957c58155b91778647b40936d891a00b5be704b04aa0480992"
+  },
+  "templates": {
+   "": "[{\"builtin\":\"pathfinder\",\"choices\":[{\"id\":\"default\",\"name\":\"Default\",\"selection\":{\"effort\":\"\",\"harness\":\"\",\"model\":\"\"},\"when\":\"\"}],\"default_choice_id\":\"default\",\"description\":\"\",\"enabled\":true,\"icon\":\"\",\"id\":\"pathfinder\",\"instructions\":\"\",\"name\":\"\"},{\"builtin\":\"builder\",\"choices\":[{\"id\":\"default\",\"name\":\"Default\",\"selection\":{\"effort\":\"\",\"harness\":\"\",\"model\":\"\"},\"when\":\"\"}],\"default_choice_id\":\"default\",\"description\":\"\",\"enabled\":true,\"icon\":\"\",\"id\":\"builder\",\"instructions\":\"\",\"name\":\"\"},{\"builtin\":\"reviewer\",\"choices\":[{\"id\":\"default\",\"name\":\"Default\",\"selection\":{\"effort\":\"\",\"harness\":\"\",\"model\":\"\"},\"when\":\"\"}],\"default_choice_id\":\"default\",\"description\":\"\",\"enabled\":true,\"icon\":\"\",\"id\":\"reviewer\",\"instructions\":\"\",\"name\":\"\"},{\"builtin\":\"orchestrator\",\"choices\":[{\"id\":\"default\",\"name\":\"Default\",\"selection\":{\"effort\":\"\",\"harness\":\"\",\"model\":\"\"},\"when\":\"\"}],\"default_choice_id\":\"default\",\"description\":\"\",\"enabled\":true,\"icon\":\"\",\"id\":\"orchestrator\",\"instructions\":\"\",\"name\":\"\"},{\"builtin\":\"prototyper\",\"choices\":[{\"id\":\"default\",\"name\":\"Default\",\"selection\":{\"effort\":\"\",\"harness\":\"\",\"model\":\"\"},\"when\":\"\"}],\"default_choice_id\":\"default\",\"description\":\"\",\"enabled\":true,\"icon\":\"\",\"id\":\"prototyper\",\"instructions\":\"\",\"name\":\"\"}]"
+  }
+ },
+ "events": [
+  {
+   "recipient": "session",
+   "event": "launch",
+   "variables": [
+    "agent_tools",
+    "artifacts_enabled",
+    "asks_enabled",
+    "bot_chat",
+    "bot_instructions",
+    "bot_instructions_cleared",
+    "bot_name",
+    "chat_session",
+    "claude_code_peer_tools",
+    "crew_priming",
+    "garden_available",
+    "garden_beds",
+    "garden_v2_enabled",
+    "intent_map",
+    "modules_enabled",
+    "self_report_pull_requests",
+    "shell_hints",
+    "surfaces_enabled",
+    "tool_vents_enabled",
+    "vent_enabled"
+   ],
+   "masks": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    8,
+    9,
+    10,
+    12,
+    16,
+    17,
+    18,
+    20,
+    24,
+    32,
+    33,
+    34,
+    36,
+    40,
+    48,
+    64,
+    65,
+    66,
+    68,
+    72,
+    80,
+    96,
+    128,
+    129,
+    130,
+    132,
+    136,
+    144,
+    160,
+    192,
+    256,
+    257,
+    258,
+    260,
+    264,
+    272,
+    288,
+    320,
+    384,
+    512,
+    513,
+    514,
+    516,
+    520,
+    528,
+    544,
+    576,
+    640,
+    768,
+    1024,
+    1025,
+    1026,
+    1028,
+    1032,
+    1040,
+    1056,
+    1088,
+    1152,
+    1280,
+    1536,
+    2048,
+    2049,
+    2050,
+    2052,
+    2056,
+    2064,
+    2080,
+    2112,
+    2176,
+    2304,
+    2560,
+    3072,
+    4096,
+    4097,
+    4098,
+    4100,
+    4104,
+    4112,
+    4128,
+    4160,
+    4224,
+    4352,
+    4608,
+    5120,
+    6144,
+    8192,
+    8193,
+    8194,
+    8196,
+    8200,
+    8208,
+    8224,
+    8256,
+    8320,
+    8448,
+    8704,
+    9216,
+    10240,
+    12288,
+    16384,
+    16385,
+    16386,
+    16388,
+    16392,
+    16400,
+    16416,
+    16448,
+    16512,
+    16640,
+    16896,
+    17408,
+    18432,
+    20480,
+    24576,
+    32768,
+    32769,
+    32770,
+    32772,
+    32776,
+    32784,
+    32800,
+    32832,
+    32896,
+    33024,
+    33280,
+    33792,
+    34816,
+    36864,
+    40960,
+    49152,
+    65536,
+    65537,
+    65538,
+    65540,
+    65544,
+    65552,
+    65568,
+    65600,
+    65664,
+    65792,
+    66048,
+    66560,
+    67584,
+    69632,
+    73728,
+    81920,
+    98304,
+    131072,
+    131073,
+    131074,
+    131076,
+    131080,
+    131088,
+    131104,
+    131136,
+    131200,
+    131328,
+    131584,
+    132096,
+    133120,
+    135168,
+    139264,
+    147456,
+    163840,
+    196608,
+    262144,
+    262145,
+    262146,
+    262148,
+    262152,
+    262160,
+    262176,
+    262208,
+    262272,
+    262400,
+    262656,
+    263168,
+    264192,
+    266240,
+    270336,
+    278528,
+    294912,
+    327680,
+    393216,
+    524287,
+    524288,
+    524289,
+    524290,
+    524292,
+    524296,
+    524304,
+    524320,
+    524352,
+    524416,
+    524544,
+    524800,
+    525312,
+    526336,
+    528384,
+    532480,
+    540672,
+    557056,
+    589824,
+    655360,
+    786431,
+    786432,
+    917503,
+    983039,
+    1015807,
+    1032191,
+    1040383,
+    1044479,
+    1046527,
+    1047551,
+    1048063,
+    1048319,
+    1048447,
+    1048511,
+    1048543,
+    1048559,
+    1048567,
+    1048571,
+    1048573,
+    1048574,
+    1048575
+   ],
+   "sha256": "e36c71d393bb14d074ab317f7748a0a74935e010e6ce4f8a8a6b1213cf58dae9"
+  },
+  {
+   "recipient": "session",
+   "event": "attn-map",
+   "variables": [
+    "shell_hints"
+   ],
+   "masks": [
+    0,
+    1
+   ],
+   "sha256": "1f1b23f13b04b987e8ab26b3105309f5dfba2c29c26623babf358e333db1ddf9"
+  },
+  {
+   "recipient": "session",
+   "event": "attn-map-tools",
+   "variables": [
+    "tool_hints"
+   ],
+   "masks": [
+    0,
+    1
+   ],
+   "sha256": "d1deae090f5a5786cde4600abfa2a0e4aa74353b2476ce087bfae2634f7ae753"
+  },
+  {
+   "recipient": "session",
+   "event": "seed-files",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "203c9538eb1be30f6406e007f4087cc07ae7e944fe87bf9c86207be480111603"
+  },
+  {
+   "recipient": "session",
+   "event": "garden-guidance",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "aa95226267168ec6f92a6f80d2181844d15457ea69a99657751f833b961e0f04"
+  },
+  {
+   "recipient": "session",
+   "event": "codex-opened",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "7fead5a226603c1057ba2be5a6027bd6d47e3214767e4ce9dad0f737b36dec20"
+  },
+  {
+   "recipient": "session",
+   "event": "garden-ready",
+   "variables": [
+    "has_crown",
+    "has_ready",
+    "is_plot",
+    "one_ready"
+   ],
+   "masks": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15
+   ],
+   "sha256": "747b6da587ce61296a4e7c654235cfce50cb7e8820b320b78c6a43c498ba9779"
+  },
+  {
+   "recipient": "session",
+   "event": "garden-row",
+   "variables": [
+    "author",
+    "handoff"
+   ],
+   "masks": [
+    0,
+    1,
+    2,
+    3
+   ],
+   "sha256": "7612158c4aab35879660a437af0e415379a501acb7ea061d6ed4ac47b3e27cec"
+  },
+  {
+   "recipient": "session",
+   "event": "quick-capture-file",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "dbca177aa76bb1200fde3f313ce744a2622cbb589d67d3d7e240252457eef750"
+  },
+  {
+   "recipient": "session",
+   "event": "quick-capture-file-saved",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "ebbb95e10fcfcc0c934bad390cf0deb907030fdb0bdd1a3291884be17dfb760d"
+  },
+  {
+   "recipient": "session",
+   "event": "quick-capture",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "5b11446e116cc123d3345bc528e7b428551d3ac0117712496e83fbbbe3b15172"
+  },
+  {
+   "recipient": "session",
+   "event": "inbox-notification",
+   "variables": [
+    "agent_tools"
+   ],
+   "masks": [
+    0,
+    1
+   ],
+   "sha256": "7971dacc07f5beee42b8db54519da69ac19d9b5d9890a394ba5e742bd60d6a9d"
+  },
+  {
+   "recipient": "session",
+   "event": "inbox-note",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "b7463e445966128b22dd1910b4683d584797a05680a6acf8435673c051411b48"
+  },
+  {
+   "recipient": "session",
+   "event": "instructions-note",
+   "variables": [
+    "added",
+    "removed",
+    "reverted",
+    "unlisted"
+   ],
+   "masks": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15
+   ],
+   "sha256": "1e6616bb08bc3bc035f2655396c82a3a167a1a5875e029bfb90789dfbdfcee6e"
+  },
+  {
+   "recipient": "session",
+   "event": "inbox-empty",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "a2708d824c485bf6d5a38268e1691603e2677b6247a0a6270a31ec96101dbca2"
+  },
+  {
+   "recipient": "session",
+   "event": "inbox-more",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "a66fc64dc29de0edee10439ef9e0f54389c0931a440fa88504f8af34420fdb47"
+  },
+  {
+   "recipient": "session",
+   "event": "inbox-phone-silent",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "36269bda4e6376beea8cde00106d6e873a7989f8b37c9e7b470ca683d140cbe1"
+  },
+  {
+   "recipient": "session",
+   "event": "inbox-quiet",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "7da8793a384517b9ea080fc8d57d392840729b3a6e15971cc51195958dce63e2"
+  },
+  {
+   "recipient": "session",
+   "event": "inbox-item",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "58e3082bc38ba4bd8bd76c51c70341f02e9d478a5fd24b62533b7819973313cc"
+  },
+  {
+   "recipient": "session",
+   "event": "tender-resume",
+   "variables": [
+    "agent_tools"
+   ],
+   "masks": [
+    0,
+    1
+   ],
+   "sha256": "fbb21c780d2613a8a9ce020aeabed3ce9a58e1717d433c37b8058cd76e7acb05"
+  },
+  {
+   "recipient": "session",
+   "event": "wait-request",
+   "variables": [
+    "agent_tools"
+   ],
+   "masks": [
+    0,
+    1
+   ],
+   "sha256": "5a9c32307582be56225b2b4b544bbc2edc52b394013e6547037f6127ca7bccff"
+  },
+  {
+   "recipient": "session",
+   "event": "start-cause-message",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "aa8f0b6c787c11f9345aa4a988d764282a1e5fa2ba34c1da5efe08ccecfb6c26"
+  },
+  {
+   "recipient": "session",
+   "event": "start-cause-automation",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "a4878a36abc98b88ce97e85d95b518cd52e3469379614134bc0cadaa64dc7440"
+  },
+  {
+   "recipient": "session",
+   "event": "start-cause-home-move",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "83e617b5d5c9c6bc0e5070308a7f33bf3eded7fb56b2c094b5303907cffd5e44"
+  },
+  {
+   "recipient": "session",
+   "event": "start-cause-more",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "489847ec1f2a275e8efa29dfc569e29946da53e75e730ba4c5e607ef136bc4a6"
+  },
+  {
+   "recipient": "session",
+   "event": "peer-message",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "157c50aaca902be9433f43a5f2e2f80f01bc10a527ea65e888e55e1569fe056b"
+  },
+  {
+   "recipient": "session",
+   "event": "peer-message-steer",
+   "variables": [
+    "agent_tools"
+   ],
+   "masks": [
+    0,
+    1
+   ],
+   "sha256": "bb531893290fcbec1b8fb803feee6491fac63c6296e515177041b735b4936e81"
+  },
+  {
+   "recipient": "session",
+   "event": "peer-message-interrupt",
+   "variables": [
+    "agent_tools"
+   ],
+   "masks": [
+    0,
+    1
+   ],
+   "sha256": "ac85e8ca1485d2f96086cbc7fd4f9ad800261ca87d169cebe863a33db078c904"
+  },
+  {
+   "recipient": "session",
+   "event": "garden-update",
+   "variables": [
+    "after",
+    "agent_tools"
+   ],
+   "masks": [
+    0,
+    1,
+    2,
+    3
+   ],
+   "sha256": "ee7332a1861b5335a40221a01f46284f9eea91779338cb65b6be0fa8aff251af"
+  },
+  {
+   "recipient": "crew",
+   "event": "truncated-handoff",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "0c3d0c8dd8b7af069cf3b4caf074de4ac5e5543b2fe7938f6d0c603c68d64dd0"
+  },
+  {
+   "recipient": "crew",
+   "event": "trimmed-note",
+   "variables": [
+    "agent_tools"
+   ],
+   "masks": [
+    0,
+    1
+   ],
+   "sha256": "7f5a244643f514de3112198a18cf0ca22049e99e4935176de3478165b9953f95"
+  },
+  {
+   "recipient": "crew",
+   "event": "garden",
+   "variables": [
+    "agent_tools",
+    "garden_read",
+    "held_seeds",
+    "held_total",
+    "plot_ready"
+   ],
+   "masks": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30,
+    31
+   ],
+   "sha256": "b61afac7bb7a4b2be97aab0535964e0ad14ff6d6d5b4727932a174bda2d7e996"
+  },
+  {
+   "recipient": "crew",
+   "event": "priming",
+   "variables": [
+    "agent_tools",
+    "awareness_dirs",
+    "chief",
+    "cwd",
+    "garden_holdings",
+    "handoff",
+    "has_charter",
+    "older_handoffs",
+    "onboarding",
+    "onboarding_tour",
+    "previous_chief"
+   ],
+   "masks": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    8,
+    9,
+    10,
+    12,
+    16,
+    17,
+    18,
+    20,
+    24,
+    32,
+    33,
+    34,
+    36,
+    40,
+    48,
+    64,
+    65,
+    66,
+    68,
+    72,
+    80,
+    96,
+    128,
+    129,
+    130,
+    132,
+    136,
+    144,
+    160,
+    192,
+    256,
+    257,
+    258,
+    260,
+    264,
+    272,
+    288,
+    320,
+    384,
+    512,
+    513,
+    514,
+    516,
+    520,
+    528,
+    544,
+    576,
+    640,
+    768,
+    1023,
+    1024,
+    1025,
+    1026,
+    1028,
+    1032,
+    1040,
+    1056,
+    1088,
+    1152,
+    1280,
+    1535,
+    1536,
+    1791,
+    1919,
+    1983,
+    2015,
+    2031,
+    2039,
+    2043,
+    2045,
+    2046,
+    2047
+   ],
+   "sha256": "5bac352ca798a8fa4c4971394b24c7a017b2632c51ed4c1ca8b459d3b97b6ed7"
+  },
+  {
+   "recipient": "crew",
+   "event": "new-session",
+   "variables": [
+    "agent_tools",
+    "charter_decides",
+    "start_cause"
+   ],
+   "masks": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ],
+   "sha256": "a0bf1beb716e481097e0b88757cfbaafcc6ad8a5d0ca49f86f1a55a9691f3fce"
+  },
+  {
+   "recipient": "crew",
+   "event": "successor",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "f1a3baeca0bf64440febfd7781084d1ea9ef68af1bef8194553a8d2c154ee07e"
+  },
+  {
+   "recipient": "crew",
+   "event": "close-requested",
+   "variables": [
+    "agent_tools"
+   ],
+   "masks": [
+    0,
+    1
+   ],
+   "sha256": "078bd7f5db9711d2f6eed5565c8bd7ff5f16ddc6da947b43639ab3bccbdac382"
+  },
+  {
+   "recipient": "crew",
+   "event": "home-move-ended",
+   "variables": [
+    "agent_tools",
+    "moved",
+    "runs"
+   ],
+   "masks": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ],
+   "sha256": "28c9853d9bbc0be27b7021f2c462127a8155a604f8bc0d02b8e2d9f0a8f59b2d"
+  },
+  {
+   "recipient": "crew",
+   "event": "settings-applied",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "2deb9259b76d640be48b2295768d9bd6bb7ba80379e38192bd7848c2333bfe6e"
+  },
+  {
+   "recipient": "crew",
+   "event": "switch-requested",
+   "variables": [
+    "agent_tools"
+   ],
+   "masks": [
+    0,
+    1
+   ],
+   "sha256": "f1ab7baa8092170580d03d495ec482bbcccd35a2c7ca22e9c78f0542dda29cce"
+  },
+  {
+   "recipient": "chief",
+   "event": "seed-assignment",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "17008901e74b9459864d319f25ef5fb70115f3adf8a1cb1a746a17bf10b591fd"
+  },
+  {
+   "recipient": "delegation",
+   "event": "handover",
+   "variables": [
+    "agent_tools",
+    "check_ids"
+   ],
+   "masks": [
+    0,
+    1,
+    2,
+    3
+   ],
+   "sha256": "5d185a6cd1416f6f1e0921f24d8d683c8cecae0c99ea864f4a47d56b5ce00ce3"
+  },
+  {
+   "recipient": "delegation",
+   "event": "handover-brief",
+   "variables": [
+    "agent_tools",
+    "check_ids"
+   ],
+   "masks": [
+    0,
+    1,
+    2,
+    3
+   ],
+   "sha256": "c89a110fb8d5f378e04b7e2da9ca94f8ee43abc31e6c283bfe00b14a5dd9b9c7"
+  },
+  {
+   "recipient": "delegation",
+   "event": "opening",
+   "variables": [
+    "agent_tools",
+    "check_ids"
+   ],
+   "masks": [
+    0,
+    1,
+    2,
+    3
+   ],
+   "sha256": "ee9bc56fa05d3a4ef7b839e5a6bd11675c5ac3213e8c24553950c6a32c6c4fd1"
+  },
+  {
+   "recipient": "delegation",
+   "event": "brief",
+   "variables": [
+    "agent_tools",
+    "check_ids"
+   ],
+   "masks": [
+    0,
+    1,
+    2,
+    3
+   ],
+   "sha256": "42337992dd15e12bb4610ad063f647b0d583a86d8b140fc4f077f46048300dba"
+  },
+  {
+   "recipient": "delegation",
+   "event": "started",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "2ba4b52f514ef35fb868d02350af59698ba505519804c5df7c3c8c76c8b83130"
+  },
+  {
+   "recipient": "delegation",
+   "event": "failed",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "2e2ce2249a4b81060d61b9ae2a389dbae3d6dfb0ca50935acd287d751da24b05"
+  },
+  {
+   "recipient": "delegation",
+   "event": "failed-note",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "b36a5a33ae7083cfd3bba34643b29859009382a5ec8f0727627f2ad0f0dea42e"
+  },
+  {
+   "recipient": "delegation",
+   "event": "authorization",
+   "variables": [
+    "set_by"
+   ],
+   "masks": [
+    0,
+    1
+   ],
+   "sha256": "bba7be760fc2f9a6028ce6c1f01fd4e973f0b4a8c3601dba4d560d67babe4894"
+  },
+  {
+   "recipient": "delegation",
+   "event": "identity",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "27997d1520e4792ae7c57e42933c126b9a63f496852dd17b44c7ae52180ea543"
+  },
+  {
+   "recipient": "delegation",
+   "event": "authorization-update",
+   "variables": [
+    "agent_tools",
+    "previous",
+    "set_by"
+   ],
+   "masks": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ],
+   "sha256": "2f9be766353f97e631fb852a5f6780b8396a1a6c2ad887d0ab59b38ee5820a4a"
+  },
+  {
+   "recipient": "delegation",
+   "event": "authorization-cleared",
+   "variables": [
+    "agent_tools",
+    "set_by"
+   ],
+   "masks": [
+    0,
+    1,
+    2,
+    3
+   ],
+   "sha256": "b6f4d198c572708b18bcfb68c4d87a6a743aa4b9b7bd4dcf7c6146ed0429bc95"
+  },
+  {
+   "recipient": "automation",
+   "event": "opening",
+   "variables": [
+    "agent_tools",
+    "automations_queue",
+    "check_ids",
+    "has_target",
+    "local_review",
+    "seed_id"
+   ],
+   "masks": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    8,
+    9,
+    10,
+    12,
+    16,
+    17,
+    18,
+    20,
+    24,
+    31,
+    32,
+    33,
+    34,
+    36,
+    40,
+    47,
+    48,
+    55,
+    59,
+    61,
+    62,
+    63
+   ],
+   "sha256": "40a7a0ca363cbee3b14d9635a2318540e8f4acce814509f9f60718929534ba8e"
+  },
+  {
+   "recipient": "automation",
+   "event": "occurrence-note",
+   "variables": [
+    "agent_tools",
+    "automations_queue"
+   ],
+   "masks": [
+    0,
+    1,
+    2,
+    3
+   ],
+   "sha256": "831a953fc484924efc4315010700fc01ce8e800c361861be2e79f655b98d8bd3"
+  },
+  {
+   "recipient": "automation",
+   "event": "member-message",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "352235e20a982630d7c65be5c190eb6be67db1d625d97dcce3b2939549318099"
+  },
+  {
+   "recipient": "automation",
+   "event": "routine-run",
+   "variables": [
+    "newest"
+   ],
+   "masks": [
+    0,
+    1
+   ],
+   "sha256": "6baa4ee7b629aabf9020de4d476841fa1910aa6d3905c5289551f6e2b0301693"
+  },
+  {
+   "recipient": "automation",
+   "event": "routine-changed",
+   "variables": [
+    "added",
+    "removed",
+    "reverted",
+    "something_removed"
+   ],
+   "masks": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15
+   ],
+   "sha256": "0226c1deec43c178f9991e0badd47310cc1549e2bdeb7f4cfc8ef5ae936d2c97"
+  },
+  {
+   "recipient": "automation",
+   "event": "routine-note",
+   "variables": [
+    "added",
+    "removed",
+    "reverted",
+    "something_removed"
+   ],
+   "masks": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15
+   ],
+   "sha256": "325da0614f4788db9d63b0541320ddbbd7b13bbb51ea492b53c7b31d5c4b074d"
+  },
+  {
+   "recipient": "automation",
+   "event": "routine-result",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "bc0efa886cdb7c2ffac1a3c2988be9d63d532aa8d0b2118f450b8facc9bc5001"
+  },
+  {
+   "recipient": "automation",
+   "event": "target",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "053b90450cb0f89bd99c1550929ceb6e6f1b6352240b1e7cabc2bf12bcf0034d"
+  },
+  {
+   "recipient": "activity",
+   "event": "system",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "6a5a50a2ff0f33af694cc4beffdb27ec1e0f38e07d8c0d457ddb26b3b5f6d2bd"
+  },
+  {
+   "recipient": "activity",
+   "event": "user",
+   "variables": [
+    "previous",
+    "state_reason",
+    "window"
+   ],
+   "masks": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ],
+   "sha256": "7ea14a596dd87a9595fce7a6f5fa93f4cbfab09de6d8b0b905334fa0d578d3d9"
+  },
+  {
+   "recipient": "activity",
+   "event": "state-reason",
+   "variables": [
+    "state_reason"
+   ],
+   "masks": [
+    0,
+    1
+   ],
+   "sha256": "1a5900e5bbfc497d3c3fd81fa12a5b61c4cc9ab4881e62c2f17054391ad9667e"
+  },
+  {
+   "recipient": "activity",
+   "event": "previous",
+   "variables": [
+    "previous"
+   ],
+   "masks": [
+    0,
+    1
+   ],
+   "sha256": "549e0a8a04bd2e73111da033fb78aff4d69dc9908df99e83427cc66c7d2fa4c1"
+  },
+  {
+   "recipient": "activity",
+   "event": "window",
+   "variables": [
+    "window"
+   ],
+   "masks": [
+    0,
+    1
+   ],
+   "sha256": "d9f56435d95f216264253c59805251028d21f9141865e9b45ccd23751caa5f2c"
+  },
+  {
+   "recipient": "turn-classifier",
+   "event": "classify",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "e4bbce86354d012184a1a982234b4ff75d892330d5ea4ff2390f27b49569bd5d"
+  },
+  {
+   "recipient": "session-title",
+   "event": "instructions",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "0633e64f48f3cce91c168c4238d67f1f7e593bd8548de330a5e589059ae4b7e9"
+  },
+  {
+   "recipient": "session-title",
+   "event": "generate",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "79bb63dbc8ca8b6d3befeeeb0f72c7cf2779812f3cc87a9e0c670da5aad6cc56"
+  },
+  {
+   "recipient": "editor-refine",
+   "event": "instructions",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "807edaf21c0d311da72d8b0938b40bdd35c77b9f86710ed0304a56508a10a60c"
+  },
+  {
+   "recipient": "editor-refine",
+   "event": "request",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "9de23531c93f0ddcd5d385dd7f6bfbb4fb0aea29eaa52255e6a7d81763c091a2"
+  },
+  {
+   "recipient": "editor-refine",
+   "event": "tighten",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "1589c02e492ec81cf694597c6b5310fe1d925184652507f23e1e1120e4a7e111"
+  },
+  {
+   "recipient": "editor-refine",
+   "event": "clarify",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "690d4101c893788521503d98ce600065ca94a9937f203bacad52943dc7ab6429"
+  },
+  {
+   "recipient": "editor-refine",
+   "event": "list",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "d914b57a270326dc19de42f865469ce79251397e09d8b5c7d53d3a539a322634"
+  },
+  {
+   "recipient": "editor-refine",
+   "event": "diagram",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "8b4ed9993ade35c913fefa345e1c1861b399b1054bedd4b58cdb72da6a764225"
+  },
+  {
+   "recipient": "editor-refine",
+   "event": "ask",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "7b6e192120b94b354d620fd4fc1b013d30e0ade131933eb1a490d37e37766f0a"
+  },
+  {
+   "recipient": "session-instructions",
+   "event": "question",
+   "variables": [
+    "retry"
+   ],
+   "masks": [
+    0,
+    1
+   ],
+   "sha256": "838f2c2e95d06b9d4da537982f9ea3b6cf259c7f4363623bd19b9efa3292685c"
+  },
+  {
+   "recipient": "attn-skill",
+   "event": "retired-pointer",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "7af6f671911eb5a90c81269d4db68a90e73a3dcba80c344ab74e579271b65152"
+  },
+  {
+   "recipient": "attn-skill",
+   "event": "artifacts",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "6b18c61d934aa4133ffc2fb51ec6ca1ee0718bec500786a6ce0e8e85a858eed2"
+  },
+  {
+   "recipient": "attn-skill",
+   "event": "ask",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "e19ceb295cf95654e198fb4a2db25333d9253877048a712ea890793eddb3b6fc"
+  },
+  {
+   "recipient": "attn-skill",
+   "event": "browser",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "0195b1b7d50c6fd4455f90b393d9699770df9e8e204e3f03c988e7a6c01cdf84"
+  },
+  {
+   "recipient": "attn-skill",
+   "event": "callouts",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "71066c6d8b78552f36d705f97f76f75ca428938846cb8f5bb6df69d49ef30161"
+  },
+  {
+   "recipient": "attn-skill",
+   "event": "charter",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "4ece7059db5a9ed3f1877357ea4935457b868c011d674a3fa61b85870013946d"
+  },
+  {
+   "recipient": "attn-skill",
+   "event": "code-navigation",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "30d926d23c4137f6e53b3b918771b12e1dc213a8249b7923b26687c2245f84b6"
+  },
+  {
+   "recipient": "attn-skill",
+   "event": "converse-and-observe",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "b533728be8cd87837a5ac3025247a989a50a194d9cb690b794f11947aacbdd81"
+  },
+  {
+   "recipient": "attn-skill",
+   "event": "delegated-agent",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "109202e01f32ac4400e3ba609c599dce464abc7b0619985242e46f37755f94f5"
+  },
+  {
+   "recipient": "attn-skill",
+   "event": "delegation-roles",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "692b4c907a36b5834c1fd479f665b4bd90cd8be45480e887aabe990a638655ef"
+  },
+  {
+   "recipient": "attn-skill",
+   "event": "delegation",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "91c91a24ae64b0c76df7e97a94a2cb17acc16706fad9670e3a91f9a4e09f70d3"
+  },
+  {
+   "recipient": "attn-skill",
+   "event": "delivery",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "875b146d93fca66add6f6c31e15f4410ee88d5b7dfb07053138b57ac7bff03b1"
+  },
+  {
+   "recipient": "attn-skill",
+   "event": "garden",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "1a6a7d5ee414f5c6e24c2671e9ffabbd4bb08580d7afe357743cbeb144e7cdf8"
+  },
+  {
+   "recipient": "attn-skill",
+   "event": "markdown",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "9770378507c9c180cd5f883dc12dab40750516647b79e3c15268f76acec48454"
+  },
+  {
+   "recipient": "attn-skill",
+   "event": "notebook",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "34e445e1e2affbc4e7c40e575be4b2a3aa62791465e98e3c1fc40900743a4cdc"
+  },
+  {
+   "recipient": "attn-skill",
+   "event": "onboarding",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "969dd0b501fe83ba63b90792d79f4c1707b0a462d9e7cfa6a6a051ca8cb08961"
+  },
+  {
+   "recipient": "attn-skill",
+   "event": "review",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "f020930d1934ff517a1d3ef34bbafae6acfe9c7e52f1051a01bf1c01caf46711"
+  },
+  {
+   "recipient": "attn-skill",
+   "event": "showing",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "2739cb3551d1c7b5cd5e715d1d5368d57bcfdbeccef313998aa8002a2a1e0a82"
+  },
+  {
+   "recipient": "attn-skill",
+   "event": "terminal",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "53cad1e4b0ed5ab75ad4b95a846cfb4c55d87b1091744c2005989efcc5614634"
+  },
+  {
+   "recipient": "attn-skill",
+   "event": "wrap-up",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "0d9f0ce092c66ae9cefd30b7b0f4b358dca4e98a56b55f9f8abd4674ec6de8c6"
+  },
+  {
+   "recipient": "home",
+   "event": "fix-seed",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "3a070b84f296872fdda22d442c3d057547439a9428cc88524c2e40f6d8de3f2a"
+  },
+  {
+   "recipient": "home",
+   "event": "fix-assigned",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "a8f9441cc9efeacab9640660cdffecfd98555bbf4c7154f22965fc11c401aae0"
+  },
+  {
+   "recipient": "attention",
+   "event": "supervisor",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "b3efdf30b52c96a0d7adf5ee317cd9846c0ade05f67f416861b7cfcfb8fe4ec6"
+  },
+  {
+   "recipient": "attention",
+   "event": "typesafe-verdict",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "e4f985407e3c0ee10e0f3f70dce9ac27e6fbdaaf1159c2c5f266befa366ef9ba"
+  },
+  {
+   "recipient": "attention",
+   "event": "typesafe-label",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "c2651c0c207a0d83d5990083213bf7f0868670c4ef175b1f23e91b89b4c7ea28"
+  },
+  {
+   "recipient": "attention",
+   "event": "option",
+   "variables": [
+    "asks_you",
+    "finished",
+    "nothing_wakes_it",
+    "open",
+    "quiet",
+    "stuck_wait",
+    "unread_report"
+   ],
+   "masks": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    8,
+    9,
+    10,
+    12,
+    16,
+    17,
+    18,
+    20,
+    24,
+    32,
+    33,
+    34,
+    36,
+    40,
+    48,
+    63,
+    64,
+    65,
+    66,
+    68,
+    72,
+    80,
+    95,
+    96,
+    111,
+    119,
+    123,
+    125,
+    126,
+    127
+   ],
+   "sha256": "c97d8b6aa6b5e1bec9203d165bfe1a45e35652a50bb8ac2423a4982a39024f34"
+  },
+  {
+   "recipient": "attention",
+   "event": "wait-check",
+   "variables": [
+    "answer",
+    "last"
+   ],
+   "masks": [
+    0,
+    1,
+    2,
+    3
+   ],
+   "sha256": "163b1e4c8b9fc089ccc17fceafadc058bc715188bd6c3b9ba8a1795c80f70aef"
+  },
+  {
+   "recipient": "attention",
+   "event": "finished-check",
+   "variables": [
+    "agent_tools"
+   ],
+   "masks": [
+    0,
+    1
+   ],
+   "sha256": "f51748886da288210ac53bc527579cc7abfed08d4a826a9510ec1c00fc31142f"
+  },
+  {
+   "recipient": "attention",
+   "event": "delegate-check",
+   "variables": [
+    "finished"
+   ],
+   "masks": [
+    0,
+    1
+   ],
+   "sha256": "04e22ab9e324203328ab6f4a1a98970f7d2041e367b01db97febc7a28ad0fa58"
+  },
+  {
+   "recipient": "terminal",
+   "event": "command-not-typed",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "784a1065b42ab522b2184ae7718a3d5a98fa068d03a1c846c2d8e7be5cff7b38"
+  },
+  {
+   "recipient": "terminal",
+   "event": "command-may-have-run",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "88c05c22635dd73b3393e970bf585d746efdf2f61e0f5f933cd7e5322dc4acaa"
+  },
+  {
+   "recipient": "delegation-preferences",
+   "event": "guidance",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "fd69045b7fde8e8c912453ef1a0a7827c086ad610fbfd520e32178992216722f"
+  },
+  {
+   "recipient": "delegation-preferences",
+   "event": "empty",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "175a9abffec49738d3305cf60dfe8f340ad3af03291f811ab023a8fd345cb8b1"
+  },
+  {
+   "recipient": "delegation-preferences",
+   "event": "role",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "9d83ff502c2adacb1c8a38bdbd41a11cf34c8a6246914ef41b3c77c44c7d2297"
+  },
+  {
+   "recipient": "delegation-preferences",
+   "event": "choice",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "131554b7326e1353d291916e38bcac365f42def8d29f10dc648a4a4140f861e6"
+  },
+  {
+   "recipient": "delegation-preferences",
+   "event": "fallback",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "4e85ed4bde413a3a1f7747a256761111e136b6ba7df3ed44391ac00bc4039574"
+  },
+  {
+   "recipient": "delegation-preferences",
+   "event": "execution",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "868bb1f2147d30f1e27065b96bb32ba6f3705c66335a44f3b94388074091005b"
+  },
+  {
+   "recipient": "delegation-preferences",
+   "event": "fallback-execution",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "53c38f6886296ffbeb59ab07467f3708703174277a9ce64f909c08e996f1273e"
+  },
+  {
+   "recipient": "delegation-preferences",
+   "event": "opening",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "9f06e67858eb972e510e265a6919b9862766fc1aa350022b5b5c0f3d358b8a2b"
+  },
+  {
+   "recipient": "delegation-preferences",
+   "event": "pathfinder-description",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "82f77f4430710657ae04aea16c85ca2827ac2f845f56fa0ad08cc3be0cc838ae"
+  },
+  {
+   "recipient": "delegation-preferences",
+   "event": "pathfinder-instructions",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "30f134f01b868f7e101bd5b12de29302063dc6634cee7ffe7021a253f52a1b05"
+  },
+  {
+   "recipient": "delegation-preferences",
+   "event": "builder-description",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "28a904db07b4fa360b4bfce871a0debdcc4a5c16170dacd87f46eff62d553159"
+  },
+  {
+   "recipient": "delegation-preferences",
+   "event": "builder-instructions",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "279c6e64551485cf49421a85638e3ca259f2cf73d58a807224b4f330185f3915"
+  },
+  {
+   "recipient": "delegation-preferences",
+   "event": "reviewer-description",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "9dcaae791968ecb0164570f1c19a2839147ad277fb5651c8f2218c972afdda6f"
+  },
+  {
+   "recipient": "delegation-preferences",
+   "event": "reviewer-instructions",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "72afe47c5c7d2655086135c10a5e87b73055eb037cb6cb48c277da9d0018253d"
+  },
+  {
+   "recipient": "delegation-preferences",
+   "event": "orchestrator-description",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "8c39860476b45d6272fca01366159109acb1074ad58dd18c14f92a64807e6efd"
+  },
+  {
+   "recipient": "delegation-preferences",
+   "event": "orchestrator-instructions",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "dc5b0aadf37d65cbdd7e19532c60162fa6f25d10be2d49156ed1b298edea658d"
+  },
+  {
+   "recipient": "delegation-preferences",
+   "event": "prototyper-description",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "6bae4911a121f00468853208580f88ec3c6a0501972d3bcca3c780729cdb00ee"
+  },
+  {
+   "recipient": "delegation-preferences",
+   "event": "prototyper-instructions",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "96e9ca567e975e389542129c192c0aedb6517d05f37633cd1840d05ac98f6e32"
+  },
+  {
+   "recipient": "attn-workflow-skill",
+   "event": "available",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "a4addec8e28c74cc330894f8c80a50063eb875192b5d31d152b94e6c9e4ea7b6"
+  },
+  {
+   "recipient": "attn-workflow-skill",
+   "event": "align",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "e48225ba8d590bf1a7705861e1de7211b77bc3e25e0f02033be46c31c704e2b2"
+  },
+  {
+   "recipient": "attn-workflow-skill",
+   "event": "correction",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "86628b20cbecded606774dcb75f9fd037a10e91b4162b3fd0283632c9936f8d3"
+  },
+  {
+   "recipient": "attn-workflow-skill",
+   "event": "debugging",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "861b32000b3c8ede47462d255ecf7f9309e6d75e0b4601549f9fd7ffe9aa2696"
+  },
+  {
+   "recipient": "attn-workflow-skill",
+   "event": "derived-things",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "afa7cf8a034322eb4b914dc64c2c82bd109d28c3fa70db5eb949585d5716143a"
+  },
+  {
+   "recipient": "attn-workflow-skill",
+   "event": "design",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "b1887aad7c9363db46d4e9ec32d01cb69d197b9840ae7fab29db982dbd16ffec"
+  },
+  {
+   "recipient": "attn-workflow-skill",
+   "event": "discuss",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "7214b6d4191854e9057c7ee5b21bd0101b5f602e40c610c6ecae98a679d20bfa"
+  },
+  {
+   "recipient": "attn-workflow-skill",
+   "event": "feature-map",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "32ecad0cf78b0043dd81aace13a22b6bf4687922b71fffcc5e8b6ee67a09b31e"
+  },
+  {
+   "recipient": "attn-workflow-skill",
+   "event": "implementation",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "9a7044b361e4562c17977be04bdc9cc695e7f0823aee5d2871bf412d37789046"
+  },
+  {
+   "recipient": "attn-workflow-skill",
+   "event": "orchestration",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "715b895f642155e6d3d357f9f511711ebadcdcd94cf7663546347e729f93ccf7"
+  },
+  {
+   "recipient": "attn-workflow-skill",
+   "event": "perf",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "3128082e6191f9451d3f8c3d6f39f0f86322d0d5789060502066c4b718c11520"
+  },
+  {
+   "recipient": "attn-workflow-skill",
+   "event": "planning",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "5fa1814d1949be8a43015cc9f906f748dbc88f5d8cce99043ebcfe8d67d187fd"
+  },
+  {
+   "recipient": "attn-workflow-skill",
+   "event": "prototype",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "c172aef8a555818bfa4b16e9ac0668056c90f2c9f51c011dc0f33315710d1597"
+  },
+  {
+   "recipient": "attn-workflow-skill",
+   "event": "refactoring",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "907f6469dd07af3cc95b49b7eccda06e843d9f254e6d8754d08e567f1162efee"
+  },
+  {
+   "recipient": "attn-workflow-skill",
+   "event": "review",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "16df51c534894b193d19cc78beb08b77fbf122e9ef04d52db1cad01d44d1e19d"
+  },
+  {
+   "recipient": "attn-workflow-skill",
+   "event": "technical-writing",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "f1c15601ccb13e34abff3221364e0d433c545249ad8fe2e78d9c86c4e17f0218"
+  },
+  {
+   "recipient": "attn-workflow-skill",
+   "event": "principle-attack-the-premise",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "e18831c374975e43242564a93cf9352048205d8aa290e5c3bb80616c9de52e3a"
+  },
+  {
+   "recipient": "attn-workflow-skill",
+   "event": "principle-build-the-lever",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "0a03f232d5d233dcb0294b7eaed2490a1464de9527411648d611c425bb8898ec"
+  },
+  {
+   "recipient": "attn-workflow-skill",
+   "event": "principle-compare-options-before-committing",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "2cfcbbb2758d4ac5ed7ba7b176ecb90fe870c5cafc920eb5fd56e116c5aa2063"
+  },
+  {
+   "recipient": "attn-workflow-skill",
+   "event": "principle-converge-on-the-outcome",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "b0e3b4c5a86423b812433cdda473237d7170bc6d5d438c034e303004050c938c"
+  },
+  {
+   "recipient": "attn-workflow-skill",
+   "event": "principle-derived-things-must-earn-their-place",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "97875ea8a13d2bc73a972cb5da2f7b829696978cfd8d7deaa60eedfb6c165e0d"
+  },
+  {
+   "recipient": "attn-workflow-skill",
+   "event": "principle-encode-lessons-in-structure",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "53faab538a58cd46caedc58e2c2044cd733e39a931e01726496b90da283efe0a"
+  },
+  {
+   "recipient": "attn-workflow-skill",
+   "event": "principle-experience-first",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "b8dc1215dd12ab9a5186ef401f6a7c5584fb9384b5d61ce72c03bd8ed738c51c"
+  },
+  {
+   "recipient": "attn-workflow-skill",
+   "event": "principle-explain-the-number",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "d0153328eae36c19cf592f4e9bb9c0167db17031c26667c606e091c7b682411f"
+  },
+  {
+   "recipient": "attn-workflow-skill",
+   "event": "principle-fix-root-causes",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "2f70e613fb9adc2578e768604db569f13c92ff5d6cc542ebbb8de1c330478bca"
+  },
+  {
+   "recipient": "attn-workflow-skill",
+   "event": "principle-guard-the-context-window",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "4c5fbcc08b79c71763d0440a51a9eeac66bad4eecb7c7bdd28d8f520530d48bf"
+  },
+  {
+   "recipient": "attn-workflow-skill",
+   "event": "principle-make-operations-idempotent",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "8e2cca2dff5d5141644d810e1a363d0a8ea12bf982183f6a7530b61e677f0b0b"
+  },
+  {
+   "recipient": "attn-workflow-skill",
+   "event": "principle-match-rigor-to-consequences",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "65dc3fad6fa86b90186804a83a10f27e1d2526498c7648ece60553d742598df0"
+  },
+  {
+   "recipient": "attn-workflow-skill",
+   "event": "principle-migrate-callers-then-delete-the-old-way",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "0af446b61372f37461b779df09886d2e56bbaede909b0e3524c32e510c0138b5"
+  },
+  {
+   "recipient": "attn-workflow-skill",
+   "event": "principle-minimize-reader-load",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "0785bde69534b20864d8f7eb2835d481c811351d4228feb422ae13a4b1cb02f5"
+  },
+  {
+   "recipient": "attn-workflow-skill",
+   "event": "principle-model-the-domain-first",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "4fbd6aab5af2e6d1e5cb9917e23014044734779d6ad53e76a2384bca7faefa4c"
+  },
+  {
+   "recipient": "attn-workflow-skill",
+   "event": "principle-never-block-on-the-user",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "5bc1d091b2feed829db826462f7a33eac4b0ce7f6bb8be81a051d266f7e339be"
+  },
+  {
+   "recipient": "attn-workflow-skill",
+   "event": "principle-parse-dont-validate",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "b13ca409169f16ecd86fe511fd2e3aa21c67beaf1716d7c24d33287be89cbd6a"
+  },
+  {
+   "recipient": "attn-workflow-skill",
+   "event": "principle-prove-it-works",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "e036158dfff789ff006a151a3e98f145234b4a76316e0356b35ad38089c496d3"
+  },
+  {
+   "recipient": "attn-workflow-skill",
+   "event": "principle-redesign-around-the-new-requirement",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "52d0383dd5ed14a8a4e9c5b19abd179f8a96042c3757f1d9df36247a9a33f285"
+  },
+  {
+   "recipient": "attn-workflow-skill",
+   "event": "principle-refactor-first",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "0367dd8b1152d84f6f37d9e6f57d8bc42231904923baaf734d8b90873af484b6"
+  },
+  {
+   "recipient": "attn-workflow-skill",
+   "event": "principle-separate-before-serializing-shared-state",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "ad1d1f669a2cc6e7692f1e143564d92e1e7cd5398fc413b59434a21f8b6fb57c"
+  },
+  {
+   "recipient": "attn-workflow-skill",
+   "event": "principle-sequence-verifiable-units",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "b468a2ec3186301ce670c9b72fab1f74082ab3403523f365f29c8f22db4847d1"
+  },
+  {
+   "recipient": "attn-workflow-skill",
+   "event": "principle-smallest-change",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "be924fedcb3988e9675ad3b9b985c413397dcb77640397dd8759d899282671e1"
+  },
+  {
+   "recipient": "attn-workflow-skill",
+   "event": "principle-subtract-before-you-add",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "c77c311399b048e794a22158e87511870653eaa43d34a26097124fb53a3f719b"
+  },
+  {
+   "recipient": "attn-workflow-skill",
+   "event": "principle-test-behavior-not-implementation",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "937b2e87780c42643fac2f5df81123838be33be18d1b0f2c24531b95d69266e1"
+  },
+  {
+   "recipient": "attn-workflow-skill",
+   "event": "principle-update-what-a-decision-overturns",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "9e8a1371d51ec4e4ea7ea5a5c36cbd62c1267691e462296ac04dfc488468cfde"
+  },
+  {
+   "recipient": "a-discuss-skill",
+   "event": "available",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "e5ec388dec026e21716dbb1aac5efa9371e1de6d2607bc34a43bd3a91fc970f5"
+  },
+  {
+   "recipient": "a-align-skill",
+   "event": "available",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "49201368bff19a721697742501aecae1ff75473a0f159f94d764633ca05d1fa3"
+  },
+  {
+   "recipient": "a-plan-skill",
+   "event": "available",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "e5cf3e6b97f6c8e3101bb34a31e4044b80785c7e00b8af9aacf6b86cb6d711b8"
+  },
+  {
+   "recipient": "a-prototype-skill",
+   "event": "available",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "6c4f3a60c86ad2cae45ba60414b528591f9c6ec7299370439987e504d5ce365e"
+  },
+  {
+   "recipient": "a-debug-skill",
+   "event": "available",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "74c33444294bed0ae348a1cc8c780234390acacc1ea535dc6cbaced3a7a4ad22"
+  },
+  {
+   "recipient": "a-correct-skill",
+   "event": "available",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "1bb9218b35c26747a8ea91f25a3e3797d8686404518c86f8bc875c7a044769e7"
+  },
+  {
+   "recipient": "a-reframe-skill",
+   "event": "available",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "4acbce7db3776ecea3663200c5fdc3cefdc051e333217468c8d55193385468ea"
+  },
+  {
+   "recipient": "a-sharpen-skill",
+   "event": "available",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "02ace06994f217197b275e88e43825e902c1ef38b5ecde4c99481aaae9c69b68"
+  },
+  {
+   "recipient": "a-reflect-skill",
+   "event": "available",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "d8486cbd54498309b0c867fe8b8a45b3e23d3f5b7cac9c5b78651c64c5098ff1"
+  },
+  {
+   "recipient": "a-catchup-skill",
+   "event": "available",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "7eb8655fee4c8999428cd7793b0638a1f10c650ad41c05223a71d00d960b417a"
+  },
+  {
+   "recipient": "a-catchup-video-skill",
+   "event": "available",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "f0992ed326e494db25fcb36eaf28c0ea552f03de02715659eadf0f99ab2f600f"
+  },
+  {
+   "recipient": "authoring-agent",
+   "event": "seed-guide",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "3d4fc227a9f4f99a8ab7a7f6f9b1886a3136e0cff7af8f98f298cf1990bf07ae"
+  },
+  {
+   "recipient": "annotation-label",
+   "event": "verify-this",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "8be64784dfc1d81294e1ac912006a5f171e26af1f4f7db4c09355cd7caf1b1dd"
+  },
+  {
+   "recipient": "annotation-label",
+   "event": "show-the-receipt",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "a971ed3c4cd587f30a84e9b3f0ea02eace1019586ae6d49c779dbc0abdaa17d1"
+  },
+  {
+   "recipient": "annotation-label",
+   "event": "give-me-an-example",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "2c614e9842da85b2ddfacf544938be6340961c985df88a51d32fcd3a425a4be5"
+  },
+  {
+   "recipient": "annotation-label",
+   "event": "consider-alternatives",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "1fa642a2bfd39abcbdb9442d6c512f2d4eac7f9bb7e8b66ad0da85b51257794b"
+  },
+  {
+   "recipient": "conversation-evidence",
+   "event": "slice",
+   "variables": [
+    "has_agent_turns",
+    "has_brief",
+    "has_rescoping",
+    "has_summary"
+   ],
+   "masks": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15
+   ],
+   "sha256": "e05794ec5db720b5c23f04844634b9daed4a3e5759d1f662b9f908b6066cfea2"
+  },
+  {
+   "recipient": "conversation-evidence",
+   "event": "truncated",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "d4b6d3c6ea239bbcb1d22733962cd0fa5f0266627901a5d30fc22330771444ef"
+  },
+  {
+   "recipient": "ask",
+   "event": "rules",
+   "variables": [
+    "artifacts_enabled",
+    "modules_enabled",
+    "surfaces_enabled"
+   ],
+   "masks": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ],
+   "sha256": "f441e4f9b608b2911e020e00730c3176de600d9429f04d5594201beaa7dba861"
+  },
+  {
+   "recipient": "ask",
+   "event": "cli",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "d02eec2d3b295a5dd3c9c731433e66dab71514f0ee7a20b0265cda1e34822497"
+  },
+  {
+   "recipient": "ask",
+   "event": "help-rules",
+   "variables": [
+    "artifacts_enabled",
+    "modules_enabled",
+    "surfaces_enabled"
+   ],
+   "masks": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ],
+   "sha256": "0d566049e91c11e6217e3b390212591ef2a8de26696e3705c790e4ff6d8c4144"
+  },
+  {
+   "recipient": "ask",
+   "event": "tool-rules",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "11d34b241216fc0c44526837025db9304dd56ca7b99edbdd81ff91c3ca077c79"
+  },
+  {
+   "recipient": "ask",
+   "event": "help-details",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "88c8bf02add367c0ee4680de5a692f7ea6ee9289a9005fdf19b5e387f794c79a"
+  },
+  {
+   "recipient": "ask",
+   "event": "tool-details",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "d38a17c9887f2dae5772f8a611229cc00b815fb357a98f8b790a138b6d31d69c"
+  },
+  {
+   "recipient": "ask",
+   "event": "answer",
+   "variables": [
+    "artifacts_seen",
+    "entries",
+    "files",
+    "note",
+    "runs"
+   ],
+   "masks": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30,
+    31
+   ],
+   "sha256": "231ac9e6ceaf197e8af412799b6ceb7d8b2ea653ec9b4cecf48bdbd236cb0810"
+  },
+  {
+   "recipient": "ask",
+   "event": "answer-bot",
+   "variables": [
+    "artifacts_seen",
+    "files",
+    "lines",
+    "note",
+    "runs"
+   ],
+   "masks": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30,
+    31
+   ],
+   "sha256": "e0daed6380c99ffae552f51f92a9fb9b37c6507e29ff807282cae6132f50c272"
+  },
+  {
+   "recipient": "ask",
+   "event": "answer-bot-line",
+   "variables": [
+    "answer"
+   ],
+   "masks": [
+    0,
+    1
+   ],
+   "sha256": "03adf6817a0156027c54afcf0f098821fb168ee9fca5c36ffe7fdb89ccd299cc"
+  },
+  {
+   "recipient": "ask",
+   "event": "dismissed",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "a698031e1eafb0626771e61fc77c432151014eea34c8f7cdde0437eeb42fd57f"
+  },
+  {
+   "recipient": "ask",
+   "event": "follow-up",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "3f9ac272adefd9da4bf59e36cf7444b3982acbc48f0138d23fb905ce398c5721"
+  },
+  {
+   "recipient": "ask",
+   "event": "follow-up-bot",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "add9d95d6d523d22cf42d6aef6dc27c8304e024c42a153bc0b3bcb90d1805bee"
+  },
+  {
+   "recipient": "ask",
+   "event": "entry",
+   "variables": [
+    "artifact",
+    "condition",
+    "other",
+    "picked",
+    "question_files",
+    "recommended",
+    "text",
+    "unanswered"
+   ],
+   "masks": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    8,
+    9,
+    10,
+    12,
+    16,
+    17,
+    18,
+    20,
+    24,
+    32,
+    33,
+    34,
+    36,
+    40,
+    48,
+    64,
+    65,
+    66,
+    68,
+    72,
+    80,
+    96,
+    127,
+    128,
+    129,
+    130,
+    132,
+    136,
+    144,
+    160,
+    191,
+    192,
+    223,
+    239,
+    247,
+    251,
+    253,
+    254,
+    255
+   ],
+   "sha256": "f02d0db867fea7367ae4e2ae9d47b64fe1169afcce59a54822a0ffd374385b82"
+  },
+  {
+   "recipient": "ask",
+   "event": "entry-answer",
+   "variables": [
+    "condition",
+    "other",
+    "picked",
+    "question_files",
+    "recommended",
+    "text",
+    "unanswered"
+   ],
+   "masks": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    8,
+    9,
+    10,
+    12,
+    16,
+    17,
+    18,
+    20,
+    24,
+    32,
+    33,
+    34,
+    36,
+    40,
+    48,
+    63,
+    64,
+    65,
+    66,
+    68,
+    72,
+    80,
+    95,
+    96,
+    111,
+    119,
+    123,
+    125,
+    126,
+    127
+   ],
+   "sha256": "9e9310667392babaa3cb76a93211df39c4ca54f2c55b127940b74099ddc49fc6"
+  },
+  {
+   "recipient": "ask",
+   "event": "to-chief",
+   "variables": [
+    "seed_id"
+   ],
+   "masks": [
+    0,
+    1
+   ],
+   "sha256": "cee509a6b9560002a0b9cbcfe5b23c5f3e061dbb33871611dd7bf8fe7c91b038"
+  },
+  {
+   "recipient": "ask",
+   "event": "command-ended",
+   "variables": [
+    "file",
+    "file_missing",
+    "redacted",
+    "run",
+    "tail"
+   ],
+   "masks": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30,
+    31
+   ],
+   "sha256": "b322925312ca12b0613be7c0f94c664fdd12bc4abf0d236c45ddaa6518b537a1"
+  },
+  {
+   "recipient": "ask",
+   "event": "command-refused",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "d020d16b44aa173b69c08cb5b0b9b5ea95009647a34e96d0ff5b5b0fb62cea34"
+  },
+  {
+   "recipient": "ask",
+   "event": "command-unseen",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "ad22e87311669ae218bcb6ebb6149742d9f17f77d7da8e391fde3ee1a3b4ed68"
+  },
+  {
+   "recipient": "ask",
+   "event": "default-due",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "40ffa6215e0e9f86a8025f6c17a059c400660fe5f68ed88ab321f5d6a5a1c16c"
+  },
+  {
+   "recipient": "surface",
+   "event": "answers-sent",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "36bc8a2ba79582171302762cdbc3ec3c68fbca3f2e11575aa7533d99b6a5ad0c"
+  },
+  {
+   "recipient": "code-navigation",
+   "event": "setup",
+   "variables": [
+    "failed"
+   ],
+   "masks": [
+    0,
+    1
+   ],
+   "sha256": "b35ecb999c3a114d99d32b2ee8c3b7eec4b5378bda82a2071275e2ccb30c79a4"
+  },
+  {
+   "recipient": "annotation-markdown",
+   "event": "submit",
+   "variables": [
+    "has_title",
+    "machine",
+    "seed",
+    "singular",
+    "summary_rows"
+   ],
+   "masks": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30,
+    31
+   ],
+   "sha256": "f9b1d9bb29d559ec25b5a8b3e3143b4ccd4c96b89c9861c9609be28f3cba5bc1"
+  },
+  {
+   "recipient": "annotation-markdown",
+   "event": "review",
+   "variables": [
+    "approve",
+    "edit_singular",
+    "has_edits",
+    "has_marks",
+    "machine",
+    "request_changes",
+    "singular"
+   ],
+   "masks": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    8,
+    9,
+    10,
+    12,
+    16,
+    17,
+    18,
+    20,
+    24,
+    32,
+    33,
+    34,
+    36,
+    40,
+    48,
+    63,
+    64,
+    65,
+    66,
+    68,
+    72,
+    80,
+    95,
+    96,
+    111,
+    119,
+    123,
+    125,
+    126,
+    127
+   ],
+   "sha256": "fc368d7b4999ae1a630eca1ef652ab1cffa2fa59a8aec9685270d08893ac4f35"
+  },
+  {
+   "recipient": "annotation-markdown",
+   "event": "question",
+   "variables": [
+    "has_file",
+    "machine"
+   ],
+   "masks": [
+    0,
+    1,
+    2,
+    3
+   ],
+   "sha256": "4aadc96721df704b28c97cb3e8632a4d33cc41818e400ef884395378ab7eb80d"
+  },
+  {
+   "recipient": "annotation-markdown",
+   "event": "entry",
+   "variables": [
+    "deletion",
+    "edit",
+    "global",
+    "has_anchor",
+    "has_answer",
+    "has_file",
+    "has_tip",
+    "multiline",
+    "orphaned",
+    "question",
+    "quick_label"
+   ],
+   "masks": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    8,
+    9,
+    10,
+    12,
+    16,
+    17,
+    18,
+    20,
+    24,
+    32,
+    33,
+    34,
+    36,
+    40,
+    48,
+    64,
+    65,
+    66,
+    68,
+    72,
+    80,
+    96,
+    128,
+    129,
+    130,
+    132,
+    136,
+    144,
+    160,
+    192,
+    256,
+    257,
+    258,
+    260,
+    264,
+    272,
+    288,
+    320,
+    384,
+    512,
+    513,
+    514,
+    516,
+    520,
+    528,
+    544,
+    576,
+    640,
+    768,
+    1023,
+    1024,
+    1025,
+    1026,
+    1028,
+    1032,
+    1040,
+    1056,
+    1088,
+    1152,
+    1280,
+    1535,
+    1536,
+    1791,
+    1919,
+    1983,
+    2015,
+    2031,
+    2039,
+    2043,
+    2045,
+    2046,
+    2047
+   ],
+   "sha256": "db0d9a6afeda63ae3454ff85dfe2bbeea7bf3ef8312d8dcd98dfa62d2ade443a"
+  },
+  {
+   "recipient": "annotation-terminal",
+   "event": "submit",
+   "variables": [
+    "note"
+   ],
+   "masks": [
+    0,
+    1
+   ],
+   "sha256": "06ffb5f5924cc24772d630eceffac16709155322a4fa87c9e66cecbb2610b1bd"
+  },
+  {
+   "recipient": "annotation-terminal",
+   "event": "entry",
+   "variables": [
+    "has_comment",
+    "heading",
+    "tip"
+   ],
+   "masks": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ],
+   "sha256": "b8fcbbfbba8d3b7d1c0b794b095cfa580c47f518818e00dd8751e1e8d90f5a54"
+  }
+ ],
+ "filled": " literal {{token}} / λ / \"quote\"\nsecond line ",
+ "hint_settings": [
+  "artifacts_enabled",
+  "bots_enabled",
+  "modules_enabled",
+  "surfaces_enabled",
+  "tile_calls_enabled"
+ ],
+ "launches": [
+  {
+   "launch": {
+    "SelfReportPullRequests": false,
+    "Garden": false,
+    "GardenV2": false,
+    "GardenBeds": "",
+    "Asks": false,
+    "Vent": false,
+    "ToolVents": false,
+    "Settings": null,
+    "Chat": false,
+    "Crew": "",
+    "Bot": {
+     "ID": "",
+     "Name": "",
+     "Folder": "",
+     "Instructions": "",
+     "Cleared": false,
+     "InBotChat": false
+    },
+    "AgentTools": false,
+    "IntentMap": "",
+    "ClaudeCodePeerTools": false
+   },
+   "instructions": "107ae139fd31c02078f821047546f1fde6b5936925f56a8411e440e54cd4d063",
+   "shell_hints": "df203d56c057ea97f5b0e9be385b7a85c633db9d7acdc52a638beeaea31d1b73"
+  },
+  {
+   "launch": {
+    "SelfReportPullRequests": false,
+    "Garden": true,
+    "GardenV2": false,
+    "GardenBeds": "attn, \u003cland\u003e",
+    "Asks": true,
+    "Vent": true,
+    "ToolVents": false,
+    "Settings": null,
+    "Chat": false,
+    "Crew": "",
+    "Bot": {
+     "ID": "",
+     "Name": "",
+     "Folder": "",
+     "Instructions": "",
+     "Cleared": false,
+     "InBotChat": false
+    },
+    "AgentTools": false,
+    "IntentMap": "",
+    "ClaudeCodePeerTools": false
+   },
+   "instructions": "27b7d9c0e51c6b9dddcbaa7b8584eaaedc465855e3f628d4057ba878d5a2291b",
+   "shell_hints": "ab15c31ef3872c36d8f403d6b1a1abfca4dc9d4c1431f75c0ed12470e78a4341"
+  },
+  {
+   "launch": {
+    "SelfReportPullRequests": false,
+    "Garden": true,
+    "GardenV2": true,
+    "GardenBeds": "",
+    "Asks": true,
+    "Vent": true,
+    "ToolVents": true,
+    "Settings": [
+     "artifacts_enabled",
+     "bots_enabled",
+     "modules_enabled",
+     "surfaces_enabled",
+     "tile_calls_enabled",
+     "modules_enabled",
+     "surfaces_enabled",
+     "artifacts_enabled"
+    ],
+    "Chat": false,
+    "Crew": "",
+    "Bot": {
+     "ID": "",
+     "Name": "",
+     "Folder": "",
+     "Instructions": "",
+     "Cleared": false,
+     "InBotChat": false
+    },
+    "AgentTools": true,
+    "IntentMap": "A map.",
+    "ClaudeCodePeerTools": false
+   },
+   "instructions": "9353d31746d6befd63b9820c9f0fafb5e0ff05f95ba20f737f679ab7e66d4684",
+   "shell_hints": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+   "launch": {
+    "SelfReportPullRequests": true,
+    "Garden": false,
+    "GardenV2": false,
+    "GardenBeds": "",
+    "Asks": false,
+    "Vent": false,
+    "ToolVents": false,
+    "Settings": null,
+    "Chat": true,
+    "Crew": " Crew instructions.\n",
+    "Bot": {
+     "ID": "",
+     "Name": "",
+     "Folder": "",
+     "Instructions": "",
+     "Cleared": false,
+     "InBotChat": false
+    },
+    "AgentTools": false,
+    "IntentMap": "",
+    "ClaudeCodePeerTools": true
+   },
+   "instructions": "de8c46b570a8b9aafe0a032eac9cc523ae882d73059f2a84f49fae37c72b5954",
+   "shell_hints": "df203d56c057ea97f5b0e9be385b7a85c633db9d7acdc52a638beeaea31d1b73"
+  },
+  {
+   "launch": {
+    "SelfReportPullRequests": false,
+    "Garden": false,
+    "GardenV2": false,
+    "GardenBeds": "",
+    "Asks": false,
+    "Vent": false,
+    "ToolVents": false,
+    "Settings": null,
+    "Chat": false,
+    "Crew": "",
+    "Bot": {
+     "ID": "bot-1",
+     "Name": "Ada",
+     "Folder": "/a b",
+     "Instructions": "Be kind.",
+     "Cleared": false,
+     "InBotChat": false
+    },
+    "AgentTools": false,
+    "IntentMap": "",
+    "ClaudeCodePeerTools": false
+   },
+   "instructions": "720df39d63f1c67153309ada40c54be082039aa22673737e3be6a752c08ff4d1",
+   "shell_hints": "df203d56c057ea97f5b0e9be385b7a85c633db9d7acdc52a638beeaea31d1b73"
+  },
+  {
+   "launch": {
+    "SelfReportPullRequests": false,
+    "Garden": false,
+    "GardenV2": false,
+    "GardenBeds": "",
+    "Asks": false,
+    "Vent": true,
+    "ToolVents": false,
+    "Settings": null,
+    "Chat": true,
+    "Crew": "",
+    "Bot": {
+     "ID": "bot-1",
+     "Name": "Ada",
+     "Folder": "/a b",
+     "Instructions": "",
+     "Cleared": true,
+     "InBotChat": true
+    },
+    "AgentTools": true,
+    "IntentMap": "",
+    "ClaudeCodePeerTools": false
+   },
+   "instructions": "2b66636d20ec3b534c8fe7a328f67f36048ff34253d426f1f144517bfb87f6e7",
+   "shell_hints": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+   "launch": {
+    "SelfReportPullRequests": false,
+    "Garden": false,
+    "GardenV2": false,
+    "GardenBeds": "",
+    "Asks": false,
+    "Vent": false,
+    "ToolVents": false,
+    "Settings": [
+     "artifacts_enabled"
+    ],
+    "Chat": false,
+    "Crew": "",
+    "Bot": {
+     "ID": "",
+     "Name": "",
+     "Folder": "",
+     "Instructions": "",
+     "Cleared": false,
+     "InBotChat": false
+    },
+    "AgentTools": false,
+    "IntentMap": "",
+    "ClaudeCodePeerTools": false
+   },
+   "instructions": "f1dedf7befe2ff1e09efe13941d71ea1ccd35a783f72ec1d4b83fb6eae493ec4",
+   "shell_hints": "7f7a74b803b4007cee3e101e69394b0b281d090ed97a80654b24df798bfb5a37"
+  },
+  {
+   "launch": {
+    "SelfReportPullRequests": false,
+    "Garden": false,
+    "GardenV2": false,
+    "GardenBeds": "",
+    "Asks": false,
+    "Vent": false,
+    "ToolVents": false,
+    "Settings": [
+     "artifacts_enabled"
+    ],
+    "Chat": false,
+    "Crew": "",
+    "Bot": {
+     "ID": "",
+     "Name": "",
+     "Folder": "",
+     "Instructions": "",
+     "Cleared": false,
+     "InBotChat": false
+    },
+    "AgentTools": true,
+    "IntentMap": "",
+    "ClaudeCodePeerTools": false
+   },
+   "instructions": "3206258fca1e981d9d507c9d715d6ba6fcb5cc7afc18901d2fb1d48075f1fcc2",
+   "shell_hints": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+   "launch": {
+    "SelfReportPullRequests": false,
+    "Garden": false,
+    "GardenV2": false,
+    "GardenBeds": "",
+    "Asks": false,
+    "Vent": false,
+    "ToolVents": false,
+    "Settings": [
+     "bots_enabled"
+    ],
+    "Chat": false,
+    "Crew": "",
+    "Bot": {
+     "ID": "",
+     "Name": "",
+     "Folder": "",
+     "Instructions": "",
+     "Cleared": false,
+     "InBotChat": false
+    },
+    "AgentTools": false,
+    "IntentMap": "",
+    "ClaudeCodePeerTools": false
+   },
+   "instructions": "52dcfe8d6410b429ab1c7bb9ed0d4e4cd9908c326af48137c11b4f7d8d8b01f7",
+   "shell_hints": "87332d5df8cfb4f3f9649c70f7a622ae5e98d1d9209e4624a5a1ecfaa10c31d4"
+  },
+  {
+   "launch": {
+    "SelfReportPullRequests": false,
+    "Garden": false,
+    "GardenV2": false,
+    "GardenBeds": "",
+    "Asks": false,
+    "Vent": false,
+    "ToolVents": false,
+    "Settings": [
+     "bots_enabled"
+    ],
+    "Chat": false,
+    "Crew": "",
+    "Bot": {
+     "ID": "",
+     "Name": "",
+     "Folder": "",
+     "Instructions": "",
+     "Cleared": false,
+     "InBotChat": false
+    },
+    "AgentTools": true,
+    "IntentMap": "",
+    "ClaudeCodePeerTools": false
+   },
+   "instructions": "3206258fca1e981d9d507c9d715d6ba6fcb5cc7afc18901d2fb1d48075f1fcc2",
+   "shell_hints": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+   "launch": {
+    "SelfReportPullRequests": false,
+    "Garden": false,
+    "GardenV2": false,
+    "GardenBeds": "",
+    "Asks": false,
+    "Vent": false,
+    "ToolVents": false,
+    "Settings": [
+     "modules_enabled"
+    ],
+    "Chat": false,
+    "Crew": "",
+    "Bot": {
+     "ID": "",
+     "Name": "",
+     "Folder": "",
+     "Instructions": "",
+     "Cleared": false,
+     "InBotChat": false
+    },
+    "AgentTools": false,
+    "IntentMap": "",
+    "ClaudeCodePeerTools": false
+   },
+   "instructions": "3412696e5ae3e73063f07f2acd08eb4f2a7a0fc9d5101b3f33cb8b9bdfbd6376",
+   "shell_hints": "76941b87b90f96c30dd4f4564830d0319b3fdadfac549e57f1ae050e7db07f1b"
+  },
+  {
+   "launch": {
+    "SelfReportPullRequests": false,
+    "Garden": false,
+    "GardenV2": false,
+    "GardenBeds": "",
+    "Asks": false,
+    "Vent": false,
+    "ToolVents": false,
+    "Settings": [
+     "modules_enabled"
+    ],
+    "Chat": false,
+    "Crew": "",
+    "Bot": {
+     "ID": "",
+     "Name": "",
+     "Folder": "",
+     "Instructions": "",
+     "Cleared": false,
+     "InBotChat": false
+    },
+    "AgentTools": true,
+    "IntentMap": "",
+    "ClaudeCodePeerTools": false
+   },
+   "instructions": "3206258fca1e981d9d507c9d715d6ba6fcb5cc7afc18901d2fb1d48075f1fcc2",
+   "shell_hints": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+   "launch": {
+    "SelfReportPullRequests": false,
+    "Garden": false,
+    "GardenV2": false,
+    "GardenBeds": "",
+    "Asks": false,
+    "Vent": false,
+    "ToolVents": false,
+    "Settings": [
+     "surfaces_enabled"
+    ],
+    "Chat": false,
+    "Crew": "",
+    "Bot": {
+     "ID": "",
+     "Name": "",
+     "Folder": "",
+     "Instructions": "",
+     "Cleared": false,
+     "InBotChat": false
+    },
+    "AgentTools": false,
+    "IntentMap": "",
+    "ClaudeCodePeerTools": false
+   },
+   "instructions": "2e9c0820feaca93bafbf9feeb7371fab6987caec2bebf9cb15572b1fc3c80a36",
+   "shell_hints": "84cb23f5ee6dba268c3876a39f8fac216f39e4a96f36071437d97f21c3cc3ed1"
+  },
+  {
+   "launch": {
+    "SelfReportPullRequests": false,
+    "Garden": false,
+    "GardenV2": false,
+    "GardenBeds": "",
+    "Asks": false,
+    "Vent": false,
+    "ToolVents": false,
+    "Settings": [
+     "surfaces_enabled"
+    ],
+    "Chat": false,
+    "Crew": "",
+    "Bot": {
+     "ID": "",
+     "Name": "",
+     "Folder": "",
+     "Instructions": "",
+     "Cleared": false,
+     "InBotChat": false
+    },
+    "AgentTools": true,
+    "IntentMap": "",
+    "ClaudeCodePeerTools": false
+   },
+   "instructions": "3206258fca1e981d9d507c9d715d6ba6fcb5cc7afc18901d2fb1d48075f1fcc2",
+   "shell_hints": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+   "launch": {
+    "SelfReportPullRequests": false,
+    "Garden": false,
+    "GardenV2": false,
+    "GardenBeds": "",
+    "Asks": false,
+    "Vent": false,
+    "ToolVents": false,
+    "Settings": [
+     "tile_calls_enabled"
+    ],
+    "Chat": false,
+    "Crew": "",
+    "Bot": {
+     "ID": "",
+     "Name": "",
+     "Folder": "",
+     "Instructions": "",
+     "Cleared": false,
+     "InBotChat": false
+    },
+    "AgentTools": false,
+    "IntentMap": "",
+    "ClaudeCodePeerTools": false
+   },
+   "instructions": "b020761996c5c3d462754879e5c4331f3044c4aa18d53d231dbab300bf8e7a83",
+   "shell_hints": "d21ccbea05a0f1fc13118dea430902c44c3a077a0bf7d037f09be1d50d28abed"
+  },
+  {
+   "launch": {
+    "SelfReportPullRequests": false,
+    "Garden": false,
+    "GardenV2": false,
+    "GardenBeds": "",
+    "Asks": false,
+    "Vent": false,
+    "ToolVents": false,
+    "Settings": [
+     "tile_calls_enabled"
+    ],
+    "Chat": false,
+    "Crew": "",
+    "Bot": {
+     "ID": "",
+     "Name": "",
+     "Folder": "",
+     "Instructions": "",
+     "Cleared": false,
+     "InBotChat": false
+    },
+    "AgentTools": true,
+    "IntentMap": "",
+    "ClaudeCodePeerTools": false
+   },
+   "instructions": "3206258fca1e981d9d507c9d715d6ba6fcb5cc7afc18901d2fb1d48075f1fcc2",
+   "shell_hints": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+   "launch": {
+    "SelfReportPullRequests": false,
+    "Garden": false,
+    "GardenV2": false,
+    "GardenBeds": "",
+    "Asks": false,
+    "Vent": false,
+    "ToolVents": false,
+    "Settings": [
+     "modules_enabled"
+    ],
+    "Chat": false,
+    "Crew": "",
+    "Bot": {
+     "ID": "",
+     "Name": "",
+     "Folder": "",
+     "Instructions": "",
+     "Cleared": false,
+     "InBotChat": false
+    },
+    "AgentTools": false,
+    "IntentMap": "",
+    "ClaudeCodePeerTools": false
+   },
+   "instructions": "3412696e5ae3e73063f07f2acd08eb4f2a7a0fc9d5101b3f33cb8b9bdfbd6376",
+   "shell_hints": "76941b87b90f96c30dd4f4564830d0319b3fdadfac549e57f1ae050e7db07f1b"
+  },
+  {
+   "launch": {
+    "SelfReportPullRequests": false,
+    "Garden": false,
+    "GardenV2": false,
+    "GardenBeds": "",
+    "Asks": false,
+    "Vent": false,
+    "ToolVents": false,
+    "Settings": [
+     "modules_enabled"
+    ],
+    "Chat": false,
+    "Crew": "",
+    "Bot": {
+     "ID": "",
+     "Name": "",
+     "Folder": "",
+     "Instructions": "",
+     "Cleared": false,
+     "InBotChat": false
+    },
+    "AgentTools": true,
+    "IntentMap": "",
+    "ClaudeCodePeerTools": false
+   },
+   "instructions": "3206258fca1e981d9d507c9d715d6ba6fcb5cc7afc18901d2fb1d48075f1fcc2",
+   "shell_hints": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+   "launch": {
+    "SelfReportPullRequests": false,
+    "Garden": false,
+    "GardenV2": false,
+    "GardenBeds": "",
+    "Asks": false,
+    "Vent": false,
+    "ToolVents": false,
+    "Settings": [
+     "surfaces_enabled"
+    ],
+    "Chat": false,
+    "Crew": "",
+    "Bot": {
+     "ID": "",
+     "Name": "",
+     "Folder": "",
+     "Instructions": "",
+     "Cleared": false,
+     "InBotChat": false
+    },
+    "AgentTools": false,
+    "IntentMap": "",
+    "ClaudeCodePeerTools": false
+   },
+   "instructions": "2e9c0820feaca93bafbf9feeb7371fab6987caec2bebf9cb15572b1fc3c80a36",
+   "shell_hints": "84cb23f5ee6dba268c3876a39f8fac216f39e4a96f36071437d97f21c3cc3ed1"
+  },
+  {
+   "launch": {
+    "SelfReportPullRequests": false,
+    "Garden": false,
+    "GardenV2": false,
+    "GardenBeds": "",
+    "Asks": false,
+    "Vent": false,
+    "ToolVents": false,
+    "Settings": [
+     "surfaces_enabled"
+    ],
+    "Chat": false,
+    "Crew": "",
+    "Bot": {
+     "ID": "",
+     "Name": "",
+     "Folder": "",
+     "Instructions": "",
+     "Cleared": false,
+     "InBotChat": false
+    },
+    "AgentTools": true,
+    "IntentMap": "",
+    "ClaudeCodePeerTools": false
+   },
+   "instructions": "3206258fca1e981d9d507c9d715d6ba6fcb5cc7afc18901d2fb1d48075f1fcc2",
+   "shell_hints": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+   "launch": {
+    "SelfReportPullRequests": false,
+    "Garden": false,
+    "GardenV2": false,
+    "GardenBeds": "",
+    "Asks": false,
+    "Vent": false,
+    "ToolVents": false,
+    "Settings": [
+     "artifacts_enabled"
+    ],
+    "Chat": false,
+    "Crew": "",
+    "Bot": {
+     "ID": "",
+     "Name": "",
+     "Folder": "",
+     "Instructions": "",
+     "Cleared": false,
+     "InBotChat": false
+    },
+    "AgentTools": false,
+    "IntentMap": "",
+    "ClaudeCodePeerTools": false
+   },
+   "instructions": "f1dedf7befe2ff1e09efe13941d71ea1ccd35a783f72ec1d4b83fb6eae493ec4",
+   "shell_hints": "7f7a74b803b4007cee3e101e69394b0b281d090ed97a80654b24df798bfb5a37"
+  },
+  {
+   "launch": {
+    "SelfReportPullRequests": false,
+    "Garden": false,
+    "GardenV2": false,
+    "GardenBeds": "",
+    "Asks": false,
+    "Vent": false,
+    "ToolVents": false,
+    "Settings": [
+     "artifacts_enabled"
+    ],
+    "Chat": false,
+    "Crew": "",
+    "Bot": {
+     "ID": "",
+     "Name": "",
+     "Folder": "",
+     "Instructions": "",
+     "Cleared": false,
+     "InBotChat": false
+    },
+    "AgentTools": true,
+    "IntentMap": "",
+    "ClaudeCodePeerTools": false
+   },
+   "instructions": "3206258fca1e981d9d507c9d715d6ba6fcb5cc7afc18901d2fb1d48075f1fcc2",
+   "shell_hints": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  }
+ ],
+ "skills": [
+  {
+   "name": "attn",
+   "leaf": false,
+   "description": "",
+   "files": "9d54102d7ccaed55c59e9e24c2c3e1deffe2f36dab8e76bc9b1ac86fa7b2400b"
+  },
+  {
+   "name": "attn-workflow",
+   "leaf": false,
+   "description": "Use when an assigned role refers to this skill, the user asks you to work as a Pathfinder, Prototyper, or Orchestrator in the current conversation, or the user requests its processes for investigation, discussion, alignment, debugging, prototyping, interface design, planning, implementation, refactoring, performance work, review, building a feature map, a `drive-\u003capp\u003e` skill or a verification skill that drives a product live, orchestration, or correcting a kind of mistake that keeps coming back.",
+   "files": "0ac047f4b595ec855bbd7feba9399fa30bbaa33074bdebf972af6359e6f7e090"
+  },
+  {
+   "name": "a-discuss",
+   "leaf": true,
+   "description": "Develop an idea or investigate a question through a grounded discussion.",
+   "files": "5a3a39eec2630e5df1826b91e5a8ad6a5e8bad5207cd11b3353ef1acc79ed442"
+  },
+  {
+   "name": "a-align",
+   "leaf": true,
+   "description": "Test that you and the agent understand the work the same way, before a consequential step.",
+   "files": "68e748bc8d1f182d5789280ea59d6a7da5af46044f81223e0feaa631a95e86ab"
+  },
+  {
+   "name": "a-plan",
+   "leaf": true,
+   "description": "Write an implementation plan in the garden and arrange its handoff.",
+   "files": "8a54d2fd946d39218ab2a2755f5d6a53018a142dd0d77eeee2cbead37c171732"
+  },
+  {
+   "name": "a-prototype",
+   "leaf": true,
+   "description": "Build options for a UI or an interface, compare them, and recommend one.",
+   "files": "6d85d0b8bba5092c4b05ede264f838c3f924163217ad9e8a18c519fdf88aa6b3"
+  },
+  {
+   "name": "a-debug",
+   "leaf": true,
+   "description": "Find the cause of unexpected behavior through evidence and experiments.",
+   "files": "8f02dd45d40a1e9bddba0dfd5cd7deae06c71655a73fcbe27ea499245c532f70"
+  },
+  {
+   "name": "a-correct",
+   "leaf": true,
+   "description": "Make a kind of mistake that keeps coming back impossible to repeat in the repository.",
+   "files": "7ee2c05384989bd7e368b9b2a4646f85b168717b5d237210977db7da6e4f44fd"
+  },
+  {
+   "name": "a-reframe",
+   "leaf": true,
+   "description": "Learn the expert words for what you are building, then rewrite its description with them.",
+   "files": "b2c3c0846684233041b58e4ba1ec7286606de9a152e619b8b43f6d2fc26c9b2c"
+  },
+  {
+   "name": "a-sharpen",
+   "leaf": true,
+   "description": "Make a task deeper, not bigger, then rewrite its prompt.",
+   "files": "8fd908cb995fb632305f893446acc77e577406993dc83d90ac1808411b2ee6d0"
+  },
+  {
+   "name": "a-reflect",
+   "leaf": true,
+   "description": "Find what this conversation taught that should outlast it, and propose for each lesson the change that keeps the mistake from coming back.",
+   "files": "a5f42b7387350a1ad06fc4c5239664714a1318c9a3639915cb26a0ba333a21a7"
+  },
+  {
+   "name": "a-catchup",
+   "leaf": true,
+   "description": "Catch up on what changed since your last message, check for stale work, and send waiting calls in an ask.",
+   "files": "410d4a90d289c35f61ade2883000bbcfd9903f82cd52de960d9a42c2cdcfdc89"
+  },
+  {
+   "name": "a-catchup-video",
+   "leaf": true,
+   "description": "Catch up with a short subtitled video of slides for what changed, and send waiting calls in an ask.",
+   "files": "1bf4348916ffcf82c7939b13df2d3c63b326d5f124b9852ac1f4b56b732f14dd"
+  }
+ ]
+}

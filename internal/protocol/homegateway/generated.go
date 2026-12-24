@@ -4,6 +4,12 @@ package homegateway
 
 import "time"
 
+type HomeGatewayActionOutcome string
+
+const HomeGatewayActionOutcomeOk HomeGatewayActionOutcome = "ok"
+const HomeGatewayActionOutcomeRefused HomeGatewayActionOutcome = "refused"
+const HomeGatewayActionOutcomeUnknown HomeGatewayActionOutcome = "unknown"
+
 type HomeGatewayApprovalRule struct {
 	// ID corresponds to the JSON schema field "id".
 	ID string `json:"id"`
@@ -713,6 +719,69 @@ type HomeGatewayAttnData struct {
 	Event string `json:"event"`
 }
 
+type HomeGatewayCardConfirm struct {
+	// Lead corresponds to the JSON schema field "lead".
+	Lead string `json:"lead"`
+
+	// Title corresponds to the JSON schema field "title".
+	Title string `json:"title"`
+
+	// Yes corresponds to the JSON schema field "yes".
+	Yes string `json:"yes"`
+}
+
+type HomeGatewayCardOpens struct {
+	// Session corresponds to the JSON schema field "session".
+	Session *string `json:"session,omitempty,omitzero"`
+
+	// Url corresponds to the JSON schema field "url".
+	Url *string `json:"url,omitempty,omitzero"`
+}
+
+type HomeGatewayCardScreen struct {
+	// Name corresponds to the JSON schema field "name".
+	Name string `json:"name"`
+
+	// Script corresponds to the JSON schema field "script".
+	Script *string `json:"script,omitempty,omitzero"`
+
+	// Surface corresponds to the JSON schema field "surface".
+	Surface *string `json:"surface,omitempty,omitzero"`
+}
+
+type HomeGatewayCardSource struct {
+	// Files corresponds to the JSON schema field "files".
+	Files RecordString `json:"files"`
+
+	// LocalData corresponds to the JSON schema field "local_data".
+	LocalData []HomeGatewayModuleLocalData `json:"local_data,omitempty,omitzero"`
+
+	// Screens corresponds to the JSON schema field "screens".
+	Screens []HomeGatewayCardScreen `json:"screens"`
+
+	// Version corresponds to the JSON schema field "version".
+	Version int `json:"version"`
+}
+
+type HomeGatewayCardUnwatch struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Module corresponds to the JSON schema field "module".
+	Module string `json:"module"`
+}
+
+type HomeGatewayCardWatch struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Module corresponds to the JSON schema field "module".
+	Module string `json:"module"`
+
+	// Subjects corresponds to the JSON schema field "subjects".
+	Subjects []interface{} `json:"subjects,omitempty,omitzero"`
+}
+
 type HomeGatewayChatApprovalChoice string
 
 const HomeGatewayChatApprovalChoiceAlways HomeGatewayChatApprovalChoice = "always"
@@ -1187,11 +1256,20 @@ type HomeGatewayFileShownBy struct {
 	// EntryID corresponds to the JSON schema field "entry_id".
 	EntryID *string `json:"entry_id,omitempty,omitzero"`
 
+	// Module corresponds to the JSON schema field "module".
+	Module *string `json:"module,omitempty,omitzero"`
+
+	// ModuleData corresponds to the JSON schema field "module_data".
+	ModuleData *string `json:"module_data,omitempty,omitzero"`
+
 	// SeedID corresponds to the JSON schema field "seed_id".
 	SeedID *string `json:"seed_id,omitempty,omitzero"`
 
 	// SessionID corresponds to the JSON schema field "session_id".
 	SessionID *string `json:"session_id,omitempty,omitzero"`
+
+	// SurfaceID corresponds to the JSON schema field "surface_id".
+	SurfaceID *string `json:"surface_id,omitempty,omitzero"`
 }
 
 type HomeGatewayGarden struct {
@@ -1246,6 +1324,26 @@ type HomeGatewayModule struct {
 	Version int `json:"version"`
 }
 
+type HomeGatewayModuleChanged struct {
+	// Changes corresponds to the JSON schema field "changes".
+	Changes []HomeGatewayDataChange `json:"changes"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// Gone corresponds to the JSON schema field "gone".
+	Gone *bool `json:"gone,omitempty,omitzero"`
+
+	// Module corresponds to the JSON schema field "module".
+	Module string `json:"module"`
+
+	// Reset corresponds to the JSON schema field "reset".
+	Reset bool `json:"reset"`
+
+	// Source corresponds to the JSON schema field "source".
+	Source *HomeGatewayCardSource `json:"source,omitempty,omitzero"`
+}
+
 type HomeGatewayModuleDataIn string
 
 const HomeGatewayModuleDataInMachine HomeGatewayModuleDataIn = "machine"
@@ -1257,6 +1355,55 @@ type HomeGatewayModuleLocalData struct {
 
 	// Name corresponds to the JSON schema field "name".
 	Name string `json:"name"`
+}
+
+type HomeGatewayModuleResult struct {
+	// Confirm corresponds to the JSON schema field "confirm".
+	Confirm *HomeGatewayCardConfirm `json:"confirm,omitempty,omitzero"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// Opens corresponds to the JSON schema field "opens".
+	Opens *HomeGatewayCardOpens `json:"opens,omitempty,omitzero"`
+
+	// Outcome corresponds to the JSON schema field "outcome".
+	Outcome *HomeGatewayActionOutcome `json:"outcome,omitempty,omitzero"`
+
+	// Reason corresponds to the JSON schema field "reason".
+	Reason *string `json:"reason,omitempty,omitzero"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// Result corresponds to the JSON schema field "result".
+	Result interface{} `json:"result,omitempty,omitzero"`
+}
+
+type HomeGatewayModuleRun struct {
+	// Args corresponds to the JSON schema field "args".
+	Args RecordUnknown `json:"args"`
+
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Command corresponds to the JSON schema field "command".
+	Command string `json:"command"`
+
+	// Confirmed corresponds to the JSON schema field "confirmed".
+	Confirmed *bool `json:"confirmed,omitempty,omitzero"`
+
+	// Module corresponds to the JSON schema field "module".
+	Module string `json:"module"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// RunID corresponds to the JSON schema field "run_id".
+	RunID string `json:"run_id"`
+
+	// Unprompted corresponds to the JSON schema field "unprompted".
+	Unprompted *bool `json:"unprompted,omitempty,omitzero"`
 }
 
 type HomeGatewayModuleScreen struct {
@@ -1276,6 +1423,23 @@ type HomeGatewayModuleSources struct {
 
 	// Modules corresponds to the JSON schema field "modules".
 	Modules []HomeGatewayModule `json:"modules"`
+}
+
+type HomeGatewayModuleWrite struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Module corresponds to the JSON schema field "module".
+	Module string `json:"module"`
+
+	// Path corresponds to the JSON schema field "path".
+	Path []string `json:"path"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// Value corresponds to the JSON schema field "value".
+	Value interface{} `json:"value,omitempty,omitzero"`
 }
 
 type HomeGatewayPairingRevoke struct {
@@ -2010,6 +2174,85 @@ type HomeGatewaySessionsClosedResult struct {
 	RequestID string `json:"request_id"`
 }
 
+type HomeGatewaySurfaceAction struct {
+	// Action corresponds to the JSON schema field "action".
+	Action string `json:"action"`
+
+	// Args corresponds to the JSON schema field "args".
+	Args RecordUnknown `json:"args"`
+
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// NodeID corresponds to the JSON schema field "node_id".
+	NodeID string `json:"node_id"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// RunID corresponds to the JSON schema field "run_id".
+	RunID string `json:"run_id"`
+
+	// Surface corresponds to the JSON schema field "surface".
+	Surface string `json:"surface"`
+}
+
+type HomeGatewaySurfaceActionResult struct {
+	// Error corresponds to the JSON schema field "error".
+	Error *string `json:"error,omitempty,omitzero"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// Outcome corresponds to the JSON schema field "outcome".
+	Outcome *HomeGatewayActionOutcome `json:"outcome,omitempty,omitzero"`
+
+	// Reason corresponds to the JSON schema field "reason".
+	Reason *string `json:"reason,omitempty,omitzero"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+}
+
+type HomeGatewaySurfaceChanged struct {
+	// Closed corresponds to the JSON schema field "closed".
+	Closed *bool `json:"closed,omitempty,omitzero"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// Nodes corresponds to the JSON schema field "nodes".
+	Nodes RecordUnknown `json:"nodes,omitempty,omitzero"`
+
+	// Off corresponds to the JSON schema field "off".
+	Off *bool `json:"off,omitempty,omitzero"`
+
+	// Surface corresponds to the JSON schema field "surface".
+	Surface string `json:"surface"`
+
+	// Title corresponds to the JSON schema field "title".
+	Title *string `json:"title,omitempty,omitzero"`
+
+	// TooLargeBytes corresponds to the JSON schema field "too_large_bytes".
+	TooLargeBytes *int `json:"too_large_bytes,omitempty,omitzero"`
+}
+
+type HomeGatewaySurfaceClose struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Surface corresponds to the JSON schema field "surface".
+	Surface string `json:"surface"`
+}
+
+type HomeGatewaySurfaceOpen struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Surface corresponds to the JSON schema field "surface".
+	Surface string `json:"surface"`
+}
+
 type HomeGatewayUnserved struct {
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
@@ -2104,6 +2347,8 @@ type HomeGatewayWelcome struct {
 }
 
 type RecordString map[string]interface{}
+
+type RecordUnknown map[string]interface{}
 
 type SubmitPrompt struct {
 	// AfterTurn corresponds to the JSON schema field "after_turn".

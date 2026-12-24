@@ -64,7 +64,7 @@ impl PrivateIndex {
     /// Without a file yet, which git makes.
     pub(super) async fn empty(prefix: &'static str) -> Result<PrivateIndex> {
         files::run(move |fs| {
-            let dir = disk::make_temp_dir(fs, disk::temp_dir(), prefix)?;
+            let dir = disk::make_temp_dir(fs, attn_rt::files::temp_dir(), prefix)?;
             let file = dir.join("index").to_string_lossy().into_owned();
             Ok(PrivateIndex { dir, file })
         })

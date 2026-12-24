@@ -1,0 +1,4417 @@
+{
+ "deliveries": {
+  "an approval is open": {
+   "compact": false,
+   "user": false,
+   "turn": 0,
+   "asks": true,
+   "answers": {},
+   "asked": [],
+   "told": [],
+   "got": "5 \"\" 0 at=false pending="
+  },
+  "compacting": {
+   "compact": true,
+   "user": false,
+   "turn": 0,
+   "asks": false,
+   "answers": {
+    "GET /api/session/active": [
+     {
+      "status": 200,
+      "body": "{\"data\":{}}"
+     }
+    ],
+    "POST /api/session/ses_root/compact": [
+     {
+      "status": 200,
+      "body": "{}"
+     }
+    ]
+   },
+   "asked": [
+    "GET /api/session/active",
+    "POST /api/session/ses_root/compact application/json {\"id\":\"msg_attn7d1db59beac8bd9b9ffe9645\"}"
+   ],
+   "told": [],
+   "got": "1 \"\" 0 at=true pending=in_1"
+  },
+  "compacting, busy": {
+   "compact": true,
+   "user": false,
+   "turn": 0,
+   "asks": false,
+   "answers": {
+    "GET /api/session/active": [
+     {
+      "status": 200,
+      "body": "{\"data\":{\"ses_root\":{}}}"
+     }
+    ]
+   },
+   "asked": [
+    "GET /api/session/active"
+   ],
+   "told": [
+    "compaction sess_1 \"in_1\" 2 \"the conversation runs a turn\""
+   ],
+   "got": "1 \"\" 0 at=true pending="
+  },
+  "compacting, no answer": {
+   "compact": true,
+   "user": false,
+   "turn": 0,
+   "asks": false,
+   "answers": {
+    "GET /api/session/active": [
+     {
+      "status": 500,
+      "body": "no"
+     }
+    ]
+   },
+   "asked": [
+    "GET /api/session/active"
+   ],
+   "told": [],
+   "got": "0 \"read whether OpenCode conversation ses_root runs a turn: GET /api/session/active: HTTP 500: no\" 0 at=false pending="
+  },
+  "compacting, refused": {
+   "compact": true,
+   "user": false,
+   "turn": 0,
+   "asks": false,
+   "answers": {
+    "GET /api/session/active": [
+     {
+      "status": 200,
+      "body": "{\"data\":{}}"
+     }
+    ],
+    "POST /api/session/ses_root/compact": [
+     {
+      "status": 500,
+      "body": "no"
+     }
+    ]
+   },
+   "asked": [
+    "GET /api/session/active",
+    "POST /api/session/ses_root/compact application/json {\"id\":\"msg_attn7d1db59beac8bd9b9ffe9645\"}"
+   ],
+   "told": [],
+   "got": "0 \"compact OpenCode conversation ses_root: POST /api/session/ses_root/compact: HTTP 500: no\" 0 at=false pending="
+  },
+  "interrupting": {
+   "compact": false,
+   "user": false,
+   "turn": 2,
+   "asks": false,
+   "answers": {
+    "GET /api/session/active": [
+     {
+      "status": 200,
+      "body": "{\"data\":{\"ses_root\":{}}}"
+     },
+     {
+      "status": 200,
+      "body": "{\"data\":{\"ses_root\":{}}}"
+     },
+     {
+      "status": 200,
+      "body": "{\"data\":{}}"
+     }
+    ],
+    "GET /api/session/ses_root/inbox": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ],
+    "GET /api/session/ses_root/message?limit=50&order=desc": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ],
+    "POST /api/session/ses_root/interrupt?resume=false": [
+     {
+      "status": 200,
+      "body": "{}"
+     }
+    ],
+    "POST /api/session/ses_root/synthetic": [
+     {
+      "status": 200,
+      "body": "{}"
+     }
+    ]
+   },
+   "asked": [
+    "GET /api/session/active",
+    "GET /api/session/ses_root/inbox",
+    "GET /api/session/ses_root/message?limit=50&order=desc",
+    "POST /api/session/ses_root/interrupt?resume=false application/json {}",
+    "GET /api/session/active",
+    "GET /api/session/active",
+    "POST /api/session/ses_root/synthetic application/json {\"id\":\"msg_attn7d1db59beac8bd9b9ffe9645\",\"text\":\"do \\u003cit\\u003e\",\"resume\":true,\"delivery\":\"queue\"}"
+   ],
+   "told": [],
+   "got": "1 \"\" 2 at=true pending="
+  },
+  "interrupting, in inbox": {
+   "compact": false,
+   "user": false,
+   "turn": 2,
+   "asks": false,
+   "answers": {
+    "GET /api/session/active": [
+     {
+      "status": 200,
+      "body": "{\"data\":{\"ses_root\":{}}}"
+     }
+    ],
+    "GET /api/session/ses_root/inbox": [
+     {
+      "status": 200,
+      "body": "{\"data\":[{\"id\":\"msg_attn7d1db59beac8bd9b9ffe9645\"}]}"
+     }
+    ]
+   },
+   "asked": [
+    "GET /api/session/active",
+    "GET /api/session/ses_root/inbox"
+   ],
+   "told": [],
+   "got": "1 \"\" 2 at=true pending="
+  },
+  "interrupting, placed": {
+   "compact": false,
+   "user": false,
+   "turn": 2,
+   "asks": false,
+   "answers": {
+    "GET /api/session/active": [
+     {
+      "status": 200,
+      "body": "{\"data\":{\"ses_root\":{}}}"
+     }
+    ],
+    "GET /api/session/ses_root/inbox": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ],
+    "GET /api/session/ses_root/message?limit=50&order=desc": [
+     {
+      "status": 200,
+      "body": "{\"data\":[{\"id\":\"msg_attn7d1db59beac8bd9b9ffe9645\"}]}"
+     }
+    ]
+   },
+   "asked": [
+    "GET /api/session/active",
+    "GET /api/session/ses_root/inbox",
+    "GET /api/session/ses_root/message?limit=50&order=desc"
+   ],
+   "told": [],
+   "got": "1 \"\" 2 at=true pending="
+  },
+  "interrupting, refused": {
+   "compact": false,
+   "user": false,
+   "turn": 2,
+   "asks": false,
+   "answers": {
+    "GET /api/session/active": [
+     {
+      "status": 200,
+      "body": "{\"data\":{\"ses_root\":{}}}"
+     }
+    ],
+    "GET /api/session/ses_root/inbox": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ],
+    "GET /api/session/ses_root/message?limit=50&order=desc": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ],
+    "POST /api/session/ses_root/interrupt?resume=false": [
+     {
+      "status": 500,
+      "body": "no"
+     }
+    ]
+   },
+   "asked": [
+    "GET /api/session/active",
+    "GET /api/session/ses_root/inbox",
+    "GET /api/session/ses_root/message?limit=50&order=desc",
+    "POST /api/session/ses_root/interrupt?resume=false application/json {}"
+   ],
+   "told": [],
+   "got": "0 \"deliver to OpenCode conversation ses_root: POST /api/session/ses_root/interrupt: HTTP 500: no\" 0 at=false pending="
+  },
+  "no answer": {
+   "compact": false,
+   "user": false,
+   "turn": 0,
+   "asks": false,
+   "answers": {
+    "GET /api/session/active": [
+     {
+      "status": 500,
+      "body": "no"
+     }
+    ]
+   },
+   "asked": [
+    "GET /api/session/active"
+   ],
+   "told": [],
+   "got": "0 \"deliver to OpenCode conversation ses_root: GET /api/session/active: HTTP 500: no\" 0 at=false pending="
+  },
+  "no conversation": {
+   "compact": false,
+   "user": false,
+   "turn": 0,
+   "asks": false,
+   "answers": {
+    "GET /api/session/active": [
+     {
+      "status": 200,
+      "body": "{\"data\":{}}"
+     }
+    ]
+   },
+   "asked": [
+    "GET /api/session/active",
+    "POST /api/session/ses_root/synthetic application/json {\"id\":\"msg_attn7d1db59beac8bd9b9ffe9645\",\"text\":\"do \\u003cit\\u003e\",\"resume\":true,\"delivery\":\"queue\"}"
+   ],
+   "told": [],
+   "got": "0 \"deliver to OpenCode conversation ses_root: not found\" 0 at=false pending="
+  },
+  "queued": {
+   "compact": false,
+   "user": true,
+   "turn": 0,
+   "asks": false,
+   "answers": {
+    "GET /api/session/active": [
+     {
+      "status": 200,
+      "body": "{\"data\":{}}"
+     }
+    ],
+    "POST /api/session/ses_root/prompt": [
+     {
+      "status": 200,
+      "body": "{}"
+     }
+    ]
+   },
+   "asked": [
+    "GET /api/session/active",
+    "POST /api/session/ses_root/prompt application/json {\"id\":\"msg_attn7d1db59beac8bd9b9ffe9645\",\"text\":\"do \\u003cit\\u003e\",\"resume\":true,\"delivery\":\"queue\"}"
+   ],
+   "told": [],
+   "got": "1 \"\" 0 at=true pending="
+  },
+  "queued behind a turn": {
+   "compact": false,
+   "user": false,
+   "turn": 0,
+   "asks": false,
+   "answers": {
+    "GET /api/session/active": [
+     {
+      "status": 200,
+      "body": "{\"data\":{\"ses_root\":{}}}"
+     }
+    ],
+    "POST /api/session/ses_root/synthetic": [
+     {
+      "status": 200,
+      "body": "{}"
+     }
+    ]
+   },
+   "asked": [
+    "GET /api/session/active",
+    "POST /api/session/ses_root/synthetic application/json {\"id\":\"msg_attn7d1db59beac8bd9b9ffe9645\",\"text\":\"do \\u003cit\\u003e\",\"resume\":true,\"delivery\":\"queue\"}"
+   ],
+   "told": [],
+   "got": "1 \"\" 0 at=true pending="
+  },
+  "steered": {
+   "compact": false,
+   "user": true,
+   "turn": 1,
+   "asks": false,
+   "answers": {
+    "GET /api/session/active": [
+     {
+      "status": 200,
+      "body": "{\"data\":{\"ses_root\":{}}}"
+     }
+    ],
+    "POST /api/session/ses_root/prompt": [
+     {
+      "status": 200,
+      "body": "{}"
+     }
+    ]
+   },
+   "asked": [
+    "GET /api/session/active",
+    "POST /api/session/ses_root/prompt application/json {\"id\":\"msg_attn7d1db59beac8bd9b9ffe9645\",\"text\":\"do \\u003cit\\u003e\",\"resume\":true,\"delivery\":\"steer\"}"
+   ],
+   "told": [],
+   "got": "1 \"\" 1 at=true pending="
+  },
+  "steered, no turn": {
+   "compact": false,
+   "user": false,
+   "turn": 1,
+   "asks": false,
+   "answers": {
+    "GET /api/session/active": [
+     {
+      "status": 200,
+      "body": "{\"data\":{}}"
+     }
+    ],
+    "POST /api/session/ses_root/synthetic": [
+     {
+      "status": 200,
+      "body": "{}"
+     }
+    ]
+   },
+   "asked": [
+    "GET /api/session/active",
+    "POST /api/session/ses_root/synthetic application/json {\"id\":\"msg_attn7d1db59beac8bd9b9ffe9645\",\"text\":\"do \\u003cit\\u003e\",\"resume\":true,\"delivery\":\"queue\"}"
+   ],
+   "told": [],
+   "got": "1 \"\" 0 at=true pending="
+  }
+ },
+ "extractions": [
+  {
+   "text": "",
+   "schema": "{\"type\":\"object\"}",
+   "found": false,
+   "json": ""
+  },
+  {
+   "text": "",
+   "schema": "{\"type\":\"array\"}",
+   "found": false,
+   "json": ""
+  },
+  {
+   "text": "",
+   "schema": "{\"type\":\"string\"}",
+   "found": false,
+   "json": ""
+  },
+  {
+   "text": "",
+   "schema": "{}",
+   "found": false,
+   "json": ""
+  },
+  {
+   "text": "",
+   "schema": "{\"type\":[\"object\"]}",
+   "found": false,
+   "json": ""
+  },
+  {
+   "text": "",
+   "schema": "broken",
+   "found": false,
+   "json": ""
+  },
+  {
+   "text": " {\"a\":1} ",
+   "schema": "{\"type\":\"object\"}",
+   "found": true,
+   "json": "{\"a\":1}"
+  },
+  {
+   "text": " {\"a\":1} ",
+   "schema": "{\"type\":\"array\"}",
+   "found": false,
+   "json": ""
+  },
+  {
+   "text": " {\"a\":1} ",
+   "schema": "{\"type\":\"string\"}",
+   "found": true,
+   "json": "{\"a\":1}"
+  },
+  {
+   "text": " {\"a\":1} ",
+   "schema": "{}",
+   "found": true,
+   "json": "{\"a\":1}"
+  },
+  {
+   "text": " {\"a\":1} ",
+   "schema": "{\"type\":[\"object\"]}",
+   "found": true,
+   "json": "{\"a\":1}"
+  },
+  {
+   "text": " {\"a\":1} ",
+   "schema": "broken",
+   "found": true,
+   "json": "{\"a\":1}"
+  },
+  {
+   "text": "[1]",
+   "schema": "{\"type\":\"object\"}",
+   "found": false,
+   "json": ""
+  },
+  {
+   "text": "[1]",
+   "schema": "{\"type\":\"array\"}",
+   "found": true,
+   "json": "[1]"
+  },
+  {
+   "text": "[1]",
+   "schema": "{\"type\":\"string\"}",
+   "found": true,
+   "json": "[1]"
+  },
+  {
+   "text": "[1]",
+   "schema": "{}",
+   "found": true,
+   "json": "[1]"
+  },
+  {
+   "text": "[1]",
+   "schema": "{\"type\":[\"object\"]}",
+   "found": true,
+   "json": "[1]"
+  },
+  {
+   "text": "[1]",
+   "schema": "broken",
+   "found": true,
+   "json": "[1]"
+  },
+  {
+   "text": "3",
+   "schema": "{\"type\":\"object\"}",
+   "found": false,
+   "json": ""
+  },
+  {
+   "text": "3",
+   "schema": "{\"type\":\"array\"}",
+   "found": false,
+   "json": ""
+  },
+  {
+   "text": "3",
+   "schema": "{\"type\":\"string\"}",
+   "found": true,
+   "json": "3"
+  },
+  {
+   "text": "3",
+   "schema": "{}",
+   "found": true,
+   "json": "3"
+  },
+  {
+   "text": "3",
+   "schema": "{\"type\":[\"object\"]}",
+   "found": true,
+   "json": "3"
+  },
+  {
+   "text": "3",
+   "schema": "broken",
+   "found": true,
+   "json": "3"
+  },
+  {
+   "text": "\"words\"",
+   "schema": "{\"type\":\"object\"}",
+   "found": false,
+   "json": ""
+  },
+  {
+   "text": "\"words\"",
+   "schema": "{\"type\":\"array\"}",
+   "found": false,
+   "json": ""
+  },
+  {
+   "text": "\"words\"",
+   "schema": "{\"type\":\"string\"}",
+   "found": true,
+   "json": "\"words\""
+  },
+  {
+   "text": "\"words\"",
+   "schema": "{}",
+   "found": true,
+   "json": "\"words\""
+  },
+  {
+   "text": "\"words\"",
+   "schema": "{\"type\":[\"object\"]}",
+   "found": true,
+   "json": "\"words\""
+  },
+  {
+   "text": "\"words\"",
+   "schema": "broken",
+   "found": true,
+   "json": "\"words\""
+  },
+  {
+   "text": "null",
+   "schema": "{\"type\":\"object\"}",
+   "found": false,
+   "json": ""
+  },
+  {
+   "text": "null",
+   "schema": "{\"type\":\"array\"}",
+   "found": false,
+   "json": ""
+  },
+  {
+   "text": "null",
+   "schema": "{\"type\":\"string\"}",
+   "found": true,
+   "json": "null"
+  },
+  {
+   "text": "null",
+   "schema": "{}",
+   "found": true,
+   "json": "null"
+  },
+  {
+   "text": "null",
+   "schema": "{\"type\":[\"object\"]}",
+   "found": true,
+   "json": "null"
+  },
+  {
+   "text": "null",
+   "schema": "broken",
+   "found": true,
+   "json": "null"
+  },
+  {
+   "text": "plain words",
+   "schema": "{\"type\":\"object\"}",
+   "found": false,
+   "json": ""
+  },
+  {
+   "text": "plain words",
+   "schema": "{\"type\":\"array\"}",
+   "found": false,
+   "json": ""
+  },
+  {
+   "text": "plain words",
+   "schema": "{\"type\":\"string\"}",
+   "found": false,
+   "json": ""
+  },
+  {
+   "text": "plain words",
+   "schema": "{}",
+   "found": false,
+   "json": ""
+  },
+  {
+   "text": "plain words",
+   "schema": "{\"type\":[\"object\"]}",
+   "found": false,
+   "json": ""
+  },
+  {
+   "text": "plain words",
+   "schema": "broken",
+   "found": false,
+   "json": ""
+  },
+  {
+   "text": "say {\"a\": {\"b\": [1]}} and more",
+   "schema": "{\"type\":\"object\"}",
+   "found": true,
+   "json": "{\"a\": {\"b\": [1]}}"
+  },
+  {
+   "text": "say {\"a\": {\"b\": [1]}} and more",
+   "schema": "{\"type\":\"array\"}",
+   "found": true,
+   "json": "[1]"
+  },
+  {
+   "text": "say {\"a\": {\"b\": [1]}} and more",
+   "schema": "{\"type\":\"string\"}",
+   "found": true,
+   "json": "{\"a\": {\"b\": [1]}}"
+  },
+  {
+   "text": "say {\"a\": {\"b\": [1]}} and more",
+   "schema": "{}",
+   "found": true,
+   "json": "{\"a\": {\"b\": [1]}}"
+  },
+  {
+   "text": "say {\"a\": {\"b\": [1]}} and more",
+   "schema": "{\"type\":[\"object\"]}",
+   "found": true,
+   "json": "{\"a\": {\"b\": [1]}}"
+  },
+  {
+   "text": "say {\"a\": {\"b\": [1]}} and more",
+   "schema": "broken",
+   "found": true,
+   "json": "{\"a\": {\"b\": [1]}}"
+  },
+  {
+   "text": "first [1] then {\"a\":2}",
+   "schema": "{\"type\":\"object\"}",
+   "found": true,
+   "json": "{\"a\":2}"
+  },
+  {
+   "text": "first [1] then {\"a\":2}",
+   "schema": "{\"type\":\"array\"}",
+   "found": true,
+   "json": "[1]"
+  },
+  {
+   "text": "first [1] then {\"a\":2}",
+   "schema": "{\"type\":\"string\"}",
+   "found": true,
+   "json": "[1]"
+  },
+  {
+   "text": "first [1] then {\"a\":2}",
+   "schema": "{}",
+   "found": true,
+   "json": "[1]"
+  },
+  {
+   "text": "first [1] then {\"a\":2}",
+   "schema": "{\"type\":[\"object\"]}",
+   "found": true,
+   "json": "[1]"
+  },
+  {
+   "text": "first [1] then {\"a\":2}",
+   "schema": "broken",
+   "found": true,
+   "json": "[1]"
+  },
+  {
+   "text": "{broken {\"a\":1}",
+   "schema": "{\"type\":\"object\"}",
+   "found": true,
+   "json": "{\"a\":1}"
+  },
+  {
+   "text": "{broken {\"a\":1}",
+   "schema": "{\"type\":\"array\"}",
+   "found": false,
+   "json": ""
+  },
+  {
+   "text": "{broken {\"a\":1}",
+   "schema": "{\"type\":\"string\"}",
+   "found": true,
+   "json": "{\"a\":1}"
+  },
+  {
+   "text": "{broken {\"a\":1}",
+   "schema": "{}",
+   "found": true,
+   "json": "{\"a\":1}"
+  },
+  {
+   "text": "{broken {\"a\":1}",
+   "schema": "{\"type\":[\"object\"]}",
+   "found": true,
+   "json": "{\"a\":1}"
+  },
+  {
+   "text": "{broken {\"a\":1}",
+   "schema": "broken",
+   "found": true,
+   "json": "{\"a\":1}"
+  },
+  {
+   "text": "[[1,2],",
+   "schema": "{\"type\":\"object\"}",
+   "found": false,
+   "json": ""
+  },
+  {
+   "text": "[[1,2],",
+   "schema": "{\"type\":\"array\"}",
+   "found": true,
+   "json": "[1,2]"
+  },
+  {
+   "text": "[[1,2],",
+   "schema": "{\"type\":\"string\"}",
+   "found": true,
+   "json": "[1,2]"
+  },
+  {
+   "text": "[[1,2],",
+   "schema": "{}",
+   "found": true,
+   "json": "[1,2]"
+  },
+  {
+   "text": "[[1,2],",
+   "schema": "{\"type\":[\"object\"]}",
+   "found": true,
+   "json": "[1,2]"
+  },
+  {
+   "text": "[[1,2],",
+   "schema": "broken",
+   "found": true,
+   "json": "[1,2]"
+  },
+  {
+   "text": "```json\n{\"a\":1}\n```",
+   "schema": "{\"type\":\"object\"}",
+   "found": true,
+   "json": "{\"a\":1}"
+  },
+  {
+   "text": "```json\n{\"a\":1}\n```",
+   "schema": "{\"type\":\"array\"}",
+   "found": false,
+   "json": ""
+  },
+  {
+   "text": "```json\n{\"a\":1}\n```",
+   "schema": "{\"type\":\"string\"}",
+   "found": true,
+   "json": "{\"a\":1}"
+  },
+  {
+   "text": "```json\n{\"a\":1}\n```",
+   "schema": "{}",
+   "found": true,
+   "json": "{\"a\":1}"
+  },
+  {
+   "text": "```json\n{\"a\":1}\n```",
+   "schema": "{\"type\":[\"object\"]}",
+   "found": true,
+   "json": "{\"a\":1}"
+  },
+  {
+   "text": "```json\n{\"a\":1}\n```",
+   "schema": "broken",
+   "found": true,
+   "json": "{\"a\":1}"
+  },
+  {
+   "text": "```\nnot json\n```\n```\n[2]\n```",
+   "schema": "{\"type\":\"object\"}",
+   "found": false,
+   "json": ""
+  },
+  {
+   "text": "```\nnot json\n```\n```\n[2]\n```",
+   "schema": "{\"type\":\"array\"}",
+   "found": true,
+   "json": "[2]"
+  },
+  {
+   "text": "```\nnot json\n```\n```\n[2]\n```",
+   "schema": "{\"type\":\"string\"}",
+   "found": true,
+   "json": "[2]"
+  },
+  {
+   "text": "```\nnot json\n```\n```\n[2]\n```",
+   "schema": "{}",
+   "found": true,
+   "json": "[2]"
+  },
+  {
+   "text": "```\nnot json\n```\n```\n[2]\n```",
+   "schema": "{\"type\":[\"object\"]}",
+   "found": true,
+   "json": "[2]"
+  },
+  {
+   "text": "```\nnot json\n```\n```\n[2]\n```",
+   "schema": "broken",
+   "found": true,
+   "json": "[2]"
+  },
+  {
+   "text": "```json {\"a\":1}```",
+   "schema": "{\"type\":\"object\"}",
+   "found": true,
+   "json": "{\"a\":1}"
+  },
+  {
+   "text": "```json {\"a\":1}```",
+   "schema": "{\"type\":\"array\"}",
+   "found": false,
+   "json": ""
+  },
+  {
+   "text": "```json {\"a\":1}```",
+   "schema": "{\"type\":\"string\"}",
+   "found": true,
+   "json": "{\"a\":1}"
+  },
+  {
+   "text": "```json {\"a\":1}```",
+   "schema": "{}",
+   "found": true,
+   "json": "{\"a\":1}"
+  },
+  {
+   "text": "```json {\"a\":1}```",
+   "schema": "{\"type\":[\"object\"]}",
+   "found": true,
+   "json": "{\"a\":1}"
+  },
+  {
+   "text": "```json {\"a\":1}```",
+   "schema": "broken",
+   "found": true,
+   "json": "{\"a\":1}"
+  },
+  {
+   "text": "```json\n{\"a\":1}",
+   "schema": "{\"type\":\"object\"}",
+   "found": true,
+   "json": "{\"a\":1}"
+  },
+  {
+   "text": "```json\n{\"a\":1}",
+   "schema": "{\"type\":\"array\"}",
+   "found": false,
+   "json": ""
+  },
+  {
+   "text": "```json\n{\"a\":1}",
+   "schema": "{\"type\":\"string\"}",
+   "found": true,
+   "json": "{\"a\":1}"
+  },
+  {
+   "text": "```json\n{\"a\":1}",
+   "schema": "{}",
+   "found": true,
+   "json": "{\"a\":1}"
+  },
+  {
+   "text": "```json\n{\"a\":1}",
+   "schema": "{\"type\":[\"object\"]}",
+   "found": true,
+   "json": "{\"a\":1}"
+  },
+  {
+   "text": "```json\n{\"a\":1}",
+   "schema": "broken",
+   "found": true,
+   "json": "{\"a\":1}"
+  },
+  {
+   "text": "é {\"é\":\"\u2028\"} é",
+   "schema": "{\"type\":\"object\"}",
+   "found": true,
+   "json": "{\"é\":\"\u2028\"}"
+  },
+  {
+   "text": "é {\"é\":\"\u2028\"} é",
+   "schema": "{\"type\":\"array\"}",
+   "found": false,
+   "json": ""
+  },
+  {
+   "text": "é {\"é\":\"\u2028\"} é",
+   "schema": "{\"type\":\"string\"}",
+   "found": true,
+   "json": "{\"é\":\"\u2028\"}"
+  },
+  {
+   "text": "é {\"é\":\"\u2028\"} é",
+   "schema": "{}",
+   "found": true,
+   "json": "{\"é\":\"\u2028\"}"
+  },
+  {
+   "text": "é {\"é\":\"\u2028\"} é",
+   "schema": "{\"type\":[\"object\"]}",
+   "found": true,
+   "json": "{\"é\":\"\u2028\"}"
+  },
+  {
+   "text": "é {\"é\":\"\u2028\"} é",
+   "schema": "broken",
+   "found": true,
+   "json": "{\"é\":\"\u2028\"}"
+  },
+  {
+   "text": "it is true",
+   "schema": "{\"type\":\"object\"}",
+   "found": false,
+   "json": ""
+  },
+  {
+   "text": "it is true",
+   "schema": "{\"type\":\"array\"}",
+   "found": false,
+   "json": ""
+  },
+  {
+   "text": "it is true",
+   "schema": "{\"type\":\"string\"}",
+   "found": true,
+   "json": "true"
+  },
+  {
+   "text": "it is true",
+   "schema": "{}",
+   "found": false,
+   "json": ""
+  },
+  {
+   "text": "it is true",
+   "schema": "{\"type\":[\"object\"]}",
+   "found": false,
+   "json": ""
+  },
+  {
+   "text": "it is true",
+   "schema": "broken",
+   "found": false,
+   "json": ""
+  },
+  {
+   "text": "in all 12 of them",
+   "schema": "{\"type\":\"object\"}",
+   "found": false,
+   "json": ""
+  },
+  {
+   "text": "in all 12 of them",
+   "schema": "{\"type\":\"array\"}",
+   "found": false,
+   "json": ""
+  },
+  {
+   "text": "in all 12 of them",
+   "schema": "{\"type\":\"string\"}",
+   "found": true,
+   "json": "12"
+  },
+  {
+   "text": "in all 12 of them",
+   "schema": "{}",
+   "found": false,
+   "json": ""
+  },
+  {
+   "text": "in all 12 of them",
+   "schema": "{\"type\":[\"object\"]}",
+   "found": false,
+   "json": ""
+  },
+  {
+   "text": "in all 12 of them",
+   "schema": "broken",
+   "found": false,
+   "json": ""
+  },
+  {
+   "text": "{\"a\":1}{\"b\":2}",
+   "schema": "{\"type\":\"object\"}",
+   "found": true,
+   "json": "{\"a\":1}"
+  },
+  {
+   "text": "{\"a\":1}{\"b\":2}",
+   "schema": "{\"type\":\"array\"}",
+   "found": false,
+   "json": ""
+  },
+  {
+   "text": "{\"a\":1}{\"b\":2}",
+   "schema": "{\"type\":\"string\"}",
+   "found": true,
+   "json": "{\"a\":1}"
+  },
+  {
+   "text": "{\"a\":1}{\"b\":2}",
+   "schema": "{}",
+   "found": true,
+   "json": "{\"a\":1}"
+  },
+  {
+   "text": "{\"a\":1}{\"b\":2}",
+   "schema": "{\"type\":[\"object\"]}",
+   "found": true,
+   "json": "{\"a\":1}"
+  },
+  {
+   "text": "{\"a\":1}{\"b\":2}",
+   "schema": "broken",
+   "found": true,
+   "json": "{\"a\":1}"
+  },
+  {
+   "text": "{\"a\":01}",
+   "schema": "{\"type\":\"object\"}",
+   "found": false,
+   "json": ""
+  },
+  {
+   "text": "{\"a\":01}",
+   "schema": "{\"type\":\"array\"}",
+   "found": false,
+   "json": ""
+  },
+  {
+   "text": "{\"a\":01}",
+   "schema": "{\"type\":\"string\"}",
+   "found": true,
+   "json": "\"a\""
+  },
+  {
+   "text": "{\"a\":01}",
+   "schema": "{}",
+   "found": false,
+   "json": ""
+  },
+  {
+   "text": "{\"a\":01}",
+   "schema": "{\"type\":[\"object\"]}",
+   "found": false,
+   "json": ""
+  },
+  {
+   "text": "{\"a\":01}",
+   "schema": "broken",
+   "found": false,
+   "json": ""
+  },
+  {
+   "text": "{\"a\":\"\\ud800\"}",
+   "schema": "{\"type\":\"object\"}",
+   "found": true,
+   "json": "{\"a\":\"\\ud800\"}"
+  },
+  {
+   "text": "{\"a\":\"\\ud800\"}",
+   "schema": "{\"type\":\"array\"}",
+   "found": false,
+   "json": ""
+  },
+  {
+   "text": "{\"a\":\"\\ud800\"}",
+   "schema": "{\"type\":\"string\"}",
+   "found": true,
+   "json": "{\"a\":\"\\ud800\"}"
+  },
+  {
+   "text": "{\"a\":\"\\ud800\"}",
+   "schema": "{}",
+   "found": true,
+   "json": "{\"a\":\"\\ud800\"}"
+  },
+  {
+   "text": "{\"a\":\"\\ud800\"}",
+   "schema": "{\"type\":[\"object\"]}",
+   "found": true,
+   "json": "{\"a\":\"\\ud800\"}"
+  },
+  {
+   "text": "{\"a\":\"\\ud800\"}",
+   "schema": "broken",
+   "found": true,
+   "json": "{\"a\":\"\\ud800\"}"
+  },
+  {
+   "text": "tail {\"a\":1",
+   "schema": "{\"type\":\"object\"}",
+   "found": false,
+   "json": ""
+  },
+  {
+   "text": "tail {\"a\":1",
+   "schema": "{\"type\":\"array\"}",
+   "found": false,
+   "json": ""
+  },
+  {
+   "text": "tail {\"a\":1",
+   "schema": "{\"type\":\"string\"}",
+   "found": true,
+   "json": "\"a\""
+  },
+  {
+   "text": "tail {\"a\":1",
+   "schema": "{}",
+   "found": false,
+   "json": ""
+  },
+  {
+   "text": "tail {\"a\":1",
+   "schema": "{\"type\":[\"object\"]}",
+   "found": false,
+   "json": ""
+  },
+  {
+   "text": "tail {\"a\":1",
+   "schema": "broken",
+   "found": false,
+   "json": ""
+  }
+ ],
+ "follows": {
+  "a turn": {
+   "working": false,
+   "yolo": false,
+   "compact": {
+    "ses_root": "cmp_1"
+   },
+   "answers": {
+    "GET /api/session/ses_child": [
+     {
+      "status": 200,
+      "body": "{\"data\":{\"id\":\"ses_child\",\"parentID\":\"ses_root\"}}"
+     }
+    ],
+    "GET /api/session/ses_root": [
+     {
+      "status": 200,
+      "body": "{\"data\":{\"id\":\"ses_root\",\"model\":{\"providerID\":\"p\",\"id\":\"m\"},\"cost\":0.25,\"tokens\":{\"input\":10,\"output\":5,\"reasoning\":2,\"cache\":{\"read\":3,\"write\":4}}}}"
+     }
+    ]
+   },
+   "events": [
+    "{\"type\":\"model.updated\",\"data\":{}}",
+    "{\"type\":\"session.created\",\"data\":{\"sessionID\":\"ses_new\",\"parentID\":\"ses_child\"}}",
+    "{\"type\":\"session.execution.started\",\"data\":{\"sessionID\":\"ses_root\"}}",
+    "{\"type\":\"session.execution.started\",\"data\":{\"sessionID\":\"ses_new\"}}",
+    "{\"type\":\"session.text.ended\",\"data\":{\"sessionID\":\"ses_root\",\"text\":\"all \\\"done\\\"\"}}",
+    "{\"type\":\"session.text.ended\",\"data\":{\"sessionID\":\"ses_child\",\"text\":\"not this\"}}",
+    "{\"type\":\"session.inbox.enqueued\",\"data\":{\"sessionID\":\"ses_root\",\"inboxID\":\"i1\",\"item\":{\"type\":\"user\",\"payload\":{\"text\":\"and then\"}}}}",
+    "{\"type\":\"session.inbox.enqueued\",\"data\":{\"sessionID\":\"ses_root\",\"inboxID\":\"i2\",\"item\":{\"type\":\"synthetic\",\"payload\":{\"text\":\"mail\"}}}}",
+    "{\"type\":\"session.inbox.enqueued\",\"data\":{\"sessionID\":\"ses_root\",\"inboxID\":\"i3\",\"item\":{\"type\":\"user\",\"payload\":{\"text\":\"never\"}}}}",
+    "{\"type\":\"session.inbox.cancelled\",\"data\":{\"sessionID\":\"ses_root\",\"inboxID\":\"i3\"}}",
+    "{\"type\":\"session.inbox.delivered\",\"data\":{\"sessionID\":\"ses_root\",\"inboxID\":\"i1\"}}",
+    "{\"type\":\"session.inbox.delivered\",\"data\":{\"sessionID\":\"ses_root\",\"inboxID\":\"i2\"}}",
+    "{\"type\":\"session.inbox.delivered\",\"data\":{\"sessionID\":\"ses_root\",\"inboxID\":\"i3\"}}",
+    "{\"type\":\"permission.asked\",\"data\":{\"id\":\"per_1\",\"sessionID\":\"ses_new\",\"action\":\"shell\",\"resources\":[\"npm test\",\"ls\"]}}",
+    "{\"type\":\"permission.asked\",\"data\":{\"id\":\"per_2\",\"sessionID\":\"ses_root\",\"action\":\"shell\",\"resources\":3}}",
+    "{\"type\":\"permission.replied\",\"data\":{\"requestID\":\"per_0\",\"sessionID\":\"ses_new\"}}",
+    "{\"type\":\"form.created\",\"data\":{\"form\":{\"id\":\"frm_1\",\"sessionID\":\"ses_child\",\"title\":\"Pick\"}}}",
+    "{\"type\":\"form.created\",\"data\":{\"form\":{\"id\":\"\",\"sessionID\":\"ses_child\",\"title\":\"Pick\"}}}",
+    "{\"type\":\"permission.replied\",\"data\":{\"requestID\":\"per_1\",\"sessionID\":\"ses_new\"}}",
+    "{\"type\":\"form.cancelled\",\"data\":{\"id\":\"frm_1\",\"sessionID\":\"ses_child\"}}",
+    "{\"type\":\"session.renamed\",\"data\":{\"sessionID\":\"ses_root\",\"title\":\"  A name \"}}",
+    "{\"type\":\"session.renamed\",\"data\":{\"sessionID\":\"ses_root\",\"title\":\"  \"}}",
+    "{\"type\":\"session.tool.input.started\",\"data\":{\"sessionID\":\"ses_root\",\"id\":\"c1\",\"name\":\"write\"}}",
+    "{\"type\":\"session.tool.called\",\"data\":{\"sessionID\":\"ses_root\",\"id\":\"c1\",\"input\":{\"path\":\"a/../b.go\"}}}",
+    "{\"type\":\"session.tool.success\",\"data\":{\"sessionID\":\"ses_root\",\"id\":\"c1\"}}",
+    "{\"type\":\"session.tool.called\",\"data\":{\"sessionID\":\"ses_child\",\"id\":\"c2\",\"name\":\"edit\",\"input\":{\"path\":\"/tmp/c.go\"}}}",
+    "{\"type\":\"session.tool.success\",\"data\":{\"sessionID\":\"ses_child\",\"id\":\"c2\"}}",
+    "{\"type\":\"session.tool.called\",\"data\":{\"sessionID\":\"ses_root\",\"id\":\"c3\",\"name\":\"edit\",\"input\":\"words\"}}",
+    "{\"type\":\"session.tool.called\",\"data\":{\"sessionID\":\"ses_root\",\"id\":\"c4\",\"name\":\"edit\",\"input\":{\"path\":\"/never\"}}}",
+    "{\"type\":\"session.tool.failed\",\"data\":{\"sessionID\":\"ses_root\",\"id\":\"c4\"}}",
+    "{\"type\":\"session.tool.success\",\"data\":{\"sessionID\":\"ses_root\",\"id\":\"c4\"}}",
+    "{\"type\":\"session.compaction.started\",\"data\":{\"sessionID\":\"ses_root\",\"reason\":\"auto\"}}",
+    "{\"type\":\"session.compaction.ended\",\"data\":{\"sessionID\":\"ses_root\",\"reason\":\"auto\"}}",
+    "{\"type\":\"session.compaction.failed\",\"data\":{\"sessionID\":\"ses_root\",\"reason\":\"manual\",\"error\":{\"type\":\"full\"}}}",
+    "{\"type\":\"session.execution.succeeded\",\"data\":{\"sessionID\":\"ses_child\"}}",
+    "{\"type\":\"session.execution.succeeded\",\"data\":{\"sessionID\":\"ses_root\"}}",
+    "{\"type\":\"session.execution.failed\",\"data\":{\"sessionID\":\"ses_root\",\"error\":{\"type\":\"rate\",\"message\":\"wait\"}}}",
+    "{\"type\":\"session.execution.interrupted\",\"data\":{\"sessionID\":\"ses_root\",\"reason\":\"user\"}}",
+    "{\"type\":\"session.text.ended\",\"data\":{\"sessionID\":\"ses_gone\",\"text\":\"x\"}}",
+    "{\"type\":\"session.text.ended\",\"data\":{\"sessionID\":7}}",
+    "{\"type\":\"session.text.ended\",\"data\":{}}",
+    "{\"type\":\"session.unheard\",\"data\":{\"sessionID\":\"ses_root\"}}",
+    "{\"type\":\"session.deleted\",\"data\":{\"sessionID\":\"ses_root\"}}"
+   ],
+   "told": [
+    [
+     "models opencode prof1"
+    ],
+    [],
+    [
+     "turn sess_1 1 inferred=false status=true \"\" said nothing"
+    ],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [
+     "prompt sess_1 \"and then\" live=true"
+    ],
+    [],
+    [],
+    [
+     "turn sess_1 2 inferred=false status=false \"shell npm test, ls\" said nothing"
+    ],
+    [
+     "log opencode: permission event of profile prof1's server does not parse"
+    ],
+    [],
+    [
+     "turn sess_1 2 inferred=false status=false \"shell npm test, ls\" said nothing"
+    ],
+    [],
+    [
+     "turn sess_1 3 inferred=false status=true \"\" said nothing"
+    ],
+    [
+     "turn sess_1 1 inferred=false status=true \"\" said nothing"
+    ],
+    [
+     "named sess_1 \"A name\""
+    ],
+    [],
+    [],
+    [],
+    [
+     "edited sess_1 /work/b.go"
+    ],
+    [],
+    [
+     "edited sess_1 /tmp/c.go"
+    ],
+    [
+     "log opencode: tool call c3 input of profile prof1's server does not parse"
+    ],
+    [],
+    [],
+    [],
+    [
+     "compacting sess_1 true \"auto\""
+    ],
+    [
+     "compacting sess_1 false \"auto\"",
+     "compaction sess_1 \"cmp_1\" 0 \"\""
+    ],
+    [
+     "compacting sess_1 false \"manual\""
+    ],
+    [],
+    [
+     "usage sess_1 opencode:ses_root root=true ses_root p/m in=10 out=7 read=3 write=4 cost=0.25",
+     "turn sess_1 4 inferred=false status=true \"\" said \"all \\\"done\\\"\"",
+     "replied sess_1",
+     "compaction sess_1 \"\" 3 \"\""
+    ],
+    [
+     "usage sess_1 opencode:ses_root root=true ses_root p/m in=10 out=7 read=3 write=4 cost=0.25",
+     "turn sess_1 7 inferred=false status=false \"rate: wait\" said nothing",
+     "turn sess_1 4 inferred=false status=true \"\" said nothing",
+     "compaction sess_1 \"\" 3 \"\""
+    ],
+    [
+     "usage sess_1 opencode:ses_root root=true ses_root p/m in=10 out=7 read=3 write=4 cost=0.25",
+     "turn sess_1 6 inferred=false status=false \"OpenCode stopped the turn (user)\" said nothing",
+     "turn sess_1 4 inferred=false status=true \"\" said nothing",
+     "compaction sess_1 \"\" 3 \"\""
+    ],
+    [
+     "log opencode: read conversation ses_gone of profile prof1: not found"
+    ],
+    [
+     "log opencode: event session.text.ended of profile prof1's server does not parse"
+    ],
+    [],
+    [],
+    [],
+    []
+   ],
+   "asked": [
+    "GET /api/session/ses_root",
+    "GET /api/session/ses_child",
+    "GET /api/session/ses_child",
+    "GET /api/session/ses_root",
+    "GET /api/session/ses_root",
+    "GET /api/session/ses_root",
+    "GET /api/session/ses_gone"
+   ]
+  },
+  "allowed without asking": {
+   "working": false,
+   "yolo": true,
+   "compact": {
+    "ses_root": "cmp_1"
+   },
+   "answers": {
+    "GET /api/session/ses_root": [
+     {
+      "status": 200,
+      "body": "{\"data\":{\"id\":\"ses_root\",\"model\":{\"providerID\":\"p\",\"id\":\"m\"},\"cost\":0.25,\"tokens\":{\"input\":10,\"output\":5,\"reasoning\":2,\"cache\":{\"read\":3,\"write\":4}}}}"
+     }
+    ],
+    "POST /api/session/ses_root/permission/per_1/reply": [
+     {
+      "status": 200,
+      "body": "{}"
+     }
+    ],
+    "POST /api/session/ses_root/permission/per_3/reply": [
+     {
+      "status": 500,
+      "body": "no"
+     }
+    ]
+   },
+   "events": [
+    "{\"type\":\"permission.asked\",\"data\":{\"id\":\"per_1\",\"sessionID\":\"ses_root\",\"action\":\"shell\"}}",
+    "{\"type\":\"permission.asked\",\"data\":{\"id\":\"per_gone\",\"sessionID\":\"ses_root\",\"action\":\"shell\"}}",
+    "{\"type\":\"permission.asked\",\"data\":{\"id\":\"per_2\",\"sessionID\":\"ses_root\",\"action\":\"must\",\"metadata\":{\"required\":true}}}",
+    "{\"type\":\"permission.replied\",\"data\":{\"requestID\":\"per_2\",\"sessionID\":\"ses_root\"}}",
+    "{\"type\":\"permission.asked\",\"data\":{\"id\":\"per_3\",\"sessionID\":\"ses_root\",\"action\":\"shell\",\"resources\":[\"x\"]}}",
+    "{\"type\":\"session.compaction.failed\",\"data\":{\"sessionID\":\"ses_root\",\"reason\":\"manual\",\"error\":{\"type\":\"full\",\"message\":\"why\"}}}"
+   ],
+   "told": [
+    [],
+    [],
+    [
+     "turn sess_1 2 inferred=false status=false \"must\" said nothing"
+    ],
+    [
+     "turn sess_1 1 inferred=false status=true \"\" said nothing"
+    ],
+    [
+     "log opencode: approve shell x for session sess_1: POST /api/session/ses_root/permission/per_3/reply: HTTP 500: no",
+     "turn sess_1 2 inferred=false status=false \"shell x\" said nothing"
+    ],
+    [
+     "compacting sess_1 false \"manual\"",
+     "compaction sess_1 \"cmp_1\" 1 \"full: why\""
+    ],
+    [
+     "turn sess_1 6 inferred=true status=false \"OpenCode's server stopped during the turn; nothing it was doing was run again\" said nothing",
+     "turn sess_1 4 inferred=false status=true \"\" said nothing",
+     "compaction sess_1 \"\" 3 \"\""
+    ]
+   ],
+   "asked": [
+    "GET /api/session/ses_root",
+    "POST /api/session/ses_root/permission/per_1/reply application/json {\"decision\":\"once\"}",
+    "POST /api/session/ses_root/permission/per_gone/reply application/json {\"decision\":\"once\"}",
+    "POST /api/session/ses_root/permission/per_3/reply application/json {\"decision\":\"once\"}"
+   ]
+  },
+  "connected as it ends": {
+   "working": true,
+   "yolo": false,
+   "compact": {},
+   "answers": {
+    "GET /api/session/active": [
+     {
+      "status": 200,
+      "body": "{\"data\":{}}"
+     }
+    ],
+    "GET /api/session/ses_root": [
+     {
+      "status": 200,
+      "body": "{\"data\":{\"id\":\"ses_root\",\"model\":{\"providerID\":\"p\",\"id\":\"m\"},\"cost\":0.25,\"tokens\":{\"input\":10,\"output\":5,\"reasoning\":2,\"cache\":{\"read\":3,\"write\":4}}}}"
+     }
+    ],
+    "GET /api/session/ses_root/form": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ],
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=assistant": [
+     {
+      "status": 200,
+      "body": "{\"data\":[{\"id\":\"a\",\"content\":[{\"type\":\"text\",\"text\":\"said\"}],\"time\":{\"created\":8}}]}"
+     }
+    ],
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=idle": [
+     {
+      "status": 200,
+      "body": "{\"data\":[{\"id\":\"i\",\"outcome\":\"succeeded\",\"time\":{\"created\":9}}]}"
+     }
+    ],
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=synthetic": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ],
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=user": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ],
+    "GET /api/session/ses_root/permission": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ],
+    "GET /api/session?parentID=ses_root": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ]
+   },
+   "events": [
+    "{\"type\":\"server.connected\",\"data\":{}}",
+    "{\"type\":\"session.execution.succeeded\",\"data\":{\"sessionID\":\"ses_root\"}}"
+   ],
+   "told": [
+    [
+     "usage sess_1 opencode:ses_root root=true ses_root p/m in=10 out=7 read=3 write=4 cost=0.25",
+     "turn sess_1 4 inferred=true status=true \"\" said \"said\"",
+     "replied sess_1",
+     "compaction sess_1 \"\" 3 \"\""
+    ],
+    [
+     "usage sess_1 opencode:ses_root root=true ses_root p/m in=10 out=7 read=3 write=4 cost=0.25",
+     "turn sess_1 4 inferred=false status=true \"\" said \"\"",
+     "replied sess_1",
+     "compaction sess_1 \"\" 3 \"\""
+    ],
+    []
+   ],
+   "asked": [
+    "GET /api/session/active",
+    "GET /api/session/ses_root/permission",
+    "GET /api/session/ses_root/form",
+    "GET /api/session?parentID=ses_root",
+    "GET /api/session/ses_root",
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=idle",
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=assistant",
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=user",
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=synthetic",
+    "GET /api/session/ses_root"
+   ]
+  },
+  "connected as it ends, end unread": {
+   "working": true,
+   "yolo": false,
+   "compact": {},
+   "answers": {
+    "GET /api/session/active": [
+     {
+      "status": 200,
+      "body": "{\"data\":{}}"
+     }
+    ],
+    "GET /api/session/ses_root": [
+     {
+      "status": 200,
+      "body": "{\"data\":{\"id\":\"ses_root\",\"model\":{\"providerID\":\"p\",\"id\":\"m\"},\"cost\":0.25,\"tokens\":{\"input\":10,\"output\":5,\"reasoning\":2,\"cache\":{\"read\":3,\"write\":4}}}}"
+     }
+    ],
+    "GET /api/session/ses_root/form": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ],
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=assistant": [
+     {
+      "status": 200,
+      "body": "{\"data\":[{\"id\":\"a\",\"content\":[{\"type\":\"text\",\"text\":\"said\"}],\"time\":{\"created\":8}}]}"
+     }
+    ],
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=idle": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ],
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=synthetic": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ],
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=user": [
+     {
+      "status": 500,
+      "body": "no"
+     }
+    ],
+    "GET /api/session/ses_root/permission": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ],
+    "GET /api/session?parentID=ses_root": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ]
+   },
+   "events": [
+    "{\"type\":\"server.connected\",\"data\":{}}",
+    "{\"type\":\"session.execution.succeeded\",\"data\":{\"sessionID\":\"ses_root\"}}"
+   ],
+   "told": [
+    [
+     "usage sess_1 opencode:ses_root root=true ses_root p/m in=10 out=7 read=3 write=4 cost=0.25",
+     "log opencode: read how conversation ses_root's turn ended: GET /api/session/ses_root/message: HTTP 500: no",
+     "turn sess_1 0 inferred=true status=true \"\" said nothing"
+    ],
+    [
+     "usage sess_1 opencode:ses_root root=true ses_root p/m in=10 out=7 read=3 write=4 cost=0.25",
+     "turn sess_1 4 inferred=false status=true \"\" said \"said\"",
+     "replied sess_1",
+     "compaction sess_1 \"\" 3 \"\""
+    ],
+    []
+   ],
+   "asked": [
+    "GET /api/session/active",
+    "GET /api/session/ses_root/permission",
+    "GET /api/session/ses_root/form",
+    "GET /api/session?parentID=ses_root",
+    "GET /api/session/ses_root",
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=idle",
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=assistant",
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=user",
+    "GET /api/session/ses_root"
+   ]
+  },
+  "connected, a child asks": {
+   "working": true,
+   "yolo": false,
+   "compact": {},
+   "answers": {
+    "GET /api/session/active": [
+     {
+      "status": 200,
+      "body": "{\"data\":{}}"
+     }
+    ],
+    "GET /api/session/ses_child/form": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ],
+    "GET /api/session/ses_child/permission": [
+     {
+      "status": 200,
+      "body": "{\"data\":[{\"id\":\"per_1\",\"sessionID\":\"ses_child\",\"action\":\"shell\"}]}"
+     }
+    ],
+    "GET /api/session/ses_root": [
+     {
+      "status": 200,
+      "body": "{\"data\":{\"id\":\"ses_root\",\"model\":{\"providerID\":\"p\",\"id\":\"m\"},\"cost\":0.25,\"tokens\":{\"input\":10,\"output\":5,\"reasoning\":2,\"cache\":{\"read\":3,\"write\":4}}}}"
+     }
+    ],
+    "GET /api/session/ses_root/form": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ],
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=assistant": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ],
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=idle": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ],
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=synthetic": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ],
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=user": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ],
+    "GET /api/session/ses_root/permission": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ],
+    "GET /api/session?parentID=ses_child": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ],
+    "GET /api/session?parentID=ses_root": [
+     {
+      "status": 200,
+      "body": "{\"data\":[{\"id\":\"ses_child\"},{\"id\":\"ses_gone\"}]}"
+     }
+    ]
+   },
+   "events": [
+    "{\"type\":\"server.connected\",\"data\":{}}"
+   ],
+   "told": [
+    [
+     "turn sess_1 2 inferred=false status=false \"shell\" said nothing"
+    ],
+    [
+     "turn sess_1 6 inferred=true status=false \"OpenCode's server stopped during the turn; nothing it was doing was run again\" said nothing",
+     "turn sess_1 4 inferred=false status=true \"\" said nothing",
+     "compaction sess_1 \"\" 3 \"\""
+    ]
+   ],
+   "asked": [
+    "GET /api/session/active",
+    "GET /api/session/ses_root/permission",
+    "GET /api/session/ses_root/form",
+    "GET /api/session?parentID=ses_root",
+    "GET /api/session/ses_child/permission",
+    "GET /api/session/ses_child/form",
+    "GET /api/session?parentID=ses_child",
+    "GET /api/session/ses_gone/permission"
+   ]
+  },
+  "connected, another compaction": {
+   "working": false,
+   "yolo": false,
+   "compact": {
+    "ses_root": "cmp_1"
+   },
+   "answers": {
+    "GET /api/session/active": [
+     {
+      "status": 200,
+      "body": "{\"data\":{}}"
+     }
+    ],
+    "GET /api/session/ses_root": [
+     {
+      "status": 200,
+      "body": "{\"data\":{\"id\":\"ses_root\",\"model\":{\"providerID\":\"p\",\"id\":\"m\"},\"cost\":0.25,\"tokens\":{\"input\":10,\"output\":5,\"reasoning\":2,\"cache\":{\"read\":3,\"write\":4}}}}"
+     }
+    ],
+    "GET /api/session/ses_root/form": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ],
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=assistant": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ],
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=compaction": [
+     {
+      "status": 200,
+      "body": "{\"data\":[{\"id\":\"other\"}]}"
+     }
+    ],
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=idle": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ],
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=synthetic": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ],
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=user": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ],
+    "GET /api/session/ses_root/permission": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ],
+    "GET /api/session?parentID=ses_root": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ]
+   },
+   "events": [
+    "{\"type\":\"server.connected\",\"data\":{}}"
+   ],
+   "told": [
+    [
+     "compacting sess_1 false \"\"",
+     "compaction sess_1 \"cmp_1\" 1 \"OpenCode's event stream reconnected after compaction without reporting its outcome\""
+    ],
+    []
+   ],
+   "asked": [
+    "GET /api/session/active",
+    "GET /api/session/ses_root/permission",
+    "GET /api/session/ses_root/form",
+    "GET /api/session?parentID=ses_root",
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=compaction"
+   ]
+  },
+  "connected, asks unread": {
+   "working": true,
+   "yolo": false,
+   "compact": {},
+   "answers": {
+    "GET /api/session/active": [
+     {
+      "status": 200,
+      "body": "{\"data\":{}}"
+     }
+    ],
+    "GET /api/session/ses_root": [
+     {
+      "status": 200,
+      "body": "{\"data\":{\"id\":\"ses_root\",\"model\":{\"providerID\":\"p\",\"id\":\"m\"},\"cost\":0.25,\"tokens\":{\"input\":10,\"output\":5,\"reasoning\":2,\"cache\":{\"read\":3,\"write\":4}}}}"
+     }
+    ],
+    "GET /api/session/ses_root/form": [
+     {
+      "status": 500,
+      "body": "no"
+     }
+    ],
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=assistant": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ],
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=idle": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ],
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=synthetic": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ],
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=user": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ],
+    "GET /api/session/ses_root/permission": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ],
+    "GET /api/session?parentID=ses_root": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ]
+   },
+   "events": [
+    "{\"type\":\"server.connected\",\"data\":{}}"
+   ],
+   "told": [
+    [
+     "log opencode: read the approvals and questions of conversation ses_root: GET /api/session/ses_root/form: HTTP 500: no"
+    ],
+    []
+   ],
+   "asked": [
+    "GET /api/session/active",
+    "GET /api/session/ses_root/permission",
+    "GET /api/session/ses_root/form"
+   ]
+  },
+  "connected, compacted": {
+   "working": false,
+   "yolo": false,
+   "compact": {
+    "ses_root": "cmp_1"
+   },
+   "answers": {
+    "GET /api/session/active": [
+     {
+      "status": 200,
+      "body": "{\"data\":{}}"
+     }
+    ],
+    "GET /api/session/ses_root": [
+     {
+      "status": 200,
+      "body": "{\"data\":{\"id\":\"ses_root\",\"model\":{\"providerID\":\"p\",\"id\":\"m\"},\"cost\":0.25,\"tokens\":{\"input\":10,\"output\":5,\"reasoning\":2,\"cache\":{\"read\":3,\"write\":4}}}}"
+     }
+    ],
+    "GET /api/session/ses_root/form": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ],
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=assistant": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ],
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=compaction": [
+     {
+      "status": 200,
+      "body": "{\"data\":[{\"id\":\"msg_attna9d02eb62b9e475e0e3e4945\"}]}"
+     }
+    ],
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=idle": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ],
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=synthetic": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ],
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=user": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ],
+    "GET /api/session/ses_root/permission": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ],
+    "GET /api/session?parentID=ses_root": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ]
+   },
+   "events": [
+    "{\"type\":\"server.connected\",\"data\":{}}"
+   ],
+   "told": [
+    [
+     "compacting sess_1 false \"\"",
+     "compaction sess_1 \"cmp_1\" 0 \"\""
+    ],
+    []
+   ],
+   "asked": [
+    "GET /api/session/active",
+    "GET /api/session/ses_root/permission",
+    "GET /api/session/ses_root/form",
+    "GET /api/session?parentID=ses_root",
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=compaction"
+   ]
+  },
+  "connected, compaction unread": {
+   "working": false,
+   "yolo": false,
+   "compact": {
+    "ses_root": "cmp_1"
+   },
+   "answers": {
+    "GET /api/session/active": [
+     {
+      "status": 200,
+      "body": "{\"data\":{}}"
+     }
+    ],
+    "GET /api/session/ses_root": [
+     {
+      "status": 200,
+      "body": "{\"data\":{\"id\":\"ses_root\",\"model\":{\"providerID\":\"p\",\"id\":\"m\"},\"cost\":0.25,\"tokens\":{\"input\":10,\"output\":5,\"reasoning\":2,\"cache\":{\"read\":3,\"write\":4}}}}"
+     }
+    ],
+    "GET /api/session/ses_root/form": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ],
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=assistant": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ],
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=compaction": [
+     {
+      "status": 500,
+      "body": "no"
+     }
+    ],
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=idle": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ],
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=synthetic": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ],
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=user": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ],
+    "GET /api/session/ses_root/permission": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ],
+    "GET /api/session?parentID=ses_root": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ]
+   },
+   "events": [
+    "{\"type\":\"server.connected\",\"data\":{}}"
+   ],
+   "told": [
+    [
+     "compacting sess_1 false \"\"",
+     "compaction sess_1 \"cmp_1\" 1 \"GET /api/session/ses_root/message: HTTP 500: no\""
+    ],
+    []
+   ],
+   "asked": [
+    "GET /api/session/active",
+    "GET /api/session/ses_root/permission",
+    "GET /api/session/ses_root/form",
+    "GET /api/session?parentID=ses_root",
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=compaction"
+   ]
+  },
+  "connected, cut short": {
+   "working": true,
+   "yolo": false,
+   "compact": {},
+   "answers": {
+    "GET /api/session/active": [
+     {
+      "status": 200,
+      "body": "{\"data\":{}}"
+     }
+    ],
+    "GET /api/session/ses_root": [
+     {
+      "status": 200,
+      "body": "{\"data\":{\"id\":\"ses_root\",\"model\":{\"providerID\":\"p\",\"id\":\"m\"},\"cost\":0.25,\"tokens\":{\"input\":10,\"output\":5,\"reasoning\":2,\"cache\":{\"read\":3,\"write\":4}}}}"
+     }
+    ],
+    "GET /api/session/ses_root/form": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ],
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=assistant": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ],
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=idle": [
+     {
+      "status": 200,
+      "body": "{\"data\":[{\"id\":\"i\",\"outcome\":\"succeeded\",\"time\":{\"created\":5}}]}"
+     }
+    ],
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=synthetic": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ],
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=user": [
+     {
+      "status": 200,
+      "body": "{\"data\":[{\"id\":\"u\",\"time\":{\"created\":7}}]}"
+     }
+    ],
+    "GET /api/session/ses_root/permission": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ],
+    "GET /api/session?parentID=ses_root": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ]
+   },
+   "events": [
+    "{\"type\":\"server.connected\",\"data\":{}}"
+   ],
+   "told": [
+    [
+     "usage sess_1 opencode:ses_root root=true ses_root p/m in=10 out=7 read=3 write=4 cost=0.25",
+     "turn sess_1 6 inferred=true status=false \"OpenCode's server stopped during the turn; nothing it was doing was run again\" said nothing",
+     "turn sess_1 4 inferred=true status=true \"\" said nothing",
+     "compaction sess_1 \"\" 3 \"\""
+    ],
+    []
+   ],
+   "asked": [
+    "GET /api/session/active",
+    "GET /api/session/ses_root/permission",
+    "GET /api/session/ses_root/form",
+    "GET /api/session?parentID=ses_root",
+    "GET /api/session/ses_root",
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=idle",
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=assistant",
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=user",
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=synthetic"
+   ]
+  },
+  "connected, end unread": {
+   "working": true,
+   "yolo": false,
+   "compact": {},
+   "answers": {
+    "GET /api/session/active": [
+     {
+      "status": 200,
+      "body": "{\"data\":{}}"
+     }
+    ],
+    "GET /api/session/ses_root": [
+     {
+      "status": 200,
+      "body": "{\"data\":{\"id\":\"ses_root\",\"model\":{\"providerID\":\"p\",\"id\":\"m\"},\"cost\":0.25,\"tokens\":{\"input\":10,\"output\":5,\"reasoning\":2,\"cache\":{\"read\":3,\"write\":4}}}}"
+     }
+    ],
+    "GET /api/session/ses_root/form": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ],
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=assistant": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ],
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=idle": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ],
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=synthetic": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ],
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=user": [
+     {
+      "status": 500,
+      "body": "no"
+     }
+    ],
+    "GET /api/session/ses_root/permission": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ],
+    "GET /api/session?parentID=ses_root": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ]
+   },
+   "events": [
+    "{\"type\":\"server.connected\",\"data\":{}}"
+   ],
+   "told": [
+    [
+     "usage sess_1 opencode:ses_root root=true ses_root p/m in=10 out=7 read=3 write=4 cost=0.25",
+     "log opencode: read how conversation ses_root's turn ended: GET /api/session/ses_root/message: HTTP 500: no",
+     "turn sess_1 0 inferred=true status=true \"\" said nothing"
+    ],
+    []
+   ],
+   "asked": [
+    "GET /api/session/active",
+    "GET /api/session/ses_root/permission",
+    "GET /api/session/ses_root/form",
+    "GET /api/session?parentID=ses_root",
+    "GET /api/session/ses_root",
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=idle",
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=assistant",
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=user"
+   ]
+  },
+  "connected, failed": {
+   "working": true,
+   "yolo": false,
+   "compact": {},
+   "answers": {
+    "GET /api/session/active": [
+     {
+      "status": 200,
+      "body": "{\"data\":{}}"
+     }
+    ],
+    "GET /api/session/ses_root": [
+     {
+      "status": 200,
+      "body": "{\"data\":{\"id\":\"ses_root\",\"model\":{\"providerID\":\"p\",\"id\":\"m\"},\"cost\":0.25,\"tokens\":{\"input\":10,\"output\":5,\"reasoning\":2,\"cache\":{\"read\":3,\"write\":4}}}}"
+     }
+    ],
+    "GET /api/session/ses_root/form": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ],
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=assistant": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ],
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=idle": [
+     {
+      "status": 200,
+      "body": "{\"data\":[{\"id\":\"i\",\"outcome\":\"failed\",\"error\":{\"type\":\"rate\",\"message\":\"wait\"},\"time\":{\"created\":9}}]}"
+     }
+    ],
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=synthetic": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ],
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=user": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ],
+    "GET /api/session/ses_root/permission": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ],
+    "GET /api/session?parentID=ses_root": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ]
+   },
+   "events": [
+    "{\"type\":\"server.connected\",\"data\":{}}"
+   ],
+   "told": [
+    [
+     "usage sess_1 opencode:ses_root root=true ses_root p/m in=10 out=7 read=3 write=4 cost=0.25",
+     "turn sess_1 7 inferred=true status=false \"rate: wait\" said nothing",
+     "turn sess_1 4 inferred=true status=true \"\" said nothing",
+     "compaction sess_1 \"\" 3 \"\""
+    ],
+    []
+   ],
+   "asked": [
+    "GET /api/session/active",
+    "GET /api/session/ses_root/permission",
+    "GET /api/session/ses_root/form",
+    "GET /api/session?parentID=ses_root",
+    "GET /api/session/ses_root",
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=idle",
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=assistant",
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=user",
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=synthetic"
+   ]
+  },
+  "connected, idle": {
+   "working": false,
+   "yolo": false,
+   "compact": {},
+   "answers": {
+    "GET /api/session/active": [
+     {
+      "status": 200,
+      "body": "{\"data\":{}}"
+     }
+    ],
+    "GET /api/session/ses_root": [
+     {
+      "status": 200,
+      "body": "{\"data\":{\"id\":\"ses_root\",\"model\":{\"providerID\":\"p\",\"id\":\"m\"},\"cost\":0.25,\"tokens\":{\"input\":10,\"output\":5,\"reasoning\":2,\"cache\":{\"read\":3,\"write\":4}}}}"
+     }
+    ],
+    "GET /api/session/ses_root/form": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ],
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=assistant": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ],
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=idle": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ],
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=synthetic": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ],
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=user": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ],
+    "GET /api/session/ses_root/permission": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ],
+    "GET /api/session?parentID=ses_root": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ]
+   },
+   "events": [
+    "{\"type\":\"server.connected\",\"data\":{}}"
+   ],
+   "told": [
+    [],
+    []
+   ],
+   "asked": [
+    "GET /api/session/active",
+    "GET /api/session/ses_root/permission",
+    "GET /api/session/ses_root/form",
+    "GET /api/session?parentID=ses_root"
+   ]
+  },
+  "connected, interrupted": {
+   "working": true,
+   "yolo": false,
+   "compact": {},
+   "answers": {
+    "GET /api/session/active": [
+     {
+      "status": 200,
+      "body": "{\"data\":{}}"
+     }
+    ],
+    "GET /api/session/ses_root": [
+     {
+      "status": 200,
+      "body": "{\"data\":{\"id\":\"ses_root\",\"model\":{\"providerID\":\"p\",\"id\":\"m\"},\"cost\":0.25,\"tokens\":{\"input\":10,\"output\":5,\"reasoning\":2,\"cache\":{\"read\":3,\"write\":4}}}}"
+     }
+    ],
+    "GET /api/session/ses_root/form": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ],
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=assistant": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ],
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=idle": [
+     {
+      "status": 200,
+      "body": "{\"data\":[{\"id\":\"i\",\"outcome\":\"interrupted\",\"time\":{\"created\":9}}]}"
+     }
+    ],
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=synthetic": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ],
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=user": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ],
+    "GET /api/session/ses_root/permission": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ],
+    "GET /api/session?parentID=ses_root": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ]
+   },
+   "events": [
+    "{\"type\":\"server.connected\",\"data\":{}}"
+   ],
+   "told": [
+    [
+     "usage sess_1 opencode:ses_root root=true ses_root p/m in=10 out=7 read=3 write=4 cost=0.25",
+     "turn sess_1 6 inferred=true status=false \"OpenCode stopped the turn\" said nothing",
+     "turn sess_1 4 inferred=true status=true \"\" said nothing",
+     "compaction sess_1 \"\" 3 \"\""
+    ],
+    []
+   ],
+   "asked": [
+    "GET /api/session/active",
+    "GET /api/session/ses_root/permission",
+    "GET /api/session/ses_root/form",
+    "GET /api/session?parentID=ses_root",
+    "GET /api/session/ses_root",
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=idle",
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=assistant",
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=user",
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=synthetic"
+   ]
+  },
+  "connected, no conversation": {
+   "working": true,
+   "yolo": false,
+   "compact": {
+    "ses_root": "cmp_1"
+   },
+   "answers": {
+    "GET /api/session/active": [
+     {
+      "status": 200,
+      "body": "{\"data\":{}}"
+     }
+    ]
+   },
+   "events": [
+    "{\"type\":\"server.connected\",\"data\":{}}"
+   ],
+   "told": [
+    [
+     "compacting sess_1 false \"\"",
+     "compaction sess_1 \"cmp_1\" 1 \"the OpenCode conversation was deleted during compaction\""
+    ],
+    []
+   ],
+   "asked": [
+    "GET /api/session/active",
+    "GET /api/session/ses_root/permission",
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=compaction"
+   ]
+  },
+  "connected, nothing known": {
+   "working": true,
+   "yolo": false,
+   "compact": {},
+   "answers": {
+    "GET /api/session/active": [
+     {
+      "status": 200,
+      "body": "{\"data\":{}}"
+     }
+    ],
+    "GET /api/session/ses_root": [
+     {
+      "status": 200,
+      "body": "{\"data\":{\"id\":\"ses_root\",\"model\":{\"providerID\":\"p\",\"id\":\"m\"},\"cost\":0.25,\"tokens\":{\"input\":10,\"output\":5,\"reasoning\":2,\"cache\":{\"read\":3,\"write\":4}}}}"
+     }
+    ],
+    "GET /api/session/ses_root/form": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ],
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=assistant": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ],
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=idle": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ],
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=synthetic": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ],
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=user": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ],
+    "GET /api/session/ses_root/permission": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ],
+    "GET /api/session?parentID=ses_root": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ]
+   },
+   "events": [
+    "{\"type\":\"server.connected\",\"data\":{}}"
+   ],
+   "told": [
+    [
+     "usage sess_1 opencode:ses_root root=true ses_root p/m in=10 out=7 read=3 write=4 cost=0.25",
+     "turn sess_1 4 inferred=true status=true \"\" said \"\"",
+     "replied sess_1",
+     "compaction sess_1 \"\" 3 \"\""
+    ],
+    []
+   ],
+   "asked": [
+    "GET /api/session/active",
+    "GET /api/session/ses_root/permission",
+    "GET /api/session/ses_root/form",
+    "GET /api/session?parentID=ses_root",
+    "GET /api/session/ses_root",
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=idle",
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=assistant",
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=user",
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=synthetic"
+   ]
+  },
+  "connected, only instructed": {
+   "working": true,
+   "yolo": false,
+   "compact": {},
+   "answers": {
+    "GET /api/session/active": [
+     {
+      "status": 200,
+      "body": "{\"data\":{}}"
+     }
+    ],
+    "GET /api/session/ses_root": [
+     {
+      "status": 200,
+      "body": "{\"data\":{\"id\":\"ses_root\",\"model\":{\"providerID\":\"p\",\"id\":\"m\"},\"cost\":0.25,\"tokens\":{\"input\":10,\"output\":5,\"reasoning\":2,\"cache\":{\"read\":3,\"write\":4}}}}"
+     }
+    ],
+    "GET /api/session/ses_root/form": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ],
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=assistant": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ],
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=idle": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ],
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=synthetic": [
+     {
+      "status": 200,
+      "body": "{\"data\":[{\"id\":\"msg_rooti\",\"time\":{\"created\":7}}]}"
+     }
+    ],
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=user": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ],
+    "GET /api/session/ses_root/permission": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ],
+    "GET /api/session?parentID=ses_root": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ]
+   },
+   "events": [
+    "{\"type\":\"server.connected\",\"data\":{}}"
+   ],
+   "told": [
+    [
+     "usage sess_1 opencode:ses_root root=true ses_root p/m in=10 out=7 read=3 write=4 cost=0.25",
+     "turn sess_1 4 inferred=true status=true \"\" said \"\"",
+     "replied sess_1",
+     "compaction sess_1 \"\" 3 \"\""
+    ],
+    []
+   ],
+   "asked": [
+    "GET /api/session/active",
+    "GET /api/session/ses_root/permission",
+    "GET /api/session/ses_root/form",
+    "GET /api/session?parentID=ses_root",
+    "GET /api/session/ses_root",
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=idle",
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=assistant",
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=user",
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=synthetic"
+   ]
+  },
+  "connected, running": {
+   "working": false,
+   "yolo": false,
+   "compact": {},
+   "answers": {
+    "GET /api/session/active": [
+     {
+      "status": 200,
+      "body": "{\"data\":{\"ses_root\":{}}}"
+     }
+    ],
+    "GET /api/session/ses_root": [
+     {
+      "status": 200,
+      "body": "{\"data\":{\"id\":\"ses_root\",\"model\":{\"providerID\":\"p\",\"id\":\"m\"},\"cost\":0.25,\"tokens\":{\"input\":10,\"output\":5,\"reasoning\":2,\"cache\":{\"read\":3,\"write\":4}}}}"
+     }
+    ],
+    "GET /api/session/ses_root/form": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ],
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=assistant": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ],
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=idle": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ],
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=synthetic": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ],
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=user": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ],
+    "GET /api/session/ses_root/permission": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ],
+    "GET /api/session?parentID=ses_root": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ]
+   },
+   "events": [
+    "{\"type\":\"server.connected\",\"data\":{}}"
+   ],
+   "told": [
+    [
+     "turn sess_1 1 inferred=true status=true \"\" said nothing"
+    ],
+    [
+     "turn sess_1 6 inferred=true status=false \"OpenCode's server stopped during the turn; nothing it was doing was run again\" said nothing",
+     "turn sess_1 4 inferred=false status=true \"\" said nothing",
+     "compaction sess_1 \"\" 3 \"\""
+    ]
+   ],
+   "asked": [
+    "GET /api/session/active",
+    "GET /api/session/ses_root/permission",
+    "GET /api/session/ses_root/form",
+    "GET /api/session?parentID=ses_root"
+   ]
+  },
+  "connected, said before the prompt": {
+   "working": true,
+   "yolo": false,
+   "compact": {},
+   "answers": {
+    "GET /api/session/active": [
+     {
+      "status": 200,
+      "body": "{\"data\":{}}"
+     }
+    ],
+    "GET /api/session/ses_root": [
+     {
+      "status": 200,
+      "body": "{\"data\":{\"id\":\"ses_root\",\"model\":{\"providerID\":\"p\",\"id\":\"m\"},\"cost\":0.25,\"tokens\":{\"input\":10,\"output\":5,\"reasoning\":2,\"cache\":{\"read\":3,\"write\":4}}}}"
+     }
+    ],
+    "GET /api/session/ses_root/form": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ],
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=assistant": [
+     {
+      "status": 200,
+      "body": "{\"data\":[{\"id\":\"a\",\"content\":[{\"type\":\"text\",\"text\":\"old\"}],\"time\":{\"created\":6}}]}"
+     }
+    ],
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=idle": [
+     {
+      "status": 200,
+      "body": "{\"data\":[{\"id\":\"i\",\"outcome\":\"succeeded\",\"time\":{\"created\":9}}]}"
+     }
+    ],
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=synthetic": [
+     {
+      "status": 200,
+      "body": "{\"data\":[{\"id\":\"u\",\"time\":{\"created\":7}}]}"
+     }
+    ],
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=user": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ],
+    "GET /api/session/ses_root/permission": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ],
+    "GET /api/session?parentID=ses_root": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ]
+   },
+   "events": [
+    "{\"type\":\"server.connected\",\"data\":{}}"
+   ],
+   "told": [
+    [
+     "usage sess_1 opencode:ses_root root=true ses_root p/m in=10 out=7 read=3 write=4 cost=0.25",
+     "turn sess_1 4 inferred=true status=true \"\" said \"\"",
+     "replied sess_1",
+     "compaction sess_1 \"\" 3 \"\""
+    ],
+    []
+   ],
+   "asked": [
+    "GET /api/session/active",
+    "GET /api/session/ses_root/permission",
+    "GET /api/session/ses_root/form",
+    "GET /api/session?parentID=ses_root",
+    "GET /api/session/ses_root",
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=idle",
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=assistant",
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=user",
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=synthetic"
+   ]
+  },
+  "connected, server refuses": {
+   "working": true,
+   "yolo": false,
+   "compact": {},
+   "answers": {
+    "GET /api/session/active": [
+     {
+      "status": 500,
+      "body": "no"
+     }
+    ]
+   },
+   "events": [
+    "{\"type\":\"server.connected\",\"data\":{}}"
+   ],
+   "told": [
+    [
+     "log opencode: read the running turns of profile prof1's server: GET /api/session/active: HTTP 500: no"
+    ],
+    []
+   ],
+   "asked": [
+    "GET /api/session/active"
+   ]
+  },
+  "connected, succeeded": {
+   "working": true,
+   "yolo": false,
+   "compact": {},
+   "answers": {
+    "GET /api/session/active": [
+     {
+      "status": 200,
+      "body": "{\"data\":{}}"
+     }
+    ],
+    "GET /api/session/ses_root": [
+     {
+      "status": 200,
+      "body": "{\"data\":{\"id\":\"ses_root\",\"model\":{\"providerID\":\"p\",\"id\":\"m\"},\"cost\":0.25,\"tokens\":{\"input\":10,\"output\":5,\"reasoning\":2,\"cache\":{\"read\":3,\"write\":4}}}}"
+     }
+    ],
+    "GET /api/session/ses_root/form": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ],
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=assistant": [
+     {
+      "status": 200,
+      "body": "{\"data\":[{\"id\":\"a\",\"content\":[{\"type\":\"text\",\"text\":\"first\"},{\"type\":\"text\",\"text\":\"said\"},{\"type\":\"tool\"}],\"time\":{\"created\":8}}]}"
+     }
+    ],
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=idle": [
+     {
+      "status": 200,
+      "body": "{\"data\":[{\"id\":\"i\",\"outcome\":\"succeeded\",\"time\":{\"created\":9}}]}"
+     }
+    ],
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=synthetic": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ],
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=user": [
+     {
+      "status": 200,
+      "body": "{\"data\":[{\"id\":\"u\",\"time\":{\"created\":7}}]}"
+     }
+    ],
+    "GET /api/session/ses_root/permission": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ],
+    "GET /api/session?parentID=ses_root": [
+     {
+      "status": 200,
+      "body": "{\"data\":[]}"
+     }
+    ]
+   },
+   "events": [
+    "{\"type\":\"server.connected\",\"data\":{}}"
+   ],
+   "told": [
+    [
+     "usage sess_1 opencode:ses_root root=true ses_root p/m in=10 out=7 read=3 write=4 cost=0.25",
+     "turn sess_1 4 inferred=true status=true \"\" said \"said\"",
+     "replied sess_1",
+     "compaction sess_1 \"\" 3 \"\""
+    ],
+    []
+   ],
+   "asked": [
+    "GET /api/session/active",
+    "GET /api/session/ses_root/permission",
+    "GET /api/session/ses_root/form",
+    "GET /api/session?parentID=ses_root",
+    "GET /api/session/ses_root",
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=idle",
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=assistant",
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=user",
+    "GET /api/session/ses_root/message?limit=1&order=desc&type=synthetic"
+   ]
+  },
+  "deleted while compacting": {
+   "working": false,
+   "yolo": false,
+   "compact": {
+    "ses_root": "cmp_1"
+   },
+   "answers": {},
+   "events": [
+    "{\"type\":\"session.deleted\",\"data\":{\"sessionID\":\"ses_root\"}}"
+   ],
+   "told": [
+    [
+     "compacting sess_1 false \"\"",
+     "compaction sess_1 \"cmp_1\" 1 \"the OpenCode conversation was deleted during compaction\""
+    ],
+    []
+   ],
+   "asked": []
+  }
+ },
+ "launches": {
+  "another launch": {
+   "conversation": "",
+   "model": "",
+   "effort": "",
+   "prompt": "",
+   "off": false,
+   "tools": false,
+   "answers": {
+    "DELETE /api/session/ses_attncallold": [
+     {
+      "status": 200,
+      "body": ""
+     }
+    ],
+    "GET /api/session": [
+     {
+      "status": 200,
+      "body": "{}"
+     }
+    ],
+    "GET /api/session/ses_there": [
+     {
+      "status": 200,
+      "body": "{\"data\":{\"id\":\"ses_there\"}}"
+     }
+    ],
+    "GET /api/session?archived=true": [
+     {
+      "status": 200,
+      "body": "{\"data\":[{\"id\":\"ses_attncallold\"},{\"id\":\"ses_other\"}]}"
+     }
+    ],
+    "POST /api/session": [
+     {
+      "status": 200,
+      "body": "{\"data\":{\"id\":\"x\",\"location\":{\"directory\":\"/work\"},\"metadata\":{\"attn\":\"sess_2\"}}}"
+     }
+    ],
+    "POST /api/session/ses_attn8ac3c66dc34f8a4c3d25dd/prompt": [
+     {
+      "status": 200,
+      "body": "{}"
+     }
+    ],
+    "POST /api/session/ses_attn8ac3c66dc34f8a4c3d25dd/synthetic": [
+     {
+      "status": 200,
+      "body": "{}"
+     }
+    ]
+   },
+   "asked": [
+    "GET /api/session",
+    "GET /api/session?archived=true",
+    "DELETE /api/session/ses_attncallold",
+    "POST /api/session application/json {\"id\":\"ses_attn8ac3c66dc34f8a4c3d25dd\",\"location\":{\"directory\":\"/work\"},\"metadata\":{\"attn\":\"sess_1\"}}"
+   ],
+   "started": [
+    "opencode-server-9beb8428",
+    "opencode-server",
+    "OpenCode server",
+    "DATA/opencode/9beb8428",
+    "/bin/opencode",
+    "/bin/sh",
+    "-c",
+    "\numask 077\nOPENCODE_SERVER_PASSWORD=\"$(cat \"$1\")\"\nexport OPENCODE_SERVER_PASSWORD\naddress=$2\nshift 2\nexec \"$@\" > \"$address\"\n",
+    "attn-opencode-server",
+    "DATA/opencode/9beb8428/password",
+    "DATA/opencode/9beb8428/address.json",
+    "/bin/opencode",
+    "serve",
+    "--stdio",
+    "--hostname",
+    "127.0.0.1",
+    "--port",
+    "0",
+    "OPENCODE_DB=DATA/opencode/9beb8428/opencode.db",
+    "ATTN_OPENCODE_PROFILE=prof1",
+    "OPENCODE_CONFIG_CONTENT={\"mcp\":{\"servers\":{\"far\":{\"headers\":{\"X-Key\":\"Bearer {env:KEY}\"},\"type\":\"remote\",\"url\":\"https://far/v1?a\\u0026b\"},\"near\":{\"command\":[\"near\",\"-x\"],\"environment\":{\"A\":\"{env:A}\",\"B\":\"2\"},\"type\":\"local\"}}},\"plugins\":[\"DATA/opencode/observer\"]}"
+   ],
+   "command": [],
+   "failure": "error: OpenCode conversation ses_attn8ac3c66dc34f8a4c3d25dd already belongs to another launch"
+  },
+  "gone": {
+   "conversation": "ses_gone",
+   "model": "",
+   "effort": "",
+   "prompt": "",
+   "off": false,
+   "tools": false,
+   "answers": {
+    "DELETE /api/session/ses_attncallold": [
+     {
+      "status": 200,
+      "body": ""
+     }
+    ],
+    "GET /api/session": [
+     {
+      "status": 200,
+      "body": "{}"
+     }
+    ],
+    "GET /api/session/ses_there": [
+     {
+      "status": 200,
+      "body": "{\"data\":{\"id\":\"ses_there\"}}"
+     }
+    ],
+    "GET /api/session?archived=true": [
+     {
+      "status": 200,
+      "body": "{\"data\":[{\"id\":\"ses_attncallold\"},{\"id\":\"ses_other\"}]}"
+     }
+    ],
+    "POST /api/session": [
+     {
+      "status": 200,
+      "body": "{\"data\":{\"id\":\"x\",\"location\":{\"directory\":\"/work\"},\"metadata\":{\"attn\":\"\"}}}"
+     }
+    ],
+    "POST /api/session/ses_attn8ac3c66dc34f8a4c3d25dd/prompt": [
+     {
+      "status": 200,
+      "body": "{}"
+     }
+    ],
+    "POST /api/session/ses_attn8ac3c66dc34f8a4c3d25dd/synthetic": [
+     {
+      "status": 200,
+      "body": "{}"
+     }
+    ]
+   },
+   "asked": [
+    "GET /api/session",
+    "GET /api/session?archived=true",
+    "DELETE /api/session/ses_attncallold",
+    "GET /api/session/ses_gone"
+   ],
+   "started": [
+    "opencode-server-9beb8428",
+    "opencode-server",
+    "OpenCode server",
+    "DATA/opencode/9beb8428",
+    "/bin/opencode",
+    "/bin/sh",
+    "-c",
+    "\numask 077\nOPENCODE_SERVER_PASSWORD=\"$(cat \"$1\")\"\nexport OPENCODE_SERVER_PASSWORD\naddress=$2\nshift 2\nexec \"$@\" > \"$address\"\n",
+    "attn-opencode-server",
+    "DATA/opencode/9beb8428/password",
+    "DATA/opencode/9beb8428/address.json",
+    "/bin/opencode",
+    "serve",
+    "--stdio",
+    "--hostname",
+    "127.0.0.1",
+    "--port",
+    "0",
+    "OPENCODE_DB=DATA/opencode/9beb8428/opencode.db",
+    "ATTN_OPENCODE_PROFILE=prof1",
+    "OPENCODE_CONFIG_CONTENT={\"mcp\":{\"servers\":{\"far\":{\"headers\":{\"X-Key\":\"Bearer {env:KEY}\"},\"type\":\"remote\",\"url\":\"https://far/v1?a\\u0026b\"},\"near\":{\"command\":[\"near\",\"-x\"],\"environment\":{\"A\":\"{env:A}\",\"B\":\"2\"},\"type\":\"local\"}}},\"plugins\":[\"DATA/opencode/observer\"]}"
+   ],
+   "command": [],
+   "failure": "error: OpenCode conversation ses_gone is not in profile prof1's OpenCode server"
+  },
+  "new": {
+   "conversation": "",
+   "model": "p/m",
+   "effort": "high",
+   "prompt": " do <it> ",
+   "off": false,
+   "tools": true,
+   "answers": {
+    "DELETE /api/session/ses_attncallold": [
+     {
+      "status": 200,
+      "body": ""
+     }
+    ],
+    "GET /api/session": [
+     {
+      "status": 200,
+      "body": "{}"
+     }
+    ],
+    "GET /api/session/ses_there": [
+     {
+      "status": 200,
+      "body": "{\"data\":{\"id\":\"ses_there\"}}"
+     }
+    ],
+    "GET /api/session?archived=true": [
+     {
+      "status": 200,
+      "body": "{\"data\":[{\"id\":\"ses_attncallold\"},{\"id\":\"ses_other\"}]}"
+     }
+    ],
+    "POST /api/session": [
+     {
+      "status": 200,
+      "body": "{\"data\":{\"id\":\"x\",\"location\":{\"directory\":\"/work\"},\"metadata\":{\"attn\":\"sess_1\"}}}"
+     }
+    ],
+    "POST /api/session/ses_attn8ac3c66dc34f8a4c3d25dd/prompt": [
+     {
+      "status": 200,
+      "body": "{}"
+     }
+    ],
+    "POST /api/session/ses_attn8ac3c66dc34f8a4c3d25dd/synthetic": [
+     {
+      "status": 200,
+      "body": "{}"
+     }
+    ]
+   },
+   "asked": [
+    "GET /api/session",
+    "GET /api/session?archived=true",
+    "DELETE /api/session/ses_attncallold",
+    "POST /api/session application/json {\"id\":\"ses_attn8ac3c66dc34f8a4c3d25dd\",\"location\":{\"directory\":\"/work\"},\"model\":{\"providerID\":\"p\",\"id\":\"m\",\"variant\":\"high\"},\"metadata\":{\"attn\":\"sess_1\"}}",
+    "POST /api/session/ses_attn8ac3c66dc34f8a4c3d25dd/synthetic application/json {\"id\":\"msg_attn8ac3c66dc34f8a4c3d25ddi\",\"text\":\"INSTRUCTIONS\",\"resume\":false}",
+    "POST /api/session/ses_attn8ac3c66dc34f8a4c3d25dd/prompt application/json {\"id\":\"msg_attn8ac3c66dc34f8a4c3d25ddp\",\"text\":\" do \\u003cit\\u003e \",\"resume\":true}"
+   ],
+   "started": [
+    "opencode-server-9beb8428",
+    "opencode-server",
+    "OpenCode server",
+    "DATA/opencode/9beb8428",
+    "/bin/opencode",
+    "/bin/sh",
+    "-c",
+    "\numask 077\nOPENCODE_SERVER_PASSWORD=\"$(cat \"$1\")\"\nexport OPENCODE_SERVER_PASSWORD\naddress=$2\nshift 2\nexec \"$@\" > \"$address\"\n",
+    "attn-opencode-server",
+    "DATA/opencode/9beb8428/password",
+    "DATA/opencode/9beb8428/address.json",
+    "/bin/opencode",
+    "serve",
+    "--stdio",
+    "--hostname",
+    "127.0.0.1",
+    "--port",
+    "0",
+    "OPENCODE_DB=DATA/opencode/9beb8428/opencode.db",
+    "ATTN_OPENCODE_PROFILE=prof1",
+    "OPENCODE_CONFIG_CONTENT={\"mcp\":{\"servers\":{\"attn\":{\"codemode\":false,\"headers\":{\"Authorization\":\"Bearer credential of opencode:prof1\"},\"oauth\":false,\"timeout\":{\"execution\":600000},\"type\":\"remote\",\"url\":\"http://127.0.0.1:1/mcp?a=1\\u0026b=2\"},\"far\":{\"headers\":{\"X-Key\":\"Bearer {env:KEY}\"},\"type\":\"remote\",\"url\":\"https://far/v1?a\\u0026b\"},\"near\":{\"command\":[\"near\",\"-x\"],\"environment\":{\"A\":\"{env:A}\",\"B\":\"2\"},\"type\":\"local\"}}},\"plugins\":[\"DATA/opencode/observer\"]}"
+   ],
+   "command": [
+    "/bin/sh",
+    "-c",
+    "\ntrim_space() {\n trimmed=${1#\"${1%%[![:space:]]*}\"}\n trimmed=${trimmed%\"${trimmed##*[![:space:]]}\"}\n}\nexecutable_var=$1\nexplicit_executable=$2\nshift 2\neval \"inherited_executable=\\${$executable_var-}\"\ntrim_space \"$inherited_executable\"\nexecutable=${explicit_executable:-${trimmed:-$1}}\nshift\nexport \"$executable_var=$executable\"\nexec \"$executable\" \"$@\"\n",
+    "attn-agent",
+    "ATTN_OPENCODE_EXECUTABLE",
+    "/bin/opencode",
+    "/bin/opencode",
+    "--server",
+    "URL",
+    "--session",
+    "ses_attn8ac3c66dc34f8a4c3d25dd",
+    "XDG_STATE_HOME=DATA/opencode/9beb8428/state",
+    "MISE_STATE_DIR=/home/u/.local/state/mise",
+    "OPENCODE_SERVER_PASSWORD=PASSWORD",
+    "ATTN_OPENCODE_VIEW=SOCKETS/v-64b5bcfde5ecf5fc.sock",
+    "ATTN_OPENCODE_LAUNCH=LAUNCH",
+    "/bin/opencode",
+    "",
+    "true"
+   ],
+   "failure": "ok"
+  },
+  "new without tools": {
+   "conversation": "",
+   "model": "",
+   "effort": "",
+   "prompt": "",
+   "off": false,
+   "tools": false,
+   "answers": {
+    "DELETE /api/session/ses_attncallold": [
+     {
+      "status": 200,
+      "body": ""
+     }
+    ],
+    "GET /api/session": [
+     {
+      "status": 200,
+      "body": "{}"
+     }
+    ],
+    "GET /api/session/ses_there": [
+     {
+      "status": 200,
+      "body": "{\"data\":{\"id\":\"ses_there\"}}"
+     }
+    ],
+    "GET /api/session?archived=true": [
+     {
+      "status": 200,
+      "body": "{\"data\":[{\"id\":\"ses_attncallold\"},{\"id\":\"ses_other\"}]}"
+     }
+    ],
+    "POST /api/session": [
+     {
+      "status": 200,
+      "body": "{\"data\":{\"id\":\"x\",\"location\":{\"directory\":\"/work\"},\"metadata\":{\"attn\":\"sess_1\"}}}"
+     }
+    ],
+    "POST /api/session/ses_attn8ac3c66dc34f8a4c3d25dd/prompt": [
+     {
+      "status": 200,
+      "body": "{}"
+     }
+    ],
+    "POST /api/session/ses_attn8ac3c66dc34f8a4c3d25dd/synthetic": [
+     {
+      "status": 200,
+      "body": "{}"
+     }
+    ]
+   },
+   "asked": [
+    "GET /api/session",
+    "GET /api/session?archived=true",
+    "DELETE /api/session/ses_attncallold",
+    "POST /api/session application/json {\"id\":\"ses_attn8ac3c66dc34f8a4c3d25dd\",\"location\":{\"directory\":\"/work\"},\"metadata\":{\"attn\":\"sess_1\"}}",
+    "POST /api/session/ses_attn8ac3c66dc34f8a4c3d25dd/synthetic application/json {\"id\":\"msg_attn8ac3c66dc34f8a4c3d25ddi\",\"text\":\"INSTRUCTIONS\",\"resume\":false}"
+   ],
+   "started": [
+    "opencode-server-9beb8428",
+    "opencode-server",
+    "OpenCode server",
+    "DATA/opencode/9beb8428",
+    "/bin/opencode",
+    "/bin/sh",
+    "-c",
+    "\numask 077\nOPENCODE_SERVER_PASSWORD=\"$(cat \"$1\")\"\nexport OPENCODE_SERVER_PASSWORD\naddress=$2\nshift 2\nexec \"$@\" > \"$address\"\n",
+    "attn-opencode-server",
+    "DATA/opencode/9beb8428/password",
+    "DATA/opencode/9beb8428/address.json",
+    "/bin/opencode",
+    "serve",
+    "--stdio",
+    "--hostname",
+    "127.0.0.1",
+    "--port",
+    "0",
+    "OPENCODE_DB=DATA/opencode/9beb8428/opencode.db",
+    "ATTN_OPENCODE_PROFILE=prof1",
+    "OPENCODE_CONFIG_CONTENT={\"mcp\":{\"servers\":{\"far\":{\"headers\":{\"X-Key\":\"Bearer {env:KEY}\"},\"type\":\"remote\",\"url\":\"https://far/v1?a\\u0026b\"},\"near\":{\"command\":[\"near\",\"-x\"],\"environment\":{\"A\":\"{env:A}\",\"B\":\"2\"},\"type\":\"local\"}}},\"plugins\":[\"DATA/opencode/observer\"]}"
+   ],
+   "command": [
+    "/bin/sh",
+    "-c",
+    "\ntrim_space() {\n trimmed=${1#\"${1%%[![:space:]]*}\"}\n trimmed=${trimmed%\"${trimmed##*[![:space:]]}\"}\n}\nexecutable_var=$1\nexplicit_executable=$2\nshift 2\neval \"inherited_executable=\\${$executable_var-}\"\ntrim_space \"$inherited_executable\"\nexecutable=${explicit_executable:-${trimmed:-$1}}\nshift\nexport \"$executable_var=$executable\"\nexec \"$executable\" \"$@\"\n",
+    "attn-agent",
+    "ATTN_OPENCODE_EXECUTABLE",
+    "/bin/opencode",
+    "/bin/opencode",
+    "--server",
+    "URL",
+    "--session",
+    "ses_attn8ac3c66dc34f8a4c3d25dd",
+    "XDG_STATE_HOME=DATA/opencode/9beb8428/state",
+    "MISE_STATE_DIR=/home/u/.local/state/mise",
+    "OPENCODE_SERVER_PASSWORD=PASSWORD",
+    "ATTN_OPENCODE_VIEW=SOCKETS/v-64b5bcfde5ecf5fc.sock",
+    "ATTN_OPENCODE_LAUNCH=LAUNCH",
+    "/bin/opencode",
+    "",
+    "true"
+   ],
+   "failure": "ok"
+  },
+  "no provider": {
+   "conversation": "",
+   "model": "m",
+   "effort": "",
+   "prompt": "",
+   "off": false,
+   "tools": false,
+   "answers": {
+    "DELETE /api/session/ses_attncallold": [
+     {
+      "status": 200,
+      "body": ""
+     }
+    ],
+    "GET /api/session": [
+     {
+      "status": 200,
+      "body": "{}"
+     }
+    ],
+    "GET /api/session/ses_there": [
+     {
+      "status": 200,
+      "body": "{\"data\":{\"id\":\"ses_there\"}}"
+     }
+    ],
+    "GET /api/session?archived=true": [
+     {
+      "status": 200,
+      "body": "{\"data\":[{\"id\":\"ses_attncallold\"},{\"id\":\"ses_other\"}]}"
+     }
+    ],
+    "POST /api/session": [
+     {
+      "status": 200,
+      "body": "{\"data\":{\"id\":\"x\",\"location\":{\"directory\":\"/work\"},\"metadata\":{\"attn\":\"sess_1\"}}}"
+     }
+    ],
+    "POST /api/session/ses_attn8ac3c66dc34f8a4c3d25dd/prompt": [
+     {
+      "status": 200,
+      "body": "{}"
+     }
+    ],
+    "POST /api/session/ses_attn8ac3c66dc34f8a4c3d25dd/synthetic": [
+     {
+      "status": 200,
+      "body": "{}"
+     }
+    ]
+   },
+   "asked": [
+    "GET /api/session",
+    "GET /api/session?archived=true",
+    "DELETE /api/session/ses_attncallold"
+   ],
+   "started": [
+    "opencode-server-9beb8428",
+    "opencode-server",
+    "OpenCode server",
+    "DATA/opencode/9beb8428",
+    "/bin/opencode",
+    "/bin/sh",
+    "-c",
+    "\numask 077\nOPENCODE_SERVER_PASSWORD=\"$(cat \"$1\")\"\nexport OPENCODE_SERVER_PASSWORD\naddress=$2\nshift 2\nexec \"$@\" > \"$address\"\n",
+    "attn-opencode-server",
+    "DATA/opencode/9beb8428/password",
+    "DATA/opencode/9beb8428/address.json",
+    "/bin/opencode",
+    "serve",
+    "--stdio",
+    "--hostname",
+    "127.0.0.1",
+    "--port",
+    "0",
+    "OPENCODE_DB=DATA/opencode/9beb8428/opencode.db",
+    "ATTN_OPENCODE_PROFILE=prof1",
+    "OPENCODE_CONFIG_CONTENT={\"mcp\":{\"servers\":{\"far\":{\"headers\":{\"X-Key\":\"Bearer {env:KEY}\"},\"type\":\"remote\",\"url\":\"https://far/v1?a\\u0026b\"},\"near\":{\"command\":[\"near\",\"-x\"],\"environment\":{\"A\":\"{env:A}\",\"B\":\"2\"},\"type\":\"local\"}}},\"plugins\":[\"DATA/opencode/observer\"]}"
+   ],
+   "command": [],
+   "failure": "error: OpenCode model \"m\" names no provider; pick one from the model list, such as provider/model"
+  },
+  "off": {
+   "conversation": "",
+   "model": "",
+   "effort": "",
+   "prompt": "",
+   "off": true,
+   "tools": false,
+   "answers": {
+    "DELETE /api/session/ses_attncallold": [
+     {
+      "status": 200,
+      "body": ""
+     }
+    ],
+    "GET /api/session": [
+     {
+      "status": 200,
+      "body": "{}"
+     }
+    ],
+    "GET /api/session/ses_there": [
+     {
+      "status": 200,
+      "body": "{\"data\":{\"id\":\"ses_there\"}}"
+     }
+    ],
+    "GET /api/session?archived=true": [
+     {
+      "status": 200,
+      "body": "{\"data\":[{\"id\":\"ses_attncallold\"},{\"id\":\"ses_other\"}]}"
+     }
+    ],
+    "POST /api/session": [
+     {
+      "status": 200,
+      "body": "{\"data\":{\"id\":\"x\",\"location\":{\"directory\":\"/work\"},\"metadata\":{\"attn\":\"sess_1\"}}}"
+     }
+    ],
+    "POST /api/session/ses_attn8ac3c66dc34f8a4c3d25dd/prompt": [
+     {
+      "status": 200,
+      "body": "{}"
+     }
+    ],
+    "POST /api/session/ses_attn8ac3c66dc34f8a4c3d25dd/synthetic": [
+     {
+      "status": 200,
+      "body": "{}"
+     }
+    ]
+   },
+   "asked": [],
+   "started": [],
+   "command": [],
+   "failure": "error: OpenCode terminals are off; turn on opencode_terminal_enabled to run them"
+  },
+  "other profile": {
+   "conversation": "ses_elsewhere",
+   "model": "",
+   "effort": "",
+   "prompt": "",
+   "off": false,
+   "tools": false,
+   "answers": {
+    "DELETE /api/session/ses_attncallold": [
+     {
+      "status": 200,
+      "body": ""
+     }
+    ],
+    "GET /api/session": [
+     {
+      "status": 200,
+      "body": "{}"
+     }
+    ],
+    "GET /api/session/ses_there": [
+     {
+      "status": 200,
+      "body": "{\"data\":{\"id\":\"ses_there\"}}"
+     }
+    ],
+    "GET /api/session?archived=true": [
+     {
+      "status": 200,
+      "body": "{\"data\":[{\"id\":\"ses_attncallold\"},{\"id\":\"ses_other\"}]}"
+     }
+    ],
+    "POST /api/session": [
+     {
+      "status": 200,
+      "body": "{\"data\":{\"id\":\"x\",\"location\":{\"directory\":\"/work\"},\"metadata\":{\"attn\":\"\"}}}"
+     }
+    ],
+    "POST /api/session/ses_attn8ac3c66dc34f8a4c3d25dd/prompt": [
+     {
+      "status": 200,
+      "body": "{}"
+     }
+    ],
+    "POST /api/session/ses_attn8ac3c66dc34f8a4c3d25dd/synthetic": [
+     {
+      "status": 200,
+      "body": "{}"
+     }
+    ]
+   },
+   "asked": [],
+   "started": [],
+   "command": [],
+   "failure": "error: OpenCode conversation ses_elsewhere belongs to another profile"
+  },
+  "resumed": {
+   "conversation": "ses_there",
+   "model": "",
+   "effort": "",
+   "prompt": "",
+   "off": true,
+   "tools": false,
+   "answers": {
+    "DELETE /api/session/ses_attncallold": [
+     {
+      "status": 200,
+      "body": ""
+     }
+    ],
+    "GET /api/session": [
+     {
+      "status": 200,
+      "body": "{}"
+     }
+    ],
+    "GET /api/session/ses_there": [
+     {
+      "status": 200,
+      "body": "{\"data\":{\"id\":\"ses_there\"}}"
+     }
+    ],
+    "GET /api/session?archived=true": [
+     {
+      "status": 200,
+      "body": "{\"data\":[{\"id\":\"ses_attncallold\"},{\"id\":\"ses_other\"}]}"
+     }
+    ],
+    "POST /api/session": [
+     {
+      "status": 200,
+      "body": "{\"data\":{\"id\":\"x\",\"location\":{\"directory\":\"/work\"},\"metadata\":{\"attn\":\"\"}}}"
+     }
+    ],
+    "POST /api/session/ses_attn8ac3c66dc34f8a4c3d25dd/prompt": [
+     {
+      "status": 200,
+      "body": "{}"
+     }
+    ],
+    "POST /api/session/ses_attn8ac3c66dc34f8a4c3d25dd/synthetic": [
+     {
+      "status": 200,
+      "body": "{}"
+     }
+    ]
+   },
+   "asked": [
+    "GET /api/session",
+    "GET /api/session?archived=true",
+    "DELETE /api/session/ses_attncallold",
+    "GET /api/session/ses_there"
+   ],
+   "started": [
+    "opencode-server-9beb8428",
+    "opencode-server",
+    "OpenCode server",
+    "DATA/opencode/9beb8428",
+    "/bin/opencode",
+    "/bin/sh",
+    "-c",
+    "\numask 077\nOPENCODE_SERVER_PASSWORD=\"$(cat \"$1\")\"\nexport OPENCODE_SERVER_PASSWORD\naddress=$2\nshift 2\nexec \"$@\" > \"$address\"\n",
+    "attn-opencode-server",
+    "DATA/opencode/9beb8428/password",
+    "DATA/opencode/9beb8428/address.json",
+    "/bin/opencode",
+    "serve",
+    "--stdio",
+    "--hostname",
+    "127.0.0.1",
+    "--port",
+    "0",
+    "OPENCODE_DB=DATA/opencode/9beb8428/opencode.db",
+    "ATTN_OPENCODE_PROFILE=prof1",
+    "OPENCODE_CONFIG_CONTENT={\"mcp\":{\"servers\":{\"far\":{\"headers\":{\"X-Key\":\"Bearer {env:KEY}\"},\"type\":\"remote\",\"url\":\"https://far/v1?a\\u0026b\"},\"near\":{\"command\":[\"near\",\"-x\"],\"environment\":{\"A\":\"{env:A}\",\"B\":\"2\"},\"type\":\"local\"}}},\"plugins\":[\"DATA/opencode/observer\"]}"
+   ],
+   "command": [
+    "/bin/sh",
+    "-c",
+    "\ntrim_space() {\n trimmed=${1#\"${1%%[![:space:]]*}\"}\n trimmed=${trimmed%\"${trimmed##*[![:space:]]}\"}\n}\nexecutable_var=$1\nexplicit_executable=$2\nshift 2\neval \"inherited_executable=\\${$executable_var-}\"\ntrim_space \"$inherited_executable\"\nexecutable=${explicit_executable:-${trimmed:-$1}}\nshift\nexport \"$executable_var=$executable\"\nexec \"$executable\" \"$@\"\n",
+    "attn-agent",
+    "ATTN_OPENCODE_EXECUTABLE",
+    "/bin/opencode",
+    "/bin/opencode",
+    "--server",
+    "URL",
+    "--session",
+    "ses_there",
+    "XDG_STATE_HOME=DATA/opencode/9beb8428/state",
+    "MISE_STATE_DIR=/home/u/.local/state/mise",
+    "OPENCODE_SERVER_PASSWORD=PASSWORD",
+    "ATTN_OPENCODE_VIEW=SOCKETS/v-64b5bcfde5ecf5fc.sock",
+    "ATTN_OPENCODE_LAUNCH=LAUNCH",
+    "/bin/opencode",
+    "",
+    "true"
+   ],
+   "failure": "ok"
+  }
+ },
+ "messages": [
+  {
+   "message": "{\"id\":\"msg_rooti\",\"type\":\"synthetic\",\"text\":\"instructions\"}",
+   "events": ""
+  },
+  {
+   "message": "{\"id\":\"m\",\"type\":\"user\",\"text\":\"hello <b>\",\"time\":{\"created\":1700000000123}}",
+   "events": "2023-11-14T22:13:20.123Z user \"user\" \"hello <b>\"   false\n"
+  },
+  {
+   "message": "{\"id\":\"m\",\"type\":\"user\",\"payload\":{\"text\":\"from the payload\"},\"time\":{\"created\":-1500}}",
+   "events": "1969-12-31T23:59:58.5Z user \"user\" \"from the payload\"   false\n"
+  },
+  {
+   "message": "{\"id\":\"m\",\"type\":\"synthetic\",\"text\":\"attn said\",\"payload\":{\"text\":\"other\"},\"time\":{\"created\":0}}",
+   "events": " user \"user\" \"attn said\"   false\n"
+  },
+  {
+   "message": "{\"id\":\"m\",\"type\":\"user\",\"text\":\"\",\"time\":{\"created\":253402300800000}}",
+   "events": "10000-01-01T00:00:00Z user \"user\" \"\"   false\n"
+  },
+  {
+   "message": "{\"id\":\"m\",\"type\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"half\"}],\"time\":{\"created\":5}}",
+   "events": "open"
+  },
+  {
+   "message": "{\"id\":\"m\",\"type\":\"assistant\",\"content\":[{\"type\":\"reasoning\",\"text\":\"thinks\"},{\"type\":\"text\",\"text\":\"says\"},{\"type\":\"other\",\"text\":\"no\"},{\"type\":\"tool\",\"id\":\"c1\",\"name\":\"shell\",\"state\":{\"status\":\"completed\",\"input\":{\"command\":\"ls -l\",\"n\":[1,2.50]},\"content\":[{\"text\":\"a\"},{\"text\":\"b\"}]}},{\"type\":\"tool\",\"id\":\"c2\",\"name\":\"edit\",\"state\":{\"status\":\"error\",\"input\":\"words\",\"error\":{\"message\":\"no such file\"}}},{\"type\":\"tool\",\"id\":\"c3\",\"name\":\"none\",\"state\":{\"status\":\"running\"}},{\"type\":\"tool\",\"id\":\"c4\",\"name\":\"nulls\",\"state\":{\"status\":\"completed\",\"input\":null,\"content\":null,\"error\":null}}],\"time\":{\"created\":1700000000000,\"completed\":1700000001000}}",
+   "events": "2023-11-14T22:13:20Z thinking \"assistant\" \"thinks\"   false\n2023-11-14T22:13:20Z assistant \"assistant\" \"says\"   false\n2023-11-14T22:13:20Z tool_call \"\" \"{\\\"command\\\":\\\"ls -l\\\",\\\"n\\\":[1,2.5]}\" shell c1 false\n2023-11-14T22:13:20Z tool_result \"\" \"a\\nb\" shell c1 false\n2023-11-14T22:13:20Z tool_call \"\" \"words\" edit c2 false\n2023-11-14T22:13:20Z tool_result \"\" \"{\\\"message\\\":\\\"no such file\\\"}\" edit c2 true\n2023-11-14T22:13:20Z tool_call \"\" \"\" none c3 false\n2023-11-14T22:13:20Z tool_result \"\" \"\" none c3 true\n2023-11-14T22:13:20Z tool_call \"\" \"\" nulls c4 false\n2023-11-14T22:13:20Z tool_result \"\" \"\" nulls c4 false\n"
+  },
+  {
+   "message": "{\"id\":\"m\",\"type\":\"idle\",\"outcome\":\"failed\",\"error\":{\"type\":\"rate\",\"message\":\"wait\"},\"time\":{\"created\":7}}",
+   "events": "1970-01-01T00:00:00.007Z error \"\" \"rate: wait\"   false\n"
+  },
+  {
+   "message": "{\"id\":\"m\",\"type\":\"idle\",\"outcome\":\"failed\",\"error\":{\"type\":\"rate\"},\"time\":{\"created\":7}}",
+   "events": "1970-01-01T00:00:00.007Z error \"\" \"rate\"   false\n"
+  },
+  {
+   "message": "{\"id\":\"m\",\"type\":\"idle\",\"outcome\":\"failed\",\"time\":{\"created\":7}}",
+   "events": "1970-01-01T00:00:00.007Z error \"\" \"the turn failed\"   false\n"
+  },
+  {
+   "message": "{\"id\":\"m\",\"type\":\"idle\",\"outcome\":\"interrupted\",\"time\":{\"created\":7}}",
+   "events": "1970-01-01T00:00:00.007Z error \"\" \"the turn was stopped\"   false\n"
+  },
+  {
+   "message": "{\"id\":\"m\",\"type\":\"idle\",\"outcome\":\"succeeded\",\"time\":{\"created\":7}}",
+   "events": ""
+  },
+  {
+   "message": "{\"id\":\"m\",\"type\":\"compaction\"}",
+   "events": ""
+  }
+ ],
+ "names": {
+  "instructions": "msg_attn1i",
+  "launch file": "DATA/opencode/launches/64b5bcfde5ecf5fc",
+  "machine dir": "DATA/opencode/0719d471",
+  "message": "msg_attn7d1db59beac8bd9b9ffe9645",
+  "missing": "OpenCode conversation ses_a is not in profile machine's OpenCode server",
+  "no compaction": "error: this OpenCode session has no conversation in its profile's OpenCode server to compact",
+  "no session": "OpenCode conversation ses_x|no_session|no session of profile machine holds OpenCode conversation ses_x|Call the tool from a conversation that an attn session shows.",
+  "pinned": "p|m/n|high",
+  "pinned effort": "error: OpenCode takes an effort only with a model",
+  "pinned no model": "error: OpenCode model \"p/\" names no provider; pick one from the model list, such as provider/model",
+  "pinned nothing": "ok",
+  "pinned quoted": "error: OpenCode model \"\\\"q\\\"\" names no provider; pick one from the model list, such as provider/model",
+  "profile dir": "DATA/opencode/9beb8428",
+  "root": "ses_attn8ac3c66dc34f8a4c3d25dd",
+  "server terminal": "opencode-server-9beb8428",
+  "socket": "SOCKETS/v-64b5bcfde5ecf5fc.sock",
+  "unnamed": "OpenCode server of profile prof1|no_conversation|the call's _meta names no OpenCode conversation in ai.opencode/sessionID|Call the tool from an OpenCode conversation; OpenCode names it in _meta.",
+  "who": "OpenCode server of profile prof1 true"
+ },
+ "one shots": {
+  "in no folder": {
+   "system": " be brief ",
+   "input": "in",
+   "schema": " ",
+   "model": "",
+   "effort": "",
+   "dir": "",
+   "answers": {
+    "DELETE /api/session/ses_attncallID": [
+     {
+      "status": 200,
+      "body": "{}"
+     }
+    ],
+    "PATCH /api/session/ses_attncallID": [
+     {
+      "status": 200,
+      "body": "{}"
+     }
+    ],
+    "POST /api/session": [
+     {
+      "status": 200,
+      "body": "{\"data\":{\"id\":\"ses_attncallID\"}}"
+     }
+    ],
+    "POST /api/session/ses_attncallID/generate": [
+     {
+      "status": 200,
+      "body": "{\"data\":{\"text\":\"words\",\"cost\":0.5,\"tokens\":{\"input\":10,\"output\":5,\"reasoning\":2,\"cache\":{\"read\":3,\"write\":4}}}}"
+     }
+    ]
+   },
+   "asked": [
+    "POST /api/session application/json {\"id\":\"ses_attncallID\",\"location\":{\"directory\":\"DATA/opencode/9beb8428/calls\"},\"metadata\":{\"attn\":\"model call\"},\"permissions\":[{\"action\":\"*\",\"resource\":\"*\",\"effect\":\"deny\"}]}",
+    "PATCH /api/session/ses_attncallID application/json {\"archived\":true}",
+    "POST /api/session/ses_attncallID/generate application/json {\"prompt\":\"be brief\\n\\nin\"}",
+    "DELETE /api/session/ses_attncallID"
+   ],
+   "got": "ok:  \"words\"  \"\" 17 7 3 4 0.5 1"
+  },
+  "limited": {
+   "system": "",
+   "input": "in",
+   "schema": "",
+   "model": "p/m",
+   "effort": "",
+   "dir": "/w",
+   "answers": {
+    "DELETE /api/session/ses_attncallID": [
+     {
+      "status": 200,
+      "body": "{}"
+     }
+    ],
+    "PATCH /api/session/ses_attncallID": [
+     {
+      "status": 200,
+      "body": "{}"
+     }
+    ],
+    "POST /api/session": [
+     {
+      "status": 200,
+      "body": "{\"data\":{\"id\":\"ses_attncallID\",\"model\":{\"providerID\":\"p\",\"id\":\"m\"}}}"
+     }
+    ],
+    "POST /api/session/ses_attncallID/generate": [
+     {
+      "status": 429,
+      "body": "rate limit exceeded"
+     }
+    ]
+   },
+   "asked": [
+    "POST /api/session application/json {\"id\":\"ses_attncallID\",\"location\":{\"directory\":\"/w\"},\"model\":{\"providerID\":\"p\",\"id\":\"m\"},\"metadata\":{\"attn\":\"model call\"},\"permissions\":[{\"action\":\"*\",\"resource\":\"*\",\"effect\":\"deny\"}]}",
+    "PATCH /api/session/ses_attncallID application/json {\"archived\":true}",
+    "POST /api/session/ses_attncallID/generate application/json {\"prompt\":\"in\"}",
+    "DELETE /api/session/ses_attncallID"
+   ],
+   "got": "error: headless agent process failed:  \"\"  \"POST /api/session/ses_attncallID/generate: HTTP 429: rate limit exceeded\" 0 0 0 0 0 0"
+  },
+  "no provider": {
+   "system": "",
+   "input": "in",
+   "schema": "",
+   "model": "m",
+   "effort": "",
+   "dir": "/w",
+   "answers": {},
+   "asked": [],
+   "got": "error: OpenCode model \"m\" names no provider; pick one from the model list, such as provider/model:  \"\"  \"\" 0 0 0 0 0 0"
+  },
+  "not created": {
+   "system": "",
+   "input": "in",
+   "schema": "",
+   "model": "p/m",
+   "effort": "",
+   "dir": "/w",
+   "answers": {
+    "DELETE /api/session/ses_attncallID": [
+     {
+      "status": 200,
+      "body": "{}"
+     }
+    ],
+    "PATCH /api/session/ses_attncallID": [
+     {
+      "status": 200,
+      "body": "{}"
+     }
+    ],
+    "POST /api/session": [
+     {
+      "status": 500,
+      "body": "no"
+     }
+    ],
+    "POST /api/session/ses_attncallID/generate": [
+     {
+      "status": 200,
+      "body": "{\"data\":{\"text\":\"\",\"cost\":0.5,\"tokens\":{\"input\":10,\"output\":5,\"reasoning\":2,\"cache\":{\"read\":3,\"write\":4}}}}"
+     }
+    ]
+   },
+   "asked": [
+    "POST /api/session application/json {\"id\":\"ses_attncallID\",\"location\":{\"directory\":\"/w\"},\"model\":{\"providerID\":\"p\",\"id\":\"m\"},\"metadata\":{\"attn\":\"model call\"},\"permissions\":[{\"action\":\"*\",\"resource\":\"*\",\"effect\":\"deny\"}]}",
+    "DELETE /api/session/ses_attncallID"
+   ],
+   "got": "error: open the call's OpenCode conversation: POST /api/session: HTTP 500: no:  \"\"  \"\" 0 0 0 0 0 0"
+  },
+  "only effort": {
+   "system": "",
+   "input": "in",
+   "schema": "",
+   "model": "",
+   "effort": "low",
+   "dir": "/w",
+   "answers": {},
+   "asked": [],
+   "got": "error: OpenCode takes an effort only with a model:  \"\"  \"\" 0 0 0 0 0 0"
+  },
+  "structured": {
+   "system": "system",
+   "input": "in",
+   "schema": " {\"type\":\"object\"} ",
+   "model": "p/m",
+   "effort": "",
+   "dir": "/w",
+   "answers": {
+    "DELETE /api/session/ses_attncallID": [
+     {
+      "status": 200,
+      "body": "{}"
+     }
+    ],
+    "PATCH /api/session/ses_attncallID": [
+     {
+      "status": 200,
+      "body": "{}"
+     }
+    ],
+    "POST /api/session": [
+     {
+      "status": 200,
+      "body": "{\"data\":{\"id\":\"ses_attncallID\",\"model\":{\"providerID\":\"p\",\"id\":\"m\"}}}"
+     }
+    ],
+    "POST /api/session/ses_attncallID/generate": [
+     {
+      "status": 200,
+      "body": "{\"data\":{\"text\":\"so: {\\\"a\\\":1}.\",\"cost\":0.5,\"tokens\":{\"input\":10,\"output\":5,\"reasoning\":2,\"cache\":{\"read\":3,\"write\":4}}}}"
+     }
+    ]
+   },
+   "asked": [
+    "POST /api/session application/json {\"id\":\"ses_attncallID\",\"location\":{\"directory\":\"/w\"},\"model\":{\"providerID\":\"p\",\"id\":\"m\"},\"metadata\":{\"attn\":\"model call\"},\"permissions\":[{\"action\":\"*\",\"resource\":\"*\",\"effect\":\"deny\"}]}",
+    "PATCH /api/session/ses_attncallID application/json {\"archived\":true}",
+    "POST /api/session/ses_attncallID/generate application/json {\"prompt\":\"system\\n\\nRespond with a single JSON value matching this JSON Schema and nothing else (no markdown fences, no commentary):\\n{\\\"type\\\":\\\"object\\\"}\\n\\nin\"}",
+    "DELETE /api/session/ses_attncallID"
+   ],
+   "got": "ok: p/m \"so: {\\\"a\\\":1}.\" {\"a\":1} \"\" 17 7 3 4 0.5 1"
+  },
+  "unstructured": {
+   "system": "",
+   "input": "in",
+   "schema": " {\"type\":\"object\"} ",
+   "model": "p/m",
+   "effort": "",
+   "dir": "/w",
+   "answers": {
+    "DELETE /api/session/ses_attncallID": [
+     {
+      "status": 200,
+      "body": "{}"
+     }
+    ],
+    "PATCH /api/session/ses_attncallID": [
+     {
+      "status": 200,
+      "body": "{}"
+     }
+    ],
+    "POST /api/session": [
+     {
+      "status": 200,
+      "body": "{\"data\":{\"id\":\"ses_attncallID\",\"model\":{\"providerID\":\"p\",\"id\":\"m\"}}}"
+     }
+    ],
+    "POST /api/session/ses_attncallID/generate": [
+     {
+      "status": 200,
+      "body": "{\"data\":{\"text\":\"[1]\",\"cost\":0.5,\"tokens\":{\"input\":10,\"output\":5,\"reasoning\":2,\"cache\":{\"read\":3,\"write\":4}}}}"
+     }
+    ]
+   },
+   "asked": [
+    "POST /api/session application/json {\"id\":\"ses_attncallID\",\"location\":{\"directory\":\"/w\"},\"model\":{\"providerID\":\"p\",\"id\":\"m\"},\"metadata\":{\"attn\":\"model call\"},\"permissions\":[{\"action\":\"*\",\"resource\":\"*\",\"effect\":\"deny\"}]}",
+    "PATCH /api/session/ses_attncallID application/json {\"archived\":true}",
+    "POST /api/session/ses_attncallID/generate application/json {\"prompt\":\"Respond with a single JSON value matching this JSON Schema and nothing else (no markdown fences, no commentary):\\n{\\\"type\\\":\\\"object\\\"}\\n\\nin\"}",
+    "DELETE /api/session/ses_attncallID"
+   ],
+   "got": "ok: p/m \"[1]\"  \"\" 17 7 3 4 0.5 1"
+  },
+  "words": {
+   "system": "",
+   "input": " in ",
+   "schema": "",
+   "model": "p/m",
+   "effort": "low",
+   "dir": "/work/../w",
+   "answers": {
+    "DELETE /api/session/ses_attncallID": [
+     {
+      "status": 200,
+      "body": "{}"
+     }
+    ],
+    "PATCH /api/session/ses_attncallID": [
+     {
+      "status": 200,
+      "body": "{}"
+     }
+    ],
+    "POST /api/session": [
+     {
+      "status": 200,
+      "body": "{\"data\":{\"id\":\"ses_attncallID\",\"model\":{\"providerID\":\"p\",\"id\":\"m\"}}}"
+     }
+    ],
+    "POST /api/session/ses_attncallID/generate": [
+     {
+      "status": 200,
+      "body": "{\"data\":{\"text\":\" words \\n\",\"cost\":0.5,\"tokens\":{\"input\":10,\"output\":5,\"reasoning\":2,\"cache\":{\"read\":3,\"write\":4}}}}"
+     }
+    ]
+   },
+   "asked": [
+    "POST /api/session application/json {\"id\":\"ses_attncallID\",\"location\":{\"directory\":\"/w\"},\"model\":{\"providerID\":\"p\",\"id\":\"m\",\"variant\":\"low\"},\"metadata\":{\"attn\":\"model call\"},\"permissions\":[{\"action\":\"*\",\"resource\":\"*\",\"effect\":\"deny\"}]}",
+    "PATCH /api/session/ses_attncallID application/json {\"archived\":true}",
+    "POST /api/session/ses_attncallID/generate application/json {\"prompt\":\" in \"}",
+    "DELETE /api/session/ses_attncallID"
+   ],
+   "got": "ok: p/m \"words\"  \"\" 17 7 3 4 0.5 1"
+  }
+ },
+ "requests": {
+  "allow once": {
+   "answers": {},
+   "asked": [
+    "POST /api/session/ses%20a%2Fb%3Fc&d%3C%C3%A9%3E%25/permission/per%2F1/reply application/json {\"decision\":\"once\"}"
+   ],
+   "got": "error: not found"
+  },
+  "archive": {
+   "answers": {
+    "PATCH /api/session/ses_a": [
+     {
+      "status": 200,
+      "body": ""
+     }
+    ]
+   },
+   "asked": [
+    "PATCH /api/session/ses_a application/json {\"archived\":true}"
+   ],
+   "got": "ok"
+  },
+  "create": {
+   "answers": {
+    "POST /api/session": [
+     {
+      "status": 200,
+      "body": "{\"data\":null}"
+     }
+    ]
+   },
+   "asked": [
+    "POST /api/session application/json {\"id\":\"ses_a\",\"location\":{\"directory\":\"/a\\u0026b\"},\"model\":{\"providerID\":\"p\",\"id\":\"m\"},\"metadata\":{\"attn\":\"s\"},\"permissions\":[{\"action\":\"*\",\"resource\":\"*\",\"effect\":\"deny\"}]}"
+   ],
+   "got": "ok"
+  },
+  "delete": {
+   "answers": {
+    "DELETE /api/session/ses_a": [
+     {
+      "status": 200,
+      "body": ""
+     }
+    ]
+   },
+   "asked": [
+    "DELETE /api/session/ses_a"
+   ],
+   "got": "ok"
+  },
+  "interrupt": {
+   "answers": {
+    "POST /api/session/ses_a/interrupt?resume=false": [
+     {
+      "status": 200,
+      "body": "{\"interrupted\":true}"
+     }
+    ]
+   },
+   "asked": [
+    "POST /api/session/ses_a/interrupt?resume=false application/json {}"
+   ],
+   "got": "ok true"
+  },
+  "messages": {
+   "answers": {},
+   "asked": [
+    "GET /api/session/ses_a/message?limit=2&order=desc&type=user"
+   ],
+   "got": "error: not found"
+  },
+  "messages after": {
+   "answers": {},
+   "asked": [
+    "GET /api/session/ses_a/message?cursor=c%3D1%26&limit=2"
+   ],
+   "got": "error: not found"
+  },
+  "models": {
+   "answers": {
+    "GET /api/model": [
+     {
+      "status": 200,
+      "body": "{\"data\":[{\"id\":\"m/1\",\"providerID\":\"p\",\"name\":\"M\",\"variants\":[{\"id\":\"low\"},{\"id\":\"high\"}]},{\"id\":\"n\",\"providerID\":\"q\"}]}"
+     }
+    ]
+   },
+   "asked": [
+    "GET /api/model"
+   ],
+   "got": "ok [{\"access\":\"unknown\",\"description\":\"\",\"detail\":\"\",\"effort_levels\":[\"low\",\"high\"],\"effort_support\":\"supported\",\"family\":\"m/1\",\"harness\":\"opencode\",\"id\":\"p/m/1\",\"name\":\"M\",\"one_shot\":\"\",\"provider\":\"p\",\"tier_source\":\"\"},{\"access\":\"unknown\",\"description\":\"\",\"detail\":\"\",\"effort_levels\":null,\"effort_support\":\"unsupported\",\"family\":\"n\",\"harness\":\"opencode\",\"id\":\"q/n\",\"name\":\"\",\"one_shot\":\"\",\"provider\":\"q\",\"tier_source\":\"\"}] Models this profile's OpenCode server offers. Listing a model does not confirm account access."
+  },
+  "permissions": {
+   "answers": {
+    "GET /api/session/ses_a/permission": [
+     {
+      "status": 200,
+      "body": "{\"data\":[{\"id\":\"p\",\"action\":\"shell\",\"resources\":[\"a\",\"b\"]}]}"
+     }
+    ]
+   },
+   "asked": [
+    "GET /api/session/ses_a/permission"
+   ],
+   "got": "ok shell a, b"
+  },
+  "prompt": {
+   "answers": {
+    "POST /api/session/ses_a/prompt": [
+     {
+      "status": 200,
+      "body": "{}"
+     }
+    ]
+   },
+   "asked": [
+    "POST /api/session/ses_a/prompt application/json {\"id\":\"m\",\"text\":\"t\",\"resume\":false}"
+   ],
+   "got": "ok"
+  },
+  "reload": {
+   "answers": {},
+   "asked": [
+    "POST /api/location/reload"
+   ],
+   "got": "error: not found"
+  },
+  "session": {
+   "answers": {},
+   "asked": [
+    "GET /api/session/ses%20a%2Fb%3Fc&d%3C%C3%A9%3E%25"
+   ],
+   "got": "error: not found"
+  },
+  "session failed": {
+   "answers": {
+    "GET /api/session/ses_a": [
+     {
+      "status": 500,
+      "body": "  \"broken\"\n"
+     }
+    ]
+   },
+   "asked": [
+    "GET /api/session/ses_a"
+   ],
+   "got": "error: GET /api/session/ses_a: HTTP 500: \"broken\""
+  },
+  "session unauthorized": {
+   "answers": {
+    "GET /api/session/ses_a": [
+     {
+      "status": 401,
+      "body": "{}"
+     }
+    ]
+   },
+   "asked": [
+    "GET /api/session/ses_a"
+   ],
+   "got": "error: the server refused attn's password"
+  },
+  "sessions": {
+   "answers": {
+    "GET /api/session?cursor=x%2Fy%3D&parentID=a+b%26": [
+     {
+      "status": 200,
+      "body": "{\"data\":[{\"id\":\"two\"}]}"
+     }
+    ],
+    "GET /api/session?parentID=a+b%26": [
+     {
+      "status": 200,
+      "body": "{\"data\":[{\"id\":\"one\"}],\"cursor\":{\"next\":\"x/y=\"}}"
+     }
+    ]
+   },
+   "asked": [
+    "GET /api/session?parentID=a+b%26",
+    "GET /api/session?cursor=x%2Fy%3D&parentID=a+b%26"
+   ],
+   "got": "ok one two"
+  },
+  "synthetic": {
+   "answers": {},
+   "asked": [
+    "POST /api/session/ses%20a%2Fb%3Fc&d%3C%C3%A9%3E%25/synthetic application/json {\"id\":\"msg_1\",\"text\":\"a \\u003cb\\u003e \\u0026 \\u2028 \\\"é\\\"\",\"resume\":true,\"delivery\":\"steer\"}"
+   ],
+   "got": "error: not found"
+  }
+ },
+ "routes": {
+  "a subagent": {
+   "method": "POST",
+   "path": "/route",
+   "launch": "launch1",
+   "body": "{\"type\":\"session\",\"sessionID\":\"ses_c\"}",
+   "answers": {
+    "GET /api/session/ses_2": [
+     {
+      "status": 200,
+      "body": "{\"data\":{\"id\":\"ses_2\"}}"
+     }
+    ],
+    "GET /api/session/ses_c": [
+     {
+      "status": 200,
+      "body": "{\"data\":{\"id\":\"ses_c\",\"parentID\":\"ses_2\"}}"
+     }
+    ]
+   },
+   "status": 204,
+   "said": "",
+   "told": [
+    "moved term_1 ses_2 confirmed=true forked=false"
+   ],
+   "shows": "ses_2"
+  },
+  "elsewhere": {
+   "method": "POST",
+   "path": "/other",
+   "launch": "launch1",
+   "body": "{\"type\":\"session\",\"sessionID\":\"ses_2\"}",
+   "answers": {},
+   "status": 404,
+   "said": "404 page not found\n",
+   "told": [],
+   "shows": "ses_1"
+  },
+  "forked": {
+   "method": "POST",
+   "path": "/route",
+   "launch": "launch1",
+   "body": "{\"type\":\"session\",\"sessionID\":\"ses_2\"}",
+   "answers": {
+    "GET /api/session/ses_2": [
+     {
+      "status": 200,
+      "body": "{\"data\":{\"id\":\"ses_2\",\"fork\":{\"sessionID\":\"ses_1\"}}}"
+     }
+    ]
+   },
+   "status": 204,
+   "said": "",
+   "told": [
+    "moved term_1 ses_2 confirmed=true forked=true"
+   ],
+   "shows": "ses_2"
+  },
+  "home": {
+   "method": "POST",
+   "path": "/route",
+   "launch": "launch1",
+   "body": "{\"type\":\"home\"} and more",
+   "answers": {},
+   "status": 204,
+   "said": "",
+   "told": [],
+   "shows": ""
+  },
+  "moved": {
+   "method": "POST",
+   "path": "/route",
+   "launch": "launch1",
+   "body": "{\"type\":\"session\",\"sessionID\":\"ses_2\"}",
+   "answers": {
+    "GET /api/session/ses_2": [
+     {
+      "status": 200,
+      "body": "{\"data\":{\"id\":\"ses_2\"}}"
+     }
+    ]
+   },
+   "status": 204,
+   "said": "",
+   "told": [
+    "moved term_1 ses_2 confirmed=true forked=false"
+   ],
+   "shows": "ses_2"
+  },
+  "no such": {
+   "method": "POST",
+   "path": "/route",
+   "launch": "launch1",
+   "body": "{\"type\":\"session\",\"sessionID\":\"ses_2\"}",
+   "answers": {},
+   "status": 404,
+   "said": "read conversation ses_2: not found\n",
+   "told": [
+    "log opencode: the view of terminal term_1: read conversation ses_2: not found"
+   ],
+   "shows": "ses_1"
+  },
+  "not JSON": {
+   "method": "POST",
+   "path": "/route",
+   "launch": "launch1",
+   "body": "words",
+   "answers": {},
+   "status": 400,
+   "said": "",
+   "told": [],
+   "shows": "ses_1"
+  },
+  "nothing": {
+   "method": "POST",
+   "path": "/route",
+   "launch": "launch1",
+   "body": "",
+   "answers": {},
+   "status": 400,
+   "said": "",
+   "told": [],
+   "shows": "ses_1"
+  },
+  "reading": {
+   "method": "GET",
+   "path": "/route",
+   "launch": "launch1",
+   "body": "{\"type\":\"session\",\"sessionID\":\"ses_2\"}",
+   "answers": {},
+   "status": 404,
+   "said": "404 page not found\n",
+   "told": [],
+   "shows": "ses_1"
+  },
+  "refused": {
+   "method": "POST",
+   "path": "/route",
+   "launch": "launch1",
+   "body": "{\"type\":\"session\",\"sessionID\":\"ses_2\"}",
+   "answers": {
+    "GET /api/session/ses_2": [
+     {
+      "status": 500,
+      "body": "no"
+     }
+    ]
+   },
+   "status": 503,
+   "said": "read conversation ses_2: GET /api/session/ses_2: HTTP 500: no\n",
+   "told": [
+    "log opencode: the view of terminal term_1: read conversation ses_2: GET /api/session/ses_2: HTTP 500: no"
+   ],
+   "shows": "ses_1"
+  },
+  "stale": {
+   "method": "POST",
+   "path": "/route",
+   "launch": "launch0",
+   "body": "{\"type\":\"session\",\"sessionID\":\"ses_2\"}",
+   "answers": {},
+   "status": 409,
+   "said": "this report comes from an OpenCode interface attn has since relaunched\n",
+   "told": [],
+   "shows": "ses_1"
+  },
+  "the same": {
+   "method": "POST",
+   "path": "/route",
+   "launch": "launch1",
+   "body": "{\"type\":\"session\",\"sessionID\":\"ses_1\"}",
+   "answers": {
+    "GET /api/session/ses_1": [
+     {
+      "status": 200,
+      "body": "{\"data\":{\"id\":\"ses_1\"}}"
+     }
+    ]
+   },
+   "status": 204,
+   "said": "",
+   "told": [],
+   "shows": "ses_1"
+  },
+  "too deep": {
+   "method": "POST",
+   "path": "/route",
+   "launch": "launch1",
+   "body": "{\"type\":\"session\",\"sessionID\":\"ses_0\"}",
+   "answers": {
+    "GET /api/session/ses_0": [
+     {
+      "status": 200,
+      "body": "{\"data\":{\"id\":\"ses_0\",\"parentID\":\"ses_1\"}}"
+     }
+    ],
+    "GET /api/session/ses_1": [
+     {
+      "status": 200,
+      "body": "{\"data\":{\"id\":\"ses_1\",\"parentID\":\"ses_2\"}}"
+     }
+    ],
+    "GET /api/session/ses_2": [
+     {
+      "status": 200,
+      "body": "{\"data\":{\"id\":\"ses_2\",\"parentID\":\"ses_3\"}}"
+     }
+    ],
+    "GET /api/session/ses_3": [
+     {
+      "status": 200,
+      "body": "{\"data\":{\"id\":\"ses_3\",\"parentID\":\"ses_4\"}}"
+     }
+    ],
+    "GET /api/session/ses_4": [
+     {
+      "status": 200,
+      "body": "{\"data\":{\"id\":\"ses_4\",\"parentID\":\"ses_5\"}}"
+     }
+    ],
+    "GET /api/session/ses_5": [
+     {
+      "status": 200,
+      "body": "{\"data\":{\"id\":\"ses_5\",\"parentID\":\"ses_6\"}}"
+     }
+    ],
+    "GET /api/session/ses_6": [
+     {
+      "status": 200,
+      "body": "{\"data\":{\"id\":\"ses_6\",\"parentID\":\"ses_7\"}}"
+     }
+    ],
+    "GET /api/session/ses_7": [
+     {
+      "status": 200,
+      "body": "{\"data\":{\"id\":\"ses_7\",\"parentID\":\"ses_8\"}}"
+     }
+    ],
+    "GET /api/session/ses_8": [
+     {
+      "status": 200,
+      "body": "{\"data\":{\"id\":\"ses_8\",\"parentID\":\"ses_9\"}}"
+     }
+    ],
+    "GET /api/session/ses_9": [
+     {
+      "status": 200,
+      "body": "{\"data\":{\"id\":\"ses_9\",\"parentID\":\"ses_10\"}}"
+     }
+    ]
+   },
+   "status": 422,
+   "said": "conversation ses_0 nests deeper than 8: conversation nests deeper than allowed\n",
+   "told": [
+    "log opencode: the view of terminal term_1: conversation ses_0 nests deeper than 8: conversation nests deeper than allowed"
+   ],
+   "shows": "ses_1"
+  }
+ }
+}

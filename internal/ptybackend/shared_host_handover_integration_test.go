@@ -178,7 +178,8 @@ func TestSharedHost_ABuildThatFailsToAdoptHandsEveryTerminalBack(t *testing.T) {
 
 type handoverWorld struct {
 	root    string
-	running *WorkerBackend
+	starts  startsBackend
+	running testBackend
 }
 
 func newHandoverWorld(t *testing.T) *handoverWorld {
@@ -190,16 +191,16 @@ func newHandoverWorld(t *testing.T) *handoverWorld {
 	t.Cleanup(func() { _ = os.RemoveAll(root) })
 	previous := buildinfo.SnapshotFormat
 	t.Cleanup(func() { buildinfo.SnapshotFormat = previous })
-	return &handoverWorld{root: root}
+	return &handoverWorld{root: root, starts: newTestBackend}
 }
 
-func (w *handoverWorld) backend(t *testing.T, format, binary string) *WorkerBackend {
+func (w *handoverWorld) backend(t *testing.T, format, binary string) testBackend {
 	t.Helper()
 	if w.running != nil {
 		_ = w.running.Shutdown(context.Background())
 	}
 	buildinfo.SnapshotFormat = format
-	backend, err := NewSharedHost(WorkerBackendConfig{
+	backend, err := w.starts(t, WorkerBackendConfig{
 		DataRoot: w.root, DaemonInstanceID: "d-handover", BinaryPath: binary, Logf: log.Printf,
 	})
 	if err != nil {
@@ -231,7 +232,7 @@ type filledTerminal struct {
 	screen   *pty.ViewportSnapshot
 }
 
-func fillTerminal(t *testing.T, backend *WorkerBackend, id harness.TerminalID) filledTerminal {
+func fillTerminal(t *testing.T, backend testBackend, id harness.TerminalID) filledTerminal {
 	t.Helper()
 	_, live, err := backend.Attach(context.Background(), id, "fill", AttachOptions{OmitReplay: true})
 	if err != nil {
@@ -253,7 +254,7 @@ func fillTerminal(t *testing.T, backend *WorkerBackend, id harness.TerminalID) f
 	return filledTerminal{id: id, shellPID: info.PID, screen: snapshot.Screen}
 }
 
-func (f filledTerminal) requireCarriedBy(t *testing.T, backend *WorkerBackend, format string) {
+func (f filledTerminal) requireCarriedBy(t *testing.T, backend testBackend, format string) {
 	t.Helper()
 	info, err := backend.SessionInfo(context.Background(), f.id)
 	if err != nil {

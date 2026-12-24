@@ -9,15 +9,23 @@ workspace = true
 
 [dependencies]
 attn-protocol = { path = "../../cli/protocol", features = ["missing_as_zero"] }
+base64 = "0.23.1"
+entities = "1.0.1"
 libc = "=0.2.191"
+libyaml-safer = { version = "0.3.0", default-features = false }
 parking_lot = "=0.12.5"
-rusqlite = { version = "=0.42.0", features = ["bundled", "functions"] }
+rusqlite = { version = "=0.42.0", features = ["bundled", "functions", "hooks"] }
 serde = { version = "1.0.230", features = ["derive"] }
-serde_json = { version = "=1.0.154", features = ["float_roundtrip", "raw_value"] }
+serde_json = { version = "=1.0.154", features = ["float_roundtrip", "raw_value", "unbounded_depth"] }
+stacker = "0.1.25"
 tokio = { version = "=1.55.0", features = ["rt-multi-thread", "net", "io-util", "sync", "time", "macros", "process", "signal"] }
 tokio-util = { version = "=0.7.20", features = ["rt"] }
 # 0.1.4 is Unicode 17, as Go 1.27's unicode package is; tests/golang.rs fails when Go moves.
 unicode-properties = { version = "=0.1.4", default-features = false, features = ["general-category"] }
+
+[[test]]
+name = "open_files"
+harness = false
 
 [dev-dependencies]
 flate2 = "1.1.11"

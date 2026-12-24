@@ -20,7 +20,7 @@ commands:
     grant: own
     effect: record
     doc: |
-      Places a chat card in your own chat: a module screen drawn among the messages. The screen must declare `place = "chat"`. The card is drawn below your answer. A key ask, seed or bot in `subject` must name one in your profile.
+      Places a chat card in your own chat: a module screen drawn among the messages, in the desktop app and on the phone. The screen must declare `place = "chat"`. The card is drawn below your answer. A key ask, seed or bot in `subject` must name one in your profile.
     args:
       - {name: card, type: card, required: true, cli: pos, doc: "the screen, as <module>/<screen>"}
       - {name: subject, type: subject, cli: "--subject", doc: "what the screen is opened for, a JSON object"}

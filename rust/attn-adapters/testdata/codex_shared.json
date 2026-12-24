@@ -1,0 +1,6569 @@
+{
+ "a terminal": [
+  {
+   "do": {
+    "do": "install",
+    "version": "0.164.0"
+   },
+   "out": null,
+   "then": {}
+  },
+  {
+   "do": {
+    "do": "start"
+   },
+   "out": null,
+   "then": {
+    "host": [
+     "cron codex_update_check every 24h0m0s, on start true"
+    ]
+   }
+  },
+  {
+   "do": {
+    "do": "set",
+    "values": {
+     "tools": {
+      "codex:p": {
+       "credential": "secret-p",
+       "instructions": "# Map\n- ask: ask the user\n- tell: tell the user\n",
+       "url": "http://127.0.0.1:1/mcp"
+      },
+      "t-one": {
+       "credential": "secret-t",
+       "instructions": "- ask: ask the user\n",
+       "url": "http://127.0.0.1:1/mcp"
+      }
+     }
+    }
+   },
+   "out": null,
+   "then": {}
+  },
+  {
+   "do": {
+    "do": "set",
+    "values": {
+     "sessions": [
+      {
+       "cap": 200000,
+       "crew": true,
+       "dir": "{root}/work",
+       "dirs": [
+        "{root}/notes"
+       ],
+       "id": "one",
+       "profile": "p",
+       "route": "bypass",
+       "state": "launching",
+       "terminal": "t-one"
+      }
+     ]
+    }
+   },
+   "out": null,
+   "then": {}
+  },
+  {
+   "do": {
+    "answers": {
+     "config/read": {
+      "result": {
+       "config": {
+        "developer_instructions": "Be brief.",
+        "limit": 1.5,
+        "mcp_servers": {
+         "taken": {}
+        },
+        "model": "gpt-6"
+       }
+      }
+     },
+     "thread/loaded/list": {
+      "result": {
+       "data": []
+      }
+     },
+     "thread/start": {
+      "result": {
+       "thread": {
+        "id": "c1",
+        "path": "{root}/codex/sessions/2026/rollout-c1.jsonl",
+        "status": {
+         "type": "idle"
+        }
+       }
+      }
+     }
+    },
+    "do": "answer"
+   },
+   "out": null,
+   "then": {}
+  },
+  {
+   "do": {
+    "dir": "{root}/work",
+    "do": "launch",
+    "profile": "p",
+    "reason": "start",
+    "session": "one",
+    "terminal": "t-one",
+    "trusted": true
+   },
+   "out": {
+    "argv": [
+     "attn-agent",
+     "ATTN_CODEX_EXECUTABLE",
+     "{root}/bin/codex",
+     "{root}/bin/codex",
+     "--remote",
+     "unix://{sockets}/t-338f7079370d1c2e.sock",
+     "-c",
+     "check_for_update_on_startup=false",
+     "-C",
+     "{root}/work"
+    ],
+    "executable": "{root}/bin/codex",
+    "login": true,
+    "titles": "codex-titles"
+   },
+   "then": {
+    "log": [
+     "shared Codex: started the app-server of profile p in terminal codex-server-148de9c5 with an open-file limit of *"
+    ],
+    "ran": [
+     "{root}/bin/codex --version",
+     "{root}/bin/codex --version"
+    ],
+    "server": [
+     {
+      "asked": "initialize",
+      "params": {
+       "capabilities": {
+        "experimentalApi": true
+       },
+       "clientInfo": {
+        "name": "codex-tui",
+        "version": "1"
+       }
+      }
+     },
+     {
+      "told": "initialized"
+     },
+     {
+      "asked": "thread/loaded/list",
+      "params": {}
+     }
+    ],
+    "terminals": [
+     "remove codex-server-148de9c5",
+     {
+      "agent": "codex-app-server",
+      "argv": [
+       "/bin/sh",
+       "-c",
+       "\nulimit -Sn \"$1\"\nshift\nexec \"$@\"\n",
+       "attn-codex-server",
+       "{root}/bin/codex",
+       "app-server",
+       "-c",
+       "features.hooks=true",
+       "-c",
+       "features.terminal_resize_reflow=true",
+       "-c",
+       "hooks.state={ \"/<session-flags>/config.toml:session_start:0:0\" = { trusted_hash = \"sha256:*\" }, \"/<session-flags>/config.toml:user_prompt_submit:0:0\" = { trusted_hash = \"sha256:*\" }, \"/<session-flags>/config.toml:permission_request:0:0\" = { trusted_hash = \"sha256:*\" }, \"/<session-flags>/config.toml:pre_tool_use:0:0\" = { trusted_hash = \"sha256:*\" }, \"/<session-flags>/config.toml:post_tool_use:0:0\" = { trusted_hash = \"sha256:*\" }, \"/<session-flags>/config.toml:stop:0:0\" = { trusted_hash = \"sha256:*\" } }",
+       "-c",
+       "hooks.SessionStart=[{ matcher = \"startup|resume|clear|compact\", hooks = [{ type = \"command\", command = \"env 'ATTN_CODEX_SHARED_PROFILE=p' 'ATTN_TERMINAL_ID=' 'ATTN_SESSION_ID=' '{attn}' '_hook-session-start'\", timeout = 5 }] }]",
+       "-c",
+       "hooks.UserPromptSubmit=[{ hooks = [{ type = \"command\", command = \"env 'ATTN_CODEX_SHARED_PROFILE=p' 'ATTN_TERMINAL_ID=' 'ATTN_SESSION_ID=' '{attn}' '_hook-state' 'working' 'user_prompt_submit'\", timeout = 5 }] }]",
+       "-c",
+       "hooks.PermissionRequest=[{ matcher = \"*\", hooks = [{ type = \"command\", command = \"env 'ATTN_CODEX_SHARED_PROFILE=p' 'ATTN_TERMINAL_ID=' 'ATTN_SESSION_ID=' '{attn}' '_hook-state' 'pending_approval'\", timeout = 5 }] }]",
+       "-c",
+       "hooks.PreToolUse=[{ matcher = \"*\", hooks = [{ type = \"command\", command = \"env 'ATTN_CODEX_SHARED_PROFILE=p' 'ATTN_TERMINAL_ID=' 'ATTN_SESSION_ID=' '{attn}' '_hook-state' 'working'\", timeout = 5 }] }]",
+       "-c",
+       "hooks.PostToolUse=[{ matcher = \"*\", hooks = [{ type = \"command\", command = \"env 'ATTN_CODEX_SHARED_PROFILE=p' 'ATTN_TERMINAL_ID=' 'ATTN_SESSION_ID=' '{attn}' '_hook-tool-use'\", timeout = 5 }] }]",
+       "-c",
+       "hooks.Stop=[{ hooks = [{ type = \"command\", command = \"env 'ATTN_CODEX_SHARED_PROFILE=p' 'ATTN_TERMINAL_ID=' 'ATTN_SESSION_ID=' '{attn}' '_hook-stop'\", timeout = 5 }] }]",
+       "-c",
+       "shell_environment_policy.set.ATTN_CODEX_SHARED_PROFILE=\"p\"",
+       "-c",
+       "shell_environment_policy.set.ATTN_TERMINAL_ID=\"\"",
+       "-c",
+       "shell_environment_policy.set.ATTN_SESSION_ID=\"\"",
+       "-c",
+       "shell_environment_policy.set.ATTN_AGENT=\"codex\"",
+       "-c",
+       "shell_environment_policy.set.ATTN_SOCKET_PATH=\"{root}/attn.sock\"",
+       "-c",
+       "shell_environment_policy.set.ATTN_WRAPPER_PATH=\"{attn}\"",
+       "--listen",
+       "unix://{sockets}/148de9c5.sock"
+      ],
+      "dir": "{sockets}",
+      "env": null,
+      "executable": "{root}/bin/codex-0.164.0",
+      "label": "Codex app-server",
+      "start": "codex-server-148de9c5"
+     }
+    ],
+    "views": [
+     "save t-one codex-app-server p"
+    ]
+   }
+  },
+  {
+   "do": {
+    "dir": "{root}/work",
+    "do": "launch",
+    "profile": "p",
+    "reason": "reload",
+    "session": "one",
+    "terminal": "t-one"
+   },
+   "out": {
+    "argv": [
+     "attn-agent",
+     "ATTN_CODEX_EXECUTABLE",
+     "{root}/bin/codex",
+     "{root}/bin/codex",
+     "--remote",
+     "unix://{sockets}/t-338f7079370d1c2e.sock",
+     "-c",
+     "check_for_update_on_startup=false",
+     "-C",
+     "{root}/work"
+    ],
+    "executable": "{root}/bin/codex",
+    "login": true,
+    "titles": "codex-titles"
+   },
+   "then": {}
+  },
+  {
+   "do": {
+    "do": "state",
+    "profile": "p"
+   },
+   "out": {
+    "event": "shared_codex_changed",
+    "profile_id": "p",
+    "shared_codex": {
+     "installed_version": "0.164.0",
+     "restart": "none",
+     "running_version": "0.164.0"
+    }
+   },
+   "then": {}
+  },
+  {
+   "do": {
+    "do": "open",
+    "terminal": "t-one",
+    "version": "0.163.0"
+   },
+   "out": {
+    "result": {
+     "userAgent": "codex-tui/0.164.0 (test)"
+    }
+   },
+   "then": {
+    "tui 0.163.0": [
+     {
+      "asked": "initialize",
+      "params": {
+       "clientInfo": {
+        "name": "codex-tui",
+        "version": "0.163.0"
+       }
+      }
+     }
+    ]
+   }
+  },
+  {
+   "do": {
+    "do": "ask",
+    "method": "config/read",
+    "name": "t-one",
+    "params": {
+     "includeLayers": true
+    }
+   },
+   "out": {
+    "result": {
+     "config": {
+      "developer_instructions": "Be brief.",
+      "limit": 1.5,
+      "mcp_servers": {
+       "taken": {}
+      },
+      "model": "gpt-6",
+      "projects": {
+       "{root}/work": {
+        "trust_level": "trusted"
+       }
+      }
+     }
+    }
+   },
+   "then": {
+    "tui 0.163.0": [
+     {
+      "asked": "config/read",
+      "params": {
+       "includeLayers": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "do": {
+    "do": "state",
+    "profile": "p"
+   },
+   "out": {
+    "event": "shared_codex_changed",
+    "profile_id": "p",
+    "shared_codex": {
+     "installed_version": "0.164.0",
+     "restart": "none",
+     "running_version": "0.164.0",
+     "stale_sessions": [
+      "one"
+     ]
+    }
+   },
+   "then": {}
+  },
+  {
+   "do": {
+    "do": "ask",
+    "method": "thread/start",
+    "name": "t-one",
+    "params": {
+     "config": {
+      "a.b": true
+     },
+     "cwd": null,
+     "model": "gpt-6"
+    }
+   },
+   "out": {
+    "result": {
+     "thread": {
+      "id": "c1",
+      "path": "{root}/codex/sessions/2026/rollout-c1.jsonl",
+      "status": {
+       "type": "idle"
+      }
+     }
+    }
+   },
+   "then": {
+    "log": [
+     "shared Codex materialize: terminal=t-one profile=p conversation=c1 op=thread/inject_items elapsed=* deadline=1m0s outcome=ok"
+    ],
+    "server": [
+     {
+      "asked": "config/read",
+      "params": {
+       "cwd": "{root}/work"
+      }
+     },
+     {
+      "asked": "thread/inject_items",
+      "params": {
+       "items": [
+        {
+         "content": [
+          {
+           "text": "attn opened this conversation.",
+           "type": "input_text"
+          }
+         ],
+         "role": "developer",
+         "type": "message"
+        }
+       ],
+       "threadId": "c1"
+      }
+     }
+    ],
+    "tui 0.163.0": [
+     {
+      "asked": "thread/start",
+      "params": {
+       "approvalPolicy": "never",
+       "config": {
+        "a.b": true,
+        "features.memories": false,
+        "mcp_servers.attn.http_headers.Authorization": "Bearer secret-p",
+        "mcp_servers.attn.tools.ask.approval_mode": "approve",
+        "mcp_servers.attn.tools.attn_record.approval_mode": "approve",
+        "mcp_servers.attn.tools.skill.approval_mode": "approve",
+        "mcp_servers.attn.tools.tell.approval_mode": "approve",
+        "mcp_servers.attn.url": "http://127.0.0.1:1/mcp?map=launch",
+        "memories.generate_memories": false,
+        "model_auto_compact_token_limit": 200000
+       },
+       "cwd": "{root}/work",
+       "developerInstructions": "Be brief.\n\nYou are one, with tools true.\n# Map\n- ask: ask the user\n- tell: tell the user",
+       "model": "gpt-6",
+       "runtimeWorkspaceRoots": [
+        "{root}/work",
+        "{root}/notes"
+       ],
+       "sandbox": "danger-full-access"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "do": {
+    "do": "set",
+    "values": {
+     "sessions": [
+      {
+       "cap": 200000,
+       "conversation": "c1",
+       "dir": "{root}/work",
+       "id": "one",
+       "profile": "p",
+       "route": "reviewer",
+       "state": "idle",
+       "terminal": "t-one"
+      }
+     ]
+    }
+   },
+   "out": null,
+   "then": {}
+  },
+  {
+   "do": {
+    "do": "say",
+    "method": "thread/started",
+    "params": {
+     "thread": {
+      "id": "c1",
+      "status": {
+       "type": "idle"
+      }
+     }
+    }
+   },
+   "out": null,
+   "then": {
+    "screen t-one": [
+     {
+      "method": "thread/started",
+      "params": {
+       "thread": {
+        "id": "c1",
+        "status": {
+         "type": "idle"
+        }
+       }
+      }
+     }
+    ]
+   }
+  },
+  {
+   "do": {
+    "do": "ask",
+    "method": "turn/start",
+    "name": "t-one",
+    "params": {
+     "input": [],
+     "threadId": "c1"
+    }
+   },
+   "out": {
+    "result": {}
+   },
+   "then": {
+    "server": [
+     {
+      "asked": "thread/read",
+      "params": {
+       "threadId": "c1"
+      }
+     }
+    ],
+    "tui 0.163.0": [
+     {
+      "asked": "turn/start",
+      "params": {
+       "input": [],
+       "threadId": "c1"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "do": {
+    "do": "say",
+    "method": "thread/status/changed",
+    "params": {
+     "status": {
+      "activeFlags": [],
+      "type": "active"
+     },
+     "threadId": "c1"
+    }
+   },
+   "out": null,
+   "then": {
+    "screen t-one": [
+     {
+      "method": "thread/status/changed",
+      "params": {
+       "status": {
+        "activeFlags": [],
+        "type": "active"
+       },
+       "threadId": "c1"
+      }
+     }
+    ],
+    "traces": [
+     {
+      "session": "one",
+      "turn": 1
+     }
+    ]
+   }
+  },
+  {
+   "do": {
+    "do": "say",
+    "method": "thread/name/updated",
+    "params": {
+     "threadId": "c1",
+     "threadName": " Fix the build "
+    }
+   },
+   "out": null,
+   "then": {
+    "events": [
+     {
+      "named": "one",
+      "title": "Fix the build"
+     }
+    ],
+    "screen t-one": [
+     {
+      "method": "thread/name/updated",
+      "params": {
+       "threadId": "c1",
+       "threadName": " Fix the build "
+      }
+     }
+    ]
+   }
+  },
+  {
+   "do": {
+    "do": "say",
+    "method": "thread/name/updated",
+    "params": {
+     "threadId": "c1",
+     "threadName": null
+    }
+   },
+   "out": null,
+   "then": {
+    "screen t-one": [
+     {
+      "method": "thread/name/updated",
+      "params": {
+       "threadId": "c1",
+       "threadName": null
+      }
+     }
+    ]
+   }
+  },
+  {
+   "do": {
+    "do": "say",
+    "method": "thread/status/changed",
+    "params": {
+     "status": {
+      "activeFlags": [
+       "waitingOnApproval"
+      ],
+      "type": "active"
+     },
+     "threadId": "c1"
+    }
+   },
+   "out": null,
+   "then": {
+    "screen t-one": [
+     {
+      "method": "thread/status/changed",
+      "params": {
+       "status": {
+        "activeFlags": [
+         "waitingOnApproval"
+        ],
+        "type": "active"
+       },
+       "threadId": "c1"
+      }
+     }
+    ],
+    "traces": [
+     {
+      "session": "one",
+      "turn": 2
+     }
+    ]
+   }
+  },
+  {
+   "do": {
+    "do": "say",
+    "method": "thread/status/changed",
+    "params": {
+     "status": {
+      "activeFlags": [],
+      "type": "idle"
+     },
+     "threadId": "c1"
+    }
+   },
+   "out": null,
+   "then": {
+    "events": [
+     {
+      "compaction": "one",
+      "input": "",
+      "reason": "",
+      "result": 3
+     }
+    ],
+    "screen t-one": [
+     {
+      "method": "thread/status/changed",
+      "params": {
+       "status": {
+        "activeFlags": [],
+        "type": "idle"
+       },
+       "threadId": "c1"
+      }
+     }
+    ],
+    "traces": [
+     {
+      "session": "one",
+      "turn": 4
+     }
+    ]
+   }
+  },
+  {
+   "do": {
+    "do": "identify",
+    "meta": {
+     "threadId": " c1 "
+    },
+    "subject": "codex:p"
+   },
+   "out": {
+    "refusal": null,
+    "session": "one",
+    "who": "shared Codex conversation c1"
+   },
+   "then": {}
+  },
+  {
+   "do": {
+    "do": "identify",
+    "meta": {
+     "threadId": "c-nobody"
+    },
+    "subject": "codex:p"
+   },
+   "out": {
+    "refusal": {
+     "Code": "no_session",
+     "Fix": "Call the tool from a conversation that an attn session shows.",
+     "Message": "no session of profile p holds Codex conversation c-nobody"
+    },
+    "session": "",
+    "who": "shared Codex conversation c-nobody"
+   },
+   "then": {
+    "server": [
+     {
+      "asked": "thread/read",
+      "params": {
+       "threadId": "c-nobody"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "do": {
+    "do": "identify",
+    "meta": {},
+    "subject": "codex:p"
+   },
+   "out": {
+    "refusal": {
+     "Code": "no_conversation",
+     "Fix": "Call the tool from a Codex conversation; Codex names it in _meta.threadId.",
+     "Message": "the call's _meta names no Codex conversation in threadId"
+    },
+    "session": "",
+    "who": "shared Codex of profile p"
+   },
+   "then": {}
+  },
+  {
+   "do": {
+    "caller": "server-env:CODEX_THREAD_ID@p:c1",
+    "do": "caller"
+   },
+   "out": {
+    "ours": true,
+    "profile": "p",
+    "session": "one",
+    "view": "t-one"
+   },
+   "then": {}
+  },
+  {
+   "do": {
+    "caller": "server-env:CODEX_THREAD_ID:c1",
+    "do": "caller"
+   },
+   "out": {
+    "ours": false,
+    "profile": "",
+    "session": "",
+    "view": ""
+   },
+   "then": {}
+  },
+  {
+   "do": {
+    "caller": "server-env:OTHER@p:c1",
+    "do": "caller"
+   },
+   "out": {
+    "ours": false,
+    "profile": "",
+    "session": "",
+    "view": ""
+   },
+   "then": {}
+  },
+  {
+   "do": {
+    "caller": "t-one",
+    "do": "caller"
+   },
+   "out": {
+    "ours": false,
+    "profile": "",
+    "session": "",
+    "view": ""
+   },
+   "then": {}
+  },
+  {
+   "do": {
+    "answers": {
+     "thread/start": {
+      "result": {
+       "thread": {
+        "id": "c2",
+        "path": "{root}/codex/sessions/2026/rollout-c2.jsonl"
+       }
+      }
+     }
+    },
+    "do": "answer"
+   },
+   "out": null,
+   "then": {}
+  },
+  {
+   "do": {
+    "do": "ask",
+    "method": "thread/start",
+    "name": "t-one",
+    "params": {
+     "cwd": "{root}/other"
+    }
+   },
+   "out": {
+    "result": {
+     "thread": {
+      "id": "c2",
+      "path": "{root}/codex/sessions/2026/rollout-c2.jsonl"
+     }
+    }
+   },
+   "then": {
+    "events": [
+     {
+      "confirmed": true,
+      "forked": false,
+      "moved": "t-one",
+      "path": "{root}/codex/sessions/2026/rollout-c2.jsonl",
+      "to": "c2"
+     }
+    ],
+    "log": [
+     "shared Codex materialize: terminal=t-one profile=p conversation=c2 op=thread/inject_items elapsed=* deadline=1m0s outcome=ok"
+    ],
+    "server": [
+     {
+      "asked": "thread/inject_items",
+      "params": {
+       "items": [
+        {
+         "content": [
+          {
+           "text": "attn opened this conversation.",
+           "type": "input_text"
+          }
+         ],
+         "role": "developer",
+         "type": "message"
+        }
+       ],
+       "threadId": "c2"
+      }
+     }
+    ],
+    "tui 0.163.0": [
+     {
+      "asked": "thread/start",
+      "params": {
+       "approvalPolicy": "on-request",
+       "approvalsReviewer": "auto_review",
+       "config": {
+        "mcp_servers.attn.http_headers.Authorization": "Bearer secret-p",
+        "mcp_servers.attn.tools.ask.approval_mode": "approve",
+        "mcp_servers.attn.tools.attn_record.approval_mode": "approve",
+        "mcp_servers.attn.tools.skill.approval_mode": "approve",
+        "mcp_servers.attn.tools.tell.approval_mode": "approve",
+        "mcp_servers.attn.url": "http://127.0.0.1:1/mcp?map=launch",
+        "model_auto_compact_token_limit": 200000
+       },
+       "cwd": "{root}/other"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "do": {
+    "do": "ask",
+    "method": "turn/start",
+    "name": "t-one",
+    "params": {
+     "threadId": "c1"
+    }
+   },
+   "out": {
+    "result": {}
+   },
+   "then": {
+    "server": [
+     {
+      "asked": "thread/read",
+      "params": {
+       "threadId": "c1"
+      }
+     }
+    ],
+    "tui 0.163.0": [
+     {
+      "asked": "turn/start",
+      "params": {
+       "threadId": "c1"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "do": {
+    "do": "ask",
+    "method": "turn/start",
+    "name": "t-one",
+    "params": {
+     "threadId": "c2"
+    }
+   },
+   "out": {
+    "result": {}
+   },
+   "then": {
+    "server": [
+     {
+      "asked": "thread/read",
+      "params": {
+       "threadId": "c2"
+      }
+     }
+    ],
+    "tui 0.163.0": [
+     {
+      "asked": "turn/start",
+      "params": {
+       "threadId": "c2"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "do": {
+    "answers": {
+     "thread/fork": {
+      "result": {
+       "thread": {
+        "id": "c3",
+        "path": "{root}/codex/sessions/2026/rollout-c3.jsonl"
+       }
+      }
+     }
+    },
+    "do": "answer"
+   },
+   "out": null,
+   "then": {}
+  },
+  {
+   "do": {
+    "do": "ask",
+    "method": "thread/fork",
+    "name": "t-one",
+    "params": {
+     "threadId": "c2"
+    }
+   },
+   "out": {
+    "result": {
+     "thread": {
+      "id": "c3",
+      "path": "{root}/codex/sessions/2026/rollout-c3.jsonl"
+     }
+    }
+   },
+   "then": {
+    "events": [
+     {
+      "confirmed": true,
+      "forked": true,
+      "moved": "t-one",
+      "path": "{root}/codex/sessions/2026/rollout-c3.jsonl",
+      "to": "c3"
+     }
+    ],
+    "log": [
+     "shared Codex materialize: terminal=t-one profile=p conversation=c3 op=thread/inject_items elapsed=* deadline=1m0s outcome=ok"
+    ],
+    "server": [
+     {
+      "asked": "thread/inject_items",
+      "params": {
+       "items": [
+        {
+         "content": [
+          {
+           "text": "attn opened this conversation.",
+           "type": "input_text"
+          }
+         ],
+         "role": "developer",
+         "type": "message"
+        }
+       ],
+       "threadId": "c3"
+      }
+     }
+    ],
+    "tui 0.163.0": [
+     {
+      "asked": "thread/fork",
+      "params": {
+       "approvalPolicy": "on-request",
+       "approvalsReviewer": "auto_review",
+       "config": {
+        "mcp_servers.attn.http_headers.Authorization": "Bearer secret-p",
+        "mcp_servers.attn.tools.ask.approval_mode": "approve",
+        "mcp_servers.attn.tools.attn_record.approval_mode": "approve",
+        "mcp_servers.attn.tools.skill.approval_mode": "approve",
+        "mcp_servers.attn.tools.tell.approval_mode": "approve",
+        "mcp_servers.attn.url": "http://127.0.0.1:1/mcp?map=launch",
+        "model_auto_compact_token_limit": 200000
+       },
+       "cwd": "{root}/work",
+       "threadId": "c2"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "do": {
+    "do": "ask",
+    "method": "thread/fork",
+    "name": "t-one",
+    "params": {
+     "threadId": "c1"
+    }
+   },
+   "out": {
+    "result": {
+     "thread": {
+      "id": "c3",
+      "path": "{root}/codex/sessions/2026/rollout-c3.jsonl"
+     }
+    }
+   },
+   "then": {
+    "events": [
+     {
+      "confirmed": true,
+      "forked": false,
+      "moved": "t-one",
+      "path": "{root}/codex/sessions/2026/rollout-c3.jsonl",
+      "to": "c3"
+     }
+    ],
+    "log": [
+     "shared Codex materialize: terminal=t-one profile=p conversation=c3 op=thread/inject_items elapsed=* deadline=1m0s outcome=ok"
+    ],
+    "server": [
+     {
+      "asked": "thread/inject_items",
+      "params": {
+       "items": [
+        {
+         "content": [
+          {
+           "text": "attn opened this conversation.",
+           "type": "input_text"
+          }
+         ],
+         "role": "developer",
+         "type": "message"
+        }
+       ],
+       "threadId": "c3"
+      }
+     }
+    ],
+    "tui 0.163.0": [
+     {
+      "asked": "thread/fork",
+      "params": {
+       "approvalPolicy": "on-request",
+       "approvalsReviewer": "auto_review",
+       "config": {
+        "mcp_servers.attn.http_headers.Authorization": "Bearer secret-p",
+        "mcp_servers.attn.tools.ask.approval_mode": "approve",
+        "mcp_servers.attn.tools.attn_record.approval_mode": "approve",
+        "mcp_servers.attn.tools.skill.approval_mode": "approve",
+        "mcp_servers.attn.tools.tell.approval_mode": "approve",
+        "mcp_servers.attn.url": "http://127.0.0.1:1/mcp?map=launch",
+        "model_auto_compact_token_limit": 200000
+       },
+       "cwd": "{root}/work",
+       "threadId": "c1"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "do": {
+    "answers": {
+     "thread/fork": {
+      "result": {
+       "thread": {
+        "ephemeral": true,
+        "id": "c4",
+        "path": "{root}/codex/sessions/2026/rollout-c4.jsonl"
+       }
+      }
+     }
+    },
+    "do": "answer"
+   },
+   "out": null,
+   "then": {}
+  },
+  {
+   "do": {
+    "do": "ask",
+    "method": "thread/fork",
+    "name": "t-one",
+    "params": {
+     "ephemeral": true,
+     "threadId": "c3"
+    }
+   },
+   "out": {
+    "result": {
+     "thread": {
+      "ephemeral": true,
+      "id": "c4",
+      "path": "{root}/codex/sessions/2026/rollout-c4.jsonl"
+     }
+    }
+   },
+   "then": {
+    "server": [
+     {
+      "asked": "thread/read",
+      "params": {
+       "threadId": "c3"
+      }
+     }
+    ],
+    "tui 0.163.0": [
+     {
+      "asked": "thread/fork",
+      "params": {
+       "config": {
+        "mcp_servers.attn.http_headers.Authorization": "Bearer secret-t",
+        "mcp_servers.attn.tools.ask.approval_mode": "approve",
+        "mcp_servers.attn.tools.attn_record.approval_mode": "approve",
+        "mcp_servers.attn.tools.skill.approval_mode": "approve",
+        "mcp_servers.attn.tools.tell.approval_mode": "approve",
+        "mcp_servers.attn.url": "http://127.0.0.1:1/mcp?map=launch",
+        "shell_environment_policy.set.ATTN_TERMINAL_ID": "t-one"
+       },
+       "ephemeral": true,
+       "threadId": "c3"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "do": {
+    "do": "ask",
+    "method": "thread/start",
+    "name": "t-one",
+    "params": {
+     "ephemeral": true
+    }
+   },
+   "out": {
+    "result": {
+     "thread": {
+      "id": "c2",
+      "path": "{root}/codex/sessions/2026/rollout-c2.jsonl"
+     }
+    }
+   },
+   "then": {
+    "tui 0.163.0": [
+     {
+      "asked": "thread/start",
+      "params": {
+       "ephemeral": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "do": {
+    "answers": {
+     "thread/resume": {
+      "result": {
+       "thread": {
+        "id": "c1",
+        "path": "{root}/codex/sessions/2026/rollout-c1.jsonl"
+       }
+      }
+     }
+    },
+    "do": "answer"
+   },
+   "out": null,
+   "then": {}
+  },
+  {
+   "do": {
+    "do": "ask",
+    "method": "thread/resume",
+    "name": "t-one",
+    "params": {
+     "threadId": "c1"
+    }
+   },
+   "out": {
+    "result": {
+     "thread": {
+      "id": "c1",
+      "path": "{root}/codex/sessions/2026/rollout-c1.jsonl"
+     }
+    }
+   },
+   "then": {
+    "events": [
+     {
+      "confirmed": true,
+      "forked": false,
+      "moved": "t-one",
+      "path": "{root}/codex/sessions/2026/rollout-c1.jsonl",
+      "to": "c1"
+     }
+    ],
+    "server": [
+     {
+      "asked": "config/read",
+      "params": {
+       "cwd": "{root}/work"
+      }
+     }
+    ],
+    "sessions": [
+     "mirror one"
+    ],
+    "tui 0.163.0": [
+     {
+      "asked": "thread/resume",
+      "params": {
+       "approvalPolicy": "on-request",
+       "approvalsReviewer": "auto_review",
+       "config": {
+        "mcp_servers.attn.http_headers.Authorization": "Bearer secret-p",
+        "mcp_servers.attn.tools.ask.approval_mode": "approve",
+        "mcp_servers.attn.tools.attn_record.approval_mode": "approve",
+        "mcp_servers.attn.tools.skill.approval_mode": "approve",
+        "mcp_servers.attn.tools.tell.approval_mode": "approve",
+        "mcp_servers.attn.url": "http://127.0.0.1:1/mcp?map=launch",
+        "model_auto_compact_token_limit": 200000
+       },
+       "developerInstructions": "Be brief.\n\nYou are one, with tools true.\n# Map\n- ask: ask the user\n- tell: tell the user",
+       "threadId": "c1"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "do": {
+    "answers": {
+     "thread/resume": {
+      "result": {
+       "thread": {
+        "id": "c5",
+        "parentThreadId": "c1",
+        "path": "{root}/codex/sessions/2026/rollout-c5.jsonl"
+       }
+      }
+     }
+    },
+    "do": "answer"
+   },
+   "out": null,
+   "then": {}
+  },
+  {
+   "do": {
+    "do": "say",
+    "method": "thread/started",
+    "params": {
+     "thread": {
+      "id": "c5",
+      "status": {
+       "type": "active"
+      }
+     }
+    }
+   },
+   "out": null,
+   "then": {
+    "screen t-one": [
+     {
+      "method": "thread/started",
+      "params": {
+       "thread": {
+        "id": "c5",
+        "status": {
+         "type": "active"
+        }
+       }
+      }
+     }
+    ]
+   }
+  },
+  {
+   "do": {
+    "do": "ask",
+    "method": "thread/resume",
+    "name": "t-one",
+    "params": {
+     "threadId": "c5"
+    }
+   },
+   "out": {
+    "result": {
+     "thread": {
+      "id": "c5",
+      "parentThreadId": "c1",
+      "path": "{root}/codex/sessions/2026/rollout-c5.jsonl"
+     }
+    }
+   },
+   "then": {
+    "server": [
+     {
+      "asked": "config/read",
+      "params": {
+       "cwd": "{root}/work"
+      }
+     }
+    ],
+    "tui 0.163.0": [
+     {
+      "asked": "thread/resume",
+      "params": {
+       "approvalPolicy": "on-request",
+       "approvalsReviewer": "auto_review",
+       "config": {
+        "mcp_servers.attn.http_headers.Authorization": "Bearer secret-p",
+        "mcp_servers.attn.tools.ask.approval_mode": "approve",
+        "mcp_servers.attn.tools.attn_record.approval_mode": "approve",
+        "mcp_servers.attn.tools.skill.approval_mode": "approve",
+        "mcp_servers.attn.tools.tell.approval_mode": "approve",
+        "mcp_servers.attn.url": "http://127.0.0.1:1/mcp?map=launch",
+        "model_auto_compact_token_limit": 200000
+       },
+       "developerInstructions": "Be brief.\n\nYou are one, with tools true.\n# Map\n- ask: ask the user\n- tell: tell the user",
+       "threadId": "c5"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "do": {
+    "caller": "server-env:CODEX_THREAD_ID@p:c5",
+    "do": "caller"
+   },
+   "out": {
+    "ours": true,
+    "profile": "p",
+    "session": "one",
+    "view": ""
+   },
+   "then": {}
+  },
+  {
+   "do": {
+    "answers": {
+     "thread/inject_items": {
+      "error": {
+       "code": -32600,
+       "message": "disk full"
+      }
+     },
+     "thread/start": {
+      "result": {
+       "thread": {
+        "id": "c6",
+        "path": "{root}/codex/sessions/2026/rollout-c6.jsonl"
+       }
+      }
+     }
+    },
+    "do": "answer"
+   },
+   "out": null,
+   "then": {}
+  },
+  {
+   "do": {
+    "do": "ask",
+    "method": "thread/start",
+    "name": "t-one",
+    "params": {}
+   },
+   "out": {
+    "error": {
+     "code": -32603,
+     "message": "attn could not write the new conversation to disk: codex thread/inject_items: {\"code\":-32600,\"message\":\"disk full\"}"
+    }
+   },
+   "then": {
+    "log": [
+     "shared Codex materialize: terminal=t-one profile=p conversation=c6 op=thread/inject_items elapsed=* deadline=1m0s outcome=server_error",
+     "shared Codex: refused conversation c6, which could not be written: codex thread/inject_items: {\"code\":-32600,\"message\":\"disk full\"}"
+    ],
+    "server": [
+     {
+      "asked": "thread/inject_items",
+      "params": {
+       "items": [
+        {
+         "content": [
+          {
+           "text": "attn opened this conversation.",
+           "type": "input_text"
+          }
+         ],
+         "role": "developer",
+         "type": "message"
+        }
+       ],
+       "threadId": "c6"
+      }
+     }
+    ],
+    "tui 0.163.0": [
+     {
+      "asked": "thread/start",
+      "params": {
+       "approvalPolicy": "on-request",
+       "approvalsReviewer": "auto_review",
+       "config": {
+        "mcp_servers.attn.http_headers.Authorization": "Bearer secret-p",
+        "mcp_servers.attn.tools.ask.approval_mode": "approve",
+        "mcp_servers.attn.tools.attn_record.approval_mode": "approve",
+        "mcp_servers.attn.tools.skill.approval_mode": "approve",
+        "mcp_servers.attn.tools.tell.approval_mode": "approve",
+        "mcp_servers.attn.url": "http://127.0.0.1:1/mcp?map=launch",
+        "model_auto_compact_token_limit": 200000
+       },
+       "cwd": "{root}/work"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "do": {
+    "answers": {
+     "thread/inject_items": {
+      "result": {}
+     },
+     "thread/start": {
+      "error": {
+       "code": -32600,
+       "message": "no model"
+      }
+     }
+    },
+    "do": "answer"
+   },
+   "out": null,
+   "then": {}
+  },
+  {
+   "do": {
+    "do": "ask",
+    "method": "thread/start",
+    "name": "t-one",
+    "params": {}
+   },
+   "out": {
+    "error": {
+     "code": -32600,
+     "message": "no model"
+    }
+   },
+   "then": {
+    "tui 0.163.0": [
+     {
+      "asked": "thread/start",
+      "params": {
+       "approvalPolicy": "on-request",
+       "approvalsReviewer": "auto_review",
+       "config": {
+        "mcp_servers.attn.http_headers.Authorization": "Bearer secret-p",
+        "mcp_servers.attn.tools.ask.approval_mode": "approve",
+        "mcp_servers.attn.tools.attn_record.approval_mode": "approve",
+        "mcp_servers.attn.tools.skill.approval_mode": "approve",
+        "mcp_servers.attn.tools.tell.approval_mode": "approve",
+        "mcp_servers.attn.url": "http://127.0.0.1:1/mcp?map=launch",
+        "model_auto_compact_token_limit": 200000
+       },
+       "cwd": "{root}/work"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "do": {
+    "do": "ask",
+    "method": "thread/start",
+    "name": "t-one",
+    "params": [
+     1
+    ]
+   },
+   "out": {
+    "error": {
+     "code": -32603,
+     "message": "json: cannot unmarshal array into Go value of type map[string]interface {}"
+    }
+   },
+   "then": {}
+  },
+  {
+   "do": {
+    "do": "ask",
+    "method": "model/list",
+    "name": "t-one",
+    "params": {
+     "limit": 5
+    }
+   },
+   "out": {
+    "result": {}
+   },
+   "then": {
+    "tui 0.163.0": [
+     {
+      "asked": "model/list",
+      "params": {
+       "limit": 5
+      }
+     }
+    ]
+   }
+  },
+  {
+   "do": {
+    "do": "state",
+    "profile": "p"
+   },
+   "out": {
+    "event": "shared_codex_changed",
+    "profile_id": "p",
+    "shared_codex": {
+     "installed_version": "0.164.0",
+     "restart": "none",
+     "running_version": "0.164.0",
+     "stale_sessions": [
+      "one"
+     ]
+    }
+   },
+   "then": {}
+  },
+  {
+   "do": {
+    "do": "hang up",
+    "name": "t-one"
+   },
+   "out": null,
+   "then": {
+    "screen t-one": [
+     "closed"
+    ]
+   }
+  },
+  {
+   "do": {
+    "do": "exited",
+    "terminal": "t-one"
+   },
+   "out": null,
+   "then": {
+    "views": [
+     "delete t-one"
+    ]
+   }
+  },
+  {
+   "do": {
+    "do": "open",
+    "terminal": "t-one",
+    "version": "0.163.0"
+   },
+   "out": "no connection",
+   "then": {}
+  },
+  {
+   "do": {
+    "do": "released",
+    "profile": "p"
+   },
+   "out": null,
+   "then": {}
+  },
+  {
+   "do": {
+    "do": "stop"
+   },
+   "out": null,
+   "then": {}
+  }
+ ],
+ "an earlier daemon's": [
+  {
+   "do": {
+    "do": "install",
+    "version": "0.164.0"
+   },
+   "out": null,
+   "then": {}
+  },
+  {
+   "do": {
+    "do": "running",
+    "profile": "p",
+    "version": "0.164.0"
+   },
+   "out": null,
+   "then": {}
+  },
+  {
+   "do": {
+    "do": "viewed",
+    "profile": "p",
+    "terminal": "t-one"
+   },
+   "out": null,
+   "then": {}
+  },
+  {
+   "do": {
+    "do": "install",
+    "version": "0.165.0"
+   },
+   "out": null,
+   "then": {}
+  },
+  {
+   "do": {
+    "do": "set",
+    "values": {
+     "sessions": [
+      {
+       "conversation": "c1",
+       "dir": "{root}/work",
+       "id": "one",
+       "profile": "p",
+       "state": "idle",
+       "terminal": "t-one"
+      },
+      {
+       "conversation": "c2",
+       "dir": "{root}/work",
+       "hidden": true,
+       "id": "two",
+       "profile": "p",
+       "state": "working",
+       "terminal": ""
+      },
+      {
+       "conversation": "c3",
+       "dir": "{root}/work",
+       "hidden": true,
+       "id": "three",
+       "profile": "q",
+       "state": "working",
+       "terminal": ""
+      },
+      {
+       "conversation": "c4",
+       "dir": "{root}/work",
+       "id": "four",
+       "profile": "p",
+       "state": "idle",
+       "terminal": "t-four",
+       "typed": true
+      }
+     ]
+    }
+   },
+   "out": null,
+   "then": {}
+  },
+  {
+   "do": {
+    "answers": {
+     "thread/loaded/list": {
+      "result": {
+       "data": [
+        "c1",
+        "c2"
+       ]
+      }
+     },
+     "thread/read c1": {
+      "result": {
+       "thread": {
+        "id": "c1",
+        "path": "{root}/codex/sessions/2026/rollout-c1.jsonl",
+        "status": {
+         "type": "active"
+        }
+       }
+      }
+     },
+     "thread/read c2": {
+      "result": {
+       "thread": {
+        "id": "c2",
+        "path": "{root}/codex/sessions/2026/rollout-c2.jsonl",
+        "status": {
+         "type": "idle"
+        }
+       }
+      }
+     }
+    },
+    "do": "answer"
+   },
+   "out": null,
+   "then": {}
+  },
+  {
+   "do": {
+    "do": "recover"
+   },
+   "out": null,
+   "then": {
+    "events": [
+     {
+      "detail": "",
+      "inferred": true,
+      "of": "three",
+      "status": true,
+      "turn": 4
+     },
+     {
+      "detail": "",
+      "inferred": true,
+      "of": "two",
+      "status": true,
+      "turn": 4
+     }
+    ],
+    "ran": [
+     "{root}/bin/codex --version"
+    ],
+    "server": [
+     {
+      "asked": "initialize",
+      "params": {
+       "capabilities": {
+        "experimentalApi": true
+       },
+       "clientInfo": {
+        "name": "codex-tui",
+        "version": "1"
+       }
+      }
+     },
+     {
+      "asked": "thread/loaded/list",
+      "params": {}
+     },
+     {
+      "asked": "thread/read",
+      "params": {
+       "threadId": "c1"
+      }
+     },
+     {
+      "asked": "thread/read",
+      "params": {
+       "threadId": "c2"
+      }
+     },
+     {
+      "asked": "thread/read",
+      "params": {
+       "threadId": "c2"
+      }
+     },
+     {
+      "told": "initialized"
+     }
+    ],
+    "terminals": [
+     "adopt codex-server-148de9c5",
+     "remove t-one"
+    ],
+    "traces": [
+     {
+      "session": "three",
+      "turn": 4
+     },
+     {
+      "session": "two",
+      "turn": 4
+     }
+    ],
+    "views": [
+     "delete t-one"
+    ]
+   },
+   "mixed": [
+    "events",
+    "server",
+    "traces"
+   ]
+  },
+  {
+   "do": {
+    "do": "state",
+    "profile": "p"
+   },
+   "out": {
+    "event": "shared_codex_changed",
+    "profile_id": "p",
+    "shared_codex": {
+     "blockers": [
+      {
+       "reason": "turn",
+       "session_id": "one"
+      }
+     ],
+     "installed_version": "0.165.0",
+     "restart": "pending",
+     "running_version": "0.164.0"
+    }
+   },
+   "then": {}
+  },
+  {
+   "do": {
+    "dir": "{root}/work",
+    "do": "launch",
+    "profile": "p",
+    "reason": "start",
+    "session": "five",
+    "terminal": "t-five"
+   },
+   "out": {
+    "argv": [
+     "attn-agent",
+     "ATTN_CODEX_EXECUTABLE",
+     "{root}/bin/codex-0.164.0",
+     "{root}/bin/codex-0.164.0",
+     "--remote",
+     "unix://{sockets}/t-8e9a56370cfb10e3.sock",
+     "-c",
+     "check_for_update_on_startup=false",
+     "-C",
+     "{root}/work"
+    ],
+    "executable": "{root}/bin/codex-0.164.0",
+    "login": true,
+    "titles": "codex-titles"
+   },
+   "then": {
+    "log": [
+     "shared Codex: a new terminal of profile p runs the app-server's Codex at {root}/bin/codex-0.164.0 instead of {root}/bin/codex"
+    ],
+    "ran": [
+     "{root}/bin/codex --version",
+     "{root}/bin/codex-0.164.0 --version"
+    ],
+    "views": [
+     "save t-five codex-app-server p"
+    ]
+   }
+  },
+  {
+   "do": {
+    "do": "open",
+    "terminal": "t-one",
+    "version": "0.164.0"
+   },
+   "out": "no connection",
+   "then": {}
+  },
+  {
+   "do": {
+    "do": "handed",
+    "profile": "q",
+    "terminal": "t-one"
+   },
+   "out": null,
+   "then": {}
+  },
+  {
+   "do": {
+    "do": "server exits",
+    "terminal": "codex-server-148de9c5"
+   },
+   "out": null,
+   "then": {
+    "events": [
+     {
+      "detail": "",
+      "inferred": true,
+      "of": "two",
+      "status": true,
+      "turn": 4
+     },
+     {
+      "detail": "",
+      "inferred": true,
+      "of": "two",
+      "status": true,
+      "turn": 4
+     }
+    ],
+    "log": [
+     "shared Codex: the app-server of profile p exited; the next connection starts it again"
+    ],
+    "sessions": [
+     "finish usage one",
+     "finish usage two"
+    ],
+    "terminals": [
+     "remove exited codex-server-148de9c5"
+    ],
+    "traces": [
+     {
+      "session": "one",
+      "turn": 4
+     },
+     {
+      "session": "two",
+      "turn": 4
+     },
+     {
+      "session": "two",
+      "turn": 4
+     }
+    ]
+   },
+   "mixed": [
+    "sessions",
+    "traces"
+   ]
+  },
+  {
+   "do": {
+    "do": "state",
+    "profile": "p"
+   },
+   "out": {
+    "event": "shared_codex_changed",
+    "profile_id": "p",
+    "shared_codex": {
+     "installed_version": "0.165.0",
+     "restart": "none"
+    }
+   },
+   "then": {}
+  }
+ ],
+ "attn's own words": [
+  {
+   "do": {
+    "do": "install",
+    "version": "0.164.0"
+   },
+   "out": null,
+   "then": {}
+  },
+  {
+   "do": {
+    "do": "set",
+    "values": {
+     "tools": {
+      "codex:p": {
+       "credential": "secret-p",
+       "instructions": "# Map\n- ask: ask the user\n- tell: tell the user\n",
+       "url": "http://127.0.0.1:1/mcp"
+      },
+      "t-one": {
+       "credential": "secret-t",
+       "instructions": "- ask: ask the user\n",
+       "url": "http://127.0.0.1:1/mcp"
+      }
+     }
+    }
+   },
+   "out": null,
+   "then": {}
+  },
+  {
+   "do": {
+    "do": "set",
+    "values": {
+     "sessions": [
+      {
+       "cap": 1000,
+       "conversation": "c1",
+       "dir": "{root}/work",
+       "hidden": true,
+       "id": "one",
+       "profile": "p",
+       "route": "reviewer",
+       "state": "working",
+       "terminal": ""
+      }
+     ]
+    }
+   },
+   "out": null,
+   "then": {}
+  },
+  {
+   "do": {
+    "answers": {
+     "thread/loaded/list": {
+      "result": {
+       "data": [
+        "c1",
+        "c2"
+       ]
+      }
+     },
+     "thread/read c1": {
+      "result": {
+       "thread": {
+        "id": "c1",
+        "path": "{root}/codex/sessions/2026/rollout-c1.jsonl",
+        "status": {
+         "activeFlags": [
+          "waitingOnUserInput"
+         ],
+         "type": "active"
+        }
+       }
+      }
+     },
+     "thread/read c2": {
+      "result": {
+       "thread": {
+        "id": "c2",
+        "parentThreadId": "c1",
+        "path": "{root}/codex/sessions/2026/rollout-c2.jsonl",
+        "status": {
+         "type": "idle"
+        }
+       }
+      }
+     },
+     "thread/resume": {
+      "result": {
+       "thread": {
+        "id": "c1",
+        "path": "{root}/codex/sessions/2026/rollout-c1.jsonl",
+        "status": {
+         "type": "idle"
+        }
+       }
+      }
+     }
+    },
+    "do": "answer"
+   },
+   "out": null,
+   "then": {}
+  },
+  {
+   "do": {
+    "conversation": "c1",
+    "do": "deliver",
+    "id": "d1",
+    "path": "/rollout",
+    "profile": "p",
+    "session": "one",
+    "text": "Hello <there>"
+   },
+   "out": {
+    "outcome": 1,
+    "reason": "",
+    "took": 0
+   },
+   "then": {
+    "events": [
+     {
+      "detail": "",
+      "inferred": true,
+      "of": "one",
+      "status": true,
+      "turn": 3
+     }
+    ],
+    "log": [
+     "shared Codex: started the app-server of profile p in terminal codex-server-148de9c5 with an open-file limit of *"
+    ],
+    "ran": [
+     "{root}/bin/codex --version"
+    ],
+    "server": [
+     {
+      "asked": "config/read",
+      "params": {
+       "cwd": "{root}/work"
+      }
+     },
+     {
+      "asked": "initialize",
+      "params": {
+       "capabilities": {
+        "experimentalApi": true
+       },
+       "clientInfo": {
+        "name": "codex-tui",
+        "version": "1"
+       }
+      }
+     },
+     {
+      "asked": "thread/loaded/list",
+      "params": {}
+     },
+     {
+      "asked": "thread/read",
+      "params": {
+       "threadId": "c1"
+      }
+     },
+     {
+      "asked": "thread/read",
+      "params": {
+       "threadId": "c1"
+      }
+     },
+     {
+      "asked": "thread/read",
+      "params": {
+       "threadId": "c1"
+      }
+     },
+     {
+      "asked": "thread/read",
+      "params": {
+       "threadId": "c2"
+      }
+     },
+     {
+      "asked": "thread/resume",
+      "params": {
+       "approvalPolicy": "on-request",
+       "approvalsReviewer": "auto_review",
+       "config": {
+        "mcp_servers.attn.http_headers.Authorization": "Bearer secret-p",
+        "mcp_servers.attn.tools.ask.approval_mode": "approve",
+        "mcp_servers.attn.tools.attn_record.approval_mode": "approve",
+        "mcp_servers.attn.tools.skill.approval_mode": "approve",
+        "mcp_servers.attn.tools.tell.approval_mode": "approve",
+        "mcp_servers.attn.url": "http://127.0.0.1:1/mcp?map=launch",
+        "model_auto_compact_token_limit": 1000
+       },
+       "developerInstructions": "You are one, with tools true.\n# Map\n- ask: ask the user\n- tell: tell the user",
+       "excludeTurns": true,
+       "threadId": "c1"
+      }
+     },
+     {
+      "asked": "thread/unsubscribe",
+      "params": {
+       "threadId": "c1"
+      }
+     },
+     {
+      "asked": "turn/start",
+      "params": {
+       "input": [
+        {
+         "text": "Hello <there>",
+         "text_elements": [],
+         "type": "text"
+        }
+       ],
+       "threadId": "c1"
+      }
+     },
+     {
+      "told": "initialized"
+     }
+    ],
+    "sessions": [
+     "watch one /rollout"
+    ],
+    "terminals": [
+     "remove codex-server-148de9c5",
+     {
+      "agent": "codex-app-server",
+      "argv": [
+       "/bin/sh",
+       "-c",
+       "\nulimit -Sn \"$1\"\nshift\nexec \"$@\"\n",
+       "attn-codex-server",
+       "{root}/bin/codex",
+       "app-server",
+       "-c",
+       "features.hooks=true",
+       "-c",
+       "features.terminal_resize_reflow=true",
+       "-c",
+       "hooks.state={ \"/<session-flags>/config.toml:session_start:0:0\" = { trusted_hash = \"sha256:*\" }, \"/<session-flags>/config.toml:user_prompt_submit:0:0\" = { trusted_hash = \"sha256:*\" }, \"/<session-flags>/config.toml:permission_request:0:0\" = { trusted_hash = \"sha256:*\" }, \"/<session-flags>/config.toml:pre_tool_use:0:0\" = { trusted_hash = \"sha256:*\" }, \"/<session-flags>/config.toml:post_tool_use:0:0\" = { trusted_hash = \"sha256:*\" }, \"/<session-flags>/config.toml:stop:0:0\" = { trusted_hash = \"sha256:*\" } }",
+       "-c",
+       "hooks.SessionStart=[{ matcher = \"startup|resume|clear|compact\", hooks = [{ type = \"command\", command = \"env 'ATTN_CODEX_SHARED_PROFILE=p' 'ATTN_TERMINAL_ID=' 'ATTN_SESSION_ID=' '{attn}' '_hook-session-start'\", timeout = 5 }] }]",
+       "-c",
+       "hooks.UserPromptSubmit=[{ hooks = [{ type = \"command\", command = \"env 'ATTN_CODEX_SHARED_PROFILE=p' 'ATTN_TERMINAL_ID=' 'ATTN_SESSION_ID=' '{attn}' '_hook-state' 'working' 'user_prompt_submit'\", timeout = 5 }] }]",
+       "-c",
+       "hooks.PermissionRequest=[{ matcher = \"*\", hooks = [{ type = \"command\", command = \"env 'ATTN_CODEX_SHARED_PROFILE=p' 'ATTN_TERMINAL_ID=' 'ATTN_SESSION_ID=' '{attn}' '_hook-state' 'pending_approval'\", timeout = 5 }] }]",
+       "-c",
+       "hooks.PreToolUse=[{ matcher = \"*\", hooks = [{ type = \"command\", command = \"env 'ATTN_CODEX_SHARED_PROFILE=p' 'ATTN_TERMINAL_ID=' 'ATTN_SESSION_ID=' '{attn}' '_hook-state' 'working'\", timeout = 5 }] }]",
+       "-c",
+       "hooks.PostToolUse=[{ matcher = \"*\", hooks = [{ type = \"command\", command = \"env 'ATTN_CODEX_SHARED_PROFILE=p' 'ATTN_TERMINAL_ID=' 'ATTN_SESSION_ID=' '{attn}' '_hook-tool-use'\", timeout = 5 }] }]",
+       "-c",
+       "hooks.Stop=[{ hooks = [{ type = \"command\", command = \"env 'ATTN_CODEX_SHARED_PROFILE=p' 'ATTN_TERMINAL_ID=' 'ATTN_SESSION_ID=' '{attn}' '_hook-stop'\", timeout = 5 }] }]",
+       "-c",
+       "shell_environment_policy.set.ATTN_CODEX_SHARED_PROFILE=\"p\"",
+       "-c",
+       "shell_environment_policy.set.ATTN_TERMINAL_ID=\"\"",
+       "-c",
+       "shell_environment_policy.set.ATTN_SESSION_ID=\"\"",
+       "-c",
+       "shell_environment_policy.set.ATTN_AGENT=\"codex\"",
+       "-c",
+       "shell_environment_policy.set.ATTN_SOCKET_PATH=\"{root}/attn.sock\"",
+       "-c",
+       "shell_environment_policy.set.ATTN_WRAPPER_PATH=\"{attn}\"",
+       "--listen",
+       "unix://{sockets}/148de9c5.sock"
+      ],
+      "dir": "{sockets}",
+      "env": null,
+      "executable": "{root}/bin/codex-0.164.0",
+      "label": "Codex app-server",
+      "start": "codex-server-148de9c5"
+     }
+    ],
+    "traces": [
+     {
+      "session": "one",
+      "turn": 3
+     }
+    ]
+   },
+   "mixed": [
+    "server"
+   ]
+  },
+  {
+   "do": {
+    "do": "deliver",
+    "profile": "p",
+    "session": "one",
+    "text": "no conversation"
+   },
+   "out": {
+    "outcome": 5,
+    "reason": "",
+    "took": 0
+   },
+   "then": {}
+  },
+  {
+   "do": {
+    "answers": {
+     "thread/read c1": {
+      "result": {
+       "thread": {
+        "id": "c1",
+        "path": "{root}/codex/sessions/2026/rollout-c1.jsonl",
+        "status": {
+         "type": "idle"
+        }
+       }
+      }
+     },
+     "thread/resume": {
+      "result": {
+       "thread": {
+        "id": "c1",
+        "path": "{root}/codex/sessions/2026/rollout-c1.jsonl",
+        "status": {
+         "type": "active"
+        }
+       }
+      }
+     },
+     "thread/turns/list": {
+      "result": {
+       "data": [
+        {
+         "id": "turn-1",
+         "status": "inProgress"
+        }
+       ]
+      }
+     }
+    },
+    "do": "answer"
+   },
+   "out": null,
+   "then": {}
+  },
+  {
+   "do": {
+    "conversation": "c1",
+    "do": "deliver",
+    "profile": "p",
+    "session": "one",
+    "text": "steer",
+    "turn": "steer"
+   },
+   "out": {
+    "outcome": 1,
+    "reason": "",
+    "took": 1
+   },
+   "then": {
+    "server": [
+     {
+      "asked": "config/read",
+      "params": {
+       "cwd": "{root}/work"
+      }
+     },
+     {
+      "asked": "thread/resume",
+      "params": {
+       "approvalPolicy": "on-request",
+       "approvalsReviewer": "auto_review",
+       "config": {
+        "mcp_servers.attn.http_headers.Authorization": "Bearer secret-p",
+        "mcp_servers.attn.tools.ask.approval_mode": "approve",
+        "mcp_servers.attn.tools.attn_record.approval_mode": "approve",
+        "mcp_servers.attn.tools.skill.approval_mode": "approve",
+        "mcp_servers.attn.tools.tell.approval_mode": "approve",
+        "mcp_servers.attn.url": "http://127.0.0.1:1/mcp?map=launch",
+        "model_auto_compact_token_limit": 1000
+       },
+       "developerInstructions": "You are one, with tools true.\n# Map\n- ask: ask the user\n- tell: tell the user",
+       "excludeTurns": true,
+       "threadId": "c1"
+      }
+     },
+     {
+      "asked": "thread/turns/list",
+      "params": {
+       "limit": 1,
+       "sortDirection": "desc",
+       "threadId": "c1"
+      }
+     },
+     {
+      "asked": "turn/steer",
+      "params": {
+       "expectedTurnId": "turn-1",
+       "input": [
+        {
+         "text": "steer",
+         "text_elements": [],
+         "type": "text"
+        }
+       ],
+       "threadId": "c1"
+      }
+     },
+     {
+      "asked": "thread/unsubscribe",
+      "params": {
+       "threadId": "c1"
+      }
+     }
+    ],
+    "sessions": [
+     "watch one "
+    ]
+   }
+  },
+  {
+   "do": {
+    "as": "interrupt",
+    "conversation": "c1",
+    "do": "deliver",
+    "profile": "p",
+    "session": "one",
+    "text": "stop",
+    "turn": "interrupt"
+   },
+   "out": null,
+   "then": {
+    "server": [
+     {
+      "asked": "config/read",
+      "params": {
+       "cwd": "{root}/work"
+      }
+     },
+     {
+      "asked": "thread/resume",
+      "params": {
+       "approvalPolicy": "on-request",
+       "approvalsReviewer": "auto_review",
+       "config": {
+        "mcp_servers.attn.http_headers.Authorization": "Bearer secret-p",
+        "mcp_servers.attn.tools.ask.approval_mode": "approve",
+        "mcp_servers.attn.tools.attn_record.approval_mode": "approve",
+        "mcp_servers.attn.tools.skill.approval_mode": "approve",
+        "mcp_servers.attn.tools.tell.approval_mode": "approve",
+        "mcp_servers.attn.url": "http://127.0.0.1:1/mcp?map=launch",
+        "model_auto_compact_token_limit": 1000
+       },
+       "developerInstructions": "You are one, with tools true.\n# Map\n- ask: ask the user\n- tell: tell the user",
+       "excludeTurns": true,
+       "threadId": "c1"
+      }
+     },
+     {
+      "asked": "thread/turns/list",
+      "params": {
+       "limit": 1,
+       "sortDirection": "desc",
+       "threadId": "c1"
+      }
+     },
+     {
+      "asked": "turn/interrupt",
+      "params": {
+       "threadId": "c1",
+       "turnId": "turn-1"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "do": {
+    "do": "say",
+    "method": "thread/status/changed",
+    "params": {
+     "status": {
+      "activeFlags": [],
+      "type": "idle"
+     },
+     "threadId": "c1"
+    }
+   },
+   "out": null,
+   "then": {
+    "events": [
+     {
+      "compaction": "one",
+      "input": "",
+      "reason": "",
+      "result": 3
+     }
+    ],
+    "log": [
+     "shared Codex: checking conversation c1 for attn's intent map: open {root}/codex/archived_sessions/rollout-c1.jsonl: no such file or directory"
+    ],
+    "server": [
+     {
+      "asked": "thread/read",
+      "params": {
+       "threadId": "c1"
+      }
+     },
+     {
+      "asked": "turn/start",
+      "params": {
+       "input": [
+        {
+         "text": "stop",
+         "text_elements": [],
+         "type": "text"
+        }
+       ],
+       "threadId": "c1"
+      }
+     },
+     {
+      "asked": "thread/unsubscribe",
+      "params": {
+       "threadId": "c1"
+      }
+     }
+    ],
+    "sessions": [
+     "watch one "
+    ]
+   }
+  },
+  {
+   "do": {
+    "await": "interrupt",
+    "do": "await"
+   },
+   "out": {
+    "outcome": 1,
+    "reason": "",
+    "took": 2
+   },
+   "then": {}
+  },
+  {
+   "do": {
+    "answers": {
+     "turn/interrupt": {
+      "error": {
+       "code": -32600,
+       "message": "no such turn"
+      }
+     }
+    },
+    "do": "answer"
+   },
+   "out": null,
+   "then": {}
+  },
+  {
+   "do": {
+    "conversation": "c1",
+    "do": "deliver",
+    "profile": "p",
+    "session": "one",
+    "text": "stop",
+    "turn": "interrupt"
+   },
+   "out": {
+    "outcome": 0,
+    "reason": "deliver to shared Codex conversation c1: interrupt turn turn-1: codex turn/interrupt: {\"code\":-32600,\"message\":\"no such turn\"}",
+    "took": 0
+   },
+   "then": {
+    "server": [
+     {
+      "asked": "config/read",
+      "params": {
+       "cwd": "{root}/work"
+      }
+     },
+     {
+      "asked": "thread/resume",
+      "params": {
+       "approvalPolicy": "on-request",
+       "approvalsReviewer": "auto_review",
+       "config": {
+        "mcp_servers.attn.http_headers.Authorization": "Bearer secret-p",
+        "mcp_servers.attn.tools.ask.approval_mode": "approve",
+        "mcp_servers.attn.tools.attn_record.approval_mode": "approve",
+        "mcp_servers.attn.tools.skill.approval_mode": "approve",
+        "mcp_servers.attn.tools.tell.approval_mode": "approve",
+        "mcp_servers.attn.url": "http://127.0.0.1:1/mcp?map=launch",
+        "model_auto_compact_token_limit": 1000
+       },
+       "developerInstructions": "You are one, with tools true.\n# Map\n- ask: ask the user\n- tell: tell the user",
+       "excludeTurns": true,
+       "threadId": "c1"
+      }
+     },
+     {
+      "asked": "thread/turns/list",
+      "params": {
+       "limit": 1,
+       "sortDirection": "desc",
+       "threadId": "c1"
+      }
+     },
+     {
+      "asked": "turn/interrupt",
+      "params": {
+       "threadId": "c1",
+       "turnId": "turn-1"
+      }
+     },
+     {
+      "asked": "thread/unsubscribe",
+      "params": {
+       "threadId": "c1"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "do": {
+    "answers": {
+     "thread/turns/list": {
+      "result": {
+       "data": [
+        {
+         "id": "turn-1",
+         "status": "completed"
+        }
+       ]
+      }
+     }
+    },
+    "do": "answer"
+   },
+   "out": null,
+   "then": {}
+  },
+  {
+   "do": {
+    "do": "write",
+    "file": "codex/sessions/2026/rollout-c1.jsonl",
+    "text": "{\"type\":\"response_item\",\"payload\":{\"type\":\"message\",\"role\":\"developer\",\"content\":[{\"type\":\"input_text\",\"text\":\"- ask: ask the user\"}]}}\n"
+   },
+   "out": null,
+   "then": {}
+  },
+  {
+   "do": {
+    "conversation": "c1",
+    "do": "deliver",
+    "profile": "p",
+    "session": "one",
+    "text": "map is there"
+   },
+   "out": {
+    "outcome": 1,
+    "reason": "",
+    "took": 0
+   },
+   "then": {
+    "server": [
+     {
+      "asked": "config/read",
+      "params": {
+       "cwd": "{root}/work"
+      }
+     },
+     {
+      "asked": "thread/resume",
+      "params": {
+       "approvalPolicy": "on-request",
+       "approvalsReviewer": "auto_review",
+       "config": {
+        "mcp_servers.attn.http_headers.Authorization": "Bearer secret-p",
+        "mcp_servers.attn.tools.ask.approval_mode": "approve",
+        "mcp_servers.attn.tools.attn_record.approval_mode": "approve",
+        "mcp_servers.attn.tools.skill.approval_mode": "approve",
+        "mcp_servers.attn.tools.tell.approval_mode": "approve",
+        "mcp_servers.attn.url": "http://127.0.0.1:1/mcp?map=launch",
+        "model_auto_compact_token_limit": 1000
+       },
+       "developerInstructions": "You are one, with tools true.\n# Map\n- ask: ask the user\n- tell: tell the user",
+       "excludeTurns": true,
+       "threadId": "c1"
+      }
+     },
+     {
+      "asked": "thread/turns/list",
+      "params": {
+       "limit": 1,
+       "sortDirection": "desc",
+       "threadId": "c1"
+      }
+     },
+     {
+      "asked": "thread/read",
+      "params": {
+       "threadId": "c1"
+      }
+     },
+     {
+      "asked": "turn/start",
+      "params": {
+       "input": [
+        {
+         "text": "map is there",
+         "text_elements": [],
+         "type": "text"
+        }
+       ],
+       "threadId": "c1"
+      }
+     },
+     {
+      "asked": "thread/unsubscribe",
+      "params": {
+       "threadId": "c1"
+      }
+     }
+    ],
+    "sessions": [
+     "watch one "
+    ]
+   }
+  },
+  {
+   "do": {
+    "do": "write",
+    "file": "codex/sessions/2026/rollout-c1.jsonl",
+    "text": "{\"type\":\"response_item\",\"payload\":{\"type\":\"message\",\"role\":\"developer\",\"content\":[{\"type\":\"input_text\",\"text\":\"- ask: ask the user\"}]}}\n{\"type\":\"compacted\",\"payload\":{\"replacement_history\":[{\"type\":\"message\",\"role\":\"user\",\"content\":[{\"text\":\"hi\"}]}]}}\n"
+   },
+   "out": null,
+   "then": {}
+  },
+  {
+   "do": {
+    "conversation": "c1",
+    "do": "deliver",
+    "profile": "p",
+    "session": "one",
+    "text": "map is gone"
+   },
+   "out": {
+    "outcome": 1,
+    "reason": "",
+    "took": 0
+   },
+   "then": {
+    "server": [
+     {
+      "asked": "config/read",
+      "params": {
+       "cwd": "{root}/work"
+      }
+     },
+     {
+      "asked": "thread/resume",
+      "params": {
+       "approvalPolicy": "on-request",
+       "approvalsReviewer": "auto_review",
+       "config": {
+        "mcp_servers.attn.http_headers.Authorization": "Bearer secret-p",
+        "mcp_servers.attn.tools.ask.approval_mode": "approve",
+        "mcp_servers.attn.tools.attn_record.approval_mode": "approve",
+        "mcp_servers.attn.tools.skill.approval_mode": "approve",
+        "mcp_servers.attn.tools.tell.approval_mode": "approve",
+        "mcp_servers.attn.url": "http://127.0.0.1:1/mcp?map=launch",
+        "model_auto_compact_token_limit": 1000
+       },
+       "developerInstructions": "You are one, with tools true.\n# Map\n- ask: ask the user\n- tell: tell the user",
+       "excludeTurns": true,
+       "threadId": "c1"
+      }
+     },
+     {
+      "asked": "thread/turns/list",
+      "params": {
+       "limit": 1,
+       "sortDirection": "desc",
+       "threadId": "c1"
+      }
+     },
+     {
+      "asked": "thread/read",
+      "params": {
+       "threadId": "c1"
+      }
+     },
+     {
+      "asked": "thread/inject_items",
+      "params": {
+       "items": [
+        {
+         "content": [
+          {
+           "text": "# Map\n- ask: ask the user\n- tell: tell the user\n",
+           "type": "input_text"
+          }
+         ],
+         "role": "developer",
+         "type": "message"
+        }
+       ],
+       "threadId": "c1"
+      }
+     },
+     {
+      "asked": "turn/start",
+      "params": {
+       "input": [
+        {
+         "text": "map is gone",
+         "text_elements": [],
+         "type": "text"
+        }
+       ],
+       "threadId": "c1"
+      }
+     },
+     {
+      "asked": "thread/unsubscribe",
+      "params": {
+       "threadId": "c1"
+      }
+     }
+    ],
+    "sessions": [
+     "watch one "
+    ]
+   }
+  },
+  {
+   "do": {
+    "do": "write",
+    "file": "codex/sessions/2026/rollout-c1.jsonl",
+    "text": "{\"type\":\"session_meta\",\"payload\":{\"history_base\":{\"thread_id\":\"22222222-2222-4222-8222-222222222222\",\"end_byte_offset\":-1}}}\n"
+   },
+   "out": null,
+   "then": {}
+  },
+  {
+   "do": {
+    "conversation": "c1",
+    "do": "deliver",
+    "profile": "p",
+    "session": "one",
+    "text": "map of a fork whose base is lost"
+   },
+   "out": {
+    "outcome": 1,
+    "reason": "",
+    "took": 0
+   },
+   "then": {
+    "log": [
+     "shared Codex: checking conversation c1 for attn's intent map: the conversation 22222222-2222-4222-8222-222222222222 it was forked from has no rollout"
+    ],
+    "server": [
+     {
+      "asked": "config/read",
+      "params": {
+       "cwd": "{root}/work"
+      }
+     },
+     {
+      "asked": "thread/resume",
+      "params": {
+       "approvalPolicy": "on-request",
+       "approvalsReviewer": "auto_review",
+       "config": {
+        "mcp_servers.attn.http_headers.Authorization": "Bearer secret-p",
+        "mcp_servers.attn.tools.ask.approval_mode": "approve",
+        "mcp_servers.attn.tools.attn_record.approval_mode": "approve",
+        "mcp_servers.attn.tools.skill.approval_mode": "approve",
+        "mcp_servers.attn.tools.tell.approval_mode": "approve",
+        "mcp_servers.attn.url": "http://127.0.0.1:1/mcp?map=launch",
+        "model_auto_compact_token_limit": 1000
+       },
+       "developerInstructions": "You are one, with tools true.\n# Map\n- ask: ask the user\n- tell: tell the user",
+       "excludeTurns": true,
+       "threadId": "c1"
+      }
+     },
+     {
+      "asked": "thread/turns/list",
+      "params": {
+       "limit": 1,
+       "sortDirection": "desc",
+       "threadId": "c1"
+      }
+     },
+     {
+      "asked": "thread/read",
+      "params": {
+       "threadId": "c1"
+      }
+     },
+     {
+      "asked": "turn/start",
+      "params": {
+       "input": [
+        {
+         "text": "map of a fork whose base is lost",
+         "text_elements": [],
+         "type": "text"
+        }
+       ],
+       "threadId": "c1"
+      }
+     },
+     {
+      "asked": "thread/unsubscribe",
+      "params": {
+       "threadId": "c1"
+      }
+     }
+    ],
+    "sessions": [
+     "watch one "
+    ]
+   }
+  },
+  {
+   "do": {
+    "do": "write",
+    "file": "codex/sessions/2026/12/01/rollout-2026-12-01T10-00-00-22222222-2222-4222-8222-222222222222.jsonl",
+    "text": "{\"type\":\"response_item\",\"payload\":{\"type\":\"message\",\"role\":\"developer\",\"content\":[{\"type\":\"input_text\",\"text\":\"- ask: ask the user\"}]}}\n"
+   },
+   "out": null,
+   "then": {}
+  },
+  {
+   "do": {
+    "conversation": "c1",
+    "do": "deliver",
+    "profile": "p",
+    "session": "one",
+    "text": "map of a fork"
+   },
+   "out": {
+    "outcome": 1,
+    "reason": "",
+    "took": 0
+   },
+   "then": {
+    "log": [
+     "shared Codex: checking conversation c1 for attn's intent map: the conversation 22222222-2222-4222-8222-222222222222 it was forked from has no rollout"
+    ],
+    "server": [
+     {
+      "asked": "config/read",
+      "params": {
+       "cwd": "{root}/work"
+      }
+     },
+     {
+      "asked": "thread/resume",
+      "params": {
+       "approvalPolicy": "on-request",
+       "approvalsReviewer": "auto_review",
+       "config": {
+        "mcp_servers.attn.http_headers.Authorization": "Bearer secret-p",
+        "mcp_servers.attn.tools.ask.approval_mode": "approve",
+        "mcp_servers.attn.tools.attn_record.approval_mode": "approve",
+        "mcp_servers.attn.tools.skill.approval_mode": "approve",
+        "mcp_servers.attn.tools.tell.approval_mode": "approve",
+        "mcp_servers.attn.url": "http://127.0.0.1:1/mcp?map=launch",
+        "model_auto_compact_token_limit": 1000
+       },
+       "developerInstructions": "You are one, with tools true.\n# Map\n- ask: ask the user\n- tell: tell the user",
+       "excludeTurns": true,
+       "threadId": "c1"
+      }
+     },
+     {
+      "asked": "thread/turns/list",
+      "params": {
+       "limit": 1,
+       "sortDirection": "desc",
+       "threadId": "c1"
+      }
+     },
+     {
+      "asked": "thread/read",
+      "params": {
+       "threadId": "c1"
+      }
+     },
+     {
+      "asked": "turn/start",
+      "params": {
+       "input": [
+        {
+         "text": "map of a fork",
+         "text_elements": [],
+         "type": "text"
+        }
+       ],
+       "threadId": "c1"
+      }
+     },
+     {
+      "asked": "thread/unsubscribe",
+      "params": {
+       "threadId": "c1"
+      }
+     }
+    ],
+    "sessions": [
+     "watch one "
+    ]
+   }
+  },
+  {
+   "do": {
+    "answers": {
+     "turn/start": {
+      "error": {
+       "code": -32600,
+       "message": "busy"
+      }
+     }
+    },
+    "do": "answer"
+   },
+   "out": null,
+   "then": {}
+  },
+  {
+   "do": {
+    "conversation": "c1",
+    "do": "deliver",
+    "profile": "p",
+    "session": "one",
+    "text": "refused"
+   },
+   "out": {
+    "outcome": 0,
+    "reason": "deliver to shared Codex conversation c1: codex turn/start: {\"code\":-32600,\"message\":\"busy\"}",
+    "took": 0
+   },
+   "then": {
+    "log": [
+     "shared Codex: checking conversation c1 for attn's intent map: the conversation 22222222-2222-4222-8222-222222222222 it was forked from has no rollout"
+    ],
+    "server": [
+     {
+      "asked": "config/read",
+      "params": {
+       "cwd": "{root}/work"
+      }
+     },
+     {
+      "asked": "thread/resume",
+      "params": {
+       "approvalPolicy": "on-request",
+       "approvalsReviewer": "auto_review",
+       "config": {
+        "mcp_servers.attn.http_headers.Authorization": "Bearer secret-p",
+        "mcp_servers.attn.tools.ask.approval_mode": "approve",
+        "mcp_servers.attn.tools.attn_record.approval_mode": "approve",
+        "mcp_servers.attn.tools.skill.approval_mode": "approve",
+        "mcp_servers.attn.tools.tell.approval_mode": "approve",
+        "mcp_servers.attn.url": "http://127.0.0.1:1/mcp?map=launch",
+        "model_auto_compact_token_limit": 1000
+       },
+       "developerInstructions": "You are one, with tools true.\n# Map\n- ask: ask the user\n- tell: tell the user",
+       "excludeTurns": true,
+       "threadId": "c1"
+      }
+     },
+     {
+      "asked": "thread/turns/list",
+      "params": {
+       "limit": 1,
+       "sortDirection": "desc",
+       "threadId": "c1"
+      }
+     },
+     {
+      "asked": "thread/read",
+      "params": {
+       "threadId": "c1"
+      }
+     },
+     {
+      "asked": "turn/start",
+      "params": {
+       "input": [
+        {
+         "text": "refused",
+         "text_elements": [],
+         "type": "text"
+        }
+       ],
+       "threadId": "c1"
+      }
+     },
+     {
+      "asked": "thread/unsubscribe",
+      "params": {
+       "threadId": "c1"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "do": {
+    "answers": {
+     "thread/resume": {
+      "error": {
+       "code": -32600,
+       "message": "no rollout found"
+      }
+     }
+    },
+    "do": "answer"
+   },
+   "out": null,
+   "then": {}
+  },
+  {
+   "do": {
+    "conversation": "c1",
+    "do": "deliver",
+    "profile": "p",
+    "session": "one",
+    "text": "refused"
+   },
+   "out": {
+    "outcome": 0,
+    "reason": "deliver to shared Codex conversation c1: codex thread/resume: {\"code\":-32600,\"message\":\"no rollout found\"}",
+    "took": 0
+   },
+   "then": {
+    "server": [
+     {
+      "asked": "config/read",
+      "params": {
+       "cwd": "{root}/work"
+      }
+     },
+     {
+      "asked": "thread/resume",
+      "params": {
+       "approvalPolicy": "on-request",
+       "approvalsReviewer": "auto_review",
+       "config": {
+        "mcp_servers.attn.http_headers.Authorization": "Bearer secret-p",
+        "mcp_servers.attn.tools.ask.approval_mode": "approve",
+        "mcp_servers.attn.tools.attn_record.approval_mode": "approve",
+        "mcp_servers.attn.tools.skill.approval_mode": "approve",
+        "mcp_servers.attn.tools.tell.approval_mode": "approve",
+        "mcp_servers.attn.url": "http://127.0.0.1:1/mcp?map=launch",
+        "model_auto_compact_token_limit": 1000
+       },
+       "developerInstructions": "You are one, with tools true.\n# Map\n- ask: ask the user\n- tell: tell the user",
+       "excludeTurns": true,
+       "threadId": "c1"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "do": {
+    "do": "say",
+    "method": "thread/status/changed",
+    "params": {
+     "status": {
+      "activeFlags": [],
+      "type": "active"
+     },
+     "threadId": "c1"
+    }
+   },
+   "out": null,
+   "then": {
+    "events": [
+     {
+      "detail": "",
+      "inferred": true,
+      "of": "one",
+      "status": true,
+      "turn": 1
+     }
+    ],
+    "traces": [
+     {
+      "session": "one",
+      "turn": 1
+     }
+    ]
+   }
+  },
+  {
+   "do": {
+    "do": "say",
+    "method": "thread/status/changed",
+    "params": {
+     "status": {
+      "activeFlags": [
+       "waitingOnUserInput"
+      ],
+      "type": "active"
+     },
+     "threadId": "c1"
+    }
+   },
+   "out": null,
+   "then": {
+    "events": [
+     {
+      "detail": "",
+      "inferred": true,
+      "of": "one",
+      "status": true,
+      "turn": 3
+     }
+    ],
+    "traces": [
+     {
+      "session": "one",
+      "turn": 3
+     }
+    ]
+   }
+  },
+  {
+   "do": {
+    "do": "set",
+    "values": {
+     "sessions": [
+      {
+       "conversation": "c1",
+       "dir": "{root}/work",
+       "hidden": true,
+       "id": "one",
+       "profile": "p",
+       "state": "waiting_input",
+       "terminal": "t-one"
+      }
+     ]
+    }
+   },
+   "out": null,
+   "then": {}
+  },
+  {
+   "do": {
+    "do": "say",
+    "method": "thread/status/changed",
+    "params": {
+     "status": {
+      "activeFlags": [],
+      "type": "idle"
+     },
+     "threadId": "c1"
+    }
+   },
+   "out": null,
+   "then": {
+    "events": [
+     {
+      "compaction": "one",
+      "input": "",
+      "reason": "",
+      "result": 3
+     }
+    ],
+    "traces": [
+     {
+      "session": "one",
+      "turn": 4
+     }
+    ]
+   }
+  },
+  {
+   "do": {
+    "do": "say",
+    "method": "thread/status/changed",
+    "params": {
+     "status": {
+      "activeFlags": [],
+      "type": "active"
+     },
+     "threadId": "c9"
+    }
+   },
+   "out": null,
+   "then": {
+    "server": [
+     {
+      "asked": "thread/read",
+      "params": {
+       "threadId": "c9"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "do": {
+    "do": "rename",
+    "label": "New name",
+    "session": "one"
+   },
+   "out": null,
+   "then": {
+    "server": [
+     {
+      "asked": "thread/name/set",
+      "params": {
+       "name": "New name",
+       "threadId": "c1"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "do": {
+    "answers": {
+     "thread/name/set": {
+      "error": {
+       "code": -32600,
+       "message": "too long"
+      }
+     }
+    },
+    "do": "answer"
+   },
+   "out": null,
+   "then": {}
+  },
+  {
+   "do": {
+    "do": "rename",
+    "label": "Newer \"name\"",
+    "session": "one"
+   },
+   "out": null,
+   "then": {
+    "log": [
+     "shared Codex: naming conversation c1 \"Newer \\\"name\\\"\": codex thread/name/set: {\"code\":-32600,\"message\":\"too long\"}"
+    ],
+    "server": [
+     {
+      "asked": "thread/name/set",
+      "params": {
+       "name": "Newer \"name\"",
+       "threadId": "c1"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "do": {
+    "conversation": "c1",
+    "do": "admit",
+    "profile": "q"
+   },
+   "out": "conversation c1 is open in the shared Codex of profile p; it can open here once that profile lets it go, about a minute after no terminal shows it",
+   "then": {}
+  },
+  {
+   "do": {
+    "conversation": "c1",
+    "do": "admit",
+    "profile": "p"
+   },
+   "out": null,
+   "then": {}
+  },
+  {
+   "do": {
+    "conversation": "",
+    "do": "admit",
+    "profile": "q"
+   },
+   "out": null,
+   "then": {}
+  },
+  {
+   "do": {
+    "conversation": "c1",
+    "dir": "{root}/work",
+    "do": "launch",
+    "profile": "q",
+    "reason": "resume",
+    "session": "q1",
+    "terminal": "t-q"
+   },
+   "out": {
+    "error": "conversation c1 is open in the shared Codex of profile p; it can open here once that profile lets it go, about a minute after no terminal shows it"
+   },
+   "then": {}
+  },
+  {
+   "do": {
+    "do": "server drops"
+   },
+   "out": null,
+   "then": {
+    "ran": [
+     "{root}/bin/codex --version"
+    ],
+    "server": [
+     {
+      "asked": "initialize",
+      "params": {
+       "capabilities": {
+        "experimentalApi": true
+       },
+       "clientInfo": {
+        "name": "codex-tui",
+        "version": "1"
+       }
+      }
+     },
+     {
+      "asked": "thread/loaded/list",
+      "params": {}
+     },
+     {
+      "asked": "thread/read",
+      "params": {
+       "threadId": "c1"
+      }
+     },
+     {
+      "asked": "thread/read",
+      "params": {
+       "threadId": "c1"
+      }
+     },
+     {
+      "asked": "thread/read",
+      "params": {
+       "threadId": "c2"
+      }
+     },
+     {
+      "told": "initialized"
+     }
+    ],
+    "traces": [
+     {
+      "session": "one",
+      "turn": 4
+     }
+    ]
+   },
+   "mixed": [
+    "server"
+   ]
+  },
+  {
+   "do": {
+    "do": "say",
+    "method": "thread/closed",
+    "params": {
+     "threadId": "c1"
+    }
+   },
+   "out": null,
+   "then": {
+    "sessions": [
+     "finish usage one"
+    ],
+    "traces": [
+     {
+      "session": "one",
+      "turn": 4
+     }
+    ]
+   }
+  },
+  {
+   "do": {
+    "do": "end",
+    "profile": "p",
+    "released": "c1",
+    "session": "one"
+   },
+   "out": null,
+   "then": {
+    "server": [
+     {
+      "asked": "thread/archive",
+      "params": {
+       "threadId": "c1"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "do": {
+    "answers": {
+     "thread/archive": {
+      "error": {
+       "code": -32600,
+       "message": "is running"
+      }
+     }
+    },
+    "do": "answer"
+   },
+   "out": null,
+   "then": {}
+  },
+  {
+   "do": {
+    "do": "end",
+    "profile": "p",
+    "released": "c1",
+    "session": "one"
+   },
+   "out": null,
+   "then": {
+    "log": [
+     "shared Codex: conversation c1 of closed session one stays unarchived: codex thread/archive: {\"code\":-32600,\"message\":\"is running\"}"
+    ],
+    "server": [
+     {
+      "asked": "thread/archive",
+      "params": {
+       "threadId": "c1"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "do": {
+    "do": "write",
+    "file": "codex/archived_sessions/rollout-2026-12-01T10-00-00-11111111-1111-4111-8111-111111111111.jsonl",
+    "text": "{}\n"
+   },
+   "out": null,
+   "then": {}
+  },
+  {
+   "do": {
+    "answers": {
+     "thread/unarchive": {
+      "error": {
+       "code": -32600,
+       "message": "no"
+      }
+     }
+    },
+    "do": "answer"
+   },
+   "out": null,
+   "then": {}
+  },
+  {
+   "do": {
+    "conversation": "11111111-1111-4111-8111-111111111111",
+    "dir": "{root}/work",
+    "do": "launch",
+    "profile": "p",
+    "reason": "resume",
+    "session": "two",
+    "terminal": "t-two"
+   },
+   "out": {
+    "argv": [
+     "attn-agent",
+     "ATTN_CODEX_EXECUTABLE",
+     "{root}/bin/codex",
+     "{root}/bin/codex",
+     "resume",
+     "11111111-1111-4111-8111-111111111111",
+     "--remote",
+     "unix://{sockets}/t-dbeadd2f6df80b67.sock",
+     "-c",
+     "check_for_update_on_startup=false",
+     "-C",
+     "{root}/work"
+    ],
+    "executable": "{root}/bin/codex",
+    "login": true,
+    "titles": "codex-titles"
+   },
+   "then": {
+    "ran": [
+     "{root}/bin/codex --version"
+    ],
+    "views": [
+     "save t-two codex-app-server p"
+    ]
+   }
+  },
+  {
+   "do": {
+    "answers": {
+     "thread/unarchive": {
+      "result": {}
+     }
+    },
+    "do": "answer"
+   },
+   "out": null,
+   "then": {}
+  },
+  {
+   "do": {
+    "conversation": "11111111-1111-4111-8111-111111111111",
+    "dir": "{root}/work",
+    "do": "launch",
+    "profile": "p",
+    "reason": "resume",
+    "session": "two",
+    "terminal": "t-two"
+   },
+   "out": {
+    "argv": [
+     "attn-agent",
+     "ATTN_CODEX_EXECUTABLE",
+     "{root}/bin/codex",
+     "{root}/bin/codex",
+     "resume",
+     "11111111-1111-4111-8111-111111111111",
+     "--remote",
+     "unix://{sockets}/t-dbeadd2f6df80b67.sock",
+     "-c",
+     "check_for_update_on_startup=false",
+     "-C",
+     "{root}/work"
+    ],
+    "executable": "{root}/bin/codex",
+    "login": true,
+    "titles": "codex-titles"
+   },
+   "then": {
+    "ran": [
+     "{root}/bin/codex --version"
+    ]
+   }
+  },
+  {
+   "do": {
+    "do": "server exits",
+    "terminal": "codex-server-148de9c5"
+   },
+   "out": null,
+   "then": {
+    "log": [
+     "shared Codex: the app-server of profile p exited; the next connection starts it again"
+    ],
+    "terminals": [
+     "remove exited codex-server-148de9c5"
+    ],
+    "traces": [
+     {
+      "session": "one",
+      "turn": 4
+     }
+    ]
+   }
+  }
+ ],
+ "compaction": [
+  {
+   "do": {
+    "do": "install",
+    "version": "0.164.0"
+   },
+   "out": null,
+   "then": {}
+  },
+  {
+   "do": {
+    "do": "set",
+    "values": {
+     "sessions": [
+      {
+       "conversation": "c1",
+       "dir": "{root}/work",
+       "hidden": true,
+       "id": "one",
+       "profile": "p",
+       "state": "idle",
+       "terminal": ""
+      }
+     ]
+    }
+   },
+   "out": null,
+   "then": {}
+  },
+  {
+   "do": {
+    "answers": {
+     "thread/resume": {
+      "result": {
+       "thread": {
+        "id": "c1",
+        "path": "{root}/codex/sessions/2026/rollout-c1.jsonl",
+        "status": {
+         "type": "active"
+        }
+       }
+      }
+     }
+    },
+    "do": "answer"
+   },
+   "out": null,
+   "then": {}
+  },
+  {
+   "do": {
+    "conversation": "c1",
+    "do": "compact",
+    "id": "d1",
+    "profile": "p",
+    "session": "one"
+   },
+   "out": {
+    "outcome": 0,
+    "reason": "busy: shared Codex conversation c1 is running a turn",
+    "took": 0
+   },
+   "then": {
+    "log": [
+     "shared Codex: started the app-server of profile p in terminal codex-server-148de9c5 with an open-file limit of *"
+    ],
+    "ran": [
+     "{root}/bin/codex --version"
+    ],
+    "server": [
+     {
+      "asked": "config/read",
+      "params": {
+       "cwd": "{root}/work"
+      }
+     },
+     {
+      "asked": "initialize",
+      "params": {
+       "capabilities": {
+        "experimentalApi": true
+       },
+       "clientInfo": {
+        "name": "codex-tui",
+        "version": "1"
+       }
+      }
+     },
+     {
+      "asked": "thread/loaded/list",
+      "params": {}
+     },
+     {
+      "asked": "thread/read",
+      "params": {
+       "threadId": "c1"
+      }
+     },
+     {
+      "asked": "thread/resume",
+      "params": {
+       "config": {},
+       "developerInstructions": "You are one, with tools false.",
+       "excludeTurns": true,
+       "threadId": "c1"
+      }
+     },
+     {
+      "asked": "thread/unsubscribe",
+      "params": {
+       "threadId": "c1"
+      }
+     },
+     {
+      "told": "initialized"
+     }
+    ],
+    "terminals": [
+     "remove codex-server-148de9c5",
+     {
+      "agent": "codex-app-server",
+      "argv": [
+       "/bin/sh",
+       "-c",
+       "\nulimit -Sn \"$1\"\nshift\nexec \"$@\"\n",
+       "attn-codex-server",
+       "{root}/bin/codex",
+       "app-server",
+       "-c",
+       "features.hooks=true",
+       "-c",
+       "features.terminal_resize_reflow=true",
+       "-c",
+       "hooks.state={ \"/<session-flags>/config.toml:session_start:0:0\" = { trusted_hash = \"sha256:*\" }, \"/<session-flags>/config.toml:user_prompt_submit:0:0\" = { trusted_hash = \"sha256:*\" }, \"/<session-flags>/config.toml:permission_request:0:0\" = { trusted_hash = \"sha256:*\" }, \"/<session-flags>/config.toml:pre_tool_use:0:0\" = { trusted_hash = \"sha256:*\" }, \"/<session-flags>/config.toml:post_tool_use:0:0\" = { trusted_hash = \"sha256:*\" }, \"/<session-flags>/config.toml:stop:0:0\" = { trusted_hash = \"sha256:*\" } }",
+       "-c",
+       "hooks.SessionStart=[{ matcher = \"startup|resume|clear|compact\", hooks = [{ type = \"command\", command = \"env 'ATTN_CODEX_SHARED_PROFILE=p' 'ATTN_TERMINAL_ID=' 'ATTN_SESSION_ID=' '{attn}' '_hook-session-start'\", timeout = 5 }] }]",
+       "-c",
+       "hooks.UserPromptSubmit=[{ hooks = [{ type = \"command\", command = \"env 'ATTN_CODEX_SHARED_PROFILE=p' 'ATTN_TERMINAL_ID=' 'ATTN_SESSION_ID=' '{attn}' '_hook-state' 'working' 'user_prompt_submit'\", timeout = 5 }] }]",
+       "-c",
+       "hooks.PermissionRequest=[{ matcher = \"*\", hooks = [{ type = \"command\", command = \"env 'ATTN_CODEX_SHARED_PROFILE=p' 'ATTN_TERMINAL_ID=' 'ATTN_SESSION_ID=' '{attn}' '_hook-state' 'pending_approval'\", timeout = 5 }] }]",
+       "-c",
+       "hooks.PreToolUse=[{ matcher = \"*\", hooks = [{ type = \"command\", command = \"env 'ATTN_CODEX_SHARED_PROFILE=p' 'ATTN_TERMINAL_ID=' 'ATTN_SESSION_ID=' '{attn}' '_hook-state' 'working'\", timeout = 5 }] }]",
+       "-c",
+       "hooks.PostToolUse=[{ matcher = \"*\", hooks = [{ type = \"command\", command = \"env 'ATTN_CODEX_SHARED_PROFILE=p' 'ATTN_TERMINAL_ID=' 'ATTN_SESSION_ID=' '{attn}' '_hook-tool-use'\", timeout = 5 }] }]",
+       "-c",
+       "hooks.Stop=[{ hooks = [{ type = \"command\", command = \"env 'ATTN_CODEX_SHARED_PROFILE=p' 'ATTN_TERMINAL_ID=' 'ATTN_SESSION_ID=' '{attn}' '_hook-stop'\", timeout = 5 }] }]",
+       "-c",
+       "shell_environment_policy.set.ATTN_CODEX_SHARED_PROFILE=\"p\"",
+       "-c",
+       "shell_environment_policy.set.ATTN_TERMINAL_ID=\"\"",
+       "-c",
+       "shell_environment_policy.set.ATTN_SESSION_ID=\"\"",
+       "-c",
+       "shell_environment_policy.set.ATTN_AGENT=\"codex\"",
+       "-c",
+       "shell_environment_policy.set.ATTN_SOCKET_PATH=\"{root}/attn.sock\"",
+       "-c",
+       "shell_environment_policy.set.ATTN_WRAPPER_PATH=\"{attn}\"",
+       "--listen",
+       "unix://{sockets}/148de9c5.sock"
+      ],
+      "dir": "{sockets}",
+      "env": null,
+      "executable": "{root}/bin/codex-0.164.0",
+      "label": "Codex app-server",
+      "start": "codex-server-148de9c5"
+     }
+    ]
+   },
+   "mixed": [
+    "server"
+   ]
+  },
+  {
+   "do": {
+    "do": "say",
+    "method": "thread/status/changed",
+    "params": {
+     "status": {
+      "activeFlags": [],
+      "type": "idle"
+     },
+     "threadId": "c1"
+    }
+   },
+   "out": null,
+   "then": {
+    "events": [
+     {
+      "compaction": "one",
+      "input": "",
+      "reason": "",
+      "result": 3
+     }
+    ],
+    "server": [
+     {
+      "asked": "thread/read",
+      "params": {
+       "threadId": "c1"
+      }
+     }
+    ],
+    "traces": [
+     {
+      "session": "one",
+      "turn": 4
+     }
+    ]
+   }
+  },
+  {
+   "do": {
+    "answers": {
+     "thread/resume": {
+      "result": {
+       "thread": {
+        "id": "c1",
+        "path": "{root}/codex/sessions/2026/rollout-c1.jsonl",
+        "status": {
+         "type": "idle"
+        }
+       }
+      }
+     }
+    },
+    "do": "answer"
+   },
+   "out": null,
+   "then": {}
+  },
+  {
+   "do": {
+    "conversation": "c1",
+    "do": "compact",
+    "id": "d2",
+    "profile": "p",
+    "session": "one"
+   },
+   "out": {
+    "outcome": 1,
+    "reason": "",
+    "took": 0
+   },
+   "then": {
+    "server": [
+     {
+      "asked": "config/read",
+      "params": {
+       "cwd": "{root}/work"
+      }
+     },
+     {
+      "asked": "thread/resume",
+      "params": {
+       "config": {},
+       "developerInstructions": "You are one, with tools false.",
+       "excludeTurns": true,
+       "threadId": "c1"
+      }
+     },
+     {
+      "asked": "thread/compact/start",
+      "params": {
+       "threadId": "c1"
+      }
+     },
+     {
+      "asked": "thread/unsubscribe",
+      "params": {
+       "threadId": "c1"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "do": {
+    "do": "say",
+    "method": "thread/status/changed",
+    "params": {
+     "status": {
+      "activeFlags": [],
+      "type": "active"
+     },
+     "threadId": "c1"
+    }
+   },
+   "out": null,
+   "then": {
+    "events": [
+     {
+      "detail": "",
+      "inferred": true,
+      "of": "one",
+      "status": true,
+      "turn": 1
+     }
+    ],
+    "traces": [
+     {
+      "session": "one",
+      "turn": 1
+     }
+    ]
+   }
+  },
+  {
+   "do": {
+    "do": "say",
+    "method": "thread/status/changed",
+    "params": {
+     "status": {
+      "activeFlags": [],
+      "type": "idle"
+     },
+     "threadId": "c1"
+    }
+   },
+   "out": null,
+   "then": {
+    "events": [
+     {
+      "compaction": "one",
+      "input": "d2",
+      "reason": "",
+      "result": 0
+     },
+     {
+      "compaction": "one",
+      "input": "",
+      "reason": "",
+      "result": 3
+     }
+    ],
+    "traces": [
+     {
+      "session": "one",
+      "turn": 4
+     }
+    ]
+   }
+  },
+  {
+   "do": {
+    "answers": {
+     "thread/compact/start": {
+      "error": {
+       "code": -32600,
+       "message": "no"
+      }
+     }
+    },
+    "do": "answer"
+   },
+   "out": null,
+   "then": {}
+  },
+  {
+   "do": {
+    "conversation": "c1",
+    "do": "compact",
+    "id": "d3",
+    "profile": "p",
+    "session": "one"
+   },
+   "out": {
+    "outcome": 1,
+    "reason": "",
+    "took": 0
+   },
+   "then": {
+    "events": [
+     {
+      "compaction": "one",
+      "input": "d3",
+      "reason": "thread/compact/start: codex thread/compact/start: {\"code\":-32600,\"message\":\"no\"}",
+      "result": 1
+     }
+    ],
+    "server": [
+     {
+      "asked": "config/read",
+      "params": {
+       "cwd": "{root}/work"
+      }
+     },
+     {
+      "asked": "thread/resume",
+      "params": {
+       "config": {},
+       "developerInstructions": "You are one, with tools false.",
+       "excludeTurns": true,
+       "threadId": "c1"
+      }
+     },
+     {
+      "asked": "thread/compact/start",
+      "params": {
+       "threadId": "c1"
+      }
+     },
+     {
+      "asked": "thread/unsubscribe",
+      "params": {
+       "threadId": "c1"
+      }
+     }
+    ]
+   }
+  }
+ ],
+ "plugins and startup": [
+  {
+   "do": {
+    "do": "install",
+    "version": "0.164.0"
+   },
+   "out": null,
+   "then": {}
+  },
+  {
+   "do": {
+    "do": "set",
+    "values": {
+     "plugins": [
+      {
+       "name": "taken",
+       "url": "http://plugin/taken"
+      },
+      {
+       "args": [
+        "--root",
+        "/a b"
+       ],
+       "command": "files",
+       "env": {
+        "A": "1"
+       },
+       "name": "files"
+      },
+      {
+       "headers": {
+        "X-Key": "k"
+       },
+       "name": "web",
+       "url": "http://plugin/web"
+      }
+     ]
+    }
+   },
+   "out": null,
+   "then": {}
+  },
+  {
+   "do": {
+    "do": "set",
+    "values": {
+     "sessions": [
+      {
+       "dir": "{root}/work",
+       "id": "one",
+       "profile": "p",
+       "state": "idle",
+       "terminal": "t-one"
+      }
+     ]
+    }
+   },
+   "out": null,
+   "then": {}
+  },
+  {
+   "do": {
+    "answers": {
+     "config/read": {
+      "result": {
+       "config": {
+        "mcp_servers": {
+         "taken": {}
+        },
+        "projects": {
+         "{root}/work": {
+          "trust_level": "untrusted"
+         }
+        }
+       }
+      }
+     },
+     "thread/start": {
+      "result": {
+       "thread": {
+        "id": "c1",
+        "path": "{root}/codex/sessions/2026/rollout-c1.jsonl"
+       }
+      }
+     }
+    },
+    "do": "answer"
+   },
+   "out": null,
+   "then": {}
+  },
+  {
+   "do": {
+    "dir": "{root}/work",
+    "do": "launch",
+    "profile": "p",
+    "reason": "start",
+    "session": "one",
+    "terminal": "t-one",
+    "trusted": true
+   },
+   "out": {
+    "argv": [
+     "attn-agent",
+     "ATTN_CODEX_EXECUTABLE",
+     "{root}/bin/codex",
+     "{root}/bin/codex",
+     "--remote",
+     "unix://{sockets}/t-338f7079370d1c2e.sock",
+     "-c",
+     "check_for_update_on_startup=false",
+     "-C",
+     "{root}/work"
+    ],
+    "executable": "{root}/bin/codex",
+    "login": true,
+    "titles": "codex-titles"
+   },
+   "then": {
+    "log": [
+     "shared Codex: started the app-server of profile p in terminal codex-server-148de9c5 with an open-file limit of *"
+    ],
+    "ran": [
+     "{root}/bin/codex --version",
+     "{root}/bin/codex --version"
+    ],
+    "server": [
+     {
+      "asked": "initialize",
+      "params": {
+       "capabilities": {
+        "experimentalApi": true
+       },
+       "clientInfo": {
+        "name": "codex-tui",
+        "version": "1"
+       }
+      }
+     },
+     {
+      "told": "initialized"
+     },
+     {
+      "asked": "thread/loaded/list",
+      "params": {}
+     }
+    ],
+    "terminals": [
+     "remove codex-server-148de9c5",
+     {
+      "agent": "codex-app-server",
+      "argv": [
+       "/bin/sh",
+       "-c",
+       "\nulimit -Sn \"$1\"\nshift\nexec \"$@\"\n",
+       "attn-codex-server",
+       "{root}/bin/codex",
+       "app-server",
+       "-c",
+       "features.hooks=true",
+       "-c",
+       "features.terminal_resize_reflow=true",
+       "-c",
+       "hooks.state={ \"/<session-flags>/config.toml:session_start:0:0\" = { trusted_hash = \"sha256:*\" }, \"/<session-flags>/config.toml:user_prompt_submit:0:0\" = { trusted_hash = \"sha256:*\" }, \"/<session-flags>/config.toml:permission_request:0:0\" = { trusted_hash = \"sha256:*\" }, \"/<session-flags>/config.toml:pre_tool_use:0:0\" = { trusted_hash = \"sha256:*\" }, \"/<session-flags>/config.toml:post_tool_use:0:0\" = { trusted_hash = \"sha256:*\" }, \"/<session-flags>/config.toml:stop:0:0\" = { trusted_hash = \"sha256:*\" } }",
+       "-c",
+       "hooks.SessionStart=[{ matcher = \"startup|resume|clear|compact\", hooks = [{ type = \"command\", command = \"env 'ATTN_CODEX_SHARED_PROFILE=p' 'ATTN_TERMINAL_ID=' 'ATTN_SESSION_ID=' '{attn}' '_hook-session-start'\", timeout = 5 }] }]",
+       "-c",
+       "hooks.UserPromptSubmit=[{ hooks = [{ type = \"command\", command = \"env 'ATTN_CODEX_SHARED_PROFILE=p' 'ATTN_TERMINAL_ID=' 'ATTN_SESSION_ID=' '{attn}' '_hook-state' 'working' 'user_prompt_submit'\", timeout = 5 }] }]",
+       "-c",
+       "hooks.PermissionRequest=[{ matcher = \"*\", hooks = [{ type = \"command\", command = \"env 'ATTN_CODEX_SHARED_PROFILE=p' 'ATTN_TERMINAL_ID=' 'ATTN_SESSION_ID=' '{attn}' '_hook-state' 'pending_approval'\", timeout = 5 }] }]",
+       "-c",
+       "hooks.PreToolUse=[{ matcher = \"*\", hooks = [{ type = \"command\", command = \"env 'ATTN_CODEX_SHARED_PROFILE=p' 'ATTN_TERMINAL_ID=' 'ATTN_SESSION_ID=' '{attn}' '_hook-state' 'working'\", timeout = 5 }] }]",
+       "-c",
+       "hooks.PostToolUse=[{ matcher = \"*\", hooks = [{ type = \"command\", command = \"env 'ATTN_CODEX_SHARED_PROFILE=p' 'ATTN_TERMINAL_ID=' 'ATTN_SESSION_ID=' '{attn}' '_hook-tool-use'\", timeout = 5 }] }]",
+       "-c",
+       "hooks.Stop=[{ hooks = [{ type = \"command\", command = \"env 'ATTN_CODEX_SHARED_PROFILE=p' 'ATTN_TERMINAL_ID=' 'ATTN_SESSION_ID=' '{attn}' '_hook-stop'\", timeout = 5 }] }]",
+       "-c",
+       "shell_environment_policy.set.ATTN_CODEX_SHARED_PROFILE=\"p\"",
+       "-c",
+       "shell_environment_policy.set.ATTN_TERMINAL_ID=\"\"",
+       "-c",
+       "shell_environment_policy.set.ATTN_SESSION_ID=\"\"",
+       "-c",
+       "shell_environment_policy.set.ATTN_AGENT=\"codex\"",
+       "-c",
+       "shell_environment_policy.set.ATTN_SOCKET_PATH=\"{root}/attn.sock\"",
+       "-c",
+       "shell_environment_policy.set.ATTN_WRAPPER_PATH=\"{attn}\"",
+       "--listen",
+       "unix://{sockets}/148de9c5.sock"
+      ],
+      "dir": "{sockets}",
+      "env": null,
+      "executable": "{root}/bin/codex-0.164.0",
+      "label": "Codex app-server",
+      "start": "codex-server-148de9c5"
+     }
+    ],
+    "views": [
+     "save t-one codex-app-server p"
+    ]
+   }
+  },
+  {
+   "do": {
+    "do": "open",
+    "terminal": "t-one",
+    "version": "0.164.0"
+   },
+   "out": {
+    "result": {
+     "userAgent": "codex-tui/0.164.0 (test)"
+    }
+   },
+   "then": {
+    "tui 0.164.0": [
+     {
+      "asked": "initialize",
+      "params": {
+       "clientInfo": {
+        "name": "codex-tui",
+        "version": "0.164.0"
+       }
+      }
+     }
+    ]
+   }
+  },
+  {
+   "do": {
+    "do": "ask",
+    "method": "config/read",
+    "name": "t-one",
+    "params": {}
+   },
+   "out": {
+    "result": {
+     "config": {
+      "mcp_servers": {
+       "taken": {}
+      },
+      "projects": {
+       "{root}/work": {
+        "trust_level": "untrusted"
+       }
+      }
+     }
+    }
+   },
+   "then": {
+    "tui 0.164.0": [
+     {
+      "asked": "config/read",
+      "params": {}
+     }
+    ]
+   }
+  },
+  {
+   "do": {
+    "do": "ask",
+    "method": "thread/start",
+    "name": "t-one",
+    "params": {}
+   },
+   "out": {
+    "result": {
+     "thread": {
+      "id": "c1",
+      "path": "{root}/codex/sessions/2026/rollout-c1.jsonl"
+     }
+    }
+   },
+   "then": {
+    "log": [
+     "shared Codex: plugin MCP server \"taken\" left out of a conversation in {root}/work, where your Codex config already has a server of that name",
+     "shared Codex materialize: terminal=t-one profile=p conversation=c1 op=thread/inject_items elapsed=* deadline=1m0s outcome=ok"
+    ],
+    "server": [
+     {
+      "asked": "config/read",
+      "params": {
+       "cwd": "{root}/work"
+      }
+     },
+     {
+      "asked": "config/read",
+      "params": {
+       "cwd": "{root}/work"
+      }
+     },
+     {
+      "asked": "thread/inject_items",
+      "params": {
+       "items": [
+        {
+         "content": [
+          {
+           "text": "attn opened this conversation.",
+           "type": "input_text"
+          }
+         ],
+         "role": "developer",
+         "type": "message"
+        }
+       ],
+       "threadId": "c1"
+      }
+     }
+    ],
+    "tui 0.164.0": [
+     {
+      "asked": "thread/start",
+      "params": {
+       "config": {
+        "mcp_servers.files.args": [
+         "--root",
+         "/a b"
+        ],
+        "mcp_servers.files.command": "files",
+        "mcp_servers.files.env.A": "1",
+        "mcp_servers.web.http_headers.X-Key": "k",
+        "mcp_servers.web.url": "http://plugin/web"
+       },
+       "cwd": "{root}/work",
+       "developerInstructions": "You are one, with tools false."
+      }
+     }
+    ]
+   }
+  },
+  {
+   "do": {
+    "do": "set",
+    "values": {
+     "sessions": [
+      {
+       "conversation": "c1",
+       "dir": "{root}/work",
+       "evidence": {
+        "TerminalClaimsWorking": true,
+        "TurnOpen": true
+       },
+       "id": "one",
+       "profile": "p",
+       "state": "working",
+       "terminal": "t-one"
+      }
+     ]
+    }
+   },
+   "out": null,
+   "then": {}
+  },
+  {
+   "do": {
+    "do": "say",
+    "method": "mcpServer/startupStatus/updated",
+    "params": {
+     "name": "files",
+     "status": "starting",
+     "threadId": "c1"
+    }
+   },
+   "out": null,
+   "then": {
+    "screen t-one": [
+     {
+      "method": "mcpServer/startupStatus/updated",
+      "params": {
+       "name": "files",
+       "status": "starting",
+       "threadId": "c1"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "do": {
+    "answers": {
+     "thread/backgroundTerminals/list": {
+      "result": {
+       "data": []
+      }
+     },
+     "thread/read": {
+      "result": {
+       "thread": {
+        "id": "c1",
+        "path": "{root}/codex/sessions/2026/rollout-c1.jsonl",
+        "status": {
+         "type": "idle"
+        }
+       }
+      }
+     }
+    },
+    "do": "answer"
+   },
+   "out": null,
+   "then": {}
+  },
+  {
+   "do": {
+    "do": "check working",
+    "session": "one"
+   },
+   "out": null,
+   "then": {
+    "server": [
+     {
+      "asked": "thread/read",
+      "params": {
+       "threadId": "c1"
+      }
+     },
+     {
+      "asked": "thread/backgroundTerminals/list",
+      "params": {
+       "threadId": "c1"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "do": {
+    "do": "rename",
+    "label": "After the check",
+    "session": "one"
+   },
+   "out": null,
+   "then": {
+    "server": [
+     {
+      "asked": "thread/name/set",
+      "params": {
+       "name": "After the check",
+       "threadId": "c1"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "do": {
+    "do": "say",
+    "method": "mcpServer/startupStatus/updated",
+    "params": {
+     "name": "files",
+     "status": "ready",
+     "threadId": "c1"
+    }
+   },
+   "out": null,
+   "then": {
+    "screen t-one": [
+     {
+      "method": "mcpServer/startupStatus/updated",
+      "params": {
+       "name": "files",
+       "status": "ready",
+       "threadId": "c1"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "do": {
+    "do": "check working",
+    "session": "one"
+   },
+   "out": null,
+   "then": {
+    "events": [
+     {
+      "detail": "the shared Codex app-server ended the turn",
+      "inferred": true,
+      "of": "one",
+      "status": false,
+      "turn": 6
+     },
+     {
+      "detail": "",
+      "inferred": true,
+      "of": "one",
+      "status": true,
+      "turn": 4
+     }
+    ],
+    "server": [
+     {
+      "asked": "thread/read",
+      "params": {
+       "threadId": "c1"
+      }
+     },
+     {
+      "asked": "thread/backgroundTerminals/list",
+      "params": {
+       "threadId": "c1"
+      }
+     }
+    ],
+    "traces": [
+     {
+      "session": "one",
+      "turn": 4
+     }
+    ]
+   }
+  },
+  {
+   "do": {
+    "answers": {
+     "thread/backgroundTerminals/list": {
+      "result": {
+       "data": [
+        {
+         "id": 1
+        }
+       ]
+      }
+     }
+    },
+    "do": "answer"
+   },
+   "out": null,
+   "then": {}
+  },
+  {
+   "do": {
+    "do": "check working",
+    "session": "one"
+   },
+   "out": null,
+   "then": {
+    "server": [
+     {
+      "asked": "thread/read",
+      "params": {
+       "threadId": "c1"
+      }
+     },
+     {
+      "asked": "thread/backgroundTerminals/list",
+      "params": {
+       "threadId": "c1"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "do": {
+    "answers": {
+     "thread/read": {
+      "error": {
+       "code": -32600,
+       "message": "no such thread"
+      }
+     }
+    },
+    "do": "answer"
+   },
+   "out": null,
+   "then": {}
+  },
+  {
+   "do": {
+    "do": "check working",
+    "session": "one"
+   },
+   "out": null,
+   "then": {
+    "log": [
+     "shared Codex: checking the working terminal of session one: codex thread/read: {\"code\":-32600,\"message\":\"no such thread\"}"
+    ],
+    "server": [
+     {
+      "asked": "thread/read",
+      "params": {
+       "threadId": "c1"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "do": {
+    "do": "say",
+    "method": "thread/started",
+    "params": {
+     "thread": {
+      "id": "c1",
+      "status": {
+       "type": "active"
+      }
+     }
+    }
+   },
+   "out": null,
+   "then": {
+    "screen t-one": [
+     {
+      "method": "thread/started",
+      "params": {
+       "thread": {
+        "id": "c1",
+        "status": {
+         "type": "active"
+        }
+       }
+      }
+     }
+    ]
+   }
+  },
+  {
+   "do": {
+    "do": "open",
+    "name": "again",
+    "terminal": "t-one",
+    "version": "0.164.0"
+   },
+   "out": {
+    "result": {
+     "userAgent": "codex-tui/0.164.0 (test)"
+    }
+   },
+   "then": {
+    "tui 0.164.0": [
+     {
+      "asked": "initialize",
+      "params": {
+       "clientInfo": {
+        "name": "codex-tui",
+        "version": "0.164.0"
+       }
+      }
+     }
+    ]
+   }
+  },
+  {
+   "do": {
+    "answers": {
+     "thread/resume": {
+      "result": {
+       "thread": {
+        "id": "c1",
+        "path": "{root}/codex/sessions/2026/rollout-c1.jsonl"
+       }
+      }
+     }
+    },
+    "do": "answer"
+   },
+   "out": null,
+   "then": {}
+  },
+  {
+   "do": {
+    "do": "ask",
+    "method": "thread/resume",
+    "name": "again",
+    "params": {
+     "threadId": "c1"
+    }
+   },
+   "out": {
+    "result": {
+     "thread": {
+      "id": "c1",
+      "path": "{root}/codex/sessions/2026/rollout-c1.jsonl"
+     }
+    }
+   },
+   "then": {
+    "events": [
+     {
+      "confirmed": true,
+      "forked": false,
+      "moved": "t-one",
+      "path": "{root}/codex/sessions/2026/rollout-c1.jsonl",
+      "to": "c1"
+     }
+    ],
+    "log": [
+     "shared Codex: plugin MCP server \"taken\" left out of a conversation in {root}/work, where your Codex config already has a server of that name"
+    ],
+    "server": [
+     {
+      "asked": "config/read",
+      "params": {
+       "cwd": "{root}/work"
+      }
+     },
+     {
+      "asked": "config/read",
+      "params": {
+       "cwd": "{root}/work"
+      }
+     }
+    ],
+    "sessions": [
+     "mirror one"
+    ],
+    "tui 0.164.0": [
+     {
+      "asked": "thread/resume",
+      "params": {
+       "config": {
+        "mcp_servers.files.args": [
+         "--root",
+         "/a b"
+        ],
+        "mcp_servers.files.command": "files",
+        "mcp_servers.files.env.A": "1",
+        "mcp_servers.web.http_headers.X-Key": "k",
+        "mcp_servers.web.url": "http://plugin/web"
+       },
+       "developerInstructions": "You are one, with tools false.",
+       "threadId": "c1"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "do": {
+    "do": "say",
+    "method": "mcpServer/startupStatus/updated",
+    "params": {
+     "name": "web",
+     "status": "failed",
+     "threadId": "c1"
+    }
+   },
+   "out": null,
+   "then": {
+    "screen t-one": [
+     {
+      "method": "mcpServer/startupStatus/updated",
+      "params": {
+       "name": "web",
+       "status": "failed",
+       "threadId": "c1"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "do": {
+    "answers": {
+     "config/read": {
+      "error": {
+       "code": -32600,
+       "message": "bad config"
+      }
+     }
+    },
+    "do": "answer"
+   },
+   "out": null,
+   "then": {}
+  },
+  {
+   "do": {
+    "do": "ask",
+    "method": "thread/start",
+    "name": "again",
+    "params": {}
+   },
+   "out": {
+    "error": {
+     "code": -32603,
+     "message": "read your Codex MCP servers to tell which plugin servers to leave out: codex config/read: {\"code\":-32600,\"message\":\"bad config\"}"
+    }
+   },
+   "then": {
+    "server": [
+     {
+      "asked": "config/read",
+      "params": {
+       "cwd": "{root}/work"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "do": {
+    "do": "restarting",
+    "terminal": "t-one"
+   },
+   "out": null,
+   "then": {
+    "screen again": [
+     "closed"
+    ],
+    "screen t-one": [
+     "closed"
+    ]
+   }
+  },
+  {
+   "do": {
+    "do": "dropped",
+    "terminal": "t-one"
+   },
+   "out": null,
+   "then": {
+    "views": [
+     "delete t-one"
+    ]
+   }
+  }
+ ],
+ "restarts": [
+  {
+   "do": {
+    "do": "install",
+    "version": "0.164.0"
+   },
+   "out": null,
+   "then": {}
+  },
+  {
+   "do": {
+    "command": "restart_shared_codex",
+    "do": "app",
+    "message": {
+     "now": true,
+     "profile_id": "p",
+     "request_id": "r1"
+    },
+    "profile": "p"
+   },
+   "out": {
+    "error": "no shared Codex app-server runs in profile p; the next shared Codex terminal starts one on the installed Codex",
+    "event": "restart_shared_codex_result",
+    "profile_id": "p",
+    "request_id": "r1",
+    "success": false
+   },
+   "then": {}
+  },
+  {
+   "do": {
+    "do": "set",
+    "values": {
+     "sessions": [
+      {
+       "conversation": "c1",
+       "dir": "{root}/work",
+       "id": "one",
+       "profile": "p",
+       "state": "idle",
+       "terminal": "t-one"
+      },
+      {
+       "conversation": "c2",
+       "dir": "{root}/work",
+       "id": "two",
+       "profile": "p",
+       "state": "idle",
+       "terminal": "t-two"
+      }
+     ]
+    }
+   },
+   "out": null,
+   "then": {}
+  },
+  {
+   "do": {
+    "answers": {
+     "thread/loaded/list": {
+      "result": {
+       "data": []
+      }
+     },
+     "thread/start": {
+      "result": {
+       "thread": {
+        "id": "c1",
+        "path": "{root}/codex/sessions/2026/rollout-c1.jsonl"
+       }
+      }
+     }
+    },
+    "do": "answer"
+   },
+   "out": null,
+   "then": {}
+  },
+  {
+   "do": {
+    "dir": "{root}/work",
+    "do": "launch",
+    "profile": "p",
+    "reason": "start",
+    "session": "one",
+    "terminal": "t-one"
+   },
+   "out": {
+    "argv": [
+     "attn-agent",
+     "ATTN_CODEX_EXECUTABLE",
+     "{root}/bin/codex",
+     "{root}/bin/codex",
+     "--remote",
+     "unix://{sockets}/t-338f7079370d1c2e.sock",
+     "-c",
+     "check_for_update_on_startup=false",
+     "-C",
+     "{root}/work"
+    ],
+    "executable": "{root}/bin/codex",
+    "login": true,
+    "titles": "codex-titles"
+   },
+   "then": {
+    "log": [
+     "shared Codex: started the app-server of profile p in terminal codex-server-148de9c5 with an open-file limit of *"
+    ],
+    "ran": [
+     "{root}/bin/codex --version",
+     "{root}/bin/codex --version"
+    ],
+    "server": [
+     {
+      "asked": "initialize",
+      "params": {
+       "capabilities": {
+        "experimentalApi": true
+       },
+       "clientInfo": {
+        "name": "codex-tui",
+        "version": "1"
+       }
+      }
+     },
+     {
+      "told": "initialized"
+     },
+     {
+      "asked": "thread/loaded/list",
+      "params": {}
+     }
+    ],
+    "terminals": [
+     "remove codex-server-148de9c5",
+     {
+      "agent": "codex-app-server",
+      "argv": [
+       "/bin/sh",
+       "-c",
+       "\nulimit -Sn \"$1\"\nshift\nexec \"$@\"\n",
+       "attn-codex-server",
+       "{root}/bin/codex",
+       "app-server",
+       "-c",
+       "features.hooks=true",
+       "-c",
+       "features.terminal_resize_reflow=true",
+       "-c",
+       "hooks.state={ \"/<session-flags>/config.toml:session_start:0:0\" = { trusted_hash = \"sha256:*\" }, \"/<session-flags>/config.toml:user_prompt_submit:0:0\" = { trusted_hash = \"sha256:*\" }, \"/<session-flags>/config.toml:permission_request:0:0\" = { trusted_hash = \"sha256:*\" }, \"/<session-flags>/config.toml:pre_tool_use:0:0\" = { trusted_hash = \"sha256:*\" }, \"/<session-flags>/config.toml:post_tool_use:0:0\" = { trusted_hash = \"sha256:*\" }, \"/<session-flags>/config.toml:stop:0:0\" = { trusted_hash = \"sha256:*\" } }",
+       "-c",
+       "hooks.SessionStart=[{ matcher = \"startup|resume|clear|compact\", hooks = [{ type = \"command\", command = \"env 'ATTN_CODEX_SHARED_PROFILE=p' 'ATTN_TERMINAL_ID=' 'ATTN_SESSION_ID=' '{attn}' '_hook-session-start'\", timeout = 5 }] }]",
+       "-c",
+       "hooks.UserPromptSubmit=[{ hooks = [{ type = \"command\", command = \"env 'ATTN_CODEX_SHARED_PROFILE=p' 'ATTN_TERMINAL_ID=' 'ATTN_SESSION_ID=' '{attn}' '_hook-state' 'working' 'user_prompt_submit'\", timeout = 5 }] }]",
+       "-c",
+       "hooks.PermissionRequest=[{ matcher = \"*\", hooks = [{ type = \"command\", command = \"env 'ATTN_CODEX_SHARED_PROFILE=p' 'ATTN_TERMINAL_ID=' 'ATTN_SESSION_ID=' '{attn}' '_hook-state' 'pending_approval'\", timeout = 5 }] }]",
+       "-c",
+       "hooks.PreToolUse=[{ matcher = \"*\", hooks = [{ type = \"command\", command = \"env 'ATTN_CODEX_SHARED_PROFILE=p' 'ATTN_TERMINAL_ID=' 'ATTN_SESSION_ID=' '{attn}' '_hook-state' 'working'\", timeout = 5 }] }]",
+       "-c",
+       "hooks.PostToolUse=[{ matcher = \"*\", hooks = [{ type = \"command\", command = \"env 'ATTN_CODEX_SHARED_PROFILE=p' 'ATTN_TERMINAL_ID=' 'ATTN_SESSION_ID=' '{attn}' '_hook-tool-use'\", timeout = 5 }] }]",
+       "-c",
+       "hooks.Stop=[{ hooks = [{ type = \"command\", command = \"env 'ATTN_CODEX_SHARED_PROFILE=p' 'ATTN_TERMINAL_ID=' 'ATTN_SESSION_ID=' '{attn}' '_hook-stop'\", timeout = 5 }] }]",
+       "-c",
+       "shell_environment_policy.set.ATTN_CODEX_SHARED_PROFILE=\"p\"",
+       "-c",
+       "shell_environment_policy.set.ATTN_TERMINAL_ID=\"\"",
+       "-c",
+       "shell_environment_policy.set.ATTN_SESSION_ID=\"\"",
+       "-c",
+       "shell_environment_policy.set.ATTN_AGENT=\"codex\"",
+       "-c",
+       "shell_environment_policy.set.ATTN_SOCKET_PATH=\"{root}/attn.sock\"",
+       "-c",
+       "shell_environment_policy.set.ATTN_WRAPPER_PATH=\"{attn}\"",
+       "--listen",
+       "unix://{sockets}/148de9c5.sock"
+      ],
+      "dir": "{sockets}",
+      "env": null,
+      "executable": "{root}/bin/codex-0.164.0",
+      "label": "Codex app-server",
+      "start": "codex-server-148de9c5"
+     }
+    ],
+    "views": [
+     "save t-one codex-app-server p"
+    ]
+   }
+  },
+  {
+   "do": {
+    "do": "open",
+    "terminal": "t-one",
+    "version": "0.164.0"
+   },
+   "out": {
+    "result": {
+     "userAgent": "codex-tui/0.164.0 (test)"
+    }
+   },
+   "then": {
+    "tui 0.164.0": [
+     {
+      "asked": "initialize",
+      "params": {
+       "clientInfo": {
+        "name": "codex-tui",
+        "version": "0.164.0"
+       }
+      }
+     }
+    ]
+   }
+  },
+  {
+   "do": {
+    "do": "ask",
+    "method": "thread/start",
+    "name": "t-one",
+    "params": {}
+   },
+   "out": {
+    "result": {
+     "thread": {
+      "id": "c1",
+      "path": "{root}/codex/sessions/2026/rollout-c1.jsonl"
+     }
+    }
+   },
+   "then": {
+    "events": [
+     {
+      "confirmed": true,
+      "forked": false,
+      "moved": "t-one",
+      "path": "{root}/codex/sessions/2026/rollout-c1.jsonl",
+      "to": "c1"
+     }
+    ],
+    "log": [
+     "shared Codex materialize: terminal=t-one profile=p conversation=c1 op=thread/inject_items elapsed=* deadline=1m0s outcome=ok"
+    ],
+    "server": [
+     {
+      "asked": "thread/inject_items",
+      "params": {
+       "items": [
+        {
+         "content": [
+          {
+           "text": "attn opened this conversation.",
+           "type": "input_text"
+          }
+         ],
+         "role": "developer",
+         "type": "message"
+        }
+       ],
+       "threadId": "c1"
+      }
+     }
+    ],
+    "tui 0.164.0": [
+     {
+      "asked": "thread/start",
+      "params": {
+       "config": {},
+       "cwd": "{root}/work"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "do": {
+    "do": "say",
+    "method": "thread/status/changed",
+    "params": {
+     "status": {
+      "activeFlags": [],
+      "type": "active"
+     },
+     "threadId": "c1"
+    }
+   },
+   "out": null,
+   "then": {
+    "screen t-one": [
+     {
+      "method": "thread/status/changed",
+      "params": {
+       "status": {
+        "activeFlags": [],
+        "type": "active"
+       },
+       "threadId": "c1"
+      }
+     }
+    ],
+    "server": [
+     {
+      "asked": "thread/read",
+      "params": {
+       "threadId": "c1"
+      }
+     }
+    ],
+    "traces": [
+     {
+      "session": "one",
+      "turn": 1
+     }
+    ]
+   }
+  },
+  {
+   "do": {
+    "do": "say",
+    "method": "thread/started",
+    "params": {
+     "thread": {
+      "id": "c1-sub",
+      "parentThreadId": "c1",
+      "status": {
+       "activeFlags": [
+        "waitingOnApproval"
+       ],
+       "type": "active"
+      }
+     }
+    }
+   },
+   "out": null,
+   "then": {
+    "screen t-one": [
+     {
+      "method": "thread/started",
+      "params": {
+       "thread": {
+        "id": "c1-sub",
+        "parentThreadId": "c1",
+        "status": {
+         "activeFlags": [
+          "waitingOnApproval"
+         ],
+         "type": "active"
+        }
+       }
+      }
+     }
+    ]
+   }
+  },
+  {
+   "do": {
+    "do": "install",
+    "version": "0.165.0"
+   },
+   "out": null,
+   "then": {}
+  },
+  {
+   "do": {
+    "command": "codex_status",
+    "do": "socket",
+    "message": {
+     "refresh": true
+    }
+   },
+   "out": {
+    "codex_status_result": {
+     "executable": "{root}/bin/codex",
+     "profile_id": "p",
+     "profile_name": "Personal",
+     "shared_codex": {
+      "blockers": [
+       {
+        "reason": "approval",
+        "session_id": "one"
+       }
+      ],
+      "installed_version": "0.165.0",
+      "restart": "pending",
+      "running_version": "0.164.0"
+     }
+    },
+    "ok": true
+   },
+   "then": {
+    "ran": [
+     "{root}/bin/codex --version"
+    ]
+   }
+  },
+  {
+   "do": {
+    "command": "codex_status",
+    "do": "socket",
+    "message": {
+     "profile": "nobody"
+    }
+   },
+   "out": {
+    "error": "no profile is called nobody",
+    "ok": false
+   },
+   "then": {}
+  },
+  {
+   "do": {
+    "dir": "{root}/work",
+    "do": "launch",
+    "profile": "p",
+    "reason": "start",
+    "session": "two",
+    "terminal": "t-two"
+   },
+   "out": {
+    "argv": [
+     "attn-agent",
+     "ATTN_CODEX_EXECUTABLE",
+     "{root}/bin/codex-0.164.0",
+     "{root}/bin/codex-0.164.0",
+     "--remote",
+     "unix://{sockets}/t-dbeadd2f6df80b67.sock",
+     "-c",
+     "check_for_update_on_startup=false",
+     "-C",
+     "{root}/work"
+    ],
+    "executable": "{root}/bin/codex-0.164.0",
+    "login": true,
+    "titles": "codex-titles"
+   },
+   "then": {
+    "log": [
+     "shared Codex: a new terminal of profile p runs the app-server's Codex at {root}/bin/codex-0.164.0 instead of {root}/bin/codex"
+    ],
+    "ran": [
+     "{root}/bin/codex --version",
+     "{root}/bin/codex-0.164.0 --version"
+    ],
+    "views": [
+     "save t-two codex-app-server p"
+    ]
+   }
+  },
+  {
+   "do": {
+    "do": "state",
+    "profile": "p"
+   },
+   "out": {
+    "event": "shared_codex_changed",
+    "profile_id": "p",
+    "shared_codex": {
+     "blockers": [
+      {
+       "reason": "approval",
+       "session_id": "one"
+      },
+      {
+       "reason": "starting",
+       "session_id": "two"
+      }
+     ],
+     "installed_version": "0.165.0",
+     "restart": "pending",
+     "running_version": "0.164.0"
+    }
+   },
+   "then": {}
+  },
+  {
+   "do": {
+    "do": "exited",
+    "terminal": "t-two"
+   },
+   "out": null,
+   "then": {
+    "views": [
+     "delete t-two"
+    ]
+   }
+  },
+  {
+   "do": {
+    "answers": {
+     "thread/turns/list": {
+      "result": {
+       "data": [
+        {
+         "id": "turn-9",
+         "status": "inProgress"
+        }
+       ]
+      }
+     }
+    },
+    "do": "answer"
+   },
+   "out": null,
+   "then": {}
+  },
+  {
+   "do": {
+    "do": "say",
+    "method": "thread/closed",
+    "params": {
+     "threadId": "c1-sub"
+    }
+   },
+   "out": null,
+   "then": {
+    "screen t-one": [
+     {
+      "method": "thread/closed",
+      "params": {
+       "threadId": "c1-sub"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "do": {
+    "do": "say",
+    "method": "thread/status/changed",
+    "params": {
+     "status": {
+      "activeFlags": [],
+      "type": "idle"
+     },
+     "threadId": "c1"
+    }
+   },
+   "out": null,
+   "then": {
+    "events": [
+     {
+      "compaction": "one",
+      "input": "",
+      "reason": "",
+      "result": 3
+     }
+    ],
+    "log": [
+     "shared Codex: started the app-server of profile p in terminal codex-server-148de9c5 with an open-file limit of *",
+     "shared Codex: restarted the app-server of profile p from 0.164.0 on 0.165.0"
+    ],
+    "ran": [
+     "{root}/bin/codex --version"
+    ],
+    "screen t-one": [
+     {
+      "method": "thread/status/changed",
+      "params": {
+       "status": {
+        "activeFlags": [],
+        "type": "idle"
+       },
+       "threadId": "c1"
+      }
+     },
+     "closed"
+    ],
+    "server": [
+     {
+      "asked": "thread/loaded/list",
+      "params": {}
+     },
+     {
+      "asked": "initialize",
+      "params": {
+       "capabilities": {
+        "experimentalApi": true
+       },
+       "clientInfo": {
+        "name": "codex-tui",
+        "version": "1"
+       }
+      }
+     },
+     {
+      "told": "initialized"
+     },
+     {
+      "asked": "thread/loaded/list",
+      "params": {}
+     }
+    ],
+    "sessions": [
+     "finish usage one"
+    ],
+    "terminals": [
+     "remove codex-server-148de9c5",
+     {
+      "agent": "codex-app-server",
+      "argv": [
+       "/bin/sh",
+       "-c",
+       "\nulimit -Sn \"$1\"\nshift\nexec \"$@\"\n",
+       "attn-codex-server",
+       "{root}/bin/codex",
+       "app-server",
+       "-c",
+       "features.hooks=true",
+       "-c",
+       "features.terminal_resize_reflow=true",
+       "-c",
+       "hooks.state={ \"/<session-flags>/config.toml:session_start:0:0\" = { trusted_hash = \"sha256:*\" }, \"/<session-flags>/config.toml:user_prompt_submit:0:0\" = { trusted_hash = \"sha256:*\" }, \"/<session-flags>/config.toml:permission_request:0:0\" = { trusted_hash = \"sha256:*\" }, \"/<session-flags>/config.toml:pre_tool_use:0:0\" = { trusted_hash = \"sha256:*\" }, \"/<session-flags>/config.toml:post_tool_use:0:0\" = { trusted_hash = \"sha256:*\" }, \"/<session-flags>/config.toml:stop:0:0\" = { trusted_hash = \"sha256:*\" } }",
+       "-c",
+       "hooks.SessionStart=[{ matcher = \"startup|resume|clear|compact\", hooks = [{ type = \"command\", command = \"env 'ATTN_CODEX_SHARED_PROFILE=p' 'ATTN_TERMINAL_ID=' 'ATTN_SESSION_ID=' '{attn}' '_hook-session-start'\", timeout = 5 }] }]",
+       "-c",
+       "hooks.UserPromptSubmit=[{ hooks = [{ type = \"command\", command = \"env 'ATTN_CODEX_SHARED_PROFILE=p' 'ATTN_TERMINAL_ID=' 'ATTN_SESSION_ID=' '{attn}' '_hook-state' 'working' 'user_prompt_submit'\", timeout = 5 }] }]",
+       "-c",
+       "hooks.PermissionRequest=[{ matcher = \"*\", hooks = [{ type = \"command\", command = \"env 'ATTN_CODEX_SHARED_PROFILE=p' 'ATTN_TERMINAL_ID=' 'ATTN_SESSION_ID=' '{attn}' '_hook-state' 'pending_approval'\", timeout = 5 }] }]",
+       "-c",
+       "hooks.PreToolUse=[{ matcher = \"*\", hooks = [{ type = \"command\", command = \"env 'ATTN_CODEX_SHARED_PROFILE=p' 'ATTN_TERMINAL_ID=' 'ATTN_SESSION_ID=' '{attn}' '_hook-state' 'working'\", timeout = 5 }] }]",
+       "-c",
+       "hooks.PostToolUse=[{ matcher = \"*\", hooks = [{ type = \"command\", command = \"env 'ATTN_CODEX_SHARED_PROFILE=p' 'ATTN_TERMINAL_ID=' 'ATTN_SESSION_ID=' '{attn}' '_hook-tool-use'\", timeout = 5 }] }]",
+       "-c",
+       "hooks.Stop=[{ hooks = [{ type = \"command\", command = \"env 'ATTN_CODEX_SHARED_PROFILE=p' 'ATTN_TERMINAL_ID=' 'ATTN_SESSION_ID=' '{attn}' '_hook-stop'\", timeout = 5 }] }]",
+       "-c",
+       "shell_environment_policy.set.ATTN_CODEX_SHARED_PROFILE=\"p\"",
+       "-c",
+       "shell_environment_policy.set.ATTN_TERMINAL_ID=\"\"",
+       "-c",
+       "shell_environment_policy.set.ATTN_SESSION_ID=\"\"",
+       "-c",
+       "shell_environment_policy.set.ATTN_AGENT=\"codex\"",
+       "-c",
+       "shell_environment_policy.set.ATTN_SOCKET_PATH=\"{root}/attn.sock\"",
+       "-c",
+       "shell_environment_policy.set.ATTN_WRAPPER_PATH=\"{attn}\"",
+       "--listen",
+       "unix://{sockets}/148de9c5.sock"
+      ],
+      "dir": "{sockets}",
+      "env": null,
+      "executable": "{root}/bin/codex-0.165.0",
+      "label": "Codex app-server",
+      "start": "codex-server-148de9c5"
+     }
+    ],
+    "traces": [
+     {
+      "session": "one",
+      "turn": 4
+     },
+     {
+      "session": "one",
+      "turn": 4
+     }
+    ],
+    "try 0.165.0": [
+     {
+      "asked": "initialize",
+      "params": {
+       "capabilities": {
+        "experimentalApi": true
+       },
+       "clientInfo": {
+        "name": "codex-tui",
+        "version": "1"
+       }
+      }
+     },
+     {
+      "told": "initialized"
+     }
+    ]
+   }
+  },
+  {
+   "do": {
+    "do": "state",
+    "profile": "p"
+   },
+   "out": {
+    "event": "shared_codex_changed",
+    "profile_id": "p",
+    "shared_codex": {
+     "installed_version": "0.165.0",
+     "restart": "none",
+     "running_version": "0.165.0",
+     "stale_sessions": [
+      "one"
+     ]
+    }
+   },
+   "then": {}
+  },
+  {
+   "do": {
+    "do": "open",
+    "terminal": "t-one",
+    "version": "0.164.0"
+   },
+   "out": {
+    "result": {
+     "userAgent": "codex-tui/0.165.0 (test)"
+    }
+   },
+   "then": {
+    "tui 0.164.0": [
+     {
+      "asked": "initialize",
+      "params": {
+       "clientInfo": {
+        "name": "codex-tui",
+        "version": "0.164.0"
+       }
+      }
+     }
+    ]
+   }
+  },
+  {
+   "do": {
+    "do": "state",
+    "profile": "p"
+   },
+   "out": {
+    "event": "shared_codex_changed",
+    "profile_id": "p",
+    "shared_codex": {
+     "installed_version": "0.165.0",
+     "restart": "none",
+     "running_version": "0.165.0",
+     "stale_sessions": [
+      "one"
+     ]
+    }
+   },
+   "then": {}
+  },
+  {
+   "do": {
+    "do": "ask",
+    "method": "thread/start",
+    "name": "t-one",
+    "params": {}
+   },
+   "out": {
+    "result": {
+     "thread": {
+      "id": "c1",
+      "path": "{root}/codex/sessions/2026/rollout-c1.jsonl"
+     }
+    }
+   },
+   "then": {
+    "events": [
+     {
+      "confirmed": true,
+      "forked": false,
+      "moved": "t-one",
+      "path": "{root}/codex/sessions/2026/rollout-c1.jsonl",
+      "to": "c1"
+     }
+    ],
+    "log": [
+     "shared Codex materialize: terminal=t-one profile=p conversation=c1 op=thread/inject_items elapsed=* deadline=1m0s outcome=ok"
+    ],
+    "server": [
+     {
+      "asked": "thread/inject_items",
+      "params": {
+       "items": [
+        {
+         "content": [
+          {
+           "text": "attn opened this conversation.",
+           "type": "input_text"
+          }
+         ],
+         "role": "developer",
+         "type": "message"
+        }
+       ],
+       "threadId": "c1"
+      }
+     }
+    ],
+    "tui 0.164.0": [
+     {
+      "asked": "thread/start",
+      "params": {
+       "config": {},
+       "cwd": "{root}/work"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "do": {
+    "do": "say",
+    "method": "thread/status/changed",
+    "params": {
+     "status": {
+      "activeFlags": [
+       "waitingOnUserInput"
+      ],
+      "type": "active"
+     },
+     "threadId": "c1"
+    }
+   },
+   "out": null,
+   "then": {
+    "screen t-one": [
+     {
+      "method": "thread/status/changed",
+      "params": {
+       "status": {
+        "activeFlags": [
+         "waitingOnUserInput"
+        ],
+        "type": "active"
+       },
+       "threadId": "c1"
+      }
+     }
+    ],
+    "server": [
+     {
+      "asked": "thread/read",
+      "params": {
+       "threadId": "c1"
+      }
+     }
+    ],
+    "traces": [
+     {
+      "session": "one",
+      "turn": 3
+     }
+    ]
+   }
+  },
+  {
+   "do": {
+    "command": "restart_shared_codex",
+    "do": "socket",
+    "message": {
+     "now": true,
+     "profile_id": "p"
+    }
+   },
+   "out": {
+    "ok": true
+   },
+   "then": {
+    "log": [
+     "shared Codex: started the app-server of profile p in terminal codex-server-148de9c5 with an open-file limit of *",
+     "shared Codex: restarted the app-server of profile p from 0.165.0 on 0.165.0"
+    ],
+    "ran": [
+     "{root}/bin/codex --version",
+     "{root}/bin/codex --version"
+    ],
+    "screen t-one": [
+     "closed"
+    ],
+    "server": [
+     {
+      "asked": "thread/turns/list",
+      "params": {
+       "limit": 1,
+       "sortDirection": "desc",
+       "threadId": "c1"
+      }
+     },
+     {
+      "asked": "turn/interrupt",
+      "params": {
+       "threadId": "c1",
+       "turnId": "turn-9"
+      }
+     },
+     {
+      "asked": "initialize",
+      "params": {
+       "capabilities": {
+        "experimentalApi": true
+       },
+       "clientInfo": {
+        "name": "codex-tui",
+        "version": "1"
+       }
+      }
+     },
+     {
+      "told": "initialized"
+     },
+     {
+      "asked": "thread/loaded/list",
+      "params": {}
+     }
+    ],
+    "sessions": [
+     "finish usage one"
+    ],
+    "terminals": [
+     "remove codex-server-148de9c5",
+     {
+      "agent": "codex-app-server",
+      "argv": [
+       "/bin/sh",
+       "-c",
+       "\nulimit -Sn \"$1\"\nshift\nexec \"$@\"\n",
+       "attn-codex-server",
+       "{root}/bin/codex",
+       "app-server",
+       "-c",
+       "features.hooks=true",
+       "-c",
+       "features.terminal_resize_reflow=true",
+       "-c",
+       "hooks.state={ \"/<session-flags>/config.toml:session_start:0:0\" = { trusted_hash = \"sha256:*\" }, \"/<session-flags>/config.toml:user_prompt_submit:0:0\" = { trusted_hash = \"sha256:*\" }, \"/<session-flags>/config.toml:permission_request:0:0\" = { trusted_hash = \"sha256:*\" }, \"/<session-flags>/config.toml:pre_tool_use:0:0\" = { trusted_hash = \"sha256:*\" }, \"/<session-flags>/config.toml:post_tool_use:0:0\" = { trusted_hash = \"sha256:*\" }, \"/<session-flags>/config.toml:stop:0:0\" = { trusted_hash = \"sha256:*\" } }",
+       "-c",
+       "hooks.SessionStart=[{ matcher = \"startup|resume|clear|compact\", hooks = [{ type = \"command\", command = \"env 'ATTN_CODEX_SHARED_PROFILE=p' 'ATTN_TERMINAL_ID=' 'ATTN_SESSION_ID=' '{attn}' '_hook-session-start'\", timeout = 5 }] }]",
+       "-c",
+       "hooks.UserPromptSubmit=[{ hooks = [{ type = \"command\", command = \"env 'ATTN_CODEX_SHARED_PROFILE=p' 'ATTN_TERMINAL_ID=' 'ATTN_SESSION_ID=' '{attn}' '_hook-state' 'working' 'user_prompt_submit'\", timeout = 5 }] }]",
+       "-c",
+       "hooks.PermissionRequest=[{ matcher = \"*\", hooks = [{ type = \"command\", command = \"env 'ATTN_CODEX_SHARED_PROFILE=p' 'ATTN_TERMINAL_ID=' 'ATTN_SESSION_ID=' '{attn}' '_hook-state' 'pending_approval'\", timeout = 5 }] }]",
+       "-c",
+       "hooks.PreToolUse=[{ matcher = \"*\", hooks = [{ type = \"command\", command = \"env 'ATTN_CODEX_SHARED_PROFILE=p' 'ATTN_TERMINAL_ID=' 'ATTN_SESSION_ID=' '{attn}' '_hook-state' 'working'\", timeout = 5 }] }]",
+       "-c",
+       "hooks.PostToolUse=[{ matcher = \"*\", hooks = [{ type = \"command\", command = \"env 'ATTN_CODEX_SHARED_PROFILE=p' 'ATTN_TERMINAL_ID=' 'ATTN_SESSION_ID=' '{attn}' '_hook-tool-use'\", timeout = 5 }] }]",
+       "-c",
+       "hooks.Stop=[{ hooks = [{ type = \"command\", command = \"env 'ATTN_CODEX_SHARED_PROFILE=p' 'ATTN_TERMINAL_ID=' 'ATTN_SESSION_ID=' '{attn}' '_hook-stop'\", timeout = 5 }] }]",
+       "-c",
+       "shell_environment_policy.set.ATTN_CODEX_SHARED_PROFILE=\"p\"",
+       "-c",
+       "shell_environment_policy.set.ATTN_TERMINAL_ID=\"\"",
+       "-c",
+       "shell_environment_policy.set.ATTN_SESSION_ID=\"\"",
+       "-c",
+       "shell_environment_policy.set.ATTN_AGENT=\"codex\"",
+       "-c",
+       "shell_environment_policy.set.ATTN_SOCKET_PATH=\"{root}/attn.sock\"",
+       "-c",
+       "shell_environment_policy.set.ATTN_WRAPPER_PATH=\"{attn}\"",
+       "--listen",
+       "unix://{sockets}/148de9c5.sock"
+      ],
+      "dir": "{sockets}",
+      "env": null,
+      "executable": "{root}/bin/codex-0.165.0",
+      "label": "Codex app-server",
+      "start": "codex-server-148de9c5"
+     }
+    ],
+    "traces": [
+     {
+      "session": "one",
+      "turn": 4
+     }
+    ],
+    "try 0.165.0": [
+     {
+      "asked": "initialize",
+      "params": {
+       "capabilities": {
+        "experimentalApi": true
+       },
+       "clientInfo": {
+        "name": "codex-tui",
+        "version": "1"
+       }
+      }
+     },
+     {
+      "told": "initialized"
+     }
+    ]
+   }
+  },
+  {
+   "do": {
+    "do": "state",
+    "profile": "p"
+   },
+   "out": {
+    "event": "shared_codex_changed",
+    "profile_id": "p",
+    "shared_codex": {
+     "installed_version": "0.165.0",
+     "restart": "none",
+     "running_version": "0.165.0",
+     "stale_sessions": [
+      "one"
+     ]
+    }
+   },
+   "then": {}
+  },
+  {
+   "do": {
+    "do": "install",
+    "refusal": "error: this Codex needs a newer system",
+    "version": "0.166.0"
+   },
+   "out": null,
+   "then": {}
+  },
+  {
+   "do": {
+    "command": "codex_status",
+    "do": "socket",
+    "message": {
+     "refresh": true
+    }
+   },
+   "out": {
+    "codex_status_result": {
+     "executable": "{root}/bin/codex",
+     "profile_id": "p",
+     "profile_name": "Personal",
+     "shared_codex": {
+      "installed_version": "0.166.0",
+      "restart": "restarting",
+      "running_version": "0.165.0",
+      "stale_sessions": [
+       "one"
+      ]
+     }
+    },
+    "ok": true
+   },
+   "then": {
+    "log": [
+     "shared Codex: the app-server of profile p keeps running 0.165.0: 0.166.0 at {root}/bin/codex refused to start: error: this Codex needs a newer system"
+    ],
+    "ran": [
+     "{root}/bin/codex --version"
+    ]
+   }
+  },
+  {
+   "do": {
+    "do": "state",
+    "profile": "p"
+   },
+   "out": {
+    "event": "shared_codex_changed",
+    "profile_id": "p",
+    "shared_codex": {
+     "error": "error: this Codex needs a newer system",
+     "installed_version": "0.166.0",
+     "restart": "failed",
+     "running_version": "0.165.0",
+     "stale_sessions": [
+      "one"
+     ]
+    }
+   },
+   "then": {}
+  },
+  {
+   "do": {
+    "do": "set",
+    "values": {
+     "startable": "attn's terminals are full"
+    }
+   },
+   "out": null,
+   "then": {}
+  },
+  {
+   "do": {
+    "command": "restart_shared_codex",
+    "do": "app",
+    "message": {
+     "profile_id": "p",
+     "request_id": "r2"
+    },
+    "profile": "p"
+   },
+   "out": {
+    "event": "restart_shared_codex_result",
+    "profile_id": "p",
+    "request_id": "r2",
+    "success": true
+   },
+   "then": {
+    "log": [
+     "shared Codex: the app-server of profile p keeps running 0.165.0: 0.166.0 at {root}/bin/codex refused to start: attn's terminals are full"
+    ],
+    "ran": [
+     "{root}/bin/codex --version"
+    ]
+   }
+  },
+  {
+   "do": {
+    "do": "state",
+    "profile": "p"
+   },
+   "out": {
+    "event": "shared_codex_changed",
+    "profile_id": "p",
+    "shared_codex": {
+     "error": "attn's terminals are full",
+     "installed_version": "0.166.0",
+     "restart": "failed",
+     "running_version": "0.165.0",
+     "stale_sessions": [
+      "one"
+     ]
+    }
+   },
+   "then": {}
+  }
+ ],
+ "updates": [
+  {
+   "do": {
+    "do": "install",
+    "version": "0.164.0"
+   },
+   "out": null,
+   "then": {}
+  },
+  {
+   "do": {
+    "do": "start"
+   },
+   "out": null,
+   "then": {
+    "host": [
+     "cron codex_update_check every 24h0m0s, on start true"
+    ]
+   }
+  },
+  {
+   "do": {
+    "do": "set",
+    "values": {
+     "doctor": "{\"checks\":{\"updates.status\":{\"details\":{\"latest version\":\"0.165.0\",\"n\":1}}}}"
+    }
+   },
+   "out": null,
+   "then": {}
+  },
+  {
+   "do": {
+    "do": "check for updates"
+   },
+   "out": null,
+   "then": {
+    "notifications": [
+     {
+      "action": "install_codex_update",
+      "body": "Install runs codex update in a terminal tile. Shared Codex moves to it once your agents are idle.",
+      "ensure": "codex_update_available:0.165.0",
+      "impact": "Install runs codex update in a terminal tile. Shared Codex moves to it once your agents are idle.",
+      "kind": "codex_update_available",
+      "label": "Install",
+      "severity": "info",
+      "source": "codex 0.165.0",
+      "title": "Codex 0.165.0 is available",
+      "trigger": "The daily codex doctor check found a newer Codex than the installed 0.164.0."
+     }
+    ],
+    "ran": [
+     "{root}/bin/codex --version",
+     "{root}/bin/codex doctor --json"
+    ]
+   }
+  },
+  {
+   "do": {
+    "do": "check for updates"
+   },
+   "out": null,
+   "then": {
+    "ran": [
+     "{root}/bin/codex --version",
+     "{root}/bin/codex doctor --json"
+    ]
+   }
+  },
+  {
+   "do": {
+    "do": "set",
+    "values": {
+     "doctor": "{\"checks\":{\"updates.status\":{\"details\":{\"latest version\":\"0.166.0-alpha.1\"}}}}"
+    }
+   },
+   "out": null,
+   "then": {}
+  },
+  {
+   "do": {
+    "do": "check for updates"
+   },
+   "out": null,
+   "then": {
+    "notifications": [
+     {
+      "resolve": "codex_update_available:0.165.0"
+     },
+     {
+      "action": "install_codex_update",
+      "body": "Install runs codex update in a terminal tile. Shared Codex moves to it once your agents are idle.",
+      "ensure": "codex_update_available:0.166.0-alpha.1",
+      "impact": "Install runs codex update in a terminal tile. Shared Codex moves to it once your agents are idle.",
+      "kind": "codex_update_available",
+      "label": "Install",
+      "severity": "info",
+      "source": "codex 0.166.0-alpha.1",
+      "title": "Codex 0.166.0-alpha.1 is available",
+      "trigger": "The daily codex doctor check found a newer Codex than the installed 0.164.0."
+     }
+    ],
+    "ran": [
+     "{root}/bin/codex --version",
+     "{root}/bin/codex doctor --json"
+    ]
+   }
+  },
+  {
+   "do": {
+    "do": "set",
+    "values": {
+     "doctor": "{\"checks\":{}}"
+    }
+   },
+   "out": null,
+   "then": {}
+  },
+  {
+   "do": {
+    "do": "check for updates"
+   },
+   "out": "codex doctor --json reported no latest version: \"\"",
+   "then": {
+    "ran": [
+     "{root}/bin/codex --version",
+     "{root}/bin/codex doctor --json"
+    ]
+   }
+  },
+  {
+   "do": {
+    "do": "set",
+    "values": {
+     "doctor": "oops"
+    }
+   },
+   "out": null,
+   "then": {}
+  },
+  {
+   "do": {
+    "do": "setting",
+    "key": "codex_terminal_executable"
+   },
+   "out": null,
+   "then": {
+    "host": [
+     "enqueue codex_update_check"
+    ],
+    "ran": [
+     "{root}/bin/codex --version"
+    ]
+   }
+  },
+  {
+   "do": {
+    "do": "setting",
+    "key": "other"
+   },
+   "out": null,
+   "then": {}
+  },
+  {
+   "do": {
+    "command": "codex_machines",
+    "do": "socket",
+    "message": {
+     "action": "status",
+     "all": true
+    }
+   },
+   "out": {
+    "codex_machines": [
+     {
+      "machine": "home",
+      "status": {
+       "executable": "{root}/bin/codex",
+       "profile_id": "p",
+       "profile_name": "Personal",
+       "shared_codex": {
+        "installed_version": "0.164.0",
+        "latest_version": "0.166.0-alpha.1",
+        "restart": "none"
+       }
+      }
+     },
+     {
+      "error": "studio is offline",
+      "machine": "studio"
+     }
+    ],
+    "ok": true
+   },
+   "then": {
+    "machines": [
+     {
+      "action": "status",
+      "cmd": "codex_machine",
+      "host": "studio-id",
+      "profile_id": "p",
+      "profile_name": "Personal"
+     }
+    ],
+    "ran": [
+     "{root}/bin/codex --version"
+    ]
+   }
+  },
+  {
+   "do": {
+    "command": "codex_machines",
+    "do": "socket",
+    "message": {
+     "action": "status",
+     "all": true,
+     "machine": "studio"
+    }
+   },
+   "out": {
+    "error": "choose one machine or all machines",
+    "ok": false
+   },
+   "then": {}
+  },
+  {
+   "do": {
+    "command": "codex_machines",
+    "do": "socket",
+    "message": {
+     "action": "update"
+    }
+   },
+   "out": {
+    "codex_machines": [
+     {
+      "machine": "home",
+      "output": "updated\n",
+      "status": {
+       "executable": "{root}/bin/codex",
+       "profile_id": "p",
+       "profile_name": "Personal",
+       "shared_codex": {
+        "installed_version": "0.164.0",
+        "latest_version": "0.166.0-alpha.1",
+        "restart": "none"
+       }
+      }
+     }
+    ],
+    "ok": true
+   },
+   "then": {
+    "ran": [
+     "{root}/bin/codex --version",
+     "{root}/bin/codex update"
+    ]
+   }
+  },
+  {
+   "do": {
+    "command": "codex_machines",
+    "do": "socket",
+    "message": {
+     "action": "update",
+     "machine": "nowhere"
+    }
+   },
+   "out": {
+    "error": "no machine \"nowhere\"; machines: home, studio",
+    "ok": false
+   },
+   "then": {}
+  },
+  {
+   "do": {
+    "command": "codex_machines",
+    "do": "socket",
+    "message": {
+     "action": "restart",
+     "profile": "nobody"
+    }
+   },
+   "out": {
+    "error": "no profile is called nobody",
+    "ok": false
+   },
+   "then": {}
+  },
+  {
+   "do": {
+    "command": "codex_machine",
+    "do": "socket",
+    "message": {
+     "action": "restart_now",
+     "profile_id": "p",
+     "profile_name": "Personal"
+    }
+   },
+   "out": {
+    "codex_status_result": {
+     "executable": "{root}/bin/codex",
+     "profile_id": "p",
+     "profile_name": "Personal",
+     "shared_codex": {
+      "installed_version": "0.164.0",
+      "latest_version": "0.166.0-alpha.1",
+      "restart": "none"
+     }
+    },
+    "error": "no shared Codex app-server runs in profile p; the next shared Codex terminal starts one on the installed Codex",
+    "ok": false
+   },
+   "then": {}
+  },
+  {
+   "do": {
+    "command": "codex_machine",
+    "do": "socket",
+    "message": {
+     "action": "dance",
+     "profile_id": "p"
+    }
+   },
+   "out": {
+    "codex_status_result": {
+     "executable": "{root}/bin/codex",
+     "profile_id": "p",
+     "profile_name": "",
+     "shared_codex": {
+      "installed_version": "0.164.0",
+      "latest_version": "0.166.0-alpha.1",
+      "restart": "none"
+     }
+    },
+    "error": "unknown Codex action \"dance\"",
+    "ok": false
+   },
+   "then": {}
+  },
+  {
+   "do": {
+    "command": "install_codex_update",
+    "do": "app",
+    "message": {
+     "desktop_id": "d",
+     "request_id": "u1"
+    },
+    "profile": "p"
+   },
+   "out": {
+    "event": "install_codex_update_result",
+    "profile_id": "p",
+    "request_id": "u1",
+    "shared_codex": {
+     "installed_version": "0.164.0",
+     "latest_version": "0.166.0-alpha.1",
+     "restart": "none"
+    },
+    "success": true
+   },
+   "then": {
+    "machines": [
+     "home-id | p | d | Codex update | {root}/bin/codex update"
+    ],
+    "ran": [
+     "{root}/bin/codex --version",
+     "{root}/bin/codex --version"
+    ]
+   }
+  },
+  {
+   "do": {
+    "do": "set",
+    "values": {
+     "placed": {
+      "status": {
+       "codex_status_result": {
+        "executable": "/opt/my codex's/codex",
+        "profile_id": "p",
+        "profile_name": ""
+       },
+       "ok": true
+      }
+     },
+     "shell": {
+      "exit": 7
+     }
+    }
+   },
+   "out": null,
+   "then": {}
+  },
+  {
+   "do": {
+    "command": "install_codex_update",
+    "do": "app",
+    "message": {
+     "all": true,
+     "desktop_id": "d",
+     "request_id": "u2"
+    },
+    "profile": "p"
+   },
+   "out": {
+    "error": "home: the update exited 7; its output is in the tile\nstudio: the update exited 7; its output is in the tile",
+    "event": "install_codex_update_result",
+    "profile_id": "p",
+    "request_id": "u2",
+    "shared_codex": {
+     "installed_version": "0.164.0",
+     "latest_version": "0.166.0-alpha.1",
+     "restart": "none"
+    },
+    "success": false
+   },
+   "then": {
+    "machines": [
+     "home-id | p | d | Codex update | {root}/bin/codex update",
+     {
+      "action": "status",
+      "cmd": "codex_machine",
+      "host": "studio-id",
+      "profile_id": "p",
+      "profile_name": ""
+     },
+     "studio-id | p | d | Codex update on studio | '/opt/my codex'\\''s/codex' update",
+     {
+      "action": "status",
+      "cmd": "codex_machine",
+      "host": "studio-id",
+      "profile_id": "p",
+      "profile_name": ""
+     }
+    ],
+    "ran": [
+     "{root}/bin/codex --version",
+     "{root}/bin/codex --version"
+    ]
+   }
+  },
+  {
+   "do": {
+    "do": "set",
+    "values": {
+     "shell": {
+      "marks": "dash"
+     }
+    }
+   },
+   "out": null,
+   "then": {}
+  },
+  {
+   "do": {
+    "command": "install_codex_update",
+    "do": "app",
+    "message": {
+     "desktop_id": "d",
+     "machine": "studio",
+     "request_id": "u3"
+    },
+    "profile": "p"
+   },
+   "out": {
+    "error": "studio: your shell dash gives attn no command marks, so attn can't run Codex's update and tell when it finishes; run attn codex update --machine studio-id instead",
+    "event": "install_codex_update_result",
+    "profile_id": "p",
+    "request_id": "u3",
+    "shared_codex": {
+     "installed_version": "0.164.0",
+     "latest_version": "0.166.0-alpha.1",
+     "restart": "none"
+    },
+    "success": false
+   },
+   "then": {
+    "machines": [
+     {
+      "action": "status",
+      "cmd": "codex_machine",
+      "host": "studio-id",
+      "profile_id": "p",
+      "profile_name": ""
+     },
+     "studio-id | p | d | Codex update on studio | '/opt/my codex'\\''s/codex' update"
+    ]
+   }
+  },
+  {
+   "do": {
+    "do": "install",
+    "version": "0.166.0"
+   },
+   "out": null,
+   "then": {}
+  },
+  {
+   "do": {
+    "command": "codex_status",
+    "do": "socket",
+    "message": {
+     "refresh": true
+    }
+   },
+   "out": {
+    "codex_status_result": {
+     "executable": "{root}/bin/codex",
+     "profile_id": "p",
+     "profile_name": "Personal",
+     "shared_codex": {
+      "installed_version": "0.166.0",
+      "latest_version": "0.166.0-alpha.1",
+      "restart": "none"
+     }
+    },
+    "ok": true
+   },
+   "then": {
+    "notifications": [
+     {
+      "resolve": "codex_update_available:0.166.0-alpha.1"
+     }
+    ],
+    "ran": [
+     "{root}/bin/codex --version"
+    ]
+   }
+  },
+  {
+   "do": {
+    "do": "set",
+    "values": {
+     "startable": "no codex"
+    }
+   },
+   "out": null,
+   "then": {}
+  },
+  {
+   "do": {
+    "do": "check for updates"
+   },
+   "out": null,
+   "then": {
+    "log": [
+     "shared Codex: no update check: codex is not on your PATH"
+    ]
+   }
+  },
+  {
+   "do": {
+    "command": "codex_machine",
+    "do": "socket",
+    "message": {
+     "action": "status",
+     "profile_id": "p"
+    }
+   },
+   "out": {
+    "error": "codex is not on your PATH",
+    "ok": false
+   },
+   "then": {}
+  }
+ ]
+}

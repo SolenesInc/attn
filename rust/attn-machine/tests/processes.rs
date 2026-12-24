@@ -179,7 +179,7 @@ async fn a_supervised_command_writes_to_its_log_and_tells_how_it_ended() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("log");
     let command = |script: &str| {
-        let mut command = tokio::process::Command::new("/bin/sh");
+        let mut command = attn_rt::process::command("/bin/sh");
         command.args(["-c", script]);
         command
     };
@@ -209,7 +209,7 @@ async fn a_supervised_command_writes_to_its_log_and_tells_how_it_ended() {
     };
     assert_eq!(soon("the exit", waiting).await.unwrap(), killed);
 
-    let missing = tokio::process::Command::new("/no/such/program");
+    let missing = attn_rt::process::command("/no/such/program");
     let refused = start_command(missing, None).await.err().unwrap();
     assert_eq!(
         refused,

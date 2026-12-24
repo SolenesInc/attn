@@ -6,10 +6,11 @@ use std::pin::Pin;
 use std::task::{Context, Poll};
 use std::time::{Duration, SystemTime};
 
+use attn_foundation::http::{self, Proxies};
 use attn_rt::golang::quote;
 use attn_rt::golang::text::os_error;
 use attn_rt::golang::url;
-use attn_rt::{CancelCtx, CtxError, clock, files};
+use attn_rt::{CancelCtx, CtxError, clock};
 use reqwest::header::{HOST, HeaderMap, HeaderName, HeaderValue, LOCATION};
 use reqwest::redirect::Policy;
 use reqwest::{Method, Request, Response, Url};
@@ -26,17 +27,11 @@ pub const MOCK_GATEWAY_ENV: &str = "ATTN_MOCK_GH_GATEWAY";
 /// From the first byte sent to the last one read, over every connection that a request is sent on.
 pub const REQUEST_LIMIT: Duration = Duration::from_secs(30);
 
-/// Go gives up after ten requests.
-const REDIRECTS: usize = 9;
-
 /// How long Go keeps a connection that nothing uses.
 const UNUSED_LIMIT: Duration = Duration::from_secs(90);
 
 static SHARED: Mutex<Option<Shared>> = Mutex::const_new(None);
 static GATEWAY: OnceCell<reqwest::Client> = OnceCell::const_new();
-
-/// GitHub refuses a request without one.
-const USER_AGENT: &str = "attn";
 
 const X_FORWARDED_PROTO: HeaderName = HeaderName::from_static("x-forwarded-proto");
 
@@ -138,17 +133,13 @@ impl<S> Layer<S> for Notice {
     }
 }
 
-/// Reads the certificates of the system.
 async fn build(gateway: bool) -> Result<reqwest::Client, Error> {
-    let built = files::run(move |_| {
-        let mut builder = reqwest::Client::builder()
-            .user_agent(USER_AGENT)
-            .connector_layer(Notice)
-            .redirect(Policy::limited(REDIRECTS));
-        if gateway {
-            builder = builder.redirect(Policy::none()).no_proxy();
+    let built = http::client(Proxies::of_environment(), move |builder| {
+        let builder = builder.connector_layer(Notice);
+        match gateway {
+            true => builder.redirect(Policy::none()),
+            false => builder,
         }
-        builder.build()
     });
     let failed = |err: reqwest::Error| Error::new(format!("create request: {}", innermost(&err)));
     built.await.map_err(failed)

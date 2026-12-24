@@ -639,7 +639,7 @@ async fn a_process_that_starts_after_its_limit_is_killed() {
     use std::os::fd::AsRawFd;
     let (gate, mut open) = std::io::pipe().unwrap();
     let (mut printed, output) = std::io::pipe().unwrap();
-    let mut command = tokio::process::Command::new("cat");
+    let mut command = process::command("cat");
     command.stdin(std::process::Stdio::piped()).stdout(output);
     let waits_on = gate.as_raw_fd();
     unsafe {
@@ -706,6 +706,22 @@ fn files_outside_that_never_answer_hold_up_no_other_file() {
             one.await.unwrap();
         }
     });
+}
+
+#[tokio::test]
+async fn a_look_that_never_answers_holds_up_no_other_look() {
+    let (answer, never) = std::sync::mpsc::channel::<()>();
+    let (hanging, hangs) = oneshot::channel();
+    let stuck = tokio::spawn(files::glance(move |_| {
+        hanging.send(()).unwrap();
+        never.recv().unwrap_err();
+    }));
+    hangs.await.unwrap();
+    assert_eq!(files::glance(|_| "first").await, "first");
+    assert_eq!(files::glance(|_| "second").await, "second");
+    drop(answer);
+    stuck.await.unwrap();
+    assert_eq!(files::glance(|_| "after").await, "after");
 }
 
 #[tokio::test]

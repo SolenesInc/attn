@@ -1,0 +1,42 @@
+[package]
+name = "attn-adapters"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+attn-claude-sdk = { path = "../attn-claude-sdk" }
+attn-foundation = { path = "../attn-foundation" }
+attn-git = { path = "../attn-git" }
+attn-harness = { path = "../attn-harness" }
+attn-machine = { path = "../attn-machine" }
+attn-modules = { path = "../attn-modules" }
+attn-network = { path = "../attn-network" }
+attn-protocol = { path = "../../cli/protocol", features = ["missing_as_zero"] }
+attn-ptyhost = { path = "../attn-ptyhost" }
+attn-rt = { path = "../attn-rt" }
+attn-transcript = { path = "../attn-transcript" }
+base64 = "0.23.1"
+bytes = "1"
+form_urlencoded = "1.2.3"
+futures-util = { version = "0.3.34", default-features = false, features = ["alloc"] }
+http-body-util = "0.1.5"
+hyper = { version = "1.13.0", features = ["http1", "server"] }
+hyper-util = { version = "0.1.21", features = ["tokio"] }
+libc = "=0.2.191"
+parking_lot = "=0.12.5"
+regex = "1.13.2"
+reqwest = { version = "0.13.5", default-features = false, features = ["stream"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = { version = "=1.0.154", features = ["float_roundtrip", "raw_value"] }
+sha2 = "0.11.1"
+tokio = { version = "=1.55.0", features = ["io-util", "macros", "net", "process", "rt", "sync", "time"] }
+tokio-tungstenite = { version = "0.30.0", default-features = false, features = ["handshake", "stream"] }
+tokio-util = "0.7.20"
+
+[dev-dependencies]
+tempfile = "3"
+tokio = { version = "=1.55.0", features = ["macros", "rt-multi-thread", "test-util"] }

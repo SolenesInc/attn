@@ -95,6 +95,7 @@ fn grid(world: &World, _: &mut Cx<World>) -> El {
                         Given {
                             dark: true,
                             subject: world.subjects.get(key).cloned().unwrap_or(Data::Nil),
+                            ..Given::default()
                         },
                     )),
             );

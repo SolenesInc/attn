@@ -1,17 +1,17 @@
 use std::sync::Arc;
 
-use attn_protocol::UnregisterMessage;
-use attn_rt::bus::Event;
+use attn_foundation::who::{Actor, Party};
+use attn_protocol::{Session, UnregisterMessage};
 use attn_rt::receive::From;
 use attn_rt::{CancelCtx, KeyedGuard, pausepoint};
-use serde_json::{Value, json};
+use attn_store::{AgentDriverReportCursor, SessionClose, default_session_label};
+use serde_json::json;
 
 use super::Daemon;
 use super::projections::*;
 use super::websocket::WsClient;
 use crate::pausepoints;
-use crate::pty::Error;
-use crate::store::{Session, SessionClose};
+use attn_terminals::ptybackend::{Error, Kind};
 
 pub struct SessionTeardown {
     id: String,
@@ -32,13 +32,13 @@ impl Daemon {
         let (client, id) = (&from.client, m.id.trim());
         self.logf(&format!("Unregistering session {id} via WebSocket"));
         let by = match m.closed_by.as_deref().unwrap_or_default().trim() {
-            "" | "user" => "user".to_string(),
-            session => format!("session:{session}"),
+            "" | "user" => Actor::USER,
+            session => Party::session(session).actor(),
         };
         let closed = SessionClose {
-            by,
+            by: Some(by),
             reason: m.close_reason.unwrap_or_default().trim().to_string(),
-            fallback_label: String::new(),
+            ..SessionClose::default()
         };
         match self.begin_session_close(id, closed, Some(client)).await {
             Ok(teardown) => {
@@ -62,14 +62,12 @@ impl Daemon {
         client: Option<&Arc<WsClient>>,
     ) -> Result<SessionTeardown, String> {
         let gate = self.lifecycles.acquire_close(id).await;
-        let session = self.store.get(id).await.map_err(|err| err.to_string())?;
-        let launching = session
-            .as_ref()
-            .filter(|session| session.state == "launching" && session.launch.is_some());
-        if let Some(session) = launching {
-            self.discard_launch(session).await?;
-        }
-        if session.is_none() || launching.is_some() {
+        let session = self.store.session(id).await;
+        let launching = self.store.session_launch(id).await.is_some();
+        if session.is_none() || launching {
+            if let Some(session) = session {
+                self.drop_launch_session(session).await;
+            }
             return Ok(SessionTeardown {
                 id: id.into(),
                 terminals: Vec::new(),
@@ -78,29 +76,42 @@ impl Daemon {
         }
         let teardown = self.prepare_session_teardown_locked(id, gate).await?;
         if let Err(err) = self.commit_session_close(&teardown, closed, client).await {
-            let _ = self.store.clear_session_teardown(id).await;
+            if let Err(err) = self.store.cancel_session_teardown(id).await {
+                self.logf(&format!("cancel session teardown failed for {id}: {err}"));
+            }
             return Err(err);
         }
         Ok(teardown)
     }
 
+    async fn profile_placed_in(&self, id: &str) -> Option<String> {
+        let placement = self.store.session_placement(id).await.ok().flatten()?;
+        Some(placement.profile_id)
+    }
+
+    /// Tells of the profile whose desktop the session was on, once the session is on none.
+    async fn announce_unplacement(&self, id: &str, profile: Option<String>) {
+        let Some(profile) = profile else { return };
+        if let Ok(None) = self.store.session_placement(id).await {
+            self.publish_fact(PROFILE_ARRANGEMENT_CHANGED, &profile)
+                .await;
+        }
+    }
+
+    pub async fn discard_spawn_session(&self, id: &str) {
+        self.store.remove_session(id, "").await;
+        self.session_monitors.forget(id).await;
+    }
+
     /// A session whose terminal never started leaves no closed session behind.
-    async fn discard_launch(&self, session: &Session) -> Result<(), String> {
-        let facts = vec![
-            Event::with_payload(
-                SESSION_UNREGISTERED,
-                &session.id,
-                &self.session_for_broadcast(session),
-            ),
-            Event::new(PROFILE_ARRANGEMENT_CHANGED, &session.profile_id),
-        ];
-        self.store
-            .discard_spawn_session(&session.id, facts)
-            .await
-            .map_err(|err| err.to_string())?;
-        self.session_monitors.forget(&session.id);
-        self.announce_committed().await;
-        Ok(())
+    async fn drop_launch_session(&self, session: Session) {
+        let session = self.session_for_broadcast(session).await;
+        let id = &session.id;
+        let placed_in = self.profile_placed_in(id).await;
+        self.discard_spawn_session(id).await;
+        self.announce_unplacement(id, placed_in).await;
+        self.publish_fact_with(SESSION_UNREGISTERED, id, &session)
+            .await;
     }
 
     async fn prepare_session_teardown_locked(
@@ -109,8 +120,10 @@ impl Daemon {
         gate: KeyedGuard<String>,
     ) -> Result<SessionTeardown, String> {
         let terminals = self.terminals.of(id);
+        let terminal = terminals.first().map_or("", String::as_str);
+        let no_run = AgentDriverReportCursor::default();
         self.store
-            .prepare_session_teardown(id, terminals.first().cloned())
+            .prepare_session_teardown(id, terminal, no_run, self.clock.wall())
             .await
             .map_err(|err| err.to_string())?;
         pausepoint::at(pausepoints::SESSION_TEARDOWN_PREPARED).await;
@@ -130,40 +143,41 @@ impl Daemon {
         let id = &teardown.id;
         let session = self
             .store
-            .get(id)
+            .session(id)
             .await
-            .map_err(|err| err.to_string())?
             .ok_or_else(|| format!("session {id} is not open"))?;
-        closed.fallback_label = self.session_title(&session);
-        let wire = self.session_for_broadcast(&session);
-        let facts = move |entry: &Value| {
-            vec![
-                Event::with_payload(SESSION_CLOSED, &session.id, entry),
-                Event::with_payload(SESSION_UNREGISTERED, &session.id, &wire),
-                Event::new(PROFILE_ARRANGEMENT_CHANGED, &session.profile_id),
-                Event::new(SESSION_TERMINATED, &session.id),
-            ]
-        };
-        let still_placed = self
+        closed.bot_removed = BOT_CHANGED.into();
+        if session.agent == "shell" {
+            closed.fallback_label = default_session_label(&session.directory, id);
+        }
+        let placed_in = self.profile_placed_in(id).await;
+        let session = self.session_for_broadcast(session).await;
+        let closing = self
             .store
-            .close_session(id, closed, facts)
-            .await
-            .map_err(|err| err.to_string())?;
-        if let Some(err) = still_placed {
-            self.logf(&format!(
-                "closed session {id}, but its panes stay on their desktop: {err}"
-            ));
+            .close_session(id, closed, self.clock.wall(), ASK_CLOSED)
+            .await;
+        let closure = closing.map_err(|err| {
+            self.logf(&format!("close session {id}: {err}"));
+            err.to_string()
+        })?;
+        self.session_monitors.forget(id).await;
+        if closure.is_some() {
+            for terminal in &teardown.terminals {
+                self.terminals.forget_title(terminal);
+            }
+            if let Some(entry) = self.store.session_ledger_entry(id).await {
+                self.publish_fact_with(SESSION_CLOSED, id, &entry).await;
+            }
         }
-        self.session_monitors.forget(id);
-        for terminal in &teardown.terminals {
-            self.terminals.forget_title(terminal);
-        }
-        self.announce_committed().await;
+        self.publish_fact_with(SESSION_UNREGISTERED, id, &session)
+            .await;
+        self.announce_unplacement(id, placed_in).await;
         if let Some(client) = client {
             for terminal in &teardown.terminals {
                 self.detach_session(client, terminal).await;
             }
         }
+        self.publish_fact(SESSION_TERMINATED, id).await;
         Ok(())
     }
 
@@ -180,11 +194,7 @@ impl Daemon {
         let terminate = async move {
             pausepoint::at(pausepoints::SESSION_TEARDOWN_KILLING).await;
             match d.terminate_session_runtime_checked(&id, &terminals).await {
-                Ok(()) => {
-                    if let Err(err) = d.store.clear_session_teardown(&id).await {
-                        d.logf(&format!("session teardown of {id}: {err}"));
-                    }
-                }
+                Ok(()) => d.store.clear_session_intentional_close(&id).await,
                 Err(err) => {
                     d.logf(&format!(
                         "session teardown failed for {id}: requested=SIGTERM error={err}"
@@ -213,8 +223,8 @@ impl Daemon {
         let ctx = CancelCtx::background();
         for terminal in terminals {
             self.terminals.note_ending(terminal, id);
-            match self.backend.kill(&ctx, terminal, "SIGTERM").await {
-                Err(err) if !err.session_not_found() => {
+            match self.backend.kill(&ctx, terminal, libc::SIGTERM).await {
+                Err(err) if !err.is(Kind::SessionNotFound) => {
                     self.terminals.forget_ending(terminal);
                     return Err(err);
                 }
@@ -223,7 +233,7 @@ impl Daemon {
         }
         for terminal in terminals {
             match self.backend.remove(&ctx, terminal).await {
-                Err(err) if !err.session_not_found() => return Err(err),
+                Err(err) if !err.gone() => return Err(err),
                 _ => {}
             }
         }

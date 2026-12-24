@@ -38,6 +38,14 @@ impl Fields {
         &mut self.field(name, key).edit
     }
 
+    /// The field that has the keyboard.
+    pub fn focused(&self) -> Option<&TextEdit> {
+        self.0
+            .values()
+            .map(|field| &field.edit)
+            .find(|edit| edit.focused)
+    }
+
     pub(crate) fn is_empty(&self, name: &str, key: &str) -> bool {
         self.0
             .get(&(name.to_owned(), key.to_owned()))

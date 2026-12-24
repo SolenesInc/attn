@@ -3,8 +3,6 @@
 use std::sync::Arc;
 
 use attn_rt::bus::{Bus, BusError};
-use attn_rt::docstore;
-use rusqlite::Transaction;
 
 /// Parts of the terminals and of the daemon's own start that this daemon leaves out, and what it does in their place. Its
 /// log names them at every start.
@@ -18,8 +16,8 @@ pub const PARTS_LEFT_OUT: &[(&str, &str)] = &[
         "the start is refused, naming the holder",
     ),
     (
-        "a start on a numbered desktop that does not exist yet",
-        "the start is refused: the desktop is not found",
+        "starting the terminal of a session that is open already",
+        "the start is refused; attaching to the terminal of a recoverable session starts it",
     ),
     (
         "replacing a running terminal host with a newer build",
@@ -29,10 +27,7 @@ pub const PARTS_LEFT_OUT: &[(&str, &str)] = &[
         "the login shell's environment",
         "a shell gets the environment of the daemon",
     ),
-    (
-        "the reason of a session's state, and program titles",
-        "a session carries neither",
-    ),
+    ("program titles", "a session is named for its folder"),
     (
         "a turn for a launch that failed",
         "only the launch step carries the failure",
@@ -46,6 +41,10 @@ pub const PARTS_LEFT_OUT: &[(&str, &str)] = &[
         "they keep the state it left them in, and starting one again is refused",
     ),
     (
+        "running on a folder where the Go daemon has agents or a launch in progress",
+        "do not: recovery ends the adapters' terminals, marks a step of the launch failed, and overwrites the agents' states",
+    ),
+    (
         "the app's warnings about terminals that recovery could not reach",
         "only the log tells of them",
     ),
@@ -57,26 +56,7 @@ pub const PARTS_LEFT_OUT: &[(&str, &str)] = &[
         "a start by the home's systemd unit, which waits for the running daemon to exit",
         "it is refused as any second start is, and systemd tries again every 2 seconds",
     ),
-    (
-        "the database migrations written in Go, the legacy ones up to 171, and splitting an attn.db",
-        "a folder that needs one is refused, naming it, and the Go daemon brings it up to date",
-    ),
-    (
-        "the record of a failed migration in migration-failure.json",
-        "only the start's error tells of it",
-    ),
-    (
-        "the outposts' copies in mirror.db",
-        "the file is left as it is",
-    ),
 ];
-
-/// Go's setting.ClassOf, for the triggers that copy home settings to outposts. A write that asks it fails.
-pub fn home_setting(key: &str) -> Result<bool, String> {
-    Err(format!(
-        "the setting classes are not converted, so this daemon cannot tell whether {key} belongs to the home"
-    ))
-}
 
 const GARDEN_SEED_BELLS: &str = "garden-seed-bells";
 
@@ -99,15 +79,6 @@ pub async fn register_consumers(bus: &Arc<Bus>) -> Result<(), BusError> {
     .await
 }
 
-/// Rows of features that live as long as their event.
-pub fn events_trimmed(tx: &Transaction) -> rusqlite::Result<()> {
-    tx.execute(
-        "DELETE FROM garden_seed_event_receipts WHERE NOT EXISTS (SELECT 1 FROM bus_events WHERE bus_events.seq = garden_seed_event_receipts.event_seq)",
-        [],
-    )
-    .map(|_| ())
-}
-
 /// Collections whose features read and write them with commands of their own, and what a caller is told to use.
 pub const OWNED_NAMESPACES: &[(&str, &str)] = &[
     (
@@ -119,16 +90,6 @@ pub const OWNED_NAMESPACES: &[(&str, &str)] = &[
         "use attn crew commands to read or change crew in your profile",
     ),
 ];
-
-/// The garden checks here that a seed stays in its profile. Nothing writes garden documents yet.
-pub fn check_document(
-    _: &Transaction,
-    _: &docstore::Collection,
-    _id: &str,
-    _body: &str,
-) -> docstore::Result<()> {
-    Ok(())
-}
 
 /// What a client is told in place of a command of the lists below.
 pub const COMMANDS_INSTEAD: &str = "this daemon runs only the commands it has converted";

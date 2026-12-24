@@ -1,6 +1,8 @@
 pub mod filepath;
+pub mod html;
 pub mod pathmatch;
 pub mod text;
+pub mod timeparse;
 pub mod url;
 
 use std::borrow::Cow;
@@ -140,9 +142,43 @@ pub fn zero_if_null<'de, D: serde::Deserializer<'de>, T: Default + serde::Deseri
     Ok(Option::deserialize(from)?.unwrap_or_default())
 }
 
+/// A reference that Go holds in a value of its own: an empty text is that value's zero, as a null is.
+pub fn none_if_empty<'de, D: serde::Deserializer<'de>, T: serde::Deserialize<'de>>(
+    from: D,
+) -> Result<Option<T>, D::Error> {
+    use serde::Deserialize;
+    use serde::de::IntoDeserializer;
+    let text: Option<String> = Option::deserialize(from)?;
+    let text = text.filter(|text| !text.is_empty());
+    text.map(|text| T::deserialize(text.into_deserializer()))
+        .transpose()
+}
+
 /// Go's json.Marshal, which also escapes what HTML reads as markup. For JSON that is stored.
 pub fn json(value: &impl serde::Serialize) -> serde_json::Result<String> {
-    Ok(escape_html(&serde_json::to_string(value)?))
+    let mut written = Vec::new();
+    value.serialize(&mut serde_json::Serializer::with_formatter(
+        &mut written,
+        GoNumbers,
+    ))?;
+    Ok(escape_html(&tolerant_text(&written)))
+}
+
+struct GoNumbers;
+
+impl serde_json::ser::Formatter for GoNumbers {
+    fn write_f64<W: std::io::Write + ?Sized>(
+        &mut self,
+        to: &mut W,
+        value: f64,
+    ) -> std::io::Result<()> {
+        to.write_all(crate::gojson::float(value).as_bytes())
+    }
+}
+
+/// Go's json.MarshalIndent with two spaces.
+pub fn json_indent(value: &impl serde::Serialize) -> serde_json::Result<String> {
+    Ok(escape_html(&serde_json::to_string_pretty(value)?))
 }
 
 fn escape_html(json: &str) -> String {
@@ -222,8 +258,13 @@ pub fn civil_utc(t: SystemTime) -> Civil {
 pub fn stamp(t: SystemTime) -> String {
     let c = civil_utc(t);
     format!(
-        "{:04}{:02}{:02}-{:02}{:02}{:02}",
-        c.year, c.month, c.day, c.hour, c.minute, c.second
+        "{}{:02}{:02}-{:02}{:02}{:02}",
+        full_year(c.year),
+        c.month,
+        c.day,
+        c.hour,
+        c.minute,
+        c.second
     )
 }
 
@@ -234,8 +275,8 @@ pub fn log_time(t: SystemTime) -> String {
     let mut local: libc::tm = unsafe { std::mem::zeroed() };
     unsafe { libc::localtime_r(&raw const seconds, &raw mut local) };
     format!(
-        "{:04}-{:02}-{:02} {:02}:{:02}:{:02}",
-        local.tm_year + 1900,
+        "{}-{:02}-{:02} {:02}:{:02}:{:02}",
+        full_year(i64::from(local.tm_year) + 1900),
         local.tm_mon + 1,
         local.tm_mday,
         local.tm_hour,
@@ -423,14 +464,17 @@ fn plain(value: &serde_json::Value) -> String {
 
 /// Go's "%v" of a float64, which is also how it scans one into a string.
 pub fn float(value: f64) -> String {
-    let scientific = format!("{value:e}");
+    if value.is_infinite() {
+        return if value < 0.0 { "-Inf" } else { "+Inf" }.to_string();
+    }
+    let scientific = crate::gojson::scientific(value);
     let (digits, exponent) = scientific.split_once('e').unwrap_or((&scientific, "0"));
     match exponent.parse::<i32>().unwrap_or_default() {
         exponent @ (..=-5 | 6..) => {
             let sign = if exponent < 0 { '-' } else { '+' };
             format!("{digits}e{sign}{:02}", exponent.abs())
         }
-        _ => value.to_string(),
+        _ => crate::gojson::positional(value),
     }
 }
 
@@ -457,13 +501,27 @@ pub fn rfc3339_nano(t: SystemTime) -> String {
     let c = civil_utc(t);
     let (_, nanos) = unix(t);
     let base = format!(
-        "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}",
-        c.year, c.month, c.day, c.hour, c.minute, c.second
+        "{}-{:02}-{:02}T{:02}:{:02}:{:02}",
+        full_year(c.year),
+        c.month,
+        c.day,
+        c.hour,
+        c.minute,
+        c.second
     );
     if nanos == 0 {
         return base + "Z";
     }
     format!("{base}.{}Z", format!("{nanos:09}").trim_end_matches('0'))
+}
+
+/// Go's time.RFC3339Nano in the machine's zone.
+pub fn rfc3339_nano_local(t: SystemTime) -> String {
+    let past_second = |time: &str| time.find('T').map_or(time.len(), |t| t + "T15:04:05".len());
+    let (whole, exact) = (rfc3339_local(t), rfc3339_nano(t));
+    let (second, zone) = whole.split_at(past_second(&whole));
+    let fraction = exact[past_second(&exact)..].trim_end_matches('Z');
+    format!("{second}{fraction}{zone}")
 }
 
 /// Go's 2006-01-02T15:04:05.000000000Z: a fixed width, so the order of the text is the order of the times.
@@ -476,72 +534,37 @@ pub fn sortable(t: SystemTime) -> String {
 pub fn date_time(t: SystemTime) -> String {
     let c = civil_utc(t);
     format!(
-        "{:04}-{:02}-{:02} {:02}:{:02}:{:02}",
-        c.year, c.month, c.day, c.hour, c.minute, c.second
+        "{}-{:02}-{:02} {:02}:{:02}:{:02}",
+        full_year(c.year),
+        c.month,
+        c.day,
+        c.hour,
+        c.minute,
+        c.second
     )
 }
 
 pub fn rfc3339(t: SystemTime) -> String {
     let c = civil_utc(t);
     format!(
-        "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}Z",
-        c.year, c.month, c.day, c.hour, c.minute, c.second
+        "{}-{:02}-{:02}T{:02}:{:02}:{:02}Z",
+        full_year(c.year),
+        c.month,
+        c.day,
+        c.hour,
+        c.minute,
+        c.second
     )
 }
 
 pub fn parse_rfc3339(text: &str) -> Option<SystemTime> {
-    let bytes = text.as_bytes();
-    let number = |from: usize, to: usize| {
-        let digits = text.get(from..to)?;
-        let plain = digits.bytes().all(|b| b.is_ascii_digit());
-        digits.parse::<i64>().ok().filter(|_| plain)
-    };
-    let (year, month, day) = (number(0, 4)?, number(5, 7)?, number(8, 10)?);
-    let (hour, minute, second) = (number(11, 13)?, number(14, 16)?, number(17, 19)?);
-    let marks = [4, 7, 10, 13, 16].map(|at| bytes[at]);
-    if marks != *b"--T::"
-        || !(1..=12).contains(&month)
-        || !(1..=i64::from(days_in_month(year as u32, month as u32))).contains(&day)
-        || hour > 23
-        || minute > 59
-        || second > 59
-    {
-        return None;
-    }
-    let mut at = 19;
-    let mut nanos = 0u32;
-    if matches!(bytes.get(at), Some(b'.' | b',')) {
-        let digits = text[at + 1..]
-            .bytes()
-            .take_while(u8::is_ascii_digit)
-            .count();
-        if digits == 0 {
-            return None;
-        }
-        let fraction = &text[at + 1..at + 1 + digits.min(9)];
-        nanos = format!("{fraction:0<9}").parse().ok()?;
-        at += 1 + digits;
-    }
-    let offset = match &bytes[at..] {
-        b"Z" => 0,
-        [sign @ (b'+' | b'-'), _, _, b':', _, _] => {
-            let (hours, minutes) = (number(at + 1, at + 3)?, number(at + 4, at + 6)?);
-            if hours > 24 || minutes > 60 {
-                return None;
-            }
-            let east = hours * 3600 + minutes * 60;
-            if *sign == b'-' { -east } else { east }
-        }
-        _ => return None,
-    };
-    let shifted = if month <= 2 { year - 1 } else { year };
-    let era = shifted.div_euclid(400);
-    let yoe = shifted - era * 400;
-    let doy = (153 * (if month > 2 { month - 3 } else { month + 9 }) + 2) / 5 + day - 1;
-    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    let days = era * 146_097 + doe - 719_468;
-    let secs = days * 86_400 + hour * 3600 + minute * 60 + second - offset;
-    Some(at_unix(secs, nanos))
+    timeparse::rfc3339(text.as_bytes()).ok()
+}
+
+/// Go writes a year before 1 with four digits behind its sign.
+fn full_year(year: i64) -> String {
+    let sign = if year < 0 { "-" } else { "" };
+    format!("{sign}{:04}", year.unsigned_abs())
 }
 
 #[cfg(test)]
@@ -651,6 +674,14 @@ mod tests {
             (
                 "2024-02-29T00:00:00Z",
                 Some("2024-02-29T00:00:00.000000000Z"),
+            ),
+            (
+                "2026-04-15T9:30:00Z",
+                Some("2026-04-15T09:30:00.000000000Z"),
+            ),
+            (
+                "0000-01-01T00:00:00+02:00",
+                Some("-0001-12-31T22:00:00.000000000Z"),
             ),
             ("2023-02-29T00:00:00Z", None),
             ("2026-12-23 13:05:21Z", None),

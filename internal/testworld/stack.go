@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -45,6 +46,7 @@ type Stack struct {
 	wsListener          *net.TCPListener
 	inherit             bool
 	costWindowsKept     func()
+	heldStopped         atomic.Bool
 }
 
 type stackSetup struct {
@@ -203,14 +205,20 @@ func (s *Stack) AwaitCrash() {
 	}
 	s.ClosePeers()
 	s.daemon, s.exited = nil, nil
-	var exit *exec.ExitError
-	if errors.As(err, &exit) {
-		if status, ok := exit.Sys().(syscall.WaitStatus); ok && status.Signaled() && status.Signal() == syscall.SIGKILL {
-			return
-		}
+	if killed(err) {
+		return
 	}
 	s.LogDaemonTail()
 	s.T.Fatalf("attn daemon (pid %d) exited with %v, want it killed by SIGKILL at its crash point", pid, err)
+}
+
+func killed(err error) bool {
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) {
+		return false
+	}
+	status, ok := exit.Sys().(syscall.WaitStatus)
+	return ok && status.Signaled() && status.Signal() == syscall.SIGKILL
 }
 
 func (s *Stack) StartHeldAt(p *Pause) {
@@ -271,6 +279,7 @@ func (s *Stack) spawn(vars ...string) {
 		if text != "ready" {
 			s.failStart(fmt.Sprintf("signalled %q instead of ready", text))
 		}
+		s.heldStopped.Store(false)
 	case <-time.After(fakeagent.HangGuard):
 		s.failStart(fmt.Sprintf("was not ready within %s", fakeagent.HangGuard))
 	}
@@ -329,6 +338,9 @@ func (s *Stack) spawnProcess(vars ...string) <-chan string {
 	exited := make(chan error, 1)
 	go func() {
 		err := cmd.Wait()
+		if killed(err) {
+			s.heldStopped.Store(true)
+		}
 		holder.Close()
 		exited <- err
 	}()
@@ -382,10 +394,14 @@ func (s *Stack) end() {
 	s.Stop()
 }
 
+// Stop stops the daemon and keeps it stopped until Start: the stack's ssh machine refuses commands, so the redial a home
+// sends as soon as its bridge closes cannot start the daemon first. A daemon that dies by SIGKILL is held the same way,
+// and one that exits on its own is not. LetAHomeStart lifts the hold.
 func (s *Stack) Stop() {
 	if s.daemon == nil {
 		return
 	}
+	s.heldStopped.Store(true)
 	s.pauses.Close()
 	s.ClosePeers()
 	select {
@@ -417,6 +433,9 @@ func (s *Stack) failOnRace(err error) {
 		s.logStderr()
 	}
 }
+
+// LetAHomeStart lets a home's next dial start the stopped daemon over ssh, as it does on a real machine.
+func (s *Stack) LetAHomeStart() { s.heldStopped.Store(false) }
 
 func (s *Stack) terminate() {
 	_ = s.daemon.Signal(syscall.SIGTERM)

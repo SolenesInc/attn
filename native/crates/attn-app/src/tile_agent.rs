@@ -26,17 +26,22 @@ struct Waiting {
     request: TileRequestMessage,
     since: f64,
     stage: Stage,
+    looks: u32,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+/// Drawn with a tile out of view for a request that acts once a frame has drawn the tile.
+#[derive(Clone, PartialEq, Hash)]
+pub(crate) struct Mark {
+    pub(crate) request: String,
+    pub(crate) look: u32,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum Stage {
     Drawing,
-    /// All that the tile waited on is there. A frame draws it, and may ask for more.
+    /// All that the tile waited on is there. A frame draws it, open to the pointer that the agent
+    /// presses with, and may ask for more.
     Looking,
-    Looked,
-    /// The tile is to take the pointer that the agent presses with, once a frame draws it so.
-    Opening,
-    Opened,
     Acting,
 }
 
@@ -47,33 +52,27 @@ impl Requests {
             .map(|waiting| waiting.place.tile.as_str())
     }
 
-    /// The requests that `tile` takes an agent's pointer for.
-    pub(crate) fn opening(&self, tile: &str) -> Vec<String> {
+    /// Whether `tile` takes an agent's pointer.
+    pub(crate) fn open(&self, tile: &str) -> bool {
         (self.waiting.iter())
-            .filter(|w| w.place.tile == tile && w.stage >= Stage::Opening && points(&w.request))
-            .map(|w| w.request.request_id.clone())
+            .any(|w| w.place.tile == tile && w.stage != Stage::Drawing && points(&w.request))
+    }
+
+    pub(crate) fn marks(&self, tile: &str) -> Vec<Mark> {
+        (self.waiting.iter())
+            .filter(|w| w.place.tile == tile && w.stage == Stage::Looking)
+            .map(|w| Mark {
+                request: w.request.request_id.clone(),
+                look: w.looks,
+            })
             .collect()
-    }
-
-    /// Whether `tile` took no pointer for request `id` yet.
-    pub(crate) fn opened(&mut self, id: &str) -> bool {
-        let opening =
-            (self.waiting.iter()).any(|w| w.request.request_id == id && w.stage == Stage::Opening);
-        if opening {
-            self.enter(id, Stage::Opened);
-        }
-        opening
-    }
-
-    /// Whether a request waits on nothing but the window's next frame.
-    pub(crate) fn acting(&self) -> bool {
-        (self.waiting.iter()).any(|w| w.stage != Stage::Drawing)
     }
 
     fn enter(&mut self, id: &str, stage: Stage) {
         for waiting in &mut self.waiting {
             if waiting.request.request_id == id {
                 waiting.stage = stage;
+                waiting.looks += u32::from(stage == Stage::Looking);
             }
         }
     }
@@ -105,6 +104,7 @@ pub(crate) fn receive(state: &mut State, reply: &Reply, tx: &mut Tx) -> bool {
                 request,
                 since: tx.clock(),
                 stage: Stage::Drawing,
+                looks: 0,
             });
         }
         Ok(target) => act(state, target, &place, request, tx),
@@ -112,8 +112,8 @@ pub(crate) fn receive(state: &mut State, reply: &Reply, tx: &mut Tx) -> bool {
     true
 }
 
-/// Acts on each tile that a request waits on once the tile has drawn, and refuses the request
-/// when the tile can no longer be drawn.
+/// Has a frame draw each tile that a request waits on once all it waited on is there, acts on a
+/// tile that came into view, and refuses the request when the tile can no longer be drawn.
 pub(crate) fn follow(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     let waiting: Vec<_> = (state.window.tile_requests.waiting.iter())
         .map(|w| (w.place.clone(), w.request.clone(), w.since, w.stage))
@@ -123,7 +123,12 @@ pub(crate) fn follow(state: &mut State, now: f64, tx: &mut Tx) -> bool {
         if stage == Stage::Acting {
             continue;
         }
-        let target = match sight(state, &place, tx) {
+        let seen = if holds(state, &place) {
+            sight(state, &place, tx)
+        } else {
+            Err("not_shown")
+        };
+        let target = match seen {
             Ok(target) => target,
             Err(why) => {
                 answer(state, &request.request_id, refused(why));
@@ -131,44 +136,57 @@ pub(crate) fn follow(state: &mut State, now: f64, tx: &mut Tx) -> bool {
                 continue;
             }
         };
-        if target.unseen && matches!(stage, Stage::Looking | Stage::Opening) {
+        if target.unseen {
+            if stage == Stage::Drawing && !still_loading(state, target, &place, since, now, tx) {
+                (state.window.tile_requests).enter(&request.request_id, Stage::Looking);
+                changed = true;
+            }
             continue;
         }
-        let latest = since + DRAWS_WITHIN_S;
-        if target.unseen && now < latest && stage < Stage::Opening {
-            if !caught_up(state, target.kind, &place) {
-                (state.window.tile_requests).enter(&request.request_id, Stage::Drawing);
-                tx.wake_at(latest);
-                continue;
-            }
-            if stage == Stage::Drawing {
-                look(state, &place.tile, request.request_id, tx);
-                continue;
-            }
-        }
-        let requests = &mut state.window.tile_requests;
         changed = true;
-        if target.unseen && stage < Stage::Opening && points(&request) {
-            requests.enter(&request.request_id, Stage::Opening);
-            continue;
-        }
-        requests.enter(&request.request_id, Stage::Acting);
+        (state.window.tile_requests).enter(&request.request_id, Stage::Acting);
         act(state, target, &place, request, tx);
     }
     changed
 }
 
-/// Has a frame draw `tile` with all it waited on. The first read answers before that frame, and a
-/// read asked for by a read answers after it.
-fn look(state: &mut State, tile: &str, id: String, tx: &mut Tx) {
-    (state.window.tile_requests).enter(&id, Stage::Looking);
-    let tile = unseen_key(tile);
-    tx.read_layout(tile.clone(), move |_: &mut State, _, tx: &mut Tx| {
-        tx.read_layout(tile, move |state: &mut State, rect, _| {
-            let seen = rect.map_or(Stage::Drawing, |_| Stage::Looked);
-            state.window.tile_requests.enter(&id, seen);
-        });
-    });
+/// Acts for the request of `mark` now that a frame drew its tile, unless the tile asked for more
+/// in it.
+pub(crate) fn drawn(state: &mut State, mark: &Mark, tx: &mut Tx) {
+    let id = &mark.request;
+    let waiting = (state.window.tile_requests.waiting.iter())
+        .find(|w| w.request.request_id == *id && w.stage == Stage::Looking && w.looks == mark.look)
+        .map(|w| (w.place.clone(), w.request.clone(), w.since));
+    let Some((place, request, since)) = waiting else {
+        return tx.live_only();
+    };
+    let target = match sight(state, &place, tx) {
+        Ok(target) => target,
+        Err(why) => return answer(state, id, refused(why)),
+    };
+    let now = tx.clock();
+    if target.unseen && still_loading(state, target, &place, since, now, tx) {
+        return (state.window.tile_requests).enter(id, Stage::Drawing);
+    }
+    (state.window.tile_requests).enter(id, Stage::Acting);
+    act(state, target, &place, request, tx);
+}
+
+/// Whether attn still waits for what the tile shows, which it does until `DRAWS_WITHIN_S`.
+fn still_loading(
+    state: &State,
+    target: Target,
+    place: &TileKey,
+    since: f64,
+    now: f64,
+    tx: &mut Tx,
+) -> bool {
+    let latest = since + DRAWS_WITHIN_S;
+    let loading = now < latest && !caught_up(state, target.kind, place);
+    if loading {
+        tx.wake_at(latest);
+    }
+    loading
 }
 
 fn points(request: &TileRequestMessage) -> bool {

@@ -4,6 +4,7 @@ pub mod clock;
 pub mod db;
 pub mod docstore;
 pub mod files;
+pub mod gojson;
 pub mod golang;
 pub mod keyed;
 pub mod lifetime;
@@ -15,6 +16,7 @@ pub mod random;
 pub mod receive;
 pub mod snapshots;
 pub mod socket;
+pub mod yaml;
 
 pub use cancel::{CancelCtx, CancelGuard, CtxError};
 pub use clock::{Clock, Hold, Timer};

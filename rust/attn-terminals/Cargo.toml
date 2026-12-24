@@ -1,0 +1,26 @@
+[package]
+name = "attn-terminals"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+attn-foundation = { path = "../attn-foundation" }
+attn-harness = { path = "../attn-harness" }
+attn-machine = { path = "../attn-machine" }
+attn-ptyhost = { path = "../attn-ptyhost" }
+attn-rt = { path = "../attn-rt" }
+base64 = "0.23.1"
+libc = "=0.2.191"
+parking_lot = "=0.12.5"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = { version = "=1.0.154", features = ["float_roundtrip", "raw_value"] }
+tokio = { version = "=1.55.0", features = ["io-util", "macros", "net", "process", "rt", "sync", "time"] }
+tokio-util = "0.7"
+
+[dev-dependencies]
+tempfile = "3"
+tokio = { version = "=1.55.0", features = ["io-std", "macros", "rt-multi-thread"] }

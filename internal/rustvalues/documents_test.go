@@ -565,5 +565,5 @@ func TestTheRustDaemonsDocumentsAnswerAsGos(t *testing.T) {
 	askBot(t, ask)
 	askNotebook(t, ask)
 	askFiles(t, ask)
-	matches(t, "../../rust/attn-documents/testdata/values.json", values)
+	Matches(t, "../../rust/attn-documents/testdata/values.json", values)
 }

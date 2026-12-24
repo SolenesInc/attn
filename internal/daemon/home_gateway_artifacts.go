@@ -7,7 +7,6 @@ import (
 	"io"
 	"io/fs"
 	"os"
-	"slices"
 	"strings"
 
 	"github.com/victorarias/attn/internal/profiles"
@@ -104,22 +103,22 @@ func (d *Daemon) phoneArtifactChanged(conn *homeGatewayConn, id string) (homegat
 
 func (d *Daemon) homeGatewayArtifactOpen(conn *homeGatewayConn, command homegateway.HomeGatewayArtifactOpen) error {
 	id := strings.TrimSpace(command.ArtifactID)
-	conn.holdArtifact(id)
+	conn.artifacts.hold(id)
 	changed, ok := d.phoneArtifactChanged(conn, id)
 	if !ok {
-		conn.releaseArtifact(id)
+		conn.artifacts.release(id)
 		return nil
 	}
 	return homeGatewaySend(conn, changed)
 }
 
 func (d *Daemon) homeGatewayArtifactClose(conn *homeGatewayConn, command homegateway.HomeGatewayArtifactClose) error {
-	conn.releaseArtifact(strings.TrimSpace(command.ArtifactID))
+	conn.artifacts.release(strings.TrimSpace(command.ArtifactID))
 	return nil
 }
 
 func (d *Daemon) homeGatewaySendArtifactChanges(conn *homeGatewayConn) error {
-	for _, id := range conn.takeArtifactChanges() {
+	for _, id := range conn.artifacts.takeChanged() {
 		if changed, ok := d.phoneArtifactChanged(conn, id); ok {
 			if err := homeGatewaySend(conn, changed); err != nil {
 				return err
@@ -127,57 +126,6 @@ func (d *Daemon) homeGatewaySendArtifactChanges(conn *homeGatewayConn) error {
 		}
 	}
 	return nil
-}
-
-func (c *homeGatewayConn) holdArtifact(id string) {
-	c.artifactsMu.Lock()
-	defer c.artifactsMu.Unlock()
-	c.openArtifacts[id] = struct{}{}
-}
-
-func (c *homeGatewayConn) releaseArtifact(id string) {
-	c.artifactsMu.Lock()
-	defer c.artifactsMu.Unlock()
-	delete(c.openArtifacts, id)
-	delete(c.changedArtifacts, id)
-}
-
-func (c *homeGatewayConn) artifactChanged(id string) bool {
-	c.artifactsMu.Lock()
-	defer c.artifactsMu.Unlock()
-	if _, open := c.openArtifacts[id]; !open {
-		return false
-	}
-	c.changedArtifacts[id] = struct{}{}
-	return true
-}
-
-func (c *homeGatewayConn) takeArtifactChanges() []string {
-	c.artifactsMu.Lock()
-	defer c.artifactsMu.Unlock()
-	ids := []string{}
-	for id := range c.changedArtifacts {
-		if _, open := c.openArtifacts[id]; open {
-			ids = append(ids, id)
-		}
-	}
-	clear(c.changedArtifacts)
-	slices.Sort(ids)
-	return ids
-}
-
-func (g *homeGatewayConns) artifactChanged(id string) {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	for conn := range g.conns {
-		if !conn.artifactChanged(id) {
-			continue
-		}
-		select {
-		case conn.artifactsChanged <- struct{}{}:
-		default:
-		}
-	}
 }
 
 func artifactGetUnread(to homeGatewayAddress, why string) any {

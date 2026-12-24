@@ -397,7 +397,6 @@ func TestModulesRunTheBuiltInAgainWhenItsFirstVersionIsUndone(t *testing.T) {
 		wantPlaces := []protocol.ModuleLocalData{
 			{Name: "filter", In: protocol.ModuleDataInWindow},
 			{Name: "lists", In: protocol.ModuleDataInWindow},
-			{Name: "peek", In: protocol.ModuleDataInWindow},
 			{Name: "view", In: protocol.ModuleDataInMachine},
 		}
 		if !reflect.DeepEqual(shippedEvent.LocalData, wantPlaces) {

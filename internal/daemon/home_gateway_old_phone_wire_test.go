@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/victorarias/attn/internal/command"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/protocol/homegateway"
@@ -99,8 +100,29 @@ var oldPhoneSteps = []oldPhoneStep{
 	{37, `{"cmd":"sessions_closed","ids":["$session"],"request_id":"sessions-closed"}`, []string{"sessions_closed_result"}},
 	{38, ``, []string{"chat_drafts"}},
 	{38, `{"cmd":"chat_draft_save","session_id":"$session","generation":1,"text":"Not sent yet.","pictures":[],"request_id":"draft-save"}`, []string{"chat_draft_save_result"}},
+	{39, `{"cmd":"surface_open","surface":"$surface"}`, []string{"surface_changed"}},
+	{39, `{"cmd":"surface_action","request_id":"surface-act","run_id":"run-1","surface":"$surface","node_id":"f","action":"submit","args":{"values":{"tag":"v2"}}}`, []string{"surface_action_result"}},
+	{39, `{"cmd":"file_open","shown_by":{"surface_id":"$surface"},"target":"missing.png","request_id":"surface-file"}`, []string{"file_error"}},
+	{39, `{"cmd":"surface_close","surface":"$surface"}`, nil},
+	{40, `{"cmd":"card_watch","module":"answers","subjects":[{"chat":"12"}]}`, []string{"module_changed"}},
+	{40, `{"cmd":"module_write","request_id":"module-write","module":"answers","path":["inbox","note"],"value":"from the phone"}`, []string{"module_result"}},
+	{40, `{"cmd":"module_run","request_id":"module-run","run_id":"run-2","module":"answers","command":"session.priority","args":{"id":"$session"}}`, []string{"module_result"}},
+	{40, `{"cmd":"card_unwatch","module":"answers"}`, nil},
 	{13, `{"cmd":"plant_seed_from_the_future","request_id":"future"}`, []string{"unserved"}},
 }
+
+const oldPhonesModule = `name  = "answers"
+title = "Answers"
+
+[data.inbox]
+[data.cards]
+[data.draft]
+in = "window"
+
+[screen.reply]
+place   = "chat"
+surface = "cards"
+`
 
 type oldPhoneConversation struct {
 	t     *testing.T
@@ -116,6 +138,7 @@ func startOldPhoneConversation(t *testing.T) *oldPhoneConversation {
 	giveImportedMemberAHarness(t, cli, "keel")
 	setSetting(t, app, "phone_access_enabled", "true")
 	setSetting(t, app, "asks_enabled", "true")
+	setSetting(t, app, "surfaces_enabled", "true")
 	session := w.Spawn(app, fakeagent.Claude, w.Path("shop"))
 	w.Launched(session)
 	awaitClaudeAtItsPrompt(app, session)
@@ -141,11 +164,22 @@ func startOldPhoneConversation(t *testing.T) *oldPhoneConversation {
 	if err != nil {
 		t.Fatalf("artifact: %v", err)
 	}
+	form := filepath.Join(t.TempDir(), "form.json")
+	writeFileAt(t, form, []byte(`{"title":"Release","nodes":[{"id":"f","k":"form","p":{"submit":"Send"},"c":[{"id":"tag","k":"field"}]}]}`))
+	surface := runSurface[protocol.SurfaceOpenResult](t, cli, protocol.SessionID(session), "surface open", command.SurfaceOpenArgs{Path: form})
+	setSetting(t, app, "modules_enabled", "true")
+	made := asPerson[protocol.ModuleResult](t, cli, "module new", command.ModuleNewArgs{Module: "answers"})
+	folder := protocol.Deref(made.Module.Folder)
+	if err := os.Remove(filepath.Join(folder, "answers.luau")); err != nil {
+		t.Fatal(err)
+	}
+	writeFileAt(t, filepath.Join(folder, "module.toml"), []byte(oldPhonesModule))
+	asPerson[protocol.ModulePushResult](t, cli, "module push", command.ModulePushArgs{Folder: folder})
 	return &oldPhoneConversation{
 		t: t, phone: connectPhone(t, w, "phone", app.SelectedProfile()),
 		ids: map[string]string{
 			"$session": session, "$terminal": app.Terminal(shell), "$ask": asked.ID, "$told": told.ID, "$seed": planted.ID,
-			"$artifact": published.Artifact.ID,
+			"$artifact": published.Artifact.ID, "$surface": surface.Surface,
 		},
 	}
 }

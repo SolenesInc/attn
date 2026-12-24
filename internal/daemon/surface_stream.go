@@ -131,12 +131,12 @@ type surfaceCall struct {
 	Args    map[string]any `json:"args"`
 }
 
-func (st *surfaceStream) call(ctx context.Context, runID, action string, args map[string]any) (protocol.ModuleCommandOutcome, string) {
+func (st *surfaceStream) call(ctx context.Context, runID, action string, args map[string]any) surfaceCallOutcome {
 	ch := make(chan surfaceCallOutcome, 1)
 	st.mu.Lock()
 	if st.closed {
 		st.mu.Unlock()
-		return protocol.ModuleCommandOutcomeUnknown, "the script stream ended"
+		return surfaceCallOutcome{outcome: protocol.ModuleCommandOutcomeUnknown, reason: "the script stream ended"}
 	}
 	st.calls[runID] = ch
 	st.mu.Unlock()
@@ -145,16 +145,16 @@ func (st *surfaceStream) call(ctx context.Context, runID, action string, args ma
 		st.mu.Lock()
 		delete(st.calls, runID)
 		st.mu.Unlock()
-		return protocol.ModuleCommandOutcomeUnknown, fmt.Sprintf("could not hand the call to the script: %v", err)
+		return surfaceCallOutcome{outcome: protocol.ModuleCommandOutcomeUnknown, reason: fmt.Sprintf("could not hand the call to the script: %v", err)}
 	}
 	select {
 	case res := <-ch:
-		return res.outcome, res.reason
+		return res
 	case <-ctx.Done():
 		st.mu.Lock()
 		delete(st.calls, runID)
 		st.mu.Unlock()
-		return protocol.ModuleCommandOutcomeUnknown, "attn stopped while the script ran"
+		return surfaceCallOutcome{outcome: protocol.ModuleCommandOutcomeUnknown, reason: "attn stopped while the script ran"}
 	}
 }
 
@@ -314,14 +314,14 @@ func (d *Daemon) handleSurfaceStream(call socketCall, msg *protocol.SurfaceStrea
 			sessionID: sessionID,
 			title:     title,
 			host:      host,
-			tileID:    "tile-surface-" + id,
+			tileID:    surfaceTileID(id),
 			tree:      surface.Load(nil),
 		}
 		d.home.surfaces.byID[id] = s
 		created = true
 	}
 	id := s.id
-	tileID := s.tileID
+	tileID := cmp.Or(s.tileID, surfaceTileID(id))
 	title := s.title
 	surfaceHost := s.host
 	d.home.surfaces.mu.Unlock()

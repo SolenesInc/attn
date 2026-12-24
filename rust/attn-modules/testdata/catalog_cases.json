@@ -1,0 +1,3449 @@
+{
+ "base": {
+  "seed.yaml": "groups:\n  - name: seed\n    usage: \"<command>\"\n    summary: track work\n    map:\n      rows:\n        - {need: Read a seed, tools: [seed_show]}\ncommands:\n  - name: seed show\n    summary: one seed\n    runs: home\n    grant: own\n    effect: read\n    doc: Reads one seed.\n    args:\n      - {name: seed, type: seed, required: true, cli: pos}\n",
+  "server.yaml": "server:\n  name: attn\n  description: attn's tools.\n  intro: Reach for attn to track work.\n  do: {title: Run commands, script: the script, text: Runs a script.}\n  record: {title: Record, script: the script, text: Runs a script that records.}\n",
+  "types.yaml": "types:\n  seed:\n    json: {type: string, minLength: 1}\n    placeholder: \"<id>\"\n  flag:\n    json: {type: boolean}\n"
+ },
+ "cases": [
+  {
+   "name": "the good catalog",
+   "catalog": "8c81b0151ab34470"
+  },
+  {
+   "name": "with a command not offered",
+   "changes": {
+    "not-offered.yaml": "commands:\n  - {name: daemon, usage: \"[ensure|stop]\", summary: run the daemon, offered: false, reason: Stops the process that serves the call.}\n"
+   },
+   "catalog": "593400f063cd8da5"
+  },
+  {
+   "name": "bool 0 \"true\"",
+   "catalog": "8c81b0151ab34470"
+  },
+  {
+   "name": "bool 1 \"True\"",
+   "changes": {
+    "seed.yaml": [
+     318,
+     319,
+     "T"
+    ]
+   },
+   "catalog": "8c81b0151ab34470"
+  },
+  {
+   "name": "bool 2 \"TRUE\"",
+   "changes": {
+    "seed.yaml": [
+     318,
+     322,
+     "TRUE"
+    ]
+   },
+   "catalog": "8c81b0151ab34470"
+  },
+  {
+   "name": "bool 3 \"false\"",
+   "changes": {
+    "seed.yaml": [
+     318,
+     321,
+     "fals"
+    ]
+   },
+   "catalog": "45b91a9928300a55"
+  },
+  {
+   "name": "bool 4 \"False\"",
+   "changes": {
+    "seed.yaml": [
+     318,
+     321,
+     "Fals"
+    ]
+   },
+   "catalog": "45b91a9928300a55"
+  },
+  {
+   "name": "bool 5 \"FALSE\"",
+   "changes": {
+    "seed.yaml": [
+     318,
+     322,
+     "FALSE"
+    ]
+   },
+   "catalog": "45b91a9928300a55"
+  },
+  {
+   "name": "bool 6 \"yes\"",
+   "changes": {
+    "seed.yaml": [
+     318,
+     322,
+     "yes"
+    ]
+   },
+   "catalog": "8c81b0151ab34470"
+  },
+  {
+   "name": "bool 7 \"Yes\"",
+   "changes": {
+    "seed.yaml": [
+     318,
+     322,
+     "Yes"
+    ]
+   },
+   "catalog": "8c81b0151ab34470"
+  },
+  {
+   "name": "bool 8 \"YES\"",
+   "changes": {
+    "seed.yaml": [
+     318,
+     322,
+     "YES"
+    ]
+   },
+   "catalog": "8c81b0151ab34470"
+  },
+  {
+   "name": "bool 9 \"on\"",
+   "changes": {
+    "seed.yaml": [
+     318,
+     322,
+     "on"
+    ]
+   },
+   "catalog": "8c81b0151ab34470"
+  },
+  {
+   "name": "bool 10 \"On\"",
+   "changes": {
+    "seed.yaml": [
+     318,
+     322,
+     "On"
+    ]
+   },
+   "catalog": "8c81b0151ab34470"
+  },
+  {
+   "name": "bool 11 \"ON\"",
+   "changes": {
+    "seed.yaml": [
+     318,
+     322,
+     "ON"
+    ]
+   },
+   "catalog": "8c81b0151ab34470"
+  },
+  {
+   "name": "bool 12 \"y\"",
+   "changes": {
+    "seed.yaml": [
+     318,
+     322,
+     "y"
+    ]
+   },
+   "catalog": "8c81b0151ab34470"
+  },
+  {
+   "name": "bool 13 \"Y\"",
+   "changes": {
+    "seed.yaml": [
+     318,
+     322,
+     "Y"
+    ]
+   },
+   "catalog": "8c81b0151ab34470"
+  },
+  {
+   "name": "bool 14 \"n\"",
+   "changes": {
+    "seed.yaml": [
+     318,
+     322,
+     "n"
+    ]
+   },
+   "catalog": "45b91a9928300a55"
+  },
+  {
+   "name": "bool 15 \"N\"",
+   "changes": {
+    "seed.yaml": [
+     318,
+     322,
+     "N"
+    ]
+   },
+   "catalog": "45b91a9928300a55"
+  },
+  {
+   "name": "bool 16 \"no\"",
+   "changes": {
+    "seed.yaml": [
+     318,
+     322,
+     "no"
+    ]
+   },
+   "catalog": "45b91a9928300a55"
+  },
+  {
+   "name": "bool 17 \"off\"",
+   "changes": {
+    "seed.yaml": [
+     318,
+     322,
+     "off"
+    ]
+   },
+   "catalog": "45b91a9928300a55"
+  },
+  {
+   "name": "bool 18 \"OFF\"",
+   "changes": {
+    "seed.yaml": [
+     318,
+     322,
+     "OFF"
+    ]
+   },
+   "catalog": "45b91a9928300a55"
+  },
+  {
+   "name": "bool 19 \"\\\"yes\\\"\"",
+   "changes": {
+    "seed.yaml": [
+     318,
+     322,
+     "\"yes\""
+    ]
+   },
+   "catalog": "8c81b0151ab34470"
+  },
+  {
+   "name": "bool 20 \"\\\"true\\\"\"",
+   "changes": {
+    "seed.yaml": [
+     318,
+     322,
+     "\"true\""
+    ]
+   },
+   "error": "seed.yaml: yaml: unmarshal errors:\n  line 16: cannot unmarshal !!str `true` into bool"
+  },
+  {
+   "name": "bool 21 \"'off'\"",
+   "changes": {
+    "seed.yaml": [
+     318,
+     322,
+     "'off'"
+    ]
+   },
+   "catalog": "45b91a9928300a55"
+  },
+  {
+   "name": "bool 22 \"tRue\"",
+   "changes": {
+    "seed.yaml": [
+     319,
+     320,
+     "R"
+    ]
+   },
+   "error": "seed.yaml: yaml: unmarshal errors:\n  line 16: cannot unmarshal !!str `tRue` into bool"
+  },
+  {
+   "name": "bool 23 \"1\"",
+   "changes": {
+    "seed.yaml": [
+     318,
+     322,
+     "1"
+    ]
+   },
+   "error": "seed.yaml: yaml: unmarshal errors:\n  line 16: cannot unmarshal !!int `1` into bool"
+  },
+  {
+   "name": "bool 24 \"0\"",
+   "changes": {
+    "seed.yaml": [
+     318,
+     322,
+     "0"
+    ]
+   },
+   "error": "seed.yaml: yaml: unmarshal errors:\n  line 16: cannot unmarshal !!int `0` into bool"
+  },
+  {
+   "name": "bool 25 \"1.0\"",
+   "changes": {
+    "seed.yaml": [
+     318,
+     322,
+     "1.0"
+    ]
+   },
+   "error": "seed.yaml: yaml: unmarshal errors:\n  line 16: cannot unmarshal !!float `1.0` into bool"
+  },
+  {
+   "name": "bool 26 \"~\"",
+   "changes": {
+    "seed.yaml": [
+     318,
+     322,
+     "~"
+    ]
+   },
+   "catalog": "45b91a9928300a55"
+  },
+  {
+   "name": "bool 27 \"null\"",
+   "changes": {
+    "seed.yaml": [
+     318,
+     322,
+     "null"
+    ]
+   },
+   "catalog": "45b91a9928300a55"
+  },
+  {
+   "name": "bool 28 \"\"",
+   "changes": {
+    "seed.yaml": [
+     318,
+     322,
+     ""
+    ]
+   },
+   "catalog": "45b91a9928300a55"
+  },
+  {
+   "name": "bool 29 \"maybe\"",
+   "changes": {
+    "seed.yaml": [
+     318,
+     321,
+     "mayb"
+    ]
+   },
+   "error": "seed.yaml: yaml: unmarshal errors:\n  line 16: cannot unmarshal !!str `maybe` into bool"
+  },
+  {
+   "name": "bool 30 \"[]\"",
+   "changes": {
+    "seed.yaml": [
+     318,
+     322,
+     "[]"
+    ]
+   },
+   "error": "seed.yaml: yaml: unmarshal errors:\n  line 16: cannot unmarshal !!seq into bool"
+  },
+  {
+   "name": "bool 31 \"{}\"",
+   "changes": {
+    "seed.yaml": [
+     318,
+     322,
+     "{}"
+    ]
+   },
+   "error": "seed.yaml: yaml: unmarshal errors:\n  line 16: cannot unmarshal !!map into bool"
+  },
+  {
+   "name": "bool 32 \"!!bool true\"",
+   "changes": {
+    "seed.yaml": [
+     318,
+     318,
+     "!!bool "
+    ]
+   },
+   "catalog": "8c81b0151ab34470"
+  },
+  {
+   "name": "bool 33 \"!!bool yes\"",
+   "changes": {
+    "seed.yaml": [
+     318,
+     322,
+     "!!bool yes"
+    ]
+   },
+   "error": "seed.yaml: yaml: cannot decode !!str `yes` as a !!bool"
+  },
+  {
+   "name": "bool 34 \"!!str true\"",
+   "changes": {
+    "seed.yaml": [
+     318,
+     318,
+     "!!str "
+    ]
+   },
+   "error": "seed.yaml: yaml: unmarshal errors:\n  line 16: cannot unmarshal !!str `true` into bool"
+  },
+  {
+   "name": "bool 35 \"!!str yes\"",
+   "changes": {
+    "seed.yaml": [
+     318,
+     322,
+     "!!str yes"
+    ]
+   },
+   "catalog": "8c81b0151ab34470"
+  },
+  {
+   "name": "bool 36 \"!!int 1\"",
+   "changes": {
+    "seed.yaml": [
+     318,
+     322,
+     "!!int 1"
+    ]
+   },
+   "error": "seed.yaml: yaml: unmarshal errors:\n  line 16: cannot unmarshal !!int `1` into bool"
+  },
+  {
+   "name": "bool 37 \"!flag true\"",
+   "changes": {
+    "seed.yaml": [
+     318,
+     318,
+     "!flag "
+    ]
+   },
+   "error": "seed.yaml: yaml: unmarshal errors:\n  line 16: cannot unmarshal !flag `true` into bool"
+  },
+  {
+   "name": "bool 38 \"!flag yes\"",
+   "changes": {
+    "seed.yaml": [
+     318,
+     322,
+     "!flag yes"
+    ]
+   },
+   "catalog": "8c81b0151ab34470"
+  },
+  {
+   "name": "bool 39 \"2020-01-01\"",
+   "changes": {
+    "seed.yaml": [
+     318,
+     322,
+     "2020-01-01"
+    ]
+   },
+   "error": "seed.yaml: yaml: unmarshal errors:\n  line 16: cannot unmarshal !!timestamp `2020-01-01` into bool"
+  },
+  {
+   "name": "bool 40 \"!!null null\"",
+   "changes": {
+    "seed.yaml": [
+     318,
+     322,
+     "!!null null"
+    ]
+   },
+   "catalog": "45b91a9928300a55"
+  },
+  {
+   "name": "bool 41 \"|\\n      true\"",
+   "changes": {
+    "seed.yaml": [
+     318,
+     318,
+     "|\n      "
+    ]
+   },
+   "error": "seed.yaml: yaml: line 16: found character that cannot start any token"
+  },
+  {
+   "name": "bool 42 \"> \\n      yes\"",
+   "changes": {
+    "seed.yaml": [
+     318,
+     322,
+     "> \n      yes"
+    ]
+   },
+   "error": "seed.yaml: yaml: line 16: found character that cannot start any token"
+  },
+  {
+   "name": "int 0 \"5\"",
+   "changes": {
+    "seed.yaml": [
+     332,
+     332,
+     ", maxLength: 5"
+    ]
+   },
+   "catalog": "4f72946e396c084c"
+  },
+  {
+   "name": "int 1 \"0\"",
+   "changes": {
+    "seed.yaml": [
+     332,
+     332,
+     ", maxLength: 0"
+    ]
+   },
+   "catalog": "8c81b0151ab34470"
+  },
+  {
+   "name": "int 2 \"-3\"",
+   "changes": {
+    "seed.yaml": [
+     332,
+     332,
+     ", maxLength: -3"
+    ]
+   },
+   "catalog": "3e2b169ca36b91e6"
+  },
+  {
+   "name": "int 3 \"+5\"",
+   "changes": {
+    "seed.yaml": [
+     332,
+     332,
+     ", maxLength: +5"
+    ]
+   },
+   "catalog": "4f72946e396c084c"
+  },
+  {
+   "name": "int 4 \"007\"",
+   "changes": {
+    "seed.yaml": [
+     332,
+     332,
+     ", maxLength: 007"
+    ]
+   },
+   "catalog": "6d2ddf6307557eb1"
+  },
+  {
+   "name": "int 5 \"0x10\"",
+   "changes": {
+    "seed.yaml": [
+     332,
+     332,
+     ", maxLength: 0x10"
+    ]
+   },
+   "catalog": "b8c88d82e4dd7a16"
+  },
+  {
+   "name": "int 6 \"0X1f\"",
+   "changes": {
+    "seed.yaml": [
+     332,
+     332,
+     ", maxLength: 0X1f"
+    ]
+   },
+   "catalog": "43486aa0f663fa11"
+  },
+  {
+   "name": "int 7 \"0o17\"",
+   "changes": {
+    "seed.yaml": [
+     332,
+     332,
+     ", maxLength: 0o17"
+    ]
+   },
+   "catalog": "d8b2d163de001add"
+  },
+  {
+   "name": "int 8 \"0O17\"",
+   "changes": {
+    "seed.yaml": [
+     332,
+     332,
+     ", maxLength: 0O17"
+    ]
+   },
+   "catalog": "d8b2d163de001add"
+  },
+  {
+   "name": "int 9 \"017\"",
+   "changes": {
+    "seed.yaml": [
+     332,
+     332,
+     ", maxLength: 017"
+    ]
+   },
+   "catalog": "d8b2d163de001add"
+  },
+  {
+   "name": "int 10 \"09\"",
+   "changes": {
+    "seed.yaml": [
+     332,
+     332,
+     ", maxLength: 09"
+    ]
+   },
+   "catalog": "43ff5ef209ba3078"
+  },
+  {
+   "name": "int 11 \"0b11\"",
+   "changes": {
+    "seed.yaml": [
+     332,
+     332,
+     ", maxLength: 0b11"
+    ]
+   },
+   "catalog": "1a75ddbf29d54675"
+  },
+  {
+   "name": "int 12 \"-0b11\"",
+   "changes": {
+    "seed.yaml": [
+     332,
+     332,
+     ", maxLength: -0b11"
+    ]
+   },
+   "catalog": "3e2b169ca36b91e6"
+  },
+  {
+   "name": "int 13 \"0b-11\"",
+   "changes": {
+    "seed.yaml": [
+     332,
+     332,
+     ", maxLength: 0b-11"
+    ]
+   },
+   "catalog": "3e2b169ca36b91e6"
+  },
+  {
+   "name": "int 14 \"0o+7\"",
+   "changes": {
+    "seed.yaml": [
+     332,
+     332,
+     ", maxLength: 0o+7"
+    ]
+   },
+   "catalog": "6d2ddf6307557eb1"
+  },
+  {
+   "name": "int 15 \"1_000\"",
+   "changes": {
+    "seed.yaml": [
+     332,
+     332,
+     ", maxLength: 1_000"
+    ]
+   },
+   "catalog": "39c70d4b06f61290"
+  },
+  {
+   "name": "int 16 \"_1\"",
+   "changes": {
+    "seed.yaml": [
+     332,
+     332,
+     ", maxLength: _1"
+    ]
+   },
+   "error": "seed.yaml: yaml: unmarshal errors:\n  line 16: cannot unmarshal !!str `_1` into int"
+  },
+  {
+   "name": "int 17 \"1.5\"",
+   "changes": {
+    "seed.yaml": [
+     332,
+     332,
+     ", maxLength: 1.5"
+    ]
+   },
+   "catalog": "76ed222b9d184da3"
+  },
+  {
+   "name": "int 18 \"-1.5\"",
+   "changes": {
+    "seed.yaml": [
+     332,
+     332,
+     ", maxLength: -1.5"
+    ]
+   },
+   "catalog": "571882fb369bff2f"
+  },
+  {
+   "name": "int 19 \"1e3\"",
+   "changes": {
+    "seed.yaml": [
+     332,
+     332,
+     ", maxLength: 1e3"
+    ]
+   },
+   "catalog": "39c70d4b06f61290"
+  },
+  {
+   "name": "int 20 \".5\"",
+   "changes": {
+    "seed.yaml": [
+     332,
+     332,
+     ", maxLength: .5"
+    ]
+   },
+   "catalog": "8c81b0151ab34470"
+  },
+  {
+   "name": "int 21 \"1.\"",
+   "changes": {
+    "seed.yaml": [
+     332,
+     332,
+     ", maxLength: 1."
+    ]
+   },
+   "catalog": "76ed222b9d184da3"
+  },
+  {
+   "name": "int 22 \"1e400\"",
+   "changes": {
+    "seed.yaml": [
+     332,
+     332,
+     ", maxLength: 1e400"
+    ]
+   },
+   "error": "seed.yaml: yaml: unmarshal errors:\n  line 16: cannot unmarshal !!str `1e400` into int"
+  },
+  {
+   "name": "int 23 \".inf\"",
+   "changes": {
+    "seed.yaml": [
+     332,
+     332,
+     ", maxLength: .inf"
+    ]
+   },
+   "error": "seed.yaml: yaml: unmarshal errors:\n  line 16: cannot unmarshal !!float `.inf` into int"
+  },
+  {
+   "name": "int 24 \"-.inf\"",
+   "changes": {
+    "seed.yaml": [
+     332,
+     332,
+     ", maxLength: -.inf"
+    ]
+   },
+   "catalog": "92c4fee804b1be72"
+  },
+  {
+   "name": "int 25 \".nan\"",
+   "changes": {
+    "seed.yaml": [
+     332,
+     332,
+     ", maxLength: .nan"
+    ]
+   },
+   "error": "seed.yaml: yaml: unmarshal errors:\n  line 16: cannot unmarshal !!float `.nan` into int"
+  },
+  {
+   "name": "int 26 \"\\\"5\\\"\"",
+   "changes": {
+    "seed.yaml": [
+     332,
+     332,
+     ", maxLength: \"5\""
+    ]
+   },
+   "error": "seed.yaml: yaml: unmarshal errors:\n  line 16: cannot unmarshal !!str `5` into int"
+  },
+  {
+   "name": "int 27 \"99999999999999999999\"",
+   "changes": {
+    "seed.yaml": [
+     332,
+     332,
+     ", maxLength: 99999999999999999999"
+    ]
+   },
+   "error": "seed.yaml: yaml: unmarshal errors:\n  line 16: cannot unmarshal !!float `9999999...` into int"
+  },
+  {
+   "name": "int 28 \"9223372036854775807\"",
+   "changes": {
+    "seed.yaml": [
+     332,
+     332,
+     ", maxLength: 9223372036854775807"
+    ]
+   },
+   "catalog": "7ad7f629696278de"
+  },
+  {
+   "name": "int 29 \"-9223372036854775808\"",
+   "changes": {
+    "seed.yaml": [
+     332,
+     332,
+     ", maxLength: -9223372036854775808"
+    ]
+   },
+   "catalog": "92c4fee804b1be72"
+  },
+  {
+   "name": "int 30 \"9223372036854775808\"",
+   "changes": {
+    "seed.yaml": [
+     332,
+     332,
+     ", maxLength: 9223372036854775808"
+    ]
+   },
+   "error": "seed.yaml: yaml: unmarshal errors:\n  line 16: cannot unmarshal !!int `9223372...` into int"
+  },
+  {
+   "name": "int 31 \"18446744073709551615\"",
+   "changes": {
+    "seed.yaml": [
+     332,
+     332,
+     ", maxLength: 18446744073709551615"
+    ]
+   },
+   "error": "seed.yaml: yaml: unmarshal errors:\n  line 16: cannot unmarshal !!int `1844674...` into int"
+  },
+  {
+   "name": "int 32 \"true\"",
+   "changes": {
+    "seed.yaml": [
+     332,
+     332,
+     ", maxLength: true"
+    ]
+   },
+   "error": "seed.yaml: yaml: unmarshal errors:\n  line 16: cannot unmarshal !!bool `true` into int"
+  },
+  {
+   "name": "int 33 \"text\"",
+   "changes": {
+    "seed.yaml": [
+     332,
+     332,
+     ", maxLength: text"
+    ]
+   },
+   "error": "seed.yaml: yaml: unmarshal errors:\n  line 16: cannot unmarshal !!str `text` into int"
+  },
+  {
+   "name": "int 34 \"~\"",
+   "changes": {
+    "seed.yaml": [
+     332,
+     332,
+     ", maxLength: ~"
+    ]
+   },
+   "catalog": "8c81b0151ab34470"
+  },
+  {
+   "name": "int 35 \"[1]\"",
+   "changes": {
+    "seed.yaml": [
+     332,
+     332,
+     ", maxLength: [1]"
+    ]
+   },
+   "error": "seed.yaml: yaml: unmarshal errors:\n  line 16: cannot unmarshal !!seq into int"
+  },
+  {
+   "name": "int 36 \"{a: 1}\"",
+   "changes": {
+    "seed.yaml": [
+     332,
+     332,
+     ", maxLength: {a: 1}"
+    ]
+   },
+   "error": "seed.yaml: yaml: unmarshal errors:\n  line 16: cannot unmarshal !!map into int"
+  },
+  {
+   "name": "int 37 \"!!int 5\"",
+   "changes": {
+    "seed.yaml": [
+     332,
+     332,
+     ", maxLength: !!int 5"
+    ]
+   },
+   "catalog": "4f72946e396c084c"
+  },
+  {
+   "name": "int 38 \"!!int \\\"5\\\"\"",
+   "changes": {
+    "seed.yaml": [
+     332,
+     332,
+     ", maxLength: !!int \"5\""
+    ]
+   },
+   "catalog": "4f72946e396c084c"
+  },
+  {
+   "name": "int 39 \"!!int abc\"",
+   "changes": {
+    "seed.yaml": [
+     332,
+     332,
+     ", maxLength: !!int abc"
+    ]
+   },
+   "error": "seed.yaml: yaml: cannot decode !!str `abc` as a !!int"
+  },
+  {
+   "name": "int 40 \"!!float 5\"",
+   "changes": {
+    "seed.yaml": [
+     332,
+     332,
+     ", maxLength: !!float 5"
+    ]
+   },
+   "catalog": "4f72946e396c084c"
+  },
+  {
+   "name": "int 41 \"!!str 5\"",
+   "changes": {
+    "seed.yaml": [
+     332,
+     332,
+     ", maxLength: !!str 5"
+    ]
+   },
+   "error": "seed.yaml: yaml: unmarshal errors:\n  line 16: cannot unmarshal !!str `5` into int"
+  },
+  {
+   "name": "int 42 \"1:30\"",
+   "changes": {
+    "seed.yaml": [
+     332,
+     332,
+     ", maxLength: 1:30"
+    ]
+   },
+   "error": "seed.yaml: yaml: unmarshal errors:\n  line 16: cannot unmarshal !!str `1:30` into int"
+  },
+  {
+   "name": "int 43 \"0x\"",
+   "changes": {
+    "seed.yaml": [
+     332,
+     332,
+     ", maxLength: 0x"
+    ]
+   },
+   "error": "seed.yaml: yaml: unmarshal errors:\n  line 16: cannot unmarshal !!str `0x` into int"
+  },
+  {
+   "name": "int 44 \"+\"",
+   "changes": {
+    "seed.yaml": [
+     332,
+     332,
+     ", maxLength: +"
+    ]
+   },
+   "error": "seed.yaml: yaml: unmarshal errors:\n  line 16: cannot unmarshal !!str `+` into int"
+  },
+  {
+   "name": "int 45 \"-\"",
+   "changes": {
+    "seed.yaml": [
+     332,
+     332,
+     ", maxLength: -"
+    ]
+   },
+   "error": "seed.yaml: yaml: unmarshal errors:\n  line 16: cannot unmarshal !!str `-` into int"
+  },
+  {
+   "name": "int 46 \"2020-01-02\"",
+   "changes": {
+    "seed.yaml": [
+     332,
+     332,
+     ", maxLength: 2020-01-02"
+    ]
+   },
+   "error": "seed.yaml: yaml: unmarshal errors:\n  line 16: cannot unmarshal !!timestamp `2020-01-02` into int"
+  },
+  {
+   "name": "int 47 \"!count 5\"",
+   "changes": {
+    "seed.yaml": [
+     332,
+     332,
+     ", maxLength: !count 5"
+    ]
+   },
+   "error": "seed.yaml: yaml: unmarshal errors:\n  line 16: cannot unmarshal !count `5` into int"
+  },
+  {
+   "name": "int 48 \"!!float abc\"",
+   "changes": {
+    "seed.yaml": [
+     332,
+     332,
+     ", maxLength: !!float abc"
+    ]
+   },
+   "error": "seed.yaml: yaml: cannot decode !!str `abc` as a !!float"
+  },
+  {
+   "name": "int 49 \"!!timestamp abc\"",
+   "changes": {
+    "seed.yaml": [
+     332,
+     332,
+     ", maxLength: !!timestamp abc"
+    ]
+   },
+   "error": "seed.yaml: yaml: cannot decode !!str `abc` as a !!timestamp"
+  },
+  {
+   "name": "int 50 \"!!null 5\"",
+   "changes": {
+    "seed.yaml": [
+     332,
+     332,
+     ", maxLength: !!null 5"
+    ]
+   },
+   "error": "seed.yaml: yaml: cannot decode !!int `5` as a !!null"
+  },
+  {
+   "name": "int 51 \"abcdefghijklmnop\"",
+   "changes": {
+    "seed.yaml": [
+     332,
+     332,
+     ", maxLength: abcdefghijklmnop"
+    ]
+   },
+   "error": "seed.yaml: yaml: unmarshal errors:\n  line 16: cannot unmarshal !!str `abcdefg...` into int"
+  },
+  {
+   "name": "int 52 \"ééééééé\"",
+   "changes": {
+    "seed.yaml": [
+     332,
+     332,
+     ", maxLength: ééééééé"
+    ]
+   },
+   "error": "seed.yaml: yaml: unmarshal errors:\n  line 16: cannot unmarshal !!str `ééé�...` into int"
+  },
+  {
+   "name": "string 0 \"true\"",
+   "changes": {
+    "seed.yaml": [
+     249,
+     264,
+     "true"
+    ]
+   },
+   "catalog": "51ef456eb6b156bb"
+  },
+  {
+   "name": "string 1 \"No\"",
+   "changes": {
+    "seed.yaml": [
+     249,
+     264,
+     "No"
+    ]
+   },
+   "catalog": "e4a141d2651705f1"
+  },
+  {
+   "name": "string 2 \"0x10\"",
+   "changes": {
+    "seed.yaml": [
+     249,
+     264,
+     "0x10"
+    ]
+   },
+   "catalog": "ca931b5a1827ba02"
+  },
+  {
+   "name": "string 3 \"1.50\"",
+   "changes": {
+    "seed.yaml": [
+     249,
+     264,
+     "1.50"
+    ]
+   },
+   "catalog": "6f42b21c9a63633d"
+  },
+  {
+   "name": "string 4 \"-0\"",
+   "changes": {
+    "seed.yaml": [
+     249,
+     264,
+     "-0"
+    ]
+   },
+   "catalog": "7ce09b3d44b6cf60"
+  },
+  {
+   "name": "string 5 \"1_000\"",
+   "changes": {
+    "seed.yaml": [
+     249,
+     264,
+     "1_000"
+    ]
+   },
+   "catalog": "d616c2b48631dbc2"
+  },
+  {
+   "name": "string 6 \"2020-01-01\"",
+   "changes": {
+    "seed.yaml": [
+     249,
+     264,
+     "2020-01-01"
+    ]
+   },
+   "catalog": "05b8ff583e633379"
+  },
+  {
+   "name": "string 7 \"2001-12-14t21:59:43.10-05:00\"",
+   "changes": {
+    "seed.yaml": [
+     249,
+     264,
+     "2001-12-14t21:59:43.10-05:00"
+    ]
+   },
+   "catalog": "f7e47a08dd965e24"
+  },
+  {
+   "name": "string 8 \"~\"",
+   "changes": {
+    "seed.yaml": [
+     249,
+     264,
+     "~"
+    ]
+   },
+   "error": "seed.yaml: seed show: doc is missing"
+  },
+  {
+   "name": "string 9 \"null\"",
+   "changes": {
+    "seed.yaml": [
+     249,
+     264,
+     "null"
+    ]
+   },
+   "error": "seed.yaml: seed show: doc is missing"
+  },
+  {
+   "name": "string 10 \"Null\"",
+   "changes": {
+    "seed.yaml": [
+     249,
+     264,
+     "Null"
+    ]
+   },
+   "error": "seed.yaml: seed show: doc is missing"
+  },
+  {
+   "name": "string 11 \"\\\"null\\\"\"",
+   "changes": {
+    "seed.yaml": [
+     249,
+     264,
+     "\"null\""
+    ]
+   },
+   "catalog": "c35279531c263383"
+  },
+  {
+   "name": "string 12 \"''\"",
+   "changes": {
+    "seed.yaml": [
+     249,
+     264,
+     "''"
+    ]
+   },
+   "error": "seed.yaml: seed show: doc is missing"
+  },
+  {
+   "name": "string 13 \"\"",
+   "changes": {
+    "seed.yaml": [
+     249,
+     264,
+     ""
+    ]
+   },
+   "error": "seed.yaml: seed show: doc is missing"
+  },
+  {
+   "name": "string 14 \"'it''s'\"",
+   "changes": {
+    "seed.yaml": [
+     249,
+     264,
+     "'it''s'"
+    ]
+   },
+   "catalog": "21273ec242918e74"
+  },
+  {
+   "name": "string 15 \"\\\"tab\\\\there \\\\xe9\\\"\"",
+   "changes": {
+    "seed.yaml": [
+     249,
+     264,
+     "\"tab\\there \\xe9\""
+    ]
+   },
+   "catalog": "56e35755b695d357"
+  },
+  {
+   "name": "string 16 \"plain: no\"",
+   "changes": {
+    "seed.yaml": [
+     249,
+     264,
+     "plain: no"
+    ]
+   },
+   "error": "seed.yaml: yaml: line 14: mapping values are not allowed in this context"
+  },
+  {
+   "name": "string 17 \"a # comment\"",
+   "changes": {
+    "seed.yaml": [
+     249,
+     264,
+     "a # comment"
+    ]
+   },
+   "catalog": "ab630a95f4db2b46"
+  },
+  {
+   "name": "string 18 \"\\\"#\\\"\"",
+   "changes": {
+    "seed.yaml": [
+     249,
+     264,
+     "\"#\""
+    ]
+   },
+   "catalog": "56343977844d0529"
+  },
+  {
+   "name": "string 19 \"- x\"",
+   "changes": {
+    "seed.yaml": [
+     249,
+     264,
+     "- x"
+    ]
+   },
+   "error": "seed.yaml: yaml: line 14: block sequence entries are not allowed in this context"
+  },
+  {
+   "name": "string 20 \"[a]\"",
+   "changes": {
+    "seed.yaml": [
+     249,
+     264,
+     "[a]"
+    ]
+   },
+   "error": "seed.yaml: yaml: unmarshal errors:\n  line 14: cannot unmarshal !!seq into string"
+  },
+  {
+   "name": "string 21 \"{a: b}\"",
+   "changes": {
+    "seed.yaml": [
+     249,
+     264,
+     "{a: b}"
+    ]
+   },
+   "error": "seed.yaml: yaml: unmarshal errors:\n  line 14: cannot unmarshal !!map into string"
+  },
+  {
+   "name": "string 22 \"!!str 12\"",
+   "changes": {
+    "seed.yaml": [
+     249,
+     264,
+     "!!str 12"
+    ]
+   },
+   "catalog": "e8a67b2d665f87ef"
+  },
+  {
+   "name": "string 23 \"!!int 12\"",
+   "changes": {
+    "seed.yaml": [
+     249,
+     264,
+     "!!int 12"
+    ]
+   },
+   "catalog": "e8a67b2d665f87ef"
+  },
+  {
+   "name": "string 24 \"!!int x\"",
+   "changes": {
+    "seed.yaml": [
+     249,
+     264,
+     "!!int x"
+    ]
+   },
+   "error": "seed.yaml: yaml: cannot decode !!str `x` as a !!int"
+  },
+  {
+   "name": "string 25 \"!!binary aGVsbG8=\"",
+   "changes": {
+    "seed.yaml": [
+     249,
+     264,
+     "!!binary aGVsbG8="
+    ]
+   },
+   "catalog": "ee987c7853afbe38"
+  },
+  {
+   "name": "string 26 \"!!binary |\\n      aGVs\\n      bG8=\"",
+   "changes": {
+    "seed.yaml": [
+     249,
+     264,
+     "!!binary |\n      aGVs\n      bG8="
+    ]
+   },
+   "catalog": "ee987c7853afbe38"
+  },
+  {
+   "name": "string 27 \"!!binary ???\"",
+   "changes": {
+    "seed.yaml": [
+     249,
+     264,
+     "!!binary ???"
+    ]
+   },
+   "error": "seed.yaml: yaml: !!binary value contains invalid base64 data"
+  },
+  {
+   "name": "string 28 \"!local text\"",
+   "changes": {
+    "seed.yaml": [
+     249,
+     264,
+     "!local text"
+    ]
+   },
+   "catalog": "49cca5baf7addedc"
+  },
+  {
+   "name": "string 29 \"!!map text\"",
+   "changes": {
+    "seed.yaml": [
+     249,
+     264,
+     "!!map text"
+    ]
+   },
+   "catalog": "49cca5baf7addedc"
+  },
+  {
+   "name": "string 30 \"<<\"",
+   "changes": {
+    "seed.yaml": [
+     249,
+     264,
+     "<<"
+    ]
+   },
+   "catalog": "ce7b1914012f2161"
+  },
+  {
+   "name": "string 31 \"!!merge <<\"",
+   "changes": {
+    "seed.yaml": [
+     249,
+     264,
+     "!!merge <<"
+    ]
+   },
+   "catalog": "ce7b1914012f2161"
+  },
+  {
+   "name": "string 32 \".NaN\"",
+   "changes": {
+    "seed.yaml": [
+     249,
+     264,
+     ".NaN"
+    ]
+   },
+   "catalog": "86e3a05e9d664840"
+  },
+  {
+   "name": "string 33 \"+.INF\"",
+   "changes": {
+    "seed.yaml": [
+     249,
+     264,
+     "+.INF"
+    ]
+   },
+   "catalog": "7201185b5c1c2128"
+  },
+  {
+   "name": "string 34 \"=\"",
+   "changes": {
+    "seed.yaml": [
+     249,
+     264,
+     "="
+    ]
+   },
+   "catalog": "3679b9cd384c62d9"
+  },
+  {
+   "name": "string 35 \"@at\"",
+   "changes": {
+    "seed.yaml": [
+     249,
+     264,
+     "@at"
+    ]
+   },
+   "error": "seed.yaml: yaml: line 14: found character that cannot start any token"
+  },
+  {
+   "name": "string 36 \"`tick\"",
+   "changes": {
+    "seed.yaml": [
+     249,
+     264,
+     "`tick"
+    ]
+   },
+   "error": "seed.yaml: yaml: line 14: found character that cannot start any token"
+  },
+  {
+   "name": "string 37 \"%percent\"",
+   "changes": {
+    "seed.yaml": [
+     249,
+     264,
+     "%percent"
+    ]
+   },
+   "error": "seed.yaml: yaml: line 14: found character that cannot start any token"
+  },
+  {
+   "name": "string 38 \"|\\n      one\\n      two\\n\\n\"",
+   "changes": {
+    "seed.yaml": [
+     249,
+     264,
+     "|\n      one\n      two\n\n"
+    ]
+   },
+   "catalog": "4697fcb550ce7a4d"
+  },
+  {
+   "name": "string 39 \"|-\\n      one\\n      two\"",
+   "changes": {
+    "seed.yaml": [
+     249,
+     264,
+     "|-\n      one\n      two"
+    ]
+   },
+   "catalog": "239d27f86e0d73bf"
+  },
+  {
+   "name": "string 40 \"|+\\n      one\\n\\n\"",
+   "changes": {
+    "seed.yaml": [
+     249,
+     264,
+     "|+\n      one\n\n"
+    ]
+   },
+   "catalog": "f438a3dd60b89193"
+  },
+  {
+   "name": "string 41 \"|2\\n        indented\"",
+   "changes": {
+    "seed.yaml": [
+     249,
+     264,
+     "|2\n        indented"
+    ]
+   },
+   "catalog": "c2a8759c389dbb39"
+  },
+  {
+   "name": "string 42 \">\\n      one\\n      two\\n\\n      three\"",
+   "changes": {
+    "seed.yaml": [
+     249,
+     264,
+     ">\n      one\n      two\n\n      three"
+    ]
+   },
+   "catalog": "fc70fcdb1ff43122"
+  },
+  {
+   "name": "string 43 \">-\\n      one\\n       kept\\n      two\"",
+   "changes": {
+    "seed.yaml": [
+     249,
+     264,
+     ">-\n      one\n       kept\n      two"
+    ]
+   },
+   "catalog": "67c927d708f3cf93"
+  },
+  {
+   "name": "string 44 \"two\\n      lines\"",
+   "changes": {
+    "seed.yaml": [
+     249,
+     264,
+     "two\n      lines"
+    ]
+   },
+   "catalog": "9befcc6a68878c2f"
+  },
+  {
+   "name": "string 45 \"\\\"two\\n      lines\\\"\"",
+   "changes": {
+    "seed.yaml": [
+     249,
+     264,
+     "\"two\n      lines\""
+    ]
+   },
+   "catalog": "9befcc6a68878c2f"
+  },
+  {
+   "name": "anchors and aliases",
+   "changes": {
+    "seed.yaml": [
+     59,
+     69,
+     "&s track work\n    doc: *s"
+    ]
+   },
+   "catalog": "a6df92b4caef9267"
+  },
+  {
+   "name": "an alias of a whole list",
+   "changes": {
+    "seed.yaml": [
+     269,
+     269,
+     "may_need: &needs [steer]\n    receipt: *needs\n    result: R\n    "
+    ]
+   },
+   "error": "seed.yaml: seed show: receipt cuts the result of a command that changes something; a read answers whole"
+  },
+  {
+   "name": "a later anchor of one name wins",
+   "changes": {
+    "seed.yaml": [
+     59,
+     69,
+     "&s first\n    usage: &s second\n    doc: *s"
+    ]
+   },
+   "error": "seed.yaml: yaml: unmarshal errors:\n  line 5: mapping key \"usage\" already defined at line 3"
+  },
+  {
+   "name": "an unknown anchor",
+   "changes": {
+    "seed.yaml": [
+     59,
+     69,
+     "*nothing"
+    ]
+   },
+   "error": "seed.yaml: yaml: unknown anchor 'nothing' referenced"
+  },
+  {
+   "name": "an anchor that holds itself",
+   "changes": {
+    "seed.yaml": [
+     269,
+     269,
+     "may_need: &self [*self]\n    "
+    ]
+   },
+   "error": "seed.yaml: yaml: unmarshal errors:\n  line 15: cannot unmarshal !!seq into string"
+  },
+  {
+   "name": "a mapping that holds itself",
+   "changes": {
+    "seed.yaml": [
+     269,
+     269,
+     "examples: [&self {seed: *self}]\n    "
+    ]
+   },
+   "error": "seed.yaml: yaml: anchor 'self' value contains itself"
+  },
+  {
+   "name": "a merge",
+   "changes": {
+    "seed.yaml": [
+     283,
+     332,
+     "&first {name: seed, type: seed, required: true, cli: pos}\n      - {<<: *first, name: other, required: false"
+    ]
+   },
+   "catalog": "5c1f678a260d6441"
+  },
+  {
+   "name": "a merge after the keys",
+   "changes": {
+    "seed.yaml": [
+     283,
+     332,
+     "&first {name: seed, type: seed, required: true, cli: pos}\n      - {name: other, required: false, <<: *first"
+    ]
+   },
+   "catalog": "5c1f678a260d6441"
+  },
+  {
+   "name": "a merge of two",
+   "changes": {
+    "seed.yaml": [
+     283,
+     332,
+     "&first {name: seed, type: seed, cli: pos, doc: first}\n      - &second {name: two, type: seed, cli: --two, doc: second, placeholder: p}\n      - {<<: [*first, *second], name: third, cli: --three"
+    ]
+   },
+   "catalog": "3fd87fe54e6df49e"
+  },
+  {
+   "name": "a merge within a merge",
+   "changes": {
+    "seed.yaml": [
+     283,
+     332,
+     "&a {name: seed, type: seed, cli: pos, doc: a}\n      - &b {<<: *a, name: b, cli: --b, placeholder: b}\n      - {<<: *b, name: c, cli: --c"
+    ]
+   },
+   "catalog": "b285fc68af4533d5"
+  },
+  {
+   "name": "a merge written in place",
+   "changes": {
+    "seed.yaml": [
+     244,
+     264,
+     "<<: {doc: Merged, grant: full}"
+    ]
+   },
+   "catalog": "59e20fdc1fbc31b2"
+  },
+  {
+   "name": "a merge of a scalar",
+   "changes": {
+    "seed.yaml": [
+     244,
+     264,
+     "<<: 5"
+    ]
+   },
+   "error": "seed.yaml: yaml: map merge requires map or sequence of maps as the value"
+  },
+  {
+   "name": "a merge of a list of scalars",
+   "changes": {
+    "seed.yaml": [
+     244,
+     264,
+     "<<: [5]"
+    ]
+   },
+   "error": "seed.yaml: yaml: map merge requires map or sequence of maps as the value"
+  },
+  {
+   "name": "a merge of an alias to a list",
+   "changes": {
+    "seed.yaml": [
+     244,
+     264,
+     "may_need: &needs [steer]\n    <<: *needs"
+    ]
+   },
+   "error": "seed.yaml: yaml: map merge requires map or sequence of maps as the value"
+  },
+  {
+   "name": "a quoted merge key",
+   "changes": {
+    "seed.yaml": [
+     249,
+     264,
+     "d\n    \"<<\": {grant: full}"
+    ]
+   },
+   "error": "seed.yaml: yaml: unmarshal errors:\n  line 15: field << not found in type catalog.Command"
+  },
+  {
+   "name": "an unknown field through a merge",
+   "changes": {
+    "seed.yaml": [
+     249,
+     264,
+     "d\n    <<: {colour: red}"
+    ]
+   },
+   "error": "seed.yaml: yaml: unmarshal errors:\n  line 15: field colour not found in type catalog.Command"
+  },
+  {
+   "name": "a merge in a schema",
+   "changes": {
+    "types.yaml": [
+     112,
+     112,
+     "  merged:\n    json: {<<: &base {type: string, minLength: 2}, minLength: 3, anyOf: [*base]}\n"
+    ]
+   },
+   "catalog": "37c0f76d9b7f0bfc"
+  },
+  {
+   "name": "an unknown field of a command",
+   "changes": {
+    "seed.yaml": [
+     269,
+     269,
+     "colour: red\n    "
+    ]
+   },
+   "error": "seed.yaml: yaml: unmarshal errors:\n  line 15: field colour not found in type catalog.Command"
+  },
+  {
+   "name": "an unknown field of a group",
+   "changes": {
+    "seed.yaml": [
+     74,
+     74,
+     "colour: red\n    file: seed.yaml\n    "
+    ]
+   },
+   "error": "seed.yaml: yaml: unmarshal errors:\n  line 5: field colour not found in type catalog.Group\n  line 6: field file not found in type catalog.Group"
+  },
+  {
+   "name": "an unknown field of a row",
+   "changes": {
+    "seed.yaml": [
+     139,
+     139,
+     ", family: seed, setting: x"
+    ]
+   },
+   "error": "seed.yaml: yaml: unmarshal errors:\n  line 7: field family not found in type catalog.MapRow\n  line 7: field setting not found in type catalog.MapRow"
+  },
+  {
+   "name": "an unknown field of an arg",
+   "changes": {
+    "seed.yaml": [
+     332,
+     332,
+     ", colour: red"
+    ]
+   },
+   "error": "seed.yaml: yaml: unmarshal errors:\n  line 16: field colour not found in type catalog.Arg"
+  },
+  {
+   "name": "an unknown field of a map",
+   "changes": {
+    "seed.yaml": [
+     85,
+     85,
+     "colour: red\n      "
+    ]
+   },
+   "error": "seed.yaml: yaml: unmarshal errors:\n  line 6: field colour not found in type catalog.FamilyMap"
+  },
+  {
+   "name": "an unknown field of the file",
+   "changes": {
+    "seed.yaml": [
+     0,
+     0,
+     "colours: []\n"
+    ]
+   },
+   "error": "seed.yaml: yaml: unmarshal errors:\n  line 1: field colours not found in type catalog.familyFile"
+  },
+  {
+   "name": "an unknown field of the server",
+   "changes": {
+    "server.yaml": [
+     23,
+     23,
+     "colour: red\n  "
+    ]
+   },
+   "error": "server.yaml: yaml: unmarshal errors:\n  line 3: field colour not found in type catalog.Server"
+  },
+  {
+   "name": "an unknown field of a script tool",
+   "changes": {
+    "server.yaml": [
+     185,
+     185,
+     "colour: red, "
+    ]
+   },
+   "error": "server.yaml: yaml: unmarshal errors:\n  line 6: field colour not found in type catalog.ScriptTool"
+  },
+  {
+   "name": "an unknown field beside the server",
+   "changes": {
+    "server.yaml": [
+     0,
+     0,
+     "other: 1\n"
+    ]
+   },
+   "error": "server.yaml: yaml: unmarshal errors:\n  line 1: field other not found in type catalog.serverFile"
+  },
+  {
+   "name": "an unknown field of a type",
+   "changes": {
+    "types.yaml": [
+     112,
+     112,
+     "  other:\n    json: {type: string}\n    colour: red\n"
+    ]
+   },
+   "error": "types.yaml: yaml: unmarshal errors:\n  line 9: field colour not found in type catalog.Type"
+  },
+  {
+   "name": "a type twice",
+   "changes": {
+    "types.yaml": [
+     112,
+     112,
+     "  seed:\n    json: {type: string}\n"
+    ]
+   },
+   "error": "types.yaml: yaml: unmarshal errors:\n  line 7: mapping key \"seed\" already defined at line 2"
+  },
+  {
+   "name": "a field twice",
+   "changes": {
+    "seed.yaml": [
+     269,
+     269,
+     "doc: again\n    "
+    ]
+   },
+   "error": "seed.yaml: yaml: unmarshal errors:\n  line 15: mapping key \"doc\" already defined at line 14"
+  },
+  {
+   "name": "a key twice three times",
+   "changes": {
+    "seed.yaml": [
+     249,
+     264,
+     "a\n    doc: b\n    doc: c"
+    ]
+   },
+   "error": "seed.yaml: yaml: unmarshal errors:\n  line 15: mapping key \"doc\" already defined at line 14\n  line 16: mapping key \"doc\" already defined at line 14\n  line 16: mapping key \"doc\" already defined at line 15"
+  },
+  {
+   "name": "an unknown key twice",
+   "changes": {
+    "seed.yaml": [
+     249,
+     264,
+     "a\n    zz: 1\n    zz: 2"
+    ]
+   },
+   "error": "seed.yaml: yaml: unmarshal errors:\n  line 16: mapping key \"zz\" already defined at line 15"
+  },
+  {
+   "name": "a null key",
+   "changes": {
+    "seed.yaml": [
+     249,
+     264,
+     "a\n    ~: 1"
+    ]
+   },
+   "catalog": "ab630a95f4db2b46"
+  },
+  {
+   "name": "a number key",
+   "changes": {
+    "seed.yaml": [
+     249,
+     264,
+     "a\n    12: 1"
+    ]
+   },
+   "error": "seed.yaml: yaml: unmarshal errors:\n  line 15: field 12 not found in type catalog.Command"
+  },
+  {
+   "name": "a list key",
+   "changes": {
+    "seed.yaml": [
+     249,
+     264,
+     "a\n    ? [a, b]\n    : 1"
+    ]
+   },
+   "error": "seed.yaml: yaml: unmarshal errors:\n  line 15: cannot unmarshal !!seq into string"
+  },
+  {
+   "name": "two map keys",
+   "changes": {
+    "seed.yaml": [
+     249,
+     264,
+     "a\n    ? {a: 1}\n    : 1\n    ? {b: 2}\n    : 2"
+    ]
+   },
+   "error": "seed.yaml: yaml: unmarshal errors:\n  line 17: mapping key \"\" already defined at line 15"
+  },
+  {
+   "name": "an alias key twice",
+   "changes": {
+    "seed.yaml": [
+     184,
+     192,
+     "&k doc\n    *k : a\n    *k : b"
+    ]
+   },
+   "error": "seed.yaml: yaml: unmarshal errors:\n  line 12: mapping key \"k\" already defined at line 11"
+  },
+  {
+   "name": "a binary key",
+   "changes": {
+    "seed.yaml": [
+     244,
+     247,
+     "!!binary ZG9j"
+    ]
+   },
+   "catalog": "8c81b0151ab34470"
+  },
+  {
+   "name": "a map for a string",
+   "changes": {
+    "seed.yaml": [
+     249,
+     264,
+     "{a: b}"
+    ]
+   },
+   "error": "seed.yaml: yaml: unmarshal errors:\n  line 14: cannot unmarshal !!map into string"
+  },
+  {
+   "name": "a list for a string",
+   "changes": {
+    "seed.yaml": [
+     249,
+     264,
+     "[a]"
+    ]
+   },
+   "error": "seed.yaml: yaml: unmarshal errors:\n  line 14: cannot unmarshal !!seq into string"
+  },
+  {
+   "name": "a tagged map for a string",
+   "changes": {
+    "seed.yaml": [
+     249,
+     264,
+     "!thing {a: b}"
+    ]
+   },
+   "error": "seed.yaml: yaml: unmarshal errors:\n  line 14: cannot unmarshal !thing `` into string"
+  },
+  {
+   "name": "a scalar for a list",
+   "changes": {
+    "seed.yaml": [
+     128,
+     139,
+     "seed_show"
+    ]
+   },
+   "error": "seed.yaml: yaml: unmarshal errors:\n  line 7: cannot unmarshal !!str `seed_show` into []string"
+  },
+  {
+   "name": "a map for a list",
+   "changes": {
+    "seed.yaml": [
+     128,
+     139,
+     "{a: 1}"
+    ]
+   },
+   "error": "seed.yaml: yaml: unmarshal errors:\n  line 7: cannot unmarshal !!map into []string"
+  },
+  {
+   "name": "a map in a list of strings",
+   "changes": {
+    "seed.yaml": [
+     138,
+     138,
+     ", {a: 1}, ~, [x]"
+    ]
+   },
+   "error": "seed.yaml: yaml: unmarshal errors:\n  line 7: cannot unmarshal !!map into string\n  line 7: cannot unmarshal !!seq into string"
+  },
+  {
+   "name": "a scalar for a struct",
+   "changes": {
+    "seed.yaml": [
+     78,
+     140,
+     " everything"
+    ]
+   },
+   "error": "seed.yaml: yaml: unmarshal errors:\n  line 5: cannot unmarshal !!str `everything` into catalog.FamilyMap"
+  },
+  {
+   "name": "a list for a struct",
+   "changes": {
+    "seed.yaml": [
+     78,
+     140,
+     " [a]"
+    ]
+   },
+   "error": "seed.yaml: yaml: unmarshal errors:\n  line 5: cannot unmarshal !!seq into catalog.FamilyMap"
+  },
+  {
+   "name": "a null for a struct",
+   "changes": {
+    "seed.yaml": [
+     78,
+     140,
+     " ~"
+    ]
+   },
+   "error": "seed.yaml: family \"seed\": it offers tools but has no map; add map rows that say when to reach for them, because the intent map is how an agent finds a tool"
+  },
+  {
+   "name": "an empty struct",
+   "changes": {
+    "seed.yaml": [
+     78,
+     140,
+     " {}\n    reference: {}\n    flags: []"
+    ]
+   },
+   "error": "seed.yaml: family \"seed\": map has no rows"
+  },
+  {
+   "name": "a scalar in a list of structs",
+   "changes": {
+    "seed.yaml": [
+     283,
+     283,
+     "seed\n      - ~\n      - "
+    ]
+   },
+   "error": "seed.yaml: yaml: unmarshal errors:\n  line 16: cannot unmarshal !!str `seed` into catalog.Arg"
+  },
+  {
+   "name": "a map for a list of structs",
+   "changes": {
+    "seed.yaml": [
+     274,
+     332,
+     " {name: seed"
+    ]
+   },
+   "error": "seed.yaml: yaml: unmarshal errors:\n  line 15: cannot unmarshal !!map into []catalog.Arg"
+  },
+  {
+   "name": "a null list",
+   "changes": {
+    "seed.yaml": [
+     274,
+     333,
+     " ~"
+    ]
+   },
+   "catalog": "35d464e9da44a27c"
+  },
+  {
+   "name": "a list for effect",
+   "changes": {
+    "seed.yaml": [
+     235,
+     239,
+     "[read]"
+    ]
+   },
+   "error": "seed.yaml: yaml: unmarshal errors:\n  line 13: cannot unmarshal !!seq into catalog.Effect"
+  },
+  {
+   "name": "a map for runs",
+   "changes": {
+    "seed.yaml": [
+     203,
+     207,
+     "{home: true}"
+    ]
+   },
+   "error": "seed.yaml: yaml: unmarshal errors:\n  line 11: cannot unmarshal !!map into catalog.Runs"
+  },
+  {
+   "name": "a bool that is a list",
+   "changes": {
+    "seed.yaml": [
+     318,
+     322,
+     "[true]"
+    ]
+   },
+   "error": "seed.yaml: yaml: unmarshal errors:\n  line 16: cannot unmarshal !!seq into bool"
+  },
+  {
+   "name": "several mistakes",
+   "changes": {
+    "seed.yaml": [
+     249,
+     264,
+     "[a]\n    colour: red\n    tool: maybe\n    anyone: {}"
+    ]
+   },
+   "error": "seed.yaml: yaml: unmarshal errors:\n  line 14: cannot unmarshal !!seq into string\n  line 15: field colour not found in type catalog.Command\n  line 16: cannot unmarshal !!str `maybe` into bool\n  line 17: cannot unmarshal !!map into bool"
+  },
+  {
+   "name": "values of every kind",
+   "changes": {
+    "types.yaml": [
+     112,
+     112,
+     "  every:\n    json:\n      type: object\n      int: 5\n      negative: -5\n      big: 18446744073709551615\n      float: 1.5\n      whole: 2.0\n      exponent: 1.0e+22\n      small: 1.0e-9\n      hex: 0x1F\n      yes: yes\n      truth: true\n      quoted: \"5\"\n      nothing: ''\n      date: 2020-01-02\n      instant: 2001-12-14t21:59:43.10-05:00\n      spaced: 2001-12-14 21:59:43.000000001\n      zulu: 2001-1-2T3:4:5Z\n      twospaces: 2001-12-14  21:59:43\n      sixtieth: 2001-12-14T21:59:43+05:60\n      notadate: 2020-13-40\n      yearly: 2020-02-30\n      offset: 2020-01-01T00:00:00+00:00\n      list: [1, a, ~, [2, {b: ~}]]\n      nested: {deeper: {deepest: [{}]}}\n      tagged: !thing x\n      binary: !!binary aGVsbG8=\n      \"quoted key\": 1\n      7: seven\n      true: yes\n"
+    ]
+   },
+   "catalog": "0f9e5f3d2bcf6306"
+  },
+  {
+   "name": "examples",
+   "changes": {
+    "seed.yaml": [
+     269,
+     269,
+     "examples: [{seed: s-1}, ~, {}, {seed: [1, 2.5, {a: b}], colour: red}]\n    "
+    ]
+   },
+   "error": "seed.yaml: seed show: example names \"colour\", which is not an arg"
+  },
+  {
+   "name": "an example that is no map",
+   "changes": {
+    "seed.yaml": [
+     269,
+     269,
+     "examples: [seed, [1]]\n    "
+    ]
+   },
+   "error": "seed.yaml: yaml: unmarshal errors:\n  line 15: cannot unmarshal !!str `seed` into map[string]interface {}\n  line 15: cannot unmarshal !!seq into map[string]interface {}"
+  },
+  {
+   "name": "examples that are no list",
+   "changes": {
+    "seed.yaml": [
+     269,
+     269,
+     "examples: {seed: s-1}\n    "
+    ]
+   },
+   "error": "seed.yaml: yaml: unmarshal errors:\n  line 15: cannot unmarshal !!map into []map[string]interface {}"
+  },
+  {
+   "name": "a schema that is no map",
+   "changes": {
+    "types.yaml": [
+     112,
+     112,
+     "  other:\n    json: string\n"
+    ]
+   },
+   "error": "types.yaml: yaml: unmarshal errors:\n  line 8: cannot unmarshal !!str `string` into map[string]interface {}"
+  },
+  {
+   "name": "a null schema",
+   "changes": {
+    "types.yaml": [
+     112,
+     112,
+     "  other:\n    json: ~\n    doc: d\n  another: {}\n  third: ~\n"
+    ]
+   },
+   "error": "types.yaml: type \"another\" has no json schema\ntypes.yaml: type \"other\" has no json schema\ntypes.yaml: type \"third\" has no json schema"
+  },
+  {
+   "name": "an empty schema",
+   "changes": {
+    "types.yaml": [
+     112,
+     112,
+     "  other:\n    json: {}\n"
+    ]
+   },
+   "catalog": "ec0ba1648e757715"
+  },
+  {
+   "name": "an empty file",
+   "changes": {
+    "other.yaml": ""
+   },
+   "error": "other.yaml: EOF"
+  },
+  {
+   "name": "a file of comments",
+   "changes": {
+    "other.yaml": "# nothing\n\n"
+   },
+   "error": "other.yaml: EOF"
+  },
+  {
+   "name": "a file of one null",
+   "changes": {
+    "other.yaml": "~\n"
+   },
+   "catalog": "8c81b0151ab34470"
+  },
+  {
+   "name": "a file of an empty map",
+   "changes": {
+    "other.yaml": "{}\n"
+   },
+   "catalog": "8c81b0151ab34470"
+  },
+  {
+   "name": "a document start alone",
+   "changes": {
+    "other.yaml": "---\n"
+   },
+   "catalog": "8c81b0151ab34470"
+  },
+  {
+   "name": "a file of a scalar",
+   "changes": {
+    "other.yaml": "a word\n"
+   },
+   "error": "other.yaml: yaml: unmarshal errors:\n  line 1: cannot unmarshal !!str `a word` into catalog.familyFile"
+  },
+  {
+   "name": "a file of a list",
+   "changes": {
+    "other.yaml": "- a\n"
+   },
+   "error": "other.yaml: yaml: unmarshal errors:\n  line 1: cannot unmarshal !!seq into catalog.familyFile"
+  },
+  {
+   "name": "a second document",
+   "changes": {
+    "other.yaml": "commands: []\n---\ncommands: 5\n"
+   },
+   "catalog": "8c81b0151ab34470"
+  },
+  {
+   "name": "a second document that does not parse",
+   "changes": {
+    "other.yaml": "commands: []\n---\n\"unclosed\n"
+   },
+   "error": "other.yaml: yaml: line 3: found unexpected end of stream"
+  },
+  {
+   "name": "a document end then rubbish",
+   "changes": {
+    "other.yaml": "commands: []\n...\n@@@\n"
+   },
+   "error": "other.yaml: yaml: line 3: found character that cannot start any token"
+  },
+  {
+   "name": "an unclosed quote",
+   "changes": {
+    "other.yaml": "commands:\n  - name: \"open\n"
+   },
+   "error": "other.yaml: yaml: line 2: found unexpected end of stream"
+  },
+  {
+   "name": "an unclosed flow list",
+   "changes": {
+    "other.yaml": "commands: [a, b\n"
+   },
+   "error": "other.yaml: yaml: line 1: did not find expected ',' or ']'"
+  },
+  {
+   "name": "an unclosed flow map",
+   "changes": {
+    "other.yaml": "commands: {a: 1\n"
+   },
+   "error": "other.yaml: yaml: line 1: did not find expected ',' or '}'"
+  },
+  {
+   "name": "a tab for indentation",
+   "changes": {
+    "other.yaml": "commands:\n\t- name: x\n"
+   },
+   "error": "other.yaml: yaml: line 2: found character that cannot start any token"
+  },
+  {
+   "name": "a bad indent",
+   "changes": {
+    "other.yaml": "commands:\n    - name: x\n  summary: y\n"
+   },
+   "error": "other.yaml: yaml: line 2: did not find expected key"
+  },
+  {
+   "name": "a key without its colon",
+   "changes": {
+    "other.yaml": "commands:\n  - name: x\n    summary\n    doc: y\n"
+   },
+   "error": "other.yaml: yaml: line 3: could not find expected ':'"
+  },
+  {
+   "name": "a map inside a plain scalar",
+   "changes": {
+    "other.yaml": "commands: a: b\n"
+   },
+   "error": "other.yaml: yaml: mapping values are not allowed in this context"
+  },
+  {
+   "name": "a stray bracket",
+   "changes": {
+    "other.yaml": "]\n"
+   },
+   "error": "other.yaml: yaml: did not find expected node content"
+  },
+  {
+   "name": "a stray brace after a map",
+   "changes": {
+    "other.yaml": "commands: []\n}\n"
+   },
+   "error": "other.yaml: yaml: line 1: did not find expected key"
+  },
+  {
+   "name": "a reserved character",
+   "changes": {
+    "other.yaml": "commands: @x\n"
+   },
+   "error": "other.yaml: yaml: found character that cannot start any token"
+  },
+  {
+   "name": "a bad escape",
+   "changes": {
+    "other.yaml": "commands: \"\\q\"\n"
+   },
+   "error": "other.yaml: yaml: found unknown escape character"
+  },
+  {
+   "name": "a bad directive",
+   "changes": {
+    "other.yaml": "%YAML 9.9\n---\ncommands: []\n"
+   },
+   "error": "other.yaml: yaml: found incompatible YAML document"
+  },
+  {
+   "name": "an undefined tag handle",
+   "changes": {
+    "other.yaml": "commands: !no!such x\n"
+   },
+   "error": "other.yaml: yaml: found undefined tag handle"
+  },
+  {
+   "name": "a scalar after a quoted one",
+   "changes": {
+    "other.yaml": "commands: \"a\" b\n"
+   },
+   "error": "other.yaml: yaml: did not find expected key"
+  },
+  {
+   "name": "a block entry out of place",
+   "changes": {
+    "other.yaml": "commands: - a\n"
+   },
+   "error": "other.yaml: yaml: block sequence entries are not allowed in this context"
+  },
+  {
+   "name": "a control character",
+   "changes": {
+    "other.yaml": "commands: \u0001\n"
+   },
+   "error": "other.yaml: yaml: control characters are not allowed"
+  },
+  {
+   "name": "a byte order mark",
+   "changes": {
+    "other.yaml": "﻿commands: []\n"
+   },
+   "catalog": "8c81b0151ab34470"
+  },
+  {
+   "name": "windows line ends",
+   "changes": {
+    "other.yaml": "commands:\r\n  - {name: daemon, summary: s, offered: false, reason: r}\r\n"
+   },
+   "catalog": "49bd23221bb89ba6"
+  },
+  {
+   "name": "a scalar tagged a list",
+   "changes": {
+    "seed.yaml": [
+     332,
+     332,
+     ", maxLength: !!seq a"
+    ]
+   },
+   "error": "seed.yaml: yaml: unmarshal errors:\n  line 16: cannot unmarshal !!seqa into int"
+  },
+  {
+   "name": "a parse error before a bad character",
+   "changes": {
+    "other.yaml": "commands:\n  - {name: daemon}\n- one two\n  three: four\n"
+   },
+   "error": "other.yaml: yaml: line 4: mapping values are not allowed in this context"
+  },
+  {
+   "name": "aliases that multiply",
+   "changes": {
+    "types.yaml": [
+     112,
+     112,
+     "  bomb:\n    json:\n      a0: &a0 [x, x, x, x, x, x, x, x, x, x]\n      a1: &a1 [*a0, *a0, *a0, *a0, *a0, *a0, *a0, *a0, *a0, *a0]\n      a2: &a2 [*a1, *a1, *a1, *a1, *a1, *a1, *a1, *a1, *a1, *a1]\n      a3: &a3 [*a2, *a2, *a2, *a2, *a2, *a2, *a2, *a2, *a2, *a2]\n      a4: &a4 [*a3, *a3, *a3, *a3, *a3, *a3, *a3, *a3, *a3, *a3]\n      a5: &a5 [*a4, *a4, *a4, *a4, *a4, *a4, *a4, *a4, *a4, *a4]\n      a6: &a6 [*a5, *a5, *a5, *a5, *a5, *a5, *a5, *a5, *a5, *a5]\n"
+    ]
+   },
+   "error": "types.yaml: yaml: document contains excessive aliasing"
+  },
+  {
+   "name": "no server file",
+   "changes": {
+    "server.yaml": null
+   },
+   "error": "open server.yaml: file does not exist"
+  },
+  {
+   "name": "no types file",
+   "changes": {
+    "types.yaml": null
+   },
+   "error": "open types.yaml: file does not exist"
+  },
+  {
+   "name": "an empty server file",
+   "changes": {
+    "server.yaml": [
+     0,
+     239,
+     ""
+    ]
+   },
+   "error": "server.yaml: EOF"
+  },
+  {
+   "name": "a server file of a map",
+   "changes": {
+    "server.yaml": [
+     0,
+     238,
+     "{"
+    ]
+   },
+   "error": "server.yaml: server do needs a title, a text and a script\nserver.yaml: server record needs a title, a text and a script\nserver.yaml: server intro is empty\nserver.yaml: server description must be one line"
+  },
+  {
+   "name": "a types file of a map",
+   "changes": {
+    "types.yaml": [
+     0,
+     110,
+     "{"
+    ]
+   },
+   "error": "seed.yaml: seed show: arg \"seed\": type \"seed\" is not in types.yaml"
+  },
+  {
+   "name": "no family",
+   "changes": {
+    "seed.yaml": null
+   },
+   "catalog": "a6ed71e17256caa4"
+  },
+  {
+   "name": "a file that is not yaml is left alone",
+   "changes": {
+    "deeper/x.yaml": "[",
+    "notes.md": "["
+   },
+   "catalog": "8c81b0151ab34470"
+  },
+  {
+   "name": "families in the order of their names",
+   "changes": {
+    "a.yaml": "commands:\n  - {name: daemon, usage: \"[ensure|stop]\", summary: run the daemon, offered: false, reason: Stops the process that serves the call.}\n",
+    "z.yaml": "commands:\n  - {name: later, usage: \"[ensure|stop]\", summary: run the later, offered: false, reason: Stops the process that serves the call.}\n"
+   },
+   "catalog": "00379a9f3775dc5b"
+  },
+  {
+   "name": "internal on a required arg",
+   "changes": {
+    "seed.yaml": [
+     329,
+     332,
+     "internal"
+    ]
+   },
+   "error": "seed.yaml: seed show: arg \"seed\": cli internal on an arg that is required or cli_only; the CLI fills it alone, and a tool call leaves it out"
+  },
+  {
+   "name": "internal on a cli_only arg",
+   "changes": {
+    "seed.yaml": [
+     308,
+     332,
+     "cli: internal, cli_only: true"
+    ]
+   },
+   "error": "seed.yaml: seed show: arg \"seed\": cli internal on an arg that is required or cli_only; the CLI fills it alone, and a tool call leaves it out"
+  },
+  {
+   "name": "a null schema keyword",
+   "changes": {
+    "types.yaml": [
+     112,
+     112,
+     "  other:\n    json: {type: string, required: ~, properties: {b: ~, a: {items: [{c: ~}, 1, [~]]}}, anyOf: [{}, {type: ~}], oneOf: [1, {}], allOf: [{}], 'a/../b': ~, '': ~, '..': ~, '.': {x: ~}}\n"
+    ]
+   },
+   "error": "types.yaml: type \"other\", used by no command: schema keyword \"\" is null; a null keyword makes Claude Code drop every tool of the server, so give it a value or remove it\ntypes.yaml: type \"other\", used by no command: schema keyword \"x\" is null; a null keyword makes Claude Code drop every tool of the server, so give it a value or remove it\ntypes.yaml: type \"other\", used by no command: schema keyword \"..\" is null; a null keyword makes Claude Code drop every tool of the server, so give it a value or remove it\ntypes.yaml: type \"other\", used by no command: schema keyword \"b\" is null; a null keyword makes Claude Code drop every tool of the server, so give it a value or remove it\ntypes.yaml: type \"other\", used by no command: schema keyword \"anyOf\" holds an empty object at 0; an empty-object union makes a harness drop the server\ntypes.yaml: type \"other\", used by no command: schema keyword \"anyOf/1/type\" is null; a null keyword makes Claude Code drop every tool of the server, so give it a value or remove it\ntypes.yaml: type \"other\", used by no command: schema keyword \"oneOf\" holds an empty object at 1; an empty-object union makes a harness drop the server\ntypes.yaml: type \"other\", used by no command: schema keyword \"properties/a/items/0/c\" is null; a null keyword makes Claude Code drop every tool of the server, so give it a value or remove it\ntypes.yaml: type \"other\", used by no command: schema keyword \"properties/b\" is null; a null keyword makes Claude Code drop every tool of the server, so give it a value or remove it\ntypes.yaml: type \"other\", used by no command: schema keyword \"required\" is null; a null keyword makes Claude Code drop every tool of the server, so give it a value or remove it"
+  },
+  {
+   "name": "a null schema keyword used by a command",
+   "changes": {
+    "seed.yaml": [
+     302,
+     304,
+     "null"
+    ]
+   },
+   "error": "seed.yaml: seed show: arg \"seed\": type \"nulled\" is not in types.yaml"
+  },
+  {
+   "name": "a null schema keyword with its command",
+   "changes": {
+    "types.yaml": [
+     52,
+     52,
+     ", required: null"
+    ]
+   },
+   "error": "types.yaml: type \"seed\", used by seed show: schema keyword \"required\" is null; a null keyword makes Claude Code drop every tool of the server, so give it a value or remove it"
+  },
+  {
+   "name": "an empty-object union",
+   "changes": {
+    "types.yaml": [
+     112,
+     112,
+     "  either:\n    json: {anyOf: [{type: string}, {}]}\n"
+    ]
+   },
+   "error": "types.yaml: type \"either\", used by no command: schema keyword \"anyOf\" holds an empty object at 1; an empty-object union makes a harness drop the server"
+  },
+  {
+   "name": "a map without rows",
+   "changes": {
+    "seed.yaml": [
+     90,
+     140,
+     " []"
+    ]
+   },
+   "error": "seed.yaml: family \"seed\": map has no rows"
+  },
+  {
+   "name": "a record description over the cut with its signatures",
+   "changes": {
+    "seed.yaml": [
+     244,
+     244,
+     "upfront: true\n    "
+    ],
+    "server.yaml": [
+     211,
+     238,
+     "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    ]
+   },
+   "error": "server.yaml: the description of attn_record is 4098 characters, over the limit of 4096 that Claude Code keeps; cut record.text or a command's upfront: true"
+  },
+  {
+   "name": "a record description over the cut",
+   "changes": {
+    "server.yaml": [
+     211,
+     238,
+     "ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+    ]
+   },
+   "error": "server.yaml: the description of attn_record is 4097 characters, over the limit of 4096 that Claude Code keeps; cut record.text or a command's upfront: true"
+  },
+  {
+   "name": "a record description at the cut",
+   "changes": {
+    "server.yaml": [
+     211,
+     238,
+     "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+    ]
+   },
+   "catalog": "c17acf0e7aa5e3c9"
+  },
+  {
+   "name": "a do description over the cut",
+   "changes": {
+    "server.yaml": [
+     143,
+     157,
+     "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    ]
+   },
+   "error": "server.yaml: the description of attn_do is 4097 characters, over the limit of 4096 that Claude Code keeps; cut do.text or a command's upfront: true"
+  },
+  {
+   "name": "a command that records and is not named",
+   "changes": {
+    "seed.yaml": [
+     237,
+     238,
+     "cor"
+    ]
+   },
+   "error": "seed.yaml: seed show: seed_show records, so server.yaml's record.text must name it among the commands that record"
+  },
+  {
+   "name": "a command that records and is named",
+   "changes": {
+    "seed.yaml": [
+     237,
+     238,
+     "cor"
+    ],
+    "server.yaml": [
+     237,
+     237,
+     ": (seed_show)"
+    ]
+   },
+   "error": "server.yaml: yaml: line 5: did not find expected ',' or '}'"
+  },
+  {
+   "name": "a command named only inside a word",
+   "changes": {
+    "seed.yaml": [
+     237,
+     238,
+     "cor"
+    ],
+    "server.yaml": [
+     237,
+     237,
+     ": seed_shows, xseed_show, seed_show_"
+    ]
+   },
+   "error": "server.yaml: yaml: line 5: did not find expected ',' or '}'"
+  },
+  {
+   "name": "none on a required arg",
+   "changes": {
+    "seed.yaml": [
+     329,
+     332,
+     "none"
+    ]
+   },
+   "error": "seed.yaml: seed show: arg \"seed\": cli none on an arg that is required or cli_only; the CLI must be able to make the call without it"
+  },
+  {
+   "name": "a lead the server does not place",
+   "changes": {
+    "seed.yaml": [
+     85,
+     85,
+     "lead: Track work as seeds.\n      "
+    ]
+   },
+   "error": "seed.yaml: family \"seed\": it has a lead that server.yaml's leads does not name; add the family there, in the order the leads should read"
+  },
+  {
+   "name": "a lead the server places",
+   "changes": {
+    "list.yaml": "commands:\n  - {name: list, summary: list sessions, runs: home, grant: full, effect: read, doc: Lists sessions., map: {lead: See sessions first., rows: [{need: \" See every session \", tools: [list], references: [a, b], guides: [c], cli_note: \" or ask \"}]}}\n",
+    "seed.yaml": [
+     74,
+     78,
+     "setting: seeds_on\n    map:\n      lead: \" Track work with attn's `seed_show`, `seed_show()` and `other`. \"\n      notes: \" A note. \""
+    ],
+    "server.yaml": [
+     91,
+     91,
+     "leads: [list, seed, nothing]\n  "
+    ]
+   },
+   "catalog": "994f3ed10669a9af"
+  },
+  {
+   "name": "a family that offers tools without a map",
+   "changes": {
+    "seed.yaml": [
+     70,
+     141,
+     ""
+    ]
+   },
+   "error": "seed.yaml: family \"seed\": it offers tools but has no map; add map rows that say when to reach for them, because the intent map is how an agent finds a tool"
+  },
+  {
+   "name": "a map row that names a tool the family does not offer",
+   "changes": {
+    "seed.yaml": [
+     138,
+     138,
+     ", ask"
+    ]
+   },
+   "error": "seed.yaml: family \"seed\": map row \"Read a seed\" names \"ask\", which is not a tool of this family"
+  },
+  {
+   "name": "a map row that names no command",
+   "changes": {
+    "seed.yaml": [
+     129,
+     138,
+     ""
+    ]
+   },
+   "error": "seed.yaml: family \"seed\": map row \"Read a seed\" names no command"
+  },
+  {
+   "name": "a need of two lines",
+   "changes": {
+    "seed.yaml": [
+     108,
+     119,
+     "\"Read\\na seed\""
+    ]
+   },
+   "error": "seed.yaml: family \"seed\": a map row's need must be one line without |"
+  },
+  {
+   "name": "a need with a bar",
+   "changes": {
+    "seed.yaml": [
+     108,
+     119,
+     "a|b"
+    ]
+   },
+   "error": "seed.yaml: family \"seed\": a map row's need must be one line without |"
+  },
+  {
+   "name": "an empty need and a note of two lines",
+   "changes": {
+    "seed.yaml": [
+     108,
+     119,
+     "\" \", cli_note: \"a\\nb\""
+    ]
+   },
+   "error": "seed.yaml: family \"seed\": a map row's need must be one line without |\nseed.yaml: family \"seed\": map row \" \": cli_note is more than one line"
+  },
+  {
+   "name": "another family's shell command in a row",
+   "changes": {
+    "not-offered.yaml": "commands:\n  - {name: daemon, usage: \"[ensure|stop]\", summary: run the daemon, offered: false, reason: Stops the process that serves the call.}\n",
+    "seed.yaml": [
+     139,
+     139,
+     ", cli_extra: [daemon, nothing]"
+    ]
+   },
+   "error": "seed.yaml: family \"seed\": map row \"Read a seed\": cli_extra names \"daemon\", which is not a command of this family\nseed.yaml: family \"seed\": map row \"Read a seed\": cli_extra names \"nothing\", which is not a command of this family"
+  },
+  {
+   "name": "a hidden shell command in a row",
+   "changes": {
+    "not-offered.yaml": "commands:\n  - {name: seed old, hidden: true, usage: \"[ensure|stop]\", summary: run the daemon, offered: false, reason: Stops the process that serves the call.}\n",
+    "seed.yaml": [
+     139,
+     139,
+     ", cli_extra: [seed old]"
+    ]
+   },
+   "error": "seed.yaml: family \"seed\": map row \"Read a seed\": cli_extra names \"seed old\", which is hidden"
+  },
+  {
+   "name": "a shell command of the family in a row",
+   "changes": {
+    "not-offered.yaml": "commands:\n  - {name: seed old, summary: s, offered: false, reason: r}\n  - {name: seed older, summary: s, offered: false, reason: r}\n  - {name: seed check a, summary: s, offered: false, reason: r}\n  - {name: seed check b, summary: s, offered: false, reason: r}\n",
+    "seed.yaml": [
+     139,
+     139,
+     ", cli_extra: [seed old, seed older, seed check a, seed check b]"
+    ]
+   },
+   "catalog": "b952a2df8d38680e"
+  },
+  {
+   "name": "a shell command a row already names as a tool",
+   "changes": {
+    "seed.yaml": [
+     139,
+     139,
+     ", cli_extra: [seed show]"
+    ]
+   },
+   "error": "seed.yaml: family \"seed\": map row \"Read a seed\": cli_extra names \"seed show\", which tools already names"
+  },
+  {
+   "name": "a map on a command that is not its family",
+   "changes": {
+    "seed.yaml": [
+     269,
+     269,
+     "map: {rows: [{need: Read a seed, tools: [seed_show]}]}\n    "
+    ]
+   },
+   "error": "seed.yaml: seed show: map belongs to the family: put it on the group, or on the command only when the command is the whole family"
+  },
+  {
+   "name": "a map on a bare command that has a group",
+   "changes": {
+    "seed.yaml": [
+     334,
+     334,
+     "  - {name: seed, summary: s, offered: false, reason: r, map: {rows: []}}\n"
+    ]
+   },
+   "error": "seed.yaml: seed: map belongs to the family: put it on the group, or on the command only when the command is the whole family"
+  },
+  {
+   "name": "a bare command that offers a tool without a map",
+   "changes": {
+    "other.yaml": "commands:\n  - {name: list, summary: list sessions, runs: home, grant: full, effect: read, doc: Lists sessions.}\n"
+   },
+   "error": "other.yaml: family \"list\": it offers tools but has no map; add map rows that say when to reach for them, because the intent map is how an agent finds a tool"
+  },
+  {
+   "name": "a bare command with its map",
+   "changes": {
+    "list.yaml": "commands:\n  - {name: list, summary: list sessions, runs: home, grant: full, effect: read, doc: Lists sessions., map: {rows: [{need: See every session, tools: [list]}]}}\n"
+   },
+   "catalog": "a5e9e4a781959600"
+  },
+  {
+   "name": "a command without runs",
+   "changes": {
+    "seed.yaml": [
+     197,
+     212,
+     ""
+    ]
+   },
+   "error": "seed.yaml: seed show: runs is missing; name where the command runs: home or here\nseed.yaml: seed show: args, result, errors and grant belong to a command the command layer runs; name where it runs\nseed.yaml: family \"seed\": map row \"Read a seed\" names \"seed_show\", which is not a tool of this family"
+  },
+  {
+   "name": "a command that runs nowhere",
+   "changes": {
+    "seed.yaml": [
+     203,
+     207,
+     "\"out\\tpost\""
+    ]
+   },
+   "error": "seed.yaml: seed show: runs is \"out\\tpost\"; accepted values are home and here"
+  },
+  {
+   "name": "a command without a grant",
+   "changes": {
+    "seed.yaml": [
+     212,
+     227,
+     ""
+    ]
+   },
+   "error": "seed.yaml: seed show: grant is missing; name the grant the command needs: any, own, full, read_repo, push_repo, push_workflows, push_default_branch, use_host, net_read, net_write, steer, approve"
+  },
+  {
+   "name": "a grant that is none",
+   "changes": {
+    "seed.yaml": [
+     219,
+     222,
+     "seed"
+    ]
+   },
+   "error": "seed.yaml: seed show: grant is \"seed\"; accepted values are any, own, full, read_repo, push_repo, push_workflows, push_default_branch, use_host, net_read, net_write, steer, approve"
+  },
+  {
+   "name": "a command without an effect",
+   "changes": {
+    "seed.yaml": [
+     227,
+     244,
+     ""
+    ]
+   },
+   "error": "seed.yaml: seed show: effect is missing; name what the command changes: read, record or act"
+  },
+  {
+   "name": "an effect attn does not know",
+   "changes": {
+    "seed.yaml": [
+     235,
+     239,
+     "write"
+    ]
+   },
+   "error": "seed.yaml: seed show: effect is \"write\"; accepted values are read, record and act"
+  },
+  {
+   "name": "unless without its arg",
+   "changes": {
+    "seed.yaml": [
+     332,
+     332,
+     ", unless: clear"
+    ]
+   },
+   "error": "seed.yaml: seed show: arg \"seed\": unless names \"clear\", which is not a bool arg of this command"
+  },
+  {
+   "name": "unless naming an arg of another type",
+   "changes": {
+    "seed.yaml": [
+     332,
+     332,
+     ", unless: seed"
+    ]
+   },
+   "error": "seed.yaml: seed show: arg \"seed\": unless names \"seed\", which is not a bool arg of this command"
+  },
+  {
+   "name": "unless naming a bool arg",
+   "changes": {
+    "seed.yaml": [
+     332,
+     332,
+     ", unless: clear}\n      - {name: clear, type: flag, cli: --clear"
+    ]
+   },
+   "error": "seed.yaml: seed show: arg \"seed\": unless names \"clear\", which is not a bool arg of this command"
+  },
+  {
+   "name": "an error without its fix",
+   "changes": {
+    "seed.yaml": [
+     228,
+     228,
+     "rrors: [{code: no_such_check}]\n    e"
+    ]
+   },
+   "error": "seed.yaml: seed show: error \"no_such_check\" has no fix"
+  },
+  {
+   "name": "errors listed badly",
+   "changes": {
+    "seed.yaml": [
+     228,
+     228,
+     "rrors: [{code: Bad-One}, {code: a, fix: f}, {code: a}, {code: \"\", fix: x}, {code: b, fix: \" \"}, {code: c, fix: run attn seed show}, {code: d, fix: \"{attn nothing}\"}, {code: e, fix: \"{attn seed show a b c}\"}]\n    e"
+    ]
+   },
+   "error": "seed.yaml: seed show: error code \"Bad-One\" is not a lower_snake_case name\nseed.yaml: seed show: error \"a\" is listed twice\nseed.yaml: seed show: error code \"\" is not a lower_snake_case name\nseed.yaml: seed show: error \"b\" has no fix\nseed.yaml: seed show: error \"c\": names attn seed show in plain words; write it as {attn seed show ...} so each surface renders it\nseed.yaml: seed show: error \"d\": \"attn nothing\" names no catalog command\nseed.yaml: seed show: error \"e\": \"attn seed show a b c\": seed show takes no more positional words, got \"b\""
+  },
+  {
+   "name": "a may_need that is no grant",
+   "changes": {
+    "seed.yaml": [
+     227,
+     227,
+     "may_need: [full, steer]\n    "
+    ]
+   },
+   "error": "seed.yaml: seed show: may_need names \"full\"; accepted values are read_repo, push_repo, push_workflows, push_default_branch, use_host, net_read, net_write, steer, approve"
+  },
+  {
+   "name": "a command whose family has no group",
+   "changes": {
+    "seed.yaml": [
+     0,
+     141,
+     ""
+    ]
+   },
+   "error": "seed.yaml: seed show: no group is named \"seed\"; add the group for the family"
+  },
+  {
+   "name": "a group summary of two lines",
+   "changes": {
+    "seed.yaml": [
+     59,
+     69,
+     "\"track\\nwork\""
+    ]
+   },
+   "error": "seed.yaml: group \"seed\": summary is more than one line; put the paragraph in doc"
+  },
+  {
+   "name": "a group without a summary",
+   "changes": {
+    "seed.yaml": [
+     59,
+     69,
+     "\"  \""
+    ]
+   },
+   "error": "seed.yaml: group \"seed\": summary is missing"
+  },
+  {
+   "name": "not offered without its reason",
+   "changes": {
+    "not-offered.yaml": "commands:\n  - {name: daemon, usage: \"[ensure|stop]\", summary: run the daemon, offered: false}\n"
+   },
+   "error": "not-offered.yaml: daemon: offered is false without a reason"
+  },
+  {
+   "name": "an offered command outside the command layer",
+   "changes": {
+    "not-offered.yaml": "commands:\n  - {name: daemon, usage: \"[ensure|stop]\", summary: run the daemon, reason: Stops the process that serves the call.}\n"
+   },
+   "error": "not-offered.yaml: daemon: runs is missing; name where the command runs: home or here\nnot-offered.yaml: daemon: effect is missing; name what the command changes: read, record or act"
+  },
+  {
+   "name": "outside the layer with a grant",
+   "changes": {
+    "not-offered.yaml": "commands:\n  - {name: daemon, usage: \"[ensure|stop]\", summary: run the daemon, offered: false, grant: own, reason: Stops the process that serves the call.}\n"
+   },
+   "error": "not-offered.yaml: daemon: args, result, errors and grant belong to a command the command layer runs; name where it runs"
+  },
+  {
+   "name": "a written usage on a command the layer runs",
+   "changes": {
+    "seed.yaml": [
+     227,
+     227,
+     "usage: \"<id>\"\n    "
+    ]
+   },
+   "error": "seed.yaml: seed show: usage is generated from the args of a command the command layer runs; remove it"
+  },
+  {
+   "name": "a receipt on a command that reads",
+   "changes": {
+    "seed.yaml": [
+     227,
+     227,
+     "result: SeedShowResult\n    receipt: [seed.id]\n    "
+    ]
+   },
+   "error": "seed.yaml: seed show: receipt cuts the result of a command that changes something; a read answers whole"
+  },
+  {
+   "name": "a receipt without a result",
+   "changes": {
+    "seed.yaml": [
+     235,
+     239,
+     "act\n    receipt: [seed.id]"
+    ]
+   },
+   "error": "seed.yaml: seed show: receipt cuts the result of a command that changes something; a read answers whole"
+  },
+  {
+   "name": "a hidden command that is offered",
+   "changes": {
+    "seed.yaml": [
+     227,
+     227,
+     "hidden: true\n    "
+    ]
+   },
+   "error": "seed.yaml: seed show: hidden is for a command that is not offered"
+  },
+  {
+   "name": "upfront with a type that needs its doc",
+   "changes": {
+    "seed.yaml": [
+     244,
+     306,
+     "upfront: true\n    doc: Reads one seed.\n    args:\n      - {name: seed, type: patch_ops"
+    ],
+    "types.yaml": [
+     112,
+     112,
+     "  patch_ops:\n    json: {type: string, minLength: 1}\n    needs_doc: true\n"
+    ]
+   },
+   "error": "seed.yaml: seed show: upfront lists commands callers can invoke from their signature alone, but arg \"seed\" uses type \"patch_ops\" which needs its doc read first"
+  },
+  {
+   "name": "a group doc over the limit",
+   "changes": {
+    "seed.yaml": [
+     74,
+     74,
+     "doc: ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé\n    "
+    ]
+   },
+   "error": "seed.yaml: group \"seed\": doc is 1301 characters, over the limit of 1300; keep group docs concise and point to a guide or reference"
+  },
+  {
+   "name": "a group doc at the limit",
+   "changes": {
+    "seed.yaml": [
+     74,
+     74,
+     "doc: \"  éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé  \"\n    "
+    ]
+   },
+   "catalog": "82e5e2902a7cd7fa"
+  },
+  {
+   "name": "a command without a name",
+   "changes": {
+    "seed.yaml": [
+     161,
+     170,
+     "\"\""
+    ]
+   },
+   "error": "seed.yaml: a command has no name\nseed.yaml: family \"\": it offers tools but has no map; add map rows that say when to reach for them, because the intent map is how an agent finds a tool\nseed.yaml: family \"seed\": map row \"Read a seed\" names \"seed_show\", which is not a tool of this family"
+  },
+  {
+   "name": "a command twice",
+   "changes": {
+    "seed.yaml": [
+     334,
+     334,
+     "  - {name: seed show, summary: again, runs: here, grant: any, effect: act, doc: d}\n"
+    ]
+   },
+   "error": "seed.yaml: seed show: defined twice"
+  },
+  {
+   "name": "an arg twice",
+   "changes": {
+    "seed.yaml": [
+     334,
+     334,
+     "      - {name: seed, type: nothing}\n"
+    ]
+   },
+   "error": "seed.yaml: seed show: arg \"seed\": defined twice\nseed.yaml: seed show: arg \"seed\": type \"nothing\" is not in types.yaml\nseed.yaml: seed show: arg \"seed\": cli is missing; name the mapping: pos, rest, words, a flag, --a|--b, -m+, internal or none"
+  },
+  {
+   "name": "a type that is not there and no cli",
+   "changes": {
+    "seed.yaml": [
+     302,
+     332,
+     "nothing"
+    ]
+   },
+   "error": "seed.yaml: seed show: arg \"seed\": type \"nothing\" is not in types.yaml\nseed.yaml: seed show: arg \"seed\": cli is missing; name the mapping: pos, rest, words, a flag, --a|--b, -m+, internal or none"
+  },
+  {
+   "name": "words of a string",
+   "changes": {
+    "seed.yaml": [
+     329,
+     331,
+     "word"
+    ]
+   },
+   "error": "seed.yaml: seed show: arg \"seed\": cli words takes an array of objects whose required fields are the words of each item"
+  },
+  {
+   "name": "words of objects",
+   "changes": {
+    "types.yaml": [
+     112,
+     112,
+     "  items:\n    json: {type: array, items: {type: object, required: [a]}}\n  loose:\n    json: {type: array, items: {type: object, required: ~}}\n"
+    ]
+   },
+   "error": "types.yaml: type \"loose\", used by no command: schema keyword \"items/required\" is null; a null keyword makes Claude Code drop every tool of the server, so give it a value or remove it"
+  },
+  {
+   "name": "words of an array without required",
+   "changes": {
+    "seed.yaml": [
+     302,
+     331,
+     "items, cli: word"
+    ],
+    "types.yaml": [
+     112,
+     112,
+     "  items:\n    json: {type: array, items: {type: object}}\n"
+    ]
+   },
+   "error": "seed.yaml: seed show: arg \"seed\": cli words takes an array of objects whose required fields are the words of each item"
+  },
+  {
+   "name": "words of an array with required",
+   "changes": {
+    "seed.yaml": [
+     302,
+     331,
+     "items, cli: word"
+    ],
+    "types.yaml": [
+     112,
+     112,
+     "  items:\n    json: {type: array, items: {type: object, required: [a]}}\n"
+    ]
+   },
+   "catalog": "703fedd41cc181c2"
+  },
+  {
+   "name": "dashes without a list",
+   "changes": {
+    "seed.yaml": [
+     329,
+     332,
+     "--"
+    ]
+   },
+   "error": "seed.yaml: seed show: arg \"seed\": cli \"--\" takes several words, so the arg is a list"
+  },
+  {
+   "name": "flag words without a list",
+   "changes": {
+    "seed.yaml": [
+     329,
+     332,
+     "--x..."
+    ]
+   },
+   "error": "seed.yaml: seed show: arg \"seed\": cli \"--x...\" takes several words, so the arg is a list"
+  },
+  {
+   "name": "short flag words",
+   "changes": {
+    "seed.yaml": [
+     329,
+     332,
+     "-x..."
+    ]
+   },
+   "catalog": "961d8a7744eda148"
+  },
+  {
+   "name": "flags without values",
+   "changes": {
+    "seed.yaml": [
+     329,
+     332,
+     "--a|--b"
+    ]
+   },
+   "error": "seed.yaml: seed show: arg \"seed\": cli \"--a|--b\" maps values to flags, but the arg has no values"
+  },
+  {
+   "name": "cli_only on a required arg",
+   "changes": {
+    "seed.yaml": [
+     329,
+     332,
+     "--a, cli_only: true"
+    ]
+   },
+   "error": "seed.yaml: seed show: arg \"seed\": cli_only on an arg that is required; a tool must be able to make the call without it"
+  },
+  {
+   "name": "a setting on a required arg",
+   "changes": {
+    "seed.yaml": [
+     332,
+     332,
+     ", setting: s"
+    ]
+   },
+   "error": "seed.yaml: seed show: arg \"seed\": setting on an arg of a command that needs it, or that is served whatever the setting says; an agent must be able to make the call without it"
+  },
+  {
+   "name": "positionals that share a word badly",
+   "changes": {
+    "seed.yaml": [
+     290,
+     332,
+     "a, type: word, cli: pos, one_of: t}\n      - {name: b, type: word, cli: pos, one_of: t"
+    ],
+    "types.yaml": [
+     112,
+     112,
+     "  id:\n    json: {type: string, pattern: \"^s-\"}\n  word:\n    json: {type: string}\n"
+    ]
+   },
+   "error": "seed.yaml: seed show: arg \"a\": a positional in a one_of shares the word with one other positional: two optional pos args, and exactly one has a type whose pattern is a literal prefix such as ^s-, which decides whose the word is\nseed.yaml: seed show: arg \"b\": a positional in a one_of shares the word with one other positional: two optional pos args, and exactly one has a type whose pattern is a literal prefix such as ^s-, which decides whose the word is"
+  },
+  {
+   "name": "positionals that share a word well",
+   "changes": {
+    "seed.yaml": [
+     290,
+     332,
+     "a, type: word, cli: pos, one_of: t}\n      - {name: b, type: id, cli: pos, one_of: t}\n      - {name: c, type: anchored, cli: pos, one_of: u}\n      - {name: d, type: id, cli: --d, one_of: u"
+    ],
+    "types.yaml": [
+     112,
+     112,
+     "  id:\n    json: {type: string, pattern: \"^s-\"}\n  word:\n    json: {type: string}\n  anchored:\n    json: {type: string, pattern: \"^s-.\"}\n"
+    ]
+   },
+   "catalog": "f9433e451f417f9d"
+  },
+  {
+   "name": "an example that names no arg",
+   "changes": {
+    "seed.yaml": [
+     269,
+     269,
+     "examples: [{colour: red}]\n    "
+    ]
+   },
+   "error": "seed.yaml: seed show: example names \"colour\", which is not an arg"
+  },
+  {
+   "name": "sections",
+   "changes": {
+    "seed.yaml": [
+     74,
+     332,
+     "sections:\n      - {title: One, commands: [seed show, seed nothing, seed show]}\n      - {title: Two, commands: [seed show]}\n    map:\n      rows:\n        - {need: Read a seed, tools: [seed_show]}\ncommands:\n  - name: seed show\n    summary: one seed\n    runs: home\n    grant: own\n    effect: read\n    doc: Reads one seed.\n    args:\n      - {name: seed, type: seed, required: true, cli: pos}\n  - {name: seed note, summary: s, offered: false, reason: r"
+    ]
+   },
+   "error": "seed.yaml: group \"seed\": section \"One\" names \"seed nothing\", which is not a command\nseed.yaml: group \"seed\": \"seed show\" is in two sections\nseed.yaml: group \"seed\": \"seed show\" is in two sections\nseed.yaml: group \"seed\": \"seed note\" is in no section"
+  },
+  {
+   "name": "usage on a group under a group",
+   "changes": {
+    "seed.yaml": [
+     141,
+     141,
+     "  - {name: seed check, summary: s, usage: u}\n"
+    ]
+   },
+   "error": "seed.yaml: group \"seed check\": usage is for a top-level group"
+  },
+  {
+   "name": "a server tool without its text",
+   "changes": {
+    "server.yaml": [
+     143,
+     157,
+     "\"  \""
+    ]
+   },
+   "error": "server.yaml: server do needs a title, a text and a script"
+  },
+  {
+   "name": "a server without an intro",
+   "changes": {
+    "server.yaml": [
+     59,
+     88,
+     "\" \""
+    ]
+   },
+   "error": "server.yaml: server intro is empty"
+  },
+  {
+   "name": "a description of two lines",
+   "changes": {
+    "server.yaml": [
+     36,
+     49,
+     "\"a\\nb\""
+    ]
+   },
+   "error": "server.yaml: server description must be one line"
+  },
+  {
+   "name": "no description",
+   "changes": {
+    "server.yaml": [
+     23,
+     52,
+     ""
+    ]
+   },
+   "error": "server.yaml: server description must be one line"
+  },
+  {
+   "name": "invalid utf-8",
+   "changes": {
+    "seed.yaml": null
+   },
+   "bytes": {
+    "other.yaml": "Y29tbWFuZHM6IFv/XQo="
+   },
+   "error": "other.yaml: yaml: invalid leading UTF-8 octet"
+  }
+ ]
+}

@@ -2,6 +2,7 @@ import * as Native from '@effect/ui-native/Native'
 import { Image } from '@effect/ui-native/kit'
 import * as Command from '@effect/ui/Command'
 import * as Subscription from '@effect/ui/Subscription'
+import { shownBySurface } from 'attn-phone-core/moduleCards'
 import { isFileLink } from 'attn-phone-core/files'
 import { clockTime, dayName, sameDay } from 'attn-phone-core/chat/words'
 import { HomeGatewayFileKind } from 'attn-phone-core/homeGateway/generated'
@@ -127,7 +128,7 @@ const heard = (news: FileNews): AppMessage => {
 }
 
 const fileNews = (named: FileNamed, attempt: number) => {
-  const { pairingId, target, askId, sessionId, entryId, seedId } = named
+  const { pairingId, target, askId, sessionId, entryId, seedId, surfaceId } = named
   return Subscription.make('file', [JSON.stringify(named), attempt], () =>
     Stream.unwrap(
       Effect.map(Phone, (phone) =>
@@ -138,6 +139,7 @@ const fileNews = (named: FileNamed, attempt: number) => {
             ...(sessionId === undefined ? {} : { session_id: sessionId }),
             ...(entryId === undefined ? {} : { entry_id: entryId }),
             ...(seedId === undefined ? {} : { seed_id: seedId }),
+            ...(surfaceId === undefined ? {} : shownBySurface(surfaceId)),
           },
         }),
       ),

@@ -16,6 +16,7 @@ internal/testworld/ * the test world, imported only by tests, launches the fakes
 native/crates/attn-testkit/ * the native test kit drives a daemon that runs the fakes by harness id
 native/crates/attn-app/examples/ * screenshot fixtures that stand in for sessions of each harness
 scripts/fakeclaudeapi/ * a fake of the Claude API, not of the harness
+scripts/schema-compare/ * database fixtures: rows as earlier versions of attn stored them, harness ids among them, which Go and Rust must upgrade alike
 scripts/sdk-parity/ * records the Claude Agent SDK and its CLI against the fake Claude API, not a harness
 scripts/wsctl/ * a developer tool that spawns sessions on a test daemon by harness id
 tools/pty-resize-probe/ * a PTY probe that launches a harness by name

@@ -491,6 +491,70 @@ pub(super) fn in_a_window_beside_an_agent(
     world
 }
 
+/// A list whose rows draw nothing for the cursor, in a box with room for a ring around the list.
+const PLAIN_ROWS: &str = r#"
+local ui = require("@rune/ui")
+local store = require("@attn/store")
+local agents = store.of("attn").list("sessions", {
+	order = function(s)
+		return { "all", s.id }
+	end,
+	row = function(s)
+		return ui.row({ key = s.id, h = 28 }, { ui.text(s.id) })
+	end,
+})
+return {
+	render = function()
+		return ui.col({ grow = 1 }, {
+			ui.button({ key = "plain.before", label = "Before the list" }),
+			ui.col({ key = "plain.around", grow = 1, minH = 0, pad = 8 }, {
+				ui.list({ key = "plain.agents", from = agents }),
+			}),
+		})
+	end,
+}
+"#;
+
+#[test]
+fn a_list_whose_rows_ignore_the_cursor_shows_that_it_has_the_keyboard() {
+    let mut world = in_a_tile_beside_an_agent(ModuleSourceEvent {
+        module: "plain".into(),
+        title: "Plain".into(),
+        profile_id: "work".into(),
+        files: BTreeMap::from([("plain.luau".to_owned(), PLAIN_ROWS.to_owned())]),
+        screens: vec![ModuleScreen {
+            name: "plain".into(),
+            place: "tile".into(),
+            script: Some("plain.luau".into()),
+            ..ModuleScreen::default()
+        }],
+        ..ModuleSourceEvent::new()
+    });
+    world.settle_until("the screen draws its list", |world| {
+        world
+            .screen()
+            .find(Target::key("plain.agents/a1"))
+            .is_some()
+    });
+    world.gesture(|app| app.click(Target::key("plain.before")));
+    world.settle();
+    let without = world.pixels_when("plain.around", |_| true);
+
+    world.gesture(|app| app.press("tab"));
+    world.gesture(|app| app.press("down"));
+    world.settle();
+    assert_eq!(
+        world.screen().focused().and_then(|node| node.key),
+        Some(attn_tile::part_key("module-tile", "plain.agents")),
+        "Tab hands the list the keyboard"
+    );
+    let with = world.pixels_when("plain.around", |_| true);
+    assert!(
+        with.rgba() != without.rgba(),
+        "the list looks the same with the keyboard as without it"
+    );
+}
+
 fn reply_beside_an_agent() -> World {
     let mut world = in_a_tile_beside_an_agent(the_reply_module());
     world.settle_until("the reply screen draws in its tile", |world| {

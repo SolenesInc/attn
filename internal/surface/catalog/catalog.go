@@ -53,9 +53,9 @@ var gap = Prop{Name: "gap", Type: Choice, Choices: Gaps, Doc: "the room between 
 // Common props every kind takes.
 var Common = []Prop{
 	{Name: "drag", Type: Flag, Doc: "the person may drag the node onto a node that takes a drop. attn draws the drag"},
-	{Name: "file", Type: Text, Doc: "the full path of a file on the home's machine: the person drags the node into another app as a copy of that file. Not on a node with `drag`"},
+	{Name: "file", Type: Text, Doc: "the full path of a file on the home's machine: the person drags the node into another app as a copy of that file, and on a phone a press opens it. Not on a node with `drag`"},
 	{Name: "drop", Type: Action, Doc: "the action a drop on the node runs"},
-	{Name: "keys", Type: Keys, Doc: "maps a key, such as `Backspace`, `Space`, `Enter`, `Left` or `e`, to the action it runs while the node has the keyboard; the node takes the keyboard when the person presses it or tabs to it"},
+	{Name: "keys", Type: Keys, Doc: "maps a key, such as `Backspace`, `Space`, `Enter`, `Left` or `e`, to the action it runs while the node has the keyboard; the node takes the keyboard when the person presses it or tabs to it. A phone has no such keys, so give each key's action a button too"},
 }
 
 // KeyFields is what a key's action hears.

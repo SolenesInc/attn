@@ -981,6 +981,7 @@ func (d *Daemon) sendModulePrograms(profile, module string) {
 		return
 	}
 	d.toProfileClients(profile, d.moduleProgramsEvent(profile, source))
+	d.cardModuleChanged(modules.ReservedName)
 }
 
 func (d *Daemon) runModuleStart(_ context.Context, c command.Caller, a command.ModuleStartArgs) (any, error) {

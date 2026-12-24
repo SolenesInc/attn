@@ -23,7 +23,6 @@ use attn_rt::golang::{json, parse_rfc3339};
 use attn_rt::{CancelCtx, Clock};
 use serde::Deserialize;
 use serde_json::Value;
-use tokio::process::Command;
 
 type Answers = BTreeMap<String, String>;
 
@@ -304,7 +303,7 @@ fn process_records(go: &mut Go) {
 
 async fn processes(go: &mut Go) {
     for (script, want) in go.asked("supervise.exit") {
-        let mut shell = Command::new("/bin/sh");
+        let mut shell = attn_rt::process::command("/bin/sh");
         shell.args(["-c", &script]);
         let exit = start_command(shell, None).await.unwrap().wait().await;
         let code = exit
@@ -314,7 +313,7 @@ async fn processes(go: &mut Go) {
         assert_eq!(got, want, "{script}");
     }
     for (program, want) in go.asked("supervise.start_error") {
-        let started = start_command(Command::new(&program), None).await;
+        let started = start_command(attn_rt::process::command(&program), None).await;
         assert_eq!(started.err().unwrap(), want, "{program}");
     }
     let at = parse_rfc3339("2026-01-02T03:04:05.12Z");

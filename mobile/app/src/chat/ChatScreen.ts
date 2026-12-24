@@ -36,7 +36,7 @@ import {
 } from '../model'
 import { composerKey, emptyChatDraft } from '../chatDrafts'
 import { Owner, hideKeyboard, replyFailure, saysSomething } from '../Owner'
-import { ZoomView, zoomAfter, zoomWidths } from '../Page'
+import { ZoomView, carries, zoomAfter, zoomWidths } from '../Page'
 import { Phone, PhoneError, type HomeCommand } from '../Phone'
 import { launchText } from '../QueueScreen'
 import { navigationOf } from '../routes'
@@ -765,7 +765,7 @@ const idsInRows = ({ rows, unfolded }: ChatView): MentionedIds => {
   return { seeds: [...seeds], sessions: [...sessions] }
 }
 
-const Feed = (h: H, shown: Shown, local: ChatLocal, view: ChatView, pills: boolean) => {
+const Feed = (h: H, shown: Shown, local: ChatLocal, view: ChatView, pills: boolean, carrying: boolean) => {
   const { items, keys, sizes } = laidOut(view, local.opened)
   return VirtualList(h, {
     props: {
@@ -789,6 +789,7 @@ const Feed = (h: H, shown: Shown, local: ChatLocal, view: ChatView, pills: boole
           h.scroll
             .prop('testID', 'chat-feed')
             .prop('keyboardShouldPersistTaps', 'handled')
+            .prop('scrollEnabled', !carrying)
             .prop('contentContainerStyle', {
               paddingHorizontal: 16,
               paddingTop: 12,
@@ -808,7 +809,14 @@ const Feed = (h: H, shown: Shown, local: ChatLocal, view: ChatView, pills: boole
   })
 }
 
-const Body = (h: H, shown: Shown, local: ChatLocal, session: QueueSession, pills: boolean) => {
+const Body = (
+  h: H,
+  shown: Shown,
+  local: ChatLocal,
+  session: QueueSession,
+  pills: boolean,
+  carrying: boolean,
+) => {
   const { palette } = shown
   const { view } = local
   if (view?.status._tag === 'Unserved') return Middle(h, palette, view.status.reason, false)
@@ -820,7 +828,7 @@ const Body = (h: H, shown: Shown, local: ChatLocal, session: QueueSession, pills
   }
   return itemsOf(view, local.opened).length === 0 && !view.older.more
     ? Middle(h, palette, 'No messages yet.', false)
-    : Feed(h, shown, local, view, pills)
+    : Feed(h, shown, local, view, pills, carrying)
 }
 
 export const ChatScreen = Native.component({
@@ -1023,6 +1031,8 @@ export const ChatScreen = Native.component({
                 },
         }).run(...(rowIds.length === 0 ? [] : [tell({ ask: 'fold', rowIds })]))
       }
+      case 'TookCardKeyboard':
+        return $.evolve({ following: false, scrollTo: staying(model) })
       case 'MeasuredLongMessage':
         return $.evolve({ long: new Set(model.long).add(message.rowId) })
       case 'PressedCopyMessage':
@@ -1278,7 +1288,7 @@ export const ChatScreen = Native.component({
                   .key('feed')
                   .style({ flex: 1 })
                   .children(
-                    Body(h, shown, local, session, queued.length > 0 || continues),
+                    Body(h, shown, local, session, queued.length > 0 || continues, carries(owner)),
                     view?.state ? Older(h, palette, view) : null,
                     Floats(h, palette, liftOf(owner.dark), {
                       queued: queued.length,

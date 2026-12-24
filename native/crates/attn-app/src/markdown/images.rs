@@ -1,11 +1,11 @@
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
-use std::sync::Arc;
 
 use attn_protocol::{Ask, AskPictureAddress, FileAddress, ModuleFileAddress, NotebookFileAddress};
+use attn_tile::{load_across, load_across_still};
 use pulldown_cmark::{Event, Parser, Tag, TagEnd};
-use rune::{Cx, El, Icon, Image, ImageCache, ImageLimits, SurfaceFit, Tx, el};
+use rune::{Cx, El, Icon, Image, ImageCache, Tx, el};
 use rune_kit::mermaid::{self, Drawing};
 use rune_kit::{ImageZoom, MarkdownStyle, Preview, image_zoom};
 
@@ -640,44 +640,6 @@ fn widest(state: &State, source: &Source, notes: &HashMap<Option<String>, f32>, 
             .reduce(f32::max),
     };
     column.unwrap_or(super::PROSE_MEASURE) * zoom
-}
-
-/// `bytes` for a picture that draws at most `width` points wide at `scale`, as tall as its own
-/// shape makes it: it holds no more pixels than that takes.
-fn load_across(cache: &ImageCache, bytes: impl Into<Arc<[u8]>>, width: f32, scale: f32) -> Image {
-    sized_across(cache, bytes, width, scale, ImageLimits::default())
-}
-
-/// [`load_across`], with an animation held as its first frame alone.
-pub(super) fn load_across_still(
-    cache: &ImageCache,
-    bytes: impl Into<Arc<[u8]>>,
-    width: f32,
-    scale: f32,
-) -> Image {
-    let limits = ImageLimits::default().with_first_frame_only(true);
-    sized_across(cache, bytes, width, scale, limits)
-}
-
-fn sized_across(
-    cache: &ImageCache,
-    bytes: impl Into<Arc<[u8]>>,
-    width: f32,
-    scale: f32,
-    limits: ImageLimits,
-) -> Image {
-    let bytes = bytes.into();
-    if is_drawing(&bytes) {
-        return cache.load_with_limits(bytes, limits);
-    }
-    let any_height = [width, f32::MAX / scale];
-    cache.load_resized_with_limits(bytes, any_height, scale, SurfaceFit::Fit, limits)
-}
-
-/// Whether `bytes` are an SVG, plain or gzipped: no photo format starts as either does.
-fn is_drawing(bytes: &[u8]) -> bool {
-    let markup = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes);
-    bytes.starts_with(&[0x1f, 0x8b]) || markup.trim_ascii_start().starts_with(b"<")
 }
 
 /// The points `image` takes at its own size: a photo's own pixels, however few of them it holds,

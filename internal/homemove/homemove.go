@@ -431,16 +431,16 @@ func Rollback(dataRoot, dbPath, id string) (Record, error) {
 			return record, err
 		}
 	}
-	mirrorPath := mirrorBeside(dbPath)
+	mirrorPath, setAside := mirrorBeside(dbPath), filepath.Join(back, mirrorDBName)
 	if kept := PreMoveMirror(dataRoot, id); exists(kept) {
-		if err := swapDatabase(mirrorPath, kept, filepath.Join(back, mirrorDBName)); err != nil {
+		if err := swapDatabase(mirrorPath, kept, setAside); err != nil {
 			return record, err
 		}
-	} else if exists(mirrorPath) {
+	} else if record.Side == SideFrom && !exists(StagedMirror(dataRoot, id)) && !exists(setAside) && exists(mirrorPath) {
 		if err := checkpoint(mirrorPath); err != nil {
 			return record, err
 		}
-		if err := moveInto(mirrorPath, filepath.Join(back, mirrorDBName)); err != nil {
+		if err := moveInto(mirrorPath, setAside); err != nil {
 			return record, err
 		}
 		for _, suffix := range []string{"-wal", "-shm"} {
@@ -449,6 +449,7 @@ func Rollback(dataRoot, dbPath, id string) (Record, error) {
 			}
 		}
 	}
+	crashpoint.At("home-move-rollback-mirror")
 	if kept := filepath.Join(pre, chatlog.FileName); exists(kept) {
 		if err := swapDatabase(chatLogBeside(dbPath), kept, filepath.Join(back, chatlog.FileName)); err != nil {
 			return record, err
@@ -611,7 +612,11 @@ func copyFile(from, to string) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(to, data, 0o600)
+	whole := to + ".tmp"
+	if err := os.WriteFile(whole, data, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(whole, to)
 }
 
 func removeIfExists(path string) error {

@@ -1,0 +1,1121 @@
+{
+ "scenes": [
+  {
+   "name": "the event log",
+   "seeds": null,
+   "calls": [
+    {
+     "op": "BusBounds",
+     "args": [],
+     "answer": [
+      1,
+      0
+     ]
+    },
+    {
+     "op": "NewestBusEventAt",
+     "args": [],
+     "answer": null
+    },
+    {
+     "op": "AppendBusEvents",
+     "args": [
+      [],
+      "2025-01-01T00:00:01Z"
+     ],
+     "answer": []
+    },
+    {
+     "op": "AppendBusEvents",
+     "args": [
+      [
+       {
+        "name": "a.one",
+        "payload": "{}",
+        "source": "test",
+        "subject": "x"
+       },
+       {
+        "CreatedAt": "2025-01-01T00:00:09Z",
+        "name": "a.two",
+        "subject": "y"
+       },
+       {
+        "name": "b",
+        "payload": "{}",
+        "source": "test",
+        "subject": "x"
+       },
+       {
+        "name": "a.one",
+        "payload": "{\"text\":\"é 日本\"}",
+        "subject": "x"
+       }
+      ],
+      "2025-01-01T00:00:01.5Z"
+     ],
+     "answer": [
+      1,
+      2,
+      3,
+      4
+     ]
+    },
+    {
+     "op": "NewestBusEventAt",
+     "args": [],
+     "answer": "2025-01-01T00:00:01.000000000Z"
+    },
+    {
+     "op": "BusBounds",
+     "args": [],
+     "answer": [
+      1,
+      4
+     ]
+    },
+    {
+     "op": "BusEventsSince",
+     "args": [
+      1,
+      2
+     ],
+     "answer": [
+      {
+       "created_at": "2025-01-01T00:00:09.000000000Z",
+       "name": "a.two",
+       "payload": "",
+       "seq": 2,
+       "source": "",
+       "subject": "y"
+      },
+      {
+       "created_at": "2025-01-01T00:00:01.000000000Z",
+       "name": "b",
+       "payload": "{}",
+       "seq": 3,
+       "source": "test",
+       "subject": "x"
+      }
+     ]
+    },
+    {
+     "op": "BusEventsNamedBetween",
+     "args": [
+      0,
+      3,
+      "a.*",
+      10
+     ],
+     "answer": [
+      {
+       "created_at": "2025-01-01T00:00:01.000000000Z",
+       "name": "a.one",
+       "payload": "{}",
+       "seq": 1,
+       "source": "test",
+       "subject": "x"
+      },
+      {
+       "created_at": "2025-01-01T00:00:09.000000000Z",
+       "name": "a.two",
+       "payload": "",
+       "seq": 2,
+       "source": "",
+       "subject": "y"
+      }
+     ]
+    },
+    {
+     "op": "BusEventsNamedBetween",
+     "args": [
+      0,
+      4,
+      "a.*",
+      1
+     ],
+     "answer": [
+      {
+       "created_at": "2025-01-01T00:00:01.000000000Z",
+       "name": "a.one",
+       "payload": "{}",
+       "seq": 1,
+       "source": "test",
+       "subject": "x"
+      }
+     ]
+    },
+    {
+     "op": "BusEventsAbout",
+     "args": [
+      "a.one",
+      [
+       "x",
+       "y"
+      ],
+      0,
+      9
+     ],
+     "answer": [
+      {
+       "created_at": "2025-01-01T00:00:01.000000000Z",
+       "name": "a.one",
+       "payload": "{}",
+       "seq": 1,
+       "source": "test",
+       "subject": "x"
+      },
+      {
+       "created_at": "2025-01-01T00:00:01.000000000Z",
+       "name": "a.one",
+       "payload": "{\"text\":\"é 日本\"}",
+       "seq": 4,
+       "source": "",
+       "subject": "x"
+      }
+     ]
+    },
+    {
+     "op": "BusEventsAbout",
+     "args": [
+      "a.one",
+      [],
+      0,
+      9
+     ],
+     "answer": []
+    },
+    {
+     "op": "BusPendingBytes",
+     "args": [
+      2
+     ],
+     "answer": 69
+    },
+    {
+     "op": "BusPendingBytes",
+     "args": [
+      9
+     ],
+     "answer": 0
+    },
+    {
+     "op": "BusEventTimeAt",
+     "args": [
+      2
+     ],
+     "answer": [
+      "2025-01-01T00:00:09.000000000Z",
+      true
+     ]
+    },
+    {
+     "op": "BusEventTimeAt",
+     "args": [
+      9
+     ],
+     "answer": [
+      null,
+      false
+     ]
+    },
+    {
+     "op": "BusProducers",
+     "args": [
+      [
+       "2025-01-01T00:00:05Z",
+       "2025-01-01T00:00:00Z"
+      ]
+     ],
+     "answer": [
+      {
+       "bytes": 73,
+       "events": 2,
+       "name": "a.one",
+       "recent": [
+        0,
+        2
+       ],
+       "subjects": 1
+      },
+      {
+       "bytes": 26,
+       "events": 1,
+       "name": "a.two",
+       "recent": [
+        1,
+        1
+       ],
+       "subjects": 1
+      },
+      {
+       "bytes": 28,
+       "events": 1,
+       "name": "b",
+       "recent": [
+        0,
+        1
+       ],
+       "subjects": 1
+      }
+     ]
+    },
+    {
+     "op": "BusProducers",
+     "args": [
+      []
+     ],
+     "answer": [
+      {
+       "bytes": 73,
+       "events": 2,
+       "name": "a.one",
+       "recent": [],
+       "subjects": 1
+      },
+      {
+       "bytes": 26,
+       "events": 1,
+       "name": "a.two",
+       "recent": [],
+       "subjects": 1
+      },
+      {
+       "bytes": 28,
+       "events": 1,
+       "name": "b",
+       "recent": [],
+       "subjects": 1
+      }
+     ]
+    },
+    {
+     "op": "CompactBusEvents",
+     "args": [
+      [],
+      9
+     ],
+     "answer": 0
+    },
+    {
+     "op": "CompactBusEvents",
+     "args": [
+      [
+       "a.one",
+       "a.two"
+      ],
+      3
+     ],
+     "answer": 1
+    },
+    {
+     "op": "BusEventsSince",
+     "args": [
+      0,
+      10
+     ],
+     "answer": [
+      {
+       "created_at": "2025-01-01T00:00:09.000000000Z",
+       "name": "a.two",
+       "payload": "",
+       "seq": 2,
+       "source": "",
+       "subject": "y"
+      },
+      {
+       "created_at": "2025-01-01T00:00:01.000000000Z",
+       "name": "b",
+       "payload": "{}",
+       "seq": 3,
+       "source": "test",
+       "subject": "x"
+      },
+      {
+       "created_at": "2025-01-01T00:00:01.000000000Z",
+       "name": "a.one",
+       "payload": "{\"text\":\"é 日本\"}",
+       "seq": 4,
+       "source": "",
+       "subject": "x"
+      }
+     ]
+    },
+    {
+     "op": "BusBounds",
+     "args": [],
+     "answer": [
+      2,
+      4
+     ]
+    }
+   ],
+   "rows": {
+    "home.bus_events": [
+     {
+      "created_at": "2025-01-01T00:00:01Z",
+      "name": "a.one",
+      "payload": "{\"text\":\"é 日本\"}",
+      "seq": 4,
+      "source": "",
+      "subject": "x"
+     },
+     {
+      "created_at": "2025-01-01T00:00:01Z",
+      "name": "b",
+      "payload": "{}",
+      "seq": 3,
+      "source": "test",
+      "subject": "x"
+     },
+     {
+      "created_at": "2025-01-01T00:00:09Z",
+      "name": "a.two",
+      "payload": "",
+      "seq": 2,
+      "source": "",
+      "subject": "y"
+     }
+    ],
+    "home.sqlite_sequence": [
+     {
+      "name": "automation_definitions",
+      "seq": 0
+     },
+     {
+      "name": "bus_events",
+      "seq": 4
+     },
+     {
+      "name": "outpost_outbox",
+      "seq": 0
+     }
+    ]
+   }
+  },
+  {
+   "name": "consumers and trimming",
+   "seeds": [
+    {
+     "file": "home",
+     "sql": "INSERT INTO garden_seed_event_receipts VALUES (1, ''), (3, ''), (99, '')"
+    }
+   ],
+   "calls": [
+    {
+     "op": "SaveBusConsumer",
+     "args": [
+      {
+       "cursor": 1,
+       "enabled": true,
+       "filter": "a.*",
+       "name": "one"
+      },
+      "2025-01-01T00:00:01Z"
+     ],
+     "answer": null
+    },
+    {
+     "op": "SaveBusConsumer",
+     "args": [
+      {
+       "cursor": 5,
+       "enabled": false,
+       "filter": "b",
+       "name": "one"
+      },
+      "2025-01-01T00:00:02Z"
+     ],
+     "answer": null
+    },
+    {
+     "op": "SaveBusConsumer",
+     "args": [
+      {
+       "name": "off"
+      },
+      "2025-01-01T00:00:02Z"
+     ],
+     "answer": null
+    },
+    {
+     "op": "GetBusConsumer",
+     "args": [
+      "one"
+     ],
+     "answer": [
+      {
+       "cursor": 1,
+       "enabled": true,
+       "filter": "b",
+       "name": "one",
+       "pins_retention": false,
+       "updated_at": "2025-01-01T00:00:02.000000000Z"
+      },
+      true
+     ]
+    },
+    {
+     "op": "GetBusConsumer",
+     "args": [
+      "nobody"
+     ],
+     "answer": [
+      {
+       "cursor": 0,
+       "enabled": false,
+       "filter": "",
+       "name": "",
+       "pins_retention": false,
+       "updated_at": null
+      },
+      false
+     ]
+    },
+    {
+     "op": "ListBusConsumers",
+     "args": [],
+     "answer": [
+      {
+       "cursor": 0,
+       "enabled": false,
+       "filter": "",
+       "name": "off",
+       "pins_retention": false,
+       "updated_at": "2025-01-01T00:00:02.000000000Z"
+      },
+      {
+       "cursor": 1,
+       "enabled": true,
+       "filter": "b",
+       "name": "one",
+       "pins_retention": true,
+       "updated_at": "2025-01-01T00:00:02.000000000Z"
+      }
+     ]
+    },
+    {
+     "op": "AppendBusEvents",
+     "args": [
+      [
+       {
+        "name": "a",
+        "payload": "{}",
+        "source": "test",
+        "subject": "x"
+       },
+       {
+        "name": "a",
+        "payload": "{}",
+        "source": "test",
+        "subject": "y"
+       },
+       {
+        "name": "a",
+        "payload": "{}",
+        "source": "test",
+        "subject": "z"
+       }
+      ],
+      "2025-01-01T00:00:03Z"
+     ],
+     "answer": [
+      1,
+      2,
+      3
+     ]
+    },
+    {
+     "op": "TrimBusEvents",
+     "args": [
+      "2025-01-01T00:00:03Z"
+     ],
+     "answer": 0
+    },
+    {
+     "op": "TrimBusEvents",
+     "args": [
+      "2025-01-01T00:00:04Z"
+     ],
+     "answer": 1
+    },
+    {
+     "op": "SetBusConsumerCursor",
+     "args": [
+      "one",
+      2,
+      "2025-01-01T00:00:05Z"
+     ],
+     "answer": true
+    },
+    {
+     "op": "SetBusConsumerCursor",
+     "args": [
+      "off",
+      2,
+      "2025-01-01T00:00:05Z"
+     ],
+     "answer": false
+    },
+    {
+     "op": "SetBusConsumerCursor",
+     "args": [
+      "nobody",
+      2,
+      "2025-01-01T00:00:05Z"
+     ],
+     "answer": false
+    },
+    {
+     "op": "SetBusConsumerEnabled",
+     "args": [
+      "one",
+      false,
+      "2025-01-01T00:00:06Z"
+     ],
+     "answer": true
+    },
+    {
+     "op": "SetBusConsumerEnabled",
+     "args": [
+      "nobody",
+      true,
+      "2025-01-01T00:00:06Z"
+     ],
+     "answer": false
+    },
+    {
+     "op": "TrimBusEvents",
+     "args": [
+      "2025-01-01T00:00:04Z"
+     ],
+     "answer": 2
+    },
+    {
+     "op": "BusBounds",
+     "args": [],
+     "answer": [
+      4,
+      3
+     ]
+    },
+    {
+     "op": "DeleteBusConsumer",
+     "args": [
+      "one"
+     ],
+     "answer": null
+    },
+    {
+     "op": "DeleteBusConsumer",
+     "args": [
+      "one"
+     ],
+     "answer": null
+    },
+    {
+     "op": "ListBusConsumers",
+     "args": [],
+     "answer": [
+      {
+       "cursor": 0,
+       "enabled": false,
+       "filter": "",
+       "name": "off",
+       "pins_retention": false,
+       "updated_at": "2025-01-01T00:00:02.000000000Z"
+      }
+     ]
+    }
+   ],
+   "rows": {
+    "home.bus_consumers": [
+     {
+      "cursor": 0,
+      "enabled": 0,
+      "filter": "",
+      "name": "off",
+      "updated_at": "2025-01-01T00:00:02Z"
+     }
+    ],
+    "home.garden_seed_event_receipts": [],
+    "home.sqlite_sequence": [
+     {
+      "name": "automation_definitions",
+      "seq": 0
+     },
+     {
+      "name": "bus_events",
+      "seq": 3
+     },
+     {
+      "name": "outpost_outbox",
+      "seq": 0
+     }
+    ]
+   }
+  },
+  {
+   "name": "events that a source causes once",
+   "seeds": null,
+   "calls": [
+    {
+     "op": "AppendBusEventOnce",
+     "args": [
+      " ",
+      "s",
+      {
+       "name": "a",
+       "payload": "{}",
+       "source": "test",
+       "subject": "x"
+      },
+      "2025-01-01T00:00:01Z"
+     ],
+     "answer": {
+      "error": "append bus event once: source kind, source id, and event name are required"
+     }
+    },
+    {
+     "op": "AppendBusEventOnce",
+     "args": [
+      "note",
+      "s-1",
+      {
+       "name": "a",
+       "payload": "{}",
+       "source": "test",
+       "subject": "x"
+      },
+      "2025-01-01T00:00:01Z"
+     ],
+     "answer": [
+      1,
+      true
+     ]
+    },
+    {
+     "op": "AppendBusEventOnce",
+     "args": [
+      "note",
+      "s-1",
+      {
+       "name": "a",
+       "payload": "{}",
+       "source": "test",
+       "subject": "y"
+      },
+      "2025-01-01T00:00:02Z"
+     ],
+     "answer": [
+      1,
+      false
+     ]
+    },
+    {
+     "op": "AppendBusEventOnce",
+     "args": [
+      "note",
+      "s-1",
+      {
+       "name": "b",
+       "payload": "{}",
+       "source": "test",
+       "subject": "y"
+      },
+      "2025-01-01T00:00:02Z"
+     ],
+     "answer": [
+      2,
+      true
+     ]
+    },
+    {
+     "op": "AppendBusEventOnceReplacingSource",
+     "args": [
+      "note",
+      "s-2",
+      " s-1 ",
+      {
+       "CreatedAt": "2025-01-01T00:00:30Z",
+       "name": "a"
+      },
+      "2025-01-01T00:00:03Z"
+     ],
+     "answer": [
+      3,
+      true
+     ]
+    },
+    {
+     "op": "AppendBusEventOnceReplacingSource",
+     "args": [
+      "note",
+      "s-2",
+      "s-2",
+      {
+       "name": "a",
+       "payload": "{}",
+       "source": "test",
+       "subject": "x"
+      },
+      "2025-01-01T00:00:03Z"
+     ],
+     "answer": [
+      3,
+      false
+     ]
+    },
+    {
+     "op": "AppendBusEventOnce",
+     "args": [
+      "note",
+      "s-1",
+      {
+       "name": "a",
+       "payload": "{}",
+       "source": "test",
+       "subject": "x"
+      },
+      "2025-01-01T00:00:04Z"
+     ],
+     "answer": [
+      4,
+      true
+     ]
+    }
+   ],
+   "rows": {
+    "home.bus_events": [
+     {
+      "created_at": "2025-01-01T00:00:01Z",
+      "name": "a",
+      "payload": "{}",
+      "seq": 1,
+      "source": "test",
+      "subject": "x"
+     },
+     {
+      "created_at": "2025-01-01T00:00:02Z",
+      "name": "b",
+      "payload": "{}",
+      "seq": 2,
+      "source": "test",
+      "subject": "y"
+     },
+     {
+      "created_at": "2025-01-01T00:00:03Z",
+      "name": "a",
+      "payload": "",
+      "seq": 3,
+      "source": "",
+      "subject": ""
+     },
+     {
+      "created_at": "2025-01-01T00:00:04Z",
+      "name": "a",
+      "payload": "{}",
+      "seq": 4,
+      "source": "test",
+      "subject": "x"
+     }
+    ],
+    "home.garden_seed_event_sources": [
+     {
+      "event_name": "a",
+      "event_seq": 3,
+      "source_id": "s-2",
+      "source_kind": "note"
+     },
+     {
+      "event_name": "a",
+      "event_seq": 4,
+      "source_id": "s-1",
+      "source_kind": "note"
+     }
+    ],
+    "home.sqlite_sequence": [
+     {
+      "name": "automation_definitions",
+      "seq": 0
+     },
+     {
+      "name": "bus_events",
+      "seq": 4
+     },
+     {
+      "name": "outpost_outbox",
+      "seq": 0
+     }
+    ]
+   }
+  },
+  {
+   "name": "files of seeds",
+   "seeds": null,
+   "calls": [
+    {
+     "op": "GardenSeedsWithFileObservation",
+     "args": [],
+     "answer": {}
+    },
+    {
+     "op": "AppendGardenSeedFileObservation",
+     "args": [
+      "",
+      {
+       "name": "a",
+       "payload": "{}",
+       "source": "test",
+       "subject": "x"
+      },
+      "2025-01-01T00:00:01Z"
+     ],
+     "answer": {
+      "error": "append Garden seed file observation: checksum, event name, and subject are required"
+     }
+    },
+    {
+     "op": "AppendGardenSeedFileObservation",
+     "args": [
+      "c1",
+      {
+       "name": "a",
+       "payload": "{}",
+       "source": "test",
+       "subject": ""
+      },
+      "2025-01-01T00:00:01Z"
+     ],
+     "answer": {
+      "error": "append Garden seed file observation: checksum, event name, and subject are required"
+     }
+    },
+    {
+     "op": "AppendGardenSeedFileObservation",
+     "args": [
+      "c1",
+      {
+       "name": "a",
+       "payload": "{}",
+       "source": "test",
+       "subject": "x"
+      },
+      "2025-01-01T00:00:01Z"
+     ],
+     "answer": [
+      1,
+      true
+     ]
+    },
+    {
+     "op": "AppendGardenSeedFileObservation",
+     "args": [
+      "c1",
+      {
+       "name": "a",
+       "payload": "{}",
+       "source": "test",
+       "subject": "x"
+      },
+      "2025-01-01T00:00:02Z"
+     ],
+     "answer": [
+      1,
+      false
+     ]
+    },
+    {
+     "op": "AppendGardenSeedFileObservation",
+     "args": [
+      "c2",
+      {
+       "name": "a",
+       "payload": "{}",
+       "source": "test",
+       "subject": "x"
+      },
+      "2025-01-01T00:00:03Z"
+     ],
+     "answer": [
+      2,
+      true
+     ]
+    },
+    {
+     "op": "AppendGardenSeedFileTransferObservation",
+     "args": [
+      "",
+      "",
+      "c",
+      {
+       "name": "a",
+       "payload": "{}",
+       "source": "test",
+       "subject": "x"
+      },
+      "2025-01-01T00:00:04Z"
+     ],
+     "answer": {
+      "error": "append Garden seed file transfer observation: source id, checksum, event name, and subject are required"
+     }
+    },
+    {
+     "op": "AppendGardenSeedFileTransferObservation",
+     "args": [
+      "m-1",
+      "",
+      "c3",
+      {
+       "name": "a",
+       "payload": "{}",
+       "source": "test",
+       "subject": "x"
+      },
+      "2025-01-01T00:00:04Z"
+     ],
+     "answer": [
+      3,
+      true
+     ]
+    },
+    {
+     "op": "AppendGardenSeedFileTransferObservation",
+     "args": [
+      "m-1",
+      "",
+      "c4",
+      {
+       "name": "a",
+       "payload": "{}",
+       "source": "test",
+       "subject": "x"
+      },
+      "2025-01-01T00:00:05Z"
+     ],
+     "answer": [
+      3,
+      false
+     ]
+    },
+    {
+     "op": "AppendGardenSeedFileTransferObservation",
+     "args": [
+      "m-1",
+      "",
+      "c4",
+      {
+       "name": "a",
+       "payload": "{}",
+       "source": "test",
+       "subject": "y"
+      },
+      "2025-01-01T00:00:05Z"
+     ],
+     "answer": {
+      "error": "UNIQUE constraint failed: garden_seed_artifact_observations.event_seq"
+     }
+    },
+    {
+     "op": "AppendGardenSeedFileTransferObservation",
+     "args": [
+      "m-2",
+      "m-1",
+      "c5",
+      {
+       "name": "a",
+       "payload": "{}",
+       "source": "test",
+       "subject": "z"
+      },
+      "2025-01-01T00:00:06Z"
+     ],
+     "answer": [
+      4,
+      true
+     ]
+    },
+    {
+     "op": "GardenSeedsWithFileObservation",
+     "args": [],
+     "answer": {
+      "x": true,
+      "z": true
+     }
+    }
+   ],
+   "rows": {
+    "home.bus_events": [
+     {
+      "created_at": "2025-01-01T00:00:01Z",
+      "name": "a",
+      "payload": "{}",
+      "seq": 1,
+      "source": "test",
+      "subject": "x"
+     },
+     {
+      "created_at": "2025-01-01T00:00:03Z",
+      "name": "a",
+      "payload": "{}",
+      "seq": 2,
+      "source": "test",
+      "subject": "x"
+     },
+     {
+      "created_at": "2025-01-01T00:00:04Z",
+      "name": "a",
+      "payload": "{}",
+      "seq": 3,
+      "source": "test",
+      "subject": "x"
+     },
+     {
+      "created_at": "2025-01-01T00:00:06Z",
+      "name": "a",
+      "payload": "{}",
+      "seq": 4,
+      "source": "test",
+      "subject": "z"
+     }
+    ],
+    "home.garden_seed_artifact_observations": [
+     {
+      "checksum": "c4",
+      "event_seq": 3,
+      "observed_at": "2025-01-01T00:00:05Z",
+      "seed_id": "x"
+     },
+     {
+      "checksum": "c5",
+      "event_seq": 4,
+      "observed_at": "2025-01-01T00:00:06Z",
+      "seed_id": "z"
+     }
+    ],
+    "home.garden_seed_event_sources": [
+     {
+      "event_name": "a",
+      "event_seq": 4,
+      "source_id": "m-2",
+      "source_kind": "artifact_transfer"
+     }
+    ],
+    "home.sqlite_sequence": [
+     {
+      "name": "automation_definitions",
+      "seq": 0
+     },
+     {
+      "name": "bus_events",
+      "seq": 4
+     },
+     {
+      "name": "outpost_outbox",
+      "seq": 0
+     }
+    ]
+   }
+  }
+ ]
+}

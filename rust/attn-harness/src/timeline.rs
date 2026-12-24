@@ -1,0 +1,108 @@
+//! A chat as a person reads it: rows made from the log's entries, sent whole at first and then as the changes to them.
+
+mod diff;
+mod present;
+mod project;
+mod rows;
+mod source;
+
+pub use diff::*;
+pub use present::*;
+pub use project::*;
+pub use rows::*;
+pub use source::*;
+
+use std::sync::Arc;
+
+use attn_protocol::{ChatSlashCommand, ChatState};
+use attn_rt::golang::json;
+use serde::ser::SerializeStruct;
+use serde::{Serialize, Serializer};
+use serde_json::value::RawValue;
+
+/// How many of the newest entries a window holds at least: the window the app's chat reader was built and tested against
+/// (3c47d5f).
+pub const WINDOW_MIN: usize = 50;
+/// How many entries a window holds before the oldest leave it down to WINDOW_MIN.
+pub const WINDOW_MAX: usize = 2 * WINDOW_MIN;
+/// How many rows chat_rows answers when its caller names no limit, a default the app overrides.
+pub const PAGE_ROWS: usize = 40;
+
+#[derive(Clone, Debug, Default)]
+pub struct Timeline {
+    pub conversation: String,
+    pub rows: Vec<Row>,
+    /// The entry that older rows come before, 0 when there are none.
+    pub before: i64,
+    /// Holds no commands: they are beside it, because they seldom change and are many.
+    pub state: ChatState,
+    pub commands: Arc<[ChatSlashCommand]>,
+}
+
+#[derive(Clone, Debug)]
+pub struct Row {
+    pub id: String,
+    pub json: Box<RawValue>,
+}
+
+impl Serialize for Row {
+    fn serialize<S: Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
+        self.json.serialize(to)
+    }
+}
+
+impl Serialize for Timeline {
+    fn serialize<S: Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
+        let state = ChatState {
+            commands: (!self.commands.is_empty()).then(|| self.commands.to_vec()),
+            ..self.state.clone()
+        };
+        let mut wire = to.serialize_struct("ChatTimeline", 4)?;
+        if self.before != 0 {
+            wire.serialize_field("before", &self.before)?;
+        }
+        wire.serialize_field("conversation", &self.conversation)?;
+        wire.serialize_field("rows", &self.rows)?;
+        wire.serialize_field("state", &state)?;
+        wire.end()
+    }
+}
+
+#[derive(Clone, Debug, Default, Serialize)]
+pub struct Page {
+    #[serde(skip_serializing_if = "attn_rt::gojson::is_default")]
+    pub before: i64,
+    pub rows: Vec<Row>,
+}
+
+fn nonzero(n: i64) -> Option<i64> {
+    (n != 0).then_some(n)
+}
+
+/// The load that begins a stream.
+pub fn start(timeline: &Timeline) -> serde_json::Result<Vec<u8>> {
+    #[derive(Serialize)]
+    struct Start<'a> {
+        _tag: &'a str,
+        timeline: &'a Timeline,
+    }
+    let load = [Start {
+        _tag: "timeline",
+        timeline,
+    }];
+    Ok(json(&load)?.into_bytes())
+}
+
+/// The load that changes the timeline of the loads before it.
+pub fn change(ops: &[Op]) -> serde_json::Result<Vec<u8>> {
+    #[derive(Serialize)]
+    struct Change<'a> {
+        _tag: &'a str,
+        ops: &'a [Op],
+    }
+    let load = [Change {
+        _tag: "change",
+        ops,
+    }];
+    Ok(json(&load)?.into_bytes())
+}

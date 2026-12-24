@@ -16,14 +16,17 @@ import type {
   HomeGatewayAsk,
   HomeGatewayChatDraft,
   HomeGatewayCourierEnded,
+  HomeGatewayModuleChanged,
   HomeGatewayPushPrefs,
   HomeGatewaySeed,
   HomeGatewayCrewMemberBetweenSessions,
   HomeGatewaySession,
+  HomeGatewaySurfaceChanged,
   TerminalScreen,
 } from './homeGateway/generated'
 import { HOME_GATEWAY_API_VERSION } from './homeGateway/version'
 import { fromBase64, fromBase64Url, toBase64Url } from './bytes'
+import { cardSurface, moduleCards, type CardOf, type CardSink, type OpenCard } from './moduleCards'
 import { relayToken, signChallenge, type PhoneKeys } from './phoneKeys'
 import { HandshakeKind, startHandshake, type NoiseCrypto, type Transport } from './noise'
 
@@ -43,6 +46,8 @@ export const homeAskDismissApi = 32
 export const homeChatApi = 35
 export const homeFilesApi = 36
 export const homeMentionsApi = 37
+export const homeSurfacesApi = 39
+export const homeCardsApi = 40
 const firstRetryMs = 100
 const maxRetryMs = 10_000
 
@@ -160,6 +165,25 @@ export type ArtifactChange = {
 
 type ArtifactChanged = { readonly artifactId: string } & ArtifactChange
 
+export type SurfaceChange =
+  | {
+      readonly status: 'open'
+      readonly title: string
+      readonly nodes: Readonly<Record<string, unknown>>
+    }
+  | { readonly status: 'closed' | 'off' | 'too large' }
+
+type SurfaceChanged = { readonly surface: string; readonly change: SurfaceChange }
+
+const surfaceChange = (event: HomeGatewaySurfaceChanged): SurfaceChange =>
+  event.off
+    ? { status: 'off' }
+    : event.closed
+      ? { status: 'closed' }
+      : event.too_large_bytes !== undefined
+        ? { status: 'too large' }
+        : { status: 'open', title: event.title ?? '', nodes: event.nodes ?? {} }
+
 type CourierEvent =
   | { readonly _tag: 'Frame'; readonly frame: CourierFrame }
   | { readonly _tag: 'Ended'; readonly ended: HomeGatewayCourierEnded }
@@ -167,6 +191,8 @@ type CourierEvent =
 export type Link = Omit<Socket, 'send'> & {
   readonly openTerminal: (terminalId: string, request: TerminalRequest, sink: TerminalSink) => OpenTerminal
   readonly watchArtifact: (artifactId: string, changed: (change: ArtifactChange) => void) => () => void
+  readonly watchSurface: (surface: string, changed: (change: SurfaceChange) => void) => () => void
+  readonly openCard: (card: CardOf, sink: CardSink) => OpenCard
   readonly openChat: (chat: LinkedChat) => () => void
   readonly closeFile: (file: string) => void
 }
@@ -223,6 +249,8 @@ const openSocket = (
   onEvent: (event: LinkEvent) => void,
   onTerminal: (event: TerminalEvent) => void,
   onArtifact: (event: ArtifactChanged) => void,
+  onSurface: (event: SurfaceChanged) => void,
+  onModule: (event: HomeGatewayModuleChanged) => void,
   onCourier: (event: CourierEvent) => void,
   onEnd: (reason: string, final: boolean, revoked: boolean) => void,
 ): Socket => {
@@ -439,6 +467,10 @@ const openSocket = (
           withdrawn: event.withdrawn ?? false,
           receiver: event.receiver ?? false,
         })
+      case 'surface_changed':
+        return onSurface({ surface: event.surface, change: surfaceChange(event) })
+      case 'module_changed':
+        return onModule(event)
       case 'courier_ended':
         return onCourier({ _tag: 'Ended', ended: event })
       case 'seed_body_chunk':
@@ -466,6 +498,8 @@ const openSocket = (
       case 'artifact_chunk':
       case 'artifact_error':
       case 'artifact_comment_result':
+      case 'surface_action_result':
+      case 'module_result':
       case 'crew_start_result':
       case 'pairing_revoke_result':
       case 'push_bell_set_result':
@@ -592,10 +626,49 @@ export const runLink = (
   let closed = false
   let api = 0
   const terminals = new Map<string, Attached>()
-  const artifacts = new Map<string, Set<(change: ArtifactChange) => void>>()
-  const openArtifact = (artifactId: string) =>
-    api >= homeArtifactsApi && socket?.send({ cmd: 'artifact_open', artifact_id: artifactId })
+  const watching = <Change>(
+    minApi: number,
+    open: (id: string) => object,
+    close: (id: string) => object,
+    opensFor: 'the first watcher' | 'each watcher',
+  ) => {
+    const watched = new Map<string, Set<(change: Change) => void>>()
+    const openOne = (id: string) => api >= minApi && socket?.send(open(id))
+    return {
+      openAll: () => {
+        for (const id of watched.keys()) openOne(id)
+      },
+      tell: (id: string, change: Change) => {
+        for (const changed of watched.get(id) ?? []) changed(change)
+      },
+      clear: () => watched.clear(),
+      watch: (id: string, changed: (change: Change) => void) => {
+        const watchers = watched.get(id) ?? new Set()
+        watched.set(id, watchers)
+        watchers.add(changed)
+        if (watchers.size === 1 || opensFor === 'each watcher') openOne(id)
+        return () => {
+          if (!watchers.delete(changed) || watchers.size > 0 || watched.get(id) !== watchers) return
+          watched.delete(id)
+          if (api >= minApi) socket?.send(close(id))
+        }
+      },
+    }
+  }
+  const artifacts = watching<ArtifactChange>(
+    homeArtifactsApi,
+    (id) => ({ cmd: 'artifact_open', artifact_id: id }),
+    (id) => ({ cmd: 'artifact_close', artifact_id: id }),
+    'the first watcher',
+  )
+  const surfaces = watching<SurfaceChange>(
+    homeSurfacesApi,
+    (id) => ({ cmd: 'surface_open', surface: id }),
+    (id) => ({ cmd: 'surface_close', surface: id }),
+    'each watcher',
+  )
 
+  const cards = moduleCards((command) => api >= homeCardsApi && socket?.send(command))
   const chats = new Set<LinkedChat>()
   const connectChat = ({ end }: LinkedChat) => {
     if (api >= homeChatApi && socket) end.connected(socket)
@@ -657,13 +730,15 @@ export const runLink = (
           if (api < homeTerminalApi) attached.sink.failed(olderHome(home.homeName))
           else attach(terminalId, attached)
         }
-        for (const artifactId of artifacts.keys()) openArtifact(artifactId)
+        artifacts.openAll()
+        surfaces.openAll()
+        cards.tellAll()
         for (const chat of chats) connectChat(chat)
       },
       onTerminal,
-      ({ artifactId, ...change }) => {
-        for (const changed of artifacts.get(artifactId) ?? []) changed(change)
-      },
+      ({ artifactId, ...change }) => artifacts.tell(artifactId, change),
+      ({ surface, change }) => surfaces.tell(surface, change),
+      cards.changed,
       (event) => {
         for (const { end } of chats) {
           if (event._tag === 'Frame') end.received(event.frame)
@@ -689,6 +764,8 @@ export const runLink = (
       clearTimeout(retry)
       terminals.clear()
       artifacts.clear()
+      surfaces.clear()
+      cards.clear()
       socket?.close()
       disconnectChats(`the connection to ${home.homeName} closed`)
       chats.clear()
@@ -702,19 +779,15 @@ export const runLink = (
         if (chats.delete(chat)) chat.end.closed()
       }
     },
-    watchArtifact: (artifactId, changed) => {
-      const watchers = artifacts.get(artifactId) ?? new Set()
-      if (watchers.size === 0) {
-        artifacts.set(artifactId, watchers)
-        openArtifact(artifactId)
-      }
-      watchers.add(changed)
-      return () => {
-        if (!watchers.delete(changed) || watchers.size > 0 || artifacts.get(artifactId) !== watchers) return
-        artifacts.delete(artifactId)
-        if (api >= homeArtifactsApi) socket?.send({ cmd: 'artifact_close', artifact_id: artifactId })
-      }
+    watchArtifact: artifacts.watch,
+    watchSurface: (surface, changed) => {
+      const ofCard = cardSurface(surface)
+      if (ofCard === null) return surfaces.watch(surface, changed)
+      return cards.watchSurface(ofCard, (nodes) =>
+        changed(nodes === null ? { status: 'closed' } : { status: 'open', title: '', nodes }),
+      )
     },
+    openCard: cards.openCard,
     openTerminal: (terminalId, request, sink) => {
       const attached: Attached = { request, sink }
       terminals.set(terminalId, attached)
@@ -763,6 +836,8 @@ export const pairWithHome = (
           reject(new Error(`${home.homeName} is offline; open attn on it and scan again`))
         }
       },
+      () => {},
+      () => {},
       () => {},
       () => {},
       () => {},

@@ -396,6 +396,30 @@ printf '\n' >rust/attnd/src/main.rs
 gate 'Rust workspace change'
 expect_checks 'land --group rust' 'check-rust' "landing-tests $selected_units" sync
 
+for embedded in rust/attnd-linked/approval/src/lib.rs internal/colors/schemes/example.json internal/modules/builtin/example/module.toml internal/modules/builtin/example/logo.png internal/claudemod/mod/example.tsx internal/attndoc/testdata/golden/example.attndoc; do
+  mkdir -p "$(dirname "$embedded")"
+  printf '\n' >"$embedded"
+  git add "$embedded"
+  gate "A file that a Rust crate is built from: $embedded"
+  grep -qw 'check-rust' "$LAND_CHECK_LOG" || { echo "a landing that changes $embedded did not build the Rust" >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
+done
+
+# scripts/land-recheck.sh builds the Rust when the landing or what arrived on main touches it.
+recheck() {
+  : >"$LAND_CHECK_LOG"
+  env LAND_CHECKED_BASE="$1" LAND_BASE="$2" "${@:3}" bash "$root/scripts/land-recheck.sh" >"$work/output" 2>&1
+}
+recheck HEAD~1 HEAD
+expect_checks check-rust
+recheck HEAD~2 HEAD~1
+expect_checks check-rust
+recheck HEAD~2 HEAD~1 LAND_CHECK_EXIT=2 && { echo 'a recheck whose Rust does not build exited 0' >&2; exit 1; }
+printf 'more\n' >>README.md
+git commit -qam 'A landing without Rust'
+recheck HEAD~1 HEAD~1
+[ ! -s "$LAND_CHECK_LOG" ] || { echo 'a recheck without Rust built it' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
+git reset -q --hard HEAD~1
+
 mkdir -p mobile/core/src
 printf 'export {};\n' >mobile/core/src/example.ts
 gate 'Phone change'
@@ -404,7 +428,7 @@ expect_checks 'lint-harness-apps check-mobile' sync
 mkdir -p pty-host/src
 printf '\n' >pty-host/src/example.rs
 gate 'PTY host change'
-expect_checks 'land --group pty-host' lint-harness-apps "landing-tests $selected_units" sync
+expect_checks 'land --group pty-host --group rust' 'lint-harness-apps check-rust' "landing-tests $selected_units" sync
 
 mkdir -p scripts/harnesslint
 printf '\n' >scripts/harnesslint/allow.txt
@@ -427,12 +451,12 @@ expect_output 'the checkout has no script tests'
 mkdir -p internal/setting
 printf 'setting\n' >internal/setting/example.txt
 gate 'Settings declaration change'
-expect_checks 'check-types' sync
+expect_checks 'land --group rust' 'check-types check-rust' "landing-tests $selected_units" sync
 
 mkdir -p internal/surface/catalog
 printf 'kind\n' >internal/surface/catalog/example.txt
 gate 'Surface catalog change'
-expect_checks 'check-types check-prompts' sync
+expect_checks 'land --group rust' 'check-types check-prompts check-rust' "landing-tests $selected_units" sync
 
 printf 'Home Gateway\n' >internal/protocol/schema/home_gateway.tsp
 gate 'HomeGateway API change'
@@ -441,7 +465,7 @@ expect_checks 'land --group old-phones --group native --group rust' "check-types
 mkdir -p internal/store
 printf 'schema\n' >internal/store/example.txt
 gate 'Store schema change'
-expect_checks "check-migrations MIGRATION_BASE=$(git rev-parse HEAD~1) check-schema" sync
+expect_checks 'land --group rust' "check-migrations MIGRATION_BASE=$(git rev-parse HEAD~1) check-schema check-rust" "landing-tests $selected_units" sync
 
 mkdir -p scripts/lib
 printf 'true\n' >scripts/lib/shared.sh

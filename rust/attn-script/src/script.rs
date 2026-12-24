@@ -6,7 +6,7 @@ use attn_rt::{CancelCtx, golang, process};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::value::RawValue;
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader};
-use tokio::process::{Child, Command};
+use tokio::process::Child;
 
 pub const COMMAND: &str = "_run-script";
 
@@ -178,7 +178,7 @@ async fn run_child<Answering: Future<Output = Answer>>(
 ) -> Result<Output, String> {
     let not_started =
         |err: &dyn std::fmt::Display| format!("the script's runner did not start: {err}");
-    let mut command = Command::new(executable().map_err(|err| not_started(&err))?);
+    let mut command = process::command(executable().map_err(|err| not_started(&err))?);
     command
         .arg(COMMAND)
         .current_dir("/")

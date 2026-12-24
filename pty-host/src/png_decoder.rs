@@ -1,6 +1,5 @@
 use std::ffi::c_void;
 use std::io::Cursor;
-use std::panic::{AssertUnwindSafe, catch_unwind};
 
 const MAX_DIMENSION: u32 = 10_000;
 const MAX_BYTES: usize = 400 * 1024 * 1024;
@@ -24,10 +23,14 @@ pub unsafe extern "C" fn attn_decode_png(
     data_len: usize,
     out: *mut c_void,
 ) -> bool {
-    catch_unwind(AssertUnwindSafe(|| {
-        decode_png(allocator, data, data_len, out)
-    }))
-    .unwrap_or(false)
+    decode_png(allocator, data, data_len, out)
+}
+
+/// The png crate panics while it expands such a palette, and a panic ends the host with every terminal on it.
+fn palette_ends_within_a_color(info: &png::Info) -> bool {
+    info.palette
+        .as_ref()
+        .is_some_and(|palette| !palette.len().is_multiple_of(3))
 }
 
 fn decode_png(
@@ -45,6 +48,9 @@ fn decode_png(
     let Ok(mut reader) = decoder.read_info() else {
         return false;
     };
+    if palette_ends_within_a_color(reader.info()) {
+        return false;
+    }
     let width = reader.info().width;
     let height = reader.info().height;
     let rgba_len = match usize::try_from(width)

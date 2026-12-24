@@ -108,17 +108,13 @@ fn crashed_beside_an_agent(drawn_by: DrawnBy, theme: &str) -> World {
 }
 
 fn ask(world: &mut World, id: &str, request: TileRequestMessage) -> Value {
-    world.daemon.emit(TileRequestMessage {
+    let answer = world.agent_asks(TileRequestMessage {
         request_id: id.into(),
         desktop_id: "d1".into(),
         tile_id: "module-tile".into(),
         ..request
     });
-    world.settle();
-    world.settle();
-    (world.daemon.sent_of("tile_result").into_iter())
-        .find(|r| r["request_id"] == id)
-        .unwrap_or_else(|| panic!("the window never answered {id}"))
+    answer.unwrap_or_else(|| panic!("the window never answered {id}"))
 }
 
 fn shot(world: &mut World) -> image::RgbaImage {
@@ -400,15 +396,16 @@ fn a_folded_tile_is_pictured_as_it_is_once_they_go_there() {
     assert_pictured_as_it_is_there(world, |world| go_to_it(world, &folded()));
 }
 
+fn toggle_maximize(world: &mut World) {
+    world.gesture(|app| app.key(chord(Action::TerminalToggleMaximize)));
+}
+
 #[test]
 fn a_tile_behind_a_maximized_one_is_pictured_as_it_is_once_they_go_there() {
-    let maximize = |world: &mut World| {
-        world.gesture(|app| app.key(chord(Action::TerminalToggleMaximize)));
-    };
     let mut world = drawn_with(FAR, (1600.0, 1000.0));
-    maximize(&mut world);
+    toggle_maximize(&mut world);
     assert_pictured_as_it_is_there(world, |world| {
-        maximize(world);
+        toggle_maximize(world);
         go_to_it(world, &side_by_side());
     });
 }
@@ -460,6 +457,60 @@ fn a_press_beyond_the_windows_edge_runs_the_handler_and_takes_no_keyboard() {
 }
 
 #[test]
+fn keys_pressed_behind_a_maximized_tile_reach_the_screen() {
+    let mut world = drawn_with(FAR, (1600.0, 1000.0));
+    toggle_maximize(&mut world);
+    world.gesture(|app| app.press("tab"));
+    assert!(world.screen().find(Target::key(BODY)).is_none());
+
+    unnoticed(&mut world, |world| press_keys(world, "down", &["Down"]));
+    toggle_maximize(&mut world);
+    go_to_it(&mut world, &side_by_side());
+    assert_eq!(says(&world, "far.said").as_deref(), Some("0 presses, Down"));
+}
+
+fn in_its_own_window() -> Value {
+    let mut tile = the_tile();
+    tile["window"] = json!({"x": 60.0, "y": 60.0, "width": 900.0, "height": 700.0});
+    tile
+}
+
+#[test]
+fn a_tile_in_its_own_window_is_pictured_and_pressed_while_nobody_is_there() {
+    let mut world = drawn_with(FAR, ONE_TILE);
+    arrange(&mut world, &row([pane("p0"), in_its_own_window()]), "p0");
+    let window = world.tile_windows()[0].key.clone();
+
+    let picture = shot(&mut world);
+    assert!(picture.pixels().all(|pixel| pixel.0[3] == 255));
+    let screen = world.tile_screen(&window);
+    let [x, y, w, h] = screen
+        .bounds(Target::role("button").name("Add"))
+        .expect("the window shows the button");
+    let [left, top, ..] = screen.bounds(Target::key(BODY)).unwrap();
+    let answer = ask(
+        &mut world,
+        "add",
+        TileRequestMessage {
+            action: "press".into(),
+            at: Some(TilePoint {
+                x: f64::from(x - left + w / 2.0),
+                y: f64::from(y - top + h / 2.0),
+            }),
+            ..TileRequestMessage::new()
+        },
+    );
+    assert_eq!(answer["success"], true, "{answer}");
+    press_keys(&mut world, "down", &["Down"]);
+    world.settle();
+    let said = (world.tile_screen(&window)).find(Target::key("far.said"));
+    assert_eq!(
+        said.and_then(|node| node.value.or(node.name)).as_deref(),
+        Some("1 presses, Down")
+    );
+}
+
+#[test]
 fn a_press_out_of_view_is_answered_once_whenever_the_person_covers_the_desktop() {
     let mut went = Vec::new();
     for frames in 0.. {
@@ -488,6 +539,25 @@ fn a_press_out_of_view_is_answered_once_whenever_the_person_covers_the_desktop()
         went.push(pressed);
     }
     assert!(went.contains(&true) && went.contains(&false), "{went:?}");
+}
+
+#[test]
+fn a_shot_still_waiting_when_its_tile_moves_to_its_own_window_is_refused() {
+    let mut world = drawn_with(WAITS, ONE_TILE);
+    world.daemon.on("file_open", |_| Vec::<Value>::new());
+    let waiting = world.agent_asks(TileRequestMessage {
+        action: "shot".into(),
+        request_id: "late".into(),
+        desktop_id: "d1".into(),
+        tile_id: "module-tile".into(),
+        ..TileRequestMessage::new()
+    });
+    assert_eq!(waiting, None);
+
+    arrange(&mut world, &row([pane("p0"), in_its_own_window()]), "p0");
+    let answers = world.daemon.sent_of("tile_result");
+    assert_eq!(answers.len(), 1, "{answers:?}");
+    assert_eq!(answers[0]["refused"], "not_shown");
 }
 
 #[test]

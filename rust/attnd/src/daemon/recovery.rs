@@ -2,15 +2,15 @@ use std::collections::{BTreeSet, HashSet};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
-use attn_rt::bus::Event;
+use attn_foundation::who::Actor;
+use attn_protocol::LaunchStep;
 use attn_rt::{CancelCtx, pausepoint};
+use attn_store::{SessionClose, SessionLaunch};
+use attn_terminals::ptybackend::Error;
 
 use super::Daemon;
-use super::projections::*;
 use super::websocket::WsClient;
 use crate::pausepoints;
-use crate::pty::{Error, Observation};
-use crate::store::{LaunchStep, SessionClose};
 
 // Go's own numbers, unmeasured there too.
 const RECOVERY_TIMEOUT: Duration = Duration::from_secs(10);
@@ -88,20 +88,26 @@ impl Daemon {
                 ));
                 report.missing == 0 && report.failed == 0
             }
-            Err(err) => {
+            Err((_, err)) => {
                 self.logf(&format!("PTY recovery failed: {err}"));
                 false
             }
         }
     }
 
-    /// What the daemon finds in its store before any client can reach it.
-    pub async fn previous_run(&self) -> Result<PreviousRun, String> {
-        let stored = self.store.list().await.map_err(|err| err.to_string())?;
-        Ok(PreviousRun {
-            sessions: stored.into_iter().map(|session| session.id).collect(),
+    /// What the daemon finds in its store before any client can reach it. A session of another machine is not its to settle.
+    pub async fn previous_run(&self) -> PreviousRun {
+        let mut sessions = BTreeSet::new();
+        for session in self.store.sessions("").await {
+            let copied = self.store.session_host(&session.id).await;
+            if session.host.is_none() && !copied.is_some_and(|(_, copied)| copied) {
+                sessions.insert(session.id);
+            }
+        }
+        PreviousRun {
+            sessions,
             recovery_began: self.clock.wall(),
-        })
+        }
     }
 
     async fn recover_sessions(self: &Arc<Self>, previous: Arc<PreviousRun>) {
@@ -161,8 +167,7 @@ impl Daemon {
         settle: bool,
     ) -> usize {
         let ctx = CancelCtx::background();
-        let teardowns = self.store.session_teardowns().await.unwrap_or_default();
-        let closing: BTreeSet<&String> = teardowns.iter().map(|(session, _)| session).collect();
+        let closing = self.store.session_teardown_intent_ids().await;
         let mut live = HashSet::new();
         for terminal in self.backend.terminal_ids() {
             let Some(session) = self.terminals.showing(&terminal) else {
@@ -175,8 +180,7 @@ impl Daemon {
             live.insert(session);
         }
         for session in &closing {
-            self.finish_interrupted_close(session, &teardowns, complete)
-                .await;
+            self.finish_interrupted_close(session, complete).await;
         }
         let mut unsettled = 0;
         for session in &previous.sessions {
@@ -210,7 +214,7 @@ impl Daemon {
         if self.lifecycles.closing(id) || self.lifecycles.launching(id) {
             return true;
         }
-        let Ok(Some(session)) = self.store.get(id).await else {
+        let Some(session) = self.store.session(id).await else {
             return true;
         };
         if session.agent != "shell" {
@@ -233,16 +237,20 @@ impl Daemon {
             Ok(false) if !settle => return false,
             Ok(false) => {}
         }
-        match session.launch.map(unfinished_step) {
-            Some(Some(step)) => self.fail_launch_step(id, step, LAUNCH_CUT).await,
+        let launch = self.store.session_launch(id).await;
+        let settled = session.state == "recoverable" || self.store.session_exit(id).await.is_some();
+        match launch.map(unfinished_step) {
+            Some(Some((index, step))) => {
+                self.fail_launch_step(id, index, step, LAUNCH_CUT).await;
+            }
             Some(None) => {}
-            None if session.exit.is_some() || session.state == "recoverable" => {}
+            None if settled => {}
             None => {
                 self.logf(&format!(
                     "recovery: session {id} has no running terminal; it is recoverable"
                 ));
-                let fact = Event::new(SESSION_STATE_CHANGED, id);
-                self.recover_runtime(id, "recoverable", false, fact).await;
+                let _monitor = self.monitors.lock(id.to_string()).await;
+                self.recover_runtime(id, "recoverable", false).await;
             }
         }
         true
@@ -259,12 +267,9 @@ impl Daemon {
         }
     }
 
-    pub async fn recover_runtime(&self, session: &str, state: &str, live: bool, fact: Event) {
-        let saved = self
-            .store
-            .save_session_runtime(session, state, live, None, vec![fact])
-            .await;
-        match saved {
+    /// The caller holds the session's lock in `monitors`.
+    pub async fn recover_runtime(&self, session: &str, state: &str, live: bool) {
+        match self.save_session_runtime(session, state, live, None).await {
             Ok(true) => self.announce_committed().await,
             Ok(false) => {}
             Err(err) => self.logf(&format!("worker reconciliation: session {session}: {err}")),
@@ -289,13 +294,13 @@ impl Daemon {
         self.terminals.set_title(terminal, info.title);
         if info.running && previous.sessions.contains(session) {
             self.recover_live_session(session).await;
+            if let Some(monitor) = self.session_monitors.of(session) {
+                monitor.refresh().await;
+            }
         }
-        let claim = Observation {
-            source: info.last_signal_source,
-            claim: info.last_signal_claim,
-            at: attn_rt::golang::parse_rfc3339(&info.last_signal_at),
-        };
-        self.handle_pty_state(terminal, &claim).await;
+        if let Some(seen) = info.last_signal {
+            self.handle_pty_state(terminal, &seen).await;
+        }
     }
 
     async fn recover_live_session(&self, id: &str) {
@@ -304,32 +309,27 @@ impl Daemon {
             return;
         }
         let _monitor = self.monitors.lock(id.to_string()).await;
-        let Ok(Some(session)) = self.store.get(id).await else {
+        let Some(session) = self.store.session(id).await else {
             return;
         };
-        if !session.live && session.exit.is_none() {
-            let fact = Event::new(SESSION_LIVE_CHANGED, id);
-            self.recover_runtime(id, &session.state, true, fact).await;
+        let live = self.store.session_runtime_records(id).await.live;
+        if !live && self.store.session_exit(id).await.is_none() {
+            self.recover_runtime(id, &session.state, true).await;
         }
-        if session.launch.and_then(unfinished_step).is_some() {
+        let launch = self.store.session_launch(id).await;
+        if launch.and_then(unfinished_step).is_some() {
             self.end_launch(id).await;
         }
     }
 
-    async fn finish_interrupted_close(
-        self: &Arc<Self>,
-        session: &str,
-        teardowns: &[(String, String)],
-        complete: bool,
-    ) {
+    async fn finish_interrupted_close(self: &Arc<Self>, session: &str, complete: bool) {
         if self.lifecycles.closing(session) {
             return;
         }
-        if matches!(self.store.get(session).await, Ok(Some(_))) {
+        if self.store.session(session).await.is_some() {
             let closed = SessionClose {
-                by: "attn".into(),
-                reason: String::new(),
-                fallback_label: String::new(),
+                by: Some(Actor::ATTN),
+                ..SessionClose::default()
             };
             return match self.begin_session_close(session, closed, None).await {
                 Ok(teardown) => self.terminate_session_async(teardown).await,
@@ -341,17 +341,30 @@ impl Daemon {
             return;
         };
         drop(gate);
-        let terminals: Vec<String> = teardowns
-            .iter()
-            .filter(|(id, terminal)| id == session && !terminal.is_empty())
-            .map(|(_, terminal)| terminal.clone())
+        let now = self.clock.wall();
+        let prepared = self
+            .store
+            .prepare_existing_session_teardown(session, now)
+            .await;
+        let terminal = match prepared {
+            Ok(Some(run)) => run.terminal_id,
+            Ok(None) => return,
+            Err(err) => {
+                return self.logf(&format!(
+                    "session teardown recovery failed for {session}: {err}"
+                ));
+            }
+        };
+        let terminals: Vec<String> = Some(terminal)
+            .into_iter()
+            .filter(|terminal| !terminal.is_empty())
             .collect();
         match self
             .terminate_session_runtime_checked(session, &terminals)
             .await
         {
             Ok(()) if complete => {
-                let _ = self.store.clear_session_teardown(session).await;
+                self.store.clear_session_intentional_close(session).await;
             }
             Ok(()) => {}
             Err(err) => self.logf(&format!("finishing the close of session {session}: {err}")),
@@ -359,7 +372,12 @@ impl Daemon {
     }
 }
 
-/// None when the launch failed: its error says so already.
-fn unfinished_step(steps: Vec<LaunchStep>) -> Option<LaunchStep> {
-    steps.into_iter().find(|step| step.state != "failed")
+/// The step where the launch was cut. None when one failed: its error says so already.
+fn unfinished_step(launch: SessionLaunch) -> Option<(usize, LaunchStep)> {
+    if launch.steps.iter().any(|step| step.state == "failed") {
+        return None;
+    }
+    let done = launch.steps.iter().take_while(|step| step.state == "done");
+    let cut = done.count().min(launch.steps.len().checked_sub(1)?);
+    launch.steps.into_iter().enumerate().nth(cut)
 }

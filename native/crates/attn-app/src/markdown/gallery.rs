@@ -487,7 +487,7 @@ fn arrived(state: &mut State, source: Source, bytes: Option<Vec<u8>>) {
                 clip.said.set(clip.said());
                 Look::Clip(Box::new(clip))
             }
-            None => Look::Still(images::load_across_still(cache, bytes, WHOLE, 1.0)),
+            None => Look::Still(attn_tile::load_across_still(cache, bytes, WHOLE, 1.0)),
         },
     };
     let window = state.pictures.window;

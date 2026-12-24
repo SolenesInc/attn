@@ -1,0 +1,589 @@
+use std::collections::{BTreeMap, HashMap, HashSet};
+
+use attn_protocol::{
+    ChatAssistantRow, ChatAttnRow, ChatAuthor, ChatCallApproval, ChatCallRow, ChatEndRow,
+    ChatNoticeRow, ChatRateLimit, ChatReasoningRow, ChatTurnRow, ChatUserRow, ChatWithdrawnInput,
+    ChatWorkRow,
+};
+use serde::Serialize;
+use serde_json::value::{RawValue, to_raw_value};
+
+use super::present::{one_line, optional, present_command, present_diff, present_output, truthy};
+use super::{Row, nonzero};
+use crate::RawJson;
+use crate::chatlog::{
+    self, Approval, ApprovalChoice, ApprovalState, Author, Call, CallStatus, Card, CompactTrigger,
+    Compaction, Data, End, Entry, Kind, Notice, NoticeEvent, Outcome, Speech, ToolKind,
+};
+
+#[derive(Clone, Debug, Default)]
+pub struct Options {
+    /// Gives only the rows that this row stands for.
+    pub work: String,
+    pub over: bool,
+    pub live: bool,
+    pub(super) run: RunStart,
+    /// What a person does not see of the run that the entries end inside.
+    pub(super) hides: Hiding,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) enum Hiding {
+    #[default]
+    Nothing,
+    Words,
+    All,
+}
+
+impl Hiding {
+    pub(super) fn of(speech: &Speech) -> Hiding {
+        match speech {
+            speech if speech.waits() => Hiding::All,
+            speech if speech.holds_words() => Hiding::Words,
+            _ => Hiding::Nothing,
+        }
+    }
+
+    fn shown(self, run: &[Entry]) -> Vec<Entry> {
+        let spoken = |entry: &&Entry| entry.data.kind() != Kind::Assistant;
+        match self {
+            Hiding::All => chatlog::shown(run),
+            Hiding::Words => run.iter().filter(spoken).cloned().collect(),
+            Hiding::Nothing => run.to_vec(),
+        }
+    }
+}
+
+/// The entry that began the open run, 0 when none is open, with when that was and what the run has said.
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct RunStart {
+    pub entry: i64,
+    pub at: i64,
+    pub speech: Speech,
+}
+
+impl RunStart {
+    pub fn learn(&mut self, entry: &Entry) {
+        if entry.data.kind() == Kind::End {
+            *self = RunStart::default();
+            return;
+        }
+        if self.entry == 0 && entry.data.in_run() {
+            self.entry = entry.seq;
+            self.at = started_at(&entry.data);
+        }
+        self.speech.hear(&entry.data);
+    }
+
+    fn lasted(&self, end: i64) -> Option<i64> {
+        match self.at != 0 && end >= self.at {
+            true => nonzero(end - self.at),
+            false => None,
+        }
+    }
+}
+
+fn started_at(data: &Data) -> i64 {
+    match data {
+        Data::User(data) => data.at,
+        Data::Attn(data) => data.at,
+        Data::Assistant(data) => data.at,
+        Data::Reasoning(data) => data.at,
+        Data::Call(data) => data.started,
+        Data::Notice(_) | Data::End(_) | Data::Card(_) => 0,
+    }
+}
+
+/// Leaves out the entries of the runs that show nothing.
+fn shown(entries: &[Entry], hides: Hiding) -> Vec<Entry> {
+    let ended = |entry: &Entry| entry.data.kind() == Kind::End;
+    let open = entries.iter().rposition(ended).map_or(0, |end| end + 1);
+    let (mut kept, _) = chatlog::without_silent_runs(&entries[..open]);
+    kept.extend(hides.shown(&entries[open..]));
+    kept
+}
+
+enum Drawn {
+    Call(Box<ChatCallRow>),
+    Row(Box<RawValue>),
+}
+
+/// None for a row that no JSON can say.
+fn drawn(row: &impl Serialize) -> Option<Drawn> {
+    to_raw_value(row).ok().map(Drawn::Row)
+}
+
+#[derive(Default)]
+struct Placed {
+    row: Option<Drawn>,
+    id: String,
+    seq: i64,
+    end: bool,
+    message: bool,
+    folds: bool,
+    /// What the call used, and on what.
+    call: Option<(ToolKind, String)>,
+    began: i64,
+    ended_at: i64,
+}
+
+pub fn rows(entries: &[Entry], options: &Options) -> Vec<Row> {
+    let (items, held) = place(&shown(entries, options.hides), options);
+    let (mut rows, mut made) = fold(items, options.over || !options.work.is_empty());
+    made.extend(held);
+    if !options.work.is_empty() {
+        rows = made.remove(&options.work).unwrap_or_default();
+    }
+    let row = |placed: Placed| {
+        let json = match placed.row? {
+            Drawn::Call(row) => to_raw_value(&row).ok()?,
+            Drawn::Row(json) => json,
+        };
+        Some(Row {
+            id: placed.id,
+            json,
+        })
+    };
+    rows.into_iter().filter_map(row).collect()
+}
+
+/// Makes each entry's row. A call that another call made, as a subagent's do, is held under that call when that call is
+/// among the entries. Otherwise it is a row of its own while it waits on the person's answer, and no row at all once it
+/// does not.
+fn place(entries: &[Entry], options: &Options) -> (Vec<Placed>, HashMap<String, Vec<Placed>>) {
+    let last_end = entries
+        .iter()
+        .rposition(|entry| entry.data.kind() == Kind::End);
+    let newest = entries
+        .iter()
+        .rposition(|entry| entry.data.kind() != Kind::Card);
+    let mut cards = Vec::new();
+    let mut parents = HashMap::new();
+    let mut held: HashMap<String, Vec<Placed>> = HashMap::new();
+    let mut items: Vec<Placed> = Vec::with_capacity(entries.len());
+    let mut next = options.run;
+    for (i, entry) in entries.iter().enumerate() {
+        let run = next;
+        next.learn(entry);
+        if entry.data.is_taken_back() {
+            continue;
+        }
+        let run_over = options.over || last_end.is_some_and(|end| i < end);
+        let streaming = truthy(options.live && Some(i) == newest && !run_over);
+        let (id, seq) = (entry.id.clone(), entry.seq);
+        let mut placed = Placed {
+            id: id.clone(),
+            seq,
+            ..Placed::default()
+        };
+        match &*entry.data {
+            Data::User(said) => {
+                let text = match said.shown.is_empty() {
+                    true => &said.text,
+                    false => &said.shown,
+                };
+                placed.row = drawn(&ChatUserRow {
+                    id,
+                    entry: seq,
+                    author: author(Some(&said.author)),
+                    text: text.clone(),
+                    pictures: some_of(&said.pictures),
+                    ask: optional(&said.ask),
+                    at: nonzero(said.at),
+                    ..ChatUserRow::default()
+                });
+                placed.message = true;
+            }
+            Data::Attn(said) => {
+                placed.row = drawn(&ChatAttnRow {
+                    id,
+                    entry: seq,
+                    from: said.from.clone(),
+                    text: said.text.clone(),
+                    at: nonzero(said.at),
+                    ..ChatAttnRow::default()
+                });
+                placed.message = true;
+            }
+            Data::Assistant(said) => {
+                placed.row = drawn(&ChatAssistantRow {
+                    id,
+                    entry: nonzero(seq),
+                    text: said.text.clone(),
+                    streaming,
+                    at: nonzero(said.at),
+                    ..ChatAssistantRow::default()
+                });
+                placed.message = true;
+                placed.began = said.at;
+            }
+            Data::Reasoning(thought) => {
+                placed.row = drawn(&ChatReasoningRow {
+                    id,
+                    entry: nonzero(seq),
+                    text: thought.text.clone(),
+                    streaming,
+                    at: nonzero(thought.at),
+                    ..ChatReasoningRow::default()
+                });
+                placed.folds = true;
+                placed.began = thought.at;
+            }
+            Data::Call(call) => {
+                let row = call_row(entry, call, run_over);
+                placed.folds = row.status != CallStatus::RUNNING.as_str();
+                placed.row = Some(Drawn::Call(Box::new(row)));
+                placed.call = Some((call.tool.clone(), call.subject.clone()));
+                (placed.began, placed.ended_at) = (call.started, call.ended);
+                if let Some(&parent) = parents.get(&call.parent) {
+                    let parent: &mut Placed = &mut items[parent];
+                    parent.folds = false;
+                    if let Some(Drawn::Call(row)) = &mut parent.row {
+                        hold_call(row, call, seq);
+                    }
+                    placed.folds = false;
+                    held.entry(call.parent.clone()).or_default().push(placed);
+                    continue;
+                }
+                if !call.parent.is_empty() && !call.waits() {
+                    continue;
+                }
+                parents.insert(id, items.len());
+            }
+            Data::Notice(notice) => {
+                if notice.quiet() {
+                    continue;
+                }
+                placed.row = drawn(&notice_row(entry, notice));
+            }
+            Data::Card(card) => {
+                placed.row = drawn(&CardRow::new(entry, card));
+                if !card.run.is_empty() {
+                    cards.push(placed);
+                    continue;
+                }
+            }
+            Data::End(end) => {
+                items.push(Placed {
+                    id: id.clone(),
+                    seq,
+                    end: true,
+                    ..Placed::default()
+                });
+                if end.outcome != Outcome::ANSWERED {
+                    placed.row = drawn(&end_row(entry, end, &run));
+                    items.push(placed);
+                } else if run.entry != 0 {
+                    placed.row = drawn(&ChatTurnRow {
+                        id,
+                        entry: seq,
+                        at: nonzero(end.at),
+                        ms: run.lasted(end.at),
+                        ..ChatTurnRow::default()
+                    });
+                    items.push(placed);
+                }
+                items.append(&mut cards);
+                continue;
+            }
+        }
+        items.push(placed);
+    }
+    items.append(&mut cards);
+    (items, held)
+}
+
+fn some_of<T: Clone>(list: &[T]) -> Option<Vec<T>> {
+    (!list.is_empty()).then(|| list.to_vec())
+}
+
+fn hold_call(parent: &mut ChatCallRow, call: &Call, seq: i64) {
+    let calls = parent.calls.get_or_insert_default();
+    *calls.entry(call.tool.to_string()).or_default() += 1;
+    parent.to = nonzero(seq);
+    if call.waits() {
+        *parent.waiting.get_or_insert_default() += 1;
+    }
+}
+
+pub(super) fn call_row(entry: &Entry, call: &Call, run_over: bool) -> ChatCallRow {
+    let status = match call.status == CallStatus::RUNNING && run_over {
+        true => &CallStatus::INTERRUPTED,
+        false => &call.status,
+    };
+    let subject = one_line(&call.subject);
+    let summary = Some(one_line(&call.title)).filter(|summary| *summary != subject);
+    let lasted = match call.ended != 0 && call.ended >= call.started {
+        true => nonzero(call.ended - call.started),
+        false => None,
+    };
+    ChatCallRow {
+        id: entry.id.clone(),
+        entry: entry.seq,
+        kind: call.tool.to_string(),
+        name: call.name.clone(),
+        server: optional(&call.server),
+        command: present_command(&call.tool, &call.subject, &subject),
+        subject: optional(&subject),
+        summary: summary.as_deref().and_then(optional),
+        status: status.to_string(),
+        diff: call.diff.as_ref().map(present_diff),
+        output: present_output(&call.tool, &call.output, status),
+        ms: lasted,
+        approval: call
+            .approval
+            .as_ref()
+            .map(|approval| present_approval(approval, &call.subject)),
+        ..ChatCallRow::default()
+    }
+}
+
+fn present_approval(approval: &Approval, subject: &str) -> ChatCallApproval {
+    let picks = [
+        ApprovalChoice::NOW,
+        ApprovalChoice::SESSION,
+        ApprovalChoice::ALWAYS,
+        ApprovalChoice::REFUSE,
+    ];
+    let mut shown = ChatCallApproval {
+        state: approval.state.to_string(),
+        rule: approval.rule.clone(),
+        words: optional(&approval.words),
+        reason: optional(&approval.reason),
+        choice: picks
+            .contains(&approval.choice)
+            .then(|| approval.choice.to_string()),
+        ..ChatCallApproval::default()
+    };
+    if approval.state == ApprovalState::WAITING {
+        shown.command = optional(subject);
+        if !approval.choices.is_empty() {
+            shown.commands = lists(&approval.commands);
+            shown.choices = lists(&approval.choices);
+            shown.pick = Some(approval.pick);
+        }
+    }
+    shown
+}
+
+fn lists<T: Clone>(of: &[Option<Vec<T>>]) -> Option<Vec<Vec<T>>> {
+    let list = |list: &Option<Vec<T>>| list.clone().unwrap_or_default();
+    (!of.is_empty()).then(|| of.iter().map(list).collect())
+}
+
+fn notice_row(entry: &Entry, notice: &Notice) -> ChatNoticeRow {
+    let mut text = match &notice.compaction {
+        Some(compaction) => compaction_line(&notice.event, compaction),
+        None => notice.text.clone(),
+    };
+    if text.is_empty() {
+        let words = match notice.event.as_str() {
+            "interrupted" => "interrupted",
+            "continued" => "continued",
+            "model" => "switched the model",
+            "compacted" => "compacted the context",
+            _ => "",
+        };
+        let named = notice.author.as_ref().filter(|by| !by.name.is_empty());
+        text = named.map_or(words.into(), |by| format!("{} {words}", by.name));
+    }
+    let withdrawn = notice.withdrawn.iter().map(|input| ChatWithdrawnInput {
+        input: optional(&input.input),
+        author: ChatAuthor {
+            id: input.author.id.clone(),
+            name: input.author.name.clone(),
+        },
+        text: input.text.clone(),
+        pictures: some_of(&input.pictures),
+    });
+    ChatNoticeRow {
+        id: entry.id.clone(),
+        entry: entry.seq,
+        event: notice.event.to_string(),
+        author: author(notice.author.as_ref()),
+        text,
+        at: nonzero(notice.at),
+        requestId: optional(&notice.request_id),
+        withdrawn: Some(withdrawn.collect()).filter(|inputs: &Vec<_>| !inputs.is_empty()),
+        ..ChatNoticeRow::default()
+    }
+}
+
+pub fn compaction_line(event: &NoticeEvent, compaction: &Compaction) -> String {
+    let causes = [
+        (CompactTrigger::IDLE, "while idle"),
+        (CompactTrigger::FULL, "when full"),
+        (CompactTrigger::REQUEST, "on request"),
+        (CompactTrigger::RETURN, "before your message"),
+    ];
+    let mut causes = causes.iter();
+    let cause = causes.find(|(trigger, _)| *trigger == compaction.trigger);
+    let cause = cause.map_or("", |(_, cause)| cause);
+    if *event == NoticeEvent::COMPACTING {
+        return format!("Compacting {cause}…");
+    }
+    if *event == NoticeEvent::COMPACTION_FAILED {
+        return match compaction.message.is_empty() {
+            true => "Compaction failed".into(),
+            false => format!("Compaction failed: {}", compaction.message),
+        };
+    }
+    let (before, after) = (compaction.before, compaction.after);
+    let freed = match (before > 0, after > 0) {
+        (true, true) => format!(" · {} → {} tokens", token_count(before), token_count(after)),
+        (true, false) => format!(" · from {} tokens", token_count(before)),
+        _ => String::new(),
+    };
+    format!("Compacted {cause}{freed}")
+}
+
+fn token_count(n: i64) -> String {
+    let (divisor, unit) = match n {
+        1_000_000_000.. => (1e9, "b"),
+        1_000_000.. => (1e6, "m"),
+        1_000.. => (1e3, "k"),
+        _ => return n.to_string(),
+    };
+    let scaled = n as f64 / divisor;
+    let digits = usize::from(scaled < 100.0 && scaled.fract() != 0.0);
+    let scaled = format!("{scaled:.digits$}");
+    format!("{}{unit}", scaled.strip_suffix(".0").unwrap_or(&scaled))
+}
+
+/// ChatCardRow with its subject as the module wrote it.
+#[derive(Serialize)]
+struct CardRow<'a> {
+    _tag: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    at: Option<i64>,
+    entry: i64,
+    id: &'a str,
+    module: &'a str,
+    screen: &'a str,
+    #[serde(skip_serializing_if = "RawJson::is_empty")]
+    subject: &'a RawJson,
+    text: &'a str,
+}
+
+impl<'a> CardRow<'a> {
+    fn new(entry: &'a Entry, card: &'a Card) -> CardRow<'a> {
+        CardRow {
+            _tag: "card",
+            at: nonzero(card.at),
+            entry: entry.seq,
+            id: &entry.id,
+            module: &card.module,
+            screen: &card.screen,
+            subject: &card.subject,
+            text: &card.text,
+        }
+    }
+}
+
+fn end_row(entry: &Entry, end: &End, run: &RunStart) -> ChatEndRow {
+    let message = match end.message.is_empty() && end.outcome == Outcome::CUT_SHORT {
+        true => "the agent stopped before it answered",
+        false => &end.message,
+    };
+    ChatEndRow {
+        id: entry.id.clone(),
+        entry: entry.seq,
+        outcome: end.outcome.to_string(),
+        message: optional(message),
+        reason: optional(&end.reason),
+        notStarted: truthy(end.not_started),
+        harness: optional(&end.harness),
+        rateLimit: end.rate_limit.as_ref().map(|limit| ChatRateLimit {
+            name: optional(&limit.name),
+            resetsAt: nonzero(limit.resets_at),
+        }),
+        at: nonzero(end.at),
+        ms: run.lasted(end.at),
+        ..ChatEndRow::default()
+    }
+}
+
+pub(super) fn author(author: Option<&Author>) -> Option<ChatAuthor> {
+    let named = author.filter(|author| **author != Author::default())?;
+    Some(ChatAuthor {
+        id: named.id.clone(),
+        name: named.name.clone(),
+    })
+}
+
+/// Puts one row in the place of each stretch of settled calls and thoughts that has two calls or more, and gives beside
+/// the rows what each such row stands for.
+fn fold(items: Vec<Placed>, over: bool) -> (Vec<Placed>, HashMap<String, Vec<Placed>>) {
+    let settles = |placed: &Placed| placed.end || placed.message;
+    let settled = match over {
+        true => items.len(),
+        false => items.iter().rposition(settles).unwrap_or(0),
+    };
+    let (mut rows, mut made) = (Vec::new(), HashMap::new());
+    let mut stretch = Vec::new();
+    for (i, placed) in items.into_iter().enumerate() {
+        if i < settled && placed.folds {
+            stretch.push(placed);
+            continue;
+        }
+        close(&mut stretch, &mut rows, &mut made);
+        if placed.row.is_some() {
+            rows.push(placed);
+        }
+    }
+    close(&mut stretch, &mut rows, &mut made);
+    (rows, made)
+}
+
+fn close(
+    stretch: &mut Vec<Placed>,
+    rows: &mut Vec<Placed>,
+    made: &mut HashMap<String, Vec<Placed>>,
+) {
+    let calls = stretch.iter().filter(|placed| placed.call.is_some());
+    if calls.count() < 2 {
+        rows.append(stretch);
+        return;
+    }
+    let work = work_row(stretch);
+    rows.push(Placed {
+        row: drawn(&work),
+        id: work.id.clone(),
+        seq: work.from,
+        ..Placed::default()
+    });
+    made.insert(work.id, std::mem::take(stretch));
+}
+
+fn work_row(stretch: &[Placed]) -> ChatWorkRow {
+    let mut calls: BTreeMap<String, i64> = BTreeMap::new();
+    let mut files = HashSet::new();
+    let (mut began, mut ended) = (0, 0);
+    for placed in stretch {
+        let Some((tool, subject)) = &placed.call else {
+            continue;
+        };
+        *calls.entry(tool.to_string()).or_default() += 1;
+        if *tool == ToolKind::EDIT && !subject.is_empty() {
+            files.insert(subject);
+        }
+        if began == 0 {
+            began = placed.began;
+        }
+        ended = ended.max(placed.began).max(placed.ended_at);
+    }
+    let seq = |placed: Option<&Placed>| placed.map_or(0, |placed| placed.seq);
+    let from = seq(stretch.first());
+    ChatWorkRow {
+        id: format!("w{from}"),
+        from,
+        to: seq(stretch.last()),
+        calls,
+        files: files.len() as i64,
+        ms: match began != 0 && ended >= began {
+            true => nonzero(ended - began),
+            false => None,
+        },
+        ..ChatWorkRow::default()
+    }
+}

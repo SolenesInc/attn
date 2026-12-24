@@ -12,9 +12,11 @@ pub use query::{Filter, Query, Sort};
 pub use rows::{
     CHANGED, COLLECTION_REDECLARED, COLLECTION_REMOVED, Change, Collection, CountRead, DocStore,
     DocumentRead, Options, QUERY_READING, QueryRead, Write, WriteCheck, Writing, Written,
-    collection_in,
+    collection_in, create_collection_table, document_in,
 };
-pub use schema::{Field, FieldType, Schema, validate_body, validate_document_id};
+pub use schema::{
+    Field, FieldType, Schema, column as field_column, validate_body, validate_document_id,
+};
 pub use text::{TextMatch, TextQuote};
 pub use words::{index_text, original_spans, words};
 

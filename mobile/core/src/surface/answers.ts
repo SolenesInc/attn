@@ -1,0 +1,256 @@
+import { actionOf, ancestorsOf, nodesUnder, same, textProp, type SurfaceNode, type SurfaceTree } from './tree'
+
+export type Verdict = 'kept' | 'skipped'
+export type Step = { readonly index: number; readonly verdicts: Readonly<Record<string, Verdict>> }
+
+/** What the person did to one surface's nodes, by node id, until the program has taken it. */
+export type Draft = {
+  readonly typed: Readonly<Record<string, string>>
+  readonly picked: Readonly<Record<string, ReadonlyArray<string>>>
+  readonly checked: Readonly<Record<string, boolean>>
+  readonly steps: Readonly<Record<string, Step>>
+}
+
+export const emptyDraft: Draft = { typed: {}, picked: {}, checked: {}, steps: {} }
+
+export type Value = string | boolean | ReadonlyArray<string>
+type Values = Readonly<Record<string, Value>>
+
+export const typedIn = (draft: Draft, field: SurfaceNode): string =>
+  draft.typed[field.id] ?? textProp(field, 'value') ?? ''
+
+export const pickedIn = (draft: Draft, choice: SurfaceNode): ReadonlyArray<string> => {
+  const first = textProp(choice, 'value')
+  return draft.picked[choice.id] ?? (first === undefined ? [] : [first])
+}
+
+export const checkedIn = (draft: Draft, check: SurfaceNode): boolean =>
+  draft.checked[check.id] ?? check.props['checked'] === true
+
+export const stepIn = (draft: Draft, steps: SurfaceNode): Step => {
+  const step = draft.steps[steps.id] ?? { index: 0, verdicts: {} }
+  return { ...step, index: Math.min(step.index, steps.children.length) }
+}
+
+/** The draft with `change`, which is what one of the functions below returns. */
+export const drafted = (draft: Draft, change: Draft): Draft => ({
+  typed: { ...draft.typed, ...change.typed },
+  picked: { ...draft.picked, ...change.picked },
+  checked: { ...draft.checked, ...change.checked },
+  steps: { ...draft.steps, ...change.steps },
+})
+
+export const typing = (id: string, text: string): Draft => ({ ...emptyDraft, typed: { [id]: text } })
+
+export const checking = (id: string, checked: boolean): Draft => ({
+  ...emptyDraft,
+  checked: { [id]: checked },
+})
+
+export const picking = (draft: Draft, choice: SurfaceNode, option: string): Draft => {
+  const picked = pickedIn(draft, choice)
+  const next =
+    choice.props['multiple'] !== true
+      ? [option]
+      : picked.includes(option)
+        ? picked.filter((one) => one !== option)
+        : [...picked, option]
+  return { ...emptyDraft, picked: { [choice.id]: next } }
+}
+
+export type StepMove =
+  | { readonly to: 'back' }
+  | { readonly to: 'next'; readonly verdict: Verdict }
+  | { readonly to: 'item'; readonly index: number }
+
+export const stepping = (draft: Draft, steps: SurfaceNode, move: StepMove): Draft => {
+  const { index, verdicts } = stepIn(draft, steps)
+  const item = steps.children[index]
+  const last = steps.children.length
+  const next: Step =
+    move.to === 'back'
+      ? { index: Math.max(0, index - 1), verdicts }
+      : move.to === 'item'
+        ? { index: Math.min(move.index, last), verdicts }
+        : {
+            index: Math.min(index + 1, last),
+            verdicts: item ? { ...verdicts, [item.id]: move.verdict } : verdicts,
+          }
+  return { ...emptyDraft, steps: { [steps.id]: next } }
+}
+
+const valuesUnder = (draft: Draft, node: SurfaceNode): Values =>
+  Object.fromEntries(
+    nodesUnder(node).flatMap((input): ReadonlyArray<readonly [string, Value]> => {
+      switch (input.kind) {
+        case 'field':
+          return [[input.id, typedIn(draft, input)]]
+        case 'check':
+          return [[input.id, checkedIn(draft, input)]]
+        case 'choice': {
+          const picked = pickedIn(draft, input)
+          if (input.props['multiple'] === true) return [[input.id, picked]]
+          return picked[0] === undefined ? [] : [[input.id, picked[0]]]
+        }
+        default:
+          return []
+      }
+    }),
+  )
+
+export type SurfaceEvent =
+  | { readonly on: 'press' }
+  | { readonly on: 'submit' }
+  | { readonly on: 'check'; readonly checked: boolean }
+  | { readonly on: 'pick' }
+  | { readonly on: 'drop'; readonly dragged: string; readonly before: string | null }
+export type SurfaceSend = {
+  readonly nodeId: string
+  readonly action: string
+  readonly args: Readonly<Record<string, unknown>>
+  /** What the program's own tree answers for once this action is ok. The rest stays as the person left it. */
+  readonly takes: Draft
+  /** The form or steps whose answers this action carries. */
+  readonly gives: string | null
+}
+
+const entriesOf = <A>(record: Readonly<Record<string, A>>, keep: (id: string, value: A) => boolean) =>
+  Object.fromEntries(Object.entries(record).filter(([id, value]) => keep(id, value)))
+
+const draftWhere = (
+  draft: Draft,
+  keep: (part: keyof Draft, id: string, value: unknown) => boolean,
+): Draft => ({
+  typed: entriesOf(draft.typed, (id, value) => keep('typed', id, value)),
+  picked: entriesOf(draft.picked, (id, value) => keep('picked', id, value)),
+  checked: entriesOf(draft.checked, (id, value) => keep('checked', id, value)),
+  steps: entriesOf(draft.steps, (id, value) => keep('steps', id, value)),
+})
+
+/** The draft without what an action took, except what the person changed after they sent it. */
+export const draftAfter = (draft: Draft, taken: Draft): Draft =>
+  draftWhere(draft, (part, id, value) => !same(taken[part][id], value))
+
+/** The ids of the nodes that the draft holds something for. */
+export const draftedIds = (draft: Draft): ReadonlyArray<string> => Object.values(draft).flatMap(Object.keys)
+
+export const draftWithout = (draft: Draft, ids: ReadonlySet<string>): Draft =>
+  draftWhere(draft, (_, id) => !ids.has(id))
+
+export const formAround = (tree: SurfaceTree, id: string): SurfaceNode | undefined =>
+  ancestorsOf(tree, id).find(({ kind }) => kind === 'form')
+
+/** The outermost form or steps whose answers hold what the person sets in this node. */
+export const answersAround = (tree: SurfaceTree, id: string): SurfaceNode | undefined => {
+  const node = tree.at.get(id)?.node
+  return [...(node ? [node] : []), ...ancestorsOf(tree, id)]
+    .filter(({ kind }) => kind === 'form' || kind === 'steps')
+    .at(-1)
+}
+
+/** What an event on a node sends to the program, or null when the program gave it no action. */
+export const sendOf = (
+  tree: SurfaceTree,
+  draft: Draft,
+  id: string,
+  event: SurfaceEvent,
+): SurfaceSend | null => {
+  const node = tree.at.get(id)?.node
+  if (!node) return null
+  const send = (
+    action: string | undefined,
+    args: Readonly<Record<string, unknown>>,
+    { takes = emptyDraft, gives = null }: Partial<Pick<SurfaceSend, 'takes' | 'gives'>> = {},
+  ): SurfaceSend | null => (action === undefined ? null : { nodeId: id, action, args, takes, gives })
+  switch (event.on) {
+    case 'press': {
+      const form = node.kind === 'button' ? formAround(tree, id) : undefined
+      return form
+        ? send(actionOf(node, 'press'), { values: valuesUnder(draft, form) }, { gives: form.id })
+        : send(actionOf(node, 'press'), {})
+    }
+    case 'submit':
+      switch (node.kind) {
+        case 'form':
+          return send(
+            actionOf(node, 'submit') ?? 'submit',
+            { values: valuesUnder(draft, node) },
+            { gives: id },
+          )
+        case 'steps': {
+          const { verdicts } = stepIn(draft, node)
+          const items = node.children.map(
+            (item) =>
+              [
+                item.id,
+                { verdict: verdicts[item.id] ?? 'unseen', values: valuesUnder(draft, item) },
+              ] as const,
+          )
+          return send(
+            actionOf(node, 'submit') ?? 'submit',
+            {
+              items: Object.fromEntries(items),
+              values: Object.assign({}, ...items.map(([, { values }]) => values)),
+            },
+            { gives: id },
+          )
+        }
+        default: {
+          const text = typedIn(draft, node)
+          const gives = node.props['clears'] === true || node.props['value'] !== undefined
+          return send(actionOf(node, 'submit'), { text }, gives ? { takes: typing(id, text) } : {})
+        }
+      }
+    case 'check':
+      return send(
+        actionOf(node, 'change'),
+        { checked: event.checked },
+        { takes: checking(id, event.checked) },
+      )
+    case 'pick': {
+      const picked = pickedIn(draft, node)
+      return send(
+        actionOf(node, 'change'),
+        node.props['multiple'] === true ? { values: picked } : { value: picked[0] },
+      )
+    }
+    case 'drop':
+      return send(textProp(node, 'drop'), {
+        dragged: event.dragged,
+        ...(event.before === null ? {} : { before: event.before }),
+      })
+  }
+}
+
+/** Whether the node `target` takes a drop of `dragged`: not onto itself or a node under it. */
+export const takesDrop = (tree: SurfaceTree, target: string, dragged: string): boolean =>
+  target !== dragged &&
+  textProp(tree.at.get(target)!.node, 'drop') !== undefined &&
+  !ancestorsOf(tree, target).some(({ id }) => id === dragged)
+
+/** The tree as it is once `dragged` stands under `target`, which the phone draws until the program answers. */
+export const moved = (
+  tree: SurfaceTree,
+  target: string,
+  dragged: string,
+  before: string | null,
+): SurfaceTree => {
+  const node = tree.at.get(dragged)?.node
+  if (!node || !tree.at.has(target)) return tree
+  const rebuilt = (one: SurfaceNode): SurfaceNode => {
+    const rest = one.children.filter(({ id }) => id !== dragged)
+    const at = before === null ? -1 : rest.findIndex(({ id }) => id === before)
+    const placed =
+      one.id !== target ? rest : at < 0 ? [...rest, node] : [...rest.slice(0, at), node, ...rest.slice(at)]
+    const children = placed.map((child) => (child.id === dragged ? child : rebuilt(child)))
+    return children.length === one.children.length &&
+      children.every((child, index) => child === one.children[index])
+      ? one
+      : { ...one, children }
+  }
+  return { ...tree, roots: tree.roots.filter(({ id }) => id !== dragged).map(rebuilt) }
+}
+
+/** What a step is called in the summary: its heading, label or text, else its id. */
+export const labelOf = (item: SurfaceNode): string =>
+  textProp(item, 'head') || textProp(item, 'label') || textProp(item, 'text') || item.id

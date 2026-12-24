@@ -1,10 +1,10 @@
 use attn_protocol::{RunCommandMessage, session_id};
 use attn_rt::golang::quote;
 use attn_rt::receive::SocketCaller;
+use attn_store::StoreError;
 use serde_json::{Value, json};
 
 use super::Daemon;
-use crate::store::{SessionProfile, StoreError};
 
 /// Whose sessions a command sees: those of one profile, or all when none is named.
 #[derive(Debug)]
@@ -93,39 +93,42 @@ impl Daemon {
         Ok(Caller { profile })
     }
 
+    /// Go's resolveSession, for the profile of the session.
     async fn named_session(&self, named: &str, scope: &str) -> Result<String, CommandRefusal> {
-        let sessions = self.store.sessions_named(scope).await?;
-        let (open, closed): (Vec<_>, Vec<_>) = sessions.iter().partition(|known| known.open);
-        if let Some(exact) = sessions.iter().find(|known| known.id == named) {
-            return Ok(exact.profile_id.clone());
+        let in_scope = |profile: &String| scope.is_empty() || profile == scope;
+        let open = self.store.session(named).await.map(|s| s.profile_id);
+        if let Some(profile) = open.filter(in_scope) {
+            return Ok(profile);
+        }
+        let entry = self.store.session_ledger_entry(named).await;
+        if let Some(profile) = entry.map(|entry| entry.profile_id).filter(in_scope) {
+            return Ok(profile);
         }
         let live = named.strip_prefix("session:").unwrap_or(named);
-        for (known, reference) in [(open, live), (closed, named)] {
-            let mut matching = known
-                .into_iter()
-                .filter(|known: &&SessionProfile| session_id::names(reference, &known.id));
-            match (matching.next(), matching.next()) {
-                (Some(found), None) if !reference.is_empty() => {
-                    return Ok(found.profile_id.clone());
-                }
-                (Some(_), Some(_)) if !reference.is_empty() => {
-                    return Err(CommandRefusal::argument(
-                        "ambiguous_session",
-                        format!(
-                            "the caller {} matches more than one session; give more of the full id",
-                            quote(named)
-                        ),
-                    ));
-                }
-                _ => {}
+        if !live.is_empty() {
+            let mut open = self.store.sessions("").await;
+            open.retain(|session| in_scope(&session.profile_id));
+            if let Some(exact) = open.iter().find(|session| session.id == live) {
+                return Ok(exact.profile_id.clone());
+            }
+            open.retain(|session| session_id::names(live, &session.id));
+            match open.as_slice() {
+                [] => {}
+                [only] => return Ok(only.profile_id.clone()),
+                _ => return Err(ambiguous_session(named)),
             }
         }
-        Err(unknown_session(named))
+        let closed = self.store.closed_sessions_named(named, scope, 2).await?;
+        match closed.as_slice() {
+            [] => Err(unknown_session(named)),
+            [only] => Ok(only.profile_id.clone()),
+            _ => Err(ambiguous_session(named)),
+        }
     }
 
     /// The id and the name of the profile that --profile means.
     async fn requested_profile(&self, asked: &str) -> Result<(String, String), CommandRefusal> {
-        let live = self.store.list_profiles().await?;
+        let live = self.store.list_profiles(false).await?;
         let found = live.iter().find(|profile| {
             profile.id == asked || profile.name.to_lowercase() == asked.to_lowercase()
         });
@@ -160,6 +163,16 @@ impl Daemon {
             ),
         ))
     }
+}
+
+fn ambiguous_session(named: &str) -> CommandRefusal {
+    CommandRefusal::argument(
+        "ambiguous_session",
+        format!(
+            "the caller {} matches more than one session; give more of the full id",
+            quote(named)
+        ),
+    )
 }
 
 fn unknown_session(id: &str) -> CommandRefusal {

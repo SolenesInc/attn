@@ -5,71 +5,101 @@
 
 #![cfg(any(target_os = "ios", target_os = "android", test))]
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use attn_tile::store::Change;
-use attn_tile::{Called, Data, Given, Keep, Kept, Saved, Scripts};
+use attn_tile::{AskPart, AsksOf, Called, Data, Given, Keep, Kept, Outcome, Saved, Scripts};
+use attn_ui::blocks::Stack;
 use attn_ui::colors::scheme_for;
+use attn_ui::system::{Button, RING_REACH, Type, words};
 #[cfg(any(target_os = "ios", target_os = "android"))]
 use rune::embed::{EmbedFrame, LayerHost};
 use rune::{AppSpec, Cx, El, Key, KeyEvent, Mods, TouchPhase, Tx, Waker, col};
 use serde_json::{Value, json};
+
+use editor::Editor;
+use pictures::Pictures;
 
 #[cfg(not(any(target_os = "ios", target_os = "android")))]
 use headless::{EmbedFrame, LayerHost};
 
 #[cfg(target_os = "android")]
 mod android;
+mod editor;
 #[cfg(not(any(target_os = "ios", target_os = "android")))]
 mod headless;
 #[cfg(target_os = "ios")]
 mod ios;
+mod pictures;
 #[cfg(all(test, not(any(target_os = "ios", target_os = "android"))))]
 mod tests;
 
 const TILE: &str = "phone";
-const OPEN_AGENT: &str = "agent.open";
-/// What `mobile/app/src/ModuleScreen.ts` opens an agent on.
-const PHONE_OPENS: &str = "open";
+const SHOW_ASK: &str = "asks.show";
+/// Where the home puts the answered asks that shown cards are about, which only `ui.ask` draws.
+const ANSWERED: &str = "asks_answered";
+/// What a card grows by while it shows a menu or popover, which draws inside the card's view.
+/// attn's menu of how long to snooze an agent is 331 points tall, plus 8 points either side.
+const POPOVER_ROOM: f32 = 350.0;
 
 /// A module's screen: the module name and the script that starts it among the module's files.
 struct Module {
     name: String,
     entry: String,
     files: Arc<BTreeMap<String, String>>,
+    subject: Data,
 }
 
-/// What a screen asked of the phone app's own navigation.
-struct Ask {
-    command: &'static str,
-    args: Data,
+/// What the phone knows of an ask that a screen draws.
+struct Asked {
+    subject: String,
+    answered: bool,
 }
 
 pub struct Phone {
     scripts: Scripts<Phone, ()>,
     module: Option<Module>,
     fed: HashSet<Vec<String>>,
+    asks: HashMap<String, Asked>,
+    asks_moved: u64,
     now: String,
     dark: bool,
     shown: bool,
     update_ms: f64,
-    asked: Vec<Ask>,
+    asked: Vec<Value>,
+    waiting: HashMap<String, Outcome>,
     saves: Vec<Saved>,
+    fits: bool,
+    height: f32,
+    pictures: Pictures,
 }
 
 impl Phone {
-    fn new(dark: bool) -> Phone {
+    fn new(dark: bool, scale: f32) -> Phone {
+        let mut scripts = Scripts::default();
+        scripts.keep_fields(|phone: &mut Phone| phone.scripts.fields_mut());
+        scripts.draw_asks(AsksOf {
+            draw: ask_link,
+            reads: |phone| phone.asks_moved,
+        });
         Phone {
-            scripts: Scripts::default(),
+            scripts,
             module: None,
             fed: HashSet::new(),
+            asks: HashMap::new(),
+            asks_moved: 0,
             now: String::new(),
             dark,
             shown: false,
             update_ms: 0.0,
             asked: Vec::new(),
+            waiting: HashMap::new(),
             saves: Vec::new(),
+            fits: false,
+            height: 0.0,
+            pictures: Pictures::new(scale),
         }
     }
 
@@ -91,14 +121,25 @@ impl Phone {
                 log(&format!("{TILE}: {problem}"));
             }
         }
-        follow.changed
+        self.pictures.settle() || follow.changed
     }
 
-    #[allow(clippy::disallowed_methods)]
+    /// Asks the phone app for the pictures the screen came to draw, `{"id", "picture"}`, which it
+    /// answers with the `file` it saved each in.
+    fn want_pictures(&mut self) {
+        if !self.shown {
+            return;
+        }
+        let turn = self.scripts.pictures_drawn();
+        for src in (self.pictures).follow(turn, || self.scripts.pictures(&())) {
+            let id = ask_id();
+            self.pictures.ask(&id, &src);
+            self.asked.push(json!({ "id": id, "picture": src }));
+        }
+    }
+
     fn tell_time(&mut self) {
-        let ms = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |d| d.as_millis() as i64);
+        let ms = now_ms();
         self.scripts.set_now_ms(ms);
         let now = attn_tile::screen::instant(ms);
         if now != self.now {
@@ -107,55 +148,77 @@ impl Phone {
         }
     }
 
-    /// A screen's `attn.run` or store write: the phone opens an agent through its own navigation,
-    /// and does nothing else a screen asks yet.
+    /// A screen's `attn.run` or store write, which the phone app carries out and answers with
+    /// [`Phone::answer`]. A command with a dot in its name is attn's own.
     fn carry_out(&mut self, called: Called<()>) {
         let Called {
             command,
             args,
             write,
             unprompted,
-            outcome,
+            mut outcome,
             ..
         } = called;
+        let id = ask_id();
+        let mut ask = json!({ "id": id });
         if let Some(change) = write {
-            let name = if change.value.is_some() {
-                "store.put"
-            } else {
-                "store.remove"
-            };
-            return outcome.refused(format!(
-                "{name}: on the phone a screen writes only data with in = \"window\" or \"machine\"; the home's data is written on the desktop"
-            ));
+            ask["path"] = json!(change.path);
+            if let Some(value) = &change.value {
+                ask["value"] = value.to_json();
+            }
+        } else {
+            let attns = command.contains('.');
+            if attns && unprompted {
+                return outcome.needs_press(&command);
+            }
+            if !attns {
+                outcome.run(&id);
+            }
+            ask["command"] = json!(command);
+            ask["args"] = args.to_json();
+            ask["unprompted"] = json!(unprompted);
         }
-        if unprompted && command == OPEN_AGENT {
-            return outcome.needs_press(&command);
+        self.asked.push(ask);
+        self.waiting.insert(id, outcome);
+    }
+
+    /// Takes how what a screen asked ended, `{"id", "outcome", "reason"?, "result"?, "file"?}`.
+    fn answer(&mut self, answer: &Value) {
+        let away = answer["outcome"].as_str() == Some("unknown");
+        let id = answer["id"].as_str().unwrap_or_default();
+        if (self.pictures).answer(id, answer["file"].as_str(), away) {
+            return;
         }
-        let id = match &args {
-            Data::Map(fields) => fields.get("id").and_then(Data::as_str).map(str::to_owned),
-            _ => None,
+        let Some(outcome) = (answer["id"].as_str()).and_then(|id| self.waiting.remove(id)) else {
+            return;
         };
-        match (command.as_str(), id) {
-            (OPEN_AGENT, Some(id)) if self.fed.contains(&session_path(&id)) => {
-                self.asked.push(Ask {
-                    command: PHONE_OPENS,
-                    args,
-                });
-                outcome.ok();
-            }
-            (OPEN_AGENT, Some(id)) => outcome.refused(format!("No agent {id} on this phone")),
-            (OPEN_AGENT, None) => {
-                outcome.refused(format!("attn.run(\"{OPEN_AGENT}\") needs id, the agent's id"))
-            }
-            _ => outcome.refused(format!(
-                "attn.run(\"{command}\"): on the phone a screen runs {OPEN_AGENT}; the rest of attn's commands run on the desktop"
-            )),
+        let reason = answer["reason"].as_str().map(str::to_owned);
+        match answer["outcome"].as_str() {
+            Some("ok") => match answer.get("result") {
+                Some(result) if !result.is_null() => outcome.answered(data(result)),
+                _ => outcome.ok(),
+            },
+            Some("refused") => outcome.refused(reason.unwrap_or_default()),
+            _ => outcome.unknown(reason),
         }
     }
 
-    /// Takes changes to attn's data, `{"reset": bool, "changes": [{"path": [...], "value"?: ...}]}`.
-    /// A reset holds every item, and removes what the phone was given before and it lacks.
+    /// Takes changes to the data of a module, or of attn under the name `attn`,
+    /// `{"module", "reset": bool, "changes": [{"path": [...], "value"?: ...}]}`. A reset holds
+    /// every item, and removes what the phone was given of that module before and it lacks.
+    /// `{"saves": [...]}`, as [`View::take_saves`] gives them, is what another card on this phone
+    /// saved of the data they both keep.
     fn feed(&mut self, fed: &Value) {
+        if let Some(saves) = fed["saves"].as_array() {
+            let text = |save: &Value, field| save[field].as_str().unwrap_or_default().to_owned();
+            let saved = saves.iter().map(|save| Saved {
+                profile: String::new(),
+                module: text(save, "module"),
+                name: text(save, "name"),
+                value: save.get("value").map(data),
+            });
+            return self.scripts.hear_saved(saved.collect());
+        }
         let mut changes = Vec::new();
         let mut put = HashSet::new();
         for change in fed["changes"].as_array().into_iter().flatten() {
@@ -165,6 +228,7 @@ impl Phone {
             if path.is_empty() {
                 continue;
             }
+            self.hear_ask(&path, change["value"]["subject"].as_str());
             match change.get("value") {
                 Some(value) if !value.is_null() => {
                     put.insert(path.clone());
@@ -178,17 +242,37 @@ impl Phone {
             }
         }
         if fed["reset"].as_bool() == Some(true) {
+            self.pictures.ask_again();
             let gone: Vec<Vec<String>> = (self.fed.iter())
+                .filter(|path| path.first().map(String::as_str) == fed["module"].as_str())
                 .filter(|path| !put.contains(*path))
                 .cloned()
                 .collect();
             for path in gone {
                 self.fed.remove(&path);
+                self.hear_ask(&path, None);
                 changes.push(Change::remove(path));
             }
         }
+        changes.retain(|change| change.path.get(1).is_none_or(|slice| slice != ANSWERED));
         if !changes.is_empty() {
             self.scripts.apply(changes);
+        }
+    }
+
+    /// Takes the subject of an ask that came to be open or answered, or none once it is not.
+    fn hear_ask(&mut self, path: &[String], subject: Option<&str>) {
+        let [_, slice, id] = path else { return };
+        let answered = slice == ANSWERED;
+        if !answered && slice != "asks" {
+            return;
+        }
+        self.asks_moved += 1;
+        if let Some(subject) = subject {
+            let subject = subject.to_owned();
+            self.asks.insert(id.clone(), Asked { subject, answered });
+        } else if (self.asks.get(id)).is_some_and(|ask| ask.answered == answered) {
+            self.asks.remove(id);
         }
     }
 
@@ -212,13 +296,81 @@ impl Phone {
         self.saves.extend(unsaved);
     }
 
+    fn wanted_height(&self) -> f32 {
+        if self.height == 0.0 || self.scripts.returned_nil(&()) {
+            return 0.0;
+        }
+        let drawn = self.height + 2.0 * RING_REACH;
+        match self.scripts.popovers(&()).is_empty() {
+            true => drawn,
+            false => drawn + POPOVER_ROOM,
+        }
+    }
+
     fn unused() -> Phone {
         unreachable!("a phone view's state comes from View::new")
     }
 }
 
-fn session_path(id: &str) -> Vec<String> {
-    ["attn", "sessions", id].map(str::to_owned).to_vec()
+/// Names one thing a screen asked, among all that this app's screens ask: it is also the id of the
+/// run on the home when the module's own command runs.
+fn ask_id() -> String {
+    static ASKED: AtomicU64 = AtomicU64::new(0);
+    let asked = ASKED.fetch_add(1, Ordering::Relaxed);
+    format!("card-{:x}-{asked}", now_ms())
+}
+
+#[allow(clippy::disallowed_methods)]
+fn now_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as i64)
+}
+
+/// A screen's `ui.ask`: what the ask is about, and a button that opens it on the phone's own page.
+fn ask_link(phone: &Phone, part: &AskPart) -> Option<El> {
+    let Asked { subject, answered } = phone.asks.get(part.ask)?;
+    let t = scheme_for(None).colors(part.dark).ui;
+    let ask = part.ask.to_owned();
+    let label = if *answered {
+        "See the answer"
+    } else {
+        "Answer"
+    };
+    let open: El = Button::new(label)
+        .on_press(move |phone: &mut Phone, _: &mut Tx| {
+            phone.asked.push(json!({
+                "id": ask_id(), "command": SHOW_ASK, "args": { "id": ask }, "unprompted": false,
+            }));
+        })
+        .build(&t)
+        .key(format!("{}.open", part.key))
+        .into();
+    Some(
+        Stack::apart()
+            .key(part.key.to_owned())
+            .w_full()
+            .items_start()
+            .child(
+                words(subject.clone(), Type::Body, t.text_primary)
+                    .w_full()
+                    .wrap(),
+            )
+            .child(open),
+    )
+}
+
+/// A card has no frame of its own: it draws on the page of the phone's chat, `page` in
+/// `mobile/app/src/ui.ts`, as a card on the desktop draws on the chat's. The app lets the view
+/// reach [`RING_REACH`] outside the card, so the ring of a focused field is not cut.
+#[allow(clippy::disallowed_methods)]
+fn on_page(card: El, dark: bool) -> El {
+    let page = rune::color::hex(if dark { "#121211" } else { "#f6f6f4" });
+    let around = col().w_full().h_full().padding(RING_REACH).child(card);
+    match page {
+        Some(page) => around.fill(page),
+        None => around,
+    }
 }
 
 fn view(phone: &Phone, cx: &mut Cx<Phone>) -> El {
@@ -231,15 +383,28 @@ fn view(phone: &Phone, cx: &mut Cx<Phone>) -> El {
             &module.name,
             &module.entry,
             &module.files,
-            None,
+            Some(phone.pictures.given()),
             Given {
                 dark: phone.dark,
-                subject: Data::Nil,
+                subject: module.subject.clone(),
+                rings_reach_out: phone.fits,
             },
         )
     });
+    let popovers = phone.scripts.popovers(&());
+    if phone.fits {
+        let card = col()
+            .w_full()
+            .on_layout_tx(|phone: &mut Phone, [_, _, _, h], tx: &mut Tx| {
+                phone.height = h;
+                tx.live_only();
+            })
+            .children(body);
+        return on_page(card, phone.dark).children(popovers);
+    }
     let t = scheme_for(None).colors(cx.system_dark()).ui;
-    col().w_full().h_full().fill(t.bg_tile).children(body)
+    let tile = col().w_full().h_full().fill(t.bg_tile);
+    tile.children(body).children(popovers)
 }
 
 fn poll(phone: &mut Phone, now: f64, tx: &mut Tx) -> bool {
@@ -247,6 +412,7 @@ fn poll(phone: &mut Phone, now: f64, tx: &mut Tx) -> bool {
 }
 
 fn setup(phone: &mut Phone, waker: Waker) {
+    phone.pictures.start(waker.clone());
     phone.scripts.set_waker(waker);
 }
 
@@ -265,15 +431,19 @@ pub struct Frame {
     pub animating: bool,
     pub wake_after: Option<f64>,
     pub asked: bool,
+    pub edited: bool,
+    /// How tall the screen is, or 0 while its render returns nil.
+    pub height: f32,
 }
 
 pub struct View {
     host: LayerHost<Phone>,
+    editor: Option<Editor>,
 }
 
 impl View {
     fn new(host: LayerHost<Phone>) -> View {
-        View { host }
+        View { host, editor: None }
     }
 
     pub fn frame(&mut self) -> Frame {
@@ -287,16 +457,25 @@ impl View {
         if drew {
             phone.update_ms = cpu_us as f64 / 1000.0;
         }
+        phone.want_pictures();
+        let editor = phone.scripts.fields_mut().focused().map(Editor::of);
+        let edited = editor != self.editor;
+        self.editor = editor;
         Frame {
             drew,
             animating,
             wake_after: wake_after_secs,
             asked: !phone.asked.is_empty() || !phone.saves.is_empty(),
+            edited,
+            height: phone.wanted_height(),
         }
     }
 
     pub fn resize(&mut self, w: f32, h: f32, scale: f32) {
         self.host.resize((w, h), scale);
+        self.host
+            .runtime_mut()
+            .update(move |phone, _| phone.pictures.scale = scale);
     }
 
     pub fn touch(&mut self, id: u64, phase: i32, x: f32, y: f32, time: f64) {
@@ -327,6 +506,43 @@ impl View {
         }
     }
 
+    /// Draws the screen at its own height, which each [`Frame`] reports, whatever the view's is.
+    pub fn set_fits(&mut self, fits: bool) {
+        self.host
+            .runtime_mut()
+            .update(move |phone, _| phone.fits = fits);
+    }
+
+    #[cfg(target_os = "android")]
+    pub fn height(&self) -> f32 {
+        self.host.runtime().state.wanted_height()
+    }
+
+    /// What the hidden native field shows once a frame says `edited`, as JSON
+    /// `{"text", "start", "end"}`, or none while no field has the keyboard.
+    pub fn editor(&self) -> Option<String> {
+        self.editor.as_ref().map(Editor::json)
+    }
+
+    /// The person changed the hidden native field to `text`, with `start..end` selected.
+    pub fn typed(&mut self, text: &str, start: usize, end: usize) {
+        let now = Editor::new(text, start, end);
+        if let Some(was) = self.editor.replace(now.clone()) {
+            editor::change(self.host.runtime_mut(), &was, &now);
+        } else {
+            self.editor = None;
+        }
+    }
+
+    pub fn leave_field(&mut self) {
+        self.host.runtime_mut().update(|_, tx| tx.blur());
+    }
+
+    /// Where the caret of the field that has the keyboard is, `[x, y, w, h]`.
+    pub fn caret(&self) -> Option<[f32; 4]> {
+        self.host.runtime().ime_area
+    }
+
     pub fn drags(&self, x: f32, y: f32) -> bool {
         self.host
             .runtime()
@@ -340,6 +556,7 @@ impl View {
             if !shown {
                 phone.follow(tx.clock(), tx);
                 phone.saves.extend(phone.scripts.take_unsaved());
+                phone.pictures.let_go();
             }
         });
     }
@@ -353,14 +570,26 @@ impl View {
     }
 
     /// A module's screen to run: `name` is its module, `entry` is the
-    /// screen's script among `files`, a JSON object of each file's path and text.
-    pub fn set_module(&mut self, name: &str, entry: &str, files: &str) -> Result<(), String> {
+    /// screen's script among `files`, a JSON object of each file's path and text, and `subject`
+    /// is the JSON of what the screen is about, or empty.
+    pub fn set_module(
+        &mut self,
+        name: &str,
+        entry: &str,
+        files: &str,
+        subject: &str,
+    ) -> Result<(), String> {
         let files: BTreeMap<String, String> =
             serde_json::from_str(files).map_err(|e| e.to_string())?;
+        let subject = match subject {
+            "" => Data::Nil,
+            subject => data(&serde_json::from_str(subject).map_err(|e| e.to_string())?),
+        };
         let module = Module {
             name: name.to_owned(),
             entry: entry.to_owned(),
             files: Arc::new(files),
+            subject,
         };
         self.host
             .runtime_mut()
@@ -377,7 +606,16 @@ impl View {
         Ok(())
     }
 
-    /// Changes to attn's data the screen reads, as [`Phone::feed`] takes them.
+    /// How something the screen asked ended, as [`Phone::answer`] takes it.
+    pub fn answer(&mut self, answer: &str) -> Result<(), String> {
+        let answer: Value = serde_json::from_str(answer).map_err(|e| e.to_string())?;
+        self.host
+            .runtime_mut()
+            .update(move |phone, _| phone.answer(&answer));
+        Ok(())
+    }
+
+    /// Changes to the data the screen reads, as [`Phone::feed`] takes them.
     pub fn feed(&mut self, fed: &str) -> Result<(), String> {
         let fed: Value = serde_json::from_str(fed).map_err(|e| e.to_string())?;
         self.host
@@ -395,18 +633,13 @@ impl View {
         )
     }
 
-    /// What the script asked since the last call, as a JSON array, or none when it asked nothing.
+    /// What the script asked since the last call, or none: a JSON array of commands
+    /// `{"id", "command", "args", "unprompted"}` and of writes to the module's data at the home
+    /// `{"id", "path", "value"?}`, with no value to remove what is there. Each waits for
+    /// [`View::answer`].
     pub fn take_asks(&mut self) -> Option<String> {
         let asked = std::mem::take(&mut self.host.runtime_mut().state.asked);
-        (!asked.is_empty()).then(|| {
-            Value::Array(
-                asked
-                    .iter()
-                    .map(|ask| json!({ "command": ask.command, "args": ask.args.to_json() }))
-                    .collect(),
-            )
-            .to_string()
-        })
+        (!asked.is_empty()).then(|| Value::Array(asked).to_string())
     }
 
     /// The data for the phone app to save since the last call, as a JSON array of

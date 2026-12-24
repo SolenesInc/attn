@@ -275,14 +275,6 @@ fn names_in(dir: &OwnedFd) -> Result<Vec<Vec<u8>>, Errno> {
     Ok(names)
 }
 
-/// Go's os.TempDir, for which an empty TMPDIR is none.
-pub fn temp_dir() -> PathBuf {
-    match std::env::var_os("TMPDIR") {
-        Some(dir) if !dir.is_empty() => dir.into(),
-        _ => "/tmp".into(),
-    }
-}
-
 /// True unless the disk says that nothing is there: what cannot be looked at may exist.
 pub fn exists(fs: &Fs, path: &str) -> bool {
     !lstat(fs, path).is_err_and(|err| err.not_found())

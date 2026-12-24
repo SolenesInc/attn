@@ -1,14 +1,6 @@
 mod daemon;
 mod isolation;
-mod layouttree;
 mod pausepoints;
-mod pty;
-mod pty_launch;
-mod ptybackend;
-mod ptyhost;
-mod ptyworker;
-mod sessionmonitor;
-mod store;
 mod unconverted;
 
 use std::process::ExitCode;
@@ -74,6 +66,8 @@ fn run() -> ExitCode {
 }
 
 fn main() -> ExitCode {
+    attn_rt::process::launch_if_asked();
+    attn_rt::process::raise_open_files();
     let args: Vec<String> = std::env::args().skip(1).collect();
     let identity = |name: &str| args.iter().any(|arg| arg == name);
     if identity("--build-info-json") {

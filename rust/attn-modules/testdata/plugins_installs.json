@@ -1,0 +1,6021 @@
+{
+ "git": {
+  "": false,
+  "./a.tar.gz": false,
+  "/abs/repo": false,
+  "HTTPS://HOST/r": true,
+  "file:///r": false,
+  "ftp://host/r": false,
+  "git://host/r": true,
+  "git@host": false,
+  "git@host:repo": true,
+  "host:repo": false,
+  "http://host": true,
+  "https:///r": false,
+  "https://[bad": false,
+  "https://host/repo": true,
+  "repo": false,
+  "ssh://host/r": true
+ },
+ "names": {
+  "": false,
+  "-": true,
+  ".": false,
+  "..": false,
+  ".a": false,
+  "a": true,
+  "a b": true,
+  "a.": true,
+  "a/b": false,
+  "a\\b": false,
+  "ü": true
+ },
+ "scenarios": [
+  {
+   "name": "discover",
+   "tree": [
+    {
+     "path": "installed/zeta/attn-plugin.toml",
+     "content": "name = \"alpha\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+     "mode": 420
+    },
+    {
+     "path": "installed/zeta/index.ts",
+     "content": "// alpha\n",
+     "mode": 420
+    },
+    {
+     "path": "installed/beta/attn-plugin.toml",
+     "content": "name = \"beta\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+     "mode": 420
+    },
+    {
+     "path": "installed/beta/index.ts",
+     "content": "// beta\n",
+     "mode": 420
+    },
+    {
+     "path": "installed/.gamma.install-1/attn-plugin.toml",
+     "content": "name = \"gamma\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+     "mode": 420
+    },
+    {
+     "path": "installed/.gamma.install-1/index.ts",
+     "content": "// gamma\n",
+     "mode": 420
+    },
+    {
+     "path": "elsewhere/linked/attn-plugin.toml",
+     "content": "name = \"linked\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+     "mode": 420
+    },
+    {
+     "path": "elsewhere/linked/index.ts",
+     "content": "// linked\n",
+     "mode": 420
+    },
+    {
+     "path": "elsewhere/linked/.attn-source.json",
+     "content": "{\"source\":\"/s\",\"kind\":\"path\"}",
+     "mode": 420
+    },
+    {
+     "path": "installed/linked",
+     "link": "../elsewhere/linked"
+    },
+    {
+     "path": "installed/dangling",
+     "link": "$ROOT/gone"
+    },
+    {
+     "path": "installed/tofile",
+     "link": "$ROOT/elsewhere/linked/index.ts"
+    },
+    {
+     "path": "installed/nomanifest/"
+    },
+    {
+     "path": "installed/broken/attn-plugin.toml",
+     "content": "name = 1\n",
+     "mode": 420
+    },
+    {
+     "path": "installed/entry/attn-plugin.toml",
+     "content": "name = \"entry\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+     "mode": 420
+    },
+    {
+     "path": "installed/afile",
+     "content": "x",
+     "mode": 420
+    }
+   ],
+   "steps": [
+    {
+     "dir": "installed",
+     "op": "discover"
+    },
+    {
+     "dir": "gone",
+     "op": "discover"
+    },
+    {
+     "dir": "",
+     "op": "discover"
+    },
+    {
+     "dir": "installed/afile",
+     "op": "discover"
+    },
+    {
+     "name": "linked",
+     "op": "reload",
+     "skip": "yes"
+    },
+    {
+     "name": "zeta",
+     "op": "reload",
+     "skip": "yes"
+    },
+    {
+     "name": "nomanifest",
+     "op": "reload"
+    },
+    {
+     "name": "gone",
+     "op": "reload"
+    },
+    {
+     "name": "dangling",
+     "op": "reload"
+    },
+    {
+     "name": "tofile",
+     "op": "reload"
+    },
+    {
+     "name": "broken",
+     "op": "reload"
+    },
+    {
+     "name": ".x",
+     "op": "reload"
+    },
+    {
+     "name": "a/b",
+     "op": "reload"
+    },
+    {
+     "name": "  ",
+     "op": "reload"
+    },
+    {
+     "name": " beta ",
+     "op": "reload",
+     "skip": "yes"
+    },
+    {
+     "name": "linked",
+     "op": "update"
+    },
+    {
+     "name": "beta",
+     "op": "update"
+    },
+    {
+     "name": "linked",
+     "op": "remove"
+    },
+    {
+     "name": "beta",
+     "op": "remove"
+    },
+    {
+     "name": "beta",
+     "op": "remove"
+    },
+    {
+     "name": "..",
+     "op": "remove"
+    },
+    {
+     "dir": "elsewhere",
+     "op": "tree"
+    }
+   ],
+   "results": [
+    {
+     "ok": {
+      "issues": [
+       "$ROOT/installed/broken/attn-plugin.toml: toml: line 1 (last key \"name\"): incompatible types: TOML value has type int64; destination has type string",
+       "$ROOT/installed/dangling: linked plugin target \"$ROOT/gone\": stat $ROOT/gone: no such file or directory",
+       "$ROOT/installed/entry/attn-plugin.toml: plugin.path \"index.ts\": stat $ROOT/installed/entry/index.ts: no such file or directory",
+       "$ROOT/installed/tofile: linked plugin target \"$ROOT/elsewhere/linked/index.ts\" is not a directory"
+      ],
+      "manifests": [
+       {
+        "attn_api_version": 7,
+        "dir": "$ROOT/installed/zeta",
+        "name": "alpha",
+        "plugin": {
+         "entrypoint": "index.ts",
+         "kind": "bun",
+         "path": "index.ts"
+        },
+        "version": "1.0.0"
+       },
+       {
+        "attn_api_version": 7,
+        "dir": "$ROOT/installed/beta",
+        "name": "beta",
+        "plugin": {
+         "entrypoint": "index.ts",
+         "kind": "bun",
+         "path": "index.ts"
+        },
+        "version": "1.0.0"
+       },
+       {
+        "attn_api_version": 7,
+        "dir": "$ROOT/installed/linked",
+        "link_target": "$ROOT/elsewhere/linked",
+        "name": "linked",
+        "plugin": {
+         "entrypoint": "index.ts",
+         "kind": "bun",
+         "path": "index.ts"
+        },
+        "version": "1.0.0"
+       }
+      ]
+     }
+    },
+    {
+     "ok": {
+      "issues": [],
+      "manifests": []
+     }
+    },
+    {
+     "ok": {
+      "issues": [],
+      "manifests": []
+     }
+    },
+    {
+     "ok": {
+      "issues": [
+       "$ROOT/installed/afile: open $ROOT/installed/afile: not a directory"
+      ],
+      "manifests": []
+     }
+    },
+    {
+     "ok": {
+      "attn_api_version": 7,
+      "dir": "$ROOT/installed/linked",
+      "link_target": "$ROOT/elsewhere/linked",
+      "name": "linked",
+      "plugin": {
+       "entrypoint": "index.ts",
+       "kind": "bun",
+       "path": "index.ts"
+      },
+      "version": "1.0.0"
+     }
+    },
+    {
+     "error": "plugin directory \"zeta\" holds plugin \"alpha\""
+    },
+    {
+     "error": "plugin \"nomanifest\" is not installed"
+    },
+    {
+     "error": "plugin \"gone\" is not installed"
+    },
+    {
+     "error": "$ROOT/installed/dangling: linked plugin target \"$ROOT/gone\": stat $ROOT/gone: no such file or directory"
+    },
+    {
+     "error": "$ROOT/installed/tofile: linked plugin target \"$ROOT/elsewhere/linked/index.ts\" is not a directory"
+    },
+    {
+     "error": "$ROOT/installed/broken/attn-plugin.toml: toml: line 1 (last key \"name\"): incompatible types: TOML value has type int64; destination has type string"
+    },
+    {
+     "error": "invalid plugin name \".x\""
+    },
+    {
+     "error": "invalid plugin name \"a/b\""
+    },
+    {
+     "error": "invalid plugin name \"\""
+    },
+    {
+     "ok": {
+      "attn_api_version": 7,
+      "dir": "$ROOT/installed/beta",
+      "name": "beta",
+      "plugin": {
+       "entrypoint": "index.ts",
+       "kind": "bun",
+       "path": "index.ts"
+      },
+      "version": "1.0.0"
+     }
+    },
+    {
+     "error": "plugin \"linked\" is linked to $ROOT/elsewhere/linked; use reload to pick up its changes"
+    },
+    {
+     "error": "plugin \"beta\" has no recorded source; install it again from its source"
+    },
+    {
+     "ok": null
+    },
+    {
+     "ok": null
+    },
+    {
+     "error": "plugin \"beta\" is not installed"
+    },
+    {
+     "error": "invalid plugin name \"..\""
+    },
+    [
+     {
+      "dir": true,
+      "path": "linked"
+     },
+     {
+      "content": "{\"source\":\"/s\",\"kind\":\"path\"}",
+      "mode": 420,
+      "path": "linked/.attn-source.json"
+     },
+     {
+      "content": "name = \"linked\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+      "mode": 420,
+      "path": "linked/attn-plugin.toml"
+     },
+     {
+      "content": "// linked\n",
+      "mode": 420,
+      "path": "linked/index.ts"
+     }
+    ]
+   ]
+  },
+  {
+   "name": "from a folder, replaced, committed",
+   "tree": [
+    {
+     "path": "bin/bun",
+     "content": "#!/bin/sh\necho \"bun $* in $PWD\" >> \"$ROOT/log\"\nif [ -f fail-install ]; then echo \"  error: no such package  \" >&2; exit 3; fi\nif [ -f fail-quietly ]; then exit 4; fi\n",
+     "mode": 493
+    },
+    {
+     "path": "bin/git",
+     "content": "#!/bin/sh\necho \"git $1\" >> \"$ROOT/log\"\nif [ \"$1\" = clone ]; then\n  case \"$4\" in\n    *fail*) echo \"fatal: unable to access '$4': $4 SECRET q=TOK frag user:SECRET token\"; exit 128;;\n    *quiet*) exit 7;;\n  esac\n  cp -R \"$ROOT/remote\" \"$5\"\n  mkdir -p \"$5/.git\" && echo ref > \"$5/.git/HEAD\"\n  case \"$4\" in *nohead*) touch \"$5/.git/nohead\";; esac\n  exit 0\nfi\nif [ -f \"$2/.git/nohead\" ]; then echo nope >&2; exit 128; fi\necho \"  0123abc  \"\n",
+     "mode": 493
+    },
+    {
+     "path": "src/attn-plugin.toml",
+     "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+     "mode": 420
+    },
+    {
+     "path": "src/index.ts",
+     "content": "// kit\n",
+     "mode": 420
+    },
+    {
+     "path": "src/lib/a.txt",
+     "content": "a",
+     "mode": 420
+    },
+    {
+     "path": "src/lib/run",
+     "content": "#!/bin/sh\n",
+     "mode": 493
+    },
+    {
+     "path": "src/.git/config",
+     "content": "c",
+     "mode": 420
+    },
+    {
+     "path": "src/empty/"
+    },
+    {
+     "path": "src/.env",
+     "content": "e",
+     "mode": 420
+    }
+   ],
+   "steps": [
+    {
+     "op": "install",
+     "source": "src"
+    },
+    {
+     "dir": "installed",
+     "op": "tree"
+    },
+    {
+     "op": "commit"
+    },
+    {
+     "op": "discard"
+    },
+    {
+     "content": "// two\n",
+     "op": "write",
+     "path": "src/index.ts"
+    },
+    {
+     "op": "install",
+     "source": "src"
+    },
+    {
+     "dir": "installed",
+     "op": "tree"
+    },
+    {
+     "name": "kit",
+     "op": "pending"
+    },
+    {
+     "op": "install",
+     "source": "src"
+    },
+    {
+     "name": "kit",
+     "op": "remove"
+    },
+    {
+     "op": "commit"
+    },
+    {
+     "dir": "installed",
+     "op": "tree"
+    },
+    {
+     "op": "discard"
+    },
+    {
+     "dir": "installed",
+     "op": "tree"
+    },
+    {
+     "name": "kit",
+     "op": "update"
+    },
+    {
+     "op": "rollback"
+    },
+    {
+     "dir": "installed",
+     "op": "tree"
+    },
+    {
+     "name": "kit",
+     "op": "reload"
+    },
+    {
+     "name": "kit",
+     "op": "remove"
+    },
+    {
+     "dir": "installed",
+     "op": "tree"
+    },
+    {
+     "dir": "src",
+     "op": "tree"
+    },
+    {
+     "op": "log"
+    }
+   ],
+   "results": [
+    {
+     "ok": {
+      "manifest": {
+       "attn_api_version": 7,
+       "dir": "$ROOT/installed/kit",
+       "name": "kit",
+       "plugin": {
+        "entrypoint": "index.ts",
+        "kind": "bun",
+        "path": "index.ts"
+       },
+       "source": "$ROOT/src",
+       "source_kind": "path",
+       "version": "1.0.0"
+      },
+      "replaced": false
+     }
+    },
+    [
+     {
+      "dir": true,
+      "path": "kit"
+     },
+     {
+      "content": "{\n  \"source\": \"$ROOT/src\",\n  \"kind\": \"path\",\n  \"installed_at\": \"TIME\"\n}\n",
+      "mode": 420,
+      "path": "kit/.attn-source.json"
+     },
+     {
+      "content": "e",
+      "mode": 420,
+      "path": "kit/.env"
+     },
+     {
+      "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+      "mode": 420,
+      "path": "kit/attn-plugin.toml"
+     },
+     {
+      "dir": true,
+      "path": "kit/empty"
+     },
+     {
+      "content": "// kit\n",
+      "mode": 420,
+      "path": "kit/index.ts"
+     },
+     {
+      "dir": true,
+      "path": "kit/lib"
+     },
+     {
+      "content": "a",
+      "mode": 420,
+      "path": "kit/lib/a.txt"
+     },
+     {
+      "content": "#!/bin/sh\n",
+      "mode": 493,
+      "path": "kit/lib/run"
+     }
+    ],
+    {
+     "ok": null
+    },
+    {
+     "ok": null
+    },
+    null,
+    {
+     "ok": {
+      "manifest": {
+       "attn_api_version": 7,
+       "dir": "$ROOT/installed/kit",
+       "name": "kit",
+       "plugin": {
+        "entrypoint": "index.ts",
+        "kind": "bun",
+        "path": "index.ts"
+       },
+       "source": "$ROOT/src",
+       "source_kind": "path",
+       "version": "1.0.0"
+      },
+      "replaced": true
+     }
+    },
+    [
+     {
+      "dir": true,
+      "path": ".kit.replacing"
+     },
+     {
+      "content": "{\n  \"source\": \"$ROOT/src\",\n  \"kind\": \"path\",\n  \"installed_at\": \"TIME\"\n}\n",
+      "mode": 420,
+      "path": ".kit.replacing/.attn-source.json"
+     },
+     {
+      "content": "e",
+      "mode": 420,
+      "path": ".kit.replacing/.env"
+     },
+     {
+      "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+      "mode": 420,
+      "path": ".kit.replacing/attn-plugin.toml"
+     },
+     {
+      "dir": true,
+      "path": ".kit.replacing/empty"
+     },
+     {
+      "content": "// kit\n",
+      "mode": 420,
+      "path": ".kit.replacing/index.ts"
+     },
+     {
+      "dir": true,
+      "path": ".kit.replacing/lib"
+     },
+     {
+      "content": "a",
+      "mode": 420,
+      "path": ".kit.replacing/lib/a.txt"
+     },
+     {
+      "content": "#!/bin/sh\n",
+      "mode": 493,
+      "path": ".kit.replacing/lib/run"
+     },
+     {
+      "dir": true,
+      "path": "kit"
+     },
+     {
+      "content": "{\n  \"source\": \"$ROOT/src\",\n  \"kind\": \"path\",\n  \"installed_at\": \"TIME\"\n}\n",
+      "mode": 420,
+      "path": "kit/.attn-source.json"
+     },
+     {
+      "content": "e",
+      "mode": 420,
+      "path": "kit/.env"
+     },
+     {
+      "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+      "mode": 420,
+      "path": "kit/attn-plugin.toml"
+     },
+     {
+      "dir": true,
+      "path": "kit/empty"
+     },
+     {
+      "content": "// two\n",
+      "mode": 420,
+      "path": "kit/index.ts"
+     },
+     {
+      "dir": true,
+      "path": "kit/lib"
+     },
+     {
+      "content": "a",
+      "mode": 420,
+      "path": "kit/lib/a.txt"
+     },
+     {
+      "content": "#!/bin/sh\n",
+      "mode": 493,
+      "path": "kit/lib/run"
+     }
+    ],
+    {
+     "error": "plugin \"kit\" has a pending replacement; restart the daemon to recover it"
+    },
+    {
+     "error": "plugin \"kit\" has a pending replacement; restart the daemon to recover it"
+    },
+    {
+     "error": "plugin \"kit\" has a pending replacement; restart the daemon to recover it"
+    },
+    {
+     "ok": null
+    },
+    [
+     {
+      "dir": true,
+      "path": ".kit.replaced"
+     },
+     {
+      "content": "{\n  \"source\": \"$ROOT/src\",\n  \"kind\": \"path\",\n  \"installed_at\": \"TIME\"\n}\n",
+      "mode": 420,
+      "path": ".kit.replaced/.attn-source.json"
+     },
+     {
+      "content": "e",
+      "mode": 420,
+      "path": ".kit.replaced/.env"
+     },
+     {
+      "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+      "mode": 420,
+      "path": ".kit.replaced/attn-plugin.toml"
+     },
+     {
+      "dir": true,
+      "path": ".kit.replaced/empty"
+     },
+     {
+      "content": "// kit\n",
+      "mode": 420,
+      "path": ".kit.replaced/index.ts"
+     },
+     {
+      "dir": true,
+      "path": ".kit.replaced/lib"
+     },
+     {
+      "content": "a",
+      "mode": 420,
+      "path": ".kit.replaced/lib/a.txt"
+     },
+     {
+      "content": "#!/bin/sh\n",
+      "mode": 493,
+      "path": ".kit.replaced/lib/run"
+     },
+     {
+      "dir": true,
+      "path": "kit"
+     },
+     {
+      "content": "{\n  \"source\": \"$ROOT/src\",\n  \"kind\": \"path\",\n  \"installed_at\": \"TIME\"\n}\n",
+      "mode": 420,
+      "path": "kit/.attn-source.json"
+     },
+     {
+      "content": "e",
+      "mode": 420,
+      "path": "kit/.env"
+     },
+     {
+      "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+      "mode": 420,
+      "path": "kit/attn-plugin.toml"
+     },
+     {
+      "dir": true,
+      "path": "kit/empty"
+     },
+     {
+      "content": "// two\n",
+      "mode": 420,
+      "path": "kit/index.ts"
+     },
+     {
+      "dir": true,
+      "path": "kit/lib"
+     },
+     {
+      "content": "a",
+      "mode": 420,
+      "path": "kit/lib/a.txt"
+     },
+     {
+      "content": "#!/bin/sh\n",
+      "mode": 493,
+      "path": "kit/lib/run"
+     }
+    ],
+    {
+     "ok": null
+    },
+    [
+     {
+      "dir": true,
+      "path": "kit"
+     },
+     {
+      "content": "{\n  \"source\": \"$ROOT/src\",\n  \"kind\": \"path\",\n  \"installed_at\": \"TIME\"\n}\n",
+      "mode": 420,
+      "path": "kit/.attn-source.json"
+     },
+     {
+      "content": "e",
+      "mode": 420,
+      "path": "kit/.env"
+     },
+     {
+      "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+      "mode": 420,
+      "path": "kit/attn-plugin.toml"
+     },
+     {
+      "dir": true,
+      "path": "kit/empty"
+     },
+     {
+      "content": "// two\n",
+      "mode": 420,
+      "path": "kit/index.ts"
+     },
+     {
+      "dir": true,
+      "path": "kit/lib"
+     },
+     {
+      "content": "a",
+      "mode": 420,
+      "path": "kit/lib/a.txt"
+     },
+     {
+      "content": "#!/bin/sh\n",
+      "mode": 493,
+      "path": "kit/lib/run"
+     }
+    ],
+    {
+     "ok": {
+      "manifest": {
+       "attn_api_version": 7,
+       "dir": "$ROOT/installed/kit",
+       "name": "kit",
+       "plugin": {
+        "entrypoint": "index.ts",
+        "kind": "bun",
+        "path": "index.ts"
+       },
+       "source": "$ROOT/src",
+       "source_kind": "path",
+       "version": "1.0.0"
+      },
+      "replaced": true
+     }
+    },
+    {
+     "ok": null
+    },
+    [
+     {
+      "dir": true,
+      "path": "kit"
+     },
+     {
+      "content": "{\n  \"source\": \"$ROOT/src\",\n  \"kind\": \"path\",\n  \"installed_at\": \"TIME\"\n}\n",
+      "mode": 420,
+      "path": "kit/.attn-source.json"
+     },
+     {
+      "content": "e",
+      "mode": 420,
+      "path": "kit/.env"
+     },
+     {
+      "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+      "mode": 420,
+      "path": "kit/attn-plugin.toml"
+     },
+     {
+      "dir": true,
+      "path": "kit/empty"
+     },
+     {
+      "content": "// two\n",
+      "mode": 420,
+      "path": "kit/index.ts"
+     },
+     {
+      "dir": true,
+      "path": "kit/lib"
+     },
+     {
+      "content": "a",
+      "mode": 420,
+      "path": "kit/lib/a.txt"
+     },
+     {
+      "content": "#!/bin/sh\n",
+      "mode": 493,
+      "path": "kit/lib/run"
+     }
+    ],
+    {
+     "ok": {
+      "attn_api_version": 7,
+      "dir": "$ROOT/installed/kit",
+      "name": "kit",
+      "plugin": {
+       "entrypoint": "index.ts",
+       "kind": "bun",
+       "path": "index.ts"
+      },
+      "source": "$ROOT/src",
+      "source_kind": "path",
+      "version": "1.0.0"
+     }
+    },
+    {
+     "ok": null
+    },
+    [],
+    [
+     {
+      "content": "e",
+      "mode": 420,
+      "path": ".env"
+     },
+     {
+      "dir": true,
+      "path": ".git"
+     },
+     {
+      "content": "c",
+      "mode": 420,
+      "path": ".git/config"
+     },
+     {
+      "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+      "mode": 420,
+      "path": "attn-plugin.toml"
+     },
+     {
+      "dir": true,
+      "path": "empty"
+     },
+     {
+      "content": "// two\n",
+      "mode": 420,
+      "path": "index.ts"
+     },
+     {
+      "dir": true,
+      "path": "lib"
+     },
+     {
+      "content": "a",
+      "mode": 420,
+      "path": "lib/a.txt"
+     },
+     {
+      "content": "#!/bin/sh\n",
+      "mode": 493,
+      "path": "lib/run"
+     }
+    ],
+    "bun install in $ROOT/installed/.kit.install-N\nbun install in $ROOT/installed/.kit.install-N\nbun install in $ROOT/installed/.kit.install-N\nbun install in $ROOT/installed/.kit.install-N\nbun install in $ROOT/installed/kit\n"
+   ]
+  },
+  {
+   "name": "rolled back",
+   "tree": [
+    {
+     "path": "bin/bun",
+     "content": "#!/bin/sh\necho \"bun $* in $PWD\" >> \"$ROOT/log\"\nif [ -f fail-install ]; then echo \"  error: no such package  \" >&2; exit 3; fi\nif [ -f fail-quietly ]; then exit 4; fi\n",
+     "mode": 493
+    },
+    {
+     "path": "bin/git",
+     "content": "#!/bin/sh\necho \"git $1\" >> \"$ROOT/log\"\nif [ \"$1\" = clone ]; then\n  case \"$4\" in\n    *fail*) echo \"fatal: unable to access '$4': $4 SECRET q=TOK frag user:SECRET token\"; exit 128;;\n    *quiet*) exit 7;;\n  esac\n  cp -R \"$ROOT/remote\" \"$5\"\n  mkdir -p \"$5/.git\" && echo ref > \"$5/.git/HEAD\"\n  case \"$4\" in *nohead*) touch \"$5/.git/nohead\";; esac\n  exit 0\nfi\nif [ -f \"$2/.git/nohead\" ]; then echo nope >&2; exit 128; fi\necho \"  0123abc  \"\n",
+     "mode": 493
+    },
+    {
+     "path": "src/attn-plugin.toml",
+     "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+     "mode": 420
+    },
+    {
+     "path": "src/index.ts",
+     "content": "// kit\n",
+     "mode": 420
+    },
+    {
+     "path": "src/lib/a.txt",
+     "content": "a",
+     "mode": 420
+    },
+    {
+     "path": "src/lib/run",
+     "content": "#!/bin/sh\n",
+     "mode": 493
+    },
+    {
+     "path": "src/.git/config",
+     "content": "c",
+     "mode": 420
+    },
+    {
+     "path": "src/empty/"
+    },
+    {
+     "path": "src/.env",
+     "content": "e",
+     "mode": 420
+    }
+   ],
+   "steps": [
+    {
+     "op": "install",
+     "source": "src"
+    },
+    {
+     "op": "rollback"
+    },
+    {
+     "dir": "installed",
+     "op": "tree"
+    },
+    {
+     "op": "install",
+     "source": "src"
+    },
+    {
+     "op": "commit"
+    },
+    {
+     "op": "discard"
+    },
+    {
+     "content": "// two\n",
+     "op": "write",
+     "path": "src/index.ts"
+    },
+    {
+     "op": "install",
+     "source": "src"
+    },
+    {
+     "op": "rollback"
+    },
+    {
+     "dir": "installed",
+     "op": "tree"
+    }
+   ],
+   "results": [
+    {
+     "ok": {
+      "manifest": {
+       "attn_api_version": 7,
+       "dir": "$ROOT/installed/kit",
+       "name": "kit",
+       "plugin": {
+        "entrypoint": "index.ts",
+        "kind": "bun",
+        "path": "index.ts"
+       },
+       "source": "$ROOT/src",
+       "source_kind": "path",
+       "version": "1.0.0"
+      },
+      "replaced": false
+     }
+    },
+    {
+     "ok": null
+    },
+    [],
+    {
+     "ok": {
+      "manifest": {
+       "attn_api_version": 7,
+       "dir": "$ROOT/installed/kit",
+       "name": "kit",
+       "plugin": {
+        "entrypoint": "index.ts",
+        "kind": "bun",
+        "path": "index.ts"
+       },
+       "source": "$ROOT/src",
+       "source_kind": "path",
+       "version": "1.0.0"
+      },
+      "replaced": false
+     }
+    },
+    {
+     "ok": null
+    },
+    {
+     "ok": null
+    },
+    null,
+    {
+     "ok": {
+      "manifest": {
+       "attn_api_version": 7,
+       "dir": "$ROOT/installed/kit",
+       "name": "kit",
+       "plugin": {
+        "entrypoint": "index.ts",
+        "kind": "bun",
+        "path": "index.ts"
+       },
+       "source": "$ROOT/src",
+       "source_kind": "path",
+       "version": "1.0.0"
+      },
+      "replaced": true
+     }
+    },
+    {
+     "ok": null
+    },
+    [
+     {
+      "dir": true,
+      "path": "kit"
+     },
+     {
+      "content": "{\n  \"source\": \"$ROOT/src\",\n  \"kind\": \"path\",\n  \"installed_at\": \"TIME\"\n}\n",
+      "mode": 420,
+      "path": "kit/.attn-source.json"
+     },
+     {
+      "content": "e",
+      "mode": 420,
+      "path": "kit/.env"
+     },
+     {
+      "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+      "mode": 420,
+      "path": "kit/attn-plugin.toml"
+     },
+     {
+      "dir": true,
+      "path": "kit/empty"
+     },
+     {
+      "content": "// kit\n",
+      "mode": 420,
+      "path": "kit/index.ts"
+     },
+     {
+      "dir": true,
+      "path": "kit/lib"
+     },
+     {
+      "content": "a",
+      "mode": 420,
+      "path": "kit/lib/a.txt"
+     },
+     {
+      "content": "#!/bin/sh\n",
+      "mode": 493,
+      "path": "kit/lib/run"
+     }
+    ]
+   ]
+  },
+  {
+   "name": "recovery",
+   "tree": [
+    {
+     "path": "bin/bun",
+     "content": "#!/bin/sh\necho \"bun $* in $PWD\" >> \"$ROOT/log\"\nif [ -f fail-install ]; then echo \"  error: no such package  \" >&2; exit 3; fi\nif [ -f fail-quietly ]; then exit 4; fi\n",
+     "mode": 493
+    },
+    {
+     "path": "bin/git",
+     "content": "#!/bin/sh\necho \"git $1\" >> \"$ROOT/log\"\nif [ \"$1\" = clone ]; then\n  case \"$4\" in\n    *fail*) echo \"fatal: unable to access '$4': $4 SECRET q=TOK frag user:SECRET token\"; exit 128;;\n    *quiet*) exit 7;;\n  esac\n  cp -R \"$ROOT/remote\" \"$5\"\n  mkdir -p \"$5/.git\" && echo ref > \"$5/.git/HEAD\"\n  case \"$4\" in *nohead*) touch \"$5/.git/nohead\";; esac\n  exit 0\nfi\nif [ -f \"$2/.git/nohead\" ]; then echo nope >&2; exit 128; fi\necho \"  0123abc  \"\n",
+     "mode": 493
+    },
+    {
+     "path": "installed/.kit.replacing/attn-plugin.toml",
+     "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+     "mode": 420
+    },
+    {
+     "path": "installed/.kit.replacing/index.ts",
+     "content": "// kit\n",
+     "mode": 420
+    },
+    {
+     "path": "installed/kit/attn-plugin.toml",
+     "content": "name = \"half\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+     "mode": 420
+    },
+    {
+     "path": "installed/kit/index.ts",
+     "content": "// half\n",
+     "mode": 420
+    },
+    {
+     "path": "installed/.old.replaced/attn-plugin.toml",
+     "content": "name = \"old\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+     "mode": 420
+    },
+    {
+     "path": "installed/.old.replaced/index.ts",
+     "content": "// old\n",
+     "mode": 420
+    },
+    {
+     "path": "installed/.other.replacing/attn-plugin.toml",
+     "content": "name = \"other\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+     "mode": 420
+    },
+    {
+     "path": "installed/.other.replacing/index.ts",
+     "content": "// other\n",
+     "mode": 420
+    },
+    {
+     "path": "installed/..replacing/"
+    },
+    {
+     "path": "installed/.x.install-1/"
+    },
+    {
+     "path": "installed/.replacing/"
+    }
+   ],
+   "steps": [
+    {
+     "name": "kit",
+     "op": "pending"
+    },
+    {
+     "name": "kit",
+     "op": "remove"
+    },
+    {
+     "name": "kit",
+     "op": "reload"
+    },
+    {
+     "op": "recover"
+    },
+    {
+     "dir": "installed",
+     "op": "tree"
+    },
+    {
+     "op": "recover"
+    }
+   ],
+   "results": [
+    {
+     "error": "plugin \"kit\" has a pending replacement; restart the daemon to recover it"
+    },
+    {
+     "error": "plugin \"kit\" has a pending replacement; restart the daemon to recover it"
+    },
+    {
+     "error": "plugin \"kit\" has a pending replacement; restart the daemon to recover it"
+    },
+    {
+     "ok": []
+    },
+    [
+     {
+      "dir": true,
+      "path": "..replacing"
+     },
+     {
+      "dir": true,
+      "path": ".replacing"
+     },
+     {
+      "dir": true,
+      "path": ".x.install-N"
+     },
+     {
+      "dir": true,
+      "path": "kit"
+     },
+     {
+      "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+      "mode": 420,
+      "path": "kit/attn-plugin.toml"
+     },
+     {
+      "content": "// kit\n",
+      "mode": 420,
+      "path": "kit/index.ts"
+     },
+     {
+      "dir": true,
+      "path": "other"
+     },
+     {
+      "content": "name = \"other\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+      "mode": 420,
+      "path": "other/attn-plugin.toml"
+     },
+     {
+      "content": "// other\n",
+      "mode": 420,
+      "path": "other/index.ts"
+     }
+    ],
+    {
+     "ok": []
+    }
+   ]
+  },
+  {
+   "name": "linked",
+   "tree": [
+    {
+     "path": "bin/bun",
+     "content": "#!/bin/sh\necho \"bun $* in $PWD\" >> \"$ROOT/log\"\nif [ -f fail-install ]; then echo \"  error: no such package  \" >&2; exit 3; fi\nif [ -f fail-quietly ]; then exit 4; fi\n",
+     "mode": 493
+    },
+    {
+     "path": "bin/git",
+     "content": "#!/bin/sh\necho \"git $1\" >> \"$ROOT/log\"\nif [ \"$1\" = clone ]; then\n  case \"$4\" in\n    *fail*) echo \"fatal: unable to access '$4': $4 SECRET q=TOK frag user:SECRET token\"; exit 128;;\n    *quiet*) exit 7;;\n  esac\n  cp -R \"$ROOT/remote\" \"$5\"\n  mkdir -p \"$5/.git\" && echo ref > \"$5/.git/HEAD\"\n  case \"$4\" in *nohead*) touch \"$5/.git/nohead\";; esac\n  exit 0\nfi\nif [ -f \"$2/.git/nohead\" ]; then echo nope >&2; exit 128; fi\necho \"  0123abc  \"\n",
+     "mode": 493
+    },
+    {
+     "path": "src/attn-plugin.toml",
+     "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+     "mode": 420
+    },
+    {
+     "path": "src/index.ts",
+     "content": "// kit\n",
+     "mode": 420
+    },
+    {
+     "path": "src/lib/a.txt",
+     "content": "a",
+     "mode": 420
+    },
+    {
+     "path": "src/lib/run",
+     "content": "#!/bin/sh\n",
+     "mode": 493
+    },
+    {
+     "path": "src/.git/config",
+     "content": "c",
+     "mode": 420
+    },
+    {
+     "path": "src/empty/"
+    },
+    {
+     "path": "src/.env",
+     "content": "e",
+     "mode": 420
+    }
+   ],
+   "steps": [
+    {
+     "op": "link",
+     "source": "src"
+    },
+    {
+     "dir": "installed",
+     "op": "tree"
+    },
+    {
+     "name": "kit",
+     "op": "update"
+    },
+    {
+     "name": "kit",
+     "op": "reload"
+    },
+    {
+     "op": "link",
+     "source": "src"
+    },
+    {
+     "op": "commit"
+    },
+    {
+     "op": "discard"
+    },
+    {
+     "dir": "installed",
+     "op": "tree"
+    },
+    {
+     "name": "kit",
+     "op": "remove"
+    },
+    {
+     "dir": "installed",
+     "op": "tree"
+    },
+    {
+     "dir": "src",
+     "op": "tree"
+    },
+    {
+     "op": "link",
+     "source": "gone"
+    },
+    {
+     "op": "log"
+    }
+   ],
+   "results": [
+    {
+     "ok": {
+      "manifest": {
+       "attn_api_version": 7,
+       "dir": "$ROOT/installed/kit",
+       "link_target": "$ROOT/src",
+       "name": "kit",
+       "plugin": {
+        "entrypoint": "index.ts",
+        "kind": "bun",
+        "path": "index.ts"
+       },
+       "version": "1.0.0"
+      },
+      "replaced": false
+     }
+    },
+    [
+     {
+      "link": "$ROOT/src",
+      "path": "kit"
+     }
+    ],
+    {
+     "error": "plugin \"kit\" is linked to $ROOT/src; use reload to pick up its changes"
+    },
+    {
+     "ok": {
+      "attn_api_version": 7,
+      "dir": "$ROOT/installed/kit",
+      "link_target": "$ROOT/src",
+      "name": "kit",
+      "plugin": {
+       "entrypoint": "index.ts",
+       "kind": "bun",
+       "path": "index.ts"
+      },
+      "version": "1.0.0"
+     }
+    },
+    {
+     "ok": {
+      "manifest": {
+       "attn_api_version": 7,
+       "dir": "$ROOT/installed/kit",
+       "link_target": "$ROOT/src",
+       "name": "kit",
+       "plugin": {
+        "entrypoint": "index.ts",
+        "kind": "bun",
+        "path": "index.ts"
+       },
+       "version": "1.0.0"
+      },
+      "replaced": true
+     }
+    },
+    {
+     "ok": null
+    },
+    {
+     "ok": null
+    },
+    [
+     {
+      "link": "$ROOT/src",
+      "path": "kit"
+     }
+    ],
+    {
+     "ok": null
+    },
+    [],
+    [
+     {
+      "content": "e",
+      "mode": 420,
+      "path": ".env"
+     },
+     {
+      "dir": true,
+      "path": ".git"
+     },
+     {
+      "content": "c",
+      "mode": 420,
+      "path": ".git/config"
+     },
+     {
+      "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+      "mode": 420,
+      "path": "attn-plugin.toml"
+     },
+     {
+      "dir": true,
+      "path": "empty"
+     },
+     {
+      "content": "// kit\n",
+      "mode": 420,
+      "path": "index.ts"
+     },
+     {
+      "dir": true,
+      "path": "lib"
+     },
+     {
+      "content": "a",
+      "mode": 420,
+      "path": "lib/a.txt"
+     },
+     {
+      "content": "#!/bin/sh\n",
+      "mode": 493,
+      "path": "lib/run"
+     }
+    ],
+    {
+     "error": "load source manifest: open $ROOT/gone/attn-plugin.toml: no such file or directory"
+    },
+    "bun install in $ROOT/src\nbun install in $ROOT/src\nbun install in $ROOT/src\n"
+   ]
+  },
+  {
+   "name": "link from inside",
+   "tree": [
+    {
+     "path": "bin/bun",
+     "content": "#!/bin/sh\necho \"bun $* in $PWD\" >> \"$ROOT/log\"\nif [ -f fail-install ]; then echo \"  error: no such package  \" >&2; exit 3; fi\nif [ -f fail-quietly ]; then exit 4; fi\n",
+     "mode": 493
+    },
+    {
+     "path": "bin/git",
+     "content": "#!/bin/sh\necho \"git $1\" >> \"$ROOT/log\"\nif [ \"$1\" = clone ]; then\n  case \"$4\" in\n    *fail*) echo \"fatal: unable to access '$4': $4 SECRET q=TOK frag user:SECRET token\"; exit 128;;\n    *quiet*) exit 7;;\n  esac\n  cp -R \"$ROOT/remote\" \"$5\"\n  mkdir -p \"$5/.git\" && echo ref > \"$5/.git/HEAD\"\n  case \"$4\" in *nohead*) touch \"$5/.git/nohead\";; esac\n  exit 0\nfi\nif [ -f \"$2/.git/nohead\" ]; then echo nope >&2; exit 128; fi\necho \"  0123abc  \"\n",
+     "mode": 493
+    },
+    {
+     "path": "installed/src/attn-plugin.toml",
+     "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+     "mode": 420
+    },
+    {
+     "path": "installed/src/index.ts",
+     "content": "// kit\n",
+     "mode": 420
+    },
+    {
+     "path": "installed/src/lib/a.txt",
+     "content": "a",
+     "mode": 420
+    },
+    {
+     "path": "installed/src/lib/run",
+     "content": "#!/bin/sh\n",
+     "mode": 493
+    },
+    {
+     "path": "installed/src/.git/config",
+     "content": "c",
+     "mode": 420
+    },
+    {
+     "path": "installed/src/empty/"
+    },
+    {
+     "path": "installed/src/.env",
+     "content": "e",
+     "mode": 420
+    }
+   ],
+   "steps": [
+    {
+     "op": "link",
+     "source": "installed/src"
+    }
+   ],
+   "results": [
+    {
+     "error": "source \"$ROOT/installed/src\" is inside the plugin directory; use install instead"
+    }
+   ]
+  },
+  {
+   "name": "no recorded source",
+   "tree": [
+    {
+     "path": "bin/bun",
+     "content": "#!/bin/sh\necho \"bun $* in $PWD\" >> \"$ROOT/log\"\nif [ -f fail-install ]; then echo \"  error: no such package  \" >&2; exit 3; fi\nif [ -f fail-quietly ]; then exit 4; fi\n",
+     "mode": 493
+    },
+    {
+     "path": "bin/git",
+     "content": "#!/bin/sh\necho \"git $1\" >> \"$ROOT/log\"\nif [ \"$1\" = clone ]; then\n  case \"$4\" in\n    *fail*) echo \"fatal: unable to access '$4': $4 SECRET q=TOK frag user:SECRET token\"; exit 128;;\n    *quiet*) exit 7;;\n  esac\n  cp -R \"$ROOT/remote\" \"$5\"\n  mkdir -p \"$5/.git\" && echo ref > \"$5/.git/HEAD\"\n  case \"$4\" in *nohead*) touch \"$5/.git/nohead\";; esac\n  exit 0\nfi\nif [ -f \"$2/.git/nohead\" ]; then echo nope >&2; exit 128; fi\necho \"  0123abc  \"\n",
+     "mode": 493
+    },
+    {
+     "path": "installed/kit/attn-plugin.toml",
+     "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+     "mode": 420
+    },
+    {
+     "path": "installed/kit/index.ts",
+     "content": "// kit\n",
+     "mode": 420
+    },
+    {
+     "path": "installed/kit/lib/a.txt",
+     "content": "a",
+     "mode": 420
+    },
+    {
+     "path": "installed/kit/lib/run",
+     "content": "#!/bin/sh\n",
+     "mode": 493
+    },
+    {
+     "path": "installed/kit/.git/config",
+     "content": "c",
+     "mode": 420
+    },
+    {
+     "path": "installed/kit/empty/"
+    },
+    {
+     "path": "installed/kit/.env",
+     "content": "e",
+     "mode": 420
+    }
+   ],
+   "steps": [
+    {
+     "name": "kit",
+     "op": "update"
+    }
+   ],
+   "results": [
+    {
+     "error": "plugin \"kit\" has no recorded source; install it again from its source"
+    }
+   ]
+  },
+  {
+   "name": "another plugin's folder",
+   "tree": [
+    {
+     "path": "bin/bun",
+     "content": "#!/bin/sh\necho \"bun $* in $PWD\" >> \"$ROOT/log\"\nif [ -f fail-install ]; then echo \"  error: no such package  \" >&2; exit 3; fi\nif [ -f fail-quietly ]; then exit 4; fi\n",
+     "mode": 493
+    },
+    {
+     "path": "bin/git",
+     "content": "#!/bin/sh\necho \"git $1\" >> \"$ROOT/log\"\nif [ \"$1\" = clone ]; then\n  case \"$4\" in\n    *fail*) echo \"fatal: unable to access '$4': $4 SECRET q=TOK frag user:SECRET token\"; exit 128;;\n    *quiet*) exit 7;;\n  esac\n  cp -R \"$ROOT/remote\" \"$5\"\n  mkdir -p \"$5/.git\" && echo ref > \"$5/.git/HEAD\"\n  case \"$4\" in *nohead*) touch \"$5/.git/nohead\";; esac\n  exit 0\nfi\nif [ -f \"$2/.git/nohead\" ]; then echo nope >&2; exit 128; fi\necho \"  0123abc  \"\n",
+     "mode": 493
+    },
+    {
+     "path": "installed/kit/attn-plugin.toml",
+     "content": "name = \"other\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+     "mode": 420
+    },
+    {
+     "path": "installed/kit/index.ts",
+     "content": "// other\n",
+     "mode": 420
+    },
+    {
+     "path": "installed/kit/lib/a.txt",
+     "content": "a",
+     "mode": 420
+    },
+    {
+     "path": "installed/kit/lib/run",
+     "content": "#!/bin/sh\n",
+     "mode": 493
+    },
+    {
+     "path": "installed/kit/.git/config",
+     "content": "c",
+     "mode": 420
+    },
+    {
+     "path": "installed/kit/empty/"
+    },
+    {
+     "path": "installed/kit/.env",
+     "content": "e",
+     "mode": 420
+    }
+   ],
+   "steps": [
+    {
+     "name": "kit",
+     "op": "reload"
+    },
+    {
+     "name": "kit",
+     "op": "update"
+    }
+   ],
+   "results": [
+    {
+     "error": "plugin directory \"kit\" holds plugin \"other\""
+    },
+    {
+     "error": "plugin directory \"kit\" holds plugin \"other\""
+    }
+   ]
+  },
+  {
+   "name": "source renamed",
+   "tree": [
+    {
+     "path": "bin/bun",
+     "content": "#!/bin/sh\necho \"bun $* in $PWD\" >> \"$ROOT/log\"\nif [ -f fail-install ]; then echo \"  error: no such package  \" >&2; exit 3; fi\nif [ -f fail-quietly ]; then exit 4; fi\n",
+     "mode": 493
+    },
+    {
+     "path": "bin/git",
+     "content": "#!/bin/sh\necho \"git $1\" >> \"$ROOT/log\"\nif [ \"$1\" = clone ]; then\n  case \"$4\" in\n    *fail*) echo \"fatal: unable to access '$4': $4 SECRET q=TOK frag user:SECRET token\"; exit 128;;\n    *quiet*) exit 7;;\n  esac\n  cp -R \"$ROOT/remote\" \"$5\"\n  mkdir -p \"$5/.git\" && echo ref > \"$5/.git/HEAD\"\n  case \"$4\" in *nohead*) touch \"$5/.git/nohead\";; esac\n  exit 0\nfi\nif [ -f \"$2/.git/nohead\" ]; then echo nope >&2; exit 128; fi\necho \"  0123abc  \"\n",
+     "mode": 493
+    },
+    {
+     "path": "src/attn-plugin.toml",
+     "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+     "mode": 420
+    },
+    {
+     "path": "src/index.ts",
+     "content": "// kit\n",
+     "mode": 420
+    },
+    {
+     "path": "src/lib/a.txt",
+     "content": "a",
+     "mode": 420
+    },
+    {
+     "path": "src/lib/run",
+     "content": "#!/bin/sh\n",
+     "mode": 493
+    },
+    {
+     "path": "src/.git/config",
+     "content": "c",
+     "mode": 420
+    },
+    {
+     "path": "src/empty/"
+    },
+    {
+     "path": "src/.env",
+     "content": "e",
+     "mode": 420
+    }
+   ],
+   "steps": [
+    {
+     "op": "install",
+     "source": "src"
+    },
+    {
+     "content": "name = \"renamed\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+     "op": "write",
+     "path": "src/attn-plugin.toml"
+    },
+    {
+     "name": "kit",
+     "op": "update"
+    },
+    {
+     "dir": "installed",
+     "op": "tree"
+    }
+   ],
+   "results": [
+    {
+     "ok": {
+      "manifest": {
+       "attn_api_version": 7,
+       "dir": "$ROOT/installed/kit",
+       "name": "kit",
+       "plugin": {
+        "entrypoint": "index.ts",
+        "kind": "bun",
+        "path": "index.ts"
+       },
+       "source": "$ROOT/src",
+       "source_kind": "path",
+       "version": "1.0.0"
+      },
+      "replaced": false
+     }
+    },
+    null,
+    {
+     "error": "source $ROOT/src now holds plugin \"renamed\", not \"kit\""
+    },
+    [
+     {
+      "dir": true,
+      "path": "kit"
+     },
+     {
+      "content": "{\n  \"source\": \"$ROOT/src\",\n  \"kind\": \"path\",\n  \"installed_at\": \"TIME\"\n}\n",
+      "mode": 420,
+      "path": "kit/.attn-source.json"
+     },
+     {
+      "content": "e",
+      "mode": 420,
+      "path": "kit/.env"
+     },
+     {
+      "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+      "mode": 420,
+      "path": "kit/attn-plugin.toml"
+     },
+     {
+      "dir": true,
+      "path": "kit/empty"
+     },
+     {
+      "content": "// kit\n",
+      "mode": 420,
+      "path": "kit/index.ts"
+     },
+     {
+      "dir": true,
+      "path": "kit/lib"
+     },
+     {
+      "content": "a",
+      "mode": 420,
+      "path": "kit/lib/a.txt"
+     },
+     {
+      "content": "#!/bin/sh\n",
+      "mode": 493,
+      "path": "kit/lib/run"
+     }
+    ]
+   ]
+  },
+  {
+   "name": "bun fails",
+   "tree": [
+    {
+     "path": "bin/bun",
+     "content": "#!/bin/sh\necho \"bun $* in $PWD\" >> \"$ROOT/log\"\nif [ -f fail-install ]; then echo \"  error: no such package  \" >&2; exit 3; fi\nif [ -f fail-quietly ]; then exit 4; fi\n",
+     "mode": 493
+    },
+    {
+     "path": "bin/git",
+     "content": "#!/bin/sh\necho \"git $1\" >> \"$ROOT/log\"\nif [ \"$1\" = clone ]; then\n  case \"$4\" in\n    *fail*) echo \"fatal: unable to access '$4': $4 SECRET q=TOK frag user:SECRET token\"; exit 128;;\n    *quiet*) exit 7;;\n  esac\n  cp -R \"$ROOT/remote\" \"$5\"\n  mkdir -p \"$5/.git\" && echo ref > \"$5/.git/HEAD\"\n  case \"$4\" in *nohead*) touch \"$5/.git/nohead\";; esac\n  exit 0\nfi\nif [ -f \"$2/.git/nohead\" ]; then echo nope >&2; exit 128; fi\necho \"  0123abc  \"\n",
+     "mode": 493
+    },
+    {
+     "path": "src/attn-plugin.toml",
+     "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+     "mode": 420
+    },
+    {
+     "path": "src/index.ts",
+     "content": "// kit\n",
+     "mode": 420
+    },
+    {
+     "path": "src/lib/a.txt",
+     "content": "a",
+     "mode": 420
+    },
+    {
+     "path": "src/lib/run",
+     "content": "#!/bin/sh\n",
+     "mode": 493
+    },
+    {
+     "path": "src/.git/config",
+     "content": "c",
+     "mode": 420
+    },
+    {
+     "path": "src/empty/"
+    },
+    {
+     "path": "src/.env",
+     "content": "e",
+     "mode": 420
+    },
+    {
+     "path": "src/fail-install",
+     "mode": 420
+    }
+   ],
+   "steps": [
+    {
+     "op": "install",
+     "source": "src"
+    },
+    {
+     "dir": "installed",
+     "op": "tree"
+    },
+    {
+     "op": "link",
+     "source": "src"
+    },
+    {
+     "dir": "installed",
+     "op": "tree"
+    }
+   ],
+   "results": [
+    {
+     "error": "run bun install: exit status 3: error: no such package"
+    },
+    [],
+    {
+     "error": "run bun install: exit status 3: error: no such package"
+    },
+    []
+   ]
+  },
+  {
+   "name": "bun fails quietly",
+   "tree": [
+    {
+     "path": "bin/bun",
+     "content": "#!/bin/sh\necho \"bun $* in $PWD\" >> \"$ROOT/log\"\nif [ -f fail-install ]; then echo \"  error: no such package  \" >&2; exit 3; fi\nif [ -f fail-quietly ]; then exit 4; fi\n",
+     "mode": 493
+    },
+    {
+     "path": "bin/git",
+     "content": "#!/bin/sh\necho \"git $1\" >> \"$ROOT/log\"\nif [ \"$1\" = clone ]; then\n  case \"$4\" in\n    *fail*) echo \"fatal: unable to access '$4': $4 SECRET q=TOK frag user:SECRET token\"; exit 128;;\n    *quiet*) exit 7;;\n  esac\n  cp -R \"$ROOT/remote\" \"$5\"\n  mkdir -p \"$5/.git\" && echo ref > \"$5/.git/HEAD\"\n  case \"$4\" in *nohead*) touch \"$5/.git/nohead\";; esac\n  exit 0\nfi\nif [ -f \"$2/.git/nohead\" ]; then echo nope >&2; exit 128; fi\necho \"  0123abc  \"\n",
+     "mode": 493
+    },
+    {
+     "path": "src/attn-plugin.toml",
+     "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+     "mode": 420
+    },
+    {
+     "path": "src/index.ts",
+     "content": "// kit\n",
+     "mode": 420
+    },
+    {
+     "path": "src/lib/a.txt",
+     "content": "a",
+     "mode": 420
+    },
+    {
+     "path": "src/lib/run",
+     "content": "#!/bin/sh\n",
+     "mode": 493
+    },
+    {
+     "path": "src/.git/config",
+     "content": "c",
+     "mode": 420
+    },
+    {
+     "path": "src/empty/"
+    },
+    {
+     "path": "src/.env",
+     "content": "e",
+     "mode": 420
+    },
+    {
+     "path": "src/fail-quietly",
+     "mode": 420
+    }
+   ],
+   "steps": [
+    {
+     "op": "install",
+     "source": "src"
+    },
+    {
+     "dir": "installed",
+     "op": "tree"
+    }
+   ],
+   "results": [
+    {
+     "error": "run bun install: exit status 4"
+    },
+    []
+   ]
+  },
+  {
+   "name": "reload runs bun",
+   "tree": [
+    {
+     "path": "bin/bun",
+     "content": "#!/bin/sh\necho \"bun $* in $PWD\" >> \"$ROOT/log\"\nif [ -f fail-install ]; then echo \"  error: no such package  \" >&2; exit 3; fi\nif [ -f fail-quietly ]; then exit 4; fi\n",
+     "mode": 493
+    },
+    {
+     "path": "bin/git",
+     "content": "#!/bin/sh\necho \"git $1\" >> \"$ROOT/log\"\nif [ \"$1\" = clone ]; then\n  case \"$4\" in\n    *fail*) echo \"fatal: unable to access '$4': $4 SECRET q=TOK frag user:SECRET token\"; exit 128;;\n    *quiet*) exit 7;;\n  esac\n  cp -R \"$ROOT/remote\" \"$5\"\n  mkdir -p \"$5/.git\" && echo ref > \"$5/.git/HEAD\"\n  case \"$4\" in *nohead*) touch \"$5/.git/nohead\";; esac\n  exit 0\nfi\nif [ -f \"$2/.git/nohead\" ]; then echo nope >&2; exit 128; fi\necho \"  0123abc  \"\n",
+     "mode": 493
+    },
+    {
+     "path": "installed/kit/attn-plugin.toml",
+     "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+     "mode": 420
+    },
+    {
+     "path": "installed/kit/index.ts",
+     "content": "// kit\n",
+     "mode": 420
+    },
+    {
+     "path": "installed/kit/lib/a.txt",
+     "content": "a",
+     "mode": 420
+    },
+    {
+     "path": "installed/kit/lib/run",
+     "content": "#!/bin/sh\n",
+     "mode": 493
+    },
+    {
+     "path": "installed/kit/.git/config",
+     "content": "c",
+     "mode": 420
+    },
+    {
+     "path": "installed/kit/empty/"
+    },
+    {
+     "path": "installed/kit/.env",
+     "content": "e",
+     "mode": 420
+    },
+    {
+     "path": "installed/kit/fail-install",
+     "mode": 420
+    }
+   ],
+   "steps": [
+    {
+     "name": "kit",
+     "op": "reload"
+    },
+    {
+     "name": "kit",
+     "op": "reload",
+     "skip": "yes"
+    },
+    {
+     "op": "log"
+    }
+   ],
+   "results": [
+    {
+     "error": "run bun install: exit status 3: error: no such package"
+    },
+    {
+     "ok": {
+      "attn_api_version": 7,
+      "dir": "$ROOT/installed/kit",
+      "name": "kit",
+      "plugin": {
+       "entrypoint": "index.ts",
+       "kind": "bun",
+       "path": "index.ts"
+      },
+      "version": "1.0.0"
+     }
+    },
+    "bun install in $ROOT/installed/kit\n"
+   ]
+  },
+  {
+   "name": "no process runs no bun",
+   "tree": [
+    {
+     "path": "bin/bun",
+     "content": "#!/bin/sh\necho \"bun $* in $PWD\" >> \"$ROOT/log\"\nif [ -f fail-install ]; then echo \"  error: no such package  \" >&2; exit 3; fi\nif [ -f fail-quietly ]; then exit 4; fi\n",
+     "mode": 493
+    },
+    {
+     "path": "bin/git",
+     "content": "#!/bin/sh\necho \"git $1\" >> \"$ROOT/log\"\nif [ \"$1\" = clone ]; then\n  case \"$4\" in\n    *fail*) echo \"fatal: unable to access '$4': $4 SECRET q=TOK frag user:SECRET token\"; exit 128;;\n    *quiet*) exit 7;;\n  esac\n  cp -R \"$ROOT/remote\" \"$5\"\n  mkdir -p \"$5/.git\" && echo ref > \"$5/.git/HEAD\"\n  case \"$4\" in *nohead*) touch \"$5/.git/nohead\";; esac\n  exit 0\nfi\nif [ -f \"$2/.git/nohead\" ]; then echo nope >&2; exit 128; fi\necho \"  0123abc  \"\n",
+     "mode": 493
+    },
+    {
+     "path": "src/attn-plugin.toml",
+     "content": "name = \"kit\"\nversion = \"1\"\nattn_api_version = 7\nskills = [\"s\"]\n",
+     "mode": 420
+    },
+    {
+     "path": "src/s/x/SKILL.md",
+     "content": "---\nname: deploy\ndescription: Deploy\n---\n",
+     "mode": 420
+    },
+    {
+     "path": "src/fail-install",
+     "mode": 420
+    }
+   ],
+   "steps": [
+    {
+     "op": "install",
+     "source": "src"
+    },
+    {
+     "name": "kit",
+     "op": "reload"
+    },
+    {
+     "dir": "installed",
+     "op": "tree"
+    },
+    {
+     "op": "log"
+    }
+   ],
+   "results": [
+    {
+     "ok": {
+      "manifest": {
+       "attn_api_version": 7,
+       "dir": "$ROOT/installed/kit",
+       "name": "kit",
+       "plugin": {},
+       "skills": [
+        "s"
+       ],
+       "source": "$ROOT/src",
+       "source_kind": "path",
+       "version": "1"
+      },
+      "replaced": false
+     }
+    },
+    {
+     "ok": {
+      "attn_api_version": 7,
+      "dir": "$ROOT/installed/kit",
+      "name": "kit",
+      "plugin": {},
+      "skills": [
+       "s"
+      ],
+      "source": "$ROOT/src",
+      "source_kind": "path",
+      "version": "1"
+     }
+    },
+    [
+     {
+      "dir": true,
+      "path": "kit"
+     },
+     {
+      "content": "{\n  \"source\": \"$ROOT/src\",\n  \"kind\": \"path\",\n  \"installed_at\": \"TIME\"\n}\n",
+      "mode": 420,
+      "path": "kit/.attn-source.json"
+     },
+     {
+      "content": "name = \"kit\"\nversion = \"1\"\nattn_api_version = 7\nskills = [\"s\"]\n",
+      "mode": 420,
+      "path": "kit/attn-plugin.toml"
+     },
+     {
+      "content": "",
+      "mode": 420,
+      "path": "kit/fail-install"
+     },
+     {
+      "dir": true,
+      "path": "kit/s"
+     },
+     {
+      "dir": true,
+      "path": "kit/s/x"
+     },
+     {
+      "content": "---\nname: deploy\ndescription: Deploy\n---\n",
+      "mode": 420,
+      "path": "kit/s/x/SKILL.md"
+     }
+    ],
+    ""
+   ]
+  },
+  {
+   "name": "symlink in source",
+   "tree": [
+    {
+     "path": "bin/bun",
+     "content": "#!/bin/sh\necho \"bun $* in $PWD\" >> \"$ROOT/log\"\nif [ -f fail-install ]; then echo \"  error: no such package  \" >&2; exit 3; fi\nif [ -f fail-quietly ]; then exit 4; fi\n",
+     "mode": 493
+    },
+    {
+     "path": "bin/git",
+     "content": "#!/bin/sh\necho \"git $1\" >> \"$ROOT/log\"\nif [ \"$1\" = clone ]; then\n  case \"$4\" in\n    *fail*) echo \"fatal: unable to access '$4': $4 SECRET q=TOK frag user:SECRET token\"; exit 128;;\n    *quiet*) exit 7;;\n  esac\n  cp -R \"$ROOT/remote\" \"$5\"\n  mkdir -p \"$5/.git\" && echo ref > \"$5/.git/HEAD\"\n  case \"$4\" in *nohead*) touch \"$5/.git/nohead\";; esac\n  exit 0\nfi\nif [ -f \"$2/.git/nohead\" ]; then echo nope >&2; exit 128; fi\necho \"  0123abc  \"\n",
+     "mode": 493
+    },
+    {
+     "path": "src/attn-plugin.toml",
+     "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+     "mode": 420
+    },
+    {
+     "path": "src/index.ts",
+     "content": "// kit\n",
+     "mode": 420
+    },
+    {
+     "path": "src/lib/a.txt",
+     "content": "a",
+     "mode": 420
+    },
+    {
+     "path": "src/lib/run",
+     "content": "#!/bin/sh\n",
+     "mode": 493
+    },
+    {
+     "path": "src/.git/config",
+     "content": "c",
+     "mode": 420
+    },
+    {
+     "path": "src/empty/"
+    },
+    {
+     "path": "src/.env",
+     "content": "e",
+     "mode": 420
+    },
+    {
+     "path": "src/lib/alias",
+     "link": "a.txt"
+    }
+   ],
+   "steps": [
+    {
+     "op": "install",
+     "source": "src"
+    },
+    {
+     "dir": "installed",
+     "op": "tree"
+    }
+   ],
+   "results": [
+    {
+     "error": "copy lib/alias: symlinks are not supported in plugin installs"
+    },
+    []
+   ]
+  },
+  {
+   "name": "source is a link",
+   "tree": [
+    {
+     "path": "bin/bun",
+     "content": "#!/bin/sh\necho \"bun $* in $PWD\" >> \"$ROOT/log\"\nif [ -f fail-install ]; then echo \"  error: no such package  \" >&2; exit 3; fi\nif [ -f fail-quietly ]; then exit 4; fi\n",
+     "mode": 493
+    },
+    {
+     "path": "bin/git",
+     "content": "#!/bin/sh\necho \"git $1\" >> \"$ROOT/log\"\nif [ \"$1\" = clone ]; then\n  case \"$4\" in\n    *fail*) echo \"fatal: unable to access '$4': $4 SECRET q=TOK frag user:SECRET token\"; exit 128;;\n    *quiet*) exit 7;;\n  esac\n  cp -R \"$ROOT/remote\" \"$5\"\n  mkdir -p \"$5/.git\" && echo ref > \"$5/.git/HEAD\"\n  case \"$4\" in *nohead*) touch \"$5/.git/nohead\";; esac\n  exit 0\nfi\nif [ -f \"$2/.git/nohead\" ]; then echo nope >&2; exit 128; fi\necho \"  0123abc  \"\n",
+     "mode": 493
+    },
+    {
+     "path": "src/attn-plugin.toml",
+     "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+     "mode": 420
+    },
+    {
+     "path": "src/index.ts",
+     "content": "// kit\n",
+     "mode": 420
+    },
+    {
+     "path": "src/lib/a.txt",
+     "content": "a",
+     "mode": 420
+    },
+    {
+     "path": "src/lib/run",
+     "content": "#!/bin/sh\n",
+     "mode": 493
+    },
+    {
+     "path": "src/.git/config",
+     "content": "c",
+     "mode": 420
+    },
+    {
+     "path": "src/empty/"
+    },
+    {
+     "path": "src/.env",
+     "content": "e",
+     "mode": 420
+    },
+    {
+     "path": "alias",
+     "link": "src"
+    }
+   ],
+   "steps": [
+    {
+     "op": "install",
+     "source": "alias"
+    },
+    {
+     "dir": "installed",
+     "op": "tree"
+    }
+   ],
+   "results": [
+    {
+     "error": "validate installed manifest: open $ROOT/installed/.kit.install-N/attn-plugin.toml: no such file or directory"
+    },
+    []
+   ]
+  },
+  {
+   "name": "source refusals",
+   "tree": [
+    {
+     "path": "bin/bun",
+     "content": "#!/bin/sh\necho \"bun $* in $PWD\" >> \"$ROOT/log\"\nif [ -f fail-install ]; then echo \"  error: no such package  \" >&2; exit 3; fi\nif [ -f fail-quietly ]; then exit 4; fi\n",
+     "mode": 493
+    },
+    {
+     "path": "bin/git",
+     "content": "#!/bin/sh\necho \"git $1\" >> \"$ROOT/log\"\nif [ \"$1\" = clone ]; then\n  case \"$4\" in\n    *fail*) echo \"fatal: unable to access '$4': $4 SECRET q=TOK frag user:SECRET token\"; exit 128;;\n    *quiet*) exit 7;;\n  esac\n  cp -R \"$ROOT/remote\" \"$5\"\n  mkdir -p \"$5/.git\" && echo ref > \"$5/.git/HEAD\"\n  case \"$4\" in *nohead*) touch \"$5/.git/nohead\";; esac\n  exit 0\nfi\nif [ -f \"$2/.git/nohead\" ]; then echo nope >&2; exit 128; fi\necho \"  0123abc  \"\n",
+     "mode": 493
+    },
+    {
+     "path": "src/attn-plugin.toml",
+     "content": "name = \"a/b\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+     "mode": 420
+    },
+    {
+     "path": "src/index.ts",
+     "content": "// a/b\n",
+     "mode": 420
+    },
+    {
+     "path": "src/lib/a.txt",
+     "content": "a",
+     "mode": 420
+    },
+    {
+     "path": "src/lib/run",
+     "content": "#!/bin/sh\n",
+     "mode": 493
+    },
+    {
+     "path": "src/.git/config",
+     "content": "c",
+     "mode": 420
+    },
+    {
+     "path": "src/empty/"
+    },
+    {
+     "path": "src/.env",
+     "content": "e",
+     "mode": 420
+    },
+    {
+     "path": "dot/attn-plugin.toml",
+     "content": "name = \".dot\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+     "mode": 420
+    },
+    {
+     "path": "dot/index.ts",
+     "content": "// .dot\n",
+     "mode": 420
+    },
+    {
+     "path": "dot/lib/a.txt",
+     "content": "a",
+     "mode": 420
+    },
+    {
+     "path": "dot/lib/run",
+     "content": "#!/bin/sh\n",
+     "mode": 493
+    },
+    {
+     "path": "dot/.git/config",
+     "content": "c",
+     "mode": 420
+    },
+    {
+     "path": "dot/empty/"
+    },
+    {
+     "path": "dot/.env",
+     "content": "e",
+     "mode": 420
+    },
+    {
+     "path": "none/"
+    }
+   ],
+   "steps": [
+    {
+     "op": "install",
+     "source": "  "
+    },
+    {
+     "op": "install",
+     "source": "src"
+    },
+    {
+     "op": "install",
+     "source": "dot"
+    },
+    {
+     "op": "install",
+     "source": "none"
+    },
+    {
+     "op": "install",
+     "source": "gone"
+    },
+    {
+     "op": "install",
+     "source": "gone.tar.gz"
+    },
+    {
+     "op": "link",
+     "source": "src"
+    },
+    {
+     "op": "link",
+     "source": "none"
+    },
+    {
+     "dir": "installed",
+     "op": "tree"
+    }
+   ],
+   "results": [
+    {
+     "error": "plugin source is required"
+    },
+    {
+     "error": "name \"a/b\" cannot be used as an install directory"
+    },
+    {
+     "error": "name \".dot\" cannot be used as an install directory"
+    },
+    {
+     "error": "load source manifest: open $ROOT/none/attn-plugin.toml: no such file or directory"
+    },
+    {
+     "error": "load source manifest: open $ROOT/gone/attn-plugin.toml: no such file or directory"
+    },
+    {
+     "error": "open plugin archive: open $ROOT/gone.tar.gz: no such file or directory"
+    },
+    {
+     "error": "name \"a/b\" cannot be used as an install directory"
+    },
+    {
+     "error": "load source manifest: open $ROOT/none/attn-plugin.toml: no such file or directory"
+    },
+    []
+   ]
+  },
+  {
+   "name": "plugin folder is a file",
+   "tree": [
+    {
+     "path": "bin/bun",
+     "content": "#!/bin/sh\necho \"bun $* in $PWD\" >> \"$ROOT/log\"\nif [ -f fail-install ]; then echo \"  error: no such package  \" >&2; exit 3; fi\nif [ -f fail-quietly ]; then exit 4; fi\n",
+     "mode": 493
+    },
+    {
+     "path": "bin/git",
+     "content": "#!/bin/sh\necho \"git $1\" >> \"$ROOT/log\"\nif [ \"$1\" = clone ]; then\n  case \"$4\" in\n    *fail*) echo \"fatal: unable to access '$4': $4 SECRET q=TOK frag user:SECRET token\"; exit 128;;\n    *quiet*) exit 7;;\n  esac\n  cp -R \"$ROOT/remote\" \"$5\"\n  mkdir -p \"$5/.git\" && echo ref > \"$5/.git/HEAD\"\n  case \"$4\" in *nohead*) touch \"$5/.git/nohead\";; esac\n  exit 0\nfi\nif [ -f \"$2/.git/nohead\" ]; then echo nope >&2; exit 128; fi\necho \"  0123abc  \"\n",
+     "mode": 493
+    },
+    {
+     "path": "src/attn-plugin.toml",
+     "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+     "mode": 420
+    },
+    {
+     "path": "src/index.ts",
+     "content": "// kit\n",
+     "mode": 420
+    },
+    {
+     "path": "src/lib/a.txt",
+     "content": "a",
+     "mode": 420
+    },
+    {
+     "path": "src/lib/run",
+     "content": "#!/bin/sh\n",
+     "mode": 493
+    },
+    {
+     "path": "src/.git/config",
+     "content": "c",
+     "mode": 420
+    },
+    {
+     "path": "src/empty/"
+    },
+    {
+     "path": "src/.env",
+     "content": "e",
+     "mode": 420
+    },
+    {
+     "path": "installed",
+     "content": "x",
+     "mode": 420
+    }
+   ],
+   "steps": [
+    {
+     "op": "install",
+     "source": "src"
+    }
+   ],
+   "results": [
+    {
+     "error": "create plugin directory: mkdir $ROOT/installed: not a directory"
+    }
+   ]
+  },
+  {
+   "name": "target is a file",
+   "tree": [
+    {
+     "path": "bin/bun",
+     "content": "#!/bin/sh\necho \"bun $* in $PWD\" >> \"$ROOT/log\"\nif [ -f fail-install ]; then echo \"  error: no such package  \" >&2; exit 3; fi\nif [ -f fail-quietly ]; then exit 4; fi\n",
+     "mode": 493
+    },
+    {
+     "path": "bin/git",
+     "content": "#!/bin/sh\necho \"git $1\" >> \"$ROOT/log\"\nif [ \"$1\" = clone ]; then\n  case \"$4\" in\n    *fail*) echo \"fatal: unable to access '$4': $4 SECRET q=TOK frag user:SECRET token\"; exit 128;;\n    *quiet*) exit 7;;\n  esac\n  cp -R \"$ROOT/remote\" \"$5\"\n  mkdir -p \"$5/.git\" && echo ref > \"$5/.git/HEAD\"\n  case \"$4\" in *nohead*) touch \"$5/.git/nohead\";; esac\n  exit 0\nfi\nif [ -f \"$2/.git/nohead\" ]; then echo nope >&2; exit 128; fi\necho \"  0123abc  \"\n",
+     "mode": 493
+    },
+    {
+     "path": "src/attn-plugin.toml",
+     "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+     "mode": 420
+    },
+    {
+     "path": "src/index.ts",
+     "content": "// kit\n",
+     "mode": 420
+    },
+    {
+     "path": "src/lib/a.txt",
+     "content": "a",
+     "mode": 420
+    },
+    {
+     "path": "src/lib/run",
+     "content": "#!/bin/sh\n",
+     "mode": 493
+    },
+    {
+     "path": "src/.git/config",
+     "content": "c",
+     "mode": 420
+    },
+    {
+     "path": "src/empty/"
+    },
+    {
+     "path": "src/.env",
+     "content": "e",
+     "mode": 420
+    },
+    {
+     "path": "installed/kit",
+     "content": "x",
+     "mode": 420
+    }
+   ],
+   "steps": [
+    {
+     "op": "install",
+     "source": "src"
+    },
+    {
+     "dir": "installed",
+     "op": "tree"
+    },
+    {
+     "op": "rollback"
+    },
+    {
+     "dir": "installed",
+     "op": "tree"
+    }
+   ],
+   "results": [
+    {
+     "ok": {
+      "manifest": {
+       "attn_api_version": 7,
+       "dir": "$ROOT/installed/kit",
+       "name": "kit",
+       "plugin": {
+        "entrypoint": "index.ts",
+        "kind": "bun",
+        "path": "index.ts"
+       },
+       "source": "$ROOT/src",
+       "source_kind": "path",
+       "version": "1.0.0"
+      },
+      "replaced": true
+     }
+    },
+    [
+     {
+      "content": "x",
+      "mode": 420,
+      "path": ".kit.replacing"
+     },
+     {
+      "dir": true,
+      "path": "kit"
+     },
+     {
+      "content": "{\n  \"source\": \"$ROOT/src\",\n  \"kind\": \"path\",\n  \"installed_at\": \"TIME\"\n}\n",
+      "mode": 420,
+      "path": "kit/.attn-source.json"
+     },
+     {
+      "content": "e",
+      "mode": 420,
+      "path": "kit/.env"
+     },
+     {
+      "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+      "mode": 420,
+      "path": "kit/attn-plugin.toml"
+     },
+     {
+      "dir": true,
+      "path": "kit/empty"
+     },
+     {
+      "content": "// kit\n",
+      "mode": 420,
+      "path": "kit/index.ts"
+     },
+     {
+      "dir": true,
+      "path": "kit/lib"
+     },
+     {
+      "content": "a",
+      "mode": 420,
+      "path": "kit/lib/a.txt"
+     },
+     {
+      "content": "#!/bin/sh\n",
+      "mode": 493,
+      "path": "kit/lib/run"
+     }
+    ],
+    {
+     "ok": null
+    },
+    [
+     {
+      "content": "x",
+      "mode": 420,
+      "path": "kit"
+     }
+    ]
+   ]
+  },
+  {
+   "name": "git cancelled",
+   "tree": [
+    {
+     "path": "bin/bun",
+     "content": "#!/bin/sh\necho \"bun $* in $PWD\" >> \"$ROOT/log\"\nif [ -f fail-install ]; then echo \"  error: no such package  \" >&2; exit 3; fi\nif [ -f fail-quietly ]; then exit 4; fi\n",
+     "mode": 493
+    },
+    {
+     "path": "bin/git",
+     "content": "#!/bin/sh\necho \"git $1\" >> \"$ROOT/log\"\nif [ \"$1\" = clone ]; then\n  case \"$4\" in\n    *fail*) echo \"fatal: unable to access '$4': $4 SECRET q=TOK frag user:SECRET token\"; exit 128;;\n    *quiet*) exit 7;;\n  esac\n  cp -R \"$ROOT/remote\" \"$5\"\n  mkdir -p \"$5/.git\" && echo ref > \"$5/.git/HEAD\"\n  case \"$4\" in *nohead*) touch \"$5/.git/nohead\";; esac\n  exit 0\nfi\nif [ -f \"$2/.git/nohead\" ]; then echo nope >&2; exit 128; fi\necho \"  0123abc  \"\n",
+     "mode": 493
+    },
+    {
+     "path": "remote/attn-plugin.toml",
+     "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+     "mode": 420
+    },
+    {
+     "path": "remote/index.ts",
+     "content": "// kit\n",
+     "mode": 420
+    },
+    {
+     "path": "remote/lib/a.txt",
+     "content": "a",
+     "mode": 420
+    },
+    {
+     "path": "remote/lib/run",
+     "content": "#!/bin/sh\n",
+     "mode": 493
+    },
+    {
+     "path": "remote/.git/config",
+     "content": "c",
+     "mode": 420
+    },
+    {
+     "path": "remote/empty/"
+    },
+    {
+     "path": "remote/.env",
+     "content": "e",
+     "mode": 420
+    }
+   ],
+   "steps": [
+    {
+     "cancelled": "yes",
+     "op": "install",
+     "source": "https://example.com/repo"
+    },
+    {
+     "dir": "installed",
+     "op": "tree"
+    },
+    {
+     "op": "log"
+    }
+   ],
+   "results": [
+    {
+     "error": "clone plugin repository: context canceled"
+    },
+    [],
+    ""
+   ]
+  },
+  {
+   "name": "git quiet failure",
+   "tree": [
+    {
+     "path": "bin/bun",
+     "content": "#!/bin/sh\necho \"bun $* in $PWD\" >> \"$ROOT/log\"\nif [ -f fail-install ]; then echo \"  error: no such package  \" >&2; exit 3; fi\nif [ -f fail-quietly ]; then exit 4; fi\n",
+     "mode": 493
+    },
+    {
+     "path": "bin/git",
+     "content": "#!/bin/sh\necho \"git $1\" >> \"$ROOT/log\"\nif [ \"$1\" = clone ]; then\n  case \"$4\" in\n    *fail*) echo \"fatal: unable to access '$4': $4 SECRET q=TOK frag user:SECRET token\"; exit 128;;\n    *quiet*) exit 7;;\n  esac\n  cp -R \"$ROOT/remote\" \"$5\"\n  mkdir -p \"$5/.git\" && echo ref > \"$5/.git/HEAD\"\n  case \"$4\" in *nohead*) touch \"$5/.git/nohead\";; esac\n  exit 0\nfi\nif [ -f \"$2/.git/nohead\" ]; then echo nope >&2; exit 128; fi\necho \"  0123abc  \"\n",
+     "mode": 493
+    },
+    {
+     "path": "remote/attn-plugin.toml",
+     "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+     "mode": 420
+    },
+    {
+     "path": "remote/index.ts",
+     "content": "// kit\n",
+     "mode": 420
+    },
+    {
+     "path": "remote/lib/a.txt",
+     "content": "a",
+     "mode": 420
+    },
+    {
+     "path": "remote/lib/run",
+     "content": "#!/bin/sh\n",
+     "mode": 493
+    },
+    {
+     "path": "remote/.git/config",
+     "content": "c",
+     "mode": 420
+    },
+    {
+     "path": "remote/empty/"
+    },
+    {
+     "path": "remote/.env",
+     "content": "e",
+     "mode": 420
+    }
+   ],
+   "steps": [
+    {
+     "op": "install",
+     "source": "https://example.com/quiet"
+    },
+    {
+     "dir": "installed",
+     "op": "tree"
+    }
+   ],
+   "results": [
+    {
+     "error": "clone plugin repository: exit status 7"
+    },
+    []
+   ]
+  },
+  {
+   "name": "git no head",
+   "tree": [
+    {
+     "path": "bin/bun",
+     "content": "#!/bin/sh\necho \"bun $* in $PWD\" >> \"$ROOT/log\"\nif [ -f fail-install ]; then echo \"  error: no such package  \" >&2; exit 3; fi\nif [ -f fail-quietly ]; then exit 4; fi\n",
+     "mode": 493
+    },
+    {
+     "path": "bin/git",
+     "content": "#!/bin/sh\necho \"git $1\" >> \"$ROOT/log\"\nif [ \"$1\" = clone ]; then\n  case \"$4\" in\n    *fail*) echo \"fatal: unable to access '$4': $4 SECRET q=TOK frag user:SECRET token\"; exit 128;;\n    *quiet*) exit 7;;\n  esac\n  cp -R \"$ROOT/remote\" \"$5\"\n  mkdir -p \"$5/.git\" && echo ref > \"$5/.git/HEAD\"\n  case \"$4\" in *nohead*) touch \"$5/.git/nohead\";; esac\n  exit 0\nfi\nif [ -f \"$2/.git/nohead\" ]; then echo nope >&2; exit 128; fi\necho \"  0123abc  \"\n",
+     "mode": 493
+    },
+    {
+     "path": "remote/attn-plugin.toml",
+     "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+     "mode": 420
+    },
+    {
+     "path": "remote/index.ts",
+     "content": "// kit\n",
+     "mode": 420
+    },
+    {
+     "path": "remote/lib/a.txt",
+     "content": "a",
+     "mode": 420
+    },
+    {
+     "path": "remote/lib/run",
+     "content": "#!/bin/sh\n",
+     "mode": 493
+    },
+    {
+     "path": "remote/.git/config",
+     "content": "c",
+     "mode": 420
+    },
+    {
+     "path": "remote/empty/"
+    },
+    {
+     "path": "remote/.env",
+     "content": "e",
+     "mode": 420
+    }
+   ],
+   "steps": [
+    {
+     "op": "install",
+     "source": "https://example.com/nohead"
+    }
+   ],
+   "results": [
+    {
+     "error": "read cloned plugin commit: exit status 128"
+    }
+   ]
+  },
+  {
+   "name": "git without a manifest",
+   "tree": [
+    {
+     "path": "bin/bun",
+     "content": "#!/bin/sh\necho \"bun $* in $PWD\" >> \"$ROOT/log\"\nif [ -f fail-install ]; then echo \"  error: no such package  \" >&2; exit 3; fi\nif [ -f fail-quietly ]; then exit 4; fi\n",
+     "mode": 493
+    },
+    {
+     "path": "bin/git",
+     "content": "#!/bin/sh\necho \"git $1\" >> \"$ROOT/log\"\nif [ \"$1\" = clone ]; then\n  case \"$4\" in\n    *fail*) echo \"fatal: unable to access '$4': $4 SECRET q=TOK frag user:SECRET token\"; exit 128;;\n    *quiet*) exit 7;;\n  esac\n  cp -R \"$ROOT/remote\" \"$5\"\n  mkdir -p \"$5/.git\" && echo ref > \"$5/.git/HEAD\"\n  case \"$4\" in *nohead*) touch \"$5/.git/nohead\";; esac\n  exit 0\nfi\nif [ -f \"$2/.git/nohead\" ]; then echo nope >&2; exit 128; fi\necho \"  0123abc  \"\n",
+     "mode": 493
+    },
+    {
+     "path": "remote/"
+    }
+   ],
+   "steps": [
+    {
+     "op": "install",
+     "source": "https://example.com/repo"
+    }
+   ],
+   "results": [
+    {
+     "error": "load source manifest: open $SCRATCH-source/checkout/attn-plugin.toml: no such file or directory"
+    }
+   ]
+  },
+  {
+   "name": "git https://example.com/repo.git",
+   "tree": [
+    {
+     "path": "bin/bun",
+     "content": "#!/bin/sh\necho \"bun $* in $PWD\" >> \"$ROOT/log\"\nif [ -f fail-install ]; then echo \"  error: no such package  \" >&2; exit 3; fi\nif [ -f fail-quietly ]; then exit 4; fi\n",
+     "mode": 493
+    },
+    {
+     "path": "bin/git",
+     "content": "#!/bin/sh\necho \"git $1\" >> \"$ROOT/log\"\nif [ \"$1\" = clone ]; then\n  case \"$4\" in\n    *fail*) echo \"fatal: unable to access '$4': $4 SECRET q=TOK frag user:SECRET token\"; exit 128;;\n    *quiet*) exit 7;;\n  esac\n  cp -R \"$ROOT/remote\" \"$5\"\n  mkdir -p \"$5/.git\" && echo ref > \"$5/.git/HEAD\"\n  case \"$4\" in *nohead*) touch \"$5/.git/nohead\";; esac\n  exit 0\nfi\nif [ -f \"$2/.git/nohead\" ]; then echo nope >&2; exit 128; fi\necho \"  0123abc  \"\n",
+     "mode": 493
+    },
+    {
+     "path": "remote/attn-plugin.toml",
+     "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+     "mode": 420
+    },
+    {
+     "path": "remote/index.ts",
+     "content": "// kit\n",
+     "mode": 420
+    },
+    {
+     "path": "remote/lib/a.txt",
+     "content": "a",
+     "mode": 420
+    },
+    {
+     "path": "remote/lib/run",
+     "content": "#!/bin/sh\n",
+     "mode": 493
+    },
+    {
+     "path": "remote/.git/config",
+     "content": "c",
+     "mode": 420
+    },
+    {
+     "path": "remote/empty/"
+    },
+    {
+     "path": "remote/.env",
+     "content": "e",
+     "mode": 420
+    }
+   ],
+   "steps": [
+    {
+     "op": "install",
+     "source": "https://example.com/repo.git"
+    },
+    {
+     "dir": "installed",
+     "op": "tree"
+    },
+    {
+     "name": "kit",
+     "op": "update"
+    }
+   ],
+   "results": [
+    {
+     "ok": {
+      "manifest": {
+       "attn_api_version": 7,
+       "dir": "$ROOT/installed/kit",
+       "name": "kit",
+       "plugin": {
+        "entrypoint": "index.ts",
+        "kind": "bun",
+        "path": "index.ts"
+       },
+       "source": "https://example.com/repo.git",
+       "source_kind": "git",
+       "version": "1.0.0"
+      },
+      "replaced": false
+     }
+    },
+    [
+     {
+      "dir": true,
+      "path": "kit"
+     },
+     {
+      "content": "{\n  \"source\": \"https://example.com/repo.git\",\n  \"kind\": \"git\",\n  \"installed_at\": \"TIME\",\n  \"commit\": \"0123abc\"\n}\n",
+      "mode": 420,
+      "path": "kit/.attn-source.json"
+     },
+     {
+      "content": "e",
+      "mode": 420,
+      "path": "kit/.env"
+     },
+     {
+      "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+      "mode": 420,
+      "path": "kit/attn-plugin.toml"
+     },
+     {
+      "dir": true,
+      "path": "kit/empty"
+     },
+     {
+      "content": "// kit\n",
+      "mode": 420,
+      "path": "kit/index.ts"
+     },
+     {
+      "dir": true,
+      "path": "kit/lib"
+     },
+     {
+      "content": "a",
+      "mode": 420,
+      "path": "kit/lib/a.txt"
+     },
+     {
+      "content": "#!/bin/sh\n",
+      "mode": 493,
+      "path": "kit/lib/run"
+     }
+    ],
+    {
+     "ok": {
+      "manifest": {
+       "attn_api_version": 7,
+       "dir": "$ROOT/installed/kit",
+       "name": "kit",
+       "plugin": {
+        "entrypoint": "index.ts",
+        "kind": "bun",
+        "path": "index.ts"
+       },
+       "source": "https://example.com/repo.git",
+       "source_kind": "git",
+       "version": "1.0.0"
+      },
+      "replaced": true
+     }
+    }
+   ]
+  },
+  {
+   "name": "git failing https://example.com/repo.git",
+   "tree": [
+    {
+     "path": "bin/bun",
+     "content": "#!/bin/sh\necho \"bun $* in $PWD\" >> \"$ROOT/log\"\nif [ -f fail-install ]; then echo \"  error: no such package  \" >&2; exit 3; fi\nif [ -f fail-quietly ]; then exit 4; fi\n",
+     "mode": 493
+    },
+    {
+     "path": "bin/git",
+     "content": "#!/bin/sh\necho \"git $1\" >> \"$ROOT/log\"\nif [ \"$1\" = clone ]; then\n  case \"$4\" in\n    *fail*) echo \"fatal: unable to access '$4': $4 SECRET q=TOK frag user:SECRET token\"; exit 128;;\n    *quiet*) exit 7;;\n  esac\n  cp -R \"$ROOT/remote\" \"$5\"\n  mkdir -p \"$5/.git\" && echo ref > \"$5/.git/HEAD\"\n  case \"$4\" in *nohead*) touch \"$5/.git/nohead\";; esac\n  exit 0\nfi\nif [ -f \"$2/.git/nohead\" ]; then echo nope >&2; exit 128; fi\necho \"  0123abc  \"\n",
+     "mode": 493
+    },
+    {
+     "path": "remote/attn-plugin.toml",
+     "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+     "mode": 420
+    },
+    {
+     "path": "remote/index.ts",
+     "content": "// kit\n",
+     "mode": 420
+    },
+    {
+     "path": "remote/lib/a.txt",
+     "content": "a",
+     "mode": 420
+    },
+    {
+     "path": "remote/lib/run",
+     "content": "#!/bin/sh\n",
+     "mode": 493
+    },
+    {
+     "path": "remote/.git/config",
+     "content": "c",
+     "mode": 420
+    },
+    {
+     "path": "remote/empty/"
+    },
+    {
+     "path": "remote/.env",
+     "content": "e",
+     "mode": 420
+    }
+   ],
+   "steps": [
+    {
+     "op": "install",
+     "source": "https://example.com/repo.git/fail"
+    }
+   ],
+   "results": [
+    {
+     "error": "clone plugin repository: exit status 128: fatal: unable to access 'https://example.com/repo.git/fail': https://example.com/repo.git/fail SECRET q=TOK frag user:SECRET token"
+    }
+   ]
+  },
+  {
+   "name": "git https://token@example.com/repo.git",
+   "tree": [
+    {
+     "path": "bin/bun",
+     "content": "#!/bin/sh\necho \"bun $* in $PWD\" >> \"$ROOT/log\"\nif [ -f fail-install ]; then echo \"  error: no such package  \" >&2; exit 3; fi\nif [ -f fail-quietly ]; then exit 4; fi\n",
+     "mode": 493
+    },
+    {
+     "path": "bin/git",
+     "content": "#!/bin/sh\necho \"git $1\" >> \"$ROOT/log\"\nif [ \"$1\" = clone ]; then\n  case \"$4\" in\n    *fail*) echo \"fatal: unable to access '$4': $4 SECRET q=TOK frag user:SECRET token\"; exit 128;;\n    *quiet*) exit 7;;\n  esac\n  cp -R \"$ROOT/remote\" \"$5\"\n  mkdir -p \"$5/.git\" && echo ref > \"$5/.git/HEAD\"\n  case \"$4\" in *nohead*) touch \"$5/.git/nohead\";; esac\n  exit 0\nfi\nif [ -f \"$2/.git/nohead\" ]; then echo nope >&2; exit 128; fi\necho \"  0123abc  \"\n",
+     "mode": 493
+    },
+    {
+     "path": "remote/attn-plugin.toml",
+     "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+     "mode": 420
+    },
+    {
+     "path": "remote/index.ts",
+     "content": "// kit\n",
+     "mode": 420
+    },
+    {
+     "path": "remote/lib/a.txt",
+     "content": "a",
+     "mode": 420
+    },
+    {
+     "path": "remote/lib/run",
+     "content": "#!/bin/sh\n",
+     "mode": 493
+    },
+    {
+     "path": "remote/.git/config",
+     "content": "c",
+     "mode": 420
+    },
+    {
+     "path": "remote/empty/"
+    },
+    {
+     "path": "remote/.env",
+     "content": "e",
+     "mode": 420
+    }
+   ],
+   "steps": [
+    {
+     "op": "install",
+     "source": "https://token@example.com/repo.git"
+    },
+    {
+     "dir": "installed",
+     "op": "tree"
+    },
+    {
+     "name": "kit",
+     "op": "update"
+    }
+   ],
+   "results": [
+    {
+     "ok": {
+      "manifest": {
+       "attn_api_version": 7,
+       "dir": "$ROOT/installed/kit",
+       "name": "kit",
+       "plugin": {
+        "entrypoint": "index.ts",
+        "kind": "bun",
+        "path": "index.ts"
+       },
+       "source": "https://REDACTED@example.com/repo.git",
+       "source_kind": "git",
+       "version": "1.0.0"
+      },
+      "replaced": false
+     }
+    },
+    [
+     {
+      "dir": true,
+      "path": "kit"
+     },
+     {
+      "content": "{\n  \"source\": \"https://REDACTED@example.com/repo.git\",\n  \"kind\": \"git\",\n  \"installed_at\": \"TIME\",\n  \"commit\": \"0123abc\"\n}\n",
+      "mode": 420,
+      "path": "kit/.attn-source.json"
+     },
+     {
+      "content": "e",
+      "mode": 420,
+      "path": "kit/.env"
+     },
+     {
+      "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+      "mode": 420,
+      "path": "kit/attn-plugin.toml"
+     },
+     {
+      "dir": true,
+      "path": "kit/empty"
+     },
+     {
+      "content": "// kit\n",
+      "mode": 420,
+      "path": "kit/index.ts"
+     },
+     {
+      "dir": true,
+      "path": "kit/lib"
+     },
+     {
+      "content": "a",
+      "mode": 420,
+      "path": "kit/lib/a.txt"
+     },
+     {
+      "content": "#!/bin/sh\n",
+      "mode": 493,
+      "path": "kit/lib/run"
+     }
+    ],
+    {
+     "error": "plugin \"kit\" was installed from https://REDACTED@example.com/repo.git, recorded without its credentials; install it again from its source"
+    }
+   ]
+  },
+  {
+   "name": "git failing https://token@example.com/repo.git",
+   "tree": [
+    {
+     "path": "bin/bun",
+     "content": "#!/bin/sh\necho \"bun $* in $PWD\" >> \"$ROOT/log\"\nif [ -f fail-install ]; then echo \"  error: no such package  \" >&2; exit 3; fi\nif [ -f fail-quietly ]; then exit 4; fi\n",
+     "mode": 493
+    },
+    {
+     "path": "bin/git",
+     "content": "#!/bin/sh\necho \"git $1\" >> \"$ROOT/log\"\nif [ \"$1\" = clone ]; then\n  case \"$4\" in\n    *fail*) echo \"fatal: unable to access '$4': $4 SECRET q=TOK frag user:SECRET token\"; exit 128;;\n    *quiet*) exit 7;;\n  esac\n  cp -R \"$ROOT/remote\" \"$5\"\n  mkdir -p \"$5/.git\" && echo ref > \"$5/.git/HEAD\"\n  case \"$4\" in *nohead*) touch \"$5/.git/nohead\";; esac\n  exit 0\nfi\nif [ -f \"$2/.git/nohead\" ]; then echo nope >&2; exit 128; fi\necho \"  0123abc  \"\n",
+     "mode": 493
+    },
+    {
+     "path": "remote/attn-plugin.toml",
+     "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+     "mode": 420
+    },
+    {
+     "path": "remote/index.ts",
+     "content": "// kit\n",
+     "mode": 420
+    },
+    {
+     "path": "remote/lib/a.txt",
+     "content": "a",
+     "mode": 420
+    },
+    {
+     "path": "remote/lib/run",
+     "content": "#!/bin/sh\n",
+     "mode": 493
+    },
+    {
+     "path": "remote/.git/config",
+     "content": "c",
+     "mode": 420
+    },
+    {
+     "path": "remote/empty/"
+    },
+    {
+     "path": "remote/.env",
+     "content": "e",
+     "mode": 420
+    }
+   ],
+   "steps": [
+    {
+     "op": "install",
+     "source": "https://token@example.com/repo.git/fail"
+    }
+   ],
+   "results": [
+    {
+     "error": "clone plugin repository: exit status 128: fatal: unable to access 'https://REDACTED@example.com/repo.git/fail': https://REDACTED@example.com/repo.git/fail SECRET q=TOK frag user:SECRET REDACTED"
+    }
+   ]
+  },
+  {
+   "name": "git https://user:SECRET@example.com/repo.git?q=TOK#frag",
+   "tree": [
+    {
+     "path": "bin/bun",
+     "content": "#!/bin/sh\necho \"bun $* in $PWD\" >> \"$ROOT/log\"\nif [ -f fail-install ]; then echo \"  error: no such package  \" >&2; exit 3; fi\nif [ -f fail-quietly ]; then exit 4; fi\n",
+     "mode": 493
+    },
+    {
+     "path": "bin/git",
+     "content": "#!/bin/sh\necho \"git $1\" >> \"$ROOT/log\"\nif [ \"$1\" = clone ]; then\n  case \"$4\" in\n    *fail*) echo \"fatal: unable to access '$4': $4 SECRET q=TOK frag user:SECRET token\"; exit 128;;\n    *quiet*) exit 7;;\n  esac\n  cp -R \"$ROOT/remote\" \"$5\"\n  mkdir -p \"$5/.git\" && echo ref > \"$5/.git/HEAD\"\n  case \"$4\" in *nohead*) touch \"$5/.git/nohead\";; esac\n  exit 0\nfi\nif [ -f \"$2/.git/nohead\" ]; then echo nope >&2; exit 128; fi\necho \"  0123abc  \"\n",
+     "mode": 493
+    },
+    {
+     "path": "remote/attn-plugin.toml",
+     "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+     "mode": 420
+    },
+    {
+     "path": "remote/index.ts",
+     "content": "// kit\n",
+     "mode": 420
+    },
+    {
+     "path": "remote/lib/a.txt",
+     "content": "a",
+     "mode": 420
+    },
+    {
+     "path": "remote/lib/run",
+     "content": "#!/bin/sh\n",
+     "mode": 493
+    },
+    {
+     "path": "remote/.git/config",
+     "content": "c",
+     "mode": 420
+    },
+    {
+     "path": "remote/empty/"
+    },
+    {
+     "path": "remote/.env",
+     "content": "e",
+     "mode": 420
+    }
+   ],
+   "steps": [
+    {
+     "op": "install",
+     "source": "https://user:SECRET@example.com/repo.git?q=TOK#frag"
+    },
+    {
+     "dir": "installed",
+     "op": "tree"
+    },
+    {
+     "name": "kit",
+     "op": "update"
+    }
+   ],
+   "results": [
+    {
+     "ok": {
+      "manifest": {
+       "attn_api_version": 7,
+       "dir": "$ROOT/installed/kit",
+       "name": "kit",
+       "plugin": {
+        "entrypoint": "index.ts",
+        "kind": "bun",
+        "path": "index.ts"
+       },
+       "source": "https://REDACTED@example.com/repo.git?REDACTED#REDACTED",
+       "source_kind": "git",
+       "version": "1.0.0"
+      },
+      "replaced": false
+     }
+    },
+    [
+     {
+      "dir": true,
+      "path": "kit"
+     },
+     {
+      "content": "{\n  \"source\": \"https://REDACTED@example.com/repo.git?REDACTED#REDACTED\",\n  \"kind\": \"git\",\n  \"installed_at\": \"TIME\",\n  \"commit\": \"0123abc\"\n}\n",
+      "mode": 420,
+      "path": "kit/.attn-source.json"
+     },
+     {
+      "content": "e",
+      "mode": 420,
+      "path": "kit/.env"
+     },
+     {
+      "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+      "mode": 420,
+      "path": "kit/attn-plugin.toml"
+     },
+     {
+      "dir": true,
+      "path": "kit/empty"
+     },
+     {
+      "content": "// kit\n",
+      "mode": 420,
+      "path": "kit/index.ts"
+     },
+     {
+      "dir": true,
+      "path": "kit/lib"
+     },
+     {
+      "content": "a",
+      "mode": 420,
+      "path": "kit/lib/a.txt"
+     },
+     {
+      "content": "#!/bin/sh\n",
+      "mode": 493,
+      "path": "kit/lib/run"
+     }
+    ],
+    {
+     "error": "plugin \"kit\" was installed from https://REDACTED@example.com/repo.git?REDACTED#REDACTED, recorded without its credentials; install it again from its source"
+    }
+   ]
+  },
+  {
+   "name": "git failing https://user:SECRET@example.com/repo.git?q=TOK#frag",
+   "tree": [
+    {
+     "path": "bin/bun",
+     "content": "#!/bin/sh\necho \"bun $* in $PWD\" >> \"$ROOT/log\"\nif [ -f fail-install ]; then echo \"  error: no such package  \" >&2; exit 3; fi\nif [ -f fail-quietly ]; then exit 4; fi\n",
+     "mode": 493
+    },
+    {
+     "path": "bin/git",
+     "content": "#!/bin/sh\necho \"git $1\" >> \"$ROOT/log\"\nif [ \"$1\" = clone ]; then\n  case \"$4\" in\n    *fail*) echo \"fatal: unable to access '$4': $4 SECRET q=TOK frag user:SECRET token\"; exit 128;;\n    *quiet*) exit 7;;\n  esac\n  cp -R \"$ROOT/remote\" \"$5\"\n  mkdir -p \"$5/.git\" && echo ref > \"$5/.git/HEAD\"\n  case \"$4\" in *nohead*) touch \"$5/.git/nohead\";; esac\n  exit 0\nfi\nif [ -f \"$2/.git/nohead\" ]; then echo nope >&2; exit 128; fi\necho \"  0123abc  \"\n",
+     "mode": 493
+    },
+    {
+     "path": "remote/attn-plugin.toml",
+     "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+     "mode": 420
+    },
+    {
+     "path": "remote/index.ts",
+     "content": "// kit\n",
+     "mode": 420
+    },
+    {
+     "path": "remote/lib/a.txt",
+     "content": "a",
+     "mode": 420
+    },
+    {
+     "path": "remote/lib/run",
+     "content": "#!/bin/sh\n",
+     "mode": 493
+    },
+    {
+     "path": "remote/.git/config",
+     "content": "c",
+     "mode": 420
+    },
+    {
+     "path": "remote/empty/"
+    },
+    {
+     "path": "remote/.env",
+     "content": "e",
+     "mode": 420
+    }
+   ],
+   "steps": [
+    {
+     "op": "install",
+     "source": "https://user:SECRET@example.com/repo.git?q=TOK#frag-fail"
+    }
+   ],
+   "results": [
+    {
+     "error": "clone plugin repository: exit status 128: fatal: unable to access 'https://REDACTED@example.com/repo.git?REDACTED#REDACTED': https://REDACTED@example.com/repo.git?REDACTED#REDACTED SECRET REDACTED frag REDACTED token"
+    }
+   ]
+  },
+  {
+   "name": "git ssh://git@example.com/repo.git",
+   "tree": [
+    {
+     "path": "bin/bun",
+     "content": "#!/bin/sh\necho \"bun $* in $PWD\" >> \"$ROOT/log\"\nif [ -f fail-install ]; then echo \"  error: no such package  \" >&2; exit 3; fi\nif [ -f fail-quietly ]; then exit 4; fi\n",
+     "mode": 493
+    },
+    {
+     "path": "bin/git",
+     "content": "#!/bin/sh\necho \"git $1\" >> \"$ROOT/log\"\nif [ \"$1\" = clone ]; then\n  case \"$4\" in\n    *fail*) echo \"fatal: unable to access '$4': $4 SECRET q=TOK frag user:SECRET token\"; exit 128;;\n    *quiet*) exit 7;;\n  esac\n  cp -R \"$ROOT/remote\" \"$5\"\n  mkdir -p \"$5/.git\" && echo ref > \"$5/.git/HEAD\"\n  case \"$4\" in *nohead*) touch \"$5/.git/nohead\";; esac\n  exit 0\nfi\nif [ -f \"$2/.git/nohead\" ]; then echo nope >&2; exit 128; fi\necho \"  0123abc  \"\n",
+     "mode": 493
+    },
+    {
+     "path": "remote/attn-plugin.toml",
+     "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+     "mode": 420
+    },
+    {
+     "path": "remote/index.ts",
+     "content": "// kit\n",
+     "mode": 420
+    },
+    {
+     "path": "remote/lib/a.txt",
+     "content": "a",
+     "mode": 420
+    },
+    {
+     "path": "remote/lib/run",
+     "content": "#!/bin/sh\n",
+     "mode": 493
+    },
+    {
+     "path": "remote/.git/config",
+     "content": "c",
+     "mode": 420
+    },
+    {
+     "path": "remote/empty/"
+    },
+    {
+     "path": "remote/.env",
+     "content": "e",
+     "mode": 420
+    }
+   ],
+   "steps": [
+    {
+     "op": "install",
+     "source": "ssh://git@example.com/repo.git"
+    },
+    {
+     "dir": "installed",
+     "op": "tree"
+    },
+    {
+     "name": "kit",
+     "op": "update"
+    }
+   ],
+   "results": [
+    {
+     "ok": {
+      "manifest": {
+       "attn_api_version": 7,
+       "dir": "$ROOT/installed/kit",
+       "name": "kit",
+       "plugin": {
+        "entrypoint": "index.ts",
+        "kind": "bun",
+        "path": "index.ts"
+       },
+       "source": "ssh://git@example.com/repo.git",
+       "source_kind": "git",
+       "version": "1.0.0"
+      },
+      "replaced": false
+     }
+    },
+    [
+     {
+      "dir": true,
+      "path": "kit"
+     },
+     {
+      "content": "{\n  \"source\": \"ssh://git@example.com/repo.git\",\n  \"kind\": \"git\",\n  \"installed_at\": \"TIME\",\n  \"commit\": \"0123abc\"\n}\n",
+      "mode": 420,
+      "path": "kit/.attn-source.json"
+     },
+     {
+      "content": "e",
+      "mode": 420,
+      "path": "kit/.env"
+     },
+     {
+      "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+      "mode": 420,
+      "path": "kit/attn-plugin.toml"
+     },
+     {
+      "dir": true,
+      "path": "kit/empty"
+     },
+     {
+      "content": "// kit\n",
+      "mode": 420,
+      "path": "kit/index.ts"
+     },
+     {
+      "dir": true,
+      "path": "kit/lib"
+     },
+     {
+      "content": "a",
+      "mode": 420,
+      "path": "kit/lib/a.txt"
+     },
+     {
+      "content": "#!/bin/sh\n",
+      "mode": 493,
+      "path": "kit/lib/run"
+     }
+    ],
+    {
+     "ok": {
+      "manifest": {
+       "attn_api_version": 7,
+       "dir": "$ROOT/installed/kit",
+       "name": "kit",
+       "plugin": {
+        "entrypoint": "index.ts",
+        "kind": "bun",
+        "path": "index.ts"
+       },
+       "source": "ssh://git@example.com/repo.git",
+       "source_kind": "git",
+       "version": "1.0.0"
+      },
+      "replaced": true
+     }
+    }
+   ]
+  },
+  {
+   "name": "git failing ssh://git@example.com/repo.git",
+   "tree": [
+    {
+     "path": "bin/bun",
+     "content": "#!/bin/sh\necho \"bun $* in $PWD\" >> \"$ROOT/log\"\nif [ -f fail-install ]; then echo \"  error: no such package  \" >&2; exit 3; fi\nif [ -f fail-quietly ]; then exit 4; fi\n",
+     "mode": 493
+    },
+    {
+     "path": "bin/git",
+     "content": "#!/bin/sh\necho \"git $1\" >> \"$ROOT/log\"\nif [ \"$1\" = clone ]; then\n  case \"$4\" in\n    *fail*) echo \"fatal: unable to access '$4': $4 SECRET q=TOK frag user:SECRET token\"; exit 128;;\n    *quiet*) exit 7;;\n  esac\n  cp -R \"$ROOT/remote\" \"$5\"\n  mkdir -p \"$5/.git\" && echo ref > \"$5/.git/HEAD\"\n  case \"$4\" in *nohead*) touch \"$5/.git/nohead\";; esac\n  exit 0\nfi\nif [ -f \"$2/.git/nohead\" ]; then echo nope >&2; exit 128; fi\necho \"  0123abc  \"\n",
+     "mode": 493
+    },
+    {
+     "path": "remote/attn-plugin.toml",
+     "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+     "mode": 420
+    },
+    {
+     "path": "remote/index.ts",
+     "content": "// kit\n",
+     "mode": 420
+    },
+    {
+     "path": "remote/lib/a.txt",
+     "content": "a",
+     "mode": 420
+    },
+    {
+     "path": "remote/lib/run",
+     "content": "#!/bin/sh\n",
+     "mode": 493
+    },
+    {
+     "path": "remote/.git/config",
+     "content": "c",
+     "mode": 420
+    },
+    {
+     "path": "remote/empty/"
+    },
+    {
+     "path": "remote/.env",
+     "content": "e",
+     "mode": 420
+    }
+   ],
+   "steps": [
+    {
+     "op": "install",
+     "source": "ssh://git@example.com/repo.git/fail"
+    }
+   ],
+   "results": [
+    {
+     "error": "clone plugin repository: exit status 128: fatal: unable to access 'ssh://git@example.com/repo.git/fail': ssh://git@example.com/repo.git/fail SECRET q=TOK frag user:SECRET token"
+    }
+   ]
+  },
+  {
+   "name": "git ssh://git:SECRET@example.com/repo.git",
+   "tree": [
+    {
+     "path": "bin/bun",
+     "content": "#!/bin/sh\necho \"bun $* in $PWD\" >> \"$ROOT/log\"\nif [ -f fail-install ]; then echo \"  error: no such package  \" >&2; exit 3; fi\nif [ -f fail-quietly ]; then exit 4; fi\n",
+     "mode": 493
+    },
+    {
+     "path": "bin/git",
+     "content": "#!/bin/sh\necho \"git $1\" >> \"$ROOT/log\"\nif [ \"$1\" = clone ]; then\n  case \"$4\" in\n    *fail*) echo \"fatal: unable to access '$4': $4 SECRET q=TOK frag user:SECRET token\"; exit 128;;\n    *quiet*) exit 7;;\n  esac\n  cp -R \"$ROOT/remote\" \"$5\"\n  mkdir -p \"$5/.git\" && echo ref > \"$5/.git/HEAD\"\n  case \"$4\" in *nohead*) touch \"$5/.git/nohead\";; esac\n  exit 0\nfi\nif [ -f \"$2/.git/nohead\" ]; then echo nope >&2; exit 128; fi\necho \"  0123abc  \"\n",
+     "mode": 493
+    },
+    {
+     "path": "remote/attn-plugin.toml",
+     "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+     "mode": 420
+    },
+    {
+     "path": "remote/index.ts",
+     "content": "// kit\n",
+     "mode": 420
+    },
+    {
+     "path": "remote/lib/a.txt",
+     "content": "a",
+     "mode": 420
+    },
+    {
+     "path": "remote/lib/run",
+     "content": "#!/bin/sh\n",
+     "mode": 493
+    },
+    {
+     "path": "remote/.git/config",
+     "content": "c",
+     "mode": 420
+    },
+    {
+     "path": "remote/empty/"
+    },
+    {
+     "path": "remote/.env",
+     "content": "e",
+     "mode": 420
+    }
+   ],
+   "steps": [
+    {
+     "op": "install",
+     "source": "ssh://git:SECRET@example.com/repo.git"
+    },
+    {
+     "dir": "installed",
+     "op": "tree"
+    },
+    {
+     "name": "kit",
+     "op": "update"
+    }
+   ],
+   "results": [
+    {
+     "ok": {
+      "manifest": {
+       "attn_api_version": 7,
+       "dir": "$ROOT/installed/kit",
+       "name": "kit",
+       "plugin": {
+        "entrypoint": "index.ts",
+        "kind": "bun",
+        "path": "index.ts"
+       },
+       "source": "ssh://REDACTED@example.com/repo.git",
+       "source_kind": "git",
+       "version": "1.0.0"
+      },
+      "replaced": false
+     }
+    },
+    [
+     {
+      "dir": true,
+      "path": "kit"
+     },
+     {
+      "content": "{\n  \"source\": \"ssh://REDACTED@example.com/repo.git\",\n  \"kind\": \"git\",\n  \"installed_at\": \"TIME\",\n  \"commit\": \"0123abc\"\n}\n",
+      "mode": 420,
+      "path": "kit/.attn-source.json"
+     },
+     {
+      "content": "e",
+      "mode": 420,
+      "path": "kit/.env"
+     },
+     {
+      "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+      "mode": 420,
+      "path": "kit/attn-plugin.toml"
+     },
+     {
+      "dir": true,
+      "path": "kit/empty"
+     },
+     {
+      "content": "// kit\n",
+      "mode": 420,
+      "path": "kit/index.ts"
+     },
+     {
+      "dir": true,
+      "path": "kit/lib"
+     },
+     {
+      "content": "a",
+      "mode": 420,
+      "path": "kit/lib/a.txt"
+     },
+     {
+      "content": "#!/bin/sh\n",
+      "mode": 493,
+      "path": "kit/lib/run"
+     }
+    ],
+    {
+     "error": "plugin \"kit\" was installed from ssh://REDACTED@example.com/repo.git, recorded without its credentials; install it again from its source"
+    }
+   ]
+  },
+  {
+   "name": "git failing ssh://git:SECRET@example.com/repo.git",
+   "tree": [
+    {
+     "path": "bin/bun",
+     "content": "#!/bin/sh\necho \"bun $* in $PWD\" >> \"$ROOT/log\"\nif [ -f fail-install ]; then echo \"  error: no such package  \" >&2; exit 3; fi\nif [ -f fail-quietly ]; then exit 4; fi\n",
+     "mode": 493
+    },
+    {
+     "path": "bin/git",
+     "content": "#!/bin/sh\necho \"git $1\" >> \"$ROOT/log\"\nif [ \"$1\" = clone ]; then\n  case \"$4\" in\n    *fail*) echo \"fatal: unable to access '$4': $4 SECRET q=TOK frag user:SECRET token\"; exit 128;;\n    *quiet*) exit 7;;\n  esac\n  cp -R \"$ROOT/remote\" \"$5\"\n  mkdir -p \"$5/.git\" && echo ref > \"$5/.git/HEAD\"\n  case \"$4\" in *nohead*) touch \"$5/.git/nohead\";; esac\n  exit 0\nfi\nif [ -f \"$2/.git/nohead\" ]; then echo nope >&2; exit 128; fi\necho \"  0123abc  \"\n",
+     "mode": 493
+    },
+    {
+     "path": "remote/attn-plugin.toml",
+     "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+     "mode": 420
+    },
+    {
+     "path": "remote/index.ts",
+     "content": "// kit\n",
+     "mode": 420
+    },
+    {
+     "path": "remote/lib/a.txt",
+     "content": "a",
+     "mode": 420
+    },
+    {
+     "path": "remote/lib/run",
+     "content": "#!/bin/sh\n",
+     "mode": 493
+    },
+    {
+     "path": "remote/.git/config",
+     "content": "c",
+     "mode": 420
+    },
+    {
+     "path": "remote/empty/"
+    },
+    {
+     "path": "remote/.env",
+     "content": "e",
+     "mode": 420
+    }
+   ],
+   "steps": [
+    {
+     "op": "install",
+     "source": "ssh://git:SECRET@example.com/repo.git/fail"
+    }
+   ],
+   "results": [
+    {
+     "error": "clone plugin repository: exit status 128: fatal: unable to access 'ssh://REDACTED@example.com/repo.git/fail': ssh://REDACTED@example.com/repo.git/fail SECRET q=TOK frag user:SECRET token"
+    }
+   ]
+  },
+  {
+   "name": "git git@github.com:me/repo.git",
+   "tree": [
+    {
+     "path": "bin/bun",
+     "content": "#!/bin/sh\necho \"bun $* in $PWD\" >> \"$ROOT/log\"\nif [ -f fail-install ]; then echo \"  error: no such package  \" >&2; exit 3; fi\nif [ -f fail-quietly ]; then exit 4; fi\n",
+     "mode": 493
+    },
+    {
+     "path": "bin/git",
+     "content": "#!/bin/sh\necho \"git $1\" >> \"$ROOT/log\"\nif [ \"$1\" = clone ]; then\n  case \"$4\" in\n    *fail*) echo \"fatal: unable to access '$4': $4 SECRET q=TOK frag user:SECRET token\"; exit 128;;\n    *quiet*) exit 7;;\n  esac\n  cp -R \"$ROOT/remote\" \"$5\"\n  mkdir -p \"$5/.git\" && echo ref > \"$5/.git/HEAD\"\n  case \"$4\" in *nohead*) touch \"$5/.git/nohead\";; esac\n  exit 0\nfi\nif [ -f \"$2/.git/nohead\" ]; then echo nope >&2; exit 128; fi\necho \"  0123abc  \"\n",
+     "mode": 493
+    },
+    {
+     "path": "remote/attn-plugin.toml",
+     "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+     "mode": 420
+    },
+    {
+     "path": "remote/index.ts",
+     "content": "// kit\n",
+     "mode": 420
+    },
+    {
+     "path": "remote/lib/a.txt",
+     "content": "a",
+     "mode": 420
+    },
+    {
+     "path": "remote/lib/run",
+     "content": "#!/bin/sh\n",
+     "mode": 493
+    },
+    {
+     "path": "remote/.git/config",
+     "content": "c",
+     "mode": 420
+    },
+    {
+     "path": "remote/empty/"
+    },
+    {
+     "path": "remote/.env",
+     "content": "e",
+     "mode": 420
+    }
+   ],
+   "steps": [
+    {
+     "op": "install",
+     "source": "git@github.com:me/repo.git"
+    },
+    {
+     "dir": "installed",
+     "op": "tree"
+    },
+    {
+     "name": "kit",
+     "op": "update"
+    }
+   ],
+   "results": [
+    {
+     "ok": {
+      "manifest": {
+       "attn_api_version": 7,
+       "dir": "$ROOT/installed/kit",
+       "name": "kit",
+       "plugin": {
+        "entrypoint": "index.ts",
+        "kind": "bun",
+        "path": "index.ts"
+       },
+       "source": "git@github.com:me/repo.git",
+       "source_kind": "git",
+       "version": "1.0.0"
+      },
+      "replaced": false
+     }
+    },
+    [
+     {
+      "dir": true,
+      "path": "kit"
+     },
+     {
+      "content": "{\n  \"source\": \"git@github.com:me/repo.git\",\n  \"kind\": \"git\",\n  \"installed_at\": \"TIME\",\n  \"commit\": \"0123abc\"\n}\n",
+      "mode": 420,
+      "path": "kit/.attn-source.json"
+     },
+     {
+      "content": "e",
+      "mode": 420,
+      "path": "kit/.env"
+     },
+     {
+      "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+      "mode": 420,
+      "path": "kit/attn-plugin.toml"
+     },
+     {
+      "dir": true,
+      "path": "kit/empty"
+     },
+     {
+      "content": "// kit\n",
+      "mode": 420,
+      "path": "kit/index.ts"
+     },
+     {
+      "dir": true,
+      "path": "kit/lib"
+     },
+     {
+      "content": "a",
+      "mode": 420,
+      "path": "kit/lib/a.txt"
+     },
+     {
+      "content": "#!/bin/sh\n",
+      "mode": 493,
+      "path": "kit/lib/run"
+     }
+    ],
+    {
+     "ok": {
+      "manifest": {
+       "attn_api_version": 7,
+       "dir": "$ROOT/installed/kit",
+       "name": "kit",
+       "plugin": {
+        "entrypoint": "index.ts",
+        "kind": "bun",
+        "path": "index.ts"
+       },
+       "source": "git@github.com:me/repo.git",
+       "source_kind": "git",
+       "version": "1.0.0"
+      },
+      "replaced": true
+     }
+    }
+   ]
+  },
+  {
+   "name": "git failing git@github.com:me/repo.git",
+   "tree": [
+    {
+     "path": "bin/bun",
+     "content": "#!/bin/sh\necho \"bun $* in $PWD\" >> \"$ROOT/log\"\nif [ -f fail-install ]; then echo \"  error: no such package  \" >&2; exit 3; fi\nif [ -f fail-quietly ]; then exit 4; fi\n",
+     "mode": 493
+    },
+    {
+     "path": "bin/git",
+     "content": "#!/bin/sh\necho \"git $1\" >> \"$ROOT/log\"\nif [ \"$1\" = clone ]; then\n  case \"$4\" in\n    *fail*) echo \"fatal: unable to access '$4': $4 SECRET q=TOK frag user:SECRET token\"; exit 128;;\n    *quiet*) exit 7;;\n  esac\n  cp -R \"$ROOT/remote\" \"$5\"\n  mkdir -p \"$5/.git\" && echo ref > \"$5/.git/HEAD\"\n  case \"$4\" in *nohead*) touch \"$5/.git/nohead\";; esac\n  exit 0\nfi\nif [ -f \"$2/.git/nohead\" ]; then echo nope >&2; exit 128; fi\necho \"  0123abc  \"\n",
+     "mode": 493
+    },
+    {
+     "path": "remote/attn-plugin.toml",
+     "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+     "mode": 420
+    },
+    {
+     "path": "remote/index.ts",
+     "content": "// kit\n",
+     "mode": 420
+    },
+    {
+     "path": "remote/lib/a.txt",
+     "content": "a",
+     "mode": 420
+    },
+    {
+     "path": "remote/lib/run",
+     "content": "#!/bin/sh\n",
+     "mode": 493
+    },
+    {
+     "path": "remote/.git/config",
+     "content": "c",
+     "mode": 420
+    },
+    {
+     "path": "remote/empty/"
+    },
+    {
+     "path": "remote/.env",
+     "content": "e",
+     "mode": 420
+    }
+   ],
+   "steps": [
+    {
+     "op": "install",
+     "source": "git@github.com:me/repo.git/fail"
+    }
+   ],
+   "results": [
+    {
+     "error": "clone plugin repository: exit status 128: fatal: unable to access 'git@github.com:me/repo.git/fail': git@github.com:me/repo.git/fail SECRET q=TOK frag user:SECRET token"
+    }
+   ]
+  },
+  {
+   "name": "git git://example.com/repo.git#frag",
+   "tree": [
+    {
+     "path": "bin/bun",
+     "content": "#!/bin/sh\necho \"bun $* in $PWD\" >> \"$ROOT/log\"\nif [ -f fail-install ]; then echo \"  error: no such package  \" >&2; exit 3; fi\nif [ -f fail-quietly ]; then exit 4; fi\n",
+     "mode": 493
+    },
+    {
+     "path": "bin/git",
+     "content": "#!/bin/sh\necho \"git $1\" >> \"$ROOT/log\"\nif [ \"$1\" = clone ]; then\n  case \"$4\" in\n    *fail*) echo \"fatal: unable to access '$4': $4 SECRET q=TOK frag user:SECRET token\"; exit 128;;\n    *quiet*) exit 7;;\n  esac\n  cp -R \"$ROOT/remote\" \"$5\"\n  mkdir -p \"$5/.git\" && echo ref > \"$5/.git/HEAD\"\n  case \"$4\" in *nohead*) touch \"$5/.git/nohead\";; esac\n  exit 0\nfi\nif [ -f \"$2/.git/nohead\" ]; then echo nope >&2; exit 128; fi\necho \"  0123abc  \"\n",
+     "mode": 493
+    },
+    {
+     "path": "remote/attn-plugin.toml",
+     "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+     "mode": 420
+    },
+    {
+     "path": "remote/index.ts",
+     "content": "// kit\n",
+     "mode": 420
+    },
+    {
+     "path": "remote/lib/a.txt",
+     "content": "a",
+     "mode": 420
+    },
+    {
+     "path": "remote/lib/run",
+     "content": "#!/bin/sh\n",
+     "mode": 493
+    },
+    {
+     "path": "remote/.git/config",
+     "content": "c",
+     "mode": 420
+    },
+    {
+     "path": "remote/empty/"
+    },
+    {
+     "path": "remote/.env",
+     "content": "e",
+     "mode": 420
+    }
+   ],
+   "steps": [
+    {
+     "op": "install",
+     "source": "git://example.com/repo.git#frag"
+    },
+    {
+     "dir": "installed",
+     "op": "tree"
+    },
+    {
+     "name": "kit",
+     "op": "update"
+    }
+   ],
+   "results": [
+    {
+     "ok": {
+      "manifest": {
+       "attn_api_version": 7,
+       "dir": "$ROOT/installed/kit",
+       "name": "kit",
+       "plugin": {
+        "entrypoint": "index.ts",
+        "kind": "bun",
+        "path": "index.ts"
+       },
+       "source": "git://example.com/repo.git#REDACTED",
+       "source_kind": "git",
+       "version": "1.0.0"
+      },
+      "replaced": false
+     }
+    },
+    [
+     {
+      "dir": true,
+      "path": "kit"
+     },
+     {
+      "content": "{\n  \"source\": \"git://example.com/repo.git#REDACTED\",\n  \"kind\": \"git\",\n  \"installed_at\": \"TIME\",\n  \"commit\": \"0123abc\"\n}\n",
+      "mode": 420,
+      "path": "kit/.attn-source.json"
+     },
+     {
+      "content": "e",
+      "mode": 420,
+      "path": "kit/.env"
+     },
+     {
+      "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+      "mode": 420,
+      "path": "kit/attn-plugin.toml"
+     },
+     {
+      "dir": true,
+      "path": "kit/empty"
+     },
+     {
+      "content": "// kit\n",
+      "mode": 420,
+      "path": "kit/index.ts"
+     },
+     {
+      "dir": true,
+      "path": "kit/lib"
+     },
+     {
+      "content": "a",
+      "mode": 420,
+      "path": "kit/lib/a.txt"
+     },
+     {
+      "content": "#!/bin/sh\n",
+      "mode": 493,
+      "path": "kit/lib/run"
+     }
+    ],
+    {
+     "error": "plugin \"kit\" was installed from git://example.com/repo.git#REDACTED, recorded without its credentials; install it again from its source"
+    }
+   ]
+  },
+  {
+   "name": "git failing git://example.com/repo.git#frag",
+   "tree": [
+    {
+     "path": "bin/bun",
+     "content": "#!/bin/sh\necho \"bun $* in $PWD\" >> \"$ROOT/log\"\nif [ -f fail-install ]; then echo \"  error: no such package  \" >&2; exit 3; fi\nif [ -f fail-quietly ]; then exit 4; fi\n",
+     "mode": 493
+    },
+    {
+     "path": "bin/git",
+     "content": "#!/bin/sh\necho \"git $1\" >> \"$ROOT/log\"\nif [ \"$1\" = clone ]; then\n  case \"$4\" in\n    *fail*) echo \"fatal: unable to access '$4': $4 SECRET q=TOK frag user:SECRET token\"; exit 128;;\n    *quiet*) exit 7;;\n  esac\n  cp -R \"$ROOT/remote\" \"$5\"\n  mkdir -p \"$5/.git\" && echo ref > \"$5/.git/HEAD\"\n  case \"$4\" in *nohead*) touch \"$5/.git/nohead\";; esac\n  exit 0\nfi\nif [ -f \"$2/.git/nohead\" ]; then echo nope >&2; exit 128; fi\necho \"  0123abc  \"\n",
+     "mode": 493
+    },
+    {
+     "path": "remote/attn-plugin.toml",
+     "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+     "mode": 420
+    },
+    {
+     "path": "remote/index.ts",
+     "content": "// kit\n",
+     "mode": 420
+    },
+    {
+     "path": "remote/lib/a.txt",
+     "content": "a",
+     "mode": 420
+    },
+    {
+     "path": "remote/lib/run",
+     "content": "#!/bin/sh\n",
+     "mode": 493
+    },
+    {
+     "path": "remote/.git/config",
+     "content": "c",
+     "mode": 420
+    },
+    {
+     "path": "remote/empty/"
+    },
+    {
+     "path": "remote/.env",
+     "content": "e",
+     "mode": 420
+    }
+   ],
+   "steps": [
+    {
+     "op": "install",
+     "source": "git://example.com/repo.git#frag/fail"
+    }
+   ],
+   "results": [
+    {
+     "error": "clone plugin repository: exit status 128: fatal: unable to access 'git://example.com/repo.git#REDACTED': git://example.com/repo.git#REDACTED SECRET q=TOK frag user:SECRET token"
+    }
+   ]
+  },
+  {
+   "name": "git http://us%3Aer@example.com:8080/a%20b?q=TOK",
+   "tree": [
+    {
+     "path": "bin/bun",
+     "content": "#!/bin/sh\necho \"bun $* in $PWD\" >> \"$ROOT/log\"\nif [ -f fail-install ]; then echo \"  error: no such package  \" >&2; exit 3; fi\nif [ -f fail-quietly ]; then exit 4; fi\n",
+     "mode": 493
+    },
+    {
+     "path": "bin/git",
+     "content": "#!/bin/sh\necho \"git $1\" >> \"$ROOT/log\"\nif [ \"$1\" = clone ]; then\n  case \"$4\" in\n    *fail*) echo \"fatal: unable to access '$4': $4 SECRET q=TOK frag user:SECRET token\"; exit 128;;\n    *quiet*) exit 7;;\n  esac\n  cp -R \"$ROOT/remote\" \"$5\"\n  mkdir -p \"$5/.git\" && echo ref > \"$5/.git/HEAD\"\n  case \"$4\" in *nohead*) touch \"$5/.git/nohead\";; esac\n  exit 0\nfi\nif [ -f \"$2/.git/nohead\" ]; then echo nope >&2; exit 128; fi\necho \"  0123abc  \"\n",
+     "mode": 493
+    },
+    {
+     "path": "remote/attn-plugin.toml",
+     "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+     "mode": 420
+    },
+    {
+     "path": "remote/index.ts",
+     "content": "// kit\n",
+     "mode": 420
+    },
+    {
+     "path": "remote/lib/a.txt",
+     "content": "a",
+     "mode": 420
+    },
+    {
+     "path": "remote/lib/run",
+     "content": "#!/bin/sh\n",
+     "mode": 493
+    },
+    {
+     "path": "remote/.git/config",
+     "content": "c",
+     "mode": 420
+    },
+    {
+     "path": "remote/empty/"
+    },
+    {
+     "path": "remote/.env",
+     "content": "e",
+     "mode": 420
+    }
+   ],
+   "steps": [
+    {
+     "op": "install",
+     "source": "http://us%3Aer@example.com:8080/a%20b?q=TOK"
+    },
+    {
+     "dir": "installed",
+     "op": "tree"
+    },
+    {
+     "name": "kit",
+     "op": "update"
+    }
+   ],
+   "results": [
+    {
+     "ok": {
+      "manifest": {
+       "attn_api_version": 7,
+       "dir": "$ROOT/installed/kit",
+       "name": "kit",
+       "plugin": {
+        "entrypoint": "index.ts",
+        "kind": "bun",
+        "path": "index.ts"
+       },
+       "source": "http://REDACTED@example.com:8080/a%20b?REDACTED",
+       "source_kind": "git",
+       "version": "1.0.0"
+      },
+      "replaced": false
+     }
+    },
+    [
+     {
+      "dir": true,
+      "path": "kit"
+     },
+     {
+      "content": "{\n  \"source\": \"http://REDACTED@example.com:8080/a%20b?REDACTED\",\n  \"kind\": \"git\",\n  \"installed_at\": \"TIME\",\n  \"commit\": \"0123abc\"\n}\n",
+      "mode": 420,
+      "path": "kit/.attn-source.json"
+     },
+     {
+      "content": "e",
+      "mode": 420,
+      "path": "kit/.env"
+     },
+     {
+      "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+      "mode": 420,
+      "path": "kit/attn-plugin.toml"
+     },
+     {
+      "dir": true,
+      "path": "kit/empty"
+     },
+     {
+      "content": "// kit\n",
+      "mode": 420,
+      "path": "kit/index.ts"
+     },
+     {
+      "dir": true,
+      "path": "kit/lib"
+     },
+     {
+      "content": "a",
+      "mode": 420,
+      "path": "kit/lib/a.txt"
+     },
+     {
+      "content": "#!/bin/sh\n",
+      "mode": 493,
+      "path": "kit/lib/run"
+     }
+    ],
+    {
+     "error": "plugin \"kit\" was installed from http://REDACTED@example.com:8080/a%20b?REDACTED, recorded without its credentials; install it again from its source"
+    }
+   ]
+  },
+  {
+   "name": "git failing http://us%3Aer@example.com:8080/a%20b?q=TOK",
+   "tree": [
+    {
+     "path": "bin/bun",
+     "content": "#!/bin/sh\necho \"bun $* in $PWD\" >> \"$ROOT/log\"\nif [ -f fail-install ]; then echo \"  error: no such package  \" >&2; exit 3; fi\nif [ -f fail-quietly ]; then exit 4; fi\n",
+     "mode": 493
+    },
+    {
+     "path": "bin/git",
+     "content": "#!/bin/sh\necho \"git $1\" >> \"$ROOT/log\"\nif [ \"$1\" = clone ]; then\n  case \"$4\" in\n    *fail*) echo \"fatal: unable to access '$4': $4 SECRET q=TOK frag user:SECRET token\"; exit 128;;\n    *quiet*) exit 7;;\n  esac\n  cp -R \"$ROOT/remote\" \"$5\"\n  mkdir -p \"$5/.git\" && echo ref > \"$5/.git/HEAD\"\n  case \"$4\" in *nohead*) touch \"$5/.git/nohead\";; esac\n  exit 0\nfi\nif [ -f \"$2/.git/nohead\" ]; then echo nope >&2; exit 128; fi\necho \"  0123abc  \"\n",
+     "mode": 493
+    },
+    {
+     "path": "remote/attn-plugin.toml",
+     "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+     "mode": 420
+    },
+    {
+     "path": "remote/index.ts",
+     "content": "// kit\n",
+     "mode": 420
+    },
+    {
+     "path": "remote/lib/a.txt",
+     "content": "a",
+     "mode": 420
+    },
+    {
+     "path": "remote/lib/run",
+     "content": "#!/bin/sh\n",
+     "mode": 493
+    },
+    {
+     "path": "remote/.git/config",
+     "content": "c",
+     "mode": 420
+    },
+    {
+     "path": "remote/empty/"
+    },
+    {
+     "path": "remote/.env",
+     "content": "e",
+     "mode": 420
+    }
+   ],
+   "steps": [
+    {
+     "op": "install",
+     "source": "http://us%3Aer@example.com:8080/a%20b?q=TOK-fail"
+    }
+   ],
+   "results": [
+    {
+     "error": "clone plugin repository: exit status 128: fatal: unable to access 'http://REDACTED@example.com:8080/a%20b?REDACTED': http://REDACTED@example.com:8080/a%20b?REDACTED SECRET q=TOK frag user:SECRET token"
+    }
+   ]
+  },
+  {
+   "name": "git HTTPS://Token@Example.com/Repo",
+   "tree": [
+    {
+     "path": "bin/bun",
+     "content": "#!/bin/sh\necho \"bun $* in $PWD\" >> \"$ROOT/log\"\nif [ -f fail-install ]; then echo \"  error: no such package  \" >&2; exit 3; fi\nif [ -f fail-quietly ]; then exit 4; fi\n",
+     "mode": 493
+    },
+    {
+     "path": "bin/git",
+     "content": "#!/bin/sh\necho \"git $1\" >> \"$ROOT/log\"\nif [ \"$1\" = clone ]; then\n  case \"$4\" in\n    *fail*) echo \"fatal: unable to access '$4': $4 SECRET q=TOK frag user:SECRET token\"; exit 128;;\n    *quiet*) exit 7;;\n  esac\n  cp -R \"$ROOT/remote\" \"$5\"\n  mkdir -p \"$5/.git\" && echo ref > \"$5/.git/HEAD\"\n  case \"$4\" in *nohead*) touch \"$5/.git/nohead\";; esac\n  exit 0\nfi\nif [ -f \"$2/.git/nohead\" ]; then echo nope >&2; exit 128; fi\necho \"  0123abc  \"\n",
+     "mode": 493
+    },
+    {
+     "path": "remote/attn-plugin.toml",
+     "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+     "mode": 420
+    },
+    {
+     "path": "remote/index.ts",
+     "content": "// kit\n",
+     "mode": 420
+    },
+    {
+     "path": "remote/lib/a.txt",
+     "content": "a",
+     "mode": 420
+    },
+    {
+     "path": "remote/lib/run",
+     "content": "#!/bin/sh\n",
+     "mode": 493
+    },
+    {
+     "path": "remote/.git/config",
+     "content": "c",
+     "mode": 420
+    },
+    {
+     "path": "remote/empty/"
+    },
+    {
+     "path": "remote/.env",
+     "content": "e",
+     "mode": 420
+    }
+   ],
+   "steps": [
+    {
+     "op": "install",
+     "source": "HTTPS://Token@Example.com/Repo"
+    },
+    {
+     "dir": "installed",
+     "op": "tree"
+    },
+    {
+     "name": "kit",
+     "op": "update"
+    }
+   ],
+   "results": [
+    {
+     "ok": {
+      "manifest": {
+       "attn_api_version": 7,
+       "dir": "$ROOT/installed/kit",
+       "name": "kit",
+       "plugin": {
+        "entrypoint": "index.ts",
+        "kind": "bun",
+        "path": "index.ts"
+       },
+       "source": "https://REDACTED@Example.com/Repo",
+       "source_kind": "git",
+       "version": "1.0.0"
+      },
+      "replaced": false
+     }
+    },
+    [
+     {
+      "dir": true,
+      "path": "kit"
+     },
+     {
+      "content": "{\n  \"source\": \"https://REDACTED@Example.com/Repo\",\n  \"kind\": \"git\",\n  \"installed_at\": \"TIME\",\n  \"commit\": \"0123abc\"\n}\n",
+      "mode": 420,
+      "path": "kit/.attn-source.json"
+     },
+     {
+      "content": "e",
+      "mode": 420,
+      "path": "kit/.env"
+     },
+     {
+      "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+      "mode": 420,
+      "path": "kit/attn-plugin.toml"
+     },
+     {
+      "dir": true,
+      "path": "kit/empty"
+     },
+     {
+      "content": "// kit\n",
+      "mode": 420,
+      "path": "kit/index.ts"
+     },
+     {
+      "dir": true,
+      "path": "kit/lib"
+     },
+     {
+      "content": "a",
+      "mode": 420,
+      "path": "kit/lib/a.txt"
+     },
+     {
+      "content": "#!/bin/sh\n",
+      "mode": 493,
+      "path": "kit/lib/run"
+     }
+    ],
+    {
+     "error": "plugin \"kit\" was installed from https://REDACTED@Example.com/Repo, recorded without its credentials; install it again from its source"
+    }
+   ]
+  },
+  {
+   "name": "git failing HTTPS://Token@Example.com/Repo",
+   "tree": [
+    {
+     "path": "bin/bun",
+     "content": "#!/bin/sh\necho \"bun $* in $PWD\" >> \"$ROOT/log\"\nif [ -f fail-install ]; then echo \"  error: no such package  \" >&2; exit 3; fi\nif [ -f fail-quietly ]; then exit 4; fi\n",
+     "mode": 493
+    },
+    {
+     "path": "bin/git",
+     "content": "#!/bin/sh\necho \"git $1\" >> \"$ROOT/log\"\nif [ \"$1\" = clone ]; then\n  case \"$4\" in\n    *fail*) echo \"fatal: unable to access '$4': $4 SECRET q=TOK frag user:SECRET token\"; exit 128;;\n    *quiet*) exit 7;;\n  esac\n  cp -R \"$ROOT/remote\" \"$5\"\n  mkdir -p \"$5/.git\" && echo ref > \"$5/.git/HEAD\"\n  case \"$4\" in *nohead*) touch \"$5/.git/nohead\";; esac\n  exit 0\nfi\nif [ -f \"$2/.git/nohead\" ]; then echo nope >&2; exit 128; fi\necho \"  0123abc  \"\n",
+     "mode": 493
+    },
+    {
+     "path": "remote/attn-plugin.toml",
+     "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+     "mode": 420
+    },
+    {
+     "path": "remote/index.ts",
+     "content": "// kit\n",
+     "mode": 420
+    },
+    {
+     "path": "remote/lib/a.txt",
+     "content": "a",
+     "mode": 420
+    },
+    {
+     "path": "remote/lib/run",
+     "content": "#!/bin/sh\n",
+     "mode": 493
+    },
+    {
+     "path": "remote/.git/config",
+     "content": "c",
+     "mode": 420
+    },
+    {
+     "path": "remote/empty/"
+    },
+    {
+     "path": "remote/.env",
+     "content": "e",
+     "mode": 420
+    }
+   ],
+   "steps": [
+    {
+     "op": "install",
+     "source": "HTTPS://Token@Example.com/Repo/fail"
+    }
+   ],
+   "results": [
+    {
+     "error": "clone plugin repository: exit status 128: fatal: unable to access 'https://REDACTED@Example.com/Repo/fail': https://REDACTED@Example.com/Repo/fail SECRET q=TOK frag user:SECRET token"
+    }
+   ]
+  },
+  {
+   "name": "archive absolute",
+   "tree": [
+    {
+     "path": "bin/bun",
+     "content": "#!/bin/sh\necho \"bun $* in $PWD\" >> \"$ROOT/log\"\nif [ -f fail-install ]; then echo \"  error: no such package  \" >&2; exit 3; fi\nif [ -f fail-quietly ]; then exit 4; fi\n",
+     "mode": 493
+    },
+    {
+     "path": "a.tar.gz",
+     "base64": "H4sIAAAAAAAC/+zTwYqDMBQF0KzzFZL9xJsozmq+ZCgS2lBCNYo+i/37IkJb3HRTBek7mySEEB7c64jiT1sN5xA1NXUlVgAARZ4LzJYrjC0eewACxmZ5JhKIDQw9uU4AnxjydbidiK72yV+iLoGUvPquD02czkZDQ8kpHqVrQ/m8+pXyfw7MQfpI3a1tQqTpTYgnP2rqlRRsJ1JPx3Rc9493/QfMov+wFtz/LYxcAcYY+0r3AQAABq6uAAwAAA==",
+     "mode": 420
+    }
+   ],
+   "steps": [
+    {
+     "op": "install",
+     "source": "a.tar.gz"
+    },
+    {
+     "dir": "installed",
+     "op": "tree"
+    }
+   ],
+   "results": [
+    {
+     "error": "plugin archive entry \"/etc/x\" has an absolute path"
+    },
+    []
+   ]
+  },
+  {
+   "name": "archive bad header sum",
+   "tree": [
+    {
+     "path": "bin/bun",
+     "content": "#!/bin/sh\necho \"bun $* in $PWD\" >> \"$ROOT/log\"\nif [ -f fail-install ]; then echo \"  error: no such package  \" >&2; exit 3; fi\nif [ -f fail-quietly ]; then exit 4; fi\n",
+     "mode": 493
+    },
+    {
+     "path": "a.TGZ",
+     "base64": "H4sIAAAAAAAC/+zTzWrEIBQFYNc+hbivOSY2XfVJSkmFSpEmNyG5KZ23HzJhfshmNpNAGL+Niogc9Hwx00tXjz+RDLdNLVYAAKVzArPlCJuXlzkAAZsXrhAKYgPjwL4XwCNC3obbCfJNUO9K/0bW8i/0Q2xpWlsDAy09M1W+i9V1603Kj/nDfMpA3B+6NhJPZyJ9h3/Dg5Yi2Ynzm615x73+w9pF/1G+utT/LWSZOpU4VTZJkuS5HAcAmCvphQAMAAA=",
+     "mode": 420
+    }
+   ],
+   "steps": [
+    {
+     "op": "install",
+     "source": "a.TGZ"
+    },
+    {
+     "dir": "installed",
+     "op": "tree"
+    }
+   ],
+   "results": [
+    {
+     "error": "read plugin archive: archive/tar: invalid tar header"
+    },
+    []
+   ]
+  },
+  {
+   "name": "archive cut entry",
+   "tree": [
+    {
+     "path": "bin/bun",
+     "content": "#!/bin/sh\necho \"bun $* in $PWD\" >> \"$ROOT/log\"\nif [ -f fail-install ]; then echo \"  error: no such package  \" >&2; exit 3; fi\nif [ -f fail-quietly ]; then exit 4; fi\n",
+     "mode": 493
+    },
+    {
+     "path": "a.tar.gz",
+     "base64": "H4sIAAAAAAAC/+yVzUrEMBDHc85ThNzN/tPG5OSTiCxZDEtwNy3tVPTtpRW/eqkHWyjO7zL5IAxD5sdEonLTXoZzLoaa60WsAAB456YIYB5hK/+5ns5tVbtaKIgNGHqKnQD+osjvxe2EEq9J3Sn9lEnL59T1uSnj3hoYaDm2xzG2+fh1FaS8f2+YB5kKda9tkwuNb3J5TC+Gei0FsxM+/mzNHEv+w9qZ//C3jv3fgsNBTRKzsv+TUz6vnmPB/zpU+Ok/gg88/zfhxDAM80veBgCMok3fMA4AAA==",
+     "mode": 420
+    }
+   ],
+   "steps": [
+    {
+     "op": "install",
+     "source": "a.tar.gz"
+    },
+    {
+     "dir": "installed",
+     "op": "tree"
+    }
+   ],
+   "results": [
+    {
+     "error": "extract big: unexpected EOF"
+    },
+    []
+   ]
+  },
+  {
+   "name": "archive cut stream",
+   "tree": [
+    {
+     "path": "bin/bun",
+     "content": "#!/bin/sh\necho \"bun $* in $PWD\" >> \"$ROOT/log\"\nif [ -f fail-install ]; then echo \"  error: no such package  \" >&2; exit 3; fi\nif [ -f fail-quietly ]; then exit 4; fi\n",
+     "mode": 493
+    },
+    {
+     "path": "a.TGZ",
+     "base64": "H4sIAAAAAAAC/+zTzaqDMBAF4KzzFCH7G0801676JKVIoKGEahQdS/v2xUp/cNNNFaT5NkkIIQwzxxKFv6bsjz4oqquSzQAAcmMYRtMVOs2fewAMOs1MxgTYAvqObMuA",
+     "mode": 420
+    }
+   ],
+   "steps": [
+    {
+     "op": "install",
+     "source": "a.TGZ"
+    },
+    {
+     "dir": "installed",
+     "op": "tree"
+    }
+   ],
+   "results": [
+    {
+     "error": "read plugin archive: unexpected EOF"
+    },
+    []
+   ]
+  },
+  {
+   "name": "archive device",
+   "tree": [
+    {
+     "path": "bin/bun",
+     "content": "#!/bin/sh\necho \"bun $* in $PWD\" >> \"$ROOT/log\"\nif [ -f fail-install ]; then echo \"  error: no such package  \" >&2; exit 3; fi\nif [ -f fail-quietly ]; then exit 4; fi\n",
+     "mode": 493
+    },
+    {
+     "path": "a.tar.gz",
+     "base64": "H4sIAAAAAAAC/+zTwWrDMAwGYJ39FMb3md9xSE57kjGCYWaYOUpIlLG9fQmBtrSHXppCwN/FMsYIgf4gwm9jXr4TWxn6TDsAgKauCZvbE65qzjUAgqt87UmDXmCZJUwEPGPI6+EOgkMf9bs2P0mM+o3TnAZe787Cwqh1Pbowpu7y1Cr1sS3Mp4os0/84JJb1T+Kv+GdlNoqKg+Al5717PMr/Xe2A1pP2Jf9FURS7OQ0Ap2OfrwAKAAA=",
+     "mode": 420
+    }
+   ],
+   "steps": [
+    {
+     "op": "install",
+     "source": "a.tar.gz"
+    },
+    {
+     "dir": "installed",
+     "op": "tree"
+    }
+   ],
+   "results": [
+    {
+     "error": "plugin archive entry \"null\" has an unsupported type"
+    },
+    []
+   ]
+  },
+  {
+   "name": "archive empty tar",
+   "tree": [
+    {
+     "path": "bin/bun",
+     "content": "#!/bin/sh\necho \"bun $* in $PWD\" >> \"$ROOT/log\"\nif [ -f fail-install ]; then echo \"  error: no such package  \" >&2; exit 3; fi\nif [ -f fail-quietly ]; then exit 4; fi\n",
+     "mode": 493
+    },
+    {
+     "path": "a.TGZ",
+     "base64": "H4sIAAAAAAAC/2IYBaNgFIxYABgALq+17wAEAAA=",
+     "mode": 420
+    }
+   ],
+   "steps": [
+    {
+     "op": "install",
+     "source": "a.TGZ"
+    },
+    {
+     "dir": "installed",
+     "op": "tree"
+    }
+   ],
+   "results": [
+    {
+     "error": "plugin archive holds no attn-plugin.toml at its root or inside a single top-level directory"
+    },
+    []
+   ]
+  },
+  {
+   "name": "archive fifo",
+   "tree": [
+    {
+     "path": "bin/bun",
+     "content": "#!/bin/sh\necho \"bun $* in $PWD\" >> \"$ROOT/log\"\nif [ -f fail-install ]; then echo \"  error: no such package  \" >&2; exit 3; fi\nif [ -f fail-quietly ]; then exit 4; fi\n",
+     "mode": 493
+    },
+    {
+     "path": "a.tar.gz",
+     "base64": "H4sIAAAAAAAC/+zTsQrCMBAG4JvzFCG74U9b4uSTiJSAQYJtGtqr6NtLKajo4GKFQr4lF0I4Du53zHGTmvEUouaubWgBAGCrijB7P2EK+6gBEExRViVJ0B+MA7uegF8M+TrcSkTXermT6hxYiYvvh9DF6W40NJSY1qN2KdTPp60Q+3lhDsJH7m+pC5GnPyEe/VXzoARlK5FC8kv3+Jb/j9oA1pC0Of9ZlmWLuQ8A9k3laAAKAAA=",
+     "mode": 420
+    }
+   ],
+   "steps": [
+    {
+     "op": "install",
+     "source": "a.tar.gz"
+    },
+    {
+     "dir": "installed",
+     "op": "tree"
+    }
+   ],
+   "results": [
+    {
+     "error": "plugin archive entry \"pipe\" has an unsupported type"
+    },
+    []
+   ]
+  },
+  {
+   "name": "archive file as folder",
+   "tree": [
+    {
+     "path": "bin/bun",
+     "content": "#!/bin/sh\necho \"bun $* in $PWD\" >> \"$ROOT/log\"\nif [ -f fail-install ]; then echo \"  error: no such package  \" >&2; exit 3; fi\nif [ -f fail-quietly ]; then exit 4; fi\n",
+     "mode": 493
+    },
+    {
+     "path": "a.TGZ",
+     "base64": "H4sIAAAAAAAC/+zT30qAMBTH8V3vKcbum7/NZVc9SYQMGjHSKXoMe/sw6Q/edJOGeD43KiJy2PkGonzTN9Nzyoa6thE7AIDKe4HV9grrqq97AALWlb4UCuIA00hhEMBfDPlzuJPIoY3qXumXRFq+xmFMXV6erYGBlst61KFP9ferOykf1oV5lDHT8NZ3KdPyTcpPcTY0ainYSXye2Z7/+K1/WLvpH9Wt5/6PUBTqI2JO9tr9F/M/9o9t/9Y6x/0fYeYEGGPskt4HAMaX3doAEAAA",
+     "mode": 420
+    }
+   ],
+   "steps": [
+    {
+     "op": "install",
+     "source": "a.TGZ"
+    },
+    {
+     "dir": "installed",
+     "op": "tree"
+    }
+   ],
+   "results": [
+    {
+     "error": "extract index.ts/x: mkdir $SCRATCH-archive/index.ts: not a directory"
+    },
+    []
+   ]
+  },
+  {
+   "name": "archive flat",
+   "tree": [
+    {
+     "path": "bin/bun",
+     "content": "#!/bin/sh\necho \"bun $* in $PWD\" >> \"$ROOT/log\"\nif [ -f fail-install ]; then echo \"  error: no such package  \" >&2; exit 3; fi\nif [ -f fail-quietly ]; then exit 4; fi\n",
+     "mode": 493
+    },
+    {
+     "path": "a.tar.gz",
+     "base64": "H4sIAAAAAAAC/+zWz2qsMBQG8KzzFF7vuuaLJmbVJyllsEwooU4imin27Ysd+geHthSalMHz2xgROYSTL5wuRn819Md756sYDj1LAABapRhO1k/Iun1bA2CQdaMaVoBlcJxiNzLgNzb5cXMXwncHW1wX5YOLJX+04+SCX95lhQolX47Hrhvc7v2T4fzmdGBuufVxfBqC83H5x/m9nas4lZyRC/Has5Q1vss/pFzlH61WlP8chCheQkyR3aY750XqGgCgtf48/2drY3TDCk35Ty6G0GfovzJf9r9e3/8SdP9n8f8fIxu2t3YQdhTzX85/OJv/jJSU/xxmisCmVSJ9DQAwP5v/GlXT/EcIISk9DwAWIjZtABgAAA==",
+     "mode": 420
+    }
+   ],
+   "steps": [
+    {
+     "op": "install",
+     "source": "a.tar.gz"
+    },
+    {
+     "dir": "installed",
+     "op": "tree"
+    }
+   ],
+   "results": [
+    {
+     "ok": {
+      "manifest": {
+       "attn_api_version": 7,
+       "dir": "$ROOT/installed/kit",
+       "name": "kit",
+       "plugin": {
+        "entrypoint": "index.ts",
+        "kind": "bun",
+        "path": "index.ts"
+       },
+       "source": "$ROOT/a.tar.gz",
+       "source_kind": "archive",
+       "version": "1.0.0"
+      },
+      "replaced": false
+     }
+    },
+    [
+     {
+      "dir": true,
+      "path": "kit"
+     },
+     {
+      "content": "{\n  \"source\": \"$ROOT/a.tar.gz\",\n  \"kind\": \"archive\",\n  \"installed_at\": \"TIME\"\n}\n",
+      "mode": 420,
+      "path": "kit/.attn-source.json"
+     },
+     {
+      "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+      "mode": 420,
+      "path": "kit/attn-plugin.toml"
+     },
+     {
+      "dir": true,
+      "path": "kit/bin"
+     },
+     {
+      "dir": true,
+      "path": "kit/deep"
+     },
+     {
+      "dir": true,
+      "path": "kit/deep/er"
+     },
+     {
+      "content": "x",
+      "mode": 420,
+      "path": "kit/deep/er/x"
+     },
+     {
+      "content": "// entry\n",
+      "mode": 420,
+      "path": "kit/index.ts"
+     },
+     {
+      "content": "#!",
+      "mode": 493,
+      "path": "kit/tool"
+     }
+    ]
+   ]
+  },
+  {
+   "name": "archive global header",
+   "tree": [
+    {
+     "path": "bin/bun",
+     "content": "#!/bin/sh\necho \"bun $* in $PWD\" >> \"$ROOT/log\"\nif [ -f fail-install ]; then echo \"  error: no such package  \" >&2; exit 3; fi\nif [ -f fail-quietly ]; then exit 4; fi\n",
+     "mode": 493
+    },
+    {
+     "path": "a.TGZ",
+     "base64": "H4sIAAAAAAAC/+zVwWqDQBCA4TnvUyzea2bU2FPO7TuUErbJEpa6s6KT0r592YYSEEJOBsT5LioiIu6/89KlD9e9encssUSYBV7cOiLS9nqOCEhYUQ32BA9wHsUNgAjrRLU9pBg9y+5gQK2NE+GnvjufApeSYjdX/23T3OyfqnbSf1U3NVhcUv/Tj1sIdtHbnS0+gxTmyw9jSJyvKY+DwuTlsXd92F9vPRvzdlkw78azDD99Ciz5mcBH/13KWOhGshj//2zOd9zrH4mm87/dNtr/I2w29i9iTVYppdbldwAD8givABAAAA==",
+     "mode": 420
+    }
+   ],
+   "steps": [
+    {
+     "op": "install",
+     "source": "a.TGZ"
+    },
+    {
+     "dir": "installed",
+     "op": "tree"
+    }
+   ],
+   "results": [
+    {
+     "ok": {
+      "manifest": {
+       "attn_api_version": 7,
+       "dir": "$ROOT/installed/kit",
+       "name": "kit",
+       "plugin": {
+        "entrypoint": "index.ts",
+        "kind": "bun",
+        "path": "index.ts"
+       },
+       "source": "$ROOT/a.TGZ",
+       "source_kind": "archive",
+       "version": "1.0.0"
+      },
+      "replaced": false
+     }
+    },
+    [
+     {
+      "dir": true,
+      "path": "kit"
+     },
+     {
+      "content": "{\n  \"source\": \"$ROOT/a.TGZ\",\n  \"kind\": \"archive\",\n  \"installed_at\": \"TIME\"\n}\n",
+      "mode": 420,
+      "path": "kit/.attn-source.json"
+     },
+     {
+      "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+      "mode": 420,
+      "path": "kit/attn-plugin.toml"
+     },
+     {
+      "content": "// entry\n",
+      "mode": 420,
+      "path": "kit/index.ts"
+     }
+    ]
+   ]
+  },
+  {
+   "name": "archive hard link",
+   "tree": [
+    {
+     "path": "bin/bun",
+     "content": "#!/bin/sh\necho \"bun $* in $PWD\" >> \"$ROOT/log\"\nif [ -f fail-install ]; then echo \"  error: no such package  \" >&2; exit 3; fi\nif [ -f fail-quietly ]; then exit 4; fi\n",
+     "mode": 493
+    },
+    {
+     "path": "a.tar.gz",
+     "base64": "H4sIAAAAAAAC/+zTz4rDIBAG8Dn7FOJ95TPJuqd9kmUJQqVIExPipLRvX0LoH9pDL0kh4O/iiMgw8I1jjl99M+5D1Ny1Da0AAGxVEWbPJ0xhbzUAginKqiQJ+oAxsRsIWGLIx+E2IrrWy1+pDoGVOPohhS5Od6OhocQUj9r1ob4//QjxNwfmX/jIw7nvQuTpT4g7f9KclKBsI1wTXFq5x7v9f6mNsfabpLkGKu9/lmXZ4i4DAKnKNaAACgAA",
+     "mode": 420
+    }
+   ],
+   "steps": [
+    {
+     "op": "install",
+     "source": "a.tar.gz"
+    },
+    {
+     "dir": "installed",
+     "op": "tree"
+    }
+   ],
+   "results": [
+    {
+     "error": "plugin archive entry \"alias\" is a link; links are not supported in plugin installs"
+    },
+    []
+   ]
+  },
+  {
+   "name": "archive leaves",
+   "tree": [
+    {
+     "path": "bin/bun",
+     "content": "#!/bin/sh\necho \"bun $* in $PWD\" >> \"$ROOT/log\"\nif [ -f fail-install ]; then echo \"  error: no such package  \" >&2; exit 3; fi\nif [ -f fail-quietly ]; then exit 4; fi\n",
+     "mode": 493
+    },
+    {
+     "path": "a.TGZ",
+     "base64": "H4sIAAAAAAAC/+zTwYqDMBAG4DnnKST3zf5R0dM+ybJIYEMJ1Sg6Fvv2RYRWeumlCtL5LpkQwjAwv2OOX109nkI03DY1bQAAijwnLJ5P2LS41wAINs3yjBLQDsaBXU/AO4ZcD3cQ0TU++Un0ObBWF98PoY3z3RoYaDWvR+W6UD2eSqV+l4X5Uz5yf+3aEHn+E+K/nwwPWpE4CGO+p617vMo/YFc1CCgLWMn/HiaJgBBCfKTbABJPEAYADAAA",
+     "mode": 420
+    }
+   ],
+   "steps": [
+    {
+     "op": "install",
+     "source": "a.TGZ"
+    },
+    {
+     "dir": "installed",
+     "op": "tree"
+    }
+   ],
+   "results": [
+    {
+     "error": "plugin archive entry \"../x\" leaves the archive"
+    },
+    []
+   ]
+  },
+  {
+   "name": "archive leaves later",
+   "tree": [
+    {
+     "path": "bin/bun",
+     "content": "#!/bin/sh\necho \"bun $* in $PWD\" >> \"$ROOT/log\"\nif [ -f fail-install ]; then echo \"  error: no such package  \" >&2; exit 3; fi\nif [ -f fail-quietly ]; then exit 4; fi\n",
+     "mode": 493
+    },
+    {
+     "path": "a.tar.gz",
+     "base64": "H4sIAAAAAAAC/+zTwYqDMBAG4JzzFJL7Zv9ocE/7JKVIoKGEahQdi337EoS2eOmlCtL5CCQhhGFgfkcUf7p6PIeoqW1qsQIAKK0VmC13mLx8nAEImLywhcggNjAO5HoBfKLJ1+Z2IrrGZ/+ZugRS8ur7IbQx3Y2GhpJpPCrXher59CflYR6Yo/SR+lvXhkjpT4gnP2kalBRsJ9yv1mlNK9Z4l3/ALPKPvLCc/y1MHAHGGPtK9wEAO+07UAAMAAA=",
+     "mode": 420
+    }
+   ],
+   "steps": [
+    {
+     "op": "install",
+     "source": "a.tar.gz"
+    },
+    {
+     "dir": "installed",
+     "op": "tree"
+    }
+   ],
+   "results": [
+    {
+     "error": "plugin archive entry \"a/../../x\" leaves the archive"
+    },
+    []
+   ]
+  },
+  {
+   "name": "archive long name",
+   "tree": [
+    {
+     "path": "bin/bun",
+     "content": "#!/bin/sh\necho \"bun $* in $PWD\" >> \"$ROOT/log\"\nif [ -f fail-install ]; then echo \"  error: no such package  \" >&2; exit 3; fi\nif [ -f fail-quietly ]; then exit 4; fi\n",
+     "mode": 493
+    },
+    {
+     "path": "a.TGZ",
+     "base64": "H4sIAAAAAAAC/+yVwW6DMAyGc85TIO6EPzRlpz3JNFVITatoqYPAnbq3n8K0reKyy9oN4e9iYwuBFX9Kx0xVH8/HQIbTKaobAACtc1MEMI+wTfuVT3XbbNxGFVB34DxyNyjgN4a8Hm4hUHfyxWNRvgQu9asfxpAoP1sDg1Ln9dh1fdh9tx60fvpYmGftiYe3PgXi/E6gvb8YHkuthIXweWa3/MZP/sPamf9ot078vwd1XUwSi7Lr5BCiN3zhP/Uf7iqHgts2aBfuf0x0rA4p7v1Q5Uu2/ieF2W/ntlggCIKwPt4HABPPVZkAEAAA",
+     "mode": 420
+    }
+   ],
+   "steps": [
+    {
+     "op": "install",
+     "source": "a.TGZ"
+    },
+    {
+     "dir": "installed",
+     "op": "tree"
+    }
+   ],
+   "results": [
+    {
+     "ok": {
+      "manifest": {
+       "attn_api_version": 7,
+       "dir": "$ROOT/installed/kit",
+       "name": "kit",
+       "plugin": {
+        "entrypoint": "index.ts",
+        "kind": "bun",
+        "path": "index.ts"
+       },
+       "source": "$ROOT/a.TGZ",
+       "source_kind": "archive",
+       "version": "1.0.0"
+      },
+      "replaced": false
+     }
+    },
+    [
+     {
+      "dir": true,
+      "path": "kit"
+     },
+     {
+      "content": "{\n  \"source\": \"$ROOT/a.TGZ\",\n  \"kind\": \"archive\",\n  \"installed_at\": \"TIME\"\n}\n",
+      "mode": 420,
+      "path": "kit/.attn-source.json"
+     },
+     {
+      "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+      "mode": 420,
+      "path": "kit/attn-plugin.toml"
+     },
+     {
+      "content": "// entry\n",
+      "mode": 420,
+      "path": "kit/index.ts"
+     },
+     {
+      "dir": true,
+      "path": "kit/long-folder-name"
+     },
+     {
+      "dir": true,
+      "path": "kit/long-folder-name/long-folder-name"
+     },
+     {
+      "dir": true,
+      "path": "kit/long-folder-name/long-folder-name/long-folder-name"
+     },
+     {
+      "dir": true,
+      "path": "kit/long-folder-name/long-folder-name/long-folder-name/long-folder-name"
+     },
+     {
+      "dir": true,
+      "path": "kit/long-folder-name/long-folder-name/long-folder-name/long-folder-name/long-folder-name"
+     },
+     {
+      "dir": true,
+      "path": "kit/long-folder-name/long-folder-name/long-folder-name/long-folder-name/long-folder-name/long-folder-name"
+     },
+     {
+      "dir": true,
+      "path": "kit/long-folder-name/long-folder-name/long-folder-name/long-folder-name/long-folder-name/long-folder-name/long-folder-name"
+     },
+     {
+      "dir": true,
+      "path": "kit/long-folder-name/long-folder-name/long-folder-name/long-folder-name/long-folder-name/long-folder-name/long-folder-name/long-folder-name"
+     },
+     {
+      "dir": true,
+      "path": "kit/long-folder-name/long-folder-name/long-folder-name/long-folder-name/long-folder-name/long-folder-name/long-folder-name/long-folder-name/long-folder-name"
+     },
+     {
+      "content": "long",
+      "mode": 420,
+      "path": "kit/long-folder-name/long-folder-name/long-folder-name/long-folder-name/long-folder-name/long-folder-name/long-folder-name/long-folder-name/long-folder-name/file.txt"
+     }
+    ]
+   ]
+  },
+  {
+   "name": "archive no trailer",
+   "tree": [
+    {
+     "path": "bin/bun",
+     "content": "#!/bin/sh\necho \"bun $* in $PWD\" >> \"$ROOT/log\"\nif [ -f fail-install ]; then echo \"  error: no such package  \" >&2; exit 3; fi\nif [ -f fail-quietly ]; then exit 4; fi\n",
+     "mode": 493
+    },
+    {
+     "path": "a.tar.gz",
+     "base64": "H4sIAAAAAAAC/+yTzYqDMBSFs85ThOwnnmjGWc2TDIMEGkqoXkWvpX37YqU/uOmmClK/TRJCCId7Ps9MX03Z7yMZrqtSzAAA5M4JjExX2DS/7wEI2DRzmVAQC9B37FsBvCPkc7iVQL4K6lfpQ2Qtj6HtYk3D2RoYaDnUo/BNLB5XP1L+jYX5l4G4PTd1JB7eRNqFk+FOS7GxEm4zm/OPV/7D2on/yL/d5v8SJIm6Srwp+5lcBgDOxqXWAAgAAA==",
+     "mode": 420
+    }
+   ],
+   "steps": [
+    {
+     "op": "install",
+     "source": "a.tar.gz"
+    },
+    {
+     "dir": "installed",
+     "op": "tree"
+    }
+   ],
+   "results": [
+    {
+     "ok": {
+      "manifest": {
+       "attn_api_version": 7,
+       "dir": "$ROOT/installed/kit",
+       "name": "kit",
+       "plugin": {
+        "entrypoint": "index.ts",
+        "kind": "bun",
+        "path": "index.ts"
+       },
+       "source": "$ROOT/a.tar.gz",
+       "source_kind": "archive",
+       "version": "1.0.0"
+      },
+      "replaced": false
+     }
+    },
+    [
+     {
+      "dir": true,
+      "path": "kit"
+     },
+     {
+      "content": "{\n  \"source\": \"$ROOT/a.tar.gz\",\n  \"kind\": \"archive\",\n  \"installed_at\": \"TIME\"\n}\n",
+      "mode": 420,
+      "path": "kit/.attn-source.json"
+     },
+     {
+      "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+      "mode": 420,
+      "path": "kit/attn-plugin.toml"
+     },
+     {
+      "content": "// entry\n",
+      "mode": 420,
+      "path": "kit/index.ts"
+     }
+    ]
+   ]
+  },
+  {
+   "name": "archive not gzip",
+   "tree": [
+    {
+     "path": "bin/bun",
+     "content": "#!/bin/sh\necho \"bun $* in $PWD\" >> \"$ROOT/log\"\nif [ -f fail-install ]; then echo \"  error: no such package  \" >&2; exit 3; fi\nif [ -f fail-quietly ]; then exit 4; fi\n",
+     "mode": 493
+    },
+    {
+     "path": "a.TGZ",
+     "base64": "dGhpcyBpcyBub3QgYSBnemlwIHN0cmVhbSBhdCBhbGw=",
+     "mode": 420
+    }
+   ],
+   "steps": [
+    {
+     "op": "install",
+     "source": "a.TGZ"
+    },
+    {
+     "dir": "installed",
+     "op": "tree"
+    }
+   ],
+   "results": [
+    {
+     "error": "read plugin archive: gzip: invalid header"
+    },
+    []
+   ]
+  },
+  {
+   "name": "archive not tar",
+   "tree": [
+    {
+     "path": "bin/bun",
+     "content": "#!/bin/sh\necho \"bun $* in $PWD\" >> \"$ROOT/log\"\nif [ -f fail-install ]; then echo \"  error: no such package  \" >&2; exit 3; fi\nif [ -f fail-quietly ]; then exit 4; fi\n",
+     "mode": 493
+    },
+    {
+     "path": "a.tar.gz",
+     "base64": "H4sIAAAAAAAC/6oYBaNgFIxYABgAY/DXSAAEAAA=",
+     "mode": 420
+    }
+   ],
+   "steps": [
+    {
+     "op": "install",
+     "source": "a.tar.gz"
+    },
+    {
+     "dir": "installed",
+     "op": "tree"
+    }
+   ],
+   "results": [
+    {
+     "error": "read plugin archive: archive/tar: invalid tar header"
+    },
+    []
+   ]
+  },
+  {
+   "name": "archive nothing",
+   "tree": [
+    {
+     "path": "bin/bun",
+     "content": "#!/bin/sh\necho \"bun $* in $PWD\" >> \"$ROOT/log\"\nif [ -f fail-install ]; then echo \"  error: no such package  \" >&2; exit 3; fi\nif [ -f fail-quietly ]; then exit 4; fi\n",
+     "mode": 493
+    },
+    {
+     "path": "a.TGZ",
+     "mode": 420
+    }
+   ],
+   "steps": [
+    {
+     "op": "install",
+     "source": "a.TGZ"
+    },
+    {
+     "dir": "installed",
+     "op": "tree"
+    }
+   ],
+   "results": [
+    {
+     "error": "read plugin archive: EOF"
+    },
+    []
+   ]
+  },
+  {
+   "name": "archive one folder",
+   "tree": [
+    {
+     "path": "bin/bun",
+     "content": "#!/bin/sh\necho \"bun $* in $PWD\" >> \"$ROOT/log\"\nif [ -f fail-install ]; then echo \"  error: no such package  \" >&2; exit 3; fi\nif [ -f fail-quietly ]; then exit 4; fi\n",
+     "mode": 493
+    },
+    {
+     "path": "a.tar.gz",
+     "base64": "H4sIAAAAAAAC/+zTz2qEMBAG8JzzFCF348R/OfVJSpFAQwlqFB1L+/aLK7KLy7IXFWTnd1GREIZvvspjpBXEbEcAACbPGczWz8d3DYkBJnJ2gHFA2zOALYa8H+4klvwtYoi6evzxQWHb1FvnX2TZ0/x1UqzyT7OkYAIo/90F2zjxIWTlUfJf1w++DdO3VqBA8mktStv58vbLcP45L8oXdwH7/671AaczPny7P4WD5IycrP9Ldnvc8ar/oPWq/9qkhvp/hDgW1xJTZQkh5L1cBgD2wqHYAA4AAA==",
+     "mode": 420
+    }
+   ],
+   "steps": [
+    {
+     "op": "install",
+     "source": "a.tar.gz"
+    },
+    {
+     "dir": "installed",
+     "op": "tree"
+    }
+   ],
+   "results": [
+    {
+     "ok": {
+      "manifest": {
+       "attn_api_version": 7,
+       "dir": "$ROOT/installed/kit",
+       "name": "kit",
+       "plugin": {
+        "entrypoint": "index.ts",
+        "kind": "bun",
+        "path": "index.ts"
+       },
+       "source": "$ROOT/a.tar.gz",
+       "source_kind": "archive",
+       "version": "1.0.0"
+      },
+      "replaced": false
+     }
+    },
+    [
+     {
+      "dir": true,
+      "path": "kit"
+     },
+     {
+      "content": "{\n  \"source\": \"$ROOT/a.tar.gz\",\n  \"kind\": \"archive\",\n  \"installed_at\": \"TIME\"\n}\n",
+      "mode": 420,
+      "path": "kit/.attn-source.json"
+     },
+     {
+      "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+      "mode": 420,
+      "path": "kit/attn-plugin.toml"
+     },
+     {
+      "content": "// entry\n",
+      "mode": 420,
+      "path": "kit/index.ts"
+     }
+    ]
+   ]
+  },
+  {
+   "name": "archive path too long",
+   "tree": [
+    {
+     "path": "bin/bun",
+     "content": "#!/bin/sh\necho \"bun $* in $PWD\" >> \"$ROOT/log\"\nif [ -f fail-install ]; then echo \"  error: no such package  \" >&2; exit 3; fi\nif [ -f fail-quietly ]; then exit 4; fi\n",
+     "mode": 493
+    },
+    {
+     "path": "a.TGZ",
+     "base64": "H4sIAAAAAAAC/+zVzUrEMBAH8JzzFKF36z8fNqd9EpElYNDgbhraWYlvL13xa0FR0ELY+V2mTchhYP5MIMoXZXe4S7mncb8T/wAABueOFcBphTbD2/fxXBvrrFAQKzjMFCYB/EWTH5trRA77qDaqe0jUycc4zWnMy7/u0aOTy3hsQ0nb9ysv5fXLwNzImGl6KmPKtLxJ+TbWnuZOCtaIsoIvcv9a4Tw+599a74xQtaX8N8pqo0qg+01hP3ZZJef/d/n/bv8D+iT/V/AD7/81VMEYY+wcPQ8A4fvQGAAQAAA=",
+     "mode": 420
+    }
+   ],
+   "steps": [
+    {
+     "op": "install",
+     "source": "a.TGZ"
+    },
+    {
+     "dir": "installed",
+     "op": "tree"
+    }
+   ],
+   "results": [
+    {
+     "error": "extract pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp/x: mkdir $SCRATCH-archive/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp: file name too long"
+    },
+    []
+   ]
+  },
+  {
+   "name": "archive returns",
+   "tree": [
+    {
+     "path": "bin/bun",
+     "content": "#!/bin/sh\necho \"bun $* in $PWD\" >> \"$ROOT/log\"\nif [ -f fail-install ]; then echo \"  error: no such package  \" >&2; exit 3; fi\nif [ -f fail-quietly ]; then exit 4; fi\n",
+     "mode": 493
+    },
+    {
+     "path": "a.tar.gz",
+     "base64": "H4sIAAAAAAAC/+zTz2qEMBDH8ZzzFCH3Jr9kU3vqk5SyBBpK6G4UHUt9+2Klf7AHL6sgzueiIhIG5xuJyl1z6V9zMVRfL2IFAFCFIDCZX+F89XMPQMD5UzgJBbGBvqPYCuAWQ/4dbidKvCb1qPRbJi3fU9vluozPzsBAy3E9zrHJ599XD1I+TQvzLFOhdmjqXGj8JpeX9GGo01Kwnfj+Z2uesdQ/nJv1j+o+cP9bsFZ9RczJHlO0xthh3TMW+8e//uE997+FgRNgjLFD+hwALNmmzgAQAAA=",
+     "mode": 420
+    }
+   ],
+   "steps": [
+    {
+     "op": "install",
+     "source": "a.tar.gz"
+    },
+    {
+     "dir": "installed",
+     "op": "tree"
+    }
+   ],
+   "results": [
+    {
+     "ok": {
+      "manifest": {
+       "attn_api_version": 7,
+       "dir": "$ROOT/installed/kit",
+       "name": "kit",
+       "plugin": {
+        "entrypoint": "index.ts",
+        "kind": "bun",
+        "path": "index.ts"
+       },
+       "source": "$ROOT/a.tar.gz",
+       "source_kind": "archive",
+       "version": "1.0.0"
+      },
+      "replaced": false
+     }
+    },
+    [
+     {
+      "dir": true,
+      "path": "kit"
+     },
+     {
+      "content": "{\n  \"source\": \"$ROOT/a.tar.gz\",\n  \"kind\": \"archive\",\n  \"installed_at\": \"TIME\"\n}\n",
+      "mode": 420,
+      "path": "kit/.attn-source.json"
+     },
+     {
+      "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+      "mode": 420,
+      "path": "kit/attn-plugin.toml"
+     },
+     {
+      "content": "// entry\n",
+      "mode": 420,
+      "path": "kit/index.ts"
+     },
+     {
+      "content": "y",
+      "mode": 420,
+      "path": "kit/y"
+     }
+    ]
+   ]
+  },
+  {
+   "name": "archive short",
+   "tree": [
+    {
+     "path": "bin/bun",
+     "content": "#!/bin/sh\necho \"bun $* in $PWD\" >> \"$ROOT/log\"\nif [ -f fail-install ]; then echo \"  error: no such package  \" >&2; exit 3; fi\nif [ -f fail-quietly ]; then exit 4; fi\n",
+     "mode": 493
+    },
+    {
+     "path": "a.TGZ",
+     "base64": "H4sIAAA=",
+     "mode": 420
+    }
+   ],
+   "steps": [
+    {
+     "op": "install",
+     "source": "a.TGZ"
+    },
+    {
+     "dir": "installed",
+     "op": "tree"
+    }
+   ],
+   "results": [
+    {
+     "error": "read plugin archive: unexpected EOF"
+    },
+    []
+   ]
+  },
+  {
+   "name": "archive short tar",
+   "tree": [
+    {
+     "path": "bin/bun",
+     "content": "#!/bin/sh\necho \"bun $* in $PWD\" >> \"$ROOT/log\"\nif [ -f fail-install ]; then echo \"  error: no such package  \" >&2; exit 3; fi\nif [ -f fail-quietly ]; then exit 4; fi\n",
+     "mode": 493
+    },
+    {
+     "path": "a.tar.gz",
+     "base64": "H4sIAAAAAAAC/yrOyC8qAQwAopAojwUAAAA=",
+     "mode": 420
+    }
+   ],
+   "steps": [
+    {
+     "op": "install",
+     "source": "a.tar.gz"
+    },
+    {
+     "dir": "installed",
+     "op": "tree"
+    }
+   ],
+   "results": [
+    {
+     "error": "read plugin archive: unexpected EOF"
+    },
+    []
+   ]
+  },
+  {
+   "name": "archive signed header sum",
+   "tree": [
+    {
+     "path": "bin/bun",
+     "content": "#!/bin/sh\necho \"bun $* in $PWD\" >> \"$ROOT/log\"\nif [ -f fail-install ]; then echo \"  error: no such package  \" >&2; exit 3; fi\nif [ -f fail-quietly ]; then exit 4; fi\n",
+     "mode": 493
+    },
+    {
+     "path": "a.TGZ",
+     "base64": "H4sIAAAAAAAC/+zTz2qEMBAG8DnnKULujV9sak99klIk0FBCNYqOpfv0u7iyf/Cyl1UQ87skIYQwzHyOOb601fATouamrmgBAFBYS5jMV5i8uO4BEEz+anOSoBUMPbuOgOMTirwvbiOiq738kOo3sBJ/vutDE8ez0dBQYhyP0rWhvF29C/E5DcyX8JG7Q9uEyOObEL/9v+ZeCUo24tKzJf94lH8YM8s/ije7cv5pn/nPMnkOcYpskiTJvpwGAMaV6gIADAAA",
+     "mode": 420
+    }
+   ],
+   "steps": [
+    {
+     "op": "install",
+     "source": "a.TGZ"
+    },
+    {
+     "dir": "installed",
+     "op": "tree"
+    }
+   ],
+   "results": [
+    {
+     "ok": {
+      "manifest": {
+       "attn_api_version": 7,
+       "dir": "$ROOT/installed/kit",
+       "name": "kit",
+       "plugin": {
+        "entrypoint": "index.ts",
+        "kind": "bun",
+        "path": "index.ts"
+       },
+       "source": "$ROOT/a.TGZ",
+       "source_kind": "archive",
+       "version": "1.0.0"
+      },
+      "replaced": false
+     }
+    },
+    [
+     {
+      "dir": true,
+      "path": "kit"
+     },
+     {
+      "content": "{\n  \"source\": \"$ROOT/a.TGZ\",\n  \"kind\": \"archive\",\n  \"installed_at\": \"TIME\"\n}\n",
+      "mode": 420,
+      "path": "kit/.attn-source.json"
+     },
+     {
+      "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+      "mode": 420,
+      "path": "kit/attn-plugin.toml"
+     },
+     {
+      "content": "// entry\n",
+      "mode": 420,
+      "path": "kit/index.ts"
+     }
+    ]
+   ]
+  },
+  {
+   "name": "archive symlink",
+   "tree": [
+    {
+     "path": "bin/bun",
+     "content": "#!/bin/sh\necho \"bun $* in $PWD\" >> \"$ROOT/log\"\nif [ -f fail-install ]; then echo \"  error: no such package  \" >&2; exit 3; fi\nif [ -f fail-quietly ]; then exit 4; fi\n",
+     "mode": 493
+    },
+    {
+     "path": "a.tar.gz",
+     "base64": "H4sIAAAAAAAC/+zTz4rDIBAG8Dn7FOJ95TMJ7mmfZClBqBRpYkKclPbtSwj9Q3voJSkE/F0cERkGvnHM8advxkOImru2oRUAgK0qwuz1hCnsvQZAMEVZlSRBXzAmdgMBSwz5PNxGRNd6+SfVMbASJz+k0MXpbjQ0lJjiUbs+1I+nXyH+58DshI88XPouRJ7+hLj3Z81JCco2wjXBpZV7fNr/t9oYay3J4haovP9ZlmWLuw4AUR9b4gAKAAA=",
+     "mode": 420
+    }
+   ],
+   "steps": [
+    {
+     "op": "install",
+     "source": "a.tar.gz"
+    },
+    {
+     "dir": "installed",
+     "op": "tree"
+    }
+   ],
+   "results": [
+    {
+     "error": "plugin archive entry \"alias\" is a link; links are not supported in plugin installs"
+    },
+    []
+   ]
+  },
+  {
+   "name": "archive too deep",
+   "tree": [
+    {
+     "path": "bin/bun",
+     "content": "#!/bin/sh\necho \"bun $* in $PWD\" >> \"$ROOT/log\"\nif [ -f fail-install ]; then echo \"  error: no such package  \" >&2; exit 3; fi\nif [ -f fail-quietly ]; then exit 4; fi\n",
+     "mode": 493
+    },
+    {
+     "path": "a.TGZ",
+     "base64": "H4sIAAAAAAAC/+zTz4rDIBAGcM8+hXhf/dxks6d9kqUES6VIExOSSWnfvtjQP+TSSxoI9XdREZFh5rN6qy1R+GqrYe+Doqau2MwAoMhzhtF0hfku7nsADCYDcibAFjD0ZDsGzFHkc3ErEWztxJ+QB0+SH13X+ybEs1FQkDyORmlbXz6ufjn/H4dlw12g7tw2PlB848POnRT1krNkJWL+b3171x+v8g9jJvk3mflJ+V+C1uIa4hTZJEmSz3IZACWnx/UADAAA",
+     "mode": 420
+    }
+   ],
+   "steps": [
+    {
+     "op": "install",
+     "source": "a.TGZ"
+    },
+    {
+     "dir": "installed",
+     "op": "tree"
+    }
+   ],
+   "results": [
+    {
+     "error": "plugin archive holds no attn-plugin.toml at its root or inside a single top-level directory"
+    },
+    []
+   ]
+  },
+  {
+   "name": "archive trailing bytes",
+   "tree": [
+    {
+     "path": "bin/bun",
+     "content": "#!/bin/sh\necho \"bun $* in $PWD\" >> \"$ROOT/log\"\nif [ -f fail-install ]; then echo \"  error: no such package  \" >&2; exit 3; fi\nif [ -f fail-quietly ]; then exit 4; fi\n",
+     "mode": 493
+    },
+    {
+     "path": "a.tar.gz",
+     "base64": "H4sIAAAAAAAC/+zTzaqDMBAF4KzzFCH7G0801676JKVIoKGEahQdS/v2xUp/cNNNFaT5NkkIIQwzxxKFv6bsjz4oqquSzQAAcmMYRtMVOs2fewAMOs1MxgTYAvqObMuAbxT5XtxKBFs5sRXy5Enys2s7X4fhrBUUJB/Go7CNL15XG85348DsuQvUXpvaBxre+HBwF0Wd5CxaiUfP5vzjU/6h9ST/yP9NzP8SkkTcQxwjG0VR9FtuAwAuPjwwAAwAAGp1bms=",
+     "mode": 420
+    }
+   ],
+   "steps": [
+    {
+     "op": "install",
+     "source": "a.tar.gz"
+    },
+    {
+     "dir": "installed",
+     "op": "tree"
+    }
+   ],
+   "results": [
+    {
+     "ok": {
+      "manifest": {
+       "attn_api_version": 7,
+       "dir": "$ROOT/installed/kit",
+       "name": "kit",
+       "plugin": {
+        "entrypoint": "index.ts",
+        "kind": "bun",
+        "path": "index.ts"
+       },
+       "source": "$ROOT/a.tar.gz",
+       "source_kind": "archive",
+       "version": "1.0.0"
+      },
+      "replaced": false
+     }
+    },
+    [
+     {
+      "dir": true,
+      "path": "kit"
+     },
+     {
+      "content": "{\n  \"source\": \"$ROOT/a.tar.gz\",\n  \"kind\": \"archive\",\n  \"installed_at\": \"TIME\"\n}\n",
+      "mode": 420,
+      "path": "kit/.attn-source.json"
+     },
+     {
+      "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+      "mode": 420,
+      "path": "kit/attn-plugin.toml"
+     },
+     {
+      "content": "// entry\n",
+      "mode": 420,
+      "path": "kit/index.ts"
+     }
+    ]
+   ]
+  },
+  {
+   "name": "archive twice",
+   "tree": [
+    {
+     "path": "bin/bun",
+     "content": "#!/bin/sh\necho \"bun $* in $PWD\" >> \"$ROOT/log\"\nif [ -f fail-install ]; then echo \"  error: no such package  \" >&2; exit 3; fi\nif [ -f fail-quietly ]; then exit 4; fi\n",
+     "mode": 493
+    },
+    {
+     "path": "a.TGZ",
+     "base64": "H4sIAAAAAAAC/+zTz2qEMBDH8ZzzFCH3xl80tac+SSkSaCihGkXHsvv2iyv7By97WQXZ+VxURGTIfD1Reuvq8TcmQ21TixUAQOmcwGx5hc3L6z0AAZsXrhAKYgPjQL4XwDOGvB9uJ5JvgvpU+i+Slv+hH2KbpmdrYKDltB6V72J1e/Uh5de8MN8yJOqPXRsTTd/E9BMOhgYtBduJy5mt+Y9H/cPaRf8o3x33v4UsU+eIOVnun/vn/hljjL2G0wCnitc2ABAAAA==",
+     "mode": 420
+    }
+   ],
+   "steps": [
+    {
+     "op": "install",
+     "source": "a.TGZ"
+    },
+    {
+     "dir": "installed",
+     "op": "tree"
+    }
+   ],
+   "results": [
+    {
+     "error": "extract index.ts: open $SCRATCH-archive/index.ts: file exists"
+    },
+    []
+   ]
+  },
+  {
+   "name": "archive two folders",
+   "tree": [
+    {
+     "path": "bin/bun",
+     "content": "#!/bin/sh\necho \"bun $* in $PWD\" >> \"$ROOT/log\"\nif [ -f fail-install ]; then echo \"  error: no such package  \" >&2; exit 3; fi\nif [ -f fail-quietly ]; then exit 4; fi\n",
+     "mode": 493
+    },
+    {
+     "path": "a.tar.gz",
+     "base64": "H4sIAAAAAAAC/+zTy4rDIBQGYNc+hbgf/c3ksponGYbgUCnSxITkpLRvX9LQC9l0kwZC/TYqInI457faEoWvthr2Pihq6ootDgDyNGWYzFeYJL/vATCYJMu/mQBbwdCT7RiwRJHPxW1EsLUTP0IePEl+dF3vmzCejYKC5ONwlLb15eOq4Px3Gpc/7gJ157bxgcY3PuzcSVEvOYs24l/fuva+P17lH8bM8m9QZDH/a9BaXEMcIxtFUfRZLgMA7QSuRQAMAAA=",
+     "mode": 420
+    }
+   ],
+   "steps": [
+    {
+     "op": "install",
+     "source": "a.tar.gz"
+    },
+    {
+     "dir": "installed",
+     "op": "tree"
+    }
+   ],
+   "results": [
+    {
+     "error": "plugin archive holds no attn-plugin.toml at its root or inside a single top-level directory"
+    },
+    []
+   ]
+  },
+  {
+   "name": "archive two members",
+   "tree": [
+    {
+     "path": "bin/bun",
+     "content": "#!/bin/sh\necho \"bun $* in $PWD\" >> \"$ROOT/log\"\nif [ -f fail-install ]; then echo \"  error: no such package  \" >&2; exit 3; fi\nif [ -f fail-quietly ]; then exit 4; fi\n",
+     "mode": 493
+    },
+    {
+     "path": "a.TGZ",
+     "base64": "H4sIAAAAAAAC/+ySzerCMBDEc96nKLn/w/SD/k8+iUgJGGSx3ZZkK/r2kgoqnlUo+LvMfjCHgfGq8jf184HF6Tj05gMAQNs0iwJ4VZRVe5+Xe1nVTW0KmC8wJ/XRAO8I+RxuJYgfQrEp7JHV0inExKPkvXRwsJTr0fmJu8frn2h7K8yOgmi8TCOLZg/LPpydJkvmx0q4DgCEmNdQAAQAAB+LCAAAAAAAAv/KzEtJrdArKWagITAwMDAwMzFhMIAAdNrAwNAQwTYwYDAwNDAzNWFQMGCgAygtLkksYjAwoIYnkT03RIC+vkJqXklRJRfDKBgFo2AUjIKRBAADAEahitUACAAA",
+     "mode": 420
+    }
+   ],
+   "steps": [
+    {
+     "op": "install",
+     "source": "a.TGZ"
+    },
+    {
+     "dir": "installed",
+     "op": "tree"
+    }
+   ],
+   "results": [
+    {
+     "ok": {
+      "manifest": {
+       "attn_api_version": 7,
+       "dir": "$ROOT/installed/kit",
+       "name": "kit",
+       "plugin": {
+        "entrypoint": "index.ts",
+        "kind": "bun",
+        "path": "index.ts"
+       },
+       "source": "$ROOT/a.TGZ",
+       "source_kind": "archive",
+       "version": "1.0.0"
+      },
+      "replaced": false
+     }
+    },
+    [
+     {
+      "dir": true,
+      "path": "kit"
+     },
+     {
+      "content": "{\n  \"source\": \"$ROOT/a.TGZ\",\n  \"kind\": \"archive\",\n  \"installed_at\": \"TIME\"\n}\n",
+      "mode": 420,
+      "path": "kit/.attn-source.json"
+     },
+     {
+      "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+      "mode": 420,
+      "path": "kit/attn-plugin.toml"
+     },
+     {
+      "content": "// entry\n",
+      "mode": 420,
+      "path": "kit/index.ts"
+     }
+    ]
+   ]
+  },
+  {
+   "name": "archive wrong checksum",
+   "tree": [
+    {
+     "path": "bin/bun",
+     "content": "#!/bin/sh\necho \"bun $* in $PWD\" >> \"$ROOT/log\"\nif [ -f fail-install ]; then echo \"  error: no such package  \" >&2; exit 3; fi\nif [ -f fail-quietly ]; then exit 4; fi\n",
+     "mode": 493
+    },
+    {
+     "path": "a.tar.gz",
+     "base64": "H4sIAAAAAAAC/+zTzaqDMBAF4KzzFCH7G0801676JKVIoKGEahQdS/v2xUp/cNNNFaT5NkkIIQwzxxKFv6bsjz4oqquSzQAAcmMYRtMVOs2fewAMOs1MxgTYAvqObMuAbxT5XtxKBFs5sRXy5Enys2s7X4fhrBUUJB/Go7CNL15XG85348DsuQvUXpvaBxre+HBwF0Wd5CxaiUfP5vzjU/6h9ST/yP9NzP8SkkTcQxwjG0VR9FtuAwAuPj0wAAwAAA==",
+     "mode": 420
+    }
+   ],
+   "steps": [
+    {
+     "op": "install",
+     "source": "a.tar.gz"
+    },
+    {
+     "dir": "installed",
+     "op": "tree"
+    }
+   ],
+   "results": [
+    {
+     "ok": {
+      "manifest": {
+       "attn_api_version": 7,
+       "dir": "$ROOT/installed/kit",
+       "name": "kit",
+       "plugin": {
+        "entrypoint": "index.ts",
+        "kind": "bun",
+        "path": "index.ts"
+       },
+       "source": "$ROOT/a.tar.gz",
+       "source_kind": "archive",
+       "version": "1.0.0"
+      },
+      "replaced": false
+     }
+    },
+    [
+     {
+      "dir": true,
+      "path": "kit"
+     },
+     {
+      "content": "{\n  \"source\": \"$ROOT/a.tar.gz\",\n  \"kind\": \"archive\",\n  \"installed_at\": \"TIME\"\n}\n",
+      "mode": 420,
+      "path": "kit/.attn-source.json"
+     },
+     {
+      "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+      "mode": 420,
+      "path": "kit/attn-plugin.toml"
+     },
+     {
+      "content": "// entry\n",
+      "mode": 420,
+      "path": "kit/index.ts"
+     }
+    ]
+   ]
+  }
+ ]
+}

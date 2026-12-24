@@ -1,0 +1,6127 @@
+[
+ {
+  "name": "absolute command",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1\"\nattn_api_version = 7\n[[mcp_servers]]\nname = \"a\"\ncommand = \"/bin/sh\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "x",
+    "mode": 420
+   },
+   {
+    "path": "p/run.sh",
+    "content": "#!/bin/sh\n",
+    "mode": 493
+   },
+   {
+    "path": "outside.ts",
+    "content": "x",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "ok": {
+     "commands": [
+      "/bin/sh"
+     ],
+     "manifest": {
+      "attn_api_version": 7,
+      "dir": "$ROOT/p",
+      "mcp_servers": [
+       {
+        "command": "/bin/sh",
+        "name": "a"
+       }
+      ],
+      "name": "kit",
+      "plugin": {},
+      "version": "1"
+     },
+     "process": false,
+     "surfaces": [
+      "mcp"
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "absolute path",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1\"\nattn_api_version = 7\n[plugin]\nentrypoint = \"/etc/passwd\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "x",
+    "mode": 420
+   },
+   {
+    "path": "p/run.sh",
+    "content": "#!/bin/sh\n",
+    "mode": 493
+   },
+   {
+    "path": "outside.ts",
+    "content": "x",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "plugin.path must be relative to the plugin directory"
+   }
+  ]
+ },
+ {
+  "name": "api of wrong type",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "attn_api_version = \"7\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "x",
+    "mode": 420
+   },
+   {
+    "path": "p/run.sh",
+    "content": "#!/bin/sh\n",
+    "mode": 493
+   },
+   {
+    "path": "outside.ts",
+    "content": "x",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "toml: line 1 (last key \"attn_api_version\"): incompatible types: TOML value has type string; destination has type integer"
+   }
+  ]
+ },
+ {
+  "name": "arg nul",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1\"\nattn_api_version = 7\n[[mcp_servers]]\nname = \"a\"\ncommand = \"c\"\nargs = [\"a\\u0000\"]\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "x",
+    "mode": 420
+   },
+   {
+    "path": "p/run.sh",
+    "content": "#!/bin/sh\n",
+    "mode": 493
+   },
+   {
+    "path": "outside.ts",
+    "content": "x",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "mcp_servers[0] (a) args[0] contains a null byte"
+   }
+  ]
+ },
+ {
+  "name": "args of wrong type",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1\"\nattn_api_version = 7\n[[mcp_servers]]\nargs = [1]\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "x",
+    "mode": 420
+   },
+   {
+    "path": "p/run.sh",
+    "content": "#!/bin/sh\n",
+    "mode": 493
+   },
+   {
+    "path": "outside.ts",
+    "content": "x",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "toml: line 5 (last key \"mcp_servers.args\"): incompatible types: TOML value has type int64; destination has type string"
+   }
+  ]
+ },
+ {
+  "name": "bad kind",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1\"\nattn_api_version = 7\n[plugin]\nkind = \"node\"\npath = \"index.ts\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "x",
+    "mode": 420
+   },
+   {
+    "path": "p/run.sh",
+    "content": "#!/bin/sh\n",
+    "mode": 493
+   },
+   {
+    "path": "outside.ts",
+    "content": "x",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "plugin.kind must be \"bun\" or \"executable\""
+   }
+  ]
+ },
+ {
+  "name": "blank name",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"  \"\nversion = \"1\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "x",
+    "mode": 420
+   },
+   {
+    "path": "p/run.sh",
+    "content": "#!/bin/sh\n",
+    "mode": 493
+   },
+   {
+    "path": "outside.ts",
+    "content": "x",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "name is required"
+   }
+  ]
+ },
+ {
+  "name": "both forms",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1\"\nattn_api_version = 7\n[plugin]\nentrypoint = \"index.ts\"\nkind = \"bun\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "x",
+    "mode": 420
+   },
+   {
+    "path": "p/run.sh",
+    "content": "#!/bin/sh\n",
+    "mode": 493
+   },
+   {
+    "path": "outside.ts",
+    "content": "x",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "plugin.entrypoint cannot be combined with plugin.kind or plugin.path"
+   }
+  ]
+ },
+ {
+  "name": "bun kind",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1\"\nattn_api_version = 7\n[plugin]\nkind = \"bun\"\npath = \"./index.ts\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "x",
+    "mode": 420
+   },
+   {
+    "path": "p/run.sh",
+    "content": "#!/bin/sh\n",
+    "mode": 493
+   },
+   {
+    "path": "outside.ts",
+    "content": "x",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "ok": {
+     "commands": [],
+     "manifest": {
+      "attn_api_version": 7,
+      "dir": "$ROOT/p",
+      "name": "kit",
+      "plugin": {
+       "kind": "bun",
+       "path": "./index.ts"
+      },
+      "version": "1"
+     },
+     "process": true,
+     "surfaces": []
+    }
+   }
+  ]
+ },
+ {
+  "name": "command control",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1\"\nattn_api_version = 7\n[[mcp_servers]]\nname = \"a\"\ncommand = \"a\\nb\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "x",
+    "mode": 420
+   },
+   {
+    "path": "p/run.sh",
+    "content": "#!/bin/sh\n",
+    "mode": 493
+   },
+   {
+    "path": "outside.ts",
+    "content": "x",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "mcp_servers[0] (a) command contains invalid control characters"
+   }
+  ]
+ },
+ {
+  "name": "command folder",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1\"\nattn_api_version = 7\n[[mcp_servers]]\nname = \"a\"\ncommand = \"./\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "x",
+    "mode": 420
+   },
+   {
+    "path": "p/run.sh",
+    "content": "#!/bin/sh\n",
+    "mode": 493
+   },
+   {
+    "path": "outside.ts",
+    "content": "x",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "mcp_servers[0] (a) command \"./\" must be a regular file"
+   }
+  ]
+ },
+ {
+  "name": "command leaves",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1\"\nattn_api_version = 7\n[[mcp_servers]]\nname = \"a\"\ncommand = \"../outside.ts\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "x",
+    "mode": 420
+   },
+   {
+    "path": "p/run.sh",
+    "content": "#!/bin/sh\n",
+    "mode": 493
+   },
+   {
+    "path": "outside.ts",
+    "content": "x",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "mcp_servers[0] (a) command \"../outside.ts\": must stay within the plugin directory"
+   }
+  ]
+ },
+ {
+  "name": "command missing",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1\"\nattn_api_version = 7\n[[mcp_servers]]\nname = \"a\"\ncommand = \"./gone\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "x",
+    "mode": 420
+   },
+   {
+    "path": "p/run.sh",
+    "content": "#!/bin/sh\n",
+    "mode": 493
+   },
+   {
+    "path": "outside.ts",
+    "content": "x",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "mcp_servers[0] (a) command \"./gone\": lstat $ROOT/p/gone: no such file or directory"
+   }
+  ]
+ },
+ {
+  "name": "command not executable",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1\"\nattn_api_version = 7\n[[mcp_servers]]\nname = \"a\"\ncommand = \"./index.ts\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "x",
+    "mode": 420
+   },
+   {
+    "path": "p/run.sh",
+    "content": "#!/bin/sh\n",
+    "mode": 493
+   },
+   {
+    "path": "outside.ts",
+    "content": "x",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "mcp_servers[0] (a) command \"./index.ts\" must be executable"
+   }
+  ]
+ },
+ {
+  "name": "empty",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "x",
+    "mode": 420
+   },
+   {
+    "path": "p/run.sh",
+    "content": "#!/bin/sh\n",
+    "mode": 493
+   },
+   {
+    "path": "outside.ts",
+    "content": "x",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "name is required"
+   }
+  ]
+ },
+ {
+  "name": "entrypoint",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1\"\nattn_api_version = 7\n[plugin]\nentrypoint = \" index.ts \"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "x",
+    "mode": 420
+   },
+   {
+    "path": "p/run.sh",
+    "content": "#!/bin/sh\n",
+    "mode": 493
+   },
+   {
+    "path": "outside.ts",
+    "content": "x",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "ok": {
+     "commands": [],
+     "manifest": {
+      "attn_api_version": 7,
+      "dir": "$ROOT/p",
+      "name": "kit",
+      "plugin": {
+       "entrypoint": "index.ts",
+       "kind": "bun",
+       "path": "index.ts"
+      },
+      "version": "1"
+     },
+     "process": true,
+     "surfaces": []
+    }
+   }
+  ]
+ },
+ {
+  "name": "env key",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1\"\nattn_api_version = 7\n[[mcp_servers]]\nname = \"a\"\ncommand = \"c\"\nenv = { \"1A\" = \"v\" }\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "x",
+    "mode": 420
+   },
+   {
+    "path": "p/run.sh",
+    "content": "#!/bin/sh\n",
+    "mode": 493
+   },
+   {
+    "path": "outside.ts",
+    "content": "x",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "mcp_servers[0] (a) env key \"1A\" must be a valid variable name"
+   }
+  ]
+ },
+ {
+  "name": "env nul",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1\"\nattn_api_version = 7\n[[mcp_servers]]\nname = \"a\"\ncommand = \"c\"\nenv = { A = \"\\u0000\" }\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "x",
+    "mode": 420
+   },
+   {
+    "path": "p/run.sh",
+    "content": "#!/bin/sh\n",
+    "mode": 493
+   },
+   {
+    "path": "outside.ts",
+    "content": "x",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "mcp_servers[0] (a) env \"A\" contains a null byte"
+   }
+  ]
+ },
+ {
+  "name": "env of no table",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1\"\nattn_api_version = 7\n[[mcp_servers]]\nname = \"a\"\ncommand = \"c\"\nenv = 3\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "x",
+    "mode": 420
+   },
+   {
+    "path": "p/run.sh",
+    "content": "#!/bin/sh\n",
+    "mode": 493
+   },
+   {
+    "path": "outside.ts",
+    "content": "x",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "ok": {
+     "commands": [
+      "c"
+     ],
+     "manifest": {
+      "attn_api_version": 7,
+      "dir": "$ROOT/p",
+      "mcp_servers": [
+       {
+        "command": "c",
+        "name": "a"
+       }
+      ],
+      "name": "kit",
+      "plugin": {},
+      "version": "1"
+     },
+     "process": false,
+     "surfaces": [
+      "mcp"
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "env reference",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1\"\nattn_api_version = 7\n[[mcp_servers]]\nname = \"a\"\ncommand = \"c\"\nenv = { A = \"${a-b}\" }\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "x",
+    "mode": 420
+   },
+   {
+    "path": "p/run.sh",
+    "content": "#!/bin/sh\n",
+    "mode": 493
+   },
+   {
+    "path": "outside.ts",
+    "content": "x",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "mcp_servers[0] (a) env \"A\": invalid environment variable reference \"${a-b}\""
+   }
+  ]
+ },
+ {
+  "name": "executable",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1\"\nattn_api_version = 7\n[plugin]\nkind = \"executable\"\npath = \"run.sh\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "x",
+    "mode": 420
+   },
+   {
+    "path": "p/run.sh",
+    "content": "#!/bin/sh\n",
+    "mode": 493
+   },
+   {
+    "path": "outside.ts",
+    "content": "x",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "ok": {
+     "commands": [],
+     "manifest": {
+      "attn_api_version": 7,
+      "dir": "$ROOT/p",
+      "name": "kit",
+      "plugin": {
+       "kind": "executable",
+       "path": "run.sh"
+      },
+      "version": "1"
+     },
+     "process": true,
+     "surfaces": []
+    }
+   }
+  ]
+ },
+ {
+  "name": "header name",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1\"\nattn_api_version = 7\n[[mcp_servers]]\nname = \"a\"\nurl = \"http://x\"\nheaders = { \"a b\" = \"v\" }\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "x",
+    "mode": 420
+   },
+   {
+    "path": "p/run.sh",
+    "content": "#!/bin/sh\n",
+    "mode": 493
+   },
+   {
+    "path": "outside.ts",
+    "content": "x",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "mcp_servers[0] (a) header name \"a b\" is invalid"
+   }
+  ]
+ },
+ {
+  "name": "header of wrong type",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1\"\nattn_api_version = 7\n[[mcp_servers]]\nheaders = { a = 1 }\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "x",
+    "mode": 420
+   },
+   {
+    "path": "p/run.sh",
+    "content": "#!/bin/sh\n",
+    "mode": 493
+   },
+   {
+    "path": "outside.ts",
+    "content": "x",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "toml: line 5 (last key \"mcp_servers.headers.a\"): incompatible types: TOML value has type int64; destination has type string"
+   }
+  ]
+ },
+ {
+  "name": "header unclosed",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1\"\nattn_api_version = 7\n[[mcp_servers]]\nname = \"a\"\nurl = \"http://x\"\nheaders = { a = \"${V\" }\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "x",
+    "mode": 420
+   },
+   {
+    "path": "p/run.sh",
+    "content": "#!/bin/sh\n",
+    "mode": 493
+   },
+   {
+    "path": "outside.ts",
+    "content": "x",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "mcp_servers[0] (a) header \"a\": unclosed ${...} environment variable reference"
+   }
+  ]
+ },
+ {
+  "name": "header value",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1\"\nattn_api_version = 7\n[[mcp_servers]]\nname = \"a\"\nurl = \"http://x\"\nheaders = { a = \"v\\r\" }\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "x",
+    "mode": 420
+   },
+   {
+    "path": "p/run.sh",
+    "content": "#!/bin/sh\n",
+    "mode": 493
+   },
+   {
+    "path": "outside.ts",
+    "content": "x",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "mcp_servers[0] (a) header \"a\" contains invalid control characters"
+   }
+  ]
+ },
+ {
+  "name": "module name",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1\"\nattn_api_version = 7\n[[modules]]\nname = \"A\"\npath = \"m\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "x",
+    "mode": 420
+   },
+   {
+    "path": "p/run.sh",
+    "content": "#!/bin/sh\n",
+    "mode": 493
+   },
+   {
+    "path": "outside.ts",
+    "content": "x",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "modules[0].name \"A\" is not a valid module name"
+   }
+  ]
+ },
+ {
+  "name": "module no manifest",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1\"\nattn_api_version = 7\n[[modules]]\nname = \"a\"\npath = \".\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "x",
+    "mode": 420
+   },
+   {
+    "path": "p/run.sh",
+    "content": "#!/bin/sh\n",
+    "mode": 493
+   },
+   {
+    "path": "outside.ts",
+    "content": "x",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "modules[0] (a): path \".\": module.toml: lstat $ROOT/p/module.toml: no such file or directory"
+   }
+  ]
+ },
+ {
+  "name": "module no path",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1\"\nattn_api_version = 7\n[[modules]]\nname = \"a\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "x",
+    "mode": 420
+   },
+   {
+    "path": "p/run.sh",
+    "content": "#!/bin/sh\n",
+    "mode": 493
+   },
+   {
+    "path": "outside.ts",
+    "content": "x",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "modules[0].path is required"
+   }
+  ]
+ },
+ {
+  "name": "module of wrong type",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "modules = [1]\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "x",
+    "mode": 420
+   },
+   {
+    "path": "p/run.sh",
+    "content": "#!/bin/sh\n",
+    "mode": 493
+   },
+   {
+    "path": "outside.ts",
+    "content": "x",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "toml: line 1 (last key \"modules\"): type mismatch for plugins.ModuleDeclaration: expected table but found int64"
+   }
+  ]
+ },
+ {
+  "name": "module path absolute",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1\"\nattn_api_version = 7\n[[modules]]\nname = \"a\"\npath = \"/tmp\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "x",
+    "mode": 420
+   },
+   {
+    "path": "p/run.sh",
+    "content": "#!/bin/sh\n",
+    "mode": 493
+   },
+   {
+    "path": "outside.ts",
+    "content": "x",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "modules[0] (a): path \"/tmp\": must be relative to the plugin directory"
+   }
+  ]
+ },
+ {
+  "name": "module path file",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1\"\nattn_api_version = 7\n[[modules]]\nname = \"a\"\npath = \"index.ts\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "x",
+    "mode": 420
+   },
+   {
+    "path": "p/run.sh",
+    "content": "#!/bin/sh\n",
+    "mode": 493
+   },
+   {
+    "path": "outside.ts",
+    "content": "x",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "modules[0] (a): path \"index.ts\" must be a directory containing module.toml"
+   }
+  ]
+ },
+ {
+  "name": "module path leaves",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1\"\nattn_api_version = 7\n[[modules]]\nname = \"a\"\npath = \"..\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "x",
+    "mode": 420
+   },
+   {
+    "path": "p/run.sh",
+    "content": "#!/bin/sh\n",
+    "mode": 493
+   },
+   {
+    "path": "outside.ts",
+    "content": "x",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "modules[0] (a): path \"..\": must stay within the plugin directory"
+   }
+  ]
+ },
+ {
+  "name": "module path missing",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1\"\nattn_api_version = 7\n[[modules]]\nname = \"a\"\npath = \"gone\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "x",
+    "mode": 420
+   },
+   {
+    "path": "p/run.sh",
+    "content": "#!/bin/sh\n",
+    "mode": 493
+   },
+   {
+    "path": "outside.ts",
+    "content": "x",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "modules[0] (a): path \"gone\": lstat $ROOT/p/gone: no such file or directory"
+   }
+  ]
+ },
+ {
+  "name": "module reserved",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1\"\nattn_api_version = 7\n[[modules]]\nname = \"attn\"\npath = \"m\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "x",
+    "mode": 420
+   },
+   {
+    "path": "p/run.sh",
+    "content": "#!/bin/sh\n",
+    "mode": 493
+   },
+   {
+    "path": "outside.ts",
+    "content": "x",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "modules[0].name \"attn\" is reserved"
+   }
+  ]
+ },
+ {
+  "name": "modules of wrong type",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "modules = \"a\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "x",
+    "mode": 420
+   },
+   {
+    "path": "p/run.sh",
+    "content": "#!/bin/sh\n",
+    "mode": 493
+   },
+   {
+    "path": "outside.ts",
+    "content": "x",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "toml: line 1 (last key \"modules\"): incompatible types: TOML value has type string; destination has type slice"
+   }
+  ]
+ },
+ {
+  "name": "name of wrong type",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = 3\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "x",
+    "mode": 420
+   },
+   {
+    "path": "p/run.sh",
+    "content": "#!/bin/sh\n",
+    "mode": 493
+   },
+   {
+    "path": "outside.ts",
+    "content": "x",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "toml: line 1 (last key \"name\"): incompatible types: TOML value has type int64; destination has type string"
+   }
+  ]
+ },
+ {
+  "name": "no kind",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1\"\nattn_api_version = 7\n[plugin]\npath = \"index.ts\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "x",
+    "mode": 420
+   },
+   {
+    "path": "p/run.sh",
+    "content": "#!/bin/sh\n",
+    "mode": 493
+   },
+   {
+    "path": "outside.ts",
+    "content": "x",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "plugin.kind must be \"bun\" or \"executable\""
+   }
+  ]
+ },
+ {
+  "name": "no path",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1\"\nattn_api_version = 7\n[plugin]\nkind = \"bun\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "x",
+    "mode": 420
+   },
+   {
+    "path": "p/run.sh",
+    "content": "#!/bin/sh\n",
+    "mode": 493
+   },
+   {
+    "path": "outside.ts",
+    "content": "x",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "plugin.path is required"
+   }
+  ]
+ },
+ {
+  "name": "no version",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "x",
+    "mode": 420
+   },
+   {
+    "path": "p/run.sh",
+    "content": "#!/bin/sh\n",
+    "mode": 493
+   },
+   {
+    "path": "outside.ts",
+    "content": "x",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "version is required"
+   }
+  ]
+ },
+ {
+  "name": "not executable",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1\"\nattn_api_version = 7\n[plugin]\nkind = \"executable\"\npath = \"index.ts\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "x",
+    "mode": 420
+   },
+   {
+    "path": "p/run.sh",
+    "content": "#!/bin/sh\n",
+    "mode": 493
+   },
+   {
+    "path": "outside.ts",
+    "content": "x",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "plugin.path \"index.ts\" must be executable"
+   }
+  ]
+ },
+ {
+  "name": "nothing declared",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1\"\nattn_api_version = 7\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "x",
+    "mode": 420
+   },
+   {
+    "path": "p/run.sh",
+    "content": "#!/bin/sh\n",
+    "mode": 493
+   },
+   {
+    "path": "outside.ts",
+    "content": "x",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "manifest must declare a [plugin] entrypoint or at least one module, skill directory, or MCP server"
+   }
+  ]
+ },
+ {
+  "name": "old api",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1\"\nattn_api_version = 6\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "x",
+    "mode": 420
+   },
+   {
+    "path": "p/run.sh",
+    "content": "#!/bin/sh\n",
+    "mode": 493
+   },
+   {
+    "path": "outside.ts",
+    "content": "x",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "unsupported attn_api_version 6"
+   }
+  ]
+ },
+ {
+  "name": "path command",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1\"\nattn_api_version = 7\n[[mcp_servers]]\nname = \"a\"\ncommand = \"npx\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "x",
+    "mode": 420
+   },
+   {
+    "path": "p/run.sh",
+    "content": "#!/bin/sh\n",
+    "mode": 493
+   },
+   {
+    "path": "outside.ts",
+    "content": "x",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "ok": {
+     "commands": [
+      "npx"
+     ],
+     "manifest": {
+      "attn_api_version": 7,
+      "dir": "$ROOT/p",
+      "mcp_servers": [
+       {
+        "command": "npx",
+        "name": "a"
+       }
+      ],
+      "name": "kit",
+      "plugin": {},
+      "version": "1"
+     },
+     "process": false,
+     "surfaces": [
+      "mcp"
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "path is folder",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1\"\nattn_api_version = 7\n[plugin]\nentrypoint = \".\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "x",
+    "mode": 420
+   },
+   {
+    "path": "p/run.sh",
+    "content": "#!/bin/sh\n",
+    "mode": 493
+   },
+   {
+    "path": "outside.ts",
+    "content": "x",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "plugin.path \".\" must be a regular file"
+   }
+  ]
+ },
+ {
+  "name": "path leaves",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1\"\nattn_api_version = 7\n[plugin]\nentrypoint = \"../outside.ts\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "x",
+    "mode": 420
+   },
+   {
+    "path": "p/run.sh",
+    "content": "#!/bin/sh\n",
+    "mode": 493
+   },
+   {
+    "path": "outside.ts",
+    "content": "x",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "plugin.path must stay within the plugin directory"
+   }
+  ]
+ },
+ {
+  "name": "path missing",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1\"\nattn_api_version = 7\n[plugin]\nentrypoint = \"gone.ts\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "x",
+    "mode": 420
+   },
+   {
+    "path": "p/run.sh",
+    "content": "#!/bin/sh\n",
+    "mode": 493
+   },
+   {
+    "path": "outside.ts",
+    "content": "x",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "plugin.path \"gone.ts\": stat $ROOT/p/gone.ts: no such file or directory"
+   }
+  ]
+ },
+ {
+  "name": "path of wrong type",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1\"\nattn_api_version = 7\n[plugin]\npath = 1\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "x",
+    "mode": 420
+   },
+   {
+    "path": "p/run.sh",
+    "content": "#!/bin/sh\n",
+    "mode": 493
+   },
+   {
+    "path": "outside.ts",
+    "content": "x",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "toml: line 5 (last key \"plugin.path\"): incompatible types: TOML value has type int64; destination has type string"
+   }
+  ]
+ },
+ {
+  "name": "path through a file",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1\"\nattn_api_version = 7\n[plugin]\nentrypoint = \"index.ts/x\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "x",
+    "mode": 420
+   },
+   {
+    "path": "p/run.sh",
+    "content": "#!/bin/sh\n",
+    "mode": 493
+   },
+   {
+    "path": "outside.ts",
+    "content": "x",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "plugin.path \"index.ts/x\": stat $ROOT/p/index.ts/x: not a directory"
+   }
+  ]
+ },
+ {
+  "name": "plugin of wrong type",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "plugin = \"index.ts\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "x",
+    "mode": 420
+   },
+   {
+    "path": "p/run.sh",
+    "content": "#!/bin/sh\n",
+    "mode": 493
+   },
+   {
+    "path": "outside.ts",
+    "content": "x",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "toml: line 1 (last key \"plugin\"): type mismatch for struct { Entrypoint string \"toml:\\\"entrypoint\\\" json:\\\"entrypoint,omitempty\\\"\"; Kind plugins.EntrypointKind \"toml:\\\"kind\\\" json:\\\"kind,omitempty\\\"\"; Path string \"toml:\\\"path\\\" json:\\\"path,omitempty\\\"\" }: expected table but found string"
+   }
+  ]
+ },
+ {
+  "name": "server both",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1\"\nattn_api_version = 7\n[[mcp_servers]]\nname = \"a\"\ncommand = \"c\"\nurl = \"http://x\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "x",
+    "mode": 420
+   },
+   {
+    "path": "p/run.sh",
+    "content": "#!/bin/sh\n",
+    "mode": 493
+   },
+   {
+    "path": "outside.ts",
+    "content": "x",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "mcp_servers[0] (a) cannot set both url and command"
+   }
+  ]
+ },
+ {
+  "name": "server description",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1\"\nattn_api_version = 7\n[[mcp_servers]]\nname = \"a\"\ndescription = \"a\\nb\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "x",
+    "mode": 420
+   },
+   {
+    "path": "p/run.sh",
+    "content": "#!/bin/sh\n",
+    "mode": 493
+   },
+   {
+    "path": "outside.ts",
+    "content": "x",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "mcp_servers[0].description must be a single line"
+   }
+  ]
+ },
+ {
+  "name": "server name",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1\"\nattn_api_version = 7\n[[mcp_servers]]\nname = \"a b\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "x",
+    "mode": 420
+   },
+   {
+    "path": "p/run.sh",
+    "content": "#!/bin/sh\n",
+    "mode": 493
+   },
+   {
+    "path": "outside.ts",
+    "content": "x",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "mcp_servers[0].name \"a b\" must use letters, digits, hyphens, or underscores"
+   }
+  ]
+ },
+ {
+  "name": "server name empty",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1\"\nattn_api_version = 7\n[[mcp_servers]]\nurl = \"http://x\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "x",
+    "mode": 420
+   },
+   {
+    "path": "p/run.sh",
+    "content": "#!/bin/sh\n",
+    "mode": 493
+   },
+   {
+    "path": "outside.ts",
+    "content": "x",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "mcp_servers[0].name \"\" must use letters, digits, hyphens, or underscores"
+   }
+  ]
+ },
+ {
+  "name": "server neither",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1\"\nattn_api_version = 7\n[[mcp_servers]]\nname = \"a\"\n\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "x",
+    "mode": 420
+   },
+   {
+    "path": "p/run.sh",
+    "content": "#!/bin/sh\n",
+    "mode": 493
+   },
+   {
+    "path": "outside.ts",
+    "content": "x",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "mcp_servers[0] (a) must set either url or command"
+   }
+  ]
+ },
+ {
+  "name": "server ok",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1\"\nattn_api_version = 7\n[[mcp_servers]]\nname = \" web \"\nurl = \" https://example.com/mcp \"\nheaders = { Authorization = \"Bearer ${TOKEN}\" }\ndescription = \" one \"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "x",
+    "mode": 420
+   },
+   {
+    "path": "p/run.sh",
+    "content": "#!/bin/sh\n",
+    "mode": 493
+   },
+   {
+    "path": "outside.ts",
+    "content": "x",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "ok": {
+     "commands": [
+      ""
+     ],
+     "manifest": {
+      "attn_api_version": 7,
+      "dir": "$ROOT/p",
+      "mcp_servers": [
+       {
+        "description": "one",
+        "headers": {
+         "Authorization": "Bearer ${TOKEN}"
+        },
+        "name": "web",
+        "url": "https://example.com/mcp"
+       }
+      ],
+      "name": "kit",
+      "plugin": {},
+      "version": "1"
+     },
+     "process": false,
+     "surfaces": [
+      "mcp"
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "server reserved",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1\"\nattn_api_version = 7\n[[mcp_servers]]\nname = \"AtTn\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "x",
+    "mode": 420
+   },
+   {
+    "path": "p/run.sh",
+    "content": "#!/bin/sh\n",
+    "mode": 493
+   },
+   {
+    "path": "outside.ts",
+    "content": "x",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "mcp_servers[0].name \"AtTn\" is reserved by attn"
+   }
+  ]
+ },
+ {
+  "name": "server twice",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1\"\nattn_api_version = 7\n[[mcp_servers]]\nname = \"a\"\ncommand = \"c\"\n[[mcp_servers]]\nname = \"A\"\ncommand = \"c\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "x",
+    "mode": 420
+   },
+   {
+    "path": "p/run.sh",
+    "content": "#!/bin/sh\n",
+    "mode": 493
+   },
+   {
+    "path": "outside.ts",
+    "content": "x",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "mcp_servers[1].name \"A\" is duplicated"
+   }
+  ]
+ },
+ {
+  "name": "servers of wrong type",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "mcp_servers = 3\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "x",
+    "mode": 420
+   },
+   {
+    "path": "p/run.sh",
+    "content": "#!/bin/sh\n",
+    "mode": 493
+   },
+   {
+    "path": "outside.ts",
+    "content": "x",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "toml: line 1 (last key \"mcp_servers\"): incompatible types: TOML value has type int64; destination has type slice"
+   }
+  ]
+ },
+ {
+  "name": "skill empty",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1\"\nattn_api_version = 7\nskills = [\" \"]\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "x",
+    "mode": 420
+   },
+   {
+    "path": "p/run.sh",
+    "content": "#!/bin/sh\n",
+    "mode": 493
+   },
+   {
+    "path": "outside.ts",
+    "content": "x",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "skills[0] must not be empty"
+   }
+  ]
+ },
+ {
+  "name": "skill folder empty",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1\"\nattn_api_version = 7\nskills = [\".\"]\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "x",
+    "mode": 420
+   },
+   {
+    "path": "p/run.sh",
+    "content": "#!/bin/sh\n",
+    "mode": 493
+   },
+   {
+    "path": "outside.ts",
+    "content": "x",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "skills[0] \".\" contains no skill directory with SKILL.md"
+   }
+  ]
+ },
+ {
+  "name": "skill folder is file",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1\"\nattn_api_version = 7\nskills = [\"index.ts\"]\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "x",
+    "mode": 420
+   },
+   {
+    "path": "p/run.sh",
+    "content": "#!/bin/sh\n",
+    "mode": 493
+   },
+   {
+    "path": "outside.ts",
+    "content": "x",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "skills[0] \"index.ts\" must be a directory"
+   }
+  ]
+ },
+ {
+  "name": "skill folder leaves",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1\"\nattn_api_version = 7\nskills = [\"..\"]\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "x",
+    "mode": 420
+   },
+   {
+    "path": "p/run.sh",
+    "content": "#!/bin/sh\n",
+    "mode": 493
+   },
+   {
+    "path": "outside.ts",
+    "content": "x",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "skills[0] \"..\": must stay within the plugin directory"
+   }
+  ]
+ },
+ {
+  "name": "skill folder missing",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1\"\nattn_api_version = 7\nskills = [\"gone\"]\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "x",
+    "mode": 420
+   },
+   {
+    "path": "p/run.sh",
+    "content": "#!/bin/sh\n",
+    "mode": 493
+   },
+   {
+    "path": "outside.ts",
+    "content": "x",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "skills[0] \"gone\": lstat $ROOT/p/gone: no such file or directory"
+   }
+  ]
+ },
+ {
+  "name": "skill folder twice",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1\"\nattn_api_version = 7\nskills = [\"s\", \"./s\"]\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "x",
+    "mode": 420
+   },
+   {
+    "path": "p/run.sh",
+    "content": "#!/bin/sh\n",
+    "mode": 493
+   },
+   {
+    "path": "outside.ts",
+    "content": "x",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "skills[1] \"./s\" is duplicated"
+   }
+  ]
+ },
+ {
+  "name": "skill of wrong type",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "skills = [true]\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "x",
+    "mode": 420
+   },
+   {
+    "path": "p/run.sh",
+    "content": "#!/bin/sh\n",
+    "mode": 493
+   },
+   {
+    "path": "outside.ts",
+    "content": "x",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "toml: line 1 (last key \"skills\"): incompatible types: TOML value has type bool; destination has type string"
+   }
+  ]
+ },
+ {
+  "name": "skills of wrong type",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "skills = \"a\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "x",
+    "mode": 420
+   },
+   {
+    "path": "p/run.sh",
+    "content": "#!/bin/sh\n",
+    "mode": 493
+   },
+   {
+    "path": "outside.ts",
+    "content": "x",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "toml: line 1 (last key \"skills\"): incompatible types: TOML value has type string; destination has type slice"
+   }
+  ]
+ },
+ {
+  "name": "stdio headers",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1\"\nattn_api_version = 7\n[[mcp_servers]]\nname = \"a\"\ncommand = \"c\"\nheaders = { a = \"v\" }\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "x",
+    "mode": 420
+   },
+   {
+    "path": "p/run.sh",
+    "content": "#!/bin/sh\n",
+    "mode": 493
+   },
+   {
+    "path": "outside.ts",
+    "content": "x",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "mcp_servers[0] (a) stdio server cannot set headers"
+   }
+  ]
+ },
+ {
+  "name": "stdio ok",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1\"\nattn_api_version = 7\n[[mcp_servers]]\nname = \"local\"\ncommand = \"./run.sh\"\nargs = [\"a\"]\nenv = { A_1 = \"${HOME}/x${B}\" }\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "x",
+    "mode": 420
+   },
+   {
+    "path": "p/run.sh",
+    "content": "#!/bin/sh\n",
+    "mode": 493
+   },
+   {
+    "path": "outside.ts",
+    "content": "x",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "ok": {
+     "commands": [
+      "$ROOT/p/run.sh"
+     ],
+     "manifest": {
+      "attn_api_version": 7,
+      "dir": "$ROOT/p",
+      "mcp_servers": [
+       {
+        "args": [
+         "a"
+        ],
+        "command": "./run.sh",
+        "env": {
+         "A_1": "${HOME}/x${B}"
+        },
+        "name": "local"
+       }
+      ],
+      "name": "kit",
+      "plugin": {},
+      "version": "1"
+     },
+     "process": false,
+     "surfaces": [
+      "mcp"
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "trimmed and cased",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "Name = \" kit \"\nVERSION = \" 1 \"\nattn_api_version = 7\ndescription = \" d \"\nunknown = 3\n[Plugin]\nEntryPoint = \"index.ts\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "x",
+    "mode": 420
+   },
+   {
+    "path": "p/run.sh",
+    "content": "#!/bin/sh\n",
+    "mode": 493
+   },
+   {
+    "path": "outside.ts",
+    "content": "x",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "ok": {
+     "commands": [],
+     "manifest": {
+      "attn_api_version": 7,
+      "description": "d",
+      "dir": "$ROOT/p",
+      "name": "kit",
+      "plugin": {
+       "entrypoint": "index.ts",
+       "kind": "bun",
+       "path": "index.ts"
+      },
+      "version": "1"
+     },
+     "process": true,
+     "surfaces": []
+    }
+   }
+  ]
+ },
+ {
+  "name": "url no host",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1\"\nattn_api_version = 7\n[[mcp_servers]]\nname = \"a\"\nurl = \"http:///x\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "x",
+    "mode": 420
+   },
+   {
+    "path": "p/run.sh",
+    "content": "#!/bin/sh\n",
+    "mode": 493
+   },
+   {
+    "path": "outside.ts",
+    "content": "x",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "mcp_servers[0] (a) url \"http:///x\" must be a valid http or https URL"
+   }
+  ]
+ },
+ {
+  "name": "url scheme",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1\"\nattn_api_version = 7\n[[mcp_servers]]\nname = \"a\"\nurl = \"ftp://x\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "x",
+    "mode": 420
+   },
+   {
+    "path": "p/run.sh",
+    "content": "#!/bin/sh\n",
+    "mode": 493
+   },
+   {
+    "path": "outside.ts",
+    "content": "x",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "mcp_servers[0] (a) url \"ftp://x\" must be a valid http or https URL"
+   }
+  ]
+ },
+ {
+  "name": "url unreadable",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1\"\nattn_api_version = 7\n[[mcp_servers]]\nname = \"a\"\nurl = \"http://[x\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "x",
+    "mode": 420
+   },
+   {
+    "path": "p/run.sh",
+    "content": "#!/bin/sh\n",
+    "mode": 493
+   },
+   {
+    "path": "outside.ts",
+    "content": "x",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "mcp_servers[0] (a) url \"http://[x\" must be a valid http or https URL"
+   }
+  ]
+ },
+ {
+  "name": "url with args",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1\"\nattn_api_version = 7\n[[mcp_servers]]\nname = \"a\"\nurl = \"http://x\"\nargs = [\"a\"]\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "x",
+    "mode": 420
+   },
+   {
+    "path": "p/run.sh",
+    "content": "#!/bin/sh\n",
+    "mode": 493
+   },
+   {
+    "path": "outside.ts",
+    "content": "x",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "mcp_servers[0] (a) HTTP server cannot set args or env"
+   }
+  ]
+ },
+ {
+  "name": "no manifest",
+  "tree": [
+   {
+    "path": "p/"
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "open $ROOT/p/attn-plugin.toml: no such file or directory"
+   }
+  ]
+ },
+ {
+  "name": "manifest is a folder",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml/"
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "read $ROOT/p/attn-plugin.toml: is a directory"
+   }
+  ]
+ },
+ {
+  "name": "provenance 0",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "// kit\n",
+    "mode": 420
+   },
+   {
+    "path": "p/.attn-source.json",
+    "content": "{\"source\":\"/s\",\"kind\":\"path\",\"installed_at\":\"2026-01-02T03:04:05.5Z\"}",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "ok": {
+     "commands": [],
+     "manifest": {
+      "attn_api_version": 7,
+      "dir": "$ROOT/p",
+      "name": "kit",
+      "plugin": {
+       "entrypoint": "index.ts",
+       "kind": "bun",
+       "path": "index.ts"
+      },
+      "source": "/s",
+      "source_kind": "path",
+      "version": "1.0.0"
+     },
+     "process": true,
+     "surfaces": []
+    }
+   }
+  ]
+ },
+ {
+  "name": "provenance 1",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "// kit\n",
+    "mode": 420
+   },
+   {
+    "path": "p/.attn-source.json",
+    "content": "{\"SOURCE\":\"/a\",\"source\":\"/b\",\"Kind\":\"git\",\"commit\":\"c\",\"other\":[1,{\"a\":null}]}",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "ok": {
+     "commands": [],
+     "manifest": {
+      "attn_api_version": 7,
+      "dir": "$ROOT/p",
+      "name": "kit",
+      "plugin": {
+       "entrypoint": "index.ts",
+       "kind": "bun",
+       "path": "index.ts"
+      },
+      "source": "/b",
+      "source_kind": "git",
+      "version": "1.0.0"
+     },
+     "process": true,
+     "surfaces": []
+    }
+   }
+  ]
+ },
+ {
+  "name": "provenance 2",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "// kit\n",
+    "mode": 420
+   },
+   {
+    "path": "p/.attn-source.json",
+    "content": "{\"source\":null,\"kind\":null,\"installed_at\":null}",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "ok": {
+     "commands": [],
+     "manifest": {
+      "attn_api_version": 7,
+      "dir": "$ROOT/p",
+      "name": "kit",
+      "plugin": {
+       "entrypoint": "index.ts",
+       "kind": "bun",
+       "path": "index.ts"
+      },
+      "version": "1.0.0"
+     },
+     "process": true,
+     "surfaces": []
+    }
+   }
+  ]
+ },
+ {
+  "name": "provenance 3",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "// kit\n",
+    "mode": 420
+   },
+   {
+    "path": "p/.attn-source.json",
+    "content": "null",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "ok": {
+     "commands": [],
+     "manifest": {
+      "attn_api_version": 7,
+      "dir": "$ROOT/p",
+      "name": "kit",
+      "plugin": {
+       "entrypoint": "index.ts",
+       "kind": "bun",
+       "path": "index.ts"
+      },
+      "version": "1.0.0"
+     },
+     "process": true,
+     "surfaces": []
+    }
+   }
+  ]
+ },
+ {
+  "name": "provenance 4",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "// kit\n",
+    "mode": 420
+   },
+   {
+    "path": "p/.attn-source.json",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "decode .attn-source.json: unexpected end of JSON input"
+   }
+  ]
+ },
+ {
+  "name": "provenance 5",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "// kit\n",
+    "mode": 420
+   },
+   {
+    "path": "p/.attn-source.json",
+    "content": "  ",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "decode .attn-source.json: unexpected end of JSON input"
+   }
+  ]
+ },
+ {
+  "name": "provenance 6",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "// kit\n",
+    "mode": 420
+   },
+   {
+    "path": "p/.attn-source.json",
+    "content": "{",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "decode .attn-source.json: unexpected end of JSON input"
+   }
+  ]
+ },
+ {
+  "name": "provenance 7",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "// kit\n",
+    "mode": 420
+   },
+   {
+    "path": "p/.attn-source.json",
+    "content": "{}x",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "decode .attn-source.json: invalid character 'x' after top-level value"
+   }
+  ]
+ },
+ {
+  "name": "provenance 8",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "// kit\n",
+    "mode": 420
+   },
+   {
+    "path": "p/.attn-source.json",
+    "content": "nope",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "decode .attn-source.json: invalid character 'o' in literal null (expecting 'u')"
+   }
+  ]
+ },
+ {
+  "name": "provenance 9",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "// kit\n",
+    "mode": 420
+   },
+   {
+    "path": "p/.attn-source.json",
+    "content": "{\"source\" \"a\"}",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "decode .attn-source.json: invalid character '\"' after object key"
+   }
+  ]
+ },
+ {
+  "name": "provenance 10",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "// kit\n",
+    "mode": 420
+   },
+   {
+    "path": "p/.attn-source.json",
+    "content": "{\"source\":\"a\",}",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "decode .attn-source.json: invalid character '}' looking for beginning of object key string"
+   }
+  ]
+ },
+ {
+  "name": "provenance 11",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "// kit\n",
+    "mode": 420
+   },
+   {
+    "path": "p/.attn-source.json",
+    "content": "{\"source\":\"a\" \"b\"}",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "decode .attn-source.json: invalid character '\"' after object key:value pair"
+   }
+  ]
+ },
+ {
+  "name": "provenance 12",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "// kit\n",
+    "mode": 420
+   },
+   {
+    "path": "p/.attn-source.json",
+    "content": "[1 2]",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "decode .attn-source.json: invalid character '2' after array element"
+   }
+  ]
+ },
+ {
+  "name": "provenance 13",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "// kit\n",
+    "mode": 420
+   },
+   {
+    "path": "p/.attn-source.json",
+    "content": "[]",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "decode .attn-source.json: json: cannot unmarshal array into Go value of type plugins.Provenance"
+   }
+  ]
+ },
+ {
+  "name": "provenance 14",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "// kit\n",
+    "mode": 420
+   },
+   {
+    "path": "p/.attn-source.json",
+    "content": "\"text\"",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "decode .attn-source.json: json: cannot unmarshal string into Go value of type plugins.Provenance"
+   }
+  ]
+ },
+ {
+  "name": "provenance 15",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "// kit\n",
+    "mode": 420
+   },
+   {
+    "path": "p/.attn-source.json",
+    "content": "3",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "decode .attn-source.json: json: cannot unmarshal number into Go value of type plugins.Provenance"
+   }
+  ]
+ },
+ {
+  "name": "provenance 16",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "// kit\n",
+    "mode": 420
+   },
+   {
+    "path": "p/.attn-source.json",
+    "content": "true",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "decode .attn-source.json: json: cannot unmarshal bool into Go value of type plugins.Provenance"
+   }
+  ]
+ },
+ {
+  "name": "provenance 17",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "// kit\n",
+    "mode": 420
+   },
+   {
+    "path": "p/.attn-source.json",
+    "content": "{\"source\":3}",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "decode .attn-source.json: json: cannot unmarshal number into Go struct field Provenance.source of type string"
+   }
+  ]
+ },
+ {
+  "name": "provenance 18",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "// kit\n",
+    "mode": 420
+   },
+   {
+    "path": "p/.attn-source.json",
+    "content": "{\"kind\":[],\"source\":{}}",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "decode .attn-source.json: json: cannot unmarshal array into Go struct field Provenance.kind of type plugins.SourceKind"
+   }
+  ]
+ },
+ {
+  "name": "provenance 19",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "// kit\n",
+    "mode": 420
+   },
+   {
+    "path": "p/.attn-source.json",
+    "content": "{\"commit\":false}",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "decode .attn-source.json: json: cannot unmarshal bool into Go struct field Provenance.commit of type string"
+   }
+  ]
+ },
+ {
+  "name": "provenance 20",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "// kit\n",
+    "mode": 420
+   },
+   {
+    "path": "p/.attn-source.json",
+    "content": "{\"installed_at\":3}",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "decode .attn-source.json: json: cannot unmarshal number into Go struct field Provenance.installed_at of type time.Time"
+   }
+  ]
+ },
+ {
+  "name": "provenance 21",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "// kit\n",
+    "mode": 420
+   },
+   {
+    "path": "p/.attn-source.json",
+    "content": "{\"installed_at\":true}",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "decode .attn-source.json: json: cannot unmarshal bool into Go struct field Provenance.installed_at of type time.Time"
+   }
+  ]
+ },
+ {
+  "name": "provenance 22",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "// kit\n",
+    "mode": 420
+   },
+   {
+    "path": "p/.attn-source.json",
+    "content": "{\"installed_at\":{}}",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "decode .attn-source.json: json: cannot unmarshal object into Go struct field Provenance.installed_at of type time.Time"
+   }
+  ]
+ },
+ {
+  "name": "provenance 23",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "// kit\n",
+    "mode": 420
+   },
+   {
+    "path": "p/.attn-source.json",
+    "content": "{\"installed_at\":[],\"source\":3}",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "decode .attn-source.json: json: cannot unmarshal array into Go struct field Provenance.installed_at of type time.Time"
+   }
+  ]
+ },
+ {
+  "name": "provenance 24",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "// kit\n",
+    "mode": 420
+   },
+   {
+    "path": "p/.attn-source.json",
+    "content": "{\"source\":3,\"installed_at\":true}",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "decode .attn-source.json: json: cannot unmarshal number into Go struct field Provenance.source of type string"
+   }
+  ]
+ },
+ {
+  "name": "provenance 25",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "// kit\n",
+    "mode": 420
+   },
+   {
+    "path": "p/.attn-source.json",
+    "content": "{\"installed_at\":\"abc\"}",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "decode .attn-source.json: parsing time \"abc\" as \"2006-01-02T15:04:05Z07:00\": cannot parse \"abc\" as \"2006\""
+   }
+  ]
+ },
+ {
+  "name": "provenance 26",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "// kit\n",
+    "mode": 420
+   },
+   {
+    "path": "p/.attn-source.json",
+    "content": "{\"installed_at\":\"\"}",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "decode .attn-source.json: parsing time \"\" as \"2006-01-02T15:04:05Z07:00\": cannot parse \"\" as \"2006\""
+   }
+  ]
+ },
+ {
+  "name": "provenance 27",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "// kit\n",
+    "mode": 420
+   },
+   {
+    "path": "p/.attn-source.json",
+    "content": "{\"installed_at\":\"2026-13-02T03:04:05Z\"}",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "decode .attn-source.json: parsing time \"2026-13-02T03:04:05Z\": month out of range"
+   }
+  ]
+ },
+ {
+  "name": "provenance 28",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "// kit\n",
+    "mode": 420
+   },
+   {
+    "path": "p/.attn-source.json",
+    "content": "{\"installed_at\":\"2026-01-02T03:04:05+02:00\"}",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "ok": {
+     "commands": [],
+     "manifest": {
+      "attn_api_version": 7,
+      "dir": "$ROOT/p",
+      "name": "kit",
+      "plugin": {
+       "entrypoint": "index.ts",
+       "kind": "bun",
+       "path": "index.ts"
+      },
+      "version": "1.0.0"
+     },
+     "process": true,
+     "surfaces": []
+    }
+   }
+  ]
+ },
+ {
+  "name": "provenance 29",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "// kit\n",
+    "mode": 420
+   },
+   {
+    "path": "p/.attn-source.json",
+    "content": "{\"installed_at\":\"abc\",\"source\":3}",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "decode .attn-source.json: parsing time \"abc\" as \"2006-01-02T15:04:05Z07:00\": cannot parse \"abc\" as \"2006\""
+   }
+  ]
+ },
+ {
+  "name": "provenance 30",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "// kit\n",
+    "mode": 420
+   },
+   {
+    "path": "p/.attn-source.json",
+    "content": "{\"source\":3,\"installed_at\":\"abc\"}",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "decode .attn-source.json: json: cannot unmarshal number into Go struct field Provenance.source of type string"
+   }
+  ]
+ },
+ {
+  "name": "provenance 31",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "// kit\n",
+    "mode": 420
+   },
+   {
+    "path": "p/.attn-source.json",
+    "content": "tru",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "decode .attn-source.json: unexpected end of JSON input"
+   }
+  ]
+ },
+ {
+  "name": "provenance 32",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "// kit\n",
+    "mode": 420
+   },
+   {
+    "path": "p/.attn-source.json",
+    "content": "fals ",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "decode .attn-source.json: invalid character ' ' in literal false (expecting 'e')"
+   }
+  ]
+ },
+ {
+  "name": "provenance 33",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "// kit\n",
+    "mode": 420
+   },
+   {
+    "path": "p/.attn-source.json",
+    "content": "[nul]",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "decode .attn-source.json: invalid character ']' in literal null (expecting 'l')"
+   }
+  ]
+ },
+ {
+  "name": "provenance 34",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "// kit\n",
+    "mode": 420
+   },
+   {
+    "path": "p/.attn-source.json",
+    "content": "{\"a\":1}  {",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "decode .attn-source.json: invalid character '{' after top-level value"
+   }
+  ]
+ },
+ {
+  "name": "provenance 35",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "// kit\n",
+    "mode": 420
+   },
+   {
+    "path": "p/.attn-source.json",
+    "content": "01",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "decode .attn-source.json: invalid character '1' after top-level value"
+   }
+  ]
+ },
+ {
+  "name": "provenance 36",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "// kit\n",
+    "mode": 420
+   },
+   {
+    "path": "p/.attn-source.json",
+    "content": "1.",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "decode .attn-source.json: unexpected end of JSON input"
+   }
+  ]
+ },
+ {
+  "name": "provenance 37",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "// kit\n",
+    "mode": 420
+   },
+   {
+    "path": "p/.attn-source.json",
+    "content": "-",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "decode .attn-source.json: unexpected end of JSON input"
+   }
+  ]
+ },
+ {
+  "name": "provenance 38",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "// kit\n",
+    "mode": 420
+   },
+   {
+    "path": "p/.attn-source.json",
+    "content": "{\"a\":1}]",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "decode .attn-source.json: invalid character ']' after top-level value"
+   }
+  ]
+ },
+ {
+  "name": "provenance 39",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "// kit\n",
+    "mode": 420
+   },
+   {
+    "path": "p/.attn-source.json",
+    "mode": 420,
+    "nest": 9000
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "decode .attn-source.json: json: cannot unmarshal array into Go value of type plugins.Provenance"
+   }
+  ]
+ },
+ {
+  "name": "provenance 40",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "// kit\n",
+    "mode": 420
+   },
+   {
+    "path": "p/.attn-source.json",
+    "mode": 420,
+    "nest": 9999,
+    "head": "{\"other\":",
+    "tail": ",\"source\":\"/deep\"}"
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "ok": {
+     "commands": [],
+     "manifest": {
+      "attn_api_version": 7,
+      "dir": "$ROOT/p",
+      "name": "kit",
+      "plugin": {
+       "entrypoint": "index.ts",
+       "kind": "bun",
+       "path": "index.ts"
+      },
+      "source": "/deep",
+      "version": "1.0.0"
+     },
+     "process": true,
+     "surfaces": []
+    }
+   }
+  ]
+ },
+ {
+  "name": "provenance 41",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "// kit\n",
+    "mode": 420
+   },
+   {
+    "path": "p/.attn-source.json",
+    "content": "[",
+    "times": 100000,
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "decode .attn-source.json: exceeded max depth"
+   }
+  ]
+ },
+ {
+  "name": "provenance is a folder",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/index.ts",
+    "content": "// kit\n",
+    "mode": 420
+   },
+   {
+    "path": "p/.attn-source.json/"
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "read plugin provenance: read $ROOT/p/.attn-source.json: is a directory"
+   }
+  ]
+ },
+ {
+  "name": "bundle",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1\"\nattn_api_version = 7\nskills = [\"skills\", \"more\"]\n[[modules]]\nname = \" status \"\npath = \" mod \"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/mod/module.toml",
+    "content": "name = \"status\"\ntitle = \"Status\"\n\n[screen.status]\nscript = \"status.luau\"\nplace = \"tile\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/mod/status.luau",
+    "content": "return { render = function() end }\n",
+    "mode": 420
+   },
+   {
+    "path": "p/mod/bin/go",
+    "content": "#!/bin/sh\n",
+    "mode": 493
+   },
+   {
+    "path": "p/mod/.hidden",
+    "content": "h",
+    "mode": 420
+   },
+   {
+    "path": "p/mod/.cache/x",
+    "content": "h",
+    "mode": 420
+   },
+   {
+    "path": "p/mod/notes~",
+    "content": "h",
+    "mode": 420
+   },
+   {
+    "path": "p/skills/deploy/SKILL.md",
+    "content": "---\nname: deploy\ndescription: Deploy\n---\n",
+    "mode": 420
+   },
+   {
+    "path": "p/skills/deploy/.draft/x",
+    "content": "h",
+    "mode": 420
+   },
+   {
+    "path": "p/skills/notes.txt",
+    "content": "n",
+    "mode": 420
+   },
+   {
+    "path": "p/skills/empty/"
+   },
+   {
+    "path": "p/skills/.hidden/SKILL.md",
+    "content": "---\nname: deploy\ndescription: Deploy\n---\n",
+    "mode": 420
+   },
+   {
+    "path": "p/more/alpha/SKILL.md",
+    "content": "---\nname: deploy\ndescription: Deploy\n---\n",
+    "mode": 420
+   },
+   {
+    "path": "outside/secret",
+    "content": "s",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   },
+   {
+    "name": "status",
+    "op": "module",
+    "path": "p/attn-plugin.toml"
+   },
+   {
+    "name": "none",
+    "op": "module",
+    "path": "p/attn-plugin.toml"
+   },
+   {
+    "op": "skills",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "ok": {
+     "commands": [],
+     "manifest": {
+      "attn_api_version": 7,
+      "dir": "$ROOT/p",
+      "modules": [
+       {
+        "name": "status",
+        "path": "mod"
+       }
+      ],
+      "name": "kit",
+      "plugin": {},
+      "skills": [
+       "skills",
+       "more"
+      ],
+      "version": "1"
+     },
+     "process": false,
+     "surfaces": [
+      "skills",
+      "modules"
+     ]
+    }
+   },
+   {
+    "ok": {
+     "executables": [
+      "bin/go"
+     ],
+     "files": {
+      "bin/go": "#!/bin/sh\n",
+      "module.toml": "name = \"status\"\ntitle = \"Status\"\n\n[screen.status]\nscript = \"status.luau\"\nplace = \"tile\"\n",
+      "status.luau": "return { render = function() end }\n"
+     },
+     "plugin": "kit"
+    }
+   },
+   {
+    "error": "plugin \"kit\" declares no module \"none\""
+   },
+   {
+    "ok": [
+     {
+      "dir": "$ROOT/p/more/alpha",
+      "name": "alpha",
+      "plugin": "kit"
+     },
+     {
+      "dir": "$ROOT/p/skills/deploy",
+      "name": "deploy",
+      "plugin": "kit"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "name": "module file link inside",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1\"\nattn_api_version = 7\nskills = [\"skills\", \"more\"]\n[[modules]]\nname = \" status \"\npath = \" mod \"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/mod/module.toml",
+    "content": "name = \"status\"\ntitle = \"Status\"\n\n[screen.status]\nscript = \"status.luau\"\nplace = \"tile\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/mod/status.luau",
+    "content": "return { render = function() end }\n",
+    "mode": 420
+   },
+   {
+    "path": "p/mod/bin/go",
+    "content": "#!/bin/sh\n",
+    "mode": 493
+   },
+   {
+    "path": "p/mod/.hidden",
+    "content": "h",
+    "mode": 420
+   },
+   {
+    "path": "p/mod/.cache/x",
+    "content": "h",
+    "mode": 420
+   },
+   {
+    "path": "p/mod/notes~",
+    "content": "h",
+    "mode": 420
+   },
+   {
+    "path": "p/skills/deploy/SKILL.md",
+    "content": "---\nname: deploy\ndescription: Deploy\n---\n",
+    "mode": 420
+   },
+   {
+    "path": "p/skills/deploy/.draft/x",
+    "content": "h",
+    "mode": 420
+   },
+   {
+    "path": "p/skills/notes.txt",
+    "content": "n",
+    "mode": 420
+   },
+   {
+    "path": "p/skills/empty/"
+   },
+   {
+    "path": "p/skills/.hidden/SKILL.md",
+    "content": "---\nname: deploy\ndescription: Deploy\n---\n",
+    "mode": 420
+   },
+   {
+    "path": "p/more/alpha/SKILL.md",
+    "content": "---\nname: deploy\ndescription: Deploy\n---\n",
+    "mode": 420
+   },
+   {
+    "path": "outside/secret",
+    "content": "s",
+    "mode": 420
+   },
+   {
+    "path": "p/mod/alias.luau",
+    "link": "status.luau"
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   },
+   {
+    "name": "status",
+    "op": "module",
+    "path": "p/attn-plugin.toml"
+   },
+   {
+    "name": "none",
+    "op": "module",
+    "path": "p/attn-plugin.toml"
+   },
+   {
+    "op": "skills",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "ok": {
+     "commands": [],
+     "manifest": {
+      "attn_api_version": 7,
+      "dir": "$ROOT/p",
+      "modules": [
+       {
+        "name": "status",
+        "path": "mod"
+       }
+      ],
+      "name": "kit",
+      "plugin": {},
+      "skills": [
+       "skills",
+       "more"
+      ],
+      "version": "1"
+     },
+     "process": false,
+     "surfaces": [
+      "skills",
+      "modules"
+     ]
+    }
+   },
+   {
+    "ok": {
+     "executables": [
+      "bin/go"
+     ],
+     "files": {
+      "alias.luau": "return { render = function() end }\n",
+      "bin/go": "#!/bin/sh\n",
+      "module.toml": "name = \"status\"\ntitle = \"Status\"\n\n[screen.status]\nscript = \"status.luau\"\nplace = \"tile\"\n",
+      "status.luau": "return { render = function() end }\n"
+     },
+     "plugin": "kit"
+    }
+   },
+   {
+    "error": "plugin \"kit\" declares no module \"none\""
+   },
+   {
+    "ok": [
+     {
+      "dir": "$ROOT/p/more/alpha",
+      "name": "alpha",
+      "plugin": "kit"
+     },
+     {
+      "dir": "$ROOT/p/skills/deploy",
+      "name": "deploy",
+      "plugin": "kit"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "name": "module file link outside",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1\"\nattn_api_version = 7\nskills = [\"skills\", \"more\"]\n[[modules]]\nname = \" status \"\npath = \" mod \"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/mod/module.toml",
+    "content": "name = \"status\"\ntitle = \"Status\"\n\n[screen.status]\nscript = \"status.luau\"\nplace = \"tile\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/mod/status.luau",
+    "content": "return { render = function() end }\n",
+    "mode": 420
+   },
+   {
+    "path": "p/mod/bin/go",
+    "content": "#!/bin/sh\n",
+    "mode": 493
+   },
+   {
+    "path": "p/mod/.hidden",
+    "content": "h",
+    "mode": 420
+   },
+   {
+    "path": "p/mod/.cache/x",
+    "content": "h",
+    "mode": 420
+   },
+   {
+    "path": "p/mod/notes~",
+    "content": "h",
+    "mode": 420
+   },
+   {
+    "path": "p/skills/deploy/SKILL.md",
+    "content": "---\nname: deploy\ndescription: Deploy\n---\n",
+    "mode": 420
+   },
+   {
+    "path": "p/skills/deploy/.draft/x",
+    "content": "h",
+    "mode": 420
+   },
+   {
+    "path": "p/skills/notes.txt",
+    "content": "n",
+    "mode": 420
+   },
+   {
+    "path": "p/skills/empty/"
+   },
+   {
+    "path": "p/skills/.hidden/SKILL.md",
+    "content": "---\nname: deploy\ndescription: Deploy\n---\n",
+    "mode": 420
+   },
+   {
+    "path": "p/more/alpha/SKILL.md",
+    "content": "---\nname: deploy\ndescription: Deploy\n---\n",
+    "mode": 420
+   },
+   {
+    "path": "outside/secret",
+    "content": "s",
+    "mode": 420
+   },
+   {
+    "path": "p/mod/alias",
+    "link": "../../outside/secret"
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   },
+   {
+    "name": "status",
+    "op": "module",
+    "path": "p/attn-plugin.toml"
+   },
+   {
+    "name": "none",
+    "op": "module",
+    "path": "p/attn-plugin.toml"
+   },
+   {
+    "op": "skills",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "modules[0] (status): alias: must stay within the plugin directory"
+   },
+   {
+    "error": "modules[0] (status): alias: must stay within the plugin directory"
+   },
+   {
+    "error": "modules[0] (status): alias: must stay within the plugin directory"
+   },
+   {
+    "error": "modules[0] (status): alias: must stay within the plugin directory"
+   }
+  ]
+ },
+ {
+  "name": "module file link dangling",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1\"\nattn_api_version = 7\nskills = [\"skills\", \"more\"]\n[[modules]]\nname = \" status \"\npath = \" mod \"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/mod/module.toml",
+    "content": "name = \"status\"\ntitle = \"Status\"\n\n[screen.status]\nscript = \"status.luau\"\nplace = \"tile\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/mod/status.luau",
+    "content": "return { render = function() end }\n",
+    "mode": 420
+   },
+   {
+    "path": "p/mod/bin/go",
+    "content": "#!/bin/sh\n",
+    "mode": 493
+   },
+   {
+    "path": "p/mod/.hidden",
+    "content": "h",
+    "mode": 420
+   },
+   {
+    "path": "p/mod/.cache/x",
+    "content": "h",
+    "mode": 420
+   },
+   {
+    "path": "p/mod/notes~",
+    "content": "h",
+    "mode": 420
+   },
+   {
+    "path": "p/skills/deploy/SKILL.md",
+    "content": "---\nname: deploy\ndescription: Deploy\n---\n",
+    "mode": 420
+   },
+   {
+    "path": "p/skills/deploy/.draft/x",
+    "content": "h",
+    "mode": 420
+   },
+   {
+    "path": "p/skills/notes.txt",
+    "content": "n",
+    "mode": 420
+   },
+   {
+    "path": "p/skills/empty/"
+   },
+   {
+    "path": "p/skills/.hidden/SKILL.md",
+    "content": "---\nname: deploy\ndescription: Deploy\n---\n",
+    "mode": 420
+   },
+   {
+    "path": "p/more/alpha/SKILL.md",
+    "content": "---\nname: deploy\ndescription: Deploy\n---\n",
+    "mode": 420
+   },
+   {
+    "path": "outside/secret",
+    "content": "s",
+    "mode": 420
+   },
+   {
+    "path": "p/mod/alias",
+    "link": "gone"
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   },
+   {
+    "name": "status",
+    "op": "module",
+    "path": "p/attn-plugin.toml"
+   },
+   {
+    "name": "none",
+    "op": "module",
+    "path": "p/attn-plugin.toml"
+   },
+   {
+    "op": "skills",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "modules[0] (status): alias: lstat $ROOT/p/mod/gone: no such file or directory"
+   },
+   {
+    "error": "modules[0] (status): alias: lstat $ROOT/p/mod/gone: no such file or directory"
+   },
+   {
+    "error": "modules[0] (status): alias: lstat $ROOT/p/mod/gone: no such file or directory"
+   },
+   {
+    "error": "modules[0] (status): alias: lstat $ROOT/p/mod/gone: no such file or directory"
+   }
+  ]
+ },
+ {
+  "name": "module folder link",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1\"\nattn_api_version = 7\nskills = [\"skills\", \"more\"]\n[[modules]]\nname = \" status \"\npath = \" mod \"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/mod/module.toml",
+    "content": "name = \"status\"\ntitle = \"Status\"\n\n[screen.status]\nscript = \"status.luau\"\nplace = \"tile\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/mod/status.luau",
+    "content": "return { render = function() end }\n",
+    "mode": 420
+   },
+   {
+    "path": "p/mod/bin/go",
+    "content": "#!/bin/sh\n",
+    "mode": 493
+   },
+   {
+    "path": "p/mod/.hidden",
+    "content": "h",
+    "mode": 420
+   },
+   {
+    "path": "p/mod/.cache/x",
+    "content": "h",
+    "mode": 420
+   },
+   {
+    "path": "p/mod/notes~",
+    "content": "h",
+    "mode": 420
+   },
+   {
+    "path": "p/skills/deploy/SKILL.md",
+    "content": "---\nname: deploy\ndescription: Deploy\n---\n",
+    "mode": 420
+   },
+   {
+    "path": "p/skills/deploy/.draft/x",
+    "content": "h",
+    "mode": 420
+   },
+   {
+    "path": "p/skills/notes.txt",
+    "content": "n",
+    "mode": 420
+   },
+   {
+    "path": "p/skills/empty/"
+   },
+   {
+    "path": "p/skills/.hidden/SKILL.md",
+    "content": "---\nname: deploy\ndescription: Deploy\n---\n",
+    "mode": 420
+   },
+   {
+    "path": "p/more/alpha/SKILL.md",
+    "content": "---\nname: deploy\ndescription: Deploy\n---\n",
+    "mode": 420
+   },
+   {
+    "path": "outside/secret",
+    "content": "s",
+    "mode": 420
+   },
+   {
+    "path": "p/mod/linked",
+    "link": "bin"
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   },
+   {
+    "name": "status",
+    "op": "module",
+    "path": "p/attn-plugin.toml"
+   },
+   {
+    "name": "none",
+    "op": "module",
+    "path": "p/attn-plugin.toml"
+   },
+   {
+    "op": "skills",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "modules[0] (status): linked: symlinked directories are not supported inside plugin modules"
+   },
+   {
+    "error": "modules[0] (status): linked: symlinked directories are not supported inside plugin modules"
+   },
+   {
+    "error": "modules[0] (status): linked: symlinked directories are not supported inside plugin modules"
+   },
+   {
+    "error": "modules[0] (status): linked: symlinked directories are not supported inside plugin modules"
+   }
+  ]
+ },
+ {
+  "name": "module manifest link outside",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1\"\nattn_api_version = 7\nskills = [\"skills\", \"more\"]\n[[modules]]\nname = \" status \"\npath = \" mod \"\n",
+    "mode": 420
+   },
+   {
+    "path": "m.toml",
+    "content": "name = \"status\"\ntitle = \"Status\"\n\n[screen.status]\nscript = \"status.luau\"\nplace = \"tile\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/mod/module.toml",
+    "link": "../../m.toml"
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   },
+   {
+    "name": "status",
+    "op": "module",
+    "path": "p/attn-plugin.toml"
+   },
+   {
+    "name": "none",
+    "op": "module",
+    "path": "p/attn-plugin.toml"
+   },
+   {
+    "op": "skills",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "modules[0] (status): path \"mod\": module.toml: must stay within the plugin directory"
+   },
+   {
+    "error": "modules[0] (status): path \"mod\": module.toml: must stay within the plugin directory"
+   },
+   {
+    "error": "modules[0] (status): path \"mod\": module.toml: must stay within the plugin directory"
+   },
+   {
+    "error": "modules[0] (status): path \"mod\": module.toml: must stay within the plugin directory"
+   }
+  ]
+ },
+ {
+  "name": "module manifest folder",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1\"\nattn_api_version = 7\nskills = [\"skills\", \"more\"]\n[[modules]]\nname = \" status \"\npath = \" mod \"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/mod/module.toml/"
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   },
+   {
+    "name": "status",
+    "op": "module",
+    "path": "p/attn-plugin.toml"
+   },
+   {
+    "name": "none",
+    "op": "module",
+    "path": "p/attn-plugin.toml"
+   },
+   {
+    "op": "skills",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "modules[0] (status): path \"mod\": module.toml must be a regular file"
+   },
+   {
+    "error": "modules[0] (status): path \"mod\": module.toml must be a regular file"
+   },
+   {
+    "error": "modules[0] (status): path \"mod\": module.toml must be a regular file"
+   },
+   {
+    "error": "modules[0] (status): path \"mod\": module.toml must be a regular file"
+   }
+  ]
+ },
+ {
+  "name": "module too large",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1\"\nattn_api_version = 7\nskills = [\"skills\", \"more\"]\n[[modules]]\nname = \" status \"\npath = \" mod \"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/mod/module.toml",
+    "content": "name = \"status\"\ntitle = \"Status\"\n\n[screen.status]\nscript = \"status.luau\"\nplace = \"tile\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/mod/status.luau",
+    "content": "return { render = function() end }\n",
+    "mode": 420
+   },
+   {
+    "path": "p/mod/bin/go",
+    "content": "#!/bin/sh\n",
+    "mode": 493
+   },
+   {
+    "path": "p/mod/.hidden",
+    "content": "h",
+    "mode": 420
+   },
+   {
+    "path": "p/mod/.cache/x",
+    "content": "h",
+    "mode": 420
+   },
+   {
+    "path": "p/mod/notes~",
+    "content": "h",
+    "mode": 420
+   },
+   {
+    "path": "p/skills/deploy/SKILL.md",
+    "content": "---\nname: deploy\ndescription: Deploy\n---\n",
+    "mode": 420
+   },
+   {
+    "path": "p/skills/deploy/.draft/x",
+    "content": "h",
+    "mode": 420
+   },
+   {
+    "path": "p/skills/notes.txt",
+    "content": "n",
+    "mode": 420
+   },
+   {
+    "path": "p/skills/empty/"
+   },
+   {
+    "path": "p/skills/.hidden/SKILL.md",
+    "content": "---\nname: deploy\ndescription: Deploy\n---\n",
+    "mode": 420
+   },
+   {
+    "path": "p/more/alpha/SKILL.md",
+    "content": "---\nname: deploy\ndescription: Deploy\n---\n",
+    "mode": 420
+   },
+   {
+    "path": "outside/secret",
+    "content": "s",
+    "mode": 420
+   },
+   {
+    "path": "p/mod/big",
+    "content": "a",
+    "times": 4194305,
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   },
+   {
+    "name": "status",
+    "op": "module",
+    "path": "p/attn-plugin.toml"
+   },
+   {
+    "name": "none",
+    "op": "module",
+    "path": "p/attn-plugin.toml"
+   },
+   {
+    "op": "skills",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "modules[0] (status): module files exceed 4194304 bytes"
+   },
+   {
+    "error": "modules[0] (status): module files exceed 4194304 bytes"
+   },
+   {
+    "error": "modules[0] (status): module files exceed 4194304 bytes"
+   },
+   {
+    "error": "modules[0] (status): module files exceed 4194304 bytes"
+   }
+  ]
+ },
+ {
+  "name": "module refused",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1\"\nattn_api_version = 7\nskills = [\"skills\", \"more\"]\n[[modules]]\nname = \" status \"\npath = \" mod \"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/mod/module.toml",
+    "content": "name = \"status\"\ntitle = \"Status\"\n\n[screen.status]\nscript = \"status.luau\"\nplace = \"tile\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/mod/status.luau",
+    "content": "return { render = function() end }\n",
+    "mode": 420
+   },
+   {
+    "path": "p/mod/bin/go",
+    "content": "#!/bin/sh\n",
+    "mode": 493
+   },
+   {
+    "path": "p/mod/.hidden",
+    "content": "h",
+    "mode": 420
+   },
+   {
+    "path": "p/mod/.cache/x",
+    "content": "h",
+    "mode": 420
+   },
+   {
+    "path": "p/mod/notes~",
+    "content": "h",
+    "mode": 420
+   },
+   {
+    "path": "p/skills/deploy/SKILL.md",
+    "content": "---\nname: deploy\ndescription: Deploy\n---\n",
+    "mode": 420
+   },
+   {
+    "path": "p/skills/deploy/.draft/x",
+    "content": "h",
+    "mode": 420
+   },
+   {
+    "path": "p/skills/notes.txt",
+    "content": "n",
+    "mode": 420
+   },
+   {
+    "path": "p/skills/empty/"
+   },
+   {
+    "path": "p/skills/.hidden/SKILL.md",
+    "content": "---\nname: deploy\ndescription: Deploy\n---\n",
+    "mode": 420
+   },
+   {
+    "path": "p/more/alpha/SKILL.md",
+    "content": "---\nname: deploy\ndescription: Deploy\n---\n",
+    "mode": 420
+   },
+   {
+    "path": "outside/secret",
+    "content": "s",
+    "mode": 420
+   },
+   {
+    "path": "p/mod/module.toml",
+    "content": "name = \"other\"\n",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   },
+   {
+    "name": "status",
+    "op": "module",
+    "path": "p/attn-plugin.toml"
+   },
+   {
+    "name": "none",
+    "op": "module",
+    "path": "p/attn-plugin.toml"
+   },
+   {
+    "op": "skills",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "modules[0] (status): module.toml: name is \"other\", but the folder is \"status\"; module.toml: title is required"
+   },
+   {
+    "error": "modules[0] (status): module.toml: name is \"other\", but the folder is \"status\"; module.toml: title is required"
+   },
+   {
+    "error": "modules[0] (status): module.toml: name is \"other\", but the folder is \"status\"; module.toml: title is required"
+   },
+   {
+    "error": "modules[0] (status): module.toml: name is \"other\", but the folder is \"status\"; module.toml: title is required"
+   }
+  ]
+ },
+ {
+  "name": "skill link",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1\"\nattn_api_version = 7\nskills = [\"skills\", \"more\"]\n[[modules]]\nname = \" status \"\npath = \" mod \"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/mod/module.toml",
+    "content": "name = \"status\"\ntitle = \"Status\"\n\n[screen.status]\nscript = \"status.luau\"\nplace = \"tile\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/mod/status.luau",
+    "content": "return { render = function() end }\n",
+    "mode": 420
+   },
+   {
+    "path": "p/mod/bin/go",
+    "content": "#!/bin/sh\n",
+    "mode": 493
+   },
+   {
+    "path": "p/mod/.hidden",
+    "content": "h",
+    "mode": 420
+   },
+   {
+    "path": "p/mod/.cache/x",
+    "content": "h",
+    "mode": 420
+   },
+   {
+    "path": "p/mod/notes~",
+    "content": "h",
+    "mode": 420
+   },
+   {
+    "path": "p/skills/deploy/SKILL.md",
+    "content": "---\nname: deploy\ndescription: Deploy\n---\n",
+    "mode": 420
+   },
+   {
+    "path": "p/skills/deploy/.draft/x",
+    "content": "h",
+    "mode": 420
+   },
+   {
+    "path": "p/skills/notes.txt",
+    "content": "n",
+    "mode": 420
+   },
+   {
+    "path": "p/skills/empty/"
+   },
+   {
+    "path": "p/skills/.hidden/SKILL.md",
+    "content": "---\nname: deploy\ndescription: Deploy\n---\n",
+    "mode": 420
+   },
+   {
+    "path": "p/more/alpha/SKILL.md",
+    "content": "---\nname: deploy\ndescription: Deploy\n---\n",
+    "mode": 420
+   },
+   {
+    "path": "outside/secret",
+    "content": "s",
+    "mode": 420
+   },
+   {
+    "path": "p/skills/deploy/alias",
+    "link": "SKILL.md"
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   },
+   {
+    "name": "status",
+    "op": "module",
+    "path": "p/attn-plugin.toml"
+   },
+   {
+    "name": "none",
+    "op": "module",
+    "path": "p/attn-plugin.toml"
+   },
+   {
+    "op": "skills",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "skills[0] \"skills\"/deploy: alias: symlinks are not supported inside plugin skills"
+   },
+   {
+    "error": "skills[0] \"skills\"/deploy: alias: symlinks are not supported inside plugin skills"
+   },
+   {
+    "error": "skills[0] \"skills\"/deploy: alias: symlinks are not supported inside plugin skills"
+   },
+   {
+    "error": "skills[0] \"skills\"/deploy: alias: symlinks are not supported inside plugin skills"
+   }
+  ]
+ },
+ {
+  "name": "skill link outside",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1\"\nattn_api_version = 7\nskills = [\"skills\", \"more\"]\n[[modules]]\nname = \" status \"\npath = \" mod \"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/mod/module.toml",
+    "content": "name = \"status\"\ntitle = \"Status\"\n\n[screen.status]\nscript = \"status.luau\"\nplace = \"tile\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/mod/status.luau",
+    "content": "return { render = function() end }\n",
+    "mode": 420
+   },
+   {
+    "path": "p/mod/bin/go",
+    "content": "#!/bin/sh\n",
+    "mode": 493
+   },
+   {
+    "path": "p/mod/.hidden",
+    "content": "h",
+    "mode": 420
+   },
+   {
+    "path": "p/mod/.cache/x",
+    "content": "h",
+    "mode": 420
+   },
+   {
+    "path": "p/mod/notes~",
+    "content": "h",
+    "mode": 420
+   },
+   {
+    "path": "p/skills/deploy/SKILL.md",
+    "content": "---\nname: deploy\ndescription: Deploy\n---\n",
+    "mode": 420
+   },
+   {
+    "path": "p/skills/deploy/.draft/x",
+    "content": "h",
+    "mode": 420
+   },
+   {
+    "path": "p/skills/notes.txt",
+    "content": "n",
+    "mode": 420
+   },
+   {
+    "path": "p/skills/empty/"
+   },
+   {
+    "path": "p/skills/.hidden/SKILL.md",
+    "content": "---\nname: deploy\ndescription: Deploy\n---\n",
+    "mode": 420
+   },
+   {
+    "path": "p/more/alpha/SKILL.md",
+    "content": "---\nname: deploy\ndescription: Deploy\n---\n",
+    "mode": 420
+   },
+   {
+    "path": "outside/secret",
+    "content": "s",
+    "mode": 420
+   },
+   {
+    "path": "p/skills/deploy/alias",
+    "link": "../../../outside/secret"
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   },
+   {
+    "name": "status",
+    "op": "module",
+    "path": "p/attn-plugin.toml"
+   },
+   {
+    "name": "none",
+    "op": "module",
+    "path": "p/attn-plugin.toml"
+   },
+   {
+    "op": "skills",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "skills[0] \"skills\"/deploy: alias: must stay within the plugin directory"
+   },
+   {
+    "error": "skills[0] \"skills\"/deploy: alias: must stay within the plugin directory"
+   },
+   {
+    "error": "skills[0] \"skills\"/deploy: alias: must stay within the plugin directory"
+   },
+   {
+    "error": "skills[0] \"skills\"/deploy: alias: must stay within the plugin directory"
+   }
+  ]
+ },
+ {
+  "name": "skill folder link outside",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1\"\nattn_api_version = 7\nskills = [\"skills\", \"more\"]\n[[modules]]\nname = \" status \"\npath = \" mod \"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/mod/module.toml",
+    "content": "name = \"status\"\ntitle = \"Status\"\n\n[screen.status]\nscript = \"status.luau\"\nplace = \"tile\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/mod/status.luau",
+    "content": "return { render = function() end }\n",
+    "mode": 420
+   },
+   {
+    "path": "p/mod/bin/go",
+    "content": "#!/bin/sh\n",
+    "mode": 493
+   },
+   {
+    "path": "p/mod/.hidden",
+    "content": "h",
+    "mode": 420
+   },
+   {
+    "path": "p/mod/.cache/x",
+    "content": "h",
+    "mode": 420
+   },
+   {
+    "path": "p/mod/notes~",
+    "content": "h",
+    "mode": 420
+   },
+   {
+    "path": "p/skills/deploy/SKILL.md",
+    "content": "---\nname: deploy\ndescription: Deploy\n---\n",
+    "mode": 420
+   },
+   {
+    "path": "p/skills/deploy/.draft/x",
+    "content": "h",
+    "mode": 420
+   },
+   {
+    "path": "p/skills/notes.txt",
+    "content": "n",
+    "mode": 420
+   },
+   {
+    "path": "p/skills/empty/"
+   },
+   {
+    "path": "p/skills/.hidden/SKILL.md",
+    "content": "---\nname: deploy\ndescription: Deploy\n---\n",
+    "mode": 420
+   },
+   {
+    "path": "p/more/alpha/SKILL.md",
+    "content": "---\nname: deploy\ndescription: Deploy\n---\n",
+    "mode": 420
+   },
+   {
+    "path": "outside/secret",
+    "content": "s",
+    "mode": 420
+   },
+   {
+    "path": "p/skills/away",
+    "link": "../../outside"
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   },
+   {
+    "name": "status",
+    "op": "module",
+    "path": "p/attn-plugin.toml"
+   },
+   {
+    "name": "none",
+    "op": "module",
+    "path": "p/attn-plugin.toml"
+   },
+   {
+    "op": "skills",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "skills[0] \"skills\"/away: must stay within the plugin directory"
+   },
+   {
+    "error": "skills[0] \"skills\"/away: must stay within the plugin directory"
+   },
+   {
+    "error": "skills[0] \"skills\"/away: must stay within the plugin directory"
+   },
+   {
+    "error": "skills[0] \"skills\"/away: must stay within the plugin directory"
+   }
+  ]
+ },
+ {
+  "name": "skill file is folder",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1\"\nattn_api_version = 7\nskills = [\"skills\", \"more\"]\n[[modules]]\nname = \" status \"\npath = \" mod \"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/mod/module.toml",
+    "content": "name = \"status\"\ntitle = \"Status\"\n\n[screen.status]\nscript = \"status.luau\"\nplace = \"tile\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/mod/status.luau",
+    "content": "return { render = function() end }\n",
+    "mode": 420
+   },
+   {
+    "path": "p/mod/bin/go",
+    "content": "#!/bin/sh\n",
+    "mode": 493
+   },
+   {
+    "path": "p/mod/.hidden",
+    "content": "h",
+    "mode": 420
+   },
+   {
+    "path": "p/mod/.cache/x",
+    "content": "h",
+    "mode": 420
+   },
+   {
+    "path": "p/mod/notes~",
+    "content": "h",
+    "mode": 420
+   },
+   {
+    "path": "p/skills/deploy/SKILL.md",
+    "content": "---\nname: deploy\ndescription: Deploy\n---\n",
+    "mode": 420
+   },
+   {
+    "path": "p/skills/deploy/.draft/x",
+    "content": "h",
+    "mode": 420
+   },
+   {
+    "path": "p/skills/notes.txt",
+    "content": "n",
+    "mode": 420
+   },
+   {
+    "path": "p/skills/empty/"
+   },
+   {
+    "path": "p/skills/.hidden/SKILL.md",
+    "content": "---\nname: deploy\ndescription: Deploy\n---\n",
+    "mode": 420
+   },
+   {
+    "path": "p/more/alpha/SKILL.md",
+    "content": "---\nname: deploy\ndescription: Deploy\n---\n",
+    "mode": 420
+   },
+   {
+    "path": "outside/secret",
+    "content": "s",
+    "mode": 420
+   },
+   {
+    "path": "p/skills/x/SKILL.md/"
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   },
+   {
+    "name": "status",
+    "op": "module",
+    "path": "p/attn-plugin.toml"
+   },
+   {
+    "name": "none",
+    "op": "module",
+    "path": "p/attn-plugin.toml"
+   },
+   {
+    "op": "skills",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "skills[0] \"skills\"/x/SKILL.md must be a regular file"
+   },
+   {
+    "error": "skills[0] \"skills\"/x/SKILL.md must be a regular file"
+   },
+   {
+    "error": "skills[0] \"skills\"/x/SKILL.md must be a regular file"
+   },
+   {
+    "error": "skills[0] \"skills\"/x/SKILL.md must be a regular file"
+   }
+  ]
+ },
+ {
+  "name": "skill reserved",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1\"\nattn_api_version = 7\nskills = [\"skills\", \"more\"]\n[[modules]]\nname = \" status \"\npath = \" mod \"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/mod/module.toml",
+    "content": "name = \"status\"\ntitle = \"Status\"\n\n[screen.status]\nscript = \"status.luau\"\nplace = \"tile\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/mod/status.luau",
+    "content": "return { render = function() end }\n",
+    "mode": 420
+   },
+   {
+    "path": "p/mod/bin/go",
+    "content": "#!/bin/sh\n",
+    "mode": 493
+   },
+   {
+    "path": "p/mod/.hidden",
+    "content": "h",
+    "mode": 420
+   },
+   {
+    "path": "p/mod/.cache/x",
+    "content": "h",
+    "mode": 420
+   },
+   {
+    "path": "p/mod/notes~",
+    "content": "h",
+    "mode": 420
+   },
+   {
+    "path": "p/skills/deploy/SKILL.md",
+    "content": "---\nname: deploy\ndescription: Deploy\n---\n",
+    "mode": 420
+   },
+   {
+    "path": "p/skills/deploy/.draft/x",
+    "content": "h",
+    "mode": 420
+   },
+   {
+    "path": "p/skills/notes.txt",
+    "content": "n",
+    "mode": 420
+   },
+   {
+    "path": "p/skills/empty/"
+   },
+   {
+    "path": "p/skills/.hidden/SKILL.md",
+    "content": "---\nname: deploy\ndescription: Deploy\n---\n",
+    "mode": 420
+   },
+   {
+    "path": "p/more/alpha/SKILL.md",
+    "content": "---\nname: deploy\ndescription: Deploy\n---\n",
+    "mode": 420
+   },
+   {
+    "path": "outside/secret",
+    "content": "s",
+    "mode": 420
+   },
+   {
+    "path": "p/skills/attn/SKILL.md",
+    "content": "---\nname: deploy\ndescription: Deploy\n---\n",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   },
+   {
+    "name": "status",
+    "op": "module",
+    "path": "p/attn-plugin.toml"
+   },
+   {
+    "name": "none",
+    "op": "module",
+    "path": "p/attn-plugin.toml"
+   },
+   {
+    "op": "skills",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "skills[0] skill name \"attn\" is reserved by attn"
+   },
+   {
+    "error": "skills[0] skill name \"attn\" is reserved by attn"
+   },
+   {
+    "error": "skills[0] skill name \"attn\" is reserved by attn"
+   },
+   {
+    "error": "skills[0] skill name \"attn\" is reserved by attn"
+   }
+  ]
+ },
+ {
+  "name": "skill reserved workflow",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1\"\nattn_api_version = 7\nskills = [\"skills\", \"more\"]\n[[modules]]\nname = \" status \"\npath = \" mod \"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/mod/module.toml",
+    "content": "name = \"status\"\ntitle = \"Status\"\n\n[screen.status]\nscript = \"status.luau\"\nplace = \"tile\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/mod/status.luau",
+    "content": "return { render = function() end }\n",
+    "mode": 420
+   },
+   {
+    "path": "p/mod/bin/go",
+    "content": "#!/bin/sh\n",
+    "mode": 493
+   },
+   {
+    "path": "p/mod/.hidden",
+    "content": "h",
+    "mode": 420
+   },
+   {
+    "path": "p/mod/.cache/x",
+    "content": "h",
+    "mode": 420
+   },
+   {
+    "path": "p/mod/notes~",
+    "content": "h",
+    "mode": 420
+   },
+   {
+    "path": "p/skills/deploy/SKILL.md",
+    "content": "---\nname: deploy\ndescription: Deploy\n---\n",
+    "mode": 420
+   },
+   {
+    "path": "p/skills/deploy/.draft/x",
+    "content": "h",
+    "mode": 420
+   },
+   {
+    "path": "p/skills/notes.txt",
+    "content": "n",
+    "mode": 420
+   },
+   {
+    "path": "p/skills/empty/"
+   },
+   {
+    "path": "p/skills/.hidden/SKILL.md",
+    "content": "---\nname: deploy\ndescription: Deploy\n---\n",
+    "mode": 420
+   },
+   {
+    "path": "p/more/alpha/SKILL.md",
+    "content": "---\nname: deploy\ndescription: Deploy\n---\n",
+    "mode": 420
+   },
+   {
+    "path": "outside/secret",
+    "content": "s",
+    "mode": 420
+   },
+   {
+    "path": "p/skills/attn-workflow/SKILL.md",
+    "content": "---\nname: deploy\ndescription: Deploy\n---\n",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   },
+   {
+    "name": "status",
+    "op": "module",
+    "path": "p/attn-plugin.toml"
+   },
+   {
+    "name": "none",
+    "op": "module",
+    "path": "p/attn-plugin.toml"
+   },
+   {
+    "op": "skills",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "skills[0] skill name \"attn-workflow\" is reserved by attn"
+   },
+   {
+    "error": "skills[0] skill name \"attn-workflow\" is reserved by attn"
+   },
+   {
+    "error": "skills[0] skill name \"attn-workflow\" is reserved by attn"
+   },
+   {
+    "error": "skills[0] skill name \"attn-workflow\" is reserved by attn"
+   }
+  ]
+ },
+ {
+  "name": "skill twice",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1\"\nattn_api_version = 7\nskills = [\"skills\", \"more\"]\n[[modules]]\nname = \" status \"\npath = \" mod \"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/mod/module.toml",
+    "content": "name = \"status\"\ntitle = \"Status\"\n\n[screen.status]\nscript = \"status.luau\"\nplace = \"tile\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/mod/status.luau",
+    "content": "return { render = function() end }\n",
+    "mode": 420
+   },
+   {
+    "path": "p/mod/bin/go",
+    "content": "#!/bin/sh\n",
+    "mode": 493
+   },
+   {
+    "path": "p/mod/.hidden",
+    "content": "h",
+    "mode": 420
+   },
+   {
+    "path": "p/mod/.cache/x",
+    "content": "h",
+    "mode": 420
+   },
+   {
+    "path": "p/mod/notes~",
+    "content": "h",
+    "mode": 420
+   },
+   {
+    "path": "p/skills/deploy/SKILL.md",
+    "content": "---\nname: deploy\ndescription: Deploy\n---\n",
+    "mode": 420
+   },
+   {
+    "path": "p/skills/deploy/.draft/x",
+    "content": "h",
+    "mode": 420
+   },
+   {
+    "path": "p/skills/notes.txt",
+    "content": "n",
+    "mode": 420
+   },
+   {
+    "path": "p/skills/empty/"
+   },
+   {
+    "path": "p/skills/.hidden/SKILL.md",
+    "content": "---\nname: deploy\ndescription: Deploy\n---\n",
+    "mode": 420
+   },
+   {
+    "path": "p/more/alpha/SKILL.md",
+    "content": "---\nname: deploy\ndescription: Deploy\n---\n",
+    "mode": 420
+   },
+   {
+    "path": "outside/secret",
+    "content": "s",
+    "mode": 420
+   },
+   {
+    "path": "p/more/deploy/SKILL.md",
+    "content": "---\nname: deploy\ndescription: Deploy\n---\n",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   },
+   {
+    "name": "status",
+    "op": "module",
+    "path": "p/attn-plugin.toml"
+   },
+   {
+    "name": "none",
+    "op": "module",
+    "path": "p/attn-plugin.toml"
+   },
+   {
+    "op": "skills",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "skills[1] skill \"deploy\" is duplicated"
+   },
+   {
+    "error": "skills[1] skill \"deploy\" is duplicated"
+   },
+   {
+    "error": "skills[1] skill \"deploy\" is duplicated"
+   },
+   {
+    "error": "skills[1] skill \"deploy\" is duplicated"
+   }
+  ]
+ },
+ {
+  "name": "skill name",
+  "tree": [
+   {
+    "path": "p/attn-plugin.toml",
+    "content": "name = \"kit\"\nversion = \"1\"\nattn_api_version = 7\nskills = [\"skills\", \"more\"]\n[[modules]]\nname = \" status \"\npath = \" mod \"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/mod/module.toml",
+    "content": "name = \"status\"\ntitle = \"Status\"\n\n[screen.status]\nscript = \"status.luau\"\nplace = \"tile\"\n",
+    "mode": 420
+   },
+   {
+    "path": "p/mod/status.luau",
+    "content": "return { render = function() end }\n",
+    "mode": 420
+   },
+   {
+    "path": "p/mod/bin/go",
+    "content": "#!/bin/sh\n",
+    "mode": 493
+   },
+   {
+    "path": "p/mod/.hidden",
+    "content": "h",
+    "mode": 420
+   },
+   {
+    "path": "p/mod/.cache/x",
+    "content": "h",
+    "mode": 420
+   },
+   {
+    "path": "p/mod/notes~",
+    "content": "h",
+    "mode": 420
+   },
+   {
+    "path": "p/skills/deploy/SKILL.md",
+    "content": "---\nname: deploy\ndescription: Deploy\n---\n",
+    "mode": 420
+   },
+   {
+    "path": "p/skills/deploy/.draft/x",
+    "content": "h",
+    "mode": 420
+   },
+   {
+    "path": "p/skills/notes.txt",
+    "content": "n",
+    "mode": 420
+   },
+   {
+    "path": "p/skills/empty/"
+   },
+   {
+    "path": "p/skills/.hidden/SKILL.md",
+    "content": "---\nname: deploy\ndescription: Deploy\n---\n",
+    "mode": 420
+   },
+   {
+    "path": "p/more/alpha/SKILL.md",
+    "content": "---\nname: deploy\ndescription: Deploy\n---\n",
+    "mode": 420
+   },
+   {
+    "path": "outside/secret",
+    "content": "s",
+    "mode": 420
+   },
+   {
+    "path": "p/skills/a\\b/SKILL.md",
+    "content": "---\nname: deploy\ndescription: Deploy\n---\n",
+    "mode": 420
+   }
+  ],
+  "steps": [
+   {
+    "op": "load",
+    "path": "p/attn-plugin.toml"
+   },
+   {
+    "name": "status",
+    "op": "module",
+    "path": "p/attn-plugin.toml"
+   },
+   {
+    "name": "none",
+    "op": "module",
+    "path": "p/attn-plugin.toml"
+   },
+   {
+    "op": "skills",
+    "path": "p/attn-plugin.toml"
+   }
+  ],
+  "results": [
+   {
+    "error": "skills[0] skill name \"a\\\\b\" is invalid"
+   },
+   {
+    "error": "skills[0] skill name \"a\\\\b\" is invalid"
+   },
+   {
+    "error": "skills[0] skill name \"a\\\\b\" is invalid"
+   },
+   {
+    "error": "skills[0] skill name \"a\\\\b\" is invalid"
+   }
+  ]
+ }
+]

@@ -20,4 +20,11 @@ for line in 'see the attn-cloud repository' 'attn-cloud/v1 noise in attn-cloud' 
   if "$check" 2>err.txt; then fail "accepted: $line"; fi
   grep -qF 'doc.md:1:' err.txt || fail "does not name the file for: $line: $(cat err.txt)"
 done
+git rm -qf doc.md
+
+mkdir -p rust/src
+printf '//! Runs under workerd.\n' >rust/src/link.rs
+git add rust
+if "$check" 2>err.txt; then fail "accepted a Rust file that names how a Cloud Relay is built"; fi
+grep -qF 'rust/src/link.rs:1:' err.txt || fail "does not name the Rust file: $(cat err.txt)"
 echo "check-cloud-relay-privacy: all cases passed"

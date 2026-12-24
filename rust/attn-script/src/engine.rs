@@ -5,12 +5,12 @@ use std::ptr::{self, NonNull};
 use std::rc::Rc;
 use std::time::Duration;
 
+use attn_modules::catalog::nearest_names;
 use attn_rt::golang;
 use rquickjs::{Context, Ctx, JsLifetime, Persistent, Runtime, Value, qjs};
 use serde_json::value::RawValue;
 
 use crate::heap::{Heap, LimitedAllocator};
-use crate::nearest::nearest_names;
 use crate::script::{
     ARGUMENTS, Answer, Call, FAILED_TEXT, Job, Limits, Message, Output, RESULT_TEXT, Refusal,
     encode_line, size,

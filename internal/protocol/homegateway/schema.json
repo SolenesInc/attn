@@ -1,4 +1,12 @@
 {
+  "HomeGatewayActionOutcome": {
+    "enum": [
+      "ok",
+      "refused",
+      "unknown"
+    ],
+    "type": "string"
+  },
   "HomeGatewayApprovalRule": {
     "properties": {
       "id": {
@@ -1203,6 +1211,128 @@
     ],
     "type": "object"
   },
+  "HomeGatewayCardConfirm": {
+    "properties": {
+      "lead": {
+        "type": "string"
+      },
+      "title": {
+        "type": "string"
+      },
+      "yes": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "title",
+      "lead",
+      "yes"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayCardOpens": {
+    "properties": {
+      "session": {
+        "type": "string"
+      },
+      "url": {
+        "type": "string"
+      }
+    },
+    "type": "object"
+  },
+  "HomeGatewayCardScreen": {
+    "properties": {
+      "name": {
+        "type": "string"
+      },
+      "script": {
+        "type": "string"
+      },
+      "surface": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "name"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayCardSource": {
+    "$defs": {
+      "RecordString": {
+        "properties": {},
+        "type": "object",
+        "unevaluatedProperties": {
+          "type": "string"
+        }
+      }
+    },
+    "properties": {
+      "files": {
+        "$ref": "#/$defs/RecordString"
+      },
+      "local_data": {
+        "items": {
+          "$ref": "HomeGatewayModuleLocalData.json"
+        },
+        "type": "array"
+      },
+      "screens": {
+        "items": {
+          "$ref": "HomeGatewayCardScreen.json"
+        },
+        "type": "array"
+      },
+      "version": {
+        "maximum": 2147483647,
+        "minimum": -2147483648,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "version",
+      "files",
+      "screens"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayCardUnwatch": {
+    "properties": {
+      "cmd": {
+        "const": "card_unwatch",
+        "type": "string"
+      },
+      "module": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "cmd",
+      "module"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayCardWatch": {
+    "properties": {
+      "cmd": {
+        "const": "card_watch",
+        "type": "string"
+      },
+      "module": {
+        "type": "string"
+      },
+      "subjects": {
+        "items": {},
+        "type": "array"
+      }
+    },
+    "required": [
+      "cmd",
+      "module"
+    ],
+    "type": "object"
+  },
   "HomeGatewayChatApprovalChoice": {
     "enum": [
       "now",
@@ -2021,10 +2151,19 @@
       "entry_id": {
         "type": "string"
       },
+      "module": {
+        "type": "string"
+      },
+      "module_data": {
+        "type": "string"
+      },
       "seed_id": {
         "type": "string"
       },
       "session_id": {
+        "type": "string"
+      },
+      "surface_id": {
         "type": "string"
       }
     },
@@ -2147,6 +2286,39 @@
     ],
     "type": "object"
   },
+  "HomeGatewayModuleChanged": {
+    "properties": {
+      "changes": {
+        "items": {
+          "$ref": "HomeGatewayDataChange.json"
+        },
+        "type": "array"
+      },
+      "event": {
+        "const": "module_changed",
+        "type": "string"
+      },
+      "gone": {
+        "type": "boolean"
+      },
+      "module": {
+        "type": "string"
+      },
+      "reset": {
+        "type": "boolean"
+      },
+      "source": {
+        "$ref": "HomeGatewayCardSource.json"
+      }
+    },
+    "required": [
+      "event",
+      "module",
+      "reset",
+      "changes"
+    ],
+    "type": "object"
+  },
   "HomeGatewayModuleDataIn": {
     "enum": [
       "window",
@@ -2166,6 +2338,80 @@
     "required": [
       "name",
       "in"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayModuleResult": {
+    "properties": {
+      "confirm": {
+        "$ref": "HomeGatewayCardConfirm.json"
+      },
+      "event": {
+        "const": "module_result",
+        "type": "string"
+      },
+      "opens": {
+        "$ref": "HomeGatewayCardOpens.json"
+      },
+      "outcome": {
+        "$ref": "HomeGatewayActionOutcome.json"
+      },
+      "reason": {
+        "type": "string"
+      },
+      "request_id": {
+        "type": "string"
+      },
+      "result": {}
+    },
+    "required": [
+      "event",
+      "request_id"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayModuleRun": {
+    "$defs": {
+      "RecordUnknown": {
+        "properties": {},
+        "type": "object",
+        "unevaluatedProperties": {}
+      }
+    },
+    "properties": {
+      "args": {
+        "$ref": "#/$defs/RecordUnknown"
+      },
+      "cmd": {
+        "const": "module_run",
+        "type": "string"
+      },
+      "command": {
+        "type": "string"
+      },
+      "confirmed": {
+        "type": "boolean"
+      },
+      "module": {
+        "type": "string"
+      },
+      "request_id": {
+        "type": "string"
+      },
+      "run_id": {
+        "type": "string"
+      },
+      "unprompted": {
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "cmd",
+      "request_id",
+      "run_id",
+      "module",
+      "command",
+      "args"
     ],
     "type": "object"
   },
@@ -2204,6 +2450,34 @@
     "required": [
       "event",
       "modules"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayModuleWrite": {
+    "properties": {
+      "cmd": {
+        "const": "module_write",
+        "type": "string"
+      },
+      "module": {
+        "type": "string"
+      },
+      "path": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "request_id": {
+        "type": "string"
+      },
+      "value": {}
+    },
+    "required": [
+      "cmd",
+      "request_id",
+      "module",
+      "path"
     ],
     "type": "object"
   },
@@ -3401,6 +3675,146 @@
       "event",
       "request_id",
       "closed"
+    ],
+    "type": "object"
+  },
+  "HomeGatewaySurfaceAction": {
+    "$defs": {
+      "RecordUnknown": {
+        "properties": {},
+        "type": "object",
+        "unevaluatedProperties": {}
+      }
+    },
+    "properties": {
+      "action": {
+        "type": "string"
+      },
+      "args": {
+        "$ref": "#/$defs/RecordUnknown"
+      },
+      "cmd": {
+        "const": "surface_action",
+        "type": "string"
+      },
+      "node_id": {
+        "type": "string"
+      },
+      "request_id": {
+        "type": "string"
+      },
+      "run_id": {
+        "type": "string"
+      },
+      "surface": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "cmd",
+      "request_id",
+      "run_id",
+      "surface",
+      "node_id",
+      "action",
+      "args"
+    ],
+    "type": "object"
+  },
+  "HomeGatewaySurfaceActionResult": {
+    "properties": {
+      "error": {
+        "type": "string"
+      },
+      "event": {
+        "const": "surface_action_result",
+        "type": "string"
+      },
+      "outcome": {
+        "$ref": "HomeGatewayActionOutcome.json"
+      },
+      "reason": {
+        "type": "string"
+      },
+      "request_id": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "event",
+      "request_id"
+    ],
+    "type": "object"
+  },
+  "HomeGatewaySurfaceChanged": {
+    "$defs": {
+      "RecordUnknown": {
+        "properties": {},
+        "type": "object",
+        "unevaluatedProperties": {}
+      }
+    },
+    "properties": {
+      "closed": {
+        "type": "boolean"
+      },
+      "event": {
+        "const": "surface_changed",
+        "type": "string"
+      },
+      "nodes": {
+        "$ref": "#/$defs/RecordUnknown"
+      },
+      "off": {
+        "type": "boolean"
+      },
+      "surface": {
+        "type": "string"
+      },
+      "title": {
+        "type": "string"
+      },
+      "too_large_bytes": {
+        "maximum": 2147483647,
+        "minimum": -2147483648,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "event",
+      "surface"
+    ],
+    "type": "object"
+  },
+  "HomeGatewaySurfaceClose": {
+    "properties": {
+      "cmd": {
+        "const": "surface_close",
+        "type": "string"
+      },
+      "surface": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "cmd",
+      "surface"
+    ],
+    "type": "object"
+  },
+  "HomeGatewaySurfaceOpen": {
+    "properties": {
+      "cmd": {
+        "const": "surface_open",
+        "type": "string"
+      },
+      "surface": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "cmd",
+      "surface"
     ],
     "type": "object"
   },

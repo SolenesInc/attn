@@ -1,17 +1,17 @@
-import { Pressable, SafeArea } from '@effect/ui-native/kit'
+import { KeyboardAvoidingView, SafeArea } from '@effect/ui-native/kit'
 import * as Native from '@effect/ui-native/Native'
 import * as UiSchema from '@effect/ui/UiSchema'
 import * as Subscription from '@effect/ui/Subscription'
 import { ModuleSave } from 'attn-phone-core/moduleData'
 import { Effect, Queue, Schema, Stream } from 'effect'
 import * as native from './native'
-import { board, pulse } from './tileProof/proof.generated'
+import { card } from './tileProof/proof.generated'
 import { tileView } from './TileView'
 import { light } from './ui'
 
 const Message = UiSchema.TaggedEnum({
   Saved: { instance: Schema.String, saves: Schema.Array(ModuleSave) },
-  PressedCover: {},
+  Measured: { height: Schema.Finite },
 })
 
 const saves = Subscription.make(
@@ -33,97 +33,86 @@ const saves = Subscription.make(
   ),
 )
 
-const screen = (name: string, source: string, kept: ReadonlyArray<string>) =>
+const cardView = (height: number) =>
   tileView
-    .prop('instance', name)
-    .prop('moduleName', name)
-    .prop('moduleEntry', `${name}.luau`)
-    .prop('moduleFiles', JSON.stringify({ [`${name}.luau`]: source }))
+    .prop('testID', 'proof-card')
+    .prop('instance', 'card')
+    .prop('fits', true)
+    .prop('moduleName', 'card')
+    .prop('moduleEntry', 'card.luau')
+    .prop('moduleFiles', JSON.stringify({ 'card.luau': card }))
     .prop(
       'moduleKept',
-      JSON.stringify({
-        module: name,
-        names: Object.fromEntries(kept.map((data) => [data, 'machine'])),
-        saved: {},
-      }),
+      JSON.stringify({ module: 'card', names: { typed: 'machine', notes: 'machine' }, saved: {} }),
     )
-
-const orderOf = (value: unknown) =>
-  (value as { readonly order: ReadonlyArray<ReadonlyArray<string>> }).order
-    .map((ids) => ids.join(' '))
-    .join(' | ')
+    .style({ height, marginHorizontal: 12 })
+    .on('height', (event: { readonly height: number }) => Message.Measured({ height: event.height }))
 
 export const TileProof = Native.component({
   name: 'TileProof',
   model: Schema.Struct({
-    order: Schema.String,
-    frames: Schema.Finite,
-    shows: Schema.Finite,
-    away: Schema.Finite,
-    covered: Schema.Boolean,
+    heights: Schema.Array(Schema.Finite),
+    typed: Schema.String,
+    notes: Schema.String,
   }),
   message: Message,
 }).make({
-  init: () => ({ order: 'none', frames: 0, shows: 0, away: 0, covered: false }),
+  init: () => ({ heights: [], typed: '', notes: '' }),
   update: {
-    Saved: ($, { instance, saves }) => {
-      let { order, frames, shows, away } = $.model
+    Saved: ($, { saves }) => {
+      let { typed, notes } = $.model
       for (const { name, value } of saves) {
-        if (instance === 'board' && name === 'columns') order = orderOf(value)
-        else if (name === 'frames') frames = Number(value)
-        else if (name === 'shown') {
-          const shown = value as { readonly times: number; readonly away: number }
-          shows = shown.times
-          away = shown.away
-        }
+        if (name === 'typed') typed = String(value ?? '')
+        if (name === 'notes') notes = String(value ?? '')
       }
-      return $.set({ ...$.model, order, frames, shows, away })
+      return $.set({ ...$.model, typed, notes })
     },
-    PressedCover: ($) => $.set({ ...$.model, covered: !$.model.covered }),
+    Measured: ($, { height }) =>
+      $.set({ ...$.model, heights: [...$.model.heights, Math.round(height * 10) / 10] }),
   },
   subscriptions: () => [saves],
   view: (h, model) => {
-    const pulseLabel = `pulse frames ${model.frames}, shown ${model.shows}, away ${model.away.toFixed(1)}`
-    return SafeArea(h)
-      .style({ flex: 1, backgroundColor: light.page })
-      .children(
-        h.text
-          .style({ fontSize: 17, fontWeight: '600', color: light.text, padding: 16 })
-          .children('Tile proof'),
-        screen('board', board, ['columns'])
-          .prop('testID', 'tile-proof-view')
-          .style({ height: 360, marginHorizontal: 8 }),
-        h.text
-          .prop('testID', 'tile-proof-order')
-          .prop('accessibilityLabel', `saved order ${model.order}`)
-          .style({ fontSize: 13, color: light.muted, padding: 16 })
-          .children(`saved order ${model.order}`),
-        h.view.style({ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16 }).children(
-          h.text
-            .prop('testID', 'tile-proof-pulse')
-            .prop('accessibilityLabel', pulseLabel)
-            .style({ flex: 1, fontSize: 13, color: light.muted })
-            .children(pulseLabel),
-          Pressable(h, { onPress: Message.PressedCover() })
-            .prop('testID', 'tile-proof-cover')
-            .prop('accessibilityRole', 'button')
-            .prop('accessibilityLabel', model.covered ? 'Uncover' : 'Cover')
-            .style({ padding: 8 })
+    const line = (name: string, value: string) =>
+      h.text
+        .key(name)
+        .prop('testID', name)
+        .prop('accessibilityLabel', `${name} ${value}`)
+        .style({ fontSize: 12, color: light.muted, paddingHorizontal: 16, paddingVertical: 4 })
+        .children(`${name}: ${value}`)
+    return KeyboardAvoidingView(h, {
+      view: (avoiding) =>
+        avoiding.root(h.view.style({ flex: 1, backgroundColor: light.page })).children(
+          SafeArea(h)
+            .style({ flex: 1 })
             .children(
-              h.text.style({ fontSize: 15, color: light.text }).children(model.covered ? 'Uncover' : 'Cover'),
+              h.scroll
+                .prop('keyboardShouldPersistTaps', 'handled')
+                .style({ flex: 1 })
+                .children(
+                  line('typed', model.typed),
+                  line('notes', model.notes),
+                  line('heights', model.heights.join(' ')),
+                  h.input
+                    .key('elsewhere')
+                    .prop('testID', 'elsewhere')
+                    .prop('placeholder', 'A field of the phone app')
+                    .style({
+                      fontSize: 15,
+                      padding: 12,
+                      margin: 12,
+                      borderWidth: 1,
+                      borderColor: light.muted,
+                    }),
+                  h.view.key('space').style({ height: 380 }),
+                  cardView(model.heights.at(-1) ?? 1).key('card'),
+                  h.text
+                    .key('below')
+                    .style({ fontSize: 15, color: light.text, padding: 16 })
+                    .children('The row below the card'),
+                  h.view.key('end').style({ height: 200 }),
+                ),
             ),
         ),
-        h.view.style({ opacity: model.covered ? 0 : 1 }).children(
-          h.scroll
-            .prop('testID', 'tile-proof-pulse-scroll')
-            .style({ height: 160 })
-            .children(
-              screen('pulse', pulse, ['frames', 'shown'])
-                .prop('testID', 'tile-proof-pulse-view')
-                .style({ height: 100, marginHorizontal: 8 }),
-              h.view.style({ height: 400 }),
-            ),
-        ),
-      )
+    })
   },
 })

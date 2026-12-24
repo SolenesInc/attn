@@ -2,9 +2,14 @@ package codes.attn.tileview
 
 import android.content.Context
 import android.content.res.Configuration
+import android.graphics.Color
 import android.graphics.Rect
 import android.os.Handler
 import android.os.Looper
+import android.text.Editable
+import android.text.InputFilter
+import android.text.InputType
+import android.text.TextWatcher
 import android.util.Log
 import android.view.Choreographer
 import android.view.KeyEvent
@@ -15,12 +20,18 @@ import android.view.SurfaceView
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewTreeObserver
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
+import android.widget.EditText
+import android.widget.ScrollView
 import com.facebook.react.uimanager.ReactOverflowView
 import expo.modules.kotlin.AppContext
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import expo.modules.kotlin.viewevent.EventDispatcher
 import expo.modules.kotlin.views.ExpoView
+import org.json.JSONObject
+import kotlin.math.abs
 
 object TileNative {
   init { System.loadLibrary("attn_tile_mobile") }
@@ -32,11 +43,18 @@ object TileNative {
   @JvmStatic external fun touch(handle: Long, id: Int, phase: Int, x: Float, y: Float, timeMs: Long)
   @JvmStatic external fun key(handle: Long, name: String, down: Boolean, shift: Boolean)
   @JvmStatic external fun drags(handle: Long, x: Float, y: Float): Boolean
+  @JvmStatic external fun setFits(handle: Long, fits: Boolean)
+  @JvmStatic external fun height(handle: Long): Float
+  @JvmStatic external fun editor(handle: Long): String?
+  @JvmStatic external fun typed(handle: Long, now: String, start: Int, end: Int)
+  @JvmStatic external fun leaveField(handle: Long)
+  @JvmStatic external fun caret(handle: Long): Long
   @JvmStatic external fun shown(handle: Long, shown: Boolean)
   @JvmStatic external fun setDark(handle: Long, dark: Boolean)
-  @JvmStatic external fun setModule(handle: Long, name: String, entry: String, files: String)
+  @JvmStatic external fun setModule(handle: Long, name: String, entry: String, files: String, subject: String)
   @JvmStatic external fun setKept(handle: Long, kept: String)
   @JvmStatic external fun feed(handle: Long, fed: String)
+  @JvmStatic external fun answer(handle: Long, answer: String)
   @JvmStatic external fun takeAsks(handle: Long): String?
   @JvmStatic external fun takeSaves(handle: Long): String?
   @JvmStatic external fun free(handle: Long)
@@ -50,21 +68,63 @@ class AttnTileViewModule : Module() {
     OnCreate { TileHost.onSave = { instance, saves -> sendEvent("onSave", mapOf("instance" to instance, "saves" to saves)) } }
 
     Function("forget") { instance: String ->
-      TileHost.all.remove(instance)?.close()
+      Handler(Looper.getMainLooper()).post { TileHost.all.remove(instance)?.close() }
     }
 
     Function("feed") { instance: String, fed: String ->
       Handler(Looper.getMainLooper()).post { TileHost.all[instance]?.feed(fed) }
     }
 
+    Function("answer") { instance: String, answer: String ->
+      Handler(Looper.getMainLooper()).post { TileHost.all[instance]?.answer(answer) }
+    }
+
     View(AttnTileView::class) {
-      Events("onAsk", "onReady")
+      Events("onAsk", "onReady", "onHeight", "onKeyboard")
+      Prop("fits") { view: AttnTileView, fits: Boolean -> view.fits = fits }
       Prop("instance") { view: AttnTileView, instance: String -> view.instance = instance }
       Prop("moduleName") { view: AttnTileView, name: String -> view.moduleName = name }
       Prop("moduleEntry") { view: AttnTileView, entry: String -> view.moduleEntry = entry }
       Prop("moduleFiles") { view: AttnTileView, files: String -> view.moduleFiles = files }
+      Prop("moduleSubject") { view: AttnTileView, subject: String -> view.moduleSubject = subject }
       Prop("moduleKept") { view: AttnTileView, kept: String -> view.moduleKept = kept }
     }
+  }
+}
+
+private class Shown(val name: String, val entry: String, val files: String, val subject: String)
+
+/**
+ * Creates the Rune views of cards one at a time, the lowest on the screen first. A card is one line
+ * high until it draws, so each waits until the one before it has its height, which may push it out of view.
+ */
+private object CardTurns {
+  private val main = Handler(Looper.getMainLooper())
+  private val waiting = LinkedHashSet<AttnTileView>()
+  private var taking: AttnTileView? = null
+  private val turn = Runnable { take() }
+
+  fun wait(view: AttnTileView) {
+    if (view !== taking && waiting.add(view)) next()
+  }
+
+  fun done(view: AttnTileView) {
+    waiting.remove(view)
+    if (view !== taking) return
+    taking = null
+    next()
+  }
+
+  private fun next() {
+    main.removeCallbacks(turn)
+    if (taking == null && waiting.isNotEmpty()) main.post(turn)
+  }
+
+  private fun take() {
+    val view = waiting.maxByOrNull { it.top() } ?: return
+    waiting.remove(view)
+    taking = view
+    if (!view.start()) done(view)
   }
 }
 
@@ -80,10 +140,19 @@ class TileHost(private val instance: String) : Choreographer.FrameCallback {
   private var posted = false
   private var wanted = true
   private var surface = false
-  private var module: Triple<String, String, String>? = null
+  private var module: Shown? = null
   private var kept: String? = null
   private val fed = mutableListOf<String>()
   var onAsk: ((String) -> Unit)? = null
+  var onEditor: ((String?) -> Unit)? = null
+  var onHeight: ((Float) -> Unit)? = null
+  var onFrame: (() -> Unit)? = null
+  var height = 0f
+    private set
+  /** Whether the script has what it reads, so a card with no height now draws nothing. */
+  var heard = false
+    private set
+  private var fits = false
   var shown = false
     set(value) {
       if (field != value) {
@@ -101,11 +170,12 @@ class TileHost(private val instance: String) : Choreographer.FrameCallback {
     surface = if (handle == 0L) {
       handle = TileNative.create(s, w, h, scale, dark, this)
       if (handle != 0L) {
+        TileNative.setFits(handle, fits)
         TileNative.shown(handle, shown)
         kept?.let { TileNative.setKept(handle, it) }
         fed.forEach { TileNative.feed(handle, it) }
         fed.clear()
-        module?.let { TileNative.setModule(handle, it.first, it.second, it.third) }
+        giveModule()
       }
       handle != 0L
     } else {
@@ -129,9 +199,19 @@ class TileHost(private val instance: String) : Choreographer.FrameCallback {
     }
   }
 
-  fun setModule(name: String, entry: String, files: String) {
-    module = Triple(name, entry, files)
-    if (handle != 0L) TileNative.setModule(handle, name, entry, files)
+  fun setModule(name: String, entry: String, files: String, subject: String) {
+    module = Shown(name, entry, files, subject)
+    if (handle != 0L) giveModule()
+    want()
+  }
+
+  private fun giveModule() {
+    module?.let { TileNative.setModule(handle, it.name, it.entry, it.files, it.subject) }
+  }
+
+  fun setFits(value: Boolean) {
+    fits = value
+    if (handle != 0L) TileNative.setFits(handle, value)
     want()
   }
 
@@ -145,7 +225,13 @@ class TileHost(private val instance: String) : Choreographer.FrameCallback {
   }
 
   fun feed(value: String) {
+    heard = true
     if (handle != 0L) TileNative.feed(handle, value) else fed.add(value)
+    want()
+  }
+
+  fun answer(value: String) {
+    if (handle != 0L) TileNative.answer(handle, value)
     want()
   }
 
@@ -163,6 +249,13 @@ class TileHost(private val instance: String) : Choreographer.FrameCallback {
     schedule()
   }
 
+  /** Draws at once, so what a script does with a key shows before the next key arrives. */
+  fun now() {
+    if (!(shown && surface) || handle == 0L) return
+    frameNow()
+    schedule()
+  }
+
   private fun schedule() {
     val run = shown && surface && wanted && handle != 0L
     if (run && !posted) {
@@ -176,9 +269,7 @@ class TileHost(private val instance: String) : Choreographer.FrameCallback {
 
   override fun doFrame(frameTimeNanos: Long) {
     posted = false
-    if (!(shown && surface) || handle == 0L) return
-    frameNow()
-    schedule()
+    now()
   }
 
   private fun frameNow() {
@@ -189,8 +280,15 @@ class TileHost(private val instance: String) : Choreographer.FrameCallback {
       TileNative.takeAsks(handle)?.let { asks -> onAsk?.invoke(asks) }
       giveSaves()
     }
+    if (out and 8L != 0L) onEditor?.invoke(TileNative.editor(handle))
+    val now = TileNative.height(handle)
+    if (now != height) {
+      height = now
+      onHeight?.invoke(now)
+    }
+    onFrame?.invoke()
     main.removeCallbacks(timer)
-    val wake = out shr 3
+    val wake = out shr 4
     if (wake > 0) main.postDelayed(timer, wake - 1)
   }
 
@@ -202,9 +300,99 @@ class TileHost(private val instance: String) : Choreographer.FrameCallback {
   }
 }
 
+class TileField(context: Context) : EditText(context) {
+  var typed: ((String, Int, Int) -> Unit)? = null
+  var entered: (() -> Unit)? = null
+  var left: (() -> Unit)? = null
+  private var showing = false
+  private val main = Handler(Looper.getMainLooper())
+
+  init {
+    setTextColor(Color.TRANSPARENT)
+    background = null
+    isCursorVisible = false
+    setPadding(0, 0, 0, 0)
+    importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+    inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+      InputType.TYPE_TEXT_FLAG_AUTO_CORRECT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+    imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_FLAG_NO_FULLSCREEN
+    filters = arrayOf(InputFilter { written, from, to, _, _, _ ->
+      if (!showing && to - from == 1 && written[from] == '\n') {
+        main.postAtFrontOfQueue { entered?.invoke() }
+        ""
+      } else {
+        null
+      }
+    })
+    addTextChangedListener(object : TextWatcher {
+      override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+      override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+      override fun afterTextChanged(s: Editable?) = tell()
+    })
+  }
+
+  private fun keyboard() = context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+
+  fun show(editor: String) {
+    val shown = JSONObject(editor)
+    showing = true
+    val now = shown.getString("text")
+    if (text.toString() != now) text.replace(0, text.length, now)
+    setSelection(shown.getInt("start"), shown.getInt("end"))
+    showing = false
+    if (!isFocused) {
+      requestFocus()
+      raise()
+    }
+  }
+
+  fun raise() {
+    post { keyboard().showSoftInput(this, 0) }
+  }
+
+  fun leave() {
+    showing = true
+    setText("")
+    if (isFocused) {
+      keyboard().hideSoftInputFromWindow(windowToken, 0)
+      clearFocus()
+    }
+    showing = false
+  }
+
+  @Suppress("UNNECESSARY_SAFE_CALL")
+  private fun tell() {
+    if (!showing && isFocused) typed?.invoke(text.toString(), minOf(selectionStart, selectionEnd), maxOf(selectionStart, selectionEnd))
+  }
+
+  override fun bringPointIntoView(offset: Int) = false
+
+  override fun onSelectionChanged(start: Int, end: Int) {
+    super.onSelectionChanged(start, end)
+    tell()
+  }
+
+  override fun onFocusChanged(focused: Boolean, direction: Int, previous: Rect?) {
+    super.onFocusChanged(focused, direction, previous)
+    if (!focused && !showing) left?.invoke()
+  }
+}
+
+private const val ABOVE_FIELD = 24
+
+/** Clears the round buttons that `Floats` in `src/chat/ChatScreen.ts` draws 10 to 54 above the chat's lower edge, and the field's own frame. */
+private const val BELOW_FIELD = 72
+
 class AttnTileView(context: Context, appContext: AppContext) : ExpoView(context, appContext), SurfaceHolder.Callback {
   private val onAsk by EventDispatcher()
   private val onReady by EventDispatcher<Map<String, String>>()
+  private val onHeight by EventDispatcher<Map<String, Float>>()
+  private val onKeyboard by EventDispatcher<Map<String, String>>()
+  var fits = false
+    set(value) { field = value; host?.setFits(value) }
+  private var editing = false
+  private var tapped = false
+  private var room = 0
   var instance: String? = null
     set(value) { if (field != value) { field = value; attach() } }
   var moduleName = ""
@@ -213,13 +401,18 @@ class AttnTileView(context: Context, appContext: AppContext) : ExpoView(context,
     set(value) { if (field != value) { field = value; giveModule() } }
   var moduleFiles = ""
     set(value) { if (field != value) { field = value; giveModule() } }
+  var moduleSubject = ""
+    set(value) { if (field != value) { field = value; giveModule() } }
   var moduleKept = ""
     set(value) { if (field != value) { field = value; giveKept() } }
 
   private val surfaceView = SurfaceView(context)
+  private val typing = TileField(context)
   private var host: TileHost? = null
   private var holderReady = false
   private val seen = Rect()
+  /** An empty surface is black, and an empty clip hides nothing, so a card with no view yet shows one pixel. */
+  private val corner = Rect(0, 0, 1, 1)
   private val at = IntArray(2)
   private val drawing = ViewTreeObserver.OnPreDrawListener {
     look()
@@ -232,9 +425,61 @@ class AttnTileView(context: Context, appContext: AppContext) : ExpoView(context,
 
   init {
     addView(surfaceView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+    addView(typing, LayoutParams(1, LayoutParams.WRAP_CONTENT))
     surfaceView.holder.addCallback(this)
+    typing.typed = { text, start, end -> onHost { TileNative.typed(it.handle, text, start, end) } }
+    typing.entered = {
+      onHost {
+        TileNative.key(it.handle, "Enter", true, false)
+        TileNative.key(it.handle, "Enter", false, false)
+        it.now()
+      }
+    }
+    typing.left = { onHost { TileNative.leaveField(it.handle) } }
     isFocusable = true
     isFocusableInTouchMode = true
+  }
+
+  private fun onHost(act: (TileHost) -> Unit) {
+    val h = host ?: return
+    if (h.handle == 0L) return
+    act(h)
+    h.want()
+  }
+
+  private fun edit(editor: String?) {
+    if (editor != null && !editing) onKeyboard(emptyMap())
+    editing = editor != null
+    if (editor != null) typing.show(editor) else typing.leave()
+  }
+
+  private fun hasItsHeight(h: Float) = host.let { it != null && it.height > 0 && abs(h - it.height) < 1 }
+
+  private fun placeField() {
+    if (!editing) return
+    val caret = TileNative.caret(host?.handle ?: return)
+    if (caret == -1L) return
+    val top = Float.fromBits((caret shr 32).toInt()) * density
+    if (typing.translationY != top) {
+      typing.translationY = top
+      showField()
+    }
+  }
+
+  private fun showField() {
+    val scroll = scroll() ?: return
+    if (!editing) return
+    val seen = Rect(0, typing.translationY.toInt(), 1, typing.translationY.toInt() + typing.height)
+    scroll.offsetDescendantRectToMyCoords(this, seen)
+    val over = seen.top - (ABOVE_FIELD * density).toInt() - scroll.scrollY
+    val under = seen.bottom + (BELOW_FIELD * density).toInt() - scroll.scrollY - scroll.height
+    if (under > 0) scroll.smoothScrollBy(0, under) else if (over < 0) scroll.smoothScrollBy(0, over)
+  }
+
+  private fun scroll(): ScrollView? {
+    var up = parent
+    while (up != null && up !is ScrollView) up = up.parent
+    return up as? ScrollView
   }
 
   private fun attach() {
@@ -244,6 +489,14 @@ class AttnTileView(context: Context, appContext: AppContext) : ExpoView(context,
     host?.let { it.shown = false; it.onAsk = null; it.surfaceGone() }
     host = next
     next.onAsk = { asks -> onAsk(mapOf("asks" to asks)) }
+    next.onHeight = { height -> onHeight(mapOf("height" to height)) }
+    next.onEditor = { editor -> edit(editor) }
+    next.onFrame = {
+      placeField()
+      takeKeys()
+      if (next.heard && next.height == 0f) CardTurns.done(this)
+    }
+    next.setFits(fits)
     giveKept()
     giveModule()
     if (holderReady) giveSurface()
@@ -253,18 +506,32 @@ class AttnTileView(context: Context, appContext: AppContext) : ExpoView(context,
 
   private fun giveModule() {
     if (moduleName.isEmpty() || moduleEntry.isEmpty() || moduleFiles.isEmpty()) return
-    host?.setModule(moduleName, moduleEntry, moduleFiles)
+    host?.setModule(moduleName, moduleEntry, moduleFiles, moduleSubject)
   }
 
   private fun giveKept() {
     if (moduleKept.isNotEmpty()) host?.setKept(moduleKept)
   }
 
+  fun top(): Int {
+    getLocationInWindow(at)
+    return at[1]
+  }
+
+  /** Creates the card's Rune view, in its turn. */
+  fun start(): Boolean = holderReady && host?.handle == 0L && surfaceTaken()
+
   private fun giveSurface() {
-    val h = host ?: return
+    if (host?.handle != 0L) surfaceTaken()
+  }
+
+  private fun surfaceTaken(): Boolean {
+    val h = host ?: return false
     if (!h.surfaceReady(surfaceView.holder.surface, width / density, height / density, density, dark)) {
       Log.w("attn-tile", "no host for ${instance}")
+      return false
     }
+    return true
   }
 
   override fun surfaceCreated(holder: SurfaceHolder) {}
@@ -275,6 +542,7 @@ class AttnTileView(context: Context, appContext: AppContext) : ExpoView(context,
       giveSurface()
     } else {
       host?.resize(w / density, h / density, density)
+      if (hasItsHeight(h / density)) CardTurns.done(this)
     }
     look()
   }
@@ -293,6 +561,7 @@ class AttnTileView(context: Context, appContext: AppContext) : ExpoView(context,
   override fun onDetachedFromWindow() {
     viewTreeObserver.removeOnPreDrawListener(drawing)
     host?.shown = false
+    CardTurns.done(this)
     super.onDetachedFromWindow()
   }
 
@@ -315,12 +584,26 @@ class AttnTileView(context: Context, appContext: AppContext) : ExpoView(context,
     look()
   }
 
+  private fun followRoom() {
+    val now = scroll()?.height ?: return
+    if (now != room) {
+      room = now
+      showField()
+    }
+  }
+
   private fun look() {
+    followRoom()
     val h = host ?: return
     val visible = findVisible()
     h.shown = visible
+    if (!visible) CardTurns.done(this) else if (holderReady && h.handle == 0L) CardTurns.wait(this)
     surfaceView.visibility = if (visible) VISIBLE else INVISIBLE
-    surfaceView.clipBounds = if (!visible || (seen.width() == width && seen.height() == height)) null else seen
+    surfaceView.clipBounds = when {
+      h.handle == 0L -> corner
+      !visible || (seen.width() == width && seen.height() == height) -> null
+      else -> seen
+    }
   }
 
   private fun findVisible(): Boolean {
@@ -362,7 +645,6 @@ class AttnTileView(context: Context, appContext: AppContext) : ExpoView(context,
       else -> return false
     }
     if (e.actionMasked == MotionEvent.ACTION_DOWN) {
-      requestFocus()
       if (TileNative.drags(h.handle, e.x / density, e.y / density)) parent?.requestDisallowInterceptTouchEvent(true)
     }
     if (phase == 1 || phase == 3) {
@@ -373,8 +655,16 @@ class AttnTileView(context: Context, appContext: AppContext) : ExpoView(context,
       val i = e.actionIndex
       TileNative.touch(h.handle, e.getPointerId(i), phase, e.getX(i) / density, e.getY(i) / density, e.eventTime)
     }
+    if (phase == 2) tapped = true
     h.want()
     return true
+  }
+
+  private fun takeKeys() {
+    if (tapped) {
+      if (editing) typing.raise() else requestFocus()
+    }
+    tapped = false
   }
 
   private fun press(keyCode: Int, event: KeyEvent, down: Boolean): Boolean {

@@ -1,5 +1,6 @@
 //! Go's path/filepath for text paths on Unix.
 
+use std::fs::FileType;
 use std::io::{Error, ErrorKind};
 
 use super::text::PathError;
@@ -164,21 +165,73 @@ pub fn eval_symlinks(fs: &Fs, path: &str) -> Result<String, PathError> {
 
 /// Go's os.MkdirAll, whose error names the folder that could not be made.
 pub fn mkdir_all(fs: &Fs, path: &str, mode: u32) -> Result<(), PathError> {
-    let refused = |err| PathError::new("mkdir", path, err);
-    match fs.metadata(path) {
-        Ok(info) if info.is_dir() => return Ok(()),
-        Ok(_) => return Err(refused(Error::from_raw_os_error(libc::ENOTDIR))),
-        Err(_) => {}
+    let mut missing = Vec::new();
+    let mut above = path;
+    loop {
+        match fs.metadata(above) {
+            Ok(info) if info.is_dir() => break,
+            Ok(_) => {
+                let err = Error::from_raw_os_error(libc::ENOTDIR);
+                return Err(PathError::new("mkdir", above, err));
+            }
+            Err(_) => missing.push(above),
+        }
+        match above.trim_end_matches('/').rfind('/') {
+            Some(end) if end > 0 => above = &above[..end],
+            _ => break,
+        }
     }
-    let above = path.trim_end_matches('/').rfind('/').unwrap_or(0);
-    if above > 0 {
-        mkdir_all(fs, &path[..above], mode)?;
+    for path in missing.into_iter().rev() {
+        match fs.create_dir(path, mode) {
+            Err(err)
+                if err.kind() == ErrorKind::AlreadyExists
+                    && fs.symlink_metadata(path).is_ok_and(|info| info.is_dir()) => {}
+            made => made.map_err(|err| PathError::new("mkdir", path, err))?,
+        }
     }
-    match fs.create_dir(path, mode) {
-        Err(err) if err.kind() == ErrorKind::AlreadyExists => match fs.symlink_metadata(path) {
-            Ok(info) if info.is_dir() => Ok(()),
-            _ => Err(refused(err)),
-        },
-        made => made.map_err(refused),
+    Ok(())
+}
+
+/// What the walk does after a visit.
+pub enum Walk {
+    On,
+    PastDir,
+    Stop,
+}
+
+/// Go's filepath.WalkDir: each folder before what it holds, by name, and no link followed. A folder that cannot be read
+/// is visited a second time, with the error. PastDir is for the visit of a folder.
+pub fn walk_dir<E>(
+    fs: &Fs,
+    root: &str,
+    visit: &mut impl FnMut(&str, Result<FileType, PathError>) -> Result<Walk, E>,
+) -> Result<(), E> {
+    let kind = match fs.symlink_metadata(root) {
+        Ok(info) => info.file_type(),
+        Err(err) => return visit(root, Err(PathError::new("lstat", root, err))).map(|_| ()),
+    };
+    let mut ahead = vec![(root.to_string(), kind)];
+    while let Some((path, kind)) = ahead.pop() {
+        match visit(&path, Ok(kind))? {
+            Walk::On if kind.is_dir() => {}
+            Walk::Stop => return Ok(()),
+            _ => continue,
+        }
+        let entries = fs.read_dir(&path).and_then(|entries| {
+            let named = entries.into_iter().map(|entry| {
+                let name = entry.file_name().to_string_lossy().into_owned();
+                Ok((join(&[&path, &name]), entry.file_type()?))
+            });
+            named.collect::<Result<Vec<_>, Error>>()
+        });
+        match entries {
+            Ok(entries) => ahead.extend(entries.into_iter().rev()),
+            Err(err) => {
+                if let Walk::Stop = visit(&path, Err(PathError::new("open", &path, err)))? {
+                    return Ok(());
+                }
+            }
+        }
     }
+    Ok(())
 }

@@ -40,13 +40,7 @@ impl Daemon {
             client.close_send_channel_with_status(CloseCode::Policy, "unauthorized_client");
             return;
         }
-        let selected = match self.store.hello_profile(given(&m.profile_id).trim()).await {
-            Ok(selected) => selected.unwrap_or_default(),
-            Err(err) => {
-                self.logf(&format!("client hello: choosing a profile: {err}"));
-                String::new()
-            }
-        };
+        let selected = self.hello_profile(given(&m.profile_id).trim()).await;
         let browser_token = files::run(config::browser_host_token).await;
         let first = {
             let mut identity = client.identity.lock();
@@ -77,6 +71,18 @@ impl Daemon {
                 self.send_initial_state(client).await;
             }
         }
+    }
+
+    /// The profile a client asks for, or the one used last when that one does not exist.
+    async fn hello_profile(&self, asked: &str) -> String {
+        if !asked.is_empty()
+            && let Ok(profile) = self.store.get_profile(asked).await
+            && !profile.deleted()
+        {
+            return profile.id;
+        }
+        let used_last = self.store.most_recently_used_profile().await;
+        used_last.map(|profile| profile.id).unwrap_or_default()
     }
 
     /// Go's selectProfile, for what is converted: the old profile's context ends and its terminals detach.

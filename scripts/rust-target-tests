@@ -2,7 +2,9 @@
 # (target-tests.md on seed s-wnycy8) and TestADocumentCommittedBeforeACrash...,
 # which stands in for TestASettingCommittedBeforeACrash..., which needs the
 # settings and the analytics that are not converted. Converting a feature adds
-# its tests here. scripts/rust-target-tests.sh runs them.
+# its tests here. Those of ./internal/ptybackend run on the Rust backend through
+# its driver, and those of ./internal/bridge have a Rust daemon's side on the
+# other end of a Go one. scripts/rust-target-tests.sh runs them.
 ./cmd/attnd TestACommandWithNoDaemonNamesTheSocketAndInstanceItTried
 ./cmd/attnd TestADaemonStoppedWhileItsShellsPrintAndTakeInputFindsThemRunningAgain
 ./cmd/attnd TestAShellCommandThatEndedWhileTheDaemonWasDownComesBackIdle
@@ -10,6 +12,10 @@
 ./cmd/attnd TestAnAppConnectingDuringRestartRecoveryWaitsForTheRecoveredSessions
 ./cmd/attnd TestTheDaemonSocketAcceptsOnceItExistsAndReplacesAStaleOne
 ./cmd/attnd TestWhatTheUserTypesAtAHiddenPromptStaysOutOfEveryLog
+./internal/bridge TestABridgeCarriesEverythingBothWays
+./internal/bridge TestABridgeCutAnywhereEndsBothSidesAndTheNextCarriesOn
+./internal/bridge TestABridgeRefusesAPeerThatDoesNotFit
+./internal/bridge TestATransferItsReaderAbandonsGivesTheBridgeItsCreditBack
 ./internal/daemon TestABodyComesBackExactlyAsWritten
 ./internal/daemon TestABurstOfWritesReachesASlowReaderInAtMostTwoDeliveries
 ./internal/daemon TestAClientAttachingAfterALineWiderThanTheTerminalSeesTheLineWhole
@@ -27,6 +33,8 @@
 ./internal/daemon TestAProgramReadsThePixelGeometryOfItsLastResize
 ./internal/daemon TestAPtyResizeIsEchoedOnceInStreamOrderKeepingTheCellSizeWhenPixelsAreUnusable
 ./internal/daemon TestAQueryIsCheckedAgainstTheCurrentDeclaration
+./internal/daemon TestAShellComesBackAtItsSizeWhenItsTerminalHostDies
+./internal/daemon TestAShellThatCannotStartShowsWhenAndWhyAndLeavesNoTraceWhenClosed
 ./internal/daemon TestASubscriberThatHangsUpReleasesItsLiveQuery
 ./internal/daemon TestASweepByUpdatedAtFindsExactlyWhatChangedSinceItsBound
 ./internal/daemon TestAWriteThatChangedNothingAnnouncesNothing
@@ -49,3 +57,35 @@
 ./internal/daemon TestResumingALiveQuerySendsOnlyWhatChangedWhileAway
 ./internal/daemon TestTheDaemonAnswersOnlyRequestsAddressedToLocalhostOrAnIPAddress
 ./internal/daemon TestTheGenericDocumentCommandsCannotChangeTheGarden
+./internal/ptybackend TestAHostThatRetiresBeforeTheCheckReachesItIsNotARejection
+./internal/ptybackend TestATerminalGoesOnUnderTheOtherDaemon
+./internal/ptybackend TestATerminalTheHostTakesLongToStartIsAskedForOnceAndStarts
+./internal/ptybackend TestAnExitWaitKeepsItsTerminalResultWhenTheHostReplyIsLost
+./internal/ptybackend TestCancellingAStartTheHostHasNotAnsweredEndsItAtOnce
+./internal/ptybackend TestLastKnownGoodFromAnotherEnvironmentIsNotTrusted
+./internal/ptybackend TestLastKnownGoodIsTheMostRecentlyPassedBuild
+./internal/ptybackend TestRejectedUpdatesDoNotAccumulate
+./internal/ptybackend TestSharedHost_ABuildThatCannotAdoptNeverTouchesTheLiveHost
+./internal/ptybackend TestSharedHost_ABuildThatFailsToAdoptHandsEveryTerminalBack
+./internal/ptybackend TestSharedHost_ALateEventOfAReplacedTerminalIsNotTheReplacements
+./internal/ptybackend TestSharedHost_ATerminalSpawnedWhileItsIDIsBeingRemovedStarts
+./internal/ptybackend TestSharedHost_AttachCarriesCommandBlocks
+./internal/ptybackend TestSharedHost_BlockedTerminationDoesNotBlockAnotherSession
+./internal/ptybackend TestSharedHost_CrashEvictsEverySessionAndRestartsCleanly
+./internal/ptybackend TestSharedHost_DaemonStaysPinnedWhenTheBundleIsReplaced
+./internal/ptybackend TestSharedHost_FailedExecLeavesOtherSessionsHealthy
+./internal/ptybackend TestSharedHost_HandoverMovesEveryTerminalToTheNewBuildInPlaceWithItsUnreadInput
+./internal/ptybackend TestSharedHost_InterruptedProbeLeavesNoTerminalBehind
+./internal/ptybackend TestSharedHost_ProbeChildThatExitsRejectsTheBuildWithoutReportingTheProbe
+./internal/ptybackend TestSharedHost_RemovingAnExitedTerminalSparesASessionThatReusedItsNumber
+./internal/ptybackend TestSharedHost_ReplacedSubscriberCannotDetachReplacement
+./internal/ptybackend TestSharedHost_ShellCloseHandlesIgnoredHangup
+./internal/ptybackend TestSharedHost_TerminalQueriesUseTheHostModel
+./internal/ptybackend TestShellExitIsReportedWhileBackgroundJobHoldsTheTerminal
+./internal/ptybackend TestTerminalKillReachesEveryProcessGroup
+./internal/ptybackend TestTerminalRemovalCanRaceItsExitCleanup
+./internal/ptybackend TestTerminalRemovalStopsJobsAfterTheLeaderExits
+./internal/ptybackend TestUndeliveredRejectionIsReportedAgainWithoutRecheck
+./internal/ptybackend TestWorkerBackend_Recover_QuarantinesOwnershipMismatch
+./internal/ptybackend TestWorkerBackend_Recover_RejectsUnexpectedSocketPath
+./internal/ptybackend TestWorkerBackend_SessionLikelyAlive_UsesValidatedRegistry

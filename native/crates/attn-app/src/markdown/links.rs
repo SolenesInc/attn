@@ -231,7 +231,8 @@ impl Document {
 
 pub(crate) fn seed_file(target: &str) -> Option<String> {
     let target = target.trim();
-    if target.is_empty() || scheme(target).is_some() || target.contains(['/', '\\', '?', '#']) {
+    let target = target.split_once('#').map_or(target, |(file, _)| file);
+    if target.is_empty() || scheme(target).is_some() || target.contains(['/', '\\', '?']) {
         return None;
     }
     let name = percent_decode_str(target).decode_utf8().ok()?;

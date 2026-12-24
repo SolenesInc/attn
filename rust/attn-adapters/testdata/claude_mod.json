@@ -1,0 +1,3634 @@
+[
+ {
+  "do": "reach",
+  "at": "t1",
+  "answer": "false|the Claude Code mod is not connected in this session",
+  "said": []
+ },
+ {
+  "do": "deliver",
+  "as": "early",
+  "at": "t1",
+  "input": {
+   "text": "hi",
+   "user": false,
+   "turn": 0,
+   "ring": "",
+   "pending_approval": false,
+   "asked_in_turn": false
+  },
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "custody",
+  "as": "early",
+  "answer": "0|true|the Claude Code mod is not connected in this session, and attn sends Claude input only through it; send it again once the mod has connected",
+  "said": []
+ },
+ {
+  "do": "compact",
+  "as": "early-compact",
+  "at": "t1",
+  "input": {
+   "text": "",
+   "user": false,
+   "turn": 0,
+   "ring": "",
+   "pending_approval": false,
+   "asked_in_turn": false
+  },
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "custody",
+  "as": "early-compact",
+  "answer": "3|true|the Claude Code mod is not connected in this session, so attn has no way to compact it",
+  "said": []
+ },
+ {
+  "do": "poll",
+  "as": "first",
+  "at": "terminal=t1&instance=a",
+  "arms": "claude-mod-poll-hold",
+  "answer": "",
+  "said": [
+   "reach|session-of-t1|true|"
+  ]
+ },
+ {
+  "do": "reach",
+  "at": "t1",
+  "answer": "true|",
+  "said": []
+ },
+ {
+  "do": "can_compact",
+  "at": "t1",
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "can_compact",
+  "at": "t2",
+  "answer": "the Claude Code mod is not connected in this session, so attn has no way to compact it; close without --compact, or try again once the mod has connected",
+  "said": []
+ },
+ {
+  "do": "deliver",
+  "as": "mail",
+  "at": "t1",
+  "input": {
+   "text": "mail <b> \"é\"",
+   "user": false,
+   "turn": 0,
+   "ring": "",
+   "pending_approval": false,
+   "asked_in_turn": false
+  },
+  "arms": "claude-mod-ack",
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "reply",
+  "as": "first",
+  "answer": "200 {\"id\":\"mail\",\"kind\":\"input\",\"text\":\"mail \\u003cb\\u003e \\\"é\\\"\"}\n",
+  "said": []
+ },
+ {
+  "do": "send",
+  "at": "POST /claude/ack",
+  "body": "{\"terminal\":\"t1\",\"instance\":\"a\",\"id\":\"mail\",\"outcome\":\"held\"}",
+  "answer": "204 ",
+  "said": []
+ },
+ {
+  "do": "custody",
+  "as": "mail",
+  "answer": "2|false|",
+  "said": []
+ },
+ {
+  "do": "send",
+  "at": "POST /claude/ack",
+  "body": "{\"terminal\":\"t1\",\"instance\":\"a\",\"id\":\"mail\",\"outcome\":\"submitted\"}",
+  "answer": "204 ",
+  "said": []
+ },
+ {
+  "do": "poll",
+  "as": "poll-words",
+  "at": "terminal=t1&instance=a",
+  "arms": "claude-mod-poll-hold",
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "deliver",
+  "as": "words",
+  "at": "t1",
+  "input": {
+   "text": "stop",
+   "user": true,
+   "turn": 2,
+   "ring": "s-1",
+   "pending_approval": false,
+   "asked_in_turn": false
+  },
+  "arms": "claude-mod-ack",
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "reply",
+  "as": "poll-words",
+  "answer": "200 {\"id\":\"words\",\"kind\":\"input\",\"text\":\"stop\",\"user_words\":true,\"turn\":\"interrupt\",\"ring\":{\"address\":\"s-1\",\"authorized_seeds\":[\"s-\\u003c1\\u003e\"],\"notified\":false,\"profile_id\":\"\",\"stamp\":\"\"}}\n",
+  "said": []
+ },
+ {
+  "do": "send",
+  "at": "POST /claude/ack",
+  "body": "{\"terminal\":\"t1\",\"instance\":\"b\",\"id\":\"words\",\"outcome\":\"interrupted\"}",
+  "answer": "204 ",
+  "said": []
+ },
+ {
+  "do": "send",
+  "at": "POST /claude/ack",
+  "body": "{\"terminal\":\"t1\",\"instance\":\"a\",\"id\":\"words\",\"outcome\":\"interrupted\"}",
+  "answer": "204 ",
+  "said": []
+ },
+ {
+  "do": "custody",
+  "as": "words",
+  "answer": "1|false|",
+  "said": []
+ },
+ {
+  "do": "poll",
+  "as": "poll-refused",
+  "at": "terminal=t1&instance=a",
+  "arms": "claude-mod-poll-hold",
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "deliver",
+  "as": "refused",
+  "at": "t1",
+  "input": {
+   "text": "",
+   "user": false,
+   "turn": 1,
+   "ring": "",
+   "pending_approval": false,
+   "asked_in_turn": false
+  },
+  "arms": "claude-mod-ack",
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "reply",
+  "as": "poll-refused",
+  "answer": "200 {\"id\":\"refused\",\"kind\":\"input\",\"text\":\"\",\"turn\":\"steer\"}\n",
+  "said": []
+ },
+ {
+  "do": "send",
+  "at": "POST /claude/ack",
+  "body": "{\"terminal\":\"t1\",\"instance\":\"a\",\"id\":\"refused\",\"outcome\":\"refused\",\"reason\":\"too long\"}",
+  "answer": "204 ",
+  "said": []
+ },
+ {
+  "do": "custody",
+  "as": "refused",
+  "answer": "0|true|claude mod: Claude refused input refused: too long",
+  "said": []
+ },
+ {
+  "do": "poll",
+  "as": "poll-typed",
+  "at": "terminal=t1&instance=a",
+  "arms": "claude-mod-poll-hold",
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "deliver",
+  "as": "typed",
+  "at": "t1",
+  "input": {
+   "text": "",
+   "user": false,
+   "turn": 0,
+   "ring": "",
+   "pending_approval": false,
+   "asked_in_turn": false
+  },
+  "arms": "claude-mod-ack",
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "reply",
+  "as": "poll-typed",
+  "answer": "200 {\"id\":\"typed\",\"kind\":\"input\",\"text\":\"\"}\n",
+  "said": []
+ },
+ {
+  "do": "send",
+  "at": "POST /claude/ack",
+  "body": "{\"terminal\":\"t1\",\"instance\":\"a\",\"id\":\"typed\",\"outcome\":\"for_typing\",\"reason\":\"a slash command\"}",
+  "answer": "204 ",
+  "said": [
+   "log|claude mod: input typed goes to terminal t1 by typing: a slash command"
+  ]
+ },
+ {
+  "do": "custody",
+  "as": "typed",
+  "answer": "5|true|",
+  "said": []
+ },
+ {
+  "do": "poll",
+  "as": "poll-stopped",
+  "at": "terminal=t1&instance=a",
+  "arms": "claude-mod-poll-hold",
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "deliver",
+  "as": "stopped",
+  "at": "t1",
+  "input": {
+   "text": "",
+   "user": false,
+   "turn": 0,
+   "ring": "",
+   "pending_approval": false,
+   "asked_in_turn": false
+  },
+  "arms": "claude-mod-ack",
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "reply",
+  "as": "poll-stopped",
+  "answer": "200 {\"id\":\"stopped\",\"kind\":\"input\",\"text\":\"\"}\n",
+  "said": []
+ },
+ {
+  "do": "send",
+  "at": "POST /claude/ack",
+  "body": "{\"terminal\":\"t1\",\"instance\":\"a\",\"id\":\"stopped\",\"outcome\":\"stopped\",\"stopped_turn\":\"x\",\"stopped_ms_ago\":1000}",
+  "answer": "200 {\"hold_ms\":300000}\n",
+  "said": []
+ },
+ {
+  "do": "custody",
+  "as": "stopped",
+  "answer": "4|false|",
+  "said": []
+ },
+ {
+  "do": "poll",
+  "as": "poll-stopped-again",
+  "at": "terminal=t1&instance=a",
+  "arms": "claude-mod-poll-hold",
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "deliver",
+  "as": "stopped-again",
+  "at": "t1",
+  "input": {
+   "text": "",
+   "user": false,
+   "turn": 0,
+   "ring": "",
+   "pending_approval": false,
+   "asked_in_turn": false
+  },
+  "arms": "claude-mod-ack",
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "reply",
+  "as": "poll-stopped-again",
+  "answer": "200 {\"id\":\"stopped-again\",\"kind\":\"input\",\"text\":\"\"}\n",
+  "said": []
+ },
+ {
+  "do": "send",
+  "at": "POST /claude/ack",
+  "body": "{\"terminal\":\"t1\",\"instance\":\"a\",\"id\":\"stopped-again\",\"outcome\":\"stopped\",\"stopped_turn\":\"x\",\"stopped_ms_ago\":900000}",
+  "answer": "200 {\"hold_ms\":300000}\n",
+  "said": []
+ },
+ {
+  "do": "custody",
+  "as": "stopped-again",
+  "answer": "4|false|",
+  "said": []
+ },
+ {
+  "do": "poll",
+  "as": "poll-stopped-long-ago",
+  "at": "terminal=t1&instance=a",
+  "arms": "claude-mod-poll-hold",
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "deliver",
+  "as": "stopped-long-ago",
+  "at": "t1",
+  "input": {
+   "text": "",
+   "user": false,
+   "turn": 0,
+   "ring": "",
+   "pending_approval": false,
+   "asked_in_turn": false
+  },
+  "arms": "claude-mod-ack",
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "reply",
+  "as": "poll-stopped-long-ago",
+  "answer": "200 {\"id\":\"stopped-long-ago\",\"kind\":\"input\",\"text\":\"\"}\n",
+  "said": []
+ },
+ {
+  "do": "send",
+  "at": "POST /claude/ack",
+  "body": "{\"terminal\":\"t1\",\"instance\":\"a\",\"id\":\"stopped-long-ago\",\"outcome\":\"stopped\",\"stopped_turn\":\"y\",\"stopped_ms_ago\":300000}",
+  "answer": "200 {\"hold_ms\":300000}\n",
+  "said": [
+   "log|claude mod: input stopped-long-ago waited out the 5m0s stop hold in terminal t1, so attn types it"
+  ]
+ },
+ {
+  "do": "custody",
+  "as": "stopped-long-ago",
+  "answer": "5|true|",
+  "said": []
+ },
+ {
+  "do": "send",
+  "at": "POST /claude/ack",
+  "body": "{\"terminal\":\"t1\",\"instance\":\"a\",\"id\":\"mail\",\"outcome\":\"exploded\"}",
+  "answer": "400 unknown outcome exploded\n",
+  "said": []
+ },
+ {
+  "do": "send",
+  "at": "POST /claude/ack",
+  "body": "{\"terminal\":\"t1\",\"instance\":\"a\",\"id\":\"nobody\",\"outcome\":\"appended\",\"ring\":{\"address\":\"s-2\"}}",
+  "answer": "204 ",
+  "said": [
+   "settled|nobody|{\"address\":\"s-2\",\"notified\":false,\"profile_id\":\"\",\"stamp\":\"\"}|true|steer"
+  ]
+ },
+ {
+  "do": "send",
+  "at": "POST /claude/ack",
+  "body": "{\"terminal\":\"nowhere\",\"instance\":\"a\",\"id\":\"nobody\",\"outcome\":\"submitted\",\"ring\":{\"address\":\"s-3\"}}",
+  "answer": "204 ",
+  "said": [
+   "settled|nobody|{\"address\":\"s-3\",\"notified\":false,\"profile_id\":\"\",\"stamp\":\"\"}|true|"
+  ]
+ },
+ {
+  "do": "deliver",
+  "as": "as-the-user",
+  "at": "t1",
+  "input": {
+   "text": "",
+   "user": true,
+   "turn": 1,
+   "ring": "",
+   "pending_approval": false,
+   "asked_in_turn": false
+  },
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "custody",
+  "as": "as-the-user",
+  "answer": "5|true|",
+  "said": []
+ },
+ {
+  "do": "deliver",
+  "as": "beside-an-approval",
+  "at": "t1",
+  "input": {
+   "text": "",
+   "user": false,
+   "turn": 0,
+   "ring": "",
+   "pending_approval": true,
+   "asked_in_turn": false
+  },
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "custody",
+  "as": "beside-an-approval",
+  "answer": "5|true|",
+  "said": []
+ },
+ {
+  "do": "deliver",
+  "as": "over-a-question",
+  "at": "t1",
+  "input": {
+   "text": "",
+   "user": false,
+   "turn": 2,
+   "ring": "",
+   "pending_approval": true,
+   "asked_in_turn": true
+  },
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "custody",
+  "as": "over-a-question",
+  "answer": "5|true|",
+  "said": []
+ },
+ {
+  "do": "poll",
+  "as": "question",
+  "at": "terminal=t1&instance=a",
+  "arms": "claude-mod-poll-hold",
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "deliver",
+  "as": "to-a-question",
+  "at": "t1",
+  "input": {
+   "text": "",
+   "user": false,
+   "turn": 1,
+   "ring": "",
+   "pending_approval": true,
+   "asked_in_turn": true
+  },
+  "arms": "claude-mod-ack",
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "reply",
+  "as": "question",
+  "answer": "200 {\"id\":\"to-a-question\",\"kind\":\"input\",\"text\":\"\",\"turn\":\"steer\"}\n",
+  "said": []
+ },
+ {
+  "do": "send",
+  "at": "POST /claude/ack",
+  "body": "{\"terminal\":\"t1\",\"instance\":\"a\",\"id\":\"to-a-question\",\"outcome\":\"appended\"}",
+  "answer": "204 ",
+  "said": []
+ },
+ {
+  "do": "send",
+  "at": "POST /claude/ack",
+  "body": "{\"terminal\":\"t1\",\"instance\":\"a\",\"id\":\"to-a-question\",\"outcome\":\"submitted\"}",
+  "answer": "204 ",
+  "said": []
+ },
+ {
+  "do": "poll",
+  "as": "replaced",
+  "at": "terminal=t1&instance=a",
+  "arms": "claude-mod-poll-hold",
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "poll",
+  "as": "replacing",
+  "at": "terminal=t1&instance=a",
+  "arms": "claude-mod-poll-hold",
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "reply",
+  "as": "replaced",
+  "answer": "409 ",
+  "said": []
+ },
+ {
+  "do": "hangup",
+  "as": "replacing",
+  "arms": "claude-mod-reach",
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "deliver",
+  "as": "queued-1",
+  "at": "t1",
+  "input": {
+   "text": "1",
+   "user": false,
+   "turn": 0,
+   "ring": "",
+   "pending_approval": false,
+   "asked_in_turn": false
+  },
+  "arms": "claude-mod-ack",
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "deliver",
+  "as": "queued-2",
+  "at": "t1",
+  "input": {
+   "text": "2",
+   "user": false,
+   "turn": 0,
+   "ring": "",
+   "pending_approval": false,
+   "asked_in_turn": false
+  },
+  "arms": "claude-mod-ack",
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "poll",
+  "as": "poll-queued-1",
+  "at": "terminal=t1&instance=a",
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "reply",
+  "as": "poll-queued-1",
+  "answer": "200 {\"id\":\"queued-1\",\"kind\":\"input\",\"text\":\"1\"}\n",
+  "said": []
+ },
+ {
+  "do": "send",
+  "at": "POST /claude/ack",
+  "body": "{\"terminal\":\"t1\",\"instance\":\"a\",\"id\":\"queued-1\",\"outcome\":\"submitted\"}",
+  "answer": "204 ",
+  "said": []
+ },
+ {
+  "do": "poll",
+  "as": "poll-queued-2",
+  "at": "terminal=t1&instance=a",
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "reply",
+  "as": "poll-queued-2",
+  "answer": "200 {\"id\":\"queued-2\",\"kind\":\"input\",\"text\":\"2\"}\n",
+  "said": []
+ },
+ {
+  "do": "send",
+  "at": "POST /claude/ack",
+  "body": "{\"terminal\":\"t1\",\"instance\":\"a\",\"id\":\"queued-2\",\"outcome\":\"submitted\"}",
+  "answer": "204 ",
+  "said": []
+ },
+ {
+  "do": "custody",
+  "as": "queued-1",
+  "answer": "1|false|",
+  "said": []
+ },
+ {
+  "do": "custody",
+  "as": "queued-2",
+  "answer": "1|false|",
+  "said": []
+ },
+ {
+  "do": "poll",
+  "as": "held-open",
+  "at": "terminal=t1&instance=a",
+  "arms": "claude-mod-poll-hold",
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "advance",
+  "at": "25s",
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "reply",
+  "as": "held-open",
+  "answer": "204 ",
+  "said": []
+ },
+ {
+  "do": "deliver",
+  "as": "too-late",
+  "at": "t1",
+  "input": {
+   "text": "",
+   "user": false,
+   "turn": 0,
+   "ring": "",
+   "pending_approval": false,
+   "asked_in_turn": false
+  },
+  "arms": "claude-mod-ack",
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "advance",
+  "at": "5s",
+  "answer": "",
+  "said": [
+   "reach|session-of-t1|false|"
+  ]
+ },
+ {
+  "do": "custody",
+  "as": "too-late",
+  "answer": "0|true|claude mod: reach_window=5s; the mod stopped polling before taking input too-late, send it again",
+  "said": []
+ },
+ {
+  "do": "reach",
+  "at": "t1",
+  "answer": "false|the Claude Code mod is not connected in this session",
+  "said": []
+ },
+ {
+  "do": "poll",
+  "as": "poll-unanswered",
+  "at": "terminal=t1&instance=a",
+  "arms": "claude-mod-poll-hold",
+  "answer": "",
+  "said": [
+   "reach|session-of-t1|true|"
+  ]
+ },
+ {
+  "do": "deliver",
+  "as": "unanswered",
+  "at": "t1",
+  "input": {
+   "text": "",
+   "user": false,
+   "turn": 0,
+   "ring": "",
+   "pending_approval": false,
+   "asked_in_turn": false
+  },
+  "arms": "claude-mod-ack",
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "reply",
+  "as": "poll-unanswered",
+  "answer": "200 {\"id\":\"unanswered\",\"kind\":\"input\",\"text\":\"\"}\n",
+  "said": []
+ },
+ {
+  "do": "advance",
+  "at": "5s",
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "poll",
+  "as": "still-here",
+  "at": "terminal=t1&instance=a",
+  "arms": "claude-mod-poll-hold",
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "advance",
+  "at": "5s",
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "custody",
+  "as": "unanswered",
+  "answer": "0|true|claude mod: max_ack_wait=10s; no answer for input unanswered",
+  "said": []
+ },
+ {
+  "do": "send",
+  "at": "POST /claude/turn",
+  "body": "{\"terminal\":\"t1\",\"instance\":\"a\",\"turn\":\"\",\"running\":true}",
+  "answer": "400 turn is required\n",
+  "said": []
+ },
+ {
+  "do": "send",
+  "at": "POST /claude/turn",
+  "body": "{\"terminal\":\"t1\",\"instance\":\"a\",\"turn\":\"long\",\"running\":true}",
+  "arms": "claude-mod-grace",
+  "answer": "200 {\"grace_ms\":300000}\n",
+  "said": []
+ },
+ {
+  "do": "send",
+  "at": "POST /claude/turn",
+  "body": "{\"terminal\":\"t1\",\"instance\":\"a\",\"turn\":\"other\",\"running\":false}",
+  "answer": "204 ",
+  "said": []
+ },
+ {
+  "do": "advance",
+  "at": "20s",
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "poll",
+  "as": "round-0",
+  "at": "terminal=t1&instance=a&turn=long",
+  "arms": "claude-mod-poll-hold",
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "advance",
+  "at": "20s",
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "poll",
+  "as": "round-1",
+  "at": "terminal=t1&instance=a&turn=long",
+  "arms": "claude-mod-poll-hold",
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "advance",
+  "at": "20s",
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "poll",
+  "as": "round-2",
+  "at": "terminal=t1&instance=a&turn=long",
+  "arms": "claude-mod-poll-hold",
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "advance",
+  "at": "20s",
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "poll",
+  "as": "round-3",
+  "at": "terminal=t1&instance=a&turn=long",
+  "arms": "claude-mod-poll-hold",
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "advance",
+  "at": "20s",
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "poll",
+  "as": "round-4",
+  "at": "terminal=t1&instance=a&turn=long",
+  "arms": "claude-mod-poll-hold",
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "advance",
+  "at": "20s",
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "poll",
+  "as": "round-5",
+  "at": "terminal=t1&instance=a&turn=long",
+  "arms": "claude-mod-poll-hold",
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "advance",
+  "at": "20s",
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "poll",
+  "as": "round-6",
+  "at": "terminal=t1&instance=a&turn=long",
+  "arms": "claude-mod-poll-hold",
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "advance",
+  "at": "20s",
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "poll",
+  "as": "round-7",
+  "at": "terminal=t1&instance=a&turn=long",
+  "arms": "claude-mod-poll-hold",
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "advance",
+  "at": "20s",
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "poll",
+  "as": "round-8",
+  "at": "terminal=t1&instance=a&turn=long",
+  "arms": "claude-mod-poll-hold",
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "advance",
+  "at": "20s",
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "poll",
+  "as": "round-9",
+  "at": "terminal=t1&instance=a&turn=long",
+  "arms": "claude-mod-poll-hold",
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "advance",
+  "at": "20s",
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "poll",
+  "as": "round-10",
+  "at": "terminal=t1&instance=a&turn=long",
+  "arms": "claude-mod-poll-hold",
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "advance",
+  "at": "20s",
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "poll",
+  "as": "round-11",
+  "at": "terminal=t1&instance=a&turn=long",
+  "arms": "claude-mod-poll-hold",
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "advance",
+  "at": "20s",
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "poll",
+  "as": "round-12",
+  "at": "terminal=t1&instance=a&turn=long",
+  "arms": "claude-mod-poll-hold",
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "advance",
+  "at": "20s",
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "poll",
+  "as": "round-13",
+  "at": "terminal=t1&instance=a&turn=long",
+  "arms": "claude-mod-poll-hold",
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "advance",
+  "at": "20s",
+  "answer": "",
+  "said": [
+   "log|claude mod: users_words_grace=5m0s; the turn in terminal t1 ran past it, so its mod ends the hold on the user's words and attn types them"
+  ]
+ },
+ {
+  "do": "reply",
+  "as": "round-13",
+  "answer": "200 {\"kind\":\"end_hold\",\"turn\":\"long\"}\n",
+  "said": []
+ },
+ {
+  "do": "poll",
+  "as": "after-grace",
+  "at": "terminal=t1&instance=a&turn=long",
+  "arms": "claude-mod-poll-hold",
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "advance",
+  "at": "4s",
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "send",
+  "at": "POST /claude/turn",
+  "body": "{\"terminal\":\"t1\",\"instance\":\"a\",\"turn\":\"long\",\"running\":false}",
+  "answer": "204 ",
+  "said": []
+ },
+ {
+  "do": "poll",
+  "as": "before-the-reload",
+  "at": "terminal=t1&instance=a",
+  "arms": "claude-mod-poll-hold",
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "poll",
+  "as": "poll-held-mail",
+  "at": "terminal=t1&instance=a",
+  "arms": "claude-mod-poll-hold",
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "deliver",
+  "as": "held-mail",
+  "at": "t1",
+  "input": {
+   "text": "mail",
+   "user": false,
+   "turn": 0,
+   "ring": "",
+   "pending_approval": false,
+   "asked_in_turn": false
+  },
+  "arms": "claude-mod-ack",
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "reply",
+  "as": "poll-held-mail",
+  "answer": "200 {\"id\":\"held-mail\",\"kind\":\"input\",\"text\":\"mail\"}\n",
+  "said": []
+ },
+ {
+  "do": "send",
+  "at": "POST /claude/ack",
+  "body": "{\"terminal\":\"t1\",\"instance\":\"a\",\"id\":\"held-mail\",\"outcome\":\"held\"}",
+  "answer": "204 ",
+  "said": []
+ },
+ {
+  "do": "custody",
+  "as": "held-mail",
+  "answer": "2|false|",
+  "said": []
+ },
+ {
+  "do": "poll",
+  "as": "poll-held-ring",
+  "at": "terminal=t1&instance=a",
+  "arms": "claude-mod-poll-hold",
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "deliver",
+  "as": "held-ring",
+  "at": "t1",
+  "input": {
+   "text": "ring",
+   "user": false,
+   "turn": 0,
+   "ring": "s-4",
+   "pending_approval": false,
+   "asked_in_turn": false
+  },
+  "arms": "claude-mod-ack",
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "reply",
+  "as": "poll-held-ring",
+  "answer": "200 {\"id\":\"held-ring\",\"kind\":\"input\",\"text\":\"ring\",\"ring\":{\"address\":\"s-4\",\"authorized_seeds\":[\"s-\\u003c1\\u003e\"],\"notified\":false,\"profile_id\":\"\",\"stamp\":\"\"}}\n",
+  "said": []
+ },
+ {
+  "do": "send",
+  "at": "POST /claude/ack",
+  "body": "{\"terminal\":\"t1\",\"instance\":\"a\",\"id\":\"held-ring\",\"outcome\":\"held\"}",
+  "answer": "204 ",
+  "said": []
+ },
+ {
+  "do": "custody",
+  "as": "held-ring",
+  "answer": "2|false|",
+  "said": []
+ },
+ {
+  "do": "poll",
+  "as": "poll-held-words",
+  "at": "terminal=t1&instance=a",
+  "arms": "claude-mod-poll-hold",
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "deliver",
+  "as": "held-words",
+  "at": "t1",
+  "input": {
+   "text": "words",
+   "user": true,
+   "turn": 0,
+   "ring": "",
+   "pending_approval": false,
+   "asked_in_turn": false
+  },
+  "arms": "claude-mod-ack",
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "reply",
+  "as": "poll-held-words",
+  "answer": "200 {\"id\":\"held-words\",\"kind\":\"input\",\"text\":\"words\",\"user_words\":true}\n",
+  "said": []
+ },
+ {
+  "do": "send",
+  "at": "POST /claude/ack",
+  "body": "{\"terminal\":\"t1\",\"instance\":\"a\",\"id\":\"held-words\",\"outcome\":\"held\"}",
+  "answer": "204 ",
+  "said": []
+ },
+ {
+  "do": "custody",
+  "as": "held-words",
+  "answer": "2|false|",
+  "said": []
+ },
+ {
+  "do": "poll",
+  "as": "poll-held-steer",
+  "at": "terminal=t1&instance=a",
+  "arms": "claude-mod-poll-hold",
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "deliver",
+  "as": "held-steer",
+  "at": "t1",
+  "input": {
+   "text": "steer",
+   "user": false,
+   "turn": 1,
+   "ring": "",
+   "pending_approval": false,
+   "asked_in_turn": false
+  },
+  "arms": "claude-mod-ack",
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "reply",
+  "as": "poll-held-steer",
+  "answer": "200 {\"id\":\"held-steer\",\"kind\":\"input\",\"text\":\"steer\",\"turn\":\"steer\"}\n",
+  "said": []
+ },
+ {
+  "do": "send",
+  "at": "POST /claude/ack",
+  "body": "{\"terminal\":\"t1\",\"instance\":\"a\",\"id\":\"held-steer\",\"outcome\":\"held\"}",
+  "answer": "204 ",
+  "said": []
+ },
+ {
+  "do": "custody",
+  "as": "held-steer",
+  "answer": "2|false|",
+  "said": []
+ },
+ {
+  "do": "send",
+  "at": "POST /claude/return",
+  "body": "{\"terminal\":\"t1\",\"instance\":\"a\",\"returns\":[{\"id\":\"held-ring\",\"ring\":{\"address\":\"s-4\"}},{\"id\":\"far-ring\",\"ring\":{\"address\":\"s-5\"}}]}",
+  "answer": "200 {\"settled\":[]}\n",
+  "said": [
+   "settled|far-ring|{\"address\":\"s-5\",\"notified\":false,\"profile_id\":\"\",\"stamp\":\"\"}|false|",
+   "settled|held-ring|{\"address\":\"s-4\",\"authorized_seeds\":[\"s-\\u003c1\\u003e\"],\"notified\":false,\"profile_id\":\"\",\"stamp\":\"\"}|false|"
+  ]
+ },
+ {
+  "do": "send",
+  "at": "POST /claude/return",
+  "body": "{\"terminal\":\"t1\",\"instance\":\"a\",\"returns\":[{\"id\":\"held-ring\",\"ring\":{\"address\":\"s-4\"}},{\"id\":\"far-ring\",\"ring\":{\"address\":\"s-5\"}}]}",
+  "answer": "200 {\"settled\":[]}\n",
+  "said": []
+ },
+ {
+  "do": "reported",
+  "as": "held-ring",
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "send",
+  "at": "POST /claude/return",
+  "body": "{\"terminal\":\"t1\",\"instance\":\"a\",\"returns\":[{\"id\":\"held-ring\",\"ring\":{\"address\":\"s-4\"}},{\"id\":\"far-ring\",\"ring\":{\"address\":\"s-5\"}}]}",
+  "answer": "200 {\"settled\":[\"held-ring\"]}\n",
+  "said": []
+ },
+ {
+  "do": "reported",
+  "as": "far-ring",
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "send",
+  "at": "POST /claude/return",
+  "body": "{\"terminal\":\"t1\",\"instance\":\"a\",\"returns\":[{\"id\":\"held-ring\",\"ring\":{\"address\":\"s-4\"}},{\"id\":\"far-ring\",\"ring\":{\"address\":\"s-5\"}}]}",
+  "answer": "200 {\"settled\":[\"far-ring\"]}\n",
+  "said": [
+   "settled|held-ring|{\"address\":\"s-4\",\"notified\":false,\"profile_id\":\"\",\"stamp\":\"\"}|false|"
+  ]
+ },
+ {
+  "do": "send",
+  "at": "POST /claude/return",
+  "body": "{\"terminal\":\"t1\",\"instance\":\"a\",\"returns\":[{\"id\":\"held-words\",\"turn\":\"steer\"},{\"id\":\"held-mail\"},{\"id\":\"far-words\",\"text\":\"far\",\"user_words\":true,\"turn\":\"steer\"},{\"id\":\"far-mail\",\"text\":\"far\"}]}",
+  "answer": "200 {\"settled\":[\"held-words\",\"held-mail\",\"far-words\",\"far-mail\"]}\n",
+  "said": [
+   "log|claude mod: dropped returned input far-mail; the next one replaces it",
+   "log|claude mod: dropped returned input held-mail; the next one replaces it",
+   "returned|session-of-t1|far-words|far|1",
+   "returned|session-of-t1|held-words|words|1"
+  ]
+ },
+ {
+  "do": "send",
+  "at": "POST /claude/return",
+  "body": "{\"terminal\":\"t1\",\"instance\":\"other\",\"returns\":[{\"id\":\"held-steer\"}]}",
+  "answer": "200 {\"settled\":null}\n",
+  "said": []
+ },
+ {
+  "do": "send",
+  "at": "POST /claude/return",
+  "body": "{\"terminal\":\"hidden\",\"instance\":\"h\",\"returns\":[{\"id\":\"hidden-words\",\"text\":\"far\",\"user_words\":true},{\"id\":\"hidden-mail\"}]}",
+  "answer": "200 {\"settled\":[\"hidden-mail\"]}\n",
+  "said": [
+   "log|claude mod: dropped returned input hidden-mail; the next one replaces it"
+  ]
+ },
+ {
+  "do": "send",
+  "at": "POST /claude/return",
+  "body": "{\"terminal\":\"hidden\",\"instance\":\"h\",\"returns\":[]}",
+  "answer": "200 {\"settled\":[]}\n",
+  "said": []
+ },
+ {
+  "do": "poll",
+  "as": "poll-again-1",
+  "at": "terminal=t1&instance=a",
+  "arms": "claude-mod-poll-hold",
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "deliver",
+  "as": "again-1",
+  "at": "t1",
+  "input": {
+   "text": "one",
+   "user": true,
+   "turn": 0,
+   "ring": "",
+   "pending_approval": false,
+   "asked_in_turn": false
+  },
+  "arms": "claude-mod-ack",
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "reply",
+  "as": "poll-again-1",
+  "answer": "200 {\"id\":\"again-1\",\"kind\":\"input\",\"text\":\"one\",\"user_words\":true}\n",
+  "said": []
+ },
+ {
+  "do": "send",
+  "at": "POST /claude/ack",
+  "body": "{\"terminal\":\"t1\",\"instance\":\"a\",\"id\":\"again-1\",\"outcome\":\"held\"}",
+  "answer": "204 ",
+  "said": []
+ },
+ {
+  "do": "custody",
+  "as": "again-1",
+  "answer": "2|false|",
+  "said": []
+ },
+ {
+  "do": "poll",
+  "as": "poll-again-2",
+  "at": "terminal=t1&instance=a",
+  "arms": "claude-mod-poll-hold",
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "deliver",
+  "as": "again-2",
+  "at": "t1",
+  "input": {
+   "text": "two",
+   "user": true,
+   "turn": 0,
+   "ring": "s-6",
+   "pending_approval": false,
+   "asked_in_turn": false
+  },
+  "arms": "claude-mod-ack",
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "reply",
+  "as": "poll-again-2",
+  "answer": "200 {\"id\":\"again-2\",\"kind\":\"input\",\"text\":\"two\",\"user_words\":true,\"ring\":{\"address\":\"s-6\",\"authorized_seeds\":[\"s-\\u003c1\\u003e\"],\"notified\":false,\"profile_id\":\"\",\"stamp\":\"\"}}\n",
+  "said": []
+ },
+ {
+  "do": "send",
+  "at": "POST /claude/ack",
+  "body": "{\"terminal\":\"t1\",\"instance\":\"a\",\"id\":\"again-2\",\"outcome\":\"held\"}",
+  "answer": "204 ",
+  "said": []
+ },
+ {
+  "do": "custody",
+  "as": "again-2",
+  "answer": "2|false|",
+  "said": []
+ },
+ {
+  "do": "poll",
+  "as": "poll-compact-compacted",
+  "at": "terminal=t1&instance=a",
+  "arms": "claude-mod-poll-hold",
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "compact",
+  "as": "compact-compacted",
+  "at": "t1",
+  "input": {
+   "text": "",
+   "user": false,
+   "turn": 0,
+   "ring": "",
+   "pending_approval": false,
+   "asked_in_turn": false
+  },
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "reply",
+  "as": "poll-compact-compacted",
+  "answer": "200 {\"id\":\"compact-compacted\",\"kind\":\"compact\"}\n",
+  "said": []
+ },
+ {
+  "do": "custody",
+  "as": "compact-compacted",
+  "answer": "1|false|",
+  "said": []
+ },
+ {
+  "do": "send",
+  "at": "POST /claude/compacted",
+  "body": "{\"terminal\":\"t1\",\"instance\":\"a\",\"id\":\"compact-compacted\",\"outcome\":\"compacted\",\"reason\":\"why\"}",
+  "answer": "204 ",
+  "said": [
+   "compaction|session-of-t1|compact-compacted|0|"
+  ]
+ },
+ {
+  "do": "poll",
+  "as": "poll-compact-skipped",
+  "at": "terminal=t1&instance=a",
+  "arms": "claude-mod-poll-hold",
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "compact",
+  "as": "compact-skipped",
+  "at": "t1",
+  "input": {
+   "text": "",
+   "user": false,
+   "turn": 0,
+   "ring": "",
+   "pending_approval": false,
+   "asked_in_turn": false
+  },
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "reply",
+  "as": "poll-compact-skipped",
+  "answer": "200 {\"id\":\"compact-skipped\",\"kind\":\"compact\"}\n",
+  "said": []
+ },
+ {
+  "do": "custody",
+  "as": "compact-skipped",
+  "answer": "1|false|",
+  "said": []
+ },
+ {
+  "do": "send",
+  "at": "POST /claude/compacted",
+  "body": "{\"terminal\":\"t1\",\"instance\":\"a\",\"id\":\"compact-skipped\",\"outcome\":\"skipped\",\"reason\":\"why\"}",
+  "answer": "204 ",
+  "said": [
+   "compaction|session-of-t1|compact-skipped|1|Claude skipped it: why"
+  ]
+ },
+ {
+  "do": "poll",
+  "as": "poll-compact-failed",
+  "at": "terminal=t1&instance=a",
+  "arms": "claude-mod-poll-hold",
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "compact",
+  "as": "compact-failed",
+  "at": "t1",
+  "input": {
+   "text": "",
+   "user": false,
+   "turn": 0,
+   "ring": "",
+   "pending_approval": false,
+   "asked_in_turn": false
+  },
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "reply",
+  "as": "poll-compact-failed",
+  "answer": "200 {\"id\":\"compact-failed\",\"kind\":\"compact\"}\n",
+  "said": []
+ },
+ {
+  "do": "custody",
+  "as": "compact-failed",
+  "answer": "1|false|",
+  "said": []
+ },
+ {
+  "do": "send",
+  "at": "POST /claude/compacted",
+  "body": "{\"terminal\":\"t1\",\"instance\":\"a\",\"id\":\"compact-failed\",\"outcome\":\"failed\",\"reason\":\"why\"}",
+  "answer": "204 ",
+  "said": [
+   "compaction|session-of-t1|compact-failed|1|why"
+  ]
+ },
+ {
+  "do": "poll",
+  "as": "poll-compact-busy",
+  "at": "terminal=t1&instance=a",
+  "arms": "claude-mod-poll-hold",
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "compact",
+  "as": "compact-busy",
+  "at": "t1",
+  "input": {
+   "text": "",
+   "user": false,
+   "turn": 0,
+   "ring": "",
+   "pending_approval": false,
+   "asked_in_turn": false
+  },
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "reply",
+  "as": "poll-compact-busy",
+  "answer": "200 {\"id\":\"compact-busy\",\"kind\":\"compact\"}\n",
+  "said": []
+ },
+ {
+  "do": "custody",
+  "as": "compact-busy",
+  "answer": "1|false|",
+  "said": []
+ },
+ {
+  "do": "send",
+  "at": "POST /claude/compacted",
+  "body": "{\"terminal\":\"t1\",\"instance\":\"a\",\"id\":\"compact-busy\",\"outcome\":\"busy\",\"reason\":\"why\"}",
+  "answer": "204 ",
+  "said": [
+   "compaction|session-of-t1|compact-busy|2|why"
+  ]
+ },
+ {
+  "do": "poll",
+  "as": "poll-compact-exploded",
+  "at": "terminal=t1&instance=a",
+  "arms": "claude-mod-poll-hold",
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "compact",
+  "as": "compact-exploded",
+  "at": "t1",
+  "input": {
+   "text": "",
+   "user": false,
+   "turn": 0,
+   "ring": "",
+   "pending_approval": false,
+   "asked_in_turn": false
+  },
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "reply",
+  "as": "poll-compact-exploded",
+  "answer": "200 {\"id\":\"compact-exploded\",\"kind\":\"compact\"}\n",
+  "said": []
+ },
+ {
+  "do": "custody",
+  "as": "compact-exploded",
+  "answer": "1|false|",
+  "said": []
+ },
+ {
+  "do": "send",
+  "at": "POST /claude/compacted",
+  "body": "{\"terminal\":\"t1\",\"instance\":\"a\",\"id\":\"compact-exploded\",\"outcome\":\"exploded\",\"reason\":\"why\"}",
+  "answer": "400 unknown outcome exploded\n",
+  "said": []
+ },
+ {
+  "do": "poll",
+  "as": "poll-compact-ready",
+  "at": "terminal=t1&instance=a",
+  "arms": "claude-mod-poll-hold",
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "compact",
+  "as": "compact-ready",
+  "at": "t1",
+  "input": {
+   "text": "",
+   "user": false,
+   "turn": 0,
+   "ring": "",
+   "pending_approval": false,
+   "asked_in_turn": false
+  },
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "reply",
+  "as": "poll-compact-ready",
+  "answer": "200 {\"id\":\"compact-ready\",\"kind\":\"compact\"}\n",
+  "said": []
+ },
+ {
+  "do": "custody",
+  "as": "compact-ready",
+  "answer": "1|false|",
+  "said": []
+ },
+ {
+  "do": "send",
+  "at": "POST /claude/compacted",
+  "body": "{\"terminal\":\"t1\",\"instance\":\"a\",\"id\":\"compact-ready\",\"outcome\":\"ready\",\"reason\":\"why\"}",
+  "answer": "204 ",
+  "said": [
+   "compaction|session-of-t1||3|"
+  ]
+ },
+ {
+  "do": "send",
+  "at": "POST /claude/compacted",
+  "body": "{\"terminal\":\"t1\",\"instance\":\"b\",\"id\":\"compact-ready\",\"outcome\":\"compacted\"}",
+  "answer": "204 ",
+  "said": []
+ },
+ {
+  "do": "send",
+  "at": "POST /claude/compacted",
+  "body": "{\"terminal\":\"t1\",\"instance\":\"a\",\"id\":\"compact-ready\",\"outcome\":\"busy\"}",
+  "answer": "204 ",
+  "said": [
+   "compaction|session-of-t1|compact-ready|2|"
+  ]
+ },
+ {
+  "do": "poll",
+  "as": "poll-lost",
+  "at": "terminal=t1&instance=a",
+  "arms": "claude-mod-poll-hold",
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "deliver",
+  "as": "lost",
+  "at": "t1",
+  "input": {
+   "text": "",
+   "user": false,
+   "turn": 0,
+   "ring": "",
+   "pending_approval": false,
+   "asked_in_turn": false
+  },
+  "arms": "claude-mod-ack",
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "reply",
+  "as": "poll-lost",
+  "answer": "200 {\"id\":\"lost\",\"kind\":\"input\",\"text\":\"\"}\n",
+  "said": []
+ },
+ {
+  "do": "poll",
+  "as": "reloaded",
+  "at": "terminal=t1&instance=b",
+  "arms": "claude-mod-poll-hold",
+  "answer": "",
+  "said": [
+   "compaction|session-of-t1|compact-exploded|1|the Claude mod reloaded before it reported the compact",
+   "compaction|session-of-t1||3|",
+   "log|claude mod: dropped returned input held-steer; the next one replaces it",
+   "reloaded|session-of-t1",
+   "returned|session-of-t1|again-1|one|0",
+   "settled|again-2|{\"address\":\"s-6\",\"authorized_seeds\":[\"s-\\u003c1\\u003e\"],\"notified\":false,\"profile_id\":\"\",\"stamp\":\"\"}|false|"
+  ]
+ },
+ {
+  "do": "custody",
+  "as": "lost",
+  "answer": "0|true|claude mod: reloaded before answering for input lost",
+  "said": []
+ },
+ {
+  "do": "poll",
+  "as": "outdated",
+  "at": "terminal=t1&instance=a",
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "reply",
+  "as": "outdated",
+  "answer": "409 ",
+  "said": []
+ },
+ {
+  "do": "poll",
+  "as": "poll-before-the-end",
+  "at": "terminal=t1&instance=b",
+  "arms": "claude-mod-poll-hold",
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "deliver",
+  "as": "before-the-end",
+  "at": "t1",
+  "input": {
+   "text": "end",
+   "user": true,
+   "turn": 0,
+   "ring": "",
+   "pending_approval": false,
+   "asked_in_turn": false
+  },
+  "arms": "claude-mod-ack",
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "reply",
+  "as": "poll-before-the-end",
+  "answer": "200 {\"id\":\"before-the-end\",\"kind\":\"input\",\"text\":\"end\",\"user_words\":true}\n",
+  "said": []
+ },
+ {
+  "do": "send",
+  "at": "POST /claude/ack",
+  "body": "{\"terminal\":\"t1\",\"instance\":\"b\",\"id\":\"before-the-end\",\"outcome\":\"held\"}",
+  "answer": "204 ",
+  "said": []
+ },
+ {
+  "do": "custody",
+  "as": "before-the-end",
+  "answer": "2|false|",
+  "said": []
+ },
+ {
+  "do": "advance",
+  "at": "5s",
+  "answer": "",
+  "said": [
+   "reach|session-of-t1|false|",
+   "returned|session-of-t1|before-the-end|end|0"
+  ]
+ },
+ {
+  "do": "send",
+  "at": "POST /claude/stop",
+  "body": "{\"terminal\":\"t1\",\"hook_event_name\":\"Stop\",\"background_tasks\":[{\"id\":\"wv9p74ip7\",\"type\":\"workflow\",\"status\":\"running\",\"name\":\"hello-parallel\"}],\"session_crons\":[]}",
+  "answer": "204 ",
+  "said": [
+   "log|claude mod: terminal t1 reported its turn's end: running_tasks=1 session_crons=0",
+   "stop|t1||[{\"id\":\"wv9p74ip7\",\"kind\":\"workflow\",\"name\":\"hello-parallel\",\"wakes\":\"exit\"}]|0"
+  ]
+ },
+ {
+  "do": "send",
+  "at": "POST /claude/stop",
+  "body": "{\"terminal\":\"t1\",\"background_tasks\":[{\"type\":\"workflow\",\"status\":\"completed\"},{\"type\":\"shell\",\"status\":\" Running \"},{\"status\":\"running\"},{\"status\":5},null,{\"type\":7,\"status\":\"running\",\"id\":\" \"}]}",
+  "answer": "204 ",
+  "said": [
+   "log|claude mod: terminal t1 reported its turn's end: running_tasks=3 session_crons=0",
+   "stop|t1||[{\"kind\":\"shell\",\"wakes\":\"exit\"},{\"wakes\":\"exit\"},{\"wakes\":\"exit\"}]|0"
+  ]
+ },
+ {
+  "do": "send",
+  "at": "POST /claude/stop",
+  "body": "{\"terminal\":\"t1\",\"transcript_path\":\"/t.jsonl\",\"session_crons\":[{\"id\":\"43f0809f\"},{\"id\":\"2b1dec68\"},null]}",
+  "answer": "204 ",
+  "said": [
+   "log|claude mod: terminal t1 reported its turn's end: running_tasks=0 session_crons=3",
+   "stop|t1|/t.jsonl|[]|3"
+  ]
+ },
+ {
+  "do": "send",
+  "at": "POST /claude/stop",
+  "body": "{\"terminal\":\"t1\",\"background_tasks\":[{\"id\":\"b\",\"type\":\"shell\",\"status\":\"running\",\"description\":\"Sleep\",\"command\":\"sleep 90\"},{\"id\":\"a\",\"type\":\"subagent\",\"status\":\"running\",\"description\":\"Run\",\"agent_type\":\"general-purpose\"},{\"id\":\"m1\",\"type\":\"monitor\",\"status\":\"running\",\"server\":\"ci\",\"tool\":\"watch\"}]}",
+  "answer": "204 ",
+  "said": [
+   "log|claude mod: terminal t1 reported its turn's end: running_tasks=3 session_crons=0",
+   "stop|t1||[{\"command\":\"sleep 90\",\"description\":\"Sleep\",\"id\":\"b\",\"kind\":\"shell\",\"wakes\":\"exit\"},{\"agent_type\":\"general-purpose\",\"description\":\"Run\",\"id\":\"a\",\"kind\":\"subagent\",\"wakes\":\"exit\"},{\"id\":\"m1\",\"kind\":\"monitor\",\"server\":\"ci\",\"tool\":\"watch\",\"wakes\":\"each_event\"}]|0"
+  ]
+ },
+ {
+  "do": "send",
+  "at": "POST /claude/stop",
+  "body": "{\"terminal\":\"t1\",\"background_tasks\":null,\"session_crons\":null}",
+  "answer": "204 ",
+  "said": [
+   "log|claude mod: terminal t1 reported its turn's end: running_tasks=0 session_crons=0",
+   "stop|t1||[]|0"
+  ]
+ },
+ {
+  "do": "send",
+  "at": "POST /claude/stop",
+  "body": "{}",
+  "answer": "400 terminal is required\n",
+  "said": []
+ },
+ {
+  "do": "send",
+  "at": "GET /",
+  "answer": "404 404 page not found\n",
+  "said": []
+ },
+ {
+  "do": "send",
+  "at": "GET /claude/ack",
+  "answer": "405 Method Not Allowed\n",
+  "said": []
+ },
+ {
+  "do": "send",
+  "at": "POST /claude/next",
+  "answer": "405 Method Not Allowed\n",
+  "said": []
+ },
+ {
+  "do": "send",
+  "at": "DELETE /claude/ack",
+  "answer": "405 Method Not Allowed\n",
+  "said": []
+ },
+ {
+  "do": "send",
+  "at": "GET /claude/next",
+  "answer": "400 terminal and instance are required\n",
+  "said": []
+ },
+ {
+  "do": "send",
+  "at": "GET /claude/next?terminal=t1",
+  "answer": "400 terminal and instance are required\n",
+  "said": []
+ },
+ {
+  "do": "send",
+  "at": "GET /claude/next?instance=a&terminal=",
+  "answer": "400 terminal and instance are required\n",
+  "said": []
+ },
+ {
+  "do": "send",
+  "at": "POST /claude/ack/",
+  "answer": "404 404 page not found\n",
+  "said": []
+ },
+ {
+  "do": "launch",
+  "at": "t3",
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "poll",
+  "as": "polled-in-time",
+  "at": "terminal=t3&instance=a",
+  "arms": "claude-mod-poll-hold",
+  "answer": "",
+  "said": [
+   "reach|session-of-t3|true|"
+  ]
+ },
+ {
+  "do": "launch",
+  "at": "t5",
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "launch",
+  "at": "t3",
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "advance",
+  "at": "30s",
+  "answer": "",
+  "said": [
+   "log|claude mod: first_poll_tripwire=30s; Claude Code 2.1.360 in terminal t3 launched with the mod but never polled, so its input waits for the mod",
+   "reach|session-of-t3|false|attn resumed Claude session session-, but the mod in Claude Code 2.1.360 never polled within 30s, so its mail waits; the mail is delivered if the mod polls later. If this Claude Code version broke the mod, attn needs a fix for that version",
+   "reach|session-of-t5|false|attn resumed Claude session session-, but the mod in Claude Code 2.1.360 never polled within 30s, so its mail waits; the mail is delivered if the mod polls later. If this Claude Code version broke the mod, attn needs a fix for that version"
+  ]
+ },
+ {
+  "do": "reply",
+  "as": "polled-in-time",
+  "answer": "204 ",
+  "said": []
+ },
+ {
+  "do": "recover",
+  "arms": "claude-mod-reach",
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "reach",
+  "at": "t4",
+  "answer": "true|",
+  "said": []
+ },
+ {
+  "do": "reach",
+  "at": "unwatched",
+  "answer": "false|the Claude Code mod is not connected in this session",
+  "said": []
+ },
+ {
+  "do": "advance",
+  "at": "5s",
+  "answer": "",
+  "said": [
+   "log|claude mod: reach_window=5s; terminal t4 did not reconnect after the daemon started, so its input waits for the mod",
+   "reach|session-of-t3|false|",
+   "reach|session-of-t4|false|"
+  ]
+ },
+ {
+  "do": "poll",
+  "as": "beside-the-damage",
+  "at": "terminal=t9&instance=a",
+  "arms": "claude-mod-poll-hold",
+  "answer": "",
+  "said": [
+   "reach|session-of-t9|true|"
+  ]
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/ack",
+  "body": "{\"terminal\":\"t9\",\"instance\":\"a\",\"idd\":\"x\",\"outcome\":\"held\",\"ring\":{\"address\":\"s-1\",\"capptures\":[\"c\"]},\"stopped_turn\":\"t\",\"stopped_ms_ago\":12}",
+  "answer": "204 ",
+  "said": [
+   "settled||{\"address\":\"s-1\",\"notified\":false,\"profile_id\":\"\",\"stamp\":\"\"}|true|"
+  ]
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/ack",
+  "body": "{\"terminal\":\"t9\",\"instance\":\"a\",\"id\":\"x\",\"outcome\":\"held0,\"ring\":{,address\":\"s-1\",\"captures\":[\"c\"]},\"stopped__turn\":\"t\",\"stopped_ms_ago\":12}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/ack",
+  "body": "{\"terminal\":\"t9\",\"instance\":\"a\",\"id\":\"x\",\"outcome\":\"held\",\"ring\":{\"addess\":\"s-1\",\"captures\":[[\"c\"]},\"stopped_turn\",\"t\",\"stopped_ms_ago\":12}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/ack",
+  "body": "{\"terminal\":\"t9\",\"instance\":\"a\",\"id\":\"x\",\"outcome\"\"heeld\",\"ring\":{\"address\":\"s-1\",\"captures\":[\"c\"]},\"stopped_turn\":\"\",\"stopped_ms_ago\":12}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/ack",
+  "body": "{\"terminal\":\"t9\",\"instance\":\"a\",\"id\":\"x\",\"outcome\":\"held\",\"ring\":{\"address\":\"s-1\",captur]s\":[\"c\"]}\"stopped_turn\":\"t\",\"stopped_ms_ago\":12}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/ack",
+  "body": "{\"terminal\":\"t9\",\"instance\":\"a\",\"id\":\"x,\"outcome\":\"held\",\"ring\":{\"address\":\"s-1\",\"captures\":[\"c\"]},\"stopped_turn\":\"t\",\"topped_ms_ago\":12}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/ack",
+  "body": "{\"terminal\":\"t9\",\"instance\":\"a\",\"id\":\"x\",\"outcome\":\"held\",\"ring\":{\"address\":\"s-1\",\"captures\":[c\"]},\"stopped__turn\":\"t\",\"stoppeed_ms_ago\":12}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/ack",
+  "body": "{\"terminal\":\"t9\",\"instance\":\"a\",\"id\":\"x\",\"outcome\":\"held\",\"ring\":{\"address\"t\"s-1\",\"captures\":[\"c\"]},\"stopped_turn\":\"t\",\"stopped_ms_ago\":12}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/ack",
+  "body": "{\"termminal\":\"t9\",\"instance\"0\"a\",\"id\":\"x\",\"outcome\":\"held\",\"ring\":{\"address\":\"s-1\",\"captures\":[\"c\"]},\"stopped_turn\":\"t\",\"stopped_ms_ago\":12}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/ack",
+  "body": "{\"terminal\":\"t9\",\"instance\":\"a\",\"id\":\"x\",\"outcome\":\"held\",\"rin\":{\"address\":\"s-1\",\"captures:[\"c\"]},\"stopped_turn\":\"t\",\"stopped_ms_ago\":12}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/ack",
+  "body": "{\"\"terminal\":\"t9\",\"instance\":\"a\",\"id\":\"x\",\"outcome\":\"held\",\"ring\":{\"address\":\"s-1\",\"captures\":[\"c\"]},\"stopped_turn\":\"t\",\"stopped__ms_ago\":12}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/ack",
+  "body": "{\"terminal\":\"t9\",\"instance\":\"a\",\"id\":\"x\",\"outcome:\"held\",\"ring\":{\"address\":\"-1\",\"capturs\":[\"c\"]},\"stopped_turn\":\"t\",\"stopped_ms_ago\":12}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/ack",
+  "body": "{\"terminal\":\"t9\",\"instance\":\"a\",\"id\":\"x\",\"outcome\":\"held\",\"ring\":{\"address\":\"s-1\",\"captures\"::[\"c\"]],\"stopped_turn\":\"t\",\"stopped_ms_ago\":12}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/ack",
+  "body": "{\"terminal\":\"t9\"{\"instance\":\"a\",\"id\":\"x\",\"outcome\":\"held\",\"ring\":{\"address\":\"s-1\",\"captures\":[\"c\"]},\"stopped_turn\":\"t\",\"stopped_ms_ago\":12}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/ack",
+  "body": "{\"terminal\":\"t9\",\"instance\":\"a\",\"id :\"x\",\"outcome\":\"held\",\"ring\":{\"address\":\"s-1\",\"captures\":[\"c\"]},\"stopped_turn\":\"t\",\"stopped_ms_ago\":12}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/ack",
+  "body": "{\"terminal\":\"t9\",\"instance\":\"a\",\"id\":\"x\",\"outcome\":\"held\",\"ring\":{\"address\":\"s-1\",\"captures\":[\"c\"]},\"stop\\ed_turn\":\"t\",\"stopped1ms_ago\":12}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/ack",
+  "body": "{\"terminal\":\"t9\",\"instance\":\"a\",\"id\":\"x\",\"outcome\":\"held\",\"ring\":{\"address\":\"s-1\",\"captuures\":[\"c\"]},\"stopped_turn\":\"t\",\"stopped_ms_ago\":12}",
+  "answer": "204 ",
+  "said": [
+   "settled|x|{\"address\":\"s-1\",\"notified\":false,\"profile_id\":\"\",\"stamp\":\"\"}|true|"
+  ]
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/ack",
+  "body": "{\"terminal\":\"t9\",\"instance\":\"a\",\"id\":\"x\",\"outcome\":\"held\",\"ring]:{\"address\":\"s-1\",\"captures\":[\"c\"]},\"stopped_turn\":\"t\",\"stopped_ms_ago\":12}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/ack",
+  "body": "{\"tertinal\":\"t9\",\"instance\":\"a\",\"id\":\"x\",\"outcome\":\"held\",\"ring\":{\"address\":\"s-\",\"captures\":[\"c\"]},\"stopped_turn\"::\"t\",\"stopped_ms_ago\":12}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/ack",
+  "body": "{\"\"terminal\":\"t9\",\"instance\":\"a\",\"id\":\"x\",\"o\"tcome\":\"held\",\"ring\":{\"address\":\"s-1\",\"captures\":[\"c\"]},\"stoped_turn\":\"t\",\"stopped_ms_ago\":12}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/ack",
+  "body": "{\"terminal\":\"t9\",\"instance\":\"a\",\"id\":\"x\",\"outcome\":\"held\",\"rig\":{\"address\":\"s-1\",\"captures\":[\"c\"]},\"stopped_turn\":\"t\",\"stopped_ms_ago\":12}",
+  "answer": "204 ",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/ack",
+  "body": "{\"terminal\":\"t9\",\"instance\":\"a\",\"id\":\"x\",\"outcom\":\"h}ld\",\"ring\":{\"address\":\"s-1\",\"captures\":[\"c\"]},\"stopped_turn\":\"t\",\"stopped_ms_ago\":112}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/ack",
+  "body": "{\"terminal\":\"t9\",\"instance\":\"a\",\"id\":\"x\",\"outcome\":\"held\",\"ring\"{\"address\":\"s-1\",\"captures\":[\"c\"]},\"stopped_turn\":\"t\",\"stopped_ms_ago\":12}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/ack",
+  "body": "{\"terminal\":\"t9\",\"innstance\":\"a\",\"id\":\"x\",\"outcome\":\"held\",\"ring\":{\"address\":\"s-1\",\"captures\":[\"c\"]},\"stopped_turn\":\"t\",\"stopped_ms_aggo\":12}",
+  "answer": "204 ",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/ack",
+  "body": "{\"trminal\":\"t9\",\"instance\":\"a\",\"idd\":\"x\",\"outcome\":\"held\",\"ring\":{\"address\":\"s-1\",\"captures\":[\"c\"]},\"stopped_turn\":\"t\",\"s{opped_ms_ago\":12}",
+  "answer": "204 ",
+  "said": [
+   "settled||{\"address\":\"s-1\",\"captures\":[\"c\"],\"notified\":false,\"profile_id\":\"\",\"stamp\":\"\"}|true|"
+  ]
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/ack",
+  "body": "{\"terminal\":\"t9\",\"instance\":\"a\",\"id\":\"x\",\"outcome\":\"held\",\"ring\":{\"aaddress\":\"s-1\",\"captures\":[\"c\"]},\"stopped_turnn\":\"t\",\"stopped_ms_ago\":12}",
+  "answer": "204 ",
+  "said": [
+   "settled|x|{\"address\":\"\",\"captures\":[\"c\"],\"notified\":false,\"profile_id\":\"\",\"stamp\":\"\"}|true|"
+  ]
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/ack",
+  "body": "{\"terminal\":\"t9\",\"instance\":\"a\",\"id\":\"x\",\"outcome\":\"held\",\"ring\":{\"address\":\"s-1\",\"captures\":[\"c\"]},\"stopped_turn\":\"t\",\"stopp d_ms_ago\":12}",
+  "answer": "204 ",
+  "said": [
+   "settled|x|{\"address\":\"s-1\",\"captures\":[\"c\"],\"notified\":false,\"profile_id\":\"\",\"stamp\":\"\"}|true|"
+  ]
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/ack",
+  "body": "{\"terminal\":\"t9\",\"instance\":\"a\",\"id\":\"x\",\"outcome\":\"held\",\"ring\":{\"address\":\"s-1\",\"capptures\":[\"c\"]},\"stopped_turn\":\"t\",\"stopped_msago\":12}",
+  "answer": "204 ",
+  "said": [
+   "settled|x|{\"address\":\"s-1\",\"notified\":false,\"profile_id\":\"\",\"stamp\":\"\"}|true|"
+  ]
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/ack",
+  "body": "{\"terminal\":\"t9\",\"instance\":\"a\",\"id\":\"x\",\"outcome\":\"held\",\"ring\":{\"address\":\"s-1\",\"captures\":[\"c\"]},\"stopped_tur\":\"t\",\"stopped_ms_ago\":12}",
+  "answer": "204 ",
+  "said": [
+   "settled|x|{\"address\":\"s-1\",\"captures\":[\"c\"],\"notified\":false,\"profile_id\":\"\",\"stamp\":\"\"}|true|"
+  ]
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/ack",
+  "body": "{\"terminal\":\"t9\",\"instance\":\"a\",\"id\":\"x\",\"outcome\":\"held\",\"ring\":{\"address\":\"s-1\",\"captures\":[\"c\"]},\"s-opped_turn\":\"t\",\"stopped_ms_ag-\":12}",
+  "answer": "204 ",
+  "said": [
+   "settled|x|{\"address\":\"s-1\",\"captures\":[\"c\"],\"notified\":false,\"profile_id\":\"\",\"stamp\":\"\"}|true|"
+  ]
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/ack",
+  "body": "{\"terminal\":\"t9\",\"insta-ce\":\"a\",\"id\":\"x\",\"outcome\":\"held\",\"ring\":{\"address\":\"s-1\",\"captures\":[\"c\"]},\"stopped_turn\":\"t\",\"sst0pped_ms_ago\":12}",
+  "answer": "204 ",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/ack",
+  "body": "{\"terminal\":\"t9\",\"instance\":\"a\",\"id\":\"x\",\"outcome\":\"held\",\"ring\":{\"address\":\"s-1\",\"captures\":[\"}\"]},,\"stopped_turn\":\"t\",\"stopped_ms_ago\":12}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/ack",
+  "body": "{\"terminal\":\"t9\",\"instance\":\"a\",\"id\":\"x\",\"outcome\":\"held\",\"ring\":{\"adddress\":\"s-1\",\"captures\":[\"c\"]},\"stopped_turn\":\"t\",\"stopped_ms_ago\":12}",
+  "answer": "204 ",
+  "said": [
+   "settled|x|{\"address\":\"\",\"captures\":[\"c\"],\"notified\":false,\"profile_id\":\"\",\"stamp\":\"\"}|true|"
+  ]
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/ack",
+  "body": "{\"terminal\":\"t9\",\"instance\":\"a\",\"id\":\"x\",\"outcome\":\"held\",\"ring\":{\"address\":\"s-1\",\"captures\":[\"c\"]},\"stopped_urn\":\"t\",stopped_ms_ago\":12}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/ack",
+  "body": "{\"terminal\":\"t9\",\"instance\":\"a\",\"id\":\"x\",\"outome\":\"held\",\"ring\":{\"address\":\"s-1\",\"captures\":[\"c\"]},\"stopped_turn\":\"t\",\\stopped_ms_aggo\":12}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/ack",
+  "body": "{\"terminal\":\"t9\",\"instance\":\"a\",\"id\":\"x\",\"outcome\":\"held\",\"ring\":{\"ad1ress\":\"s-1\",\"captures\":[\"c\"]},\"stopped_tturn\":\"t\",\"stopped_ms_ago\":12}",
+  "answer": "204 ",
+  "said": [
+   "settled|x|{\"address\":\"\",\"captures\":[\"c\"],\"notified\":false,\"profile_id\":\"\",\"stamp\":\"\"}|true|"
+  ]
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/ack",
+  "body": "{\"terminal\":\"t9\",\"instance\":\"a\",\"id\":\"x\",\"outcome\":\"held\",\"ring\":{\"address\":\"s-1\",captures\":[\"c\"]},\"stopped_turn\":\"t\",\"stopped_ms_ago\":12}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/ack",
+  "body": "{\"tetminal:\"t9\",\"instance\":\"a\",\"id\":\"x\"\",\"outcome\":\"held\",\"ring\":{\"address\":\"s-1\",\"captures\":[\"c\"]},\"stopped_turn\":\"t\",\"stopped_ms_ago\":12}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/ack",
+  "body": "{\"terminal\":\"t9\",\"instance\":\"a\",\"id\":\"x\",\"outcome\":\"held\",\"ring\":{\"address\":\"s-1,\"captures\":[\"c\"]},\"stopped_turn\":\"t\",\"stopped_ms_ago\":12}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/ack",
+  "body": "{\"terminal\":\"t\"\",\"instance\":\"a\",\"it\":\"x\",\"outcome\":\"held\",\"ring\":{\"address\":\"s-1\",\"captures\":[\"c\"]},\"stopped_turn\":\"t\",\"stopped_ms_ago\":12}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/return",
+  "body": "{\"terminal\":\"t9\",\"insstance\":\"aa\",\"returns\":[{\"id\":\"x\",\"text\":\"t\",\"user_words\":true,\"0urn\":\"steer\"},{\"id\":\"y\"}]}",
+  "answer": "200 {\"settled\":null}\n",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/return",
+  "body": "{\"terminal\":\"t9\",\"instance\":\"a\",\"rreturns\":[{\"id\":\"x\",\"text\":\"t\",\"user_words\":true,\"turn\":\"steer\"},{\"id\":\"y\"}]}",
+  "answer": "200 {\"settled\":[]}\n",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/return",
+  "body": "{\"termial\":\"t9\",\"instance\":\"a\",\"returns\":[{\"id\":\"x\",\"text\":\"t\",\"user_words\":true,\"turn\":\"steer\"},{\"id\":\"y\"}]}",
+  "answer": "200 {\"settled\":[\"x\",\"y\"]}\n",
+  "said": [
+   "log|claude mod: dropped returned input y; the next one replaces it",
+   "reach|session-of-|true|",
+   "returned|session-of-|x|t|1"
+  ]
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/return",
+  "body": "{\"terminal\":\"tt9\",\"instance\":\"a\",\"returns\":[{\"id\":\"x\",\"te-t\":\"t\",\"user_words\":true,\"turn\":\"steer\"},{\"id\":\"y\"}]}",
+  "answer": "200 {\"settled\":[\"x\",\"y\"]}\n",
+  "said": [
+   "log|claude mod: dropped returned input y; the next one replaces it",
+   "reach|session-of-tt9|true|",
+   "returned|session-of-tt9|x||1"
+  ]
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/return",
+  "body": "{\"terminal\":\"t9\",\"instance\":\"a\",\"returns\":[{\"id\":\"x\",\"text\":\"\",\"user_words\":]rue,\"turn\":\"steer\"},{\"id\":\"y\"}]}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/return",
+  "body": "{\"terminal\":\"t9\",\"instance\":\"a\",\"returns\":[{\"id\":\"x\",\"text\":\"t\",\"user_wonds\":true,\"turn\":\"steer\"},1\"id\":\"y\"}]}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/return",
+  "body": "{\"terminal\":\"t9\",\"instance\":\"a\",\"returns\":[\"id\":\"x\",\"text\":\"t\",\"user_,ords\":true,\"turn\":\"steer\"},{\"id\":\"y\"}]}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/return",
+  "body": "{\"terminal\":\"t9\",\"instan\\e\":\"a\",\"retur\\s\":[{\"id\":\"x\",\"text\":\"t\",\"user_words\":true,\"turn\":\"steer\"},{\"id\":\"y\"}]}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/return",
+  "body": "{\"termiinal\":\"t9\",\"instance\":\"a\"\",\"returns:[{\"id\":\"x\",\"text\":\"t\",\"user_words\":true,\"turn\":\"steer\"},{\"id\":\"y\"}]}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/return",
+  "body": "{\"ter}inal\":\"t9\",\"instance\":\"a\",\"returns\":[{\"id\":\"x\" \"text\":\"t\",\"user_words\":true,\"turn\":\"steer\"},{\"id\":y\"}]}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/return",
+  "body": "{\"terminal\":\"t9\",\"instance\":\"a\",\"returns\":[{\"id\":\"x\",\"text\":\"t\",\"user_words\":true,\"turn\":\"steer\"},{\"id\"\":\"y\"}]}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/return",
+  "body": "{\"terminal\":\"t9\",\"inst nce\":\"a\",\"returns\":[{\"id\":\"x\",\"text\":\"t\",\"user_words\":true,\"turn\":\"steer\"},{\"id\":\"y\"}]}",
+  "answer": "200 {\"settled\":null}\n",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/return",
+  "body": "{\"terminal\"\":\"t9\",\"instance\":\"a\",\"returns\":[{\"id\":\"x\",\"text\":\"t\",\"user_words\"true,\"turn\":\"steer\"},{\"id\":\"y\"}]}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/return",
+  "body": "{\"\"terminal\":\"t9\",\"instance\":\"a\",\"returns\":[[{\"id\":\"x\",\"text\":\"t\",\"user_words\":true,\"turn\":\"steer\"},{\"id\":\"y\"}]}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/return",
+  "body": "{\"terminal\":\"t9\",\"instance\":\"a\",\"returns\":[{\"id\":\"x\",\"text\":\"t\"n\"user_words\":true,\"turn\":\"steer\"},{\"id\":\"yn}]}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/return",
+  "body": "{\"terminal\":\"t9\",\"instance\":\"a\",\"returns\":[{\"id\":\"x\",\"text\":\"t\",\"user_words\":true,\"turn\":\"steer\"},{\"\"id\":\"y\"}]}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/return",
+  "body": "{\"terminal\":\"t9\",\"instance\":\"a\",\"returns\":[{\"id\":\"x\",\"text\":\"t\",\"user_words\":rue,\"turn\":\"steer\"},{\"id\":\"y\"}]}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/return",
+  "body": "{\"terminal\":\"t9\",\"instance\":\"a\",\"returns:[{\"id\":\"x\",\"text\":\"t\",\"user_words\":true,\"turn\":\"steer\"},{\"id\":\"y\"}]}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/return",
+  "body": "{\"terminal\":\"t9\",\"instance\":\"a\",\"returns\":[{\"id\":\"x\",\"text\":\"t\",\"user_words::true,\"turn\":\"steer\"},{\"id\":\"y\"}]}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/return",
+  "body": "{\"terminal\":\"t9\",\"instance\"\":\"a\"\",\"returns\":[[{\"id\":\"x\",\"text\":\"t\",\"user_words\":true,\"turn\":\"steer\"},{\"id\":\"y\"}]}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/return",
+  "body": "{\"teminal\":\"t9\",\"instance\":\"a\",\"returns\":[{\"id\":\"x\",\"text\":\"t\",\"user_words\":true,\"turn\":\"steer\"},{\"id\":\"y\"}]}",
+  "answer": "200 {\"settled\":[\"x\",\"y\"]}\n",
+  "said": [
+   "log|claude mod: dropped returned input y; the next one replaces it",
+   "returned|session-of-|x|t|1"
+  ]
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/return",
+  "body": "{\"terminal\":\"t9\",\"instance\":\"a\",\"returns\":[{\"id\":\"x,\"text\":\"t\",\"user_words\":true,\"turn\":\"steer\"},,{\"id\":\"y\"}]}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/return",
+  "body": "{\"terminal\":\"t9\",\"instance\":\"a\",\"returns\":[{\"id\":\"x\",\"text\":\"t\",\"user_words\":tr[e,\"turt\":\"steer\"},{\"id\":\"y\"}]}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/return",
+  "body": "{\"terminal\":\"t9\",\"nstance\":\"a\",\"returns\":[{\"id\":\"x\",\"text\":\"t\",\"user_words\":true,\"turn\":\"steer\"},{\"id\":\"y\"}]}",
+  "answer": "200 {\"settled\":null}\n",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/return",
+  "body": "{\"terminal\":\"t9\",\"instance\":\"\"a\",\"eturns\":[{\"id\":\"x\",\"text\":\"t\",\"user_words\":true,\"turn\":\"steer\"},{\"id\":\"y\"}]}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/return",
+  "body": "{\"teminal\":\"t9\",\"instance\":\"a\",,return\"\":[{\"id\":\"x\",\"text\":\"t\",\"user_words\":true,\"turn\":\"steer\"},{\"id\":\"y\"}]}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/return",
+  "body": "{\"terminal\":\"t9\",\"instance\":\"a\",\"ret.rns\":[{\"id\":\"x\",\"text\":\"t\",\"user_words\"::true,\"turn\":\"steer\"},{\"iid\":\"y\"}]}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/return",
+  "body": "{\"terminal\":\"t9\",\"instance\":\"a\",\"returns\":[{\"id\":\"x\",\"text\":\"t\",\"userwords\":true,\"turn\":\"steer\"},{\"id\":\"y\"}]}",
+  "answer": "200 {\"settled\":[\"x\",\"y\"]}\n",
+  "said": [
+   "log|claude mod: dropped returned input x; the next one replaces it",
+   "log|claude mod: dropped returned input y; the next one replaces it"
+  ]
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/return",
+  "body": "{\"terminal\":\"t9\",\"instan-\":\"a,\"returns\":[{\"id\":\"x\",\"text\":\"t\",\"user_words\":true,\"turn\":\"steer\"},{\"id\":\"y\"}]}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/return",
+  "body": "{\"terminal\":\"t9\",\"instance\":\"a\",\"returns\":[{\"id\":\"x\",\"t\\xt\":t\",\"user_words\":true,\"turn\":\"steer\"},{\"id\":\"y\"}]}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/return",
+  "body": "{\"terminal\":\"t9\",\"in tance\":\"a\",\"returns\":[{\"id\":\"x\",\"text\":\"t\",\"user_words\":true,\"turn\":\"steer\"\"},{\"\"id\":\"y\"}]}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/return",
+  "body": "{\"terminal\":\"t9\",\"instance\":\"aa\",\"returns\":[{\"id\":\"x\",\"text\":\"t\",\"user_words\":true,turn\":\"steer\"},{\"id\":\"y\"}]]}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/return",
+  "body": "{\"terminal\":\"t9\",\"instance\":\"a\",\"retur]s\":[{\"id\":\"x\",\"text\":\"t\",\"user_words\":true,\"turn\":\"steer\"},{\"id\":\"y\"}]}",
+  "answer": "200 {\"settled\":[]}\n",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/return",
+  "body": "{\"terminal\":\"t9\",\"instance\":\"a\",\"returns\":[{\"id\":\"\"x\",\"text\":\"t\",\"user_words\":true,\"turn\":\"steer\"},{\"id\":\"y\"\"}]}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/return",
+  "body": "{\"terminal\":\"t9\",\"instancce\":\"a\",\"returns\":[{\"id\":\"x\",\"text\":\"t\",.user_words\":true,\"turn\":\"steer\"},{\"id\":\"y\"}]}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/return",
+  "body": "{\"term0nal\":\"t9\",\"instance\":\"a\",\"returns\":[{\"id\":\"x\",\"text\":\"t\"\"user_words\":true,\"turn\":\"steer\"},{\"id\":\"y\"}]}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/return",
+  "body": "{\"terminaal\":\"t9\",\"instance\":\"a\",\"returns\":[{\"id\":\"x\",\"text\":\"t\",\"user_words\":true,\"turn\":\"steer\"},{\"id\":\"y\"}]}",
+  "answer": "200 {\"settled\":[\"x\",\"y\"]}\n",
+  "said": [
+   "log|claude mod: dropped returned input y; the next one replaces it",
+   "returned|session-of-|x|t|1"
+  ]
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/return",
+  "body": "{\"terminal\":\"t9\",\"insttance\":\"a\",\"returns\":[{\"id\":\"x\",\"text\":\"t\",\"user_words\":true,\"turn\":\"steer\"},{\"id\":\"y\"}]}",
+  "answer": "200 {\"settled\":null}\n",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/return",
+  "body": "{\"terminal\":\"t9\",\"instance\":\"a\",\"returns\":[{\"id\":\"x\",\"text\":\"t\",\"user_words.:true,\"turn\":\"steer},{\"id\":\"y\"}]}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/return",
+  "body": "{\"terminal\":\"t9\",\"instance\":\"a\",\"returns\":[{\"id\":\"x\",\"text\":\"t\",\"uuser_words\":true,\"turn\":\"steer\"},{\"id\":\"y\"}]}",
+  "answer": "200 {\"settled\":[\"x\",\"y\"]}\n",
+  "said": [
+   "log|claude mod: dropped returned input x; the next one replaces it",
+   "log|claude mod: dropped returned input y; the next one replaces it"
+  ]
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/compacted",
+  "body": "{\"terminal\"::\"t9\",\"instance\":\"a\",0iid\":\"x\",\"outcome\":\"failed\",\"reason\":\"r\"}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/compacted",
+  "body": "{\"terminal\":\"t9\",\"instance\":\"a\",\"id\":\"x\",\"outcome\":\"fail:d\",\"reasoe\":\"r\"}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/compacted",
+  "body": "{\"terminal\":\"t}\",\"instance\":\"a\",\"id\":\"x\",\"outcome\":\"faled\",,\"reason\":\"r\"}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/compacted",
+  "body": "{\"terminal\":\"t9\",\"innstance\":\"a\",\"id\":\"x\",\"outcome\":\"faied\",reason\":\"r\"}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/compacted",
+  "body": "{\"terminal\":\"t9\",\"instance\":\"a\",\"id\":\"x\",\"outcome\":\"failed,,\"reason\":\"r\"}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/compacted",
+  "body": "{\"terminal\":\"t9\",\"instance\":\"a\",\"id\":\"xx\",\"ooutcome\":\"failed\",\"reason:\"r\"}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/compacted",
+  "body": "{\"terminal\":\"t9\",\"ins]ance\":\"a\",\"id\":\"\",\"outcome\"[\"failed\",\"reason\":\"r\"}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/compacted",
+  "body": "{\"terminal\":\"t9\",\"iinstancen:\"a\",\"id\":\"x\",\"outcome\":\"failed\"\",\"reason\":\"r\"}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/compacted",
+  "body": "{\"terminal\":\"t9\",\"instance\":\"a\",\"id:\"x\",\"outcome\":\"failed\",\"reason\":\"r\"}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/compacted",
+  "body": "{\"terminal\":\"t9\",\"innstance\":\"a\",\"id\":\"x\",\"outcome\":\"faled\",\"reason\":\"r\"}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/compacted",
+  "body": "{\"terminal\":\"t9\",\"innstance\":\"a\",\"id\":\"x\",\"outcome\":\"f\"iled\",\"reason\":\"r\"}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/compacted",
+  "body": "{\"terminal\":\"t9\"e\"instance\":\"a\",\"id\":\"x\",\"outcome\":\"failed\",\"reason\":\"r\"}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/compacted",
+  "body": "{\"terminal\":\"t9\",\"instance\":\"a\",\"id\":\"x\",\"outcome\":\"failed\"\"reason\":\"r\"}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/compacted",
+  "body": "\"tterminal\":\"t9\",\"instance\":\"a,\"id\":\"x\",\"outcome\":\"failed\",\"reason\":\"r\"}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/compacted",
+  "body": "{\"terminal\":\"t99\",\"instance\":\"a\",\"id\":\"x\",\"ountcome\":\"failed\",\"reason\":\"r\"}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/compacted",
+  "body": "{\"terminal\":\"t9\",\"instaance\":\"a,\"id\":\"x},\"outcome\":\"failed\",\"reason\":\"r\"}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/compacted",
+  "body": "{\"terminal\",\"t9\",\"instance\":\"a\",\"id\":\"x\"\",\"outcome\":\"failed\",\"reason\":\"r\"}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/compacted",
+  "body": "{\"terminal\":\"t],\"instance\":\"\",\"id\":\"x\",\"outcome\":\"failed\",\"reason\":\"r\"}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/compacted",
+  "body": "{\"terminal\":\"t9\",\"instance\":\"a\",\"id\":\"x\",\"outcome\":\"failed\",\"reassn\":\"r\"}",
+  "answer": "204 ",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/compacted",
+  "body": "{\"terminal\":\"t9\",\"instance\":\"a\",\"id\":\"x\",\"outcome\":\"faled\",\"eason\":r\"}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/compacted",
+  "body": "{\"terminal\":\"t9\",\"instance\":\"a\",\"id\":\"x\",\"outcome\":\"failed\",\"reason\"\":\"r\"}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/compacted",
+  "body": "{\"terminal\":\"t9\",\"ins ance\":\"a\",\"id\":\"x\",\"outcome\":\"failed\",\"reason\":\"r\"}",
+  "answer": "204 ",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/compacted",
+  "body": "{\"terminal\":\"t9\",\"instance\":\"a\",\"id\":\"x\",\"outcome\":\"failed\"\"reason\":\"r\"}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/compacted",
+  "body": "{\"terminal\":\"t9\",\"instance\":\"a\",\"d\":\"x\",\"outcome\":\"fa led\",\"reason\":\"r\"}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/compacted",
+  "body": "{\"terminal\":\"t9\",\"instance\":\"a\",\"id\":\"x\",\"outcome\":\"failed\",\"reason\":\"\"}",
+  "answer": "204 ",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/compacted",
+  "body": "{\"terminal\":\"t9\",\"instance\":\"a\",\"id\":\"x\",\"outcome\":\"failed\",\"reason\"::\"r\"}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/compacted",
+  "body": "{\"terminal\":\"t9\",\"instance\":\"\"a\",\"id\":\"x\",,\"outcome\":\"faeled\",\"reason\":\"r\"}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/compacted",
+  "body": "{\"terminal\":\"t9\",\"instance\":\"a\",\"id\":\"x\",\"outcome\":failed\",\"reason\":\" \"}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/compacted",
+  "body": "{\\terminal\":\"t9\",\"intance\":\"a\",\"id\":\"x\",\"outcome\":\"failed\"\",\"reason\":\"r\"}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/compacted",
+  "body": "{\"terminal\":\"t9\",\"instance\":\"a\",\"id\":\"x\"\"outcome\":\"failed\",\"reason\":\"r\"}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/compacted",
+  "body": "{\"terminal\":\"t9\",\"instanc\":\"a\"\",\"id\"\"x\",\"outcome\":\"failed\",\"reason\":\"r\"}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/compacted",
+  "body": "{\"terminal\":\"t99\",\"instance\":\"a\",\"id\":\"x\",\"outcome\":\"failed\"1]reason\":\"r\"}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/compacted",
+  "body": "{\"terminal\":\"t\\\",\"inst0nce\":\"a\",\"id\":\"x\",\"outtcome\":\"failed\",\"reason\":\"r\"}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/compacted",
+  "body": "{\"terminal\":\"t9\",\"instance\"::\"a\",\"id.:\"x\",\"outcome\":\"failed\",\"reason\":\"r\"}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/compacted",
+  "body": "{\"terminal:\"t9\",{instance\":\"a\",\"id\":\"x\"\"outcome\":\"failed\",\"reason\":\"r\"}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/compacted",
+  "body": "{\"terminal\"\":\"t9\",\"instanc\":\"a\",\"id\":\"x\",\"outcome\":\"failed\",\"reason\":\"r\"}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/compacted",
+  "body": "{\"terminal\":\"t9\",\"instance\":\"a\",\"id\":\"x\",\"outcome\":\"filed\"\"reason\":\"r\"}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/compacted",
+  "body": "{\"terminal\":\"t9\",\"instance\":\"a\",\"id\":\"x\",\"outcome\":\"failed\",\"reason\"\":\"r\"}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/compacted",
+  "body": "{{\"terminal\":\"t9\",\"istance\":\"a\",\"id\":\"x\",\"outcome\":\"failed\",\"reason\":\"\"}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/compacted",
+  "body": "{\"terminal\":\"t9\",\"instance\":\"\",\"id\":\"x\",\"outcome\":\"faiiled\",\"reaso\":\"r\"}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/stop",
+  "body": "{\"terminal\":\"t9\",\"transcript{path\":\"/x\",\"backkground_tasks\":[{\"id\":\"x\"\",\"status\":\"running\"}],\"session_crons\":[{}]}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/stop",
+  "body": "{\"terminal\":\"t9\",\"transcript_path\":\"/x,\"background_tasks\":[{\"id\":\"x\",\"status\":\"running\"}],\"session_cr:ns\":[{}]}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/stop",
+  "body": "{\"terminal\":\"t9\",\"transcript_path\":\"/x\",\"background_tasks\":[{\"id\":\"x\",\"status\":\"ruunning\"}],\"session_crons\":[[{}]}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/stop",
+  "body": "{\"terminal\":\"t9\",\"transcript_path\":\"/x\",\"backgroud_tasks\":[{\"id\":\"x\",\"status\":\"running\"}],\"sesson_crons\":[{}]}",
+  "answer": "204 ",
+  "said": [
+   "log|claude mod: terminal t9 reported its turn's end: running_tasks=0 session_crons=0",
+   "stop|t9|/x|[]|0"
+  ]
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/stop",
+  "body": "{{\"terminal\":\"t9\",\"transcript_path\":\"/x\",\"background_tasks\":[{\"id\":\"x\",\"statuss\":\"running\"}],\"session_crons\":[{}]}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/stop",
+  "body": "{\"terminal\":\"t9\",\"transcript_path\":\"/x\",\"background_tasks\":[{\"id\":\"x\",\"status\":\"running\"}],,\"session_crons\":[{}]}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/stop",
+  "body": "{\"terminal\":\"t9\",\"transcript_path\":\"/x\",\"background_tasks\":[{\"id\":\"x\"\",\"status\":\"running\"}],\"session_crons\":[{}]}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/stop",
+  "body": "{\"terminal\":t9,\"transcript_path\":\"/x\",\"background_tasks\":[{\"id\":\"x\",\"status\":\"running\"}],\"sesssion_crons\":[{}]}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/stop",
+  "body": "{\"terminal\":\"t9\",\"traanscript_path\":\"/x\",\"becground_tasks\":[{\"id\":\"x\",\"status\":\"running\"}],\"session_crons\":[{}]}",
+  "answer": "204 ",
+  "said": [
+   "log|claude mod: terminal t9 reported its turn's end: running_tasks=0 session_crons=1",
+   "stop|t9||[]|1"
+  ]
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/stop",
+  "body": "{\"terminal\":\"t9\",\"transcript_path\":\"/x\",\"backgground_tasks\":[{\"id\":\"x\",\"status\":\"running\"}],\"session_crons\":[{}]}",
+  "answer": "204 ",
+  "said": [
+   "log|claude mod: terminal t9 reported its turn's end: running_tasks=0 session_crons=1",
+   "stop|t9|/x|[]|1"
+  ]
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/stop",
+  "body": "{\"terminal\":\"t9\",\"transcript_path\":\"//x\",\"background_tasks\"[{\"id\":\"x\",\"status\":\"running\"}],\"session_crons\":[{}]}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/stop",
+  "body": "{\"terminal\":\"t9\",\"transcript_path\":\"/x\",\"backgrround_tasks\":[{\"id\":\"x\",\"status\":\"running\"}],\"session_crons\":[{}]}",
+  "answer": "204 ",
+  "said": [
+   "log|claude mod: terminal t9 reported its turn's end: running_tasks=0 session_crons=1",
+   "stop|t9|/x|[]|1"
+  ]
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/stop",
+  "body": "{\"terminaal\":\"t9\",\"transcript_path\":\"/x\",\"background_tasks\":[{\"id\":\"x\",\"status\":\"running\"}],\"session_crons\":[{}]}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/stop",
+  "body": "{\"terminal\":\"t9\",\"trascript_path\":\"/x\",\"b}ckground_tasks\":[{\"id\":\"x\",\"status\":\"running\"}],\"session_crons\":[{}]}",
+  "answer": "204 ",
+  "said": [
+   "log|claude mod: terminal t9 reported its turn's end: running_tasks=0 session_crons=1",
+   "stop|t9||[]|1"
+  ]
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/stop",
+  "body": "{\"terminal\":\"t9\",\"transcripn_path\":\"/x\",\"background_tasks\":[{\"id\":\"x\",nstatus\":\"running\"}]\"session_crons\":[{}]}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/stop",
+  "body": "{\"terminal\":\"t9\",\"transcript_path\":\"/x\",\"background_tasks\":[{\"id\":\"x\",\"status\":\"running\"}],\"sessio_crons\":[{}]}",
+  "answer": "204 ",
+  "said": [
+   "log|claude mod: terminal t9 reported its turn's end: running_tasks=1 session_crons=0",
+   "stop|t9|/x|[{\"id\":\"x\",\"wakes\":\"exit\"}]|0"
+  ]
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/stop",
+  "body": "{\"terminal\":\"t9\",\"transcript_path\":\"/x\",\"background_tasks\":[{\"id\":\"x\",\"status\":\"running\"}],\"session_ctons\":[{}]}",
+  "answer": "204 ",
+  "said": [
+   "log|claude mod: terminal t9 reported its turn's end: running_tasks=1 session_crons=0",
+   "stop|t9|/x|[{\"id\":\"x\",\"wakes\":\"exit\"}]|0"
+  ]
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/stop",
+  "body": "{\"terminal\":\"t9\",\"transcript_path\":\"/x\",\"background_tasks\":[{\"id\":\"x\"\"status\":\"running\"}],\"session_crons\":[{}]}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/stop",
+  "body": "{\"termminal\":\"t9\",\"transcript_path\":\"/xx\",\"bckground_tasks\":[{\"id\":\"x\",\"status\":\"running\"}],\"session_crons\":[{}]}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/stop",
+  "body": "{\"terminal\":\"t9\",\"transcript_ath\":\"/x\",\"background_tasks\":[{\"\"id\":\"x\",\"statu\":\"running\"}],\"session_crons\":[{}]}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/stop",
+  "body": "{\"terminal\":\"t9\",\"transcript_paath\":\"/x\",\"background_tasks\":[{\"id\":\"x\",\"statu\":\"running\"}],\"session_crons\":[{}]}",
+  "answer": "204 ",
+  "said": [
+   "log|claude mod: terminal t9 reported its turn's end: running_tasks=0 session_crons=1",
+   "stop|t9||[]|1"
+  ]
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/stop",
+  "body": "{\"term]nal\":\"t9\",\"transcript_path\":\"/x\",\"background_tasks\":[{\"id\":\"x\",status\":\"running\"}],\"session_crons\":[{}]}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/stop",
+  "body": "{\"terminal\":\"t9\",\"transcr:ptt_path\":\"/x\",\"background_tasks\":[{\"id\":\"xe,\"status\":\"running\"}],\"session_crons\":[{}]}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/stop",
+  "body": "{\"terminal\"t\"t9\",\"transcript_path\":\"/x\",\"background_tasks\"[{\"id\":\"x\",\"statuss\":\"running\"}],\"session_crons\":[{}]}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/stop",
+  "body": "{\"terminal\":\"t9\",\"transcript_ath\":\"/x\",\"background_tasks\":[{\"id\":\"x\",\"staus\":\"running\"}],\"session_crons\":[{}]}",
+  "answer": "204 ",
+  "said": [
+   "log|claude mod: terminal t9 reported its turn's end: running_tasks=0 session_crons=1",
+   "stop|t9||[]|1"
+  ]
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/stop",
+  "body": "{\"terrminal\":\"t9\",\"traanscript_path\":\"/x\",\"background_tasks\":[{\"\"id\":\"x\",\"status\":\"running\"}],\"session_crons\":[{}]}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/stop",
+  "body": "{\"terminal\":\"t9\",\"transcrript_path\":\"/x\",\"background_tasks\":[{\"id\":\"x\",\"staatus\":\"}unning\"}],\"session_crons\":[{}]}",
+  "answer": "204 ",
+  "said": [
+   "log|claude mod: terminal t9 reported its turn's end: running_tasks=0 session_crons=1",
+   "stop|t9||[]|1"
+  ]
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/stop",
+  "body": "{\"terminal\":.t9\",\"transcript_path\":\"/x\",\"backgrou-d_tasks\":[{\"id\":\"x\",0status\":\"running\"}],\"session_crons\":[{}]}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/stop",
+  "body": "{\"terminal\":\"t9\",\"transcript_path\":\"/x\",\"background_tasks\":[{\"id\":\"x\",\"status\":\"runnning\"}}],\"session_crons\":[{}]}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/stop",
+  "body": "{\"terminal\":\"t9\",\"transcriptpath\":\"/x\",\"background_tasks\":[{\"id\":\"x\",\"status\":\"runnning\"}}],\"session_crons\":[{}]}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/stop",
+  "body": "{\"terminal\":\"t9\",\"transcript_path\":\"/x\",\"backgrund_tasks\":[{\"id\":\"x\",\"status\":\"running\"}],\"session_crons\":[{}]}",
+  "answer": "204 ",
+  "said": [
+   "log|claude mod: terminal t9 reported its turn's end: running_tasks=0 session_crons=1",
+   "stop|t9|/x|[]|1"
+  ]
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/stop",
+  "body": "{\"terminal\":\"t9\",\"tanscript_path\":\"/x\",\"background_tasks\":[{\"id\":\"x\",\"status\":\"running\"}]],\"tession_crons\":[{}]}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/stop",
+  "body": "{\"temiinal\":\"t9\",\"transcript_ath\":\"/x\",\"background_tasks\":[{\"id\":\"x\",\"status\":\"running\"}],\"session_crons\":[{}]}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/stop",
+  "body": "{\"terminal\":\"t9\",\"transcript_path\":\"/x\",\"backgground_tasks\":[{\"id\":\"x\",\"sttatus\":,running\"}],\"session_crons\":[{}]}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/stop",
+  "body": "{\"terminal\":\"t9\",\"transcript_path\":\"/x\",\"background_tasks\":[{\"id\":\"x\",\"status\":\"running\"}],\"sessiion_crons\":[{}]}",
+  "answer": "204 ",
+  "said": [
+   "log|claude mod: terminal t9 reported its turn's end: running_tasks=1 session_crons=0",
+   "stop|t9|/x|[{\"id\":\"x\",\"wakes\":\"exit\"}]|0"
+  ]
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/stop",
+  "body": "{\"terminal\":\"t9\",\"transcript_path\":\"/x\",\"background_taeks\":[{\"id\":\"x\",\"status\":\"running\"}],\"session_crons\"\":[{}]}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/stop",
+  "body": "{\"\"terminal\":\"t9\",\"transcript_path\":\"/x\",\"background_tasks\":[{\"id\":\"x\",\"status\":\"running\"}]],\"session_crons\":[{}]}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/stop",
+  "body": "{\"terminal\":\"t9\",\"tran1cript_path\":\"/x\",\"background_tasks\":[{\"id\":\"x\",\"status\":\"running\"}],\"session_crons\":[{}]}",
+  "answer": "204 ",
+  "said": [
+   "log|claude mod: terminal t9 reported its turn's end: running_tasks=1 session_crons=1",
+   "stop|t9||[{\"id\":\"x\",\"wakes\":\"exit\"}]|1"
+  ]
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/stop",
+  "body": "{\"terminal\":\"t9\",\"tran\\cript_path\":\"/x\",\"background_tass\":[{\"id\":\"x\",\"status\":\"running\"}],\"sessiion_crons\":[{}]}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/stop",
+  "body": "{\"terminal\":\"t9\",\"transcript_path\":\"/x\",\"background_tasks\":[{\"id:\"x\",\"status\":\"running\"}],\"session_crons\":[{}]}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/turn",
+  "body": "{\"terminal\":\"t9\",\"insttance\":\"a\",\"turn\":\"t\",\"running\":false}",
+  "answer": "204 ",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/turn",
+  "body": "{\"terminal\":\"t9\",\"instance\":\"a\",\"turn\":\"t\",\"running\":false}",
+  "answer": "204 ",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/turn",
+  "body": "{\"terminal\":\"t9\",\"instance\":\"a\",\"turn\":\"t\",\"runninng\":false}",
+  "answer": "204 ",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/turn",
+  "body": "{\"terminal\":\"t9\",\"instance\":\"a\",\"tuurn\":\"t\",\"running\":false}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/turn",
+  "body": "{\"termminal\":\"t9\",\"instane\":\"a\",\"turn\":\"t\",\"running\":false}",
+  "answer": "204 ",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/turn",
+  "body": "{\"terminal\":\"t9\",\"instance\":\"a\",\"turn\":\"t\",\"rnning\"::false}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/turn",
+  "body": "{\"terminal\":tt9\",,\"insance\":\"a\",\"turn\":\"t\",\"running\":false}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/turn",
+  "body": "{\"terminal\":\"t9\",\"instance\":\"a\",\"turn\":\"t\",\"running\":fallse}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/turn",
+  "body": "{\"tterminal\":\"t9\",\"instance\":\"a\",\"turn\":\"t\",\"running\":false}",
+  "answer": "204 ",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/turn",
+  "body": "{\"terminal\":\"t9\"[\"instance\":\"a\",\"turn\":\"te,\"running\":false}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/turn",
+  "body": "{\"terminal\":\"t9\",\"instance\":\"a\",\"turn:\"t\",\"running\":false}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/turn",
+  "body": "{\"erminal\":\"t9\",\"instance\":\"a\",\"1urn\":\"t\",\"running\":false}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/turn",
+  "body": "{\"terminal\":\"t9\",\"insta-ce\":\"a\",\"turn\":\"t\",\"running\"false}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/turn",
+  "body": "{\"terminal\":\"t9\",\"instance\":\"a\",\"turn\":\"t\",\"running\":false}",
+  "answer": "204 ",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/turn",
+  "body": "{\"terminall\":\"t9\",\"instance\":\"a\",\"turn\":\"t\",\"running\":false}",
+  "answer": "204 ",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/turn",
+  "body": "{\"terminal\":\"t9\",\"instance\":\"a\",\"turn-:\"t\",\"running\":false}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/turn",
+  "body": "{\"terminal\":\"t9\",\"instance\":\"a\",\"turn\":\"t\",\"rrunning\":false}",
+  "answer": "204 ",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/turn",
+  "body": "{\"terminal\":\"t9\",instance\"\":\"a\",\"turn\":\"t\",\"running\":false}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/turn",
+  "body": "{\"termial\":\"t9\",\"instance\":.a\",\"turn\":\"\",\"running\":false}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/turn",
+  "body": "{\"terminal0:\"t9\",\"instance\":\"a\",\"turn\":\"t\",\"running\":ffalse}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/turn",
+  "body": "{\"terminal\":\"t9\",\"instane\":\"a\",\"turn\":\"t\",\"running\":false}",
+  "answer": "204 ",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/turn",
+  "body": "{\"termin{l\":\"t9\",\"instance\":\"a\",\"turn\":\"t\",,\"running\":falsse}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/turn",
+  "body": "{\"terminal\":\"t9\",\"insta[ce\":\"a\",\"tur\":\"t\",\"running\":false}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/turn",
+  "body": "{\"terminal\":\"t9\",\"instance\":\"a\",\"turn\":\"t\",\"running:alse}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/turn",
+  "body": "{\"terminal\":\"t9\",\"instance\":\"a\"\",\"turn\":\"t\",\"running\":false}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/turn",
+  "body": "{\"terminal\":\"t9\",\"instan1e\":\"a\",\"turn\":\\t\",\"running\":fallse}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/turn",
+  "body": "{\"terminal\":\"t9\",\"instance\":\"a\",\"turn\":\"t\",\"running\":false}",
+  "answer": "204 ",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/turn",
+  "body": "{\"terminal\":\"t9\",\"instance\"\":\"a\",\"turn\":\"t\",\"running\":false}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/turn",
+  "body": "e\"terminal\":\"t9,\"instance\":\"a\",\"turn\":\"t\",\"running\":fale}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/turn",
+  "body": "{\"termi:al\":\"t9\",\"instance\":\"\"\",\"turn\":\"t\",\"running\":fa.se}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/turn",
+  "body": "{terminall\":\"t9\",\"instance\":\"a\",\"turn\":\"t\",\"running\":false}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/turn",
+  "body": "{\"termina-\":\"t9\",\"instance\":\"\",\"turn\":\"t\",\"running\":fase}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/turn",
+  "body": "{\"terminal\":\"tt9\",\"instance\":\"a\",\"turn\":\"t\",\"running\":false}",
+  "answer": "204 ",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/turn",
+  "body": "{\"terminal\":\"t9\",\"instace\":\"a\",\"turn\":\"t\",\"runniing\":false}",
+  "answer": "204 ",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/turn",
+  "body": "{\"terminal\":\"t9,\"instance\":\"a\",\"turn\"::\"t\",\"runnig\":false}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/turn",
+  "body": "{\"terminal::\"t9\",\"instance\":\"a\",\"turn\":t\",\"running\":f1lse}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/turn",
+  "body": "{\\terminal\":\"t9\",\"instance\"\"n\"a\",\"turn\":\"t\",\"running\":false}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/turn",
+  "body": "{\"terminal\":\"t9\",\"instance\":\"a\",\"t}rn\":\"t\",\"runing\":false}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/turn",
+  "body": "{\"terminal\":\"t9\"]\"instance\"\"a\",\"turn\":\"t\",\"running\":false}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "send",
+  "as": "damaged",
+  "at": "POST /claude/turn",
+  "body": "{\"terninal\"::\"t9\",\"instancce\":\"a\",\"turn\":\"t\",\"running\":false}",
+  "answer": "400",
+  "said": []
+ },
+ {
+  "do": "poll",
+  "as": "open",
+  "at": "terminal=t1&instance=z",
+  "arms": "claude-mod-poll-hold",
+  "answer": "",
+  "said": [
+   "reach|session-of-t1|true|"
+  ]
+ },
+ {
+  "do": "stop",
+  "answer": "",
+  "said": []
+ },
+ {
+  "do": "reply",
+  "as": "open",
+  "answer": "hung up",
+  "said": []
+ },
+ {
+  "do": "launch",
+  "at": "t3",
+  "answer": "launch claude: the Claude Code mod, which carries attn's input to Claude, did not start: listen: the daemon is stopping; retry once it is back",
+  "said": []
+ }
+]

@@ -147,6 +147,84 @@ fn parse_row(
     row
 }
 
+/// Go's internal/ask adds this to goldmark in place of its tables.
+pub(super) fn split_cells(node: NodeId, source: &[u8], pc: &mut Context) {
+    let lines = pc.tree.lines(node).to_vec();
+    for i in 1..lines.len() {
+        let columns = delimiter_columns(&lines[i].value(source));
+        if columns == 0 {
+            continue;
+        }
+        let mut cells = row_cells(lines[i - 1], source);
+        if cells.len() != columns {
+            return;
+        }
+        for &line in &lines[i + 1..] {
+            cells.extend(row_cells(line, source).into_iter().take(columns));
+        }
+        let parent = pc.tree.parent(node).expect("paragraph is in the tree");
+        let mut after = node;
+        for cell in cells {
+            let paragraph = pc.tree.add(Kind::Paragraph);
+            pc.tree.lines_mut(paragraph).push(cell);
+            pc.tree.insert_after(parent, after, paragraph);
+            after = paragraph;
+        }
+        pc.tree.lines_mut(node).truncate(i - 1);
+        if i == 1 {
+            pc.tree.remove_child(parent, node);
+        }
+        return;
+    }
+}
+
+/// None is 0, as a row that is no delimiter has.
+fn delimiter_columns(line: &[u8]) -> usize {
+    if indent_width(line, 0).0 > 3 {
+        return 0;
+    }
+    let mut columns: Vec<&[u8]> = line.split(|&b| b == b'|').collect();
+    if is_blank(columns[0]) {
+        columns.remove(0);
+    }
+    if columns.last().is_some_and(|last| is_blank(last)) {
+        columns.pop();
+    }
+    let is_delimiter = |column: &&[u8]| {
+        let column = std::str::from_utf8(column).unwrap_or_default().trim();
+        let dashes = column.strip_prefix(':').unwrap_or(column);
+        let dashes = dashes.strip_suffix(':').unwrap_or(dashes);
+        !dashes.is_empty() && dashes.bytes().all(|b| b == b'-')
+    };
+    if columns.iter().all(is_delimiter) {
+        columns.len()
+    } else {
+        0
+    }
+}
+
+fn row_cells(line: Segment, source: &[u8]) -> Vec<Segment> {
+    let line = line.trim_left_space(source).trim_right_space(source);
+    let value = line.value(source);
+    let (mut start, mut stop) = (0, value.len());
+    if value.first() == Some(&b'|') {
+        start = 1;
+    }
+    if stop > start && value[stop - 1] == b'|' && (stop < 2 || value[stop - 2] != b'\\') {
+        stop -= 1;
+    }
+    let mut cells = Vec::new();
+    let mut from = start;
+    for i in start..=stop {
+        if i == stop || value[i] == b'|' && (i == 0 || value[i - 1] != b'\\') {
+            let cell = Segment::new(line.start + from as isize, line.start + i as isize);
+            cells.push(cell.trim_left_space(source).trim_right_space(source));
+            from = i + 1;
+        }
+    }
+    cells
+}
+
 pub(super) fn split_escaped_pipes(pc: &mut Context) {
     let mut entries = std::mem::take(&mut pc.escaped_pipes);
     for i in 0..entries.len() {

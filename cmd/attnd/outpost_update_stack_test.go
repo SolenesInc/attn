@@ -350,6 +350,7 @@ func TestSSHInstallRefusalsKeepTheBinary(t *testing.T) {
 			if tc.name == "newer-schema" {
 				remote.Start()
 				remote.Stop()
+				remote.LetAHomeStart()
 				recordMigrationFromANewerBuild(t, filepath.Join(remote.Dir, "home.db"))
 			}
 			ssh.Use(home.World)

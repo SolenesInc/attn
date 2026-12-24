@@ -1,0 +1,48 @@
+//! Go's internal/surface/catalog. The table itself is generated from the Go one by make generate-types.
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Type {
+    Text,
+    Flag,
+    Choice,
+    Date,
+    Action,
+    Keys,
+    TextList,
+    Rows,
+}
+
+#[derive(Debug)]
+pub struct Prop {
+    pub name: &'static str,
+    pub kind: Type,
+    pub required: bool,
+    pub choices: &'static [&'static str],
+    pub doc: &'static str,
+}
+
+#[derive(Debug)]
+pub struct Event {
+    pub name: &'static str,
+    pub fields: &'static str,
+    pub doc: &'static str,
+}
+
+#[derive(Debug)]
+pub struct Kind {
+    pub name: &'static str,
+    pub summary: &'static str,
+    pub children: bool,
+    pub props: &'static [Prop],
+    pub events: &'static [Event],
+    pub plain: &'static str,
+    /// A Luau screen already calls `ui.<name>` as Rune or attn defines it, with its own props; the surface draws the kind
+    /// with the same parts.
+    pub rune: bool,
+}
+
+include!("catalog_generated.rs");
+
+pub fn named(name: &str) -> Option<&'static Kind> {
+    KINDS.iter().find(|kind| kind.name == name)
+}

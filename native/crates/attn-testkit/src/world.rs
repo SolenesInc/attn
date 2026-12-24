@@ -739,6 +739,28 @@ impl World {
         self.main_frame(0.0);
     }
 
+    /// Has an agent ask for `request` while nobody is at the windows, and returns the app's answer
+    /// once they rest, or none when they rest without one. The answer to a press at a point waits
+    /// on a read that a read asked for: a window draws a frame for that, but a windowless
+    /// `Runtime` does not report it, so each window draws one more after such a press.
+    pub fn agent_asks(
+        &mut self,
+        request: attn_protocol::TileRequestMessage,
+    ) -> Option<crate::daemon::Request> {
+        let id = request.request_id.clone();
+        let points = request.action == "press" && request.keys.is_none();
+        self.daemon.emit(request);
+        self.settle();
+        if points {
+            self.main_frame(0.0);
+            for tile in &mut self.tiles {
+                tile.advance(Duration::ZERO);
+            }
+        }
+        self.await_heard();
+        (self.daemon.sent_of("tile_result").into_iter()).find(|r| r["request_id"] == id.as_str())
+    }
+
     /// Returns once the daemon has heard every message the app's link sent it.
     fn await_heard(&self) {
         loop {
@@ -937,8 +959,9 @@ impl World {
 
     /// Delivers what each side sent until both are quiet, on frames that move no time and draw
     /// only once the links have taken in what the daemons sent, so a frame never runs on before a
-    /// change the daemon already sent. With no `sampler` the window lands its motion; with one,
-    /// each frame is recorded and the motion keeps running.
+    /// change the daemon already sent. A window draws only when something asks it to, as an idle
+    /// one does. With no `sampler` the window lands its motion; with one, each frame is recorded
+    /// and the motion keeps running.
     fn exchange(&mut self, mut sampler: Option<&mut rune::motion_gate::Sampler>) {
         loop {
             self.await_delivery();
@@ -1168,6 +1191,7 @@ impl World {
         frame.width = f64::from(size.0);
         frame.height = f64::from(size.1);
         drop(frame);
+        tile.advance(Duration::ZERO);
         self.settle();
     }
 
@@ -1192,7 +1216,9 @@ impl World {
 
     /// Changes a popped-out window's visibility without closing its tile.
     pub fn cover_tile_window(&mut self, key: &str, covered: bool) {
-        self.tile_mut(key).runtime.set_live_visible(!covered);
+        let tile = self.tile_mut(key);
+        tile.runtime.set_live_visible(!covered);
+        tile.advance(Duration::ZERO);
         self.settle();
     }
 

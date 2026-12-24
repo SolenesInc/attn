@@ -255,6 +255,9 @@ pub(crate) fn on_module_row(
     call: CardCall,
     tx: &mut Tx,
 ) {
+    if call != CardCall::Left && !crate::module::draws_agent(state, place, at) {
+        return;
+    }
     let host = Host::Screen {
         place: place.clone(),
         at: at.clone(),

@@ -101,9 +101,14 @@ land
 ```
 
 `land` is wired through `land.toml` (`scripts/land-resolve.sh`,
-`scripts/land-gate.sh`, `scripts/land-record.sh`). Use
+`scripts/land-gate.sh`, `scripts/land-recheck.sh`, `scripts/land-record.sh`). Use
 `git push --no-verify` only when `land` cannot run, after running
 `scripts/land-gate.sh` yourself.
+
+When `main` moved during the gate, `scripts/land-recheck.sh` runs
+`make check-rust` on the rebased commits, if they or the commits that arrived
+touch the Rust workspace. When it fails, follow `land guide` on a failed
+recheck.
 
 One selected scenario adds about five minutes, and 23 added about 17. The gate
 prints the run's URL while checks run, cancels the scenario run if checks fail,

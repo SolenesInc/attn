@@ -3,8 +3,9 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
+use std::sync::Arc;
 
-use rune::Image;
+use rune::{Image, ImageCache, ImageLimits, SurfaceFit};
 
 /// The pictures a host gives the screens of one module, by the `src` a screen names: the image
 /// once it is there, `None` when the host cannot show it. A `src` the map lacks is still coming.
@@ -41,4 +42,47 @@ pub(crate) fn moved(before: Option<&Pictures>, now: Option<&Pictures>, src: &str
 pub(crate) fn draw(drawn: &mut Drawn, src: &str, w: f32) {
     let widest = drawn.entry(src.to_owned()).or_insert(w);
     *widest = widest.max(w);
+}
+
+/// `bytes` for a picture that draws at most `width` points wide at `scale`, as tall as its own
+/// shape makes it: it holds no more pixels than that takes.
+pub fn load_across(
+    cache: &ImageCache,
+    bytes: impl Into<Arc<[u8]>>,
+    width: f32,
+    scale: f32,
+) -> Image {
+    sized_across(cache, bytes, width, scale, ImageLimits::default())
+}
+
+/// [`load_across`], with an animation held as its first frame alone.
+pub fn load_across_still(
+    cache: &ImageCache,
+    bytes: impl Into<Arc<[u8]>>,
+    width: f32,
+    scale: f32,
+) -> Image {
+    let limits = ImageLimits::default().with_first_frame_only(true);
+    sized_across(cache, bytes, width, scale, limits)
+}
+
+fn sized_across(
+    cache: &ImageCache,
+    bytes: impl Into<Arc<[u8]>>,
+    width: f32,
+    scale: f32,
+    limits: ImageLimits,
+) -> Image {
+    let bytes = bytes.into();
+    if is_drawing(&bytes) {
+        return cache.load_with_limits(bytes, limits);
+    }
+    let any_height = [width, f32::MAX / scale];
+    cache.load_resized_with_limits(bytes, any_height, scale, SurfaceFit::Fit, limits)
+}
+
+/// Whether `bytes` are an SVG, plain or gzipped: no photo format starts as either does.
+fn is_drawing(bytes: &[u8]) -> bool {
+    let markup = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes);
+    bytes.starts_with(&[0x1f, 0x8b]) || markup.trim_ascii_start().starts_with(b"<")
 }

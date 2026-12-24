@@ -25,6 +25,8 @@ jobs:
   rust:
     name: ${{ inputs.os }}
     runs-on: ${{ inputs.os }}
+    # Healthy, 2026-12-24: 13 min on macos-15 (run 51535715554), 19.5 min on ubuntu-24.04 (run 51547485126).
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
 
@@ -76,7 +78,6 @@ jobs:
           out: ${{ runner.temp }}/attn-cli-out/attn
 
       - name: Rustfmt and clippy
-        if: runner.os == 'Linux'
         run: make check-rust
 
       - name: Cargo test

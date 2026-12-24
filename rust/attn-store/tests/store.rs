@@ -1,0 +1,357 @@
+//! What the values from Go cannot show: threads, wakes, and files that the store writes.
+#![allow(clippy::disallowed_methods, clippy::disallowed_types)]
+
+mod play;
+
+use std::path::Path;
+
+use attn_protocol::CopyRow;
+use attn_rt::bus::log::EventLog;
+use attn_rt::docstore::{Change, DocumentsMemo, Schema, Write};
+use attn_rt::{CancelCtx, files};
+use attn_store::{DeleteProfileFacts, trim_garden_receipts};
+use play::World;
+use serde_json::json;
+
+fn a_folder() -> (tempfile::TempDir, World) {
+    let dir = tempfile::tempdir().unwrap();
+    let mirror = play::new_folder(dir.path(), &[]);
+    let world = World::open(dir.path(), &mirror);
+    (dir, world)
+}
+
+fn a_setting(value: &str) -> CopyRow {
+    serde_json::from_value(json!({
+        "table": "settings", "key": "theme", "columns": {"key": "theme", "value": value}
+    }))
+    .unwrap()
+}
+
+fn an_outpost(dir: &Path) {
+    let outpost =
+        "INSERT INTO machines (id, name, transport, added_at) VALUES ('box', 'box', 'ssh', '')";
+    play::execute(&dir.join("home.db"), &[outpost.to_string()]);
+}
+
+#[tokio::test]
+async fn a_row_queued_for_an_outpost_wakes_who_waits_for_it() {
+    let (dir, world) = a_folder();
+    an_outpost(dir.path());
+    let home = world.store.home();
+    let queued = home.outbox_changed();
+    home.set_setting("theme", "dark", Vec::new()).await.unwrap();
+    queued.await;
+    let batch = home.outbox_batch("box", 1 << 20).await.unwrap();
+    assert_eq!(batch.rows[0].key, "theme");
+}
+
+#[tokio::test]
+async fn a_copy_whose_caller_gave_up_writes_nothing() {
+    let (_dir, world) = a_folder();
+    let (ctx, giving_up) = CancelCtx::background().with_cancel();
+    giving_up.cancel();
+    let mirror = world.store.mirror();
+    let refused = mirror
+        .apply_copy(&ctx, "home-1", vec![a_setting("dark")])
+        .await;
+    assert_eq!(refused.unwrap_err().to_string(), "context canceled");
+    assert!(!mirror.active());
+}
+
+#[tokio::test]
+async fn a_snapshot_is_a_whole_home_that_only_its_owner_reads() {
+    use std::os::unix::fs::PermissionsExt;
+    let (dir, world) = a_folder();
+    let home = world.store.home();
+    home.set_setting("theme", "dark", Vec::new()).await.unwrap();
+    let to = dir.path().join("copy.db");
+    files::here(|fs| fs.write(&to, b"an older copy", 0o644)).unwrap();
+    home.snapshot(&to, |_| Ok(())).await.unwrap();
+    let mode = files::here(|fs| fs.metadata(&to))
+        .unwrap()
+        .permissions()
+        .mode();
+    assert_eq!(mode & 0o777, 0o600);
+    assert_eq!(the_theme_in(&to), "dark");
+}
+
+#[tokio::test]
+async fn a_backup_is_a_whole_home_that_only_its_owner_reads() {
+    let (dir, world) = a_folder();
+    let (store, backups) = (&world.store, dir.path().join("backups"));
+    let set = store.set_setting("theme", "dark", Vec::new());
+    set.await.unwrap();
+    let first = store.home().backup_now(&backups).await.unwrap();
+    let second = store.home().backup_now(&backups).await.unwrap();
+    assert_ne!(first, second);
+    let names = files::here(|fs| fs.read_dir(&backups)).unwrap();
+    assert_eq!(names.len(), 2);
+    for backup in [first, second] {
+        assert_eq!(the_theme_in(&backup), "dark");
+        use std::os::unix::fs::PermissionsExt;
+        let about = files::here(|fs| fs.metadata(&backup)).unwrap();
+        assert_eq!(about.permissions().mode() & 0o777, 0o600);
+    }
+    store.close().await.unwrap();
+    let refused = store.home().backup_now(&backups).await.unwrap_err();
+    assert_eq!(refused.to_string(), "sql: database is closed");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn after_writes_of_one_setting_at_once_memory_and_row_agree() {
+    let (dir, world) = a_folder();
+    let store = world.store.clone();
+    let writes = (0..200).map(|n: i32| {
+        let store = store.clone();
+        async move {
+            let value = n.to_string();
+            store
+                .set_setting("theme", &value, Vec::new())
+                .await
+                .unwrap();
+        }
+    });
+    let all: tokio::task::JoinSet<()> = writes.collect();
+    all.join_all().await;
+    let saved = the_theme_in(&dir.path().join("home.db"));
+    assert_eq!(store.setting("theme"), saved);
+}
+
+fn the_theme_in(home: &Path) -> String {
+    let conn = rusqlite::Connection::open(home).unwrap();
+    let query = "SELECT value FROM settings WHERE key = 'theme'";
+    conn.query_row(query, [], |row| row.get(0)).unwrap()
+}
+
+#[tokio::test]
+async fn home_db_alone_has_every_write_once_the_store_is_closed() {
+    let (dir, world) = a_folder();
+    let (store, ctx) = (&world.store, CancelCtx::background());
+    for (key, value) in [("theme", "dark"), ("projects_directory", "/src")] {
+        store.set_setting(key, value, Vec::new()).await.unwrap();
+    }
+    let copied = vec![a_setting("light")];
+    let copied = store.mirror().apply_copy(&ctx, "home-1", copied).await;
+    copied.unwrap();
+    let another_process = ["home", "machine", "mirror"].map(|file| {
+        let file = dir.path().join(format!("{file}.db"));
+        let conn = rusqlite::Connection::open(&file).unwrap();
+        let count = "SELECT count(*) FROM sqlite_master";
+        conn.query_row(count, [], |_| Ok(())).unwrap();
+        (conn, file)
+    });
+    store.close().await.unwrap();
+    for (_, file) in &another_process {
+        let wal = files::here(|fs| fs.metadata(format!("{}-wal", file.display())));
+        assert_eq!(wal.unwrap().len(), 0, "{}", file.display());
+    }
+    let home = &another_process[0].1;
+    let copy = dir.path().join("copy.db");
+    let content = files::here(|fs| fs.read(home)).unwrap();
+    files::here(|fs| fs.write(&copy, content, 0o600)).unwrap();
+    assert_eq!(the_theme_in(&copy), "dark");
+}
+
+#[tokio::test]
+async fn a_close_says_when_home_db_did_not_get_its_writes() {
+    let (dir, world) = a_folder();
+    let home = dir.path().join("home.db");
+    files::here(|fs| fs.rename(&home, dir.path().join("moved.db"))).unwrap();
+    files::here(|fs| fs.create_dir(&home, 0o700)).unwrap();
+    let refused = world.store.close().await.unwrap_err().to_string();
+    assert!(refused.contains("home.db"), "{refused}");
+}
+
+#[tokio::test]
+async fn a_close_that_nobody_waited_for_can_be_asked_again() {
+    let (dir, world) = a_folder();
+    let (held, is_held) = tokio::sync::oneshot::channel();
+    let (go_on, goes_on) = std::sync::mpsc::channel();
+    let (home, to) = (world.store.home(), dir.path().join("copy.db"));
+    let snapshot = tokio::spawn(async move {
+        let hold = move |_: &Path| {
+            held.send(()).unwrap();
+            goes_on.recv().unwrap();
+            Ok(())
+        };
+        home.snapshot(&to, hold).await
+    });
+    is_held.await.unwrap();
+    let store = world.store.clone();
+    let mut close = Box::pin(async move { store.close().await });
+    let set = async || world.store.set_setting("theme", "dark", Vec::new()).await;
+    loop {
+        tokio::select! {
+            biased;
+            closed = &mut close => panic!("closed beside a snapshot: {closed:?}"),
+            set = set() => if set.is_err() { break },
+        }
+    }
+    drop(close);
+    go_on.send(()).unwrap();
+    snapshot.await.unwrap().unwrap();
+    world.store.close().await.unwrap();
+}
+
+#[tokio::test]
+async fn a_snapshot_makes_no_home_db_where_it_was_taken_away() {
+    let (dir, world) = a_folder();
+    let (home, to) = (dir.path().join("home.db"), dir.path().join("copy.db"));
+    files::here(|fs| fs.remove_file(&home)).unwrap();
+    world
+        .store
+        .home()
+        .snapshot(&to, |_| Ok(()))
+        .await
+        .unwrap_err();
+    assert!(!home.exists());
+}
+
+#[tokio::test]
+async fn a_snapshot_of_a_closed_store_is_refused_and_makes_no_home_db() {
+    let (dir, world) = a_folder();
+    let (home, to) = (dir.path().join("home.db"), dir.path().join("copy.db"));
+    world.store.close().await.unwrap();
+    files::here(|fs| fs.remove_file(&home)).unwrap();
+    let refused = world.store.home().snapshot(&to, |_| Ok(())).await;
+    assert_eq!(refused.unwrap_err().to_string(), "sql: database is closed");
+    assert!(!home.exists());
+}
+
+#[tokio::test]
+async fn a_worktree_counts_for_its_repository_and_a_folder_that_is_gone_is_forgotten() {
+    let (dir, world) = a_folder();
+    let store = &world.store;
+    let at = |name: &str| dir.path().join(name).to_str().unwrap().to_string();
+    let git_dir = format!("gitdir: {}\n", at("main/.git/worktrees/linked"));
+    files::here(|fs| {
+        fs.create_dir_all(at("main/.git/worktrees/linked"), 0o755)?;
+        fs.write(
+            at("main/.git/worktrees/linked/commondir"),
+            b"../..\n",
+            0o644,
+        )?;
+        fs.create_dir_all(at("linked/inside"), 0o755)?;
+        fs.write(at("linked/.git"), git_dir, 0o644)?;
+        fs.create_dir_all(at("gone"), 0o755)
+    })
+    .unwrap();
+    for name in ["main", "linked/inside", "gone"] {
+        let (own, path) = (store.machine_id(), at(name));
+        store.upsert_recent_location("work", own, &path, "").await;
+    }
+    files::here(|fs| fs.remove_dir_all(at("gone"))).unwrap();
+    let found = store.recent_locations("work", 0, true).await;
+    let main = at("main");
+    let [location] = &found[..] else {
+        panic!("one repository: {found:?}");
+    };
+    assert_eq!((&location.path, location.use_count), (&main, 2));
+    assert_eq!(location.repo_root.as_ref(), Some(&main));
+    store.close().await.unwrap();
+    let rows = &play::read_rows(dir.path())["home.recent_locations"];
+    let paths: Vec<_> = rows.iter().map(|row| row["path"].clone()).collect();
+    assert_eq!(paths, [json!(main)]);
+}
+
+#[tokio::test]
+async fn what_is_remembered_of_documents_forgets_those_of_a_deleted_profile() {
+    let (_dir, world) = a_folder();
+    let (store, docs) = (&world.store, world.store.documents());
+    let (profile, _) = store.create_profile("Work", "").await.unwrap();
+    docs.define(Schema::declare("core/garden", "seeds", &[], &[]).unwrap())
+        .await
+        .unwrap();
+    let seed = json!({"id": "s-1", "profile_id": profile.id, "status": "harvested"});
+    let put = Write {
+        namespace: "core/garden".into(),
+        collection: "seeds".into(),
+        id: "s-1".into(),
+        change: Change::Put(seed.to_string()),
+        expected: None,
+    };
+    docs.commit(put).await.unwrap();
+    let of = docs.collection("core/garden", "seeds").await.unwrap();
+    let memo = DocumentsMemo::default();
+    let seeds = || {
+        let read = || async { Ok(docs.all(&of).await?.len()) };
+        docs.remember(&memo, &of, read, |kept, _| async move { Ok(kept) })
+    };
+    assert_eq!(seeds().await.unwrap(), 1);
+    let revision = store.live_profile(&profile.id).await.unwrap().revision;
+    let facts = DeleteProfileFacts::default();
+    let deleted = store.delete_profile(&profile.id, revision, 0, facts).await;
+    deleted.unwrap();
+    assert_eq!(seeds().await.unwrap(), 0);
+}
+
+#[tokio::test]
+async fn what_is_remembered_of_documents_follows_an_outpost_pinned_under_a_new_id() {
+    let (dir, world) = a_folder();
+    an_outpost(dir.path());
+    let docs = world.store.documents();
+    let bodies = [
+        ("dispatches", json!({"machine": "box"})),
+        ("beds", json!({"repo_paths": [{"machine": "box"}]})),
+    ];
+    for (name, body) in bodies {
+        let schema = Schema::declare("core/garden", name, &[], &[]).unwrap();
+        docs.define(schema).await.unwrap();
+        let put = Write {
+            namespace: "core/garden".into(),
+            collection: name.into(),
+            id: "one".into(),
+            change: Change::Put(body.to_string()),
+            expected: None,
+        };
+        docs.commit(put).await.unwrap();
+    }
+    let dispatches = docs.collection("core/garden", "dispatches").await.unwrap();
+    let beds = docs.collection("core/garden", "beds").await.unwrap();
+    let memos = [DocumentsMemo::default(), DocumentsMemo::default()];
+    let remembered = async || {
+        let mut bodies = Vec::new();
+        for (memo, of) in memos.iter().zip([&dispatches, &beds]) {
+            let read = || async { Ok(docs.all(of).await?.remove(0).body) };
+            let kept = docs.remember(memo, of, read, |kept, _| async move { Ok(kept) });
+            bodies.push(kept.await.unwrap());
+        }
+        bodies
+    };
+    let of = |machine: &str| {
+        [
+            json!({"machine": machine}).to_string(),
+            json!({"repo_paths": [{"machine": machine}]}).to_string(),
+        ]
+    };
+    assert_eq!(remembered().await, of("box"));
+    let pinned = world
+        .store
+        .pin_outpost("box", "moved", "hk", "d", Vec::new());
+    pinned.await.unwrap();
+    assert_eq!(remembered().await, of("moved"));
+}
+
+#[tokio::test]
+async fn a_closed_store_refuses_and_has_run_what_was_asked_before() {
+    let (dir, world) = a_folder();
+    let store = &world.store;
+    let written = store.set_setting("theme", "dark", Vec::new());
+    let (written, ()) = tokio::join!(written, async { store.close().await.unwrap() });
+    written.unwrap();
+    assert!(
+        store
+            .set_setting("theme", "light", Vec::new())
+            .await
+            .is_err()
+    );
+    store.close().await.unwrap();
+    let log = EventLog::new(store.database(), Box::new(trim_garden_receipts));
+    let nothing = log.append(Vec::new(), std::time::SystemTime::UNIX_EPOCH);
+    assert!(nothing.await.unwrap().is_empty());
+    let rows = play::read_rows(dir.path());
+    assert_eq!(
+        rows["home.settings"],
+        [json!({"key": "theme", "value": "dark"})]
+    );
+}

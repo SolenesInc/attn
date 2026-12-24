@@ -1,0 +1,35 @@
+[package]
+name = "attn-asks"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+attn-documents = { path = "../attn-documents" }
+attn-foundation = { path = "../attn-foundation" }
+attn-garden = { path = "../attn-garden" }
+attn-git = { path = "../attn-git" }
+attn-harness = { path = "../attn-harness" }
+attn-livedoc = { path = "../attn-livedoc" }
+attn-markdown = { path = "../attn-markdown" }
+attn-modules = { path = "../attn-modules" }
+attn-network = { path = "../attn-network" }
+attn-protocol = { path = "../../cli/protocol", features = ["missing_as_zero"] }
+attn-rt = { path = "../attn-rt" }
+attn-transcript = { path = "../attn-transcript" }
+bstr = "1.14.0"
+jiff = "=1.1.1"
+libc = "=0.2.191"
+regex = "1.13.2"
+rusqlite = "=0.42.0"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = { version = "=1.0.154", features = ["float_roundtrip", "raw_value"] }
+sha2 = "0.11.1"
+tokio = { version = "=1.55.0", features = ["io-util", "macros", "process", "time"] }
+
+[dev-dependencies]
+tempfile = "3"
+tokio = { version = "=1.55.0", features = ["macros", "rt-multi-thread", "time"] }

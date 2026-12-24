@@ -1,8 +1,13 @@
 use std::collections::HashMap;
+use std::hash::Hash;
 
-pub fn changed<'a>(a: &[&'a str], b: &[&'a str], budget: usize) -> (Vec<bool>, Vec<bool>, bool) {
+pub fn changed<T: Copy + Eq + Hash>(
+    a: &[T],
+    b: &[T],
+    budget: usize,
+) -> (Vec<bool>, Vec<bool>, bool) {
     let mut ids = HashMap::new();
-    let mut intern = |tokens: &[&'a str]| -> Vec<usize> {
+    let mut intern = |tokens: &[T]| -> Vec<usize> {
         tokens
             .iter()
             .map(|&t| {

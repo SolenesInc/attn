@@ -1,0 +1,370 @@
+[
+ {
+  "changes": [
+   {
+    "after": "{\"cards\":{\"a\":1}}",
+    "moved": true,
+    "path": [
+     "cards"
+    ],
+    "value": "{\"a\":1}"
+   }
+  ],
+  "name": "a put of a new name"
+ },
+ {
+  "changes": [
+   {
+    "after": "{\"cards\":{\"a\":[1,\"x\",true]}}",
+    "moved": true,
+    "path": [
+     "cards"
+    ],
+    "value": "{\"a\":[1,\"x\",true]}"
+   },
+   {
+    "after": "{\"cards\":{\"a\":[1,\"x\",true]}}",
+    "moved": false,
+    "path": [
+     "cards"
+    ],
+    "value": "{\"a\":[1,\"x\",true]}"
+   }
+  ],
+  "name": "a put of the value already there"
+ },
+ {
+  "changes": [
+   {
+    "after": "{\"cards\":{\"a\":1,\"b\":2}}",
+    "moved": true,
+    "path": [
+     "cards"
+    ],
+    "value": "{\"a\":1,\"b\":2}"
+   },
+   {
+    "after": "{\"cards\":{\"a\":1,\"b\":2}}",
+    "moved": false,
+    "path": [
+     "cards"
+    ],
+    "value": "{\"b\":2,\"a\":1}"
+   }
+  ],
+  "name": "keys in another order are the same value"
+ },
+ {
+  "changes": [
+   {
+    "after": "{\"cards\":{\"7\":{\"title\":\"x\"}}}",
+    "moved": true,
+    "path": [
+     "cards",
+     "7",
+     "title"
+    ],
+    "value": "\"x\""
+   }
+  ],
+  "name": "a put below what is missing makes the tables"
+ },
+ {
+  "changes": [
+   {
+    "after": "{\"cards\":[1,2]}",
+    "moved": true,
+    "path": [
+     "cards"
+    ],
+    "value": "[1,2]"
+   },
+   {
+    "after": "{\"cards\":{\"0\":\"x\"}}",
+    "moved": true,
+    "path": [
+     "cards",
+     "0"
+    ],
+    "value": "\"x\""
+   }
+  ],
+  "name": "a put below what is no table replaces it"
+ },
+ {
+  "changes": [
+   {
+    "after": "{\"cards\":{\"a\":1,\"b\":2}}",
+    "moved": true,
+    "path": [
+     "cards"
+    ],
+    "value": "{\"a\":1,\"b\":2}"
+   },
+   {
+    "after": "{\"cards\":{\"b\":2}}",
+    "moved": true,
+    "path": [
+     "cards",
+     "a"
+    ]
+   },
+   {
+    "after": "{\"cards\":{\"b\":2}}",
+    "moved": false,
+    "path": [
+     "cards",
+     "a"
+    ]
+   }
+  ],
+  "name": "a removal"
+ },
+ {
+  "changes": [
+   {
+    "after": "{\"cards\":1}",
+    "moved": true,
+    "path": [
+     "cards"
+    ],
+    "value": "1"
+   },
+   {
+    "after": "{}",
+    "moved": true,
+    "path": [
+     "cards"
+    ]
+   }
+  ],
+  "name": "a removal of a whole name"
+ },
+ {
+  "changes": [
+   {
+    "after": "{}",
+    "moved": false,
+    "path": [
+     "cards",
+     "a",
+     "b"
+    ]
+   }
+  ],
+  "name": "a removal below what is missing makes nothing"
+ },
+ {
+  "changes": [
+   {
+    "after": "{\"cards\":1}",
+    "moved": true,
+    "path": [
+     "cards"
+    ],
+    "value": "1"
+   },
+   {
+    "after": "{\"cards\":1}",
+    "moved": false,
+    "path": [
+     "cards",
+     "a"
+    ]
+   }
+  ],
+  "name": "a removal below what is no table"
+ },
+ {
+  "changes": [
+   {
+    "after": "{}",
+    "moved": false,
+    "path": [],
+    "value": "1"
+   },
+   {
+    "after": "{}",
+    "moved": false,
+    "path": []
+   }
+  ],
+  "name": "an empty path moves nothing"
+ },
+ {
+  "changes": [
+   {
+    "after": "{\"cards\":[]}",
+    "moved": true,
+    "path": [
+     "cards"
+    ],
+    "value": "[]"
+   },
+   {
+    "after": "{\"cards\":{}}",
+    "moved": true,
+    "path": [
+     "cards"
+    ],
+    "value": "{}"
+   }
+  ],
+  "name": "a list and a table are not the same"
+ },
+ {
+  "changes": [
+   {
+    "after": "{\"cards\":1}",
+    "moved": true,
+    "path": [
+     "cards"
+    ],
+    "value": "1"
+   },
+   {
+    "after": "{\"cards\":\"1\"}",
+    "moved": true,
+    "path": [
+     "cards"
+    ],
+    "value": "\"1\""
+   }
+  ],
+  "name": "a text and a number are not the same"
+ },
+ {
+  "changes": [
+   {
+    "after": "{\"cards\":{\"a\":null}}",
+    "moved": true,
+    "path": [
+     "cards"
+    ],
+    "value": "{\"a\":null}"
+   },
+   {
+    "after": "{\"cards\":{}}",
+    "moved": true,
+    "path": [
+     "cards"
+    ],
+    "value": "{}"
+   }
+  ],
+  "name": "a null inside a value is kept"
+ },
+ {
+  "changes": [
+   {
+    "after": "{\"cards\":1}",
+    "moved": true,
+    "path": [
+     "cards"
+    ],
+    "value": "1"
+   },
+   {
+    "after": "{\"cards\":1.0}",
+    "moved": true,
+    "path": [
+     "cards"
+    ],
+    "value": "1.0"
+   },
+   {
+    "after": "{\"cards\":1.00}",
+    "moved": true,
+    "path": [
+     "cards"
+    ],
+    "value": "1.00"
+   }
+  ],
+  "name": "one number written two ways"
+ },
+ {
+  "changes": [
+   {
+    "after": "{\"cards\":100.0}",
+    "moved": true,
+    "path": [
+     "cards"
+    ],
+    "value": "100.0"
+   },
+   {
+    "after": "{\"cards\":1e2}",
+    "moved": true,
+    "path": [
+     "cards"
+    ],
+    "value": "1e2"
+   }
+  ],
+  "name": "an exponent and a fraction"
+ },
+ {
+  "changes": [
+   {
+    "after": "{\"cards\":9007199254740993}",
+    "moved": true,
+    "path": [
+     "cards"
+    ],
+    "value": "9007199254740993"
+   },
+   {
+    "after": "{\"cards\":9007199254740992}",
+    "moved": true,
+    "path": [
+     "cards"
+    ],
+    "value": "9007199254740992"
+   }
+  ],
+  "name": "integers that a double does not tell apart"
+ },
+ {
+  "changes": [
+   {
+    "after": "{\"cards\":18446744073709551617}",
+    "moved": true,
+    "path": [
+     "cards"
+    ],
+    "value": "18446744073709551617"
+   },
+   {
+    "after": "{\"cards\":18446744073709551616}",
+    "moved": true,
+    "path": [
+     "cards"
+    ],
+    "value": "18446744073709551616"
+   }
+  ],
+  "name": "integers past 64 bits"
+ },
+ {
+  "changes": [
+   {
+    "after": "{\"cards\":0}",
+    "moved": true,
+    "path": [
+     "cards"
+    ],
+    "value": "0"
+   },
+   {
+    "after": "{\"cards\":-0}",
+    "moved": true,
+    "path": [
+     "cards"
+    ],
+    "value": "-0"
+   }
+  ],
+  "name": "a negative zero"
+ }
+]

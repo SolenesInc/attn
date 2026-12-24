@@ -245,6 +245,93 @@ describe('an artifact the phone holds open', () => {
   })
 })
 
+describe('a surface the phone shows', () => {
+  const surfaceCommands = () =>
+    cloudRelay.commands.filter((command) => command.cmd === 'surface_open' || command.cmd === 'surface_close')
+  const open = { cmd: 'surface_open', surface: 'sf-1' }
+
+  it('gives each view of it the whole tree, opens it again after a reconnect, and closes it with the last view', async () => {
+    await connect()
+    const heard: Array<unknown> = []
+    const stopFirst = link.watchSurface('sf-1', (change) => heard.push(change))
+    const heardSecond: Array<unknown> = []
+    const stopSecond = link.watchSurface('sf-1', (change) => heardSecond.push(change))
+    await vi.advanceTimersByTimeAsync(1)
+    expect(surfaceCommands()).toEqual([open, open])
+
+    const nodes = { said: { k: 'text', p: { text: 'Hello' }, parent: '', at: 'a' } }
+    const tell = (change: object) =>
+      cloudRelay.sockets[0]!.toPhone({ event: 'surface_changed', surface: 'sf-1', ...change })
+    tell({ title: 'Checks', nodes })
+    tell({ too_large_bytes: 5_000_000 })
+    tell({ off: true })
+    tell({ closed: true })
+    cloudRelay.sockets[0]!.toPhone({ event: 'surface_changed', surface: 'sf-2', closed: true })
+    await vi.advanceTimersByTimeAsync(1)
+    expect(heard).toEqual([
+      { status: 'open', title: 'Checks', nodes },
+      { status: 'too large' },
+      { status: 'off' },
+      { status: 'closed' },
+    ])
+    expect(heardSecond).toEqual(heard)
+
+    cloudRelay.homeAnswersPings = false
+    await vi.advanceTimersByTimeAsync(pingIntervalMs + pongDeadlineMs)
+    cloudRelay.homeAnswersPings = true
+    await vi.advanceTimersByTimeAsync(100)
+    expect(surfaceCommands()).toEqual([open, open, open])
+
+    stopFirst()
+    stopSecond()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(surfaceCommands().slice(3)).toEqual([{ cmd: 'surface_close', surface: 'sf-1' }])
+  })
+
+  it('fails an action whose answer the connection lost', async () => {
+    await connect()
+    const acted = link.request({ cmd: 'surface_action', surface: 'sf-1' })
+    const lost = expect(acted).rejects.toThrow()
+    cloudRelay.homeAnswersPings = false
+    await vi.advanceTimersByTimeAsync(pingIntervalMs + pongDeadlineMs)
+    await lost
+  })
+})
+
+describe('the module cards a phone shows', () => {
+  const cardCommands = () =>
+    cloudRelay.commands.filter(({ cmd }) => cmd === 'card_watch' || cmd === 'card_unwatch')
+  const sink = { shown: () => {}, fed: () => {} }
+
+  it('names each module and its subjects once, again after a reconnect, and stops with the last card', async () => {
+    await connect()
+    const first = link.openCard({ module: 'poll', screen: 'vote', subject: { ask: 'a-1' } }, sink)
+    const second = link.openCard({ module: 'poll', screen: 'vote', subject: { ask: 'a-1' } }, sink)
+    await vi.advanceTimersByTimeAsync(1)
+    const one = { cmd: 'card_watch', module: 'poll', subjects: [{ ask: 'a-1' }] }
+    expect(cardCommands()).toEqual([one])
+
+    const third = link.openCard({ module: 'poll', screen: 'vote', subject: { bot: 'b-1' } }, sink)
+    await vi.advanceTimersByTimeAsync(1)
+    const two = { ...one, subjects: [{ ask: 'a-1' }, { bot: 'b-1' }] }
+    expect(cardCommands()).toEqual([one, two])
+
+    cloudRelay.homeAnswersPings = false
+    await vi.advanceTimersByTimeAsync(pingIntervalMs + pongDeadlineMs)
+    cloudRelay.homeAnswersPings = true
+    await vi.advanceTimersByTimeAsync(100)
+    expect(cardCommands()).toEqual([one, two, two])
+
+    first.close()
+    third.close()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(cardCommands().slice(3)).toEqual([one])
+    second.close()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(cardCommands().slice(4)).toEqual([{ cmd: 'card_unwatch', module: 'poll' }])
+  })
+})
+
 describe('a phone keeps its home’s garden', () => {
   const seed = (id: string, title: string) => ({
     id,

@@ -76,6 +76,31 @@ export const keepParsed = (markdowns: Iterable<string>) => {
   parsed = kept
 }
 
+const surfaceAddress = /^attn:\/\/surface\/([^/?#]+)\/?(?:#.*)?$/
+
+/** The surface that an address names. */
+export const surfaceLink = (url: string): string | null => surfaceAddress.exec(url)?.[1] ?? null
+
+/** The surfaces that a text links, each once, in the order of their first link. */
+export const linkedSurfaces = (
+  markdown: string,
+  { root, definitions } = parsedMarkdown(markdown),
+): ReadonlyArray<string> => {
+  if (!markdown.includes('attn://surface/')) return []
+  const linked = new Set<string>()
+  walk(root, (node) => {
+    const url =
+      node.type === 'link'
+        ? node.url
+        : node.type === 'linkReference'
+          ? definitions.get(node.identifier)
+          : undefined
+    const surface = url === undefined ? null : surfaceLink(url)
+    if (surface !== null) linked.add(surface)
+  })
+  return [...linked]
+}
+
 export type Visuals = { readonly images: ReadonlyArray<string>; readonly diagrams: ReadonlyArray<string> }
 
 export const visualsOf = (markdowns: ReadonlyArray<string>): Visuals => {

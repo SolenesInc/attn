@@ -1,0 +1,1946 @@
+{
+ "families": [
+  "",
+  "seed",
+  "agent",
+  "seed check",
+  "seed_check",
+  "session",
+  "pr",
+  "no_such_family",
+  "Seed",
+  "-seed-"
+ ],
+ "hand": [
+  {
+   "hits": [
+    "",
+    "alpha_beacon",
+    "beacon_run",
+    "cronJobRun",
+    "delta_run",
+    "gamma_run",
+    "getPRStatus",
+    "list_user_groups",
+    "list_users",
+    "seed",
+    "term_info",
+    "terminal_open",
+    "İndex_Tür"
+   ],
+   "next": null,
+   "options": {
+    "limit": 25
+   },
+   "remaining": 0,
+   "total": 13
+  },
+  {
+   "hits": [
+    "seed"
+   ],
+   "next": null,
+   "options": {
+    "family": "seed",
+    "limit": 25
+   },
+   "remaining": 0,
+   "total": 1
+  },
+  {
+   "hits": [
+    "list_user_groups",
+    "list_users"
+   ],
+   "next": null,
+   "options": {
+    "family": "iam",
+    "limit": 25
+   },
+   "remaining": 0,
+   "total": 2
+  },
+  {
+   "hits": [
+    "term_info"
+   ],
+   "next": null,
+   "options": {
+    "family": "term",
+    "limit": 25
+   },
+   "remaining": 0,
+   "total": 1
+  },
+  {
+   "hits": [
+    "alpha_beacon",
+    "beacon_run",
+    "gamma_run",
+    "delta_run"
+   ],
+   "next": null,
+   "options": {
+    "query": "beacon",
+    "limit": 25
+   },
+   "remaining": 0,
+   "total": 4
+  },
+  {
+   "hits": [],
+   "next": null,
+   "options": {
+    "query": "beacon",
+    "family": "seed",
+    "limit": 25
+   },
+   "remaining": 0,
+   "total": 0
+  },
+  {
+   "hits": [],
+   "next": null,
+   "options": {
+    "query": "beacon",
+    "family": "iam",
+    "limit": 25
+   },
+   "remaining": 0,
+   "total": 0
+  },
+  {
+   "hits": [],
+   "next": null,
+   "options": {
+    "query": "beacon",
+    "family": "term",
+    "limit": 25
+   },
+   "remaining": 0,
+   "total": 0
+  },
+  {
+   "hits": [
+    "alpha_beacon",
+    "beacon_run",
+    "gamma_run",
+    "delta_run"
+   ],
+   "next": null,
+   "options": {
+    "query": "beacon routine",
+    "limit": 25
+   },
+   "remaining": 0,
+   "total": 4
+  },
+  {
+   "hits": [],
+   "next": null,
+   "options": {
+    "query": "beacon routine",
+    "family": "seed",
+    "limit": 25
+   },
+   "remaining": 0,
+   "total": 0
+  },
+  {
+   "hits": [],
+   "next": null,
+   "options": {
+    "query": "beacon routine",
+    "family": "iam",
+    "limit": 25
+   },
+   "remaining": 0,
+   "total": 0
+  },
+  {
+   "hits": [],
+   "next": null,
+   "options": {
+    "query": "beacon routine",
+    "family": "term",
+    "limit": 25
+   },
+   "remaining": 0,
+   "total": 0
+  },
+  {
+   "hits": [
+    "list_users",
+    "list_user_groups"
+   ],
+   "next": null,
+   "options": {
+    "query": "users",
+    "limit": 25
+   },
+   "remaining": 0,
+   "total": 2
+  },
+  {
+   "hits": [],
+   "next": null,
+   "options": {
+    "query": "users",
+    "family": "seed",
+    "limit": 25
+   },
+   "remaining": 0,
+   "total": 0
+  },
+  {
+   "hits": [
+    "list_users",
+    "list_user_groups"
+   ],
+   "next": null,
+   "options": {
+    "query": "users",
+    "family": "iam",
+    "limit": 25
+   },
+   "remaining": 0,
+   "total": 2
+  },
+  {
+   "hits": [],
+   "next": null,
+   "options": {
+    "query": "users",
+    "family": "term",
+    "limit": 25
+   },
+   "remaining": 0,
+   "total": 0
+  },
+  {
+   "hits": [],
+   "next": null,
+   "options": {
+    "query": "send-to-chief",
+    "limit": 25
+   },
+   "remaining": 0,
+   "total": 0
+  },
+  {
+   "hits": [],
+   "next": null,
+   "options": {
+    "query": "send-to-chief",
+    "family": "seed",
+    "limit": 25
+   },
+   "remaining": 0,
+   "total": 0
+  },
+  {
+   "hits": [],
+   "next": null,
+   "options": {
+    "query": "send-to-chief",
+    "family": "iam",
+    "limit": 25
+   },
+   "remaining": 0,
+   "total": 0
+  },
+  {
+   "hits": [],
+   "next": null,
+   "options": {
+    "query": "send-to-chief",
+    "family": "term",
+    "limit": 25
+   },
+   "remaining": 0,
+   "total": 0
+  },
+  {
+   "hits": [
+    "seed"
+   ],
+   "next": null,
+   "options": {
+    "query": "  seed / check, (report)! ",
+    "limit": 25
+   },
+   "remaining": 0,
+   "total": 1
+  },
+  {
+   "hits": [
+    "seed"
+   ],
+   "next": null,
+   "options": {
+    "query": "  seed / check, (report)! ",
+    "family": "seed",
+    "limit": 25
+   },
+   "remaining": 0,
+   "total": 1
+  },
+  {
+   "hits": [],
+   "next": null,
+   "options": {
+    "query": "  seed / check, (report)! ",
+    "family": "iam",
+    "limit": 25
+   },
+   "remaining": 0,
+   "total": 0
+  },
+  {
+   "hits": [],
+   "next": null,
+   "options": {
+    "query": "  seed / check, (report)! ",
+    "family": "term",
+    "limit": 25
+   },
+   "remaining": 0,
+   "total": 0
+  },
+  {
+   "hits": [
+    "getPRStatus",
+    "gamma_run"
+   ],
+   "next": null,
+   "options": {
+    "query": "statuses",
+    "limit": 25
+   },
+   "remaining": 0,
+   "total": 2
+  },
+  {
+   "hits": [],
+   "next": null,
+   "options": {
+    "query": "statuses",
+    "family": "seed",
+    "limit": 25
+   },
+   "remaining": 0,
+   "total": 0
+  },
+  {
+   "hits": [],
+   "next": null,
+   "options": {
+    "query": "statuses",
+    "family": "iam",
+    "limit": 25
+   },
+   "remaining": 0,
+   "total": 0
+  },
+  {
+   "hits": [],
+   "next": null,
+   "options": {
+    "query": "statuses",
+    "family": "term",
+    "limit": 25
+   },
+   "remaining": 0,
+   "total": 0
+  },
+  {
+   "hits": [],
+   "next": null,
+   "options": {
+    "query": "watches",
+    "limit": 25
+   },
+   "remaining": 0,
+   "total": 0
+  },
+  {
+   "hits": [],
+   "next": null,
+   "options": {
+    "query": "watches",
+    "family": "seed",
+    "limit": 25
+   },
+   "remaining": 0,
+   "total": 0
+  },
+  {
+   "hits": [],
+   "next": null,
+   "options": {
+    "query": "watches",
+    "family": "iam",
+    "limit": 25
+   },
+   "remaining": 0,
+   "total": 0
+  },
+  {
+   "hits": [],
+   "next": null,
+   "options": {
+    "query": "watches",
+    "family": "term",
+    "limit": 25
+   },
+   "remaining": 0,
+   "total": 0
+  },
+  {
+   "hits": [],
+   "next": null,
+   "options": {
+    "query": "queries",
+    "limit": 25
+   },
+   "remaining": 0,
+   "total": 0
+  },
+  {
+   "hits": [],
+   "next": null,
+   "options": {
+    "query": "queries",
+    "family": "seed",
+    "limit": 25
+   },
+   "remaining": 0,
+   "total": 0
+  },
+  {
+   "hits": [],
+   "next": null,
+   "options": {
+    "query": "queries",
+    "family": "iam",
+    "limit": 25
+   },
+   "remaining": 0,
+   "total": 0
+  },
+  {
+   "hits": [],
+   "next": null,
+   "options": {
+    "query": "queries",
+    "family": "term",
+    "limit": 25
+   },
+   "remaining": 0,
+   "total": 0
+  },
+  {
+   "hits": [],
+   "next": null,
+   "options": {
+    "query": "setting",
+    "limit": 25
+   },
+   "remaining": 0,
+   "total": 0
+  },
+  {
+   "hits": [],
+   "next": null,
+   "options": {
+    "query": "setting",
+    "family": "seed",
+    "limit": 25
+   },
+   "remaining": 0,
+   "total": 0
+  },
+  {
+   "hits": [],
+   "next": null,
+   "options": {
+    "query": "setting",
+    "family": "iam",
+    "limit": 25
+   },
+   "remaining": 0,
+   "total": 0
+  },
+  {
+   "hits": [],
+   "next": null,
+   "options": {
+    "query": "setting",
+    "family": "term",
+    "limit": 25
+   },
+   "remaining": 0,
+   "total": 0
+  },
+  {
+   "hits": [
+    "cronJobRun"
+   ],
+   "next": null,
+   "options": {
+    "query": "cronjob",
+    "limit": 25
+   },
+   "remaining": 0,
+   "total": 1
+  },
+  {
+   "hits": [],
+   "next": null,
+   "options": {
+    "query": "cronjob",
+    "family": "seed",
+    "limit": 25
+   },
+   "remaining": 0,
+   "total": 0
+  },
+  {
+   "hits": [],
+   "next": null,
+   "options": {
+    "query": "cronjob",
+    "family": "iam",
+    "limit": 25
+   },
+   "remaining": 0,
+   "total": 0
+  },
+  {
+   "hits": [],
+   "next": null,
+   "options": {
+    "query": "cronjob",
+    "family": "term",
+    "limit": 25
+   },
+   "remaining": 0,
+   "total": 0
+  },
+  {
+   "hits": [
+    "getPRStatus",
+    "gamma_run"
+   ],
+   "next": null,
+   "options": {
+    "query": "pr status",
+    "limit": 25
+   },
+   "remaining": 0,
+   "total": 2
+  },
+  {
+   "hits": [],
+   "next": null,
+   "options": {
+    "query": "pr status",
+    "family": "seed",
+    "limit": 25
+   },
+   "remaining": 0,
+   "total": 0
+  },
+  {
+   "hits": [],
+   "next": null,
+   "options": {
+    "query": "pr status",
+    "family": "iam",
+    "limit": 25
+   },
+   "remaining": 0,
+   "total": 0
+  },
+  {
+   "hits": [],
+   "next": null,
+   "options": {
+    "query": "pr status",
+    "family": "term",
+    "limit": 25
+   },
+   "remaining": 0,
+   "total": 0
+  },
+  {
+   "hits": [
+    "term_info",
+    "terminal_open"
+   ],
+   "next": null,
+   "options": {
+    "query": "term",
+    "limit": 25
+   },
+   "remaining": 0,
+   "total": 2
+  },
+  {
+   "hits": [],
+   "next": null,
+   "options": {
+    "query": "term",
+    "family": "seed",
+    "limit": 25
+   },
+   "remaining": 0,
+   "total": 0
+  },
+  {
+   "hits": [],
+   "next": null,
+   "options": {
+    "query": "term",
+    "family": "iam",
+    "limit": 25
+   },
+   "remaining": 0,
+   "total": 0
+  },
+  {
+   "hits": [
+    "term_info"
+   ],
+   "next": null,
+   "options": {
+    "query": "term",
+    "family": "term",
+    "limit": 25
+   },
+   "remaining": 0,
+   "total": 1
+  },
+  {
+   "hits": [],
+   "next": null,
+   "options": {
+    "query": "ter",
+    "limit": 25
+   },
+   "remaining": 0,
+   "total": 0
+  },
+  {
+   "hits": [],
+   "next": null,
+   "options": {
+    "query": "ter",
+    "family": "seed",
+    "limit": 25
+   },
+   "remaining": 0,
+   "total": 0
+  },
+  {
+   "hits": [],
+   "next": null,
+   "options": {
+    "query": "ter",
+    "family": "iam",
+    "limit": 25
+   },
+   "remaining": 0,
+   "total": 0
+  },
+  {
+   "hits": [],
+   "next": null,
+   "options": {
+    "query": "ter",
+    "family": "term",
+    "limit": 25
+   },
+   "remaining": 0,
+   "total": 0
+  },
+  {
+   "hits": [
+    "terminal_open",
+    "term_info"
+   ],
+   "next": null,
+   "options": {
+    "query": "term open",
+    "limit": 25
+   },
+   "remaining": 0,
+   "total": 2
+  },
+  {
+   "hits": [],
+   "next": null,
+   "options": {
+    "query": "term open",
+    "family": "seed",
+    "limit": 25
+   },
+   "remaining": 0,
+   "total": 0
+  },
+  {
+   "hits": [],
+   "next": null,
+   "options": {
+    "query": "term open",
+    "family": "iam",
+    "limit": 25
+   },
+   "remaining": 0,
+   "total": 0
+  },
+  {
+   "hits": [
+    "term_info"
+   ],
+   "next": null,
+   "options": {
+    "query": "term open",
+    "family": "term",
+    "limit": 25
+   },
+   "remaining": 0,
+   "total": 1
+  },
+  {
+   "hits": [],
+   "next": null,
+   "options": {
+    "query": "zzzz",
+    "limit": 25
+   },
+   "remaining": 0,
+   "total": 0
+  },
+  {
+   "hits": [],
+   "next": null,
+   "options": {
+    "query": "zzzz",
+    "family": "seed",
+    "limit": 25
+   },
+   "remaining": 0,
+   "total": 0
+  },
+  {
+   "hits": [],
+   "next": null,
+   "options": {
+    "query": "zzzz",
+    "family": "iam",
+    "limit": 25
+   },
+   "remaining": 0,
+   "total": 0
+  },
+  {
+   "hits": [],
+   "next": null,
+   "options": {
+    "query": "zzzz",
+    "family": "term",
+    "limit": 25
+   },
+   "remaining": 0,
+   "total": 0
+  },
+  {
+   "hits": [],
+   "next": null,
+   "options": {
+    "query": "index",
+    "limit": 25
+   },
+   "remaining": 0,
+   "total": 0
+  },
+  {
+   "hits": [],
+   "next": null,
+   "options": {
+    "query": "index",
+    "family": "seed",
+    "limit": 25
+   },
+   "remaining": 0,
+   "total": 0
+  },
+  {
+   "hits": [],
+   "next": null,
+   "options": {
+    "query": "index",
+    "family": "iam",
+    "limit": 25
+   },
+   "remaining": 0,
+   "total": 0
+  },
+  {
+   "hits": [],
+   "next": null,
+   "options": {
+    "query": "index",
+    "family": "term",
+    "limit": 25
+   },
+   "remaining": 0,
+   "total": 0
+  },
+  {
+   "hits": [
+    "İndex_Tür"
+   ],
+   "next": null,
+   "options": {
+    "query": "tür",
+    "limit": 25
+   },
+   "remaining": 0,
+   "total": 1
+  },
+  {
+   "hits": [],
+   "next": null,
+   "options": {
+    "query": "tür",
+    "family": "seed",
+    "limit": 25
+   },
+   "remaining": 0,
+   "total": 0
+  },
+  {
+   "hits": [],
+   "next": null,
+   "options": {
+    "query": "tür",
+    "family": "iam",
+    "limit": 25
+   },
+   "remaining": 0,
+   "total": 0
+  },
+  {
+   "hits": [],
+   "next": null,
+   "options": {
+    "query": "tür",
+    "family": "term",
+    "limit": 25
+   },
+   "remaining": 0,
+   "total": 0
+  },
+  {
+   "hits": [
+    "İndex_Tür"
+   ],
+   "next": null,
+   "options": {
+    "query": "gr",
+    "limit": 25
+   },
+   "remaining": 0,
+   "total": 1
+  },
+  {
+   "hits": [],
+   "next": null,
+   "options": {
+    "query": "gr",
+    "family": "seed",
+    "limit": 25
+   },
+   "remaining": 0,
+   "total": 0
+  },
+  {
+   "hits": [],
+   "next": null,
+   "options": {
+    "query": "gr",
+    "family": "iam",
+    "limit": 25
+   },
+   "remaining": 0,
+   "total": 0
+  },
+  {
+   "hits": [],
+   "next": null,
+   "options": {
+    "query": "gr",
+    "family": "term",
+    "limit": 25
+   },
+   "remaining": 0,
+   "total": 0
+  },
+  {
+   "hits": [
+    "İndex_Tür"
+   ],
+   "next": null,
+   "options": {
+    "query": "İndex_Tür",
+    "limit": 25
+   },
+   "remaining": 0,
+   "total": 1
+  },
+  {
+   "hits": [],
+   "next": null,
+   "options": {
+    "query": "İndex_Tür",
+    "family": "seed",
+    "limit": 25
+   },
+   "remaining": 0,
+   "total": 0
+  },
+  {
+   "hits": [],
+   "next": null,
+   "options": {
+    "query": "İndex_Tür",
+    "family": "iam",
+    "limit": 25
+   },
+   "remaining": 0,
+   "total": 0
+  },
+  {
+   "hits": [],
+   "next": null,
+   "options": {
+    "query": "İndex_Tür",
+    "family": "term",
+    "limit": 25
+   },
+   "remaining": 0,
+   "total": 0
+  },
+  {
+   "hits": [
+    "seed"
+   ],
+   "next": null,
+   "options": {
+    "query": "seed",
+    "limit": 25
+   },
+   "remaining": 0,
+   "total": 1
+  },
+  {
+   "hits": [
+    "seed"
+   ],
+   "next": null,
+   "options": {
+    "query": "seed",
+    "family": "seed",
+    "limit": 25
+   },
+   "remaining": 0,
+   "total": 1
+  },
+  {
+   "hits": [],
+   "next": null,
+   "options": {
+    "query": "seed",
+    "family": "iam",
+    "limit": 25
+   },
+   "remaining": 0,
+   "total": 0
+  },
+  {
+   "hits": [],
+   "next": null,
+   "options": {
+    "query": "seed",
+    "family": "term",
+    "limit": 25
+   },
+   "remaining": 0,
+   "total": 0
+  },
+  {
+   "hits": [
+    "beacon_run",
+    "delta_run",
+    "gamma_run",
+    "cronJobRun",
+    "alpha_beacon"
+   ],
+   "next": null,
+   "options": {
+    "query": "run",
+    "limit": 25
+   },
+   "remaining": 0,
+   "total": 5
+  },
+  {
+   "hits": [],
+   "next": null,
+   "options": {
+    "query": "run",
+    "family": "seed",
+    "limit": 25
+   },
+   "remaining": 0,
+   "total": 0
+  },
+  {
+   "hits": [],
+   "next": null,
+   "options": {
+    "query": "run",
+    "family": "iam",
+    "limit": 25
+   },
+   "remaining": 0,
+   "total": 0
+  },
+  {
+   "hits": [],
+   "next": null,
+   "options": {
+    "query": "run",
+    "family": "term",
+    "limit": 25
+   },
+   "remaining": 0,
+   "total": 0
+  },
+  {
+   "hits": [
+    "beacon_run",
+    "delta_run",
+    "gamma_run",
+    "cronJobRun",
+    "alpha_beacon"
+   ],
+   "next": null,
+   "options": {
+    "query": "run run run",
+    "limit": 25
+   },
+   "remaining": 0,
+   "total": 5
+  },
+  {
+   "hits": [],
+   "next": null,
+   "options": {
+    "query": "run run run",
+    "family": "seed",
+    "limit": 25
+   },
+   "remaining": 0,
+   "total": 0
+  },
+  {
+   "hits": [],
+   "next": null,
+   "options": {
+    "query": "run run run",
+    "family": "iam",
+    "limit": 25
+   },
+   "remaining": 0,
+   "total": 0
+  },
+  {
+   "hits": [],
+   "next": null,
+   "options": {
+    "query": "run run run",
+    "family": "term",
+    "limit": 25
+   },
+   "remaining": 0,
+   "total": 0
+  }
+ ],
+ "hand_docs": [
+  {
+   "args": [
+    {
+     "doc": "beacon target",
+     "name": "beacon",
+     "required": false,
+     "type": "",
+     "values": []
+    }
+   ],
+   "description": "handles routine work",
+   "effect": "read",
+   "family": "delta",
+   "name": "delta_run",
+   "signature": "delta_run({beacon})",
+   "summary": "run helper"
+  },
+  {
+   "args": [
+    {
+     "doc": "item id",
+     "name": "item",
+     "required": false,
+     "type": "",
+     "values": []
+    }
+   ],
+   "description": "reads routine state",
+   "effect": "read",
+   "family": "gamma",
+   "name": "gamma_run",
+   "signature": "",
+   "summary": "inspect beacon status"
+  },
+  {
+   "args": [],
+   "description": "reads routine state",
+   "effect": "read",
+   "family": "beacon",
+   "name": "beacon_run",
+   "signature": "",
+   "summary": "run helper"
+  },
+  {
+   "args": [],
+   "description": "reads routine state",
+   "effect": "read",
+   "family": "alpha",
+   "name": "alpha_beacon",
+   "signature": "",
+   "summary": "run helper"
+  },
+  {
+   "args": [],
+   "description": "",
+   "effect": "read",
+   "family": "iam",
+   "name": "list_users",
+   "signature": "",
+   "summary": "list account users"
+  },
+  {
+   "args": [],
+   "description": "",
+   "effect": "read",
+   "family": "iam",
+   "name": "list_user_groups",
+   "signature": "",
+   "summary": "list account user groups"
+  },
+  {
+   "args": [],
+   "description": "",
+   "effect": "read",
+   "family": "term",
+   "name": "term_info",
+   "signature": "",
+   "summary": "inspect short term info"
+  },
+  {
+   "args": [],
+   "description": "",
+   "effect": "act",
+   "family": "terminal",
+   "name": "terminal_open",
+   "signature": "",
+   "summary": "open a terminal shell"
+  },
+  {
+   "args": [],
+   "description": "",
+   "effect": "act",
+   "family": "schedule",
+   "name": "cronJobRun",
+   "signature": "",
+   "summary": "run a cron job"
+  },
+  {
+   "args": [],
+   "description": "",
+   "effect": "read",
+   "family": "pr",
+   "name": "getPRStatus",
+   "signature": "",
+   "summary": "read pull request status"
+  },
+  {
+   "args": [],
+   "description": "",
+   "effect": "read",
+   "family": "İndex",
+   "name": "İndex_Tür",
+   "signature": "",
+   "summary": "Größe İstanbul"
+  },
+  {
+   "args": [],
+   "description": "",
+   "effect": "read",
+   "family": "seed",
+   "name": "seed",
+   "signature": "",
+   "summary": ""
+  },
+  {
+   "args": [],
+   "description": "",
+   "effect": "",
+   "family": "",
+   "name": "",
+   "signature": "",
+   "summary": ""
+  }
+ ],
+ "nearest_queries": [
+  "seed_nots",
+  "seedNotes",
+  "term_open",
+  "harvest_seed",
+  "seed_waits",
+  "seed_harv",
+  "seed_notes",
+  "zzzz_unrelated_xyz",
+  "",
+  "_",
+  "seed"
+ ],
+ "page_options": [
+  {},
+  {
+   "limit": -1,
+   "offset": -5
+  },
+  {
+   "limit": 100
+  },
+  {
+   "limit": 1,
+   "offset": 3
+  },
+  {
+   "family": "seed",
+   "limit": 7,
+   "offset": 7
+  },
+  {
+   "family": "seed",
+   "offset": 1000
+  },
+  {
+   "query": "seed",
+   "limit": 3,
+   "offset": 2
+  },
+  {
+   "query": "open terminal",
+   "family": "terminal"
+  },
+  {
+   "query": "zzzz"
+  },
+  {
+   "family": "no_such_family"
+  }
+ ],
+ "queries": [
+  "",
+  " ",
+  "seed",
+  "seeds",
+  "seed note",
+  "seed_note",
+  "seed-note",
+  "seedNote",
+  "SEED NOTE",
+  "note",
+  "notes",
+  "show",
+  "list",
+  "close",
+  "ask the user a question",
+  "open a terminal",
+  "send message to another agent",
+  "watch pull request",
+  "queries",
+  "statuses",
+  "watches",
+  "delegate work",
+  "term",
+  "ter",
+  "sess",
+  "session_list",
+  "mod",
+  "module guide",
+  "browser screenshot",
+  "review",
+  "check report",
+  "wait until deadline",
+  "guide",
+  "vent",
+  "tell",
+  "ask",
+  "skill",
+  "a",
+  "the",
+  "to the of",
+  "zzzzqqqqxxxx",
+  "İSTANBUL ÉCOLE ready",
+  "ＳＥＥＤ",
+  "PRStatus",
+  "getHTTPServer2Go",
+  "x2Y",
+  "harvest seed",
+  "settings get",
+  "addresses boxes pushes uses buses status analysis"
+ ],
+ "receipts": [
+  {
+   "cut": {
+    "a": 1,
+    "b": {
+     "c": 2,
+     "d": 3,
+     "e": [
+      {
+       "c": 4,
+       "f": 5
+      },
+      {
+       "g": 6
+      },
+      7,
+      null
+     ]
+    },
+    "h": [
+     [
+      {
+       "a": 1,
+       "z": 2
+      }
+     ]
+    ],
+    "i": null,
+    "j": "text"
+   },
+   "list": [
+    {
+     "a": 1,
+     "b": {
+      "c": 2,
+      "d": 3,
+      "e": [
+       {
+        "c": 4,
+        "f": 5
+       },
+       {
+        "g": 6
+       },
+       7,
+       null
+      ]
+     },
+     "h": [
+      [
+       {
+        "a": 1,
+        "z": 2
+       }
+      ]
+     ],
+     "i": null,
+     "j": "text"
+    },
+    "x",
+    null
+   ],
+   "names": [],
+   "paths": null,
+   "receipt": {},
+   "result": "{\"a\":1,\"b\":{\"c\":2,\"d\":3,\"e\":[{\"c\":4,\"f\":5},{\"g\":6},7,null]},\"h\":[[{\"a\":1,\"z\":2}]],\"i\":null,\"j\":\"text\"}",
+   "whole": true
+  },
+  {
+   "cut": {
+    "a": 1,
+    "b": {
+     "c": 2,
+     "d": 3,
+     "e": [
+      {
+       "c": 4,
+       "f": 5
+      },
+      {
+       "g": 6
+      },
+      7,
+      null
+     ]
+    },
+    "h": [
+     [
+      {
+       "a": 1,
+       "z": 2
+      }
+     ]
+    ],
+    "i": null,
+    "j": "text"
+   },
+   "list": [
+    {
+     "a": 1,
+     "b": {
+      "c": 2,
+      "d": 3,
+      "e": [
+       {
+        "c": 4,
+        "f": 5
+       },
+       {
+        "g": 6
+       },
+       7,
+       null
+      ]
+     },
+     "h": [
+      [
+       {
+        "a": 1,
+        "z": 2
+       }
+      ]
+     ],
+     "i": null,
+     "j": "text"
+    },
+    "x",
+    null
+   ],
+   "names": [],
+   "paths": [],
+   "receipt": {},
+   "result": "{\"a\":1,\"b\":{\"c\":2,\"d\":3,\"e\":[{\"c\":4,\"f\":5},{\"g\":6},7,null]},\"h\":[[{\"a\":1,\"z\":2}]],\"i\":null,\"j\":\"text\"}",
+   "whole": true
+  },
+  {
+   "cut": {},
+   "list": [
+    {},
+    "x",
+    null
+   ],
+   "names": [
+    ""
+   ],
+   "paths": [
+    ""
+   ],
+   "receipt": {
+    "": {}
+   },
+   "result": "{\"a\":1,\"b\":{\"c\":2,\"d\":3,\"e\":[{\"c\":4,\"f\":5},{\"g\":6},7,null]},\"h\":[[{\"a\":1,\"z\":2}]],\"i\":null,\"j\":\"text\"}",
+   "whole": false
+  },
+  {
+   "cut": {
+    "a": 1
+   },
+   "list": [
+    {
+     "a": 1
+    },
+    "x",
+    null
+   ],
+   "names": [
+    "a"
+   ],
+   "paths": [
+    "a"
+   ],
+   "receipt": {
+    "a": {}
+   },
+   "result": "{\"a\":1,\"b\":{\"c\":2,\"d\":3,\"e\":[{\"c\":4,\"f\":5},{\"g\":6},7,null]},\"h\":[[{\"a\":1,\"z\":2}]],\"i\":null,\"j\":\"text\"}",
+   "whole": false
+  },
+  {
+   "cut": {
+    "b": {
+     "c": 2,
+     "d": 3,
+     "e": [
+      {
+       "c": 4,
+       "f": 5
+      },
+      {
+       "g": 6
+      },
+      7,
+      null
+     ]
+    }
+   },
+   "list": [
+    {
+     "b": {
+      "c": 2,
+      "d": 3,
+      "e": [
+       {
+        "c": 4,
+        "f": 5
+       },
+       {
+        "g": 6
+       },
+       7,
+       null
+      ]
+     }
+    },
+    "x",
+    null
+   ],
+   "names": [
+    "b"
+   ],
+   "paths": [
+    "b"
+   ],
+   "receipt": {
+    "b": {}
+   },
+   "result": "{\"a\":1,\"b\":{\"c\":2,\"d\":3,\"e\":[{\"c\":4,\"f\":5},{\"g\":6},7,null]},\"h\":[[{\"a\":1,\"z\":2}]],\"i\":null,\"j\":\"text\"}",
+   "whole": false
+  },
+  {
+   "cut": {
+    "b": {
+     "c": 2
+    }
+   },
+   "list": [
+    {
+     "b": {
+      "c": 2
+     }
+    },
+    "x",
+    null
+   ],
+   "names": [
+    "b"
+   ],
+   "paths": [
+    "b.c"
+   ],
+   "receipt": {
+    "b": {
+     "c": {}
+    }
+   },
+   "result": "{\"a\":1,\"b\":{\"c\":2,\"d\":3,\"e\":[{\"c\":4,\"f\":5},{\"g\":6},7,null]},\"h\":[[{\"a\":1,\"z\":2}]],\"i\":null,\"j\":\"text\"}",
+   "whole": false
+  },
+  {
+   "cut": {
+    "b": {
+     "c": 2,
+     "d": 3
+    }
+   },
+   "list": [
+    {
+     "b": {
+      "c": 2,
+      "d": 3
+     }
+    },
+    "x",
+    null
+   ],
+   "names": [
+    "b"
+   ],
+   "paths": [
+    "b.c",
+    "b.d"
+   ],
+   "receipt": {
+    "b": {
+     "c": {},
+     "d": {}
+    }
+   },
+   "result": "{\"a\":1,\"b\":{\"c\":2,\"d\":3,\"e\":[{\"c\":4,\"f\":5},{\"g\":6},7,null]},\"h\":[[{\"a\":1,\"z\":2}]],\"i\":null,\"j\":\"text\"}",
+   "whole": false
+  },
+  {
+   "cut": {
+    "b": {
+     "c": 2
+    }
+   },
+   "list": [
+    {
+     "b": {
+      "c": 2
+     }
+    },
+    "x",
+    null
+   ],
+   "names": [
+    "b"
+   ],
+   "paths": [
+    "b",
+    "b.c"
+   ],
+   "receipt": {
+    "b": {
+     "c": {}
+    }
+   },
+   "result": "{\"a\":1,\"b\":{\"c\":2,\"d\":3,\"e\":[{\"c\":4,\"f\":5},{\"g\":6},7,null]},\"h\":[[{\"a\":1,\"z\":2}]],\"i\":null,\"j\":\"text\"}",
+   "whole": false
+  },
+  {
+   "cut": {
+    "b": {
+     "e": [
+      {
+       "c": 4
+      },
+      {},
+      7,
+      null
+     ]
+    }
+   },
+   "list": [
+    {
+     "b": {
+      "e": [
+       {
+        "c": 4
+       },
+       {},
+       7,
+       null
+      ]
+     }
+    },
+    "x",
+    null
+   ],
+   "names": [
+    "b"
+   ],
+   "paths": [
+    "b.e.c"
+   ],
+   "receipt": {
+    "b": {
+     "e": {
+      "c": {}
+     }
+    }
+   },
+   "result": "{\"a\":1,\"b\":{\"c\":2,\"d\":3,\"e\":[{\"c\":4,\"f\":5},{\"g\":6},7,null]},\"h\":[[{\"a\":1,\"z\":2}]],\"i\":null,\"j\":\"text\"}",
+   "whole": false
+  },
+  {
+   "cut": {
+    "b": {
+     "e": [
+      {
+       "f": 5
+      },
+      {},
+      7,
+      null
+     ]
+    },
+    "h": [
+     [
+      {
+       "a": 1
+      }
+     ]
+    ]
+   },
+   "list": [
+    {
+     "b": {
+      "e": [
+       {
+        "f": 5
+       },
+       {},
+       7,
+       null
+      ]
+     },
+     "h": [
+      [
+       {
+        "a": 1
+       }
+      ]
+     ]
+    },
+    "x",
+    null
+   ],
+   "names": [
+    "b",
+    "h"
+   ],
+   "paths": [
+    "b.e.f",
+    "h.a"
+   ],
+   "receipt": {
+    "b": {
+     "e": {
+      "f": {}
+     }
+    },
+    "h": {
+     "a": {}
+    }
+   },
+   "result": "{\"a\":1,\"b\":{\"c\":2,\"d\":3,\"e\":[{\"c\":4,\"f\":5},{\"g\":6},7,null]},\"h\":[[{\"a\":1,\"z\":2}]],\"i\":null,\"j\":\"text\"}",
+   "whole": false
+  },
+  {
+   "cut": {},
+   "list": [
+    {},
+    "x",
+    null
+   ],
+   "names": [
+    "missing"
+   ],
+   "paths": [
+    "missing"
+   ],
+   "receipt": {
+    "missing": {}
+   },
+   "result": "{\"a\":1,\"b\":{\"c\":2,\"d\":3,\"e\":[{\"c\":4,\"f\":5},{\"g\":6},7,null]},\"h\":[[{\"a\":1,\"z\":2}]],\"i\":null,\"j\":\"text\"}",
+   "whole": false
+  },
+  {
+   "cut": {
+    "a": 1
+   },
+   "list": [
+    {
+     "a": 1
+    },
+    "x",
+    null
+   ],
+   "names": [
+    "a"
+   ],
+   "paths": [
+    "a.deeper"
+   ],
+   "receipt": {
+    "a": {
+     "deeper": {}
+    }
+   },
+   "result": "{\"a\":1,\"b\":{\"c\":2,\"d\":3,\"e\":[{\"c\":4,\"f\":5},{\"g\":6},7,null]},\"h\":[[{\"a\":1,\"z\":2}]],\"i\":null,\"j\":\"text\"}",
+   "whole": false
+  },
+  {
+   "cut": {
+    "i": null,
+    "j": "text"
+   },
+   "list": [
+    {
+     "i": null,
+     "j": "text"
+    },
+    "x",
+    null
+   ],
+   "names": [
+    "i",
+    "j"
+   ],
+   "paths": [
+    "i.x",
+    "j.x"
+   ],
+   "receipt": {
+    "i": {
+     "x": {}
+    },
+    "j": {
+     "x": {}
+    }
+   },
+   "result": "{\"a\":1,\"b\":{\"c\":2,\"d\":3,\"e\":[{\"c\":4,\"f\":5},{\"g\":6},7,null]},\"h\":[[{\"a\":1,\"z\":2}]],\"i\":null,\"j\":\"text\"}",
+   "whole": false
+  },
+  {
+   "cut": {
+    "b": {}
+   },
+   "list": [
+    {
+     "b": {}
+    },
+    "x",
+    null
+   ],
+   "names": [
+    "b"
+   ],
+   "paths": [
+    "b..c"
+   ],
+   "receipt": {
+    "b": {
+     "": {
+      "c": {}
+     }
+    }
+   },
+   "result": "{\"a\":1,\"b\":{\"c\":2,\"d\":3,\"e\":[{\"c\":4,\"f\":5},{\"g\":6},7,null]},\"h\":[[{\"a\":1,\"z\":2}]],\"i\":null,\"j\":\"text\"}",
+   "whole": false
+  },
+  {
+   "cut": {
+    "a": 1
+   },
+   "list": [
+    {
+     "a": 1
+    },
+    "x",
+    null
+   ],
+   "names": [
+    "a",
+    "m",
+    "z"
+   ],
+   "paths": [
+    "z",
+    "a",
+    "m.n.o"
+   ],
+   "receipt": {
+    "a": {},
+    "m": {
+     "n": {
+      "o": {}
+     }
+    },
+    "z": {}
+   },
+   "result": "{\"a\":1,\"b\":{\"c\":2,\"d\":3,\"e\":[{\"c\":4,\"f\":5},{\"g\":6},7,null]},\"h\":[[{\"a\":1,\"z\":2}]],\"i\":null,\"j\":\"text\"}",
+   "whole": false
+  }
+ ],
+ "refusals": [
+  "no session: {attn session list} names them",
+  "pass `{attn seed show <seed-id>}` first, then {attn seed note <seed> -m \"\"}",
+  "{attn seed show|note <seed>} and {attn daemon stop} and {attn nothing here}",
+  "a half mention `{attn seed show s-1} and {attn seed show s-1}`",
+  "attn seed note s-1 names it in plain words, as does attn review check",
+  "{attn seed} alone, {attn} alone, {attn seed show <unclosed} and {attn seed show 'unclosed}",
+  "{attn seed show s-1 --nope} or {attn seed show s-1 s-2 s-3}",
+  "an {argument_name} and {Another} stay as they read",
+  "{attn delegate --brief-file notes.md --name x}",
+  "{attn agent msg <session> \"hello <there>\"}",
+  "separators \u2028 and \u2029, <html> & such: {attn seed note s-1 -m \"a\u2028b\t<c>&\"}"
+ ],
+ "small_names": [
+  "seed_show",
+  "seed_note",
+  "seed_harvest",
+  "guide",
+  "seed_note",
+  "İndex_Tür",
+  "a_b_c"
+ ],
+ "small_nearest": [
+  {
+   "query": "seed_notes",
+   "ten": [
+    "seed_note",
+    "seed_note",
+    "seed_show",
+    "seed_harvest"
+   ],
+   "three": [
+    "seed_note",
+    "seed_note",
+    "seed_show"
+   ]
+  },
+  {
+   "query": "guide",
+   "ten": [
+    "guide"
+   ],
+   "three": [
+    "guide"
+   ]
+  },
+  {
+   "query": "index",
+   "ten": [],
+   "three": []
+  },
+  {
+   "query": "b",
+   "ten": [
+    "a_b_c"
+   ],
+   "three": [
+    "a_b_c"
+   ]
+  }
+ ]
+}

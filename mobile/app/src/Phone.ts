@@ -1,5 +1,6 @@
 import * as Native from '@effect/ui-native/Native'
-import { FileLeft, FileRefused, fetchFile, type FileLink } from 'attn-phone-core/files'
+import { Alert } from '@effect/ui-native/kit'
+import { FileRefused, fetchFile, type FileLink } from 'attn-phone-core/files'
 import { ImageRefused, fetchImageData, type ImageSource } from 'attn-phone-core/images'
 import { fromBase64Url, toBase64, toBase64Url } from 'attn-phone-core/bytes'
 import { newChat, type Chat, type ChatView } from 'attn-phone-core/chat/chat'
@@ -16,6 +17,7 @@ import {
   type ArtifactChange,
   type Link,
   type LinkEvent,
+  type SurfaceChange,
   type OpenTerminal,
   type PushKey,
   type Reply,
@@ -33,7 +35,9 @@ import {
 import { phoneKeysFromSecrets, randomPhoneKeySecrets, type PhoneKeys } from 'attn-phone-core/phoneKeys'
 import { Clock, Context, Data, Effect, Layer, Queue, Schema, Stream } from 'effect'
 import * as TurboModuleRegistry from 'react-native/Libraries/TurboModule/TurboModuleRegistry'
+import type { CardOf } from 'attn-phone-core/moduleCards'
 import * as native from './native'
+import { tileCards, type CardAnswer, type CardView } from './tileCards'
 import {
   draftPath,
   fileKeptMs,
@@ -56,6 +60,13 @@ export const notificationsOff = (os: string) =>
     os === 'ios' ? 'Settings → Notifications → attn' : 'Settings → Apps → attn → Notifications'
   }.`
 
+/** One file on its way here, for every stream that shows it. */
+type Transfer = {
+  /** Tells how much has arrived, now and as more comes, until the caller stops watching. */
+  readonly watch: (tell: (news: FileNews) => void) => () => void
+  readonly saved: Promise<SavedFile>
+}
+
 export class PhoneError extends Data.TaggedError('PhoneError')<{ readonly message: string }> {}
 
 const phoneError = (error: unknown) =>
@@ -71,6 +82,8 @@ export type FileNews =
   | { readonly _tag: 'Failed'; readonly message: string; readonly refused: boolean }
 
 export type HomeCommand = { readonly cmd: string; readonly [field: string]: unknown }
+
+export type Confirm = { readonly title: string; readonly lead: string; readonly yes: string }
 
 export type PushEvent =
   | { readonly _tag: 'Token'; readonly token: PushToken }
@@ -99,8 +112,7 @@ type Attachment = {
 
 type Watch = {
   readonly pairingId: string
-  readonly artifactId: string
-  readonly changed: (change: ArtifactChange) => void
+  readonly on: (link: Link) => () => void
   stop: (() => void) | null
 }
 
@@ -372,7 +384,7 @@ export class Phone extends Context.Service<
     ) => Effect.Effect<string, PhoneError | ImageRefusedError>
     /**
      * Saves the file behind a link on this phone, going on from what an earlier try saved. Its end closes the file.
-     * Opening a link again takes its transfer over from the stream that had it.
+     * Streams of one link share its transfer, which stops when the last of them closes.
      */
     readonly openFile: (pairingId: string, link: FileLink) => Stream.Stream<FileNews>
     readonly readFile: (path: string, atMost: number) => Effect.Effect<string, PhoneError>
@@ -395,6 +407,18 @@ export class Phone extends Context.Service<
       sink: TerminalSink,
     ) => OpenTerminal
     readonly watchArtifact: (pairingId: string, artifactId: string) => Stream.Stream<ArtifactChange>
+    /** What a surface shows, for as long as the stream runs, across dropped connections. */
+    readonly watchSurface: (pairingId: string, surface: string) => Stream.Stream<SurfaceChange>
+    /**
+     * How a module's card draws, for as long as the stream runs, across dropped connections. The native view that
+     * draws it goes by `instance`, and is gone when the stream ends.
+     */
+    readonly openCard: (pairingId: string, instance: string, card: CardOf) => Stream.Stream<CardView>
+    /** Gives the native view of a card, which is there now, all that its script reads. */
+    readonly feedCard: (instance: string) => Effect.Effect<void>
+    readonly answerCard: (instance: string, answer: CardAnswer) => Effect.Effect<void>
+    /** Asks the person in the phone's own dialog, and answers whether they agreed. */
+    readonly confirm: (question: Confirm) => Effect.Effect<boolean>
     readonly followChat: (pairingId: string, sessionId: string) => Stream.Stream<ChatView>
     readonly followedChat: (pairingId: string, sessionId: string) => Effect.Effect<OpenChat, PhoneError>
   }
@@ -407,7 +431,53 @@ export class Phone extends Context.Service<
       const noise = native.noiseCrypto(native.crypto())
       const deviceName = device.os === 'ios' ? 'iPhone' : 'Android'
       const links = new Map<string, Link>()
-      const transfers = new Map<string, AbortController>()
+      const transfers = new Map<string, Transfer>()
+      const transferOf = (
+        key: string,
+        link: Link,
+        pairingId: string,
+        fileLink: FileLink,
+        now: number,
+      ): Transfer => {
+        const begun = transfers.get(key)
+        if (begun) return begun
+        const stop = new AbortController()
+        const watchers = new Set<(news: FileNews) => void>()
+        let latest: FileNews | null = null
+        const carry = async () => {
+          let saved: Saving | undefined
+          try {
+            await fetchFile(
+              link,
+              fileLink,
+              (opened) => (saved = saving(native.files(), pairingId, fileLink, opened)).part,
+              (received) => {
+                latest = { _tag: 'Receiving', file: saved!.file, received }
+                for (const tell of watchers) tell(latest)
+              },
+              stop.signal,
+            )
+            return saved!.finish(now)
+          } finally {
+            if (transfers.get(key) === transfer) transfers.delete(key)
+          }
+        }
+        const transfer: Transfer = {
+          watch: (tell) => {
+            watchers.add(tell)
+            if (latest !== null) tell(latest)
+            return () => {
+              watchers.delete(tell)
+              if (watchers.size > 0) return
+              stop.abort()
+              if (transfers.get(key) === transfer) transfers.delete(key)
+            }
+          },
+          saved: Promise.resolve().then(carry),
+        }
+        transfers.set(key, transfer)
+        return transfer
+      }
       const attachments = new Set<Attachment>()
       const attachOn = (link: Link, attachment: Attachment) => {
         attachment.open = link.openTerminal(attachment.terminalId, attachment.request, attachment.sink)
@@ -416,9 +486,34 @@ export class Phone extends Context.Service<
         [...attachments].filter((attachment) => attachment.pairingId === pairingId)
       const watches = new Set<Watch>()
       const watchOn = (link: Link, watch: Watch) => {
-        watch.stop = link.watchArtifact(watch.artifactId, watch.changed)
+        watch.stop = watch.on(link)
       }
       const watchesOf = (pairingId: string) => [...watches].filter((watch) => watch.pairingId === pairingId)
+      const watching = <Change>(
+        pairingId: string,
+        on: (link: Link, changed: (change: Change) => void) => () => void,
+      ) =>
+        Stream.callback<Change>((queue) =>
+          Effect.acquireRelease(
+            Effect.sync(() => {
+              const watch: Watch = {
+                pairingId,
+                on: (link) => on(link, (change) => Queue.offerUnsafe(queue, change)),
+                stop: null,
+              }
+              watches.add(watch)
+              const link = links.get(pairingId)
+              if (link !== undefined) watchOn(link, watch)
+              return watch
+            }),
+            (watch) =>
+              Effect.sync(() => {
+                watches.delete(watch)
+                watch.stop?.()
+              }),
+          ).pipe(Effect.andThen(Effect.never)),
+        )
+      const cards = tileCards(native.tileView, keychain)
       const followings = new Set<Following>()
       const followOn = (link: Link, following: Following) => {
         following.close = link.openChat(following.chat)
@@ -482,7 +577,18 @@ export class Phone extends Context.Service<
             await forgetPushKeysOutside(pairings)
           },
           catch: phoneError,
-        }).pipe(Effect.andThen(forgetOldFiles(pairings)))
+        }).pipe(
+          Effect.andThen(forgetOldFiles(pairings)),
+          Effect.andThen(
+            Effect.tryPromise({
+              try: async () => {
+                await cards.ready()
+                cards.keepOnly(pairings.map(({ id }) => id))
+              },
+              catch: phoneError,
+            }),
+          ),
+        )
 
       return {
         loadPairings: Effect.gen(function* () {
@@ -590,32 +696,18 @@ export class Phone extends Context.Service<
                 const now = yield* Clock.currentTimeMillis
                 const key = JSON.stringify([pairingId, fileLink])
                 const file = yield* Effect.tryPromise({
-                  try: async (left) => {
-                    const transfer = new AbortController()
-                    left.addEventListener('abort', () => transfer.abort())
-                    transfers.get(key)?.abort()
-                    transfers.set(key, transfer)
-                    let saved: Saving | undefined
-                    try {
-                      await fetchFile(
-                        link,
-                        fileLink,
-                        (opened) => (saved = saving(native.files(), pairingId, fileLink, opened)).part,
-                        (received) =>
-                          Queue.offerUnsafe(queue, { _tag: 'Receiving', file: saved!.file, received }),
-                        transfer.signal,
-                      )
-                      return saved!.finish(now)
-                    } finally {
-                      if (transfers.get(key) === transfer) transfers.delete(key)
-                    }
+                  try: (left) => {
+                    const transfer = transferOf(key, link, pairingId, fileLink, now)
+                    left.addEventListener(
+                      'abort',
+                      transfer.watch((news) => Queue.offerUnsafe(queue, news)),
+                    )
+                    return transfer.saved
                   },
-                  catch: (error) => {
-                    if (error instanceof FileRefused) return new FileRefusedError({ message: error.message })
-                    if (error instanceof FileLeft)
-                      return new FileRefusedError({ message: 'This file is arriving on another screen.' })
-                    return phoneError(error)
-                  },
+                  catch: (error) =>
+                    error instanceof FileRefused
+                      ? new FileRefusedError({ message: error.message })
+                      : phoneError(error),
                 })
                 Queue.offerUnsafe(queue, { _tag: 'Saved', file })
               }).pipe(
@@ -762,26 +854,35 @@ export class Phone extends Context.Service<
           }
         },
         watchArtifact: (pairingId, artifactId) =>
-          Stream.callback<ArtifactChange>((queue) =>
-            Effect.acquireRelease(
-              Effect.sync(() => {
-                const watch: Watch = {
-                  pairingId,
-                  artifactId,
-                  changed: (change) => Queue.offerUnsafe(queue, change),
-                  stop: null,
-                }
-                watches.add(watch)
-                const link = links.get(pairingId)
-                if (link !== undefined) watchOn(link, watch)
-                return watch
+          watching<ArtifactChange>(pairingId, (link, changed) => link.watchArtifact(artifactId, changed)),
+        watchSurface: (pairingId, surface) =>
+          watching<SurfaceChange>(pairingId, (link, changed) => link.watchSurface(surface, changed)),
+        openCard: (pairingId, instance, card) =>
+          Stream.unwrap(
+            Effect.promise(() => cards.ready()).pipe(
+              Effect.map(() => {
+                const drawing = cards.draw(pairingId, instance, card)
+                return watching<CardView>(pairingId, drawing.on).pipe(
+                  Stream.ensuring(Effect.sync(drawing.done)),
+                )
               }),
-              (watch) =>
-                Effect.sync(() => {
-                  watches.delete(watch)
-                  watch.stop?.()
-                }),
-            ).pipe(Effect.andThen(Effect.never)),
+            ),
+          ),
+        feedCard: (instance) => Effect.sync(() => cards.feed(instance)),
+        answerCard: (instance, answer) => Effect.sync(() => cards.answer(instance, answer)),
+        confirm: ({ title, lead, yes }) =>
+          Alert.alert({
+            title,
+            message: lead,
+            buttons: [
+              { id: 'no', text: 'Cancel', style: 'cancel' },
+              { id: 'yes', text: yes },
+            ],
+            cancelable: true,
+          }).pipe(
+            Effect.map((pressed) => pressed === 'yes'),
+            Effect.orElseSucceed(() => false),
+            Effect.provideService(Native.Device, device),
           ),
         followChat: (pairingId, sessionId) =>
           Stream.callback<ChatView>(

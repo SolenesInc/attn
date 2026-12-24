@@ -91,3 +91,4 @@ internal/sdkparity/portdriver/inprocess.go frames
 internal/sdkparity/portdriver/markers.go spawn
 internal/sdkparity/portdriver/spare.go lifecycle
 internal/sdkparity/portdriver/transcript.go sessions
+internal/sdkparity/portdriver/transcript_rust.go sessions

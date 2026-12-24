@@ -304,9 +304,27 @@ window 2026-11-23T22:00Z"
 fixture undecided ci.yml-push '[{"databaseId":6,"attempt":1,"conclusion":"cancelled"}]' \
   6 '{"attempt":1,"conclusion":"cancelled","jobs":[]}'
 expect undecided 1 ""
-grep -q "run_limit" "$work/undecided.err" || {
-  echo "FAIL undecided: stderr does not name run_limit: $(cat "$work/undecided.err")" >&2
+grep -q "listing_limit" "$work/undecided.err" || {
+  echo "FAIL undecided: stderr does not name listing_limit: $(cat "$work/undecided.err")" >&2
   exit 1
 }
+
+fixture red-behind-an-undecided-track \
+  ci.yml-push '[{"databaseId":61,"attempt":1,"conclusion":"cancelled"}]' \
+  ci-macos.yml-push '[{"databaseId":62,"attempt":1,"conclusion":"failure"}]' \
+  61 '{"attempt":1,"conclusion":"cancelled","jobs":[]}' \
+  62 '{"attempt":1,"conclusion":"failure","jobs":[{"conclusion":"failure"}]}'
+expect red-behind-an-undecided-track 0 "62 1
+window 2026-11-23T22:00Z"
+
+fixture red-behind-many-superseded-pushes \
+  ci-macos.yml-push "$(jq -nc '[range(577; 500; -1) | {databaseId: ., attempt: 1, conclusion: "cancelled"}]
+    + [{databaseId: 500, attempt: 1, conclusion: "failure"}]')" \
+  500 '{"attempt":1,"conclusion":"failure","jobs":[{"conclusion":"failure"}]}'
+for run in $(seq 501 577); do
+  fixture red-behind-many-superseded-pushes "$run" '{"attempt":1,"conclusion":"cancelled","jobs":[]}'
+done
+expect red-behind-many-superseded-pushes 0 "500 1
+window 2026-11-23T22:00Z"
 
 echo "ci-main-red: ok"

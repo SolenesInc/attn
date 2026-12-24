@@ -13,12 +13,19 @@ workspace = true
 
 [dependencies]
 attn-foundation = { path = "../attn-foundation" }
+attn-garden = { path = "../attn-garden" }
+attn-git = { path = "../attn-git" }
+attn-harness = { path = "../attn-harness" }
 attn-machine = { path = "../attn-machine" }
+attn-network = { path = "../attn-network" }
 attn-protocol = { path = "../../cli/protocol", features = ["missing_as_zero"] }
 attn-rt = { path = "../attn-rt" }
+attn-schema = { path = "../attn-schema" }
+attn-session-monitor = { path = "../attn-session-monitor" }
+attn-store = { path = "../attn-store" }
+attn-terminals = { path = "../attn-terminals" }
 base64 = "0.23.1"
 bytes = "1.12.2"
-flate2 = "1.1.11"
 futures-util = "0.3.34"
 http-body-util = "0.1.5"
 hyper = { version = "1.13.0", features = ["http1", "server"] }

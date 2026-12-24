@@ -55,6 +55,7 @@ func Prewarm(ctx context.Context, p PrewarmParams) (*Spare, error) {
 	if err != nil {
 		return nil, err
 	}
+	q.run()
 	if err := q.awaitInitialize(initialized); err != nil {
 		return nil, err
 	}
@@ -101,8 +102,7 @@ func (s *Spare) Claim(p Prompt, o claudesdk.ClaimOptions) (*Query, error) {
 		o.Cwd = abs
 	}
 	s.taken = true
-	s.q.step(claudesdk.Claim{At: now(), Options: o})
-	s.q.send(p)
+	s.q.send(p, claudesdk.Claim{At: now(), Options: o})
 	return s.q, nil
 }
 

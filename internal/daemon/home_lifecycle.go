@@ -136,6 +136,7 @@ type Home struct {
 	attachmentMu                sync.Mutex
 	phonePictureMu              sync.Mutex
 	askTerminalsUnsubscribe     func()
+	askedSurfacesUnsubscribe    func()
 	askTerminalsUnsettled       atomic.Bool
 	moveCheckTerminalsMu        sync.Mutex
 	moveCheckTerminalsPending   map[protocol.TerminalID]string

@@ -38,7 +38,7 @@
 //! of the GitHub client and of the registry are never held across an await. The one pool of connections has a lock of
 //! tokio that is held while a pool is made, so that requests which start together share it.
 
-mod disk;
+pub mod disk;
 mod error;
 mod process;
 

@@ -1,0 +1,4405 @@
+{
+ "machine": [
+  "CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)",
+  "CREATE TABLE machine_identity (\n\tsingleton INTEGER PRIMARY KEY CHECK (singleton = 1),\n\tid TEXT NOT NULL,\n\tname TEXT NOT NULL DEFAULT '',\n\tadded_at TEXT NOT NULL DEFAULT ''\n)",
+  "CREATE TABLE machine_settings (\n\tkey TEXT PRIMARY KEY,\n\tvalue TEXT\n)",
+  "CREATE TABLE worktrees (\n\tpath TEXT PRIMARY KEY,\n\tbranch TEXT NOT NULL,\n\tmain_repo TEXT NOT NULL,\n\tcreated_at TEXT NOT NULL,\n\torigin TEXT NOT NULL DEFAULT '',\n\tpinned_at TEXT NOT NULL DEFAULT '',\n\tobserved_at TEXT NOT NULL DEFAULT '',\n\thead_sha TEXT NOT NULL DEFAULT '',\n\tdetached INTEGER NOT NULL DEFAULT 0,\n\tdirty INTEGER NOT NULL DEFAULT 0,\n\tdirty_files INTEGER NOT NULL DEFAULT 0,\n\tstashes INTEGER NOT NULL DEFAULT 0,\n\tunpushed INTEGER NOT NULL DEFAULT 0,\n\tmerged_signal TEXT NOT NULL DEFAULT '',\n\tprunable INTEGER NOT NULL DEFAULT 0,\n\tlast_activity_at TEXT NOT NULL DEFAULT '',\n\tsweep_status TEXT NOT NULL DEFAULT '',\n\tsweep_reason TEXT NOT NULL DEFAULT '',\n\tsweep_at TEXT NOT NULL DEFAULT '',\n\trefresh_error TEXT NOT NULL DEFAULT '',\n\tsetup_plugins TEXT\n)",
+  "CREATE TABLE monitored_worktree_repositories (\n\tmain_repo TEXT PRIMARY KEY NOT NULL\n)",
+  "CREATE TABLE forgotten_worktree_pins (\n\tpath TEXT PRIMARY KEY NOT NULL,\n\tmain_repo TEXT NOT NULL,\n\tpinned_at TEXT NOT NULL\n)",
+  "CREATE TABLE repo_integration_branches (\n\tmain_repo TEXT PRIMARY KEY,\n\tbranch TEXT NOT NULL,\n\tsource TEXT NOT NULL,\n\tresolved_at TEXT NOT NULL\n)",
+  "CREATE TABLE repo_merged_branches (\n\tmain_repo TEXT NOT NULL,\n\tbranch TEXT NOT NULL,\n\tmerged_at TEXT NOT NULL DEFAULT '',\n\tnumber INTEGER NOT NULL DEFAULT 0,\n\turl TEXT NOT NULL DEFAULT '',\n\thead_sha TEXT NOT NULL DEFAULT '',\n\tobserved_at TEXT NOT NULL,\n\tPRIMARY KEY (main_repo, branch)\n)",
+  "CREATE TABLE worktree_sweep_log (\n\tid TEXT PRIMARY KEY,\n\tpath TEXT NOT NULL,\n\tmain_repo TEXT NOT NULL,\n\tbranch TEXT NOT NULL DEFAULT '',\n\taction TEXT NOT NULL,\n\treason TEXT NOT NULL DEFAULT '',\n\tat TEXT NOT NULL\n)",
+  "CREATE INDEX idx_worktree_sweep_log_at ON worktree_sweep_log(at DESC, id DESC)",
+  "CREATE TABLE saved_checkouts (\n\tgeneration TEXT PRIMARY KEY,\n\tmain_repo TEXT NOT NULL,\n\tpath TEXT NOT NULL,\n\tbranch TEXT NOT NULL,\n\tphase TEXT NOT NULL,\n\tref TEXT NOT NULL,\n\tgit_commit TEXT NOT NULL DEFAULT '',\n\thead TEXT NOT NULL DEFAULT '',\n\tgit_dir TEXT NOT NULL DEFAULT '',\n\tignored TEXT NOT NULL DEFAULT '[]',\n\tfailure TEXT NOT NULL DEFAULT '',\n\tcreated_at TEXT NOT NULL,\n\tupdated_at TEXT NOT NULL,\n\tsetup_plugins TEXT,\n\tsetup TEXT NOT NULL DEFAULT '[]',\n\towner_profile TEXT NOT NULL DEFAULT ''\n)",
+  "CREATE INDEX saved_checkouts_branch ON saved_checkouts(main_repo, branch)",
+  "CREATE INDEX saved_checkouts_path ON saved_checkouts(path)",
+  "CREATE TABLE adapter_terminals (\n\tterminal_id TEXT PRIMARY KEY,\n\towner TEXT NOT NULL\n)",
+  "CREATE TABLE supervised_parks (\n\tchild TEXT PRIMARY KEY,\n\tparked_at TEXT NOT NULL,\n\trestart_attempt INTEGER NOT NULL DEFAULT 0,\n\texit_at TEXT NOT NULL DEFAULT '',\n\texit_code INTEGER,\n\texit_signal TEXT NOT NULL DEFAULT '',\n\texit_error TEXT NOT NULL DEFAULT ''\n)",
+  "INSERT INTO schema_migrations VALUES (1, 'now ')",
+  "INSERT INTO machine_identity VALUES (1, '00000000-0000-0000-0000-000000000000', '', '1970-01-01T00:00:00.000000000Z')"
+ ],
+ "mirror": [
+  "CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)",
+  "CREATE TABLE mirror_meta (\n\tsingleton INTEGER PRIMARY KEY CHECK (singleton = 1),\n\thome_id TEXT NOT NULL DEFAULT ''\n)",
+  "CREATE TABLE \"settings\" (key TEXT PRIMARY KEY, value TEXT)",
+  "CREATE TABLE approval_rules (\n\tid TEXT PRIMARY KEY,\n\tprofile_id TEXT NOT NULL,\n\ttool TEXT NOT NULL,\n\tpattern TEXT NOT NULL,\n\tscope TEXT NOT NULL CHECK (scope IN ('session', 'always')),\n\tmade_in TEXT NOT NULL,\n\tmade_at TEXT NOT NULL\n)",
+  "CREATE TABLE sessions (\n\tid TEXT PRIMARY KEY,\n\tuser_label TEXT NOT NULL,\n\tdirectory TEXT NOT NULL,\n\tagent TEXT NOT NULL DEFAULT 'codex', resume_session_id TEXT NOT NULL DEFAULT '', closed_intentionally_at TEXT NOT NULL DEFAULT '', launch_intent TEXT NOT NULL DEFAULT '', parent_session_id TEXT NOT NULL DEFAULT '', context_window_cap INTEGER NOT NULL DEFAULT 0, activity TEXT NOT NULL DEFAULT '', activity_at TEXT NOT NULL DEFAULT '', activity_cursor TEXT NOT NULL DEFAULT '', transcript_path TEXT NOT NULL DEFAULT '', closed_at TEXT NOT NULL DEFAULT '', closed_by TEXT NOT NULL DEFAULT '', close_reason TEXT NOT NULL DEFAULT '', launched_at TEXT NOT NULL DEFAULT '', profile_id TEXT NOT NULL DEFAULT '', last_desktop_id TEXT NOT NULL DEFAULT '', succeeds TEXT NOT NULL DEFAULT '', priority INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT '', host TEXT NOT NULL DEFAULT '', command_terminal INTEGER NOT NULL DEFAULT 0, member_key TEXT NOT NULL DEFAULT '', lifetime TEXT NOT NULL DEFAULT 'terminal', kind TEXT NOT NULL DEFAULT 'terminal')",
+  "CREATE TABLE session_runtime (\n    session_id TEXT PRIMARY KEY,\n    state TEXT NOT NULL DEFAULT 'launching',\n    state_since TEXT NOT NULL DEFAULT '',\n    state_updated_at TEXT NOT NULL DEFAULT '',\n    last_seen TEXT NOT NULL DEFAULT '',\n    branch TEXT,\n    is_worktree INTEGER NOT NULL DEFAULT 0,\n    main_repo TEXT,\n    repository TEXT NOT NULL DEFAULT '',\n    agent_metadata TEXT NOT NULL DEFAULT '',\n    agent_driver_plugin_name TEXT NOT NULL DEFAULT '',\n    agent_driver_run_id TEXT NOT NULL DEFAULT '',\n    agent_driver_report_seq INTEGER NOT NULL DEFAULT 0,\n    turn_settled_at TEXT NOT NULL DEFAULT '',\n    turn_opened_at TEXT NOT NULL DEFAULT '',\n    turn_snoozed_until TEXT NOT NULL DEFAULT '',\n    turn_agent_at TEXT NOT NULL DEFAULT '',\n    turn_requested_at TEXT NOT NULL DEFAULT '',\n    last_model_request_at TEXT,\n    harness_title TEXT NOT NULL DEFAULT '',\n    session_cost_json TEXT NOT NULL DEFAULT '',\n    pending_conversations TEXT NOT NULL DEFAULT '',\n    pull_requests TEXT NOT NULL DEFAULT ''\n, live INTEGER NOT NULL DEFAULT 0, agent TEXT NOT NULL DEFAULT '', conversation_native_id TEXT NOT NULL DEFAULT '', conversation_transcript_path TEXT NOT NULL DEFAULT '', agent_driver_transcript_path TEXT NOT NULL DEFAULT '', repository_origin TEXT NOT NULL DEFAULT '', file_reports TEXT NOT NULL DEFAULT '', server_completion INTEGER NOT NULL DEFAULT 0, agent_driver_route TEXT NOT NULL DEFAULT '', turn_capture_at TEXT NOT NULL DEFAULT '', background TEXT NOT NULL DEFAULT '', notification_stop INTEGER NOT NULL DEFAULT 0, judged_through TEXT NOT NULL DEFAULT '')",
+  "CREATE TABLE terminal_bindings (\n    terminal_id TEXT PRIMARY KEY,\n    session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE\n, ask_id TEXT, move_check TEXT, chat_sign_in_agent TEXT, chat_sign_in_provider TEXT)",
+  "CREATE INDEX approval_rules_by_session ON approval_rules(made_in) WHERE scope = 'session'",
+  "CREATE UNIQUE INDEX approval_rules_once ON approval_rules(profile_id, scope, CASE scope WHEN 'session' THEN made_in ELSE '' END, tool, pattern)",
+  "CREATE INDEX idx_session_runtime_repository ON session_runtime(repository)",
+  "CREATE INDEX idx_sessions_closed_at ON sessions(closed_at, id)",
+  "CREATE INDEX idx_sessions_member_key ON sessions(member_key) WHERE member_key != ''",
+  "CREATE INDEX idx_sessions_profile_id ON sessions(profile_id)",
+  "CREATE INDEX idx_sessions_succeeds ON sessions(succeeds) WHERE succeeds != ''",
+  "CREATE INDEX idx_terminal_bindings_session ON terminal_bindings(session_id)",
+  "CREATE VIEW sessions_with_runtime AS SELECT s.*, COALESCE(r.state, 'launching') AS state, COALESCE(r.state_since, s.created_at) AS state_since, COALESCE(r.state_updated_at, s.created_at) AS state_updated_at, COALESCE(r.last_seen, s.created_at) AS last_seen, r.branch AS branch, COALESCE(r.is_worktree, 0) AS is_worktree, r.main_repo AS main_repo, COALESCE(r.repository, '') AS repository, COALESCE(r.repository_origin, '') AS repository_origin, COALESCE(r.agent_metadata, '') AS agent_metadata, COALESCE(r.agent_driver_plugin_name, '') AS agent_driver_plugin_name, COALESCE(r.agent_driver_run_id, '') AS agent_driver_run_id, COALESCE(r.agent_driver_report_seq, 0) AS agent_driver_report_seq, COALESCE(r.agent_driver_route, '') AS agent_driver_route, COALESCE(r.agent_driver_transcript_path, '') AS agent_driver_transcript_path, COALESCE(r.turn_settled_at, '') AS turn_settled_at, COALESCE(r.turn_opened_at, '') AS turn_opened_at, COALESCE(r.turn_snoozed_until, '') AS turn_snoozed_until, COALESCE(r.turn_agent_at, '') AS turn_agent_at, COALESCE(r.turn_requested_at, '') AS turn_requested_at, r.last_model_request_at AS last_model_request_at, COALESCE(r.harness_title, '') AS harness_title, COALESCE(r.session_cost_json, '') AS session_cost_json, COALESCE(r.pending_conversations, '') AS pending_conversations, COALESCE(r.pull_requests, '') AS pull_requests FROM sessions s LEFT JOIN session_runtime r ON r.session_id = s.id",
+  "INSERT INTO schema_migrations VALUES (1, 'now ')"
+ ],
+ "scenes": [
+  {
+   "name": "settings of the home and the machine",
+   "seeds": null,
+   "calls": [
+    {
+     "op": "SetSettingChecked",
+     "args": [
+      "theme",
+      "dark",
+      {
+       "name": "setting.changed",
+       "payload": "{\"n\":1}",
+       "subject": "theme"
+      }
+     ],
+     "answer": null
+    },
+    {
+     "op": "GetSetting",
+     "args": [
+      "theme"
+     ],
+     "answer": "dark"
+    },
+    {
+     "op": "Home.GetSetting",
+     "args": [
+      "theme"
+     ],
+     "answer": "dark"
+    },
+    {
+     "op": "SetSettingChecked",
+     "args": [
+      "projects_directory",
+      "/srv <x>",
+      {
+       "name": "setting.changed",
+       "payload": "{\"n\":1}",
+       "subject": "theme"
+      },
+      {
+       "name": "setting.again",
+       "payload": "{\"n\":1}",
+       "subject": "theme"
+      }
+     ],
+     "answer": null
+    },
+    {
+     "op": "GetSetting",
+     "args": [
+      "projects_directory"
+     ],
+     "answer": "/srv <x>"
+    },
+    {
+     "op": "Home.SetSettingChecked",
+     "args": [
+      "other",
+      "1"
+     ],
+     "answer": null
+    },
+    {
+     "op": "Home.AllSettings",
+     "args": [],
+     "answer": {
+      "other": "1",
+      "theme": "dark"
+     }
+    },
+    {
+     "op": "Machine.AllSettings",
+     "args": [],
+     "answer": {
+      "projects_directory": "/srv <x>"
+     }
+    },
+    {
+     "op": "GetAllSettings",
+     "args": [],
+     "answer": {
+      "other": "1",
+      "projects_directory": "/srv <x>",
+      "theme": "dark"
+     }
+    },
+    {
+     "op": "Machine.GetSetting",
+     "args": [
+      "projects_directory"
+     ],
+     "answer": [
+      "/srv <x>",
+      true
+     ]
+    },
+    {
+     "op": "Machine.GetSetting",
+     "args": [
+      "nothing"
+     ],
+     "answer": [
+      "",
+      false
+     ]
+    },
+    {
+     "op": "Machine.SetSetting",
+     "args": [
+      "one",
+      "1"
+     ],
+     "answer": null
+    },
+    {
+     "op": "Machine.DeleteSetting",
+     "args": [
+      "one"
+     ],
+     "answer": null
+    },
+    {
+     "op": "Machine.SetSetting",
+     "args": [
+      "two",
+      "2"
+     ],
+     "answer": null
+    },
+    {
+     "op": "DeleteSetting",
+     "args": [
+      "theme"
+     ],
+     "answer": null
+    },
+    {
+     "op": "DeleteSetting",
+     "args": [
+      "projects_directory"
+     ],
+     "answer": null
+    },
+    {
+     "op": "DeleteSetting",
+     "args": [
+      "nothing"
+     ],
+     "answer": null
+    },
+    {
+     "op": "GetAllSettings",
+     "args": [],
+     "answer": {
+      "other": "1",
+      "two": "2"
+     }
+    },
+    {
+     "op": "Reopen",
+     "args": [],
+     "answer": null
+    },
+    {
+     "op": "GetAllSettings",
+     "args": [],
+     "answer": {
+      "other": "1",
+      "two": "2"
+     }
+    },
+    {
+     "op": "MachineID",
+     "args": [],
+     "answer": "00000000-0000-0000-0000-000000000000"
+    }
+   ],
+   "rows": {
+    "home.bus_events": [
+     {
+      "created_at": "nowTZ",
+      "name": "setting.again",
+      "payload": "{\"n\":1}",
+      "seq": 3,
+      "source": "",
+      "subject": "theme"
+     },
+     {
+      "created_at": "nowTZ",
+      "name": "setting.changed",
+      "payload": "{\"n\":1}",
+      "seq": 1,
+      "source": "",
+      "subject": "theme"
+     },
+     {
+      "created_at": "nowTZ",
+      "name": "setting.changed",
+      "payload": "{\"n\":1}",
+      "seq": 2,
+      "source": "",
+      "subject": "theme"
+     }
+    ],
+    "home.settings": [
+     {
+      "key": "other",
+      "value": "1"
+     }
+    ],
+    "home.sqlite_sequence": [
+     {
+      "name": "automation_definitions",
+      "seq": 0
+     },
+     {
+      "name": "bus_events",
+      "seq": 3
+     },
+     {
+      "name": "outpost_outbox",
+      "seq": 0
+     }
+    ],
+    "machine.machine_settings": [
+     {
+      "key": "two",
+      "value": "2"
+     }
+    ]
+   }
+  },
+  {
+   "name": "a fenced home",
+   "seeds": [
+    {
+     "file": "home",
+     "sql": "INSERT INTO outpost_outbox (host, tbl, key) VALUES ('box', 'settings', 'x')"
+    }
+   ],
+   "calls": [
+    {
+     "op": "Home.Fenced",
+     "args": [],
+     "answer": false
+    },
+    {
+     "op": "Home.Fence",
+     "args": [],
+     "answer": null
+    },
+    {
+     "op": "Home.Fenced",
+     "args": [],
+     "answer": true
+    },
+    {
+     "op": "SetSettingChecked",
+     "args": [
+      "theme",
+      "dark"
+     ],
+     "answer": {
+      "error": "set setting \"theme\": constraint failed"
+     }
+    },
+    {
+     "op": "GetSetting",
+     "args": [
+      "theme"
+     ],
+     "answer": ""
+    },
+    {
+     "op": "SetSettingChecked",
+     "args": [
+      "projects_directory",
+      "/srv"
+     ],
+     "answer": null
+    },
+    {
+     "op": "AckOutbox",
+     "args": [
+      [
+       1
+      ]
+     ],
+     "answer": null
+    },
+    {
+     "op": "Lift",
+     "args": [],
+     "answer": null
+    },
+    {
+     "op": "Home.Fenced",
+     "args": [],
+     "answer": false
+    },
+    {
+     "op": "SetSettingChecked",
+     "args": [
+      "theme",
+      "dark"
+     ],
+     "answer": null
+    },
+    {
+     "op": "GetSetting",
+     "args": [
+      "theme"
+     ],
+     "answer": "dark"
+    }
+   ],
+   "rows": {
+    "home.outpost_outbox": [],
+    "home.settings": [
+     {
+      "key": "theme",
+      "value": "dark"
+     }
+    ],
+    "machine.machine_settings": [
+     {
+      "key": "projects_directory",
+      "value": "/srv"
+     }
+    ]
+   }
+  },
+  {
+   "name": "github hosts",
+   "seeds": null,
+   "calls": [
+    {
+     "op": "Home.RememberGitHubHost",
+     "args": [
+      "github.com"
+     ],
+     "answer": null
+    },
+    {
+     "op": "Home.RememberGitHubHost",
+     "args": [
+      "github.com"
+     ],
+     "answer": null
+    },
+    {
+     "op": "Home.IsGitHubHost",
+     "args": [
+      "github.com"
+     ],
+     "answer": true
+    },
+    {
+     "op": "Home.IsGitHubHost",
+     "args": [
+      "example.com"
+     ],
+     "answer": false
+    }
+   ],
+   "rows": {}
+  },
+  {
+   "name": "what an outpost is sent",
+   "seeds": [
+    {
+     "file": "home",
+     "sql": "INSERT INTO machines (id, name, transport, destination, added_at) VALUES ('box', 'box', 'ssh', 'me@box', '2025-01-01T00:00:00Z')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO sessions (id, user_label, directory, agent, profile_id, host) VALUES\n\t\t\t('here', 'Here <1>', '/srv', 'claude', 'profile-00000000-0000-0000-0000-000000000000', '00000000-0000-0000-0000-000000000000'),\n\t\t\t('there', 'There', '/srv', 'codex', 'profile-work', 'box'),\n\t\t\t('there2', 'There 2', '/srv', 'codex', 'profile-work', 'box')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO sessions (id, user_label, directory, agent, host, closed_at) VALUES ('gone', 'Gone', '/srv', 'claude', 'box', '2025-01-02T00:00:00Z')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO terminal_bindings (terminal_id, session_id) VALUES ('t-there', 'there'), ('t-here', 'here'), ('t-gone', 'gone')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO desktop_panes (pane_id, desktop_id, kind, session_id, created_at, updated_at, runtime_id) VALUES ('p-1', 'd', 'terminal', 'here', '2025-01-03T00:00:00Z', '', 't-here'), ('p-2', 'd', 'terminal', 'there', '2025-01-02T00:00:00Z', '', 't-there')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO approval_rules VALUES ('rule', 'profile-work', 'Bash', 'ls', 'always', 'there', '2025-01-01T00:00:00Z')"
+    }
+   ],
+   "calls": [
+    {
+     "op": "OutboxBatch",
+     "args": [
+      "box",
+      1048576
+     ],
+     "answer": {
+      "ids": [
+       2,
+       3,
+       4,
+       5,
+       6,
+       7
+      ],
+      "rows": [
+       {
+        "columns": {
+         "activity": "",
+         "activity_at": "",
+         "activity_cursor": "",
+         "agent": "codex",
+         "close_reason": "",
+         "closed_at": "",
+         "closed_by": "",
+         "closed_intentionally_at": "",
+         "command_terminal": 0,
+         "context_window_cap": 0,
+         "created_at": "",
+         "directory": "/srv",
+         "host": "box",
+         "id": "there2",
+         "kind": "terminal",
+         "last_desktop_id": "",
+         "launch_intent": "",
+         "launched_at": "",
+         "lifetime": "terminal",
+         "member_key": "",
+         "parent_session_id": "",
+         "priority": 0,
+         "profile_id": "profile-work",
+         "resume_session_id": "",
+         "succeeds": "",
+         "transcript_path": "",
+         "user_label": "There 2"
+        },
+        "key": "there2",
+        "seq": 7,
+        "table": "sessions"
+       },
+       {
+        "key": "gone",
+        "seq": 7,
+        "table": "sessions"
+       },
+       {
+        "columns": {
+         "activity": "",
+         "activity_at": "",
+         "activity_cursor": "",
+         "agent": "codex",
+         "close_reason": "",
+         "closed_at": "",
+         "closed_by": "",
+         "closed_intentionally_at": "",
+         "command_terminal": 0,
+         "context_window_cap": 0,
+         "created_at": "",
+         "directory": "/srv",
+         "host": "box",
+         "id": "there",
+         "kind": "terminal",
+         "last_desktop_id": "d",
+         "launch_intent": "",
+         "launched_at": "",
+         "lifetime": "terminal",
+         "member_key": "",
+         "parent_session_id": "",
+         "priority": 0,
+         "profile_id": "profile-work",
+         "resume_session_id": "",
+         "succeeds": "",
+         "transcript_path": "",
+         "user_label": "There"
+        },
+        "key": "there",
+        "seq": 7,
+        "table": "sessions"
+       },
+       {
+        "columns": {
+         "ask_id": null,
+         "chat_sign_in_agent": null,
+         "chat_sign_in_provider": null,
+         "move_check": null,
+         "session_id": "there",
+         "terminal_id": "t-there"
+        },
+        "key": "t-there",
+        "seq": 7,
+        "table": "terminal_bindings"
+       },
+       {
+        "key": "t-gone",
+        "seq": 7,
+        "table": "terminal_bindings"
+       },
+       {
+        "columns": {
+         "activity": "",
+         "activity_at": "",
+         "activity_cursor": "",
+         "agent": "codex",
+         "close_reason": "",
+         "closed_at": "",
+         "closed_by": "",
+         "closed_intentionally_at": "",
+         "command_terminal": 0,
+         "context_window_cap": 0,
+         "created_at": "",
+         "directory": "/srv",
+         "host": "box",
+         "id": "there",
+         "kind": "terminal",
+         "last_desktop_id": "d",
+         "launch_intent": "",
+         "launched_at": "",
+         "lifetime": "terminal",
+         "member_key": "",
+         "parent_session_id": "",
+         "priority": 0,
+         "profile_id": "profile-work",
+         "resume_session_id": "",
+         "succeeds": "",
+         "transcript_path": "",
+         "user_label": "There"
+        },
+        "key": "there",
+        "seq": 7,
+        "table": "sessions"
+       },
+       {
+        "columns": {
+         "id": "rule",
+         "made_at": "2025-01-01T00:00:00Z",
+         "made_in": "there",
+         "pattern": "ls",
+         "profile_id": "profile-work",
+         "scope": "always",
+         "tool": "Bash"
+        },
+        "key": "rule",
+        "seq": 7,
+        "table": "approval_rules"
+       }
+      ]
+     }
+    },
+    {
+     "op": "OutboxBatch",
+     "args": [
+      "box",
+      10
+     ],
+     "answer": {
+      "error": "copy of sessions there2 for outpost box is 567 bytes, over the 10-byte batch budget"
+     }
+    },
+    {
+     "op": "OutboxBatch",
+     "args": [
+      "box",
+      900
+     ],
+     "answer": {
+      "ids": [
+       2,
+       3
+      ],
+      "rows": [
+       {
+        "columns": {
+         "activity": "",
+         "activity_at": "",
+         "activity_cursor": "",
+         "agent": "codex",
+         "close_reason": "",
+         "closed_at": "",
+         "closed_by": "",
+         "closed_intentionally_at": "",
+         "command_terminal": 0,
+         "context_window_cap": 0,
+         "created_at": "",
+         "directory": "/srv",
+         "host": "box",
+         "id": "there2",
+         "kind": "terminal",
+         "last_desktop_id": "",
+         "launch_intent": "",
+         "launched_at": "",
+         "lifetime": "terminal",
+         "member_key": "",
+         "parent_session_id": "",
+         "priority": 0,
+         "profile_id": "profile-work",
+         "resume_session_id": "",
+         "succeeds": "",
+         "transcript_path": "",
+         "user_label": "There 2"
+        },
+        "key": "there2",
+        "seq": 7,
+        "table": "sessions"
+       },
+       {
+        "key": "gone",
+        "seq": 7,
+        "table": "sessions"
+       }
+      ]
+     }
+    },
+    {
+     "op": "OutboxBatch",
+     "args": [
+      "nobody",
+      10
+     ],
+     "answer": {
+      "ids": [],
+      "rows": []
+     }
+    },
+    {
+     "op": "SetSettingChecked",
+     "args": [
+      "theme",
+      "dark"
+     ],
+     "answer": null
+    },
+    {
+     "op": "SetSettingChecked",
+     "args": [
+      "projects_directory",
+      "/srv"
+     ],
+     "answer": null
+    },
+    {
+     "op": "OutboxBatch",
+     "args": [
+      "box",
+      1048576
+     ],
+     "answer": {
+      "ids": [
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8
+      ],
+      "rows": [
+       {
+        "columns": {
+         "activity": "",
+         "activity_at": "",
+         "activity_cursor": "",
+         "agent": "codex",
+         "close_reason": "",
+         "closed_at": "",
+         "closed_by": "",
+         "closed_intentionally_at": "",
+         "command_terminal": 0,
+         "context_window_cap": 0,
+         "created_at": "",
+         "directory": "/srv",
+         "host": "box",
+         "id": "there2",
+         "kind": "terminal",
+         "last_desktop_id": "",
+         "launch_intent": "",
+         "launched_at": "",
+         "lifetime": "terminal",
+         "member_key": "",
+         "parent_session_id": "",
+         "priority": 0,
+         "profile_id": "profile-work",
+         "resume_session_id": "",
+         "succeeds": "",
+         "transcript_path": "",
+         "user_label": "There 2"
+        },
+        "key": "there2",
+        "seq": 8,
+        "table": "sessions"
+       },
+       {
+        "key": "gone",
+        "seq": 8,
+        "table": "sessions"
+       },
+       {
+        "columns": {
+         "activity": "",
+         "activity_at": "",
+         "activity_cursor": "",
+         "agent": "codex",
+         "close_reason": "",
+         "closed_at": "",
+         "closed_by": "",
+         "closed_intentionally_at": "",
+         "command_terminal": 0,
+         "context_window_cap": 0,
+         "created_at": "",
+         "directory": "/srv",
+         "host": "box",
+         "id": "there",
+         "kind": "terminal",
+         "last_desktop_id": "d",
+         "launch_intent": "",
+         "launched_at": "",
+         "lifetime": "terminal",
+         "member_key": "",
+         "parent_session_id": "",
+         "priority": 0,
+         "profile_id": "profile-work",
+         "resume_session_id": "",
+         "succeeds": "",
+         "transcript_path": "",
+         "user_label": "There"
+        },
+        "key": "there",
+        "seq": 8,
+        "table": "sessions"
+       },
+       {
+        "columns": {
+         "ask_id": null,
+         "chat_sign_in_agent": null,
+         "chat_sign_in_provider": null,
+         "move_check": null,
+         "session_id": "there",
+         "terminal_id": "t-there"
+        },
+        "key": "t-there",
+        "seq": 8,
+        "table": "terminal_bindings"
+       },
+       {
+        "key": "t-gone",
+        "seq": 8,
+        "table": "terminal_bindings"
+       },
+       {
+        "columns": {
+         "activity": "",
+         "activity_at": "",
+         "activity_cursor": "",
+         "agent": "codex",
+         "close_reason": "",
+         "closed_at": "",
+         "closed_by": "",
+         "closed_intentionally_at": "",
+         "command_terminal": 0,
+         "context_window_cap": 0,
+         "created_at": "",
+         "directory": "/srv",
+         "host": "box",
+         "id": "there",
+         "kind": "terminal",
+         "last_desktop_id": "d",
+         "launch_intent": "",
+         "launched_at": "",
+         "lifetime": "terminal",
+         "member_key": "",
+         "parent_session_id": "",
+         "priority": 0,
+         "profile_id": "profile-work",
+         "resume_session_id": "",
+         "succeeds": "",
+         "transcript_path": "",
+         "user_label": "There"
+        },
+        "key": "there",
+        "seq": 8,
+        "table": "sessions"
+       },
+       {
+        "columns": {
+         "id": "rule",
+         "made_at": "2025-01-01T00:00:00Z",
+         "made_in": "there",
+         "pattern": "ls",
+         "profile_id": "profile-work",
+         "scope": "always",
+         "tool": "Bash"
+        },
+        "key": "rule",
+        "seq": 8,
+        "table": "approval_rules"
+       },
+       {
+        "columns": {
+         "key": "theme",
+         "value": "dark"
+        },
+        "key": "theme",
+        "seq": 8,
+        "table": "settings"
+       }
+      ]
+     }
+    },
+    {
+     "op": "AckOutbox",
+     "args": [
+      [
+       1,
+       2,
+       3
+      ]
+     ],
+     "answer": null
+    },
+    {
+     "op": "AckOutbox",
+     "args": [
+      []
+     ],
+     "answer": null
+    },
+    {
+     "op": "OutboxBatch",
+     "args": [
+      "box",
+      1048576
+     ],
+     "answer": {
+      "ids": [
+       4,
+       5,
+       6,
+       7,
+       8
+      ],
+      "rows": [
+       {
+        "columns": {
+         "activity": "",
+         "activity_at": "",
+         "activity_cursor": "",
+         "agent": "codex",
+         "close_reason": "",
+         "closed_at": "",
+         "closed_by": "",
+         "closed_intentionally_at": "",
+         "command_terminal": 0,
+         "context_window_cap": 0,
+         "created_at": "",
+         "directory": "/srv",
+         "host": "box",
+         "id": "there",
+         "kind": "terminal",
+         "last_desktop_id": "d",
+         "launch_intent": "",
+         "launched_at": "",
+         "lifetime": "terminal",
+         "member_key": "",
+         "parent_session_id": "",
+         "priority": 0,
+         "profile_id": "profile-work",
+         "resume_session_id": "",
+         "succeeds": "",
+         "transcript_path": "",
+         "user_label": "There"
+        },
+        "key": "there",
+        "seq": 8,
+        "table": "sessions"
+       },
+       {
+        "columns": {
+         "ask_id": null,
+         "chat_sign_in_agent": null,
+         "chat_sign_in_provider": null,
+         "move_check": null,
+         "session_id": "there",
+         "terminal_id": "t-there"
+        },
+        "key": "t-there",
+        "seq": 8,
+        "table": "terminal_bindings"
+       },
+       {
+        "key": "t-gone",
+        "seq": 8,
+        "table": "terminal_bindings"
+       },
+       {
+        "columns": {
+         "activity": "",
+         "activity_at": "",
+         "activity_cursor": "",
+         "agent": "codex",
+         "close_reason": "",
+         "closed_at": "",
+         "closed_by": "",
+         "closed_intentionally_at": "",
+         "command_terminal": 0,
+         "context_window_cap": 0,
+         "created_at": "",
+         "directory": "/srv",
+         "host": "box",
+         "id": "there",
+         "kind": "terminal",
+         "last_desktop_id": "d",
+         "launch_intent": "",
+         "launched_at": "",
+         "lifetime": "terminal",
+         "member_key": "",
+         "parent_session_id": "",
+         "priority": 0,
+         "profile_id": "profile-work",
+         "resume_session_id": "",
+         "succeeds": "",
+         "transcript_path": "",
+         "user_label": "There"
+        },
+        "key": "there",
+        "seq": 8,
+        "table": "sessions"
+       },
+       {
+        "columns": {
+         "id": "rule",
+         "made_at": "2025-01-01T00:00:00Z",
+         "made_in": "there",
+         "pattern": "ls",
+         "profile_id": "profile-work",
+         "scope": "always",
+         "tool": "Bash"
+        },
+        "key": "rule",
+        "seq": 8,
+        "table": "approval_rules"
+       },
+       {
+        "columns": {
+         "key": "theme",
+         "value": "dark"
+        },
+        "key": "theme",
+        "seq": 8,
+        "table": "settings"
+       }
+      ]
+     }
+    },
+    {
+     "op": "RequeueOutpostCopy",
+     "args": [
+      "box"
+     ],
+     "answer": null
+    },
+    {
+     "op": "OutboxBatch",
+     "args": [
+      "box",
+      1048576
+     ],
+     "answer": {
+      "ids": [
+       4,
+       5,
+       6,
+       7,
+       8,
+       10
+      ],
+      "rows": [
+       {
+        "columns": {
+         "activity": "",
+         "activity_at": "",
+         "activity_cursor": "",
+         "agent": "codex",
+         "close_reason": "",
+         "closed_at": "",
+         "closed_by": "",
+         "closed_intentionally_at": "",
+         "command_terminal": 0,
+         "context_window_cap": 0,
+         "created_at": "",
+         "directory": "/srv",
+         "host": "box",
+         "id": "there",
+         "kind": "terminal",
+         "last_desktop_id": "d",
+         "launch_intent": "",
+         "launched_at": "",
+         "lifetime": "terminal",
+         "member_key": "",
+         "parent_session_id": "",
+         "priority": 0,
+         "profile_id": "profile-work",
+         "resume_session_id": "",
+         "succeeds": "",
+         "transcript_path": "",
+         "user_label": "There"
+        },
+        "key": "there",
+        "seq": 13,
+        "table": "sessions"
+       },
+       {
+        "columns": {
+         "ask_id": null,
+         "chat_sign_in_agent": null,
+         "chat_sign_in_provider": null,
+         "move_check": null,
+         "session_id": "there",
+         "terminal_id": "t-there"
+        },
+        "key": "t-there",
+        "seq": 13,
+        "table": "terminal_bindings"
+       },
+       {
+        "key": "t-gone",
+        "seq": 13,
+        "table": "terminal_bindings"
+       },
+       {
+        "columns": {
+         "activity": "",
+         "activity_at": "",
+         "activity_cursor": "",
+         "agent": "codex",
+         "close_reason": "",
+         "closed_at": "",
+         "closed_by": "",
+         "closed_intentionally_at": "",
+         "command_terminal": 0,
+         "context_window_cap": 0,
+         "created_at": "",
+         "directory": "/srv",
+         "host": "box",
+         "id": "there",
+         "kind": "terminal",
+         "last_desktop_id": "d",
+         "launch_intent": "",
+         "launched_at": "",
+         "lifetime": "terminal",
+         "member_key": "",
+         "parent_session_id": "",
+         "priority": 0,
+         "profile_id": "profile-work",
+         "resume_session_id": "",
+         "succeeds": "",
+         "transcript_path": "",
+         "user_label": "There"
+        },
+        "key": "there",
+        "seq": 13,
+        "table": "sessions"
+       },
+       {
+        "columns": {
+         "id": "rule",
+         "made_at": "2025-01-01T00:00:00Z",
+         "made_in": "there",
+         "pattern": "ls",
+         "profile_id": "profile-work",
+         "scope": "always",
+         "tool": "Bash"
+        },
+        "key": "rule",
+        "seq": 13,
+        "table": "approval_rules"
+       },
+       {
+        "columns": {
+         "key": "theme",
+         "value": "dark"
+        },
+        "key": "theme",
+        "seq": 13,
+        "table": "settings"
+       },
+       {
+        "columns": {
+         "activity": "",
+         "activity_at": "",
+         "activity_cursor": "",
+         "agent": "codex",
+         "close_reason": "",
+         "closed_at": "",
+         "closed_by": "",
+         "closed_intentionally_at": "",
+         "command_terminal": 0,
+         "context_window_cap": 0,
+         "created_at": "",
+         "directory": "/srv",
+         "host": "box",
+         "id": "there2",
+         "kind": "terminal",
+         "last_desktop_id": "",
+         "launch_intent": "",
+         "launched_at": "",
+         "lifetime": "terminal",
+         "member_key": "",
+         "parent_session_id": "",
+         "priority": 0,
+         "profile_id": "profile-work",
+         "resume_session_id": "",
+         "succeeds": "",
+         "transcript_path": "",
+         "user_label": "There 2"
+        },
+        "key": "there2",
+        "seq": 13,
+        "table": "sessions"
+       }
+      ]
+     }
+    },
+    {
+     "op": "SessionCopy",
+     "args": [
+      "there"
+     ],
+     "answer": [
+      {
+       "columns": {
+        "activity": "",
+        "activity_at": "",
+        "activity_cursor": "",
+        "agent": "codex",
+        "close_reason": "",
+        "closed_at": "",
+        "closed_by": "",
+        "closed_intentionally_at": "",
+        "command_terminal": 0,
+        "context_window_cap": 0,
+        "created_at": "",
+        "directory": "/srv",
+        "host": "box",
+        "id": "there",
+        "kind": "terminal",
+        "last_desktop_id": "d",
+        "launch_intent": "",
+        "launched_at": "",
+        "lifetime": "terminal",
+        "member_key": "",
+        "parent_session_id": "",
+        "priority": 0,
+        "profile_id": "profile-work",
+        "resume_session_id": "",
+        "succeeds": "",
+        "transcript_path": "",
+        "user_label": "There"
+       },
+       "key": "there",
+       "seq": 13,
+       "table": "sessions"
+      }
+     ]
+    },
+    {
+     "op": "SessionCopy",
+     "args": [
+      "gone"
+     ],
+     "answer": [
+      {
+       "key": "gone",
+       "seq": 13,
+       "table": "sessions"
+      }
+     ]
+    },
+    {
+     "op": "SessionCopy",
+     "args": [
+      "nobody"
+     ],
+     "answer": [
+      {
+       "key": "nobody",
+       "seq": 13,
+       "table": "sessions"
+      }
+     ]
+    },
+    {
+     "op": "LaunchCopy",
+     "args": [
+      "there",
+      "t-new"
+     ],
+     "answer": [
+      {
+       "columns": {
+        "activity": "",
+        "activity_at": "",
+        "activity_cursor": "",
+        "agent": "codex",
+        "close_reason": "",
+        "closed_at": "",
+        "closed_by": "",
+        "closed_intentionally_at": "",
+        "command_terminal": 0,
+        "context_window_cap": 0,
+        "created_at": "",
+        "directory": "/srv",
+        "host": "box",
+        "id": "there",
+        "kind": "terminal",
+        "last_desktop_id": "d",
+        "launch_intent": "",
+        "launched_at": "",
+        "lifetime": "terminal",
+        "member_key": "",
+        "parent_session_id": "",
+        "priority": 0,
+        "profile_id": "profile-work",
+        "resume_session_id": "",
+        "succeeds": "",
+        "transcript_path": "",
+        "user_label": "There"
+       },
+       "key": "there",
+       "seq": 13,
+       "table": "sessions"
+      },
+      {
+       "columns": {
+        "session_id": "there",
+        "terminal_id": "t-new"
+       },
+       "key": "t-new",
+       "seq": 0,
+       "table": "terminal_bindings"
+      }
+     ]
+    },
+    {
+     "op": "LaunchCopy",
+     "args": [
+      "there",
+      ""
+     ],
+     "answer": [
+      {
+       "columns": {
+        "activity": "",
+        "activity_at": "",
+        "activity_cursor": "",
+        "agent": "codex",
+        "close_reason": "",
+        "closed_at": "",
+        "closed_by": "",
+        "closed_intentionally_at": "",
+        "command_terminal": 0,
+        "context_window_cap": 0,
+        "created_at": "",
+        "directory": "/srv",
+        "host": "box",
+        "id": "there",
+        "kind": "terminal",
+        "last_desktop_id": "d",
+        "launch_intent": "",
+        "launched_at": "",
+        "lifetime": "terminal",
+        "member_key": "",
+        "parent_session_id": "",
+        "priority": 0,
+        "profile_id": "profile-work",
+        "resume_session_id": "",
+        "succeeds": "",
+        "transcript_path": "",
+        "user_label": "There"
+       },
+       "key": "there",
+       "seq": 13,
+       "table": "sessions"
+      }
+     ]
+    },
+    {
+     "op": "SessionHost",
+     "args": [
+      "here"
+     ],
+     "answer": [
+      "",
+      false,
+      true
+     ]
+    },
+    {
+     "op": "SessionHost",
+     "args": [
+      "there"
+     ],
+     "answer": [
+      "box",
+      false,
+      true
+     ]
+    },
+    {
+     "op": "SessionHost",
+     "args": [
+      "gone"
+     ],
+     "answer": [
+      "box",
+      false,
+      true
+     ]
+    },
+    {
+     "op": "SessionHost",
+     "args": [
+      "nobody"
+     ],
+     "answer": [
+      "",
+      false,
+      false
+     ]
+    },
+    {
+     "op": "OnTerminalBindings",
+     "args": [
+      null
+     ],
+     "answer": null,
+     "heard": [
+      [
+       {
+        "ask_id": "",
+        "chat_sign_in": {
+         "agent": ""
+        },
+        "copied": false,
+        "move_check": "",
+        "session_id": "gone",
+        "terminal_id": "t-gone"
+       },
+       {
+        "ask_id": "",
+        "chat_sign_in": {
+         "agent": ""
+        },
+        "copied": false,
+        "move_check": "",
+        "session_id": "there",
+        "terminal_id": "t-there"
+       },
+       {
+        "ask_id": "",
+        "chat_sign_in": {
+         "agent": ""
+        },
+        "copied": false,
+        "move_check": "",
+        "session_id": "here",
+        "terminal_id": "t-here"
+       }
+      ]
+     ]
+    }
+   ],
+   "rows": {
+    "home.outpost_outbox": [
+     {
+      "host": "box",
+      "id": 10,
+      "key": "there2",
+      "tbl": "sessions"
+     },
+     {
+      "host": "box",
+      "id": 4,
+      "key": "t-there",
+      "tbl": "terminal_bindings"
+     },
+     {
+      "host": "box",
+      "id": 5,
+      "key": "t-gone",
+      "tbl": "terminal_bindings"
+     },
+     {
+      "host": "box",
+      "id": 6,
+      "key": "there",
+      "tbl": "sessions"
+     },
+     {
+      "host": "box",
+      "id": 7,
+      "key": "rule",
+      "tbl": "approval_rules"
+     },
+     {
+      "host": "box",
+      "id": 8,
+      "key": "theme",
+      "tbl": "settings"
+     }
+    ],
+    "home.settings": [
+     {
+      "key": "theme",
+      "value": "dark"
+     }
+    ],
+    "home.sqlite_sequence": [
+     {
+      "name": "automation_definitions",
+      "seq": 0
+     },
+     {
+      "name": "outpost_outbox",
+      "seq": 13
+     }
+    ],
+    "machine.machine_settings": [
+     {
+      "key": "projects_directory",
+      "value": "/srv"
+     }
+    ]
+   }
+  },
+  {
+   "name": "copies of a home",
+   "seeds": [
+    {
+     "file": "home",
+     "sql": "INSERT INTO machines (id, name, transport, destination, added_at) VALUES ('box', 'box', 'ssh', 'me@box', '2025-01-01T00:00:00Z')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO sessions (id, user_label, directory, agent, profile_id, host) VALUES\n\t\t\t('here', 'Here <1>', '/srv', 'claude', 'profile-00000000-0000-0000-0000-000000000000', '00000000-0000-0000-0000-000000000000'),\n\t\t\t('there', 'There', '/srv', 'codex', 'profile-work', 'box'),\n\t\t\t('there2', 'There 2', '/srv', 'codex', 'profile-work', 'box')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO sessions (id, user_label, directory, agent, host, closed_at) VALUES ('gone', 'Gone', '/srv', 'claude', 'box', '2025-01-02T00:00:00Z')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO terminal_bindings (terminal_id, session_id) VALUES ('t-there', 'there'), ('t-here', 'here'), ('t-gone', 'gone')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO desktop_panes (pane_id, desktop_id, kind, session_id, created_at, updated_at, runtime_id) VALUES ('p-1', 'd', 'terminal', 'here', '2025-01-03T00:00:00Z', '', 't-here'), ('p-2', 'd', 'terminal', 'there', '2025-01-02T00:00:00Z', '', 't-there')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO approval_rules VALUES ('rule', 'profile-work', 'Bash', 'ls', 'always', 'there', '2025-01-01T00:00:00Z')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO analytics_builds VALUES (1, 'b')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO analytics_outbox (stream, seq, at, record) VALUES ('s', 1, '2025-01-01T00:00:00Z', '{}')"
+    }
+   ],
+   "calls": [
+    {
+     "op": "Mirror.Active",
+     "args": [],
+     "answer": false
+    },
+    {
+     "op": "OnTerminalBindings",
+     "args": [
+      null
+     ],
+     "answer": null,
+     "heard": [
+      [
+       {
+        "ask_id": "",
+        "chat_sign_in": {
+         "agent": ""
+        },
+        "copied": false,
+        "move_check": "",
+        "session_id": "gone",
+        "terminal_id": "t-gone"
+       },
+       {
+        "ask_id": "",
+        "chat_sign_in": {
+         "agent": ""
+        },
+        "copied": false,
+        "move_check": "",
+        "session_id": "there",
+        "terminal_id": "t-there"
+       },
+       {
+        "ask_id": "",
+        "chat_sign_in": {
+         "agent": ""
+        },
+        "copied": false,
+        "move_check": "",
+        "session_id": "here",
+        "terminal_id": "t-here"
+       }
+      ]
+     ]
+    },
+    {
+     "op": "ApplyCopy",
+     "args": [
+      "home-1",
+      [
+       {
+        "columns": {
+         "agent": "claude",
+         "directory": "/srv/app",
+         "host": "box",
+         "id": "one",
+         "priority": 1,
+         "user_label": "Copied one"
+        },
+        "key": "one",
+        "seq": 5,
+        "table": "sessions"
+       },
+       {
+        "columns": {
+         "a_later_column": "x",
+         "agent": "claude",
+         "command_terminal": true,
+         "directory": "/srv/app",
+         "host": "box",
+         "id": "two",
+         "priority": 1,
+         "user_label": "Copied two"
+        },
+        "key": "two",
+        "seq": 5,
+        "table": "sessions"
+       },
+       {
+        "columns": {
+         "session_id": "one",
+         "terminal_id": "t-one"
+        },
+        "key": "t-one",
+        "seq": 0,
+        "table": "terminal_bindings"
+       },
+       {
+        "columns": {
+         "key": "theme",
+         "value": "dark"
+        },
+        "key": "theme",
+        "seq": 0,
+        "table": "settings"
+       },
+       {
+        "columns": {
+         "key": "analytics.subject_secret",
+         "value": "s"
+        },
+        "key": "analytics.subject_secret",
+        "seq": 0,
+        "table": "settings"
+       },
+       {
+        "columns": {
+         "id": "r",
+         "made_at": "2025-01-01T00:00:00Z",
+         "made_in": "one",
+         "pattern": "ls <x>",
+         "profile_id": "profile-work",
+         "scope": "always",
+         "tool": "Bash"
+        },
+        "key": "r",
+        "seq": 0,
+        "table": "approval_rules"
+       }
+      ]
+     ],
+     "answer": null,
+     "heard": [
+      [
+       {
+        "ask_id": "",
+        "chat_sign_in": {
+         "agent": ""
+        },
+        "copied": false,
+        "move_check": "",
+        "session_id": "gone",
+        "terminal_id": "t-gone"
+       },
+       {
+        "ask_id": "",
+        "chat_sign_in": {
+         "agent": ""
+        },
+        "copied": false,
+        "move_check": "",
+        "session_id": "there",
+        "terminal_id": "t-there"
+       },
+       {
+        "ask_id": "",
+        "chat_sign_in": {
+         "agent": ""
+        },
+        "copied": false,
+        "move_check": "",
+        "session_id": "here",
+        "terminal_id": "t-here"
+       },
+       {
+        "ask_id": "",
+        "chat_sign_in": {
+         "agent": ""
+        },
+        "copied": true,
+        "move_check": "",
+        "session_id": "one",
+        "terminal_id": "t-one"
+       }
+      ]
+     ]
+    },
+    {
+     "op": "Mirror.Active",
+     "args": [],
+     "answer": true
+    },
+    {
+     "op": "Mirror.HomeID",
+     "args": [],
+     "answer": "home-1"
+    },
+    {
+     "op": "Mirror.HasSession",
+     "args": [
+      "one"
+     ],
+     "answer": true
+    },
+    {
+     "op": "Mirror.HasRuntime",
+     "args": [
+      "one"
+     ],
+     "answer": true
+    },
+    {
+     "op": "Mirror.HasSession",
+     "args": [
+      "here"
+     ],
+     "answer": false
+    },
+    {
+     "op": "SessionHost",
+     "args": [
+      "one"
+     ],
+     "answer": [
+      "box",
+      true,
+      true
+     ]
+    },
+    {
+     "op": "SessionHost",
+     "args": [
+      "here"
+     ],
+     "answer": [
+      "",
+      false,
+      true
+     ]
+    },
+    {
+     "op": "CopiedSetting",
+     "args": [
+      "theme",
+      "home-1"
+     ],
+     "answer": "dark"
+    },
+    {
+     "op": "CopiedSetting",
+     "args": [
+      "theme",
+      "home-2"
+     ],
+     "answer": ""
+    },
+    {
+     "op": "CopiedSetting",
+     "args": [
+      "theme",
+      ""
+     ],
+     "answer": ""
+    },
+    {
+     "op": "CopiedSettings",
+     "args": [
+      "home-1"
+     ],
+     "answer": {
+      "analytics.subject_secret": "s",
+      "theme": "dark"
+     }
+    },
+    {
+     "op": "CopiedSettings",
+     "args": [
+      "home-2"
+     ],
+     "answer": {}
+    },
+    {
+     "op": "SetSettingChecked",
+     "args": [
+      "theme",
+      "light"
+     ],
+     "answer": {
+      "error": "set setting \"theme\": cannot write copied settings row theme"
+     }
+    },
+    {
+     "op": "DeleteSetting",
+     "args": [
+      "theme"
+     ],
+     "answer": null
+    },
+    {
+     "op": "GetSetting",
+     "args": [
+      "theme"
+     ],
+     "answer": ""
+    },
+    {
+     "op": "SetTurn",
+     "args": [
+      "one",
+      "2025-02-01T10:00:00.5Z",
+      "2025-02-01T09:00:00Z"
+     ],
+     "answer": true
+    },
+    {
+     "op": "TurnStamps",
+     "args": [
+      "one"
+     ],
+     "answer": {
+      "agent_at": null,
+      "capture_at": null,
+      "opened_at": "2025-02-01T10:00:00.500000000Z",
+      "requested_at": null,
+      "settled_at": "2025-02-01T09:00:00.000000000Z",
+      "snoozed_until": null
+     }
+    },
+    {
+     "op": "SetSessionPriority",
+     "args": [
+      "one",
+      false
+     ],
+     "answer": false
+    },
+    {
+     "op": "ApplySessionCostSnapshot",
+     "args": [
+      "one",
+      {
+       "initialized": true,
+       "sources": {
+        "main": {
+         "cursor": "c-1",
+         "finalized": [
+          "m-0"
+         ],
+         "initialized": true,
+         "ledger": {
+          "agent|claude-<x>": {
+           "input_tokens": 1,
+           "output_tokens": 2,
+           "reported_cost_usd": 0.25
+          },
+          "agent|other|fast": {
+           "output_tokens": 1
+          }
+         },
+         "observations": {
+          "m-1": {
+           "model": "claude-<x>",
+           "observation_id": "m-1",
+           "usage": {
+            "input_tokens": 1,
+            "output_tokens": 2,
+            "reported_cost_usd": 0.25
+           }
+          }
+         },
+         "root": true
+        },
+        "side": {
+         "ledger": {
+          "agent|claude-<x>": {
+           "input_tokens": 1,
+           "output_tokens": 2,
+           "reported_cost_usd": 0.25
+          },
+          "guardian|claude-<x>": {
+           "input_tokens": 1,
+           "output_tokens": 2,
+           "reported_cost_usd": 0.25
+          }
+         },
+         "usage_unavailable": false
+        }
+       }
+      },
+      true
+     ],
+     "answer": null
+    },
+    {
+     "op": "ApplySessionCostSnapshot",
+     "args": [
+      "one",
+      {
+       "initialized": true,
+       "sources": {
+        "main": {
+         "cursor": "c-1",
+         "finalized": [
+          "m-0"
+         ],
+         "initialized": true,
+         "ledger": {
+          "agent|claude-<x>": {
+           "input_tokens": 2,
+           "output_tokens": 2,
+           "reported_cost_usd": 0.25
+          },
+          "agent|other|fast": {
+           "output_tokens": 1
+          }
+         },
+         "observations": {
+          "m-1": {
+           "model": "claude-<x>",
+           "observation_id": "m-1",
+           "usage": {
+            "input_tokens": 2,
+            "output_tokens": 2,
+            "reported_cost_usd": 0.25
+           }
+          }
+         },
+         "root": true
+        },
+        "side": {
+         "ledger": {
+          "agent|claude-<x>": {
+           "input_tokens": 2,
+           "output_tokens": 2,
+           "reported_cost_usd": 0.25
+          },
+          "guardian|claude-<x>": {
+           "input_tokens": 2,
+           "output_tokens": 2,
+           "reported_cost_usd": 0.25
+          }
+         },
+         "usage_unavailable": true
+        }
+       }
+      },
+      false
+     ],
+     "answer": null
+    },
+    {
+     "op": "SessionCost",
+     "args": [
+      "one"
+     ],
+     "answer": {
+      "ledger": {
+       "agent|claude-<x>": {
+        "cache_read_input_tokens": 0,
+        "cache_write_1h_input_tokens": 0,
+        "cache_write_5m_input_tokens": 0,
+        "input_tokens": 4,
+        "output_tokens": 4,
+        "reported_cost_usd": 0.5,
+        "unclassified_cache_write_tokens": 0
+       },
+       "agent|other|fast": {
+        "cache_read_input_tokens": 0,
+        "cache_write_1h_input_tokens": 0,
+        "cache_write_5m_input_tokens": 0,
+        "input_tokens": 0,
+        "output_tokens": 1,
+        "unclassified_cache_write_tokens": 0
+       },
+       "guardian|claude-<x>": {
+        "cache_read_input_tokens": 0,
+        "cache_write_1h_input_tokens": 0,
+        "cache_write_5m_input_tokens": 0,
+        "input_tokens": 2,
+        "output_tokens": 2,
+        "reported_cost_usd": 0.25,
+        "unclassified_cache_write_tokens": 0
+       }
+      },
+      "measurement_incomplete": false,
+      "usage_unavailable": true
+     }
+    },
+    {
+     "op": "ApplyCopy",
+     "args": [
+      "home-1",
+      [
+       {
+        "columns": {
+         "agent": "claude",
+         "directory": "/srv/app",
+         "host": "box",
+         "id": "one",
+         "priority": 1,
+         "user_label": "Older"
+        },
+        "key": "one",
+        "seq": 4,
+        "table": "sessions"
+       },
+       {
+        "columns": {
+         "agent": "claude",
+         "directory": "/srv/app",
+         "host": "box",
+         "id": "two",
+         "priority": 1,
+         "user_label": "Newer"
+        },
+        "key": "two",
+        "seq": 6,
+        "table": "sessions"
+       }
+      ]
+     ],
+     "answer": null,
+     "heard": [
+      [
+       {
+        "ask_id": "",
+        "chat_sign_in": {
+         "agent": ""
+        },
+        "copied": false,
+        "move_check": "",
+        "session_id": "gone",
+        "terminal_id": "t-gone"
+       },
+       {
+        "ask_id": "",
+        "chat_sign_in": {
+         "agent": ""
+        },
+        "copied": false,
+        "move_check": "",
+        "session_id": "there",
+        "terminal_id": "t-there"
+       },
+       {
+        "ask_id": "",
+        "chat_sign_in": {
+         "agent": ""
+        },
+        "copied": false,
+        "move_check": "",
+        "session_id": "here",
+        "terminal_id": "t-here"
+       },
+       {
+        "ask_id": "",
+        "chat_sign_in": {
+         "agent": ""
+        },
+        "copied": true,
+        "move_check": "",
+        "session_id": "one",
+        "terminal_id": "t-one"
+       }
+      ]
+     ]
+    },
+    {
+     "op": "ApplyCopy",
+     "args": [
+      "home-1",
+      [
+       {
+        "key": "one",
+        "seq": 7,
+        "table": "sessions"
+       },
+       {
+        "key": "t-one",
+        "seq": 0,
+        "table": "terminal_bindings"
+       },
+       {
+        "key": "theme",
+        "seq": 0,
+        "table": "settings"
+       }
+      ]
+     ],
+     "answer": null,
+     "heard": [
+      [
+       {
+        "ask_id": "",
+        "chat_sign_in": {
+         "agent": ""
+        },
+        "copied": false,
+        "move_check": "",
+        "session_id": "gone",
+        "terminal_id": "t-gone"
+       },
+       {
+        "ask_id": "",
+        "chat_sign_in": {
+         "agent": ""
+        },
+        "copied": false,
+        "move_check": "",
+        "session_id": "there",
+        "terminal_id": "t-there"
+       },
+       {
+        "ask_id": "",
+        "chat_sign_in": {
+         "agent": ""
+        },
+        "copied": false,
+        "move_check": "",
+        "session_id": "here",
+        "terminal_id": "t-here"
+       }
+      ]
+     ]
+    },
+    {
+     "op": "SessionCost",
+     "args": [
+      "one"
+     ],
+     "answer": {
+      "ledger": {
+       "agent|claude-<x>": {
+        "cache_read_input_tokens": 0,
+        "cache_write_1h_input_tokens": 0,
+        "cache_write_5m_input_tokens": 0,
+        "input_tokens": 4,
+        "output_tokens": 4,
+        "reported_cost_usd": 0.5,
+        "unclassified_cache_write_tokens": 0
+       },
+       "agent|other|fast": {
+        "cache_read_input_tokens": 0,
+        "cache_write_1h_input_tokens": 0,
+        "cache_write_5m_input_tokens": 0,
+        "input_tokens": 0,
+        "output_tokens": 1,
+        "unclassified_cache_write_tokens": 0
+       },
+       "guardian|claude-<x>": {
+        "cache_read_input_tokens": 0,
+        "cache_write_1h_input_tokens": 0,
+        "cache_write_5m_input_tokens": 0,
+        "input_tokens": 2,
+        "output_tokens": 2,
+        "reported_cost_usd": 0.25,
+        "unclassified_cache_write_tokens": 0
+       }
+      },
+      "measurement_incomplete": false,
+      "usage_unavailable": true
+     }
+    },
+    {
+     "op": "TurnStamps",
+     "args": [
+      "one"
+     ],
+     "answer": {
+      "agent_at": null,
+      "capture_at": null,
+      "opened_at": "2025-02-01T10:00:00.500000000Z",
+      "requested_at": null,
+      "settled_at": "nowT.Z",
+      "snoozed_until": null
+     }
+    },
+    {
+     "op": "ApplyCopy",
+     "args": [
+      "home-1",
+      [
+       {
+        "columns": {
+         "agent": "claude",
+         "directory": "/srv/app",
+         "host": "box",
+         "id": "one",
+         "priority": 1,
+         "user_label": "Copied one"
+        },
+        "key": "one",
+        "seq": 6,
+        "table": "sessions"
+       }
+      ]
+     ],
+     "answer": null,
+     "heard": [
+      [
+       {
+        "ask_id": "",
+        "chat_sign_in": {
+         "agent": ""
+        },
+        "copied": false,
+        "move_check": "",
+        "session_id": "gone",
+        "terminal_id": "t-gone"
+       },
+       {
+        "ask_id": "",
+        "chat_sign_in": {
+         "agent": ""
+        },
+        "copied": false,
+        "move_check": "",
+        "session_id": "there",
+        "terminal_id": "t-there"
+       },
+       {
+        "ask_id": "",
+        "chat_sign_in": {
+         "agent": ""
+        },
+        "copied": false,
+        "move_check": "",
+        "session_id": "here",
+        "terminal_id": "t-here"
+       }
+      ]
+     ]
+    },
+    {
+     "op": "Mirror.HasSession",
+     "args": [
+      "one"
+     ],
+     "answer": false
+    },
+    {
+     "op": "StartCopyOrder",
+     "args": [],
+     "answer": null
+    },
+    {
+     "op": "ApplyCopy",
+     "args": [
+      "home-1",
+      [
+       {
+        "columns": {
+         "agent": "claude",
+         "directory": "/srv/app",
+         "host": "box",
+         "id": "one",
+         "priority": 1,
+         "user_label": "Copied one"
+        },
+        "key": "one",
+        "seq": 1,
+        "table": "sessions"
+       }
+      ]
+     ],
+     "answer": null,
+     "heard": [
+      [
+       {
+        "ask_id": "",
+        "chat_sign_in": {
+         "agent": ""
+        },
+        "copied": false,
+        "move_check": "",
+        "session_id": "gone",
+        "terminal_id": "t-gone"
+       },
+       {
+        "ask_id": "",
+        "chat_sign_in": {
+         "agent": ""
+        },
+        "copied": false,
+        "move_check": "",
+        "session_id": "there",
+        "terminal_id": "t-there"
+       },
+       {
+        "ask_id": "",
+        "chat_sign_in": {
+         "agent": ""
+        },
+        "copied": false,
+        "move_check": "",
+        "session_id": "here",
+        "terminal_id": "t-here"
+       }
+      ]
+     ]
+    },
+    {
+     "op": "Mirror.HasSession",
+     "args": [
+      "one"
+     ],
+     "answer": true
+    },
+    {
+     "op": "AdoptCopySource",
+     "args": [
+      "home-9",
+      "home-2"
+     ],
+     "answer": false
+    },
+    {
+     "op": "AdoptCopySource",
+     "args": [
+      "home-1",
+      "home-2"
+     ],
+     "answer": true
+    },
+    {
+     "op": "Mirror.HomeID",
+     "args": [],
+     "answer": "home-2"
+    },
+    {
+     "op": "Reopen",
+     "args": [],
+     "answer": null
+    },
+    {
+     "op": "Mirror.HomeID",
+     "args": [],
+     "answer": "home-2"
+    },
+    {
+     "op": "CopiedSettings",
+     "args": [
+      "home-2"
+     ],
+     "answer": {
+      "analytics.subject_secret": "s"
+     }
+    }
+   ],
+   "rows": {
+    "home.analytics_builds": [],
+    "home.analytics_outbox": [],
+    "mirror.approval_rules": [
+     {
+      "id": "r",
+      "made_at": "2025-01-01T00:00:00Z",
+      "made_in": "one",
+      "pattern": "ls <x>",
+      "profile_id": "profile-work",
+      "scope": "always",
+      "tool": "Bash"
+     }
+    ],
+    "mirror.mirror_meta": [
+     {
+      "home_id": "home-2",
+      "singleton": 1
+     }
+    ],
+    "mirror.schema_migrations": [
+     {
+      "applied_at": "now ",
+      "version": 1
+     }
+    ],
+    "mirror.session_runtime": [
+     {
+      "agent": "claude",
+      "agent_driver_plugin_name": "",
+      "agent_driver_report_seq": 0,
+      "agent_driver_route": "",
+      "agent_driver_run_id": "",
+      "agent_driver_transcript_path": "",
+      "agent_metadata": "",
+      "background": "",
+      "branch": null,
+      "conversation_native_id": "",
+      "conversation_transcript_path": "",
+      "file_reports": "",
+      "harness_title": "",
+      "is_worktree": 0,
+      "judged_through": "",
+      "last_model_request_at": null,
+      "last_seen": "",
+      "live": 0,
+      "main_repo": null,
+      "notification_stop": 0,
+      "pending_conversations": "",
+      "pull_requests": "",
+      "repository": "",
+      "repository_origin": "",
+      "server_completion": 0,
+      "session_cost_json": "{\"initialized\":true,\"sources\":{\"main\":{\"root\":true,\"initialized\":true,\"cursor\":\"c-1\",\"ledger\":{\"agent|claude-\\u003cx\\u003e\":{\"input_tokens\":2,\"output_tokens\":2,\"cache_read_input_tokens\":0,\"cache_write_5m_input_tokens\":0,\"cache_write_1h_input_tokens\":0,\"unclassified_cache_write_tokens\":0,\"reported_cost_usd\":0.25},\"agent|other|fast\":{\"input_tokens\":0,\"output_tokens\":1,\"cache_read_input_tokens\":0,\"cache_write_5m_input_tokens\":0,\"cache_write_1h_input_tokens\":0,\"unclassified_cache_write_tokens\":0}},\"finalized\":[\"m-0\",\"m-1\"]},\"side\":{\"usage_unavailable\":true,\"ledger\":{\"agent|claude-\\u003cx\\u003e\":{\"input_tokens\":2,\"output_tokens\":2,\"cache_read_input_tokens\":0,\"cache_write_5m_input_tokens\":0,\"cache_write_1h_input_tokens\":0,\"unclassified_cache_write_tokens\":0,\"reported_cost_usd\":0.25},\"guardian|claude-\\u003cx\\u003e\":{\"input_tokens\":2,\"output_tokens\":2,\"cache_read_input_tokens\":0,\"cache_write_5m_input_tokens\":0,\"cache_write_1h_input_tokens\":0,\"unclassified_cache_write_tokens\":0,\"reported_cost_usd\":0.25}}}}}",
+      "session_id": "one",
+      "state": "launching",
+      "state_since": "",
+      "state_updated_at": "",
+      "turn_agent_at": "",
+      "turn_capture_at": "",
+      "turn_opened_at": "2025-02-01T10:00:00.500000000Z",
+      "turn_requested_at": "",
+      "turn_settled_at": "nowT.Z",
+      "turn_snoozed_until": ""
+     }
+    ],
+    "mirror.sessions": [
+     {
+      "activity": "",
+      "activity_at": "",
+      "activity_cursor": "",
+      "agent": "claude",
+      "close_reason": "",
+      "closed_at": "",
+      "closed_by": "",
+      "closed_intentionally_at": "",
+      "command_terminal": 0,
+      "context_window_cap": 0,
+      "created_at": "",
+      "directory": "/srv/app",
+      "host": "box",
+      "id": "one",
+      "kind": "terminal",
+      "last_desktop_id": "",
+      "launch_intent": "",
+      "launched_at": "",
+      "lifetime": "terminal",
+      "member_key": "",
+      "parent_session_id": "",
+      "priority": 1,
+      "profile_id": "",
+      "resume_session_id": "",
+      "succeeds": "",
+      "transcript_path": "",
+      "user_label": "Copied one"
+     },
+     {
+      "activity": "",
+      "activity_at": "",
+      "activity_cursor": "",
+      "agent": "claude",
+      "close_reason": "",
+      "closed_at": "",
+      "closed_by": "",
+      "closed_intentionally_at": "",
+      "command_terminal": 1,
+      "context_window_cap": 0,
+      "created_at": "",
+      "directory": "/srv/app",
+      "host": "box",
+      "id": "two",
+      "kind": "terminal",
+      "last_desktop_id": "",
+      "launch_intent": "",
+      "launched_at": "",
+      "lifetime": "terminal",
+      "member_key": "",
+      "parent_session_id": "",
+      "priority": 1,
+      "profile_id": "",
+      "resume_session_id": "",
+      "succeeds": "",
+      "transcript_path": "",
+      "user_label": "Newer"
+     }
+    ],
+    "mirror.settings": [
+     {
+      "key": "analytics.subject_secret",
+      "value": "s"
+     }
+    ],
+    "mirror.terminal_bindings": []
+   }
+  },
+  {
+   "name": "copies that are refused",
+   "seeds": null,
+   "calls": [
+    {
+     "op": "ApplyCopy",
+     "args": [
+      "home-1",
+      [
+       {
+        "columns": {
+         "agent": "claude",
+         "directory": "/srv/app",
+         "host": "box",
+         "id": "one",
+         "priority": 1,
+         "user_label": "Copied one"
+        },
+        "key": "one",
+        "seq": 1,
+        "table": "sessions"
+       },
+       {
+        "columns": {
+         "id": "other"
+        },
+        "key": "two",
+        "seq": 1,
+        "table": "sessions"
+       }
+      ]
+     ],
+     "answer": {
+      "error": "apply copy of sessions two: column id is other, not the row key"
+     }
+    },
+    {
+     "op": "Mirror.HasSession",
+     "args": [
+      "one"
+     ],
+     "answer": false
+    },
+    {
+     "op": "Mirror.Active",
+     "args": [],
+     "answer": false
+    },
+    {
+     "op": "ApplyCopy",
+     "args": [
+      "home-1",
+      [
+       {
+        "columns": {
+         "id": null
+        },
+        "key": "two",
+        "seq": 1,
+        "table": "sessions"
+       }
+      ]
+     ],
+     "answer": {
+      "error": "apply copy of sessions two: column id is <nil>, not the row key"
+     }
+    },
+    {
+     "op": "ApplyCopy",
+     "args": [
+      "home-1",
+      [
+       {
+        "columns": {
+         "user_label": "x"
+        },
+        "key": "two",
+        "seq": 1,
+        "table": "sessions"
+       }
+      ]
+     ],
+     "answer": {
+      "error": "apply copy of sessions two: column id is <nil>, not the row key"
+     }
+    },
+    {
+     "op": "ApplyCopy",
+     "args": [
+      "home-1",
+      [
+       {
+        "columns": {
+         "id": 1.5
+        },
+        "key": "two",
+        "seq": 1,
+        "table": "sessions"
+       }
+      ]
+     ],
+     "answer": {
+      "error": "apply copy of sessions two: column id is 1.5, not the row key"
+     }
+    },
+    {
+     "op": "ApplyCopy",
+     "args": [
+      "home-1",
+      [
+       {
+        "columns": {
+         "id": "two"
+        },
+        "key": "two",
+        "seq": 1,
+        "table": "sessions"
+       }
+      ]
+     ],
+     "answer": {
+      "error": "apply copy of sessions two: NOT NULL constraint failed: sessions.user_label"
+     }
+    },
+    {
+     "op": "ApplyCopy",
+     "args": [
+      "home-1",
+      [
+       {
+        "columns": {
+         "key": "projects_directory",
+         "value": "/srv"
+        },
+        "key": "projects_directory",
+        "seq": 1,
+        "table": "settings"
+       }
+      ]
+     ],
+     "answer": {
+      "error": "cannot copy machine setting projects_directory"
+     }
+    },
+    {
+     "op": "ApplyCopy",
+     "args": [
+      "home-1",
+      [
+       {
+        "key": "k",
+        "seq": 1,
+        "table": "nothing \"x\""
+       }
+      ]
+     ],
+     "answer": {
+      "error": "copy row names unknown table \"nothing \\\"x\\\"\""
+     }
+    },
+    {
+     "op": "AdoptCopySource",
+     "args": [
+      "",
+      "home-2"
+     ],
+     "answer": false
+    }
+   ],
+   "rows": {
+    "mirror.approval_rules": [],
+    "mirror.mirror_meta": [],
+    "mirror.schema_migrations": [
+     {
+      "applied_at": "now ",
+      "version": 1
+     }
+    ],
+    "mirror.session_runtime": [],
+    "mirror.sessions": [],
+    "mirror.settings": [],
+    "mirror.terminal_bindings": []
+   }
+  },
+  {
+   "name": "leaving a home",
+   "seeds": [
+    {
+     "file": "home",
+     "sql": "INSERT INTO machines (id, name, transport, destination, added_at) VALUES ('box', 'box', 'ssh', 'me@box', '2025-01-01T00:00:00Z')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO sessions (id, user_label, directory, agent, profile_id, host) VALUES\n\t\t\t('here', 'Here <1>', '/srv', 'claude', 'profile-00000000-0000-0000-0000-000000000000', '00000000-0000-0000-0000-000000000000'),\n\t\t\t('there', 'There', '/srv', 'codex', 'profile-work', 'box'),\n\t\t\t('there2', 'There 2', '/srv', 'codex', 'profile-work', 'box')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO sessions (id, user_label, directory, agent, host, closed_at) VALUES ('gone', 'Gone', '/srv', 'claude', 'box', '2025-01-02T00:00:00Z')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO terminal_bindings (terminal_id, session_id) VALUES ('t-there', 'there'), ('t-here', 'here'), ('t-gone', 'gone')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO desktop_panes (pane_id, desktop_id, kind, session_id, created_at, updated_at, runtime_id) VALUES ('p-1', 'd', 'terminal', 'here', '2025-01-03T00:00:00Z', '', 't-here'), ('p-2', 'd', 'terminal', 'there', '2025-01-02T00:00:00Z', '', 't-there')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO approval_rules VALUES ('rule', 'profile-work', 'Bash', 'ls', 'always', 'there', '2025-01-01T00:00:00Z')"
+    }
+   ],
+   "calls": [
+    {
+     "op": "DropCopyNotFrom",
+     "args": [
+      "home-1"
+     ],
+     "answer": null
+    },
+    {
+     "op": "OnTerminalBindings",
+     "args": [
+      null
+     ],
+     "answer": null,
+     "heard": [
+      [
+       {
+        "ask_id": "",
+        "chat_sign_in": {
+         "agent": ""
+        },
+        "copied": false,
+        "move_check": "",
+        "session_id": "gone",
+        "terminal_id": "t-gone"
+       },
+       {
+        "ask_id": "",
+        "chat_sign_in": {
+         "agent": ""
+        },
+        "copied": false,
+        "move_check": "",
+        "session_id": "there",
+        "terminal_id": "t-there"
+       },
+       {
+        "ask_id": "",
+        "chat_sign_in": {
+         "agent": ""
+        },
+        "copied": false,
+        "move_check": "",
+        "session_id": "here",
+        "terminal_id": "t-here"
+       }
+      ]
+     ]
+    },
+    {
+     "op": "ApplyCopy",
+     "args": [
+      "home-1",
+      [
+       {
+        "columns": {
+         "agent": "claude",
+         "directory": "/srv/app",
+         "host": "box",
+         "id": "one",
+         "priority": 1,
+         "user_label": "Copied one"
+        },
+        "key": "one",
+        "seq": 5,
+        "table": "sessions"
+       },
+       {
+        "columns": {
+         "a_later_column": "x",
+         "agent": "claude",
+         "command_terminal": true,
+         "directory": "/srv/app",
+         "host": "box",
+         "id": "two",
+         "priority": 1,
+         "user_label": "Copied two"
+        },
+        "key": "two",
+        "seq": 5,
+        "table": "sessions"
+       },
+       {
+        "columns": {
+         "session_id": "one",
+         "terminal_id": "t-one"
+        },
+        "key": "t-one",
+        "seq": 0,
+        "table": "terminal_bindings"
+       },
+       {
+        "columns": {
+         "key": "theme",
+         "value": "dark"
+        },
+        "key": "theme",
+        "seq": 0,
+        "table": "settings"
+       },
+       {
+        "columns": {
+         "key": "analytics.subject_secret",
+         "value": "s"
+        },
+        "key": "analytics.subject_secret",
+        "seq": 0,
+        "table": "settings"
+       },
+       {
+        "columns": {
+         "id": "r",
+         "made_at": "2025-01-01T00:00:00Z",
+         "made_in": "one",
+         "pattern": "ls <x>",
+         "profile_id": "profile-work",
+         "scope": "always",
+         "tool": "Bash"
+        },
+        "key": "r",
+        "seq": 0,
+        "table": "approval_rules"
+       }
+      ]
+     ],
+     "answer": null,
+     "heard": [
+      [
+       {
+        "ask_id": "",
+        "chat_sign_in": {
+         "agent": ""
+        },
+        "copied": false,
+        "move_check": "",
+        "session_id": "gone",
+        "terminal_id": "t-gone"
+       },
+       {
+        "ask_id": "",
+        "chat_sign_in": {
+         "agent": ""
+        },
+        "copied": false,
+        "move_check": "",
+        "session_id": "there",
+        "terminal_id": "t-there"
+       },
+       {
+        "ask_id": "",
+        "chat_sign_in": {
+         "agent": ""
+        },
+        "copied": false,
+        "move_check": "",
+        "session_id": "here",
+        "terminal_id": "t-here"
+       },
+       {
+        "ask_id": "",
+        "chat_sign_in": {
+         "agent": ""
+        },
+        "copied": true,
+        "move_check": "",
+        "session_id": "one",
+        "terminal_id": "t-one"
+       }
+      ]
+     ]
+    },
+    {
+     "op": "ApplyCopy",
+     "args": [
+      "home-1",
+      [
+       {
+        "columns": {
+         "agent": "claude",
+         "closed_at": "2025-01-05T00:00:00Z",
+         "directory": "/srv/app",
+         "host": "box",
+         "id": "two",
+         "priority": 1,
+         "user_label": "Copied two"
+        },
+        "key": "two",
+        "seq": 9,
+        "table": "sessions"
+       }
+      ]
+     ],
+     "answer": null,
+     "heard": [
+      [
+       {
+        "ask_id": "",
+        "chat_sign_in": {
+         "agent": ""
+        },
+        "copied": false,
+        "move_check": "",
+        "session_id": "gone",
+        "terminal_id": "t-gone"
+       },
+       {
+        "ask_id": "",
+        "chat_sign_in": {
+         "agent": ""
+        },
+        "copied": false,
+        "move_check": "",
+        "session_id": "there",
+        "terminal_id": "t-there"
+       },
+       {
+        "ask_id": "",
+        "chat_sign_in": {
+         "agent": ""
+        },
+        "copied": false,
+        "move_check": "",
+        "session_id": "here",
+        "terminal_id": "t-here"
+       },
+       {
+        "ask_id": "",
+        "chat_sign_in": {
+         "agent": ""
+        },
+        "copied": true,
+        "move_check": "",
+        "session_id": "one",
+        "terminal_id": "t-one"
+       }
+      ]
+     ]
+    },
+    {
+     "op": "SetTurn",
+     "args": [
+      "one",
+      "2025-02-01T10:00:00Z",
+      ""
+     ],
+     "answer": true
+    },
+    {
+     "op": "DropCopyNotFrom",
+     "args": [
+      "home-1"
+     ],
+     "answer": null,
+     "heard": [
+      [
+       {
+        "ask_id": "",
+        "chat_sign_in": {
+         "agent": ""
+        },
+        "copied": false,
+        "move_check": "",
+        "session_id": "gone",
+        "terminal_id": "t-gone"
+       },
+       {
+        "ask_id": "",
+        "chat_sign_in": {
+         "agent": ""
+        },
+        "copied": false,
+        "move_check": "",
+        "session_id": "there",
+        "terminal_id": "t-there"
+       },
+       {
+        "ask_id": "",
+        "chat_sign_in": {
+         "agent": ""
+        },
+        "copied": false,
+        "move_check": "",
+        "session_id": "here",
+        "terminal_id": "t-here"
+       },
+       {
+        "ask_id": "",
+        "chat_sign_in": {
+         "agent": ""
+        },
+        "copied": true,
+        "move_check": "",
+        "session_id": "one",
+        "terminal_id": "t-one"
+       }
+      ]
+     ]
+    },
+    {
+     "op": "Mirror.HasSession",
+     "args": [
+      "one"
+     ],
+     "answer": true
+    },
+    {
+     "op": "Mirror.HasSession",
+     "args": [
+      "two"
+     ],
+     "answer": false
+    },
+    {
+     "op": "CopiedSettings",
+     "args": [
+      "home-1"
+     ],
+     "answer": {
+      "analytics.subject_secret": "s",
+      "theme": "dark"
+     }
+    },
+    {
+     "op": "ApplySessionCostSnapshot",
+     "args": [
+      "one",
+      {
+       "initialized": true,
+       "sources": {
+        "main": {
+         "cursor": "c-1",
+         "finalized": [
+          "m-0"
+         ],
+         "initialized": true,
+         "ledger": {
+          "agent|claude-<x>": {
+           "input_tokens": 1,
+           "output_tokens": 2,
+           "reported_cost_usd": 0.25
+          },
+          "agent|other|fast": {
+           "output_tokens": 1
+          }
+         },
+         "observations": {
+          "m-1": {
+           "model": "claude-<x>",
+           "observation_id": "m-1",
+           "usage": {
+            "input_tokens": 1,
+            "output_tokens": 2,
+            "reported_cost_usd": 0.25
+           }
+          }
+         },
+         "root": true
+        },
+        "side": {
+         "ledger": {
+          "agent|claude-<x>": {
+           "input_tokens": 1,
+           "output_tokens": 2,
+           "reported_cost_usd": 0.25
+          },
+          "guardian|claude-<x>": {
+           "input_tokens": 1,
+           "output_tokens": 2,
+           "reported_cost_usd": 0.25
+          }
+         },
+         "usage_unavailable": false
+        }
+       }
+      },
+      true
+     ],
+     "answer": null
+    },
+    {
+     "op": "DropCopyNotFrom",
+     "args": [
+      ""
+     ],
+     "answer": null,
+     "heard": [
+      [
+       {
+        "ask_id": "",
+        "chat_sign_in": {
+         "agent": ""
+        },
+        "copied": false,
+        "move_check": "",
+        "session_id": "gone",
+        "terminal_id": "t-gone"
+       },
+       {
+        "ask_id": "",
+        "chat_sign_in": {
+         "agent": ""
+        },
+        "copied": false,
+        "move_check": "",
+        "session_id": "there",
+        "terminal_id": "t-there"
+       },
+       {
+        "ask_id": "",
+        "chat_sign_in": {
+         "agent": ""
+        },
+        "copied": false,
+        "move_check": "",
+        "session_id": "here",
+        "terminal_id": "t-here"
+       }
+      ]
+     ]
+    },
+    {
+     "op": "Mirror.Active",
+     "args": [],
+     "answer": false
+    },
+    {
+     "op": "Mirror.HasSession",
+     "args": [
+      "one"
+     ],
+     "answer": false
+    },
+    {
+     "op": "SessionCost",
+     "args": [
+      "one"
+     ],
+     "answer": {
+      "error": "sql: no rows in result set"
+     }
+    },
+    {
+     "op": "SetSettingChecked",
+     "args": [
+      "theme",
+      "light"
+     ],
+     "answer": null
+    }
+   ],
+   "rows": {
+    "home.outpost_outbox": [
+     {
+      "host": "box",
+      "id": 2,
+      "key": "there2",
+      "tbl": "sessions"
+     },
+     {
+      "host": "box",
+      "id": 3,
+      "key": "gone",
+      "tbl": "sessions"
+     },
+     {
+      "host": "box",
+      "id": 4,
+      "key": "t-there",
+      "tbl": "terminal_bindings"
+     },
+     {
+      "host": "box",
+      "id": 5,
+      "key": "t-gone",
+      "tbl": "terminal_bindings"
+     },
+     {
+      "host": "box",
+      "id": 6,
+      "key": "there",
+      "tbl": "sessions"
+     },
+     {
+      "host": "box",
+      "id": 7,
+      "key": "rule",
+      "tbl": "approval_rules"
+     },
+     {
+      "host": "box",
+      "id": 8,
+      "key": "theme",
+      "tbl": "settings"
+     }
+    ],
+    "home.settings": [
+     {
+      "key": "theme",
+      "value": "light"
+     }
+    ],
+    "home.sqlite_sequence": [
+     {
+      "name": "automation_definitions",
+      "seq": 0
+     },
+     {
+      "name": "outpost_outbox",
+      "seq": 8
+     }
+    ],
+    "mirror.approval_rules": [],
+    "mirror.mirror_meta": [],
+    "mirror.schema_migrations": [
+     {
+      "applied_at": "now ",
+      "version": 1
+     }
+    ],
+    "mirror.session_runtime": [],
+    "mirror.sessions": [],
+    "mirror.settings": [],
+    "mirror.terminal_bindings": []
+   }
+  },
+  {
+   "name": "turns",
+   "seeds": [
+    {
+     "file": "home",
+     "sql": "INSERT INTO machines (id, name, transport, destination, added_at) VALUES ('box', 'box', 'ssh', 'me@box', '2025-01-01T00:00:00Z')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO sessions (id, user_label, directory, agent, profile_id, host) VALUES\n\t\t\t('here', 'Here <1>', '/srv', 'claude', 'profile-00000000-0000-0000-0000-000000000000', '00000000-0000-0000-0000-000000000000'),\n\t\t\t('there', 'There', '/srv', 'codex', 'profile-work', 'box'),\n\t\t\t('there2', 'There 2', '/srv', 'codex', 'profile-work', 'box')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO sessions (id, user_label, directory, agent, host, closed_at) VALUES ('gone', 'Gone', '/srv', 'claude', 'box', '2025-01-02T00:00:00Z')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO terminal_bindings (terminal_id, session_id) VALUES ('t-there', 'there'), ('t-here', 'here'), ('t-gone', 'gone')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO desktop_panes (pane_id, desktop_id, kind, session_id, created_at, updated_at, runtime_id) VALUES ('p-1', 'd', 'terminal', 'here', '2025-01-03T00:00:00Z', '', 't-here'), ('p-2', 'd', 'terminal', 'there', '2025-01-02T00:00:00Z', '', 't-there')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO approval_rules VALUES ('rule', 'profile-work', 'Bash', 'ls', 'always', 'there', '2025-01-01T00:00:00Z')"
+    }
+   ],
+   "calls": [
+    {
+     "op": "TurnStamps",
+     "args": [
+      "here"
+     ],
+     "answer": {
+      "agent_at": null,
+      "capture_at": null,
+      "opened_at": null,
+      "requested_at": null,
+      "settled_at": null,
+      "snoozed_until": null
+     }
+    },
+    {
+     "op": "SetTurn",
+     "args": [
+      "here",
+      "2025-02-01T10:00:00.123456789Z",
+      ""
+     ],
+     "answer": true
+    },
+    {
+     "op": "TurnStamps",
+     "args": [
+      "here"
+     ],
+     "answer": {
+      "agent_at": null,
+      "capture_at": null,
+      "opened_at": "2025-02-01T10:00:00.123456789Z",
+      "requested_at": null,
+      "settled_at": null,
+      "snoozed_until": null
+     }
+    },
+    {
+     "op": "SetTurn",
+     "args": [
+      "here",
+      "",
+      "2025-02-01T10:00:00Z"
+     ],
+     "answer": true
+    },
+    {
+     "op": "TurnStamps",
+     "args": [
+      "here"
+     ],
+     "answer": {
+      "agent_at": null,
+      "capture_at": null,
+      "opened_at": null,
+      "requested_at": null,
+      "settled_at": "2025-02-01T10:00:00.000000000Z",
+      "snoozed_until": null
+     }
+    },
+    {
+     "op": "SetTurn",
+     "args": [
+      "gone",
+      "2025-02-01T10:00:00Z",
+      ""
+     ],
+     "answer": false
+    },
+    {
+     "op": "SetTurn",
+     "args": [
+      "nobody",
+      "2025-02-01T10:00:00Z",
+      ""
+     ],
+     "answer": false
+    },
+    {
+     "op": "TurnStamps",
+     "args": [
+      "nobody"
+     ],
+     "answer": {
+      "agent_at": null,
+      "capture_at": null,
+      "opened_at": null,
+      "requested_at": null,
+      "settled_at": null,
+      "snoozed_until": null
+     }
+    },
+    {
+     "op": "SnoozedSessions",
+     "args": [],
+     "answer": {}
+    },
+    {
+     "op": "SetSessionPriority",
+     "args": [
+      "here",
+      true
+     ],
+     "answer": true
+    },
+    {
+     "op": "SetSessionPriority",
+     "args": [
+      "gone",
+      true
+     ],
+     "answer": false
+    },
+    {
+     "op": "SetSessionPriority",
+     "args": [
+      "nobody",
+      true
+     ],
+     "answer": false
+    }
+   ],
+   "rows": {
+    "home.session_runtime": [
+     {
+      "agent": "claude",
+      "agent_driver_plugin_name": "",
+      "agent_driver_report_seq": 0,
+      "agent_driver_route": "",
+      "agent_driver_run_id": "",
+      "agent_driver_transcript_path": "",
+      "agent_metadata": "",
+      "background": "",
+      "branch": null,
+      "conversation_native_id": "",
+      "conversation_transcript_path": "",
+      "file_reports": "",
+      "harness_title": "",
+      "is_worktree": 0,
+      "judged_through": "",
+      "last_model_request_at": null,
+      "last_seen": "",
+      "live": 0,
+      "main_repo": null,
+      "notification_stop": 0,
+      "pending_conversations": "",
+      "pull_requests": "",
+      "repository": "",
+      "repository_origin": "",
+      "server_completion": 0,
+      "session_cost_json": "",
+      "session_id": "here",
+      "state": "launching",
+      "state_since": "",
+      "state_updated_at": "",
+      "turn_agent_at": "",
+      "turn_capture_at": "",
+      "turn_opened_at": "",
+      "turn_requested_at": "",
+      "turn_settled_at": "2025-02-01T10:00:00.000000000Z",
+      "turn_snoozed_until": ""
+     }
+    ],
+    "home.sessions": [
+     {
+      "activity": "",
+      "activity_at": "",
+      "activity_cursor": "",
+      "agent": "claude",
+      "close_reason": "",
+      "closed_at": "",
+      "closed_by": "",
+      "closed_intentionally_at": "",
+      "command_terminal": 0,
+      "context_window_cap": 0,
+      "created_at": "",
+      "directory": "/srv",
+      "host": "00000000-0000-0000-0000-000000000000",
+      "id": "here",
+      "kind": "terminal",
+      "last_desktop_id": "d",
+      "launch_intent": "",
+      "launched_at": "",
+      "lifetime": "terminal",
+      "member_key": "",
+      "parent_session_id": "",
+      "priority": 1,
+      "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+      "resume_session_id": "",
+      "succeeds": "",
+      "transcript_path": "",
+      "user_label": "Here <1>"
+     },
+     {
+      "activity": "",
+      "activity_at": "",
+      "activity_cursor": "",
+      "agent": "claude",
+      "close_reason": "",
+      "closed_at": "2025-01-02T00:00:00Z",
+      "closed_by": "",
+      "closed_intentionally_at": "",
+      "command_terminal": 0,
+      "context_window_cap": 0,
+      "created_at": "",
+      "directory": "/srv",
+      "host": "box",
+      "id": "gone",
+      "kind": "terminal",
+      "last_desktop_id": "",
+      "launch_intent": "",
+      "launched_at": "",
+      "lifetime": "terminal",
+      "member_key": "",
+      "parent_session_id": "",
+      "priority": 0,
+      "profile_id": "",
+      "resume_session_id": "",
+      "succeeds": "",
+      "transcript_path": "",
+      "user_label": "Gone"
+     },
+     {
+      "activity": "",
+      "activity_at": "",
+      "activity_cursor": "",
+      "agent": "codex",
+      "close_reason": "",
+      "closed_at": "",
+      "closed_by": "",
+      "closed_intentionally_at": "",
+      "command_terminal": 0,
+      "context_window_cap": 0,
+      "created_at": "",
+      "directory": "/srv",
+      "host": "box",
+      "id": "there",
+      "kind": "terminal",
+      "last_desktop_id": "d",
+      "launch_intent": "",
+      "launched_at": "",
+      "lifetime": "terminal",
+      "member_key": "",
+      "parent_session_id": "",
+      "priority": 0,
+      "profile_id": "profile-work",
+      "resume_session_id": "",
+      "succeeds": "",
+      "transcript_path": "",
+      "user_label": "There"
+     },
+     {
+      "activity": "",
+      "activity_at": "",
+      "activity_cursor": "",
+      "agent": "codex",
+      "close_reason": "",
+      "closed_at": "",
+      "closed_by": "",
+      "closed_intentionally_at": "",
+      "command_terminal": 0,
+      "context_window_cap": 0,
+      "created_at": "",
+      "directory": "/srv",
+      "host": "box",
+      "id": "there2",
+      "kind": "terminal",
+      "last_desktop_id": "",
+      "launch_intent": "",
+      "launched_at": "",
+      "lifetime": "terminal",
+      "member_key": "",
+      "parent_session_id": "",
+      "priority": 0,
+      "profile_id": "profile-work",
+      "resume_session_id": "",
+      "succeeds": "",
+      "transcript_path": "",
+      "user_label": "There 2"
+     }
+    ]
+   }
+  },
+  {
+   "name": "snoozed sessions",
+   "seeds": [
+    {
+     "file": "home",
+     "sql": "INSERT INTO machines (id, name, transport, destination, added_at) VALUES ('box', 'box', 'ssh', 'me@box', '2025-01-01T00:00:00Z')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO sessions (id, user_label, directory, agent, profile_id, host) VALUES\n\t\t\t('here', 'Here <1>', '/srv', 'claude', 'profile-00000000-0000-0000-0000-000000000000', '00000000-0000-0000-0000-000000000000'),\n\t\t\t('there', 'There', '/srv', 'codex', 'profile-work', 'box'),\n\t\t\t('there2', 'There 2', '/srv', 'codex', 'profile-work', 'box')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO sessions (id, user_label, directory, agent, host, closed_at) VALUES ('gone', 'Gone', '/srv', 'claude', 'box', '2025-01-02T00:00:00Z')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO terminal_bindings (terminal_id, session_id) VALUES ('t-there', 'there'), ('t-here', 'here'), ('t-gone', 'gone')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO desktop_panes (pane_id, desktop_id, kind, session_id, created_at, updated_at, runtime_id) VALUES ('p-1', 'd', 'terminal', 'here', '2025-01-03T00:00:00Z', '', 't-here'), ('p-2', 'd', 'terminal', 'there', '2025-01-02T00:00:00Z', '', 't-there')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO approval_rules VALUES ('rule', 'profile-work', 'Bash', 'ls', 'always', 'there', '2025-01-01T00:00:00Z')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO session_runtime (session_id, turn_snoozed_until, turn_agent_at, turn_requested_at, turn_capture_at) VALUES\n\t\t\t\t('here', '2025-03-01T00:00:00.000000000Z', '2025-03-01T01:00:00Z', '2025-03-01T02:00:00Z', '2025-03-01T03:00:00Z'), ('there', 'not a time', '', '', ''), ('gone', '2025-03-01T00:00:00Z', '', '', '')"
+    }
+   ],
+   "calls": [
+    {
+     "op": "SnoozedSessions",
+     "args": [],
+     "answer": {
+      "here": "2025-03-01T00:00:00.000000000Z"
+     }
+    },
+    {
+     "op": "TurnStamps",
+     "args": [
+      "here"
+     ],
+     "answer": {
+      "agent_at": "2025-03-01T01:00:00.000000000Z",
+      "capture_at": "2025-03-01T03:00:00.000000000Z",
+      "opened_at": null,
+      "requested_at": "2025-03-01T02:00:00.000000000Z",
+      "settled_at": null,
+      "snoozed_until": "2025-03-01T00:00:00.000000000Z"
+     }
+    },
+    {
+     "op": "TurnStamps",
+     "args": [
+      "there"
+     ],
+     "answer": {
+      "agent_at": null,
+      "capture_at": null,
+      "opened_at": null,
+      "requested_at": null,
+      "settled_at": null,
+      "snoozed_until": null
+     }
+    }
+   ],
+   "rows": {}
+  },
+  {
+   "name": "costs",
+   "seeds": [
+    {
+     "file": "home",
+     "sql": "INSERT INTO machines (id, name, transport, destination, added_at) VALUES ('box', 'box', 'ssh', 'me@box', '2025-01-01T00:00:00Z')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO sessions (id, user_label, directory, agent, profile_id, host) VALUES\n\t\t\t('here', 'Here <1>', '/srv', 'claude', 'profile-00000000-0000-0000-0000-000000000000', '00000000-0000-0000-0000-000000000000'),\n\t\t\t('there', 'There', '/srv', 'codex', 'profile-work', 'box'),\n\t\t\t('there2', 'There 2', '/srv', 'codex', 'profile-work', 'box')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO sessions (id, user_label, directory, agent, host, closed_at) VALUES ('gone', 'Gone', '/srv', 'claude', 'box', '2025-01-02T00:00:00Z')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO terminal_bindings (terminal_id, session_id) VALUES ('t-there', 'there'), ('t-here', 'here'), ('t-gone', 'gone')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO desktop_panes (pane_id, desktop_id, kind, session_id, created_at, updated_at, runtime_id) VALUES ('p-1', 'd', 'terminal', 'here', '2025-01-03T00:00:00Z', '', 't-here'), ('p-2', 'd', 'terminal', 'there', '2025-01-02T00:00:00Z', '', 't-there')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO approval_rules VALUES ('rule', 'profile-work', 'Bash', 'ls', 'always', 'there', '2025-01-01T00:00:00Z')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO session_runtime (session_id, session_cost_json) VALUES ('there2', 'not json')"
+    }
+   ],
+   "calls": [
+    {
+     "op": "SessionCost",
+     "args": [
+      "here"
+     ],
+     "answer": {
+      "ledger": {},
+      "measurement_incomplete": false,
+      "usage_unavailable": false
+     }
+    },
+    {
+     "op": "SessionCost",
+     "args": [
+      "nobody"
+     ],
+     "answer": {
+      "error": "sql: no rows in result set"
+     }
+    },
+    {
+     "op": "SessionCost",
+     "args": [
+      "there2"
+     ],
+     "answer": {
+      "error": "decode session cost for there2: invalid character 'o' in literal null (expecting 'u')"
+     }
+    },
+    {
+     "op": "ApplySessionCostSnapshot",
+     "args": [
+      "gone",
+      {
+       "initialized": true,
+       "sources": {
+        "main": {
+         "cursor": "c-1",
+         "finalized": [
+          "m-0"
+         ],
+         "initialized": true,
+         "ledger": {
+          "agent|claude-<x>": {
+           "input_tokens": 1,
+           "output_tokens": 2,
+           "reported_cost_usd": 0.25
+          },
+          "agent|other|fast": {
+           "output_tokens": 1
+          }
+         },
+         "observations": {
+          "m-1": {
+           "model": "claude-<x>",
+           "observation_id": "m-1",
+           "usage": {
+            "input_tokens": 1,
+            "output_tokens": 2,
+            "reported_cost_usd": 0.25
+           }
+          }
+         },
+         "root": true
+        },
+        "side": {
+         "ledger": {
+          "agent|claude-<x>": {
+           "input_tokens": 1,
+           "output_tokens": 2,
+           "reported_cost_usd": 0.25
+          },
+          "guardian|claude-<x>": {
+           "input_tokens": 1,
+           "output_tokens": 2,
+           "reported_cost_usd": 0.25
+          }
+         },
+         "usage_unavailable": false
+        }
+       }
+      },
+      true
+     ],
+     "answer": null
+    },
+    {
+     "op": "SessionCost",
+     "args": [
+      "gone"
+     ],
+     "answer": {
+      "ledger": {},
+      "measurement_incomplete": false,
+      "usage_unavailable": false
+     }
+    },
+    {
+     "op": "ApplySessionCostSnapshot",
+     "args": [
+      "here",
+      {
+       "initialized": true,
+       "sources": {
+        "main": {
+         "cursor": "c-1",
+         "finalized": [
+          "m-0"
+         ],
+         "initialized": true,
+         "ledger": {
+          "agent|claude-<x>": {
+           "input_tokens": 1,
+           "output_tokens": 2,
+           "reported_cost_usd": 0.25
+          },
+          "agent|other|fast": {
+           "output_tokens": 1
+          }
+         },
+         "observations": {
+          "m-1": {
+           "model": "claude-<x>",
+           "observation_id": "m-1",
+           "usage": {
+            "input_tokens": 1,
+            "output_tokens": 2,
+            "reported_cost_usd": 0.25
+           }
+          }
+         },
+         "root": true
+        },
+        "side": {
+         "ledger": {
+          "agent|claude-<x>": {
+           "input_tokens": 1,
+           "output_tokens": 2,
+           "reported_cost_usd": 0.25
+          },
+          "guardian|claude-<x>": {
+           "input_tokens": 1,
+           "output_tokens": 2,
+           "reported_cost_usd": 0.25
+          }
+         },
+         "usage_unavailable": false
+        }
+       }
+      },
+      false
+     ],
+     "answer": null
+    },
+    {
+     "op": "Rows",
+     "args": [
+      "home.session_runtime"
+     ],
+     "answer": [
+      {
+       "agent": "",
+       "agent_driver_plugin_name": "",
+       "agent_driver_report_seq": 0,
+       "agent_driver_route": "",
+       "agent_driver_run_id": "",
+       "agent_driver_transcript_path": "",
+       "agent_metadata": "",
+       "background": "",
+       "branch": null,
+       "conversation_native_id": "",
+       "conversation_transcript_path": "",
+       "file_reports": "",
+       "harness_title": "",
+       "is_worktree": 0,
+       "judged_through": "",
+       "last_model_request_at": null,
+       "last_seen": "",
+       "live": 0,
+       "main_repo": null,
+       "notification_stop": 0,
+       "pending_conversations": "",
+       "pull_requests": "",
+       "repository": "",
+       "repository_origin": "",
+       "server_completion": 0,
+       "session_cost_json": "not json",
+       "session_id": "there2",
+       "state": "launching",
+       "state_since": "",
+       "state_updated_at": "",
+       "turn_agent_at": "",
+       "turn_capture_at": "",
+       "turn_opened_at": "",
+       "turn_requested_at": "",
+       "turn_settled_at": "",
+       "turn_snoozed_until": ""
+      },
+      {
+       "agent": "",
+       "agent_driver_plugin_name": "",
+       "agent_driver_report_seq": 0,
+       "agent_driver_route": "",
+       "agent_driver_run_id": "",
+       "agent_driver_transcript_path": "",
+       "agent_metadata": "",
+       "background": "",
+       "branch": null,
+       "conversation_native_id": "",
+       "conversation_transcript_path": "",
+       "file_reports": "",
+       "harness_title": "",
+       "is_worktree": 0,
+       "judged_through": "",
+       "last_model_request_at": null,
+       "last_seen": "",
+       "live": 0,
+       "main_repo": null,
+       "notification_stop": 0,
+       "pending_conversations": "",
+       "pull_requests": "",
+       "repository": "",
+       "repository_origin": "",
+       "server_completion": 0,
+       "session_cost_json": "{\"initialized\":true,\"sources\":{\"main\":{\"root\":true,\"initialized\":true,\"cursor\":\"c-1\",\"ledger\":{\"agent|claude-\\u003cx\\u003e\":{\"input_tokens\":1,\"output_tokens\":2,\"cache_read_input_tokens\":0,\"cache_write_5m_input_tokens\":0,\"cache_write_1h_input_tokens\":0,\"unclassified_cache_write_tokens\":0,\"reported_cost_usd\":0.25},\"agent|other|fast\":{\"input_tokens\":0,\"output_tokens\":1,\"cache_read_input_tokens\":0,\"cache_write_5m_input_tokens\":0,\"cache_write_1h_input_tokens\":0,\"unclassified_cache_write_tokens\":0}},\"observations\":{\"m-1\":{\"observation_id\":\"m-1\",\"model\":\"claude-\\u003cx\\u003e\",\"usage\":{\"input_tokens\":1,\"output_tokens\":2,\"cache_read_input_tokens\":0,\"cache_write_5m_input_tokens\":0,\"cache_write_1h_input_tokens\":0,\"unclassified_cache_write_tokens\":0,\"reported_cost_usd\":0.25}}},\"finalized\":[\"m-0\"]},\"side\":{\"ledger\":{\"agent|claude-\\u003cx\\u003e\":{\"input_tokens\":1,\"output_tokens\":2,\"cache_read_input_tokens\":0,\"cache_write_5m_input_tokens\":0,\"cache_write_1h_input_tokens\":0,\"unclassified_cache_write_tokens\":0,\"reported_cost_usd\":0.25},\"guardian|claude-\\u003cx\\u003e\":{\"input_tokens\":1,\"output_tokens\":2,\"cache_read_input_tokens\":0,\"cache_write_5m_input_tokens\":0,\"cache_write_1h_input_tokens\":0,\"unclassified_cache_write_tokens\":0,\"reported_cost_usd\":0.25}}}}}",
+       "session_id": "here",
+       "state": "launching",
+       "state_since": "",
+       "state_updated_at": "",
+       "turn_agent_at": "",
+       "turn_capture_at": "",
+       "turn_opened_at": "",
+       "turn_requested_at": "",
+       "turn_settled_at": "",
+       "turn_snoozed_until": ""
+      }
+     ]
+    },
+    {
+     "op": "ApplySessionCostSnapshot",
+     "args": [
+      "here",
+      {
+       "initialized": true,
+       "sources": {
+        "main": {
+         "cursor": "c-1",
+         "finalized": [
+          "m-0"
+         ],
+         "initialized": true,
+         "ledger": {
+          "agent|claude-<x>": {
+           "input_tokens": 2,
+           "output_tokens": 2,
+           "reported_cost_usd": 0.25
+          },
+          "agent|other|fast": {
+           "output_tokens": 1
+          }
+         },
+         "observations": {
+          "m-1": {
+           "model": "claude-<x>",
+           "observation_id": "m-1",
+           "usage": {
+            "input_tokens": 2,
+            "output_tokens": 2,
+            "reported_cost_usd": 0.25
+           }
+          }
+         },
+         "root": true
+        },
+        "side": {
+         "ledger": {
+          "agent|claude-<x>": {
+           "input_tokens": 2,
+           "output_tokens": 2,
+           "reported_cost_usd": 0.25
+          },
+          "guardian|claude-<x>": {
+           "input_tokens": 2,
+           "output_tokens": 2,
+           "reported_cost_usd": 0.25
+          }
+         },
+         "usage_unavailable": true
+        }
+       }
+      },
+      false
+     ],
+     "answer": null
+    },
+    {
+     "op": "Rows",
+     "args": [
+      "home.session_runtime"
+     ],
+     "answer": [
+      {
+       "agent": "",
+       "agent_driver_plugin_name": "",
+       "agent_driver_report_seq": 0,
+       "agent_driver_route": "",
+       "agent_driver_run_id": "",
+       "agent_driver_transcript_path": "",
+       "agent_metadata": "",
+       "background": "",
+       "branch": null,
+       "conversation_native_id": "",
+       "conversation_transcript_path": "",
+       "file_reports": "",
+       "harness_title": "",
+       "is_worktree": 0,
+       "judged_through": "",
+       "last_model_request_at": null,
+       "last_seen": "",
+       "live": 0,
+       "main_repo": null,
+       "notification_stop": 0,
+       "pending_conversations": "",
+       "pull_requests": "",
+       "repository": "",
+       "repository_origin": "",
+       "server_completion": 0,
+       "session_cost_json": "not json",
+       "session_id": "there2",
+       "state": "launching",
+       "state_since": "",
+       "state_updated_at": "",
+       "turn_agent_at": "",
+       "turn_capture_at": "",
+       "turn_opened_at": "",
+       "turn_requested_at": "",
+       "turn_settled_at": "",
+       "turn_snoozed_until": ""
+      },
+      {
+       "agent": "",
+       "agent_driver_plugin_name": "",
+       "agent_driver_report_seq": 0,
+       "agent_driver_route": "",
+       "agent_driver_run_id": "",
+       "agent_driver_transcript_path": "",
+       "agent_metadata": "",
+       "background": "",
+       "branch": null,
+       "conversation_native_id": "",
+       "conversation_transcript_path": "",
+       "file_reports": "",
+       "harness_title": "",
+       "is_worktree": 0,
+       "judged_through": "",
+       "last_model_request_at": null,
+       "last_seen": "",
+       "live": 0,
+       "main_repo": null,
+       "notification_stop": 0,
+       "pending_conversations": "",
+       "pull_requests": "",
+       "repository": "",
+       "repository_origin": "",
+       "server_completion": 0,
+       "session_cost_json": "{\"initialized\":true,\"sources\":{\"main\":{\"root\":true,\"initialized\":true,\"cursor\":\"c-1\",\"ledger\":{\"agent|claude-\\u003cx\\u003e\":{\"input_tokens\":1,\"output_tokens\":2,\"cache_read_input_tokens\":0,\"cache_write_5m_input_tokens\":0,\"cache_write_1h_input_tokens\":0,\"unclassified_cache_write_tokens\":0,\"reported_cost_usd\":0.25},\"agent|other|fast\":{\"input_tokens\":0,\"output_tokens\":1,\"cache_read_input_tokens\":0,\"cache_write_5m_input_tokens\":0,\"cache_write_1h_input_tokens\":0,\"unclassified_cache_write_tokens\":0}},\"observations\":{\"m-1\":{\"observation_id\":\"m-1\",\"model\":\"claude-\\u003cx\\u003e\",\"usage\":{\"input_tokens\":1,\"output_tokens\":2,\"cache_read_input_tokens\":0,\"cache_write_5m_input_tokens\":0,\"cache_write_1h_input_tokens\":0,\"unclassified_cache_write_tokens\":0,\"reported_cost_usd\":0.25}}},\"finalized\":[\"m-0\"]},\"side\":{\"ledger\":{\"agent|claude-\\u003cx\\u003e\":{\"input_tokens\":1,\"output_tokens\":2,\"cache_read_input_tokens\":0,\"cache_write_5m_input_tokens\":0,\"cache_write_1h_input_tokens\":0,\"unclassified_cache_write_tokens\":0,\"reported_cost_usd\":0.25},\"guardian|claude-\\u003cx\\u003e\":{\"input_tokens\":1,\"output_tokens\":2,\"cache_read_input_tokens\":0,\"cache_write_5m_input_tokens\":0,\"cache_write_1h_input_tokens\":0,\"unclassified_cache_write_tokens\":0,\"reported_cost_usd\":0.25}}}}}",
+       "session_id": "here",
+       "state": "launching",
+       "state_since": "",
+       "state_updated_at": "",
+       "turn_agent_at": "",
+       "turn_capture_at": "",
+       "turn_opened_at": "",
+       "turn_requested_at": "",
+       "turn_settled_at": "",
+       "turn_snoozed_until": ""
+      }
+     ]
+    },
+    {
+     "op": "ApplySessionCostSnapshot",
+     "args": [
+      "here",
+      {
+       "initialized": true,
+       "sources": {
+        "main": {
+         "cursor": "c-1",
+         "finalized": [
+          "m-0"
+         ],
+         "initialized": true,
+         "ledger": {
+          "agent|claude-<x>": {
+           "input_tokens": 3,
+           "output_tokens": 2,
+           "reported_cost_usd": 0.25
+          },
+          "agent|other|fast": {
+           "output_tokens": 1
+          }
+         },
+         "observations": {
+          "m-1": {
+           "model": "claude-<x>",
+           "observation_id": "m-1",
+           "usage": {
+            "input_tokens": 3,
+            "output_tokens": 2,
+            "reported_cost_usd": 0.25
+           }
+          }
+         },
+         "root": true
+        },
+        "side": {
+         "ledger": {
+          "agent|claude-<x>": {
+           "input_tokens": 3,
+           "output_tokens": 2,
+           "reported_cost_usd": 0.25
+          },
+          "guardian|claude-<x>": {
+           "input_tokens": 3,
+           "output_tokens": 2,
+           "reported_cost_usd": 0.25
+          }
+         },
+         "usage_unavailable": true
+        }
+       }
+      },
+      true
+     ],
+     "answer": null
+    },
+    {
+     "op": "Rows",
+     "args": [
+      "home.session_runtime"
+     ],
+     "answer": [
+      {
+       "agent": "",
+       "agent_driver_plugin_name": "",
+       "agent_driver_report_seq": 0,
+       "agent_driver_route": "",
+       "agent_driver_run_id": "",
+       "agent_driver_transcript_path": "",
+       "agent_metadata": "",
+       "background": "",
+       "branch": null,
+       "conversation_native_id": "",
+       "conversation_transcript_path": "",
+       "file_reports": "",
+       "harness_title": "",
+       "is_worktree": 0,
+       "judged_through": "",
+       "last_model_request_at": null,
+       "last_seen": "",
+       "live": 0,
+       "main_repo": null,
+       "notification_stop": 0,
+       "pending_conversations": "",
+       "pull_requests": "",
+       "repository": "",
+       "repository_origin": "",
+       "server_completion": 0,
+       "session_cost_json": "not json",
+       "session_id": "there2",
+       "state": "launching",
+       "state_since": "",
+       "state_updated_at": "",
+       "turn_agent_at": "",
+       "turn_capture_at": "",
+       "turn_opened_at": "",
+       "turn_requested_at": "",
+       "turn_settled_at": "",
+       "turn_snoozed_until": ""
+      },
+      {
+       "agent": "",
+       "agent_driver_plugin_name": "",
+       "agent_driver_report_seq": 0,
+       "agent_driver_route": "",
+       "agent_driver_run_id": "",
+       "agent_driver_transcript_path": "",
+       "agent_metadata": "",
+       "background": "",
+       "branch": null,
+       "conversation_native_id": "",
+       "conversation_transcript_path": "",
+       "file_reports": "",
+       "harness_title": "",
+       "is_worktree": 0,
+       "judged_through": "",
+       "last_model_request_at": null,
+       "last_seen": "",
+       "live": 0,
+       "main_repo": null,
+       "notification_stop": 0,
+       "pending_conversations": "",
+       "pull_requests": "",
+       "repository": "",
+       "repository_origin": "",
+       "server_completion": 0,
+       "session_cost_json": "{\"initialized\":true,\"sources\":{\"main\":{\"root\":true,\"initialized\":true,\"cursor\":\"c-1\",\"ledger\":{\"agent|claude-\\u003cx\\u003e\":{\"input_tokens\":3,\"output_tokens\":2,\"cache_read_input_tokens\":0,\"cache_write_5m_input_tokens\":0,\"cache_write_1h_input_tokens\":0,\"unclassified_cache_write_tokens\":0,\"reported_cost_usd\":0.25},\"agent|other|fast\":{\"input_tokens\":0,\"output_tokens\":1,\"cache_read_input_tokens\":0,\"cache_write_5m_input_tokens\":0,\"cache_write_1h_input_tokens\":0,\"unclassified_cache_write_tokens\":0}},\"observations\":{\"m-1\":{\"observation_id\":\"m-1\",\"model\":\"claude-\\u003cx\\u003e\",\"usage\":{\"input_tokens\":3,\"output_tokens\":2,\"cache_read_input_tokens\":0,\"cache_write_5m_input_tokens\":0,\"cache_write_1h_input_tokens\":0,\"unclassified_cache_write_tokens\":0,\"reported_cost_usd\":0.25}}},\"finalized\":[\"m-0\"]},\"side\":{\"usage_unavailable\":true,\"ledger\":{\"agent|claude-\\u003cx\\u003e\":{\"input_tokens\":3,\"output_tokens\":2,\"cache_read_input_tokens\":0,\"cache_write_5m_input_tokens\":0,\"cache_write_1h_input_tokens\":0,\"unclassified_cache_write_tokens\":0,\"reported_cost_usd\":0.25},\"guardian|claude-\\u003cx\\u003e\":{\"input_tokens\":3,\"output_tokens\":2,\"cache_read_input_tokens\":0,\"cache_write_5m_input_tokens\":0,\"cache_write_1h_input_tokens\":0,\"unclassified_cache_write_tokens\":0,\"reported_cost_usd\":0.25}}}}}",
+       "session_id": "here",
+       "state": "launching",
+       "state_since": "",
+       "state_updated_at": "",
+       "turn_agent_at": "",
+       "turn_capture_at": "",
+       "turn_opened_at": "",
+       "turn_requested_at": "",
+       "turn_settled_at": "",
+       "turn_snoozed_until": ""
+      }
+     ]
+    },
+    {
+     "op": "ApplySessionCostSnapshot",
+     "args": [
+      "here",
+      {
+       "initialized": true,
+       "sources": {
+        "main": {
+         "cursor": "c-1",
+         "finalized": [
+          "m-0"
+         ],
+         "initialized": true,
+         "ledger": {
+          "agent|claude-<x>": {
+           "input_tokens": 4,
+           "output_tokens": 2,
+           "reported_cost_usd": 0.25
+          },
+          "agent|other|fast": {
+           "output_tokens": 1
+          }
+         },
+         "observations": {
+          "m-1": {
+           "model": "claude-<x>",
+           "observation_id": "m-1",
+           "usage": {
+            "input_tokens": 4,
+            "output_tokens": 2,
+            "reported_cost_usd": 0.25
+           }
+          }
+         },
+         "root": true
+        },
+        "side": {
+         "ledger": {
+          "agent|claude-<x>": {
+           "input_tokens": 4,
+           "output_tokens": 2,
+           "reported_cost_usd": 0.25
+          },
+          "guardian|claude-<x>": {
+           "input_tokens": 4,
+           "output_tokens": 2,
+           "reported_cost_usd": 0.25
+          }
+         },
+         "usage_unavailable": true
+        }
+       }
+      },
+      false
+     ],
+     "answer": null
+    },
+    {
+     "op": "SessionCost",
+     "args": [
+      "here"
+     ],
+     "answer": {
+      "ledger": {
+       "agent|claude-<x>": {
+        "cache_read_input_tokens": 0,
+        "cache_write_1h_input_tokens": 0,
+        "cache_write_5m_input_tokens": 0,
+        "input_tokens": 8,
+        "output_tokens": 4,
+        "reported_cost_usd": 0.5,
+        "unclassified_cache_write_tokens": 0
+       },
+       "agent|other|fast": {
+        "cache_read_input_tokens": 0,
+        "cache_write_1h_input_tokens": 0,
+        "cache_write_5m_input_tokens": 0,
+        "input_tokens": 0,
+        "output_tokens": 1,
+        "unclassified_cache_write_tokens": 0
+       },
+       "guardian|claude-<x>": {
+        "cache_read_input_tokens": 0,
+        "cache_write_1h_input_tokens": 0,
+        "cache_write_5m_input_tokens": 0,
+        "input_tokens": 4,
+        "output_tokens": 2,
+        "reported_cost_usd": 0.25,
+        "unclassified_cache_write_tokens": 0
+       }
+      },
+      "measurement_incomplete": false,
+      "usage_unavailable": true
+     }
+    },
+    {
+     "op": "SessionMainLoopModel",
+     "args": [
+      "here"
+     ],
+     "answer": "claude-<x>"
+    },
+    {
+     "op": "SessionCostUsages",
+     "args": [
+      [
+       "here",
+       "there",
+       "there2",
+       "nobody",
+       "gone"
+      ]
+     ],
+     "answer": {
+      "gone": {
+       "ledger": {},
+       "measurement_incomplete": false,
+       "usage_unavailable": false
+      },
+      "here": {
+       "ledger": {
+        "agent|claude-<x>": {
+         "cache_read_input_tokens": 0,
+         "cache_write_1h_input_tokens": 0,
+         "cache_write_5m_input_tokens": 0,
+         "input_tokens": 8,
+         "output_tokens": 4,
+         "reported_cost_usd": 0.5,
+         "unclassified_cache_write_tokens": 0
+        },
+        "agent|other|fast": {
+         "cache_read_input_tokens": 0,
+         "cache_write_1h_input_tokens": 0,
+         "cache_write_5m_input_tokens": 0,
+         "input_tokens": 0,
+         "output_tokens": 1,
+         "unclassified_cache_write_tokens": 0
+        },
+        "guardian|claude-<x>": {
+         "cache_read_input_tokens": 0,
+         "cache_write_1h_input_tokens": 0,
+         "cache_write_5m_input_tokens": 0,
+         "input_tokens": 4,
+         "output_tokens": 2,
+         "reported_cost_usd": 0.25,
+         "unclassified_cache_write_tokens": 0
+        }
+       },
+       "measurement_incomplete": false,
+       "usage_unavailable": true
+      },
+      "there": {
+       "ledger": {},
+       "measurement_incomplete": false,
+       "usage_unavailable": false
+      }
+     }
+    },
+    {
+     "op": "SessionCostUsages",
+     "args": [
+      []
+     ],
+     "answer": {}
+    }
+   ],
+   "rows": {
+    "home.session_runtime": [
+     {
+      "agent": "",
+      "agent_driver_plugin_name": "",
+      "agent_driver_report_seq": 0,
+      "agent_driver_route": "",
+      "agent_driver_run_id": "",
+      "agent_driver_transcript_path": "",
+      "agent_metadata": "",
+      "background": "",
+      "branch": null,
+      "conversation_native_id": "",
+      "conversation_transcript_path": "",
+      "file_reports": "",
+      "harness_title": "",
+      "is_worktree": 0,
+      "judged_through": "",
+      "last_model_request_at": null,
+      "last_seen": "",
+      "live": 0,
+      "main_repo": null,
+      "notification_stop": 0,
+      "pending_conversations": "",
+      "pull_requests": "",
+      "repository": "",
+      "repository_origin": "",
+      "server_completion": 0,
+      "session_cost_json": "not json",
+      "session_id": "there2",
+      "state": "launching",
+      "state_since": "",
+      "state_updated_at": "",
+      "turn_agent_at": "",
+      "turn_capture_at": "",
+      "turn_opened_at": "",
+      "turn_requested_at": "",
+      "turn_settled_at": "",
+      "turn_snoozed_until": ""
+     },
+     {
+      "agent": "",
+      "agent_driver_plugin_name": "",
+      "agent_driver_report_seq": 0,
+      "agent_driver_route": "",
+      "agent_driver_run_id": "",
+      "agent_driver_transcript_path": "",
+      "agent_metadata": "",
+      "background": "",
+      "branch": null,
+      "conversation_native_id": "",
+      "conversation_transcript_path": "",
+      "file_reports": "",
+      "harness_title": "",
+      "is_worktree": 0,
+      "judged_through": "",
+      "last_model_request_at": null,
+      "last_seen": "",
+      "live": 0,
+      "main_repo": null,
+      "notification_stop": 0,
+      "pending_conversations": "",
+      "pull_requests": "",
+      "repository": "",
+      "repository_origin": "",
+      "server_completion": 0,
+      "session_cost_json": "{\"initialized\":true,\"sources\":{\"main\":{\"root\":true,\"initialized\":true,\"cursor\":\"c-1\",\"ledger\":{\"agent|claude-\\u003cx\\u003e\":{\"input_tokens\":4,\"output_tokens\":2,\"cache_read_input_tokens\":0,\"cache_write_5m_input_tokens\":0,\"cache_write_1h_input_tokens\":0,\"unclassified_cache_write_tokens\":0,\"reported_cost_usd\":0.25},\"agent|other|fast\":{\"input_tokens\":0,\"output_tokens\":1,\"cache_read_input_tokens\":0,\"cache_write_5m_input_tokens\":0,\"cache_write_1h_input_tokens\":0,\"unclassified_cache_write_tokens\":0}},\"observations\":{\"m-1\":{\"observation_id\":\"m-1\",\"model\":\"claude-\\u003cx\\u003e\",\"usage\":{\"input_tokens\":4,\"output_tokens\":2,\"cache_read_input_tokens\":0,\"cache_write_5m_input_tokens\":0,\"cache_write_1h_input_tokens\":0,\"unclassified_cache_write_tokens\":0,\"reported_cost_usd\":0.25}}},\"finalized\":[\"m-0\"]},\"side\":{\"usage_unavailable\":true,\"ledger\":{\"agent|claude-\\u003cx\\u003e\":{\"input_tokens\":4,\"output_tokens\":2,\"cache_read_input_tokens\":0,\"cache_write_5m_input_tokens\":0,\"cache_write_1h_input_tokens\":0,\"unclassified_cache_write_tokens\":0,\"reported_cost_usd\":0.25},\"guardian|claude-\\u003cx\\u003e\":{\"input_tokens\":4,\"output_tokens\":2,\"cache_read_input_tokens\":0,\"cache_write_5m_input_tokens\":0,\"cache_write_1h_input_tokens\":0,\"unclassified_cache_write_tokens\":0,\"reported_cost_usd\":0.25}}}}}",
+      "session_id": "here",
+      "state": "launching",
+      "state_since": "",
+      "state_updated_at": "",
+      "turn_agent_at": "",
+      "turn_capture_at": "",
+      "turn_opened_at": "",
+      "turn_requested_at": "",
+      "turn_settled_at": "",
+      "turn_snoozed_until": ""
+     }
+    ]
+   }
+  }
+ ]
+}

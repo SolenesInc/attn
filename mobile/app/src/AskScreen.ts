@@ -24,6 +24,7 @@ import {
 } from 'attn-phone-core/asks/ask'
 import {
   commandBlockIndexes,
+  linkedSurfaces,
   parsedMarkdown,
   plainInline,
   redundantTitle,
@@ -51,10 +52,30 @@ import {
   type GalleryPicture,
   type OwnerModel,
 } from './model'
-import { Owner, answeringOf, askMarkdowns, askRowOf, draftOf, imageKey, replyFailure } from './Owner'
-import { Page, PushNotes, ZoomView, diagramShown, pageScroll, paletteOf, zoomAfter, zoomWidths } from './Page'
+import {
+  Owner,
+  answeringOf,
+  askMarkdowns,
+  askRowOf,
+  draftOf,
+  imageKey,
+  replyFailure,
+  unsentIn,
+} from './Owner'
+import {
+  Page,
+  PushNotes,
+  ZoomView,
+  carries,
+  diagramShown,
+  pageScroll,
+  paletteOf,
+  zoomAfter,
+  zoomWidths,
+} from './Page'
 import { AppRoute, mounted, navigationOf, openArtifact, showRoot } from './routes'
 import { artifactLink } from './artifactPage'
+import { Surface } from './Surface'
 import { Phone } from './Phone'
 import {
   Alert,
@@ -89,6 +110,8 @@ export type OpenAsk = {
   readonly sending: boolean
   readonly error: string
   readonly followsOpen: boolean
+  /** The titles of the linked surfaces that hold answers the person has not sent. */
+  readonly unsent: ReadonlyArray<string>
   readonly offered?: { readonly question: string; readonly proposal: Proposal } | null
 }
 
@@ -449,6 +472,18 @@ export const AskScreen = (
       ? Object.fromEntries(ask.reply.answers.map((answer) => [answer.key, answer]))
       : open.draft.answers,
   )
+  const drawn = new Set<string>()
+  const surfacesIn = (markdown: string | null) =>
+    shows === 'questions' || markdown === null
+      ? []
+      : linkedSurfaces(markdown).flatMap((surfaceId) => {
+          if (drawn.has(surfaceId)) return []
+          drawn.add(surfaceId)
+          return [
+            Surface(h, { key: `surface/${surfaceId}`, props: { pairingId: row.pairing.id, surfaceId } }),
+          ]
+        })
+  const inSubject = surfacesIn(ask.subject)
   let index = 0
   const body = ask.tooLarge
     ? [
@@ -461,7 +496,10 @@ export const AskScreen = (
     : ask.parts.flatMap((part, partIndex) => {
         if (part.question) {
           if (!active.has(part.question.key)) return []
-          return [QuestionCard(h, palette, asked, context, ask, row.from, part.question, ++index, open, now)]
+          return [
+            ...surfacesIn(part.question.context),
+            QuestionCard(h, palette, asked, context, ask, row.from, part.question, ++index, open, now),
+          ]
         }
         if (shows === 'questions') return []
         const skipHeading = partIndex === 0 && omit === 'heading'
@@ -476,6 +514,7 @@ export const AskScreen = (
                 .prop('testID', 'ask-amendment')
                 .style({ gap: 6, borderLeftWidth: 3, borderLeftColor: palette.accent, paddingLeft: 10 })
                 .children(Muted(h, palette, `Updated ${age(part.amendedAt, now)} ago`), prose),
+          ...surfacesIn(markdown),
         ]
       })
   return h.view
@@ -505,6 +544,7 @@ export const AskScreen = (
                 : 'No agent will get this answer',
             )
         : null,
+      ...inSubject,
       ...body,
       ask.reply
         ? h.view
@@ -552,22 +592,36 @@ export const AskSend = (h: H, palette: Palette, open: OpenAsk) => {
   const row = open.row
   if (!row || row.ask.reply || row.ask.tooLarge) return null
   const asked = { pairingId: row.pairing.id, askId: row.ask.id }
+  const withUnsent = (button: any) =>
+    h.view.style({ gap: 10 }).children(
+      ...open.unsent.map((title) =>
+        h.text
+          .key(`unsent/${title}`)
+          .style({ fontSize: 14, fontWeight: '600', color: palette.waiting })
+          .children(`The answers in ${title || 'the surface'} are not sent yet.`),
+      ),
+      button.key('send'),
+    )
   if (row.dismisses && draftDismisses(row.ask, open.draft))
-    return PrimaryButton(
+    return withUnsent(
+      PrimaryButton(
+        h,
+        palette,
+        open.sending ? 'Dismissing…' : 'Dismiss',
+        AppMessage.PressedDismiss(asked),
+        open.sending || !row.live,
+      ).prop('testID', 'ask-dismiss'),
+    )
+  const sendable = draftSendable(row.ask, open.draft) && !open.sending && row.live
+  return withUnsent(
+    PrimaryButton(
       h,
       palette,
-      open.sending ? 'Dismissing…' : 'Dismiss',
-      AppMessage.PressedDismiss(asked),
-      open.sending || !row.live,
-    ).prop('testID', 'ask-dismiss')
-  const sendable = draftSendable(row.ask, open.draft) && !open.sending && row.live
-  return PrimaryButton(
-    h,
-    palette,
-    open.sending ? 'Sending…' : row.toChief ? 'Send to Chief' : 'Send',
-    AppMessage.PressedSend(asked),
-    !sendable,
-  ).prop('testID', 'ask-send')
+      open.sending ? 'Sending…' : row.toChief ? 'Send to Chief' : 'Send',
+      AppMessage.PressedSend(asked),
+      !sendable,
+    ).prop('testID', 'ask-send'),
+  )
 }
 
 const imageShown = (owner: OwnerModel, asked: Asked, src: string): ImageShown => {
@@ -828,25 +882,28 @@ export const Ask = Native.component({
         h,
         owner,
         { back: '‹ Queue' },
-        pageScroll(h).children(
-          PushNotes(h, owner, palette),
-          AskScreen(
-            h,
-            palette,
-            row
-              ? askContext(owner, model.copied, model.mentions.list, palette, row)
-              : plainContext(palette, diagramShown(owner), mentionsShown(owner, pairingId)),
-            {
-              row,
-              draft: draftOf(owner, key),
-              sending: answering?.status === 'sending',
-              error: answering?.status === 'failed' ? answering.message : model.mentions.error,
-              followsOpen: model.followsOpen,
-            },
-            owner.now,
-            waitedFor,
+        pageScroll(h)
+          .prop('scrollEnabled', !carries(owner))
+          .children(
+            PushNotes(h, owner, palette),
+            AskScreen(
+              h,
+              palette,
+              row
+                ? askContext(owner, model.copied, model.mentions.list, palette, row)
+                : plainContext(palette, diagramShown(owner), mentionsShown(owner, pairingId)),
+              {
+                row,
+                draft: draftOf(owner, key),
+                sending: answering?.status === 'sending',
+                error: answering?.status === 'failed' ? answering.message : model.mentions.error,
+                followsOpen: model.followsOpen,
+                unsent: row ? unsentIn(owner, pairingId, row.ask) : [],
+              },
+              owner.now,
+              waitedFor,
+            ),
           ),
-        ),
       ),
       ZoomView(h, owner, model.zoom, model.zoomWidth),
     )

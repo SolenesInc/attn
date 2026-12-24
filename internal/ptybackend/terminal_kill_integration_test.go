@@ -26,7 +26,7 @@ func TestTerminalKillReachesEveryProcessGroup(t *testing.T) {
 		t.Run(program, func(t *testing.T) {
 			root := newWorkerBackendTestRoot(t)
 			stopHostsAtCleanup(t, root)
-			backend, err := NewSharedHost(WorkerBackendConfig{DataRoot: root, DaemonInstanceID: "d-kill", BinaryPath: binary})
+			backend, err := newTestBackend(t, WorkerBackendConfig{DataRoot: root, DaemonInstanceID: "d-kill", BinaryPath: binary})
 			if err != nil {
 				t.Fatal(err)
 			}

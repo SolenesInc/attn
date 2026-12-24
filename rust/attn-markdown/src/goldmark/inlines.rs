@@ -2,22 +2,24 @@ use super::ast::{Kind, NodeId};
 use super::delimiter::{push_delimiter, scan_delimiter};
 use super::gfm::{parse_linkify, parse_strikethrough, parse_task_check_box};
 use super::link::parse_link;
-use super::parser::Context;
+use super::parser::{Context, Dialect};
 use super::raw_html::parse_raw_html;
 use super::text::{BlockReader, Segment};
 use super::util::{find_email_index, find_url_index, is_blank};
 
 pub(super) type InlineParser = fn(NodeId, &mut BlockReader, &mut Context) -> Option<NodeId>;
 
-pub(super) fn for_trigger(trigger: u8) -> &'static [InlineParser] {
-    match trigger {
-        b'[' => &[parse_task_check_box, parse_link],
-        b'!' | b']' => &[parse_link],
-        b'`' => &[parse_code_span],
-        b'<' => &[parse_auto_link, parse_raw_html],
-        b'*' | b'_' => &[parse_emphasis, parse_linkify],
-        b'~' => &[parse_strikethrough, parse_linkify],
-        b' ' | b'(' => &[parse_linkify],
+pub(super) fn for_trigger(dialect: Dialect, trigger: u8) -> &'static [InlineParser] {
+    match (dialect, trigger) {
+        (_, b'!' | b']') => &[parse_link],
+        (_, b'`') => &[parse_code_span],
+        (_, b'<') => &[parse_auto_link, parse_raw_html],
+        (Dialect::Gfm, b'[') => &[parse_task_check_box, parse_link],
+        (Dialect::Gfm, b'*' | b'_') => &[parse_emphasis, parse_linkify],
+        (Dialect::Gfm, b'~') => &[parse_strikethrough, parse_linkify],
+        (Dialect::Gfm, b' ' | b'(') => &[parse_linkify],
+        (Dialect::CellParagraphs, b'[') => &[parse_link],
+        (Dialect::CellParagraphs, b'*' | b'_') => &[parse_emphasis],
         _ => &[],
     }
 }

@@ -29,7 +29,7 @@ local attn = require("@attn/attn")
 local said, tried = "nothing", false
 local function open()
 	local got = attn.run("agent.open", { id = "a1" })
-	said = `{got.outcome} {got.reason or ""}`
+	said = `{got.outcome} {got.reason or ""} {got.run or "no run"}`
 end
 return {
 	render = function()
@@ -55,10 +55,10 @@ return {
 "#;
 
 fn module(name: &str, source: &str) -> View {
-    let mut view = View::new(LayerHost::new(spec(), Phone::new(true), SIZE));
+    let mut view = View::new(LayerHost::new(spec(), Phone::new(true, 1.0), SIZE));
     let entry = format!("{name}.luau");
     let files = json!({ entry.as_str(): source }).to_string();
-    view.set_module(name, &entry, &files).unwrap();
+    view.set_module(name, &entry, &files, "").unwrap();
     view
 }
 
@@ -123,24 +123,195 @@ fn machine_data_a_screen_writes_outlasts_the_app_and_window_data_does_not() {
 
     let mut view = opened(&saved);
     assert!(says(&view, "count 2 open -"), "after the app starts again");
+    let mut other = opened(&saved);
     tap(&mut view, "clear");
     view.shown(false);
-    save(&mut view, &mut saved);
-    assert!(says(&opened(&saved), "count - open -"), "after a removal");
+    let cleared = view.take_saves().unwrap();
+    other.feed(&format!("{{\"saves\":{cleared}}}")).unwrap();
+    frames(&mut other);
+    assert!(says(&other, "count - open -"), "in another card in view");
+    assert_eq!(other.take_saves(), None, "it is saved already");
+    assert!(cleared.contains("\"count\"") && !cleared.contains("value"));
+    assert!(says(&opened(&json!({})), "count - open -"));
 }
 
 #[test]
 fn a_screen_opens_an_agent_from_a_press_and_not_from_a_timer() {
     let mut view = module("opener", OPENER);
-    let agent = json!({ "path": ["attn", "sessions", "a1"], "value": { "id": "a1" } });
-    view.feed(&json!({ "reset": true, "changes": [agent] }).to_string())
-        .unwrap();
     view.shown(true);
     frames(&mut view);
     assert!(says(&view, "refused attn.run(\\\"agent.open\\\")"));
     assert_eq!(view.take_asks(), None);
     tap(&mut view, "open");
-    assert!(view.take_asks().is_some_and(|asked| asked.contains("a1")));
+    let ask = asked(&mut view);
+    assert_eq!(
+        (&ask["command"], &ask["args"]),
+        (&json!("agent.open"), &json!({ "id": "a1" }))
+    );
+    answer(
+        &mut view,
+        &json!({ "id": ask["id"], "outcome": "refused", "reason": "no such agent" }),
+    );
+    assert!(says(&view, "refused no such agent no run"));
+}
+
+/// The one thing the screen asked since the last call.
+fn asked(view: &mut View) -> Value {
+    let asked: Vec<Value> = serde_json::from_str(&view.take_asks().expect("an ask")).unwrap();
+    let [ask] = asked.as_slice() else {
+        panic!("one ask, not {asked:?}")
+    };
+    ask.clone()
+}
+
+fn answer(view: &mut View, answer: &Value) {
+    view.answer(&answer.to_string()).unwrap();
+    frames(view);
+}
+
+const VOTE: &str = r#"
+local ui = require("@rune/ui")
+local store = require("@attn/store")
+local attn = require("@attn/attn")
+local from_attn = require("@attn/store").of("attn")
+local subject = attn.subject() or {}
+local said, tried, menu = "nothing", false, false
+local function tell(got)
+	said = `{got.outcome} {got.reason or "-"} {if got.run then "run" else "-"} {if got.result then got.result.total else "-"}`
+end
+local function own()
+	tell(attn.run("count", { by = 2 }))
+end
+return {
+	render = function()
+		if not tried then
+			tried = true
+			task.delay(0, own)
+		end
+		local seed = from_attn.read.value("seeds", subject.seed)
+		if not seed then return nil end
+		return ui.col({}, {
+			ui.text(`{seed.title} {store.read.value("votes", "a") or 0} {said}`, { key = "said" }),
+			ui.button({ key = "vote", label = "Vote", onPress = function() tell(store.put("votes", "a", 1)) end }),
+			ui.button({ key = "clear", label = "Clear", onPress = function() tell(store.remove("votes", "a")) end }),
+			ui.button({ key = "more", label = "More", onPress = function() menu = true end }),
+			ui.snoozeMenu({
+				key = "snooze", anchor = "more", open = menu, name = "Maple",
+				onPick = function() menu = false end, onWait = function() end, onDismiss = function() menu = false end,
+			}),
+			if subject.ask then ui.ask({ key = "question", ask = subject.ask }) else nil,
+		})
+	end,
+}
+"#;
+
+fn feed(view: &mut View, module: &str, reset: bool, changes: &Value) {
+    let fed = json!({ "module": module, "reset": reset, "changes": changes });
+    view.feed(&fed.to_string()).unwrap();
+    frames(view);
+}
+
+fn vote(subject: &Value) -> View {
+    let mut view = View::new(LayerHost::new(spec(), Phone::new(true, 1.0), SIZE));
+    let files = json!({ "vote.luau": VOTE }).to_string();
+    view.set_module("vote", "vote.luau", &files, &subject.to_string())
+        .unwrap();
+    view.set_fits(true);
+    view.shown(true);
+    frames(&mut view);
+    view
+}
+
+#[test]
+fn a_card_reads_and_writes_the_homes_data_and_runs_its_modules_commands() {
+    let mut view = vote(&json!({ "seed": "s-1" }));
+    let run = asked(&mut view);
+    assert_eq!(run["command"], "count");
+    assert_eq!(run["args"], json!({ "by": 2 }));
+    assert_eq!(run["unprompted"], true, "from a timer");
+    assert_eq!(view.frame().height, 0.0, "a render that returns nil");
+
+    let seed = json!([{ "path": ["attn", "seeds", "s-1"], "value": { "title": "Plan" } }]);
+    feed(&mut view, "attn", true, &seed);
+    assert!(view.frame().height > 40.0);
+    let votes = json!([{ "path": ["vote", "votes", "a"], "value": 3 }]);
+    feed(&mut view, "vote", true, &votes);
+    assert!(says(&view, "Plan 3 nothing"));
+    answer(
+        &mut view,
+        &json!({ "id": run["id"], "outcome": "ok", "result": { "total": 5 } }),
+    );
+    assert!(says(&view, "Plan 3 ok - run 5"));
+
+    tap(&mut view, "vote");
+    let put = asked(&mut view);
+    assert_eq!(
+        (&put["path"], &put["value"]),
+        (&json!(["votes", "a"]), &json!(1))
+    );
+    answer(
+        &mut view,
+        &json!({ "id": put["id"], "outcome": "refused", "reason": "too late" }),
+    );
+    assert!(says(&view, "refused too late - -"));
+    tap(&mut view, "clear");
+    let removed = asked(&mut view);
+    assert_eq!(removed["path"], json!(["votes", "a"]));
+    assert!(removed.get("value").is_none());
+    answer(
+        &mut view,
+        &json!({ "id": removed["id"], "outcome": "unknown" }),
+    );
+    assert!(says(&view, "unknown - - -"));
+
+    feed(&mut view, "vote", true, &json!([]));
+    assert!(says(&view, "Plan 0"), "attn's data stays");
+}
+
+#[test]
+fn a_menu_of_a_card_has_room_and_a_question_opens_on_the_phones_page() {
+    let mut view = vote(&json!({ "seed": "s-1", "ask": "k-1" }));
+    view.take_asks();
+    let changes = json!([
+        { "path": ["attn", "seeds", "s-1"], "value": { "title": "Plan" } },
+        { "path": ["attn", "asks", "k-1"], "value": { "subject": "Which day?" } },
+    ]);
+    feed(&mut view, "attn", true, &changes);
+    assert!(says(&view, "Which day?"));
+    let closed = view.frame().height;
+    view.resize(300.0, closed, 1.0);
+    frames(&mut view);
+    tap(&mut view, "question.open");
+    let ask = asked(&mut view);
+    assert_eq!(
+        (&ask["command"], &ask["args"]),
+        (&json!("asks.show"), &json!({ "id": "k-1" }))
+    );
+    let answered = json!([
+        { "path": ["attn", "asks", "k-1"] },
+        { "path": ["attn", "asks_answered", "k-1"], "value": { "subject": "Which day?" } },
+    ]);
+    feed(&mut view, "attn", false, &answered);
+    assert!(says(&view, "Which day?") && says(&view, "See the answer"));
+    tap(&mut view, "more");
+    let open = view.frame().height;
+    assert!(open > closed, "{closed} then {open}");
+    view.resize(300.0, open, 1.0);
+    frames(&mut view);
+    for item in ["For 30 minutes", "Wait until…"] {
+        assert!(says(&view, item), "{item}");
+    }
+    let drawn = view.host.runtime().accessibility_json().to_string();
+    let drawn: Value = serde_json::from_str(&drawn).unwrap();
+    let menu = (drawn["children"].as_array().unwrap().iter())
+        .find(|part| part["role"] == "menu")
+        .expect("a menu");
+    let [_, y, _, h] = [0, 1, 2, 3].map(|i| menu["bounds"][i].as_f64().unwrap());
+    assert!(h > 300.0, "the menu is squeezed to {h}");
+    assert!(y + h <= f64::from(open));
+    view.key("Escape", true, false);
+    frames(&mut view);
+    assert_eq!(view.frame().height, closed);
 }
 
 #[test]
@@ -150,4 +321,155 @@ fn a_settling_line_whose_time_is_up_leaves_the_phone_at_rest() {
     frames(&mut view);
     assert!(says(&view, "Settling"));
     assert!(!view.frame().animating);
+}
+
+const NOTES: &str = r#"
+local ui = require("@rune/ui")
+local notes = {}
+return {
+	render = function()
+		local rows = {}
+		for i, note in notes do
+			rows[i] = ui.text(note, { key = "note" .. i })
+		end
+		return ui.col({ gap = 8 }, {
+			ui.col({}, rows),
+			ui.field({ key = "add", placeholder = "Add a note", clears = true, onSubmit = function(e)
+				table.insert(notes, e.text)
+			end }),
+			ui.field({ key = "long", lines = 4 }),
+		})
+	end,
+}
+"#;
+
+fn card(name: &str, source: &str) -> View {
+    let mut view = module(name, source);
+    view.set_fits(true);
+    view.shown(true);
+    frames(&mut view);
+    view
+}
+
+fn field(view: &View) -> Option<(String, u64, u64)> {
+    let editor: Value = serde_json::from_str(&view.editor()?).unwrap();
+    Some((
+        editor["text"].as_str()?.to_owned(),
+        editor["start"].as_u64()?,
+        editor["end"].as_u64()?,
+    ))
+}
+
+#[test]
+fn the_phones_keyboard_edits_the_field_a_person_tapped() {
+    let mut view = card("notes", NOTES);
+    assert_eq!(field(&view), None);
+    tap(&mut view, "add.input");
+    assert_eq!(field(&view), Some((String::new(), 0, 0)));
+    for (text, start, end) in [
+        ("H", 1, 1),
+        ("Helo", 4, 4),
+        ("Hello", 5, 5),
+        ("Hello 😀", 8, 8),
+        ("Hello 😀 café", 13, 13),
+        ("Hello café", 6, 10),
+        ("Hello tea", 9, 9),
+    ] {
+        view.typed(text, start, end);
+        assert!(
+            !view.frame().edited,
+            "attn changed what the keyboard wrote: {text}"
+        );
+        assert_eq!(
+            field(&view),
+            Some((text.to_owned(), start as u64, end as u64))
+        );
+        assert!(says(&view, text), "{text}");
+    }
+    view.typed("Hello te", 8, 8);
+    view.typed("Hello ten", 9, 9);
+    view.typed("Hello ten cups", 14, 14);
+    assert!(!view.frame().edited, "three edits before one frame");
+    view.key("Enter", true, false);
+    assert!(view.frame().edited);
+    frames(&mut view);
+    assert_eq!(field(&view), Some((String::new(), 0, 0)));
+    assert!(says(&view, "Hello ten cups"));
+    view.leave_field();
+    frames(&mut view);
+    assert_eq!(field(&view), None);
+}
+
+#[test]
+fn a_card_reports_its_own_height_whatever_the_views_is() {
+    let mut view = card("notes", NOTES);
+    let short = view.frame().height;
+    view.resize(300.0, 1.0, 1.0);
+    frames(&mut view);
+    assert_eq!(view.frame().height, short);
+    view.resize(300.0, short, 1.0);
+    frames(&mut view);
+    tap(&mut view, "add.input");
+    view.typed("One more", 8, 8);
+    view.key("Enter", true, false);
+    frames(&mut view);
+    let taller = view.frame().height;
+    assert!(taller > short + 10.0, "{short} then {taller}");
+    view.resize(300.0, 2000.0, 1.0);
+    frames(&mut view);
+    assert_eq!(view.frame().height, taller);
+}
+
+const POSTER: &str = r#"
+local ui = require("@rune/ui")
+return {
+	render = function()
+		return ui.col({}, {
+			ui.image({ key = "shot", src = "photos/shot.png", alt = "The harbour", w = 120, h = 80 }),
+		})
+	end,
+}
+"#;
+
+#[test]
+fn a_screens_picture_shows_from_the_file_the_phone_saved_and_is_let_go_while_hidden() {
+    let file = std::env::temp_dir().join(format!("attn-tile-mobile-{}.svg", std::process::id()));
+    let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><rect width="40" height="20" fill="#f00"/></svg>"##;
+    std::fs::write(&file, svg).unwrap();
+    let held = |view: &View| view.host.runtime().state.pictures.bytes();
+    let gets = |view: &mut View, ended: Value| {
+        let ask = asked(view);
+        assert_eq!(ask["picture"], "photos/shot.png");
+        let mut ended = ended;
+        ended["id"] = ask["id"].clone();
+        answer(view, &ended);
+        view.host.runtime().state.pictures.wait();
+        frames(view);
+    };
+
+    let mut view = module("poster", POSTER);
+    view.shown(true);
+    frames(&mut view);
+    gets(
+        &mut view,
+        json!({ "outcome": "refused", "reason": "no such file" }),
+    );
+    assert!(says(&view, "The harbour"));
+    assert_eq!((held(&view), view.take_asks()), (0, None));
+
+    view.shown(false);
+    view.shown(true);
+    frames(&mut view);
+    gets(&mut view, json!({ "outcome": "ok", "file": file.to_str() }));
+    let bytes = held(&view);
+    assert!(bytes > 0, "the picture is decoded");
+    assert_eq!(view.take_asks(), None, "one read of it is enough");
+
+    view.shown(false);
+    assert_eq!(held(&view), 0, "a hidden view holds no picture");
+    view.shown(true);
+    frames(&mut view);
+    gets(&mut view, json!({ "outcome": "unknown" }));
+    assert_eq!(held(&view), bytes, "without the home, the saved file shows");
+    std::fs::remove_file(&file).unwrap();
 }

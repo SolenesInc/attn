@@ -30,7 +30,7 @@ func TestSharedHost_RemovingAnExitedTerminalSparesASessionThatReusedItsNumber(t 
 
 	binary, root := sharedHostTestRoot(t, "pty-pid-reuse-")
 	stopHostsAtCleanup(t, root)
-	backend, err := NewSharedHost(WorkerBackendConfig{DataRoot: root, DaemonInstanceID: "d-pid-reuse", BinaryPath: binary})
+	backend, err := newTestBackend(t, WorkerBackendConfig{DataRoot: root, DaemonInstanceID: "d-pid-reuse", BinaryPath: binary})
 	if err != nil {
 		t.Fatal(err)
 	}

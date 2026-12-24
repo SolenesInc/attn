@@ -5,9 +5,9 @@
 A node names its kind in `k` and its props in `p`. Every kind also takes these common props:
 
 - `drag`: the person may drag the node onto a node that takes a drop. attn draws the drag.
-- `file`: the full path of a file on the home's machine: the person drags the node into another app as a copy of that file. Not on a node with `drag`.
+- `file`: the full path of a file on the home's machine: the person drags the node into another app as a copy of that file, and on a phone a press opens it. Not on a node with `drag`.
 - `drop`: the action a drop on the node runs.
-- `keys`: maps a key, such as `Backspace`, `Space`, `Enter`, `Left` or `e`, to the action it runs while the node has the keyboard; the node takes the keyboard when the person presses it or tabs to it.
+- `keys`: maps a key, such as `Backspace`, `Space`, `Enter`, `Left` or `e`, to the action it runs while the node has the keyboard; the node takes the keyboard when the person presses it or tabs to it. A phone has no such keys, so give each key's action a button too.
 
 A drop's action hears `dragged`, the dropped node's id, and `before`, the id of the child it landed before, absent at the end. A key's action hears `key`, the key's name as `keys` gives it.
 

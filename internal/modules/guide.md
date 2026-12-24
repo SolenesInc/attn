@@ -1,6 +1,6 @@
 # Write or change a module
 
-A module is a folder in your profile, declared by `module.toml`, that adds screens, data, commands, and programs to attn. A module's screens show only in the desktop app, for now.
+A module is a folder in your profile, declared by `module.toml`, that adds screens, data, commands, and programs to attn. Its screens show in the desktop app, and its `chat` screens also on the user's phone.
 
 Read the part you need before editing:
 
@@ -26,7 +26,7 @@ To make a new module, write a folder with a `module.toml` and push it. The `name
 
 A push carries every file in the folder, except dotfiles other than `.luaurc`, folders whose names start with a dot, and the copies that editors make (`name~`, `#name#`).
 
-A `chat` screen is a chat card that an agent places with `attn chat place`. Its script restarts each time the card scrolls into view.
+A `chat` screen is a chat card that an agent places with `attn chat place`. Its script restarts each time the card scrolls into view. On a phone, it is as wide as the chat, with no hover or key shortcuts, so let rows wrap. There, a command that acts on the desktop app's window, such as `file.open`, ends as refused with its reason, `shown`, `bot_maker`, `keys`, `drag` and `window` of attn's own data are absent, and data with `in = "window"` lasts while the card's chat stays open.
 
 ### Go back to an earlier version
 

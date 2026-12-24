@@ -6,7 +6,8 @@ use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::Path;
 
 use attn_rt::files::here;
-use attn_rt::golang::{filepath, text};
+use attn_rt::gojson;
+use attn_rt::golang::{filepath, float, text};
 
 #[derive(serde::Deserialize)]
 struct Go {
@@ -24,6 +25,7 @@ struct Go {
     digits: String,
     uppers: String,
     lowers: String,
+    floats: BTreeMap<String, String>,
 }
 
 fn go() -> Go {
@@ -182,4 +184,50 @@ fn a_rename_never_replaces_a_folder() {
     );
     assert_eq!(told("from", "new"), Ok(()));
     assert!(at("new").is_dir() && !at("from").exists());
+}
+
+#[test]
+fn floats_are_spelled_as_gos() {
+    for (bits, want) in go().floats {
+        let value = f64::from_bits(u64::from_str_radix(&bits, 16).unwrap());
+        assert_eq!(format!("{} {}", gojson::float(value), float(value)), want);
+    }
+}
+
+/// A call for each folder would take more than this stack for 400 of them.
+#[test]
+fn a_walk_enters_more_folders_than_a_stack_has_room_for() {
+    let root = tempfile::tempdir().unwrap();
+    let deepest = root.path().join(["d"; 400].join("/"));
+    fs::create_dir_all(&deepest).unwrap();
+    let walked = root.path().to_str().unwrap().to_string();
+    let walk = move || {
+        let mut folders = 0;
+        let Ok(()) = here(|fs| {
+            filepath::walk_dir(fs, &walked, &mut |_, kind| {
+                folders += usize::from(kind.is_ok());
+                Ok::<_, std::convert::Infallible>(filepath::Walk::On)
+            })
+        });
+        folders
+    };
+    let small = std::thread::Builder::new().stack_size(128 << 10);
+    assert_eq!(small.spawn(walk).unwrap().join().unwrap(), 401);
+    for folder in deepest.ancestors().take(400) {
+        fs::remove_dir(folder).unwrap();
+    }
+}
+
+/// A call for each folder would take more than this stack for 400 of them.
+#[test]
+fn a_folder_is_made_below_more_missing_ones_than_a_stack_has_room_for() {
+    let root = tempfile::tempdir().unwrap();
+    let deepest = root.path().join(["d"; 400].join("/"));
+    let path = deepest.to_str().unwrap().to_string();
+    let make = move || here(|fs| filepath::mkdir_all(fs, &path, 0o755)).is_ok();
+    let small = std::thread::Builder::new().stack_size(128 << 10);
+    assert!(small.spawn(make).unwrap().join().unwrap());
+    for folder in deepest.ancestors().take(400) {
+        fs::remove_dir(folder).unwrap();
+    }
 }

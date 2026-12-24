@@ -116,6 +116,7 @@ impl Screen {
                 let given = attn_tile::Given {
                     dark: t.dark,
                     subject,
+                    ..attn_tile::Given::default()
                 };
                 scripts.draw_screen(
                     state,

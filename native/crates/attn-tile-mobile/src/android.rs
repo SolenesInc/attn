@@ -108,7 +108,7 @@ pub extern "system" fn Java_codes_attn_tileview_TileNative_create(
             LayerHost::from_native_window(
                 window,
                 &spec(),
-                Phone::new(dark != 0),
+                Phone::new(dark != 0, scale),
                 (w, h),
                 scale,
                 dark != 0,
@@ -188,8 +188,8 @@ pub extern "system" fn Java_codes_attn_tileview_TileNative_resize(
     }
 }
 
-/// Bit 0: drew. Bit 1: animating. Bit 2: the script asked something. The rest: milliseconds to
-/// the next timer plus one, or 0 for none.
+/// Bit 0: drew. Bit 1: animating. Bit 2: the script asked something. Bit 3: the field that has the
+/// keyboard changed. The rest: milliseconds to the next timer plus one, or 0 for none.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_codes_attn_tileview_TileNative_frame(
     _: JNIEnv,
@@ -202,7 +202,8 @@ pub extern "system" fn Java_codes_attn_tileview_TileNative_frame(
         let wake = f
             .wake_after
             .map_or(0, |secs| (secs * 1000.0).ceil() as jlong + 1);
-        (wake << 3)
+        (wake << 4)
+            | (jlong::from(f.edited) << 3)
             | (jlong::from(f.asked) << 2)
             | (jlong::from(f.animating) << 1)
             | jlong::from(f.drew)
@@ -258,6 +259,78 @@ pub extern "system" fn Java_codes_attn_tileview_TileNative_drags(
 }
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_codes_attn_tileview_TileNative_setFits(
+    _: JNIEnv,
+    _: JClass,
+    h: jlong,
+    fits: jboolean,
+) {
+    if let Some(handle) = handle(h) {
+        guard((), || handle.view.set_fits(fits != 0));
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_codes_attn_tileview_TileNative_height(
+    _: JNIEnv,
+    _: JClass,
+    h: jlong,
+) -> jfloat {
+    handle(h).map_or(0.0, |handle| guard(0.0, || handle.view.height()))
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_codes_attn_tileview_TileNative_editor(
+    env: JNIEnv,
+    _: JClass,
+    h: jlong,
+) -> jstring {
+    let editor = handle(h).and_then(|handle| guard(None, || handle.view.editor()));
+    editor
+        .and_then(|editor| env.new_string(editor).ok())
+        .map_or(std::ptr::null_mut(), |s| s.into_raw())
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_codes_attn_tileview_TileNative_typed(
+    mut env: JNIEnv,
+    _: JClass,
+    h: jlong,
+    now: JString,
+    start: jint,
+    end: jint,
+) {
+    let now = string(&mut env, &now);
+    if let Some(handle) = handle(h) {
+        guard((), || handle.view.typed(&now, start as usize, end as usize));
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_codes_attn_tileview_TileNative_leaveField(
+    _: JNIEnv,
+    _: JClass,
+    h: jlong,
+) {
+    if let Some(handle) = handle(h) {
+        guard((), || handle.view.leave_field());
+    }
+}
+
+/// The top and bottom of the caret, in points, packed as two 32-bit floats, or -1 with no field.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_codes_attn_tileview_TileNative_caret(
+    _: JNIEnv,
+    _: JClass,
+    h: jlong,
+) -> jlong {
+    let caret = handle(h).and_then(|handle| guard(None, || handle.view.caret()));
+    caret.map_or(-1, |[_, y, _, height]| {
+        (jlong::from(y.to_bits()) << 32) | jlong::from((y + height).to_bits())
+    })
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_codes_attn_tileview_TileNative_shown(
     _: JNIEnv,
     _: JClass,
@@ -289,13 +362,14 @@ pub extern "system" fn Java_codes_attn_tileview_TileNative_setModule(
     name: JString,
     entry: JString,
     files: JString,
+    subject: JString,
 ) {
-    let (name, entry) = (string(&mut env, &name), string(&mut env, &entry));
-    let files = string(&mut env, &files);
+    let [name, entry, files, subject] =
+        [name, entry, files, subject].map(|given| string(&mut env, &given));
     if let Some(handle) = handle(h) {
         guard((), || {
-            if let Err(e) = handle.view.set_module(&name, &entry, &files) {
-                log(&format!("module files are not JSON: {e}"));
+            if let Err(e) = handle.view.set_module(&name, &entry, &files, &subject) {
+                log(&format!("module files or subject are not JSON: {e}"));
             }
         });
     }
@@ -330,6 +404,23 @@ pub extern "system" fn Java_codes_attn_tileview_TileNative_feed(
         guard((), || {
             if let Err(e) = handle.view.feed(&fed) {
                 log(&format!("fed data is not JSON: {e}"));
+            }
+        });
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_codes_attn_tileview_TileNative_answer(
+    mut env: JNIEnv,
+    _: JClass,
+    h: jlong,
+    answer: JString,
+) {
+    let answer = string(&mut env, &answer);
+    if let Some(handle) = handle(h) {
+        guard((), || {
+            if let Err(e) = handle.view.answer(&answer) {
+                log(&format!("an answer is not JSON: {e}"));
             }
         });
     }

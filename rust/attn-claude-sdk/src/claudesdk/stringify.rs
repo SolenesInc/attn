@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use attn_rt::golang;
+use attn_rt::{gojson, golang};
 use serde::de::IgnoredAny;
 
 pub fn js_number(f: f64) -> String {
@@ -9,7 +9,7 @@ pub fn js_number(f: f64) -> String {
     }
     let a = f.abs();
     if !(1e-6..1e21).contains(&a) && f.is_finite() {
-        let text = format!("{f:e}");
+        let text = gojson::scientific(f);
         let (mantissa, exponent) = text.split_once('e').unwrap_or((&text, "0"));
         let (sign, digits) = match exponent.strip_prefix('-') {
             Some(digits) => ('-', digits),
@@ -17,7 +17,7 @@ pub fn js_number(f: f64) -> String {
         };
         return format!("{mantissa}e{sign}{digits}");
     }
-    format!("{f}")
+    gojson::positional(f)
 }
 
 /// JSON.stringify(JSON.parse(raw)): a text JSON.parse refuses comes back as it is.

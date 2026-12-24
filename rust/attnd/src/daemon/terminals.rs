@@ -1,15 +1,24 @@
 use std::collections::{HashMap, HashSet};
 use std::time::{Duration, SystemTime};
 
+use attn_rt::clock;
+use attn_store::TerminalBinding;
 use parking_lot::Mutex;
-
-use crate::store::{TerminalBinding, now};
 
 const ENDING_GRACE: Duration = Duration::from_secs(60);
 
+fn now() -> SystemTime {
+    clock::process().wall()
+}
+
+struct Shown {
+    binding: TerminalBinding,
+    order: u64,
+}
+
 #[derive(Default)]
 struct Registry {
-    by_id: HashMap<String, (String, u64)>,
+    by_id: HashMap<String, Shown>,
     titles: HashMap<String, String>,
     started: HashMap<String, SystemTime>,
     shown: u64,
@@ -33,18 +42,15 @@ impl TerminalRegistry {
         let mut registry = self.mu.lock();
         for binding in bindings {
             registry.expected.remove(&binding.terminal_id);
-            if registry
+            let shown = registry.by_id.get(&binding.terminal_id);
+            let known = shown.filter(|shown| shown.binding.session_id == binding.session_id);
+            let order = known.map_or(registry.shown + 1, |shown| shown.order);
+            registry.shown = registry.shown.max(order);
+            let binding = binding.clone();
+            let shown = Shown { binding, order };
+            registry
                 .by_id
-                .get(&binding.terminal_id)
-                .is_none_or(|(session, _)| *session != binding.session_id)
-            {
-                registry.shown += 1;
-                let shown = registry.shown;
-                registry.by_id.insert(
-                    binding.terminal_id.clone(),
-                    (binding.session_id.clone(), shown),
-                );
-            }
+                .insert(shown.binding.terminal_id.clone(), shown);
         }
         let at = now();
         let gone: Vec<String> = registry
@@ -57,11 +63,20 @@ impl TerminalRegistry {
             .ending
             .retain(|_, (_, ended)| at.duration_since(*ended).unwrap_or_default() <= ENDING_GRACE);
         for id in gone {
-            if let Some((session, _)) = registry.by_id.remove(&id) {
+            if let Some(shown) = registry.by_id.remove(&id) {
                 registry.started.remove(&id);
-                registry.ending.insert(id, (session, at));
+                registry.ending.insert(id, (shown.binding.session_id, at));
             }
         }
+    }
+
+    /// Every binding, by its terminal's id.
+    pub fn bindings(&self) -> Vec<TerminalBinding> {
+        let registry = self.mu.lock();
+        let shown = registry.by_id.values();
+        let mut bindings: Vec<_> = shown.map(|shown| shown.binding.clone()).collect();
+        bindings.sort_by(|a, b| a.terminal_id.cmp(&b.terminal_id));
+        bindings
     }
 
     pub fn showing(&self, terminal: &str) -> Option<String> {
@@ -69,7 +84,7 @@ impl TerminalRegistry {
         registry
             .by_id
             .get(terminal)
-            .map(|(session, _)| session)
+            .map(|shown| &shown.binding.session_id)
             .or_else(|| registry.expected.get(terminal))
             .cloned()
     }
@@ -108,8 +123,8 @@ impl TerminalRegistry {
         let mut bound: Vec<(&String, u64)> = registry
             .by_id
             .iter()
-            .filter(|(_, (shows, _))| shows == session)
-            .map(|(id, (_, shown))| (id, *shown))
+            .filter(|(_, shown)| shown.binding.session_id == session)
+            .map(|(id, shown)| (id, shown.order))
             .collect();
         bound.sort_by_key(|(_, shown)| std::cmp::Reverse(*shown));
         let expected = registry
@@ -155,7 +170,7 @@ impl TerminalRegistry {
         let bound = registry
             .by_id
             .get(terminal)
-            .map(|(session, _)| session)
+            .map(|shown| &shown.binding.session_id)
             .or_else(|| registry.expected.get(terminal))
             .cloned();
         match (bound, ending) {

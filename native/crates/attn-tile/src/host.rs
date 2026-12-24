@@ -29,6 +29,8 @@ use crate::times::{ChangeSummary, ChangeTimes};
 pub struct Given {
     pub dark: bool,
     pub subject: Data,
+    /// Whether a control's focus ring may draw past the screen, where the host leaves room for it.
+    pub rings_reach_out: bool,
 }
 
 /// A change in a tile's script: it started, failed, was stopped, logged a warning or runs again, or
@@ -586,7 +588,7 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
         };
         let given = Given {
             dark,
-            subject: Data::Nil,
+            ..Given::default()
         };
         self.draw_source(key, name, source, pictures, None, given)
     }
@@ -669,6 +671,7 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
         asks: asks::Given<S>,
         given: Given,
     ) -> El {
+        let clips = !given.rings_reach_out;
         let tile = self.tile(key, name, source, given);
         tile.screen.give_pictures(pictures);
         let dark = tile.doors.borrow().dark;
@@ -707,16 +710,24 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
         let doors = tile.doors.clone();
         let mount_doors = tile.doors.clone();
         let mount_screen = tile.screen.clone();
-        col()
+        let frame = col()
             .key(format!("tile.{}.script", tile.name.borrow()))
             .w_full()
             .grow(1.0)
-            .min_h(0.0)
-            .clip_soft(0.0)
+            .min_h(0.0);
+        let frame = if clips { frame.clip_soft(0.0) } else { frame };
+        frame
             .on_mount(move |_: &mut S, tx: &mut Tx| {
                 let _ = flush_doors_focus(&mount_doors, &mount_screen, tx);
             })
-            .on_layout_any(move |rect, _| doors.borrow_mut().size = [rect[2], rect[3]])
+            .on_layout_any(move |[_, _, w, h], tx| {
+                let mut doors = doors.borrow_mut();
+                let resized = [w, h] != std::mem::replace(&mut doors.size, [w, h]);
+                let draws_anyway = doors.animate;
+                if resized && !draws_anyway {
+                    tx.request_poll();
+                }
+            })
             .child(body)
     }
 

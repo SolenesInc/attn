@@ -1,0 +1,109 @@
+{
+ "files": {
+  "diagrams/sub/turns.txt": "deep\n",
+  "diagrams/turns.txt": "a -> b\n  c\n\n\n",
+  "diagrams/two.dots.txt": "two",
+  "reference/a-b.md": "# reference/a-b.md\n![abs](/diagrams/turns.svg)\n##\n![alt](../diagrams/turns.svg)\n<details><summary>Why</summary>\n# Title\n![dir](../diagrams/)\n[link](other.md)\n![abs](/diagrams/turns.svg)\n![![nested](x)](y)\n![alt](../diagrams/turns.svg)\n![here](diagrams/turns.svg)\n<summary>a</summary> and <summary>b</summary>\n## Sub ##\n![dir](../diagrams/)\n\r\n\n# Title\n<details><summary>Why</summary>\n![](../diagrams/turns.svg) after ![two](../diagrams/two.dots.png)\n![open](\n  ```\n![round](../diagrams/./x/../turns.png)\n<!-- a --> tail <!-- b -->\n## <summary>both</summary>\n###\tDeeper  \n<!---->\n<!-- a comment -->\n###\tDeeper  \n###\tDeeper  \n## in code",
+  "reference/a.md": "## reference/a.md\n ## indented\n## <summary>both</summary>\n\r\n![![nested](x)](y)\n  ```\n![up](../../diagrams/turns.svg)\n![abs](/diagrams/turns.svg)\n![up](../../diagrams/turns.svg)\n![text](../diagrams/turns.txt)\n![up](../../diagrams/turns.svg)\n##\n<!-- a --> tail <!-- b -->\n  ```\n<!-- two\nlines -->\n<!---->\n![bare](../diagrams/turns)\n![deep](../diagrams/sub/turns.svg)\n#### héading  \n![abs](/diagrams/turns.svg)\n\n![text](../diagrams/turns.txt)\n![](../diagrams/turns.svg) after ![two](../diagrams/two.dots.png)\n<!-- a comment -->\n\n ## indented\n ## indented\nPlain line.\n![a](b) c)\n ## indented\n![deep](../diagrams/sub/turns.svg)",
+  "reference/empty.md": "",
+  "reference/getting-started.md": "# reference/getting-started.md\n## in code\n![abs](/diagrams/turns.svg)\n## Sub ##\n![bare](../diagrams/turns)\n  <!-- indented -->\n![alt](../diagrams/turns.svg)\n\r\n![deep](../diagrams/sub/turns.svg)\n![![nested](x)](y)\n<!---->\n<!-- a --> tail <!-- b -->\n  ```\n![](../diagrams/turns.svg) after ![two](../diagrams/two.dots.png)\n![](../diagrams/turns.svg) after ![two](../diagrams/two.dots.png)\n  ```\n![alt](../diagrams/turns.svg)\n![gone](../diagrams/missing.svg)\n![bare](../diagrams/turns)\n![](../diagrams/turns.svg) after ![two](../diagrams/two.dots.png)\n  <!-- indented -->\n![up](../../diagrams/turns.svg)\n# Title\n![deep](../diagrams/sub/turns.svg)\n![alt](../diagrams/turns.svg)\n![here](diagrams/turns.svg)\n## <summary>both</summary>\n<!-- a --> tail <!-- b -->\n[link](other.md)\n<!-- a comment -->\n![](../diagrams/turns.svg) after ![two](../diagrams/two.dots.png)",
+  "reference/shared.md": "# reference/shared.md\n#### héading  \n<summary>a</summary> and <summary>b</summary>\n![up](../../diagrams/turns.svg)\n  <!-- indented -->\n[link](other.md)\n```d2\n<!-- a --> tail <!-- b -->\n##\n![open](\n![round](../diagrams/./x/../turns.png)\n<!-- a --> tail <!-- b -->\n<!-- a --> tail <!-- b -->\n![bare](../diagrams/turns)\n<!-- two\nlines -->\n  ```\n![alt](../diagrams/turns.svg)\n## in code\n<summary>a</summary> and <summary>b</summary>\n#### héading  \n<summary>a</summary> and <summary>b</summary>\n## <summary>both</summary>\n![dir](../diagrams/)\n![multi\nline](x.png)\n<!-- two\nlines -->\n![abs](/diagrams/turns.svg)\n<!---->\n![dir](../diagrams/)\n\r\n![deep](../diagrams/sub/turns.svg)\n## in code",
+  "reference/turns.md": "reference/turns.md\n## Sub ##\n<!---->\nPlain line.\n## in code\n<!-- a --> tail <!-- b -->\n<summary>a</summary> and <summary>b</summary>\n![dir](../diagrams/)\n![open](\n![![nested](x)](y)\n<!-- a comment -->\n<!-- a comment -->\n![gone](../diagrams/missing.svg)\n\n![multi\nline](x.png)\n<summary>a</summary> and <summary>b</summary>\n###\tDeeper  \n![multi\nline](x.png)\n###\tDeeper  \n# Title\n<!-- a comment -->\n![up](../../diagrams/turns.svg)\n###\tDeeper  \n<summary>a</summary> and <summary>b</summary>\n<!---->\n```d2\n## <summary>both</summary>\n# Title\n![gone](../diagrams/missing.svg)\n![here](diagrams/turns.svg)\n[link](other.md)",
+  "reference/z.md": "reference/z.md\n![gone](../diagrams/missing.svg)\n```\n<!-- a comment -->\n[link](other.md)\n![bare](../diagrams/turns)\n<!-- two\nlines -->\n![gone](../diagrams/missing.svg)\n\r\n##\n ## indented\n# Title\n![round](../diagrams/./x/../turns.png)\n![multi\nline](x.png)\n[link](other.md)\n![bare](../diagrams/turns)\n[link](other.md)\n![dir](../diagrams/)\n![alt](../diagrams/turns.svg)\n![abs](/diagrams/turns.svg)\n## in code\n![gone](../diagrams/missing.svg)\n<!-- two\nlines -->\n  ```\n![text](../diagrams/turns.txt)\n![bare](../diagrams/turns)\n![text](../diagrams/turns.txt)\n  <!-- indented -->\n\r\n<!---->\n![round](../diagrams/./x/../turns.png)",
+  "tutorials/aaa.md": "# tutorials/aaa.md\n![![nested](x)](y)\n  ```\n![open](\n![up](../../diagrams/turns.svg)\n<!-- a --> tail <!-- b -->\n<!-- a --> tail <!-- b -->\nPlain line.\n![dir](../diagrams/)\n## <summary>both</summary>\n![multi\nline](x.png)\n![alt](../diagrams/turns.svg)\n![dir](../diagrams/)\n![](../diagrams/turns.svg) after ![two](../diagrams/two.dots.png)\n![gone](../diagrams/missing.svg)\n![a](b) c)\n##\n<!-- a --> tail <!-- b -->\n![bare](../diagrams/turns)\n<!-- two\nlines -->\n<summary>\r</summary>\n![deep](../diagrams/sub/turns.svg)\n<details><summary>Why</summary>\n##\n<!---->\n![gone](../diagrams/missing.svg)\n## Sub ##\n<!-- a --> tail <!-- b -->\n## <summary>both</summary>\n## <summary>both</summary>\n![deep](../diagrams/sub/turns.svg)",
+  "tutorials/building-with-roles.md": "#  spaced\n<!-- two\nlines -->\n<details><summary>Why</summary>\n![abs](/diagrams/turns.svg)\n<!---->\n![multi\nline](x.png)\n<!-- two\nlines -->\n## <summary>both</summary>\n<!-- two\nlines -->\n![abs](/diagrams/turns.svg)\n![text](../diagrams/turns.txt)\n![abs](/diagrams/turns.svg)\n##\n![text](../diagrams/turns.txt)\n<!-- two\nlines -->\n###\tDeeper  \n<summary>\r</summary>\n###\tDeeper  \n![text](../diagrams/turns.txt)\n![here](diagrams/turns.svg)\n![abs](/diagrams/turns.svg)\nPlain line.\n##\n##\n  ```\n## Sub ##\n![up](../../diagrams/turns.svg)\nPlain line.\n![alt](../diagrams/turns.svg)\n<!-- two\nlines -->\n<!-- a --> tail <!-- b -->",
+  "tutorials/getting-started.md": "tutorials/getting-started.md\n<summary>a</summary> and <summary>b</summary>\n<summary>\r</summary>\n#### héading  \n![a](b) c)\n## in code\n\r\n[link](other.md)\n![here](diagrams/turns.svg)\n## <summary>both</summary>\n  ```\n\r\n![multi\nline](x.png)\n## <summary>both</summary>\n![round](../diagrams/./x/../turns.png)\n![bare](../diagrams/turns)\n## in code\n#### héading  \n![a](b) c)\n## Sub ##\n ## indented\n## Sub ##\n## Sub ##\n![text](../diagrams/turns.txt)\n<!---->\n  <!-- indented -->\n![gone](../diagrams/missing.svg)\n<summary>\r</summary>\n![![nested](x)](y)\n<!-- a comment -->\n[link](other.md)",
+  "tutorials/shared.md": "tutorials/shared.md\n![](../diagrams/turns.svg) after ![two](../diagrams/two.dots.png)\n```d2\n![![nested](x)](y)\n<!-- a --> tail <!-- b -->\n<!-- a comment -->\n<summary>a</summary> and <summary>b</summary>\n![deep](../diagrams/sub/turns.svg)\n![text](../diagrams/turns.txt)\n##\n##\n![alt](../diagrams/turns.svg)\n![gone](../diagrams/missing.svg)\n![![nested](x)](y)\nPlain line.\n![up](../../diagrams/turns.svg)\n![multi\nline](x.png)\n[link](other.md)\n![gone](../diagrams/missing.svg)\n## <summary>both</summary>\n#### héading  \n<!-- a comment -->\n#### héading  \n![deep](../diagrams/sub/turns.svg)\n<summary>\r</summary>\n<summary>a</summary> and <summary>b</summary>\n<!-- a --> tail <!-- b -->\n<summary>a</summary> and <summary>b</summary>\n![up](../../diagrams/turns.svg)\n##\n```"
+ },
+ "index": "The Attn guide\n\nRead a page with attn guide <topic>.\n\nTutorials\n  getting-started  tutorials/getting-started.md\n      a\n      \r\n        héading\n    in code\n    <summary>both</summary>\n      both\n    <summary>both</summary>\n      both\n    in code\n        héading\n    Sub ##\n    Sub ##\n    Sub ##\n      \r\n  building-with-roles   spaced\n      Why\n    <summary>both</summary>\n      both\n    \n      Deeper\n      \r\n      Deeper\n    \n    \n    Sub ##\n  aaa  tutorials/aaa.md\n    <summary>both</summary>\n      both\n    \n      \r\n      Why\n    \n    Sub ##\n    <summary>both</summary>\n      both\n    <summary>both</summary>\n      both\n  shared  tutorials/shared.md\n\nReference\n  getting-started  reference/getting-started.md\n    in code\n    Sub ##\n    <summary>both</summary>\n      both\n  a-b  reference/a-b.md\n    \n      Why\n      a\n    Sub ##\n      Why\n    <summary>both</summary>\n      both\n      Deeper\n      Deeper\n      Deeper\n    in code\n  a  ## reference/a.md\n    <summary>both</summary>\n      both\n    \n        héading\n  empty  \n  shared  reference/shared.md\n        héading\n      a\n  turns  reference/turns.md\n    Sub ##\n    in code\n      a\n      a\n      Deeper\n      Deeper\n      Deeper\n      a\n  z  reference/z.md\n",
+ "pages": {
+  "": [
+   null,
+   "no topic \"\"; topics: getting-started, building-with-roles, aaa, shared, getting-started, a-b, a, empty, shared, turns, z\nattn <command> --help prints a command's usage"
+  ],
+  "\"<é>\n": [
+   null,
+   "no topic \"\\\"<é>\\n\"; topics: getting-started, building-with-roles, aaa, shared, getting-started, a-b, a, empty, shared, turns, z\nattn <command> --help prints a command's usage"
+  ],
+  ".": [
+   null,
+   "no topic \".\"; topics: getting-started, building-with-roles, aaa, shared, getting-started, a-b, a, empty, shared, turns, z\nattn <command> --help prints a command's usage"
+  ],
+  "..": [
+   null,
+   "no topic \"..\"; topics: getting-started, building-with-roles, aaa, shared, getting-started, a-b, a, empty, shared, turns, z\nattn <command> --help prints a command's usage"
+  ],
+  "../a": [
+   null,
+   "no topic \"../a\"; topics: getting-started, building-with-roles, aaa, shared, getting-started, a-b, a, empty, shared, turns, z\nattn <command> --help prints a command's usage"
+  ],
+  "Queue": [
+   null,
+   "no topic \"Queue\"; topics: getting-started, building-with-roles, aaa, shared, getting-started, a-b, a, empty, shared, turns, z\nattn <command> --help prints a command's usage"
+  ],
+  "a": [
+   "## reference/a.md\n ## indented\n## <summary>both</summary>\n\r\n![nested](y)\n  ```\nup\nabs\nup\n\n```text\na -> b\n  c\n```\n\nup\n##\n  ```\n<!-- two\nlines -->\n\n```text\na -> b\n  c\n```\n\n\n```text\ndeep\n```\n\n#### héading  \nabs\n\n\n```text\na -> b\n  c\n```\n\n\n```text\na -> b\n  c\n```\n after \n```text\ntwo\n```\n\n\n ## indented\n ## indented\nPlain line.\na c)\n ## indented\n\n```text\ndeep\n```\n"
+  ],
+  "a-b": [
+   "# reference/a-b.md\nabs\n##\n\n```text\na -> b\n  c\n```\n\n<details><summary>Why</summary>\n# Title\ndir\n[link](other.md)\nabs\n![nested](y)\n\n```text\na -> b\n  c\n```\n\nhere\n<summary>a</summary> and <summary>b</summary>\n## Sub ##\ndir\n\r\n\n# Title\n<details><summary>Why</summary>\n\n```text\na -> b\n  c\n```\n after \n```text\ntwo\n```\n\nopen\n## <summary>both</summary>\n###\tDeeper  \n###\tDeeper  \n###\tDeeper  \n## in code"
+  ],
+  "a.md": [
+   null,
+   "no topic \"a.md\"; topics: getting-started, building-with-roles, aaa, shared, getting-started, a-b, a, empty, shared, turns, z\nattn <command> --help prints a command's usage"
+  ],
+  "a\\b": [
+   null,
+   "no topic \"a\\\\b\"; topics: getting-started, building-with-roles, aaa, shared, getting-started, a-b, a, empty, shared, turns, z\nattn <command> --help prints a command's usage"
+  ],
+  "aaa": [
+   "# tutorials/aaa.md\n![nested](y)\n  ```\nopen\nPlain line.\ndir\n## <summary>both</summary>\nmulti\nline\n\n```text\na -> b\n  c\n```\n\ndir\n\n```text\na -> b\n  c\n```\n after \n```text\ntwo\n```\n\ngone\na c)\n##\n\n```text\na -> b\n  c\n```\n\n<!-- two\nlines -->\n<summary>\r</summary>\n\n```text\ndeep\n```\n\n<details><summary>Why</summary>\n##\ngone\n## Sub ##\n## <summary>both</summary>\n## <summary>both</summary>\n\n```text\ndeep\n```\n"
+  ],
+  "building-with-roles": [
+   "#  spaced\n<!-- two\nlines -->\n<details><summary>Why</summary>\nabs\nmulti\nline\n<!-- two\nlines -->\n## <summary>both</summary>\n<!-- two\nlines -->\nabs\n\n```text\na -> b\n  c\n```\n\nabs\n##\n\n```text\na -> b\n  c\n```\n\n<!-- two\nlines -->\n###\tDeeper  \n<summary>\r</summary>\n###\tDeeper  \n\n```text\na -> b\n  c\n```\n\nhere\nabs\nPlain line.\n##\n##\n  ```\n## Sub ##\nup\nPlain line.\n\n```text\na -> b\n  c\n```\n\n<!-- two\nlines -->\n"
+  ],
+  "diagrams": [
+   null,
+   "no topic \"diagrams\"; topics: getting-started, building-with-roles, aaa, shared, getting-started, a-b, a, empty, shared, turns, z\nattn <command> --help prints a command's usage"
+  ],
+  "empty": [
+   ""
+  ],
+  "getting started": [
+   null,
+   "no topic \"getting started\"; topics: getting-started, building-with-roles, aaa, shared, getting-started, a-b, a, empty, shared, turns, z\nattn <command> --help prints a command's usage"
+  ],
+  "getting-started": [
+   "tutorials/getting-started.md\n<summary>a</summary> and <summary>b</summary>\n<summary>\r</summary>\n#### héading  \na c)\n## in code\n\r\n[link](other.md)\nhere\n## <summary>both</summary>\n  ```\n\r\nmulti\nline\n## <summary>both</summary>\n\n```text\na -> b\n  c\n```\n\n\n```text\na -> b\n  c\n```\n\n## in code\n#### héading  \na c)\n## Sub ##\n ## indented\n## Sub ##\n## Sub ##\n\n```text\na -> b\n  c\n```\n\n  <!-- indented -->\ngone\n<summary>\r</summary>\n![nested](y)\n[link](other.md)"
+  ],
+  "nope": [
+   null,
+   "no topic \"nope\"; topics: getting-started, building-with-roles, aaa, shared, getting-started, a-b, a, empty, shared, turns, z\nattn <command> --help prints a command's usage"
+  ],
+  "reference/a": [
+   null,
+   "no topic \"reference/a\"; topics: getting-started, building-with-roles, aaa, shared, getting-started, a-b, a, empty, shared, turns, z\nattn <command> --help prints a command's usage"
+  ],
+  "shared": [
+   "tutorials/shared.md\n\n```text\na -> b\n  c\n```\n after \n```text\ntwo\n```\n\n```d2\n![nested](y)\n<summary>a</summary> and <summary>b</summary>\n\n```text\ndeep\n```\n\n\n```text\na -> b\n  c\n```\n\n##\n##\n\n```text\na -> b\n  c\n```\n\ngone\n![nested](y)\nPlain line.\nup\nmulti\nline\n[link](other.md)\ngone\n## <summary>both</summary>\n#### héading  \n#### héading  \n\n```text\ndeep\n```\n\n<summary>\r</summary>\n<summary>a</summary> and <summary>b</summary>\n<summary>a</summary> and <summary>b</summary>\nup\n##\n```"
+  ],
+  "turns": [
+   "reference/turns.md\n## Sub ##\nPlain line.\n## in code\n<summary>a</summary> and <summary>b</summary>\ndir\nopen](y)\ngone\n\nmulti\nline\n<summary>a</summary> and <summary>b</summary>\n###\tDeeper  \nmulti\nline\n###\tDeeper  \n# Title\nup\n###\tDeeper  \n<summary>a</summary> and <summary>b</summary>\n```d2\n## <summary>both</summary>\n# Title\ngone\nhere\n[link](other.md)"
+  ],
+  "z": [
+   "reference/z.md\ngone\n```\n[link](other.md)\n\n```text\na -> b\n  c\n```\n\n<!-- two\nlines -->\ngone\n\r\n##\n ## indented\n# Title\n\n```text\na -> b\n  c\n```\n\nmulti\nline\n[link](other.md)\n\n```text\na -> b\n  c\n```\n\n[link](other.md)\ndir\n\n```text\na -> b\n  c\n```\n\nabs\n## in code\ngone\n<!-- two\nlines -->\n  ```\n\n```text\na -> b\n  c\n```\n\n\n```text\na -> b\n  c\n```\n\n\n```text\na -> b\n  c\n```\n\n  <!-- indented -->\n\r\n\n```text\na -> b\n  c\n```\n"
+  ]
+ },
+ "topics": [
+  "getting-started",
+  "building-with-roles",
+  "aaa",
+  "shared",
+  "getting-started",
+  "a-b",
+  "a",
+  "empty",
+  "shared",
+  "turns",
+  "z"
+ ]
+}

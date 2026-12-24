@@ -136,6 +136,9 @@ impl EventLog {
     }
 
     pub async fn append(&self, events: Vec<Event>, now: SystemTime) -> Result<Vec<i64>> {
+        if events.is_empty() {
+            return Ok(Vec::new());
+        }
         self.db.write(move |tx| Ok(append(tx, &events, now)?)).await
     }
 

@@ -3,6 +3,8 @@ package ptybackend
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
+	"encoding/hex"
 	"fmt"
 	"io"
 	"os"
@@ -29,7 +31,7 @@ func TestSharedHost_ReplacedSubscriberCannotDetachReplacement(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer os.RemoveAll(root)
-	backend, err := NewSharedHost(WorkerBackendConfig{
+	backend, err := newTestBackend(t, WorkerBackendConfig{
 		DataRoot: root, DaemonInstanceID: "d-host-reattach", BinaryPath: binary,
 	})
 	if err != nil {
@@ -78,7 +80,7 @@ func TestSharedHost_ShellCloseHandlesIgnoredHangup(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer os.RemoveAll(root)
-	backend, err := NewSharedHost(WorkerBackendConfig{DataRoot: root, DaemonInstanceID: "d-hangup", BinaryPath: binary})
+	backend, err := newTestBackend(t, WorkerBackendConfig{DataRoot: root, DaemonInstanceID: "d-hangup", BinaryPath: binary})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -122,7 +124,7 @@ func TestSharedHost_CrashEvictsEverySessionAndRestartsCleanly(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer os.RemoveAll(root)
-	backend, err := NewSharedHost(WorkerBackendConfig{
+	backend, err := newTestBackend(t, WorkerBackendConfig{
 		DataRoot: root, DaemonInstanceID: "d-host-crash", BinaryPath: binary,
 	})
 	if err != nil {
@@ -160,7 +162,7 @@ func TestSharedHost_CrashEvictsEverySessionAndRestartsCleanly(t *testing.T) {
 	if err := syscall.Kill(-exitedInfo.PID, syscall.SIGTERM); err != nil {
 		t.Fatalf("terminate pre-crash child: %v", err)
 	}
-	waitForSessionExit(t, backend, "exited-before-crash")
+	waitForSessionExit(t, backend, ptyhost.LogPath(root, "d-host-crash"), "exited-before-crash")
 	waitForExitInfo(t, exits, "exited-before-crash", func(info ExitInfo) bool {
 		return info.Signal == "SIGTERM"
 	})
@@ -223,7 +225,7 @@ func TestSharedHost_FailedExecLeavesOtherSessionsHealthy(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer os.RemoveAll(root)
-	backend, err := NewSharedHost(WorkerBackendConfig{
+	backend, err := newTestBackend(t, WorkerBackendConfig{
 		DataRoot: root, DaemonInstanceID: "d-host-exec-failure", BinaryPath: binary,
 	})
 	if err != nil {
@@ -275,6 +277,45 @@ func TestSharedHost_FailedExecLeavesOtherSessionsHealthy(t *testing.T) {
 	}
 }
 
+func TestSharedHost_ADamagedPictureLeavesEveryTerminalRunning(t *testing.T) {
+	t.Parallel()
+	binary, root := sharedHostTestRoot(t, "attn-host-picture-")
+	stopHostsAtCleanup(t, root)
+	backend, err := NewSharedHost(WorkerBackendConfig{DataRoot: root, DaemonInstanceID: "d-host-picture", BinaryPath: binary})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = backend.Shutdown(context.Background()) })
+	pictureWithAFourBytePalette, err := hex.DecodeString("89504e470d0a1a0a0000000d494844520000000100000001080300000028cb34bb00000004504c544500000000b4a3ae7a0000000d494441547801010200fdff0000000200017e050dd20000000049454e44ae426082")
+	if err != nil {
+		t.Fatal(err)
+	}
+	payload := kittyPayloadFile(t, "\x1b_Ga=T,f=100,i=7,q=2;"+base64.StdEncoding.EncodeToString(pictureWithAFourBytePalette)+"\x1b\\")
+	streams := map[harness.TerminalID]Stream{}
+	for id, command := range map[harness.TerminalID][]string{
+		"neighbour": {"/bin/cat"},
+		"painter":   {"/bin/sh", "-c", "read go; cat '" + payload + "'; printf '__PAIN%s__\\n' TED; exec cat"},
+	} {
+		if err := backend.Spawn(context.Background(), SpawnOptions{ID: id, CWD: root, Agent: "picture-probe", AgentArgv: command, Cols: 80, Rows: 24}); err != nil {
+			t.Fatal(err)
+		}
+		_, stream, err := backend.Attach(context.Background(), id, "picture", AttachOptions{OmitReplay: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer stream.Close()
+		streams[id] = stream
+	}
+	if err := backend.Input(context.Background(), "painter", []byte("go\n")); err != nil {
+		t.Fatal(err)
+	}
+	waitForStreamText(t, streams["painter"], "__PAINTED__")
+	if err := backend.Input(context.Background(), "neighbour", []byte("__STILL_HERE__\n")); err != nil {
+		t.Fatal(err)
+	}
+	waitForStreamText(t, streams["neighbour"], "__STILL_HERE__")
+}
+
 func TestSharedHost_BlockedTerminationDoesNotBlockAnotherSession(t *testing.T) {
 	t.Parallel()
 	binary := os.Getenv("ATTN_TEST_PTY_HOST")
@@ -286,7 +327,7 @@ func TestSharedHost_BlockedTerminationDoesNotBlockAnotherSession(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer os.RemoveAll(root)
-	backend, err := NewSharedHost(WorkerBackendConfig{
+	backend, err := newTestBackend(t, WorkerBackendConfig{
 		DataRoot: root, DaemonInstanceID: "d-host-fairness", BinaryPath: binary,
 	})
 	if err != nil {
@@ -374,7 +415,7 @@ func TestSharedHost_TerminalQueriesUseTheHostModel(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer os.RemoveAll(root)
-	backend, err := NewSharedHost(WorkerBackendConfig{
+	backend, err := newTestBackend(t, WorkerBackendConfig{
 		DataRoot: root, DaemonInstanceID: "d-host-query", BinaryPath: binary,
 	})
 	if err != nil {
@@ -421,7 +462,7 @@ func TestSharedHost_AttachCarriesCommandBlocks(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer os.RemoveAll(root)
-	backend, err := NewSharedHost(WorkerBackendConfig{
+	backend, err := newTestBackend(t, WorkerBackendConfig{
 		DataRoot: root, DaemonInstanceID: "d-host-blocks", BinaryPath: binary,
 	})
 	if err != nil {
@@ -502,7 +543,7 @@ func waitForExitInfo(t *testing.T, exits <-chan ExitInfo, id harness.TerminalID,
 	}
 }
 
-func waitForSessionIDs(t *testing.T, backend *WorkerBackend, want []harness.TerminalID) {
+func waitForSessionIDs(t *testing.T, backend testBackend, want []harness.TerminalID) {
 	t.Helper()
 	deadline := time.Now().Add(8 * time.Second)
 	for time.Now().Before(deadline) {
@@ -516,7 +557,7 @@ func waitForSessionIDs(t *testing.T, backend *WorkerBackend, want []harness.Term
 	t.Fatalf("session ids = %v, want %v", backend.TerminalIDs(context.Background()), want)
 }
 
-func waitForSessionExit(t *testing.T, backend *WorkerBackend, id string) {
+func waitForSessionExit(t *testing.T, backend testBackend, hostLogPath, id string) {
 	t.Helper()
 	deadline := time.Now().Add(8 * time.Second)
 	for time.Now().Before(deadline) {
@@ -526,7 +567,7 @@ func waitForSessionExit(t *testing.T, backend *WorkerBackend, id string) {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	hostLog, _ := os.ReadFile(ptyhost.LogPath(backend.cfg.DataRoot, backend.cfg.DaemonInstanceID))
+	hostLog, _ := os.ReadFile(hostLogPath)
 	info, infoErr := backend.SessionInfo(context.Background(), harness.TerminalID(id))
 	t.Fatalf("session %s did not exit: info=%+v err=%v\nhost log:\n%s", id, info, infoErr, hostLog)
 }

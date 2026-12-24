@@ -1,0 +1,1401 @@
+{
+ "kinds": [
+  {
+   "Facts": {
+    "Channel": "release",
+    "Fingerprint": "",
+    "Repository": "",
+    "Instance": "",
+    "Enrolled": false,
+    "Executable": "/Applications/attn.app/Contents/MacOS/attnd"
+   },
+   "Kind": "release_app",
+   "Label": "release app",
+   "Gets": true,
+   "Refusal": "attn cannot update this install: its build channel is \"release\". Install a release, or build from source with make install"
+  },
+  {
+   "Facts": {
+    "Channel": "release",
+    "Fingerprint": "",
+    "Repository": "",
+    "Instance": "",
+    "Enrolled": false,
+    "Executable": "/usr/bin/attnd"
+   },
+   "Kind": "release_binary",
+   "Label": "release binary",
+   "Gets": true,
+   "Refusal": "attn cannot update this install: its build channel is \"release\". Install a release, or build from source with make install"
+  },
+  {
+   "Facts": {
+    "Channel": "source",
+    "Fingerprint": "",
+    "Repository": "",
+    "Instance": "",
+    "Enrolled": false,
+    "Executable": "/Applications/attn.app/Contents/MacOS/attnd"
+   },
+   "Kind": "source",
+   "Label": "source",
+   "Gets": false,
+   "Refusal": "attn cannot update this install: its build channel is \"source\". Install a release, or build from source with make install"
+  },
+  {
+   "Facts": {
+    "Channel": "source",
+    "Fingerprint": "",
+    "Repository": "",
+    "Instance": "check",
+    "Enrolled": false,
+    "Executable": ""
+   },
+   "Kind": "named_instance",
+   "Label": "named instance",
+   "Gets": false,
+   "Refusal": "attn cannot update this install: its build channel is \"source\". Install a release, or build from source with make install"
+  },
+  {
+   "Facts": {
+    "Channel": "release",
+    "Fingerprint": "",
+    "Repository": "",
+    "Instance": "check",
+    "Enrolled": true,
+    "Executable": ""
+   },
+   "Kind": "outpost",
+   "Label": "outpost",
+   "Gets": false,
+   "Refusal": "attn cannot update this install: its build channel is \"release\". Install a release, or build from source with make install"
+  },
+  {
+   "Facts": {
+    "Channel": "",
+    "Fingerprint": "",
+    "Repository": "",
+    "Instance": "",
+    "Enrolled": false,
+    "Executable": ""
+   },
+   "Kind": "unknown",
+   "Label": "unknown",
+   "Gets": false,
+   "Refusal": "attn cannot update this install: its build channel is \"\". Install a release, or build from source with make install"
+  },
+  {
+   "Facts": {
+    "Channel": "a \"b\"\n",
+    "Fingerprint": "",
+    "Repository": "",
+    "Instance": "",
+    "Enrolled": false,
+    "Executable": ""
+   },
+   "Kind": "unknown",
+   "Label": "unknown",
+   "Gets": false,
+   "Refusal": "attn cannot update this install: its build channel is \"a \\\"b\\\"\\n\". Install a release, or build from source with make install"
+  }
+ ],
+ "newer": {
+  "": "0000000000000000000000",
+  " 1.2.3\n": "0000000000111000100000",
+  "-1.2.3": "0000000000000000000000",
+  "01.2.3": "0000000000111000100000",
+  "1..3": "0000000000000000000000",
+  "1.10.0": "0000000000001000100000",
+  "1.2": "0000000000000000000000",
+  "1.2.+3": "0000000000000000000000",
+  "1.2.3": "0000000000111000100000",
+  "1.2.3+x": "0000000000111000100000",
+  "1.2.3-": "0000000000111000100000",
+  "1.2.3-\nx": "0000000000000000000000",
+  "1.2.3-rc.1": "0000000000111000100000",
+  "1.2.3.4": "0000000000000000000000",
+  "1.2.3x": "0000000000000000000000",
+  "1.9.9": "0000000000101000100000",
+  "2.0.0": "0000000000000000100000",
+  "9223372036854775807.0.0": "0000000000000000000000",
+  "9223372036854775808.0.0": "0000000000000000000000",
+  "v1.2.3": "0000000000111000100000",
+  "vv1.2.3": "0000000000000000000000",
+  "１.2.3": "0000000000000000000000"
+ },
+ "addresses": [
+  [
+   "https://x/releases/download",
+   "1.2.3",
+   "https://x/releases/download/v1.2.3/",
+   "https://x/releases/tag/v1.2.3"
+  ],
+  [
+   "https://x/releases/download",
+   "v1.2.3",
+   "https://x/releases/download/v1.2.3/",
+   "https://x/releases/tag/v1.2.3"
+  ],
+  [
+   "https://x/releases/download",
+   "vv1",
+   "https://x/releases/download/vv1/",
+   "https://x/releases/tag/vv1"
+  ],
+  [
+   "https://x/releases/download",
+   "",
+   "https://x/releases/download/v/",
+   "https://x/releases/tag/v"
+  ],
+  [
+   "https://x/releases/download//",
+   "1.2.3",
+   "https://x/releases/download/v1.2.3/",
+   "https://x/releases/tag/v1.2.3"
+  ],
+  [
+   "https://x/releases/download//",
+   "v1.2.3",
+   "https://x/releases/download/v1.2.3/",
+   "https://x/releases/tag/v1.2.3"
+  ],
+  [
+   "https://x/releases/download//",
+   "vv1",
+   "https://x/releases/download/vv1/",
+   "https://x/releases/tag/vv1"
+  ],
+  [
+   "https://x/releases/download//",
+   "",
+   "https://x/releases/download/v/",
+   "https://x/releases/tag/v"
+  ],
+  [
+   "https://x",
+   "1.2.3",
+   "https://x/v1.2.3/",
+   "https://x/tag/v1.2.3"
+  ],
+  [
+   "https://x",
+   "v1.2.3",
+   "https://x/v1.2.3/",
+   "https://x/tag/v1.2.3"
+  ],
+  [
+   "https://x",
+   "vv1",
+   "https://x/vv1/",
+   "https://x/tag/vv1"
+  ],
+  [
+   "https://x",
+   "",
+   "https://x/v/",
+   "https://x/tag/v"
+  ],
+  [
+   "",
+   "1.2.3",
+   "/v1.2.3/",
+   "/tag/v1.2.3"
+  ],
+  [
+   "",
+   "v1.2.3",
+   "/v1.2.3/",
+   "/tag/v1.2.3"
+  ],
+  [
+   "",
+   "vv1",
+   "/vv1/",
+   "/tag/vv1"
+  ],
+  [
+   "",
+   "",
+   "/v/",
+   "/tag/v"
+  ]
+ ],
+ "targets": [
+  [
+   "default",
+   "/home/u/.local/bin/attn",
+   "/home/u/",
+   ""
+  ],
+  [
+   "default",
+   "/home/u/.local/bin/./attn",
+   "/home/u/",
+   ""
+  ],
+  [
+   "default",
+   "/home/u/.local/bin/attn-check",
+   "/home/u/",
+   ""
+  ],
+  [
+   "default",
+   "/home/u/check/attn",
+   "/home/u/",
+   ""
+  ],
+  [
+   "default",
+   "",
+   "/home/u/",
+   ""
+  ],
+  [
+   "check",
+   "/home/u/.local/bin/attn",
+   "/home/u/",
+   "outpost instance check refuses default install path /home/u/.local/bin/attn; install this instance in its own binary path"
+  ],
+  [
+   "check",
+   "/home/u/.local/bin/./attn",
+   "/home/u/",
+   "outpost instance check refuses default install path /home/u/.local/bin/attn; install this instance in its own binary path"
+  ],
+  [
+   "check",
+   "/home/u/.local/bin/attn-check",
+   "/home/u/",
+   ""
+  ],
+  [
+   "check",
+   "/home/u/check/attn",
+   "/home/u/",
+   ""
+  ],
+  [
+   "check",
+   "",
+   "/home/u/",
+   ""
+  ],
+  [
+   "",
+   "/home/u/.local/bin/attn",
+   "/home/u/",
+   "outpost instance  refuses default install path /home/u/.local/bin/attn; install this instance in its own binary path"
+  ],
+  [
+   "",
+   "/home/u/.local/bin/./attn",
+   "/home/u/",
+   "outpost instance  refuses default install path /home/u/.local/bin/attn; install this instance in its own binary path"
+  ],
+  [
+   "",
+   "/home/u/.local/bin/attn-check",
+   "/home/u/",
+   ""
+  ],
+  [
+   "",
+   "/home/u/check/attn",
+   "/home/u/",
+   ""
+  ],
+  [
+   "",
+   "",
+   "/home/u/",
+   ""
+  ]
+ ],
+ "folders": [
+  {
+   "Build": {
+    "version": "1",
+    "source_fingerprint": "git:<a>&é",
+    "protocol_version": "p"
+   },
+   "Platform": "linux/amd64",
+   "Folder": "/cache/7a5529527a28c9e42b70c724fa488cdeaa7d3397cb9eb62c0a9ac3aaf7382426/amd64"
+  },
+  {
+   "Build": {
+    "version": "1",
+    "source_fingerprint": "git:<a>&é",
+    "protocol_version": "p"
+   },
+   "Platform": "arm64",
+   "Folder": "/cache/7a5529527a28c9e42b70c724fa488cdeaa7d3397cb9eb62c0a9ac3aaf7382426/arm64"
+  },
+  {
+   "Build": {
+    "version": "1",
+    "source_fingerprint": "git:<a>&é",
+    "protocol_version": "p"
+   },
+   "Platform": "",
+   "Folder": "/cache/7a5529527a28c9e42b70c724fa488cdeaa7d3397cb9eb62c0a9ac3aaf7382426"
+  },
+  {
+   "Build": {
+    "version": "",
+    "source_fingerprint": "",
+    "protocol_version": ""
+   },
+   "Platform": "linux/amd64",
+   "Folder": "/cache/c077e35614a5ed7dd1325198c876329edd223f7f12622af57f9412d0f9066cb1/amd64"
+  },
+  {
+   "Build": {
+    "version": "",
+    "source_fingerprint": "",
+    "protocol_version": ""
+   },
+   "Platform": "arm64",
+   "Folder": "/cache/c077e35614a5ed7dd1325198c876329edd223f7f12622af57f9412d0f9066cb1/arm64"
+  },
+  {
+   "Build": {
+    "version": "",
+    "source_fingerprint": "",
+    "protocol_version": ""
+   },
+   "Platform": "",
+   "Folder": "/cache/c077e35614a5ed7dd1325198c876329edd223f7f12622af57f9412d0f9066cb1"
+  }
+ ],
+ "sources": [
+  {
+   "Text": "{\"build\":{\"version\":\"1\",\"source_fingerprint\":\"git:\\u003ca\\u003e\",\"protocol_version\":\"p\"},\"machine_id\":\"m\",\"name\":\"n \\u0026 é\"}",
+   "Name": "n & é",
+   "Found": true
+  },
+  {
+   "Text": "{\"build\":{\"version\":\"1\",\"source_fingerprint\":\"git:\\u003ca\\u003e\",\"protocol_version\":\"p\"},\"machine_id\":\"\",\"name\":\"n \\u0026 é\"}",
+   "Name": "",
+   "Found": false
+  },
+  {
+   "Text": "{\"build\":{\"version\":\"2\",\"source_fingerprint\":\"git:\\u003ca\\u003e\",\"protocol_version\":\"p\"},\"machine_id\":\"m\",\"name\":\"n \\u0026 é\"}",
+   "Name": "",
+   "Found": false
+  },
+  {
+   "Text": "{}",
+   "Name": "",
+   "Found": false
+  },
+  {
+   "Text": "null",
+   "Name": "",
+   "Found": false
+  },
+  {
+   "Text": "[]",
+   "Name": "",
+   "Found": false
+  },
+  {
+   "Text": "{\"build\":{\"version\":",
+   "Name": "",
+   "Found": false
+  },
+  {
+   "Text": "{\"build\":{\"version\":\"1\",\"source_fingerprint\":\"git:\\u003ca\\u003e\",\"protocol_version\":\"p\"},\"machine_id\":\"m\",\"name\":\"n \\u0026 é\"}x",
+   "Name": "",
+   "Found": false
+  },
+  {
+   "Text": " {\"build\":{\"version\":\"1\",\"source_fingerprint\":\"git:\\u003ca\\u003e\",\"protocol_version\":\"p\"},\"machine_id\":\"m\",\"name\":\"n \\u0026 é\"}\n",
+   "Name": "n & é",
+   "Found": true
+  },
+  {
+   "Text": "{\"build\":{\"version\":\"1\",\"source_fingerprint\":\"git:\\u003ca\\u003e\",\"protocol_version\":\"p\"},\"machine_id\":7,\"name\":\"n \\u0026 é\"}",
+   "Name": "",
+   "Found": false
+  },
+  {
+   "Text": "{\"more\":[{}],\"build\":{\"version\":\"1\",\"source_fingerprint\":\"git:\\u003ca\\u003e\",\"protocol_version\":\"p\"},\"machine_id\":\"m\",\"name\":\"n \\u0026 é\"}",
+   "Name": "n & é",
+   "Found": true
+  }
+ ],
+ "markers": [
+  [
+   "updating to 1.2.3",
+   "0s",
+   "updating to 1.2.3 (restart began 0s ago); try again in a moment"
+  ],
+  [
+   "updating to 1.2.3",
+   "499ms",
+   "updating to 1.2.3 (restart began 0s ago); try again in a moment"
+  ],
+  [
+   "updating to 1.2.3",
+   "500ms",
+   "updating to 1.2.3 (restart began 1s ago); try again in a moment"
+  ],
+  [
+   "updating to 1.2.3",
+   "1.5s",
+   "updating to 1.2.3 (restart began 2s ago); try again in a moment"
+  ],
+  [
+   "updating to 1.2.3",
+   "61m1s",
+   "updating to 1.2.3 (restart began 1h1m1s ago); try again in a moment"
+  ],
+  [
+   "updating to 1.2.3",
+   "-499ms",
+   "updating to 1.2.3 (restart began 0s ago); try again in a moment"
+  ],
+  [
+   "updating to 1.2.3",
+   "-500ms",
+   "updating to 1.2.3 (restart began -1s ago); try again in a moment"
+  ],
+  [
+   "updating to 1.2.3",
+   "-90s",
+   "updating to 1.2.3 (restart began -1m30s ago); try again in a moment"
+  ],
+  [
+   "updating to 1.2.3",
+   "50h",
+   "updating to 1.2.3 (restart began 50h0m0s ago); try again in a moment"
+  ],
+  [
+   " \n padded\t\n",
+   "0s",
+   "padded (restart began 0s ago); try again in a moment"
+  ],
+  [
+   " \n padded\t\n",
+   "499ms",
+   "padded (restart began 0s ago); try again in a moment"
+  ],
+  [
+   " \n padded\t\n",
+   "500ms",
+   "padded (restart began 1s ago); try again in a moment"
+  ],
+  [
+   " \n padded\t\n",
+   "1.5s",
+   "padded (restart began 2s ago); try again in a moment"
+  ],
+  [
+   " \n padded\t\n",
+   "61m1s",
+   "padded (restart began 1h1m1s ago); try again in a moment"
+  ],
+  [
+   " \n padded\t\n",
+   "-499ms",
+   "padded (restart began 0s ago); try again in a moment"
+  ],
+  [
+   " \n padded\t\n",
+   "-500ms",
+   "padded (restart began -1s ago); try again in a moment"
+  ],
+  [
+   " \n padded\t\n",
+   "-90s",
+   "padded (restart began -1m30s ago); try again in a moment"
+  ],
+  [
+   " \n padded\t\n",
+   "50h",
+   "padded (restart began 50h0m0s ago); try again in a moment"
+  ],
+  [
+   "",
+   "0s",
+   " (restart began 0s ago); try again in a moment"
+  ],
+  [
+   "",
+   "499ms",
+   " (restart began 0s ago); try again in a moment"
+  ],
+  [
+   "",
+   "500ms",
+   " (restart began 1s ago); try again in a moment"
+  ],
+  [
+   "",
+   "1.5s",
+   " (restart began 2s ago); try again in a moment"
+  ],
+  [
+   "",
+   "61m1s",
+   " (restart began 1h1m1s ago); try again in a moment"
+  ],
+  [
+   "",
+   "-499ms",
+   " (restart began 0s ago); try again in a moment"
+  ],
+  [
+   "",
+   "-500ms",
+   " (restart began -1s ago); try again in a moment"
+  ],
+  [
+   "",
+   "-90s",
+   " (restart began -1m30s ago); try again in a moment"
+  ],
+  [
+   "",
+   "50h",
+   " (restart began 50h0m0s ago); try again in a moment"
+  ]
+ ],
+ "failures": [
+  [
+   "{\"run\":\"r\",\"cause\":\"it \\u003cbroke\\u003e \\u0026 \\\"so\\\"\"}",
+   "r",
+   "it <broke> & \"so\""
+  ],
+  [
+   "{\"run\":\"r\",\"cause\":\"it \\u003cbroke\\u003e \\u0026 \\\"so\\\"\"}",
+   "",
+   ""
+  ],
+  [
+   "{}",
+   "r",
+   ""
+  ],
+  [
+   "{}",
+   "",
+   ""
+  ],
+  [
+   "{\"run\":null,\"cause\":\"c\"}",
+   "r",
+   ""
+  ],
+  [
+   "{\"run\":null,\"cause\":\"c\"}",
+   "",
+   "c"
+  ],
+  [
+   "",
+   "r",
+   ""
+  ],
+  [
+   "",
+   "",
+   ""
+  ],
+  [
+   "x",
+   "r",
+   ""
+  ],
+  [
+   "x",
+   "",
+   ""
+  ]
+ ],
+ "durations": [
+  [
+   "",
+   "1h0m0s",
+   "5m0s"
+  ],
+  [
+   "0",
+   "1h0m0s",
+   "5m0s"
+  ],
+  [
+   "0s",
+   "1h0m0s",
+   "5m0s"
+  ],
+  [
+   "-1s",
+   "1h0m0s",
+   "5m0s"
+  ],
+  [
+   "1.5h",
+   "1h30m0s",
+   "1h30m0s"
+  ],
+  [
+   "90",
+   "1h0m0s",
+   "5m0s"
+  ],
+  [
+   "2m3.25s",
+   "2m3.25s",
+   "2m3.25s"
+  ],
+  [
+   "x",
+   "1h0m0s",
+   "5m0s"
+  ],
+  [
+   "1ns",
+   "1ns",
+   "1ns"
+  ],
+  [
+   "1us",
+   "1µs",
+   "1µs"
+  ],
+  [
+   "1µs",
+   "1µs",
+   "1µs"
+  ],
+  [
+   "9223372036854775807ns",
+   "2562047h47m16.854775807s",
+   "2562047h47m16.854775807s"
+  ],
+  [
+   "9223372036854775808ns",
+   "1h0m0s",
+   "5m0s"
+  ],
+  [
+   " 1s",
+   "1h0m0s",
+   "5m0s"
+  ],
+  [
+   "+5s",
+   "5s",
+   "5s"
+  ],
+  [
+   ".5s",
+   "500ms",
+   "500ms"
+  ],
+  [
+   "1h1h",
+   "2h0m0s",
+   "2h0m0s"
+  ]
+ ],
+ "masters": [
+  {
+   "Instance": "",
+   "ID": "0123-4567-89ab-cdef",
+   "Destination": "me@box",
+   "Path": "/control/default-0123456789ab.sock",
+   "Command": [
+    "ssh",
+    "-o",
+    "ControlPath=/control/default-0123456789ab.sock",
+    "-o",
+    "RemoteCommand=none",
+    "-o",
+    "ClearAllForwardings=yes",
+    "-o",
+    "PermitLocalCommand=no",
+    "-o",
+    "ControlMaster=yes",
+    "-o",
+    "ControlPersist=yes",
+    "-o",
+    "ConnectTimeout=15",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=4",
+    "-N",
+    "-T",
+    "-a",
+    "-x",
+    "me@box"
+   ]
+  },
+  {
+   "Instance": "check",
+   "ID": "0123456789abc",
+   "Destination": "ssh://me@box:22",
+   "Path": "/control/check-0123456789ab.sock",
+   "Command": [
+    "ssh",
+    "-o",
+    "ControlPath=/control/check-0123456789ab.sock",
+    "-o",
+    "RemoteCommand=none",
+    "-o",
+    "ClearAllForwardings=yes",
+    "-o",
+    "PermitLocalCommand=no",
+    "-o",
+    "ControlMaster=yes",
+    "-o",
+    "ControlPersist=yes",
+    "-o",
+    "ConnectTimeout=15",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=4",
+    "-N",
+    "-T",
+    "-a",
+    "-x",
+    "ssh://me@box:22"
+   ]
+  }
+ ],
+ "messages": {
+  "HomeGatewayApprovalRule": [
+   "{\"id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"made_at\":\"2026-01-02T03:04:05.00000006Z\",\"made_in\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"pattern\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"scope\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"tool\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"id\":\"\",\"made_at\":\"2026-01-02T03:04:05.00000006Z\",\"made_in\":\"\",\"pattern\":\"\",\"scope\":\"\",\"tool\":\"\"}"
+  ],
+  "HomeGatewayApprovalRuleRevoke": [
+   "{\"cmd\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"request_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"cmd\":\"\",\"id\":\"\",\"request_id\":\"\"}"
+  ],
+  "HomeGatewayApprovalRules": [
+   "{\"cmd\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"request_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"cmd\":\"\",\"request_id\":\"\"}"
+  ],
+  "HomeGatewayArtifactBox": [
+   "{\"height\":-7,\"width\":-7,\"x\":-7,\"y\":-7}",
+   "{\"height\":0,\"width\":0,\"x\":0,\"y\":0}"
+  ],
+  "HomeGatewayArtifactChanged": [
+   "{\"artifact_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"event\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"receiver\":true,\"version\":-7,\"withdrawn\":true}",
+   "{\"artifact_id\":\"\",\"event\":\"\",\"version\":0}"
+  ],
+  "HomeGatewayArtifactChunk": [
+   "{\"artifact_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"data_base64\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"event\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"offset\":-7,\"policy\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"request_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"sha256\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"size\":-7,\"version\":-7,\"width\":-7}",
+   "{\"artifact_id\":\"\",\"data_base64\":\"\",\"event\":\"\",\"offset\":0,\"policy\":\"\",\"request_id\":\"\",\"sha256\":\"\",\"size\":0,\"version\":0}"
+  ],
+  "HomeGatewayArtifactClose": [
+   "{\"artifact_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"cmd\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"artifact_id\":\"\",\"cmd\":\"\"}"
+  ],
+  "HomeGatewayArtifactComment": [
+   "{\"box\":{\"height\":-7,\"width\":-7,\"x\":-7,\"y\":-7},\"path\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"text\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"version\":-7,\"words\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"box\":{\"height\":0,\"width\":0,\"x\":0,\"y\":0},\"path\":\"\",\"text\":\"\",\"version\":0,\"words\":\"\"}"
+  ],
+  "HomeGatewayArtifactCommentCommand": [
+   "{\"artifact_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"cmd\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"comments\":[{\"box\":{\"height\":-7,\"width\":-7,\"x\":-7,\"y\":-7},\"path\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"text\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"version\":-7,\"words\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}],\"request_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"window\":{\"height\":-7,\"width\":-7}}",
+   "{\"artifact_id\":\"\",\"cmd\":\"\",\"comments\":[],\"request_id\":\"\",\"window\":{\"height\":0,\"width\":0}}"
+  ],
+  "HomeGatewayArtifactCommentResult": [
+   "{\"artifact_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"error\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"event\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"request_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"artifact_id\":\"\",\"event\":\"\",\"request_id\":\"\"}"
+  ],
+  "HomeGatewayArtifactError": [
+   "{\"artifact_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"event\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"message\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"request_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"artifact_id\":\"\",\"event\":\"\",\"message\":\"\",\"request_id\":\"\"}"
+  ],
+  "HomeGatewayArtifactGet": [
+   "{\"artifact_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"cmd\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"offset\":-7,\"request_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"version\":-7}",
+   "{\"artifact_id\":\"\",\"cmd\":\"\",\"offset\":0,\"request_id\":\"\"}"
+  ],
+  "HomeGatewayArtifactOpen": [
+   "{\"artifact_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"cmd\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"artifact_id\":\"\",\"cmd\":\"\"}"
+  ],
+  "HomeGatewayArtifactWindow": [
+   "{\"height\":-7,\"width\":-7}",
+   "{\"height\":0,\"width\":0}"
+  ],
+  "HomeGatewayAsk": [
+   "{\"chief\":true,\"command_blocks\":[{\"file\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"index\":-7,\"machine\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"path\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"runs\":[{\"duration_ms\":-7,\"exit_code\":-7,\"machine\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"run\":-7,\"state\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"why\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}],\"shell\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"tail\":true}],\"commands\":[{\"machine\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"path\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"text\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}],\"created_at\":\"2026-01-02T03:04:05.00000006Z\",\"crew_member\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"files\":[{\"machine\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"path\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"text\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}],\"id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"max_frame_bytes\":-7,\"parts\":[{\"amended_at\":\"2026-01-02T03:04:05.00000006Z\",\"markdown\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"question\":{\"choices\":[{\"description\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"label\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}],\"context\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"default\":{\"choice\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"due_at\":\"2026-01-02T03:04:05.00000006Z\"},\"key\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"kind\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"number\":{\"integer\":true,\"max\":1.5e-7,\"min\":1.5e-7},\"prompt\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"recommended\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"when\":[{\"key\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"op\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"value\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}]}}],\"re\":{\"answer\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"answered_at\":\"2026-01-02T03:04:05.00000006Z\",\"ask_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"subject\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"},\"reply\":{\"answered_at\":\"2026-01-02T03:04:05.00000006Z\",\"answers\":[{\"artifact\":{\"artifact_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"version\":-7},\"attachment_names\":[\"a \\u003cb\\u003e \\u0026 é\\u2028\"],\"condition\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"key\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"other\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"picked\":[\"a \\u003cb\\u003e \\u0026 é\\u2028\"],\"text\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}],\"attachment_names\":[\"a \\u003cb\\u003e \\u0026 é\\u2028\"],\"dismissed\":true,\"note\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"},\"runs_at\":{\"machine\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"path\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"},\"seed_slug\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"seed_title\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"session_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"stranded\":true,\"subject\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"too_large_bytes\":-7,\"views\":[\"a \\u003cb\\u003e \\u0026 é\\u2028\"]}",
+   "{\"created_at\":\"2026-01-02T03:04:05.00000006Z\",\"id\":\"\",\"parts\":[],\"session_id\":\"\",\"subject\":\"\"}"
+  ],
+  "HomeGatewayAskAnswer": [
+   "{\"artifact\":{\"artifact_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"version\":-7},\"attachment_names\":[\"a \\u003cb\\u003e \\u0026 é\\u2028\"],\"condition\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"key\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"other\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"picked\":[\"a \\u003cb\\u003e \\u0026 é\\u2028\"],\"text\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"key\":\"\",\"picked\":[]}"
+  ],
+  "HomeGatewayAskAnswerArtifact": [
+   "{\"artifact_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"version\":-7}",
+   "{\"artifact_id\":\"\",\"version\":0}"
+  ],
+  "HomeGatewayAskAnswerCommand": [
+   "{\"answers\":[{\"artifact\":{\"artifact_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"version\":-7},\"attachment_names\":[\"a \\u003cb\\u003e \\u0026 é\\u2028\"],\"condition\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"key\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"other\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"picked\":[\"a \\u003cb\\u003e \\u0026 é\\u2028\"],\"text\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}],\"artifacts_seen\":[{\"artifact_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"version\":-7}],\"ask_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"cmd\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"note\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"request_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"to_chief\":true}",
+   "{\"answers\":[],\"ask_id\":\"\",\"cmd\":\"\",\"request_id\":\"\"}"
+  ],
+  "HomeGatewayAskAnswerResult": [
+   "{\"ask_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"error\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"event\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"gone\":true,\"request_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"ask_id\":\"\",\"event\":\"\",\"request_id\":\"\"}"
+  ],
+  "HomeGatewayAskChoice": [
+   "{\"description\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"label\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"label\":\"\"}"
+  ],
+  "HomeGatewayAskCommandBlock": [
+   "{\"file\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"index\":-7,\"machine\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"path\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"runs\":[{\"duration_ms\":-7,\"exit_code\":-7,\"machine\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"run\":-7,\"state\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"why\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}],\"shell\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"tail\":true}",
+   "{\"index\":0,\"machine\":\"\",\"path\":\"\"}"
+  ],
+  "HomeGatewayAskCommandOpen": [
+   "{\"ask_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"cmd\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"cols\":-7,\"index\":-7,\"request_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"rows\":-7}",
+   "{\"ask_id\":\"\",\"cmd\":\"\",\"cols\":0,\"index\":0,\"request_id\":\"\",\"rows\":0}"
+  ],
+  "HomeGatewayAskCommandOpenResult": [
+   "{\"ask_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"error\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"event\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"index\":-7,\"machine\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"path\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"request_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"shown\":true,\"terminal_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"ask_id\":\"\",\"event\":\"\",\"index\":0,\"request_id\":\"\"}"
+  ],
+  "HomeGatewayAskCommandRun": [
+   "{\"duration_ms\":-7,\"exit_code\":-7,\"machine\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"run\":-7,\"state\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"why\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"machine\":\"\",\"run\":0,\"state\":\"\"}"
+  ],
+  "HomeGatewayAskDefault": [
+   "{\"choice\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"due_at\":\"2026-01-02T03:04:05.00000006Z\"}",
+   "{\"choice\":\"\",\"due_at\":\"2026-01-02T03:04:05.00000006Z\"}"
+  ],
+  "HomeGatewayAskDismissCommand": [
+   "{\"ask_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"cmd\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"request_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"ask_id\":\"\",\"cmd\":\"\",\"request_id\":\"\"}"
+  ],
+  "HomeGatewayAskDismissResult": [
+   "{\"ask_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"error\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"event\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"gone\":true,\"request_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"ask_id\":\"\",\"event\":\"\",\"request_id\":\"\"}"
+  ],
+  "HomeGatewayAskEvent": [
+   "{\"ask\":{\"chief\":true,\"command_blocks\":[{\"file\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"index\":-7,\"machine\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"path\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"runs\":[{\"duration_ms\":-7,\"exit_code\":-7,\"machine\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"run\":-7,\"state\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"why\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}],\"shell\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"tail\":true}],\"commands\":[{\"machine\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"path\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"text\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}],\"created_at\":\"2026-01-02T03:04:05.00000006Z\",\"crew_member\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"files\":[{\"machine\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"path\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"text\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}],\"id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"max_frame_bytes\":-7,\"parts\":[{\"amended_at\":\"2026-01-02T03:04:05.00000006Z\",\"markdown\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"question\":{\"choices\":[{\"description\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"label\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}],\"context\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"default\":{\"choice\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"due_at\":\"2026-01-02T03:04:05.00000006Z\"},\"key\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"kind\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"number\":{\"integer\":true,\"max\":1.5e-7,\"min\":1.5e-7},\"prompt\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"recommended\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"when\":[{\"key\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"op\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"value\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}]}}],\"re\":{\"answer\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"answered_at\":\"2026-01-02T03:04:05.00000006Z\",\"ask_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"subject\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"},\"reply\":{\"answered_at\":\"2026-01-02T03:04:05.00000006Z\",\"answers\":[{\"artifact\":{\"artifact_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"version\":-7},\"attachment_names\":[\"a \\u003cb\\u003e \\u0026 é\\u2028\"],\"condition\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"key\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"other\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"picked\":[\"a \\u003cb\\u003e \\u0026 é\\u2028\"],\"text\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}],\"attachment_names\":[\"a \\u003cb\\u003e \\u0026 é\\u2028\"],\"dismissed\":true,\"note\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"},\"runs_at\":{\"machine\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"path\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"},\"seed_slug\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"seed_title\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"session_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"stranded\":true,\"subject\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"too_large_bytes\":-7,\"views\":[\"a \\u003cb\\u003e \\u0026 é\\u2028\"]},\"event\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"ask\":{\"created_at\":\"2026-01-02T03:04:05.00000006Z\",\"id\":\"\",\"parts\":[],\"session_id\":\"\",\"subject\":\"\"},\"event\":\"\"}"
+  ],
+  "HomeGatewayAskFile": [
+   "{\"machine\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"path\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"text\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"machine\":\"\",\"path\":\"\",\"text\":\"\"}"
+  ],
+  "HomeGatewayAskImage": [
+   "{\"ask_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"cmd\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"offset\":-7,\"request_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"src\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"ask_id\":\"\",\"cmd\":\"\",\"offset\":0,\"request_id\":\"\",\"src\":\"\"}"
+  ],
+  "HomeGatewayAskImageChunk": [
+   "{\"data_base64\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"event\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"mime_type\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"offset\":-7,\"request_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"size\":-7}",
+   "{\"data_base64\":\"\",\"event\":\"\",\"mime_type\":\"\",\"offset\":0,\"request_id\":\"\",\"size\":0}"
+  ],
+  "HomeGatewayAskImageError": [
+   "{\"event\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"message\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"request_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"event\":\"\",\"message\":\"\",\"request_id\":\"\"}"
+  ],
+  "HomeGatewayAskNumberSpec": [
+   "{\"integer\":true,\"max\":1.5e-7,\"min\":1.5e-7}",
+   "{}"
+  ],
+  "HomeGatewayAskPart": [
+   "{\"amended_at\":\"2026-01-02T03:04:05.00000006Z\",\"markdown\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"question\":{\"choices\":[{\"description\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"label\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}],\"context\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"default\":{\"choice\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"due_at\":\"2026-01-02T03:04:05.00000006Z\"},\"key\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"kind\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"number\":{\"integer\":true,\"max\":1.5e-7,\"min\":1.5e-7},\"prompt\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"recommended\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"when\":[{\"key\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"op\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"value\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}]}}",
+   "{}"
+  ],
+  "HomeGatewayAskPlace": [
+   "{\"machine\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"path\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"machine\":\"\",\"path\":\"\"}"
+  ],
+  "HomeGatewayAskQuestion": [
+   "{\"choices\":[{\"description\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"label\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}],\"context\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"default\":{\"choice\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"due_at\":\"2026-01-02T03:04:05.00000006Z\"},\"key\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"kind\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"number\":{\"integer\":true,\"max\":1.5e-7,\"min\":1.5e-7},\"prompt\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"recommended\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"when\":[{\"key\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"op\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"value\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}]}",
+   "{\"choices\":[],\"key\":\"\",\"kind\":\"\",\"prompt\":\"\"}"
+  ],
+  "HomeGatewayAskReply": [
+   "{\"answered_at\":\"2026-01-02T03:04:05.00000006Z\",\"answers\":[{\"artifact\":{\"artifact_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"version\":-7},\"attachment_names\":[\"a \\u003cb\\u003e \\u0026 é\\u2028\"],\"condition\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"key\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"other\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"picked\":[\"a \\u003cb\\u003e \\u0026 é\\u2028\"],\"text\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}],\"attachment_names\":[\"a \\u003cb\\u003e \\u0026 é\\u2028\"],\"dismissed\":true,\"note\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"answered_at\":\"2026-01-02T03:04:05.00000006Z\",\"answers\":[]}"
+  ],
+  "HomeGatewayAskSeedMentions": [
+   "{\"ask_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"cmd\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"request_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"ask_id\":\"\",\"cmd\":\"\",\"request_id\":\"\"}"
+  ],
+  "HomeGatewayAskSeedMentionsResult": [
+   "{\"error\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"event\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"mentions\":[{\"seed_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"text\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}],\"request_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"event\":\"\",\"mentions\":[],\"request_id\":\"\"}"
+  ],
+  "HomeGatewayAskThread": [
+   "{\"answer\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"answered_at\":\"2026-01-02T03:04:05.00000006Z\",\"ask_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"subject\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"ask_id\":\"\"}"
+  ],
+  "HomeGatewayAskWhen": [
+   "{\"key\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"op\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"value\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"key\":\"\",\"op\":\"\",\"value\":\"\"}"
+  ],
+  "HomeGatewayAsks": [
+   "{\"event\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"ids\":[\"a \\u003cb\\u003e \\u0026 é\\u2028\"]}",
+   "{\"event\":\"\",\"ids\":[]}"
+  ],
+  "HomeGatewayAttnData": [
+   "{\"changes\":[{\"path\":[\"a \\u003cb\\u003e \\u0026 é\\u2028\"],\"value\":{\"a\":\"\\u003c\\u0026\\u003e\",\"b\":[null,true]}}],\"event\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"changes\":[],\"event\":\"\"}"
+  ],
+  "HomeGatewayCardConfirm": [
+   "{\"lead\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"title\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"yes\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"lead\":\"\",\"title\":\"\",\"yes\":\"\"}"
+  ],
+  "HomeGatewayCardOpens": [
+   "{\"session\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"url\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{}"
+  ],
+  "HomeGatewayCardScreen": [
+   "{\"name\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"script\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"surface\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"name\":\"\"}"
+  ],
+  "HomeGatewayCardSource": [
+   "{\"files\":{\"\\u003ck\\u003e\":{\"a\":\"\\u003c\\u0026\\u003e\",\"b\":[null,true]}},\"local_data\":[{\"in\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"name\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}],\"screens\":[{\"name\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"script\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"surface\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}],\"version\":-7}",
+   "{\"files\":{},\"screens\":[],\"version\":0}"
+  ],
+  "HomeGatewayCardUnwatch": [
+   "{\"cmd\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"module\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"cmd\":\"\",\"module\":\"\"}"
+  ],
+  "HomeGatewayCardWatch": [
+   "{\"cmd\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"module\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"subjects\":[{\"a\":\"\\u003c\\u0026\\u003e\",\"b\":[null,true]}]}",
+   "{\"cmd\":\"\",\"module\":\"\"}"
+  ],
+  "HomeGatewayChatApprove": [
+   "{\"call\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"choice\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"cmd\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"patterns\":[\"a \\u003cb\\u003e \\u0026 é\\u2028\"],\"request_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"session_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"words\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"call\":\"\",\"choice\":\"\",\"cmd\":\"\",\"request_id\":\"\",\"session_id\":\"\"}"
+  ],
+  "HomeGatewayChatApproveResult": [
+   "{\"error\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"event\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"request_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"event\":\"\",\"request_id\":\"\"}"
+  ],
+  "HomeGatewayChatContinue": [
+   "{\"cmd\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"request_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"session_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"cmd\":\"\",\"request_id\":\"\",\"session_id\":\"\"}"
+  ],
+  "HomeGatewayChatDraft": [
+   "{\"generation\":-7,\"pictures\":[{\"height\":-7,\"id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"width\":-7}],\"session_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"text\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"generation\":0,\"pictures\":[],\"session_id\":\"\",\"text\":\"\"}"
+  ],
+  "HomeGatewayChatDraftChanged": [
+   "{\"draft\":{\"generation\":-7,\"pictures\":[{\"height\":-7,\"id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"width\":-7}],\"session_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"text\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"},\"event\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"draft\":{\"generation\":0,\"pictures\":[],\"session_id\":\"\",\"text\":\"\"},\"event\":\"\"}"
+  ],
+  "HomeGatewayChatDraftPicture": [
+   "{\"height\":-7,\"id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"width\":-7}",
+   "{\"height\":0,\"id\":\"\",\"width\":0}"
+  ],
+  "HomeGatewayChatDraftSave": [
+   "{\"cmd\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"generation\":-7,\"pictures\":[\"a \\u003cb\\u003e \\u0026 é\\u2028\"],\"request_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"session_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"text\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"cmd\":\"\",\"generation\":0,\"pictures\":[],\"request_id\":\"\",\"session_id\":\"\",\"text\":\"\"}"
+  ],
+  "HomeGatewayChatDraftSaveResult": [
+   "{\"closed\":true,\"error\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"event\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"generation\":-7,\"request_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"stale\":true}",
+   "{\"event\":\"\",\"generation\":0,\"request_id\":\"\"}"
+  ],
+  "HomeGatewayChatDrafts": [
+   "{\"drafts\":[{\"generation\":-7,\"pictures\":[{\"height\":-7,\"id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"width\":-7}],\"session_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"text\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}],\"event\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"drafts\":[],\"event\":\"\"}"
+  ],
+  "HomeGatewayChatPicture": [
+   "{\"cmd\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"offset\":-7,\"picture_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"request_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"session_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"cmd\":\"\",\"offset\":0,\"picture_id\":\"\",\"request_id\":\"\",\"session_id\":\"\"}"
+  ],
+  "HomeGatewayChatPictureChunk": [
+   "{\"data_base64\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"event\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"mime_type\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"offset\":-7,\"request_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"size\":-7}",
+   "{\"data_base64\":\"\",\"event\":\"\",\"mime_type\":\"\",\"offset\":0,\"request_id\":\"\",\"size\":0}"
+  ],
+  "HomeGatewayChatPictureError": [
+   "{\"event\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"message\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"request_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"event\":\"\",\"message\":\"\",\"request_id\":\"\"}"
+  ],
+  "HomeGatewayChatResult": [
+   "{\"error\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"event\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"request_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"rules\":[{\"id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"made_at\":\"2026-01-02T03:04:05.00000006Z\",\"made_in\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"pattern\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"scope\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"tool\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}]}",
+   "{\"event\":\"\",\"request_id\":\"\"}"
+  ],
+  "HomeGatewayChatRows": [
+   "{\"cmd\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"from\":-7,\"limit\":-7,\"request_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"session_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"to\":-7,\"waiting\":true,\"work\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"cmd\":\"\",\"request_id\":\"\",\"session_id\":\"\"}"
+  ],
+  "HomeGatewayChatRowsResult": [
+   "{\"error\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"event\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"request_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"error\":\"\",\"event\":\"\",\"request_id\":\"\"}"
+  ],
+  "HomeGatewayChatStop": [
+   "{\"cmd\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"request_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"session_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"target\":{\"conversation\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"entry\":-7}}",
+   "{\"cmd\":\"\",\"request_id\":\"\",\"session_id\":\"\",\"target\":{\"conversation\":\"\",\"entry\":0}}"
+  ],
+  "HomeGatewayChatStopTarget": [
+   "{\"conversation\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"entry\":-7}",
+   "{\"conversation\":\"\",\"entry\":0}"
+  ],
+  "HomeGatewayChatWatch": [
+   "{\"cmd\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"courier\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"resume\":-7,\"session_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"cmd\":\"\",\"courier\":\"\",\"session_id\":\"\"}"
+  ],
+  "HomeGatewayCheckTally": [
+   "{\"confirmed\":-7,\"total\":-7}",
+   "{\"confirmed\":0,\"total\":0}"
+  ],
+  "HomeGatewayCourierAck": [
+   "{\"applied\":-7,\"cmd\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"courier\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"applied\":0,\"cmd\":\"\",\"courier\":\"\"}"
+  ],
+  "HomeGatewayCourierClose": [
+   "{\"cmd\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"courier\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"cmd\":\"\",\"courier\":\"\"}"
+  ],
+  "HomeGatewayCourierEnded": [
+   "{\"courier\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"event\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"outpost\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"reason\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"courier\":\"\",\"event\":\"\",\"reason\":\"\"}"
+  ],
+  "HomeGatewayCrewMemberBetweenSessions": [
+   "{\"chief\":true,\"crew_member\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"crew_member_icon\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"crew_member_icon_png\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"crew_member_name\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"crew_member\":\"\",\"crew_member_name\":\"\"}"
+  ],
+  "HomeGatewayCrewStart": [
+   "{\"cmd\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"crew_member\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"request_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"cmd\":\"\",\"crew_member\":\"\",\"request_id\":\"\"}"
+  ],
+  "HomeGatewayCrewStartResult": [
+   "{\"crew_member\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"error\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"event\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"request_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"crew_member\":\"\",\"event\":\"\",\"request_id\":\"\"}"
+  ],
+  "HomeGatewayDataChange": [
+   "{\"path\":[\"a \\u003cb\\u003e \\u0026 é\\u2028\"],\"value\":{\"a\":\"\\u003c\\u0026\\u003e\",\"b\":[null,true]}}",
+   "{\"path\":[]}"
+  ],
+  "HomeGatewayDelegationRole": [
+   "{\"builtin\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"icon\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"name\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"name\":\"\"}"
+  ],
+  "HomeGatewayFileChunk": [
+   "{\"cmd\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"file\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"length\":-7,\"offset\":-7,\"request_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"cmd\":\"\",\"file\":\"\",\"length\":0,\"offset\":0,\"request_id\":\"\"}"
+  ],
+  "HomeGatewayFileClose": [
+   "{\"cmd\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"file\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"cmd\":\"\",\"file\":\"\"}"
+  ],
+  "HomeGatewayFileError": [
+   "{\"event\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"message\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"request_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"event\":\"\",\"message\":\"\",\"request_id\":\"\"}"
+  ],
+  "HomeGatewayFileOpen": [
+   "{\"cmd\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"request_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"shown_by\":{\"ask_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"entry_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"module\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"module_data\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"seed_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"session_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"surface_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"},\"target\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"cmd\":\"\",\"request_id\":\"\",\"shown_by\":{},\"target\":\"\"}"
+  ],
+  "HomeGatewayFileOpened": [
+   "{\"bytes\":-7,\"copy_made_at\":\"2026-01-02T03:04:05.00000006Z\",\"event\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"file\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"kind\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"media_type\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"name\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"request_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"version\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"bytes\":0,\"event\":\"\",\"file\":\"\",\"kind\":\"\",\"media_type\":\"\",\"name\":\"\",\"request_id\":\"\",\"version\":\"\"}"
+  ],
+  "HomeGatewayFileShownBy": [
+   "{\"ask_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"entry_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"module\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"module_data\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"seed_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"session_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"surface_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{}"
+  ],
+  "HomeGatewayGarden": [
+   "{\"event\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"ids\":[\"a \\u003cb\\u003e \\u0026 é\\u2028\"]}",
+   "{\"event\":\"\",\"ids\":[]}"
+  ],
+  "HomeGatewayGardenSeeds": [
+   "{\"event\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"seeds\":[{\"checks\":{\"confirmed\":-7,\"total\":-7},\"claimed\":true,\"id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"plot_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"progress\":{\"blocked\":-7,\"done\":-7,\"growing\":-7,\"parked\":-7,\"ready\":-7,\"total\":-7,\"withered\":-7},\"ready\":true,\"reason\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"slug\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"state_changed_at\":\"2026-01-02T03:04:05.00000006Z\",\"status\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"tender\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"title\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"wait\":{\"check\":{\"reason\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"state\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"},\"conditions\":[{\"kind\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"target\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}],\"deadline\":\"2026-01-02T03:04:05.00000006Z\",\"ended\":{\"at\":\"2026-01-02T03:04:05.00000006Z\",\"cause\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"detail\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"woke\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"},\"note\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"resume_blocked\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"tender_session\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"wakes\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"},\"waits_for\":[\"a \\u003cb\\u003e \\u0026 é\\u2028\"]}]}",
+   "{\"event\":\"\",\"seeds\":[]}"
+  ],
+  "HomeGatewayHello": [
+   "{\"api\":-7,\"cmd\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"device_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"api\":0,\"cmd\":\"\",\"device_id\":\"\"}"
+  ],
+  "HomeGatewayLaunch": [
+   "{\"error\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"step\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"step\":\"\"}"
+  ],
+  "HomeGatewayModule": [
+   "{\"files\":{\"\\u003ck\\u003e\":{\"a\":\"\\u003c\\u0026\\u003e\",\"b\":[null,true]}},\"local_data\":[{\"in\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"name\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}],\"name\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"screens\":[{\"name\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"place\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"script\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}],\"version\":-7}",
+   "{\"files\":{},\"name\":\"\",\"screens\":[],\"version\":0}"
+  ],
+  "HomeGatewayModuleChanged": [
+   "{\"changes\":[{\"path\":[\"a \\u003cb\\u003e \\u0026 é\\u2028\"],\"value\":{\"a\":\"\\u003c\\u0026\\u003e\",\"b\":[null,true]}}],\"event\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"gone\":true,\"module\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"reset\":true,\"source\":{\"files\":{\"\\u003ck\\u003e\":{\"a\":\"\\u003c\\u0026\\u003e\",\"b\":[null,true]}},\"local_data\":[{\"in\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"name\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}],\"screens\":[{\"name\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"script\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"surface\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}],\"version\":-7}}",
+   "{\"changes\":[],\"event\":\"\",\"module\":\"\",\"reset\":false}"
+  ],
+  "HomeGatewayModuleLocalData": [
+   "{\"in\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"name\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"in\":\"\",\"name\":\"\"}"
+  ],
+  "HomeGatewayModuleResult": [
+   "{\"confirm\":{\"lead\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"title\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"yes\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"},\"event\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"opens\":{\"session\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"url\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"},\"outcome\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"reason\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"request_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"result\":{\"a\":\"\\u003c\\u0026\\u003e\",\"b\":[null,true]}}",
+   "{\"event\":\"\",\"request_id\":\"\"}"
+  ],
+  "HomeGatewayModuleRun": [
+   "{\"args\":{\"\\u003ck\\u003e\":{\"a\":\"\\u003c\\u0026\\u003e\",\"b\":[null,true]}},\"cmd\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"command\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"confirmed\":true,\"module\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"request_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"run_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"unprompted\":true}",
+   "{\"args\":{},\"cmd\":\"\",\"command\":\"\",\"module\":\"\",\"request_id\":\"\",\"run_id\":\"\"}"
+  ],
+  "HomeGatewayModuleScreen": [
+   "{\"name\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"place\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"script\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"name\":\"\",\"place\":\"\",\"script\":\"\"}"
+  ],
+  "HomeGatewayModuleSources": [
+   "{\"event\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"modules\":[{\"files\":{\"\\u003ck\\u003e\":{\"a\":\"\\u003c\\u0026\\u003e\",\"b\":[null,true]}},\"local_data\":[{\"in\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"name\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}],\"name\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"screens\":[{\"name\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"place\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"script\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}],\"version\":-7}]}",
+   "{\"event\":\"\",\"modules\":[]}"
+  ],
+  "HomeGatewayModuleWrite": [
+   "{\"cmd\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"module\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"path\":[\"a \\u003cb\\u003e \\u0026 é\\u2028\"],\"request_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"value\":{\"a\":\"\\u003c\\u0026\\u003e\",\"b\":[null,true]}}",
+   "{\"cmd\":\"\",\"module\":\"\",\"path\":[],\"request_id\":\"\"}"
+  ],
+  "HomeGatewayPairingRevoke": [
+   "{\"cmd\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"request_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"cmd\":\"\",\"request_id\":\"\"}"
+  ],
+  "HomeGatewayPairingRevokeResult": [
+   "{\"error\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"event\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"request_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"event\":\"\",\"request_id\":\"\"}"
+  ],
+  "HomeGatewayPing": [
+   "{\"cmd\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"cmd\":\"\"}"
+  ],
+  "HomeGatewayPlotProgress": [
+   "{\"blocked\":-7,\"done\":-7,\"growing\":-7,\"parked\":-7,\"ready\":-7,\"total\":-7,\"withered\":-7}",
+   "{\"blocked\":0,\"done\":0,\"growing\":0,\"parked\":0,\"ready\":0,\"total\":0,\"withered\":0}"
+  ],
+  "HomeGatewayPong": [
+   "{\"event\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"event\":\"\"}"
+  ],
+  "HomeGatewayProfile": [
+   "{\"id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"name\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"id\":\"\",\"name\":\"\"}"
+  ],
+  "HomeGatewayPushBell": [
+   "{\"level\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"scope\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"until\":\"2026-01-02T03:04:05.00000006Z\"}",
+   "{\"level\":\"\",\"scope\":\"\"}"
+  ],
+  "HomeGatewayPushBellClear": [
+   "{\"cmd\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"request_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"scope\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"session_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"cmd\":\"\",\"request_id\":\"\",\"scope\":\"\",\"session_id\":\"\"}"
+  ],
+  "HomeGatewayPushBellClearResult": [
+   "{\"error\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"event\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"request_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"session_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"event\":\"\",\"request_id\":\"\",\"session_id\":\"\"}"
+  ],
+  "HomeGatewayPushBellSet": [
+   "{\"cmd\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"level\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"request_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"scope\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"session_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"until\":\"2026-01-02T03:04:05.00000006Z\"}",
+   "{\"cmd\":\"\",\"level\":\"\",\"request_id\":\"\",\"scope\":\"\",\"session_id\":\"\"}"
+  ],
+  "HomeGatewayPushBellSetResult": [
+   "{\"error\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"event\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"request_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"session_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"event\":\"\",\"request_id\":\"\",\"session_id\":\"\"}"
+  ],
+  "HomeGatewayPushKey": [
+   "{\"id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"key\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"id\":\"\",\"key\":\"\"}"
+  ],
+  "HomeGatewayPushPrefs": [
+   "{\"default_level\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"paused\":true,\"paused_until\":\"2026-01-02T03:04:05.00000006Z\",\"rules\":{\"asks_always\":true,\"notify\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"roles\":[\"a \\u003cb\\u003e \\u0026 é\\u2028\"]}}",
+   "{\"default_level\":\"\"}"
+  ],
+  "HomeGatewayPushPrefsEvent": [
+   "{\"event\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"push_prefs\":{\"default_level\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"paused\":true,\"paused_until\":\"2026-01-02T03:04:05.00000006Z\",\"rules\":{\"asks_always\":true,\"notify\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"roles\":[\"a \\u003cb\\u003e \\u0026 é\\u2028\"]}}}",
+   "{\"event\":\"\",\"push_prefs\":{\"default_level\":\"\"}}"
+  ],
+  "HomeGatewayPushPrefsSet": [
+   "{\"cmd\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"default_level\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"paused\":true,\"paused_until\":\"2026-01-02T03:04:05.00000006Z\",\"request_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"rules\":{\"asks_always\":true,\"notify\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"roles\":[\"a \\u003cb\\u003e \\u0026 é\\u2028\"]}}",
+   "{\"cmd\":\"\",\"request_id\":\"\"}"
+  ],
+  "HomeGatewayPushPrefsSetResult": [
+   "{\"error\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"event\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"request_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"event\":\"\",\"request_id\":\"\"}"
+  ],
+  "HomeGatewayPushRules": [
+   "{\"asks_always\":true,\"notify\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"roles\":[\"a \\u003cb\\u003e \\u0026 é\\u2028\"]}",
+   "{\"asks_always\":false,\"notify\":\"\",\"roles\":[]}"
+  ],
+  "HomeGatewayRefused": [
+   "{\"event\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"message\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"event\":\"\",\"message\":\"\"}"
+  ],
+  "HomeGatewaySeed": [
+   "{\"checks\":{\"confirmed\":-7,\"total\":-7},\"claimed\":true,\"id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"plot_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"progress\":{\"blocked\":-7,\"done\":-7,\"growing\":-7,\"parked\":-7,\"ready\":-7,\"total\":-7,\"withered\":-7},\"ready\":true,\"reason\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"slug\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"state_changed_at\":\"2026-01-02T03:04:05.00000006Z\",\"status\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"tender\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"title\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"wait\":{\"check\":{\"reason\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"state\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"},\"conditions\":[{\"kind\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"target\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}],\"deadline\":\"2026-01-02T03:04:05.00000006Z\",\"ended\":{\"at\":\"2026-01-02T03:04:05.00000006Z\",\"cause\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"detail\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"woke\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"},\"note\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"resume_blocked\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"tender_session\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"wakes\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"},\"waits_for\":[\"a \\u003cb\\u003e \\u0026 é\\u2028\"]}",
+   "{\"claimed\":false,\"id\":\"\",\"ready\":false,\"slug\":\"\",\"state_changed_at\":\"2026-01-02T03:04:05.00000006Z\",\"status\":\"\",\"title\":\"\",\"waits_for\":[]}"
+  ],
+  "HomeGatewaySeedBlockToggle": [
+   "{\"block_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"body_doc_sha256\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"checked\":true,\"cmd\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"request_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"seed_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"block_id\":\"\",\"body_doc_sha256\":\"\",\"checked\":false,\"cmd\":\"\",\"request_id\":\"\",\"seed_id\":\"\"}"
+  ],
+  "HomeGatewaySeedBodyChunk": [
+   "{\"body_sha256\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"data_base64\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"event\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"offset\":-7,\"request_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"seed_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"size\":-7}",
+   "{\"body_sha256\":\"\",\"data_base64\":\"\",\"event\":\"\",\"offset\":0,\"request_id\":\"\",\"seed_id\":\"\",\"size\":0}"
+  ],
+  "HomeGatewaySeedBodyGet": [
+   "{\"body_sha256\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"cmd\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"format\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"offset\":-7,\"request_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"seed_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"cmd\":\"\",\"offset\":0,\"request_id\":\"\",\"seed_id\":\"\"}"
+  ],
+  "HomeGatewaySeedBodyMismatch": [
+   "{\"body_sha256\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"event\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"request_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"seed_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"size\":-7}",
+   "{\"body_sha256\":\"\",\"event\":\"\",\"request_id\":\"\",\"seed_id\":\"\",\"size\":0}"
+  ],
+  "HomeGatewaySeedChanged": [
+   "{\"event\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"seed_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"event\":\"\",\"seed_id\":\"\"}"
+  ],
+  "HomeGatewaySeedCheck": [
+   "{\"from\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"state\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"text\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"id\":\"\",\"state\":\"\",\"text\":\"\"}"
+  ],
+  "HomeGatewaySeedDetail": [
+   "{\"body\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"body_doc_json\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"body_doc_sha256\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"body_doc_too_large_bytes\":-7,\"body_sha256\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"body_too_large_bytes\":-7,\"checks\":[{\"from\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"state\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"text\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}],\"children\":[{\"checks\":{\"confirmed\":-7,\"total\":-7},\"claimed\":true,\"id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"plot_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"progress\":{\"blocked\":-7,\"done\":-7,\"growing\":-7,\"parked\":-7,\"ready\":-7,\"total\":-7,\"withered\":-7},\"ready\":true,\"reason\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"slug\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"state_changed_at\":\"2026-01-02T03:04:05.00000006Z\",\"status\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"tender\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"title\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"wait\":{\"check\":{\"reason\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"state\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"},\"conditions\":[{\"kind\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"target\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}],\"deadline\":\"2026-01-02T03:04:05.00000006Z\",\"ended\":{\"at\":\"2026-01-02T03:04:05.00000006Z\",\"cause\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"detail\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"woke\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"},\"note\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"resume_blocked\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"tender_session\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"wakes\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"},\"waits_for\":[\"a \\u003cb\\u003e \\u0026 é\\u2028\"]}],\"event\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"log\":[{\"author\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"body\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"created_at\":\"2026-01-02T03:04:05.00000006Z\",\"id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"kind\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}],\"log_total\":-7,\"max_frame_bytes\":-7,\"request_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"seed\":{\"checks\":{\"confirmed\":-7,\"total\":-7},\"claimed\":true,\"id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"plot_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"progress\":{\"blocked\":-7,\"done\":-7,\"growing\":-7,\"parked\":-7,\"ready\":-7,\"total\":-7,\"withered\":-7},\"ready\":true,\"reason\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"slug\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"state_changed_at\":\"2026-01-02T03:04:05.00000006Z\",\"status\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"tender\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"title\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"wait\":{\"check\":{\"reason\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"state\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"},\"conditions\":[{\"kind\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"target\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}],\"deadline\":\"2026-01-02T03:04:05.00000006Z\",\"ended\":{\"at\":\"2026-01-02T03:04:05.00000006Z\",\"cause\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"detail\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"woke\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"},\"note\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"resume_blocked\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"tender_session\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"wakes\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"},\"waits_for\":[\"a \\u003cb\\u003e \\u0026 é\\u2028\"]}}",
+   "{\"body\":\"\",\"checks\":[],\"children\":[],\"event\":\"\",\"log\":[],\"log_total\":0,\"request_id\":\"\",\"seed\":{\"claimed\":false,\"id\":\"\",\"ready\":false,\"slug\":\"\",\"state_changed_at\":\"2026-01-02T03:04:05.00000006Z\",\"status\":\"\",\"title\":\"\",\"waits_for\":[]}}"
+  ],
+  "HomeGatewaySeedError": [
+   "{\"event\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"message\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"request_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"event\":\"\",\"message\":\"\",\"request_id\":\"\"}"
+  ],
+  "HomeGatewaySeedGet": [
+   "{\"cmd\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"request_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"seed_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"cmd\":\"\",\"request_id\":\"\",\"seed_id\":\"\"}"
+  ],
+  "HomeGatewaySeedLogEntry": [
+   "{\"author\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"body\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"created_at\":\"2026-01-02T03:04:05.00000006Z\",\"id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"kind\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"author\":\"\",\"body\":\"\",\"created_at\":\"2026-01-02T03:04:05.00000006Z\",\"id\":\"\",\"kind\":\"\"}"
+  ],
+  "HomeGatewaySeedLookup": [
+   "{\"cmd\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"ids\":[\"a \\u003cb\\u003e \\u0026 é\\u2028\"],\"request_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"cmd\":\"\",\"ids\":[],\"request_id\":\"\"}"
+  ],
+  "HomeGatewaySeedLookupResult": [
+   "{\"error\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"event\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"request_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"seeds\":[{\"checks\":{\"confirmed\":-7,\"total\":-7},\"claimed\":true,\"id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"plot_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"progress\":{\"blocked\":-7,\"done\":-7,\"growing\":-7,\"parked\":-7,\"ready\":-7,\"total\":-7,\"withered\":-7},\"ready\":true,\"reason\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"slug\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"state_changed_at\":\"2026-01-02T03:04:05.00000006Z\",\"status\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"tender\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"title\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"wait\":{\"check\":{\"reason\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"state\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"},\"conditions\":[{\"kind\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"target\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}],\"deadline\":\"2026-01-02T03:04:05.00000006Z\",\"ended\":{\"at\":\"2026-01-02T03:04:05.00000006Z\",\"cause\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"detail\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"woke\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"},\"note\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"resume_blocked\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"tender_session\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"wakes\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"},\"waits_for\":[\"a \\u003cb\\u003e \\u0026 é\\u2028\"]}]}",
+   "{\"event\":\"\",\"request_id\":\"\",\"seeds\":[]}"
+  ],
+  "HomeGatewaySeedMention": [
+   "{\"seed_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"text\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"seed_id\":\"\",\"text\":\"\"}"
+  ],
+  "HomeGatewaySeedMove": [
+   "{\"cmd\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"request_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"seed_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"text\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"verb\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"cmd\":\"\",\"request_id\":\"\",\"seed_id\":\"\",\"text\":\"\",\"verb\":\"\"}"
+  ],
+  "HomeGatewaySeedNoteCommand": [
+   "{\"body\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"cmd\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"request_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"seed_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"body\":\"\",\"cmd\":\"\",\"request_id\":\"\",\"seed_id\":\"\"}"
+  ],
+  "HomeGatewaySeedResult": [
+   "{\"body_doc_sha256\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"error\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"event\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"request_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"seed_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"event\":\"\",\"request_id\":\"\",\"seed_id\":\"\"}"
+  ],
+  "HomeGatewaySeedWait": [
+   "{\"check\":{\"reason\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"state\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"},\"conditions\":[{\"kind\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"target\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}],\"deadline\":\"2026-01-02T03:04:05.00000006Z\",\"ended\":{\"at\":\"2026-01-02T03:04:05.00000006Z\",\"cause\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"detail\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"woke\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"},\"note\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"resume_blocked\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"tender_session\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"wakes\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"conditions\":[],\"deadline\":\"2026-01-02T03:04:05.00000006Z\",\"note\":\"\",\"wakes\":\"\"}"
+  ],
+  "HomeGatewaySeedWaitEndCommand": [
+   "{\"action\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"cmd\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"request_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"seed_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"action\":\"\",\"cmd\":\"\",\"request_id\":\"\",\"seed_id\":\"\"}"
+  ],
+  "HomeGatewaySession": [
+   "{\"agent\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"agent_name\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"bot\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"chief\":true,\"crew_member\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"crew_member_icon\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"crew_member_icon_png\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"crew_member_name\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"delegation_role\":{\"builtin\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"icon\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"name\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"},\"host\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"kind\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"launch\":{\"error\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"step\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"},\"offline\":true,\"push_bell\":{\"level\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"scope\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"until\":\"2026-01-02T03:04:05.00000006Z\"},\"scroll_to_bottom\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"state\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"terminal_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"title\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"turn_owed\":true,\"waiting_since\":\"2026-01-02T03:04:05.00000006Z\"}",
+   "{\"agent\":\"\",\"id\":\"\",\"offline\":false,\"state\":\"\",\"title\":\"\"}"
+  ],
+  "HomeGatewaySessions": [
+   "{\"crew_between_sessions\":[{\"chief\":true,\"crew_member\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"crew_member_icon\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"crew_member_icon_png\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"crew_member_name\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}],\"event\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"sessions\":[{\"agent\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"agent_name\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"bot\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"chief\":true,\"crew_member\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"crew_member_icon\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"crew_member_icon_png\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"crew_member_name\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"delegation_role\":{\"builtin\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"icon\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"name\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"},\"host\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"kind\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"launch\":{\"error\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"step\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"},\"offline\":true,\"push_bell\":{\"level\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"scope\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"until\":\"2026-01-02T03:04:05.00000006Z\"},\"scroll_to_bottom\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"state\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"terminal_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"title\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"turn_owed\":true,\"waiting_since\":\"2026-01-02T03:04:05.00000006Z\"}]}",
+   "{\"event\":\"\",\"sessions\":[]}"
+  ],
+  "HomeGatewaySessionsClosed": [
+   "{\"cmd\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"ids\":[\"a \\u003cb\\u003e \\u0026 é\\u2028\"],\"request_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"cmd\":\"\",\"ids\":[],\"request_id\":\"\"}"
+  ],
+  "HomeGatewaySessionsClosedResult": [
+   "{\"closed\":[\"a \\u003cb\\u003e \\u0026 é\\u2028\"],\"error\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"event\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"request_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"closed\":[],\"event\":\"\",\"request_id\":\"\"}"
+  ],
+  "HomeGatewaySurfaceAction": [
+   "{\"action\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"args\":{\"\\u003ck\\u003e\":{\"a\":\"\\u003c\\u0026\\u003e\",\"b\":[null,true]}},\"cmd\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"node_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"request_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"run_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"surface\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"action\":\"\",\"args\":{},\"cmd\":\"\",\"node_id\":\"\",\"request_id\":\"\",\"run_id\":\"\",\"surface\":\"\"}"
+  ],
+  "HomeGatewaySurfaceActionResult": [
+   "{\"error\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"event\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"outcome\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"reason\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"request_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"event\":\"\",\"request_id\":\"\"}"
+  ],
+  "HomeGatewaySurfaceChanged": [
+   "{\"closed\":true,\"event\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"nodes\":{\"\\u003ck\\u003e\":{\"a\":\"\\u003c\\u0026\\u003e\",\"b\":[null,true]}},\"off\":true,\"surface\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"title\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"too_large_bytes\":-7}",
+   "{\"event\":\"\",\"surface\":\"\"}"
+  ],
+  "HomeGatewaySurfaceClose": [
+   "{\"cmd\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"surface\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"cmd\":\"\",\"surface\":\"\"}"
+  ],
+  "HomeGatewaySurfaceOpen": [
+   "{\"cmd\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"surface\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"cmd\":\"\",\"surface\":\"\"}"
+  ],
+  "HomeGatewayUnserved": [
+   "{\"cmd\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"event\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"request_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"cmd\":\"\",\"event\":\"\",\"request_id\":\"\"}"
+  ],
+  "HomeGatewayWaitCondition": [
+   "{\"kind\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"target\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"kind\":\"\",\"target\":\"\"}"
+  ],
+  "HomeGatewayWaitEnd": [
+   "{\"at\":\"2026-01-02T03:04:05.00000006Z\",\"cause\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"detail\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"woke\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"at\":\"2026-01-02T03:04:05.00000006Z\",\"cause\":\"\"}"
+  ],
+  "HomeGatewayWakeCheck": [
+   "{\"reason\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"state\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"state\":\"\"}"
+  ],
+  "HomeGatewayWelcome": [
+   "{\"api\":-7,\"event\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"home_name\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"profile\":{\"id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"name\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"},\"push_key\":{\"id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"key\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"},\"push_prefs\":{\"default_level\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"paused\":true,\"paused_until\":\"2026-01-02T03:04:05.00000006Z\",\"rules\":{\"asks_always\":true,\"notify\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"roles\":[\"a \\u003cb\\u003e \\u0026 é\\u2028\"]}}}",
+   "{\"api\":0,\"event\":\"\",\"home_name\":\"\",\"profile\":{\"id\":\"\",\"name\":\"\"}}"
+  ],
+  "SubmitPrompt": [
+   "{\"after_turn\":true,\"cmd\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"pictures\":[\"a \\u003cb\\u003e \\u0026 é\\u2028\"],\"request_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"session_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"text\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"cmd\":\"\",\"request_id\":\"\",\"session_id\":\"\",\"text\":\"\"}"
+  ],
+  "SubmitResult": [
+   "{\"delivered\":true,\"event\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"message\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"request_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"delivered\":false,\"event\":\"\",\"request_id\":\"\"}"
+  ],
+  "TerminalAttach": [
+   "{\"cmd\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"cols\":-7,\"credit\":-7,\"rows\":-7,\"terminal_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"cmd\":\"\",\"cols\":0,\"credit\":0,\"rows\":0,\"terminal_id\":\"\"}"
+  ],
+  "TerminalCredit": [
+   "{\"bytes\":-7,\"cmd\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"terminal_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"bytes\":0,\"cmd\":\"\",\"terminal_id\":\"\"}"
+  ],
+  "TerminalDetach": [
+   "{\"cmd\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"terminal_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"cmd\":\"\",\"terminal_id\":\"\"}"
+  ],
+  "TerminalEnded": [
+   "{\"event\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"terminal_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"event\":\"\",\"terminal_id\":\"\"}"
+  ],
+  "TerminalError": [
+   "{\"event\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"message\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"terminal_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"event\":\"\",\"message\":\"\",\"terminal_id\":\"\"}"
+  ],
+  "TerminalFocus": [
+   "{\"cmd\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"terminal_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"cmd\":\"\",\"terminal_id\":\"\"}"
+  ],
+  "TerminalInput": [
+   "{\"cmd\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"data\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"terminal_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"cmd\":\"\",\"data\":\"\",\"terminal_id\":\"\"}"
+  ],
+  "TerminalResize": [
+   "{\"cmd\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"cols\":-7,\"rows\":-7,\"terminal_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"cmd\":\"\",\"cols\":0,\"rows\":0,\"terminal_id\":\"\"}"
+  ],
+  "TerminalResized": [
+   "{\"cols\":-7,\"event\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"rows\":-7,\"terminal_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"cols\":0,\"event\":\"\",\"rows\":0,\"terminal_id\":\"\"}"
+  ],
+  "TerminalScreen": [
+   "{\"ansi\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"cols\":-7,\"event\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"rows\":-7,\"seq\":-7,\"terminal_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"ansi\":\"\",\"cols\":0,\"event\":\"\",\"rows\":0,\"seq\":0,\"terminal_id\":\"\"}"
+  ]
+ }
+}

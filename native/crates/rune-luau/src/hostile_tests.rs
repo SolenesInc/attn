@@ -85,12 +85,15 @@ const LONG_BUILTINS: &[(&str, &str, &str)] = &[
     ),
 ];
 
+/// The budget of what these tests do not stop, so a busy machine does not stop it for them.
+const AMPLE: Duration = Duration::from_secs(60);
+
 fn hostile(name: &str, setup: &str, call: &str) -> Script {
     let src = format!(
         "{setup}\nreturn {{ run = function() {call} end, ping = function() return 1 end }}"
     );
     let options = ScriptOptions::new()
-        .start_limit(Duration::from_secs(60))
+        .start_limit(AMPLE)
         .time_limit(Duration::from_micros(200));
     let script = Script::with_options(name, Sources::single(src.as_str()), options);
     assert!(
@@ -99,6 +102,17 @@ fn hostile(name: &str, setup: &str, call: &str) -> Script {
         script.error()
     );
     script
+}
+
+/// Holds that the VM still runs its script after a stop.
+fn assert_still_answers(name: &str, script: &Script) {
+    script.set_time_limit(AMPLE);
+    let answer = script.query("ping", []);
+    assert_eq!(
+        answer.map(|d| d.as_i64()).map_err(|e| e.kind),
+        Ok(Some(1)),
+        "{name} leaves its VM usable"
+    );
 }
 
 #[test]
@@ -111,11 +125,7 @@ fn each_long_builtin_stops_at_the_time_limit() {
             other => ran_through.push(format!("{name}: {other:?}")),
         }
         script.collect_garbage();
-        assert_eq!(
-            script.query("ping", []).ok().and_then(|d| d.as_i64()),
-            Some(1),
-            "{name} leaves its VM usable"
-        );
+        assert_still_answers(name, &script);
     }
     assert!(
         ran_through.is_empty(),
@@ -154,11 +164,7 @@ fn a_loop_that_catches_the_time_limit_stops_all_the_same() {
             Err(ErrorKind::Timeout),
             "{name}"
         );
-        assert_eq!(
-            script.query("ping", []).ok().and_then(|d| d.as_i64()),
-            Some(1),
-            "{name} leaves its VM usable"
-        );
+        assert_still_answers(name, &script);
     }
 }
 
@@ -169,10 +175,7 @@ fn an_endless_loop_stops_at_the_time_limit() {
         script.query("run", []).map_err(|e| e.kind),
         Err(ErrorKind::Timeout)
     );
-    assert_eq!(
-        script.query("ping", []).ok().and_then(|d| d.as_i64()),
-        Some(1)
-    );
+    assert_still_answers("endless", &script);
 }
 
 fn polled(name: &str, src: &str, options: ScriptOptions) -> Runtime<Script> {

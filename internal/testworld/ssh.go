@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -202,6 +203,9 @@ func (s *SSH) Route(destination string, remote *Stack) {
 		s.t.Fatal(err)
 	}
 	machine := s.startMachine(func(cmd *exec.Cmd) (func(), error) {
+		if remote.heldStopped.Load() {
+			return nil, errors.New("ssh: the test holds this machine's daemon stopped")
+		}
 		ws, err := remote.wsListener.File()
 		if err != nil {
 			return nil, err
@@ -366,17 +370,21 @@ func (s *SSH) startMachine(prepare func(*exec.Cmd) (release func(), err error)) 
 				}
 				requestCtx, requestCancel := context.WithCancel(ctx)
 				defer requestCancel()
-				if err := link.wait(requestCtx); err != nil {
+				refuse := func(err error) {
 					result, _ := json.Marshal(struct {
 						Code   int
 						Stderr string
 					}{255, err.Error()})
 					_ = os.WriteFile(req.ResultFile, result, 0600)
+				}
+				if err := link.wait(requestCtx); err != nil {
+					refuse(err)
 					return
 				}
 				cmd := exec.CommandContext(requestCtx, "sh", "-c", req.Script)
 				release, err := prepare(cmd)
 				if err != nil {
+					refuse(err)
 					return
 				}
 				defer release()

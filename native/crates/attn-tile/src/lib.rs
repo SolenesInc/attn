@@ -33,6 +33,6 @@ pub use host::{
 };
 pub use local::{Keep, Kept, Saved};
 pub use nodes::{Escape, TileKeys};
-pub use pictures::{Drawn, Pictures};
+pub use pictures::{Drawn, Pictures, load_across, load_across_still};
 pub use rune_luau::Data;
 pub use times::ChangeSummary;

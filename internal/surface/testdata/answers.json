@@ -1,0 +1,486 @@
+[
+  {
+    "name": "a form sends every input under it by id",
+    "nodes": {
+      "f": {
+        "k": "form",
+        "p": {
+          "submit": "Ship"
+        },
+        "parent": "",
+        "at": "a"
+      },
+      "env": {
+        "k": "choice",
+        "p": {
+          "label": "Environment",
+          "options": [
+            "staging",
+            "prod"
+          ],
+          "value": "staging"
+        },
+        "parent": "f",
+        "at": "a"
+      },
+      "tag": {
+        "k": "field",
+        "p": {
+          "label": "Tag",
+          "placeholder": "v2.0"
+        },
+        "parent": "f",
+        "at": "b"
+      },
+      "notify": {
+        "k": "check",
+        "p": {
+          "label": "Notify"
+        },
+        "parent": "f",
+        "at": "c"
+      }
+    },
+    "does": [
+      {
+        "pick": [
+          "env",
+          "prod"
+        ]
+      },
+      {
+        "type": [
+          "tag",
+          "v2.4"
+        ]
+      },
+      {
+        "check": "notify"
+      },
+      {
+        "submit": "f"
+      }
+    ],
+    "sends": {
+      "node_id": "f",
+      "action": "submit",
+      "args": {
+        "values": {
+          "env": "prod",
+          "tag": "v2.4",
+          "notify": true
+        }
+      }
+    }
+  },
+  {
+    "name": "a form nobody touched sends the values the program set, and leaves out a choice without a pick",
+    "nodes": {
+      "f": {
+        "k": "form",
+        "p": {
+          "submit": "Send",
+          "actions": {
+            "submit": "deploy"
+          }
+        },
+        "parent": "",
+        "at": "a"
+      },
+      "box": {
+        "k": "card",
+        "parent": "f",
+        "at": "a"
+      },
+      "env": {
+        "k": "choice",
+        "p": {
+          "options": [
+            "staging",
+            "prod"
+          ],
+          "recommended": "prod"
+        },
+        "parent": "box",
+        "at": "a"
+      },
+      "region": {
+        "k": "choice",
+        "p": {
+          "options": [
+            "eu",
+            "us"
+          ],
+          "value": "eu"
+        },
+        "parent": "box",
+        "at": "b"
+      },
+      "teams": {
+        "k": "choice",
+        "p": {
+          "options": [
+            "core",
+            "apps"
+          ],
+          "multiple": true
+        },
+        "parent": "box",
+        "at": "c"
+      },
+      "note": {
+        "k": "field",
+        "p": {
+          "value": "as planned"
+        },
+        "parent": "box",
+        "at": "d"
+      },
+      "empty": {
+        "k": "field",
+        "parent": "box",
+        "at": "e"
+      },
+      "loud": {
+        "k": "check",
+        "p": {
+          "checked": true
+        },
+        "parent": "box",
+        "at": "f"
+      },
+      "quiet": {
+        "k": "check",
+        "parent": "box",
+        "at": "g"
+      }
+    },
+    "does": [
+      {
+        "submit": "f"
+      }
+    ],
+    "sends": {
+      "node_id": "f",
+      "action": "deploy",
+      "args": {
+        "values": {
+          "region": "eu",
+          "teams": [],
+          "note": "as planned",
+          "empty": "",
+          "loud": true,
+          "quiet": false
+        }
+      }
+    }
+  },
+  {
+    "name": "a choice with several picks sends them in the order they were picked",
+    "nodes": {
+      "f": {
+        "k": "form",
+        "p": {
+          "submit": "Send"
+        },
+        "parent": "",
+        "at": "a"
+      },
+      "teams": {
+        "k": "choice",
+        "p": {
+          "options": [
+            "core",
+            "apps",
+            "web"
+          ],
+          "multiple": true,
+          "value": "apps"
+        },
+        "parent": "f",
+        "at": "a"
+      }
+    },
+    "does": [
+      {
+        "pick": [
+          "teams",
+          "web"
+        ]
+      },
+      {
+        "pick": [
+          "teams",
+          "core"
+        ]
+      },
+      {
+        "pick": [
+          "teams",
+          "apps"
+        ]
+      },
+      {
+        "submit": "f"
+      }
+    ],
+    "sends": {
+      "node_id": "f",
+      "action": "submit",
+      "args": {
+        "values": {
+          "teams": [
+            "web",
+            "core"
+          ]
+        }
+      }
+    }
+  },
+  {
+    "name": "a button inside a form sends the form as the button",
+    "nodes": {
+      "f": {
+        "k": "form",
+        "parent": "",
+        "at": "a"
+      },
+      "tag": {
+        "k": "field",
+        "parent": "f",
+        "at": "a"
+      },
+      "go": {
+        "k": "button",
+        "p": {
+          "label": "Go",
+          "actions": {
+            "press": "release"
+          }
+        },
+        "parent": "f",
+        "at": "b"
+      }
+    },
+    "does": [
+      {
+        "type": [
+          "tag",
+          "v3"
+        ]
+      },
+      {
+        "press": "go"
+      }
+    ],
+    "sends": {
+      "node_id": "go",
+      "action": "release",
+      "args": {
+        "values": {
+          "tag": "v3"
+        }
+      }
+    }
+  },
+  {
+    "name": "steps send a verdict and the values of each item, and every value together",
+    "nodes": {
+      "review": {
+        "k": "steps",
+        "p": {
+          "submit": "Send"
+        },
+        "parent": "",
+        "at": "a"
+      },
+      "one": {
+        "k": "col",
+        "p": {
+          "head": "First"
+        },
+        "parent": "review",
+        "at": "a"
+      },
+      "pick": {
+        "k": "choice",
+        "p": {
+          "options": [
+            "Fix",
+            "Leave"
+          ]
+        },
+        "parent": "one",
+        "at": "a"
+      },
+      "note": {
+        "k": "field",
+        "p": {
+          "label": "Note"
+        },
+        "parent": "one",
+        "at": "b"
+      },
+      "two": {
+        "k": "col",
+        "p": {
+          "head": "Second"
+        },
+        "parent": "review",
+        "at": "b"
+      },
+      "sure": {
+        "k": "check",
+        "p": {
+          "checked": true
+        },
+        "parent": "two",
+        "at": "a"
+      },
+      "three": {
+        "k": "text",
+        "p": {
+          "text": "Third"
+        },
+        "parent": "review",
+        "at": "c"
+      }
+    },
+    "does": [
+      {
+        "pick": [
+          "pick",
+          "Leave"
+        ]
+      },
+      {
+        "type": [
+          "note",
+          "not now"
+        ]
+      },
+      {
+        "keep": "review"
+      },
+      {
+        "skip": "review"
+      },
+      {
+        "jump": [
+          "review",
+          2
+        ]
+      },
+      {
+        "jump": [
+          "review",
+          0
+        ]
+      },
+      {
+        "jump": [
+          "review",
+          2
+        ]
+      },
+      {
+        "skip": "review"
+      },
+      {
+        "submit": "review"
+      }
+    ],
+    "sends": {
+      "node_id": "review",
+      "action": "submit",
+      "args": {
+        "items": {
+          "one": {
+            "verdict": "kept",
+            "values": {
+              "pick": "Leave",
+              "note": "not now"
+            }
+          },
+          "two": {
+            "verdict": "skipped",
+            "values": {
+              "sure": true
+            }
+          },
+          "three": {
+            "verdict": "skipped",
+            "values": {}
+          }
+        },
+        "values": {
+          "pick": "Leave",
+          "note": "not now",
+          "sure": true
+        }
+      }
+    }
+  },
+  {
+    "name": "an item passed by without a verdict is unseen",
+    "nodes": {
+      "review": {
+        "k": "steps",
+        "p": {
+          "actions": {
+            "submit": "done"
+          }
+        },
+        "parent": "",
+        "at": "a"
+      },
+      "one": {
+        "k": "text",
+        "p": {
+          "text": "First"
+        },
+        "parent": "review",
+        "at": "a"
+      },
+      "two": {
+        "k": "text",
+        "p": {
+          "text": "Second"
+        },
+        "parent": "review",
+        "at": "b"
+      }
+    },
+    "does": [
+      {
+        "jump": [
+          "review",
+          1
+        ]
+      },
+      {
+        "keep": "review"
+      },
+      {
+        "submit": "review"
+      }
+    ],
+    "sends": {
+      "node_id": "review",
+      "action": "done",
+      "args": {
+        "items": {
+          "one": {
+            "verdict": "unseen",
+            "values": {}
+          },
+          "two": {
+            "verdict": "kept",
+            "values": {}
+          }
+        },
+        "values": {}
+      }
+    }
+  }
+]

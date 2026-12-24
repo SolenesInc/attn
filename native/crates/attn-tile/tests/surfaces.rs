@@ -120,8 +120,12 @@ fn fields(world: &mut World) -> &mut Fields {
 }
 
 fn boards(names: &[&str]) -> Window {
+    boards_sized(names, world::CELL)
+}
+
+fn boards_sized(names: &[&str], cell: (f32, f32)) -> Window {
     let screens: Vec<(&str, &str)> = names.iter().map(|name| (*name, BOARD)).collect();
-    Window::module_screens("kanban", &screens, world::CELL, |world| {
+    Window::module_screens("kanban", &screens, cell, |world| {
         world.scripts.show_surfaces(true);
         world.scripts.keep_fields(fields);
     })
@@ -1053,6 +1057,92 @@ fn facts_table_and_media_render_their_content() {
         "4.2s recording",
     ] {
         assert!(out.contains(want), "missing {want:?} in:\n{out}");
+    }
+}
+
+fn data(value: &serde_json::Value) -> Data {
+    match value {
+        serde_json::Value::Null => Data::Nil,
+        serde_json::Value::Bool(b) => Data::Bool(*b),
+        serde_json::Value::Number(n) => Data::Number(n.as_f64().expect("a number")),
+        serde_json::Value::String(s) => Data::from(s.as_str()),
+        serde_json::Value::Array(items) => Data::List(items.iter().map(data).collect()),
+        serde_json::Value::Object(fields) => Data::Map(
+            fields
+                .iter()
+                .map(|(key, value)| (key.clone(), data(value)))
+                .collect(),
+        ),
+    }
+}
+
+fn example_nodes(nodes: &serde_json::Value) -> Vec<Change> {
+    nodes
+        .as_object()
+        .expect("nodes by id")
+        .iter()
+        .map(|(id, node)| Change::put(at(id), data(node)))
+        .collect()
+}
+
+fn example_step(window: &mut Window, nodes: &serde_json::Value, step: &serde_json::Value) {
+    let (what, on) = step
+        .as_object()
+        .and_then(|step| step.iter().next())
+        .expect("a step names one thing the person does");
+    let id = on.as_str().or_else(|| on[0].as_str()).expect("a node");
+    let last = |ending: &str| format!("board/kanban.board/{id}{ending}");
+    match what.as_str() {
+        "pick" => {
+            let option = nodes[id]["p"]["options"]
+                .as_array()
+                .and_then(|options| options.iter().position(|option| *option == on[1]))
+                .expect("an option of the choice");
+            press_at(window, &last(&format!(".opt.{option}")));
+        }
+        "type" => {
+            press_at(window, &last(""));
+            type_text(window, on[1].as_str().expect("text"));
+        }
+        "check" | "press" => press_at(window, &last("")),
+        "keep" => press_at(window, &last(".next")),
+        "skip" => press_at(window, &last(".skip")),
+        "jump" => press_at(window, &last(&format!(".dot.{}", on[1]))),
+        "submit" => {
+            let ending = if nodes[id]["k"] == "steps" {
+                ".send"
+            } else {
+                ".submit"
+            };
+            press_at(window, &last(ending));
+        }
+        other => panic!("no such step {other}"),
+    }
+}
+
+#[test]
+fn a_surface_sends_the_answers_of_the_examples_the_phone_shares() {
+    let _turn = pointer();
+    let examples: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../../internal/surface/testdata/answers.json"
+    ))
+    .expect("the examples are JSON");
+    for example in examples.as_array().expect("a list of examples") {
+        let name = &example["name"];
+        let nodes = &example["nodes"];
+        let mut window = boards_sized(&["board"], (300.0, 800.0));
+        apply(&mut window, example_nodes(nodes));
+        for step in example["does"].as_array().expect("steps") {
+            example_step(&mut window, nodes, step);
+        }
+        let runs = calls(&mut window);
+        assert_eq!(runs.len(), 1, "{name}: {runs:?}");
+        let sends = &example["sends"];
+        let mut args = sends["args"].clone();
+        args["id"] = sends["node_id"].clone();
+        args["surface"] = "board".into();
+        assert_eq!(sends["action"], runs[0].command.as_str(), "{name}");
+        assert_eq!(data(&args), runs[0].args, "{name}");
     }
 }
 

@@ -80,6 +80,7 @@ func Start(ctx context.Context, p Params) (*Query, error) {
 		return nil, err
 	}
 	q.send(p.Prompt)
+	q.run()
 	return q, nil
 }
 
@@ -93,6 +94,7 @@ func Startup(ctx context.Context, p StartupParams) (*Warm, error) {
 	if err != nil {
 		return nil, err
 	}
+	q.run()
 	if err := q.awaitInitialize(initialized); err != nil {
 		return nil, err
 	}
@@ -137,6 +139,7 @@ const (
 	entryPrewarm
 )
 
+// launch starts the CLI and queues the initialize request. No line of the CLI is read before run.
 func launch(ctx context.Context, o claudesdk.Options, host []string, start claudesdk.SpawnClaudeCodeProcess, b claudesdk.Beginning, e entry, waits map[string]chan<- claudesdk.Resolve) (*Query, error) {
 	if host == nil {
 		host = os.Environ()
@@ -174,14 +177,17 @@ func launch(ctx context.Context, o claudesdk.Options, host []string, start claud
 	q.state = claudesdk.Begin(l, b, effects{q})
 	q.scheduleTick(q.state.Due())
 	q.mu.Unlock()
+	return q, nil
+}
+
+func (q *Query) run() {
 	go q.stdin.run()
 	go q.read()
-	stop := context.AfterFunc(ctx, q.abort)
+	stop := context.AfterFunc(q.ctx, q.abort)
 	go func() {
 		<-q.done
 		stop()
 	}()
-	return q, nil
 }
 
 func newQuery(ctx context.Context, o claudesdk.Options) *Query {
@@ -249,10 +255,13 @@ func (q *Query) Err() error {
 	return q.err
 }
 
-func (q *Query) step(ev claudesdk.Event) {
+// step steps evs with no line of the CLI between them.
+func (q *Query) step(evs ...claudesdk.Event) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	q.state = claudesdk.Step(q.state, ev, effects{q})
+	for _, ev := range evs {
+		q.state = claudesdk.Step(q.state, ev, effects{q})
+	}
 	q.scheduleTick(q.state.Due())
 }
 

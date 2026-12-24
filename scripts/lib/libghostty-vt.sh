@@ -167,7 +167,10 @@ vt_lock_field() {
 vt_zig() {
   local zig="${ZIG:-}"
   if [[ -z "$zig" ]] && command -v asdf >/dev/null 2>&1; then
-    zig="$(asdf which zig 2>/dev/null || true)"
+    zig="$(cd "$vt_repo_dir" && asdf which zig 2>/dev/null || true)"
+  fi
+  if [[ -z "$zig" ]] && command -v mise >/dev/null 2>&1; then
+    zig="$(cd "$vt_repo_dir" && mise which zig 2>/dev/null || true)"
   fi
   if [[ -z "$zig" ]]; then
     zig="$(command -v zig || true)"
