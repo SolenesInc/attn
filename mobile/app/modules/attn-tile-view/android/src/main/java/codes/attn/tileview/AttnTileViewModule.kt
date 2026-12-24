@@ -404,6 +404,8 @@ class AttnTileView(context: Context, appContext: AppContext) : ExpoView(context,
   private var host: TileHost? = null
   private var holderReady = false
   private val seen = Rect()
+  /** An empty surface is black, and an empty clip hides nothing, so a card with no view yet shows one pixel. */
+  private val corner = Rect(0, 0, 1, 1)
   private val at = IntArray(2)
   private val drawing = ViewTreeObserver.OnPreDrawListener {
     look()
@@ -591,7 +593,11 @@ class AttnTileView(context: Context, appContext: AppContext) : ExpoView(context,
     h.shown = visible
     if (!visible) CardTurns.done(this) else if (holderReady && h.handle == 0L) CardTurns.wait(this)
     surfaceView.visibility = if (visible) VISIBLE else INVISIBLE
-    surfaceView.clipBounds = if (!visible || (seen.width() == width && seen.height() == height)) null else seen
+    surfaceView.clipBounds = when {
+      h.handle == 0L -> corner
+      !visible || (seen.width() == width && seen.height() == height) -> null
+      else -> seen
+    }
   }
 
   private fun findVisible(): Boolean {
