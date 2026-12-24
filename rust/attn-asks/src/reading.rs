@@ -6,24 +6,17 @@ use attn_foundation::command::{
     CODE_LIST_AND_REFERENCE, CODE_NO_SUCH_COMMAND, CODE_NO_SUCH_REFERENCE, CODE_NO_SUCH_TOPIC,
     GuideArgs, Handler, HandlerError, SkillArgs, Then, refuse, typed, usage,
 };
+use attn_modules::guide;
 use attn_rt::golang::{quote, tolerant_text};
 use attn_transcript::attnskill::{skill_file, skill_reference_names};
 use attn_transcript::prompts::attn_map;
 
-/// attn's guide. The error of a topic names the topics there are.
-#[derive(Clone, Copy)]
-pub struct Guide {
-    pub index: fn() -> String,
-    pub topic: fn(&str) -> Result<String, String>,
-}
-
 pub fn handlers(
     command_rules: impl Fn(&str) -> Option<String> + Send + Sync + 'static,
-    guide: Guide,
 ) -> [(&'static str, Handler); 2] {
     let skill =
         typed(move |_, caller, args| ready(run_skill(&args, &command_rules, caller.through_tools)));
-    let guide = typed(move |_, _, args| ready(run_guide(&args, guide)));
+    let guide = typed(|_, _, args| ready(run_guide(&args)));
     [("skill", skill), ("guide", guide)]
 }
 
@@ -65,11 +58,11 @@ fn run_skill(
     Then::teach(tolerant_text(content))
 }
 
-fn run_guide(args: &GuideArgs, guide: Guide) -> Result<Then, HandlerError> {
+fn run_guide(args: &GuideArgs) -> Result<Then, HandlerError> {
     if args.topic.is_empty() {
-        return Then::answer(&(guide.index)());
+        return Then::answer(&guide::index());
     }
-    match (guide.topic)(&args.topic) {
+    match guide::topic(&args.topic) {
         Ok(page) => Then::answer(&page),
         Err(missing) => Err(refuse(CODE_NO_SUCH_TOPIC, missing).into()),
     }

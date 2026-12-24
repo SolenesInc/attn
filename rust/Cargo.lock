@@ -126,6 +126,7 @@ dependencies = [
  "attn-harness",
  "attn-livedoc",
  "attn-markdown",
+ "attn-modules",
  "attn-network",
  "attn-protocol",
  "attn-rt",

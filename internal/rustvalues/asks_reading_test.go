@@ -32,14 +32,4 @@ func askReading(ask func(string, func(string) string, ...string)) {
 		`{"reference":"  "}`, `{"command":"seed"}`, `{"command":" seed "}`, `{"command":"no such"}`, `{"command":"seed","list":true}`, `{"command":"seed","reference":"x"}`, `{"list":true,"reference":"x"}`, `{"list":true,"reference":" "}`)
 	ask("reading guide", func(args string) string { return run("guide", args, false) },
 		"", `{"topic":""}`, `{"topic":"`+guide.Topics()[0]+`"}`, `{"topic":"nope"}`)
-	ask("reading pages", func(topic string) string {
-		if topic == "" {
-			return string(guide.Index())
-		}
-		page, err := guide.Topic(topic)
-		if err != nil {
-			return "failed: " + err.Error()
-		}
-		return string(page)
-	}, "", guide.Topics()[0], "nope")
 }
