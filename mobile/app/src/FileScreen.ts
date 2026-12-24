@@ -6,10 +6,12 @@ import { isFileLink } from 'attn-phone-core/files'
 import { clockTime, dayName, sameDay } from 'attn-phone-core/chat/words'
 import { HomeGatewayFileKind } from 'attn-phone-core/homeGateway/generated'
 import { homeFilesApi } from 'attn-phone-core/link'
+import { addressedIds } from 'attn-phone-core/mentions'
 import { Effect, Schema, Stream } from 'effect'
 import { textBlocks } from './longText'
 import { AppMessage, FileNamed, isOwnerMessage, type OwnerModel } from './model'
 import { Markdown, plainContext } from './Markdown'
+import { mentionedIn, mentionsShown } from './mentions'
 import { monospace } from './monospace'
 import { Owner } from './Owner'
 import { Page, ZoomView, diagramShown, pageScroll, paletteOf, zoomWidths } from './Page'
@@ -191,7 +193,7 @@ const showLabel = (file: SavedFile) => {
   }
 }
 
-const Shown = (h: H, owner: OwnerModel, file: SavedFile, text: string | null) => {
+const Shown = (h: H, owner: OwnerModel, pairingId: string, file: SavedFile, text: string | null) => {
   const palette = paletteOf(owner)
   switch (file.kind) {
     case HomeGatewayFileKind.Picture:
@@ -205,7 +207,9 @@ const Shown = (h: H, owner: OwnerModel, file: SavedFile, text: string | null) =>
         ? null
         : h.view
             .prop('testID', 'file-markdown')
-            .children(Markdown(h, plainContext(palette, diagramShown(owner)), text))
+            .children(
+              Markdown(h, plainContext(palette, diagramShown(owner), mentionsShown(owner, pairingId)), text),
+            )
     case HomeGatewayFileKind.Text:
       return text === null
         ? null
@@ -226,7 +230,14 @@ const Shown = (h: H, owner: OwnerModel, file: SavedFile, text: string | null) =>
   }
 }
 
-const Saved = (h: H, owner: OwnerModel, file: SavedFile, text: string | null, note: string) => {
+const Saved = (
+  h: H,
+  owner: OwnerModel,
+  pairingId: string,
+  file: SavedFile,
+  text: string | null,
+  note: string,
+) => {
   const palette = paletteOf(owner)
   const label = showLabel(file)
   const made = file.copyMadeAt
@@ -252,7 +263,7 @@ const Saved = (h: H, owner: OwnerModel, file: SavedFile, text: string | null, no
           )
         : null,
       readsText(file) && text === null && note === '' ? Said(h, palette, 'Opening…') : null,
-      Shown(h, owner, file, text),
+      Shown(h, owner, pairingId, file, text),
       QuietButton(h, palette, 'Share…', AppMessage.PressedShareFile()),
       Said(
         h,
@@ -326,13 +337,16 @@ export const FileScreen = Native.component({
     owner: {
       owner: Owner,
       onChange: () => AppMessage.ChangedOwner(),
-      report: ({ state }) => ({
-        markdowns:
-          state.status === 'saved' && state.file.kind === HomeGatewayFileKind.Markdown && state.text !== null
-            ? [state.text]
-            : [],
-        diagrams: [],
-      }),
+      report: ({ state }, { pairingId }) => {
+        const markdown =
+          state.status === 'saved' && state.file.kind === HomeGatewayFileKind.Markdown ? state.text : null
+        return {
+          markdowns: markdown === null ? [] : [markdown],
+          diagrams: [],
+          mentioned: markdown === null ? [] : mentionedIn(pairingId, addressedIds(markdown)),
+          ages: true,
+        }
+      },
     },
   },
 }).make({
@@ -423,7 +437,7 @@ export const FileScreen = Native.component({
                 .style({ fontSize: 20, fontWeight: '700', color: palette.text })
                 .children(name),
               state.status === 'saved'
-                ? Saved(h, owner, state.file, state.text, note)
+                ? Saved(h, owner, h.props.pairingId, state.file, state.text, note)
                 : Waiting(h, owner, h.props, state),
             ),
         ),

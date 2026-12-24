@@ -1,12 +1,10 @@
 #!/usr/bin/env bash
 # Fails when a binary shipped with attnd needs a newer glibc than attnd, which
-# would leave machines that run attnd unable to start it.
+# would leave machines that run attnd unable to start it. With --glibc, the
+# limit is that glibc version instead of attnd's.
 set -euo pipefail
 
-readonly usage="usage: check-binary-glibc.sh ATTND_BINARY BINARY..."
-attnd="${1:?$usage}"
-shift
-[ "$#" -gt 0 ] || { echo "$usage" >&2; exit 2; }
+readonly usage="usage: check-binary-glibc.sh ATTND_BINARY BINARY... | --glibc VERSION BINARY..."
 
 highest_glibc() {
   local version
@@ -18,12 +16,26 @@ highest_glibc() {
   printf '%s' "$version"
 }
 
-attnd_glibc="$(highest_glibc "$attnd")"
+if [ "${1:-}" = --glibc ]; then
+  limit="GLIBC_${2:?$usage}"
+  label="glibc ${2}"
+  than="$limit"
+  fix="Link it against glibc ${2}, as rust-build-store.sh does for a --target build."
+  shift 2
+else
+  limit="$(highest_glibc "${1:?$usage}")"
+  label="attnd"
+  than="attnd's $limit"
+  fix="Build it with make build-linux-amd64 or build-linux-arm64, which link Rust against glibc 2.28."
+  shift
+fi
+[ "$#" -gt 0 ] || { echo "$usage" >&2; exit 2; }
+
 for binary in "$@"; do
   binary_glibc="$(highest_glibc "$binary")"
-  echo "attnd: $attnd_glibc  $binary: $binary_glibc"
-  if [ "$(printf '%s\n%s\n' "$attnd_glibc" "$binary_glibc" | sort -V | tail -1)" != "$attnd_glibc" ]; then
-    echo "error: $binary needs $binary_glibc but attnd needs only $attnd_glibc, so it fails to start on machines that run attnd. Build it with make build-linux-amd64 or build-linux-arm64, which link Rust against glibc 2.28." >&2
+  echo "$label: $limit  $binary: $binary_glibc"
+  if [ "$(printf '%s\n%s\n' "$limit" "$binary_glibc" | sort -V | tail -1)" != "$limit" ]; then
+    echo "error: $binary needs $binary_glibc, newer than $than, so it fails to start on machines that run attnd. $fix" >&2
     exit 1
   fi
 done

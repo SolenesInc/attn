@@ -20,7 +20,9 @@ import {
   type Agent,
 } from 'attn-phone-core/chat/words'
 import { withBroughtNames } from 'attn-phone-core/files'
+import { idIndex } from 'attn-phone-core/mentions'
 import { ParsedMarkdown, plainContext, pressLink, type MarkdownContext, type MarkdownLook } from '../Markdown'
+import type { ShowMention } from '../mentions'
 import { AppMessage, type HeldRule, type OpenSession } from '../model'
 import { monospace } from '../monospace'
 import type { ChatPalette, H } from '../ui'
@@ -34,6 +36,7 @@ export type Shown = {
   readonly open: OpenSession
   readonly agent: Agent
   readonly palette: ChatPalette
+  readonly mention: ShowMention
   readonly state: ChatState | undefined
   readonly waits: boolean
   readonly ringed: string | undefined
@@ -78,8 +81,13 @@ const lookOf = (palette: ChatPalette, size: 'answer' | 'work'): MarkdownLook => 
   wide: 'scrolls',
 })
 
-const contextOf = ({ palette, open }: Shown, entryId: string, size: 'answer' | 'work'): MarkdownContext => ({
-  ...plainContext(palette, () => ({ status: 'loading' }), pressLink({ ...open, entryId })),
+const contextOf = (
+  { palette, open, mention }: Shown,
+  entryId: string,
+  size: 'answer' | 'work',
+): MarkdownContext => ({
+  ...plainContext(palette, () => ({ status: 'loading' }), mention, pressLink({ ...open, entryId })),
+  mentions: idIndex,
   look: lookOf(palette, size),
 })
 

@@ -51,8 +51,10 @@ import {
   type HomeGatewaySeedDetail,
   type HomeGatewaySeedChanged,
   type HomeGatewaySeedError,
+  type HomeGatewaySeedLookupResult,
   type HomeGatewaySeedResult,
   type HomeGatewaySessions,
+  type HomeGatewaySessionsClosedResult,
   type HomeGatewayUnserved,
   type HomeGatewayWelcome,
   type SubmitResult,
@@ -99,7 +101,9 @@ export type HomeGatewayEvent =
   | HomeGatewaySeedDetail
   | HomeGatewaySeedChanged
   | HomeGatewaySeedError
+  | HomeGatewaySeedLookupResult
   | HomeGatewaySeedResult
+  | HomeGatewaySessionsClosedResult
   | HomeGatewayCrewStartResult
   | HomeGatewayPairingRevokeResult
   | HomeGatewayPushPrefsEvent
@@ -316,6 +320,12 @@ export function decodeHomeGatewayEvent(frame: string): HomeGatewayEvent | null {
       return Convert.toHomeGatewayGardenSeeds(
         JSON.stringify({ ...message, seeds: withKnownStatuses(message.seeds) }),
       )
+    case 'seed_lookup_result':
+      return Convert.toHomeGatewaySeedLookupResult(
+        JSON.stringify({ ...message, seeds: withKnownStatuses(message.seeds) }),
+      )
+    case 'sessions_closed_result':
+      return Convert.toHomeGatewaySessionsClosedResult(frame)
     case 'garden':
       return Convert.toHomeGatewayGarden(frame)
     case 'seed_body_chunk':

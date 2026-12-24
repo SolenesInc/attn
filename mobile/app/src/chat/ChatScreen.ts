@@ -17,10 +17,13 @@ import type { ChatState } from 'attn-phone-core/chat/rows.generated'
 import { counted, tokensShort } from 'attn-phone-core/chat/words'
 import { withBroughtNames } from 'attn-phone-core/files'
 import { homePushBellApi } from 'attn-phone-core/link'
+import { writtenIds, type MentionedIds } from 'attn-phone-core/mentions'
+import type { ChatRow } from 'attn-phone-core/chat/rows'
 import { activePushBell, type Home, type QueueSession } from 'attn-phone-core/queue'
 import { Effect, Schema, Stream } from 'effect'
 import { CopyText } from '../AskScreen'
 import { BellLocal, BellPanel, bellAfter, bellSaid, closedBell } from '../Bell'
+import { mentionedIn, mentionsShown } from '../mentions'
 import {
   AppMessage,
   FollowedChatView,
@@ -738,6 +741,29 @@ const Toast = (h: H, palette: ChatPalette, text: string) =>
 // Every item passes its own size, so none is laid out at this one.
 const rowSize = 60
 
+const idsOfRow = new WeakMap<ChatRow, MentionedIds>()
+
+const idsInRow = (row: ChatRow & { readonly text: string }): MentionedIds => {
+  const known = idsOfRow.get(row)
+  if (known) return known
+  const ids = writtenIds(row.text)
+  idsOfRow.set(row, ids)
+  return ids
+}
+
+const idsInRows = ({ rows, unfolded }: ChatView): MentionedIds => {
+  const seeds = new Set<string>()
+  const sessions = new Set<string>()
+  for (const shown of [rows, ...Array.from(unfolded.values(), (work) => work.rows)])
+    for (const row of shown) {
+      if (row._tag !== 'assistant' && row._tag !== 'reasoning') continue
+      const ids = idsInRow(row)
+      for (const id of ids.seeds) seeds.add(id)
+      for (const id of ids.sessions) sessions.add(id)
+    }
+  return { seeds: [...seeds], sessions: [...sessions] }
+}
+
 const Feed = (h: H, shown: Shown, local: ChatLocal, view: ChatView, pills: boolean) => {
   const { items, keys, sizes } = laidOut(view, local.opened)
   return VirtualList(h, {
@@ -801,7 +827,17 @@ export const ChatScreen = Native.component({
   props: TappedSession,
   model: ChatLocal,
   message: AppMessage,
-  reads: { owner: Owner },
+  reads: {
+    owner: {
+      owner: Owner,
+      report: ({ view }, { pairingId }) => ({
+        markdowns: [],
+        diagrams: [],
+        mentioned: view === null ? [] : mentionedIn(pairingId, idsInRows(view)),
+        ages: false,
+      }),
+    },
+  },
   restore: false,
 }).make({
   init: ({ props }) => ({
@@ -1207,6 +1243,7 @@ export const ChatScreen = Native.component({
       open,
       agent: { id: session.agent, name: session.agentName ?? session.agent },
       palette,
+      mention: mentionsShown(owner, open.pairingId),
       state: view?.state,
       waits: calls.length > 0,
       ringed: calls.length > 1 ? (askedCall(local.permission) ?? calls[0]!.id) : undefined,

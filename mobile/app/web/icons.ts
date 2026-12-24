@@ -79,6 +79,21 @@ export const chatIconSources = (): Record<string, string> => {
   return sources
 }
 
+const seedStates = ['planted', 'growing', 'parked', 'harvested', 'withered', 'unknown']
+
+export const seedIconSources = (): Record<string, string> => {
+  const icons = macIcons()
+  const width = /macro_rules! seed \{.*?stroke-width="([\d.]+)"/s.exec(icons)?.[1]
+  return Object.fromEntries(
+    seedStates.map((state) => {
+      const body = new RegExp(`seed!\\(\\s*SEED_${state.toUpperCase()},\\s*r#"(.*?)"#`, 's').exec(icons)?.[1]
+      if (width === undefined || body === undefined)
+        throw new Error(`the Mac drawing of a ${state} seed moved`)
+      return [state, svg('32', width, body)]
+    }),
+  )
+}
+
 const generate = (constant: string, sources: Record<string, string>, pixels: number) => {
   const output = Path.join(root, `../src/${constant}.generated.ts`)
   const images: Record<string, string> = JSON.parse(
@@ -100,4 +115,6 @@ if (process.argv[1] === import.meta.filename) {
   generate('roleIcons', macRoleIconSources(), 48)
   // The largest chat icon is 24 pt, drawn at 3 pixels a point.
   generate('chatIcons', chatIconSources(), 72)
+  // The largest seed drawing stands in a 22 pt heading, 25 pt, drawn at 3 pixels a point.
+  generate('seedIcons', seedIconSources(), 75)
 }

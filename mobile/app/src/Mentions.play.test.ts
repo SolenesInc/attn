@@ -1,0 +1,212 @@
+import { Locator } from '@effect/ui/testing'
+import { assert, describe, it } from '@effect/vitest'
+import type { PhoneAsk } from 'attn-phone-core/asks/ask'
+import type { ChatRow } from 'attn-phone-core/chat/rows'
+import type { QueueSession } from 'attn-phone-core/queue'
+import { Effect } from 'effect'
+import { now, personal, phone, role, seed, session, testId, type World } from './world'
+
+const chat: QueueSession = { ...session('chat', 'Atlas', 'idle'), kind: 'chat' }
+
+const heron = '9d4e1b7a-3c52-4f80-a6e9-5b2c8d0f1a37'
+const reviewer = '1b2c3d4e-5f60-4718-8a9b-0c1d2e3f4a5b'
+const stranger = 'ffffffff-0000-4000-8000-000000000000'
+
+const agents: ReadonlyArray<QueueSession> = [
+  chat,
+  { ...session(heron, 'Fix the total', 'working'), kind: 'chat' },
+  { ...session('ledger-chat', 'Ledger', 'waiting'), kind: 'chat', bot: 'b-4m2k8p' },
+]
+
+const answers = (w: World, text: string) => {
+  const rows: ReadonlyArray<ChatRow> = [
+    { _tag: 'user', id: 'u', entry: 1, at: now, text: 'Where is everything?' },
+    { _tag: 'assistant', id: 'a', text },
+    { _tag: 'turn', id: 't', entry: 1, at: now, ms: 1_000 },
+  ]
+  return w.showChat({
+    status: { _tag: 'Live' },
+    state: { status: 'idle' },
+    rows,
+    older: { more: false, reading: false },
+    unfolded: new Map(),
+    waiting: { calls: [], known: true },
+  })
+}
+
+const says = (w: World, text: string) =>
+  Effect.gen(function* () {
+    yield* answers(w, text)
+    const feed = testId('chat-feed')
+    yield* w.fire(feed, 'layout', { layout: { x: 0, y: 0, width: 390, height: 2000 } })
+    yield* w.fire(feed, 'contentSizeChange', { width: 390, height: 2000 })
+  })
+
+const inChat = <E>(text: string, body: (w: World) => Effect.Effect<void, E, any>, api = 37) =>
+  phone({ pairings: [personal] }, (w) =>
+    Effect.gen(function* () {
+      yield* w.home(personal).welcome(api)
+      yield* w.home(personal).sessions(agents)
+      yield* w.home(personal).garden([seed('s-4n8r2k', 'Fix the rounding', { status: 'growing' })])
+      yield* w.press(Locator.text('Atlas'))
+      yield* says(w, text)
+      yield* body(w)
+    }),
+  )
+
+const link = (words: string) => role('link', words)
+
+const marked = (words: string, state: string): Locator.Locator => ({
+  description: `${words} marked ${state}`,
+  all: (root) =>
+    link(words)
+      .all(root)
+      .filter((found) =>
+        Locator.elements(found).some(
+          (node) => node !== found && node.props?.['accessibilityLabel'] === state,
+        ),
+      ),
+})
+
+const answerSeeds = (w: World, seeds: ReadonlyArray<{ readonly id: string; readonly status: string }>) =>
+  w.replyTo(w.home(personal).request('seed_lookup'), { event: 'seed_lookup_result', seeds })
+
+const answerSessions = (w: World, closed: ReadonlyArray<string>) =>
+  w.replyTo(w.home(personal).request('sessions_closed'), { event: 'sessions_closed_result', closed })
+
+describe('a mention in a chat', () => {
+  it.effect('shows the state of each seed, agent and bot, linked or written as a bare id', () =>
+    inChat(
+      [
+        `[Heron](attn://session/${heron}) works on [the total](attn://seed/s-4n8r2k).`,
+        `[Ledger](attn://bot/b-4m2k8p) asks, and I closed [the reviewer](attn://session/${reviewer}).`,
+        `[The old export](attn://seed/s-0d0d0d) is done. By id: s-4n8r2k and ${heron}.`,
+      ].join('\n\n'),
+      (w) =>
+        Effect.gen(function* () {
+          yield* w.expect(link('the reviewer')).toBeAbsent()
+          yield* answerSeeds(w, [{ id: 's-0d0d0d', status: 'harvested' }])
+          yield* answerSessions(w, [reviewer])
+          const marks = {
+            Heron: 'Working',
+            'the total': 'Growing',
+            Ledger: 'Waiting',
+            'the reviewer': 'Closed',
+            'The old export': 'Harvested',
+            's-4n8r2k': 'Growing',
+            [heron]: 'Working',
+          }
+          for (const [words, mark] of Object.entries(marks)) yield* w.expect(marked(words, mark)).toExist()
+
+          yield* w.home(personal).garden([seed('s-4n8r2k', 'Fix the rounding', { status: 'parked' })])
+          yield* w.home(personal).sessions(agents.filter(({ id }) => id !== heron))
+          yield* w.expect(marked('the total', 'Parked')).toExist()
+          yield* answerSessions(w, [heron])
+          yield* w.expect(marked('Heron', 'Closed')).toExist()
+          assert.deepStrictEqual(
+            w.sent('sessions_closed').map(({ command }) => command['ids']),
+            [[reviewer], [heron]],
+          )
+          assert.strictEqual(w.sent('seed_lookup').length, 1)
+        }),
+    ),
+  )
+
+  it.effect('asks nothing about an address that is still being written', () =>
+    inChat('[The old export](attn://seed/s-0d0', (w) =>
+      Effect.gen(function* () {
+        assert.deepStrictEqual(w.sent('seed_lookup'), [])
+        yield* answers(w, '[The old export](attn://seed/s-0d0d0d)')
+        assert.deepStrictEqual(
+          w.sent('seed_lookup').map(({ command }) => command['ids']),
+          [['s-0d0d0d']],
+        )
+      }),
+    ),
+  )
+
+  it.effect('reads as plain words when the home knows no such thing', () =>
+    inChat(
+      `[An old bug](attn://seed/s-000000), [Nobody](attn://session/${stranger}), [No bot](attn://bot/b-000000), s-curves.`,
+      (w) =>
+        Effect.gen(function* () {
+          yield* answerSeeds(w, [])
+          yield* answerSessions(w, [])
+          yield* w.expect(role('link')).toBeAbsent()
+          assert.include((yield* w.texts(testId('chat-answer')))[0], 'An old bug, Nobody, No bot, s-curves.')
+        }),
+    ),
+  )
+
+  it.effect('opens the seed, the agent or the bot’s chat inside the app', () =>
+    inChat(
+      `[Heron](attn://session/${heron}), [the total](attn://seed/s-4n8r2k), [Ledger](attn://bot/b-4m2k8p), [the reviewer](attn://session/${reviewer})`,
+      (w) =>
+        Effect.gen(function* () {
+          yield* answerSessions(w, [reviewer])
+          yield* w.press(link('the total'))
+          assert.strictEqual(w.home(personal).request('seed_get').command['seed_id'], 's-4n8r2k')
+          yield* w.press(role('button', /^‹/))
+          yield* w.press(link('Heron'))
+          assert.strictEqual(w.chats().at(-1)?.sessionId, heron)
+          yield* w.press(role('button', 'Back'))
+          yield* w.press(link('Ledger'))
+          assert.strictEqual(w.chats().at(-1)?.sessionId, 'ledger-chat')
+          yield* w.press(role('button', 'Back'))
+          yield* w.press(link('the reviewer'))
+          yield* w.expect(Locator.text('This session is gone.')).toExist()
+        }),
+    ),
+  )
+
+  it.effect('stays as it was with a home older than api 37', () =>
+    inChat(
+      '[the total](attn://seed/s-4n8r2k) is s-4n8r2k.',
+      (w) =>
+        Effect.gen(function* () {
+          yield* w.expect(role('link')).toHaveCount(1)
+          yield* w.expect(marked('the total', 'Growing')).toBeAbsent()
+          assert.strictEqual(w.sent('seed_lookup').length, 0)
+        }),
+      36,
+    ),
+  )
+})
+
+const namingAsk: PhoneAsk = {
+  id: 'a-1',
+  sessionId: 's1',
+  subject: 'Which way?',
+  parts: [{ markdown: 'Read old-work first.', question: null, amendedAt: null }],
+  createdAt: now - 60_000,
+  seedSlug: 'cache-store',
+  seedTitle: 'Cache store',
+  crewMember: null,
+  chief: false,
+  stranded: false,
+  re: null,
+  reply: null,
+  tooLarge: null,
+  files: [],
+  commands: [],
+  runsAt: null,
+  commandBlocks: null,
+}
+
+it.effect('marks the seeds that an ask names, and one its garden no longer lists', () =>
+  phone({ pairings: [personal] }, (w) =>
+    Effect.gen(function* () {
+      yield* w.home(personal).welcome(37)
+      yield* w.home(personal).sessions([])
+      yield* w.home(personal).garden([])
+      yield* w.home(personal).asks([namingAsk])
+      yield* w.press(Locator.text('Which way?'))
+      yield* w.replyTo(w.home(personal).request('ask_seed_mentions'), {
+        event: 'ask_seed_mentions_result',
+        mentions: [{ text: 'old-work', seed_id: 's-abcdef' }],
+      })
+      yield* answerSeeds(w, [{ id: 's-abcdef', status: 'withered' }])
+      yield* w.expect(marked('old-work', 'Withered')).toExist()
+    }),
+  ),
+)

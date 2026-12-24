@@ -10,25 +10,19 @@ import type { Pairing } from 'attn-phone-core/pairing'
 import type { QueueSession } from 'attn-phone-core/queue'
 import { Effect } from 'effect'
 import { TestClock } from 'effect/testing'
-import { minutesAgo, now, nth, personal, phone, role, session, testId, textbox, type World } from './world'
-
-const seed = (id: string, title: string, fields: Partial<GardenSeed> = {}): GardenSeed => ({
-  id,
-  slug: title.toLowerCase().replaceAll(' ', '-'),
-  title,
-  status: 'planted',
-  tender: null,
-  claimed: false,
-  ready: true,
-  plotId: null,
-  waitsFor: [],
-  progress: null,
-  checks: null,
-  stateChangedAt: now - 60_000,
-  reason: null,
-  wait: null,
-  ...fields,
-})
+import {
+  minutesAgo,
+  now,
+  nth,
+  personal,
+  phone,
+  role,
+  seed,
+  session,
+  testId,
+  textbox,
+  type World,
+} from './world'
 
 const plot = seed('s-plot', 'Ship the phone', {
   ready: false,

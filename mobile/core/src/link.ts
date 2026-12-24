@@ -41,6 +41,7 @@ export const homePushRulesApi = 24
 export const homeAskDismissApi = 32
 export const homeChatApi = 35
 export const homeFilesApi = 36
+export const homeMentionsApi = 37
 const firstRetryMs = 100
 const maxRetryMs = 10_000
 
@@ -437,7 +438,9 @@ const openSocket = (
       case 'seed_body_mismatch':
       case 'seed_detail':
       case 'seed_error':
+      case 'seed_lookup_result':
       case 'seed_result':
+      case 'sessions_closed_result':
       case 'submit_result':
       case 'chat_approve_result':
       case 'chat_result':

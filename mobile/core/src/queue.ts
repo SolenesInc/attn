@@ -111,6 +111,7 @@ export const QueueSession = Schema.Struct({
   scrollToBottom: Schema.NullOr(Schema.String),
   pushBell: Schema.NullOr(SessionPushBell),
   turnOwed: Schema.Boolean,
+  bot: Schema.NullOr(Schema.String),
 })
 export type QueueSession = typeof QueueSession.Type
 
@@ -178,6 +179,7 @@ export const fromHomeGatewaySession = (session: HomeGatewaySession): QueueSessio
       }
     : null,
   turnOwed: session.turn_owed ?? false,
+  bot: session.bot ?? null,
 })
 
 const isPushRole = (role: string): role is PushRole => (pushRoles as ReadonlyArray<string>).includes(role)

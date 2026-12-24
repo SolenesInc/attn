@@ -29,10 +29,12 @@ import {
 } from 'attn-phone-core/garden/wait'
 import type { Pairing } from 'attn-phone-core/pairing'
 import { homeGardenApi } from 'attn-phone-core/link'
+import { addressedIds } from 'attn-phone-core/mentions'
 import type { LinkStatus } from 'attn-phone-core/queue'
 import { Effect, Schema } from 'effect'
 import { AttnDoc, parsedSeedAttnDoc, type AttnDocContext } from './AttnDoc'
 import { Markdown, plainContext, pressLink, type MarkdownContext } from './Markdown'
+import { mentionedIn, mentionsShown } from './mentions'
 import {
   AppMessage,
   MoveDraft,
@@ -437,6 +439,7 @@ export const SeedScreen = (
     canToggleTodo: detail.bodyDocSha256 !== null,
     seeds: open.gardenSeeds,
     diagram: context.diagram,
+    mention: context.mention,
     press: context.press,
     toggleOpen: (blockId, defaultCollapsed) => open.toggledBlocks[blockId] ?? !defaultCollapsed,
     optimisticTodo: (blockId) => (open.todoToggle.blockId === blockId ? open.todoToggle.checked : null),
@@ -1007,20 +1010,28 @@ const applyTodoChecked = (bodyDocJson: string, blockId: string, checked: boolean
   }
 }
 
-const visualsOfPage = (page: SeedPage): SeedVisuals => {
-  if (page.status !== 'loaded') return { markdowns: [], diagrams: [] }
+const visualsOfPage = (page: SeedPage, pairingId: string): SeedVisuals => {
+  if (page.status !== 'loaded') return { markdowns: [], diagrams: [], mentioned: [], ages: true }
   const { detail } = page
   const logMarkdowns = detail.log.map((entry) => entry.body)
+  const mentioned = mentionedIn(
+    pairingId,
+    addressedIds([detail.bodyDocJson ?? detail.body, ...logMarkdowns].join('\n')),
+  )
   const parsedDoc = parsedSeedAttnDoc(detail)
   if (parsedDoc !== null) {
     return {
       markdowns: logMarkdowns,
       diagrams: [...parsedDoc.diagrams],
+      mentioned,
+      ages: true,
     }
   }
   return {
     markdowns: [detail.body, ...logMarkdowns],
     diagrams: [],
+    mentioned,
+    ages: true,
   }
 }
 
@@ -1042,7 +1053,7 @@ export const Seed = Native.component({
     owner: {
       owner: Owner,
       onChange: () => AppMessage.ChangedOwner(),
-      report: (model) => visualsOfPage(model.page),
+      report: (model, { pairingId }) => visualsOfPage(model.page, pairingId),
     },
   },
 }).make({
@@ -1193,7 +1204,12 @@ export const Seed = Native.component({
             ? SeedScreen(
                 h,
                 palette,
-                plainContext(palette, diagramShown(owner), pressLink({ pairingId, seedId: h.props.seedId })),
+                plainContext(
+                  palette,
+                  diagramShown(owner),
+                  mentionsShown(owner, pairingId),
+                  pressLink({ pairingId, seedId: h.props.seedId }),
+                ),
                 {
                   pairing: home.pairing,
                   live: home.status === 'online',

@@ -26,7 +26,15 @@ import { fromBase64, toBase64 } from 'attn-phone-core/bytes'
 import { fromHomeGatewaySeed, type GardenSeed } from 'attn-phone-core/garden/seed'
 import { stillOf } from 'attn-phone-core/gif'
 import { WaitAction, waitKey, endedWaitShownMs, type WaitRequest } from 'attn-phone-core/garden/wait'
-import { homeAskDismissApi, homeForgetApi, homePushReconcileApi, type LinkEvent } from 'attn-phone-core/link'
+import {
+  homeAskDismissApi,
+  homeForgetApi,
+  homeMentionsApi,
+  homePushReconcileApi,
+  type LinkEvent,
+  type Reply,
+} from 'attn-phone-core/link'
+import { addressedIds, type MentionedIds } from 'attn-phone-core/mentions'
 import { Pairing, linkTarget, pairingId as pairingIdOf, type LinkTarget } from 'attn-phone-core/pairing'
 import {
   KnownPushBellScope,
@@ -44,6 +52,7 @@ import {
 } from 'attn-phone-core/queue'
 import { Clock, Effect, Schema, Stream } from 'effect'
 import type { AskRow } from './AskScreen'
+import { mentionKey } from './mentions'
 import { AppRoute, showRoot } from './routes'
 import {
   OwnerMessage,
@@ -55,6 +64,7 @@ import {
   type Composer,
   type DiagramState,
   type ImageState,
+  type LookedUp,
   type NoteDraft,
   type OpenSession,
 } from './model'
@@ -360,6 +370,44 @@ export class DismissAsk extends Command.Service<DismissAsk>()('attn/DismissAsk',
   )
 }
 
+export class LookUp extends Command.Service<LookUp>()('attn/LookUp', {
+  args: {
+    pairingId: Schema.String,
+    kind: Schema.Literals(['seeds', 'sessions']),
+    ids: Schema.Array(Schema.String),
+  },
+  success: OwnerMessage,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const phone = yield* Phone
+      return ({ pairingId, kind, ids }) =>
+        phone.request(pairingId, { cmd: kind === 'seeds' ? 'seed_lookup' : 'sessions_closed', ids }).pipe(
+          Effect.match({
+            onSuccess: (reply) => {
+              const found = answersOf(reply)
+              return found === null
+                ? OwnerMessage.FailedLookUp({ pairingId, ids })
+                : OwnerMessage.SucceededLookUp({
+                    pairingId,
+                    answers: Object.fromEntries(ids.map((id) => [id, found.get(id) ?? { found: 'nothing' }])),
+                  })
+            },
+            onFailure: () => OwnerMessage.FailedLookUp({ pairingId, ids }),
+          }),
+        )
+    }),
+  )
+}
+
+const answersOf = (reply: Reply): ReadonlyMap<string, LookedUp> | null => {
+  if (reply.event === 'seed_lookup_result' && !reply.error)
+    return new Map(reply.seeds.map(({ id, status }) => [id, { found: 'seed', status }]))
+  if (reply.event === 'sessions_closed_result' && !reply.error)
+    return new Map(reply.closed.map((id) => [id, { found: 'closed' }]))
+  return null
+}
+
 const imagesOf = (pairingId: string) => `${pairingId}\n`
 
 export const imageKey = (pairingId: string, askId: string, src: string) =>
@@ -524,6 +572,7 @@ type AppCommand =
   | ReturnType<typeof SendAnswer.make>
   | ReturnType<typeof DismissAsk.make>
   | ReturnType<typeof EndWait.make>
+  | ReturnType<typeof LookUp.make>
   | ReturnType<typeof reconcilePush>
 
 type Out = { readonly model: OwnerModel; readonly commands?: ReadonlyArray<AppCommand> }
@@ -734,6 +783,7 @@ const forgotten = (model: OwnerModel, pairingId: string) => {
     pushPrefsRequests: withKey(model.pushPrefsRequests, pairingId, null),
     forgets: withKey(model.forgets, pairingId, null),
     crewStarts: withoutPrefix(model.crewStarts, crewRowKey(pairingId, '')),
+    lookedUp: withoutPrefix(model.lookedUp, mentionKey(pairingId, '')),
     images: withoutPrefix(model.images, imagesOf(pairingId)),
     waitRequests: withoutPrefix(model.waitRequests, waitKey(pairingId, '')),
     seedNotes: withoutPrefix(model.seedNotes, seedKey(pairingId, '')),
@@ -918,6 +968,60 @@ const requestsStillWaiting = (
   )
 }
 
+const askIds = new WeakMap<PhoneAsk, MentionedIds>()
+
+const idsInAsk = (ask: PhoneAsk): MentionedIds => {
+  const known = askIds.get(ask)
+  if (known) return known
+  const ids = addressedIds(JSON.stringify(ask))
+  askIds.set(ask, ids)
+  return ids
+}
+
+// The home answers at most 200 ids a request (`MaxGardenLookupIDs`).
+const idsInOneLookUp = 200
+
+const lookUpMentions = (model: OwnerModel): Out => {
+  const lookedUp: Record<string, LookedUp> = { ...model.lookedUp }
+  const commands: Array<AppCommand> = []
+  for (const home of model.homes) {
+    if (home.status !== 'online' || home.api < homeMentionsApi) continue
+    const pairingId = home.pairing.id
+    const mentioned = [
+      ...model.seedVisuals.flatMap((shown) => shown.mentioned.filter((ids) => ids.pairingId === pairingId)),
+      ...home.asks.map(idsInAsk),
+    ]
+    const ask = (kind: 'seeds' | 'sessions', held: ReadonlyArray<{ readonly id: string }>) => {
+      const known = new Set(held.map(({ id }) => id))
+      const lacking: Array<string> = []
+      for (const id of new Set(mentioned.flatMap((ids) => ids[kind]))) {
+        const key = mentionKey(pairingId, id)
+        if (known.has(id)) delete lookedUp[key]
+        else if (lookedUp[key] === undefined) {
+          lacking.push(id)
+          lookedUp[key] = { found: 'asking' }
+        }
+      }
+      for (let at = 0; at < lacking.length; at += idsInOneLookUp)
+        commands.push(LookUp.make({ pairingId, kind, ids: lacking.slice(at, at + idsInOneLookUp) }))
+    }
+    if (home.garden !== null) ask('seeds', home.garden)
+    if (home.listed) ask('sessions', home.sessions)
+  }
+  return { model: { ...model, lookedUp }, commands }
+}
+
+const withoutLookUps = (
+  lookedUp: OwnerModel['lookedUp'],
+  pairingId: string,
+  drops: (key: string, answer: LookedUp) => boolean,
+): OwnerModel['lookedUp'] => {
+  const prefix = mentionKey(pairingId, '')
+  return Object.fromEntries(
+    Object.entries(lookedUp).filter(([key, answer]) => !key.startsWith(prefix) || !drops(key, answer)),
+  )
+}
+
 const receiveGarden = (
   model: OwnerModel,
   pairingId: string,
@@ -1083,7 +1187,7 @@ const clock = Subscription.make(
 )
 
 const ticks = (model: OwnerModel) =>
-  model.seedVisuals.length > 0 ||
+  model.seedVisuals.some((shown) => shown.ages) ||
   model.homes.some(
     (home) =>
       home.asks.length > 0 ||
@@ -1129,6 +1233,7 @@ export const initialModel: OwnerModel = {
   seedChanges: {},
   gardenChanges: {},
   seedVisuals: [],
+  lookedUp: {},
   waitRequests: {},
   pushToken: null,
   pushNote: '',
@@ -1214,6 +1319,8 @@ export const Owner = Native.component({
             drafts,
           ),
         forgets: (forgets) => withKey(forgets, pairingId, null),
+        lookedUp: (lookedUp) =>
+          withoutLookUps(lookedUp, pairingId, (_, { found }) => found === 'asking' || found === 'nothing'),
         pushSync: (sync) => withKey(sync, pairingId, null),
         pushPrefsRequests: (requests) => withKey(requests, pairingId, null),
       }).run(
@@ -1240,11 +1347,14 @@ export const Owner = Native.component({
       const updatedHome = synced.ready
         ? homes.find((home) => home.pairing.id === pairingId && home.api >= homePushReconcileApi)
         : undefined
-      return $.evolve({
+      const out = lookUpMentions({
+        ...$.model,
         homes,
         pushSync: synced.sync,
-        crewStarts: (starts) => startsStillBetweenSessions(starts, pairingId, crewBetweenSessions),
-      }).run(
+        crewStarts: startsStillBetweenSessions($.model.crewStarts, pairingId, crewBetweenSessions),
+      })
+      return $.set(out.model).run(
+        ...(out.commands ?? []),
         ...(updatedHome
           ? [
               reconcilePush(
@@ -1258,9 +1368,13 @@ export const Owner = Native.component({
     },
     ReceivedAsks: ($, { pairingId, asks }) => {
       const out = receiveAsks($.model, pairingId, asks)
+      const mentions = lookUpMentions(out.model)
+      return $.set(mentions.model).run(...(out.commands ?? []), ...(mentions.commands ?? []))
+    },
+    ReceivedGarden: ($, { pairingId, seeds }) => {
+      const out = lookUpMentions(receiveGarden($.model, pairingId, seeds))
       return $.set(out.model).run(...(out.commands ?? []))
     },
-    ReceivedGarden: ($, { pairingId, seeds }) => receiveGarden($.model, pairingId, seeds),
     ChangedSeed: ($, { pairingId, seedId }) =>
       $.evolve({
         seedChanges: (changes) => bump(changes, seedKey(pairingId, seedId)),
@@ -1501,10 +1615,29 @@ export const Owner = Native.component({
     ShowedSeeds: ($, { visuals }) => {
       const markdowns = shownMarkdowns($.model.homes, visuals)
       keepParsed(markdowns)
-      return $.evolve({
+      const out = lookUpMentions({
+        ...$.model,
         seedVisuals: visuals,
-        diagrams: (diagrams) =>
-          wantDiagrams(diagrams, [...visualsOf(markdowns).diagrams, ...shownSeedDiagrams(visuals)]),
+        diagrams: wantDiagrams($.model.diagrams, [
+          ...visualsOf(markdowns).diagrams,
+          ...shownSeedDiagrams(visuals),
+        ]),
+      })
+      return $.set(out.model).run(...(out.commands ?? []))
+    },
+    SucceededLookUp: ($, { pairingId, answers }) =>
+      $.evolve({
+        lookedUp: (lookedUp) => ({
+          ...lookedUp,
+          ...Object.fromEntries(
+            Object.entries(answers).map(([id, answer]) => [mentionKey(pairingId, id), answer]),
+          ),
+        }),
+      }),
+    FailedLookUp: ($, { pairingId, ids }) => {
+      const failed = new Set(ids.map((id) => mentionKey(pairingId, id)))
+      return $.evolve({
+        lookedUp: (lookedUp) => withoutLookUps(lookedUp, pairingId, (key) => failed.has(key)),
       })
     },
     PressedWakeNow: ($, { pairingId, seedId }) => {

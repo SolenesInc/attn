@@ -112,7 +112,14 @@ appropriate for ASCII-8BIT` unless `LANG=en_US.UTF-8`.
   strikes too. `textBlock` in `src/Markdown.ts` adds it. An effect's props
   need a single key, because React Native compares them as JSON with no fixed key
   order and splits one run into several when they differ.
-- `pnpm run icons` redraws the role and chat icons from `web/icons.ts` and the
+- A view inside text, such as the mark before a mention (`src/mentions.ts`), has
+  three traps that only a phone shows. Expo reads `collapsableChildren` the wrong
+  way round, so without `collapsableChildren: false` an Expo view that holds the
+  text crashes Android (`Unable to add a view into a non-ViewGroup`). iOS takes a
+  paragraph's line height from its first character, so a zero-width space goes
+  before the view. iOS raises text to the middle of its line height but not the
+  view, so `textRaise` adds that distance.
+- `pnpm run icons` redraws the role, chat and seed icons from `web/icons.ts` and the
   desktop's `icon.rs`, and runs only on macOS.
 
 ## Running locally

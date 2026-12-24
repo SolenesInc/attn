@@ -36,5 +36,8 @@ export const RoundedWords = (
 
 export const roundedBackdrop = Native.defineView(
   () => new Native.ViewElement<any, never, Native.ViewEvents, 'rounded-backdrop'>('rounded-backdrop'),
-  { viewName: (_, host) => (host.os === 'ios' ? 'AttnRoundedText' : viewName('AttnRoundedText')) },
+  {
+    viewName: (_, host) => (host.os === 'ios' ? 'AttnRoundedText' : viewName('AttnRoundedText')),
+    defaults: { collapsableChildren: false },
+  },
 )
