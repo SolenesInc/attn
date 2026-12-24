@@ -1262,7 +1262,7 @@
    "{\"author\":\"\",\"body\":\"\",\"created_at\":\"2026-01-02T03:04:05.00000006Z\",\"id\":\"\",\"kind\":\"\"}"
   ],
   "HomeGatewaySeedLookup": [
-   "{\"cmd\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"ids\":[\"a \\u003cb\\u003e \\u0026 é\\u2028\"],\"request_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"cmd\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"ids\":[\"a \\u003cb\\u003e \\u0026 é\\u2028\"],\"request_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"slugs\":[\"a \\u003cb\\u003e \\u0026 é\\u2028\"]}",
    "{\"cmd\":\"\",\"ids\":[],\"request_id\":\"\"}"
   ],
   "HomeGatewaySeedLookupResult": [
