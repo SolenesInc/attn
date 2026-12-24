@@ -138,6 +138,8 @@ pub struct Step {
     pub got: Vec<Received>,
 
     pub(super) chat: Arc<Chat>,
+    /// Read only when an input that attn sent waits.
+    pub(super) in_bot_chat: bool,
     pub(super) batch: Batch,
     answered: Vec<i64>,
     wake: i64,
@@ -474,7 +476,9 @@ impl Conn {
     ) -> Result<Stepped, Error> {
         self.chat.sync_desired().await?;
         let held = self.chat.log.read_step().await?;
+        let attn_sent = held.stored.iter().any(|input| input.from.is_some());
         let mut step = Step {
+            in_bot_chat: attn_sent && self.chat.is_a_bots().await,
             desired: held.head.desired.clone(),
             applied: held.head.applied.clone(),
             head: held.head,

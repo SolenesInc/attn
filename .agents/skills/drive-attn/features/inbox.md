@@ -25,7 +25,7 @@ queue. `internal/inbox/` and `internal/daemon/inbox_delivery.go` own delivery.
 
 ### People
 
-- No control of its own opens the inbox. People see a ring as the 📬 line in the agent's terminal, and the typed text of their own answers and quick captures there. A chat shows a ring as one "From …" line, and nothing at all while the agent has said nothing or when it ends the run with `NO_REPLY` ([harnesses.md](harnesses.md)). `./attn session transcript <id>` shows such a run whole.
+- No control of its own opens the inbox. People see a ring as the 📬 line in the agent's terminal, and the typed text of their own answers and quick captures there. A chat shows a ring as one "From …" line, and nothing at all while the agent has said nothing or when it ends the run without a word ([harnesses.md](harnesses.md)). `./attn session transcript <id>` shows such a run whole.
 - **Settings → Attention queue**: "Quiet notifications in the queue" keeps a ring's run out of the attention queue ([queue-flow.md](queue-flow.md)).
 - Items people send enter through other features: answers to asks ([asks.md](asks.md)), quick captures ([quick-capture.md](quick-capture.md)), and seed authorization changes ([delegation.md](delegation.md)).
 - Their own shell: `attn agent msg <target> "text" --source-session <id>` sends as that session, and `attn agent inbox --session <id>` reads as it.

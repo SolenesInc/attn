@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "b3fbaa2920ec";
+pub const PROTOCOL_VERSION: &str = "34a142b9937f";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -24187,6 +24187,13 @@ impl RoutineRemoveMessage {
 
 impl Command for RoutineRemoveMessage {
     const CMD: &'static str = "routine_remove";
+}
+pub type RoutineReportOutcome = String;
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
+pub struct RoutineReportResult {
+    #[cfg_attr(feature = "missing_as_zero", serde(deserialize_with = "null_as_default"))]
+    pub outcome: RoutineReportOutcome,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(feature = "missing_as_zero", serde(default))]

@@ -46,7 +46,7 @@ pub const UNCONVERTED: Unconverted = Unconverted {
         "find_missing_files",
         "launch_committed",
     ],
-    catalog: &["list", "turn open", "turn settle"],
+    catalog: &["list", "turn hide", "turn open", "turn settle"],
     steps: &[
         Step::RecoverChatHarnesses,
         Step::RecoverHarnessMonitors,

@@ -348,7 +348,7 @@
     1048574,
     1048575
    ],
-   "sha256": "48ed3c35d15bafebc111a3b2b83230f74cb200875d748fac1c568c3a36e523c2"
+   "sha256": "6c4d22e4a54333a0716ed1db41440cfb0c495646b5662015a054e438b8b2376b"
   },
   {
    "recipient": "session",
@@ -1153,7 +1153,7 @@
     0,
     1
    ],
-   "sha256": "6baa4ee7b629aabf9020de4d476841fa1910aa6d3905c5289551f6e2b0301693"
+   "sha256": "89705063c8db32cc55170ef6c976d19b21057a4a94ce8a650f7898b1acc62ef6"
   },
   {
    "recipient": "automation",
@@ -3280,7 +3280,7 @@
     "IntentMap": "",
     "ClaudeCodePeerTools": false
    },
-   "instructions": "23b1027865e7646ab16d757d360aec03677269a504b1bf124523b2953232be7e",
+   "instructions": "551d719572f44d3bf7e8f8a5fe9ab26cb621e1138520d3b97e52b183d4ab62ea",
    "shell_hints": "df203d56c057ea97f5b0e9be385b7a85c633db9d7acdc52a638beeaea31d1b73"
   },
   {
@@ -3307,7 +3307,7 @@
     "IntentMap": "",
     "ClaudeCodePeerTools": false
    },
-   "instructions": "2b66636d20ec3b534c8fe7a328f67f36048ff34253d426f1f144517bfb87f6e7",
+   "instructions": "f6a8557c2ab0b7e5f258c8de9929523bac8845380f64bf37e14c3b868d6dc0e9",
    "shell_hints": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
   },
   {

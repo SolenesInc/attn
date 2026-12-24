@@ -468,6 +468,7 @@ const AgentTurnActionSettle AgentTurnAction = "settle"
 
 type AgentTurnOutcome string
 
+const AgentTurnOutcomeHidden AgentTurnOutcome = "hidden"
 const AgentTurnOutcomeNotOpen AgentTurnOutcome = "not_open"
 const AgentTurnOutcomeOpened AgentTurnOutcome = "opened"
 const AgentTurnOutcomeOpensAtStop AgentTurnOutcome = "opens_at_stop"
@@ -16416,6 +16417,15 @@ type RoutineRemoveMessage struct {
 
 	// Routine corresponds to the JSON schema field "routine".
 	Routine int `json:"routine"`
+}
+
+type RoutineReportOutcome string
+
+const RoutineReportOutcomeHandedAtEnd RoutineReportOutcome = "handed_at_end"
+
+type RoutineReportResult struct {
+	// Outcome corresponds to the JSON schema field "outcome".
+	Outcome RoutineReportOutcome `json:"outcome"`
 }
 
 type RoutineRevertMessage struct {

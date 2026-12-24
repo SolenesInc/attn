@@ -299,6 +299,7 @@ var specs = sync.OnceValue(func() map[string]spec {
 		"routine remove":          {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"no_bot": "Pass {bot}. Only a bot's own agent leaves it out.", "bot_not_found": "Name a bot that bot_ls lists.", "not_found": "Name a routine that routine_ls lists.", "revision_conflict": "Read the routine again with routine_show, then remove it if you still want to."}},
 		"routine run":             {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"no_bot": "Pass {bot}. Only a bot's own agent leaves it out.", "bot_not_found": "Name a bot that bot_ls lists.", "not_found": "Name a routine that routine_ls lists.", "off": "Turn it on first with routine_set.", "working": "Run it again once that run has ended."}},
 		"routine revert":          {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"no_bot": "Pass {bot}. Only a bot's own agent leaves it out.", "bot_not_found": "Name a bot that bot_ls lists.", "not_found": "Name a routine that routine_ls lists. Name a removed one by its id.", "nothing_to_revert": "Change the routine with routine_set.", "exists": "Rename the bot's other routine with routine_set, then revert.", "revision_conflict": "Read the routine again with routine_show, then revert it if you still want to."}},
+		"routine report":          {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
 		"seed search":             {needsSession: false, anyone: false, sessionFlag: true, runsWithoutDaemon: false},
 		"seed plant":              {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false},
 		"seed plot":               {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_a_plot": "Pass a plot payload: a JSON object with title, body, checks and children, as {attn seed guide} describes."}},
@@ -382,6 +383,7 @@ var specs = sync.OnceValue(func() map[string]spec {
 		"tile close":              {needsSession: true, anyone: true, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"refused": "Do what the message says."}},
 		"turn open":               {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
 		"turn settle":             {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
+		"turn hide":               {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
 		"vent":                    {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false},
 		"vent withdraw":           {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false},
 		"workflow install":        {needsSession: true, anyone: true, sessionFlag: false, runsWithoutDaemon: false},
@@ -1177,6 +1179,10 @@ type RoutineRevertArgs struct {
 	Bot     string `json:"bot,omitempty"`
 }
 
+type RoutineReportArgs struct {
+	Report string `json:"report,omitempty"`
+}
+
 type SeedSearchArgs struct {
 	Query string `json:"query,omitempty"`
 	Limit *int64 `json:"limit,omitempty"`
@@ -1689,6 +1695,9 @@ type TurnOpenArgs struct {
 }
 
 type TurnSettleArgs struct {
+}
+
+type TurnHideArgs struct {
 }
 
 type VentArgs struct {

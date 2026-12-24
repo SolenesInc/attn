@@ -187,16 +187,22 @@ func projected(t *testing.T, id string, lag int) corpusRun {
 			continue
 		}
 		step(answered(p("e"), 100))
-		rang := func(id string) chatlog.Add {
+		rang := func(id string, held bool) chatlog.Add {
 			from := protocol.ChatFrom{Kind: protocol.ChatFromKindSession, ID: protocol.Ptr("s1"), Name: "Lead", Session: protocol.Ptr(protocol.SessionID("s1"))}
-			return chatlog.Add{ID: id, Data: chatlog.Attn{Input: id, From: from, Text: "You have mail.", At: at + 700}}
+			return chatlog.Add{ID: id, Data: chatlog.Attn{Input: id, Held: held, From: from, Text: "You have mail.", At: at + 700}}
 		}
-		step(rang(p("quiet")))
-		commit(t, chat, call(p("read"), chatlog.ToolRead, "mail", chatlog.CallDone, at+710), chatlog.Add{ID: p("nothing"), Data: chatlog.Assistant{Text: "NO_REPLY\n", At: at + 720}})
+		step(rang(p("quiet"), false))
+		commit(t, chat, call(p("read"), chatlog.ToolRead, "mail", chatlog.CallDone, at+710), chatlog.Add{ID: p("nothing"), Data: chatlog.Assistant{Text: "\n", At: at + 720}})
 		step(chatlog.Add{ID: p("quiet-end"), Data: chatlog.End{Outcome: chatlog.Answered, At: at + 730}})
-		step(rang(p("rang")))
+		step(rang(p("rang"), false))
 		step(chatlog.Add{ID: p("told"), Data: chatlog.Assistant{Text: "The build is green.", At: at + 740}})
 		step(answeredAt(p("told-end"), at+750))
+		step(rang(p("held"), true))
+		commit(t, chat, chatlog.Add{ID: p("held-words"), Data: chatlog.Assistant{Text: "The build is red.", At: at + 760}})
+		if r%2 == 0 {
+			commit(t, chat, chatlog.Note{Notice: chatlog.Notice{Event: chatlog.NoticeHidden, At: at + 765}})
+		}
+		step(answeredAt(p("held-end"), at+770))
 	}
 	if commits%lag != 0 {
 		load()

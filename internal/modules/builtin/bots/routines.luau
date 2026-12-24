@@ -434,7 +434,7 @@ end
 
 local function run_row(bot: any, each: any)
 	local key = "run." .. each.id
-	local line = if each.outcome == "no_reply" then "Nothing to report" else each.line
+	local line = if each.outcome == "no_reply" then each.line or "Nothing to report" else each.line
 	local session = each.session
 	return ui.col({ key = key }, {
 		ui.row({

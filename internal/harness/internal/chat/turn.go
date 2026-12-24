@@ -76,10 +76,10 @@ func (t *Turn) observeInput(text string) {
 	}
 }
 
-func handed(in chatlog.Input, at int64) chatlog.Add {
+func handed(in chatlog.Input, held bool, at int64) chatlog.Add {
 	id := chatlog.HandedEntry + in.ID
 	if in.From != nil {
-		return chatlog.Add{ID: id, Data: chatlog.Attn{Input: in.ID, From: *in.From, Text: in.Text, At: at}}
+		return chatlog.Add{ID: id, Data: chatlog.Attn{Input: in.ID, From: *in.From, Text: in.Text, Held: held, At: at}}
 	}
 	return chatlog.Add{ID: id, Data: chatlog.User{Input: in.ID, Author: in.Author, Text: in.Text, Pictures: in.Pictures, Ask: in.Ask, Shown: in.Shown, At: at}}
 }
@@ -88,7 +88,7 @@ func (t *Turn) Begin(st *Step, in chatlog.Input, at int64) (chatlog.Entry, bool)
 	var added chatlog.Entry
 	var hasEntry bool
 	if in.Compact == "" {
-		add := handed(in, at)
+		add := handed(in, in.From != nil && st.inBotChat(), at)
 		st.Change(add)
 		added, hasEntry = chatlog.Entry{ID: add.ID, Data: add.Data}, true
 	}

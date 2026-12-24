@@ -117,8 +117,8 @@ export type AutomationRun = {
 	id: string,
 	at: string, -- when it was due, with the UTC offset of the home on a routine and of the schedule otherwise
 	state: string, -- pending, delivered or failed
-	outcome: string?, -- once a routine's run ended: answered, no_reply, failed, cut_short or interrupted
-	line: string?, -- the first line of what the run said, or why it failed
+	outcome: string?, -- once a routine's run ended: answered when it reported, no_reply when it did not, failed, cut_short or interrupted
+	line: string?, -- the first line of the run's report, or of what it last wrote when it reported nothing, or why it failed
 	session: string?, -- the agent that did the run, while attn has it
 }
 

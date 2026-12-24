@@ -340,7 +340,7 @@ func TestARoutineOfABotIsTheBotWhenItChangesTheInstructionsAndIsToldWhenTheUserD
 	set("", "Reply in English.")
 	rent := r.hourly("Rent check", "Check whether the rent was paid.")
 	r.nextHour()
-	r.HeadlessTask().Answer("NO_REPLY")
+	r.HeadlessTask().Answer(noWords)
 	r.awaitOutcome(rent.ID, "no_reply")
 	r.talk("hello", "hi")
 

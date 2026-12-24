@@ -57,6 +57,7 @@ struct World {
     binaries: BTreeMap<String, Run>,
     rules: Vec<ApprovalRule>,
     bot_notes: Vec<String>,
+    bot: Option<String>,
     refuses_start: String,
 }
 
@@ -843,6 +844,7 @@ impl HostSessions for Daemon {
             agent: world.agent,
             kind: Kind::Chat.as_str().into(),
             state: world.state,
+            bot: world.bot,
             ..Session::default()
         }))
     }

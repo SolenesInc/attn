@@ -68,7 +68,9 @@ type Attn struct {
 	Input string            `json:"input"`
 	From  protocol.ChatFrom `json:"from"`
 	Text  string            `json:"text"`
-	At    int64             `json:"at"`
+	// Held: the person reads the words of the run that this starts once the run has ended, because the agent may hide them.
+	Held bool  `json:"held,omitempty"`
+	At   int64 `json:"at"`
 }
 
 type Assistant struct {
@@ -180,6 +182,10 @@ const (
 	NoticeCompactionFailed NoticeEvent = "compaction_failed"
 	NoticeInstructions     NoticeEvent = "instructions"
 	NoticeCommands         NoticeEvent = "commands"
+	// NoticeHidden: the agent hid the words of its open run from the person.
+	NoticeHidden NoticeEvent = "hidden"
+	// NoticeReported: a routine's run reported Text to its bot.
+	NoticeReported NoticeEvent = "reported"
 )
 
 type CompactTrigger string
@@ -235,7 +241,7 @@ type Model struct {
 }
 
 func (n Notice) Quiet() bool {
-	return (n.Model != nil || n.Instructions != nil || n.Event == NoticeCommands) && n.Author == nil && n.Text == ""
+	return n.Event == NoticeHidden || n.Event == NoticeReported || (n.Model != nil || n.Instructions != nil || n.Event == NoticeCommands) && n.Author == nil && n.Text == ""
 }
 
 type Withdrawn struct {

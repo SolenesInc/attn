@@ -24,4 +24,12 @@ pub const COMMANDS: &[Command] = &[
         args: &[
         ],
     },
+    Command {
+        name: "hide",
+        result: true,
+        runs_without_daemon: false,
+        usage: &[],
+        args: &[
+        ],
+    },
 ];

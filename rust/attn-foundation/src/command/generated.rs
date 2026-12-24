@@ -288,6 +288,7 @@ pub(super) static SPECS: &[Spec] = &[
     Spec { name: "routine ls", needs_session: false, anyone: false, session_flag: false, runs_without_daemon: false, runs_here: false, caller: "", session_target: false, fixes: &[("no_bot", "Pass {bot}. Only a bot's own agent leaves it out."), ("bot_not_found", "Name a bot that bot_ls lists.")] },
     Spec { name: "routine new", needs_session: true, anyone: false, session_flag: false, runs_without_daemon: false, runs_here: false, caller: "", session_target: false, fixes: &[("no_bot", "Pass {bot}. Only a bot's own agent leaves it out."), ("bot_not_found", "Name a bot that bot_ls lists."), ("exists", "Pick another {name}, or change that routine with routine_set."), ("bad_schedule", "Give {cron} five fields, such as 30 8 * * 1-5, or {at} one local date and time, such as 2026-12-23T09:00.")] },
     Spec { name: "routine remove", needs_session: true, anyone: false, session_flag: false, runs_without_daemon: false, runs_here: false, caller: "", session_target: false, fixes: &[("no_bot", "Pass {bot}. Only a bot's own agent leaves it out."), ("bot_not_found", "Name a bot that bot_ls lists."), ("not_found", "Name a routine that routine_ls lists."), ("revision_conflict", "Read the routine again with routine_show, then remove it if you still want to.")] },
+    Spec { name: "routine report", needs_session: true, anyone: false, session_flag: false, runs_without_daemon: false, runs_here: false, caller: "", session_target: false, fixes: &[] },
     Spec { name: "routine revert", needs_session: true, anyone: false, session_flag: false, runs_without_daemon: false, runs_here: false, caller: "", session_target: false, fixes: &[("no_bot", "Pass {bot}. Only a bot's own agent leaves it out."), ("bot_not_found", "Name a bot that bot_ls lists."), ("not_found", "Name a routine that routine_ls lists. Name a removed one by its id."), ("nothing_to_revert", "Change the routine with routine_set."), ("exists", "Rename the bot's other routine with routine_set, then revert."), ("revision_conflict", "Read the routine again with routine_show, then revert it if you still want to.")] },
     Spec { name: "routine run", needs_session: true, anyone: false, session_flag: false, runs_without_daemon: false, runs_here: false, caller: "", session_target: false, fixes: &[("no_bot", "Pass {bot}. Only a bot's own agent leaves it out."), ("bot_not_found", "Name a bot that bot_ls lists."), ("not_found", "Name a routine that routine_ls lists."), ("off", "Turn it on first with routine_set."), ("working", "Run it again once that run has ended.")] },
     Spec { name: "routine set", needs_session: true, anyone: false, session_flag: false, runs_without_daemon: false, runs_here: false, caller: "", session_target: false, fixes: &[("nothing_to_set", "Pass at least one of {name}, {cron}, {at}, {prompt}, {time_zone}, {catch_up} or {enabled}."), ("no_bot", "Pass {bot}. Only a bot's own agent leaves it out."), ("bot_not_found", "Name a bot that bot_ls lists."), ("not_found", "Name a routine that routine_ls lists."), ("exists", "Pick a {name} no other routine of the bot has."), ("bad_schedule", "Give {cron} five fields, such as 30 8 * * 1-5, or {at} one local date and time, such as 2026-12-23T09:00."), ("revision_conflict", "Read the routine again with routine_show, then make your change to it.")] },
@@ -374,6 +375,7 @@ pub(super) static SPECS: &[Spec] = &[
     Spec { name: "tile shot", needs_session: true, anyone: true, session_flag: true, runs_without_daemon: false, runs_here: false, caller: "", session_target: false, fixes: &[("not_shown", "Do what the message says."), ("app_unavailable", "Try again when the user has attn's window on screen."), ("refused", "Do what the message says."), ("bad_capture", "Take the picture again."), ("write_failed", "Pass a {to} in a folder you can write to.")] },
     Spec { name: "tile show", needs_session: false, anyone: true, session_flag: true, runs_without_daemon: false, runs_here: false, caller: "", session_target: false, fixes: &[("no_method", "Name a method that {attn tile show} lists for the tile.")] },
     Spec { name: "tile wait", needs_session: false, anyone: true, session_flag: true, runs_without_daemon: false, runs_here: false, caller: "", session_target: false, fixes: &[("no_event", "Wait for an event that {attn tile show} lists for the tile."), ("timeout", "Read the current value with a method of the tile, or wait again."), ("tile_closed", "Find the tile again with {attn tile ls}."), ("not_running", "Ask the person to start the module's program with {attn module start}.")] },
+    Spec { name: "turn hide", needs_session: true, anyone: false, session_flag: false, runs_without_daemon: false, runs_here: false, caller: "", session_target: false, fixes: &[] },
     Spec { name: "turn open", needs_session: true, anyone: false, session_flag: false, runs_without_daemon: false, runs_here: false, caller: "", session_target: false, fixes: &[] },
     Spec { name: "turn settle", needs_session: true, anyone: false, session_flag: false, runs_without_daemon: false, runs_here: false, caller: "", session_target: false, fixes: &[] },
     Spec { name: "vent", needs_session: true, anyone: false, session_flag: true, runs_without_daemon: false, runs_here: false, caller: "", session_target: false, fixes: &[] },
@@ -1707,6 +1709,13 @@ pub struct RoutineRemoveArgs {
 
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
+pub struct RoutineReportArgs {
+    #[serde(deserialize_with = "zero_if_null")]
+    pub report: String,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
 pub struct RoutineRevertArgs {
     #[serde(deserialize_with = "zero_if_null")]
     pub routine: String,
@@ -2692,6 +2701,11 @@ pub struct TileWaitArgs {
     #[serde(deserialize_with = "zero_if_null")]
     pub event: String,
     pub timeout: Option<i64>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct TurnHideArgs {
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]

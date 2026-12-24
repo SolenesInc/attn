@@ -363,7 +363,7 @@ impl View {
         } else if working {
             state.status = "working".into();
             state.since = nonzero(self.run.at);
-            state.silent = truthy(self.run.speech.waits());
+            state.silent = truthy(self.run.speech.unseen());
         }
         if working {
             stops = Some(self.run.entry);

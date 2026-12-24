@@ -434,7 +434,7 @@ func TestEveryCommandOfAttnsThatACardRunsEnds(t *testing.T) {
 
 	const ok, refused = homegateway.HomeGatewayActionOutcomeOk, homegateway.HomeGatewayActionOutcomeRefused
 	phone.ended(phone.runs("routine.run", map[string]any{"routine": routine}, nil), ok, "")
-	r.HeadlessTask().Answer("NO_REPLY")
+	r.HeadlessTask().Answer(noWords)
 	r.awaitRun(routine, "to end", func(run protocol.RoutineRun) bool { return run.Outcome != nil })
 	long := strings.Repeat("n", 500)
 	for _, ran := range []struct {

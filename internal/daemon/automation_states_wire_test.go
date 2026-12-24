@@ -29,7 +29,7 @@ func TestTheAppReadsAProfilesAutomationsWithTheirRunsAndKeptVersions(t *testing.
 	r := newRoutineWorld(t)
 	rent := r.hourly("Rent check", "Check the rent.")
 	r.run("Rent check")
-	r.HeadlessTask().Answer("The rent is paid.\nSee [rent.md].")
+	r.reports(rent.ID, "The rent is paid.\nSee [rent.md].")
 	r.takesNote("The rent is paid.")
 	run := r.awaitOutcome(rent.ID, "answered")
 	var sweep protocol.AutomationDefinitionSummary
@@ -89,7 +89,7 @@ func TestAnAgentOnNoDesktopOpensBesideTheAgentItIsAskedToOpenBeside(t *testing.T
 	r := newRoutineWorld(t)
 	rent := r.hourly("Rent check", "Check the rent.")
 	r.run("Rent check")
-	r.HeadlessTask().Answer(noReply)
+	r.HeadlessTask().Answer(noWords)
 	r.awaitOutcome(rent.ID, "no_reply")
 	if shown := requestShowSession(r.app, string(r.bot.SessionID)); !shown.Success {
 		t.Fatalf("show the bot chat: %s", protocol.Deref(shown.Error))

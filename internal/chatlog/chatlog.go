@@ -277,10 +277,16 @@ type Place struct {
 	Card Card
 }
 
+// Note puts a notice on the open run, in place of the one of the same event that the run has. It is refused with
+// ErrNotRunning when no run is open. NoticeHidden needs a run that attn's input started, and is refused with ErrPersonWrote
+// once the person wrote in the run.
+type Note struct{ Notice Notice }
+
 func (Add) change()    {}
 func (Append) change() {}
 func (Set) change()    {}
 func (Place) change()  {}
+func (Note) change()   {}
 
 type InputChange interface{ inputChange() }
 
@@ -369,6 +375,8 @@ type Read struct {
 var ErrConflict = errors.New("chatlog: batch contradicts the log")
 
 var ErrNotRunning = errors.New("chatlog: what the batch is for no longer runs")
+
+var ErrPersonWrote = errors.New("chatlog: the person wrote in the open run")
 
 var ErrRemoved = errors.New("chatlog: the chat's log is removed")
 
@@ -679,8 +687,38 @@ func (w *writer) entry(ch Change) error {
 		}
 		w.touched[ch.ID] = ch.Data
 		return nil
+	case Note:
+		return w.note(ch.Notice)
 	}
 	return fmt.Errorf("chatlog: unknown change %T", ch)
+}
+
+func (w *writer) note(notice Notice) error {
+	run, err := w.openRun()
+	if err != nil {
+		return err
+	}
+	if run == "" {
+		return ErrNotRunning
+	}
+	if notice.Event == NoticeHidden {
+		speech, err := speechBefore(w.ctx, w.tx, w.chat, math.MaxInt64, w.touched)
+		switch {
+		case err != nil:
+			return err
+		case speech.wrote:
+			return ErrPersonWrote
+		case !speech.ByAttn():
+			return ErrNotRunning
+		}
+	}
+	id := string(notice.Event) + "/" + run
+	if _, err := w.load(id); errors.Is(err, ErrConflict) {
+		return w.entry(Add{ID: id, Data: notice})
+	} else if err != nil {
+		return err
+	}
+	return w.entry(Set{ID: id, Data: notice})
 }
 
 func (w *writer) openRun() (string, error) {
@@ -718,7 +756,7 @@ func speechBefore(ctx context.Context, q querier, chat string, before int64, tou
 		return speech, err
 	}
 	if err == nil && opener != KindAttn {
-		return Speech{begun: true}, nil
+		return Speech{begun: true, wrote: opener == KindUser}, nil
 	}
 	rows, err := q.QueryContext(ctx, `SELECT id, kind, data FROM entry WHERE chat = ? AND seq < ? AND kind IN (?, ?, ?, ?)
 		AND seq > COALESCE((SELECT seq FROM entry WHERE chat = ? AND seq < ? AND kind = ? ORDER BY seq DESC LIMIT 1), 0) ORDER BY seq`,

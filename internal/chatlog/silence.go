@@ -16,15 +16,14 @@ const CardEntry = "card/"
 // HandedEntry starts the id of the entry of an input that an agent took. The input's id follows.
 const HandedEntry = "u/"
 
-// NoReplyText is what an agent writes, and nothing else, when attn's input needs nothing from the person.
-const NoReplyText = "NO_REPLY"
-
 // Speech is what a run has said so far to the person.
 type Speech struct {
 	begun     bool
 	continued bool
 	byAttn    bool
-	shows     bool
+	held      bool
+	hidden    bool
+	wrote     bool
 	words     bool
 }
 
@@ -32,37 +31,38 @@ func (s *Speech) Hear(d Data) {
 	if n, ok := d.(Notice); ok && n.Event == NoticeContinued && !s.begun {
 		s.continued, s.byAttn = true, n.ByAttn
 	}
+	if n, ok := d.(Notice); ok && n.Event == NoticeHidden {
+		s.hidden = true
+	}
 	if !InRun(d) {
 		return
 	}
 	if !s.begun {
-		_, attns := d.(Attn)
-		s.begun, s.byAttn = true, attns && (s.byAttn || !s.continued)
+		handed, attns := d.(Attn)
+		s.begun, s.held, s.byAttn = true, handed.Held, attns && (s.byAttn || !s.continued)
 	}
 	switch d := d.(type) {
 	case User:
-		s.shows = true
+		s.wrote = true
 	case Assistant:
-		said := strings.TrimSpace(d.Text)
-		if !strings.HasPrefix(NoReplyText, said) {
-			s.shows = true
-		}
-		if said != "" && said != NoReplyText {
-			s.words = true
-		}
+		s.words = s.words || strings.TrimSpace(d.Text) != ""
 	}
 }
 
 // ByAttn holds for a run that attn's input started, and for one that continues such a run.
 func (s Speech) ByAttn() bool { return s.begun && s.byAttn }
 
-// HoldsWords holds while all the open run said could still become NoReplyText.
-func (s Speech) HoldsWords() bool { return s.ByAttn() && !s.shows }
+// HoldsWords holds while the person may still never read what the open run said.
+func (s Speech) HoldsWords() bool { return s.ByAttn() && !s.wrote && (s.held || !s.words) }
 
 // Waits holds while the open run shows nothing. A run that the person continued shows from its start.
 func (s Speech) Waits() bool { return s.HoldsWords() && !s.continued }
 
-func (s Speech) silent() bool { return s.HoldsWords() && !s.words }
+// Unseen holds while the open run has said nothing and a screen does not show that it works. A held run shows that it
+// works.
+func (s Speech) Unseen() bool { return s.Waits() && !s.held }
+
+func (s Speech) silent() bool { return s.ByAttn() && !s.wrote && (s.hidden || !s.words) }
 
 // LastSaid is the newest entry with words for the person: a reply, or a card whose key speaks. A run that showed
 // nothing has no reply.

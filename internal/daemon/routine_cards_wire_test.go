@@ -116,7 +116,7 @@ func TestAOneTimeRoutineLeavesNoCardWhenItsTimeHasPassed(t *testing.T) {
 	at := r.now().In(time.UTC).Add(time.Hour).Truncate(time.Hour)
 	made := runBot[protocol.Routine](t, r.cli, "routine new", command.RoutineNewArgs{Bot: r.bot.ID, Name: "Call the bank", Prompt: "Remind me.", At: at.Format("2006-01-02T15:04"), TimeZone: "UTC"})
 	r.nextHour()
-	r.HeadlessTask().Answer("Call the bank.")
+	r.reports(made.ID, "Call the bank.")
 	r.takesNote("Call the bank.")
 	for !r.routine(made.ID).Removed {
 		awaitAutomationChanged(r.app, made.ID)
@@ -201,9 +201,9 @@ func TestARoutineRunThatCouldNotFinishIsShownOnceAndStaysTheBotsLastLine(t *test
 	}
 
 	r.run("Gas check")
-	r.HeadlessTask().Answer("Nothing new.")
 	mark := len(r.app.Log())
-	r.HeadlessTask().Answer(noReply)
+	r.reports(gas.ID, "Nothing new.")
+	r.HeadlessTask().Answer(noWords)
 	r.awaitOutcome(gas.ID, "answered")
 	turnEnded(r.app, string(r.bot.SessionID), mark)
 	r.awaitOwed("after a run of the bot that said nothing", line)
@@ -248,9 +248,9 @@ func TestARoutineRunThatCouldNotFinishIsShownOnceAndStaysTheBotsLastLine(t *test
 	r.awaitWaiting("after a run whose agent did not start", next)
 	setSetting(t, r.app, "claude_chat_executable", "")
 
-	r.hourly("Water check", "Check the water.")
+	water := r.hourly("Water check", "Check the water.")
 	r.run("Water check")
-	r.HeadlessTask().Answer("Nothing new.")
+	r.reports(water.ID, "Nothing new.")
 	r.HeadlessTask().Fail("the network is down")
 	phone.expect("run_failed", "")
 }
@@ -335,7 +335,7 @@ func botWithAQuestion(t *testing.T) *routineWorld {
 		case strings.Contains(task.Prompt, "Classify how this assistant message ends"):
 			task.Answer(`{"verdict":"WAITING"}`)
 		case strings.Contains(task.Prompt, "Check the rent."):
-			task.Answer(noReply)
+			task.Answer(noWords)
 		default:
 			task.Answer("Serve the pages")
 		}
@@ -399,7 +399,7 @@ func TestABotThatWaitsSinceARunDidNotStartRestsOnceARoutineStartsAfterARestart(t
 	r.run("Rent check")
 	started := r.HeadlessTask()
 	r.awaitState(r.bot.SessionID, protocol.SessionStateIdle)
-	started.Answer(noReply)
+	started.Answer(noWords)
 }
 
 func TestABotWhoseFirstStartWasRetriedRestsOnceARoutineStartsAfterARunThatDidNot(t *testing.T) {
@@ -412,7 +412,7 @@ func TestABotWhoseFirstStartWasRetriedRestsOnceARoutineStartsAfterARunThatDidNot
 	readable()
 	for range 2 {
 		r.run("Rent check")
-		r.HeadlessTask().Answer(noReply)
+		r.HeadlessTask().Answer(noWords)
 		r.settle()
 		r.awaitState(r.bot.SessionID, protocol.SessionStateWaitingInput)
 		r.restart()
@@ -424,7 +424,7 @@ func TestABotWhoseFirstStartWasRetriedRestsOnceARoutineStartsAfterARunThatDidNot
 	r.runWithoutAgent("Rent check")
 	r.awaitState(r.bot.SessionID, protocol.SessionStateWaitingInput)
 	r.run("Rent check")
-	r.HeadlessTask().Answer(noReply)
+	r.HeadlessTask().Answer(noWords)
 	r.awaitState(r.bot.SessionID, protocol.SessionStateIdle)
 }
 
@@ -454,6 +454,6 @@ func TestABotThatCompactsWhileItWaitsSinceARunDidNotStartRestsOnceARoutineStarts
 	})
 	r.awaitState(r.bot.SessionID, protocol.SessionStateWaitingInput)
 	r.run("Rent check")
-	r.HeadlessTask().Answer(noReply)
+	r.HeadlessTask().Answer(noWords)
 	r.awaitState(r.bot.SessionID, protocol.SessionStateIdle)
 }

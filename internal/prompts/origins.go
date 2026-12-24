@@ -129,7 +129,7 @@ func originRecipients() []Recipient {
 					Choose(Enabled(automationsQueue), closeWhenDone(openTurn), inQueue))),
 			On("member-message", "inbox_content", "A run of an automation addressed to a crew member, saved in the member's mailbox: names the automation, carries its configured message, then the untrusted-data contract.",
 				Join("", Use("automation.member-message", "content/automation/member-message.md", Bind("definition", Quoted(automationName)), Bind("brief", Input(brief))), occurrenceData)),
-			On("routine-run", "user_message", "A run of a bot's routine, as attn's prompt in its routine chat: what the run may do and what its answer becomes, the newest part of the bot chat, then the routine's prompt.",
+			On("routine-run", "user_message", "A run of a bot's routine, as attn's prompt in its routine chat: what the run may do and how it reports, the newest part of the bot chat, then the routine's prompt.",
 				Compose(
 					Use("automation.routine-run", "content/automation/routine-run.md", Bind("name", Quoted(automationName)), Bind("due", Input(TextField("due", "When the run was due, on the home's clock, such as Mon 21 Dec 2026 08:30 CET.")))),
 					When(Present(newestTalk), Use("automation.routine-run-newest", "content/automation/routine-run-newest.md", Bind("newest", Input(newestTalk)))),
@@ -142,7 +142,7 @@ func originRecipients() []Recipient {
 				Use("automation.routine-note", "content/automation/routine-note.md", Bind("text", routineChange(
 					Use("automation.bot-routine-reverted", "content/automation/bot-routine-reverted.md", Bind("name", Quoted(automationName))),
 					Use("automation.bot-routine-changed", "content/automation/bot-routine-changed.md", Bind("name", Quoted(automationName))))))),
-			On("routine-result", "user_message", "What a run in a routine chat answered, handed to the bot in its bot chat as attn's note.",
+			On("routine-result", "user_message", "What a run in a routine chat reported, handed to the bot in its bot chat as attn's note.",
 				Use("automation.routine-result", "content/automation/routine-result.md",
 					Bind("name", Quoted(automationName)),
 					Bind("at", Input(TextField("at", "When the run was due, as a clock time on the home's clock."))),

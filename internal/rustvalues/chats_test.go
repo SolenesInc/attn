@@ -45,6 +45,7 @@ type changeAsked struct {
 	Add    *dataAsked `json:"add,omitempty"`
 	Set    *dataAsked `json:"set,omitempty"`
 	Place  *dataAsked `json:"place,omitempty"`
+	Note   *dataAsked `json:"note,omitempty"`
 	Append *[2]string `json:"append,omitempty"`
 }
 
@@ -145,6 +146,8 @@ func (a batchAsked) batch() chatlog.Batch {
 			b.Entries = append(b.Entries, chatlog.Set{ID: change.Set.ID, Data: change.Set.data()})
 		case change.Place != nil:
 			b.Entries = append(b.Entries, chatlog.Place{ID: change.Place.ID, Card: change.Place.data().(chatlog.Card)})
+		case change.Note != nil:
+			b.Entries = append(b.Entries, chatlog.Note{Notice: change.Note.data().(chatlog.Notice)})
 		default:
 			b.Entries = append(b.Entries, chatlog.Append{ID: change.Append[0], Text: change.Append[1]})
 		}
@@ -208,7 +211,7 @@ type chatStep struct {
 }
 
 func askChats(t *testing.T, ask func(string, func(string) string, ...string)) {
-	scenarios := []string{aSilentRunPastTheWindow(), anAnsweredRunPastTheWindow(), aProgramLeavesTheWindow(), aChatChangesHarness(), longWords(), rowsChangeBehindANewOne(), compactingAndCommands()}
+	scenarios := []string{aSilentRunPastTheWindow(), anAgentHidesItsWordsAndReports(), anAnsweredRunPastTheWindow(), aProgramLeavesTheWindow(), aChatChangesHarness(), longWords(), rowsChangeBehindANewOne(), compactingAndCommands()}
 	for seed := range uint64(6) {
 		scenarios = append(scenarios, madeUpChat(seed))
 	}
@@ -352,7 +355,7 @@ func reads(log *chatlog.Log, chat *chatlog.Chat, at int64) string {
 		return []any{told.Instructions, told.RoutineChanges}, err
 	}
 	speech := func(s chatlog.Speech, err error) (any, error) {
-		return []bool{s.ByAttn(), s.HoldsWords(), s.Waits()}, err
+		return []bool{s.ByAttn(), s.HoldsWords(), s.Waits(), s.Unseen()}, err
 	}
 	step, err := chat.ReadStep(ctx)
 	h := step.Head
@@ -442,6 +445,10 @@ func commits(changes ...changeAsked) chatStep { return chatStep{Commit: &batchAs
 
 func adds(id string, data chatlog.Data) changeAsked { return changeAsked{Add: anEntry(id, data)} }
 
+func notes(event chatlog.NoticeEvent, text string, at int64) changeAsked {
+	return changeAsked{Note: anEntry("", chatlog.Notice{Event: event, Text: text, At: at})}
+}
+
 func readsAt(at int64) chatStep { return chatStep{Read: &at} }
 
 func aCall(tool chatlog.ToolKind, subject string, status chatlog.CallStatus, started int64) chatlog.Call {
@@ -452,13 +459,35 @@ func aSilentRunPastTheWindow() string {
 	pull := chatStep{Pull: true}
 	steps := []chatStep{
 		commits(adds("u1", chatlog.User{Input: "u1", Author: ana, Text: "hello", At: 1}), adds("a1", chatlog.Assistant{Text: "hi"}), adds("e1", chatlog.End{Outcome: chatlog.Answered, At: 2})), pull,
-		commits(adds("n1", chatlog.Attn{Input: "n1", From: lead, Text: "check the build", At: 3})), pull,
+		commits(adds("n1", chatlog.Attn{Input: "n1", From: lead, Text: "check the build", Held: true, At: 3})), pull,
 	}
 	for i := range timeline.WindowMax + 2 {
 		steps = append(steps, commits(adds(fmt.Sprint("c", i), aCall(chatlog.ToolRead, "go.mod", chatlog.CallRunning, int64(4+i)))))
 	}
-	return jsonOf(append(steps, pull, chatStep{Reopen: true}, chatStep{Rows: &rowsAsked{}}, commits(adds("a2", chatlog.Assistant{Text: "NO"})), pull, commits(changeAsked{Append: &[2]string{"a2", "PE, it is red"}}), pull, chatStep{Reopen: true},
+	return jsonOf(append(steps, pull, chatStep{Reopen: true}, chatStep{Rows: &rowsAsked{}}, commits(adds("a2", chatlog.Assistant{Text: "It"})), pull, commits(changeAsked{Append: &[2]string{"a2", " is red"}}), pull, chatStep{Reopen: true},
 		commits(adds("e2", chatlog.End{Outcome: chatlog.Answered, At: 200})), pull, chatStep{Rows: &rowsAsked{From: 1}}, chatStep{Rows: &rowsAsked{To: 50, Limit: 3}}))
+}
+
+func anAgentHidesItsWordsAndReports() string {
+	pull, all := chatStep{Pull: true}, chatStep{Rows: &rowsAsked{From: 1}}
+	attn := func(id string, held bool) changeAsked {
+		return adds(id, chatlog.Attn{Input: id, From: lead, Text: "You have mail.", Held: held, At: 1})
+	}
+	wrote := func(id string) changeAsked {
+		return adds(id, chatlog.User{Input: id, Author: ana, Text: "hello", At: 1})
+	}
+	said := func(id string) changeAsked { return adds(id, chatlog.Assistant{Text: "Nothing for you.", At: 2}) }
+	ended := func(id string) changeAsked { return adds(id, chatlog.End{Outcome: chatlog.Answered, At: 9}) }
+	hides := commits(notes(chatlog.NoticeHidden, "", 3))
+	card := changeAsked{Place: anEntry("card/speaks", chatlog.Card{Module: "notes", Screen: "s", Text: "Pinned", At: 4})}
+	return jsonOf([]chatStep{
+		hides, commits(notes(chatlog.NoticeReported, "too early", 1)),
+		commits(attn("n1", true)), pull, readsAt(9), commits(said("a1")), pull, readsAt(9), hides, commits(card), pull, readsAt(9), hides, {Reopen: true}, commits(ended("e1")), pull, all, readsAt(99), hides,
+		commits(attn("n2", false)), pull, readsAt(99), commits(said("a2")), pull, commits(notes(chatlog.NoticeReported, "The build is red.", 5)), commits(notes(chatlog.NoticeReported, "The build is green.", 6)), pull, commits(ended("e2")), pull, all,
+		commits(attn("n3", true)), commits(said("a3")), hides, commits(wrote("u3")), hides, pull, readsAt(99), commits(ended("e3")), pull, all,
+		commits(wrote("u4")), hides, commits(said("a4"), ended("e4")), pull, all, readsAt(99),
+		commits(adds("m5", chatlog.Notice{Event: chatlog.NoticeContinued, At: 7}), said("a5")), hides, pull,
+	})
 }
 
 func anAnsweredRunPastTheWindow() string {
@@ -609,11 +638,11 @@ func madeUpChat(seed uint64) string {
 			return []changeAsked{adds(id, chatlog.User{Input: id, Author: []chatlog.Author{ana, {}}[r.IntN(2)], Text: of("hi", "go on", ""), Shown: of("", "", "shown"), At: now()})}
 		case 2, 3:
 			id := next("n")
-			return []changeAsked{adds(id, chatlog.Attn{Input: id, From: lead, Text: "You have mail.", At: now()})}
+			return []changeAsked{adds(id, chatlog.Attn{Input: id, From: lead, Text: "You have mail.", Held: one(2), At: now()})}
 		case 4, 5, 6:
 			id := next("a")
 			texts, ids = append(texts, id), append(ids, id)
-			return []changeAsked{adds(id, chatlog.Assistant{Text: of("", "NO", "NO_REPLY", "NO_REPLY\n", " \n", "Working on it.", "[[STATE: idle]]", "é"), At: now()})}
+			return []changeAsked{adds(id, chatlog.Assistant{Text: of("", " \n", "Working on it.", "Nothing for you.", "[[STATE: idle]]", "é"), At: now()})}
 		case 7:
 			id := next("r")
 			texts = append(texts, id)
@@ -643,7 +672,7 @@ func madeUpChat(seed uint64) string {
 			if len(texts) == 0 {
 				return nil
 			}
-			return []changeAsked{{Append: &[2]string{texts[len(texts)-1-r.IntN(min(2, len(texts)))], of("_REPLY", " more", "é", "", "\n")}}}
+			return []changeAsked{{Append: &[2]string{texts[len(texts)-1-r.IntN(min(2, len(texts)))], of(" more", "é", "", "\n")}}}
 		case 13:
 			end := chatlog.End{Outcome: []chatlog.Outcome{chatlog.Answered, chatlog.Answered, chatlog.Answered, chatlog.Interrupted, chatlog.Failed, chatlog.CutShort}[r.IntN(6)], At: now(), Harness: of("", "claude"), Model: of("", "opus")}
 			if one(2) {
@@ -664,6 +693,9 @@ func madeUpChat(seed uint64) string {
 			}
 			made++
 			return []changeAsked{{Place: anEntry(id, chatlog.Card{Module: "notes", Screen: "s", Text: "Pinned", At: now()})}}
+		}
+		if one(3) {
+			return []changeAsked{notes([]chatlog.NoticeEvent{chatlog.NoticeHidden, chatlog.NoticeReported}[r.IntN(2)], "All green.", now())}
 		}
 		n := chatlog.Notice{Event: []chatlog.NoticeEvent{chatlog.NoticeInterrupted, chatlog.NoticeContinued, chatlog.NoticeInfo, chatlog.NoticeReset, chatlog.NoticeModel, chatlog.NoticeCompacting, chatlog.NoticeCompacted, chatlog.NoticeCommands, chatlog.NoticeInstructions}[r.IntN(9)], At: now(), Text: of("", "", "words")}
 		if one(2) {

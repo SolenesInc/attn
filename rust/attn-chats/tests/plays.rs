@@ -415,6 +415,25 @@ macro_rules! stops_during_a_start {
 
 stops_during_a_start! { claude pi attnx }
 
+async fn bot_chat(harness: &str, recording: PathBuf) {
+    agrees(harness, &format!("bot/{harness}"), async |stage| {
+        stage.change_world(&serde_json::json!({"bot": "b-1"}));
+        recorded::play(stage, &recording, None).await;
+    })
+    .await;
+}
+
+/// Recordings in which attn writes to the agent, so its notes hold the bot's words back.
+#[tokio::test(flavor = "multi_thread")]
+async fn bot_chat_of_claude() {
+    bot_chat("claude", recorded::claude("asks")).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn bot_chat_of_pi() {
+    bot_chat("pi", recorded::acp("work")).await;
+}
+
 /// Sessions in which chance picks what the person, the program and the clock do. They reach what no recording does.
 macro_rules! random_sessions {
     ($($name:ident: $harness:literal $recording:literal $seed:literal;)*) => {$(

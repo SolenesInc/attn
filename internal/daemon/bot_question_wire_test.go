@@ -513,15 +513,15 @@ func TestASeenQuestionLosesItsUnreadMarkAndStaysTheBotsLastLineUntilItIsAnswered
 
 func TestAQuestionFromARunThatShowsNothingOpensTheBotsTurnOnce(t *testing.T) {
 	r, phone := askingBot(t)
-	r.hourly("Rent check", "Check the rent.")
+	rent := r.hourly("Rent check", "Check the rent.")
 	silently := func(during func()) {
 		t.Helper()
 		r.run("Rent check")
-		r.HeadlessTask().Answer("The rent is due.")
 		mark := len(r.app.Log())
+		r.reports(rent.ID, "The rent is due.")
 		note := r.HeadlessTask()
 		during()
-		note.Answer(noReply)
+		note.Answer(noWords)
 		turnEnded(r.app, string(r.bot.SessionID), mark)
 	}
 	silently(func() { askFrom(t, r.cli, r.bot.SessionID, "", firstJobAsk, "What first?", r.Path("shop")) })

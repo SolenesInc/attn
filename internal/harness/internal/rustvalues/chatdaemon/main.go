@@ -47,6 +47,7 @@ type world struct {
 	Binaries                      map[string]run
 	Rules                         []protocol.ApprovalRule
 	BotNotes                      []string
+	Bot                           *string
 	RefusesStart                  string
 }
 
@@ -456,7 +457,7 @@ func (s sessions) Get(id harness.SessionID) *protocol.Session {
 		return nil
 	}
 	w := s.d.now()
-	return &protocol.Session{ID: protocol.SessionID(id), Directory: w.Dir, Agent: w.Agent, Kind: harness.Chat, State: protocol.SessionState(w.State)}
+	return &protocol.Session{ID: protocol.SessionID(id), Directory: w.Dir, Agent: w.Agent, Kind: harness.Chat, State: protocol.SessionState(w.State), Bot: w.Bot}
 }
 
 func (s sessions) List() []*protocol.Session {

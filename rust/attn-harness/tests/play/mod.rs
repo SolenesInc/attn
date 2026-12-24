@@ -58,6 +58,7 @@ enum ChangeAsked {
     Add(DataAsked),
     Set(DataAsked),
     Place(DataAsked),
+    Note(DataAsked),
     Append(String, String),
 }
 
@@ -166,6 +167,10 @@ fn change(asked: ChangeAsked) -> Change {
         ChangeAsked::Place(entry) => match entry.data() {
             Data::Card(card) => Change::Place { id: entry.id, card },
             data => panic!("{data:?} is no card"),
+        },
+        ChangeAsked::Note(entry) => match entry.data() {
+            Data::Notice(notice) => Change::Note(notice),
+            data => panic!("{data:?} is no notice"),
         },
         ChangeAsked::Append(id, text) => Change::Append { id, text },
     }
@@ -460,7 +465,12 @@ fn told(told: BotTold) -> String {
 }
 
 fn speech(speech: Speech) -> String {
-    list![speech.by_attn(), speech.holds_words(), speech.waits()]
+    list![
+        speech.by_attn(),
+        speech.holds_words(),
+        speech.waits(),
+        speech.unseen()
+    ]
 }
 
 async fn reads(log: &Log, chat: &Chat, at: i64) -> String {

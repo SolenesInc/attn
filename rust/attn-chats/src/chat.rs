@@ -264,7 +264,7 @@ pub fn unsent(stored: &[Input], end: &End, at: i64) -> (Vec<InputChange>, Vec<Ch
             add(format!("n/unsent/c/{}", input.id), Data::Notice(failed));
             continue;
         }
-        let Add { id, data } = handed(input, at);
+        let Add { id, data } = handed(input, false, at);
         add(id, data);
         let ended = End { at, ..end.clone() };
         add(format!("end/{}", input.id), Data::End(ended));
@@ -802,6 +802,11 @@ impl Chat {
         let from = Reporter::Session(self.id.clone());
         let events = self.host().events();
         events.compacting(&from, open, COMPACTION_TRIGGER).await;
+    }
+
+    async fn is_a_bots(&self) -> bool {
+        let session = self.host().sessions().get(&self.id).await;
+        session.is_some_and(|session| session.bot.is_some())
     }
 
     /// The number of the stop that the agent has not been told of, or 0.
