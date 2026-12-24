@@ -124,6 +124,9 @@ var session = Recipient{
 				When(Present(botName), Compose(
 					Use("session.bot-tools", "content/session/bot-tools.md",
 						Bind("name", Input(botName)), Bind("id", Input(botID)), Bind("folder", Input(botFolder)),
+						Bind("ids", Choose(Enabled(botChat),
+							Use("session.bot-ids-chat", "content/session/bot-ids-chat.md"),
+							Use("session.bot-ids-routine", "content/session/bot-ids-routine.md"))),
 						Bind("card", When(Enabled(botChat), Use("session.bot-ask-card", "content/session/bot-ask-card.md")))),
 					When(Enabled(botInstructionsCleared), Use("session.bot-instructions-cleared", "content/session/bot-instructions-cleared.md")),
 					Choose(Present(botInstructions),
@@ -134,15 +137,17 @@ var session = Recipient{
 				launchAttnMap,
 				When(Present(intentMap), Input(intentMap)),
 				agentGuidance,
-				When(Enabled(gardenAvailable), Compose(
-					gardenRules,
-					cliTeaching(gardenCLI, "seed"),
-					When(Enabled(gardenV2Enabled), Compose(
-						gardenV2Rules,
-						When(Present(gardenBeds), gardenV2Beds),
-						cliTeaching(gardenV2CLI, "seed"),
-					)),
-				)),
+				When(Enabled(gardenAvailable), Choose(Enabled(botChat),
+					Use("session.bot-seeds-agents-bots", "content/session/bot-seeds-agents-bots.md"),
+					Compose(
+						gardenRules,
+						cliTeaching(gardenCLI, "seed"),
+						When(Enabled(gardenV2Enabled), Compose(
+							gardenV2Rules,
+							When(Present(gardenBeds), gardenV2Beds),
+							cliTeaching(gardenV2CLI, "seed"),
+						)),
+					))),
 				cliTeaching(queueGuidance, "turn", "agent"),
 				When(Enabled(asksEnabled), Compose(Choose(Enabled(botChat), Compose(), askRules), cliTeaching(askCLI, "ask"))),
 				When(Enabled(ventEnabled), cliTeaching(ventGuidance, "vent")),
