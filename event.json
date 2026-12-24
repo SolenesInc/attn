@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "The Rust keychain write starts security outside the guarded spawn on macOS",
+  "at": "2026-12-24T09:35:22.109Z",
+  "detail": "Found by review-main pass 230 (unit D, seed s-evb6jd), confirmed by a fresh verifier. Culprit: 1fda05e846d39a25f8f431f5d33ee47edf91289d, head 0099db2107609895645fcb2f048bc1f6af0bb319.\n\nLocation: rust/attn-foundation/src/keychain/security.rs:56 and 118-123.\n\nTrigger: keychain::security::running::set on macOS. The builder chain `command.arg(\"-i\").stdin(..).stdout(..)` returns &mut std::process::Command through StdCommand's DerefMut (rust/attn-rt/src/process.rs:68-72), so `started.stderr(..).spawn()` calls std::process::Command::spawn and not StdCommand::spawn (process.rs:76). The leftover allow of clippy::disallowed_methods at security.rs:56 hides the ban.\n\nEffect: set() runs on its own thread and spawns without STARTING.lock, so /usr/bin/security -i can inherit the launch-report pipe of an unrelated spawn in progress. That spawn then blocks until security exits; if the Keychain prompts, it times out and the unrelated child is killed. Also an exec failure of security itself returns Ok with exit 127 instead of an error.\n\nA fix needs: end the builder chain on command before calling command.spawn(), as security() and forget() do, and remove the allow at security.rs:56 so clippy enforces the ban.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "rust/attn-foundation/src/keychain/security.rs",
+    "line": 118
+  },
+  "culprit": "1fda05e846d39a25f8f431f5d33ee47edf91289d"
+}
