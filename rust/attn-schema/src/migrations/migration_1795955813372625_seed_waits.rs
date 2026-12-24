@@ -114,7 +114,7 @@ fn move_reminders_alone_to_waits(tx: &Connection) -> Result<()> {
                 moved.tender,
                 moved.reminder.message,
                 moved.at,
-                rfc3339_nano(moved.reminder.set_at),
+                go_time::four_digit_year(rfc3339_nano(moved.reminder.set_at)),
                 moved.reminder.set_by
             ],
         )?;

@@ -65,5 +65,32 @@ func damagedScenarios() []scenario {
 	found = append(found, upgrading(159, "damaged active pane is not UTF-8", append(
 		append([]string{session("s", "l"), session("s2", "m")}, workspace("'w'", "'t'", "'a'", bytesText("a\xff"), literal(split("x", "vertical", "0.5", pane("p"), pane(bad))))...),
 		legacyPaneRow("'w'", "'p'", "'s'", "'t'", "'u'"), legacyPaneRow("'w'", literal(bad), "'s2'", "'t'", "'u'"))...))
+	return append(found, damagedTimestamped()...)
+}
+
+func damagedTimestamped() []scenario {
+	deepObject := func(levels int) string { return strings.Repeat(`{"a":`, levels) + "1" + strings.Repeat("}", levels) }
+	operation := func(member, tenderSession string) string {
+		return row("delegation_operations", "request_id, operation_id, request_json, state, progress, session_id, created_at, updated_at, profile_id, handover_tender_member, handover_tender_session",
+			"h", "h", "{}", "done", "done", "", createdAt, updatedAt, "p1", member, tenderSession)
+	}
+	people := []string{
+		row("crew_members", "member_key, profile_id, name", "alice", "p1", "Alicia\xe2\x82"),
+		row("crew_members", "member_key, profile_id, name", "bob", "p1", "Bob"),
+		row("sessions", "id, user_label, directory, profile_id, member_key", "s\xff", "l", "/d", "p1", "bob"),
+	}
+	seeds := declared(3, "core/garden", "seeds", "[]", "")
+	found := []scenario{
+		upgrading(gardenParties, "damaged handover session bytes", append(slices.Clone(people), operation("", "s9\xff"))...),
+		upgrading(gardenParties, "damaged handover session bytes of a member", append(slices.Clone(people), operation("", "s\xff"))...),
+		upgrading(gardenParties, "damaged handover member bytes", append(slices.Clone(people), operation("alicia\xe2\x82", ""))...),
+		upgrading(seedWaits, "damaged reminder before year zero", append(slices.Clone(seeds), alone("a", "t", `{"set_at":"0000-01-01T00:00:00+01:00"}`)...)...),
+		upgrading(seedWaits, "damaged infinite tender", append(slices.Clone(seeds), document(3, "a", `'{"profile_id":1e999,"tender":-1e999}'`), reminder("'a'", "1600000000", "'{}'"))...),
+		upgrading(memberFileNames, "damaged infinite letter", slices.Concat(declared(7, "core/crew", "members", "[]", ""), documents(7, "a", `{"letter_path":1e999}`, "b", `{"letter_path":-1e999}`))...),
+	}
+	body := `{"id":"a","profile_id":"p1","planter_member":"x","x":` + deepObject(9990) + "}"
+	for i, collection := range []string{"seeds", "notes", "dispatches"} {
+		found = append(found, upgrading(gardenParties, "damaged deep "+collection, slices.Concat(declared(i+1, "core/garden", collection, "[]", "[]"), documents(i+1, "a", body))...))
+	}
 	return found
 }

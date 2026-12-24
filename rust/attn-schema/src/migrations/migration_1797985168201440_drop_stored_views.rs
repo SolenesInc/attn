@@ -2,8 +2,10 @@
 
 use std::io::{self, ErrorKind};
 use std::os::unix::fs::MetadataExt as _;
+use std::path::Path;
 
 use attn_foundation::config;
+use attn_markdown::nested::deep;
 use attn_rt::files::Fs;
 use attn_rt::golang::filepath;
 use attn_rt::golang::text::os_error;
@@ -46,7 +48,7 @@ fn remove_view_folders(fs: &Fs, database: &str) {
     }
     for name in ["views", "view-values"] {
         let folder = filepath::join(&[&config::data_dir(), name]);
-        if let Err(err) = remove_all(fs, &folder) {
+        if let Err(err) = remove_all(fs, Path::new(&folder)) {
             crate::log(format_args!(
                 "[store] the folder {folder} stays, remove it by hand: {}",
                 os_error(&err)
@@ -55,11 +57,19 @@ fn remove_view_folders(fs: &Fs, database: &str) {
     }
 }
 
-fn remove_all(fs: &Fs, path: &str) -> io::Result<()> {
+/// Go's os.RemoveAll: what cannot be removed stays, the rest goes, and the first failure is told.
+fn remove_all(fs: &Fs, path: &Path) -> io::Result<()> {
     let removed = fs
         .symlink_metadata(path)
         .and_then(|found| match found.is_dir() {
-            true => fs.remove_dir_all(path),
+            true => {
+                let entries = fs.read_dir(path)?;
+                let below = entries
+                    .iter()
+                    .map(|entry| deep(|| remove_all(fs, &entry.path())))
+                    .fold(Ok(()), io::Result::and);
+                below.and(fs.remove_dir(path))
+            }
             false => fs.remove_file(path),
         });
     match removed {

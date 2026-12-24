@@ -458,6 +458,9 @@ fn plain(value: &serde_json::Value) -> String {
 
 /// Go's "%v" of a float64, which is also how it scans one into a string.
 pub fn float(value: f64) -> String {
+    if value.is_infinite() {
+        return if value < 0.0 { "-Inf" } else { "+Inf" }.to_string();
+    }
     let scientific = crate::gojson::scientific(value);
     let (digits, exponent) = scientific.split_once('e').unwrap_or((&scientific, "0"));
     match exponent.parse::<i32>().unwrap_or_default() {

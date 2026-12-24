@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use attn_foundation::shortid;
 use attn_foundation::who::MemberKey;
+use attn_markdown::nested::deep;
 use attn_rt::clock;
 use attn_rt::golang::{self, quote, text::to_lower};
 use rusqlite::{Connection, params};
@@ -11,7 +12,7 @@ use rusqlite::{Connection, params};
 use crate::documents::table_name;
 use crate::error::{Context, Error, Result};
 use crate::go_json::{self, Target};
-use crate::scan::{self, Text};
+use crate::scan::{self, Text, trim_space};
 
 pub(super) fn apply(tx: &Connection) -> Result<()> {
     let names = read_names(tx)?;
@@ -133,10 +134,11 @@ impl Names {
             .map(String::as_str)
     }
 
-    fn session_party(&self, id: &str) -> String {
-        match self.member_of_session.get(id.as_bytes()) {
-            Some(key) => format!("member:{key}"),
-            None => format!("session:{id}"),
+    /// The bytes of the id stay as they are, which a column takes and a document cannot.
+    fn session_party(&self, id: &[u8]) -> Vec<u8> {
+        match self.member_of_session.get(id) {
+            Some(key) => format!("member:{key}").into_bytes(),
+            None => [b"session:".as_slice(), id].concat(),
         }
     }
 
@@ -149,18 +151,20 @@ impl Names {
         }
         match session.trim() {
             "" => "user".to_string(),
-            session => self.session_party(session),
+            session => {
+                String::from_utf8_lossy(&self.session_party(session.as_bytes())).into_owned()
+            }
         }
     }
 
-    fn tender(&self, profile: &[u8], member: &str, session: &str) -> (Option<String>, bool) {
+    fn tender(&self, profile: &[u8], member: &str, session: &[u8]) -> (Option<Vec<u8>>, bool) {
         if let Some(key) = self.member(profile, member) {
-            return (Some(format!("member:{key}")), false);
+            return (Some(format!("member:{key}").into_bytes()), false);
         }
         if !member.trim().is_empty() {
             return (None, true);
         }
-        let session = session.trim();
+        let session = trim_space(session);
         let party = (!session.is_empty()).then(|| self.session_party(session));
         (party, false)
     }
@@ -193,19 +197,21 @@ impl Value {
     }
 
     fn read(at: &Target, json: &[u8]) -> Result<Value> {
-        Ok(match json.first() {
-            Some(b'{') => Value::Object(object(at, json)?.unwrap_or_default()),
-            Some(b'"') => Value::Text(at.string(json)?.unwrap_or_default()),
-            _ => Value::Written(at.rewritten(json)?),
+        deep(|| {
+            Ok(match json.first() {
+                Some(b'{') => Value::Object(object(at, json)?.unwrap_or_default()),
+                Some(b'"') => Value::Text(at.string(json)?.unwrap_or_default()),
+                _ => Value::Written(at.rewritten(json)?),
+            })
         })
     }
 
     fn write(&self) -> Vec<u8> {
-        match self {
+        deep(|| match self {
             Value::Written(written) => written.clone(),
             Value::Text(text) => go_json::write_string(text).into_bytes(),
             Value::Object(fields) => write(fields),
-        }
+        })
     }
 
     fn object(&mut self) -> Option<&mut Object> {
@@ -310,8 +316,9 @@ fn migrate_seeds(
         }
         body.insert("planter".to_string(), Value::of(planter));
         let member = text(body, "tender_member");
-        match names.tender(profile, &member, &text(body, "tender_session")) {
+        match names.tender(profile, &member, text(body, "tender_session").as_bytes()) {
             (Some(tender), _) => {
+                let tender = String::from_utf8_lossy(&tender).into_owned();
                 body.insert("tender".to_string(), Value::of(tender));
             }
             (None, true) => claims.push((id, member)),
@@ -411,8 +418,9 @@ fn migrate_handovers(tx: &Connection, names: &Names) -> Result<()> {
             if profile.is_empty() {
                 profile = names.session_profile(&session.0);
             }
-            let (tender, _) = names.tender(&profile, &member.lossy(), &tender_session.lossy());
-            handovers.push((request, tender.unwrap_or_default()));
+            let member = golang::tolerant_text(&member.0);
+            let (tender, _) = names.tender(&profile, &member, &tender_session.0);
+            handovers.push((request, Text(tender.unwrap_or_default())));
         }
     }
     for (request, tender) in handovers {
