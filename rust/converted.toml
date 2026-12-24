@@ -181,6 +181,7 @@ files = [
   "internal/store/launch_desktops.go",
   "internal/store/machine_db.go",
   "internal/store/migrations.go",
+  "internal/store/mirror_db.go",
   "internal/store/notifications.go",
   "internal/store/outpost_copy.go",
   "internal/store/profiles.go",

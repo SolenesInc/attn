@@ -418,6 +418,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "attn-schema"
+version = "0.0.0"
+dependencies = [
+ "attn-foundation",
+ "attn-garden",
+ "attn-protocol",
+ "attn-rt",
+ "flate2",
+ "libc",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "uuid",
+]
+
+[[package]]
 name = "attn-script"
 version = "0.0.0"
 dependencies = [

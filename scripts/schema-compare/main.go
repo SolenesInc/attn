@@ -1,0 +1,292 @@
+// Command schema-compare makes folders of databases, lets Go and Rust open a copy of each, and compares every file, table,
+// index, trigger and row that they leave. Then each opens what the other left.
+//
+//	cargo build --manifest-path rust/Cargo.toml -p attn-schema --example open_store
+//	go run ./scripts/schema-compare -rust rust/target/debug/examples/open_store
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"io"
+	"io/fs"
+	"log"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/victorarias/attn/internal/store"
+)
+
+type scenario struct {
+	name  string
+	setup func(dir string) error
+	// mode is how both open the folder: upgraded (the default), current or check.
+	mode string
+}
+
+type outcome struct {
+	From   int    `json:"from"`
+	To     int    `json:"to"`
+	Backup string `json:"backup"`
+	Error  string `json:"error"`
+}
+
+func openGo(mode, dir string) (result outcome) {
+	path := filepath.Join(dir, store.HomeDBFileName)
+	var err error
+	switch mode {
+	case "upgraded":
+		var opened *store.Store
+		var upgrade store.SchemaUpgrade
+		opened, upgrade, err = store.Open(path)
+		result = outcome{From: upgrade.From, To: upgrade.To, Backup: upgrade.BackupPath}
+		if err == nil {
+			err = opened.Close()
+		}
+	case "current":
+		var opened *store.Store
+		opened, err = store.OpenCurrent(path)
+		if err == nil {
+			latest := store.LatestSchemaVersion()
+			result = outcome{From: latest, To: latest}
+			err = opened.Close()
+		}
+	case "check":
+		err = store.CheckSchema(path)
+	case "copy":
+		err = copyGo(path)
+	default:
+		err = pruneGo(mode, path)
+	}
+	if err != nil {
+		result.Error = err.Error()
+	}
+	return result
+}
+
+func copyGo(path string) error {
+	opened, err := store.OpenCurrent(path)
+	if err != nil {
+		return err
+	}
+	defer opened.Close()
+	taken, err := opened.BackupNow(context.Background(), filepath.Join(filepath.Dir(path), "copies"))
+	if err != nil {
+		return err
+	}
+	if err := os.Rename(taken, filepath.Join(filepath.Dir(path), "copy.db")); err != nil {
+		return err
+	}
+	return os.RemoveAll(filepath.Dir(taken))
+}
+
+func pruneGo(mode, path string) error {
+	which, count, _ := strings.Cut(mode, ":")
+	keep, err := strconv.Atoi(count)
+	if err != nil {
+		return err
+	}
+	dir := store.BackupDirForDatabase(path)
+	protected := map[string]struct{}{filepath.Join(dir, "attn-20200101-000001.db"): {}}
+	if which == "prune" {
+		return store.PruneBackups(dir, keep, protected)
+	}
+	return store.PrunePremigrationBackups(dir, keep, protected)
+}
+
+func openRust(binary, mode, dir string) (outcome, error) {
+	command := exec.Command(binary, mode, filepath.Join(dir, store.HomeDBFileName))
+	var stderr strings.Builder
+	command.Stderr = &stderr
+	printed, err := command.Output()
+	var result outcome
+	if decodeErr := json.Unmarshal(printed, &result); decodeErr != nil {
+		return result, fmt.Errorf("%s %s: %v: %s%s", binary, mode, err, printed, stderr.String())
+	}
+	return result, nil
+}
+
+func copyFolder(from, to string) error {
+	return filepath.WalkDir(from, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		relative, err := filepath.Rel(from, path)
+		if err != nil {
+			return err
+		}
+		target := filepath.Join(to, relative)
+		info, err := entry.Info()
+		if err != nil {
+			return err
+		}
+		if entry.IsDir() {
+			return os.MkdirAll(target, info.Mode().Perm())
+		}
+		source, err := os.Open(path)
+		if err != nil {
+			return err
+		}
+		defer source.Close()
+		destination, err := os.OpenFile(target, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, info.Mode().Perm())
+		if err != nil {
+			return err
+		}
+		if _, err := io.Copy(destination, source); err != nil {
+			destination.Close()
+			return err
+		}
+		return destination.Close()
+	})
+}
+
+func compare(binary, work string, s scenario) (problems []string, err error) {
+	mode := s.mode
+	if mode == "" {
+		mode = "upgraded"
+	}
+	started := time.Now()
+	fixture, goDir, rustDir := filepath.Join(work, "fixture"), filepath.Join(work, "go"), filepath.Join(work, "rust")
+	if err := os.MkdirAll(fixture, 0o700); err != nil {
+		return nil, err
+	}
+	if err := s.setup(fixture); err != nil {
+		return nil, fmt.Errorf("setup: %w", err)
+	}
+	for _, dir := range []string{goDir, rustDir} {
+		if err := copyFolder(fixture, dir); err != nil {
+			return nil, err
+		}
+	}
+	// A fixture's own ids and times stay as they are; only what the two runs make is normalized.
+	made := normalizer{since: started.Add(time.Hour), known: map[string]bool{}}
+	before, err := made.dump(fixture)
+	if err != nil {
+		return nil, err
+	}
+	n := normalizer{since: started, known: map[string]bool{}}
+	for _, line := range before {
+		for _, id := range uuidPattern.FindAllString(line, -1) {
+			n.known[id] = true
+		}
+	}
+
+	goResult := openGo(mode, goDir)
+	rustResult, err := openRust(binary, mode, rustDir)
+	if err != nil {
+		return nil, err
+	}
+	written := func(result outcome, dir string) string {
+		result.Backup = n.fileName(result.Backup)
+		text := fmt.Sprintf("from=%d to=%d backup=%s error=%s", result.From, result.To, result.Backup, result.Error)
+		return n.stamps(strings.ReplaceAll(text, dir, "<dir>"))
+	}
+	if g, r := written(goResult, goDir), written(rustResult, rustDir); g != r {
+		problems = append(problems, "answers differ\n  go:   "+g+"\n  rust: "+r)
+	}
+	goDump, err := n.dump(goDir)
+	if err != nil {
+		return nil, err
+	}
+	rustDump, err := n.dump(rustDir)
+	if err != nil {
+		return nil, err
+	}
+	onlyGo, onlyRust := difference(goDump, rustDump)
+	for _, line := range onlyGo {
+		problems = append(problems, "only go:   "+line)
+	}
+	for _, line := range onlyRust {
+		problems = append(problems, "only rust: "+line)
+	}
+
+	if goResult.Error == "" && rustResult.Error == "" && (mode == "upgraded" || mode == "current") {
+		crossed, err := openRust(binary, "current", goDir)
+		if err != nil {
+			return nil, err
+		}
+		if crossed.Error != "" {
+			problems = append(problems, "Rust does not open what Go left: "+crossed.Error)
+		}
+		if crossed := openGo("current", rustDir); crossed.Error != "" {
+			problems = append(problems, "Go does not open what Rust left: "+crossed.Error)
+		}
+	}
+	return problems, nil
+}
+
+func main() {
+	rust := flag.String("rust", "", "the open_store example of rust/attn-schema")
+	only := flag.String("only", "", "run the scenarios whose name matches")
+	keep := flag.Bool("keep", false, "keep the folders of the scenarios that differ")
+	shown := flag.Int("lines", 20, "differences shown for each scenario")
+	verbose := flag.Bool("v", false, "show the store's log")
+	flag.Parse()
+	binary, err := filepath.Abs(*rust)
+	if err != nil || *rust == "" {
+		log.Fatal("-rust is required")
+	}
+	if !*verbose {
+		log.SetOutput(io.Discard)
+	}
+	matching := regexp.MustCompile(*only)
+	root, err := os.MkdirTemp("", "attn-schema-compare-")
+	if err != nil {
+		fail(err)
+	}
+	ran, differing := 0, 0
+	for number, s := range scenarios() {
+		if !matching.MatchString(s.name) {
+			continue
+		}
+		ran++
+		work := filepath.Join(root, fmt.Sprint(number))
+		problems, err := compare(binary, work, s)
+		if err != nil {
+			problems = []string{err.Error()}
+		}
+		if len(problems) == 0 {
+			_ = os.RemoveAll(work)
+			continue
+		}
+		differing++
+		fmt.Printf("DIFFERS %s (%d)\n", s.name, len(problems))
+		for i, problem := range problems {
+			if i == *shown {
+				break
+			}
+			fmt.Println(" ", truncated(problem))
+		}
+		if !*keep {
+			_ = os.RemoveAll(work)
+		} else {
+			fmt.Println("  kept in", work)
+		}
+	}
+	if !*keep || differing == 0 {
+		_ = os.RemoveAll(root)
+	}
+	fmt.Printf("%d scenarios, %d differ\n", ran, differing)
+	if differing > 0 {
+		os.Exit(1)
+	}
+}
+
+func truncated(line string) string {
+	if len(line) > 400 {
+		return line[:400] + "…"
+	}
+	return line
+}
+
+func fail(err error) {
+	fmt.Fprintln(os.Stderr, err)
+	os.Exit(1)
+}

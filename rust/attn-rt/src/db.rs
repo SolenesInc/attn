@@ -124,6 +124,19 @@ pub fn connect_writing_copies(
     open_connection(fs, path, home_setting, true)
 }
 
+/// Lets the writes of `section` change rows that are copies of another machine's, on a connection that otherwise refuses
+/// them.
+pub fn writing_copies<T, E: From<rusqlite::Error>>(
+    conn: &Connection,
+    home_setting: HomeSetting,
+    section: impl FnOnce(&Connection) -> Result<T, E>,
+) -> Result<T, E> {
+    register_functions(conn, home_setting, true)?;
+    let done = section(conn);
+    register_functions(conn, home_setting, false)?;
+    done
+}
+
 /// For a database that may belong to another build: it is read and never changed, as Go's CheckSchema reads one.
 #[allow(clippy::disallowed_methods)]
 pub fn connect_read_only(_: &Fs, path: &Path) -> rusqlite::Result<Connection> {

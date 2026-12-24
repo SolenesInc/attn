@@ -1,0 +1,50 @@
+//! The migrations written in Go, one for each internal/store/migration_*.go.
+
+use super::{Migration, unconverted};
+
+pub(super) const WRITTEN_IN_GO: &[Migration] = &[
+    unconverted(1791667794877795, "remove crew restart"),
+    unconverted(1791676859283008, "remove outposts"),
+    unconverted(1792096233604386, "crew member file names"),
+    unconverted(1792371295625260, "split session labels"),
+    unconverted(1792435339090792, "per source session cost"),
+    unconverted(1793388869817139, "answer entry kind"),
+    unconverted(1793408289794144, "crew members"),
+    unconverted(1793418267734801, "garden parties"),
+    unconverted(1793534250941634, "fold role stopping points"),
+    unconverted(1793536610325282, "fold pending delegation stopping points"),
+    unconverted(1793553319459747, "drop codex cost observations"),
+    unconverted(1793572036186130, "name paused seeds parked"),
+    unconverted(1793603673200737, "index parked seeds"),
+    unconverted(
+        1793828999085389,
+        "move seed reminders out of seed documents",
+    ),
+    unconverted(1794152733866139, "move seed bodies out of seed documents"),
+    unconverted(
+        1795338125260106,
+        "name the harness stored crew and the advisor run",
+    ),
+    unconverted(1795345861187375, "backfill codex adapter terminals"),
+    unconverted(1795348015053781, "name the harness new sessions ran on"),
+    unconverted(1795434433082663, "name models by their catalog id"),
+    unconverted(1795466678307445, "backfill dispatch machine"),
+    unconverted(1795485089532374, "backfill seed automation id"),
+    unconverted(1795743017234424, "machine ids in stored data"),
+    unconverted(1795791471971587, "self machine takes the hostname"),
+    unconverted(1795810551524491, "notebook folders keep their copy name"),
+    unconverted(1795819946755585, "home desktop"),
+    unconverted(1795955813372625, "seed waits"),
+    unconverted(1796389275955653, "backfill join queue"),
+    unconverted(1796682782768354, "seed file rename"),
+    unconverted(1796690550440126, "file activity profile id"),
+    unconverted(
+        1797820455296654,
+        "align outpost self machine id from copied sessions",
+    ),
+    unconverted(1797823533331608, "recent locations profile id"),
+    unconverted(1797838018224678, "split home machine mirror storage"),
+    unconverted(1797979572636696, "view tiles leave desktops"),
+    unconverted(1797985168201440, "drop stored views"),
+    unconverted(1798072600544583, "drafts hold ask answers and annotations"),
+];
