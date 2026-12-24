@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: migrate_legacy_tasks cannot be called to write the jobs it migrates",
+  "at": "2026-12-24T21:16:57.068Z",
+  "detail": "`migrate_legacy_tasks` hands its caller a raw `&Transaction`, but `jobs::upsert_job` is `pub(crate)`, so a caller outside the crate cannot write the migrated job.\n\nCommit: bf6eae5e0f90926db9da52322aff28757629b575\nLocation: `rust/attn-store/src/tasks.rs` lines 46-74, `rust/attn-store/src/jobs.rs` line 38\n\nTrigger: porting Go's `internal/daemon/legacy_task_import.go` to `rust/attnd`. Go's `MigrateLegacyTasks` takes a translate function and upserts inside its own transaction; the async `Store::upsert_job` cannot run inside the open transaction, so the next slice must duplicate private SQL or change this API.\n\nWhat a fix needs: take `impl FnMut(LegacyTaskRecord) -> JobRecord`, call `jobs::upsert_job` inside the transaction, and update `tests/play/delegations.rs`.\n\nFound by review-main pass 236, unit A, confirmed by a second reader.\n"
+}
