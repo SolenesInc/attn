@@ -2124,6 +2124,9 @@ model FsWriteMessage {
   content: string;
   base_hash?: string; // omitted = create-only; present = hash-CAS edit
   root?: string; // Absolute directory to operate under; omitted/empty = the notebook root.
+  // The profile the edit was made in; omitted = the one the client shows. Only the authenticated attn app
+  // may name another, so that an edit made just before a profile switch is still saved.
+  profile_id?: string;
   request_id?: string; // set by the WS frontend to correlate the result event
 }
 
@@ -5924,6 +5927,8 @@ model TileDocument {
 
 // Hash-CAS write of a tile's document on the machine that holds it. profile_id and editor are set as they
 // are on tile_document_read, and the machine refuses a file of attn's own or of another profile's Notebook.
+// Unlike a read, a save, review_edit too, may name a profile other than the one the app shows, so that an
+// edit made just before a profile switch is still saved.
 @extension("x-on", #[#{ machine: "host" }, #{ here: true }])
 model TileDocumentWriteMessage {
   cmd: "tile_document_write";

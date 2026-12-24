@@ -18,6 +18,7 @@ mod links;
 mod live;
 mod mode;
 mod new_note;
+mod profile_switch;
 mod refine;
 mod review;
 mod saves;

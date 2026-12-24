@@ -19,6 +19,11 @@ Format: `[YYYY-MM-DD]` entries with categories: Added, Changed, Fixed, Removed.
   another letter case could open it in an editor tile, save into it, or make it a
   Notebook folder. It is now refused in any letter case. Searching for a file in
   a folder around it, such as your home folder, no longer lists what is inside.
+- **An edit made just before a profile switch is saved.** Text typed in a note, a
+  document or a file less than a second before switching profile, or while an
+  earlier save was still under way, was refused after the switch and lost. It is
+  now written to its own file. Typing in a Collab document and undoing an edit in
+  a review survive a switch the same way.
 - **A chat in its own window hears every answer.** An answer that came back at
   once could go to the main window instead, so what the chat's window had asked
   for, such as saving an unsent prompt, never finished there.

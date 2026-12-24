@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/victorarias/attn/internal/notebook"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
 )
@@ -296,4 +297,49 @@ func TestAnotherProfilesNotebookIsRefusedInAnyLetterCaseItsDiskAccepts(t *testin
 			}
 		}
 	}
+}
+
+func fsAskSaveMadeIn(p *testworld.Peer, profileID, root, path, content, over string) protocol.FsWriteResultMessage {
+	p.T.Helper()
+	return fsRequest[protocol.FsWriteResultMessage](p, protocol.EventFsWriteResult, func(id *string) any {
+		return protocol.FsWriteMessage{Cmd: protocol.CmdFsWrite, RequestID: id, Path: path, Content: content, Root: fsRoot(root), BaseHash: protocol.Ptr(notebook.Hash([]byte(over))), ProfileID: protocol.Ptr(profileID)}
+	})
+}
+
+func TestASaveNamedForTheProfileItWasMadeInIsWrittenWhileTheAppShowsAnother(t *testing.T) {
+	at := newTwoNotebooks(t)
+	madeIn, shown := at.owner.SelectedProfile(), at.browsing.SelectedProfile()
+	third := filepath.Join(at.beside, "third")
+	fsWriteFile(t, filepath.Join(third, "secret.md"), []byte("theirs"))
+	setSetting(t, pickerAppOn(at.w, createProfile(at.w.App(), "Third").ID), "notebook.root", third)
+	app := at.owner
+	selectProfile(app, shown)
+
+	holds := func(folder, want string) {
+		t.Helper()
+		if content, err := os.ReadFile(filepath.Join(folder, "secret.md")); err != nil || string(content) != want {
+			t.Errorf("%s holds %q (%v), want %q", folder, content, err, want)
+		}
+	}
+	if saved := fsAskSaveMadeIn(app, madeIn, at.notebook, "secret.md", "edited", "theirs"); !saved.Success || saved.Result.Conflict {
+		t.Errorf("a save by folder = %+v (%s), want it written", saved.Result, protocol.Deref(saved.Error))
+	}
+	holds(at.notebook, "edited")
+	if saved := fsAskSaveMadeIn(app, madeIn, "", "secret.md", "edited again", "edited"); !saved.Success || saved.Result.Conflict {
+		t.Errorf("a save that names no folder = %+v (%s), want it in the Notebook of the profile it names", saved.Result, protocol.Deref(saved.Error))
+	}
+	holds(at.notebook, "edited again")
+
+	intoShown := fsAskSaveMadeIn(app, shown, at.notebook, "secret.md", "overwritten", "edited again")
+	refusedAsAnotherProfiles(t, "a save named for the profile the app shows", intoShown.Success, intoShown.Error)
+	intoThird := fsAskSaveMadeIn(app, madeIn, third, "secret.md", "overwritten", "theirs")
+	refusedAsAnotherProfiles(t, "a save into a third profile's Notebook", intoThird.Success, intoThird.Error)
+	read := fsAskRead(app, at.notebook, "secret.md")
+	refusedAsAnotherProfiles(t, "a read after the switch", read.Success, read.Error)
+	untrusted := fsAskSaveMadeIn(at.w.App(), madeIn, "", "secret.md", "overwritten", "edited again")
+	if untrusted.Success || !strings.Contains(protocol.Deref(untrusted.Error), "authenticated attn app") {
+		t.Errorf("a save by a client that is not the app = success %v, error %q, want it refused", untrusted.Success, protocol.Deref(untrusted.Error))
+	}
+	holds(at.notebook, "edited again")
+	holds(third, "theirs")
 }

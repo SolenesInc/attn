@@ -1,0 +1,373 @@
+use super::*;
+use attn_protocol::SettingsUpdatedMessage;
+
+const SIDE_NOTEBOOK: &str = "/home/me/attn-notebook-side";
+const FAR_COPY: &str = "/far/notebook-copy/work";
+
+/// The files of the profiles Work and Side, answered as the daemon does: a save is for the profile
+/// it names, or else for the one shown, and a file in the other profile's Notebook, or in its copy
+/// on the outpost, is refused.
+#[derive(Clone)]
+struct TwoProfiles {
+    shown: Arc<Mutex<&'static str>>,
+    /// Leaves the next save without an answer.
+    holds: Arc<Mutex<bool>>,
+    work: Disk,
+    side: Disk,
+}
+
+impl TwoProfiles {
+    fn new() -> TwoProfiles {
+        TwoProfiles {
+            shown: Arc::new(Mutex::new("work")),
+            holds: Arc::default(),
+            work: Disk::with(&[("knowledge/index.md", INDEX), ("plan.md", PLAN)]),
+            side: Disk::with(&[("knowledge/index.md", "# Side index\n")]),
+        }
+    }
+
+    fn save(&self, req: &Value) -> Value {
+        let shown = *self.shown.lock().unwrap();
+        let profile = req["profile_id"].as_str().unwrap_or(shown);
+        let (own, disk, others) = match profile {
+            "work" => (NOTEBOOK, &self.work, SIDE_NOTEBOOK),
+            _ => (SIDE_NOTEBOOK, &self.side, NOTEBOOK),
+        };
+        let far = req["cmd"] == "tile_document_write";
+        let event = if far {
+            "tile_document_write_result"
+        } else {
+            "fs_write_result"
+        };
+        let path = req["path"].as_str().unwrap();
+        let root = req["root"].as_str().unwrap_or(own);
+        if root == others || (path.starts_with(FAR_COPY) && profile != "work") {
+            return json!({ "event": event, "success": false,
+                "error": format!("{path} is in another profile's Notebook") });
+        }
+        let name = path.strip_prefix(&format!("{FAR_COPY}/")).unwrap_or(path);
+        let content = req["content"].as_str().unwrap();
+        let current = disk.get(name).map(|c| hash(&c));
+        let conflict = req["base_hash"].as_str().map(str::to_owned) != current;
+        if !conflict {
+            disk.put(name, content);
+        }
+        let result = json!({ "path": path, "conflict": conflict,
+            "current_hash": current, "hash": hash(content) });
+        if far {
+            let mut reply = result;
+            reply["event"] = json!(event);
+            reply["success"] = json!(true);
+            return reply;
+        }
+        json!({ "event": event, "success": true, "result": result })
+    }
+
+    fn serve_saves(&self, world: &World) {
+        for cmd in ["fs_write", "tile_document_write"] {
+            let files = self.clone();
+            world.daemon.on(cmd, move |req| {
+                let held = std::mem::take(&mut *files.holds.lock().unwrap());
+                (!held).then(|| files.save(req))
+            });
+        }
+    }
+
+    fn start(&self, tree: Option<Value>) -> World {
+        let world = start_with(&self.work, tree);
+        self.serve_saves(&world);
+        let files = self.clone();
+        world.daemon.on("tile_document_read", move |req| {
+            let name = req["path"]
+                .as_str()
+                .unwrap()
+                .strip_prefix(&format!("{FAR_COPY}/"));
+            let content = files.work.get(name.unwrap()).unwrap();
+            json!({ "event": "tile_document_read_result", "success": true,
+                "content": content, "hash": hash(&content) })
+        });
+        world
+    }
+
+    fn switch_to_side(&self, world: &mut World) {
+        self.switch_to_side_in(world, SIDE_NOTEBOOK);
+    }
+
+    fn switch_to_side_in(&self, world: &mut World, notebook: &str) {
+        *self.shown.lock().unwrap() = "side";
+        self.side.serve(&world.daemon);
+        self.serve_saves(world);
+        let side = Profile {
+            id: "side".into(),
+            name: "Side".into(),
+            current_desktop_id: "side/desktop_1".into(),
+            ..Profile::default()
+        };
+        let mut shown = desktop(row(vec![pane("a")]), 1);
+        shown.id = "side/desktop_1".into();
+        shown.profile_id = "side".into();
+        world.daemon.emit(ProfileArrangementChangedMessage {
+            profile: side,
+            desktops: vec![shown],
+            ..ProfileArrangementChangedMessage::new()
+        });
+        world.daemon.emit(SettingsUpdatedMessage {
+            profile_id: Some("side".into()),
+            settings: Some(BTreeMap::from([(
+                "notebook.root.effective".to_owned(),
+                notebook.to_owned(),
+            )])),
+            ..SettingsUpdatedMessage::new()
+        });
+        world.settle();
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Edited {
+    Tile,
+    MarkdownTile,
+    OutpostTile,
+    OwnWindow,
+    Fullscreen,
+}
+
+impl Edited {
+    fn tree(self) -> Option<Value> {
+        let markdown = |params: Value| {
+            json!({ "type": "tile", "tile_id": "n", "tile_kind": "markdown",
+                "tile_params": params.to_string() })
+        };
+        let tile = match self {
+            Edited::Tile | Edited::OwnWindow => editor_tile("n", "plan.md"),
+            Edited::MarkdownTile => markdown(json!({ "path": format!("{NOTEBOOK}/plan.md") })),
+            Edited::OutpostTile => {
+                markdown(json!({ "path": format!("{FAR_COPY}/plan.md"), "host": "far" }))
+            }
+            Edited::Fullscreen => return None,
+        };
+        Some(row(vec![pane("a"), tile]))
+    }
+
+    fn file(self) -> &'static str {
+        match self {
+            Edited::Fullscreen => "knowledge/index.md",
+            _ => "plan.md",
+        }
+    }
+
+    fn save(self) -> &'static str {
+        match self {
+            Edited::OutpostTile => "tile_document_write",
+            _ => "fs_write",
+        }
+    }
+
+    fn open(self, files: &TwoProfiles) -> World {
+        let mut world = files.start(self.tree());
+        let (path, host) = match self {
+            Edited::OutpostTile => (format!("{FAR_COPY}/plan.md"), Some("far".to_owned())),
+            _ => (format!("{NOTEBOOK}/plan.md"), None),
+        };
+        match self {
+            Edited::MarkdownTile | Edited::OutpostTile => {
+                world.daemon.emit(attn_protocol::DesktopTileContentMessage {
+                    desktop_id: DESKTOP.into(),
+                    tile_id: "n".into(),
+                    tile_kind: "markdown".into(),
+                    path,
+                    host,
+                    content: PLAN.into(),
+                    hash: Some(hash(PLAN)),
+                    ..attn_protocol::DesktopTileContentMessage::new()
+                });
+                world.settle();
+            }
+            Edited::Fullscreen => open_fullscreen(&mut world),
+            Edited::OwnWindow => arrange(
+                &mut world,
+                row(vec![pane("a"), popped_out(editor_tile("n", "plan.md"))]),
+                2,
+            ),
+            Edited::Tile => {}
+        }
+        world
+    }
+
+    fn type_words(self, world: &mut World, words: &str) {
+        match self {
+            Edited::Fullscreen => type_at_end(world, words),
+            Edited::OwnWindow => {
+                let window = world.tile_windows()[0].key.clone();
+                type_in_tile_window(world, &window, words);
+            }
+            _ => type_at_end_of_tile(world, words),
+        }
+    }
+}
+
+/// What a switch left wrong for the edit `words`, which belongs in Work's file alone.
+fn faults(world: &World, files: &TwoProfiles, edited: Edited, words: &str) -> Vec<String> {
+    let mut faults = Vec::new();
+    let text = files.work.get(edited.file()).unwrap();
+    if !text.contains(words) {
+        faults.push(format!("{edited:?}: Work's file holds {text:?}"));
+    }
+    if files.side.0.lock().unwrap().len() != 1
+        || files.side.get("knowledge/index.md").as_deref() != Some("# Side index\n")
+    {
+        faults.push(format!("{edited:?}: a file of Side's changed"));
+    }
+    if let Some(notice) = world.screen().find(Target::key("notice.text")) {
+        faults.push(format!("{edited:?}: the window says {:?}", notice.name));
+    }
+    if edited == Edited::Fullscreen {
+        let shown = editor_text(world, "notebook.editor");
+        if !shown.contains("Side index") {
+            faults.push(format!(
+                "{edited:?}: the fullscreen Notebook shows {shown:?}"
+            ));
+        }
+    }
+    faults
+}
+
+fn switched_within_the_autosave_delay(edited: Edited) {
+    let files = TwoProfiles::new();
+    let mut world = edited.open(&files);
+    edited.type_words(&mut world, "Typed in Work.");
+    assert!(
+        world.daemon.sent_of(edited.save()).is_empty(),
+        "{edited:?} saved before the switch"
+    );
+
+    files.switch_to_side(&mut world);
+
+    let wrong = faults(&world, &files, edited, "Typed in Work.");
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+fn switched_with_a_save_in_flight(edited: Edited) {
+    let files = TwoProfiles::new();
+    let mut world = edited.open(&files);
+    *files.holds.lock().unwrap() = true;
+    edited.type_words(&mut world, "First.");
+    world.advance(Duration::from_millis(700));
+    let held = world.daemon.sent_of(edited.save()).pop().unwrap();
+    let first = files.save(&held);
+    edited.type_words(&mut world, " Second.");
+
+    files.switch_to_side(&mut world);
+    world.daemon.reply_to(&held, first);
+    world.settle();
+
+    let wrong = faults(&world, &files, edited, "First. Second.");
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+#[test]
+fn an_editor_tile_saves_an_edit_typed_just_before_a_profile_switch_to_the_profile_it_was_typed_in()
+{
+    switched_within_the_autosave_delay(Edited::Tile);
+}
+
+#[test]
+fn an_editor_tile_saves_an_edit_typed_while_a_save_is_in_flight_after_a_profile_switch() {
+    switched_with_a_save_in_flight(Edited::Tile);
+}
+
+#[test]
+fn a_markdown_tile_saves_an_edit_typed_just_before_a_profile_switch_to_the_profile_it_was_typed_in()
+{
+    switched_within_the_autosave_delay(Edited::MarkdownTile);
+}
+
+#[test]
+fn a_markdown_tile_saves_an_edit_typed_while_a_save_is_in_flight_after_a_profile_switch() {
+    switched_with_a_save_in_flight(Edited::MarkdownTile);
+}
+
+#[test]
+fn a_tile_of_an_outposts_file_saves_an_edit_typed_just_before_a_profile_switch_to_the_profile_it_was_typed_in()
+ {
+    switched_within_the_autosave_delay(Edited::OutpostTile);
+}
+
+#[test]
+fn a_tile_of_an_outposts_file_saves_an_edit_typed_while_a_save_is_in_flight_after_a_profile_switch()
+{
+    switched_with_a_save_in_flight(Edited::OutpostTile);
+}
+
+#[test]
+fn a_window_of_its_own_saves_an_edit_typed_just_before_a_profile_switch_to_the_profile_it_was_typed_in()
+ {
+    switched_within_the_autosave_delay(Edited::OwnWindow);
+}
+
+#[test]
+fn a_window_of_its_own_saves_an_edit_typed_while_a_save_is_in_flight_after_a_profile_switch() {
+    switched_with_a_save_in_flight(Edited::OwnWindow);
+}
+
+#[test]
+fn the_fullscreen_notebook_saves_an_edit_typed_just_before_a_profile_switch_to_the_profile_it_was_typed_in()
+ {
+    switched_within_the_autosave_delay(Edited::Fullscreen);
+}
+
+#[test]
+fn the_fullscreen_notebook_saves_an_edit_typed_while_a_save_is_in_flight_after_a_profile_switch() {
+    switched_with_a_save_in_flight(Edited::Fullscreen);
+}
+
+#[test]
+fn a_new_note_is_written_to_the_profile_the_app_shows_when_the_daemon_has_already_switched() {
+    let files = TwoProfiles::new();
+    let mut world = files.start(Some(row(vec![pane("a")])));
+    world.daemon.on("fs_index", |_| {
+        json!({ "event": "fs_index_result", "success": true, "root": NOTEBOOK,
+            "files": ["plan.md"], "truncated": false })
+    });
+    world
+        .automate("run", json!({ "name": "session.new" }))
+        .unwrap();
+    world.settle();
+    world.gesture(|d| d.press("alt+n"));
+    world.settle();
+
+    *files.shown.lock().unwrap() = "side";
+    world.gesture(|d| {
+        d.type_text("Launch post");
+        d.press("enter");
+    });
+    world.settle();
+
+    assert_eq!(
+        files.work.get("writing-inbox/launch-post.md").as_deref(),
+        Some("# Launch post\n\n")
+    );
+    assert_eq!(files.side.get("writing-inbox/launch-post.md"), None);
+}
+
+#[test]
+fn the_fullscreen_notebook_leaves_a_collab_document_of_the_other_profile_when_both_share_a_folder()
+{
+    let files = TwoProfiles::new();
+    files.work.enable_collab();
+    let mut world = files.start(None);
+    open_fullscreen(&mut world);
+    type_at_end(&mut world, "Typed in Work.");
+    let typed = world.daemon.sent_of("live_doc_op").pop().unwrap();
+
+    files.switch_to_side_in(&mut world, NOTEBOOK);
+
+    let left = world.daemon.sent_of("live_doc_close");
+    assert!(
+        left.iter()
+            .any(|c| c["doc"] == typed["doc"] && c["client"] == typed["client"]),
+        "the app closed {left:?}, want the document Work typed in: {typed:?}"
+    );
+    let text = files.work.get("knowledge/index.md").unwrap();
+    assert!(text.contains("Typed in Work."), "{text}");
+}

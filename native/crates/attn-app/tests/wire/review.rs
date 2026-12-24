@@ -3156,6 +3156,47 @@ fn keeps_an_edit_on_its_line_when_the_line_above_is_edited_and_the_agent_adds_li
 }
 
 #[test]
+fn an_undo_whose_file_answers_after_a_profile_switch_names_the_profile_it_was_pressed_in() {
+    let mut e = open_calc();
+    e.walk_to_row(4);
+    type_key(&mut e.world, "i");
+    retype(&mut e.world, "\ttotal := a + b");
+    save_line(&mut e.world);
+    e.show();
+    e.world.daemon.on("review_file", |_| ());
+    type_key(&mut e.world, "u");
+    let read = e.world.daemon.sent_of("review_file").pop().unwrap();
+
+    e.world
+        .daemon
+        .emit(attn_protocol::ProfileArrangementChangedMessage {
+            profile: Profile {
+                id: "side".into(),
+                name: "Side".into(),
+                current_desktop_id: "side/desktop_1".into(),
+                ..Profile::default()
+            },
+            desktops: vec![Desktop {
+                id: "side/desktop_1".into(),
+                profile_id: "side".into(),
+                name: "Desktop 1".into(),
+                tree_json: row(vec![pane("a")]).to_string(),
+                active_pane_id: "a".into(),
+                ..Desktop::default()
+            }],
+            ..attn_protocol::ProfileArrangementChangedMessage::new()
+        });
+    e.world.settle();
+    let answer = e.calc.lock().unwrap().read(&read);
+    e.world.daemon.reply_to(&read, answer);
+    e.world.settle();
+
+    let undo = e.world.daemon.sent_of("review_edit").pop().unwrap();
+    assert_eq!(undo["profile_id"], "work");
+    assert_eq!(e.calc.lock().unwrap().added()[0], "\tsum := a + b");
+}
+
+#[test]
 fn edits_a_line_of_a_crlf_file_without_its_carriage_return() {
     let mut e = open_calc();
     e.calc

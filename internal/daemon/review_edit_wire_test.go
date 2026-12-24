@@ -191,3 +191,21 @@ func TestTwoEditsOfAFileAgainstTheSameHashWriteOneAndReportTheOtherAsAConflict(t
 		}
 	}
 }
+
+func TestAReviewEditNamedForTheProfileItWasMadeInIsWrittenWhileTheAppShowsAnother(t *testing.T) {
+	r := openCalcReview(t)
+	madeIn, side := r.app.SelectedProfile(), createProfile(r.app, "Side")
+	edit := func(app *testworld.Peer, profileID string) protocol.ReviewEditResultMessage {
+		id := uuid.NewString()
+		return testworld.Request(app, protocol.ReviewEditMessage{Cmd: protocol.CmdReviewEdit, ProfileID: profileID, Document: r.document, Path: "calc.go", BaseHash: sha(calcNow), From: 5, To: 5, Text: "\treturn a + b", RequestID: &id},
+			protocol.EventReviewEditResult, func(m protocol.ReviewEditResultMessage) bool { return protocol.Deref(m.RequestID) == id })
+	}
+	calc := filepath.Join(r.repo, "calc.go")
+
+	if refused := edit(r.app, side.ID); refused.Success || readFile(t, calc) != calcNow {
+		t.Errorf("an edit for another profile by a client that is not the app answered %+v, want it refused", refused)
+	}
+	if edited := edit(r.w.TrustedApp(side.ID), madeIn); !edited.Success || edited.Conflict || !strings.Contains(readFile(t, calc), "return a + b") {
+		t.Errorf("the edit made before the switch answered %+v (%s), want it written", edited, protocol.Deref(edited.Error))
+	}
+}

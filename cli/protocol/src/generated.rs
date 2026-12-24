@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "1d6d5be33655";
+pub const PROTOCOL_VERSION: &str = "5d70d93f9864";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -10264,6 +10264,8 @@ pub struct FsWriteMessage {
     pub content: String,
     pub path: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub root: Option<String>,
@@ -10276,6 +10278,7 @@ impl Default for FsWriteMessage {
             cmd: "fs_write".to_string(),
             content: Default::default(),
             path: Default::default(),
+            profile_id: Default::default(),
             request_id: Default::default(),
             root: Default::default(),
         }

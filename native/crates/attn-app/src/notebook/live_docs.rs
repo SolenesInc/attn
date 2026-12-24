@@ -14,7 +14,7 @@ use super::live::{
     Author, AuthorKind, Client, Collab, Document, Entry, EntryKind, Fragment, Snapshot, Splice,
     Suggestion, SuggestionState, range_through,
 };
-use super::model::{Backlinks, Doc, Draft, Home, Open, Surface, SurfaceId};
+use super::model::{Backlinks, Doc, Draft, Home, Open, Site, Surface, SurfaceId};
 use crate::requests::Answer;
 use crate::sync_queue::RefusalOutcome;
 use crate::{Action, State};
@@ -241,9 +241,9 @@ fn drain_failed_opening(state: &mut State, key: u64, reason: &str, tx: &mut Tx) 
 }
 
 fn notebook_of(home: &Home) -> Option<String> {
-    match home {
-        Home::Notebook(read_in) => read_in.clone(),
-        Home::Folder(_) | Home::Tile { .. } => None,
+    match &home.site {
+        Site::Notebook(read_in) => read_in.clone(),
+        Site::Folder(_) | Site::Tile { .. } => None,
     }
 }
 
@@ -1263,8 +1263,8 @@ pub(crate) fn show_unkept(state: &mut State, key: u64, tx: &mut Tx) {
 
 fn renamed(state: &mut State, key: u64, path: String, tx: &mut Tx) {
     let updated = if let Some(slot) = state.notebook.live.slots.get_mut(&key) {
-        match &mut slot.home {
-            Home::Notebook(nb) => {
+        match &mut slot.home.site {
+            Site::Notebook(nb) => {
                 if let Some(root) = nb {
                     slot.target_path = super::model::join_posix(root, &path);
                 } else {
@@ -1272,12 +1272,12 @@ fn renamed(state: &mut State, key: u64, path: String, tx: &mut Tx) {
                 }
                 slot.path.clone_from(&path);
             }
-            Home::Folder(root) => {
+            Site::Folder(root) => {
                 slot.target_path.clone_from(&path);
                 let prefix = format!("{}/", root.trim_end_matches('/'));
                 slot.path = path.strip_prefix(&prefix).unwrap_or(&path).to_owned();
             }
-            Home::Tile { root, .. } => {
+            Site::Tile { root, .. } => {
                 slot.target_path.clone_from(&path);
                 let split = super::split_markdown_path(&path);
                 if let Some(next_root) = split.root {

@@ -191,7 +191,13 @@ pub(crate) struct Open {
 }
 
 #[derive(Clone, PartialEq, Eq)]
-pub(crate) enum Home {
+pub(crate) struct Home {
+    pub(crate) profile: String,
+    pub(crate) site: Site,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub(crate) enum Site {
     Notebook(Option<String>),
     Folder(String),
     Tile { host: Option<String>, root: String },
@@ -199,11 +205,11 @@ pub(crate) enum Home {
 
 impl Home {
     pub(crate) fn holds_copy(&self, path: &str) -> bool {
-        match self {
-            Home::Folder(root) | Home::Tile { root, .. } => {
+        match &self.site {
+            Site::Folder(root) | Site::Tile { root, .. } => {
                 crate::files::brought_name(&join_posix(root, path)).is_some()
             }
-            Home::Notebook(_) => false,
+            Site::Notebook(_) => false,
         }
     }
 }

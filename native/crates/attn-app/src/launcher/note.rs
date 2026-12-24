@@ -228,10 +228,12 @@ pub(crate) fn pick(state: &mut State, which: Which, row: NoteRow, tx: &mut Tx) {
         format!("# {title}\n\n")
     };
     let written = path.clone();
+    let profile = state.facts.profiles.selected.clone();
     state.ask(
         move |request_id| FsWriteMessage {
             path: written,
             content,
+            profile_id: Some(profile),
             request_id: Some(request_id),
             ..FsWriteMessage::new()
         },

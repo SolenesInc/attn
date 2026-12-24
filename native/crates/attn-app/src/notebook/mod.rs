@@ -31,7 +31,7 @@ pub(crate) use root_picker::{
 pub(crate) use view::{fullscreen, tile_body};
 
 use io::{Place, write};
-use model::{Doc, Home, Surface, SurfaceId};
+use model::{Doc, Home, Site, Surface, SurfaceId};
 pub(crate) use params::Params;
 
 use crate::State;
@@ -77,13 +77,13 @@ pub(crate) fn doc_target_of(
     facts: &attn_client::Facts,
     open: &model::Open,
 ) -> Option<(String, Option<String>)> {
-    match &open.home {
-        Home::Folder(root) => Some((model::join_posix(root, &open.path), None)),
-        Home::Notebook(root) => {
+    match &open.home.site {
+        Site::Folder(root) => Some((model::join_posix(root, &open.path), None)),
+        Site::Notebook(root) => {
             let root = root.clone().or_else(|| notebook_root_of(facts))?;
             Some((model::join_posix(&root, &open.path), None))
         }
-        Home::Tile { host, root } => Some((model::join_posix(root, &open.path), host.clone())),
+        Site::Tile { host, root } => Some((model::join_posix(root, &open.path), host.clone())),
     }
 }
 
@@ -92,7 +92,7 @@ pub(crate) fn doc_wire_target(state: &State, id: &SurfaceId) -> Option<(String, 
     if let Some(target) = doc_target_of(&state.facts, open) {
         return Some(target);
     }
-    matches!(open.home, Home::Notebook(_)).then(|| (open.path.clone(), None))
+    matches!(open.home.site, Site::Notebook(_)).then(|| (open.path.clone(), None))
 }
 
 pub(crate) fn notebook_root(state: &State) -> Option<String> {
@@ -417,16 +417,14 @@ fn land_carets(state: &mut State, tx: &mut Tx) -> bool {
         .surfaces()
         .filter_map(|(id, surface)| {
             let open = surface.open()?;
-            let named = match &open.home {
-                model::Home::Notebook(_) => (None, open.path.clone()),
-                model::Home::Folder(root) => (None, model::join_posix(root, &open.path)),
-                model::Home::Tile { host: None, .. } if !open.is_copy() => return None,
-                model::Home::Tile { host, root } => {
-                    (host.clone(), model::join_posix(root, &open.path))
-                }
+            let named = match &open.home.site {
+                Site::Notebook(_) => (None, open.path.clone()),
+                Site::Folder(root) => (None, model::join_posix(root, &open.path)),
+                Site::Tile { host: None, .. } if !open.is_copy() => return None,
+                Site::Tile { host, root } => (host.clone(), model::join_posix(root, &open.path)),
             };
             let line = *pending.get(&named)?;
-            let here = !matches!(open.home, model::Home::Notebook(_));
+            let here = !matches!(open.home.site, Site::Notebook(_));
             let line = match &open.draft {
                 model::Draft::Note(editor) if here => line.min(editor.doc.len()),
                 model::Draft::Note(editor) if line > editor.doc.len() => return None,
@@ -852,9 +850,12 @@ fn seed_tile_surface(
         return true;
     }
     let hash = cached.message.hash.clone().unwrap_or_default();
-    let home = Home::Tile {
-        host: host.map(str::to_owned),
-        root: root_str.to_owned(),
+    let home = Home {
+        profile: state.facts.profiles.selected.clone(),
+        site: Site::Tile {
+            host: host.map(str::to_owned),
+            root: root_str.to_owned(),
+        },
     };
     let kind = file_kind::file_kind(path);
     surface.show(model::Open::read(
@@ -890,7 +891,7 @@ fn show_returning(state: &mut State, tile: &str, open: model::Open, tx: &mut Tx)
     let Some(surface) = state.notebook.tiles.get_mut(tile) else {
         return;
     };
-    if let Home::Notebook(read_in) = &open.home {
+    if let Site::Notebook(read_in) = &open.home.site {
         surface.notebook.clone_from(read_in);
     }
     surface.load += 1;
@@ -1145,6 +1146,7 @@ fn unwatch(state: &mut State, root: String, path: Option<String>, tx: &mut Tx) {
 
 fn follow_notebook(state: &mut State, tx: &mut Tx) -> bool {
     let now = notebook_root(state);
+    let profile = &state.facts.profiles.selected;
     let notebook = &state.notebook;
     let moving: Vec<SurfaceId> = notebook
         .fullscreen
@@ -1158,7 +1160,9 @@ fn follow_notebook(state: &mut State, tx: &mut Tx) -> bool {
         )
         .filter(|(id, s)| {
             s.on_notebook()
-                && s.notebook != now
+                && (s.notebook != now
+                    || (*id == SurfaceId::Fullscreen
+                        && s.open().is_some_and(|o| o.home.profile != *profile)))
                 && !notebook.after_save.contains_key(id)
                 && s.open().is_none_or(|o| {
                     o.save.conflict.is_none()
@@ -1310,7 +1314,10 @@ fn follow_tile_surface(state: &mut State, id: &SurfaceId, now: f64, tx: &mut Tx)
         Doc::Loading { .. } if hash.is_empty() => false,
         Doc::Failed { .. } | Doc::Loading { .. } | Doc::Empty => {
             let kind = file_kind::file_kind(&path);
-            let home = Home::Tile { host, root };
+            let home = Home {
+                profile: state.facts.profiles.selected.clone(),
+                site: Site::Tile { host, root },
+            };
             surface.load += 1;
             surface.show(model::Open::read(
                 home,
