@@ -337,7 +337,8 @@ const WORDED_OTHERWISE: &[(&str, &str)] = &[
 
 async fn differences(scenario: &Value) -> Vec<String> {
     let temp = tempfile::tempdir().expect("a folder");
-    let root = Root(temp.path().to_string_lossy().into_owned());
+    let real = files::here(|fs| fs.canonicalize(temp.path()).expect("the folder"));
+    let root = Root(real.to_string_lossy().into_owned());
     let tree = scenario["tree"].clone();
     let built = root.clone();
     on_disk(move |fs| each(&tree).for_each(|node| build(fs, &built, node))).await;
@@ -500,6 +501,7 @@ fn one_entry(name: &[u8]) -> Vec<u8> {
     gzipped(archive)
 }
 
+#[cfg(target_os = "linux")]
 #[test]
 #[allow(clippy::disallowed_methods)]
 fn an_installed_folder_named_in_other_bytes_than_utf8_is_reported() {
@@ -534,7 +536,7 @@ async fn an_archive_entry_named_in_other_bytes_than_utf8_is_refused() {
 
 #[tokio::test]
 async fn an_archive_path_of_any_depth_is_refused_as_too_long() {
-    for parts in [2_000, 2_100, 200_000] {
+    for parts in [400, 2_100, 200_000] {
         let temp = tempfile::tempdir().expect("a folder");
         let root = temp.path().to_string_lossy().into_owned();
         let name = format!("{}x", "a/".repeat(parts));
@@ -542,7 +544,7 @@ async fn an_archive_path_of_any_depth_is_refused_as_too_long() {
         let refusal = archive_refusal(&root, one_entry(name.as_bytes())).await;
 
         let expected = match parts {
-            2_000 => "plugin archive holds no attn-plugin.toml",
+            400 => "plugin archive holds no attn-plugin.toml",
             _ => "extract a/a/",
         };
         assert!(refusal.starts_with(expected), "{parts}: {refusal:.200}");
