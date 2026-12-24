@@ -122,7 +122,7 @@ describe('a module’s card in a chat', () => {
     ),
   )
 
-  it.effect('keeps its text for a screen its module lacks and for a question that is answered', () =>
+  it.effect('keeps its text for a screen its module lacks and for a question that is gone', () =>
     inChat(
       (w) =>
         Effect.gen(function* () {
@@ -131,7 +131,10 @@ describe('a module’s card in a chat', () => {
           yield* w.home(personal).moduleChanged(forms)
           yield* w.expect(screen).toExist()
           yield* sees(w, 'A lost screen')
-          yield* w.home(personal).moduleChanged({ module: 'attn', changes: [{ path: asked.path }] })
+          const answered = { path: ['attn', 'asks_answered', 'a-1'], value: { subject: 'Which name wins?' } }
+          yield* w.home(personal).moduleChanged({ module: 'attn', changes: [{ path: asked.path }, answered] })
+          yield* w.expect(screen).toExist()
+          yield* w.home(personal).moduleChanged({ module: 'attn', changes: [{ path: answered.path }] })
           yield* w.expect(screen).toBeAbsent()
           yield* sees(w, 'Which name wins?')
           assert.deepStrictEqual(watches(w), [

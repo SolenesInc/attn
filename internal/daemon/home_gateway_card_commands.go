@@ -93,12 +93,12 @@ func (a cardAnswer) err() error {
 
 var cardCommands = map[string]cardCommand{
 	"pr.refresh": {message: func(cardCall) (any, error) { return protocol.RefreshPRsMessage{Cmd: protocol.CmdRefreshPRs}, nil }},
-	"pr.open": {opens: func(c cardCall, _ cardAnswer) homegateway.HomeGatewayCardOpens {
+	"pr.open": {unanswered: true, opens: func(c cardCall, _ cardAnswer) homegateway.HomeGatewayCardOpens {
 		pr, _ := c.pullRequest()
 		return homegateway.HomeGatewayCardOpens{Url: &pr.URL}
 	}, message: func(c cardCall) (any, error) {
-		_, err := c.pullRequest()
-		return nil, err
+		pr, err := c.pullRequest()
+		return protocol.PRVisitedMessage{Cmd: protocol.CmdPRVisited, ID: pr.ID}, err
 	}},
 	"pr.approve": {confirm: func(c cardCall) (homegateway.HomeGatewayCardConfirm, error) {
 		pr, err := c.pullRequest()

@@ -26,13 +26,7 @@ To make a new module, write a folder with a `module.toml` and push it. The `name
 
 A push carries every file in the folder, except dotfiles other than `.luaurc`, folders whose names start with a dot, and the copies that editors make (`name~`, `#name#`).
 
-A `chat` screen is a chat card that an agent places with `attn chat place`. Its script restarts each time the card scrolls into view. On a phone:
-
-- A card is as wide as the phone's chat, so let rows wrap. A phone has no hover and no key shortcuts.
-- `attn.run` and writes to module data work as on the desktop. `agent.open`, `asks.show`, `seed.open`, `link.open`, `pr.open`, `crew.start` and `bot.new` open the phone's own page. A command that acts on the desktop app's window, such as `file.open` or `module.showScreen`, or that opens a menu there because an argument is absent, ends as refused, and its reason says so.
-- `shown`, `bot_maker`, `keys`, `drag` and `window` of attn's own data are absent.
-- `ui.ask` draws a button that opens the ask.
-- Data with `in = "window"` lasts while the card's chat stays open.
+A `chat` screen is a chat card that an agent places with `attn chat place`. Its script restarts each time the card scrolls into view. On a phone, it is as wide as the chat, with no hover or key shortcuts, so let rows wrap. There, a command that acts on the desktop app's window, such as `file.open`, ends as refused with its reason, `shown`, `bot_maker`, `keys`, `drag` and `window` of attn's own data are absent, and data with `in = "window"` lasts while the card's chat stays open.
 
 ### Go back to an earlier version
 

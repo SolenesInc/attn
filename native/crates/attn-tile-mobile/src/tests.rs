@@ -287,6 +287,12 @@ fn a_menu_of_a_card_has_room_and_a_question_opens_on_the_phones_page() {
         (&ask["command"], &ask["args"]),
         (&json!("asks.show"), &json!({ "id": "k-1" }))
     );
+    let answered = json!([
+        { "path": ["attn", "asks", "k-1"] },
+        { "path": ["attn", "asks_answered", "k-1"], "value": { "subject": "Which day?" } },
+    ]);
+    feed(&mut view, "attn", false, &answered);
+    assert!(says(&view, "Which day?") && says(&view, "See the answer"));
     tap(&mut view, "more");
     let open = view.frame().height;
     assert!(open > closed, "{closed} then {open}");

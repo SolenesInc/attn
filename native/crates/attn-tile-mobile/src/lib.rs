@@ -38,6 +38,8 @@ mod tests;
 
 const TILE: &str = "phone";
 const SHOW_ASK: &str = "asks.show";
+/// Where the home puts the answered asks that shown cards are about, which only `ui.ask` draws.
+const ANSWERED: &str = "asks_answered";
 /// What a card grows by while it shows a menu or popover, which draws inside the card's view.
 /// attn's menu of how long to snooze an agent is 331 points tall, plus 8 points either side.
 const POPOVER_ROOM: f32 = 350.0;
@@ -50,11 +52,17 @@ struct Module {
     subject: Data,
 }
 
+/// What the phone knows of an ask that a screen draws.
+struct Asked {
+    subject: String,
+    answered: bool,
+}
+
 pub struct Phone {
     scripts: Scripts<Phone, ()>,
     module: Option<Module>,
     fed: HashSet<Vec<String>>,
-    asks: HashMap<String, String>,
+    asks: HashMap<String, Asked>,
     asks_moved: u64,
     now: String,
     dark: bool,
@@ -220,15 +228,7 @@ impl Phone {
             if path.is_empty() {
                 continue;
             }
-            if let [_, slice, id] = path.as_slice()
-                && slice == "asks"
-            {
-                self.asks_moved += 1;
-                match change["value"]["subject"].as_str() {
-                    Some(subject) => drop(self.asks.insert(id.clone(), subject.to_owned())),
-                    None => drop(self.asks.remove(id)),
-                }
-            }
+            self.hear_ask(&path, change["value"]["subject"].as_str());
             match change.get("value") {
                 Some(value) if !value.is_null() => {
                     put.insert(path.clone());
@@ -250,17 +250,29 @@ impl Phone {
                 .collect();
             for path in gone {
                 self.fed.remove(&path);
-                if let [_, slice, id] = path.as_slice()
-                    && slice == "asks"
-                {
-                    self.asks_moved += 1;
-                    self.asks.remove(id);
-                }
+                self.hear_ask(&path, None);
                 changes.push(Change::remove(path));
             }
         }
+        changes.retain(|change| change.path.get(1).is_none_or(|slice| slice != ANSWERED));
         if !changes.is_empty() {
             self.scripts.apply(changes);
+        }
+    }
+
+    /// Takes the subject of an ask that came to be open or answered, or none once it is not.
+    fn hear_ask(&mut self, path: &[String], subject: Option<&str>) {
+        let [_, slice, id] = path else { return };
+        let answered = slice == ANSWERED;
+        if !answered && slice != "asks" {
+            return;
+        }
+        self.asks_moved += 1;
+        if let Some(subject) = subject {
+            let subject = subject.to_owned();
+            self.asks.insert(id.clone(), Asked { subject, answered });
+        } else if (self.asks.get(id)).is_some_and(|ask| ask.answered == answered) {
+            self.asks.remove(id);
         }
     }
 
@@ -317,10 +329,15 @@ fn now_ms() -> i64 {
 
 /// A screen's `ui.ask`: what the ask is about, and a button that opens it on the phone's own page.
 fn ask_link(phone: &Phone, part: &AskPart) -> Option<El> {
-    let subject = phone.asks.get(part.ask)?;
+    let Asked { subject, answered } = phone.asks.get(part.ask)?;
     let t = scheme_for(None).colors(part.dark).ui;
     let ask = part.ask.to_owned();
-    let open: El = Button::new("Answer")
+    let label = if *answered {
+        "See the answer"
+    } else {
+        "Answer"
+    };
+    let open: El = Button::new(label)
         .on_press_tx(move |phone: &mut Phone, _: &mut Tx| {
             phone.asked.push(json!({
                 "id": ask_id(), "command": SHOW_ASK, "args": { "id": ask }, "unprompted": false,

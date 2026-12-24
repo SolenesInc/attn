@@ -316,10 +316,34 @@ func TestAPhoneReadsThePicturesOfAModuleOnlyWhileItShowsACardOfIt(t *testing.T) 
 	stranger.refusedFile("another profile's picture", card, "photos/shot.png")
 }
 
+func TestAPhonesCardAboutAnAskHasItOnceItIsAnswered(t *testing.T) {
+	c := newCardWorld(t)
+	asked, err := c.cli.AskOpen("s1", "", cacheAsk, "", t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	phone, stranger := c.phone("phone", c.profile), c.phone("stranger", createProfile(c.app, "Side").ID)
+	for _, on := range []cardPhone{phone, stranger} {
+		on.watches("desk", map[string]any{"ask": asked.ID})
+		on.told("attn")
+	}
+	subject := phone.at("attn", "asks", asked.ID, "subject")
+	if subject == nil || phone.at("attn", "asks_answered", asked.ID) != nil {
+		t.Fatalf("the phone holds %v of attn, want the open ask alone", phone.held["attn"])
+	}
+	answerAsk(t, c.app, asked.ID)
+	phone.holds(subject, "attn", "asks_answered", asked.ID, "subject")
+	phone.holds(nil, "attn", "asks", asked.ID)
+	if stranger.at("attn", "asks_answered", asked.ID) != nil {
+		t.Fatal("a phone of another profile holds the answered ask")
+	}
+}
+
 func TestAPhonesCardRunsAttnsCommandsAsTheDesktopDoesAndNoneOfItsWindows(t *testing.T) {
 	gh := mockserver.New()
 	t.Cleanup(gh.Close)
-	gh.AddPR(mockserver.MockPR{Repo: "acme/shop", Number: 1, Title: "Add checkout", Role: "reviewer"})
+	pull := mockserver.MockPR{Repo: "acme/shop", Number: 1, Title: "Add checkout", Role: "reviewer"}
+	gh.AddPR(pull)
 	t.Setenv("ATTN_MOCK_GH_URL", gh.URL)
 	t.Setenv("ATTN_MOCK_GH_TOKEN", "test-token")
 	c := newCardWorld(t)
@@ -347,6 +371,14 @@ func TestAPhonesCardRunsAttnsCommandsAsTheDesktopDoesAndNoneOfItsWindows(t *test
 	}
 	phone.ended(phone.runs("pr.approve", approve, func(run *homegateway.HomeGatewayModuleRun) { run.Confirmed = protocol.Ptr(true) }), homegateway.HomeGatewayActionOutcomeOk, "")
 	phone.holds(true, "attn", "pull_requests", checkout.ID, "approved")
+
+	setMergeableState(gh, "dirty", pull, pull)
+	opened := phone.runs("pr.open", map[string]any{"id": checkout.ID}, nil)
+	phone.ended(opened, homegateway.HomeGatewayActionOutcomeOk, "")
+	if opened.Opens == nil || protocol.Deref(opened.Opens.Url) != checkout.URL {
+		t.Fatalf("opening the pull request answered %+v, want its address", opened)
+	}
+	prFlowAwait(c.app, checkout.ID, func(pr protocol.PR) bool { return protocol.Deref(pr.CIStatus) == "failure" })
 
 	unprompted := func(run *homegateway.HomeGatewayModuleRun) { run.Unprompted = protocol.Ptr(true) }
 	for _, refused := range []struct {

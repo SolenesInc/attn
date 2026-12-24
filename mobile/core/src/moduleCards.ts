@@ -89,7 +89,7 @@ export const moduleCards = (send: (command: object) => void) => {
     if (typeof subject !== 'object' || subject === null) return true
     const { ask, bot, automation, routine } = subject as Readonly<Record<string, unknown>>
     return (
-      (ask === undefined || has('asks', ask)) &&
+      (ask === undefined || has('asks', ask) || has('asks_answered', ask)) &&
       (bot === undefined || has('bots', bot)) &&
       ((automation ?? routine) === undefined || has('automations', automation ?? routine))
     )

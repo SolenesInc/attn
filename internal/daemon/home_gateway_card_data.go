@@ -38,6 +38,7 @@ func (d *Daemon) attnCardData(profileID string, subjects []any) map[string]json.
 	settings := d.settingsSnapshot(profileID)
 	facts.putSessions(put)
 	facts.putGarden(put)
+	d.putAnsweredAsks(profileID, subjects, put)
 	facts.putCrew(put)
 	d.putDesktops(facts, put)
 	d.putMachines(facts, put)
@@ -91,6 +92,20 @@ func (d *Daemon) openAsks(profileID string) []protocol.Ask {
 		}
 	}
 	return open
+}
+
+// putAnsweredAsks gives the native view the answered asks that shown cards are about. `ui.ask` draws
+// one; a script does not read them, because attn's own data documents only open asks.
+func (d *Daemon) putAnsweredAsks(profileID string, subjects []any, put putSlice) {
+	for id := range subjectNames(subjects, "ask") {
+		stored, err := d.askShownTo(id, profileID)
+		if err != nil {
+			continue
+		}
+		if shown, err := d.readAsk(stored); err == nil && shown.wire.Reply != nil {
+			put("asks_answered", id, map[string]string{"subject": shown.wire.Subject})
+		}
+	}
 }
 
 func (f *moduleFacts) putSessions(put putSlice) {

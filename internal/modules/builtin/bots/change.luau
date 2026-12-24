@@ -150,7 +150,8 @@ end
 
 local function open_page(tab: { tab: string, routine: number? })
 	store.put("open-tab", subject.bot, tab)
-	attn.run("bot.page", { bot = subject.bot })
+	local answer = attn.run("bot.page", { bot = subject.bot })
+	refused = if answer.outcome == "ok" then nil else answer.reason
 end
 
 return {
