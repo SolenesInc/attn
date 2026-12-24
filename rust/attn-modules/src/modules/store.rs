@@ -465,7 +465,8 @@ impl Store {
             return Err(not_found(name).into());
         }
         let key = (profile.to_owned(), name.to_owned());
-        if let Some(found) = self.found.lock().get(&key)
+        let found = self.found.lock().get(&key).cloned();
+        if let Some(found) = found
             && !module.folder.is_empty()
         {
             module.problems = found.problems.clone();
