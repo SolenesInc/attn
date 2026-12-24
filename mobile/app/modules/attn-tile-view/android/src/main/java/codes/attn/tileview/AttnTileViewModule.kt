@@ -23,6 +23,7 @@ import android.view.ViewTreeObserver
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
+import android.widget.ScrollView
 import com.facebook.react.uimanager.ReactOverflowView
 import expo.modules.kotlin.AppContext
 import expo.modules.kotlin.modules.Module
@@ -317,6 +318,8 @@ class AttnTileView(context: Context, appContext: AppContext) : ExpoView(context,
   var fits = false
     set(value) { field = value; host?.setFits(value) }
   private var editing = false
+  private var tapped = false
+  private var room = 0
   var instance: String? = null
     set(value) { if (field != value) { field = value; attach() } }
   var moduleName = ""
@@ -378,8 +381,12 @@ class AttnTileView(context: Context, appContext: AppContext) : ExpoView(context,
     val top = Float.fromBits((caret shr 32).toInt()) * density
     if (typing.translationY != top) {
       typing.translationY = top
-      typing.requestRectangleOnScreen(Rect(0, 0, 1, (Float.fromBits(caret.toInt()) * density - top).toInt()))
+      showField()
     }
+  }
+
+  private fun showField() {
+    if (editing) typing.requestRectangleOnScreen(Rect(0, -(24 * density).toInt(), 1, typing.height + (24 * density).toInt()))
   }
 
   private fun attach() {
@@ -391,7 +398,10 @@ class AttnTileView(context: Context, appContext: AppContext) : ExpoView(context,
     next.onAsk = { asks -> onAsk(mapOf("asks" to asks)) }
     next.onHeight = { height -> onHeight(mapOf("height" to height)) }
     next.onEditor = { editor -> edit(editor) }
-    next.onFrame = { placeField() }
+    next.onFrame = {
+      placeField()
+      takeKeys()
+    }
     next.setFits(fits)
     giveKept()
     giveModule()
@@ -464,7 +474,18 @@ class AttnTileView(context: Context, appContext: AppContext) : ExpoView(context,
     look()
   }
 
+  private fun followRoom() {
+    var up = parent
+    while (up != null && up !is ScrollView) up = up.parent
+    val now = (up as? ScrollView)?.height ?: return
+    if (now != room) {
+      room = now
+      showField()
+    }
+  }
+
   private fun look() {
+    followRoom()
     val h = host ?: return
     val visible = findVisible()
     h.shown = visible
@@ -511,7 +532,6 @@ class AttnTileView(context: Context, appContext: AppContext) : ExpoView(context,
       else -> return false
     }
     if (e.actionMasked == MotionEvent.ACTION_DOWN) {
-      if (editing) typing.raise() else requestFocus()
       if (TileNative.drags(h.handle, e.x / density, e.y / density)) parent?.requestDisallowInterceptTouchEvent(true)
     }
     if (phase == 1 || phase == 3) {
@@ -522,8 +542,16 @@ class AttnTileView(context: Context, appContext: AppContext) : ExpoView(context,
       val i = e.actionIndex
       TileNative.touch(h.handle, e.getPointerId(i), phase, e.getX(i) / density, e.getY(i) / density, e.eventTime)
     }
+    if (phase == 2) tapped = true
     h.want()
     return true
+  }
+
+  private fun takeKeys() {
+    if (tapped) {
+      if (editing) typing.raise() else requestFocus()
+    }
+    tapped = false
   }
 
   private fun press(keyCode: Int, event: KeyEvent, down: Boolean): Boolean {

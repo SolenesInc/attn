@@ -1,4 +1,4 @@
-import { SafeArea } from '@effect/ui-native/kit'
+import { KeyboardAvoidingView, SafeArea } from '@effect/ui-native/kit'
 import * as Native from '@effect/ui-native/Native'
 import * as UiSchema from '@effect/ui/UiSchema'
 import * as Subscription from '@effect/ui/Subscription'
@@ -41,7 +41,10 @@ const cardView = (height: number) =>
     .prop('moduleName', 'card')
     .prop('moduleEntry', 'card.luau')
     .prop('moduleFiles', JSON.stringify({ 'card.luau': card }))
-    .prop('moduleKept', JSON.stringify({ module: 'card', names: { typed: 'machine', notes: 'machine' }, saved: {} }))
+    .prop(
+      'moduleKept',
+      JSON.stringify({ module: 'card', names: { typed: 'machine', notes: 'machine' }, saved: {} }),
+    )
     .style({ height, marginHorizontal: 12 })
     .on('height', (event: { readonly height: number }) => Message.Measured({ height: event.height }))
 
@@ -64,7 +67,8 @@ export const TileProof = Native.component({
       }
       return $.set({ ...$.model, typed, notes })
     },
-    Measured: ($, { height }) => $.set({ ...$.model, heights: [...$.model.heights, Math.round(height * 10) / 10] }),
+    Measured: ($, { height }) =>
+      $.set({ ...$.model, heights: [...$.model.heights, Math.round(height * 10) / 10] }),
   },
   subscriptions: () => [saves],
   view: (h, model) => {
@@ -75,27 +79,40 @@ export const TileProof = Native.component({
         .prop('accessibilityLabel', `${name} ${value}`)
         .style({ fontSize: 12, color: light.muted, paddingHorizontal: 16, paddingVertical: 4 })
         .children(`${name}: ${value}`)
-    return SafeArea(h)
-      .style({ flex: 1, backgroundColor: light.page })
-      .children(
-        h.scroll
-          .prop('keyboardShouldPersistTaps', 'handled')
-          .prop('automaticallyAdjustKeyboardInsets', true)
-          .style({ flex: 1 })
-          .children(
-            line('typed', model.typed),
-            line('notes', model.notes),
-            line('heights', model.heights.join(' ')),
-            h.input
-              .key('elsewhere')
-              .prop('testID', 'elsewhere')
-              .prop('placeholder', 'A field of the phone app')
-              .style({ fontSize: 15, padding: 12, margin: 12, borderWidth: 1, borderColor: light.muted }),
-            h.view.key('space').style({ height: 380 }),
-            cardView(model.heights.at(-1) ?? 1).key('card'),
-            h.text.key('below').style({ fontSize: 15, color: light.text, padding: 16 }).children('The row below the card'),
-            h.view.key('end').style({ height: 200 }),
-          ),
-      )
+    return KeyboardAvoidingView(h, {
+      view: (avoiding) =>
+        avoiding.root(h.view.style({ flex: 1, backgroundColor: light.page })).children(
+          SafeArea(h)
+            .style({ flex: 1 })
+            .children(
+              h.scroll
+                .prop('keyboardShouldPersistTaps', 'handled')
+                .style({ flex: 1 })
+                .children(
+                  line('typed', model.typed),
+                  line('notes', model.notes),
+                  line('heights', model.heights.join(' ')),
+                  h.input
+                    .key('elsewhere')
+                    .prop('testID', 'elsewhere')
+                    .prop('placeholder', 'A field of the phone app')
+                    .style({
+                      fontSize: 15,
+                      padding: 12,
+                      margin: 12,
+                      borderWidth: 1,
+                      borderColor: light.muted,
+                    }),
+                  h.view.key('space').style({ height: 380 }),
+                  cardView(model.heights.at(-1) ?? 1).key('card'),
+                  h.text
+                    .key('below')
+                    .style({ fontSize: 15, color: light.text, padding: 16 })
+                    .children('The row below the card'),
+                  h.view.key('end').style({ height: 200 }),
+                ),
+            ),
+        ),
+    })
   },
 })

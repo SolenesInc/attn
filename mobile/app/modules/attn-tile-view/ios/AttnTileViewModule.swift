@@ -321,6 +321,8 @@ public final class AttnTileView: ExpoView {
   var fits = false { didSet { host?.setFits(fits) } }
   private let field = TileField()
   private var editing = false
+  private var tapped = false
+  private var room: CGFloat = 0
   var instance: String? { didSet { if instance != oldValue { attach() } } }
   var moduleName = "" { didSet { if moduleName != oldValue { giveModule() } } }
   var moduleEntry = "" { didSet { if moduleEntry != oldValue { giveModule() } } }
@@ -342,8 +344,10 @@ public final class AttnTileView: ExpoView {
     }
     addGestureRecognizer(drag)
     let center = NotificationCenter.default
-    appWatches.append(center.addObserver(forName: UIResponder.keyboardDidShowNotification, object: nil, queue: .main) { [weak self] _ in self?.showField() })
     appWatches = [
+      center.addObserver(forName: UIResponder.keyboardDidShowNotification, object: nil, queue: .main) { [weak self] _ in
+        self?.showField()
+      },
       center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
         self?.appActive = false
         self?.look()
@@ -375,7 +379,10 @@ public final class AttnTileView: ExpoView {
     host.onAsk = { [weak self] asks in self?.onAsk(["asks": asks]) }
     host.onHeight = { [weak self] height in self?.onHeight(["height": height]) }
     host.onEditor = { [weak self] editor in self?.edit(editor) }
-    host.onFrame = { [weak self] in self?.placeField() }
+    host.onFrame = { [weak self] in
+      self?.placeField()
+      self?.takeKeys()
+    }
     host.setFits(fits)
     host.resize(bounds.size, scale: scale)
     giveKept()
@@ -419,15 +426,29 @@ public final class AttnTileView: ExpoView {
     }
   }
 
-  private func showField() {
-    guard editing else { return }
+  private func takeKeys() {
+    if tapped && !editing { becomeFirstResponder() }
+    tapped = false
+  }
+
+  private var scroll: UIScrollView? {
     var up = superview
     while let view = up {
-      if let scroll = view as? UIScrollView {
-        scroll.scrollRectToVisible(convert(field.frame.insetBy(dx: 0, dy: -24), to: scroll), animated: true)
-      }
+      if let scroll = view as? UIScrollView { return scroll }
       up = view.superview
     }
+    return nil
+  }
+
+  private func showField() {
+    guard editing, let scroll else { return }
+    scroll.scrollRectToVisible(convert(field.frame.insetBy(dx: 0, dy: -24), to: scroll), animated: true)
+  }
+
+  private func followRoom() {
+    guard let now = scroll?.bounds.height, now != room else { return }
+    room = now
+    showField()
   }
 
   private func giveModule() {
@@ -474,6 +495,7 @@ public final class AttnTileView: ExpoView {
   }
 
   private func look() {
+    followRoom()
     guard let host, host.layer.superlayer === layer else { return }
     host.shown = appActive && !visibleRect().isEmpty
   }
@@ -500,11 +522,13 @@ public final class AttnTileView: ExpoView {
   }
 
   public override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
-    if !editing { becomeFirstResponder() }
     send(touches, 0)
   }
   public override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) { send(touches, 1) }
-  public override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) { send(touches, 2) }
+  public override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+    tapped = true
+    send(touches, 2)
+  }
   public override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) { send(touches, 3) }
 
   public override var canBecomeFirstResponder: Bool { true }
