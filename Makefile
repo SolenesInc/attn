@@ -337,9 +337,10 @@ check-rust:
 CLAUDESDK_EXAMPLES := $(CURDIR)/rust/target/debug/examples
 
 test-rust-claude-sdk:
-	cd rust && cargo build --locked -p attn-claude-sdk --example port_driver --example parity_core
+	cd rust && cargo build --locked -p attn-claude-sdk --example port_driver --example parity_core --example transcript_call
 	ATTN_CLAUDESDK_DRIVER=$(CLAUDESDK_EXAMPLES)/port_driver ATTN_CLAUDESDK_CORE=$(CLAUDESDK_EXAMPLES)/parity_core \
-		./scripts/test-go.sh --packages -run 'ReplayThroughTheRustDriver|ReplayOnTheRustKernel' ./internal/claudesdk ./internal/claudesdk/query
+	ATTN_CLAUDESDK_TRANSCRIPTS=$(CLAUDESDK_EXAMPLES)/transcript_call \
+		./scripts/test-go.sh --packages -run 'ReplayThroughTheRustDriver|ReplayOnTheRustKernel|TheRustKernelDecidesAsGo|SweepCasesPrepareOnTheRustKernel|EveryTranscriptCaseReplays' ./internal/claudesdk ./internal/claudesdk/query ./internal/claudesdk/transcripts
 
 test-native: $(NATIVE_VT_DEP)
 	cd native && cargo test --workspace --locked

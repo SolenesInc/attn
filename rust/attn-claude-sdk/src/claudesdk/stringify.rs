@@ -30,13 +30,59 @@ pub fn json_stringify(raw: &str) -> String {
         rest: &text,
         out: String::new(),
     };
-    writer.value();
+    if !writer.value() {
+        return raw.to_string();
+    }
     writer.out
 }
+
+/// Go's json.Valid refuses a text nested deeper than this.
+const MAX_NESTING: usize = 10_000;
 
 struct Writer<'a> {
     rest: &'a str,
     out: String,
+}
+
+enum Open {
+    Array,
+    Object(Members),
+}
+
+struct Members {
+    outer: String,
+    list: Vec<Member>,
+    at: HashMap<String, usize>,
+    key: String,
+}
+
+impl Members {
+    fn add(&mut self, value: String) {
+        let key = std::mem::take(&mut self.key);
+        if let Some(member) = self.at.get(&key).and_then(|i| self.list.get_mut(*i)) {
+            member.value = value;
+            return;
+        }
+        self.at.insert(key.clone(), self.list.len());
+        let index = array_index(key.get(1..key.len().saturating_sub(1)).unwrap_or(""));
+        self.list.push(Member { key, value, index });
+    }
+
+    fn finish(mut self) -> String {
+        self.list.sort_by_key(|member| member.index);
+        let mut out = self.outer;
+        out.push('{');
+        for (i, member) in self.list.iter().enumerate() {
+            if i > 0 {
+                out.push(',');
+            }
+            out.push_str(&member.key);
+            out.push(':');
+            out.push_str(&member.value);
+        }
+        out.push('}');
+        out
+    }
 }
 
 struct Member {
@@ -55,78 +101,81 @@ impl Writer<'_> {
         self.rest = self.rest.get(n..).unwrap_or("");
     }
 
-    fn value(&mut self) {
-        match self.peek() {
-            b'{' => self.object(),
-            b'[' => self.array(),
-            b'"' => self.string(),
-            first @ (b't' | b'f' | b'n') => {
-                let end = match first {
-                    b'f' => "false".len(),
-                    _ => "null".len(),
-                };
-                self.out.push_str(self.rest.get(..end).unwrap_or(""));
-                self.skip(end);
+    /// Writes the next value, without recursion: a CLI may send more levels than a thread's stack holds. False when
+    /// the text nests deeper than MAX_NESTING.
+    fn value(&mut self) -> bool {
+        let mut open: Vec<Open> = Vec::new();
+        loop {
+            match self.peek() {
+                first @ (b'{' | b'[') => {
+                    if open.len() == MAX_NESTING {
+                        return false;
+                    }
+                    self.skip(1);
+                    let object = first == b'{';
+                    if matches!(self.peek(), b'}' | b']' | 0) {
+                        self.skip(1);
+                        self.out.push_str(if object { "{}" } else { "[]" });
+                    } else if object {
+                        let outer = std::mem::take(&mut self.out);
+                        let key = self.key();
+                        open.push(Open::Object(Members {
+                            outer,
+                            list: Vec::new(),
+                            at: HashMap::new(),
+                            key,
+                        }));
+                        continue;
+                    } else {
+                        self.out.push('[');
+                        open.push(Open::Array);
+                        continue;
+                    }
+                }
+                b'"' => self.string(),
+                first @ (b't' | b'f' | b'n') => {
+                    let end = match first {
+                        b'f' => "false".len(),
+                        _ => "null".len(),
+                    };
+                    self.out.push_str(self.rest.get(..end).unwrap_or(""));
+                    self.skip(end);
+                }
+                _ => self.number(),
             }
-            _ => self.number(),
+            loop {
+                let more = !open.is_empty() && self.peek() == b',';
+                self.skip(usize::from(!open.is_empty()));
+                match open.pop() {
+                    None => return true,
+                    Some(Open::Array) if more => {
+                        self.out.push(',');
+                        open.push(Open::Array);
+                        break;
+                    }
+                    Some(Open::Array) => self.out.push(']'),
+                    Some(Open::Object(mut members)) => {
+                        members.add(std::mem::take(&mut self.out));
+                        if more {
+                            members.key = self.key();
+                            open.push(Open::Object(members));
+                            break;
+                        }
+                        self.out = members.finish();
+                    }
+                }
+            }
         }
     }
 
-    fn array(&mut self) {
-        self.out.push('[');
-        self.skip(1);
-        let mut first = true;
-        while !matches!(self.peek(), b']' | 0) {
-            if !first {
-                self.skip(1);
-                self.out.push(',');
-            }
-            first = false;
-            self.value();
-        }
-        self.skip(1);
-        self.out.push(']');
-    }
-
-    fn part(&mut self, write: fn(&mut Self)) -> String {
+    fn key(&mut self) -> String {
+        self.peek();
         let outer = std::mem::take(&mut self.out);
-        write(self);
-        std::mem::replace(&mut self.out, outer)
-    }
-
-    fn object(&mut self) {
+        self.string();
+        let key = std::mem::replace(&mut self.out, outer);
+        self.peek();
         self.skip(1);
-        let mut members: Vec<Member> = Vec::new();
-        let mut at: HashMap<String, usize> = HashMap::new();
-        while !matches!(self.peek(), b'}' | 0) {
-            if !members.is_empty() {
-                self.skip(1);
-                self.peek();
-            }
-            let key = self.part(Self::string);
-            self.peek();
-            self.skip(1);
-            let value = self.part(Self::value);
-            if let Some(member) = at.get(&key).and_then(|i| members.get_mut(*i)) {
-                member.value = value;
-                continue;
-            }
-            at.insert(key.clone(), members.len());
-            let index = array_index(key.get(1..key.len().saturating_sub(1)).unwrap_or(""));
-            members.push(Member { key, value, index });
-        }
-        self.skip(1);
-        members.sort_by_key(|member| member.index);
-        self.out.push('{');
-        for (i, member) in members.iter().enumerate() {
-            if i > 0 {
-                self.out.push(',');
-            }
-            self.out.push_str(&member.key);
-            self.out.push(':');
-            self.out.push_str(&member.value);
-        }
-        self.out.push('}');
+        key
     }
 
     fn number(&mut self) {

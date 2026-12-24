@@ -53,6 +53,7 @@ mod state;
 mod step;
 mod stringify;
 mod tasks;
+pub mod transcripts;
 mod user;
 mod version;
 

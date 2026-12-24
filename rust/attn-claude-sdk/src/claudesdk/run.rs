@@ -119,11 +119,9 @@ pub(super) fn on_system_session_state_changed(s: &mut State, m: &Message, to: &m
     }
     match frame.text("state").as_str() {
         SESSION_RUNNING => s.open_run(true, to),
-        SESSION_IDLE => {
-            if s.d.frames.open && s.d.frames.results > 0 {
-                let result = s.run_result();
-                s.end_run(RunEnd::Idle, result, to);
-            }
+        SESSION_IDLE if s.d.frames.open && s.d.frames.results > 0 => {
+            let result = s.run_result();
+            s.end_run(RunEnd::Idle, result, to);
         }
         _ => {}
     }

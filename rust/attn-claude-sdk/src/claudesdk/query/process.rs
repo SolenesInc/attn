@@ -364,6 +364,7 @@ impl ParkingFolder {
 }
 
 impl Drop for ParkingFolder {
+    #[allow(clippy::disallowed_methods)]
     fn drop(&mut self) {
         if let Some(path) = self.0.take() {
             let _ = files::here(|fs| fs.remove_dir_all(path));

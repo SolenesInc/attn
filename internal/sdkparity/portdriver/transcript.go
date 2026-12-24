@@ -22,12 +22,31 @@ func Transcript(c sdkparity.TranscriptCase, root string) (sdkparity.TranscriptAn
 	if err != nil {
 		return sdkparity.TranscriptAnswer{}, err
 	}
-	answer, err := call(c, options, root)
+	answer, err := runTranscript(c, options, root)
 	if err := errors.Join(err, c.Unlock(root)); err != nil {
 		return sdkparity.TranscriptAnswer{}, err
 	}
 	answer.Folders, err = c.MadeFolders(root)
 	return answer, err
+}
+
+func runTranscript(c sdkparity.TranscriptCase, options json.RawMessage, root string) (sdkparity.TranscriptAnswer, error) {
+	binary := os.Getenv(envTranscripts)
+	if binary == "" {
+		return call(c, options, root)
+	}
+	started := time.Now()
+	a, paths, err := rustTranscript(binary, c, options, root)
+	stampCreated(a.Created, paths, started)
+	return a, err
+}
+
+func stampCreated(created []sdkparity.CreatedFile, paths []string, started time.Time) {
+	for i, path := range paths {
+		if info, err := os.Lstat(path); err == nil {
+			created[i].Time = sdkparity.GivenTime(info.ModTime(), started)
+		}
+	}
 }
 
 func call(c sdkparity.TranscriptCase, options json.RawMessage, root string) (sdkparity.TranscriptAnswer, error) {
@@ -80,11 +99,7 @@ func subagentsCopy(c sdkparity.TranscriptCase, options json.RawMessage, root str
 	}
 	o.Warn = func(message string) { a.Warnings = append(a.Warnings, portable(message)) }
 	transcripts.CopySubagentsForFork(o)
-	for i, path := range paths {
-		if info, err := os.Lstat(path); err == nil {
-			a.Created[i].Time = sdkparity.GivenTime(info.ModTime(), started)
-		}
-	}
+	stampCreated(a.Created, paths, started)
 	return a, nil
 }
 

@@ -128,7 +128,13 @@ impl Serialize for Float {
         if !self.0.is_finite() {
             return Err(serde::ser::Error::custom("unsupported value"));
         }
-        match raw(super::stringify::js_number(self.0)) {
+        // Go's encoding/json keeps the sign of a zero, which JSON.stringify drops.
+        let text = if self.0 == 0.0 && self.0.is_sign_negative() {
+            "-0".to_string()
+        } else {
+            super::stringify::js_number(self.0)
+        };
+        match raw(text) {
             Some(number) => number.serialize(s),
             None => s.serialize_f64(self.0),
         }

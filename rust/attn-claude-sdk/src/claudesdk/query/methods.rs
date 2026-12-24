@@ -222,7 +222,8 @@ impl Query {
     }
 
     pub async fn apply_flag_settings(&self, settings: &Raw) -> Result<(), Error> {
-        self.run("applyFlagSettings", &[settings.clone()]).await
+        self.run("applyFlagSettings", std::slice::from_ref(settings))
+            .await
     }
 
     pub async fn update_settings(&self, source: &str, settings: &Raw) -> Result<(), Error> {
