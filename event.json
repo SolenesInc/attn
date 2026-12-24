@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: rustvalues test cannot find Go's source in CI",
+  "at": "2026-12-24T06:28:45.613Z",
+  "fixesBug": "89e5dccdeafb898584e4d1559aade7bf190f520a"
+}
