@@ -803,6 +803,7 @@ func TestAStoppedRoutineRunKeepsItsOpenRunWhenTheAgentCannotStartForLaterWords(t
 	chat := r.chatOf(rent.ID)
 	r.stop(chat)
 	r.awaitOutcome(rent.ID, "interrupted")
+	r.stack.FireTimers(harness.ChatRetryTimer)
 	r.stack.KillHarnessHosts()
 	if err := os.Rename(r.bot.Folder, r.bot.Folder+"-moved"); err != nil {
 		t.Fatal(err)
