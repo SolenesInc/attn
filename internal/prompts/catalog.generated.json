@@ -654,27 +654,38 @@
                                 }
                               },
                               {
-                                "name": "mention",
+                                "name": "naming",
                                 "node": {
-                                  "kind": "choose",
-                                  "condition": {
-                                    "field": {
-                                      "name": "chat_session",
-                                      "kind": "flag",
-                                      "description": "The session runs in a chat tile rather than a terminal."
-                                    },
-                                    "test": "enabled"
-                                  },
+                                  "kind": "join",
+                                  "separator": " ",
                                   "children": [
                                     {
                                       "kind": "text",
-                                      "id": "session.link-rule",
-                                      "source": "content/link-rule.md"
+                                      "id": "session.garden.naming-agents",
+                                      "source": "content/garden/naming-agents.md"
                                     },
                                     {
-                                      "kind": "text",
-                                      "id": "session.garden.mention-terminal",
-                                      "source": "content/garden/mention-terminal.md"
+                                      "kind": "choose",
+                                      "condition": {
+                                        "field": {
+                                          "name": "chat_session",
+                                          "kind": "flag",
+                                          "description": "The session runs in a chat tile rather than a terminal."
+                                        },
+                                        "test": "enabled"
+                                      },
+                                      "children": [
+                                        {
+                                          "kind": "text",
+                                          "id": "session.link-rule",
+                                          "source": "content/link-rule.md"
+                                        },
+                                        {
+                                          "kind": "text",
+                                          "id": "session.garden.mention-terminal",
+                                          "source": "content/garden/mention-terminal.md"
+                                        }
+                                      ]
                                     }
                                   ]
                                 }
@@ -1242,11 +1253,11 @@
                     }
                   },
                   {
-                    "name": "mention",
+                    "name": "naming",
                     "node": {
                       "kind": "text",
-                      "id": "session.garden.mention-terminal",
-                      "source": "content/garden/mention-terminal.md"
+                      "id": "session.garden.naming-agents",
+                      "source": "content/garden/naming-agents.md"
                     }
                   }
                 ]
@@ -13152,5 +13163,5 @@
       ]
     }
   ],
-  "definitions_hash": "ff9c226e515f224c2524152d4969aa1648849d999f533d5847c7b1a0c3b8afef"
+  "definitions_hash": "c3328907d04ebe76ec14bd2083fafdd71027fd0b50b97018d9c1eac2e19e3ce9"
 }

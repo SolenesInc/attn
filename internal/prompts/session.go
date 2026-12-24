@@ -71,16 +71,17 @@ func forSurface(id, path string) Node {
 	return Choose(Enabled(agentToolsCarried), Use(id+"-tools", path+"-tools.md"), Use(id+"-cli", path+"-cli.md"))
 }
 
-func gardenRulesWith(words func(id, path string) Node, mention Node) Node {
+func gardenRulesWith(words func(id, path string) Node, naming Node) Node {
 	bind := func(name string) Binding {
 		return Bind(name, words("session.garden."+name, "content/garden/"+name))
 	}
-	return Use("session.garden", "content/garden.md", bind("ids"), bind("guide"), bind("search"), bind("planting"), Bind("mention", mention))
+	return Use("session.garden", "content/garden.md", bind("ids"), bind("guide"), bind("search"), bind("planting"), Bind("naming", naming))
 }
 
 func cliWords(id, path string) Node { return Use(id+"-cli", path+"-cli.md") }
 
 var (
+	namingAgents       = Use("session.garden.naming-agents", "content/garden/naming-agents.md")
 	linkRule           = Use("session.link-rule", "content/link-rule.md")
 	terminalMention    = Use("session.garden.mention-terminal", "content/garden/mention-terminal.md")
 	delegationBoundary = Use("delegation.boundary", "content/delegation-boundary.md", Bind("read_reference", Choose(Enabled(agentToolsCarried),
@@ -97,12 +98,12 @@ var (
 		delegationBoundary)
 	quickCaptureGuidance = Use("session.quick-capture-guidance", "content/session/quick-capture.md")
 	crewCleared          = toolsOr(Use("crew.cleared-tools", "content/crew/cleared-tools.md"), Use("crew.cleared", "content/crew/cleared.md"))
-	gardenRules          = gardenRulesWith(forSurface, Choose(Enabled(chatSession), linkRule, terminalMention))
+	gardenRules          = gardenRulesWith(forSurface, Join(" ", namingAgents, Choose(Enabled(chatSession), linkRule, terminalMention)))
 	gardenCLI            = Use("session.garden-cli", "content/garden-cli.md")
 	gardenV2Rules        = Use("session.garden-v2", "content/garden-v2.md")
 	gardenV2Beds         = Use("session.garden-v2-beds", "content/garden-v2-beds.md", Bind("beds", Input(gardenBeds)))
 	gardenV2CLI          = Use("session.garden-v2-cli", "content/garden-v2-cli.md")
-	gardenGuidance       = Compose(gardenRulesWith(cliWords, terminalMention), gardenCLI)
+	gardenGuidance       = Compose(gardenRulesWith(cliWords, namingAgents), gardenCLI)
 	queueGuidance        = Use("session.queue", "content/session/queue.md")
 	attnMap              = attnMapNode(shellHints, attnMapPart("cli"), attnMapPart("skill"))
 	toolsAttnMap         = attnMapNode(toolHints, attnMapPart("tools"), attnMapPart("tools-skill"))
