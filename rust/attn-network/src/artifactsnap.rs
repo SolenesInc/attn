@@ -1,20 +1,18 @@
 //! Folds the files beside a page into it, so that a phone can show the page alone.
 
-mod html;
 mod mimetype;
 
 use std::sync::LazyLock;
 
 use attn_rt::files::Fs;
 use attn_rt::golang::filepath::{dir as folder_of, ext, is_abs, join};
+use attn_rt::golang::html::{self, Kind, Tag, Tokenizer};
 use attn_rt::golang::text::{PathError, to_lower};
 use attn_rt::golang::tolerant_text;
 use attn_rt::golang::url::Url;
 use base64::Engine;
 use base64::prelude::BASE64_STANDARD;
 use regex::bytes::{Captures, Regex};
-
-use html::{Kind, Tag, Tokenizer};
 
 use crate::disk;
 
@@ -201,7 +199,7 @@ impl Snapshot<'_> {
         let mut out = Vec::with_capacity(page.len());
         let mut tokens = Tokenizer::new(page);
         let mut in_style = false;
-        while let Some(kind) = tokens.next() {
+        while let Some(kind) = tokens.next_token() {
             let raw = tokens.raw();
             match kind {
                 Kind::Text if in_style => out.extend(self.css(dir, raw, 0)),

@@ -116,6 +116,11 @@ fn unescape(text: &str, part: Part) -> Result<Vec<u8>, String> {
     Ok(plain)
 }
 
+/// The bytes that a part of a path stands for.
+pub fn path_unescape(text: &str) -> Result<Vec<u8>, String> {
+    unescape(text, Part::Path)
+}
+
 fn valid_encoded(text: &str, part: Part) -> bool {
     text.bytes()
         .all(|byte| b"!$&'()*+,;=:@[]%".contains(&byte) || !must_escape(byte, part))
@@ -204,6 +209,48 @@ fn parse_user(user: &str) -> Result<UserInfo, String> {
     })
 }
 
+fn resolve_path(base: &str, reference: &str) -> String {
+    let full = match reference {
+        "" => base.to_string(),
+        rooted if rooted.starts_with('/') => rooted.to_string(),
+        relative => {
+            let folder = base.rfind('/').map_or(0, |slash| slash + 1);
+            [&base[..folder], relative].concat()
+        }
+    };
+    if full.is_empty() {
+        return full;
+    }
+    let (mut path, mut first) = (String::from("/"), true);
+    for part in full.split('/') {
+        match part {
+            "." => first = false,
+            ".." => {
+                path.truncate(path[1..].rfind('/').map_or(1, |slash| slash + 1));
+                first = path.len() == 1;
+            }
+            part => {
+                if !first {
+                    path.push('/');
+                }
+                path.push_str(part);
+                first = false;
+            }
+        }
+    }
+    if full
+        .rsplit('/')
+        .next()
+        .is_some_and(|last| matches!(last, "." | ".."))
+    {
+        path.push('/');
+    }
+    if path[1..].starts_with('/') {
+        path.remove(0);
+    }
+    path
+}
+
 impl Url {
     /// Refuses with the text of Go's url.Error.
     pub fn parse(text: &str) -> Result<Url, String> {
@@ -266,6 +313,57 @@ impl Url {
             url.raw_path = rest.into();
         }
         Ok(url)
+    }
+
+    /// The address that `reference` stands for in a document at this address.
+    pub fn resolve_reference(&self, reference: &Url) -> Url {
+        let mut url = reference.clone();
+        if reference.scheme.is_empty() {
+            url.scheme = self.scheme.clone();
+        }
+        let names_host = !reference.host.is_empty() || reference.user.is_some();
+        if !reference.scheme.is_empty() || names_host {
+            url.set_path(&resolve_path(&reference.escaped_path(), ""));
+            return url;
+        }
+        let bare = reference.path.is_empty();
+        if bare && !reference.force_query && reference.raw_query.is_empty() {
+            url.raw_query = self.raw_query.clone();
+            if reference.fragment.is_empty() {
+                url.fragment = self.fragment.clone();
+                url.raw_fragment = self.raw_fragment.clone();
+            }
+        }
+        if bare && !self.opaque.is_empty() {
+            url.opaque = self.opaque.clone();
+            return url;
+        }
+        url.host = self.host.clone();
+        url.user = self.user.clone();
+        url.set_path(&resolve_path(
+            &self.escaped_path(),
+            &reference.escaped_path(),
+        ));
+        url
+    }
+
+    fn set_path(&mut self, escaped: &str) {
+        if let Ok(path) = unescape(escaped, Part::Path) {
+            self.raw_path = String::new();
+            if escape(&path, Part::Path) != escaped {
+                self.raw_path = escaped.into();
+            }
+            self.path = path;
+        }
+    }
+
+    /// The address of a file.
+    pub fn file(path: &str) -> Url {
+        Url {
+            scheme: "file".into(),
+            path: path.into(),
+            ..Url::default()
+        }
     }
 
     pub fn is_abs(&self) -> bool {

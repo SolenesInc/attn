@@ -119,15 +119,22 @@ checksum = "1505bd5d3d116872e7271a6d4e16d81d0c8570876c8de68093a09ac269d8aac0"
 name = "attn-asks"
 version = "0.0.0"
 dependencies = [
+ "attn-documents",
  "attn-foundation",
+ "attn-garden",
  "attn-git",
+ "attn-harness",
+ "attn-markdown",
+ "attn-network",
  "attn-protocol",
  "attn-rt",
+ "attn-transcript",
  "base64 0.23.1",
  "jiff",
  "libc",
  "libyaml-safer",
  "regex",
+ "rusqlite",
  "serde",
  "serde_json",
  "stacker",
@@ -341,7 +348,6 @@ dependencies = [
  "chacha20poly1305",
  "curve25519-dalek",
  "ed25519-dalek",
- "entities",
  "flate2",
  "futures-util",
  "hkdf",
@@ -377,6 +383,7 @@ name = "attn-rt"
 version = "0.0.0"
 dependencies = [
  "attn-protocol",
+ "entities",
  "flate2",
  "libc",
  "parking_lot",

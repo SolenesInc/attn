@@ -1,4 +1,5 @@
 pub mod filepath;
+pub mod html;
 pub mod pathmatch;
 pub mod text;
 pub mod url;
@@ -154,7 +155,24 @@ pub fn none_if_empty<'de, D: serde::Deserializer<'de>, T: serde::Deserialize<'de
 
 /// Go's json.Marshal, which also escapes what HTML reads as markup. For JSON that is stored.
 pub fn json(value: &impl serde::Serialize) -> serde_json::Result<String> {
-    Ok(escape_html(&serde_json::to_string(value)?))
+    let mut written = Vec::new();
+    value.serialize(&mut serde_json::Serializer::with_formatter(
+        &mut written,
+        GoNumbers,
+    ))?;
+    Ok(escape_html(&tolerant_text(&written)))
+}
+
+struct GoNumbers;
+
+impl serde_json::ser::Formatter for GoNumbers {
+    fn write_f64<W: std::io::Write + ?Sized>(
+        &mut self,
+        to: &mut W,
+        value: f64,
+    ) -> std::io::Result<()> {
+        to.write_all(crate::gojson::float(value).as_bytes())
+    }
 }
 
 /// Go's json.MarshalIndent with two spaces.

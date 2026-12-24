@@ -13,6 +13,11 @@ mod tables;
 mod text;
 mod util;
 
-pub(crate) use ast::{Alignment, Kind, NodeId, Tree};
+pub use ast::{Alignment, Delimiter, Kind, LinkLabelState, NodeId, Text, Tree};
 pub(crate) use parser::parse;
+pub use parser::{Document, parse_with_cell_paragraphs};
+pub use text::Segment;
 pub(crate) use util::{decode_rune, is_punct, look_up_entity};
+pub use util::{
+    escape_url, resolve_entity_names, resolve_numeric_references, unescape_punctuations,
+};

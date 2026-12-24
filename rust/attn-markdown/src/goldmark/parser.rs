@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use super::ast::{Kind, NodeId, Text, Tree};
 use super::blocks::BlockParser;
 use super::delimiter::{LastDelimiterBeforeLink, process_delimiters};
-use super::gfm::{EscapedPipeCell, split_escaped_pipes, transform_table};
+use super::gfm::{EscapedPipeCell, split_cells, split_escaped_pipes, transform_table};
 use super::inlines;
 use super::link_ref::transform_link_references;
 use super::text::{BlockReader, Reader};
@@ -29,8 +29,18 @@ pub(super) struct Fence {
     pub(super) node: NodeId,
 }
 
+/// What the parser reads beside CommonMark.
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub(super) enum Dialect {
+    #[default]
+    Gfm,
+    /// Each cell of a table becomes a paragraph after the one that held the table.
+    CellParagraphs,
+}
+
 #[derive(Default)]
 pub(super) struct Context {
+    pub(super) dialect: Dialect,
     pub(super) tree: Tree,
     pub(super) references: HashMap<Vec<u8>, Vec<u8>>,
     pub(super) block_offset: isize,
@@ -58,13 +68,24 @@ impl Context {
     }
 }
 
-pub(crate) struct Document {
-    pub(crate) tree: Tree,
-    pub(crate) root: NodeId,
+pub struct Document {
+    pub tree: Tree,
+    pub root: NodeId,
 }
 
 pub(crate) fn parse(source: &[u8]) -> Document {
+    parse_as(Dialect::Gfm, source)
+}
+
+/// CommonMark without what GitHub adds, but for the cells of a table: each is a paragraph of its own, so that no code span
+/// or link runs from one cell into the next.
+pub fn parse_with_cell_paragraphs(source: &str) -> Document {
+    parse_as(Dialect::CellParagraphs, source.as_bytes())
+}
+
+fn parse_as(dialect: Dialect, source: &[u8]) -> Document {
     let mut pc = Context {
+        dialect,
         block_offset: -1,
         ..Context::default()
     };
@@ -84,7 +105,10 @@ fn transform_paragraph(node: NodeId, source: &[u8], pc: &mut Context) -> bool {
     if pc.tree.parent(node).is_none() {
         return true;
     }
-    transform_table(node, source, pc);
+    match pc.dialect {
+        Dialect::Gfm => transform_table(node, source, pc),
+        Dialect::CellParagraphs => split_cells(node, source, pc),
+    }
     pc.tree.parent(node).is_none()
 }
 
@@ -321,7 +345,7 @@ fn parse_block(source: &[u8], parent: NodeId, pc: &mut Context) {
             let punct = is_punct(c);
             if (punct && !escaped) || space || i == 0 {
                 let trigger = if space || !punct { b' ' } else { c };
-                let parsers = inlines::for_trigger(trigger);
+                let parsers = inlines::for_trigger(pc.dialect, trigger);
                 if !parsers.is_empty() {
                     block.advance(n);
                     n = 0;

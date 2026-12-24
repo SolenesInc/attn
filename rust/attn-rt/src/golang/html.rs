@@ -1,4 +1,4 @@
-//! The tokenizer of golang.org/x/net/html, as far as a snapshot needs it: where each token is, and what a tag holds.
+//! The tokenizer of golang.org/x/net/html, as far as attn needs it: where each token is, and what a tag holds.
 
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
@@ -78,7 +78,7 @@ impl<'a> Tokenizer<'a> {
     }
 
     /// The next token, or nothing at the end of the page and for a tag that the page ends in.
-    pub fn next(&mut self) -> Option<Kind> {
+    pub fn next_token(&mut self) -> Option<Kind> {
         self.raw.start = self.raw.end;
         self.data = self.raw.end..self.raw.end;
         if self.ended {
@@ -104,7 +104,7 @@ impl<'a> Tokenizer<'a> {
         &self.page[self.raw.clone()]
     }
 
-    /// What the tag holds that `next` has just read.
+    /// What the tag holds that `next_token` has just read.
     pub fn tag(&self, kind: Kind) -> Tag {
         let attributes = self.attributes.iter().map(|(key, value)| Attribute {
             key: lower(&without_nul(&self.page[key.clone()])),
@@ -498,7 +498,8 @@ fn lower(text: &[u8]) -> Vec<u8> {
 }
 
 fn without_nul(text: &[u8]) -> Vec<u8> {
-    super::replace(text, b"\0", "\u{fffd}".as_bytes())
+    let parts: Vec<&[u8]> = text.split(|byte| *byte == 0).collect();
+    parts.join("\u{fffd}".as_bytes())
 }
 
 fn with_newlines(text: Vec<u8>) -> Vec<u8> {

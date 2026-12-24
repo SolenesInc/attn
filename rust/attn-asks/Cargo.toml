@@ -8,15 +8,22 @@ publish = false
 workspace = true
 
 [dependencies]
+attn-documents = { path = "../attn-documents" }
 attn-foundation = { path = "../attn-foundation" }
+attn-garden = { path = "../attn-garden" }
 attn-git = { path = "../attn-git" }
+attn-harness = { path = "../attn-harness" }
+attn-markdown = { path = "../attn-markdown" }
+attn-network = { path = "../attn-network" }
 attn-protocol = { path = "../../cli/protocol", features = ["missing_as_zero"] }
 attn-rt = { path = "../attn-rt" }
+attn-transcript = { path = "../attn-transcript" }
 base64 = "0.23.1"
 jiff = "=1.1.1"
 libc = "=0.2.191"
 libyaml-safer = { version = "0.3.0", default-features = false }
 regex = "1.13.2"
+rusqlite = "=0.42.0"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = { version = "=1.0.154", features = ["float_roundtrip", "raw_value"] }
 stacker = "0.1.25"

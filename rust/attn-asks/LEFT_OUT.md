@@ -8,6 +8,12 @@ Each thing that Go has and this crate has not, with what happens in its place. A
 - Text that is not UTF-8. A `String` cannot hold it.
 - JSON that only Go's reader takes, and no writer of these records produces, such as a name in another case. The words of a refusal are serde's.
 
+## ask
+
+- The way Go reads a script that holds `<!--` and later a `<` before neither a letter nor `/`. Go takes the comment to be over. The page is read as the HTML standard says and as browsers read it. 1,100,000 made-up texts were compared, and nothing else differed.
+- An image whose percent-escapes are not UTF-8, such as `a%FF.png`. Its path has replacement characters.
+- The references that Go found before a link that it refuses. The refusal comes alone, and no caller in Go reads more.
+
 ## automation
 
 - The `Deliverer` interface. Nothing in Go uses it, and the daemon that is converted later calls its delivery directly.
@@ -20,3 +26,8 @@ Each thing that Go has and this crate has not, with what happens in its place. A
 - A guard whose background process left its process group and holds the output open. Go waits for that process after it killed the group. Here the guard ends with the kill.
 - A guard that is cancelled before it starts names the cause of the cancellation. Go says "context canceled" whatever the cause.
 - A cron expression in which a range of weekdays runs backwards, such as `5-2`. `RoutineWords` panics on it in Go, and says "Cron" with the expression here. A definition that was accepted has none.
+
+## homemove
+
+- The words of SQLite's errors, when a database cannot be opened.
+- The parts of a data folder's path that SQLite reads as its own, such as `?mode=ro`. A path is a path here.

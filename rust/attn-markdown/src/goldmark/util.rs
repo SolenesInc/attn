@@ -204,6 +204,90 @@ pub(crate) fn look_up_entity(name: &[u8]) -> Option<&'static str> {
         .map(|found| ENTITIES[found].1)
 }
 
+/// The text without the backslashes that escape its punctuation.
+pub fn unescape_punctuations(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find('\\') {
+        let escapes = rest.as_bytes().get(at + 1).copied().is_some_and(is_punct);
+        let next = at + 1 + usize::from(escapes);
+        out.push_str(&rest[..at]);
+        out.push_str(&rest[next - 1..next]);
+        rest = &rest[next..];
+    }
+    out + rest
+}
+
+pub fn resolve_numeric_references(text: &str) -> String {
+    resolve(text, |name| {
+        let digits = name.strip_prefix('#')?;
+        let (digits, radix) = match digits.strip_prefix(['x', 'X']) {
+            Some(digits) => (digits, 16),
+            None if digits.len() >= 8 => return None,
+            None if digits.starts_with('0') => (digits, 8),
+            None => (digits, 10),
+        };
+        let written = if radix == 16 { 16 } else { 10 };
+        if digits.is_empty() || !digits.chars().all(|c| c.is_digit(written)) {
+            return None;
+        }
+        let code = u32::from_str_radix(digits, radix).unwrap_or(0);
+        let resolved = char::from_u32(code).filter(|&c| c != '\0');
+        Some(resolved.unwrap_or(RUNE_ERROR).to_string())
+    })
+}
+
+pub fn resolve_entity_names(text: &str) -> String {
+    resolve(text, |name| {
+        look_up_entity(name.as_bytes()).map(str::to_string)
+    })
+}
+
+/// Replaces each `&name;` that stands for something.
+fn resolve(text: &str, stands_for: impl Fn(&str) -> Option<String>) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find('&') {
+        out.push_str(&rest[..at]);
+        rest = &rest[at + 1..];
+        let in_name = |c: char| c.is_ascii_alphanumeric() || c == '#';
+        let end = rest.find(|c| !in_name(c)).unwrap_or(rest.len());
+        let resolved = rest[end..]
+            .starts_with(';')
+            .then(|| stands_for(&rest[..end]));
+        match resolved.flatten() {
+            Some(resolved) => {
+                out.push_str(&resolved);
+                rest = &rest[end + 1..];
+            }
+            None => out.push('&'),
+        }
+    }
+    out + rest
+}
+
+/// The address with an escape for each character that an address cannot hold. An escape in it stays.
+pub fn escape_url(address: &str) -> String {
+    let mut out = String::with_capacity(address.len());
+    let bytes = address.as_bytes();
+    for (i, c) in address.char_indices() {
+        let hex = |at: usize| bytes.get(at).is_some_and(u8::is_ascii_hexdigit);
+        let keeps = match c {
+            '%' => hex(i + 1) && hex(i + 2),
+            c => c.is_ascii_alphanumeric() || "!#$&'()*+,-./:;=?@_~".contains(c),
+        };
+        if keeps {
+            out.push(c);
+        } else {
+            let mut utf8 = [0; 4];
+            for byte in c.encode_utf8(&mut utf8).bytes() {
+                out.push_str(&format!("%{byte:02X}"));
+            }
+        }
+    }
+    out
+}
+
 pub(crate) fn is_punct(byte: u8) -> bool {
     byte.is_ascii_punctuation()
 }

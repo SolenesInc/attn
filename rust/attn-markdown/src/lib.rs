@@ -3,8 +3,10 @@
 //! `goldmark` is converted from `github.com/yuin/goldmark` 1.8.6 and `internal/attndoc/gfm_parser.go`;
 //! `attndoc` from `internal/attndoc`.
 //!
-//! Left out of goldmark, because attn's import never turns them on: heading attributes, automatic
-//! heading ids, parser options, custom parsers and renderers.
+//! `goldmark::parse_with_cell_paragraphs` is the parser of `internal/ask`: goldmark's own, without what GitHub adds.
+//!
+//! Left out of goldmark, because attn never turns them on: heading attributes, automatic heading ids, parser options,
+//! custom parsers and renderers.
 //!
 //! Left out of `attndoc`: merges, edits by agents, offsets, titles as Go reads them, links and stamps are in
 //! `attn-documents`. The app keeps the transform of operations that it makes while it edits.
@@ -23,6 +25,6 @@
 //! - Export reads a table column's `align` only in lower case.
 
 pub mod attndoc;
-mod goldmark;
+pub mod goldmark;
 pub mod json;
 pub mod nested;

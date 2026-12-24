@@ -1,10 +1,10 @@
 use super::text::Segment;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct NodeId(u32);
+pub struct NodeId(u32);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Alignment {
+pub enum Alignment {
     None,
     Left,
     Center,
@@ -12,15 +12,15 @@ pub(crate) enum Alignment {
 }
 
 #[derive(Clone, Debug)]
-pub(crate) struct Text {
-    pub(crate) segment: Segment,
-    pub(crate) soft_line_break: bool,
-    pub(crate) hard_line_break: bool,
-    pub(crate) raw: bool,
+pub struct Text {
+    pub segment: Segment,
+    pub soft_line_break: bool,
+    pub hard_line_break: bool,
+    pub raw: bool,
 }
 
 #[derive(Clone, Debug)]
-pub(crate) struct Delimiter {
+pub struct Delimiter {
     pub(super) segment: Segment,
     pub(super) can_open: bool,
     pub(super) can_close: bool,
@@ -32,7 +32,7 @@ pub(crate) struct Delimiter {
 }
 
 #[derive(Clone, Debug)]
-pub(crate) struct LinkLabelState {
+pub struct LinkLabelState {
     pub(super) segment: Segment,
     pub(super) is_image: bool,
     pub(super) prev: Option<NodeId>,
@@ -42,7 +42,7 @@ pub(crate) struct LinkLabelState {
 }
 
 #[derive(Clone, Debug)]
-pub(crate) enum Kind {
+pub enum Kind {
     Document,
     TextBlock,
     Paragraph,
@@ -114,7 +114,7 @@ struct Node {
 }
 
 #[derive(Debug, Default)]
-pub(crate) struct Tree {
+pub struct Tree {
     nodes: Vec<Node>,
 }
 
@@ -151,7 +151,7 @@ impl Tree {
         &mut self.nodes[id.0 as usize]
     }
 
-    pub(crate) fn kind(&self, id: NodeId) -> &Kind {
+    pub fn kind(&self, id: NodeId) -> &Kind {
         &self.node(id).kind
     }
 
@@ -159,7 +159,7 @@ impl Tree {
         &mut self.node_mut(id).kind
     }
 
-    pub(crate) fn first_child(&self, id: NodeId) -> Option<NodeId> {
+    pub fn first_child(&self, id: NodeId) -> Option<NodeId> {
         self.node(id).first_child
     }
 
@@ -167,11 +167,11 @@ impl Tree {
         self.node(id).last_child
     }
 
-    pub(crate) fn parent(&self, id: NodeId) -> Option<NodeId> {
+    pub fn parent(&self, id: NodeId) -> Option<NodeId> {
         self.node(id).parent
     }
 
-    pub(crate) fn next_sibling(&self, id: NodeId) -> Option<NodeId> {
+    pub fn next_sibling(&self, id: NodeId) -> Option<NodeId> {
         self.node(id).next
     }
 
@@ -183,11 +183,22 @@ impl Tree {
         self.node(id).child_count
     }
 
-    pub(crate) fn children(&self, id: NodeId) -> impl Iterator<Item = NodeId> + '_ {
+    pub fn children(&self, id: NodeId) -> impl Iterator<Item = NodeId> + '_ {
         std::iter::successors(self.first_child(id), |&child| self.next_sibling(child))
     }
 
-    pub(crate) fn lines(&self, id: NodeId) -> &[Segment] {
+    /// The node and all that it holds, each before what it holds.
+    pub fn within(&self, root: NodeId) -> impl Iterator<Item = NodeId> + '_ {
+        std::iter::successors(Some(root), move |&node| {
+            self.first_child(node).or_else(|| {
+                let up = std::iter::successors(Some(node), |&node| self.parent(node));
+                up.take_while(|&node| node != root)
+                    .find_map(|node| self.next_sibling(node))
+            })
+        })
+    }
+
+    pub fn lines(&self, id: NodeId) -> &[Segment] {
         &self.node(id).lines
     }
 
@@ -203,7 +214,7 @@ impl Tree {
         self.node_mut(id).blank_previous_lines = blank;
     }
 
-    pub(crate) fn is_paragraph(&self, id: NodeId) -> bool {
+    pub fn is_paragraph(&self, id: NodeId) -> bool {
         matches!(self.kind(id), Kind::Paragraph)
     }
 

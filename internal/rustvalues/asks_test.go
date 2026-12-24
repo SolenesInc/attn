@@ -9,6 +9,8 @@ func TestTheRustDaemonsAsksReviewsAndAutomationsAnswerAsGos(t *testing.T) {
 	ask := func(name string, answer func(string) string, questions ...string) {
 		values[name] = answers{}.ask(answer, questions...)
 	}
+	askAsks(ask)
 	askAutomation(ask)
+	askHomeMove(t, ask)
 	matches(t, askValues, values)
 }

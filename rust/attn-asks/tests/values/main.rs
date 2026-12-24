@@ -1,7 +1,9 @@
 //! Go printed what these compare with: internal/rustvalues writes testdata/values.json.
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 
+mod ask;
 mod automation;
+mod homemove;
 
 use std::collections::BTreeMap;
 use std::fmt::Display;

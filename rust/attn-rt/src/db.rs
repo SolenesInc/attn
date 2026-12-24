@@ -132,6 +132,14 @@ pub fn connect_read_only(_: &Fs, path: &Path) -> rusqlite::Result<Connection> {
     Ok(conn)
 }
 
+/// For a database that no one has open and that may be of any build: nothing about it is set or changed.
+#[allow(clippy::disallowed_methods)]
+pub fn connect_as_it_is(_: &Fs, path: &Path) -> rusqlite::Result<Connection> {
+    let conn = Connection::open(path)?;
+    conn.busy_timeout(BUSY_TIMEOUT)?;
+    Ok(conn)
+}
+
 /// Go's ensurePrivateSQLiteFile: the database and the journals that SQLite gives its mode are the user's alone.
 fn make_private(fs: &Fs, path: &Path) -> std::io::Result<()> {
     use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};

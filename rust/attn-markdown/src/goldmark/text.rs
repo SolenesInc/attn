@@ -9,9 +9,9 @@ const INVALID: isize = -1;
 pub(super) const EOF: u8 = 0xff;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Segment {
-    pub(crate) start: isize,
-    pub(crate) stop: isize,
+pub struct Segment {
+    pub start: isize,
+    pub stop: isize,
     pub(super) padding: isize,
     pub(super) force_newline: bool,
 }
@@ -30,7 +30,7 @@ impl Segment {
         }
     }
 
-    pub(crate) fn value<'a>(&self, source: &'a [u8]) -> Cow<'a, [u8]> {
+    pub fn value<'a>(&self, source: &'a [u8]) -> Cow<'a, [u8]> {
         let text = sub(source, self.start, self.stop);
         let lacks_newline =
             |last: Option<&u8>| self.force_newline && last.is_some_and(|&b| b != b'\n');
@@ -46,6 +46,11 @@ impl Segment {
             out.push(b'\n');
         }
         Cow::Owned(out)
+    }
+
+    /// The value in a source that is text.
+    pub fn text(&self, source: &[u8]) -> String {
+        String::from_utf8_lossy(&self.value(source)).into_owned()
     }
 
     pub(super) fn is_empty(&self) -> bool {

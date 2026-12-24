@@ -165,13 +165,6 @@ fn documents_are_read_as_go_reads_them() {
             blocks_json(&blocks) + &refused.unwrap_or_default()
         });
     }
-    for want in go.values.get_mut("document.question").unwrap().values_mut() {
-        if let Some((question, after)) = want.rsplit_once(' ')
-            && let Ok(question) = serde_json::from_str::<AskQuestion>(question)
-        {
-            *want = format!("{} {after}", golang::json(&question).unwrap());
-        }
-    }
     go.agrees("document.question", ask_question);
     go.agrees("document.number", |raw| {
         let value = document::parse_number(raw);
