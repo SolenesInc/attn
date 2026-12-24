@@ -295,7 +295,7 @@ func refusals(refused []surface.Refusal) []surface.Refusal {
 	return refused
 }
 
-type kept map[string]bool
+type surfaceKept map[string]bool
 
 var answerParts = []struct {
 	pattern *regexp.Regexp
@@ -310,7 +310,7 @@ var answerParts = []struct {
 	{regexp.MustCompile(`\b([a-h]|zz|é)\b`), "I"},
 }
 
-func (k kept) adds(answers ...string) bool {
+func (k surfaceKept) adds(answers ...string) bool {
 	added := false
 	for _, answer := range answers {
 		for _, part := range answerParts {
@@ -331,7 +331,7 @@ func surfaceSequences(t *testing.T) []any {
 		step := map[string]any{"apply": []string{op}, "refused": refusals(refused), "changes": changesOf(s, false), "plain": surface.Plain(s)}
 		sequences = append(sequences, map[string]any{"stored": "null", "steps": []any{step}, "snapshot": s.Snapshot(), "count": s.Count()})
 	}
-	seen := kept{}
+	seen := surfaceKept{}
 	for number := range 260 {
 		stored := d.stored()
 		s := surface.Load(decodedValue(t, stored))
@@ -578,7 +578,7 @@ func surfaceInputs() []any {
 		"{\"nodes\":[]}\n{\"ops\":[[\"del\",\"a\"]],\"app\":\"x\"}",
 		`{"a":[true,false,null,-12.5e+3,0,"\u0041\/\b"]}`,
 	}
-	seen := kept{}
+	seen := surfaceKept{}
 	keep := func(number int, input string) {
 		out := parsedInput(input)
 		var answers []string
