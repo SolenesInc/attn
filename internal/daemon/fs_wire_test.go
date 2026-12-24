@@ -214,6 +214,44 @@ func TestFsChangedTellsTheAppsWhoChangedAFileUnderWhichRoot(t *testing.T) {
 	}
 }
 
+func TestTheDataFolderIsClosedInAnyLetterCaseItsDiskAccepts(t *testing.T) {
+	w, beside := newFsWorldWithAFolderBesideIt(t)
+	shouted := filepath.Join(filepath.Dir(w.Dir), strings.ToUpper(filepath.Base(w.Dir)))
+	if _, err := os.Stat(shouted); err != nil {
+		t.Skip("this disk tells letter case apart")
+	}
+	app := pickerApp(w)
+	fsWriteFile(t, filepath.Join(w.Dir, "asks", "kept.md"), []byte("kept"))
+	fsLink(t, beside, filepath.Join(w.Dir, "leads-out"))
+
+	refused := func(what string, success bool, refusal *string, sentence string) {
+		t.Helper()
+		if said := protocol.Deref(refusal); success || !strings.Contains(said, sentence) {
+			t.Errorf("%s = success %v, error %q; want a refusal that says %q", what, success, said, sentence)
+		}
+	}
+	const closed = "must be outside the attn data dir"
+	for _, folder := range []string{shouted, filepath.Join(shouted, "asks"), filepath.Join(shouted, "not-there-yet"), filepath.Join(shouted, "leads-out")} {
+		listed := fsAskList(app, folder, "")
+		refused("listing "+folder, listed.Success, listed.Error, closed)
+		written := fsAskWrite(app, folder, "planted.md", "planted", "")
+		refused("writing in "+folder, written.Success, written.Error, closed)
+		saved := testworld.Request(app, protocol.TileDocumentWriteMessage{
+			Cmd: protocol.CmdTileDocumentWrite, ProfileID: app.SelectedProfile(), Path: filepath.Join(folder, "saved.md"), Content: "saved", RequestID: protocol.Ptr(folder),
+		}, protocol.EventTileDocumentWriteResult, func(r protocol.TileDocumentWriteResultMessage) bool { return protocol.Deref(r.RequestID) == folder })
+		refused("saving a document in "+folder, saved.Success, saved.Error, closed)
+	}
+	opened := testworld.OpenFile(app, testworld.PathOn("", filepath.Join(shouted, "asks", "kept.md")))
+	refused("opening a file by path", opened.Success, opened.Error, "is in attn's own data folder")
+	for _, folder := range []string{w.Dir, filepath.Join(w.Dir, "asks"), filepath.Join(w.Dir, "not-there-yet"), beside} {
+		for _, name := range []string{"planted.md", "saved.md"} {
+			if _, err := os.Stat(filepath.Join(folder, name)); err == nil {
+				t.Errorf("a refused write left %s in %s", name, folder)
+			}
+		}
+	}
+}
+
 func TestExplicitFsRootsAreOnlyForTheAuthenticatedAppAndNeverTheDataDir(t *testing.T) {
 	w := newFsWorld(t)
 	app := pickerApp(w)

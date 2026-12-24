@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/victorarias/attn/internal/config"
 	"github.com/victorarias/attn/internal/git"
 	"github.com/victorarias/attn/internal/protocol"
 )
@@ -24,6 +25,9 @@ func (d *Daemon) handleFsIndex(client *wsClient, requestID, rawRoot string, exte
 	others := d.notebooksOfOthers(client.selectedProfile())
 	if err == nil {
 		err = others.refuse(root)
+	}
+	if err == nil && !inDataFolder(root) {
+		others.others = append(others.others, folderOnDiskAt(config.DataDir()))
 	}
 	if err == nil {
 		files, truncated, err = d.indexRoot(root, others, maxFsIndexEntries, extensions)

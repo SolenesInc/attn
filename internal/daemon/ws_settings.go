@@ -583,17 +583,16 @@ func normalizeExternalRoot(value string) (string, error) {
 	if !filepath.IsAbs(path) {
 		return "", fmt.Errorf("must be an absolute path")
 	}
-	dataDir := config.DataDir()
 	clean := filepath.Clean(path)
-	if clean == dataDir || strings.HasPrefix(clean, dataDir+string(filepath.Separator)) {
-		return "", fmt.Errorf("must be outside the attn data dir (%s)", dataDir)
-	}
-	canonRoot := canonicalizeForComparison(clean)
-	canonData := canonicalizeForComparison(dataDir)
-	if canonRoot == canonData || strings.HasPrefix(canonRoot, canonData+string(filepath.Separator)) {
-		return "", fmt.Errorf("must be outside the attn data dir (%s)", dataDir)
+	if inDataFolder(clean) {
+		return "", fmt.Errorf("must be outside the attn data dir (%s)", config.DataDir())
 	}
 	return clean, nil
+}
+
+func inDataFolder(path string) bool {
+	dataFolder := folderOnDiskAt(config.DataDir())
+	return dataFolder.holds(path) || dataFolder.holds(canonicalizeForComparison(path))
 }
 
 func canonicalizeForComparison(path string) string {
