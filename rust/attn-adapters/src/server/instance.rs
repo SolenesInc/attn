@@ -155,16 +155,13 @@ impl<S> Instance<S> {
         self.generation() == generation
     }
 
+    #[cfg(test)]
     pub fn connected(&self) -> bool {
         self.seen.lock().connected
     }
 
     pub fn applied(&self) -> Spec {
         self.seen.lock().applied.clone()
-    }
-
-    pub fn set_applied(&self, applied: Spec) {
-        self.seen.lock().applied = applied;
     }
 
     pub fn update_applied(&self, update: impl FnOnce(&mut Spec)) {

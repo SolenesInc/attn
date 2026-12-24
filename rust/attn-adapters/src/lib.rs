@@ -4,7 +4,7 @@
 pub mod builtinfacts;
 pub mod chatdef;
 mod claude;
-mod codex;
+pub mod codex;
 mod marks;
 mod opencode;
 mod server;

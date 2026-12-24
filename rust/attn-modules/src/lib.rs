@@ -6,4 +6,4 @@ pub mod guide;
 pub mod modules;
 pub mod plugins;
 pub mod surface;
-mod toml_read;
+pub mod toml_read;

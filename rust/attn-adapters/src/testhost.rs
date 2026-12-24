@@ -8,15 +8,11 @@ use std::time::{Duration, SystemTime};
 use attn_foundation::command;
 use attn_foundation::machinename::Machine;
 use attn_foundation::setting::Setting;
+use attn_harness::Error;
 use attn_harness::harness::*;
-use attn_harness::{Error, RawJson};
-use attn_protocol::{
-    ApprovalRule, BackgroundTask, InboxRingRecord, PeerTurn, Response, Session,
-    TranscriptActivityResult,
-};
+use attn_protocol::{BackgroundTask, InboxRingRecord, PeerTurn, Response, Session};
 use attn_rt::{CancelCtx, Clock, Lifetime as Life};
 use attn_transcript::sessioncost::Observation;
-use attn_transcript::transcript::{EventPage, PageOptions};
 use futures_util::future::BoxFuture;
 use parking_lot::Mutex;
 use serde_json::Value;
@@ -30,6 +26,11 @@ pub struct TestHost {
     pub sessions: TestSessions,
     pub records: TestRecords,
     pub profiles: Mutex<Vec<String>>,
+    pub env: Mutex<Vec<String>>,
+    /// The program of every harness. Empty when none is found.
+    pub executable: Mutex<String>,
+    pub one_shot: Mutex<Option<Arc<dyn OneShot>>>,
+    pub compactions: Mutex<Vec<(SessionID, Compaction)>>,
 }
 
 impl TestHost {
@@ -42,6 +43,10 @@ impl TestHost {
             sessions: TestSessions::default(),
             records: TestRecords::default(),
             profiles: Mutex::default(),
+            env: Mutex::default(),
+            executable: Mutex::default(),
+            one_shot: Mutex::default(),
+            compactions: Mutex::default(),
         })
     }
 
@@ -92,6 +97,8 @@ pub struct TestSessions {
     pub reload_fails: Mutex<Option<String>>,
     pub reloaded: Mutex<Vec<String>>,
     pub unconfirmed: Mutex<Vec<String>>,
+    /// The conversations of the sessions that a caller can name.
+    pub stored: Mutex<HashMap<SessionID, StoredConversation>>,
 }
 
 #[derive(Default)]
@@ -173,7 +180,7 @@ impl Host for TestHost {
     }
 
     fn login_env(&self) -> BoxFuture<'_, Vec<String>> {
-        unimplemented!()
+        Box::pin(async { self.env.lock().clone() })
     }
 
     fn server_tools<'a>(&'a self, subject: &'a str) -> BoxFuture<'a, Option<AgentTools>> {
@@ -205,7 +212,12 @@ impl Host for TestHost {
         executable: &'a Executable,
         configured: &'a str,
     ) -> BoxFuture<'a, Result<String, Error>> {
-        unimplemented!()
+        Box::pin(async move {
+            match self.executable.lock().clone() {
+                none if none.is_empty() => Err(format!("no {id} was found").into()),
+                found => Ok(found),
+            }
+        })
     }
 
     fn invalidate_models<'a>(
@@ -260,7 +272,10 @@ impl Host for TestHost {
         id: &'a str,
         session: &'a str,
     ) -> BoxFuture<'a, Result<Arc<dyn OneShot>, Error>> {
-        unimplemented!()
+        Box::pin(async move {
+            let one_shot = self.one_shot.lock().clone();
+            one_shot.ok_or_else(|| format!("no {id} answers {task}").into())
+        })
     }
 
     fn register_cron(
@@ -358,7 +373,7 @@ impl Events for TestHost {
     }
 
     fn compaction<'a>(&'a self, session: &'a str, compaction: Compaction) -> BoxFuture<'a, ()> {
-        unimplemented!()
+        Box::pin(async move { self.compactions.lock().push((session.into(), compaction)) })
     }
 
     fn model_called<'a>(
@@ -442,7 +457,7 @@ impl HostSessions for TestSessions {
     }
 
     fn get<'a>(&'a self, id: &'a str) -> BoxFuture<'a, Option<Session>> {
-        unimplemented!()
+        Box::pin(async move { self.all.lock().iter().find(|kept| kept.id == id).cloned() })
     }
 
     fn holder<'a>(&'a self, profile: &'a str, conversation: &'a str) -> BoxFuture<'a, SessionID> {
@@ -450,7 +465,7 @@ impl HostSessions for TestSessions {
     }
 
     fn stored_conversation<'a>(&'a self, id: &'a str) -> BoxFuture<'a, StoredConversation> {
-        unimplemented!()
+        Box::pin(async move { self.stored.lock().get(id).cloned().unwrap_or_default() })
     }
 
     fn conversation_owner<'a>(
@@ -466,7 +481,12 @@ impl HostSessions for TestSessions {
         reference: &'a str,
         profile: &'a str,
     ) -> BoxFuture<'a, Result<SessionID, Error>> {
-        unimplemented!()
+        Box::pin(async move {
+            match self.stored.lock().contains_key(reference) {
+                true => Ok(reference.into()),
+                false => Err(format!("no session {reference}").into()),
+            }
+        })
     }
 
     fn lifetime<'a>(&'a self, id: &'a str) -> BoxFuture<'a, Option<(ID, Kind, Lifetime)>> {

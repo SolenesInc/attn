@@ -13,7 +13,7 @@ use crate::Error;
 pub struct Scratch(String);
 
 impl Scratch {
-    pub(crate) async fn dir(prefix: &'static str) -> Result<Scratch, Error> {
+    pub async fn dir(prefix: &'static str) -> Result<Scratch, Error> {
         let made = files::run(move |fs| {
             let above = temp_dir();
             let made = fs.create_temp_dir(&above, prefix);

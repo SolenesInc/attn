@@ -7,7 +7,7 @@ use attn_markdown::nested::{Nested, deep};
 use attn_rt::golang::quote;
 use toml_edit::{Document, Item, TableLike, Value};
 
-pub(crate) enum Data {
+pub enum Data {
     String(String),
     Integer(i64),
     Float(f64),
@@ -21,16 +21,16 @@ pub(crate) enum Data {
 
 /// What a table holds, in the order of the document.
 #[derive(Default)]
-pub(crate) struct Table(pub(crate) Nested<Vec<Entry>>);
+pub struct Table(pub(crate) Nested<Vec<Entry>>);
 
-pub(crate) struct Entry {
-    pub(crate) name: String,
-    pub(crate) data: Data,
+pub struct Entry {
+    pub name: String,
+    pub data: Data,
     line: usize,
 }
 
 impl Table {
-    pub(crate) fn get(&self, name: &str) -> Option<&Data> {
+    pub fn get(&self, name: &str) -> Option<&Data> {
         let entry = self.0.iter().find(|entry| entry.name == name);
         entry.map(|entry| &entry.data)
     }
@@ -51,22 +51,22 @@ impl Data {
     }
 }
 
-pub(crate) struct Parsed {
-    pub(crate) root: Table,
+pub struct Parsed {
+    pub root: Table,
     /// Each key that the document writes, with where it writes it.
     keys: Vec<(usize, Vec<String>)>,
 }
 
 /// Why a document could not be read, as BurntSushi places it. The line is 0 where none is known.
 #[derive(Debug)]
-pub(crate) struct Failed {
-    pub(crate) line: usize,
+pub struct Failed {
+    pub line: usize,
     /// What follows `toml: ` and the line.
-    pub(crate) text: String,
+    pub text: String,
 }
 
 impl Failed {
-    pub(crate) fn go_message(&self) -> String {
+    pub fn go_message(&self) -> String {
         let text = &self.text;
         match self.line {
             0 => format!("toml: {text}"),
@@ -167,7 +167,7 @@ impl Source<'_> {
     }
 }
 
-pub(crate) fn parse(text: &str) -> Result<Parsed, Failed> {
+pub fn parse(text: &str) -> Result<Parsed, Failed> {
     let document = Document::parse(text).map_err(|err| {
         let at = err.span().map_or(0, |span| span.start);
         let source = Source {
@@ -190,7 +190,7 @@ pub(crate) fn parse(text: &str) -> Result<Parsed, Failed> {
 }
 
 /// A document's bytes, which have to be UTF-8.
-pub(crate) fn parse_bytes(content: &[u8]) -> Result<Parsed, Failed> {
+pub fn parse_bytes(content: &[u8]) -> Result<Parsed, Failed> {
     match std::str::from_utf8(content) {
         Ok(text) => parse(text),
         Err(err) => {
@@ -204,7 +204,7 @@ pub(crate) fn parse_bytes(content: &[u8]) -> Result<Parsed, Failed> {
 }
 
 /// A key as BurntSushi writes it: the parts joined by dots, each quoted when it is not a bare key.
-pub(crate) fn key_text(key: &[String]) -> String {
+pub fn key_text(key: &[String]) -> String {
     let part = |part: &String| {
         let bare = |c: char| c.is_ascii_alphanumeric() || c == '_' || c == '-';
         if !part.is_empty() && part.chars().all(bare) {
@@ -244,14 +244,14 @@ fn folded(name: &str) -> String {
 
 /// One reading of a document into fields.
 #[derive(Default)]
-pub(crate) struct Decoder {
+pub struct Decoder {
     context: Vec<String>,
     line: usize,
     decoded: HashSet<Vec<String>>,
 }
 
 impl Decoder {
-    pub(crate) fn undecoded<'a>(&self, parsed: &'a Parsed) -> impl Iterator<Item = &'a [String]> {
+    pub fn undecoded<'a>(&self, parsed: &'a Parsed) -> impl Iterator<Item = &'a [String]> {
         let keys = parsed.keys.iter().map(|(_, key)| key.as_slice());
         keys.filter(|key| !self.decoded.contains(*key))
             .collect::<Vec<_>>()
@@ -298,7 +298,7 @@ impl Decoder {
     }
 
     /// Reads a table into a struct of Go's type `go_type`: `field` takes each key that names one of `names`.
-    pub(crate) fn fields(
+    pub fn fields(
         &mut self,
         data: &Data,
         go_type: &str,
@@ -314,7 +314,7 @@ impl Decoder {
         self.table_fields(table, names, &mut field)
     }
 
-    pub(crate) fn table_fields(
+    pub fn table_fields(
         &mut self,
         table: &Table,
         names: &[&'static str],
@@ -334,7 +334,7 @@ impl Decoder {
     }
 
     /// Reads a table into a map. A value that is no table leaves the map empty, as in BurntSushi.
-    pub(crate) fn map(
+    pub fn map(
         &mut self,
         data: &Data,
         mut value: impl FnMut(&mut Self, &str, &Data) -> Result<(), Failed>,
@@ -348,7 +348,7 @@ impl Decoder {
         Ok(())
     }
 
-    pub(crate) fn list(
+    pub fn list(
         &mut self,
         data: &Data,
         mut item: impl FnMut(&mut Self, &Data) -> Result<(), Failed>,
@@ -362,14 +362,14 @@ impl Decoder {
         }
     }
 
-    pub(crate) fn string(&self, data: &Data) -> Result<String, Failed> {
+    pub fn string(&self, data: &Data) -> Result<String, Failed> {
         match data {
             Data::String(text) => Ok(text.clone()),
             other => Err(self.bad_type("string", other)),
         }
     }
 
-    pub(crate) fn strings(&mut self, data: &Data) -> Result<Vec<String>, Failed> {
+    pub fn strings(&mut self, data: &Data) -> Result<Vec<String>, Failed> {
         let mut strings = Vec::new();
         self.list(data, |decoder, item| {
             strings.push(decoder.string(item)?);
@@ -378,14 +378,14 @@ impl Decoder {
         Ok(strings)
     }
 
-    pub(crate) fn bool(&self, data: &Data) -> Result<bool, Failed> {
+    pub fn bool(&self, data: &Data) -> Result<bool, Failed> {
         match data {
             Data::Bool(yes) => Ok(*yes),
             other => Err(self.bad_type("boolean", other)),
         }
     }
 
-    pub(crate) fn integer(&self, data: &Data) -> Result<i64, Failed> {
+    pub fn integer(&self, data: &Data) -> Result<i64, Failed> {
         match data {
             Data::Integer(number) => Ok(*number),
             other => Err(self.bad_type("integer", other)),
@@ -410,7 +410,7 @@ impl Entry {
 }
 
 impl Data {
-    pub(crate) fn copy(&self) -> Data {
+    pub fn copy(&self) -> Data {
         match self {
             Data::String(text) => Data::String(text.clone()),
             Data::Integer(number) => Data::Integer(*number),

@@ -32,8 +32,39 @@ func Matches(t *testing.T, name string, values any) {
 		t.Fatal(err)
 	}
 	if !bytes.Equal(stored, printed.Bytes()) {
-		t.Errorf("Go answers otherwise than %s says. Run this test with -update, then make the Rust agree", path)
+		line, was, is := around(stored, printed.Bytes())
+		t.Errorf("Go answers otherwise than %s says. Run this test with -update, then make the Rust agree. From line %d on it says\n%s\nand Go answers\n%s", path, line, was, is)
 	}
+}
+
+// around gives the lines of both near the first one that differs.
+func around(stored, printed []byte) (line int, was, is []byte) {
+	const before, after = 12, 6
+	a, b := bytes.SplitAfter(stored, []byte("\n")), bytes.SplitAfter(printed, []byte("\n"))
+	at := 0
+	for at < min(len(a), len(b)) && bytes.Equal(a[at], b[at]) {
+		at++
+	}
+	near := func(lines [][]byte) []byte {
+		return bytes.Join(lines[max(0, at-before):min(len(lines), at+after)], nil)
+	}
+	return max(0, at-before) + 1, near(a), near(b)
+}
+
+// Read gives the values that are stored under name, and nothing when they are to be written anew.
+func Read[T any](t *testing.T, name string) (values T) {
+	t.Helper()
+	if *update {
+		return values
+	}
+	stored, err := os.ReadFile(filepath.Join(repository(t), "rust/attn-adapters/testdata", name))
+	if err == nil {
+		err = json.Unmarshal(stored, &values)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	return values
 }
 
 func repository(t *testing.T) string {

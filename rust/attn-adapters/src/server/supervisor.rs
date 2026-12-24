@@ -351,7 +351,6 @@ pub async fn poll_ready<T: Server>(
     limit: Duration,
     waited: &mut impl Waited,
 ) -> Result<(), Error> {
-    let supervisor = harness.supervisor();
     let deadline = now() + limit;
     loop {
         let last = match waited.probe().await {

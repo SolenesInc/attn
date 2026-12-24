@@ -1,3 +1,4 @@
+#![allow(clippy::disallowed_methods)]
 use std::process::Stdio;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
@@ -543,9 +544,8 @@ async fn an_exited_server_is_removed_before_its_views_start_again() {
     let (h, mut seen) = harness();
     let server = connected(&h);
     h.host.terminals.put("view-1", true, 0);
-    let mut showing = h.host.sessions.showing.lock();
-    showing.insert("view-1".into(), "s-1".into());
-    drop(showing);
+    let showing = ("view-1".into(), "s-1".into());
+    h.host.sessions.showing.lock().extend([showing]);
     *h.host.sessions.reload_fails.lock() = Some("no".into());
     let exit = server.exit_signal();
 
