@@ -155,7 +155,11 @@ impl Stage {
         }
         let commit = Regex::new(r"\b[0-9a-f]{40}\b").unwrap();
         let told = self.told.join("\n");
-        commit.replace_all(&told, "<commit>").into_owned()
+        let told = commit.replace_all(&told, "<commit>");
+        let counted = r#""added":\d+(,"binary":false,"path":"f\d+\.go"),"removed":\d+"#;
+        let counted = Regex::new(counted).unwrap();
+        let counted = counted.replace_all(&told, r#""added":0$1,"removed":0"#);
+        counted.into_owned()
     }
 
     async fn step(&mut self, step: &Step) {
@@ -230,6 +234,7 @@ impl Stage {
                 self.tell(files::here(|fs| review::edit(fs, &text, &edit, Store::new)));
                 if let Ok(content) = fs::read(&path)
                     && content.len() < 100
+                    && !step.path.contains(".git/")
                 {
                     self.say(quoted(&content));
                 }

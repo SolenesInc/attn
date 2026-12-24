@@ -464,15 +464,19 @@ func actReview(t *testing.T, scene reviewScene) string {
 				hash = notebook.Hash(content)
 			}
 			tell(review.Edit(text, protocol.ReviewEditMessage{Path: step.Path, Text: step.Text, From: step.From, To: step.To, BaseHash: hash}, fsdoc.NewStore))
-			if content, err := os.ReadFile(full); err == nil && len(content) < 100 {
+			if content, err := os.ReadFile(full); err == nil && len(content) < 100 && !strings.Contains(step.Path, ".git/") {
 				told = append(told, fmt.Sprintf("%q", string(content)))
 			}
 		default:
 			t.Fatalf("no step %q", step.Do)
 		}
 	}
-	return anyCommit.ReplaceAllString(strings.Join(told, "\n"), "<commit>")
+	all := anyCommit.ReplaceAllString(strings.Join(told, "\n"), "<commit>")
+	return gitsCount.ReplaceAllString(all, `"added":0$1,"removed":0`)
 }
+
+// How many lines git counts in a change with lines that repeat depends on its version.
+var gitsCount = regexp.MustCompile(`"added":\d+(,"binary":false,"path":"f\d+\.go"),"removed":\d+`)
 
 var anyCommit = regexp.MustCompile(`\b[0-9a-f]{40}\b`)
 
