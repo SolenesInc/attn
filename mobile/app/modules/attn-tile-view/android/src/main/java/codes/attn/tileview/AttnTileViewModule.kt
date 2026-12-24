@@ -300,6 +300,8 @@ class TileField(context: Context) : EditText(context) {
     if (!showing && isFocused) typed?.invoke(text.toString(), minOf(selectionStart, selectionEnd), maxOf(selectionStart, selectionEnd))
   }
 
+  override fun bringPointIntoView(offset: Int) = false
+
   override fun onSelectionChanged(start: Int, end: Int) {
     super.onSelectionChanged(start, end)
     tell()
@@ -386,7 +388,20 @@ class AttnTileView(context: Context, appContext: AppContext) : ExpoView(context,
   }
 
   private fun showField() {
-    if (editing) typing.requestRectangleOnScreen(Rect(0, -(24 * density).toInt(), 1, typing.height + (24 * density).toInt()))
+    val scroll = scroll() ?: return
+    if (!editing) return
+    val seen = Rect(0, typing.translationY.toInt(), 1, typing.translationY.toInt() + typing.height)
+    scroll.offsetDescendantRectToMyCoords(this, seen)
+    val room = (24 * density).toInt()
+    val over = seen.top - room - scroll.scrollY
+    val under = seen.bottom + room - scroll.scrollY - scroll.height
+    if (under > 0) scroll.smoothScrollBy(0, under) else if (over < 0) scroll.smoothScrollBy(0, over)
+  }
+
+  private fun scroll(): ScrollView? {
+    var up = parent
+    while (up != null && up !is ScrollView) up = up.parent
+    return up as? ScrollView
   }
 
   private fun attach() {
@@ -475,9 +490,7 @@ class AttnTileView(context: Context, appContext: AppContext) : ExpoView(context,
   }
 
   private fun followRoom() {
-    var up = parent
-    while (up != null && up !is ScrollView) up = up.parent
-    val now = (up as? ScrollView)?.height ?: return
+    val now = scroll()?.height ?: return
     if (now != room) {
       room = now
       showField()
