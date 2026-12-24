@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: A routine start after a daemon restart clears a bot's unanswered question",
+  "at": "2026-12-24T05:31:16.264Z",
+  "detail": "Found by review-main pass 228 (unit D, seed s-gja49h), confirmed and reproduced with a daemon wire test by a fresh verifier. Culprit: 0589878bb8efd2e3cf14a3cbe0f97f86a440ef3e, head 5d4fcc45bacbf4627c6a23b1201075442b58b183.\n\nLocation: internal/sessionmonitor/state.go:183-195, internal/sessionmonitor/registry.go:367, internal/daemon/routine_cards.go:132-150.\n\nTrigger: a bot finishes a turn with background work and asks a question; the resolver sets waiting_input with cause resolver_observation. The daemon restarts; the monitor restores waiting_input with an empty cause, because the cause is not persisted. The bot's next scheduled routine starts, takesRoutineStartLocked passes the cause check, and the bot is set to idle.\n\nEffect: the waiting mark of an unanswered question disappears and the turn can settle as seen. This breaks the commit's stated guarantee that a routine start leaves a bot waiting that asked a question.\n\nA fix needs: stop relying on the in-memory cause; use persisted state (chat log or the unstarted run, or a persisted cause). Seed s-x363m4 already tracks this symptom.\n"
+}
