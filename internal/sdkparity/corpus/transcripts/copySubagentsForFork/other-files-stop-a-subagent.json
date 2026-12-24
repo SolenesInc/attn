@@ -5,7 +5,8 @@
     "forkFile": "<root>/dst/F.jsonl",
     "agentIds": [
       "a1",
-      "a3"
+      "a3",
+      "a9"
     ]
   },
   "files": {
@@ -238,6 +239,25 @@
     ],
     "src/S/subagents/agent-a8.txt": [
       "x"
+    ],
+    "src/S/subagents/agent-a9.d/x": [
+      "x"
+    ],
+    "src/S/subagents/agent-a9.jsonl": [
+      {
+        "type": "user",
+        "isSidechain": true,
+        "message": {
+          "role": "user",
+          "content": "go"
+        },
+        "agentId": "a9"
+      }
+    ],
+    "src/S/subagents/agent-a9.meta.json": [
+      {
+        "$text": "{\"agentType\":\"general-purpose\",\"finished\":true}"
+      }
     ],
     "src/S/subagents/agent-b1-x.txt": [
       "x"
@@ -474,6 +494,32 @@
               "role": "user",
               "content": "go"
             }
+          }
+        ],
+        "time": "2026-01-01T00:00:00.000Z"
+      },
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-a9.meta.json",
+        "content": [
+          {
+            "$text": "{\"finished\":true,\"requireCanUseTool\":true,\"stoppedByUser\":true,\"stoppedForCopy\":true}"
+          }
+        ],
+        "time": "2026-01-01T00:00:00.000Z"
+      },
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-a9.jsonl",
+        "content": [
+          {
+            "type": "user",
+            "isSidechain": true,
+            "message": {
+              "role": "user",
+              "content": "go"
+            },
+            "agentId": "a9"
           }
         ],
         "time": "2026-01-01T00:00:00.000Z"
