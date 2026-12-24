@@ -147,14 +147,6 @@ fn written(at: Option<SystemTime>) -> String {
     }
 }
 
-fn rfc3339_nano_local(at: SystemTime) -> String {
-    const SECOND: usize = "2006-01-02T15:04:05".len();
-    let (whole, exact) = (rfc3339_local(at), golang::rfc3339_nano(at));
-    let (second, zone) = whole.split_at(SECOND);
-    let fraction = exact[SECOND..].trim_end_matches('Z');
-    format!("{second}{fraction}{zone}")
-}
-
 /// None for a row that Go passes over.
 fn worktree(row: &Row) -> rusqlite::Result<Option<Worktree>> {
     let read = || -> rusqlite::Result<(Worktree, Option<String>)> {
@@ -458,7 +450,7 @@ impl Store {
             false => entry.id,
         };
         let at = match entry.at.is_empty() {
-            true => rfc3339_nano_local(now),
+            true => golang::rfc3339_nano_local(now),
             false => entry.at,
         };
         self.0

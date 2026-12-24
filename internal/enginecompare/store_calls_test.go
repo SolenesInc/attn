@@ -13,7 +13,7 @@ import (
 	"github.com/victorarias/attn/internal/storeplay"
 )
 
-const madeUpStoreCalls = 6000
+const madeUpStoreCalls = 30000
 
 type picker struct{ *rand.Rand }
 

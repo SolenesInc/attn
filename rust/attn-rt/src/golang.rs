@@ -501,6 +501,15 @@ pub fn rfc3339_nano(t: SystemTime) -> String {
     format!("{base}.{}Z", format!("{nanos:09}").trim_end_matches('0'))
 }
 
+/// Go's time.RFC3339Nano in the machine's zone.
+pub fn rfc3339_nano_local(t: SystemTime) -> String {
+    const SECOND: usize = "2006-01-02T15:04:05".len();
+    let (whole, exact) = (rfc3339_local(t), rfc3339_nano(t));
+    let (second, zone) = whole.split_at(SECOND);
+    let fraction = exact[SECOND..].trim_end_matches('Z');
+    format!("{second}{fraction}{zone}")
+}
+
 /// Go's 2006-01-02T15:04:05.000000000Z: a fixed width, so the order of the text is the order of the times.
 pub fn sortable(t: SystemTime) -> String {
     let (_, nanos) = unix(t);

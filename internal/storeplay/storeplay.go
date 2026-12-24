@@ -308,6 +308,9 @@ func value(kind reflect.Type, given any) reflect.Value {
 
 func fill(out reflect.Value, given any) {
 	if given == nil {
+		if raw, ok := out.Addr().Interface().(*json.RawMessage); ok {
+			*raw = json.RawMessage("null")
+		}
 		return
 	}
 	text, isText := given.(string)
@@ -429,7 +432,7 @@ func Told(v reflect.Value) any {
 				continue
 			}
 			name, options, _ := strings.Cut(field.Tag.Get("json"), ",")
-			if name == "-" || strings.Contains(options, "omitempty") && empty(v.Field(n)) {
+			if name == "-" || strings.Contains(options, "omitempty") && empty(v.Field(n)) || strings.Contains(options, "omitzero") && v.Field(n).IsZero() {
 				continue
 			}
 			if field.Anonymous && name == "" {

@@ -24,7 +24,6 @@ fn holds_sessions(table: &str) -> bool {
 }
 
 impl Writes {
-    #[allow(dead_code)]
     pub fn sessions(&self) -> u64 {
         self.sessions.load(Ordering::Acquire)
     }

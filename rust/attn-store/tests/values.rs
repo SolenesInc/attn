@@ -29,12 +29,12 @@ struct Call {
     heard: Vec<Value>,
 }
 
-/// serde has its own words for text that is no JSON. What stands before them is the same.
+/// What stands before Go's words for text that is no JSON, or no time, is the same.
 fn alike(go: &Value, rust: &Value) -> bool {
     let error = |answer: &Value| Some(answer.get("error")?.as_str()?.to_string());
     match (error(go), error(rust)) {
         (Some(go), Some(rust)) => {
-            let words = ["invalid character", "json: "];
+            let words = ["invalid character", "json: ", ": cannot parse"];
             match words.iter().find_map(|words| go.split_once(words)) {
                 Some((doing, _)) => rust.starts_with(doing),
                 None => go == rust,

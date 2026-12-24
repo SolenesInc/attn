@@ -15,6 +15,10 @@ Each thing that Go has and this crate has not, with what happens in its place. A
 
 ## adapter_terminals.go
 
+- The words of Go's time parser after "parsing time … as …", and those of its database when a column does not fit its variable. What stands before them is the same.
+
+## activity.go
+
 - Nothing.
 
 ## bus.go
@@ -72,6 +76,10 @@ Each thing that Go has and this crate has not, with what happens in its place. A
 
 - Nothing.
 
+## conversation.go
+
+- `ConversationBoundToOtherSession`, which nothing in the daemon calls.
+
 ## home_store.go
 
 - `BackupNow`. It comes with the file half of `backup.go`, from `attn-schema`. Nothing here makes a backup until then.
@@ -79,6 +87,10 @@ Each thing that Go has and this crate has not, with what happens in its place. A
 - A snapshot of a store in memory. It is refused, because the copy is made over a connection of its own.
 - Errors of closing a connection. Every connection is dropped by its thread, and `close` answers with what the checkpoints say.
 - `HomeStore.DeleteSetting`, which nothing calls. `Store::delete_setting` deletes.
+
+## kept_conversations.go
+
+- Nothing.
 
 ## machine_store.go
 
@@ -111,6 +123,37 @@ Each thing that Go has and this crate has not, with what happens in its place. A
 - Pull requests, repositories and authors are in `pull_requests.rs`, and recent locations in `recent_locations.rs`.
 - The caller's own pull requests that `ReplacePRsOfHosts` completes from the stored ones. `replace_prs_of_hosts` does that too, and also when it fails.
 - The goroutine that forgets the locations whose folder is gone. The write is queued before the answer and nobody waits for it, so `close` waits for it, where Go may lose it.
+
+## session_context_cap.go, session_focus.go, session_labels.go, session_routings.go, session_rows.go
+
+- Nothing.
+
+## session_cost.go
+
+- The whole file: how an older build kept a session's cost. Only the migrations read that, so it comes with `attn-schema`.
+
+## session_exit_screens.go
+
+- `SaveSessionExitScreen`, which nothing in the daemon calls. `Store::save_session_runtime_bundle` saves the screen.
+
+## session_launches.go
+
+- A launch without a list of steps, which Go writes as `null`. Here it is an empty list. No caller gives none.
+
+## session_runtime.go
+
+- `SaveSessionRuntime` and `SaveSessionRuntimeWithFacts`, which only Go's tests call, and `SaveSessionFileReports`, which nothing in the daemon calls. `Store::save_session_runtime_bundle` saves all of it.
+- `now` as the time of a bundle without one. The one caller gives a time.
+
+## store.go
+
+The sessions are in `store_sessions.rs`, and the rest that is converted is in `store.rs`.
+
+- `Add`, which only Go's tests call. `Store::add_checked` adds.
+- `ClearLaunchIntent`, which nothing in the daemon calls.
+- The session that a caller gives to be added changes in Go: it gets the agent and the kind that were saved. Here the answer is that session.
+- A command without a list of arguments in a launch intent, which Go writes as `null`. Here it is an empty list. No caller gives none.
+- Not converted yet: `Remove` with `deleteSessionRows`, the pull requests, and the recent locations.
 
 ## timestamps.go
 

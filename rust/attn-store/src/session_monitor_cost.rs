@@ -24,9 +24,18 @@ pub(crate) const ON_RUNTIME_COST_CONFLICT: &str =
 /// The cost of an open session, which memory has first.
 #[derive(Clone, Default)]
 pub(crate) struct CostEntry {
-    state: Checkpoint,
-    unsaved: bool,
-    saved_at: Option<SystemTime>,
+    pub state: Checkpoint,
+    pub unsaved: bool,
+    pub saved_at: Option<SystemTime>,
+}
+
+impl CostEntry {
+    pub fn saved_lately(&self, now: SystemTime) -> bool {
+        self.saved_at.is_some_and(|saved| {
+            now.duration_since(saved)
+                .map_or(true, |since| since < SESSION_COST_SAVE_INTERVAL)
+        })
+    }
 }
 
 pub(crate) fn decode_session_monitor_cost(raw: &str) -> Result<Checkpoint> {
@@ -53,7 +62,7 @@ pub(crate) fn finalize_session_cost(state: &mut Checkpoint) -> bool {
 
 impl Files<'_> {
     /// The session's cost, and whether the session is open. Only an open one's stays in memory.
-    fn live_session_cost(&self, id: &str) -> Result<(CostEntry, bool)> {
+    pub(crate) fn live_session_cost(&self, id: &str) -> Result<(CostEntry, bool)> {
         if let Some(entry) = self.store.live_costs.lock().get(id) {
             return Ok((entry.clone(), true));
         }
@@ -108,7 +117,7 @@ impl Files<'_> {
     }
 }
 
-fn encoded(id: &str, state: &Checkpoint) -> Result<String> {
+pub(crate) fn encoded(id: &str, state: &Checkpoint) -> Result<String> {
     golang::json(state).doing(|| format!("encode session cost for {id}"))
 }
 
@@ -212,12 +221,8 @@ impl Store {
                 return Ok(());
             }
             let now = files.store.clock.wall();
-            let recent = entry.saved_at.is_some_and(|saved| {
-                now.duration_since(saved)
-                    .map_or(true, |since| since < SESSION_COST_SAVE_INTERVAL)
-            });
+            entry.unsaved = !durable && entry.saved_lately(now);
             entry.state = state;
-            entry.unsaved = !durable && recent;
             if !entry.unsaved {
                 if let Err(err) = files.write_session_cost(&id, &entry.state) {
                     files.forget_session_cost(&id);

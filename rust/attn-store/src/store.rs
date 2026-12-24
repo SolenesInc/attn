@@ -23,6 +23,7 @@ use crate::machine_store::{
 use crate::mirror_db::{MIRROR_DB_FILE_NAME, MirrorState, load_mirror_state};
 use crate::mirror_store::MirrorStore;
 use crate::session_monitor_cost::CostEntry;
+use crate::session_rows::SessionRows;
 use crate::sql::KEPT_STATEMENTS;
 use crate::writes::Writes;
 
@@ -75,6 +76,7 @@ pub struct Shared {
     pub(crate) mirror: RwLock<MirrorState>,
     pub(crate) copied_session_seq: Mutex<HashMap<SessionID, i64>>,
     pub(crate) live_costs: Mutex<HashMap<SessionID, CostEntry>>,
+    pub(crate) session_rows: SessionRows,
     pub(crate) terminal_bindings: Mutex<Option<BindingsHook>>,
 }
 
@@ -255,6 +257,7 @@ impl Store {
             mirror: RwLock::new(state),
             copied_session_seq: Mutex::default(),
             live_costs: Mutex::default(),
+            session_rows: SessionRows::default(),
             terminal_bindings: Mutex::default(),
         })))
     }

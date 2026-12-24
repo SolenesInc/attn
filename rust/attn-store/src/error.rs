@@ -1,5 +1,6 @@
 use std::fmt;
 
+use attn_garden::profiles::{self, Code};
 use attn_rt::db::DbError;
 use attn_rt::docstore::DocError;
 
@@ -13,6 +14,10 @@ pub enum Kind {
     Closed,
     /// A document is not at the revision that its write expected.
     Conflict,
+    /// Go's profiles.Error, which the app gets by its code.
+    Profile(Code),
+    /// Another open session is in the conversation.
+    ConversationClaimed,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -33,6 +38,10 @@ impl StoreError {
             kind,
             text: text.into(),
         }
+    }
+
+    pub fn kind(&self) -> Kind {
+        self.kind
     }
 
     pub fn is(&self, kind: Kind) -> bool {
@@ -92,6 +101,12 @@ impl From<DocError> for StoreError {
 impl From<StoreError> for DocError {
     fn from(err: StoreError) -> DocError {
         DocError::Other(err.text)
+    }
+}
+
+impl From<profiles::Error> for StoreError {
+    fn from(err: profiles::Error) -> StoreError {
+        StoreError::of(Kind::Profile(err.code), err.message)
     }
 }
 

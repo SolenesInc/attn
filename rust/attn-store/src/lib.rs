@@ -1,10 +1,12 @@
 //! attn's store, converted from Go one module for each file of internal/store.
 //! LEFT_OUT.md lists what each module leaves out, and what happens in its place.
 
+mod activity;
 mod adapter_terminals;
 mod attndoc;
 mod bus;
 mod command_terminals;
+mod conversation;
 mod documents;
 mod error;
 mod file_activity;
@@ -14,6 +16,7 @@ mod home_move;
 mod home_paths;
 mod home_store;
 mod inbox;
+mod kept_conversations;
 mod launch_desktops;
 mod live_docs;
 mod machine_store;
@@ -21,22 +24,34 @@ mod machines;
 mod mirror_db;
 mod mirror_store;
 mod outpost_copy;
+mod profiles;
 mod pull_requests;
 mod recent_locations;
 mod saved_checkouts;
 mod seed_waits;
+mod session_context_cap;
+mod session_exit_screens;
+mod session_focus;
+mod session_labels;
+mod session_launches;
 mod session_ledger;
 mod session_monitor_cost;
+mod session_routings;
+mod session_rows;
+mod session_runtime;
 mod sql;
 mod storage_split;
 mod store;
+mod store_sessions;
 mod timestamps;
 mod turn;
 mod worktree;
 mod writes;
 
+pub use activity::SessionActivity;
 pub use attndoc::{AttnDocSidecar, AttnDocSidecarOp};
 pub use bus::trim_garden_receipts;
+pub use conversation::SessionConversation;
 pub use documents::InlineSeedBody;
 pub use error::{Kind, Result, StoreError};
 pub use file_activity::{FILE_ACTIVITY_EDITED, FILE_ACTIVITY_OPENED, FileActivity};
@@ -48,6 +63,7 @@ pub use home_paths::{
 };
 pub use home_store::{Fence, HomeStore};
 pub use inbox::InboxKey;
+pub use kept_conversations::{ConversationPin, ConversationSession, KeptConversation};
 pub use launch_desktops::TerminalBinding;
 pub use live_docs::{LiveDoc, LiveDocCollab, LiveDocOp};
 pub use machine_store::MachineStore;
@@ -57,6 +73,18 @@ pub use outpost_copy::OutboxBatch;
 pub use pull_requests::{PRChanges, PRDetails};
 pub use saved_checkouts::*;
 pub use seed_waits::WaitEnding;
+pub use session_exit_screens::SessionExitScreen;
+pub use session_labels::{
+    SESSION_NAME_RUNES, SessionLabels, default_session_label, session_label_is_placeholder,
+};
+pub use session_launches::SessionLaunch;
+pub use session_runtime::{
+    SessionCostWrite, SessionExitWrite, SessionRuntimeBundle, SessionRuntimeRecords,
+    SessionRuntimeState,
+};
 pub use store::{OpenMirror, Opened, Options, Store};
+pub use store_sessions::{
+    ActiveAgentDriverRun, AgentDriverReportCursor, ChatHarness, LaunchIntent, TerminalCommand,
+};
 pub use turn::{TurnOpening, TurnOpeningOutcome, TurnStamps, apply_turn_stamps};
 pub use worktree::*;

@@ -9,7 +9,6 @@ use super::{Given, told};
 /// JSON is given as its text, or as a value that both sides write as Go does.
 fn raw(given: &Value) -> String {
     match given {
-        Value::Null => String::new(),
         Value::String(text) => text.clone(),
         value => golang::json(value).unwrap(),
     }

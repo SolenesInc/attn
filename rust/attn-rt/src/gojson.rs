@@ -146,7 +146,7 @@ macro_rules! from_json {
         $crate::from_json_fields! { { $(#[$on])* $seen struct $name } {} $($fields)* }
 
         impl<'de> serde::Deserialize<'de> for $name {
-            fn deserialize<D: serde::Deserializer<'de>>(from: D) -> Result<$name, D::Error> {
+            fn deserialize<D: serde::Deserializer<'de>>(from: D) -> std::result::Result<$name, D::Error> {
                 struct Object;
 
                 impl<'de> serde::de::Visitor<'de> for Object {
@@ -156,11 +156,11 @@ macro_rules! from_json {
                         to.write_str("an object")
                     }
 
-                    fn visit_unit<E>(self) -> Result<$name, E> {
+                    fn visit_unit<E>(self) -> std::result::Result<$name, E> {
                         Ok($name::default())
                     }
 
-                    fn visit_map<A: serde::de::MapAccess<'de>>(self, fields: A) -> Result<$name, A::Error> {
+                    fn visit_map<A: serde::de::MapAccess<'de>>(self, fields: A) -> std::result::Result<$name, A::Error> {
                         $name::deserialize(serde::de::value::MapAccessDeserializer::new(fields))
                     }
                 }
@@ -204,7 +204,7 @@ macro_rules! from_json_fields {
 macro_rules! to_json {
     ($($name:ident),*) => {$(
         impl serde::Serialize for $name {
-            fn serialize<S: serde::Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
+            fn serialize<S: serde::Serializer>(&self, to: S) -> std::result::Result<S::Ok, S::Error> {
                 $name::serialize(self, to)
             }
         }

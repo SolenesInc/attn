@@ -5,6 +5,7 @@ mod bus;
 mod documents;
 mod files;
 mod live_docs;
+mod sessions;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -21,6 +22,8 @@ use rusqlite::types::ValueRef;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
 
+/// What the hooks heard.
+type Heard = Arc<Mutex<Vec<Value>>>;
 pub type Rows = BTreeMap<String, Vec<Value>>;
 
 const FILES: [&str; 3] = ["home", "machine", "mirror"];
@@ -52,12 +55,13 @@ pub fn execute(path: &Path, statements: &[String]) {
 
 const SCHEMA_IMAGE: &[u8] = include_bytes!("../../../../internal/store/schema.sqlite.gz");
 /// The scenes of each group of files. The first also has the statements that make a machine.db and a mirror.db.
-pub const VALUES: [&str; 5] = [
+pub const VALUES: [&str; 6] = [
     include_str!("../../testdata/store.json"),
     include_str!("../../testdata/store_bus.json"),
     include_str!("../../testdata/store_documents.json"),
     include_str!("../../testdata/store_live_docs.json"),
     include_str!("../../testdata/store_files.json"),
+    include_str!("../../testdata/store_sessions.json"),
 ];
 
 #[derive(serde::Deserialize)]
@@ -89,7 +93,7 @@ pub struct World {
     dir: PathBuf,
     mirror: Vec<String>,
     pub store: Store,
-    heard: Arc<Mutex<Vec<Value>>>,
+    heard: Heard,
     fences: Vec<Fence>,
     before: Rows,
 }
@@ -346,6 +350,9 @@ impl World {
                     return answer;
                 }
                 if let Some(answer) = files::answer(self, op, given).await {
+                    return answer;
+                }
+                if let Some(answer) = sessions::answer(&store, op, given, &self.heard).await {
                     return answer;
                 }
                 panic!("the crate's player has no call {op}")
