@@ -1,0 +1,1 @@
+The Rust daemon raises its soft limit of open files as Go does, and every process the Rust code starts gets the original limit back through a launcher (the daemon's own binary), not a pre_exec, which would turn posix_spawn into a fork of the whole daemon. New test: rust/attn-rt/tests/open_files.rs; macOS in rust.yml run 51535715554.
