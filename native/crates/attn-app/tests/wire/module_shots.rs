@@ -459,37 +459,35 @@ fn a_press_beyond_the_windows_edge_runs_the_handler_and_takes_no_keyboard() {
     assert_eq!(focus(&world), before, "the press left the keyboard alone");
 }
 
-/// One button as large as its tile, which opens a panel over the desktop.
-const OPENS: &str = r#"
-local ui = require("@rune/ui")
-local attn = require("@attn/attn")
-return {
-	render = function()
-		return ui.col({ grow = 1, minH = 0, role = "button", label = "Settings", onPress = function() attn.run("ui.openSettings") end }, {})
-	end,
-}
-"#;
-
 #[test]
-fn a_press_out_of_view_that_covers_the_desktop_is_answered_as_given() {
-    let mut world = drawn_with(OPENS, ONE_TILE);
-    let answer = ask(
-        &mut world,
-        "settings",
-        TileRequestMessage {
+fn a_press_out_of_view_is_answered_once_whenever_the_person_covers_the_desktop() {
+    let mut went = Vec::new();
+    for frames in 0.. {
+        let mut world = drawn_with(FAR, ONE_TILE);
+        world.daemon.emit(TileRequestMessage {
             action: "press".into(),
+            request_id: "add".into(),
+            desktop_id: "d1".into(),
+            tile_id: "module-tile".into(),
             at: Some(TilePoint { x: 100.0, y: 100.0 }),
             ..TileRequestMessage::new()
-        },
-    );
-    assert!(
-        world
-            .screen()
-            .find(Target::key("settings.nav.general"))
-            .is_some()
-    );
-    assert_eq!(answer["success"], true, "{answer}");
-    assert_eq!(world.daemon.sent_of("tile_result").len(), 1);
+        });
+        for _ in 0..frames {
+            world.next_frame();
+        }
+        if !world.daemon.sent_of("tile_result").is_empty() {
+            break;
+        }
+        world.gesture(|app| app.key(chord(Action::UiOpenSettings)));
+        let settings = Target::key("settings.nav.general");
+        assert!(world.screen().find(settings).is_some(), "{frames} frames");
+        let answers = world.daemon.sent_of("tile_result");
+        assert_eq!(answers.len(), 1, "{frames} frames: {answers:?}");
+        let pressed = answers[0]["success"] == true;
+        assert_eq!(answers[0]["refused"] == "covered", !pressed, "{answers:?}");
+        went.push(pressed);
+    }
+    assert!(went.contains(&true) && went.contains(&false), "{went:?}");
 }
 
 #[test]

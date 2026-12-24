@@ -1547,9 +1547,6 @@ pub(crate) fn carry_out(state: &mut State, called: Called<TileKey>, tx: &mut Tx)
         if unprompted {
             return outcome.needs_press(&command);
         }
-        if command == SHOW_SCREEN {
-            return show_screen(state, &tile, &args, outcome, tx);
-        }
         return commands::run(state, &tile, &command, &args, outcome, tx);
     }
     let Some(module) = owner.or_else(|| module_of(&state.facts, &tile)) else {
@@ -1607,21 +1604,17 @@ fn is_shipped_builtin(facts: &Facts, key: &TileKey) -> bool {
 fn show_screen(
     state: &mut State,
     key: &TileKey,
-    args: &Data,
+    args: &commands::Args,
     outcome: attn_tile::Outcome,
     tx: &mut Tx,
 ) {
-    let field = |name: &str| match args {
-        Data::Map(fields) => fields.get(name),
-        _ => None,
-    };
-    let Some(name) = field("screen").and_then(Data::as_str) else {
+    let Some(name) = args.text("screen") else {
         return outcome.refused(format!(
             "attn.run(\"{SHOW_SCREEN}\") needs screen, the name of the screen to show"
         ));
     };
-    let module = match field("module").and_then(Data::as_str) {
-        Some(module) => module.to_owned(),
+    let module = match args.text("module") {
+        Some(module) => module,
         None => match module_of(&state.facts, key) {
             Some(module) => module,
             None => {
@@ -1631,9 +1624,9 @@ fn show_screen(
             }
         },
     };
-    let subject = (field("subject").filter(|s| !matches!(s, Data::Nil)))
+    let subject = (args.get("subject").filter(|s| !matches!(s, Data::Nil)))
         .map(|s| crate::scripts::value_of(s).to_string());
-    match show_tile(state, &module, name, subject.as_deref(), tx) {
+    match show_tile(state, &module, &name, subject.as_deref(), tx) {
         Ok(()) => outcome.ok(),
         Err(why) => outcome.refused(why),
     }

@@ -6,9 +6,9 @@ use attn_protocol::{
     ChatModelMessage, CommandOutcomeEvent, CrewCloseMessage, CrewStartMessage, PR,
     RefreshPRsMessage, ReloadSessionMessage, RenameSessionMessage, RoutineNewMessage,
     RoutineRemoveMessage, RoutineRevertMessage, RoutineRunMessage, RoutineSetMessage,
-    SeedWaitEndMessage, Session, SessionPushBellClearMessage, SessionPushBellSetMessage,
-    SetSessionPriorityMessage, SetSettingMessage, SettleTurnMessage, SnoozeTurnMessage,
-    UnregisterMessage, WaitSessionMessage, WakeTurnMessage,
+    SeedResumeMessage, SeedWaitEndMessage, Session, SessionPushBellClearMessage,
+    SessionPushBellSetMessage, SetSessionPriorityMessage, SetSettingMessage, SettleTurnMessage,
+    SnoozeTurnMessage, UnregisterMessage, WaitSessionMessage, WakeTurnMessage,
 };
 use attn_tile::{Data, Outcome};
 use attn_ui::blocks::Actions;
@@ -43,94 +43,127 @@ enum Target {
     Link,
     File,
     WhatsNew,
+    Screen,
+}
+
+/// What a command acts on, which says whether a screen that the person does not see may run it.
+#[derive(Clone, Copy)]
+enum On {
+    /// attn alone. What the command opens after its change, it opens only for a screen in view.
+    Attn,
+    /// The person's window, where it opens or moves something.
+    Window,
+    /// The person's window for the arguments that this picks, and attn alone for others.
+    WindowWhen(fn(&Args) -> bool),
+}
+
+impl On {
+    fn window(self, args: &Args) -> bool {
+        match self {
+            On::Attn => false,
+            On::Window => true,
+            On::WindowWhen(picks) => picks(args),
+        }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Confirm {
     None,
     UnlessBuiltIn,
-    InItsOwnDialog,
 }
 
 struct CommandSpec {
     name: &'static str,
     target: Target,
+    on: On,
     confirm: Confirm,
 }
 
-const fn cmd(name: &'static str, target: Target) -> CommandSpec {
+const fn cmd(name: &'static str, target: Target, on: On) -> CommandSpec {
     CommandSpec {
         name,
         target,
+        on,
         confirm: Confirm::None,
     }
 }
 
-const fn cmd_that_confirms(name: &'static str, target: Target, confirm: Confirm) -> CommandSpec {
+const COMMANDS: &[CommandSpec] = &[
+    cmd("pr.refresh", Target::PullRequest, On::Attn),
+    cmd("pr.open", Target::PullRequest, On::Window),
+    cmd("pr.newSession", Target::PullRequest, On::Window),
+    cmd("pr.chooseHarness", Target::PullRequest, On::Window),
     CommandSpec {
-        name,
-        target,
-        confirm,
-    }
+        confirm: Confirm::UnlessBuiltIn,
+        ..cmd("pr.approve", Target::PullRequest, On::Attn)
+    },
+    cmd("pr.merge", Target::PullRequest, On::Window),
+    cmd("pr.mute", Target::PullRequest, On::Attn),
+    cmd("pr.muteAuthor", Target::PullRequest, On::Attn),
+    cmd("pr.muteRepo", Target::PullRequest, On::Attn),
+    cmd("desktop.goTo", Target::Desktop, On::Window),
+    cmd("seed.open", Target::Seed, On::Window),
+    cmd("seed.wakeNow", Target::Seed, On::Attn),
+    cmd("seed.cancelWait", Target::Seed, On::Window),
+    cmd("seed.resumeHere", Target::Seed, On::Attn),
+    cmd("seed.handOver", Target::Seed, On::Window),
+    cmd("asks.show", Target::Ask, On::Window),
+    cmd("session.follow", Target::Follow, On::Window),
+    cmd("link.open", Target::Link, On::Window),
+    cmd("file.open", Target::File, On::Window),
+    cmd("whatsNew.dismiss", Target::WhatsNew, On::Attn),
+    cmd("agent.open", Target::Agent, On::Window),
+    cmd("chat.model", Target::Agent, On::WindowWhen(names_no_model)),
+    cmd("session.settle", Target::Agent, On::Attn),
+    cmd(
+        "session.snooze",
+        Target::Agent,
+        On::WindowWhen(|args| args.text("until").is_none()),
+    ),
+    cmd("session.unsnooze", Target::Agent, On::Attn),
+    cmd("session.priority", Target::Agent, On::Attn),
+    cmd(
+        "session.rename",
+        Target::Agent,
+        On::WindowWhen(names_nothing),
+    ),
+    cmd("session.reload", Target::Agent, On::Attn),
+    cmd("session.close", Target::Agent, On::Attn),
+    cmd("session.cancelCountdown", Target::Agent, On::Attn),
+    cmd("session.wait", Target::Agent, On::Attn),
+    cmd("session.phoneNotifications", Target::Agent, On::Attn),
+    cmd("desktop.moveTo", Target::Agent, On::Window),
+    cmd("crew.start", Target::Member, On::Attn),
+    cmd("crew.close", Target::Member, On::Attn),
+    cmd("crew.details", Target::Member, On::Window),
+    cmd("bot.new", Target::Bot, On::WindowWhen(names_nothing)),
+    cmd("bot.cancel", Target::Bot, On::Window),
+    cmd("bot.set", Target::Bot, On::Attn),
+    cmd("bot.revert", Target::Bot, On::Attn),
+    cmd("bot.remove", Target::Bot, On::Window),
+    cmd("bot.page", Target::Bot, On::Window),
+    cmd("routine.new", Target::Routine, On::Attn),
+    cmd("routine.set", Target::Routine, On::Attn),
+    cmd("routine.remove", Target::Routine, On::Attn),
+    cmd("routine.run", Target::Routine, On::Attn),
+    cmd("routine.revert", Target::Routine, On::Attn),
+    cmd("module.showScreen", Target::Screen, On::Window),
+];
+
+fn names_nothing(args: &Args) -> bool {
+    args.text("name").is_none()
 }
 
-const COMMANDS: &[CommandSpec] = &[
-    cmd("pr.refresh", Target::PullRequest),
-    cmd("pr.open", Target::PullRequest),
-    cmd("pr.newSession", Target::PullRequest),
-    cmd("pr.chooseHarness", Target::PullRequest),
-    cmd_that_confirms("pr.approve", Target::PullRequest, Confirm::UnlessBuiltIn),
-    cmd_that_confirms("pr.merge", Target::PullRequest, Confirm::InItsOwnDialog),
-    cmd("pr.mute", Target::PullRequest),
-    cmd("pr.muteAuthor", Target::PullRequest),
-    cmd("pr.muteRepo", Target::PullRequest),
-    cmd("desktop.goTo", Target::Desktop),
-    cmd("seed.open", Target::Seed),
-    cmd("seed.wakeNow", Target::Seed),
-    cmd_that_confirms("seed.cancelWait", Target::Seed, Confirm::InItsOwnDialog),
-    cmd("seed.resumeHere", Target::Seed),
-    cmd("seed.handOver", Target::Seed),
-    cmd("asks.show", Target::Ask),
-    cmd("session.follow", Target::Follow),
-    cmd("link.open", Target::Link),
-    cmd("file.open", Target::File),
-    cmd("whatsNew.dismiss", Target::WhatsNew),
-    cmd("agent.open", Target::Agent),
-    cmd("chat.model", Target::Agent),
-    cmd("session.settle", Target::Agent),
-    cmd("session.snooze", Target::Agent),
-    cmd("session.unsnooze", Target::Agent),
-    cmd("session.priority", Target::Agent),
-    cmd("session.rename", Target::Agent),
-    cmd("session.reload", Target::Agent),
-    cmd("session.close", Target::Agent),
-    cmd("session.cancelCountdown", Target::Agent),
-    cmd("session.wait", Target::Agent),
-    cmd("session.phoneNotifications", Target::Agent),
-    cmd("desktop.moveTo", Target::Agent),
-    cmd("crew.start", Target::Member),
-    cmd("crew.close", Target::Member),
-    cmd("crew.details", Target::Member),
-    cmd("bot.new", Target::Bot),
-    cmd("bot.cancel", Target::Bot),
-    cmd("bot.set", Target::Bot),
-    cmd("bot.revert", Target::Bot),
-    cmd_that_confirms("bot.remove", Target::Bot, Confirm::InItsOwnDialog),
-    cmd("bot.page", Target::Bot),
-    cmd("routine.new", Target::Routine),
-    cmd("routine.set", Target::Routine),
-    cmd("routine.remove", Target::Routine),
-    cmd("routine.run", Target::Routine),
-    cmd("routine.revert", Target::Routine),
-];
+fn names_no_model(args: &Args) -> bool {
+    let named = |field| args.text(field).is_some_and(|value| !value.is_empty());
+    !["harness", "model", "effort"].into_iter().any(named)
+}
 
 const LINK_OPEN: &str = "link.open";
 const FILE_OPEN: &str = "file.open";
 const CANCELLED: &str = "Cancelled";
-const CONFIRMS_OUT_OF_VIEW: &str =
-    "The person does not see this screen, so it cannot ask them to confirm. Ask them to go to it.";
-const MENU_OUT_OF_VIEW: &str =
-    "The person does not see this screen, so it cannot open a menu for them. Ask them to go to it.";
+const OUT_OF_VIEW: &str = "The person does not see this screen, so it cannot open or move anything in their window. Ask them to go to it.";
 
 struct Prompt {
     title: String,
@@ -147,34 +180,40 @@ pub(crate) struct Confirming {
 }
 
 /// The actions without a target a screen runs as their keys would: those attn's built-in screens offer.
-const AS_KEYS: [Action; 14] = [
-    Action::SessionNew,
-    Action::OpenCrew,
-    Action::OpenChiefSetup,
-    Action::ToggleNotifications,
-    Action::ToggleAutomations,
-    Action::SessionGoToDashboard,
-    Action::SessionJumpToWaiting,
-    Action::SessionNextRun,
-    Action::SidebarAgentList,
-    Action::DesktopOverview,
-    Action::UiActionMenu,
-    Action::UiOpenSettings,
-    Action::OpenWhatsNew,
-    Action::SessionToggleSidebar,
+const AS_KEYS: [(Action, On); 14] = [
+    (Action::SessionNew, On::Window),
+    (Action::OpenCrew, On::Window),
+    (Action::OpenChiefSetup, On::Window),
+    (Action::ToggleNotifications, On::Window),
+    (Action::ToggleAutomations, On::Window),
+    (Action::SessionGoToDashboard, On::Window),
+    (Action::SessionJumpToWaiting, On::Window),
+    (Action::SessionNextRun, On::Window),
+    (Action::SidebarAgentList, On::Window),
+    (Action::DesktopOverview, On::Window),
+    (Action::UiActionMenu, On::Window),
+    (Action::UiOpenSettings, On::Window),
+    (Action::OpenWhatsNew, On::Window),
+    (Action::SessionToggleSidebar, On::Window),
 ];
 
-struct Args<'a>(&'a Data);
+/// A press in the screen `tile`, which the person either saw then or did not.
+struct Press<'a> {
+    tile: &'a TileKey,
+    seen: bool,
+}
+
+pub(super) struct Args<'a>(&'a Data);
 
 impl Args<'_> {
-    fn get(&self, name: &str) -> Option<&Data> {
+    pub(super) fn get(&self, name: &str) -> Option<&Data> {
         match self.0 {
             Data::Map(fields) => fields.get(name),
             _ => None,
         }
     }
 
-    fn text(&self, name: &str) -> Option<String> {
+    pub(super) fn text(&self, name: &str) -> Option<String> {
         self.get(name).and_then(Data::as_str).map(str::to_owned)
     }
 
@@ -204,25 +243,25 @@ pub(super) fn run(
     outcome: Outcome,
     tx: &mut Tx,
 ) {
+    let press = Press {
+        tile,
+        seen: super::seen(state).contains(tile),
+    };
     if let Some(spec) = COMMANDS.iter().find(|c| c.name == command) {
-        let confirm = match spec.confirm {
-            Confirm::UnlessBuiltIn if super::is_shipped_builtin(&state.facts, tile) => {
-                Confirm::None
-            }
-            confirm => confirm,
-        };
-        if confirm != Confirm::None && !super::seen(state).contains(tile) {
-            return outcome.refused(CONFIRMS_OUT_OF_VIEW);
+        let confirms = spec.confirm == Confirm::UnlessBuiltIn
+            && !super::is_shipped_builtin(&state.facts, tile);
+        if !press.seen && (confirms || spec.on.window(&Args(args))) {
+            return outcome.refused(OUT_OF_VIEW);
         }
-        return match confirm {
-            Confirm::UnlessBuiltIn => ask_confirm(state, tile, spec, args, outcome),
-            Confirm::None | Confirm::InItsOwnDialog => {
-                execute(state, tile, spec, args, outcome, tx);
-            }
+        return if confirms {
+            ask_confirm(state, tile, spec, args, outcome)
+        } else {
+            execute(state, &press, spec, args, outcome, tx)
         };
     }
-    match (AS_KEYS.iter()).find(|action| action.id() == command) {
-        Some(action) if crate::dispatch(state, action.clone(), tx) => outcome.ok(),
+    match AS_KEYS.iter().find(|(action, _)| action.id() == command) {
+        Some((_, on)) if !press.seen && on.window(&Args(args)) => outcome.refused(OUT_OF_VIEW),
+        Some((action, _)) if crate::dispatch(state, action.clone(), tx) => outcome.ok(),
         Some(_) => outcome.refused(format!("attn cannot run {command} here")),
         None => outcome.refused(format!("a screen cannot run {command}")),
     }
@@ -230,7 +269,7 @@ pub(super) fn run(
 
 fn execute(
     state: &mut State,
-    tile: &TileKey,
+    press: &Press,
     spec: &CommandSpec,
     args: &Data,
     outcome: Outcome,
@@ -239,7 +278,7 @@ fn execute(
     let command = spec.name;
     let args = Args(args);
     match spec.target {
-        Target::PullRequest => on_pull_request(state, tile, command, &args, outcome, tx),
+        Target::PullRequest => on_pull_request(state, press, command, &args, outcome, tx),
         Target::Desktop => {
             let Some(id) = args.text("id") else {
                 return outcome.refused(format!(
@@ -255,8 +294,8 @@ fn execute(
             let Some(id) = args.text("id") else {
                 return outcome.refused(format!("attn.run(\"{command}\") needs id, the seed's id"));
             };
-            let ran = on_seed(state, tile, command, &id, tx);
-            ask_home(state, ran, outcome, tx);
+            let ran = on_seed(state, press, command, &id, tx);
+            ask_home(state, press, ran, outcome, tx);
         }
         Target::Ask => {
             let id = args.text("id");
@@ -277,7 +316,7 @@ fn execute(
             Ok(()) => outcome.ok(),
             Err(why) => outcome.refused(why),
         },
-        Target::File => match open_file(state, tile, &args, tx) {
+        Target::File => match open_file(state, press.tile, &args, tx) {
             Ok(()) => outcome.ok(),
             Err(why) => outcome.refused(why),
         },
@@ -292,7 +331,7 @@ fn execute(
                     ..SetSettingMessage::new()
                 },
             );
-            ask_home(state, ran, outcome, tx);
+            ask_home(state, press, ran, outcome, tx);
         }
         Target::Agent => {
             let Some(id) = args.text("id") else {
@@ -300,8 +339,8 @@ fn execute(
                     .refused(format!("attn.run(\"{command}\") needs id, the agent's id"));
             };
             let ran = agent(state, &id)
-                .and_then(|session| on_agent(state, tile, command, &session, &args, tx));
-            ask_home(state, ran, outcome, tx);
+                .and_then(|session| on_agent(state, press, command, &session, &args, tx));
+            ask_home(state, press, ran, outcome, tx);
         }
         Target::Member => {
             let Some(member) = args.text("member") else {
@@ -309,11 +348,12 @@ fn execute(
                     "attn.run(\"{command}\") needs member, the crew member's id"
                 ));
             };
-            let ran = on_member(state, tile, command, &member, tx);
-            ask_home(state, ran, outcome, tx);
+            let ran = on_member(state, command, &member, tx);
+            ask_home(state, press, ran, outcome, tx);
         }
         Target::Bot => {
-            if let Some(name) = names_the_bot_being_made(state, command, &args) {
+            let being_made = names_the_bot_being_made(state, command, &args);
+            if let Some(name) = being_made.filter(|_| press.seen) {
                 return crate::sidebar::bots::submit_make(
                     state,
                     &name,
@@ -325,12 +365,13 @@ fn execute(
                 );
             }
             let ran = on_bot(state, command, &args, tx);
-            ask_home(state, ran, outcome, tx);
+            ask_home(state, press, ran, outcome, tx);
         }
         Target::Routine => {
             let ran = on_routine(state, command, &args);
-            ask_home(state, ran, outcome, tx);
+            ask_home(state, press, ran, outcome, tx);
         }
+        Target::Screen => super::show_screen(state, press.tile, &args, outcome, tx),
     }
 }
 
@@ -409,24 +450,19 @@ fn drawing_name(tile: &TileKey) -> String {
 }
 
 /// Where one of attn's own menus opens for a command run from `tile`: under the part that its
-/// `anchor` names, else over the middle of the screen. Refused where the person does not see the
-/// tile, because the menu would hold their keyboard beside a part that is gone.
-fn menu_anchor(state: &State, tile: &TileKey, args: &Args) -> Result<(String, Placement), String> {
-    let screen = screen_anchor(state, tile)?;
-    Ok(match args.text("anchor").filter(|key| !key.is_empty()) {
+/// `anchor` names, else over the middle of the screen.
+fn menu_anchor(tile: &TileKey, args: &Args) -> (String, Placement) {
+    match args.text("anchor").filter(|key| !key.is_empty()) {
         Some(key) => {
             let part = attn_tile::part_key(&drawing_name(tile), &key);
             (part, Placement::BottomStart)
         }
-        None => (screen, Placement::Center),
-    })
+        None => (screen_part(tile), Placement::Center),
+    }
 }
 
-fn screen_anchor(state: &State, tile: &TileKey) -> Result<String, String> {
-    if !super::seen(state).contains(tile) {
-        return Err(MENU_OUT_OF_VIEW.into());
-    }
-    Ok(format!("tile.{}.render", drawing_name(tile)))
+fn screen_part(tile: &TileKey) -> String {
+    format!("tile.{}.render", drawing_name(tile))
 }
 
 fn keyboard_of(tile: &TileKey) -> Option<String> {
@@ -448,7 +484,11 @@ fn confirm(state: &mut State, tx: &mut Tx) {
     state
         .window
         .pop_overlay(crate::focus::Overlay::ModuleConfirm, tx);
-    execute(state, &tile, spec, &args, outcome, tx);
+    let press = Press {
+        tile: &tile,
+        seen: true,
+    };
+    execute(state, &press, spec, &args, outcome, tx);
 }
 
 fn cancel(state: &mut State, tx: &mut Tx) {
@@ -584,7 +624,7 @@ fn find_pr(state: &State, id: &str) -> Result<PR, String> {
 
 fn on_pull_request(
     state: &mut State,
-    tile: &TileKey,
+    press: &Press,
     command: &str,
     args: &Args,
     outcome: Outcome,
@@ -593,7 +633,7 @@ fn on_pull_request(
     match command {
         "pr.refresh" => {
             let ran = at_home(REFRESH_PRS_ID.to_owned(), RefreshPRsMessage::new());
-            ask_home(state, ran, outcome, tx);
+            ask_home(state, press, ran, outcome, tx);
         }
         "pr.open" => {
             let Some(id) = args.text("id") else {
@@ -619,11 +659,9 @@ fn on_pull_request(
                 return outcome.refused(why);
             }
             let choose = command == "pr.chooseHarness";
-            let beside = |state: &State| menu_anchor(state, tile, args);
-            match crate::home::pull_requests::start_session(state, &id, beside, choose, tx) {
-                Ok(()) => outcome.ok(),
-                Err(why) => outcome.refused(why),
-            }
+            let beside = menu_anchor(press.tile, args);
+            crate::home::pull_requests::start_session(state, &id, beside, choose, tx);
+            outcome.ok();
         }
         "pr.approve" => {
             let Some(id) = args.text("id") else {
@@ -641,7 +679,7 @@ fn on_pull_request(
                     ..ApprovePRMessage::new()
                 },
             );
-            ask_home(state, ran, outcome, tx);
+            ask_home(state, press, ran, outcome, tx);
         }
         "pr.merge" => {
             let Some(id) = args.text("id") else {
@@ -655,7 +693,7 @@ fn on_pull_request(
                         state,
                         &pr.id,
                         pr.number,
-                        format!("tile.{}.render", tile.tile),
+                        format!("tile.{}.render", press.tile.tile),
                     );
                     outcome.ok();
                 }
@@ -696,7 +734,7 @@ fn on_pull_request(
 
 fn on_seed(
     state: &mut State,
-    tile: &TileKey,
+    press: &Press,
     command: &str,
     id: &str,
     tx: &mut Tx,
@@ -728,13 +766,24 @@ fn on_seed(
         }
         "seed.cancelWait" => {
             let tender = waiting(state)?;
-            crate::garden::ask_cancel_wait(state, id, &tender, keyboard_of(tile), tx);
+            crate::garden::ask_cancel_wait(state, id, &tender, keyboard_of(press.tile), tx);
             Ok(Ran::Here)
         }
         "seed.resumeHere" => {
             waiting(state)?;
-            crate::garden::resume_here(state, id, tx);
-            Ok(Ran::Here)
+            if press.seen {
+                crate::garden::resume_here(state, id, tx);
+                return Ok(Ran::Here);
+            }
+            let request_id = state.next_request_id();
+            at_home(
+                request_id.clone(),
+                SeedResumeMessage {
+                    seed_id: id.to_owned(),
+                    request_id: Some(request_id),
+                    ..SeedResumeMessage::new()
+                },
+            )
         }
         "seed.handOver" => {
             waiting(state)?;
@@ -920,13 +969,7 @@ fn on_bot(state: &mut State, command: &str, args: &Args, tx: &mut Tx) -> Result<
     }
 }
 
-fn on_member(
-    state: &mut State,
-    tile: &TileKey,
-    command: &str,
-    member: &str,
-    tx: &mut Tx,
-) -> Result<Ran, String> {
+fn on_member(state: &mut State, command: &str, member: &str, tx: &mut Tx) -> Result<Ran, String> {
     let chief = crate::chief::view(state).filter(|c| c.key == member);
     let known = chief.is_some() || crate::crew::members(state).iter().any(|m| m.id == member);
     if !known {
@@ -956,7 +999,6 @@ fn on_member(
             },
         ),
         _ => {
-            screen_anchor(state, tile)?;
             if chief.is_some() {
                 crate::sidebar::crew::charter(state, member, None, tx);
             } else {
@@ -976,7 +1018,7 @@ fn agent(state: &State, id: &str) -> Result<Session, String> {
 
 fn on_agent(
     state: &mut State,
-    tile: &TileKey,
+    press: &Press,
     command: &str,
     session: &Session,
     args: &Args,
@@ -1011,12 +1053,12 @@ fn on_agent(
             let harness = args.text("harness").filter(|v| !v.is_empty());
             let model = args.text("model").filter(|v| !v.is_empty());
             let effort = args.text("effort").filter(|v| !v.is_empty());
-            if harness.is_none() && model.is_none() && effort.is_none() {
+            if names_no_model(args) {
                 let target = crate::chat::model_target(&id);
                 if (target.read)(state, &target.id).is_none() {
                     return Err(format!("open {name}'s chat before changing its model"));
                 }
-                let (part, _) = menu_anchor(state, tile, args)?;
+                let (part, _) = menu_anchor(press.tile, args);
                 let anchor = match args.text("anchor").is_some_and(|key| !key.is_empty()) {
                     true => Some(part),
                     false => crate::chat::chip_mounted(state, &id).then(|| target.chip_key()),
@@ -1050,7 +1092,6 @@ fn on_agent(
         )),
         "session.snooze" => match args.text("until") {
             None => {
-                screen_anchor(state, tile)?;
                 snooze::open(state, &id, name, None, tx);
                 Ok(Ran::Here)
             }
@@ -1091,10 +1132,9 @@ fn on_agent(
         ),
         "session.rename" => match args.text("name") {
             None => {
-                let screen = screen_anchor(state, tile)?;
                 let under = match crate::desktop::on_screen_tile(state, &id) {
                     Some(agent) => rename::Opener::Tile(format!("{agent}.header")),
-                    None => rename::Opener::Screen(screen),
+                    None => rename::Opener::Screen(screen_part(press.tile)),
                 };
                 rename::session(state, &id, under, tx);
                 Ok(Ran::Here)
@@ -1125,7 +1165,9 @@ fn on_agent(
                 Err("attn is not connected to the daemon".into())
             }
             None => {
-                actions::closing(state, &id, tx);
+                if press.seen {
+                    actions::closing(state, &id, tx);
+                }
                 at_home(
                     request_id,
                     UnregisterMessage {
@@ -1196,7 +1238,6 @@ fn on_agent(
         "desktop.moveTo" => match crate::sidebar::pane_of(state, &id) {
             None => Err(format!("{name} is not in a tile")),
             Some((desktop, leaf)) => {
-                screen_anchor(state, tile)?;
                 crate::palette::open_move_to_desktop(state, desktop, leaf, tx);
                 Ok(Ran::Here)
             }
@@ -1205,7 +1246,13 @@ fn on_agent(
     }
 }
 
-fn ask_home(state: &mut State, ran: Result<Ran, String>, outcome: Outcome, tx: &mut Tx) {
+fn ask_home(
+    state: &mut State,
+    press: &Press,
+    ran: Result<Ran, String>,
+    outcome: Outcome,
+    tx: &mut Tx,
+) {
     match ran {
         Ok(Ran::Here) => outcome.ok(),
         Ok(Ran::AtHome {
@@ -1214,6 +1261,8 @@ fn ask_home(state: &mut State, ran: Result<Ran, String>, outcome: Outcome, tx: &
             opens,
             opens_bot,
         }) => {
+            let opens = opens && press.seen;
+            let opens_bot = opens_bot.filter(|_| press.seen);
             state.ask_as(
                 request_id,
                 &message,

@@ -404,6 +404,8 @@ declare attn: {
 	-- session.toggleSidebar. sidebar.agentList calls action("sidebar.agentList") of the screen that
 	-- draws the sidebar, when it exports action. whatsNew.dismiss hides the What's new banner for this release.
 	-- A command that changes the home gives its outcome once the home answers.
+	-- In a screen the person does not see, a command that opens or moves something in their window is
+	-- refused, and one that changes attn and then opens the result makes the change and opens nothing.
 	-- Any other name runs the module's own [command.<name>] with args as given.
 	-- A handler's first call is one command or write to home data. After its answer, the handler
 	-- may call only store.put, store.remove and reads, any number of times, each after the one

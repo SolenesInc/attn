@@ -503,25 +503,21 @@ fn ask_harness(state: &mut State, pr: &PR, beside: (String, Placement), tx: &mut
 pub(crate) fn start_session(
     state: &mut State,
     id: &str,
-    beside: impl FnOnce(&State) -> Result<(String, Placement), String>,
+    beside: (String, Placement),
     choose: bool,
     tx: &mut Tx,
-) -> Result<(), String> {
+) {
     let Some(pr) = (state.facts.pull_requests.prs.iter())
         .find(|pr| pr.id == id)
         .cloned()
     else {
-        return Ok(());
+        return;
     };
     let last = crate::harness_menu::last_pick(&state.facts.settings, &state.facts.harnesses);
     match last.filter(|_| !choose) {
         Some(agent) => crate::picker::pull_request::open_in_worktree(state, &pr, agent, tx),
-        None => {
-            let beside = beside(state)?;
-            ask_harness(state, &pr, beside, tx);
-        }
+        None => ask_harness(state, &pr, beside, tx),
     }
-    Ok(())
 }
 
 pub(crate) fn open(state: &mut State, id: &str, url: &str, tx: &mut Tx) {
