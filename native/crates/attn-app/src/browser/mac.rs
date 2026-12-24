@@ -1528,9 +1528,18 @@ define_class!(
     }
 );
 
+/// Rune draws a window's content in a layer at 1.0, and keeps 2.0 for native views over it.
+const OVER_THE_DRAWN_CONTENT: f64 = 2.0;
+
 impl PageClip {
     pub(super) fn new(mtm: MainThreadMarker, frame: NSRect) -> Retained<Self> {
-        unsafe { msg_send![Self::alloc(mtm), initWithFrame: frame] }
+        let clip: Retained<Self> = unsafe { msg_send![Self::alloc(mtm), initWithFrame: frame] };
+        clip.setWantsLayer(true);
+        let layer: Option<Retained<AnyObject>> = unsafe { msg_send![&*clip, layer] };
+        if let Some(layer) = layer {
+            let _: () = unsafe { msg_send![&*layer, setZPosition: OVER_THE_DRAWN_CONTENT] };
+        }
+        clip
     }
 }
 
