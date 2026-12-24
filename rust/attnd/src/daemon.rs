@@ -33,7 +33,7 @@ use attn_rt::docstore::{self, DocStore};
 use attn_rt::files::{self, Fs};
 use attn_rt::receive::Commands;
 use attn_rt::snapshots::Snapshots;
-use attn_rt::{Clock, Lifetime, clock, golang, pausepoint, random};
+use attn_rt::{Clock, Lifetime, clock, golang, pausepoint};
 use parking_lot::Mutex;
 
 use crate::ptybackend::{TerminalTheme, WorkerBackend, WorkerBackendConfig};
@@ -41,6 +41,7 @@ use crate::sessionmonitor::Registry;
 use crate::store::Store;
 use crate::{pausepoints, unconverted};
 use attn_machine::daemonctl::StartupSignal;
+use attn_network::enrollment;
 
 pub struct Daemon {
     pub data_root: PathBuf,
@@ -212,10 +213,11 @@ struct Opened {
 
 impl Opened {
     fn open(fs: &Fs, data_root: &Path) -> Result<Opened, StartError> {
-        let client_token = config::ensure_client_token(fs, &data_root.to_string_lossy())
+        let root = data_root.to_string_lossy();
+        let client_token = config::ensure_client_token(fs, &root)
             .map_err(|err| format!("ensure client token: {err}"))?;
-        let daemon_instance_id =
-            ensure_daemon_id(fs, data_root).map_err(|err| format!("ensure daemon id: {err}"))?;
+        let daemon_instance_id = enrollment::ensure_daemon_id(fs, &root)
+            .map_err(|err| format!("ensure daemon id: {err}"))?;
         let store =
             Store::open(fs, data_root).map_err(|err| format!("open the database: {err}"))?;
         Ok(Opened {
@@ -224,18 +226,6 @@ impl Opened {
             store,
         })
     }
-}
-
-fn ensure_daemon_id(fs: &Fs, data_root: &Path) -> Result<String, String> {
-    let path = data_root.join("daemon-id");
-    let kept = fs.read_to_string(&path).unwrap_or_default();
-    if !kept.trim().is_empty() {
-        return Ok(kept.trim().to_string());
-    }
-    let id = format!("d-{}", random::hex(16));
-    fs.write(&path, &id, 0o600)
-        .map_err(|err| format!("write {}: {err}", path.display()))?;
-    Ok(id)
 }
 
 fn open_log(fs: &Fs, data_root: &Path) -> Result<Arc<Logger>, String> {

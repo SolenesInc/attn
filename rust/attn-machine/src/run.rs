@@ -8,7 +8,7 @@ use tokio::process::Command;
 
 use crate::supervise::{START_DEADLINE, exit_of};
 
-pub(crate) struct Ran {
+pub struct Ran {
     /// What it wrote to its output and its errors, in the order it wrote.
     pub output: String,
     pub ended: Result<(), String>,
@@ -24,7 +24,7 @@ impl Ran {
 }
 
 /// Runs a command to its end, or kills it when the context ends.
-pub(crate) async fn combined_output(ctx: &CancelCtx, name: &str, args: &[&str]) -> Ran {
+pub async fn combined_output(ctx: &CancelCtx, name: &str, args: &[&str]) -> Ran {
     if let Some(ended) = ctx.err() {
         return Ran::failed(ended.to_string());
     }
@@ -62,7 +62,7 @@ pub(crate) async fn combined_output(ctx: &CancelCtx, name: &str, args: &[&str]) 
 }
 
 /// Why a command did not start, in Go's words.
-pub(crate) fn start_error(name: &str, err: &std::io::Error) -> String {
+pub fn start_error(name: &str, err: &std::io::Error) -> String {
     if !name.contains('/') && err.kind() == std::io::ErrorKind::NotFound {
         let name = golang::quote(name);
         return format!("exec: {name}: executable file not found in $PATH");

@@ -14,6 +14,7 @@ workspace = true
 [dependencies]
 attn-foundation = { path = "../attn-foundation" }
 attn-machine = { path = "../attn-machine" }
+attn-network = { path = "../attn-network" }
 attn-protocol = { path = "../../cli/protocol", features = ["missing_as_zero"] }
 attn-rt = { path = "../attn-rt" }
 base64 = "0.23.1"

@@ -12,6 +12,7 @@ mkdir -p "$work/bin" "$work/compare"
 cp "$(bash scripts/lib/rust-build-store.sh provide rust-attnd)" "$work/bin/attnd"
 bash scripts/rust-cli.sh build --out "$work/bin/attn"
 (cd rust && cargo build --locked --release -p attn-rt --example answer_store)
+(cd rust && cargo build --locked --release -p attn-network --example cloudlink_home)
 go run ./scripts/enginecompare-source "$work/source.db"
 export ATTN_TEST_HISTORY_DIR="$work/history"
 ./scripts/test-go.sh --packages -run '^$' ./internal/enginecompare
@@ -19,4 +20,5 @@ export ATTN_TEST_HISTORY_DIR="$work/history"
 unshare --user --map-current-user --keep-caps --net env \
   ATTN_COMPARE_SOURCE="$work/source.db" ATTN_COMPARE_DIR="$work/compare" \
   ATTN_COMPARE_ANSWER_STORE="$PWD/rust/target/release/examples/answer_store" ATTN_COMPARE_ATTN="$work/bin/attn" \
+  ATTN_COMPARE_CLOUDLINK_HOME="$PWD/rust/target/release/examples/cloudlink_home" \
   bash -c 'ip link set lo up && ./scripts/test-go.sh --packages -v -count 1 ./internal/enginecompare'

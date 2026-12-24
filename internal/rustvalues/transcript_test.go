@@ -24,8 +24,6 @@ import (
 
 const transcriptValues = "../../rust/attn-transcript/testdata/values.json"
 
-type asker func(name string, answer func(string) string, questions ...string)
-
 func TestTheRustDaemonsTranscriptsAnswerAsGos(t *testing.T) {
 	values := map[string]answers{}
 	ask := func(name string, answer func(string) string, questions ...string) {

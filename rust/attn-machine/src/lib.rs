@@ -11,7 +11,7 @@ pub mod jobs;
 pub mod machinehealth;
 pub mod machinevitals;
 pub mod procreap;
-mod run;
+pub mod run;
 pub mod statetrace;
 pub mod supervise;
 

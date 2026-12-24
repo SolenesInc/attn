@@ -36,6 +36,8 @@ import (
 
 type answers map[string]string
 
+type asker func(name string, answer func(string) string, questions ...string)
+
 func (a answers) ask(answer func(string) string, questions ...string) answers {
 	for _, question := range questions {
 		a[question] = answer(question)
