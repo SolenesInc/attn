@@ -364,6 +364,66 @@ fn an_agents_press_and_hover_on_a_row_out_of_view_leave_the_card_the_person_open
     unnoticed_in_any_frame(&mut world, "presses under a pinned card", press);
 }
 
+/// A screen that draws the title bar's `PART`, which attn opens something of its own for.
+const A_BAR_PART: &str = r#"
+local ui = require("@rune/ui")
+return {
+	render = function()
+		return ui.col({ grow = 1, minH = 0 }, { ui.row({}, { PART }) })
+	end,
+}
+"#;
+
+#[test]
+fn an_agents_press_and_hover_on_a_bar_part_out_of_view_leave_the_list_the_person_opened() {
+    for part in [
+        r#"ui.waitingPill({ key = "far.part", waiting = 1 })"#,
+        r#"ui.waitingPill({ key = "far.part", waiting = 1, onPress = function() end })"#,
+        r#"ui.runsChip({ key = "far.part", runs = 1, needing = 1 })"#,
+        r#"ui.criticalNotice({ key = "far.part", count = 1 })"#,
+    ] {
+        let mut world = beside_the_view_of(A_BAR_PART.replace("PART", part));
+        world.daemon.emit(SettingsUpdatedMessage {
+            settings: Some(BTreeMap::from(
+                ["modules_enabled", "queue_mode_enabled"].map(|on| (on.into(), "true".into())),
+            )),
+            ..SettingsUpdatedMessage::new()
+        });
+        world.settle();
+        world.gesture(|app| app.click(Target::role("button").name("Collapse sidebar")));
+
+        go_to(&mut world, "module-tile");
+        let bounds = |world: &World, key: &str| {
+            (world.screen().bounds(Target::key(key)))
+                .unwrap_or_else(|| panic!("{}", world.screen()))
+        };
+        let [left, top, _, _] = bounds(&world, "module.module-tile.body");
+        let [x, y, w, h] = bounds(&world, "far.part");
+        let on_the_part = Some(TilePoint {
+            x: f64::from(x + w / 2.0 - left),
+            y: f64::from(y + h / 2.0 - top),
+        });
+        let press = TileRequestMessage {
+            at: on_the_part.clone(),
+            ..a_press()
+        };
+        let hover = TileRequestMessage {
+            at: None,
+            hover: on_the_part,
+            ..a_press()
+        };
+
+        go_to(&mut world, "near-tile");
+        let [x, y, w, h] = bounds(&world, "queue-bar.pill");
+        world.gesture(|app| app.move_to((x + w / 2.0, y + h / 2.0)));
+        let open = |world: &World| world.screen().find(Target::key("queue-bar.peek")).is_some();
+        assert!(open(&world), "the person's hover opens attn's list");
+        unnoticed_in_any_frame(&mut world, "hovers", hover);
+        unnoticed_in_any_frame(&mut world, "presses", press);
+        assert!(open(&world), "{part}");
+    }
+}
+
 /// A screen whose one large button runs attn's command `COMMAND` and says what came of it.
 pub(super) const ASKS_ATTN: &str = r#"
 local attn = require("@attn/attn")

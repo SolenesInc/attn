@@ -654,6 +654,7 @@ declare ui: {
 		onPress: (() -> ())?,
 		[string]: any,
 	}) -> any, -- a desktop as its number in attn's strip
+	-- The hover of the next two opens attn's own list below them, in a title-bar screen only. Their press, and criticalNotice's, does what attn's does in any screen.
 	waitingPill: (props: {
 		key: string,
 		waiting: number?, -- how many agents wait for the person
@@ -662,7 +663,7 @@ declare ui: {
 		more: number?, -- how many wait past those named
 		words: boolean?, -- false: the waiting number alone, without "waiting" or the caret
 		onPress: (() -> ())?, -- in place of attn's agent search
-		onHover: ((event: { entered: boolean }) -> ())?, -- in place of attn's list of the agents waiting, which only a title-bar screen's pill opens
+		onHover: ((event: { entered: boolean }) -> ())?, -- in place of attn's list of the agents waiting
 		[string]: any,
 	}) -> any, -- the title bar's pill of the agents that wait
 	runsChip: (props: {
@@ -672,7 +673,7 @@ declare ui: {
 		needing: number?, -- the runs that need the person, replaced ones too
 		keys: string?, -- the shortcut that opens the oldest waiting
 		onPress: (() -> ())?, -- in place of opening the oldest run waiting
-		onHover: ((event: { entered: boolean }) -> ())?, -- in place of attn's list of the runs, which only a title-bar screen's chip opens
+		onHover: ((event: { entered: boolean }) -> ())?, -- in place of attn's list of the runs
 		[string]: any,
 	}) -> any, -- the title bar's count of automation runs; nothing while runs and needing are 0
 	criticalNotice: (props: {

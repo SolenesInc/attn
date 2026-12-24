@@ -108,14 +108,15 @@ pub(crate) fn on_module_part(
     call: PartCall,
     tx: &mut Tx,
 ) {
+    let anchor = Anchor::on_screen(peek, place, at);
     match call {
         PartCall::Over | PartCall::Left if crate::module::in_title_bar(place) => {
-            let anchor = Anchor::on_screen(peek, place, at);
             hovered(state, anchor, call == PartCall::Over);
         }
         PartCall::Over | PartCall::Left => {}
         PartCall::Pressed => peek.press(state, tx),
-        PartCall::PressedForScript => dismiss(state),
+        PartCall::PressedForScript if state.window.bar_peek.at == Some(anchor) => dismiss(state),
+        PartCall::PressedForScript => {}
     }
 }
 
