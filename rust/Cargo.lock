@@ -194,6 +194,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "attn-harness"
+version = "0.0.0"
+dependencies = [
+ "attn-foundation",
+ "attn-machine",
+ "attn-protocol",
+ "attn-rt",
+ "attn-transcript",
+ "base64",
+ "futures-util",
+ "libc",
+ "parking_lot",
+ "rusqlite",
+ "rustix",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
 name = "attn-livedoc"
 version = "0.0.0"
 dependencies = [
@@ -328,6 +350,7 @@ name = "attnd"
 version = "0.0.0"
 dependencies = [
  "attn-foundation",
+ "attn-harness",
  "attn-machine",
  "attn-network",
  "attn-protocol",

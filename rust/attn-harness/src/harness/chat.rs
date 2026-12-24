@@ -1,0 +1,171 @@
+use std::fmt;
+
+use attn_machine::courier;
+use attn_protocol::ChatStopTarget;
+use attn_rt::CancelCtx;
+use futures_util::future::BoxFuture;
+use serde::{Deserialize, Serialize};
+
+use super::{Adapter, ID, SessionID};
+use crate::error::errors;
+use crate::names::names;
+use crate::{Error, RawJson};
+
+/// The wait before a chat opens its connection again after it failed with an error other than its agent's end.
+pub const CHAT_RETRY_TIMER: &str = "chat-retry";
+
+/// The wait after which a chat's agent that has nothing to do stops.
+pub const CHAT_IDLE_TIMER: &str = "chat-idle";
+
+/// The wait until the time a chat's mapper asked to step again with nothing new to read.
+pub const CHAT_WAKE_TIMER: &str = "chat-wake";
+
+/// The wait until an idle chat compacts before its prompt cache expires.
+pub const CHAT_COMPACT_TIMER: &str = "chat-compact";
+
+pub trait ChatAdapter: Adapter + ChatPart {}
+
+impl<T: Adapter + ChatPart> ChatAdapter for T {}
+
+pub trait ChatPart: Send + Sync {
+    fn timeline<'a>(
+        &'a self,
+        ctx: &'a CancelCtx,
+        session: &'a str,
+    ) -> BoxFuture<'a, Result<courier::Source, Error>>;
+
+    fn rows<'a>(
+        &'a self,
+        ctx: &'a CancelCtx,
+        session: &'a str,
+        query: RowsQuery,
+    ) -> BoxFuture<'a, Result<RawJson, Error>>;
+
+    fn interrupt<'a>(
+        &'a self,
+        ctx: &'a CancelCtx,
+        session: &'a str,
+        request: &'a str,
+        target: Option<&'a ChatStopTarget>,
+    ) -> BoxFuture<'a, Result<(), Error>>;
+
+    fn continue_run<'a>(
+        &'a self,
+        ctx: &'a CancelCtx,
+        session: &'a str,
+    ) -> BoxFuture<'a, Result<(), Error>>;
+
+    /// Ends what waits for the user's next act: the hold of their Stop, and a refused start.
+    fn user_acted<'a>(
+        &'a self,
+        ctx: &'a CancelCtx,
+        session: &'a str,
+    ) -> BoxFuture<'a, Result<(), Error>>;
+
+    /// Gives the model that was chosen.
+    fn model<'a>(
+        &'a self,
+        ctx: &'a CancelCtx,
+        session: &'a str,
+        model: &'a str,
+        effort: &'a str,
+    ) -> BoxFuture<'a, Result<String, Error>>;
+
+    fn permission_mode<'a>(
+        &'a self,
+        ctx: &'a CancelCtx,
+        session: &'a str,
+        mode: &'a str,
+    ) -> BoxFuture<'a, Result<(), Error>>;
+
+    fn leave<'a>(
+        &'a self,
+        ctx: &'a CancelCtx,
+        session: &'a str,
+        to: Choice,
+    ) -> BoxFuture<'a, Result<(), Error>>;
+
+    fn approve<'a>(
+        &'a self,
+        ctx: &'a CancelCtx,
+        session: &'a str,
+        call: &'a str,
+        approval: Approval,
+    ) -> BoxFuture<'a, Result<(), Error>>;
+
+    fn sync<'a>(&'a self, ctx: &'a CancelCtx, session: &'a str)
+    -> BoxFuture<'a, Result<(), Error>>;
+
+    /// Gives the card's id.
+    fn place<'a>(
+        &'a self,
+        ctx: &'a CancelCtx,
+        session: &'a str,
+        card: Card,
+    ) -> BoxFuture<'a, Result<String, Error>>;
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Card {
+    pub key: String,
+    pub module: String,
+    pub screen: String,
+    pub subject: RawJson,
+    pub text: String,
+}
+
+names! {
+    pub enum ApprovalChoice {
+        Now = "now",
+        Session = "session",
+        Always = "always",
+        Refuse = "refuse",
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Approval {
+    pub choice: ApprovalChoice,
+    pub patterns: Vec<String>,
+    pub words: String,
+}
+
+/// A harness, with the model and the effort it runs at.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Choice {
+    pub harness: ID,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub model: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub effort: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct RowsQuery {
+    pub from: Option<i64>,
+    pub to: Option<i64>,
+    pub limit: Option<i64>,
+    pub work: Option<String>,
+    pub waiting: bool,
+}
+
+errors! {
+    StopTargetOver = "what this Stop was for already ended; nothing was stopped";
+}
+
+/// The session's harness keeps no timeline that attn can watch.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NoChat(pub SessionID);
+
+impl fmt::Display for NoChat {
+    fn fmt(&self, to: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let session = &self.0;
+        write!(
+            to,
+            "session {session} has no chat: its harness keeps no timeline attn can watch"
+        )
+    }
+}
+
+impl std::error::Error for NoChat {}

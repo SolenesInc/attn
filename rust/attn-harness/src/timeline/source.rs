@@ -1,0 +1,462 @@
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use attn_machine::courier::{self, Load};
+use attn_protocol::{
+    ChatBackgroundTask, ChatModelSelection, ChatPermission, ChatQueuedInput, ChatSlashCommand,
+    ChatState, ChatStopTarget,
+};
+use attn_rt::CancelCtx;
+use tokio::sync::Mutex;
+
+use super::present::{optional, truthy};
+use super::project::{Hiding, RunStart, author};
+use super::rows::run_before;
+use super::{Options, Timeline, WINDOW_MAX, WINDOW_MIN, change, diff, nonzero, rows, start};
+use crate::Error;
+use crate::chatlog::{
+    self, Applied, BackgroundTask, Chat, CompactTrigger, Data, Desired, End, Entry, Input, Notice,
+    NoticeEvent, Outcome, Read, SlashCommands, Usage,
+};
+use crate::harness::TurnUse;
+
+/// How many entries one read of the log takes when the timeline pages through it.
+pub(super) const READ_PAGE: i64 = 256;
+
+/// From a harness, its model and the size of its context to the size at which it compacts.
+pub type CompactThreshold = Arc<dyn Fn(&str, &str, i64) -> i64 + Send + Sync>;
+
+/// From a harness and the mode the person picked to the mode it runs in and those it has.
+pub type Permission = Arc<dyn Fn(&str, &str) -> Option<ChatPermission> + Send + Sync>;
+
+/// Answers what the timeline shows of a harness and its log does not hold.
+#[derive(Clone, Default)]
+pub struct Harnesses {
+    pub compact_threshold: Option<CompactThreshold>,
+    pub permission: Option<Permission>,
+}
+
+/// The chat's timeline as a stream of loads. The context ends the wait for more of the log. A read that has begun runs to
+/// its end.
+pub fn source(chat: Chat, conversation: &str, harnesses: Harnesses) -> courier::Source {
+    let source = Arc::new(Mutex::new(Source {
+        chat,
+        conversation: conversation.into(),
+        harnesses,
+        shown: None,
+    }));
+    Box::new(move |ctx| {
+        let source = source.clone();
+        Box::pin(async move {
+            let load = source.lock().await.pull(&ctx).await;
+            load.map_err(|err| err.to_string())
+        })
+    })
+}
+
+struct Source {
+    chat: Chat,
+    conversation: String,
+    harnesses: Harnesses,
+    /// What the loads until now show, once there was one.
+    shown: Option<(View, Timeline)>,
+}
+
+impl Source {
+    async fn pull(&mut self, ctx: &CancelCtx) -> Result<Load, Error> {
+        let Some((view, held)) = &mut self.shown else {
+            let harnesses = self.harnesses.clone();
+            let view = View::open(&self.chat, &self.conversation, harnesses).await?;
+            let timeline = view.timeline(&self.chat).await?;
+            let bytes = start(&timeline)?;
+            self.shown = Some((view, timeline));
+            return Ok(Load { bytes, fresh: true });
+        };
+        loop {
+            self.chat.wait(ctx, view.position).await?;
+            view.apply(self.chat.changed(view.position).await?);
+            let timeline = view.timeline(&self.chat).await?;
+            let ops = diff(held, &timeline);
+            *held = timeline;
+            if !ops.is_empty() {
+                return Ok(Load {
+                    bytes: change(&ops)?,
+                    fresh: false,
+                });
+            }
+        }
+    }
+}
+
+/// What the timeline shows of the log up to a position.
+#[derive(Default)]
+struct View {
+    conversation: String,
+    harnesses: Harnesses,
+    position: i64,
+    window: Vec<Entry>,
+    before: i64,
+    newest: i64,
+    /// The tokens that each run spent, by its end.
+    tokens: HashMap<i64, i64>,
+    context: i64,
+    context_at: i64,
+    compacted_at: i64,
+    size: i64,
+    compacts_at: i64,
+    compacting: Option<Compacting>,
+    run: RunStart,
+    window_run: RunStart,
+    desired: Desired,
+    applied: Applied,
+    background: Vec<BackgroundTask>,
+    commands_harness: String,
+    commands: Arc<[ChatSlashCommand]>,
+}
+
+struct Compacting {
+    seq: i64,
+    since: i64,
+    cause: CompactTrigger,
+}
+
+impl View {
+    async fn open(chat: &Chat, conversation: &str, harnesses: Harnesses) -> Result<View, Error> {
+        let newest = chat.page(0, 1).await?;
+        let mut view = View {
+            conversation: conversation.into(),
+            harnesses,
+            position: newest.position,
+            newest: newest.entries.last().map_or(0, |entry| entry.seq),
+            desired: newest.desired,
+            applied: newest.applied,
+            background: newest.background,
+            ..View::default()
+        };
+        for entry in chat.marks(view.newest + 1).await?.entries {
+            view.learn(&entry);
+        }
+        view.run = run_before(chat, view.newest + 1).await?;
+        view.open_window(chat).await?;
+        view.window_run = run_before(chat, view.before + 1).await?;
+        Ok(view)
+    }
+
+    /// Reads back to the newest WINDOW_MIN entries that show. It holds every entry of an open run that shows nothing yet,
+    /// because one word makes them all show.
+    async fn open_window(&mut self, chat: &Chat) -> Result<(), Error> {
+        let mut back = Backwards {
+            open: true,
+            ..Backwards::default()
+        };
+        let mut silent = self.run.speech.waits();
+        let (mut next, mut size) = (self.newest + 1, WINDOW_MIN as i64);
+        'reading: while next > 1 {
+            let page = chat.page(next, size).await?;
+            size = READ_PAGE;
+            let Some(oldest) = page.entries.first() else {
+                break;
+            };
+            next = oldest.seq;
+            for entry in page.entries.into_iter().rev() {
+                if let Data::End(end) = &*entry.data {
+                    back.close_run();
+                    silent = end.outcome == Outcome::NO_REPLY;
+                }
+                if back.showing >= WINDOW_MIN {
+                    self.before = entry.seq;
+                    break 'reading;
+                }
+                if silent {
+                    back.run.push(entry);
+                } else {
+                    back.window.push(entry);
+                    back.showing += 1;
+                }
+            }
+        }
+        back.close_run();
+        back.window.reverse();
+        self.window = back.window;
+        Ok(())
+    }
+
+    fn learn(&mut self, entry: &Entry) {
+        self.run.learn(entry);
+        match &*entry.data {
+            Data::End(end) => {
+                self.tokens.insert(entry.seq, spent(end.usage.as_ref()));
+                if let Some(context) = end.context
+                    && entry.seq >= self.context_at
+                {
+                    (self.context, self.context_at) = (context.used, entry.seq);
+                    self.sized(end, context.size);
+                }
+            }
+            Data::Notice(notice) => self.notice(entry.seq, notice),
+            _ => {}
+        }
+    }
+
+    fn sized(&mut self, end: &End, size: i64) {
+        if size <= 0 {
+            return;
+        }
+        let threshold = self.harnesses.compact_threshold.as_ref();
+        self.size = size;
+        self.compacts_at = threshold.map_or(0, |at| at(&end.harness, &end.model, size));
+    }
+
+    fn notice(&mut self, seq: i64, notice: &Notice) {
+        self.compaction(seq, notice);
+        if let Some(commands) = &notice.commands
+            && notice.event == NoticeEvent::COMMANDS
+        {
+            self.apply_commands(commands);
+        }
+    }
+
+    fn compaction(&mut self, seq: i64, notice: &Notice) {
+        if let Some(compaction) = &notice.compaction
+            && notice.compacting()
+        {
+            self.compacting = Some(Compacting {
+                seq,
+                since: notice.at,
+                cause: compaction.trigger.clone(),
+            });
+            return;
+        }
+        self.compacting.take_if(|compacting| compacting.seq == seq);
+        if notice.event != NoticeEvent::COMPACTED || seq < self.compacted_at {
+            return;
+        }
+        self.compacted_at = seq;
+        let after = notice.compaction.as_ref().map_or(0, |to| to.after);
+        if after > 0 && seq >= self.context_at {
+            (self.context, self.context_at) = (after, seq);
+        }
+    }
+
+    fn active_harness(&self) -> &str {
+        match self.desired.harness.is_empty() {
+            true => &self.applied.harness,
+            false => &self.desired.harness,
+        }
+    }
+
+    /// Whether another harness than that runs the chat, when both are known.
+    fn left(&self, harness: &str) -> bool {
+        let active = self.active_harness();
+        !active.is_empty() && !harness.is_empty() && active != harness
+    }
+
+    fn apply_commands(&mut self, commands: &SlashCommands) {
+        if self.left(&commands.harness) {
+            return;
+        }
+        self.commands_harness = commands.harness.clone();
+        let wire = commands.items.iter().map(|command| ChatSlashCommand {
+            name: command.name.clone(),
+            kind: optional(&command.kind),
+            description: optional(&command.description),
+            hint: optional(&command.hint),
+        });
+        self.commands = wire.collect();
+    }
+
+    /// Counts the newest entries of the window that belong to an open run that shows nothing yet.
+    fn unseen(&self) -> usize {
+        match self.run.speech.waits() {
+            true => self.window.len() - self.find(self.run.entry).unwrap_or_else(|place| place),
+            false => 0,
+        }
+    }
+
+    fn find(&self, seq: i64) -> Result<usize, usize> {
+        self.window.binary_search_by_key(&seq, |entry| entry.seq)
+    }
+
+    fn apply(&mut self, read: Read) {
+        self.position = read.position;
+        self.desired = read.desired;
+        self.applied = read.applied;
+        self.background = read.background;
+        if self.left(&self.commands_harness) {
+            self.apply_commands(&SlashCommands::default());
+        }
+        for entry in read.entries {
+            if entry.seq <= self.newest {
+                self.change(entry);
+                continue;
+            }
+            self.newest = entry.seq;
+            self.learn(&entry);
+            let silent = matches!(&*entry.data, Data::End(end) if end.outcome == Outcome::NO_REPLY);
+            self.window.push(entry);
+            if silent {
+                let (window, cut) = chatlog::without_silent_runs(&self.window);
+                self.window = window;
+                if cut {
+                    self.window_run = RunStart::default();
+                }
+            }
+        }
+        let seen = self.window.len() - self.unseen();
+        if seen > WINDOW_MAX {
+            for entry in self.window.drain(..seen - WINDOW_MIN) {
+                self.before = entry.seq;
+                self.window_run.learn(&entry);
+            }
+        }
+    }
+
+    fn change(&mut self, entry: Entry) {
+        match &*entry.data {
+            Data::End(end) => {
+                self.tokens.insert(entry.seq, spent(end.usage.as_ref()));
+            }
+            Data::Notice(notice) => self.notice(entry.seq, notice),
+            _ => {}
+        }
+        if self.run.entry != 0 && entry.seq > self.run.entry {
+            self.run.speech.hear(&entry.data);
+        }
+        if let Ok(place) = self.find(entry.seq) {
+            self.window[place] = entry;
+        }
+    }
+
+    async fn timeline(&self, chat: &Chat) -> Result<Timeline, Error> {
+        let inputs = chat.stored().await?;
+        let options = Options {
+            live: true,
+            run: self.window_run,
+            hides: Hiding::of(&self.run.speech),
+            ..Options::default()
+        };
+        Ok(Timeline {
+            conversation: self.conversation.clone(),
+            rows: rows(&self.window, &options),
+            before: self.before,
+            state: self.state(inputs),
+            commands: self.commands.clone(),
+        })
+    }
+
+    fn state(&self, inputs: Vec<Input>) -> ChatState {
+        let working = self.run.entry != 0;
+        let mut state = ChatState {
+            status: "idle".into(),
+            tokens: nonzero(self.tokens.values().sum()),
+            model: current_model(&self.desired, &self.applied),
+            contextWindow: nonzero(self.size),
+            compactThreshold: nonzero(self.compacts_at),
+            ..ChatState::default()
+        };
+        let mut stops = None;
+        if let Some(compacting) = &self.compacting {
+            state.status = "compacting".into();
+            state.since = nonzero(compacting.since);
+            state.compaction = Some(compacting.cause.to_string());
+            stops = Some(compacting.seq);
+        } else if working {
+            state.status = "working".into();
+            state.since = nonzero(self.run.at);
+            state.silent = truthy(self.run.speech.waits());
+        }
+        if working {
+            stops = Some(self.run.entry);
+        }
+        state.stopTarget = stops.map(|entry| ChatStopTarget {
+            conversation: self.conversation.clone(),
+            entry,
+        });
+        if let Some(permission) = &self.harnesses.permission {
+            state.permission = permission(self.active_harness(), &self.desired.permission_mode);
+        }
+        if self.context_at >= self.compacted_at && self.context > 0 {
+            state.context = Some(self.context);
+        }
+        let queued = inputs.into_iter().filter(|input| input.compact.is_empty());
+        let queued = queued.map(|input| ChatQueuedInput {
+            input: optional(&input.id),
+            author: author(Some(&input.author)),
+            text: match input.shown.is_empty() {
+                true => input.text,
+                false => input.shown,
+            },
+            pictures: some(input.pictures),
+            from: input.from,
+            steer: working && input.turn == TurnUse::Steer,
+        });
+        state.inbox = some(queued.collect());
+        let tasks = self.background.iter().map(|task| ChatBackgroundTask {
+            id: task.id.clone(),
+            kind: task.kind.to_string(),
+            description: optional(&task.description),
+            since: nonzero(task.started),
+        });
+        state.background = some(tasks.collect());
+        state
+    }
+}
+
+fn some<T>(list: Vec<T>) -> Option<Vec<T>> {
+    (!list.is_empty()).then_some(list)
+}
+
+/// The entries read so far of a window, newest first.
+#[derive(Default)]
+struct Backwards {
+    window: Vec<Entry>,
+    showing: usize,
+    /// The entries of the silent run that is being read.
+    run: Vec<Entry>,
+    /// Whether that run is the open one.
+    open: bool,
+}
+
+impl Backwards {
+    fn close_run(&mut self) {
+        self.run.reverse();
+        let shows = chatlog::shown(&self.run);
+        self.showing += shows.len();
+        if !self.open {
+            self.run = shows;
+        }
+        self.window.extend(self.run.drain(..).rev());
+        self.open = false;
+    }
+}
+
+fn current_model(desired: &Desired, applied: &Applied) -> Option<ChatModelSelection> {
+    let applies = applied.harness == desired.harness || desired.harness.is_empty();
+    let (harness, mut model, mut effort) = match desired.harness.is_empty() {
+        true => (&applied.harness, "", ""),
+        false => (&desired.harness, &desired.model[..], &desired.effort[..]),
+    };
+    if applies {
+        model = if model.is_empty() {
+            &applied.model
+        } else {
+            model
+        };
+        effort = if effort.is_empty() {
+            &applied.effort
+        } else {
+            effort
+        };
+    }
+    (!harness.is_empty()).then(|| ChatModelSelection {
+        harness: harness.clone(),
+        model: optional(model),
+        effort: optional(effort),
+    })
+}
+
+fn spent(usage: Option<&Usage>) -> i64 {
+    usage.map_or(0, |usage| {
+        usage.input + usage.output + usage.cached_read + usage.cached_write
+    })
+}

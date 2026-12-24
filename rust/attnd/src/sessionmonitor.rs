@@ -1,7 +1,10 @@
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::time::{Duration, SystemTime};
+use std::time::SystemTime;
 
+use attn_harness::sessionstate::{
+    self, Claim, ConversationEvidence, Policy, Reason, Source, TerminalEvidence,
+};
 use attn_rt::clock::Hold;
 use attn_rt::{Clock, Lifetime};
 use parking_lot::Mutex;
@@ -10,32 +13,6 @@ use tokio::sync::mpsc;
 use crate::pty::Observation;
 
 pub const RESOLVER_TIMER: &str = "session-resolver";
-
-// Go's sessionstate.Shell: how long a shell's "a command runs" stays true without being repeated.
-const SHELL_HEARTBEAT_TTL: Duration = Duration::from_millis(2500);
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Claim {
-    Busy,
-    Settled,
-    ApprovalPending,
-    NeedsInput,
-    StopFailed,
-}
-
-#[derive(Clone, Debug)]
-struct Signal {
-    claim: Claim,
-    observed_at: SystemTime,
-}
-
-/// The part of Go's evidence a shell can have: no turns, tools, hooks or classifier.
-#[derive(Clone, Debug, Default)]
-struct Evidence {
-    heartbeat: Option<Signal>,
-    program_status: Option<Signal>,
-    exited: bool,
-}
 
 fn program_status_claim(claim: &str) -> Option<Claim> {
     match claim {
@@ -48,47 +25,31 @@ fn program_status_claim(claim: &str) -> Option<Claim> {
     }
 }
 
-fn resolve(evidence: &Evidence, now: SystemTime) -> Option<&'static str> {
-    if evidence.exited {
-        return Some("idle");
-    }
-    if let Some(status) = &evidence.program_status {
-        return Some(match status.claim {
-            Claim::Busy => "working",
-            Claim::ApprovalPending | Claim::NeedsInput => "pending_approval",
-            Claim::StopFailed => "waiting_input",
-            Claim::Settled => "idle",
-        });
-    }
-    let heartbeat = evidence.heartbeat.as_ref()?;
-    match heartbeat.claim {
-        Claim::Busy
-            if now
-                .duration_since(heartbeat.observed_at)
-                .unwrap_or_default()
-                <= SHELL_HEARTBEAT_TTL =>
-        {
-            Some("working")
-        }
-        Claim::Busy => None,
-        _ => Some("idle"),
-    }
-}
-
-fn next_change(evidence: &Evidence, now: SystemTime) -> Option<SystemTime> {
-    let at =
-        evidence.heartbeat.as_ref()?.observed_at + SHELL_HEARTBEAT_TTL + Duration::from_nanos(1);
-    (at > now && resolve(evidence, at) != resolve(evidence, now)).then_some(at)
-}
-
+/// A shell has no turns, tools, hooks or classifier, so only its terminal says something.
 #[derive(Default)]
 struct Monitor {
-    evidence: Evidence,
+    evidence: TerminalEvidence,
     resolve_at: Option<SystemTime>,
+}
+
+impl Monitor {
+    fn resolve(&self, policy: &Policy, now: SystemTime) -> Option<&'static str> {
+        let conversation = ConversationEvidence::default();
+        let resolved = sessionstate::resolve(&self.evidence, &conversation, policy, now);
+        resolved
+            .state
+            .filter(|_| resolved.reason != Reason::NoEvidence)
+    }
+
+    fn next_change(&self, policy: &Policy, now: SystemTime) -> Option<SystemTime> {
+        let conversation = ConversationEvidence::default();
+        sessionstate::next_change(&self.evidence, &conversation, policy, now)
+    }
 }
 
 pub struct Registry {
     clock: Clock,
+    policy: Policy,
     monitors: Mutex<HashMap<String, Monitor>>,
     wake: mpsc::Sender<Hold>,
     woken: Mutex<Option<mpsc::Receiver<Hold>>>,
@@ -99,6 +60,7 @@ impl Registry {
         let (wake, woken) = mpsc::channel(1);
         Registry {
             clock,
+            policy: sessionstate::policy_for(&sessionstate::shell()),
             monitors: Mutex::default(),
             wake,
             woken: Mutex::new(Some(woken)),
@@ -116,41 +78,67 @@ impl Registry {
     }
 
     pub fn record_exit(&self, session: &str) {
-        self.update(session, |evidence| evidence.exited = true);
+        let at = self.clock.wall();
+        self.update(session, |evidence| {
+            evidence.process = Some(sessionstate::Observation {
+                source: Source::Process,
+                claim: Claim::Exited,
+                detail: String::new(),
+                observed_at: at,
+            });
+            evidence.last_movement = Some(at);
+        });
     }
 
     pub fn restart(&self, session: &str) {
-        self.update(session, |evidence| *evidence = Evidence::default());
+        self.update(session, |evidence| *evidence = TerminalEvidence::default());
     }
 
     pub fn record_pty(&self, session: &str, observation: &Observation) {
         let at = observation.at.unwrap_or_else(|| self.clock.wall());
-        let signal = |claim| {
-            Some(Signal {
-                claim,
-                observed_at: at,
-            })
+        let seen = |source, claim| sessionstate::Observation {
+            source,
+            claim,
+            detail: String::new(),
+            observed_at: at,
+        };
+        let moved = |evidence: &mut TerminalEvidence, claim| {
+            evidence.last_movement = Some(at);
+            if claim == Some(Claim::Busy) {
+                evidence.last_busy_at = Some(at);
+            }
         };
         match (observation.source.as_str(), observation.claim.as_str()) {
             ("program_status", claim) => {
-                let status = program_status_claim(claim);
+                let claim = program_status_claim(claim);
                 self.update(session, |evidence| {
+                    if claim.is_none() && evidence.program_status.is_none() {
+                        return;
+                    }
+                    moved(evidence, claim);
                     evidence.heartbeat = None;
-                    evidence.program_status = status.and_then(signal);
+                    evidence.program_status = claim.map(|claim| seen(Source::ProgramStatus, claim));
                 });
             }
-            ("heartbeat", "busy") => {
-                self.update(session, |evidence| evidence.heartbeat = signal(Claim::Busy))
-            }
             ("heartbeat", "unclassified") => {}
-            ("heartbeat", _) => self.update(session, |evidence| {
-                evidence.heartbeat = signal(Claim::Settled)
-            }),
+            ("heartbeat", claim) => {
+                let claim = match claim {
+                    "busy" => Claim::Busy,
+                    _ => Claim::Settled,
+                };
+                self.update(session, |evidence| {
+                    if evidence.program_status.is_some() {
+                        return;
+                    }
+                    moved(evidence, Some(claim));
+                    evidence.heartbeat = Some(seen(Source::Heartbeat, claim));
+                });
+            }
             _ => {}
         }
     }
 
-    fn update(&self, session: &str, mutate: impl FnOnce(&mut Evidence)) {
+    fn update(&self, session: &str, mutate: impl FnOnce(&mut TerminalEvidence)) {
         {
             let mut monitors = self.monitors.lock();
             let monitor = monitors.entry(session.to_string()).or_default();
@@ -171,8 +159,8 @@ impl Registry {
             .iter_mut()
             .filter(|(_, monitor)| monitor.resolve_at.is_some_and(|at| at <= now));
         due.map(|(session, monitor)| {
-            monitor.resolve_at = next_change(&monitor.evidence, now);
-            (session.clone(), resolve(&monitor.evidence, now))
+            monitor.resolve_at = monitor.next_change(&self.policy, now);
+            (session.clone(), monitor.resolve(&self.policy, now))
         })
         .collect()
     }

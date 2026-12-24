@@ -9,4 +9,4 @@ pub mod prompts;
 pub mod sessioncost;
 pub mod transcript;
 
-mod gojson;
+pub mod gojson;
