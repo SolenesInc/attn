@@ -12,6 +12,7 @@ Each thing that Go has and this crate has not, with what happens in its place. A
 
 - The way Go reads a script that holds `<!--` and later a `<` before neither a letter nor `/`. Go takes the comment to be over. The page is read as the HTML standard says and as browsers read it. 1,100,000 made-up texts were compared, and nothing else differed.
 - An image whose percent-escapes are not UTF-8, such as `a%FF.png`. Its path has replacement characters.
+- A stored ask with two questions of one key, which `parse` refuses. Go hides or shows both by the last one's condition, and here each follows its own.
 - The references that Go found before a link that it refuses. The refusal comes alone, and no caller in Go reads more.
 
 ## automation
@@ -19,12 +20,14 @@ Each thing that Go has and this crate has not, with what happens in its place. A
 - The `Deliverer` interface. Nothing in Go uses it, and the daemon that is converted later calls its delivery directly.
 - YAML that yaml.v3 and libyaml-safer read differently. 400,000 broken variants of definitions were compared. Both refuse almost all that differ, with other words or another line. The rest:
   - Refused here and read by Go: a colon at the end of a plain value inside `{}` or `[]`, such as `{driver: codex:}`, a tag with a comma or a bracket in it, and a block text at the end of the file whose last line is only spaces past its indent. The library panics on a tag that a comma follows, and on that last line. `parse` catches it and answers "cannot read this document".
-  - Read here and refused by Go: a question mark in a plain value inside `{}` or `[]`, such as `{driver: co?dex}`, the escape `\/` in quotes, and a fault in a second document behind `---`. Both ignore a second document without one.
+  - Read here and refused by Go: a question mark in a plain value inside `{}` or `[]`, such as `{driver: co?dex}`, the escape `\/` in quotes, a fault in a second document behind `---` or `...`, and a line that starts with `%` behind the definition. What stands behind is not read. Both ignore a second document without a fault.
   - `overrides: {}` alone in the location of an automation with a member or a bot.
 - The random order in which Go names one of several faults in `overrides`. It is fixed here.
 - A zip file as `ZONEINFO`. A folder is read.
 - A guard whose background process left its process group and holds the output open. Go waits for that process after it killed the group. Here the guard ends with the kill.
 - A guard that is cancelled before it starts names the cause of the cancellation. Go says "context canceled" whatever the cause.
+- The endless loop of robfig's cron over a day that a zone skipped, such as 30 December 2011 in `Pacific/Apia`. The walk goes on with the next day here.
+- robfig's step into a month whose first midnight the clock skipped, as in Beirut in 1992. It misses a later midnight, and the walk here finds it. 168,828 cases around the clock changes from 2025 to 2040 agree in all zones.
 - A cron expression in which a range of weekdays runs backwards, such as `5-2`. `RoutineWords` panics on it in Go, and says "Cron" with the expression here. A definition that was accepted has none.
 
 ## homemove

@@ -598,8 +598,11 @@ impl<'d> Decoder<'d> {
                 .iter()
                 .map(|&(key, _)| decoder.node(key).value.clone());
             let named: HashSet<String> = named.collect();
-            let seen = merged.get_or_insert(named);
-            let mut seen = Some(std::mem::take(seen));
+            let mut own = Some(named);
+            let seen = match merged {
+                Some(_) => merged,
+                None => &mut own,
+            };
             let sources = match &decoder.node(merge).kind {
                 Kind::Sequence(sources) => &sources[..],
                 _ => &[merge],
@@ -614,7 +617,7 @@ impl<'d> Decoder<'d> {
                         "yaml: map merge requires map or sequence of maps as the value".into(),
                     );
                 }
-                decoder.pairs_except(source, wanted, &mut seen, each)?;
+                decoder.pairs_except(source, wanted, seen, each)?;
             }
             Ok(true)
         })

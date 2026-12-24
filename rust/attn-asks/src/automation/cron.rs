@@ -246,7 +246,7 @@ impl Fields {
                 }
             }
             loop {
-                let c = zone.civil(t);
+                let (c, from) = (zone.civil(t), t);
                 if self.is_day(&c) {
                     break;
                 }
@@ -262,6 +262,9 @@ impl Fields {
                     0 => {}
                     hour @ 13.. => t += (24 - hour) * 3_600,
                     hour => t -= hour * 3_600,
+                }
+                if t == from {
+                    t = from + 86_400;
                 }
                 if zone.civil(t).day == 1 {
                     continue 'wrap;

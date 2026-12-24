@@ -179,6 +179,10 @@ fn build(root: &str, files: &BTreeMap<String, String>) {
         let mut folders = fs::DirBuilder::new();
         folders.recursive(true).mode(0o700);
         folders.create(folder).unwrap();
+        if content == "folder:" {
+            folders.create(&path).unwrap();
+            continue;
+        }
         if let Some(target) = content.strip_prefix("link:") {
             symlink(target, &path).unwrap();
             continue;

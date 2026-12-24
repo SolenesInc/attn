@@ -177,7 +177,8 @@ impl Stage {
                     fs::write(&document, bytes(&text)).unwrap();
                     fs::set_permissions(&document, PermissionsExt::from_mode(0o600)).unwrap();
                 }
-                let at = match step.path.as_str() {
+                let named = self.fill(&step.path);
+                let at = match named.as_str() {
                     "" => &document,
                     path => path,
                 };

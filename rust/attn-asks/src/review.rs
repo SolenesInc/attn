@@ -1,5 +1,8 @@
 //! The review of a change that a markdown document guides: its stops, notes, flows and what it leaves out, resolved
 //! against the repository as it is now. Converted from internal/review.
+//!
+//! Await each call to its end, and stop it through its context: one that is dropped leaves its copy of git's index in the
+//! temporary folder.
 
 mod bundle;
 mod file;

@@ -117,9 +117,7 @@ impl Fs {
     /// Go's os.CreateTemp: a new file that only its owner reads, named by the prefix and what follows it at random.
     pub fn create_temp(&self, dir: impl AsRef<Path>, prefix: &str) -> Result<(File, PathBuf)> {
         loop {
-            let path = dir
-                .as_ref()
-                .join(prefix.to_string() + &crate::random::hex(8));
+            let path = dir.as_ref().join(prefix.to_string() + &random_suffix());
             let mut how = OpenOptions::new();
             how.read(true).write(true).create_new(true).mode(0o600);
             match how.open(&path) {
@@ -136,9 +134,7 @@ impl Fs {
     /// Go's os.MkdirTemp: a new folder that only its owner enters, named by the prefix and what follows it at random.
     pub fn create_temp_dir(&self, dir: impl AsRef<Path>, prefix: &str) -> Result<PathBuf> {
         loop {
-            let path = dir
-                .as_ref()
-                .join(prefix.to_string() + &crate::random::hex(8));
+            let path = dir.as_ref().join(prefix.to_string() + &random_suffix());
             match self.create_dir(&path, 0o700) {
                 Err(err) if err.kind() == ErrorKind::AlreadyExists => {}
                 made => return made.map(|()| path),
@@ -206,4 +202,9 @@ impl Fs {
             .map(|entry| entry.path())
             .collect())
     }
+}
+
+/// No longer than Go's, which has up to 10 digits: a name near the file system's limit gets its temporary file in both.
+fn random_suffix() -> String {
+    crate::random::hex(4)
 }

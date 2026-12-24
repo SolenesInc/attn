@@ -288,21 +288,7 @@ fn describe(value: &Value) -> String {
     match value {
         Value::Object(_) => "an object".into(),
         Value::Array(_) => "an array".into(),
-        Value::Number(number) => json_float(number.as_f64().unwrap_or_default()),
+        Value::Number(number) => attn_rt::gojson::float(number.as_f64().unwrap_or_default()),
         _ => crate::json::write(value).unwrap_or_default(),
-    }
-}
-
-/// A float64 as Go's encoding/json writes one.
-fn json_float(value: f64) -> String {
-    let size = value.abs();
-    if value == 0.0 || (1e-6..1e21).contains(&size) {
-        return value.to_string();
-    }
-    let written = format!("{value:e}");
-    if size < 1.0 {
-        written
-    } else {
-        written.replace('e', "e+")
     }
 }

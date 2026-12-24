@@ -6,7 +6,8 @@ use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::Path;
 
 use attn_rt::files::here;
-use attn_rt::golang::{filepath, text};
+use attn_rt::gojson;
+use attn_rt::golang::{filepath, float, text};
 
 #[derive(serde::Deserialize)]
 struct Go {
@@ -24,6 +25,7 @@ struct Go {
     digits: String,
     uppers: String,
     lowers: String,
+    floats: BTreeMap<String, String>,
 }
 
 fn go() -> Go {
@@ -182,6 +184,14 @@ fn a_rename_never_replaces_a_folder() {
     );
     assert_eq!(told("from", "new"), Ok(()));
     assert!(at("new").is_dir() && !at("from").exists());
+}
+
+#[test]
+fn floats_are_spelled_as_gos() {
+    for (bits, want) in go().floats {
+        let value = f64::from_bits(u64::from_str_radix(&bits, 16).unwrap());
+        assert_eq!(format!("{} {}", gojson::float(value), float(value)), want);
+    }
 }
 
 /// A call for each folder would take more than this stack for 400 of them.

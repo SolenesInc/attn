@@ -239,5 +239,5 @@ pub fn abort(fs: &Fs, data_root: &str, id: &str) -> Result<(), String> {
             "move {id} is {step}; only a staged or committing move aborts"
         ));
     }
-    disk::remove_all(fs, &dir(data_root, id)).map_err(|err| err.to_string())
+    attn_git::disk::remove_all(fs, dir(data_root, id)).map_err(|err| err.to_string())
 }

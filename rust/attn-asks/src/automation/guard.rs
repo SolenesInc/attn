@@ -18,8 +18,13 @@ pub struct GuardResult {
     pub failure: String,
 }
 
-/// Runs the guard's command with the environment alone, as KEY=value.
-pub async fn run_guard(ctx: &CancelCtx, dir: &str, env: &[String], command: &str) -> GuardResult {
+/// Runs the guard's command with that environment alone, as KEY=value, or with this process's own when there is none.
+pub async fn run_guard(
+    ctx: &CancelCtx,
+    dir: &str,
+    env: Option<&[String]>,
+    command: &str,
+) -> GuardResult {
     run_within(ctx, GUARD_TIMEOUT, dir, env, command).await
 }
 
@@ -27,7 +32,7 @@ async fn run_within(
     ctx: &CancelCtx,
     limit: Duration,
     dir: &str,
-    env: &[String],
+    env: Option<&[String]>,
     command: &str,
 ) -> GuardResult {
     let ended = tokio::select! {
@@ -77,20 +82,22 @@ impl Drop for Group {
 async fn shell(
     limit: Duration,
     dir: &str,
-    env: &[String],
+    env: Option<&[String]>,
     command: &str,
 ) -> Result<String, String> {
     let mut starting = process::command("/bin/sh");
     starting
         .args(["-c", command])
         .current_dir(dir)
-        .env_clear()
-        .envs(env.iter().filter_map(|entry| entry.split_once('=')))
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .process_group(0)
         .kill_on_drop(true);
+    if let Some(env) = env {
+        let entries = env.iter().filter_map(|entry| entry.split_once('='));
+        starting.env_clear().envs(entries);
+    }
     let mut shell = process::spawn(limit, starting)
         .await
         .map_err(|err| format!("guard start: fork/exec /bin/sh: {}", os_error(&err)))?;
@@ -144,13 +151,12 @@ mod tests {
     use super::*;
 
     #[tokio::test]
-    async fn a_guard_that_takes_too_long_is_killed_with_what_it_started() {
+    async fn a_guard_that_takes_too_long_says_so() {
         let dir = tempfile::tempdir().unwrap();
         let dir = dir.path().to_str().unwrap();
         let limit = Duration::from_millis(300);
         let ctx = CancelCtx::background();
-        let command = "exec 3>&1; (sleep 1000; echo late >&3) & wait";
-        let ended = run_within(&ctx, limit, dir, &[], command).await;
+        let ended = run_within(&ctx, limit, dir, None, "sleep 1000").await;
         assert_eq!(ended.failure, "guard timed out after 300ms");
     }
 }

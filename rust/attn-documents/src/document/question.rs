@@ -3,6 +3,7 @@ use std::time::Duration;
 
 use attn_foundation::protocol::parse_duration;
 use attn_protocol::{AskChoice, AskDefault, AskNumberSpec, AskQuestion, AskWhen};
+use attn_rt::gojson::{positional, scientific};
 use attn_rt::golang::quote;
 use attn_rt::golang::text::equal_fold;
 
@@ -75,9 +76,9 @@ pub fn is_whole(value: f64) -> bool {
 pub fn format_number(value: f64) -> String {
     let value = value + 0.0;
     if value.abs() < 1e15 && (value == 0.0 || value.abs() >= 1e-6) {
-        return value.to_string();
+        return positional(value);
     }
-    let text = format!("{value:e}");
+    let text = scientific(value);
     let Some((digits, exponent)) = text.split_once('e') else {
         return text;
     };

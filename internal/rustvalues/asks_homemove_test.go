@@ -179,6 +179,8 @@ func homeMoveScenes(t *testing.T) []string {
 	add(with(from, "home.db", strings.Repeat("not a database ", 100)), "apply", "rollback")
 	add(with(to, "machine.db", "db:no such table"), "apply", "rollback")
 	add(with(from, "asks", "a file where a folder belongs"), "apply", "rollback")
+	add(with(to, move+"pre-move", "a file"), "apply")
+	add(with(without(from, "mirror.db"), "mirror.db-wal/", "folder:"), "apply")
 	for _, step := range []homemove.Step{homemove.StepStaged, homemove.StepCommitted, homemove.StepApplied, homemove.StepRolledBack, homemove.StepAborted, homemove.StepCommitting, homemove.StepRollingBack, homemove.StepDone, "later", ""} {
 		files := map[string]string{move + "move.json": record("m-1", homemove.SideTo, step, ""), move + "snapshot.db": "secrets"}
 		add(files, "latest", "apply")
@@ -273,6 +275,10 @@ func buildHomeMove(t *testing.T, root string, files map[string]string) {
 	for _, name := range slices.Sorted(maps.Keys(files)) {
 		content, path := files[name], filepath.Join(root, name)
 		must(os.MkdirAll(filepath.Dir(path), 0o700))
+		if content == "folder:" {
+			must(os.MkdirAll(path, 0o700))
+			continue
+		}
 		if target, ok := strings.CutPrefix(content, "link:"); ok {
 			must(os.Symlink(target, path))
 			continue

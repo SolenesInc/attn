@@ -12,13 +12,51 @@ use crate::golang::tolerant_json;
 pub fn float(value: f64) -> String {
     let size = value.abs();
     if size != 0.0 && !(1e-6..1e21).contains(&size) {
-        let text = format!("{value:e}");
+        let text = scientific(value);
         return match text.contains("e-") {
             true => text,
             false => text.replace('e', "e+"),
         };
     }
-    value.to_string()
+    positional(value)
+}
+
+/// `{value:e}` with Go's last digit: of two shortest spellings that are equally near, the even one.
+pub fn scientific(value: f64) -> String {
+    let shortest = format!("{value:e}");
+    let Some((mantissa, _)) = shortest.split_once('e') else {
+        return shortest;
+    };
+    let digits = mantissa.bytes().filter(u8::is_ascii_digit).count();
+    let even = format!("{value:.*e}", digits - 1);
+    match even.parse() == Ok(value) {
+        true => even,
+        false => shortest,
+    }
+}
+
+/// `{value}` with the digits of `scientific`.
+pub fn positional(value: f64) -> String {
+    let text = scientific(value);
+    let Some((mantissa, exponent)) = text.split_once('e') else {
+        return text;
+    };
+    let exponent: i32 = exponent.parse().unwrap_or_default();
+    let (sign, mantissa) = match mantissa.strip_prefix('-') {
+        Some(mantissa) => ("-", mantissa),
+        None => ("", mantissa),
+    };
+    let digits = mantissa.replace('.', "");
+    let zeros = |count: usize| "0".repeat(count);
+    let after_first = exponent.unsigned_abs() as usize;
+    if exponent < 0 {
+        return format!("{sign}0.{}{digits}", zeros(after_first - 1));
+    }
+    match digits.split_at_checked(after_first + 1) {
+        Some((whole, "")) => format!("{sign}{whole}"),
+        Some((whole, part)) => format!("{sign}{whole}.{part}"),
+        None => format!("{sign}{digits}{}", zeros(after_first + 1 - digits.len())),
+    }
 }
 
 pub fn write_float<S: Serializer>(value: &f64, to: S) -> Result<S::Ok, S::Error> {

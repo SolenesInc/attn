@@ -100,6 +100,7 @@ func automationDefinitions() []string {
 		"trigger: {type: manual}", "trigger: &t {type: manual}\nmember: *t",
 		"trigger: {type: manual}", "trigger: {<<: {type: scheduled, guard: x}, type: manual}",
 		"trigger: {type: manual}", "trigger: {<<: [{type: manual}, {type: scheduled}]}",
+		"trigger: {type: manual}", "trigger: {type: manual, <<: [{<<: {guard: x}}, {type: scheduled, guard: y}]}",
 		"trigger: {type: manual}", "trigger: {<<: manual}",
 		"path: /usr", "path: /usr/../usr/lib/.",
 		"path: /usr", "path: usr",
@@ -363,7 +364,7 @@ func askAutomation(ask func(string, func(string) string, ...string)) {
 	for _, expression := range cronOthers {
 		crons = append(crons, expression+"|Europe/Stockholm|2026-12-31T22:58:07.25Z")
 	}
-	crons = append(crons, "30 2 * * *|Africa/Monrovia|1971-12-31T00:00:00Z", "* * * * *|Africa/Monrovia|1971-12-31T00:00:00Z", "0 0 * * *|America/Sao_Paulo|2018-11-02T12:00:00Z", "0 0 4 11 *|America/Sao_Paulo|2018-06-01T12:00:00Z", "0 12 * * *|Pacific/Apia|2011-12-28T12:00:00Z", "30 2 * * *|Europe/Dublin|1969-03-01T12:00:00Z", "0 0 29 2 *|UTC|2096-03-01T00:00:00Z", "0 0 1 1 *|UTC|1960-06-01T00:00:00.5Z", "0 5 * * *| UTC |2026-01-01T00:00:00Z")
+	crons = append(crons, "0 0 * * 1|Africa/Cairo|2026-04-23T21:30:00Z", "0 0 1 * *|Africa/Cairo|2026-04-23T21:30:00Z", "30 2 * * *|Africa/Monrovia|1971-12-31T00:00:00Z", "* * * * *|Africa/Monrovia|1971-12-31T00:00:00Z", "0 0 * * *|America/Sao_Paulo|2018-11-02T12:00:00Z", "0 0 4 11 *|America/Sao_Paulo|2018-06-01T12:00:00Z", "0 12 * * *|Pacific/Apia|2011-12-28T12:00:00Z", "30 2 * * *|Europe/Dublin|1969-03-01T12:00:00Z", "0 0 29 2 *|UTC|2096-03-01T00:00:00Z", "0 0 1 1 *|UTC|1960-06-01T00:00:00.5Z", "0 5 * * *| UTC |2026-01-01T00:00:00Z")
 	ask("automation cron", next, crons...)
 
 	once := func(question string) string {
@@ -439,6 +440,9 @@ func askAutomation(ask func(string, func(string) string, ...string)) {
 		"/|head -c 65537 /dev/zero | tr '\\0' a", "/|while :; do echo a; done",
 		"/|i=0; while [ $i -lt 700 ]; do i=$((i+1)); echo $i; done >&2; exit 1",
 		"/|(echo late) & echo soon >/dev/null", "/|cat")
+	ask("automation guard in the environment of its daemon", func(command string) string {
+		return automation.RunGuard(context.Background(), "/", nil, command).Output
+	}, "echo ${HOME:+home}")
 }
 
 func inJSON(value any) string {

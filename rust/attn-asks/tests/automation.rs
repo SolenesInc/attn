@@ -1,12 +1,18 @@
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 
+use std::fs::File;
+use std::io::{BufRead, BufReader, Read};
 use std::os::unix::fs::symlink;
+use std::process::Command;
+use std::time::{Duration, UNIX_EPOCH};
 
 use attn_asks::automation::{
-    ContinuationContract, EffectiveLaunch, LocationSpec, parse_definition_yaml, run_guard,
+    ContinuationContract, EffectiveLaunch, LocationSpec, ScheduleSpec, compile_schedule,
+    parse_definition_yaml, run_guard,
 };
 use attn_foundation::launchcontract::{APPROVAL_AUTO, APPROVAL_AUTO_REVIEW};
-use attn_rt::{CancelCtx, files};
+use attn_rt::{CancelCtx, CtxError, files};
+use jiff::Timestamp;
 
 #[test]
 fn a_definition_keeps_the_folder_that_a_link_leads_to() {
@@ -35,12 +41,29 @@ fn a_definition_keeps_the_folder_that_a_link_leads_to() {
 }
 
 #[tokio::test]
-async fn a_cancelled_guard_says_why() {
-    let ctx = CancelCtx::background();
-    let (ctx, cancel) = ctx.with_cancel();
-    cancel.cancel();
-    let ended = run_guard(&ctx, "/", &[], "sleep 1000").await;
-    assert_eq!(ended.failure, "guard cancelled: context canceled");
+async fn a_cancelled_guard_says_why_and_ends_what_it_started() {
+    let dir = tempfile::tempdir().unwrap();
+    let held = dir.path().join("held");
+    assert!(
+        Command::new("mkfifo")
+            .arg(&held)
+            .status()
+            .unwrap()
+            .success()
+    );
+    let (ctx, cancel) = CancelCtx::background().with_cancel();
+    let heard = tokio::task::spawn_blocking(move || {
+        let mut held = BufReader::new(File::open(held).unwrap());
+        let mut heard = String::new();
+        held.read_line(&mut heard).unwrap();
+        cancel.cancel_cause(CtxError::DeadlineExceeded);
+        held.read_to_string(&mut heard).unwrap();
+        heard
+    });
+    let command = "exec 3>held; (echo started >&3; sleep 1000; echo late >&3) & wait";
+    let ended = run_guard(&ctx, dir.path().to_str().unwrap(), None, command).await;
+    assert_eq!(ended.failure, "guard cancelled: context deadline exceeded");
+    assert_eq!(heard.await.unwrap(), "started\n");
 }
 
 #[test]
@@ -55,4 +78,38 @@ fn a_run_that_was_kept_under_the_old_name_of_auto_goes_on() {
     };
     assert_eq!(contract(APPROVAL_AUTO_REVIEW), contract(APPROVAL_AUTO));
     assert_ne!(contract("ask"), contract(APPROVAL_AUTO));
+}
+
+/// Go never ends here: robfig's walk goes round the day that is missing.
+#[test]
+fn a_schedule_goes_on_after_a_day_that_its_zone_skipped() {
+    let after = UNIX_EPOCH + Duration::from_secs(1_324_740_800);
+    for (zone, cron, want) in [
+        (
+            "Pacific/Apia",
+            "0 0 28-31 12 *",
+            "2011-12-28T10:00:00Z 2011-12-29T10:00:00Z 2011-12-30T10:00:00Z 2012-12-27T10:00:00Z",
+        ),
+        (
+            "Pacific/Apia",
+            "0 0 30 12 *",
+            "2012-12-29T10:00:00Z 2013-12-29T10:00:00Z",
+        ),
+        (
+            "Pacific/Fakaofo",
+            "59 23 31 12 *",
+            "2011-12-31T10:59:00Z 2012-12-31T10:59:00Z",
+        ),
+    ] {
+        let spec = ScheduleSpec {
+            cron: cron.into(),
+            time_zone: zone.into(),
+            ..ScheduleSpec::default()
+        };
+        let compiled = files::here(|fs| compile_schedule(fs, &spec)).unwrap();
+        let next = compiled.upcoming(after, want.split(' ').count());
+        let next = next.into_iter().map(|at| Timestamp::try_from(at).unwrap());
+        let next: Vec<String> = next.map(|at| at.to_string()).collect();
+        assert_eq!(next.join(" "), want, "{cron} in {zone}");
+    }
 }

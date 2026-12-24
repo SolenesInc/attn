@@ -5,6 +5,7 @@ use std::io::{ErrorKind, Read, Write};
 use std::os::unix::fs::OpenOptionsExt;
 
 use attn_rt::files::Fs;
+use attn_rt::golang::filepath;
 use attn_rt::golang::text::PathError;
 
 pub(crate) fn read(fs: &Fs, path: &str) -> Result<Vec<u8>, PathError> {
@@ -30,8 +31,7 @@ pub(crate) fn write(fs: &Fs, path: &str, content: impl AsRef<[u8]>) -> Result<()
 
 /// The folders that it makes are the user's alone.
 pub(crate) fn create_dir_all(fs: &Fs, path: &str) -> Result<(), PathError> {
-    fs.create_dir_all(path, 0o700)
-        .map_err(|err| PathError::new("mkdir", path, err))
+    filepath::mkdir_all(fs, path, 0o700)
 }
 
 pub(crate) fn rename(fs: &Fs, from: &str, to: &str) -> Result<(), PathError> {
@@ -39,17 +39,20 @@ pub(crate) fn rename(fs: &Fs, from: &str, to: &str) -> Result<(), PathError> {
         .map_err(|err| PathError::new("rename", &format!("{from} {to}"), err))
 }
 
+/// Removes a file, a link or an empty folder.
 pub(crate) fn remove_if_exists(fs: &Fs, path: &str) -> Result<(), PathError> {
-    match fs.remove_file(path) {
-        Err(err) if err.kind() != ErrorKind::NotFound => Err(PathError::new("remove", path, err)),
-        _ => Ok(()),
-    }
-}
-
-pub(crate) fn remove_all(fs: &Fs, dir: &str) -> Result<(), PathError> {
-    match fs.remove_dir_all(dir) {
-        Err(err) if err.kind() != ErrorKind::NotFound => Err(PathError::new("unlinkat", dir, err)),
-        _ => Ok(()),
+    let refused = match fs.remove_file(path) {
+        Ok(()) => return Ok(()),
+        Err(err) => err,
+    };
+    let refused = match fs.remove_dir(path) {
+        Ok(()) => return Ok(()),
+        Err(err) if err.kind() == ErrorKind::NotADirectory => refused,
+        Err(err) => err,
+    };
+    match refused.kind() {
+        ErrorKind::NotFound => Ok(()),
+        _ => Err(PathError::new("remove", path, refused)),
     }
 }
 

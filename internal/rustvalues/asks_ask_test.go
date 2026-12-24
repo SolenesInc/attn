@@ -142,6 +142,7 @@ func askReplies() []string {
 		{custom, text("flags", "x")},
 		{custom, text("ratio", "3.")},
 		{custom, text("ratio", "1e3")},
+		{custom, text("ratio", "265849078712861.12")},
 		{custom, text("ratio", "-0.250")},
 		{picked("flags", "Verbose")},
 		{picked("mode", "Simple"), picked("flags")},

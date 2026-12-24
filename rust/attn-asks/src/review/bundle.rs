@@ -80,8 +80,14 @@ pub async fn resolve(ctx: &CancelCtx, client: &Client, document: &str, text: &st
         }
         if let Some(changed) = &change.files {
             bundle.files = changed.iter().map(wire_file).collect();
-            check_coverage(&mut doc, changed);
         }
+        return files::run(move |_| {
+            if let Some(changed) = &change.files {
+                check_coverage(&mut doc, changed);
+            }
+            finish(doc, bundle)
+        })
+        .await;
     }
     files::run(move |_| finish(doc, bundle)).await
 }

@@ -1,9 +1,13 @@
 package rustvalues
 
 import (
+	"encoding/json"
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"math"
+	"math/rand/v2"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -29,6 +33,7 @@ type golangValues struct {
 	Digits   string            `json:"digits"`
 	Uppers   string            `json:"uppers"`
 	Lowers   string            `json:"lowers"`
+	Floats   map[string]string `json:"floats"`
 }
 
 func TestTheRustDaemonsPathsAndTextsAreGos(t *testing.T) {
@@ -47,6 +52,7 @@ func TestTheRustDaemonsPathsAndTextsAreGos(t *testing.T) {
 		Digits:   ranges(unicode.IsDigit),
 		Uppers:   ranges(unicode.IsUpper),
 		Lowers:   ranges(unicode.IsLower),
+		Floats:   floats(t),
 	}
 	for _, list := range []string{"", ":", "/a", "/a:/b", "/a::/b", ":/a"} {
 		values.Lists[list] = len(filepath.SplitList(list))
@@ -73,6 +79,24 @@ func TestTheRustDaemonsPathsAndTextsAreGos(t *testing.T) {
 	}
 	t.Chdir(filepath.Join(sourceFolder, "../.."))
 	matches(t, "rust/attn-rt/testdata/golang.json", values)
+}
+
+func floats(t *testing.T) map[string]string {
+	random := rand.New(rand.NewPCG(1, 2))
+	values := []float64{0, math.Copysign(0, -1), 1, -1.5, 0.1, 1e-6, 9e-7, 1e-7, 123456, 1234567, 1e20, 1e21, 1.5e300, 5e-324, math.MaxFloat64, 265849078712861.12, 616560266667929.2}
+	for range 300 {
+		tie := float64(random.Int64N(1<<53)) / float64(int64(1)<<random.IntN(12))
+		values = append(values, tie, math.Float64frombits(random.Uint64()&^(1<<62)), -random.Float64()*1000)
+	}
+	spelled := map[string]string{}
+	for _, value := range values {
+		written, err := json.Marshal(value)
+		if err != nil {
+			t.Fatal(err)
+		}
+		spelled[strconv.FormatUint(math.Float64bits(value), 16)] = fmt.Sprintf("%s %v", written, value)
+	}
+	return spelled
 }
 
 var sourceFolder = func() string {

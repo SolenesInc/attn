@@ -140,8 +140,21 @@ fn definitions_and_requests_are_those_of_go() {
         let (dir, command) = question.split_once('|').unwrap();
         let env = ["SAID=in the environment".to_owned()];
         let runtime = tokio::runtime::Runtime::new().unwrap();
-        let ended = runtime.block_on(run_guard(&CancelCtx::background(), dir, &env, command));
+        let ended = runtime.block_on(run_guard(
+            &CancelCtx::background(),
+            dir,
+            Some(&env),
+            command,
+        ));
         json(&[ended.output, ended.failure]).unwrap()
     });
+    go.agrees(
+        "automation guard in the environment of its daemon",
+        |command| {
+            let runtime = tokio::runtime::Runtime::new().unwrap();
+            let ended = runtime.block_on(run_guard(&CancelCtx::background(), "/", None, command));
+            ended.output
+        },
+    );
     go.all_asked();
 }

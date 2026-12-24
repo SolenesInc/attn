@@ -276,7 +276,8 @@ pub async fn search(
         return Ok(answer);
     }
     let files = client.list_files(ctx, &repo.root).await;
-    let mut files = files_named(&files.map_err(|err| err.to_string())?, query);
+    let (all, wanted) = (files.map_err(|err| err.to_string())?, query.to_string());
+    let mut files = files::run(move |_| files_named(&all, &wanted)).await;
     let (per_file, hits, bytes) = (
         MAX_SEARCH_HITS_IN_FILE,
         MAX_SEARCH_HITS,

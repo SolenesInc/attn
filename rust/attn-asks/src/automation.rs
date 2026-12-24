@@ -606,7 +606,10 @@ pub fn parse_pull_request_input(raw: &str) -> Result<PullRequestInput, String> {
         .next()
         .unwrap_or_else(|| Err(serde::de::Error::custom("EOF")));
     let mut input = input.map_err(|err| format!("parse pull request input: {err}"))?;
-    if !raw[read.byte_offset()..].trim_ascii().is_empty() {
+    if !raw[read.byte_offset()..]
+        .trim_matches([' ', '\t', '\r', '\n'])
+        .is_empty()
+    {
         return Err("parse pull request input: expected one JSON object".into());
     }
     if input.provider != "github" {

@@ -193,7 +193,8 @@ func reviewFileScene() reviewScene {
 }
 
 func reviewStartScene() reviewScene {
-	steps := []reviewStep{{Do: "start"}, {Do: "remove document"}, {Do: "start", Text: "nope"}, {Do: "start", Path: "relative.md"}}
+	steps := []reviewStep{{Do: "start"}, {Do: "remove document"}, {Do: "start", Text: "nope"}, {Do: "start", Path: "relative.md"},
+		{Do: "start", Path: "<outside>/" + strings.Repeat("d", 240) + ".md"}}
 	for _, document := range []string{"", "\n", "text", "text\n", "text\n\n", "---\n---", "---\n---\n", "---\n---\n\n", "---\n---\nbody", "---\nno end\n", "----\n", " ---\nframe: map\n---\n",
 		"---\nframe: map\nattn: x\nmine: kept: as it is\n  - and: this\nno colon\nattn: twice\nhead: \nbase: nope\nrepository: /elsewhere\n---\n# Title\r\n",
 		"---\nframe:\nrepository: <repository>\nbase: nope\n---\n", "---\nrepository: <repository>\nbase: <base>\n---\nbody\n", "latin:---\ntitle: café\n---\nnaïve\n", "---\r\nframe: brief\r\n---\r\nbody\r\n"} {
@@ -433,7 +434,7 @@ func actReview(t *testing.T, scene reviewScene) string {
 			}
 			at := document
 			if step.Path != "" {
-				at = step.Path
+				at = fill(step.Path)
 			}
 			result, err := review.Start(ctx, client, at, repo, step.Text)
 			if err == nil {
