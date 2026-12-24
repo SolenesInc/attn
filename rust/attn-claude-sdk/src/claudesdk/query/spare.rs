@@ -133,6 +133,7 @@ pub async fn prewarm(life: &Lifetime, ctx: &CancelCtx, p: PrewarmParams) -> Resu
         beginning: startup_beginning(p.initialize_timeout),
         entry: Entry::Prewarm,
         waits: vec![(INITIALIZE_REF, initialized), (CLAIMED_REF, claimed)],
+        prompt: None,
     };
     let q = launch(life, ctx, launching).await?;
     let abandoned = CloseOnDrop(Some(q.clone()));

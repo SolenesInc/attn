@@ -148,10 +148,9 @@ pub async fn start(life: &Lifetime, ctx: &CancelCtx, p: Params) -> Result<Query,
         beginning,
         entry: Entry::Query,
         waits: Vec::new(),
+        prompt: Some(p.prompt),
     };
-    let q = launch(life, ctx, launching).await?;
-    q.send(p.prompt);
-    Ok(q)
+    launch(life, ctx, launching).await
 }
 
 pub async fn startup(life: &Lifetime, ctx: &CancelCtx, p: StartupParams) -> Result<Warm, Error> {
@@ -163,6 +162,7 @@ pub async fn startup(life: &Lifetime, ctx: &CancelCtx, p: StartupParams) -> Resu
         beginning: startup_beginning(p.initialize_timeout),
         entry: Entry::Startup,
         waits: vec![(INITIALIZE_REF, initialized)],
+        prompt: None,
     };
     let q = launch(life, ctx, launching).await?;
     let abandoned = CloseOnDrop(Some(q.clone()));
@@ -188,6 +188,8 @@ pub(super) struct Launching {
     pub(super) beginning: Beginning,
     pub(super) entry: Entry,
     pub(super) waits: Vec<(&'static str, oneshot::Sender<Resolve>)>,
+    /// Sent before the CLI's first line is read, so no line comes between the start and a string prompt.
+    pub(super) prompt: Option<Prompt>,
 }
 
 fn process_env() -> Vec<String> {
@@ -257,6 +259,9 @@ pub(super) async fn launch(
         };
         shared.state = begin(&l, beginning, &mut fx);
         q.schedule_tick(&shared);
+    }
+    if let Some(prompt) = launching.prompt {
+        q.send(prompt);
     }
     spawn_task(life, "claude sdk ticks", q.clone().tick());
     spawn_task(

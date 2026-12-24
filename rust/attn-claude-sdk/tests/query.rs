@@ -158,3 +158,42 @@ async fn a_query_still_closes_after_its_lifetime_has_ended() {
     drop(cli);
     q.close().await;
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_line_the_cli_has_already_written_does_not_drop_a_string_prompt() {
+    let life = Lifetime::new();
+    // The line and the prompt race, so one run proves little: without the order this asks for, most of 500 lost it.
+    for _ in 0..500 {
+        let (theirs, ours) = tokio::io::duplex(1 << 20);
+        let (exit, exited) = oneshot::channel::<()>();
+        let ends = Mutex::new(Some((ours, exited)));
+        let spawn: SpawnClaudeCodeProcess = Arc::new(move |_| {
+            let (stdin, exited) = ends.lock().take().expect("one process");
+            Box::pin(async move {
+                Ok(Spawned {
+                    stdin: Box::new(stdin),
+                    stdout: Box::new(&b"42\n"[..]),
+                    stderr: Box::new(tokio::io::empty()),
+                    signal: Box::new(|_| Ok(())),
+                    exit: Box::pin(async move {
+                        let _ = exited.await;
+                        Exit::default()
+                    }),
+                })
+            })
+        });
+        let mut params = params(spawn, Options::default());
+        params.prompt = Prompt::Text("hello".to_string());
+        let q = query::start(&life, &CancelCtx::background(), params)
+            .await
+            .expect("a query");
+        let mut written = String::new();
+        BufReader::new(theirs)
+            .read_to_string(&mut written)
+            .await
+            .expect("stdin");
+        assert!(written.contains("hello"), "the CLI read only {written}");
+        drop(exit);
+        q.settled().await;
+    }
+}
