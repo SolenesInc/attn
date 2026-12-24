@@ -17,7 +17,7 @@ fn a_deeply_nested_value_is_written_on_a_small_stack() {
         .stack_size(128 << 10)
         .spawn(|| {
             (
-                json_stringify(&nested(10_000)),
+                json_stringify(&format!(" {}", nested(10_000))),
                 json_stringify(&format!("[ {} ]", nested(10_000))),
             )
         })

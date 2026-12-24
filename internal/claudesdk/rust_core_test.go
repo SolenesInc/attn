@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/victorarias/attn/internal/claudesdk"
@@ -221,15 +222,35 @@ func (c *rustCore) step(ev claudesdk.Event, to claudesdk.Effects) {
 
 func (c *rustCore) call(method, ref string, args []json.RawMessage, to claudesdk.Effects) error {
 	var shadow effectList
-	if err := c.shadow.call(method, ref, args, &shadow); err != nil {
-		return err
-	}
 	texts := make([]string, len(args))
 	for i, a := range args {
 		texts[i] = string(a)
 	}
-	c.apply("call "+method, c.ask(map[string]any{"op": "call", "method": method, "ref": ref, "args": texts}), shadow, to)
+	request := map[string]any{"op": "call", "method": method, "ref": ref, "args": texts}
+	if err := c.shadow.call(method, ref, args, &shadow); err != nil {
+		// Past "json:" each names what its own decoder found.
+		ours, _, _ := strings.Cut(err.Error(), ": json: ")
+		if refused := c.refusal(request); !strings.HasPrefix(refused, ours) {
+			c.t.Fatalf("%s: Rust says %q, Go %q", method, refused, err)
+		}
+		return err
+	}
+	c.apply("call "+method, c.ask(request), shadow, to)
 	return nil
+}
+
+// refusal is why the Rust core refuses a request, and "" when it does not.
+func (c *rustCore) refusal(request any) string {
+	c.send(request)
+	line, err := c.out.ReadBytes('\n')
+	if err != nil {
+		c.t.Fatalf("the Rust core ended: %v", err)
+	}
+	var reply rustReply
+	if err := json.Unmarshal(line, &reply); err != nil {
+		c.t.Fatalf("the Rust core wrote %s: %v", line, err)
+	}
+	return reply.Failed
 }
 
 func (c *rustCore) ready() bool { return c.isReady }

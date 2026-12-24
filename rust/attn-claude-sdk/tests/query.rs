@@ -15,6 +15,7 @@ struct Cli {
     stdin: BufReader<DuplexStream>,
     stderr: DuplexStream,
     _stdout: DuplexStream,
+    _alive: oneshot::Sender<()>,
 }
 
 impl Cli {
@@ -30,7 +31,8 @@ impl Cli {
     }
 }
 
-/// A spawn hook and the CLI ends of each process it started. A started process exits when it is signalled.
+/// A spawn hook and the CLI ends of each process it started. A started process exits when it is signalled, or when
+/// its ends are dropped.
 fn fake_cli() -> (SpawnClaudeCodeProcess, mpsc::UnboundedReceiver<Cli>) {
     let (started, processes) = mpsc::unbounded_channel();
     let spawn: SpawnClaudeCodeProcess = Arc::new(move |_| {
@@ -39,7 +41,9 @@ fn fake_cli() -> (SpawnClaudeCodeProcess, mpsc::UnboundedReceiver<Cli>) {
         let (theirs_err, ours_err) = tokio::io::duplex(1 << 20);
         let (exit, exited) = oneshot::channel::<()>();
         let exit = Mutex::new(Some(exit));
+        let (alive, gone) = oneshot::channel::<()>();
         let cli = Cli {
+            _alive: alive,
             stdin: BufReader::new(theirs_in),
             stderr: theirs_err,
             _stdout: theirs_out,
@@ -57,7 +61,10 @@ fn fake_cli() -> (SpawnClaudeCodeProcess, mpsc::UnboundedReceiver<Cli>) {
                     Ok(())
                 }),
                 exit: Box::pin(async move {
-                    let _ = exited.await;
+                    tokio::select! {
+                        _ = exited => {}
+                        _ = gone => {}
+                    }
                     Exit::default()
                 }),
             })
