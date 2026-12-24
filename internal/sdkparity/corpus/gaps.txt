@@ -172,9 +172,6 @@ branch close.go State.observeStartup: return
 	request: a startup() scenario where the CLI writes keep_alive with no startup_mark before it answers initialize
 
 branch close.go State.observeStartup: return #2
-	request: a startup() scenario where the CLI writes system/hook_started for a hook event other than SessionStart before it answers initialize, so the startup budget's pause is pinned to SessionStart hooks
-
-branch close.go State.observeStartup: return #3
 	request: a startup() scenario where the CLI writes system/hook_response for a hook id no system/hook_started named before it answers initialize
 
 branch close.go closedError.Error: return "claudesdk: query closed before its answer arrived" }
@@ -191,12 +188,6 @@ branch close.go callClose: return ErrNotPorted }
 
 branch close.go resultClose: return nil, ErrNotPorted }
 	reason: close() runs in the query driver (query/close.go steps the Close event), so no driver calls its methodTable stub
-
-branch exit.go ExitError.Error: if code, ok := e.Code.Get(); ok {
-	reason: error text is attn's own and no tier compares it (deviation error-text): the judge reads an error's kind and data, never its Error()
-
-branch exit.go ExitError.Error: return fmt.Sprintf("claudesdk: Claude Code exited with code %d", code)
-	reason: error text is attn's own and no tier compares it (deviation error-text): the judge reads an error's kind and data, never its Error()
 
 branch exit.go ExitError.Error: return "claudesdk: Claude Code was ended by " + e.Signal
 	reason: error text is attn's own and no tier compares it (deviation error-text): the judge reads an error's kind and data, never its Error()
