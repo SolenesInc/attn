@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: links step scenarios record a shell's own wording for a missing program",
+  "at": "2026-12-24T20:03:44.842Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/51646376332",
+  "repairs": "722131679"
+}
