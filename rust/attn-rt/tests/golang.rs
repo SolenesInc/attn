@@ -183,3 +183,27 @@ fn a_rename_never_replaces_a_folder() {
     assert_eq!(told("from", "new"), Ok(()));
     assert!(at("new").is_dir() && !at("from").exists());
 }
+
+/// A call for each folder would take more than this stack for 400 of them.
+#[test]
+fn a_walk_enters_more_folders_than_a_stack_has_room_for() {
+    let root = tempfile::tempdir().unwrap();
+    let deepest = root.path().join(["d"; 400].join("/"));
+    fs::create_dir_all(&deepest).unwrap();
+    let walked = root.path().to_str().unwrap().to_string();
+    let walk = move || {
+        let mut folders = 0;
+        let Ok(()) = here(|fs| {
+            filepath::walk_dir(fs, &walked, &mut |_, kind| {
+                folders += usize::from(kind.is_ok());
+                Ok::<_, std::convert::Infallible>(filepath::Walk::On)
+            })
+        });
+        folders
+    };
+    let small = std::thread::Builder::new().stack_size(128 << 10);
+    assert_eq!(small.spawn(walk).unwrap().join().unwrap(), 401);
+    for folder in deepest.ancestors().take(400) {
+        fs::remove_dir(folder).unwrap();
+    }
+}

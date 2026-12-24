@@ -145,6 +145,11 @@ pub fn json(value: &impl serde::Serialize) -> serde_json::Result<String> {
     Ok(escape_html(&serde_json::to_string(value)?))
 }
 
+/// Go's json.MarshalIndent with two spaces.
+pub fn json_indent(value: &impl serde::Serialize) -> serde_json::Result<String> {
+    Ok(escape_html(&serde_json::to_string_pretty(value)?))
+}
+
 fn escape_html(json: &str) -> String {
     let mut escaped = String::with_capacity(json.len());
     for c in json.chars() {

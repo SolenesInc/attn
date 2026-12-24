@@ -23,6 +23,7 @@ protocol_outputs=(
   internal/prompts/content/skills/attn/references/garden.md
   internal/prompts/tool_families_generated.go
   internal/prompts/hints_generated.go
+  rust/attn-transcript/src/prompts/hints/generated.rs
   cli/testdata/check_id.jsonl
   cli/testdata/instance.jsonl
   cli/testdata/step_slug.jsonl
@@ -30,6 +31,7 @@ protocol_outputs=(
 prompt_outputs=(
   internal/prompts/catalog.generated.json
   native/crates/attn-app/prompts/catalog.generated.json
+  rust/attn-transcript/testdata/prompts.json
 )
 
 generator_for() {

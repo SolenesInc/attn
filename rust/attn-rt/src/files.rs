@@ -184,6 +184,11 @@ impl Fs {
         std::fs::remove_dir_all(path)
     }
 
+    /// Refuses a folder that is not empty.
+    pub fn remove_dir(&self, path: impl AsRef<Path>) -> Result<()> {
+        std::fs::remove_dir(path)
+    }
+
     pub fn create_dir(&self, path: impl AsRef<Path>, mode: u32) -> Result<()> {
         std::fs::DirBuilder::new().mode(mode).create(path)
     }

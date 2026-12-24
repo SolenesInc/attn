@@ -1,5 +1,6 @@
 //! Go's path/filepath for text paths on Unix.
 
+use std::fs::FileType;
 use std::io::{Error, ErrorKind};
 
 use super::text::PathError;
@@ -181,4 +182,48 @@ pub fn mkdir_all(fs: &Fs, path: &str, mode: u32) -> Result<(), PathError> {
         },
         made => made.map_err(refused),
     }
+}
+
+/// What the walk does after a visit.
+pub enum Walk {
+    On,
+    PastDir,
+    Stop,
+}
+
+/// Go's filepath.WalkDir: each folder before what it holds, by name, and no link followed. A folder that cannot be read
+/// is visited a second time, with the error. PastDir is for the visit of a folder.
+pub fn walk_dir<E>(
+    fs: &Fs,
+    root: &str,
+    visit: &mut impl FnMut(&str, Result<FileType, PathError>) -> Result<Walk, E>,
+) -> Result<(), E> {
+    let kind = match fs.symlink_metadata(root) {
+        Ok(info) => info.file_type(),
+        Err(err) => return visit(root, Err(PathError::new("lstat", root, err))).map(|_| ()),
+    };
+    let mut ahead = vec![(root.to_string(), kind)];
+    while let Some((path, kind)) = ahead.pop() {
+        match visit(&path, Ok(kind))? {
+            Walk::On if kind.is_dir() => {}
+            Walk::Stop => return Ok(()),
+            _ => continue,
+        }
+        let entries = fs.read_dir(&path).and_then(|entries| {
+            let named = entries.into_iter().map(|entry| {
+                let name = entry.file_name().to_string_lossy().into_owned();
+                Ok((join(&[&path, &name]), entry.file_type()?))
+            });
+            named.collect::<Result<Vec<_>, Error>>()
+        });
+        match entries {
+            Ok(entries) => ahead.extend(entries.into_iter().rev()),
+            Err(err) => {
+                if let Walk::Stop = visit(&path, Err(PathError::new("open", &path, err)))? {
+                    return Ok(());
+                }
+            }
+        }
+    }
+    Ok(())
 }

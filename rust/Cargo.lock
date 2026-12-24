@@ -256,6 +256,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "attn-transcript"
+version = "0.0.0"
+dependencies = [
+ "attn-foundation",
+ "attn-protocol",
+ "attn-rt",
+ "parking_lot",
+ "regex",
+ "serde",
+ "serde_json",
+ "sha1",
+ "sha2 0.11.1",
+ "tempfile",
+]
+
+[[package]]
 name = "attnd"
 version = "0.0.0"
 dependencies = [
