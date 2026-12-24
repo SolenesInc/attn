@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Built-in bots module fails its script check (run.luau:8)",
+  "at": "2026-12-24T06:23:56.872Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/51518726813",
+  "severity": "p1",
+  "source": "ci",
+  "culprit": "a9d12c5a5cea60ec14a2b14d11f15e8a57c98d6a"
+}
