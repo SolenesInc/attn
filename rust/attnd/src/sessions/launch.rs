@@ -13,9 +13,9 @@ use attn_terminals::ptybackend::SpawnOptions;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-use super::Daemon;
-use super::projections::*;
-use super::websocket::WsClient;
+use crate::daemon::Daemon;
+use crate::daemon::projections::*;
+use crate::daemon::websocket::WsClient;
 use crate::pausepoints;
 
 const MAX_PTY_DIM_VALUE: i64 = 65535;
@@ -225,14 +225,17 @@ impl Daemon {
             &from.client,
             Self::normalize_spawn_request(&from.profile, id, m)?,
         );
-        let _gate = self.lifecycles.lock(id).await;
-        let run = self.lifecycles.begin_launch(self.life.ctx(), id)?;
+        let _gate = self.sessions.lifecycles().lock(id).await;
+        let run = self
+            .sessions
+            .lifecycles()
+            .begin_launch(self.life.ctx(), id)?;
         let placed = self.begin_launch(client, &request).await?;
         let mut step = launch_step("running");
         step.started_at = Some(golang::rfc3339_nano(self.clock.wall()));
         self.mark_launch_step(id, 0, step.clone()).await;
         if let Err(err) = self.run_launch(&run.ctx, &request).await {
-            if !self.lifecycles.closing(id) {
+            if !self.sessions.lifecycles().closing(id) {
                 self.fail_launch_step(id, 0, step, &err).await;
             }
             return Err(err);
@@ -400,7 +403,7 @@ impl Daemon {
             agent: "shell".into(),
             cols,
             rows,
-            theme: self.terminal_theme(),
+            theme: self.terminals.theme(),
             daemon_env: self.run_env(&lifecycle_id).await,
             lifecycle_id,
             ..SpawnOptions::default()
@@ -424,7 +427,7 @@ impl Daemon {
             ));
         }
         self.announce_committed().await;
-        if let Some(monitor) = self.session_monitors.of(id) {
+        if let Some(monitor) = self.monitors.of(id) {
             monitor.refresh().await;
         }
         Ok(())
@@ -434,7 +437,7 @@ impl Daemon {
         if let Some(err) = ctx.err() {
             return Err(err.to_string());
         }
-        let _monitor = self.monitors.lock(id.to_string()).await;
+        let _monitor = self.monitors.lock_state(id.to_string()).await;
         match self.save_session_runtime(id, "idle", true, None).await {
             Ok(true) => Ok(()),
             Ok(false) => Err(format!("spawned session {id} is no longer open")),
@@ -475,8 +478,11 @@ impl Daemon {
             .terminals
             .showing(terminal)
             .ok_or("session not recoverable")?;
-        let _gate = self.lifecycles.lock(&id).await;
-        let run = self.lifecycles.begin_launch(self.life.ctx(), &id)?;
+        let _gate = self.sessions.lifecycles().lock(&id).await;
+        let run = self
+            .sessions
+            .lifecycles()
+            .begin_launch(self.life.ctx(), &id)?;
         let session = self
             .store
             .session(&id)

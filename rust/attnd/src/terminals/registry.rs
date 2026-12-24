@@ -1,9 +1,12 @@
 use std::collections::{HashMap, HashSet};
 use std::time::{Duration, SystemTime};
 
-use attn_rt::clock;
+use attn_rt::{KeyedGuard, KeyedLocks, clock};
 use attn_store::TerminalBinding;
+use attn_terminals::pty::TerminalTheme;
 use parking_lot::Mutex;
+
+use super::pty_size_owner::{PtySize, TerminalSizes};
 
 const ENDING_GRACE: Duration = Duration::from_secs(60);
 
@@ -28,8 +31,11 @@ struct Registry {
 }
 
 #[derive(Default)]
-pub struct TerminalRegistry {
+pub struct Terminals {
     mu: Mutex<Registry>,
+    ends: KeyedLocks<String>,
+    pub(super) sizes: TerminalSizes,
+    pub(super) theme: Mutex<TerminalTheme>,
 }
 
 pub struct Exiting {
@@ -37,7 +43,20 @@ pub struct Exiting {
     pub bound: bool,
 }
 
-impl TerminalRegistry {
+impl Terminals {
+    /// Held while the end of a session's terminal is settled.
+    pub async fn lock_end(&self, session: String) -> KeyedGuard<String> {
+        self.ends.lock(session).await
+    }
+
+    pub fn owned_size(&self, terminal: &str) -> Option<PtySize> {
+        self.sizes.owned(terminal)
+    }
+
+    pub fn theme(&self) -> TerminalTheme {
+        self.theme.lock().clone()
+    }
+
     pub fn sync(&self, bindings: &[TerminalBinding]) {
         let mut registry = self.mu.lock();
         for binding in bindings {

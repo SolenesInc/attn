@@ -13,7 +13,7 @@ use attn_harness::harness::{
     no_model_discovery, typed_conversation,
 };
 use attn_harness::{Error, sessionstate};
-use attn_rt::{CancelCtx, Clock, Lifetime};
+use attn_rt::{CancelCtx, Clock, KeyedGuard, KeyedLocks, Lifetime};
 use attn_session_monitor::{
     After, ClassifyRequest, ConversationOutcome, Home, Host, Launch, Monitor, Policy, Registry,
     Run, Start, TitleError, View,
@@ -21,36 +21,42 @@ use attn_session_monitor::{
 use futures_util::future::{BoxFuture, ready};
 use parking_lot::Mutex;
 
-use super::Daemon;
+use crate::daemon::Daemon;
 
 const SHELL: &str = "shell";
 const NO_HARNESS: &str = "a shell runs no harness";
 
-pub struct SessionMonitors {
-    pub registry: Arc<Registry>,
+pub struct Monitors {
+    states: KeyedLocks<String>,
+    registry: Arc<Registry>,
     known: Mutex<HashMap<String, Arc<Monitor>>>,
     /// Held while a monitor starts, so that a session gets one.
     starting: tokio::sync::Mutex<()>,
 }
 
-impl SessionMonitors {
-    pub fn new(
-        daemon: Weak<Daemon>,
-        life: Lifetime,
-        clock: Clock,
-        log: Arc<Logger>,
-    ) -> SessionMonitors {
+impl Monitors {
+    pub fn new(daemon: Weak<Daemon>, life: Lifetime, clock: Clock, log: Arc<Logger>) -> Monitors {
         let host = MonitorHost {
             daemon,
             life,
             clock,
             log,
         };
-        SessionMonitors {
+        Monitors {
+            states: KeyedLocks::default(),
             registry: Registry::new(Arc::new(host), None),
             known: Mutex::default(),
             starting: tokio::sync::Mutex::default(),
         }
+    }
+
+    pub fn registry(&self) -> &Arc<Registry> {
+        &self.registry
+    }
+
+    /// Held while a session's state is read and written as one step.
+    pub async fn lock_state(&self, session: String) -> KeyedGuard<String> {
+        self.states.lock(session).await
     }
 
     pub fn of(&self, session: &str) -> Option<Arc<Monitor>> {
@@ -102,7 +108,7 @@ impl SessionMonitors {
 impl Daemon {
     /// None for a session that is closed, and for one whose agent the Go daemon started.
     pub async fn session_monitor(&self, session: &str, terminal: &str) -> Option<Arc<Monitor>> {
-        let monitors = &self.session_monitors;
+        let monitors = &self.monitors;
         let _starting = monitors.starting.lock().await;
         if let Some(monitor) = monitors.of(session) {
             return Some(monitor);
@@ -131,7 +137,7 @@ impl Daemon {
             state: "idle".into(),
             ..Launch::default()
         };
-        let monitors = &self.session_monitors;
+        let monitors = &self.monitors;
         let _starting = monitors.starting.lock().await;
         monitors.start(session, terminal, launch).await;
     }

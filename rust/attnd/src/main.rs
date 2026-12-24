@@ -1,8 +1,12 @@
 mod daemon;
+mod documents;
 mod isolation;
+mod monitor;
 mod pausepoints;
 #[expect(dead_code)]
 mod repositories;
+mod sessions;
+mod terminals;
 mod unconverted;
 
 use std::process::ExitCode;

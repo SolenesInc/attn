@@ -7,9 +7,9 @@ use attn_rt::{CancelCtx, KeyedGuard, pausepoint};
 use attn_store::{AgentDriverReportCursor, SessionClose, default_session_label};
 use serde_json::json;
 
-use super::Daemon;
-use super::projections::*;
-use super::websocket::WsClient;
+use crate::daemon::Daemon;
+use crate::daemon::projections::*;
+use crate::daemon::websocket::WsClient;
 use crate::pausepoints;
 use attn_terminals::ptybackend::{Error, Kind};
 
@@ -61,7 +61,7 @@ impl Daemon {
         closed: SessionClose,
         client: Option<&Arc<WsClient>>,
     ) -> Result<SessionTeardown, String> {
-        let gate = self.lifecycles.acquire_close(id).await;
+        let gate = self.sessions.lifecycles().acquire_close(id).await;
         let session = self.store.session(id).await;
         let launching = self.store.session_launch(id).await.is_some();
         if session.is_none() || launching {
@@ -100,7 +100,7 @@ impl Daemon {
 
     pub async fn discard_spawn_session(&self, id: &str) {
         self.store.remove_session(id, "").await;
-        self.session_monitors.forget(id).await;
+        self.monitors.forget(id).await;
     }
 
     /// A session whose terminal never started leaves no closed session behind.
@@ -160,7 +160,7 @@ impl Daemon {
             self.logf(&format!("close session {id}: {err}"));
             err.to_string()
         })?;
-        self.session_monitors.forget(id).await;
+        self.monitors.forget(id).await;
         if closure.is_some() {
             for terminal in &teardown.terminals {
                 self.terminals.forget_title(terminal);
@@ -187,7 +187,7 @@ impl Daemon {
             terminals,
             gate,
         } = teardown;
-        let closing = self.lifecycles.begin_closing(&id);
+        let closing = self.sessions.lifecycles().begin_closing(&id);
         drop(gate);
         let Some(closing) = closing else { return };
         let d = self.clone();

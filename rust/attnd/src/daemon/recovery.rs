@@ -210,8 +210,8 @@ impl Daemon {
         running: Result<bool, Error>,
         settle: bool,
     ) -> bool {
-        let _gate = self.lifecycles.lock(id).await;
-        if self.lifecycles.closing(id) || self.lifecycles.launching(id) {
+        let _gate = self.sessions.lifecycles().lock(id).await;
+        if self.sessions.lifecycles().closing(id) || self.sessions.lifecycles().launching(id) {
             return true;
         }
         let Some(session) = self.store.session(id).await else {
@@ -249,7 +249,7 @@ impl Daemon {
                 self.logf(&format!(
                     "recovery: session {id} has no running terminal; it is recoverable"
                 ));
-                let _monitor = self.monitors.lock(id.to_string()).await;
+                let _monitor = self.monitors.lock_state(id.to_string()).await;
                 self.recover_runtime(id, "recoverable", false).await;
             }
         }
@@ -294,7 +294,7 @@ impl Daemon {
         self.terminals.set_title(terminal, info.title);
         if info.running && previous.sessions.contains(session) {
             self.recover_live_session(session).await;
-            if let Some(monitor) = self.session_monitors.of(session) {
+            if let Some(monitor) = self.monitors.of(session) {
                 monitor.refresh().await;
             }
         }
@@ -304,11 +304,11 @@ impl Daemon {
     }
 
     async fn recover_live_session(&self, id: &str) {
-        let _gate = self.lifecycles.lock(id).await;
-        if self.lifecycles.closing(id) || self.lifecycles.launching(id) {
+        let _gate = self.sessions.lifecycles().lock(id).await;
+        if self.sessions.lifecycles().closing(id) || self.sessions.lifecycles().launching(id) {
             return;
         }
-        let _monitor = self.monitors.lock(id.to_string()).await;
+        let _monitor = self.monitors.lock_state(id.to_string()).await;
         let Some(session) = self.store.session(id).await else {
             return;
         };
@@ -323,7 +323,7 @@ impl Daemon {
     }
 
     async fn finish_interrupted_close(self: &Arc<Self>, session: &str, complete: bool) {
-        if self.lifecycles.closing(session) {
+        if self.sessions.lifecycles().closing(session) {
             return;
         }
         if self.store.session(session).await.is_some() {
@@ -336,8 +336,8 @@ impl Daemon {
                 Err(err) => self.logf(&format!("finishing the close of session {session}: {err}")),
             };
         }
-        let gate = self.lifecycles.lock(session).await;
-        let Some(_closing) = self.lifecycles.begin_closing(session) else {
+        let gate = self.sessions.lifecycles().lock(session).await;
+        let Some(_closing) = self.sessions.lifecycles().begin_closing(session) else {
             return;
         };
         drop(gate);

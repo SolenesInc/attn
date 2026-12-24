@@ -3,23 +3,14 @@ mod bus_pin_alarm;
 mod callers;
 mod commands;
 mod diagnostics;
-mod documents;
-mod launch;
 mod migration_failure;
-mod projections;
+pub mod projections;
 mod pty_exit;
-mod pty_size_owner;
 mod recovery;
-mod session_close;
-mod session_lifecycle;
-mod session_monitor;
-mod session_runtime;
 mod socket;
-mod terminals;
-mod websocket;
+pub mod websocket;
 mod ws_bus;
 mod ws_hello;
-mod ws_pty;
 
 use std::fs::{File, OpenOptions};
 use std::io::{Seek, Write};
@@ -38,11 +29,13 @@ use attn_rt::receive::Commands;
 use attn_rt::snapshots::Snapshots;
 use attn_rt::{Clock, Lifetime, clock, golang, pausepoint};
 use attn_store::Store;
-use attn_terminals::pty::TerminalTheme;
 use attn_terminals::ptybackend::{WorkerBackend, WorkerBackendConfig};
 use parking_lot::Mutex;
 
+use crate::monitor::Monitors;
 use crate::repositories::Repositories;
+use crate::sessions::Sessions;
+use crate::terminals::Terminals;
 use crate::{pausepoints, unconverted};
 use attn_machine::daemonctl::StartupSignal;
 use attn_network::enrollment;
@@ -64,16 +57,12 @@ pub struct Daemon {
     pub ws_port: String,
     pub debug_logging: bool,
     pub hub: websocket::WsHub,
-    pub terminals: terminals::TerminalRegistry,
-    pub pty_sizes: pty_size_owner::TerminalSizes,
-    pub lifecycles: Arc<session_lifecycle::SessionLifecycles>,
-    pub terminal_ends: attn_rt::KeyedLocks<String>,
-    pub monitors: attn_rt::KeyedLocks<String>,
-    pub session_monitors: session_monitor::SessionMonitors,
+    pub terminals: Terminals,
+    pub sessions: Sessions,
+    pub monitors: Monitors,
     pub repositories: Repositories,
     snapshots: Snapshots,
     recovery: Mutex<recovery::Recovery>,
-    theme: Mutex<TerminalTheme>,
     transports: Lifetime,
     started: AtomicBool,
     log: Arc<Logger>,
@@ -316,20 +305,11 @@ impl Daemon {
             debug_logging: log.debug_enabled(),
             hub: websocket::WsHub::default(),
             terminals: Default::default(),
-            pty_sizes: Default::default(),
-            lifecycles: Default::default(),
-            terminal_ends: Default::default(),
-            monitors: Default::default(),
-            session_monitors: session_monitor::SessionMonitors::new(
-                d.clone(),
-                life.clone(),
-                clock::process(),
-                log.clone(),
-            ),
+            sessions: Default::default(),
+            monitors: Monitors::new(d.clone(), life.clone(), clock::process(), log.clone()),
             repositories: Repositories::default(),
             snapshots: Snapshots::new(life),
             recovery: Mutex::new(recovery::Recovery::pending()),
-            theme: Default::default(),
             transports: Lifetime::new(),
             started: AtomicBool::new(false),
             log,
@@ -344,7 +324,7 @@ impl Daemon {
         socket::listen(&d).await?;
         websocket::serve(&d, http);
         diagnostics::listen(&d).await;
-        let monitors = d.session_monitors.registry.clone();
+        let monitors = d.monitors.registry().clone();
         d.life
             .go("runSessionResolver", async move { monitors.run().await });
         let recovering = d.clone();
@@ -381,9 +361,5 @@ impl Daemon {
 
     pub fn has_started(&self) -> bool {
         self.started.load(Ordering::Acquire)
-    }
-
-    pub fn terminal_theme(&self) -> TerminalTheme {
-        self.theme.lock().clone()
     }
 }

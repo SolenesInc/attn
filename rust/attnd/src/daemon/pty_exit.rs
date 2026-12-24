@@ -88,7 +88,7 @@ impl Daemon {
 
     /// Whether the store has the state. `explained` says that its reason changed, which the store does not keep.
     pub async fn publish_state(&self, session_id: &str, state: &str, explained: bool) -> bool {
-        let _monitor = self.monitors.lock(session_id.to_string()).await;
+        let _monitor = self.monitors.lock_state(session_id.to_string()).await;
         let Some(session) = self.store.session(session_id).await else {
             return false;
         };
@@ -161,7 +161,7 @@ impl Daemon {
             }
             return self.announce_run_exit(&session_id, info).await;
         }
-        let ends = self.terminal_ends.lock(session_id.clone()).await;
+        let ends = self.terminals.lock_end(session_id.clone()).await;
         if self.exit_of_superseded_runtime(info) {
             return self.logf(&format!(
                 "ignoring exit of a replaced runtime in terminal {}",
@@ -174,11 +174,11 @@ impl Daemon {
             return self.bring_back_lost_runtime(&session_id, info).await;
         }
         let exit = self.exit_of(&session_id, info).await;
-        if let Some(monitor) = self.session_monitors.of(&session_id) {
+        if let Some(monitor) = self.monitors.of(&session_id) {
             monitor.record_process_exit().await;
         }
         {
-            let _monitor = self.monitors.lock(session_id.clone()).await;
+            let _monitor = self.monitors.lock_state(session_id.clone()).await;
             if let Some(session) = self.store.session(&session_id).await {
                 let state = if session.state == "launching" {
                     "launching"
@@ -216,10 +216,10 @@ impl Daemon {
         ));
         self.remove_retrying(&info.id, &info.lifecycle_id).await;
         {
-            let _monitor = self.monitors.lock(session_id.to_string()).await;
+            let _monitor = self.monitors.lock_state(session_id.to_string()).await;
             self.recover_runtime(session_id, "recoverable", false).await;
         }
-        let size = self.pty_sizes.owned(&info.id);
+        let size = self.terminals.owned_size(&info.id);
         let (cols, rows) = size.map_or((80, 24), |size| (size.cols, size.rows));
         if let Err(err) = self.revive(&info.id, cols, rows).await {
             self.logf(&format!(

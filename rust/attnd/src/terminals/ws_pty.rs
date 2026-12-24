@@ -18,8 +18,8 @@ use serde_json::{Value, json};
 use tokio::sync::mpsc;
 
 use super::pty_size_owner::PtySize;
-use super::websocket::{Outbound, WsClient};
-use super::{Daemon, projections};
+use crate::daemon::websocket::{Outbound, WsClient};
+use crate::daemon::{Daemon, projections};
 use crate::pausepoints;
 
 const BINARY_FRAME_TYPE_PTY_OUTPUT: u8 = 1;
@@ -163,7 +163,7 @@ impl Daemon {
         if let Some(stream) = stream {
             stream.close().await;
         }
-        if let Some(next) = self.pty_sizes.release(client.id, terminal) {
+        if let Some(next) = self.terminals.sizes.release(client.id, terminal) {
             self.apply_pty_size(next, terminal).await;
         }
     }
@@ -176,7 +176,7 @@ impl Daemon {
     }
 
     pub async fn release_pty_sizes(self: &Arc<Self>, client: &WsClient) {
-        for (next, terminal) in self.pty_sizes.release_all(client.id) {
+        for (next, terminal) in self.terminals.sizes.release_all(client.id) {
             self.apply_pty_size(next, &terminal).await;
         }
         pausepoint::at(pausepoints::PTY_SIZES_RELEASED).await;
@@ -431,7 +431,7 @@ impl Daemon {
     }
 
     pub async fn claim_pty_size(self: &Arc<Self>, client: &Arc<WsClient>, terminal: &str) {
-        if self.pty_sizes.claim(client.id, terminal) {
+        if self.terminals.sizes.claim(client.id, terminal) {
             self.apply_pty_size(client.id, terminal).await;
         }
     }
@@ -448,7 +448,7 @@ impl Daemon {
             xpixel: m.xpixel.unwrap_or(0),
             ypixel: m.ypixel.unwrap_or(0),
         };
-        if self.pty_sizes.request(client.id, &m.id, size) {
+        if self.terminals.sizes.request(client.id, &m.id, size) {
             self.apply_pty_size(client.id, &m.id).await;
         }
     }
@@ -456,7 +456,8 @@ impl Daemon {
     async fn apply_pty_size(self: &Arc<Self>, owner: u64, terminal: &str) {
         let (d, id) = (self.clone(), terminal.to_string());
         let apply = async move {
-            d.pty_sizes
+            d.terminals
+                .sizes
                 .apply_if_owner(owner, &id, |size| d.resize_terminal(&id, size))
                 .await
         };
@@ -538,7 +539,7 @@ impl Daemon {
         {
             self.logf(&format!("set_terminal_theme: invalid color field(s) blanked, got fg={:?} bg={:?} cursor={:?} palette_len={}", m.foreground, m.background, m.cursor, m.ansi_palette.len()));
         }
-        *self.theme.lock() = theme.clone();
+        *self.terminals.theme.lock() = theme.clone();
         for terminal in self.backend.terminal_ids() {
             if let Err(err) = self
                 .backend

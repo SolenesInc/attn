@@ -10,9 +10,9 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
 use super::Daemon;
-use super::launch::wire_launch;
 use super::websocket::{Arrangements, Outbound, WsClient};
 use crate::pausepoints;
+use crate::sessions::wire_launch;
 
 pub const SESSION_REGISTERED: &str = "session.registered";
 pub const SESSION_CLOSED: &str = "session.closed";
@@ -299,7 +299,7 @@ impl Daemon {
         session.terminal_exit = self.store.session_exit(&session.id).await;
         let reason = match session.terminal_exit {
             Some(_) => "process_exited".into(),
-            None => self.session_monitors.reason(&session.id, &session.state),
+            None => self.monitors.reason(&session.id, &session.state),
         };
         session.state_reason = Some(reason).filter(|reason| !reason.is_empty());
         if session.agent == "shell" && session.state != "launching" {

@@ -21,7 +21,7 @@ use attn_rt::receive::{Reply, SocketCaller};
 use attn_rt::socket::Conn;
 use serde::Serialize;
 
-use super::Daemon;
+use crate::daemon::Daemon;
 use crate::unconverted::OWNED_NAMESPACES;
 
 #[derive(Serialize)]
