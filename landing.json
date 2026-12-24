@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.16.0",
+  "base": "be2d014396bb1cdfc9c09cdfe35afdd058924799",
+  "head": "14d47d95db67d1d0eb41b4459b2e38e62101261d",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 1.984,
+    "ranOn": "14d47d95db67d1d0eb41b4459b2e38e62101261d"
+  },
+  "noMediaReason": "Only two lines of the glossary change",
+  "recordings": []
+}

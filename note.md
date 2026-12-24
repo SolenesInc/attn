@@ -1,0 +1,1 @@
+The glossary now names two things the app already has behind the Video player setting: a video tile, which plays a recording on a desktop, and a recording as one of the tabs in the panel beside an ask's question. Agents read the glossary in every session, so they now use these names. Nothing in the app changes.
