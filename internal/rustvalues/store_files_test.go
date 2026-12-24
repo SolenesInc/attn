@@ -1,6 +1,7 @@
 package rustvalues
 
 import (
+	"fmt"
 	"slices"
 	"testing"
 
@@ -23,6 +24,11 @@ func aPR(host, repo string, number string, more made) made {
 		pr[name] = value
 	}
 	return pr
+}
+
+// secondsAgo is a moment before the call that reads it, in the machine's zone, for what depends on how old a row is.
+func secondsAgo(seconds int) string {
+	return fmt.Sprintf("strftime('%%Y-%%m-%%dT%%H:%%M:%%S+05:30', 'now', '+330 minutes', '-%d seconds')", seconds)
 }
 
 func TestTheStoresFilesAreAsRustsTestsSay(t *testing.T) {
@@ -82,6 +88,18 @@ func TestTheStoresFilesAreAsRustsTestsSay(t *testing.T) {
 	build := func(moved made, snapshot, home, mirror, out string) storeplay.Call {
 		return do("BuildMovedHome", moved, "{folder}/"+snapshot, home, mirror, "{folder}/"+out, "")
 	}
+	aged := func(id string, number int, state string, seconds int) string {
+		return fmt.Sprintf(`INSERT INTO prs (id, repo, number, title, url, role, state, reason, details_fetched, details_fetched_at, heat_state, last_heat_activity_at) VALUES ('%s', 'r', %d, '', '', 'author', 's', '', 1, %s, '%s', %s)`, id, number, secondsAgo(seconds), state, secondsAgo(seconds))
+	}
+	checked := func(id, role string, approved int, status string) []storeplay.Seed {
+		return inHome(
+			fmt.Sprintf(`INSERT INTO prs (id, repo, number, title, url, role, state, reason, ci_status, approved_by_me) VALUES ('%s', 'r', %s, '', '', '%s', 's', '', '%s', %d)`, id, id[len(id)-1:], role, status, approved),
+			fmt.Sprintf(`INSERT INTO pr_interactions (pr_id, last_seen_sha, last_seen_comment_count, last_seen_ci_status) VALUES ('%s', '', 0, 'pending')`, id))
+	}
+	used := func(path, source string, score, seconds int) string {
+		return fmt.Sprintf(`INSERT INTO file_activity (path, source, session_id, last_at, count, host, use_score, profile_id) VALUES ('%s', '%s', NULL, %s, 1, 'box', %d, 'profile-work')`, path, source, secondsAgo(seconds), score)
+	}
+
 	moving := slices.Concat(paths, inHome(anOutpost, `INSERT INTO profiles (id, name, current_desktop_id, last_used_at, created_at) VALUES ('profile-work', 'Work', '', '', '')`,
 		`INSERT INTO sessions (id, user_label, directory, agent, profile_id, host, closed_at) VALUES ('here', 'Here', '/srv', 'claude', 'profile-work', '`+here+`', ''), ('there', 'There', '/srv', 'claude', 'profile-work', 'box', ''), ('gone', 'Gone', '/srv', 'claude', 'profile-work', 'box', '2025-01-01T00:00:00Z')`,
 		`INSERT INTO session_runtime (session_id, state) VALUES ('here', 'idle'), ('there', 'idle'), ('gone', 'idle')`,
@@ -89,7 +107,8 @@ func TestTheStoresFilesAreAsRustsTestsSay(t *testing.T) {
 		`INSERT INTO approval_rules VALUES ('rule', 'profile-work', 'Bash', 'ls', 'always', 'there', '2025-01-01T00:00:00Z')`,
 		`INSERT INTO notebook_folders (id, folder_key, root_path, created_at) VALUES ('n-1', 'k-1', '/notes', ''), ('n-2', 'k-2', '/other', '')`,
 		`INSERT INTO analytics_builds VALUES (1, 'b1'), (2, 'b2')`,
-		`INSERT INTO analytics_outbox (stream, seq, at, record, build_id, sent_at) VALUES ('s', 1, '2025-01-01T00:00:00Z', '{"stream":"s"}', 1, NULL), ('s', 2, '2025-01-01T00:00:00Z', '{"stream":"s"}', 2, '2025-01-01T00:00:00Z'), ('s', 3, '2025-01-01T00:00:00Z', '{"stream":"s"}', NULL, NULL)`),
+		`INSERT INTO analytics_outbox (stream, seq, at, record, build_id, sent_at) VALUES ('s', 1, '2025-01-01T00:00:00Z', '{"stream":"s"}', 1, NULL), ('s', 2, '2025-01-01T00:00:00Z', '{"stream":"s"}', 2, '2025-01-01T00:00:00Z'), ('s', 3, '2025-01-01T00:00:00Z', '{"stream":"s"}', NULL, NULL)`,
+		`INSERT INTO secrets (key, value) VALUES ('theme', 'not so secret')`),
 		[]storeplay.Seed{{File: "old", SQL: `CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY); INSERT INTO schema_migrations VALUES (3)`}})
 	rowsOf := func(file string, tables ...string) []storeplay.Call {
 		var calls []storeplay.Call
@@ -98,7 +117,7 @@ func TestTheStoresFilesAreAsRustsTestsSay(t *testing.T) {
 		}
 		return calls
 	}
-	ofAMovedHome := []string{"machines", "sessions", "session_runtime", "outpost_outbox", "analytics_builds", "analytics_outbox", "notebook_folders", "profile_settings", "doc_900", "automation_definitions", "automation_definition_versions"}
+	ofAMovedHome := []string{"machines", "sessions", "session_runtime", "outpost_outbox", "analytics_builds", "analytics_outbox", "notebook_folders", "profile_settings", "settings", "secrets", "doc_900", "automation_definitions", "automation_definition_versions"}
 
 	matchesScenes(t, "files",
 		aScene(t, "worktrees", inMachine(
@@ -118,6 +137,10 @@ func TestTheStoresFilesAreAsRustsTestsSay(t *testing.T) {
 			do("AddWorktree", worktree("/w/one", nil)), do("AddWorktree", worktree("/w/two", nil)), do("SetWorktreePin", "/w/one", true, at("01")), do("ForgetWorktreeRepository", "/r"), do("MonitoredWorktreeRepositories"), do("ListWorktrees"),
 			do("AddWorktree", worktree("/w/one", made{"origin": "git"})), do("GetWorktree", "/w/one"), do("ForgetWorktreeRepository", "/r"), do("AddWorktree", worktree("/w/one", nil)), do("GetWorktree", "/w/one"),
 			do("SetWorktreePin", "/w/one", true, at("02")), do("ForgetWorktreeRepository", "/r"), do("DiscardForgottenWorktreePins", "/r"), do("AddWorktree", worktree("/w/one", made{"origin": "git"})), do("GetWorktree", "/w/one")),
+		aScene(t, "a worktree that is added again", nil,
+			do("AddWorktree", worktree("/w/one", made{"origin": "git", "Setup": made{"Known": true, "Plugins": []string{"p", "q"}}})), do("AddWorktree", worktree("/w/one", made{"origin": "git"})), do("GetWorktree", "/w/one"), do("Rows", "machine.worktrees"),
+			do("SetWorktreePin", "/w/one", true, at("01")), do("ForgetWorktreeRepository", "/r"), do("AddWorktree", worktree("/w/one", made{"origin": "git"})), do("GetWorktree", "/w/one"),
+			do("SetWorktreePin", "/w/one", false, at("02")), do("ForgetWorktreeRepository", "/r"), do("AddWorktree", worktree("/w/one", made{"origin": "git"})), do("GetWorktree", "/w/one")),
 		aScene(t, "the log of the sweep, and branches", inHome(
 			`INSERT INTO session_pull_requests (session_id, pr_id, repository, number, url, created_at, state, head_sha, head_branch) VALUES ('s', 'p-1', 'o/a', 1, 'u1', '', 'merged', 'sha', 'one'), ('s', 'p-2', 'o/a', 2, 'u2', '', 'open', '', 'two'), ('s', 'p-3', 'o/a', 3, 'u3', '', 'merged', '', '')`),
 			do("AppendWorktreeSweepLog", made{"id": "e-1", "path": "/w", "main_repo": "/r", "action": "removed"}, at("01.25")), do("AppendWorktreeSweepLog", made{"path": "/w2", "main_repo": "/q", "branch": "b", "action": "kept_dirty", "reason": "why", "at": "2025-01-01T00:00:09Z"}, at("02")),
@@ -145,6 +168,10 @@ func TestTheStoresFilesAreAsRustsTestsSay(t *testing.T) {
 			do("RecordFileActivity", activity("", "/a", "opened", "", at("01"))), do("RecordFileActivity", activity("box", "", "opened", "", at("01"))), do("RecordFileActivity", activity("box", "/a", "", "", at("01"))), do("RecordFileActivity", made{"Host": "box", "Path": "/a", "Source": "opened", "At": at("01")}),
 			do("GetRecentFiles", "profile-work"), do("GetRecentFiles", ""), do("GetRecentFiles", "nothing"),
 			do("DeleteFileActivity", "profile-work", "box", "/b", "/far"), do("DeleteFileActivity", "profile-work", "box"), do("DeleteFileActivity", "", "box", "/a"), do("DeleteFileActivity", "nothing", "box", "/a"), do("GetRecentFiles", "profile-work")),
+		aScene(t, "fresh and edited files", inHome(
+			used("/fresh/once-now", "opened", 1, 0), used("/fresh/often", "opened", 200, 18000), used("/fresh/more-often", "opened", 500, 18000),
+			used("/weight/opened-more", "opened", 70, 36000), used("/weight/edited", "edited", 100, 36000), used("/weight/opened-less", "opened", 50, 36000)),
+			do("GetRecentFiles", "profile-work")),
 		aScene(t, "recent locations", inHome(`INSERT INTO recent_locations (profile_id, host, path, last_seen, use_count, repo_root) VALUES
 				('profile-work', 'box', '/usr', '2025-01-01T00:00:00Z', 30, '/r'), ('profile-other', 'box', '/usr', '2025-01-02T00:00:00Z', 2, NULL), ('profile-other', '`+here+`', '/', 'not a time', 9, '/old'),
 				('profile-work', 'box', '/tie/b', '2025-01-01T00:00:00Z', 1, NULL), ('profile-work', 'box', '/tie/a', '2025-01-01T00:00:00Z', 1, NULL), ('profile-work', 'box', '/tie/c', '2025-01-02T00:00:00Z', 1, NULL)`),
@@ -171,6 +198,18 @@ func TestTheStoresFilesAreAsRustsTestsSay(t *testing.T) {
 			`INSERT INTO prs (id, repo, number, title, url, role, state, reason, muted, details_fetched, details_fetched_at, heat_state) VALUES ('h:r#1', 'r', 1, '', '', 'author', 's', '', 0, 0, '2099-01-01T00:00:00Z', 'cold'), ('h:r#2', 'r', 2, '', '', 'author', 's', '', 0, 1, '2099-01-01T00:00:00Z', 'hot'), ('h:r#3', 'r', 3, '', '', 'author', 's', '', 0, 1, NULL, 'warm'),
 				('h:r#4', 'r', 4, '', '', 'author', 's', '', 0, 1, '2025-01-01T00:00:00Z', ''), ('h:r#5', 'r', 5, '', '', 'author', 's', '', 1, 0, NULL, 'hot'), ('h:muted#6', 'muted', 6, '', '', 'author', 's', '', 0, 0, NULL, 'hot'), ('h:r#7', 'r', 7, '', '', 'author', 's', '', 0, 1, 'not a time', 'hot')`),
 			do("ToggleMuteRepo", "muted"), do("GetPRsNeedingDetailRefresh"), do("ToggleMuteRepo", "muted"), do("GetPRsNeedingDetailRefresh")),
+		aScene(t, "how old the heat of pull requests is", inHome(
+			aged("h:r#1", 1, "hot", 120), aged("h:r#2", 2, "hot", 240), aged("h:r#3", 3, "warm", 540), aged("h:r#4", 4, "warm", 660)),
+			do("DecayHeatStates"), do("ListPRs", "")),
+		aScene(t, "how old the details of pull requests are", inHome(
+			aged("h:r#1", 1, "hot", 10), aged("h:r#2", 2, "hot", 50), aged("h:r#3", 3, "warm", 60), aged("h:r#4", 4, "warm", 180), aged("h:r#5", 5, "cold", 540), aged("h:r#6", 6, "cold", 660)),
+			do("GetPRsNeedingDetailRefresh")),
+		aScene(t, "checks that ended since a visit", slices.Concat(
+			checked("h:r#1", "reviewer", 1, "success"), checked("h:r#2", "reviewer", 0, "success"), checked("h:r#3", "reviewer", 1, "failure"), checked("h:r#4", "author", 0, "failure"), checked("h:r#5", "reviewer", 1, "pending")),
+			do("ListPRs", "")),
+		aScene(t, "a pull request that is added learns its id and host", nil,
+			do("Given.AddPR", made{"id": "o/old#8", "host": "", "repo": "", "number": 0, "title": "t", "url": "u", "author": "", "role": "author", "state": "waiting", "reason": ""}),
+			do("Given.AddPR", made{"id": "", "host": "", "repo": "o/named", "number": 9, "title": "t", "url": "u", "author": "", "role": "author", "state": "waiting", "reason": ""})),
 		aScene(t, "repositories and authors", nil,
 			do("GetRepoState", "r"), do("ToggleMuteRepo", "r"), do("GetRepoState", "r"), do("SetRepoCollapsed", "r", true), do("SetRepoCollapsed", "q", true), do("ToggleMuteRepo", "r"), do("SetRepoCollapsed", "q", false), do("ListRepoStates"),
 			do("ListAuthorStates"), do("ToggleMuteAuthor", "bot"), do("ToggleMuteAuthor", "me"), do("ToggleMuteAuthor", "me"), do("ListAuthorStates")),

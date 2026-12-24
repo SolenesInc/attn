@@ -3,6 +3,7 @@ package rustvalues
 import (
 	"maps"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/victorarias/attn/internal/storeplay"
@@ -97,6 +98,21 @@ func TestTheStoresSessionsAreAsRustsTestsSay(t *testing.T) {
 			do("SetTurn", "copy", at("20"), ""), do("Get", "copy"), saveBundle("copy", made{"Runtime": aRuntime(nil)}), do("Get", "copy"), do("GetAgentDriverRun", "copy"),
 			do("ApplyCopy", "home-1", []made{copiedSession("copy", 2, made{"user_label": "Renamed"})}), do("Get", "copy"), do("ApplyCopy", "home-1", []made{copied("sessions", "copy", 3, nil)}), do("Get", "copy"), do("GetAgentDriverRun", "copy"),
 			do("DropCopyNotFrom", ""), do("Get", "here"), do("Get", "copy"), do("GetAgentDriverRun", "here"), do("Reopen"), do("Get", "here"), do("GetAgentDriverRun", "here")),
+		aScene(t, "a copy that is dropped after it was read", sessionSeeds,
+			do("ApplyCopy", "home-1", sessionCopies), do("Get", "copy"), do("DropCopyNotFrom", "home-2"), do("Get", "copy")),
+		aScene(t, "a cost saved twice before it is time to save again", sessionSeeds,
+			saveBundle("here", made{"Cost": aCost(1, true)}), saveBundle("here", made{"Cost": aCost(2, false)}), saveBundle("here", made{"Cost": aCost(3, false)}), do("Rows", "home.session_runtime")),
+		aScene(t, "default labels, and labels that nobody chose", nil,
+			do("DefaultSessionLabel", "/srv/app", "s-1"), do("DefaultSessionLabel", "", "s-1"), do("DefaultSessionLabel", "/", "s-1"), do("DefaultSessionLabel", ".", "s-1"),
+			do("SessionLabelIsPlaceholder", "app", "/srv/app", "x"), do("SessionLabelIsPlaceholder", "\tapp\n", "/srv/app", "x"), do("SessionLabelIsPlaceholder", "x", ".", "x"),
+			do("SessionLabelIsPlaceholder", "s-abc12d", "/srv/app", "x"), do("SessionLabelIsPlaceholder", "abc12d", "/srv/app", "x"), do("SessionLabelIsPlaceholder", "abcdef", "/srv/app", "x"), do("SessionLabelIsPlaceholder", "s-abcdef", "/srv/app", "x"), do("SessionLabelIsPlaceholder", "abcdefa", "/srv/app", "x"),
+			do("SessionLabelIsPlaceholder", "abc12", "/srv/app", "x"), do("SessionLabelIsPlaceholder", "A1-20", "/srv/app", "x"), do("SessionLabelIsPlaceholder", "ABC-", "/srv/app", "x"), do("SessionLabelIsPlaceholder", "0a1b2c3d-0a1b-4c3d-8e9f-0a1b2c3d4e5f", "/srv/app", "x"), do("SessionLabelIsPlaceholder", "0a1b2c3d-wxyz-4c3d", "/srv/app", "x"),
+			do("SessionLabelIsPlaceholder", strings.Repeat("é", 48), "/srv/"+strings.Repeat("é", 48), "x"), do("SessionLabelIsPlaceholder", strings.Repeat("é", 47), "/srv/"+strings.Repeat("é", 48), "x"), do("SessionLabelIsPlaceholder", strings.Repeat("é", 49), "/srv/"+strings.Repeat("é", 49), "x"),
+			do("SessionLabelIsPlaceholder", strings.Repeat("é", 48), "/srv/"+strings.Repeat("é", 49), "x"), do("SessionLabelIsPlaceholder", strings.Repeat("é", 44), "/srv/"+strings.Repeat("é", 44)+"._ \ttail", "x")),
+		aScene(t, "texts that are not UTF-8", also(
+			`INSERT INTO session_exit_screens (session_id, text, cols, rows, exit_code, exit_signal, exited_at) VALUES ('here', CAST(x'61ff62' AS TEXT), 80, 24, 0, '', '2025-01-01T00:00:00Z')`,
+			`INSERT INTO kept_conversations (resume_id, agent, source_path, bytes, stored_bytes, copied_at, released_at, deleted_at, deleted_by) VALUES ('c-odd', 'claude', CAST(x'2f61ff62' AS TEXT), 1, 1, '', '', '', '')`),
+			do("GetSessionExitScreen", "here"), do("KeptConversation", "claude", "c-odd"), do("KeptConversations")),
 		aScene(t, "adding sessions", sessionSeeds,
 			do("MarkSessionIntentionalClose", "closing", at("01")), do("AddCheckedUnlessTeardown", newSession(made{"id": "closing"}), ""), do("AddChecked", newSession(made{"id": "closing"}), "Closing"), do("AddChecked", newSession(made{"id": "gone"}), ""), do("AddCheckedUnlessTeardown", newSession(made{"id": "gone"}), ""),
 			do("AddChecked", newSession(made{"profile_id": "profile-gone"}), ""), do("AddChecked", newSession(made{"profile_id": "no \"profile\""}), ""), do("AddChecked", newSession(made{"agent": "  "}), ""), do("Get", "new"),

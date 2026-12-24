@@ -319,6 +319,12 @@ impl Files<'_> {
         compare(&before, &after)
     }
 
+    fn add_pr(&self, pr: &mut PR) -> Result<()> {
+        let tx = self.begin()?;
+        save(&tx, pr)?;
+        Ok(tx.commit()?)
+    }
+
     fn forget_prs(&self, kept: &HashSet<String>) -> Result<Vec<String>> {
         let tx = self.begin()?;
         let pair = |row: &Row| Ok((row.get(0)?, row.get(1)?));
@@ -495,13 +501,18 @@ impl Store {
         self.0.locked(move |files| files.forget_prs(&hosts)).await
     }
 
-    pub async fn add_pr(&self, mut pr: PR) {
+    /// The given one gets the id and the host that it lacked.
+    pub async fn add_pr(&self, pr: &mut PR) {
+        let mut given = pr.clone();
         let add = move |files: &mut Files| {
-            let tx = files.begin()?;
-            save(&tx, &mut pr)?;
-            Ok(tx.commit()?)
+            let added = files.add_pr(&mut given);
+            Ok((given, added))
         };
-        self.0.or_log("AddPR", self.0.locked(add).await);
+        let added = self.0.locked(add).await.and_then(|(given, added)| {
+            *pr = given;
+            added
+        });
+        self.0.or_log("AddPR", added);
     }
 
     /// Those in one state, or all, and whether each has something that the user has not seen.

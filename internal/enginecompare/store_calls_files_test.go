@@ -28,8 +28,9 @@ func (p picker) generation() string { return p.one("g1", "g2", "g3", "g4", "g5")
 
 func (p picker) phase() string { return p.one("saving", "saving", "saved", "restoring") }
 
+// savedCheckout is mostly of one folder and branch, so that a later one supersedes an earlier one.
 func (p picker) savedCheckout() map[string]any {
-	return map[string]any{"Generation": p.generation(), "MainRepo": p.checkoutRepo(), "Path": p.worktreePath(), "Branch": p.branch(), "Ref": p.text(), "Commit": p.text(), "Head": p.text(), "GitDir": "/g", "Owner": p.one("profile-work", ""),
+	return map[string]any{"Generation": p.generation(), "MainRepo": p.one("/r1", "/r1", "/r1", "/r2"), "Path": p.one("/w/1", "/w/1", "/w/1", "/w/2"), "Branch": p.one("main", "main", "main", "b1"), "Ref": p.text(), "Commit": p.text(), "Head": p.text(), "GitDir": "/g", "Owner": p.one("profile-work", ""),
 		"Ignored": p.some(2, func() any { return p.text() }), "Plugins": p.setupPlugins(),
 		"Setup": p.some(2, func() any {
 			setup := map[string]any{"plugin": p.text(), "rebuildable": p.some(2, func() any { return map[string]any{"path": p.text(), "from": p.one("", "x"), "sha256": p.one("", "0")} })}
@@ -51,14 +52,17 @@ func (p picker) fileUse() map[string]any {
 		"At": fmt.Sprintf("%s-01-0%dT%02d:%02d:%02d.%dZ", year, 1+p.Intn(9), p.Intn(24), p.Intn(60), p.Intn(60), p.Intn(10))}
 }
 
-func (p picker) prID() string { return fmt.Sprintf("%s:%s#%d", p.prHost(), p.prRepo(), 1+p.Intn(4)) }
+func (p picker) prID() string { return fmt.Sprintf("%s:%s#%d", p.prHost(), p.prRepo(), p.prNumber()) }
+
+// prNumber is of few, so that a look for one pull request mostly finds it.
+func (p picker) prNumber() int { return 1 + p.Intn(2) }
 
 func (p picker) prHost() string { return p.one("github.com", "github.com", "git.example.com") }
 
 func (p picker) prRepo() string { return p.one("o/a", "o/b", "o/muted") }
 
 func (p picker) pr(host string) map[string]any {
-	repo, number := p.prRepo(), 1+p.Intn(4)
+	repo, number := p.prRepo(), p.prNumber()
 	pr := map[string]any{"id": fmt.Sprintf("%s:%s#%d", host, repo, number), "host": host, "repo": repo, "number": number, "title": p.text(), "url": "https://" + host, "author": p.one("me", "you"),
 		"role": p.one("author", "reviewer"), "state": p.one("waiting", "working"), "reason": p.one("", "review_needed"), "muted": p.Intn(4) == 0, "approved_by_me": p.Intn(4) == 0,
 		"details_fetched": p.flip(), "comment_count": p.Intn(4), "head_sha": p.one("", "s1", "s2"), "ci_status": p.one("", "pending", "success", "failure")}
@@ -98,7 +102,7 @@ func (p picker) movedHome() []any {
 }
 
 func init() {
-	for _, op := range []string{"Snapshot", "BuildMovedHome", "BuildMovedOutpost"} {
+	for _, op := range []string{"Snapshot", "BuildMovedHome", "BuildMovedOutpost", "ReplacePRsOfHosts", "ForgetPRsOfHostsOtherThan"} {
 		seldom[op] = true
 	}
 	madeUpStoreSeeds = append(madeUpStoreSeeds, storeplay.Seed{File: "snapshot", SQL: `CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY); INSERT INTO schema_migrations VALUES (3)`})
@@ -122,6 +126,14 @@ func init() {
 		`INSERT INTO session_pull_requests (session_id, pr_id, repository, number, url, created_at, state, head_sha, head_branch) VALUES ('here', 'p-1', 'o/a', 1, 'u1', '', 'merged', 'sha', 'one')`,
 	} {
 		madeUpStoreSeeds = append(madeUpStoreSeeds, storeplay.Seed{File: "home", SQL: sql})
+	}
+
+	for _, host := range []string{"github.com", "git.example.com"} {
+		for _, repo := range []string{"o/a", "o/b", "o/muted"} {
+			for number := 1; number <= 2; number++ {
+				madeUpStoreSeeds = append(madeUpStoreSeeds, storeplay.Seed{File: "home", SQL: fmt.Sprintf(`INSERT INTO prs (id, host, repo, number, title, url, author, role, state, reason) VALUES ('%[1]s:%[2]s#%[3]d', '%[1]s', '%[2]s', %[3]d, 'seeded', '', 'me', 'author', 'waiting', '')`, host, repo, number)})
+			}
+		}
 	}
 
 	repo := func(p picker) []any { return []any{p.checkoutRepo()} }
@@ -205,7 +217,7 @@ func init() {
 
 		"ReplacePRsOfHosts": func(p picker) []any { return []any{p.polled()} },
 		"ForgetPRsOfHostsOtherThan": func(p picker) []any {
-			return []any{map[string]any{"github.com": p.Intn(4) > 0, "git.example.com": p.Intn(4) > 0}}
+			return []any{map[string]any{"github.com": p.Intn(8) > 0, "git.example.com": p.Intn(8) > 0}}
 		},
 		"AddPR":   func(p picker) []any { return []any{p.pr(p.prHost())} },
 		"ListPRs": func(p picker) []any { return []any{p.one("", "waiting", "working")} },
@@ -217,7 +229,7 @@ func init() {
 			if p.flip() {
 				mergeable = p.flip()
 			}
-			return []any{fmt.Sprintf("%s:o/muted#%d", p.prHost(), 1+p.Intn(4)), mergeable, p.one("", "clean"), p.one("pending", "success"), p.one("", "approved"), p.one("", "s1", "s2"), p.one("", "b")}
+			return []any{fmt.Sprintf("%s:o/muted#%d", p.prHost(), p.prNumber()), mergeable, p.one("", "clean"), p.one("pending", "success"), p.one("", "approved"), p.one("", "s1", "s2"), p.one("", "b")}
 		},
 		"ListPRsByRepo":              prRepo,
 		"ListPRsByRepoHost":          func(p picker) []any { return []any{p.prRepo(), p.prHost()} },

@@ -3,6 +3,7 @@
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 
+use attn_foundation::setting::SECRET_IN_DATABASE;
 use attn_protocol::PR;
 use attn_rt::{CancelCtx, golang};
 use attn_store::{
@@ -10,9 +11,17 @@ use attn_store::{
     Store, Worktree, WorktreeObservation, build_moved_home, build_moved_outpost, expand_from_home,
     follow_notebook,
 };
+use rusqlite::Connection;
 use serde_json::{Value, json};
 
 use super::{Given, World, connect, execute, path, time, told};
+
+/// What Go does with the secrets of a moved home where there is no keychain.
+fn keep_in_database(tx: &Connection) -> Result<()> {
+    let shown = "UPDATE main.settings SET value = ? WHERE key IN (SELECT key FROM main.secrets)";
+    tx.execute(shown, [SECRET_IN_DATABASE])?;
+    Ok(())
+}
 
 /// The object without those of the fields that Go leaves out when they are empty.
 fn without_empty(mut object: Value, fields: &[&str]) -> Value {
@@ -288,7 +297,12 @@ async fn pull_requests(store: &Store, op: &str, given: &mut Given<'_>) -> Option
                 Value::from,
             )
         }
-        "AddPR" => told(store.add_pr(given.take()).await),
+        "AddPR" => told(store.add_pr(&mut given.take()).await),
+        "Given.AddPR" => {
+            let mut pr = given.take();
+            store.add_pr(&mut pr).await;
+            told(pr)
+        }
         "ListPRs" => told(store.prs(&given.text()).await),
         "ToggleMutePR" => told(store.toggle_mute_pr(&given.text()).await),
         "GetPR" => told(store.pr(&given.text()).await),
@@ -342,7 +356,7 @@ async fn home_move(world: &World, op: &str, given: &mut Given<'_>) -> Option<Res
             let schema = connect(&path(&world.dir, "home"))
                 .query_row(newest, [], |row| row.get(0))
                 .unwrap();
-            build_moved_home(&ctx, moved, files, schema, |_| Ok(())).await
+            build_moved_home(&ctx, moved, files, schema, keep_in_database).await
         }
         "BuildMovedOutpost" => {
             let (snapshot, out) = (PathBuf::from(given.text()), PathBuf::from(given.text()));

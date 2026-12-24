@@ -34,7 +34,7 @@ import (
 // it answers, or anything when it answers nothing: what such a hook hears is told. "{folder}" in what is given and answered
 // is the world's folder. A struct with unexported fields, which JSON cannot carry, is given as a
 // number: 0 for the last one that a call answered, 1 for the one before it. Its name before a method asks the first of
-// the arguments.
+// the arguments. "Given." before a name also answers what its pointers hold after the call.
 type Call struct {
 	Op   string `json:"op"`
 	Args []any  `json:"args"`
@@ -201,8 +201,9 @@ func (w *World) answer(call Call) any {
 		}
 		return nil
 	}
-	on, name, given := reflect.ValueOf(w.store), call.Op, call.Args
-	if part, method, ok := strings.Cut(call.Op, "."); ok && on.MethodByName(part).IsValid() {
+	op, tellGiven := strings.CutPrefix(call.Op, "Given.")
+	on, name, given := reflect.ValueOf(w.store), op, call.Args
+	if part, method, ok := strings.Cut(op, "."); ok && on.MethodByName(part).IsValid() {
 		on, name = on.MethodByName(part).Call(nil)[0], method
 	} else if ok {
 		var err error
@@ -275,6 +276,11 @@ func (w *World) answer(call Call) any {
 			opaque = append(opaque, out)
 		}
 		answers = append(answers, Told(out))
+	}
+	for _, arg := range in {
+		if tellGiven && arg.Kind() == reflect.Pointer {
+			answers = append(answers, Told(arg))
+		}
 	}
 	for _, out := range opaque {
 		if w.opaque == nil {

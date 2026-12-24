@@ -841,6 +841,201 @@
    }
   },
   {
+   "name": "a worktree that is added again",
+   "seeds": null,
+   "calls": [
+    {
+     "op": "AddWorktree",
+     "args": [
+      {
+       "Setup": {
+        "Known": true,
+        "Plugins": [
+         "p",
+         "q"
+        ]
+       },
+       "branch": "b",
+       "created_at": "2025-01-01T05:30:00+05:30",
+       "main_repo": "/r",
+       "origin": "git",
+       "path": "/w/one"
+      }
+     ],
+     "answer": true
+    },
+    {
+     "op": "AddWorktree",
+     "args": [
+      {
+       "branch": "b",
+       "created_at": "2025-01-01T05:30:00+05:30",
+       "main_repo": "/r",
+       "origin": "git",
+       "path": "/w/one"
+      }
+     ],
+     "answer": true
+    },
+    {
+     "op": "GetWorktree",
+     "args": [
+      "/w/one"
+     ],
+     "answer": {
+      "branch": "b",
+      "created_at": "2025-01-01T00:00:00.000000000Z",
+      "main_repo": "/r",
+      "origin": "git",
+      "path": "/w/one"
+     }
+    },
+    {
+     "op": "Rows",
+     "args": [
+      "machine.worktrees"
+     ],
+     "answer": [
+      {
+       "branch": "b",
+       "created_at": "2025-01-01T05:30:00+05:30",
+       "detached": 0,
+       "dirty": 0,
+       "dirty_files": 0,
+       "head_sha": "",
+       "last_activity_at": "",
+       "main_repo": "/r",
+       "merged_signal": "",
+       "observed_at": "",
+       "origin": "git",
+       "path": "/w/one",
+       "pinned_at": "",
+       "prunable": 0,
+       "refresh_error": "",
+       "setup_plugins": "[\"p\",\"q\"]",
+       "stashes": 0,
+       "sweep_at": "",
+       "sweep_reason": "",
+       "sweep_status": "",
+       "unpushed": 0
+      }
+     ]
+    },
+    {
+     "op": "SetWorktreePin",
+     "args": [
+      "/w/one",
+      true,
+      "2025-01-01T00:00:01Z"
+     ],
+     "answer": true
+    },
+    {
+     "op": "ForgetWorktreeRepository",
+     "args": [
+      "/r"
+     ],
+     "answer": null
+    },
+    {
+     "op": "AddWorktree",
+     "args": [
+      {
+       "branch": "b",
+       "created_at": "2025-01-01T05:30:00+05:30",
+       "main_repo": "/r",
+       "origin": "git",
+       "path": "/w/one"
+      }
+     ],
+     "answer": true
+    },
+    {
+     "op": "GetWorktree",
+     "args": [
+      "/w/one"
+     ],
+     "answer": {
+      "branch": "b",
+      "created_at": "2025-01-01T00:00:00.000000000Z",
+      "main_repo": "/r",
+      "origin": "git",
+      "path": "/w/one",
+      "pinned_at": "2025-01-01T05:30:01+05:30"
+     }
+    },
+    {
+     "op": "SetWorktreePin",
+     "args": [
+      "/w/one",
+      false,
+      "2025-01-01T00:00:02Z"
+     ],
+     "answer": true
+    },
+    {
+     "op": "ForgetWorktreeRepository",
+     "args": [
+      "/r"
+     ],
+     "answer": null
+    },
+    {
+     "op": "AddWorktree",
+     "args": [
+      {
+       "branch": "b",
+       "created_at": "2025-01-01T05:30:00+05:30",
+       "main_repo": "/r",
+       "origin": "git",
+       "path": "/w/one"
+      }
+     ],
+     "answer": true
+    },
+    {
+     "op": "GetWorktree",
+     "args": [
+      "/w/one"
+     ],
+     "answer": {
+      "branch": "b",
+      "created_at": "2025-01-01T00:00:00.000000000Z",
+      "main_repo": "/r",
+      "origin": "git",
+      "path": "/w/one"
+     }
+    }
+   ],
+   "rows": {
+    "machine.worktrees": [
+     {
+      "branch": "b",
+      "created_at": "2025-01-01T05:30:00+05:30",
+      "detached": 0,
+      "dirty": 0,
+      "dirty_files": 0,
+      "head_sha": "",
+      "last_activity_at": "",
+      "main_repo": "/r",
+      "merged_signal": "",
+      "observed_at": "",
+      "origin": "git",
+      "path": "/w/one",
+      "pinned_at": "",
+      "prunable": 0,
+      "refresh_error": "",
+      "setup_plugins": null,
+      "stashes": 0,
+      "sweep_at": "",
+      "sweep_reason": "",
+      "sweep_status": "",
+      "unpushed": 0
+     }
+    ]
+   }
+  },
+  {
    "name": "the log of the sweep, and branches",
    "seeds": [
     {
@@ -2600,6 +2795,88 @@
      }
     ]
    }
+  },
+  {
+   "name": "fresh and edited files",
+   "seeds": [
+    {
+     "file": "home",
+     "sql": "INSERT INTO file_activity (path, source, session_id, last_at, count, host, use_score, profile_id) VALUES ('/fresh/once-now', 'opened', NULL, strftime('%Y-%m-%dT%H:%M:%S+05:30', 'now', '+330 minutes', '-0 seconds'), 1, 'box', 1, 'profile-work')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO file_activity (path, source, session_id, last_at, count, host, use_score, profile_id) VALUES ('/fresh/often', 'opened', NULL, strftime('%Y-%m-%dT%H:%M:%S+05:30', 'now', '+330 minutes', '-18000 seconds'), 1, 'box', 200, 'profile-work')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO file_activity (path, source, session_id, last_at, count, host, use_score, profile_id) VALUES ('/fresh/more-often', 'opened', NULL, strftime('%Y-%m-%dT%H:%M:%S+05:30', 'now', '+330 minutes', '-18000 seconds'), 1, 'box', 500, 'profile-work')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO file_activity (path, source, session_id, last_at, count, host, use_score, profile_id) VALUES ('/weight/opened-more', 'opened', NULL, strftime('%Y-%m-%dT%H:%M:%S+05:30', 'now', '+330 minutes', '-36000 seconds'), 1, 'box', 70, 'profile-work')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO file_activity (path, source, session_id, last_at, count, host, use_score, profile_id) VALUES ('/weight/edited', 'edited', NULL, strftime('%Y-%m-%dT%H:%M:%S+05:30', 'now', '+330 minutes', '-36000 seconds'), 1, 'box', 100, 'profile-work')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO file_activity (path, source, session_id, last_at, count, host, use_score, profile_id) VALUES ('/weight/opened-less', 'opened', NULL, strftime('%Y-%m-%dT%H:%M:%S+05:30', 'now', '+330 minutes', '-36000 seconds'), 1, 'box', 50, 'profile-work')"
+    }
+   ],
+   "calls": [
+    {
+     "op": "GetRecentFiles",
+     "args": [
+      "profile-work"
+     ],
+     "answer": [
+      {
+       "count": 1,
+       "host": "box",
+       "last_at": "nowT+05:30",
+       "path": "/fresh/more-often",
+       "source": "opened"
+      },
+      {
+       "count": 1,
+       "host": "box",
+       "last_at": "nowT+05:30",
+       "path": "/fresh/once-now",
+       "source": "opened"
+      },
+      {
+       "count": 1,
+       "host": "box",
+       "last_at": "nowT+05:30",
+       "path": "/fresh/often",
+       "source": "opened"
+      },
+      {
+       "count": 1,
+       "host": "box",
+       "last_at": "nowT+05:30",
+       "path": "/weight/opened-more",
+       "source": "opened"
+      },
+      {
+       "count": 1,
+       "host": "box",
+       "last_at": "nowT+05:30",
+       "path": "/weight/edited",
+       "source": "edited"
+      },
+      {
+       "count": 1,
+       "host": "box",
+       "last_at": "nowT+05:30",
+       "path": "/weight/opened-less",
+       "source": "opened"
+      }
+     ]
+    }
+   ],
+   "rows": {}
   },
   {
    "name": "recent locations",
@@ -5022,6 +5299,613 @@
    }
   },
   {
+   "name": "how old the heat of pull requests is",
+   "seeds": [
+    {
+     "file": "home",
+     "sql": "INSERT INTO prs (id, repo, number, title, url, role, state, reason, details_fetched, details_fetched_at, heat_state, last_heat_activity_at) VALUES ('h:r#1', 'r', 1, '', '', 'author', 's', '', 1, strftime('%Y-%m-%dT%H:%M:%S+05:30', 'now', '+330 minutes', '-120 seconds'), 'hot', strftime('%Y-%m-%dT%H:%M:%S+05:30', 'now', '+330 minutes', '-120 seconds'))"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO prs (id, repo, number, title, url, role, state, reason, details_fetched, details_fetched_at, heat_state, last_heat_activity_at) VALUES ('h:r#2', 'r', 2, '', '', 'author', 's', '', 1, strftime('%Y-%m-%dT%H:%M:%S+05:30', 'now', '+330 minutes', '-240 seconds'), 'hot', strftime('%Y-%m-%dT%H:%M:%S+05:30', 'now', '+330 minutes', '-240 seconds'))"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO prs (id, repo, number, title, url, role, state, reason, details_fetched, details_fetched_at, heat_state, last_heat_activity_at) VALUES ('h:r#3', 'r', 3, '', '', 'author', 's', '', 1, strftime('%Y-%m-%dT%H:%M:%S+05:30', 'now', '+330 minutes', '-540 seconds'), 'warm', strftime('%Y-%m-%dT%H:%M:%S+05:30', 'now', '+330 minutes', '-540 seconds'))"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO prs (id, repo, number, title, url, role, state, reason, details_fetched, details_fetched_at, heat_state, last_heat_activity_at) VALUES ('h:r#4', 'r', 4, '', '', 'author', 's', '', 1, strftime('%Y-%m-%dT%H:%M:%S+05:30', 'now', '+330 minutes', '-660 seconds'), 'warm', strftime('%Y-%m-%dT%H:%M:%S+05:30', 'now', '+330 minutes', '-660 seconds'))"
+    }
+   ],
+   "calls": [
+    {
+     "op": "DecayHeatStates",
+     "args": [],
+     "answer": null
+    },
+    {
+     "op": "ListPRs",
+     "args": [
+      ""
+     ],
+     "answer": [
+      {
+       "approved_by_me": false,
+       "author": "",
+       "comment_count": 0,
+       "details_fetched": true,
+       "details_fetched_at": "nowT+05:30",
+       "has_new_changes": false,
+       "heat_state": "hot",
+       "host": "github.com",
+       "id": "h:r#1",
+       "last_heat_activity_at": "nowT+05:30",
+       "muted": false,
+       "number": 1,
+       "reason": "",
+       "repo": "r",
+       "role": "author",
+       "state": "s",
+       "title": "",
+       "url": ""
+      },
+      {
+       "approved_by_me": false,
+       "author": "",
+       "comment_count": 0,
+       "details_fetched": true,
+       "details_fetched_at": "nowT+05:30",
+       "has_new_changes": false,
+       "heat_state": "warm",
+       "host": "github.com",
+       "id": "h:r#2",
+       "last_heat_activity_at": "nowT+05:30",
+       "muted": false,
+       "number": 2,
+       "reason": "",
+       "repo": "r",
+       "role": "author",
+       "state": "s",
+       "title": "",
+       "url": ""
+      },
+      {
+       "approved_by_me": false,
+       "author": "",
+       "comment_count": 0,
+       "details_fetched": true,
+       "details_fetched_at": "nowT+05:30",
+       "has_new_changes": false,
+       "heat_state": "warm",
+       "host": "github.com",
+       "id": "h:r#3",
+       "last_heat_activity_at": "nowT+05:30",
+       "muted": false,
+       "number": 3,
+       "reason": "",
+       "repo": "r",
+       "role": "author",
+       "state": "s",
+       "title": "",
+       "url": ""
+      },
+      {
+       "approved_by_me": false,
+       "author": "",
+       "comment_count": 0,
+       "details_fetched": true,
+       "details_fetched_at": "nowT+05:30",
+       "has_new_changes": false,
+       "heat_state": "cold",
+       "host": "github.com",
+       "id": "h:r#4",
+       "last_heat_activity_at": "nowT+05:30",
+       "muted": false,
+       "number": 4,
+       "reason": "",
+       "repo": "r",
+       "role": "author",
+       "state": "s",
+       "title": "",
+       "url": ""
+      }
+     ]
+    }
+   ],
+   "rows": {
+    "home.prs": [
+     {
+      "approved_by_me": 0,
+      "author": "",
+      "ci_status": null,
+      "comment_count": 0,
+      "details_fetched": 1,
+      "details_fetched_at": "nowT+05:30",
+      "head_branch": null,
+      "head_sha": null,
+      "heat_state": "cold",
+      "host": "github.com",
+      "id": "h:r#4",
+      "last_heat_activity_at": "nowT+05:30",
+      "merge_queue_position": null,
+      "merge_queue_state": null,
+      "mergeable": null,
+      "mergeable_state": null,
+      "muted": 0,
+      "number": 4,
+      "reason": "",
+      "repo": "r",
+      "review_status": null,
+      "role": "author",
+      "state": "s",
+      "title": "",
+      "url": ""
+     },
+     {
+      "approved_by_me": 0,
+      "author": "",
+      "ci_status": null,
+      "comment_count": 0,
+      "details_fetched": 1,
+      "details_fetched_at": "nowT+05:30",
+      "head_branch": null,
+      "head_sha": null,
+      "heat_state": "hot",
+      "host": "github.com",
+      "id": "h:r#1",
+      "last_heat_activity_at": "nowT+05:30",
+      "merge_queue_position": null,
+      "merge_queue_state": null,
+      "mergeable": null,
+      "mergeable_state": null,
+      "muted": 0,
+      "number": 1,
+      "reason": "",
+      "repo": "r",
+      "review_status": null,
+      "role": "author",
+      "state": "s",
+      "title": "",
+      "url": ""
+     },
+     {
+      "approved_by_me": 0,
+      "author": "",
+      "ci_status": null,
+      "comment_count": 0,
+      "details_fetched": 1,
+      "details_fetched_at": "nowT+05:30",
+      "head_branch": null,
+      "head_sha": null,
+      "heat_state": "warm",
+      "host": "github.com",
+      "id": "h:r#2",
+      "last_heat_activity_at": "nowT+05:30",
+      "merge_queue_position": null,
+      "merge_queue_state": null,
+      "mergeable": null,
+      "mergeable_state": null,
+      "muted": 0,
+      "number": 2,
+      "reason": "",
+      "repo": "r",
+      "review_status": null,
+      "role": "author",
+      "state": "s",
+      "title": "",
+      "url": ""
+     },
+     {
+      "approved_by_me": 0,
+      "author": "",
+      "ci_status": null,
+      "comment_count": 0,
+      "details_fetched": 1,
+      "details_fetched_at": "nowT+05:30",
+      "head_branch": null,
+      "head_sha": null,
+      "heat_state": "warm",
+      "host": "github.com",
+      "id": "h:r#3",
+      "last_heat_activity_at": "nowT+05:30",
+      "merge_queue_position": null,
+      "merge_queue_state": null,
+      "mergeable": null,
+      "mergeable_state": null,
+      "muted": 0,
+      "number": 3,
+      "reason": "",
+      "repo": "r",
+      "review_status": null,
+      "role": "author",
+      "state": "s",
+      "title": "",
+      "url": ""
+     }
+    ]
+   }
+  },
+  {
+   "name": "how old the details of pull requests are",
+   "seeds": [
+    {
+     "file": "home",
+     "sql": "INSERT INTO prs (id, repo, number, title, url, role, state, reason, details_fetched, details_fetched_at, heat_state, last_heat_activity_at) VALUES ('h:r#1', 'r', 1, '', '', 'author', 's', '', 1, strftime('%Y-%m-%dT%H:%M:%S+05:30', 'now', '+330 minutes', '-10 seconds'), 'hot', strftime('%Y-%m-%dT%H:%M:%S+05:30', 'now', '+330 minutes', '-10 seconds'))"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO prs (id, repo, number, title, url, role, state, reason, details_fetched, details_fetched_at, heat_state, last_heat_activity_at) VALUES ('h:r#2', 'r', 2, '', '', 'author', 's', '', 1, strftime('%Y-%m-%dT%H:%M:%S+05:30', 'now', '+330 minutes', '-50 seconds'), 'hot', strftime('%Y-%m-%dT%H:%M:%S+05:30', 'now', '+330 minutes', '-50 seconds'))"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO prs (id, repo, number, title, url, role, state, reason, details_fetched, details_fetched_at, heat_state, last_heat_activity_at) VALUES ('h:r#3', 'r', 3, '', '', 'author', 's', '', 1, strftime('%Y-%m-%dT%H:%M:%S+05:30', 'now', '+330 minutes', '-60 seconds'), 'warm', strftime('%Y-%m-%dT%H:%M:%S+05:30', 'now', '+330 minutes', '-60 seconds'))"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO prs (id, repo, number, title, url, role, state, reason, details_fetched, details_fetched_at, heat_state, last_heat_activity_at) VALUES ('h:r#4', 'r', 4, '', '', 'author', 's', '', 1, strftime('%Y-%m-%dT%H:%M:%S+05:30', 'now', '+330 minutes', '-180 seconds'), 'warm', strftime('%Y-%m-%dT%H:%M:%S+05:30', 'now', '+330 minutes', '-180 seconds'))"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO prs (id, repo, number, title, url, role, state, reason, details_fetched, details_fetched_at, heat_state, last_heat_activity_at) VALUES ('h:r#5', 'r', 5, '', '', 'author', 's', '', 1, strftime('%Y-%m-%dT%H:%M:%S+05:30', 'now', '+330 minutes', '-540 seconds'), 'cold', strftime('%Y-%m-%dT%H:%M:%S+05:30', 'now', '+330 minutes', '-540 seconds'))"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO prs (id, repo, number, title, url, role, state, reason, details_fetched, details_fetched_at, heat_state, last_heat_activity_at) VALUES ('h:r#6', 'r', 6, '', '', 'author', 's', '', 1, strftime('%Y-%m-%dT%H:%M:%S+05:30', 'now', '+330 minutes', '-660 seconds'), 'cold', strftime('%Y-%m-%dT%H:%M:%S+05:30', 'now', '+330 minutes', '-660 seconds'))"
+    }
+   ],
+   "calls": [
+    {
+     "op": "GetPRsNeedingDetailRefresh",
+     "args": [],
+     "answer": [
+      {
+       "approved_by_me": false,
+       "author": "",
+       "comment_count": 0,
+       "details_fetched": true,
+       "details_fetched_at": "nowT+05:30",
+       "has_new_changes": false,
+       "heat_state": "hot",
+       "host": "github.com",
+       "id": "h:r#2",
+       "last_heat_activity_at": "nowT+05:30",
+       "muted": false,
+       "number": 2,
+       "reason": "",
+       "repo": "r",
+       "role": "author",
+       "state": "s",
+       "title": "",
+       "url": ""
+      },
+      {
+       "approved_by_me": false,
+       "author": "",
+       "comment_count": 0,
+       "details_fetched": true,
+       "details_fetched_at": "nowT+05:30",
+       "has_new_changes": false,
+       "heat_state": "warm",
+       "host": "github.com",
+       "id": "h:r#4",
+       "last_heat_activity_at": "nowT+05:30",
+       "muted": false,
+       "number": 4,
+       "reason": "",
+       "repo": "r",
+       "role": "author",
+       "state": "s",
+       "title": "",
+       "url": ""
+      },
+      {
+       "approved_by_me": false,
+       "author": "",
+       "comment_count": 0,
+       "details_fetched": true,
+       "details_fetched_at": "nowT+05:30",
+       "has_new_changes": false,
+       "heat_state": "cold",
+       "host": "github.com",
+       "id": "h:r#6",
+       "last_heat_activity_at": "nowT+05:30",
+       "muted": false,
+       "number": 6,
+       "reason": "",
+       "repo": "r",
+       "role": "author",
+       "state": "s",
+       "title": "",
+       "url": ""
+      }
+     ]
+    }
+   ],
+   "rows": {}
+  },
+  {
+   "name": "checks that ended since a visit",
+   "seeds": [
+    {
+     "file": "home",
+     "sql": "INSERT INTO prs (id, repo, number, title, url, role, state, reason, ci_status, approved_by_me) VALUES ('h:r#1', 'r', 1, '', '', 'reviewer', 's', '', 'success', 1)"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO pr_interactions (pr_id, last_seen_sha, last_seen_comment_count, last_seen_ci_status) VALUES ('h:r#1', '', 0, 'pending')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO prs (id, repo, number, title, url, role, state, reason, ci_status, approved_by_me) VALUES ('h:r#2', 'r', 2, '', '', 'reviewer', 's', '', 'success', 0)"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO pr_interactions (pr_id, last_seen_sha, last_seen_comment_count, last_seen_ci_status) VALUES ('h:r#2', '', 0, 'pending')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO prs (id, repo, number, title, url, role, state, reason, ci_status, approved_by_me) VALUES ('h:r#3', 'r', 3, '', '', 'reviewer', 's', '', 'failure', 1)"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO pr_interactions (pr_id, last_seen_sha, last_seen_comment_count, last_seen_ci_status) VALUES ('h:r#3', '', 0, 'pending')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO prs (id, repo, number, title, url, role, state, reason, ci_status, approved_by_me) VALUES ('h:r#4', 'r', 4, '', '', 'author', 's', '', 'failure', 0)"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO pr_interactions (pr_id, last_seen_sha, last_seen_comment_count, last_seen_ci_status) VALUES ('h:r#4', '', 0, 'pending')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO prs (id, repo, number, title, url, role, state, reason, ci_status, approved_by_me) VALUES ('h:r#5', 'r', 5, '', '', 'reviewer', 's', '', 'pending', 1)"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO pr_interactions (pr_id, last_seen_sha, last_seen_comment_count, last_seen_ci_status) VALUES ('h:r#5', '', 0, 'pending')"
+    }
+   ],
+   "calls": [
+    {
+     "op": "ListPRs",
+     "args": [
+      ""
+     ],
+     "answer": [
+      {
+       "approved_by_me": true,
+       "author": "",
+       "ci_status": "success",
+       "comment_count": 0,
+       "details_fetched": false,
+       "has_new_changes": true,
+       "heat_state": "cold",
+       "host": "github.com",
+       "id": "h:r#1",
+       "muted": false,
+       "number": 1,
+       "reason": "",
+       "repo": "r",
+       "role": "reviewer",
+       "state": "s",
+       "title": "",
+       "url": ""
+      },
+      {
+       "approved_by_me": false,
+       "author": "",
+       "ci_status": "success",
+       "comment_count": 0,
+       "details_fetched": false,
+       "has_new_changes": false,
+       "heat_state": "cold",
+       "host": "github.com",
+       "id": "h:r#2",
+       "muted": false,
+       "number": 2,
+       "reason": "",
+       "repo": "r",
+       "role": "reviewer",
+       "state": "s",
+       "title": "",
+       "url": ""
+      },
+      {
+       "approved_by_me": true,
+       "author": "",
+       "ci_status": "failure",
+       "comment_count": 0,
+       "details_fetched": false,
+       "has_new_changes": true,
+       "heat_state": "cold",
+       "host": "github.com",
+       "id": "h:r#3",
+       "muted": false,
+       "number": 3,
+       "reason": "",
+       "repo": "r",
+       "role": "reviewer",
+       "state": "s",
+       "title": "",
+       "url": ""
+      },
+      {
+       "approved_by_me": false,
+       "author": "",
+       "ci_status": "failure",
+       "comment_count": 0,
+       "details_fetched": false,
+       "has_new_changes": true,
+       "heat_state": "cold",
+       "host": "github.com",
+       "id": "h:r#4",
+       "muted": false,
+       "number": 4,
+       "reason": "",
+       "repo": "r",
+       "role": "author",
+       "state": "s",
+       "title": "",
+       "url": ""
+      },
+      {
+       "approved_by_me": true,
+       "author": "",
+       "ci_status": "pending",
+       "comment_count": 0,
+       "details_fetched": false,
+       "has_new_changes": false,
+       "heat_state": "cold",
+       "host": "github.com",
+       "id": "h:r#5",
+       "muted": false,
+       "number": 5,
+       "reason": "",
+       "repo": "r",
+       "role": "reviewer",
+       "state": "s",
+       "title": "",
+       "url": ""
+      }
+     ]
+    }
+   ],
+   "rows": {}
+  },
+  {
+   "name": "a pull request that is added learns its id and host",
+   "seeds": null,
+   "calls": [
+    {
+     "op": "Given.AddPR",
+     "args": [
+      {
+       "author": "",
+       "host": "",
+       "id": "o/old#8",
+       "number": 0,
+       "reason": "",
+       "repo": "",
+       "role": "author",
+       "state": "waiting",
+       "title": "t",
+       "url": "u"
+      }
+     ],
+     "answer": {
+      "approved_by_me": false,
+      "author": "",
+      "details_fetched": false,
+      "has_new_changes": false,
+      "host": "github.com",
+      "id": "github.com:o/old#8",
+      "muted": false,
+      "number": 8,
+      "reason": "",
+      "repo": "o/old",
+      "role": "author",
+      "state": "waiting",
+      "title": "t",
+      "url": "u"
+     }
+    },
+    {
+     "op": "Given.AddPR",
+     "args": [
+      {
+       "author": "",
+       "host": "",
+       "id": "",
+       "number": 9,
+       "reason": "",
+       "repo": "o/named",
+       "role": "author",
+       "state": "waiting",
+       "title": "t",
+       "url": "u"
+      }
+     ],
+     "answer": {
+      "approved_by_me": false,
+      "author": "",
+      "details_fetched": false,
+      "has_new_changes": false,
+      "host": "github.com",
+      "id": "github.com:o/named#9",
+      "muted": false,
+      "number": 9,
+      "reason": "",
+      "repo": "o/named",
+      "role": "author",
+      "state": "waiting",
+      "title": "t",
+      "url": "u"
+     }
+    }
+   ],
+   "rows": {
+    "home.prs": [
+     {
+      "approved_by_me": 0,
+      "author": "",
+      "ci_status": null,
+      "comment_count": 0,
+      "details_fetched": 0,
+      "details_fetched_at": null,
+      "head_branch": null,
+      "head_sha": null,
+      "heat_state": "cold",
+      "host": "github.com",
+      "id": "github.com:o/named#9",
+      "last_heat_activity_at": null,
+      "merge_queue_position": null,
+      "merge_queue_state": null,
+      "mergeable": null,
+      "mergeable_state": null,
+      "muted": 0,
+      "number": 9,
+      "reason": "",
+      "repo": "o/named",
+      "review_status": null,
+      "role": "author",
+      "state": "waiting",
+      "title": "t",
+      "url": "u"
+     },
+     {
+      "approved_by_me": 0,
+      "author": "",
+      "ci_status": null,
+      "comment_count": 0,
+      "details_fetched": 0,
+      "details_fetched_at": null,
+      "head_branch": null,
+      "head_sha": null,
+      "heat_state": "cold",
+      "host": "github.com",
+      "id": "github.com:o/old#8",
+      "last_heat_activity_at": null,
+      "merge_queue_position": null,
+      "merge_queue_state": null,
+      "mergeable": null,
+      "mergeable_state": null,
+      "muted": 0,
+      "number": 8,
+      "reason": "",
+      "repo": "o/old",
+      "review_status": null,
+      "role": "author",
+      "state": "waiting",
+      "title": "t",
+      "url": "u"
+     }
+    ]
+   }
+  },
+  {
    "name": "repositories and authors",
    "seeds": null,
    "calls": [
@@ -5762,6 +6646,10 @@
      "sql": "INSERT INTO analytics_outbox (stream, seq, at, record, build_id, sent_at) VALUES ('s', 1, '2025-01-01T00:00:00Z', '{\"stream\":\"s\"}', 1, NULL), ('s', 2, '2025-01-01T00:00:00Z', '{\"stream\":\"s\"}', 2, '2025-01-01T00:00:00Z'), ('s', 3, '2025-01-01T00:00:00Z', '{\"stream\":\"s\"}', NULL, NULL)"
     },
     {
+     "file": "home",
+     "sql": "INSERT INTO secrets (key, value) VALUES ('theme', 'not so secret')"
+    },
+    {
      "file": "old",
      "sql": "CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY); INSERT INTO schema_migrations VALUES (3)"
     }
@@ -6127,7 +7015,14 @@
      "args": [
       "moved.outpost_outbox"
      ],
-     "answer": []
+     "answer": [
+      {
+       "host": "00000000-0000-0000-0000-000000000000",
+       "id": 7,
+       "key": "theme",
+       "tbl": "settings"
+      }
+     ]
     },
     {
      "op": "Rows",
@@ -6235,6 +7130,30 @@
        "key": "notebook.root",
        "profile_id": "profile-work",
        "value": "/Users/me/notes"
+      }
+     ]
+    },
+    {
+     "op": "Rows",
+     "args": [
+      "moved.settings"
+     ],
+     "answer": [
+      {
+       "key": "theme",
+       "value": "set (attn database)"
+      }
+     ]
+    },
+    {
+     "op": "Rows",
+     "args": [
+      "moved.secrets"
+     ],
+     "answer": [
+      {
+       "key": "theme",
+       "value": "not so secret"
       }
      ]
     },
@@ -6603,7 +7522,14 @@
      "args": [
       "again.outpost_outbox"
      ],
-     "answer": []
+     "answer": [
+      {
+       "host": "00000000-0000-0000-0000-000000000000",
+       "id": 7,
+       "key": "theme",
+       "tbl": "settings"
+      }
+     ]
     },
     {
      "op": "Rows",
@@ -6684,6 +7610,30 @@
       "again.profile_settings"
      ],
      "answer": []
+    },
+    {
+     "op": "Rows",
+     "args": [
+      "again.settings"
+     ],
+     "answer": [
+      {
+       "key": "theme",
+       "value": "set (attn database)"
+      }
+     ]
+    },
+    {
+     "op": "Rows",
+     "args": [
+      "again.secrets"
+     ],
+     "answer": [
+      {
+       "key": "theme",
+       "value": "not so secret"
+      }
+     ]
     },
     {
      "op": "Rows",
@@ -7063,7 +8013,14 @@
      "args": [
       "alone.outpost_outbox"
      ],
-     "answer": []
+     "answer": [
+      {
+       "host": "00000000-0000-0000-0000-000000000000",
+       "id": 7,
+       "key": "theme",
+       "tbl": "settings"
+      }
+     ]
     },
     {
      "op": "Rows",
@@ -7153,6 +8110,30 @@
        "key": "notebook.root",
        "profile_id": "profile-work",
        "value": "/Users/me/notes"
+      }
+     ]
+    },
+    {
+     "op": "Rows",
+     "args": [
+      "alone.settings"
+     ],
+     "answer": [
+      {
+       "key": "theme",
+       "value": "set (attn database)"
+      }
+     ]
+    },
+    {
+     "op": "Rows",
+     "args": [
+      "alone.secrets"
+     ],
+     "answer": [
+      {
+       "key": "theme",
+       "value": "not so secret"
       }
      ]
     },
@@ -7843,6 +8824,10 @@
     {
      "file": "home",
      "sql": "INSERT INTO analytics_outbox (stream, seq, at, record, build_id, sent_at) VALUES ('s', 1, '2025-01-01T00:00:00Z', '{\"stream\":\"s\"}', 1, NULL), ('s', 2, '2025-01-01T00:00:00Z', '{\"stream\":\"s\"}', 2, '2025-01-01T00:00:00Z'), ('s', 3, '2025-01-01T00:00:00Z', '{\"stream\":\"s\"}', NULL, NULL)"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO secrets (key, value) VALUES ('theme', 'not so secret')"
     },
     {
      "file": "old",

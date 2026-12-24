@@ -2163,6 +2163,784 @@
    }
   },
   {
+   "name": "a copy that is dropped after it was read",
+   "seeds": [
+    {
+     "file": "home",
+     "sql": "INSERT INTO machines (id, name, transport, destination, added_at) VALUES ('box', 'box', 'ssh', 'me@box', '2025-01-01T00:00:00Z')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO profiles (id, name, created_at, deleted_at) VALUES ('profile-work', 'Work', '2025-01-01T00:00:00Z', ''), ('profile-gone', 'Gone \"1\"', '2025-01-01T00:00:00Z', '2025-01-05T00:00:00Z')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO sessions (id, user_label, directory, agent, kind, profile_id, host, created_at, transcript_path, resume_session_id, parent_session_id, succeeds, priority, context_window_cap, command_terminal, activity, activity_at, activity_cursor, launched_at) VALUES\n\t\t\t('here', '', '/srv/app <1>', 'claude', 'terminal', 'profile-00000000-0000-0000-0000-000000000000', '00000000-0000-0000-0000-000000000000', '2025-01-01T00:00:00Z', '/t/here', 'c-1', 'there', 'gone', 1, 1000, 1, 'Reading', '2025-01-03T00:00:00.000000000Z', 'cur', '2025-01-01T00:00:01.5Z'),\n\t\t\t('chat', 'A chat', '/srv', 'claude', 'chat', 'profile-work', '00000000-0000-0000-0000-000000000000', '2025-01-01T00:00:00Z', '', ' c-2 ', '', '', 0, 0, 0, 'Line without a moment', '', '', 'not a time'),\n\t\t\t('shell', '', '/srv', 'shell', 'terminal', 'profile-work', '00000000-0000-0000-0000-000000000000', '2025-01-01T00:00:00Z', '/t/shell', '', '', '', 0, 0, 0, '', '', '', ''),\n\t\t\t('there', 'There', '/srv', 'codex', 'terminal', 'profile-work', 'box', '2025-01-01T00:00:00Z', '', 'c-1', '', '', 0, 0, 0, '', '', '', ''),\n\t\t\t('rootless', '', '/', 'codex', 'terminal', '', 'box', '2025-01-01T00:00:00Z', '', '', '', '', 0, 0, 0, '', '', '', '')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO sessions (id, user_label, directory, agent, profile_id, host, closed_at, resume_session_id, transcript_path) VALUES\n\t\t\t('gone', 'Gone', '/srv/gone', 'claude', 'profile-work', 'box', '2025-01-02T00:00:00Z', 'c-1', '/t/gone'),\n\t\t\t('later', 'Later', '/srv/gone', 'claude', 'profile-work', 'box', '2025-01-03T00:00:00Z', 'c-1', '/t/later')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO session_runtime (session_id, state, state_since, state_updated_at, last_seen, branch, is_worktree, main_repo, repository, repository_origin, harness_title, last_model_request_at, agent_driver_plugin_name, agent_driver_run_id, agent_driver_report_seq, agent_driver_route, agent_metadata, agent_driver_transcript_path, turn_opened_at, turn_settled_at, turn_snoozed_until, turn_agent_at) VALUES\n\t\t\t('here', 'idle', '2025-01-02T00:00:00Z', '2025-01-02T00:00:01Z', '2025-01-02T00:00:02Z', 'main', 1, '/srv/main', 'app', 'git@x:app', 'A title', '2025-01-02T00:00:03Z', ' plugin ', ' run-1 ', 7, 'route', ' {\"m\":1} ', ' /d/here ', '2025-01-02T00:00:05.000000000Z', '2025-01-02T00:00:04.000000000Z', '2025-03-01T00:00:00.000000000Z', '2025-01-02T00:00:05.000000000Z'),\n\t\t\t('there', 'working', '', '', '', '', 0, '', '', 'git@x:there', '', '', 'other', 'run-2', 1, '', '', '/d/there', '', '', 'not a time', ''),\n\t\t\t('gone', 'idle', '', '', '', NULL, 0, NULL, '', 'git@x:gone', '', NULL, 'plugin', 'run-3', 1, '', 'closed', '/d/gone', '', '', '', '')"
+    }
+   ],
+   "calls": [
+    {
+     "op": "ApplyCopy",
+     "args": [
+      "home-1",
+      [
+       {
+        "columns": {
+         "agent": "claude",
+         "directory": "/srv/app",
+         "host": "box",
+         "id": "copy",
+         "launch_intent": "{\"model\":\"m\"}",
+         "launched_at": "2025-01-01T00:00:00Z",
+         "priority": 1,
+         "profile_id": "profile-work",
+         "resume_session_id": "c-9",
+         "transcript_path": "/t/copy",
+         "user_label": "Copied copy"
+        },
+        "key": "copy",
+        "seq": 1,
+        "table": "sessions"
+       },
+       {
+        "columns": {
+         "agent": "claude",
+         "directory": "/srv/app",
+         "host": "box",
+         "id": "here",
+         "priority": 1,
+         "user_label": "A copy of here"
+        },
+        "key": "here",
+        "seq": 1,
+        "table": "sessions"
+       }
+      ]
+     ],
+     "answer": null
+    },
+    {
+     "op": "Get",
+     "args": [
+      "copy"
+     ],
+     "answer": {
+      "agent": "claude",
+      "conversation_started": true,
+      "directory": "/srv/app",
+      "host": "box",
+      "id": "copy",
+      "kind": "terminal",
+      "label": "Copied copy",
+      "last_seen": "",
+      "priority": true,
+      "profile_id": "profile-work",
+      "state": "launching",
+      "state_since": "",
+      "state_updated_at": ""
+     }
+    },
+    {
+     "op": "DropCopyNotFrom",
+     "args": [
+      "home-2"
+     ],
+     "answer": null
+    },
+    {
+     "op": "Get",
+     "args": [
+      "copy"
+     ],
+     "answer": null
+    }
+   ],
+   "rows": {
+    "mirror.approval_rules": [],
+    "mirror.mirror_meta": [],
+    "mirror.schema_migrations": [
+     {
+      "applied_at": "now ",
+      "version": 1
+     }
+    ],
+    "mirror.session_runtime": [],
+    "mirror.sessions": [],
+    "mirror.settings": [],
+    "mirror.terminal_bindings": []
+   }
+  },
+  {
+   "name": "a cost saved twice before it is time to save again",
+   "seeds": [
+    {
+     "file": "home",
+     "sql": "INSERT INTO machines (id, name, transport, destination, added_at) VALUES ('box', 'box', 'ssh', 'me@box', '2025-01-01T00:00:00Z')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO profiles (id, name, created_at, deleted_at) VALUES ('profile-work', 'Work', '2025-01-01T00:00:00Z', ''), ('profile-gone', 'Gone \"1\"', '2025-01-01T00:00:00Z', '2025-01-05T00:00:00Z')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO sessions (id, user_label, directory, agent, kind, profile_id, host, created_at, transcript_path, resume_session_id, parent_session_id, succeeds, priority, context_window_cap, command_terminal, activity, activity_at, activity_cursor, launched_at) VALUES\n\t\t\t('here', '', '/srv/app <1>', 'claude', 'terminal', 'profile-00000000-0000-0000-0000-000000000000', '00000000-0000-0000-0000-000000000000', '2025-01-01T00:00:00Z', '/t/here', 'c-1', 'there', 'gone', 1, 1000, 1, 'Reading', '2025-01-03T00:00:00.000000000Z', 'cur', '2025-01-01T00:00:01.5Z'),\n\t\t\t('chat', 'A chat', '/srv', 'claude', 'chat', 'profile-work', '00000000-0000-0000-0000-000000000000', '2025-01-01T00:00:00Z', '', ' c-2 ', '', '', 0, 0, 0, 'Line without a moment', '', '', 'not a time'),\n\t\t\t('shell', '', '/srv', 'shell', 'terminal', 'profile-work', '00000000-0000-0000-0000-000000000000', '2025-01-01T00:00:00Z', '/t/shell', '', '', '', 0, 0, 0, '', '', '', ''),\n\t\t\t('there', 'There', '/srv', 'codex', 'terminal', 'profile-work', 'box', '2025-01-01T00:00:00Z', '', 'c-1', '', '', 0, 0, 0, '', '', '', ''),\n\t\t\t('rootless', '', '/', 'codex', 'terminal', '', 'box', '2025-01-01T00:00:00Z', '', '', '', '', 0, 0, 0, '', '', '', '')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO sessions (id, user_label, directory, agent, profile_id, host, closed_at, resume_session_id, transcript_path) VALUES\n\t\t\t('gone', 'Gone', '/srv/gone', 'claude', 'profile-work', 'box', '2025-01-02T00:00:00Z', 'c-1', '/t/gone'),\n\t\t\t('later', 'Later', '/srv/gone', 'claude', 'profile-work', 'box', '2025-01-03T00:00:00Z', 'c-1', '/t/later')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO session_runtime (session_id, state, state_since, state_updated_at, last_seen, branch, is_worktree, main_repo, repository, repository_origin, harness_title, last_model_request_at, agent_driver_plugin_name, agent_driver_run_id, agent_driver_report_seq, agent_driver_route, agent_metadata, agent_driver_transcript_path, turn_opened_at, turn_settled_at, turn_snoozed_until, turn_agent_at) VALUES\n\t\t\t('here', 'idle', '2025-01-02T00:00:00Z', '2025-01-02T00:00:01Z', '2025-01-02T00:00:02Z', 'main', 1, '/srv/main', 'app', 'git@x:app', 'A title', '2025-01-02T00:00:03Z', ' plugin ', ' run-1 ', 7, 'route', ' {\"m\":1} ', ' /d/here ', '2025-01-02T00:00:05.000000000Z', '2025-01-02T00:00:04.000000000Z', '2025-03-01T00:00:00.000000000Z', '2025-01-02T00:00:05.000000000Z'),\n\t\t\t('there', 'working', '', '', '', '', 0, '', '', 'git@x:there', '', '', 'other', 'run-2', 1, '', '', '/d/there', '', '', 'not a time', ''),\n\t\t\t('gone', 'idle', '', '', '', NULL, 0, NULL, '', 'git@x:gone', '', NULL, 'plugin', 'run-3', 1, '', 'closed', '/d/gone', '', '', '', '')"
+    }
+   ],
+   "calls": [
+    {
+     "op": "SaveSessionRuntimeBundle",
+     "args": [
+      "here",
+      {
+       "Cost": {
+        "Checkpoint": {
+         "initialized": true,
+         "sources": {
+          "main": {
+           "cursor": "c",
+           "ledger": {
+            "agent|a": {
+             "input_tokens": 1
+            }
+           },
+           "root": true
+          }
+         }
+        },
+        "Durable": true
+       }
+      },
+      [],
+      "2025-02-01T10:00:30Z",
+      null
+     ],
+     "answer": [
+      true,
+      []
+     ],
+     "heard": [
+      []
+     ]
+    },
+    {
+     "op": "SaveSessionRuntimeBundle",
+     "args": [
+      "here",
+      {
+       "Cost": {
+        "Checkpoint": {
+         "initialized": true,
+         "sources": {
+          "main": {
+           "cursor": "c",
+           "ledger": {
+            "agent|a": {
+             "input_tokens": 2
+            }
+           },
+           "root": true
+          }
+         }
+        },
+        "Durable": false
+       }
+      },
+      [],
+      "2025-02-01T10:00:30Z",
+      null
+     ],
+     "answer": [
+      false,
+      []
+     ],
+     "heard": [
+      []
+     ]
+    },
+    {
+     "op": "SaveSessionRuntimeBundle",
+     "args": [
+      "here",
+      {
+       "Cost": {
+        "Checkpoint": {
+         "initialized": true,
+         "sources": {
+          "main": {
+           "cursor": "c",
+           "ledger": {
+            "agent|a": {
+             "input_tokens": 3
+            }
+           },
+           "root": true
+          }
+         }
+        },
+        "Durable": false
+       }
+      },
+      [],
+      "2025-02-01T10:00:30Z",
+      null
+     ],
+     "answer": [
+      false,
+      []
+     ],
+     "heard": [
+      []
+     ]
+    },
+    {
+     "op": "Rows",
+     "args": [
+      "home.session_runtime"
+     ],
+     "answer": [
+      {
+       "agent": "",
+       "agent_driver_plugin_name": " plugin ",
+       "agent_driver_report_seq": 7,
+       "agent_driver_route": "route",
+       "agent_driver_run_id": " run-1 ",
+       "agent_driver_transcript_path": " /d/here ",
+       "agent_metadata": " {\"m\":1} ",
+       "background": "",
+       "branch": "main",
+       "conversation_native_id": "",
+       "conversation_transcript_path": "",
+       "file_reports": "",
+       "harness_title": "A title",
+       "is_worktree": 1,
+       "judged_through": "",
+       "last_model_request_at": "2025-01-02T00:00:03Z",
+       "last_seen": "2025-01-02T00:00:02Z",
+       "live": 0,
+       "main_repo": "/srv/main",
+       "notification_stop": 0,
+       "pending_conversations": "",
+       "pull_requests": "",
+       "repository": "app",
+       "repository_origin": "git@x:app",
+       "server_completion": 0,
+       "session_cost_json": "{\"initialized\":true,\"sources\":{\"main\":{\"root\":true,\"cursor\":\"c\",\"ledger\":{\"agent|a\":{\"input_tokens\":1,\"output_tokens\":0,\"cache_read_input_tokens\":0,\"cache_write_5m_input_tokens\":0,\"cache_write_1h_input_tokens\":0,\"unclassified_cache_write_tokens\":0}}}}}",
+       "session_id": "here",
+       "state": "idle",
+       "state_since": "2025-01-02T00:00:00Z",
+       "state_updated_at": "2025-01-02T00:00:01Z",
+       "turn_agent_at": "2025-01-02T00:00:05.000000000Z",
+       "turn_capture_at": "",
+       "turn_opened_at": "2025-01-02T00:00:05.000000000Z",
+       "turn_requested_at": "",
+       "turn_settled_at": "2025-01-02T00:00:04.000000000Z",
+       "turn_snoozed_until": "2025-03-01T00:00:00.000000000Z"
+      },
+      {
+       "agent": "",
+       "agent_driver_plugin_name": "other",
+       "agent_driver_report_seq": 1,
+       "agent_driver_route": "",
+       "agent_driver_run_id": "run-2",
+       "agent_driver_transcript_path": "/d/there",
+       "agent_metadata": "",
+       "background": "",
+       "branch": "",
+       "conversation_native_id": "",
+       "conversation_transcript_path": "",
+       "file_reports": "",
+       "harness_title": "",
+       "is_worktree": 0,
+       "judged_through": "",
+       "last_model_request_at": "",
+       "last_seen": "",
+       "live": 0,
+       "main_repo": "",
+       "notification_stop": 0,
+       "pending_conversations": "",
+       "pull_requests": "",
+       "repository": "",
+       "repository_origin": "git@x:there",
+       "server_completion": 0,
+       "session_cost_json": "",
+       "session_id": "there",
+       "state": "working",
+       "state_since": "",
+       "state_updated_at": "",
+       "turn_agent_at": "",
+       "turn_capture_at": "",
+       "turn_opened_at": "",
+       "turn_requested_at": "",
+       "turn_settled_at": "",
+       "turn_snoozed_until": "not a time"
+      },
+      {
+       "agent": "",
+       "agent_driver_plugin_name": "plugin",
+       "agent_driver_report_seq": 1,
+       "agent_driver_route": "",
+       "agent_driver_run_id": "run-3",
+       "agent_driver_transcript_path": "/d/gone",
+       "agent_metadata": "closed",
+       "background": "",
+       "branch": null,
+       "conversation_native_id": "",
+       "conversation_transcript_path": "",
+       "file_reports": "",
+       "harness_title": "",
+       "is_worktree": 0,
+       "judged_through": "",
+       "last_model_request_at": null,
+       "last_seen": "",
+       "live": 0,
+       "main_repo": null,
+       "notification_stop": 0,
+       "pending_conversations": "",
+       "pull_requests": "",
+       "repository": "",
+       "repository_origin": "git@x:gone",
+       "server_completion": 0,
+       "session_cost_json": "",
+       "session_id": "gone",
+       "state": "idle",
+       "state_since": "",
+       "state_updated_at": "",
+       "turn_agent_at": "",
+       "turn_capture_at": "",
+       "turn_opened_at": "",
+       "turn_requested_at": "",
+       "turn_settled_at": "",
+       "turn_snoozed_until": ""
+      }
+     ]
+    }
+   ],
+   "rows": {
+    "home.session_runtime": [
+     {
+      "agent": "",
+      "agent_driver_plugin_name": " plugin ",
+      "agent_driver_report_seq": 7,
+      "agent_driver_route": "route",
+      "agent_driver_run_id": " run-1 ",
+      "agent_driver_transcript_path": " /d/here ",
+      "agent_metadata": " {\"m\":1} ",
+      "background": "",
+      "branch": "main",
+      "conversation_native_id": "",
+      "conversation_transcript_path": "",
+      "file_reports": "",
+      "harness_title": "A title",
+      "is_worktree": 1,
+      "judged_through": "",
+      "last_model_request_at": "2025-01-02T00:00:03Z",
+      "last_seen": "2025-01-02T00:00:02Z",
+      "live": 0,
+      "main_repo": "/srv/main",
+      "notification_stop": 0,
+      "pending_conversations": "",
+      "pull_requests": "",
+      "repository": "app",
+      "repository_origin": "git@x:app",
+      "server_completion": 0,
+      "session_cost_json": "{\"initialized\":true,\"sources\":{\"main\":{\"root\":true,\"cursor\":\"c\",\"ledger\":{\"agent|a\":{\"input_tokens\":3,\"output_tokens\":0,\"cache_read_input_tokens\":0,\"cache_write_5m_input_tokens\":0,\"cache_write_1h_input_tokens\":0,\"unclassified_cache_write_tokens\":0}}}}}",
+      "session_id": "here",
+      "state": "idle",
+      "state_since": "2025-01-02T00:00:00Z",
+      "state_updated_at": "2025-01-02T00:00:01Z",
+      "turn_agent_at": "2025-01-02T00:00:05.000000000Z",
+      "turn_capture_at": "",
+      "turn_opened_at": "2025-01-02T00:00:05.000000000Z",
+      "turn_requested_at": "",
+      "turn_settled_at": "2025-01-02T00:00:04.000000000Z",
+      "turn_snoozed_until": "2025-03-01T00:00:00.000000000Z"
+     },
+     {
+      "agent": "",
+      "agent_driver_plugin_name": "other",
+      "agent_driver_report_seq": 1,
+      "agent_driver_route": "",
+      "agent_driver_run_id": "run-2",
+      "agent_driver_transcript_path": "/d/there",
+      "agent_metadata": "",
+      "background": "",
+      "branch": "",
+      "conversation_native_id": "",
+      "conversation_transcript_path": "",
+      "file_reports": "",
+      "harness_title": "",
+      "is_worktree": 0,
+      "judged_through": "",
+      "last_model_request_at": "",
+      "last_seen": "",
+      "live": 0,
+      "main_repo": "",
+      "notification_stop": 0,
+      "pending_conversations": "",
+      "pull_requests": "",
+      "repository": "",
+      "repository_origin": "git@x:there",
+      "server_completion": 0,
+      "session_cost_json": "",
+      "session_id": "there",
+      "state": "working",
+      "state_since": "",
+      "state_updated_at": "",
+      "turn_agent_at": "",
+      "turn_capture_at": "",
+      "turn_opened_at": "",
+      "turn_requested_at": "",
+      "turn_settled_at": "",
+      "turn_snoozed_until": "not a time"
+     },
+     {
+      "agent": "",
+      "agent_driver_plugin_name": "plugin",
+      "agent_driver_report_seq": 1,
+      "agent_driver_route": "",
+      "agent_driver_run_id": "run-3",
+      "agent_driver_transcript_path": "/d/gone",
+      "agent_metadata": "closed",
+      "background": "",
+      "branch": null,
+      "conversation_native_id": "",
+      "conversation_transcript_path": "",
+      "file_reports": "",
+      "harness_title": "",
+      "is_worktree": 0,
+      "judged_through": "",
+      "last_model_request_at": null,
+      "last_seen": "",
+      "live": 0,
+      "main_repo": null,
+      "notification_stop": 0,
+      "pending_conversations": "",
+      "pull_requests": "",
+      "repository": "",
+      "repository_origin": "git@x:gone",
+      "server_completion": 0,
+      "session_cost_json": "",
+      "session_id": "gone",
+      "state": "idle",
+      "state_since": "",
+      "state_updated_at": "",
+      "turn_agent_at": "",
+      "turn_capture_at": "",
+      "turn_opened_at": "",
+      "turn_requested_at": "",
+      "turn_settled_at": "",
+      "turn_snoozed_until": ""
+     }
+    ]
+   }
+  },
+  {
+   "name": "default labels, and labels that nobody chose",
+   "seeds": null,
+   "calls": [
+    {
+     "op": "DefaultSessionLabel",
+     "args": [
+      "/srv/app",
+      "s-1"
+     ],
+     "answer": "app"
+    },
+    {
+     "op": "DefaultSessionLabel",
+     "args": [
+      "",
+      "s-1"
+     ],
+     "answer": "s-1"
+    },
+    {
+     "op": "DefaultSessionLabel",
+     "args": [
+      "/",
+      "s-1"
+     ],
+     "answer": "s-1"
+    },
+    {
+     "op": "DefaultSessionLabel",
+     "args": [
+      ".",
+      "s-1"
+     ],
+     "answer": "s-1"
+    },
+    {
+     "op": "SessionLabelIsPlaceholder",
+     "args": [
+      "app",
+      "/srv/app",
+      "x"
+     ],
+     "answer": true
+    },
+    {
+     "op": "SessionLabelIsPlaceholder",
+     "args": [
+      "\tapp\n",
+      "/srv/app",
+      "x"
+     ],
+     "answer": true
+    },
+    {
+     "op": "SessionLabelIsPlaceholder",
+     "args": [
+      "x",
+      ".",
+      "x"
+     ],
+     "answer": true
+    },
+    {
+     "op": "SessionLabelIsPlaceholder",
+     "args": [
+      "s-abc12d",
+      "/srv/app",
+      "x"
+     ],
+     "answer": true
+    },
+    {
+     "op": "SessionLabelIsPlaceholder",
+     "args": [
+      "abc12d",
+      "/srv/app",
+      "x"
+     ],
+     "answer": true
+    },
+    {
+     "op": "SessionLabelIsPlaceholder",
+     "args": [
+      "abcdef",
+      "/srv/app",
+      "x"
+     ],
+     "answer": false
+    },
+    {
+     "op": "SessionLabelIsPlaceholder",
+     "args": [
+      "s-abcdef",
+      "/srv/app",
+      "x"
+     ],
+     "answer": false
+    },
+    {
+     "op": "SessionLabelIsPlaceholder",
+     "args": [
+      "abcdefa",
+      "/srv/app",
+      "x"
+     ],
+     "answer": true
+    },
+    {
+     "op": "SessionLabelIsPlaceholder",
+     "args": [
+      "abc12",
+      "/srv/app",
+      "x"
+     ],
+     "answer": false
+    },
+    {
+     "op": "SessionLabelIsPlaceholder",
+     "args": [
+      "A1-20",
+      "/srv/app",
+      "x"
+     ],
+     "answer": true
+    },
+    {
+     "op": "SessionLabelIsPlaceholder",
+     "args": [
+      "ABC-",
+      "/srv/app",
+      "x"
+     ],
+     "answer": false
+    },
+    {
+     "op": "SessionLabelIsPlaceholder",
+     "args": [
+      "0a1b2c3d-0a1b-4c3d-8e9f-0a1b2c3d4e5f",
+      "/srv/app",
+      "x"
+     ],
+     "answer": true
+    },
+    {
+     "op": "SessionLabelIsPlaceholder",
+     "args": [
+      "0a1b2c3d-wxyz-4c3d",
+      "/srv/app",
+      "x"
+     ],
+     "answer": false
+    },
+    {
+     "op": "SessionLabelIsPlaceholder",
+     "args": [
+      "éééééééééééééééééééééééééééééééééééééééééééééééé",
+      "/srv/éééééééééééééééééééééééééééééééééééééééééééééééé",
+      "x"
+     ],
+     "answer": true
+    },
+    {
+     "op": "SessionLabelIsPlaceholder",
+     "args": [
+      "ééééééééééééééééééééééééééééééééééééééééééééééé",
+      "/srv/éééééééééééééééééééééééééééééééééééééééééééééééé",
+      "x"
+     ],
+     "answer": false
+    },
+    {
+     "op": "SessionLabelIsPlaceholder",
+     "args": [
+      "ééééééééééééééééééééééééééééééééééééééééééééééééé",
+      "/srv/ééééééééééééééééééééééééééééééééééééééééééééééééé",
+      "x"
+     ],
+     "answer": true
+    },
+    {
+     "op": "SessionLabelIsPlaceholder",
+     "args": [
+      "éééééééééééééééééééééééééééééééééééééééééééééééé",
+      "/srv/ééééééééééééééééééééééééééééééééééééééééééééééééé",
+      "x"
+     ],
+     "answer": true
+    },
+    {
+     "op": "SessionLabelIsPlaceholder",
+     "args": [
+      "éééééééééééééééééééééééééééééééééééééééééééé",
+      "/srv/éééééééééééééééééééééééééééééééééééééééééééé._ \ttail",
+      "x"
+     ],
+     "answer": true
+    }
+   ],
+   "rows": {}
+  },
+  {
+   "name": "texts that are not UTF-8",
+   "seeds": [
+    {
+     "file": "home",
+     "sql": "INSERT INTO machines (id, name, transport, destination, added_at) VALUES ('box', 'box', 'ssh', 'me@box', '2025-01-01T00:00:00Z')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO profiles (id, name, created_at, deleted_at) VALUES ('profile-work', 'Work', '2025-01-01T00:00:00Z', ''), ('profile-gone', 'Gone \"1\"', '2025-01-01T00:00:00Z', '2025-01-05T00:00:00Z')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO sessions (id, user_label, directory, agent, kind, profile_id, host, created_at, transcript_path, resume_session_id, parent_session_id, succeeds, priority, context_window_cap, command_terminal, activity, activity_at, activity_cursor, launched_at) VALUES\n\t\t\t('here', '', '/srv/app <1>', 'claude', 'terminal', 'profile-00000000-0000-0000-0000-000000000000', '00000000-0000-0000-0000-000000000000', '2025-01-01T00:00:00Z', '/t/here', 'c-1', 'there', 'gone', 1, 1000, 1, 'Reading', '2025-01-03T00:00:00.000000000Z', 'cur', '2025-01-01T00:00:01.5Z'),\n\t\t\t('chat', 'A chat', '/srv', 'claude', 'chat', 'profile-work', '00000000-0000-0000-0000-000000000000', '2025-01-01T00:00:00Z', '', ' c-2 ', '', '', 0, 0, 0, 'Line without a moment', '', '', 'not a time'),\n\t\t\t('shell', '', '/srv', 'shell', 'terminal', 'profile-work', '00000000-0000-0000-0000-000000000000', '2025-01-01T00:00:00Z', '/t/shell', '', '', '', 0, 0, 0, '', '', '', ''),\n\t\t\t('there', 'There', '/srv', 'codex', 'terminal', 'profile-work', 'box', '2025-01-01T00:00:00Z', '', 'c-1', '', '', 0, 0, 0, '', '', '', ''),\n\t\t\t('rootless', '', '/', 'codex', 'terminal', '', 'box', '2025-01-01T00:00:00Z', '', '', '', '', 0, 0, 0, '', '', '', '')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO sessions (id, user_label, directory, agent, profile_id, host, closed_at, resume_session_id, transcript_path) VALUES\n\t\t\t('gone', 'Gone', '/srv/gone', 'claude', 'profile-work', 'box', '2025-01-02T00:00:00Z', 'c-1', '/t/gone'),\n\t\t\t('later', 'Later', '/srv/gone', 'claude', 'profile-work', 'box', '2025-01-03T00:00:00Z', 'c-1', '/t/later')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO session_runtime (session_id, state, state_since, state_updated_at, last_seen, branch, is_worktree, main_repo, repository, repository_origin, harness_title, last_model_request_at, agent_driver_plugin_name, agent_driver_run_id, agent_driver_report_seq, agent_driver_route, agent_metadata, agent_driver_transcript_path, turn_opened_at, turn_settled_at, turn_snoozed_until, turn_agent_at) VALUES\n\t\t\t('here', 'idle', '2025-01-02T00:00:00Z', '2025-01-02T00:00:01Z', '2025-01-02T00:00:02Z', 'main', 1, '/srv/main', 'app', 'git@x:app', 'A title', '2025-01-02T00:00:03Z', ' plugin ', ' run-1 ', 7, 'route', ' {\"m\":1} ', ' /d/here ', '2025-01-02T00:00:05.000000000Z', '2025-01-02T00:00:04.000000000Z', '2025-03-01T00:00:00.000000000Z', '2025-01-02T00:00:05.000000000Z'),\n\t\t\t('there', 'working', '', '', '', '', 0, '', '', 'git@x:there', '', '', 'other', 'run-2', 1, '', '', '/d/there', '', '', 'not a time', ''),\n\t\t\t('gone', 'idle', '', '', '', NULL, 0, NULL, '', 'git@x:gone', '', NULL, 'plugin', 'run-3', 1, '', 'closed', '/d/gone', '', '', '', '')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO session_exit_screens (session_id, text, cols, rows, exit_code, exit_signal, exited_at) VALUES ('here', CAST(x'61ff62' AS TEXT), 80, 24, 0, '', '2025-01-01T00:00:00Z')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO kept_conversations (resume_id, agent, source_path, bytes, stored_bytes, copied_at, released_at, deleted_at, deleted_by) VALUES ('c-odd', 'claude', CAST(x'2f61ff62' AS TEXT), 1, 1, '', '', '', '')"
+    }
+   ],
+   "calls": [
+    {
+     "op": "GetSessionExitScreen",
+     "args": [
+      "here"
+     ],
+     "answer": {
+      "cols": 80,
+      "exit_code": 0,
+      "exit_signal": "",
+      "exited_at": "2025-01-01T00:00:00Z",
+      "rows": 24,
+      "session_id": "here",
+      "text": "a�b"
+     }
+    },
+    {
+     "op": "KeptConversation",
+     "args": [
+      "claude",
+      "c-odd"
+     ],
+     "answer": [
+      {
+       "agent": "claude",
+       "bytes": 1,
+       "copied_at": null,
+       "deleted_at": null,
+       "deleted_by": "",
+       "released_at": null,
+       "resume_id": "c-odd",
+       "source_path": "/a�b",
+       "stored_bytes": 1
+      },
+      true
+     ]
+    },
+    {
+     "op": "KeptConversations",
+     "args": [],
+     "answer": [
+      {
+       "agent": "claude",
+       "bytes": 1,
+       "copied_at": null,
+       "deleted_at": null,
+       "deleted_by": "",
+       "released_at": null,
+       "resume_id": "c-odd",
+       "source_path": "/a�b",
+       "stored_bytes": 1
+      }
+     ]
+    }
+   ],
+   "rows": {}
+  },
+  {
    "name": "adding sessions",
    "seeds": [
     {

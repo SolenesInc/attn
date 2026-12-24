@@ -39,13 +39,14 @@ Each thing that Go has and this crate has not, with what happens in its place. A
 - A schema that carries the name of its table. A collection is found by its name in the transaction that uses it, so one that was deleted in between is "not declared", where Go says that there is no such table.
 - A `removedFact` hook for `DeleteDocumentCollection`. `DocStore::undefine` makes the event, and refuses a collection that nobody declared, where Go's store answers 0 and its daemon refuses before that.
 - `ErrFenced` as a kind of `StoreError`. Nobody outside the store asks for it.
+- The log of a slow query where Go's daemon writes it. `DocStore` logs it itself.
 - A body that is not UTF-8. A body is a `String` here, so none is written, and a stored one is an error of the read.
 - The last digit of a search score. Go computes a logarithm with its own code, and Rust with the system's.
 
 ## live_docs.go
 
 - A text that is not UTF-8. A `LiveDoc` and its operations are `String`s, so none can be stored changed: who opens the file refuses it. A stored row that is not UTF-8 is an error of the read.
-- A `collab` that is neither an object nor null. Go reads a number there as its text, and here it is an error of the read. Both writers put a struct there (`internal/daemon/livedoc.go`, `internal/livedoc/attribution.go`).
+- A `collab` that is a number or a boolean. Go reads it as its text, and here it is an error of the read; both read a string or an array as text. Both writers put a struct there (`internal/daemon/livedoc.go`, `internal/livedoc/attribution.go`).
 
 ## attndoc.go
 
@@ -89,7 +90,7 @@ Each thing that Go has and this crate has not, with what happens in its place. A
 
 ## kept_conversations.go
 
-- Nothing.
+- The empty time. The time of a release, deletion or pin is a `SystemTime` here, and a zero one is written as a time where Go writes `""`. No caller gives one: each gives the clock's time (`internal/daemon/conversation_ledger.go:261` and `:342`, `conversation_keep.go:435` and `:448`, `cmd/attnd/db.go:249`).
 
 ## machine_store.go
 
@@ -205,4 +206,5 @@ The sessions are in `store_sessions.rs`, pull requests, repositories and authors
 ## worktree.go
 
 - `WorktreeObservation.Error`, which the store never reads.
+- The zone of `last_activity_at`. It is written in the machine's zone, where Go keeps the zone of the time it is given, a commit's own. It is the same moment.
 - The moment between a worktree's write and its facts. Go writes the facts after it gave the machine's lock back, and here both are one job, so a caller that gives up loses no fact.

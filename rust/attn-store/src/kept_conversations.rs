@@ -53,7 +53,7 @@ fn kept_conversation(row: &Row) -> rusqlite::Result<KeptConversation> {
     Ok(KeptConversation {
         resume_id: row.get(0)?,
         agent: row.get(1)?,
-        source_path: row.get(2)?,
+        source_path: row.get::<_, Text>(2)?.0,
         bytes: row.get(3)?,
         stored_bytes: row.get(4)?,
         copied_at: instant(row, 5)?,
