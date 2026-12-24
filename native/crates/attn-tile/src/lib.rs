@@ -3,6 +3,7 @@
 
 mod agents;
 mod asks;
+mod bar;
 mod canvas;
 mod cards;
 mod doors;
@@ -26,7 +27,7 @@ mod times;
 pub mod timing;
 
 pub use asks::{AskPart, AsksOf};
-pub use cards::{AgentAt, CardCall, CardShown, CardsOf};
+pub use cards::{CardShown, Opens, PartAt, PartCall, PartsOf};
 pub use fields::{Fields, FieldsOf, PastesOf};
 pub use host::{
     Called, Follow, Given, Outcome, Raised, Report, Scripts, Stats, drags, part_key, screen_names,

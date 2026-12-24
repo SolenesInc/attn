@@ -130,7 +130,7 @@ pub(crate) fn nodes<S: 'static>(
         fields,
         pastes,
         asks,
-        cards,
+        parts: opened,
     } = hooks;
     let mut nodes = vec![
         keys::<S>(doors.clone()),
@@ -154,8 +154,9 @@ pub(crate) fn nodes<S: 'static>(
         name_card::<S>(doors.clone(), fields),
     ];
     nodes.extend(parts::nodes::<S>(doors, screen));
-    nodes.extend(agents::nodes::<S>(doors, screen, cards));
+    nodes.extend(agents::nodes::<S>(doors, screen, opened.clone()));
     nodes.extend(sidebar::nodes::<S>(doors, screen));
+    nodes.extend(crate::bar::nodes::<S>(doors, screen, opened));
     nodes
 }
 

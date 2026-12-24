@@ -1,6 +1,6 @@
 use rune::El;
 
-use super::Inline;
+use super::{Inline, WindowBar};
 use crate::Tokens;
 use crate::system::{self, GroupHead, ListRow, Size, Type, words};
 
@@ -15,21 +15,25 @@ pub enum DesktopMark {
     Target,
 }
 
-/// A desktop as its number in a list's strip of chips.
+/// A desktop as its number in a strip of chips: a list's, or the title bar's.
 pub struct DesktopChip<'a> {
     pub key: String,
     pub name: &'a str,
     pub slot: i64,
-    /// The desktop is the current one, which keeps its chip lit while Home shows.
+    /// The desktop is the current one. A list keeps its chip lit while Home shows, and the title
+    /// bar doesn't.
     pub current: bool,
     /// Home shows over the desktops, so no desktop is the one in view.
     pub home: bool,
     /// The desktop holds no tile.
     pub empty: bool,
-    pub waiting: bool,
+    /// How many agents wait there.
+    pub waiting: usize,
     pub asks: bool,
     pub keys: Option<&'a str>,
     pub drop: Option<DesktopMark>,
+    /// Whether it stands in the title bar.
+    pub bar: bool,
 }
 
 impl DesktopChip<'_> {
@@ -38,14 +42,15 @@ impl DesktopChip<'_> {
         let named = desktop_named(self.name, self.keys);
         let label = format!(
             "{named}{}{}",
-            waiting_words(self.waiting),
+            waiting_words(self.waiting, self.bar),
             if self.asks { ", has open asks" } else { "" }
         );
-        let face = system::number_chip(self.slot, self.current, self.empty, t)
-            .children(self.waiting.then(|| waiting_dot(t)));
-        let chip = system::chip_button(self.key, label, face, false, Size::Small, t)
+        let in_view = self.current && !self.home;
+        let lit = if self.bar { in_view } else { self.current };
+        let face = system::number_chip(self.slot, lit, self.empty, t);
+        let chip = strip_button(self.key, label, face, self.waiting, self.bar, t)
             .help(named)
-            .a11y_value(desktop_value(self.current && !self.home, self.empty));
+            .a11y_value(desktop_value(in_view, self.empty));
         desktop_marked(chip, self.drop, t)
     }
 }
@@ -56,9 +61,12 @@ pub struct MoreDesktops {
     pub count: usize,
     /// The current desktop is one of them.
     pub current: bool,
-    pub waiting: bool,
+    /// How many agents wait on them.
+    pub waiting: usize,
     /// They are left out for want of room, and not for want of a shortcut.
     pub crowded: bool,
+    /// Whether it stands in the title bar.
+    pub bar: bool,
 }
 
 impl MoreDesktops {
@@ -68,15 +76,39 @@ impl MoreDesktops {
             true => t.text_primary,
             false => t.text_tertiary,
         };
-        let face = system::tonal_chip(words(format!("+{}", self.count), Type::Tag, ink), t)
-            .children(self.waiting.then(|| waiting_dot(t)));
+        let face = system::tonal_chip(words(format!("+{}", self.count), Type::Tag, ink), t);
         let label = format!(
             "{}{}",
             more_desktops(self.count, self.crowded),
-            waiting_words(self.waiting)
+            waiting_words(self.waiting, self.bar)
         );
-        system::chip_button(self.key, label, face, false, Size::Small, t)
+        strip_button(self.key, label, face, self.waiting, self.bar, t)
     }
+}
+
+/// How far the count of the agents waiting hangs past the corner of a chip in the title bar. A
+/// row of chips keeps as much room after its last one, so the count never lies over what follows.
+pub const BADGE_OVERHANG: f32 = 6.0;
+
+/// How far that count rises above its chip: hugging the chip's corner, and never past the bar's
+/// top edge.
+const BADGE_RISE: f32 = ((WindowBar::HEIGHT - Size::Compact.height()) / 2.0).min(4.0);
+
+/// The button around `face`, marked for the `waiting` agents: their count in the title `bar`,
+/// and a dot in a list.
+fn strip_button(key: String, label: String, face: El, waiting: usize, bar: bool, t: &Tokens) -> El {
+    if !bar {
+        let face = face.children((waiting > 0).then(|| waiting_dot(t)));
+        return system::chip_button(key, label, face, false, Size::Small, t);
+    }
+    let count = (waiting > 0).then(|| {
+        system::count_badge(waiting, t.warning, crate::ink_on(t.warning, t))
+            .key(format!("{key}.waiting"))
+            .role("none")
+            .pin(None, Some(-BADGE_RISE), Some(-BADGE_OVERHANG), None)
+            .inert()
+    });
+    system::chip_button(key, label, face, false, Size::Compact, t).children(count)
 }
 
 /// A list's last line: `chips` read together as `label`, over the heading of the current one.
@@ -139,10 +171,12 @@ pub fn desktop_marked(chip: El, mark: Option<DesktopMark>, t: &Tokens) -> El {
     }
 }
 
-fn waiting_words(waiting: bool) -> &'static str {
-    match waiting {
-        true => ", has turns waiting",
-        false => "",
+fn waiting_words(waiting: usize, bar: bool) -> String {
+    match (waiting, bar) {
+        (0, _) => String::new(),
+        (_, false) => ", has turns waiting".into(),
+        (1, true) => ", 1 turn waiting".into(),
+        (n, true) => format!(", {n} turns waiting"),
     }
 }
 

@@ -8895,7 +8895,7 @@ fn sidebar_bot_marks(dark: bool, module: bool) {
         let mut sessions = built_in_screen(
             "sessions",
             "sessions",
-            built_in_files!("sessions": "sessions.luau", "rules.luau", "groups.luau", "row.luau"),
+            built_in_files!("sessions": "sessions.luau", "rules.luau", "desktops.luau", "groups.luau", "row.luau"),
         );
         sessions.screens[0].place = "sidebar".into();
         sessions.local_data = [

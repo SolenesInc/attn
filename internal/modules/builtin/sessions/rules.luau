@@ -54,7 +54,11 @@ local function needs_you(s, read): boolean
 	return s.state == "waiting_input" or s.state == "pending_approval" or asks(s, read) > 0
 end
 
-local function band(s, read): string?
+local function replaced(s): boolean
+	return s.automation ~= nil and s.automation.superseded == true
+end
+
+local function placed(s, read): string?
 	local here = read.value("placements", s.id)
 	if s.command_terminal or runs_as_a_bot(s, read) or not (here or (s.hidden and setting(read, "queue_mode_enabled") and setting(read, "queue_show_hidden_sessions"))) then
 		return nil
@@ -67,9 +71,14 @@ local function band(s, read): string?
 	if parent and parent.desktop == here.desktop then
 		return nil
 	elseif s.automations_queue then
-		return if s.automation and s.automation.superseded then nil else "run"
+		return "run"
 	end
 	return if resting then "snoozed" elseif s.turn_owed then "turn" else "working"
+end
+
+local function band(s, read): string?
+	local is = placed(s, read)
+	return if is == "run" and replaced(s) then nil else is
 end
 
 local function run_needs_you(s, read): boolean
@@ -188,7 +197,7 @@ end
 
 return {
 	ROLES = ROLES, setting = setting, bots_on = bots_on, routine_chat = routine_chat, runs_as_a_bot = runs_as_a_bot, offline = offline, snoozed = snoozed, active = active, asks = asks,
-	needs_you = needs_you, band = band, sort = sort, finished = finished, run_needs_you = run_needs_you, role = role,
+	needs_you = needs_you, replaced = replaced, placed = placed, band = band, sort = sort, finished = finished, run_needs_you = run_needs_you, role = role,
 	harness = harness, name_of = name_of, age = age, controls = controls, settling = settling, chief = chief,
 	member_of = member_of, bell = bell, owed = owed,
 }

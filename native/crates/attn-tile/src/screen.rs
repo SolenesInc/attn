@@ -18,7 +18,7 @@ use rune_luau::mlua::{self, IntoLua, Lua, Table, Value};
 use rune_luau::{Data, Host, Press, Script};
 
 use crate::asks::{Asks, AsksOf};
-use crate::cards::{AgentAt, CardLook, CardShown};
+use crate::cards::{CardLook, CardShown, Opens, PartAt};
 use crate::doors::{self, Failure, SharedDoors};
 use crate::fences;
 use crate::inks::Inks;
@@ -678,8 +678,8 @@ pub(crate) struct Screen {
     drew_before: RefCell<Drawn>,
     drawing: RefCell<Drawn>,
     asks: Asks,
-    /// The rows of agents that the last build of each function drew.
-    agents: RefCell<HashMap<BuiltBy, HashSet<AgentAt>>>,
+    /// The parts that open something of the host's, as the last build of each function drew them.
+    drawn_parts: RefCell<HashMap<BuiltBy, HashSet<PartAt>>>,
     countdowns: RefCell<HashMap<String, Settling>>,
     armed: RefCell<Armed>,
     /// A count that moves with the armed pill.
@@ -762,7 +762,7 @@ impl Screen {
             drawing: RefCell::default(),
             countdowns: RefCell::default(),
             asks: Asks::default(),
-            agents: RefCell::default(),
+            drawn_parts: RefCell::default(),
             armed: RefCell::default(),
             armed_turns: Cell::default(),
         })
@@ -782,24 +782,30 @@ impl Screen {
         }
     }
 
-    /// Keeps that the function running now drew the row `at`, and gives how the card shown marks it.
-    pub(crate) fn drew_agent(&self, at: AgentAt) -> CardLook {
-        let look = self.shared.card.borrow().look(&at.agent);
-        (self.agents.borrow_mut().entry(self.built_by()).or_default()).insert(at);
-        look
+    /// Keeps that the function running now drew the part `at`.
+    pub(crate) fn drew_part(&self, at: PartAt) {
+        (self.drawn_parts.borrow_mut())
+            .entry(self.built_by())
+            .or_default()
+            .insert(at);
     }
 
-    /// Whether the script's render drew an agent's row itself, outside a `ui.list`.
-    pub(crate) fn render_drew_agents(&self) -> bool {
-        self.agents.borrow().contains_key(&BuiltBy::Render)
+    /// How the card shown marks the rows of `agent`.
+    pub(crate) fn card_look(&self, agent: &str) -> CardLook {
+        self.shared.card.borrow().look(agent)
     }
 
-    /// Whether the screen still draws the row `at`.
-    pub(crate) fn draws_agent(&self, at: &AgentAt) -> bool {
-        let agents = self.agents.borrow();
+    /// Whether the script's render drew a part itself, outside a `ui.list`.
+    pub(crate) fn render_drew_parts(&self) -> bool {
+        (self.drawn_parts.borrow()).contains_key(&BuiltBy::Render)
+    }
+
+    /// Whether the screen still draws the part `at`.
+    pub(crate) fn draws_part(&self, at: &PartAt) -> bool {
+        let drawn = self.drawn_parts.borrow();
         let mut lists = self.lists.borrow_mut();
-        (agents.iter())
-            .filter(|(_, rows)| rows.contains(at))
+        (drawn.iter())
+            .filter(|(_, parts)| parts.contains(at))
             .any(|(by, _)| match by {
                 BuiltBy::Render => true,
                 BuiltBy::Row(id, key) => (lists.get_mut(*id))
@@ -817,8 +823,12 @@ impl Screen {
             return;
         }
         let mut moved = false;
-        for (by, rows) in self.agents.borrow().iter() {
-            if (rows.iter()).all(|at| was.look(&at.agent) == now.look(&at.agent)) {
+        for (by, parts) in self.drawn_parts.borrow().iter() {
+            let marked_as_before = |at: &PartAt| match &at.opens {
+                Opens::AgentCard(agent) => was.look(agent) == now.look(agent),
+                Opens::WaitingList | Opens::RunsList | Opens::Notifications => true,
+            };
+            if parts.iter().all(marked_as_before) {
                 continue;
             }
             moved = true;
@@ -902,7 +912,7 @@ impl Screen {
         *self.render_wake_at.borrow_mut() = None;
         self.render_clocked.set(false);
         self.armed.borrow_mut().disarm();
-        self.agents.borrow_mut().clear();
+        self.drawn_parts.borrow_mut().clear();
         self.moved();
         self.shared.drew_others();
     }
@@ -1291,7 +1301,7 @@ impl Screen {
             list.drawn.clear();
         }
         self.reads.borrow_mut().clear();
-        self.agents.borrow_mut().remove(&BuiltBy::Render);
+        self.drawn_parts.borrow_mut().remove(&BuiltBy::Render);
         *self.wake_at.borrow_mut() = None;
         self.read_clock.set(false);
         self.read_box.set(false);
@@ -1435,7 +1445,7 @@ impl Screen {
             list.versions.remove(key);
             list.drawn_as.remove(key);
             list.clocked.remove(key);
-            (self.agents.borrow_mut()).remove(&BuiltBy::Row(id, key.to_owned()));
+            (self.drawn_parts.borrow_mut()).remove(&BuiltBy::Row(id, key.to_owned()));
             if list.cursor.as_deref() == Some(key) {
                 list.cursor = None;
             }
@@ -1556,7 +1566,7 @@ impl Screen {
         self.drawing.borrow_mut().clear();
         self.read_clock.set(false);
         *self.building.borrow_mut() = Some((id, key.to_owned(), selected));
-        self.agents.borrow_mut().remove(&self.built_by());
+        self.drawn_parts.borrow_mut().remove(&self.built_by());
         let dark = self.doors.borrow().dark;
         self.doors.borrow_mut().drawing = true;
         let (el, ms) = fences::cpu_ms(|| script.render_uncached::<S>(ROW, dark));
@@ -1592,7 +1602,7 @@ impl Screen {
         self.reads.borrow_mut().clear();
         self.drawing.borrow_mut().clear();
         *self.heading.borrow_mut() = Some((id, section.to_owned()));
-        self.agents.borrow_mut().remove(&self.built_by());
+        self.drawn_parts.borrow_mut().remove(&self.built_by());
         let dark = self.doors.borrow().dark;
         self.doors.borrow_mut().drawing = true;
         let (el, ms) = fences::cpu_ms(|| script.render_uncached::<S>(HEAD, dark));

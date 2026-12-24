@@ -16,6 +16,8 @@ use super::sidebar::{chord, desktop, pane, session, state};
 const SESSIONS: &str =
     include_str!("../../../../../internal/modules/builtin/sessions/sessions.luau");
 const RULES: &str = include_str!("../../../../../internal/modules/builtin/sessions/rules.luau");
+const DESKTOPS: &str =
+    include_str!("../../../../../internal/modules/builtin/sessions/desktops.luau");
 const GROUPS: &str = include_str!("../../../../../internal/modules/builtin/sessions/groups.luau");
 const ROW: &str = include_str!("../../../../../internal/modules/builtin/sessions/row.luau");
 const BAR: &str = include_str!("../../../../../internal/modules/builtin/sessions/bar.luau");
@@ -36,6 +38,7 @@ pub(super) fn the_sessions_module() -> ModuleSourceEvent {
         files: BTreeMap::from([
             ("sessions.luau".to_owned(), SESSIONS.to_owned()),
             ("rules.luau".to_owned(), RULES.to_owned()),
+            ("desktops.luau".to_owned(), DESKTOPS.to_owned()),
             ("groups.luau".to_owned(), GROUPS.to_owned()),
             ("row.luau".to_owned(), ROW.to_owned()),
             ("bar.luau".to_owned(), BAR.to_owned()),
@@ -333,27 +336,19 @@ fn the_sessions_module_draws_the_attention_queue_bar_in_the_title_bar_while_the_
         .unwrap();
     world.gesture(|app| app.move_to(middle_of_rect(pill)));
     world.settle_until("hovering the bar opens the agents", |world| {
-        world
-            .screen()
-            .find(Target::key("sessions-bar.peek"))
-            .is_some()
+        world.screen().find(Target::key("queue-bar.peek")).is_some()
     });
     let peek = world
         .screen()
-        .bounds(Target::key("sessions-bar.peek.panel"))
+        .bounds(Target::key("queue-bar.peek.panel"))
         .unwrap();
     assert!(
         peek[1] >= pill[1] + pill[3],
         "the agents open past the bar's bounds: bar {pill:?}, agents {peek:?}"
     );
-    let rows: Vec<String> = (world
-        .screen()
-        .descendants(Target::key("sessions-bar.peek"))
-        .into_iter())
-    .filter(|node| node.role == "list-item")
-    .filter_map(|node| node.name)
-    .collect();
-    assert_eq!(rows, ["Open a", "Open b"], "the agents waiting on you");
+    let agent = |id: &str| format!("queue-bar.peek.agent:{id}");
+    let [first, second] = ["a", "b"].map(|id| world.rect(&agent(id))[1]);
+    assert!(first < second, "the agents waiting, oldest first");
 
     let x = pill[0] + pill[2] / 2.0;
     let gap = (pill[1] + pill[3] + peek[1]) / 2.0;
@@ -361,30 +356,21 @@ fn the_sessions_module_draws_the_attention_queue_bar_in_the_title_bar_while_the_
         world.gesture(|app| app.move_to((x, y)));
         world.settle();
         assert!(
-            world
-                .screen()
-                .find(Target::key("sessions-bar.peek"))
-                .is_some(),
+            world.screen().find(Target::key("queue-bar.peek")).is_some(),
             "the agents stay open while the pointer crosses to them, at y {y}"
         );
     }
 
     world.gesture(|app| app.move_to((x, 700.0)));
     world.settle_until("leaving both closes the agents", |world| {
-        world
-            .screen()
-            .find(Target::key("sessions-bar.peek"))
-            .is_none()
+        world.screen().find(Target::key("queue-bar.peek")).is_none()
     });
 
     world.gesture(|app| app.move_to(middle_of_rect(pill)));
     world.settle_until("the agents open again", |world| {
-        world
-            .screen()
-            .find(Target::key("sessions-bar.peek"))
-            .is_some()
+        world.screen().find(Target::key("queue-bar.peek")).is_some()
     });
-    world.gesture(|app| app.click(Target::role("list-item").name("Open b")));
+    world.gesture(|app| app.click(Target::key(agent("b"))));
     assert_eq!(shown(&world), ["b"], "a row opens its agent");
 }
 
@@ -414,7 +400,11 @@ fn the_sessions_bar_s_desktop_chips_count_waiting_turns_and_go_to_their_desktop(
             .is_some()
     });
     let chip = world.screen().get(Target::key("sessions-bar.desktop.2"));
-    assert_eq!(chip.name.as_deref(), Some("Two, 1 turn waiting"));
+    let named = chip.name.unwrap_or_default();
+    assert!(
+        named.starts_with("Two (") && named.ends_with("), 1 turn waiting"),
+        "{named}"
+    );
 
     world.gesture(|app| app.click(Target::key("sessions-bar.desktop.2")));
     let switched = world.daemon.sent_of("desktop_set_current");

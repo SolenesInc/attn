@@ -1,0 +1,218 @@
+//! attn's own title-bar parts in a module's screen at the start of the title bar, which open attn's
+//! lists, its agent search and its notifications, pointed at and pressed as the person does.
+
+use std::collections::BTreeMap;
+use std::time::Duration;
+
+use attn_app::Action;
+use attn_protocol::{
+    ModuleScreen, ModuleSourceEvent, NotificationsUpdatedMessage, SettingsUpdatedMessage,
+};
+use attn_testkit::{Daemon, Node, Target, World};
+use serde_json::json;
+
+use super::desktops::{TWO_FIT, initial, sent, two_desktops};
+use super::queue::turn;
+use super::sidebar::chord;
+
+const PARTS: &str = r#"
+local ui = require("@rune/ui")
+local store = require("@attn/store").of("attn")
+local said, over = "nothing", "nothing"
+local function says(what)
+	return function()
+		said = what
+	end
+end
+return {
+	render = function()
+		local read = store.read
+		local mode = read.value("settings", "top.mode")
+		local parts = {
+			ui.waitingPill({ key = "top.pill", waiting = 1, names = { "a" }, more = 0 }),
+			ui.runsChip({ key = "top.runs", automations = 1, runs = 2, needing = 1 }),
+			ui.runsChip({ key = "top.no-runs", automations = 0, runs = 0, needing = 0 }),
+			ui.criticalNotice({ key = "top.critical", count = read.value("notifications", "critical") }),
+			ui.waitingPill({ key = "top.own", waiting = 2, words = false, onPress = says("own press"), onHover = function(event)
+				over = if event.entered then "over" else "left"
+			end }),
+			ui.waitingPill({ key = "top.own-press", waiting = 3, onPress = says("own press alone") }),
+			ui.text(said .. ", " .. over, { key = "top.said" }),
+			ui.popover({ key = "top.popover", anchor = "top.said", open = mode == "popover" }, { ui.text("Open") }),
+		}
+		if mode == "gone" then
+			table.remove(parts, 1)
+		end
+		for id, d in read.value("desktops") do
+			table.insert(parts, ui.desktopChip({ key = "top.desktop." .. d.slot, id = id, name = d.name, slot = d.slot, waiting = d.slot, bar = true }))
+		end
+		return ui.row({ gap = 4, align = "center" }, parts)
+	end,
+}
+"#;
+
+const WAITING: &str = "queue-bar.peek";
+const RUNS: &str = "queue-bar.runs-peek";
+
+fn settings(mode: &str) -> BTreeMap<String, String> {
+    [
+        ("modules_enabled", "true"),
+        ("queue_mode_enabled", "true"),
+        ("top.mode", mode),
+    ]
+    .map(|(name, value)| (name.to_owned(), value.to_owned()))
+    .into()
+}
+
+fn started() -> World {
+    let mut message = initial(two_desktops());
+    for agent in message.sessions.iter_mut().flatten() {
+        if agent.id == "a" {
+            *agent = turn("a", 5);
+        }
+    }
+    message.settings = Some(settings("plain"));
+    let mut world = World::start_sized(Daemon::scripted().state(message), TWO_FIT);
+    world.daemon.emit(ModuleSourceEvent {
+        module: "top".into(),
+        title: "Top".into(),
+        profile_id: "work".into(),
+        version: 1,
+        files: BTreeMap::from([("top.luau".to_owned(), PARTS.to_owned())]),
+        screens: vec![ModuleScreen {
+            title: None,
+            name: "top".into(),
+            place: "title-bar".into(),
+            script: Some("top.luau".into()),
+            surface: None,
+            at: Some("start".into()),
+        }],
+        ..ModuleSourceEvent::new()
+    });
+    world.gesture(|app| app.key(chord(Action::DesktopSelect1)));
+    world.settle_until("the title bar draws the module's parts", |world| {
+        find(world, "top.pill").is_some()
+    });
+    world
+}
+
+fn find(world: &World, key: &str) -> Option<Node> {
+    world.screen().find(Target::key(key.to_owned()))
+}
+
+fn said(world: &World) -> String {
+    (find(world, "top.said").and_then(|n| n.name.or(n.value))).unwrap_or_default()
+}
+
+fn bounds(world: &World, key: &str) -> [f32; 4] {
+    (world.screen().bounds(Target::key(key.to_owned()))).unwrap_or_else(|| panic!("{key} is drawn"))
+}
+
+fn middle(world: &World, key: &str) -> (f32, f32) {
+    let [x, y, w, h] = bounds(world, key);
+    (x + w / 2.0, y + h / 2.0)
+}
+
+fn point_at(world: &mut World, key: &str) {
+    let at = middle(world, key);
+    world.gesture(|app| app.move_to(at));
+}
+
+fn click(world: &mut World, key: &str) {
+    world.gesture(|app| app.click(Target::key(key.to_owned())));
+}
+
+fn set_mode(world: &mut World, mode: &str) {
+    world.daemon.emit(SettingsUpdatedMessage {
+        settings: Some(settings(mode)),
+        ..SettingsUpdatedMessage::new()
+    });
+    world.settle();
+}
+
+#[test]
+fn a_modules_parts_open_attns_lists_below_them_anywhere_in_the_title_bar() {
+    let mut world = started();
+    point_at(&mut world, "top.pill");
+    assert!(find(&world, WAITING).is_some(), "beside attn's sidebar too");
+    let (pill, list) = (bounds(&world, "top.pill"), bounds(&world, WAITING));
+    assert!(list[1] >= pill[1] + pill[3], "{list:?} below {pill:?}");
+    assert!((list[0] - pill[0]).abs() < 1.0, "{list:?} from {pill:?}");
+
+    point_at(&mut world, "top.runs");
+    assert!(find(&world, RUNS).is_some());
+    assert!(find(&world, WAITING).is_none(), "one list at a time");
+
+    world.gesture(|app| app.move_to((700.0, 700.0)));
+    assert!(find(&world, RUNS).is_none());
+    world.advance(Duration::from_secs(1));
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn a_list_closes_when_its_part_goes_or_a_popover_opens_while_the_pointer_stays() {
+    for mode in ["gone", "popover"] {
+        let mut world = started();
+        point_at(&mut world, "top.pill");
+        assert!(find(&world, WAITING).is_some());
+        set_mode(&mut world, mode);
+        assert!(find(&world, "top.said").is_some(), "the screen stays");
+        assert!(find(&world, WAITING).is_none(), "closes on {mode}");
+        world.gesture(|app| app.move_to((700.0, 700.0)));
+        set_mode(&mut world, "plain");
+        assert!(
+            find(&world, WAITING).is_none(),
+            "and does not open for a pointer that left meanwhile, after {mode}"
+        );
+    }
+}
+
+#[test]
+fn a_parts_press_is_attns_unless_the_screen_handles_it() {
+    let mut world = started();
+    point_at(&mut world, "top.own");
+    assert!(find(&world, WAITING).is_none(), "the screen has the hover");
+    assert_eq!(said(&world), "nothing, over");
+    click(&mut world, "top.own");
+    assert_eq!(said(&world), "own press, over");
+
+    point_at(&mut world, "top.own-press");
+    assert!(find(&world, WAITING).is_some());
+    click(&mut world, "top.own-press");
+    assert_eq!(said(&world), "own press alone, left");
+    assert!(find(&world, WAITING).is_none(), "the press closes the list");
+    assert!(
+        find(&world, "palette").is_none(),
+        "and opens nothing of attn's"
+    );
+
+    assert!(find(&world, "top.critical").is_none());
+    world.daemon.emit(NotificationsUpdatedMessage {
+        unread_critical_count: 1,
+        ..NotificationsUpdatedMessage::new()
+    });
+    world.settle();
+    let notice = find(&world, "top.critical").expect("the notice shows");
+    assert_eq!(
+        notice.name.as_deref(),
+        Some("1 unread critical notification: Critical notification. Open notifications.")
+    );
+    let [_, _, w, _] = bounds(&world, "top.critical");
+    assert!((96.0..=260.0).contains(&w), "{w} wide");
+    click(&mut world, "top.critical");
+    assert!(find(&world, "notifications.sheet").is_some());
+}
+
+#[test]
+fn a_tile_dropped_on_a_title_bar_screens_chip_moves_to_its_desktop() {
+    let mut world = started();
+    let chip = middle(&world, "top.desktop.2");
+    let named = find(&world, "top.desktop.2").and_then(|n| n.name);
+    assert!(named.is_some_and(|n| n.ends_with(", 2 turns waiting")));
+    world.gesture(|app| app.drag_over(Target::key("tile.a.header"), chip));
+    world.gesture(|app| app.release(chip));
+    assert_eq!(
+        sent(&world, "desktop_move_leaf")[0]["target_desktop_id"],
+        json!("work/desktop_2")
+    );
+}

@@ -1,10 +1,11 @@
 use attn_client::Notifications;
 use attn_protocol::Notification;
-use attn_ui::blocks::{Actions, Block, Disclosure, List, Notice, Prose, Sheet, Stack};
+use attn_ui::blocks::{
+    Actions, Block, CriticalNotice, Disclosure, List, Notice, Prose, Sheet, Stack,
+};
 use attn_ui::frame::Frame;
 use attn_ui::system::{
-    Button, Control, DotShape, DotSize, IconSize, ListRow, Size, Tone, Type, dot, icon_button, tag,
-    words,
+    Button, Control, IconSize, ListRow, Size, Tone, Type, icon_button, tag, words,
 };
 use attn_ui::{Tokens, glyph, icon};
 use rune::{El, Tx, col};
@@ -44,34 +45,24 @@ pub(crate) fn title_button(state: &State, t: &Tokens) -> El {
     crate::shell::title_bar_slot(BELL_SLOT, bell)
 }
 
+fn critical_notice(counts: &Notifications) -> CriticalNotice<'_> {
+    CriticalNotice {
+        key: "sidebar.critical".into(),
+        count: usize::try_from(counts.unread_critical).unwrap_or_default(),
+        title: counts.critical_title.as_deref(),
+    }
+}
+
 pub(crate) fn critical_strip(counts: &Notifications, t: &Tokens) -> Option<El> {
-    let count = counts.unread_critical;
-    if count == 0 {
-        return None;
-    }
-    let title = counts
-        .critical_title
-        .clone()
-        .filter(|title| !title.is_empty())
-        .unwrap_or_else(|| "Critical notification".into());
-    let name = if count == 1 {
-        format!("1 unread critical notification: {title}. Open notifications.")
-    } else {
-        format!("{count} unread critical notifications, newest: {title}. Open notifications.")
-    };
-    let badge = (count > 1).then(|| count.to_string());
-    let mut row = ListRow::new("sidebar.critical", name)
-        .lead(dot(t.error, DotShape::Filled, DotSize::Regular))
-        .title(title)
-        .tint(Some(t.error));
-    if let Some(n) = &badge {
-        row = row.aside(words(n.clone(), Type::Mono, t.error));
-    }
-    Some(
-        row.build(t)
-            .a11y_value(badge.unwrap_or_default())
-            .on_press_tx(|state: &mut State, tx: &mut Tx| super::open(state, tx)),
-    )
+    critical_notice(counts).build(t).map(opening)
+}
+
+pub(crate) fn bar_notice(counts: &Notifications, t: &Tokens) -> Option<El> {
+    critical_notice(counts).in_bar(t).map(opening)
+}
+
+fn opening(notice: El) -> El {
+    notice.on_press_tx(|state: &mut State, tx: &mut Tx| super::open(state, tx))
 }
 
 pub(crate) fn panel(state: &State, t: &Tokens) -> El {

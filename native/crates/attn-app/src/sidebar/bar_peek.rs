@@ -1,3 +1,5 @@
+use attn_client::TileKey;
+use attn_tile::{PartAt, PartCall};
 use attn_ui::system::{ListRow, Type};
 use attn_ui::{Frame, Tokens};
 use rune::{Align, El, Side, Tx, col};
@@ -13,36 +15,76 @@ const WIDTH: f32 = 600.0;
 /// pointer crosses it without closing the peek.
 const GAP: f32 = 6.0;
 
+/// attn's list under a part of the title bar.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Anchor {
+pub(crate) enum Peek {
     Waiting,
     Runs,
 }
 
-impl Anchor {
+impl Peek {
     fn key(self) -> &'static str {
         match self {
-            Anchor::Waiting => PILL,
-            Anchor::Runs => RUNS,
+            Peek::Waiting => "queue-bar.peek",
+            Peek::Runs => "queue-bar.runs-peek",
         }
     }
 
-    fn peek(self) -> &'static str {
+    /// What a press of its part does in attn's own bar.
+    pub(crate) fn press(self, state: &mut State, tx: &mut Tx) {
+        dismiss(state);
         match self {
-            Anchor::Waiting => "queue-bar.peek",
-            Anchor::Runs => "queue-bar.runs-peek",
+            Peek::Waiting => {
+                crate::dispatch(state, crate::Action::UiActionMenu, tx);
+            }
+            Peek::Runs => crate::automations::runs::open_oldest(state, tx),
         }
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+/// The part a list opens under: one of attn's own bar, or one of a module's screen.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Anchor {
+    peek: Peek,
+    screen: Option<(TileKey, PartAt)>,
+}
+
+impl Anchor {
+    pub(crate) fn own(peek: Peek) -> Anchor {
+        Anchor { peek, screen: None }
+    }
+
+    pub(crate) fn on_screen(peek: Peek, place: &TileKey, at: &PartAt) -> Anchor {
+        Anchor {
+            peek,
+            screen: Some((place.clone(), at.clone())),
+        }
+    }
+
+    fn key(&self, state: &State) -> String {
+        match (&self.screen, self.peek) {
+            (Some((place, at)), _) => state.scripts.part_drawn_as(place, at),
+            (None, Peek::Waiting) => PILL.to_owned(),
+            (None, Peek::Runs) => RUNS.to_owned(),
+        }
+    }
+
+    fn is_drawn(&self, state: &State) -> bool {
+        match &self.screen {
+            Some((place, at)) => crate::module::draws_part(state, place, at),
+            None => state.window.sidebar_hidden && super::actions::queue_flow(state),
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Hover {
     at: Option<Anchor>,
     anchor: bool,
     peek: bool,
 }
 
-pub(crate) fn anchor_hovered(state: &mut State, anchor: Anchor, inside: bool) {
+pub(crate) fn hovered(state: &mut State, anchor: Anchor, inside: bool) {
     let hover = &mut state.window.bar_peek;
     if inside {
         *hover = Hover {
@@ -50,10 +92,31 @@ pub(crate) fn anchor_hovered(state: &mut State, anchor: Anchor, inside: bool) {
             anchor: true,
             peek: false,
         };
-    } else if hover.at == Some(anchor) {
+    } else if hover.at.as_ref() == Some(&anchor) {
         hover.anchor = false;
     }
     sync_overlay(state);
+}
+
+/// Carries out what the person did on a part of a module's screen. A list opens only from the title
+/// bar, which it hangs below.
+pub(crate) fn on_module_part(
+    state: &mut State,
+    peek: Peek,
+    place: &TileKey,
+    at: &PartAt,
+    call: PartCall,
+    tx: &mut Tx,
+) {
+    match call {
+        PartCall::Over | PartCall::Left if crate::module::in_title_bar(place) => {
+            let anchor = Anchor::on_screen(peek, place, at);
+            hovered(state, anchor, call == PartCall::Over);
+        }
+        PartCall::Over | PartCall::Left => {}
+        PartCall::Pressed => peek.press(state, tx),
+        PartCall::PressedForScript => dismiss(state),
+    }
 }
 
 pub(crate) fn dismiss(state: &mut State) {
@@ -66,17 +129,16 @@ pub(crate) fn on_hidden(hover: &mut Hover, focus: &mut crate::focus::FocusStack)
     focus.leave_overlay(crate::focus::Overlay::BarPeek);
 }
 
-pub(crate) fn follow(state: &mut State) {
-    if !is_open(state)
-        && (state.window.bar_peek != Hover::default()
-            || state
-                .window
-                .ephemeral
-                .focus
-                .has_overlay(crate::focus::Overlay::BarPeek))
-    {
+/// Closes the list once its part is not drawn, or a layer or a module's popover opened. Whether it
+/// closed one.
+pub(crate) fn follow(state: &mut State) -> bool {
+    let hover = &state.window.bar_peek;
+    let held = hover.anchor || hover.peek;
+    let gone = held && !is_open(state);
+    if gone {
         dismiss(state);
     }
+    gone
 }
 
 fn sync_overlay(state: &mut State) {
@@ -90,13 +152,11 @@ fn sync_overlay(state: &mut State) {
     }
 }
 
-fn shown(state: &State) -> Option<Anchor> {
-    let hover = state.window.bar_peek;
-    let open = (hover.anchor || hover.peek)
-        && state.window.layer().is_none()
-        && state.window.sidebar_hidden
-        && super::actions::queue_flow(state);
-    hover.at.filter(|_| open)
+fn shown(state: &State) -> Option<&Anchor> {
+    let hover = &state.window.bar_peek;
+    let at = (hover.at.as_ref()).filter(|_| hover.anchor || hover.peek)?;
+    (state.window.layer().is_none() && !crate::module::has_popover(state) && at.is_drawn(state))
+        .then_some(at)
 }
 
 pub(crate) fn is_open(state: &State) -> bool {
@@ -105,8 +165,8 @@ pub(crate) fn is_open(state: &State) -> bool {
 
 pub(crate) fn view(state: &State, t: &Tokens) -> Option<El> {
     let anchor = shown(state)?;
-    let (rows, foot) = match anchor {
-        Anchor::Waiting => {
+    let (rows, foot) = match anchor.peek {
+        Peek::Waiting => {
             let (rows, more) = crate::palette::peek_rows(state);
             let search = crate::palette::label_of(state, &crate::Action::UiActionMenu);
             let foot = (more > 0).then(|| match search {
@@ -115,7 +175,7 @@ pub(crate) fn view(state: &State, t: &Tokens) -> Option<El> {
             });
             (rows, foot)
         }
-        Anchor::Runs => {
+        Peek::Runs => {
             let rows = crate::palette::run_rows(state);
             let walks = rows.iter().any(|r| match &r.look {
                 crate::palette::Look::Agent { tag, .. } => tag.is_some(),
@@ -132,7 +192,7 @@ pub(crate) fn view(state: &State, t: &Tokens) -> Option<El> {
             (rows, Some(foot))
         }
     };
-    let peek = anchor.peek();
+    let peek = anchor.peek.key();
     let rows = rows.iter().map(|r| peek_row(peek, r, t));
     let foot = foot.map(|said| {
         ListRow::note(
@@ -163,9 +223,9 @@ pub(crate) fn view(state: &State, t: &Tokens) -> Option<El> {
             .child(rows)
             .children(foot),
     );
-    let (align, label) = match anchor {
-        Anchor::Waiting => (Align::Start, "Agents"),
-        Anchor::Runs => (Align::End, "Automation runs"),
+    let (align, label) = match anchor.peek {
+        Peek::Waiting => (Align::Start, "Agents"),
+        Peek::Runs => (Align::End, "Automation runs"),
     };
     Some(
         col()
@@ -180,7 +240,7 @@ pub(crate) fn view(state: &State, t: &Tokens) -> Option<El> {
                 state.window.bar_peek.peek = inside;
                 sync_overlay(state);
             })
-            .anchored_fit(anchor.key(), Side::Bottom, align, 0.0),
+            .anchored_fit(anchor.key(state), Side::Bottom, align, 0.0),
     )
 }
 

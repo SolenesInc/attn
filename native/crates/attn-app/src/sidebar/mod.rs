@@ -171,8 +171,10 @@ pub fn rows_built() -> usize {
     ROWS_BUILT.with(Cell::get)
 }
 
-pub(crate) fn drop_scope(state: &State) -> &'static str {
-    if crate::module::draws_sidebar(state) {
+pub(crate) fn drop_scope(state: &State, [_, y]: [f32; 2]) -> &'static str {
+    if y < attn_ui::blocks::WindowBar::HEIGHT && crate::module::draws_in_title_bar(state) {
+        "titlebar"
+    } else if crate::module::draws_sidebar(state) {
         "module.sidebar"
     } else if actions::queue_flow(state) && state.window.sidebar_hidden {
         "titlebar"

@@ -1,5 +1,5 @@
 use attn_client::{Facts, TileKey};
-use attn_tile::{AgentAt, CardCall, CardShown};
+use attn_tile::{CardShown, PartAt, PartCall};
 use attn_ui::Tokens;
 use attn_ui::blocks::Actions;
 use attn_ui::system::keys_hint;
@@ -70,7 +70,7 @@ fn has(what: What, session: &str, facts: &Facts) -> bool {
 pub(crate) enum Host {
     Tile(String),
     Row(String),
-    Screen { place: TileKey, at: AgentAt },
+    Screen { place: TileKey, at: PartAt },
     Mark(Marking),
 }
 
@@ -152,7 +152,7 @@ impl Pop {
         match &self.host {
             Host::Tile(leaf) => anchor(leaf, self.what),
             Host::Row(row) => row_anchor(row),
-            Host::Screen { at, .. } => row_anchor(&at.row),
+            Host::Screen { at, .. } => row_anchor(&at.key),
             Host::Mark(on) => mark_anchor(&on.place),
         }
     }
@@ -251,21 +251,20 @@ pub(crate) fn hovers_on(piece: El, host: Host, session: &str, what: What) -> El 
 pub(crate) fn on_module_row(
     state: &mut State,
     place: &TileKey,
-    at: &AgentAt,
-    call: CardCall,
+    at: &PartAt,
+    agent: &str,
+    call: PartCall,
     tx: &mut Tx,
 ) {
-    if call != CardCall::Left && !crate::module::draws_agent(state, place, at) {
-        return;
-    }
     let host = Host::Screen {
         place: place.clone(),
         at: at.clone(),
     };
     match call {
-        CardCall::Over => rest(state, &host, &at.agent, What::Chain, tx),
-        CardCall::Left => leave(&mut state.window.desk.header_pop, &host, What::Chain, tx),
-        CardCall::Pressed => press_on(state, host, &at.agent, What::Chain, tx),
+        PartCall::Over => rest(state, &host, agent, What::Chain, tx),
+        PartCall::Left => leave(&mut state.window.desk.header_pop, &host, What::Chain, tx),
+        PartCall::Pressed => press_on(state, host, agent, What::Chain, tx),
+        PartCall::PressedForScript => {}
     }
 }
 
@@ -724,7 +723,7 @@ fn stands(state: &State, pop: &Pop) -> bool {
             .current_desktop()
             .is_some_and(|d| d.panes.iter().any(|p| &p.pane_id == leaf)),
         Host::Row(row) => crate::sidebar::draws_row(state, row),
-        Host::Screen { place, at } => crate::module::draws_agent(state, place, at),
+        Host::Screen { place, at } => crate::module::draws_part(state, place, at),
     };
     hosted && has(pop.what, &pop.session, facts)
 }

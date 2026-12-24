@@ -247,7 +247,7 @@ pub(crate) fn gesture(state: &mut State, d: &mut Drag, tx: &mut Tx, owner: Owner
             if drag.active {
                 drag.target = target(state, &drag);
                 tx.element_at_in(
-                    crate::sidebar::drop_scope(state),
+                    crate::sidebar::drop_scope(state, at),
                     at[0],
                     at[1],
                     over_sidebar,
@@ -270,7 +270,7 @@ pub(crate) fn gesture(state: &mut State, d: &mut Drag, tx: &mut Tx, owner: Owner
                 let drag = LeafDrag { at, target, ..drag };
                 let with_delegates = tx.mods().alt;
                 tx.element_at_in(
-                    crate::sidebar::drop_scope(state),
+                    crate::sidebar::drop_scope(state, at),
                     at[0],
                     at[1],
                     move |state: &mut State, picked, tx: &mut Tx| {

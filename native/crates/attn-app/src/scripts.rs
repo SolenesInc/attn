@@ -23,7 +23,7 @@ impl Default for Scripts {
             draw: crate::asks::part,
             reads: crate::asks::reads,
         });
-        scripts.open_cards(crate::desktop::header_pop::on_module_row);
+        scripts.open_from_parts(crate::module::on_part);
         Scripts(scripts)
     }
 }

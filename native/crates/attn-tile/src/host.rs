@@ -11,7 +11,7 @@ use rune::{El, Tx, Waker, col};
 use rune_luau::{Data, LogLevel, Script, ScriptOptions, Sources, mlua};
 
 use crate::asks::{self, AsksOf};
-use crate::cards::{AgentAt, CardShown, Cards, CardsOf};
+use crate::cards::{CardShown, PartAt, Parts, PartsOf};
 use crate::doors::{self, Done, Doors, Failure, SharedDoors};
 use crate::fences::{self, Account};
 use crate::fields::{Fields, FieldsOf, Paste, PastesOf};
@@ -388,7 +388,7 @@ pub struct Scripts<S, K = String> {
     fields_of: Option<FieldsOf<S>>,
     pastes_of: Option<PastesOf<S, K>>,
     asks_of: Option<AsksOf<S>>,
-    cards_of: Option<CardsOf<S, K>>,
+    parts_of: Option<PartsOf<S, K>>,
     shared: Rc<Shared>,
     waker: RefCell<Option<Waker>>,
     forgotten: Vec<K>,
@@ -408,7 +408,7 @@ impl<S: 'static, K: Ord> Default for Scripts<S, K> {
             fields_of: None,
             pastes_of: None,
             asks_of: None,
-            cards_of: None,
+            parts_of: None,
             shared: Rc::default(),
             waker: RefCell::default(),
             forgotten: Vec::new(),
@@ -442,10 +442,11 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
         self.asks_of = Some(of);
     }
 
-    /// Opens the host's own card of an agent from the chain mark of each `ui.agentRow` that gives
-    /// no `onChain`, as `of` does. Without it such a mark opens nothing.
-    pub fn open_cards(&mut self, of: CardsOf<S, K>) {
-        self.cards_of = Some(of);
+    /// Opens what the host has for the parts of screens that open something of attn's own, such as
+    /// the chain mark of a `ui.agentRow` without `onChain`, as `of` does. Without it they open
+    /// nothing.
+    pub fn open_from_parts(&mut self, of: PartsOf<S, K>) {
+        self.parts_of = Some(of);
     }
 
     /// Marks the rows of the agents that the host's card shows now, and builds again only the rows
@@ -457,17 +458,17 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
         }
     }
 
-    /// Whether the screen at `key` still draws the row `at`.
-    pub fn draws_agent(&self, key: &K, at: &AgentAt) -> bool {
+    /// Whether the screen at `key` still draws the part `at`.
+    pub fn draws_part(&self, key: &K, at: &PartAt) -> bool {
         (self.tiles.borrow().get(key))
-            .is_some_and(|tile| tile.running() && tile.screen.draws_agent(at))
+            .is_some_and(|tile| tile.running() && tile.screen.draws_part(at))
     }
 
-    /// The key of the element that the screen at `key` drew the row `at` as.
-    pub fn agent_drawn_as(&self, key: &K, at: &AgentAt) -> String {
+    /// The key of the element that the screen at `key` drew the part `at` as.
+    pub fn part_drawn_as(&self, key: &K, at: &PartAt) -> String {
         (self.tiles.borrow().get(key)).map_or_else(
-            || at.row.clone(),
-            |tile| tile.screen.drawn_key(at.row.clone()),
+            || at.key.clone(),
+            |tile| tile.screen.drawn_key(at.key.clone()),
         )
     }
 
@@ -808,17 +809,17 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
             fields: self.fields_of,
             pastes: self.paste_at(at),
             asks: self.asks_of,
-            cards: self.cards_at(at),
+            parts: self.parts_at(at),
         }
     }
 
-    fn cards_at(&self, at: &Rc<RefCell<K>>) -> Option<Cards<S>> {
-        let of = self.cards_of?;
+    fn parts_at(&self, at: &Rc<RefCell<K>>) -> Option<Parts<S>> {
+        let of = self.parts_of?;
         let at = at.clone();
         Some(Rc::new(
-            move |s: &mut S, row: &AgentAt, call, tx: &mut Tx| {
+            move |s: &mut S, part: &PartAt, call, tx: &mut Tx| {
                 let key = at.borrow().clone();
-                of(s, &key, row, call, tx);
+                of(s, &key, part, call, tx);
             },
         ))
     }
@@ -1566,7 +1567,7 @@ pub(crate) struct Hooks<S> {
     pub(crate) fields: Option<FieldsOf<S>>,
     pub(crate) pastes: Option<Paste<S>>,
     pub(crate) asks: Option<AsksOf<S>>,
-    pub(crate) cards: Option<Cards<S>>,
+    pub(crate) parts: Option<Parts<S>>,
 }
 
 impl<S> Default for Hooks<S> {
@@ -1575,7 +1576,7 @@ impl<S> Default for Hooks<S> {
             fields: None,
             pastes: None,
             asks: None,
-            cards: None,
+            parts: None,
         }
     }
 }
@@ -1718,7 +1719,7 @@ fn surface<S: 'static, K>(
     rune::memo::memo_with_hash(id.clone(), hash, || {
         let outside = tile.doors.borrow_mut().error.take();
         tile.doors.borrow_mut().fields = typed;
-        if tile.screen.asks().names_at(RENDER) || tile.screen.render_drew_agents() {
+        if tile.screen.asks().names_at(RENDER) || tile.screen.render_drew_parts() {
             forget_memos(&script);
         }
         let cpu_ms = Cell::new(0.0);
