@@ -8,6 +8,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -31,6 +32,27 @@ type scenario struct {
 	mode string
 	// fullLog gives the run a stderr that cannot be written, as a log on a full disk.
 	fullLog bool
+	// env is set for both opens, with <dir> standing for the folder that is opened.
+	env map[string]string
+}
+
+func withEnv(env map[string]string, dir string, open func()) {
+	for name, value := range env {
+		before, was := os.LookupEnv(name)
+		defer func() {
+			if was {
+				_ = os.Setenv(name, before)
+			} else {
+				_ = os.Unsetenv(name)
+			}
+		}()
+		if value == "<unset>" {
+			_ = os.Unsetenv(name)
+			continue
+		}
+		_ = os.Setenv(name, strings.NewReplacer("<dir>", dir, "<tree>", tree(dir)).Replace(value))
+	}
+	open()
 }
 
 type outcome struct {
@@ -193,27 +215,28 @@ func compare(binary, work string, s scenario) (problems []string, err error) {
 		}
 	}
 	// A fixture's own ids and times stay as they are; only what the two runs make is normalized.
-	made := normalizer{since: started.Add(time.Hour), known: map[string]bool{}}
+	made := normalizer{since: started.Add(time.Hour), known: map[string]bool{}, keepIDs: true}
 	before, err := made.dump(fixture)
 	if err != nil {
 		return nil, err
 	}
 	n := normalizer{since: started, known: map[string]bool{}}
 	for _, line := range before {
-		for _, id := range uuidPattern.FindAllString(line, -1) {
+		for _, id := range idPattern.FindAllString(line, -1) {
 			n.known[id] = true
 		}
 	}
 
-	goResult := openGo(mode, goDir)
-	rustResult, err := openRust(binary, mode, rustDir, s.fullLog)
+	var goResult, rustResult outcome
+	withEnv(s.env, goDir, func() { goResult = openGo(mode, goDir) })
+	withEnv(s.env, rustDir, func() { rustResult, err = openRust(binary, mode, rustDir, s.fullLog) })
 	if err != nil {
 		return nil, err
 	}
 	written := func(result outcome, dir string) string {
 		result.Backup = n.fileName(result.Backup)
 		text := fmt.Sprintf("from=%d to=%d backup=%s error=%s", result.From, result.To, result.Backup, result.Error)
-		return n.stamps(strings.ReplaceAll(text, dir, "<dir>"))
+		return n.masked(n.stamps(strings.ReplaceAll(text, dir, "<dir>")))
 	}
 	if g, r := written(goResult, goDir), written(rustResult, rustDir); g != r {
 		problems = append(problems, "answers differ\n  go:   "+g+"\n  rust: "+r)
@@ -266,6 +289,10 @@ func main() {
 	matching := regexp.MustCompile(*only)
 	root, err := os.MkdirTemp("", "attn-schema-compare-")
 	if err != nil {
+		fail(err)
+	}
+	// Migrations read the data folder, and a shell inside attn names the production one.
+	if err := errors.Join(os.Unsetenv("ATTN_DB_PATH"), os.Setenv("ATTN_DATA_DIR", filepath.Join(root, "data"))); err != nil {
 		fail(err)
 	}
 	ran, differing := 0, 0

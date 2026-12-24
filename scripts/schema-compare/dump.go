@@ -11,19 +11,33 @@ import (
 	"regexp"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
 
 var (
-	uuidPattern  = regexp.MustCompile(`[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}`)
+	idPattern    = regexp.MustCompile(`[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\b[ns]-[0-9a-hjkmnp-tv-z]{6}\b`)
 	stampPattern = regexp.MustCompile(`\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)?`)
-	namePattern  = regexp.MustCompile(`\d{8}-\d{6}`)
+	namePattern  = regexp.MustCompile(`\b\d{8}-\d{6}\b`)
 )
 
 type normalizer struct {
-	since time.Time
-	known map[string]bool
+	since   time.Time
+	known   map[string]bool
+	keepIDs bool
+}
+
+var secondsPattern = regexp.MustCompile(`int64:1[6-9]\d{8}\b`)
+
+func (n normalizer) seconds(text string) string {
+	return secondsPattern.ReplaceAllStringFunc(text, func(found string) string {
+		seconds, err := strconv.ParseInt(strings.TrimPrefix(found, "int64:"), 10, 64)
+		if err == nil && seconds > n.since.Add(-time.Minute).Unix() && seconds < time.Now().Add(time.Minute).Unix() {
+			return "int64:<now>"
+		}
+		return found
+	})
 }
 
 func (n normalizer) stamps(text string) string {
@@ -65,11 +79,11 @@ func shape(stamp string) string {
 }
 
 func (n normalizer) masked(line string) string {
-	return uuidPattern.ReplaceAllStringFunc(line, func(id string) string {
+	return idPattern.ReplaceAllStringFunc(line, func(id string) string {
 		if n.known[id] {
 			return id
 		}
-		return "<uuid>"
+		return "<id>"
 	})
 }
 
@@ -113,18 +127,21 @@ func (n normalizer) dump(dir string) ([]string, error) {
 		}
 		return nil
 	})
-	return n.numbered(lines), err
+	if n.keepIDs {
+		return lines, err
+	}
+	return n.numbered(namedTiles(dir, lines)), err
 }
 
 func (n normalizer) numbered(lines []string) []string {
 	numbers := map[string]string{}
 	for i, line := range lines {
-		lines[i] = uuidPattern.ReplaceAllStringFunc(line, func(id string) string {
+		lines[i] = idPattern.ReplaceAllStringFunc(line, func(id string) string {
 			if n.known[id] {
 				return id
 			}
 			if numbers[id] == "" {
-				numbers[id] = fmt.Sprintf("<uuid-%d>", len(numbers)+1)
+				numbers[id] = fmt.Sprintf("<id-%d>", len(numbers)+1)
 			}
 			return numbers[id]
 		})
@@ -170,7 +187,7 @@ func (n normalizer) database(path string) ([]string, error) {
 		}
 		written := make([]string, len(rows))
 		for i, row := range rows {
-			written[i] = n.stamps(strings.Join(row, " | "))
+			written[i] = n.seconds(n.stamps(strings.Join(row, " | ")))
 		}
 		sort.SliceStable(written, func(i, j int) bool {
 			if a, b := n.masked(written[i]), n.masked(written[j]); a != b {
@@ -211,7 +228,11 @@ func query(db *sql.DB, statement string) ([][]string, error) {
 			case nil:
 				written[i] = "null"
 			case []byte:
-				written[i] = "blob:" + hex.EncodeToString(v)
+				if idPattern.Match(v) {
+					written[i] = "blob of " + string(v)
+				} else {
+					written[i] = "blob:" + hex.EncodeToString(v)
+				}
 			default:
 				written[i] = fmt.Sprintf("%T:%v", v, v)
 			}

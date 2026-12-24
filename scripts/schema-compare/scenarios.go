@@ -13,7 +13,7 @@ import (
 )
 
 func scenarios() []scenario {
-	return slices.Concat(openingScenarios(), sqlScenarios(), backupScenarios())
+	return slices.Concat(openingScenarios(), sqlScenarios(), backupScenarios(), legacyEarlyScenarios(), writtenEarlyScenarios(), legacyLateScenarios(), writtenLateScenarios())
 }
 
 func home(dir string) string { return filepath.Join(dir, store.HomeDBFileName) }

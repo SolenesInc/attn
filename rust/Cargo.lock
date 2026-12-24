@@ -458,13 +458,17 @@ version = "0.0.0"
 dependencies = [
  "attn-foundation",
  "attn-garden",
+ "attn-markdown",
  "attn-protocol",
  "attn-rt",
+ "attn-transcript",
  "flate2",
  "libc",
+ "regex",
  "rusqlite",
  "serde",
  "serde_json",
+ "sha2 0.11.1",
  "tempfile",
  "uuid",
 ]

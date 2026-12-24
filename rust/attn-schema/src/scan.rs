@@ -5,8 +5,8 @@ use std::borrow::Cow;
 use std::fmt::{self, Display, Formatter};
 
 use attn_rt::golang;
-use rusqlite::Row;
 use rusqlite::types::{ToSql, ToSqlOutput, ValueRef};
+use rusqlite::{Connection, Params, Row};
 
 use crate::error::{Error, Result};
 
@@ -102,6 +102,16 @@ pub fn int(row: &Row<'_>, column: usize) -> Result<i64> {
 
 /// Scan into `*sql.NullInt64`.
 pub fn optional_int(row: &Row<'_>, column: usize) -> Result<Option<i64>> {
+    integer(row, column, "int")
+}
+
+/// Scan into `*int64`, whose errors name that type.
+pub fn int64(row: &Row<'_>, column: usize) -> Result<i64> {
+    integer(row, column, "int64")?
+        .ok_or_else(|| failed(row, column, "converting NULL to int64 is unsupported"))
+}
+
+fn integer(row: &Row<'_>, column: usize, to: &str) -> Result<Option<i64>> {
     let value = row.get_ref(column)?;
     if let ValueRef::Integer(number) = value {
         return Ok(Some(number));
@@ -125,7 +135,7 @@ pub fn optional_int(row: &Row<'_>, column: usize) -> Result<Option<i64>> {
             row,
             column,
             format_args!(
-                "converting driver.Value type {kind} ({}) to a int: {why}",
+                "converting driver.Value type {kind} ({}) to a {to}: {why}",
                 golang::quote(&written)
             ),
         )
@@ -158,4 +168,48 @@ pub fn boolean(row: &Row<'_>, column: usize) -> Result<bool> {
             "sql/driver: couldn't convert <nil> (<nil>) into type bool".to_string(),
         )),
     }
+}
+
+/// Go's QueryRow: the first row of a query, or None for its sql.ErrNoRows.
+pub fn first_row<T>(
+    conn: &Connection,
+    sql: &str,
+    values: impl Params,
+    read: impl FnOnce(&Row<'_>) -> Result<T>,
+) -> Result<Option<T>> {
+    let mut statement = conn.prepare(sql)?;
+    let mut rows = statement.query(values)?;
+    rows.next()?.map(read).transpose()
+}
+
+/// Every row of a query. An error of any step fails it, as where Go asks its rows.Err.
+pub fn all_rows<T>(
+    conn: &Connection,
+    sql: &str,
+    values: impl Params,
+    mut read: impl FnMut(&Row<'_>) -> Result<T>,
+) -> Result<Vec<T>> {
+    let mut statement = conn.prepare(sql)?;
+    let mut rows = statement.query(values)?;
+    let mut all = Vec::new();
+    while let Some(row) = rows.next()? {
+        all.push(read(row)?);
+    }
+    Ok(all)
+}
+
+/// The rows up to the first that SQLite fails to step to, for where Go does not ask its rows.Err: it goes on with the rows
+/// that it has.
+pub fn rows_before_an_error<T>(
+    conn: &Connection,
+    sql: &str,
+    mut read: impl FnMut(&Row<'_>) -> Result<T>,
+) -> Result<Vec<T>> {
+    let mut statement = conn.prepare(sql)?;
+    let mut rows = statement.query([])?;
+    let mut all = Vec::new();
+    while let Ok(Some(row)) = rows.next() {
+        all.push(read(row)?);
+    }
+    Ok(all)
 }

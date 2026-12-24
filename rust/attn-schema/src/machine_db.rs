@@ -221,7 +221,6 @@ pub(crate) fn run_migrations(
         let applied = match migration.body {
             Body::Sql(sql) => tx.execute_batch(sql).map_err(Error::from),
             Body::Code(apply) => apply(&tx),
-            Body::Unconverted => Err(Error::new("not converted to Rust yet")),
         };
         applied.context(|| {
             format!(

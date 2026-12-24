@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use parking_lot::{Mutex, RwLock};
 use rusqlite::functions::FunctionFlags;
+use rusqlite::types::ValueRef;
 use rusqlite::{Connection, OpenFlags, Transaction, TransactionBehavior};
 use tokio::sync::{mpsc, oneshot};
 use tokio_util::task::TaskTracker;
@@ -13,7 +14,7 @@ use tokio_util::task::task_tracker::TaskTrackerToken;
 
 use crate::files::{self, Fs};
 use crate::golang::text::PathError;
-use crate::panics;
+use crate::{golang, panics};
 
 type Job = Box<dyn FnOnce(&mut Connections) + Send>;
 
@@ -88,7 +89,12 @@ fn register_functions(
         "attn_home_setting",
         1,
         FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC,
-        move |ctx| home_setting(&ctx.get::<String>(0)?).map_err(refused),
+        move |ctx| {
+            let (ValueRef::Text(key) | ValueRef::Blob(key)) = ctx.get_raw(0) else {
+                return Err(refused("argument must be BLOB or TEXT".into()));
+            };
+            home_setting(&golang::tolerant_text(key)).map_err(refused)
+        },
     )
 }
 

@@ -1,6 +1,41 @@
 //! Go's internal/store/migrations.go: which migrations a database has, which it lacks, and how it gets them.
 
 mod legacy;
+mod migration_1791667794877795_remove_crew_restart;
+mod migration_1791676859283008_remove_outposts;
+mod migration_1792096233604386_crew_member_file_names;
+mod migration_1792371295625260_split_session_labels;
+mod migration_1792435339090792_per_source_session_cost;
+mod migration_1793388869817139_answer_entry_kind;
+mod migration_1793408289794144_crew_members;
+mod migration_1793418267734801_garden_parties;
+mod migration_1793534250941634_fold_role_stopping_points;
+mod migration_1793536610325282_fold_pending_delegation_stopping_points;
+mod migration_1793553319459747_drop_codex_cost_observations;
+mod migration_1793572036186130_name_paused_seeds_parked;
+mod migration_1793603673200737_index_parked_seeds;
+mod migration_1793828999085389_move_seed_reminders_out_of_seed_documents;
+mod migration_1794152733866139_move_seed_bodies_out_of_seed_documents;
+mod migration_1795338125260106_name_the_harness_stored_crew_and_the_advisor_run;
+mod migration_1795345861187375_backfill_codex_adapter_terminals;
+mod migration_1795348015053781_name_the_harness_new_sessions_ran_on;
+mod migration_1795434433082663_name_models_by_their_catalog_id;
+mod migration_1795466678307445_backfill_dispatch_machine;
+mod migration_1795485089532374_backfill_seed_automation_id;
+mod migration_1795743017234424_machine_ids_in_stored_data;
+mod migration_1795791471971587_self_machine_takes_the_hostname;
+mod migration_1795810551524491_notebook_folders_keep_their_copy_name;
+mod migration_1795819946755585_home_desktop;
+mod migration_1795955813372625_seed_waits;
+mod migration_1796389275955653_backfill_join_queue;
+mod migration_1796682782768354_seed_file_rename;
+mod migration_1796690550440126_file_activity_profile_id;
+mod migration_1797820455296654_align_outpost_self_machine_id_from_copied_sessions;
+mod migration_1797823533331608_recent_locations_profile_id;
+mod migration_1797838018224678_split_home_machine_mirror_storage;
+mod migration_1797979572636696_view_tiles_leave_desktops;
+mod migration_1797985168201440_drop_stored_views;
+mod migration_1798072600544583_drafts_hold_ask_answers_and_annotations;
 mod timestamped;
 
 use std::collections::BTreeSet;
@@ -37,7 +72,6 @@ const SQL_MIGRATIONS: &[(i64, &str, &str)] =
 pub enum Body {
     Sql(&'static str),
     Code(fn(&Connection) -> Result<()>),
-    Unconverted,
 }
 
 #[derive(Clone, Copy)]
@@ -47,26 +81,13 @@ pub struct Migration {
     pub body: Body,
 }
 
-pub(crate) const fn unconverted(version: i64, desc: &'static str) -> Migration {
-    Migration {
-        version,
-        desc,
-        body: Body::Unconverted,
-    }
-}
-
 impl Migration {
     fn run(&self, tx: &Connection) -> Result<()> {
         match self.body {
             Body::Sql(sql) => Ok(tx.execute_batch(sql)?),
             Body::Code(apply) => apply(tx),
-            Body::Unconverted => Err(unconverted_refusal()),
         }
     }
-}
-
-fn unconverted_refusal() -> Error {
-    Error::new("not converted to Rust yet; start the Go daemon on this folder once")
 }
 
 static ALL: LazyLock<Vec<Migration>> = LazyLock::new(|| {
@@ -280,20 +301,6 @@ pub fn open_db_at_schema_version(fs: &Fs, path: &Path, version: i64) -> Result<C
     Ok(conn)
 }
 
-/// Refuses before anything is written when a migration that the database lacks cannot run here.
-pub(crate) fn refuse_unconverted(history: &History) -> Result<()> {
-    match history
-        .pending(latest_schema_version())
-        .find(|migration| matches!(migration.body, Body::Unconverted))
-    {
-        Some(migration) => Err(unconverted_refusal().context(format!(
-            "migration {} ({})",
-            migration.version, migration.desc
-        ))),
-        None => Ok(()),
-    }
-}
-
 /// Backs a database up before its first migration, unless it is new.
 pub(crate) fn back_up_before_upgrade(
     fs: &Fs,
@@ -332,7 +339,6 @@ pub fn upgrade_schema(
     if history.pending(upgrade.to).next().is_none() {
         return Ok(());
     }
-    refuse_unconverted(&history)?;
     back_up_before_upgrade(fs, conn, path, &history, upgrade)?;
     apply_pending(conn, &history, upgrade.to)
 }

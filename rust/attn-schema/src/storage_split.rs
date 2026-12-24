@@ -208,7 +208,6 @@ fn upgrade_with_split(
     if pending.is_empty() {
         return Ok(());
     }
-    migrations::refuse_unconverted(&history)?;
     migrations::back_up_before_upgrade(fs, home, path, &history, upgrade)?;
     let needs_split = pending.contains(&SPLIT_STORAGE_VERSION);
     let export_disabled_plugins = || {

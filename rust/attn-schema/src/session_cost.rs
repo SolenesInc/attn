@@ -1,0 +1,195 @@
+//! Go's internal/store/session_cost.go, as far as the migrations use it: what a session's cost column holds.
+
+use std::collections::BTreeMap;
+
+use attn_rt::golang::text::equal_fold;
+use attn_transcript::sessioncost::{LedgerKey, Usage};
+use serde::Serialize;
+
+use crate::error::Result;
+use crate::go_json::{self, Target};
+
+pub(crate) type Ledger = BTreeMap<LedgerKey, Usage>;
+
+#[derive(Clone, Default, Serialize)]
+pub(crate) struct SessionCostObservation {
+    pub observation_id: String,
+    pub model: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub purpose: String,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub fast_mode: bool,
+    pub usage: Usage,
+}
+
+#[derive(Default)]
+pub(crate) struct SessionCostState {
+    pub initialized: bool,
+    pub cursor: String,
+    pub usage_unavailable: bool,
+    pub measurement_incomplete: bool,
+    /// Each source's cursor.
+    pub sources: BTreeMap<String, String>,
+    pub ledger: Ledger,
+    pub observations: BTreeMap<String, SessionCostObservation>,
+    pub finalized: Vec<String>,
+}
+
+fn field(name: &str, fields: &[&'static str]) -> Option<&'static str> {
+    let exact = fields.iter().find(|field| **field == name);
+    let folded = || fields.iter().find(|field| equal_fold(field, name));
+    exact.or_else(folded).copied()
+}
+
+fn set<T>(into: &mut T, value: Option<T>) {
+    if let Some(value) = value {
+        *into = value;
+    }
+}
+
+pub(crate) fn decode_session_cost_state(raw: &[u8]) -> Result<SessionCostState> {
+    let mut state = SessionCostState::default();
+    if String::from_utf8_lossy(raw).trim().is_empty() {
+        return Ok(state);
+    }
+    let value = go_json::valid(raw)?;
+    let at = Target::of("");
+    let Some(members) = at.object(value, "store.SessionCostState")? else {
+        return Ok(state);
+    };
+    let at = Target::of("SessionCostState");
+    let mut finalized = Vec::new();
+    for (name, value) in members {
+        let at = at.at(&name);
+        let known = [
+            "initialized",
+            "cursor",
+            "usage_unavailable",
+            "measurement_incomplete",
+            "sources",
+            "ledger",
+            "observations",
+            "finalized",
+        ];
+        match field(&name, &known) {
+            Some("initialized") => set(&mut state.initialized, at.boolean(value)?),
+            Some("cursor") => set(&mut state.cursor, at.string(value)?),
+            Some("usage_unavailable") => set(&mut state.usage_unavailable, at.boolean(value)?),
+            Some("measurement_incomplete") => {
+                set(&mut state.measurement_incomplete, at.boolean(value)?)
+            }
+            Some("sources") => {
+                let go_type = "map[string]store.SessionCostSourceState";
+                match at.object(value, go_type)? {
+                    None => state.sources.clear(),
+                    Some(sources) => {
+                        for (id, value) in sources {
+                            let cursor = source_cursor(&at.at(&id), value)?;
+                            state.sources.insert(id, cursor);
+                        }
+                    }
+                }
+            }
+            Some("ledger") => match at.object(value, "sessioncost.Ledger")? {
+                None => state.ledger.clear(),
+                Some(rows) => {
+                    for (key, value) in rows {
+                        let mut usage = Usage::default();
+                        decode_usage(&at.at(&key), value, &mut usage)?;
+                        state.ledger.insert(LedgerKey::parse(&key), usage);
+                    }
+                }
+            },
+            Some("observations") => {
+                let go_type = "map[string]store.SessionCostObservation";
+                match at.object(value, go_type)? {
+                    None => state.observations.clear(),
+                    Some(observations) => {
+                        for (id, value) in observations {
+                            let observation = observation(&at.at(&id), value)?;
+                            state.observations.insert(id, observation);
+                        }
+                    }
+                }
+            }
+            Some("finalized") => match at.list(value, "[]string")? {
+                None => {
+                    finalized = Vec::new();
+                    state.finalized.clear();
+                }
+                Some(items) => {
+                    if items.is_empty() {
+                        finalized = Vec::new();
+                    }
+                    finalized.resize(finalized.len().max(items.len()), String::new());
+                    for (index, item) in items.iter().enumerate() {
+                        set(&mut finalized[index], at.at(index).string(item)?);
+                    }
+                    state.finalized = finalized[..items.len()].to_vec();
+                }
+            },
+            _ => {}
+        }
+    }
+    Ok(state)
+}
+
+fn source_cursor(at: &Target, value: &[u8]) -> Result<String> {
+    let mut cursor = String::new();
+    let members = at.object(value, "store.SessionCostSourceState")?;
+    for (name, value) in members.unwrap_or_default() {
+        if field(&name, &["cursor"]).is_some() {
+            set(&mut cursor, at.at(&name).string(value)?);
+        }
+    }
+    Ok(cursor)
+}
+
+fn observation(at: &Target, value: &[u8]) -> Result<SessionCostObservation> {
+    let mut observation = SessionCostObservation::default();
+    let members = at.object(value, "store.SessionCostObservation")?;
+    for (name, value) in members.unwrap_or_default() {
+        let at = at.at(&name);
+        let known = ["observation_id", "model", "purpose", "fast_mode", "usage"];
+        match field(&name, &known) {
+            Some("observation_id") => set(&mut observation.observation_id, at.string(value)?),
+            Some("model") => set(&mut observation.model, at.string(value)?),
+            Some("purpose") => set(&mut observation.purpose, at.string(value)?),
+            Some("fast_mode") => set(&mut observation.fast_mode, at.boolean(value)?),
+            Some("usage") => decode_usage(&at, value, &mut observation.usage)?,
+            _ => {}
+        }
+    }
+    Ok(observation)
+}
+
+fn decode_usage(at: &Target, value: &[u8], usage: &mut Usage) -> Result<()> {
+    let members = at.object(value, "sessioncost.Usage")?;
+    for (name, value) in members.unwrap_or_default() {
+        let at = at.at(&name);
+        let known = [
+            "input_tokens",
+            "output_tokens",
+            "cache_read_input_tokens",
+            "cache_write_5m_input_tokens",
+            "cache_write_1h_input_tokens",
+            "unclassified_cache_write_tokens",
+            "reported_cost_usd",
+        ];
+        let tokens = match field(&name, &known) {
+            Some("input_tokens") => &mut usage.input_tokens,
+            Some("output_tokens") => &mut usage.output_tokens,
+            Some("cache_read_input_tokens") => &mut usage.cache_read_input_tokens,
+            Some("cache_write_5m_input_tokens") => &mut usage.cache_write_5m_input_tokens,
+            Some("cache_write_1h_input_tokens") => &mut usage.cache_write_1h_input_tokens,
+            Some("unclassified_cache_write_tokens") => &mut usage.unclassified_cache_write_tokens,
+            Some("reported_cost_usd") => {
+                set(&mut usage.reported_cost_usd, at.float64(value)?);
+                continue;
+            }
+            _ => continue,
+        };
+        set(tokens, at.int64(value)?);
+    }
+    Ok(())
+}

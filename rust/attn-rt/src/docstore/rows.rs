@@ -235,7 +235,7 @@ fn append_event(tx: &Transaction, event: Event, now: SystemTime) -> Result<i64> 
     Ok(seqs[0])
 }
 
-fn field_index(tx: &Transaction, table: &str, column: &str) -> rusqlite::Result<()> {
+fn field_index(tx: &Connection, table: &str, column: &str) -> rusqlite::Result<()> {
     tx.execute_batch(&format!(
         "CREATE INDEX {} ON {table} ({}, id)",
         quote_ident(&format!("{table}_{column}")),
@@ -243,7 +243,12 @@ fn field_index(tx: &Transaction, table: &str, column: &str) -> rusqlite::Result<
     ))
 }
 
-fn create_table(tx: &Transaction, table: &str, fields: &[Field]) -> rusqlite::Result<()> {
+/// Go's createCollectionTable: the table of a collection's documents.
+pub fn create_collection_table(
+    tx: &Connection,
+    table: &str,
+    fields: &[Field],
+) -> rusqlite::Result<()> {
     let generated: String = fields
         .iter()
         .map(|field| format!(", {}", field.definition()))
@@ -845,7 +850,7 @@ fn define(tx: &Transaction, writes: &Writes, schema: &Schema, now: SystemTime) -
             table: table_name(tx.last_insert_rowid()),
         };
         writes.reset(&created.table);
-        create_table(tx, &created.table, &schema.fields)
+        create_collection_table(tx, &created.table, &schema.fields)
             .map_err(failed(format!("creating storage for {target}")))?;
         if !schema.text.is_empty() {
             create_text_index(tx, &created)?;
