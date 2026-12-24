@@ -130,9 +130,25 @@ Each thing that Go has and this crate has not, with what happens in its place. A
 
 - `SaveSessionExitScreen`, which nothing in the daemon calls. `Store::save_session_runtime_bundle` saves the screen.
 
+## asks.go, bots.go and pull_request_watches.go
+
+- Not converted yet, but for what goes with a session or with its pull request: `closeSessionAsks`, `removeSessionBotTx` and `clearUnreadPullRequestItems`.
+
+## session_claims.go
+
+- `Title`, which is empty in every claim of a store with a database.
+
 ## session_launches.go
 
 - A launch without a list of steps, which Go writes as `null`. Here it is an empty list. No caller gives none.
+
+## session_ledger.go
+
+- The words of the database driver around a `closed_by` that names nobody. The reader's own words are the same.
+
+## session_pull_requests.go
+
+- An error at the end of the rows that `ForgetSessionPullRequest` deletes. Go does not look at it and goes on. Here the call fails and nothing is deleted.
 
 ## session_runtime.go
 
@@ -149,7 +165,7 @@ The sessions are in `store_sessions.rs`, pull requests, repositories and authors
 - `ClearLaunchIntent`, which nothing in the daemon calls.
 - The session that a caller gives to be added changes in Go: it gets the agent and the kind that were saved. Here the answer is that session.
 - A command without a list of arguments in a launch intent, which Go writes as `null`. Here it is an empty list. No caller gives none.
-- Not converted yet: `Remove` with `deleteSessionRows`.
+- `touchedAt`, from which `Remove` and `CloseSession` delete. Nothing in Go writes to it.
 
 ## timestamps.go
 

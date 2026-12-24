@@ -1,3 +1,4 @@
+use attn_foundation::who::Address;
 use rusqlite::{Connection, Params};
 
 use crate::error::{Kind, Result, StoreError};
@@ -12,6 +13,15 @@ pub(crate) fn changed_asks(
     params: impl Params,
 ) -> Result<Vec<String>> {
     Ok(tx.column(query, params)?)
+}
+
+/// Deletes the asks to the session, and the answered ones that it asked in a bot's chat.
+pub(crate) fn close_session_asks(tx: &Connection, session_id: &str) -> Result<Vec<String>> {
+    let query = format!(
+        "DELETE FROM asks WHERE address = ? OR (session_id = ? AND session_id IN (SELECT session_id FROM bots) AND NOT {OPEN_ASK}) RETURNING id"
+    );
+    let address = Address::session(session_id).to_string();
+    changed_asks(tx, &query, [address.as_str(), session_id])
 }
 
 /// For a write that only an open ask lets change a row.

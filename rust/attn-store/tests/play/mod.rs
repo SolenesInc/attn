@@ -4,6 +4,7 @@
 mod bus;
 mod documents;
 mod files;
+mod ledger;
 mod live_docs;
 mod profiles;
 mod sessions;
@@ -56,7 +57,7 @@ pub fn execute(path: &Path, statements: &[String]) {
 
 const SCHEMA_IMAGE: &[u8] = include_bytes!("../../../../internal/store/schema.sqlite.gz");
 /// The scenes of each group of files. The first also has the statements that make a machine.db and a mirror.db.
-pub const VALUES: [&str; 7] = [
+pub const VALUES: [&str; 8] = [
     include_str!("../../testdata/store.json"),
     include_str!("../../testdata/store_bus.json"),
     include_str!("../../testdata/store_documents.json"),
@@ -64,6 +65,7 @@ pub const VALUES: [&str; 7] = [
     include_str!("../../testdata/store_files.json"),
     include_str!("../../testdata/store_sessions.json"),
     include_str!("../../testdata/store_profiles.json"),
+    include_str!("../../testdata/store_ledger.json"),
 ];
 
 #[derive(serde::Deserialize)]
@@ -369,6 +371,9 @@ impl World {
                 }
                 if let Some(answer) = profiles::answer(&store, op, given, &mut self.profiles).await
                 {
+                    return answer;
+                }
+                if let Some(answer) = ledger::answer(&store, op, given).await {
                     return answer;
                 }
                 panic!("the crate's player has no call {op}")

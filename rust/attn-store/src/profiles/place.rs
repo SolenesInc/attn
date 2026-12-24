@@ -361,7 +361,6 @@ impl Files<'_> {
     }
 
     /// Go's unplaceSessionsLocked: removes the tiles of the sessions whose panes `which` selects, each by itself.
-    #[allow(dead_code)]
     pub(crate) fn unplace_sessions(
         &self,
         reason: &str,

@@ -13,6 +13,8 @@ use rusqlite::{Connection, OptionalExtension, Params, Row, params};
 use serde::Serialize;
 
 use crate::activity::apply_activity;
+use crate::asks::close_session_asks;
+use crate::bot_versions::delete_bot_versions;
 use crate::error::{Doing, Result, StoreError};
 use crate::files::Files;
 use crate::session_labels::SessionLabels;
@@ -145,7 +147,7 @@ pub(crate) fn readable<T>(
 }
 
 /// Every row, or none when one of them cannot be read.
-fn all_or_none<T>(
+pub(crate) fn all_or_none<T>(
     conn: &Connection,
     sql: &str,
     params: impl Params,
@@ -189,6 +191,17 @@ fn by_session(mut runs: Vec<ActiveAgentDriverRun>) -> Vec<ActiveAgentDriverRun> 
     runs.sort_by(|a, b| a.session_id.cmp(&b.session_id));
     runs
 }
+
+/// Tables whose rows go with their session.
+const SESSION_OWNED_TABLES: [&str; 7] = [
+    "session_runtime",
+    "session_exit_screens",
+    "session_focus",
+    "session_launches",
+    "inbox_doorbells",
+    "phone_push_bells",
+    "bots",
+];
 
 fn refuse_joining_deleted_profile(conn: &Connection, session: &Session) -> Result<()> {
     if session.profile_id.is_empty() {
@@ -353,6 +366,45 @@ impl Files<'_> {
         Ok(session)
     }
 
+    fn delete_session_rows(&self, id: &str, closed_ask_fact: &str) -> Result<Vec<String>> {
+        let tx = self.begin()?;
+        delete_bot_versions(&tx, "session_id", id).doing(|| "drop bot_versions")?;
+        let asks = close_session_asks(&tx, id)?;
+        let own_address = format!("session:{id}");
+        for (table, query, of) in [
+            (
+                "terminal_bindings",
+                "DELETE FROM terminal_bindings WHERE session_id = ?",
+                id,
+            ),
+            ("sessions", "DELETE FROM sessions WHERE id = ?", id),
+            (
+                "session_pull_requests",
+                "DELETE FROM session_pull_requests WHERE session_id=? AND NOT EXISTS(SELECT 1 FROM pull_request_watches w WHERE w.session_id=session_pull_requests.session_id AND w.pr_id=session_pull_requests.pr_id AND w.address NOT LIKE 'session:%')",
+                id,
+            ),
+            (
+                "pull_request_watches",
+                "DELETE FROM pull_request_watches WHERE address=?",
+                &own_address,
+            ),
+            (
+                "approval_rules",
+                "DELETE FROM approval_rules WHERE scope = 'session' AND made_in = ?",
+                id,
+            ),
+        ] {
+            tx.exec(query, [of]).doing(|| format!("drop {table}"))?;
+        }
+        for table in SESSION_OWNED_TABLES {
+            tx.exec(&format!("DELETE FROM {table} WHERE session_id = ?"), [id])
+                .doing(|| format!("drop {table}"))?;
+        }
+        bus::append_facts_for_ids(&tx, closed_ask_fact, &asks, self.store.clock.wall())?;
+        tx.commit()?;
+        Ok(asks)
+    }
+
     fn prepare_teardown(
         &self,
         id: &str,
@@ -476,6 +528,23 @@ impl Store {
                 files.add_checked_in(files.home(), session, &label, reject_teardown)
             })
             .await
+    }
+
+    /// Removes the session and what goes with it, open or closed. A copy stays. The answer are the asks that went too.
+    pub async fn remove_session(&self, id: &str, closed_ask_fact: &str) -> Vec<String> {
+        let failed = format!("Remove: session {id}");
+        let (id, fact) = (id.to_string(), closed_ask_fact.to_string());
+        let remove = move |files: &mut Files| {
+            if files.of_session(&id).1 {
+                return Ok(Vec::new());
+            }
+            let asks = files.delete_session_rows(&id, &fact)?;
+            files.forget_session_cost(&id);
+            files.unplace_sessions("Remove", "session_id = ?", [&id]);
+            files.announce_terminal_bindings();
+            Ok(asks)
+        };
+        self.0.or_log(failed, self.0.locked(remove).await)
     }
 
     /// Go's Get: the session while it is open.

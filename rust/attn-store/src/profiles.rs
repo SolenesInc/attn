@@ -134,7 +134,7 @@ impl ProfilesMemory {
         *self.empty_desktop.lock() = Some(hook);
     }
 
-    fn announce_empty_desktop(&self, emptied_at: SystemTime) {
+    pub(crate) fn announce_empty_desktop(&self, emptied_at: SystemTime) {
         if let Some(hook) = &*self.empty_desktop.lock() {
             hook(emptied_at);
         }

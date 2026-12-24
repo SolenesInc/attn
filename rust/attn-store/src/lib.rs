@@ -7,6 +7,7 @@ mod asks;
 mod attndoc;
 mod automation_versions;
 mod bot_versions;
+mod bots;
 mod bus;
 mod command_terminals;
 mod conversation;
@@ -33,10 +34,12 @@ mod outpost_copy;
 mod profile_migration;
 mod profile_settings;
 mod profiles;
+mod pull_request_watches;
 mod pull_requests;
 mod recent_locations;
 mod saved_checkouts;
 mod seed_waits;
+mod session_claims;
 mod session_context_cap;
 mod session_exit_screens;
 mod session_focus;
@@ -44,6 +47,7 @@ mod session_labels;
 mod session_launches;
 mod session_ledger;
 mod session_monitor_cost;
+mod session_pull_requests;
 mod session_routings;
 mod session_rows;
 mod session_runtime;
@@ -86,11 +90,17 @@ pub use profiles::{
 pub use pull_requests::{PRChanges, PRDetails};
 pub use saved_checkouts::*;
 pub use seed_waits::WaitEnding;
+pub use session_claims::SessionClaim;
 pub use session_exit_screens::SessionExitScreen;
 pub use session_labels::{
     SESSION_NAME_RUNES, SessionLabels, default_session_label, session_label_is_placeholder,
 };
 pub use session_launches::SessionLaunch;
+pub use session_ledger::{
+    SessionClose, SessionClosure, SessionDirectoryUse, SessionLedgerPage, SessionLedgerQuery,
+    SessionLedgerScope,
+};
+pub use session_pull_requests::{SessionPullRequestRecord, SessionPullRequestStatus};
 pub use session_runtime::{
     SessionCostWrite, SessionExitWrite, SessionRuntimeBundle, SessionRuntimeRecords,
     SessionRuntimeState,

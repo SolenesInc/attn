@@ -17,6 +17,16 @@ impl FromSql for Text {
     }
 }
 
+pub fn text(row: &Row, column: usize) -> Result<String> {
+    Ok(row.get::<_, Text>(column)?.0)
+}
+
+/// None for a column that is null or empty.
+pub fn filled(row: &Row, column: usize) -> Result<Option<String>> {
+    let text: Option<Text> = row.get(column)?;
+    Ok(text.map(|text| text.0).filter(|text| !text.is_empty()))
+}
+
 pub trait Sql {
     /// How many rows it changed.
     fn exec(&self, sql: &str, params: impl Params) -> Result<usize>;
