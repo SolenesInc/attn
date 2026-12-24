@@ -57,6 +57,13 @@ impl SessionMonitors {
         self.known.lock().get(session).cloned()
     }
 
+    /// Why the session is in the state that the store has. Empty when its monitor has not said.
+    pub fn reason(&self, session: &str, state: &str) -> String {
+        let seen = self.of(session).map(|monitor| monitor.snapshot().state);
+        let seen = seen.filter(|seen| seen.state == state);
+        seen.map(|seen| seen.reason).unwrap_or_default()
+    }
+
     pub async fn forget(&self, session: &str) {
         let monitor = self.known.lock().remove(session);
         if let Some(monitor) = monitor {

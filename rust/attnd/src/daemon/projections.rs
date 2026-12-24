@@ -218,6 +218,11 @@ impl Daemon {
         if let Some(exit) = &session.exit {
             wire["terminal_exit"] = json!(exit);
             wire["state_reason"] = json!("process_exited");
+        } else {
+            let reason = self.session_monitors.reason(&session.id, &session.state);
+            if !reason.is_empty() {
+                wire["state_reason"] = json!(reason);
+            }
         }
         if session.state != "launching" {
             wire["title"] = json!(self.session_title(session));

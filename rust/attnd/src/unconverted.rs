@@ -29,10 +29,7 @@ pub const PARTS_LEFT_OUT: &[(&str, &str)] = &[
         "the login shell's environment",
         "a shell gets the environment of the daemon",
     ),
-    (
-        "the reason of a session's state, and program titles",
-        "a session carries neither",
-    ),
+    ("program titles", "a session is named for its folder"),
     (
         "a turn for a launch that failed",
         "only the launch step carries the failure",
