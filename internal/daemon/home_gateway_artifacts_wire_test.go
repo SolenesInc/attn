@@ -64,17 +64,17 @@ func TestHomeGatewaySendsAnArtifactInChunksAndTellsOnlyThePhonesHoldingItOpenOfN
 	publish("version two", nil)
 	holder.changed(id, 2, false)
 	watcher.changed(id, 2, false)
-	bystander.hearsNoArtifactChange()
+	bystander.hearsNo("artifact_changed")
 
 	if pinned, chunk, failed := holder.readArtifact(id, protocol.Ptr(1)); failed != nil || chunk.Version != 1 || !strings.Contains(string(pinned), "version one") {
 		t.Fatalf("reading version 1 after version 2 = version %d holding %q... (%+v), want version 1", chunk.Version, string(pinned[:min(len(pinned), 40)]), failed)
 	}
 
 	holder.send(homegateway.HomeGatewayArtifactClose{Cmd: "artifact_close", ArtifactID: id})
-	holder.hearsNoArtifactChange()
+	holder.hearsNo("artifact_changed")
 	publish("version three", nil)
 	watcher.changed(id, 3, false)
-	holder.hearsNoArtifactChange()
+	holder.hearsNo("artifact_changed")
 
 	stranger := connectPhone(t, w, "stranger", createProfile(app, "Side").ID)
 	stranger.welcomed()
@@ -82,7 +82,7 @@ func TestHomeGatewaySendsAnArtifactInChunksAndTellsOnlyThePhonesHoldingItOpenOfN
 		t.Fatalf("a phone paired to another profile reading the artifact got %+v, want no artifact %s", failed, id)
 	}
 	stranger.send(homegateway.HomeGatewayArtifactOpen{Cmd: "artifact_open", ArtifactID: id})
-	stranger.hearsNoArtifactChange()
+	stranger.hearsNo("artifact_changed")
 
 	setSetting(t, app, "artifacts_enabled", "false")
 	if _, _, failed := watcher.readArtifact(id, nil); failed == nil || !strings.Contains(failed.Message, "artifacts_enabled") {
@@ -146,9 +146,9 @@ func (p *testPhone) changed(id string, version int, withdrawn bool) {
 	}
 }
 
-// hearsNoArtifactChange sends ping and fails on an artifact_changed before the pong. The home handles a phone's
+// hearsNo sends ping and fails on an event before the pong. The home handles a phone's
 // commands in order, so the pong also proves every command sent before it was handled.
-func (p *testPhone) hearsNoArtifactChange() {
+func (p *testPhone) hearsNo(event string) {
 	p.t.Helper()
 	p.send(homegateway.HomeGatewayPing{Cmd: "ping"})
 	guard := time.NewTimer(fakeagent.HangGuard)
@@ -160,8 +160,8 @@ func (p *testPhone) hearsNoArtifactChange() {
 		}
 		_ = json.Unmarshal(frame, &head)
 		switch head.Event {
-		case "artifact_changed":
-			p.t.Fatalf("the home sent %s to a phone that does not hold the artifact open", frame)
+		case event:
+			p.t.Fatalf("the home sent %s, which this phone does not follow", frame)
 		case "pong":
 			return
 		}

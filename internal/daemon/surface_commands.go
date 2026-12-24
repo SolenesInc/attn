@@ -112,7 +112,7 @@ func (d *Daemon) runSurfaceOpen(ctx context.Context, c command.Caller, a command
 			title:     title,
 			filePath:  path,
 			host:      host,
-			tileID:    "tile-surface-" + id,
+			tileID:    surfaceTileID(id),
 			tree:      surface.Load(nil),
 		}
 		d.home.surfaces.byID[id] = s
@@ -122,7 +122,7 @@ func (d *Daemon) runSurfaceOpen(ctx context.Context, c command.Caller, a command
 	changes := append(s.tree.Changes(s.id), surfaceMetaChanges(s.id, s.title, s.host)...)
 	s.tree.Commit()
 	nodeCount := s.tree.Count()
-	tileID := s.tileID
+	tileID := cmp.Or(s.tileID, surfaceTileID(s.id))
 	surfaceTitle := s.title
 	surfaceID := s.id
 	d.home.surfaces.mu.Unlock()

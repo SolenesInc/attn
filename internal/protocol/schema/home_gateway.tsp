@@ -31,10 +31,12 @@ using TypeSpec.JsonSchema;
 // Since api 38, the phone shares each chat's unsent message with the apps: the
 // home sends chat_drafts and chat_draft, and the phone saves with
 // chat_draft_save.
+// Since api 39, the phone draws the surfaces that asks and chats link, with
+// surface_open, surface_close and surface_action.
 @jsonSchema
 namespace HomeGateway;
 
-const HOME_GATEWAY_API_VERSION = 38;
+const HOME_GATEWAY_API_VERSION = 39;
 
 // The home refuses a hello below it, with a message the phone shows.
 const HOME_GATEWAY_OLDEST_API_VERSION = 10;
@@ -888,13 +890,17 @@ model HomeGatewayChatDraftSaveResult {
 }
 
 // Where the phone shows the link it follows: an ask, one message of a chat's
-// agent, or a seed. Exactly one of ask_id, session_id and seed_id is set.
+// agent, a seed, or a surface. Exactly one of ask_id, session_id, seed_id and
+// surface_id is set.
 // entry_id goes with session_id: the message's id in the chat's rows.
 model HomeGatewayFileShownBy {
   ask_id?: string;
   session_id?: string;
   entry_id?: string;
   seed_id?: string;
+  // Since api 39: the target is the src of one of the surface's media nodes, or
+  // the file prop of one of its nodes.
+  surface_id?: string;
 }
 
 // Since api 36: opens the file behind a link. The phone names the link and never
@@ -1078,6 +1084,65 @@ model HomeGatewayArtifactOpen {
 model HomeGatewayArtifactClose {
   cmd: "artifact_close";
   artifact_id: string;
+}
+
+// Since api 39: a phone holds a session surface open from surface_open until
+// surface_close or the end of the conversation. The home answers surface_open
+// with surface_changed, and sends surface_changed again each time the surface
+// changes or closes.
+model HomeGatewaySurfaceOpen {
+  cmd: "surface_open";
+  surface: string;
+}
+
+model HomeGatewaySurfaceClose {
+  cmd: "surface_close";
+  surface: string;
+}
+
+// The whole surface as it is now. nodes holds every node by its id, as
+// {k, p?, parent, at}: siblings share a parent, "" for the top, and sort by at,
+// then by id. nodes is absent when the surface is closed, off or too large.
+model HomeGatewaySurfaceChanged {
+  event: "surface_changed";
+  surface: string;
+  title?: string;
+  nodes?: Record<unknown>;
+  // The profile has no such surface: it closed, or it never was.
+  closed?: boolean;
+  // The setting surfaces_enabled is off on this home.
+  off?: boolean;
+  // The size of the surface's message, which is too large to send.
+  too_large_bytes?: int32;
+}
+
+// Runs what a node's event names, as the desktop does. args holds the event's
+// fields. The home answers with surface_action_result.
+model HomeGatewaySurfaceAction {
+  cmd: "surface_action";
+  request_id: string;
+  run_id: string;
+  surface: string;
+  node_id: string;
+  action: string;
+  args: Record<unknown>;
+}
+
+// ok: the agent or its script has it. refused: it declined, and reason says why.
+// unknown: the script ended before it answered, so it may have acted.
+enum HomeGatewayActionOutcome {
+  ok,
+  refused,
+  outcome_unknown: "unknown",
+}
+
+// Either outcome or error is set. With error the home ran nothing.
+model HomeGatewaySurfaceActionResult {
+  event: "surface_action_result";
+  request_id: string;
+  outcome?: HomeGatewayActionOutcome;
+  reason?: string;
+  error?: string;
 }
 
 // version is the latest version.

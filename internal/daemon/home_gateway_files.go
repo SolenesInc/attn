@@ -139,18 +139,24 @@ func fileUnread(to homeGatewayAddress, why string) any {
 func (d *Daemon) openLinkedFile(conn *homeGatewayConn, shownBy homegateway.HomeGatewayFileShownBy, target string) (openFile, error) {
 	ctx, profileID := conn.ctx, conn.phone.ProfileID
 	switch {
-	case shownBy.AskID != nil && shownBy.SessionID == nil && shownBy.SeedID == nil:
+	case shownBy.AskID != nil && shownBy.SessionID == nil && shownBy.SeedID == nil && shownBy.SurfaceID == nil:
 		return d.openAskLink(ctx, profileID, *shownBy.AskID, target)
-	case shownBy.SessionID != nil && shownBy.EntryID != nil && shownBy.AskID == nil && shownBy.SeedID == nil:
+	case shownBy.SessionID != nil && shownBy.EntryID != nil && shownBy.AskID == nil && shownBy.SeedID == nil && shownBy.SurfaceID == nil:
 		return d.openChatLink(ctx, profileID, protocol.SessionID(*shownBy.SessionID), *shownBy.EntryID, target)
-	case shownBy.SeedID != nil && shownBy.AskID == nil && shownBy.SessionID == nil:
+	case shownBy.SeedID != nil && shownBy.AskID == nil && shownBy.SessionID == nil && shownBy.SurfaceID == nil:
 		seed, err := d.homeGatewayProfileSeed(conn, *shownBy.SeedID)
 		if err != nil {
 			return openFile{}, err
 		}
 		return d.openSeedLink(ctx, profileID, seed.ID, target)
+	case shownBy.SurfaceID != nil && shownBy.AskID == nil && shownBy.SessionID == nil && shownBy.SeedID == nil:
+		shown, err := d.surfaceShowsFile(profileID, *shownBy.SurfaceID, target)
+		if err != nil {
+			return openFile{}, err
+		}
+		return d.openAddressed(ctx, profileID, shown.address(), nil)
 	}
-	return openFile{}, errors.New("file_open names one ask, one message of a chat, or one seed")
+	return openFile{}, errors.New("file_open names one ask, one message of a chat, one seed, or one surface")
 }
 
 func (d *Daemon) openAskLink(ctx context.Context, profileID, askID, target string) (openFile, error) {

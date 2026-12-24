@@ -154,10 +154,9 @@ type homeGatewayConn struct {
 	changedDraftsMu sync.Mutex
 	changedDrafts   map[string]struct{}
 
-	artifactsChanged chan struct{}
-	artifactsMu      sync.Mutex
-	openArtifacts    map[string]struct{}
-	changedArtifacts map[string]struct{}
+	artifacts      *phoneWatches
+	surfaces       *phoneWatches
+	surfaceResults chan homegateway.HomeGatewaySurfaceActionResult
 
 	order       terminalOrder
 	terminalsMu sync.Mutex
@@ -224,7 +223,7 @@ func (d *Daemon) handleHomeGatewayFact(ev bus.Event) {
 		}
 	}
 	if ev.Name == FactArtifactChanged {
-		d.home.homeGateway.artifactChanged(ev.Subject)
+		d.home.homeGateway.noteChanged(artifactWatches, ev.Subject)
 	}
 	if d.homeGatewayGardenChanged(ev) {
 		d.home.homeGateway.nudgeGarden()
@@ -313,7 +312,7 @@ func (d *Daemon) ServeHomeGateway(phone HomeGatewayPhone, stream HomeGatewayStre
 
 	conn := &homeGatewayConn{phone: phone, caller: phoneCaller(phone), stream: stream, changed: make(chan struct{}, 1), gardenChanged: make(chan struct{}, 1), seedChanges: make(chan struct{}, 1), pinged: make(chan struct{}, 1), terminals: map[protocol.TerminalID]*homeGatewayTerminal{},
 		draftChanges: make(chan struct{}, 1), changedDrafts: map[string]struct{}{},
-		artifactsChanged: make(chan struct{}, 1), openArtifacts: map[string]struct{}{}, changedArtifacts: map[string]struct{}{}, chatQueue: newHomeGatewayQueue()}
+		artifacts: newPhoneWatches(), surfaces: newPhoneWatches(), surfaceResults: make(chan homegateway.HomeGatewaySurfaceActionResult), chatQueue: newHomeGatewayQueue()}
 	ctx, cancel := context.WithCancel(d.life.Context())
 	defer cancel()
 	conn.ctx = ctx
@@ -366,8 +365,16 @@ func (d *Daemon) ServeHomeGateway(phone HomeGatewayPhone, stream HomeGatewayStre
 			if err := d.homeGatewaySendDraftChanges(conn); err != nil {
 				return err
 			}
-		case <-conn.artifactsChanged:
+		case <-conn.artifacts.pending:
 			if err := d.homeGatewaySendArtifactChanges(conn); err != nil {
+				return err
+			}
+		case <-conn.surfaces.pending:
+			if err := d.homeGatewaySendSurfaceChanges(conn); err != nil {
+				return err
+			}
+		case result := <-conn.surfaceResults:
+			if err := d.homeGatewaySendSurfaceChangesThenResult(conn, result); err != nil {
 				return err
 			}
 		case <-conn.pinged:

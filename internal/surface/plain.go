@@ -121,6 +121,20 @@ func (s *Surface) ResolveMedia(baseDir string) {
 	}
 }
 
+// Files are the files the surface shows: each media node's src, and each file a node drags out.
+func (s *Surface) Files() []string {
+	var paths []string
+	for _, node := range s.nodes {
+		if src, _ := node.Props["src"].(string); node.Kind == "media" && src != "" {
+			paths = append(paths, src)
+		}
+		if path, _ := node.Props["file"].(string); path != "" {
+			paths = append(paths, path)
+		}
+	}
+	return paths
+}
+
 // Count returns the number of nodes in the surface.
 func (s *Surface) Count() int {
 	return len(s.nodes)

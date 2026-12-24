@@ -140,7 +140,7 @@ commands:
     effect: act
     anyone: true
     doc: |
-      Removes the tile from its desktop. A surface's tile closes the surface too, and a shell's tile ends the shell. A tile that shows an agent or a chat is refused: close the agent with `agent_close`.
+      Removes the tile from its desktop. A surface's tile closes the surface too, unless an open ask links the surface, and a shell's tile ends the shell. A tile that shows an agent or a chat is refused: close the agent with `agent_close`.
     args:
       - {name: tile, type: name, required: true, cli: pos, placeholder: "<tile>", doc: "the tile, as tile_ls names it"}
     result: TileCloseResult

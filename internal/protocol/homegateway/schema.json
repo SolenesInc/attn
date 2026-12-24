@@ -1,4 +1,12 @@
 {
+  "HomeGatewayActionOutcome": {
+    "enum": [
+      "ok",
+      "refused",
+      "unknown"
+    ],
+    "type": "string"
+  },
   "HomeGatewayApprovalRule": {
     "properties": {
       "id": {
@@ -2026,6 +2034,9 @@
       },
       "session_id": {
         "type": "string"
+      },
+      "surface_id": {
+        "type": "string"
       }
     },
     "type": "object"
@@ -3401,6 +3412,146 @@
       "event",
       "request_id",
       "closed"
+    ],
+    "type": "object"
+  },
+  "HomeGatewaySurfaceAction": {
+    "$defs": {
+      "RecordUnknown": {
+        "properties": {},
+        "type": "object",
+        "unevaluatedProperties": {}
+      }
+    },
+    "properties": {
+      "action": {
+        "type": "string"
+      },
+      "args": {
+        "$ref": "#/$defs/RecordUnknown"
+      },
+      "cmd": {
+        "const": "surface_action",
+        "type": "string"
+      },
+      "node_id": {
+        "type": "string"
+      },
+      "request_id": {
+        "type": "string"
+      },
+      "run_id": {
+        "type": "string"
+      },
+      "surface": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "cmd",
+      "request_id",
+      "run_id",
+      "surface",
+      "node_id",
+      "action",
+      "args"
+    ],
+    "type": "object"
+  },
+  "HomeGatewaySurfaceActionResult": {
+    "properties": {
+      "error": {
+        "type": "string"
+      },
+      "event": {
+        "const": "surface_action_result",
+        "type": "string"
+      },
+      "outcome": {
+        "$ref": "HomeGatewayActionOutcome.json"
+      },
+      "reason": {
+        "type": "string"
+      },
+      "request_id": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "event",
+      "request_id"
+    ],
+    "type": "object"
+  },
+  "HomeGatewaySurfaceChanged": {
+    "$defs": {
+      "RecordUnknown": {
+        "properties": {},
+        "type": "object",
+        "unevaluatedProperties": {}
+      }
+    },
+    "properties": {
+      "closed": {
+        "type": "boolean"
+      },
+      "event": {
+        "const": "surface_changed",
+        "type": "string"
+      },
+      "nodes": {
+        "$ref": "#/$defs/RecordUnknown"
+      },
+      "off": {
+        "type": "boolean"
+      },
+      "surface": {
+        "type": "string"
+      },
+      "title": {
+        "type": "string"
+      },
+      "too_large_bytes": {
+        "maximum": 2147483647,
+        "minimum": -2147483648,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "event",
+      "surface"
+    ],
+    "type": "object"
+  },
+  "HomeGatewaySurfaceClose": {
+    "properties": {
+      "cmd": {
+        "const": "surface_close",
+        "type": "string"
+      },
+      "surface": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "cmd",
+      "surface"
+    ],
+    "type": "object"
+  },
+  "HomeGatewaySurfaceOpen": {
+    "properties": {
+      "cmd": {
+        "const": "surface_open",
+        "type": "string"
+      },
+      "surface": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "cmd",
+      "surface"
     ],
     "type": "object"
   },

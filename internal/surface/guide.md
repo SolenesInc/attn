@@ -94,9 +94,9 @@ Pipe JSON Lines into `attn surface open` (with no file, or `-`) to drive a live 
 - Write `{"hello": 1}` to hear `{"hello": 1, "version": 2, "kinds": [...]}`.
 - Write `{"surface": "main", "nodes": [...]}` or `{"surface": "main", "ops": [...]}` to update the tree atomically.
 - Read `{"call": "<run>", "command": "<action>", "args": {...}}` when the person acts, then write `{"done": "<run>", "outcome": "ok"}` (or `"refused"` with `"reason"`).
-- Read `{"closed": "<surface>"}` followed by EOF when the person closes the tile.
+- Read `{"closed": "<surface>"}` followed by EOF when the surface closes.
 - If attn restarts while a stream is attached, the stream ends with EOF (without `{"closed": ...}`) and its tile is removed on startup.
 
 ## Linking a surface from an ask
 
-Open the surface first with `attn surface open`, then link its address in the ask markdown: `[inspect items](attn://surface/sf-7k3f9m)`. The app draws the surface beside the ask's questions.
+Open the surface first with `attn surface open`, then link its address in the ask markdown: `[inspect items](attn://surface/sf-7k3f9m)`. The app draws the surface beside the ask's questions. When the person closes the surface's tile, the surface closes, unless an open ask links it: then it closes with that ask.

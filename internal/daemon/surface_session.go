@@ -11,6 +11,8 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/victorarias/attn/internal/ask"
+	"github.com/victorarias/attn/internal/bus"
 	"github.com/victorarias/attn/internal/command"
 	"github.com/victorarias/attn/internal/inbox"
 	"github.com/victorarias/attn/internal/layouttree"
@@ -19,6 +21,7 @@ import (
 	"github.com/victorarias/attn/internal/prompts"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/setting"
+	"github.com/victorarias/attn/internal/store"
 	"github.com/victorarias/attn/internal/surface"
 )
 
@@ -59,6 +62,10 @@ type surfaceTile struct {
 
 func surfaceAddress(id string) string {
 	return surfaceAddressStart + id
+}
+
+func surfaceTileID(id string) string {
+	return "tile-surface-" + id
 }
 
 func mintSurfaceID() string {
@@ -171,6 +178,7 @@ func (d *Daemon) broadcastSurfaceChanges(profileID string, changes []modules.Cha
 		event.Changes[i] = protocol.ModuleDataChange{Path: c.Path, Value: c.Value}
 	}
 	d.toProfileClients(profileID, event)
+	d.home.homeGateway.noteChanged(surfaceWatches, changes[0].Path[0])
 }
 
 func (d *Daemon) sendSessionSurfaces(client *wsClient) {
@@ -333,7 +341,90 @@ func (d *Daemon) surfaceTileClosed(profileID, desktopID, leafID, surfaceID strin
 	}
 	d.home.surfaces.mu.Unlock()
 	if match != nil {
-		d.closeSessionSurface(match)
+		d.closeSurfaceUnlessAsked(match)
+	}
+}
+
+func (d *Daemon) closeSurfaceUnlessAsked(s *sessionSurface) {
+	d.placeSurfaceTile(s, desktopTileKey{})
+	if !d.openAskLinksSurface(s) {
+		d.closeSessionSurface(s)
+		return
+	}
+	tiles, err := d.surfaceTiles(s.profileID, s.id)
+	if err != nil {
+		d.logf("surface %s: finding its other tiles: %v", s.id, err)
+	}
+	if len(tiles) > 0 {
+		d.placeSurfaceTile(s, tiles[0].key)
+	}
+}
+
+func (d *Daemon) placeSurfaceTile(s *sessionSurface, key desktopTileKey) {
+	d.home.surfaces.mu.Lock()
+	defer d.home.surfaces.mu.Unlock()
+	s.desktopID, s.tileID = key.desktopID, key.tileID
+}
+
+func (d *Daemon) openAskLinksSurface(s *sessionSurface) bool {
+	asks, err := d.store.OpenAsks()
+	if err != nil {
+		d.logf("surface %s: reading the open asks that may link it: %v", s.id, err)
+		return true
+	}
+	return slices.ContainsFunc(asks, func(asked store.Ask) bool {
+		return askLinksSurface(asked, s.id) && d.sessionInProfile(asked.SessionID, s.profileID)
+	})
+}
+
+func askLinksSurface(asked store.Ask, id string) bool {
+	written := []string{asked.Subject, asked.Markdown}
+	for _, amendment := range asked.Amendments {
+		written = append(written, amendment.Markdown)
+	}
+	address := surfaceAddress(id)
+	return slices.ContainsFunc(written, func(markdown string) bool {
+		return strings.Contains(markdown, address) && slices.ContainsFunc(ask.LinkTargets(markdown), func(target string) bool {
+			linked, _, _ := strings.Cut(target, "#")
+			return linked == address
+		})
+	})
+}
+
+func (d *Daemon) sessionInProfile(session protocol.SessionID, profileID string) bool {
+	in, err := d.store.SessionProfileID(session)
+	return err == nil && in == profileID
+}
+
+func (d *Daemon) subscribeAskedSurfaces() {
+	d.home.askedSurfacesUnsubscribe = d.eventBus.Subscribe(bus.Filter{FactAskClosed}, func(bus.Event) {
+		d.life.Go("closeSurfacesNoAskLinks", d.closeSurfacesNoAskLinks)
+	})
+}
+
+func (d *Daemon) unsubscribeAskedSurfaces() {
+	if d.home.askedSurfacesUnsubscribe != nil {
+		d.home.askedSurfacesUnsubscribe()
+		d.home.askedSurfacesUnsubscribe = nil
+	}
+}
+
+func (d *Daemon) closeSurfacesNoAskLinks() {
+	d.home.surfaces.mu.Lock()
+	var untiled []*sessionSurface
+	for _, s := range d.home.surfaces.byID {
+		if s.tileID == "" {
+			untiled = append(untiled, s)
+		}
+	}
+	d.home.surfaces.mu.Unlock()
+	for _, s := range untiled {
+		if tiles, err := d.surfaceTiles(s.profileID, s.id); err != nil || len(tiles) > 0 {
+			continue
+		}
+		if !d.openAskLinksSurface(s) {
+			d.closeSessionSurface(s)
+		}
 	}
 }
 
@@ -379,7 +470,7 @@ func (d *Daemon) closeDesktopSurfaces(desktop profiles.Desktop) {
 	}
 	d.home.surfaces.mu.Unlock()
 	for _, s := range owned {
-		d.closeSessionSurface(s)
+		d.closeSurfaceUnlessAsked(s)
 	}
 }
 
@@ -422,16 +513,36 @@ func (d *Daemon) handleSurfaceAction(client *wsClient, msg *protocol.SurfaceActi
 		Event:     protocol.EventSurfaceActionResult,
 		RequestID: msg.RequestID,
 	}
-	if !d.on(setting.SurfacesEnabled) {
-		event.Error = protocol.Ptr(setting.SurfacesEnabled.Refusal().Error())
-		d.sendToClient(client, event)
-		return
-	}
-	s, err := d.lookupSessionSurface(msg.ProfileID, msg.Surface)
+	ran, err := d.runSurfaceAction(surfaceAction{
+		profileID: msg.ProfileID, surface: msg.Surface, nodeID: msg.NodeID,
+		action: msg.Action, runID: msg.RunID, args: msg.Args,
+	})
 	if err != nil {
 		event.Error = protocol.Ptr(err.Error())
-		d.sendToClient(client, event)
-		return
+	} else {
+		event.Success = true
+		event.Outcome = &ran.outcome
+		event.Reason = optionalText(ran.reason)
+	}
+	d.sendToClient(client, event)
+}
+
+type surfaceAction struct {
+	profileID string
+	surface   string
+	nodeID    string
+	action    string
+	runID     string
+	args      map[string]any
+}
+
+func (d *Daemon) runSurfaceAction(a surfaceAction) (surfaceCallOutcome, error) {
+	if !d.on(setting.SurfacesEnabled) {
+		return surfaceCallOutcome{}, setting.SurfacesEnabled.Refusal()
+	}
+	s, err := d.lookupSessionSurface(a.profileID, a.surface)
+	if err != nil {
+		return surfaceCallOutcome{}, err
 	}
 	d.home.surfaces.mu.Lock()
 	stream := s.stream
@@ -440,35 +551,17 @@ func (d *Daemon) handleSurfaceAction(client *wsClient, msg *protocol.SurfaceActi
 
 	if stream != nil {
 		args := map[string]any{}
-		for k, v := range msg.Args {
-			args[k] = v
-		}
+		maps.Copy(args, a.args)
 		args["surface"] = surfaceName
 		if _, has := args["id"]; !has {
-			args["id"] = msg.NodeID
+			args["id"] = a.nodeID
 		}
-		outcome, reason := stream.call(d.life.Context(), msg.RunID, msg.Action, args)
-		event.Success = true
-		event.Outcome = &outcome
-		if reason != "" {
-			event.Reason = protocol.Ptr(reason)
-		}
-		d.sendToClient(client, event)
-		return
+		return stream.call(d.life.Context(), a.runID, a.action, args), nil
 	}
-
-	if err := d.deliverSurfaceAnswers(s, msg.Action, msg.NodeID, msg.Args); err != nil {
-		refused := protocol.ModuleCommandOutcomeRefused
-		event.Success = true
-		event.Outcome = &refused
-		event.Reason = protocol.Ptr(err.Error())
-		d.sendToClient(client, event)
-		return
+	if err := d.deliverSurfaceAnswers(s, a.action, a.nodeID, a.args); err != nil {
+		return surfaceCallOutcome{outcome: protocol.ModuleCommandOutcomeRefused, reason: err.Error()}, nil
 	}
-	ok := protocol.ModuleCommandOutcomeOk
-	event.Success = true
-	event.Outcome = &ok
-	d.sendToClient(client, event)
+	return surfaceCallOutcome{outcome: protocol.ModuleCommandOutcomeOk}, nil
 }
 
 func (d *Daemon) deliverSurfaceAnswers(s *sessionSurface, action, nodeID string, args map[string]any) error {
