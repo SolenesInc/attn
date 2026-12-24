@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: Rust / macos-15 git corpus, folder that is a file",
+  "at": "2026-12-24T06:13:16.328Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/51512450015",
+  "repairs": "17c27c898"
+}
