@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "mark_analytics_sent asks its caller for the SQL and scanner of vents",
+  "at": "2026-12-24T21:17:01.107Z",
+  "detail": "`mark_analytics_sent` takes a `VentRows` value holding column SQL and a row scanner instead of returning the vents, though `vents.rs` in the same crate has both and keeps them private.\n\nCommit: bf6eae5e0f90926db9da52322aff28757629b575\nLocation: `rust/attn-store/src/analytics.rs` lines 44-48 and 194-224, `rust/attn-store/src/vents.rs` lines 58-99\n\nTrigger: porting Go's `internal/daemon/analytics_ship.go`, which calls `MarkAnalyticsSent` and gets vents back. A caller must copy the private columns and decoding (the test does, and drops invalid context JSON silently).\n\nWhat a fix needs: remove `VentRows`, make the columns and scanner in `vents.rs` `pub(crate)`, return `Vec<Vent>`, and remove the copy in `tests/play/activity.rs`.\n\nFound by review-main pass 236, unit A, confirmed by a second reader.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "rust/attn-store/src/analytics.rs",
+    "line": 194
+  },
+  "culprit": "bf6eae5e0f90926db9da52322aff28757629b575"
+}
