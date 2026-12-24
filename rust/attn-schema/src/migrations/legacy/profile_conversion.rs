@@ -422,7 +422,7 @@ fn build_desktops(
         let mut desktop = Desktop {
             id,
             shortcut_slot: slot,
-            active_pane_id: golang::tolerant_text(&conversion.active.0).into_owned(),
+            active_pane_id: String::from_utf8(conversion.active.0).unwrap_or_default(),
             revision: 1,
             ..Desktop::default()
         };

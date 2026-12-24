@@ -9,7 +9,7 @@ use crate::documents::{FieldSpec, alter_collection_table, read_collection};
 use crate::error::{Error, Result};
 
 pub fn migrate_garden_profiles(conn: &Connection) -> Result<()> {
-    let manifest = load_profile_migration(conn)?;
+    let profile = load_profile_migration(conn)?;
     for collection in [garden::COLLECTION_SEEDS, garden::COLLECTION_REVIEW_RUNS] {
         let Some(found) = read_collection(conn, garden::NAMESPACE, collection)? else {
             continue;
@@ -32,13 +32,13 @@ pub fn migrate_garden_profiles(conn: &Connection) -> Result<()> {
                 "UPDATE {} SET body = json_set(body, '$.profile_id', ?), rev = rev + 1",
                 found.table
             ),
-            [&manifest.profile_id],
+            [&profile],
         )?;
     }
     conn.execute(
         "UPDATE delegation_operations SET request_json = json_set(request_json, '$.profile_id', coalesce(nullif(profile_id, ''), ?))
 		WHERE coalesce(json_extract(request_json, '$.profile_id'), '') = ''",
-        [&manifest.profile_id],
+        [&profile],
     )?;
     Ok(())
 }

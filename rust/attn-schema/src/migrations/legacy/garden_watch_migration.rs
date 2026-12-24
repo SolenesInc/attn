@@ -2,14 +2,54 @@
 
 use attn_garden::garden;
 use attn_rt::golang;
+use attn_rt::golang::text::equal_fold;
 use rusqlite::types::ValueRef;
 use rusqlite::{Connection, params};
 
 use super::sqlite::now;
 use crate::documents::read_collection;
 use crate::error::{Context, Error, Result};
-use crate::go_json;
+use crate::go_json::{self, Target};
 use crate::scan;
+
+/// What Go's Unmarshal into a garden.Dispatch reads of who watches which seed.
+fn watch_of(body: &[u8]) -> Result<(String, String)> {
+    let mut dispatcher_session = String::new();
+    let mut crown = String::new();
+    let members = Target::of("").object(go_json::valid(body)?, "garden.Dispatch")?;
+    for (name, value) in members.unwrap_or_default() {
+        let at = Target::of("Dispatch").at(&name);
+        let is = |known: &str| equal_fold(&name, known);
+        if is("session_id") || is("superseded_by") {
+            at.named_string(value, "protocol.SessionID")?;
+        } else if is("dispatcher_session") {
+            if let Some(read) = at.named_string(value, "protocol.SessionID")? {
+                dispatcher_session = read;
+            }
+        } else if is("crown") {
+            if let Some(read) = at.string(value)? {
+                crown = read;
+            }
+        } else if is("from_chief") {
+            at.boolean(value)?;
+        } else if [
+            "dispatcher_member",
+            "cwd",
+            "agent",
+            "repository_root",
+            "repository_subdir",
+            "branch",
+            "captured_at",
+            "operation_id",
+        ]
+        .into_iter()
+        .any(is)
+        {
+            at.string(value)?;
+        }
+    }
+    Ok((dispatcher_session, crown))
+}
 
 pub fn migrate_garden_dispatch_watches(conn: &Connection) -> Result<()> {
     let Some(dispatches) = read_collection(conn, garden::NAMESPACE, garden::COLLECTION_DISPATCHES)?
@@ -27,12 +67,13 @@ pub fn migrate_garden_dispatch_watches(conn: &Connection) -> Result<()> {
             ValueRef::Null => Vec::new(),
             _ => scan::text(row, 0)?.0,
         };
-        let dispatch = go_json::valid(&body)
-            .map_err(|err| format!("this dispatch's stored body is not readable: {err}"))
-            .and_then(|_| garden::decode_dispatch(&body))
-            .map_err(|err| Error::new(format!("decode dispatch subscription: {err}")))?;
-        if !dispatch.dispatcher_session.is_empty() && !dispatch.crown.is_empty() {
-            watches.push((dispatch.dispatcher_session, dispatch.crown));
+        let (dispatcher_session, crown) = watch_of(&body).map_err(|err| {
+            Error::new(format!(
+                "decode dispatch subscription: this dispatch's stored body is not readable: {err}"
+            ))
+        })?;
+        if !dispatcher_session.is_empty() && !crown.is_empty() {
+            watches.push((dispatcher_session, crown));
         }
     }
     for (watcher_session_id, seed_id) in watches {

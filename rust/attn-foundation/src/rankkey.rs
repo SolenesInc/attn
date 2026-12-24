@@ -3,11 +3,20 @@ use attn_rt::golang::quote;
 const DIGITS: &[u8] = b"0123456789abcdefghijklmnopqrstuvwxyz";
 const BASE: usize = DIGITS.len();
 
-fn digit_at(key: &str, at: usize, or: usize) -> usize {
-    key.as_bytes().get(at).map_or(or, |digit| {
-        let value = DIGITS.iter().position(|known| known == digit);
-        value.unwrap_or_else(|| panic!("rankkey: {} holds a character no key has", quote(key)))
-    })
+/// As Go's, -1 for a character that no key has: it sorts below every digit.
+fn digit_at(key: &str, at: usize, or: usize) -> i64 {
+    let value = key.as_bytes().get(at).map(|digit| {
+        let found = DIGITS.iter().position(|known| known == digit);
+        found.map_or(-1, |found| found as i64)
+    });
+    value.unwrap_or(or as i64)
+}
+
+fn digit(value: i64, key: &str) -> char {
+    let found = usize::try_from(value).ok().and_then(|at| DIGITS.get(at));
+    char::from(
+        *found.unwrap_or_else(|| panic!("rankkey: {} holds a character no key has", quote(key))),
+    )
 }
 
 /// A key between two others. An empty one leaves its side open.
@@ -23,12 +32,16 @@ pub fn between(a: &str, b: &str) -> Result<String, String> {
     let mut key = String::new();
     for at in 0.. {
         let low = digit_at(a, at, 0);
-        let high = if open { BASE } else { digit_at(b, at, BASE) };
+        let high = if open {
+            BASE as i64
+        } else {
+            digit_at(b, at, BASE)
+        };
         if high >= low + 2 {
-            key.push(char::from(DIGITS[(low + high) / 2]));
+            key.push(digit((low + high) / 2, b));
             break;
         }
-        key.push(char::from(DIGITS[low]));
+        key.push(digit(low, a));
         open |= low != high;
     }
     Ok(key)

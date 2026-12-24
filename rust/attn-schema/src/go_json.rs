@@ -492,6 +492,10 @@ impl Target {
         }
     }
 
+    pub(crate) fn int(&self, value: &[u8]) -> Result<Option<i64>> {
+        self.number(value, "int", |literal| literal.parse().ok())
+    }
+
     pub(crate) fn int64(&self, value: &[u8]) -> Result<Option<i64>> {
         self.number(value, "int64", |literal| literal.parse().ok())
     }
