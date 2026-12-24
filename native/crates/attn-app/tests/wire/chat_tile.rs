@@ -108,7 +108,11 @@ pub(super) fn with_chat(
     session: Session,
     shape: impl FnOnce(InitialStateMessage) -> InitialStateMessage,
 ) -> Daemon {
-    daemon.state(shape(InitialStateMessage {
+    daemon.state(shape(chat_state(session)))
+}
+
+pub(super) fn chat_state(session: Session) -> InitialStateMessage {
+    InitialStateMessage {
         selected_profile_id: Some("work".into()),
         profiles: Some(vec![Profile {
             id: "work".into(),
@@ -119,7 +123,7 @@ pub(super) fn with_chat(
         sessions: Some(vec![session]),
         desktops: Some(vec![desktop(pane("c"), 1)]),
         ..InitialStateMessage::new()
-    }))
+    }
 }
 
 pub(super) fn emit(world: &mut World, n: i64, fresh: bool, load: Value) {

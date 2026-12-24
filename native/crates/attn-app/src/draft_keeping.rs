@@ -182,8 +182,8 @@ pub(crate) fn take_daemons<K: Kept>(kept: &mut K, stored: Option<&Draft>) -> boo
         kept.adopt(&content(K::KIND, stored));
     } else {
         kept.keeping_mut().met = true;
-        let (theirs, current) = (content(K::KIND, stored), kept.form());
-        match (kept.keeping_mut().sync).meet((generation, &theirs), &current) {
+        let (theirs, current, follows) = (content(K::KIND, stored), kept.form(), kept.follows());
+        match (kept.keeping_mut().sync).meet((generation, &theirs), &current, follows) {
             Meeting::Ours => return false,
             Meeting::Theirs => kept.adopt(&theirs),
             Meeting::Both => {
