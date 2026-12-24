@@ -126,6 +126,7 @@ fn written(edit: &TextEdit, pictures: &[Attached], files: &[files::Attached]) ->
         .collect();
     ChatDraft {
         text: edit.text.clone(),
+        markdown: None,
         marks: some(marks),
         blocks: some(blocks),
         pictures: some(pictures),
@@ -168,7 +169,7 @@ impl Talk {
     fn rewrite_from(&mut self, form: &Value) {
         let draft = &serde_json::from_value::<ChatDraft>(form.clone()).unwrap_or_default();
         let mut mine = std::mem::take(&mut self.pictures);
-        self.pictures = (draft.pictures.iter().flatten())
+        let pictures: Vec<Attached> = (draft.pictures.iter().flatten())
             .map(|at| {
                 let held = (mine.iter().position(|m| m.held.picture.id == at.picture.id))
                     .map(|own| mine.swap_remove(own).held);
@@ -178,6 +179,13 @@ impl Talk {
                 }
             })
             .collect();
+        self.forget_typing();
+        if draft.text.is_empty() {
+            self.files.clear();
+            let pictures = pictures.into_iter().map(|at| at.held).collect();
+            return self.compose_from(draft.markdown.clone().unwrap_or_default(), pictures);
+        }
+        self.pictures = pictures;
         self.files = (draft.files.iter().flatten())
             .map(|file| files::Attached {
                 id: file.id.clone(),
@@ -189,7 +197,6 @@ impl Talk {
             })
             .collect();
         rewrite(&mut self.draft, draft);
-        self.forget_typing();
     }
 
     /// The pictures and files that are on their way, with where each is on this machine.
@@ -261,7 +268,10 @@ impl Kept for Talk {
         pictures.retain(|at| !self.uploading.contains(&at.held.picture.id));
         let mut files = self.attached_files();
         files.retain(|file| file.path.is_some());
-        form_of(&written(&self.draft, &pictures, &files))
+        let mut draft = written(&self.draft, &pictures, &files);
+        let markdown = self.sent_markdown(pictures, files);
+        draft.markdown = (markdown != draft.text).then_some(markdown);
+        form_of(&draft)
     }
 
     fn copy(&self, _: &Value) -> LocalCopy {

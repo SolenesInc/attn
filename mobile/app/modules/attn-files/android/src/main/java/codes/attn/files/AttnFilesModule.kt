@@ -22,6 +22,8 @@ class AttnFilesModule : Module() {
     get() = appContext.currentActivity ?: throw FilesFailure("attn has no screen to show the file on")
   private val saved
     get() = Saved(File(context.cacheDir, "attn-files"))
+  private val drafts
+    get() = Saved(File(context.noBackupFilesDir, "attn-drafts"))
 
   override fun definition() = ModuleDefinition {
     Name("AttnFiles")
@@ -43,7 +45,14 @@ class AttnFilesModule : Module() {
 
     AsyncFunction("read") { path: String, atMost: Int -> saved.at(path).inputStream().use { it.readNBytes(atMost) } }
 
-    AsyncFunction("prune") { pairings: List<String>, openedBefore: Double -> saved.prune(pairings.toSet(), openedBefore.toLong()) }
+    Function("keepDraft") { path: String, draft: String? -> drafts.keep(path, draft) }
+
+    Function("drafts") { drafts.texts() }
+
+    AsyncFunction("prune") { pairings: List<String>, openedBefore: Double ->
+      saved.prune(pairings.toSet(), openedBefore.toLong())
+      drafts.prune(pairings.toSet(), 0)
+    }
 
     AsyncFunction("play") { path: String, _: String, promise: Promise -> PlayerActivity.play(activity, saved.at(path), promise) }
 
@@ -84,6 +93,18 @@ class Saved(private val root: File) {
     val file = at(path)
     if (file.exists() && !file.delete()) throw FilesFailure("attn could not remove the file")
   }
+
+  fun keep(path: String, text: String?) {
+    if (text == null) return remove(path)
+    val file = at(path)
+    file.parentFile?.mkdirs()
+    val coming = File("$file.part")
+    coming.writeText(text)
+    if (!coming.renameTo(file)) throw FilesFailure("attn could not keep the draft")
+  }
+
+  fun texts(): List<String> =
+    root.listFiles().orEmpty().flatMap { it.listFiles().orEmpty().asList() }.filter { it.extension == "json" }.map { it.readText() }
 
   fun openedAt(folder: String, at: Long) {
     if (!at(folder).setLastModified(at)) throw FilesFailure("attn could not note when the file was opened")

@@ -34,7 +34,8 @@ import {
   isOwnerMessage,
   type OwnerModel,
 } from '../model'
-import { Owner, composerKey, emptyChatDraft, hideKeyboard, replyFailure, saysSomething } from '../Owner'
+import { composerKey, emptyChatDraft } from '../chatDrafts'
+import { Owner, hideKeyboard, replyFailure, saysSomething } from '../Owner'
 import { ZoomView, zoomAfter, zoomWidths } from '../Page'
 import { Phone, PhoneError, type HomeCommand } from '../Phone'
 import { launchText } from '../QueueScreen'

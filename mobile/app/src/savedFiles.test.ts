@@ -32,11 +32,6 @@ const phoneFiles = () => {
     },
     uri: (path: string) => `file:///${path}`,
     openedAt: (folder: string, at: number) => void opened.set(folder, at),
-    read: () => Promise.reject(new Error('unread')),
-    prune: () => Promise.resolve(),
-    play: () => Promise.resolve(true),
-    open: () => Promise.resolve(true),
-    share: () => Promise.resolve(),
   }
 }
 

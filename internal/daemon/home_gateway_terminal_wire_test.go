@@ -91,7 +91,7 @@ func (pt *phoneTerminal) read() string {
 			t.Fatalf("the home sent %q, neither JSON nor an output frame", frame)
 		}
 		switch head.Event {
-		case "sessions", "asks", "ask", "garden_seeds", "garden":
+		case "sessions", "asks", "ask", "garden_seeds", "garden", "chat_drafts", "chat_draft":
 			continue
 		case "terminal_screen":
 			var screen homegateway.TerminalScreen

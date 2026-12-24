@@ -7321,9 +7321,12 @@ model AnnotationsDraft {
 
 // A chat's composer. marks and blocks are places in text, in UTF-8 bytes and in
 // lines. A chip mark covers the label of the picture or file whose id is its
-// value.
+// value. markdown is the message that sending it now would give the agent, absent
+// where that is text. A phone edits only the message: it saves a draft with
+// markdown and an empty text, whose parts the app then makes from markdown.
 model ChatDraft {
   text: string;
+  markdown?: string;
   marks?: ChatDraftMark[];
   blocks?: ChatDraftBlock[];
   pictures?: ChatDraftPicture[];

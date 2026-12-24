@@ -124,7 +124,10 @@ type AttnFiles = {
   readonly uri: (path: string) => string
   readonly openedAt: (folder: string, at: number) => void
   readonly read: (path: string, atMost: number) => Promise<Uint8Array>
-  /** Removes the files of every pairing but these, and each file last opened before a time. */
+  /** Writes a draft whole, or removes it. Drafts stay until then, where the system does not clean up. */
+  readonly keepDraft: (path: string, draft: string | null) => void
+  readonly drafts: () => ReadonlyArray<string>
+  /** Removes the files and drafts of every pairing but these, and each file last opened before a time. */
   readonly prune: (pairings: ReadonlyArray<string>, openedBefore: number) => Promise<void>
   /** Each answers false when this phone has nothing that shows the file. */
   readonly play: (path: string, mediaType: string) => Promise<boolean>

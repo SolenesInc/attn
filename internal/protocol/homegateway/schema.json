@@ -1288,6 +1288,160 @@
     ],
     "type": "object"
   },
+  "HomeGatewayChatDraft": {
+    "properties": {
+      "generation": {
+        "maximum": 2147483647,
+        "minimum": -2147483648,
+        "type": "integer"
+      },
+      "pictures": {
+        "items": {
+          "$ref": "HomeGatewayChatDraftPicture.json"
+        },
+        "type": "array"
+      },
+      "session_id": {
+        "type": "string"
+      },
+      "text": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "session_id",
+      "generation",
+      "text",
+      "pictures"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayChatDraftChanged": {
+    "properties": {
+      "draft": {
+        "$ref": "HomeGatewayChatDraft.json"
+      },
+      "event": {
+        "const": "chat_draft",
+        "type": "string"
+      }
+    },
+    "required": [
+      "event",
+      "draft"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayChatDraftPicture": {
+    "properties": {
+      "height": {
+        "maximum": 2147483647,
+        "minimum": -2147483648,
+        "type": "integer"
+      },
+      "id": {
+        "type": "string"
+      },
+      "width": {
+        "maximum": 2147483647,
+        "minimum": -2147483648,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "id",
+      "width",
+      "height"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayChatDraftSave": {
+    "properties": {
+      "cmd": {
+        "const": "chat_draft_save",
+        "type": "string"
+      },
+      "generation": {
+        "maximum": 2147483647,
+        "minimum": -2147483648,
+        "type": "integer"
+      },
+      "pictures": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "request_id": {
+        "type": "string"
+      },
+      "session_id": {
+        "type": "string"
+      },
+      "text": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "cmd",
+      "request_id",
+      "session_id",
+      "generation",
+      "text",
+      "pictures"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayChatDraftSaveResult": {
+    "properties": {
+      "closed": {
+        "type": "boolean"
+      },
+      "error": {
+        "type": "string"
+      },
+      "event": {
+        "const": "chat_draft_save_result",
+        "type": "string"
+      },
+      "generation": {
+        "maximum": 2147483647,
+        "minimum": -2147483648,
+        "type": "integer"
+      },
+      "request_id": {
+        "type": "string"
+      },
+      "stale": {
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "event",
+      "request_id",
+      "generation"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayChatDrafts": {
+    "properties": {
+      "drafts": {
+        "items": {
+          "$ref": "HomeGatewayChatDraft.json"
+        },
+        "type": "array"
+      },
+      "event": {
+        "const": "chat_drafts",
+        "type": "string"
+      }
+    },
+    "required": [
+      "event",
+      "drafts"
+    ],
+    "type": "object"
+  },
   "HomeGatewayChatPicture": {
     "properties": {
       "cmd": {

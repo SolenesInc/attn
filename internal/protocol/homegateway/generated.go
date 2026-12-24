@@ -765,6 +765,87 @@ type HomeGatewayChatContinue struct {
 	SessionID string `json:"session_id"`
 }
 
+type HomeGatewayChatDraft struct {
+	// Generation corresponds to the JSON schema field "generation".
+	Generation int `json:"generation"`
+
+	// Pictures corresponds to the JSON schema field "pictures".
+	Pictures []HomeGatewayChatDraftPicture `json:"pictures"`
+
+	// SessionID corresponds to the JSON schema field "session_id".
+	SessionID string `json:"session_id"`
+
+	// Text corresponds to the JSON schema field "text".
+	Text string `json:"text"`
+}
+
+type HomeGatewayChatDraftChanged struct {
+	// Draft corresponds to the JSON schema field "draft".
+	Draft HomeGatewayChatDraft `json:"draft"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+}
+
+type HomeGatewayChatDraftPicture struct {
+	// Height corresponds to the JSON schema field "height".
+	Height int `json:"height"`
+
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
+
+	// Width corresponds to the JSON schema field "width".
+	Width int `json:"width"`
+}
+
+type HomeGatewayChatDraftSave struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Generation corresponds to the JSON schema field "generation".
+	Generation int `json:"generation"`
+
+	// Pictures corresponds to the JSON schema field "pictures".
+	Pictures []string `json:"pictures"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// SessionID corresponds to the JSON schema field "session_id".
+	SessionID string `json:"session_id"`
+
+	// Text corresponds to the JSON schema field "text".
+	Text string `json:"text"`
+}
+
+type HomeGatewayChatDraftSaveResult struct {
+	// Closed corresponds to the JSON schema field "closed".
+	Closed *bool `json:"closed,omitempty,omitzero"`
+
+	// Error corresponds to the JSON schema field "error".
+	Error *string `json:"error,omitempty,omitzero"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// Generation corresponds to the JSON schema field "generation".
+	Generation int `json:"generation"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// Stale corresponds to the JSON schema field "stale".
+	Stale *bool `json:"stale,omitempty,omitzero"`
+}
+
+type HomeGatewayChatDrafts struct {
+	// Drafts corresponds to the JSON schema field "drafts".
+	Drafts []HomeGatewayChatDraft `json:"drafts"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+}
+
 type HomeGatewayChatPicture struct {
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`

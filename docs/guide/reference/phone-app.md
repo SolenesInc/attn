@@ -107,9 +107,19 @@ After a turn that stopped or failed, **Continue** lets the agent go on. When the
 agent needs an approval, a panel above the message field shows the request and
 your answers.
 
-The phone keeps an unsent message for each chat until you close the app. If the
-connection drops while you send, the phone sends the message again when it is
-back, and the chat gets it once.
+Each chat has one unsent message, with its pictures, which the phone and your
+computer share. Start it on one and finish it on the other. It stays when you
+close the app. What you write while the phone has no connection stays on the
+phone and reaches your computer when the connection is back. If the message
+changed on both sides meanwhile, the message field shows both versions.
+
+The phone shows the message as Markdown. If you format words on your computer
+and then edit the message on the phone, your computer shows the Markdown signs,
+such as `**bold**`. The agent gets the same message either way.
+
+If the connection drops while you send, the phone sends the message again when
+it is back, and the chat gets it once. If you close the app first, the message
+returns to the message field instead.
 
 ## Agents that are starting
 

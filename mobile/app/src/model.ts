@@ -1,6 +1,7 @@
 import * as UiSchema from '@effect/ui/UiSchema'
 import { Draft, PhoneAsk, Proposal } from 'attn-phone-core/asks/ask'
 import { GardenSeed, SeedDetail, SeedStatus, Verb } from 'attn-phone-core/garden/seed'
+import { DraftCopy, Kept, Words } from 'attn-phone-core/chat/draft'
 import { WaitRequest } from 'attn-phone-core/garden/wait'
 import { Pairing } from 'attn-phone-core/pairing'
 import {
@@ -118,31 +119,30 @@ export const SeedMention = Schema.Struct({ text: Schema.String, seed_id: Schema.
 export const Composer = Schema.Struct({ text: Schema.String, sending: Schema.Boolean, note: Schema.String })
 export type Composer = typeof Composer.Type
 
-export const ChatPicture = Schema.Struct({
-  id: Schema.String,
-  width: Schema.Finite,
-  height: Schema.Finite,
-})
-export type ChatPicture = typeof ChatPicture.Type
-
 export const ChatDraft = Schema.Struct({
-  text: Schema.String,
-  pictures: Schema.Array(ChatPicture),
+  ...Words.fields,
   note: Schema.String,
   returned: Schema.Finite,
   sending: Schema.NullOr(
     Schema.Struct({
       requestId: Schema.String,
-      text: Schema.String,
-      pictures: Schema.Array(ChatPicture),
+      ...Words.fields,
       afterTurn: Schema.Boolean,
       unconfirmed: Schema.Boolean,
     }),
   ),
   stops: Schema.Array(Schema.String),
   putAhead: Schema.NullOr(Schema.Struct({ words: Schema.String, of: Schema.String })),
+  kept: Kept,
 })
 export type ChatDraft = typeof ChatDraft.Type
+
+export const HomeChatDraft = Schema.Struct({
+  sessionId: Schema.String,
+  generation: Schema.Finite,
+  words: Words,
+})
+export type HomeChatDraft = typeof HomeChatDraft.Type
 
 export const OpenSession = Schema.Struct({ pairingId: Schema.String, sessionId: Schema.String })
 export type OpenSession = typeof OpenSession.Type
@@ -238,9 +238,17 @@ const Seeded = { pairingId: Schema.String, seedId: Schema.String }
 const Asked = { pairingId: Schema.String, askId: Schema.String }
 const Sessioned = { pairingId: Schema.String, sessionId: Schema.String }
 
+export const DraftSaveAnswer = Schema.Struct({
+  generation: Schema.Finite,
+  outcome: Schema.Literals(['saved', 'stale', 'closed', 'refused', 'lost']),
+  held: Schema.Finite,
+})
+export type DraftSaveAnswer = typeof DraftSaveAnswer.Type
+
 const ownerCases = {
   SucceededLoadPairings: {
     pairings: Schema.Array(Pairing),
+    drafts: Schema.Array(DraftCopy),
   },
   FailedLoadPairings: { message: Schema.String },
   SucceededSavePairings: {},
@@ -265,6 +273,8 @@ const ownerCases = {
   ReceivedAsks: { pairingId: Schema.String, asks: Schema.Array(PhoneAsk) },
   ReceivedGarden: { pairingId: Schema.String, seeds: Schema.Array(GardenSeed) },
   ChangedSeed: Seeded,
+  ReceivedChatDrafts: { pairingId: Schema.String, drafts: Schema.Array(HomeChatDraft) },
+  ReceivedChatDraft: { pairingId: Schema.String, draft: HomeChatDraft },
   WentOffline: { pairingId: Schema.String },
   LostHome: { pairingId: Schema.String, reason: Schema.String },
   ClosedByHome: { pairingId: Schema.String, reason: Schema.String, revoked: Schema.Boolean },
@@ -330,6 +340,11 @@ const ownerCases = {
   DeliveredWords: { ...Sessioned, requestId: Schema.String },
   RefusedWords: { ...Sessioned, requestId: Schema.String, message: Schema.String },
   LostWords: { ...Sessioned, requestId: Schema.String },
+  RestedChatDraft: Sessioned,
+  AnsweredChatDraftSave: {
+    ...Sessioned,
+    ...DraftSaveAnswer.fields,
+  },
   StoppedChat: { ...Sessioned, requestId: Schema.String },
   RefusedStop: { ...Sessioned, requestId: Schema.String },
   ReturnedWords: {
@@ -337,9 +352,7 @@ const ownerCases = {
     returned: Schema.Array(
       Schema.Struct({
         requestId: Schema.String,
-        messages: Schema.Finite,
-        texts: Schema.Array(Schema.String),
-        pictures: Schema.Array(ChatPicture),
+        messages: Schema.Array(Words),
       }),
     ),
   },

@@ -9,6 +9,7 @@ import { Artifact, LoadArtifact, SendArtifactComments } from './ArtifactScreen'
 import { AskCommand } from './AskCommandScreen'
 import { AnswerCall, ContinueChat, ReadRules, RevokeRule, StopChat, TellChat } from './chat/ChatScreen'
 import { LoadPicture } from './chat/Pictures'
+import { KeepChatDraft, RestChatDraft, SaveChatDraft } from './chatDrafts'
 import { Ask, CopyText, GetAskSeedMentions } from './AskScreen'
 import { FileScreen, ReadFile, ShareFile, ShowFile } from './FileScreen'
 import { Garden, GetSeed, MoveSeed, Seed, ToggleSeedTodo } from './GardenScreen'
@@ -219,6 +220,9 @@ export const appLayers = Layer.mergeAll(
   RegisterPush.layer,
   SendPrompt.layer,
   SendWords.layer,
+  KeepChatDraft.layer,
+  RestChatDraft.layer,
+  SaveChatDraft.layer,
   SendKey.layer,
   TellChat.layer,
   ContinueChat.layer,

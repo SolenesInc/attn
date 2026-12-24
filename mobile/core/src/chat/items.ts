@@ -297,9 +297,7 @@ export const composerAction = (
 
 export type ReturnedWords = {
   readonly requestId: string
-  readonly messages: number
-  readonly texts: ReadonlyArray<string>
-  readonly pictures: ReadonlyArray<ChatPicture>
+  readonly messages: ReadonlyArray<{ readonly text: string; readonly pictures: ReadonlyArray<ChatPicture> }>
 }
 
 export const returnedBy = (
@@ -314,9 +312,7 @@ export const returnedBy = (
     return [
       {
         requestId,
-        messages: own.length,
-        texts: own.map(({ text }) => text).filter((text) => text.trim() !== ''),
-        pictures: own.flatMap(({ pictures = [] }) => pictures),
+        messages: own.map(({ text, pictures = [] }) => ({ text, pictures })),
       },
     ]
   })

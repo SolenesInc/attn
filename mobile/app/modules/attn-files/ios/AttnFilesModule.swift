@@ -22,8 +22,13 @@ public class AttnFilesModule: Module {
 
     AsyncFunction("read") { (path: String, atMost: Int) throws -> Data in try Saved.read(path, atMost) }
 
+    Function("keepDraft") { (path: String, draft: String?) throws in try Drafts.keep(path, draft) }
+
+    Function("drafts") { () throws -> [String] in try Drafts.texts() }
+
     AsyncFunction("prune") { (pairings: [String], openedBefore: Double) throws in
       try Saved.prune(keeping: Set(pairings), openedBefore: openedBefore)
+      try Drafts.prune(keeping: Set(pairings))
     }
 
     AsyncFunction("play") { (path: String, _: String) async throws -> Bool in
@@ -184,6 +189,40 @@ enum Saved {
 
   private static func folders(in folder: URL) -> [URL] {
     (try? files.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+  }
+}
+
+enum Drafts {
+  private static let files = FileManager.default
+
+  private static func root() throws -> URL {
+    try files.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+      .appendingPathComponent("attn-drafts", isDirectory: true)
+  }
+
+  static func keep(_ path: String, _ draft: String?) throws {
+    let file = try root().appendingPathComponent(path)
+    guard let draft else {
+      if files.fileExists(atPath: file.path) { try files.removeItem(at: file) }
+      return
+    }
+    try files.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try Data(draft.utf8).write(to: file, options: .atomic)
+  }
+
+  static func texts() throws -> [String] {
+    try entries(of: root()).flatMap(entries).filter { $0.pathExtension == "json" }
+      .map { try String(contentsOf: $0, encoding: .utf8) }
+  }
+
+  static func prune(keeping pairings: Set<String>) throws {
+    for pairing in entries(of: try root()) where !pairings.contains(pairing.lastPathComponent) {
+      try files.removeItem(at: pairing)
+    }
+  }
+
+  private static func entries(of folder: URL) -> [URL] {
+    (try? files.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
   }
 }
 

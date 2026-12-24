@@ -3482,6 +3482,9 @@ type ChatDraft struct {
 	// Files corresponds to the JSON schema field "files".
 	Files []ChatDraftFile `json:"files,omitempty,omitzero"`
 
+	// Markdown corresponds to the JSON schema field "markdown".
+	Markdown *string `json:"markdown,omitempty,omitzero"`
+
 	// Marks corresponds to the JSON schema field "marks".
 	Marks []ChatDraftMark `json:"marks,omitempty,omitzero"`
 

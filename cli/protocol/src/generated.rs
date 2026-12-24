@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "fa20cf47ba09";
+pub const PROTOCOL_VERSION: &str = "dad3282b2ac2";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -4899,6 +4899,8 @@ pub struct ChatDraft {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "missing_as_zero", serde(deserialize_with = "Many::read"))]
     pub files: Option<Vec<ChatDraftFile>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub markdown: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "missing_as_zero", serde(deserialize_with = "Many::read"))]
     pub marks: Option<Vec<ChatDraftMark>>,

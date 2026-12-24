@@ -478,6 +478,25 @@ func (d *Daemon) chatPictureFile(profileID string, session protocol.SessionID, i
 	return a.Attachment.MediaType, path, nil
 }
 
+func (d *Daemon) chatPicture(profileID string, session protocol.SessionID, id string) (protocol.ChatPicture, error) {
+	d.home.attachmentMu.Lock()
+	defer d.home.attachmentMu.Unlock()
+	mediaType, path, err := d.chatPictureFile(profileID, session, id)
+	if err != nil {
+		return protocol.ChatPicture{}, err
+	}
+	file, err := os.Open(path)
+	if err != nil {
+		return protocol.ChatPicture{}, err
+	}
+	defer file.Close()
+	size, err := png.DecodeConfig(file)
+	if err != nil {
+		return protocol.ChatPicture{}, fmt.Errorf("the picture %s is not a PNG: %w", id, err)
+	}
+	return protocol.ChatPicture{ID: id, MediaType: mediaType, Width: size.Width, Height: size.Height}, nil
+}
+
 func (d *Daemon) chatPictures(profileID string, session protocol.SessionID, ids []string) ([]protocol.SessionPlacePicture, error) {
 	if len(ids) == 0 {
 		return nil, nil

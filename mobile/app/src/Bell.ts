@@ -9,7 +9,7 @@ import {
 } from 'attn-phone-core/queue'
 import { Schema } from 'effect'
 import { AppMessage, type OpenSession, type OwnerModel } from './model'
-import { composerKey } from './Owner'
+import { composerKey } from './chatDrafts'
 import { Line, QuietButton, type H, type Palette } from './ui'
 
 export const BellLocal = Schema.Struct({

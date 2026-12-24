@@ -14,6 +14,7 @@ import {
 } from './homeGateway/decode'
 import type {
   HomeGatewayAsk,
+  HomeGatewayChatDraft,
   HomeGatewayCourierEnded,
   HomeGatewayPushPrefs,
   HomeGatewaySeed,
@@ -99,6 +100,8 @@ export type LinkEvent =
   | { readonly _tag: 'Asks'; readonly asks: ReadonlyArray<HomeGatewayAsk> }
   | { readonly _tag: 'Garden'; readonly seeds: ReadonlyArray<HomeGatewaySeed> }
   | { readonly _tag: 'SeedChanged'; readonly seedId: string }
+  | { readonly _tag: 'ChatDrafts'; readonly drafts: ReadonlyArray<HomeGatewayChatDraft> }
+  | { readonly _tag: 'ChatDraftChanged'; readonly draft: HomeGatewayChatDraft }
   | { readonly _tag: 'HomeOffline' }
   | { readonly _tag: 'Lost'; readonly reason: string }
   | { readonly _tag: 'Closed'; readonly reason: string; readonly revoked: boolean }
@@ -423,6 +426,10 @@ const openSocket = (
       }
       case 'seed_changed':
         return onEvent({ _tag: 'SeedChanged', seedId: event.seed_id })
+      case 'chat_drafts':
+        return onEvent({ _tag: 'ChatDrafts', drafts: event.drafts })
+      case 'chat_draft':
+        return onEvent({ _tag: 'ChatDraftChanged', draft: event.draft })
       case 'push_prefs':
         return onEvent({ _tag: 'PushPrefs', pushPrefs: event.push_prefs })
       case 'artifact_changed':
@@ -445,6 +452,7 @@ const openSocket = (
       case 'chat_approve_result':
       case 'chat_result':
       case 'chat_rows_result':
+      case 'chat_draft_save_result':
       case 'ask_answer_result':
       case 'ask_dismiss_result':
       case 'ask_seed_mentions_result':
