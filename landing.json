@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "land": "0.15.0",
+  "base": "0c6d8f045d9a43fe9fe1da04e890e846d8f0ff2b",
+  "head": "a67552a997cc8b2e5ce1d7d6e2a24acf243a20a6",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 1037.771,
+    "ranOn": "83df13bde2d8099037db65b979516f772552b680"
+  },
+  "fixesBugs": [
+    "b0f5c4e"
+  ],
+  "noMediaReason": "The note's table shows the composer before and after; nothing is drawn differently",
+  "recordings": []
+}
