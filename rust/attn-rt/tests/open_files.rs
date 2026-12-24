@@ -1,5 +1,7 @@
 #![allow(clippy::disallowed_methods)]
 
+use std::io::Read;
+use std::os::fd::AsRawFd;
 use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::process::Stdio;
 use std::time::Duration;
@@ -15,7 +17,10 @@ fn main() {
     }
     let started = std::time::Instant::now();
     println!("\nrunning 1 test");
-    let mut daemon = std::process::Command::new(std::env::current_exe().unwrap());
+    let dir = tempfile::tempdir().unwrap();
+    let program = dir.path().join("daemon");
+    std::fs::copy(std::env::current_exe().unwrap(), &program).unwrap();
+    let mut daemon = std::process::Command::new(&program);
     daemon.env(AS_DAEMON, "1");
     unsafe {
         daemon.pre_exec(|| {
@@ -40,7 +45,7 @@ fn main() {
     );
     assert_eq!(
         said,
-        "held 512 files\nits program saw 256, named itself named, and died of SIGPIPE\na missing program is refused as a direct start refuses it\n"
+        "held 512 files\nits program saw 256, named itself named, and died of SIGPIPE\na missing program is refused as a direct start refuses it\nits program found what was handed to it, and nothing else\nits program saw 256 with another build in the daemon's place\n"
     );
     println!("test a_daemon_started_with_256_files_holds_more_and_gives_its_programs_256 ... ok");
     println!(
@@ -88,6 +93,50 @@ fn daemon() {
             (direct.kind(), direct.raw_os_error())
         );
         println!("a missing program is refused as a direct start refuses it");
+        finds_only_what_is_handed_to_it().await;
+        println!("its program found what was handed to it, and nothing else");
+        let this = std::env::current_exe().unwrap();
+        let other = this.with_file_name("other");
+        std::fs::copy("/bin/sh", &other).unwrap();
+        std::fs::rename(other, this).unwrap();
+        assert_eq!(said_by("ulimit -Sn", |_| {}).await, "256\n");
+        finds_only_what_is_handed_to_it().await;
+        println!("its program saw 256 with another build in the daemon's place");
     });
     drop(held);
+}
+
+async fn said_by(script: &str, with: impl FnOnce(&mut attn_rt::process::Command)) -> String {
+    let mut shell = attn_rt::process::command("/bin/sh");
+    shell.args(["-c", script]).stdout(Stdio::piped());
+    with(&mut shell);
+    let child = attn_rt::process::spawn(Duration::from_secs(60), shell).await;
+    let ran = child.unwrap().wait_with_output().await.unwrap();
+    String::from_utf8(ran.stdout).unwrap()
+}
+
+/// A Mac opens a pipe, a socket and what it accepts so that a process started at that instant inherits them. The
+/// descriptor that dup makes stays that way.
+async fn finds_only_what_is_handed_to_it() {
+    let (mut from, handed) = std::io::pipe().unwrap();
+    let fd = handed.as_raw_fd();
+    let inheritable = unsafe { libc::dup(1) };
+    let script = format!("echo handed >&3; [ -e /dev/fd/{inheritable} ] && echo leaked; :");
+    let said = said_by(&script, |shell| {
+        shell.hands_over(1);
+        let into_place = move || match unsafe { libc::dup2(fd, 3) } {
+            -1 => Err(std::io::Error::last_os_error()),
+            _ => Ok(()),
+        };
+        unsafe { shell.pre_exec(into_place) };
+    });
+    let said = said.await;
+    unsafe { libc::close(inheritable) };
+    if !cfg!(target_os = "linux") {
+        assert_eq!(said, "");
+    }
+    drop(handed);
+    let mut got = String::new();
+    from.read_to_string(&mut got).unwrap();
+    assert_eq!(got, "handed\n");
 }

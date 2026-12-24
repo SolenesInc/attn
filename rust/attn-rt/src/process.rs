@@ -1,8 +1,8 @@
 use std::ffi::{OsStr, OsString};
 use std::io::{Error, ErrorKind, Read};
 use std::ops::{Deref, DerefMut};
-use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
-use std::os::unix::ffi::OsStrExt;
+use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
+use std::os::unix::fs::MetadataExt;
 use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
 use std::pin::pin;
@@ -15,15 +15,53 @@ use tokio::sync::oneshot;
 
 const LAUNCH: &str = "--attn-rt-launch";
 const LAUNCH_REPORT: &str = "ATTN_RT_LAUNCH_REPORT";
+const FIRST_HANDED: RawFd = 3;
 
 struct Raised {
     original: libc::rlim_t,
     soft: libc::rlim_t,
     hard: libc::rlim_t,
-    launcher: PathBuf,
+}
+
+/// This program's own file, which can stand in front of the programs it starts. A Mac has only its path, where another
+/// build can be by the time a process starts.
+struct Launcher {
+    path: PathBuf,
+    file: (u64, u64),
+}
+
+impl Launcher {
+    #[allow(clippy::disallowed_methods)]
+    fn this() -> std::io::Result<Launcher> {
+        let path = match cfg!(target_os = "linux") {
+            true => PathBuf::from("/proc/self/exe"),
+            false => std::env::current_exe()?,
+        };
+        let found = std::fs::metadata(&path)?;
+        let file = (found.dev(), found.ino());
+        Ok(Launcher { path, file })
+    }
+
+    #[allow(clippy::disallowed_methods)]
+    fn is_there(&self) -> bool {
+        cfg!(target_os = "linux")
+            || std::fs::metadata(&self.path)
+                .is_ok_and(|found| (found.dev(), found.ino()) == self.file)
+    }
+}
+
+/// How a process gets the limit of open files it is to have and, on a Mac, only the descriptors that are for it. Linux
+/// marks each descriptor as it opens it, and a Mac only afterwards, so a process that starts in between would keep it.
+#[derive(Clone, Copy)]
+struct Start {
+    launched: bool,
+    soft: Option<libc::rlim_t>,
+    /// The first descriptor that is not for the process.
+    others: RawFd,
 }
 
 static RAISED: OnceLock<Raised> = OnceLock::new();
+static LAUNCHER: OnceLock<Launcher> = OnceLock::new();
 static STARTING: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
 
 /// A process to start with [spawn]. Made by [command], so that every process the daemon starts gets the soft limit of
@@ -31,10 +69,16 @@ static STARTING: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
 pub struct Command {
     inner: tokio::process::Command,
     program: OsString,
-    launched: bool,
+    start: Start,
 }
 
 impl Command {
+    /// Says that a pre_exec of the caller puts this many descriptors at 3 and up, for the program to find.
+    pub fn hands_over(&mut self, descriptors: RawFd) -> &mut Command {
+        self.start.others = FIRST_HANDED + descriptors;
+        self
+    }
+
     /// The program to run, which the inner command names only when no launcher stands in front of it.
     pub fn program(&self) -> &OsStr {
         &self.program
@@ -57,7 +101,7 @@ impl DerefMut for Command {
 /// A process to start on the calling thread, made by [std_command], for work that blocks anyway.
 pub struct StdCommand {
     inner: std::process::Command,
-    launched: bool,
+    start: Start,
 }
 
 impl Deref for StdCommand {
@@ -78,10 +122,8 @@ impl StdCommand {
     pub fn spawn(&mut self) -> std::io::Result<std::process::Child> {
         start(
             &mut self.inner,
-            self.launched,
-            |command, fd| {
-                command.env(LAUNCH_REPORT, fd);
-            },
+            self.start,
+            |command| command,
             std::process::Command::spawn,
             |child| {
                 let _ = child.kill();
@@ -136,98 +178,124 @@ pub fn raise_open_files() {
         rlim_cur: soft,
         rlim_max: limit.rlim_max,
     };
-    let Ok(launcher) = launcher() else { return };
     if unsafe { libc::setrlimit(libc::RLIMIT_NOFILE, &raised) } == 0 {
         let _ = RAISED.set(Raised {
             original: limit.rlim_cur,
             soft,
             hard: limit.rlim_max,
-            launcher,
         });
     }
 }
 
-#[cfg(target_os = "linux")]
-fn launcher() -> std::io::Result<PathBuf> {
-    Ok(PathBuf::from("/proc/self/exe"))
-}
-
-#[cfg(not(target_os = "linux"))]
-fn launcher() -> std::io::Result<PathBuf> {
-    std::env::current_exe()
-}
-
 /// The soft limit to give back to a process, as Go's forkExec does (exec_linux.go, exec_libc2.go): only while the daemon's
 /// limit is still the one [raise_open_files] set, so a limit that prlimit changed from outside reaches the process as it is.
-fn to_restore() -> Option<&'static Raised> {
+fn to_restore() -> Option<libc::rlim_t> {
     let raised = RAISED.get()?;
     let now = open_files()?;
-    (now.rlim_cur == raised.soft && now.rlim_max == raised.hard).then_some(raised)
+    (now.rlim_cur == raised.soft && now.rlim_max == raised.hard).then_some(raised.original)
 }
 
 /// A command for program, which [spawn] starts with the soft limit of open files that the daemon started with. Its
 /// argv[0] is program unless arg0 changes it.
 pub fn command(program: impl AsRef<OsStr>) -> Command {
     let program = program.as_ref();
-    let (inner, launched) = prepared(program);
+    let (inner, start) = prepared(program);
     Command {
         inner: inner.into(),
         program: program.into(),
-        launched,
+        start,
     }
 }
 
 /// [command] for a process that the calling thread starts and waits on.
 pub fn std_command(program: impl AsRef<OsStr>) -> StdCommand {
-    let (inner, launched) = prepared(program.as_ref());
-    StdCommand { inner, launched }
+    let (inner, start) = prepared(program.as_ref());
+    StdCommand { inner, start }
 }
 
 #[allow(clippy::disallowed_methods)]
-fn prepared(program: &OsStr) -> (std::process::Command, bool) {
-    match to_restore() {
-        Some(raised) => {
-            let mut inner = std::process::Command::new(&raised.launcher);
-            inner
-                .arg0(program)
-                .arg(LAUNCH)
-                .arg(raised.original.to_string())
-                .arg(program);
-            (inner, true)
-        }
-        None => (std::process::Command::new(program), false),
-    }
-}
-
-/// The launcher's side of [command]: when main runs as the launcher, it sets the soft limit it was given and becomes the
-/// program, or reports why it could not. Call it first in main, before anything opens a file or reads the environment.
-#[allow(clippy::disallowed_methods)]
-pub fn launch_if_asked() {
-    let mut args = std::env::args_os();
-    let arg0 = args.next().unwrap_or_default();
-    if args.next().as_deref() != Some(OsStr::new(LAUNCH)) {
-        return;
-    }
-    let (Some(soft), Some(program)) = (args.next(), args.next()) else {
-        std::process::exit(127);
+fn prepared(program: &OsStr) -> (std::process::Command, Start) {
+    let mut start = Start {
+        launched: false,
+        soft: to_restore(),
+        others: FIRST_HANDED,
     };
-    let report = std::env::var(LAUNCH_REPORT)
-        .ok()
-        .and_then(|fd| fd.parse::<i32>().ok());
-    if let Some(fd) = report {
-        unsafe { libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC) };
-    }
-    if let (Some(soft), Some(limit)) = (
-        std::str::from_utf8(soft.as_bytes())
-            .ok()
-            .and_then(|soft| soft.parse::<libc::rlim_t>().ok()),
-        open_files(),
-    ) {
+    let launcher = LAUNCHER.get().filter(|_| start.is_needed());
+    let Some(launcher) = launcher.filter(|launcher| launcher.is_there()) else {
+        return (std::process::Command::new(program), start);
+    };
+    let mut inner = std::process::Command::new(&launcher.path);
+    let soft = start.soft.map(|soft| soft.to_string());
+    inner
+        .arg0(program)
+        .arg(LAUNCH)
+        .arg(soft.unwrap_or_default())
+        .arg(program);
+    start.launched = true;
+    (inner, start)
+}
+
+fn limit_open_files(soft: libc::rlim_t) {
+    if let Some(limit) = open_files() {
         let original = libc::rlimit {
             rlim_cur: soft,
             rlim_max: limit.rlim_max,
         };
         unsafe { libc::setrlimit(libc::RLIMIT_NOFILE, &original) };
+    }
+}
+
+fn close_on_exec(fd: RawFd) {
+    unsafe { libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC) };
+}
+
+impl Start {
+    fn is_needed(self) -> bool {
+        self.soft.is_some() || !cfg!(target_os = "linux")
+    }
+
+    /// What the launcher does, in the process itself. It runs between fork and exec, so it allocates nothing.
+    fn settle(self) {
+        if !cfg!(target_os = "linux") {
+            (self.others..unsafe { libc::getdtablesize() }).for_each(close_on_exec);
+        }
+        if let Some(soft) = self.soft {
+            limit_open_files(soft);
+        }
+    }
+}
+
+/// The launcher's side of [command]: when main runs as the launcher, it sets the soft limit it was given and becomes the
+/// program, or reports why it could not. From then on this program can be a launcher. Call it first in main, before
+/// anything opens a file or reads the environment.
+#[allow(clippy::disallowed_methods)]
+pub fn launch_if_asked() {
+    let mut args = std::env::args_os();
+    let arg0 = args.next().unwrap_or_default();
+    if args.next().as_deref() != Some(OsStr::new(LAUNCH)) {
+        if let Ok(this) = Launcher::this() {
+            let _ = LAUNCHER.set(this);
+        }
+        return;
+    }
+    let (Some(soft), Some(program)) = (args.next(), args.next()) else {
+        std::process::exit(127);
+    };
+    let said = std::env::var(LAUNCH_REPORT).unwrap_or_default();
+    let (report, others) = said.split_once(' ').unwrap_or_default();
+    let (report, others) = (report.parse::<RawFd>().ok(), others.parse::<RawFd>().ok());
+    if let Some(fd) = report {
+        close_on_exec(fd);
+    }
+    if !cfg!(target_os = "linux")
+        && let (Some(others), Ok(open)) = (others, std::fs::read_dir("/dev/fd"))
+    {
+        let names = open.filter_map(|fd| fd.ok()?.file_name().to_str()?.parse::<RawFd>().ok());
+        let open: Vec<RawFd> = names.filter(|fd| *fd >= others).collect();
+        open.into_iter().for_each(close_on_exec);
+    }
+    if let Some(soft) = soft.to_str().and_then(|soft| soft.parse().ok()) {
+        limit_open_files(soft);
     }
     let err = std::process::Command::new(&program)
         .arg0(arg0)
@@ -241,61 +309,28 @@ pub fn launch_if_asked() {
     std::process::exit(127);
 }
 
-/// Go's syscall.ForkLock, held for reading: no process starts until it is dropped. A process that is being started holds
-/// every open file for a moment, and Linux refuses to run a program that somebody still has open for writing.
+/// No process starts until it is dropped. For writing a program's file: a process that is being started holds every open
+/// file for a moment, and Linux refuses to run a program that somebody still has open for writing. It blocks.
 pub fn hold_starts() -> impl Drop {
     STARTING.lock()
 }
 
-/// Makes a pipe or a socket. A Mac first makes one that every process inherits and then marks it, so no process starts in
-/// between: it would keep it open for as long as it runs.
-async fn uninherited<T: Send + 'static>(
-    make: impl FnOnce() -> std::io::Result<T> + Send + 'static,
-) -> std::io::Result<T> {
-    if cfg!(target_os = "linux") {
-        return make();
-    }
-    crate::files::run(move |_| {
-        let _none_starts = hold_starts();
-        make()
-    })
-    .await
-}
-
-pub async fn pipe() -> std::io::Result<(std::io::PipeReader, std::io::PipeWriter)> {
-    uninherited(std::io::pipe).await
-}
-
-/// Two sockets that are connected to each other. They block.
-#[allow(clippy::disallowed_types)]
-pub async fn socket_pair() -> std::io::Result<(
-    std::os::unix::net::UnixStream,
-    std::os::unix::net::UnixStream,
-)> {
-    uninherited(std::os::unix::net::UnixStream::pair).await
-}
-
-/// Connects to a Unix socket.
-#[allow(clippy::disallowed_types)]
-pub async fn dial(path: &str) -> std::io::Result<tokio::net::UnixStream> {
-    if cfg!(target_os = "linux") {
-        return tokio::net::UnixStream::connect(path).await;
-    }
-    let path = path.to_string();
-    let dialed = uninherited(|| std::os::unix::net::UnixStream::connect(path)).await?;
-    dialed.set_nonblocking(true)?;
-    tokio::net::UnixStream::from_std(dialed)
-}
-
 fn start<C, T>(
     command: &mut C,
-    launched: bool,
-    report_to: impl FnOnce(&mut C, String),
+    how: Start,
+    inner: impl Fn(&mut C) -> &mut std::process::Command,
     spawn: impl FnOnce(&mut C) -> std::io::Result<T>,
     kill: impl FnOnce(&mut T),
 ) -> std::io::Result<T> {
     let alone = STARTING.lock();
-    if !launched {
+    if !how.launched {
+        if how.is_needed() {
+            let settled = move || {
+                how.settle();
+                Ok(())
+            };
+            unsafe { inner(command).pre_exec(settled) };
+        }
         return spawn(command);
     }
     let mut fds = [0; 2];
@@ -303,8 +338,9 @@ fn start<C, T>(
         return Err(Error::last_os_error());
     }
     let (read, write) = unsafe { (OwnedFd::from_raw_fd(fds[0]), OwnedFd::from_raw_fd(fds[1])) };
-    unsafe { libc::fcntl(read.as_raw_fd(), libc::F_SETFD, libc::FD_CLOEXEC) };
-    report_to(command, write.as_raw_fd().to_string());
+    close_on_exec(read.as_raw_fd());
+    let report = format!("{} {}", write.as_raw_fd(), how.others);
+    inner(command).env(LAUNCH_REPORT, report);
     let started = spawn(command);
     drop(write);
     drop(alone);
@@ -346,10 +382,8 @@ pub async fn spawn(limit: Duration, mut command: Command) -> std::io::Result<Chi
     let starting = crate::files::run(move |_| {
         let started = start(
             &mut command.inner,
-            command.launched,
-            |command, fd| {
-                command.env(LAUNCH_REPORT, fd);
-            },
+            command.start,
+            tokio::process::Command::as_std_mut,
             tokio::process::Command::spawn,
             |child| {
                 let _ = child.start_kill();

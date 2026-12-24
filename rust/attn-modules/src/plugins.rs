@@ -19,7 +19,6 @@ use attn_rt::golang::filepath::{self, Walk};
 use attn_rt::golang::text::{PathError, os_error};
 use attn_rt::golang::{quote, rfc3339_nano, tolerant_text};
 use serde::Serialize;
-use tokio::runtime::Handle;
 
 use self::archive::{archive_plugin_root, extract_archive, is_archive_source};
 use self::git::{
@@ -628,18 +627,10 @@ impl Scratch {
 impl Drop for Scratch {
     fn drop(&mut self) {
         if let Some(path) = self.0.take() {
-            without_waiting(move |fs| {
+            drop(files::start(move |fs| {
                 let _ = remove_all(fs, &path);
-            });
+            }));
         }
-    }
-}
-
-#[allow(clippy::disallowed_methods)]
-fn without_waiting(work: impl FnOnce(&Fs) + Send + 'static) {
-    match Handle::try_current() {
-        Ok(_) => drop(files::start(work)),
-        Err(_) => files::here(work),
     }
 }
 
@@ -658,9 +649,9 @@ impl Unclaimed {
 impl Drop for Unclaimed {
     fn drop(&mut self) {
         if let Some(handle) = self.handle.take() {
-            without_waiting(move |fs| {
+            drop(files::start(move |fs| {
                 let _ = handle.rollback(fs);
-            });
+            }));
         }
     }
 }

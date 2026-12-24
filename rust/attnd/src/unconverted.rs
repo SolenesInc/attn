@@ -46,6 +46,10 @@ pub const PARTS_LEFT_OUT: &[(&str, &str)] = &[
         "they keep the state it left them in, and starting one again is refused",
     ),
     (
+        "running on a folder where the Go daemon has agents or a launch in progress",
+        "do not: recovery ends the adapters' terminals, marks a step of the launch failed, and overwrites the agents' states",
+    ),
+    (
         "the app's warnings about terminals that recovery could not reach",
         "only the log tells of them",
     ),

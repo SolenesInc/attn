@@ -2,10 +2,11 @@ use std::io::ErrorKind;
 use std::time::Duration;
 
 use attn_rt::golang::text::os_error;
-use attn_rt::{gojson, golang, process};
+use attn_rt::{gojson, golang};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio::net::UnixStream;
 use tokio::net::unix::{OwnedReadHalf, OwnedWriteHalf};
 use tokio::time::timeout;
 
@@ -67,7 +68,7 @@ const FROM: &str = if cfg!(target_os = "linux") {
 
 impl Conn {
     pub async fn dial(path: &str) -> Result<Conn, ConnError> {
-        let connected = process::dial(path).await.map_err(|err| {
+        let connected = UnixStream::connect(path).await.map_err(|err| {
             let why = format!("dial unix {path}: connect: {}", os_error(&err));
             ConnError::Dial(err.kind(), why)
         })?;

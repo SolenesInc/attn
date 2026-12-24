@@ -357,6 +357,9 @@ impl RpcConn {
     ) -> Result<T, Error> {
         let deadline = ctx.deadline();
         let deadline = deadline.unwrap_or_else(|| Instant::now() + CALL_TIMEOUT);
+        if deadline <= Instant::now() {
+            return Err("i/o timeout".to_string().into());
+        }
         self.calls += 1;
         let id = format!("{method}-{}", self.calls);
         let answer = match timeout_at(deadline, self.conn.ask(&id, method, params)).await {
@@ -371,5 +374,32 @@ impl RpcConn {
         }
         let result = answer.result.as_deref().map_or("null", RawValue::get);
         serde_json::from_str(result).map_err(|err| Error::Failed(err.to_string()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use tokio::io::AsyncReadExt;
+    use tokio::net::UnixListener;
+
+    use super::*;
+
+    #[tokio::test]
+    async fn nothing_is_sent_after_the_deadline() {
+        let dir = tempfile::Builder::new().tempdir_in("/tmp").unwrap();
+        let path = dir.path().join("sock");
+        let listener = UnixListener::bind(&path).unwrap();
+        let conn = Conn::dial(&path.to_string_lossy()).await.unwrap();
+        let (mut host, _) = listener.accept().await.unwrap();
+        let mut conn = RpcConn { conn, calls: 0 };
+        let (ctx, _limit) = CancelCtx::background().with_timeout(Duration::ZERO);
+
+        let late = conn.call::<IgnoredAny>(&ctx, "stop", &json!({})).await;
+        assert!(late.is_err());
+        drop(conn);
+
+        let mut sent = String::new();
+        host.read_to_string(&mut sent).await.unwrap();
+        assert_eq!(sent, "");
     }
 }

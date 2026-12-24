@@ -24,18 +24,26 @@ pub fn temp_dir() -> PathBuf {
     }
 }
 
-/// `run` that starts at once, also when nothing awaits it, as for what a `Drop` cleans up.
+/// `run` that starts at once, also when nothing awaits it, as for what a `Drop` cleans up. A thread that is none of the
+/// runtime's may block, so there it runs in place.
 #[allow(clippy::disallowed_methods)]
 pub fn start<T: Send + 'static>(
     work: impl FnOnce(&Fs) -> T + Send + 'static,
 ) -> impl Future<Output = T> + Send {
-    let running = crate::panics::running_job();
-    let started =
-        tokio::task::spawn_blocking(move || crate::panics::carrying(running, || work(&Fs(()))));
+    let started = match tokio::runtime::Handle::try_current() {
+        Ok(runtime) => {
+            let running = crate::panics::running_job();
+            Ok(runtime.spawn_blocking(move || crate::panics::carrying(running, || work(&Fs(())))))
+        }
+        Err(_) => Err(work(&Fs(()))),
+    };
     async move {
-        match started.await {
-            Ok(done) => done,
-            Err(_) => std::future::pending().await,
+        match started {
+            Err(done) => done,
+            Ok(started) => match started.await {
+                Ok(done) => done,
+                Err(_) => std::future::pending().await,
+            },
         }
     }
 }

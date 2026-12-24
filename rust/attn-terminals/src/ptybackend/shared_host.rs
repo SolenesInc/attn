@@ -5,19 +5,20 @@ use std::process::Stdio;
 use std::sync::Arc;
 use std::time::Duration;
 
-use attn_machine::{run::start_error, supervise::exit_of};
+use attn_machine::run::start_error;
 use attn_ptyhost::conn::{Conn, ConnError};
 use attn_ptyhost::ptyhost::{
     self, Artifact, CommitParams, HostInfoResult, HostRegistry, SpawnParams, SpawnResult,
 };
 use attn_ptyhost::ptyworker::{self, EventEnvelope};
+use attn_ptyhost::starting::Starting;
 use attn_rt::files::{self, Fs};
 use attn_rt::golang::filepath::{clean, dir, mkdir_all};
 use attn_rt::golang::text::PathError;
 use attn_rt::{CancelCtx, clock, golang, pausepoint, process, random};
 use parking_lot::Mutex;
 use serde::Serialize;
-use tokio::sync::{OwnedMutexGuard, oneshot};
+use tokio::sync::OwnedMutexGuard;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
@@ -653,26 +654,28 @@ impl WorkerBackend {
         let backend = self.clone();
         let launch = files::run(move |fs| backend.prepare_host_launch(fs)).await;
         let launch = launch.map_err(|err| err.and_so(Kind::HostNotLaunched))?;
-        let (pid, mut exited) = self.start_host_process(artifact, &launch).await?;
+        let mut starting = self.start_host_process(artifact, &launch).await?;
+        let pid = starting.pid().unwrap_or_default();
         self.logf(format!(
             "shared PTY host starting: artifact={} incarnation={} pid={pid}",
             artifact.id, launch.incarnation
         ));
-        let ready = self.host_ready(ctx, artifact, &launch, pid, &mut exited);
-        ready.await.map_err(|not_ready| match not_ready {
-            NotReady::Exited(err) => err,
-            NotReady::Stop(err) => {
-                unsafe { libc::kill(pid, libc::SIGTERM) };
-                err
+        let ready = self.host_ready(ctx, artifact, &launch, &mut starting);
+        let host = ready.await?;
+        let logf = self.cfg.logf.clone();
+        starting.leave_running(&self.tasks, "ptyHostExit", move |why| {
+            if !why.is_empty() {
+                logf(host_exited(pid, &why));
             }
-        })
+        });
+        Ok(host)
     }
 
     async fn start_host_process(
         &self,
         artifact: &Artifact,
         launch: &HostLaunch,
-    ) -> Result<(i32, oneshot::Receiver<String>), Error> {
+    ) -> Result<Starting, Error> {
         let (data_root, instance) = (&self.cfg.data_root, &self.cfg.daemon_instance_id);
         let registry_dir = ptyhost::registry_dir(data_root, instance);
         let mut command = process::command(&artifact.path);
@@ -698,26 +701,11 @@ impl WorkerBackend {
             .stderr(err.map_err(failed)?)
             .env("ATTN_PTY_HOST", "1");
         let started = process::spawn(SPAWN_READY_TIMEOUT, command).await;
-        let mut child = started.map_err(|err| match err.kind() {
+        let child = started.map_err(|err| match err.kind() {
             std::io::ErrorKind::TimedOut => failed(err).and_so(Kind::HostNotLaunched),
             _ => failed(err),
         })?;
-        let pid = child.id().map_or(0, |pid| pid as i32);
-
-        let (tell, exited) = oneshot::channel();
-        let (logf, stop) = (self.cfg.logf.clone(), self.tasks.done().clone());
-        self.tasks.go("ptyHostExit", async move {
-            let ended = tokio::select! {
-                () = stop.cancelled() => return,
-                ended = child.wait() => ended,
-            };
-            let why = exit_of(&ended).error;
-            if !why.is_empty() {
-                logf(format!("shared PTY host exited: pid={pid} err={why}"));
-            }
-            let _ = tell.send(why);
-        });
-        Ok((pid, exited))
+        Ok(Starting::new(child))
     }
 
     async fn host_ready(
@@ -725,24 +713,25 @@ impl WorkerBackend {
         ctx: &CancelCtx,
         artifact: &Artifact,
         launch: &HostLaunch,
-        pid: i32,
-        exited: &mut oneshot::Receiver<String>,
-    ) -> Result<HostRegistry, NotReady> {
+        starting: &mut Starting,
+    ) -> Result<HostRegistry, Error> {
+        let pid = starting.pid();
+        let stopped = self.tasks.done().clone();
         let deadline = Instant::now() + SPAWN_READY_TIMEOUT;
         let mut last: Option<Error> = None;
         while Instant::now() < deadline {
             if let Some(why) = ctx.err() {
-                return Err(NotReady::Stop(why.into()));
+                return Err(why.into());
             }
             let path = launch.registry_path.clone();
             let read = files::run(move |fs| ptyhost::read_host_registry(fs, &path)).await;
             match read {
-                Ok(host) if host.host_pid == pid && host.control_token == launch.token => {
+                Ok(host) if Some(host.host_pid) == pid && host.control_token == launch.token => {
                     if host.artifact_id != artifact.id
                         || clean(&host.socket_path) != clean(&launch.socket_path)
                         || self.validate_host(&host).is_err()
                     {
-                        return Err(NotReady::Stop(identity_mismatch()));
+                        return Err(identity_mismatch());
                     }
                     match self.host_info(ctx, &Incarnation::of_host(&host)).await {
                         Ok(_) => return Ok(host),
@@ -754,23 +743,22 @@ impl WorkerBackend {
             }
             tokio::select! {
                 biased;
-                why = ctx.done() => return Err(NotReady::Stop(why.into())),
-                why = &mut *exited => {
-                    let Ok(why) = why else {
-                        return Err(NotReady::Stop(Error::of(Kind::Canceled)));
-                    };
+                why = ctx.done() => return Err(why.into()),
+                () = stopped.cancelled() => return Err(Error::of(Kind::Canceled)),
+                why = starting.ended() => {
                     if why.is_empty() {
-                        return Err(NotReady::Exited(Error::of(Kind::HostRetired)));
+                        return Err(Error::of(Kind::HostRetired));
                     }
+                    self.logf(host_exited(pid.unwrap_or_default(), &why));
                     let last = last.map_or("<nil>".into(), |err| err.to_string());
                     let text = format!("shared PTY host exited before ready: {why}: {last}");
-                    return Err(NotReady::Exited(Error::new(text)));
+                    return Err(Error::new(text));
                 }
                 () = tokio::time::sleep(READY_POLL_INTERVAL) => {}
             }
         }
         let last = last.unwrap_or_else(|| Error::new("it recorded another process"));
-        Err(NotReady::Stop(last.and_so(Kind::HostNotReady)))
+        Err(last.and_so(Kind::HostNotReady))
     }
 
     fn new_incarnation(&self, fs: &Fs) -> Result<(String, String), Error> {
@@ -814,9 +802,8 @@ enum NotSpawned {
     Uncommitted(Error),
 }
 
-enum NotReady {
-    Stop(Error),
-    Exited(Error),
+fn host_exited(pid: i32, why: &str) -> String {
+    format!("shared PTY host exited: pid={pid} err={why}")
 }
 
 fn identity_mismatch() -> Error {

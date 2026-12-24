@@ -11,14 +11,12 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use attn_machine::run::start_error;
-use attn_machine::supervise::exit_of;
 use attn_rt::files::Fs;
 use attn_rt::golang::filepath::{base, dir, join, mkdir_all};
 use attn_rt::golang::text::PathError;
 use attn_rt::golang::{duration_string, quote};
 use attn_rt::{CancelCtx, CtxError, Lifetime, files, process, random};
 use serde::{Deserialize, Serialize};
-use tokio::process::Child;
 use tokio::sync::Mutex;
 
 use crate::conn::ConnError;
@@ -28,6 +26,7 @@ use crate::ptyhost::{
 };
 use crate::ptyworker::RpcError;
 use crate::records::{self, ReadError, files_in, is_json};
+use crate::starting::Starting;
 
 pub use host::{Finish, Host, Info, Watch};
 pub use reap::{reap_data_dir, running_host_pids};
@@ -301,12 +300,10 @@ impl Hosts {
         let started = process::spawn(READY_TIMEOUT, command).await;
         let child =
             started.map_err(|err| format!("start harness host: {}", start_error(program, &err)))?;
-        let mut starting = Starting(Some(child));
-        let entry = starting
-            .ready(ctx, &registry_path, &token, &log_path)
-            .await?;
+        let mut starting = Starting::new(child);
+        let entry = ready(&mut starting, ctx, &registry_path, &token, &log_path).await?;
         let host = self.adopt(open, &incarnation, entry)?;
-        starting.leave_running(&self.life);
+        starting.leave_running(&self.life, "harness-host-exit", drop);
         Ok(host)
     }
 }
@@ -329,67 +326,35 @@ fn open_log(fs: &Fs, path: &str) -> Result<(File, File), Error> {
     })
 }
 
-/// A host that is not ready. Dropping it asks the host to end.
-struct Starting(Option<Child>);
-
-impl Drop for Starting {
-    fn drop(&mut self) {
-        let pid = self.0.as_ref().and_then(Child::id);
-        if let Some(pid) = pid.and_then(|pid| i32::try_from(pid).ok()) {
-            unsafe { libc::kill(pid, libc::SIGTERM) };
+async fn ready(
+    starting: &mut Starting,
+    ctx: &CancelCtx,
+    registry_path: &str,
+    token: &str,
+    log_path: &str,
+) -> Result<HostRegistry, Error> {
+    let pid = starting.pid();
+    let mut deadline = std::pin::pin!(tokio::time::sleep(READY_TIMEOUT));
+    loop {
+        let read = registry_path.to_string();
+        if let Ok(entry) = files::run(move |fs| read_host_registry(fs, &read)).await
+            && Some(entry.host_pid) == pid
+            && entry.control_token == token
+        {
+            return Ok(entry);
         }
-    }
-}
-
-impl Starting {
-    async fn ready(
-        &mut self,
-        ctx: &CancelCtx,
-        registry_path: &str,
-        token: &str,
-        log_path: &str,
-    ) -> Result<HostRegistry, Error> {
-        let Some(child) = &mut self.0 else {
-            return Err(Error::Gone);
-        };
-        let pid = child.id().and_then(|pid| i32::try_from(pid).ok());
-        let mut deadline = std::pin::pin!(tokio::time::sleep(READY_TIMEOUT));
-        loop {
-            let read = registry_path.to_string();
-            if let Ok(entry) = files::run(move |fs| read_host_registry(fs, &read)).await
-                && Some(entry.host_pid) == pid
-                && entry.control_token == token
-            {
-                return Ok(entry);
+        tokio::select! {
+            biased;
+            why = ctx.done() => return Err(Error::Ended(why)),
+            why = starting.ended() => {
+                let why = if why.is_empty() { "<nil>" } else { &why };
+                return Err(format!("harness host exited before it was ready ({why}); see {log_path}").into());
             }
-            tokio::select! {
-                biased;
-                why = ctx.done() => return Err(Error::Ended(why)),
-                ended = child.wait() => {
-                    let why = exit_of(&ended).error;
-                    let why = if why.is_empty() { "<nil>" } else { &why };
-                    return Err(format!("harness host exited before it was ready ({why}); see {log_path}").into());
-                }
-                () = &mut deadline => {
-                    let waited = duration_string(READY_TIMEOUT);
-                    return Err(format!("harness host was not ready after {waited}; see {log_path}").into());
-                }
-                () = tokio::time::sleep(READY_POLL_INTERVAL) => {}
+            () = &mut deadline => {
+                let waited = duration_string(READY_TIMEOUT);
+                return Err(format!("harness host was not ready after {waited}; see {log_path}").into());
             }
+            () = tokio::time::sleep(READY_POLL_INTERVAL) => {}
         }
-    }
-
-    /// The host outlives the daemon. While the daemon runs, it collects the host when that ends.
-    fn leave_running(mut self, life: &Lifetime) {
-        let Some(mut child) = self.0.take() else {
-            return;
-        };
-        let stopped = life.done().clone();
-        life.go("harness-host-exit", async move {
-            tokio::select! {
-                _ = child.wait() => {}
-                () = stopped.cancelled() => {}
-            }
-        });
     }
 }

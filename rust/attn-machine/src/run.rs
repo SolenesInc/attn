@@ -29,7 +29,7 @@ pub async fn combined_output(ctx: &CancelCtx, name: &str, args: &[&str]) -> Ran 
     }
     let mut command = attn_rt::process::command(name);
     command.args(args).stdin(Stdio::null()).kill_on_drop(true);
-    let piped = process::pipe().await.and_then(|(reader, writer)| {
+    let piped = std::io::pipe().and_then(|(reader, writer)| {
         command.stdout(writer.try_clone()?).stderr(writer);
         Receiver::from_owned_fd(reader.into())
     });

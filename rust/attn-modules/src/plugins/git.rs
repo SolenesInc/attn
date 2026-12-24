@@ -47,7 +47,7 @@ pub(super) async fn env_command(
         command.env_clear();
         command.envs(env.iter().filter_map(|entry| entry.split_once('=')));
     }
-    let piped = process::pipe().await.and_then(|(reader, writer)| {
+    let piped = std::io::pipe().and_then(|(reader, writer)| {
         match keep {
             Keep::OutputAndErrors => command.stderr(writer.try_clone()?),
             Keep::Output => command.stderr(Stdio::null()),

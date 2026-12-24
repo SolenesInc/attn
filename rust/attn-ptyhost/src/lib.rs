@@ -7,5 +7,6 @@ mod process;
 pub mod ptyhost;
 pub mod ptyworker;
 mod records;
+pub mod starting;
 
 pub use records::ReadError;

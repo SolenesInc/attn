@@ -99,9 +99,7 @@ async fn run_into(
     });
     let mut both = None;
     if matches!(process.answer, Answer::Combined) {
-        let (reader, writer) = attn_rt::process::pipe()
-            .await
-            .map_err(|err| Error::new(os_error(&err)))?;
+        let (reader, writer) = std::io::pipe().map_err(|err| Error::new(os_error(&err)))?;
         let second = writer
             .try_clone()
             .map_err(|err| Error::new(os_error(&err)))?;

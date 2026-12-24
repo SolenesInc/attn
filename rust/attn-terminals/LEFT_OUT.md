@@ -21,6 +21,7 @@ Each thing that Go has and this crate has not, with what happens in its place.
 ## ptybackend
 
 - `sharedHostIdleTimeout`, which only Go's tests set. A host gets the usual time.
+- The log line of a host that ends after its start was given up. It is asked to end, and nothing waits for it.
 - An output event without data. It is dropped, because nobody can see it.
 - Which of a request's own numbers an answer has to a call. A request is named by its method and a number.
 - A text call that is cancelled says that it was cancelled, not that its connection was closed.

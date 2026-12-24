@@ -358,6 +358,7 @@ impl Handed {
 
     /// The command owns them from now on, so they stay open until it has run, however late that is.
     fn give_to(self, command: &mut Command) {
+        command.hands_over(self.files.len() as RawFd);
         let into_place = move || {
             let handed = &self;
             for (fd, at) in handed.files.iter().zip(FIRST_HANDED_FD..) {
@@ -373,7 +374,7 @@ impl Handed {
 
 /// Starts a daemon in a session of its own. It says on the pipe how its start went.
 async fn spawn_daemon(binary_path: &str) -> Result<Receiver, String> {
-    let piped = process::pipe().await.and_then(|(reader, writer)| {
+    let piped = std::io::pipe().and_then(|(reader, writer)| {
         let writer = File::from(OwnedFd::from(writer));
         Ok((
             Receiver::from_owned_fd(reader.into())?,
