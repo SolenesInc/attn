@@ -335,6 +335,7 @@ const WORDED_OTHERWISE: &[(&str, &str)] = &[
     ),
 ];
 
+#[allow(clippy::disallowed_methods)]
 async fn differences(scenario: &Value) -> Vec<String> {
     let temp = tempfile::tempdir().expect("a folder");
     let real = files::here(|fs| fs.canonicalize(temp.path()).expect("the folder"));
