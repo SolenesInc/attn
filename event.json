@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: Links step tests fail on Ubuntu: scenarios record one shell's missing-program message",
+  "at": "2026-12-24T20:03:52.734Z",
+  "fixesBug": "ccc4b3c219216b7fbae21d6f99617b7738036022"
+}
