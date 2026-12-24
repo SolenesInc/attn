@@ -57,7 +57,8 @@ func subagentFolder(transcript string) string {
 type subagentCopy struct {
 	o        SubagentCopyOptions
 	from, to string
-	present  []string // newest first
+	present  []string        // newest first
+	strays   map[string]bool // subagents that a file other than their own two is named for
 	queue    []queuedSubagent
 	queued   map[string]bool
 	trusted  map[string]bool
@@ -88,6 +89,7 @@ func (c *subagentCopy) list() bool {
 		c.o.Warn("Couldn't list the subagents to copy: " + errorCode(err))
 		return false
 	}
+	c.strays = map[string]bool{}
 	written := map[string]time.Time{}
 	for _, e := range entries {
 		id, ok := strings.CutPrefix(e.Name(), "agent-")
@@ -100,6 +102,9 @@ func (c *subagentCopy) list() bool {
 			at = info.ModTime()
 		}
 		written[id] = at
+		if e.Name() != transcriptName(id) && e.Name() != metaName(id) {
+			c.strays[id] = true
+		}
 	}
 	c.present = slices.SortedFunc(maps.Keys(written), func(a, b string) int {
 		return cmp.Or(written[b].Compare(written[a]), strings.Compare(transcriptName(a), transcriptName(b)))
@@ -205,11 +210,11 @@ func (c *subagentCopy) keepTime(name string, source os.FileInfo) error {
 	return unix.Lutimes(filepath.Join(c.to, name), []unix.Timeval{accessed, modified})
 }
 
-// readSubagentFile returns what it knows of a file that it cannot read.
+// readSubagentFile returns what stands in the file's place, also when that is no file it can read.
 func readSubagentFile(path string) (os.FileInfo, []byte, bool) {
 	info, err := os.Lstat(path)
 	if err != nil || !info.Mode().IsRegular() || info.Size() > maxSubagentTranscript {
-		return nil, nil, false
+		return info, nil, false
 	}
 	content, err := os.ReadFile(path)
 	return info, content, err == nil
@@ -228,7 +233,8 @@ var readOnlyTypes = []string{"Explore", "Plan", "web-fetch"}
 
 // meta is the fork's .meta.json for a subagent, or "" for none. A built-in subagent that the session launched keeps
 // its own once it has finished, and so does one that a trusted subagent copied before it launched. A trusted one is a
-// general-purpose subagent that is itself kept. Any other is stopped, and has to ask before it uses a tool.
+// general-purpose subagent that is itself kept. Any other is stopped, and has to ask before it uses a tool, and so is
+// one that another file is named for.
 func (c *subagentCopy) meta(s queuedSubagent, source []byte) string {
 	f, _ := readFields([]byte(claudesdk.JSONStringify(claudesdk.DecodeUTF8(source))))
 	holds := func(key, value string) bool {
@@ -242,7 +248,7 @@ func (c *subagentCopy) meta(s queuedSubagent, source []byte) string {
 	general := holds("agentType", `"general-purpose"`) || holds("isFork", "true")
 	launcherTrusted := !hasParent && !s.nested || hasParent && c.trusted[parent]
 	unknown := func(m claudesdk.Field[json.RawMessage]) bool { return !slices.Contains(keptMeta, m.Key) }
-	keeps := launcherTrusted && !holds("isBuiltIn", "false") && (!stopKnown || holds("stoppedByUser", "false")) && !slices.ContainsFunc(f, unknown)
+	keeps := !c.strays[s.id] && launcherTrusted && !holds("isBuiltIn", "false") && (!stopKnown || holds("stoppedByUser", "false")) && !slices.ContainsFunc(f, unknown)
 	switch {
 	case keeps && general && (finished || !hasParent):
 		c.trusted[s.id] = true
