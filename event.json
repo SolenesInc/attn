@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: TestTheRustDaemonsLinksAnswerAsGos: values.json did not record slugs",
+  "at": "2026-12-24T22:33:07.075Z",
+  "fixesBug": "6d4f6d8306743046452014d596935b4da8f22bbd"
+}
