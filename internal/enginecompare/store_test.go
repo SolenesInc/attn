@@ -1,8 +1,6 @@
 package enginecompare_test
 
 import (
-	"bufio"
-	"bytes"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -10,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -303,27 +302,20 @@ func (s goStore) answer(t *testing.T, r request) any {
 		}
 		answer = map[string]any{"kind": kind, "error": err.Error()}
 	}
-	raw, err := json.Marshal(answer)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return decoded(string(raw))
+	return answer
 }
 
 // asking answers each request from Go's store and keeps it for Rust's.
 type asking struct {
-	t        *testing.T
-	store    goStore
-	requests []request
-	answers  []any
+	t                 *testing.T
+	store             goStore
+	requests, answers *kept
 }
 
 func (a *asking) ask(r request) any {
 	a.t.Helper()
-	answer := a.store.answer(a.t, r)
-	a.requests = append(a.requests, r)
-	a.answers = append(a.answers, answer)
-	return answer
+	a.requests.add(r)
+	return decoded(a.answers.add(a.store.answer(a.t, r)))
 }
 
 func (a *asking) readLog(s source) {
@@ -403,10 +395,9 @@ func (a *asking) readCollection(c collection) {
 			a.ask(r)
 		}
 	}
-	const pages = 25
 	for _, sort := range sorts(c) {
-		query := asked{Sort: sort, Limit: 1 + len(c.documents)/(pages-4)}
-		for range pages {
+		query := asked{Sort: sort, Limit: pageLimit(c, 21)}
+		for {
 			r := on("query")
 			r.Query = query
 			page, ok := a.ask(r).([]any)
@@ -431,10 +422,10 @@ func (a *asking) search(c collection, on func(string) request) {
 		return
 	}
 	a.ask(on("match"))
-	key := ""
+	keys := []string{""}
 	for _, field := range c.fields {
 		if field.Type == docstore.FieldString {
-			key = field.Name
+			keys = []string{"", c.fields[0].Name, field.Name}
 		}
 		match.Key = field.Name
 		a.ask(match)
@@ -452,12 +443,13 @@ func (a *asking) search(c collection, on func(string) request) {
 		for from := 0; from < len(found) && from < 12; from += 3 {
 			words := found[from:min(from+1+from/3, len(found))]
 			match := on("match")
-			match.Words, match.Key = words, key
-			a.ask(match)
-			match.Key = ""
-			hits, ok := a.ask(match).([]any)
-			if !ok {
-				continue
+			match.Words = words
+			var hits []any
+			for _, key := range slices.Compact(slices.Clone(keys)) {
+				match.Key = key
+				if answer, ok := a.ask(match).([]any); ok {
+					hits = answer
+				}
 			}
 			spans := on("spans")
 			spans.Words = words
@@ -615,6 +607,9 @@ func loadDocuments(t *testing.T, path string, s source) {
 		t.Fatal(err)
 	}
 	for _, c := range s.collections {
+		if c.text == nil {
+			execute(t, tx, "UPDATE document_collections SET text_json = ? WHERE namespace = ? AND collection = ?", c.storedText, c.namespace, c.name)
+		}
 		for _, d := range c.documents {
 			execute(t, tx, "INSERT INTO "+tables[docstore.Target(c.namespace, c.name)]+" (id, body, rev, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
 				d.id, d.body, d.rev, d.created, d.updated)
@@ -722,7 +717,7 @@ func TestBothStoresAnswerAlike(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a := &asking{t: t, store: goStore{opened}}
+	a := &asking{t: t, store: goStore{opened}, requests: keepIn(t, filepath.Join(dir, "requests.jsonl")), answers: keepIn(t, filepath.Join(dir, "go-answers.jsonl"))}
 	a.readLog(s)
 	for _, c := range s.collections {
 		a.ask(request{Op: "define", Namespace: c.namespace, Collection: c.name, Fields: c.fields, Text: c.text})
@@ -740,33 +735,22 @@ func TestBothStoresAnswerAlike(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	var requests bytes.Buffer
-	encoder := json.NewEncoder(&requests)
-	for _, r := range a.requests {
-		if err := encoder.Encode(r); err != nil {
-			t.Fatal(err)
-		}
-	}
-	asked, answered := filepath.Join(dir, "requests.jsonl"), filepath.Join(dir, "answers.jsonl")
-	if err := os.WriteFile(asked, requests.Bytes(), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	asked, answered := a.requests.written(), filepath.Join(dir, "rust-answers.jsonl")
 	if out, err := exec.Command(answerStore, rustPath, asked, answered).CombinedOutput(); err != nil {
 		t.Fatalf("answer_store: %v: %s", err, out)
 	}
-	file, err := os.Open(answered)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer file.Close()
 	report := newReport(t, work)
-	lines := bufio.NewReader(file)
-	for n, r := range a.requests {
-		line, err := lines.ReadString('\n')
-		if err != nil {
-			t.Fatalf("Rust answered %d of %d requests: %v", n, len(a.requests), err)
+	nextRequest, nextGo, nextRust := linesOf(t, asked), linesOf(t, a.answers.written()), linesOf(t, answered)
+	for line := nextRequest(); line != ""; line = nextRequest() {
+		var r request
+		if err := json.Unmarshal([]byte(line), &r); err != nil {
+			t.Fatal(err)
 		}
-		report.compare(r.Op, r, a.answers[n], decoded(line))
+		fromRust := nextRust()
+		if fromRust == "" {
+			t.Fatalf("Rust did not answer a request to %s", r.Op)
+		}
+		report.compare(r.Op, json.RawMessage(line), decoded(nextGo()), decoded(fromRust))
 	}
 	report.compareContents(goPath, rustPath, "")
 	report.finish()

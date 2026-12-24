@@ -1,6 +1,8 @@
 //! Answers the store requests of `internal/enginecompare` from a database file, one line of JSON for each.
 #![allow(clippy::disallowed_methods)]
 
+use std::fs::File;
+use std::io::{BufRead, BufReader, BufWriter, Write as _};
 use std::path::Path;
 use std::sync::Arc;
 use std::time::SystemTime;
@@ -317,13 +319,13 @@ async fn main() {
         }),
         log: EventLog::new(db, Box::new(|_| Ok(()))),
     };
-    let asked = files::here(|fs| fs.read_to_string(&requests)).expect("the requests are there");
-    let mut out = String::new();
-    for line in asked.lines() {
-        let asked = serde_json::from_str(&golang::tolerant_json(line.as_bytes()));
+    let asked = BufReader::new(File::open(&requests).expect("the requests are there"));
+    let mut out = BufWriter::new(File::create_new(&answers).expect("the answers are new"));
+    for line in asked.split(b'\n') {
+        let line = line.expect("a request is read");
+        let asked = serde_json::from_str(&golang::tolerant_json(&line));
         let answer = store.answer(asked.expect("a request is JSON")).await;
-        out.push_str(&answer.to_string());
-        out.push('\n');
+        writeln!(out, "{answer}").expect("an answer is written");
     }
-    files::here(|fs| fs.write(&answers, out)).expect("the answers are written");
+    out.flush().expect("the answers are written");
 }

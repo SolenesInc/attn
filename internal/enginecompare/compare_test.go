@@ -10,10 +10,14 @@
 package enginecompare_test
 
 import (
+	"bufio"
+	"cmp"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"math"
 	"os"
 	"path/filepath"
@@ -23,6 +27,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	_ "github.com/mattn/go-sqlite3"
 
@@ -38,6 +43,7 @@ type collection struct {
 	namespace, name string
 	fields          []docstore.FieldSpec
 	text            []string
+	storedText      string
 	documents       []document
 	madeUp          bool
 }
@@ -53,12 +59,30 @@ type event struct {
 	name, subject, payload, source, created string
 }
 
+// size counts characters, as the status does.
+func (e event) size() int64 {
+	size := 0
+	for _, text := range []string{e.name, e.subject, e.payload, e.source, e.created} {
+		size += utf8.RuneCountInString(text)
+	}
+	return int64(size)
+}
+
 type source struct {
 	collections []collection
 	events      []event
 }
 
 func (s source) newest() event { return s.events[len(s.events)-1] }
+
+// between are the events from one place in the log up to another, without the last.
+func (s source) between(from, to int64) []event {
+	place := func(seq int64) int {
+		n, _ := slices.BinarySearchFunc(s.events, seq, func(e event, seq int64) int { return cmp.Compare(e.seq, seq) })
+		return n
+	}
+	return s.events[place(from):max(place(from), place(to))]
+}
 
 func setting(t *testing.T, name string) string {
 	t.Helper()
@@ -132,6 +156,9 @@ func readSource(t *testing.T) source {
 		c.documents = rows(t, db, func(r *sql.Rows, d *document) error {
 			return r.Scan(&d.id, &d.body, &d.rev, &d.created, &d.updated)
 		}, "SELECT id, body, rev, created_at, updated_at FROM documents WHERE collection_id = ? ORDER BY id", d.id)
+		if c.storedText = d.text; len(c.text) == 0 {
+			c.text = nil
+		}
 		if len(c.documents) == 0 {
 			c.madeUp = true
 			c.documents = makeUp(int64(n), c)
@@ -207,6 +234,63 @@ func decoded(raw string) any {
 		return map[string]any{"not JSON": raw}
 	}
 	return value
+}
+
+// kept is a file with a line of JSON for each thing: the answers about a real home are too many to hold in memory.
+type kept struct {
+	t    *testing.T
+	path string
+	file *os.File
+	out  *bufio.Writer
+}
+
+func keepIn(t *testing.T, path string) *kept {
+	t.Helper()
+	file, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { file.Close() })
+	return &kept{t: t, path: path, file: file, out: bufio.NewWriter(file)}
+}
+
+func (k *kept) add(value any) string {
+	k.t.Helper()
+	line, err := json.Marshal(value)
+	if err == nil {
+		_, err = k.out.Write(append(line, '\n'))
+	}
+	if err != nil {
+		k.t.Fatal(err)
+	}
+	return string(line)
+}
+
+func (k *kept) written() string {
+	k.t.Helper()
+	if err := errors.Join(k.out.Flush(), k.file.Close()); err != nil {
+		k.t.Fatal(err)
+	}
+	return k.path
+}
+
+// linesOf gives the lines of a file one by one, and an empty one after the last.
+func linesOf(t *testing.T, path string) func() string {
+	t.Helper()
+	file, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { file.Close() })
+	lines := bufio.NewReader(file)
+	return func() string {
+		t.Helper()
+		line, err := lines.ReadString('\n')
+		if err != nil && !errors.Is(err, io.EOF) {
+			t.Fatal(err)
+		}
+		return strings.TrimSuffix(line, "\n")
+	}
 }
 
 func (r *report) compare(op string, request any, goAnswer, rustAnswer any) {
@@ -294,9 +378,13 @@ func shape(v any) string {
 	}
 }
 
+const nearly = ": two numbers, nearly the same"
+
 // difference names the first place two values differ at, by its keys and by the kinds and sizes there, never by content.
+// Two numbers that are nearly the same are named only when nothing else differs.
 func difference(at string, a, b any) string {
 	other := func() string { return fmt.Sprintf("%s: go %s, rust %s", at, shape(a), shape(b)) }
+	small := ""
 	switch a := a.(type) {
 	case map[string]any:
 		b, ok := b.(map[string]any)
@@ -315,22 +403,26 @@ func difference(at string, a, b any) string {
 			if inGo != inRust {
 				return fmt.Sprintf("%s.%.40s: in go %v, in rust %v", at, key, inGo, inRust)
 			}
-			if where := difference(fmt.Sprintf("%s.%.40s", at, key), left, right); where != "" {
+			if where := difference(fmt.Sprintf("%s.%.40s", at, key), left, right); strings.HasSuffix(where, nearly) {
+				small = where
+			} else if where != "" {
 				return where
 			}
 		}
-		return ""
+		return small
 	case []any:
 		b, ok := b.([]any)
 		if !ok || len(a) != len(b) {
 			return other()
 		}
 		for n := range a {
-			if where := difference(fmt.Sprintf("%s[%d]", at, min(n, 9)), a[n], b[n]); where != "" {
+			if where := difference(fmt.Sprintf("%s[%d]", at, min(n, 9)), a[n], b[n]); strings.HasSuffix(where, nearly) {
+				small = where
+			} else if where != "" {
 				return where
 			}
 		}
-		return ""
+		return small
 	case json.Number:
 		b, ok := b.(json.Number)
 		if !ok {
@@ -346,7 +438,7 @@ func difference(at string, a, b any) string {
 		}
 		const digits = 1e-12
 		if leftErr == nil && rightErr == nil && math.Abs(left-right) <= digits*math.Abs(left) {
-			return at + ": two numbers, nearly the same"
+			return at + nearly
 		}
 		return at + ": two numbers"
 	default:
@@ -474,6 +566,11 @@ func sorts(c collection) []*askedSort {
 		out = append(out, &askedSort{Field: name}, &askedSort{Field: name, Desc: true})
 	}
 	return out
+}
+
+// pageLimit pages through a small collection in about so many pages, and through a large one in pages as long as they may be.
+func pageLimit(c collection, pages int) int {
+	return min(1+len(c.documents)/pages, docstore.MaxLimit)
 }
 
 func at(stamp string) time.Time {

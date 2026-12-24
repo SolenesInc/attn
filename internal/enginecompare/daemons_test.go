@@ -10,12 +10,14 @@ import (
 	"maps"
 	"net"
 	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/victorarias/attn/internal/daemon"
 	"github.com/victorarias/attn/internal/docstore"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/protocol"
@@ -25,8 +27,9 @@ import (
 // engine is one daemon in a world of its own, on a home that holds the real events and no documents.
 type engine struct {
 	*testworld.Stack
-	t    *testing.T
-	home string
+	t                 *testing.T
+	home              string
+	starting, started time.Time
 }
 
 func requireNoNetwork(t *testing.T) {
@@ -80,7 +83,9 @@ func startEngine(t *testing.T, work, name, binary string, s source) *engine {
 	path := freshHome(t, dir, s)
 	requireNothingToActOn(t, path, s)
 	e := &engine{Stack: testworld.StackOf(world, binary), t: t, home: path}
+	e.starting = time.Now()
 	e.Start()
+	e.started = time.Now()
 	return e
 }
 
@@ -110,10 +115,11 @@ func (e *engine) ask(line string) string {
 	return answer
 }
 
+// answered holds the answers as bytes, because not every one is valid UTF-8.
 type answered struct {
-	op             string
-	request        any
-	goRaw, rustRaw string
+	Op       string
+	Request  any
+	Go, Rust []byte
 }
 
 // pair asks both daemons the same and keeps what they said until both have stopped.
@@ -121,11 +127,11 @@ type pair struct {
 	t       *testing.T
 	golang  *engine
 	rust    *engine
-	answers []answered
+	answers *kept
 }
 
 func (p *pair) keep(op string, request any, goRaw, rustRaw string) {
-	p.answers = append(p.answers, answered{op, request, goRaw, rustRaw})
+	p.answers.add(answered{op, request, []byte(goRaw), []byte(rustRaw)})
 }
 
 func (p *pair) raw(op, line string) any {
@@ -279,10 +285,9 @@ func (p *pair) exercise(name string, c collection) {
 		p.ask("doc_query", map[string]any{"query": wireQuery(namespace, name, query)})
 		p.ask("doc_count", map[string]any{"query": wireQuery(namespace, name, query)})
 	}
-	const pages = 12
 	for _, sort := range sorts(c) {
-		query := asked{Sort: sort, Limit: 1 + len(c.documents)/(pages-2)}
-		for range pages {
+		query := asked{Sort: sort, Limit: pageLimit(c, 10)}
+		for {
 			answer, _ := p.ask("doc_query", map[string]any{"query": wireQuery(namespace, name, query)}).(map[string]any)
 			result, _ := answer["doc_query_result"].(map[string]any)
 			documents, _ := result["documents"].([]any)
@@ -472,26 +477,43 @@ type said struct {
 	seqs []int64
 	// own counts the events that features of this daemon wrote beside them, and their bytes.
 	own map[string][2]int64
+	// superseded are the loaded events that compaction dropped for one of its own about the same subject.
+	superseded []event
 	// moments are all the times it gave to documents, in order. The clocks of the two run on by themselves.
 	moments map[string]int
-	stamps  []string
 }
 
-func (e *engine) said(t *testing.T, loaded int64) *said {
+func (e *engine) said(t *testing.T, s source) *said {
 	t.Helper()
 	db := open(t, "file:"+e.home+"?mode=ro")
 	defer db.Close()
-	out := &said{own: map[string][2]int64{}}
+	out := &said{own: map[string][2]int64{}, moments: map[string]int{}}
+	loaded := s.newest().seq
 	out.seqs = rows(t, db, func(r *sql.Rows, seq *int64) error { return r.Scan(seq) },
 		"SELECT seq FROM bus_events WHERE subject LIKE 'compare/%' ORDER BY seq")
-	type wrote struct {
-		name          string
-		events, bytes int64
+	news := map[string]bool{}
+	for _, own := range rows(t, db, func(r *sql.Rows, e *event) error {
+		return r.Scan(&e.seq, &e.name, &e.subject, &e.payload, &e.source, &e.created)
+	}, "SELECT seq, name, subject, payload, source, created_at FROM bus_events WHERE seq > ? AND subject NOT LIKE 'compare/%'", loaded) {
+		out.own[own.name] = [2]int64{out.own[own.name][0] + 1, out.own[own.name][1] + own.size()}
+		if slices.Contains(daemon.CompactableFacts, own.name) {
+			news[own.subject] = true
+		}
 	}
-	for _, w := range rows(t, db, func(r *sql.Rows, w *wrote) error { return r.Scan(&w.name, &w.events, &w.bytes) },
-		"SELECT name, COUNT(*), SUM(LENGTH(name) + LENGTH(subject) + LENGTH(payload) + LENGTH(source) + LENGTH(created_at)) FROM bus_events WHERE seq > ? AND subject NOT LIKE 'compare/%' GROUP BY name", loaded) {
-		out.own[w.name] = [2]int64{w.events, w.bytes}
+	for _, old := range slices.Backward(s.events) {
+		if !news[old.subject] || !slices.Contains(daemon.CompactableFacts, old.name) {
+			continue
+		}
+		delete(news, old.subject)
+		var kept bool
+		if err := db.QueryRow("SELECT EXISTS (SELECT 1 FROM bus_events WHERE seq = ?)", old.seq).Scan(&kept); err != nil {
+			t.Fatal(err)
+		}
+		if !kept {
+			out.superseded = append(out.superseded, old)
+		}
 	}
+	t.Logf("features of this daemon wrote %d kinds of events of their own, and compaction dropped %d loaded events for them", len(out.own), len(out.superseded))
 	return out
 }
 
@@ -505,7 +527,7 @@ func (d *said) collectMoments(value any) {
 	case map[string]any:
 		for name, member := range value {
 			if text, isText := member.(string); isText && isMoment(name) {
-				d.stamps = append(d.stamps, text)
+				d.moments[text] = 0
 			}
 			d.collectMoments(member)
 		}
@@ -517,9 +539,7 @@ func (d *said) collectMoments(value any) {
 }
 
 func (d *said) orderMoments() {
-	slices.Sort(d.stamps)
-	d.moments = map[string]int{}
-	for n, stamp := range slices.Compact(d.stamps) {
+	for n, stamp := range sortedKeys(d.moments) {
 		d.moments[stamp] = n
 	}
 }
@@ -560,18 +580,52 @@ func (d *said) comparable(value any) any {
 	return value
 }
 
-// comparableStatus leaves out of a status what only Go's features put there: their consumers, their events, and the
-// totals and ages these change.
-func (d *said) comparableStatus(raw string) any {
+func statusOf(t *testing.T, raw []byte) protocol.BusStatusResultMessage {
+	t.Helper()
 	var status protocol.BusStatusResultMessage
-	if err := json.Unmarshal([]byte(raw), &status); err != nil {
-		return raw
+	if err := json.Unmarshal(raw, &status); err != nil {
+		t.Fatal(err)
+	}
+	return status
+}
+
+// firstKeptByBoth is the first event that neither daemon trimmed. Each trims by its own clock, which runs from its own
+// start, so what one kept and the other did not must be younger than the time between the two starts.
+func (p *pair) firstKeptByBoth(s source, fromGo, fromRust protocol.BusStatusResultMessage) int64 {
+	p.t.Helper()
+	first, later := int64(min(fromGo.Earliest, fromRust.Earliest)), int64(max(fromGo.Earliest, fromRust.Earliest))
+	between := s.between(first, later)
+	if len(between) == 0 {
+		return later
+	}
+	apart, starts := at(between[len(between)-1].created).Sub(at(between[0].created)), p.rust.started.Sub(p.golang.starting)
+	p.t.Logf("one daemon trimmed %d events more: the trims are at least %s apart, and the starts at most %s", len(between), apart, starts)
+	if fromGo.Earliest < fromRust.Earliest || apart > starts {
+		p.t.Errorf("the clocks do not explain which events were trimmed")
+	}
+	return later
+}
+
+// comparableStatus leaves out of a status the events before first, and what only Go's features put there: their
+// consumers, their events, and the totals and ages these change.
+func (d *said) comparableStatus(status protocol.BusStatusResultMessage, s source, first int64) any {
+	more := map[string][2]int64{}
+	count := func(e event, by int64) {
+		more[e.name] = [2]int64{more[e.name][0] + by, more[e.name][1] + by*e.size()}
+	}
+	for _, e := range s.between(int64(status.Earliest), first) {
+		count(e, 1)
+	}
+	for _, e := range d.superseded {
+		if e.seq >= first {
+			count(e, -1)
+		}
 	}
 	const bells = "garden-seed-bells"
 	producers := map[string]any{}
 	for _, p := range status.Producers {
-		own := d.own[p.Name]
-		events, size := int64(p.Events)-own[0], int64(p.Bytes)-own[1]
+		own, more := d.own[p.Name], more[p.Name]
+		events, size := int64(p.Events)-own[0]-more[0], int64(p.Bytes)-own[1]-more[1]
 		if events != 0 {
 			producers[p.Name] = []any{fmt.Sprint(events), fmt.Sprint(size), p.Surging, p.SurgeWindowSeconds}
 		}
@@ -589,7 +643,7 @@ func (d *said) comparableStatus(raw string) any {
 		}
 	}
 	return map[string]any{"producers": producers, "consumers": consumers, "health": health, "delivering": status.Delivering,
-		"earliest": fmt.Sprint(status.Earliest), "oldest_at": status.OldestAt, "success": status.Success,
+		"success": status.Success,
 		"windows": []any{fmt.Sprint(status.BaselineWindowSeconds, status.RecentWindowSeconds, status.PinAlarmSeconds, status.RetentionSeconds, status.SurgeRatePerHour)}}
 }
 
@@ -609,7 +663,12 @@ func TestBothDaemonsAnswerAlike(t *testing.T) {
 	work, rustBinary := setting(t, "ATTN_COMPARE_DIR"), setting(t, "ATTN_COMPARE_ATTN")
 	requireNoNetwork(t)
 	s := readSource(t)
-	p := &pair{t: t, golang: startEngine(t, work, "go", testworld.AttnBinary(t), s), rust: startEngine(t, work, "rust", rustBinary, s)}
+	dir, err := os.MkdirTemp(work, "answers-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	p := &pair{t: t, answers: keepIn(t, filepath.Join(dir, "answers.jsonl")), golang: startEngine(t, work, "go", testworld.AttnBinary(t), s), rust: startEngine(t, work, "rust", rustBinary, s)}
 	day := p.golang.Now().Truncate(time.Hour).Add(2 * time.Hour)
 	for _, e := range []*engine{p.golang, p.rust} {
 		e.Advance(day.Sub(e.Now()))
@@ -631,22 +690,35 @@ func TestBothDaemonsAnswerAlike(t *testing.T) {
 	p.rust.Stop()
 
 	report := newReport(t, work)
-	fromGo, fromRust := p.golang.said(t, s.newest().seq), p.rust.said(t, s.newest().seq)
-	for _, a := range p.answers {
-		if a.op != "bus_status_get" && !answeredByOneOnly[a.op] {
-			fromGo.collectMoments(decoded(a.goRaw))
-			fromRust.collectMoments(decoded(a.rustRaw))
+	fromGo, fromRust := p.golang.said(t, s), p.rust.said(t, s)
+	answers := p.answers.written()
+	eachAnswer := func(try func(answered)) {
+		next := linesOf(t, answers)
+		for line := next(); line != ""; line = next() {
+			var a answered
+			if err := json.Unmarshal([]byte(line), &a); err != nil {
+				t.Fatal(err)
+			}
+			try(a)
 		}
 	}
+	eachAnswer(func(a answered) {
+		if a.Op != "bus_status_get" && !answeredByOneOnly[a.Op] {
+			fromGo.collectMoments(decoded(string(a.Go)))
+			fromRust.collectMoments(decoded(string(a.Rust)))
+		}
+	})
 	fromGo.orderMoments()
 	fromRust.orderMoments()
-	for _, a := range p.answers {
-		if a.op == "bus_status_get" {
-			report.compare(a.op, a.request, fromGo.comparableStatus(a.goRaw), fromRust.comparableStatus(a.rustRaw))
-			continue
+	eachAnswer(func(a answered) {
+		if a.Op == "bus_status_get" {
+			golang, rust := statusOf(t, a.Go), statusOf(t, a.Rust)
+			first := p.firstKeptByBoth(s, golang, rust)
+			report.compare(a.Op, a.Request, fromGo.comparableStatus(golang, s, first), fromRust.comparableStatus(rust, s, first))
+			return
 		}
-		report.compare(a.op, a.request, converted(fromGo.comparable(decoded(a.goRaw))), converted(fromRust.comparable(decoded(a.rustRaw))))
-	}
+		report.compare(a.Op, a.Request, converted(fromGo.comparable(decoded(string(a.Go)))), converted(fromRust.comparable(decoded(string(a.Rust)))))
+	})
 	report.compareContents(p.golang.home, p.rust.home, "compare/")
 	report.finish()
 }
