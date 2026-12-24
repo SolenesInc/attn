@@ -396,8 +396,8 @@ printf '\n' >rust/attnd/src/main.rs
 gate 'Rust workspace change'
 expect_checks 'land --group rust' 'check-rust' "landing-tests $selected_units" sync
 
-mkdir -p internal/colors/schemes rust/attnd-linked/approval/src internal/cloudlink/testdata
-for embedded in internal/cloudlink/testdata/vectors.json rust/attnd-linked/approval/src/lib.rs internal/colors/schemes/example.json; do
+for embedded in rust/attnd-linked/approval/src/lib.rs internal/colors/schemes/example.json internal/modules/builtin/example/module.toml internal/modules/builtin/example/logo.png internal/claudemod/mod/example.tsx internal/attndoc/testdata/golden/example.attndoc; do
+  mkdir -p "$(dirname "$embedded")"
   printf '\n' >"$embedded"
   git add "$embedded"
   gate "A file that a Rust crate is built from: $embedded"
@@ -428,7 +428,7 @@ expect_checks 'lint-harness-apps check-mobile' sync
 mkdir -p pty-host/src
 printf '\n' >pty-host/src/example.rs
 gate 'PTY host change'
-expect_checks 'land --group pty-host' lint-harness-apps "landing-tests $selected_units" sync
+expect_checks 'land --group pty-host --group rust' 'lint-harness-apps check-rust' "landing-tests $selected_units" sync
 
 mkdir -p scripts/harnesslint
 printf '\n' >scripts/harnesslint/allow.txt
@@ -451,12 +451,12 @@ expect_output 'the checkout has no script tests'
 mkdir -p internal/setting
 printf 'setting\n' >internal/setting/example.txt
 gate 'Settings declaration change'
-expect_checks 'check-types' sync
+expect_checks 'land --group rust' 'check-types check-rust' "landing-tests $selected_units" sync
 
 mkdir -p internal/surface/catalog
 printf 'kind\n' >internal/surface/catalog/example.txt
 gate 'Surface catalog change'
-expect_checks 'check-types check-prompts' sync
+expect_checks 'land --group rust' 'check-types check-prompts check-rust' "landing-tests $selected_units" sync
 
 printf 'Home Gateway\n' >internal/protocol/schema/home_gateway.tsp
 gate 'HomeGateway API change'
@@ -465,7 +465,7 @@ expect_checks 'land --group old-phones --group native --group rust' "check-types
 mkdir -p internal/store
 printf 'schema\n' >internal/store/example.txt
 gate 'Store schema change'
-expect_checks "check-migrations MIGRATION_BASE=$(git rev-parse HEAD~1) check-schema" sync
+expect_checks 'land --group rust' "check-migrations MIGRATION_BASE=$(git rev-parse HEAD~1) check-schema check-rust" "landing-tests $selected_units" sync
 
 mkdir -p scripts/lib
 printf 'true\n' >scripts/lib/shared.sh
