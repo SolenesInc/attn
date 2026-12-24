@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -46,6 +47,9 @@ type sharedStep struct {
 }
 
 const alwaysMixed = "ran"
+
+// trustedHash differs with the path of attn. The launches of codex.json compare it for a path of their own.
+var trustedHash = regexp.MustCompile("sha256:[0-9a-f]{64}")
 
 type sharedWorld struct {
 	t       *testing.T
@@ -1145,6 +1149,7 @@ func (w *sharedWorld) run(steps []object, recorded []sharedStep) []sharedStep {
 			}
 		}
 		raw, _ = json.Marshal(played)
+		raw = trustedHash.ReplaceAll(raw, []byte("sha256:*"))
 		played = shaped[sharedStep](json.RawMessage(hide.Replace(string(raw))))
 		for _, lane := range append([]string{alwaysMixed}, played.Mixed...) {
 			if played.Then[lane] == nil {

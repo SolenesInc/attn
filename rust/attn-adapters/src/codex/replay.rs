@@ -1528,6 +1528,7 @@ async fn replay(scenario: &str) {
     let attn = files::outside(active_attn_executable).await;
     let mut waiting: HashMap<String, JoinHandle<Value>> = HashMap::new();
     let mut wrong = Vec::new();
+    let hash = regex::Regex::new("sha256:[0-9a-f]{64}").unwrap();
     for (at, step) in steps.into_iter().enumerate() {
         let does = step.does.to_string().replace("{root}", &player.world.root);
         let does: Value = serde_json::from_str(&does).unwrap();
@@ -1548,6 +1549,7 @@ async fn replay(scenario: &str) {
         let want = step.then.values().map(Vec::len).sum();
         let then = player.world.settle(want).await;
         let ours = json!({"out": out, "then": then}).to_string();
+        let ours = hash.replace_all(&ours, "sha256:*");
         let ours = ours
             .replace(&player.sockets, "{sockets}")
             .replace(&player.world.root, "{root}")

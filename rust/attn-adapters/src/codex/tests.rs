@@ -211,7 +211,8 @@ fn script(dir: &Path, name: &str, body: &str) -> String {
 #[tokio::test]
 async fn models_are_asked_of_an_app_server_that_is_then_stopped() {
     let dir = tempfile::tempdir().unwrap();
-    let home = dir.path().to_str().unwrap();
+    let home = dir.path().canonicalize().unwrap();
+    let home = home.to_str().unwrap();
     let host = TestHost::new();
     *host.env.lock() = vec!["PATH=/usr/bin:/bin".into(), format!("CODEX_HOME={home}")];
     let codex = script(
