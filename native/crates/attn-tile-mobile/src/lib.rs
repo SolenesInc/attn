@@ -318,6 +318,8 @@ fn ask_link(phone: &Phone, part: &AskPart) -> Option<El> {
     )
 }
 
+/// A card has no frame of its own: it draws on the page of the phone's chat, `page` in
+/// `mobile/app/src/ui.ts`, as a card on the desktop draws on the chat's.
 fn view(phone: &Phone, cx: &mut Cx<Phone>) -> El {
     let body = phone.module.as_ref().map(|module| {
         phone.scripts.draw_screen(
@@ -334,8 +336,10 @@ fn view(phone: &Phone, cx: &mut Cx<Phone>) -> El {
             },
         )
     });
-    let t = scheme_for(None).colors(cx.system_dark()).ui;
-    let screen = col().w_full().h_full().fill(t.bg_tile);
+    let page = if phone.dark { "#121211" } else { "#f6f6f4" };
+    let ground = (phone.fits.then(|| rune::color::hex(page)).flatten())
+        .unwrap_or_else(|| scheme_for(None).colors(cx.system_dark()).ui.bg_tile);
+    let screen = col().w_full().h_full().fill(ground);
     let popovers = phone.scripts.popovers(&());
     if !phone.fits {
         return screen.children(body).children(popovers);

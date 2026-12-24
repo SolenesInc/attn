@@ -164,7 +164,7 @@ describe('a module’s card in a chat', () => {
     inChat((w) =>
       Effect.gen(function* () {
         yield* drawn(w)
-        yield* asks(w, run('vote', { for: 'a' }), { id: 'w-1', path: ['poll', 'mine'], value: 'a' })
+        yield* asks(w, run('vote', { for: 'a' }), { id: 'w-1', path: ['votes', 'a'], value: 1 })
         const ran = w.home(personal).request('module_run')
         assert.deepStrictEqual(ran.command, {
           cmd: 'module_run',
@@ -179,8 +179,8 @@ describe('a module’s card in a chat', () => {
         assert.deepStrictEqual(wrote.command, {
           cmd: 'module_write',
           module: 'poll',
-          path: ['poll', 'mine'],
-          value: 'a',
+          path: ['votes', 'a'],
+          value: 1,
         })
         yield* w.replyTo(wrote, { event: 'module_result', outcome: 'refused', reason: 'votes are closed' })
         yield* asks(w, { ...run('vote'), id: 'r-2' })
