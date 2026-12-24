@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"syscall"
 	"testing"
 	"time"
@@ -15,6 +16,9 @@ import (
 
 func TestShellExitIsReportedWhileBackgroundJobHoldsTheTerminal(t *testing.T) {
 	t.Parallel()
+	if runtime.GOOS == "darwin" {
+		t.Skip("a Mac takes the terminal from a shell's background jobs when the shell exits")
+	}
 	host := os.Getenv("ATTN_TEST_PTY_HOST")
 	if host == "" {
 		t.Skip("set ATTN_TEST_PTY_HOST")
