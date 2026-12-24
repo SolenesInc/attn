@@ -10,7 +10,10 @@ android {
   namespace "codes.attn.tileview"
   ndkVersion rootProject.ext.ndkVersion
   sourceSets { main { jniLibs.srcDirs = ['../build/jniLibs'] } }
-  defaultConfig { consumerProguardFiles 'consumer-rules.pro' }
+  defaultConfig {
+    consumerProguardFiles 'consumer-rules.pro'
+    testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
+  }
 }
 
 def abis = (findProperty('reactNativeArchitectures') ?: 'armeabi-v7a,arm64-v8a,x86,x86_64').split(',')*.trim()
@@ -27,4 +30,6 @@ tasks.named('preBuild') { dependsOn buildTileLibrary }
 
 dependencies {
   implementation 'com.facebook.react:react-android'
+  androidTestImplementation 'androidx.test:runner:1.6.2'
+  androidTestImplementation 'junit:junit:4.13.2'
 }
