@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: built-in bots module failed its script check",
+  "at": "2026-12-24T06:23:51.276Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/51518726813",
+  "repairs": "a9d12c5a5"
+}
