@@ -8,6 +8,7 @@ publish = false
 workspace = true
 
 [dependencies]
+attn-foundation = { path = "../attn-foundation" }
 attn-rt = { path = "../attn-rt" }
 attnd-approval = { path = "../attnd-linked/approval" }
 jiff = "=1.1.1"

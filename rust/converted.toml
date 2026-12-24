@@ -10,6 +10,7 @@ packages = [
   "internal/automode",
   "internal/buildinfo",
   "internal/bus",
+  "internal/claudemod",
   "internal/claudesdk",
   "internal/claudesdk/query",
   "internal/claudesdk/transcripts",
