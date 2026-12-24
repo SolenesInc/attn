@@ -396,6 +396,14 @@ printf '\n' >rust/attnd/src/main.rs
 gate 'Rust workspace change'
 expect_checks 'land --group rust' 'check-rust' "landing-tests $selected_units" sync
 
+mkdir -p internal/colors/schemes rust/attnd-linked/approval/src internal/cloudlink/testdata
+for embedded in internal/cloudlink/testdata/vectors.json rust/attnd-linked/approval/src/lib.rs internal/colors/schemes/example.json; do
+  printf '\n' >"$embedded"
+  git add "$embedded"
+  gate "A file that a Rust crate is built from: $embedded"
+  grep -qw 'check-rust' "$LAND_CHECK_LOG" || { echo "a landing that changes $embedded did not build the Rust" >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
+done
+
 # scripts/land-recheck.sh builds the Rust when the landing or what arrived on main touches it.
 recheck() {
   : >"$LAND_CHECK_LOG"
