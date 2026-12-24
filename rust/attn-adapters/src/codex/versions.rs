@@ -55,7 +55,7 @@ pub struct RestartSeen {
 
 pub(super) async fn resolved_binary(path: &str) -> String {
     let path = path.to_string();
-    files::run(move |fs| eval_symlinks(fs, &path).unwrap_or(path)).await
+    files::outside(move |fs| eval_symlinks(fs, &path).unwrap_or(path)).await
 }
 
 fn known(version: &str) -> Option<String> {

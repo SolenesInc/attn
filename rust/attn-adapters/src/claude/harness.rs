@@ -351,7 +351,7 @@ impl ConversationStore for ClaudeHarness {
             if id.is_empty() || !facts().signals.stops_readable {
                 return String::new();
             }
-            let found = files::run(move |fs| find_claude_transcript(fs, &id)).await;
+            let found = files::outside(move |fs| find_claude_transcript(fs, &id)).await;
             found.trim().into()
         })
     }

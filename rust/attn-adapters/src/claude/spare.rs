@@ -12,6 +12,7 @@ use attn_harness::{Error, Scratch};
 use attn_rt::{CancelCtx, CancelGuard, files};
 use futures_util::future::BoxFuture;
 use tokio::sync::watch;
+use tokio_util::sync::CancellationToken;
 
 use super::cli::{Stderr, claude_headless_options, claude_task_result};
 
@@ -55,38 +56,72 @@ pub(super) async fn start_spare(
         disable_tools: true,
         ..TaskRequest::default()
     };
-    let mut options = files::run(move |fs| claude_headless_options(fs, &request)).await?;
+    let options = files::outside(move |fs| claude_headless_options(fs, &request)).await;
+    let mut options = match options {
+        Ok(options) => options,
+        Err(err) => {
+            dir.remove().await;
+            return Err(err);
+        }
+    };
     let stderr = Stderr::default();
     options.stderr = Some(stderr.writer());
     let (ctx, cancel) = ctx.with_cancel();
     let (prewarmed, ready) = watch::channel::<Prewarmed>(None);
-    let life = host.life().clone();
-    let prewarming = async move {
-        let params = PrewarmParams {
-            options,
-            ..PrewarmParams::default()
-        };
-        let spare = query::prewarm(&life, &ctx, params).await;
-        prewarmed.send_replace(Some(spare.map(Arc::new)));
+    let ended = CancellationToken::new();
+    let (dir, life) = (Arc::new(dir), host.life().clone());
+    let parked = {
+        let (dir, ended) = (dir.clone(), ended.clone().drop_guard());
+        async move {
+            let params = PrewarmParams {
+                options,
+                ..PrewarmParams::default()
+            };
+            let spare = query::prewarm(&life, &ctx, params).await.map(Arc::new);
+            prewarmed.send_replace(Some(spare.clone()));
+            tokio::select! {
+                _ = ctx.done() => {}
+                () = life.done().cancelled() => {}
+            }
+            if let Ok(spare) = spare {
+                spare.close().await;
+                spare.exited().await;
+            }
+            dir.remove().await;
+            drop(ended);
+        }
     };
-    if !host.life().go("claudeSparePrewarm", prewarming) {
+    if !host.life().go("claudeSpare", parked) {
+        dir.remove().await;
         return Err(spare_unusable("attn is stopping"));
     }
     Ok(ClaudeSpare {
         dir,
         cancel,
+        ended,
         ready,
         stderr,
         used: AtomicBool::new(false),
     })
 }
 
+/// A task of its own keeps the program and its folder. Once `cancel` is called or dropped, it ends the one, removes the
+/// other, and then says so in `ended`.
 pub(super) struct ClaudeSpare {
-    dir: Scratch,
+    dir: Arc<Scratch>,
     cancel: CancelGuard,
+    ended: CancellationToken,
     ready: watch::Receiver<Prewarmed>,
     stderr: Stderr,
     used: AtomicBool,
+}
+
+struct EndOnDrop<'a>(&'a ClaudeSpare);
+
+impl Drop for EndOnDrop<'_> {
+    fn drop(&mut self) {
+        self.0.cancel.cancel();
+    }
 }
 
 impl ClaudeSpare {
@@ -99,11 +134,7 @@ impl ClaudeSpare {
 
     async fn end(&self) {
         self.cancel.cancel();
-        if let Ok(spare) = self.prewarmed().await {
-            spare.close().await;
-            spare.exited().await;
-        }
-        self.dir.remove().await;
+        self.ended.cancelled().await;
     }
 
     async fn answer_once(
@@ -159,6 +190,7 @@ impl Spare for ClaudeSpare {
             if self.used.swap(true, Ordering::AcqRel) {
                 return Err(spare_unusable("the spare already answered a call").into());
             }
+            let _ends = EndOnDrop(self);
             let result = {
                 let answering = self.answer_once(ctx, req);
                 tokio::pin!(answering);

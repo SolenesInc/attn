@@ -175,7 +175,7 @@ impl TaskProvider for ClaudeCli {
             if !headless::enabled() {
                 return Err(Error::from(headless::refusal("claude headless task")).into());
             }
-            let options = files::run(move |fs| {
+            let options = files::outside(move |fs| {
                 let options = claude_headless_options(fs, &request);
                 options.map(|options| (options, request.prompt))
             });

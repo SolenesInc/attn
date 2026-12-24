@@ -183,7 +183,7 @@ pub(super) async fn trust_claude_folder(path: String, folder: String) -> Result<
     let resolved = files::outside(move |fs| filepath::eval_symlinks(fs, &named)).await;
     let folder = resolved.unwrap_or(folder);
     let config = path.clone();
-    let missing = files::run(move |fs| {
+    let missing = files::outside(move |fs| {
         let found = fs.metadata(&config);
         found.is_err_and(|err| err.kind() == ErrorKind::NotFound)
     });
@@ -191,7 +191,7 @@ pub(super) async fn trust_claude_folder(path: String, folder: String) -> Result<
         return Ok(());
     }
     let lock = ConfigLock::take(&path).await?;
-    let added = files::run(move |fs| {
+    let added = files::outside(move |fs| {
         let added = add_claude_trust(fs, &path, &folder);
         lock.release(fs);
         added
@@ -208,7 +208,7 @@ impl ConfigLock {
         let deadline = Instant::now() + CLAUDE_CONFIG_LOCK_WAIT;
         loop {
             let asked = lock.clone();
-            let made = files::run(move |fs| match fs.create_dir(&asked, 0o700) {
+            let made = files::outside(move |fs| match fs.create_dir(&asked, 0o700) {
                 Ok(()) => Ok(Some(ConfigLock(asked))),
                 Err(err) if err.kind() == ErrorKind::AlreadyExists => Ok(None),
                 Err(err) => {
@@ -236,7 +236,9 @@ impl Drop for ConfigLock {
     fn drop(&mut self) {
         let lock = std::mem::take(&mut self.0);
         if !lock.is_empty() {
-            drop(files::start(move |fs| fs.remove_dir(lock)));
+            files::clean_up_outside(move |fs| {
+                let _ = fs.remove_dir(lock);
+            });
         }
     }
 }
@@ -256,11 +258,12 @@ fn add_claude_trust(fs: &Fs, path: &str, folder: &str) -> Result<(), String> {
     let mode = PermissionsExt::from_mode(info.permissions().mode() & 0o777);
     let above = filepath::dir(&target);
     let beside = format!("{}.attn-", filepath::base(&target));
-    let (file, temp) = fs
+    let (mut file, temp) = fs
         .create_temp(&above, &beside)
         .map_err(|err| PathError::new("open", &above, err).to_string())?;
     let replace = || -> io::Result<()> {
-        (&file).write_all(updated.as_bytes())?;
+        file.write_all(updated.as_bytes())?;
+        files::close(file)?;
         fs.set_permissions(&temp, mode)?;
         fs.rename(&temp, &target)
     };

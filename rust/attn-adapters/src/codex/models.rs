@@ -67,7 +67,7 @@ async fn discover(
 ) -> Result<Vec<HarnessModel>, Error> {
     let (name, user) = (resolve_executable(executable), user_env(host).await);
     let asked = name.clone();
-    let (program, env) = files::run(move |fs| {
+    let (program, env) = files::outside(move |fs| {
         let program = match asked.contains('/') {
             true => Some(asked),
             false => launchenv::look_path(fs, &asked),

@@ -28,6 +28,7 @@ while IFS= read -r step <&3; do
 		;;
 	'!'*) printf '%s\n' "$rest" >&2 ;;
 	'.'*) cat >>"$here/said" ;;
+	'?'*) ls "$here/../tmp" >"$here/tmp" ;;
 	'x'*) exit "$rest" ;;
 	esac
 done

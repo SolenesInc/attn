@@ -121,8 +121,8 @@ pub struct Spare {
     binding: Mutex<Binding>,
 }
 
-/// Starts a spare as the SDK's prewarm() does and returns once the CLI answered initialize. Cancelling ctx aborts it,
-/// before or after its claim.
+/// Starts a spare as the SDK's prewarm() does and returns once the CLI answered initialize, or once a CLI that did not
+/// has exited, which Go does not wait for. Cancelling ctx aborts it, before or after its claim.
 pub async fn prewarm(life: &Lifetime, ctx: &CancelCtx, p: PrewarmParams) -> Result<Spare, Error> {
     let (initialized, initialize_answer) = oneshot::channel();
     let (claimed, claim_answer) = oneshot::channel::<Resolve>();
@@ -137,7 +137,10 @@ pub async fn prewarm(life: &Lifetime, ctx: &CancelCtx, p: PrewarmParams) -> Resu
     };
     let q = launch(life, ctx, launching).await?;
     let abandoned = CloseOnDrop(Some(q.clone()));
-    q.await_initialize(initialize_answer).await?;
+    if let Err(error) = q.await_initialize(initialize_answer).await {
+        q.inner.gone.done().await;
+        return Err(error);
+    }
     abandoned.disarm();
     let (settle, settled) = watch::channel(None);
     let exited = CancelCtx::background();

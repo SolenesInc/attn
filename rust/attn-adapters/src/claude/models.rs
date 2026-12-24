@@ -240,7 +240,7 @@ impl DiscoveredCli {
 
 async fn stamp(executable: &str) -> String {
     let executable = executable.to_string();
-    files::run(move |fs| executable_stamp(fs, &executable)).await
+    files::outside(move |fs| executable_stamp(fs, &executable)).await
 }
 
 pub(super) struct ClaudeModelDiscoverer {

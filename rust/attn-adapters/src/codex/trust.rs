@@ -237,7 +237,8 @@ impl TrustConfig {
             .open(how.append(true).create(true).mode(0o600), path)
             .map_err(|err| failed(PathError::new("open", path, err)))?;
         file.write_all(entry.as_bytes())
-            .map_err(|err| failed(PathError::new("write", path, err)))
+            .map_err(|err| failed(PathError::new("write", path, err)))?;
+        files::close(file).map_err(|err| PathError::new("close", path, err).into())
     }
 }
 

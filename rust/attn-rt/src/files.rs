@@ -1,5 +1,6 @@
 use std::fs::{DirEntry, File, Metadata, OpenOptions, Permissions};
 use std::io::{Error, ErrorKind, Result};
+use std::os::fd::IntoRawFd;
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 
@@ -62,7 +63,20 @@ pub async fn outside<T: Send + 'static>(work: impl FnOnce(&Fs) -> T + Send + 'st
 
 /// For what `outside` opened and nobody uses any more: closing it can hang as well. It waits for no other work.
 pub fn drop_outside(opened: impl Send + 'static) {
-    on_own_thread(move || drop(opened));
+    clean_up_outside(move |_| drop(opened));
+}
+
+/// `outside` for what a `Drop` cleans up: it starts at once and waits for no other work.
+pub fn clean_up_outside(work: impl FnOnce(&Fs) + Send + 'static) {
+    on_own_thread(move || work(&Fs(())));
+}
+
+/// Go's File.Close, for a disk that tells only then that it could not keep what was written. Dropping a file hides that.
+pub fn close(file: File) -> Result<()> {
+    match unsafe { libc::close(file.into_raw_fd()) } {
+        0 => Ok(()),
+        _ => Err(Error::last_os_error()),
+    }
 }
 
 #[allow(clippy::disallowed_methods)]

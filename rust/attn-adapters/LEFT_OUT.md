@@ -24,6 +24,7 @@ Each thing that Go has and this crate has not, with what happens in its place, a
 - A Claude config with bytes that are not UTF-8 is refused and stays as it is. Go writes it with those bytes replaced.
 - A cost bound in Go's hexadecimal or underscored notation is refused.
 - A negative API duration counts as none.
+- Dropping a spare, or the answer it is working on, ends its program and then removes its folder. A spare that fails to start says so once its program has ended. Go removes the folder of one that fails to start without that wait.
 - A second question to a spare that is still answering is refused at once. Go refuses it after the first one's answer.
 - `Cli::discover` gives the reason that a CLI cannot be used in `Found::err`. Go returns it beside the `Found` too.
 
@@ -31,7 +32,6 @@ Each thing that Go has and this crate has not, with what happens in its place, a
 
 - `HeadlessArgs`, a second name of `codexToolFreeHeadlessArgs` that only the Go test which prints the expected values calls.
 - A Codex config with `projects = { … }` on one line is refused and stays as it is. Go adds a table that makes the file unreadable to Codex.
-- An error of closing the trust file is not seen.
 - A client that asks for the shared server's socket in a broken handshake gets 400. Go answers some with 426 or 405.
 - The parameters of a request that attn does not change reach the server as they were sent. Go writes their numbers anew.
 - While the daemon stops, a start of the app-server is refused before attn greets the server. Go greets it first.

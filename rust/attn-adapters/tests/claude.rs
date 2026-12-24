@@ -493,6 +493,62 @@ async fn a_cancelled_one_shot_ends_its_program() {
     ended.unwrap();
 }
 
+/// What the stand-in finds in the folder for temporary files, once it gets to that step.
+async fn temporary_files(listed: &Path) -> String {
+    let listed = listed.to_path_buf();
+    let read = tokio::task::spawn_blocking(move || fs::read_to_string(listed).unwrap());
+    soon("the program's step", read).await.unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_dropped_spare_or_answer_ends_the_program_and_then_removes_its_folder() {
+    let claimed = go::<Vec<Play>>("spares").remove(0);
+    let ctx = CancelCtx::background();
+    let steps = ["?", ".", "?"].map(String::from);
+    for (initialized, answers) in [(false, false), (false, true), (true, false), (true, true)] {
+        let case = format!("initialized {initialized}, answers {answers}");
+        let world = logged_in().await;
+        let begin = &claimed.play[..if initialized { 2 } else { 0 }];
+        let listed = world.stand_in(&[begin, &steps].concat()).join("tmp");
+        let made = std::process::Command::new("mkfifo").arg(&listed).status();
+        assert!(made.unwrap().success());
+        let harness = ClaudeHarness::new(world.clone());
+        let spare = harness.spare_starter().unwrap().start_spare(&ctx).await;
+        let mut spare = Some(spare.unwrap());
+        if answers {
+            tokio::select! {
+                _ = spare.as_ref().unwrap().answer(&ctx, question(&claimed)) => panic!("{case}: answered"),
+                _ = temporary_files(&listed) => {}
+            }
+        } else {
+            temporary_files(&listed).await;
+            spare = None;
+        }
+        let at_the_end = temporary_files(&listed).await;
+        assert!(
+            at_the_end.contains("attn-one-shot-"),
+            "{case}: {at_the_end}"
+        );
+        if let Some(spare) = spare {
+            soon(&case, spare.close()).await;
+        }
+        world.life().end();
+        soon(&case, world.life().wait(|_| {})).await;
+        assert_no_folder_left(&world, &case);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_spare_that_attn_refuses_while_it_stops_leaves_no_folder() {
+    let world = logged_in().await;
+    world.life().end();
+    let harness = ClaudeHarness::new(world.clone());
+    let ctx = CancelCtx::background();
+    let refused = harness.spare_starter().unwrap().start_spare(&ctx).await;
+    assert!(refused.is_err());
+    assert_no_folder_left(&world, "refused");
+}
+
 #[test]
 fn a_launch_drops_the_variables_of_its_parent() {
     for [env, want] in go::<Vec<[Option<Vec<String>>; 2]>>("identities") {
