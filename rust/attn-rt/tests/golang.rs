@@ -207,3 +207,17 @@ fn a_walk_enters_more_folders_than_a_stack_has_room_for() {
         fs::remove_dir(folder).unwrap();
     }
 }
+
+/// A call for each folder would take more than this stack for 400 of them.
+#[test]
+fn a_folder_is_made_below_more_missing_ones_than_a_stack_has_room_for() {
+    let root = tempfile::tempdir().unwrap();
+    let deepest = root.path().join(["d"; 400].join("/"));
+    let path = deepest.to_str().unwrap().to_string();
+    let make = move || here(|fs| filepath::mkdir_all(fs, &path, 0o755)).is_ok();
+    let small = std::thread::Builder::new().stack_size(128 << 10);
+    assert!(small.spawn(make).unwrap().join().unwrap());
+    for folder in deepest.ancestors().take(400) {
+        fs::remove_dir(folder).unwrap();
+    }
+}

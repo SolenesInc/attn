@@ -165,23 +165,31 @@ pub fn eval_symlinks(fs: &Fs, path: &str) -> Result<String, PathError> {
 
 /// Go's os.MkdirAll, whose error names the folder that could not be made.
 pub fn mkdir_all(fs: &Fs, path: &str, mode: u32) -> Result<(), PathError> {
-    let refused = |err| PathError::new("mkdir", path, err);
-    match fs.metadata(path) {
-        Ok(info) if info.is_dir() => return Ok(()),
-        Ok(_) => return Err(refused(Error::from_raw_os_error(libc::ENOTDIR))),
-        Err(_) => {}
+    let mut missing = Vec::new();
+    let mut above = path;
+    loop {
+        match fs.metadata(above) {
+            Ok(info) if info.is_dir() => break,
+            Ok(_) => {
+                let err = Error::from_raw_os_error(libc::ENOTDIR);
+                return Err(PathError::new("mkdir", above, err));
+            }
+            Err(_) => missing.push(above),
+        }
+        match above.trim_end_matches('/').rfind('/') {
+            Some(end) if end > 0 => above = &above[..end],
+            _ => break,
+        }
     }
-    let above = path.trim_end_matches('/').rfind('/').unwrap_or(0);
-    if above > 0 {
-        mkdir_all(fs, &path[..above], mode)?;
+    for path in missing.into_iter().rev() {
+        match fs.create_dir(path, mode) {
+            Err(err)
+                if err.kind() == ErrorKind::AlreadyExists
+                    && fs.symlink_metadata(path).is_ok_and(|info| info.is_dir()) => {}
+            made => made.map_err(|err| PathError::new("mkdir", path, err))?,
+        }
     }
-    match fs.create_dir(path, mode) {
-        Err(err) if err.kind() == ErrorKind::AlreadyExists => match fs.symlink_metadata(path) {
-            Ok(info) if info.is_dir() => Ok(()),
-            _ => Err(refused(err)),
-        },
-        made => made.map_err(refused),
-    }
+    Ok(())
 }
 
 /// What the walk does after a visit.
