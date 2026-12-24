@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Landings that change files a Rust crate embeds can skip the Rust build",
+  "at": "2026-12-24T15:11:35.193Z",
+  "detail": "A landing that changes a built-in module manifest or logo, or the Claude mod's TypeScript, no longer runs the Rust gate, though Rust crates embed those files.\n\nCommit: 2eb40852113e0712a9092233069817d5e012ef38\nLocation: `scripts/landing-tests` line 112, the `rust` group\n\nTrigger: a landing (or a commit that arrives on main during `scripts/land-recheck.sh`) that edits `internal/modules/builtin/*/module.toml` or `builtin/about/logo.png`, or changes, adds or renames a `.ts` or `.tsx` file under `internal/claudemod/mod/`.\n\nWhat happens: the commit replaced the match of `internal/modules/builtin/` with a list of extensions that has no toml, png, ts or tsx. `rust/attn-modules/build.rs` embeds every file of `internal/modules/builtin/` and its tests parse each `module.toml` strictly; `rust/attn-claude-sdk` includes `hooks/register.tsx` and `types/index.d.ts` and its test asserts the folder matches `internal/claudemod/mod/`. Such a landing skips `make check-rust`, `cargo rust` and the recheck, so a broken Rust build or test lands on main.\n\nWhat a fix needs: match `^internal/modules/builtin/` and `^internal/claudemod/mod/` (or add toml, png, ts, tsx) in the `rust` group, with cases for `builtin/about/module.toml` and `claudemod/mod/hooks/register.tsx` in `scripts/land_test.sh`.\n\nFound by review-main pass 233, unit D, confirmed by a second reader.\n"
+}
