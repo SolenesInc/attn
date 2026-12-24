@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: Rust / macos-15: git corpus answers differ from Go for a folder that is a file",
+  "at": "2026-12-24T06:13:25.668Z",
+  "fixesBug": "453785ad45bb72220bd14fafae5414c77e44a425"
+}
