@@ -1,0 +1,186 @@
+{
+  "call": "copySubagentsForFork",
+  "options": {
+    "sourceFile": "<root>/src/S.jsonl",
+    "forkFile": "<root>/dst/F.jsonl",
+    "agentIds": [
+      "a1"
+    ]
+  },
+  "files": {
+    "dst/F.jsonl": [
+      {
+        "type": "user",
+        "message": {
+          "role": "user",
+          "content": [
+            {
+              "type": "tool_result",
+              "tool_use_id": "t1",
+              "content": "launched"
+            }
+          ]
+        },
+        "toolUseResult": {
+          "status": "async_launched",
+          "agentId": "b2"
+        }
+      }
+    ],
+    "else/x": [
+      "x"
+    ],
+    "src/S/subagents/agent-a1.jsonl": [
+      {
+        "type": "user",
+        "isSidechain": true,
+        "agentId": "a1",
+        "message": {
+          "role": "user",
+          "content": "go"
+        }
+      },
+      {
+        "type": "user",
+        "message": {
+          "role": "user",
+          "content": [
+            {
+              "type": "tool_result",
+              "tool_use_id": "t1",
+              "content": "launched"
+            }
+          ]
+        },
+        "toolUseResult": {
+          "status": "async_launched",
+          "agentId": "c3"
+        }
+      }
+    ],
+    "src/S/subagents/agent-b2.jsonl": [
+      {
+        "type": "user",
+        "isSidechain": true,
+        "agentId": "b2",
+        "message": {
+          "role": "user",
+          "content": "go"
+        }
+      }
+    ],
+    "src/S/subagents/agent-c3.jsonl": [
+      {
+        "type": "user",
+        "isSidechain": true,
+        "agentId": "c3",
+        "message": {
+          "role": "user",
+          "content": "go"
+        }
+      }
+    ]
+  },
+  "links": {
+    "dst/F": "else"
+  },
+  "want": {
+    "created": [
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-a1.meta.json",
+        "content": [
+          {
+            "$text": "{\"requireCanUseTool\":true,\"stoppedByUser\":true}"
+          }
+        ]
+      },
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-a1.jsonl",
+        "content": [
+          {
+            "type": "user",
+            "isSidechain": true,
+            "agentId": "a1",
+            "message": {
+              "role": "user",
+              "content": "go"
+            }
+          },
+          {
+            "type": "user",
+            "message": {
+              "role": "user",
+              "content": [
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "t1",
+                  "content": "launched"
+                }
+              ]
+            },
+            "toolUseResult": {
+              "status": "async_launched",
+              "agentId": "c3"
+            }
+          }
+        ],
+        "time": "2026-01-01T00:00:00.000Z"
+      },
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-b2.meta.json",
+        "content": [
+          {
+            "$text": "{\"requireCanUseTool\":true,\"stoppedByUser\":true}"
+          }
+        ]
+      },
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-b2.jsonl",
+        "content": [
+          {
+            "type": "user",
+            "isSidechain": true,
+            "agentId": "b2",
+            "message": {
+              "role": "user",
+              "content": "go"
+            }
+          }
+        ],
+        "time": "2026-01-01T00:00:00.000Z"
+      },
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-c3.meta.json",
+        "content": [
+          {
+            "$text": "{\"requireCanUseTool\":true,\"stoppedByUser\":true}"
+          }
+        ]
+      },
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-c3.jsonl",
+        "content": [
+          {
+            "type": "user",
+            "isSidechain": true,
+            "agentId": "c3",
+            "message": {
+              "role": "user",
+              "content": "go"
+            }
+          }
+        ],
+        "time": "2026-01-01T00:00:00.000Z"
+      }
+    ],
+    "folders": {
+      "<root>/else/subagents": "700"
+    }
+  }
+}

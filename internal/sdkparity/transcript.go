@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -39,11 +40,13 @@ type TranscriptCase struct {
 }
 
 type TranscriptAnswer struct {
-	Result   json.RawMessage `json:"result,omitempty"`
-	Error    json.RawMessage `json:"error,omitempty"`
-	Output   Lines           `json:"output,omitempty"`
-	Created  []CreatedFile   `json:"created,omitempty"`
-	Warnings []string        `json:"warnings,omitempty"`
+	Result  json.RawMessage `json:"result,omitempty"`
+	Error   json.RawMessage `json:"error,omitempty"`
+	Output  Lines           `json:"output,omitempty"`
+	Created []CreatedFile   `json:"created,omitempty"`
+	// Folders are those the call made, with their permissions in octal.
+	Folders  map[string]string `json:"folders,omitempty"`
+	Warnings []string          `json:"warnings,omitempty"`
 }
 
 type CreatedFile struct {
@@ -228,6 +231,36 @@ func (c TranscriptCase) Unlock(root string) error {
 	return nil
 }
 
+// MadeFolders are the folders under root that Place did not make.
+func (c TranscriptCase) MadeFolders(root string) (map[string]string, error) {
+	placed := map[string]bool{".": true}
+	for _, name := range slices.Concat(slices.Collect(maps.Keys(c.Files)), slices.Collect(maps.Keys(c.Links))) {
+		for folder := filepath.Dir(filepath.Clean(name)); !placed[folder]; folder = filepath.Dir(folder) {
+			placed[folder] = true
+		}
+	}
+	var made map[string]string
+	err := filepath.WalkDir(root, func(path string, e fs.DirEntry, err error) error {
+		if err != nil || !e.IsDir() {
+			return err
+		}
+		name, err := filepath.Rel(root, path)
+		if err != nil || placed[name] {
+			return err
+		}
+		info, err := e.Info()
+		if err != nil {
+			return err
+		}
+		if made == nil {
+			made = map[string]string{}
+		}
+		made["<root>/"+name] = strconv.FormatUint(uint64(info.Mode().Perm()), 8)
+		return nil
+	})
+	return made, err
+}
+
 // Difference is the first part of got that is not want's, byte for byte but for the order of a result's keys, or "".
 func (want TranscriptAnswer) Difference(got TranscriptAnswer) string {
 	for _, part := range []struct {
@@ -235,7 +268,7 @@ func (want TranscriptAnswer) Difference(got TranscriptAnswer) string {
 		want, got any
 	}{
 		{"error", want.Error, got.Error}, {"result", want.Result, got.Result}, {"output", want.Output, got.Output},
-		{"created", want.Created, got.Created}, {"warnings", want.Warnings, got.Warnings},
+		{"created", want.Created, got.Created}, {"folders", want.Folders, got.Folders}, {"warnings", want.Warnings, got.Warnings},
 	} {
 		w, g := comparable(part.want), comparable(part.got)
 		if w != g {

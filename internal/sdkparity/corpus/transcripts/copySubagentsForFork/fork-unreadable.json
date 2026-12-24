@@ -59,6 +59,11 @@
         "time": "2026-01-01T00:00:00.000Z"
       }
     ],
+    "folders": {
+      "<root>/dst": "700",
+      "<root>/dst/F": "700",
+      "<root>/dst/F/subagents": "700"
+    },
     "warnings": [
       "Couldn't read the fork for its subagents: ENOENT"
     ]

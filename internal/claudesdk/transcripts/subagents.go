@@ -28,7 +28,7 @@ type SubagentCopyOptions struct {
 	SourceFile string   `json:"sourceFile"`
 	ForkFile   string   `json:"forkFile"`
 	AgentIDs   []string `json:"agentIds"`
-	// CreateFile writes one file of the fork. The copy goes on with the next subagent when it fails.
+	// CreateFile writes one file of the fork, whose folder is there by then. The copy goes on with the next subagent when it fails.
 	CreateFile func(folder, name, content string) error `json:"-"`
 	Warn       func(message string)                     `json:"-"`
 }
@@ -143,6 +143,9 @@ func (c *subagentCopy) copy(s queuedSubagent) {
 
 // write reports whether the fork's files were created, which they are even when giving them their time fails.
 func (c *subagentCopy) write(s queuedSubagent, transcript os.FileInfo, content []byte) (created bool, err error) {
+	if err := makeFolder(c.to); err != nil {
+		return false, err
+	}
 	metaInfo, metaContent, hadMeta := readSubagentFile(filepath.Join(c.from, metaName(s.id)))
 	meta := c.meta(s, metaContent)
 	if meta != "" {
@@ -160,6 +163,21 @@ func (c *subagentCopy) write(s queuedSubagent, transcript os.FileInfo, content [
 		return true, nil
 	}
 	return true, c.keepTime(metaName(s.id), metaInfo)
+}
+
+// makeFolder fails with the codes of Node's recursive mkdir, since a warning names them.
+func makeFolder(path string) error {
+	err := os.MkdirAll(path, 0o700)
+	if !errors.Is(err, syscall.ENOTDIR) && !errors.Is(err, syscall.EEXIST) {
+		return err
+	}
+	if _, err := os.Lstat(path); err != nil {
+		return syscall.ENOTDIR
+	}
+	if _, err := os.Stat(path); err != nil {
+		return err
+	}
+	return syscall.EEXIST
 }
 
 // keepTime gives a copy its source's time, as the order of a later fork's subagents follows it.

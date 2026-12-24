@@ -17,12 +17,20 @@ import (
 )
 
 // Transcript runs a transcript case on the port, with the case's files under root.
-func Transcript(c sdkparity.TranscriptCase, root string) (answer sdkparity.TranscriptAnswer, err error) {
+func Transcript(c sdkparity.TranscriptCase, root string) (sdkparity.TranscriptAnswer, error) {
 	options, err := c.Place(root)
 	if err != nil {
 		return sdkparity.TranscriptAnswer{}, err
 	}
-	defer func() { err = errors.Join(err, c.Unlock(root)) }()
+	answer, err := call(c, options, root)
+	if err := errors.Join(err, c.Unlock(root)); err != nil {
+		return sdkparity.TranscriptAnswer{}, err
+	}
+	answer.Folders, err = c.MadeFolders(root)
+	return answer, err
+}
+
+func call(c sdkparity.TranscriptCase, options json.RawMessage, root string) (sdkparity.TranscriptAnswer, error) {
 	switch c.Call {
 	case "copyTranscriptForFork":
 		return transcriptCopy(c, options)
@@ -67,9 +75,6 @@ func subagentsCopy(c sdkparity.TranscriptCase, options json.RawMessage, root str
 		paths = append(paths, filepath.Join(folder, name))
 		if slices.Contains(c.Lose, name) {
 			return nil
-		}
-		if err := os.MkdirAll(folder, 0o755); err != nil {
-			return err
 		}
 		return os.WriteFile(filepath.Join(folder, name), []byte(content), 0o600)
 	}

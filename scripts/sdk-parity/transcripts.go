@@ -157,6 +157,9 @@ func (run *transcriptRun) record(dir string) (differ int, err error) {
 		if c.Want, err = reply.answer(placed, started); err != nil {
 			return 0, err
 		}
+		if c.Want.Folders, err = c.MadeFolders(placed.root); err != nil {
+			return 0, err
+		}
 		portRoot := filepath.Join(dir, "port", strconv.Itoa(i))
 		if err := os.MkdirAll(portRoot, 0o755); err != nil {
 			return 0, err

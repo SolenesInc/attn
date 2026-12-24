@@ -1,0 +1,39 @@
+{
+  "call": "copySubagentsForFork",
+  "options": {
+    "sourceFile": "<root>/src/S.jsonl",
+    "forkFile": "<root>/dst/F.jsonl",
+    "agentIds": [
+      "zz"
+    ]
+  },
+  "files": {
+    "dst/F.jsonl": [
+      {
+        "type": "user",
+        "message": {
+          "role": "user",
+          "content": [
+            {
+              "type": "tool_result",
+              "tool_use_id": "t1",
+              "content": "launched"
+            }
+          ]
+        },
+        "toolUseResult": {
+          "status": "async_launched",
+          "agentId": "b2"
+        }
+      }
+    ],
+    "src/S/subagents/other.txt": [
+      "x"
+    ]
+  },
+  "want": {
+    "warnings": [
+      "agent-zz.jsonl is unreadable or over the size limit"
+    ]
+  }
+}
