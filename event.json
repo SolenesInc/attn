@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: remote restart tests race the home's redial (already-running)",
+  "at": "2026-12-24T13:32:13.722Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/51573432628"
+}
