@@ -47,6 +47,8 @@ packages = [
 # Converted in part. rust/attnd/src/unconverted.rs, or the crate's own list in its lib.rs or LEFT_OUT.md, names what is left out.
 files = [
   "cmd/attnd/main.go",
+  "internal/attndoc/gfm_parser.go",
+  "internal/attndoc/markdown.go",
   "internal/catalog/teaching.go",
   "internal/daemon/bus.go",
   "internal/daemon/bus_pin_alarm.go",

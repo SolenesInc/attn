@@ -2695,7 +2695,9 @@ mod tests {
     use std::path::PathBuf;
 
     use super::*;
-    use crate::attndoc::{marshal_canonical, parse_strict};
+    use attn_markdown::attndoc::parse_strict;
+
+    use crate::attndoc::marshal_canonical;
 
     fn read_golden(name: &str) -> String {
         let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))

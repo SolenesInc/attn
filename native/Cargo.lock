@@ -468,6 +468,7 @@ dependencies = [
  "attn-automation",
  "attn-client",
  "attn-livedoc",
+ "attn-markdown",
  "attn-protocol",
  "attn-term",
  "attn-testkit",
@@ -550,6 +551,15 @@ version = "0.0.0"
 dependencies = [
  "serde",
  "unicode-properties",
+]
+
+[[package]]
+name = "attn-markdown"
+version = "0.0.0"
+dependencies = [
+ "regex",
+ "serde_json",
+ "sha2",
 ]
 
 [[package]]
