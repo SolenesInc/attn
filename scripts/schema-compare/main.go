@@ -275,6 +275,8 @@ func compare(binary, work string, s scenario) (problems []string, err error) {
 func main() {
 	rust := flag.String("rust", "", "the open_store example of rust/attn-schema")
 	only := flag.String("only", "", "run the scenarios whose name matches")
+	killer := flag.String("crash", "", "a program that runs `N command...` and stops the command at its Nth change of a file")
+	points := flag.Int("points", 120, "stops per side and folder with -crash")
 	keep := flag.Bool("keep", false, "keep the folders of the scenarios that differ")
 	shown := flag.Int("lines", 20, "differences shown for each scenario")
 	verbose := flag.Bool("v", false, "show the store's log")
@@ -295,8 +297,14 @@ func main() {
 	if err := errors.Join(os.Unsetenv("ATTN_DB_PATH"), os.Setenv("ATTN_DATA_DIR", filepath.Join(root, "data"))); err != nil {
 		fail(err)
 	}
+	all := scenarios()
+	if *killer != "" {
+		if all, err = crashScenarios(*killer, binary, *points, crashFixtures()); err != nil {
+			fail(err)
+		}
+	}
 	ran, differing := 0, 0
-	for number, s := range scenarios() {
+	for number, s := range all {
 		if !matching.MatchString(s.name) {
 			continue
 		}

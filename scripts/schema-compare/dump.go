@@ -17,9 +17,10 @@ import (
 )
 
 var (
-	idPattern    = regexp.MustCompile(`[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\b[ns]-[0-9a-hjkmnp-tv-z]{6}\b`)
-	stampPattern = regexp.MustCompile(`\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)?`)
-	namePattern  = regexp.MustCompile(`\b\d{8}-\d{6}\b`)
+	idPattern      = regexp.MustCompile(`[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\b[ns]-[0-9a-hjkmnp-tv-z]{6}\b`)
+	stampPattern   = regexp.MustCompile(`\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)?`)
+	namePattern    = regexp.MustCompile(`\b\d{8}-\d{6}\b`)
+	attemptPattern = regexp.MustCompile(`(attn-premigration-\d+)\.\d+-(\d{8}-\d{6})`)
 )
 
 type normalizer struct {
@@ -54,6 +55,8 @@ func (n normalizer) stamps(text string) string {
 
 // fileName masks the time that a run puts in a backup's name, and no time that a fixture chose.
 func (n normalizer) fileName(name string) string {
+	// A second backup within a second is numbered, so which of two runs numbers one depends on when they ran.
+	name = attemptPattern.ReplaceAllString(name, "${1}-${2}")
 	return namePattern.ReplaceAllStringFunc(name, func(found string) string {
 		at, err := time.Parse("20060102-150405", found)
 		if err == nil && at.After(n.since.Add(-time.Minute)) && at.Before(time.Now().Add(time.Minute)) {
