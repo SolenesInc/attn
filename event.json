@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: promptgen fails to build from the prompt package alone",
+  "at": "2026-12-24T08:07:09.965Z",
+  "fixesBug": "06426f6a18e7fe8015c07569b60588638be2e857"
+}
