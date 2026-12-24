@@ -715,7 +715,7 @@ func positions(d surfaceDice) ([]any, []any) {
 
 func TestSurfaceValues(t *testing.T) {
 	betweens, spreads := positions(surfaceDice{rand.New(rand.NewPCG(1, 2))})
-	matches(t, "../../rust/attn-modules/testdata/surface.json", map[string]any{
+	Matches(t, "../../rust/attn-modules/testdata/surface.json", map[string]any{
 		"maxDepth":   surface.MaxDepth,
 		"lineLimits": lineLimits(),
 		"sequences":  surfaceSequences(t),
@@ -771,7 +771,7 @@ func TestGuideValues(t *testing.T) {
 	for path, file := range files {
 		texts[path] = string(file.Data)
 	}
-	matches(t, "../../rust/attn-modules/testdata/guide.json", map[string]any{
+	Matches(t, "../../rust/attn-modules/testdata/guide.json", map[string]any{
 		"files":  texts,
 		"topics": pages.Topics(),
 		"index":  string(pages.Index()),

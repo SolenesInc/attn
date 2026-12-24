@@ -259,7 +259,7 @@ func TestTheRustDaemonsMachinePackagesAnswerAsGos(t *testing.T) {
 	ask("courier.stream", func(question string) string { return carried(t, strings.Split(question, "|")) }, strings.Join(loads, "|"))
 	ask("courier.whole", func(load string) string { return hex.EncodeToString(courier.Deflate([]byte(load))) }, "", "a", strings.Repeat("abc", 100))
 
-	matches(t, "../../rust/attn-machine/testdata/values.json", values)
+	Matches(t, "../../rust/attn-machine/testdata/values.json", values)
 }
 
 func classified(fields analytics.Fields) string {

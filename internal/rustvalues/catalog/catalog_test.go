@@ -1,4 +1,4 @@
-package rustvalues
+package catalog_test
 
 import (
 	"bytes"
@@ -18,9 +18,17 @@ import (
 
 	"github.com/victorarias/attn/internal/catalog"
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/rustvalues"
 )
 
-const catalogValues = "../../rust/attn-modules/testdata/catalog_"
+const catalogValues = "../../../rust/attn-modules/testdata/catalog_"
+
+func list[T any](items []T) []T {
+	if items == nil {
+		return []T{}
+	}
+	return items
+}
 
 func catalogPlain(value reflect.Value) any {
 	switch value.Kind() {
@@ -924,7 +932,7 @@ func TestTheRustBuiltinCatalogIsGos(t *testing.T) {
 	for _, query := range catalogQueries {
 		searches[query] = catalogDigest(catalogHits(index, []string{query}, catalogFamilies))
 	}
-	matches(t, catalogValues+"builtin.json", map[string]any{
+	rustvalues.Matches(t, catalogValues+"builtin.json", map[string]any{
 		"parsed":  catalogShapes(catalogDumped(builtin)),
 		"answers": catalogShapes(catalogAnswersOfTheBuiltin(builtin)),
 		"search":  searches,
@@ -934,7 +942,7 @@ func TestTheRustBuiltinCatalogIsGos(t *testing.T) {
 }
 
 func TestTheRustCatalogIsGos(t *testing.T) {
-	matches(t, catalogValues+"fixed.json", map[string]any{
+	rustvalues.Matches(t, catalogValues+"fixed.json", map[string]any{
 		"refusals": catalogRefusals, "queries": catalogQueries, "families": catalogFamilies, "page_options": catalogPageOptions,
 		"nearest_queries": catalogNearestQueries,
 		"small_names":     catalogSmallNames,
@@ -943,5 +951,5 @@ func TestTheRustCatalogIsGos(t *testing.T) {
 		"hand":            catalogHits(catalog.NewSearchIndex(catalogHandDocs), catalogHandQueries, catalogHandFamilies),
 		"receipts":        catalogReceipts(),
 	})
-	matches(t, catalogValues+"cases.json", map[string]any{"base": catalogBase(), "cases": catalogCases()})
+	rustvalues.Matches(t, catalogValues+"cases.json", map[string]any{"base": catalogBase(), "cases": catalogCases()})
 }

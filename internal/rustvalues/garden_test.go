@@ -22,5 +22,5 @@ func TestTheRustDaemonsGardenAndProfilesAnswerAsGos(t *testing.T) {
 	askGardenEvents(ask)
 	askInbox(ask)
 	askCrew(t, ask)
-	matches(t, gardenValues, values)
+	Matches(t, gardenValues, values)
 }

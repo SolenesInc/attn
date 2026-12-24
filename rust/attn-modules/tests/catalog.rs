@@ -1,4 +1,4 @@
-//! What Go answers, printed by internal/rustvalues/catalog_test.go, and Go's own teaching corpus.
+//! What Go answers, printed by internal/rustvalues/catalog/catalog_test.go, and Go's own teaching corpus.
 
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 

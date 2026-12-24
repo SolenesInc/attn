@@ -563,7 +563,7 @@ generate-types: ensure-go-jsonschema $(SCHEMA_NODE_MODULES) $(ATTND_LINKED_DEP)
 	node scripts/generate-protocol-version.mjs
 	node scripts/generate-rust-protocol.mjs
 	go run ./cmd/cligen cli/protocol/src/go_values.rs cli/testdata cli/attn/src internal/prompts/content/skills/attn/references internal mobile/core/src/goValues.generated.ts app/scripts/real-app-harness/goValues.generated.mjs rust/attn-foundation/src rust/attn-transcript/src rust/attn-modules/src/modules/guide
-	go test ./internal/rustvalues -run '^TestTheRustBuiltinCatalogIsGos$$' -count=1 -update
+	go test ./internal/rustvalues/catalog -run '^TestTheRustBuiltinCatalogIsGos$$' -count=1 -update
 	go run ./scripts/harnessdoc docs/guide/reference/harnesses.md
 	rm -rf internal/protocol/schema/tsp-output-home-gateway
 	cd internal/protocol/schema && pnpm exec tsp compile home_gateway.tsp --output-dir tsp-output-home-gateway

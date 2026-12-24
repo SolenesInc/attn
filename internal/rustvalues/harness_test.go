@@ -30,7 +30,7 @@ func TestTheRustDaemonsHarnessPackagesAnswerAsGos(t *testing.T) {
 	askHarness(t, ask)
 	askHeadless(t, ask)
 	askChats(t, ask)
-	matches(t, "../../rust/attn-harness/testdata/values.json", values)
+	Matches(t, "../../rust/attn-harness/testdata/values.json", values)
 }
 
 var stateBase = time.Date(2026, 7, 25, 12, 0, 0, 0, time.UTC)

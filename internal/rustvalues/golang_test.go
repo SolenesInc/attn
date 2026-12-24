@@ -78,7 +78,7 @@ func TestTheRustDaemonsPathsAndTextsAreGos(t *testing.T) {
 		values.Made[path] = named("made", os.MkdirAll(root+"/"+path, 0o755))
 	}
 	t.Chdir(filepath.Join(sourceFolder, "../.."))
-	matches(t, "rust/attn-rt/testdata/golang.json", values)
+	Matches(t, "rust/attn-rt/testdata/golang.json", values)
 }
 
 func floats(t *testing.T) map[string]string {

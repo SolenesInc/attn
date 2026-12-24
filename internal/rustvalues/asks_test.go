@@ -14,5 +14,5 @@ func TestTheRustDaemonsAsksReviewsAndAutomationsAnswerAsGos(t *testing.T) {
 	askHomeMove(t, ask)
 	askReview(t, ask)
 	askReading(ask)
-	matches(t, askValues, values)
+	Matches(t, askValues, values)
 }

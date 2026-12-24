@@ -158,7 +158,7 @@ func TestTheRustDaemonsTerminalPackagesAnswerAsGos(t *testing.T) {
 		return "accepted"
 	}, spawnQuestions...)
 
-	matches(t, "../../rust/attn-terminals/testdata/values.json", values)
+	Matches(t, "../../rust/attn-terminals/testdata/values.json", values)
 }
 
 // launchedWith is the attempts, and what their startup files hold.

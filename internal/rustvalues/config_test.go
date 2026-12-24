@@ -165,7 +165,7 @@ func TestTheRustDaemonsConfigAnswersAsGos(t *testing.T) {
 			cases[name] = c
 		})
 	}
-	matches(t, "../../rust/attn-foundation/testdata/config.json", cases)
+	Matches(t, "../../rust/attn-foundation/testdata/config.json", cases)
 }
 
 func executable(t *testing.T) string {

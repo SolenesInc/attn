@@ -148,7 +148,7 @@ func TestTheRustDaemonsHostPackagesAnswerAsGos(t *testing.T) {
 		return receipt.CheckedAt.UTC().Format(time.RFC3339Nano)
 	}, `"2026-12-24T13:00:00.5Z"`, `"2026-12-24T13:00:00+02:00"`, `""`, `"yesterday"`, "5")
 
-	matches(t, "../../rust/attn-ptyhost/testdata/values.json", values)
+	Matches(t, "../../rust/attn-ptyhost/testdata/values.json", values)
 }
 
 // fill gives every field a value of its own that is not zero.

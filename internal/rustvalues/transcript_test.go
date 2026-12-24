@@ -37,7 +37,7 @@ func TestTheRustDaemonsTranscriptsAnswerAsGos(t *testing.T) {
 	askClassifier(ask)
 	askHooks(ask)
 	askHomes(t, ask)
-	matches(t, transcriptValues, values)
+	Matches(t, transcriptValues, values)
 }
 
 func pick[T any](choices ...T) func(*rand.Rand) T {

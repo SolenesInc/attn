@@ -57,7 +57,7 @@ func TestTheRustDaemonsNetworkPackagesAnswerAsGos(t *testing.T) {
 	askDownloads(t, ask)
 	askSnapshots(t, ask)
 	askNavigation(t, ask)
-	matches(t, "../../rust/attn-network/testdata/values.json", values)
+	Matches(t, "../../rust/attn-network/testdata/values.json", values)
 }
 
 type enrollmentStep struct {

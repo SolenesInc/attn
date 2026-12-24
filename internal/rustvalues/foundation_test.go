@@ -226,7 +226,7 @@ func TestTheRustDaemonsFoundationsAnswerAsGos(t *testing.T) {
 	}, "asks_enabled", "attn_stack_enabled", "modules_enabled")
 	ask("setting.parse_bool", func(value string) string { return strconv.FormatBool(setting.ParseBool(value)) }, "1", " TRUE ", "Yes", "on", "off", "", "2", "t")
 
-	matches(t, "../../rust/attn-foundation/testdata/values.json", values)
+	Matches(t, "../../rust/attn-foundation/testdata/values.json", values)
 }
 
 func askProtocol(ask func(string, func(string) string, ...string)) {

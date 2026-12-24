@@ -176,7 +176,7 @@ func TestModuleManifests(t *testing.T) {
 		t.Fatal(err)
 	}
 	deep := map[string]any{"manifest": nested, "declared": shortened(declared)}
-	matches(t, moduleValues+"manifests.json", map[string]any{"cases": cases, "syntax": syntax, "deep": deep})
+	Matches(t, moduleValues+"manifests.json", map[string]any{"cases": cases, "syntax": syntax, "deep": deep})
 }
 
 func TestModuleTypes(t *testing.T) {
@@ -210,7 +210,7 @@ func TestModuleTypes(t *testing.T) {
 		cases = append(cases, map[string]any{"declared": form, "absent": refusal(wanted.CheckValue(nil)), "checks": checks})
 	}
 	nothing := modules.Event{Name: "e"}
-	matches(t, moduleValues+"types.json", map[string]any{"cases": cases, "undeclared": refusal(nothing.CheckValue([]byte("1")))})
+	Matches(t, moduleValues+"types.json", map[string]any{"cases": cases, "undeclared": refusal(nothing.CheckValue([]byte("1")))})
 }
 
 type treeChange struct {
@@ -292,7 +292,7 @@ func TestModuleTreeApply(t *testing.T) {
 		}
 		texts[i] = map[string]any{"name": c.Name, "changes": changes}
 	}
-	matches(t, "../modules/testdata/tree_apply.json", texts)
+	Matches(t, "../modules/testdata/tree_apply.json", texts)
 }
 
 func TestModuleDecodedValues(t *testing.T) {
@@ -309,7 +309,7 @@ func TestModuleDecodedValues(t *testing.T) {
 		}
 		cases = append(cases, c)
 	}
-	matches(t, moduleValues+"values.json", cases)
+	Matches(t, moduleValues+"values.json", cases)
 }
 
 func shortened(content []byte) string {
@@ -648,5 +648,5 @@ func TestModuleStore(t *testing.T) {
 	for i, step := range steps {
 		steps[i].Expected = run.do(step)
 	}
-	matches(t, moduleValues+"store.json", steps)
+	Matches(t, moduleValues+"store.json", steps)
 }

@@ -43,7 +43,7 @@ func aScene(t *testing.T, name string, seeds []storeplay.Seed, calls ...storepla
 // matchesScenes compares the scenes of one group of the store's files with those that the crate replays.
 func matchesScenes(t *testing.T, group string, scenes ...scene) {
 	t.Helper()
-	matches(t, "../../rust/attn-store/testdata/store_"+group+".json", map[string]any{"scenes": scenes})
+	Matches(t, "../../rust/attn-store/testdata/store_"+group+".json", map[string]any{"scenes": scenes})
 }
 
 func inHome(statements ...string) []storeplay.Seed {
@@ -102,7 +102,7 @@ func TestTheStoreAnswersAsRustsTestsSay(t *testing.T) {
 	if _, err := os.Stat("../../rust/attn-store/testdata"); err != nil {
 		t.Fatal(err)
 	}
-	matches(t, "../../rust/attn-store/testdata/store.json", map[string]any{"machine": storeplay.Same(machine), "mirror": storeplay.Same(mirror), "scenes": storeScenes(t)})
+	Matches(t, "../../rust/attn-store/testdata/store.json", map[string]any{"machine": storeplay.Same(machine), "mirror": storeplay.Same(mirror), "scenes": storeScenes(t)})
 }
 
 func storeScenes(t *testing.T) []scene {

@@ -757,7 +757,7 @@ func TestPluginManifestsForRust(t *testing.T) {
 	for i := range scenarios {
 		runScenario(t, &scenarios[i])
 	}
-	matches(t, pluginValues+"manifests.json", scenarios)
+	Matches(t, pluginValues+"manifests.json", scenarios)
 }
 
 func TestPluginInstallsForRust(t *testing.T) {
@@ -777,5 +777,5 @@ func TestPluginInstallsForRust(t *testing.T) {
 	for _, name := range []string{"", ".", "..", "a", "a b", "a/b", "a\\b", ".a", "a.", "-", "ü"} {
 		valid[name] = plugins.ValidInstallName(name)
 	}
-	matches(t, pluginValues+"installs.json", map[string]any{"scenarios": scenarios, "git": git, "names": valid})
+	Matches(t, pluginValues+"installs.json", map[string]any{"scenarios": scenarios, "git": git, "names": valid})
 }
