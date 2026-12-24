@@ -1,6 +1,6 @@
 use std::fs::{File, Metadata, OpenOptions, Permissions};
-use std::io::Result;
-use std::os::unix::fs::DirBuilderExt;
+use std::io::{Error, ErrorKind, Result};
+use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 
 /// Every file call goes through it. It is handed out only on a thread that may block, so a worker of the runtime cannot
@@ -64,6 +64,25 @@ impl Fs {
         std::fs::symlink_metadata(path)
     }
 
+    pub fn read_link(&self, path: impl AsRef<Path>) -> Result<PathBuf> {
+        std::fs::read_link(path)
+    }
+
+    /// Go's os.CreateTemp: a new file that only its owner reads, named by the prefix and what follows it at random.
+    pub fn create_temp(&self, dir: impl AsRef<Path>, prefix: &str) -> Result<(File, PathBuf)> {
+        loop {
+            let path = dir
+                .as_ref()
+                .join(prefix.to_string() + &crate::random::hex(8));
+            let mut how = OpenOptions::new();
+            how.read(true).write(true).create_new(true).mode(0o600);
+            match how.open(&path) {
+                Err(err) if err.kind() == ErrorKind::AlreadyExists => {}
+                made => return Ok((made?, path)),
+            }
+        }
+    }
+
     pub fn canonicalize(&self, path: impl AsRef<Path>) -> Result<PathBuf> {
         std::fs::canonicalize(path)
     }
@@ -72,7 +91,18 @@ impl Fs {
         std::fs::set_permissions(path, permissions)
     }
 
+    /// As Go's os.Rename, which never puts anything in the place of a folder, not even of an empty one.
     pub fn rename(&self, from: impl AsRef<Path>, to: impl AsRef<Path>) -> Result<()> {
+        let (from, to) = (from.as_ref(), to.as_ref());
+        if let Ok(there) = self.symlink_metadata(to)
+            && there.is_dir()
+        {
+            let moved = self.symlink_metadata(from)?;
+            let same = (moved.dev(), moved.ino()) == (there.dev(), there.ino());
+            if from == to || !same {
+                return Err(Error::from_raw_os_error(libc::EEXIST));
+            }
+        }
         std::fs::rename(from, to)
     }
 

@@ -1,0 +1,215 @@
+package rustvalues
+
+import (
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"os"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+	"unicode"
+)
+
+type golangValues struct {
+	Lowered  string            `json:"lowered"`
+	Folds    string            `json:"folds"`
+	Errors   map[string]string `json:"errors"`
+	Paths    string            `json:"paths"`
+	Relative string            `json:"relative"`
+	Joined   string            `json:"joined"`
+	Lists    map[string]int    `json:"lists"`
+	Tree     map[string]string `json:"tree"`
+	Resolved map[string]string `json:"resolved"`
+	Made     map[string]string `json:"made"`
+}
+
+func TestTheRustDaemonsPathsAndTextsAreGos(t *testing.T) {
+	values := golangValues{
+		Lowered:  lowered(),
+		Folds:    folds(),
+		Errors:   map[string]string{"linux": systemErrors(t, "linux_amd64"), "macos": systemErrors(t, "darwin_arm64")},
+		Paths:    paths(),
+		Relative: relative(),
+		Joined:   joined(),
+		Lists:    map[string]int{},
+		Tree:     tree,
+		Resolved: map[string]string{},
+		Made:     map[string]string{},
+	}
+	for _, list := range []string{"", ":", "/a", "/a:/b", "/a::/b", ":/a"} {
+		values.Lists[list] = len(filepath.SplitList(list))
+	}
+	root := planted(t)
+	named := func(path string, err error) string {
+		if err != nil {
+			path = "error: " + err.Error()
+		}
+		return strings.ReplaceAll(path, root, "ROOT")
+	}
+	for _, path := range []string{
+		"", "file", "dir", "dir/", "dir//sub/./inner", "file/x", "file/", "missing", "dir/missing/x", "to-dir/sub", "to-dir/..", "to-dir/sub/../..",
+		"absolute/sub", "up/dir", "chain/sub/inner", "loop", "broken", "dir/sub/back/file", "to-file/x", "dir/../missing", "absolute/../file",
+	} {
+		values.Resolved[path] = named(filepath.EvalSymlinks(root + "/" + path))
+	}
+	t.Chdir(root)
+	for _, path := range []string{"dir/../dir/sub", "to-dir/..", "to-dir/../file", "../x/..", ".", "./file", "up/../dir", "up/../../x", "dir/sub/back", "absolute", "absolute/sub/../missing", "chain/sub/inner"} {
+		values.Resolved["./"+path] = named(filepath.EvalSymlinks(path))
+	}
+	for _, path := range []string{"new/one/two", "dir", "dir/new/", "file", "file/new", "to-dir/made", "to-file", "broken", "broken/x", "loop/x"} {
+		values.Made[path] = named("made", os.MkdirAll(root+"/"+path, 0o755))
+	}
+	t.Chdir(filepath.Join(sourceFolder, "../.."))
+	matches(t, "rust/attn-rt/testdata/golang.json", values)
+}
+
+var sourceFolder = func() string {
+	folder, err := os.Getwd()
+	if err != nil {
+		panic(err)
+	}
+	return folder
+}()
+
+func lowered() string {
+	var pairs strings.Builder
+	for r := range unicode.MaxRune + 1 {
+		if low := []rune(strings.ToLower(string(r))); valid(r) && low[0] != r {
+			pairs.WriteRune(r)
+			pairs.WriteRune(low[0])
+		}
+	}
+	return pairs.String()
+}
+
+func folds() string {
+	var orbits []string
+	for r := range unicode.MaxRune + 1 {
+		orbit := []rune{r}
+		for next := unicode.SimpleFold(r); next != r; next = unicode.SimpleFold(next) {
+			orbit = append(orbit, next)
+		}
+		if valid(r) && len(orbit) > 1 && slices.Min(orbit) == r {
+			orbits = append(orbits, string(orbit))
+		}
+	}
+	return strings.Join(orbits, " ")
+}
+
+func valid(r rune) bool { return r < 0xD800 || r > 0xDFFF }
+
+func systemErrors(t *testing.T, system string) string {
+	source := filepath.Join(runtime.GOROOT(), "src/syscall/zerrors_"+system+".go")
+	file, err := parser.ParseFile(token.NewFileSet(), source, nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var lines []string
+	ast.Inspect(file, func(node ast.Node) bool {
+		spec, ok := node.(*ast.ValueSpec)
+		if !ok || spec.Names[0].Name != "errors" {
+			return true
+		}
+		for _, element := range spec.Values[0].(*ast.CompositeLit).Elts {
+			entry := element.(*ast.KeyValueExpr)
+			text, err := strconv.Unquote(entry.Value.(*ast.BasicLit).Value)
+			if err != nil {
+				t.Fatal(err)
+			}
+			lines = append(lines, entry.Key.(*ast.BasicLit).Value+" "+text)
+		}
+		return false
+	})
+	if len(lines) == 0 {
+		t.Fatalf("%s names no errors", source)
+	}
+	return strings.Join(lines, "\n")
+}
+
+func spelled(alphabet string, longest int) []string {
+	all, last := []string{""}, []string{""}
+	for range longest {
+		var longer []string
+		for _, start := range last {
+			for _, letter := range alphabet {
+				longer = append(longer, start+string(letter))
+			}
+		}
+		all, last = append(all, longer...), longer
+	}
+	return all
+}
+
+func paths() string {
+	var lines []string
+	for _, path := range append(spelled("/.a", 5), "/home/v/notes.tar.gz", "a.b/c", "é/ü.TXT", ".bashrc", "../../a/../b", "/../a") {
+		lines = append(lines, strings.Join([]string{path, filepath.Clean(path), filepath.Dir(path), filepath.Base(path), filepath.Ext(path)}, "|"))
+	}
+	return strings.Join(lines, "\n")
+}
+
+func relative() string {
+	var lines []string
+	all := append(spelled("/.a", 3), "/a/b/c", "/a/b", "/a/bc", "a/b/c", "a/../b", "../a", "../../b")
+	for _, from := range all {
+		for _, to := range all {
+			way, err := filepath.Rel(from, to)
+			if err != nil {
+				way = "error: " + err.Error()
+			}
+			lines = append(lines, from+"|"+to+"|"+way)
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
+func joined() string {
+	var lines []string
+	parts := []string{"", "/", "a", "../b", "/c/", "."}
+	for _, a := range parts {
+		for _, b := range parts {
+			for _, c := range parts {
+				lines = append(lines, strings.Join([]string{a, b, c, filepath.Join(a, b, c)}, "|"))
+			}
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
+var tree = map[string]string{
+	"file":          "",
+	"dir/sub/inner": "",
+	"dir/sub/back":  "-> ../..",
+	"to-dir":        "-> dir",
+	"to-file":       "-> file",
+	"absolute":      "-> ROOT/dir",
+	"up":            "-> ./dir/../",
+	"chain":         "-> to-dir",
+	"loop":          "-> loop",
+	"broken":        "-> nowhere",
+}
+
+func planted(t *testing.T) string {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, content := range tree {
+		path := filepath.Join(root, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		plant := func() error { return os.WriteFile(path, nil, 0o644) }
+		if link, ok := strings.CutPrefix(content, "-> "); ok {
+			plant = func() error { return os.Symlink(strings.ReplaceAll(link, "ROOT", root), path) }
+		}
+		if err := plant(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return root
+}

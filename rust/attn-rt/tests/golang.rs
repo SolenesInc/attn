@@ -1,0 +1,157 @@
+#![allow(clippy::disallowed_methods, clippy::disallowed_types)]
+
+use std::collections::{BTreeMap, HashMap};
+use std::fs;
+use std::os::unix::fs::{PermissionsExt, symlink};
+use std::path::Path;
+
+use attn_rt::files::here;
+use attn_rt::golang::{filepath, text};
+
+#[derive(serde::Deserialize)]
+struct Go {
+    lowered: String,
+    folds: String,
+    errors: HashMap<String, String>,
+    paths: String,
+    relative: String,
+    joined: String,
+    lists: HashMap<String, usize>,
+    tree: BTreeMap<String, String>,
+    resolved: BTreeMap<String, String>,
+    made: BTreeMap<String, String>,
+}
+
+fn go() -> Go {
+    serde_json::from_str(include_str!("../testdata/golang.json")).unwrap()
+}
+
+/// Rust knows the letters of Unicode 18, Go 1.27 those of 17.
+const NEWER_THAN_GO: &str = "\u{a7dd}\u{a7e2}\u{ab6c}\u{ab6d}\u{1df40}\u{1df48}\u{1df4a}\u{1df4d}\u{1df51}\u{1df68}\u{1df6a}\u{1df6c}\u{1df6e}\u{1df72}\u{1df74}\u{1df76}\u{1df78}\u{1df7a}\u{1df7c}\u{1df7e}";
+
+fn rows(lines: &str) -> impl Iterator<Item = Vec<&str>> {
+    lines.split('\n').map(|line| line.split('|').collect())
+}
+
+#[test]
+fn every_letter_is_lowered_and_folded_as_gos_is() {
+    let go = go();
+    let letters: Vec<char> = go.lowered.chars().collect();
+    let lowered: HashMap<char, char> = letters.chunks(2).map(|two| (two[0], two[1])).collect();
+    let mut folded = HashMap::<char, String>::new();
+    for c in ('\0'..=char::MAX).filter(|c| !NEWER_THAN_GO.contains(*c)) {
+        let want = lowered.get(&c).unwrap_or(&c);
+        assert_eq!(text::to_lower(&c.to_string()), want.to_string(), "{c:?}");
+        folded.entry(text::fold(c)).or_default().push(c);
+    }
+    let sorted = |letters: &str| {
+        let mut letters: Vec<char> = letters.chars().collect();
+        letters.sort_unstable();
+        letters
+    };
+    let mut want: Vec<_> = go.folds.split(' ').map(sorted).collect();
+    let mut got: Vec<_> = folded.values().map(|same| sorted(same)).collect();
+    got.retain(|same| same.len() > 1);
+    want.sort();
+    got.sort();
+    assert_eq!(got, want);
+    assert!(text::equal_fold("Straße K", "STRAßE \u{212a}"));
+    assert!(!text::equal_fold("ab", "abc"));
+}
+
+#[test]
+fn errors_of_the_system_are_told_in_gos_words() {
+    for line in go().errors[std::env::consts::OS].split('\n') {
+        let (code, words) = line.split_once(' ').unwrap();
+        let err = std::io::Error::from_raw_os_error(code.parse().unwrap());
+        assert_eq!(text::os_error(&err), words, "{code}");
+    }
+}
+
+#[test]
+fn paths_are_taken_apart_and_joined_as_go_does() {
+    let go = go();
+    for row in rows(&go.paths) {
+        let path = row[0];
+        assert_eq!(filepath::clean(path), row[1], "clean {path}");
+        assert_eq!(filepath::dir(path), row[2], "dir {path}");
+        assert_eq!(filepath::base(path), row[3], "base {path}");
+        assert_eq!(filepath::ext(path), row[4], "ext {path}");
+    }
+    for row in rows(&go.relative) {
+        let way = filepath::rel(row[0], row[1]).unwrap_or_else(|err| format!("error: {err}"));
+        assert_eq!(way, row[2], "from {} to {}", row[0], row[1]);
+    }
+    for row in rows(&go.joined) {
+        assert_eq!(filepath::join(&row[..3]), row[3], "{row:?}");
+    }
+    for (list, count) in &go.lists {
+        assert_eq!(filepath::split_list(list).len(), *count, "{list}");
+    }
+}
+
+#[test]
+fn links_are_followed_and_folders_made_as_go_does() {
+    let go = go();
+    let made = tempfile::tempdir().unwrap();
+    let root = fs::canonicalize(made.path()).unwrap();
+    let root = root.to_str().unwrap();
+    for (name, content) in &go.tree {
+        let path = Path::new(root).join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        match content.strip_prefix("-> ") {
+            Some(link) => symlink(link.replace("ROOT", root), path).unwrap(),
+            None => fs::write(path, "").unwrap(),
+        }
+    }
+    let told = |answer: Result<String, text::PathError>| {
+        let answer = answer.unwrap_or_else(|err| format!("error: {err}"));
+        answer.replace(root, "ROOT")
+    };
+    std::env::set_current_dir(root).unwrap();
+    for (path, want) in &go.resolved {
+        let path = match path.strip_prefix("./") {
+            Some(path) => path.to_string(),
+            None => format!("{root}/{path}"),
+        };
+        assert_eq!(
+            told(here(|fs| filepath::eval_symlinks(fs, &path))),
+            *want,
+            "{path}"
+        );
+    }
+    assert_eq!(filepath::abs("a/../b").unwrap(), format!("{root}/b"));
+    for (path, want) in &go.made {
+        let answer = here(|fs| filepath::mkdir_all(fs, &format!("{root}/{path}"), 0o755));
+        assert_eq!(told(answer.map(|()| "made".into())), *want, "{path}");
+    }
+}
+
+#[test]
+fn a_temporary_file_is_its_owners_alone_and_never_one_that_was_there() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_, first) = here(|fs| fs.create_temp(dir.path(), ".install-")).unwrap();
+    let (_, second) = here(|fs| fs.create_temp(dir.path(), ".install-")).unwrap();
+    assert_ne!(first, second);
+    let mode = fs::metadata(&first).unwrap().permissions().mode();
+    assert_eq!(mode & 0o777, 0o600);
+}
+
+#[test]
+fn a_rename_never_replaces_a_folder() {
+    let dir = tempfile::tempdir().unwrap();
+    let at = |name: &str| dir.path().join(name);
+    fs::create_dir(at("from")).unwrap();
+    fs::create_dir(at("empty")).unwrap();
+    let told = |from, to| {
+        let renamed = here(|fs| fs.rename(at(from), at(to)));
+        renamed.map_err(|err| text::os_error(&err))
+    };
+    assert_eq!(told("from", "empty"), Err("file exists".into()));
+    assert_eq!(
+        told("missing", "empty"),
+        Err("no such file or directory".into())
+    );
+    assert_eq!(told("from", "new"), Ok(()));
+    assert!(at("new").is_dir() && !at("from").exists());
+}

@@ -1,3 +1,6 @@
+pub mod filepath;
+pub mod text;
+
 use std::borrow::Cow;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -125,6 +128,14 @@ pub fn round(d: Duration, unit: Duration) -> Duration {
     let (nanos, unit) = (d.as_nanos(), unit.as_nanos());
     let rounded = (nanos + unit / 2) / unit * unit;
     Duration::from_nanos(u64::try_from(rounded).unwrap_or(u64::MAX))
+}
+
+/// A null leaves a field of Go's at its zero value. Go writes one for each list that it never made.
+pub fn zero_if_null<'de, D: serde::Deserializer<'de>, T: Default + serde::Deserialize<'de>>(
+    from: D,
+) -> Result<T, D::Error> {
+    use serde::Deserialize;
+    Ok(Option::deserialize(from)?.unwrap_or_default())
 }
 
 /// Go's json.Marshal, which also escapes what HTML reads as markup. For JSON that is stored.
