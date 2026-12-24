@@ -487,6 +487,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "attn-session-monitor"
+version = "0.0.0"
+dependencies = [
+ "attn-foundation",
+ "attn-git",
+ "attn-harness",
+ "attn-machine",
+ "attn-protocol",
+ "attn-rt",
+ "attn-terminals",
+ "attn-transcript",
+ "futures-util",
+ "parking_lot",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+ "tokio",
+ "tokio-util",
+]
+
+[[package]]
 name = "attn-store"
 version = "0.0.0"
 dependencies = [

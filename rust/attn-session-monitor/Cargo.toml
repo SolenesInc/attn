@@ -1,0 +1,29 @@
+[package]
+name = "attn-session-monitor"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+attn-foundation = { path = "../attn-foundation" }
+attn-git = { path = "../attn-git" }
+attn-harness = { path = "../attn-harness" }
+attn-machine = { path = "../attn-machine" }
+attn-protocol = { path = "../../cli/protocol" }
+attn-rt = { path = "../attn-rt" }
+attn-terminals = { path = "../attn-terminals" }
+attn-transcript = { path = "../attn-transcript" }
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+parking_lot = "=0.12.5"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = { version = "=1.0.154", features = ["float_roundtrip", "raw_value"] }
+sha2 = "0.10"
+tokio = { version = "=1.55.0", features = ["macros", "sync"] }
+tokio-util = "0.7"
+
+[dev-dependencies]
+tempfile = "3"
+tokio = { version = "=1.55.0", features = ["macros", "rt-multi-thread", "sync"] }
