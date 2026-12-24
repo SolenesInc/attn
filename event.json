@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "TestModulesRunTheBuiltInAgainWhenItsFirstVersionIsUndone still expected the removed peek data",
+  "at": "2026-12-24T07:22:21.621Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/51530694481",
+  "severity": "p1",
+  "source": "ci",
+  "culprit": "90b590222873ec802a239cbf05319264791d009a"
+}
