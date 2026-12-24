@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: TestEveryFileHasOneFamily: transcript_rust.go has no family",
+  "at": "2026-12-24T07:07:26.239Z",
+  "fixesBug": "cea0f90878ce5390f4254325f0919137ea510560"
+}
