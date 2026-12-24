@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: A daemon stop during the last chunk leaves a large attachment staged for good",
+  "at": "2026-12-24T03:19:48.334Z",
+  "detail": "Commit 42c64b3f668f2b2083688429112decb14f007b86 (s-ztqnhg), review-main pass 227, confirmed by a fresh verifier. Read from code.\n\nWhere: native/crates/attn-app/src/uploads.rs:352-399, internal/daemon/attachments.go:322-353 and 541-552.\n\nTrigger: upload a file over 512 KiB to Quick Capture or an ask and stop the daemon (attn daemon stop does not drain) between the last write and the rename.\n\nWhy: the resume starts at offset 0 with final = false; the daemon answers next_offset = size with no attachment, and uploads.rs marks it Done without sending final = true. Send then fails with \"is staged, expected ready\" on every retry, and a pasted screenshot has no local bytes left. Before this commit Quick Capture finished it with an empty final chunk.\n\nA fix needs: continue to a final chunk while no attachment is returned, even at next == size, with a test.\n"
+}
