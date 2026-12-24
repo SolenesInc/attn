@@ -53,8 +53,6 @@ pub use running::*;
 
 #[cfg(target_os = "macos")]
 mod running {
-    #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
-
     use std::io::Write;
     use std::os::unix::process::ExitStatusExt;
     use std::process::{ExitStatus, Stdio};
@@ -116,11 +114,12 @@ mod running {
     pub fn set(service: &str, user: &str, secret: &str) -> Result<(), Fault> {
         let line = set_line(service, user, secret)?;
         let mut command = std_command(SECURITY);
-        let started = command
+        command
             .arg("-i")
             .stdin(Stdio::piped())
-            .stdout(Stdio::null());
-        let mut running = started.stderr(Stdio::null()).spawn().map_err(unstarted)?;
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        let mut running = command.spawn().map_err(unstarted)?;
         let written = running
             .stdin
             .take()
