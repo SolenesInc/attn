@@ -6,8 +6,8 @@
   "event": "routine-changed",
   "values": {
     "reverted": "true",
-    "taken_out": "Morning check-in · Weekdays at 07:00\n4. List every order that waits to be packed.",
-    "put_in": "Morning check-in · Weekdays at 08:30",
-    "something_out": "true"
+    "removed": "Morning check-in · Weekdays at 07:00\n4. List every order that waits to be packed.",
+    "added": "Morning check-in · Weekdays at 08:30",
+    "something_removed": "true"
   }
 }

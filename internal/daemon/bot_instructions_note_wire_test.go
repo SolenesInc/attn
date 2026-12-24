@@ -16,22 +16,22 @@ import (
 	"github.com/victorarias/attn/internal/testworld"
 )
 
-const noLongerApplies = "\n\nWhat was taken out no longer applies, even if the user asked for it before the change."
+const noLongerApplies = "\n\nWhat was removed no longer applies, even if the user asked for it before the change."
 
 func instructionsNote(text string) string {
 	return "<attn-note kind=\"instructions\">\n" + text + "\n</attn-note>"
 }
 
 // changedNote is the note on one change that the bot did not make and that was no single Revert of its own.
-func changedNote(takenOut, putIn string) string {
+func changedNote(removed, added string) string {
 	text := "Your instructions were changed, and not by you."
-	if takenOut != "" {
-		text += "\n\nTaken out:\n" + takenOut
+	if removed != "" {
+		text += "\n\nRemoved:\n" + removed
 	}
-	if putIn != "" {
-		text += "\n\nPut in:\n" + putIn
+	if added != "" {
+		text += "\n\nAdded:\n" + added
 	}
-	if takenOut != "" {
+	if removed != "" {
 		text += noLongerApplies
 	}
 	return instructionsNote(text)
@@ -114,7 +114,7 @@ func (b *changedBot) requireNoNote(when, words string) {
 	}
 }
 
-func TestABotReadsOnceWithTheNextMessageWhichOfItsInstructionsTheUserTookOut(t *testing.T) {
+func TestABotReadsOnceWithTheNextMessageWhichOfItsInstructionsTheUserRemoved(t *testing.T) {
 	for _, fake := range append(chatFakes(), acpChatFake(fakeagent.OpenCode)) {
 		t.Run(fake.name, func(t *testing.T) {
 			b := newChangedBot(t, fake)
@@ -127,7 +127,7 @@ func TestABotReadsOnceWithTheNextMessageWhichOfItsInstructionsTheUserTookOut(t *
 			if reverted.Outcome != protocol.CommandOutcomeOk {
 				t.Fatalf("the card's Revert = %+v", reverted)
 			}
-			b.requireNote("after the user's Revert", "and now?", instructionsNote("The user reverted the last change to your instructions.\n\nTaken out:\nEnd every reply with MAPLE on a line of its own.\n\nPut back:\nEnd every reply with BASALT on a line of its own."+noLongerApplies))
+			b.requireNote("after the user's Revert", "and now?", instructionsNote("The user reverted the last change to your instructions.\n\nRemoved:\nEnd every reply with MAPLE on a line of its own.\n\nRestored:\nEnd every reply with BASALT on a line of its own."+noLongerApplies))
 			b.requireNoNote("once it read of the Revert", "and after that?")
 
 			setFromPage(t, b.app, "page-1", protocol.BotSetMessage{Instructions: protocol.Ptr("Reply in the language the user writes in.\nEnd every reply with BASALT on a line of its own.")})
@@ -163,9 +163,9 @@ func TestTheNoteOnABotsInstructionsNamesTheLinesThatOthersChangedSinceItsLastMes
 		{"the bot adds a line", func() { b.sets(bot, base+"\nX") }, ""},
 		{"the bot reverts its own line", func() { b.sets(bot, base+"\nX"); b.reverts(bot) }, ""},
 		{"the user reverts the bot's line", func() { b.sets(bot, base+"\nX"); b.reverts(user) },
-			instructionsNote("The user reverted the last change to your instructions.\n\nTaken out:\nX" + noLongerApplies)},
-		{"the user reverts what the bot took out", func() { b.sets(bot, ""); b.reverts(user) },
-			instructionsNote("The user reverted the last change to your instructions.\n\nPut back:\n" + base)},
+			instructionsNote("The user reverted the last change to your instructions.\n\nRemoved:\nX" + noLongerApplies)},
+		{"the user reverts what the bot removed", func() { b.sets(bot, ""); b.reverts(user) },
+			instructionsNote("The user reverted the last change to your instructions.\n\nRestored:\n" + base)},
 		{"another agent reverts the bot's line", func() { b.sets(bot, base+"\nX"); b.reverts(other) },
 			changedNote("X", "")},
 		{"the user reverts another agent's line", func() { b.sets(other, base+"\nX"); b.reverts(user) }, ""},
@@ -177,7 +177,7 @@ func TestTheNoteOnABotsInstructionsNamesTheLinesThatOthersChangedSinceItsLastMes
 		{"the user reverts and the bot adds the line again", func() { b.sets(bot, base+"\nX"); b.reverts(user); b.sets(bot, base+"\nX") }, ""},
 		{"the user only adds", func() { b.sets(user, base+"\nX\n\nY") }, changedNote("", "X\nY")},
 		{"the user moves a line", func() { b.sets(bot, base+"\nX"); b.sets(user, "X\n\n"+base) }, ""},
-		{"the user takes out one of two equal lines", func() { b.sets(bot, base+"\nX\nX"); b.sets(user, base+"\nX") }, ""},
+		{"the user removes one of two equal lines", func() { b.sets(bot, base+"\nX\nX"); b.sets(user, base+"\nX") }, ""},
 		{"the user changes the description", func() {
 			b.runAs(user, "bot set", command.BotSetArgs{Bot: "Ledger", Description: protocol.Ptr("Tracks rent")})
 		}, ""},
@@ -186,7 +186,7 @@ func TestTheNoteOnABotsInstructionsNamesTheLinesThatOthersChangedSinceItsLastMes
 				b.sets(bot, fmt.Sprint("Rule ", n))
 			}
 			b.sets(user, base)
-		}, instructionsNote("Your instructions were changed, and not by you. A rule that was taken out of them no longer applies, even if the user asked for it before the change.")},
+		}, instructionsNote("Your instructions were changed, and not by you. A rule that was removed from them no longer applies, even if the user asked for it before the change.")},
 		{"more changes than attn keeps, all by the bot", func() {
 			for n := range 11 {
 				b.sets(bot, fmt.Sprint("Rule ", n))
@@ -282,8 +282,8 @@ func TestTheNoteOnABotsInstructionsWaitsWhileItsAgentStillHasTheOldOnes(t *testi
 	})
 }
 
-func TestAHarnessThatABotComesBackToReadsWhatWasTakenOutWhileItWasAway(t *testing.T) {
-	reverted := instructionsNote("The user reverted the last change to your instructions.\n\nTaken out:\nEnd with MAPLE." + noLongerApplies)
+func TestAHarnessThatABotComesBackToReadsWhatWasRemovedWhileItWasAway(t *testing.T) {
+	reverted := instructionsNote("The user reverted the last change to your instructions.\n\nRemoved:\nEnd with MAPLE." + noLongerApplies)
 	for _, back := range []struct {
 		fake           chatFake
 		model, command string
@@ -313,13 +313,13 @@ func TestAHarnessThatABotComesBackToReadsWhatWasTakenOutWhileItWasAway(t *testin
 	}
 }
 
-func TestAHarnessThatIsNewToABotsChatReadsWhatWasTakenOutBeforeItCame(t *testing.T) {
+func TestAHarnessThatIsNewToABotsChatReadsWhatWasRemovedBeforeItCame(t *testing.T) {
 	b := newChangedBot(t, claudeChatFake(), fakeagent.Codex)
 	b.reads("hello")
 	b.sets(b.bot.SessionID, "End with MAPLE.")
 	b.reads("end every reply with maple from now on")
 	b.reverts("")
-	reverted := instructionsNote("The user reverted the last change to your instructions.\n\nTaken out:\nEnd with MAPLE." + noLongerApplies)
+	reverted := instructionsNote("The user reverted the last change to your instructions.\n\nRemoved:\nEnd with MAPLE." + noLongerApplies)
 	b.requireNote("after the Revert", "and now?", reverted)
 
 	switchTo(t, b.app, string(b.bot.SessionID), "model-1", fakeagent.Codex, "gpt-6.2-astra")
@@ -356,7 +356,7 @@ func TestARoutineOfABotIsTheBotWhenItChangesTheInstructionsAndIsToldWhenTheUserD
 	r.say(r.chatOf(rent.ID), "and here?")
 	want := changedNote("Name the sum.", "")
 	if told := r.HeadlessTask(); told.Prompt != want+"\n\nand here?" {
-		t.Fatalf("after the user took out a line the routine reads %q, want in front of the user's words\n%s", told.Prompt, want)
+		t.Fatalf("after the user removed a line the routine reads %q, want in front of the user's words\n%s", told.Prompt, want)
 	}
 }
 

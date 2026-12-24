@@ -75,22 +75,22 @@ func othersChangedText(cards, others []placedChange, oldestFirst []store.Automat
 	}
 	first := slices.IndexFunc(oldestFirst, func(v store.AutomationVersion) bool { return v.Revision == others[0].Version })
 	if first < 1 {
-		return prompts.RenderText("automation", "routine-changed", prompts.Values{"something_out": "true"})
+		return prompts.RenderText("automation", "routine-changed", prompts.Values{"something_removed": "true"})
 	}
 	var versions []textdiff.Version
 	for _, version := range oldestFirst[first-1:] {
 		author, known := authors[version.Revision]
 		versions = append(versions, textdiff.Version{Text: versionText(version), Own: !known || author == bot.ByBot})
 	}
-	takenOut, putIn := textdiff.Standing(versions)
-	if len(takenOut)+len(putIn) == 0 {
+	removed, added := textdiff.Standing(versions)
+	if len(removed)+len(added) == 0 {
 		return ""
 	}
 	revertOfTheBots := len(others) == 1 && others[0].Reverted && others[0].By == bot.ByUser &&
 		authors[oldestFirst[first-1].Revision] == bot.ByBot
 	return prompts.RenderText("automation", "routine-changed", prompts.Values{
-		"reverted": strconv.FormatBool(revertOfTheBots), "taken_out": strings.Join(takenOut, "\n"), "put_in": strings.Join(putIn, "\n"),
-		"something_out": strconv.FormatBool(len(takenOut) > 0),
+		"reverted": strconv.FormatBool(revertOfTheBots), "removed": strings.Join(removed, "\n"), "added": strings.Join(added, "\n"),
+		"something_removed": strconv.FormatBool(len(removed) > 0),
 	})
 }
 

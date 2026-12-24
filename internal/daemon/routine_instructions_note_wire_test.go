@@ -15,7 +15,7 @@ const (
 	maple         = "End with MAPLE."
 	cedar         = "End with CEDAR."
 	askedMaple    = "User: From now on, end with MAPLE.\nYou: Saved."
-	mapleReverted = "The user reverted the last change to your instructions.\n\nTaken out:\n" + maple + "\n\nPut back:\n" + basalt + noLongerApplies
+	mapleReverted = "The user reverted the last change to your instructions.\n\nRemoved:\n" + maple + "\n\nRestored:\n" + basalt + noLongerApplies
 )
 
 func (r *routineWorld) instructed(from protocol.SessionID, text string) {

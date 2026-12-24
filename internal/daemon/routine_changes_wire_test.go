@@ -17,9 +17,9 @@ const (
 	at0700         = "2099-01-05T07:00"
 	rentPrompt     = "Check the rent."
 	rentAndWater   = "Check the rent.\nList the water bills."
-	noLongerStands = "\nWhat was taken out no longer applies, even if the user asked for it before the change."
-	waterReverted  = "attn: The user reverted the last change to this routine.\nTaken out:\nRent check · Once on Mon 5 Jan 2099 at 07:00\nList the water bills.\nPut back:\nRent check · Once on Mon 5 Jan 2099 at 09:00" + noLongerStands
-	waterChanged   = "attn: This routine was changed, and not by you.\nTaken out:\nRent check · Once on Mon 5 Jan 2099 at 07:00\nList the water bills.\nPut in:\nRent check · Once on Mon 5 Jan 2099 at 09:00" + noLongerStands
+	noLongerStands = "\nWhat was removed no longer applies, even if the user asked for it before the change."
+	waterReverted  = "attn: The user reverted the last change to this routine.\nRemoved:\nRent check · Once on Mon 5 Jan 2099 at 07:00\nList the water bills.\nRestored:\nRent check · Once on Mon 5 Jan 2099 at 09:00" + noLongerStands
+	waterChanged   = "attn: This routine was changed, and not by you.\nRemoved:\nRent check · Once on Mon 5 Jan 2099 at 07:00\nList the water bills.\nAdded:\nRent check · Once on Mon 5 Jan 2099 at 09:00" + noLongerStands
 )
 
 func (r *routineWorld) asBot(name string, args any) {
@@ -118,7 +118,7 @@ func TestARoutineRunIsToldWhatOthersChangedInItsRoutineSinceItsLastRun(t *testin
 	require("the user reverted their own Revert after a run", waterChanged)
 
 	r.editInApp(rent.ID, at0900, rentAndWater)
-	require("the user only added a line", "attn: This routine was changed, and not by you.\nPut in:\nList the water bills.")
+	require("the user only added a line", "attn: This routine was changed, and not by you.\nAdded:\nList the water bills.")
 
 	r.botAddsWater()
 	r.revertInApp(rent.ID)
