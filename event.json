@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Rust / macos-15: git corpus answers differ from Go for a folder that is a file",
+  "at": "2026-12-24T06:13:21.488Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/51512450015",
+  "severity": "p1",
+  "source": "ci",
+  "culprit": "17c27c898b1995e848ef1294e5fa1e4ed0281d75"
+}
