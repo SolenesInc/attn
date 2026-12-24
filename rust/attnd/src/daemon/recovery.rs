@@ -289,6 +289,9 @@ impl Daemon {
         self.terminals.set_title(terminal, info.title);
         if info.running && previous.sessions.contains(session) {
             self.recover_live_session(session).await;
+            if let Some(monitor) = self.session_monitors.of(session) {
+                monitor.refresh().await;
+            }
         }
         if let Some(seen) = info.last_signal {
             self.handle_pty_state(terminal, &seen).await;

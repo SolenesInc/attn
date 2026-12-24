@@ -85,13 +85,20 @@ impl Daemon {
         }
     }
 
-    pub async fn publish_state(&self, session_id: &str, state: &str) {
+    /// Whether the store has the state. `explained` says that its reason changed, which the store does not keep.
+    pub async fn publish_state(&self, session_id: &str, state: &str, explained: bool) -> bool {
         let _monitor = self.monitors.lock(session_id.to_string()).await;
         let Ok(Some(session)) = self.store.get(session_id).await else {
-            return;
+            return false;
         };
-        if !session.live || session.state == state {
-            return;
+        if !session.live {
+            return false;
+        }
+        if session.state == state {
+            if explained {
+                self.publish_fact(SESSION_STATE_CHANGED, session_id).await;
+            }
+            return true;
         }
         match self
             .store
@@ -104,8 +111,14 @@ impl Daemon {
             )
             .await
         {
-            Ok(_) => self.announce_committed().await,
-            Err(err) => self.logf(&format!("state of session {session_id}: {err}")),
+            Ok(_) => {
+                self.announce_committed().await;
+                true
+            }
+            Err(err) => {
+                self.logf(&format!("state of session {session_id}: {err}"));
+                false
+            }
         }
     }
 

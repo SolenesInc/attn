@@ -65,6 +65,7 @@ impl SessionMonitors {
     }
 
     pub async fn forget(&self, session: &str) {
+        let _starting = self.starting.lock().await;
         let monitor = self.known.lock().remove(session);
         if let Some(monitor) = monitor {
             monitor.forget().await;
@@ -139,15 +140,23 @@ impl Daemon {
 struct MonitorHome {
     daemon: Weak<Daemon>,
     monitor: Weak<Monitor>,
+    shown_reason: Mutex<String>,
 }
 
 impl Home for MonitorHome {
     fn apply_view(&self, view: View) -> BoxFuture<'_, (bool, After)> {
         Box::pin(async move {
-            if let (Some(d), Some(monitor)) = (self.daemon.upgrade(), self.monitor.upgrade()) {
-                d.publish_state(&monitor.session(), &view.state.state).await;
+            let (Some(d), Some(monitor)) = (self.daemon.upgrade(), self.monitor.upgrade()) else {
+                return (false, None);
+            };
+            let reason = view.state.reason;
+            let explained = *self.shown_reason.lock() != reason;
+            let state = &view.state.state;
+            let applied = d.publish_state(&monitor.session(), state, explained).await;
+            if applied {
+                *self.shown_reason.lock() = reason;
             }
-            (true, None)
+            (applied, None)
         })
     }
 
@@ -186,7 +195,11 @@ impl Host for MonitorHost {
 
     fn home_for(&self, monitor: Weak<Monitor>) -> Arc<dyn Home> {
         let daemon = self.daemon.clone();
-        Arc::new(MonitorHome { daemon, monitor })
+        Arc::new(MonitorHome {
+            daemon,
+            monitor,
+            shown_reason: Mutex::default(),
+        })
     }
 
     fn classify<'a>(

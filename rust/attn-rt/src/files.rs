@@ -87,7 +87,7 @@ static GLANCES: Mutex<Glances> = Mutex::new(Glances {
     looking: false,
 });
 
-/// Fifty stats of transcripts on one thread take under 0.2 ms (Linux, 2026-12-24).
+/// Starting a thread and fifty stats on it take 0.11 ms, and 1.05 ms at most in 2,000 tries (Linux, 2026-12-24).
 const GLANCE_WAIT: Duration = Duration::from_millis(20);
 
 /// `outside` for a look that takes no time, such as the stat of a file that is polled. Looks share one thread, and one
