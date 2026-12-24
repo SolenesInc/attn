@@ -9,6 +9,7 @@ Each thing that Go has and this crate has not, with what happens in its place. A
 - Go's tests one by one. `internal/rustvalues` prints what Go answers to `testdata/store*.json`, and `tests/values.rs` plays the same calls. `internal/enginecompare` sends both stores made-up ones.
 - The words of Go's JSON reader. What stands before them is the same, and the words are serde's.
 - The words of the database driver for a column that is null or of another kind than Go scans, and for a file that it cannot open. rusqlite's own stand there.
+- The bytes of a stored text that is not UTF-8. Such a text reads with U+FFFD, and a write of the whole row stores it so, where Go keeps the bytes until it sends them. A document that is edited live is refused instead (`Row::unaltered`). Every text reaches attn as JSON, so only a damaged file holds one.
 - The space at the start of a statement that a log line quotes.
 - A method that `Store` and one of its parts both have. It is here once, where the daemon asks for it: the worktrees and the saved checkouts on `Store`, the adapters' terminals on `MachineStore`, and `BackupNow`, `Fence` and `Snapshot` on `HomeStore`.
 - A write that takes no lock and runs beside a locked one. It takes no lock here either, and it waits for its turn on the writer's thread.
@@ -40,7 +41,7 @@ Each thing that Go has and this crate has not, with what happens in its place. A
 - A `removedFact` hook for `DeleteDocumentCollection`. `DocStore::undefine` makes the event, and refuses a collection that nobody declared, where Go's store answers 0 and its daemon refuses before that.
 - `ErrFenced` as a kind of `StoreError`. Nobody outside the store asks for it.
 - The log of a slow query where Go's daemon writes it. `DocStore` logs it itself.
-- A body that is not UTF-8. A body is a `String` here, so none is written, and a stored one is an error of the read.
+- A body that is not UTF-8. A body is a `String` here, so none is written, and a stored one reads with U+FFFD, which is what Go sends of it.
 - The last digit of a search score. Go computes a logarithm with its own code, and Rust with the system's.
 
 ## live_docs.go

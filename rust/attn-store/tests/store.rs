@@ -108,6 +108,26 @@ async fn whoever_acts_on_a_closed_session_can_tell_that_it_is_closed() {
 }
 
 #[tokio::test]
+async fn text_that_is_edited_live_is_refused_when_it_would_be_saved_altered() {
+    let (dir, world) = a_folder();
+    let store = &world.store;
+    let damaged = "CAST(x'7b2261223a22ff227d' AS TEXT)";
+    let statements = [
+        format!(
+            "INSERT INTO live_docs (path, written_rev, written) VALUES ('/file', 1, {damaged}), ('/op', 1, '{{}}')"
+        ),
+        format!("INSERT INTO live_doc_ops (path, rev, entry) VALUES ('/op', 2, {damaged})"),
+        format!(
+            "INSERT INTO attndoc_sidecar (profile_id, doc_key, state, updated_at) VALUES ('p', 'doc', {damaged}, '')"
+        ),
+    ];
+    play::execute(&dir.path().join("home.db"), &statements);
+    assert!(store.live_doc("/file").await.is_err());
+    assert!(store.live_doc("/op").await.is_err());
+    assert!(store.attndoc_sidecar("p", "doc").await.is_err());
+}
+
+#[tokio::test]
 async fn a_home_desktop_that_cannot_be_put_first_keeps_its_tiles() {
     let (dir, world) = a_folder();
     let store = &world.store;

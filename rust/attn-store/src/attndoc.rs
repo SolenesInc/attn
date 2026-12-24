@@ -40,8 +40,8 @@ fn op(row: &Row) -> rusqlite::Result<AttnDocSidecarOp> {
         rev: row.get(0)?,
         op_id: row.get(1)?,
         client_id: row.get(2)?,
-        ops: row.get(3)?,
-        author: row.get(4)?,
+        ops: row.unaltered(3)?,
+        author: row.unaltered(4)?,
         created_at: row.get(5)?,
     })
 }
@@ -76,7 +76,7 @@ impl Store {
                     profile_id: row.get(0)?,
                     doc_key: row.get(1)?,
                     rev: row.get(2)?,
-                    state: row.get(3)?,
+                    state: row.unaltered(3)?,
                     updated_at: row.get(4)?,
                 })
             };
