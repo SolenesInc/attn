@@ -151,6 +151,20 @@ func (r *routineWorld) awaitOwed(step, line string) {
 	r.awaitLine(step, line)
 }
 
+func (r *routineWorld) awaitWaiting(step, line string) {
+	r.t.Helper()
+	r.awaitState(r.bot.SessionID, protocol.SessionStateWaitingInput)
+	r.awaitLine(step, line)
+}
+
+func (r *routineWorld) awaitState(session protocol.SessionID, state protocol.SessionState) {
+	r.t.Helper()
+	r.t.Logf("the session %s becomes %s", session, state)
+	testworld.AwaitSessionFromConnect(r.App(), string(session), func(s protocol.Session) bool {
+		return s.State == state && (state != protocol.SessionStateWaitingInput || protocol.Deref(s.TurnOwed))
+	})
+}
+
 func (r *routineWorld) awaitLine(step, line string) {
 	r.t.Helper()
 	r.t.Logf("%s: the bot's last line becomes %q", step, line)
@@ -230,7 +244,7 @@ func TestARoutineRunThatCouldNotFinishIsShownOnceAndStaysTheBotsLastLine(t *test
 		t.Fatalf("after a run whose agent did not start: the bot chat's cards of runs are %q, want a third that starts with %q", texts, notStarted)
 	}
 	phone.expect("waiting", texts[2])
-	r.awaitOwed("after a run whose agent did not start", next)
+	r.awaitWaiting("after a run whose agent did not start", next)
 	setSetting(t, r.app, "claude_chat_executable", "")
 
 	r.hourly("Water check", "Check the water.")
@@ -260,5 +274,50 @@ func TestAFailedRoutineRunIsShownOnceThroughARestart(t *testing.T) {
 			r.advance(daemon.AutomationScheduleTick)
 			r.requireRunCards("after a second restart", line)
 		})
+	}
+}
+
+func TestARoutineThatStartsLeavesABotThatAskedAQuestionWaiting(t *testing.T) {
+	w := newTitlingWorld(t, fakeagent.Claude)
+	w.AnswerHeadlessTasks(func(task *fakeagent.HeadlessTask) {
+		switch {
+		case task.Prompt == "start the server":
+			task.AnswerWithCacheThenIdle("The server runs. Which page first?", 1000, 5*time.Minute, "serve")
+		case task.Prompt == fakeagent.IdlePrompt:
+			task.SetBackgroundTasks("serve")
+		case strings.Contains(task.Prompt, "Classify how this assistant message ends"):
+			task.Answer(`{"verdict":"WAITING"}`)
+		case strings.Contains(task.Prompt, "Check the rent."):
+			task.Answer(noReply)
+		default:
+			task.Answer("Serve the pages")
+		}
+	})
+	r := &routineWorld{world: w, t: t, app: w.App(), cli: w.Client()}
+	turnBotsOn(t, r.app)
+	r.bot = runBot[protocol.Bot](t, r.cli, "bot new", command.BotNewArgs{Name: "Ledger"})
+	r.awaitState(r.bot.SessionID, protocol.SessionStateIdle)
+	rent := r.hourly("Rent check", "Check the rent.")
+	r.say(r.bot.SessionID, "start the server")
+	r.awaitState(r.bot.SessionID, protocol.SessionStateWaitingInput)
+	mark := len(r.app.Log())
+	r.run("Rent check")
+	r.awaitOutcome(rent.ID, "no_reply")
+	for _, raw := range r.app.Log()[mark:] {
+		var sent struct {
+			Session  *protocol.Session  `json:"session"`
+			Sessions []protocol.Session `json:"sessions"`
+		}
+		if err := json.Unmarshal(raw, &sent); err != nil {
+			t.Fatal(err)
+		}
+		if sent.Session != nil {
+			sent.Sessions = append(sent.Sessions, *sent.Session)
+		}
+		for _, session := range sent.Sessions {
+			if session.ID == r.bot.SessionID && session.State != protocol.SessionStateWaitingInput {
+				t.Errorf("as the routine ran, the bot that asked a question became %s, want %s", session.State, protocol.SessionStateWaitingInput)
+			}
+		}
 	}
 }

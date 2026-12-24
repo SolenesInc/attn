@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -101,7 +102,7 @@ func (d *Daemon) runBotShow(_ context.Context, c command.Caller, a command.BotSh
 	return wire, nil
 }
 
-func (d *Daemon) runBotNew(_ context.Context, c command.Caller, a command.BotNewArgs) (any, error) {
+func (d *Daemon) runBotNew(ctx context.Context, c command.Caller, a command.BotNewArgs) (any, error) {
 	profile, err := d.botsProfile(c)
 	if err != nil {
 		return nil, err
@@ -110,7 +111,15 @@ func (d *Daemon) runBotNew(_ context.Context, c command.Caller, a command.BotNew
 	if err != nil {
 		return nil, err
 	}
-	return d.botWire(b), nil
+	wire := d.botWire(b)
+	end, ended, err := d.newestEnd(ctx, protocol.SessionID(b.SessionID))
+	if err != nil {
+		d.logf("bots: read whether %s started: %v", b.Name, err)
+	}
+	if ended && end.NotStarted {
+		wire.NotStarted = protocol.Ptr(cmp.Or(end.Message, end.Why()))
+	}
+	return wire, nil
 }
 
 func (d *Daemon) runBotSet(ctx context.Context, c command.Caller, a command.BotSetArgs) (any, error) {

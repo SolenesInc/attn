@@ -1022,7 +1022,7 @@ fn pane_of(state: &State, session: &str) -> Option<String> {
 
 fn says_nothing_yet(state: &State, session: &str) -> bool {
     (state.facts.chats.get(session)).is_some_and(|chat| {
-        (chat.rows()).all(|row| row.kind() == Some(attn_client::chat::RowKind::Notice))
+        (chat.rows()).all(|row| matches!(row.kind(), Some(RowKind::Notice | RowKind::End)))
     })
 }
 

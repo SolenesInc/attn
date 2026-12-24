@@ -357,6 +357,9 @@ func (d *Daemon) subscribeRoutineRuns() {
 		session := protocol.SessionID(ev.Subject)
 		switch policy := d.monitors().monitor(session).Policy(); {
 		case policy.Routine:
+			if view, ok := d.sessionEventView(session, ev); ok && view.State.V.State == protocol.SessionStateWorking {
+				d.life.Go("routineAgentStarted", func() { d.routineAgentStarted(session) })
+			}
 			d.life.Go("settleRoutineChat", func() { d.settleRoutines(func(chat store.RoutineChat) bool { return chat.Session == session }) })
 		case policy.Bot:
 			d.life.Go("settleBotRoutines", func() {

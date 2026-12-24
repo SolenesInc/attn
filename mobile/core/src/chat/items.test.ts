@@ -294,6 +294,8 @@ it('keeps the keys of what it shows when older rows arrive before it', () => {
 it.each([
   ['a stopped turn', [user('u'), stopped('e')], 'idle', true],
   ['a stopped turn with a card after it', [stopped('e'), card('k')], 'idle', true],
+  ['a stopped turn with a note after it', [stopped('e'), notice('n', 'info')], 'idle', true],
+  ['a start that was tried again and worked', [stopped('e'), notice('n', 'continued')], 'idle', false],
   ['an answered turn', [stopped('e'), user('u'), says('a'), turn('t')], 'idle', false],
   ['a turn that runs again', [stopped('e')], 'working', false],
 ] as const)('offers Continue after %s: %s', (_, rows, status, expected) => {

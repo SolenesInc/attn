@@ -342,6 +342,30 @@ describe('a live chat', () => {
     ),
   )
 
+  it.effect('names the bot whose agent did not start, with its error', () =>
+    opened(
+      (w) =>
+        Effect.gen(function* () {
+          yield* shows(
+            w,
+            chatOf([
+              {
+                _tag: 'end',
+                id: 'end/start',
+                entry: 1,
+                outcome: 'failed',
+                notStarted: true,
+                harness: 'claude',
+                message: 'attn cannot read its key for agent tools',
+              },
+            ]),
+          )
+          yield* sees(w, 'Tally did not start: attn cannot read its key for agent tools')
+        }),
+      { ...ordinary, title: 'Tally', bot: 'bot-tally' },
+    ),
+  )
+
   it.effect('says a turn was stopped outside its work, and continues it', () =>
     opened((w) =>
       Effect.gen(function* () {

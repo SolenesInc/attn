@@ -118,6 +118,8 @@ type LaunchRequest struct {
 	Lifecycle string
 	// Owner is the Harness.Owner the home planned the launch with.
 	Owner string
+	// KeepsFailedStart, for a chat, shows an agent that does not start as an entry in the chat, and Launch succeeds.
+	KeepsFailedStart bool
 }
 
 func (r LaunchRequest) Normalize(facts AdapterFacts) LaunchRequest {

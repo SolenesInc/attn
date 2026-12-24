@@ -29,6 +29,9 @@ type StartupRecovery struct{}
 // LinkCompaction is a compaction that a harness owning the session's state reports while no run is open.
 type LinkCompaction struct{}
 
+// RoutineStart is whether an agent started for a run of the resting bot's routine, in a chat that is not the bot's own.
+type RoutineStart struct{}
+
 type RuntimeLost struct{}
 
 type pluginDriverSilent struct{}
@@ -38,6 +41,7 @@ func (pluginDriverSilent) isSessionStateCause()  {}
 func (resolverObservation) isSessionStateCause() {}
 func (LinkTurn) isSessionStateCause()            {}
 func (LinkCompaction) isSessionStateCause()      {}
+func (RoutineStart) isSessionStateCause()        {}
 func (StartupRecovery) isSessionStateCause()     {}
 func (RuntimeLost) isSessionStateCause()         {}
 
@@ -71,6 +75,8 @@ func EffectsOf(cause Cause) (Effects, bool) {
 		return Effects{Touch: true, Broadcast: true}, true
 	case LinkCompaction:
 		return Effects{Broadcast: true}, true
+	case RoutineStart:
+		return Effects{Touch: true, Broadcast: true}, true
 	case StartupRecovery:
 		return Effects{}, true
 	case RuntimeLost:
@@ -92,6 +98,8 @@ func CauseName(cause Cause) string {
 		return "link_turn"
 	case LinkCompaction:
 		return "link_compaction"
+	case RoutineStart:
+		return "routine_start"
 	case StartupRecovery:
 		return "startup_recovery"
 	case RuntimeLost:
@@ -172,6 +180,20 @@ func (m *Monitor) applyStates(changes []Change) bool {
 	return true
 }
 
+func (m *Monitor) takesRoutineStartLocked(state string) bool {
+	if !m.policy.Bot {
+		return false
+	}
+	switch m.state.State {
+	case protocol.SessionStateIdle:
+		return state == protocol.StateWaitingInput
+	case protocol.SessionStateWaitingInput:
+		return state == protocol.StateIdle && m.state.Cause != CauseName(resolverObservation{})
+	default:
+		return false
+	}
+}
+
 func (m *Monitor) applyStateLocked(change Change, endedSnooze *time.Time, ended *[]Run) bool {
 	previous := m.state.State
 	if resolver, ok := change.Cause.(resolverObservation); ok {
@@ -179,6 +201,9 @@ func (m *Monitor) applyStateLocked(change Change, endedSnooze *time.Time, ended 
 	}
 	if _, ok := change.Cause.(LinkCompaction); ok {
 		return m.compactionStateLocked(change)
+	}
+	if _, ok := change.Cause.(RoutineStart); ok && !m.takesRoutineStartLocked(change.State) {
+		return false
 	}
 	if !m.changeStateLocked(change.State, change.Cause, change.RequestStartedAt, m.registry.host.Clock().Wall()) {
 		return false

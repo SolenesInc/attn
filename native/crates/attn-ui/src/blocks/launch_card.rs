@@ -127,7 +127,11 @@ impl LaunchCard {
 
     /// The card high in a tile of its own, which scrolls when the card is taller.
     pub fn build(self, t: &Tokens) -> El {
-        let card = self.card(t);
+        LaunchCard::placed(self.card(t), t)
+    }
+
+    /// Where [`LaunchCard::build`] stands a card made with [`LaunchCard::card`].
+    pub fn placed(card: El, t: &Tokens) -> El {
         let placed = col()
             .w_full()
             .shrink()

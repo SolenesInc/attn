@@ -279,7 +279,9 @@ export const wasStopped = (rows: ReadonlyArray<ChatRow>): boolean => {
 }
 
 export const canContinue = ({ rows, state }: Pick<ChatView, 'rows' | 'state'>): boolean =>
-  state?.status === 'idle' && lastStep(rows)?._tag === 'end'
+  state?.status === 'idle' &&
+  rows.findLast((row) => row._tag !== 'card' && !(row._tag === 'notice' && row.event !== 'continued'))
+    ?._tag === 'end'
 
 export type ComposerAction = 'Send' | 'Stop' | 'Steer' | 'Queue'
 
