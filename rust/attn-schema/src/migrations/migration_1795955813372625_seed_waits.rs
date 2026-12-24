@@ -6,7 +6,7 @@ use attn_rt::golang::{rfc3339_nano, zero_time};
 use rusqlite::{Connection, params};
 
 use crate::error::{Error, Result};
-use crate::go_json_late::{self as go_json, Value};
+use crate::go_json::{self, Value};
 use crate::go_time;
 use crate::scan::{self, Text};
 
@@ -121,7 +121,7 @@ fn move_reminders_alone_to_waits(tx: &Connection) -> Result<()> {
     Ok(())
 }
 
-fn read_reminder(stored: &[u8]) -> std::result::Result<Reminder, String> {
+fn read_reminder(stored: &[u8]) -> Result<Reminder> {
     const GO_TYPE: &str = r#"struct { Message string "json:\"message\""; SetAt time.Time "json:\"set_at\""; SetBy string "json:\"set_by\"" }"#;
     let json = go_json::unmarshal(stored)?;
     let mut reminder = Reminder {
@@ -149,7 +149,7 @@ fn read_reminder(stored: &[u8]) -> std::result::Result<Reminder, String> {
             (Some("set_at"), Value::String(text)) => {
                 match go_time::parse_rfc3339(text.as_bytes()) {
                     Ok(at) => reminder.set_at = at,
-                    Err(why) => return Err(mismatch.unwrap_or(why)),
+                    Err(why) => return Err(mismatch.unwrap_or_else(|| Error::new(why))),
                 }
             }
             (Some("set_at"), _) => {

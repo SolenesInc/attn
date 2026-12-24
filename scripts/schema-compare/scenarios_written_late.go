@@ -440,6 +440,7 @@ func waitScenarios() []scenario {
 		"", "{", "[]", "5", `"s"`, "true", `{"message":5}`, `{"set_by":[]}`, `{"Message":{}}`, `{"set_at":5}`, `{"SET_AT":{}}`,
 		`{"set_at":[]}`, `{"set_at":true}`, `{"message":5,"set_at":"bad"}`, `{"set_at":"bad","message":5}`, `{"message":5,"set_at":5}`,
 		`{"set_at":5,"set_by":1}`, `{"message":5,"set_at":"2026"} x`, "{\"set_at\":\"\xff\"}", "\xff",
+		"{\"message\":\"\\\xff\"}", "{\"message\":\"\\u00\xff0\"}",
 	)
 	for i, written := range bad {
 		found = append(found, wlLate(seedWaits, fmt.Sprintf("bad reminder %d", i), join(wlCollection(3, "seeds", "[]"), alone("a", "t", written))...))

@@ -2,9 +2,9 @@
 
 use rusqlite::{Connection, params};
 
-use crate::documents_late::read_collection;
+use crate::documents::read_collection;
 use crate::error::{Error, Result};
-use crate::go_json_late::{self as go_json, Id, Json, Numbers};
+use crate::go_json::{self, Id, Json, Numbers};
 use crate::scan;
 
 type Rewrite = fn(&mut Json<'_>, Id) -> bool;
@@ -21,7 +21,9 @@ pub(super) fn apply(tx: &Connection) -> Result<()> {
         ("seeds", rename_evidence_file_keys),
     ];
     for (collection, rewrite) in collections {
-        if let Some(table) = read_collection(tx, "core/garden", collection)? {
+        if let Some(table) =
+            read_collection(tx, "core/garden", collection)?.map(|found| found.table)
+        {
             rewrite_seed_file_key_documents(tx, &table, rewrite)?;
         }
     }

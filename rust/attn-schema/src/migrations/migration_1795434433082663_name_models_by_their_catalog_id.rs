@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, HashSet};
 use rusqlite::{Connection, params};
 
 use crate::error::{Context, Error, Result};
-use crate::go_json_late::{self as go_json, Id, Json, Numbers};
+use crate::go_json::{self, Id, Json, Numbers};
 use crate::scan::{self, Text};
 
 pub(super) fn apply(tx: &Connection) -> Result<()> {

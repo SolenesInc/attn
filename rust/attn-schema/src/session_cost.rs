@@ -2,14 +2,21 @@
 
 use std::collections::BTreeMap;
 
-use attn_rt::golang::text::equal_fold;
+use attn_rt::golang;
 use attn_transcript::sessioncost::{LedgerKey, Usage};
-use serde::Serialize;
+use serde::{Serialize, Serializer};
 
 use crate::error::Result;
-use crate::go_json::{self, Target};
+use crate::go_json::{self, Target, field};
 
-pub(crate) type Ledger = BTreeMap<LedgerKey, Usage>;
+/// Go's sessioncost.Ledger in a state: nil differs from empty while it is rekeyed, and both are left out when written.
+pub(crate) type Ledger = Option<BTreeMap<LedgerKey, Usage>>;
+
+#[derive(Clone, Default, Serialize)]
+pub(crate) struct SessionCostSourceState {
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub cursor: String,
+}
 
 #[derive(Clone, Default, Serialize)]
 pub(crate) struct SessionCostObservation {
@@ -22,23 +29,41 @@ pub(crate) struct SessionCostObservation {
     pub usage: Usage,
 }
 
-#[derive(Default)]
+#[derive(Default, Serialize)]
 pub(crate) struct SessionCostState {
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub initialized: bool,
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub cursor: String,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub usage_unavailable: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub measurement_incomplete: bool,
-    /// Each source's cursor.
-    pub sources: BTreeMap<String, String>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub sources: BTreeMap<String, SessionCostSourceState>,
+    #[serde(skip_serializing_if = "no_rows", serialize_with = "write_ledger")]
     pub ledger: Ledger,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub observations: BTreeMap<String, SessionCostObservation>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub finalized: Vec<String>,
 }
 
-fn field(name: &str, fields: &[&'static str]) -> Option<&'static str> {
-    let exact = fields.iter().find(|field| **field == name);
-    let folded = || fields.iter().find(|field| equal_fold(field, name));
-    exact.or_else(folded).copied()
+pub(crate) fn no_rows(ledger: &Ledger) -> bool {
+    ledger.as_ref().is_none_or(BTreeMap::is_empty)
+}
+
+pub(crate) fn write_ledger<S: Serializer>(
+    ledger: &Ledger,
+    to: S,
+) -> std::result::Result<S::Ok, S::Error> {
+    let mut rows: Vec<(String, &Usage)> = ledger
+        .iter()
+        .flatten()
+        .map(|(key, usage)| (key.to_string(), usage))
+        .collect();
+    rows.sort_by(|a, b| a.0.cmp(&b.0));
+    to.collect_map(rows)
 }
 
 fn set<T>(into: &mut T, value: Option<T>) {
@@ -49,7 +74,7 @@ fn set<T>(into: &mut T, value: Option<T>) {
 
 pub(crate) fn decode_session_cost_state(raw: &[u8]) -> Result<SessionCostState> {
     let mut state = SessionCostState::default();
-    if String::from_utf8_lossy(raw).trim().is_empty() {
+    if golang::tolerant_text(raw).trim().is_empty() {
         return Ok(state);
     }
     let value = go_json::valid(raw)?;
@@ -85,18 +110,19 @@ pub(crate) fn decode_session_cost_state(raw: &[u8]) -> Result<SessionCostState> 
                     Some(sources) => {
                         for (id, value) in sources {
                             let cursor = source_cursor(&at.at(&id), value)?;
-                            state.sources.insert(id, cursor);
+                            state.sources.insert(id, SessionCostSourceState { cursor });
                         }
                     }
                 }
             }
             Some("ledger") => match at.object(value, "sessioncost.Ledger")? {
-                None => state.ledger.clear(),
+                None => state.ledger = None,
                 Some(rows) => {
+                    let ledger = state.ledger.get_or_insert_default();
                     for (key, value) in rows {
                         let mut usage = Usage::default();
                         decode_usage(&at.at(&key), value, &mut usage)?;
-                        state.ledger.insert(LedgerKey::parse(&key), usage);
+                        ledger.insert(LedgerKey::parse(&key), usage);
                     }
                 }
             },

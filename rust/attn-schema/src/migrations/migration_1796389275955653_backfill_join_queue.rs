@@ -2,11 +2,10 @@
 
 use std::collections::BTreeMap;
 
-use attn_rt::golang;
 use rusqlite::{Connection, params};
 
 use crate::error::{Error, Result};
-use crate::go_json_late::{self as go_json, Parser};
+use crate::go_json::{self, Parser};
 use crate::scan::{self, Text};
 
 pub(super) fn apply(tx: &Connection) -> Result<()> {
@@ -28,12 +27,15 @@ pub(super) fn apply(tx: &Connection) -> Result<()> {
     Ok(())
 }
 
-fn joining_queue_after_name(spec: &[u8]) -> std::result::Result<Vec<u8>, String> {
+fn joining_queue_after_name(spec: &[u8]) -> Result<Vec<u8>> {
     let mut stream = Parser::new(spec, 0);
     stream.in_streamed_object = true;
     stream.skip_space();
     if stream.peek() != Some(b'{') {
-        return Err(format!("spec_json is not an object: {}", quoted(spec)));
+        return Err(Error::new(format!(
+            "spec_json is not an object: {}",
+            go_json::quote_bytes(spec)
+        )));
     }
     stream.at += 1;
     let mut out = vec![b'{'];
@@ -41,9 +43,7 @@ fn joining_queue_after_name(spec: &[u8]) -> std::result::Result<Vec<u8>, String>
         if out.len() > 1 {
             out.push(b',');
         }
-        let mut quoted = String::new();
-        go_json::write_string(&mut quoted, key, true);
-        out.extend_from_slice(quoted.as_bytes());
+        out.extend_from_slice(go_json::write_string(key).as_bytes());
         out.push(b':');
         out.extend_from_slice(value);
     };
@@ -63,10 +63,7 @@ fn joining_queue_after_name(spec: &[u8]) -> std::result::Result<Vec<u8>, String>
     Ok(out)
 }
 
-fn next_key(
-    stream: &mut Parser<'_>,
-    after_member: bool,
-) -> std::result::Result<Option<String>, String> {
+fn next_key(stream: &mut Parser<'_>, after_member: bool) -> Result<Option<String>> {
     const ENDED: &str = "unexpected end of JSON input";
     stream.skip_space();
     let before = stream.at;
@@ -88,7 +85,7 @@ fn next_key(
     }
     let not_a_name = "object member name must be a string";
     let read = match next {
-        None => return Err(ENDED.into()),
+        None => return Err(Error::new(ENDED)),
         Some(b'}' | b']') => return Ok(None),
         Some(b'"') => {
             return stream
@@ -96,7 +93,7 @@ fn next_key(
                 .map(Some)
                 .map_err(|e| e.words("unexpected EOF"));
         }
-        Some(b'{' | b'[') => return Err(not_a_name.into()),
+        Some(b'{' | b'[') => return Err(Error::new(not_a_name)),
         Some(b'n') => stream.literal("null", go_json::Value::Null),
         Some(b't') => stream.literal("true", go_json::Value::Null),
         Some(b'f') => stream.literal("false", go_json::Value::Null),
@@ -108,15 +105,12 @@ fn next_key(
         }
     };
     match read {
-        Ok(_) => Err(not_a_name.into()),
+        Ok(_) => Err(Error::new(not_a_name)),
         Err(refused) => Err(refused.words("unexpected EOF")),
     }
 }
 
-fn member_value<'a>(
-    stream: &mut Parser<'_>,
-    spec: &'a [u8],
-) -> std::result::Result<&'a [u8], String> {
+fn member_value<'a>(stream: &mut Parser<'_>, spec: &'a [u8]) -> Result<&'a [u8]> {
     stream.skip_space();
     if stream.peek() == Some(b':') {
         stream.at += 1;
@@ -130,17 +124,4 @@ fn member_value<'a>(
     let read = stream.value();
     read.map_err(|refused| refused.words("unexpected EOF"))?;
     Ok(&spec[start..stream.at])
-}
-
-fn quoted(text: &[u8]) -> String {
-    let mut out = String::from('"');
-    for chunk in text.utf8_chunks() {
-        let quoted = golang::quote(chunk.valid());
-        out.push_str(&quoted[1..quoted.len() - 1]);
-        for byte in chunk.invalid() {
-            out.push_str(&format!("\\x{byte:02x}"));
-        }
-    }
-    out.push('"');
-    out
 }

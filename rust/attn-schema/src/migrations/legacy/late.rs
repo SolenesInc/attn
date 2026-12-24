@@ -3,17 +3,14 @@
 mod automation_ids_migration;
 mod delegation_preferences;
 mod desktop_focus;
-mod documents;
 mod garden_profiles;
 mod garden_watch_migration;
-mod go_json;
 mod launch_desktops;
 mod legacy_desktop_writer;
 mod legacy_migration_policy;
 mod profile_conversion;
 mod profile_migration;
 mod profiles;
-mod session_cost;
 
 use std::collections::{BTreeMap, HashSet};
 use std::time::SystemTime;
@@ -23,8 +20,11 @@ use attn_garden::garden;
 use attn_rt::{clock, golang};
 use rusqlite::{Connection, Params, Row, params};
 
+use crate::documents::{collection_id, table_name};
 use crate::error::{Context, Error, Result};
+use crate::go_json::{self, Target};
 use crate::scan::{self, Text};
+use crate::session_cost::decode_session_cost_state;
 use crate::sqlite::{column_exists, table_exists};
 
 pub(super) use delegation_preferences::apply_migration_153;
@@ -736,7 +736,7 @@ fn fold_model_lists(lists: &[Text]) -> Result<Vec<String>> {
     let mut folded = Vec::new();
     let mut seen = HashSet::new();
     for raw in lists.iter().filter(|raw| !raw.is_empty()) {
-        let entries = go_json::string_list(&raw.0).map_err(|err| {
+        let entries = go_json::unmarshal_strings(&raw.0).map_err(|err| {
             Error::new(format!(
                 "automode_config model list {}: {err}",
                 go_json::quote_bytes(&raw.0)
@@ -767,7 +767,7 @@ pub(super) fn apply_migration_125(conn: &Connection) -> Result<()> {
     };
     let blank = golang::tolerant_text(&raw.0).trim().is_empty();
     let raw: &[u8] = if blank { b"[]" } else { &raw.0 };
-    let Ok(lines) = go_json::string_list(raw) else {
+    let Ok(lines) = go_json::unmarshal_strings(raw) else {
         return Ok(());
     };
     let notes = lines.unwrap_or_default().into_iter();
@@ -793,7 +793,7 @@ pub(super) fn apply_migration_126(conn: &Connection) -> Result<()> {
     let Some(collection) = found else {
         return Ok(());
     };
-    let table = documents::table_name(collection);
+    let table = table_name(collection);
     let updates = reslugged(conn, &table)?;
     let stamp = golang::sortable(now());
     for (id, body) in updates {
@@ -812,22 +812,21 @@ fn reslugged(conn: &Connection, table: &str) -> Result<Vec<(Text, Text)>> {
     while let Ok(Some(row)) = rows.next() {
         let id = scan::text(row, 0)?;
         let raw = scan::text(row, 1)?;
-        let Ok(decoded) = go_json::parse(&raw.0) else {
+        let target = Target::of("");
+        let Ok(members) = go_json::valid(&raw.0)
+            .and_then(|value| target.object(value, "map[string]jsontext.Value"))
+        else {
             continue;
         };
-        let members = match decoded.kind {
-            go_json::Kind::Object(members) => Some(members),
-            go_json::Kind::Null => None,
-            _ => continue,
-        };
+        let is_nil = members.is_none();
         let mut body: BTreeMap<String, Vec<u8>> = members
-            .iter()
+            .into_iter()
             .flatten()
-            .map(|(name, value)| (name.clone(), value.raw.to_vec()))
+            .map(|(name, value)| (name, go_json::raw_message(value)))
             .collect();
         let member = |name: &str| {
             let raw = body.get(name)?;
-            go_json::parse(raw).ok()?.string()
+            target.string(go_json::valid(raw).ok()?).ok()?
         };
         let title = member("title").unwrap_or_default();
         let slug = member("step_slug").unwrap_or_default();
@@ -835,13 +834,12 @@ fn reslugged(conn: &Connection, table: &str) -> Result<Vec<(Text, Text)>> {
         if wanted == slug {
             continue;
         }
-        if members.is_none() {
+        if is_nil {
             return Err(Error::new("assignment to entry in nil map"));
         }
-        let encoded = golang::json(&wanted).map_err(|err| Error::new(err.to_string()))?;
+        let encoded = go_json::write_string(&wanted);
         body.insert("step_slug".to_string(), encoded.into_bytes());
-        let next = go_json::raw_object(&body).map_err(|err| Error::new(err.to_string()))?;
-        updates.push((id, Text(next)));
+        updates.push((id, Text(go_json::object(&body))));
     }
     Ok(updates)
 }
@@ -992,7 +990,7 @@ fn decode_string_list(raw: &Text, field: &str) -> Result<Vec<String>> {
     if raw.is_empty() {
         return Ok(Vec::new());
     }
-    let list = go_json::string_list(&raw.0)
+    let list = go_json::unmarshal_strings(&raw.0)
         .map_err(|err| Error::new(format!("automode config {field} is not a JSON list: {err}")))?;
     Ok(list.unwrap_or_default())
 }
@@ -1106,9 +1104,9 @@ pub(super) fn apply_migration_145(conn: &Connection) -> Result<()> {
 			ON automation_continuity_bindings(definition_id,seed_id) WHERE status='active' AND seed_id<>'';
 	",
     )?;
-    let dispatches = collection_id(conn, garden::COLLECTION_DISPATCHES)?;
+    let dispatches = collection_id(conn, garden::NAMESPACE, garden::COLLECTION_DISPATCHES)?;
     if let Some(dispatches) = dispatches {
-        let table = documents::table_name(dispatches);
+        let table = table_name(dispatches);
         conn.execute_batch(&format!(
             "UPDATE automation_runs SET seed_id=COALESCE((SELECT json_extract(body,'$.crown') FROM {table} WHERE id=automation_runs.session_id),'') WHERE seed_id=''"
         ))?;
@@ -1174,15 +1172,6 @@ pub(super) fn apply_migration_145(conn: &Connection) -> Result<()> {
     Ok(())
 }
 
-fn collection_id(conn: &Connection, collection: &str) -> Result<Option<i64>> {
-    query_row(
-        conn,
-        "SELECT id FROM document_collections WHERE namespace=? AND collection=?",
-        [garden::NAMESPACE, collection],
-        |row| int64(row, 0),
-    )
-}
-
 fn mint_automation_migration_seed_id(conn: &Connection) -> Result<String> {
     for _ in 0..10 {
         let seed_id = garden::new_id();
@@ -1198,14 +1187,14 @@ fn mint_automation_migration_seed_id(conn: &Connection) -> Result<String> {
         if used != 0 {
             continue;
         }
-        let Some(seeds) = collection_id(conn, garden::COLLECTION_SEEDS)? else {
+        let Some(seeds) = collection_id(conn, garden::NAMESPACE, garden::COLLECTION_SEEDS)? else {
             return Ok(seed_id);
         };
         let planted = query_one(
             conn,
             &format!(
                 "SELECT EXISTS(SELECT 1 FROM {} WHERE id=?)",
-                documents::table_name(seeds)
+                table_name(seeds)
             ),
             [&seed_id],
             |row| scan::int(row, 0),
@@ -1341,7 +1330,7 @@ fn migrate_session_cost_tiers(conn: &Connection, version: i64, only_model: &str)
         costs.insert(scan::text(row, 0)?, scan::text(row, 1)?);
     }
     for (id, raw) in costs {
-        let mut state = match session_cost::decode_session_cost_state(&raw.0) {
+        let mut state = match decode_session_cost_state(&raw.0) {
             Ok(state) => state,
             Err(err) => {
                 crate::log(format_args!(
@@ -1429,10 +1418,7 @@ pub(super) fn apply_migration_157(conn: &Connection) -> Result<()> {
         collection_ids.push(int64(row, 0)?);
     }
     for id in collection_ids {
-        conn.execute_batch(&format!(
-            "DROP TABLE IF EXISTS {}",
-            documents::table_name(id)
-        ))?;
+        conn.execute_batch(&format!("DROP TABLE IF EXISTS {}", table_name(id)))?;
     }
     for query in [
         "DELETE FROM document_collections WHERE namespace LIKE 'app/%'",

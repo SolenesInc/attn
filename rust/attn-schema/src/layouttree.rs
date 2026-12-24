@@ -4,9 +4,10 @@
 use attn_garden::layouttree::{Node, Tab, TileWindow};
 use attn_markdown::nested::deep;
 
-use crate::go_json_late::{self as go_json, Id, Json, Value};
+use crate::error::{Error, Result};
+use crate::go_json::{self, Id, Json, Value};
 
-pub(crate) fn decode_layout(text: &[u8]) -> Result<Node, String> {
+pub(crate) fn decode_layout(text: &[u8]) -> Result<Node> {
     if attn_rt::golang::tolerant_text(text).trim().is_empty() {
         return Ok(Node::default());
     }
@@ -24,7 +25,7 @@ pub(crate) fn decode_layout(text: &[u8]) -> Result<Node, String> {
 struct Reading<'a> {
     json: &'a Json<'a>,
     path: Vec<String>,
-    mismatch: Option<String>,
+    mismatch: Option<Error>,
 }
 
 impl Reading<'_> {

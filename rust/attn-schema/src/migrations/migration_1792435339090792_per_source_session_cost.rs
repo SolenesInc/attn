@@ -4,13 +4,14 @@ use std::collections::BTreeMap;
 
 use attn_rt::gojson::is_default;
 use attn_rt::golang;
-use attn_transcript::sessioncost::Usage;
 use rusqlite::{Connection, params};
-use serde::{Serialize, Serializer};
+use serde::Serialize;
 
 use crate::error::{Context, Error, Result};
 use crate::scan;
-use crate::session_cost::{Ledger, SessionCostObservation, decode_session_cost_state};
+use crate::session_cost::{
+    Ledger, SessionCostObservation, decode_session_cost_state, no_rows, write_ledger,
+};
 
 #[derive(Default, Serialize)]
 struct Source {
@@ -22,10 +23,7 @@ struct Source {
     usage_unavailable: bool,
     #[serde(skip_serializing_if = "is_default")]
     measurement_incomplete: bool,
-    #[serde(
-        skip_serializing_if = "BTreeMap::is_empty",
-        serialize_with = "ledger_rows"
-    )]
+    #[serde(skip_serializing_if = "no_rows", serialize_with = "write_ledger")]
     ledger: Ledger,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     observations: BTreeMap<String, SessionCostObservation>,
@@ -39,15 +37,6 @@ struct State {
     initialized: bool,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     sources: BTreeMap<String, Source>,
-}
-
-fn ledger_rows<S: Serializer>(ledger: &Ledger, to: S) -> std::result::Result<S::Ok, S::Error> {
-    let mut rows: Vec<(String, &Usage)> = ledger
-        .iter()
-        .map(|(key, usage)| (key.to_string(), usage))
-        .collect();
-    rows.sort_by(|a, b| a.0.cmp(&b.0));
-    to.collect_map(rows)
 }
 
 pub(super) fn apply(tx: &Connection) -> Result<()> {
@@ -71,10 +60,10 @@ pub(super) fn apply(tx: &Connection) -> Result<()> {
             true => legacy.cursor,
             false => String::new(),
         };
-        for (source, cursor) in legacy.sources {
+        for (source, state) in legacy.sources {
             let kept = Source {
                 initialized: true,
-                cursor,
+                cursor: state.cursor,
                 ..Source::default()
             };
             converted.sources.insert(source, kept);
@@ -82,7 +71,7 @@ pub(super) fn apply(tx: &Connection) -> Result<()> {
         if !legacy_cursor.is_empty()
             || legacy.usage_unavailable
             || legacy.measurement_incomplete
-            || !legacy.ledger.is_empty()
+            || !no_rows(&legacy.ledger)
             || !legacy.observations.is_empty()
             || !legacy.finalized.is_empty()
         {

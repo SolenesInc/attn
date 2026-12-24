@@ -6,10 +6,11 @@ use attn_garden::layouttree::{
     Node, TileLeaf, encode_layout, has_tile, layout_empty, leaf_ids, next_in_position, remove,
     replace_tile, tile_leaves,
 };
+use attn_rt::golang;
 use rusqlite::{Connection, params};
 
 use crate::error::{Error, Result};
-use crate::go_json_late::{self as go_json, Value};
+use crate::go_json::{self, Value};
 use crate::layouttree::decode_layout;
 use crate::scan::{self, Text};
 
@@ -60,7 +61,7 @@ pub(super) fn apply(tx: &Connection) -> Result<()> {
         }
         tx.execute(
             r#"UPDATE desktops SET tree_json = ?, active_pane_id = ?, focus_history = ? WHERE id = ?"#,
-            params![tree, active, go_json::marshal_strings(Some(&kept)), id],
+            params![tree, active, golang::json(&kept).map_err(|err| Error::new(err.to_string()))?, id],
         )?;
     }
     Ok(())

@@ -4,12 +4,13 @@ use std::collections::HashMap;
 use std::fmt::Write as _;
 
 use attn_markdown::nested::deep;
+use attn_rt::golang;
 use rusqlite::{Connection, params};
 use sha2::{Digest, Sha256};
 
-use crate::documents_late::read_collection;
+use crate::documents::read_collection;
 use crate::error::{Context, Error, Result};
-use crate::go_json_late::{self as go_json, Id, Json, Numbers};
+use crate::go_json::{self, Id, Json, Numbers};
 use crate::scan::{self, Text};
 
 const TRIGGERS_AND_TABLE: &[&str] = &[
@@ -133,10 +134,12 @@ fn migrate_machine_setting_keys(tx: &Connection, own: &str) -> Result<()> {
 }
 
 fn migrate_garden_machines(tx: &Connection, own: &str) -> Result<()> {
-    if let Some(dispatches) = read_collection(tx, "core/garden", "dispatches")? {
+    if let Some(dispatches) =
+        read_collection(tx, "core/garden", "dispatches")?.map(|found| found.table)
+    {
         tx.execute(&[r#"UPDATE "#, &dispatches, r#" SET body = json_set(body, '$.machine', ?), rev = rev + 1 WHERE json_extract(body, '$.machine') = ''"#].concat(), [own])?;
     }
-    let Some(beds) = read_collection(tx, "core/garden", "beds")? else {
+    let Some(beds) = read_collection(tx, "core/garden", "beds")?.map(|found| found.table) else {
         return Ok(());
     };
     tx.execute(&[r#"UPDATE "#, &beds, r#" SET body = json_set(body, '$.repo_paths', json((
@@ -192,7 +195,8 @@ fn migrate_markdown_tiles(tx: &Connection, own: &str) -> Result<()> {
                     leaf.clone_from(next);
                 }
             }
-            focus = Text(go_json::marshal_strings(history.as_deref()).into_bytes());
+            let written = golang::json(&history).map_err(|err| Error::new(err.to_string()))?;
+            focus = Text(written.into_bytes());
         }
         tx.execute(
             r#"UPDATE desktops SET tree_json = ?, active_pane_id = ?, focus_history = ? WHERE id = ?"#,
@@ -224,9 +228,9 @@ fn place_markdown_tiles(
     }
     let params = params.to_string();
     let mut located = String::from(r#"{"host":"#);
-    go_json::write_string(&mut located, own, true);
+    located.push_str(&go_json::write_string(own));
     located.push_str(r#","path":"#);
-    go_json::write_string(&mut located, &params, true);
+    located.push_str(&go_json::write_string(&params));
     located.push('}');
     doc.set_string(node, "tile_params", located);
     let id = doc.str_at(node, "tile_id").unwrap_or_default().to_string();

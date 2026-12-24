@@ -2,11 +2,11 @@
 
 use rusqlite::Connection;
 
-use crate::documents_late::read_collection;
+use crate::documents::read_collection;
 use crate::error::Result;
 
 pub(super) fn apply(tx: &Connection) -> Result<()> {
-    let Some(seeds) = read_collection(tx, "core/garden", "seeds")? else {
+    let Some(seeds) = read_collection(tx, "core/garden", "seeds")?.map(|found| found.table) else {
         return Ok(());
     };
     tx.execute_batch(

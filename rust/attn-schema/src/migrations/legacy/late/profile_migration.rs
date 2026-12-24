@@ -5,14 +5,15 @@ use attn_rt::golang;
 use rusqlite::Connection;
 
 use super::profiles::list_desktops;
-use super::{go_json, int64, query_row};
+use super::{int64, query_row};
 use crate::error::{Error, Result};
+use crate::go_json;
 use crate::scan;
 
 fn decode_manifest(raw: &[u8]) -> Result<Manifest> {
     let text = golang::tolerant_text(raw);
     if !text.trim().is_empty() {
-        go_json::parse(raw).map_err(|err| {
+        go_json::valid(raw).map_err(|err| {
             Error::new(format!(
                 "the stored migration manifest does not decode: {err}"
             ))
@@ -22,7 +23,7 @@ fn decode_manifest(raw: &[u8]) -> Result<Manifest> {
 }
 
 fn check_plan(raw: &[u8]) -> Result<()> {
-    go_json::parse(raw)
+    go_json::valid(raw)
         .map_err(|err| Error::new(format!("the stored migration draft does not decode: {err}")))?;
     profilemigration::decode_plan(&golang::tolerant_text(raw)).map_err(Error::new)?;
     Ok(())

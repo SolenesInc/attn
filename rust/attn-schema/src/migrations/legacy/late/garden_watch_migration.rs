@@ -5,9 +5,10 @@ use attn_rt::golang;
 use rusqlite::types::ValueRef;
 use rusqlite::{Connection, params};
 
-use super::documents::read_collection;
-use super::{go_json, now};
+use super::now;
+use crate::documents::read_collection;
 use crate::error::{Context, Error, Result};
+use crate::go_json;
 use crate::scan;
 
 pub fn migrate_garden_dispatch_watches(conn: &Connection) -> Result<()> {
@@ -26,7 +27,7 @@ pub fn migrate_garden_dispatch_watches(conn: &Connection) -> Result<()> {
             ValueRef::Null => Vec::new(),
             _ => scan::text(row, 0)?.0,
         };
-        let dispatch = go_json::parse(&body)
+        let dispatch = go_json::valid(&body)
             .map_err(|err| format!("this dispatch's stored body is not readable: {err}"))
             .and_then(|_| garden::decode_dispatch(&body))
             .map_err(|err| Error::new(format!("decode dispatch subscription: {err}")))?;

@@ -11,11 +11,12 @@ use rusqlite::{Connection, params};
 
 use super::automation_ids_migration::migrate_automation_ids;
 use super::desktop_focus::add_desktop_focus_history;
-use super::go_json::quote_bytes;
 use super::legacy_desktop_writer::write_desktop_arrangement;
-use super::profiles::{PaneText, decode_layout, new_profile_entity_id};
+use super::profiles::{PaneText, new_profile_entity_id};
 use super::{now, query_one, query_row};
 use crate::error::{Context, Error, Result};
+use crate::go_json::quote_bytes;
+use crate::layouttree::decode_layout;
 use crate::scan::{self, Text};
 use crate::sqlite::{column_exists, table_exists};
 
@@ -246,7 +247,7 @@ fn decode_legacy_tree(
     layout: &LegacyLayout,
     new_id: impl Fn(&str) -> String,
 ) -> Result<Node> {
-    let refused = |what: &str, err: String| {
+    let refused = |what: &str, err: Error| {
         Error::new(format!(
             "legacy workspace {} ({}): {what}{err}",
             ws.id,
@@ -256,7 +257,7 @@ fn decode_legacy_tree(
     let mut tree = decode_layout(&layout.layout_json.0)
         .map_err(|err| refused("its layout does not decode: ", err))?;
     remint_split_ids(&mut tree, new_id);
-    layouttree::validate(&tree).map_err(|err| refused("", err.to_string()))?;
+    layouttree::validate(&tree).map_err(|err| refused("", Error::new(err.to_string())))?;
     Ok(tree)
 }
 

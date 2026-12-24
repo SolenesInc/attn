@@ -475,7 +475,7 @@ func codexCostScenarios() []scenario {
 	found = append(found, upgrading(v, "a session without an id", each(cost(nil, `{"x":"codex:"}`))))
 	for i, state := range []any{
 		`codex:`, `["codex:"]`, `{"sources":["codex:"]}`, `{"sources":{"codex:":5}}`, `{"sources":{"a":{"observations":["codex:"]}}}`,
-		`{"sources":{"a":{"finalized":"codex:"}}}`, `{"sources":{"a":{"finalized":[1,"codex:"]}}}`, `{"x":"codex:",}`,
+		`{"sources":{"a":{"finalized":"codex:"}}}`, `{"sources":{"a":{"finalized":[1,"codex:"]}}}`, `{"x":"codex:",}`, `{"sources":{"":5},"x":"codex:"}`,
 	} {
 		found = append(found, upgrading(v, fmt.Sprintf("refused cost %d", i), each(cost("good", `{"sources":{"a":{"finalized":["codex:x"]}}}`), cost("zbad", state))))
 	}

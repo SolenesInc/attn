@@ -56,7 +56,10 @@ fn insert_text_index(
         };
         args.push(Text::from(index_text(&text.unwrap_or_default())));
     }
-    let strings = schema.fields.iter().filter(|field| field.kind == "string");
+    let strings = schema
+        .fields
+        .iter()
+        .filter(|field| field.r#type == "string");
     let metadata: BTreeMap<String, Vec<u8>> = strings
         .filter_map(|field| {
             let raw = object.get(&field.name)?;

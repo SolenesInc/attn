@@ -4,8 +4,8 @@ use attn_garden::garden;
 use attn_rt::golang;
 use rusqlite::Connection;
 
-use super::documents::{FieldSpec, alter_collection_table, read_collection};
 use super::profile_migration::load_profile_migration;
+use crate::documents::{FieldSpec, alter_collection_table, read_collection};
 use crate::error::{Error, Result};
 
 pub fn migrate_garden_profiles(conn: &Connection) -> Result<()> {

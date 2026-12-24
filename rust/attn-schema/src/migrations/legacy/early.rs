@@ -5,12 +5,11 @@ use std::time::SystemTime;
 
 use attn_foundation::rankkey;
 use attn_rt::docstore::{FIRST_REV, Schema, create_collection_table};
-use attn_rt::golang::{self, quote};
+use attn_rt::golang;
 use rusqlite::Connection;
 use rusqlite::types::{ToSql, ToSqlOutput, ValueRef};
-use serde::de::{MapAccess, Visitor};
-use serde_json::value::RawValue;
 
+use crate::documents::{FieldSpec, decode_fields, table_name};
 use crate::error::{Context, Error, Result};
 use crate::scan::{self, Text};
 use crate::sqlite::{column_exists, table_exists};
@@ -703,7 +702,7 @@ pub(super) fn apply_migration_85(conn: &Connection) -> Result<()> {
 struct V88Collection {
     namespace: Text,
     collection: Text,
-    fields: Vec<(String, String)>,
+    fields: Vec<FieldSpec>,
     fields_json: Text,
     updated_at: Text,
 }
@@ -836,10 +835,6 @@ pub(super) fn apply_migration_91(conn: &Connection) -> Result<()> {
         ));
     }
     Ok(())
-}
-
-fn table_name(id: i64) -> String {
-    format!("doc_{id}")
 }
 
 fn collection_table_ids(conn: &Connection) -> Result<Vec<i64>> {
@@ -1022,7 +1017,7 @@ fn read_v88_collections(conn: &Connection) -> Result<Vec<V88Collection>> {
             let collection = scan::text(row, 1)?;
             let fields_json = scan::text(row, 2)?;
             let updated_at = scan::text(row, 3)?;
-            let fields = unmarshal_field_specs(&fields_json.0)
+            let fields = decode_fields(&fields_json.0)
                 .context(|| format!("reading the declaration of {namespace}/{collection}"))?;
             out.push(V88Collection {
                 namespace,
@@ -1059,7 +1054,7 @@ fn carry_v88_collection(conn: &Connection, c: &V88Collection) -> Result<i64> {
     let fields: Vec<(&str, &str)> = c
         .fields
         .iter()
-        .map(|(name, kind)| (name.as_str(), kind.as_str()))
+        .map(|field| (field.name.as_str(), field.r#type.as_str()))
         .collect();
     let schema = Schema::declare(&c.namespace.lossy(), &c.collection.lossy(), &fields, &[])
         .map_err(|err| Error::new(err.to_string()))?;
@@ -1076,314 +1071,4 @@ fn carry_v88_collection(conn: &Connection, c: &V88Collection) -> Result<i64> {
         (&c.namespace, &c.collection),
     )?;
     Ok(moved as i64)
-}
-
-fn unmarshal_field_specs(text: &[u8]) -> Result<Vec<(String, String)>> {
-    JsonCheck { text, at: 0 }.document().map_err(Error::new)?;
-    let text = golang::tolerant_json(text);
-    let top: &RawValue = serde_json::from_str(&text).map_err(|err| Error::new(err.to_string()))?;
-    let mismatch = |found: &RawValue, into: String, wanted: &str| {
-        let found = match found.get().as_bytes()[0] {
-            b'{' => "object",
-            b'[' => "array",
-            b'"' => "string",
-            b't' | b'f' => "bool",
-            _ => "number",
-        };
-        Error::new(format!(
-            "json: cannot unmarshal {found} into {into} of type {wanted}"
-        ))
-    };
-    let items: Vec<&RawValue> = match top.get().as_bytes()[0] {
-        b'n' => return Ok(Vec::new()),
-        b'[' => serde_json::from_str(top.get()).map_err(|err| Error::new(err.to_string()))?,
-        _ => {
-            return Err(mismatch(
-                top,
-                "Go value".to_string(),
-                "[]docstore.FieldSpec",
-            ));
-        }
-    };
-    let mut specs = Vec::with_capacity(items.len());
-    for (at, item) in items.into_iter().enumerate() {
-        let (mut name, mut kind) = (String::new(), String::new());
-        match item.get().as_bytes()[0] {
-            b'n' => {}
-            b'{' => {
-                let Fields(fields) =
-                    serde_json::from_str(item.get()).map_err(|err| Error::new(err.to_string()))?;
-                for (key, value) in fields {
-                    let (into, wanted) = if key.eq_ignore_ascii_case("name") {
-                        (&mut name, "string")
-                    } else if key.eq_ignore_ascii_case("type") {
-                        (&mut kind, "docstore.FieldType")
-                    } else {
-                        continue;
-                    };
-                    match value.get().as_bytes()[0] {
-                        b'n' => {}
-                        b'"' => {
-                            *into = serde_json::from_str(value.get())
-                                .map_err(|err| Error::new(err.to_string()))?;
-                        }
-                        _ => {
-                            let field = format!("Go struct field .{at}.{key}");
-                            return Err(mismatch(value, field, wanted));
-                        }
-                    }
-                }
-            }
-            _ => return Err(mismatch(item, format!(".{at}"), "docstore.FieldSpec")),
-        }
-        specs.push((name, kind));
-    }
-    Ok(specs)
-}
-
-struct Fields<'a>(Vec<(String, &'a RawValue)>);
-
-impl<'de> serde::Deserialize<'de> for Fields<'de> {
-    fn deserialize<D: serde::Deserializer<'de>>(from: D) -> std::result::Result<Self, D::Error> {
-        struct InOrder;
-
-        impl<'de> Visitor<'de> for InOrder {
-            type Value = Fields<'de>;
-
-            fn expecting(&self, to: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-                to.write_str("an object")
-            }
-
-            fn visit_map<A: MapAccess<'de>>(
-                self,
-                mut map: A,
-            ) -> std::result::Result<Self::Value, A::Error> {
-                let mut fields = Vec::new();
-                while let Some(field) = map.next_entry()? {
-                    fields.push(field);
-                }
-                Ok(Fields(fields))
-            }
-        }
-
-        from.deserialize_map(InOrder)
-    }
-}
-
-/// encoding/json's maxNestingDepth.
-const MAX_JSON_DEPTH: usize = 10_000;
-
-type Syntax = std::result::Result<(), String>;
-
-struct JsonCheck<'a> {
-    text: &'a [u8],
-    at: usize,
-}
-
-impl JsonCheck<'_> {
-    fn document(&mut self) -> Syntax {
-        let mut open = Vec::new();
-        loop {
-            self.skip_space();
-            match self.next()? {
-                b'{' | b'[' if open.len() == MAX_JSON_DEPTH => {
-                    return Err("exceeded max depth".to_string());
-                }
-                b'{' => {
-                    self.at += 1;
-                    self.skip_space();
-                    if self.next()? != b'}' {
-                        open.push(b'}');
-                        self.name()?;
-                        continue;
-                    }
-                    self.at += 1;
-                }
-                b'[' => {
-                    self.at += 1;
-                    self.skip_space();
-                    if self.next()? != b']' {
-                        open.push(b']');
-                        continue;
-                    }
-                    self.at += 1;
-                }
-                b'"' => self.string()?,
-                b'-' | b'0'..=b'9' => self.number()?,
-                b'n' => self.literal("null")?,
-                b't' => self.literal("true")?,
-                b'f' => self.literal("false")?,
-                _ => return Err(self.invalid("looking for beginning of value")),
-            }
-            loop {
-                self.skip_space();
-                let Some(&close) = open.last() else {
-                    return match self.at == self.text.len() {
-                        true => Ok(()),
-                        false => Err(self.invalid("after top-level value")),
-                    };
-                };
-                let found = self.next()?;
-                if found == b',' {
-                    self.at += 1;
-                    if close == b'}' {
-                        self.name()?;
-                    }
-                    break;
-                }
-                if found != close {
-                    return Err(self.invalid(match close {
-                        b'}' => "after object key:value pair",
-                        _ => "after array element",
-                    }));
-                }
-                self.at += 1;
-                open.pop();
-            }
-        }
-    }
-
-    fn next(&self) -> std::result::Result<u8, String> {
-        self.text
-            .get(self.at)
-            .copied()
-            .ok_or_else(|| "unexpected end of JSON input".to_string())
-    }
-
-    fn skip_space(&mut self) {
-        while matches!(self.text.get(self.at), Some(b' ' | b'\t' | b'\r' | b'\n')) {
-            self.at += 1;
-        }
-    }
-
-    fn invalid(&self, place: &str) -> String {
-        let rest = &self.text[self.at..];
-        let first = rest[..rest.len().min(4)].utf8_chunks().next();
-        let found = match first.and_then(|chunk| chunk.valid().chars().next()) {
-            Some('\'') => r"\'".to_string(),
-            Some('"') => "\"".to_string(),
-            Some(found) => unquoted(&found.to_string()),
-            None => format!("\\x{:x}", rest[0]),
-        };
-        format!("invalid character '{found}' {place}")
-    }
-
-    fn name(&mut self) -> Syntax {
-        self.skip_space();
-        if self.next()? != b'"' {
-            return Err(self.invalid("looking for beginning of object key string"));
-        }
-        self.string()?;
-        self.skip_space();
-        if self.next()? != b':' {
-            return Err(self.invalid("after object key"));
-        }
-        self.at += 1;
-        Ok(())
-    }
-
-    fn string(&mut self) -> Syntax {
-        self.at += 1;
-        loop {
-            match self.next()? {
-                b'"' => break,
-                b'\\' => self.escape()?,
-                0..0x20 => return Err(self.invalid("in string")),
-                _ => self.at += 1,
-            }
-        }
-        self.at += 1;
-        Ok(())
-    }
-
-    fn escape(&mut self) -> Syntax {
-        let rest = &self.text[self.at..];
-        let hex = |from: usize| rest.iter().skip(from).take(4).all(u8::is_ascii_hexdigit);
-        let width = match rest.get(1) {
-            Some(b'/' | b'"' | b'\\' | b'b' | b'f' | b'n' | b'r' | b't') => 2,
-            Some(b'u') if rest.len() >= 6 && hex(2) => 6,
-            Some(b'u') if rest.len() < 6 && hex(2) => {
-                return Err("unexpected end of JSON input".into());
-            }
-            Some(b'u') => return Err(bad_escape(&rest[..rest.len().min(6)])),
-            Some(_) => return Err(bad_escape(&rest[..2])),
-            None => return Err("unexpected end of JSON input".into()),
-        };
-        self.at += width;
-        Ok(())
-    }
-
-    fn number(&mut self) -> Syntax {
-        if self.next()? == b'-' {
-            self.at += 1;
-        }
-        if self.next()? == b'0' {
-            self.at += 1;
-        } else {
-            self.digits()?;
-        }
-        if self.text.get(self.at) == Some(&b'.') {
-            self.at += 1;
-            self.digits()?;
-        }
-        if matches!(self.text.get(self.at), Some(b'e' | b'E')) {
-            self.at += 1;
-            if matches!(self.text.get(self.at), Some(b'+' | b'-')) {
-                self.at += 1;
-            }
-            self.digits()?;
-        }
-        Ok(())
-    }
-
-    fn digits(&mut self) -> Syntax {
-        if !self.next()?.is_ascii_digit() {
-            return Err(self.invalid("in numeric literal"));
-        }
-        while self.text.get(self.at).is_some_and(u8::is_ascii_digit) {
-            self.at += 1;
-        }
-        Ok(())
-    }
-
-    fn literal(&mut self, word: &str) -> Syntax {
-        for wanted in word.bytes() {
-            if self.next()? != wanted {
-                let wanted = char::from(wanted);
-                return Err(self.invalid(&format!("in literal {word} (expecting '{wanted}')")));
-            }
-            self.at += 1;
-        }
-        Ok(())
-    }
-}
-
-fn unquoted(text: &str) -> String {
-    let quoted = quote(text);
-    quoted[1..quoted.len() - 1].to_string()
-}
-
-fn bad_escape(what: &[u8]) -> String {
-    let plain = str::from_utf8(what).ok().filter(|text| {
-        text.chars()
-            .all(|c| c != '\u{60}' && c != '\u{fffd}' && !c.is_whitespace() && unquoted_plain(c))
-    });
-    let shown = match plain {
-        Some(text) => format!("\u{60}{text}\u{60}"),
-        None => {
-            let mut quoted = String::from("\"");
-            for chunk in what.utf8_chunks() {
-                quoted.push_str(&unquoted(chunk.valid()));
-                for byte in chunk.invalid() {
-                    quoted.push_str(&format!("\\x{byte:02x}"));
-                }
-            }
-            quoted + "\""
-        }
-    };
-    format!("invalid escape sequence {shown} in string")
-}
-
-fn unquoted_plain(c: char) -> bool {
-    c == '"' || c == '\\' || unquoted(&c.to_string()) == c.to_string()
 }

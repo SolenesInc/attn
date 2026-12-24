@@ -3,9 +3,9 @@
 use attn_rt::golang::tolerant_text;
 use rusqlite::{Connection, params};
 
-use crate::documents_late::read_collection;
+use crate::documents::read_collection;
 use crate::error::{Context, Result};
-use crate::go_json_late::{self as go_json, Value};
+use crate::go_json::{self, Value};
 use crate::scan::{self, Text};
 
 pub(super) fn apply(tx: &Connection) -> Result<()> {
@@ -59,7 +59,7 @@ impl Draft {
             return Ok(());
         }
         let mut owner = String::from(r#"{"id":"#);
-        go_json::write_string(&mut owner, &tolerant_text(&self.id.0), true);
+        owner.push_str(&go_json::write_string(&tolerant_text(&self.id.0)));
         owner.push_str(&format!(r#","kind":"{}"}}"#, self.kind));
         let mut content = format!(r#"{{"{}":"#, self.kind).into_bytes();
         content.extend_from_slice(&self.content);
@@ -82,7 +82,7 @@ impl Draft {
 
 fn ask_drafts(tx: &Connection) -> Result<Vec<Draft>> {
     let mut seed_profile = String::from(r#"''"#);
-    if let Some(seeds) = read_collection(tx, "core/garden", "seeds")? {
+    if let Some(seeds) = read_collection(tx, "core/garden", "seeds")?.map(|found| found.table) {
         seed_profile = [
             r#"(SELECT json_extract(body, '$.profile_id') FROM "#,
             &seeds,
@@ -125,7 +125,7 @@ fn ask_drafts(tx: &Connection) -> Result<Vec<Draft>> {
     Ok(drafts.into_iter().flatten().collect())
 }
 
-fn answer_of(written: &[u8]) -> std::result::Result<Vec<u8>, String> {
+fn answer_of(written: &[u8]) -> Result<Vec<u8>> {
     let json = go_json::unmarshal(written)?;
     let root = json.root();
     match json.value(root) {
@@ -142,11 +142,9 @@ fn answer_of(written: &[u8]) -> std::result::Result<Vec<u8>, String> {
         if answer.len() > 1 {
             answer.push(b',');
         }
-        let mut quoted = String::new();
-        go_json::write_string(&mut quoted, name, true);
-        answer.extend_from_slice(quoted.as_bytes());
+        answer.extend_from_slice(go_json::write_string(name).as_bytes());
         answer.push(b':');
-        json.write_raw(member, &mut answer);
+        answer.extend(go_json::raw_message(json.raw(member)));
     }
     answer.push(b'}');
     Ok(answer)
@@ -173,11 +171,10 @@ fn annotation_drafts(tx: &Connection) -> Result<Vec<Draft>> {
                 return Ok(None);
             };
             let mut content = br#"{"marks":"#.to_vec();
-            read.write_raw(read.root(), &mut content);
+            content.extend(go_json::raw_message(read.raw(read.root())));
             if !note.is_empty() {
-                let mut quoted = String::from(r#","note":"#);
-                go_json::write_string(&mut quoted, &tolerant_text(&note.0), true);
-                content.extend_from_slice(quoted.as_bytes());
+                content.extend_from_slice(br#","note":"#);
+                content.extend(go_json::write_string(&tolerant_text(&note.0)).into_bytes());
             }
             content.push(b'}');
             Ok(Some(Draft {

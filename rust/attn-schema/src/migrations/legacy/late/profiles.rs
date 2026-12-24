@@ -2,15 +2,16 @@
 
 use std::collections::HashMap;
 
-use attn_garden::layouttree::{self, Node};
+use attn_garden::layouttree;
 use attn_garden::profiles::{self, Desktop, Pane};
 use attn_rt::golang;
 use rusqlite::{Connection, Row, params};
 use uuid::Uuid;
 
-use super::go_json;
 use super::{int64, query_one, query_row};
 use crate::error::{Error, Result};
+use crate::go_json;
+use crate::layouttree::decode_layout;
 use crate::scan::{self, Text};
 
 /// What Go holds in a pane's strings, which need not be UTF-8.
@@ -45,24 +46,15 @@ fn desktop_columns(row: &Row<'_>) -> Result<DesktopRow> {
     })
 }
 
-/// Go's DecodeLayout, with its words for what is not JSON.
-pub fn decode_layout(json: &[u8]) -> std::result::Result<Node, String> {
-    let text = golang::tolerant_text(json);
-    if !text.trim().is_empty() {
-        go_json::parse(json)?;
-    }
-    layouttree::decode_layout(&text)
-}
-
 fn scan_desktop_row(row: DesktopRow) -> Result<Desktop> {
     let [id, profile_id, name, order_key, tree, active, focus] = row.texts;
     let id = id.into_string();
-    let invalid = |what: &str, err: String| {
+    let invalid = |what: &str, err: Error| {
         let message = format!("desktop {id} has a stored {what} that does not decode: {err}");
         Error::new(message)
     };
     let tree = decode_layout(&tree.0).map_err(|err| invalid("tree", err))?;
-    let focus_history = go_json::string_list(&focus.0)
+    let focus_history = go_json::unmarshal_strings(&focus.0)
         .map_err(|err| invalid("focus history", err))?
         .unwrap_or_default();
     Ok(Desktop {

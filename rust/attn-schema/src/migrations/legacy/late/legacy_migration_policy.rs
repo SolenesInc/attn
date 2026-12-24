@@ -3,7 +3,7 @@
 use attn_rt::golang::text::to_lower;
 use attn_transcript::sessioncost::{LedgerKey, Usage};
 
-use super::session_cost::{SessionCostObservation, SessionCostState};
+use crate::session_cost::{SessionCostObservation, SessionCostState};
 
 const LEGACY_LONG_CONTEXT_PROMPT_TOKENS: i64 = 272_000;
 
