@@ -8,3 +8,5 @@ mod codex;
 mod marks;
 mod opencode;
 mod server;
+#[cfg(test)]
+mod testhost;
