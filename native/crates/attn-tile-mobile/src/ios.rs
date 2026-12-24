@@ -1,9 +1,30 @@
 use std::ffi::{CStr, CString, c_char, c_void};
 use std::sync::Arc;
 
+use rune::AppSpec;
 use rune::embed::LayerHost;
 
 use crate::{Phone, View, log, spec};
+
+static EMOJI: &[u8] = include_bytes!("../fonts/NotoColorEmoji.ttf");
+
+const FONTS: &[&[u8]] = &{
+    let mut fonts = [EMOJI; attn_ui::INTERFACE_FONTS.len() + 1];
+    let mut at = 0;
+    while at < attn_ui::INTERFACE_FONTS.len() {
+        fonts[at] = attn_ui::INTERFACE_FONTS[at];
+        at += 1;
+    }
+    fonts
+};
+
+/// The app carries its own emoji, because iOS gives no app the outlines of its emoji font.
+fn ios_spec() -> AppSpec<Phone> {
+    AppSpec {
+        fonts: FONTS,
+        ..spec()
+    }
+}
 
 #[repr(C)]
 pub struct AttnTileFrame {
@@ -60,7 +81,7 @@ pub unsafe extern "C" fn attn_tile_view_new(
     match unsafe {
         LayerHost::from_core_animation_layer(
             layer,
-            &spec(),
+            &ios_spec(),
             Phone::new(dark),
             (w, h),
             scale,
@@ -68,7 +89,11 @@ pub unsafe extern "C" fn attn_tile_view_new(
             waker,
         )
     } {
-        Ok(host) => Box::into_raw(Box::new(View::new(host))),
+        Ok(mut host) => {
+            host.runtime_mut()
+                .set_emoji_family(Some("Noto Color Emoji"));
+            Box::into_raw(Box::new(View::new(host)))
+        }
         Err(e) => {
             log(&format!("no host: {e}"));
             std::ptr::null_mut()
