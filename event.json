@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "An unsaved Notebook edit is refused when switching profiles",
+  "at": "2026-12-24T01:21:33.375Z",
+  "detail": "Commit e83dc7013a03740e37d1050f91b2aa82fd001d65 (s-qqzamv), review-main pass 226, confirmed by a fresh verifier. Read from code.\n\nWhere: internal/daemon/fs.go:42-47, internal/fsdoc/store.go:168-176 and 272-284, native/crates/attn-app/src/notebook/io.rs:48-56, 119-140, 532-542, 658-673, notebook/mod.rs:603-658, 870-887, 1146-1185, profile_switcher.rs:204-225.\n\nTrigger: with two profiles on different Notebook folders, edit a note in A (tile, fullscreen or pinned markdown tile) and switch to B within the 700 ms autosave debounce, or while a save is in flight with another queued.\n\nWhy: profile_select is sent without flushing dirty notes; the flush then runs in B and sends A's Notebook root, which this commit refuses as another profile's Notebook. Tiles show a save error and leave the edit unwritten (lost if attn quits); the fullscreen Notebook stays on A's note inside B.\n\nA fix needs: flush pending Notebook and markdown saves, and wait for those in flight, before profile_select in profile_switcher select and create (and any other switch path), with a wire test.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "internal/daemon/fs.go",
+    "line": 42
+  },
+  "culprit": "e83dc7013a03740e37d1050f91b2aa82fd001d65"
+}
