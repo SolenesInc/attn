@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use parking_lot::{Mutex, RwLock};
-use rusqlite::functions::FunctionFlags;
+use rusqlite::functions::{Context, FunctionFlags};
 use rusqlite::types::ValueRef;
 use rusqlite::{Connection, OpenFlags, Transaction, TransactionBehavior};
 use tokio::sync::{mpsc, oneshot};
@@ -78,7 +78,7 @@ fn register_functions(
         2,
         FunctionFlags::SQLITE_UTF8,
         move |ctx| {
-            let (table, key): (String, String) = (ctx.get(0)?, ctx.get(1)?);
+            let (table, key) = (string_argument(ctx, 0)?, string_argument(ctx, 1)?);
             match writes_copies {
                 true => Ok(true),
                 false => Err(refused(format!("cannot write copied {table} row {key}"))),
@@ -89,13 +89,16 @@ fn register_functions(
         "attn_home_setting",
         1,
         FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC,
-        move |ctx| {
-            let (ValueRef::Text(key) | ValueRef::Blob(key)) = ctx.get_raw(0) else {
-                return Err(refused("argument must be BLOB or TEXT".into()));
-            };
-            home_setting(&golang::tolerant_text(key)).map_err(refused)
-        },
+        move |ctx| home_setting(&string_argument(ctx, 0)?).map_err(refused),
     )
+}
+
+/// What go-sqlite3 gives a function that takes a string, short of the bytes that are not UTF-8.
+fn string_argument(ctx: &Context<'_>, at: usize) -> rusqlite::Result<String> {
+    let (ValueRef::Text(bytes) | ValueRef::Blob(bytes)) = ctx.get_raw(at) else {
+        return Err(refused("argument must be BLOB or TEXT".into()));
+    };
+    Ok(golang::tolerant_text(bytes).into_owned())
 }
 
 #[derive(Debug)]
