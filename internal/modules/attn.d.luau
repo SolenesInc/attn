@@ -650,7 +650,7 @@ declare ui: {
 		drop: string?, -- while a tile is dragged: "source" for the desktop it left, "target" for the one it is over, "accepts" for any other
 		more: number?, -- draws +more instead, for desktops without a chip of their own; takes current, waiting and crowded
 		crowded: boolean?, -- with more: they are left out for want of room, not of a shortcut
-		bar: boolean?, -- the title bar's chip: more compact, with how many wait as a number over its corner, which reaches 6 past the chip
+		bar: boolean?, -- the title bar's chip: 26 tall in place of 20, with how many wait as a number over its corner, which reaches 6 past the chip
 		onPress: (() -> ())?,
 		[string]: any,
 	}) -> any, -- a desktop as its number in attn's strip
@@ -661,9 +661,9 @@ declare ui: {
 		unreachable: number?, -- how many more wait on machines attn can't reach
 		names: { string }?, -- the first of them, in order; shown while there is room
 		more: number?, -- how many wait past those named
-		words: boolean?, -- false: the waiting number alone, without "waiting" or the caret
+		words: boolean?, -- false: the count as waiting's number alone, and no caret; names still show
 		onPress: (() -> ())?, -- in place of attn's agent search
-		onHover: ((event: { entered: boolean }) -> ())?, -- in place of attn's list of the agents waiting
+		onHover: ((event: { entered: boolean }) -> ())?, -- in place of attn's list of agents
 		[string]: any,
 	}) -> any, -- the title bar's pill of the agents that wait
 	runsChip: (props: {
