@@ -654,15 +654,6 @@ branch spare.go ClaimHookSettingsError.Error: return "claudesdk: a claim's setti
 branch spare.go State.claim: return
 	request: a prewarm scenario with a spare close step and then a spare claim step, to show whether claim() after close() throws or writes claim_session; lifecycle/spare-close-unclaimed never claims, and query.Spare.Claim and the kernel replay already refuse a second claim (lifecycle/spare-second-claim) before they step it
 
-branch spare.go State.claimAnswered: sp.Holds, s.d.Held = nil, nil
-	request: a prewarm scenario whose claim carries settings and a claim_session the CLI refuses (an env key it does not take, as lifecycle/spare-claim-env-refused, or a missing cwd, as spare-claim-cwd-missing), with the prompt sent before claimed settles, to show the prompt held behind the overlay is never written; the recorded refusals carry no settings, so no prompt is held
-
-branch spare.go claimRefusal: return &ClaimError{Reason: "settings_not_applied", Message: err.Error()}
-	request: a prewarm scenario whose claim's settings the CLI refuses in apply_flag_settings, to pin claimed's reason and whether claim_session still goes; lifecycle/spare-claim-settings is the only recorded overlay and the CLI took it
-
-branch spare.go claimRefusal: return &ClaimError{Reason: "option_not_applied", Message: err.Error()}
-	request: a prewarm scenario whose claim's set_model or set_max_thinking_tokens the CLI refuses, to pin claimed's reason; lifecycle/spare-claim-model-unknown shows set_model taking a model the CLI does not know
-
 branch state.go StateError.Error: return fmt.Sprintf("claudesdk: state schema %d: %s", e.Schema, e.Reason)
 	reason: error text is attn's own and no tier compares it (deviation error-text): the judge reads an error's kind and data, never its Error()
 

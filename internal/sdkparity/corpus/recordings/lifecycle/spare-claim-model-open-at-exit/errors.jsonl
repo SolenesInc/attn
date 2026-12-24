@@ -1,0 +1,2 @@
+{"source":"claimed","name":"TelemetrySafeError","reason":"option_not_applied","claim":{"cwd":"/x","sessionId":"00000000-0000-4000-8000-000000000001","parkedMs":5,"sdkMcpSettled":true}}
+{"source":"query","name":"Error","errorClass":"process_exited_nonzero","exitCode":3}

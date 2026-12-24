@@ -1,0 +1,11 @@
+{"seq":1,"t":2.44,"dir":"in","line":{"request_id":"eyr1r941ih9","type":"control_request","request":{"subtype":"initialize","systemPrompt":[""]}}}
+{"seq":2,"t":3.211,"dir":"out","line":{"response":{"request_id":"eyr1r941ih9","response":{},"subtype":"success"},"type":"control_response"}}
+{"seq":3,"t":6.464,"dir":"in","line":{"request":{"cwd":"\u003croot\u003e/work","include_initialize":true,"sdk_mcp_servers":[],"subtype":"claim_session"},"request_id":"v1gacx6pz5","type":"control_request"}}
+{"seq":4,"t":6.591,"dir":"in","line":{"request_id":"y9v69xwjpaj","type":"control_request","request":{"subtype":"set_model","model":"opus"}}}
+{"seq":5,"t":6.748,"dir":"out","line":{"response":{"request_id":"v1gacx6pz5","response":{"cwd":"/x","initialize":{},"parked_ms":5,"sdk_mcp_settled":true,"session_id":"00000000-0000-4000-8000-000000000001"},"subtype":"success"},"type":"control_response"}}
+{"seq":6,"t":6.802,"dir":"out","line":{"response":{"error":"bad model","request_id":"y9v69xwjpaj","subtype":"error"},"type":"control_response"}}
+{"seq":7,"t":6.82,"dir":"in","line":{"type":"user","session_id":"","message":{"role":"user","content":[{"type":"text","text":"hello"}]},"parent_tool_use_id":null}}
+{"seq":8,"t":6.931,"dir":"out","line":{"type":"assistant","message":{"content":[{"text":"Noted.","type":"text"}],"id":"msg_scripted","model":"claude-opus-5-5","role":"assistant","stop_reason":null,"stop_sequence":null,"type":"message","usage":{"input_tokens":1,"output_tokens":1}},"parent_tool_use_id":null,"session_id":"00000000-0000-4000-8000-000000000001","uuid":"00000000-0000-4000-8000-000000000002"}}
+{"seq":9,"t":6.979,"dir":"out","line":{"type":"result","subtype":"success","is_error":false,"duration_ms":1,"duration_api_ms":1,"num_turns":1,"result":"Noted.","stop_reason":"end_turn","session_id":"00000000-0000-4000-8000-000000000001","total_cost_usd":0,"usage":{"input_tokens":1,"output_tokens":1},"permission_denials":[],"uuid":"00000000-0000-4000-8000-000000000003"}}
+{"seq":10,"t":11.895,"dir":"stdin_end"}
+{"seq":11,"t":11.963,"dir":"exit","code":0}

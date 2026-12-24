@@ -143,20 +143,22 @@ func TestAPairedSenderCallsAModelThroughTheSpare(t *testing.T) {
 	}
 }
 
-func TestACallWhoseSpareEndsAtItsClaimRunsCold(t *testing.T) {
+func TestACallWhoseSpareDoesNotTakeItsClaimRunsCold(t *testing.T) {
 	t.Parallel()
 	s, token := modelCallStack(t)
-	spare := s.Spare()
 
-	call := callModel(s, token, map[string]any{"system": fakeagent.SpareEndsAtClaim})
-	task := s.HeadlessTask()
-	if slices.Contains(task.Argv, "--await-claim") || task.Prompt != fakeagent.SpareEndsAtClaim+"\n\nthe long text" {
-		t.Fatalf("after its spare ended, the call reached %+v, want a cold claude given the instructions and the input", task)
-	}
-	spare.AwaitExited()
-	task.Answer("A cold summary.")
-	if answer := answered(t, call.Wait()); protocol.Deref(answer.Text) != "A cold summary." || answer.Error != nil {
-		t.Fatalf("a call whose spare ended at its claim answered %+v, want the cold answer", answer)
+	for _, system := range []string{fakeagent.SpareEndsAtClaim, fakeagent.SpareRefusesClaim} {
+		spare := s.Spare()
+		call := callModel(s, token, map[string]any{"system": system})
+		task := s.HeadlessTask()
+		if slices.Contains(task.Argv, "--await-claim") || task.Prompt != system+"\n\nthe long text" {
+			t.Fatalf("%q reached %+v, want a cold claude given the instructions and the input", system, task)
+		}
+		spare.AwaitExited()
+		task.Answer("A cold summary.")
+		if answer := answered(t, call.Wait()); protocol.Deref(answer.Text) != "A cold summary." || answer.Error != nil {
+			t.Fatalf("%q was answered %+v, want the cold answer", system, answer)
+		}
 	}
 }
 

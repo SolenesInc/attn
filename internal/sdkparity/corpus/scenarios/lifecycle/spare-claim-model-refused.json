@@ -1,0 +1,122 @@
+{
+  "queries": [
+    {
+      "entry": "prewarm",
+      "prompt": "string",
+      "options": {},
+      "claim": {
+        "model": "opus"
+      },
+      "steps": [
+        {
+          "send": "hello"
+        },
+        {
+          "await": "result"
+        }
+      ]
+    }
+  ],
+  "cli": [
+    {
+      "expect": "control_request/initialize"
+    },
+    {
+      "answer": {
+        "type": "control_response",
+        "response": {
+          "subtype": "success",
+          "request_id": "",
+          "response": {}
+        }
+      }
+    },
+    {
+      "expect": "control_request/claim_session"
+    },
+    {
+      "answer": {
+        "type": "control_response",
+        "response": {
+          "subtype": "success",
+          "request_id": "",
+          "response": {
+            "cwd": "/x",
+            "session_id": "00000000-0000-4000-8000-000000000001",
+            "parked_ms": 5,
+            "sdk_mcp_settled": true,
+            "initialize": {}
+          }
+        }
+      }
+    },
+    {
+      "expect": "control_request/set_model"
+    },
+    {
+      "answer": {
+        "type": "control_response",
+        "response": {
+          "subtype": "error",
+          "request_id": "",
+          "error": "bad model"
+        }
+      }
+    },
+    {
+      "expect": "user"
+    },
+    {
+      "emit": {
+        "type": "assistant",
+        "message": {
+          "content": [
+            {
+              "text": "Noted.",
+              "type": "text"
+            }
+          ],
+          "id": "msg_scripted",
+          "model": "claude-opus-5-5",
+          "role": "assistant",
+          "stop_reason": null,
+          "stop_sequence": null,
+          "type": "message",
+          "usage": {
+            "input_tokens": 1,
+            "output_tokens": 1
+          }
+        },
+        "parent_tool_use_id": null,
+        "session_id": "00000000-0000-4000-8000-000000000001",
+        "uuid": "00000000-0000-4000-8000-000000000002"
+      }
+    },
+    {
+      "emit": {
+        "type": "result",
+        "subtype": "success",
+        "is_error": false,
+        "duration_ms": 1,
+        "duration_api_ms": 1,
+        "num_turns": 1,
+        "result": "Noted.",
+        "stop_reason": "end_turn",
+        "session_id": "00000000-0000-4000-8000-000000000001",
+        "total_cost_usd": 0,
+        "usage": {
+          "input_tokens": 1,
+          "output_tokens": 1
+        },
+        "permission_denials": [],
+        "uuid": "00000000-0000-4000-8000-000000000003"
+      }
+    },
+    {
+      "expect": "stdin_end"
+    },
+    {
+      "exit": 0
+    }
+  ]
+}
