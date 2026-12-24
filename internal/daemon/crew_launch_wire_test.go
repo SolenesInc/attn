@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
+
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/prompts"
 	"github.com/victorarias/attn/internal/protocol"
@@ -69,6 +71,38 @@ func TestCrewStartWithChatAloneStartsAChatOnTheMembersHarness(t *testing.T) {
 	w.HeadlessTask().Answer("awake")
 	if session := sessionOfDelegate(t, w, string(started.SessionID)); session.Agent != string(fakeagent.Claude) || session.Kind != protocol.SessionKindChat {
 		t.Fatalf("attn crew start keel --chat started %s in a %s, want a chat on claude", session.Agent, session.Kind)
+	}
+}
+
+func TestACrewStartThatAsksForNoFocusLeavesTheWindowWhereItIs(t *testing.T) {
+	w := newCrewWorld(t, fakeagent.Claude)
+	app := w.App()
+	setCrew(t, w.Client(), "keel", protocol.CrewSetMessage{Agent: protocol.Ptr(string(fakeagent.Claude))})
+	profileID := app.SelectedProfile()
+	injectAgent(t, w, "reading")
+	reading, pane := viewProfile(t, w, profileID).paneOf(t, "reading")
+	shownIn(t, requestShowSession(app, "reading"), reading.ID, pane)
+	start := func(noFocus *bool) protocol.CrewStartResultMessage {
+		id := uuid.NewString()
+		started := testworld.Request(app, protocol.CrewStartMessage{Cmd: protocol.CmdCrewStart, RequestID: protocol.Ptr(id), Member: "keel", NoFocus: noFocus}, protocol.EventCrewStartResult, func(m protocol.CrewStartResultMessage) bool { return m.RequestID == id })
+		if !started.Success {
+			t.Fatalf("starting keel failed: %s", protocol.Deref(started.Error))
+		}
+		return started
+	}
+	for _, already := range []bool{false, true} {
+		started := start(protocol.Ptr(true))
+		if protocol.Deref(started.AlreadyInSession) != already {
+			t.Fatalf("starting keel = %+v, want already in session %v", started, already)
+		}
+		if view := viewProfile(t, w, profileID); view.profile.CurrentDesktopID != reading.ID || view.desktops[reading.ID].ActivePaneID != pane {
+			t.Fatalf("starting keel with no focus (already in session: %v) moved the window from %s to %s", already, reading.ID, view.profile.CurrentDesktopID)
+		}
+	}
+	started := start(nil)
+	keel, _ := viewProfile(t, w, profileID).paneOf(t, string(*started.SessionID))
+	if current := viewProfile(t, w, profileID).profile.CurrentDesktopID; current != keel.ID || current == reading.ID {
+		t.Fatalf("starting keel left the window on %s, want keel's desktop %s", current, keel.ID)
 	}
 }
 

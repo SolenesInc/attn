@@ -181,7 +181,16 @@ fn session<'a>(state: &'a State, id: &str) -> Option<&'a Session> {
     state.facts.sessions.iter().find(|s| s.id == id)
 }
 
-pub(crate) fn settle(state: &State, session: &str) {
+pub(crate) fn turn_ends(state: &mut State, session: &str, seen: bool) {
+    let unseen = &mut state.window.turns_ended_unseen;
+    unseen.retain(|id| id != session);
+    if !seen {
+        unseen.push(session.to_owned());
+    }
+}
+
+pub(crate) fn settle(state: &mut State, session: &str) {
+    turn_ends(state, session, true);
     let _ = state.daemon.send(&SettleTurnMessage {
         session_id: session.into(),
         ..SettleTurnMessage::new()
@@ -361,6 +370,7 @@ pub(crate) fn advance(state: &mut State, tx: &mut Tx) {
     if !queue_flow(state) {
         state.window.queue_turns.clear();
         state.window.automation_turns.clear();
+        state.window.turns_ended_unseen.clear();
         return;
     }
     let on_screen = state.window.on_screen(&state.facts);
@@ -372,9 +382,15 @@ pub(crate) fn advance(state: &mut State, tx: &mut Tx) {
         && (state.window.view == View::Home
             || crate::home::shows_sessions(state.facts.current_desktop()));
     let head = || bands.head().map(|h| h.id.clone());
+    let unseen = &mut state.window.turns_ended_unseen;
+    let stays = on_screen.as_ref().is_some_and(|id| unseen.contains(id));
+    unseen.retain(|id| {
+        let owed = |turns: &[String]| turns.contains(id);
+        owed(&state.window.queue_turns) || owed(&state.window.automation_turns)
+    });
     let (reason, to) = match state.window.view {
         _ if following => ("follow", head().map(Some)),
-        View::Desktop => (
+        View::Desktop if !stays => (
             "turn_closed",
             bands
                 .advance_after_turn_closed(&previous, on_screen.as_deref())
@@ -383,7 +399,7 @@ pub(crate) fn advance(state: &mut State, tx: &mut Tx) {
                         .map(|next| back_to_the_queue(next, &bands))
                 }),
         ),
-        View::Home => ("", None),
+        _ => ("", None),
     };
     if let Some(to) = &to {
         record_advance(state, reason, to.as_deref(), state.wall_ms());

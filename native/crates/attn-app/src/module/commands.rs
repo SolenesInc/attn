@@ -151,6 +151,9 @@ const COMMANDS: &[CommandSpec] = &[
     cmd("module.showScreen", Target::Screen, On::Window),
 ];
 
+/// What ends the turn of the agent it names, now or once that agent works.
+const ENDS_A_TURN: [&str; 3] = ["session.settle", "session.snooze", "session.wait"];
+
 fn names_nothing(args: &Args) -> bool {
     args.text("name").is_none()
 }
@@ -340,6 +343,9 @@ fn execute(
             };
             let ran = agent(state, &id)
                 .and_then(|session| on_agent(state, press, command, &session, &args, tx));
+            if ENDS_A_TURN.contains(&command) && matches!(ran, Ok(Ran::AtHome { .. })) {
+                actions::turn_ends(state, &id, press.seen);
+            }
             ask_home(state, press, ran, outcome, tx);
         }
         Target::Member => {
@@ -348,7 +354,7 @@ fn execute(
                     "attn.run(\"{command}\") needs member, the crew member's id"
                 ));
             };
-            let ran = on_member(state, command, &member, tx);
+            let ran = on_member(state, press, command, &member, tx);
             ask_home(state, press, ran, outcome, tx);
         }
         Target::Bot => {
@@ -969,7 +975,13 @@ fn on_bot(state: &mut State, command: &str, args: &Args, tx: &mut Tx) -> Result<
     }
 }
 
-fn on_member(state: &mut State, command: &str, member: &str, tx: &mut Tx) -> Result<Ran, String> {
+fn on_member(
+    state: &mut State,
+    press: &Press,
+    command: &str,
+    member: &str,
+    tx: &mut Tx,
+) -> Result<Ran, String> {
     let chief = crate::chief::view(state).filter(|c| c.key == member);
     let known = chief.is_some() || crate::crew::members(state).iter().any(|m| m.id == member);
     if !known {
@@ -984,6 +996,7 @@ fn on_member(state: &mut State, command: &str, member: &str, tx: &mut Tx) -> Res
             message: serde_json::to_value(CrewStartMessage {
                 member: member_ref,
                 request_id: asked,
+                no_focus: (!press.seen).then_some(true),
                 ..CrewStartMessage::new()
             })
             .unwrap_or_default(),

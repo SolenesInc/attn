@@ -10818,6 +10818,8 @@ model CrewStartMessage {
   // The calling session, for a start asked by an agent; its profile applies as
   // profile_id does.
   source_session_id?: SessionID;
+  // Over WebSocket, start the member without showing its session.
+  no_focus?: boolean;
 }
 
 // CrewStartResultMessage replies to a websocket crew_start, correlated by

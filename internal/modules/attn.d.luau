@@ -365,7 +365,8 @@ declare attn: {
 	--   seed.cancelWait          { id }           asks the person to confirm ending the wait without waking its agent;
 	--                                              ok once attn asked
 	--   seed.resumeHere          { id }           resumes the waiting agent's closed session where it ran; ok once attn
-	--                                              asked, and attn shows why when that fails
+	--                                              asked, and attn shows why when that fails; in a screen the
+	--                                              person does not see, the outcome says why instead
 	--   seed.handOver            { id }           opens attn's delegation of the seed to another agent
 	-- On the crew member that member names, a key of crew:
 	--   crew.start               { member }       starts the member and shows its agent
@@ -405,7 +406,8 @@ declare attn: {
 	-- draws the sidebar, when it exports action. whatsNew.dismiss hides the What's new banner for this release.
 	-- A command that changes the home gives its outcome once the home answers.
 	-- In a screen the person does not see, a command that opens or moves something in their window is
-	-- refused, and one that changes attn and then opens the result makes the change and opens nothing.
+	-- refused, and so are session.follow, pr.newSession and bot.cancel. Every other command makes its
+	-- change and leaves the window as it is.
 	-- Any other name runs the module's own [command.<name>] with args as given.
 	-- A handler's first call is one command or write to home data. After its answer, the handler
 	-- may call only store.put, store.remove and reads, any number of times, each after the one

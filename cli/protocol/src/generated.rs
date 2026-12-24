@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "ff44e8bd1c04";
+pub const PROTOCOL_VERSION: &str = "b3fbaa2920ec";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -8467,6 +8467,8 @@ pub struct CrewStartMessage {
     #[cfg_attr(feature = "missing_as_zero", serde(deserialize_with = "null_as_default"))]
     pub member: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub no_focus: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub profile_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
@@ -8481,6 +8483,7 @@ impl Default for CrewStartMessage {
             cmd: "crew_start".to_string(),
             kind: Default::default(),
             member: Default::default(),
+            no_focus: Default::default(),
             profile_id: Default::default(),
             request_id: Default::default(),
             source_session_id: Default::default(),

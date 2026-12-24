@@ -5957,6 +5957,9 @@ type CrewStartMessage struct {
 	// Member corresponds to the JSON schema field "member".
 	Member string `json:"member"`
 
+	// NoFocus corresponds to the JSON schema field "no_focus".
+	NoFocus *bool `json:"no_focus,omitempty,omitzero"`
+
 	// ProfileID corresponds to the JSON schema field "profile_id".
 	ProfileID *string `json:"profile_id,omitempty,omitzero"`
 

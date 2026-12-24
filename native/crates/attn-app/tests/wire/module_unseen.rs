@@ -3,7 +3,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use attn_protocol::{
     BotsUpdatedMessage, CrewMember, CrewUpdatedMessage, GardenSeedsUpdatedMessage,
     HarnessCatalogMessage, InitialStateMessage, ModuleScreen, ModuleSourceEvent, PR,
-    PRsUpdatedMessage, Session, SettingsUpdatedMessage, TilePoint, TileRequestMessage,
+    PRsUpdatedMessage, Session, SessionsUpdatedMessage, SettingsUpdatedMessage, TilePoint,
+    TileRequestMessage,
 };
 use attn_testkit::tree::{below, pane, row, tile};
 use attn_testkit::{Daemon, Target, World, built_in_harnesses};
@@ -436,10 +437,14 @@ fn over_a_chat(command: &str) -> World {
 }
 
 fn unfold(world: &mut World, active: &str, revision: i64) {
+    arrange_far(world, true, active, revision);
+}
+
+fn arrange_far(world: &mut World, folds: bool, active: &str, revision: i64) {
     let params = json!({"module": "board", "screen": "far"}).to_string();
     let far = json!({"type": "tile", "tile_id": "module-tile", "tile_kind": "module", "tile_params": params});
     let mut stack = below(far, pane("c"));
-    stack["children"][0]["accordion"] = true.into();
+    stack["children"][0]["accordion"] = folds.into();
     let mut arranged = arranged(stack, revision);
     arranged.desktops[0].active_pane_id = active.into();
     let mut other = arranged.desktops[0].clone();
@@ -554,6 +559,13 @@ fn a_command_that_changes_attn_does_so_out_of_view_and_opens_nothing() {
         unnoticed_in_any_frame(&mut world, "changes", a_press_over_the_chat());
         assert_eq!(world.daemon.sent_of(sends).len(), 1, "{command}");
         assert_eq!(shown_agents(&world), [json!(null); 0], "{command}");
+        if sends == "crew_start" {
+            let sent = &world.daemon.sent_of(sends)[0];
+            assert_eq!(
+                sent["no_focus"], true,
+                "the home shows the member it starts"
+            );
+        }
 
         if opens {
             unfold(&mut world, "module-tile", 3);
@@ -567,6 +579,72 @@ fn a_command_that_changes_attn_does_so_out_of_view_and_opens_nothing() {
             assert_eq!(world.daemon.sent_of(sends).len(), 2, "{command}");
             assert_eq!(shown_agents(&world), [ELSEWHERE], "{command}");
         }
+    }
+}
+
+/// The agents of [`over_a_chat`], where the chat the person reads owes them a turn or no longer does.
+fn the_chats_turn(world: &mut World, owed: bool) {
+    let chat = Session {
+        kind: "chat".into(),
+        state: "waiting_input".into(),
+        turn_owed: owed.then_some(true),
+        turn_opened_at: turn("chat", 60).turn_opened_at,
+        ..chat_session(None)
+    };
+    world.daemon.emit(SessionsUpdatedMessage {
+        sessions: Some(vec![chat, session(ELSEWHERE, "working"), turn("next", 30)]),
+        ..SessionsUpdatedMessage::new()
+    });
+    world.settle();
+}
+
+const ENDS_THE_CHATS_TURN: [(&str, &str); 3] = [
+    (r#""session.settle", { id = "sess-chat" }"#, "settle_turn"),
+    (
+        r#""session.snooze", { id = "sess-chat", ["until"] = "1h" }"#,
+        "snooze_turn",
+    ),
+    (
+        r#""session.wait", { id = "sess-chat", ["until"] = "1h" }"#,
+        "wait_session",
+    ),
+];
+
+#[test]
+fn a_turn_that_a_press_out_of_view_ends_leaves_the_window_on_its_agent() {
+    for (command, sends) in ENDS_THE_CHATS_TURN {
+        let mut world = over_a_chat(command);
+        the_chats_turn(&mut world, true);
+        unnoticed_in_any_frame(&mut world, "ends", a_press_over_the_chat());
+        assert_eq!(world.daemon.sent_of(sends).len(), 1, "{command}");
+        the_chats_turn(&mut world, false);
+        assert_eq!(shown_agents(&world), [json!(null); 0], "{command}");
+
+        the_chats_turn(&mut world, true);
+        arrange_far(&mut world, false, "c", 3);
+        world.gesture(|app| app.click(Target::key("far.opens")));
+        world.settle();
+        assert_eq!(world.daemon.sent_of(sends).len(), 2, "{command}");
+        the_chats_turn(&mut world, false);
+        assert_eq!(shown_agents(&world), ["next"], "{command}, in view");
+    }
+}
+
+#[test]
+fn the_window_moves_on_when_the_person_ends_a_turn_that_a_press_out_of_view_was_to_end() {
+    let [_, _, (wait, _)] = ENDS_THE_CHATS_TURN;
+    for presses in [
+        &["queue-turn.sess-chat.settle"][..],
+        &["queue-turn.sess-chat.snooze", "snooze.menu.snooze.30m"],
+    ] {
+        let mut world = over_a_chat(wait);
+        the_chats_turn(&mut world, true);
+        unnoticed_in_any_frame(&mut world, "ends", a_press_over_the_chat());
+        for &key in presses {
+            world.gesture(|app| app.click(Target::key(key)));
+        }
+        the_chats_turn(&mut world, false);
+        assert_eq!(shown_agents(&world), ["next"], "{presses:?}");
     }
 }
 
