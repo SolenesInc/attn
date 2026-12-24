@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::time::SystemTime;
 
-use attn_rt::{Lifetime, golang};
+use attn_rt::golang;
 use attn_store::{
     HeldPhonePush, PairedSender, PhonePairing, PhonePushBell, PhonePushKey, Result, Secrets, Store,
     UpdateRequest, UpdateRun, UpdateRunOutpost,
@@ -92,7 +92,7 @@ fn held(h: HeldPhonePush) -> Value {
 }
 
 fn secrets(store: &Store) -> Secrets {
-    Secrets::new(store.clone(), "", Lifetime::new())
+    Secrets::new(store.clone(), "")
 }
 
 pub async fn answer(

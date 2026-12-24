@@ -11,7 +11,7 @@ use std::process::Command;
 use std::sync::{Arc, Condvar, Mutex};
 
 use attn_foundation::setting::{SECRET_IN_DATABASE, SECRET_IN_KEYCHAIN};
-use attn_rt::{CancelCtx, Lifetime};
+use attn_rt::CancelCtx;
 use attn_store::{
     PhonePushBell, Secrets, effective_phone_push_bell, forget_secrets_in_keychain,
     keep_moved_secrets,
@@ -159,7 +159,7 @@ fn a_process_uses_the_keychain() {
     match scene.as_str() {
         "secrets" => runtime.block_on(secrets_in_use()),
         "moved" => runtime.block_on(secrets_that_moved()),
-        "silent" => runtime.block_on(secrets_after_the_daemon_ended()),
+        "silent" => runtime.block_on(secrets_with_a_silent_keychain()),
         _ => panic!("{scene}"),
     }
 }
@@ -173,7 +173,7 @@ fn rows(database: &std::path::Path, query: &str) -> Vec<(String, String)> {
 
 async fn secrets_in_use() {
     let (dir, world) = a_folder();
-    let secrets = Secrets::new(world.store.clone(), "d-1", Lifetime::new());
+    let secrets = Secrets::new(world.store.clone(), "d-1");
     let database = dir.path().join("home.db");
     let in_database = "SELECT key, value FROM secrets";
 
@@ -207,9 +207,7 @@ async fn secrets_in_use() {
     assert_eq!(secrets.set_secret(BROUT, "").await.unwrap(), "");
     assert_eq!(secrets.secret(BROUT).await.unwrap(), "");
     secrets.set_secret(ANTHROPIC, "a1").await.unwrap();
-    forget_secrets_in_keychain(&Lifetime::new(), "d-1")
-        .await
-        .unwrap();
+    forget_secrets_in_keychain("d-1").await.unwrap();
 }
 
 #[test]
@@ -242,12 +240,11 @@ async fn secrets_that_moved() {
          INSERT INTO settings SELECT key, 'before' FROM secrets;",
     )
     .unwrap();
-    let life = Lifetime::new();
     let (ctx, giving_up) = CancelCtx::background().with_cancel();
     let mut moving = tokio::task::spawn_blocking(move || {
         let logged = Mutex::new(Vec::new());
         let logf = |line| logged.lock().unwrap().push(line);
-        keep_moved_secrets(&life, &ctx, &conn, "d-1", logf).unwrap();
+        keep_moved_secrets(&ctx, &conn, "d-1", logf).unwrap();
         (conn, logged.into_inner().unwrap())
     });
     tokio::select! {
@@ -319,11 +316,9 @@ fn a_moved_secret_stays_in_the_database_when_the_keychain_does_not_take_it() {
     assert_eq!(kept, BTreeMap::from([("taken".into(), "t".into())]));
 }
 
-async fn secrets_after_the_daemon_ended() {
+async fn secrets_with_a_silent_keychain() {
     tokio::time::pause();
-    let life = Lifetime::new();
-    life.end();
-    let forgotten = forget_secrets_in_keychain(&life, "d-1").await;
+    let forgotten = forget_secrets_in_keychain("d-1").await;
     assert_eq!(
         forgotten.unwrap_err().to_string(),
         "the keychain did not answer within 5s: context deadline exceeded"
@@ -338,18 +333,30 @@ async fn secrets_after_the_daemon_ended() {
     )
     .unwrap();
     let ctx = CancelCtx::background();
-    ctx.cancel();
-    let moved = tokio::task::spawn_blocking(move || {
-        keep_moved_secrets(&life, &ctx, &conn, "d-1", drop).unwrap();
-        conn.query_row("SELECT value FROM settings", [], |row| {
+    let runtime = tokio::runtime::Handle::current();
+    let (answer, moved) = tokio::sync::oneshot::channel();
+    std::thread::spawn(move || {
+        let _runtime = runtime.enter();
+        let logged = Mutex::new(Vec::new());
+        let logf = |line| logged.lock().unwrap().push(line);
+        keep_moved_secrets(&ctx, &conn, "d-1", logf).unwrap();
+        let shown = conn.query_row("SELECT value FROM settings", [], |row| {
             row.get::<_, String>(0)
-        })
+        });
+        let _ = answer.send((shown.unwrap(), logged.into_inner().unwrap()));
     });
-    assert_eq!(moved.await.unwrap().unwrap(), SECRET_IN_DATABASE);
+    let (shown, logged) = moved.await.unwrap();
+    assert_eq!(shown, SECRET_IN_DATABASE);
+    assert_eq!(
+        logged,
+        [
+            "home move: keeping secret one in attn database because the keychain did not take it: timed out waiting for keychain: context deadline exceeded"
+        ]
+    );
 }
 
 #[test]
-fn a_keychain_that_never_answers_holds_up_no_daemon_that_ended() {
+fn a_keychain_that_never_answers_is_given_up() {
     let silent = TcpListener::bind("127.0.0.1:0").unwrap();
     let ran = Command::new(std::env::current_exe().unwrap())
         .args(["a_process_uses_the_keychain", "--exact", "--nocapture"])

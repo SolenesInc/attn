@@ -5,7 +5,7 @@ use std::time::Duration;
 use attn_foundation::keychain::Keychain;
 use attn_foundation::setting::{self, SECRET_IN_DATABASE, SECRET_IN_KEYCHAIN};
 use attn_rt::golang::{self, quote};
-use attn_rt::{CancelCtx, Lifetime, db, files};
+use attn_rt::{CancelCtx, db, files};
 use rusqlite::{Connection, OptionalExtension};
 use tokio::runtime::Handle;
 use tokio::sync::oneshot;
@@ -26,7 +26,6 @@ pub struct Secrets {
     store: Store,
     keychain_of: Arc<str>,
     writes: Arc<tokio::sync::Mutex<()>>,
-    life: Lifetime,
 }
 
 fn secret_keys() -> impl Iterator<Item = &'static str> {
@@ -74,25 +73,25 @@ async fn delete_each_secret(daemon_id: &str) -> Result<()> {
     }
 }
 
+/// A keychain can keep a call unanswered for good, so no Lifetime counts the task that makes it. The task runs to its end
+/// also when nobody waits for it any more.
+#[allow(clippy::disallowed_methods)]
+fn outside_the_daemons_lifetime(work: impl Future<Output = ()> + Send + 'static) {
+    tokio::spawn(work);
+}
+
 /// Deletes every secret that the daemon keeps in this machine's keychain.
-pub async fn forget_secrets_in_keychain(life: &Lifetime, daemon_id: &str) -> Result<()> {
+pub async fn forget_secrets_in_keychain(daemon_id: &str) -> Result<()> {
     if daemon_id.is_empty() {
         return Ok(());
     }
     let daemon_id = daemon_id.to_string();
     let (answer, answered) = oneshot::channel();
-    let forget = async move {
+    outside_the_daemons_lifetime(async move {
         let _ = answer.send(delete_each_secret(&daemon_id).await);
-    };
-    let refused = life.go_or_hand_back("forget secrets in the keychain", forget);
+    });
     let (limit, _limit) = CancelCtx::background().with_timeout(MOVED_SECRET_KEYCHAIN_TIMEOUT);
-    let done = async {
-        if let Err(forget) = refused {
-            forget.await;
-        }
-        answered.await
-    };
-    match limit.wait(done).await {
+    match limit.wait(answered).await {
         Ok(done) => done.expect("the task answers before it ends"),
         Err(gave_up) => Err(StoreError::new(format!(
             "the keychain did not answer within {}: {gave_up}",
@@ -109,17 +108,11 @@ enum MovedSecret {
 }
 
 /// A secret that the keychain takes after nobody waits for it is deleted again, because the database keeps it then.
-async fn set_moved_secret(
-    life: &Lifetime,
-    ctx: &CancelCtx,
-    daemon_id: &str,
-    key: &str,
-    value: &str,
-) -> MovedSecret {
+async fn set_moved_secret(ctx: &CancelCtx, daemon_id: &str, key: &str, value: &str) -> MovedSecret {
     let (limit, _limit) = ctx.with_timeout(MOVED_SECRET_KEYCHAIN_TIMEOUT);
     let (answer, mut answered) = oneshot::channel();
     let (daemon_id, key, value) = (daemon_id.to_string(), key.to_string(), value.to_string());
-    let set = async move {
+    outside_the_daemons_lifetime(async move {
         let Some(keychain) = keychain_of(&daemon_id).await else {
             let _ = answer.send(MovedSecret::NoKeychain);
             return;
@@ -134,15 +127,8 @@ async fn set_moved_secret(
                 }
             }
         }
-    };
-    let refused = life.go_or_hand_back("keep a moved secret in the keychain", set);
-    let done = async {
-        if let Err(set) = refused {
-            set.await;
-        }
-        (&mut answered).await
-    };
-    match limit.wait(done).await {
+    });
+    match limit.wait(&mut answered).await {
         Ok(done) => done.expect("the task answers before it ends"),
         Err(gave_up) => {
             answered.close();
@@ -157,7 +143,6 @@ async fn set_moved_secret(
 /// may, inside the runtime.
 #[allow(clippy::disallowed_methods)]
 pub fn keep_moved_secrets(
-    life: &Lifetime,
     ctx: &CancelCtx,
     tx: &Connection,
     daemon_id: &str,
@@ -171,7 +156,7 @@ pub fn keep_moved_secrets(
     for (key, value) in moved {
         let mut shown = SECRET_IN_DATABASE;
         if !skip_keychain {
-            let set = set_moved_secret(life, ctx, daemon_id, &key, &value);
+            let set = set_moved_secret(ctx, daemon_id, &key, &value);
             let kept = |why: &str| {
                 logf(format!(
                     "home move: keeping secret {key} in attn database because the keychain did not take it: {why}"
@@ -200,12 +185,11 @@ pub fn keep_moved_secrets(
 
 impl Secrets {
     /// `keychain_of` is the daemon's id, under which the keychain keeps its secrets. Empty keeps them in the database.
-    pub fn new(store: Store, keychain_of: &str, life: Lifetime) -> Secrets {
+    pub fn new(store: Store, keychain_of: &str) -> Secrets {
         Secrets {
             store,
             keychain_of: keychain_of.into(),
             writes: Arc::default(),
-            life,
         }
     }
 
@@ -235,12 +219,9 @@ impl Secrets {
     pub async fn set_secret(&self, key: &str, value: &str) -> Result<String> {
         let (secrets, key, value) = (self.clone(), key.to_string(), value.to_string());
         let (answer, answered) = oneshot::channel();
-        let set = async move {
+        outside_the_daemons_lifetime(async move {
             let _ = answer.send(secrets.set_in_turn(&key, &value).await);
-        };
-        if let Err(set) = self.life.go_or_hand_back("set a secret", set) {
-            set.await;
-        }
+        });
         answered.await.expect("the task answers before it ends")
     }
 
