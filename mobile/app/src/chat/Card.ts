@@ -44,8 +44,11 @@ const Message = UiSchema.TaggedEnum({
   Measured: { height: Schema.Finite },
   Asked: { asks: Schema.String },
   Ran: { opens: Schema.NullOr(Opens) },
+  TookKeyboard: {},
 })
 type Message = typeof Message.Type
+
+const Events = UiSchema.TaggedEnum({ TookKeyboard: {} })
 
 const pathOf = (fileUri: string) => decodeURIComponent(fileUri.replace(/^file:\/\//, ''))
 
@@ -218,6 +221,7 @@ export const Card = Native.component({
   props: Schema.Struct({ pairingId: Schema.String, row: Row }),
   model: Schema.Struct({ instance: Schema.String, view: View, height: Schema.Finite }),
   message: Message,
+  events: Events,
   reads: { owner: Owner },
   restore: false,
 }).make({
@@ -256,6 +260,7 @@ export const Card = Native.component({
         ...asked.flatMap(({ opened }) => (opened?.page === undefined ? [] : [opened.page])),
       )
     },
+    TookKeyboard: ($) => $.emit(Events.TookKeyboard()),
     Ran: ($, { opens }) => {
       if (opens?.session !== undefined) return $.set($.model).run(session($.props.pairingId, opens.session))
       if (opens?.url !== undefined) return $.set($.model).run(openUrl(opens.url))
@@ -304,6 +309,7 @@ export const Card = Native.component({
             .style({ height: Math.max(1, height), margin: -ringReach })
             .on('ready', () => Message.Readied())
             .on('height', (event: { readonly height: number }) => Message.Measured({ height: event.height }))
+            .on('keyboard', () => Message.TookKeyboard())
             .on('ask', ({ asks }: { readonly asks: string }) => Message.Asked({ asks }))
         : null,
     )

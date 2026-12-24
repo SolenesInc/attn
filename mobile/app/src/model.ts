@@ -579,6 +579,7 @@ const screenCases = {
   PressedChatFold: { key: Schema.String },
   PressedReadFold: { rowId: Schema.String },
   MeasuredLongMessage: { rowId: Schema.String },
+  TookCardKeyboard: {},
   PressedCopyMessage: { rowId: Schema.String, text: Schema.String },
   DrewPicture: { id: Schema.String },
   PressedPicture: { ids: Schema.Array(Schema.String), id: Schema.String },

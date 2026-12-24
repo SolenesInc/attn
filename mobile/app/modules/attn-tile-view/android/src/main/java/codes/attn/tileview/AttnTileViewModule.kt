@@ -79,7 +79,7 @@ class AttnTileViewModule : Module() {
     }
 
     View(AttnTileView::class) {
-      Events("onAsk", "onReady", "onHeight")
+      Events("onAsk", "onReady", "onHeight", "onKeyboard")
       Prop("fits") { view: AttnTileView, fits: Boolean -> view.fits = fits }
       Prop("instance") { view: AttnTileView, instance: String -> view.instance = instance }
       Prop("moduleName") { view: AttnTileView, name: String -> view.moduleName = name }
@@ -209,6 +209,13 @@ class TileHost(private val instance: String) : Choreographer.FrameCallback {
     schedule()
   }
 
+  /** Draws at once, so what a script does with a key shows before the next key arrives. */
+  fun now() {
+    if (!(shown && surface) || handle == 0L) return
+    frameNow()
+    schedule()
+  }
+
   private fun schedule() {
     val run = shown && surface && wanted && handle != 0L
     if (run && !posted) {
@@ -222,9 +229,7 @@ class TileHost(private val instance: String) : Choreographer.FrameCallback {
 
   override fun doFrame(frameTimeNanos: Long) {
     posted = false
-    if (!(shown && surface) || handle == 0L) return
-    frameNow()
-    schedule()
+    now()
   }
 
   private fun frameNow() {
@@ -260,6 +265,7 @@ class TileField(context: Context) : EditText(context) {
   var entered: (() -> Unit)? = null
   var left: (() -> Unit)? = null
   private var showing = false
+  private val main = Handler(Looper.getMainLooper())
 
   init {
     setTextColor(Color.TRANSPARENT)
@@ -272,7 +278,7 @@ class TileField(context: Context) : EditText(context) {
     imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_FLAG_NO_FULLSCREEN
     filters = arrayOf(InputFilter { written, from, to, _, _, _ ->
       if (!showing && to - from == 1 && written[from] == '\n') {
-        post { entered?.invoke() }
+        main.postAtFrontOfQueue { entered?.invoke() }
         ""
       } else {
         null
@@ -291,7 +297,7 @@ class TileField(context: Context) : EditText(context) {
     val shown = JSONObject(editor)
     showing = true
     val now = shown.getString("text")
-    if (text.toString() != now) setText(now)
+    if (text.toString() != now) text.replace(0, text.length, now)
     setSelection(shown.getInt("start"), shown.getInt("end"))
     showing = false
     if (!isFocused) {
@@ -334,6 +340,7 @@ class AttnTileView(context: Context, appContext: AppContext) : ExpoView(context,
   private val onAsk by EventDispatcher()
   private val onReady by EventDispatcher<Map<String, String>>()
   private val onHeight by EventDispatcher<Map<String, Float>>()
+  private val onKeyboard by EventDispatcher<Map<String, String>>()
   var fits = false
     set(value) { field = value; host?.setFits(value) }
   private var editing = false
@@ -376,6 +383,7 @@ class AttnTileView(context: Context, appContext: AppContext) : ExpoView(context,
       onHost {
         TileNative.key(it.handle, "Enter", true, false)
         TileNative.key(it.handle, "Enter", false, false)
+        it.now()
       }
     }
     typing.left = { onHost { TileNative.leaveField(it.handle) } }
@@ -391,6 +399,7 @@ class AttnTileView(context: Context, appContext: AppContext) : ExpoView(context,
   }
 
   private fun edit(editor: String?) {
+    if (editor != null && !editing) onKeyboard(emptyMap())
     editing = editor != null
     if (editor != null) typing.show(editor) else typing.leave()
   }

@@ -228,6 +228,28 @@ describe('a module’s card in a chat', () => {
     ),
   )
 
+  it.effect('keeps the field being typed in where it is when the keyboard shortens the chat', () =>
+    inChat((w) =>
+      Effect.gen(function* () {
+        yield* drawn(w)
+        const feed = testId('chat-feed')
+        const shortenTo = (height: number) =>
+          w.fire(feed, 'layout', { layout: { x: 0, y: 0, width: 390, height } })
+        const end = { x: 0, y: 1500, width: 390, height: 500, contentWidth: 390, contentHeight: 2000 }
+        yield* shortenTo(500)
+        yield* w.fire(feed, 'scroll', end)
+        const before = w.endScrolls()
+        yield* shortenTo(450)
+        const followed = w.endScrolls()
+        assert.isAbove(followed, before)
+        yield* w.fire(feed, 'scroll', { ...end, y: 1550, height: 450 })
+        yield* w.fire(screen, 'keyboard', {})
+        yield* shortenTo(300)
+        assert.strictEqual(w.endScrolls(), followed)
+      }),
+    ),
+  )
+
   it.effect('asks the person what its home wants confirmed, and runs it only when they agree', () =>
     inChat((w) =>
       Effect.gen(function* () {

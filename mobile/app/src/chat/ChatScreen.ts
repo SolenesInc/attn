@@ -1031,6 +1031,8 @@ export const ChatScreen = Native.component({
                 },
         }).run(...(rowIds.length === 0 ? [] : [tell({ ask: 'fold', rowIds })]))
       }
+      case 'TookCardKeyboard':
+        return $.evolve({ following: false, scrollTo: staying(model) })
       case 'MeasuredLongMessage':
         return $.evolve({ long: new Set(model.long).add(message.rowId) })
       case 'PressedCopyMessage':

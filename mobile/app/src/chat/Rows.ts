@@ -674,7 +674,11 @@ export const ItemView = (h: H, shown: Shown, item: ChatItem, next: ChatItem | un
     case 'compaction':
       return Compaction(h, palette, item.row, item.inTurn)
     case 'card':
-      return Card(h, { key: item.row.id, props: { pairingId: shown.open.pairingId, row: item.row } })
+      return Card(h, {
+        key: item.row.id,
+        props: { pairingId: shown.open.pairingId, row: item.row },
+        onEmit: () => AppMessage.TookCardKeyboard(),
+      })
     case 'working':
       return WorkingLine(h, shown)
     case 'worked':

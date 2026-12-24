@@ -43,7 +43,7 @@ public class AttnTileViewModule: Module {
     .runOnQueue(DispatchQueue(label: "attn.timing", qos: .userInitiated))
 
     View(AttnTileView.self) {
-      Events("onAsk", "onReady", "onHeight")
+      Events("onAsk", "onReady", "onHeight", "onKeyboard")
       Prop("fits") { (view: AttnTileView, fits: Bool) in view.fits = fits }
       Prop("instance") { (view: AttnTileView, instance: String) in view.instance = instance }
       Prop("moduleName") { (view: AttnTileView, name: String) in view.moduleName = name }
@@ -210,10 +210,16 @@ final class TileHost {
   }
 
   @objc private func tick(_ link: CADisplayLink) {
-    guard shown, let view else {
+    guard shown else {
       link.isPaused = true
       return
     }
+    now()
+  }
+
+  /// Draws at once, so what a script does with a key shows before the next key arrives.
+  func now() {
+    guard shown, let view else { return }
     let frame = attn_tile_view_frame(view)
     wanted = frame.animating
     timer?.cancel()
@@ -329,6 +335,7 @@ public final class AttnTileView: ExpoView {
   let onAsk = EventDispatcher()
   let onReady = EventDispatcher()
   let onHeight = EventDispatcher()
+  let onKeyboard = EventDispatcher()
   var fits = false { didSet { host?.setFits(fits) } }
   private let field = TileField()
   private var editing = false
@@ -415,7 +422,7 @@ public final class AttnTileView: ExpoView {
         guard let host = self?.host else { return }
         attn_tile_view_key(host.view, "Enter", true, false)
         attn_tile_view_key(host.view, "Enter", false, false)
-        host.want()
+        host.now()
       }
       field.left = { [weak self] in
         guard let host = self?.host else { return }
@@ -423,6 +430,7 @@ public final class AttnTileView: ExpoView {
         host.want()
       }
     }
+    if editor != nil && !editing { onKeyboard([:]) }
     editing = editor != nil
     if let editor { field.show(editor) } else { field.leave() }
   }
