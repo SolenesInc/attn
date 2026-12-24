@@ -129,12 +129,16 @@ async fn replay(hub: &Hub, script: &Script, watchers: &[usize]) -> BTreeMap<Stri
     r.told.lock().starts.push(r.clock.wall());
     for line in &script.lines {
         if let Some(kind) = line.op.strip_prefix("host.") {
-            let key = (kind.to_string(), text(&line.a[0]));
+            let (key, answer) = match kind {
+                "Custody" => (
+                    format!("{} {}", text(&line.a[0]), text(&line.a[1])),
+                    &line.a[2..],
+                ),
+                _ => (text(&line.a[0]), &line.a[1..]),
+            };
             let mut told = r.told.lock();
-            told.queued
-                .entry(key)
-                .or_default()
-                .push_back(line.a[1..].to_vec());
+            let queue = told.queued.entry((kind.to_string(), key)).or_default();
+            queue.push_back(answer.to_vec());
         }
     }
     let registry = Registry::new(Arc::new(ReplayedHost(r.clone())), Some(r.clone()));
@@ -153,7 +157,17 @@ async fn replay(hub: &Hub, script: &Script, watchers: &[usize]) -> BTreeMap<Stri
     r.life.wait(|_| {}).await;
     resolver.end();
     resolver.wait(|_| {}).await;
-    std::mem::take(&mut r.told.lock().answers)
+    let mut told = r.told.lock();
+    let queued = std::mem::take(&mut told.queued);
+    let left = queued.iter().filter(|(_, queue)| !queue.is_empty());
+    let left = left.map(|((kind, key), queue)| format!("{kind} {key} x{}", queue.len()));
+    let mut left: Vec<_> = left.collect();
+    left.sort();
+    if !left.is_empty() {
+        let left = left.into_iter().map(Value::from).collect();
+        told.answers.insert("never asked".into(), left);
+    }
+    std::mem::take(&mut told.answers)
 }
 
 fn text(value: &Value) -> String {
@@ -274,7 +288,7 @@ impl Replayer {
                 let error = placed.err.map(|err| self.unrooted(&err.to_string()));
                 self.typed(json!({
                     "stage": placed.stage as u8, "error": error.unwrap_or_default(),
-                    "held": placed.held, "uncertain": placed.uncertain,
+                    "held": placed.held, "taken as": placed.taken_as, "uncertain": placed.uncertain,
                 }));
             }
             "RecordPTY" => {
@@ -799,6 +813,11 @@ impl Replayer {
         told.queued.get_mut(&(kind.to_string(), key))?.pop_front()
     }
 
+    /// Timers stand still between steps while `wall` runs on, and all scripts share the clock of this one process.
+    fn on_the_timers_clock(&self, at: SystemTime) -> SystemTime {
+        at - self.clock.wall().duration_since(self.clock.now()).unwrap()
+    }
+
     fn unrooted(&self, text: &str) -> String {
         text.replace(self.root.to_str().unwrap(), "$W")
     }
@@ -1018,7 +1037,9 @@ impl Host for ReplayedHost {
         data: &'a [u8],
     ) -> BoxFuture<'a, Result<(), Error>> {
         self.typed(json!([terminal, String::from_utf8_lossy(data)]));
-        Box::pin(async { Ok(()) })
+        let answer = self.answer("Input", terminal);
+        let answer = answer.map_or(Ok(()), |answer| failure(&answer[0]));
+        Box::pin(async { answer })
     }
 
     fn place_input<'a>(
@@ -1038,8 +1059,11 @@ impl Host for ReplayedHost {
         })
     }
 
-    fn conversation(&self, _facts: &SessionFacts) -> Box<dyn Conversation> {
-        Box::new(ReplayedConversation(self.0.clone()))
+    fn conversation(&self, facts: &SessionFacts) -> Box<dyn Conversation> {
+        Box::new(ReplayedConversation {
+            replayer: self.0.clone(),
+            session: facts.session.to_string(),
+        })
     }
 
     fn locate_transcript(&self, conversation: ConversationRef) -> BoxFuture<'_, String> {
@@ -1070,7 +1094,9 @@ impl Host for ReplayedHost {
     ) -> BoxFuture<'a, Result<(), TitleError>> {
         let title = json!({"title from": source, "conversation": conversation});
         self.said(self.id(monitor), title);
-        Box::pin(async { Ok(()) })
+        let answer = self.answer("EnqueueTitle", conversation);
+        let answer = answer.map_or(Ok(()), |answer| failure(&answer[1]));
+        Box::pin(async { answer.map_err(TitleError::Failed) })
     }
 
     fn conversation_applied<'a>(
@@ -1093,12 +1119,16 @@ impl Host for ReplayedHost {
     }
 }
 
-struct ReplayedConversation(Arc<Replayer>);
+struct ReplayedConversation {
+    replayer: Arc<Replayer>,
+    session: String,
+}
 
 impl Conversation for ReplayedConversation {
     fn deliver<'a>(&'a self, _ctx: &'a CancelCtx, input: Input) -> BoxFuture<'a, Custody> {
         Box::pin(async move {
-            let Some(answer) = self.0.answer("Custody", &input.id) else {
+            let key = format!("{} {}", self.session, input.id);
+            let Some(answer) = self.replayer.answer("Custody", &key) else {
                 return Custody {
                     outcome: Outcome::NotMine,
                     ..Custody::default()
@@ -1112,9 +1142,14 @@ impl Conversation for ReplayedConversation {
                 Outcome::Stopped,
                 Outcome::NotMine,
             ];
+            let outcome = outcomes[number(&answer[0]["Outcome"]) as usize];
+            let mut at = self.replayer.at(&answer[0]["At"]);
+            if outcome == Outcome::Stopped {
+                at = at.map(|at| self.replayer.on_the_timers_clock(at));
+            }
             Custody {
-                outcome: outcomes[number(&answer[0]["Outcome"]) as usize],
-                at: self.0.at(&answer[0]["At"]),
+                outcome,
+                at,
                 reason: text(&answer[0]["Reason"]),
                 took_as: turn_use(&answer[0]["TookAs"]),
                 uncertain: yes(&answer[0]["Uncertain"]),

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -166,7 +167,11 @@ func replay(t *testing.T, script recordedScript) map[string][]any {
 	}()
 	for _, line := range script.Lines {
 		if kind, answered := strings.CutPrefix(line.Op, "host."); answered {
-			r.queued[kind+" "+line.Args[0].(string)] = append(r.queued[kind+" "+line.Args[0].(string)], line.Args[1:])
+			key, answer := kind+" "+line.Args[0].(string), line.Args[1:]
+			if kind == "Custody" {
+				key, answer = key+" "+answer[0].(string), answer[1:]
+			}
+			r.queued[key] = append(r.queued[key], answer)
 		}
 	}
 	var watchers []string
@@ -175,6 +180,11 @@ func replay(t *testing.T, script recordedScript) map[string][]any {
 		watchers = append(watchers, strconv.Itoa(r.settle()))
 	}
 	r.answers["watchers"] = []any{strings.Join(watchers, " ")}
+	for _, key := range slices.Sorted(maps.Keys(r.queued)) {
+		if left := len(r.queued[key]); left > 0 {
+			r.answers["never asked"] = append(r.answers["never asked"], fmt.Sprintf("%s x%d", key, left))
+		}
+	}
 	for _, m := range r.monitors {
 		m.StopTranscriptWatchers()
 	}
@@ -300,7 +310,7 @@ func (r *replayer) call(method reflect.Value, recorded []any) {
 			if placed.Err != nil {
 				said = placed.Err.Error()
 			}
-			r.typed(map[string]any{"stage": placed.Stage, "error": r.unrooted(said), "held": placed.Held, "uncertain": placed.Uncertain})
+			r.typed(map[string]any{"stage": placed.Stage, "error": r.unrooted(said), "held": placed.Held, "taken as": placed.TakenAs, "uncertain": placed.Uncertain})
 		}
 	}
 }
@@ -315,6 +325,9 @@ func (r *replayer) typed(input any) {
 
 func (r *replayer) Input(_ context.Context, terminal harness.TerminalID, data []byte) error {
 	r.typed([]any{terminal, string(data)})
+	if answer, ok := r.answer("Input", string(terminal)); ok {
+		return recordedError(answer[0])
+	}
 	return nil
 }
 
@@ -693,6 +706,9 @@ func (r *replayer) LocateTranscript(ref harness.ConversationRef) string { return
 
 func (r *replayer) EnqueueTitle(m *Monitor, conversation, source string) error {
 	r.said(m, map[string]any{"title from": source, "conversation": conversation})
+	if answer, ok := r.answer("EnqueueTitle", conversation); ok {
+		return recordedError(answer[1])
+	}
 	return nil
 }
 
@@ -710,15 +726,18 @@ func (r *replayer) Adapter(session harness.SessionID, agent harness.ID) harness.
 	return replayedAdapter{agent: string(agent), signals: r.signals[string(session)]}
 }
 
-func (r *replayer) Conversation(harness.SessionFacts) harness.Conversation {
-	return replayedConversation{r}
+func (r *replayer) Conversation(facts harness.SessionFacts) harness.Conversation {
+	return replayedConversation{r, facts.Session}
 }
 
-type replayedConversation struct{ *replayer }
+type replayedConversation struct {
+	*replayer
+	session harness.SessionID
+}
 
 func (c replayedConversation) Deliver(_ context.Context, in harness.Input) harness.Custody {
 	custody := harness.Custody{Outcome: harness.NotMine}
-	if answer, ok := c.answer("Custody", in.ID); ok {
+	if answer, ok := c.answer("Custody", string(c.session)+" "+in.ID); ok {
 		custody = harness.Custody{}
 		c.read(answer[0], reflect.ValueOf(&custody).Elem())
 	}

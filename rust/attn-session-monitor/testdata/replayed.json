@@ -1,5 +1,5 @@
 {
- "a text while the harness starts, which no recording holds": {
+ "a text while the harness starts, and two that a harness refuses, which no recording holds": {
   "1": [
    {
     "auto settle": [
@@ -61,6 +61,21 @@
     "error": "session input waits for the harness to start",
     "held": false,
     "stage": 0,
+    "taken as": null,
+    "uncertain": false
+   },
+   {
+    "error": "the answer was lost",
+    "held": false,
+    "stage": 0,
+    "taken as": null,
+    "uncertain": true
+   },
+   {
+    "error": "the user stopped the session; attn's input waits for the user's next prompt, or 5m0s at most",
+    "held": false,
+    "stage": 0,
+    "taken as": null,
     "uncertain": false
    }
   ],
@@ -79,7 +94,7 @@
    }
   ],
   "watchers": [
-   "0 0 0 0 0 0 0 0 0 0"
+   "0 0 0 0 0 0 0 0 0 0 0 0 0 0"
   ]
  },
  "daemon 1": {
@@ -224,6 +239,7 @@
     "error": "",
     "held": false,
     "stage": 1,
+    "taken as": null,
     "uncertain": false
    }
   ],
@@ -383,18 +399,11 @@
    }
   ],
   "input": [
-   [
-    "",
-    "\u001b[200~and now?\u001b[201~"
-   ],
-   [
-    "",
-    "\r"
-   ],
    {
     "error": "",
     "held": false,
     "stage": 1,
+    "taken as": null,
     "uncertain": false
    }
   ],
@@ -715,18 +724,11 @@
    }
   ],
   "input": [
-   [
-    "",
-    "\u001b[200~start the server\u001b[201~"
-   ],
-   [
-    "",
-    "\r"
-   ],
    {
     "error": "",
     "held": false,
     "stage": 1,
+    "taken as": null,
     "uncertain": false
    }
   ],
@@ -956,18 +958,11 @@
    }
   ],
   "input": [
-   [
-    "",
-    "\u001b[200~start the checks\u001b[201~"
-   ],
-   [
-    "",
-    "\r"
-   ],
    {
     "error": "",
     "held": false,
     "stage": 1,
+    "taken as": null,
     "uncertain": false
    }
   ],
@@ -1224,18 +1219,11 @@
    }
   ],
   "input": [
-   [
-    "",
-    "\u001b[200~hello\u001b[201~"
-   ],
-   [
-    "",
-    "\r"
-   ],
    {
     "error": "",
     "held": false,
     "stage": 1,
+    "taken as": null,
     "uncertain": false
    }
   ],
@@ -1641,18 +1629,11 @@
    }
   ],
   "input": [
-   [
-    "",
-    "\u001b[200~and now?\u001b[201~"
-   ],
-   [
-    "",
-    "\r"
-   ],
    {
     "error": "",
     "held": false,
     "stage": 1,
+    "taken as": null,
     "uncertain": false
    }
   ],
@@ -1851,6 +1832,10 @@
     }
    },
    {
+    "notification": [
+     true,
+     true
+    ],
     "run": 2,
     "state": "working"
    },
@@ -1872,14 +1857,19 @@
     "tokens": {}
    },
    {
+    "notification": [
+     false,
+     true
+    ],
     "state": "idle"
    }
   ],
   "input": [
    {
-    "error": "the session has no link that compacts its conversation",
+    "error": "",
     "held": false,
-    "stage": 2,
+    "stage": 1,
+    "taken as": null,
     "uncertain": false
    }
   ],
@@ -3617,23 +3607,17 @@
   ],
   "input": [
    {
-    "error": "the target takes input only through its terminal, and attn never types a steer or an interrupt, since typed text reads as the user",
+    "error": "the snipe plugin driver cannot steer or interrupt a running turn",
     "held": false,
     "stage": 2,
+    "taken as": null,
     "uncertain": false
    },
-   [
-    "52c4cd38-e71f-43d6-8602-01c5b906e7b9",
-    "\u001b[200~📬 You have unread items in your attn inbox. Run attn agent inbox to read them.\u001b[201~"
-   ],
-   [
-    "52c4cd38-e71f-43d6-8602-01c5b906e7b9",
-    "\r"
-   ],
    {
     "error": "",
     "held": false,
     "stage": 1,
+    "taken as": null,
     "uncertain": false
    }
   ],
@@ -4810,18 +4794,11 @@
     "4e89c440-8889-47a0-baa1-5a4827a83dde",
     "inspect a second task\r"
    ],
-   [
-    "",
-    "\u001b[200~Feedback on your last message.\n\n## 1. 🔍 Verify this\n\n> the parser already handles this\u001b[201~"
-   ],
-   [
-    "",
-    "\r"
-   ],
    {
     "error": "",
     "held": false,
     "stage": 1,
+    "taken as": null,
     "uncertain": false
    }
   ],
@@ -5698,9 +5675,10 @@
     "prompt hold\r"
    ],
    {
-    "error": "the target takes input only through its terminal, and attn never types a steer or an interrupt, since typed text reads as the user",
+    "error": "",
     "held": false,
-    "stage": 2,
+    "stage": 1,
+    "taken as": "steer",
     "uncertain": false
    },
    [
@@ -5712,9 +5690,10 @@
     "prompt hold\r"
    ],
    {
-    "error": "the target takes input only through its terminal, and attn never types a steer or an interrupt, since typed text reads as the user",
+    "error": "",
     "held": false,
-    "stage": 2,
+    "stage": 1,
+    "taken as": "interrupt",
     "uncertain": false
    },
    [
@@ -5915,6 +5894,12 @@
     ]
    },
    {
+    "state": [
+     "working",
+     "working"
+    ]
+   },
+   {
     "cost": {
      "opencode:ses_attnc268ee2f8b40f455b91009": [
       {
@@ -5961,6 +5946,12 @@
    {
     "state": [
      "idle",
+     "working"
+    ]
+   },
+   {
+    "state": [
+     "working",
      "working"
     ]
    },
@@ -8572,6 +8563,10 @@
     "user stop": true
    },
    {
+    "notification": [
+     true,
+     true
+    ],
     "reason": "compacting",
     "run": 2,
     "state": "working",
@@ -8589,6 +8584,10 @@
     "tokens": {}
    },
    {
+    "notification": [
+     false,
+     true
+    ],
     "reason": "at_prompt",
     "state": "idle"
    }
@@ -8599,9 +8598,10 @@
     "prompt hold\r"
    ],
    {
-    "error": "the session has no link that compacts its conversation",
+    "error": "",
     "held": false,
-    "stage": 2,
+    "stage": 1,
+    "taken as": null,
     "uncertain": false
    },
    [
@@ -8609,9 +8609,10 @@
     "release\r"
    ],
    {
-    "error": "the session has no link that compacts its conversation",
+    "error": "",
     "held": false,
-    "stage": 2,
+    "stage": 1,
+    "taken as": null,
     "uncertain": false
    }
   ],
@@ -8640,6 +8641,12 @@
    {
     "state": [
      "launching",
+     "working"
+    ]
+   },
+   {
+    "state": [
+     "working",
      "working"
     ]
    },
@@ -8736,7 +8743,7 @@
     ]
    },
    {
-    "released": 16
+    "released": 17
    }
   ],
   "watchers": [
@@ -9069,29 +9076,24 @@
   ],
   "input": [
    {
-    "error": "session input requires a prompt-ready session, got working",
-    "held": false,
-    "stage": 0,
+    "error": "",
+    "held": true,
+    "stage": 1,
+    "taken as": null,
     "uncertain": false
    },
    {
     "error": "session input requires a prompt-ready session, got working",
     "held": false,
     "stage": 0,
+    "taken as": null,
     "uncertain": false
    },
-   [
-    "81206879-05a2-45fb-b6a4-7d3ebefef311",
-    "\u001b[200~📬 You have unread items in your attn inbox. Read them with `attn_record({script: 'agent_inbox()'})`.\u001b[201~"
-   ],
-   [
-    "81206879-05a2-45fb-b6a4-7d3ebefef311",
-    "\r"
-   ],
    {
     "error": "",
     "held": false,
     "stage": 1,
+    "taken as": null,
     "uncertain": false
    }
   ],
@@ -9230,7 +9232,13 @@
     ]
    },
    {
-    "released": 10
+    "state": [
+     "working",
+     "working"
+    ]
+   },
+   {
+    "released": 11
    },
    {
     "cost": {
@@ -9683,18 +9691,11 @@
    }
   ],
   "input": [
-   [
-    "",
-    "\u001b[200~run git status\u001b[201~"
-   ],
-   [
-    "",
-    "\r"
-   ],
    {
     "error": "",
     "held": false,
     "stage": 1,
+    "taken as": null,
     "uncertain": false
    }
   ],
@@ -11926,109 +11927,108 @@
   ],
   "input": [
    {
-    "error": "the session has no link that compacts its conversation",
-    "held": false,
-    "stage": 2,
-    "uncertain": false
-   },
-   {
-    "error": "the session has no link that compacts its conversation",
-    "held": false,
-    "stage": 2,
-    "uncertain": false
-   },
-   {
-    "error": "session input requires a prompt-ready session, got launching",
+    "error": "busy: shared Codex conversation 01a2a8f3-bff0-74c1-8a0e-8f68ecaba6f8 is running a turn",
     "held": false,
     "stage": 0,
+    "taken as": null,
     "uncertain": false
    },
-   {
-    "error": "session input requires a prompt-ready session, got launching",
-    "held": false,
-    "stage": 0,
-    "uncertain": false
-   },
-   {
-    "error": "session input requires a prompt-ready session, got launching",
-    "held": false,
-    "stage": 0,
-    "uncertain": false
-   },
-   {
-    "error": "session input requires a prompt-ready session, got launching",
-    "held": false,
-    "stage": 0,
-    "uncertain": false
-   },
-   [
-    "cdd7b7f0-2a52-4416-ae17-19164e575b5b",
-    "\u001b[200~attn resumed you because the wait on seed s-xjt3cq \"Investigate the tracked task.\" reached its deadline, or something it waits on happened first. The wait ends once you have read what woke you. The us\u001b[201~"
-   ],
-   [
-    "cdd7b7f0-2a52-4416-ae17-19164e575b5b",
-    "\r"
-   ],
    {
     "error": "",
     "held": false,
     "stage": 1,
+    "taken as": null,
     "uncertain": false
    },
    {
     "error": "session input requires a prompt-ready session, got launching",
     "held": false,
     "stage": 0,
+    "taken as": null,
     "uncertain": false
    },
    {
     "error": "session input requires a prompt-ready session, got launching",
     "held": false,
     "stage": 0,
+    "taken as": null,
     "uncertain": false
    },
    {
     "error": "session input requires a prompt-ready session, got launching",
     "held": false,
     "stage": 0,
+    "taken as": null,
     "uncertain": false
    },
    {
     "error": "session input requires a prompt-ready session, got launching",
     "held": false,
     "stage": 0,
+    "taken as": null,
     "uncertain": false
    },
-   {
-    "error": "session input requires a prompt-ready session, got launching",
-    "held": false,
-    "stage": 0,
-    "uncertain": false
-   },
-   {
-    "error": "session input requires a prompt-ready session, got launching",
-    "held": false,
-    "stage": 0,
-    "uncertain": false
-   },
-   {
-    "error": "session input requires a prompt-ready session, got launching",
-    "held": false,
-    "stage": 0,
-    "uncertain": false
-   },
-   [
-    "f125c704-6fee-43cb-bdcd-fe689ab1ad17",
-    "\u001b[200~attn resumed you because the wait on seed s-xjt3cq \"Investigate the tracked task.\" reached its deadline, or something it waits on happened first. The wait ends once you have read what woke you. The us\u001b[201~"
-   ],
-   [
-    "f125c704-6fee-43cb-bdcd-fe689ab1ad17",
-    "\r"
-   ],
    {
     "error": "",
     "held": false,
     "stage": 1,
+    "taken as": null,
+    "uncertain": false
+   },
+   {
+    "error": "session input requires a prompt-ready session, got launching",
+    "held": false,
+    "stage": 0,
+    "taken as": null,
+    "uncertain": false
+   },
+   {
+    "error": "session input requires a prompt-ready session, got launching",
+    "held": false,
+    "stage": 0,
+    "taken as": null,
+    "uncertain": false
+   },
+   {
+    "error": "session input requires a prompt-ready session, got launching",
+    "held": false,
+    "stage": 0,
+    "taken as": null,
+    "uncertain": false
+   },
+   {
+    "error": "session input requires a prompt-ready session, got launching",
+    "held": false,
+    "stage": 0,
+    "taken as": null,
+    "uncertain": false
+   },
+   {
+    "error": "session input requires a prompt-ready session, got launching",
+    "held": false,
+    "stage": 0,
+    "taken as": null,
+    "uncertain": false
+   },
+   {
+    "error": "session input requires a prompt-ready session, got launching",
+    "held": false,
+    "stage": 0,
+    "taken as": null,
+    "uncertain": false
+   },
+   {
+    "error": "session input requires a prompt-ready session, got launching",
+    "held": false,
+    "stage": 0,
+    "taken as": null,
+    "uncertain": false
+   },
+   {
+    "error": "",
+    "held": false,
+    "stage": 1,
+    "taken as": null,
     "uncertain": false
    }
   ],
@@ -13142,12 +13142,14 @@
     "error": "session input requires a prompt-ready session, got launching",
     "held": false,
     "stage": 0,
+    "taken as": null,
     "uncertain": false
    },
    {
     "error": "session input requires a prompt-ready session, got launching",
     "held": false,
     "stage": 0,
+    "taken as": null,
     "uncertain": false
    }
   ],
@@ -13467,18 +13469,21 @@
     "error": "session input requires a prompt-ready session, got launching",
     "held": false,
     "stage": 0,
+    "taken as": null,
     "uncertain": false
    },
    {
     "error": "session input requires a prompt-ready session, got launching",
     "held": false,
     "stage": 0,
+    "taken as": null,
     "uncertain": false
    },
    {
     "error": "session input requires a prompt-ready session, got launching",
     "held": false,
     "stage": 0,
+    "taken as": null,
     "uncertain": false
    },
    [
@@ -13493,6 +13498,7 @@
     "error": "",
     "held": false,
     "stage": 1,
+    "taken as": null,
     "uncertain": false
    },
    [
@@ -13507,6 +13513,7 @@
     "error": "",
     "held": false,
     "stage": 1,
+    "taken as": null,
     "uncertain": false
    }
   ],
@@ -19814,32 +19821,18 @@
    }
   ],
   "input": [
-   [
-    "",
-    "\u001b[200~Run your routine \"Rent check\" (due Thu 24 Dec 2026 16:45 UTC). The user does not see\nthis conversation.\n\n- Your chat with the user goes on while you run. It works in the same folder and can change\n  t\u001b[201~"
-   ],
-   [
-    "",
-    "\r"
-   ],
    {
     "error": "",
     "held": false,
     "stage": 1,
+    "taken as": null,
     "uncertain": false
    },
-   [
-    "",
-    "\u001b[200~<attn-note kind=\"routine\" name=\"Rent check\" at=\"16:45\" session=\"3e87025f-3964-462e-b92e-da2c10666ac8\">\nThe rent is paid.\nSee [rent.md].\n</attn-note>\u001b[201~"
-   ],
-   [
-    "",
-    "\r"
-   ],
    {
     "error": "",
     "held": false,
     "stage": 1,
+    "taken as": null,
     "uncertain": false
    }
   ],
@@ -21658,18 +21651,11 @@
    }
   ],
   "input": [
-   [
-    "",
-    "\u001b[200~Run your routine \"Rent check\" (due Thu 24 Dec 2026 16:45 UTC). The user does not see\nthis conversation.\n\n- Your chat with the user goes on while you run. It works in the same folder and can change\n  t\u001b[201~"
-   ],
-   [
-    "",
-    "\r"
-   ],
    {
     "error": "",
     "held": false,
     "stage": 1,
+    "taken as": null,
     "uncertain": false
    }
   ],
@@ -22029,32 +22015,18 @@
    }
   ],
   "input": [
-   [
-    "",
-    "\u001b[200~run rm -rf build\u001b[201~"
-   ],
-   [
-    "",
-    "\r"
-   ],
    {
     "error": "",
     "held": false,
     "stage": 1,
+    "taken as": null,
     "uncertain": false
    },
-   [
-    "",
-    "\u001b[200~still there?\u001b[201~"
-   ],
-   [
-    "",
-    "\r"
-   ],
    {
     "error": "",
     "held": false,
     "stage": 1,
+    "taken as": null,
     "uncertain": false
    }
   ],
@@ -22354,7 +22326,8 @@
    },
    {
     "run": 4,
-    "state": "working"
+    "state": "working",
+    "user run": true
    },
    {
     "cost": {
@@ -22376,38 +22349,25 @@
    }
   ],
   "input": [
-   [
-    "",
-    "\u001b[200~ask rm -rf build\u001b[201~"
-   ],
-   [
-    "",
-    "\r"
-   ],
    {
     "error": "",
     "held": false,
     "stage": 1,
+    "taken as": null,
     "uncertain": false
    },
-   [
-    "",
-    "\u001b[200~ask git status\u001b[201~"
-   ],
-   [
-    "",
-    "\r"
-   ],
    {
     "error": "",
     "held": false,
     "stage": 1,
+    "taken as": null,
     "uncertain": false
    },
    {
-    "error": "session input blocked by pending approval",
+    "error": "",
     "held": false,
-    "stage": 0,
+    "stage": 1,
+    "taken as": null,
     "uncertain": false
    }
   ],
