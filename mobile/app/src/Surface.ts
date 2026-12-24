@@ -4,6 +4,7 @@ import { Image, Pan, Pressable, type Gesture } from '@effect/ui-native/kit'
 import * as Command from '@effect/ui/Command'
 import * as Renderer from '@effect/ui/Renderer'
 import * as Subscription from '@effect/ui/Subscription'
+import { shownBySurface } from 'attn-phone-core/moduleCards'
 import { HomeGatewayFileKind } from 'attn-phone-core/homeGateway/generated'
 import { homeSurfacesApi } from 'attn-phone-core/link'
 import { addressedIds } from 'attn-phone-core/mentions'
@@ -112,7 +113,7 @@ const mediaNews = ({ pairingId, surfaceId, src }: typeof MediaNamed.Type) =>
   Subscription.make('media', [pairingId, surfaceId, src], () =>
     Stream.unwrap(
       Effect.map(Phone, (phone) =>
-        phone.openFile(pairingId, { target: src, shownBy: { surface_id: surfaceId } }),
+        phone.openFile(pairingId, { target: src, shownBy: shownBySurface(surfaceId) }),
       ),
     ).pipe(
       Stream.map((news: FileNews): AppMessage => {

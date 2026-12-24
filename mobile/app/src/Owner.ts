@@ -37,6 +37,7 @@ import {
   type Reply,
 } from 'attn-phone-core/link'
 import { addressedIds, type MentionedIds } from 'attn-phone-core/mentions'
+import { cardSurface } from 'attn-phone-core/moduleCards'
 import { Pairing, linkTarget, pairingId as pairingIdOf, type LinkTarget } from 'attn-phone-core/pairing'
 import {
   KnownPushBellScope,
@@ -515,20 +516,27 @@ export class RunSurfaceAction extends Command.Service<RunSurfaceAction>()('attn/
       return ({ pairingId, surfaceId, nodeId, action, args }) => {
         const settled = (failure: string) =>
           OwnerMessage.SettledSurfaceAction({ pairingId, surfaceId, nodeId, failure })
+        const run_id = crypto.randomUUID()
+        const ofCard = cardSurface(surfaceId)
         return phone
-          .request(pairingId, {
-            cmd: 'surface_action',
-            run_id: crypto.randomUUID(),
-            surface: surfaceId,
-            node_id: nodeId,
-            action,
-            args,
-          })
+          .request(
+            pairingId,
+            ofCard === null
+              ? { cmd: 'surface_action', run_id, surface: surfaceId, node_id: nodeId, action, args }
+              : {
+                  cmd: 'module_run',
+                  run_id,
+                  module: ofCard.module,
+                  command: action,
+                  args: { id: nodeId, ...args, surface: ofCard.data },
+                },
+          )
           .pipe(
             Effect.match({
               onSuccess: (reply) => {
-                if (reply.event !== 'surface_action_result') return settled(replyFailure(reply.event))
-                if (reply.error) return settled(reply.error)
+                if (reply.event !== 'surface_action_result' && reply.event !== 'module_result')
+                  return settled(replyFailure(reply.event))
+                if ('error' in reply && reply.error) return settled(reply.error)
                 return settled(reply.outcome === 'ok' ? '' : reply.reason || unanswered)
               },
               onFailure: () => settled(unanswered),

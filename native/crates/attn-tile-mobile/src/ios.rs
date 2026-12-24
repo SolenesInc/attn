@@ -210,20 +210,22 @@ pub unsafe extern "C" fn attn_tile_view_set_dark(v: *mut View, dark: bool) {
 }
 
 /// # Safety
-/// `v` is a live view from `attn_tile_view_new`; `name` and `entry` are NUL-terminated and
-/// `files` is a NUL-terminated JSON object of each file's path and text.
+/// `v` is a live view from `attn_tile_view_new`; `name` and `entry` are NUL-terminated,
+/// `files` is a NUL-terminated JSON object of each file's path and text, and `subject` is
+/// NUL-terminated JSON or empty.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn attn_tile_view_set_module(
     v: *mut View,
     name: *const c_char,
     entry: *const c_char,
     files: *const c_char,
+    subject: *const c_char,
 ) {
     // SAFETY: as the function's contract says.
-    if let Err(e) = view!(v).set_module(unsafe { text(name) }, unsafe { text(entry) }, unsafe {
-        text(files)
-    }) {
-        log(&format!("module files are not JSON: {e}"));
+    let [name, entry, files, subject] =
+        [name, entry, files, subject].map(|given| unsafe { text(given) });
+    if let Err(e) = view!(v).set_module(name, entry, files, subject) {
+        log(&format!("module files or subject are not JSON: {e}"));
     }
 }
 
@@ -244,6 +246,16 @@ pub unsafe extern "C" fn attn_tile_view_feed(v: *mut View, fed: *const c_char) {
     // SAFETY: as the function's contract says.
     if let Err(e) = view!(v).feed(unsafe { text(fed) }) {
         log(&format!("fed data is not JSON: {e}"));
+    }
+}
+
+/// # Safety
+/// `v` is a live view from `attn_tile_view_new`; `answer` is NUL-terminated JSON.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn attn_tile_view_answer(v: *mut View, answer: *const c_char) {
+    // SAFETY: as the function's contract says.
+    if let Err(e) = view!(v).answer(unsafe { text(answer) }) {
+        log(&format!("an answer is not JSON: {e}"));
     }
 }
 

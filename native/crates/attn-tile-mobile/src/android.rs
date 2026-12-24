@@ -362,13 +362,14 @@ pub extern "system" fn Java_codes_attn_tileview_TileNative_setModule(
     name: JString,
     entry: JString,
     files: JString,
+    subject: JString,
 ) {
-    let (name, entry) = (string(&mut env, &name), string(&mut env, &entry));
-    let files = string(&mut env, &files);
+    let [name, entry, files, subject] =
+        [name, entry, files, subject].map(|given| string(&mut env, &given));
     if let Some(handle) = handle(h) {
         guard((), || {
-            if let Err(e) = handle.view.set_module(&name, &entry, &files) {
-                log(&format!("module files are not JSON: {e}"));
+            if let Err(e) = handle.view.set_module(&name, &entry, &files, &subject) {
+                log(&format!("module files or subject are not JSON: {e}"));
             }
         });
     }
@@ -403,6 +404,23 @@ pub extern "system" fn Java_codes_attn_tileview_TileNative_feed(
         guard((), || {
             if let Err(e) = handle.view.feed(&fed) {
                 log(&format!("fed data is not JSON: {e}"));
+            }
+        });
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_codes_attn_tileview_TileNative_answer(
+    mut env: JNIEnv,
+    _: JClass,
+    h: jlong,
+    answer: JString,
+) {
+    let answer = string(&mut env, &answer);
+    if let Some(handle) = handle(h) {
+        guard((), || {
+            if let Err(e) = handle.view.answer(&answer) {
+                log(&format!("an answer is not JSON: {e}"));
             }
         });
     }

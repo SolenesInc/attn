@@ -1295,11 +1295,13 @@ export enum HomeGatewayFileOpenCmd {
 }
 
 export interface ShownBy {
-    ask_id?:     string;
-    entry_id?:   string;
-    seed_id?:    string;
-    session_id?: string;
-    surface_id?: string;
+    ask_id?:      string;
+    entry_id?:    string;
+    module?:      string;
+    module_data?: string;
+    seed_id?:     string;
+    session_id?:  string;
+    surface_id?:  string;
     [property: string]: any;
 }
 
@@ -1331,11 +1333,13 @@ export enum HomeGatewayFileKind {
 }
 
 export interface HomeGatewayFileShownBy {
-    ask_id?:     string;
-    entry_id?:   string;
-    seed_id?:    string;
-    session_id?: string;
-    surface_id?: string;
+    ask_id?:      string;
+    entry_id?:    string;
+    module?:      string;
+    module_data?: string;
+    seed_id?:     string;
+    session_id?:  string;
+    surface_id?:  string;
     [property: string]: any;
 }
 
@@ -4750,6 +4754,8 @@ const typeMap: any = {
     "ShownBy": o([
         { json: "ask_id", js: "ask_id", typ: u(undefined, "") },
         { json: "entry_id", js: "entry_id", typ: u(undefined, "") },
+        { json: "module", js: "module", typ: u(undefined, "") },
+        { json: "module_data", js: "module_data", typ: u(undefined, "") },
         { json: "seed_id", js: "seed_id", typ: u(undefined, "") },
         { json: "session_id", js: "session_id", typ: u(undefined, "") },
         { json: "surface_id", js: "surface_id", typ: u(undefined, "") },
@@ -4768,6 +4774,8 @@ const typeMap: any = {
     "HomeGatewayFileShownBy": o([
         { json: "ask_id", js: "ask_id", typ: u(undefined, "") },
         { json: "entry_id", js: "entry_id", typ: u(undefined, "") },
+        { json: "module", js: "module", typ: u(undefined, "") },
+        { json: "module_data", js: "module_data", typ: u(undefined, "") },
         { json: "seed_id", js: "seed_id", typ: u(undefined, "") },
         { json: "session_id", js: "session_id", typ: u(undefined, "") },
         { json: "surface_id", js: "surface_id", typ: u(undefined, "") },

@@ -1256,6 +1256,12 @@ type HomeGatewayFileShownBy struct {
 	// EntryID corresponds to the JSON schema field "entry_id".
 	EntryID *string `json:"entry_id,omitempty,omitzero"`
 
+	// Module corresponds to the JSON schema field "module".
+	Module *string `json:"module,omitempty,omitzero"`
+
+	// ModuleData corresponds to the JSON schema field "module_data".
+	ModuleData *string `json:"module_data,omitempty,omitzero"`
+
 	// SeedID corresponds to the JSON schema field "seed_id".
 	SeedID *string `json:"seed_id,omitempty,omitzero"`
 

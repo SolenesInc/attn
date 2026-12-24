@@ -1,0 +1,252 @@
+import { Linking } from '@effect/ui-native/kit'
+import * as Native from '@effect/ui-native/Native'
+import * as Command from '@effect/ui/Command'
+import * as Subscription from '@effect/ui/Subscription'
+import * as UiSchema from '@effect/ui/UiSchema'
+import type { ChatCardRow } from 'attn-phone-core/chat/rows.generated'
+import type { HomeGatewayCardOpens } from 'attn-phone-core/homeGateway/generated'
+import { Effect, Schema, Stream } from 'effect'
+import { Owner } from '../Owner'
+import { paletteOf } from '../Page'
+import { Phone, type HomeCommand } from '../Phone'
+import { AppRoute, open } from '../routes'
+import { Surface } from '../Surface'
+import { cardInstance, type CardAnswer, type CardView } from '../tileCards'
+import { tileView } from '../TileView'
+
+/** What a script asked for, as `View::take_asks` in `native/crates/attn-tile-mobile` gives it: a command or a write. */
+const CardAsk = Schema.Union([
+  Schema.Struct({
+    id: Schema.String,
+    command: Schema.String,
+    args: Schema.Unknown,
+    unprompted: Schema.Boolean,
+  }),
+  Schema.Struct({
+    id: Schema.String,
+    path: Schema.Array(Schema.String),
+    value: Schema.optionalKey(Schema.Unknown),
+  }),
+])
+type CardAsk = typeof CardAsk.Type
+
+const readAsks = Schema.decodeSync(Schema.fromJsonString(Schema.Array(CardAsk)))
+
+const View = Schema.declare((input): input is CardView => typeof input === 'object')
+const Opens = Schema.declare((input): input is HomeGatewayCardOpens => typeof input === 'object')
+
+const Message = UiSchema.TaggedEnum({
+  Changed: { view: View },
+  Readied: {},
+  Measured: { height: Schema.Finite },
+  Asked: { asks: Schema.String },
+  Ran: { opens: Schema.NullOr(Opens) },
+})
+type Message = typeof Message.Type
+
+const refused = (reason: string) => ({ outcome: 'refused', reason }) as const
+
+export class RunCard extends Command.Service<RunCard>()('attn/RunCard', {
+  args: { pairingId: Schema.String, instance: Schema.String, module: Schema.String, ask: CardAsk },
+  success: Message,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const phone = yield* Phone
+      return ({ pairingId, instance, module, ask }) => {
+        const { id, ...asked } = ask
+        const command: HomeCommand =
+          'command' in asked
+            ? { cmd: 'module_run', module, run_id: id, ...asked }
+            : { cmd: 'module_write', module, ...asked }
+        const answer = (how: Omit<CardAnswer, 'id'>, opens: HomeGatewayCardOpens | null = null) =>
+          Effect.as(phone.answerCard(instance, { id, ...how }), Message.Ran({ opens }))
+        const send = (confirmed: boolean): Effect.Effect<Message> =>
+          phone.request(pairingId, { ...command, ...(confirmed ? { confirmed } : {}) }).pipe(
+            Effect.matchEffect({
+              onFailure: ({ message }) => answer({ outcome: 'unknown', reason: message }),
+              onSuccess: (reply) => {
+                if (reply.event !== 'module_result') return answer({ outcome: 'unknown' })
+                const { confirm, outcome = 'unknown', reason, result, opens } = reply
+                if (confirm !== undefined && !confirmed)
+                  return Effect.flatMap(phone.confirm(confirm), (agreed) =>
+                    agreed ? send(true) : answer(refused('Cancelled')),
+                  )
+                return answer(
+                  {
+                    outcome,
+                    ...(reason === undefined ? {} : { reason }),
+                    ...(result === undefined ? {} : { result }),
+                  },
+                  opens ?? null,
+                )
+              },
+            }),
+          )
+        return send(false)
+      }
+    }),
+  )
+}
+
+export class AnswerCard extends Command.Service<AnswerCard>()('attn/AnswerCard', {
+  args: { instance: Schema.String, id: Schema.String, refusal: Schema.String },
+  success: Schema.Void,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const phone = yield* Phone
+      return ({ instance, id, refusal }) =>
+        phone.answerCard(instance, { id, ...(refusal === '' ? { outcome: 'ok' } : refused(refusal)) })
+    }),
+  )
+}
+
+export class FeedCard extends Command.Service<FeedCard>()('attn/FeedCard', {
+  args: { instance: Schema.String },
+  success: Schema.Void,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const phone = yield* Phone
+      return ({ instance }) => phone.feedCard(instance)
+    }),
+  )
+}
+
+const session = (pairingId: string, sessionId: string) =>
+  open(AppRoute.Session({ params: { pairingId, sessionId }, search: {} }))
+
+const webAddress = (url: string) => /^https?:\/\//i.test(url)
+
+const openUrl = (url: string) => Linking.Open.make({ url }).pipe(Command.asNoop)
+
+/** The commands of attn's that open something, which open the phone's own page. */
+const pageOf = (pairingId: string, command: string, args: unknown) => {
+  const named = (typeof args === 'object' && args !== null ? args : {}) as Readonly<Record<string, unknown>>
+  const text = (field: string) => (typeof named[field] === 'string' ? named[field] : '')
+  const byId = (page: (id: string) => ReturnType<typeof open>) =>
+    text('id') === ''
+      ? { refusal: `attn.run("${command}") needs id` }
+      : { refusal: '', page: page(text('id')) }
+  switch (command) {
+    case 'agent.open':
+      return byId((id) => session(pairingId, id))
+    case 'asks.show':
+      return byId((askId) => open(AppRoute.Ask({ params: { pairingId, askId } })))
+    case 'seed.open':
+      return byId((seedId) => open(AppRoute.Seed({ params: { pairingId, seedId } })))
+    case 'link.open':
+      return webAddress(text('url'))
+        ? { refusal: '', page: openUrl(text('url')) }
+        : { refusal: 'attn.run("link.open") needs url, an http or https address' }
+    default:
+      return null
+  }
+}
+
+const cardNews = (pairingId: string, instance: string, { module, screen, subject }: ChatCardRow) =>
+  Subscription.make('card', [pairingId, instance], () =>
+    Stream.unwrap(
+      Effect.map(Phone, (phone) =>
+        phone.openCard(pairingId, instance, {
+          module,
+          screen,
+          ...(subject === undefined ? {} : { subject }),
+        }),
+      ),
+    ).pipe(Stream.map((view) => Message.Changed({ view }))),
+  )
+
+const Row = Schema.declare((input): input is ChatCardRow => typeof input === 'object')
+
+/** A module's card in a chat. It shows the row's text line while its module does not run or draws nothing. */
+export const Card = Native.component({
+  name: 'Card',
+  props: Schema.Struct({ pairingId: Schema.String, row: Row }),
+  model: Schema.Struct({ instance: Schema.String, view: View, height: Schema.Finite }),
+  message: Message,
+  reads: { owner: Owner },
+  restore: false,
+}).make({
+  init: ({ props }) => ({
+    instance: cardInstance(props.pairingId),
+    view: { status: 'text' } as const,
+    height: 0,
+  }),
+  update: {
+    Changed: ($, { view }) => $.evolve({ view, height: (height) => (view.status === 'script' ? height : 0) }),
+    Readied: ($) => $.set($.model).run(FeedCard.make({ instance: $.model.instance }).pipe(Command.asNoop)),
+    Measured: ($, { height }) => $.evolve({ height }),
+    Asked: ($, { asks }) => {
+      const { pairingId, row } = $.props
+      const { instance } = $.model
+      const asked = readAsks(asks).map((ask) => ({
+        ask,
+        opened: 'command' in ask ? pageOf(pairingId, ask.command, ask.args) : null,
+      }))
+      return $.set($.model).run(
+        ...asked.flatMap(({ ask, opened }) =>
+          opened === null ? [RunCard.make({ pairingId, instance, module: row.module, ask })] : [],
+        ),
+        ...asked.flatMap(({ ask, opened }) =>
+          opened === null
+            ? []
+            : [AnswerCard.make({ instance, id: ask.id, refusal: opened.refusal }).pipe(Command.asNoop)],
+        ),
+        ...asked.flatMap(({ opened }) => (opened?.page === undefined ? [] : [opened.page])),
+      )
+    },
+    Ran: ($, { opens }) => {
+      if (opens?.session !== undefined) return $.set($.model).run(session($.props.pairingId, opens.session))
+      if (opens?.url !== undefined) return $.set($.model).run(openUrl(opens.url))
+      return $.model
+    },
+  },
+  subscriptions: ({ model, props }) => [cardNews(props.pairingId, model.instance, props.row)],
+  view: (h, { instance, view, height }) => {
+    const palette = paletteOf(h.reads.owner)
+    const { pairingId, row } = h.props
+    const room = h.view.prop('testID', 'chat-card').style({ marginBottom: 26 })
+    if (view.status === 'surface')
+      return room.children(
+        Surface(h, { key: view.surfaceId, props: { pairingId, surfaceId: view.surfaceId } }),
+      )
+    return room.children(
+      height > 0
+        ? null
+        : h.view
+            .key('text')
+            .style({
+              borderWidth: 1,
+              borderColor: palette.line,
+              borderRadius: 12,
+              backgroundColor: palette.surface,
+              paddingVertical: 10,
+              paddingHorizontal: 12,
+            })
+            .children(
+              h.text
+                .prop('selectable', true)
+                .style({ fontSize: 15, lineHeight: 21, color: palette.text })
+                .children(row.text),
+            ),
+      view.status === 'script'
+        ? tileView
+            .key('screen')
+            .prop('testID', 'chat-card-screen')
+            .prop('instance', instance)
+            .prop('fits', true)
+            .prop('moduleName', row.module)
+            .prop('moduleEntry', view.entry)
+            .prop('moduleFiles', JSON.stringify(view.files))
+            .prop('moduleSubject', row.subject === undefined ? '' : JSON.stringify(row.subject))
+            .prop('moduleKept', view.kept)
+            .style({ height: Math.max(1, height) })
+            .on('ready', () => Message.Readied())
+            .on('height', (event: { readonly height: number }) => Message.Measured({ height: event.height }))
+            .on('ask', ({ asks }: { readonly asks: string }) => Message.Asked({ asks }))
+        : null,
+    )
+  },
+})

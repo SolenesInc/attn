@@ -7,6 +7,7 @@ import (
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/protocol/homegateway"
 	"github.com/victorarias/attn/internal/setting"
+	"github.com/victorarias/attn/internal/surface"
 )
 
 const surfaceChangedEvent = "surface_changed"
@@ -104,8 +105,30 @@ func (d *Daemon) surfaceShowsFile(profileID, id, target string) (linkedFile, err
 	}
 	d.home.surfaces.mu.Lock()
 	defer d.home.surfaces.mu.Unlock()
-	if target == "" || !slices.Contains(s.tree.Files(), target) {
+	return fileOf(s.tree, s.host, target)
+}
+
+func fileOf(shown *surface.Surface, host, target string) (linkedFile, error) {
+	if target == "" || !slices.Contains(shown.Files(), target) {
 		return linkedFile{}, errors.New("this surface shows no such file")
 	}
-	return linkedFile{host: s.host, path: target}, nil
+	return linkedFile{host: host, path: target}, nil
+}
+
+func (d *Daemon) moduleShowsFile(profileID, module, data, target string) (linkedFile, error) {
+	if !d.on(setting.ModulesEnabled) {
+		return linkedFile{}, setting.ModulesEnabled.Refusal()
+	}
+	source, err := d.home.modules.Running(profileID, module)
+	if err != nil {
+		return linkedFile{}, err
+	}
+	d.home.moduleData.mu.Lock()
+	defer d.home.moduleData.mu.Unlock()
+	tree, err := d.moduleTreeLocked(profileID, source.Manifest)
+	if err != nil {
+		return linkedFile{}, err
+	}
+	kept, _ := tree[data].(map[string]any)
+	return fileOf(surface.Load(kept["nodes"]), "", target)
 }

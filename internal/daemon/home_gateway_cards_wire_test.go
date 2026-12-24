@@ -262,6 +262,27 @@ func TestAPhonesCardWritesAndRunsTheModulesOwnCommandsAsThePerson(t *testing.T) 
 	phone.ended(reply("too late"), homegateway.HomeGatewayActionOutcomeRefused, "modules_enabled")
 }
 
+func TestAPhoneReadsOnlyTheFilesAModulesSurfaceShows(t *testing.T) {
+	c := newCardWorld(t)
+	picture, secret := c.w.Path("docs", "shot.png"), c.w.Path("docs", "secret.txt")
+	content := flatPNG(t, 3, 2)
+	writeFileAt(t, picture, content)
+	writeFileAt(t, secret, []byte("not shown"))
+	c.puts(`["inbox","nodes"]`, string(mustJSON(t, map[string]any{
+		"m": map[string]any{"k": "media", "parent": "", "at": "a", "p": map[string]any{"src": picture}},
+		"t": map[string]any{"k": "text", "parent": "", "at": "b", "p": map[string]any{"text": secret}},
+	})))
+	inbox := homegateway.HomeGatewayFileShownBy{Module: protocol.Ptr("desk"), ModuleData: protocol.Ptr("inbox")}
+
+	phone := c.phone("phone", c.profile)
+	if read := phone.readFile(phone.opensFile(inbox, picture)); !reflect.DeepEqual(read, content) {
+		t.Fatalf("the picture read %d bytes, want its %d", len(read), len(content))
+	}
+	phone.refusedFile("a path the surface does not show", inbox, secret)
+	stranger := c.phone("stranger", createProfile(c.app, "Side").ID)
+	stranger.refusedFile("another profile's picture", inbox, picture)
+}
+
 func TestAPhonesCardRunsAttnsCommandsAsTheDesktopDoesAndNoneOfItsWindows(t *testing.T) {
 	gh := mockserver.New()
 	t.Cleanup(gh.Close)

@@ -23,6 +23,7 @@ import { withBroughtNames } from 'attn-phone-core/files'
 import { idIndex } from 'attn-phone-core/mentions'
 import { ParsedMarkdown, plainContext, pressLink, type MarkdownContext, type MarkdownLook } from '../Markdown'
 import { Surface } from '../Surface'
+import { Card } from './Card'
 import type { ShowMention } from '../mentions'
 import { AppMessage, type HeldRule, type OpenSession } from '../model'
 import { monospace } from '../monospace'
@@ -673,23 +674,7 @@ export const ItemView = (h: H, shown: Shown, item: ChatItem, next: ChatItem | un
     case 'compaction':
       return Compaction(h, palette, item.row, item.inTurn)
     case 'card':
-      return h.view
-        .prop('testID', 'chat-card')
-        .style({
-          borderWidth: 1,
-          borderColor: palette.line,
-          borderRadius: 12,
-          backgroundColor: palette.surface,
-          paddingVertical: 10,
-          paddingHorizontal: 12,
-          marginBottom: 26,
-        })
-        .children(
-          h.text
-            .prop('selectable', true)
-            .style({ fontSize: 15, lineHeight: 21, color: palette.text })
-            .children(item.row.text),
-        )
+      return Card(h, { key: item.row.id, props: { pairingId: shown.open.pairingId, row: item.row } })
     case 'working':
       return WorkingLine(h, shown)
     case 'worked':

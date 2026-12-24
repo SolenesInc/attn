@@ -58,6 +58,8 @@ import {
   type HomeGatewaySeedResult,
   type HomeGatewaySessions,
   type HomeGatewaySessionsClosedResult,
+  type HomeGatewayModuleChanged,
+  type HomeGatewayModuleResult,
   type HomeGatewaySurfaceActionResult,
   type HomeGatewaySurfaceChanged,
   type HomeGatewayUnserved,
@@ -94,6 +96,8 @@ export type HomeGatewayEvent =
   | HomeGatewayArtifactChanged
   | HomeGatewayArtifactCommentResult
   | HomeGatewaySurfaceChanged
+  | HomeGatewayModuleChanged
+  | HomeGatewayModuleResult
   | HomeGatewaySurfaceActionResult
   | TerminalScreen
   | TerminalResized
@@ -330,6 +334,10 @@ export function decodeHomeGatewayEvent(frame: string): HomeGatewayEvent | null {
       return Convert.toHomeGatewaySurfaceChanged(frame)
     case 'surface_action_result':
       return Convert.toHomeGatewaySurfaceActionResult(frame)
+    case 'module_changed':
+      return Convert.toHomeGatewayModuleChanged(frame)
+    case 'module_result':
+      return Convert.toHomeGatewayModuleResult(frame)
     case 'garden_seeds':
       return Convert.toHomeGatewayGardenSeeds(
         JSON.stringify({ ...message, seeds: withKnownStatuses(message.seeds) }),

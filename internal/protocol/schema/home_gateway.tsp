@@ -903,6 +903,10 @@ model HomeGatewayFileShownBy {
   // Since api 39: the target is the src of one of the surface's media nodes, or
   // the file prop of one of its nodes.
   surface_id?: string;
+  // Since api 40: the surface is the one that module keeps in its data named
+  // module_data, and the target is as with surface_id.
+  module?: string;
+  module_data?: string;
 }
 
 // Since api 36: opens the file behind a link. The phone names the link and never

@@ -2151,6 +2151,12 @@
       "entry_id": {
         "type": "string"
       },
+      "module": {
+        "type": "string"
+      },
+      "module_data": {
+        "type": "string"
+      },
       "seed_id": {
         "type": "string"
       },

@@ -1,0 +1,290 @@
+import { Locator } from '@effect/ui/testing'
+import { assert, describe, it } from '@effect/vitest'
+import type { ChatRow } from 'attn-phone-core/chat/rows'
+import { homeCardsApi } from 'attn-phone-core/link'
+import type { QueueSession } from 'attn-phone-core/queue'
+import { Effect } from 'effect'
+import { minutesAgo, now, personal, phone, role, session, testId, type World } from './world'
+
+const chat: QueueSession = {
+  ...session('s-1', 'Plan the release', 'waiting', minutesAgo(4)),
+  kind: 'chat',
+  agent: 'claude',
+  agentName: 'Claude Code',
+}
+const other: QueueSession = session('s-2', 'Fix the gap', 'waiting', minutesAgo(9))
+
+const row = (more: object = {}): ChatRow => ({
+  _tag: 'card',
+  id: 'k',
+  entry: 1,
+  module: 'poll',
+  screen: 'vote',
+  text: 'Which name wins?',
+  ...more,
+})
+
+const forms = {
+  module: 'poll',
+  source: {
+    version: 'v1',
+    files: { 'vote.luau': 'return {}' },
+    screens: [
+      { name: 'vote', script: 'vote.luau' },
+      { name: 'form', surface: 'answers' },
+    ],
+    local_data: [
+      { name: 'draft', in: 'machine' },
+      { name: 'open', in: 'window' },
+    ],
+  },
+  reset: true,
+  changes: [{ path: ['poll', 'votes', 'a'], value: 2 }],
+} as const
+const attns = { module: 'attn', reset: true, changes: [] } as const
+
+const showsChat = (w: World, cards: ReadonlyArray<ChatRow>) =>
+  Effect.gen(function* () {
+    yield* w.showChat({
+      status: { _tag: 'Live' },
+      state: { status: 'idle' },
+      rows: [{ _tag: 'user', id: 'u', entry: 1, at: now, text: 'Ask me' }, ...cards],
+      older: { more: false, reading: false },
+      unfolded: new Map(),
+      waiting: { calls: [], known: true },
+    })
+    yield* w.fire(testId('chat-feed'), 'layout', { layout: { x: 0, y: 0, width: 390, height: 2000 } })
+    yield* w.fire(testId('chat-feed'), 'contentSizeChange', { width: 390, height: 2000 })
+  })
+
+const inChat = <E>(
+  body: (w: World) => Effect.Effect<void, E, any>,
+  {
+    cards = [row()],
+    keychain,
+  }: { cards?: ReadonlyArray<ChatRow>; keychain?: ReadonlyMap<string, string> } = {},
+) =>
+  phone({ pairings: [personal], ...(keychain ? { keychain } : {}) }, (w) =>
+    Effect.gen(function* () {
+      yield* w.home(personal).welcome(homeCardsApi)
+      yield* w.home(personal).garden([])
+      yield* w.home(personal).sessions([chat, other])
+      yield* w.press(Locator.text(chat.title))
+      yield* showsChat(w, cards)
+      yield* body(w)
+    }),
+  )
+
+const screen = testId('chat-card-screen')
+const sees = (w: World, text: string) => w.expect(Locator.text(text)).toExist()
+const lacks = (w: World, text: string) => w.expect(Locator.text(text)).toBeAbsent()
+const watches = (w: World) =>
+  w.sent().flatMap(({ command }) => (command.cmd.startsWith('card_') ? [command] : []))
+
+const drawn = (w: World) =>
+  Effect.gen(function* () {
+    yield* w.home(personal).moduleChanged(attns)
+    yield* w.home(personal).moduleChanged(forms)
+    yield* w.fire(screen, 'ready', {})
+    yield* w.fire(screen, 'height', { height: 180 })
+  })
+const asks = (w: World, ...asked: ReadonlyArray<object>) =>
+  w.fire(screen, 'ask', { asks: JSON.stringify(asked) })
+const run = (command: string, args: object = {}) => ({ id: 'r-1', command, args, unprompted: false })
+
+describe('a module’s card in a chat', () => {
+  it.effect('shows its text until its screen has drawn, and again once its module is gone', () =>
+    inChat((w) =>
+      Effect.gen(function* () {
+        yield* sees(w, 'Which name wins?')
+        assert.deepStrictEqual(watches(w), [{ cmd: 'card_watch', module: 'poll' }])
+        yield* w.home(personal).moduleChanged(attns)
+        yield* w.home(personal).moduleChanged(forms)
+        yield* sees(w, 'Which name wins?')
+        assert.deepStrictEqual(w.fed(), [])
+        yield* w.fire(screen, 'ready', {})
+        assert.deepStrictEqual(w.fed(), [
+          { module: 'attn', reset: true, changes: [] },
+          { module: 'poll', reset: true, changes: forms.changes },
+        ])
+        yield* w.fire(screen, 'height', { height: 180 })
+        yield* lacks(w, 'Which name wins?')
+
+        const vote = { path: ['poll', 'votes', 'b'], value: 1 }
+        yield* w.home(personal).moduleChanged({ module: 'poll', changes: [vote] })
+        assert.deepStrictEqual(w.fed().at(-1), { module: 'poll', reset: false, changes: [vote] })
+
+        yield* w.home(personal).moduleChanged({ module: 'poll', reset: true, gone: true })
+        yield* sees(w, 'Which name wins?')
+        yield* w.expect(screen).toBeAbsent()
+      }),
+    ),
+  )
+
+  it.effect('keeps its text for a screen its module lacks and for a question that is answered', () =>
+    inChat(
+      (w) =>
+        Effect.gen(function* () {
+          const asked = { path: ['attn', 'asks', 'a-1'], value: { id: 'a-1' } }
+          yield* w.home(personal).moduleChanged({ ...attns, changes: [asked] })
+          yield* w.home(personal).moduleChanged(forms)
+          yield* w.expect(screen).toExist()
+          yield* sees(w, 'A lost screen')
+          yield* w.home(personal).moduleChanged({ module: 'attn', changes: [{ path: asked.path }] })
+          yield* w.expect(screen).toBeAbsent()
+          yield* sees(w, 'Which name wins?')
+          assert.deepStrictEqual(watches(w), [
+            { cmd: 'card_watch', module: 'poll', subjects: [{ ask: 'a-1' }] },
+          ])
+        }),
+      { cards: [row({ subject: { ask: 'a-1' } }), row({ id: 'l', screen: 'lost', text: 'A lost screen' })] },
+    ),
+  )
+
+  it.effect('stops with its screen, and starts whole when the chat opens again', () =>
+    inChat((w) =>
+      Effect.gen(function* () {
+        yield* drawn(w)
+        assert.strictEqual(w.cardViews(), 1)
+        yield* w.press(role('button', 'Back'))
+        assert.strictEqual(w.cardViews(), 0)
+        assert.deepStrictEqual(watches(w), [
+          { cmd: 'card_watch', module: 'poll' },
+          { cmd: 'card_unwatch', module: 'poll' },
+        ])
+        yield* w.press(Locator.text(chat.title))
+        yield* showsChat(w, [row()])
+        assert.deepStrictEqual(watches(w).at(-1), { cmd: 'card_watch', module: 'poll' })
+        yield* sees(w, 'Which name wins?')
+      }),
+    ),
+  )
+
+  it.effect('runs a command and a write at its home, and hears how each ended', () =>
+    inChat((w) =>
+      Effect.gen(function* () {
+        yield* drawn(w)
+        yield* asks(w, run('vote', { for: 'a' }), { id: 'w-1', path: ['poll', 'mine'], value: 'a' })
+        const ran = w.home(personal).request('module_run')
+        assert.deepStrictEqual(ran.command, {
+          cmd: 'module_run',
+          module: 'poll',
+          run_id: 'r-1',
+          command: 'vote',
+          args: { for: 'a' },
+          unprompted: false,
+        })
+        yield* w.replyTo(ran, { event: 'module_result', outcome: 'ok', result: 3 })
+        const wrote = w.home(personal).request('module_write')
+        assert.deepStrictEqual(wrote.command, {
+          cmd: 'module_write',
+          module: 'poll',
+          path: ['poll', 'mine'],
+          value: 'a',
+        })
+        yield* w.replyTo(wrote, { event: 'module_result', outcome: 'refused', reason: 'votes are closed' })
+        yield* asks(w, { ...run('vote'), id: 'r-2' })
+        yield* w.refuse(w.home(personal).request('module_run'), 'the connection dropped')
+        assert.deepStrictEqual(w.cardAnswers(), [
+          { id: 'r-1', outcome: 'ok', result: 3 },
+          { id: 'w-1', outcome: 'refused', reason: 'votes are closed' },
+          { id: 'r-2', outcome: 'unknown', reason: 'the connection dropped' },
+        ])
+      }),
+    ),
+  )
+
+  it.effect('asks the person what its home wants confirmed, and runs it only when they agree', () =>
+    inChat((w) =>
+      Effect.gen(function* () {
+        yield* drawn(w)
+        const confirm = { title: 'Merge #12?', lead: 'Into main.', yes: 'Merge' }
+        const merge = run('pr.merge', { id: 'pr-12' })
+        const asked = () =>
+          Effect.andThen(
+            asks(w, merge),
+            Effect.suspend(() =>
+              w.replyTo(w.home(personal).request('module_run'), { event: 'module_result', confirm }),
+            ),
+          )
+        yield* asked()
+        const first = w.take('confirm')
+        assert.deepStrictEqual(first.question, confirm)
+        yield* w.answer(first, false)
+        assert.deepStrictEqual(w.cardAnswers(), [{ id: 'r-1', outcome: 'refused', reason: 'Cancelled' }])
+        yield* asked()
+        yield* w.answer(w.take('confirm'), true)
+        const again = w.home(personal).request('module_run')
+        assert.deepInclude(again.command, { command: 'pr.merge', confirmed: true })
+        yield* w.replyTo(again, { event: 'module_result', outcome: 'ok' })
+        assert.deepStrictEqual(w.cardAnswers().at(-1), { id: 'r-1', outcome: 'ok' })
+      }),
+    ),
+  )
+
+  it.effect('opens an agent on this phone, and says why it cannot open what it does not name', () =>
+    inChat((w) =>
+      Effect.gen(function* () {
+        yield* drawn(w)
+        yield* asks(w, run('agent.open'))
+        assert.deepStrictEqual(w.cardAnswers(), [
+          { id: 'r-1', outcome: 'refused', reason: 'attn.run("agent.open") needs id' },
+        ])
+        yield* asks(w, run('agent.open', { id: 's-2' }))
+        assert.deepStrictEqual(w.sent('module_run'), [])
+        yield* w.expect(screen).toBeAbsent()
+        yield* sees(w, 'Fix the gap')
+      }),
+    ),
+  )
+
+  it.effect('keeps what its module keeps on this phone, for its own pairing', () =>
+    Effect.gen(function* () {
+      let left: ReadonlyMap<string, string> = new Map()
+      yield* inChat((w) =>
+        Effect.gen(function* () {
+          yield* drawn(w)
+          const instance = String(yield* w.prop(screen, 'instance'))
+          yield* w.savedByCard(instance, [{ module: 'poll', name: 'draft', value: 'Tern' }])
+          left = w.keychain
+        }),
+      )
+      yield* inChat(
+        (w) =>
+          Effect.gen(function* () {
+            yield* drawn(w)
+            assert.deepStrictEqual(JSON.parse(String(yield* w.prop(screen, 'moduleKept'))), {
+              module: 'poll',
+              names: { draft: 'machine', open: 'window' },
+              saved: { draft: 'Tern' },
+            })
+          }),
+        { keychain: left },
+      )
+    }),
+  )
+
+  it.effect('draws a surface with the phone’s own controls and runs its actions at the module', () =>
+    inChat(
+      (w) =>
+        Effect.gen(function* () {
+          yield* w.home(personal).moduleChanged(attns)
+          const ship = { k: 'button', p: { label: 'Ship', actions: { press: 'ship' } }, parent: '', at: 'a' }
+          yield* w.home(personal).moduleChanged({
+            ...forms,
+            changes: [{ path: ['poll', 'answers', 'nodes'], value: { ship } }],
+          })
+          yield* w.press(role('button', 'Ship'))
+          const ran = w.home(personal).request('module_run')
+          assert.deepInclude(ran.command, {
+            module: 'poll',
+            command: 'ship',
+            args: { surface: 'answers', id: 'ship' },
+          })
+          yield* w.replyTo(ran, { event: 'module_result', outcome: 'refused', reason: 'main is red' })
+          yield* sees(w, 'main is red')
+        }),
+      { cards: [row({ screen: 'form' })] },
+    ),
+  )
+})

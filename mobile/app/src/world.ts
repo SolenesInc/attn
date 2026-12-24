@@ -42,6 +42,9 @@ import type {
   TerminalSink,
 } from 'attn-phone-core/link'
 import type { FileLink } from 'attn-phone-core/files'
+import type { HomeGatewayModuleChanged } from 'attn-phone-core/homeGateway/generated'
+import { cardSurface, moduleCards } from 'attn-phone-core/moduleCards'
+import type { ModuleSave } from 'attn-phone-core/moduleData'
 import type { Box } from 'attn-phone-core/surface/places'
 import type { ImageSource } from 'attn-phone-core/images'
 import type { Pairing } from 'attn-phone-core/pairing'
@@ -54,11 +57,13 @@ import { composerKey } from './chatDrafts'
 import { OnScreen } from './onScreen'
 import { AppRoute } from './routes'
 import { islandName } from './terminal/Island'
+import { tileCards, type CardAnswer, type CardView } from './tileCards'
 import { deliverWebViewMessage } from './webViewMessages'
 import {
   ImageRefusedError,
   Phone,
   PhoneError,
+  type Confirm,
   type FileNews,
   type HomeCommand,
   type PushEvent,
@@ -444,6 +449,7 @@ export type Call =
       readonly source: ImageSource
     } & Pending<string>)
   | ({ readonly kind: 'copy'; readonly text: string } & Pending<void>)
+  | ({ readonly kind: 'confirm'; readonly question: Confirm } & Pending<boolean>)
   | ({ readonly kind: 'readFile'; readonly path: string; readonly atMost: number } & Pending<string>)
   | ({
       readonly kind: 'showFile'
@@ -491,6 +497,8 @@ type Options = {
   readonly unreadablePairings?: string
   readonly pairingsLoad?: 'answered' | 'pending'
   readonly platform?: 'android' | 'ios'
+  /** What an earlier run of the app left in the keychain, as `keychain` gives it. */
+  readonly keychain?: ReadonlyMap<string, string>
   readonly drafts?: ReadonlyArray<DraftCopy>
 }
 
@@ -502,6 +510,7 @@ const makeWorld = (options: Options) =>
     const saves: Array<ReadonlyArray<Pairing>> = []
     let saveFailure: string | null = null
     const drafts = new Map((options.drafts ?? []).map((copy) => [composerKey(copy), copy]))
+    const keychain = new Map(options.keychain)
     const calls: Array<Call> = []
     const sent: Array<{ readonly pairingId: string; readonly command: HomeCommand }> = []
     const reconciled: Array<{
@@ -530,6 +539,43 @@ const makeWorld = (options: Options) =>
       })
     const surfaceChanges = new Map<string, Set<(change: SurfaceChange) => void>>()
     const boxes = new Map<string, Box>()
+    const cardHubs = new Map<string, ReturnType<typeof moduleCards>>()
+    const cardsOf = (pairingId: string) => {
+      const hub =
+        cardHubs.get(pairingId) ??
+        moduleCards((command) => void sent.push({ pairingId, command: command as HomeCommand }))
+      cardHubs.set(pairingId, hub)
+      return hub
+    }
+    const fed: Array<{ readonly instance: string; readonly fed: Record<string, unknown> }> = []
+    const cardAnswers: Array<CardAnswer> = []
+    const cardViews = new Set<string>()
+    let kept: () => void = () => {}
+    let saved: (event: { readonly instance: string; readonly saves: string }) => void = () => {}
+    const cards = tileCards(
+      () => ({
+        feed: (instance, text) => {
+          cardViews.add(instance)
+          fed.push({ instance, fed: JSON.parse(text) as Record<string, unknown> })
+        },
+        answer: (_, text) => void cardAnswers.push(JSON.parse(text) as CardAnswer),
+        forget: (instance) => void cardViews.delete(instance),
+        timing: () => Promise.reject(new Error('no timing')),
+        moduleTiming: () => Promise.resolve(null),
+        addListener: (_, listener) => {
+          saved = listener
+          return { remove: () => {} }
+        },
+      }),
+      {
+        get: (key) => Promise.resolve(keychain.get(key) ?? null),
+        set: (key, value) => {
+          keychain.set(key, value)
+          kept()
+          return Promise.resolve()
+        },
+      },
+    )
     const links = new Map<string, Queue.Queue<LinkEvent>>()
     const linkLog: Array<string> = []
     const linkOf = (pairingId: string) =>
@@ -650,8 +696,40 @@ const makeWorld = (options: Options) =>
             )
           }),
         ),
+      openCard: (pairingId, instance, card) =>
+        Stream.unwrap(
+          Effect.promise(() => cards.ready()).pipe(
+            Effect.map(() => {
+              const drawing = cards.draw(pairingId, instance, card)
+              return Stream.callback<CardView>((queue) =>
+                Effect.acquireRelease(
+                  Effect.sync(() =>
+                    drawing.on(cardsOf(pairingId), (view) => void Queue.offerUnsafe(queue, view)),
+                  ),
+                  (stop) => Effect.sync(stop),
+                ).pipe(Effect.andThen(Effect.never)),
+              ).pipe(Stream.ensuring(Effect.sync(drawing.done)))
+            }),
+          ),
+        ),
+      feedCard: (instance) => Effect.sync(() => cards.feed(instance)),
+      answerCard: (instance, answer) => Effect.sync(() => cards.answer(instance, answer)),
+      confirm: (question) => Effect.orDie(pending((answer) => ({ kind: 'confirm', question, ...answer }))),
       watchSurface: (pairingId, surface) =>
         Stream.callback<SurfaceChange>((queue) => {
+          const ofCard = cardSurface(surface)
+          if (ofCard !== null)
+            return Effect.acquireRelease(
+              Effect.sync(() =>
+                cardsOf(pairingId).watchSurface(ofCard, (nodes) =>
+                  Queue.offerUnsafe(
+                    queue,
+                    nodes === null ? { status: 'closed' } : { status: 'open', title: '', nodes },
+                  ),
+                ),
+              ),
+              (stop) => Effect.sync(stop),
+            ).pipe(Effect.andThen(Effect.never))
           const key = `${pairingId}/${surface}`
           const watchers = surfaceChanges.get(key) ?? new Set()
           surfaceChanges.set(key, watchers)
@@ -834,6 +912,19 @@ const makeWorld = (options: Options) =>
           Effect.tap((changes) => Queue.offer(changes, { ...change, receiver: change.receiver ?? false })),
           Effect.andThen(settle),
         ),
+      /** The home sends what a module of a card in view is now, or what changed of it. */
+      moduleChanged: (event: { readonly module: string; readonly [field: string]: unknown }) =>
+        Effect.andThen(
+          Effect.sync(() =>
+            cardsOf(pairing.id).changed({
+              event: 'module_changed',
+              reset: false,
+              changes: [],
+              ...event,
+            } as HomeGatewayModuleChanged),
+          ),
+          settle,
+        ),
       surfaceChanged: (surface: string, change: SurfaceChange) =>
         Effect.andThen(
           Effect.sync(() => {
@@ -980,6 +1071,23 @@ const makeWorld = (options: Options) =>
       injected: () => injected,
       artifactWatches: () => artifactWatches,
       surfaceWatches: () => surfaceWatches,
+      /** What the native views of cards were given to read, in order. */
+      fed: () => fed.map((entry) => entry.fed),
+      cardAnswers: () => cardAnswers,
+      /** The native views of cards that hold data now. */
+      cardViews: () => cardViews.size,
+      savedByCard: (instance: string, saves: ReadonlyArray<ModuleSave>) =>
+        Effect.andThen(
+          Effect.promise(
+            () =>
+              new Promise<void>((resolve) => {
+                kept = resolve
+                saved({ instance, saves: JSON.stringify(saves) })
+              }),
+          ),
+          settle,
+        ),
+      keychain,
       /** Says where a view stands on the screen, by its testID, for what measures it. */
       stands: (id: string, box: Box) => Effect.sync(() => void boxes.set(id, box)),
       openedLinks: () => openedLinks,
@@ -1034,6 +1142,8 @@ const describeCall = (call: Call) => {
       return { kind: call.kind, home: call.home, token: call.token }
     case 'fetchImage':
       return { kind: call.kind, pairingId: call.pairingId, source: call.source }
+    case 'confirm':
+      return { kind: call.kind, question: call.question }
     case 'copy':
       return { kind: call.kind, text: call.text }
     case 'readFile':

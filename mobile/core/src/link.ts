@@ -16,6 +16,7 @@ import type {
   HomeGatewayAsk,
   HomeGatewayChatDraft,
   HomeGatewayCourierEnded,
+  HomeGatewayModuleChanged,
   HomeGatewayPushPrefs,
   HomeGatewaySeed,
   HomeGatewayCrewMemberBetweenSessions,
@@ -25,6 +26,7 @@ import type {
 } from './homeGateway/generated'
 import { HOME_GATEWAY_API_VERSION } from './homeGateway/version'
 import { fromBase64, fromBase64Url, toBase64Url } from './bytes'
+import { cardSurface, moduleCards, type CardOf, type CardSink, type OpenCard } from './moduleCards'
 import { relayToken, signChallenge, type PhoneKeys } from './phoneKeys'
 import { HandshakeKind, startHandshake, type NoiseCrypto, type Transport } from './noise'
 
@@ -45,6 +47,7 @@ export const homeChatApi = 35
 export const homeFilesApi = 36
 export const homeMentionsApi = 37
 export const homeSurfacesApi = 39
+export const homeCardsApi = 40
 const firstRetryMs = 100
 const maxRetryMs = 10_000
 
@@ -189,6 +192,7 @@ export type Link = Omit<Socket, 'send'> & {
   readonly openTerminal: (terminalId: string, request: TerminalRequest, sink: TerminalSink) => OpenTerminal
   readonly watchArtifact: (artifactId: string, changed: (change: ArtifactChange) => void) => () => void
   readonly watchSurface: (surface: string, changed: (change: SurfaceChange) => void) => () => void
+  readonly openCard: (card: CardOf, sink: CardSink) => OpenCard
   readonly openChat: (chat: LinkedChat) => () => void
   readonly closeFile: (file: string) => void
 }
@@ -246,6 +250,7 @@ const openSocket = (
   onTerminal: (event: TerminalEvent) => void,
   onArtifact: (event: ArtifactChanged) => void,
   onSurface: (event: SurfaceChanged) => void,
+  onModule: (event: HomeGatewayModuleChanged) => void,
   onCourier: (event: CourierEvent) => void,
   onEnd: (reason: string, final: boolean, revoked: boolean) => void,
 ): Socket => {
@@ -464,6 +469,8 @@ const openSocket = (
         })
       case 'surface_changed':
         return onSurface({ surface: event.surface, change: surfaceChange(event) })
+      case 'module_changed':
+        return onModule(event)
       case 'courier_ended':
         return onCourier({ _tag: 'Ended', ended: event })
       case 'seed_body_chunk':
@@ -492,6 +499,7 @@ const openSocket = (
       case 'artifact_error':
       case 'artifact_comment_result':
       case 'surface_action_result':
+      case 'module_result':
       case 'crew_start_result':
       case 'pairing_revoke_result':
       case 'push_bell_set_result':
@@ -660,6 +668,7 @@ export const runLink = (
     'each watcher',
   )
 
+  const cards = moduleCards((command) => api >= homeCardsApi && socket?.send(command))
   const chats = new Set<LinkedChat>()
   const connectChat = ({ end }: LinkedChat) => {
     if (api >= homeChatApi && socket) end.connected(socket)
@@ -723,11 +732,13 @@ export const runLink = (
         }
         artifacts.openAll()
         surfaces.openAll()
+        cards.tellAll()
         for (const chat of chats) connectChat(chat)
       },
       onTerminal,
       ({ artifactId, ...change }) => artifacts.tell(artifactId, change),
       ({ surface, change }) => surfaces.tell(surface, change),
+      cards.changed,
       (event) => {
         for (const { end } of chats) {
           if (event._tag === 'Frame') end.received(event.frame)
@@ -754,6 +765,7 @@ export const runLink = (
       terminals.clear()
       artifacts.clear()
       surfaces.clear()
+      cards.clear()
       socket?.close()
       disconnectChats(`the connection to ${home.homeName} closed`)
       chats.clear()
@@ -768,7 +780,14 @@ export const runLink = (
       }
     },
     watchArtifact: artifacts.watch,
-    watchSurface: surfaces.watch,
+    watchSurface: (surface, changed) => {
+      const ofCard = cardSurface(surface)
+      if (ofCard === null) return surfaces.watch(surface, changed)
+      return cards.watchSurface(ofCard, (nodes) =>
+        changed(nodes === null ? { status: 'closed' } : { status: 'open', title: '', nodes }),
+      )
+    },
+    openCard: cards.openCard,
     openTerminal: (terminalId, request, sink) => {
       const attached: Attached = { request, sink }
       terminals.set(terminalId, attached)
@@ -817,6 +836,7 @@ export const pairWithHome = (
           reject(new Error(`${home.homeName} is offline; open attn on it and scan again`))
         }
       },
+      () => {},
       () => {},
       () => {},
       () => {},

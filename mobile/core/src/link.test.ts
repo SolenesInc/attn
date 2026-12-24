@@ -298,6 +298,40 @@ describe('a surface the phone shows', () => {
   })
 })
 
+describe('the module cards a phone shows', () => {
+  const cardCommands = () =>
+    cloudRelay.commands.filter(({ cmd }) => cmd === 'card_watch' || cmd === 'card_unwatch')
+  const sink = { shown: () => {}, fed: () => {} }
+
+  it('names each module and its subjects once, again after a reconnect, and stops with the last card', async () => {
+    await connect()
+    const first = link.openCard({ module: 'poll', screen: 'vote', subject: { ask: 'a-1' } }, sink)
+    const second = link.openCard({ module: 'poll', screen: 'vote', subject: { ask: 'a-1' } }, sink)
+    await vi.advanceTimersByTimeAsync(1)
+    const one = { cmd: 'card_watch', module: 'poll', subjects: [{ ask: 'a-1' }] }
+    expect(cardCommands()).toEqual([one])
+
+    const third = link.openCard({ module: 'poll', screen: 'vote', subject: { bot: 'b-1' } }, sink)
+    await vi.advanceTimersByTimeAsync(1)
+    const two = { ...one, subjects: [{ ask: 'a-1' }, { bot: 'b-1' }] }
+    expect(cardCommands()).toEqual([one, two])
+
+    cloudRelay.homeAnswersPings = false
+    await vi.advanceTimersByTimeAsync(pingIntervalMs + pongDeadlineMs)
+    cloudRelay.homeAnswersPings = true
+    await vi.advanceTimersByTimeAsync(100)
+    expect(cardCommands()).toEqual([one, two, two])
+
+    first.close()
+    third.close()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(cardCommands().slice(3)).toEqual([one])
+    second.close()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(cardCommands().slice(4)).toEqual([{ cmd: 'card_unwatch', module: 'poll' }])
+  })
+})
+
 describe('a phone keeps its home’s garden', () => {
   const seed = (id: string, title: string) => ({
     id,

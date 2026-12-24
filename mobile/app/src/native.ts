@@ -104,10 +104,12 @@ const expoModule = <M>(name: string): M => {
   return found
 }
 
-type AttnTileView = {
+export type AttnTileView = {
   readonly forget: (instance: string) => void
   readonly timing: (reps: number) => Promise<string>
   readonly feed: (instance: string, fed: string) => void
+  /** Tells the screen how a command or write it asked for ended. */
+  readonly answer: (instance: string, answer: string) => void
   readonly moduleTiming: (instance: string) => Promise<string | null>
   readonly addListener: (
     event: 'onSave',

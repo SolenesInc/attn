@@ -10,11 +10,15 @@ public class AttnTileViewModule: Module {
     OnCreate { TileHost.onSave = { [weak self] instance, saves in self?.sendEvent("onSave", ["instance": instance, "saves": saves]) } }
 
     Function("forget") { (instance: String) in
-      TileHost.all.removeValue(forKey: instance)?.close()
+      DispatchQueue.main.async { TileHost.all.removeValue(forKey: instance)?.close() }
     }
 
     Function("feed") { (instance: String, fed: String) in
       DispatchQueue.main.async { TileHost.all[instance]?.feed(fed) }
+    }
+
+    Function("answer") { (instance: String, answer: String) in
+      DispatchQueue.main.async { TileHost.all[instance]?.answer(answer) }
     }
 
     AsyncFunction("moduleTiming") { (instance: String) -> String? in
@@ -45,6 +49,7 @@ public class AttnTileViewModule: Module {
       Prop("moduleName") { (view: AttnTileView, name: String) in view.moduleName = name }
       Prop("moduleEntry") { (view: AttnTileView, entry: String) in view.moduleEntry = entry }
       Prop("moduleFiles") { (view: AttnTileView, files: String) in view.moduleFiles = files }
+      Prop("moduleSubject") { (view: AttnTileView, subject: String) in view.moduleSubject = subject }
       Prop("moduleKept") { (view: AttnTileView, kept: String) in view.moduleKept = kept }
     }
   }
@@ -136,6 +141,7 @@ final class TileHost {
   }
 
   func close() {
+    shown = false
     link?.invalidate()
     link = nil
     timer?.cancel()
@@ -165,8 +171,8 @@ final class TileHost {
     want()
   }
 
-  func setModule(name: String, entry: String, files: String) {
-    attn_tile_view_set_module(view, name, entry, files)
+  func setModule(name: String, entry: String, files: String, subject: String) {
+    attn_tile_view_set_module(view, name, entry, files, subject)
     want()
   }
 
@@ -195,6 +201,11 @@ final class TileHost {
 
   func feed(_ fed: String) {
     attn_tile_view_feed(view, fed)
+    want()
+  }
+
+  func answer(_ answer: String) {
+    attn_tile_view_answer(view, answer)
     want()
   }
 
@@ -327,6 +338,7 @@ public final class AttnTileView: ExpoView {
   var moduleName = "" { didSet { if moduleName != oldValue { giveModule() } } }
   var moduleEntry = "" { didSet { if moduleEntry != oldValue { giveModule() } } }
   var moduleFiles = "" { didSet { if moduleFiles != oldValue { giveModule() } } }
+  var moduleSubject = "" { didSet { if moduleSubject != oldValue { giveModule() } } }
   var moduleKept = "" { didSet { if moduleKept != oldValue { giveKept() } } }
   private var host: TileHost?
   private var placeWatches: [NSKeyValueObservation] = []
@@ -453,7 +465,7 @@ public final class AttnTileView: ExpoView {
 
   private func giveModule() {
     guard !moduleName.isEmpty, !moduleEntry.isEmpty, !moduleFiles.isEmpty else { return }
-    host?.setModule(name: moduleName, entry: moduleEntry, files: moduleFiles)
+    host?.setModule(name: moduleName, entry: moduleEntry, files: moduleFiles, subject: moduleSubject)
   }
 
   private func giveKept() {

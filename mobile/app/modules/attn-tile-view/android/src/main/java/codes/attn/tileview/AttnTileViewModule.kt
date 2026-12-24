@@ -50,9 +50,10 @@ object TileNative {
   @JvmStatic external fun caret(handle: Long): Long
   @JvmStatic external fun shown(handle: Long, shown: Boolean)
   @JvmStatic external fun setDark(handle: Long, dark: Boolean)
-  @JvmStatic external fun setModule(handle: Long, name: String, entry: String, files: String)
+  @JvmStatic external fun setModule(handle: Long, name: String, entry: String, files: String, subject: String)
   @JvmStatic external fun setKept(handle: Long, kept: String)
   @JvmStatic external fun feed(handle: Long, fed: String)
+  @JvmStatic external fun answer(handle: Long, answer: String)
   @JvmStatic external fun takeAsks(handle: Long): String?
   @JvmStatic external fun takeSaves(handle: Long): String?
   @JvmStatic external fun free(handle: Long)
@@ -66,11 +67,15 @@ class AttnTileViewModule : Module() {
     OnCreate { TileHost.onSave = { instance, saves -> sendEvent("onSave", mapOf("instance" to instance, "saves" to saves)) } }
 
     Function("forget") { instance: String ->
-      TileHost.all.remove(instance)?.close()
+      Handler(Looper.getMainLooper()).post { TileHost.all.remove(instance)?.close() }
     }
 
     Function("feed") { instance: String, fed: String ->
       Handler(Looper.getMainLooper()).post { TileHost.all[instance]?.feed(fed) }
+    }
+
+    Function("answer") { instance: String, answer: String ->
+      Handler(Looper.getMainLooper()).post { TileHost.all[instance]?.answer(answer) }
     }
 
     View(AttnTileView::class) {
@@ -80,10 +85,13 @@ class AttnTileViewModule : Module() {
       Prop("moduleName") { view: AttnTileView, name: String -> view.moduleName = name }
       Prop("moduleEntry") { view: AttnTileView, entry: String -> view.moduleEntry = entry }
       Prop("moduleFiles") { view: AttnTileView, files: String -> view.moduleFiles = files }
+      Prop("moduleSubject") { view: AttnTileView, subject: String -> view.moduleSubject = subject }
       Prop("moduleKept") { view: AttnTileView, kept: String -> view.moduleKept = kept }
     }
   }
 }
+
+private class Shown(val name: String, val entry: String, val files: String, val subject: String)
 
 class TileHost(private val instance: String) : Choreographer.FrameCallback {
   companion object {
@@ -97,7 +105,7 @@ class TileHost(private val instance: String) : Choreographer.FrameCallback {
   private var posted = false
   private var wanted = true
   private var surface = false
-  private var module: Triple<String, String, String>? = null
+  private var module: Shown? = null
   private var kept: String? = null
   private val fed = mutableListOf<String>()
   var onAsk: ((String) -> Unit)? = null
@@ -128,7 +136,7 @@ class TileHost(private val instance: String) : Choreographer.FrameCallback {
         kept?.let { TileNative.setKept(handle, it) }
         fed.forEach { TileNative.feed(handle, it) }
         fed.clear()
-        module?.let { TileNative.setModule(handle, it.first, it.second, it.third) }
+        giveModule()
       }
       handle != 0L
     } else {
@@ -152,10 +160,14 @@ class TileHost(private val instance: String) : Choreographer.FrameCallback {
     }
   }
 
-  fun setModule(name: String, entry: String, files: String) {
-    module = Triple(name, entry, files)
-    if (handle != 0L) TileNative.setModule(handle, name, entry, files)
+  fun setModule(name: String, entry: String, files: String, subject: String) {
+    module = Shown(name, entry, files, subject)
+    if (handle != 0L) giveModule()
     want()
+  }
+
+  private fun giveModule() {
+    module?.let { TileNative.setModule(handle, it.name, it.entry, it.files, it.subject) }
   }
 
   fun setFits(value: Boolean) {
@@ -175,6 +187,11 @@ class TileHost(private val instance: String) : Choreographer.FrameCallback {
 
   fun feed(value: String) {
     if (handle != 0L) TileNative.feed(handle, value) else fed.add(value)
+    want()
+  }
+
+  fun answer(value: String) {
+    if (handle != 0L) TileNative.answer(handle, value)
     want()
   }
 
@@ -330,6 +347,8 @@ class AttnTileView(context: Context, appContext: AppContext) : ExpoView(context,
     set(value) { if (field != value) { field = value; giveModule() } }
   var moduleFiles = ""
     set(value) { if (field != value) { field = value; giveModule() } }
+  var moduleSubject = ""
+    set(value) { if (field != value) { field = value; giveModule() } }
   var moduleKept = ""
     set(value) { if (field != value) { field = value; giveKept() } }
 
@@ -427,7 +446,7 @@ class AttnTileView(context: Context, appContext: AppContext) : ExpoView(context,
 
   private fun giveModule() {
     if (moduleName.isEmpty() || moduleEntry.isEmpty() || moduleFiles.isEmpty()) return
-    host?.setModule(moduleName, moduleEntry, moduleFiles)
+    host?.setModule(moduleName, moduleEntry, moduleFiles, moduleSubject)
   }
 
   private fun giveKept() {

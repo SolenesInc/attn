@@ -5,12 +5,15 @@
 
 #![cfg(any(target_os = "ios", target_os = "android", test))]
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use attn_tile::store::Change;
-use attn_tile::{Called, Data, Given, Keep, Kept, Saved, Scripts};
+use attn_tile::{AskPart, AsksOf, Called, Data, Given, Keep, Kept, Outcome, Saved, Scripts};
+use attn_ui::blocks::Stack;
 use attn_ui::colors::scheme_for;
+use attn_ui::system::{Button, Type, words};
 #[cfg(any(target_os = "ios", target_os = "android"))]
 use rune::embed::{EmbedFrame, LayerHost};
 use rune::{AppSpec, Cx, El, Key, KeyEvent, Mods, TouchPhase, Tx, Waker, col};
@@ -32,32 +35,31 @@ mod ios;
 mod tests;
 
 const TILE: &str = "phone";
-const OPEN_AGENT: &str = "agent.open";
-/// What `mobile/app/src/ModuleScreen.ts` opens an agent on.
-const PHONE_OPENS: &str = "open";
+const SHOW_ASK: &str = "asks.show";
+/// What a card grows by while it shows a menu or popover, which draws inside the card's view.
+/// attn's menu of how long to snooze an agent is 331 points tall, plus 8 points either side.
+const POPOVER_ROOM: f32 = 350.0;
 
 /// A module's screen: the module name and the script that starts it among the module's files.
 struct Module {
     name: String,
     entry: String,
     files: Arc<BTreeMap<String, String>>,
-}
-
-/// What a screen asked of the phone app's own navigation.
-struct Ask {
-    command: &'static str,
-    args: Data,
+    subject: Data,
 }
 
 pub struct Phone {
     scripts: Scripts<Phone, ()>,
     module: Option<Module>,
     fed: HashSet<Vec<String>>,
+    asks: HashMap<String, String>,
+    asks_moved: u64,
     now: String,
     dark: bool,
     shown: bool,
     update_ms: f64,
-    asked: Vec<Ask>,
+    asked: Vec<Value>,
+    waiting: HashMap<String, Outcome>,
     saves: Vec<Saved>,
     fits: bool,
     height: f32,
@@ -67,15 +69,22 @@ impl Phone {
     fn new(dark: bool) -> Phone {
         let mut scripts = Scripts::default();
         scripts.keep_fields(|phone: &mut Phone| phone.scripts.fields_mut());
+        scripts.draw_asks(AsksOf {
+            draw: ask_link,
+            reads: |phone| phone.asks_moved,
+        });
         Phone {
             scripts,
             module: None,
             fed: HashSet::new(),
+            asks: HashMap::new(),
+            asks_moved: 0,
             now: String::new(),
             dark,
             shown: false,
             update_ms: 0.0,
             asked: Vec::new(),
+            waiting: HashMap::new(),
             saves: Vec::new(),
             fits: false,
             height: 0.0,
@@ -103,11 +112,8 @@ impl Phone {
         follow.changed
     }
 
-    #[allow(clippy::disallowed_methods)]
     fn tell_time(&mut self) {
-        let ms = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |d| d.as_millis() as i64);
+        let ms = now_ms();
         self.scripts.set_now_ms(ms);
         let now = attn_tile::screen::instant(ms);
         if now != self.now {
@@ -116,55 +122,72 @@ impl Phone {
         }
     }
 
-    /// A screen's `attn.run` or store write: the phone opens an agent through its own navigation,
-    /// and does nothing else a screen asks yet.
+    /// A screen's `attn.run` or store write, which the phone app carries out and answers with
+    /// [`Phone::answer`]. A command with a dot in its name is attn's own.
     fn carry_out(&mut self, called: Called<()>) {
         let Called {
             command,
             args,
             write,
             unprompted,
-            outcome,
+            mut outcome,
             ..
         } = called;
+        let id = ask_id();
+        let mut ask = json!({ "id": id });
         if let Some(change) = write {
-            let name = if change.value.is_some() {
-                "store.put"
-            } else {
-                "store.remove"
-            };
-            return outcome.refused(format!(
-                "{name}: on the phone a screen writes only data with in = \"window\" or \"machine\"; the home's data is written on the desktop"
-            ));
+            ask["path"] = json!(change.path);
+            if let Some(value) = &change.value {
+                ask["value"] = value.to_json();
+            }
+        } else {
+            let attns = command.contains('.');
+            if attns && unprompted {
+                return outcome.needs_press(&command);
+            }
+            if !attns {
+                outcome.run(&id);
+            }
+            ask["command"] = json!(command);
+            ask["args"] = args.to_json();
+            ask["unprompted"] = json!(unprompted);
         }
-        if unprompted && command == OPEN_AGENT {
-            return outcome.needs_press(&command);
-        }
-        let id = match &args {
-            Data::Map(fields) => fields.get("id").and_then(Data::as_str).map(str::to_owned),
-            _ => None,
+        self.asked.push(ask);
+        self.waiting.insert(id, outcome);
+    }
+
+    /// Takes how what a screen asked ended, `{"id", "outcome", "reason"?, "result"?}`.
+    fn answer(&mut self, answer: &Value) {
+        let Some(outcome) = (answer["id"].as_str()).and_then(|id| self.waiting.remove(id)) else {
+            return;
         };
-        match (command.as_str(), id) {
-            (OPEN_AGENT, Some(id)) if self.fed.contains(&session_path(&id)) => {
-                self.asked.push(Ask {
-                    command: PHONE_OPENS,
-                    args,
-                });
-                outcome.ok();
-            }
-            (OPEN_AGENT, Some(id)) => outcome.refused(format!("No agent {id} on this phone")),
-            (OPEN_AGENT, None) => {
-                outcome.refused(format!("attn.run(\"{OPEN_AGENT}\") needs id, the agent's id"))
-            }
-            _ => outcome.refused(format!(
-                "attn.run(\"{command}\"): on the phone a screen runs {OPEN_AGENT}; the rest of attn's commands run on the desktop"
-            )),
+        let reason = answer["reason"].as_str().map(str::to_owned);
+        match answer["outcome"].as_str() {
+            Some("ok") => match answer.get("result") {
+                Some(result) if !result.is_null() => outcome.answered(data(result)),
+                _ => outcome.ok(),
+            },
+            Some("refused") => outcome.refused(reason.unwrap_or_default()),
+            _ => outcome.unknown(reason),
         }
     }
 
-    /// Takes changes to attn's data, `{"reset": bool, "changes": [{"path": [...], "value"?: ...}]}`.
-    /// A reset holds every item, and removes what the phone was given before and it lacks.
+    /// Takes changes to the data of a module, or of attn under the name `attn`,
+    /// `{"module", "reset": bool, "changes": [{"path": [...], "value"?: ...}]}`. A reset holds
+    /// every item, and removes what the phone was given of that module before and it lacks.
+    /// `{"saves": [...]}`, as [`View::take_saves`] gives them, is what another card on this phone
+    /// saved of the data they both keep.
     fn feed(&mut self, fed: &Value) {
+        if let Some(saves) = fed["saves"].as_array() {
+            let text = |save: &Value, field| save[field].as_str().unwrap_or_default().to_owned();
+            let saved = saves.iter().map(|save| Saved {
+                profile: String::new(),
+                module: text(save, "module"),
+                name: text(save, "name"),
+                value: save.get("value").map(data),
+            });
+            return self.scripts.hear_saved(saved.collect());
+        }
         let mut changes = Vec::new();
         let mut put = HashSet::new();
         for change in fed["changes"].as_array().into_iter().flatten() {
@@ -173,6 +196,15 @@ impl Phone {
                 .collect();
             if path.is_empty() {
                 continue;
+            }
+            if let [_, slice, id] = path.as_slice()
+                && slice == "asks"
+            {
+                self.asks_moved += 1;
+                match change["value"]["subject"].as_str() {
+                    Some(subject) => drop(self.asks.insert(id.clone(), subject.to_owned())),
+                    None => drop(self.asks.remove(id)),
+                }
             }
             match change.get("value") {
                 Some(value) if !value.is_null() => {
@@ -188,11 +220,18 @@ impl Phone {
         }
         if fed["reset"].as_bool() == Some(true) {
             let gone: Vec<Vec<String>> = (self.fed.iter())
+                .filter(|path| path.first().map(String::as_str) == fed["module"].as_str())
                 .filter(|path| !put.contains(*path))
                 .cloned()
                 .collect();
             for path in gone {
                 self.fed.remove(&path);
+                if let [_, slice, id] = path.as_slice()
+                    && slice == "asks"
+                {
+                    self.asks_moved += 1;
+                    self.asks.remove(id);
+                }
                 changes.push(Change::remove(path));
             }
         }
@@ -221,13 +260,62 @@ impl Phone {
         self.saves.extend(unsaved);
     }
 
+    fn wanted_height(&self) -> f32 {
+        if self.scripts.returned_nil(&()) {
+            return 0.0;
+        }
+        match self.scripts.popovers(&()).is_empty() {
+            true => self.height,
+            false => self.height + POPOVER_ROOM,
+        }
+    }
+
     fn unused() -> Phone {
         unreachable!("a phone view's state comes from View::new")
     }
 }
 
-fn session_path(id: &str) -> Vec<String> {
-    ["attn", "sessions", id].map(str::to_owned).to_vec()
+/// Names one thing a screen asked, among all that this app's screens ask: it is also the id of the
+/// run on the home when the module's own command runs.
+fn ask_id() -> String {
+    static ASKED: AtomicU64 = AtomicU64::new(0);
+    let asked = ASKED.fetch_add(1, Ordering::Relaxed);
+    format!("card-{:x}-{asked}", now_ms())
+}
+
+#[allow(clippy::disallowed_methods)]
+fn now_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as i64)
+}
+
+/// A screen's `ui.ask`: what the ask is about, and a button that opens it on the phone's own page.
+fn ask_link(phone: &Phone, part: &AskPart) -> Option<El> {
+    let subject = phone.asks.get(part.ask)?;
+    let t = scheme_for(None).colors(part.dark).ui;
+    let ask = part.ask.to_owned();
+    let open: El = Button::new("Answer")
+        .on_press_tx(move |phone: &mut Phone, _: &mut Tx| {
+            phone.asked.push(json!({
+                "id": ask_id(), "command": SHOW_ASK, "args": { "id": ask }, "unprompted": false,
+            }));
+        })
+        .build(&t)
+        .key(format!("{}.open", part.key))
+        .into();
+    Some(
+        Stack::apart()
+            .key(part.key.to_owned())
+            .w_full()
+            .items_start()
+            .child(
+                words(subject.clone(), Type::Body, t.text_primary)
+                    .w_full()
+                    .wrap(),
+            )
+            .child(open),
+    )
 }
 
 fn view(phone: &Phone, cx: &mut Cx<Phone>) -> El {
@@ -242,21 +330,24 @@ fn view(phone: &Phone, cx: &mut Cx<Phone>) -> El {
             None,
             Given {
                 dark: phone.dark,
-                subject: Data::Nil,
+                subject: module.subject.clone(),
             },
         )
     });
     let t = scheme_for(None).colors(cx.system_dark()).ui;
     let screen = col().w_full().h_full().fill(t.bg_tile);
+    let popovers = phone.scripts.popovers(&());
     if !phone.fits {
-        return screen.children(body);
+        return screen.children(body).children(popovers);
     }
-    screen.child(
-        col()
-            .w_full()
-            .on_measure(|phone: &mut Phone, [_, _, _, h]| phone.height = h)
-            .children(body),
-    )
+    screen
+        .child(
+            col()
+                .w_full()
+                .on_measure(|phone: &mut Phone, [_, _, _, h]| phone.height = h)
+                .children(body),
+        )
+        .children(popovers)
 }
 
 fn poll(phone: &mut Phone, now: f64, tx: &mut Tx) -> bool {
@@ -283,6 +374,7 @@ pub struct Frame {
     pub wake_after: Option<f64>,
     pub asked: bool,
     pub edited: bool,
+    /// How tall the screen is, or 0 while its render returns nil.
     pub height: f32,
 }
 
@@ -316,7 +408,7 @@ impl View {
             wake_after: wake_after_secs,
             asked: !phone.asked.is_empty() || !phone.saves.is_empty(),
             edited,
-            height: phone.height,
+            height: phone.wanted_height(),
         }
     }
 
@@ -361,7 +453,7 @@ impl View {
 
     #[cfg(target_os = "android")]
     pub fn height(&self) -> f32 {
-        self.host.runtime().state.height
+        self.host.runtime().state.wanted_height()
     }
 
     /// What the hidden native field shows once a frame says `edited`, as JSON
@@ -415,14 +507,26 @@ impl View {
     }
 
     /// A module's screen to run: `name` is its module, `entry` is the
-    /// screen's script among `files`, a JSON object of each file's path and text.
-    pub fn set_module(&mut self, name: &str, entry: &str, files: &str) -> Result<(), String> {
+    /// screen's script among `files`, a JSON object of each file's path and text, and `subject`
+    /// is the JSON of what the screen is about, or empty.
+    pub fn set_module(
+        &mut self,
+        name: &str,
+        entry: &str,
+        files: &str,
+        subject: &str,
+    ) -> Result<(), String> {
         let files: BTreeMap<String, String> =
             serde_json::from_str(files).map_err(|e| e.to_string())?;
+        let subject = match subject {
+            "" => Data::Nil,
+            subject => data(&serde_json::from_str(subject).map_err(|e| e.to_string())?),
+        };
         let module = Module {
             name: name.to_owned(),
             entry: entry.to_owned(),
             files: Arc::new(files),
+            subject,
         };
         self.host
             .runtime_mut()
@@ -439,7 +543,16 @@ impl View {
         Ok(())
     }
 
-    /// Changes to attn's data the screen reads, as [`Phone::feed`] takes them.
+    /// How something the screen asked ended, as [`Phone::answer`] takes it.
+    pub fn answer(&mut self, answer: &str) -> Result<(), String> {
+        let answer: Value = serde_json::from_str(answer).map_err(|e| e.to_string())?;
+        self.host
+            .runtime_mut()
+            .update(move |phone, _| phone.answer(&answer));
+        Ok(())
+    }
+
+    /// Changes to the data the screen reads, as [`Phone::feed`] takes them.
     pub fn feed(&mut self, fed: &str) -> Result<(), String> {
         let fed: Value = serde_json::from_str(fed).map_err(|e| e.to_string())?;
         self.host
@@ -457,18 +570,13 @@ impl View {
         )
     }
 
-    /// What the script asked since the last call, as a JSON array, or none when it asked nothing.
+    /// What the script asked since the last call, or none: a JSON array of commands
+    /// `{"id", "command", "args", "unprompted"}` and of writes to the module's data at the home
+    /// `{"id", "path", "value"?}`, with no value to remove what is there. Each waits for
+    /// [`View::answer`].
     pub fn take_asks(&mut self) -> Option<String> {
         let asked = std::mem::take(&mut self.host.runtime_mut().state.asked);
-        (!asked.is_empty()).then(|| {
-            Value::Array(
-                asked
-                    .iter()
-                    .map(|ask| json!({ "command": ask.command, "args": ask.args.to_json() }))
-                    .collect(),
-            )
-            .to_string()
-        })
+        (!asked.is_empty()).then(|| Value::Array(asked).to_string())
     }
 
     /// The data for the phone app to save since the last call, as a JSON array of
