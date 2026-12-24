@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: attn-network did not compile against attn_rt::process::spawn",
+  "at": "2026-12-24T09:03:55.889Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/51544540310",
+  "repairs": "1fda05e84"
+}
