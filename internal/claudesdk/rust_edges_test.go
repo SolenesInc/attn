@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/victorarias/attn/internal/claudesdk"
@@ -18,7 +19,11 @@ func TestTheRustKernelDecidesAsGoOnOddInput(t *testing.T) {
 		t.Skipf("%s names no Rust core; make test-rust-claude-sdk builds one", rustCoreEnv)
 	}
 	const ask = `{"type":"control_request","request_id":"r1","request":{"subtype":"can_use_tool","tool_name":"Bash","tool_use_id":"t1",`
+	// serde_json reads 128 levels into a value, and Go 10,000.
+	deep := strings.Repeat("[", 9_000) + strings.Repeat("]", 9_000)
 	lines := map[string]string{
+		"deeply nested tool input":   ask + `"input":{"a":` + deep + `}}}`,
+		"a deeply nested message":    `{"type":"assistant","message":{"content":` + deep + `}}`,
 		"null suggestions":           ask + `"input":{},"permission_suggestions":null}}`,
 		"a suggestion of null rules": ask + `"input":{},"permission_suggestions":[{"type":"addRules","rules":null,"directories":null}]}}`,
 		"half a surrogate in input":  ask + `"input":{"command":"a\ud800b"}}}`,

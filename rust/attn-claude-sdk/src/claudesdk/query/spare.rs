@@ -1,4 +1,4 @@
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Once;
 use std::time::Duration;
 
 use attn_rt::{CancelCtx, Lifetime};
@@ -14,21 +14,19 @@ use crate::claudesdk::*;
 /// The query of a startup() process, given its prompt once.
 pub struct Warm {
     q: Query,
-    sent: AtomicBool,
+    sent: Once,
 }
 
 impl Warm {
     pub(super) fn new(q: Query) -> Warm {
         Warm {
             q,
-            sent: AtomicBool::new(false),
+            sent: Once::new(),
         }
     }
 
     pub fn query(&self, p: Prompt) -> Query {
-        if !self.sent.swap(true, Ordering::AcqRel) {
-            self.q.send(p);
-        }
+        self.sent.call_once(|| self.q.send(p));
         self.q.clone()
     }
 
