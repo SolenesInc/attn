@@ -733,7 +733,7 @@ func archiveScenarios() []scenario {
 	signed[265] = 0xff
 	signSum(signed[:512])
 	archives["signed header sum"] = gzipped(signed)
-	archives["path too long"] = gzipped(pluginTarred(manifest, regular(strings.Repeat(strings.Repeat("p", 200)+"/", 21)+"x", "x")))
+	archives["path too long"] = gzipped(pluginTarred(manifest, regular(strings.Repeat("p", 300)+"/x", "x")))
 	names := make([]string, 0, len(archives))
 	for name := range archives {
 		names = append(names, name)
