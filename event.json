@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: Generated types could not build internal/rustvalues",
+  "at": "2026-12-24T16:42:52.797Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/51622381189",
+  "repairs": "28156dac5752e39e1565a157f952781cdfb77cc6"
+}
