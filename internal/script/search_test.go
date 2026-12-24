@@ -7,6 +7,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/victorarias/attn/internal/catalog"
@@ -18,10 +19,14 @@ func TestMain(m *testing.M) {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}
-		os.Exit(0)
+		exitChild()
 	}
 	os.Exit(m.Run())
 }
+
+// exitChild skips the second that os.Exit sleeps in a program built with the race detector. Run waits for each of the
+// corpus's 157 children to end, which took 60 s with that sleep.
+func exitChild() { syscall.Exit(0) }
 
 func searchIndexHandler(t *testing.T, idx *catalog.SearchIndex) func(json.RawMessage) Answer {
 	t.Helper()
