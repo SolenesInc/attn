@@ -32,6 +32,7 @@ type chatRow struct {
 	Outcome   string `json:"outcome"`
 	Message   string `json:"message"`
 	Reason    string `json:"reason"`
+	Harness   string `json:"harness"`
 	From      int64  `json:"from"`
 	To        int64  `json:"to"`
 	RequestID string `json:"requestId"`

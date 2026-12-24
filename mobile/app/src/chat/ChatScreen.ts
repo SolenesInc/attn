@@ -1205,6 +1205,7 @@ export const ChatScreen = Native.component({
     })
     const shown: Shown = {
       open,
+      agent: { id: session.agent, name: session.agentName ?? session.agent },
       palette,
       state: view?.state,
       waits: calls.length > 0,

@@ -439,8 +439,8 @@ func TestAClaudeThatDiesWithARequestOpenShowsNoRefusal(t *testing.T) {
 		w := scripted(t, expect("control_request/initialize"), step{"exit": 1})
 		w.deliver("first", "say hello", harness.VoiceUser)
 		w.until("the agent exits", "", exited)
-		requireKinds(t, w, "user say hello", "end failed unsent")
-		const want = "attn could not start the agent: claudesdk: Claude Code exited with code 1"
+		requireKinds(t, w, "user say hello", "end failed unsent not_started")
+		const want = "claudesdk: Claude Code exited with code 1"
 		if end := w.entries()[1].Data.(chatlog.End); end.Message != want {
 			t.Fatalf("the prompt failed saying %q, want %q", end.Message, want)
 		}
@@ -452,7 +452,7 @@ func TestAClaudeThatDiesWithARequestOpenShowsNoRefusal(t *testing.T) {
 		w.deliver("first", "say hello", harness.VoiceUser)
 		w.release(1)
 		w.until("the agent exits", "", exited)
-		requireKinds(t, w, "user say hello", "end failed unsent", "notice reset")
+		requireKinds(t, w, "user say hello", "end failed unsent not_started", "notice reset")
 		const want = "Claude Code had no conversation to resume"
 		if end := w.entries()[1].Data.(chatlog.End); end.Message != want {
 			t.Fatalf("the prompt failed saying %q, want %q", end.Message, want)
@@ -490,7 +490,7 @@ func TestAClaudeOlderThanTheFloorFailsTheStoredPromptsUnsent(t *testing.T) {
 	w.deliver("first", "say hello", harness.VoiceUser)
 	w.release(1)
 	w.until("the agent exits", "", func(j journalRead) bool { return j.exited })
-	requireKinds(t, w, "user say hello", "end failed unsent")
+	requireKinds(t, w, "user say hello", "end failed unsent not_started")
 	if got := stdinKinds(w); !slices.Equal(got, []string{"control_request/initialize"}) {
 		t.Fatalf("Claude read %v, want only the initialize request", got)
 	}
@@ -508,7 +508,7 @@ func TestAChatWhoseAgentCannotBePreparedFailsTheStoredPromptsUnsent(t *testing.T
 	if custody.Outcome != harness.Taken {
 		t.Fatalf("deliver: %+v", custody)
 	}
-	requireKinds(t, w, "user say hello", "end failed unsent")
+	requireKinds(t, w, "user say hello", "end failed unsent not_started")
 	if end := w.entries()[1].Data.(chatlog.End); !strings.Contains(end.Message, errNoClaude.Error()) {
 		t.Fatalf("the failed run says %q, want it to say why the agent could not start", end.Message)
 	}

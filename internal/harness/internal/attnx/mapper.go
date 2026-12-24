@@ -453,21 +453,25 @@ func (fx *effects) refuse(reason string) {
 		return
 	}
 	fx.s.Refused = true
-	message := "attn could not start the agent: " + reason
+	unsent := chat.NotStarted(fx.m.h.def.ID(), reason)
+	if fx.s.Opened {
+		unsent.Reason = ""
+	}
+	message := unsent.Why()
 	fx.m.logf("the agent cannot run this chat: %s", reason)
 	approval.Drop(fx.st, port{fx})
 	if fx.m.turn.Open {
-		end := chatlog.End{Outcome: chatlog.CutShort, Message: message, Calls: fx.m.tail.Unreturned(fx.s.Session)}
+		end := chatlog.End{Outcome: chatlog.CutShort, Reason: unsent.Reason, Message: reason, Calls: fx.m.tail.Unreturned(fx.s.Session)}
 		for _, s := range fx.s.Sending {
 			if s.Mode == followUp && !s.Taken {
-				end = chatlog.End{Outcome: chatlog.Failed, StopReason: chat.StopUnsent, Message: message}
+				end = unsent
 				fx.st.Input(chatlog.MarkUnsent{ID: s.Request})
 			}
 		}
 		fx.end("end/"+fx.st.Agent.ID, end)
 	}
 	fx.s.Sending, fx.s.Steering, fx.s.Cut = nil, nil, 0
-	inputs, entries := chat.Unsent(fx.stored, message, fx.at())
+	inputs, entries := chat.Unsent(fx.stored, unsent, fx.at())
 	fx.st.Input(inputs...)
 	fx.st.Change(entries...)
 	fx.refuseCompactions(message)

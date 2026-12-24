@@ -156,13 +156,18 @@ const limitReset = ({ reason, rateLimit }: ChatEndRow, now: number): string | un
   return `${name} resets at ${when}`
 }
 
-export const endedWithout = (end: ChatEndRow, now: number): string =>
-  [
-    [end.outcome === 'interrupted' ? 'Stopped before it answered' : 'The run failed', end.message]
-      .filter(Boolean)
-      .join(': '),
-    limitReset(end, now),
-  ]
+/** The harness a chat runs on now. */
+export type Agent = { readonly id: string; readonly name: string }
+
+const endedAs = ({ outcome, reason, harness = '' }: ChatEndRow, now: Agent): string => {
+  if (outcome === 'interrupted') return 'Stopped before it answered'
+  return reason === 'not_started'
+    ? `${harness === now.id ? now.name : harness} did not start`
+    : 'The run failed'
+}
+
+export const endedWithout = (end: ChatEndRow, agent: Agent, now: number): string =>
+  [[endedAs(end, agent), end.message].filter(Boolean).join(': '), limitReset(end, now)]
     .filter(Boolean)
     .join(' · ')
 

@@ -292,7 +292,7 @@ var runs = map[string][]string{
 	"attn-chat/edit":                  {"user finish the notes", "end answered completed"},
 	"attn-chat/failed-tool":           {"user list the missing folder", "end answered completed"},
 	"attn-chat/interrupt-during-tool": {"user run the slow check", "notice interrupted", "end interrupted aborted_tools"},
-	"attn-chat/lost-session":          {"user continue where we left off", "end failed unsent", "notice reset"},
+	"attn-chat/lost-session":          {"user continue where we left off", "end failed unsent not_started", "notice reset"},
 	"attn-chat/rate-limit":            {"user answer despite the rate limit", "end answered completed"},
 	"attn-chat/refusal-retry":         {"user write the risky summary", "notice info", "end answered completed"},
 	"attn-chat/resume":                {"user remember the word kestrel", "end answered completed", "user which word did I give you", "end answered completed"},

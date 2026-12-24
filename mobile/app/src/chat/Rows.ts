@@ -17,6 +17,7 @@ import {
   took,
   waitingFor,
   workDone,
+  type Agent,
 } from 'attn-phone-core/chat/words'
 import { withBroughtNames } from 'attn-phone-core/files'
 import { ParsedMarkdown, plainContext, pressLink, type MarkdownContext, type MarkdownLook } from '../Markdown'
@@ -31,6 +32,7 @@ export type Revoke = { readonly status: 'sending' } | { readonly status: 'failed
 
 export type Shown = {
   readonly open: OpenSession
+  readonly agent: Agent
   readonly palette: ChatPalette
   readonly state: ChatState | undefined
   readonly waits: boolean
@@ -724,7 +726,7 @@ export const ItemView = (h: H, shown: Shown, item: ChatItem, next: ChatItem | un
       return h.text
         .prop('testID', 'chat-end')
         .style({ fontSize: 14, lineHeight: 20, color: palette.approval, paddingTop: 10 })
-        .children(endedWithout(item.row, shown.now))
+        .children(endedWithout(item.row, shown.agent, shown.now))
     case 'turnEnd':
       return h.view.style({ height: next === undefined ? 0 : 26 })
   }

@@ -265,6 +265,11 @@ const ReasonSignedOut = "signed_out"
 // ReasonRateLimited is the Reason of a run that ended because its agent reached a usage limit, which RateLimit names.
 const ReasonRateLimited = "rate_limited"
 
+// ReasonNotStarted is the Reason of a run whose agent did not start, with the error alone in Message.
+const ReasonNotStarted = "not_started"
+
+func NotStarted(why string) string { return "attn could not start the agent: " + why }
+
 // Completed: the agent ended the run by itself, with or without something to show.
 func (o Outcome) Completed() bool { return o == Answered || o == NoReply }
 
@@ -282,6 +287,14 @@ type End struct {
 	Model          string     `json:"model,omitempty"`
 	Harness        string     `json:"harness,omitempty"`
 	At             int64      `json:"at"`
+}
+
+// Why is Message as a sentence that stands without the run it ended.
+func (e End) Why() string {
+	if e.Reason == ReasonNotStarted {
+		return NotStarted(e.Message)
+	}
+	return e.Message
 }
 
 type RateLimit struct {

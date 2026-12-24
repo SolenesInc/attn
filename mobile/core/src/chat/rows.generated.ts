@@ -127,6 +127,7 @@ export interface ChatEndRow {
     readonly _tag:       ChatEndRowTag;
     readonly at?:        number;
     readonly entry:      number;
+    readonly harness?:   string;
     readonly id:         string;
     readonly message?:   string;
     readonly ms?:        number;

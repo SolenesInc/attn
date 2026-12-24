@@ -319,6 +319,29 @@ describe('a live chat', () => {
     ),
   )
 
+  it.effect('names the agent that did not start, with its error', () =>
+    opened((w) =>
+      Effect.gen(function* () {
+        yield* shows(
+          w,
+          chatOf([
+            asked('u', 'Go on'),
+            {
+              _tag: 'end',
+              id: 'e',
+              entry: 2,
+              outcome: 'failed',
+              reason: 'not_started',
+              harness: 'claude',
+              message: 'no claude executable is installed',
+            },
+          ]),
+        )
+        yield* sees(w, 'Claude Code did not start: no claude executable is installed')
+      }),
+    ),
+  )
+
   it.effect('says a turn was stopped outside its work, and continues it', () =>
     opened((w) =>
       Effect.gen(function* () {

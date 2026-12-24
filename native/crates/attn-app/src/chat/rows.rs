@@ -119,6 +119,8 @@ pub(super) fn build(
     } else {
         None
     };
+    let failed = (state.facts.chats.get(session))
+        .and_then(|chat| super::failed_run::of(&state.facts, session, chat, &item.row));
     let drawn_pictures =
         (text(item.row.value(), "text").contains("![")).then_some(state.pictures.revision);
     let sent = match item.row.kind() {
@@ -136,7 +138,7 @@ pub(super) fn build(
         (open, selected, reading, streaming_thought),
         (user_tall, user_expanded, item.within.is_some()),
         (card_selected, pick, can_go_yolo),
-        made.clone(),
+        (made.clone(), failed.clone()),
         (width_key, copied),
         (ids.clone(), drawn_pictures),
         *t,
@@ -178,6 +180,7 @@ pub(super) fn build(
                 pick,
                 can_go_yolo,
                 made: made.as_ref(),
+                failed: failed.as_ref(),
                 reason: reason.as_ref(),
                 sent,
                 pictures: &state.pictures,
@@ -290,6 +293,7 @@ struct RowCtx<'a> {
     pick: Option<usize>,
     can_go_yolo: bool,
     made: Option<&'a super::approval::Made>,
+    failed: Option<&'a super::failed_run::FailedRun>,
     reason: Option<&'a rune::TextEdit>,
     sent: Vec<attn_protocol::ChatPicture>,
     pictures: &'a crate::markdown::images::Pictures,
@@ -413,7 +417,10 @@ fn row_of(ctx: &RowCtx<'_>, t: &Tokens) -> El {
             ),
             None => chat_notice(text(value, "text"), t.text_tertiary),
         },
-        Some(RowKind::End) => ended(value, t),
+        Some(RowKind::End) => match ctx.failed {
+            Some(failed) => super::failed_run::card(failed, (ctx.pane, ctx.session), ctx.row, t),
+            None => ended(value, t),
+        },
         Some(RowKind::Card) | None => rune::el(),
     }
 }

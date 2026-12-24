@@ -3563,6 +3563,9 @@ type ChatEndRow struct {
 	// Entry corresponds to the JSON schema field "entry".
 	Entry int `json:"entry"`
 
+	// Harness corresponds to the JSON schema field "harness".
+	Harness *string `json:"harness,omitempty,omitzero"`
+
 	// ID corresponds to the JSON schema field "id".
 	ID string `json:"id"`
 
