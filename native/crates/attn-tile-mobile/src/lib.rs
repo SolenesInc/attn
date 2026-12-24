@@ -394,7 +394,9 @@ fn view(phone: &Phone, cx: &mut Cx<Phone>) -> El {
         let card = col()
             .w_full()
             .on_measure(|phone: &mut Phone, [_, _, _, h]| phone.height = h)
-            .children(body);
+            .children(
+                body.map(|body| body.clip_outset(RING_REACH, RING_REACH, RING_REACH, RING_REACH)),
+            );
         return on_page(card, phone.dark).children(popovers);
     }
     let t = scheme_for(None).colors(cx.system_dark()).ui;
