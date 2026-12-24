@@ -709,6 +709,22 @@ fn files_outside_that_never_answer_hold_up_no_other_file() {
 }
 
 #[tokio::test]
+async fn a_look_that_never_answers_holds_up_no_other_look() {
+    let (answer, never) = std::sync::mpsc::channel::<()>();
+    let (hanging, hangs) = oneshot::channel();
+    let stuck = tokio::spawn(files::glance(move |_| {
+        hanging.send(()).unwrap();
+        never.recv().unwrap_err();
+    }));
+    hangs.await.unwrap();
+    assert_eq!(files::glance(|_| "first").await, "first");
+    assert_eq!(files::glance(|_| "second").await, "second");
+    drop(answer);
+    stuck.await.unwrap();
+    assert_eq!(files::glance(|_| "after").await, "after");
+}
+
+#[tokio::test]
 async fn started_file_work_ends_when_nobody_waits_for_it() {
     let (told, done) = oneshot::channel();
     drop(files::start(move |_| told.send("done")));

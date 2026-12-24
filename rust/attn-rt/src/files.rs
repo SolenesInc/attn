@@ -1,9 +1,12 @@
+use std::collections::BTreeMap;
 use std::fs::{DirEntry, File, Metadata, OpenOptions, Permissions};
 use std::io::{Error, ErrorKind, Result};
 use std::os::fd::IntoRawFd;
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
+use parking_lot::Mutex;
 use tokio::sync::{Semaphore, oneshot};
 
 /// Every file call goes through it. It is handed out only on a thread that may block, so a worker of the runtime cannot
@@ -66,6 +69,73 @@ pub async fn outside<T: Send + 'static>(work: impl FnOnce(&Fs) -> T + Send + 'st
     match done.await {
         Ok(done) => done,
         Err(_) => std::future::pending().await,
+    }
+}
+
+type Glance = Box<dyn FnOnce() + Send>;
+
+struct Glances {
+    waiting: BTreeMap<u64, Glance>,
+    asked: u64,
+    /// Whether a thread takes what waits.
+    looking: bool,
+}
+
+static GLANCES: Mutex<Glances> = Mutex::new(Glances {
+    waiting: BTreeMap::new(),
+    asked: 0,
+    looking: false,
+});
+
+/// Fifty stats of transcripts on one thread take under 0.2 ms (Linux, 2026-12-24).
+const GLANCE_WAIT: Duration = Duration::from_millis(20);
+
+/// `outside` for a look that takes no time, such as the stat of a file that is polled. Looks share one thread, and one
+/// that waits behind a disk that does not answer gets a thread of its own.
+pub async fn glance<T: Send + 'static>(look: impl FnOnce(&Fs) -> T + Send + 'static) -> T {
+    let running = crate::panics::running_job();
+    let (hand_over, mut done) = oneshot::channel();
+    let look: Glance = Box::new(move || {
+        let _ = hand_over.send(crate::panics::carrying(running, || look(&Fs(()))));
+    });
+    let (asked, starts) = {
+        let mut glances = GLANCES.lock();
+        glances.asked += 1;
+        let asked = glances.asked;
+        glances.waiting.insert(asked, look);
+        (asked, !std::mem::replace(&mut glances.looking, true))
+    };
+    if starts {
+        on_own_thread(look_at_waiting);
+    }
+    let seen = match tokio::time::timeout(GLANCE_WAIT, &mut done).await {
+        Ok(seen) => seen,
+        Err(_) => {
+            let waits = GLANCES.lock().waiting.remove(&asked);
+            if let Some(look) = waits {
+                outside(move |_| look()).await;
+            }
+            done.await
+        }
+    };
+    match seen {
+        Ok(seen) => seen,
+        Err(_) => std::future::pending().await,
+    }
+}
+
+fn look_at_waiting() {
+    loop {
+        let next = {
+            let mut glances = GLANCES.lock();
+            let next = glances.waiting.pop_first();
+            glances.looking = next.is_some();
+            next
+        };
+        match next {
+            Some((_, look)) => look(),
+            None => return,
+        }
     }
 }
 

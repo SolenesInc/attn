@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use attn_rt::clock::{FuncTimer, Hold};
 use tokio::sync::{mpsc, oneshot};
 
@@ -47,17 +49,19 @@ impl<'a> TranscriptPoll<'a> {
 
 fn arm(host: &dyn Host, due: mpsc::Sender<oneshot::Sender<()>>) -> FuncTimer {
     let clock = host.clock();
-    host.life().after_func(
-        clock,
-        TRANSCRIPT_POLL,
-        TRANSCRIPT_POLL_INTERVAL,
-        move || {
+    let next_beat = TRANSCRIPT_POLL_INTERVAL - since_beat(clock.monotonic());
+    host.life()
+        .after_func(clock, TRANSCRIPT_POLL, next_beat, move || {
             Box::pin(async move {
                 let (done, passed) = oneshot::channel();
                 if due.send(done).await.is_ok() {
                     let _ = passed.await;
                 }
             })
-        },
-    )
+        })
+}
+
+/// All watchers poll on one beat, so that many idle sessions wake the machine no more often than one.
+fn since_beat(now: Duration) -> Duration {
+    Duration::from_nanos((now.as_nanos() % TRANSCRIPT_POLL_INTERVAL.as_nanos()) as u64)
 }

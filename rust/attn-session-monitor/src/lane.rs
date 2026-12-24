@@ -394,6 +394,8 @@ pub const QUIET_WINDOW: Duration = Duration::from_secs(30);
 // Over 14x the 4,390 user records in the busiest sampled transcript across 23 days (2026-10-29).
 pub const MAX_PLACED_DELIVERIES: usize = 65_536;
 
+pub(crate) const TARGET_CHANGED: &str = "the input target changed before terminal delivery";
+
 /// A placement that began, and what the lane held then.
 struct Begun {
     placing: Placing,
@@ -404,15 +406,24 @@ struct Begun {
     run_open: bool,
 }
 
-/// Ends the placement when it is dropped, unless the last step of the placement did.
+/// Ends the placement when it is dropped, unless it has ended or a placement on the same lane carries it on.
 struct Placing {
-    monitor: Arc<Monitor>,
+    monitor: Option<Arc<Monitor>>,
     lane: u64,
+}
+
+impl Placing {
+    fn end(&mut self, locked: &mut Locked<'_>) {
+        self.monitor = None;
+        locked.end_placing(self.lane);
+    }
 }
 
 impl Drop for Placing {
     fn drop(&mut self) {
-        self.monitor.lock().end_placing(self.lane);
+        if let Some(monitor) = self.monitor.take() {
+            monitor.lock().end_placing(self.lane);
+        }
     }
 }
 
@@ -434,7 +445,12 @@ impl Monitor {
     /// The monitor's lock, once no text of attn's waits in the terminal for its Enter.
     pub(crate) async fn await_submit(self: &Arc<Self>, contended: bool) -> Locked<'_> {
         self.lane_when(
-            |lane| !lane.submitting,
+            |locked| {
+                let mut lanes = std::iter::once(&locked.input).chain(&locked.replaced_inputs);
+                lanes
+                    .find(|lane| lane.submitting)
+                    .map(|lane| lane.changed.clone())
+            },
             contended.then_some(pausepoints::SESSION_INPUT_LANE_CONTENDED),
         )
         .await
@@ -442,28 +458,33 @@ impl Monitor {
 
     /// The monitor's lock, once no placement is under way. The pause point is where a caller that must wait stops first.
     pub(crate) async fn await_placement(self: &Arc<Self>, waits: &'static str) -> Locked<'_> {
-        self.lane_when(|lane| !lane.placing, Some(waits)).await
+        let placing = |locked: &Locked<'_>| {
+            let lane = &locked.input;
+            lane.placing.then(|| lane.changed.clone())
+        };
+        self.lane_when(placing, Some(waits)).await
     }
 
     async fn lane_when(
         self: &Arc<Self>,
-        ready: fn(&Lane) -> bool,
+        busy: impl Fn(&Locked<'_>) -> Option<Arc<Notify>>,
         mut waits: Option<&'static str>,
     ) -> Locked<'_> {
         loop {
             let changed = {
                 let locked = self.lock();
-                if ready(&locked.input) {
-                    return locked;
+                match busy(&locked) {
+                    Some(changed) => changed,
+                    None => return locked,
                 }
-                locked.input.changed.clone()
             };
             if let Some(point) = waits.take() {
                 pausepoint::at(point).await;
             }
             let mut notified = std::pin::pin!(changed.notified());
             notified.as_mut().enable();
-            if !ready(&self.lock().input) {
+            let still_busy = busy(&self.lock());
+            if still_busy.is_some_and(|now| Arc::ptr_eq(&now, &changed)) {
                 notified.await;
             }
         }
@@ -547,7 +568,7 @@ impl Monitor {
         delivery: &Delivery,
         held: Option<Placing>,
     ) -> Result<Begun, Box<Attempt>> {
-        if let Some(held) = held {
+        if let Some(mut held) = held {
             let begun = {
                 let mut locked = self.lock();
                 let same = locked.input.id == held.lane;
@@ -555,7 +576,7 @@ impl Monitor {
             };
             if let Some(begun) = begun {
                 if begun.is_ok() {
-                    std::mem::forget(held);
+                    held.monitor = None;
                 }
                 return begun;
             }
@@ -571,7 +592,7 @@ impl Monitor {
         self: &Arc<Self>,
         ctx: &CancelCtx,
         delivery: &Delivery,
-        begun: Begun,
+        mut begun: Begun,
         held: &mut Option<Placing>,
     ) -> (Attempt, Option<RunRef>) {
         let lane = begun.placing.lane;
@@ -596,7 +617,7 @@ impl Monitor {
                 Stage::Placed => locked.record_placed(delivery, &attempt, &begun),
                 _ => None,
             };
-            locked.end_placing(lane);
+            begun.placing.end(&mut locked);
             credited
         };
         (attempt, credited)
@@ -801,7 +822,7 @@ impl Locked<'_> {
         self.input.placing = true;
         Ok(Begun {
             placing: Placing {
-                monitor: self.monitor.clone(),
+                monitor: Some(self.monitor.clone()),
                 lane: self.input.id,
             },
             during_question,
@@ -830,9 +851,7 @@ impl Locked<'_> {
         }
         let refused = match delivery.compact {
             true => "the session has no link that compacts its conversation",
-            false if !self.delivery_target_matches(delivery) => {
-                "the input target changed before terminal delivery"
-            }
+            false if !self.delivery_target_matches(delivery) => TARGET_CHANGED,
             false => return None,
         };
         Some(Attempt::failed(InputError::other(refused)))
@@ -884,7 +903,7 @@ impl Locked<'_> {
         credited
     }
 
-    fn delivery_target_matches(&self, delivery: &Delivery) -> bool {
+    pub(crate) fn delivery_target_matches(&self, delivery: &Delivery) -> bool {
         let native = match self.conversation.is_empty() {
             true => &self.conversation_input.observation.native_id,
             false => &self.conversation,
@@ -1029,7 +1048,11 @@ pub fn prompt_ready(state: &str, reason: &str) -> bool {
     settled_state(state) || state == STATE_WORKING && reason == Reason::BackgroundParked.to_string()
 }
 
-fn allowed_for_phase(placement: Placement, state: &str, reason: &str) -> Result<(), InputError> {
+pub(crate) fn allowed_for_phase(
+    placement: Placement,
+    state: &str,
+    reason: &str,
+) -> Result<(), InputError> {
     if state == STATE_PENDING_APPROVAL {
         return Err(InputError::BlockedByApproval);
     }

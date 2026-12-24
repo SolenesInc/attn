@@ -5,7 +5,7 @@ use attn_harness::Error;
 use attn_rt::golang::parse_duration;
 use attn_rt::{CancelCtx, pausepoint};
 
-use crate::lane::{Attempt, Delivery, InputError, QUIET_WINDOW, Stage};
+use crate::lane::{Attempt, Delivery, InputError, QUIET_WINDOW, Stage, TARGET_CHANGED};
 use crate::pausepoints;
 use crate::registry::Monitor;
 
@@ -62,6 +62,9 @@ impl Monitor {
         let terminal = self.primary_terminal().await;
         {
             let mut locked = self.lock();
+            if !locked.delivery_target_matches(delivery) {
+                return Attempt::failed(InputError::other(TARGET_CHANGED));
+            }
             if !delivery.allow_user_composer {
                 let remaining = locked.quiet_remaining(host.last_key(&terminal), QUIET_WINDOW);
                 if !remaining.is_zero() {
@@ -76,7 +79,11 @@ impl Monitor {
         let placed = host
             .place_input(ctx, &terminal, input.as_bytes(), window)
             .await;
-        self.lock().set_submitting(lane);
+        let steered = {
+            let mut locked = self.lock();
+            locked.set_submitting(lane);
+            locked.lane(lane).run.is_some()
+        };
         if let Err(err) = placed {
             let closed = host.input(ctx, &terminal, PASTE_END.as_bytes()).await;
             let text = match closed {
@@ -93,7 +100,7 @@ impl Monitor {
         Attempt {
             stage: Stage::Placed,
             at: Some(host.clock().wall()),
-            steered: self.lock().lane(lane).run.is_some(),
+            steered,
             ..Attempt::default()
         }
     }

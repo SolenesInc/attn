@@ -9,7 +9,7 @@ use attn_harness::harness::{
 use attn_protocol::go_values::{STATE_LAUNCHING, STATE_WORKING};
 use attn_rt::clock::Hold;
 use attn_rt::golang::text::PathError;
-use attn_rt::golang::{parse_rfc3339, quote, rfc3339, zero_time};
+use attn_rt::golang::{parse_rfc3339, quote, rfc3339_nano, zero_time};
 use attn_rt::{CancelCtx, files, pausepoint};
 use attn_transcript::activity;
 use attn_transcript::transcript::{
@@ -278,11 +278,14 @@ impl TranscriptWatcher {
         first: Hold,
     ) {
         let running = Running(self.clone());
-        self.watch(behavior, predecessor, first).await;
-        let clock = self.monitor.registry.host.clock();
+        let host = &*self.monitor.registry.host;
+        let mut poll = TranscriptPoll::start(host, first);
+        self.watch(behavior, predecessor, &mut poll).await;
+        let clock = host.clock();
         let counted = self.usage.lock().is_some();
         let measured_at = counted.then(|| clock.wall());
         self.reconcile_usage().await;
+        drop(poll);
         self.done.cancel();
         self.hand_over_runs_at_exit(measured_at).await;
         drop(running);
@@ -292,11 +295,10 @@ impl TranscriptWatcher {
         self: &Arc<Self>,
         behavior: Box<dyn Behavior>,
         predecessor: Option<CancellationToken>,
-        first: Hold,
+        poll: &mut TranscriptPoll<'_>,
     ) {
         let monitor = &self.monitor;
         let host = &*monitor.registry.host;
-        let mut poll = TranscriptPoll::start(host, first);
         if let Some(predecessor) = predecessor {
             predecessor.cancelled().await;
         }
@@ -483,13 +485,17 @@ impl Reader<'_> {
         let Some(mut open) = self.open.take() else {
             return Err(Next::Pass);
         };
-        let (open, stamp, batch) = files::outside(move |fs| {
-            let stamp = FileStamp::read(fs, &open.path);
-            let moved = stamp.as_ref().is_ok_and(|stamp| open.seen != Some(*stamp));
-            let batch = moved.then(|| open.follower.read(fs));
-            (open, stamp, batch)
-        })
-        .await;
+        let path = open.path.clone();
+        let mut stamp = files::glance(move |fs| FileStamp::read(fs, &path)).await;
+        let mut batch = None;
+        if stamp.as_ref().is_ok_and(|stamp| open.seen != Some(*stamp)) {
+            (open, stamp, batch) = files::outside(move |fs| {
+                let stamp = FileStamp::read(fs, &open.path);
+                let batch = stamp.is_ok().then(|| open.follower.read(fs));
+                (open, stamp, batch)
+            })
+            .await;
+        }
         let (label, path) = (&self.label, &open.path);
         let stamp = match stamp {
             Ok(stamp) => stamp,
@@ -630,7 +636,7 @@ impl Reader<'_> {
         if owed && !settled_state(&current) {
             return;
         }
-        let last_seen = last_seen.map(rfc3339).unwrap_or_default();
+        let last_seen = last_seen.map(rfc3339_nano).unwrap_or_default();
         let now = host.clock().wall();
         let skipped = self.behavior.skip_classification(&current, &last_seen, now);
         if let Some(reason) = skipped.filter(|_| !owed) {

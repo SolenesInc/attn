@@ -16,6 +16,9 @@ use crate::pausepoints;
 use crate::registry::{ClassifyRequest, Monitor};
 use crate::trace::STATE_SOURCE_CLASSIFIER;
 
+#[cfg(test)]
+mod corpus;
+
 const CLASSIFIER_TIMEOUT: Duration = Duration::from_secs(30);
 const REPLY_CHARS: usize = 500;
 
