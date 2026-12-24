@@ -3,10 +3,11 @@ use std::time::Duration;
 
 use attn_rt::bus::{Pin, PinEpisodes};
 use attn_rt::golang;
+use attn_store::{NotificationRecord, NotificationSeverity};
 
 use super::Daemon;
-use super::notifications::Notification;
 
+const NOTIFICATION_CREATED: &str = "notification.created";
 const TIMER: &str = "bus_pin_alarm";
 // Go's own number, unmeasured there too.
 const MIN_INTERVAL: Duration = Duration::from_secs(60);
@@ -37,9 +38,9 @@ pub async fn run(d: &Arc<Daemon>, age: Duration) {
 impl Daemon {
     async fn notify_bus_pin(&self, pin: Pin) {
         self.logf(&format!("bus: {pin}"));
-        let notification = Notification {
-            kind: "bus_retention_pinned",
-            severity: "warning",
+        let notification = NotificationRecord {
+            kind: "bus_retention_pinned".to_owned(),
+            severity: NotificationSeverity::Warning,
             title: format!("Event log held open by {}", pin.consumer),
             body: format!(
                 "{pin}. `attn bus status` shows why it stopped; `attn bus disable {}` releases the log if you do not need it to catch up.",
@@ -50,10 +51,14 @@ impl Daemon {
                 pin.cursor + 1,
                 golang::rfc3339(pin.oldest_unread_at)
             ),
-            source_kind: "bus_consumer",
+            source_kind: "bus_consumer".to_owned(),
             source_id: pin.consumer.clone(),
+            ..NotificationRecord::default()
         };
-        if let Err(err) = self.add_notification(notification).await {
+        let added =
+            self.store
+                .add_notification(notification, self.clock.wall(), NOTIFICATION_CREATED);
+        if let Err(err) = added.await {
             return self.logf(&format!(
                 "notifications: add bus-pin notification for {}: {err}",
                 pin.consumer

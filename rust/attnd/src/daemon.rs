@@ -6,7 +6,6 @@ mod diagnostics;
 mod documents;
 mod launch;
 mod migration_failure;
-mod notifications;
 mod projections;
 mod pty_exit;
 mod pty_size_owner;
