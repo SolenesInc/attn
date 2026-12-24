@@ -3,6 +3,8 @@ package ptybackend
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
+	"encoding/hex"
 	"fmt"
 	"io"
 	"os"
@@ -273,6 +275,45 @@ func TestSharedHost_FailedExecLeavesOtherSessionsHealthy(t *testing.T) {
 	if err := backend.Remove(context.Background(), "healthy-before-failure"); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func TestSharedHost_ADamagedPictureLeavesEveryTerminalRunning(t *testing.T) {
+	t.Parallel()
+	binary, root := sharedHostTestRoot(t, "attn-host-picture-")
+	stopHostsAtCleanup(t, root)
+	backend, err := NewSharedHost(WorkerBackendConfig{DataRoot: root, DaemonInstanceID: "d-host-picture", BinaryPath: binary})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = backend.Shutdown(context.Background()) })
+	pictureWithAFourBytePalette, err := hex.DecodeString("89504e470d0a1a0a0000000d494844520000000100000001080300000028cb34bb00000004504c544500000000b4a3ae7a0000000d494441547801010200fdff0000000200017e050dd20000000049454e44ae426082")
+	if err != nil {
+		t.Fatal(err)
+	}
+	payload := kittyPayloadFile(t, "\x1b_Ga=T,f=100,i=7,q=2;"+base64.StdEncoding.EncodeToString(pictureWithAFourBytePalette)+"\x1b\\")
+	streams := map[harness.TerminalID]Stream{}
+	for id, command := range map[harness.TerminalID][]string{
+		"neighbour": {"/bin/cat"},
+		"painter":   {"/bin/sh", "-c", "read go; cat '" + payload + "'; printf '__PAIN%s__\\n' TED; exec cat"},
+	} {
+		if err := backend.Spawn(context.Background(), SpawnOptions{ID: id, CWD: root, Agent: "picture-probe", AgentArgv: command, Cols: 80, Rows: 24}); err != nil {
+			t.Fatal(err)
+		}
+		_, stream, err := backend.Attach(context.Background(), id, "picture", AttachOptions{OmitReplay: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer stream.Close()
+		streams[id] = stream
+	}
+	if err := backend.Input(context.Background(), "painter", []byte("go\n")); err != nil {
+		t.Fatal(err)
+	}
+	waitForStreamText(t, streams["painter"], "__PAINTED__")
+	if err := backend.Input(context.Background(), "neighbour", []byte("__STILL_HERE__\n")); err != nil {
+		t.Fatal(err)
+	}
+	waitForStreamText(t, streams["neighbour"], "__STILL_HERE__")
 }
 
 func TestSharedHost_BlockedTerminationDoesNotBlockAnotherSession(t *testing.T) {
