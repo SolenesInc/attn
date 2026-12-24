@@ -82,6 +82,33 @@ pub fn app_dropped(address: &str) -> String {
     format!("app-dropped:{address}")
 }
 
+/// When a timer ends: after a while, or at an instant of `Clock::wall`.
+#[derive(Clone, Copy)]
+enum Due {
+    After(Duration),
+    At(SystemTime),
+}
+
+impl Due {
+    fn on_real_time(self) -> Duration {
+        match self {
+            Due::After(after) => after,
+            Due::At(at) => at.duration_since(SystemTime::now()).unwrap_or_default(),
+        }
+    }
+
+    fn on_steps(self, state: &State) -> Duration {
+        match self {
+            Due::After(after) => after,
+            Due::At(at) => {
+                let stepped = state.now.duration_since(state.started).unwrap_or_default();
+                at.duration_since(SystemTime::now() + stepped)
+                    .unwrap_or_default()
+            }
+        }
+    }
+}
+
 pub struct Hold(Option<Arc<Stepped>>);
 
 impl Drop for Hold {
@@ -143,7 +170,32 @@ impl Clock {
         Hold(self.0.clone())
     }
 
+    /// Holds the clock for work that runs under the context it returns, and under those made from it. `let_go` gives up
+    /// that hold while the work waits for something outside the process.
+    pub fn hold_under(&self, ctx: &CancelCtx) -> (CancelCtx, HeldWork) {
+        if self.0.is_none() {
+            return (ctx.clone(), HeldWork(None));
+        }
+        let held = Arc::new(ContextHold {
+            clock: self.clone(),
+            holds: Mutex::new(Some(Shared {
+                hold: Some(self.hold()),
+                let_go: 0,
+            })),
+        });
+        (ctx.holding(held.clone()), HeldWork(Some(held)))
+    }
+
     pub fn new_timer(&self, name: &str, after: Duration) -> Timer {
+        self.timer(name, Due::After(after))
+    }
+
+    /// Ends at an instant of `wall`.
+    pub fn new_timer_at(&self, name: &str, at: SystemTime) -> Timer {
+        self.timer(name, Due::At(at))
+    }
+
+    fn timer(&self, name: &str, due: Due) -> Timer {
         let kind = match &self.0 {
             None => Kind::Real { sleep: None },
             Some(clock) => {
@@ -157,7 +209,7 @@ impl Clock {
             }
         };
         let mut timer = Timer(kind);
-        timer.reset(after);
+        timer.set(due);
         timer
     }
 
@@ -169,7 +221,28 @@ impl Clock {
         after: Duration,
         work: impl FnOnce() -> BoxFuture<()> + Send + 'static,
     ) -> FuncTimer {
+        self.call(life, name, Due::After(after), work)
+    }
+
+    pub(crate) fn after_func_at(
+        &self,
+        life: &Lifetime,
+        name: &str,
+        at: SystemTime,
+        work: impl FnOnce() -> BoxFuture<()> + Send + 'static,
+    ) -> FuncTimer {
+        self.call(life, name, Due::At(at), work)
+    }
+
+    fn call(
+        &self,
+        life: &Lifetime,
+        name: &str,
+        due: Due,
+        work: impl FnOnce() -> BoxFuture<()> + Send + 'static,
+    ) -> FuncTimer {
         let Some(clock) = &self.0 else {
+            let after = due.on_real_time();
             let (claimed, stopped) = (Arc::new(AtomicBool::new(false)), life.done().child_token());
             let (claim, stop) = (claimed.clone(), stopped.clone());
             life.go(name, async move {
@@ -185,7 +258,7 @@ impl Clock {
             return FuncTimer(Some(Waiting::Real { claimed, stopped }));
         };
         let (life, held_name) = (life.clone(), name.to_string());
-        clock.after_func(name, after, move |answer| {
+        clock.after_func(name, due, move |answer| {
             life.go(&held_name, async move {
                 work().await;
                 drop(answer);
@@ -204,10 +277,64 @@ impl Clock {
         };
         let (limited, guard) = ctx.with_shown_deadline(limit);
         let ends = limited.clone();
-        let timer = clock.after_func(name, limit, move |_answer| {
+        let timer = clock.after_func(name, Due::After(limit), move |_answer| {
             ends.cancel_cause(CtxError::DeadlineExceeded)
         });
         (limited, guard.owning(timer))
+    }
+}
+
+/// The hold that a context carries: none once its work has ended.
+pub(crate) struct ContextHold {
+    clock: Clock,
+    holds: Mutex<Option<Shared>>,
+}
+
+/// The hold itself is missing while anyone has let go of it.
+struct Shared {
+    hold: Option<Hold>,
+    let_go: usize,
+}
+
+/// Ends the hold of `hold_under` when it is dropped.
+#[must_use = "dropping it ends the hold"]
+pub struct HeldWork(Option<Arc<ContextHold>>);
+
+impl Drop for HeldWork {
+    fn drop(&mut self) {
+        if let Some(held) = &self.0 {
+            let ended = held.holds.lock().take();
+            drop(ended);
+        }
+    }
+}
+
+/// Holds the clock again when the last one is dropped, unless the work has ended meanwhile.
+#[must_use = "dropping it holds the clock again"]
+pub struct LetGo(Option<Arc<ContextHold>>);
+
+/// Releases the hold that ctx carries until the answer is dropped. Without one it does nothing.
+pub fn let_go(ctx: &CancelCtx) -> LetGo {
+    let held = ctx.hold().cloned();
+    if let Some(held) = &held {
+        let released = held.holds.lock().as_mut().and_then(|shared| {
+            shared.let_go += 1;
+            shared.hold.take()
+        });
+        drop(released);
+    }
+    LetGo(held)
+}
+
+impl Drop for LetGo {
+    fn drop(&mut self) {
+        let Some(held) = &self.0 else { return };
+        if let Some(shared) = held.holds.lock().as_mut() {
+            shared.let_go -= 1;
+            if shared.let_go == 0 {
+                shared.hold = Some(held.clock.hold());
+            }
+        }
     }
 }
 
@@ -294,9 +421,15 @@ impl Timer {
     }
 
     pub fn reset(&mut self, after: Duration) -> bool {
+        self.set(Due::After(after))
+    }
+
+    fn set(&mut self, due: Due) -> bool {
         let active = self.stop();
         match &mut self.0 {
-            Kind::Real { sleep } => *sleep = Some(Box::pin(tokio::time::sleep(after))),
+            Kind::Real { sleep } => {
+                *sleep = Some(Box::pin(tokio::time::sleep(due.on_real_time())));
+            }
             Kind::Stepped {
                 clock,
                 id,
@@ -304,6 +437,7 @@ impl Timer {
                 fired,
             } => {
                 let mut state = clock.state.lock();
+                let after = due.on_steps(&state);
                 let deadline = state.now + after;
                 if after.is_zero() {
                     fired.fire(state.now);
@@ -417,14 +551,16 @@ impl Stepped {
     fn after_func(
         self: &Arc<Self>,
         name: &str,
-        after: Duration,
+        due: Due,
         callback: impl FnOnce(Option<Arc<Answer>>) + Send + 'static,
     ) -> FuncTimer {
-        let id = self.state.lock().new_id(name);
+        let mut state = self.state.lock();
+        let id = state.new_id(name);
+        let after = due.on_steps(&state);
         if after.is_zero() {
+            drop(state);
             callback(None);
         } else {
-            let mut state = self.state.lock();
             let deadline = state.now + after;
             state.arm(
                 id,

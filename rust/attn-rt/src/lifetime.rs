@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use parking_lot::Mutex;
 use tokio::runtime::Handle;
@@ -123,6 +123,17 @@ impl Lifetime {
         work: impl FnOnce() -> crate::BoxFuture<()> + Send + 'static,
     ) -> crate::clock::FuncTimer {
         clock.after_func(self, name, delay, work)
+    }
+
+    /// `after_func` at an instant of `Clock::wall`.
+    pub fn after_func_at(
+        &self,
+        clock: &Clock,
+        name: &str,
+        at: SystemTime,
+        work: impl FnOnce() -> crate::BoxFuture<()> + Send + 'static,
+    ) -> crate::clock::FuncTimer {
+        clock.after_func_at(self, name, at, work)
     }
 
     /// Cancels after it lets go of the admission lock, so whatever the cancellation wakes or calls can ask the lifetime.

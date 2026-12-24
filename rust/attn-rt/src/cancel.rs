@@ -5,7 +5,7 @@ use parking_lot::Mutex;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
-use crate::clock::FuncTimer;
+use crate::clock::{ContextHold, FuncTimer};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CtxError {
@@ -35,6 +35,7 @@ struct Node {
     enforced: Option<Instant>,
     shown: Option<Instant>,
     parent: Option<CancelCtx>,
+    hold: Option<Arc<ContextHold>>,
 }
 
 #[derive(Clone)]
@@ -85,12 +86,17 @@ fn earliest(mine: Option<Instant>, asked: Option<Instant>) -> Option<Instant> {
 
 impl CancelCtx {
     pub fn background() -> CancelCtx {
+        CancelCtx::alone(None)
+    }
+
+    fn alone(hold: Option<Arc<ContextHold>>) -> CancelCtx {
         CancelCtx(Arc::new(Node {
             token: CancellationToken::new(),
             ended: OnceLock::new(),
             enforced: None,
             shown: None,
             parent: None,
+            hold,
         }))
     }
 
@@ -101,6 +107,7 @@ impl CancelCtx {
             enforced: earliest(self.0.enforced, enforced),
             shown: earliest(self.0.shown, shown),
             parent: Some(self.clone()),
+            hold: self.0.hold.clone(),
         }));
         (
             ctx.clone(),
@@ -126,7 +133,23 @@ impl CancelCtx {
     }
 
     pub fn without_cancel(&self) -> CancelCtx {
-        CancelCtx::background()
+        CancelCtx::alone(self.0.hold.clone())
+    }
+
+    /// The same context, whose work holds the step clock.
+    pub(crate) fn holding(&self, hold: Arc<ContextHold>) -> CancelCtx {
+        CancelCtx(Arc::new(Node {
+            token: self.0.token.child_token(),
+            ended: OnceLock::new(),
+            enforced: self.0.enforced,
+            shown: self.0.shown,
+            parent: Some(self.clone()),
+            hold: Some(hold),
+        }))
+    }
+
+    pub(crate) fn hold(&self) -> Option<&Arc<ContextHold>> {
+        self.0.hold.as_ref()
     }
 
     pub fn deadline(&self) -> Option<Instant> {
