@@ -275,6 +275,7 @@ files = [
   "internal/store/schema_image.go",
   "internal/store/session_claims.go",
   "internal/store/session_context_cap.go",
+  "internal/store/session_cost.go",
   "internal/store/session_exit_screens.go",
   "internal/store/session_focus.go",
   "internal/store/session_labels.go",

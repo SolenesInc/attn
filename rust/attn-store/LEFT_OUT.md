@@ -133,7 +133,7 @@ Each thing that Go has and this crate has not, with what happens in its place. A
 
 ## session_cost.go
 
-- The whole file: how an older build kept a session's cost. Only the migrations read that, so it comes with `attn-schema`.
+- The whole file: how an older build kept a session's cost. Only the migrations read that, so it is in `attn-schema`.
 
 ## session_exit_screens.go
 
