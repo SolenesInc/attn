@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "A bulk stream write reports success with its last chunk unsent",
+  "at": "2026-12-24T19:26:37.066Z",
+  "detail": "`BulkStream`'s `AsyncWrite::poll_write` returns `Ready(Ok(count))` while its write is still pending, so the last chunk is dropped or the two ends deadlock.\n\nCommit: 72213167926b6b3c0ac9b2f41e98b605ca2c7ebc\nLocation: `rust/attn-links/src/bridge/bulk.rs` lines 151-167\n\nTrigger: any caller that writes to a `BulkStream` through `AsyncWrite` or `write_all` without an explicit flush or shutdown. These are the patterns the Go daemon uses for files, home moves and notebook sync, which the Rust daemon will take over.\n\nWhat happens: `Sender::write` takes the turn lock and waits for output credit; `poll_flush` returns Pending and `poll_write` maps that to Ready. The unpolled future stays in `self.writing` holding the lock and the credit. Measured over a live dial and serve pair: `write_all` of 10,000 bytes then `close_write` delivers 8,192; `write_all` then reading the reply deadlocks; `write_all` then the inherent `write` deadlocks; a write error on the last chunk returns Ok.\n\nWhat a fix needs: poll the in-flight write to completion before returning Ready, keeping it in `self.writing` while it is Pending, and regression tests for the three patterns.\n\nFound by review-main pass 235, unit C, measured and confirmed by a second reader.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "rust/attn-links/src/bridge/bulk.rs",
+    "line": 151
+  },
+  "culprit": "72213167926b6b3c0ac9b2f41e98b605ca2c7ebc"
+}
