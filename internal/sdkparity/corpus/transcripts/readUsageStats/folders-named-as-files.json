@@ -1,0 +1,199 @@
+{
+  "call": "readUsageStats",
+  "options": {},
+  "files": {
+    "projects/-work/a.jsonl": [
+      {
+        "type": "user",
+        "uuid": "u-2026-12-22T07:00:00.000Z",
+        "timestamp": "2026-12-22T07:00:00.000Z",
+        "sessionId": "s",
+        "userType": "external",
+        "entrypoint": "cli",
+        "message": {
+          "role": "user",
+          "content": "q"
+        }
+      },
+      {
+        "type": "assistant",
+        "uuid": "a-2026-12-22T07:05:00.000Z",
+        "timestamp": "2026-12-22T07:05:00.000Z",
+        "sessionId": "s",
+        "userType": "external",
+        "entrypoint": "cli",
+        "message": {
+          "id": "m1",
+          "role": "assistant",
+          "model": "claude-opus-5-6",
+          "content": [
+            {
+              "type": "text",
+              "text": "a"
+            }
+          ],
+          "usage": {
+            "input_tokens": 1,
+            "output_tokens": 0,
+            "cache_read_input_tokens": 0,
+            "cache_creation_input_tokens": 0
+          }
+        }
+      }
+    ],
+    "projects/-work/a/subagents/agent-2.jsonl/z": [
+      {
+        "type": "assistant",
+        "uuid": "a-2026-12-22T08:00:00.000Z",
+        "timestamp": "2026-12-22T08:00:00.000Z",
+        "sessionId": "s",
+        "userType": "external",
+        "entrypoint": "cli",
+        "message": {
+          "id": "m4",
+          "role": "assistant",
+          "model": "claude-opus-5-6",
+          "content": [
+            {
+              "type": "text",
+              "text": "a"
+            }
+          ],
+          "usage": {
+            "input_tokens": 1,
+            "output_tokens": 0,
+            "cache_read_input_tokens": 0,
+            "cache_creation_input_tokens": 0
+          }
+        },
+        "isSidechain": true
+      }
+    ],
+    "projects/-work/x.jsonl/subagents/agent-1.jsonl": [
+      {
+        "type": "assistant",
+        "uuid": "a-2026-12-22T08:00:00.000Z",
+        "timestamp": "2026-12-22T08:00:00.000Z",
+        "sessionId": "s",
+        "userType": "external",
+        "entrypoint": "cli",
+        "message": {
+          "id": "m3",
+          "role": "assistant",
+          "model": "claude-opus-5-6",
+          "content": [
+            {
+              "type": "text",
+              "text": "a"
+            }
+          ],
+          "usage": {
+            "input_tokens": 1,
+            "output_tokens": 0,
+            "cache_read_input_tokens": 0,
+            "cache_creation_input_tokens": 0
+          }
+        },
+        "isSidechain": true
+      }
+    ],
+    "projects/-work/x.jsonl/y.jsonl": [
+      {
+        "type": "user",
+        "uuid": "u-2026-12-22T08:00:00.000Z",
+        "timestamp": "2026-12-22T08:00:00.000Z",
+        "sessionId": "s",
+        "userType": "external",
+        "entrypoint": "cli",
+        "message": {
+          "role": "user",
+          "content": "q"
+        }
+      },
+      {
+        "type": "assistant",
+        "uuid": "a-2026-12-22T08:05:00.000Z",
+        "timestamp": "2026-12-22T08:05:00.000Z",
+        "sessionId": "s",
+        "userType": "external",
+        "entrypoint": "cli",
+        "message": {
+          "id": "m2",
+          "role": "assistant",
+          "model": "claude-opus-5-6",
+          "content": [
+            {
+              "type": "text",
+              "text": "a"
+            }
+          ],
+          "usage": {
+            "input_tokens": 1,
+            "output_tokens": 0,
+            "cache_read_input_tokens": 0,
+            "cache_creation_input_tokens": 0
+          }
+        }
+      }
+    ],
+    "stats-cache.json/x": [
+      "x"
+    ]
+  },
+  "times": {
+    "projects/-work/a.jsonl": "2026-12-23T12:00:00Z",
+    "projects/-work/a/subagents/agent-2.jsonl/z": "2026-12-23T12:00:00Z",
+    "projects/-work/x.jsonl/subagents/agent-1.jsonl": "2026-12-23T12:00:00Z",
+    "projects/-work/x.jsonl/y.jsonl": "2026-12-23T12:00:00Z",
+    "stats-cache.json/x": "2026-12-23T12:00:00Z"
+  },
+  "now": "2026-12-23T12:00:00.000Z",
+  "want": {
+    "result": {
+      "totalSessions": 1,
+      "totalMessages": 2,
+      "totalDays": 1,
+      "activeDays": 1,
+      "streaks": {
+        "currentStreak": 1,
+        "longestStreak": 1
+      },
+      "dailyActivity": [
+        {
+          "date": "2026-12-22",
+          "messageCount": 2,
+          "sessionCount": 1,
+          "toolCallCount": 0
+        }
+      ],
+      "dailyModelTokens": [
+        {
+          "date": "2026-12-22",
+          "tokensByModel": {
+            "claude-opus-5-6": 2
+          }
+        }
+      ],
+      "longestSession": {
+        "sessionId": "a",
+        "duration": 300000,
+        "messageCount": 2,
+        "timestamp": "2026-12-22T07:00:00.000Z"
+      },
+      "modelUsage": {
+        "claude-opus-5-6": {
+          "inputTokens": 2,
+          "outputTokens": 0,
+          "cacheReadInputTokens": 0,
+          "cacheCreationInputTokens": 0,
+          "webSearchRequests": 0,
+          "costUSD": 0,
+          "contextWindow": 0,
+          "maxOutputTokens": 0
+        }
+      },
+      "peakActivityDay": "2026-12-22",
+      "peakActivityHour": 7
+    }
+  }
+}

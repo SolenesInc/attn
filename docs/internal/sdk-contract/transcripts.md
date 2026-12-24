@@ -74,3 +74,42 @@ A subagent is kept when all of these hold. Its `.meta.json` holds only the field
 | any other | not true | `requireCanUseTool: true`, `stoppedByUser: true` | `every-meta` |
 
 The last four also keep `toolUseId` and `parentAgentId`. The field names and the three types are what 2,319 names and 14,794 types from `sdk.d.ts`, the recordings and the transcripts showed (probes, SDK 0.3.356, 2026-12-23).
+
+## readUsageStats counts what Claude Code wrote, by local day
+
+A case below is under `readUsageStats/`. The function reads the config folder: `projects/<project>/<session>.jsonl`, the subagents beside them in `<session>/subagents/` and `<session>/subagents/workflows/<workflow>/`, each `agent-<id>.jsonl`, and the totals that `/stats` saved in `stats-cache.json`. It takes no other file and nothing deeper. (cases `subagents`, `folders-named-as-files`, `files-named-as-folders`)
+
+It skips a file or folder that it cannot read, and a symbolic link in place of a project, a session, a transcript, `workflows` or a workflow. It follows a link in place of `projects`, `subagents` or `stats-cache.json`. It fails only when it cannot list `projects`. (cases `links`, `projects-is-a-link`, `totals-are-a-link`, `unreadable`, `unreadable-listing`, `totals-unreadable`, `projects-unreadable`, `projects-is-a-file`)
+
+- A message is a line of type `user`, `assistant`, `attachment` or `system` with a valid `timestamp`. In a session's file a line with `isSidechain: true` is skipped whole, with its tokens and tool calls. (case `lines-that-count`)
+- A subagent's lines add no message and no session. They add tokens, and tool calls on a day that has activity already. (case `subagents`)
+- Days and hours are local to the zone the function runs in. A timestamp without a zone is local, and a date alone is midnight UTC. (cases `local-days`, `clock-change`, `timestamps`) Where a clock change skips midnight, the day starts at 01:00. (case `midnight-skipped`)
+- A session counts on the day of its first line. It lasts from its first line to its last in the file's order, so one whose lines are out of order can last less than 0, though `longestSessionMs` is then 0. (cases `local-days`, `sessions-out-of-order`)
+- A file whose first line is of a day after today does not count. A later line of such a day adds to its session's length and message count, and to nothing else. (case `session-past-today`)
+- An answer is written in several lines with one `message.id`. Its tokens are the highest of each count over all files: the first line's day gets that line's counts, and a later line's day gets what it adds. Projects are read in the order of their names, and in each the sessions before the subagents. An answer without an id is known by its line's `uuid`. (cases `tokens`, `answer-in-two-transcripts`)
+- `<synthetic>` answers count no tokens, and an answer without a model counts for `unknown`. A model whose counts are all 0 is in `modelUsage` alone. (case `tokens`)
+- `entrypoint` and `excludeInternal` choose line by line, before anything else. `excludeInternal` leaves out `userType: "ant"`. (cases `entrypoint`, `internal`)
+- `currentStreak` is the run of active days that ends today or yesterday, or else 0. (cases `streak-until-yesterday`, `streak-over`)
+- `recent` covers today and the 29 days before it, and lists the days on which a session started or an answer added tokens. (case `recent`)
+- Of days with as many messages the earlier is the peak, and of hours with as many sessions the lower. An hour in the saved totals comes before one counted since. (cases `streak-over`, `recent`, `peak-hour-ties`)
+- The result holds fields that its type omits: `totalDays` from the first active day to the last, `peakActivityDay`, the longest session's id, time and message count, and four more figures for each model, which only the saved totals can fill. (case `day-by-day`)
+- With neither `projects` nor saved totals, everything is 0. (cases `nothing-yet`, `projects-is-a-link-to-nothing`)
+
+### The saved totals stand for transcripts that are gone
+
+`/stats` saves its totals up to yesterday, and Claude Code deletes old transcripts, so the totals can hold days that no transcript does. `saved-totals` holds a file that Claude Code 2.1.356 wrote for made-up sessions, of which only today's is left: the function still counts all of them, as `day-by-day` does from every transcript. (cases `saved-totals`, `saved-totals-alone`, `saved-totals-same-with-transcripts`, `day-by-day`)
+
+- With totals, only lines at or after the instant they stopped at count, from files changed since. A session that had started before does not count again. (cases `session-goes-on-after-totals`, `totals-from-another-time-zone`)
+- They stopped at `countedBefore`. When it is missing, or more than 14 hours before or 12 hours after the end of `lastComputedDate` in UTC, they stopped at that end. When the instant falls on a day after today, only today counts on top. (cases `totals-from-another-time-zone`, `totals-without-an-instant`, `totals-with-an-early-instant`, `totals-with-a-far-instant`, `totals-of-today`)
+- Without a `lastComputedDate` the last day in the file stands for it, and `countedBefore` is ignored. (case `totals-without-a-last-day`)
+- Without totals, the function counts today and the 182 days before it, from files changed in that span. (case `how-far-back`)
+- It ignores the file when it is torn, when `version` is not 1 to 5 or `dailyModelTokensVersion` is not 6, when a total or a list of days is missing or damaged, and whenever `entrypoint` is given. (cases `totals-torn`, `totals-of-a-newer-version`, `totals-of-an-older-version`, `totals-of-older-token-counts`, `totals-with-a-damaged-total`, `entrypoint-unknown`)
+- A damaged count of a day, a model or an hour is 0, a day without a valid date is dropped, and the later of two equal days stands. (case `totals-with-odd-values`)
+- `excludeInternal` ignores the totals only when a file changed since they stopped holds an internal line. (cases `internal-since-totals`, `internal-before-totals`)
+- `recent` reads the transcripts of its 30 days again when the totals cover part of them, and a session found there can become `longestSession`. (case `recent-longer-than-totals`)
+
+The port differs from the reference on data that no Claude Code writes, and no case holds it (SDK 0.3.356, 2026-12-23):
+
+- It takes only the date forms of ECMAScript, where V8 also reads `Dec 23 2026 05:00` or `2026-12-23 07:00`, and it reads a time without a zone in an hour that a clock change skips as an hour earlier.
+- It drops fields it does not know from the saved `modelUsage`, and counts a model named `constructor` or `__proto__`.
+- It skips a line nested more than 10,000 levels deep, takes two ids or models that differ only in half a surrogate pair for one, and counts the transcripts of a project whose folder name is not UTF-8.

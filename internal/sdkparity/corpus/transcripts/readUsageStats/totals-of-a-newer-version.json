@@ -1,0 +1,128 @@
+{
+  "call": "readUsageStats",
+  "options": {},
+  "files": {
+    "projects/-work/a.jsonl": [
+      {
+        "type": "user",
+        "uuid": "u-2026-12-20T09:00:00.000Z",
+        "timestamp": "2026-12-20T09:00:00.000Z",
+        "sessionId": "s",
+        "userType": "external",
+        "entrypoint": "cli",
+        "message": {
+          "role": "user",
+          "content": "q"
+        }
+      },
+      {
+        "type": "user",
+        "uuid": "u-2026-12-21T09:00:00.000Z",
+        "timestamp": "2026-12-21T09:00:00.000Z",
+        "sessionId": "s",
+        "userType": "external",
+        "entrypoint": "cli",
+        "message": {
+          "role": "user",
+          "content": "q"
+        }
+      }
+    ],
+    "stats-cache.json": [
+      {
+        "version": 6,
+        "lastComputedDate": "2026-12-20",
+        "countedBefore": "2026-12-21T00:00:00.000Z",
+        "dailyActivity": [
+          {
+            "date": "2026-12-19",
+            "messageCount": 40,
+            "sessionCount": 3,
+            "toolCallCount": 7
+          },
+          {
+            "date": "2026-12-20",
+            "messageCount": 60,
+            "sessionCount": 7,
+            "toolCallCount": 0
+          }
+        ],
+        "dailyModelTokens": [
+          {
+            "date": "2026-12-20",
+            "tokensByModel": {
+              "claude-opus-5-6": 5000
+            }
+          }
+        ],
+        "dailyModelTokensVersion": 6,
+        "modelUsage": {
+          "claude-opus-5-6": {
+            "inputTokens": 5,
+            "outputTokens": 95,
+            "cacheReadInputTokens": 4000,
+            "cacheCreationInputTokens": 900,
+            "webSearchRequests": 2,
+            "costUSD": 0,
+            "contextWindow": 0,
+            "maxOutputTokens": 0
+          }
+        },
+        "totalSessions": 10,
+        "totalMessages": 100,
+        "longestSession": {
+          "sessionId": "saved",
+          "duration": 7200000,
+          "messageCount": 12,
+          "timestamp": "2026-12-19T09:00:00.000Z"
+        },
+        "firstSessionDate": "2026-12-19T09:00:00.000Z",
+        "hourCounts": {
+          "9": 4,
+          "14": 6
+        },
+        "shotDistribution": {}
+      }
+    ]
+  },
+  "times": {
+    "projects/-work/a.jsonl": "2026-12-21T09:00:00Z"
+  },
+  "now": "2026-12-23T12:00:00.000Z",
+  "want": {
+    "result": {
+      "totalSessions": 1,
+      "totalMessages": 2,
+      "totalDays": 2,
+      "activeDays": 2,
+      "streaks": {
+        "currentStreak": 0,
+        "longestStreak": 2
+      },
+      "dailyActivity": [
+        {
+          "date": "2026-12-20",
+          "messageCount": 1,
+          "sessionCount": 1,
+          "toolCallCount": 0
+        },
+        {
+          "date": "2026-12-21",
+          "messageCount": 1,
+          "sessionCount": 0,
+          "toolCallCount": 0
+        }
+      ],
+      "dailyModelTokens": [],
+      "longestSession": {
+        "sessionId": "a",
+        "duration": 86400000,
+        "messageCount": 2,
+        "timestamp": "2026-12-20T09:00:00.000Z"
+      },
+      "modelUsage": {},
+      "peakActivityDay": "2026-12-20",
+      "peakActivityHour": 9
+    }
+  }
+}

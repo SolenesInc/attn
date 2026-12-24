@@ -109,13 +109,44 @@ member:ForkCopyOptions.withoutNames       ported          transcripts.ForkCopyOp
 member:ForkCopyResult.leftWorktree        ported          transcripts.ForkCopyResult.LeftWorktree
 member:ForkCopyResult.wasCut              ported          transcripts.ForkCopyResult.WasCut
 
-export:UsageStats                         planned         the @alpha /stats counts from transcripts: wanted, no date (Victor, 2026-12-23)
-export:UsageStatsOptions                  planned         the @alpha /stats counts from transcripts: wanted, no date (Victor, 2026-12-23)
-export:UsageStatsTokens                   planned         the @alpha /stats counts from transcripts: wanted, no date (Victor, 2026-12-23)
-export:readUsageStats                     planned         the @alpha /stats counts from transcripts: wanted, no date (Victor, 2026-12-23)
-member:UsageStats.*                       planned         the @alpha /stats counts from transcripts: wanted, no date (Victor, 2026-12-23)
-member:UsageStatsOptions.*                planned         the @alpha /stats counts from transcripts: wanted, no date (Victor, 2026-12-23)
-member:UsageStatsTokens.*                 planned         the @alpha /stats counts from transcripts: wanted, no date (Victor, 2026-12-23)
+export:UsageStats                         ported          transcripts.UsageStats
+export:UsageStatsOptions                  ported          transcripts.UsageStatsOptions
+export:UsageStatsTokens                   ported          transcripts.UsageStatsTokens
+export:readUsageStats                     ported          transcripts.ReadUsageStats
+member:UsageStats.activeDays              ported          transcripts.UsageStats.ActiveDays
+member:UsageStats.dailyActivity           ported          transcripts.UsageStats.DailyActivity
+member:UsageStats.dailyActivity.date      ported          transcripts.DayActivity.Date
+member:UsageStats.dailyActivity.messageCount ported          transcripts.DayActivity.MessageCount
+member:UsageStats.dailyActivity.sessionCount ported          transcripts.DayActivity.SessionCount
+member:UsageStats.dailyActivity.toolCallCount ported          transcripts.DayActivity.ToolCallCount
+member:UsageStats.dailyModelTokens        ported          transcripts.UsageStats.DailyModelTokens
+member:UsageStats.dailyModelTokens.date   ported          transcripts.DayTokens.Date
+member:UsageStats.dailyModelTokens.tokensByModel ported          transcripts.DayTokens.TokensByModel
+member:UsageStats.dailyModelTokens.tokensByModel.[index] ported          transcripts.DayTokens.TokensByModel
+member:UsageStats.longestSession          ported          transcripts.UsageStats.LongestSession
+member:UsageStats.longestSession.duration ported          transcripts.LongestSession.Duration
+member:UsageStats.modelUsage              ported          transcripts.UsageStats.ModelUsage
+member:UsageStats.modelUsage.[index]      ported          transcripts.ModelUsage
+member:UsageStats.peakActivityHour        ported          transcripts.UsageStats.PeakActivityHour
+member:UsageStats.recent                  ported          transcripts.UsageStats.Recent
+member:UsageStats.recent.days             ported          transcripts.RecentUsage.Days
+member:UsageStats.recent.days.date        ported          transcripts.RecentDay.Date
+member:UsageStats.recent.days.longestSessionMs ported          transcripts.RecentDay.LongestSessionMs
+member:UsageStats.recent.days.usageByModel ported          transcripts.RecentDay.UsageByModel
+member:UsageStats.recent.days.usageByModel.[index] ported          transcripts.UsageStatsTokens
+member:UsageStats.recent.fromDate         ported          transcripts.RecentUsage.FromDate
+member:UsageStats.streaks                 ported          transcripts.UsageStats.Streaks
+member:UsageStats.streaks.currentStreak   ported          transcripts.UsageStreaks.CurrentStreak
+member:UsageStats.streaks.longestStreak   ported          transcripts.UsageStreaks.LongestStreak
+member:UsageStats.totalMessages           ported          transcripts.UsageStats.TotalMessages
+member:UsageStats.totalSessions           ported          transcripts.UsageStats.TotalSessions
+member:UsageStatsOptions.entrypoint       ported          transcripts.UsageStatsOptions.Entrypoint
+member:UsageStatsOptions.excludeInternal  ported          transcripts.UsageStatsOptions.ExcludeInternal
+member:UsageStatsOptions.recent           ported          transcripts.UsageStatsOptions.Recent
+member:UsageStatsTokens.cacheCreationInputTokens ported          transcripts.UsageStatsTokens.CacheCreationInputTokens
+member:UsageStatsTokens.cacheReadInputTokens ported          transcripts.UsageStatsTokens.CacheReadInputTokens
+member:UsageStatsTokens.inputTokens       ported          transcripts.UsageStatsTokens.InputTokens
+member:UsageStatsTokens.outputTokens      ported          transcripts.UsageStatsTokens.OutputTokens
 
 # CHANGELOG from the floor (CLI 2.1.349) up to the pin, and each older entry a scenario names
 changelog:0.3.352#1   not-ported      a transcript-file helper; attn keeps its own chat log (D6)

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"io"
+	"os"
 	"strings"
 	"testing"
 	"testing/iotest"
@@ -25,6 +26,9 @@ func TestEveryTranscriptCaseReplays(t *testing.T) {
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
+			if len(c.Modes) > 0 && os.Geteuid() == 0 {
+				t.Skip("root reads a file whatever its permissions")
+			}
 			got, err := portdriver.Transcript(c, t.TempDir())
 			if err != nil {
 				t.Fatal(err)

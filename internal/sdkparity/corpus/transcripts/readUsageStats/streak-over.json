@@ -1,0 +1,90 @@
+{
+  "call": "readUsageStats",
+  "options": {},
+  "files": {
+    "projects/-work/a.jsonl": [
+      {
+        "type": "user",
+        "uuid": "u-2026-12-18T09:00:00.000Z",
+        "timestamp": "2026-12-18T09:00:00.000Z",
+        "sessionId": "s",
+        "userType": "external",
+        "entrypoint": "cli",
+        "message": {
+          "role": "user",
+          "content": "q"
+        }
+      },
+      {
+        "type": "user",
+        "uuid": "u-2026-12-19T09:00:00.000Z",
+        "timestamp": "2026-12-19T09:00:00.000Z",
+        "sessionId": "s",
+        "userType": "external",
+        "entrypoint": "cli",
+        "message": {
+          "role": "user",
+          "content": "q"
+        }
+      },
+      {
+        "type": "user",
+        "uuid": "u-2026-12-21T09:00:00.000Z",
+        "timestamp": "2026-12-21T09:00:00.000Z",
+        "sessionId": "s",
+        "userType": "external",
+        "entrypoint": "cli",
+        "message": {
+          "role": "user",
+          "content": "q"
+        }
+      }
+    ]
+  },
+  "times": {
+    "projects/-work/a.jsonl": "2026-12-21T09:00:00Z"
+  },
+  "now": "2026-12-23T12:00:00.000Z",
+  "want": {
+    "result": {
+      "totalSessions": 1,
+      "totalMessages": 3,
+      "totalDays": 4,
+      "activeDays": 3,
+      "streaks": {
+        "currentStreak": 0,
+        "longestStreak": 2
+      },
+      "dailyActivity": [
+        {
+          "date": "2026-12-18",
+          "messageCount": 1,
+          "sessionCount": 1,
+          "toolCallCount": 0
+        },
+        {
+          "date": "2026-12-19",
+          "messageCount": 1,
+          "sessionCount": 0,
+          "toolCallCount": 0
+        },
+        {
+          "date": "2026-12-21",
+          "messageCount": 1,
+          "sessionCount": 0,
+          "toolCallCount": 0
+        }
+      ],
+      "dailyModelTokens": [],
+      "longestSession": {
+        "sessionId": "a",
+        "duration": 259200000,
+        "messageCount": 3,
+        "timestamp": "2026-12-18T09:00:00.000Z"
+      },
+      "modelUsage": {},
+      "peakActivityDay": "2026-12-18",
+      "peakActivityHour": 9
+    }
+  }
+}

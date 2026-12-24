@@ -3,6 +3,7 @@ package portdriver
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -16,16 +17,19 @@ import (
 )
 
 // Transcript runs a transcript case on the port, with the case's files under root.
-func Transcript(c sdkparity.TranscriptCase, root string) (sdkparity.TranscriptAnswer, error) {
+func Transcript(c sdkparity.TranscriptCase, root string) (answer sdkparity.TranscriptAnswer, err error) {
 	options, err := c.Place(root)
 	if err != nil {
 		return sdkparity.TranscriptAnswer{}, err
 	}
+	defer func() { err = errors.Join(err, c.Unlock(root)) }()
 	switch c.Call {
 	case "copyTranscriptForFork":
 		return transcriptCopy(c, options)
 	case "copySubagentsForFork":
 		return subagentsCopy(c, options, root)
+	case "readUsageStats":
+		return usageStats(c, options, root)
 	default:
 		return sdkparity.TranscriptAnswer{}, fmt.Errorf("no transcript case calls %s", c.Call)
 	}
@@ -77,6 +81,23 @@ func subagentsCopy(c sdkparity.TranscriptCase, options json.RawMessage, root str
 		}
 	}
 	return a, nil
+}
+
+func usageStats(c sdkparity.TranscriptCase, options json.RawMessage, root string) (sdkparity.TranscriptAnswer, error) {
+	var o transcripts.UsageStatsOptions
+	if err := json.Unmarshal(options, &o); err != nil {
+		return sdkparity.TranscriptAnswer{}, err
+	}
+	zone, err := time.LoadLocation(c.TimeZone)
+	if err != nil {
+		return sdkparity.TranscriptAnswer{}, err
+	}
+	now, err := time.Parse(time.RFC3339, c.Now)
+	if err != nil {
+		return sdkparity.TranscriptAnswer{}, fmt.Errorf("the case's now: %w", err)
+	}
+	result, err := transcripts.ReadUsageStats(root, now.In(zone), o)
+	return settle(sdkparity.TranscriptAnswer{}, result, err)
 }
 
 func settle(a sdkparity.TranscriptAnswer, result any, err error) (sdkparity.TranscriptAnswer, error) {

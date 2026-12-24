@@ -1,0 +1,103 @@
+{
+  "call": "readUsageStats",
+  "options": {},
+  "files": {
+    "projects/-work/a.jsonl": [
+      {
+        "type": "user",
+        "uuid": "u-2026-10-31T04:30:00.000Z",
+        "timestamp": "2026-10-31T04:30:00.000Z",
+        "sessionId": "s",
+        "userType": "external",
+        "entrypoint": "cli",
+        "message": {
+          "role": "user",
+          "content": "q"
+        }
+      },
+      {
+        "type": "user",
+        "uuid": "u-2026-11-01T04:30:00.000Z",
+        "timestamp": "2026-11-01T04:30:00.000Z",
+        "sessionId": "s",
+        "userType": "external",
+        "entrypoint": "cli",
+        "message": {
+          "role": "user",
+          "content": "q"
+        }
+      },
+      {
+        "type": "user",
+        "uuid": "u-2026-11-02T04:30:00.000Z",
+        "timestamp": "2026-11-02T04:30:00.000Z",
+        "sessionId": "s",
+        "userType": "external",
+        "entrypoint": "cli",
+        "message": {
+          "role": "user",
+          "content": "q"
+        }
+      },
+      {
+        "type": "user",
+        "uuid": "u-2026-11-03T04:30:00.000Z",
+        "timestamp": "2026-11-03T04:30:00.000Z",
+        "sessionId": "s",
+        "userType": "external",
+        "entrypoint": "cli",
+        "message": {
+          "role": "user",
+          "content": "q"
+        }
+      }
+    ]
+  },
+  "times": {
+    "projects/-work/a.jsonl": "2026-11-03T04:30:00Z"
+  },
+  "now": "2026-11-03T12:00:00.000Z",
+  "timeZone": "America/New_York",
+  "want": {
+    "result": {
+      "totalSessions": 1,
+      "totalMessages": 4,
+      "totalDays": 3,
+      "activeDays": 3,
+      "streaks": {
+        "currentStreak": 3,
+        "longestStreak": 3
+      },
+      "dailyActivity": [
+        {
+          "date": "2026-10-31",
+          "messageCount": 1,
+          "sessionCount": 1,
+          "toolCallCount": 0
+        },
+        {
+          "date": "2026-11-01",
+          "messageCount": 2,
+          "sessionCount": 0,
+          "toolCallCount": 0
+        },
+        {
+          "date": "2026-11-02",
+          "messageCount": 1,
+          "sessionCount": 0,
+          "toolCallCount": 0
+        }
+      ],
+      "dailyModelTokens": [],
+      "longestSession": {
+        "sessionId": "a",
+        "duration": 259200000,
+        "messageCount": 4,
+        "timestamp": "2026-10-31T04:30:00.000Z"
+      },
+      "modelUsage": {},
+      "peakActivityDay": "2026-11-01",
+      "peakActivityHour": 0
+    }
+  }
+}

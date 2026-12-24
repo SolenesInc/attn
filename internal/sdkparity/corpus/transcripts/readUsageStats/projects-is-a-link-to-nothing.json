@@ -1,0 +1,26 @@
+{
+  "call": "readUsageStats",
+  "options": {},
+  "links": {
+    "projects": "gone"
+  },
+  "now": "2026-12-23T12:00:00.000Z",
+  "want": {
+    "result": {
+      "totalSessions": 0,
+      "totalMessages": 0,
+      "totalDays": 0,
+      "activeDays": 0,
+      "streaks": {
+        "currentStreak": 0,
+        "longestStreak": 0
+      },
+      "dailyActivity": [],
+      "dailyModelTokens": [],
+      "longestSession": null,
+      "modelUsage": {},
+      "peakActivityDay": null,
+      "peakActivityHour": null
+    }
+  }
+}

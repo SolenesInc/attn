@@ -1,0 +1,139 @@
+{
+  "call": "readUsageStats",
+  "options": {},
+  "files": {
+    "projects/-work/a.jsonl": [
+      {
+        "type": "user",
+        "uuid": "u0",
+        "timestamp": "2026-12-23T05:30",
+        "sessionId": "s",
+        "userType": "external",
+        "entrypoint": "cli",
+        "message": {
+          "role": "user",
+          "content": "q"
+        }
+      },
+      {
+        "type": "user",
+        "uuid": "u1",
+        "timestamp": "2026-12-23",
+        "sessionId": "s",
+        "userType": "external",
+        "entrypoint": "cli",
+        "message": {
+          "role": "user",
+          "content": "q"
+        }
+      },
+      {
+        "type": "user",
+        "uuid": "u2",
+        "timestamp": "2026-12-23T07:00:00+01:00",
+        "sessionId": "s",
+        "userType": "external",
+        "entrypoint": "cli",
+        "message": {
+          "role": "user",
+          "content": "q"
+        }
+      },
+      {
+        "type": "user",
+        "uuid": "u3",
+        "timestamp": "2026-12-22T24:00:00Z",
+        "sessionId": "s",
+        "userType": "external",
+        "entrypoint": "cli",
+        "message": {
+          "role": "user",
+          "content": "q"
+        }
+      },
+      {
+        "type": "user",
+        "uuid": "u4",
+        "timestamp": "2026-12-23T25:00:00Z",
+        "sessionId": "s",
+        "userType": "external",
+        "entrypoint": "cli",
+        "message": {
+          "role": "user",
+          "content": "q"
+        }
+      },
+      {
+        "type": "user",
+        "uuid": "u5",
+        "timestamp": "2026-12-23T07:00:00.123456Z",
+        "sessionId": "s",
+        "userType": "external",
+        "entrypoint": "cli",
+        "message": {
+          "role": "user",
+          "content": "q"
+        }
+      },
+      {
+        "type": "user",
+        "uuid": "u6",
+        "timestamp": "2026-13-01T00:00:00Z",
+        "sessionId": "s",
+        "userType": "external",
+        "entrypoint": "cli",
+        "message": {
+          "role": "user",
+          "content": "q"
+        }
+      },
+      {
+        "type": "user",
+        "uuid": "u7",
+        "timestamp": "",
+        "sessionId": "s",
+        "userType": "external",
+        "entrypoint": "cli",
+        "message": {
+          "role": "user",
+          "content": "q"
+        }
+      }
+    ]
+  },
+  "times": {
+    "projects/-work/a.jsonl": "2026-12-23T08:00:00Z"
+  },
+  "now": "2026-12-23T12:00:00.000Z",
+  "timeZone": "Asia/Tokyo",
+  "want": {
+    "result": {
+      "totalSessions": 1,
+      "totalMessages": 5,
+      "totalDays": 1,
+      "activeDays": 1,
+      "streaks": {
+        "currentStreak": 1,
+        "longestStreak": 1
+      },
+      "dailyActivity": [
+        {
+          "date": "2026-12-23",
+          "messageCount": 5,
+          "sessionCount": 1,
+          "toolCallCount": 0
+        }
+      ],
+      "dailyModelTokens": [],
+      "longestSession": {
+        "sessionId": "a",
+        "duration": 37800123,
+        "messageCount": 5,
+        "timestamp": "2026-12-23T05:30"
+      },
+      "modelUsage": {},
+      "peakActivityDay": "2026-12-23",
+      "peakActivityHour": 5
+    }
+  }
+}

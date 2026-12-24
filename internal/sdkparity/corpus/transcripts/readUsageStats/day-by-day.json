@@ -1,0 +1,1040 @@
+{
+  "call": "readUsageStats",
+  "options": {},
+  "files": {
+    "projects/-work/1.jsonl": [
+      {
+        "type": "user",
+        "uuid": "00000001-0000-4000-8000-000000000000",
+        "timestamp": "2026-11-02T09:00:00.000Z",
+        "sessionId": "00000001-1111-4111-8111-111111111111",
+        "userType": "external",
+        "entrypoint": "cli",
+        "message": {
+          "role": "user",
+          "content": "question 0"
+        }
+      },
+      {
+        "type": "assistant",
+        "uuid": "00000002-0000-4000-8000-000000000000",
+        "timestamp": "2026-11-02T09:10:00.000Z",
+        "sessionId": "00000001-1111-4111-8111-111111111111",
+        "userType": "external",
+        "entrypoint": "cli",
+        "message": {
+          "id": "msg_1_0",
+          "role": "assistant",
+          "model": "claude-opus-5-6",
+          "content": [
+            {
+              "type": "text",
+              "text": "answer"
+            },
+            {
+              "type": "tool_use",
+              "id": "toolu_1_0_0",
+              "name": "Read",
+              "input": {}
+            },
+            {
+              "type": "tool_use",
+              "id": "toolu_1_0_1",
+              "name": "Read",
+              "input": {}
+            }
+          ],
+          "usage": {
+            "input_tokens": 11,
+            "output_tokens": 100,
+            "cache_read_input_tokens": 1000,
+            "cache_creation_input_tokens": 50
+          }
+        }
+      },
+      {
+        "type": "user",
+        "uuid": "00000003-0000-4000-8000-000000000000",
+        "timestamp": "2026-11-02T09:20:00.000Z",
+        "sessionId": "00000001-1111-4111-8111-111111111111",
+        "userType": "external",
+        "entrypoint": "cli",
+        "message": {
+          "role": "user",
+          "content": "question 1"
+        }
+      },
+      {
+        "type": "assistant",
+        "uuid": "00000004-0000-4000-8000-000000000000",
+        "timestamp": "2026-11-02T09:30:00.000Z",
+        "sessionId": "00000001-1111-4111-8111-111111111111",
+        "userType": "external",
+        "entrypoint": "cli",
+        "message": {
+          "id": "msg_1_1",
+          "role": "assistant",
+          "model": "claude-opus-5-6",
+          "content": [
+            {
+              "type": "text",
+              "text": "answer"
+            },
+            {
+              "type": "tool_use",
+              "id": "toolu_1_1_0",
+              "name": "Read",
+              "input": {}
+            },
+            {
+              "type": "tool_use",
+              "id": "toolu_1_1_1",
+              "name": "Read",
+              "input": {}
+            }
+          ],
+          "usage": {
+            "input_tokens": 11,
+            "output_tokens": 101,
+            "cache_read_input_tokens": 1000,
+            "cache_creation_input_tokens": 50
+          }
+        }
+      },
+      {
+        "type": "user",
+        "uuid": "00000005-0000-4000-8000-000000000000",
+        "timestamp": "2026-11-02T09:40:00.000Z",
+        "sessionId": "00000001-1111-4111-8111-111111111111",
+        "userType": "external",
+        "entrypoint": "cli",
+        "message": {
+          "role": "user",
+          "content": "question 2"
+        }
+      },
+      {
+        "type": "assistant",
+        "uuid": "00000006-0000-4000-8000-000000000000",
+        "timestamp": "2026-11-02T09:50:00.000Z",
+        "sessionId": "00000001-1111-4111-8111-111111111111",
+        "userType": "external",
+        "entrypoint": "cli",
+        "message": {
+          "id": "msg_1_2",
+          "role": "assistant",
+          "model": "claude-opus-5-6",
+          "content": [
+            {
+              "type": "text",
+              "text": "answer"
+            },
+            {
+              "type": "tool_use",
+              "id": "toolu_1_2_0",
+              "name": "Read",
+              "input": {}
+            },
+            {
+              "type": "tool_use",
+              "id": "toolu_1_2_1",
+              "name": "Read",
+              "input": {}
+            }
+          ],
+          "usage": {
+            "input_tokens": 11,
+            "output_tokens": 102,
+            "cache_read_input_tokens": 1000,
+            "cache_creation_input_tokens": 50
+          }
+        }
+      }
+    ],
+    "projects/-work/2.jsonl": [
+      {
+        "type": "user",
+        "uuid": "00000007-0000-4000-8000-000000000000",
+        "timestamp": "2026-11-03T22:30:00.000Z",
+        "sessionId": "00000002-1111-4111-8111-111111111111",
+        "userType": "external",
+        "entrypoint": "cli",
+        "message": {
+          "role": "user",
+          "content": "question 0"
+        }
+      },
+      {
+        "type": "assistant",
+        "uuid": "00000008-0000-4000-8000-000000000000",
+        "timestamp": "2026-11-03T22:50:00.000Z",
+        "sessionId": "00000002-1111-4111-8111-111111111111",
+        "userType": "external",
+        "entrypoint": "cli",
+        "message": {
+          "id": "msg_2_0",
+          "role": "assistant",
+          "model": "claude-sonnet-5-6",
+          "content": [
+            {
+              "type": "text",
+              "text": "answer"
+            }
+          ],
+          "usage": {
+            "input_tokens": 12,
+            "output_tokens": 100,
+            "cache_read_input_tokens": 1000,
+            "cache_creation_input_tokens": 50
+          }
+        }
+      },
+      {
+        "type": "user",
+        "uuid": "00000009-0000-4000-8000-000000000000",
+        "timestamp": "2026-11-03T23:10:00.000Z",
+        "sessionId": "00000002-1111-4111-8111-111111111111",
+        "userType": "external",
+        "entrypoint": "cli",
+        "message": {
+          "role": "user",
+          "content": "question 1"
+        }
+      },
+      {
+        "type": "assistant",
+        "uuid": "00000010-0000-4000-8000-000000000000",
+        "timestamp": "2026-11-03T23:30:00.000Z",
+        "sessionId": "00000002-1111-4111-8111-111111111111",
+        "userType": "external",
+        "entrypoint": "cli",
+        "message": {
+          "id": "msg_2_1",
+          "role": "assistant",
+          "model": "claude-sonnet-5-6",
+          "content": [
+            {
+              "type": "text",
+              "text": "answer"
+            }
+          ],
+          "usage": {
+            "input_tokens": 12,
+            "output_tokens": 101,
+            "cache_read_input_tokens": 1000,
+            "cache_creation_input_tokens": 50
+          }
+        }
+      },
+      {
+        "type": "user",
+        "uuid": "00000011-0000-4000-8000-000000000000",
+        "timestamp": "2026-11-03T23:50:00.000Z",
+        "sessionId": "00000002-1111-4111-8111-111111111111",
+        "userType": "external",
+        "entrypoint": "cli",
+        "message": {
+          "role": "user",
+          "content": "question 2"
+        }
+      },
+      {
+        "type": "assistant",
+        "uuid": "00000012-0000-4000-8000-000000000000",
+        "timestamp": "2026-11-04T00:10:00.000Z",
+        "sessionId": "00000002-1111-4111-8111-111111111111",
+        "userType": "external",
+        "entrypoint": "cli",
+        "message": {
+          "id": "msg_2_2",
+          "role": "assistant",
+          "model": "claude-sonnet-5-6",
+          "content": [
+            {
+              "type": "text",
+              "text": "answer"
+            }
+          ],
+          "usage": {
+            "input_tokens": 12,
+            "output_tokens": 102,
+            "cache_read_input_tokens": 1000,
+            "cache_creation_input_tokens": 50
+          }
+        }
+      },
+      {
+        "type": "user",
+        "uuid": "00000013-0000-4000-8000-000000000000",
+        "timestamp": "2026-11-04T00:30:00.000Z",
+        "sessionId": "00000002-1111-4111-8111-111111111111",
+        "userType": "external",
+        "entrypoint": "cli",
+        "message": {
+          "role": "user",
+          "content": "question 3"
+        }
+      },
+      {
+        "type": "assistant",
+        "uuid": "00000014-0000-4000-8000-000000000000",
+        "timestamp": "2026-11-04T00:50:00.000Z",
+        "sessionId": "00000002-1111-4111-8111-111111111111",
+        "userType": "external",
+        "entrypoint": "cli",
+        "message": {
+          "id": "msg_2_3",
+          "role": "assistant",
+          "model": "claude-sonnet-5-6",
+          "content": [
+            {
+              "type": "text",
+              "text": "answer"
+            }
+          ],
+          "usage": {
+            "input_tokens": 12,
+            "output_tokens": 103,
+            "cache_read_input_tokens": 1000,
+            "cache_creation_input_tokens": 50
+          }
+        }
+      }
+    ],
+    "projects/-work/3.jsonl": [
+      {
+        "type": "user",
+        "uuid": "00000015-0000-4000-8000-000000000000",
+        "timestamp": "2026-11-20T14:00:00.000Z",
+        "sessionId": "00000003-1111-4111-8111-111111111111",
+        "userType": "external",
+        "entrypoint": "sdk-ts",
+        "message": {
+          "role": "user",
+          "content": "question 0"
+        }
+      },
+      {
+        "type": "assistant",
+        "uuid": "00000016-0000-4000-8000-000000000000",
+        "timestamp": "2026-11-20T14:10:00.000Z",
+        "sessionId": "00000003-1111-4111-8111-111111111111",
+        "userType": "external",
+        "entrypoint": "sdk-ts",
+        "message": {
+          "id": "msg_3_0",
+          "role": "assistant",
+          "model": "claude-opus-5-6",
+          "content": [
+            {
+              "type": "text",
+              "text": "answer"
+            }
+          ],
+          "usage": {
+            "input_tokens": 13,
+            "output_tokens": 100,
+            "cache_read_input_tokens": 1000,
+            "cache_creation_input_tokens": 50
+          }
+        }
+      }
+    ],
+    "projects/-work/4.jsonl": [
+      {
+        "type": "user",
+        "uuid": "00000017-0000-4000-8000-000000000000",
+        "timestamp": "2026-12-19T08:00:00.000Z",
+        "sessionId": "00000004-1111-4111-8111-111111111111",
+        "userType": "external",
+        "entrypoint": "cli",
+        "message": {
+          "role": "user",
+          "content": "question 0"
+        }
+      },
+      {
+        "type": "assistant",
+        "uuid": "00000018-0000-4000-8000-000000000000",
+        "timestamp": "2026-12-19T08:30:00.000Z",
+        "sessionId": "00000004-1111-4111-8111-111111111111",
+        "userType": "external",
+        "entrypoint": "cli",
+        "message": {
+          "id": "msg_4_0",
+          "role": "assistant",
+          "model": "claude-opus-5-6",
+          "content": [
+            {
+              "type": "text",
+              "text": "answer"
+            },
+            {
+              "type": "tool_use",
+              "id": "toolu_4_0_0",
+              "name": "Read",
+              "input": {}
+            }
+          ],
+          "usage": {
+            "input_tokens": 14,
+            "output_tokens": 100,
+            "cache_read_input_tokens": 1000,
+            "cache_creation_input_tokens": 50
+          }
+        }
+      },
+      {
+        "type": "user",
+        "uuid": "00000019-0000-4000-8000-000000000000",
+        "timestamp": "2026-12-19T09:00:00.000Z",
+        "sessionId": "00000004-1111-4111-8111-111111111111",
+        "userType": "external",
+        "entrypoint": "cli",
+        "message": {
+          "role": "user",
+          "content": "question 1"
+        }
+      },
+      {
+        "type": "assistant",
+        "uuid": "00000020-0000-4000-8000-000000000000",
+        "timestamp": "2026-12-19T09:30:00.000Z",
+        "sessionId": "00000004-1111-4111-8111-111111111111",
+        "userType": "external",
+        "entrypoint": "cli",
+        "message": {
+          "id": "msg_4_1",
+          "role": "assistant",
+          "model": "claude-opus-5-6",
+          "content": [
+            {
+              "type": "text",
+              "text": "answer"
+            },
+            {
+              "type": "tool_use",
+              "id": "toolu_4_1_0",
+              "name": "Read",
+              "input": {}
+            }
+          ],
+          "usage": {
+            "input_tokens": 14,
+            "output_tokens": 101,
+            "cache_read_input_tokens": 1000,
+            "cache_creation_input_tokens": 50
+          }
+        }
+      },
+      {
+        "type": "user",
+        "uuid": "00000021-0000-4000-8000-000000000000",
+        "timestamp": "2026-12-19T10:00:00.000Z",
+        "sessionId": "00000004-1111-4111-8111-111111111111",
+        "userType": "external",
+        "entrypoint": "cli",
+        "message": {
+          "role": "user",
+          "content": "question 2"
+        }
+      },
+      {
+        "type": "assistant",
+        "uuid": "00000022-0000-4000-8000-000000000000",
+        "timestamp": "2026-12-19T10:30:00.000Z",
+        "sessionId": "00000004-1111-4111-8111-111111111111",
+        "userType": "external",
+        "entrypoint": "cli",
+        "message": {
+          "id": "msg_4_2",
+          "role": "assistant",
+          "model": "claude-opus-5-6",
+          "content": [
+            {
+              "type": "text",
+              "text": "answer"
+            },
+            {
+              "type": "tool_use",
+              "id": "toolu_4_2_0",
+              "name": "Read",
+              "input": {}
+            }
+          ],
+          "usage": {
+            "input_tokens": 14,
+            "output_tokens": 102,
+            "cache_read_input_tokens": 1000,
+            "cache_creation_input_tokens": 50
+          }
+        }
+      },
+      {
+        "type": "user",
+        "uuid": "00000023-0000-4000-8000-000000000000",
+        "timestamp": "2026-12-19T11:00:00.000Z",
+        "sessionId": "00000004-1111-4111-8111-111111111111",
+        "userType": "external",
+        "entrypoint": "cli",
+        "message": {
+          "role": "user",
+          "content": "question 3"
+        }
+      },
+      {
+        "type": "assistant",
+        "uuid": "00000024-0000-4000-8000-000000000000",
+        "timestamp": "2026-12-19T11:30:00.000Z",
+        "sessionId": "00000004-1111-4111-8111-111111111111",
+        "userType": "external",
+        "entrypoint": "cli",
+        "message": {
+          "id": "msg_4_3",
+          "role": "assistant",
+          "model": "claude-opus-5-6",
+          "content": [
+            {
+              "type": "text",
+              "text": "answer"
+            },
+            {
+              "type": "tool_use",
+              "id": "toolu_4_3_0",
+              "name": "Read",
+              "input": {}
+            }
+          ],
+          "usage": {
+            "input_tokens": 14,
+            "output_tokens": 103,
+            "cache_read_input_tokens": 1000,
+            "cache_creation_input_tokens": 50
+          }
+        }
+      },
+      {
+        "type": "user",
+        "uuid": "00000025-0000-4000-8000-000000000000",
+        "timestamp": "2026-12-19T12:00:00.000Z",
+        "sessionId": "00000004-1111-4111-8111-111111111111",
+        "userType": "external",
+        "entrypoint": "cli",
+        "message": {
+          "role": "user",
+          "content": "question 4"
+        }
+      },
+      {
+        "type": "assistant",
+        "uuid": "00000026-0000-4000-8000-000000000000",
+        "timestamp": "2026-12-19T12:30:00.000Z",
+        "sessionId": "00000004-1111-4111-8111-111111111111",
+        "userType": "external",
+        "entrypoint": "cli",
+        "message": {
+          "id": "msg_4_4",
+          "role": "assistant",
+          "model": "claude-opus-5-6",
+          "content": [
+            {
+              "type": "text",
+              "text": "answer"
+            },
+            {
+              "type": "tool_use",
+              "id": "toolu_4_4_0",
+              "name": "Read",
+              "input": {}
+            }
+          ],
+          "usage": {
+            "input_tokens": 14,
+            "output_tokens": 104,
+            "cache_read_input_tokens": 1000,
+            "cache_creation_input_tokens": 50
+          }
+        }
+      }
+    ],
+    "projects/-work/5.jsonl": [
+      {
+        "type": "user",
+        "uuid": "00000027-0000-4000-8000-000000000000",
+        "timestamp": "2026-12-20T14:00:00.000Z",
+        "sessionId": "00000005-1111-4111-8111-111111111111",
+        "userType": "external",
+        "entrypoint": "cli",
+        "message": {
+          "role": "user",
+          "content": "question 0"
+        }
+      },
+      {
+        "type": "assistant",
+        "uuid": "00000028-0000-4000-8000-000000000000",
+        "timestamp": "2026-12-20T14:10:00.000Z",
+        "sessionId": "00000005-1111-4111-8111-111111111111",
+        "userType": "external",
+        "entrypoint": "cli",
+        "message": {
+          "id": "msg_5_0",
+          "role": "assistant",
+          "model": "claude-haiku-5-5",
+          "content": [
+            {
+              "type": "text",
+              "text": "answer"
+            }
+          ],
+          "usage": {
+            "input_tokens": 15,
+            "output_tokens": 100,
+            "cache_read_input_tokens": 1000,
+            "cache_creation_input_tokens": 50
+          }
+        }
+      },
+      {
+        "type": "user",
+        "uuid": "00000029-0000-4000-8000-000000000000",
+        "timestamp": "2026-12-20T14:20:00.000Z",
+        "sessionId": "00000005-1111-4111-8111-111111111111",
+        "userType": "external",
+        "entrypoint": "cli",
+        "message": {
+          "role": "user",
+          "content": "question 1"
+        }
+      },
+      {
+        "type": "assistant",
+        "uuid": "00000030-0000-4000-8000-000000000000",
+        "timestamp": "2026-12-20T14:30:00.000Z",
+        "sessionId": "00000005-1111-4111-8111-111111111111",
+        "userType": "external",
+        "entrypoint": "cli",
+        "message": {
+          "id": "msg_5_1",
+          "role": "assistant",
+          "model": "claude-haiku-5-5",
+          "content": [
+            {
+              "type": "text",
+              "text": "answer"
+            }
+          ],
+          "usage": {
+            "input_tokens": 15,
+            "output_tokens": 101,
+            "cache_read_input_tokens": 1000,
+            "cache_creation_input_tokens": 50
+          }
+        }
+      }
+    ],
+    "projects/-work/6.jsonl": [
+      {
+        "type": "user",
+        "uuid": "00000031-0000-4000-8000-000000000000",
+        "timestamp": "2026-12-21T14:00:00.000Z",
+        "sessionId": "00000006-1111-4111-8111-111111111111",
+        "userType": "external",
+        "entrypoint": "attn",
+        "message": {
+          "role": "user",
+          "content": "question 0"
+        }
+      },
+      {
+        "type": "assistant",
+        "uuid": "00000032-0000-4000-8000-000000000000",
+        "timestamp": "2026-12-21T14:10:00.000Z",
+        "sessionId": "00000006-1111-4111-8111-111111111111",
+        "userType": "external",
+        "entrypoint": "attn",
+        "message": {
+          "id": "msg_6_0",
+          "role": "assistant",
+          "model": "claude-opus-5-6",
+          "content": [
+            {
+              "type": "text",
+              "text": "answer"
+            }
+          ],
+          "usage": {
+            "input_tokens": 16,
+            "output_tokens": 100,
+            "cache_read_input_tokens": 1000,
+            "cache_creation_input_tokens": 50
+          }
+        }
+      },
+      {
+        "type": "user",
+        "uuid": "00000033-0000-4000-8000-000000000000",
+        "timestamp": "2026-12-21T14:20:00.000Z",
+        "sessionId": "00000006-1111-4111-8111-111111111111",
+        "userType": "external",
+        "entrypoint": "attn",
+        "message": {
+          "role": "user",
+          "content": "question 1"
+        }
+      },
+      {
+        "type": "assistant",
+        "uuid": "00000034-0000-4000-8000-000000000000",
+        "timestamp": "2026-12-21T14:30:00.000Z",
+        "sessionId": "00000006-1111-4111-8111-111111111111",
+        "userType": "external",
+        "entrypoint": "attn",
+        "message": {
+          "id": "msg_6_1",
+          "role": "assistant",
+          "model": "claude-opus-5-6",
+          "content": [
+            {
+              "type": "text",
+              "text": "answer"
+            }
+          ],
+          "usage": {
+            "input_tokens": 16,
+            "output_tokens": 101,
+            "cache_read_input_tokens": 1000,
+            "cache_creation_input_tokens": 50
+          }
+        }
+      }
+    ],
+    "projects/-work/7.jsonl": [
+      {
+        "type": "user",
+        "uuid": "00000035-0000-4000-8000-000000000000",
+        "timestamp": "2026-12-22T14:00:00.000Z",
+        "sessionId": "00000007-1111-4111-8111-111111111111",
+        "userType": "external",
+        "entrypoint": "cli",
+        "message": {
+          "role": "user",
+          "content": "question 0"
+        }
+      },
+      {
+        "type": "assistant",
+        "uuid": "00000036-0000-4000-8000-000000000000",
+        "timestamp": "2026-12-22T14:10:00.000Z",
+        "sessionId": "00000007-1111-4111-8111-111111111111",
+        "userType": "external",
+        "entrypoint": "cli",
+        "message": {
+          "id": "msg_7_0",
+          "role": "assistant",
+          "model": "claude-opus-5-6",
+          "content": [
+            {
+              "type": "text",
+              "text": "answer"
+            }
+          ],
+          "usage": {
+            "input_tokens": 17,
+            "output_tokens": 100,
+            "cache_read_input_tokens": 1000,
+            "cache_creation_input_tokens": 50
+          }
+        }
+      },
+      {
+        "type": "user",
+        "uuid": "00000037-0000-4000-8000-000000000000",
+        "timestamp": "2026-12-22T14:20:00.000Z",
+        "sessionId": "00000007-1111-4111-8111-111111111111",
+        "userType": "external",
+        "entrypoint": "cli",
+        "message": {
+          "role": "user",
+          "content": "question 1"
+        }
+      },
+      {
+        "type": "assistant",
+        "uuid": "00000038-0000-4000-8000-000000000000",
+        "timestamp": "2026-12-22T14:30:00.000Z",
+        "sessionId": "00000007-1111-4111-8111-111111111111",
+        "userType": "external",
+        "entrypoint": "cli",
+        "message": {
+          "id": "msg_7_1",
+          "role": "assistant",
+          "model": "claude-opus-5-6",
+          "content": [
+            {
+              "type": "text",
+              "text": "answer"
+            }
+          ],
+          "usage": {
+            "input_tokens": 17,
+            "output_tokens": 101,
+            "cache_read_input_tokens": 1000,
+            "cache_creation_input_tokens": 50
+          }
+        }
+      }
+    ],
+    "projects/-work/8.jsonl": [
+      {
+        "type": "user",
+        "uuid": "00000039-0000-4000-8000-000000000000",
+        "timestamp": "2026-12-23T07:00:00.000Z",
+        "sessionId": "00000008-1111-4111-8111-111111111111",
+        "userType": "external",
+        "entrypoint": "cli",
+        "message": {
+          "role": "user",
+          "content": "question 0"
+        }
+      },
+      {
+        "type": "assistant",
+        "uuid": "00000040-0000-4000-8000-000000000000",
+        "timestamp": "2026-12-23T07:10:00.000Z",
+        "sessionId": "00000008-1111-4111-8111-111111111111",
+        "userType": "external",
+        "entrypoint": "cli",
+        "message": {
+          "id": "msg_8_0",
+          "role": "assistant",
+          "model": "claude-opus-5-6",
+          "content": [
+            {
+              "type": "text",
+              "text": "answer"
+            }
+          ],
+          "usage": {
+            "input_tokens": 18,
+            "output_tokens": 100,
+            "cache_read_input_tokens": 1000,
+            "cache_creation_input_tokens": 50
+          }
+        }
+      },
+      {
+        "type": "user",
+        "uuid": "00000041-0000-4000-8000-000000000000",
+        "timestamp": "2026-12-23T07:20:00.000Z",
+        "sessionId": "00000008-1111-4111-8111-111111111111",
+        "userType": "external",
+        "entrypoint": "cli",
+        "message": {
+          "role": "user",
+          "content": "question 1"
+        }
+      },
+      {
+        "type": "assistant",
+        "uuid": "00000042-0000-4000-8000-000000000000",
+        "timestamp": "2026-12-23T07:30:00.000Z",
+        "sessionId": "00000008-1111-4111-8111-111111111111",
+        "userType": "external",
+        "entrypoint": "cli",
+        "message": {
+          "id": "msg_8_1",
+          "role": "assistant",
+          "model": "claude-opus-5-6",
+          "content": [
+            {
+              "type": "text",
+              "text": "answer"
+            }
+          ],
+          "usage": {
+            "input_tokens": 18,
+            "output_tokens": 101,
+            "cache_read_input_tokens": 1000,
+            "cache_creation_input_tokens": 50
+          }
+        }
+      }
+    ]
+  },
+  "times": {
+    "projects/-work/1.jsonl": "2026-11-02T09:50:00Z",
+    "projects/-work/2.jsonl": "2026-11-04T00:50:00Z",
+    "projects/-work/3.jsonl": "2026-11-20T14:10:00Z",
+    "projects/-work/4.jsonl": "2026-12-19T12:30:00Z",
+    "projects/-work/5.jsonl": "2026-12-20T14:30:00Z",
+    "projects/-work/6.jsonl": "2026-12-21T14:30:00Z",
+    "projects/-work/7.jsonl": "2026-12-22T14:30:00Z",
+    "projects/-work/8.jsonl": "2026-12-23T07:30:00Z"
+  },
+  "now": "2026-12-23T12:00:00.000Z",
+  "want": {
+    "result": {
+      "totalSessions": 8,
+      "totalMessages": 42,
+      "totalDays": 52,
+      "activeDays": 9,
+      "streaks": {
+        "currentStreak": 5,
+        "longestStreak": 5
+      },
+      "dailyActivity": [
+        {
+          "date": "2026-11-02",
+          "messageCount": 6,
+          "sessionCount": 1,
+          "toolCallCount": 6
+        },
+        {
+          "date": "2026-11-03",
+          "messageCount": 5,
+          "sessionCount": 1,
+          "toolCallCount": 0
+        },
+        {
+          "date": "2026-11-04",
+          "messageCount": 3,
+          "sessionCount": 0,
+          "toolCallCount": 0
+        },
+        {
+          "date": "2026-11-20",
+          "messageCount": 2,
+          "sessionCount": 1,
+          "toolCallCount": 0
+        },
+        {
+          "date": "2026-12-19",
+          "messageCount": 10,
+          "sessionCount": 1,
+          "toolCallCount": 5
+        },
+        {
+          "date": "2026-12-20",
+          "messageCount": 4,
+          "sessionCount": 1,
+          "toolCallCount": 0
+        },
+        {
+          "date": "2026-12-21",
+          "messageCount": 4,
+          "sessionCount": 1,
+          "toolCallCount": 0
+        },
+        {
+          "date": "2026-12-22",
+          "messageCount": 4,
+          "sessionCount": 1,
+          "toolCallCount": 0
+        },
+        {
+          "date": "2026-12-23",
+          "messageCount": 4,
+          "sessionCount": 1,
+          "toolCallCount": 0
+        }
+      ],
+      "dailyModelTokens": [
+        {
+          "date": "2026-11-02",
+          "tokensByModel": {
+            "claude-opus-5-6": 3486
+          }
+        },
+        {
+          "date": "2026-11-03",
+          "tokensByModel": {
+            "claude-sonnet-5-6": 2325
+          }
+        },
+        {
+          "date": "2026-11-04",
+          "tokensByModel": {
+            "claude-sonnet-5-6": 2329
+          }
+        },
+        {
+          "date": "2026-11-20",
+          "tokensByModel": {
+            "claude-opus-5-6": 1163
+          }
+        },
+        {
+          "date": "2026-12-19",
+          "tokensByModel": {
+            "claude-opus-5-6": 5830
+          }
+        },
+        {
+          "date": "2026-12-20",
+          "tokensByModel": {
+            "claude-haiku-5-5": 2331
+          }
+        },
+        {
+          "date": "2026-12-21",
+          "tokensByModel": {
+            "claude-opus-5-6": 2333
+          }
+        },
+        {
+          "date": "2026-12-22",
+          "tokensByModel": {
+            "claude-opus-5-6": 2335
+          }
+        },
+        {
+          "date": "2026-12-23",
+          "tokensByModel": {
+            "claude-opus-5-6": 2337
+          }
+        }
+      ],
+      "longestSession": {
+        "sessionId": "4",
+        "duration": 16200000,
+        "messageCount": 10,
+        "timestamp": "2026-12-19T08:00:00.000Z"
+      },
+      "modelUsage": {
+        "claude-opus-5-6": {
+          "inputTokens": 218,
+          "outputTokens": 1516,
+          "cacheReadInputTokens": 15000,
+          "cacheCreationInputTokens": 750,
+          "webSearchRequests": 0,
+          "costUSD": 0,
+          "contextWindow": 0,
+          "maxOutputTokens": 0
+        },
+        "claude-sonnet-5-6": {
+          "inputTokens": 48,
+          "outputTokens": 406,
+          "cacheReadInputTokens": 4000,
+          "cacheCreationInputTokens": 200,
+          "webSearchRequests": 0,
+          "costUSD": 0,
+          "contextWindow": 0,
+          "maxOutputTokens": 0
+        },
+        "claude-haiku-5-5": {
+          "inputTokens": 30,
+          "outputTokens": 201,
+          "cacheReadInputTokens": 2000,
+          "cacheCreationInputTokens": 100,
+          "webSearchRequests": 0,
+          "costUSD": 0,
+          "contextWindow": 0,
+          "maxOutputTokens": 0
+        }
+      },
+      "peakActivityDay": "2026-12-19",
+      "peakActivityHour": 14
+    }
+  }
+}

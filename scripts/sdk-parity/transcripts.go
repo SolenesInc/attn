@@ -136,6 +136,11 @@ func (run *transcriptRun) record(dir string) (differ int, err error) {
 	if err := run.reference(dir); err != nil {
 		return 0, err
 	}
+	for i, c := range run.want {
+		if err := c.Unlock(run.Cases[i].root); err != nil {
+			return 0, err
+		}
+	}
 	data, err := os.ReadFile(run.Out)
 	if err != nil {
 		return 0, err

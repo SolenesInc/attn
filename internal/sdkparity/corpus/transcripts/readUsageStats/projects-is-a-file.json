@@ -1,0 +1,15 @@
+{
+  "call": "readUsageStats",
+  "options": {},
+  "files": {
+    "projects": [
+      "x"
+    ]
+  },
+  "now": "2026-12-23T12:00:00.000Z",
+  "want": {
+    "error": {
+      "name": "Error"
+    }
+  }
+}
