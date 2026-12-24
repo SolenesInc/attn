@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.15.0",
+  "base": "02b7f7588c1ef9c44ddb089a52d9544b8b63e2a2",
+  "head": "afb44279ba3028a056d8b237b9db982f904165a0",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 601.608,
+    "ranOn": "5b96af87945b5065a84fa995c6e87619e92d2b5e"
+  },
+  "noMediaReason": "Wire protocol only; the note's sequence diagram shows the exchange",
+  "recordings": []
+}
