@@ -63,7 +63,7 @@ fn mods_of(named: Vec<ChordMod>, platform: KeyPlatform) -> Result<Mods, String> 
                 if platform == KeyPlatform::Mac {
                     mods.logo = own || with_ctrl;
                 } else {
-                    mods.ctrl = true;
+                    mods.ctrl = own || with_ctrl;
                 }
             }
             ChordMod::Ctrl => mods.ctrl = true,

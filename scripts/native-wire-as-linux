@@ -7,20 +7,54 @@ Runs, acting as Linux, the tests of each file in native/crates/attn-app/tests/wi
 that differs from <base>, as CI's \"Wire suite acting as Linux\" step runs every
 wire test. Elsewhere the wire suite acts as a Mac, so a test that expects a Mac's
 words or keys passes there and fails only on CI. scripts/land-gate.sh runs it
-after the landing tests have built the suite."
+after the landing tests have built the suite.
+
+On a Mac it leaves out the tests that need a Linux keyboard, names them, and
+leaves them to CI. Rune compiles in the keys of the machine it is built for, so
+on a Mac a held Ctrl is not the key that edits, copies or reaches a shell."
 [ "${1:-}" != --help ] || { echo "$usage"; exit 0; }
 [ "$#" -eq 1 ] || { echo "$usage" >&2; exit 2; }
 base="$1"
 
 cd "$(git rev-parse --show-toplevel)"
 
+needs_a_linux_keyboard="
+wire::ask_terminals::a_command_runs_in_a_terminal_the_ask_holds_where_its_block_names_and_holding_the_keys
+wire::bots::bot_page_saves_multiline_instructions_with_keys_only_and_keeps_text_on_refusal
+wire::keys::plain_ctrl_and_a_letter_belong_to_the_shell_on_linux
+wire::module_subjects::a_long_field_takes_lines_from_return_and_runs_on_submit_on_cmd_or_ctrl_return_with_keys_only
+wire::notebook::a_screen_reader_reads_the_note_as_an_editable_text_area_that_follows_the_caret
+wire::notebook::a_word_deletion_takes_one_word_in_the_text_where_the_direction_changes
+wire::notebook::word_motion_and_word_deletion_cross_line_breaks_and_a_join_undoes_in_one_step
+wire::notebook::word_motion_crosses_a_hung_line_s_marks_as_one_word
+wire::notebook::word_motion_in_right_to_left_text_moves_the_way_the_arrow_points
+wire::settings::machines::the_fix_shell_takes_the_keyboard_when_tab_reaches_it
+wire::terminal::a_screen_reader_hears_the_question_a_program_waits_on_and_not_the_command_or_answer_typed
+wire::terminal_blocks::a_click_selects_the_command_block_under_it_and_the_copy_keys_copy_it_whole_or_its_command
+wire::terminal_blocks::a_restored_screen_brings_back_the_blocks_the_daemon_kept
+wire::terminal_view::a_drag_selects_and_copies_a_click_clears_it_and_the_copy_key_never_reaches_the_program
+wire::terminal_view::a_selection_on_a_programs_screen_follows_its_text_when_the_wheel_scrolls_the_program
+wire::terminal_view::the_paste_key_pastes_text_and_a_pasted_image_sends_the_ctrl_v_byte_for_the_agent_to_read
+wire::video_player::on_the_mac::
+"
+
 tests=native/crates/attn-app/tests
 modules="$(git diff --name-only --diff-filter=d "$base...HEAD" -- "$tests/wire/*.rs" |
   sed -e "s#^$tests/##" -e 's#\.rs$#::#' -e 's#/#::#g' | paste -sd' ' -)"
 [ -n "$modules" ] || exit 0
 
-echo "native-wire-as-linux: RUNE_PLATFORM=linux cargo test -p attn-app --test wire -- $modules"
-if ! (cd native && RUNE_PLATFORM=linux cargo test -p attn-app --test wire -- $modules); then
+left_out=""
+if [ "$(uname)" = Darwin ]; then
+  for test in $needs_a_linux_keyboard; do
+    for module in $modules; do
+      case "$test" in "$module"*) left_out="$left_out --skip $test" ;; esac
+    done
+  done
+fi
+[ -z "$left_out" ] || echo "native-wire-as-linux: left to CI, because they need a Linux keyboard:${left_out// --skip/}"
+
+echo "native-wire-as-linux: RUNE_PLATFORM=linux cargo test -p attn-app --test wire -- $modules$left_out"
+if ! (cd native && RUNE_PLATFORM=linux cargo test -p attn-app --test wire -- $modules $left_out); then
   echo "native-wire-as-linux: these wire tests fail acting as Linux, as CI's \"Wire suite acting as Linux\" runs them. Expect the words and keys of the platform the test acts as: branch on wire::mac() or take attn_testkit::platform(), as the app branches on rune::Platform::current()" >&2
   exit 1
 fi

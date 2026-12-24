@@ -479,7 +479,7 @@ pub(crate) fn enabled(state: &State) -> bool {
 }
 
 fn on_a_mac() -> bool {
-    KeyPlatform::current() == KeyPlatform::Mac
+    attn_ui::platform() == KeyPlatform::Mac
 }
 
 pub(crate) fn revision(state: &State) -> u64 {
