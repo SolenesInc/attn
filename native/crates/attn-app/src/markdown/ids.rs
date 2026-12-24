@@ -1,14 +1,45 @@
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
+use std::hash::{Hash, Hasher};
 use std::ops::Range;
+use std::rc::Rc;
+use std::sync::Arc;
 
-use rune::{El, ShownLink, Tx};
+use attn_client::Facts;
+use attn_ui::Tokens;
+use attn_ui::blocks::{AgentState, MentionMark};
+use rune::{El, LinkPaint, ShownLink, Span, Tx};
+use rune_kit::Markdown;
 
 use crate::State;
 use crate::desktop::header_pop::{self, Place};
-use crate::terminal::{Known, Mark, Subject};
 
-pub(crate) const HREF: &str = "attn-";
+use crate::terminal::{Answer, Known, Mark, Subject};
+
+pub(crate) const HREF: &str = "attn";
 const SEED: &str = "attn-seed:";
 const SESSION: &str = "attn-session:";
+const WRITTEN_SEED: &str = "attn://seed/";
+const WRITTEN_SESSION: &str = "attn://session/";
+const WRITTEN_BOT: &str = "attn://bot/";
+
+/// Far past the 1,711 ids a screen of terminal text holds. Past it, every text is drawn once more
+/// and only what those texts name is kept.
+const NAMED_KEPT: usize = 20_000;
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum Mention {
+    Subject(Subject),
+    Bot(String),
+}
+
+impl Mention {
+    pub(crate) fn id(&self) -> &str {
+        match self {
+            Mention::Subject(Subject::Seed(id) | Subject::Session(id)) | Mention::Bot(id) => id,
+        }
+    }
+}
 
 pub(crate) fn href(target: &Subject) -> String {
     match target {
@@ -17,21 +48,275 @@ pub(crate) fn href(target: &Subject) -> String {
     }
 }
 
-pub(crate) fn subject(href: &str) -> Option<Subject> {
-    let seed = || Some(Subject::Seed(href.strip_prefix(SEED)?.to_owned()));
-    let session = || Some(Subject::Session(href.strip_prefix(SESSION)?.to_owned()));
-    seed().or_else(session)
+pub(crate) fn mention(href: &str) -> Option<Mention> {
+    let id = |prefix: &str| {
+        let id = href.strip_prefix(prefix)?;
+        let whole = id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-');
+        (whole && !id.is_empty()).then(|| id.to_owned())
+    };
+    let seed = id(SEED).or_else(|| id(WRITTEN_SEED)).map(Subject::Seed);
+    let subject = seed.or_else(|| {
+        let session = id(SESSION).or_else(|| id(WRITTEN_SESSION));
+        session.map(Subject::Session)
+    });
+    subject
+        .map(Mention::Subject)
+        .or_else(|| id(WRITTEN_BOT).map(Mention::Bot))
 }
 
-pub(crate) fn links(known: &Known, run: &str) -> Vec<(Range<usize>, String)> {
-    let found = known.in_text(run).into_iter();
+pub(crate) fn subject(href: &str) -> Option<Subject> {
+    match mention(href)? {
+        Mention::Subject(subject) => Some(subject),
+        Mention::Bot(_) => None,
+    }
+}
+
+pub(crate) enum Drawn {
+    Ordinary,
+    Marked(MentionMark),
+    Gone,
+}
+
+/// What the texts on screen name, and the state of each thing they name. Two are equal while every
+/// text would draw the same.
+#[derive(Clone, Default)]
+pub(crate) struct Ids {
+    named: Rc<Named>,
+    revision: u64,
+    only_links: bool,
+}
+
+impl PartialEq for Ids {
+    fn eq(&self, other: &Ids) -> bool {
+        (self.revision, self.only_links) == (other.revision, other.only_links)
+    }
+}
+
+impl Hash for Ids {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        (self.revision, self.only_links).hash(state);
+    }
+}
+
+#[derive(Default)]
+struct Named {
+    sources: RefCell<Sources>,
+    words: RefCell<HashMap<String, Option<Subject>>>,
+    marks: RefCell<HashMap<Mention, Option<MentionMark>>>,
+    awaits: Cell<bool>,
+}
+
+#[derive(Clone, Default)]
+struct Sources {
+    known: Known,
+    facts: Arc<Facts>,
+}
+
+impl Sources {
+    fn profile(&self) -> &str {
+        &self.facts.profiles.selected
+    }
+
+    fn same_seeds(&self, other: &Sources) -> bool {
+        self.known == other.known && Arc::ptr_eq(&self.facts.garden, &other.facts.garden)
+    }
+
+    fn same(&self, other: &Sources) -> bool {
+        let (ours, theirs) = (&self.facts, &other.facts);
+        self.same_seeds(other)
+            && Arc::ptr_eq(&ours.sessions, &theirs.sessions)
+            && Arc::ptr_eq(&ours.bots, &theirs.bots)
+            && Arc::ptr_eq(&ours.outposts, &theirs.outposts)
+            && ours.machine == theirs.machine
+    }
+
+    fn mark(&self, mention: &Mention) -> Answer<MentionMark> {
+        match mention {
+            Mention::Subject(Subject::Seed(id)) => {
+                let mut held = self.facts.garden.of(self.profile()).iter();
+                match held.find(|seed| seed.id == *id) {
+                    Some(seed) => Answer::Is(MentionMark::Seed(seed.status.clone())),
+                    None => {
+                        (self.known.seed(id)).map(|seed| MentionMark::Seed(seed.status.clone()))
+                    }
+                }
+            }
+            Mention::Subject(Subject::Session(id)) => match self.live(id) {
+                Some(live) => Answer::Is(live),
+                None => self.known.closed(id).map(|()| MentionMark::Closed),
+            },
+            Mention::Bot(id) => match self.facts.bots.iter().find(|bot| bot.id == *id) {
+                Some(bot) => Answer::Is(
+                    (self.live(&bot.session_id)).unwrap_or(MentionMark::Live(AgentState::Idle)),
+                ),
+                None => Answer::Missing,
+            },
+        }
+    }
+
+    fn live(&self, id: &str) -> Option<MentionMark> {
+        let mut sessions = self.facts.sessions.iter();
+        let session = sessions.find(|s| s.id == id && s.profile_id == self.profile())?;
+        let state = AgentState::parse(&session.state);
+        Some(match crate::outpost::offline(session, &self.facts) {
+            true => MentionMark::Offline(state),
+            false => MentionMark::Live(state),
+        })
+    }
+}
+
+fn asked_again<K: Eq + Hash, T: PartialEq>(
+    kept: &HashMap<K, Option<T>>,
+    ask: impl Fn(&K) -> Answer<T>,
+) -> (bool, bool) {
+    let (mut moved, mut awaits) = (false, false);
+    for (key, was) in kept {
+        match ask(key) {
+            Answer::Is(now) => moved |= was.as_ref() != Some(&now),
+            Answer::Missing => moved |= was.is_some(),
+            Answer::Awaited => awaits |= was.is_some(),
+        }
+    }
+    (moved, awaits)
+}
+
+impl Named {
+    fn take(&self, now: Sources) -> bool {
+        let before = self.sources.replace(now);
+        let now = self.sources.borrow();
+        if before.profile() != now.profile() {
+            self.forget(|_| false, |_| false);
+            return true;
+        }
+        if before.same(&now) && !self.awaits.get() {
+            return false;
+        }
+        let all_seeds = !before.same_seeds(&now) || self.awaits.get();
+        let (words_moved, words_await) = match all_seeds {
+            true => asked_again(&self.words.borrow(), |word| now.known.word(word)),
+            false => (false, false),
+        };
+        let (marks_moved, marks_await) = {
+            let marks = self.marks.borrow();
+            asked_again(&marks, |mention| match (mention, &marks[mention]) {
+                (Mention::Subject(Subject::Seed(_)), Some(was)) if !all_seeds => {
+                    Answer::Is(was.clone())
+                }
+                (Mention::Subject(Subject::Seed(_)), None) if !all_seeds => Answer::Missing,
+                _ => now.mark(mention),
+            })
+        };
+        self.awaits.set(words_await || marks_await);
+        let full = self.words.borrow().len() + self.marks.borrow().len() > NAMED_KEPT;
+        if !(words_moved || marks_moved || full) {
+            return false;
+        }
+        self.forget(
+            |word| matches!(now.known.word(word), Answer::Awaited),
+            |mention| matches!(now.mark(mention), Answer::Awaited),
+        );
+        true
+    }
+
+    fn forget(&self, keep_word: impl Fn(&str) -> bool, keep_mark: impl Fn(&Mention) -> bool) {
+        (self.words.borrow_mut()).retain(|word, was| was.is_some() && keep_word(word));
+        (self.marks.borrow_mut()).retain(|mention, was| was.is_some() && keep_mark(mention));
+    }
+}
+
+impl Ids {
+    pub(crate) fn only_links(&self) -> Ids {
+        Ids {
+            only_links: true,
+            ..self.clone()
+        }
+    }
+
+    pub(crate) fn in_text(&self, run: &str) -> Vec<(Range<usize>, Subject)> {
+        if self.only_links {
+            return Vec::new();
+        }
+        let known = self.named.sources.borrow().known.clone();
+        known.in_text(run, |word| {
+            let mut words = self.named.words.borrow_mut();
+            if let Some(named) = words.get(word) {
+                return named.clone();
+            }
+            let named = known.word(word).found();
+            words.insert(word.to_owned(), named.clone());
+            named
+        })
+    }
+
+    pub(crate) fn mark(&self, mention: &Mention) -> Option<MentionMark> {
+        let mut marks = self.named.marks.borrow_mut();
+        if let Some(mark) = marks.get(mention) {
+            return mark.clone();
+        }
+        let mark = self.named.sources.borrow().mark(mention).found();
+        marks.insert(mention.clone(), mark.clone());
+        mark
+    }
+
+    pub(crate) fn drawn(&self, href: &str) -> Drawn {
+        match mention(href).map(|mention| self.mark(&mention)) {
+            None => Drawn::Ordinary,
+            Some(None) => Drawn::Gone,
+            Some(Some(mark)) => Drawn::Marked(mark),
+        }
+    }
+}
+
+pub(crate) fn links(ids: &Ids, run: &str) -> Vec<(Range<usize>, String)> {
+    let found = ids.in_text(run).into_iter();
     found.map(|(at, target)| (at, href(&target))).collect()
 }
 
+pub(crate) fn marked(
+    markdown: Markdown,
+    ids: &Ids,
+    named: impl Fn(&str) -> Vec<(Range<usize>, String)> + 'static,
+    t: &Tokens,
+) -> Markdown {
+    let (marks, plain, t) = (ids.clone(), ids.clone(), *t);
+    let named = Rc::new(named);
+    let named_in_code = named.clone();
+    markdown
+        .text_links(move |run| named(run))
+        .code_link(t.text_primary, move |code| {
+            let whole =
+                |(at, href): (Range<usize>, String)| (at == (0..code.len())).then_some(href);
+            named_in_code(code).into_iter().find_map(whole)
+        })
+        .link_mark(move |href| match marks.drawn(href) {
+            Drawn::Marked(mark) => Some(mark.icon(&t)),
+            Drawn::Ordinary | Drawn::Gone => None,
+        })
+        .link_plain(move |href| matches!(plain.drawn(href), Drawn::Gone))
+}
+
+pub(crate) fn span(span: Span, t: &Tokens) -> Span {
+    span.color(t.text_primary).underline(t.border_focus)
+}
+
+pub(crate) fn look(ids: &Ids, href: &str, t: &Tokens) -> Option<(Span, LinkPaint)> {
+    matches!(ids.drawn(href), Drawn::Marked(_)).then(|| {
+        (
+            span(Span::new(0, 0), t),
+            LinkPaint::new()
+                .color(t.text_primary)
+                .underline(t.text_primary),
+        )
+    })
+}
+
 pub(crate) fn follow(state: &mut State) {
-    let known = state.terminals.known_ids();
-    if state.readings.ids != *known {
-        state.readings.ids = known.clone();
+    let now = Sources {
+        known: state.terminals.known_ids().clone(),
+        facts: state.facts.clone(),
+    };
+    if state.readings.ids.named.take(now) {
+        state.readings.ids.revision += 1;
         state.readings.revision += 1;
     }
 }
@@ -104,12 +389,22 @@ fn mark(target: Subject, line: [f32; 4]) -> Mark {
     }
 }
 
-pub(crate) fn open(state: &mut State, target: Subject, tx: &mut Tx) {
-    if !state.terminals.knows(&target) {
-        tx.live_only();
-        return;
-    }
-    tx.find_links(href(&target), move |state: &mut State, links, tx| {
+/// Opens what a press on `href` names. A seed or a closed agent that no text has asked the home
+/// about is asked about first, and opens with the answer.
+pub(crate) fn open(state: &mut State, href: &str, mention: Mention, tx: &mut Tx) {
+    state.readings.opening = None;
+    let target = match mention {
+        Mention::Subject(target) if state.terminals.knows(&target) => target,
+        Mention::Subject(target) if state.terminals.awaits(&target) => {
+            state.readings.opening = Some(href.to_owned());
+            return crate::terminal::ask_about_unresolved(state, tx);
+        }
+        Mention::Bot(id) if state.facts.bots.iter().any(|bot| bot.id == id) => {
+            return open_bot(state, &id, tx);
+        }
+        _ => return cannot_find(state, href, tx),
+    };
+    tx.find_links(href, move |state: &mut State, links, tx| {
         let pressed = links.iter().find(|link| link.hovered);
         let pressed = pressed.or_else(|| links.iter().find(|link| link.focused));
         let line = pressed
@@ -118,6 +413,29 @@ pub(crate) fn open(state: &mut State, target: Subject, tx: &mut Tx) {
         let mark = mark(target, line.copied().unwrap_or_default());
         header_pop::open_mark(state, Place::words(state), mark, tx);
     });
+}
+
+fn cannot_find(state: &mut State, href: &str, tx: &mut Tx) {
+    let said = format!("attn cannot find {}", href.trim());
+    state.window.notify(said, tx);
+}
+
+pub(crate) fn answered(state: &mut State, told: bool, tx: &mut Tx) {
+    follow(state);
+    let Some(href) = state.readings.opening.take() else {
+        return;
+    };
+    match mention(&href) {
+        Some(mention) if told => open(state, &href, mention, tx),
+        _ => cannot_find(state, &href, tx),
+    }
+}
+
+pub(crate) fn open_bot(state: &mut State, id: &str, tx: &mut Tx) {
+    let bot = state.facts.bots.iter().find(|bot| bot.id == id);
+    if let Some(session) = bot.map(|bot| bot.session_id.clone()) {
+        crate::desktop::agent_card::select(state, &session, tx);
+    }
 }
 
 pub(crate) fn followed(state: &State) -> bool {

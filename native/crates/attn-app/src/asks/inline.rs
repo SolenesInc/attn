@@ -4,7 +4,7 @@ use attn_ui::Tokens;
 use pulldown_cmark::{Event, Parser, Tag, TagEnd};
 use rune::{El, Link, Span};
 
-use crate::markdown::ids;
+use crate::markdown::ids::{self, Drawn, Ids};
 use crate::terminal::Subject;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -30,7 +30,10 @@ impl Line {
         let urls = bare_urls(&line.text);
         line.link_where_free(urls);
         let named = found(&line.text);
-        line.link_where_free(named);
+        let (in_code, in_words) = named.into_iter().partition(|(at, _)| line.is_bare_code(at));
+        line.link_where_free(in_words);
+        line.marks
+            .extend(in_code.into_iter().map(|(at, href)| (at, Mark::Link(href))));
         line
     }
 
@@ -38,7 +41,7 @@ impl Line {
         parsed(source).map_or_else(|| source.to_owned(), |line| line.text)
     }
 
-    pub(crate) fn drawn(&self, el: El, t: &Tokens) -> El {
+    pub(crate) fn drawn(&self, el: El, ids: &Ids, t: &Tokens) -> El {
         if self.marks.is_empty() {
             return el;
         }
@@ -59,14 +62,20 @@ impl Line {
                     .map(|(_, mark)| mark)
                     .collect();
                 marks.sort_by_key(|mark| matches!(mark, Mark::Link(_)));
+                let linked = marks.iter().any(|mark| matches!(mark, Mark::Link(_)));
                 (!marks.is_empty()).then(|| {
                     marks
                         .into_iter()
                         .fold(Span::new(run[0], run[1]), |span, mark| match mark {
                             Mark::Strong => attn_ui::system::strong_span(span, Some(t)),
                             Mark::Emphasis => span.italic(),
+                            Mark::Code if linked => span.mono(),
                             Mark::Code => attn_ui::system::code_span(span, Some(t)),
-                            Mark::Link(_) => span.color(t.accent).underline(t.accent),
+                            Mark::Link(href) => match ids.drawn(href) {
+                                Drawn::Ordinary => span.color(t.accent).underline(t.accent),
+                                Drawn::Marked(_) => ids::span(span, t),
+                                Drawn::Gone => span,
+                            },
                         })
                 })
             })
@@ -74,16 +83,26 @@ impl Line {
         let code = self
             .marks
             .iter()
-            .filter(|(_, mark)| matches!(mark, Mark::Code))
+            .filter(|(at, mark)| {
+                matches!(mark, Mark::Code) && !self.links().any(|(linked, _)| linked == at)
+            })
             .map(|(at, _)| at.clone());
         let el = attn_ui::system::whole_code(el.spans(spans), &self.text, code);
         self.links().fold(el, |el, (at, href)| {
             let link = Link::new(at.clone(), href);
-            el.link(match ids::subject(href) {
-                Some(Subject::Seed(seed)) => link.help(format!("Open {seed} in the Garden")),
-                Some(Subject::Session(_)) => link,
-                None => link.help(href.to_owned()),
-            })
+            match (ids.drawn(href), ids::subject(href)) {
+                (Drawn::Gone, _) => el,
+                (Drawn::Ordinary, _) => el.link(link.help(href.to_owned())),
+                (Drawn::Marked(mark), subject) => {
+                    let link = match subject {
+                        Some(Subject::Seed(seed)) => {
+                            link.help(format!("Open {seed} in the Garden"))
+                        }
+                        _ => link,
+                    };
+                    el.inline_icon(at.start, mark.icon(t)).link(link)
+                }
+            }
         })
     }
 
@@ -96,6 +115,13 @@ impl Line {
             Mark::Link(href) => Some((at, href.as_str())),
             _ => None,
         })
+    }
+
+    fn is_bare_code(&self, at: &Range<usize>) -> bool {
+        let mut code = self.marks.iter();
+        let mut linked = self.links();
+        code.any(|(marked, mark)| matches!(mark, Mark::Code) && marked == at)
+            && !linked.any(|(linked, _)| linked.start < at.end && at.start < linked.end)
     }
 
     fn link_where_free(&mut self, found: Vec<(Range<usize>, String)>) {

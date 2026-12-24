@@ -811,6 +811,29 @@ pub fn seed(status: &str) -> &'static Icon {
     }
 }
 
+macro_rules! state {
+    ($name:ident, $body:expr) => {
+        pub static $name: Icon = Icon {
+            name: concat!("attn-", stringify!($name)),
+            view: 8.0,
+            body: $body,
+        };
+    };
+}
+
+state!(
+    STATE_DOT,
+    r#"<circle cx="4" cy="4" r="4" fill="currentColor"/>"#
+);
+state!(
+    STATE_RING,
+    r#"<circle cx="4" cy="4" r="3.25" fill="none" stroke="currentColor" stroke-width="1.5"/>"#
+);
+state!(
+    STATE_STRUCK,
+    r#"<circle cx="4" cy="4" r="2.75" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M.6 7.4 7.4.6" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>"#
+);
+
 macro_rules! stroked {
     ($name:literal, $body:literal) => {
         Icon {

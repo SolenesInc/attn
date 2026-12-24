@@ -132,6 +132,7 @@ pub(crate) struct Node<'a, S> {
     pub(crate) choice: Option<ChoiceParts<S>>,
     pub(crate) steps: Option<StepsParts<S>>,
     pub(crate) media: Option<MediaShown>,
+    pub(crate) doors: &'a SharedDoors,
 }
 
 pub(crate) fn apart(props: &Props) -> Apart {
@@ -189,6 +190,7 @@ pub(crate) fn build<S: 'static>(kind: &str, node: Node<S>) -> Result<El, String>
         choice,
         steps,
         media,
+        doors,
         ..
     } = node;
     let el: El = match kind {
@@ -230,6 +232,10 @@ pub(crate) fn build<S: 'static>(kind: &str, node: Node<S>) -> Result<El, String>
         "md" => Markdown::new(props.text("text").unwrap_or_default())
             .streaming(true)
             .style(attn_ui::system::note_style(t.text_primary, &t))
+            .on_link({
+                let doors = doors.clone();
+                move |_: &mut S, url: &str| doors.borrow_mut().open_link(url)
+            })
             .build(attn_ui::kit(&t))
             .key(key),
         "badge" => tinted_pill(
@@ -773,6 +779,7 @@ pub(crate) fn nodes<S: 'static>(doors: &SharedDoors) -> Vec<HostNode> {
                         choice: None,
                         steps: None,
                         media: None,
+                        doors: &doors,
                     },
                 )
             })

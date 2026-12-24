@@ -225,7 +225,7 @@ pub(crate) fn still(
     view: String,
     width: f32,
     content: &attn_client::TileContent,
-    (pictures, ids): (&Pictures, &crate::terminal::Known),
+    (pictures, ids): (&Pictures, &ids::Ids),
     t: &Tokens,
 ) -> Option<El> {
     let attn_client::TileContent {
@@ -426,10 +426,33 @@ pub(crate) fn linked(
     pictures: Rc<HashMap<String, Option<Image>>>,
     t: &Tokens,
 ) -> Markdown {
+    let (ids, styled, t) = (document.ids.clone(), document.clone(), *t);
+    let named = ids.clone();
+    let markdown = linked_unmarked(markdown, document, pictures, &t);
+    ids::marked(markdown, &ids, move |run| ids::links(&named, run), &t).link_style(move |href| {
+        ids::look(&styled.ids, href, &t).or_else(|| unfollowed(&styled, href, &t))
+    })
+}
+
+fn unfollowed(document: &Document, href: &str, t: &Tokens) -> Option<(Span, LinkPaint)> {
+    (!document.verdict(href).follows).then(|| {
+        (
+            Span::new(0, 0).color(t.text_primary),
+            LinkPaint::new().color(t.text_primary),
+        )
+    })
+}
+
+pub(crate) fn linked_unmarked(
+    markdown: Markdown,
+    document: Document,
+    pictures: Rc<HashMap<String, Option<Image>>>,
+    t: &Tokens,
+) -> Markdown {
     let help = document.clone();
-    let plain = document.clone();
-    let text_color = t.text_primary;
+    let styled = document.clone();
     let ids = document.ids.clone();
+    let tokens = *t;
     pictured(markdown, &document, pictures, t)
         .text_links(move |run| ids::links(&ids, run))
         .on_link_secondary({
@@ -442,14 +465,7 @@ pub(crate) fn linked(
             links::follow_pressed(state, &document, href, tx)
         })
         .link_help(move |href| help.verdict(href).help)
-        .link_style(move |href| {
-            (!plain.verdict(href).follows).then(|| {
-                (
-                    Span::new(0, 0).color(text_color),
-                    LinkPaint::new().color(text_color),
-                )
-            })
-        })
+        .link_style(move |href| unfollowed(&styled, href, &tokens))
 }
 
 pub(crate) fn pictured(

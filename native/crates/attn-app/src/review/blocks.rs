@@ -9,6 +9,7 @@ use pulldown_cmark::{Event, HeadingLevel, Options, Parser, Tag, TagEnd, TextMerg
 use rune::{El, Image, Link, Span, col, text};
 use rune_kit::markdown::Markdown;
 
+use crate::markdown::ids::{Drawn, Ids};
 use crate::markdown::{Document, ids, linked};
 
 pub(crate) fn is_document(path: &str) -> bool {
@@ -367,6 +368,13 @@ pub(crate) fn rewording(block: &Block) -> Option<Vec<(Op, Word)>> {
     (changed * 2 <= ops.len()).then_some(ops)
 }
 
+fn underlined(span: Span, ids: &Ids, href: &str, t: &Tokens) -> Span {
+    match ids.drawn(href) {
+        Drawn::Marked(_) => ids::span(span, t),
+        Drawn::Ordinary | Drawn::Gone => span.underline(t.accent),
+    }
+}
+
 fn worded(ops: &[(Op, Word)], key: String, document: &Document, t: &Tokens) -> El {
     let mut said = String::new();
     let (mut spans, mut strikes) = (Vec::new(), Vec::new());
@@ -393,7 +401,7 @@ fn worded(ops: &[(Op, Word)], key: String, document: &Document, t: &Tokens) -> E
                         }
                         _ => linked.push((start..end, href.to_owned())),
                     }
-                    span.underline(t.accent)
+                    underlined(span, &document.ids, href, t)
                 }
                 Mark::Delete => {
                     strikes.push((start, end, None));
@@ -407,8 +415,8 @@ fn worded(ops: &[(Op, Word)], key: String, document: &Document, t: &Tokens) -> E
             .any(|m| matches!(m, Mark::Code | Mark::Link))
         {
             for (at, href) in ids::links(&document.ids, &word.text) {
+                span = underlined(span, &document.ids, &href, t);
                 linked.push((start + at.start..start + at.end, href));
-                span = span.underline(t.accent);
             }
         }
         match op {
@@ -428,8 +436,13 @@ fn worded(ops: &[(Op, Word)], key: String, document: &Document, t: &Tokens) -> E
     let (pressed, document) = (document.clone(), document.clone());
     let worded = linked
         .into_iter()
-        .map(|(range, href)| Link::new(range, href))
-        .fold(text(said), El::link)
+        .fold(text(said), |said, (range, href)| {
+            let said = match document.ids.drawn(&href) {
+                Drawn::Marked(mark) => said.inline_icon(range.start, mark.icon(t)),
+                Drawn::Ordinary | Drawn::Gone => said,
+            };
+            said.link(Link::new(range, href))
+        })
         .on_link(
             move |state: &mut crate::State, href: &str, tx: &mut rune::Tx| {
                 crate::markdown::links::follow_pressed(state, &pressed, href, tx)

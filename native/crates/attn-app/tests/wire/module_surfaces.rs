@@ -7,7 +7,11 @@ use attn_protocol::{
 use attn_testkit::{Daemon, Target, World, message};
 use serde_json::json;
 
-use super::queue::{one_desktop, queue};
+use super::bots::{bot, bot_session};
+use super::ledger::shown_session;
+use super::markdown_ids::{opened_seeds, said};
+use super::queue::{one_desktop, queue, turn};
+use super::terminal_ids::{MAPPER, STRANGER, mapped, mapper, resolves};
 
 const MANIFEST: &str = include_str!("../../../../../internal/modules/testdata/board/module.toml");
 
@@ -387,5 +391,60 @@ fn an_outpost_session_surface_in_the_asks_panel_reads_pictures_from_its_host_and
             .into_iter()
             .any(|n| n.role == "image"),
         "the outpost picture draws in the asks panel"
+    );
+}
+
+#[test]
+fn a_press_on_a_link_in_a_surfaces_markdown_opens_the_agent_the_bot_the_seed_or_the_page_it_names()
+{
+    let mut state = with_the_board_sidebar(queue(one_desktop(vec![turn("a", 30)])), true);
+    let sessions = state.sessions.get_or_insert_default();
+    sessions.push(bot_session("s-ledger", "ledger", "Ledger", "idle"));
+    state.bots = Some(vec![bot("ledger", "Ledger", "s-ledger")]);
+    state.seeds = Some(vec![mapped()]);
+    let mut world = World::start(Daemon::scripted().state(state));
+    world.daemon.emit(the_board_module());
+    let text = format!(
+        "[Ada](attn://session/a), [Ledger](attn://bot/ledger), [the map](attn://seed/s-7k3f9m), \
+         [notes](https://example.test/notes), [the reviewer](attn://session/{MAPPER}) and \
+         [a stranger](attn://session/{STRANGER})"
+    );
+    world.daemon.emit(ModuleDataChangedEvent {
+        module: "board".into(),
+        profile_id: "work".into(),
+        changes: vec![ModuleDataChange {
+            path: vec!["board".into()],
+            value: Some(json!({"nodes": {
+                "prose": {"k": "md", "parent": "", "at": "a0", "p": {"text": text}},
+            }})),
+        }],
+        ..ModuleDataChangedEvent::new()
+    });
+    world.settle_until("the prose draws", |world| {
+        let screen = world.screen();
+        screen.find(Target::key("attn://bot/ledger")).is_some()
+    });
+    let press = |world: &mut World, link: &str| {
+        world.gesture(|app| app.click(Target::key(link)));
+        world.settle();
+    };
+    press(&mut world, "attn://session/a");
+    press(&mut world, "attn://bot/ledger");
+    assert_eq!(shown_session(&world), ["a", "s-ledger"]);
+    press(&mut world, "attn://seed/s-7k3f9m");
+    assert_eq!(opened_seeds(&world), ["s-7k3f9m"]);
+    press(&mut world, "https://example.test/notes");
+    assert_eq!(world.opened_links(), ["https://example.test/notes"]);
+
+    resolves(&world, vec![mapper()]);
+    press(&mut world, &format!("attn://session/{STRANGER}"));
+    let notice = world.screen().get(Target::key("notice.text"));
+    let said_gone = format!("attn cannot find attn://session/{STRANGER}");
+    assert_eq!(notice.name, Some(said_gone));
+    press(&mut world, &format!("attn://session/{MAPPER}"));
+    assert_eq!(
+        said(&world, "name").as_deref(),
+        Some("Map where uploads retry"),
+        "a closed agent nothing asked about opens with the home's answer"
     );
 }

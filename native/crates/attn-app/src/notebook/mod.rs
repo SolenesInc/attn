@@ -1977,8 +1977,8 @@ pub(crate) fn follow_document_link(
     href: &str,
     tx: &mut Tx,
 ) {
-    if let Some(target) = crate::markdown::ids::subject(href) {
-        crate::markdown::ids::open(state, target, tx);
+    if let Some(mention) = crate::markdown::ids::mention(href) {
+        crate::markdown::ids::open(state, href, mention, tx);
         return;
     }
     follow_link(state, &document.view, href, tx);

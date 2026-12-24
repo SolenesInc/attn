@@ -59,7 +59,7 @@ pub(crate) struct Kept {
     pub(crate) folds: BTreeMap<usize, bool>,
     pub(crate) copied: Option<usize>,
     pub(crate) width: Option<u32>,
-    pub(crate) ids: crate::terminal::Known,
+    pub(crate) ids: super::ids::Ids,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -86,7 +86,8 @@ pub struct Readings {
     pub(crate) reviews: crate::review::Reviews,
     pub(crate) finds: HashMap<String, super::find::Finding>,
     widths: HashMap<String, (u32, Shows)>,
-    pub(crate) ids: crate::terminal::Known,
+    pub(crate) ids: super::ids::Ids,
+    pub(super) opening: Option<String>,
     pub(crate) openers: crate::file_openers::Openers,
     pub(crate) revision: u64,
 }

@@ -1,0 +1,297 @@
+use attn_protocol::{
+    DesktopPane, DesktopTileContentMessage, GardenSeedsChangedMessage, ReviewBundle, Seed, Session,
+    SessionStateChangedMessage,
+};
+use attn_testkit::{Target, World, tree};
+use serde_json::{Value, json};
+
+use super::asks::{ask, mentions_answered, open_sheet, prose, question};
+use super::bots::{bot, bot_session, with_bots};
+use super::garden::document_reply;
+use super::ledger::ledger_daemon;
+use super::markdown_ids::{click, document, links, opened_seeds, reads, said, to};
+use super::terminal::{inputs, pane, showing};
+use super::terminal_ids::{
+    BUILDER, BUILDER_SHORT, MAPPER, SEED, STRANGER, agent, builder, mapped, mapper, resolves,
+    sessions_shown,
+};
+
+const READING: &str = "s-read77";
+const LEDGER: &str = "s-ledger";
+const ASSISTANT: &str = "sess-chat";
+const LEDGER_CHAT: &str = "chat.s-ledger.a1";
+const ASSISTANT_CHAT: &str = "chat.sess-chat.a1";
+
+fn every_mention() -> String {
+    format!(
+        "[Heron](attn://session/{BUILDER}) has [the map](attn://seed/{SEED}), \
+         [Ledger](attn://bot/ledger) counts, [the reviewer](attn://session/{MAPPER}) left. \
+         {BUILDER_SHORT} reads `{SEED}`. Nobody has [the old bug](attn://seed/s-g0ne77), \
+         [a stranger](attn://session/{STRANGER}) or [Penny](attn://bot/penny)."
+    )
+}
+
+fn known_links() -> Vec<(String, String)> {
+    vec![
+        to("Heron", &format!("attn://session/{BUILDER}")),
+        to("the map", &format!("attn://seed/{SEED}")),
+        to("Ledger", "attn://bot/ledger"),
+        to("the reviewer", &format!("attn://session/{MAPPER}")),
+        to(BUILDER_SHORT, &format!("attn-session:{BUILDER}")),
+        to(SEED, &format!("attn-seed:{SEED}")),
+    ]
+}
+
+const KNOWN_MARKS: [&str; 6] = [
+    "working",
+    "harvested seed",
+    "waiting input",
+    "closed",
+    "working",
+    "harvested seed",
+];
+
+fn start(tile: Value, asks: Vec<attn_protocol::Ask>) -> World {
+    let chat = |id: &str, session: &str| DesktopPane {
+        session_id: session.into(),
+        kind: "chat".into(),
+        ..pane(id, "")
+    };
+    let assistant = Session {
+        kind: "chat".into(),
+        ..agent(ASSISTANT, "Assistant")
+    };
+    let panes = vec![chat("bot", LEDGER), chat("chat", ASSISTANT)];
+    let mut state = with_bots(showing(panes, "daemon-1"), true);
+    state.desktops.as_mut().unwrap()[0].tree_json =
+        tree::row([tree::pane("bot"), tree::below(tree::pane("chat"), tile)]).to_string();
+    state.sessions = Some(vec![
+        bot_session(LEDGER, "ledger", "Ledger", "waiting_input"),
+        assistant,
+        builder(),
+        agent("s-other", "Someone else"),
+    ]);
+    state.bots = Some(vec![bot("ledger", "Ledger", LEDGER)]);
+    state.seeds = Some(vec![mapped(), other_seed("planted")]);
+    state.seeds_total = Some(2);
+    state.asks = Some(asks);
+    let daemon = ledger_daemon(state, vec![mapper()]);
+    daemon.on("seed_document_get", |r| {
+        let seed = if r["seed_id"] == READING {
+            Seed {
+                id: READING.into(),
+                title: "What the map says".into(),
+                body: every_mention(),
+                ..mapped()
+            }
+        } else {
+            mapped()
+        };
+        document_reply(r, Some(seed))
+    });
+    let mut world = World::start_sized(daemon, (1800.0, 900.0));
+    resolves(&world, vec![mapper()]);
+    world.open_desktop();
+    world
+}
+
+fn other_seed(status: &str) -> Seed {
+    Seed {
+        id: "s-0ther7".into(),
+        title: "Something else".into(),
+        status: status.into(),
+        ..mapped()
+    }
+}
+
+fn says(world: &mut World, session: &str, text: &str) {
+    let rows = json!([{"_tag": "assistant", "id": "a1", "entry": 1, "text": text}]);
+    let timeline = json!({"conversation": "c1", "rows": rows, "state": {}});
+    let load = json!([{"_tag": "timeline", "timeline": timeline}]);
+    (world.daemon).deliver(&format!("wire-client/{session}"), 1, true, &load);
+    world.settle();
+}
+
+fn marks(world: &World, within: &str) -> Vec<String> {
+    let parts = world.screen().descendants(Target::key(within)).into_iter();
+    parts
+        .filter(|n| n.role == "image")
+        .filter_map(|n| n.name)
+        .collect()
+}
+
+fn assert_mentions_are_marked(world: &World, within: &str) {
+    assert_eq!(links(world, within), known_links(), "{within}");
+    assert_eq!(marks(world, within), KNOWN_MARKS, "{within}");
+}
+
+fn chatting() -> World {
+    let mut world = start(document(), vec![]);
+    says(&mut world, LEDGER, &every_mention());
+    says(&mut world, ASSISTANT, &every_mention());
+    world
+}
+
+#[test]
+fn a_chat_marks_each_thing_its_agent_names_with_its_state_and_leaves_what_is_gone_as_words() {
+    let world = chatting();
+    assert_mentions_are_marked(&world, LEDGER_CHAT);
+    assert_mentions_are_marked(&world, ASSISTANT_CHAT);
+    let asked = world.daemon.sent_of("resolve_sessions");
+    let of_mapper = asked.iter().filter(|r| r.to_string().contains(MAPPER));
+    assert_eq!(of_mapper.count(), 1, "a closed session is asked for once");
+}
+
+#[test]
+fn a_press_on_a_mention_opens_the_agent_the_bots_chat_the_seed_or_the_closed_agents_card() {
+    let mut world = chatting();
+    click(&mut world, &format!("attn://session/{BUILDER}"));
+    assert_eq!(sessions_shown(&world), [BUILDER]);
+    click(&mut world, "attn://bot/ledger");
+    assert_eq!(sessions_shown(&world), [BUILDER, LEDGER]);
+    click(&mut world, &format!("attn://seed/{SEED}"));
+    assert_eq!(opened_seeds(&world), [SEED]);
+    click(&mut world, &format!("attn://session/{MAPPER}"));
+    assert_eq!(
+        said(&world, "name").as_deref(),
+        Some("Map where uploads retry")
+    );
+    assert_eq!(inputs(&world), []);
+}
+
+fn page_of_the_reading_seed() -> Value {
+    json!({"type": "tile", "tile_id": "m", "tile_kind": "seed", "tile_params": READING})
+}
+
+#[test]
+fn a_seeds_page_and_a_review_mark_what_they_name() {
+    let mut world = start(page_of_the_reading_seed(), vec![]);
+    world.settle();
+    assert_mentions_are_marked(&world, "tile.m");
+
+    let mut world = start(document(), vec![]);
+    world.daemon.emit(DesktopTileContentMessage {
+        desktop_id: "d1".into(),
+        tile_id: "m".into(),
+        tile_kind: "markdown".into(),
+        path: "/work/plan.md".into(),
+        content: format!(
+            "---\nattn: review\nrepository: /repo\n---\n\n{}\n",
+            every_mention()
+        ),
+        review: Some(ReviewBundle {
+            frame: "brief".into(),
+            repository: "/repo".into(),
+            head: "9f3a7e2".into(),
+            ..ReviewBundle::default()
+        }),
+        ..DesktopTileContentMessage::new()
+    });
+    world.settle();
+    assert_mentions_are_marked(&world, "tile.m");
+}
+
+#[test]
+fn a_mention_in_an_editor_is_an_ordinary_link_that_opens_what_it_names() {
+    let mut world = start(document(), vec![]);
+    reads(&mut world, &every_mention());
+    assert!(links(&world, "tile.m").contains(&to("Ledger", "attn://bot/ledger")));
+    assert_eq!(marks(&world, "tile.m"), Vec::<String>::new());
+    click(&mut world, "attn://bot/ledger");
+    click(&mut world, &format!("attn://session/{BUILDER}"));
+    assert_eq!(sessions_shown(&world), [LEDGER, BUILDER]);
+}
+
+#[test]
+fn code_that_is_a_link_in_an_ask_stays_the_one_link_it_was_written_as() {
+    let site = "https://example.test/map";
+    let written = format!("[`{SEED}`](attn://seed/{SEED}) or [`{SEED}`]({site})?");
+    let mut world = start(
+        document(),
+        vec![ask(
+            "a-1",
+            ASSISTANT,
+            "Which one?",
+            30,
+            vec![question("q1", "one", &written, &["Yes", "No"])],
+        )],
+    );
+    mentions_answered(&world, &[(SEED, SEED)]);
+    open_sheet(&mut world);
+    assert_eq!(
+        links(&world, "asks.ask"),
+        [to(SEED, &format!("attn://seed/{SEED}")), to(SEED, site)]
+    );
+    assert_eq!(marks(&world, "asks.ask"), ["harvested seed"]);
+}
+
+#[test]
+fn an_ask_marks_what_its_words_and_its_questions_name_and_a_bot_opens_from_it() {
+    let asks = vec![ask(
+        "a-1",
+        ASSISTANT,
+        "Which one?",
+        30,
+        vec![
+            prose(&every_mention()),
+            question("q1", "one", &every_mention(), &["Yes", "No"]),
+        ],
+    )];
+    let mut world = start(document(), asks);
+    mentions_answered(&world, &[(SEED, SEED)]);
+    open_sheet(&mut world);
+    let twice = |once: Vec<(String, String)>| [once.clone(), once].concat();
+    assert_eq!(links(&world, "asks.ask"), twice(known_links()));
+    assert_eq!(marks(&world, "asks.ask"), KNOWN_MARKS.repeat(2));
+    click(&mut world, "attn://bot/ledger");
+    assert_eq!(sessions_shown(&world), [LEDGER]);
+}
+
+fn turns(world: &mut World, id: &str, state: &str) {
+    let mut session = match id {
+        BUILDER => builder(),
+        id => agent(id, "Someone else"),
+    };
+    session.state = state.into();
+    world.daemon.emit(SessionStateChangedMessage {
+        session,
+        ..SessionStateChangedMessage::new()
+    });
+    world.settle();
+}
+
+fn garden(world: &mut World, seeds: Vec<Seed>, order: &[&str]) {
+    world.daemon.emit(GardenSeedsChangedMessage {
+        profile_id: "work".into(),
+        order: order.iter().map(|id| (*id).to_owned()).collect(),
+        seeds,
+        total: 2,
+        ..GardenSeedsChangedMessage::new()
+    });
+    world.settle();
+}
+
+#[test]
+fn a_mark_follows_the_state_of_what_it_marks() {
+    let mut world = chatting();
+    turns(&mut world, BUILDER, "pending_approval");
+    let growing = Seed {
+        status: "growing".into(),
+        ..mapped()
+    };
+    garden(&mut world, vec![growing], &[SEED, "s-0ther7"]);
+    for chat in [LEDGER_CHAT, ASSISTANT_CHAT] {
+        assert_eq!(
+            marks(&world, chat),
+            [
+                "pending approval",
+                "growing seed",
+                "waiting input",
+                "closed",
+                "pending approval",
+                "growing seed"
+            ]
+        );
+    }
+    assert!(world.runtime_is_at_rest());
+}

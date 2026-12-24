@@ -109,6 +109,7 @@ mod wire {
     mod markdown;
     mod markdown_annotations;
     mod markdown_ids;
+    mod mentions;
     mod migration_failure;
     mod module_about;
     mod module_commands;

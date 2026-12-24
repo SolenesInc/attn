@@ -293,6 +293,19 @@ pub fn mix_srgb(a: Color, b: Color, t: f32) -> Color {
     }
 }
 
+/// The ink of a seed's drawing in `status`.
+pub fn seed_state(status: &str, t: &Tokens) -> Color {
+    match status {
+        "planted" => mix_srgb(t.text_secondary, t.warning, 0.23),
+        "growing" => mix_srgb(t.text_primary, t.success, 0.5),
+        "parked" => mix_srgb(t.text_secondary, t.accent, 0.3),
+        "harvested" => mix_srgb(t.text_primary, t.warning, 0.55),
+        "withered" => mix_srgb(t.text_secondary, t.error, 0.34),
+        "plot" => t.text_secondary,
+        _ => t.text_tertiary,
+    }
+}
+
 fn c(value: &str) -> Color {
     rune::color::hex(value).unwrap_or_else(|| panic!("token {value:?} is not a hex color"))
 }

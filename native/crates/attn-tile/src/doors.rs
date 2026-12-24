@@ -169,6 +169,18 @@ impl Doors {
         }
     }
 
+    /// Has attn open the link `url` that the person pressed in the screen's own text.
+    pub(crate) fn open_link(&mut self, url: &str) {
+        self.calls.push(Call {
+            owner: None,
+            command: "link.open".to_owned(),
+            args: Data::Map(BTreeMap::from([("url".to_owned(), Data::from(url))])),
+            write: None,
+            unprompted: false,
+            done: Done::Surface(Box::new(|_, _| {})),
+        });
+    }
+
     /// Whether the screen asked for something that the host takes in its next poll.
     pub(crate) fn asks(&self) -> bool {
         !self.calls.is_empty() || !self.names_submitted.is_empty()

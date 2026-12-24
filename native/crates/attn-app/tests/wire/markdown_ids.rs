@@ -24,7 +24,7 @@ const TO_SEED: &str = "attn-seed:s-7k3f9m";
 const AGENT_CARD: &str = "words.agent-card";
 const SEED_CARD: &str = "words.seed-card";
 
-fn reads(world: &mut World, text: &str) {
+pub(super) fn reads(world: &mut World, text: &str) {
     world.daemon.emit(DesktopTileContentMessage {
         desktop_id: "d1".into(),
         tile_id: "m".into(),
@@ -36,7 +36,7 @@ fn reads(world: &mut World, text: &str) {
     world.settle();
 }
 
-fn document() -> Value {
+pub(super) fn document() -> Value {
     json!({
         "type": "tile",
         "tile_id": "m",
@@ -93,7 +93,7 @@ fn start(text: &str) -> World {
     )
 }
 
-fn links(world: &World, within: &str) -> Vec<(String, String)> {
+pub(super) fn links(world: &World, within: &str) -> Vec<(String, String)> {
     let parts = world.screen().descendants(Target::key(within));
     parts
         .into_iter()
@@ -106,11 +106,11 @@ fn linked(world: &World) -> Vec<(String, String)> {
     links(world, "tile.m")
 }
 
-fn to(words: &str, href: &str) -> (String, String) {
+pub(super) fn to(words: &str, href: &str) -> (String, String) {
     (words.to_owned(), href.to_owned())
 }
 
-fn click(world: &mut World, link: &str) {
+pub(super) fn click(world: &mut World, link: &str) {
     world.gesture(|app| app.click(Target::key(link)));
 }
 
@@ -125,7 +125,7 @@ fn rest_on(world: &mut World, link: &str) {
     world.advance(Duration::from_millis(200));
 }
 
-fn said(world: &World, part: &str) -> Option<String> {
+pub(super) fn said(world: &World, part: &str) -> Option<String> {
     let key = format!("{AGENT_CARD}.picked.{part}");
     world.screen().find(Target::key(key))?.name
 }
@@ -143,7 +143,7 @@ fn has_keyboard(world: &World, key: &str) -> bool {
     world.screen().focused().and_then(|n| n.key).as_deref() == Some(key)
 }
 
-fn opened_seeds(world: &World) -> Vec<String> {
+pub(super) fn opened_seeds(world: &World) -> Vec<String> {
     let sent = world.daemon.sent_of("open_seed");
     sent.iter()
         .map(|r| r["seed_id"].as_str().unwrap().to_owned())

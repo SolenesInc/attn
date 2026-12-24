@@ -702,6 +702,7 @@ impl<S: 'static> Walk<'_, S> {
                 choice,
                 steps,
                 media,
+                doors: &self.place.doors,
             },
         );
         let el = match built {

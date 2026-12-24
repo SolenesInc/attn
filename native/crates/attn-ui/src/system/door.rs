@@ -33,6 +33,12 @@ pub(crate) fn icon_at(glyph: impl Into<rune::IconSource>, points: f32) -> El {
     rune::icon(glyph, points)
 }
 
+/// `glyph` in a line of text, `size` high with `gap` before the word after it, each with a
+/// receipt of its own.
+pub(crate) fn inline_icon(glyph: &'static rune::Icon, size: f32, gap: f32) -> rune::InlineIcon {
+    rune::InlineIcon::glyph(glyph).size(size).gap(gap)
+}
+
 /// A mark of [`crate::glyph`] drawn as text `size` high, one line tall.
 pub(crate) const fn mark(size: IconSize) -> TextStyle {
     TextStyle::new(size.pt(), 400.0).lh(size.pt())
