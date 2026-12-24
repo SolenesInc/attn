@@ -454,7 +454,7 @@ impl Store {
         to: Option<i64>,
         now: SystemTime,
     ) -> Result<(Taken, Written, Result<(), Error>), Error> {
-        let mut state = self.state();
+        let state = self.state();
         state.access(name)?;
         let module = self.module(fs, &state, profile, name)?;
         let mut history = self.history(fs, profile, name)?;
@@ -483,7 +483,7 @@ impl Store {
         }
         let key = (profile.to_owned(), name.to_owned());
         if !written.not_run {
-            let found = state.found.remove(&key);
+            let found = self.found.lock().remove(&key);
             taken.problems_changed = found.is_some_and(|found| !found.problems.is_empty());
         }
         match self.module(fs, &state, profile, name) {

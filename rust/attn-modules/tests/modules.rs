@@ -2,6 +2,8 @@
 #![allow(clippy::disallowed_methods)]
 
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Barrier};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use attn_markdown::json::Value as Kept;
@@ -192,6 +194,44 @@ fn a_file_whose_name_is_not_utf_8_is_never_left_out_unsaid() {
         };
         assert_eq!(refused.code, modules::codes::BAD_FOLDER);
         assert_eq!(refused.problems[0].file, "caf\u{fffd}.csv");
+    });
+}
+
+#[test]
+fn a_call_that_reads_no_folder_answers_while_the_store_is_held() {
+    let temp = tempfile::tempdir().expect("a folder");
+    let store = Store::new(temp.path().to_str().expect("a path"));
+    let name = modules::built_ins()[0];
+    let holds_first = Arc::new(AtomicBool::new(true));
+    let (entered, release) = (Arc::new(Barrier::new(2)), Arc::new(Barrier::new(2)));
+    let gate: modules::Gate = {
+        let (entered, release) = (entered.clone(), release.clone());
+        Arc::new(move || {
+            if holds_first.swap(false, Ordering::SeqCst) {
+                entered.wait();
+                release.wait();
+            }
+            Ok(())
+        })
+    };
+    store.set_built_in_gate(name, gate.clone());
+
+    std::thread::scope(|threads| {
+        let held = threads.spawn(|| attn_rt::files::here(|fs| store.get(fs, "work", name)));
+        entered.wait();
+
+        store.access(name).expect("the built-in module is on");
+        store
+            .built_in_refusal(name)
+            .expect("the built-in module is on");
+        store.set_built_in_gate(name, gate.clone());
+        store.set_plugin_module_gate(gate.clone());
+        store.set_plugin_modules(BTreeMap::new());
+        assert_eq!(store.plugin_module_names(), Vec::<String>::new());
+        assert_eq!(store.problems("work", name), Vec::new());
+
+        release.wait();
+        held.join().expect("the held call").expect("the module");
     });
 }
 

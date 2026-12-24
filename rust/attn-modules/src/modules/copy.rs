@@ -296,7 +296,7 @@ impl Store {
         now: SystemTime,
         taken: &mut Taken,
     ) -> Result<(), Error> {
-        let mut state = self.state();
+        let state = self.state();
         if state.removed_profiles.contains(profile) {
             return Err(not_found(name).into());
         }
@@ -341,7 +341,7 @@ impl Store {
             hash,
             problems: Vec::new(),
         };
-        let replaced = state.found.insert(key, found);
+        let replaced = self.found.lock().insert(key, found);
         taken.problems_changed = replaced.is_some_and(|found| !found.problems.is_empty());
         taken.module = self.module(fs, &state, profile, name)?;
         Ok(())

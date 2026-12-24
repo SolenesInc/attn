@@ -87,18 +87,19 @@ impl Store {
 
     /// Keeps what a take found in the module's folder, none for no folder, and says whether its problems changed.
     fn keep_found(&self, profile: &str, name: &str, found: Option<FoundFolder>) -> bool {
-        let mut state = self.state();
+        let state = self.state();
+        let mut kept = self.found.lock();
         let key = (profile.to_owned(), name.to_owned());
-        let before = state.found.get(&key).map(|found| found.problems.clone());
+        let before = kept.get(&key).map(|found| found.problems.clone());
         let before = before.unwrap_or_default();
         match found {
             Some(found) if !state.removed_profiles.contains(profile) => {
                 let changed = before != found.problems;
-                state.found.insert(key, found);
+                kept.insert(key, found);
                 changed
             }
             _ => {
-                state.found.remove(&key);
+                kept.remove(&key);
                 !before.is_empty()
             }
         }
@@ -106,8 +107,8 @@ impl Store {
 
     /// What the last take of the module's folder found wrong with it.
     pub fn problems(&self, profile: &str, name: &str) -> Vec<Problem> {
-        let state = self.state();
-        let found = state.found.get(&(profile.to_owned(), name.to_owned()));
+        let kept = self.found.lock();
+        let found = kept.get(&(profile.to_owned(), name.to_owned()));
         found
             .map(|found| found.problems.clone())
             .unwrap_or_default()

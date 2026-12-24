@@ -1,9 +1,11 @@
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::ops::Deref;
+use std::sync::Arc;
 use std::time::SystemTime;
 
 use attn_rt::files::Fs;
 use attn_rt::golang::{filepath, parse_rfc3339, quote, rfc3339_nano, tolerant_text};
+use parking_lot::{Mutex, MutexGuard, RwLock};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use sha2::{Digest, Sha256};
 
@@ -195,16 +197,28 @@ pub(super) struct FoundFolder {
     pub(super) problems: Vec<Problem>,
 }
 
-#[derive(Default)]
-pub(super) struct State {
+/// What attn and plugins ship, and whether each may be used now.
+#[derive(Clone, Default)]
+pub(super) struct Shipped {
     plugin_modules: BTreeMap<String, Arc<ShippedModule>>,
     plugin_gate: Option<Gate>,
     gates: BTreeMap<String, Gate>,
-    pub(super) found: BTreeMap<(String, String), FoundFolder>,
-    pub(super) removed_profiles: BTreeSet<String>,
 }
 
-impl State {
+/// The store's lock, held by a call that reads or writes a profile's folders, with what was shipped when it took it.
+pub(super) struct State<'a> {
+    pub(super) removed_profiles: MutexGuard<'a, BTreeSet<String>>,
+    shipped: Shipped,
+}
+
+impl Deref for State<'_> {
+    type Target = Shipped;
+    fn deref(&self) -> &Shipped {
+        &self.shipped
+    }
+}
+
+impl Shipped {
     fn built_in_refusal(&self, name: &str) -> Result<(), Error> {
         match self.gates.get(name) {
             Some(gate) if built_in(name) => gate(),
@@ -247,7 +261,9 @@ impl State {
 /// by the hash of its content. Its calls block.
 pub struct Store {
     root: String,
-    state: Mutex<State>,
+    state: Mutex<BTreeSet<String>>,
+    shipped: RwLock<Shipped>,
+    pub(super) found: Mutex<BTreeMap<(String, String), FoundFolder>>,
 }
 
 impl Store {
@@ -255,6 +271,8 @@ impl Store {
         Store {
             root: root.to_owned(),
             state: Mutex::default(),
+            shipped: RwLock::default(),
+            found: Mutex::default(),
         }
     }
 
@@ -262,25 +280,33 @@ impl Store {
         &self.root
     }
 
-    pub(super) fn state(&self) -> MutexGuard<'_, State> {
-        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    pub(super) fn state(&self) -> State<'_> {
+        let removed_profiles = self.state.lock();
+        State {
+            removed_profiles,
+            shipped: self.shipped_now(),
+        }
+    }
+
+    fn shipped_now(&self) -> Shipped {
+        self.shipped.read().clone()
     }
 
     pub fn set_plugin_module_gate(&self, gate: Gate) {
-        self.state().plugin_gate = Some(gate);
+        self.shipped.write().plugin_gate = Some(gate);
     }
 
     pub fn set_built_in_gate(&self, name: &str, gate: Gate) {
-        self.state().gates.insert(name.to_owned(), gate);
+        self.shipped.write().gates.insert(name.to_owned(), gate);
     }
 
     pub fn built_in_refusal(&self, name: &str) -> Result<(), Error> {
-        self.state().built_in_refusal(name)
+        self.shipped_now().built_in_refusal(name)
     }
 
     /// Refuses a name no module has, and a built-in module whose setting is off.
     pub fn access(&self, name: &str) -> Result<(), Error> {
-        self.state().access(name)
+        self.shipped_now().access(name)
     }
 
     pub fn set_plugin_modules(&self, provided: BTreeMap<String, PluginModule>) {
@@ -298,11 +324,11 @@ impl Store {
             (name, Arc::new(module))
         };
         let modules = provided.into_iter().map(shipped).collect();
-        self.state().plugin_modules = modules;
+        self.shipped.write().plugin_modules = modules;
     }
 
     pub fn plugin_module_names(&self) -> Vec<String> {
-        self.state().plugin_modules.keys().cloned().collect()
+        self.shipped.read().plugin_modules.keys().cloned().collect()
     }
 
     pub fn folder(&self, profile: &str, name: &str) -> String {
@@ -439,7 +465,7 @@ impl Store {
             return Err(not_found(name).into());
         }
         let key = (profile.to_owned(), name.to_owned());
-        if let Some(found) = state.found.get(&key)
+        if let Some(found) = self.found.lock().get(&key)
             && !module.folder.is_empty()
         {
             module.problems = found.problems.clone();
@@ -498,7 +524,7 @@ impl Store {
 
     /// Deletes one of the profile's own modules, its folder and its versions.
     pub fn remove(&self, fs: &Fs, profile: &str, name: &str) -> Result<(), Error> {
-        let mut state = self.state();
+        let state = self.state();
         state.access(name)?;
         if state.is_built_in(name) {
             let message =
@@ -523,7 +549,9 @@ impl Store {
         ] {
             remove_all(fs, &owned)?;
         }
-        state.found.remove(&(profile.to_owned(), name.to_owned()));
+        self.found
+            .lock()
+            .remove(&(profile.to_owned(), name.to_owned()));
         Ok(())
     }
 
@@ -534,7 +562,7 @@ impl Store {
         }
         let mut state = self.state();
         state.removed_profiles.insert(profile.to_owned());
-        state.found.retain(|(of, _), _| of != profile);
+        self.found.lock().retain(|(of, _), _| of != profile);
         Ok(remove_all(fs, &filepath::join(&[&self.root, profile]))?)
     }
 

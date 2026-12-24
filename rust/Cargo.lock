@@ -297,6 +297,7 @@ dependencies = [
  "base64 0.23.1",
  "flate2",
  "libyaml-safer",
+ "parking_lot",
  "regex",
  "serde",
  "serde_json",
