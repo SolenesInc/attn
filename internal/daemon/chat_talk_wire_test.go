@@ -417,6 +417,7 @@ func TestAChatSendInFlightWhenTheClientSwitchesProfileStillReachesTheChat(t *tes
 
 	delivering := w.PauseAt(pausepoint.SessionInputDelivering)
 	handed := w.PassesOf(pausepoint.SessionInputHanded)
+	sending := len(observer.Log())
 	app.Send(protocol.ChatSendMessage{
 		Cmd:       protocol.CmdChatSend,
 		RequestID: "send-before-switch",
@@ -427,6 +428,7 @@ func TestAChatSendInFlightWhenTheClientSwitchesProfileStillReachesTheChat(t *tes
 	selectProfile(app, side.ID)
 	delivering.Release()
 	<-handed
+	turnEnded(observer, session, sending)
 
 	requireTalked(t, "follow-up send", talkToChat(observer, "after-switch", protocol.ChatSendMessage{
 		Cmd:       protocol.CmdChatSend,
