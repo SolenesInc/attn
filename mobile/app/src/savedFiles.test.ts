@@ -1,9 +1,17 @@
+import { it as effectIt } from '@effect/vitest'
+import { toBase64Url } from 'attn-phone-core/bytes'
+import { fileChunkBytes } from 'attn-phone-core/files'
 import {
   HomeGatewayFileKind,
   HomeGatewayFileOpenedEvent,
   type HomeGatewayFileOpened,
 } from 'attn-phone-core/homeGateway/generated'
-import { describe, expect, it } from 'vitest'
+import { homeFilesApi } from 'attn-phone-core/link'
+import { FakeCloudRelay, socketsOf } from 'attn-phone-core/test/fakeCloudRelay'
+import * as nobleCrypto from 'attn-phone-core/test/nobleCrypto'
+import { Effect, Fiber, Queue, Stream } from 'effect'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { Phone, type FileNews } from './Phone'
 import { fileKeptMs, folderOf, saving } from './savedFiles'
 
 const phoneFiles = () => {
@@ -11,10 +19,14 @@ const phoneFiles = () => {
   const opened = new Map<string, number>()
   return {
     paths: () => [...held.keys()],
+    bytesOf: (path: string) => held.get(path),
+    put: (path: string, bytes: Array<number>) => void held.set(path, bytes),
     opened,
     held: (path: string) => held.get(path)?.length ?? -1,
     append: (path: string, bytes: Uint8Array) => void held.set(path, [...(held.get(path) ?? []), ...bytes]),
+    remove: (path: string) => void held.delete(path),
     rename: (path: string, to: string) => {
+      if (held.has(to)) throw new Error(`“${path}” couldn’t be moved to “${to}”`)
       held.set(to, held.get(path)!)
       held.delete(path)
     },
@@ -59,6 +71,28 @@ describe('a file saved on the phone', () => {
     expect([...files.opened.values()]).toEqual([now + 5])
   })
 
+  it('starts again when the saved part is longer than the file', () => {
+    const files = phoneFiles()
+    saving(files, 'home', link, report).part.append(new Uint8Array(5))
+
+    const { part, finish } = saving(files, 'home', link, report)
+    expect(part.bytes).toBe(0)
+    part.append(Uint8Array.of(1, 2, 3, 4))
+    expect(files.bytesOf(finish(now).path)).toEqual([1, 2, 3, 4])
+  })
+
+  it('puts a finished file in the place of one with a wrong size', () => {
+    const files = phoneFiles()
+    const { path } = saving(files, 'home', link, { ...report, bytes: 0 }).finish(now)
+    files.put(path, [9, 9, 9, 9, 9, 9])
+
+    const { part, finish } = saving(files, 'home', link, report)
+    part.append(Uint8Array.of(1, 2, 3, 4))
+    finish(now)
+    expect(files.bytesOf(path)).toEqual([1, 2, 3, 4])
+    expect(files.paths()).toEqual([path])
+  })
+
   it('keeps another version of the file, another link and another home apart', () => {
     const files = phoneFiles()
     const pathOf = (...[pairing, from, opened]: [string, typeof link, HomeGatewayFileOpened]) => {
@@ -93,4 +127,171 @@ describe('a file saved on the phone', () => {
     const { path } = saving(files, 'home', link, { ...report, name, media_type, bytes: 0 }).finish(now)
     expect(path.split('/').slice(2)).toEqual([savedAs])
   })
+})
+
+const run = Array.from({ length: fileChunkBytes * 9 + 7 }, (_, i) => (i * 7) % 256)
+
+const chunkFrame = (requestId: string, bytes: ReadonlyArray<number>) => {
+  const id = new TextEncoder().encode(requestId)
+  return Uint8Array.from([0x06, id.length, ...id, ...bytes])
+}
+
+type OpenedFileStream = {
+  readonly until: (seen: (news: FileNews) => boolean) => Effect.Effect<FileNews>
+  readonly leave: Effect.Effect<void>
+}
+
+const onPairedPhone = <E>(
+  body: (world: {
+    readonly files: ReturnType<typeof phoneFiles>
+    readonly open: (target: string) => Effect.Effect<OpenedFileStream>
+    readonly holdChunks: () => void
+    readonly releaseChunks: (atMost?: number) => void
+  }) => Effect.Effect<void, E>,
+) =>
+  Effect.gen(function* () {
+    const files = phoneFiles()
+    const cloudRelay = new FakeCloudRelay()
+    cloudRelay.welcomeApi = homeFilesApi
+    let holds = false
+    const held: Array<() => void> = []
+    cloudRelay.onCommand = (socket, message) => {
+      const request_id = String(message['request_id'])
+      if (message.cmd === 'file_open')
+        socket.toPhone({
+          event: 'file_opened',
+          request_id,
+          file: request_id,
+          name: 'run.mp4',
+          kind: 'video',
+          media_type: 'video/mp4',
+          bytes: run.length,
+          version: 'v-1',
+        })
+      if (message.cmd === 'file_chunk') {
+        const offset = Number(message['offset'])
+        const bytes = run.slice(offset, offset + Number(message['length']))
+        const answer = () => socket.toPhoneBytes(chunkFrame(request_id, bytes))
+        if (holds) held.push(answer)
+        else answer()
+      }
+    }
+    vi.stubGlobal('WebSocket', socketsOf(cloudRelay))
+    vi.stubGlobal('expo', {
+      modules: {
+        AttnCrypto: nobleCrypto,
+        AttnKeychain: { get: async () => null, set: async () => {} },
+        AttnFiles: files,
+      },
+    })
+    yield* Effect.scoped(
+      Effect.gen(function* () {
+        const phone = yield* Phone
+        const online = yield* Queue.unbounded<void>()
+        yield* phone
+          .link({
+            id: 'home',
+            cloud: 'https://cloud.example',
+            homeId: 'home',
+            homeNoisePub: toBase64Url(cloudRelay.homeNoisePub),
+            homeName: 'Mac',
+            profileId: 'p',
+            pairedAt: 1,
+          })
+          .pipe(
+            Stream.runForEach((event) =>
+              event._tag === 'Welcomed' ? Queue.offer(online, undefined) : Effect.void,
+            ),
+            Effect.forkScoped,
+          )
+        yield* Queue.take(online)
+        yield* body({
+          files,
+          holdChunks: () => void (holds = true),
+          releaseChunks: (atMost = Infinity) => {
+            if (atMost === Infinity) holds = false
+            for (const answer of held.splice(0, atMost)) answer()
+          },
+          open: (target) =>
+            Effect.gen(function* () {
+              const told = yield* Queue.unbounded<FileNews>()
+              const screen = yield* phone.openFile('home', { shownBy: { ask_id: 'a-1' }, target }).pipe(
+                Stream.runForEach((news) => Queue.offer(told, news)),
+                Effect.forkDetach,
+              )
+              const until = (seen: (news: FileNews) => boolean): Effect.Effect<FileNews> =>
+                Effect.filterOrElse(Queue.take(told), seen, () => until(seen))
+              return { until, leave: Fiber.interrupt(screen) }
+            }),
+        })
+      }),
+    ).pipe(Effect.provide(Phone.layer))
+  })
+
+const received =
+  (bytes: number) =>
+  (news: FileNews): boolean =>
+    news._tag === 'Receiving' && news.received === bytes
+const ended = (news: FileNews) => news._tag !== 'Receiving'
+
+describe('a file on its way to the phone', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  effectIt.live('goes on whole for the screen that opened its link last', () =>
+    onPairedPhone(({ files, open, holdChunks, releaseChunks }) =>
+      Effect.gen(function* () {
+        holdChunks()
+        const first = yield* open('run.mp4')
+        yield* first.until(received(0))
+        releaseChunks(1)
+        yield* first.until(received(fileChunkBytes))
+        const second = yield* open('run.mp4')
+        yield* second.until(received(fileChunkBytes))
+        releaseChunks()
+
+        expect(yield* first.until(ended)).toMatchObject({ _tag: 'Failed', refused: true })
+        const saved = yield* second.until(ended)
+        if (saved._tag !== 'Saved') throw new Error(`the second screen heard ${JSON.stringify(saved)}`)
+        expect(files.paths()).toEqual([saved.file.path])
+        expect(files.bytesOf(saved.file.path)).toEqual(run)
+      }),
+    ),
+  )
+
+  effectIt.live('stops arriving when its screen is left', () =>
+    onPairedPhone(({ files, open, holdChunks, releaseChunks }) =>
+      Effect.gen(function* () {
+        holdChunks()
+        const left = yield* open('left.mp4')
+        yield* left.until(received(0))
+        releaseChunks(1)
+        yield* left.until(received(fileChunkBytes))
+        yield* left.leave
+        releaseChunks()
+
+        const next = yield* open('next.mp4')
+        yield* next.until(ended)
+        const parts = files.paths().filter((path) => path.endsWith('.part'))
+        expect(parts.map((path) => files.held(path))).toEqual([fileChunkBytes])
+      }),
+    ),
+  )
+
+  effectIt.live('says in a sentence that the phone could not save it, and opens it at the next try', () =>
+    onPairedPhone(({ files, open }) =>
+      Effect.gen(function* () {
+        vi.spyOn(console, 'error').mockImplementation(() => {})
+        vi.spyOn(files, 'rename').mockImplementationOnce((path) => {
+          throw new Error(`“${path}” couldn’t be moved`)
+        })
+        const failed = yield* Effect.flatMap(open('run.mp4'), ({ until }) => until(ended))
+        expect(failed).toMatchObject({ _tag: 'Failed', refused: false })
+        expect(failed).toHaveProperty('message', expect.stringMatching(/^[^“]*run\.mp4[^“]*$/))
+        const retried = yield* Effect.flatMap(open('run.mp4'), ({ until }) => until(ended))
+        expect(retried).toMatchObject({ _tag: 'Saved' })
+      }),
+    ),
+  )
 })

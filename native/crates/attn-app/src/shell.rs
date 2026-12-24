@@ -42,6 +42,11 @@ pub struct WindowEphemeral {
     pub(crate) words: crate::markdown::ids::Pointed,
     pub(crate) terminal_vis: Option<crate::visibility::TerminalVisibilityKey>,
     pub(crate) acting_override: Option<Holder>,
+    pub(crate) merging: Option<crate::home::pull_requests::Merging>,
+    pub(crate) snooze: Option<crate::sidebar::snooze::Menu>,
+    pub(crate) harness_menu: Option<crate::harness_menu::Open>,
+    pub(crate) rename: Option<crate::sidebar::rename::Rename>,
+    pub(crate) removing_bot: Option<crate::sidebar::bots::Removing>,
 }
 
 #[derive(Default)]
@@ -76,8 +81,6 @@ pub struct Window {
     pub(crate) shows_asked: u64,
     pub home_snoozed_open: bool,
     pub(crate) countdowns: std::collections::HashMap<String, attn_ui::blocks::Countdown>,
-    pub(crate) snooze: Option<crate::sidebar::snooze::Menu>,
-    pub(crate) harness_menu: Option<crate::harness_menu::Open>,
     pub(crate) bar_peek: crate::sidebar::bar_peek::Hover,
     pub(crate) queue_bar_room: std::cell::RefCell<crate::sidebar::crowding::Room>,
     pub(crate) launching: crate::picker::Launching,
@@ -86,7 +89,6 @@ pub struct Window {
     pub(crate) width: crate::sidebar::width::Width,
     pub(crate) reorder: Option<crate::sidebar::reorder::Reorder>,
     pub(crate) session_menu: Option<crate::sidebar::session_menu::Menu>,
-    pub(crate) rename: Option<crate::sidebar::rename::Rename>,
     pub(crate) context_cap: Option<crate::context_cap::ContextCap>,
     pub(crate) sender_pairing: crate::sender_pairing::SenderPairing,
     pub(crate) tile: Option<crate::desktop::TileWindow>,

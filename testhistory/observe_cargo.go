@@ -13,7 +13,14 @@ import (
 const (
 	CargoSuiteUnit       = "cargo ."
 	CargoLinkedSuiteUnit = "cargo rust/attnd-linked"
+	CargoRustSuiteUnit   = "cargo rust"
 )
+
+var CargoSuiteWorkspaces = map[string]string{
+	CargoSuiteUnit:       "native",
+	CargoLinkedSuiteUnit: "rust/attnd-linked",
+	CargoRustSuiteUnit:   "rust",
+}
 
 type cargoMessage struct {
 	Reason     string      `json:"reason"`

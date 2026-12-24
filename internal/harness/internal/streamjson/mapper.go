@@ -749,8 +749,9 @@ func (fx *effects) refuse(err error) {
 	}
 	fx.m.logf("the agent cannot run this chat: %v", err)
 	fx.refused = true
-	message := "attn could not start the agent: " + err.Error()
-	inputs, entries := chat.Unsent(fx.stored, message, fx.at())
+	unsent := chat.NotStarted(fx.m.h.def.ID(), err.Error())
+	message := unsent.Why()
+	inputs, entries := chat.Unsent(fx.stored, unsent, fx.at())
 	fx.st.Input(inputs...)
 	fx.st.Change(entries...)
 	fx.st.RefuseStart(message)
@@ -834,13 +835,13 @@ func (fx *effects) Ended(e claudesdk.Ended) {
 
 func (fx *effects) lostSession() {
 	at := fx.at()
-	message := "Claude Code had no conversation to resume"
-	inputs, entries := chat.Unsent(fx.stored, message, at)
+	unsent := chat.NotStarted(fx.m.h.def.ID(), "Claude Code had no conversation to resume")
+	inputs, entries := chat.Unsent(fx.stored, unsent, at)
 	fx.st.Input(inputs...)
 	fx.st.Change(entries...)
 	for _, in := range fx.stored {
 		if in.Compact != "" {
-			fx.st.Compacted(in.ID, message)
+			fx.st.Compacted(in.ID, unsent.Why())
 		}
 	}
 	fx.st.Change(chatlog.Add{ID: "reset/" + fx.m.agent.ID, Data: chatlog.Notice{Event: chatlog.NoticeReset, Text: "Claude Code could not resume its conversation, so the next prompt starts a new one", At: at}})

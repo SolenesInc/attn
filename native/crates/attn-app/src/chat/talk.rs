@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::ops::Range;
 use std::sync::Arc;
 
-use attn_client::{Chat, RowKind};
+use attn_client::{Chat, Row, RowKind};
 use attn_protocol::{
     ChatContinueMessage, ChatModelMessage, ChatPicture, ChatResultMessage, ChatSendMessage,
     ChatStopMessage,
@@ -520,13 +520,13 @@ fn apply_slash_command(state: &mut State, pane: &str, session: &str, name: &str,
     tx.focus(composer_key(pane), false);
 }
 
-fn ended_unanswered(chat: &Chat) -> bool {
-    idle(chat)
-        && chat
-            .rows()
-            .rev()
-            .find(|row| row.kind() != Some(RowKind::Card))
-            .is_some_and(|row| row.kind() == Some(RowKind::End))
+/// The end of the last run, while Continue would take it up again.
+pub(super) fn ended_unanswered(chat: &Chat) -> Option<&Row> {
+    chat.rows()
+        .rev()
+        .find(|row| row.kind() != Some(RowKind::Card))
+        .filter(|row| idle(chat) && row.kind() == Some(RowKind::End))
+        .map(|row| &**row)
 }
 
 pub(super) fn talk_of<'a>(state: &'a mut State, session: &str) -> &'a mut Talk {
@@ -789,7 +789,7 @@ fn let_go(state: &mut State, session: &str, id: &str, tx: &mut Tx) {
     let still_uploading = talk_of(state, session).uploading.remove(id);
     images::forget_chat(state, session, id);
     if !still_uploading {
-        crate::asks::attach::discard_upload(state, id, tx);
+        crate::uploads::discard_upload(state, id, tx);
     }
 }
 
@@ -833,7 +833,7 @@ fn send_click(state: &mut State, session: &str, tx: &mut Tx) {
     send(state, session, tx);
 }
 
-fn continue_click(state: &mut State, session: &str, tx: &mut Tx) {
+pub(super) fn continue_click(state: &mut State, session: &str, tx: &mut Tx) {
     if stop_guarded(state, session) {
         return;
     }
@@ -1878,7 +1878,7 @@ pub(super) fn run_scoped(
             super::toggle_background(state, session);
             true
         }
-        crate::keymap::ScopedCommand::ChatContinue if ended_unanswered(chat) => {
+        crate::keymap::ScopedCommand::ChatContinue if ended_unanswered(chat).is_some() => {
             continue_run(state, session, tx);
             true
         }
@@ -2388,7 +2388,7 @@ fn composer_actions(
             stop,
         ));
     } else {
-        if ended_unanswered(chat) {
+        if ended_unanswered(chat).is_some() {
             acts.push(act(
                 &icon::PLAY,
                 "Continue",

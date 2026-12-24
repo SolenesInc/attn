@@ -1,0 +1,26 @@
+[workspace]
+resolver = "3"
+members = ["attn-rt", "attn-script", "attnd"]
+exclude = ["attnd-linked"]
+
+[workspace.lints.clippy]
+all = { level = "deny", priority = -1 }
+type_complexity = "allow"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+panic = "unwind"
+strip = "debuginfo"
+
+[profile.dev]
+panic = "unwind"
+debug = "line-tables-only"
+
+# As Go builds QuickJS. On x86-64, in a script's 512 KB of stack a plain recursion gets 726 calls deep at 2, as in Go, and 628 at 3.
+[profile.release.package.rquickjs-sys]
+opt-level = 2
+
+[profile.dev.package.rquickjs-sys]
+opt-level = 2

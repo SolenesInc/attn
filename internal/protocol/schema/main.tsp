@@ -1240,17 +1240,8 @@ model QuickCaptureRecord {
   attachments: Attachment[];
   read_at?: string;
 }
-enum QuickCaptureDraftState { staged, ready }
-model QuickCaptureDraftAsset {
-  capture_id: string;
-  attachment_id: string;
-  name: string;
-  state: QuickCaptureDraftState;
-  next_offset: safeint;
-}
 model QuickCaptureListResult {
   items: QuickCaptureRecord[];
-  draft_assets: QuickCaptureDraftAsset[];
   next_cursor?: string;
 }
 @extension("x-on", #{ home: true })
@@ -2124,6 +2115,9 @@ model FsWriteMessage {
   content: string;
   base_hash?: string; // omitted = create-only; present = hash-CAS edit
   root?: string; // Absolute directory to operate under; omitted/empty = the notebook root.
+  // The profile the edit was made in; omitted = the one the client shows. Only the authenticated attn app
+  // may name another, so that an edit made just before a profile switch is still saved.
+  profile_id?: string;
   request_id?: string; // set by the WS frontend to correlate the result event
 }
 
@@ -5924,6 +5918,8 @@ model TileDocument {
 
 // Hash-CAS write of a tile's document on the machine that holds it. profile_id and editor are set as they
 // are on tile_document_read, and the machine refuses a file of attn's own or of another profile's Notebook.
+// Unlike a read, a save, review_edit too, may name a profile other than the one the app shows, so that an
+// edit made just before a profile switch is still saved.
 @extension("x-on", #[#{ machine: "host" }, #{ here: true }])
 model TileDocumentWriteMessage {
   cmd: "tile_document_write";
@@ -7266,12 +7262,13 @@ enum DraftKind {
   chat: "chat",
   ask: "ask",
   annotations: "annotations",
+  quick_capture: "quick_capture",
 }
 
-// Where a draft belongs. id names a chat's session, an ask, or the session whose
-// terminal is annotated. A chat's draft goes when the chat closes, an ask's when
-// the ask is answered or closed, and a session's annotations when attn forgets
-// the session.
+// Where a draft belongs. id names a chat's session, an ask, the session whose
+// terminal is annotated, or the profile a quick capture is written in. A chat's
+// draft goes when the chat closes, an ask's when the ask is answered or closed,
+// and a session's annotations when attn forgets the session.
 model DraftOwner {
   kind: DraftKind;
   id: string;
@@ -7287,6 +7284,7 @@ model Draft {
   chat?: ChatDraft;
   ask?: AskDraft;
   annotations?: AnnotationsDraft;
+  quick_capture?: QuickCaptureDraft;
   // The files the draft names that were uploaded with attachment_put, as the
   // daemon holds them now. The daemon fills it in and ignores it in a save.
   files?: DraftFile[];
@@ -7302,6 +7300,15 @@ model DraftFile {
 model AskDraft {
   answers: AskAnswer[];
   note?: string;
+  attachments?: string[];
+}
+
+// A quick capture not sent. It is sent under capture_id, which owns its files.
+// Without member_id it goes to the profile's chief.
+model QuickCaptureDraft {
+  capture_id: string;
+  text: string;
+  member_id?: string;
   attachments?: string[];
 }
 
@@ -13553,6 +13560,10 @@ model ChatEndRow {
   // Why, when a screen acts on it: signed_out offers to sign in again;
   // rate_limited names the limit in rateLimit.
   reason?: string;
+  // The agent did not start, and message is its error alone.
+  notStarted?: boolean;
+  // The id of the harness that ran it, which the chat may have left since.
+  harness?: string;
   rateLimit?: ChatRateLimit;
   // As a turn row's.
   at?: safeint;

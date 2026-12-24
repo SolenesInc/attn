@@ -124,6 +124,7 @@ jobs:
         run: |
           /tmp/attnd-linux-amd64 --version
           file /tmp/attnd-linux-amd64 /tmp/attn-linux-amd64
+          scripts/check-attnd-is-go.sh /tmp/attnd-linux-amd64
 
       - name: Upload Linux amd64 daemon
         env:
@@ -213,6 +214,7 @@ jobs:
         run: |
           /tmp/attnd-linux-arm64 --version
           file /tmp/attnd-linux-arm64 /tmp/attn-linux-arm64
+          scripts/check-attnd-is-go.sh /tmp/attnd-linux-arm64
 
       - name: Upload Linux arm64 daemon
         env:

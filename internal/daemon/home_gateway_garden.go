@@ -23,26 +23,11 @@ import (
 
 const homeGatewayClosedSeedShownFor = 24 * time.Hour
 
-func (d *Daemon) homeGatewaySendGardenChange(conn *homeGatewayConn) error {
-	read, err := d.homeGatewayReadGarden(conn)
-	if err != nil {
-		return err
-	}
-	if err := d.homeGatewaySendGarden(conn, read); err != nil {
-		return err
-	}
-	return d.homeGatewaySendGardenModuleData(conn, read)
-}
-
-func (d *Daemon) homeGatewayReadGarden(conn *homeGatewayConn) (gardenRead, error) {
+func (d *Daemon) homeGatewaySendGarden(conn *homeGatewayConn) error {
 	read, err := d.readGarden(conn.phone.ProfileID)
-	if docstore.IsUndeclaredCollection(err) {
-		return gardenRead{}, nil
+	if err != nil && !docstore.IsUndeclaredCollection(err) {
+		return err
 	}
-	return read, err
-}
-
-func (d *Daemon) homeGatewaySendGarden(conn *homeGatewayConn, read gardenRead) error {
 	ids := []string{}
 	seeds := map[string]homegateway.HomeGatewaySeed{}
 	shownSince := d.gardenTime().Add(-homeGatewayClosedSeedShownFor)
@@ -244,6 +229,18 @@ func (d *Daemon) homeGatewaySeedGet(conn *homeGatewayConn, command homegateway.H
 		return homeGatewaySend(conn, homegateway.HomeGatewaySeedError{Event: "seed_error", RequestID: command.RequestID, Message: err.Error()})
 	}
 	return conn.sendRaw(frame)
+}
+
+func (d *Daemon) homeGatewaySeedLookup(conn *homeGatewayConn, command homegateway.HomeGatewaySeedLookup) error {
+	result := homegateway.HomeGatewaySeedLookupResult{Event: "seed_lookup_result", RequestID: command.RequestID, Seeds: []homegateway.HomeGatewaySeed{}}
+	read, found, err := d.lookUpSeeds(conn.phone.ProfileID, command.Ids, nil)
+	if err != nil {
+		result.Error = protocol.Ptr(err.Error())
+	}
+	for _, seed := range found {
+		result.Seeds = append(result.Seeds, read.homeGatewaySeed(seed, conn.api))
+	}
+	return homeGatewaySend(conn, result)
 }
 
 func (d *Daemon) homeGatewaySeedDetail(conn *homeGatewayConn, command homegateway.HomeGatewaySeedGet) (homegateway.HomeGatewaySeedDetail, error) {

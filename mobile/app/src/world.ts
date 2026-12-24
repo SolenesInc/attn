@@ -18,8 +18,6 @@ import type {
   HomeGatewayAskWhenOp as WhenOp,
   HomeGatewayChatStopTarget,
   HomeGatewayCrewMemberBetweenSessions,
-  HomeGatewayDataChange,
-  HomeGatewayModule,
   HomeGatewayPushBellScope,
   HomeGatewayPushLevel,
   HomeGatewayPushPrefs,
@@ -43,7 +41,6 @@ import type {
 } from 'attn-phone-core/link'
 import type { FileLink } from 'attn-phone-core/files'
 import type { ImageSource } from 'attn-phone-core/images'
-import type { Fed, ModuleSave } from 'attn-phone-core/moduleData'
 import type { Pairing } from 'attn-phone-core/pairing'
 import type { CrewMemberBetweenSessions, QueueSession } from 'attn-phone-core/queue'
 import { Effect, Layer, Queue, Stream } from 'effect'
@@ -58,8 +55,6 @@ import {
   PhoneError,
   type FileNews,
   type HomeCommand,
-  type ModuleSaved,
-  type PhoneModuleData,
   type PushEvent,
 } from './Phone'
 import type { PushHome, PushTap, PushToken } from 'attn-phone-core/push'
@@ -439,7 +434,6 @@ export type Call =
       readonly stopped?: { readonly target: HomeGatewayChatStopTarget; readonly requestId: string }
     } & Pending<void>)
   | ({ readonly kind: 'timing'; readonly reps: number } & Pending<string>)
-  | ({ readonly kind: 'moduleTiming'; readonly instance: string } & Pending<string>)
 
 export type Terminal = {
   readonly pairingId: string
@@ -471,8 +465,6 @@ type Options = {
   readonly unreadablePairings?: string
   readonly pairingsLoad?: 'answered' | 'pending'
   readonly platform?: 'android' | 'ios'
-  /** What an earlier run of the app saved of its module screens, as `savedModuleData` gives it. */
-  readonly moduleData?: PhoneModuleData
 }
 
 const sendingFailure = (message: string) => new PhoneError({ message })
@@ -482,7 +474,6 @@ const makeWorld = (options: Options) =>
     let stored: ReadonlyArray<Pairing> = options.pairings ?? []
     const saves: Array<ReadonlyArray<Pairing>> = []
     let saveFailure: string | null = null
-    let storedModuleData: PhoneModuleData = options.moduleData ?? {}
     const calls: Array<Call> = []
     const sent: Array<{ readonly pairingId: string; readonly command: HomeCommand }> = []
     const reconciled: Array<{
@@ -490,7 +481,6 @@ const makeWorld = (options: Options) =>
       readonly profileId: string
       readonly activeIds: ReadonlyArray<string>
     }> = []
-    const fedModules: Array<{ readonly instance: string; readonly fed: Fed }> = []
     const terminals: Array<Terminal> = []
     const posted: Array<{ readonly node: unknown; readonly message: unknown }> = []
     const injected: Array<string> = []
@@ -521,7 +511,6 @@ const makeWorld = (options: Options) =>
       })
     const pushEvents = yield* Queue.unbounded<PushEvent>()
     const taps = yield* Queue.unbounded<PushTap>()
-    const moduleSaves = yield* Queue.unbounded<ModuleSaved>()
 
     const pending = <A, E extends PhoneError | ImageRefusedError = PhoneError>(
       call: (answer: Pending<A>) => Call,
@@ -615,17 +604,6 @@ const makeWorld = (options: Options) =>
       forgetOldFiles: (pairings) => Effect.sync(() => void filesKeptFor.push(pairings.map(({ id }) => id))),
       copy: (text) => pending((answer) => ({ kind: 'copy', text, ...answer })),
       timing: (reps) => pending((answer) => ({ kind: 'timing', reps, ...answer })),
-      loadModuleData: Effect.sync(() => storedModuleData),
-      saveModuleData: (data) =>
-        Effect.sync(() => {
-          storedModuleData = data
-        }),
-      moduleSaves: Stream.fromQueue(moduleSaves),
-      feedModule: (instance, fed) =>
-        Effect.sync(() => {
-          fedModules.push({ instance, fed })
-        }),
-      moduleTiming: (instance) => pending((answer) => ({ kind: 'moduleTiming', instance, ...answer })),
       watchArtifact: (pairingId, artifactId) =>
         Stream.unwrap(
           Effect.map(artifactChangesOf(pairingId, artifactId), (changes) => {
@@ -786,10 +764,6 @@ const makeWorld = (options: Options) =>
       garden: (seeds: ReadonlyArray<GardenSeed>) =>
         linkEvent(pairing.id, { _tag: 'Garden', seeds: seeds.map(gatewaySeed) }),
       seedChanged: (seedId: string) => linkEvent(pairing.id, { _tag: 'SeedChanged', seedId }),
-      modules: (modules: ReadonlyArray<HomeGatewayModule>) =>
-        linkEvent(pairing.id, { _tag: 'ModuleSources', modules }),
-      attnData: (changes: ReadonlyArray<HomeGatewayDataChange>) =>
-        linkEvent(pairing.id, { _tag: 'AttnData', changes }),
       artifactChanged: (
         artifactId: string,
         change: Omit<ArtifactChange, 'receiver'> & { readonly receiver?: boolean },
@@ -898,11 +872,6 @@ const makeWorld = (options: Options) =>
       pending: () => calls.map(describeCall),
       sent: (cmd?: string) => sent.filter((entry) => cmd === undefined || entry.command.cmd === cmd),
       reconciled: () => reconciled,
-      fedModules: () => fedModules,
-      /** The native view of a module screen gives data to save. */
-      moduleSaves: (instance: string, saves: ReadonlyArray<ModuleSave>) =>
-        Effect.andThen(Queue.offer(moduleSaves, { instance, saves }), settle),
-      savedModuleData: () => storedModuleData,
       saves: () => saves,
       failSaves: (message: string | null) => {
         saveFailure = message
@@ -1004,8 +973,6 @@ const describeCall = (call: Call) => {
       return { kind: call.kind, sessionId: call.sessionId, asked: call.asked, answered: call.answered }
     case 'timing':
       return { kind: call.kind, reps: call.reps }
-    case 'moduleTiming':
-      return { kind: call.kind, instance: call.instance }
   }
 }
 

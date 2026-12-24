@@ -371,6 +371,13 @@ func callForShownProfile[R any](d *Daemon, shown, asked string, msg protocol.Pla
 	return Call[R](d.life.Context(), d.router(), msg)
 }
 
+func callForSave[R any](d *Daemon, call appCall, madeIn string, msg protocol.Placed) (R, error) {
+	if call.trusted {
+		return Call[R](d.life.Context(), d.router(), msg)
+	}
+	return callForShownProfile[R](d, call.profile, madeIn, msg)
+}
+
 func (d *Daemon) handleTileDocumentReadWS(call appCall, msg *protocol.TileDocumentReadMessage) {
 	client := call.client
 	result := protocol.TileDocumentReadResultMessage{Event: protocol.EventTileDocumentReadResult, RequestID: msg.RequestID}
@@ -490,7 +497,7 @@ func (d *Daemon) handleTileDocumentWriteWS(call appCall, msg *protocol.TileDocum
 		})
 		return
 	}
-	result, err := callForShownProfile[protocol.TileDocumentWriteResultMessage](d, call.profile, msg.ProfileID, *msg)
+	result, err := callForSave[protocol.TileDocumentWriteResultMessage](d, call, msg.ProfileID, *msg)
 	if err != nil {
 		result = protocol.TileDocumentWriteResultMessage{
 			Event: protocol.EventTileDocumentWriteResult,

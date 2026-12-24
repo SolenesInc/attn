@@ -50,6 +50,8 @@ func (h *handler) compactionUpdate(s *step, u *acpconn.CompactionUpdate, got rec
 
 func (h *handler) finishCompactRun(s *step, end *chatlog.End) {
 	comp := h.tail.Compaction()
+	failure := *end
+	failure.Message = compactFailureMessage(end.Message)
 	if comp.Open() {
 		if end.Outcome == chatlog.Answered {
 			comp = s.EndCompaction(comp, chatlog.NoticeCompacted, "")
@@ -58,7 +60,7 @@ func (h *handler) finishCompactRun(s *step, end *chatlog.End) {
 			h.compactedInstructions(s)
 			end.Context = nil
 		} else {
-			comp = s.EndCompaction(comp, chatlog.NoticeCompactionFailed, compactFailureMessage(end.Message))
+			comp = s.EndCompaction(comp, chatlog.NoticeCompactionFailed, failure.Why())
 			h.tail.SetCompaction(comp)
 		}
 	}
@@ -68,12 +70,12 @@ func (h *handler) finishCompactRun(s *step, end *chatlog.End) {
 		case comp != nil && comp.Event() == chatlog.NoticeCompactionFailed:
 			failed = cmp.Or(comp.Of().Message, "compaction failed")
 		case end.Outcome != chatlog.Answered:
-			failed = cmp.Or(compactFailureMessage(end.Message), "compaction failed")
+			failed = cmp.Or(failure.Why(), "compaction failed")
 		}
 		s.Compacted(h.turn.CompactInput, failed)
 	}
 	if end.Outcome != chatlog.Answered && end.Reason == "" {
-		end.Outcome, end.Message = chatlog.Answered, ""
+		end.Outcome, end.NotStarted, end.Message = chatlog.Answered, false, ""
 	}
 }
 

@@ -1,6 +1,6 @@
 # Write or change a module
 
-A module is a folder in your profile, declared by `module.toml`, that adds screens, data, commands, and programs to attn.
+A module is a folder in your profile, declared by `module.toml`, that adds screens, data, commands, and programs to attn. A module's screens show only in the desktop app, for now.
 
 Read the part you need before editing:
 

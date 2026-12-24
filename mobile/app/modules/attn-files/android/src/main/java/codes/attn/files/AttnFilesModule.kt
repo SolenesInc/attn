@@ -35,6 +35,8 @@ class AttnFilesModule : Module() {
       if (!saved.at(path).renameTo(saved.at(to))) throw FilesFailure("attn could not save the file")
     }
 
+    Function("remove") { path: String -> saved.remove(path) }
+
     Function("uri") { path: String -> Uri.fromFile(saved.at(path)).toString() }
 
     Function("openedAt") { folder: String, at: Double -> saved.openedAt(folder, at.toLong()) }
@@ -76,6 +78,11 @@ class Saved(private val root: File) {
     val file = at(path)
     file.parentFile?.mkdirs()
     FileOutputStream(file, true).use { it.write(bytes) }
+  }
+
+  fun remove(path: String) {
+    val file = at(path)
+    if (file.exists() && !file.delete()) throw FilesFailure("attn could not remove the file")
   }
 
   fun openedAt(folder: String, at: Long) {

@@ -530,7 +530,7 @@ impl World {
                 state.use_system_probe(system);
                 state.use_sound_player(player);
                 state.cache_logos_in(data_dir.join("cache").join("harness-logos"));
-                state.copy_drafts_in(data_dir.join("drafts"));
+                state.copy_drafts_in(&data_dir);
                 state.log_input_to(&data_dir.join("debug"));
             });
         }
@@ -1432,13 +1432,6 @@ impl World {
     /// Whether the platform would show the Quick Capture panel's window.
     pub fn capture_shown(&self) -> bool {
         self.capture_window.shown()
-    }
-
-    /// Lets the world settle while Quick Capture copies a file whose source the test holds, such
-    /// as a FIFO no one has written yet. Releasing the hold settles until the copies finish.
-    pub fn hold_capture_copies(&mut self, held: bool) {
-        self.ensure_capture().copies_held = held;
-        self.settle();
     }
 
     /// How often the shown Quick Capture panel asked the system for the keyboard back.

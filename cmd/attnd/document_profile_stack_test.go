@@ -40,6 +40,10 @@ func TestAMarkdownDocumentIsReadAndSavedOnlyForTheProfileItIsOpenTo(t *testing.T
 	pair, apps := pairWithSide(t)
 	app, side := apps["Default"], apps["Side"]
 	shown := app.SelectedProfile()
+	third := testworld.Request(pair.Home.App(), protocol.ProfileCreateMessage{Cmd: protocol.CmdProfileCreate, RequestID: "third", Name: "Third"}, protocol.EventProfileActionResult, func(r protocol.ProfileActionResultMessage) bool { return r.RequestID == "third" })
+	if !third.Success {
+		t.Fatalf("create Third: %+v", third)
+	}
 	seed := plant(t, pair.Home, "Side notes", "--profile", "Side")
 	copied := filepath.Join(reportedCopy(t, pair.Outpost, seed.ID, "--profile", "Side"), "note.md")
 	mine := plant(t, pair.Home, "Default notes", "--profile", "Default")
@@ -79,9 +83,19 @@ func TestAMarkdownDocumentIsReadAndSavedOnlyForTheProfileItIsOpenTo(t *testing.T
 		refused("the app", app, named(kept, shown), kept, "data folder")
 		refused("the app", app, named(machine.others, shown), machine.others, "another profile's Notebook")
 		refused("the app", app, named(through, shown), through, "another profile's Notebook")
-		refused("the app as a profile it does not show", app, named(machine.others, side.SelectedProfile()), machine.others, "another profile")
+		refused("the app for a third profile", app, named(machine.others, third.Profile.ID), machine.others, "another profile")
 		refused("a client that is not the app", pair.Home.App(), named(plain, shown), plain, "authenticated attn app")
 		refused("a client that is not the app and names no profile", pair.Home.App(), func() documentRequest { return documentRequest{"path": plain}.on(machine.host) }, plain, "authenticated attn app")
+
+		writeFileAt(t, machine.others, "# held\n")
+		madeInSide := named(machine.others, side.SelectedProfile())
+		if read := madeInSide().readBy(app); read.Success || !strings.Contains(protocol.Deref(read.Error), "another profile") {
+			t.Errorf("on %s, the app reading Side's file while it shows Default answered success=%v %q, want it refused", machine.name, read.Success, protocol.Deref(read.Error))
+		}
+		if saved := madeInSide().savedBy(app, "# edited in Side\n", "# held\n"); !saved.Success || protocol.Deref(saved.Conflict) {
+			t.Errorf("on %s, the app saving an edit made in Side while it shows Default answered %+v (%s)", machine.name, saved, protocol.Deref(saved.Error))
+		}
+		requireContent(t, machine.others, "# edited in Side\n")
 
 		for _, path := range []string{plain, machine.own} {
 			writeFileAt(t, path, "# held\n")

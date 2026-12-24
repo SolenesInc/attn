@@ -44,6 +44,15 @@ const savedName = ({ name, media_type }: HomeGatewayFileOpened) => {
   return media_type === 'image/jpeg' && /\.png$/i.test(plain) ? plain.replace(/\.png$/i, '.jpg') : plain
 }
 
+const writing = <A>(name: string, write: () => A): A => {
+  try {
+    return write()
+  } catch (error) {
+    console.error('attn could not save a file on this phone', error)
+    throw new Error(`This phone could not save ${name}. Check that it has free space.`)
+  }
+}
+
 export type Saving = {
   readonly file: OpenedFile
   readonly part: SavedPart
@@ -62,17 +71,25 @@ export const saving = (
   const path = `${folder}/${name}`
   const arriving = `${folder}.part`
   const whole = files.held(path) === opened.bytes
-  if (!whole) files.append(arriving, new Uint8Array(0))
+  if (!whole)
+    writing(file.name, () => {
+      if (files.held(arriving) > opened.bytes) files.remove(arriving)
+      files.append(arriving, new Uint8Array(0))
+    })
   return {
     file,
     part: {
       bytes: whole ? opened.bytes : files.held(arriving),
-      append: (bytes) => files.append(arriving, bytes),
+      append: (bytes) => writing(file.name, () => files.append(arriving, bytes)),
     },
-    finish: (now) => {
-      if (!whole) files.rename(arriving, path)
-      files.openedAt(folder, now)
-      return { ...file, path, uri: files.uri(path), keptUntil: now + fileKeptMs }
-    },
+    finish: (now) =>
+      writing(file.name, () => {
+        if (!whole) {
+          files.remove(path)
+          files.rename(arriving, path)
+        }
+        files.openedAt(folder, now)
+        return { ...file, path, uri: files.uri(path), keptUntil: now + fileKeptMs }
+      }),
   }
 }

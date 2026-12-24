@@ -197,6 +197,8 @@ impl Written {
 impl Kept for Written {
     const KIND: &'static str = "annotations";
 
+    type Keeper = State;
+
     fn find<'a>(state: &'a mut State, session: &str) -> Option<&'a mut Written> {
         state.terminals.written(session)
     }

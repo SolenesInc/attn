@@ -101,7 +101,7 @@ pub use chat::{
     chat_stash_row, chat_stash_shoulder, folded_body, minimap_preview, minimap_tick, person_said,
     said_chip, spaced_row, thought_row, thought_said, within_work, work_line, work_rail,
 };
-pub use checklist::{Checklist, StepMark};
+pub use checklist::{Checklist, StepMark, error_box};
 pub use choices::{Choices, swatches};
 pub use columns::Columns;
 pub use crew_pill::{ActivePill, ChiefSetup, RestingDoes, RestingPill, SetupPill};

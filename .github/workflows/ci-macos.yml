@@ -36,6 +36,7 @@ jobs:
       carried: ${{ steps.select.outputs.carried }}
       cli: ${{ steps.select.outputs.cli }}
       native_macos: ${{ steps.select.outputs.native_macos }}
+      rust_macos: ${{ steps.select.outputs.rust_macos }}
       pty_upgrade_macos: ${{ steps.select.outputs.pty_upgrade_macos }}
       app_acceptance: ${{ steps.select.outputs.app_acceptance }}
       native_release: ${{ steps.select.outputs.native_release }}
@@ -82,6 +83,13 @@ jobs:
           group: native_macos
           key: macos-${{ steps.keys.outputs.native_macos }}
 
+      - name: Look up rust_macos's macOS pass record
+        if: steps.keys.outputs.rust_macos
+        uses: ./.github/actions/ci-pass-record
+        with:
+          group: rust_macos
+          key: macos-${{ steps.keys.outputs.rust_macos }}
+
       - name: Look up pty_upgrade_macos's macOS pass record
         if: steps.keys.outputs.pty_upgrade_macos
         uses: ./.github/actions/ci-pass-record
@@ -122,6 +130,17 @@ jobs:
     permissions:
       contents: read
     uses: ./.github/workflows/native.yml
+    with:
+      os: macos-15
+
+  rust:
+    name: Rust
+    needs: changes
+    if: needs.changes.outputs.rust_macos != 'carried'
+    permissions:
+      actions: read
+      contents: read
+    uses: ./.github/workflows/rust.yml
     with:
       os: macos-15
 
@@ -279,7 +298,7 @@ jobs:
 
   full-macos:
     name: Full macOS run
-    needs: [changes, pty-compatibility, native, attn-cli, app-acceptance-macos, native-release-preflight]
+    needs: [changes, pty-compatibility, native, rust, attn-cli, app-acceptance-macos, native-release-preflight]
     if: always() && needs.changes.outputs.full == 'true'
     permissions: {}
     runs-on: ubuntu-24.04
@@ -292,7 +311,7 @@ jobs:
   pr-gate:
     name: macOS PR gate
     if: always() && github.event_name == 'pull_request'
-    needs: [changes, pty-compatibility, native, attn-cli, app-acceptance-macos, native-release-preflight, full-macos]
+    needs: [changes, pty-compatibility, native, rust, attn-cli, app-acceptance-macos, native-release-preflight, full-macos]
     permissions: {}
     runs-on: ubuntu-24.04
     steps:
@@ -304,7 +323,7 @@ jobs:
   acceptance:
     name: macOS acceptance
     if: always() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    needs: [changes, pty-compatibility, native, attn-cli, app-acceptance-macos, native-release-preflight, full-macos]
+    needs: [changes, pty-compatibility, native, rust, attn-cli, app-acceptance-macos, native-release-preflight, full-macos]
     permissions:
       actions: read
       contents: read
@@ -314,6 +333,7 @@ jobs:
       JOB_GROUPS: >-
         {"attn-cli": ["cli"],
         "native": ["native_macos"],
+        "rust": ["rust_macos"],
         "pty-compatibility": ["pty_upgrade_macos"],
         "app-acceptance-macos": ["app_acceptance"],
         "native-release-preflight": ["native_release"]}
@@ -344,6 +364,14 @@ jobs:
         with:
           group: native_macos
           key: macos-${{ steps.passed.outputs.native_macos }}
+          write: 'true'
+
+      - name: Record rust_macos's macOS pass
+        if: '!cancelled() && steps.passed.outputs.rust_macos'
+        uses: ./.github/actions/ci-pass-record
+        with:
+          group: rust_macos
+          key: macos-${{ steps.passed.outputs.rust_macos }}
           write: 'true'
 
       - name: Record pty_upgrade_macos's macOS pass

@@ -175,7 +175,7 @@ func TestSendDeliversFilesToLocalAndOutpostSessions(t *testing.T) {
 	pullCaptureFile(t, home, home.Terminal(local), toLocal, 1, notes)
 
 	history, err := home.TrustedApp().QuickCapture(protocol.QuickCaptureListMessage{Cmd: protocol.CmdQuickCaptureList, Limit: 10})
-	if err != nil || len(history.List.Items) != 0 || len(history.List.DraftAssets) != 0 {
+	if err != nil || len(history.List.Items) != 0 {
 		t.Fatalf("Quick Capture panel history shows session deliveries: %+v %v", history, err)
 	}
 

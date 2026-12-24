@@ -1,0 +1,554 @@
+#![allow(clippy::disallowed_methods, clippy::disallowed_types)]
+
+use std::collections::HashMap;
+use std::io::{BufRead, BufReader, Write};
+use std::os::unix::net::UnixStream;
+use std::pin::Pin;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, OnceLock};
+use std::time::{Duration, Instant, SystemTime};
+
+use parking_lot::Mutex;
+use tokio::sync::Notify;
+use tokio_util::sync::CancellationToken;
+
+use crate::BoxFuture;
+use crate::cancel::{CancelCtx, CancelGuard, CtxError};
+use crate::golang;
+use crate::lifetime::Lifetime;
+
+pub const ENV_SOCKET: &str = "ATTN_STEP_CLOCK_SOCK";
+
+type Callback = Box<dyn FnOnce(Option<Arc<Answer>>) + Send>;
+
+/// Each callback a command fired holds a part of it. The command is answered when the last of them has ended.
+struct Answer {
+    clock: Arc<Stepped>,
+    line: String,
+}
+
+impl Drop for Answer {
+    fn drop(&mut self) {
+        self.clock.state.lock().report(&self.line);
+    }
+}
+
+#[derive(Clone, Default)]
+pub struct Clock(Option<Arc<Stepped>>);
+
+pub struct Stepped {
+    state: Mutex<State>,
+}
+
+struct State {
+    started: SystemTime,
+    now: SystemTime,
+    steps: Vec<(SystemTime, Duration)>,
+    next_id: u64,
+    pending: HashMap<u64, Armed>,
+    holds: usize,
+    report: Option<UnixStream>,
+}
+
+struct Armed {
+    name: String,
+    deadline: SystemTime,
+    fires: Fires,
+}
+
+enum Fires {
+    Channel(Arc<Fired>),
+    Callback(Callback),
+}
+
+#[derive(Default)]
+struct Fired {
+    at: Mutex<Option<SystemTime>>,
+    changed: Notify,
+}
+
+static PROCESS: OnceLock<Clock> = OnceLock::new();
+
+pub fn process() -> Clock {
+    PROCESS
+        .get_or_init(|| match std::env::var(ENV_SOCKET) {
+            Ok(socket) if !socket.is_empty() => Clock(Some(connect(&socket))),
+            _ => Clock(None),
+        })
+        .clone()
+}
+
+pub fn app_dropped(address: &str) -> String {
+    format!("app-dropped:{address}")
+}
+
+pub struct Hold(Option<Arc<Stepped>>);
+
+impl Drop for Hold {
+    fn drop(&mut self) {
+        if let Some(clock) = &self.0 {
+            let mut state = clock.state.lock();
+            state.holds -= 1;
+            if state.holds == 0 {
+                state.report("idle");
+            }
+        }
+    }
+}
+
+impl Clock {
+    pub fn now(&self) -> SystemTime {
+        self.0
+            .as_ref()
+            .map_or_else(SystemTime::now, |clock| clock.state.lock().now)
+    }
+
+    pub fn advanced(&self) -> Duration {
+        self.0.as_ref().map_or(Duration::ZERO, |clock| {
+            let state = clock.state.lock();
+            state.now.duration_since(state.started).unwrap_or_default()
+        })
+    }
+
+    pub fn wall(&self) -> SystemTime {
+        SystemTime::now() + self.advanced()
+    }
+
+    pub fn wall_at(&self, at: SystemTime) -> SystemTime {
+        self.0.as_ref().map_or(at, |clock| {
+            clock
+                .state
+                .lock()
+                .steps
+                .iter()
+                .filter(|(when, _)| *when <= at)
+                .fold(at, |wall, (_, by)| wall + *by)
+        })
+    }
+
+    pub fn receipt(&self, tag: &str) {
+        if let Some(clock) = &self.0 {
+            clock.state.lock().report(&format!("receipt {tag}"));
+        }
+    }
+
+    pub fn hold(&self) -> Hold {
+        if let Some(clock) = &self.0 {
+            let mut state = clock.state.lock();
+            state.holds += 1;
+            if state.holds == 1 {
+                state.report("busy");
+            }
+        }
+        Hold(self.0.clone())
+    }
+
+    pub fn new_timer(&self, name: &str, after: Duration) -> Timer {
+        let kind = match &self.0 {
+            None => Kind::Real { sleep: None },
+            Some(clock) => {
+                let id = clock.state.lock().new_id(name);
+                Kind::Stepped {
+                    clock: clock.clone(),
+                    id,
+                    name: name.to_string(),
+                    fired: Arc::default(),
+                }
+            }
+        };
+        let mut timer = Timer(kind);
+        timer.reset(after);
+        timer
+    }
+
+    /// On either clock the work is a task of the lifetime. So is a real timer while it waits: a stop ends it.
+    pub(crate) fn after_func(
+        &self,
+        life: &Lifetime,
+        name: &str,
+        after: Duration,
+        work: impl FnOnce() -> BoxFuture<()> + Send + 'static,
+    ) -> FuncTimer {
+        let Some(clock) = &self.0 else {
+            let (claimed, stopped) = (Arc::new(AtomicBool::new(false)), life.done().child_token());
+            let (claim, stop) = (claimed.clone(), stopped.clone());
+            life.go(name, async move {
+                tokio::select! {
+                    biased;
+                    () = stop.cancelled() => return,
+                    () = tokio::time::sleep(after) => {}
+                }
+                if !claim.swap(true, Ordering::AcqRel) {
+                    work().await;
+                }
+            });
+            return FuncTimer(Some(Waiting::Real { claimed, stopped }));
+        };
+        let (life, held_name) = (life.clone(), name.to_string());
+        clock.after_func(name, after, move |answer| {
+            life.go(&held_name, async move {
+                work().await;
+                drop(answer);
+            });
+        })
+    }
+
+    pub fn with_timeout(
+        &self,
+        ctx: &CancelCtx,
+        name: &str,
+        limit: Duration,
+    ) -> (CancelCtx, CancelGuard) {
+        let Some(clock) = &self.0 else {
+            return ctx.with_timeout(limit);
+        };
+        let (limited, guard) = ctx.with_shown_deadline(limit);
+        let ends = limited.clone();
+        let timer = clock.after_func(name, limit, move |_answer| {
+            ends.cancel_cause(CtxError::DeadlineExceeded)
+        });
+        (limited, guard.owning(timer))
+    }
+}
+
+/// Dropping it stops a callback that has not started, where Go's timer runs on. One that started runs to its end.
+#[must_use = "dropping it stops the timer: keep it, or call detach where Go drops the timer it got"]
+pub struct FuncTimer(Option<Waiting>);
+
+enum Waiting {
+    Real {
+        claimed: Arc<AtomicBool>,
+        stopped: CancellationToken,
+    },
+    Stepped {
+        clock: Arc<Stepped>,
+        id: u64,
+    },
+}
+
+impl Waiting {
+    fn stop(self) -> bool {
+        match self {
+            Waiting::Real { claimed, stopped } => {
+                stopped.cancel();
+                !claimed.swap(true, Ordering::AcqRel)
+            }
+            Waiting::Stepped { clock, id } => clock.disarm(id),
+        }
+    }
+}
+
+impl FuncTimer {
+    /// True when it kept the callback from starting.
+    pub fn stop(mut self) -> bool {
+        self.0.take().is_some_and(Waiting::stop)
+    }
+
+    /// Lets the timer run on without a holder. The lifetime still owns its work.
+    pub fn detach(mut self) {
+        self.0.take();
+    }
+}
+
+impl Drop for FuncTimer {
+    fn drop(&mut self) {
+        if let Some(waiting) = self.0.take() {
+            waiting.stop();
+        }
+    }
+}
+
+pub struct Timer(Kind);
+
+enum Kind {
+    Real {
+        sleep: Option<Pin<Box<tokio::time::Sleep>>>,
+    },
+    Stepped {
+        clock: Arc<Stepped>,
+        id: u64,
+        name: String,
+        fired: Arc<Fired>,
+    },
+}
+
+impl Timer {
+    /// Cancel safe: a firing is taken only by the call that returns it.
+    pub async fn fired(&mut self) -> SystemTime {
+        match &mut self.0 {
+            Kind::Real { sleep } => {
+                match sleep {
+                    Some(sleep) => sleep.as_mut().await,
+                    None => std::future::pending().await,
+                }
+                *sleep = None;
+                SystemTime::now()
+            }
+            Kind::Stepped { fired, .. } => loop {
+                if let Some(at) = fired.at.lock().take() {
+                    return at;
+                }
+                fired.changed.notified().await;
+            },
+        }
+    }
+
+    pub fn reset(&mut self, after: Duration) -> bool {
+        let active = self.stop();
+        match &mut self.0 {
+            Kind::Real { sleep } => *sleep = Some(Box::pin(tokio::time::sleep(after))),
+            Kind::Stepped {
+                clock,
+                id,
+                name,
+                fired,
+            } => {
+                let mut state = clock.state.lock();
+                let deadline = state.now + after;
+                if after.is_zero() {
+                    fired.fire(state.now);
+                } else {
+                    state.arm(
+                        *id,
+                        Armed {
+                            name: name.clone(),
+                            deadline,
+                            fires: Fires::Channel(fired.clone()),
+                        },
+                        after,
+                    );
+                }
+            }
+        }
+        active
+    }
+
+    /// Go's Stop since 1.23: true also when the timer has elapsed and nobody read it.
+    pub fn stop(&mut self) -> bool {
+        match &mut self.0 {
+            Kind::Real { sleep } => sleep.take().is_some(),
+            Kind::Stepped {
+                clock, id, fired, ..
+            } => {
+                let active = clock.disarm(*id);
+                fired.at.lock().take().is_some() || active
+            }
+        }
+    }
+}
+
+impl Drop for Timer {
+    fn drop(&mut self) {
+        if let Kind::Stepped { clock, id, .. } = &self.0 {
+            clock.disarm(*id);
+        }
+    }
+}
+
+impl Fired {
+    fn fire(&self, at: SystemTime) {
+        *self.at.lock() = Some(at);
+        self.changed.notify_one();
+    }
+}
+
+impl State {
+    fn new_id(&mut self, name: &str) -> u64 {
+        assert!(
+            !name.is_empty() && !name.contains(char::is_whitespace),
+            "stepclock timer name {name:?} is not one word"
+        );
+        self.next_id += 1;
+        self.next_id
+    }
+
+    fn arm(&mut self, id: u64, armed: Armed, after: Duration) {
+        let line = format!(
+            "armed t{id} {} {}",
+            armed.name,
+            golang::duration_string(after)
+        );
+        self.pending.insert(id, armed);
+        self.report(&line);
+    }
+
+    fn report(&mut self, line: &str) {
+        if let Some(conn) = self.report.as_mut() {
+            writeln!(conn, "{line}").unwrap_or_else(|err| panic!("stepclock send {line:?}: {err}"));
+        }
+    }
+
+    fn take_due(&mut self, due: impl Fn(&Armed) -> bool) -> Vec<Callback> {
+        let ids: Vec<u64> = self
+            .pending
+            .iter()
+            .filter(|(_, armed)| due(armed))
+            .map(|(id, _)| *id)
+            .collect();
+        let mut callbacks = Vec::new();
+        for id in ids {
+            let Some(armed) = self.pending.remove(&id) else {
+                continue;
+            };
+            self.report(&format!("disarmed t{id}"));
+            match armed.fires {
+                Fires::Channel(fired) => fired.fire(armed.deadline.min(self.now)),
+                Fires::Callback(callback) => callbacks.push(callback),
+            }
+        }
+        callbacks
+    }
+}
+
+impl Stepped {
+    /// The callback may own a hold or a timer of this clock, so it is dropped after the state is unlocked.
+    fn disarm(&self, id: u64) -> bool {
+        let stopped = {
+            let mut state = self.state.lock();
+            let stopped = state.pending.remove(&id);
+            if stopped.is_some() {
+                state.report(&format!("disarmed t{id}"));
+            }
+            stopped
+        };
+        stopped.is_some()
+    }
+
+    fn after_func(
+        self: &Arc<Self>,
+        name: &str,
+        after: Duration,
+        callback: impl FnOnce(Option<Arc<Answer>>) + Send + 'static,
+    ) -> FuncTimer {
+        let id = self.state.lock().new_id(name);
+        if after.is_zero() {
+            callback(None);
+        } else {
+            let mut state = self.state.lock();
+            let deadline = state.now + after;
+            state.arm(
+                id,
+                Armed {
+                    name: name.to_string(),
+                    deadline,
+                    fires: Fires::Callback(Box::new(callback)),
+                },
+                after,
+            );
+        }
+        FuncTimer(Some(Waiting::Stepped {
+            clock: self.clone(),
+            id,
+        }))
+    }
+
+    fn run(self: &Arc<Self>, callbacks: Vec<Callback>, line: String) {
+        let answer = Arc::new(Answer {
+            clock: self.clone(),
+            line,
+        });
+        for callback in callbacks {
+            callback(Some(answer.clone()));
+        }
+    }
+
+    fn command(self: &Arc<Self>, line: &str) {
+        let (command, value) = line.split_once(' ').unwrap_or((line, ""));
+        match (command, value) {
+            ("now", "") => {
+                let mut state = self.state.lock();
+                let now = golang::rfc3339_nano(state.now);
+                state.report(&format!("now {now}"));
+            }
+            ("fire", name) if !name.is_empty() => {
+                let callbacks = self.state.lock().take_due(|armed| armed.name == name);
+                self.run(callbacks, format!("fired {name}"));
+            }
+            ("advance", text) => {
+                let by = golang::parse_duration(text)
+                    .unwrap_or_else(|| panic!("stepclock invalid command {line:?}"));
+                let callbacks = {
+                    let mut state = self.state.lock();
+                    state.now += by;
+                    state.steps.push((SystemTime::now(), by));
+                    let now = state.now;
+                    state.take_due(|armed| armed.deadline <= now)
+                };
+                self.run(
+                    callbacks,
+                    format!("advanced {}", golang::duration_string(by)),
+                );
+            }
+            _ => panic!("stepclock invalid command {line:?}"),
+        }
+    }
+}
+
+fn steps_so_far(line: &str) -> Vec<(SystemTime, Duration)> {
+    let steps = line
+        .trim()
+        .strip_prefix("stepped ")
+        .unwrap_or_else(|| panic!("stepclock invalid greeting {line:?}"));
+    let parsed: serde_json::Value = serde_json::from_str(steps)
+        .unwrap_or_else(|err| panic!("stepclock invalid greeting {line:?}: {err}"));
+    parsed
+        .as_array()
+        .map(|steps| {
+            steps
+                .iter()
+                .filter_map(|step| {
+                    Some((
+                        golang::parse_rfc3339(step.get("At")?.as_str()?)?,
+                        Duration::from_nanos(step.get("By")?.as_u64()?),
+                    ))
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn connect(socket: &str) -> Arc<Stepped> {
+    let mut conn = UnixStream::connect(socket)
+        .unwrap_or_else(|err| panic!("stepclock connect {socket}: {err}"));
+    writeln!(conn, "ready {} steps", std::process::id())
+        .unwrap_or_else(|err| panic!("stepclock greet: {err}"));
+    let mut reader = BufReader::new(
+        conn.try_clone()
+            .unwrap_or_else(|err| panic!("stepclock connect {socket}: {err}")),
+    );
+    let mut greeting = String::new();
+    reader
+        .read_line(&mut greeting)
+        .unwrap_or_else(|err| panic!("stepclock read the steps so far: {err}"));
+    let steps = steps_so_far(&greeting);
+    let started = SystemTime::now();
+    let now = steps.iter().fold(started, |now, (_, by)| now + *by);
+    let state = State {
+        started,
+        now,
+        steps,
+        next_id: 0,
+        pending: HashMap::new(),
+        holds: 0,
+        report: Some(conn),
+    };
+    let clock = Arc::new(Stepped {
+        state: Mutex::new(state),
+    });
+    let serving = clock.clone();
+    std::thread::Builder::new()
+        .name("stepclock".into())
+        .spawn(move || {
+            for line in reader.lines() {
+                let line = line.unwrap_or_else(|err| panic!("stepclock read: {err}"));
+                serving.command(line.trim());
+            }
+            panic!("stepclock read: the hub closed the clock socket");
+        })
+        .unwrap_or_else(|err| panic!("start the stepclock reader: {err}"));
+    clock
+}
+
+pub fn elapsed_micros(since: Instant) -> i64 {
+    i64::try_from(since.elapsed().as_micros()).unwrap_or(i64::MAX)
+}

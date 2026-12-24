@@ -109,7 +109,6 @@ func TestModulesTellAnAppWhichDataItKeepsAndTheHomeHoldsNoneOfIt(t *testing.T) {
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")
-	setSetting(t, app, "phone_access_enabled", "true")
 	setSetting(t, app, "modules_enabled", "true")
 	files := tasksModuleFiles(t)
 	files["module.toml"] += "\n[data.filter]\nin = \"window\"\n\n[data.folded]\nin = \"machine\"\n"
@@ -152,13 +151,6 @@ func TestModulesTellAnAppWhichDataItKeepsAndTheHomeHoldsNoneOfIt(t *testing.T) {
 	fresh := w.App()
 	if loaded := awaitLoadedModule(fresh, 0, "tasks", 1); !slices.Equal(loaded.LocalData, want) {
 		t.Errorf("an app connecting now is told %+v, want %+v", loaded.LocalData, want)
-	}
-	phone := connectPhone(t, w, "phone-a", applied.ProfileID)
-	phone.welcomed()
-	for _, module := range phone.moduleSources() {
-		if module.Name == "tasks" && fmt.Sprint(module.LocalData) != fmt.Sprint(want) {
-			t.Errorf("the phone is told %+v, want %+v", module.LocalData, want)
-		}
 	}
 }
 

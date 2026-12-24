@@ -1,0 +1,111 @@
+name: Rust
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  ATTN_TEST_HISTORY_DIR: /tmp/attn-test-history
+
+on:
+  workflow_call:
+    inputs:
+      os:
+        required: true
+        type: string
+
+jobs:
+  rust:
+    name: ${{ inputs.os }}
+    runs-on: ${{ inputs.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Report runner class
+        run: ./scripts/ci-runner-class.sh
+
+      - name: Set up Go and Zig
+        uses: ./.github/actions/setup-toolchains
+        with:
+          go: 'true'
+          go-cache: 'false'
+          zig: ${{ runner.os == 'Linux' }}
+
+      - name: Resolve Go cache paths
+        id: go-cache-paths
+        run: |
+          echo "build=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
+          echo "modules=$(go env GOMODCACHE)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore Go build cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ${{ steps.go-cache-paths.outputs.build }}
+            ${{ steps.go-cache-paths.outputs.modules }}
+          key: go-build-github-hosted-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.mod', 'go.sum', 'go-cgo-cflags') }}
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: '1.100.0'
+          components: clippy, rustfmt
+
+      - name: Cache rust/ builds
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust -> target
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Ensure ghostty-vt artifacts
+        uses: ./.github/actions/cache-ghostty-vt
+
+      - name: Ensure native VT library
+        run: ./scripts/build-libghostty-vt.sh
+
+      - name: Ensure the attn CLI
+        uses: ./.github/actions/cache-attn-cli
+        with:
+          out: ${{ runner.temp }}/attn-cli-out/attn
+
+      - name: Rustfmt and clippy
+        if: runner.os == 'Linux'
+        run: make check-rust
+
+      - name: Cargo test
+        working-directory: rust
+        run: go tool test-history capture cargo -- --locked --no-fail-fast --workspace
+
+      - name: Check each crate alone
+        if: runner.os == 'Linux'
+        working-directory: rust
+        run: |
+          for crate in $(cargo metadata --locked --no-deps --format-version 1 | jq -r '.packages[].name'); do
+            cargo check --locked --all-targets -p "$crate"
+          done
+
+      - name: The Go tests that the Rust attnd passes
+        run: scripts/rust-target-tests.sh -v
+
+      - name: The Go and the Rust daemon answer alike on made-up data
+        if: runner.os == 'Linux'
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          scripts/enginecompare-made-up.sh
+
+      - name: A build for glibc 2.28 starts there
+        if: runner.os == 'Linux'
+        run: |
+          attnd="$(bash scripts/lib/rust-build-store.sh provide rust-attnd --target x86_64-unknown-linux-gnu)"
+          scripts/rust-attnd-on-glibc-2.28.sh "$attnd"
+
+      - name: No package takes the Rust attnd
+        run: |
+          attnd="$(bash scripts/lib/rust-build-store.sh provide rust-attnd)"
+          if scripts/check-attnd-is-go.sh "$attnd"; then
+            echo "check-attnd-is-go.sh let the Rust attnd through" >&2
+            exit 1
+          fi
+
+      - name: Upload test receipts
+        if: always()
+        uses: ./.github/actions/upload-test-receipts
+        with:
+          name: rust-${{ inputs.os }}

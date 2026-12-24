@@ -250,7 +250,6 @@ func (d *Daemon) reconcilePluginModules(removedModules, activeModules []string) 
 			d.sendToClient(client, d.moduleProgramsEvent(profile, source))
 		}
 	})
-	d.home.homeGateway.nudgeModules()
 	d.sendFileOpeners()
 }
 

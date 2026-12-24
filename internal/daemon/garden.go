@@ -621,25 +621,8 @@ func (d *Daemon) seedsForBroadcast(profileID ...string) (seeds []protocol.Seed, 
 		}
 		return nil, 0, nil
 	}
-	return read.wireWithoutBodies(d.liveSeeds(read)), len(read.seeds), gardenClosedCounts(read)
-}
-
-func (d *Daemon) liveSeeds(read gardenRead) []garden.Seed {
-	return garden.LiveWindow(read.seeds, read.plots, d.pinnedGardenSeeds(read))
-}
-
-func (d *Daemon) moduleSeeds(profileID string) []protocol.Seed {
-	if d.store == nil {
-		return nil
-	}
-	read, err := d.readGarden(profileID)
-	if err != nil {
-		if !docstore.IsUndeclaredCollection(err) {
-			d.logf("garden: reading seeds for modules: %v", err)
-		}
-		return nil
-	}
-	return read.wireWithoutBodies(d.liveSeeds(read))
+	live := garden.LiveWindow(read.seeds, read.plots, d.pinnedGardenSeeds(read))
+	return read.wireWithoutBodies(live), len(read.seeds), gardenClosedCounts(read)
 }
 
 func (d *Daemon) projectGardenSeeds() {

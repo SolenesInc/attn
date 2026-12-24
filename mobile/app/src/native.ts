@@ -120,6 +120,7 @@ type AttnFiles = {
   readonly held: (path: string) => number
   readonly append: (path: string, bytes: Uint8Array) => void
   readonly rename: (path: string, to: string) => void
+  readonly remove: (path: string) => void
   readonly uri: (path: string) => string
   readonly openedAt: (folder: string, at: number) => void
   readonly read: (path: string, atMost: number) => Promise<Uint8Array>

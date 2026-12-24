@@ -41,6 +41,7 @@ jobs:
       js_tools: ${{ steps.select.outputs.js_tools }}
       mobile: ${{ steps.select.outputs.mobile }}
       native: ${{ steps.select.outputs.native }}
+      rust: ${{ steps.select.outputs.rust }}
       app_acceptance: ${{ steps.select.outputs.app_acceptance }}
       release_preflight: ${{ steps.select.outputs.release_preflight }}
     steps:
@@ -131,6 +132,13 @@ jobs:
         with:
           group: native
           key: ${{ steps.keys.outputs.native }}
+
+      - name: Look up rust's pass record
+        if: steps.keys.outputs.rust
+        uses: ./.github/actions/ci-pass-record
+        with:
+          group: rust
+          key: ${{ steps.keys.outputs.rust }}
 
       - name: Look up app_acceptance's pass record
         if: steps.keys.outputs.app_acceptance
@@ -573,6 +581,17 @@ jobs:
     with:
       os: ubuntu-24.04
 
+  rust:
+    name: Rust
+    needs: changes
+    if: needs.changes.outputs.rust != 'carried'
+    permissions:
+      actions: read
+      contents: read
+    uses: ./.github/workflows/rust.yml
+    with:
+      os: ubuntu-24.04
+
   attn-cli:
     name: CLI
     needs: changes
@@ -737,6 +756,7 @@ jobs:
       - js-tools
       - mobile
       - native
+      - rust
       - attn-cli
       - app-acceptance-native
       - app-acceptance
@@ -769,6 +789,7 @@ jobs:
       - js-tools
       - mobile
       - native
+      - rust
       - attn-cli
       - app-acceptance-native
       - app-acceptance
@@ -789,6 +810,7 @@ jobs:
         "js-tools": ["js_tools"],
         "mobile": ["mobile"],
         "native": ["native"],
+        "rust": ["rust"],
         "app-acceptance-native": ["app_acceptance"],
         "release-preflight": ["release_preflight"]}
     steps:
@@ -858,6 +880,14 @@ jobs:
         with:
           group: native
           key: ${{ steps.passed.outputs.native }}
+          write: 'true'
+
+      - name: Record rust's pass
+        if: '!cancelled() && steps.passed.outputs.rust'
+        uses: ./.github/actions/ci-pass-record
+        with:
+          group: rust
+          key: ${{ steps.passed.outputs.rust }}
           write: 'true'
 
       - name: Record app_acceptance's pass

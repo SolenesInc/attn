@@ -111,7 +111,7 @@ func (d *Daemon) searchReview(ctx context.Context, msg protocol.ReviewSearchMess
 func (d *Daemon) registerReviewCommands(commands *commandRegistry) {
 	onApp(commands, protocol.CmdReviewFile, besideClient, servedInRecovery, d.handleReviewFileWS).quiet()
 	onApp(commands, protocol.CmdReviewSearch, besideClient, servedInRecovery, d.handleReviewSearchWS).quiet()
-	onApp(commands, protocol.CmdReviewEdit, besideClient, servedInRecovery, d.handleReviewEditWS)
+	onAppCall(commands, protocol.CmdReviewEdit, besideClient, servedInRecovery, d.handleReviewEditWS)
 	onApp(commands, protocol.CmdCodeNav, besideClient, servedInRecovery, d.handleCodeNavWS).quiet()
 	onAppCall(commands, protocol.CmdCodeNavSetup, besideClient, servedInRecovery, d.handleCodeNavSetupWS)
 }
@@ -177,11 +177,11 @@ func (d *Daemon) editReviewFile(_ context.Context, msg protocol.ReviewEditMessag
 	return review.Edit(content, msg, d.fsStore)
 }
 
-func (d *Daemon) handleReviewEditWS(client *wsClient, msg *protocol.ReviewEditMessage) {
-	result, err := callForShownProfile[protocol.ReviewEditResultMessage](d, client.selectedProfile(), msg.ProfileID, *msg)
+func (d *Daemon) handleReviewEditWS(call appCall, msg *protocol.ReviewEditMessage) {
+	result, err := callForSave[protocol.ReviewEditResultMessage](d, call, msg.ProfileID, *msg)
 	if err != nil {
 		result = protocol.ReviewEditResultMessage{Event: protocol.EventReviewEditResult, Error: protocol.Ptr(d.tileDocumentError(protocol.Deref(msg.Host), err).Error())}
 	}
 	result.RequestID = msg.RequestID
-	d.sendToClient(client, &result)
+	d.sendToClient(call.client, &result)
 }

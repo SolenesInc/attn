@@ -75,7 +75,7 @@ func TestNoBotStartsWhileAttnCannotReadItsKeyAndItsMessageGoesOutOnContinueOnceT
 	r.refused("bot new", command.BotNewArgs{Name: "Quill"}, "", refusal)
 	r.say(r.bot.SessionID, "which receipts came in?")
 	r.awaitRow(r.bot.SessionID, func(row chatRow) bool {
-		return row.Tag == "end" && row.Message == "attn could not start the agent: "+refusal
+		return row.Tag == "end" && row.NotStarted && row.Message == refusal
 	})
 	mark := len(r.app.Log())
 	ordinary := acpChat(t, r.world, r.app, fakeagent.Claude, "find the flaky test")
@@ -107,11 +107,14 @@ func TestNoBotStartsWhileAttnCannotReadItsKeyAndItsMessageGoesOutOnContinueOnceT
 func TestARoutinesRunFailsWithTheReasonWhileAttnCannotReadItsKeyAndRunsOnceTheFileIsReadable(t *testing.T) {
 	r := newRoutineWorld(t)
 	rent := r.hourly("Rent check", "Check the rent.")
+	r.talk("which receipts came in?", "Two receipts.")
 	refusal, readable := r.losesItsKey()
 	_ = r.cli.RunCommand("routine run", "", command.RoutineRunArgs{Bot: r.bot.ID, Routine: "Rent check"}, &protocol.RoutineRun{})
-	line := "Rent check · " + r.dueClock(r.awaitOutcome(rent.ID, "failed")) + " · " + refusal
-	r.awaitOwed("after the run that could not start", line)
-	r.requireRunCards("after the run that could not start", line)
+	line := "Rent check · " + r.dueClock(r.awaitOutcome(rent.ID, "failed")) + " · did not start: " + refusal
+	r.awaitOwed("after the run that could not start", "Two receipts.")
+	if card := r.requireRunCards("after the run that could not start", line)[0]; !card.NotStarted || card.Error != refusal || card.Session != nil {
+		t.Errorf("the card's subject is %+v, want a run that did not start with the error %q and no session", card, refusal)
+	}
 
 	readable()
 	r.run("Rent check")

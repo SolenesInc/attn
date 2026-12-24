@@ -15,7 +15,7 @@ without the panel.
 - `capture-panel`: the floating panel with the message field, mailbox picker, Enter to send, and Escape to hide.
 - `capture-mailbox`: send to the chief, a crew member, or (via `attn send`) any live agent session; shells are refused.
 - `capture-files`: attach files and images by paste or drop for the agent to save with `attn agent attachment`.
-- `capture-draft`: unsent text and attached files survive hiding the panel and restarting the app.
+- `capture-draft`: unsent text, the mailbox and attached files survive hiding the panel, restarting the app, and a lost connection.
 - `capture-history`: recent messages marked "Read" once retrieved from the inbox, or "Sent" before retrieval (and again if a Claude mod returns the ring).
 - `capture-delivery`: deliver the message as user input to the mailbox's session, starting a session for a member between sessions.
 - `capture-guidance`: session instructions telling the chief and crew members how to handle Quick Capture messages.
@@ -88,14 +88,14 @@ Preconditions:
 - **Drop a file.** The drop needs an app to drag from: launch the `CaptureFixture.app` a `native-quick-capture` run built, with `CAPTURE_FIXTURE_DIR` set to a folder, wait for `fixture-ready` there, bring it to the front, open the panel and run `input_driver --bundle-id <fixture> drag_between --relative-x 0.1 --text <app>`. The slice counts one more image.
 - **Send.** The drag leaves the fixture in front, and the panel takes the keyboard back: the slice shows `nativeFocused: true` and `focused: true`. Press `input_driver global_key --key enter`. The slice shows `visible: false` and `attachmentCount: 0`. Fern was between sessions, so attn starts a session first: `./attn crew list` shows Fern in session, and `./attn agent peek fern` shows `Saved file to <P>/received.png` and `got the capture`. `file "$P/received.png"` identifies the PNG.
 - **Recent messages.** Reopen the panel and `bridge --capture press '{"target":{"key":"capture.recent"}}'`. `bridge --capture state '{"of":"capture","expect":{"view":"recent","recentRows":{"$some":{"text":"Check the drive notes."}}}}'` returns `recentRows` with the message, its `captureId` and `read`. Escape goes back to compose.
-- **Restart with a draft.** ⌘A, type `Draft for later`, Escape. Quit the app (`osascript -e 'quit app "attn-<name>"'`) and launch it again. The capture-shortcut slice shows Control+Alt+KeyB again, and the reopened panel shows `text: "Draft for later"`.
+- **Restart with a draft.** ⌘A, type `Draft for later`, paste an image as **Paste a file** does, and press Escape. Quit the app (`osascript -e 'quit app "attn-<name>"'`) and launch it again. The capture-shortcut slice shows Control+Alt+KeyB again, and the reopened panel shows `text: "Draft for later"` and `imageCount: 1`. The app restarts a daemon you stop, so `a_draft_with_files_written_without_a_connection_survives_a_restart_and_goes_up_after` proves the offline case.
 - **Delivery to the chief, guidance at launch, and the other program commands.** These run through the CLI and the daemon: send with the Chief picked (⌘1) and peek on the Chief; `grep -c "The user can send you messages from Quick Capture" $C/.attn-mock-agent/*.jsonl` prints 1 for Fern's session and 0 for a plain agent's; `./attn send`, `sessions`, `senders` and `unpair` as [Programs](#programs) lists them.
 - **Pair a program.** `./attn send pair --name Probe --json > $P/pair.out &`. `bridge wait '{"target":{"key":"sender-pairing-dialog"}}'` returns the dialog named `Allow “Probe” to send messages as you?`, and `bridge find '{"target":{"key":"sender-pairing.match.code"}}'` names the `code` on the first line of `$P/pair.out`. `bridge press '{"target":{"key":"sender-pairing.allow"}}'` closes the dialog, and the second line of `$P/pair.out` carries the `token`. Pair a second program and press `sender-pairing.deny`: `attn send pair` fails with `the user denied pairing "<name>"`. Settings → Paired senders lists Probe.
 - **Proof.** In `$P`, keep each step's commands with their output and a screenshot of the guest's screen (`screencapture -x` in the guest; `scripts/vm shot` captures only the main window). Keep `input_driver frontmost` before and after each opening, `./attn crew list` and `./attn agent peek fern` after the send. Name each file for its way in, such as `04-global-shortcut.txt`.
 
 ## Contexts
 
-- **Durability across restarts**: the draft, attached files, and shortcut binding survive app restarts; sent messages persist as durable inbox items.
+- **Durability across restarts**: the daemon keeps one draft for each profile. Each change goes first to the app's `<data-dir>/drafts/<profile>/quick_capture/<profile>/` and stays there until the daemon has it, so a capture is written, with files, also while the app has no connection. A dropped file stays where it is until its upload ends, so one moved away before that cannot be sent. A send that a quit or a lost connection cut off is checked with the daemon before it can go again. The shortcut binding survives app restarts; sent messages persist as durable inbox items.
 - **Linux**: the panel, global shortcut, and File menu item are macOS only, and `native-quick-capture` skips Linux. Inbox delivery, `attn agent attachment`, and `attn send` pairing/sending (the approval dialog runs in the Linux app) work on Linux.
 - **Outposts**: `attn send` targets outpost sessions by id, and `attn agent attachment` fetches files from the home daemon. Paired senders belong to the profile shown in the app when approved.
 - **Flow**: in attention queue flow, a capture makes the run it starts or reaches the user's, so the agent's stop opens a turn even with quiet notifications on. A chief never owes a turn.
@@ -107,7 +107,7 @@ Preconditions:
 
 ## Tests
 
-- Wire: `internal/daemon/quick_captures_wire_test.go`, `native/crates/attn-app/tests/wire/quick_capture.rs`, `native/crates/attn-app/tests/wire/sender_pairing.rs`, `native/crates/attn-app/tests/wire/settings/senders.rs`.
+- Wire: `internal/daemon/quick_captures_wire_test.go`, `internal/daemon/quick_capture_drafts_wire_test.go`, `native/crates/attn-app/tests/wire/quick_capture.rs`, `native/crates/attn-app/tests/wire/sender_pairing.rs`, `native/crates/attn-app/tests/wire/settings/senders.rs`.
 - Stack: `cmd/attnd/quick_captures_stack_test.go`, `cmd/attnd/attachments_upgrade_stack_test.go`, `cmd/attnd/send_stack_test.go`.
 - Scenario: `native-quick-capture` (macOS only; it reports what it found broken in the panel together at its end).
 

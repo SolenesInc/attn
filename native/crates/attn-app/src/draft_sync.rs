@@ -100,13 +100,20 @@ impl DraftSync {
         self.debounce_at = None;
     }
 
-    pub(crate) fn meet(&mut self, stored: (i64, &Value), current_form: &Value) -> Meeting {
+    /// Meets the daemon's draft after a time apart. `follows` is false while something here is not
+    /// in the form, which theirs would wipe.
+    pub(crate) fn meet(
+        &mut self,
+        stored: (i64, &Value),
+        current_form: &Value,
+        follows: bool,
+    ) -> Meeting {
         let (generation, stored_form) = stored;
         let known = generation <= self.queue.confirmed_rev()
             || self.sent_form.as_ref() == Some(stored_form)
             || self.confirmed_form == *stored_form
             || current_form == stored_form;
-        let unchanged_here = *current_form == self.confirmed_form;
+        let unchanged_here = follows && *current_form == self.confirmed_form;
         if !known && unchanged_here {
             return Meeting::Theirs;
         }

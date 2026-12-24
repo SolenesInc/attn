@@ -6,7 +6,7 @@ use attn_protocol::{
 };
 use rune::Tx;
 
-use super::model::{Draft, Home, Surface, SurfaceId};
+use super::model::{Draft, Site, Surface, SurfaceId};
 use crate::State;
 use crate::attndoc::Doc;
 use crate::attndoc::ot::BlockOp;
@@ -37,10 +37,10 @@ pub(crate) fn attach(state: &mut State, id: &SurfaceId, tx: &mut Tx) {
         if !matches!(open.draft, Draft::AttnDoc(_)) {
             return None;
         }
-        let (path, host) = match &open.home {
-            Home::Notebook(_) => (open.path.clone(), None),
-            Home::Folder(root) => (super::model::join_posix(root, &open.path), None),
-            Home::Tile { host, root } => (super::model::join_posix(root, &open.path), host.clone()),
+        let (path, host) = match &open.home.site {
+            Site::Notebook(_) => (open.path.clone(), None),
+            Site::Folder(root) => (super::model::join_posix(root, &open.path), None),
+            Site::Tile { host, root } => (super::model::join_posix(root, &open.path), host.clone()),
         };
         Some((s.load, path, host))
     }) else {

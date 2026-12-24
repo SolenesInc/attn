@@ -3404,6 +3404,11 @@ fn a_part_attn_draws_refuses_a_prop_that_sets_its_look_and_names_both() {
             "color",
         ),
         (
+            r##"ui.errorBox("Denied", { key = "why", fill = "accent" })"##,
+            "ui.errorBox",
+            "fill",
+        ),
+        (
             r##"ui.ask({ ask = "a-1", border = "accent" })"##,
             "ui.ask",
             "border",

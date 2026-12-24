@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"fmt"
+	"iter"
 	"os"
 	"path"
 	"path/filepath"
@@ -21,6 +22,26 @@ func folderOnDiskAt(root string) folderOnDisk {
 
 func (f folderOnDisk) is(resolved string, info os.FileInfo) bool {
 	return f.path == resolved || (f.info != nil && info != nil && os.SameFile(f.info, info))
+}
+
+func foldersUpFrom(path string) iter.Seq2[string, os.FileInfo] {
+	return func(yield func(string, os.FileInfo) bool) {
+		for folder := path; ; folder = filepath.Dir(folder) {
+			info, _ := os.Stat(folder)
+			if !yield(folder, info) || folder == filepath.Dir(folder) {
+				return
+			}
+		}
+	}
+}
+
+func (f folderOnDisk) holds(path string) bool {
+	for folder, info := range foldersUpFrom(path) {
+		if f.is(folder, info) {
+			return true
+		}
+	}
+	return false
 }
 
 type notebooksOfOthers struct {
@@ -57,18 +78,15 @@ func (n notebooksOfOthers) hold(path string) bool {
 }
 
 func (n notebooksOfOthers) holdResolved(resolved string) bool {
-	for folder := resolved; ; folder = filepath.Dir(folder) {
-		info, _ := os.Stat(folder)
+	for folder, info := range foldersUpFrom(resolved) {
 		if n.own.is(folder, info) {
 			return false
 		}
 		if n.startAt(folder, info) {
 			return true
 		}
-		if folder == filepath.Dir(folder) {
-			return false
-		}
 	}
+	return false
 }
 
 func (n notebooksOfOthers) without(root string, paths []string) []string {

@@ -1,10 +1,11 @@
 import * as Native from '@effect/ui-native/Native'
 import type { NativeNode } from '@effect/ui-native/NativeHost'
+import { bytesToHex, randomBytes } from '@noble/hashes/utils.js'
 import { mermaidScript } from './diagram/mermaid.generated'
 import { galleryScript } from './gallery/page.generated'
 import type { GalleryPicture } from './model'
 import type { Palette } from './ui'
-import { allowWebViewLoad, deliverWebViewMessage, listenToWebView } from './webViewMessages'
+import { decideWebViewLoad, deliverWebViewMessage, listenToWebView } from './webViewMessages'
 
 type WebViewMessage = { readonly data: string }
 
@@ -47,17 +48,24 @@ export const webView = Native.defineView(
     },
     events: {
       topMessage: (node, payload) => deliverWebViewMessage(node.props['messagingModuleName'], payload?.data),
-      topShouldStartLoadWithRequest: (_, payload) => allowWebViewLoad(payload),
+      topShouldStartLoadWithRequest: (_, payload) =>
+        decideWebViewLoad(payload?.url === 'about:blank', payload?.lockIdentifier),
     },
   },
 )
 
 const escapedScript = (text: string) => text.replaceAll('</script', '<\\/script')
 
-const mermaidTag = `<script>${escapedScript(mermaidScript)}</script>`
+const inScript = (value: unknown) => JSON.stringify(value).replaceAll('<', '\\u003c')
 
-const page = (body: string, zoomable: boolean, background: string) =>
-  `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, ${
+let nonce: string | undefined
+const scriptNonce = () => (nonce ??= bytesToHex(randomBytes(16)))
+
+const policy = (scripts: string) =>
+  `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src ${scripts}; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'">`
+
+const page = (body: string, zoomable: boolean, background: string, scripts = "'none'") =>
+  `<!doctype html><html><head>${policy(scripts)}<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, ${
     zoomable ? 'maximum-scale=8, user-scalable=yes' : 'user-scalable=no'
   }"><style>html,body{margin:0;padding:0;background:${background}}svg,img{display:block;width:100%!important;max-width:none!important;height:auto}</style></head><body>${body}</body></html>`
 
@@ -65,18 +73,19 @@ export const topToBottom = (code: string) => code.replace(/^(\s*(?:graph|flowcha
 
 export const rendererPage = (code: string, dark: boolean) =>
   page(
-    `<script>
+    `<script nonce="${scriptNonce()}">
 const post = (result) => window.ReactNativeWebView.postMessage(JSON.stringify(result))
 window.onerror = (message) => post({ error: String(message) })
-</script>${mermaidTag}<script>
+</script><script nonce="${scriptNonce()}">${escapedScript(mermaidScript)}</script><script nonce="${scriptNonce()}">
 mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', theme: ${JSON.stringify(dark ? 'dark' : 'neutral')} })
-mermaid.render('diagram', ${escapedScript(JSON.stringify(topToBottom(code)))}).then(
+mermaid.render('diagram', ${inScript(topToBottom(code))}).then(
   ({ svg }) => post({ svg }),
   (error) => post({ error: String(error?.message ?? error) }),
 )
 </script>`,
     false,
     'white',
+    `'nonce-${scriptNonce()}'`,
   )
 
 export type Rendered =
@@ -101,7 +110,7 @@ export const galleryPage = (
   gallery: { readonly pictures: ReadonlyArray<GalleryPicture>; readonly at: number },
   palette: Palette,
 ) =>
-  `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no"><style>
+  `<!doctype html><html><head>${policy(`'nonce-${scriptNonce()}'`)}<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no"><style>
 html,body{margin:0;height:100%;overflow:hidden;background:${palette.page};color:${palette.text};font:15px system-ui,-apple-system,sans-serif;-webkit-user-select:none;user-select:none}
 body{display:flex;flex-direction:column}
 #stage{flex:1;min-height:0;display:flex;gap:12px;padding:0 16px;touch-action:none}
@@ -116,4 +125,4 @@ body{display:flex;flex-direction:column}
 .row{display:flex;gap:8px}
 button{flex:1;min-height:44px;border:0;border-radius:8px;background:${palette.sunken};color:${palette.text};font:inherit;font-weight:600}
 button[hidden]{display:none}
-</style></head><body><main id="stage"></main><footer id="bar"><div class="row"><button id="back">‹ Frame</button><button id="play">Play</button><button id="forward">Frame ›</button><button id="speed">1x</button></div><div class="row"><button id="previous">‹ Picture</button><button id="two">Two together</button><button id="next">Picture ›</button></div></footer><script type="application/json" id="gallery">${JSON.stringify({ pictures: gallery.pictures, at: gallery.at }).replaceAll('<', '\\u003c')}</script><script>${escapedScript(galleryScript)}</script></body></html>`
+</style></head><body><main id="stage"></main><footer id="bar"><div class="row"><button id="back">‹ Frame</button><button id="play">Play</button><button id="forward">Frame ›</button><button id="speed">1x</button></div><div class="row"><button id="previous">‹ Picture</button><button id="two">Two together</button><button id="next">Picture ›</button></div></footer><script type="application/json" id="gallery">${inScript({ pictures: gallery.pictures, at: gallery.at })}</script><script nonce="${scriptNonce()}">${escapedScript(galleryScript)}</script></body></html>`

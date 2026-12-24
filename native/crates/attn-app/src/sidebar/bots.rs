@@ -44,6 +44,16 @@ pub(crate) fn bot_for_session<'a>(facts: &'a Facts, session: &Session) -> Option
     facts.bots.iter().find(|b| b.id == bot_id)
 }
 
+/// The bot whose agent runs in the chat `session`: its own chat, or one of its routines'.
+pub(crate) fn bot_running_in<'a>(facts: &'a Facts, session: &Session) -> Option<&'a Bot> {
+    let of_routine = || {
+        let routine = session.routine.filter(|_| enabled(facts))?;
+        let bot_id = facts.automations.get(&routine)?.bot.as_deref()?;
+        facts.bots.iter().find(|b| b.id == bot_id)
+    };
+    bot_for_session(facts, session).or_else(of_routine)
+}
+
 pub(crate) fn resolve<'a>(facts: &'a Facts, name_or_id: &str) -> Option<&'a Bot> {
     let key = name_or_id.trim();
     if key.is_empty() {
@@ -73,7 +83,6 @@ pub(crate) struct Bots {
     profile: String,
     pub(crate) make: Option<MakeBox>,
     pub(crate) pending_open: Option<String>,
-    pub(crate) removing: Option<Removing>,
     pub(crate) revision: u64,
 }
 
@@ -259,7 +268,7 @@ pub(crate) fn request_remove(state: &mut State, bot_ref: &str, _tx: &mut Tx) -> 
     let Some(bot) = resolve(&state.facts, bot_ref).cloned() else {
         return Err(format!("No bot {bot_ref} in this profile"));
     };
-    state.window.bots.removing = Some(Removing {
+    state.window.ephemeral.removing_bot = Some(Removing {
         bot_id: bot.id,
         name: bot.name,
         folder: bot.folder,
@@ -269,12 +278,12 @@ pub(crate) fn request_remove(state: &mut State, bot_ref: &str, _tx: &mut Tx) -> 
 }
 
 fn cancel_remove(state: &mut State, tx: &mut Tx) {
-    state.window.bots.removing = None;
+    state.window.ephemeral.removing_bot = None;
     crate::focus::close_layer(state, Layer::RemoveBot, tx);
 }
 
 fn confirm_remove(state: &mut State, tx: &mut Tx) {
-    let Some(removing) = state.window.bots.removing.take() else {
+    let Some(removing) = state.window.ephemeral.removing_bot.take() else {
         return;
     };
     crate::focus::close_layer(state, Layer::RemoveBot, tx);
@@ -343,7 +352,7 @@ fn close_bot_page_tiles(state: &mut State, bot_id: &str, tx: &mut Tx) {
 }
 
 pub(crate) fn remove_confirmation(state: &State, t: &Tokens) -> Vec<El> {
-    let Some(removing) = state.window.bots.removing.as_ref() else {
+    let Some(removing) = state.window.ephemeral.removing_bot.as_ref() else {
         return Vec::new();
     };
     let mut layer = Vec::new();
@@ -387,10 +396,10 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
     if (moved || !enabled(&state.facts)) && state.window.bots.make.take().is_some() {
         state.window.bots.bump();
     }
-    if let Some(removing) = state.window.bots.removing.as_ref()
+    if let Some(removing) = state.window.ephemeral.removing_bot.as_ref()
         && !state.facts.bots.iter().any(|b| b.id == removing.bot_id)
     {
-        state.window.bots.removing = None;
+        state.window.ephemeral.removing_bot = None;
         crate::focus::close_layer(state, Layer::RemoveBot, tx);
     }
 }

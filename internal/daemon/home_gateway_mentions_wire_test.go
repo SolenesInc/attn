@@ -1,0 +1,103 @@
+package daemon_test
+
+import (
+	"encoding/json"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/victorarias/attn/internal/command"
+	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/protocol/homegateway"
+)
+
+func (p *testPhone) lookUpSeeds(ids ...string) homegateway.HomeGatewaySeedLookupResult {
+	p.t.Helper()
+	requestID := uuid.NewString()
+	var result homegateway.HomeGatewaySeedLookupResult
+	if err := json.Unmarshal(p.request(homegateway.HomeGatewaySeedLookup{Cmd: "seed_lookup", RequestID: requestID, Ids: ids}, requestID), &result); err != nil || result.Event != "seed_lookup_result" || result.Error != nil {
+		p.t.Fatalf("the home answered seed_lookup with %+v (%v)", result, err)
+	}
+	return result
+}
+
+func (p *testPhone) closedAmong(ids ...string) []string {
+	p.t.Helper()
+	requestID := uuid.NewString()
+	var result homegateway.HomeGatewaySessionsClosedResult
+	if err := json.Unmarshal(p.request(homegateway.HomeGatewaySessionsClosed{Cmd: "sessions_closed", RequestID: requestID, Ids: ids}, requestID), &result); err != nil || result.Event != "sessions_closed_result" || result.Error != nil {
+		p.t.Fatalf("the home answered sessions_closed with %+v (%v)", result, err)
+	}
+	return result.Closed
+}
+
+func TestAPhoneLooksUpMentionedSeedsAndClosedSessionsOfItsProfileOnly(t *testing.T) {
+	w := newWorld(t)
+	app, cli := w.App(), w.Client()
+	setSetting(t, app, "phone_access_enabled", "true")
+	personal := app.SelectedProfile()
+	work := createProfile(app, "Work")
+	for _, s := range []struct{ id, profile string }{{"mine", personal}, {"mine-closed", personal}, {"theirs-closed", work.ID}} {
+		if err := w.InjectSession(s.id, s.id+" label", w.Path(s.id), "claude", s.profile); err != nil {
+			t.Fatal(err)
+		}
+	}
+	closedLongAgo := plantSeedAs(t, cli, "mine", "Closed long ago")
+	lifeMove(t, cli, "mine", closedLongAgo, "harvest", "Shipped", "")
+	elsewhere := plantSeedAs(t, cli, "theirs-closed", "Work only")
+	for _, id := range []string{"mine-closed", "theirs-closed"} {
+		if err := cli.Unregister(protocol.SessionID(id)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	w.advance(25 * time.Hour)
+	open := plantSeedAs(t, cli, "mine", "Still open")
+
+	phone := connectPhone(t, w, "phone", personal)
+	phone.welcomed()
+	phone.showsGarden(func(seeds []homegateway.HomeGatewaySeed) bool { return len(seeds) == 1 && seeds[0].ID == open })
+
+	found := phone.lookUpSeeds(closedLongAgo, elsewhere, "s-000000", closedLongAgo).Seeds
+	if len(found) != 1 || found[0].ID != closedLongAgo || found[0].Title != "Closed long ago" || found[0].Status != homegateway.HomeGatewaySeedStatusHarvested || protocol.Deref(found[0].Reason) != "Shipped" {
+		t.Errorf("looking up a seed closed 25 hours ago, one of another profile and one that never was = %+v, want the first alone, harvested", found)
+	}
+	if closed := phone.closedAmong("mine", "mine-closed", "theirs-closed", "never-was"); !slices.Equal(closed, []string{"mine-closed"}) {
+		t.Errorf("the closed sessions are %v, want mine-closed alone", closed)
+	}
+
+	other := connectPhone(t, w, "work-phone", work.ID)
+	other.welcomed()
+	if closed := other.closedAmong("mine", "mine-closed", "theirs-closed"); !slices.Equal(closed, []string{"theirs-closed"}) {
+		t.Errorf("the work phone's closed sessions are %v, want theirs-closed alone", closed)
+	}
+}
+
+func TestAPhoneLearnsWhichSessionIsABotsChatFromAPI37(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude)
+	app, cli := w.App(), w.Client()
+	turnBotsOn(t, app)
+	setSetting(t, app, "phone_access_enabled", "true")
+	if err := w.InjectSession("ordinary", "ordinary", w.Path("ordinary"), "claude", app.SelectedProfile()); err != nil {
+		t.Fatal(err)
+	}
+	ledger := runBot[protocol.Bot](t, cli, "bot new", command.BotNewArgs{Name: "Ledger"})
+
+	for _, tc := range []struct {
+		api  int
+		want string
+	}{{37, ledger.ID}, {36, ""}} {
+		phone := connectPhone(t, w, uuid.NewString(), app.SelectedProfile())
+		phone.hello(tc.api)
+		bots := map[string]string{}
+		for _, session := range phone.sessions() {
+			bots[session.ID] = protocol.Deref(session.Bot)
+		}
+		chat, listed := bots[string(ledger.SessionID)]
+		if !listed || chat != tc.want || bots["ordinary"] != "" {
+			t.Errorf("a phone of api %d reads the bots %v, want %q for the bot chat %s and none for ordinary", tc.api, bots, tc.want, ledger.SessionID)
+		}
+	}
+}

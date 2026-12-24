@@ -234,8 +234,9 @@ func (t tree) inventory() (testhistory.Inventory, error) {
 			inventory[unit] = true
 		}
 	}
-	inventory[testhistory.CargoSuiteUnit] = true
-	inventory[testhistory.CargoLinkedSuiteUnit] = true
+	for unit := range testhistory.CargoSuiteWorkspaces {
+		inventory[unit] = true
+	}
 	return inventory, nil
 }
 

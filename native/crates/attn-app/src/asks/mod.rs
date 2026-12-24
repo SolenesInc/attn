@@ -24,6 +24,7 @@ use rune_kit::markdown::{Block, Style, parse_cached};
 use crate::State;
 use crate::shell::Layer;
 use crate::sidebar::queue;
+use crate::uploads::File;
 
 use place::{answer_with, brief, subject_adds, taken};
 pub(crate) use place::{part, reads};
@@ -140,7 +141,7 @@ pub(crate) struct Draft {
     pub note: LongText,
     pub note_opened: bool,
     pub active: Option<Stop>,
-    pub files: Vec<attach::File>,
+    pub files: Vec<attach::Attached>,
     pub sends_after_upload: Option<ToChief>,
     taken: bool,
     keeping: crate::draft_keeping::Keeping,
@@ -1236,18 +1237,19 @@ impl Draft {
             .collect()
     }
 
-    pub(crate) fn files_on<'a>(&'a self, stop: &'a Stop) -> impl Iterator<Item = &'a attach::File> {
-        self.files.iter().filter(move |f| f.stop == *stop)
+    pub(crate) fn files_on<'a>(&'a self, stop: &'a Stop) -> impl Iterator<Item = &'a File> {
+        (self.files.iter().filter(move |at| at.stop == *stop)).map(|at| &at.file)
     }
 
-    pub(crate) fn active_files<'a>(&'a self, ask: &'a Ask) -> Vec<&'a attach::File> {
+    pub(crate) fn active_files<'a>(&'a self, ask: &'a Ask) -> Vec<&'a File> {
         let active = active_questions(ask, AnswerSource::Draft(Some(self)));
         self.files
             .iter()
-            .filter(|f| match &f.stop {
+            .filter(|at| match &at.stop {
                 Stop::Note => true,
                 Stop::Question(key) => active.contains(key.as_str()),
             })
+            .map(|at| &at.file)
             .collect()
     }
 
@@ -1421,7 +1423,9 @@ fn on_screen_ask(state: &State) -> Option<String> {
 pub(crate) fn show(state: &mut State, ask: Option<&str>, tx: &mut Tx) {
     let ask = ask.map(str::to_owned).or_else(|| on_screen_ask(state));
     if state.window.tile.is_some() {
-        return open_main_then(state, move |state, tx| show(state, ask.as_deref(), tx));
+        return crate::desktop::open_main_then(state, move |state, tx| {
+            show(state, ask.as_deref(), tx)
+        });
     }
     state
         .window
@@ -1432,17 +1436,6 @@ pub(crate) fn show(state: &mut State, ask: Option<&str>, tx: &mut Tx) {
     }
     sync_store(state, tx);
     focus_active(state, tx);
-}
-
-fn open_main_then(state: &State, run: impl FnOnce(&mut State, &mut Tx) + Send + 'static) {
-    crate::desktop::to_main(
-        state,
-        Box::new(move |state: &mut State, tx: &mut Tx| {
-            state.window.desk.windows.main_hidden = false;
-            crate::frame::open_main();
-            run(state, tx);
-        }),
-    );
 }
 
 pub(crate) fn close(state: &mut State, tx: &mut Tx) {
@@ -1655,7 +1648,9 @@ fn send_shown(state: &mut State, id: &str, tx: &mut Tx) {
 fn run_command(state: &mut State, ask: &str, n: usize, tx: &mut Tx) {
     if state.window.tile.is_some() {
         let ask = ask.to_owned();
-        return open_main_then(state, move |state, tx| run_command(state, &ask, n, tx));
+        return crate::desktop::open_main_then(state, move |state, tx| {
+            run_command(state, &ask, n, tx)
+        });
     }
     if !is_open(state) || state.shown_ask().is_none_or(|(shown, _)| shown != ask) {
         show(state, Some(ask), tx);
@@ -1721,11 +1716,7 @@ fn send_ask(state: &mut State, id: String, ToChief(chief): ToChief, tx: &mut Tx)
     if !draft.sendable(&ask) {
         return;
     }
-    if draft
-        .active_files(&ask)
-        .into_iter()
-        .any(attach::File::uploading)
-    {
+    if draft.active_files(&ask).into_iter().any(File::uploading) {
         draft.sends_after_upload = Some(ToChief(chief));
         state.window.asks.error = None;
         return;
@@ -1801,11 +1792,7 @@ fn uploaded(state: &mut State, ask_id: &str, tx: &mut Tx) {
     let Some(draft) = state.window.asks.drafts.get_mut(ask_id) else {
         return;
     };
-    if draft
-        .active_files(&ask)
-        .into_iter()
-        .any(attach::File::uploading)
-    {
+    if draft.active_files(&ask).into_iter().any(File::uploading) {
         return;
     }
     let Some(to_chief) = draft.sends_after_upload.take() else {

@@ -242,10 +242,8 @@ fn assign_tile_window(state: &mut State, desktop: String, leaf: String, tx: &mut
             .shared
             .set_pop_out_target(&tile.key, Some((desktop, leaf)));
     }
-    crate::sync_tile_window_snapshot(state, tx);
-    follow_title(state, tx);
-    crate::follow_terminals(state, tx);
-    crate::focus::sync_tile_keyboard(state, tx);
+    crate::take_shared_snapshot(state, tx);
+    crate::follow_tile_window(state, tx);
 }
 
 /// The window's tile went to another desktop with its window, which keeps all it shows.
@@ -452,6 +450,20 @@ pub(crate) fn to_main(state: &State, update: Update) -> bool {
         return false;
     }
     state.shared.to_main(update)
+}
+
+pub(crate) fn open_main_then(
+    state: &State,
+    run: impl FnOnce(&mut State, &mut Tx) + Send + 'static,
+) {
+    to_main(
+        state,
+        Box::new(move |state: &mut State, tx: &mut Tx| {
+            state.window.desk.windows.main_hidden = false;
+            crate::frame::open_main();
+            run(state, tx);
+        }),
+    );
 }
 
 pub(crate) fn forward(state: &mut State, action: Action) -> bool {

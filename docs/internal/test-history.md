@@ -9,8 +9,9 @@ fallback behavior; retention constants (`Window`, `ClearedAfter`) live in
 `testhistory/select.go`.
 
 - Bare `go test` and `cargo test` record nothing; `scripts/test-go.sh`,
-  `scripts/landing-tests.sh`, `real-app:serial-matrix`, and CI's `Native` jobs
-  capture receipts automatically.
+  `scripts/landing-tests.sh`, `real-app:serial-matrix`, and CI's `Native` and
+  `Rust` jobs capture receipts automatically. Go tests run on the Rust `attnd`
+  record nothing, so the history holds only the Go `attnd`'s.
 - `ATTN_LAND_BASELINE=1 land` skips upload and selection and runs only the
   baseline groups in `scripts/landing-tests`. Use only when test history or
   selection misbehaves, never to skip a failing test.

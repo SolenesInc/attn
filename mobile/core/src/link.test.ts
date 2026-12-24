@@ -381,11 +381,8 @@ describe('a phone asks its home for a command the home does not serve', () => {
 })
 
 describe('a message larger than one frame', () => {
-  const big = (label: string) => ({
-    event: 'attn_data',
-    changes: [{ path: ['attn', 'sessions', 's1'], value: { label } }],
-  })
-  const received = () => events.filter((event) => event._tag === 'AttnData')
+  const big = (seedId: string) => ({ event: 'seed_changed', seed_id: seedId })
+  const received = () => events.filter((event) => event._tag === 'SeedChanged')
 
   it('reaches the phone as one message joined from its parts, with a character cut across two parts decoded whole', async () => {
     await connect()
@@ -394,7 +391,7 @@ describe('a message larger than one frame', () => {
     for (const part of cloudRelay.sockets[0]!.toPhoneInParts(message, 10, cut)) part()
     await vi.advanceTimersByTimeAsync(1)
 
-    expect(received()).toEqual([{ _tag: 'AttnData', changes: message.changes }])
+    expect(received()).toEqual([{ _tag: 'SeedChanged', seedId: message.seed_id }])
   })
 
   it('handles a whole frame that comes between two parts at once', async () => {
@@ -409,7 +406,7 @@ describe('a message larger than one frame', () => {
 
     last!()
     await vi.advanceTimersByTimeAsync(1)
-    expect(tags()).toEqual(['Welcomed', 'Sessions', 'Sessions', 'AttnData'])
+    expect(tags()).toEqual(['Welcomed', 'Sessions', 'Sessions', 'SeedChanged'])
   })
 
   it('drops a message held in part when the home goes away and comes back on the same socket, so the next message decodes', async () => {
@@ -428,7 +425,7 @@ describe('a message larger than one frame', () => {
     const next = big('after the home came back')
     for (const part of socket.toPhoneInParts(next, 20)) part()
     await vi.advanceTimersByTimeAsync(1)
-    expect(received()).toEqual([{ _tag: 'AttnData', changes: next.changes }])
+    expect(received()).toEqual([{ _tag: 'SeedChanged', seedId: next.seed_id }])
     expect(cloudRelay.sockets).toHaveLength(1)
   })
 })

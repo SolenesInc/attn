@@ -8,7 +8,7 @@ readonly usage="usage: rust-build-store.sh provide <recipe> [--target TRIPLE]
        rust-build-store.sh key <recipe> [--target TRIPLE]
        rust-build-store.sh entry <recipe> [--target TRIPLE]
        rust-build-store.sh ensure-toolchain <recipe>
-recipes: attn attn-pty-host attn-app attn-module-check attnd-linked"
+recipes: attn attn-pty-host attn-app attn-module-check attnd-linked rust-attnd"
 readonly idle_minutes=$((7 * 24 * 60))
 readonly repo="$vt_repo_dir"
 store="$(dirname "$(vt_cache_root)")/rust-builds"
@@ -87,6 +87,12 @@ load_recipe() {
       roots=(rust/attnd-linked)
       # rustc 1.100's own target for aarch64-apple-darwin; without it cc builds C for the SDK's 26.2 and ld warns against Go's 26.0.
       [[ "$triple" != *-apple-darwin ]] || declared=("MACOSX_DEPLOYMENT_TARGET=11.0")
+      ;;
+    rust-attnd)
+      workspace=rust binary=attnd profile=release
+      cargo_args=(--release -p attnd)
+      roots=(rust/Cargo.toml rust/Cargo.lock rust/clippy.toml cli/protocol internal/store/schema.sqlite.gz)
+      while IFS= read -r crate; do roots+=("$crate"); done < <(cd "$repo" && compgen -G 'rust/attn*' | grep -vxF rust/attnd-linked)
       ;;
     *) die "unknown recipe '$recipe'"$'\n'"$usage" ;;
   esac

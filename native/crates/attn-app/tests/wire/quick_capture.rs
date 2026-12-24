@@ -1,22 +1,23 @@
-use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use attn_app::Action;
 use attn_app::quick_capture::DEFAULT_SHORTCUT;
 use attn_protocol::{
-    Attachment, AttachmentPutResult, AttachmentResult, AttachmentResultMessage, CrewMember,
-    InitialStateMessage, Profile, ProfileArrangementChangedMessage, QuickCaptureDraftAsset,
+    AttachmentResult, AttachmentResultMessage, CrewMember, DraftsUpdatedMessage,
+    InitialStateMessage, Profile, ProfileArrangementChangedMessage, QuickCaptureDraft,
     QuickCaptureListResult, QuickCaptureReadMessage, QuickCaptureRecord, QuickCaptureResult,
     QuickCaptureResultMessage, QuickCaptureUnreadMessage, SettingsUpdatedMessage,
 };
-use attn_testkit::{Answer, Daemon, Request, Target, World, message};
+use attn_testkit::{Answer, Daemon, Request, Target, World, message, push};
 use base64::Engine;
 use rune::{ClipboardContent, ClipboardImage};
 use serde_json::{Value, json};
 
-const PROFILE: &str = "profile-0b7f2a3c-1111-4222-8333-444455556666";
-const OTHER: &str = "profile-9c8d7e6f-5555-4666-8777-888899990000";
+use super::drafts::{Drafts, pushed};
+
+const PROFILE: &str = "work";
+const OTHER: &str = "home";
 
 fn member(id: &str, name: &str, profile: &str, chief: bool) -> CrewMember {
     CrewMember {
@@ -56,12 +57,21 @@ fn state(selected: &str) -> InitialStateMessage {
     }
 }
 
-/// The daemon's captures: what it kept, and the files it holds for drafts.
+/// The daemon's captures: what it kept, and each profile's draft with its files.
 #[derive(Default)]
 struct Captures {
     records: Vec<QuickCaptureRecord>,
-    assets: Vec<QuickCaptureDraftAsset>,
-    bytes: HashMap<String, Vec<u8>>,
+    drafts: Drafts,
+}
+
+impl Captures {
+    fn draft(&self, profile: &str) -> Option<QuickCaptureDraft> {
+        self.drafts.get("quick_capture", profile)?.quick_capture
+    }
+
+    fn bytes(&self, file: &str) -> Vec<u8> {
+        self.drafts.bytes(file).unwrap_or_default()
+    }
 }
 
 type Kept = Arc<Mutex<Captures>>;
@@ -112,16 +122,15 @@ fn kept_send(kept: &Kept, request: &Request) -> Value {
         .iter()
         .map(|i| i.as_str().unwrap().to_owned())
         .collect();
-    let attachments = ids
-        .iter()
+    let (id, content) = (&request["capture_id"], &request["content"]);
+    if (kept.records.iter()).any(|held| *id == held.id && *content != held.content) {
+        return refusal("internal", "already saved with a different payload");
+    }
+    let attachments = (ids.iter())
         .map(|id| {
-            let asset = kept.assets.iter().find(|a| &a.attachment_id == id).unwrap();
-            Attachment {
-                id: id.clone(),
-                name: asset.name.clone(),
-                media_type: "image/png".into(),
-                bytes: kept.bytes[id].len() as i64,
-            }
+            kept.drafts
+                .whole(id)
+                .expect("a file sent before it arrived")
         })
         .collect();
     let record = QuickCaptureRecord {
@@ -160,49 +169,22 @@ fn kept_list(kept: &Kept, request: &Request) -> Value {
     answer(QuickCaptureResult {
         list: Some(QuickCaptureListResult {
             items: newest[start..end].to_vec(),
-            draft_assets: kept.assets.clone(),
             next_cursor: (end < newest.len()).then(|| end.to_string()),
         }),
         ..QuickCaptureResult::default()
     })
 }
 
-fn kept_put(kept: &Kept, request: &Request) -> Value {
-    let mut kept = kept.lock().unwrap();
-    let id = request["attachment_id"].as_str().unwrap().to_owned();
-    let data = base64::engine::general_purpose::STANDARD
-        .decode(request["data_base64"].as_str().unwrap())
-        .unwrap();
-    let bytes = kept.bytes.entry(id.clone()).or_default();
-    assert_eq!(bytes.len() as u64, request["offset"].as_u64().unwrap());
-    bytes.extend(data);
-    let next = bytes.len() as i64;
-    let state = if request["final"] == true {
-        "ready"
-    } else {
-        "staged"
-    };
-    kept.assets.retain(|a| a.attachment_id != id);
-    kept.assets.push(QuickCaptureDraftAsset {
-        capture_id: request["owner"]["id"].as_str().unwrap().into(),
-        attachment_id: id,
-        name: request["name"].as_str().unwrap().into(),
-        state: state.into(),
-        next_offset: next,
-    });
-    attachment_answer(AttachmentResult {
-        upload: Some(AttachmentPutResult {
-            next_offset: next,
-            attachment: None,
-        }),
-        ..AttachmentResult::default()
-    })
+fn kept_put(kept: &Kept, request: &Request) -> Vec<Value> {
+    let (result, told) = kept.lock().unwrap().drafts.put(request);
+    std::iter::once(result)
+        .chain(told.into_iter().map(push))
+        .collect()
 }
 
 fn kept_discard(kept: &Kept, request: &Request) -> Value {
-    let mut kept = kept.lock().unwrap();
-    kept.assets
-        .retain(|a| a.attachment_id != request["attachment_id"]);
+    let file = request["attachment_id"].as_str().unwrap();
+    kept.lock().unwrap().drafts.discard(file);
     attachment_answer(AttachmentResult {
         discarded: Some(true),
         ..AttachmentResult::default()
@@ -224,10 +206,11 @@ fn home() -> (Daemon, Kept) {
     let k = kept.clone();
     daemon.on_file_open(move |at| {
         let id = at["attachment"]["id"].as_str().unwrap_or_default();
-        (k.lock().unwrap().bytes.get(id).cloned()).ok_or_else(|| "no such file".to_owned())
+        (k.lock().unwrap().drafts.bytes(id)).ok_or_else(|| "no such file".to_owned())
     });
     let k = kept.clone();
     daemon.on("attachment_discard", move |r| kept_discard(&k, r));
+    kept.lock().unwrap().drafts.keep(&daemon);
     (daemon, kept)
 }
 
@@ -274,15 +257,28 @@ fn alert(world: &World) -> Option<String> {
         .and_then(|n| n.name)
 }
 
-fn draft_on_disk(world: &World, profile: &str) -> Option<Value> {
-    let path = world
-        .data_dir()
-        .join("quick-capture-drafts")
-        .join(profile)
-        .join("quick-capture-draft.json");
-    std::fs::read(path)
-        .ok()
-        .map(|b| serde_json::from_slice(&b).unwrap())
+fn folder(world: &World, profile: &str) -> std::path::PathBuf {
+    let drafts = world.data_dir().join("drafts");
+    drafts.join(profile).join("quick_capture").join(profile)
+}
+
+/// What this machine has of a draft that the daemon has not confirmed.
+fn on_disk(world: &World, profile: &str) -> Option<Value> {
+    let bytes = std::fs::read(folder(world, profile).join("draft.json")).ok()?;
+    Some(serde_json::from_slice(&bytes).unwrap())
+}
+
+fn text_on_disk(world: &World, profile: &str) -> Option<String> {
+    Some(
+        on_disk(world, profile)?["draft"]["text"]
+            .as_str()?
+            .to_owned(),
+    )
+}
+
+/// Whether the disk says a send has no answer yet.
+fn unconfirmed(world: &World) -> bool {
+    on_disk(world, PROFILE).is_some_and(|copy| copy.get("waiting").is_some())
 }
 
 fn rest(world: &mut World) {
@@ -306,8 +302,8 @@ fn opens_over_the_app_with_the_message_field_and_escape_or_cmd_w_hides_it_keepin
     press(&mut world, "escape");
     assert!(!world.capture_shown());
     assert_eq!(
-        draft_on_disk(&world, PROFILE).unwrap()["text"],
-        "Check the drive notes."
+        text_on_disk(&world, PROFILE).as_deref(),
+        Some("Check the drive notes.")
     );
 
     open(&mut world);
@@ -318,8 +314,8 @@ fn opens_over_the_app_with_the_message_field_and_escape_or_cmd_w_hides_it_keepin
     press(&mut world, "mod+w");
     assert!(!world.capture_shown());
     assert_eq!(
-        draft_on_disk(&world, PROFILE).unwrap()["text"],
-        "Check the drive notes. Half a thought"
+        text_on_disk(&world, PROFILE).as_deref(),
+        Some("Check the drive notes. Half a thought")
     );
     open(&mut world);
     assert_eq!(
@@ -357,10 +353,12 @@ fn sends_once_to_the_member_picked_and_clears_only_after_the_daemon_kept_it() {
         "a send resets the mailbox to the chief"
     );
     assert!(shows(&world, "Saved for Fern"));
-    let fresh = draft_on_disk(&world, PROFILE).unwrap();
-    assert_ne!(fresh["id"], sent[0]["capture_id"]);
-    assert_eq!(fresh["text"], "");
     rest(&mut world);
+    assert!(kept.lock().unwrap().draft(PROFILE).is_none());
+    assert!(!folder(&world, PROFILE).exists());
+    send(&mut world, "Another one");
+    let sent = world.daemon.sent_of("quick_capture_send");
+    assert_ne!(sent[1]["capture_id"], sent[0]["capture_id"]);
 }
 
 #[test]
@@ -441,48 +439,182 @@ fn a_disconnected_send_stays_editable_without_marking_it_uncertain() {
     type_text(&mut world, " still");
     assert_eq!(message_text(&world), "offline still");
     press(&mut world, "escape");
-    assert_eq!(draft_on_disk(&world, PROFILE).unwrap()["uncertain"], false);
+    assert_eq!(
+        text_on_disk(&world, PROFILE).as_deref(),
+        Some("offline still")
+    );
+    assert!(!unconfirmed(&world));
 }
 
 #[test]
-fn saves_after_one_idle_second_and_within_five_seconds_of_continuous_edits() {
-    let (daemon, _) = home();
+fn every_word_is_on_disk_at_once_and_leaves_it_when_the_daemon_has_the_draft() {
+    let (daemon, kept) = home();
     let mut world = World::start(daemon);
     open(&mut world);
     type_text(&mut world, "a");
-    world.advance(Duration::from_millis(900));
-    assert!(draft_on_disk(&world, PROFILE).is_none());
-    world.advance(Duration::from_millis(100));
-    assert_eq!(draft_on_disk(&world, PROFILE).unwrap()["text"], "a");
-
-    for _ in 0..8 {
-        type_text(&mut world, "b");
-        world.advance(Duration::from_millis(600));
-    }
-    assert_eq!(draft_on_disk(&world, PROFILE).unwrap()["text"], "a");
+    assert_eq!(text_on_disk(&world, PROFILE).as_deref(), Some("a"));
     type_text(&mut world, "b");
-    world.advance(Duration::from_millis(600));
-    assert_eq!(
-        draft_on_disk(&world, PROFILE).unwrap()["text"],
-        "abbbbbbbbb",
-        "a save lands five seconds after the first edit, though edits never paused a second"
-    );
+    assert_eq!(text_on_disk(&world, PROFILE).as_deref(), Some("ab"));
+    assert!(kept.lock().unwrap().draft(PROFILE).is_none());
+
+    rest(&mut world);
+    assert_eq!(kept.lock().unwrap().draft(PROFILE).unwrap().text, "ab");
+    assert!(!folder(&world, PROFILE).exists());
+}
+
+#[test]
+fn words_the_disk_did_not_take_go_there_once_it_does() {
+    let (daemon, _) = home();
+    let mut world = World::start(daemon);
+    let drafts = world.data_dir().join("drafts");
+    std::fs::write(&drafts, b"in the way").unwrap();
+    open(&mut world);
+    world.daemon.refuse_connections(true);
+    world.daemon.disconnect();
+    world.settle();
+    type_text(&mut world, "Written on a full disk");
+    assert_eq!(text_on_disk(&world, PROFILE), None);
+
+    std::fs::remove_file(&drafts).unwrap();
+    press(&mut world, "escape");
+    let kept = text_on_disk(&world, PROFILE);
+    assert_eq!(kept.as_deref(), Some("Written on a full disk"));
+}
+
+#[test]
+fn a_capture_written_offline_joins_the_one_another_device_saved_meanwhile() {
+    let (daemon, kept) = home();
+    let home = kept.lock().unwrap().drafts.clone();
+    let mut world = World::start(daemon);
+    let notes = world.data_dir().with_file_name("notes.txt");
+    std::fs::write(&notes, b"notes").unwrap();
+    open(&mut world);
+    world.daemon.refuse_connections(true);
+    world.daemon.disconnect();
+    world.settle();
+    type_text(&mut world, "Written on the train");
+    drop_file(&mut world, &notes);
+
+    let theirs = QuickCaptureDraft {
+        capture_id: "7d1c3a4e-0000-4000-8000-00000000c0de".into(),
+        text: "From the other Mac".into(),
+        member_id: Some("fern".into()),
+        attachments: Some(vec![IMAGE.into()]),
+    };
+    home.hold(attn_protocol::Draft {
+        quick_capture: Some(theirs.clone()),
+        files: Some(vec![attn_protocol::DraftFile {
+            attachment: attn_protocol::Attachment {
+                id: IMAGE.into(),
+                name: "shot.png".into(),
+                media_type: "image/png".into(),
+                bytes: png().len() as i64,
+            },
+            ready: true,
+        }]),
+        ..super::drafts::draft("quick_capture", PROFILE, 4)
+    });
+    home.restore(IMAGE, png());
+    world.daemon.answer_hello_with(InitialStateMessage {
+        drafts: Some(home.all()),
+        ..state(PROFILE)
+    });
+    world.daemon.refuse_connections(false);
+    world.advance(Duration::from_secs(30));
+    let both = "From the other Mac\nWritten on the train";
+    assert_eq!(message_text(&world), both);
+    assert!(shows(&world, "To: Fern"));
+    assert!(shows_file(&world, "shot.png") && shows_file(&world, "notes.txt"));
+
+    press(&mut world, "enter");
+    let sent = &world.daemon.sent_of("quick_capture_send")[0];
+    assert_eq!(sent["capture_id"], theirs.capture_id);
+    assert_eq!(sent["content"], both);
+    assert_eq!(sent["attachment_ids"].as_array().unwrap().len(), 2);
+}
+
+#[test]
+fn a_draft_and_its_mailbox_survive_a_restart_before_and_after_the_daemon_has_them() {
+    for pause in [Duration::ZERO, Duration::from_secs(1)] {
+        let (daemon, _) = home();
+        let mut world = World::start(daemon);
+        open(&mut world);
+        type_text(&mut world, "Draft for later");
+        press(&mut world, "mod+2");
+        world.advance(pause);
+
+        world.restart_capture();
+        open(&mut world);
+        assert_eq!(message_text(&world), "Draft for later");
+        assert!(shows(&world, "To: Fern"));
+        rest(&mut world);
+    }
+}
+
+#[test]
+fn a_draft_with_files_written_without_a_connection_survives_a_restart_and_goes_up_after() {
+    let (daemon, kept) = home();
+    let mut world = World::start(daemon);
+    let notes = world.data_dir().with_file_name("notes.txt");
+    std::fs::write(&notes, b"notes").unwrap();
+    open(&mut world);
+    world.daemon.refuse_connections(true);
+    world.daemon.disconnect();
+    world.settle();
+    type_text(&mut world, "Written on the train");
+    paste_image(&mut world);
+    drop_file(&mut world, &notes);
+
+    world.restart_capture();
+    open(&mut world);
+    assert_eq!(message_text(&world), "Written on the train");
+    assert!(shows_file(&world, "Pasted screenshot.png"));
+    assert!(shows_file(&world, "notes.txt"));
+    assert_eq!(alert(&world), None);
+    assert!(world.daemon.sent_of("attachment_put").is_empty());
+
+    world.daemon.refuse_connections(false);
+    world.advance(Duration::from_secs(30));
+    rest(&mut world);
+    let draft = kept.lock().unwrap().draft(PROFILE).unwrap();
+    assert_eq!(draft.text, "Written on the train");
+    let files = draft.attachments.unwrap();
+    assert_eq!(kept.lock().unwrap().bytes(&files[0]), png());
+    assert_eq!(kept.lock().unwrap().bytes(&files[1]), b"notes");
+    assert!(!folder(&world, PROFILE).exists());
+
+    press(&mut world, "enter");
+    let sent = &world.daemon.sent_of("quick_capture_send")[0];
+    assert_eq!(sent["attachment_ids"], json!(files));
     rest(&mut world);
 }
 
 #[test]
-fn a_draft_and_its_mailbox_survive_a_restart() {
-    let (daemon, _) = home();
+fn another_windows_edit_shows_in_the_panel_and_its_picture_comes_from_the_home() {
+    let (daemon, kept) = home();
     let mut world = World::start(daemon);
     open(&mut world);
-    type_text(&mut world, "Draft for later");
-    press(&mut world, "mod+2");
-    world.advance(Duration::from_secs(1));
+    paste_image(&mut world);
+    type_text(&mut world, "Mine");
+    rest(&mut world);
 
     world.restart_capture();
     open(&mut world);
-    assert_eq!(message_text(&world), "Draft for later");
-    assert!(shows(&world, "To: Fern"));
+    assert!(
+        world
+            .capture_screen()
+            .find(Target::role("image").name("Pasted screenshot.png"))
+            .is_some()
+    );
+    let drafts = kept.lock().unwrap().drafts.clone();
+    let mut draft = drafts.get("quick_capture", PROFILE).unwrap();
+    draft.generation += 1;
+    draft.quick_capture.as_mut().unwrap().text = "Written elsewhere".into();
+    drafts.hold(draft.clone());
+    world.daemon.emit(pushed(draft));
+    world.settle();
+    assert_eq!(message_text(&world), "Written elsewhere");
+    assert!(shows_file(&world, "Pasted screenshot.png"));
     rest(&mut world);
 }
 
@@ -498,7 +630,7 @@ fn resolves_a_lost_acknowledgment_by_id_and_never_submits_a_duplicate() {
     let held = world.daemon.sent_of("quick_capture_send");
     assert_eq!(held.len(), 1);
     assert!(shows(&world, "Saving…"));
-    assert_eq!(draft_on_disk(&world, PROFILE).unwrap()["uncertain"], true);
+    assert!(unconfirmed(&world));
     kept_send(&k, &held[0]);
 
     world.reconnect();
@@ -507,6 +639,45 @@ fn resolves_a_lost_acknowledgment_by_id_and_never_submits_a_duplicate() {
     assert_eq!(message_text(&world), "");
     assert!(shows(&world, "Saved for Ada"));
     rest(&mut world);
+}
+
+#[test]
+fn words_written_offline_since_another_machine_sent_the_capture_stay_to_be_sent_on_their_own() {
+    let (daemon, kept) = home();
+    let mut world = World::start(daemon);
+    open(&mut world);
+    type_text(&mut world, "Shared");
+    rest(&mut world);
+    let home = kept.lock().unwrap().drafts.clone();
+    let mut emptied = home.get("quick_capture", PROFILE).unwrap();
+    let sent = emptied.quick_capture.take().unwrap();
+    emptied.generation += 1;
+
+    world.daemon.refuse_connections(true);
+    world.daemon.disconnect();
+    world.settle();
+    type_text(&mut world, ", and more");
+    kept.lock().unwrap().records.push(QuickCaptureRecord {
+        id: sent.capture_id.clone(),
+        content: sent.text,
+        ..QuickCaptureRecord::default()
+    });
+    home.hold(emptied);
+    world.daemon.answer_hello_with(InitialStateMessage {
+        drafts: Some(home.all()),
+        ..state(PROFILE)
+    });
+    world.daemon.refuse_connections(false);
+    world.advance(Duration::from_secs(30));
+    press(&mut world, "enter");
+    assert_eq!(message_text(&world), "Shared, and more");
+    assert!(alert(&world).is_some_and(|said| said.contains("sent from another machine")));
+
+    press(&mut world, "enter");
+    let kept = kept.lock().unwrap();
+    let last = kept.records.last().unwrap();
+    assert_eq!(last.content, "Shared, and more");
+    assert_ne!(last.id, sent.capture_id);
 }
 
 #[test]
@@ -523,8 +694,24 @@ fn a_send_the_daemon_never_kept_is_the_persons_to_send_again() {
         Some("Not yet saved. You can edit or send this draft again.")
     );
     assert_eq!(message_text(&world), "Lost");
-    assert_eq!(draft_on_disk(&world, PROFILE).unwrap()["uncertain"], false);
+    assert!(!unconfirmed(&world));
     rest(&mut world);
+}
+
+#[test]
+fn a_send_a_quit_cut_short_is_checked_at_the_next_launch_before_it_can_go_twice() {
+    let (daemon, kept) = home();
+    daemon.answer_in_turn("quick_capture_send", [Answer::Hold]);
+    let mut world = World::start(daemon);
+    send(&mut world, "Sent once");
+    kept_send(&kept, &world.daemon.sent_of("quick_capture_send")[0]);
+
+    world.restart_capture();
+    open(&mut world);
+    assert_eq!(message_text(&world), "");
+    assert_eq!(world.daemon.sent_of("quick_capture_send").len(), 1);
+    rest(&mut world);
+    assert!(!folder(&world, PROFILE).exists());
 }
 
 /// A 4 by 3 pixel PNG.
@@ -535,44 +722,56 @@ fn png() -> Vec<u8> {
         .unwrap()
 }
 
-#[test]
-fn pastes_a_screenshot_through_the_draft_folder_and_uploads_its_bytes_before_sending() {
-    let (daemon, kept) = home();
-    let mut world = World::start(daemon);
-    open(&mut world);
+fn paste_image(world: &mut World) {
     let image = ClipboardImage::from_png(png()).unwrap();
     world.capture_gesture(|d| {
         d.runtime
             .paste_content(ClipboardContent::new("").with_image(image));
     });
-    let file = world
-        .capture_screen()
-        .get(Target::role("list-item").name("Pasted screenshot"));
-    let id = file
-        .key
-        .unwrap()
-        .trim_start_matches("capture.file.")
-        .to_owned();
-    let stored = world
-        .data_dir()
-        .join("quick-capture-drafts")
-        .join(PROFILE)
-        .join("capture-draft-files")
-        .join(format!("{id}.file"));
-    assert_eq!(std::fs::read(&stored).unwrap(), png());
-    assert_eq!(
-        kept.lock().unwrap().bytes[&id],
-        png(),
-        "an idle draft uploads its files"
-    );
+}
+
+fn drop_file(world: &mut World, path: &std::path::Path) {
+    let path = path.to_owned();
+    world.capture_gesture(|d| d.runtime.drop_files(vec![path], Some((200.0, 200.0))));
+}
+
+fn shows_file(world: &World, name: &str) -> bool {
+    let file = Target::role("list-item").name(name);
+    world.capture_screen().find(file).is_some()
+}
+
+#[test]
+fn a_pasted_screenshot_is_on_disk_until_the_daemon_has_it_and_a_send_waits_for_it() {
+    let (daemon, kept) = home();
+    let holding = held_puts(&daemon, &kept);
+    let mut world = World::start(daemon);
+    open(&mut world);
+    paste_image(&mut world);
+    let put = world.daemon.sent_of("attachment_put")[0].clone();
+    let id = put["attachment_id"].as_str().unwrap().to_owned();
+    let bytes = folder(&world, PROFILE).join(format!("{id}.file"));
+    assert_eq!(std::fs::read(&bytes).unwrap(), png());
 
     press(&mut world, "enter");
+    assert!(shows(&world, "Saving…"));
+    assert!(world.daemon.sent_of("quick_capture_send").is_empty());
+
+    holding.store(false, std::sync::atomic::Ordering::Relaxed);
+    answer_put(&mut world, &kept, &put);
     let sent = world.daemon.sent_of("quick_capture_send");
     assert_eq!(sent[0]["attachment_ids"], json!([id]));
     assert_eq!(sent[0]["content"], "");
     assert_eq!(world.daemon.sent_of("attachment_put").len(), 1);
-    assert!(!stored.exists(), "a kept send forgets the draft's files");
     rest(&mut world);
+    assert!(!bytes.exists(), "a kept send forgets the draft's files");
+}
+
+/// Answers an upload the script held.
+fn answer_put(world: &mut World, kept: &Kept, put: &Request) {
+    let (result, told) = kept.lock().unwrap().drafts.put(put);
+    world.daemon.reply_to(put, result);
+    told.into_iter().for_each(|told| world.daemon.emit(told));
+    world.settle();
 }
 
 #[test]
@@ -580,19 +779,16 @@ fn reconciles_a_ready_file_after_a_restart_and_sends_without_uploading_it_again(
     let (daemon, kept) = home();
     let mut world = World::start(daemon);
     open(&mut world);
-    let image = ClipboardImage::from_png(png()).unwrap();
-    world.capture_gesture(|d| {
-        d.runtime
-            .paste_content(ClipboardContent::new("").with_image(image));
-    });
+    paste_image(&mut world);
     assert_eq!(world.daemon.sent_of("attachment_put").len(), 1);
+    rest(&mut world);
 
     world.restart_capture();
     open(&mut world);
     assert!(
         world
             .capture_screen()
-            .find(Target::role("list-item").name("Pasted screenshot"))
+            .find(Target::role("list-item").name("Pasted screenshot.png"))
             .is_some()
     );
     press(&mut world, "enter");
@@ -610,17 +806,14 @@ fn recent_draws_a_sent_picture_and_retries_one_the_home_could_not_open() {
     let (daemon, kept) = home();
     let mut world = World::start(daemon);
     open(&mut world);
-    let image = ClipboardImage::from_png(png()).unwrap();
-    world.capture_gesture(|d| {
-        d.runtime
-            .paste_content(ClipboardContent::new("").with_image(image));
-    });
+    paste_image(&mut world);
     press(&mut world, "enter");
-    let held = std::mem::take(&mut kept.lock().unwrap().bytes);
+    let file = kept.lock().unwrap().records[0].attachments[0].id.clone();
+    kept.lock().unwrap().drafts.discard(&file);
     let drawn = |world: &World| {
         world
             .capture_screen()
-            .find(Target::role("image").name("Pasted screenshot"))
+            .find(Target::role("image").name("Pasted screenshot.png"))
             .is_some()
     };
 
@@ -629,8 +822,8 @@ fn recent_draws_a_sent_picture_and_retries_one_the_home_could_not_open() {
     assert_eq!(alert(&world).as_deref(), Some("no such file"));
     assert!(!drawn(&world));
 
-    kept.lock().unwrap().bytes = held;
-    world.capture_gesture(|d| d.click(Target::role("button").name("Retry Pasted screenshot")));
+    kept.lock().unwrap().drafts.restore(&file, png());
+    world.capture_gesture(|d| d.click(Target::role("button").name("Retry Pasted screenshot.png")));
     assert_eq!(alert(&world), None);
     assert!(drawn(&world));
     rest(&mut world);
@@ -700,39 +893,29 @@ fn recent_shows_sent_and_read_history_and_follows_read_receipts() {
 
 #[test]
 fn each_profile_keeps_its_own_draft_and_roster() {
-    let (daemon, _) = home();
+    let (daemon, kept) = home();
     let mut world = World::start(daemon);
     open(&mut world);
     type_text(&mut world, "for work");
-    world.daemon.emit(message(ProfileArrangementChangedMessage {
-        profile: Profile {
-            id: OTHER.into(),
-            name: "Home".into(),
-            ..Default::default()
-        },
-        ..ProfileArrangementChangedMessage::new()
-    }));
-    world.settle();
+    switch_to(&mut world, &kept, OTHER);
     assert_eq!(message_text(&world), "");
     assert!(shows(&world, "To: Otto"));
-    assert_eq!(draft_on_disk(&world, PROFILE).unwrap()["text"], "for work");
+    assert_eq!(text_on_disk(&world, PROFILE).as_deref(), Some("for work"));
     type_text(&mut world, "for home");
+    rest(&mut world);
+    assert_eq!(kept.lock().unwrap().draft(OTHER).unwrap().text, "for home");
+    assert!(kept.lock().unwrap().draft(PROFILE).is_none());
 
-    world.daemon.emit(message(ProfileArrangementChangedMessage {
-        profile: Profile {
-            id: PROFILE.into(),
-            name: "Work".into(),
-            ..Default::default()
-        },
-        ..ProfileArrangementChangedMessage::new()
-    }));
-    world.settle();
+    switch_to(&mut world, &kept, PROFILE);
     assert_eq!(message_text(&world), "for work");
-    assert_eq!(draft_on_disk(&world, OTHER).unwrap()["text"], "for home");
+    switch_to(&mut world, &kept, OTHER);
+    assert_eq!(message_text(&world), "for home");
     rest(&mut world);
 }
 
-fn switch_to(world: &mut World, id: &str, name: &str) {
+/// The home turns the app to another profile, and sends the drafts of that one.
+fn switch_to(world: &mut World, kept: &Kept, id: &str) {
+    let name = if id == PROFILE { "Work" } else { "Home" };
     world.daemon.emit(message(ProfileArrangementChangedMessage {
         profile: Profile {
             id: id.into(),
@@ -741,7 +924,33 @@ fn switch_to(world: &mut World, id: &str, name: &str) {
         },
         ..ProfileArrangementChangedMessage::new()
     }));
+    let mut drafts = kept.lock().unwrap().drafts.all();
+    drafts.retain(|draft| draft.owner.id == id);
+    world.daemon.emit(message(DraftsUpdatedMessage {
+        profile_id: id.into(),
+        drafts,
+        ..DraftsUpdatedMessage::new()
+    }));
     world.settle();
+}
+
+#[test]
+fn undo_in_one_profile_brings_back_nothing_written_in_another() {
+    let (daemon, kept) = home();
+    let mut world = World::start(daemon);
+    open(&mut world);
+    type_text(&mut world, "for work");
+    press(&mut world, "mod+a");
+    press(&mut world, "backspace");
+    switch_to(&mut world, &kept, OTHER);
+    press(&mut world, "mod+z");
+    assert_eq!(message_text(&world), "");
+
+    switch_to(&mut world, &kept, PROFILE);
+    type_text(&mut world, "again");
+    press(&mut world, "mod+z");
+    assert_eq!(message_text(&world), "");
+    rest(&mut world);
 }
 
 #[test]
@@ -754,7 +963,7 @@ fn a_late_acceptance_leaves_another_profiles_draft_and_settles_on_return() {
     press(&mut world, "enter");
     let held = world.daemon.sent_of("quick_capture_send")[0].clone();
 
-    switch_to(&mut world, OTHER, "Home");
+    switch_to(&mut world, &kept, OTHER);
     type_text(&mut world, "B draft");
     let accepted = kept_send(&kept, &held);
     world.daemon.reply_to(&held, accepted);
@@ -764,19 +973,16 @@ fn a_late_acceptance_leaves_another_profiles_draft_and_settles_on_return() {
         "an answer for another profile hides nothing"
     );
     assert_eq!(message_text(&world), "B draft");
-    let a = draft_on_disk(&world, PROFILE).unwrap();
-    assert_eq!(
-        (a["text"].as_str(), a["uncertain"].as_bool()),
-        (Some("A request"), Some(true))
-    );
+    assert_eq!(text_on_disk(&world, PROFILE).as_deref(), Some("A request"));
+    assert!(unconfirmed(&world));
 
-    switch_to(&mut world, PROFILE, "Work");
+    switch_to(&mut world, &kept, PROFILE);
     let checked = world.daemon.sent_of("quick_capture_get");
     assert_eq!(checked.len(), 1);
     assert_eq!(checked[0]["capture_id"], held["capture_id"]);
     assert_eq!(checked[0]["profile_id"], PROFILE);
     assert_eq!(message_text(&world), "");
-    assert_eq!(draft_on_disk(&world, OTHER).unwrap()["text"], "B draft");
+    assert_eq!(text_on_disk(&world, OTHER).as_deref(), Some("B draft"));
     assert_eq!(world.daemon.sent_of("quick_capture_send").len(), 1);
     assert!(world.capture_shown());
     rest(&mut world);
@@ -791,7 +997,7 @@ fn a_file_uploading_when_the_profile_changes_stays_with_its_draft_and_finishes_o
         if holding.swap(false, std::sync::atomic::Ordering::Relaxed) {
             vec![]
         } else {
-            vec![kept_put(&k, r)]
+            kept_put(&k, r)
         }
     });
     let mut world = World::start(daemon);
@@ -810,7 +1016,7 @@ fn a_file_uploading_when_the_profile_changes_stays_with_its_draft_and_finishes_o
         (Some(PROFILE), Some(0))
     );
 
-    switch_to(&mut world, OTHER, "Home");
+    switch_to(&mut world, &kept, OTHER);
     assert_eq!(message_text(&world), "");
     assert!(
         world
@@ -819,37 +1025,30 @@ fn a_file_uploading_when_the_profile_changes_stays_with_its_draft_and_finishes_o
             .is_none()
     );
     type_text(&mut world, "B retained draft");
-    let late = kept_put(&kept, &first);
-    world.daemon.reply_to(&first, late);
-    world.settle();
+    answer_put(&mut world, &kept, &first);
     assert_eq!(world.daemon.sent_of("attachment_put").len(), 1);
     assert_eq!(message_text(&world), "B retained draft");
-    let a = draft_on_disk(&world, PROFILE).unwrap();
-    assert_eq!(a["text"], "A retained draft");
-    assert_eq!(a["files"][0]["name"], "a.pdf");
+    assert_eq!(
+        text_on_disk(&world, PROFILE).as_deref(),
+        Some("A retained draft")
+    );
 
-    switch_to(&mut world, PROFILE, "Work");
+    switch_to(&mut world, &kept, PROFILE);
     assert_eq!(message_text(&world), "A retained draft");
     let puts = world.daemon.sent_of("attachment_put");
+    let last = puts.last().unwrap();
     assert_eq!(
-        puts.len(),
-        2,
-        "the upload resumes where the daemon says it stopped"
+        (last["offset"].as_u64(), last["final"].as_bool()),
+        (Some(524_288), Some(true)),
+        "the upload goes on from what the daemon has"
     );
-    assert_eq!(
-        (puts[1]["offset"].as_u64(), puts[1]["final"].as_bool()),
-        (Some(524_288), Some(true))
-    );
-    let id = first["attachment_id"].as_str().unwrap();
-    let held = kept.lock().unwrap().bytes[id].clone();
-    assert_eq!(held.len(), bytes.len());
+    let held = kept
+        .lock()
+        .unwrap()
+        .bytes(first["attachment_id"].as_str().unwrap());
     assert!(held == bytes, "the daemon holds the file's bytes");
     assert!(world.daemon.sent_of("quick_capture_send").is_empty());
     rest(&mut world);
-}
-
-fn folder(world: &World) -> std::path::PathBuf {
-    world.data_dir().join("quick-capture-drafts").join(PROFILE)
 }
 
 /// Leaves a draft on disk as an earlier run of the panel did, and relaunches the panel on it.
@@ -863,26 +1062,87 @@ fn relaunch_with(world: &mut World, text: &str, files: &[(&str, &str, &[u8])]) -
 /// Leaves a draft on disk as an earlier run of the panel did.
 fn leave_draft(world: &World, text: &str, files: &[(&str, &str, &[u8])]) -> String {
     let id = "7d1c3a4e-0000-4000-8000-00000000c0de".to_owned();
-    let folder = folder(world);
-    std::fs::create_dir_all(folder.join("capture-draft-files")).unwrap();
-    for (file, _, bytes) in files {
-        std::fs::write(
-            folder
-                .join("capture-draft-files")
-                .join(format!("{file}.file")),
-            bytes,
-        )
-        .unwrap();
+    let mut sources = serde_json::Map::new();
+    for (file, name, bytes) in files {
+        let from = world.data_dir().with_file_name(name);
+        std::fs::write(&from, bytes).unwrap();
+        sources.insert((*file).to_owned(), json!(from));
     }
+    let ids: Vec<&str> = files.iter().map(|(file, _, _)| *file).collect();
+    let copy = json!({
+        "base": 0,
+        "draft": {"capture_id": id, "text": text, "attachments": ids},
+        "sources": sources,
+    });
+    let folder = folder(world, PROFILE);
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("draft.json"), copy.to_string()).unwrap();
+    id
+}
+
+/// Leaves a draft as an earlier build kept it, and answers its id and folder.
+fn leave_earlier_draft(world: &World, uncertain: bool) -> (String, std::path::PathBuf) {
+    let earlier = world.data_dir().join("quick-capture-drafts").join(PROFILE);
+    let files = earlier.join("capture-draft-files");
+    std::fs::create_dir_all(&files).unwrap();
+    std::fs::write(files.join(format!("{IMAGE}.file")), png()).unwrap();
+    let id = "7d1c3a4e-0000-4000-8000-00000000c0de".to_owned();
     let stored = json!({
         "id": id,
-        "text": text,
-        "mailbox": "chief",
-        "files": files.iter().map(|(file, name, _)| json!({"id": file, "name": name})).collect::<Vec<_>>(),
-        "uncertain": false,
+        "text": "From the build before",
+        "mailbox": "fern",
+        "files": [{"id": IMAGE, "name": "shot.png"}],
+        "uncertain": uncertain,
     });
-    std::fs::write(folder.join("quick-capture-draft.json"), stored.to_string()).unwrap();
-    id
+    std::fs::write(earlier.join("quick-capture-draft.json"), stored.to_string()).unwrap();
+    (id, earlier)
+}
+
+#[test]
+fn a_draft_an_earlier_build_kept_is_brought_over_once_with_its_files() {
+    let (daemon, kept) = home();
+    let mut world = World::start(daemon);
+    let (id, earlier) = leave_earlier_draft(&world, false);
+
+    world.restart_capture();
+    open(&mut world);
+    assert_eq!(message_text(&world), "From the build before");
+    assert!(shows(&world, "To: Fern"));
+    assert!(shows_file(&world, "shot.png"));
+    assert!(!earlier.exists());
+    rest(&mut world);
+    let draft = kept.lock().unwrap().draft(PROFILE).unwrap();
+    assert_eq!(
+        (draft.capture_id.as_str(), draft.member_id.as_deref()),
+        (id.as_str(), Some("fern"))
+    );
+    assert_eq!(kept.lock().unwrap().bytes(IMAGE), png());
+    assert!(!folder(&world, PROFILE).exists());
+}
+
+#[test]
+fn a_send_an_earlier_build_left_unanswered_is_checked_and_does_not_go_twice() {
+    let (daemon, kept) = home();
+    let mut world = World::start(daemon);
+    let (id, earlier) = leave_earlier_draft(&world, true);
+    kept.lock().unwrap().records.push(QuickCaptureRecord {
+        id,
+        content: "From the build before".into(),
+        attachments: vec![attn_protocol::Attachment {
+            id: IMAGE.into(),
+            ..Default::default()
+        }],
+        ..QuickCaptureRecord::default()
+    });
+
+    world.restart_capture();
+    open(&mut world);
+    assert_eq!(message_text(&world), "");
+    assert!(!shows_file(&world, "shot.png"));
+    assert!(!earlier.exists());
+    assert!(world.daemon.sent_of("quick_capture_send").is_empty());
+    rest(&mut world);
+    assert!(!folder(&world, PROFILE).exists());
 }
 
 const IMAGE: &str = "a3e1f0c2-1111-4111-8111-0000000000aa";
@@ -895,28 +1155,10 @@ fn held_puts(daemon: &Daemon, kept: &Kept) -> Arc<std::sync::atomic::AtomicBool>
         if h.load(std::sync::atomic::Ordering::Relaxed) {
             vec![]
         } else {
-            vec![kept_put(&k, r)]
+            kept_put(&k, r)
         }
     });
     holding
-}
-
-/// Makes the draft folder refuse writes until the returned guard drops.
-struct ReadOnly(std::path::PathBuf);
-
-impl ReadOnly {
-    fn on(path: std::path::PathBuf) -> ReadOnly {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o555)).unwrap();
-        ReadOnly(path)
-    }
-}
-
-impl Drop for ReadOnly {
-    fn drop(&mut self) {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = std::fs::set_permissions(&self.0, std::fs::Permissions::from_mode(0o755));
-    }
 }
 
 #[test]
@@ -956,9 +1198,9 @@ fn pasted_text_goes_into_the_message_and_a_copied_web_image_attaches_leaving_the
     });
     assert_eq!(message_text(&world), "Existing message and more and more");
     let put = &world.daemon.sent_of("attachment_put")[0];
-    assert_eq!(put["name"], "Pasted screenshot");
+    assert_eq!(put["name"], "Pasted screenshot.png");
     assert_eq!(
-        kept.lock().unwrap().bytes[put["attachment_id"].as_str().unwrap()],
+        (kept.lock().unwrap()).bytes(put["attachment_id"].as_str().unwrap()),
         png()
     );
     rest(&mut world);
@@ -985,7 +1227,7 @@ fn a_pasted_pdf_attaches_and_sends_with_its_bytes() {
     let sent = &world.daemon.sent_of("quick_capture_send")[0];
     let id = sent["attachment_ids"][0].as_str().unwrap().to_owned();
     assert_eq!(
-        kept.lock().unwrap().bytes[&id],
+        kept.lock().unwrap().bytes(&id),
         std::fs::read(&pdf).unwrap()
     );
     rest(&mut world);
@@ -1012,7 +1254,7 @@ fn enter_on_an_empty_draft_sends_nothing_and_while_composing_stays_with_the_inpu
 
 #[test]
 fn a_failed_upload_keeps_the_restored_image_and_sends_nothing() {
-    let (daemon, _) = home();
+    let (daemon, kept) = home();
     daemon.on("attachment_put", |_| {
         attachment_refusal("Upload storage unavailable")
     });
@@ -1028,7 +1270,7 @@ fn a_failed_upload_keeps_the_restored_image_and_sends_nothing() {
     assert!(world.daemon.sent_of("quick_capture_send").is_empty());
     assert_eq!(
         alert(&world).as_deref(),
-        Some("File upload: Upload storage unavailable")
+        Some("Cannot attach screenshot.png: Upload storage unavailable")
     );
     assert!(
         world
@@ -1037,10 +1279,21 @@ fn a_failed_upload_keeps_the_restored_image_and_sends_nothing() {
             .is_some()
     );
     assert_eq!(
-        draft_on_disk(&world, PROFILE).unwrap()["files"][0]["id"],
-        IMAGE
+        world.daemon.sent_of("attachment_put").len(),
+        2,
+        "Enter sends the file up again"
     );
     rest(&mut world);
+    let draft = kept.lock().unwrap().draft(PROFILE).unwrap();
+    assert_eq!(draft.attachments, Some(vec![IMAGE.to_owned()]));
+
+    let home = kept.lock().unwrap().drafts.clone();
+    home.take_files(&world.daemon);
+    world.restart_capture();
+    open(&mut world);
+    rest(&mut world);
+    assert_eq!(kept.lock().unwrap().bytes(IMAGE), png());
+    assert!(!folder(&world, PROFILE).exists());
 }
 
 #[test]
@@ -1054,21 +1307,18 @@ fn removing_a_file_mid_upload_discards_it_after_the_upload_answers() {
     assert!(world.daemon.sent_of("attachment_discard").is_empty());
 
     holding.store(false, std::sync::atomic::Ordering::Relaxed);
-    let answer = kept_put(&kept, &upload);
-    world.daemon.reply_to(&upload, answer);
-    world.settle();
+    answer_put(&mut world, &kept, &upload);
     let discarded = world.daemon.sent_of("attachment_discard");
     assert_eq!(discarded.len(), 1);
     assert_eq!(discarded[0]["attachment_id"].as_str(), Some(IMAGE));
-    assert!(kept.lock().unwrap().assets.is_empty());
-    assert_eq!(draft_on_disk(&world, PROFILE).unwrap()["files"], json!([]));
+    assert!(!kept.lock().unwrap().drafts.has(IMAGE));
     assert!(world.daemon.sent_of("quick_capture_send").is_empty());
     rest(&mut world);
 }
 
 #[test]
-fn a_send_waits_until_the_daemon_forgot_a_removed_file() {
-    let (daemon, kept) = home();
+fn a_removed_file_does_not_go_with_a_send_while_the_daemon_still_forgets_it() {
+    let (daemon, _) = home();
     daemon.answer_in_turn("attachment_discard", [Answer::Hold]);
     let mut world = World::start(daemon);
     let capture = relaunch_with(
@@ -1077,55 +1327,13 @@ fn a_send_waits_until_the_daemon_forgot_a_removed_file() {
         &[(IMAGE, "removed.png", &png())],
     );
     world.capture_gesture(|d| d.click(Target::role("button").name("Remove removed.png")));
-    let discard = world.daemon.sent_of("attachment_discard")[0].clone();
-    press(&mut world, "enter");
-    assert!(world.daemon.sent_of("quick_capture_send").is_empty());
-
-    let answer = kept_discard(&kept, &discard);
-    world.daemon.reply_to(&discard, answer);
-    world.settle();
+    assert_eq!(world.daemon.sent_of("attachment_discard").len(), 1);
     press(&mut world, "enter");
     let sent = world.daemon.sent_of("quick_capture_send");
     assert_eq!(sent.len(), 1);
     assert_eq!(
         (sent[0]["capture_id"].as_str(), &sent[0]["attachment_ids"]),
         (Some(capture.as_str()), &json!([]))
-    );
-    rest(&mut world);
-}
-
-#[test]
-fn a_removal_the_disk_refuses_keeps_the_file_through_edits_and_a_relaunch() {
-    let (daemon, _) = home();
-    let mut world = World::start(daemon);
-    relaunch_with(
-        &mut world,
-        "Retain this file",
-        &[(IMAGE, "retained.png", &png())],
-    );
-    {
-        let _refusing = ReadOnly::on(folder(&world));
-        world.capture_gesture(|d| d.click(Target::role("button").name("Remove retained.png")));
-        assert!(alert(&world).unwrap().starts_with("Cannot remove file: "));
-    }
-    assert!(world.daemon.sent_of("attachment_discard").is_empty());
-    press(&mut world, "mod+a");
-    type_text(&mut world, "Edited after storage recovered");
-    assert!(
-        world
-            .capture_screen()
-            .find(Target::role("list-item").name("retained.png"))
-            .is_some()
-    );
-    world.advance(Duration::from_secs(1));
-
-    world.restart_capture();
-    open(&mut world);
-    assert_eq!(message_text(&world), "Edited after storage recovered");
-    press(&mut world, "enter");
-    assert_eq!(
-        world.daemon.sent_of("quick_capture_send")[0]["attachment_ids"],
-        json!([IMAGE])
     );
     rest(&mut world);
 }
@@ -1148,17 +1356,12 @@ fn edits_and_a_removal_made_while_another_file_uploads_are_kept() {
     world.capture_gesture(|d| d.click(Target::role("button").name("Remove first.pdf")));
     holding.store(false, std::sync::atomic::Ordering::Relaxed);
     for put in &puts {
-        let answer = kept_put(&kept, put);
-        world.daemon.reply_to(put, answer);
-        world.settle();
+        answer_put(&mut world, &kept, put);
     }
     world.advance(Duration::from_secs(1));
-    let stored = draft_on_disk(&world, PROFILE).unwrap();
-    assert_eq!(stored["text"], "Before upload edited while uploading");
-    assert_eq!(
-        stored["files"],
-        json!([{"id": SECOND, "name": "second.pdf"}])
-    );
+    let draft = kept.lock().unwrap().draft(PROFILE).unwrap();
+    assert_eq!(draft.text, "Before upload edited while uploading");
+    assert_eq!(draft.attachments, Some(vec![SECOND.to_owned()]));
     assert_eq!(
         world.daemon.sent_of("attachment_discard")[0]["attachment_id"],
         IMAGE
@@ -1182,15 +1385,8 @@ fn a_disconnect_mid_upload_keeps_the_files_and_staging_resumes_on_reconnect() {
     assert_eq!(world.daemon.sent_of("attachment_put").len(), 2);
     world.daemon.disconnect();
     world.settle();
-    assert!(alert(&world).is_some());
-    press(&mut world, "escape");
-    assert_eq!(
-        draft_on_disk(&world, PROFILE).unwrap()["files"]
-            .as_array()
-            .unwrap()
-            .len(),
-        2
-    );
+    assert_eq!(alert(&world), None);
+    assert!(shows_file(&world, "first.pdf"));
 
     holding.store(false, std::sync::atomic::Ordering::Relaxed);
     world.advance(Duration::from_secs(30));
@@ -1201,35 +1397,15 @@ fn a_disconnect_mid_upload_keeps_the_files_and_staging_resumes_on_reconnect() {
         4,
         "each file uploads again on the new connection"
     );
-    assert!(
-        kept.lock()
-            .unwrap()
-            .assets
-            .iter()
-            .all(|a| a.state == "ready")
-    );
+    assert!([IMAGE, SECOND].map(|file| kept.lock().unwrap().drafts.has(file)) == [true, true]);
     rest(&mut world);
 }
 
 #[test]
-fn uploads_a_restored_file_from_where_the_daemon_says_it_stopped() {
-    for (length, offset) in [(0usize, 0u64), (524_291, 0), (524_292, 1), (524_293, 2)] {
+fn a_restored_file_of_any_length_arrives_whole() {
+    for length in [0, 524_288, 524_293] {
         let (daemon, kept) = home();
         let bytes: Vec<u8> = (0..length).map(|i| i as u8).collect();
-        {
-            let mut held = kept.lock().unwrap();
-            held.bytes
-                .insert(IMAGE.into(), bytes[..offset as usize].to_vec());
-            if offset > 0 {
-                held.assets.push(QuickCaptureDraftAsset {
-                    capture_id: "7d1c3a4e-0000-4000-8000-00000000c0de".into(),
-                    attachment_id: IMAGE.into(),
-                    name: "retained.bin".into(),
-                    state: "staged".into(),
-                    next_offset: offset as i64,
-                });
-            }
-        }
         let mut world = World::start(daemon);
         relaunch_with(
             &mut world,
@@ -1237,17 +1413,10 @@ fn uploads_a_restored_file_from_where_the_daemon_says_it_stopped() {
             &[(IMAGE, "retained.bin", &bytes)],
         );
         press(&mut world, "enter");
-        let puts = world.daemon.sent_of("attachment_put");
-        assert_eq!(puts[0]["offset"].as_u64(), Some(offset), "length {length}");
-        assert_eq!(puts.last().unwrap()["final"], true);
-        assert!(
-            kept.lock().unwrap().bytes[IMAGE] == bytes,
-            "length {length}"
-        );
-        assert_eq!(
-            world.daemon.sent_of("quick_capture_send")[0]["attachment_ids"],
-            json!([IMAGE])
-        );
+        let sent = world.daemon.sent_of("quick_capture_send");
+        assert_eq!(sent[0]["attachment_ids"], json!([IMAGE]));
+        let held = kept.lock().unwrap().bytes(IMAGE);
+        assert!(held == bytes, "length {length}: {} arrived", held.len());
         rest(&mut world);
     }
 }
@@ -1290,7 +1459,6 @@ fn a_read_receipt_that_lands_while_a_page_loads_still_shows() {
                 attachments: vec![],
                 read_at: None,
             }],
-            draft_assets: vec![],
             next_cursor: None,
         }),
         ..QuickCaptureResult::default()
@@ -1326,52 +1494,6 @@ fn a_discarded_draft_stays_cleared_when_the_daemon_could_not_forget_its_files() 
             .find(Target::role("list-item").name("gone.png"))
             .is_none()
     );
-    rest(&mut world);
-}
-
-#[test]
-fn a_clear_the_disk_refuses_keeps_the_draft_and_asks_the_daemon_nothing() {
-    let (daemon, _) = home();
-    let mut world = World::start(daemon);
-    relaunch_with(&mut world, "Keep me", &[(IMAGE, "kept.png", &png())]);
-    world.capture_gesture(|d| d.click(Target::role("button").name("Recent messages")));
-    {
-        let _refusing = ReadOnly::on(folder(&world));
-        world.capture_gesture(|d| d.click(Target::role("button").name("Discard draft")));
-    }
-    assert!(alert(&world).unwrap().starts_with("Cannot clear draft: "));
-    assert!(world.daemon.sent_of("attachment_discard").is_empty());
-    world.capture_gesture(|d| d.click(Target::role("button").name("Back to draft")));
-    assert_eq!(message_text(&world), "Keep me");
-    rest(&mut world);
-}
-
-#[test]
-fn a_file_attached_after_the_draft_was_saved_keeps_its_bytes_and_uploads_them() {
-    let (daemon, kept) = home();
-    let mut world = World::start(daemon);
-    open(&mut world);
-    type_text(&mut world, "hello");
-    world.advance(Duration::from_secs(2));
-    assert_eq!(draft_on_disk(&world, PROFILE).unwrap()["text"], "hello");
-    let image = ClipboardImage::from_png(png()).unwrap();
-    world.capture_gesture(|d| {
-        d.runtime
-            .paste_content(ClipboardContent::new("").with_image(image));
-    });
-    let put = &world.daemon.sent_of("attachment_put")[0];
-    let id = put["attachment_id"].as_str().unwrap().to_owned();
-    assert_eq!(
-        std::fs::read(
-            folder(&world)
-                .join("capture-draft-files")
-                .join(format!("{id}.file"))
-        )
-        .unwrap(),
-        png()
-    );
-    assert_eq!(kept.lock().unwrap().bytes[&id], png());
-    assert!(alert(&world).is_none());
     rest(&mut world);
 }
 
@@ -1490,11 +1612,7 @@ fn the_panels_automation_reads_the_draft_waits_for_what_it_expects_and_dismisses
     let mut world = World::start(daemon);
     open(&mut world);
     type_text(&mut world, "Check the drive notes.");
-    let image = ClipboardImage::from_png(png()).unwrap();
-    world.capture_gesture(|d| {
-        d.runtime
-            .paste_content(ClipboardContent::new("").with_image(image));
-    });
+    paste_image(&mut world);
 
     let state = capture_state(
         &mut world,
@@ -1504,7 +1622,7 @@ fn the_panels_automation_reads_the_draft_waits_for_what_it_expects_and_dismisses
     assert_eq!(state["text"], "Check the drive notes.");
     assert_eq!(state["imageCount"], 1);
     assert_eq!(state["view"], "compose");
-    assert_eq!(state["files"][0]["name"], "Pasted screenshot");
+    assert_eq!(state["files"][0]["name"], "Pasted screenshot.png");
 
     let refused = capture_state(&mut world, json!({"mailbox": "fern"})).unwrap_err();
     assert!(refused.contains("still waits"), "{refused}");
@@ -1617,116 +1735,6 @@ fn hiding_gives_the_keyboard_back_only_while_the_panel_holds_it() {
     rest(&mut world);
 }
 
-/// A file whose bytes arrive only when the test writes them, so its copy into the draft's
-/// folder waits until then.
-fn held_source(world: &mut World, name: &str) -> std::path::PathBuf {
-    let path = world.data_dir().with_file_name(name);
-    let made = std::process::Command::new("mkfifo")
-        .arg(&path)
-        .status()
-        .unwrap();
-    assert!(made.success());
-    world.hold_capture_copies(true);
-    path
-}
-
-fn release(world: &mut World, source: &std::path::Path, bytes: &[u8]) {
-    std::fs::write(source, bytes).unwrap();
-    world.hold_capture_copies(false);
-}
-
-#[test]
-fn a_file_copying_when_the_profile_changes_finishes_into_its_own_draft() {
-    let (daemon, kept) = home();
-    let mut world = World::start(daemon);
-    let source = held_source(&mut world, "held.png");
-    open(&mut world);
-    type_text(&mut world, "A draft");
-    world.capture_gesture(|d| {
-        d.runtime
-            .drop_files(vec![source.clone()], Some((200.0, 200.0)))
-    });
-
-    switch_to(&mut world, OTHER, "Home");
-    type_text(&mut world, "B draft");
-    let a = draft_on_disk(&world, PROFILE).unwrap();
-    assert_eq!(
-        (a["text"].as_str(), &a["files"]),
-        (Some("A draft"), &json!([])),
-        "the disk names a file only once its bytes are there"
-    );
-    release(&mut world, &source, &png());
-    assert_eq!(message_text(&world), "B draft");
-    assert!(alert(&world).is_none());
-    let a = draft_on_disk(&world, PROFILE).unwrap();
-    assert_eq!(
-        (a["text"].as_str(), a["files"][0]["name"].as_str()),
-        (Some("A draft"), Some("held.png")),
-        "the copy finishes into the draft it was attached to"
-    );
-    world.advance(Duration::from_secs(2));
-    assert_eq!(draft_on_disk(&world, OTHER).unwrap()["files"], json!([]));
-
-    switch_to(&mut world, PROFILE, "Work");
-    assert_eq!(message_text(&world), "A draft");
-    let id = a["files"][0]["id"].as_str().unwrap().to_owned();
-    assert!(
-        world
-            .capture_screen()
-            .find(Target::role("list-item").name("held.png"))
-            .is_some()
-    );
-    assert_eq!(
-        std::fs::read(
-            folder(&world)
-                .join("capture-draft-files")
-                .join(format!("{id}.file"))
-        )
-        .unwrap(),
-        png()
-    );
-    assert_eq!(kept.lock().unwrap().bytes[&id], png());
-    assert!(alert(&world).is_none());
-    rest(&mut world);
-}
-
-#[test]
-fn a_copy_failing_after_the_profile_changes_shows_in_its_draft_on_return() {
-    let (daemon, _) = home();
-    let mut world = World::start(daemon);
-    let source = held_source(&mut world, "held.png");
-    open(&mut world);
-    type_text(&mut world, "A draft");
-    world.capture_gesture(|d| {
-        d.runtime
-            .drop_files(vec![source.clone()], Some((200.0, 200.0)))
-    });
-    switch_to(&mut world, OTHER, "Home");
-    let files = folder(&world).join("capture-draft-files");
-    std::fs::create_dir_all(&files).unwrap();
-    let refusing = ReadOnly::on(files);
-    release(&mut world, &source, &png());
-    assert!(
-        alert(&world).is_none(),
-        "another profile's failure stays with it"
-    );
-    drop(refusing);
-
-    switch_to(&mut world, PROFILE, "Work");
-    assert_eq!(message_text(&world), "A draft");
-    assert!(
-        world
-            .capture_screen()
-            .find(Target::role("list-item").name("held.png"))
-            .is_none()
-    );
-    let said = alert(&world).unwrap_or_default();
-    assert!(said.starts_with("Cannot attach held.png"), "{said}");
-    world.advance(Duration::from_secs(2));
-    assert_eq!(draft_on_disk(&world, PROFILE).unwrap()["files"], json!([]));
-    rest(&mut world);
-}
-
 #[test]
 fn a_restored_draft_uploads_and_sends_while_the_panels_app_starts_and_binds_its_shortcut_once_it_runs()
  {
@@ -1753,7 +1761,7 @@ fn a_restored_draft_uploads_and_sends_while_the_panels_app_starts_and_binds_its_
     let sent = world.daemon.sent_of("quick_capture_send");
     assert_eq!(sent.len(), 1, "{}", world.capture_screen());
     assert_eq!(sent[0]["capture_id"], id.as_str());
-    assert_eq!(kept.lock().unwrap().bytes[IMAGE], png());
+    assert_eq!(kept.lock().unwrap().bytes(IMAGE), png());
     rest(&mut world);
 }
 

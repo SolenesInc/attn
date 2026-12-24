@@ -375,7 +375,7 @@ func TestACargoTestThatFailedOnMainRunsByNameUntilItClears(t *testing.T) {
 	t.Setenv("CARGO_TERM_COLOR", "always")
 	repo := newCheckout(t)
 	start := time.Now().Add(-time.Hour).Truncate(time.Second)
-	repo.write("scripts/landing-tests", "group native ^native/\ncargo .\ngroup attnd-linked ^rust/attnd-linked/\ncargo rust/attnd-linked\n")
+	repo.write("scripts/landing-tests", "group native ^native/\ncargo .\ngroup attnd-linked ^rust/attnd-linked/\ncargo rust/attnd-linked\ngroup rust ^rust/attnd/\ncargo rust\n")
 	repo.write("native/.gitignore", "/target\n")
 	repo.write("native/Cargo.toml", "[workspace]\nresolver = \"3\"\nmembers = [\"crates/*\"]\n")
 	repo.write("native/crates/good/Cargo.toml", "[package]\nname = \"good\"\nversion = \"0.0.0\"\nedition = \"2024\"\n")
@@ -399,6 +399,7 @@ func TestACargoTestThatFailedOnMainRunsByNameUntilItClears(t *testing.T) {
 	repo.git("checkout", "-q", "-b", "change")
 	repo.write("native/crates/good/src/lib.rs", fmt.Sprintf(cargoTestSource, "true")+"\npub fn more() {}\n")
 	repo.write("rust/attnd-linked/Cargo.toml", "[workspace]\n")
+	repo.write("rust/attnd/Cargo.toml", "[package]\n")
 	out, code := repo.history("select", "--main", "main", "--json")
 	if code != 0 {
 		t.Fatalf("select exited %d", code)
@@ -409,6 +410,9 @@ func TestACargoTestThatFailedOnMainRunsByNameUntilItClears(t *testing.T) {
 	}
 	if linked := choiceOf(t, selection, "cargo rust/attnd-linked"); !linked.Baseline || linked.Status != testhistory.Selected || linked.Command != "(cd rust/attnd-linked && cargo test --workspace)" {
 		t.Fatalf("a change under rust/attnd-linked runs that workspace's whole suite from its own directory: %+v", linked)
+	}
+	if rust := choiceOf(t, selection, "cargo rust"); !rust.Baseline || rust.Status != testhistory.Selected || rust.Command != "(cd rust && cargo test --workspace)" {
+		t.Fatalf("a change under rust/attnd runs the whole rust/ workspace from rust/: %+v", rust)
 	}
 	failed := choiceOf(t, selection, "cargo good --lib")
 	if failed.Status != testhistory.Selected || failed.Standing == nil || failed.Standing.PassesSince != 1 {

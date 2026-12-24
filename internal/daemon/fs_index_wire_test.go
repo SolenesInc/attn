@@ -20,6 +20,30 @@ func fsAskIndex(p *testworld.Peer, root string, extensions ...string) protocol.F
 	})
 }
 
+func TestAnIndexOfAFolderAroundTheDataFolderNamesNothingInsideIt(t *testing.T) {
+	w, beside := newFsWorldWithAFolderBesideIt(t)
+	app, around := pickerApp(w), filepath.Dir(w.Dir)
+	notebook := filepath.Join(beside, "notebook")
+	if saved := notebookSetting(app, "notebook.root", notebook); !protocol.Deref(saved.Success) {
+		t.Fatalf("setting the Notebook folder: %s", protocol.Deref(saved.Error))
+	}
+	notebookEffectiveRoot(app, notebook)
+	fsWriteFile(t, filepath.Join(w.Dir, "asks", "kept.txt"), []byte("kept"))
+	fsWriteFile(t, filepath.Join(beside, "open.txt"), []byte("ordinary"))
+
+	namesOnlyWhatIsOutside := func(what string) {
+		t.Helper()
+		indexed := fsAskIndex(app, around)
+		inside := slices.DeleteFunc(slices.Clone(indexed.Files), func(file string) bool { return !strings.HasPrefix(file, filepath.Base(w.Dir)+"/") })
+		if !indexed.Success || len(inside) > 0 || !slices.Contains(indexed.Files, filepath.Base(beside)+"/open.txt") {
+			t.Errorf("indexing %s = %v (%s), want the ordinary file and nothing in the data folder", what, indexed.Files, protocol.Deref(indexed.Error))
+		}
+	}
+	namesOnlyWhatIsOutside("the folder around the data folder")
+	runGit(t, around, "init", "-b", "main")
+	namesOnlyWhatIsOutside("it as a repository")
+}
+
 func TestFsIndexListsWhatAnEditorWouldOpen(t *testing.T) {
 	w := newFsWorld(t)
 	app := pickerApp(w)

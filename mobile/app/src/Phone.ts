@@ -1,5 +1,5 @@
 import * as Native from '@effect/ui-native/Native'
-import { FileRefused, fetchFile, type FileLink } from 'attn-phone-core/files'
+import { FileLeft, FileRefused, fetchFile, type FileLink } from 'attn-phone-core/files'
 import { ImageRefused, fetchImageData, type ImageSource } from 'attn-phone-core/images'
 import { fromBase64Url, toBase64, toBase64Url } from 'attn-phone-core/bytes'
 import { newChat, type Chat, type ChatView } from 'attn-phone-core/chat/chat'
@@ -29,7 +29,6 @@ import {
   readPairingCode,
   type LinkTarget,
 } from 'attn-phone-core/pairing'
-import { MachineData, type Fed, type ModuleSave } from 'attn-phone-core/moduleData'
 import { phoneKeysFromSecrets, randomPhoneKeySecrets, type PhoneKeys } from 'attn-phone-core/phoneKeys'
 import { Clock, Context, Data, Effect, Layer, Queue, Schema, Stream } from 'effect'
 import * as TurboModuleRegistry from 'react-native/Libraries/TurboModule/TurboModuleRegistry'
@@ -104,16 +103,9 @@ type Following = {
   close: (() => void) | null
 }
 
-/** What module screens keep on this phone, by pairing. */
-export type PhoneModuleData = Readonly<Record<string, MachineData>>
-
-export type ModuleSaved = { readonly instance: string; readonly saves: ReadonlyArray<ModuleSave> }
-
 const StoredPairings = Schema.fromJsonString(Schema.Array(Pairing))
 const pairingsKey = 'pairings'
 const keysKey = 'device-keys'
-const StoredModuleData = Schema.fromJsonString(Schema.Record(Schema.String, MachineData))
-const moduleDataKey = 'module-data'
 // Read by the notification services without the app: { [key id]: { key, pairing } }, both base64url.
 const pushKeysKey = 'push-keys'
 type StoredPushKeys = Record<string, { readonly key: string; readonly pairing: string }>
@@ -164,11 +156,6 @@ const readStoredPairings = async (
     .flat()
     .filter((pairing, index, all) => all.findIndex((first) => first.id === pairing.id) === index)
   return { pairings, merged: lists.length > 1 }
-}
-
-const readStoredModuleData = async (keychain: native.AttnKeychain): Promise<PhoneModuleData> => {
-  const stored = await keychain.get(moduleDataKey)
-  return stored === null ? {} : Schema.decodeSync(StoredModuleData)(stored)
 }
 
 const stringField = (value: unknown): string => (typeof value === 'string' ? value : '')
@@ -370,7 +357,10 @@ export class Phone extends Context.Service<
       pairingId: string,
       source: ImageSource,
     ) => Effect.Effect<string, PhoneError | ImageRefusedError>
-    /** Saves the file behind a link on this phone, going on from what an earlier try saved. Its end closes the file. */
+    /**
+     * Saves the file behind a link on this phone, going on from what an earlier try saved. Its end closes the file.
+     * Opening a link again takes its transfer over from the stream that had it.
+     */
     readonly openFile: (pairingId: string, link: FileLink) => Stream.Stream<FileNews>
     readonly readFile: (path: string, atMost: number) => Effect.Effect<string, PhoneError>
     /** Answers false when nothing on this phone shows the file. */
@@ -382,11 +372,6 @@ export class Phone extends Context.Service<
     readonly forgetOldFiles: (pairings: ReadonlyArray<Pairing>) => Effect.Effect<void>
     readonly copy: (text: string) => Effect.Effect<void, PhoneError>
     readonly timing: (reps: number) => Effect.Effect<string, PhoneError>
-    readonly loadModuleData: Effect.Effect<PhoneModuleData, PhoneError>
-    readonly saveModuleData: (data: PhoneModuleData) => Effect.Effect<void, PhoneError>
-    readonly moduleSaves: Stream.Stream<ModuleSaved>
-    readonly feedModule: (instance: string, fed: Fed) => Effect.Effect<void>
-    readonly moduleTiming: (instance: string) => Effect.Effect<string, PhoneError>
     readonly attachTerminal: (
       pairingId: string,
       terminalId: string,
@@ -406,6 +391,7 @@ export class Phone extends Context.Service<
       const noise = native.noiseCrypto(native.crypto())
       const deviceName = device.os === 'ios' ? 'iPhone' : 'Android'
       const links = new Map<string, Link>()
+      const transfers = new Map<string, AbortController>()
       const attachments = new Set<Attachment>()
       const attachOn = (link: Link, attachment: Attachment) => {
         attachment.open = link.openTerminal(attachment.terminalId, attachment.request, attachment.sink)
@@ -586,23 +572,36 @@ export class Phone extends Context.Service<
               Effect.gen(function* () {
                 const link = yield* linked(pairingId)
                 const now = yield* Clock.currentTimeMillis
-                let saved: Saving | undefined
-                yield* Effect.tryPromise({
-                  try: (left) =>
-                    fetchFile(
-                      link,
-                      fileLink,
-                      (opened) => (saved = saving(native.files(), pairingId, fileLink, opened)).part,
-                      (received) =>
-                        Queue.offerUnsafe(queue, { _tag: 'Receiving', file: saved!.file, received }),
-                      left,
-                    ),
-                  catch: (error) =>
-                    error instanceof FileRefused
-                      ? new FileRefusedError({ message: error.message })
-                      : phoneError(error),
+                const key = JSON.stringify([pairingId, fileLink])
+                const file = yield* Effect.tryPromise({
+                  try: async (left) => {
+                    const transfer = new AbortController()
+                    left.addEventListener('abort', () => transfer.abort())
+                    transfers.get(key)?.abort()
+                    transfers.set(key, transfer)
+                    let saved: Saving | undefined
+                    try {
+                      await fetchFile(
+                        link,
+                        fileLink,
+                        (opened) => (saved = saving(native.files(), pairingId, fileLink, opened)).part,
+                        (received) =>
+                          Queue.offerUnsafe(queue, { _tag: 'Receiving', file: saved!.file, received }),
+                        transfer.signal,
+                      )
+                      return saved!.finish(now)
+                    } finally {
+                      if (transfers.get(key) === transfer) transfers.delete(key)
+                    }
+                  },
+                  catch: (error) => {
+                    if (error instanceof FileRefused) return new FileRefusedError({ message: error.message })
+                    if (error instanceof FileLeft)
+                      return new FileRefusedError({ message: 'This file is arriving on another screen.' })
+                    return phoneError(error)
+                  },
                 })
-                Queue.offerUnsafe(queue, { _tag: 'Saved', file: saved!.finish(now) })
+                Queue.offerUnsafe(queue, { _tag: 'Saved', file })
               }).pipe(
                 Effect.catch((error) =>
                   Queue.offer(queue, {
@@ -633,37 +632,6 @@ export class Phone extends Context.Service<
             catch: phoneError,
           }),
         timing: (reps) => Effect.tryPromise({ try: () => native.tileView().timing(reps), catch: phoneError }),
-        loadModuleData: Effect.tryPromise({
-          try: () => readStoredModuleData(keychain),
-          catch: phoneError,
-        }),
-        saveModuleData: (data) =>
-          Effect.tryPromise({
-            try: () => keychain.set(moduleDataKey, JSON.stringify(data)),
-            catch: phoneError,
-          }),
-        moduleSaves: Stream.callback<ModuleSaved>((queue) =>
-          Effect.acquireRelease(
-            Effect.sync(() =>
-              native.tileView().addListener('onSave', ({ instance, saves }) =>
-                Queue.offerUnsafe(queue, {
-                  instance,
-                  saves: JSON.parse(saves) as ReadonlyArray<ModuleSave>,
-                }),
-              ),
-            ),
-            (listening) => Effect.sync(() => listening.remove()),
-          ).pipe(Effect.andThen(Effect.never)),
-        ),
-        feedModule: (instance, fed) =>
-          Effect.sync(() => native.tileView().feed(instance, JSON.stringify(fed))),
-        moduleTiming: (instance) =>
-          Effect.tryPromise({ try: () => native.tileView().moduleTiming(instance), catch: phoneError }).pipe(
-            Effect.filterOrFail(
-              (table): table is string => table !== null,
-              () => new PhoneError({ message: 'The module screen is not open' }),
-            ),
-          ),
         pushTokens: Stream.callback<PushEvent>((queue) =>
           Effect.acquireRelease(
             Effect.tryPromise({

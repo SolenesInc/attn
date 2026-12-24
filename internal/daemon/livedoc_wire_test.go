@@ -943,3 +943,23 @@ func TestLiveDocOpIDDedupAfterCleanCloseAndRestart(t *testing.T) {
 		t.Fatalf("new op after clean close + restart left %q on disk, want %q", got, "hello world!\n")
 	}
 }
+
+func TestTypingSentAfterAProfileSwitchReachesTheDocumentItWasTypedIn(t *testing.T) {
+	w, root := liveWorld(t)
+	fsWriteFile(t, filepath.Join(root, "draft.md"), []byte("start\n"))
+	stays, app := w.TrustedApp(), w.TrustedApp()
+	side := createProfile(stays, "Side")
+	editor := liveOpen(t, app, "draft.md")
+	editor.send("before", insertAt(5, " one"))
+
+	selectProfile(app, side.ID)
+	editor.confirm("before")
+	editor.send("after", insertAt(9, " two"))
+	editor.confirm("after")
+	editor.close()
+
+	liveAwaitWrittenOut(t, stays, root, "draft.md")
+	if got := liveFile(t, root, "draft.md"); got != "start one two\n" {
+		t.Errorf("draft.md holds %q, want both edits", got)
+	}
+}

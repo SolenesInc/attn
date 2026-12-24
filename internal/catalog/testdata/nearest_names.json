@@ -1,0 +1,1995 @@
+{
+ "names": [
+  "activity",
+  "agent",
+  "artifact",
+  "artifacts",
+  "ask",
+  "attn",
+  "automation",
+  "bot",
+  "brout",
+  "browser",
+  "callout",
+  "callouts",
+  "chat",
+  "crew",
+  "delegate",
+  "doc",
+  "garden",
+  "guide",
+  "handoff",
+  "home",
+  "journal",
+  "list",
+  "machine",
+  "markdown",
+  "module",
+  "nav",
+  "onboarding",
+  "open",
+  "pr",
+  "presence",
+  "review",
+  "routine",
+  "seed",
+  "session",
+  "settings",
+  "skill",
+  "state",
+  "surface",
+  "tell",
+  "terminal",
+  "tile",
+  "turn",
+  "vent",
+  "workflow",
+  "seed-note",
+  "HTTPServer_run",
+  "seedsList",
+  "_leading",
+  "trailing_",
+  "x",
+  "a_b",
+  "class_process",
+  "boxes_index",
+  "statuses",
+  "İstanbul_list",
+  "STRAßE_run",
+  "über_note",
+  "note",
+  "seed",
+  "seed_seed",
+  "two  spaces",
+  "tab\tname"
+ ],
+ "near": [
+  {
+   "query": "",
+   "want": null
+  },
+  {
+   "query": "_",
+   "want": null
+  },
+  {
+   "query": " ",
+   "want": null
+  },
+  {
+   "query": "-",
+   "want": null
+  },
+  {
+   "query": "zzzz",
+   "want": null
+  },
+  {
+   "query": "SEED",
+   "want": [
+    "seed",
+    "seed_seed",
+    "seed",
+    "seed-note",
+    "seedsList"
+   ]
+  },
+  {
+   "query": "İ",
+   "want": null
+  },
+  {
+   "query": "ß",
+   "want": null
+  },
+  {
+   "query": "ü",
+   "want": null
+  },
+  {
+   "query": "é",
+   "want": null
+  },
+  {
+   "query": "seed seed",
+   "want": [
+    "seed_seed",
+    "seed",
+    "seed",
+    "seed-note",
+    "seedsList"
+   ]
+  },
+  {
+   "query": "Seed_Note ",
+   "want": [
+    "seed-note",
+    "über_note",
+    "note",
+    "seed_seed",
+    "seed",
+    "seed",
+    "seedsList"
+   ]
+  },
+  {
+   "query": "HTTP",
+   "want": [
+    "HTTPServer_run"
+   ]
+  },
+  {
+   "query": "httpserver",
+   "want": [
+    "HTTPServer_run"
+   ]
+  },
+  {
+   "query": "HTTPServerRun",
+   "want": [
+    "HTTPServer_run",
+    "STRAßE_run"
+   ]
+  },
+  {
+   "query": "ies",
+   "want": null
+  },
+  {
+   "query": "ses",
+   "want": null
+  },
+  {
+   "query": "us",
+   "want": null
+  },
+  {
+   "query": "is",
+   "want": null
+  },
+  {
+   "query": "note note seed",
+   "want": [
+    "seed-note",
+    "note",
+    "über_note",
+    "seed_seed",
+    "seed",
+    "seed",
+    "seedsList"
+   ]
+  },
+  {
+   "query": "a",
+   "want": [
+    "a_b"
+   ]
+  },
+  {
+   "query": "b",
+   "want": [
+    "a_b"
+   ]
+  },
+  {
+   "query": "x",
+   "want": [
+    "x"
+   ]
+  },
+  {
+   "query": "1",
+   "want": null
+  },
+  {
+   "query": "seed2note",
+   "want": null
+  },
+  {
+   "query": "getSeed",
+   "want": [
+    "seed_seed",
+    "seed",
+    "seed",
+    "seed-note",
+    "seedsList"
+   ]
+  },
+  {
+   "query": "listSeeds",
+   "want": [
+    "seedsList",
+    "list",
+    "İstanbul_list",
+    "seed_seed",
+    "seed",
+    "seed",
+    "seed-note"
+   ]
+  },
+  {
+   "query": "noteSeed",
+   "want": [
+    "seed-note",
+    "note",
+    "über_note",
+    "seed_seed",
+    "seed",
+    "seed",
+    "seedsList"
+   ]
+  },
+  {
+   "query": "create_seed",
+   "want": [
+    "seed_seed",
+    "seed",
+    "seed",
+    "seed-note",
+    "seedsList"
+   ]
+  },
+  {
+   "query": "addComment",
+   "want": null
+  },
+  {
+   "query": "sendMessage",
+   "want": null
+  },
+  {
+   "query": "readFile",
+   "want": null
+  },
+  {
+   "query": "STRASSE",
+   "want": null
+  },
+  {
+   "query": "istanbul",
+   "want": null
+  },
+  {
+   "query": "\tseed\tnote\t",
+   "want": [
+    "seed-note",
+    "über_note",
+    "note",
+    "seed_seed",
+    "seed",
+    "seed",
+    "seedsList"
+   ]
+  },
+  {
+   "query": "seed\nnote",
+   "want": [
+    "seed-note",
+    "über_note",
+    "note",
+    "seed_seed",
+    "seed",
+    "seed",
+    "seedsList"
+   ]
+  },
+  {
+   "query": "seed.note",
+   "want": [
+    "seed-note",
+    "über_note",
+    "note",
+    "seed_seed",
+    "seed",
+    "seed",
+    "seedsList"
+   ]
+  },
+  {
+   "query": "seed/note",
+   "want": [
+    "seed-note",
+    "über_note",
+    "note",
+    "seed_seed",
+    "seed",
+    "seed",
+    "seedsList"
+   ]
+  },
+  {
+   "query": "classes",
+   "want": [
+    "class_process"
+   ]
+  },
+  {
+   "query": "boxes",
+   "want": [
+    "boxes_index"
+   ]
+  },
+  {
+   "query": "indices",
+   "want": null
+  },
+  {
+   "query": "queries",
+   "want": null
+  },
+  {
+   "query": "entries",
+   "want": null
+  },
+  {
+   "query": "statuses",
+   "want": [
+    "statuses"
+   ]
+  },
+  {
+   "query": "watches",
+   "want": null
+  },
+  {
+   "query": "pushes",
+   "want": null
+  },
+  {
+   "query": "activity",
+   "want": [
+    "activity"
+   ]
+  },
+  {
+   "query": "activitys",
+   "want": [
+    "activity"
+   ]
+  },
+  {
+   "query": "activit",
+   "want": [
+    "activity"
+   ]
+  },
+  {
+   "query": "acti",
+   "want": [
+    "activity"
+   ]
+  },
+  {
+   "query": "ACTIVITY",
+   "want": [
+    "activity"
+   ]
+  },
+  {
+   "query": "activityAll",
+   "want": [
+    "activity"
+   ]
+  },
+  {
+   "query": "agent",
+   "want": [
+    "agent"
+   ]
+  },
+  {
+   "query": "agents",
+   "want": [
+    "agent"
+   ]
+  },
+  {
+   "query": "agen",
+   "want": [
+    "agent"
+   ]
+  },
+  {
+   "query": "artifact",
+   "want": [
+    "artifact",
+    "artifacts"
+   ]
+  },
+  {
+   "query": "artifacts",
+   "want": [
+    "artifacts",
+    "artifact"
+   ]
+  },
+  {
+   "query": "artifac",
+   "want": [
+    "artifact",
+    "artifacts"
+   ]
+  },
+  {
+   "query": "arti",
+   "want": [
+    "artifact",
+    "artifacts"
+   ]
+  },
+  {
+   "query": "artifactss",
+   "want": null
+  },
+  {
+   "query": "ARTIFACTS",
+   "want": [
+    "artifacts",
+    "artifact"
+   ]
+  },
+  {
+   "query": "artifactsAll",
+   "want": [
+    "artifacts",
+    "artifact"
+   ]
+  },
+  {
+   "query": "ask",
+   "want": [
+    "ask"
+   ]
+  },
+  {
+   "query": "asks",
+   "want": [
+    "ask"
+   ]
+  },
+  {
+   "query": "as",
+   "want": null
+  },
+  {
+   "query": "attn",
+   "want": [
+    "attn"
+   ]
+  },
+  {
+   "query": "attns",
+   "want": [
+    "attn"
+   ]
+  },
+  {
+   "query": "att",
+   "want": null
+  },
+  {
+   "query": "automation",
+   "want": [
+    "automation"
+   ]
+  },
+  {
+   "query": "automations",
+   "want": [
+    "automation"
+   ]
+  },
+  {
+   "query": "automatio",
+   "want": [
+    "automation"
+   ]
+  },
+  {
+   "query": "auto",
+   "want": [
+    "automation"
+   ]
+  },
+  {
+   "query": "AUTOMATION",
+   "want": [
+    "automation"
+   ]
+  },
+  {
+   "query": "automationAll",
+   "want": [
+    "automation"
+   ]
+  },
+  {
+   "query": "bot",
+   "want": [
+    "bot"
+   ]
+  },
+  {
+   "query": "bots",
+   "want": [
+    "bot"
+   ]
+  },
+  {
+   "query": "bo",
+   "want": null
+  },
+  {
+   "query": "brout",
+   "want": [
+    "brout"
+   ]
+  },
+  {
+   "query": "brouts",
+   "want": [
+    "brout"
+   ]
+  },
+  {
+   "query": "brou",
+   "want": [
+    "brout"
+   ]
+  },
+  {
+   "query": "browser",
+   "want": [
+    "browser"
+   ]
+  },
+  {
+   "query": "browsers",
+   "want": [
+    "browser"
+   ]
+  },
+  {
+   "query": "browse",
+   "want": [
+    "browser"
+   ]
+  },
+  {
+   "query": "brow",
+   "want": [
+    "browser"
+   ]
+  },
+  {
+   "query": "BROWSER",
+   "want": [
+    "browser"
+   ]
+  },
+  {
+   "query": "browserAll",
+   "want": [
+    "browser"
+   ]
+  },
+  {
+   "query": "callout",
+   "want": [
+    "callout",
+    "callouts"
+   ]
+  },
+  {
+   "query": "callouts",
+   "want": [
+    "callouts",
+    "callout"
+   ]
+  },
+  {
+   "query": "callou",
+   "want": [
+    "callout",
+    "callouts"
+   ]
+  },
+  {
+   "query": "call",
+   "want": [
+    "callout",
+    "callouts"
+   ]
+  },
+  {
+   "query": "calloutss",
+   "want": null
+  },
+  {
+   "query": "chat",
+   "want": [
+    "chat"
+   ]
+  },
+  {
+   "query": "chats",
+   "want": [
+    "chat"
+   ]
+  },
+  {
+   "query": "cha",
+   "want": null
+  },
+  {
+   "query": "CHAT",
+   "want": [
+    "chat"
+   ]
+  },
+  {
+   "query": "chatAll",
+   "want": [
+    "chat"
+   ]
+  },
+  {
+   "query": "crew",
+   "want": [
+    "crew"
+   ]
+  },
+  {
+   "query": "crews",
+   "want": [
+    "crew"
+   ]
+  },
+  {
+   "query": "cre",
+   "want": null
+  },
+  {
+   "query": "delegate",
+   "want": [
+    "delegate"
+   ]
+  },
+  {
+   "query": "delegates",
+   "want": [
+    "delegate"
+   ]
+  },
+  {
+   "query": "delegat",
+   "want": [
+    "delegate"
+   ]
+  },
+  {
+   "query": "dele",
+   "want": [
+    "delegate"
+   ]
+  },
+  {
+   "query": "doc",
+   "want": [
+    "doc"
+   ]
+  },
+  {
+   "query": "docs",
+   "want": [
+    "doc"
+   ]
+  },
+  {
+   "query": "do",
+   "want": null
+  },
+  {
+   "query": "DOC",
+   "want": [
+    "doc"
+   ]
+  },
+  {
+   "query": "docAll",
+   "want": [
+    "doc"
+   ]
+  },
+  {
+   "query": "garden",
+   "want": [
+    "garden"
+   ]
+  },
+  {
+   "query": "gardens",
+   "want": [
+    "garden"
+   ]
+  },
+  {
+   "query": "garde",
+   "want": [
+    "garden"
+   ]
+  },
+  {
+   "query": "gard",
+   "want": [
+    "garden"
+   ]
+  },
+  {
+   "query": "guide",
+   "want": [
+    "guide"
+   ]
+  },
+  {
+   "query": "guides",
+   "want": [
+    "guide"
+   ]
+  },
+  {
+   "query": "guid",
+   "want": [
+    "guide"
+   ]
+  },
+  {
+   "query": "handoff",
+   "want": [
+    "handoff"
+   ]
+  },
+  {
+   "query": "handoffs",
+   "want": [
+    "handoff"
+   ]
+  },
+  {
+   "query": "handof",
+   "want": [
+    "handoff"
+   ]
+  },
+  {
+   "query": "hand",
+   "want": [
+    "handoff"
+   ]
+  },
+  {
+   "query": "HANDOFF",
+   "want": [
+    "handoff"
+   ]
+  },
+  {
+   "query": "handoffAll",
+   "want": [
+    "handoff"
+   ]
+  },
+  {
+   "query": "home",
+   "want": [
+    "home"
+   ]
+  },
+  {
+   "query": "homes",
+   "want": [
+    "home"
+   ]
+  },
+  {
+   "query": "hom",
+   "want": null
+  },
+  {
+   "query": "journal",
+   "want": [
+    "journal"
+   ]
+  },
+  {
+   "query": "journals",
+   "want": [
+    "journal"
+   ]
+  },
+  {
+   "query": "journa",
+   "want": [
+    "journal"
+   ]
+  },
+  {
+   "query": "jour",
+   "want": [
+    "journal"
+   ]
+  },
+  {
+   "query": "list",
+   "want": [
+    "list",
+    "İstanbul_list",
+    "seedsList"
+   ]
+  },
+  {
+   "query": "lists",
+   "want": [
+    "list",
+    "İstanbul_list",
+    "seedsList"
+   ]
+  },
+  {
+   "query": "lis",
+   "want": null
+  },
+  {
+   "query": "LIST",
+   "want": [
+    "list",
+    "İstanbul_list",
+    "seedsList"
+   ]
+  },
+  {
+   "query": "listAll",
+   "want": [
+    "list",
+    "İstanbul_list",
+    "seedsList"
+   ]
+  },
+  {
+   "query": "machine",
+   "want": [
+    "machine"
+   ]
+  },
+  {
+   "query": "machines",
+   "want": [
+    "machine"
+   ]
+  },
+  {
+   "query": "machin",
+   "want": [
+    "machine"
+   ]
+  },
+  {
+   "query": "mach",
+   "want": [
+    "machine"
+   ]
+  },
+  {
+   "query": "markdown",
+   "want": [
+    "markdown"
+   ]
+  },
+  {
+   "query": "markdowns",
+   "want": [
+    "markdown"
+   ]
+  },
+  {
+   "query": "markdow",
+   "want": [
+    "markdown"
+   ]
+  },
+  {
+   "query": "mark",
+   "want": [
+    "markdown"
+   ]
+  },
+  {
+   "query": "module",
+   "want": [
+    "module"
+   ]
+  },
+  {
+   "query": "modules",
+   "want": [
+    "module"
+   ]
+  },
+  {
+   "query": "modul",
+   "want": [
+    "module"
+   ]
+  },
+  {
+   "query": "modu",
+   "want": [
+    "module"
+   ]
+  },
+  {
+   "query": "MODULE",
+   "want": [
+    "module"
+   ]
+  },
+  {
+   "query": "moduleAll",
+   "want": [
+    "module"
+   ]
+  },
+  {
+   "query": "nav",
+   "want": [
+    "nav"
+   ]
+  },
+  {
+   "query": "navs",
+   "want": [
+    "nav"
+   ]
+  },
+  {
+   "query": "na",
+   "want": null
+  },
+  {
+   "query": "onboarding",
+   "want": [
+    "onboarding"
+   ]
+  },
+  {
+   "query": "onboardings",
+   "want": [
+    "onboarding"
+   ]
+  },
+  {
+   "query": "onboardin",
+   "want": [
+    "onboarding"
+   ]
+  },
+  {
+   "query": "onbo",
+   "want": [
+    "onboarding"
+   ]
+  },
+  {
+   "query": "open",
+   "want": [
+    "open"
+   ]
+  },
+  {
+   "query": "opens",
+   "want": [
+    "open"
+   ]
+  },
+  {
+   "query": "ope",
+   "want": null
+  },
+  {
+   "query": "OPEN",
+   "want": [
+    "open"
+   ]
+  },
+  {
+   "query": "openAll",
+   "want": [
+    "open"
+   ]
+  },
+  {
+   "query": "pr",
+   "want": [
+    "pr"
+   ]
+  },
+  {
+   "query": "prs",
+   "want": [
+    "pr"
+   ]
+  },
+  {
+   "query": "p",
+   "want": null
+  },
+  {
+   "query": "presence",
+   "want": [
+    "presence"
+   ]
+  },
+  {
+   "query": "presences",
+   "want": [
+    "presence"
+   ]
+  },
+  {
+   "query": "presenc",
+   "want": [
+    "presence"
+   ]
+  },
+  {
+   "query": "pres",
+   "want": null
+  },
+  {
+   "query": "review",
+   "want": [
+    "review"
+   ]
+  },
+  {
+   "query": "reviews",
+   "want": [
+    "review"
+   ]
+  },
+  {
+   "query": "revie",
+   "want": [
+    "review"
+   ]
+  },
+  {
+   "query": "revi",
+   "want": [
+    "review"
+   ]
+  },
+  {
+   "query": "REVIEW",
+   "want": [
+    "review"
+   ]
+  },
+  {
+   "query": "reviewAll",
+   "want": [
+    "review"
+   ]
+  },
+  {
+   "query": "routine",
+   "want": [
+    "routine"
+   ]
+  },
+  {
+   "query": "routines",
+   "want": [
+    "routine"
+   ]
+  },
+  {
+   "query": "routin",
+   "want": [
+    "routine"
+   ]
+  },
+  {
+   "query": "rout",
+   "want": [
+    "routine"
+   ]
+  },
+  {
+   "query": "seed",
+   "want": [
+    "seed",
+    "seed_seed",
+    "seed",
+    "seed-note",
+    "seedsList"
+   ]
+  },
+  {
+   "query": "seeds",
+   "want": [
+    "seed_seed",
+    "seed",
+    "seed",
+    "seed-note",
+    "seedsList"
+   ]
+  },
+  {
+   "query": "see",
+   "want": null
+  },
+  {
+   "query": "session",
+   "want": [
+    "session"
+   ]
+  },
+  {
+   "query": "sessions",
+   "want": [
+    "session"
+   ]
+  },
+  {
+   "query": "sessio",
+   "want": [
+    "session"
+   ]
+  },
+  {
+   "query": "sess",
+   "want": [
+    "session"
+   ]
+  },
+  {
+   "query": "SESSION",
+   "want": [
+    "session"
+   ]
+  },
+  {
+   "query": "sessionAll",
+   "want": [
+    "session"
+   ]
+  },
+  {
+   "query": "settings",
+   "want": [
+    "settings"
+   ]
+  },
+  {
+   "query": "settingss",
+   "want": null
+  },
+  {
+   "query": "setting",
+   "want": [
+    "settings"
+   ]
+  },
+  {
+   "query": "sett",
+   "want": [
+    "settings"
+   ]
+  },
+  {
+   "query": "skill",
+   "want": [
+    "skill"
+   ]
+  },
+  {
+   "query": "skills",
+   "want": [
+    "skill"
+   ]
+  },
+  {
+   "query": "skil",
+   "want": [
+    "skill"
+   ]
+  },
+  {
+   "query": "state",
+   "want": [
+    "state"
+   ]
+  },
+  {
+   "query": "states",
+   "want": [
+    "state"
+   ]
+  },
+  {
+   "query": "stat",
+   "want": [
+    "state",
+    "statuses"
+   ]
+  },
+  {
+   "query": "STATE",
+   "want": [
+    "state"
+   ]
+  },
+  {
+   "query": "stateAll",
+   "want": [
+    "state"
+   ]
+  },
+  {
+   "query": "surface",
+   "want": [
+    "surface"
+   ]
+  },
+  {
+   "query": "surfaces",
+   "want": [
+    "surface"
+   ]
+  },
+  {
+   "query": "surfac",
+   "want": [
+    "surface"
+   ]
+  },
+  {
+   "query": "surf",
+   "want": [
+    "surface"
+   ]
+  },
+  {
+   "query": "tell",
+   "want": [
+    "tell"
+   ]
+  },
+  {
+   "query": "tells",
+   "want": [
+    "tell"
+   ]
+  },
+  {
+   "query": "tel",
+   "want": null
+  },
+  {
+   "query": "terminal",
+   "want": [
+    "terminal"
+   ]
+  },
+  {
+   "query": "terminals",
+   "want": [
+    "terminal"
+   ]
+  },
+  {
+   "query": "termina",
+   "want": [
+    "terminal"
+   ]
+  },
+  {
+   "query": "term",
+   "want": [
+    "terminal"
+   ]
+  },
+  {
+   "query": "TERMINAL",
+   "want": [
+    "terminal"
+   ]
+  },
+  {
+   "query": "terminalAll",
+   "want": [
+    "terminal"
+   ]
+  },
+  {
+   "query": "tile",
+   "want": [
+    "tile"
+   ]
+  },
+  {
+   "query": "tiles",
+   "want": [
+    "tile"
+   ]
+  },
+  {
+   "query": "til",
+   "want": null
+  },
+  {
+   "query": "turn",
+   "want": [
+    "turn"
+   ]
+  },
+  {
+   "query": "turns",
+   "want": [
+    "turn"
+   ]
+  },
+  {
+   "query": "tur",
+   "want": null
+  },
+  {
+   "query": "vent",
+   "want": [
+    "vent"
+   ]
+  },
+  {
+   "query": "vents",
+   "want": [
+    "vent"
+   ]
+  },
+  {
+   "query": "ven",
+   "want": null
+  },
+  {
+   "query": "VENT",
+   "want": [
+    "vent"
+   ]
+  },
+  {
+   "query": "ventAll",
+   "want": [
+    "vent"
+   ]
+  },
+  {
+   "query": "workflow",
+   "want": [
+    "workflow"
+   ]
+  },
+  {
+   "query": "workflows",
+   "want": [
+    "workflow"
+   ]
+  },
+  {
+   "query": "workflo",
+   "want": [
+    "workflow"
+   ]
+  },
+  {
+   "query": "work",
+   "want": [
+    "workflow"
+   ]
+  },
+  {
+   "query": "seed-note",
+   "want": [
+    "seed-note",
+    "über_note",
+    "note",
+    "seed_seed",
+    "seed",
+    "seed",
+    "seedsList"
+   ]
+  },
+  {
+   "query": "seed-notes",
+   "want": [
+    "seed-note",
+    "über_note",
+    "note",
+    "seed_seed",
+    "seed",
+    "seed",
+    "seedsList"
+   ]
+  },
+  {
+   "query": "seed-not",
+   "want": [
+    "seed_seed",
+    "seed",
+    "seed",
+    "seed-note",
+    "seedsList"
+   ]
+  },
+  {
+   "query": "run_HTTPServer",
+   "want": [
+    "HTTPServer_run",
+    "STRAßE_run"
+   ]
+  },
+  {
+   "query": "HTTPServer_runs",
+   "want": [
+    "HTTPServer_run",
+    "STRAßE_run"
+   ]
+  },
+  {
+   "query": "HTTPServer_ru",
+   "want": [
+    "HTTPServer_run"
+   ]
+  },
+  {
+   "query": "HTTPServer_run",
+   "want": [
+    "HTTPServer_run",
+    "STRAßE_run"
+   ]
+  },
+  {
+   "query": "HTTPSERVER_RUN",
+   "want": [
+    "HTTPServer_run",
+    "STRAßE_run"
+   ]
+  },
+  {
+   "query": "HTTPServer-run",
+   "want": [
+    "HTTPServer_run",
+    "STRAßE_run"
+   ]
+  },
+  {
+   "query": "runAll",
+   "want": [
+    "HTTPServer_run",
+    "STRAßE_run"
+   ]
+  },
+  {
+   "query": "seedsList",
+   "want": [
+    "seedsList",
+    "list",
+    "İstanbul_list",
+    "seed_seed",
+    "seed",
+    "seed",
+    "seed-note"
+   ]
+  },
+  {
+   "query": "seedsLists",
+   "want": [
+    "seedsList",
+    "list",
+    "İstanbul_list",
+    "seed_seed",
+    "seed",
+    "seed",
+    "seed-note"
+   ]
+  },
+  {
+   "query": "seedsLis",
+   "want": [
+    "seed_seed",
+    "seed",
+    "seed",
+    "seedsList",
+    "seed-note"
+   ]
+  },
+  {
+   "query": "Leading",
+   "want": [
+    "_leading"
+   ]
+  },
+  {
+   "query": "leading_",
+   "want": [
+    "_leading"
+   ]
+  },
+  {
+   "query": "_leadings",
+   "want": [
+    "_leading"
+   ]
+  },
+  {
+   "query": "_leadin",
+   "want": [
+    "_leading"
+   ]
+  },
+  {
+   "query": "_lea",
+   "want": null
+  },
+  {
+   "query": "trailing_",
+   "want": [
+    "trailing_"
+   ]
+  },
+  {
+   "query": "_trailing",
+   "want": [
+    "trailing_"
+   ]
+  },
+  {
+   "query": "trailing_s",
+   "want": [
+    "trailing_"
+   ]
+  },
+  {
+   "query": "trailing",
+   "want": [
+    "trailing_"
+   ]
+  },
+  {
+   "query": "trai",
+   "want": [
+    "trailing_"
+   ]
+  },
+  {
+   "query": "TRAILING_",
+   "want": [
+    "trailing_"
+   ]
+  },
+  {
+   "query": "trailing-",
+   "want": [
+    "trailing_"
+   ]
+  },
+  {
+   "query": "All",
+   "want": null
+  },
+  {
+   "query": "xs",
+   "want": null
+  },
+  {
+   "query": "aB",
+   "want": [
+    "a_b"
+   ]
+  },
+  {
+   "query": "b_a",
+   "want": [
+    "a_b"
+   ]
+  },
+  {
+   "query": "a_bs",
+   "want": [
+    "a_b"
+   ]
+  },
+  {
+   "query": "a_",
+   "want": [
+    "a_b"
+   ]
+  },
+  {
+   "query": "a_b",
+   "want": [
+    "a_b"
+   ]
+  },
+  {
+   "query": "classProcess",
+   "want": [
+    "class_process"
+   ]
+  },
+  {
+   "query": "process_class",
+   "want": [
+    "class_process"
+   ]
+  },
+  {
+   "query": "class_processs",
+   "want": [
+    "class_process"
+   ]
+  },
+  {
+   "query": "class_proces",
+   "want": [
+    "class_process"
+   ]
+  },
+  {
+   "query": "clas",
+   "want": null
+  },
+  {
+   "query": "class_process",
+   "want": [
+    "class_process"
+   ]
+  },
+  {
+   "query": "CLASS_PROCESS",
+   "want": [
+    "class_process"
+   ]
+  },
+  {
+   "query": "class-process",
+   "want": [
+    "class_process"
+   ]
+  },
+  {
+   "query": "processAll",
+   "want": [
+    "class_process"
+   ]
+  },
+  {
+   "query": "boxesIndex",
+   "want": [
+    "boxes_index"
+   ]
+  },
+  {
+   "query": "index_boxes",
+   "want": [
+    "boxes_index"
+   ]
+  },
+  {
+   "query": "boxes_indexs",
+   "want": [
+    "boxes_index"
+   ]
+  },
+  {
+   "query": "boxes_inde",
+   "want": [
+    "boxes_index"
+   ]
+  },
+  {
+   "query": "boxe",
+   "want": null
+  },
+  {
+   "query": "statusess",
+   "want": null
+  },
+  {
+   "query": "statuse",
+   "want": null
+  },
+  {
+   "query": "İstanbulList",
+   "want": [
+    "İstanbul_list",
+    "list",
+    "seedsList"
+   ]
+  },
+  {
+   "query": "list_İstanbul",
+   "want": [
+    "İstanbul_list",
+    "list",
+    "seedsList"
+   ]
+  },
+  {
+   "query": "İstanbul_lists",
+   "want": [
+    "İstanbul_list",
+    "list",
+    "seedsList"
+   ]
+  },
+  {
+   "query": "İstanbul_lis",
+   "want": [
+    "İstanbul_list"
+   ]
+  },
+  {
+   "query": "İsta",
+   "want": null
+  },
+  {
+   "query": "İstanbul_list",
+   "want": [
+    "İstanbul_list",
+    "list",
+    "seedsList"
+   ]
+  },
+  {
+   "query": "İSTANBUL_LIST",
+   "want": [
+    "İstanbul_list",
+    "list",
+    "seedsList"
+   ]
+  },
+  {
+   "query": "İstanbul-list",
+   "want": [
+    "İstanbul_list",
+    "list",
+    "seedsList"
+   ]
+  },
+  {
+   "query": "STRAßERun",
+   "want": [
+    "STRAßE_run",
+    "HTTPServer_run"
+   ]
+  },
+  {
+   "query": "run_STRAßE",
+   "want": [
+    "STRAßE_run",
+    "HTTPServer_run"
+   ]
+  },
+  {
+   "query": "STRAßE_runs",
+   "want": [
+    "STRAßE_run",
+    "HTTPServer_run"
+   ]
+  },
+  {
+   "query": "STRAßE_ru",
+   "want": [
+    "STRAßE_run"
+   ]
+  },
+  {
+   "query": "STRA",
+   "want": [
+    "STRAßE_run"
+   ]
+  },
+  {
+   "query": "überNote",
+   "want": [
+    "über_note",
+    "note",
+    "seed-note"
+   ]
+  },
+  {
+   "query": "note_über",
+   "want": [
+    "über_note",
+    "note",
+    "seed-note"
+   ]
+  },
+  {
+   "query": "über_notes",
+   "want": [
+    "über_note",
+    "note",
+    "seed-note"
+   ]
+  },
+  {
+   "query": "über_not",
+   "want": [
+    "über_note"
+   ]
+  },
+  {
+   "query": "über",
+   "want": [
+    "über_note"
+   ]
+  },
+  {
+   "query": "note",
+   "want": [
+    "note",
+    "über_note",
+    "seed-note"
+   ]
+  },
+  {
+   "query": "notes",
+   "want": [
+    "note",
+    "über_note",
+    "seed-note"
+   ]
+  },
+  {
+   "query": "not",
+   "want": null
+  },
+  {
+   "query": "NOTE",
+   "want": [
+    "note",
+    "über_note",
+    "seed-note"
+   ]
+  },
+  {
+   "query": "noteAll",
+   "want": [
+    "note",
+    "über_note",
+    "seed-note"
+   ]
+  },
+  {
+   "query": "seedSeed",
+   "want": [
+    "seed_seed",
+    "seed",
+    "seed",
+    "seed-note",
+    "seedsList"
+   ]
+  },
+  {
+   "query": "seed_seed",
+   "want": [
+    "seed_seed",
+    "seed",
+    "seed",
+    "seed-note",
+    "seedsList"
+   ]
+  },
+  {
+   "query": "seed_seeds",
+   "want": [
+    "seed_seed",
+    "seed",
+    "seed",
+    "seed-note",
+    "seedsList"
+   ]
+  },
+  {
+   "query": "seed_see",
+   "want": [
+    "seed_seed",
+    "seed",
+    "seed",
+    "seed-note",
+    "seedsList"
+   ]
+  },
+  {
+   "query": "two  spaces",
+   "want": [
+    "two  spaces"
+   ]
+  },
+  {
+   "query": "two  spacess",
+   "want": [
+    "two  spaces"
+   ]
+  },
+  {
+   "query": "two  space",
+   "want": [
+    "two  spaces"
+   ]
+  },
+  {
+   "query": "two ",
+   "want": [
+    "two  spaces"
+   ]
+  },
+  {
+   "query": "TWO  SPACES",
+   "want": [
+    "two  spaces"
+   ]
+  },
+  {
+   "query": "two  spacesAll",
+   "want": [
+    "two  spaces"
+   ]
+  },
+  {
+   "query": "tab\tname",
+   "want": [
+    "tab\tname"
+   ]
+  },
+  {
+   "query": "tab\tnames",
+   "want": [
+    "tab\tname"
+   ]
+  },
+  {
+   "query": "tab\tnam",
+   "want": [
+    "tab\tname"
+   ]
+  },
+  {
+   "query": "tab\t",
+   "want": [
+    "tab\tname"
+   ]
+  }
+ ]
+}

@@ -13,6 +13,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"golang.org/x/sys/unix"
 )
 
 // TranscriptCase is one call of an SDK function that reads transcripts without Claude Code: the made-up transcripts it
@@ -24,7 +26,7 @@ type TranscriptCase struct {
 	Source Lines `json:"source,omitempty"`
 	// Files are written under the case's own folder, which "<root>" in Options names.
 	Files map[string]Lines `json:"files,omitempty"`
-	// Times are when files were written; one it does not name has transcriptTime.
+	// Times are when files, links and folders were written; one it does not name has transcriptTime, and a link linkTime.
 	Times map[string]time.Time `json:"times,omitempty"`
 	// Links are symbolic links and what each points to, both under the case's own folder.
 	Links map[string]string `json:"links,omitempty"`
@@ -65,7 +67,10 @@ func GivenTime(modified, started time.Time) string {
 	return modified.UTC().Format("2006-01-02T15:04:05.000Z")
 }
 
-var transcriptTime = time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+var (
+	transcriptTime = time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	linkTime       = time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)
+)
 
 // Lines is a transcript's bytes, written to read well in a case file. Each element is a line: a JSON object stands for
 // its compact text, and a string for itself. {"$text": "..."} and {"$bytes": "<base64>"} have no newline added.
@@ -181,18 +186,6 @@ func (c TranscriptCase) Place(root string) (json.RawMessage, error) {
 		if err := os.WriteFile(path, lines, 0o600); err != nil {
 			return nil, err
 		}
-		written, ok := c.Times[name]
-		if !ok {
-			written = transcriptTime
-		}
-		if err := os.Chtimes(path, written, written); err != nil {
-			return nil, err
-		}
-	}
-	for name := range c.Times {
-		if _, ok := c.Files[name]; !ok {
-			return nil, fmt.Errorf("the case gives a time to %s, which is not in its files", name)
-		}
 	}
 	for _, name := range slices.Sorted(maps.Keys(c.Links)) {
 		target := c.Links[name]
@@ -205,6 +198,20 @@ func (c TranscriptCase) Place(root string) (json.RawMessage, error) {
 		}
 		if err := os.Symlink(filepath.Join(root, target), path); err != nil {
 			return nil, err
+		}
+	}
+	times := map[string]time.Time{}
+	for name := range c.Files {
+		times[name] = transcriptTime
+	}
+	for name := range c.Links {
+		times[name] = linkTime
+	}
+	maps.Copy(times, c.Times)
+	for name, written := range times {
+		at := unix.NsecToTimeval(written.UnixNano())
+		if err := unix.Lutimes(filepath.Join(root, name), []unix.Timeval{at, at}); err != nil {
+			return nil, fmt.Errorf("the time of %s: %w", name, err)
 		}
 	}
 	for _, name := range slices.Backward(slices.Sorted(maps.Keys(c.Modes))) {

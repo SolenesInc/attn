@@ -134,7 +134,7 @@ fn main() -> ExitCode {
     });
     let waker = handle.clone();
     let main = handle.clone();
-    let draft_copies = launch.instance.data_dir.join("drafts");
+    let data_dir = launch.instance.data_dir.clone();
     let logo_cache_dir = launch.instance.data_dir.join("cache").join("harness-logos");
     let (_links, _window) = attn_app::connect(
         &store,
@@ -168,7 +168,7 @@ fn main() -> ExitCode {
     main.update(Box::new(
         move |state: &mut attn_app::State, _: &mut rune::Tx| {
             state.cache_logos_in(logo_cache_dir);
-            state.copy_drafts_in(draft_copies);
+            state.copy_drafts_in(&data_dir);
             state.measure_frames(frame_cost);
             if let Some(debug) = attn_app::instance::debug_dir(&bundle_id) {
                 state.log_input_to(&debug);

@@ -152,7 +152,6 @@ pub(crate) struct CaptureRuntime {
     pub runtime: Runtime<Panel>,
     pub window: Arc<HeadlessPanel>,
     pub clipboard: rune::clipboard::MemoryClipboard,
-    pub copies_held: bool,
     _bound: Subscription,
 }
 
@@ -201,7 +200,6 @@ impl CaptureRuntime {
             runtime,
             window,
             clipboard,
-            copies_held: false,
             _bound: bound,
         }
     }
@@ -242,9 +240,7 @@ impl CaptureRuntime {
             .look(self.runtime.state.decoding(), || {
                 !inbox.lock().unwrap().is_empty()
             });
-        inbox.lock().unwrap().is_empty()
-            && (self.copies_held || !self.runtime.state.copying())
-            && !self.runtime.state.decoding()
+        inbox.lock().unwrap().is_empty() && !self.runtime.state.decoding()
     }
 
     pub(crate) fn at_rest(&self) -> bool {

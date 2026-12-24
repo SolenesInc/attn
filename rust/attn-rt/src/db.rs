@@ -1,0 +1,341 @@
+#![allow(clippy::disallowed_types)]
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
+
+use parking_lot::{Mutex, RwLock};
+use rusqlite::functions::FunctionFlags;
+use rusqlite::{Connection, OpenFlags, Transaction, TransactionBehavior};
+use tokio::sync::{mpsc, oneshot};
+use tokio_util::task::TaskTracker;
+use tokio_util::task::task_tracker::TaskTrackerToken;
+
+use crate::files::Fs;
+use crate::panics;
+
+type Job = Box<dyn FnOnce(&mut Connection) + Send>;
+
+// Not measured: a caller past it waits for room, so the number bounds memory and never fails a write.
+const QUEUED_JOBS: usize = 1024;
+/// mattn/go-sqlite3's default, which Go's DSN keeps.
+const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
+/// Go's sqliteDSN (internal/store/sqlite.go) and mattn/go-sqlite3's own build, set here because rusqlite's bundled
+/// build turns foreign keys on and syncs a WAL fully. `tests/sqlite.rs` holds every setting against what Go reads.
+const PRAGMAS: &[(&str, &str)] = &[
+    ("journal_mode", "WAL"),
+    ("synchronous", "NORMAL"),
+    ("foreign_keys", "OFF"),
+];
+
+/// Whether a setting belongs to the home, which the triggers that copy settings to outposts ask (Go's setting.ClassOf).
+pub type HomeSetting = fn(&str) -> Result<bool, String>;
+
+#[derive(Debug)]
+struct Refused(String);
+
+impl std::fmt::Display for Refused {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for Refused {}
+
+fn refused(text: String) -> rusqlite::Error {
+    rusqlite::Error::UserFunctionError(Box::new(Refused(text)))
+}
+
+/// Go's sqliteConnector.Connect: the two functions the schema's triggers call. Only a connection that writes copies
+/// may change a copied row.
+fn register_functions(
+    conn: &Connection,
+    home_setting: HomeSetting,
+    writes_copies: bool,
+) -> rusqlite::Result<()> {
+    conn.create_scalar_function(
+        "attn_require_copy_applier",
+        2,
+        FunctionFlags::SQLITE_UTF8,
+        move |ctx| {
+            let (table, key): (String, String) = (ctx.get(0)?, ctx.get(1)?);
+            match writes_copies {
+                true => Ok(true),
+                false => Err(refused(format!("cannot write copied {table} row {key}"))),
+            }
+        },
+    )?;
+    conn.create_scalar_function(
+        "attn_home_setting",
+        1,
+        FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC,
+        move |ctx| home_setting(&ctx.get::<String>(0)?).map_err(refused),
+    )
+}
+
+#[derive(Debug)]
+pub enum DbError {
+    Closed,
+    Sqlite(rusqlite::Error),
+}
+
+impl std::fmt::Display for DbError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            DbError::Closed => f.write_str("sql: database is closed"),
+            DbError::Sqlite(err) => err.fmt(f),
+        }
+    }
+}
+
+impl std::error::Error for DbError {}
+
+impl From<rusqlite::Error> for DbError {
+    fn from(err: rusqlite::Error) -> DbError {
+        DbError::Sqlite(err)
+    }
+}
+
+/// The daemon's database. One thread writes. A write holds the lock from before its transaction until what it changed in
+/// memory is in place, so a `read` finds either all of a write or nothing of it, in rows and in memory. A `snapshot` takes
+/// no lock: it sees the rows of one moment, never waits for a write, and may find memory ahead of or behind its rows.
+pub struct Database {
+    write: Queue,
+    read: Queue,
+    snapshot: Queue,
+    lock: Arc<RwLock<()>>,
+    threads: TaskTracker,
+}
+
+type Queue = Mutex<Option<mpsc::Sender<Job>>>;
+
+/// A connection for the caller's own thread, such as one that creates a database before the daemon opens it.
+pub fn connect(fs: &Fs, path: &Path, home_setting: HomeSetting) -> rusqlite::Result<Connection> {
+    open_connection(fs, path, home_setting, false)
+}
+
+/// A connection whose writes may change rows that are copies of another machine's, as Go's transactWritingCopies lets
+/// the migrations do.
+pub fn connect_writing_copies(
+    fs: &Fs,
+    path: &Path,
+    home_setting: HomeSetting,
+) -> rusqlite::Result<Connection> {
+    open_connection(fs, path, home_setting, true)
+}
+
+/// For a database that may belong to another build: it is read and never changed, as Go's CheckSchema reads one.
+#[allow(clippy::disallowed_methods)]
+pub fn connect_read_only(_: &Fs, path: &Path) -> rusqlite::Result<Connection> {
+    let conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    conn.busy_timeout(BUSY_TIMEOUT)?;
+    Ok(conn)
+}
+
+/// Go's ensurePrivateSQLiteFile: the database and the journals that SQLite gives its mode are the user's alone.
+fn make_private(fs: &Fs, path: &Path) -> std::io::Result<()> {
+    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+    fs.open(
+        std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .mode(0o600),
+        path,
+    )?;
+    for suffix in ["", "-wal", "-shm"] {
+        let file = PathBuf::from(format!("{}{suffix}", path.display()));
+        match fs.set_permissions(&file, std::fs::Permissions::from_mode(0o600)) {
+            Err(err) if !(!suffix.is_empty() && err.kind() == std::io::ErrorKind::NotFound) => {
+                return Err(err);
+            }
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+#[allow(clippy::disallowed_methods)]
+fn open_connection(
+    fs: &Fs,
+    path: &Path,
+    home_setting: HomeSetting,
+    writes_copies: bool,
+) -> rusqlite::Result<Connection> {
+    if path != Path::new(":memory:") {
+        make_private(fs, path).map_err(|err| {
+            rusqlite::Error::SqliteFailure(
+                rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_CANTOPEN),
+                Some(format!("make {} private: {err}", path.display())),
+            )
+        })?;
+    }
+    let conn = Connection::open(path)?;
+    conn.busy_timeout(BUSY_TIMEOUT)?;
+    for (pragma, value) in PRAGMAS {
+        conn.pragma_update(None, pragma, value)?;
+    }
+    register_functions(&conn, home_setting, writes_copies)?;
+    Ok(conn)
+}
+
+#[allow(clippy::disallowed_methods)]
+fn serve(
+    name: String,
+    mut conn: Connection,
+    jobs: Arc<Mutex<mpsc::Receiver<Job>>>,
+    serving: TaskTrackerToken,
+) -> std::io::Result<()> {
+    let serve = move || {
+        loop {
+            let job = jobs.lock().blocking_recv();
+            match job {
+                Some(job) => job(&mut conn),
+                None => break,
+            }
+        }
+        drop(conn);
+        drop(serving);
+    };
+    std::thread::Builder::new()
+        .name(name)
+        .spawn(serve)
+        .map(|_| ())
+}
+
+impl Database {
+    /// `readers` threads serve `read`, and as many `snapshot`. A database in memory is one connection, whose thread
+    /// serves everything, as it does for a database without readers.
+    pub fn open(
+        fs: &Fs,
+        path: &Path,
+        readers: usize,
+        home_setting: HomeSetting,
+    ) -> Result<Database, String> {
+        let failed = |err: &dyn std::fmt::Display| format!("open {}: {err}", path.display());
+        let threads = TaskTracker::new();
+        let (write, writes) = mpsc::channel(QUEUED_JOBS);
+        let writer = connect(fs, path, home_setting).map_err(|err| failed(&err))?;
+        serve(
+            "db-writer".into(),
+            writer,
+            Arc::new(Mutex::new(writes)),
+            threads.token(),
+        )
+        .map_err(|err| failed(&err))?;
+        let reading = |name: &str| {
+            if readers == 0 || path == Path::new(":memory:") {
+                return Ok(write.clone());
+            }
+            let (read, reads) = mpsc::channel(QUEUED_JOBS);
+            let reads = Arc::new(Mutex::new(reads));
+            for n in 0..readers {
+                let conn = connect(fs, path, home_setting).map_err(|err| failed(&err))?;
+                conn.pragma_update(None, "query_only", "ON")
+                    .map_err(|err| failed(&err))?;
+                let name = format!("db-{name}-{n}");
+                serve(name, conn, reads.clone(), threads.token()).map_err(|err| failed(&err))?;
+            }
+            Ok::<_, String>(read)
+        };
+        Ok(Database {
+            read: Mutex::new(Some(reading("reader")?)),
+            snapshot: Mutex::new(Some(reading("snapshot")?)),
+            write: Mutex::new(Some(write)),
+            lock: Arc::default(),
+            threads,
+        })
+    }
+
+    async fn submit<T: Send + 'static, E: From<DbError> + Send + 'static>(
+        queue: &Queue,
+        job: impl FnOnce(&mut Connection) -> Result<T, E> + Send + 'static,
+    ) -> Result<T, E> {
+        let queue = queue.lock().clone().ok_or(DbError::Closed)?;
+        let (answer, answered) = oneshot::channel();
+        let running = panics::running_job();
+        let boxed: Job = Box::new(move |conn| {
+            let _ = answer.send(panics::carrying(running, || job(conn)));
+        });
+        queue.send(boxed).await.map_err(|_| DbError::Closed)?;
+        drop(queue);
+        answered.await.map_err(|_| DbError::Closed)?
+    }
+
+    /// Runs the closure in one immediate transaction on the writer thread: Ok commits, Err rolls back. Once the job is
+    /// queued it runs whether or not the caller still waits.
+    pub async fn write<T: Send + 'static, E: From<DbError> + Send + 'static>(
+        &self,
+        job: impl FnOnce(&Transaction) -> Result<T, E> + Send + 'static,
+    ) -> Result<T, E> {
+        self.write_then(job, |_, _| {}).await
+    }
+
+    /// As `write`, then runs `committed` before the lock goes, so what it changes in memory is in commit order and happens
+    /// even when the caller has gone. It must not block on anything but memory, and must not call the database.
+    pub async fn write_then<T: Send + 'static, E: From<DbError> + Send + 'static>(
+        &self,
+        job: impl FnOnce(&Transaction) -> Result<T, E> + Send + 'static,
+        committed: impl FnOnce(&Connection, &T) + Send + 'static,
+    ) -> Result<T, E> {
+        self.with_writer(move |conn| {
+            let tx = conn
+                .transaction_with_behavior(TransactionBehavior::Immediate)
+                .map_err(DbError::from)?;
+            let value = job(&tx)?;
+            tx.commit().map_err(DbError::from)?;
+            committed(conn, &value);
+            Ok(value)
+        })
+        .await
+    }
+
+    /// Hands the closure the writer's connection with the lock held, for a section that is more than one transaction.
+    pub async fn with_writer<T: Send + 'static, E: From<DbError> + Send + 'static>(
+        &self,
+        section: impl FnOnce(&mut Connection) -> Result<T, E> + Send + 'static,
+    ) -> Result<T, E> {
+        let lock = self.lock.clone();
+        Database::submit(&self.write, move |conn| {
+            let _writing = lock.write();
+            section(conn)
+        })
+        .await
+    }
+
+    /// Runs the closure in one transaction under the read lock.
+    pub async fn read<T: Send + 'static, E: From<DbError> + Send + 'static>(
+        &self,
+        job: impl FnOnce(&Transaction) -> Result<T, E> + Send + 'static,
+    ) -> Result<T, E> {
+        let lock = self.lock.clone();
+        Database::submit(&self.read, move |conn| {
+            let _reading = lock.read();
+            let tx = conn.transaction().map_err(DbError::from)?;
+            job(&tx)
+        })
+        .await
+    }
+
+    /// Runs the closure in one transaction without the lock.
+    pub async fn snapshot<T: Send + 'static, E: From<DbError> + Send + 'static>(
+        &self,
+        job: impl FnOnce(&Transaction) -> Result<T, E> + Send + 'static,
+    ) -> Result<T, E> {
+        Database::submit(&self.snapshot, move |conn| {
+            let tx = conn.transaction().map_err(DbError::from)?;
+            job(&tx)
+        })
+        .await
+    }
+
+    /// Refuses new jobs, then waits until the queued ones have run and every connection is closed. Each caller waits.
+    pub async fn close(&self) {
+        for queue in [&self.write, &self.read, &self.snapshot] {
+            queue.lock().take();
+        }
+        self.threads.close();
+        self.threads.wait().await;
+    }
+}

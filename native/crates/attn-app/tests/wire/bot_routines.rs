@@ -871,19 +871,117 @@ fn a_question_between_routine_cards_answers_with_one_press_and_leaves_them_their
 }
 
 #[test]
-fn a_failed_message_goes_out_on_continue_also_after_a_card_came_below_it() {
+fn a_message_whose_agent_did_not_start_shows_why_on_a_card_and_goes_out_again_also_after_a_card_came_below_it()
+ {
     let home = Home::default();
     home.save(morning());
     let said = json!({"_tag": "user", "id": "u1", "entry": 1, "author": {"id": "ana", "name": "Ana"},
         "text": "Which receipts came in?"});
     let failed = json!({"_tag": "end", "id": "end/u1", "entry": 2, "outcome": "failed", "at": 1794475860000_i64,
-        "message": "attn could not start the agent"});
+        "notStarted": true, "harness": "codex", "message": "open /home/ana/agent-key: permission denied"});
     let made = change(3, "made", 1, "Made the routine Morning check-in");
     let mut world = start(&home, json!([said, failed, made]));
     world.settle_until("the card draws", |world| !offers(world, 3).is_empty());
 
-    click(&mut world, "tile.p-bot.chat.continue");
+    let failed = "tile.p-bot.chat.failed.end/u1";
+    let named = |part: &str| {
+        let key = Target::key(format!("{failed}.{part}"));
+        world.screen().get(key).name.unwrap_or_default()
+    };
+    assert_eq!(named("card"), "Ledger did not start");
+    assert_eq!(named("step"), "Start the Codex conversation, failed");
+    assert_eq!(
+        named("error"),
+        "open /home/ana/agent-key: permission denied"
+    );
+
+    click(&mut world, "tile.p-bot.chat.retry");
     assert_eq!(world.daemon.sent_of("chat_continue").len(), 1);
+    world.gesture(|app| app.press("mod+enter"));
+    world.settle();
+    assert_eq!(world.daemon.sent_of("chat_continue").len(), 2);
+}
+
+#[test]
+fn a_run_that_did_not_start_unfolds_its_error_and_run_now_by_press_and_by_key() {
+    let home = Home::default();
+    home.save(morning());
+    let error = "start the agent:\nopen /home/ana/agent-key: permission denied";
+    let unstarted = json!({"_tag": "card", "id": "card/run-not-started/r1", "entry": 1, "module": "bots", "screen": "run",
+        "subject": {"bot": "ledger", "routine": 1, "name": "Morning check-in", "run": "r1",
+                    "at": "2026-11-12T08:30:00+01:00", "not_started": true, "error": error},
+        "text": "Morning check-in · 08:30 · did not start: start the agent:"});
+    let mut world = start(&home, json!([unstarted]));
+    world.settle_until("the run's line draws", |world| has(world, "run.fold"));
+    let is = |world: &World, state: &str| world.screen().get(Target::key("run.fold")).is(state);
+    assert_eq!(
+        says(&world, "run.line").as_deref(),
+        Some("Morning check-in · 08:30 · did not start")
+    );
+    assert_eq!(
+        says(&world, "run.fold").as_deref(),
+        Some("Morning check-in, 08:30, did not start")
+    );
+    assert!(is(&world, "collapsed") && !has(&world, "run.error") && !has(&world, "run.open"));
+
+    let mut stops = Vec::new();
+    while !is(&world, "focused") {
+        world.gesture(|app| app.press("tab"));
+        let stop = world.screen().focused().and_then(|node| node.key);
+        assert!(
+            !stops.contains(&stop),
+            "Tab never reaches the line: {stops:?}"
+        );
+        stops.push(stop);
+    }
+    world.gesture(|app| app.press("space"));
+    world.settle();
+    assert!(is(&world, "expanded"));
+    assert_eq!(says(&world, "run.error").as_deref(), Some(error));
+
+    answers(
+        &world,
+        "routine_run",
+        "refused",
+        "the routine Morning check-in is working",
+    );
+    click(&mut world, "run.again");
+    world.settle_until("the line says why", |world| has(world, "run.refused"));
+    assert_eq!(last(&world, "routine_run"), json!({"routine": 1}));
+    assert_eq!(
+        says(&world, "run.refused").as_deref(),
+        Some("the routine Morning check-in is working")
+    );
+    answers(&world, "routine_run", "ok", "");
+    click(&mut world, "run.again");
+    world.settle_until("the refusal goes", |world| !has(world, "run.refused"));
+    assert_eq!(world.daemon.sent_of("routine_run").len(), 2);
+
+    click(&mut world, "run.fold");
+    assert!(is(&world, "collapsed") && !has(&world, "run.error") && !has(&world, "run.again"));
+    click(&mut world, "run.fold");
+    assert!(is(&world, "expanded") && has(&world, "run.again"));
+}
+
+#[test]
+fn a_routines_chat_whose_agent_did_not_start_names_the_bot() {
+    let home = Home::default();
+    home.save(morning());
+    let mut world = open_routines(&home);
+    click(&mut world, "routine.1.open");
+    click(&mut world, "run.r2.open");
+    shows_the_run_beside_the_bot_chat(&mut world);
+    let failed = json!({"_tag": "end", "id": "end/p1", "entry": 1, "outcome": "failed", "at": 1794475860000_i64,
+        "notStarted": true, "harness": "codex", "message": "permission denied"});
+    world.daemon.deliver(
+        "wire-client/s-routine-1",
+        1,
+        true,
+        &json!([{"_tag": "timeline", "timeline": {"conversation": "c2", "rows": [failed], "state": {"status": "idle"}}}]),
+    );
+    let title = "tile.p-run.chat.failed.end/p1.title";
+    world.settle_until("the card draws", |world| has(world, title));
+    assert_eq!(says(&world, title).as_deref(), Some("Ledger did not start"));
 }
 
 #[test]

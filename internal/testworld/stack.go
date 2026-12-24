@@ -147,6 +147,31 @@ func (s *Stack) StartUntilReady(vars ...string) {
 	s.launch(vars...)
 }
 
+// StartBinaryRefused starts binary's daemon to have it refuse to start, and returns the reason it signalled once it has
+// exited.
+func (s *Stack) StartBinaryRefused(binary string) string {
+	s.T.Helper()
+	s.binary = binary
+	s.pauses.Reopen()
+	var text string
+	select {
+	case text = <-s.spawnProcess():
+	case <-time.After(fakeagent.HangGuard):
+		s.failStart(fmt.Sprintf("neither started nor refused within %s", fakeagent.HangGuard))
+	}
+	reason, refused := strings.CutPrefix(text, "error:")
+	if !refused {
+		s.failStart(fmt.Sprintf("signalled %q, want a refusal", text))
+	}
+	select {
+	case <-s.exited:
+	case <-time.After(fakeagent.HangGuard):
+		s.failStart(fmt.Sprintf("refused to start and still ran after %s", fakeagent.HangGuard))
+	}
+	s.daemon, s.exited = nil, nil
+	return reason
+}
+
 func (s *Stack) StartCrashingAt(point string) {
 	s.T.Helper()
 	s.start("ATTN_CRASH_AT=" + point)

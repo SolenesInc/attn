@@ -1666,6 +1666,31 @@ type HomeGatewaySeedLogEntry struct {
 	Kind string `json:"kind"`
 }
 
+type HomeGatewaySeedLookup struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Ids corresponds to the JSON schema field "ids".
+	Ids []string `json:"ids"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+}
+
+type HomeGatewaySeedLookupResult struct {
+	// Error corresponds to the JSON schema field "error".
+	Error *string `json:"error,omitempty,omitzero"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// Seeds corresponds to the JSON schema field "seeds".
+	Seeds []HomeGatewaySeed `json:"seeds"`
+}
+
 type HomeGatewaySeedMention struct {
 	// SeedID corresponds to the JSON schema field "seed_id".
 	SeedID string `json:"seed_id"`
@@ -1792,6 +1817,9 @@ type HomeGatewaySession struct {
 	// AgentName corresponds to the JSON schema field "agent_name".
 	AgentName *string `json:"agent_name,omitempty,omitzero"`
 
+	// Bot corresponds to the JSON schema field "bot".
+	Bot *string `json:"bot,omitempty,omitzero"`
+
 	// Chief corresponds to the JSON schema field "chief".
 	Chief *bool `json:"chief,omitempty,omitzero"`
 
@@ -1874,6 +1902,31 @@ type HomeGatewaySessions struct {
 
 	// Sessions corresponds to the JSON schema field "sessions".
 	Sessions []HomeGatewaySession `json:"sessions"`
+}
+
+type HomeGatewaySessionsClosed struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Ids corresponds to the JSON schema field "ids".
+	Ids []string `json:"ids"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+}
+
+type HomeGatewaySessionsClosedResult struct {
+	// Closed corresponds to the JSON schema field "closed".
+	Closed []string `json:"closed"`
+
+	// Error corresponds to the JSON schema field "error".
+	Error *string `json:"error,omitempty,omitzero"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
 }
 
 type HomeGatewayUnserved struct {

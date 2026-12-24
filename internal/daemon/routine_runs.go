@@ -443,7 +443,7 @@ func (d *Daemon) settleRoutineLocked(ctx context.Context, chat store.RoutineChat
 	for _, ended := range newest {
 		if hasBot && ended.newlyFailed() {
 			pausepoint.At(pausepoint.RoutineRunFailing)
-			if err := d.announceFailedRun(ctx, b, ended.definition, ended.run, ended.line()); err != nil {
+			if err := d.announceFailedRun(ctx, b, ended.definition, ended.run, ended.failure()); err != nil {
 				return err
 			}
 			pausepoint.At(pausepoint.RoutineRunAnnounced)
@@ -465,6 +465,7 @@ type endedRun struct {
 	end        chatlog.End
 	outcome    chatlog.Outcome
 	answer     string
+	neverBegan bool
 }
 
 func (e endedRun) newlyFailed() bool {
@@ -491,12 +492,24 @@ func (d *Daemon) endedRunAt(ctx context.Context, record *chatlog.Chat, entry cha
 		return endedRun{}, false, err
 	}
 	ended := endedRun{run: *run, definition: *definition, end: end, outcome: end.Outcome}
+	if end.NotStarted {
+		ends, err := record.Ends(ctx, prompt.Seq)
+		if err != nil {
+			return endedRun{}, false, err
+		}
+		ended.neverBegan = failedToStart(ends.Entries[0])
+	}
 	if end.Outcome == chatlog.Answered {
 		if ended.answer, err = answerBefore(ctx, record, entry.Seq); ended.answer == "" {
 			ended.outcome = chatlog.NoReply
 		}
 	}
 	return ended, true, err
+}
+
+func failedToStart(entry chatlog.Entry) bool {
+	end, ok := entry.Data.(chatlog.End)
+	return ok && end.NotStarted && end.Outcome == chatlog.Failed
 }
 
 func answerBefore(ctx context.Context, record *chatlog.Chat, end int64) (string, error) {
@@ -527,12 +540,19 @@ func answerBefore(ctx context.Context, record *chatlog.Chat, end int64) (string,
 	}
 }
 
+func (e endedRun) failure() runFailure {
+	if e.neverBegan {
+		return runFailure{notStarted: true, why: e.end.Message}
+	}
+	return runFailure{why: e.line()}
+}
+
 func (e endedRun) line() string {
 	switch e.outcome {
 	case chatlog.Answered:
 		return bot.FirstLine(e.answer)
 	case chatlog.Failed, chatlog.CutShort:
-		message := bot.FirstLine(e.end.Message)
+		message := bot.FirstLine(e.end.Why())
 		if reset := e.limitReset(); reset != "" {
 			return strings.TrimPrefix(message+" · "+reset, " · ")
 		}

@@ -14,11 +14,11 @@ use serde_json::Value;
 use super::composer_md::{self, picture_label};
 use super::talk::{self, Attached, Held};
 use crate::State;
-use crate::asks::attach::{Chunked, TILE, Uploaded, discard_upload, read_chunk, upload};
 use crate::files::brought_name;
 use crate::markdown::images::{self, CHAT_PICTURE_WIDTH, Pictures};
 use crate::markdown::links::{Target, resolve};
 use crate::requests::Failure;
+use crate::uploads::{Chunked, TILE, Uploaded, discard_upload, read_chunk, upload};
 
 const SAID_HEIGHT: f32 = 210.0;
 const SAID_LEAST: f32 = 24.0;
@@ -95,7 +95,7 @@ pub(super) fn send_up(
         name: "Pasted screenshot.png".into(),
         size: path.metadata().map_or(0, |meta| meta.len()),
         wanted: Box::new(move |state| talk::uploads(state, &wanting, &wanted)),
-        read: Box::new(move |_, offset| read_chunk(&path, offset)),
+        read: Box::new(move |offset| read_chunk(&path, offset)),
         ended: Box::new(move |state, how, tx| {
             if !talk::transfer_ended(state, &sender, &sent) {
                 return;

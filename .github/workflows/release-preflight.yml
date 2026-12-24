@@ -62,6 +62,7 @@ jobs:
             exit 1
           fi
           file ${{ matrix.daemon_output }} ${{ matrix.output }}
+          scripts/check-attnd-is-go.sh ${{ matrix.daemon_output }}
 
       - name: Build shared PTY host
         run: |

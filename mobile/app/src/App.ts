@@ -18,7 +18,6 @@ import {
   ClearPushBell,
   DismissAsk,
   EndWait,
-  FeedModule,
   ForgetOldFiles,
   LoadImage,
   LoadPairings,
@@ -27,7 +26,6 @@ import {
   ReconcilePush,
   RegisterPush,
   RevokePairing,
-  SaveModuleData,
   SavePairings,
   ScanCode,
   SendAnswer,
@@ -45,7 +43,6 @@ import { Queue } from './QueueScreen'
 import { AppRoute, ShowRoot, navigationOf, type TabRoot } from './routes'
 import { Notifications } from './NotificationsScreen'
 import { RunTiming, Timing } from './TimingScreen'
-import { ModuleScreen, ModuleTiming } from './ModuleScreen'
 import { SendKey, Session } from './SessionScreen'
 import { readRendered, rendererPage, webView } from './WebView'
 import { dark, light, type H, type Palette } from './ui'
@@ -150,7 +147,6 @@ const ScreenOf = (s: Native.H<never>, stack: NativeRouter.Stack<AppRoute>, entry
     Pairings: () => Pairings(s, {}),
     Garden: () => Garden(s, {}),
     Timing: () => Timing(s, {}),
-    Module: ({ params }) => ModuleScreen(s, { props: params }),
     Ask: ({ params }) => Ask(s, { props: params }),
     Seed: ({ params }) => Seed(s, { props: { ...params, under } }),
     Session: ({ params, search }) => Session(s, { props: { ...params, ...search } }),
@@ -246,9 +242,6 @@ export const appLayers = Layer.mergeAll(
   ToggleSeedTodo.layer,
   EndWait.layer,
   RunTiming.layer,
-  ModuleTiming.layer,
-  FeedModule.layer,
-  SaveModuleData.layer,
 )
 
 export const App = AppNoDeps.pipe(Component.provide(appLayers.pipe(Layer.provideMerge(Phone.layer))))

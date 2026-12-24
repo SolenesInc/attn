@@ -1,0 +1,104 @@
+mod buildinfo;
+mod config;
+mod daemon;
+mod daemonctl;
+mod launchenv;
+mod layouttree;
+mod logging;
+mod pausepoints;
+mod pty;
+mod pty_launch;
+mod ptybackend;
+mod ptyhost;
+mod ptyworker;
+mod random;
+mod sessionmonitor;
+mod store;
+mod unconverted;
+
+use std::process::ExitCode;
+use std::time::Duration;
+
+use serde_json::json;
+
+// The rule's numbers, not measured yet: the results file records what they cost.
+const MAX_WORKER_THREADS: usize = 4;
+const MAX_BLOCKING_THREADS: usize = 16;
+const THREAD_KEEP_ALIVE: Duration = Duration::from_secs(15);
+
+#[allow(clippy::disallowed_methods)]
+fn run() -> ExitCode {
+    let mut signal = match daemonctl::take_startup_signal() {
+        Ok(signal) => signal,
+        Err(err) => {
+            eprintln!("{err}");
+            return ExitCode::from(1);
+        }
+    };
+    let checked = attn_rt::files::here(config::check_isolated)
+        .and_then(|()| daemonctl::exit_when_harness_goes());
+    if let Err(err) = checked {
+        signal.fail(&err);
+        eprintln!("{err}");
+        return ExitCode::from(1);
+    }
+    attn_rt::panics::install(&config::data_dir());
+    let cores = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(cores.min(MAX_WORKER_THREADS))
+        .max_blocking_threads(MAX_BLOCKING_THREADS)
+        .thread_keep_alive(THREAD_KEEP_ALIVE)
+        .enable_all()
+        .build();
+    let runtime = match runtime {
+        Ok(runtime) => runtime,
+        Err(err) => {
+            signal.fail(&err.to_string());
+            return ExitCode::from(1);
+        }
+    };
+    let code = runtime.block_on(async {
+        let d = match daemon::Daemon::start(&mut signal).await {
+            Ok(d) => d,
+            Err(err) => {
+                match err {
+                    daemon::StartError::AlreadyRunning(_) => signal.already_running(),
+                    daemon::StartError::Failed(_) => signal.fail(&err.to_string()),
+                }
+                eprintln!("daemon error: {err}");
+                return ExitCode::from(1);
+            }
+        };
+        let _daemon = d;
+        std::future::pending().await
+    });
+    runtime.shutdown_background();
+    code
+}
+
+fn main() -> ExitCode {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let identity = |name: &str| args.iter().any(|arg| arg == name);
+    if identity("--build-info-json") {
+        println!(
+            "{}",
+            json!({"version": buildinfo::version(), "sourceFingerprint": buildinfo::source_fingerprint(), "protocolVersion": attn_protocol::PROTOCOL_VERSION})
+        );
+        return ExitCode::SUCCESS;
+    }
+    let words: Vec<&str> = args.iter().map(String::as_str).collect();
+    match words[..] {
+        [] | ["daemon"] => run(),
+        ["version", ..] => {
+            println!(
+                "{}",
+                json!({"version": buildinfo::version(), "sourceFingerprint": buildinfo::source_fingerprint(), "protocolVersion": attn_protocol::PROTOCOL_VERSION, "snapshotFormat": buildinfo::snapshot_format()})
+            );
+            ExitCode::SUCCESS
+        }
+        _ => {
+            eprintln!("attnd: {} is not converted", words.join(" "));
+            ExitCode::from(2)
+        }
+    }
+}

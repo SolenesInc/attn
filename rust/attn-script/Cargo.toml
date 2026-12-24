@@ -1,0 +1,23 @@
+[package]
+name = "attn-script"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+attn-rt = { path = "../attn-rt" }
+libc = "=0.2.191"
+rquickjs = { version = "=0.15.0", default-features = false, features = ["std"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = { version = "=1.0.154", features = ["float_roundtrip", "raw_value"] }
+tokio = { version = "=1.55.0", features = ["io-util", "process"] }
+
+[dev-dependencies]
+tokio = { version = "=1.55.0", features = ["macros", "rt-multi-thread"] }
+
+[[test]]
+name = "corpus"
+harness = false

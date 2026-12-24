@@ -1,6 +1,5 @@
 import * as Native from '@effect/ui-native/Native'
 import { waitSections } from 'attn-phone-core/garden/wait'
-import { sidebarScreen } from 'attn-phone-core/moduleData'
 import {
   buildQueue,
   waitingAgents,
@@ -250,34 +249,6 @@ const waitsOf = (owner: OwnerModel) =>
     owner.now,
   )
 
-const ModuleEntries = (h: H, owner: OwnerModel, palette: Palette) =>
-  owner.os !== 'ios'
-    ? null
-    : Section(
-        h,
-        palette,
-        'Module screens',
-        owner.homes.flatMap((home) => {
-          const shown = home.status === 'online' ? sidebarScreen(home.modules, home.attnData) : null
-          return shown === null
-            ? []
-            : [
-                Row(
-                  h,
-                  palette,
-                  `module:${home.pairing.id}`,
-                  AppMessage.PressedModule({ pairingId: home.pairing.id }),
-                  'module-entry',
-                ).children(
-                  Main(h).children(
-                    Title(h, palette, palette.text, shown.screen.name, false),
-                    Line(h, palette.muted, where(home.pairing)),
-                  ),
-                ),
-              ]
-        }),
-      )
-
 const QueueBody = (h: H, owner: OwnerModel, palette: Palette) => {
   if (!owner.loaded) return h.view
   if (owner.homes.length === 0) return PairHint(h, owner, palette)
@@ -297,7 +268,6 @@ const QueueBody = (h: H, owner: OwnerModel, palette: Palette) => {
     queue.offline.length
   const nothing = entries === 0 && owner.homes.every((home) => home.listed)
   return h.view.children(
-    ModuleEntries(h, owner, palette),
     nothing ? Empty(h, palette, 'No agents yet.') : null,
     Section(
       h,

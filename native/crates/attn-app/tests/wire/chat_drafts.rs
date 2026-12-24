@@ -8,7 +8,8 @@ use serde_json::{Value, json};
 
 use super::chat_pictures::{attached, composed, paste, png, sends, taken};
 use super::chat_tile::{
-    SESSION, arrange, chat_session, draft_saves, emit, idle, rows, talked, timeline, with_chat,
+    SESSION, arrange, chat_session, chat_state, draft_saves, emit, idle, rows, talked, timeline,
+    with_chat,
 };
 use super::drafts::{Drafts, draft, pushed};
 use super::dropped_files::{arrived, drop_on_chat, on_the_outpost, with_studio};
@@ -276,6 +277,50 @@ fn a_composer_goes_with_its_chat_to_a_window_of_its_own_and_back_while_its_pictu
     arrange(&mut world, split(vec![pane("a"), pane("c")]), 3);
     assert_eq!(composed(&world), "Picture 1 is the one, right?");
     assert_eq!(attached(&world), [shot]);
+}
+
+#[test]
+fn a_picture_still_uploading_stays_when_a_reconnect_or_a_pop_out_meets_another_devices_words() {
+    for popped in [false, true] {
+        let (held, data) = (Drafts::default(), tempfile::tempdir().unwrap());
+        let daemon = Daemon::scripted();
+        daemon.on("attachment_put", |_| Vec::<Value>::new());
+        let mut world = launch(daemon, &held, data.path());
+        paste(&mut world, &png(40, 30));
+        write(&mut world, "is the one");
+        world.advance(Duration::from_secs(1));
+        assert_eq!(world.daemon.sent_of("draft_save").len(), 1);
+
+        let theirs = written(9, "from the phone");
+        held.hold(theirs.clone());
+        world.daemon.emit(pushed(theirs));
+        world.settle();
+        assert_eq!(composed(&world), "Picture 1 is the one");
+        let both = "from the phone\n\nPicture 1 is the one";
+        if popped {
+            let window = pop_out(&mut world);
+            assert_eq!(composed_in(&world, &window), both);
+            arrange(&mut world, split(vec![pane("a"), pane("c")]), 3);
+        } else {
+            world.daemon.answer_hello_with(InitialStateMessage {
+                drafts: Some(held.all()),
+                ..chat_state(chat_session(None))
+            });
+            world.reconnect();
+            emit(&mut world, 1, true, timeline(rows(), idle()));
+        }
+        assert_eq!(composed(&world), both);
+        assert_eq!(attached(&world).len(), 1);
+
+        let put = world.daemon.sent_of("attachment_put").pop().unwrap();
+        world.daemon.emit(taken(&put));
+        world.settle();
+        draft_saves(&mut world);
+        let saved = held.get("chat", SESSION).unwrap().chat.unwrap();
+        assert_eq!(saved.text, both);
+        assert_eq!(saved.pictures.unwrap().len(), 1);
+        assert_eq!(copies(data.path()), 0);
+    }
 }
 
 #[test]

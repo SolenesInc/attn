@@ -25,6 +25,7 @@ use crate::keymap::Press;
 use crate::markdown::{self, ids, images, links};
 use crate::sidebar::queue;
 use crate::terminal::{Known, Subject};
+use crate::uploads::{File, TILE};
 
 pub(super) const SNOOZE: &str = "asks.snooze";
 const OPEN_SEED: &str = "asks.open-seed";
@@ -1252,7 +1253,7 @@ fn article(
             }
         }
         None => {
-            let on_note: Vec<&attach::File> = draft
+            let on_note: Vec<&File> = draft
                 .into_iter()
                 .flat_map(|d| d.files_on(&Stop::Note))
                 .collect();
@@ -1976,7 +1977,7 @@ fn written_field(
 }
 
 enum Files<'a> {
-    Drafted(Vec<&'a attach::File>, bool),
+    Drafted(Vec<&'a File>, bool),
     Sent(Vec<&'a attn_protocol::Attachment>),
 }
 
@@ -2017,7 +2018,7 @@ fn drop_said(state: &State) -> String {
     }
 }
 
-fn drop_zone(at: &At, question: &str, files: &[&attach::File], dropping: bool, t: &Tokens) -> El {
+fn drop_zone(at: &At, question: &str, files: &[&File], dropping: bool, t: &Tokens) -> El {
     let (ask_id, key) = (at.ask.clone(), question.to_owned());
     let pick = El::from(
         Button::new("Attach file")
@@ -2110,7 +2111,7 @@ fn attach_button(at: &At, t: &Tokens) -> El {
     )
 }
 
-fn drafted_files(at: &At, files: &[&attach::File], t: &Tokens) -> El {
+fn drafted_files(at: &At, files: &[&File], t: &Tokens) -> El {
     let pick = attach_button(at, t);
     let paste = if attn_ui::platform() == rune::KeyPlatform::Mac {
         "⌘V pastes a screenshot"
@@ -2129,7 +2130,7 @@ fn drafted_files(at: &At, files: &[&attach::File], t: &Tokens) -> El {
 
 fn file_tray<'a>(
     at: &'a At,
-    files: &'a [&'a attach::File],
+    files: &'a [&'a File],
     t: &'a Tokens,
 ) -> impl Iterator<Item = El> + 'a {
     files.iter().map(move |file| {
@@ -2154,10 +2155,10 @@ fn file_tray<'a>(
         if let Some(picture) = file.picture.as_ref().filter(|p| p.is_ready()) {
             let frame = rune::el()
                 .role("image")
-                .size(attach::TILE.0, attach::TILE.1)
+                .size(TILE.0, TILE.1)
                 .label(file.name.clone())
                 .pixels_fit(picture.pixels(), SurfaceFit::Fill);
-            return image_tile(key, &file.name, Some(frame), attach::TILE, Some(remove), t)
+            return image_tile(key, &file.name, Some(frame), TILE, Some(remove), t)
                 .a11y_value(status);
         }
         let detail = match status {

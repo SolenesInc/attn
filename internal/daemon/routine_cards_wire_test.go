@@ -2,6 +2,8 @@ package daemon_test
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -17,16 +19,18 @@ import (
 )
 
 type routineCard struct {
-	Bot     string  `json:"bot"`
-	What    string  `json:"what"`
-	Routine int     `json:"routine"`
-	Name    string  `json:"name"`
-	Change  string  `json:"change"`
-	Version int     `json:"version"`
-	Run     string  `json:"run"`
-	At      string  `json:"at"`
-	Line    string  `json:"line"`
-	Session *string `json:"session"`
+	Bot        string  `json:"bot"`
+	What       string  `json:"what"`
+	Routine    int     `json:"routine"`
+	Name       string  `json:"name"`
+	Change     string  `json:"change"`
+	Version    int     `json:"version"`
+	Run        string  `json:"run"`
+	At         string  `json:"at"`
+	Line       string  `json:"line"`
+	Session    *string `json:"session"`
+	NotStarted bool    `json:"not_started"`
+	Error      string  `json:"error"`
 }
 
 // routineCards are the cards of the bot's chat that one screen of the bots module draws, oldest first.
@@ -208,6 +212,26 @@ func TestARoutineRunThatCouldNotFinishIsShownOnceAndStaysTheBotsLastLine(t *test
 	r.stop(r.chatOf(gas.ID))
 	r.awaitOutcome(gas.ID, "interrupted")
 	r.requireRunCards("after the user stopped a run", line, next)
+
+	power := r.hourly("Power check", "Check the power.")
+	gone := filepath.Join(t.TempDir(), "claude")
+	if err := os.WriteFile(gone, []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	setSetting(t, r.app, "claude_chat_executable", gone)
+	if err := os.Remove(gone); err != nil {
+		t.Fatal(err)
+	}
+	_ = r.cli.RunCommand("routine run", "", command.RoutineRunArgs{Bot: r.bot.ID, Routine: "Power check"}, &protocol.RoutineRun{})
+	unstarted := r.awaitOutcome(power.ID, "failed")
+	notStarted := "Power check · " + r.dueClock(unstarted) + " · did not start: "
+	texts, _ := routineCards(t, r.app, r.bot, "run")
+	if len(texts) != 3 || !strings.HasPrefix(texts[2], notStarted) {
+		t.Fatalf("after a run whose agent did not start: the bot chat's cards of runs are %q, want a third that starts with %q", texts, notStarted)
+	}
+	phone.expect("waiting", texts[2])
+	r.awaitOwed("after a run whose agent did not start", next)
+	setSetting(t, r.app, "claude_chat_executable", "")
 
 	r.hourly("Water check", "Check the water.")
 	r.run("Water check")

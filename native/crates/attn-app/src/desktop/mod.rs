@@ -76,7 +76,7 @@ pub use windows::{
 };
 pub(crate) use windows::{
     follow as follow_windows, follow_title as follow_window_title, forward as forward_to_main,
-    is_popped, on_focus as window_focus, popped_chat, pops_out, run_from, to_main,
+    is_popped, on_focus as window_focus, open_main_then, popped_chat, pops_out, run_from, to_main,
     view as windows_view,
 };
 

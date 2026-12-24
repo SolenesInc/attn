@@ -3563,6 +3563,9 @@ type ChatEndRow struct {
 	// Entry corresponds to the JSON schema field "entry".
 	Entry int `json:"entry"`
 
+	// Harness corresponds to the JSON schema field "harness".
+	Harness *string `json:"harness,omitempty,omitzero"`
+
 	// ID corresponds to the JSON schema field "id".
 	ID string `json:"id"`
 
@@ -3571,6 +3574,9 @@ type ChatEndRow struct {
 
 	// Ms corresponds to the JSON schema field "ms".
 	Ms *int `json:"ms,omitempty,omitzero"`
+
+	// NotStarted corresponds to the JSON schema field "notStarted".
+	NotStarted *bool `json:"notStarted,omitempty,omitzero"`
 
 	// Outcome corresponds to the JSON schema field "outcome".
 	Outcome ChatRunOutcome `json:"outcome"`
@@ -8111,6 +8117,9 @@ type Draft struct {
 
 	// Owner corresponds to the JSON schema field "owner".
 	Owner DraftOwner `json:"owner"`
+
+	// QuickCapture corresponds to the JSON schema field "quick_capture".
+	QuickCapture *QuickCaptureDraft `json:"quick_capture,omitempty,omitzero"`
 }
 
 type DraftFile struct {
@@ -8126,6 +8135,7 @@ type DraftKind string
 const DraftKindAnnotations DraftKind = "annotations"
 const DraftKindAsk DraftKind = "ask"
 const DraftKindChat DraftKind = "chat"
+const DraftKindQuickCapture DraftKind = "quick_capture"
 
 type DraftOwner struct {
 	// ID corresponds to the JSON schema field "id".
@@ -8740,6 +8750,9 @@ type FsWriteMessage struct {
 
 	// Path corresponds to the JSON schema field "path".
 	Path string `json:"path"`
+
+	// ProfileID corresponds to the JSON schema field "profile_id".
+	ProfileID *string `json:"profile_id,omitempty,omitzero"`
 
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID *string `json:"request_id,omitempty,omitzero"`
@@ -14678,27 +14691,19 @@ type QueryReposMessage struct {
 	Filter *string `json:"filter,omitempty,omitzero"`
 }
 
-type QuickCaptureDraftAsset struct {
-	// AttachmentID corresponds to the JSON schema field "attachment_id".
-	AttachmentID string `json:"attachment_id"`
+type QuickCaptureDraft struct {
+	// Attachments corresponds to the JSON schema field "attachments".
+	Attachments []string `json:"attachments,omitempty,omitzero"`
 
 	// CaptureID corresponds to the JSON schema field "capture_id".
 	CaptureID string `json:"capture_id"`
 
-	// Name corresponds to the JSON schema field "name".
-	Name string `json:"name"`
+	// MemberID corresponds to the JSON schema field "member_id".
+	MemberID *string `json:"member_id,omitempty,omitzero"`
 
-	// NextOffset corresponds to the JSON schema field "next_offset".
-	NextOffset int `json:"next_offset"`
-
-	// State corresponds to the JSON schema field "state".
-	State QuickCaptureDraftState `json:"state"`
+	// Text corresponds to the JSON schema field "text".
+	Text string `json:"text"`
 }
-
-type QuickCaptureDraftState string
-
-const QuickCaptureDraftStateReady QuickCaptureDraftState = "ready"
-const QuickCaptureDraftStateStaged QuickCaptureDraftState = "staged"
 
 type QuickCaptureGetMessage struct {
 	// CaptureID corresponds to the JSON schema field "capture_id".
@@ -14732,9 +14737,6 @@ type QuickCaptureListMessage struct {
 }
 
 type QuickCaptureListResult struct {
-	// DraftAssets corresponds to the JSON schema field "draft_assets".
-	DraftAssets []QuickCaptureDraftAsset `json:"draft_assets"`
-
 	// Items corresponds to the JSON schema field "items".
 	Items []QuickCaptureRecord `json:"items"`
 

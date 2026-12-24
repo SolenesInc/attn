@@ -1,0 +1,371 @@
+{
+  "call": "copySubagentsForFork",
+  "options": {
+    "sourceFile": "<root>/src/S.jsonl",
+    "forkFile": "<root>/dst/F.jsonl",
+    "agentIds": [
+      "",
+      "c0",
+      "c1",
+      "c2",
+      "c3",
+      "c4",
+      "c5",
+      "c6"
+    ]
+  },
+  "files": {
+    "dst/F.jsonl": [
+      {
+        "$text": "{\"type\":\"user\",\"toolUseResult\":{\"status\":\"async_launched\",\"agentId\":\"\\ud800\"}}"
+      }
+    ],
+    "src/S/subagents/agent-.jsonl": [
+      {
+        "type": "user",
+        "isSidechain": true,
+        "message": {
+          "role": "user",
+          "content": "go"
+        },
+        "agentId": ""
+      }
+    ],
+    "src/S/subagents/agent-.meta.json": [
+      {
+        "$text": "{\"agentType\":\"general-purpose\",\"finished\":true}"
+      }
+    ],
+    "src/S/subagents/agent-c0.jsonl": [
+      {
+        "type": "user",
+        "isSidechain": true,
+        "message": {
+          "role": "user",
+          "content": "go"
+        },
+        "agentId": "c0"
+      }
+    ],
+    "src/S/subagents/agent-c0.meta.json": [
+      {
+        "$text": "{\"agentType\":\"Explore\",\"isBuiltIn\":true,\"finished\":true,\"parentAgentId\":\"\"}"
+      }
+    ],
+    "src/S/subagents/agent-c1.jsonl": [
+      {
+        "type": "user",
+        "isSidechain": true,
+        "message": {
+          "role": "user",
+          "content": "go"
+        },
+        "agentId": "c1"
+      }
+    ],
+    "src/S/subagents/agent-c1.meta.json": [
+      {
+        "$text": "{\"agentType\":\"Explore\",\"isBuiltIn\":true,\"finished\":true,\"parentAgentId\":null}"
+      }
+    ],
+    "src/S/subagents/agent-c2.jsonl": [
+      {
+        "type": "user",
+        "isSidechain": true,
+        "message": {
+          "role": "user",
+          "content": "go"
+        },
+        "agentId": "c2"
+      }
+    ],
+    "src/S/subagents/agent-c2.meta.json": [
+      {
+        "$text": "{\"agentType\":\"Explore\",\"isBuiltIn\":true,\"finished\":true,\"parentAgentId\":5}"
+      }
+    ],
+    "src/S/subagents/agent-c3.jsonl": [
+      {
+        "type": "user",
+        "isSidechain": true,
+        "message": {
+          "role": "user",
+          "content": "go"
+        },
+        "agentId": "c3"
+      }
+    ],
+    "src/S/subagents/agent-c3.meta.json": [
+      {
+        "$text": "{\"agentType\":\"Explore\",\"isBuiltIn\":true,\"finished\":true,\"parentAgentId\":{}}"
+      }
+    ],
+    "src/S/subagents/agent-c4.jsonl": [
+      {
+        "type": "user",
+        "isSidechain": true,
+        "message": {
+          "role": "user",
+          "content": "go"
+        },
+        "agentId": "c4"
+      }
+    ],
+    "src/S/subagents/agent-c4.meta.json": [
+      {
+        "$text": "{\"agentType\":\"Explore\",\"isBuiltIn\":true,\"finished\":true,\"parentAgentId\":[]}"
+      }
+    ],
+    "src/S/subagents/agent-c5.jsonl": [
+      {
+        "type": "user",
+        "isSidechain": true,
+        "message": {
+          "role": "user",
+          "content": "go"
+        },
+        "agentId": "c5"
+      }
+    ],
+    "src/S/subagents/agent-c5.meta.json": [
+      {
+        "$text": "{\"agentType\":\"Explore\",\"isBuiltIn\":true,\"finished\":true,\"parentAgentId\":true}"
+      }
+    ],
+    "src/S/subagents/agent-c6.jsonl": [
+      {
+        "type": "user",
+        "isSidechain": true,
+        "message": {
+          "role": "user",
+          "content": "go"
+        },
+        "agentId": "c6"
+      }
+    ],
+    "src/S/subagents/agent-c6.meta.json": [
+      {
+        "$text": "{\"agentType\":\"Explore\",\"isBuiltIn\":true,\"finished\":true,\"parentAgentId\":[\"\"]}"
+      }
+    ]
+  },
+  "times": {
+    "src/S/subagents/agent-.jsonl": "2026-01-02T00:00:00Z"
+  },
+  "want": {
+    "created": [
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-.meta.json",
+        "content": [
+          {
+            "$text": "{\"agentType\":\"general-purpose\",\"finished\":true}"
+          }
+        ],
+        "time": "2026-01-01T00:00:00.000Z"
+      },
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-.jsonl",
+        "content": [
+          {
+            "type": "user",
+            "isSidechain": true,
+            "message": {
+              "role": "user",
+              "content": "go"
+            },
+            "agentId": ""
+          }
+        ],
+        "time": "2026-01-02T00:00:00.000Z"
+      },
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-c0.meta.json",
+        "content": [
+          {
+            "$text": "{\"agentType\":\"Explore\",\"isBuiltIn\":true,\"finished\":true,\"parentAgentId\":\"\"}"
+          }
+        ],
+        "time": "2026-01-01T00:00:00.000Z"
+      },
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-c0.jsonl",
+        "content": [
+          {
+            "type": "user",
+            "isSidechain": true,
+            "message": {
+              "role": "user",
+              "content": "go"
+            },
+            "agentId": "c0"
+          }
+        ],
+        "time": "2026-01-01T00:00:00.000Z"
+      },
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-c1.meta.json",
+        "content": [
+          {
+            "$text": "{\"agentType\":\"Explore\",\"isBuiltIn\":true,\"finished\":true,\"requireCanUseTool\":true,\"stoppedByUser\":false,\"parentAgentId\":null}"
+          }
+        ],
+        "time": "2026-01-01T00:00:00.000Z"
+      },
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-c1.jsonl",
+        "content": [
+          {
+            "type": "user",
+            "isSidechain": true,
+            "message": {
+              "role": "user",
+              "content": "go"
+            },
+            "agentId": "c1"
+          }
+        ],
+        "time": "2026-01-01T00:00:00.000Z"
+      },
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-c2.meta.json",
+        "content": [
+          {
+            "$text": "{\"agentType\":\"Explore\",\"isBuiltIn\":true,\"finished\":true,\"requireCanUseTool\":true,\"stoppedByUser\":false,\"parentAgentId\":5}"
+          }
+        ],
+        "time": "2026-01-01T00:00:00.000Z"
+      },
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-c2.jsonl",
+        "content": [
+          {
+            "type": "user",
+            "isSidechain": true,
+            "message": {
+              "role": "user",
+              "content": "go"
+            },
+            "agentId": "c2"
+          }
+        ],
+        "time": "2026-01-01T00:00:00.000Z"
+      },
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-c3.meta.json",
+        "content": [
+          {
+            "$text": "{\"agentType\":\"Explore\",\"isBuiltIn\":true,\"finished\":true,\"requireCanUseTool\":true,\"stoppedByUser\":false,\"parentAgentId\":{}}"
+          }
+        ],
+        "time": "2026-01-01T00:00:00.000Z"
+      },
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-c3.jsonl",
+        "content": [
+          {
+            "type": "user",
+            "isSidechain": true,
+            "message": {
+              "role": "user",
+              "content": "go"
+            },
+            "agentId": "c3"
+          }
+        ],
+        "time": "2026-01-01T00:00:00.000Z"
+      },
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-c4.meta.json",
+        "content": [
+          {
+            "$text": "{\"agentType\":\"Explore\",\"isBuiltIn\":true,\"finished\":true,\"requireCanUseTool\":true,\"stoppedByUser\":false,\"parentAgentId\":[]}"
+          }
+        ],
+        "time": "2026-01-01T00:00:00.000Z"
+      },
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-c4.jsonl",
+        "content": [
+          {
+            "type": "user",
+            "isSidechain": true,
+            "message": {
+              "role": "user",
+              "content": "go"
+            },
+            "agentId": "c4"
+          }
+        ],
+        "time": "2026-01-01T00:00:00.000Z"
+      },
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-c5.meta.json",
+        "content": [
+          {
+            "$text": "{\"agentType\":\"Explore\",\"isBuiltIn\":true,\"finished\":true,\"requireCanUseTool\":true,\"stoppedByUser\":false,\"parentAgentId\":true}"
+          }
+        ],
+        "time": "2026-01-01T00:00:00.000Z"
+      },
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-c5.jsonl",
+        "content": [
+          {
+            "type": "user",
+            "isSidechain": true,
+            "message": {
+              "role": "user",
+              "content": "go"
+            },
+            "agentId": "c5"
+          }
+        ],
+        "time": "2026-01-01T00:00:00.000Z"
+      },
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-c6.meta.json",
+        "content": [
+          {
+            "$text": "{\"agentType\":\"Explore\",\"isBuiltIn\":true,\"finished\":true,\"requireCanUseTool\":true,\"stoppedByUser\":false,\"parentAgentId\":[\"\"]}"
+          }
+        ],
+        "time": "2026-01-01T00:00:00.000Z"
+      },
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-c6.jsonl",
+        "content": [
+          {
+            "type": "user",
+            "isSidechain": true,
+            "message": {
+              "role": "user",
+              "content": "go"
+            },
+            "agentId": "c6"
+          }
+        ],
+        "time": "2026-01-01T00:00:00.000Z"
+      }
+    ],
+    "folders": {
+      "<root>/dst/F": "700",
+      "<root>/dst/F/subagents": "700"
+    }
+  }
+}

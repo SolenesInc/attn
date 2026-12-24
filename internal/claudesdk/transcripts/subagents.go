@@ -57,10 +57,11 @@ func subagentFolder(transcript string) string {
 type subagentCopy struct {
 	o        SubagentCopyOptions
 	from, to string
-	present  []string // newest first
+	present  []string        // newest first
+	strays   map[string]bool // subagents that a file other than their own two is named for
 	queue    []queuedSubagent
 	queued   map[string]bool
-	trusted  map[string]bool
+	trusted  map[string]bool // by the JSON text of the id, as a parentAgentId may be no text
 }
 
 // queuedSubagent is a subagent to copy. A nested one was launched by another subagent of the fork.
@@ -88,6 +89,7 @@ func (c *subagentCopy) list() bool {
 		c.o.Warn("Couldn't list the subagents to copy: " + errorCode(err))
 		return false
 	}
+	c.strays = map[string]bool{}
 	written := map[string]time.Time{}
 	for _, e := range entries {
 		id, ok := strings.CutPrefix(e.Name(), "agent-")
@@ -100,6 +102,9 @@ func (c *subagentCopy) list() bool {
 			at = info.ModTime()
 		}
 		written[id] = at
+		if e.Name() != transcriptName(id) && e.Name() != metaName(id) {
+			c.strays[id] = true
+		}
 	}
 	c.present = slices.SortedFunc(maps.Keys(written), func(a, b string) int {
 		return cmp.Or(written[b].Compare(written[a]), strings.Compare(transcriptName(a), transcriptName(b)))
@@ -205,11 +210,11 @@ func (c *subagentCopy) keepTime(name string, source os.FileInfo) error {
 	return unix.Lutimes(filepath.Join(c.to, name), []unix.Timeval{accessed, modified})
 }
 
-// readSubagentFile returns what it knows of a file that it cannot read.
+// readSubagentFile returns what stands in the file's place, also when that is no file it can read.
 func readSubagentFile(path string) (os.FileInfo, []byte, bool) {
 	info, err := os.Lstat(path)
 	if err != nil || !info.Mode().IsRegular() || info.Size() > maxSubagentTranscript {
-		return nil, nil, false
+		return info, nil, false
 	}
 	content, err := os.ReadFile(path)
 	return info, content, err == nil
@@ -228,7 +233,8 @@ var readOnlyTypes = []string{"Explore", "Plan", "web-fetch"}
 
 // meta is the fork's .meta.json for a subagent, or "" for none. A built-in subagent that the session launched keeps
 // its own once it has finished, and so does one that a trusted subagent copied before it launched. A trusted one is a
-// general-purpose subagent that is itself kept. Any other is stopped, and has to ask before it uses a tool.
+// general-purpose subagent that is itself kept. Any other is stopped, and has to ask before it uses a tool, and so is
+// one that another file is named for.
 func (c *subagentCopy) meta(s queuedSubagent, source []byte) string {
 	f, _ := readFields([]byte(claudesdk.JSONStringify(claudesdk.DecodeUTF8(source))))
 	holds := func(key, value string) bool {
@@ -236,16 +242,15 @@ func (c *subagentCopy) meta(s queuedSubagent, source []byte) string {
 		return string(v) == value
 	}
 	_, stopKnown := f.last("stoppedByUser")
-	_, hasParent := f.last("parentAgentId")
-	parent, _ := entry{fields: f}.str("parentAgentId")
+	parent, hasParent := f.last("parentAgentId")
 	finished, builtIn := holds("finished", "true"), holds("isBuiltIn", "true")
 	general := holds("agentType", `"general-purpose"`) || holds("isFork", "true")
-	launcherTrusted := !hasParent && !s.nested || hasParent && c.trusted[parent]
+	launcherTrusted := !hasParent && !s.nested || hasParent && c.trusted[string(parent)]
 	unknown := func(m claudesdk.Field[json.RawMessage]) bool { return !slices.Contains(keptMeta, m.Key) }
-	keeps := launcherTrusted && !holds("isBuiltIn", "false") && (!stopKnown || holds("stoppedByUser", "false")) && !slices.ContainsFunc(f, unknown)
+	keeps := !c.strays[s.id] && launcherTrusted && !holds("isBuiltIn", "false") && (!stopKnown || holds("stoppedByUser", "false")) && !slices.ContainsFunc(f, unknown)
 	switch {
 	case keeps && general && (finished || !hasParent):
-		c.trusted[s.id] = true
+		c.trusted[quote(s.id)] = true
 		if !finished {
 			return ""
 		}
@@ -301,7 +306,8 @@ func launchedIn(path string) ([]string, error) {
 	return launchedBy(f)
 }
 
-// launchedBy lists the subagents that a transcript's tool results name.
+// launchedBy lists the subagents that a transcript's tool results name. An id with half a surrogate pair names none,
+// since no file name holds one.
 func launchedBy(transcript io.Reader) ([]string, error) {
 	var ids []string
 	lines := bufio.NewReader(transcript)
@@ -311,7 +317,8 @@ func launchedBy(transcript io.Reader) ([]string, error) {
 			f, _ := readFields(claudesdk.DecodeUTF8(line))
 			result, _ := f.last("toolUseResult")
 			launch, _ := readFields(result)
-			if id, ok := (entry{fields: launch}).str("agentId"); ok {
+			raw, _ := launch.last("agentId")
+			if id, ok := launch.str("agentId"); ok && claudesdk.JSONStringify(raw) == quote(id) {
 				ids = append(ids, id)
 			}
 		}

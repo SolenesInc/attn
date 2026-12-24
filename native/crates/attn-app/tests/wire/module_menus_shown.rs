@@ -2,16 +2,29 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use attn_protocol::{
-    BotsUpdatedMessage, HarnessCatalogMessage, InitialStateMessage, ModuleScreen,
-    ModuleSourceEvent, RenameResultMessage, Session, SettingsUpdatedMessage,
+    BotsUpdatedMessage, Desktop, DesktopPane, HarnessCatalogMessage, InitialStateMessage,
+    ModuleScreen, ModuleSourceEvent, Profile, ProfileArrangementChangedMessage,
+    RenameResultMessage, Session, SettingsUpdatedMessage, TileRequestMessage,
 };
 use attn_testkit::tree::{pane, row};
-use attn_testkit::{Daemon, Driver, Screen, Target, World, built_in_harnesses, message};
+use attn_testkit::{Daemon, Driver, Screen, Target, World, built_in_harnesses, key_event, message};
 use serde_json::{Value, json};
 
 use super::bots::{bot, with_bots};
 use super::chat_tile::{arrange, chat_session, emit, idle, start_with, timeline};
-use super::module_unseen::{ASKS_ATTN, FAR, OVER_THE_WINDOW, a_pull_request};
+use super::module_unseen::{ASKS_ATTN, FAR, OVER_THE_WINDOW, a_crew_member, a_pull_request};
+
+const HOME_SESSION: &str = "sess-home";
+
+fn popped(mut leaf: Value) -> Value {
+    leaf["window"] = json!({"x": 60.0, "y": 60.0, "width": 900.0, "height": 700.0});
+    leaf
+}
+
+fn module_tile() -> Value {
+    json!({"type": "tile", "tile_id": "module-tile", "tile_kind": "module",
+        "tile_params": json!({"module": "board", "screen": "far"}).to_string()})
+}
 
 /// Where the person sees a module's screen.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -42,7 +55,21 @@ impl Shown {
                 ..RenameResultMessage::new()
             })
         });
-        let mut world = start_with(daemon, chat, |state| with_bots(state, true));
+        let mut world = start_with(daemon, chat, |state| {
+            let mut state = with_bots(state, true);
+            (state.sessions.as_mut().expect("the chat")).push(Session {
+                id: HOME_SESSION.into(),
+                profile_id: "home".into(),
+                kind: "chat".into(),
+                ..chat_session(None)
+            });
+            (state.profiles.as_mut().expect("the profile")).push(Profile {
+                id: "home".into(),
+                name: "Home".into(),
+                ..Profile::default()
+            });
+            state
+        });
         world.open_desktop();
         let mut settings = with_bots(InitialStateMessage::new(), true).settings;
         (settings.as_mut().expect("the settings with bots on")).extend([
@@ -58,17 +85,13 @@ impl Shown {
             ..HarnessCatalogMessage::new()
         });
         world.daemon.emit(a_pull_request());
+        world.daemon.emit(a_crew_member());
         world.daemon.emit(BotsUpdatedMessage {
             profile_id: "work".into(),
             bots: vec![bot("ledger", "Ledger", "chat-1")],
             ..BotsUpdatedMessage::new()
         });
-        let popped = |mut leaf: Value| {
-            leaf["window"] = json!({"x": 60.0, "y": 60.0, "width": 900.0, "height": 700.0});
-            leaf
-        };
-        let module = json!({"type": "tile", "tile_id": "module-tile", "tile_kind": "module",
-            "tile_params": json!({"module": "board", "screen": "far"}).to_string()});
+        let module = module_tile();
         let tiles = match place {
             Place::CardInAChat => pane("c"),
             Place::TileInItsOwnWindow => row([pane("c"), popped(module)]),
@@ -424,4 +447,171 @@ fn asks_for(place: Place, commands: &[Opens]) {
         let sent = shown.world.daemon.sent_of(sends).len();
         assert_eq!(sent, sent_before + 1, "{place:?} {command} sends {sends}");
     }
+}
+
+#[test]
+fn what_only_the_main_window_draws_opens_there_from_a_module_screen_in_another_window() {
+    for place in [Place::TileInItsOwnWindow, Place::CardInAChatInItsOwnWindow] {
+        for (command, opens) in [
+            (
+                r#""desktop.moveTo", { id = "sess-chat" }"#,
+                "palette.dialog",
+            ),
+            (
+                r#""crew.details", { member = "scout" }"#,
+                "crew.roster.scout",
+            ),
+        ] {
+            let mut shown = Shown::at(place);
+            shown.draws(ASKS_ATTN.replace("COMMAND", command));
+            shown.gesture(|app| app.click(Target::key("far.opens")));
+            let main = shown.world.screen();
+            assert!(
+                main.find(Target::key(opens)).is_some(),
+                "{place:?} {command}: {main}"
+            );
+            assert_eq!(shown.says().as_deref(), Some("ok: -"), "{command}");
+
+            let pop_out = rune::Chord::parse("mod+shift+o").expect("the pop out chord");
+            shown.gesture(|app| app.key(key_event(&pop_out)));
+            assert_eq!(
+                shown.world.daemon.sent_of("desktop_bring_back_leaf").len(),
+                1,
+                "{place:?} {command} leaves the tile's window its keys"
+            );
+        }
+    }
+}
+
+/// How the window that held the module's tile comes to hold a chat.
+#[derive(Clone, Copy, Debug)]
+enum Next {
+    TileOfTheDesktop,
+    TileOfAnotherProfile,
+}
+
+impl Next {
+    /// The desktop and the tile the window holds next.
+    fn holds(self) -> (&'static str, &'static str) {
+        match self {
+            Next::TileOfTheDesktop => ("work/desktop_1", "c"),
+            Next::TileOfAnotherProfile => ("home/desktop_1", "h"),
+        }
+    }
+
+    fn come(self, world: &mut World) {
+        match self {
+            Next::TileOfTheDesktop => {
+                arrange(world, row([pane("c"), module_tile()]), 3);
+                assert!(!world.tile_windows()[0].shown, "the tile went back");
+                arrange(world, row([popped(pane("c")), module_tile()]), 4);
+            }
+            Next::TileOfAnotherProfile => {
+                let (desktop, tile) = self.holds();
+                world.daemon.emit(ProfileArrangementChangedMessage {
+                    profile: Profile {
+                        id: "home".into(),
+                        name: "Home".into(),
+                        current_desktop_id: desktop.into(),
+                        ..Profile::default()
+                    },
+                    desktops: vec![Desktop {
+                        id: desktop.into(),
+                        profile_id: "home".into(),
+                        order_key: "1".into(),
+                        tree_json: row([pane("b"), popped(pane(tile))]).to_string(),
+                        active_pane_id: tile.into(),
+                        panes: vec![DesktopPane {
+                            desktop_id: desktop.into(),
+                            pane_id: tile.into(),
+                            session_id: HOME_SESSION.into(),
+                            kind: "chat".into(),
+                            ..DesktopPane::default()
+                        }],
+                        revision: 2,
+                        ..Desktop::default()
+                    }],
+                    ..ProfileArrangementChangedMessage::new()
+                });
+                world.settle();
+                let courier = format!("wire-client/{HOME_SESSION}");
+                (world.daemon).deliver(&courier, 1, true, &timeline(json!([]), idle()));
+                world.settle();
+            }
+        }
+    }
+}
+
+#[test]
+fn a_tile_window_used_again_shows_nothing_that_its_last_tile_had_open() {
+    let mut left = Vec::new();
+    for next in [Next::TileOfTheDesktop, Next::TileOfAnotherProfile] {
+        for opens in ATTNS_OWN
+            .iter()
+            .filter(|o| o.command != NEW_SESSION.command)
+        {
+            let mut shown = Shown::at(Place::TileInItsOwnWindow);
+            shown.draws(ASKS_ATTN.replace("COMMAND", opens.command));
+            shown.gesture(|app| app.click(Target::key("far.opens")));
+            let open = shown.screen().find(Target::key(opens.first)).is_some();
+            assert!(open, "{}: {}", opens.command, shown.screen());
+
+            let window = shown.window.clone().expect("the tile's own window");
+            next.come(&mut shown.world);
+            let windows = shown.world.tile_windows();
+            let (desktop, tile) = next.holds();
+            let holds = Some((desktop.to_owned(), tile.to_owned()));
+            assert_eq!(windows.len(), 1, "{windows:?}");
+            assert_eq!((&windows[0].key, &windows[0].showing), (&window, &holds));
+
+            if let Err(why) = holds_only_its_chat(&mut shown, next, opens) {
+                left.push(format!("{next:?} after {}: {why}", opens.command));
+            }
+        }
+    }
+    assert!(left.is_empty(), "{}", left.join("\n"));
+}
+
+fn holds_only_its_chat(shown: &mut Shown, next: Next, opens: &Opens) -> Result<(), String> {
+    let (desktop, tile) = next.holds();
+    if shown.screen().find(Target::key(opens.first)).is_some() {
+        return Err(format!("{} is still drawn", opens.first));
+    }
+
+    shown.world.daemon.emit(TileRequestMessage {
+        action: "shot".into(),
+        request_id: "covered".into(),
+        desktop_id: desktop.into(),
+        tile_id: tile.into(),
+        ..TileRequestMessage::new()
+    });
+    shown.world.settle();
+    let answers = shown.world.daemon.sent_of("tile_result");
+    if let Some(refused) = answers.iter().find(|answer| !answer["refused"].is_null()) {
+        return Err(format!("a shot of the tile is refused: {refused}"));
+    }
+
+    let composer = format!("tile.{tile}.chat.composer");
+    if shown
+        .screen()
+        .find(Target::key(composer.as_str()))
+        .is_none()
+    {
+        return Err("the chat did not open".to_owned());
+    }
+    shown.gesture(|app| app.click(Target::key(composer.as_str())));
+    shown.gesture(|app| app.type_text("1 for the chat"));
+    let typed = shown.screen().get(Target::key(composer.as_str())).value;
+    if typed.as_deref() != Some("1 for the chat") {
+        return Err(format!("the chat did not get the keys: {typed:?}"));
+    }
+    shown.gesture(|app| app.press("enter"));
+    let sent = shown.world.daemon.sent_of("chat_send").len();
+    if sent != 1 {
+        return Err(format!("return sent {sent} messages to the chat"));
+    }
+    if !opens.sends.is_empty() && !shown.world.daemon.sent_of(opens.sends).is_empty() {
+        return Err(format!("{} went to the home", opens.sends));
+    }
+    Ok(())
 }

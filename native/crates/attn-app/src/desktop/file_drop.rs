@@ -9,11 +9,11 @@ use attn_ui::system::drop_overlay;
 use rune::{ClipboardImage, El, Tx};
 
 use crate::State;
-use crate::asks::attach::{Chunked, Uploaded, discard_upload, file_name, read_png, upload};
 use crate::held_shell::quoted;
 use crate::machine::Machines;
 use crate::shell::Holder;
 use crate::terminal::{Heard, Target, Typed};
+use crate::uploads::{Chunked, Uploaded, discard_upload, file_name, read_png, upload};
 
 const UNKNOWN_MACHINE: &str =
     "Could not take the file: attn does not know which machine this terminal runs on.";

@@ -300,6 +300,11 @@ pub(crate) fn open(state: &mut State, wanted: Face, tx: &mut Tx) {
 }
 
 pub(crate) fn open_move_to_desktop(state: &mut State, desktop: String, leaf: String, tx: &mut Tx) {
+    if state.window.tile.is_some() {
+        return crate::desktop::open_main_then(state, move |state, tx| {
+            open_move_to_desktop(state, desktop, leaf, tx);
+        });
+    }
     choose_destination(
         state,
         Moving {

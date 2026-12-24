@@ -7,7 +7,7 @@ use attn_protocol::{
 use rune::Tx;
 
 use super::file_kind::{FileKind, file_kind};
-use super::model::{Backlinks, Doc, Home, Listing, Open, Surface, SurfaceId};
+use super::model::{Backlinks, Doc, Home, Listing, Open, Site, Surface, SurfaceId};
 use super::params::Params;
 use crate::State;
 use crate::requests::Refused;
@@ -31,27 +31,34 @@ fn root_of(state: &State, id: &SurfaceId) -> Option<String> {
 }
 
 fn home_of(state: &State, id: &SurfaceId) -> Home {
+    Home {
+        profile: state.facts.profiles.selected.clone(),
+        site: site_of(state, id),
+    }
+}
+
+fn site_of(state: &State, id: &SurfaceId) -> Site {
     if let Some(surface) = state.notebook.surface(id)
         && surface.is_tile_doc()
     {
-        return Home::Tile {
+        return Site::Tile {
             host: surface.host.clone(),
             root: surface.root.clone().unwrap_or_else(|| "/".to_owned()),
         };
     }
     match root_of(state, id) {
-        Some(root) => Home::Folder(root),
-        None => Home::Notebook(super::notebook_root(state)),
+        Some(root) => Site::Folder(root),
+        None => Site::Notebook(super::notebook_root(state)),
     }
 }
 
-fn home_root(state: &State, home: &Home) -> Option<String> {
-    match home {
-        Home::Folder(root) => Some(root.clone()),
-        Home::Notebook(read_in) => read_in
+fn site_root(state: &State, site: &Site) -> Option<String> {
+    match site {
+        Site::Folder(root) => Some(root.clone()),
+        Site::Notebook(read_in) => read_in
             .clone()
             .filter(|r| Some(r) != super::notebook_root(state).as_ref()),
-        Home::Tile { .. } => None,
+        Site::Tile { .. } => None,
     }
 }
 
@@ -152,16 +159,15 @@ pub(crate) fn read_with(state: &mut State, id: &SurfaceId, path: String, nav: Na
     remember_path(state, id, &path, tx);
     let root = root_of(state, id);
     let home = home_of(state, id);
-    let abs_root = match &home {
-        Home::Folder(r) => Some(r.clone()),
-        Home::Notebook(r) => r.clone().or_else(|| super::notebook_root(state)),
-        Home::Tile { .. } => None,
+    let abs_root = match &home.site {
+        Site::Folder(r) => Some(r.clone()),
+        Site::Notebook(r) => r.clone().or_else(|| super::notebook_root(state)),
+        Site::Tile { .. } => None,
     };
     if let Some(abs_root) = abs_root {
         let now_ms = state.wall_ms();
-        let profile = state.facts.profiles.selected.clone();
         state.notebook.record_visited(
-            &profile,
+            &home.profile,
             format!("{}/{}", abs_root.trim_end_matches('/'), path),
             now_ms,
         );
@@ -195,10 +201,10 @@ pub(crate) fn read_with(state: &mut State, id: &SurfaceId, path: String, nav: Na
         shown,
     };
     let load = surface.load;
-    if let Home::Tile { host, root } = home.clone() {
+    if let Site::Tile { host, root } = home.site.clone() {
         let full = super::model::join_posix(&root, &path);
         let id = id.clone();
-        let (profile_id, editor) = (state.facts.profiles.selected.clone(), in_editor(kind));
+        let (profile_id, editor) = (home.profile.clone(), in_editor(kind));
         state.ask(
             move |request_id| TileDocumentReadMessage {
                 host,
@@ -277,7 +283,7 @@ pub(crate) fn refresh_after_detach(state: &mut State, id: &SurfaceId, tx: &mut T
     }) else {
         return;
     };
-    let Home::Tile { host, root } = home else {
+    let Site::Tile { host, root } = home.site else {
         return follow_disk(state, id, tx);
     };
     let full = super::model::join_posix(&root, &path);
@@ -343,7 +349,7 @@ pub(crate) fn follow_disk(state: &mut State, id: &SurfaceId, tx: &mut Tx) {
     {
         return;
     }
-    let root = home_root(state, &open.home);
+    let root = site_root(state, &open.home.site);
     let (id, path) = (id.clone(), open.path.clone());
     let asked = path.clone();
     state.ask(
@@ -498,14 +504,15 @@ pub(crate) fn write(state: &mut State, place: Place, over: Option<Option<String>
         notice_moves(state, id, tx);
     }
     let sent = content.clone();
-    if let Home::Tile { host, root } = home {
+    let Home { profile, site } = home;
+    if let Site::Tile { host, root } = site {
         let full = super::model::join_posix(&root, &path);
-        let (profile_id, editor) = (state.facts.profiles.selected.clone(), in_editor(kind));
+        let editor = in_editor(kind);
         state.ask(
             move |request_id| TileDocumentWriteMessage {
                 host,
                 path: full,
-                profile_id,
+                profile_id: profile,
                 editor,
                 content,
                 base_hash: base,
@@ -529,7 +536,7 @@ pub(crate) fn write(state: &mut State, place: Place, over: Option<Option<String>
         );
         return;
     }
-    let root = home_root(state, &home);
+    let root = site_root(state, &site);
     let asked = path.clone();
     state.ask(
         move |request_id| FsWriteMessage {
@@ -537,6 +544,7 @@ pub(crate) fn write(state: &mut State, place: Place, over: Option<Option<String>
             content,
             base_hash: base,
             root,
+            profile_id: Some(profile),
             request_id: Some(request_id),
             ..FsWriteMessage::new()
         },

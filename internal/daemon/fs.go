@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -10,9 +11,14 @@ import (
 	"github.com/victorarias/attn/internal/protocol"
 )
 
+var (
+	errFsRootOutsideApp      = errors.New("fs root requires the authenticated attn app client")
+	errSaveForAnotherProfile = errors.New("saving a file for another profile requires the authenticated attn app client")
+)
+
 func (d *Daemon) resolveFsRoot(client *wsClient, raw string) (string, error) {
 	if strings.TrimSpace(raw) != "" && !client.isTrustedAppClient() {
-		return "", fmt.Errorf("fs root requires the authenticated attn app client")
+		return "", errFsRootOutsideApp
 	}
 	return d.fsRootIn(client.selectedProfile(), raw)
 }
@@ -36,10 +42,32 @@ func (d *Daemon) fsStoreFor(client *wsClient, rawRoot string) (*fsdoc.Store, str
 	if err != nil {
 		return nil, "", err
 	}
+	return d.watchedFsStore(client.selectedProfile(), root), root, nil
+}
+
+func (d *Daemon) fsStoreForSave(call appCall, msg *protocol.FsWriteMessage) (*fsdoc.Store, string, error) {
+	rawRoot, profileID := protocol.Deref(msg.Root), call.profile
+	if madeIn := protocol.Deref(msg.ProfileID); madeIn != "" && madeIn != profileID {
+		if !call.trusted {
+			return nil, "", errSaveForAnotherProfile
+		}
+		profileID = madeIn
+	}
+	if strings.TrimSpace(rawRoot) != "" && !call.trusted {
+		return nil, "", errFsRootOutsideApp
+	}
+	root, err := d.fsRootIn(profileID, rawRoot)
+	if err != nil {
+		return nil, "", err
+	}
+	return d.watchedFsStore(profileID, root), root, nil
+}
+
+func (d *Daemon) watchedFsStore(profileID, root string) *fsdoc.Store {
 	if d.isNotebookRoot(root) {
 		d.ensureNotebookWatcher(root)
 	}
-	return d.fsStoreIn(client.selectedProfile(), root), root, nil
+	return d.fsStoreIn(profileID, root)
 }
 
 func (d *Daemon) fsStoreIn(profileID, root string) *fsdoc.Store {
@@ -101,9 +129,7 @@ func (d *Daemon) registerFileCommands(commands *commandRegistry) {
 	onApp(commands, protocol.CmdFsRead, besideClient, servedInRecovery, func(client *wsClient, msg *protocol.FsReadMessage) {
 		d.sendFsReadWSResult(client, protocol.Deref(msg.RequestID), msg.Path, protocol.Deref(msg.Root))
 	})
-	onApp(commands, protocol.CmdFsWrite, besideClient, servedInRecovery, func(client *wsClient, msg *protocol.FsWriteMessage) {
-		d.sendFsWriteWSResult(client, protocol.Deref(msg.RequestID), msg.Path, msg.Content, protocol.Deref(msg.BaseHash), protocol.Deref(msg.Root))
-	})
+	onAppCall(commands, protocol.CmdFsWrite, besideClient, servedInRecovery, d.handleFsWrite)
 	onApp(commands, protocol.CmdFsExists, besideClient, servedInRecovery, func(client *wsClient, msg *protocol.FsExistsMessage) {
 		d.sendFsExistsWSResult(client, protocol.Deref(msg.RequestID), msg.Path, protocol.Deref(msg.Root))
 	})
@@ -167,9 +193,10 @@ func (d *Daemon) sendFsReadWSResult(client *wsClient, requestID, path, rawRoot s
 	d.sendToClient(client, msg)
 }
 
-func (d *Daemon) sendFsWriteWSResult(client *wsClient, requestID, path, content, baseHash, rawRoot string) {
+func (d *Daemon) handleFsWrite(call appCall, msg *protocol.FsWriteMessage) {
+	path, content := msg.Path, msg.Content
 	var result *protocol.FsWriteResult
-	store, root, err := d.fsStoreFor(client, rawRoot)
+	store, root, err := d.fsStoreForSave(call, msg)
 	if err == nil && d.fileCache.Holds(filepath.Join(root, filepath.FromSlash(path))) {
 		err = fmt.Errorf("%s is a copy that attn brought from another machine; change it there", filepath.Base(path))
 	}
@@ -181,7 +208,7 @@ func (d *Daemon) sendFsWriteWSResult(client *wsClient, requestID, path, content,
 		var hash string
 		var conflict *fsdoc.Conflict
 		d.mutateRoot(root, func() []notebook.SelfWrite {
-			hash, conflict, err = store.Write(path, []byte(content), baseHash)
+			hash, conflict, err = store.Write(path, []byte(content), protocol.Deref(msg.BaseHash))
 			if err != nil || conflict != nil {
 				return nil
 			}
@@ -201,16 +228,16 @@ func (d *Daemon) sendFsWriteWSResult(client *wsClient, requestID, path, content,
 			}
 		}
 	}
-	msg := protocol.FsWriteResultMessage{
+	answer := protocol.FsWriteResultMessage{
 		Event:     protocol.EventFsWriteResult,
-		RequestID: requestID,
+		RequestID: protocol.Deref(msg.RequestID),
 		Success:   err == nil,
 		Result:    result,
 	}
 	if err != nil {
-		msg.Error = protocol.Ptr(err.Error())
+		answer.Error = protocol.Ptr(err.Error())
 	}
-	d.sendToClient(client, msg)
+	d.sendToClient(call.client, answer)
 }
 
 func (d *Daemon) sendFsExistsWSResult(client *wsClient, requestID, path, rawRoot string) {

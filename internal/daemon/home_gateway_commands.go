@@ -51,9 +51,11 @@ var homeGatewayCommands = map[string]homeGatewayCommand{
 	"seed_block_toggle":    homeGatewayServes((*Daemon).homeGatewaySeedBlockToggle, seedResultUnread),
 	"seed_body_get":        homeGatewayServes((*Daemon).homeGatewaySeedBodyGet, seedGetUnread),
 	"seed_get":             homeGatewayServes((*Daemon).homeGatewaySeedGet, seedGetUnread),
+	"seed_lookup":          homeGatewayServes((*Daemon).homeGatewaySeedLookup, seedLookupUnread),
 	"seed_note":            homeGatewayServes((*Daemon).homeGatewaySeedNote, seedResultUnread),
 	"seed_move":            homeGatewayServes((*Daemon).homeGatewaySeedMove, seedResultUnread),
 	"seed_wait_end":        homeGatewayServes((*Daemon).homeGatewaySeedWaitEnd, seedResultUnread),
+	"sessions_closed":      homeGatewayServes((*Daemon).homeGatewaySessionsClosed, sessionsClosedUnread),
 	"submit_prompt":        homeGatewayServes((*Daemon).homeGatewaySubmitPromptLater, submitPromptUnread),
 	"terminal_attach":      homeGatewayServes((*Daemon).homeGatewayTerminalAttach, terminalCommandUnread),
 	"terminal_credit":      homeGatewayServes((*Daemon).homeGatewayTerminalCredit, terminalCommandUnread),
@@ -136,6 +138,14 @@ func crewStartUnread(to homeGatewayAddress, why string) any {
 
 func seedGetUnread(to homeGatewayAddress, why string) any {
 	return homegateway.HomeGatewaySeedError{Event: "seed_error", RequestID: to.RequestID, Message: why}
+}
+
+func seedLookupUnread(to homeGatewayAddress, why string) any {
+	return homegateway.HomeGatewaySeedLookupResult{Event: "seed_lookup_result", RequestID: to.RequestID, Seeds: []homegateway.HomeGatewaySeed{}, Error: &why}
+}
+
+func sessionsClosedUnread(to homeGatewayAddress, why string) any {
+	return homegateway.HomeGatewaySessionsClosedResult{Event: "sessions_closed_result", RequestID: to.RequestID, Closed: []string{}, Error: &why}
 }
 
 func seedResultUnread(to homeGatewayAddress, why string) any {

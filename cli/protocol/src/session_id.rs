@@ -18,6 +18,12 @@ pub fn short(id: &str) -> Cow<'_, str> {
     }
 }
 
+/// Whether a reference a person or an agent gave, a prefix of the id or its short form, means this session.
+#[must_use]
+pub fn names(reference: &str, id: &str) -> bool {
+    id.starts_with(reference) || short(id) == reference
+}
+
 #[must_use]
 pub fn key_of(reference: &str) -> Option<u32> {
     if let Some(body) = reference.strip_prefix(SESSION_SHORT_ID_PREFIX) {

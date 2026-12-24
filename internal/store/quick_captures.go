@@ -176,25 +176,6 @@ func (s *Store) QuickCaptures(profileID string, limit int, cursor string) ([]pro
 	return result, next, nil
 }
 
-func (s *Store) QuickCaptureDraftAssets(profileID string) ([]protocol.QuickCaptureDraftAsset, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	rows, err := s.home.db.Query(`SELECT owner_id,attachment_id,name,state,byte_count FROM attachments WHERE profile_id=? AND owner_kind='quick_capture' AND state IN ('staged','ready') ORDER BY owner_id,attachment_id`, profileID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	result := []protocol.QuickCaptureDraftAsset{}
-	for rows.Next() {
-		var a protocol.QuickCaptureDraftAsset
-		if err := rows.Scan(&a.CaptureID, &a.AttachmentID, &a.Name, &a.State, &a.NextOffset); err != nil {
-			return nil, err
-		}
-		result = append(result, a)
-	}
-	return result, rows.Err()
-}
-
 func QuickCaptureInboxID(profileID, captureID string) string {
 	return uuid.NewSHA1(uuid.NameSpaceOID, []byte(profileID+":"+captureID)).String()
 }

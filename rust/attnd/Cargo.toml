@@ -1,0 +1,36 @@
+[package]
+name = "attnd"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[[bin]]
+name = "attnd"
+path = "src/main.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+attn-protocol = { path = "../../cli/protocol", features = ["missing_as_zero"] }
+attn-rt = { path = "../attn-rt" }
+base64 = "0.23.1"
+bytes = "1.12.2"
+flate2 = "1.1.11"
+futures-util = "0.3.34"
+http-body-util = "0.1.5"
+hyper = { version = "1.13.0", features = ["http1", "server"] }
+hyper-util = { version = "0.1.21", features = ["tokio"] }
+libc = "0.2.191"
+parking_lot = "0.12.5"
+rusqlite = "0.42.0"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.154"
+sha2 = "0.11.1"
+tokio = { version = "1.55.0", features = ["rt-multi-thread", "macros", "net", "io-util", "time", "sync", "process", "signal"] }
+tokio-tungstenite = "0.30.0"
+tokio-util = "0.7.20"
+uuid = { version = "1.29.3", features = ["v4"] }
+
+[dev-dependencies]
+tempfile = "3"

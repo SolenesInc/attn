@@ -572,6 +572,7 @@ pub(crate) fn undo(
     };
     let (host, document) = source.clone();
     let p = path.clone();
+    let profile_id = state.facts.profiles.selected.clone();
     super::file::read(
         state,
         (host.clone(), document.clone(), path.clone()),
@@ -603,7 +604,6 @@ pub(crate) fn undo(
             let to = at + now.split('\n').count() as i64 - 1;
             let (id, was) = (mark.id.clone(), mark.edit_was.clone().unwrap_or_default());
             let asked_path = p.clone();
-            let profile_id = state.facts.profiles.selected.clone();
             state.ask(
                 |rid| ReviewEditMessage {
                     host,

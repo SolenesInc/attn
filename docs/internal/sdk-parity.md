@@ -192,7 +192,7 @@ Some SDK functions read transcripts without Claude Code: `copyTranscriptForFork`
 | --- | --- |
 | `call`, `options` | the function and its options as JSON; `<root>` in them is the case's own folder |
 | `source` | the stream `copyTranscriptForFork` reads |
-| `files`, `times` | files under `<root>`, and when each was written; one without a time has 2026-01-01 |
+| `files`, `times` | files under `<root>`, and when each file, link or folder was written; a file without a time has 2026-01-01, and a link 2025-01-01 |
 | `links`, `modes` | symbolic links and what each points to, and the permissions of files and folders in octal; the replay test skips a case with `modes` when it runs as root |
 | `now`, `timeZone` | the clock and the zone `readUsageStats` counts its days by; without a zone, UTC |
 | `refuse`, `lose` | the files `createFile` fails for with `EACCES`, and those it says it wrote and did not |

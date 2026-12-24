@@ -391,6 +391,11 @@ printf '\n' >rust/attnd-linked/bridge-transport/src/lib.rs
 gate 'Linked crate change'
 expect_checks 'land --group attnd-linked' "landing-tests $selected_units" sync
 
+mkdir -p rust/attnd/src
+printf '\n' >rust/attnd/src/main.rs
+gate 'Rust workspace change'
+expect_checks 'land --group rust' 'check-rust' "landing-tests $selected_units" sync
+
 mkdir -p mobile/core/src
 printf 'export {};\n' >mobile/core/src/example.ts
 gate 'Phone change'
@@ -416,7 +421,7 @@ printf 'true\n' >scripts/example.sh
 printf 'schema\n' >internal/protocol/schema/example.tsp
 printf 'prompt\n' >internal/prompts/example.md
 gate 'Scripts and generated inputs'
-expect_checks 'land --group prompts --group native' 'check-types check-prompts check-native NATIVE_CLIPPY=' "landing-tests $selected_units" sync
+expect_checks 'land --group prompts --group native --group rust' 'check-types check-prompts check-native NATIVE_CLIPPY= check-rust' "landing-tests $selected_units" sync
 expect_output 'the checkout has no script tests'
 
 mkdir -p internal/setting
@@ -431,7 +436,7 @@ expect_checks 'check-types check-prompts' sync
 
 printf 'Home Gateway\n' >internal/protocol/schema/home_gateway.tsp
 gate 'HomeGateway API change'
-expect_checks 'land --group old-phones --group native' "check-types check-home-gateway-compat HOME_GATEWAY_COMPAT_BASE=$(git rev-parse HEAD~1) check-native NATIVE_CLIPPY=" "landing-tests $selected_units" sync
+expect_checks 'land --group old-phones --group native --group rust' "check-types check-home-gateway-compat HOME_GATEWAY_COMPAT_BASE=$(git rev-parse HEAD~1) check-native NATIVE_CLIPPY= check-rust" "landing-tests $selected_units" sync
 
 mkdir -p internal/store
 printf 'schema\n' >internal/store/example.txt
@@ -798,13 +803,14 @@ scripts/landing-tests.sh --unit 'cargo example --lib' --unit 'cargo .' --unit 'c
 : >"$LAND_CHECK_LOG"
 mkdir -p rust/attnd-linked
 : >"$LAND_CHECK_LOG"
-scripts/landing-tests.sh --unit 'cargo .' --unit 'cargo rust/attnd-linked' >"$work/output"
+scripts/landing-tests.sh --unit 'cargo .' --unit 'cargo rust/attnd-linked' --unit 'cargo rust' >"$work/output"
 grep -qE '^capture in native: cargo --receipt-out [^ ]+ -- --no-fail-fast --workspace$' "$LAND_CHECK_LOG" && grep -qE '^capture in attnd-linked: cargo --receipt-out [^ ]+ -- --no-fail-fast --workspace$' "$LAND_CHECK_LOG" || { echo 'cargo rust/attnd-linked did not run its whole workspace from rust/attnd-linked/ beside the native one' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
+grep -qE '^capture in rust: cargo --receipt-out [^ ]+ -- --no-fail-fast --workspace$' "$LAND_CHECK_LOG" || { echo 'cargo rust did not run the whole rust/ workspace from rust/ beside the native one' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
 : >"$LAND_CHECK_LOG"
 scripts/landing-tests.sh --unit 'cargo example --test wire' >"$work/output"
 grep -qF -- "--unit cargo example --test wire --receipt-out" "$LAND_CHECK_LOG" && grep -qF -- '-- --no-fail-fast -p example --test wire' "$LAND_CHECK_LOG" || { echo 'a cargo unit did not run its own target' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
 if scripts/landing-tests.sh --unit 'cargo example' >"$work/output" 2>&1; then echo 'a cargo unit without a target ran' >&2; exit 1; fi
-expect_output "'cargo .', 'cargo rust/attnd-linked', 'cargo <package> --lib', 'cargo <package> --doc' or 'cargo <package> --test|--bin <name>'"
+expect_output "'cargo .', 'cargo rust/attnd-linked', 'cargo rust', 'cargo <package> --lib', 'cargo <package> --doc' or 'cargo <package> --test|--bin <name>'"
 
 # Failing Go and cargo units print diagnostic repro and history commands rather than a single-run rerun.
 cat >"$work/bin/go" <<'EOF'
@@ -852,5 +858,10 @@ if LAND_SUMMARY_KIND=cargo scripts/landing-tests.sh --unit 'cargo rust/attnd-lin
   exit 1
 fi
 expect_output 'repro: (cd rust/attnd-linked && cargo test -p example --test wire)'
+if LAND_SUMMARY_KIND=cargo scripts/landing-tests.sh --unit 'cargo rust' >"$work/output" 2>&1; then
+  echo 'a failing unit of the rust workspace exited 0' >&2
+  exit 1
+fi
+expect_output 'repro: (cd rust && cargo test -p example --test wire)'
 
 echo 'landing fast gate: OK'

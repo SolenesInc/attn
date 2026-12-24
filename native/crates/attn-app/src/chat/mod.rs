@@ -20,6 +20,7 @@ mod approval;
 mod cards;
 mod composer_md;
 mod drafts;
+mod failed_run;
 mod files;
 mod minimap;
 mod permission;
@@ -504,6 +505,7 @@ fn typical(row: &Row) -> f32 {
     match row.kind() {
         Some(RowKind::User) => 36.0,
         Some(RowKind::Assistant) => 45.0,
+        Some(RowKind::End) if failed_run::ends_on_card(row) => failed_run::TYPICAL_CARD,
         Some(RowKind::Attn | RowKind::Call | RowKind::Work | RowKind::Reasoning) => 24.0,
         _ => TYPICAL_LINE,
     }

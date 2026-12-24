@@ -4,16 +4,16 @@ use attn_protocol::{
 };
 use rune::Tx;
 
-use super::model::{Draft, Home, Surface, SurfaceId, join_posix};
+use super::model::{Draft, Home, Site, Surface, SurfaceId, join_posix};
 use super::{block_docs, io, live_docs, params::Params, view};
 use crate::State;
 
 fn target_path_and_host(surface: &Surface) -> Option<(String, Option<String>, Home, bool)> {
     let open = surface.open()?;
-    let (path, host) = match &open.home {
-        Home::Notebook(_) => (open.path.clone(), None),
-        Home::Folder(root) => (join_posix(root, &open.path), None),
-        Home::Tile { host, root } => (join_posix(root, &open.path), host.clone()),
+    let (path, host) = match &open.home.site {
+        Site::Notebook(_) => (open.path.clone(), None),
+        Site::Folder(root) => (join_posix(root, &open.path), None),
+        Site::Tile { host, root } => (join_posix(root, &open.path), host.clone()),
     };
     Some((path, host, open.home.clone(), surface.pinned))
 }
@@ -123,9 +123,9 @@ fn convert_flushed(state: &mut State, id: &SurfaceId, target: &'static str, tx: 
                     let Some(new_path) = res.path.filter(|p| !p.is_empty() && !pinned) else {
                         return;
                     };
-                    let shown_path = match &home {
-                        Home::Notebook(_) => new_path,
-                        Home::Folder(root) | Home::Tile { root, .. } => new_path
+                    let shown_path = match &home.site {
+                        Site::Notebook(_) => new_path,
+                        Site::Folder(root) | Site::Tile { root, .. } => new_path
                             .strip_prefix(&format!("{}/", root.trim_end_matches('/')))
                             .unwrap_or(&new_path)
                             .to_owned(),

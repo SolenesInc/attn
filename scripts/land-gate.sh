@@ -20,6 +20,7 @@ export GOGC="${GOGC:-400}"
 
 base="${LAND_BASE:-origin/main}"
 native_paths='^native/|^internal/protocol/schema/|^cli/protocol/|^internal/chromium/engine\.lock$'
+rust_paths="$(awk '$1 == "group" && $2 == "rust" { print $3 }' scripts/landing-tests)"
 
 script_test_words() {
   local files=("$1") seen=$'\n' i=0 file word path
@@ -212,6 +213,7 @@ run_checks() {
   touches '^app/|^sdk/|^cmd/prompt-editor/(web|test)/|^lint/|^\.oxlintrc\.json$' && targets+=(lint-js)
   touches '^native/browser-runtime/|^native/crates/attn-app/src/browser/runtime\.js$' && targets+=(check-browser-runtime)
   touches "$native_paths" && targets+=(check-native "NATIVE_CLIPPY=$(native_clippy_scope "$changed")")
+  touches "$rust_paths" && targets+=(check-rust)
   touches '^mobile/|^lint/|^internal/cloudlink/testdata/|^native/crates/attn-(app/src/desktop/role_icon|ui/src/icon)\.rs$' && targets+=(check-mobile)
   script_tests="$(script_tests_for "$changed")"
   if [ -n "$script_tests" ]; then
