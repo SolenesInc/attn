@@ -5069,7 +5069,6 @@
  },
  {
   "name": "ssh of a home elsewhere",
-  "os": "linux",
   "env": {
    "ATTN_HARNESS_CONTROL_ROOT": "{world}/control",
    "ATTN_HARNESS_DATA_DIR": "1"
@@ -5082,7 +5081,7 @@
    "{world}/remote/opt/attnd": "#!/bin/sh\nfor arg; do printf '<%s>' \"$arg\" >> \"$REMOTE_LOG\"; done; echo >> \"$REMOTE_LOG\"\ncase \"$1\" in _outpost-install) echo checking; echo verifying; echo verified;; _outpost-cache-put) cat >> \"$REMOTE_LOG\";; update) echo staged;; esac\n"
   },
   "tools": {
-   "ssh": "for last; do :; done\ncase \"$*\" in\n*\"-O check\"*) [ -e {world}/master ] || { echo \"Control socket connect: No such file\" >&2; exit 255; };;\n*\"-O exit\"*) [ -e {world}/master ] || { echo \"Control socket connect: No such file\" >&2; exit 255; }; rm {world}/master;;\n*\" -N \"*) echo up > {world}/master;;\n*) REMOTE_LOG={world}/remote.log ATTN_HARNESS_DATA_DIR=1 ATTN_HARNESS_OUTPOST_INSTALL_ROOT={world}/remote sh -c \"$last\";;\nesac\n"
+   "ssh": "for last; do :; done\ncase \"$*\" in\n*\"-O check\"*) [ -e {world}/master ] || { echo \"Control socket connect: No such file\" >&2; exit 255; };;\n*\"-O exit\"*) [ -e {world}/master ] || { echo \"Control socket connect: No such file\" >&2; exit 255; }; rm {world}/master;;\n*\" -N \"*) echo up > {world}/master;;\n*) REMOTE_LOG={world}/remote.log ATTN_HARNESS_DATA_DIR=1 ATTN_HARNESS_OUTPOST_INSTALL_ROOT={world}/remote sh -c \"$last\" 2> {world}/bin/.err\ncode=$?\nmissing=$(sed -n 's#^sh: .*\\({world}[^:]*\\): .*#\\1#p' {world}/bin/.err | head -n 1)\ncase $code:$missing in\n126:?*|127:?*) echo \"sh: no program $missing\" >&2; exit 127;;\nesac\ncat {world}/bin/.err >&2\nexit $code;;\nesac\n"
   },
   "machine": {
    "attn": "exec {world}/remote/opt/attn \"$@\"\n",
@@ -5106,7 +5105,7 @@
    "probe: linux/amd64 \"1.0.0\" \"git:old\" \"p1\" true {\"daemon_id\":\"d-outpost\",\"role\":\"outpost\",\"home_daemon_id\":\"d-home\"}",
    "put_cache: ok",
    "stage_fleet: \"staged\\n\"",
-   "bridge: exit 127, connectable false: sh: line 1: {world}/remote/.local/bin/attn: No such file or directory"
+   "bridge: exit 127, connectable false: sh: no program {world}/remote/.local/bin/attn"
   ],
   "steps": [
    "ssh -o ControlPath={world}/control/master.sock -o RemoteCommand=none -o ClearAllForwardings=yes -o PermitLocalCommand=no -o BatchMode=yes -o ControlMaster=no -T -a -x user@machine sh -c 'attn_root=\"$HOME\"; if [ -n \"$ATTN_HARNESS_DATA_DIR\" ] && [ -n \"$ATTN_HARNESS_OUTPOST_INSTALL_ROOT\" ]; then attn_root=\"$ATTN_HARNESS_OUTPOST_INSTALL_ROOT\"; fi; target=\"$attn_root/.local/bin/attn\"; if [ ! -x \"$target\" ] && found=$(command -v attn); then target=$(readlink -f \"$found\"); fi; uname -sm; if [ -x \"$target\" ]; then \"$target\" --build-info-json | tr -d \"\\n\"; echo; \"$target\" enrollment status --json 2>/dev/null | tr -d \"\\n\"; echo; else echo missing; echo; fi; if [ -x \"${target%/*}/attn-pty-host\" ]; then echo present; else echo missing; fi; busctl get-property org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager KillUserProcesses'",
@@ -5174,7 +5173,6 @@
  },
  {
   "name": "ssh of a machine with nothing",
-  "os": "linux",
   "env": {
    "ATTN_HARNESS_CONTROL_ROOT": "{world}/control",
    "ATTN_HARNESS_DATA_DIR": "1"
@@ -5185,7 +5183,7 @@
    "{world}/made/attnd": "#!/bin/sh\nfor arg; do printf '<%s>' \"$arg\" >> \"$REMOTE_LOG\"; done; echo >> \"$REMOTE_LOG\"\ncase \"$1\" in _outpost-install) echo checking; echo verifying; echo verified;; _outpost-cache-put) cat >> \"$REMOTE_LOG\";; update) echo staged;; esac\n"
   },
   "tools": {
-   "ssh": "for last; do :; done\ncase \"$*\" in\n*\"-O check\"*) [ -e {world}/master ] || { echo \"Control socket connect: No such file\" >&2; exit 255; };;\n*\"-O exit\"*) [ -e {world}/master ] || { echo \"Control socket connect: No such file\" >&2; exit 255; }; rm {world}/master;;\n*\" -N \"*) echo up > {world}/master;;\n*) REMOTE_LOG={world}/remote.log ATTN_HARNESS_DATA_DIR=1 ATTN_HARNESS_OUTPOST_INSTALL_ROOT={world}/remote sh -c \"$last\";;\nesac\n"
+   "ssh": "for last; do :; done\ncase \"$*\" in\n*\"-O check\"*) [ -e {world}/master ] || { echo \"Control socket connect: No such file\" >&2; exit 255; };;\n*\"-O exit\"*) [ -e {world}/master ] || { echo \"Control socket connect: No such file\" >&2; exit 255; }; rm {world}/master;;\n*\" -N \"*) echo up > {world}/master;;\n*) REMOTE_LOG={world}/remote.log ATTN_HARNESS_DATA_DIR=1 ATTN_HARNESS_OUTPOST_INSTALL_ROOT={world}/remote sh -c \"$last\" 2> {world}/bin/.err\ncode=$?\nmissing=$(sed -n 's#^sh: .*\\({world}[^:]*\\): .*#\\1#p' {world}/bin/.err | head -n 1)\ncase $code:$missing in\n126:?*|127:?*) echo \"sh: no program $missing\" >&2; exit 127;;\nesac\ncat {world}/bin/.err >&2\nexit $code;;\nesac\n"
   },
   "machine": {
    "busctl": "echo 'b false'\n",
@@ -5210,16 +5208,16 @@
   },
   "said": [
    "probe: linux/amd64 nothing true {\"daemon_id\":\"\",\"role\":\"\"}",
-   "bridge: exit 127, connectable false: sh: line 1: {world}/remote/.local/bin/attn: No such file or directory",
+   "bridge: exit 127, connectable false: sh: no program {world}/remote/.local/bin/attn",
    "reverse: exit 127, connectable false: attn is not installed on this machine",
-   "stop: exit 127, connectable false: sh: line 1: {world}/remote/.local/bin/attn: No such file or directory",
+   "stop: exit 127, connectable false: sh: no program {world}/remote/.local/bin/attn",
    "remove: exit 255, connectable false: Control socket connect: No such file",
    "stage phase sending",
    "stage phase verifying",
    "stage: ok",
    "probe: linux/amd64 nothing true {\"daemon_id\":\"\",\"role\":\"\"}",
-   "put_cache: exit 127, connectable false: send attn to the home's build cache: sh: line 1: {world}/remote/.local/bin/attnd: No such file or directory",
-   "stage_fleet: exit 127, connectable false: sh: line 1: {world}/remote/.local/bin/attnd: No such file or directory"
+   "put_cache: exit 127, connectable false: send attn to the home's build cache: sh: no program {world}/remote/.local/bin/attnd",
+   "stage_fleet: exit 127, connectable false: sh: no program {world}/remote/.local/bin/attnd"
   ],
   "steps": [
    "ssh -o ControlPath={world}/control/master.sock -o RemoteCommand=none -o ClearAllForwardings=yes -o PermitLocalCommand=no -o BatchMode=yes -o ControlMaster=no -T -a -x user@machine sh -c 'attn_root=\"$HOME\"; if [ -n \"$ATTN_HARNESS_DATA_DIR\" ] && [ -n \"$ATTN_HARNESS_OUTPOST_INSTALL_ROOT\" ]; then attn_root=\"$ATTN_HARNESS_OUTPOST_INSTALL_ROOT\"; fi; target=\"$attn_root/.local/bin/attn\"; uname -sm; if [ -x \"$target\" ]; then \"$target\" --build-info-json | tr -d \"\\n\"; echo; \"$target\" enrollment status --json 2>/dev/null | tr -d \"\\n\"; echo; else echo missing; echo; fi; if [ -x \"${target%/*}/attn-pty-host\" ]; then echo present; else echo missing; fi; busctl get-property org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager KillUserProcesses'",

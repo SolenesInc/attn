@@ -227,6 +227,18 @@ case "$*" in
 esac
 `
 
+// linksShellInOwnWords says that a program is missing in the same words on every machine. Each sh has its own, and its own exit code.
+func linksShellInOwnWords() string {
+	return strings.Replace(linksShell, `sh -c "$last";;`, `sh -c "$last" 2> {world}/bin/.err
+code=$?
+missing=$(sed -n 's#^sh: .*\({world}[^:]*\): .*#\1#p' {world}/bin/.err | head -n 1)
+case $code:$missing in
+126:?*|127:?*) echo "sh: no program $missing" >&2; exit 127;;
+esac
+cat {world}/bin/.err >&2
+exit $code;;`, 1)
+}
+
 func linksMachines() []linksScenario {
 	where := "{world}/remote/.local/share/attn-outpost-instances/box/"
 	made := map[string]string{"{world}/made/attn": "the attn", "{world}/made/attnd": linksSent, "{world}/made/attn-pty-host": "the host"}
@@ -254,8 +266,8 @@ func linksMachines() []linksScenario {
 	elsewhere := scenario("of a home elsewhere", merged(made, map[string]string{"{world}/remote/opt/attn": linksInstalled, "{world}/remote/opt/attnd": linksSent}), linksSSH{Home: true, Calls: []string{"probe", "put_cache", "stage_fleet a", "bridge x"}})
 	elsewhere.Machine = merged(machine, map[string]string{"attn": "exec {world}/remote/opt/attn \"$@\"\n", "readlink": "echo {world}/remote/opt/attn\n"})
 	nothing := scenario("of a machine with nothing", made, linksSSH{Instance: "default", Calls: []string{"probe", "bridge x", "reverse x", "stop", "remove d-home", "stage", "probe", "put_cache", "stage_fleet a"}})
-	theShellNamesAMissingProgram := "linux"
-	elsewhere.OS, nothing.OS = theShellNamesAMissingProgram, theShellNamesAMissingProgram
+	inOwnWords := map[string]string{"ssh": linksShellInOwnWords()}
+	elsewhere.Tools, nothing.Tools = inOwnWords, inOwnWords
 	one := func(destination string) linksSSH {
 		return linksSSH{Destination: destination, Calls: []string{"ensure"}}
 	}
