@@ -3,20 +3,66 @@ use std::io::{Error, ErrorKind, Result};
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 
+use tokio::sync::{Semaphore, oneshot};
+
 /// Every file call goes through it. It is handed out only on a thread that may block, so a worker of the runtime cannot
 /// make one.
 pub struct Fs(());
 
-/// Runs on a thread of its own and, once started, to its end, whether or not the caller still waits.
-#[allow(clippy::disallowed_methods)]
+/// Runs on a thread of its own and, once started, to its end, whether or not the caller still waits. For files in attn's
+/// own folders: a path that a client names goes through `outside`.
 pub async fn run<T: Send + 'static>(work: impl FnOnce(&Fs) -> T + Send + 'static) -> T {
+    start(work).await
+}
+
+/// `run` that starts at once, also when nothing awaits it, as for what a `Drop` cleans up.
+#[allow(clippy::disallowed_methods)]
+pub fn start<T: Send + 'static>(
+    work: impl FnOnce(&Fs) -> T + Send + 'static,
+) -> impl Future<Output = T> + Send {
     let running = crate::panics::running_job();
-    match tokio::task::spawn_blocking(move || crate::panics::carrying(running, || work(&Fs(()))))
-        .await
-    {
+    let started =
+        tokio::task::spawn_blocking(move || crate::panics::carrying(running, || work(&Fs(()))));
+    async move {
+        match started.await {
+            Ok(done) => done,
+            Err(_) => std::future::pending().await,
+        }
+    }
+}
+
+/// How many threads `outside` has. Go refuses none and dies at 10,000. 1,000 blocked ones hold 10 MB (Linux, 2026-12-24).
+pub const OUTSIDE: usize = 1_000;
+
+static FREE: Semaphore = Semaphore::const_new(OUTSIDE);
+
+/// For a path that a client names. It can lead to a disk that never answers, so the work gets a thread that nothing else
+/// needs, and that no stop waits for. Like `run`, what has started goes on when the caller leaves.
+pub async fn outside<T: Send + 'static>(work: impl FnOnce(&Fs) -> T + Send + 'static) -> T {
+    let running = crate::panics::running_job();
+    let free = FREE.acquire().await;
+    let (hand_over, done) = oneshot::channel();
+    on_own_thread(move || {
+        let _taken = free;
+        let _ = hand_over.send(crate::panics::carrying(running, || work(&Fs(()))));
+    });
+    match done.await {
         Ok(done) => done,
         Err(_) => std::future::pending().await,
     }
+}
+
+/// For what `outside` opened and nobody uses any more: closing it can hang as well. It waits for no other work.
+pub fn drop_outside(opened: impl Send + 'static) {
+    on_own_thread(move || drop(opened));
+}
+
+#[allow(clippy::disallowed_methods)]
+fn on_own_thread(work: impl FnOnce() + Send + 'static) {
+    std::thread::Builder::new()
+        .name("outside files".into())
+        .spawn(work)
+        .unwrap_or_else(|err| panic!("start a thread for files: {err}"));
 }
 
 /// For a thread that may block: the one that starts the process, a database's, or one of the caller's own.

@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use attn_markdown::attndoc::{
-    FallbackReason, ParseOutcome, marshal_canonical, parse_strict, parse_tolerant,
+    FallbackReason, ParseOutcome, canonical_text, parse_strict, parse_tolerant,
 };
 
 #[allow(clippy::disallowed_methods)]
@@ -17,7 +17,7 @@ fn shared_golden_corpus_round_trips_canonical_and_unknowns() {
     for file in ["full.attndoc", "unknowns.attndoc"] {
         let raw = read_golden(file);
         let doc = parse_strict(&raw).unwrap_or_else(|e| panic!("parse_strict({file}): {e}"));
-        assert_eq!(marshal_canonical(&doc), raw, "{file}");
+        assert_eq!(canonical_text(&doc), raw, "{file}");
     }
 }
 
@@ -29,7 +29,7 @@ fn shared_golden_duplicate_ids_and_raw_fallbacks() {
         ParseOutcome::Parsed { doc, repaired_ids } => {
             assert_eq!(repaired_ids.len(), 4);
             assert_eq!(
-                marshal_canonical(&doc),
+                canonical_text(&doc),
                 read_golden("duplicate_ids.repaired.attndoc")
             );
         }
@@ -88,6 +88,6 @@ fn shared_golden_duplicate_ids_and_raw_fallbacks() {
     for tc in parity.canonical {
         let doc =
             parse_strict(&tc.raw).unwrap_or_else(|e| panic!("parse_strict({}): {e}", tc.name));
-        assert_eq!(marshal_canonical(&doc), tc.want, "{}", tc.name);
+        assert_eq!(canonical_text(&doc), tc.want, "{}", tc.name);
     }
 }

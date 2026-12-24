@@ -917,7 +917,7 @@ fn attndoc_editor_syncs_live_block_ot_ops_and_receives_remote_edits() {
                     saw_format_code = true;
                 }
                 Some("set_attr")
-                    if op["block_id"] == ""
+                    if op.get("block_id").is_none()
                         && op["key"] == "page.width"
                         && op["value"] == "wide" =>
                 {

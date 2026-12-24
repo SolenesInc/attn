@@ -2,7 +2,7 @@
 //! alike for a live document.
 //!
 //! Left out, with what happens instead:
-//! - The rest of internal/livedoc (attribution, suggestions, threads, WriteOutDelay): the Go daemon keeps it.
+//! - The rest of internal/livedoc (attribution, suggestions, threads, WriteOutDelay): attn-documents holds it.
 //! - internal/textdiff's standing.go: attn-foundation holds it.
 //! - Go decodes an `at` or `del` below zero and refuses it when the splice is applied; here decoding refuses it.
 

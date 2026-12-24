@@ -1,28 +1,42 @@
-use std::collections::BTreeMap;
-
-use serde_json::{Value, json};
+use crate::nested::deep;
 use sha2::{Digest, Sha256};
 
 use super::doc::{Block, Doc, Mark, Run, SCHEMA_VERSION};
 use crate::goldmark::{self, Alignment, Kind, NodeId, Tree, decode_rune, is_punct, look_up_entity};
+use crate::json::{Map, Value, json};
 
 pub fn import_markdown(markdown: &str) -> Doc {
     let (frontmatter, body) = split_leading_frontmatter(markdown.as_bytes());
-    let document = goldmark::parse(body);
-    let importer = Importer {
-        source: body,
-        tree: &document.tree,
-        seed_hash: hex(&Sha256::digest(body)[..8]),
-    };
     Doc {
         v: SCHEMA_VERSION,
         page: None,
-        blocks: importer.convert_children(document.root, ""),
+        blocks: blocks_of(body),
         extra: frontmatter
             .map(|text| ("frontmatter".to_owned(), Value::String(go_string(text))))
             .into_iter()
             .collect(),
     }
+}
+
+/// Reads a --- section at the top as text of the document.
+pub fn import_blocks(markdown: &str) -> Vec<Block> {
+    blocks_of(markdown.as_bytes())
+}
+
+fn blocks_of(source: &[u8]) -> Vec<Block> {
+    let document = goldmark::parse(source);
+    let importer = Importer {
+        source,
+        tree: &document.tree,
+        seed_hash: hex(&Sha256::digest(source)[..8]),
+    };
+    importer.convert_children(document.root, "")
+}
+
+/// The front matter with the blank lines after it, and the text that follows.
+pub fn split_frontmatter(markdown: &str) -> Option<(&str, &str)> {
+    let (frontmatter, _) = split_leading_frontmatter(markdown.as_bytes());
+    Some(markdown.split_at(frontmatter?.len()))
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -49,10 +63,11 @@ struct Importer<'a> {
     seed_hash: String,
 }
 
-type Attrs = BTreeMap<String, Value>;
-
-fn attrs<const N: usize>(entries: [(&str, Value); N]) -> Attrs {
-    entries.map(|(key, value)| (key.to_owned(), value)).into()
+fn attrs<const N: usize>(entries: [(&str, Value); N]) -> Map {
+    entries
+        .into_iter()
+        .map(|(key, value)| (key.to_owned(), value))
+        .collect()
 }
 
 impl Importer<'_> {
@@ -75,119 +90,121 @@ impl Importer<'_> {
     }
 
     fn convert_node(&self, node: NodeId, path: &str) -> Vec<Block> {
-        let block = |t: &str| self.block(path, t);
-        vec![match self.tree.kind(node) {
-            &Kind::Heading { level } => Block {
-                attrs: if level > 3 {
-                    attrs([("level", json!(level))])
-                } else {
-                    Attrs::new()
+        deep(|| {
+            let block = |t: &str| self.block(path, t);
+            vec![match self.tree.kind(node) {
+                &Kind::Heading { level } => Block {
+                    attrs: if level > 3 {
+                        attrs([("level", json!(level))])
+                    } else {
+                        Map::new()
+                    },
+                    c: self.collect_runs(node),
+                    ..block(match level {
+                        1 => "h1",
+                        2 => "h2",
+                        _ => "h3",
+                    })
                 },
-                c: self.collect_runs(node),
-                ..block(match level {
-                    1 => "h1",
-                    2 => "h2",
-                    _ => "h3",
-                })
-            },
-            Kind::Paragraph => match self.single_image(node) {
-                Some(image) => image_block(block("image"), image, self),
-                None => Block {
+                Kind::Paragraph => match self.single_image(node) {
+                    Some(image) => image_block(block("image"), image, self),
+                    None => Block {
+                        c: self.collect_runs(node),
+                        ..block("p")
+                    },
+                },
+                Kind::TextBlock => Block {
                     c: self.collect_runs(node),
                     ..block("p")
                 },
-            },
-            Kind::TextBlock => Block {
-                c: self.collect_runs(node),
-                ..block("p")
-            },
-            Kind::FencedCodeBlock { info } => {
-                let info = info
-                    .map(|info| info.value(self.source).into_owned())
-                    .unwrap_or_default();
-                let language = info.split(|&b| b == b' ').next().unwrap_or_default();
-                let language = go_string(language).trim().to_owned();
-                let c = plain_run(self.lines_text(node));
-                if equal_fold_mermaid(&language) {
-                    Block {
-                        c,
-                        ..block("mermaid")
-                    }
-                } else {
-                    Block {
-                        attrs: if language.is_empty() {
-                            Attrs::new()
-                        } else {
-                            attrs([("lang", json!(language))])
-                        },
-                        c,
-                        ..block("code")
-                    }
-                }
-            }
-            Kind::CodeBlock => Block {
-                c: plain_run(self.lines_text(node)),
-                ..block("code")
-            },
-            Kind::ThematicBreak => block("divider"),
-            Kind::Blockquote => match self.callout(node, path) {
-                Some((tone, kids)) => Block {
-                    attrs: attrs([("tone", json!(tone))]),
-                    kids,
-                    ..block("callout")
-                },
-                None => Block {
-                    kids: self.convert_children(node, path),
-                    ..block("quote")
-                },
-            },
-            &Kind::List { marker, start, .. } => {
-                let ordered = matches!(marker, b'.' | b')');
-                let items: Vec<NodeId> = self.tree.children(node).collect();
-                let is_todo = |&item: &NodeId| !ordered && self.has_task_check_box(item);
-                let all_todo = !items.is_empty() && items.iter().all(is_todo);
-                let kids = items
-                    .iter()
-                    .enumerate()
-                    .map(|(i, item)| {
-                        self.convert_item(*item, &format!("{path}.{i}"), is_todo(item))
-                    })
-                    .collect();
-                if all_todo {
-                    return kids;
-                }
-                Block {
-                    attrs: if ordered && start != 1 {
-                        attrs([("start", json!(start))])
+                Kind::FencedCodeBlock { info } => {
+                    let info = info
+                        .map(|info| info.value(self.source).into_owned())
+                        .unwrap_or_default();
+                    let language = info.split(|&b| b == b' ').next().unwrap_or_default();
+                    let language = go_string(language).trim().to_owned();
+                    let c = plain_run(self.lines_text(node));
+                    if equal_fold_mermaid(&language) {
+                        Block {
+                            c,
+                            ..block("mermaid")
+                        }
                     } else {
-                        Attrs::new()
+                        Block {
+                            attrs: if language.is_empty() {
+                                Map::new()
+                            } else {
+                                attrs([("lang", json!(language))])
+                            },
+                            c,
+                            ..block("code")
+                        }
+                    }
+                }
+                Kind::CodeBlock => Block {
+                    c: plain_run(self.lines_text(node)),
+                    ..block("code")
+                },
+                Kind::ThematicBreak => block("divider"),
+                Kind::Blockquote => match self.callout(node, path) {
+                    Some((tone, kids)) => Block {
+                        attrs: attrs([("tone", json!(tone))]),
+                        kids: kids.into(),
+                        ..block("callout")
                     },
-                    kids,
-                    ..block(if ordered { "ol" } else { "ul" })
+                    None => Block {
+                        kids: self.convert_children(node, path).into(),
+                        ..block("quote")
+                    },
+                },
+                &Kind::List { marker, start, .. } => {
+                    let ordered = matches!(marker, b'.' | b')');
+                    let items: Vec<NodeId> = self.tree.children(node).collect();
+                    let is_todo = |&item: &NodeId| !ordered && self.has_task_check_box(item);
+                    let all_todo = !items.is_empty() && items.iter().all(is_todo);
+                    let kids: Vec<_> = items
+                        .iter()
+                        .enumerate()
+                        .map(|(i, item)| {
+                            self.convert_item(*item, &format!("{path}.{i}"), is_todo(item))
+                        })
+                        .collect();
+                    if all_todo {
+                        return kids;
+                    }
+                    Block {
+                        attrs: if ordered && start != 1 {
+                            attrs([("start", json!(start))])
+                        } else {
+                            Map::new()
+                        },
+                        kids: kids.into(),
+                        ..block(if ordered { "ol" } else { "ul" })
+                    }
                 }
-            }
-            Kind::Table { alignments } => self.convert_table(node, alignments, path),
-            Kind::HtmlBlock { closure, .. } => {
-                let mut raw = self.raw_lines(node);
-                if let Some(closure) = closure {
-                    raw.extend_from_slice(&closure.value(self.source));
+                Kind::Table { alignments } => self.convert_table(node, alignments, path),
+                Kind::HtmlBlock { closure, .. } => {
+                    let mut raw = self.raw_lines(node);
+                    if let Some(closure) = closure {
+                        raw.extend_from_slice(&closure.value(self.source));
+                    }
+                    Block {
+                        c: plain_run(go_string(&raw).trim_end_matches('\n').to_owned()),
+                        ..block("raw_md")
+                    }
                 }
-                Block {
-                    c: plain_run(go_string(&raw).trim_end_matches('\n').to_owned()),
-                    ..block("raw_md")
+                _ => {
+                    let raw = self.lines_text(node).trim_end_matches('\n').to_owned();
+                    if raw.is_empty() {
+                        return Vec::new();
+                    }
+                    Block {
+                        c: plain_run(raw),
+                        ..block("raw_md")
+                    }
                 }
-            }
-            _ => {
-                let raw = self.lines_text(node).trim_end_matches('\n').to_owned();
-                if raw.is_empty() {
-                    return Vec::new();
-                }
-                Block {
-                    c: plain_run(raw),
-                    ..block("raw_md")
-                }
-            }
-        }]
+            }]
+        })
     }
 
     fn callout(&self, quote: NodeId, path: &str) -> Option<(&'static str, Vec<Block>)> {
@@ -231,33 +248,36 @@ impl Importer<'_> {
     }
 
     fn convert_item(&self, item: NodeId, path: &str, todo: bool) -> Block {
-        let mut block = self.block(path, if todo { "todo" } else { "li" });
-        let mut checked = false;
-        for (i, child) in self.tree.children(item).enumerate() {
-            if i == 0 && matches!(self.tree.kind(child), Kind::Paragraph | Kind::TextBlock) {
-                block.c = self.collect_runs(child);
-                if todo {
-                    checked = self.check_box(child).unwrap_or(false);
-                    block.c = trim_leading_space(block.c);
+        deep(|| {
+            let mut block = self.block(path, if todo { "todo" } else { "li" });
+            let mut checked = false;
+            for (i, child) in self.tree.children(item).enumerate() {
+                if i == 0 && matches!(self.tree.kind(child), Kind::Paragraph | Kind::TextBlock) {
+                    block.c = self.collect_runs(child);
+                    if todo {
+                        checked = self.check_box(child).unwrap_or(false);
+                        block.c = trim_leading_space(block.c);
+                    }
+                    continue;
                 }
-                continue;
+                block
+                    .kids
+                    .extend(self.convert_node(child, &format!("{path}.{i}")));
+            }
+            if todo {
+                block.attrs = attrs([("checked", json!(checked))]);
             }
             block
-                .kids
-                .extend(self.convert_node(child, &format!("{path}.{i}")));
-        }
-        if todo {
-            block.attrs = attrs([("checked", json!(checked))]);
-        }
-        block
+        })
     }
 
     fn convert_table(&self, table: NodeId, alignments: &[Alignment], path: &str) -> Block {
         let count = alignments.len();
         let columns: Vec<String> = (1..=count).map(|i| format!("c{i}")).collect();
-        let mut cols = serde_json::Map::new();
+        let mut cols = Map::new();
         for (i, alignment) in alignments.iter().enumerate() {
-            let mut column = json!({"w": 100 / count + usize::from(i < 100 % count)});
+            let width = 100 / count + usize::from(i < 100 % count);
+            let mut column = attrs([("w", json!(width))]);
             let align = match alignment {
                 Alignment::None => None,
                 Alignment::Left => Some("left"),
@@ -265,9 +285,9 @@ impl Importer<'_> {
                 Alignment::Right => Some("right"),
             };
             if let Some(align) = align {
-                column["align"] = json!(align);
+                column.insert("align".to_owned(), json!(align));
             }
-            cols.insert(columns[i].clone(), column);
+            cols.insert(columns[i].clone(), Value::Object(column));
         }
         let row = |(r, row): (usize, NodeId)| {
             let path = format!("{path}.r{r}");
@@ -280,7 +300,7 @@ impl Importer<'_> {
                 attrs: if matches!(self.tree.kind(row), Kind::TableHeader) {
                     attrs([("header", json!(true))])
                 } else {
-                    Attrs::new()
+                    Map::new()
                 },
                 kids: cells.collect(),
                 ..self.block(&path, "tr")
@@ -320,85 +340,89 @@ impl Importer<'_> {
     }
 
     fn walk_inline(&self, parent: NodeId, marks: &mut Vec<Mark>, out: &mut Vec<Run>) {
-        for child in self.tree.children(parent) {
-            let mark = match self.tree.kind(child) {
-                Kind::TaskCheckBox { .. } => continue,
-                Kind::Text(text) => {
-                    let raw = text.segment.value(self.source);
-                    let value = if text.raw {
-                        go_string(&raw)
-                    } else {
-                        unescape_markdown_text(&raw)
-                    };
-                    push_run(out, value, marks);
-                    if text.hard_line_break {
-                        push_run(out, "\n".to_owned(), marks);
-                    } else if text.soft_line_break {
-                        push_run(out, " ".to_owned(), marks);
+        deep(|| {
+            for child in self.tree.children(parent) {
+                let mark = match self.tree.kind(child) {
+                    Kind::TaskCheckBox { .. } => continue,
+                    Kind::Text(text) => {
+                        let raw = text.segment.value(self.source);
+                        let value = if text.raw {
+                            go_string(&raw)
+                        } else {
+                            unescape_markdown_text(&raw)
+                        };
+                        push_run(out, value, marks);
+                        if text.hard_line_break {
+                            push_run(out, "\n".to_owned(), marks);
+                        } else if text.soft_line_break {
+                            push_run(out, " ".to_owned(), marks);
+                        }
+                        continue;
                     }
-                    continue;
-                }
-                Kind::RawHtml { segments } => {
-                    let raw: Vec<u8> = segments
-                        .iter()
-                        .flat_map(|segment| segment.value(self.source).into_owned())
-                        .collect();
-                    let raw = go_string(&raw);
-                    let raw = if is_br_tag(raw.trim()) {
-                        "\n".to_owned()
-                    } else {
-                        raw
-                    };
-                    push_run(out, raw, marks);
-                    continue;
-                }
-                Kind::CodeSpan => {
-                    let code: Vec<u8> = self
-                        .tree
-                        .children(child)
-                        .filter_map(|text| match self.tree.kind(text) {
-                            Kind::Text(text) => Some(text.segment.value(self.source).into_owned()),
-                            _ => None,
-                        })
-                        .flatten()
-                        .collect();
-                    marks.push(tagged("code"));
-                    push_run(out, go_string(&code), marks);
-                    marks.pop();
-                    continue;
-                }
-                Kind::AutoLink { value, protocol } => {
-                    let label = go_string(&value.value(self.source));
-                    let url = match protocol {
-                        Some(protocol) => format!("{protocol}://{label}"),
-                        None => label.clone(),
-                    };
-                    marks.push(link_mark(url));
-                    push_run(out, label, marks);
-                    marks.pop();
-                    continue;
-                }
-                Kind::Image { destination } => {
-                    let destination = go_string(destination);
-                    let alt = plain_text(&self.collect_runs(child)).trim().to_owned();
-                    marks.push(link_mark(destination.clone()));
-                    push_run(out, if alt.is_empty() { destination } else { alt }, marks);
-                    marks.pop();
-                    continue;
-                }
-                Kind::Emphasis { level: 2 } => tagged("b"),
-                Kind::Emphasis { .. } => tagged("i"),
-                Kind::Strikethrough => tagged("s"),
-                Kind::Link { destination } => link_mark(go_string(destination)),
-                _ => {
-                    self.walk_inline(child, marks, out);
-                    continue;
-                }
-            };
-            marks.push(mark);
-            self.walk_inline(child, marks, out);
-            marks.pop();
-        }
+                    Kind::RawHtml { segments } => {
+                        let raw: Vec<u8> = segments
+                            .iter()
+                            .flat_map(|segment| segment.value(self.source).into_owned())
+                            .collect();
+                        let raw = go_string(&raw);
+                        let raw = if is_br_tag(raw.trim()) {
+                            "\n".to_owned()
+                        } else {
+                            raw
+                        };
+                        push_run(out, raw, marks);
+                        continue;
+                    }
+                    Kind::CodeSpan => {
+                        let code: Vec<u8> = self
+                            .tree
+                            .children(child)
+                            .filter_map(|text| match self.tree.kind(text) {
+                                Kind::Text(text) => {
+                                    Some(text.segment.value(self.source).into_owned())
+                                }
+                                _ => None,
+                            })
+                            .flatten()
+                            .collect();
+                        marks.push(tagged("code"));
+                        push_run(out, go_string(&code), marks);
+                        marks.pop();
+                        continue;
+                    }
+                    Kind::AutoLink { value, protocol } => {
+                        let label = go_string(&value.value(self.source));
+                        let url = match protocol {
+                            Some(protocol) => format!("{protocol}://{label}"),
+                            None => label.clone(),
+                        };
+                        marks.push(link_mark(url));
+                        push_run(out, label, marks);
+                        marks.pop();
+                        continue;
+                    }
+                    Kind::Image { destination } => {
+                        let destination = go_string(destination);
+                        let alt = plain_text(&self.collect_runs(child)).trim().to_owned();
+                        marks.push(link_mark(destination.clone()));
+                        push_run(out, if alt.is_empty() { destination } else { alt }, marks);
+                        marks.pop();
+                        continue;
+                    }
+                    Kind::Emphasis { level: 2 } => tagged("b"),
+                    Kind::Emphasis { .. } => tagged("i"),
+                    Kind::Strikethrough => tagged("s"),
+                    Kind::Link { destination } => link_mark(go_string(destination)),
+                    _ => {
+                        self.walk_inline(child, marks, out);
+                        continue;
+                    }
+                };
+                marks.push(mark);
+                self.walk_inline(child, marks, out);
+                marks.pop();
+            }
+        })
     }
 }
 
@@ -468,7 +492,7 @@ fn plain_run(text: String) -> Vec<Run> {
     }]
 }
 
-fn coalesce_runs(runs: Vec<Run>) -> Vec<Run> {
+pub fn coalesce_runs(runs: Vec<Run>) -> Vec<Run> {
     let mut out: Vec<Run> = Vec::new();
     for run in runs.into_iter().filter(|run| !run.text.is_empty()) {
         match out.last_mut() {

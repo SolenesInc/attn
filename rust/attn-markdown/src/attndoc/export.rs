@@ -1,15 +1,18 @@
+use crate::nested::deep;
 use std::collections::HashMap;
 
-use serde_json::Value;
-
 use super::doc::{Block, Doc, Run};
+use crate::json::Value;
 
-pub fn export_markdown(doc: &Doc) -> String {
-    let frontmatter = doc
-        .extra
+pub fn frontmatter_of(doc: &Doc) -> &str {
+    doc.extra
         .get("frontmatter")
         .and_then(Value::as_str)
-        .unwrap_or_default();
+        .unwrap_or_default()
+}
+
+pub fn export_markdown(doc: &Doc) -> String {
+    let frontmatter = frontmatter_of(doc);
     let parts = export_blocks(&doc.blocks, 0);
     if parts.is_empty() {
         return frontmatter.to_owned();
@@ -55,81 +58,83 @@ fn bool_attr(block: &Block, key: &str) -> bool {
         .unwrap_or_default()
 }
 
-fn export_block(block: &Block, indent: usize) -> String {
-    let kids = || export_blocks(&block.kids, 0).join("\n\n");
-    match block.t.as_str() {
-        "h1" => format!("# {}", export_single_line_runs(&block.c)),
-        "h2" => format!("## {}", export_single_line_runs(&block.c)),
-        "h3" => {
-            let level = int_attr(block, "level")
-                .filter(|level| (4..=6).contains(level))
-                .unwrap_or(3);
-            format!(
-                "{} {}",
-                "#".repeat(level as usize),
-                export_single_line_runs(&block.c)
-            )
-        }
-        "p" => export_prose_runs(&block.c, 0),
-        "divider" => "---".to_owned(),
-        "code" => export_fenced_code(string_attr(block, "lang"), &block.plain_text()),
-        "mermaid" => export_fenced_code("mermaid", &block.plain_text()),
-        "image" => format!(
-            "![{}]({})",
-            escape_markdown_alt(string_attr(block, "alt")),
-            string_attr(block, "src")
-        ),
-        "raw_md" => block.plain_text(),
-        "quote" => prefix_blockquote(&kids()),
-        "callout" => {
-            let tag = callout_alert_tag(string_attr(block, "tone"));
-            let inner = kids();
-            if inner.is_empty() {
-                format!("> {tag}")
-            } else {
-                format!("> {tag}\n{}", prefix_blockquote(&inner))
+pub fn export_block(block: &Block, indent: usize) -> String {
+    deep(|| {
+        let kids = || export_blocks(&block.kids, 0).join("\n\n");
+        match block.t.as_str() {
+            "h1" => format!("# {}", export_single_line_runs(&block.c)),
+            "h2" => format!("## {}", export_single_line_runs(&block.c)),
+            "h3" => {
+                let level = int_attr(block, "level")
+                    .filter(|level| (4..=6).contains(level))
+                    .unwrap_or(3);
+                format!(
+                    "{} {}",
+                    "#".repeat(level as usize),
+                    export_single_line_runs(&block.c)
+                )
             }
-        }
-        "toggle" => {
-            let summary = export_single_line_runs(&block.c);
-            let inner = kids();
-            match (summary.is_empty(), inner.is_empty()) {
-                (true, _) => inner,
-                (false, true) => format!("**{summary}**"),
-                (false, false) => format!("**{summary}**\n\n{inner}"),
-            }
-        }
-        "ul" => export_list(&block.kids, None, indent),
-        "ol" => {
-            let start = int_attr(block, "start")
-                .filter(|start| *start > 0)
-                .unwrap_or(1);
-            export_list(&block.kids, Some(start), indent)
-        }
-        "todo" => export_todo(block, indent),
-        "table" => export_table(block),
-        "columns" => {
-            let mut parts = Vec::new();
-            for column in &block.kids {
-                if column.t == "col" {
-                    parts.extend(export_blocks(&column.kids, 0));
+            "p" => export_prose_runs(&block.c, 0),
+            "divider" => "---".to_owned(),
+            "code" => export_fenced_code(string_attr(block, "lang"), &block.plain_text()),
+            "mermaid" => export_fenced_code("mermaid", &block.plain_text()),
+            "image" => format!(
+                "![{}]({})",
+                escape_markdown_alt(string_attr(block, "alt")),
+                string_attr(block, "src")
+            ),
+            "raw_md" => block.plain_text(),
+            "quote" => prefix_blockquote(&kids()),
+            "callout" => {
+                let tag = callout_alert_tag(string_attr(block, "tone"));
+                let inner = kids();
+                if inner.is_empty() {
+                    format!("> {tag}")
                 } else {
-                    parts.extend(Some(export_block(column, 0)).filter(|part| !part.is_empty()));
+                    format!("> {tag}\n{}", prefix_blockquote(&inner))
                 }
             }
-            parts.join("\n\n")
+            "toggle" => {
+                let summary = export_single_line_runs(&block.c);
+                let inner = kids();
+                match (summary.is_empty(), inner.is_empty()) {
+                    (true, _) => inner,
+                    (false, true) => format!("**{summary}**"),
+                    (false, false) => format!("**{summary}**\n\n{inner}"),
+                }
+            }
+            "ul" => export_list(&block.kids, None, indent),
+            "ol" => {
+                let start = int_attr(block, "start")
+                    .filter(|start| *start > 0)
+                    .unwrap_or(1);
+                export_list(&block.kids, Some(start), indent)
+            }
+            "todo" => export_todo(block, indent),
+            "table" => export_table(block),
+            "columns" => {
+                let mut parts = Vec::new();
+                for column in &block.kids {
+                    if column.t == "col" {
+                        parts.extend(export_blocks(&column.kids, 0));
+                    } else {
+                        parts.extend(Some(export_block(column, 0)).filter(|part| !part.is_empty()));
+                    }
+                }
+                parts.join("\n\n")
+            }
+            "col" => kids(),
+            _ => {
+                let mut parts = Vec::new();
+                parts.extend(Some(export_prose_runs(&block.c, 0)).filter(|text| !text.is_empty()));
+                parts.extend(export_blocks(&block.kids, indent));
+                parts.join("\n\n")
+            }
         }
-        "col" => kids(),
-        _ => {
-            let mut parts = Vec::new();
-            parts.extend(Some(export_prose_runs(&block.c, 0)).filter(|text| !text.is_empty()));
-            parts.extend(export_blocks(&block.kids, indent));
-            parts.join("\n\n")
-        }
-    }
+    })
 }
 
-fn export_todo(block: &Block, indent: usize) -> String {
+pub fn export_todo(block: &Block, indent: usize) -> String {
     let mark = if bool_attr(block, "checked") {
         "x"
     } else {
@@ -139,16 +144,18 @@ fn export_todo(block: &Block, indent: usize) -> String {
 }
 
 fn export_item(item: &Block, prefix: &str, indent: usize, child_indent: usize) -> String {
-    let line = format!(
-        "{}{prefix}{}",
-        " ".repeat(indent),
-        export_prose_runs(&item.c, child_indent)
-    );
-    let nested = export_nested_list_kids(&item.kids, child_indent);
-    if nested.is_empty() {
-        return line;
-    }
-    format!("{line}\n{nested}")
+    deep(|| {
+        let line = format!(
+            "{}{prefix}{}",
+            " ".repeat(indent),
+            export_prose_runs(&item.c, child_indent)
+        );
+        let nested = export_nested_list_kids(&item.kids, child_indent);
+        if nested.is_empty() {
+            return line;
+        }
+        format!("{line}\n{nested}")
+    })
 }
 
 fn export_list(items: &[Block], start: Option<i64>, indent: usize) -> String {
@@ -289,7 +296,7 @@ fn export_table(table: &Block) -> String {
     lines.join("\n")
 }
 
-fn format_table_cell(runs: &[Run]) -> String {
+pub fn format_table_cell(runs: &[Run]) -> String {
     export_runs(runs, "\n")
         .replace('|', "\\|")
         .replace('\n', "<br>")
@@ -338,11 +345,11 @@ fn prefix_blockquote(text: &str) -> String {
     lines.join("\n")
 }
 
-fn export_prose_runs(runs: &[Run], continuation_indent: usize) -> String {
+pub fn export_prose_runs(runs: &[Run], continuation_indent: usize) -> String {
     export_runs(runs, &format!("\\\n{}", " ".repeat(continuation_indent)))
 }
 
-fn export_single_line_runs(runs: &[Run]) -> String {
+pub fn export_single_line_runs(runs: &[Run]) -> String {
     export_runs(runs, "<br>")
 }
 
@@ -422,40 +429,86 @@ fn export_runs(runs: &[Run], line_break: &str) -> String {
     export_styled_runs(&styled, line_break)
 }
 
-fn export_styled_runs(mut runs: &[StyledRun], line_break: &str) -> String {
-    let mut out = String::new();
-    while let Some(first) = runs.first() {
-        let mut widest = None;
-        let mut span = 0;
-        for style in [Style::Link, Style::Strike, Style::Bold, Style::Italic] {
-            let shared = runs
-                .iter()
-                .take_while(|run| first.shares(style, run))
-                .count();
-            if shared > span {
-                (widest, span) = (Some(style), shared);
-            }
+fn export_styled_runs(runs: &[StyledRun], line_break: &str) -> String {
+    styled_groups(runs, line_break)
+        .map(|(text, _)| text)
+        .collect()
+}
+
+/// The markdown of each group of runs that share their widest style, with how many runs the group has.
+fn styled_groups<'r>(
+    mut runs: &'r [StyledRun<'r>],
+    line_break: &'r str,
+) -> impl Iterator<Item = (String, usize)> + 'r {
+    std::iter::from_fn(move || {
+        let (text, count) = first_group(runs, line_break)?;
+        runs = &runs[count..];
+        Some((text, count))
+    })
+}
+
+fn first_group(runs: &[StyledRun], line_break: &str) -> Option<(String, usize)> {
+    let first = runs.first()?;
+    let mut widest = None;
+    let mut span = 0;
+    for style in [Style::Link, Style::Strike, Style::Bold, Style::Italic] {
+        let shared = runs
+            .iter()
+            .take_while(|run| first.shares(style, run))
+            .count();
+        if shared > span {
+            (widest, span) = (Some(style), shared);
         }
-        let Some(style) = widest else {
-            out.push_str(&if first.code {
-                wrap_code_span(&first.text.replace('\n', " "))
-            } else {
-                first.text.replace('\n', line_break)
-            });
-            runs = &runs[1..];
-            continue;
-        };
-        let inner: Vec<StyledRun> = runs[..span].iter().map(|run| run.without(style)).collect();
-        let inner = export_styled_runs(&inner, line_break);
-        out.push_str(&match style {
-            Style::Link => format!("[{inner}]({})", first.link),
-            Style::Strike => wrap_inline_delimiter(&inner, "~~"),
-            Style::Bold => wrap_inline_delimiter(&inner, "**"),
-            Style::Italic => wrap_inline_delimiter(&inner, "*"),
-        });
-        runs = &runs[span..];
     }
-    out
+    let Some(style) = widest else {
+        let text = if first.code {
+            wrap_code_span(&first.text.replace('\n', " "))
+        } else {
+            first.text.replace('\n', line_break)
+        };
+        return Some((text, 1));
+    };
+    let inner: Vec<StyledRun> = runs[..span].iter().map(|run| run.without(style)).collect();
+    let inner = export_styled_runs(&inner, line_break);
+    let text = match style {
+        Style::Link => format!("[{inner}]({})", first.link),
+        Style::Strike => wrap_inline_delimiter(&inner, "~~"),
+        Style::Bold => wrap_inline_delimiter(&inner, "**"),
+        Style::Italic => wrap_inline_delimiter(&inner, "*"),
+    };
+    Some((text, span))
+}
+
+/// The markdown that a group of runs became, and where in the block's markdown it stands.
+pub struct RunGroup {
+    pub start: usize,
+    pub runs: std::ops::Range<usize>,
+    pub markdown: String,
+}
+
+impl RunGroup {
+    pub fn end(&self) -> usize {
+        self.start + self.markdown.len()
+    }
+}
+
+pub fn export_run_groups(runs: &[Run], line_break: &str, escape_pipe: bool) -> Vec<RunGroup> {
+    let styled: Vec<StyledRun> = runs.iter().map(StyledRun::new).collect();
+    let mut groups = Vec::new();
+    let (mut start, mut first) = (0, 0);
+    for (mut markdown, count) in styled_groups(&styled, line_break) {
+        if escape_pipe {
+            markdown = markdown.replace('|', "\\|");
+        }
+        let group = RunGroup {
+            start,
+            runs: first..first + count,
+            markdown,
+        };
+        (start, first) = (group.end(), first + count);
+        groups.push(group);
+    }
+    groups
 }
 
 fn wrap_inline_delimiter(text: &str, delimiter: &str) -> String {

@@ -272,9 +272,9 @@ fn initial_attndoc(title: &str) -> String {
             crate::attndoc::Block::with_text("b_01", "h1", title),
             crate::attndoc::Block::new("b_02", "p"),
         ],
-        extra: std::collections::BTreeMap::new(),
+        extra: Default::default(),
     };
-    crate::attndoc::marshal_canonical(&doc)
+    crate::attndoc::canonical_text(&doc)
 }
 
 fn agent_beside(desktop: &attn_client::Desktop) -> Option<String> {

@@ -1,7 +1,8 @@
-use std::collections::{BTreeMap, HashSet};
+use crate::nested::{Nested, deep};
+use std::collections::HashSet;
 use std::fmt::Write as _;
 
-use serde_json::{Map, Value};
+use crate::json::{Map, Value, write_object, write_string};
 
 use super::doc::{Block, Doc, Mark, Page, Run, SCHEMA_VERSION};
 
@@ -10,6 +11,16 @@ pub enum FallbackReason {
     ConflictMarkers,
     InvalidJson,
     UnsupportedVersion,
+}
+
+impl FallbackReason {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            FallbackReason::ConflictMarkers => "conflict_markers",
+            FallbackReason::InvalidJson => "invalid_json",
+            FallbackReason::UnsupportedVersion => "unsupported_version",
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -69,20 +80,20 @@ pub fn parse_tolerant(raw: &str) -> ParseOutcome {
             detail: "file contains git merge conflict markers".to_owned(),
         };
     }
-    let parsed: Value = match serde_json::from_str(raw) {
-        Ok(value) => value,
-        Err(err) => {
+    let parsed = if raw.trim_start().starts_with('{') {
+        Value::parse(raw.trim())
+    } else {
+        Err("expected a JSON object".to_owned())
+    };
+    let obj = match parsed {
+        Ok(Value::Object(obj)) => obj,
+        Ok(_) => unreachable!("the text starts with a brace"),
+        Err(detail) => {
             return ParseOutcome::RawFallback {
                 reason: FallbackReason::InvalidJson,
-                detail: err.to_string(),
+                detail,
             };
         }
-    };
-    let Some(obj) = parsed.as_object() else {
-        return ParseOutcome::RawFallback {
-            reason: FallbackReason::InvalidJson,
-            detail: "expected a JSON object".to_owned(),
-        };
     };
 
     let Some(v_val) = obj.get("v") else {
@@ -125,8 +136,8 @@ pub fn parse_tolerant(raw: &str) -> ParseOutcome {
         },
     };
 
-    let mut extra = BTreeMap::new();
-    for (k, val) in obj {
+    let mut extra = Map::new();
+    for (k, val) in &obj {
         if k == "v" || k == "page" || k == "blocks" {
             continue;
         }
@@ -163,13 +174,15 @@ pub fn parse_tolerant(raw: &str) -> ParseOutcome {
 
 pub fn parse_strict(raw: &str) -> Result<Doc, String> {
     match parse_tolerant(raw) {
-        ParseOutcome::RawFallback { reason, detail } => Err(format!("{reason:?}: {detail}")),
+        ParseOutcome::RawFallback { reason, detail } => {
+            Err(format!("attndoc: {}: {detail}", reason.as_str()))
+        }
         ParseOutcome::Parsed { doc, repaired_ids } => {
             if let Some(first) = repaired_ids.first() {
                 if first.old_id.is_empty() {
-                    return Err("block has empty id".to_owned());
+                    return Err("attndoc: block has empty id".to_owned());
                 }
-                return Err(format!("duplicate block id {:?}", first.old_id));
+                return Err(format!("attndoc: duplicate block id {:?}", first.old_id));
             }
             Ok(doc)
         }
@@ -199,86 +212,93 @@ fn decode_page(val: &Value) -> Result<Page, String> {
         .ok_or_else(|| "invalid \"page\" object".to_owned())?;
     let mut page = Page::default();
     for (k, v) in obj {
-        if k == "width" && !v.is_null() {
-            let width = v
-                .as_str()
-                .ok_or_else(|| "page.width must be a string".to_owned())?;
-            page.width = Some(width.to_owned());
-        } else {
-            page.extra.insert(k.clone(), v.clone());
+        match v {
+            Value::String(width) if k == "width" && !width.is_empty() => {
+                page.width = Some(width.clone());
+            }
+            Value::String(_) | Value::Null => {
+                page.extra.insert(k.clone(), v.clone());
+            }
+            _ if k == "width" => return Err("page.width must be a string".to_owned()),
+            _ => {
+                page.extra.insert(k.clone(), v.clone());
+            }
         }
     }
     Ok(page)
 }
 
 pub fn decode_block(val: &Value) -> Result<Block, String> {
-    let obj = val
-        .as_object()
-        .ok_or_else(|| "block must be a JSON object".to_owned())?;
+    deep(|| {
+        let obj = val
+            .as_object()
+            .ok_or_else(|| "block must be a JSON object".to_owned())?;
 
-    let id = match obj.get("id") {
-        None | Some(Value::Null) => String::new(),
-        Some(Value::String(s)) => s.clone(),
-        Some(_) => return Err("block id must be a string".to_owned()),
-    };
+        let id = match obj.get("id") {
+            None | Some(Value::Null) => String::new(),
+            Some(Value::String(s)) => s.clone(),
+            Some(_) => return Err("block id must be a string".to_owned()),
+        };
 
-    let t = obj
-        .get("t")
-        .and_then(Value::as_str)
-        .filter(|s| !s.is_empty())
-        .ok_or_else(|| "block type \"t\" must be a non-empty string".to_owned())?
-        .to_owned();
+        let t = obj
+            .get("t")
+            .ok_or_else(|| "missing block type \"t\"".to_owned())?
+            .as_str()
+            .filter(|s| !s.is_empty())
+            .ok_or_else(|| "block type \"t\" must be a non-empty string".to_owned())?
+            .to_owned();
 
-    let mut attrs = BTreeMap::new();
-    match obj.get("attrs") {
-        None | Some(Value::Null) => {}
-        Some(Value::Object(map)) => {
-            for (k, v) in map {
-                attrs.insert(k.clone(), v.clone());
+        let mut attrs = Map::new();
+        match obj.get("attrs") {
+            None | Some(Value::Null) => {}
+            Some(Value::Object(map)) => {
+                for (k, v) in map {
+                    attrs.insert(k.clone(), v.clone());
+                }
             }
+            Some(_) => return Err("block attrs must be a JSON object".to_owned()),
         }
-        Some(_) => return Err("block attrs must be a JSON object".to_owned()),
-    }
 
-    let c = match obj.get("c") {
-        None | Some(Value::Null) => Vec::new(),
-        Some(v) => decode_runs(v)?,
-    };
+        let c = match obj.get("c") {
+            None | Some(Value::Null) => Vec::new(),
+            Some(v) => decode_runs(v).map_err(|e| format!("c: {e}"))?,
+        };
 
-    let mut kids = Vec::new();
-    match obj.get("kids") {
-        None | Some(Value::Null) => {}
-        Some(Value::Array(arr)) => {
-            kids.reserve(arr.len());
-            for (i, item) in arr.iter().enumerate() {
-                kids.push(decode_block(item).map_err(|e| format!("kids[{i}]: {e}"))?);
+        let mut kids = Nested::<Vec<Block>>::new();
+        match obj.get("kids") {
+            None | Some(Value::Null) => {}
+            Some(Value::Array(arr)) => {
+                kids.reserve(arr.len());
+                for (i, item) in arr.iter().enumerate() {
+                    kids.push(decode_block(item).map_err(|e| format!("kids[{i}]: {e}"))?);
+                }
             }
+            Some(_) => return Err("block kids must be a JSON array".to_owned()),
         }
-        Some(_) => return Err("block kids must be a JSON array".to_owned()),
-    }
 
-    let mut extra = BTreeMap::new();
-    for (k, v) in obj {
-        if matches!(k.as_str(), "id" | "t" | "attrs" | "c" | "kids") {
-            continue;
+        let mut extra = Map::new();
+        for (k, v) in obj {
+            if matches!(k.as_str(), "id" | "t" | "attrs" | "c" | "kids") {
+                continue;
+            }
+            extra.insert(k.clone(), v.clone());
         }
-        extra.insert(k.clone(), v.clone());
-    }
 
-    Ok(Block {
-        id,
-        t,
-        attrs,
-        c,
-        kids,
-        extra,
+        Ok(Block {
+            id,
+            t,
+            attrs,
+            c,
+            kids,
+            extra,
+        })
     })
 }
 
 fn decode_runs(val: &Value) -> Result<Vec<Run>, String> {
     let arr = val
         .as_array()
-        .ok_or_else(|| "c must be a JSON array".to_owned())?;
+        .ok_or_else(|| "must be a JSON array".to_owned())?;
     let mut runs = Vec::with_capacity(arr.len());
     for (i, item) in arr.iter().enumerate() {
         match item {
@@ -294,6 +314,7 @@ fn decode_runs(val: &Value) -> Result<Vec<Run>, String> {
                 let marks = decode_marks(&pair[1]).map_err(|e| format!("run {i} marks: {e}"))?;
                 runs.push(Run { text, marks });
             }
+            Value::Array(_) => return Err(format!("run {i} tuple must be [text, marks]")),
             _ => return Err(format!("run {i} must be string or [text, marks]")),
         }
     }
@@ -301,14 +322,18 @@ fn decode_runs(val: &Value) -> Result<Vec<Run>, String> {
 }
 
 pub fn decode_mark(val: &Value) -> Result<Mark, String> {
+    decode_mark_at(0, val)
+}
+
+fn decode_mark_at(i: usize, val: &Value) -> Result<Mark, String> {
     let elems = val
         .as_array()
         .filter(|a| !a.is_empty())
-        .ok_or_else(|| "mark must be a non-empty array".to_owned())?;
+        .ok_or_else(|| format!("mark {i} must be non-empty array"))?;
     let tag = elems[0]
         .as_str()
         .filter(|s| !s.is_empty())
-        .ok_or_else(|| "mark tag must be a non-empty string".to_owned())?
+        .ok_or_else(|| format!("mark {i} tag must be non-empty string"))?
         .to_owned();
     Ok(Mark {
         tag,
@@ -322,55 +347,81 @@ fn decode_marks(val: &Value) -> Result<Vec<Mark>, String> {
         .ok_or_else(|| "marks must be an array".to_owned())?;
     let mut marks = Vec::with_capacity(arr.len());
     for (i, item) in arr.iter().enumerate() {
-        let mark = decode_mark(item).map_err(|e| format!("mark {i}: {e}"))?;
-        marks.push(mark);
+        marks.push(decode_mark_at(i, item)?);
     }
     Ok(marks)
 }
 
 fn repair_block_ids(blocks: &mut [Block], seen: &mut HashSet<String>, repairs: &mut Vec<IdRepair>) {
-    for blk in blocks {
-        if blk.id.is_empty() || seen.contains(&blk.id) {
-            let next = if blk.id.is_empty() {
-                (1usize..)
-                    .map(|n| format!("b_missing_{n}"))
-                    .find(|cand| !seen.contains(cand))
-                    .unwrap()
-            } else {
-                (2usize..)
-                    .map(|n| format!("{}_dup{n}", blk.id))
-                    .find(|cand| !seen.contains(cand))
-                    .unwrap()
-            };
-            repairs.push(IdRepair {
-                old_id: blk.id.clone(),
-                new_id: next.clone(),
-            });
-            blk.id = next;
+    deep(|| {
+        for blk in blocks {
+            if blk.id.is_empty() || seen.contains(&blk.id) {
+                let next = if blk.id.is_empty() {
+                    (1usize..)
+                        .map(|n| format!("b_missing_{n}"))
+                        .find(|cand| !seen.contains(cand))
+                        .unwrap()
+                } else {
+                    (2usize..)
+                        .map(|n| format!("{}_dup{n}", blk.id))
+                        .find(|cand| !seen.contains(cand))
+                        .unwrap()
+                };
+                repairs.push(IdRepair {
+                    old_id: blk.id.clone(),
+                    new_id: next.clone(),
+                });
+                blk.id = next;
+            }
+            seen.insert(blk.id.clone());
+            if !blk.kids.is_empty() {
+                repair_block_ids(&mut blk.kids, seen, repairs);
+            }
         }
-        seen.insert(blk.id.clone());
-        if !blk.kids.is_empty() {
-            repair_block_ids(&mut blk.kids, seen, repairs);
-        }
-    }
+    })
 }
 
-pub fn marshal_canonical(doc: &Doc) -> String {
+/// Refuses a document that `parse_strict` could not read back.
+pub fn marshal_canonical(doc: &Doc) -> Result<String, String> {
+    if doc.v != SCHEMA_VERSION && doc.v != 0 {
+        return Err(format!("attndoc: unsupported schema version {}", doc.v));
+    }
+    check_blocks(&doc.blocks)?;
+    Ok(canonical_text(doc))
+}
+
+fn check_blocks(blocks: &[Block]) -> Result<(), String> {
+    deep(|| {
+        for blk in blocks {
+            if blk.id.is_empty() {
+                return Err("attndoc: block id is required".to_owned());
+            }
+            if blk.t.is_empty() {
+                return Err(format!("attndoc: block {:?} type is required", blk.id));
+            }
+            check_blocks(&blk.kids)?;
+        }
+        Ok(())
+    })
+}
+
+pub fn canonical_text(doc: &Doc) -> String {
     let mut out = String::new();
-    let _ = write!(&mut out, "{{\"v\":{}", doc.v);
+    let version = if doc.v == 0 { SCHEMA_VERSION } else { doc.v };
+    let _ = write!(&mut out, "{{\"v\":{version}");
     if let Some(page) = doc.page.as_ref().filter(|p| !p.is_empty()) {
         out.push_str(",\"page\":");
         let mut fields = page.extra.clone();
         if let Some(width) = &page.width {
             fields.insert("width".to_owned(), Value::String(width.clone()));
         }
-        write_canonical_btree(&mut out, &fields);
+        write_object(&mut out, &fields);
     }
     for (k, v) in &doc.extra {
         out.push(',');
-        write_json_str(&mut out, k);
+        write_string(&mut out, k);
         out.push(':');
-        write_canonical_value(&mut out, v);
+        v.write(&mut out);
     }
     if doc.blocks.is_empty() {
         out.push_str(",\"blocks\":[]}\n");
@@ -378,7 +429,7 @@ pub fn marshal_canonical(doc: &Doc) -> String {
     }
     out.push_str(",\"blocks\":[\n");
     for (i, blk) in doc.blocks.iter().enumerate() {
-        write_canonical_block(&mut out, blk, 1);
+        write_block_in(&mut out, blk, Layout::Lines { depth: 1 });
         if i + 1 < doc.blocks.len() {
             out.push(',');
         }
@@ -388,138 +439,111 @@ pub fn marshal_canonical(doc: &Doc) -> String {
     out
 }
 
-fn write_canonical_block(out: &mut String, blk: &Block, depth: usize) {
-    for _ in 0..depth {
-        out.push_str("  ");
-    }
-    out.push_str("{\"id\":");
-    write_json_str(out, &blk.id);
-    out.push_str(",\"t\":");
-    write_json_str(out, &blk.t);
-    if !blk.attrs.is_empty() {
-        out.push_str(",\"attrs\":");
-        write_canonical_btree(out, &blk.attrs);
-    }
-    if !blk.c.is_empty() {
-        out.push_str(",\"c\":[");
-        for (i, r) in blk.c.iter().enumerate() {
-            if i > 0 {
-                out.push(',');
-            }
-            write_canonical_run(out, r);
+#[derive(Clone, Copy)]
+enum Layout {
+    Lines { depth: usize },
+    Compact,
+}
+
+impl Layout {
+    fn indent(self, out: &mut String) {
+        if let Layout::Lines { depth } = self {
+            out.extend(std::iter::repeat_n("  ", depth));
         }
-        out.push(']');
     }
-    for (k, v) in &blk.extra {
-        out.push(',');
-        write_json_str(out, k);
-        out.push(':');
-        write_canonical_value(out, v);
-    }
-    if !blk.kids.is_empty() {
-        out.push_str(",\"kids\":[\n");
-        for (i, kid) in blk.kids.iter().enumerate() {
-            write_canonical_block(out, kid, depth + 1);
-            if i + 1 < blk.kids.len() {
-                out.push(',');
-            }
+
+    fn end_line(self, out: &mut String) {
+        if let Layout::Lines { .. } = self {
             out.push('\n');
         }
-        for _ in 0..depth {
-            out.push_str("  ");
+    }
+
+    fn deeper(self) -> Self {
+        match self {
+            Layout::Lines { depth } => Layout::Lines { depth: depth + 1 },
+            Layout::Compact => Layout::Compact,
         }
-        out.push_str("]}");
-    } else {
-        out.push('}');
     }
 }
 
-fn write_canonical_run(out: &mut String, run: &Run) {
+/// The block on lines of its own, as Go's Block.MarshalJSON writes it.
+pub fn block_text(block: &Block) -> String {
+    let mut out = String::new();
+    write_block_in(&mut out, block, Layout::Lines { depth: 0 });
+    out
+}
+
+pub(super) fn write_block(out: &mut String, block: &Block) {
+    write_block_in(out, block, Layout::Compact);
+}
+
+fn write_block_in(out: &mut String, blk: &Block, layout: Layout) {
+    deep(|| {
+        layout.indent(out);
+        out.push_str("{\"id\":");
+        write_string(out, &blk.id);
+        out.push_str(",\"t\":");
+        write_string(out, &blk.t);
+        if !blk.attrs.is_empty() {
+            out.push_str(",\"attrs\":");
+            write_object(out, &blk.attrs);
+        }
+        if !blk.c.is_empty() {
+            out.push_str(",\"c\":[");
+            for (i, run) in blk.c.iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                write_run(out, run);
+            }
+            out.push(']');
+        }
+        for (key, value) in &blk.extra {
+            out.push(',');
+            write_string(out, key);
+            out.push(':');
+            value.write(out);
+        }
+        if !blk.kids.is_empty() {
+            out.push_str(",\"kids\":[");
+            layout.end_line(out);
+            for (i, kid) in blk.kids.iter().enumerate() {
+                write_block_in(out, kid, layout.deeper());
+                if i + 1 < blk.kids.len() {
+                    out.push(',');
+                }
+                layout.end_line(out);
+            }
+            layout.indent(out);
+            out.push(']');
+        }
+        out.push('}');
+    })
+}
+
+fn write_run(out: &mut String, run: &Run) {
     if run.marks.is_empty() {
-        write_json_str(out, &run.text);
+        write_string(out, &run.text);
         return;
     }
     out.push('[');
-    write_json_str(out, &run.text);
+    write_string(out, &run.text);
     out.push_str(",[");
-    for (i, m) in run.marks.iter().enumerate() {
+    for (i, mark) in run.marks.iter().enumerate() {
         if i > 0 {
             out.push(',');
         }
-        out.push('[');
-        write_json_str(out, &m.tag);
-        for arg in &m.args {
-            out.push(',');
-            write_canonical_value(out, arg);
-        }
-        out.push(']');
+        write_mark(out, mark);
     }
     out.push_str("]]");
 }
 
-fn write_canonical_btree(out: &mut String, map: &BTreeMap<String, Value>) {
-    out.push('{');
-    for (i, (k, v)) in map.iter().enumerate() {
-        if i > 0 {
-            out.push(',');
-        }
-        write_json_str(out, k);
-        out.push(':');
-        write_canonical_value(out, v);
+pub(super) fn write_mark(out: &mut String, mark: &Mark) {
+    out.push('[');
+    write_string(out, &mark.tag);
+    for arg in &mark.args {
+        out.push(',');
+        arg.write(out);
     }
-    out.push('}');
-}
-
-fn write_canonical_map(out: &mut String, map: &Map<String, Value>) {
-    let sorted: BTreeMap<&String, &Value> = map.iter().collect();
-    out.push('{');
-    for (i, (k, v)) in sorted.iter().enumerate() {
-        if i > 0 {
-            out.push(',');
-        }
-        write_json_str(out, k);
-        out.push(':');
-        write_canonical_value(out, v);
-    }
-    out.push('}');
-}
-
-fn write_canonical_value(out: &mut String, val: &Value) {
-    match val {
-        Value::Null => out.push_str("null"),
-        Value::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
-        Value::Number(n) => out.push_str(&n.to_string()),
-        Value::String(s) => write_json_str(out, s),
-        Value::Array(arr) => {
-            out.push('[');
-            for (i, elem) in arr.iter().enumerate() {
-                if i > 0 {
-                    out.push(',');
-                }
-                write_canonical_value(out, elem);
-            }
-            out.push(']');
-        }
-        Value::Object(map) => write_canonical_map(out, map),
-    }
-}
-
-fn write_json_str(out: &mut String, s: &str) {
-    out.push('"');
-    for ch in s.chars() {
-        match ch {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\x08' => out.push_str("\\b"),
-            '\x0c' => out.push_str("\\f"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            c if (c as u32) < 0x20 => {
-                let _ = write!(out, "\\u{:04x}", c as u32);
-            }
-            c => out.push(c),
-        }
-    }
-    out.push('"');
+    out.push(']');
 }
