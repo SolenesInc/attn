@@ -460,7 +460,6 @@ dependencies = [
  "attn-foundation",
  "attn-garden",
  "attn-markdown",
- "attn-protocol",
  "attn-rt",
  "attn-transcript",
  "flate2",

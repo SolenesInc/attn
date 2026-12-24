@@ -12,7 +12,6 @@ attn-documents = { path = "../attn-documents" }
 attn-foundation = { path = "../attn-foundation" }
 attn-garden = { path = "../attn-garden" }
 attn-markdown = { path = "../attn-markdown" }
-attn-protocol = { path = "../../cli/protocol", features = ["missing_as_zero"] }
 attn-rt = { path = "../attn-rt" }
 attn-transcript = { path = "../attn-transcript" }
 flate2 = "1.1.11"
