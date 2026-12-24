@@ -34,7 +34,7 @@ const SLOW_QUERY: Duration = Duration::from_millis(50);
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Collection {
     pub schema: Schema,
-    pub(super) table: String,
+    pub table: String,
 }
 
 impl Collection {

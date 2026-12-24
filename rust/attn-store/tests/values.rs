@@ -66,6 +66,8 @@ fn same(go: &Value, rust: &Value) -> bool {
 
 #[tokio::test]
 async fn the_store_answers_as_go_does() {
+    // SAFETY: this is the only test of the process, and no other thread runs yet.
+    unsafe { std::env::set_var("TZ", play::ZONE) };
     let groups = play::VALUES.map(|group| serde_json::from_str::<Values>(group).unwrap());
     let mut differences = Vec::new();
     for scene in groups.iter().flat_map(|group| &group.scenes) {

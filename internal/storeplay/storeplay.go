@@ -29,8 +29,10 @@ import (
 )
 
 // Call is a method of the store by its name, with what it is given. "Home.", "Mirror." and "Machine." before the name
-// ask that part of the store. "Rows" answers with those of a table, and "Reopen" and "Lift" do what they say. A context is not given. In place of a hook stands what it answers,
-// or anything when it answers nothing: what such a hook hears is told.
+// ask that part of the store, and the name of one of `functions` calls that. "Rows" answers with those of a table, in any
+// database of the folder, and "Reopen" and "Lift" do what they say. A context is not given. In place of a hook stands what
+// it answers, or anything when it answers nothing: what such a hook hears is told. "{folder}" in what is given and answered
+// is the world's folder.
 type Call struct {
 	Op   string `json:"op"`
 	Args []any  `json:"args"`
@@ -54,7 +56,24 @@ type Seed struct {
 // Rows are the rows of each table, "home.sessions" for one.
 type Rows map[string][]any
 
+// functions are those of the package that need no store.
+var functions = map[string]any{
+	"BuildMovedHome":    store.BuildMovedHome,
+	"BuildMovedOutpost": store.BuildMovedOutpost,
+	"ExpandFromHome":    store.ExpandFromHome,
+	"FollowNotebook":    store.FollowNotebook,
+}
+
+const folder = "{folder}"
+
+// zone is the machine's while a world is open, so that what the store writes in the machine's zone is the same
+// everywhere. The Rust side is started with TZ set to ZoneOfRust.
+var zone = time.FixedZone("", 5*3600+30*60)
+
+const ZoneOfRust = "XST-5:30"
+
 type World struct {
+	zone   *time.Location
 	Dir    string
 	store  *store.Store
 	heard  []any
@@ -117,10 +136,15 @@ func Open(dir string) (*World, error) {
 		return nil, err
 	}
 	s, err := store.NewWithDB(path(dir, "home"))
-	return &World{Dir: dir, store: s, before: before}, err
+	w := &World{Dir: dir, store: s, before: before, zone: time.Local}
+	time.Local = zone
+	return w, err
 }
 
-func (w *World) Close() error { return w.store.Close() }
+func (w *World) Close() error {
+	time.Local = w.zone
+	return w.store.Close()
+}
 
 func (w *World) Reopen() error {
 	if err := w.store.Close(); err != nil {
@@ -133,12 +157,27 @@ func (w *World) Reopen() error {
 
 func (w *World) Play(call Call) Played {
 	w.heard = nil
-	answer := w.answer(call)
-	played := Played{Call: call, Answer: Same(answer)}
+	answer := w.answer(Call{call.Op, replaced(call.Args, folder, w.Dir)})
+	played := Played{Call: call, Answer: replaced(Same(answer), w.Dir, folder)}
 	if len(w.heard) > 0 {
 		played.Heard = Same(w.heard)
 	}
 	return played
+}
+
+// replaced is the value with another text in the place of one in all its texts.
+func replaced[T any](value T, old, next string) T {
+	raw := text(value)
+	if !strings.Contains(raw, old) {
+		return value
+	}
+	decoder := json.NewDecoder(strings.NewReader(strings.ReplaceAll(raw, old, next)))
+	decoder.UseNumber()
+	var out T
+	if err := decoder.Decode(&out); err != nil {
+		panic(err)
+	}
+	return out
 }
 
 func (w *World) answer(call Call) any {
@@ -162,6 +201,9 @@ func (w *World) answer(call Call) any {
 		on, name = on.MethodByName(part).Call(nil)[0], method
 	}
 	method := on.MethodByName(name)
+	if function, ok := functions[name]; ok {
+		method = reflect.ValueOf(function)
+	}
 	if !method.IsValid() {
 		panic("the store has no method " + call.Op)
 	}
@@ -220,8 +262,9 @@ func (w *World) answer(call Call) any {
 
 // rows are those of one table as another process reads them now.
 func (w *World) rows(table string) any {
-	rows, err := ReadRows(w.Dir)
-	if err != nil {
+	file, _, _ := strings.Cut(table, ".")
+	rows := Rows{}
+	if err := readFile(w.Dir, file, rows); err != nil {
 		return failed(err)
 	}
 	return rows[table]
@@ -280,7 +323,7 @@ func fill(out reflect.Value, given any) {
 		if err != nil {
 			panic(err)
 		}
-		out.Set(reflect.ValueOf(at))
+		out.Set(reflect.ValueOf(at.Local()))
 	case isText && isBytes:
 		out.SetBytes([]byte(text))
 	case out.Kind() == reflect.Pointer:

@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use attn_rt::golang::quote;
-use rusqlite::{Connection, OptionalExtension};
+use rusqlite::{Connection, OptionalExtension, Params};
 
 use crate::error::{Doing, Result};
 use crate::files::Files;
@@ -61,6 +61,45 @@ impl Files<'_> {
             .exec("DELETE FROM machine_settings WHERE key = ?", [key])?;
         self.store.machine_settings.write().remove(key);
         Ok(())
+    }
+}
+
+impl Files<'_> {
+    /// Go's MachineStore.execLog.
+    pub(crate) fn machine_exec_log(&self, query: &str, params: impl Params) {
+        if let Err(err) = self.machine().exec(query, params) {
+            let start: String = query.chars().take(50).collect();
+            let failed = format!("machine exec error: {err} (query: {start}...)");
+            self.store.log(failed);
+        }
+    }
+}
+
+impl Shared {
+    /// One statement under the machine store's lock.
+    pub(crate) async fn machine_exec(
+        self: &Arc<Self>,
+        query: &'static str,
+        params: impl Params + Send + 'static,
+    ) -> Result<()> {
+        self.machine_locked(move |files| {
+            files.machine().exec(query, params)?;
+            Ok(())
+        })
+        .await
+    }
+
+    /// `machine_exec` for a method that answers nothing.
+    pub(crate) async fn machine_run(
+        self: &Arc<Self>,
+        query: &'static str,
+        params: impl Params + Send + 'static,
+    ) {
+        let run = move |files: &Files| {
+            files.machine_exec_log(query, params);
+            Ok(())
+        };
+        self.or_log("machine exec error", self.machine_locked(run).await);
     }
 }
 

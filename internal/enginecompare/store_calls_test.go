@@ -232,7 +232,7 @@ func TestBothStoresAnswerTheSameCalls(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	command.Env = append(os.Environ(), "MIRROR_STATEMENTS="+string(statements))
+	command.Env = append(os.Environ(), "MIRROR_STATEMENTS="+string(statements), "TZ="+storeplay.ZoneOfRust)
 	if out, err := command.CombinedOutput(); err != nil {
 		t.Fatalf("answer_calls: %v: %s", err, out)
 	}

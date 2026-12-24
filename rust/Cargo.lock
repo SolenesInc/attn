@@ -486,8 +486,10 @@ dependencies = [
 name = "attn-store"
 version = "0.0.0"
 dependencies = [
+ "attn-asks",
  "attn-foundation",
  "attn-garden",
+ "attn-git",
  "attn-harness",
  "attn-protocol",
  "attn-rt",
@@ -502,6 +504,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "tokio",
+ "uuid",
 ]
 
 [[package]]

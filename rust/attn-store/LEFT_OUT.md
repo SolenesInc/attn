@@ -8,7 +8,14 @@ Each thing that Go has and this crate has not, with what happens in its place. A
 - What `cmd/attnd` never reaches: `New` and `newMapBackedStore` (`store.go`), which only Go's tests call, and `Store.queryDocuments` (`documents.go`).
 - Go's tests one by one. `internal/rustvalues` prints what Go answers to `testdata/store*.json`, and `tests/values.rs` plays the same calls. `internal/enginecompare` sends both stores made-up ones.
 - The words of Go's JSON reader. What stands before them is the same, and the words are serde's.
+- The words of the database driver for a column that is null or of another kind than Go scans, and for a file that it cannot open. rusqlite's own stand there.
+- The space at the start of a statement that a log line quotes.
+- A method that `Store` and one of its parts both have. It is here once, where the daemon asks for it: the worktrees and the saved checkouts on `Store`, the adapters' terminals on `MachineStore`, and `Fence` and `Snapshot` on `HomeStore`.
 - A write that takes no lock and runs beside a locked one. It takes no lock here either, and it waits for its turn on the writer's thread.
+
+## adapter_terminals.go
+
+- Nothing.
 
 ## bus.go
 
@@ -46,6 +53,25 @@ Each thing that Go has and this crate has not, with what happens in its place. A
 - Everything but what a dispatch commits with its documents: `subscribe`, `withdraw_inbox`, `end_seed_wait` and `WaitEnding::by_new_tender`, which is `WaitEndingFor`. The files are not converted.
 - A watcher that is no session or member. A `Party` is one, so Go's refusal by its database driver has no place here.
 
+## command_terminals.go
+
+- Nothing.
+
+## file_activity.go
+
+- Nothing.
+
+## home_move.go
+
+- `ErrFenced` and `writesAFenceAllows`. The fence of `home_store.rs` has them.
+- What `BuildMovedHome` does about secrets in the keychain, with `keychainOf` and `Logf`. `secrets.go` is not converted, so the caller hands `build_moved_home` what keeps them.
+- The newest schema of this build and the opening of a new mirror.db. They are `attn-schema`'s, and the caller hands them over.
+- Stopping a statement when the context ends. It is asked before the database opens, before the transaction and before the commit, and nothing is written when it has ended by then.
+
+## home_paths.go
+
+- Nothing.
+
 ## home_store.go
 
 - `BackupNow`. It comes with the file half of `backup.go`, from `attn-schema`. Nothing here makes a backup until then.
@@ -59,6 +85,10 @@ Each thing that Go has and this crate has not, with what happens in its place. A
 - Machine settings and the machine's identity in home.db, from before machine.db. `attn-schema` moves them when it opens the files.
 - `ReloadSettings`. The settings in memory change with each write.
 
+## machines.go
+
+- Not converted yet, but for `TransportReverse` and `outpostWriteResult`, which `home_move.go` needs.
+
 ## mirror_store.go
 
 - The wait of `Active`, `HomeID`, `HasSession`, `HasRuntime`, `CopiedSetting` and `CopiedSettings` for a copy that is being applied. They ask the memory without the store's lock, so between the commit in mirror.db and the end of that write they still answer as before it. The same holds for `Setting` and `AllSettings` of the home and of the machine beside a write of a setting.
@@ -67,6 +97,20 @@ Each thing that Go has and this crate has not, with what happens in its place. A
 ## outpost_copy.go
 
 - `transactWritingCopies`, for the migrations. `attn_rt::db::connect_writing_copies` is that.
+
+## saved_checkouts.go
+
+- The words for a `created_at` that holds no time. `parsing time "x"` is the same, and Go goes on with its layout.
+
+## storage_split.go
+
+- Not converted yet, but for `removeSQLiteFiles`, which `home_move.go` needs.
+
+## store.go
+
+- Pull requests, repositories and authors are in `pull_requests.rs`, and recent locations in `recent_locations.rs`.
+- The caller's own pull requests that `ReplacePRsOfHosts` completes from the stored ones. `replace_prs_of_hosts` does that too, and also when it fails.
+- The goroutine that forgets the locations whose folder is gone. The write is queued before the answer and nobody waits for it, so `close` waits for it, where Go may lose it.
 
 ## timestamps.go
 
@@ -79,3 +123,8 @@ Each thing that Go has and this crate has not, with what happens in its place. A
 ## turn.go
 
 - Nothing.
+
+## worktree.go
+
+- `WorktreeObservation.Error`, which the store never reads.
+- The moment between a worktree's write and its facts. Go writes the facts after it gave the machine's lock back, and here both are one job, so a caller that gives up loses no fact.

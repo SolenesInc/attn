@@ -3,6 +3,7 @@
 
 mod bus;
 mod documents;
+mod files;
 mod live_docs;
 
 use std::collections::BTreeMap;
@@ -11,7 +12,8 @@ use std::sync::Arc;
 use std::time::SystemTime;
 
 use attn_rt::bus::Event;
-use attn_rt::{CancelCtx, clock, db, files, golang};
+use attn_rt::files::here;
+use attn_rt::{CancelCtx, clock, db, golang};
 use attn_store::{Fence, Opened, Options, Result, Store, TerminalBinding, TurnStamps};
 use parking_lot::Mutex;
 use rusqlite::Connection;
@@ -28,7 +30,7 @@ fn path(dir: &Path, file: &str) -> PathBuf {
 }
 
 fn exists(path: &Path) -> bool {
-    files::here(|fs| fs.metadata(path).is_ok())
+    here(|fs| fs.metadata(path).is_ok())
 }
 
 fn home_setting(key: &str) -> std::result::Result<bool, String> {
@@ -37,7 +39,7 @@ fn home_setting(key: &str) -> std::result::Result<bool, String> {
 }
 
 fn connect(path: &Path) -> Connection {
-    files::here(|fs| db::connect(fs, path, home_setting)).unwrap()
+    here(|fs| db::connect(fs, path, home_setting)).unwrap()
 }
 
 pub fn execute(path: &Path, statements: &[String]) {
@@ -50,11 +52,12 @@ pub fn execute(path: &Path, statements: &[String]) {
 
 const SCHEMA_IMAGE: &[u8] = include_bytes!("../../../../internal/store/schema.sqlite.gz");
 /// The scenes of each group of files. The first also has the statements that make a machine.db and a mirror.db.
-pub const VALUES: [&str; 4] = [
+pub const VALUES: [&str; 5] = [
     include_str!("../../testdata/store.json"),
     include_str!("../../testdata/store_bus.json"),
     include_str!("../../testdata/store_documents.json"),
     include_str!("../../testdata/store_live_docs.json"),
+    include_str!("../../testdata/store_files.json"),
 ];
 
 #[derive(serde::Deserialize)]
@@ -73,7 +76,7 @@ pub struct Seed {
 pub fn new_folder(dir: &Path, seeds: &[Seed]) -> Vec<String> {
     let mut home = Vec::new();
     std::io::Read::read_to_end(&mut flate2::read::GzDecoder::new(SCHEMA_IMAGE), &mut home).unwrap();
-    files::here(|fs| fs.write(path(dir, "home"), home, 0o600)).unwrap();
+    here(|fs| fs.write(path(dir, "home"), home, 0o600)).unwrap();
     let statements: Statements = serde_json::from_str(VALUES[0]).unwrap();
     execute(&path(dir, "machine"), &statements.machine);
     for seed in seeds {
@@ -110,7 +113,7 @@ fn open(dir: &Path, mirror: &[String]) -> Store {
         }),
         check_document: documents::check,
     };
-    files::here(|fs| Store::over(fs, opened, options)).unwrap()
+    here(|fs| Store::over(fs, opened, options)).unwrap()
 }
 
 /// What a call is given, taken from the front.
@@ -207,12 +210,19 @@ impl World {
 
     /// The answer, and what a hook heard meanwhile.
     pub async fn play(&mut self, op: &str, args: &[Value]) -> (Value, Vec<Value>) {
+        let args: Vec<Value> = args.iter().map(|arg| self.placed(arg.clone())).collect();
         let mut given = Given(args.iter());
         let answer = self.answer(op, &mut given).await;
         assert!(given.0.next().is_none(), "{op} is given too much");
         let answer = answer.unwrap_or_else(|err| json!({"error": err.to_string()}));
         let heard = std::mem::take(&mut *self.heard.lock());
-        (same(answer), heard.into_iter().map(same).collect())
+        let folder = self.dir.to_str().unwrap();
+        let answer = replaced(same(answer), folder, FOLDER);
+        (answer, heard.into_iter().map(same).collect())
+    }
+
+    fn placed(&self, given: Value) -> Value {
+        replaced(given, FOLDER, self.dir.to_str().unwrap())
     }
 
     async fn answer(&mut self, op: &str, given: &mut Given<'_>) -> Result<Value> {
@@ -224,7 +234,7 @@ impl World {
                 self.store = open(&self.dir, &self.mirror);
                 Ok(Value::Null)
             }
-            "Rows" => told(read_rows(&self.dir).remove(&given.text())),
+            "Rows" => told(rows_in(&self.dir, &given.text())),
             "Lift" => {
                 self.fences.clear();
                 Ok(Value::Null)
@@ -335,6 +345,9 @@ impl World {
                 if let Some(answer) = live_docs::answer(&store, op, given).await {
                     return answer;
                 }
+                if let Some(answer) = files::answer(self, op, given).await {
+                    return answer;
+                }
                 panic!("the crate's player has no call {op}")
             }
         }
@@ -345,6 +358,25 @@ impl World {
         let mut after = read_rows(&self.dir);
         after.retain(|table, rows| self.before.get(table) != Some(rows));
         after
+    }
+}
+
+/// The machine's zone, in which Go's values were printed.
+pub const ZONE: &str = "XST-5:30";
+/// Stands for the world's folder in what is given and answered.
+const FOLDER: &str = "{folder}";
+
+fn replaced(value: Value, old: &str, new: &str) -> Value {
+    match value {
+        Value::String(text) => text.replace(old, new).into(),
+        Value::Array(values) => values.into_iter().map(|v| replaced(v, old, new)).collect(),
+        Value::Object(fields) => {
+            let field = |(name, value): (String, Value)| {
+                (name.replace(old, new), replaced(value, old, new))
+            };
+            Value::Object(fields.into_iter().map(field).collect())
+        }
+        other => other,
     }
 }
 
@@ -386,23 +418,27 @@ fn same_text(text: &str) -> String {
 }
 
 pub fn read_rows(dir: &Path) -> Rows {
-    let mut out = Rows::new();
-    for file in FILES {
-        let path = path(dir, file);
-        if !exists(&path) {
-            continue;
-        }
-        let conn = files::here(|fs| db::connect_read_only(fs, &path)).unwrap();
-        let tables: Vec<String> = conn
-            .prepare("SELECT name FROM sqlite_master WHERE type = 'table'")
-            .and_then(|mut listed| listed.query_map([], |row| row.get(0))?.collect())
-            .unwrap();
-        for table in tables {
-            let rows = rows_of(&conn, &table).unwrap_or_else(|err| panic!("{table}: {err}"));
-            out.insert(format!("{file}.{table}"), rows);
-        }
-    }
-    out
+    let there = FILES.iter().filter(|file| exists(&path(dir, file)));
+    there.flat_map(|file| read_file(dir, file)).collect()
+}
+
+/// The rows of one table, "home.sessions" for one, in any database of the folder.
+fn rows_in(dir: &Path, table: &str) -> Option<Vec<Value>> {
+    let (file, _) = table.split_once('.').unwrap();
+    read_file(dir, file).remove(table)
+}
+
+fn read_file(dir: &Path, file: &str) -> Rows {
+    let conn = here(|fs| db::connect_read_only(fs, &path(dir, file))).unwrap();
+    let tables: Vec<String> = conn
+        .prepare("SELECT name FROM sqlite_master WHERE type = 'table'")
+        .and_then(|mut listed| listed.query_map([], |row| row.get(0))?.collect())
+        .unwrap();
+    let of = |table: String| {
+        let rows = rows_of(&conn, &table).unwrap_or_else(|err| panic!("{table}: {err}"));
+        (format!("{file}.{table}"), rows)
+    };
+    tables.into_iter().map(of).collect()
 }
 
 fn rows_of(conn: &Connection, table: &str) -> rusqlite::Result<Vec<Value>> {

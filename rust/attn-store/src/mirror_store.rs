@@ -68,7 +68,7 @@ impl<'a> Sorted<'a> {
     }
 }
 
-fn ended(ctx: &CancelCtx) -> Result<()> {
+pub(crate) fn ended(ctx: &CancelCtx) -> Result<()> {
     match ctx.err() {
         Some(err) => Err(StoreError::new(err.to_string())),
         None => Ok(()),

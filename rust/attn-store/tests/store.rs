@@ -196,6 +196,42 @@ async fn a_snapshot_of_a_closed_store_is_refused_and_makes_no_home_db() {
 }
 
 #[tokio::test]
+async fn a_worktree_counts_for_its_repository_and_a_folder_that_is_gone_is_forgotten() {
+    let (dir, world) = a_folder();
+    let store = &world.store;
+    let at = |name: &str| dir.path().join(name).to_str().unwrap().to_string();
+    let git_dir = format!("gitdir: {}\n", at("main/.git/worktrees/linked"));
+    files::here(|fs| {
+        fs.create_dir_all(at("main/.git/worktrees/linked"), 0o755)?;
+        fs.write(
+            at("main/.git/worktrees/linked/commondir"),
+            b"../..\n",
+            0o644,
+        )?;
+        fs.create_dir_all(at("linked/inside"), 0o755)?;
+        fs.write(at("linked/.git"), git_dir, 0o644)?;
+        fs.create_dir_all(at("gone"), 0o755)
+    })
+    .unwrap();
+    for name in ["main", "linked/inside", "gone"] {
+        let (own, path) = (store.machine_id(), at(name));
+        store.upsert_recent_location("work", own, &path, "").await;
+    }
+    files::here(|fs| fs.remove_dir_all(at("gone"))).unwrap();
+    let found = store.recent_locations("work", 0, true).await;
+    let main = at("main");
+    let [location] = &found[..] else {
+        panic!("one repository: {found:?}");
+    };
+    assert_eq!((&location.path, location.use_count), (&main, 2));
+    assert_eq!(location.repo_root.as_ref(), Some(&main));
+    store.close().await.unwrap();
+    let rows = &play::read_rows(dir.path())["home.recent_locations"];
+    let paths: Vec<_> = rows.iter().map(|row| row["path"].clone()).collect();
+    assert_eq!(paths, [json!(main)]);
+}
+
+#[tokio::test]
 async fn a_closed_store_refuses_and_has_run_what_was_asked_before() {
     let (dir, world) = a_folder();
     let store = &world.store;

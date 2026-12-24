@@ -8,8 +8,10 @@ publish = false
 workspace = true
 
 [dependencies]
+attn-asks = { path = "../attn-asks" }
 attn-foundation = { path = "../attn-foundation" }
 attn-garden = { path = "../attn-garden" }
+attn-git = { path = "../attn-git" }
 attn-harness = { path = "../attn-harness" }
 attn-protocol = { path = "../../cli/protocol", features = ["missing_as_zero"] }
 attn-rt = { path = "../attn-rt" }
@@ -21,6 +23,7 @@ rusqlite = { version = "=0.42.0", features = ["bundled", "hooks"] }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = { version = "=1.0.154", features = ["float_roundtrip", "raw_value"] }
 tokio = { version = "=1.55.0", features = ["sync"] }
+uuid = { version = "1.29.3", features = ["v4"] }
 
 [dev-dependencies]
 regex = "1"
