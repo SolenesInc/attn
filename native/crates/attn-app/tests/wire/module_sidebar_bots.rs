@@ -376,12 +376,12 @@ fn a_bot_whose_agent_did_not_start_opens_on_why_and_its_row_waits_for_the_user_u
         world.settle();
 
         let part = |part: &str| format!("tile.p-bot.chat.failed.end/start.{part}");
-        let named = |name: &str| {
+        let named = |world: &World, name: &str| {
             let key = Target::key(part(name));
             world.screen().get(key).name.unwrap_or_default()
         };
-        assert_eq!(named("card"), "Quill did not start", "{place}");
-        assert_eq!(named("error"), why, "{place}");
+        assert_eq!(named(world, "card"), "Quill did not start", "{place}");
+        assert_eq!(named(world, "error"), why, "{place}");
         assert!(!has(world, "tile.p-bot.bot.empty"), "{place}");
         assert!(has(world, "tile.p-bot.bot.page"), "{place}");
         assert_eq!(
@@ -409,10 +409,41 @@ fn a_bot_whose_agent_did_not_start_opens_on_why_and_its_row_waits_for_the_user_u
         );
         world.settle();
         assert!(!has(world, "tile.p-bot.chat.retry"), "{place}");
+        assert!(!has(world, &part("card")), "{place}");
+        assert_eq!(named(world, "fold"), "Quill did not start", "{place}");
+        let opening = |world: &World| has(world, "tile.p-bot.bot.write_instructions");
+        let tells = Target::role("label").name("Tell Quill what it is for.");
+        assert!(opening(world), "{place}: {}", world.screen());
+        assert!(world.screen().find(tells).is_some(), "{place}");
+        let [_, line, _, high] = world.screen().bounds(Target::key(part("fold"))).unwrap();
+        let [_, empty, _, _] = world
+            .screen()
+            .bounds(Target::key("tile.p-bot.bot.empty"))
+            .unwrap();
         assert!(
-            middle(world, &part("card")) < middle(world, "tile.p-bot"),
-            "{place}: with more in the chat the card stands among the rows"
+            line + high <= empty,
+            "{place}: the line stands above the opening line"
         );
+        click(world, &part("fold"));
+        assert_eq!(
+            world
+                .screen()
+                .get(Target::key(part("error")))
+                .name
+                .as_deref(),
+            Some(why),
+            "{place}"
+        );
+        assert!(opening(world), "{place}");
+        let said = json!({"_tag": "user", "id": "u3", "entry": 3, "text": "Read my receipts"});
+        world.daemon.deliver(
+            "wire-client/s-quill",
+            3,
+            true,
+            &json!([{"_tag": "timeline", "timeline": {"conversation": "c1", "rows": [end, continued, said], "state": {"status": "working", "since": 0}}}]),
+        );
+        world.settle();
+        assert!(!opening(world) && has(world, &part("fold")), "{place}");
         waiting.state = "idle".into();
         waiting.turn_owed = Some(false);
         world.daemon.emit(SessionStateChangedMessage {

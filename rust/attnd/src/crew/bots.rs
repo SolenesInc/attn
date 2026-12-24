@@ -341,7 +341,7 @@ impl Daemon {
             session_id: bot.session_id.clone(),
             last_line: filled(&bot.last_line.text),
             last_line_mentions: mentions_wire(&bot.last_line),
-            not_started: None,
+            start_error: None,
             versions: None,
         }
     }

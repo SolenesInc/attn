@@ -900,6 +900,94 @@ fn a_start_that_a_signed_out_agent_refused_shows_the_card_of_an_agent_that_did_n
 }
 
 #[test]
+fn failed_starts_stay_whole_until_a_start_works_and_then_fold_to_lines_that_open_to_their_errors() {
+    let said =
+        |id: &str, entry: i64| json!({"_tag": "user", "id": id, "entry": entry, "text": "Go on"});
+    let failed = |id: &str, entry: i64, why: &str| {
+        json!({"_tag": "end", "id": id, "entry": entry, "outcome": "failed", "reason": "unsent",
+        "notStarted": true, "harness": "codex", "message": why})
+    };
+    let continued = json!({"_tag": "notice", "id": "n5", "entry": 5, "event": "continued", "text": "Ana continued"});
+    let mut rows = vec![
+        said("u1", 1),
+        failed("e2", 2, "the first error"),
+        said("u3", 3),
+        failed("e4", 4, "the second error"),
+        continued,
+    ];
+    let part = |id: &str, part: &str| Target::key(format!("tile.c.chat.failed.{id}.{part}"));
+    let whole = |world: &World, id: &str| {
+        let screen = world.screen();
+        screen.find(part(id, "card")).is_some() && screen.find(part(id, "fold")).is_none()
+    };
+    let working = json!({"status": "working", "since": 0});
+    let mut world = start(Daemon::scripted());
+    emit(&mut world, 1, true, timeline(json!(rows), working.clone()));
+    assert!(
+        whole(&world, "e2") && whole(&world, "e4"),
+        "a Retry whose agent has not started yet folds nothing: {}",
+        world.screen()
+    );
+
+    rows.extend([said("u6", 6), failed("e7", 7, "the third error")]);
+    emit(&mut world, 2, true, timeline(json!(rows), idle()));
+    for id in ["e2", "e4", "e7"] {
+        assert!(whole(&world, id), "{id}: {}", world.screen());
+    }
+
+    rows.push(said("u8", 8));
+    emit(&mut world, 3, true, timeline(json!(rows), working));
+    assert!(whole(&world, "e7"), "{}", world.screen());
+
+    rows.push(json!({"_tag": "assistant", "id": "a9", "entry": 9, "text": "Done."}));
+    rows.extend([said("u10", 10), failed("e11", 11, "the fourth error")]);
+    emit(&mut world, 4, true, timeline(json!(rows), idle()));
+    for id in ["e2", "e4", "e7"] {
+        let line = world.screen().get(part(id, "fold"));
+        assert_eq!(line.name.as_deref(), Some("Codex did not start"));
+        assert!(line.is("collapsed") && world.screen().find(part(id, "card")).is_none());
+        assert!(world.screen().find(part(id, "error")).is_none());
+    }
+    assert!(
+        whole(&world, "e11"),
+        "a start that failed after it: {}",
+        world.screen()
+    );
+
+    let error = |world: &World| {
+        world
+            .screen()
+            .find(part("e4", "error"))
+            .and_then(|well| well.name)
+    };
+    world.gesture(|app| app.click(part("e4", "fold")));
+    world.settle();
+    assert_eq!(error(&world).as_deref(), Some("the second error"));
+    assert!(world.screen().find(part("e2", "error")).is_none());
+    world.gesture(|app| app.click(part("e4", "fold")));
+    world.settle();
+    assert_eq!(error(&world), None);
+
+    let mut stops = Vec::new();
+    while !world.screen().get(part("e4", "fold")).is("focused") {
+        world.gesture(|app| app.press("tab"));
+        let stop = world.screen().focused().and_then(|node| node.key);
+        assert!(
+            !stops.contains(&stop),
+            "Tab never reaches the line: {stops:?}"
+        );
+        stops.push(stop);
+    }
+    for shown in [Some("the second error"), None] {
+        world.gesture(|app| app.press("space"));
+        world.settle();
+        assert_eq!(error(&world).as_deref(), shown);
+    }
+    world.advance(Duration::from_secs(1));
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
 fn an_open_subagent_s_row_reads_its_calls_again_as_the_subagent_makes_and_ends_them() {
     fn read(id: &str, entry: i64, kind: &str, status: &str, subject: &str) -> Value {
         json!({"_tag": "call", "id": id, "entry": entry, "kind": kind, "name": "Tool",

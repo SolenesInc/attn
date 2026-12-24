@@ -195,7 +195,7 @@ impl Daemon {
         let mut wire = self.bot_wire(&made).await;
         match self.newest_end(&made.session_id).await {
             Ok(Some(end)) if end.not_started => {
-                wire.not_started = Some(match end.message.is_empty() {
+                wire.start_error = Some(match end.message.is_empty() {
                     true => end.why(),
                     false => end.message,
                 });

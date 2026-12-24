@@ -117,7 +117,7 @@ func (d *Daemon) runBotNew(ctx context.Context, c command.Caller, a command.BotN
 		d.logf("bots: read whether %s started: %v", b.Name, err)
 	}
 	if ended && end.NotStarted {
-		wire.NotStarted = protocol.Ptr(cmp.Or(end.Message, end.Why()))
+		wire.StartError = protocol.Ptr(cmp.Or(end.Message, end.Why()))
 	}
 	return wire, nil
 }

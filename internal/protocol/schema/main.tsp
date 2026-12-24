@@ -10566,7 +10566,7 @@ model Bot {
   session_id: SessionID;        // The bot chat
   last_line?: string;           // The first line of the bot's last message
   last_line_mentions?: BotLineMention[]; // The seeds, agents and bots that the line names, in the line's order
-  not_started?: string;         // Only in bot new's answer: why the new bot's agent did not start
+  start_error?: string;         // Only in bot new's answer: why the new bot's agent did not start
   versions?: BotVersion[];      // Only in bot show's answer: the kept versions of the instructions, then of the description, newest first
 }
 

@@ -180,6 +180,7 @@ pub(super) fn build(
                 can_go_yolo,
                 made: made.as_ref(),
                 failed: failed.as_ref(),
+                left_behind: item.left_behind,
                 reason: reason.as_ref(),
                 sent,
                 pictures: &state.pictures,
@@ -293,6 +294,7 @@ struct RowCtx<'a> {
     can_go_yolo: bool,
     made: Option<&'a super::approval::Made>,
     failed: Option<&'a super::failed_run::FailedRun>,
+    left_behind: bool,
     reason: Option<&'a rune::TextEdit>,
     sent: Vec<attn_protocol::ChatPicture>,
     pictures: &'a crate::markdown::images::Pictures,
@@ -417,6 +419,10 @@ fn row_of(ctx: &RowCtx<'_>, t: &Tokens) -> El {
             None => chat_notice(text(value, "text"), t.text_tertiary),
         },
         Some(RowKind::End) => match ctx.failed {
+            Some(failed) if ctx.left_behind => {
+                let at = (ctx.pane, ctx.session, ctx.key);
+                super::failed_run::line(failed, at, ctx.row, ctx.open, t).unwrap_or_else(rune::el)
+            }
             Some(failed) => super::failed_run::card(failed, (ctx.pane, ctx.session), ctx.row, t),
             None => ended(value, t),
         },

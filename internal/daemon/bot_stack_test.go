@@ -129,7 +129,7 @@ func TestBotNewMakesABotWhoseHarnessIsGoneAndSaysThatItDidNotStart(t *testing.T)
 		t.Fatal(err)
 	}
 	made := s.Attn("bot", "new", "Quill")
-	if _, why, _ := strings.Cut(made.Stdout, "did not start: "); made.Code != 0 || !strings.Contains(why, gone) || !strings.Contains(why, "a message to it tries again") {
+	if _, why, _ := strings.Cut(made.Stdout, "did not start: "); made.Code != 0 || !strings.Contains(why, gone) || !strings.Contains(why, "\nto try again: message the bot, or press Retry in its chat\n") {
 		t.Fatalf("attn bot new (exit %d) prints:\n%s%s\nwant the bot made, and that it did not start for a reason that names %s", made.Code, made.Stdout, made.Stderr, gone)
 	}
 }

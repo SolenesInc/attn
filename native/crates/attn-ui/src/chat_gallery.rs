@@ -9,10 +9,11 @@ use crate::blocks::{
     ActionTone, BackgroundTask, CallLine, CallMark, CallWhat, Chipped, DiffSign, Kept, LiveCalls,
     LiveMark, RowGap, Setup, UserRun, Waiting, WaitingAs, approval_answers, approval_card,
     call_diff_card, chat_background_line, chat_compaction, chat_composer_card, chat_dock,
-    chat_field, chat_from_line, chat_icon_action, chat_live_card, chat_live_line, chat_measure,
-    chat_meter, chat_notice, chat_queue_tray, chat_row, chat_rows, chat_stash_drawer,
-    chat_stash_row, chat_stash_shoulder, folded_body, minimap_preview, minimap_tick, person_said,
-    spaced_row, thought_row, thought_said, within_work, work_line, work_rail,
+    chat_failed_start, chat_field, chat_from_line, chat_icon_action, chat_live_card,
+    chat_live_line, chat_measure, chat_meter, chat_notice, chat_queue_tray, chat_row, chat_rows,
+    chat_stash_drawer, chat_stash_row, chat_stash_shoulder, folded_body, minimap_preview,
+    minimap_tick, person_said, spaced_row, thought_row, thought_said, within_work, work_line,
+    work_rail,
 };
 use crate::colors::scheme_for;
 use crate::glyph;
@@ -196,6 +197,20 @@ fn chat(s: &Chats, cx: &mut Cx<Chats>) -> El {
             .key("chat.compaction.failed"),
             RowGap::Large,
         ))
+        .children(
+            [("chat.start", false), ("chat.start.open", true)].map(|(key, open)| {
+                let who = if s.long { LONG_SUBJECT } else { "Quill" };
+                let why = "open /home/ana/agent-key: permission denied".to_owned();
+                spaced_row(
+                    chat_row(
+                        chat_failed_start(key, who, Some(why), open, &t, |_: &mut Chats| {}),
+                        false,
+                        &t,
+                    ),
+                    RowGap::Large,
+                )
+            }),
+        )
         .child(spaced_row(
             person_said(
                 None,

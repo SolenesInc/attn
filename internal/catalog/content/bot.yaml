@@ -44,11 +44,11 @@ commands:
     grant: full
     effect: act
     doc: |
-      Makes a bot in this profile. Its bot folder is bots/<name>/ in the profile's Notebook, in lower case with each run of other characters one dash, and bots/<name>-2/ when that folder is taken. Its bot chat starts as a new chat does, on `new_chat_harness`, `new_chat_model` and `new_chat_effort`, with no message, and works in the bot folder. It has no instructions until you set them with `bot_set`.
+      Makes a bot in this profile. Its bot folder is bots/<name>/ in the profile's Notebook, in lower case with each run of other characters one dash, and bots/<name>-2/ when that folder is taken. Its bot chat starts as a new chat does, on `new_chat_harness`, `new_chat_model` and `new_chat_effort`, with no message, and works in the bot folder. It has no instructions until you set them with `bot_set`. If its agent does not start, the bot is still made, and `start_error` says why; a message to the bot tries again.
     args:
       - {name: name, type: text, required: true, cli: pos, placeholder: "<name>", doc: "the bot's name, unique in its profile"}
     result: Bot
-    receipt: [id, name, folder, session_id, not_started]
+    receipt: [id, name, folder, session_id, start_error]
     errors:
       - {code: bad_name, fix: "Give the bot a name of one line that does not look like a bot id."}
       - {code: exists, fix: "Pick another {name}, or change that bot with bot_set."}

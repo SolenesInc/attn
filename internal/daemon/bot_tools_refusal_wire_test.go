@@ -131,8 +131,8 @@ func TestANewBotWhoseAgentDoesNotStartIsMadeAndWaitsForTheUserUntilARetryStartsI
 	refusal, readable := r.losesItsKey()
 
 	quill := runBot[protocol.Bot](t, r.cli, "bot new", command.BotNewArgs{Name: "Quill"})
-	if protocol.Deref(quill.NotStarted) != refusal {
-		t.Errorf("bot new answers that the bot did not start for %q, want %q", protocol.Deref(quill.NotStarted), refusal)
+	if protocol.Deref(quill.StartError) != refusal {
+		t.Errorf("bot new answers that the bot did not start for %q, want %q", protocol.Deref(quill.StartError), refusal)
 	}
 	if _, err := os.Stat(quill.Folder); err != nil {
 		t.Errorf("the folder of the bot that did not start: %v", err)

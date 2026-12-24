@@ -235,6 +235,14 @@ struct Item {
     combined_ms: Option<f64>,
     gap: RowGap,
     user_run: UserRun,
+    /// The row says that the agent did not start, and a later start worked.
+    left_behind: bool,
+}
+
+impl Item {
+    fn opens(&self) -> bool {
+        self.left_behind || rows::opens(&self.row)
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -388,6 +396,7 @@ impl Tile {
             .map(|item| (item.key.as_str(), item))
             .collect();
         let mut revisions = self.revisions;
+        let before_newest_start = failed_run::rows_before_newest_start(chat);
         let mut raw: Vec<Item> = Vec::with_capacity(self.items.len().max(64));
         for (i, row) in chat.rows().enumerate() {
             if row.kind().is_none() || i >= live.from && !live.open && folds_into_live_line(row) {
@@ -407,6 +416,7 @@ impl Tile {
                 combined_ms: row.value().get("ms").and_then(Value::as_f64),
                 gap: RowGap::None,
                 user_run: UserRun::default(),
+                left_behind: i < before_newest_start && failed_run::did_not_start(row),
             });
             let unfolded = (row.holds_rows() && self.is_open(&key, row))
                 .then(|| chat.unfolded(id))
@@ -431,6 +441,7 @@ impl Tile {
                     combined_ms: inner.value().get("ms").and_then(Value::as_f64),
                     gap: RowGap::None,
                     user_run: UserRun::default(),
+                    left_behind: false,
                 });
             }
         }
@@ -457,6 +468,7 @@ impl Tile {
                             == item.combined_ms.map(f64::to_bits)
                         && old.gap == item.gap
                         && old.user_run == item.user_run
+                        && old.left_behind == item.left_behind
                         && old.within == item.within =>
                 {
                     old.revision
@@ -497,15 +509,16 @@ fn estimate(items: &[Item]) -> f32 {
     if items.is_empty() {
         return TYPICAL_LINE;
     }
-    let total: f32 = items.iter().map(|item| typical(&item.row)).sum();
+    let total: f32 = items.iter().map(typical).sum();
     total / items.len() as f32
 }
 
-fn typical(row: &Row) -> f32 {
-    match row.kind() {
+fn typical(item: &Item) -> f32 {
+    match item.row.kind() {
+        _ if item.left_behind => 24.0,
         Some(RowKind::User) => 36.0,
         Some(RowKind::Assistant) => 45.0,
-        Some(RowKind::End) if failed_run::ends_on_card(row) => failed_run::TYPICAL_CARD,
+        Some(RowKind::End) if failed_run::ends_on_card(&item.row) => failed_run::TYPICAL_CARD,
         Some(RowKind::Attn | RowKind::Call | RowKind::Work | RowKind::Reasoning) => 24.0,
         _ => TYPICAL_LINE,
     }
@@ -756,31 +769,14 @@ pub(crate) fn body(
             move |s: &mut State, range| cards::seen(s, &session, range)
         });
     let live_card = state_line::live_card((pane, session), chat, tile, (now_ms, still), t);
-    let bottom_session = session.to_owned();
-    let rows =
-        attn_ui::system::holds_keys(col().key(view_key(pane)).role("log").label("Chat"), held)
-            .w_full()
-            .grow(1.0)
-            .min_h(0.0)
-            .items_center()
-            .scroll(ScrollSpec { stick_bottom: true })
-            .on_at_bottom_if(move |state: &mut State, at: bool| {
-                set_at_bottom(state, &bottom_session, at)
-            })
-            .child(list);
-    let rows = match tile.row() {
-        Some(item) => rows.active_descendant(item.to_owned()),
-        None => rows,
-    }
-    .scroll_bar_styled(attn_ui::document_scroll_bar(t));
-    let measure_session = session.to_owned();
-    let minimap_layer = minimap::build(pane, session, tile, t);
     let bot = facts
         .sessions
         .iter()
         .find(|s| s.id == session)
         .and_then(|s| crate::sidebar::bots::bot_for_session(facts, s));
-    let empty_bot = (tile.items.is_empty() && live_card.is_none())
+    let nothing_said =
+        (tile.items.iter()).all(|item| item.left_behind || failed_run::continued(&item.row));
+    let empty_bot = (nothing_said && live_card.is_none())
         .then_some(bot)
         .flatten()
         .map(|bot| {
@@ -824,6 +820,30 @@ pub(crate) fn body(
                 }))
         });
     let failed_start = failed_run::alone(facts, chat, (pane, session), t);
+    let (in_place_of_rows, below_rows) = match tile.items.is_empty() {
+        true => (failed_start.or(empty_bot), None),
+        false => (failed_start, empty_bot),
+    };
+    let bottom_session = session.to_owned();
+    let rows =
+        attn_ui::system::holds_keys(col().key(view_key(pane)).role("log").label("Chat"), held)
+            .w_full()
+            .grow(1.0)
+            .min_h(0.0)
+            .items_center()
+            .scroll(ScrollSpec { stick_bottom: true })
+            .on_at_bottom_if(move |state: &mut State, at: bool| {
+                set_at_bottom(state, &bottom_session, at)
+            })
+            .child(list)
+            .children(below_rows);
+    let rows = match tile.row() {
+        Some(item) => rows.active_descendant(item.to_owned()),
+        None => rows,
+    }
+    .scroll_bar_styled(attn_ui::document_scroll_bar(t));
+    let measure_session = session.to_owned();
+    let minimap_layer = minimap::build(pane, session, tile, t);
     let scroll_pill = tile.away_from_bottom.then(|| {
         let pane_s = pane.to_owned();
         let pill = chat_scroll_to_end(format!("tile.{pane}.chat.scroll_to_end"), t)
@@ -841,7 +861,7 @@ pub(crate) fn body(
         .on_layout_tx(move |state: &mut State, [_, y, w, h], tx: &mut Tx| {
             record_viewport(state, &measure_session, y, w, h, tx)
         })
-        .child(failed_start.or(empty_bot).unwrap_or(rows))
+        .child(in_place_of_rows.unwrap_or(rows))
         .children(minimap_layer)
         .children(scroll_pill);
     let offline = state_line::offline_banner(pane, chat, facts, t);
@@ -1322,6 +1342,14 @@ pub(super) fn jump_to_turn_key(
 }
 
 pub(crate) fn toggle(state: &mut State, session: &str, key: &str) {
+    let tile = state.window.desk.chats.tiles.get_mut(session);
+    if let Some(tile) = tile.filter(|tile| tile.at(key).is_some()) {
+        tile.on = Some(key.to_owned());
+    }
+    fold_or_unfold(state, session, key);
+}
+
+pub(super) fn fold_or_unfold(state: &mut State, session: &str, key: &str) {
     let chats = &mut state.window.desk.chats;
     chats.revision += 1;
     let Some(tile) = chats.tiles.get_mut(session) else {
@@ -1330,8 +1358,7 @@ pub(crate) fn toggle(state: &mut State, session: &str, key: &str) {
     let Some(item) = tile.at(key).and_then(|i| tile.items.get(i)).cloned() else {
         return;
     };
-    tile.on = Some(key.to_owned());
-    if !rows::opens(&item.row) || item.row.holds_waiting() {
+    if !item.opens() || item.row.holds_waiting() {
         return;
     }
     let was_open = tile.is_open(key, &item.row);

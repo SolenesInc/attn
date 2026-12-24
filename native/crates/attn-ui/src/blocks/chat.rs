@@ -3,11 +3,12 @@ use std::ops::Range;
 use rune::{Color, El, LoopSpec, PillStyle, Pixels, TextHighlight, col, row};
 use rune_kit::ScrollBar;
 
+use super::checklist::error_box;
 use crate::Tokens;
 use crate::colors::{READS, moved_until_it_reads};
 use crate::system::{
-    IconSize, Radius, Said, Space, Type, door, icon, layers, meter_of, meter_ticked, shimmer_words,
-    tonal_chip, words,
+    IconSize, Radius, Said, Space, Type, door, focus, glyph, icon, layers, meter_of, meter_ticked,
+    shimmer_words, tonal_chip, words,
 };
 
 pub const CHAT_MEASURE: f32 = 736.0;
@@ -161,6 +162,60 @@ pub fn chat_compaction(said: String, at: Option<String>, ink: rune::Color, t: &T
         .child(words(said, Type::Small, ink).wrap().shrink().min_w(0.0))
         .children(at.map(|at| words(at, Type::Small, activity_ink(t)).single_line()))
         .child(rule())
+}
+
+/// A start that failed before a later one worked, as one line that `press` opens to its error:
+/// a cross, `who` in bold with "did not start", and the mark that the line opens. The line is
+/// keyed `{key}.fold`, and the error `{key}.error`.
+pub fn chat_failed_start<S: 'static>(
+    key: &str,
+    who: &str,
+    error: Option<String>,
+    open: bool,
+    t: &Tokens,
+    press: impl Fn(&mut S) + 'static,
+) -> El {
+    let said = row()
+        .grow(1.0)
+        .shrink()
+        .min_w(0.0)
+        .a11y_hidden()
+        .child(
+            words(who.to_owned(), Type::Name, t.text_primary)
+                .truncate()
+                .shrink()
+                .min_w(0.0),
+        )
+        .child(words(" did not start", Type::Body, t.text_secondary).single_line());
+    let line = door::gap(row().w_full().items_center().min_w(0.0), Space::S4)
+        .key(format!("{key}.fold"))
+        .role("button")
+        .label(format!("{who} did not start"))
+        .expanded(open)
+        .focusable(true)
+        .min_h(CALL_LINE)
+        .child(glyph(crate::glyph::TIMES, IconSize::Regular, t.error).a11y_hidden())
+        .child(said)
+        .child(
+            icon(&crate::icon::CHEVRON_DOWN, IconSize::Small, t.text_muted).rotate(if open {
+                0.0
+            } else {
+                -std::f32::consts::FRAC_PI_2
+            }),
+        );
+    let line = focus::ring(door::corner(line, Radius::Control), t).on_press(press);
+    let error = error.filter(|_| open).map(|error| {
+        door::gap(row().w_full(), Space::S4)
+            .child(rune::el().w(IconSize::Regular.pt()))
+            .child(col().grow(1.0).shrink().min_w(0.0).child(error_box(
+                format!("{key}.error"),
+                error,
+                t,
+            )))
+    });
+    door::gap(col().w_full(), Space::S8)
+        .child(line)
+        .children(error)
 }
 
 /// What attn handed the agent: where it came from and `at`, the time it did, then a mark that the line opens, and `source`,

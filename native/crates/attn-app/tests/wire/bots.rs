@@ -95,7 +95,7 @@ pub(super) fn bot(id: &str, name: &str, session_id: &str) -> Bot {
         folder: format!("/notebook/bots/{id}"),
         session_id: session_id.into(),
         last_line: None,
-        not_started: None,
+        start_error: None,
         last_line_mentions: None,
     }
 }

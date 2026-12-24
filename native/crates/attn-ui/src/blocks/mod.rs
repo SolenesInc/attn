@@ -99,11 +99,12 @@ pub use chat::{
     WaitingAs, approval_answers, approval_card, approval_kept, approval_pattern, call_detail,
     call_diff_card, call_read_card, call_shell_card, call_tool_card, chat_background_line,
     chat_background_list, chat_command_drawer, chat_command_row, chat_compaction,
-    chat_composer_card, chat_dock, chat_field, chat_from_line, chat_given, chat_icon_action,
-    chat_live_card, chat_live_line, chat_measure, chat_meter, chat_notice, chat_offline_banner,
-    chat_pictures, chat_queue_tray, chat_row, chat_rows, chat_scroll_to_end, chat_stash_drawer,
-    chat_stash_row, chat_stash_shoulder, folded_body, minimap_preview, minimap_tick, person_said,
-    said_chip, spaced_row, thought_row, thought_said, within_work, work_line, work_rail,
+    chat_composer_card, chat_dock, chat_failed_start, chat_field, chat_from_line, chat_given,
+    chat_icon_action, chat_live_card, chat_live_line, chat_measure, chat_meter, chat_notice,
+    chat_offline_banner, chat_pictures, chat_queue_tray, chat_row, chat_rows, chat_scroll_to_end,
+    chat_stash_drawer, chat_stash_row, chat_stash_shoulder, folded_body, minimap_preview,
+    minimap_tick, person_said, said_chip, spaced_row, thought_row, thought_said, within_work,
+    work_line, work_rail,
 };
 pub use checklist::{Checklist, StepMark, error_box};
 pub use choices::{Choices, swatches};
