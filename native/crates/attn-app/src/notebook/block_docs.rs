@@ -48,6 +48,9 @@ pub(crate) fn attach(state: &mut State, id: &SurfaceId, tx: &mut Tx) {
         detach(state, id);
         return;
     };
+    if !has_session(state, id) && saves_first(state, id, tx) {
+        return;
+    }
 
     state.notebook.block_docs.reconnect_wanted.remove(id);
     let sess = state
@@ -133,6 +136,31 @@ pub(crate) fn attach(state: &mut State, id: &SurfaceId, tx: &mut Tx) {
         },
         tx,
     );
+}
+
+fn saves_first(state: &mut State, id: &SurfaceId, tx: &mut Tx) -> bool {
+    let Some(open) = state.notebook.surface(id).and_then(Surface::open) else {
+        return false;
+    };
+    if open.save.writing.is_some() || open.save.conflict.is_some() {
+        return true;
+    }
+    let dirty = open.dirty();
+    if dirty {
+        super::io::write(state, super::io::Place::Surface(id.clone()), None, tx);
+    }
+    dirty
+}
+
+pub(crate) fn attach_once_saved(state: &mut State, id: &SurfaceId, tx: &mut Tx) {
+    let saved = state
+        .notebook
+        .surface(id)
+        .and_then(Surface::open)
+        .is_some_and(|open| matches!(open.draft, Draft::AttnDoc(_)) && !open.dirty());
+    if saved && !has_session(state, id) {
+        attach(state, id, tx);
+    }
 }
 
 #[allow(clippy::too_many_arguments)]

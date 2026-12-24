@@ -639,6 +639,8 @@ fn landed(state: &mut State, place: &Place, tx: &mut Tx) {
                 .is_some_and(|o| o.dirty() && o.edited_at.is_none())
             {
                 super::edited(state, id, tx);
+            } else {
+                super::block_docs::attach_once_saved(state, id, tx);
             }
         }
         Place::Shelf(id) => {

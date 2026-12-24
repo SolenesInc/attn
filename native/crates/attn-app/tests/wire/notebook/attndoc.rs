@@ -9,7 +9,7 @@ use attn_testkit::tree::{pane, row};
 use attn_testkit::{Daemon, Target, World};
 use serde_json::{Value, json};
 
-use super::{Disk, NOTEBOOK, editor_tile, start_with};
+use super::{Disk, NOTEBOOK, arrange, editor_tile, start_with};
 
 fn element_rect(world: &World, key: &str) -> [f32; 4] {
     world
@@ -2477,4 +2477,81 @@ fn the_block_menu_adds_a_block_after_a_list_or_code_that_ends_a_quote() {
         assert_eq!(kids.len(), 2);
         assert_eq!(kids[1]["c"], json!(["After"]));
     }
+}
+
+const DRAFT: &str = r#"{"v":1,"blocks":[
+  {"id":"b_01","t":"p","c":["Hello"]}
+]}
+"#;
+
+fn draft_tile() -> Value {
+    row(vec![pane("a"), editor_tile("n", "draft.attndoc")])
+}
+
+/// Types " typed" in `draft.attndoc`, which the daemon would not open.
+fn typed_in_a_document_the_daemon_refused() -> (Disk, World) {
+    let disk = Disk::with(&[("draft.attndoc", DRAFT)]);
+    let mut world = start_with(&disk, Some(draft_tile()));
+    world.gesture(|d| {
+        d.click(Target::key("notebook.tile.n.editor.block.b_01.input"));
+        d.press("end");
+        d.type_text(" typed");
+    });
+    (disk, world)
+}
+
+fn open_block_documents(world: &World, disk: &Disk) {
+    let disk = disk.clone();
+    world.daemon.on("doc_block_open", move |_| {
+        json!({ "event": "doc_block_snapshot", "success": true, "doc": "bd", "client": "c",
+            "path": "draft.attndoc", "rev": 0, "stamp": "s", "sidecar_json": "{}",
+            "doc_json": disk.get("draft.attndoc").unwrap() })
+    });
+}
+
+#[test]
+fn a_block_document_that_comes_back_with_a_save_conflict_keeps_its_text_until_it_is_settled() {
+    let (disk, mut world) = typed_in_a_document_the_daemon_refused();
+    disk.put("draft.attndoc", &DRAFT.replace("Hello", "Changed"));
+    arrange(&mut world, row(vec![pane("a")]), 2);
+    open_block_documents(&world, &disk);
+
+    arrange(&mut world, draft_tile(), 3);
+    let input = "notebook.tile.n.editor.block.b_01.input";
+    assert_eq!(input_value(&world, input), "Hello typed");
+
+    world.gesture(|d| d.click(Target::key("notebook.tile.n.document.overwrite")));
+    let saved = DRAFT.replace("Hello", "Hello typed");
+    assert_eq!(disk.get("draft.attndoc").unwrap(), saved);
+    assert_eq!(input_value(&world, input), "Hello typed");
+    let screen = world.screen();
+    let conflict = screen.find(Target::key("notebook.tile.n.document.conflict"));
+    assert!(conflict.is_none());
+    world.gesture(|d| d.type_text(" more"));
+    assert_eq!(world.daemon.sent_of("doc_block_op").len(), 1);
+}
+
+#[test]
+fn a_block_document_that_comes_back_after_a_failed_save_is_saved_with_its_text() {
+    let (disk, mut world) = typed_in_a_document_the_daemon_refused();
+    world.daemon.on(
+        "fs_write",
+        |_| json!({ "event": "fs_write_result", "success": false, "error": "the disk is away" }),
+    );
+    arrange(&mut world, row(vec![pane("a")]), 2);
+    disk.serve(&world.daemon);
+    open_block_documents(&world, &disk);
+
+    arrange(&mut world, draft_tile(), 3);
+
+    let input = "notebook.tile.n.editor.block.b_01.input";
+    assert_eq!(input_value(&world, input), "Hello typed");
+    let saved = DRAFT.replace("Hello", "Hello typed");
+    assert_eq!(disk.get("draft.attndoc").unwrap(), saved);
+    world.gesture(|d| {
+        d.click(Target::key(input));
+        d.press("end");
+        d.type_text(" more");
+    });
+    assert_eq!(world.daemon.sent_of("doc_block_op").len(), 1);
 }
