@@ -23,6 +23,7 @@ Each thing that Go has and this crate has not, with what happens in its place. A
 - `BackupNow`. It comes with the file half of `backup.go`, from `attn-schema`. Nothing here makes a backup until then.
 - What `Snapshot` does about secrets in the keychain. `secrets.go` is not converted, so the caller hands `snapshot` what carries them.
 - A snapshot of a store in memory. It is refused, because the copy is made over a connection of its own.
+- Errors of closing a connection. Every connection is dropped by its thread, and `close` answers with what the checkpoints say.
 - `HomeStore.DeleteSetting`, which nothing calls. `Store::delete_setting` deletes.
 
 ## machine_store.go
@@ -32,6 +33,7 @@ Each thing that Go has and this crate has not, with what happens in its place. A
 
 ## mirror_store.go
 
+- The wait of `Active`, `HomeID`, `HasSession`, `HasRuntime`, `CopiedSetting` and `CopiedSettings` for a copy that is being applied. They ask the memory without the store's lock, so between the commit in mirror.db and the end of that write they still answer as before it. The same holds for `Setting` and `AllSettings` of the home and of the machine beside a write of a setting.
 - `legacyCopies`: copied settings in home.db's `copied_from` column, which the current schema has not.
 
 ## outpost_copy.go

@@ -5,11 +5,12 @@ use std::sync::Arc;
 use attn_foundation::setting::{self, Class};
 use attn_protocol::SessionID;
 use attn_rt::bus::{Event, Logf};
-use attn_rt::db::{self, Connections, DbError};
-use attn_rt::files::Fs;
+use attn_rt::db::{self, Connections};
+use attn_rt::files::{self, Fs};
 use attn_rt::{Clock, Database};
 use parking_lot::{Mutex, RwLock};
 use rusqlite::{Connection, Transaction, TransactionBehavior};
+use tokio::sync::OnceCell;
 
 use crate::error::{Doing, Kind, Result, StoreError};
 use crate::files::Files;
@@ -18,7 +19,7 @@ use crate::launch_desktops::BindingsHook;
 use crate::machine_store::{
     MACHINE_DB_FILE_NAME, MachineStore, read_machine_id, read_machine_settings,
 };
-use crate::mirror_db::{MirrorState, load_mirror_state};
+use crate::mirror_db::{MIRROR_DB_FILE_NAME, MirrorState, load_mirror_state};
 use crate::mirror_store::MirrorStore;
 use crate::session_monitor_cost::CostEntry;
 use crate::sql::KEPT_STATEMENTS;
@@ -55,7 +56,8 @@ pub struct Store(pub(crate) Arc<Shared>);
 /// Memory that a task reads has a short lock of its own. It is changed only on the writer's thread, after the commit and
 /// before the store's lock goes, so nobody hears of a change before the memory has it.
 pub struct Shared {
-    db: Arc<Database>,
+    pub(crate) db: Arc<Database>,
+    closed: OnceCell<Result<()>>,
     path: PathBuf,
     pub(crate) clock: Clock,
     logf: Logf,
@@ -131,21 +133,14 @@ impl Shared {
             .await
     }
 
-    /// Where Go reads without a lock. Never the event log: a change is in memory only when the lock goes, so who reads an
-    /// event without it can ask the memory too early.
+    /// Where Go reads home.db without a lock. Never the event log: a change is in memory only when the lock goes, so who
+    /// reads an event without it can ask the memory too early.
     #[allow(dead_code)]
     pub(crate) async fn unlocked_read<T: Send + 'static>(
-        self: &Arc<Self>,
-        work: impl FnOnce(&Files) -> Result<T> + Send + 'static,
+        &self,
+        work: impl FnOnce(&Connection) -> Result<T> + Send + 'static,
     ) -> Result<T> {
-        let store = self.clone();
-        self.db
-            .snapshot_files(move |open| {
-                let mut files = Files::new(open, &store);
-                files.see_mirror()?;
-                in_one_moment(&files, work)
-            })
-            .await
+        self.db.snapshot(move |home| work(home)).await
     }
 
     /// Where Go writes without a lock.
@@ -236,6 +231,7 @@ impl Store {
         });
         let db = Database::over(writer, readers, snapshots)?;
         Ok(Store(Arc::new(Shared {
+            closed: OnceCell::new(),
             db: Arc::new(db),
             path,
             clock: options.clock,
@@ -278,14 +274,40 @@ impl Store {
         &self.0.machine_id
     }
 
-    /// Saves the costs that are only in memory, then refuses new work and waits for what is queued.
+    /// Saves the costs that are only in memory, refuses new work, waits for what is queued, and brings what the WALs hold
+    /// into the databases. A second call answers as the first did.
     pub async fn close(&self) -> Result<()> {
-        let flushed = self.flush_session_costs().await;
-        self.0.db.close().await;
-        flushed.or_else(|err| match err.is(Kind::Closed) {
-            true => Ok(()),
-            false => Err(err),
-        })
+        let closing = async || {
+            let flushed = match self.flush_session_costs().await {
+                Err(err) if !err.is(Kind::Closed) => Err(err),
+                _ => Ok(()),
+            };
+            self.0.db.close().await;
+            flushed.and(self.checkpoint().await)
+        };
+        self.0.closed.get_or_init(closing).await.clone()
+    }
+
+    /// Threads that close their connections at once can each skip SQLite's own checkpoint.
+    async fn checkpoint(&self) -> Result<()> {
+        if in_memory(&self.0.path) {
+            return Ok(());
+        }
+        let mirror = self.0.mirror.read().exists;
+        let files = [
+            mirror.then(|| self.0.beside_home(MIRROR_DB_FILE_NAME)),
+            Some(self.0.beside_home(MACHINE_DB_FILE_NAME)),
+            Some(self.0.path.clone()),
+        ];
+        let failed = files::run(move |fs| {
+            let checkpoint = |path: PathBuf| attn_schema::sqlite::checkpoint(fs, &path).err();
+            let failed = files.into_iter().flatten().filter_map(checkpoint);
+            failed.map(|err| err.to_string()).collect::<Vec<_>>()
+        });
+        match failed.await.join("\n") {
+            none if none.is_empty() => Ok(()),
+            failed => Err(StoreError::new(failed)),
+        }
     }
 
     pub fn setting(&self, key: &str) -> String {
@@ -363,39 +385,4 @@ fn keeping_statements(files: Connections) -> Connections {
         conn.set_prepared_statement_cache_capacity(KEPT_STATEMENTS);
     }
     files
-}
-
-impl From<StoreError> for DbError {
-    fn from(err: StoreError) -> DbError {
-        DbError::Sqlite(rusqlite::Error::UserFunctionError(Box::new(err)))
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use attn_rt::CancelCtx;
-
-    use crate::play;
-
-    #[tokio::test]
-    async fn a_read_without_the_lock_finds_a_session_that_was_copied_after_its_thread_started() {
-        let dir = tempfile::tempdir().unwrap();
-        let mirror = play::new_folder(dir.path(), &[]);
-        let store = play::World::open(dir.path(), &mirror).store;
-        let row = serde_json::json!({
-            "table": "sessions", "key": "copy",
-            "columns": {"id": "copy", "user_label": "", "directory": "/srv"}
-        });
-        let rows = vec![serde_json::from_value(row).unwrap()];
-        let ctx = CancelCtx::background();
-        store
-            .mirror()
-            .apply_copy(&ctx, "home-1", rows)
-            .await
-            .unwrap();
-        for _ in 0..32 {
-            let read = |files: &crate::Files| Ok((files.all().count(), files.of_session("copy").1));
-            assert_eq!(store.0.unlocked_read(read).await.unwrap(), (2, true));
-        }
-    }
 }

@@ -12,6 +12,7 @@ attn-foundation = { path = "../attn-foundation" }
 attn-harness = { path = "../attn-harness" }
 attn-protocol = { path = "../../cli/protocol", features = ["missing_as_zero"] }
 attn-rt = { path = "../attn-rt" }
+attn-schema = { path = "../attn-schema" }
 attn-transcript = { path = "../attn-transcript" }
 base64 = "0.23.1"
 parking_lot = "=0.12.5"

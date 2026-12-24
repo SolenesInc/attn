@@ -11,7 +11,7 @@ use tokio::sync::{mpsc, oneshot};
 use tokio_util::task::TaskTracker;
 use tokio_util::task::task_tracker::TaskTrackerToken;
 
-use crate::files::Fs;
+use crate::files::{self, Fs};
 use crate::golang::text::PathError;
 use crate::panics;
 
@@ -438,6 +438,24 @@ impl Database {
         job: impl FnOnce(&mut Connections) -> Result<T, E> + Send + 'static,
     ) -> Result<T, E> {
         Database::submit(&self.snapshot, job).await
+    }
+
+    /// For long work over a connection of its own, such as a copy of the whole file: it runs on a file thread. `close`
+    /// waits for it.
+    pub async fn alone<T: Send + 'static, E: From<DbError> + Send + 'static>(
+        &self,
+        work: impl FnOnce(&Fs) -> Result<T, E> + Send + 'static,
+    ) -> Result<T, E> {
+        let running = {
+            let open = self.write.lock();
+            open.as_ref().map(|_| self.threads.token())
+        };
+        let running = running.ok_or(DbError::Closed)?;
+        files::run(move |fs| {
+            let _running = running;
+            work(fs)
+        })
+        .await
     }
 
     /// Refuses new jobs, then waits until the queued ones have run and every connection is closed. Each caller waits.

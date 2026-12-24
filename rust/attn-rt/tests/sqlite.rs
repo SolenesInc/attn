@@ -1,6 +1,9 @@
 #![allow(clippy::disallowed_methods)]
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::TryRecvError;
 
 use attn_rt::db::{self, DbError};
 use attn_rt::{Database, files};
@@ -116,4 +119,36 @@ async fn a_trigger_asks_the_class_of_a_setting_on_every_connection() {
     };
     assert_eq!(db.read(classes).await.unwrap(), (true, false));
     assert_eq!(db.snapshot(classes).await.unwrap(), (true, false));
+}
+
+/// What runs alone goes on until every thread of the database has closed its file, which only a close that waits for it
+/// can still be there to see.
+#[tokio::test]
+async fn a_close_waits_for_what_runs_alone() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("home.db");
+    let db = files::here(|fs| Database::open(fs, &path, 2, home_setting)).unwrap();
+    let (started, has_started) = tokio::sync::oneshot::channel();
+    let (gives_up, given_up) = std::sync::mpsc::channel::<()>();
+    let ended = Arc::new(AtomicBool::new(false));
+    let ends = ended.clone();
+    let work = db.alone(move |fs| {
+        started.send(()).unwrap();
+        let conn = db::connect(fs, &path, home_setting)?;
+        while conn.pragma_update(None, "journal_mode", "DELETE").is_err() {
+            if given_up.try_recv() == Err(TryRecvError::Disconnected) {
+                return Ok(());
+            }
+        }
+        ends.store(true, Ordering::Release);
+        Ok::<_, DbError>(())
+    });
+    let close = async {
+        has_started.await.unwrap();
+        db.close().await;
+        assert!(ended.load(Ordering::Acquire));
+    };
+    let (done, ()) = tokio::join!(work, close);
+    done.unwrap();
+    drop(gives_up);
 }

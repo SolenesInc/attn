@@ -6,7 +6,9 @@ mod play;
 use std::path::Path;
 
 use attn_protocol::CopyRow;
+use attn_rt::bus::log::EventLog;
 use attn_rt::{CancelCtx, files};
+use attn_store::trim_garden_receipts;
 use play::World;
 use serde_json::json;
 
@@ -69,15 +71,7 @@ async fn a_snapshot_is_a_whole_home_that_only_its_owner_reads() {
         .permissions()
         .mode();
     assert_eq!(mode & 0o777, 0o600);
-    let conn = rusqlite::Connection::open(&to).unwrap();
-    let theme: String = conn
-        .query_row(
-            "SELECT value FROM settings WHERE key = 'theme'",
-            [],
-            |row| row.get(0),
-        )
-        .unwrap();
-    assert_eq!(theme, "dark");
+    assert_eq!(the_theme_in(&to), "dark");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -96,15 +90,109 @@ async fn after_writes_of_one_setting_at_once_memory_and_row_agree() {
     });
     let all: tokio::task::JoinSet<()> = writes.collect();
     all.join_all().await;
-    let conn = rusqlite::Connection::open(dir.path().join("home.db")).unwrap();
-    let saved: String = conn
-        .query_row(
-            "SELECT value FROM settings WHERE key = 'theme'",
-            [],
-            |row| row.get(0),
-        )
-        .unwrap();
+    let saved = the_theme_in(&dir.path().join("home.db"));
     assert_eq!(store.setting("theme"), saved);
+}
+
+fn the_theme_in(home: &Path) -> String {
+    let conn = rusqlite::Connection::open(home).unwrap();
+    let query = "SELECT value FROM settings WHERE key = 'theme'";
+    conn.query_row(query, [], |row| row.get(0)).unwrap()
+}
+
+#[tokio::test]
+async fn home_db_alone_has_every_write_once_the_store_is_closed() {
+    let (dir, world) = a_folder();
+    let (store, ctx) = (&world.store, CancelCtx::background());
+    for (key, value) in [("theme", "dark"), ("projects_directory", "/src")] {
+        store.set_setting(key, value, Vec::new()).await.unwrap();
+    }
+    let copied = vec![a_setting("light")];
+    let copied = store.mirror().apply_copy(&ctx, "home-1", copied).await;
+    copied.unwrap();
+    let another_process = ["home", "machine", "mirror"].map(|file| {
+        let file = dir.path().join(format!("{file}.db"));
+        let conn = rusqlite::Connection::open(&file).unwrap();
+        let count = "SELECT count(*) FROM sqlite_master";
+        conn.query_row(count, [], |_| Ok(())).unwrap();
+        (conn, file)
+    });
+    store.close().await.unwrap();
+    for (_, file) in &another_process {
+        let wal = files::here(|fs| fs.metadata(format!("{}-wal", file.display())));
+        assert_eq!(wal.unwrap().len(), 0, "{}", file.display());
+    }
+    let home = &another_process[0].1;
+    let copy = dir.path().join("copy.db");
+    let content = files::here(|fs| fs.read(home)).unwrap();
+    files::here(|fs| fs.write(&copy, content, 0o600)).unwrap();
+    assert_eq!(the_theme_in(&copy), "dark");
+}
+
+#[tokio::test]
+async fn a_close_says_when_home_db_did_not_get_its_writes() {
+    let (dir, world) = a_folder();
+    let home = dir.path().join("home.db");
+    files::here(|fs| fs.rename(&home, dir.path().join("moved.db"))).unwrap();
+    files::here(|fs| fs.create_dir(&home, 0o700)).unwrap();
+    let refused = world.store.close().await.unwrap_err().to_string();
+    assert!(refused.contains("home.db"), "{refused}");
+}
+
+#[tokio::test]
+async fn a_close_that_nobody_waited_for_can_be_asked_again() {
+    let (dir, world) = a_folder();
+    let (held, is_held) = tokio::sync::oneshot::channel();
+    let (go_on, goes_on) = std::sync::mpsc::channel();
+    let (home, to) = (world.store.home(), dir.path().join("copy.db"));
+    let snapshot = tokio::spawn(async move {
+        let hold = move |_: &Path| {
+            held.send(()).unwrap();
+            goes_on.recv().unwrap();
+            Ok(())
+        };
+        home.snapshot(&to, hold).await
+    });
+    is_held.await.unwrap();
+    let store = world.store.clone();
+    let mut close = Box::pin(async move { store.close().await });
+    let set = async || world.store.set_setting("theme", "dark", Vec::new()).await;
+    loop {
+        tokio::select! {
+            biased;
+            closed = &mut close => panic!("closed beside a snapshot: {closed:?}"),
+            set = set() => if set.is_err() { break },
+        }
+    }
+    drop(close);
+    go_on.send(()).unwrap();
+    snapshot.await.unwrap().unwrap();
+    world.store.close().await.unwrap();
+}
+
+#[tokio::test]
+async fn a_snapshot_makes_no_home_db_where_it_was_taken_away() {
+    let (dir, world) = a_folder();
+    let (home, to) = (dir.path().join("home.db"), dir.path().join("copy.db"));
+    files::here(|fs| fs.remove_file(&home)).unwrap();
+    world
+        .store
+        .home()
+        .snapshot(&to, |_| Ok(()))
+        .await
+        .unwrap_err();
+    assert!(!home.exists());
+}
+
+#[tokio::test]
+async fn a_snapshot_of_a_closed_store_is_refused_and_makes_no_home_db() {
+    let (dir, world) = a_folder();
+    let (home, to) = (dir.path().join("home.db"), dir.path().join("copy.db"));
+    world.store.close().await.unwrap();
+    files::here(|fs| fs.remove_file(&home)).unwrap();
+    let refused = world.store.home().snapshot(&to, |_| Ok(())).await;
+    assert_eq!(refused.unwrap_err().to_string(), "sql: database is closed");
+    assert!(!home.exists());
 }
 
 #[tokio::test]
@@ -121,6 +209,9 @@ async fn a_closed_store_refuses_and_has_run_what_was_asked_before() {
             .is_err()
     );
     store.close().await.unwrap();
+    let log = EventLog::new(store.database(), Box::new(trim_garden_receipts));
+    let nothing = log.append(Vec::new(), std::time::SystemTime::UNIX_EPOCH);
+    assert!(nothing.await.unwrap().is_empty());
     let rows = play::read_rows(dir.path());
     assert_eq!(
         rows["home.settings"],

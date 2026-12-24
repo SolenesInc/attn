@@ -4,8 +4,9 @@ use std::sync::Arc;
 
 use attn_protocol::{CopyRow, SessionID};
 use attn_rt::bus::{Event, log};
+use attn_rt::db;
+use attn_rt::files::Fs;
 use attn_rt::golang::{self, quote};
-use attn_rt::{db, files};
 use rusqlite::{Connection, params};
 
 use crate::error::{Doing, Result, StoreError};
@@ -14,7 +15,7 @@ use crate::outpost_copy::{
     OutboxBatch, SESSIONS, TERMINAL_BINDINGS, copy_row, copy_seq, current_copy_rows, query_outbox,
 };
 use crate::sql::Sql;
-use crate::store::{Shared, home_setting};
+use crate::store::Shared;
 
 /// Go's HomeStore: what of home.db needs no session, no copy and nothing of the machine.
 #[derive(Clone)]
@@ -100,7 +101,8 @@ impl HomeStore {
             .await
     }
 
-    /// Resolves when a copy is queued for an outpost after this call.
+    /// Resolves when a copy is queued for an outpost after this call. That is before its commit: whoever wakes reads the rows
+    /// through the lock, as `outbox_batch` does, and does not ask `setting`.
     pub fn outbox_changed(&self) -> impl Future<Output = ()> + Send + 'static {
         self.0.writes.outbox_changed()
     }
@@ -211,22 +213,22 @@ impl HomeStore {
             return Err(StoreError::new("a store in memory has no file to copy"));
         }
         let to = to.to_path_buf();
-        files::run(move |fs| {
+        let copy = move |fs: &Fs| {
             match fs.remove_file(&to) {
                 Err(err) if err.kind() != std::io::ErrorKind::NotFound => {
                     return Err(StoreError::from(err).context(format!("remove {}", to.display())));
                 }
                 _ => {}
             }
-            let conn = db::connect(fs, &from, home_setting)?;
+            let conn = db::connect_read_only(fs, &from)?;
             conn.execute("VACUUM INTO ?", params![to.to_string_lossy()])?;
             if let Err(err) = fs.set_permissions(&to, std::fs::Permissions::from_mode(0o600)) {
                 let _ = fs.remove_file(&to);
                 return Err(StoreError::from(err).context(format!("chmod {}", to.display())));
             }
             carry_secrets(&to)
-        })
-        .await
+        };
+        self.0.db.alone(copy).await
     }
 }
 
