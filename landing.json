@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "land": "0.16.0",
+  "base": "38b289abacd09e1f1f6ecf39caceb62430feb743",
+  "head": "53173a35fd8ecc783ce1b6a62663195251c064dc",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 369.194,
+    "ranOn": "3ee18dee38d0068c7ab9169731c1f74668753bb9"
+  },
+  "acknowledgedFlake": {
+    "test": "go ./internal/daemon TestAnUnreachableOutpostPublishesOnlyWhenItsFailureChanges",
+    "owner": "bb42e7eceb"
+  },
+  "noMediaReason": "nothing a person sees changes",
+  "recordings": []
+}
