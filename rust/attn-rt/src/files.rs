@@ -1,4 +1,4 @@
-use std::fs::{File, Metadata, OpenOptions, Permissions};
+use std::fs::{DirEntry, File, Metadata, OpenOptions, Permissions};
 use std::io::{Error, ErrorKind, Result};
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
@@ -81,6 +81,30 @@ impl Fs {
                 made => return Ok((made?, path)),
             }
         }
+    }
+
+    pub fn symlink(&self, target: impl AsRef<Path>, link: impl AsRef<Path>) -> Result<()> {
+        std::os::unix::fs::symlink(target, link)
+    }
+
+    /// Go's os.MkdirTemp: a new folder that only its owner enters, named by the prefix and what follows it at random.
+    pub fn create_temp_dir(&self, dir: impl AsRef<Path>, prefix: &str) -> Result<PathBuf> {
+        loop {
+            let path = dir
+                .as_ref()
+                .join(prefix.to_string() + &crate::random::hex(8));
+            match self.create_dir(&path, 0o700) {
+                Err(err) if err.kind() == ErrorKind::AlreadyExists => {}
+                made => return made.map(|()| path),
+            }
+        }
+    }
+
+    /// Go's os.ReadDir: sorted by name, and an entry that cannot be read fails the whole folder.
+    pub fn read_dir(&self, dir: impl AsRef<Path>) -> Result<Vec<DirEntry>> {
+        let mut entries = std::fs::read_dir(dir)?.collect::<Result<Vec<_>>>()?;
+        entries.sort_by_key(DirEntry::file_name);
+        Ok(entries)
     }
 
     pub fn canonicalize(&self, path: impl AsRef<Path>) -> Result<PathBuf> {

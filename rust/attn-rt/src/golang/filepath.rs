@@ -91,6 +91,15 @@ pub fn rel(from: &str, to: &str) -> Result<String, String> {
     Ok(clean(&way.join("/")))
 }
 
+/// Go's filepath.IsLocal: the path stays inside the folder that it is read from.
+pub fn is_local(path: &str) -> bool {
+    if path.is_empty() || is_abs(path) {
+        return false;
+    }
+    let clean = clean(path);
+    clean != ".." && !clean.starts_with("../")
+}
+
 pub fn split_list(list: &str) -> Vec<&str> {
     if list.is_empty() {
         return Vec::new();
