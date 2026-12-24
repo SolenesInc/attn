@@ -29,6 +29,8 @@ type scenario struct {
 	setup func(dir string) error
 	// mode is how both open the folder: upgraded (the default), current or check.
 	mode string
+	// fullLog gives the run a stderr that cannot be written, as a log on a full disk.
+	fullLog bool
 }
 
 type outcome struct {
@@ -118,10 +120,18 @@ func pruneGo(mode, path string) error {
 	return store.PrunePremigrationBackups(dir, keep, protected)
 }
 
-func openRust(binary, mode, dir string) (outcome, error) {
+func openRust(binary, mode, dir string, fullLog bool) (outcome, error) {
 	command := exec.Command(binary, mode, filepath.Join(dir, store.HomeDBFileName))
 	var stderr strings.Builder
 	command.Stderr = &stderr
+	if fullLog {
+		full, err := os.OpenFile("/dev/full", os.O_WRONLY, 0)
+		if err != nil {
+			return outcome{}, err
+		}
+		defer full.Close()
+		command.Stderr = full
+	}
 	printed, err := command.Output()
 	var result outcome
 	if decodeErr := json.Unmarshal(printed, &result); decodeErr != nil {
@@ -196,7 +206,7 @@ func compare(binary, work string, s scenario) (problems []string, err error) {
 	}
 
 	goResult := openGo(mode, goDir)
-	rustResult, err := openRust(binary, mode, rustDir)
+	rustResult, err := openRust(binary, mode, rustDir, s.fullLog)
 	if err != nil {
 		return nil, err
 	}
@@ -225,7 +235,7 @@ func compare(binary, work string, s scenario) (problems []string, err error) {
 	}
 
 	if goResult.Error == "" && rustResult.Error == "" && (mode == "upgraded" || mode == "current") {
-		crossed, err := openRust(binary, "current", goDir)
+		crossed, err := openRust(binary, "current", goDir, false)
 		if err != nil {
 			return nil, err
 		}

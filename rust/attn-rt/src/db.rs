@@ -12,6 +12,7 @@ use tokio_util::task::TaskTracker;
 use tokio_util::task::task_tracker::TaskTrackerToken;
 
 use crate::files::Fs;
+use crate::golang::text::PathError;
 use crate::panics;
 
 type Job = Box<dyn FnOnce(&mut Connection) + Send>;
@@ -154,7 +155,7 @@ pub fn connect_as_it_is(_: &Fs, path: &Path) -> rusqlite::Result<Connection> {
 }
 
 /// Go's ensurePrivateSQLiteFile: the database and the journals that SQLite gives its mode are the user's alone.
-fn make_private(fs: &Fs, path: &Path) -> std::io::Result<()> {
+fn make_private(fs: &Fs, path: &Path) -> Result<(), PathError> {
     use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
     fs.open(
         std::fs::OpenOptions::new()
@@ -164,12 +165,13 @@ fn make_private(fs: &Fs, path: &Path) -> std::io::Result<()> {
             .truncate(false)
             .mode(0o600),
         path,
-    )?;
+    )
+    .map_err(|err| PathError::new("open", &path.to_string_lossy(), err))?;
     for suffix in ["", "-wal", "-shm"] {
         let file = PathBuf::from(format!("{}{suffix}", path.display()));
         match fs.set_permissions(&file, std::fs::Permissions::from_mode(0o600)) {
             Err(err) if !(!suffix.is_empty() && err.kind() == std::io::ErrorKind::NotFound) => {
-                return Err(err);
+                return Err(PathError::new("chmod", &file.to_string_lossy(), err));
             }
             _ => {}
         }
@@ -188,7 +190,7 @@ fn open_connection(
         make_private(fs, path).map_err(|err| {
             rusqlite::Error::SqliteFailure(
                 rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_CANTOPEN),
-                Some(format!("make {} private: {err}", path.display())),
+                Some(err.to_string()),
             )
         })?;
     }

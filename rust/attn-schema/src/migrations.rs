@@ -299,10 +299,10 @@ pub(crate) fn back_up_before_upgrade(
             )
         })?;
         upgrade.backup_path = taken.to_string_lossy().into_owned();
-        eprintln!(
+        crate::log(format_args!(
             "[store] pre-migration backup written to {} (schema v{version} -> v{})",
             upgrade.backup_path, upgrade.to
-        );
+        ));
     }
     Ok(())
 }

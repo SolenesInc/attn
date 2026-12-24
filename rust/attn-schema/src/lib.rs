@@ -11,6 +11,12 @@ pub mod schema_image;
 pub mod sqlite;
 pub mod storage_split;
 
+/// Go's log.Printf, which goes on when the log cannot be written.
+pub(crate) fn log(line: std::fmt::Arguments<'_>) {
+    use std::io::Write;
+    let _ = writeln!(std::io::stderr(), "{line}");
+}
+
 pub use error::{Error, Result};
 pub use sqlite::SchemaUpgrade;
 pub use storage_split::{OpenFailure, OpenStore, open_current_store, open_upgraded_store};

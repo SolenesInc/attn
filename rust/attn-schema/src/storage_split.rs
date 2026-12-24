@@ -181,13 +181,13 @@ fn split_copies(
     }
     install(staging_home, path, "home.db")?;
     remove_database(fs, legacy);
-    eprintln!(
+    crate::log(format_args!(
         "[store] migrated legacy {} into {} + {} (backup: {})",
         legacy.display(),
         path.display(),
         machine_path.display(),
         upgrade.backup_path
-    );
+    ));
     Ok(())
 }
 

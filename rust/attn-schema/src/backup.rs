@@ -15,6 +15,7 @@ use rusqlite::backup::{Backup, StepResult};
 
 use crate::error::{Context, Error, Result, path_error};
 use crate::scan::Text;
+use crate::sqlite;
 use crate::sqlite::parent;
 
 const NAME_PREFIX: &str = "attn-";
@@ -161,9 +162,7 @@ pub fn before_migration(
     version: i64,
 ) -> Result<PathBuf> {
     let dir = directory_for(database);
-    fs.create_dir_all(&dir, 0o700)
-        .map_err(|err| path_error("mkdir", &dir, &err))
-        .context(|| format!("create dir {}", dir.display()))?;
+    sqlite::make_dir(fs, &dir).context(|| format!("create dir {}", dir.display()))?;
     set_mode(fs, &dir, 0o700)
         .map_err(|err| path_error("chmod", &dir, &err))
         .context(|| format!("chmod dir {}", dir.display()))?;

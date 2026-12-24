@@ -117,6 +117,12 @@ func backupScenarios() []scenario {
 	)
 }
 
+func garbage(file string) func(string) error {
+	return func(dir string) error {
+		return os.WriteFile(filepath.Join(dir, file), []byte("this is not a database, not even nearly one"), 0o600)
+	}
+}
+
 func openingScenarios() []scenario {
 	newer := "INSERT INTO schema_migrations (version, applied_at) VALUES (9999999999999999, '2020-01-02 03:04:05')"
 	empty := func(string) error { return nil }
@@ -152,6 +158,11 @@ func openingScenarios() []scenario {
 		{name: "mirror.db that is unversioned", setup: then(current, on(store.MirrorDBFileName, "CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT)", "INSERT INTO settings VALUES ('theme', 'dark')"))},
 		{name: "mirror.db of a newer attn", setup: then(current, mirror, on(store.MirrorDBFileName, newer))},
 		{name: "mirror.db, opened current", setup: then(current, mirror), mode: "current"},
+		{name: "attn.db to split with a full log", setup: at("attn.db", lastWrittenInGo), fullLog: true},
+		{name: "mirror.db to rebuild with a full log", setup: then(current, mirror, on(store.MirrorDBFileName, "DROP VIEW sessions_with_runtime")), fullLog: true},
+		{name: "mirror.db that is no database", setup: then(current, garbage(store.MirrorDBFileName))},
+		{name: "machine.db that is no database", setup: then(current, garbage(store.MachineDBFileName))},
+		{name: "a file where the backups go", setup: then(at(store.HomeDBFileName, lastWrittenInGo), garbage("backups"))},
 		{name: "not a database", setup: func(dir string) error {
 			return os.WriteFile(home(dir), []byte("this is not a database, not even nearly one"), 0o600)
 		}},

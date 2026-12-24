@@ -8,7 +8,7 @@ use attn_rt::files::Fs;
 use attn_rt::golang::filepath;
 use rusqlite::{Connection, Transaction, TransactionBehavior};
 
-use crate::error::{Context, Error, Result, path_error};
+use crate::error::{Context, Error, Result};
 use crate::migrations::{self, check_schema};
 use crate::{scan, schema_image};
 
@@ -55,11 +55,15 @@ pub fn connect(fs: &Fs, path: &Path) -> Result<Connection> {
 pub fn open_sqlite(fs: &Fs, path: &Path) -> Result<Connection> {
     check_schema(fs, path)?;
     if !in_memory(path) {
-        let dir = parent(path);
-        fs.create_dir_all(&dir, 0o700)
-            .map_err(|err| path_error("mkdir", &dir, &err))?;
+        make_dir(fs, &parent(path))?;
     }
     connect(fs, path)
+}
+
+/// Go's os.MkdirAll, with its error.
+pub(crate) fn make_dir(fs: &Fs, dir: &Path) -> Result<()> {
+    filepath::mkdir_all(fs, &dir.to_string_lossy(), 0o700)
+        .map_err(|err| Error::new(err.to_string()))
 }
 
 /// Go's shortHostname: the hostname up to its first dot.

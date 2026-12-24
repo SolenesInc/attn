@@ -273,16 +273,16 @@ fn migrate(fs: &Fs, conn: &Connection, path: &Path) -> std::result::Result<(), F
 
 /// Go's openMirrorDB: a mirror.db of another schema is rebuilt, with what of its rows fits.
 pub fn open(fs: &Fs, path: &Path) -> Result<Connection> {
-    let conn = connect_aux(fs, path)?;
+    let conn = connect_aux(fs, path).context(|| "inspect mirror.db schema".to_string())?;
     let mismatched = match migrate(fs, &conn, path) {
         Ok(()) => return Ok(conn),
         Err(Failure::Mismatch(err)) if !in_memory(path) => err,
         Err(Failure::Mismatch(err) | Failure::Other(err)) => return Err(err),
     };
-    eprintln!(
+    crate::log(format_args!(
         "[store] rebuilding mirror.db at {} with this build's schema: {mismatched}",
         path.display()
-    );
+    ));
     rebuild(fs, conn, path).context(|| format!("rebuild mirror.db at {}", path.display()))?;
     let conn = connect_aux(fs, path)?;
     match migrate(fs, &conn, path) {
@@ -304,10 +304,10 @@ fn build_and_move(fs: &Fs, previous: Connection, path: &Path, staging: &Path) ->
     let migrated = match migrate(fs, &rebuilt, staging) {
         Ok(()) => {
             if let Err(err) = carry_rows(&previous, &rebuilt) {
-                eprintln!(
+                crate::log(format_args!(
                     "[store] the rebuilt mirror.db at {} starts empty: {err}",
                     path.display()
-                );
+                ));
             }
             Ok(())
         }

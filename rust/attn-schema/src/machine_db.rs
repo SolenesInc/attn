@@ -169,8 +169,7 @@ pub fn latest_schema_version() -> i64 {
 pub(crate) fn connect_aux(fs: &Fs, path: &Path) -> Result<Connection> {
     if !in_memory(path) {
         let dir = parent(path);
-        fs.create_dir_all(&dir, 0o700)
-            .map_err(|err| path_error("mkdir", &dir, &err))?;
+        sqlite::make_dir(fs, &dir)?;
     }
     sqlite::connect(fs, path)
 }
@@ -258,13 +257,16 @@ pub(crate) fn check_schema(fs: &Fs, path: &Path) -> Result<()> {
         }
         Ok(_) => {}
     }
-    let conn = db::connect_read_only(fs, path)?;
+    let conn = db::connect_read_only(fs, path)
+        .map_err(Error::from)
+        .context(|| format!("reading machine.db schema version of {}", path.display()))?;
     check_versions(&conn, path, FILE_NAME, MIGRATIONS).map(drop)
 }
 
 /// Go's openMachineDB.
 pub fn open(fs: &Fs, path: &Path) -> Result<Connection> {
-    let conn = connect_aux(fs, path)?;
+    let conn = connect_aux(fs, path)
+        .context(|| format!("reading machine.db schema version of {}", path.display()))?;
     run_migrations(&conn, path, FILE_NAME, MIGRATIONS)?;
     Ok(conn)
 }
