@@ -78,7 +78,6 @@ jobs:
           out: ${{ runner.temp }}/attn-cli-out/attn
 
       - name: Rustfmt and clippy
-        if: runner.os == 'Linux'
         run: make check-rust
 
       - name: Cargo test
