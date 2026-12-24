@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.15.0",
+  "base": "0589878bb8efd2e3cf14a3cbe0f97f86a440ef3e",
+  "head": "5d4fcc45bacbf4627c6a23b1201075442b58b183",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 90.003,
+    "ranOn": "5e347deb81299b1bba7e9b907e63210982328cec"
+  },
+  "noMediaReason": "No build of attn includes the Rust daemon, so nothing a person sees changes",
+  "recordings": []
+}
