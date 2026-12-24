@@ -1,11 +1,10 @@
-use std::sync::Arc;
 use std::time::SystemTime;
 
 use attn_foundation::who::{Address, Party};
 use attn_garden::inbox::{Item, Message, PeerRecord};
 use attn_protocol::{AskReference, MarkdownAnnotation};
-use attn_rt::docstore::{self, Change, DocStore, Write, Writing, Written};
-use attn_rt::{clock, golang};
+use attn_rt::docstore::{Change, Write, Written};
+use attn_rt::golang;
 use attn_store::{
     Ask, AskAmendment, AskCommandRun, InboxAttempt, InboxDelivery, InboxItem, NoteBeside, Result,
     Store, StoreError,
@@ -13,18 +12,6 @@ use attn_store::{
 use serde_json::{Value, json};
 
 use super::{Given, time, told};
-
-pub(super) fn writing(store: &Store) -> Writing {
-    let options = docstore::Options {
-        db: store.database(),
-        clock: clock::process(),
-        logf: Arc::new(|_| {}),
-        check: |_, _, _, _| Ok(()),
-    };
-    let documents = DocStore::new(options);
-    documents.fence(store.home().fenced());
-    documents.writing()
-}
 
 fn text(given: &Value, name: &str) -> String {
     given[name].as_str().unwrap_or_default().to_string()
@@ -308,9 +295,8 @@ async fn asks(store: &Store, op: &str, given: &mut Given<'_>) -> Option<Result<V
             let answer = item(&given.take());
             let beside = note(given);
             let extra = given.facts();
-            let writing = writing(store);
             let replied = store
-                .reply_to_ask_with_note(writing, &profile, &id, reply, answer, beside, extra)
+                .reply_to_ask_with_note(&profile, &id, reply, answer, beside, extra)
                 .await;
             replied.map(written)
         }
@@ -407,7 +393,7 @@ async fn inbox(store: &Store, op: &str, given: &mut Given<'_>) -> Option<Result<
         "PutInboxWithNote" => {
             let new = some_item(given);
             let beside = note(given);
-            let put = store.put_inbox_with_note(writing(store), new, beside).await;
+            let put = store.put_inbox_with_note(new, beside).await;
             put.map(written)
         }
         "WithdrawInbox" => {

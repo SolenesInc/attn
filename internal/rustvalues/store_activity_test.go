@@ -33,7 +33,7 @@ func TestTheStoresActivityIsAsRustsTestsSay(t *testing.T) {
 		aScene(t, "code navigation setups", nil,
 			do("CodeNavSetups", "h", "r"), do("RecordCodeNavSetup", "h", "r", "go", "s-1"), do("RecordCodeNavSetup", "h", "r", "go", "s-2"), do("RecordCodeNavSetup", "h", "r", "rust", "s-1"), do("CodeNavSetups", "h", "r")),
 		repositoryScene(t), moduleCommandScene(t), modelCallScene(t), commandUsageScene(t), quickCaptureScene(t), jobScene(t), cutJobScene(t),
-		analyticsScene(t), watchScene(t), watchReconcileScene(t), damagedWatchScene(t))
+		analyticsScene(t), watchScene(t), watchReconcileScene(t), damagedWatchScene(t), bytesWatchScene(t))
 }
 
 func repositoryScene(t *testing.T) scene {
@@ -298,4 +298,12 @@ func damagedWatchScene(t *testing.T) scene {
 	return aScene(t, "a watch that does not read", inHome(twoSessions, damaged, records),
 		do("PullRequestWatch", "session:here", "p"), do("PullRequestWatch", "session:there", "p"), do("PullRequestWatches"), do("WatchedSessionPullRequests"), do("PullRequestWatchesTo", "session:there"),
 		do("StopPullRequestWatch", "session:there", "p"), do("PullRequestWatches"))
+}
+
+func bytesWatchScene(t *testing.T) scene {
+	do := storeplay.Do
+	watch := `INSERT INTO pull_request_watches (address, session_id, pr_id, mode, reviewer, created_at, cursor_json, last_error, feedback_error) VALUES ('session:here', 'here', 'p', 'green', '', '', '{}', CAST(x'6768ff' AS TEXT), CAST(x'e28061' AS TEXT))`
+	record := `INSERT INTO session_pull_requests (session_id, pr_id, repository, number, url, created_at, title, head_branch) VALUES ('here', 'p', 'a/b', 1, 'u', '', CAST(x'74ff' AS TEXT), CAST(x'62ff' AS TEXT))`
+	return aScene(t, "a watch with words that are not text", inHome(twoSessions, watch, record),
+		do("PullRequestWatches"), do("PullRequestWatch", "session:here", "p"), do("WatchedSessionPullRequests"), do("PullRequestWatchesTo", "session:here"))
 }

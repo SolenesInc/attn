@@ -791,6 +791,7 @@ export const Ask = Native.component({
         mentioned: mentionedIn(pairingId, {
           seeds: mentions.list.map(({ seed_id }) => seed_id),
           sessions: [],
+          slugs: [],
         }),
         ages: false,
       }),

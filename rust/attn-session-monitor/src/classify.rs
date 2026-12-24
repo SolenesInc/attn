@@ -14,6 +14,7 @@ use attn_transcript::transcript::extract_last_assistant_message;
 use crate::evidence::classifier_verdict;
 use crate::pausepoints;
 use crate::registry::{ClassifyRequest, Monitor};
+use crate::stops::ClassifyingTurn;
 use crate::trace::STATE_SOURCE_CLASSIFIER;
 
 #[cfg(test)]
@@ -164,17 +165,17 @@ impl Monitor {
             judged_turn: self.lock().classified_turn.clone(),
             unjudged,
         };
-        let reply = self.take_last_reply(ctx, &agent, &path, &ask).await;
+        let taken = self.take_last_reply(ctx, &agent, &path, &ask).await;
+        let (reply, _classifying) = match taken {
+            Ok((reply, classifying)) => (Ok(reply), classifying),
+            Err(err) => (Err(err), None),
+        };
         if let Err(err) = &reply {
             self.log(format!(
                 "classifySessionState: transcript read failed for {label}: {err} (transcript={path})"
             ));
         }
-        let classifies = reply.as_ref().is_ok_and(|reply| !reply.turn.is_empty());
         self.classify_reply(started, reply, stop).await;
-        if classifies {
-            self.lock().classifying_turn.clear();
-        }
     }
 
     pub async fn classify_message(self: &Arc<Self>, last_message: &str, stop: StopClassification) {
@@ -304,13 +305,15 @@ impl Monitor {
         agent: &str,
         path: &str,
         ask: &VerdictAsk,
-    ) -> Result<AssistantReply, Error> {
+    ) -> Result<(AssistantReply, Option<ClassifyingTurn>), Error> {
         let mut reply = self.last_reply(ctx, agent, path, ask).await?;
         reply.turn = reply.turn.trim().into();
-        if !reply.turn.is_empty() && !self.begin_classifying_turn(&reply.turn) {
-            return Err(NoNewAssistantTurn.into());
+        if reply.turn.is_empty() {
+            return Ok((reply, None));
         }
-        Ok(reply)
+        let classifying = self.begin_classifying_turn(&reply.turn);
+        let classifying = classifying.ok_or(NoNewAssistantTurn)?;
+        Ok((reply, Some(classifying)))
     }
 
     async fn last_reply(

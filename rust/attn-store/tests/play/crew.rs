@@ -388,21 +388,15 @@ async fn member_answer(store: &Store, op: &str, given: &mut Given<'_>) -> Option
         "MoveCrewHome" => {
             let home = home_move(given);
             let now = given.time().expect("a time");
-            let moved = store.move_crew_home(store.documents().writing(), home, now, given.facts());
+            let moved = store.move_crew_home(home, now, given.facts());
             documented(moved.await).map(written)
         }
         "RenameCrewMemberMovingHome" => {
             let (key, name) = (given.text(), given.text());
             let home = home_move(given);
             let now = given.time().expect("a time");
-            let renamed = store.rename_crew_member_moving_home(
-                store.documents().writing(),
-                &key,
-                &name,
-                home,
-                now,
-                given.facts(),
-            );
+            let renamed =
+                store.rename_crew_member_moving_home(&key, &name, home, now, given.facts());
             documented(renamed.await).map(|(previous, done)| json!([previous, written(done)]))
         }
         "MemberLatestSession" => store

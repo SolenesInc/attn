@@ -396,9 +396,13 @@ pub const MAX_PLACED_DELIVERIES: usize = 65_536;
 
 pub(crate) const TARGET_CHANGED: &str = "the input target changed before terminal delivery";
 
-/// A placement that began, and what the lane held then.
 struct Begun {
     placing: Placing,
+    standing: Standing,
+}
+
+/// How the session stood when it let a delivery through.
+struct Standing {
     during_question: bool,
     steering: bool,
     epoch: u64,
@@ -445,22 +449,19 @@ impl Monitor {
     /// The monitor's lock, once no text of attn's waits in the terminal for its Enter.
     pub(crate) async fn await_submit(self: &Arc<Self>, contended: bool) -> Locked<'_> {
         self.lane_when(
-            |locked| {
-                let mut lanes = std::iter::once(&locked.input).chain(&locked.replaced_inputs);
-                lanes
-                    .find(|lane| lane.submitting)
-                    .map(|lane| lane.changed.clone())
-            },
+            |locked| locked.submitting_lane().map(|lane| lane.changed.clone()),
             contended.then_some(pausepoints::SESSION_INPUT_LANE_CONTENDED),
         )
         .await
     }
 
-    /// The monitor's lock, once no placement is under way. The pause point is where a caller that must wait stops first.
+    /// The monitor's lock, once no placement is under way and no text of a replaced lane waits for its Enter. The pause point
+    /// is where a caller that must wait stops first.
     pub(crate) async fn await_placement(self: &Arc<Self>, waits: &'static str) -> Locked<'_> {
         let placing = |locked: &Locked<'_>| {
-            let lane = &locked.input;
-            lane.placing.then(|| lane.changed.clone())
+            let own = locked.input.placing.then_some(&locked.input);
+            let lane = own.or_else(|| locked.submitting_lane());
+            lane.map(|lane| lane.changed.clone())
         };
         self.lane_when(placing, Some(waits)).await
     }
@@ -596,11 +597,14 @@ impl Monitor {
         held: &mut Option<Placing>,
     ) -> (Attempt, Option<RunRef>) {
         let lane = begun.placing.lane;
-        let over_conversation = self.place_over_conversation(ctx, delivery, &begun).await;
+        let over_conversation = self
+            .place_over_conversation(ctx, delivery, &mut begun)
+            .await;
         let attempt = match over_conversation {
             Some(attempt) => attempt,
             None => {
-                let refused = self.lock().refuse_typing(delivery, begun.during_question);
+                let during_question = begun.standing.during_question;
+                let refused = self.lock().refuse_typing(delivery, during_question);
                 match refused {
                     Some(attempt) => attempt,
                     None => self.place_pty(ctx, delivery, lane).await,
@@ -627,14 +631,21 @@ impl Monitor {
         self: &Arc<Self>,
         ctx: &CancelCtx,
         delivery: &Delivery,
-        begun: &Begun,
+        begun: &mut Begun,
     ) -> Option<Attempt> {
-        let input = {
-            let mut locked = self.lock();
-            let asked_in_turn = locked.lane(begun.placing.lane).question_in_turn;
-            delivery.input(begun.during_question, asked_in_turn)
-        };
         let facts = self.session_facts().await;
+        let input = {
+            let locked = self.lock();
+            if locked.input.id != begun.placing.lane {
+                return Some(Attempt::deferred(InputError::LaneClosed));
+            }
+            begun.standing = match locked.lets_through(delivery) {
+                Ok(standing) => standing,
+                Err(attempt) => return Some(*attempt),
+            };
+            let asked_in_turn = locked.input.question_in_turn;
+            delivery.input(begun.standing.during_question, asked_in_turn)
+        };
         pausepoint::at(pausepoints::SESSION_INPUT_DELIVERING).await;
         let conversation = self.registry.host.conversation(&facts);
         let custody = match delivery.compact {
@@ -752,6 +763,11 @@ impl Locked<'_> {
         }
     }
 
+    fn submitting_lane(&self) -> Option<&Lane> {
+        let mut lanes = std::iter::once(&self.input).chain(&self.replaced_inputs);
+        lanes.find(|lane| lane.submitting)
+    }
+
     fn end_placing(&mut self, id: u64) {
         let lane = self.lane(id);
         if lane.id != id {
@@ -784,6 +800,27 @@ impl Locked<'_> {
         if let Some(placed) = self.input.placed.get(&id) {
             return Err(Box::new(placed.clone()));
         }
+        let standing = self.lets_through(delivery)?;
+        let placed = self.input.placed.len();
+        if placed >= MAX_PLACED_DELIVERIES {
+            return Err(Box::new(Attempt::failed(InputError::Other(format!(
+                "session {}: max_placed_deliveries={MAX_PLACED_DELIVERIES}, asked for {}; reload the agent to reset its input lane",
+                self.session,
+                placed + 1
+            )))));
+        }
+        self.input.placing = true;
+        Ok(Begun {
+            placing: Placing {
+                monitor: Some(self.monitor.clone()),
+                lane: self.input.id,
+            },
+            standing,
+        })
+    }
+
+    /// Asked again after each wait before the delivery is handed over.
+    fn lets_through(&self, delivery: &Delivery) -> Result<Standing, Box<Attempt>> {
         let deferred = |err| Err(Box::new(Attempt::deferred(err)));
         let failed = |err| Err(Box::new(Attempt::failed(err)));
         if self.input.stopped {
@@ -806,25 +843,12 @@ impl Locked<'_> {
         {
             return deferred(err);
         }
-        let placed = self.input.placed.len();
-        if placed >= MAX_PLACED_DELIVERIES {
-            return failed(InputError::Other(format!(
-                "session {}: max_placed_deliveries={MAX_PLACED_DELIVERIES}, asked for {}; reload the agent to reset its input lane",
-                self.session,
-                placed + 1
-            )));
-        }
         if !self.delivery_target_matches(delivery) {
             return failed(InputError::other(
                 "the input's driver run or native conversation has ended",
             ));
         }
-        self.input.placing = true;
-        Ok(Begun {
-            placing: Placing {
-                monitor: Some(self.monitor.clone()),
-                lane: self.input.id,
-            },
+        Ok(Standing {
             during_question,
             steering: self.input.run.is_some() || during_question,
             epoch: self.input.epoch,
@@ -863,7 +887,7 @@ impl Locked<'_> {
         attempt: &Attempt,
         begun: &Begun,
     ) -> Option<RunRef> {
-        let id = begun.placing.lane;
+        let (id, standing) = (begun.placing.lane, &begun.standing);
         let lane = self.lane(id);
         lane.placed.insert(delivery.id.to_string(), attempt.clone());
         if delivery.compact && delivery.origin.source == COMPACTING_CLOSE {
@@ -873,21 +897,21 @@ impl Locked<'_> {
             let now = self.wall();
             self.run_heard_user(now);
         }
-        if begun.steering {
+        if standing.steering {
             self.run_steered();
         }
         if delivery.carries_capture() {
             if attempt.held {
                 self.runs.capture_next_prompt = true;
             } else {
-                let next = u64::from(!begun.run_open);
-                self.capture_answered_by(begun.runs_started + next);
+                let next = u64::from(!standing.run_open);
+                self.capture_answered_by(standing.runs_started + next);
             }
         }
         let credited = self.took(delivery, begun);
-        if !begun.steering && !attempt.steered {
+        if !standing.steering && !attempt.steered {
             let lane = self.lane(id);
-            let started = lane.epoch != begun.epoch;
+            let started = lane.epoch != standing.epoch;
             if !delivery.origin.user {
                 let notification = delivery.notification();
                 match &mut lane.run {
@@ -928,7 +952,7 @@ impl Locked<'_> {
             self.credit_open_run();
             return Some(reference);
         }
-        if lane.epoch == begun.epoch {
+        if lane.epoch == begun.standing.epoch {
             lane.credit_next_run = true;
         }
         None

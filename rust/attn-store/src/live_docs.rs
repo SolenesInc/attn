@@ -40,7 +40,7 @@ pub struct LiveDocCollab {
 fn op(row: &Row) -> rusqlite::Result<LiveDocOp> {
     Ok(LiveDocOp {
         rev: row.get(0)?,
-        entry: row.get(1)?,
+        entry: row.unaltered(1)?,
     })
 }
 
@@ -121,8 +121,8 @@ impl Store {
                 Ok(LiveDoc {
                     path: path.clone(),
                     written_rev: row.get(0)?,
-                    written: row.get(1)?,
-                    reconcile: row.get(2)?,
+                    written: row.unaltered(1)?,
+                    reconcile: row.unaltered(2)?,
                     ops: Vec::new(),
                 })
             };

@@ -161,11 +161,12 @@ export const PushControlState = Schema.Union([
 ])
 export type PushControlState = typeof PushControlState.Type
 
-/** The seeds and sessions that a screen's texts name. */
+/** The seeds and sessions that a screen's texts name, and their words that may be a seed's slug. */
 export const Mentioned = Schema.Struct({
   pairingId: Schema.String,
   seeds: Schema.Array(Schema.String),
   sessions: Schema.Array(Schema.String),
+  slugs: Schema.Array(Schema.String),
 })
 export type Mentioned = typeof Mentioned.Type
 
@@ -175,6 +176,10 @@ export const LookedUp = Schema.Union([
   Schema.Struct({ found: Schema.Literal('seed'), status: SeedStatus }),
 ])
 export type LookedUp = typeof LookedUp.Type
+
+/** The seed that the home last named for a slug, and whether the phone asked since the home's garden changed. */
+export const SlugLookedUp = Schema.Struct({ seedId: Schema.NullOr(Schema.String), asked: Schema.Boolean })
+export type SlugLookedUp = typeof SlugLookedUp.Type
 
 export const SeedVisuals = Schema.Struct({
   markdowns: Schema.Array(Schema.String),
@@ -268,6 +273,7 @@ export const OwnerModel = Schema.Struct({
   gardenChanges: Schema.Record(Schema.String, Schema.Finite),
   seedVisuals: Schema.Array(SeedVisuals),
   lookedUp: Schema.Record(Schema.String, LookedUp),
+  slugs: Schema.Record(Schema.String, SlugLookedUp),
   waitRequests: Schema.Record(Schema.String, WaitRequest),
   pushToken: Schema.NullOr(PushToken),
   pushNote: Schema.String,
@@ -464,6 +470,12 @@ const ownerCases = {
   ShowedSeeds: { visuals: Schema.Array(SeedVisuals) },
   SucceededLookUp: { pairingId: Schema.String, answers: Schema.Record(Schema.String, LookedUp) },
   FailedLookUp: { pairingId: Schema.String, ids: Schema.Array(Schema.String) },
+  SucceededLookUpSlugs: {
+    pairingId: Schema.String,
+    slugs: Schema.Array(Schema.String),
+    seeds: Schema.Array(Schema.Struct({ id: Schema.String, slug: Schema.String, status: SeedStatus })),
+  },
+  FailedLookUpSlugs: { pairingId: Schema.String, slugs: Schema.Array(Schema.String) },
 }
 
 const screenCases = {

@@ -7,7 +7,7 @@ use attn_garden::inbox::Item;
 use attn_protocol::go_values::{STATUS_GROWING, STATUS_PARKED, STATUS_PLANTED};
 use attn_protocol::{AskAnswer, AskReference, AskReply, AskThread, AttachmentOwner, SessionID};
 use attn_rt::bus::Event;
-use attn_rt::docstore::{self, DocError, Write, Writing, Written};
+use attn_rt::docstore::{self, DocError, Write, Written};
 use attn_rt::golang;
 use rusqlite::{
     Connection, OptionalExtension, Params, ToSql, Transaction, params, params_from_iter,
@@ -322,7 +322,6 @@ pub(crate) fn as_go_writes(answers: &[AskAnswer]) -> Vec<AskAnswer> {
 
 pub(crate) fn commit_note(
     files: &Files,
-    writing: &Writing,
     beside: NoteBeside,
     rows: impl FnOnce(&Transaction) -> Result<()>,
 ) -> Result<(Written, Vec<i64>)> {
@@ -331,6 +330,7 @@ pub(crate) fn commit_note(
     let tx = files
         .begin()
         .doing(|| format!("store: writing {address}"))?;
+    let writing = files.store.documents.writing();
     let written = writing.commit(&tx, &[note], now).map_err(document_error)?;
     rows(&tx)?;
     let events: Vec<Event> = events
@@ -555,7 +555,6 @@ impl Store {
     #[allow(clippy::too_many_arguments)]
     pub async fn reply_to_ask_with_note(
         &self,
-        writing: Writing,
         profile: &str,
         id: &str,
         reply: AskReply,
@@ -567,7 +566,7 @@ impl Store {
         self.0
             .locked(move |files| {
                 let now = note.now;
-                commit_note(files, &writing, note, |tx| {
+                commit_note(files, note, |tx| {
                     reply_to(tx, &profile, &id, &reply, answer.as_ref(), now)?;
                     append(tx, &extra, now)?;
                     Ok(())

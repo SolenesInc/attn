@@ -233,7 +233,7 @@ func (d *Daemon) homeGatewaySeedGet(conn *homeGatewayConn, command homegateway.H
 
 func (d *Daemon) homeGatewaySeedLookup(conn *homeGatewayConn, command homegateway.HomeGatewaySeedLookup) error {
 	result := homegateway.HomeGatewaySeedLookupResult{Event: "seed_lookup_result", RequestID: command.RequestID, Seeds: []homegateway.HomeGatewaySeed{}}
-	read, found, err := d.lookUpSeeds(conn.phone.ProfileID, command.Ids, nil)
+	read, found, err := d.lookUpSeeds(conn.phone.ProfileID, command.Ids, command.Slugs)
 	if err != nil {
 		result.Error = protocol.Ptr(err.Error())
 	}

@@ -13,11 +13,10 @@ use attn_rt::golang;
 use attn_store::{
     DelegationChanges, DelegationHandoverSnapshot, DelegationOperationRecord,
     DelegationPreferencesNote, DelegationPreferencesRevision, GardenSeedBellDelivery,
-    GardenSeedMailboxItem, InboxKey, LegacyTaskRecord, NotebookFolderKey, Result,
+    GardenSeedMailboxItem, InboxKey, JobRecord, LegacyTaskRecord, NotebookFolderKey, Result,
     SeedChangeEffects, SeedWait, Store, WaitEnding,
 };
 use parking_lot::Mutex;
-use rusqlite::Transaction;
 use serde_json::{Value, json};
 
 use super::{Given, time, told};
@@ -50,13 +49,24 @@ fn ending(given: &Value) -> Option<WaitEnding> {
     })
 }
 
-fn adopt(tx: &Transaction) -> Result<()> {
-    let zero = golang::sortable(golang::zero_time());
-    tx.execute(
-        "INSERT OR IGNORE INTO jobs (id, kind, state, scheduled_at, created_at, updated_at) VALUES ('', '', '', ?1, ?1, ?1)",
-        [zero],
-    )?;
-    Ok(())
+fn adopted() -> JobRecord {
+    JobRecord {
+        id: String::new(),
+        kind: String::new(),
+        unique_key: String::new(),
+        priority: 0,
+        payload: String::new(),
+        result: String::new(),
+        state: String::new(),
+        attempts: 0,
+        max_attempts: 0,
+        scheduled_at: golang::zero_time(),
+        last_error: String::new(),
+        last_diagnostic: String::new(),
+        requeued: false,
+        created_at: golang::zero_time(),
+        updated_at: golang::zero_time(),
+    }
 }
 
 fn item(given: &Value) -> Item {
@@ -475,9 +485,9 @@ async fn others(store: &Store, op: &str, given: &mut Given<'_>, heard: &Heard) -
     Ok(match op {
         "MigrateLegacyTasks" => {
             given.hook();
-            let moved = store.migrate_legacy_tasks(move |tx, record| {
+            let moved = store.migrate_legacy_tasks(move |record| {
                 heard.lock().push(legacy_task(&record));
-                adopt(tx)
+                adopted()
             });
             told(moved.await?)?
         }

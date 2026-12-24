@@ -19,6 +19,11 @@ impl<'a> Row<'a> {
         scan(self.0, column)
     }
 
+    /// For a text that is written back whole. One that is not UTF-8 is an error, so no save puts U+FFFD in its place.
+    pub fn unaltered<T: FromSql>(&self, column: usize) -> Result<T> {
+        self.0.get(column)
+    }
+
     /// None for a column that is null or empty.
     pub fn filled(&self, column: usize) -> Result<Option<String>> {
         let text: Option<String> = self.get(column)?;

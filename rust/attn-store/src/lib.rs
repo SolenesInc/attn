@@ -108,7 +108,7 @@ mod writes;
 
 pub use activity::SessionActivity;
 pub use adoption::{Adoption, AdoptionOutcome};
-pub use analytics::{AnalyticsPage, AnalyticsRow, AnalyticsStatus, UnsentAnalytics, VentRows};
+pub use analytics::{AnalyticsPage, AnalyticsRow, AnalyticsStatus, UnsentAnalytics};
 pub use artifacts::{Artifact, ArtifactOwner, ArtifactPublish, ArtifactVersion};
 pub use ask_command_runs::AskCommandRun;
 pub use asks::{Ask, AskAmendment, NoteBeside};

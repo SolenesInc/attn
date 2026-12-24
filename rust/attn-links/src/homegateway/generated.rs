@@ -9,7 +9,7 @@ use attn_rt::gojson;
 use serde::Serialize;
 use serde_json::Value;
 
-pub const API_VERSION: i64 = 40;
+pub const API_VERSION: i64 = 41;
 pub const OLDEST_API_VERSION: i64 = 10;
 
 pub type HomeGatewayActionOutcome = String;
@@ -1312,6 +1312,8 @@ gojson::from_json! {
         pub cmd: String,
         pub ids: Vec<String>,
         pub request_id: String,
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        pub slugs: Vec<String>,
     }
 
     #[derive(Clone, PartialEq, Serialize)]

@@ -4,9 +4,8 @@
 use std::future::poll_fn;
 use std::sync::Arc;
 use std::task::Poll;
-use std::time::Duration;
 
-use attn_harness::harness::Voice;
+use attn_harness::harness::{Signals, TurnStarts, Voice};
 use attn_rt::{CancelCtx, clock};
 use attn_session_monitor::*;
 use support::world::{Gate, HUB, Session, session};
@@ -47,11 +46,57 @@ async fn the_user_types_only_after_the_enter_of_a_text_on_a_lane_that_was_reset(
     assert_eq!(*world.typed.lock(), ["mail", "\r", "x"]);
 }
 
+/// Two texts, the second on the lane that replaced the first's. The second is let on it before the first is pasted, or while
+/// the first waits for its Enter.
+async fn a_second_text_waits_for_the_enter_of_the_first(begins_before_the_paste: bool) {
+    let Session { world, monitor, .. } = session(Policy::default()).await;
+    let (paste, enter, live) = (Gate::new(), Gate::new(), Gate::new());
+    *world.paste.lock() = Some(paste.clone());
+    *world.enter.lock() = Some(enter.clone());
+    let first = place(&monitor, mail("first"));
+    paste.reached().await;
+    monitor.reset_input().await;
+    monitor.set_terminals("", vec!["terminal".into(), "other".into()]);
+    *world.live.lock() = Some(live.clone());
+
+    let ctx = CancelCtx::background();
+    let mut second = Box::pin(monitor.place(&ctx, mail("second")));
+    if begins_before_the_paste {
+        assert!(waits(&mut second).await);
+        live.reached().await;
+    }
+    paste.open();
+    enter.reached().await;
+    live.open();
+    live.open();
+    assert!(waits(&mut second).await);
+    assert_eq!(paste.waiting(), 0, "a text pasted into the one before it");
+    if !begins_before_the_paste {
+        assert_eq!(*world.offered.lock(), ["first"]);
+    }
+
+    paste.open();
+    enter.open();
+    enter.open();
+    assert_eq!(second.await.stage, Stage::Placed);
+    assert_eq!(first.await.unwrap().stage, Stage::Placed);
+    assert_eq!(*world.typed.lock(), ["first", "\r", "second", "\r"]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_text_on_a_fresh_lane_waits_for_the_enter_on_the_lane_before_it() {
+    a_second_text_waits_for_the_enter_of_the_first(false).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_text_let_on_a_fresh_lane_before_the_paste_waits_for_that_enter_too() {
+    a_second_text_waits_for_the_enter_of_the_first(true).await;
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_text_waits_while_the_user_types_unless_it_may_go_over_what_they_type() {
     let Session { world, monitor, .. } = session(Policy::default()).await;
-    let now = clock::process().now();
-    *world.typed_at.lock() = Some(now - QUIET_WINDOW + Duration::from_secs(1));
+    *world.typed_at.lock() = Some(clock::process().monotonic());
     let typing = place(&monitor, mail("mail")).await.unwrap();
     assert_eq!(typing.stage, Stage::Deferred);
     assert!(matches!(typing.err, Some(InputError::UserTyping(Some(_)))));
@@ -60,7 +105,8 @@ async fn a_text_waits_while_the_user_types_unless_it_may_go_over_what_they_type(
     let mut answer = mail("answer");
     answer.allow_user_composer = true;
     assert_eq!(place(&monitor, answer).await.unwrap().stage, Stage::Placed);
-    *world.typed_at.lock() = Some(now - QUIET_WINDOW);
+    let hub = HUB.get().unwrap();
+    hub.command("advance 30s", "advanced 30s");
     let quiet = place(&monitor, mail("mail")).await.unwrap();
     assert_eq!(quiet.stage, Stage::Placed);
     assert_eq!(*world.typed.lock(), ["answer", "\r", "mail", "\r"]);
@@ -83,13 +129,71 @@ async fn a_run_that_starts_before_the_enter_is_the_run_of_the_mail() {
     assert!(monitor.snapshot().notification_run);
 }
 
+/// A session that asks which of its terminals is live, and the gate where it asks.
+async fn session_of_two_terminals(policy: Policy) -> (Session, Arc<Gate>) {
+    let session = session(policy).await;
+    let terminals = vec!["terminal".into(), "other".into()];
+    session.monitor.set_terminals("", terminals);
+    let live = Gate::new();
+    *session.world.live.lock() = Some(live.clone());
+    (session, live)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_delivery_is_not_offered_to_the_harness_once_its_run_has_ended() {
+    let (Session { world, monitor, .. }, live) = session_of_two_terminals(Policy::default()).await;
+    monitor.begin_run("plugin", "first", "").await;
+    let mut delivery = mail("mail");
+    delivery.expected_driver_run = "first".into();
+    let placing = place(&monitor, delivery);
+    live.reached().await;
+    monitor.begin_run("plugin", "second", "").await;
+    live.open();
+    assert_eq!(placing.await.unwrap().stage, Stage::Failed);
+    assert!(world.offered.lock().is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_delivery_waits_for_a_question_asked_before_it_is_offered() {
+    let (Session { world, monitor, .. }, live) = session_of_two_terminals(Policy::default()).await;
+    let placing = place(&monitor, mail("mail"));
+    live.reached().await;
+    let asks = Change::new("pending_approval", Cause::LiveSignal);
+    monitor.apply_state(asks).await;
+    live.open();
+    live.open();
+    let attempt = placing.await.unwrap();
+    assert_eq!(attempt.stage, Stage::Deferred);
+    assert_eq!(attempt.err, Some(InputError::BlockedByApproval));
+    assert!(world.offered.lock().is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_delivery_types_nothing_into_a_harness_that_starts_again() {
+    let reports_turns = Policy {
+        signals: Signals {
+            turn_starts: TurnStarts::Reported,
+            ..Signals::default()
+        },
+        ..Policy::default()
+    };
+    let (Session { world, monitor, .. }, live) = session_of_two_terminals(reports_turns).await;
+    let placing = place(&monitor, mail("mail"));
+    live.reached().await;
+    live.open();
+    live.reached().await;
+    monitor.harness_starting("claude").await;
+    live.open();
+    let attempt = placing.await.unwrap();
+    assert_eq!(attempt.stage, Stage::Deferred);
+    assert_eq!(attempt.err, Some(InputError::HarnessStarting));
+    assert!(world.typed.lock().is_empty());
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_delivery_types_nothing_once_its_run_has_ended() {
-    let Session { world, monitor, .. } = session(Policy::default()).await;
+    let (Session { world, monitor, .. }, live) = session_of_two_terminals(Policy::default()).await;
     monitor.begin_run("plugin", "first", "").await;
-    monitor.set_terminals("", vec!["terminal".into(), "other".into()]);
-    let live = Gate::new();
-    *world.live.lock() = Some(live.clone());
     let mut delivery = mail("mail");
     delivery.expected_driver_run = "first".into();
     let placing = place(&monitor, delivery);

@@ -24,6 +24,7 @@ import {
   LoadImage,
   LoadPairings,
   LookUp,
+  LookUpSlugs,
   Owner,
   PairWithCode,
   ReconcilePush,
@@ -256,6 +257,7 @@ export const appLayers = Layer.mergeAll(
   ToggleSeedTodo.layer,
   EndWait.layer,
   LookUp.layer,
+  LookUpSlugs.layer,
   RunTiming.layer,
 )
 

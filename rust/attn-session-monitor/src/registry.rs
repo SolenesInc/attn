@@ -101,9 +101,10 @@ pub trait Host: Send + Sync {
 
     fn adapter(&self, session: &str, agent: &str) -> Arc<dyn Adapter>;
 
-    fn note_key(&self, terminal: &str, at: SystemTime);
+    /// `at` is of `Clock::monotonic`, and so is the answer of `last_key`.
+    fn note_key(&self, terminal: &str, at: Duration);
 
-    fn last_key(&self, terminal: &str) -> Option<SystemTime>;
+    fn last_key(&self, terminal: &str) -> Option<Duration>;
 
     fn enqueue_title<'a>(
         &'a self,
@@ -229,7 +230,7 @@ pub(crate) struct State {
     pub runs: RunRecorder,
     pub auto_settle: Option<AutoSettleTimer>,
     pub dismissal: Dismissal,
-    pub activity_at: Option<SystemTime>,
+    pub activity_at: Option<Duration>,
     pub transcript_watch: Option<Arc<TranscriptWatcher>>,
     /// Reconciled once the watchers have stopped, because the stop of the daemon ended them first.
     pub final_usage: Vec<UsageTracker>,

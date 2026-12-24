@@ -264,7 +264,8 @@ impl Monitor {
         proposed: &Conversation,
     ) -> Result<(Option<Arc<ConversationReceipt>>, bool), Arc<Monitor>> {
         let native = &proposed.observation.native_id;
-        let (same, in_place, recorded, linked, profile, bound_at_start, shown) = {
+        let terminal = self.named_or_own(&proposed.terminal).await;
+        let (same, in_place, recorded, linked, profile, bound_at_start) = {
             let locked = self.lock();
             let recorded = locked.conversation == *native;
             (
@@ -274,16 +275,8 @@ impl Monitor {
                 locked.watch.linked,
                 locked.profile.clone(),
                 !locked.session.is_empty(),
-                locked.shown_terminal(),
             )
         };
-        let mut terminal = proposed.terminal.clone();
-        if terminal.is_empty() {
-            terminal = self.pick(shown).await;
-        }
-        if terminal.is_empty() {
-            terminal = self.lock().watch.terminal_id.clone();
-        }
         let registry = &self.registry;
         if same {
             return Ok((registry.known.lock().receipt(&terminal, native), true));
@@ -360,6 +353,17 @@ impl Monitor {
             owner.release_save_if_idle(&view).await;
         }
         Ok((Some(receipt), published))
+    }
+
+    /// The terminal that a proposal names, or else the one that the monitor shows.
+    async fn named_or_own(self: &Arc<Self>, named: &str) -> TerminalID {
+        if !named.is_empty() {
+            return named.into();
+        }
+        match self.primary_terminal().await {
+            shown if shown.is_empty() => self.lock().watch.terminal_id.clone(),
+            shown => shown,
+        }
     }
 
     fn still_has(self: &Arc<Self>, known: &Known, terminal: &str) -> Result<(), Arc<Monitor>> {
@@ -489,29 +493,27 @@ impl Monitor {
         let _order = registry.pending_order.lock().await;
         let pending = self.lock().pending_conversations.len();
         for at in 0..pending {
-            let (saved, linked, profile, same, shown) = {
+            let named = {
                 let locked = self.lock();
                 let pending = &locked.pending_conversations[at];
                 if pending.candidate.is_some() {
                     continue;
                 }
+                pending.saved.conversation.terminal.clone()
+            };
+            let terminal = self.named_or_own(&named).await;
+            let (saved, linked, profile, same) = {
+                let locked = self.lock();
+                let pending = &locked.pending_conversations[at];
                 let native = pending.native_id();
                 (
                     pending.saved.clone(),
                     locked.watch.linked,
                     locked.profile.clone(),
                     locked.conversation.is_empty() || locked.conversation == native,
-                    locked.shown_terminal(),
                 )
             };
             let proposed = saved.conversation.clone();
-            let mut terminal = proposed.terminal.clone();
-            if terminal.is_empty() {
-                terminal = self.pick(shown).await;
-            }
-            if terminal.is_empty() {
-                terminal = self.lock().watch.terminal_id.clone();
-            }
             let mut candidate = match same {
                 true => self.clone(),
                 false => self.rebuilt_candidate(saved),
@@ -702,27 +704,24 @@ impl Monitor {
     }
 
     pub async fn session_facts(self: &Arc<Self>) -> SessionFacts {
-        let (mut facts, shown) = {
-            let locked = self.lock();
-            let observation = &locked.conversation_input.observation;
-            let conversation = match locked.conversation.is_empty() {
-                true => &observation.native_id,
-                false => &locked.conversation,
-            };
-            let facts = SessionFacts {
-                profile: locked.profile.clone(),
-                lifetime: locked.lifetime,
-                conversation: conversation.clone(),
-                path: observation.transcript_path.clone(),
-                run: locked.run_record.id.clone(),
-                run_owner: locked.run_record.owner.clone(),
-                route: locked.run_record.route.clone(),
-                ..SessionFacts::new(&*locked.session, &*locked.agent, Kind::Terminal)
-            };
-            (facts, locked.shown_terminal())
+        let terminal = self.primary_terminal().await;
+        let locked = self.lock();
+        let observation = &locked.conversation_input.observation;
+        let conversation = match locked.conversation.is_empty() {
+            true => &observation.native_id,
+            false => &locked.conversation,
         };
-        facts.terminal = self.pick(shown).await;
-        facts
+        SessionFacts {
+            terminal,
+            profile: locked.profile.clone(),
+            lifetime: locked.lifetime,
+            conversation: conversation.clone(),
+            path: observation.transcript_path.clone(),
+            run: locked.run_record.id.clone(),
+            run_owner: locked.run_record.owner.clone(),
+            route: locked.run_record.route.clone(),
+            ..SessionFacts::new(&*locked.session, &*locked.agent, Kind::Terminal)
+        }
     }
 
     /// Goes on as the candidate did, whose conversation got no session of its own.

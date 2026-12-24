@@ -1,11 +1,11 @@
 use std::collections::HashSet;
 use std::sync::{Arc, OnceLock, Weak};
-use std::time::{Duration, SystemTime};
+use std::time::Duration;
 
 use attn_git::git::BranchInfo;
 use attn_harness::Error;
-use attn_harness::harness::Conversation;
 use attn_harness::harness::*;
+use attn_harness::harness::{Command, Conversation};
 use attn_rt::{CancelCtx, Clock, Lifetime as Life, clock};
 use attn_session_monitor::Host;
 use attn_session_monitor::*;
@@ -52,8 +52,10 @@ impl Gate {
 
 #[derive(Default)]
 pub struct World {
-    pub typed_at: Mutex<Option<SystemTime>>,
+    pub typed_at: Mutex<Option<Duration>>,
     pub typed: Mutex<Vec<String>>,
+    /// The texts that the harness was asked to take over its conversation.
+    pub offered: Mutex<Vec<String>>,
     pub paste: Mutex<Option<Arc<Gate>>>,
     pub enter: Mutex<Option<Arc<Gate>>>,
     pub live: Mutex<Option<Arc<Gate>>>,
@@ -177,11 +179,12 @@ impl Saver for World {
     }
 }
 
-struct Refuses(bool);
+struct TestConversation(Arc<World>);
 
-impl Conversation for Refuses {
+impl Conversation for TestConversation {
     fn deliver<'a>(&'a self, _ctx: &'a CancelCtx, input: Input) -> BoxFuture<'a, Custody> {
-        let refuses = self.0 && input.turn == TurnUse::Steer;
+        let refuses = *self.0.refuses_steers.lock() && input.turn == TurnUse::Steer;
+        self.0.offered.lock().push(input.text);
         Box::pin(async move {
             Custody {
                 outcome: match refuses {
@@ -199,6 +202,76 @@ impl Conversation for Refuses {
 
     fn can_compact(&self) -> BoxFuture<'_, Result<(), Error>> {
         Box::pin(async { Ok(()) })
+    }
+}
+
+/// A harness that offers nothing beyond a terminal.
+struct TestAdapter;
+
+impl Adapter for TestAdapter {
+    fn facts(&self) -> AdapterFacts {
+        AdapterFacts::default()
+    }
+
+    fn health<'a>(&'a self, _: &'a CancelCtx) -> BoxFuture<'a, Health> {
+        unimplemented!()
+    }
+
+    fn models<'a>(
+        &'a self,
+        _: &'a CancelCtx,
+        _: &'a str,
+        _: bool,
+    ) -> BoxFuture<'a, Result<Models, Error>> {
+        unimplemented!()
+    }
+
+    fn plan(&self, _: &LaunchRequest) -> Result<Planned, Error> {
+        unimplemented!()
+    }
+
+    fn launch<'a>(
+        &'a self,
+        _: &'a CancelCtx,
+        _: LaunchRequest,
+    ) -> BoxFuture<'a, Result<Command, Error>> {
+        unimplemented!()
+    }
+
+    fn conversation(&self, _: &SessionFacts) -> Box<dyn Conversation> {
+        unimplemented!()
+    }
+
+    fn end<'a>(&'a self, _: &'a CancelCtx, _: Ending) -> BoxFuture<'a, ()> {
+        unimplemented!()
+    }
+
+    fn terminal<'a>(&'a self, _: &'a str, _: TerminalEvent) -> BoxFuture<'a, ()> {
+        unimplemented!()
+    }
+
+    fn start<'a>(&'a self, _: &'a CancelCtx) -> BoxFuture<'a, Result<(), Error>> {
+        unimplemented!()
+    }
+
+    fn recover<'a>(&'a self, _: &'a CancelCtx, _: RecoverPoint) -> BoxFuture<'a, ()> {
+        unimplemented!()
+    }
+
+    fn setting_changed<'a>(&'a self, _: &'a str) -> BoxFuture<'a, ()> {
+        unimplemented!()
+    }
+
+    fn released<'a>(&'a self, _: &'a str) -> BoxFuture<'a, ()> {
+        unimplemented!()
+    }
+
+    fn stop(&self) -> BoxFuture<'_, ()> {
+        unimplemented!()
+    }
+
+    fn conversations(&self) -> Arc<dyn ConversationStore> {
+        unimplemented!()
     }
 }
 
@@ -297,7 +370,7 @@ impl Host for TestHost {
     }
 
     fn conversation(&self, _facts: &SessionFacts) -> Box<dyn Conversation> {
-        Box::new(Refuses(*self.world.refuses_steers.lock()))
+        Box::new(TestConversation(self.world.clone()))
     }
 
     fn locate_transcript(&self, conversation: ConversationRef) -> BoxFuture<'_, String> {
@@ -305,12 +378,12 @@ impl Host for TestHost {
     }
 
     fn adapter(&self, _session: &str, _agent: &str) -> Arc<dyn Adapter> {
-        unimplemented!()
+        Arc::new(TestAdapter)
     }
 
-    fn note_key(&self, _terminal: &str, _at: SystemTime) {}
+    fn note_key(&self, _terminal: &str, _at: Duration) {}
 
-    fn last_key(&self, _terminal: &str) -> Option<SystemTime> {
+    fn last_key(&self, _terminal: &str) -> Option<Duration> {
         *self.world.typed_at.lock()
     }
 

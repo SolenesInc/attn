@@ -12,6 +12,7 @@ use crate::mirror_store::clear_analytics_outbox;
 use crate::sql::{Row, Sql};
 use crate::store::Store;
 use crate::timestamps::parse_store_time;
+use crate::vents::{VENT_COLUMNS, Vent, vents_of};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct AnalyticsRow {
@@ -38,13 +39,6 @@ pub struct AnalyticsStatus {
     pub bytes: i64,
     pub waiting: i64,
     pub last_sent_at: Option<SystemTime>,
-}
-
-/// What marking records sent takes from vents.go: the columns of a vent, and how a row of them reads.
-#[derive(Clone, Copy)]
-pub struct VentRows<V> {
-    pub columns: &'static str,
-    pub read: fn(&Row) -> rusqlite::Result<V>,
 }
 
 const STALE_ANALYTICS_GENERATION: &str = "these analytics records come from before this home last turned analytics off, cleared its record or forgot its install; the outpost drops them when it next hears from the home";
@@ -191,12 +185,11 @@ impl Store {
     }
 
     /// Marks the records sent, and returns the vents that went with them.
-    pub async fn mark_analytics_sent<V: Send + 'static>(
+    pub async fn mark_analytics_sent(
         &self,
         records: Vec<Record>,
         at: SystemTime,
-        vents: VentRows<V>,
-    ) -> Result<Vec<V>> {
+    ) -> Result<Vec<Vent>> {
         self.0
             .locked(move |files| {
                 let sent_at = golang::sortable(at);
@@ -208,10 +201,9 @@ impl Store {
                 let tx = files.begin()?;
                 let query = format!(
                     "UPDATE vents SET sent_at = ? WHERE sent_at IS NULL AND outbox_seq IN (
-		SELECT json_extract(value, '$[1]') FROM json_each(?) WHERE json_extract(value, '$[0]') = ?) RETURNING {}",
-                    vents.columns
+		SELECT json_extract(value, '$[1]') FROM json_each(?) WHERE json_extract(value, '$[0]') = ?) RETURNING {VENT_COLUMNS}"
                 );
-                let sent = tx.all(&query, params![sent_at, keys, Stream::VENT], vents.read)?;
+                let sent = vents_of(&tx, &query, params![sent_at, keys, Stream::VENT])?;
                 tx.exec(
                     "UPDATE analytics_outbox SET sent_at = ? WHERE sent_at IS NULL AND (stream, seq) IN (
 		SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]') FROM json_each(?))",
