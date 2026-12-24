@@ -6492,6 +6492,153 @@
      }
     ]
    }
+  },
+  {
+   "name": "a watch with words that are not text",
+   "seeds": [
+    {
+     "file": "home",
+     "sql": "INSERT INTO sessions (id, user_label, directory, agent, profile_id, host) VALUES ('here', 'Here', '/srv', 'claude', 'profile-00000000-0000-0000-0000-000000000000', '00000000-0000-0000-0000-000000000000'), ('there', 'There', '/srv', 'codex', 'profile-work', '00000000-0000-0000-0000-000000000000')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO pull_request_watches (address, session_id, pr_id, mode, reviewer, created_at, cursor_json, last_error, feedback_error) VALUES ('session:here', 'here', 'p', 'green', '', '', '{}', CAST(x'6768ff' AS TEXT), CAST(x'e28061' AS TEXT))"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO session_pull_requests (session_id, pr_id, repository, number, url, created_at, title, head_branch) VALUES ('here', 'p', 'a/b', 1, 'u', '', CAST(x'74ff' AS TEXT), CAST(x'62ff' AS TEXT))"
+    }
+   ],
+   "calls": [
+    {
+     "op": "PullRequestWatches",
+     "args": [],
+     "answer": [
+      {
+       "created_at": "",
+       "cursor": {
+        "head_observed_at": null,
+        "initialized": false
+       },
+       "feedback_error": "��a",
+       "last_checked_at": "",
+       "last_error": "gh�",
+       "mode": "green",
+       "outage_active": false,
+       "prid": "p",
+       "readiness_reason": "",
+       "readiness_state": "",
+       "reviewer": "",
+       "session_id": "here",
+       "settling_until": "",
+       "to": "session:here"
+      }
+     ]
+    },
+    {
+     "op": "PullRequestWatch",
+     "args": [
+      "session:here",
+      "p"
+     ],
+     "answer": [
+      {
+       "created_at": "",
+       "cursor": {
+        "head_observed_at": null,
+        "initialized": false
+       },
+       "feedback_error": "��a",
+       "last_checked_at": "",
+       "last_error": "gh�",
+       "mode": "green",
+       "outage_active": false,
+       "prid": "p",
+       "readiness_reason": "",
+       "readiness_state": "",
+       "reviewer": "",
+       "session_id": "here",
+       "settling_until": "",
+       "to": "session:here"
+      },
+      true
+     ]
+    },
+    {
+     "op": "WatchedSessionPullRequests",
+     "args": [],
+     "answer": [
+      {
+       "ci_status": "",
+       "created_at": "",
+       "draft": false,
+       "head_branch": "b�",
+       "head_sha": "",
+       "last_activity_at": "",
+       "mergeable_state": "",
+       "number": 1,
+       "prid": "p",
+       "repository": "a/b",
+       "review_status": "",
+       "session_id": "here",
+       "state": "open",
+       "status_checked_at": "",
+       "status_fetched_at": "",
+       "title": "t�",
+       "url": "u"
+      }
+     ]
+    },
+    {
+     "op": "PullRequestWatchesTo",
+     "args": [
+      "session:here"
+     ],
+     "answer": [
+      {
+       "record": {
+        "ci_status": "",
+        "created_at": "",
+        "draft": false,
+        "head_branch": "b�",
+        "head_sha": "",
+        "last_activity_at": "",
+        "mergeable_state": "",
+        "number": 1,
+        "prid": "p",
+        "repository": "a/b",
+        "review_status": "",
+        "session_id": "here",
+        "state": "open",
+        "status_checked_at": "",
+        "status_fetched_at": "",
+        "title": "t�",
+        "url": "u"
+       },
+       "watch": {
+        "created_at": "",
+        "cursor": {
+         "head_observed_at": null,
+         "initialized": false
+        },
+        "feedback_error": "��a",
+        "last_checked_at": "",
+        "last_error": "gh�",
+        "mode": "green",
+        "outage_active": false,
+        "prid": "p",
+        "readiness_reason": "",
+        "readiness_state": "",
+        "reviewer": "",
+        "session_id": "here",
+        "settling_until": "",
+        "to": "session:here"
+       }
+      }
+     ]
+    }
+   ],
+   "rows": {}
   }
  ]
 }

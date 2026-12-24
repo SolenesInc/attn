@@ -7320,6 +7320,49 @@
     }
    ],
    "rows": {}
+  },
+  {
+   "name": "what another program said that is not text",
+   "seeds": [
+    {
+     "file": "home",
+     "sql": "INSERT INTO update_runs (id, install_kind, phase, created_at) VALUES ('u', 'app', 'p', '2025-01-01T00:00:00Z')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO update_run_outposts (run_id, outpost_id, name, state, detail, reason) VALUES ('u', 'o', 'box', 'failed', CAST(x'737368ff' AS TEXT), CAST(x'67697420e280' AS TEXT))"
+    }
+   ],
+   "calls": [
+    {
+     "op": "LatestUpdateRun",
+     "args": [],
+     "answer": {
+      "created_at": null,
+      "finished_at": null,
+      "id": "u",
+      "install_kind": "app",
+      "log_path": "",
+      "outcome": "",
+      "outposts": [
+       {
+        "action": "",
+        "build": "",
+        "detail": "ssh�",
+        "id": "o",
+        "name": "box",
+        "reason": "git ��",
+        "role": "outpost",
+        "state": "failed"
+       }
+      ],
+      "phase": "p",
+      "requesters": [],
+      "target_build": ""
+     }
+    }
+   ],
+   "rows": {}
   }
  ]
 }

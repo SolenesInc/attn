@@ -250,5 +250,9 @@ func updateScenes(t *testing.T) []scene {
 			do("CreateUpdateRun", "u-0", "source", "checking", "", later), do("LatestUpdateRun"), do("CreateUpdateRun", "u-9", "source", "checking", "", later), do("LatestUpdateRun")),
 		aScene(t, "a run with damaged times", inHome(`INSERT INTO update_runs (id, install_kind, phase, created_at, finished_at) VALUES ('u', 'app', 'p', '2025-01-01T00:00:00Z', 'soon')`),
 			do("LatestUpdateRun")),
+		aScene(t, "what another program said that is not text", inHome(
+			`INSERT INTO update_runs (id, install_kind, phase, created_at) VALUES ('u', 'app', 'p', '2025-01-01T00:00:00Z')`,
+			`INSERT INTO update_run_outposts (run_id, outpost_id, name, state, detail, reason) VALUES ('u', 'o', 'box', 'failed', CAST(x'737368ff' AS TEXT), CAST(x'67697420e280' AS TEXT))`),
+			do("LatestUpdateRun")),
 	}
 }

@@ -322,6 +322,8 @@ func delegationWaitScenes(t *testing.T) []scene {
 		`INSERT INTO seed_waits (seed_id, profile_id, tender, note, deadline, set_at, set_by) VALUES ('setter', 'p', 'session:one', 'n', 1, '2025-02-01T10:00:00Z', 'seed:s-1')`)
 	return []scene{
 		aScene(t, "the waits of seeds", waits, reads...),
+		aScene(t, "a mailbox text that is not text", inHome(`INSERT INTO inbox_items (id, address, kind, text, created_at) VALUES ('bytes', 'session:here', 'seed_update', CAST(x'61ff62' AS TEXT), '2025-01-01T00:00:00.000000000Z')`),
+			do("InboxItemsByID", []string{"bytes"})),
 		aScene(t, "damaged waits", damaged, do("SeedWait", "tender"), do("SeedWait", "setter"), do("SeedWaits", ""), do("AnyOpenSeedWait")),
 		aScene(t, "the wake of a wait", append(mail, inHome(wait("s-1", "profile-work", "session:one", "1740787200", "[]", ""))...), posted...),
 		aScene(t, "a change of a seed", append(inHome(delegationCollection, delegationCollectionTable), mail...), changes...),

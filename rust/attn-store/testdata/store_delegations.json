@@ -6925,6 +6925,38 @@
    }
   },
   {
+   "name": "a mailbox text that is not text",
+   "seeds": [
+    {
+     "file": "home",
+     "sql": "INSERT INTO inbox_items (id, address, kind, text, created_at) VALUES ('bytes', 'session:here', 'seed_update', CAST(x'61ff62' AS TEXT), '2025-01-01T00:00:00.000000000Z')"
+    }
+   ],
+   "calls": [
+    {
+     "op": "InboxItemsByID",
+     "args": [
+      [
+       "bytes"
+      ]
+     ],
+     "answer": [
+      {
+       "hint": "",
+       "id": "bytes",
+       "key": "",
+       "kind": "seed_update",
+       "notice": null,
+       "source": "",
+       "text": "a�b",
+       "to": "session:here"
+      }
+     ]
+    }
+   ],
+   "rows": {}
+  },
+  {
    "name": "damaged waits",
    "seeds": [
     {
