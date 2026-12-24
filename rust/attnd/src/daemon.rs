@@ -12,6 +12,7 @@ mod pty_size_owner;
 mod recovery;
 mod session_close;
 mod session_lifecycle;
+mod session_monitor;
 mod socket;
 mod terminals;
 mod websocket;
@@ -39,7 +40,6 @@ use attn_terminals::pty::TerminalTheme;
 use attn_terminals::ptybackend::{WorkerBackend, WorkerBackendConfig};
 use parking_lot::Mutex;
 
-use crate::sessionmonitor::Registry;
 use crate::store::Store;
 use crate::{pausepoints, unconverted};
 use attn_machine::daemonctl::StartupSignal;
@@ -66,7 +66,7 @@ pub struct Daemon {
     pub lifecycles: Arc<session_lifecycle::SessionLifecycles>,
     pub terminal_ends: attn_rt::KeyedLocks<String>,
     pub monitors: attn_rt::KeyedLocks<String>,
-    pub session_monitors: Arc<Registry>,
+    pub session_monitors: session_monitor::SessionMonitors,
     snapshots: Snapshots,
     recovery: Mutex<recovery::Recovery>,
     theme: Mutex<TerminalTheme>,
@@ -296,7 +296,8 @@ impl Daemon {
             .await
             .map_err(|err| format!("terminal host: {err}"))?;
         let life = Lifetime::new();
-        let d = Arc::new(Daemon {
+        let ws_port = files::run(config::ws_port).await;
+        let d = Arc::new_cyclic(|d| Daemon {
             data_root,
             clock: clock::process(),
             life: life.clone(),
@@ -309,7 +310,7 @@ impl Daemon {
             commands: commands::commands(),
             client_token,
             daemon_instance_id,
-            ws_port: files::run(config::ws_port).await,
+            ws_port,
             debug_logging: log.debug_enabled(),
             hub: websocket::WsHub::default(),
             terminals: Default::default(),
@@ -317,7 +318,12 @@ impl Daemon {
             lifecycles: Default::default(),
             terminal_ends: Default::default(),
             monitors: Default::default(),
-            session_monitors: Arc::new(Registry::new(clock::process())),
+            session_monitors: session_monitor::SessionMonitors::new(
+                d.clone(),
+                life.clone(),
+                clock::process(),
+                log.clone(),
+            ),
             snapshots: Snapshots::new(life),
             recovery: Mutex::new(recovery::Recovery::pending()),
             theme: Default::default(),
@@ -335,15 +341,9 @@ impl Daemon {
         socket::listen(&d).await?;
         websocket::serve(&d, http);
         diagnostics::listen(&d).await;
-        let resolving = d.clone();
-        d.life.go("runSessionResolver", async move {
-            resolving
-                .session_monitors
-                .run(&resolving.life, |session, state| {
-                    resolving.publish_resolution(session, state)
-                })
-                .await
-        });
+        let monitors = d.session_monitors.registry.clone();
+        d.life
+            .go("runSessionResolver", async move { monitors.run().await });
         let recovering = d.clone();
         d.life.go("startupRecovery", async move {
             recovering.startup_recovery(previous).await

@@ -162,7 +162,6 @@ pub const HOME_FORWARD_FAILED: &str = "home-forward-failed";
 pub const OUTPOST_MACHINE_READ: &str = "outpost-machine-read";
 pub const CLASSIFIER_VERDICT_REACHED: &str = "classifier-verdict-reached";
 pub const CLASSIFIER_VERDICT_APPLIED: &str = "classifier-verdict-applied";
-pub const SESSION_RESOLVER_PASS: &str = "session-resolver-pass";
 pub const PROGRAM_SETTLED_RECORDED: &str = "program-settled-recorded";
 pub const ENSURE_FOUND_NO_LISTENER: &str = "ensure-found-no-listener";
 pub const UPDATE_APPLY_FINISHED: &str = "update-apply-finished";

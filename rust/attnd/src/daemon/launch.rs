@@ -298,7 +298,7 @@ impl Daemon {
         if let Some(err) = ctx.err() {
             return Err(err.to_string());
         }
-        self.session_monitors.restart(id);
+        self.restart_session_monitor(id, terminal, cwd).await;
         self.terminals.expect(terminal, id);
         pausepoint::at(pausepoints::AGENT_LAUNCH_ACTIVATING).await;
         let lifecycle_id = uuid::Uuid::new_v4().to_string();
@@ -322,8 +322,10 @@ impl Daemon {
         if let Err(err) = self.commit_started_terminal(ctx, id).await {
             return Err(self.stop_uncommitted_terminal(id, terminal, err).await);
         }
-        self.session_monitors.resolve_soon(id);
         self.announce_committed().await;
+        if let Some(monitor) = self.session_monitors.of(id) {
+            monitor.refresh().await;
+        }
         Ok(())
     }
 

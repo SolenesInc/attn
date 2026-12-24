@@ -98,7 +98,7 @@ impl Daemon {
             .discard_spawn_session(&session.id, facts)
             .await
             .map_err(|err| err.to_string())?;
-        self.session_monitors.forget(&session.id);
+        self.session_monitors.forget(&session.id).await;
         self.announce_committed().await;
         Ok(())
     }
@@ -154,7 +154,7 @@ impl Daemon {
                 "closed session {id}, but its panes stay on their desktop: {err}"
             ));
         }
-        self.session_monitors.forget(id);
+        self.session_monitors.forget(id).await;
         for terminal in &teardown.terminals {
             self.terminals.forget_title(terminal);
         }

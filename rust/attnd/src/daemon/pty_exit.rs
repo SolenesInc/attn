@@ -78,14 +78,16 @@ impl Hooks for TerminalHooks {
 
 impl Daemon {
     pub async fn handle_pty_state(&self, terminal: &str, observation: &Observation) {
-        if let Some(session) = self.terminals.showing(terminal) {
-            self.session_monitors.record_pty(&session, observation);
+        if let Some(session) = self.terminals.showing(terminal)
+            && let Some(monitor) = self.session_monitor(&session, terminal).await
+        {
+            monitor.record_pty(observation).await;
         }
     }
 
-    pub async fn publish_resolution(&self, session_id: String, state: &'static str) {
-        let _monitor = self.monitors.lock(session_id.clone()).await;
-        let Ok(Some(session)) = self.store.get(&session_id).await else {
+    pub async fn publish_state(&self, session_id: &str, state: &str) {
+        let _monitor = self.monitors.lock(session_id.to_string()).await;
+        let Ok(Some(session)) = self.store.get(session_id).await else {
             return;
         };
         if !session.live || session.state == state {
@@ -94,11 +96,11 @@ impl Daemon {
         match self
             .store
             .save_session_runtime(
-                &session_id,
+                session_id,
                 state,
                 true,
                 None,
-                vec![Event::new(SESSION_STATE_CHANGED, &session_id)],
+                vec![Event::new(SESSION_STATE_CHANGED, session_id)],
             )
             .await
         {
@@ -168,7 +170,9 @@ impl Daemon {
             return self.bring_back_lost_runtime(&session_id, info).await;
         }
         let screen = self.exit_of(&session_id, info).await;
-        self.session_monitors.record_exit(&session_id);
+        if let Some(monitor) = self.session_monitors.of(&session_id) {
+            monitor.record_process_exit().await;
+        }
         {
             let _monitor = self.monitors.lock(session_id.clone()).await;
             if let Ok(Some(session)) = self.store.get(&session_id).await {
