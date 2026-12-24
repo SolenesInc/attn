@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: shared Codex scenarios pass only on the recording machine",
+  "at": "2026-12-24T16:34:38.448Z",
+  "fixesBug": "6584b47dddd5b04c19b3495c8bb9c544df149b66"
+}
