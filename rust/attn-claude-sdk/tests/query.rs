@@ -162,7 +162,8 @@ async fn a_query_still_closes_after_its_lifetime_has_ended() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_line_the_cli_has_already_written_does_not_drop_a_string_prompt() {
     let life = Lifetime::new();
-    // The line and the prompt race, so one run proves little: without the order this asks for, most of 500 lost it.
+    // The line and the prompt race, so one run proves little. With the prompt sent after the reader starts, five
+    // measurements lost it in 119 to 419 of 500 runs.
     for _ in 0..500 {
         let (theirs, ours) = tokio::io::duplex(1 << 20);
         let (exit, exited) = oneshot::channel::<()>();
