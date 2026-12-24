@@ -378,7 +378,6 @@ return {
 fn an_agents_press_and_hover_on_a_bar_part_out_of_view_leave_the_list_the_person_opened() {
     for part in [
         r#"ui.waitingPill({ key = "far.part", waiting = 1 })"#,
-        r#"ui.waitingPill({ key = "far.part", waiting = 1, onPress = function() end })"#,
         r#"ui.runsChip({ key = "far.part", runs = 1, needing = 1 })"#,
         r#"ui.criticalNotice({ key = "far.part", count = 1 })"#,
     ] {
@@ -422,6 +421,18 @@ fn an_agents_press_and_hover_on_a_bar_part_out_of_view_leave_the_list_the_person
         unnoticed_in_any_frame(&mut world, "presses", press);
         assert!(open(&world), "{part}");
     }
+}
+
+#[test]
+fn a_hover_on_a_bar_part_in_a_tile_opens_no_list() {
+    let part = r#"ui.waitingPill({ key = "far.part", waiting = 1 })"#;
+    let mut world = beside_the_view_of(A_BAR_PART.replace("PART", part));
+    go_to(&mut world, "module-tile");
+    let [x, y, w, h] = (world.screen().bounds(Target::key("far.part"))).expect("the pill is drawn");
+    world.gesture(|app| app.move_to((x + w / 2.0, y + h / 2.0)));
+    assert!(world.screen().find(Target::key("queue-bar.peek")).is_none());
+    world.gesture(|app| app.click(Target::key("far.part")));
+    assert!(world.screen().find(Target::key("palette.dialog")).is_some());
 }
 
 /// A screen whose one large button runs attn's command `COMMAND` and says what came of it.

@@ -6,13 +6,16 @@ use std::time::Duration;
 
 use attn_app::Action;
 use attn_protocol::{
-    ModuleScreen, ModuleSourceEvent, NotificationsUpdatedMessage, SettingsUpdatedMessage,
+    AutomationProvenance, ModuleScreen, ModuleSourceEvent, NotificationsUpdatedMessage, Session,
+    SettingsUpdatedMessage,
 };
 use attn_testkit::{Daemon, Node, Target, World};
+use rune::Key;
 use serde_json::json;
 
 use super::desktops::{TWO_FIT, initial, sent, two_desktops};
-use super::queue::turn;
+use super::palette::press;
+use super::queue::{sent_ids, turn};
 use super::sidebar::chord;
 
 const PARTS: &str = r#"
@@ -67,8 +70,19 @@ fn settings(mode: &str) -> BTreeMap<String, String> {
 fn started() -> World {
     let mut message = initial(two_desktops());
     for agent in message.sessions.iter_mut().flatten() {
-        if agent.id == "a" {
-            *agent = turn("a", 5);
+        if agent.id == "s-a" {
+            *agent = turn("s-a", 5);
+        }
+        if agent.id == "s-x" {
+            *agent = Session {
+                automations_queue: Some(true),
+                automation: Some(AutomationProvenance {
+                    definition_id: 1,
+                    run_id: "run-x".into(),
+                    ..AutomationProvenance::default()
+                }),
+                ..turn("s-x", 5)
+            };
         }
     }
     message.settings = Some(settings("plain"));
@@ -146,7 +160,7 @@ fn a_modules_parts_open_attns_lists_below_them_anywhere_in_the_title_bar() {
     world.gesture(|app| app.move_to((700.0, 700.0)));
     assert!(find(&world, RUNS).is_none());
     world.advance(Duration::from_secs(1));
-    assert!(world.runtime_is_at_rest());
+    assert!(!world.runtime().animating);
 }
 
 #[test]
@@ -165,6 +179,18 @@ fn a_list_closes_when_its_part_goes_or_a_popover_opens_while_the_pointer_stays()
             "and does not open for a pointer that left meanwhile, after {mode}"
         );
     }
+}
+
+#[test]
+fn a_press_on_a_modules_pill_opens_the_agent_search_and_on_its_runs_chip_the_oldest_run_waiting() {
+    let mut world = started();
+    assert!(find(&world, "top.no-runs").is_none());
+    click(&mut world, "top.pill");
+    assert!(find(&world, "palette.dialog").is_some());
+    press(&mut world, Key::Escape);
+
+    click(&mut world, "top.runs");
+    assert_eq!(sent_ids(&world, "desktop_show_session"), ["s-x"]);
 }
 
 #[test]
