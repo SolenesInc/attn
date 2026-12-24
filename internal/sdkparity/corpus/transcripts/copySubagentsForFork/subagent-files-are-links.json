@@ -1,0 +1,119 @@
+{
+  "call": "copySubagentsForFork",
+  "options": {
+    "sourceFile": "<root>/src/S.jsonl",
+    "forkFile": "<root>/dst/F.jsonl",
+    "agentIds": [
+      "a1",
+      "b2",
+      "c3"
+    ]
+  },
+  "files": {
+    "else/1": [
+      {
+        "type": "user",
+        "isSidechain": true,
+        "agentId": "a1",
+        "message": {
+          "role": "user",
+          "content": "go"
+        }
+      }
+    ],
+    "else/2": [
+      {
+        "agentType": "general-purpose",
+        "finished": true
+      }
+    ],
+    "src/S/subagents/agent-b2.jsonl": [
+      {
+        "type": "user",
+        "isSidechain": true,
+        "agentId": "b2",
+        "message": {
+          "role": "user",
+          "content": "go"
+        }
+      }
+    ],
+    "src/S/subagents/agent-c3.jsonl": [
+      {
+        "type": "user",
+        "isSidechain": true,
+        "agentId": "c3",
+        "message": {
+          "role": "user",
+          "content": "go"
+        }
+      }
+    ]
+  },
+  "links": {
+    "src/S/subagents/agent-a1.jsonl": "else/1",
+    "src/S/subagents/agent-b2.meta.json": "else/2"
+  },
+  "want": {
+    "created": [
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-b2.meta.json",
+        "content": [
+          {
+            "$text": "{\"requireCanUseTool\":true,\"stoppedByUser\":true}"
+          }
+        ]
+      },
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-b2.jsonl",
+        "content": [
+          {
+            "type": "user",
+            "isSidechain": true,
+            "agentId": "b2",
+            "message": {
+              "role": "user",
+              "content": "go"
+            }
+          }
+        ],
+        "time": "2026-01-01T00:00:00.000Z"
+      },
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-c3.meta.json",
+        "content": [
+          {
+            "$text": "{\"requireCanUseTool\":true,\"stoppedByUser\":true}"
+          }
+        ]
+      },
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-c3.jsonl",
+        "content": [
+          {
+            "type": "user",
+            "isSidechain": true,
+            "agentId": "c3",
+            "message": {
+              "role": "user",
+              "content": "go"
+            }
+          }
+        ],
+        "time": "2026-01-01T00:00:00.000Z"
+      }
+    ],
+    "folders": {
+      "<root>/dst": "700",
+      "<root>/dst/F": "700",
+      "<root>/dst/F/subagents": "700"
+    },
+    "warnings": [
+      "agent-a1.jsonl is unreadable or over the size limit"
+    ]
+  }
+}

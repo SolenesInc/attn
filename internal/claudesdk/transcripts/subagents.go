@@ -29,7 +29,8 @@ type SubagentCopyOptions struct {
 	SourceFile string   `json:"sourceFile"`
 	ForkFile   string   `json:"forkFile"`
 	AgentIDs   []string `json:"agentIds"`
-	// CreateFile writes one file of the fork, whose folder is there by then. The copy goes on with the next subagent when it fails.
+	// CreateFile writes one file of the fork, whose folder is there by then. The copy goes on with the next subagent
+	// when it fails.
 	CreateFile func(folder, name, content string) error `json:"-"`
 	Warn       func(message string)                     `json:"-"`
 }
@@ -74,9 +75,12 @@ func transcriptName(id string) string { return "agent-" + id + ".jsonl" }
 
 func metaName(id string) string { return "agent-" + id + ".meta.json" }
 
-// list finds the subagents of the source, and reports whether there is a folder to copy from or none at all. One whose
-// transcript is gone still has its meta, and comes last.
+// list finds the subagents of the source, and reports whether the copy goes on, as it does without a folder. A subagent
+// whose transcript is gone still has its meta, and comes last.
 func (c *subagentCopy) list() bool {
+	if isLink(filepath.Dir(c.from)) || isLink(c.from) {
+		return false
+	}
 	written := map[string]time.Time{}
 	entries, err := os.ReadDir(c.from)
 	if errors.Is(err, syscall.ENOTDIR) {
@@ -102,6 +106,11 @@ func (c *subagentCopy) list() bool {
 		return cmp.Or(written[b].Compare(written[a]), strings.Compare(transcriptName(a), transcriptName(b)))
 	})
 	return true
+}
+
+func isLink(path string) bool {
+	info, err := os.Lstat(path)
+	return err == nil && info.Mode()&fs.ModeSymlink != 0
 }
 
 func (c *subagentCopy) first() {
@@ -192,9 +201,12 @@ func makeFolder(path string) error {
 	return syscall.EEXIST
 }
 
-// keepTime gives a copy its source's time, as the order of a later fork's subagents follows it.
+// keepTime gives a copy its source's time, as the order of a later fork's subagents follows it. Where the copy is a
+// link, the file it points to keeps its own.
 func (c *subagentCopy) keepTime(name string, source os.FileInfo) error {
-	return os.Chtimes(filepath.Join(c.to, name), time.Time{}, source.ModTime().Round(time.Millisecond))
+	accessed := unix.NsecToTimeval(time.Now().UnixNano())
+	modified := unix.NsecToTimeval(source.ModTime().Round(time.Millisecond).UnixNano())
+	return unix.Lutimes(filepath.Join(c.to, name), []unix.Timeval{accessed, modified})
 }
 
 // readSubagentFile returns what it knows of a file that it cannot read.
@@ -285,7 +297,7 @@ func stoppedMeta(f fields, finished, builtIn bool) fields {
 }
 
 func launchedIn(path string) ([]string, error) {
-	f, err := os.Open(path)
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW, 0)
 	if err != nil {
 		return nil, err
 	}

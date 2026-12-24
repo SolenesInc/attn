@@ -1,0 +1,67 @@
+{
+  "call": "copySubagentsForFork",
+  "options": {
+    "sourceFile": "<root>/src/S.jsonl",
+    "forkFile": "<root>/dst/F.jsonl",
+    "agentIds": [
+      "a1"
+    ]
+  },
+  "files": {
+    "else/1": [
+      "x"
+    ],
+    "else/2": [
+      "x"
+    ],
+    "src/S/subagents/agent-a1.jsonl": [
+      {
+        "type": "user",
+        "isSidechain": true,
+        "agentId": "a1",
+        "message": {
+          "role": "user",
+          "content": "go"
+        }
+      }
+    ],
+    "src/S/subagents/agent-a1.meta.json": [
+      {
+        "agentType": "general-purpose",
+        "finished": true
+      }
+    ]
+  },
+  "links": {
+    "dst/F/subagents/agent-a1.jsonl": "else/1",
+    "dst/F/subagents/agent-a1.meta.json": "else/2"
+  },
+  "want": {
+    "created": [
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-a1.meta.json",
+        "content": [
+          {
+            "$text": "{\"agentType\":\"general-purpose\",\"finished\":true}"
+          }
+        ]
+      },
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-a1.jsonl",
+        "content": [
+          {
+            "type": "user",
+            "isSidechain": true,
+            "agentId": "a1",
+            "message": {
+              "role": "user",
+              "content": "go"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}
