@@ -396,6 +396,22 @@ printf '\n' >rust/attnd/src/main.rs
 gate 'Rust workspace change'
 expect_checks 'land --group rust' 'check-rust' "landing-tests $selected_units" sync
 
+# scripts/land-recheck.sh builds the Rust when the landing or what arrived on main touches it.
+recheck() {
+  : >"$LAND_CHECK_LOG"
+  env LAND_CHECKED_BASE="$1" LAND_BASE="$2" "${@:3}" bash "$root/scripts/land-recheck.sh" >"$work/output" 2>&1
+}
+recheck HEAD~1 HEAD
+expect_checks check-rust
+recheck HEAD~2 HEAD~1
+expect_checks check-rust
+recheck HEAD~2 HEAD~1 LAND_CHECK_EXIT=2 && { echo 'a recheck whose Rust does not build exited 0' >&2; exit 1; }
+printf 'more\n' >>README.md
+git commit -qam 'A landing without Rust'
+recheck HEAD~1 HEAD~1
+[ ! -s "$LAND_CHECK_LOG" ] || { echo 'a recheck without Rust built it' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
+git reset -q --hard HEAD~1
+
 mkdir -p mobile/core/src
 printf 'export {};\n' >mobile/core/src/example.ts
 gate 'Phone change'
