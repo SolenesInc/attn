@@ -2,6 +2,7 @@ package claudesdk_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"maps"
 	"slices"
 	"strconv"
@@ -30,7 +31,7 @@ func TestInForceScenariosReplayOnTheKernel(t *testing.T) {
 				}
 			}
 			want := withoutCallResults(withoutDriverEvents(*e.Recording))
-			sdkparity.Compare(t, want, withoutCallResults(kernelReplay(t, e.Scenario, want)), sdkparity.Replay)
+			sdkparity.Compare(t, want, withoutCallResults(kernelReplay(t, e.Scenario, want, newGoCore)), sdkparity.Replay)
 		})
 	}
 }
@@ -90,10 +91,66 @@ func isDriverCallback(line json.RawMessage) bool {
 	return json.Unmarshal(line, &c) == nil && (c.Callback == "stderr" || c.Callback == "spawnClaudeCodeProcess")
 }
 
+// kernelCore is the contract core a kernel replay steps, one query's worth: prepare, then begin, then the rest.
+type kernelCore interface {
+	prepare(entry sdkparity.Entry, o claudesdk.Options, env []string) (claudesdk.Launch, error)
+	begin(b claudesdk.Beginning, to claudesdk.Effects)
+	step(ev claudesdk.Event, to claudesdk.Effects)
+	call(method, ref string, args []json.RawMessage, to claudesdk.Effects) error
+	ready() bool
+	due() int64
+	checkClaim(o claudesdk.ClaimOptions) error
+}
+
+type goCore struct {
+	launch claudesdk.Launch
+	state  claudesdk.State
+}
+
+func newGoCore(*testing.T) kernelCore { return &goCore{} }
+
+func (c *goCore) prepare(entry sdkparity.Entry, o claudesdk.Options, env []string) (claudesdk.Launch, error) {
+	prepare := claudesdk.Prepare
+	switch entry {
+	case sdkparity.EntryStartup:
+		prepare = claudesdk.PrepareStartup
+	case sdkparity.EntryPrewarm:
+		prepare = claudesdk.PreparePrewarm
+	}
+	var err error
+	c.launch, err = prepare(o, env)
+	return c.launch, err
+}
+
+func (c *goCore) begin(b claudesdk.Beginning, to claudesdk.Effects) {
+	c.state = claudesdk.Begin(c.launch, b, to)
+}
+
+func (c *goCore) step(ev claudesdk.Event, to claudesdk.Effects) {
+	c.state = claudesdk.Step(c.state, ev, to)
+}
+
+func (c *goCore) call(method, ref string, args []json.RawMessage, to claudesdk.Effects) error {
+	m, ok := claudesdk.Method(method)
+	if !ok {
+		return fmt.Errorf("the core has no method %s", method)
+	}
+	state, err := claudesdk.CallMethod(c.state, m, ref, args, to)
+	if err == nil {
+		c.state = state
+	}
+	return err
+}
+
+func (c *goCore) ready() bool { return c.state.Ready() }
+func (c *goCore) due() int64  { return c.state.Due() }
+
+func (c *goCore) checkClaim(o claudesdk.ClaimOptions) error { return claudesdk.CheckClaim(o) }
+
 // kernel steps one query's core over the recorded CLI and records what the core did as a recording.
 type kernel struct {
 	t       *testing.T
-	state   claudesdk.State
+	core    kernelCore
 	proc    int
 	pending []sdkparity.WireEvent
 	at      int64
@@ -134,7 +191,7 @@ type kernel struct {
 	open map[string]bool
 }
 
-func kernelReplay(t *testing.T, sc sdkparity.Scenario, rec sdkparity.Recording) sdkparity.Recording {
+func kernelReplay(t *testing.T, sc sdkparity.Scenario, rec sdkparity.Recording, newCore func(*testing.T) kernelCore) sdkparity.Recording {
 	t.Helper()
 	got := sdkparity.Recording{Meta: rec.Meta}
 	host := portdriver.Host{Env: portdriver.HostEnv(sc), MCPServers: portdriver.ReplayMCPServers(sc)}
@@ -146,14 +203,8 @@ func kernelReplay(t *testing.T, sc sdkparity.Scenario, rec sdkparity.Recording) 
 		if err != nil {
 			t.Fatal(err)
 		}
-		prepare := claudesdk.Prepare
-		switch spec.Entry {
-		case sdkparity.EntryStartup:
-			prepare = claudesdk.PrepareStartup
-		case sdkparity.EntryPrewarm:
-			prepare = claudesdk.PreparePrewarm
-		}
-		l, err := prepare(o, host.Env)
+		core := newCore(t)
+		l, err := core.prepare(spec.Entry, o, host.Env)
 		if err != nil {
 			line, _ := json.Marshal(portdriver.ErrorLine("options", err))
 			got.Errors = append(got.Errors, line)
@@ -164,7 +215,7 @@ func kernelReplay(t *testing.T, sc sdkparity.Scenario, rec sdkparity.Recording) 
 			t.Fatalf("the core starts CLI process %d for query %d, the reference started %d", proc+1, len(sessions), len(rec.Spawns))
 		}
 		got.Spawns = append(got.Spawns, sdkparity.Spawn{Argv: l.Args, Env: sdkparity.EnvDelta(host.Env, l.Env), Cwd: rec.Spawns[proc].Cwd})
-		k := &kernel{t: t, proc: proc, got: &got, seen: map[string]int{}, callbacks: rec.Callbacks, used: used, asks: map[string]claudesdk.Ask{}, askOrder: map[string]int{}, source: "query", methods: map[string]string{}, open: map[string]bool{}}
+		k := &kernel{t: t, core: core, proc: proc, got: &got, seen: map[string]int{}, callbacks: rec.Callbacks, used: used, asks: map[string]claudesdk.Ask{}, askOrder: map[string]int{}, source: "query", methods: map[string]string{}, open: map[string]bool{}}
 		for _, ev := range rec.Wire {
 			if ev.Proc == proc {
 				k.pending = append(k.pending, ev)
@@ -179,7 +230,7 @@ func kernelReplay(t *testing.T, sc sdkparity.Scenario, rec sdkparity.Recording) 
 		if spec.StartupTimeout != nil {
 			begin.InitializeTimeout = claudesdk.Value(int64(*spec.StartupTimeout))
 		}
-		k.state = claudesdk.Begin(l, begin, k)
+		k.core.begin(begin, k)
 		k.drain()
 		k.parked = spec.Entry == sdkparity.EntryPrewarm
 		if startup && !k.started(spec, string(spec.Entry)) {
@@ -279,7 +330,7 @@ func (k *kernel) started(spec sdkparity.QuerySpec, source string) bool {
 	k.holding = true
 	defer func() { k.source, k.holding = "query", false }()
 	k.initErr = nil
-	for !k.state.Ready() && k.initErr == nil && k.seen["end"] == 0 && len(k.pending) > 0 {
+	for !k.core.ready() && k.initErr == nil && k.seen["end"] == 0 && len(k.pending) > 0 {
 		k.feed()
 	}
 	if k.initErr != nil {
@@ -293,7 +344,7 @@ func (k *kernel) started(spec sdkparity.QuerySpec, source string) bool {
 		}
 		return false
 	}
-	if !k.state.Ready() {
+	if !k.core.ready() {
 		k.held = nil
 		return false
 	}
@@ -308,7 +359,7 @@ func (k *kernel) started(spec sdkparity.QuerySpec, source string) bool {
 // step applies ev, then each answer the effects of a step decided on, in order. A close or an abort stops every
 // callback still answering, as the driver's does.
 func (k *kernel) step(ev claudesdk.Event) {
-	k.state = claudesdk.Step(k.state, ev, k)
+	k.core.step(ev, k)
 	k.drain()
 	switch ev.(type) {
 	case claudesdk.Close, claudesdk.Abort:
@@ -342,7 +393,7 @@ func (k *kernel) drain() {
 	for len(k.later) > 0 {
 		ev := k.later[0]
 		k.later = k.later[1:]
-		k.state = claudesdk.Step(k.state, ev, k)
+		k.core.step(ev, k)
 		if _, closed := ev.(claudesdk.Close); closed {
 			k.stopCallbacks()
 		}
@@ -352,10 +403,6 @@ func (k *kernel) drain() {
 // call starts a Query method on the core; the Resolve that answers ref marks the step's call:<as> event. A call that
 // throws on its argument or comes after the query ended settles in package query, before it reaches the core.
 func (k *kernel) call(s sdkparity.StepSpec, ref string, markers portdriver.Markers) {
-	m, ok := claudesdk.Method(s.Call)
-	if !ok {
-		k.t.Fatalf("the core has no method %s", s.Call)
-	}
 	markers.Tasks = k.tasks
 	if slices.ContainsFunc(s.Args, portdriver.IsThrows) || k.seen["end"] > 0 {
 		k.settled(s.Call)
@@ -374,11 +421,9 @@ func (k *kernel) call(s sdkparity.StepSpec, ref string, markers portdriver.Marke
 		k.t.Fatalf("two %s calls overlap: calls.jsonl names a call by its method, so it cannot show which settled first", s.Call)
 	}
 	k.methods[ref], k.open[s.Call] = s.Call, true
-	state, err := claudesdk.CallMethod(k.state, m, ref, args, k)
-	if err != nil {
+	if err := k.core.call(s.Call, ref, args, k); err != nil {
 		k.t.Fatalf("call %s: %v", s.Call, err)
 	}
-	k.state = state
 	k.drain()
 }
 
@@ -391,7 +436,7 @@ func (k *kernel) feed() bool {
 	ev := k.pending[0]
 	k.pending = k.pending[1:]
 	k.at = int64(ev.T * 1e6)
-	if due := k.state.Due(); due != 0 && due <= k.at {
+	if due := k.core.due(); due != 0 && due <= k.at {
 		k.step(claudesdk.Tick{At: due})
 	}
 	switch ev.Dir {
@@ -724,7 +769,7 @@ func (k *kernel) Ended(e claudesdk.Ended) {
 	if last := len(k.got.Wire) - 1; e.Err != nil && last >= 0 && k.got.Wire[last].Dir == sdkparity.DirStdinEnd && k.exitsBeforeStdinEnd() {
 		k.got.Wire = k.got.Wire[:last]
 	}
-	if e.Err != nil && !(k.parked && k.state.Ready()) {
+	if e.Err != nil && !(k.parked && k.core.ready()) {
 		line, _ := json.Marshal(portdriver.ErrorLine(k.source, e.Err))
 		k.got.Errors = append(append(k.got.Errors, line), k.afterQueryError...)
 		k.event("error")
@@ -741,7 +786,7 @@ type kernelSpare struct {
 }
 
 func (s *kernelSpare) take(k *kernel) {
-	if s.claimed || k.seen["spare:exited"] > 0 || claudesdk.CheckClaim(s.claim) != nil {
+	if s.claimed || k.seen["spare:exited"] > 0 || k.core.checkClaim(s.claim) != nil {
 		return
 	}
 	s.claimed = true
