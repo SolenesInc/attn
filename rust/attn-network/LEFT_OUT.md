@@ -35,6 +35,7 @@ Each thing that Go has and this crate has not, with what happens in its place. N
 
 ## download
 
+- A cancel that the error itself carries. The error is text, and the caller asks the context that it passed whether it ended.
 - Asking the server to compress an answer in transit, and undoing that. The archive comes as it is.
 - A file of a tar archive that is only partly there (sparse). The archive is refused.
 

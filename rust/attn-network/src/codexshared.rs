@@ -10,7 +10,7 @@ use std::sync::{Arc, OnceLock};
 
 use attn_rt::golang::filepath::eval_symlinks;
 use attn_rt::golang::text::os_error;
-use attn_rt::{BoxFuture, CancelCtx, Lifetime, files};
+use attn_rt::{BoxFuture, CancelCtx, CtxError, Lifetime, files};
 use futures_util::stream::{SplitSink, SplitStream};
 use futures_util::{SinkExt, StreamExt};
 use parking_lot::Mutex;
@@ -63,6 +63,8 @@ pub enum CallError {
         method: String,
         reply: Raw,
     },
+    /// The caller's time was over, or the caller gave up.
+    Ended(CtxError),
     Failed(String),
 }
 
@@ -70,12 +72,19 @@ impl Display for CallError {
     fn fmt(&self, to: &mut Formatter<'_>) -> std::fmt::Result {
         match self {
             CallError::Refused { method, reply } => write!(to, "codex {method}: {}", reply.text()),
+            CallError::Ended(ended) => ended.fmt(to),
             CallError::Failed(why) => to.write_str(why),
         }
     }
 }
 
 impl std::error::Error for CallError {}
+
+impl From<CtxError> for CallError {
+    fn from(ended: CtxError) -> CallError {
+        CallError::Ended(ended)
+    }
+}
 
 impl From<String> for CallError {
     fn from(why: String) -> CallError {
@@ -84,7 +93,7 @@ impl From<String> for CallError {
 }
 
 /// Connects to the socket, also when Codex has removed the link to it.
-pub async fn dial(ctx: &CancelCtx, path: &str) -> Result<Socket, String> {
+pub async fn dial(ctx: &CancelCtx, path: &str) -> Result<Socket, CallError> {
     let link = path.to_string();
     let path = files::run(move |fs| match eval_symlinks(fs, &link) {
         Ok(resolved) => resolved,
@@ -102,7 +111,7 @@ pub async fn dial(ctx: &CancelCtx, path: &str) -> Result<Socket, String> {
         let (socket, _) = opened.map_err(|err| innermost(&err))?;
         Ok(socket)
     };
-    ctx.wait(dialed).await.map_err(|ended| ended.to_string())?
+    ctx.wait(dialed).await?
 }
 
 /// Called for each message that is no reply, in the order they arrive. The next one waits until it is done.
@@ -200,7 +209,7 @@ impl Client {
             method: "initialized".into(),
             ..Message::default()
         };
-        Ok(self.write(ctx, &initialized).await?)
+        self.write(ctx, &initialized).await
     }
 
     pub fn server_version(&self) -> &str {
@@ -280,7 +289,7 @@ impl Client {
             Ok(()) => tokio::select! {
                 biased;
                 Ok(reply) = &mut waiting.reply => reply,
-                ended = ctx.done() => return Err(ended.to_string().into()),
+                ended = ctx.done() => return Err(ended.into()),
                 () = self.done.cancelled() => {
                     waiting.arrived().ok_or_else(|| self.why_lost())?
                 }
@@ -305,7 +314,7 @@ impl Client {
         ctx: &CancelCtx,
         id: &Raw,
         result: &impl Serialize,
-    ) -> Result<(), String> {
+    ) -> Result<(), CallError> {
         let reply = Message {
             id: id.clone(),
             result: Raw::of(result),
@@ -315,23 +324,22 @@ impl Client {
     }
 
     /// A message that is cut off by the context closes the connection, because Codex has stopped reading it.
-    async fn write(&self, ctx: &CancelCtx, message: &Message) -> Result<(), String> {
+    async fn write(&self, ctx: &CancelCtx, message: &Message) -> Result<(), CallError> {
         let text = json::write(message)?;
         let sending = async {
-            let turn = ctx.wait(self.out.lock()).await;
-            let mut out = turn.map_err(|ended| ended.to_string())?;
+            let mut out = ctx.wait(self.out.lock()).await?;
             let out = out.as_mut().ok_or_else(|| self.why_lost())?;
             match ctx.wait(out.send(Sent::text(text))).await {
                 Err(ended) => {
                     self.close();
-                    Err(ended.to_string())
+                    Err(ended.into())
                 }
-                Ok(sent) => sent.map_err(|err| innermost(&err)),
+                Ok(sent) => Ok(sent.map_err(|err| innermost(&err))?),
             }
         };
         tokio::select! {
             biased;
-            () = self.closing.cancelled() => Err(self.why_lost()),
+            () = self.closing.cancelled() => Err(self.why_lost().into()),
             sent = sending => sent,
         }
     }

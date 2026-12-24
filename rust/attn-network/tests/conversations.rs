@@ -88,6 +88,7 @@ async fn a_call_whose_time_is_over_leaves_the_connection_to_others_and_a_close_e
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("codex.sock");
     let listener = UnixListener::bind(&path).unwrap();
+    let (unanswered, mut is_unanswered) = mpsc::unbounded_channel();
     let codex = tokio::spawn(async move {
         let mut socket = accept_async(listener.accept().await.unwrap().0)
             .await
@@ -95,7 +96,9 @@ async fn a_call_whose_time_is_over_leaves_the_connection_to_others_and_a_close_e
         let mut asked = Vec::new();
         while let Some(Ok(sent)) = socket.next().await {
             let message: Message = serde_json::from_slice(&sent.into_data()).unwrap();
-            if !message.id.is_missing() {
+            if message.method == "unanswered" {
+                unanswered.send(()).unwrap();
+            } else if !message.id.is_missing() {
                 let reply = format!(r#"{{"id":{},"result":"ok"}}"#, message.id.text());
                 socket.send(Sent::text(reply)).await.unwrap();
             }
@@ -109,12 +112,30 @@ async fn a_call_whose_time_is_over_leaves_the_connection_to_others_and_a_close_e
     let client = client.unwrap();
     let (over, guard) = ctx.with_cancel();
     drop(guard);
-    assert!(client.call(&over, "too/late", &json!({})).await.is_err());
+    let gave_up = Err(CallError::Ended(CtxError::Canceled));
+    let too_late = client.call(&over, "too/late", &json!({})).await;
+    assert_eq!(too_late, gave_up);
+    let (over, _guard) = ctx.with_timeout(Duration::ZERO);
+    over.done().await;
+    let too_late = client.call(&over, "too/late", &json!({})).await;
+    assert_eq!(too_late, Err(CallError::Ended(CtxError::DeadlineExceeded)));
+    let (waited, guard) = ctx.with_cancel();
+    let no_params = json!({});
+    let asking = client.call(&waited, "unanswered", &no_params);
+    let giving_up = async {
+        is_unanswered.recv().await.unwrap();
+        drop(guard);
+    };
+    let (unanswered, ()) = tokio::join!(asking, giving_up);
+    assert_eq!(unanswered, gave_up);
     let answer = client.call(&ctx, "in/time", &json!({})).await.unwrap();
     assert_eq!(answer.text(), r#""ok""#);
     client.close();
     let asked = codex.await.unwrap();
-    assert_eq!(asked, ["initialize", "initialized", "in/time"]);
+    assert_eq!(
+        asked,
+        ["initialize", "initialized", "unanswered", "in/time"]
+    );
     assert!(client.call(&ctx, "closed", &json!({})).await.is_err());
     life.end();
     life.wait(|_| {}).await;
