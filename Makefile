@@ -553,7 +553,7 @@ ensure-go-jsonschema:
 # only on the schemas.
 generate-types: export LC_ALL = C
 generate-types: ensure-go-jsonschema $(SCHEMA_NODE_MODULES) $(ATTND_LINKED_DEP)
-	go run ./cmd/surfacegen internal/surface/kinds_generated.go native/crates/attn-tile/src/kinds/catalog_generated.rs internal/surface/kinds.d.luau internal/surface/reference.md mobile/core/src/surface/kinds.generated.ts
+	go run ./cmd/surfacegen internal/surface/kinds_generated.go native/crates/attn-tile/src/kinds/catalog_generated.rs internal/surface/kinds.d.luau internal/surface/reference.md mobile/core/src/surface/kinds.generated.ts rust/attn-modules/src/surface/catalog_generated.rs
 	rm -rf internal/protocol/schema/tsp-output/json-schema
 	cd internal/protocol/schema && pnpm exec tsp compile .
 	$(GO_JSONSCHEMA) -p protocol --only-models --tags json --resolve-extension json \
@@ -562,7 +562,7 @@ generate-types: ensure-go-jsonschema $(SCHEMA_NODE_MODULES) $(ATTND_LINKED_DEP)
 		internal/protocol/schema/tsp-output/json-schema/*.json
 	node scripts/generate-protocol-version.mjs
 	node scripts/generate-rust-protocol.mjs
-	go run ./cmd/cligen cli/protocol/src/go_values.rs cli/testdata cli/attn/src internal/prompts/content/skills/attn/references internal mobile/core/src/goValues.generated.ts app/scripts/real-app-harness/goValues.generated.mjs rust/attn-foundation/src rust/attn-transcript/src
+	go run ./cmd/cligen cli/protocol/src/go_values.rs cli/testdata cli/attn/src internal/prompts/content/skills/attn/references internal mobile/core/src/goValues.generated.ts app/scripts/real-app-harness/goValues.generated.mjs rust/attn-foundation/src rust/attn-transcript/src rust/attn-modules/src/modules/guide
 	go run ./scripts/harnessdoc docs/guide/reference/harnesses.md
 	rm -rf internal/protocol/schema/tsp-output-home-gateway
 	cd internal/protocol/schema && pnpm exec tsp compile home_gateway.tsp --output-dir tsp-output-home-gateway
@@ -599,7 +599,7 @@ generate-types: ensure-go-jsonschema $(SCHEMA_NODE_MODULES) $(ATTND_LINKED_DEP)
 # diff runs and this passes silently — commit the edit if you are trying to
 # reproduce a drift failure locally.
 check-types: generate-types
-	git diff --exit-code internal/surface/kinds_generated.go native/crates/attn-tile/src/kinds/catalog_generated.rs internal/surface/kinds.d.luau internal/surface/reference.md mobile/core/src/surface/kinds.generated.ts internal/protocol/generated.go internal/protocol/placement_generated.go internal/protocol/protocol_version.go internal/protocol/homegateway mobile/core/src/homeGateway/generated.ts mobile/core/src/homeGateway/version.ts mobile/core/src/chat/rows.generated.ts mobile/core/src/goValues.generated.ts app/scripts/real-app-harness/goValues.generated.mjs cli/protocol/src/generated.rs cli/protocol/src/go_values.rs rust/attn-foundation/src/setting/generated.rs rust/attn-foundation/src/command/generated.rs rust/attn-transcript/src/prompts/hints/generated.rs cli/testdata 'cli/attn/src/commands/*/help_generated.rs' 'cli/attn/src/commands/*/table_generated.rs' cli/attn/src/commands/top_level_generated.rs internal/protocol/commands_generated.go internal/command/args_generated.go internal/daemon/agent_tools_generated.json internal/prompts/tool_families_generated.go internal/prompts/hints_generated.go internal/prompts/content/skills/attn/references/garden.md docs/guide/reference/harnesses.md || { \
+	git diff --exit-code internal/surface/kinds_generated.go native/crates/attn-tile/src/kinds/catalog_generated.rs internal/surface/kinds.d.luau internal/surface/reference.md rust/attn-modules/src/surface/catalog_generated.rs mobile/core/src/surface/kinds.generated.ts internal/protocol/generated.go internal/protocol/placement_generated.go internal/protocol/protocol_version.go internal/protocol/homegateway mobile/core/src/homeGateway/generated.ts mobile/core/src/homeGateway/version.ts mobile/core/src/chat/rows.generated.ts mobile/core/src/goValues.generated.ts app/scripts/real-app-harness/goValues.generated.mjs cli/protocol/src/generated.rs cli/protocol/src/go_values.rs rust/attn-foundation/src/setting/generated.rs rust/attn-foundation/src/command/generated.rs rust/attn-transcript/src/prompts/hints/generated.rs rust/attn-modules/src/modules/guide/generated.rs cli/testdata 'cli/attn/src/commands/*/help_generated.rs' 'cli/attn/src/commands/*/table_generated.rs' cli/attn/src/commands/top_level_generated.rs internal/protocol/commands_generated.go internal/command/args_generated.go internal/daemon/agent_tools_generated.json internal/prompts/tool_families_generated.go internal/prompts/hints_generated.go internal/prompts/content/skills/attn/references/garden.md docs/guide/reference/harnesses.md || { \
 		echo "generated files are out of date; run \`make generate-types\` and commit the changes" >&2; \
 		exit 1; \
 	}

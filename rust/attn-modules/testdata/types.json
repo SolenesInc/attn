@@ -1,0 +1,3959 @@
+{
+ "cases": [
+  {
+   "absent": {
+    "code": "bad_value",
+    "message": "value is missing; it must be a string",
+    "problems": []
+   },
+   "checks": [
+    {
+     "checked": null,
+     "event": null,
+     "luau": "\"x\"",
+     "value": "\"x\""
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a string, not the number 1",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a string, not the number 1",
+      "problems": []
+     },
+     "luau": "1",
+     "value": "1"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a string, not the number 1",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a string, not the number 1",
+      "problems": []
+     },
+     "luau": "1.0",
+     "value": "1.0"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a string, not the number 1.5",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a string, not the number 1.5",
+      "problems": []
+     },
+     "luau": "1.5",
+     "value": "1.5"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a string, not the number -0",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a string, not the number -0",
+      "problems": []
+     },
+     "luau": "-0",
+     "value": "-0"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a string, not the number 100",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a string, not the number 100",
+      "problems": []
+     },
+     "luau": "1e2",
+     "value": "1e2"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a string, not the number 1e+20",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a string, not the number 1e+20",
+      "problems": []
+     },
+     "luau": "100000000000000000000",
+     "value": "100000000000000000000"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a string, not a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a string, not a table",
+      "problems": []
+     },
+     "luau": "1e400",
+     "value": "1e400"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a string, not the number 1.2345675e+06",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a string, not the number 1.2345675e+06",
+      "problems": []
+     },
+     "luau": "1234567.5",
+     "value": "1234567.5"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a string, not the number 1e-05",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a string, not the number 1e-05",
+      "problems": []
+     },
+     "luau": "0.00001",
+     "value": "0.00001"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a string, not a boolean",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a string, not a boolean",
+      "problems": []
+     },
+     "luau": "true",
+     "value": "true"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a string, not null",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a string, not null",
+      "problems": []
+     },
+     "value": "null"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a string, not a list",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a string, not a list",
+      "problems": []
+     },
+     "luau": "[]",
+     "value": "[]"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a string, not a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a string, not a table",
+      "problems": []
+     },
+     "luau": "{}",
+     "value": "{}"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a string, not a list",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a string, not a list",
+      "problems": []
+     },
+     "luau": "[\"a\"]",
+     "value": "[\"a\"]"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a string, not a list",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a string, not a list",
+      "problems": []
+     },
+     "luau": "[\"a\",1]",
+     "value": "[\"a\",1]"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a string, not a list",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a string, not a list",
+      "problems": []
+     },
+     "luau": "[[1,2],[]]",
+     "value": "[[1,2],[]]"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a string, not a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a string, not a table",
+      "problems": []
+     },
+     "luau": "{\"a\":\"x\"}",
+     "value": "{\"a\":\"x\"}"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a string, not a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a string, not a table",
+      "problems": []
+     },
+     "luau": "{\"a\":\"x\",\"b\":[1]}",
+     "value": "{\"a\":\"x\",\"b\":[1]}"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a string, not a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a string, not a table",
+      "problems": []
+     },
+     "luau": "{\"a\":\"x\",\"b\":{}}",
+     "value": "{\"a\":\"x\",\"b\":{}}"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a string, not a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a string, not a table",
+      "problems": []
+     },
+     "luau": "{\"a\":1}",
+     "value": "{\"a\":1}"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a string, not a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a string, not a table",
+      "problems": []
+     },
+     "luau": "{\"a\":\"x\",\"c\":1,\"d\":2}",
+     "value": "{\"a\":\"x\",\"c\":1,\"d\":2}"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a string, not a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a string, not a table",
+      "problems": []
+     },
+     "luau": "{\"b\":[1]}",
+     "value": "{\"b\":[1]}"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a string, not a list",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a string, not a list",
+      "problems": []
+     },
+     "luau": "[{\"id\":\"1\"}]",
+     "value": "[{\"id\":\"1\"}]"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a string, not a list",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a string, not a list",
+      "problems": []
+     },
+     "luau": "[{\"id\":1}]",
+     "value": "[{\"id\":1}]"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a string, not a list",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a string, not a list",
+      "problems": []
+     },
+     "luau": "[{}]",
+     "value": "[{}]"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a string, not a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a string, not a table",
+      "problems": []
+     },
+     "luau": "{\"at\":{\"x\":1}}",
+     "value": "{\"at\":{\"x\":1}}"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a string, not a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a string, not a table",
+      "problems": []
+     },
+     "luau": "{\"at\":{}}",
+     "value": "{\"at\":{}}"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a string, not a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a string, not a table",
+      "problems": []
+     },
+     "luau": "{\"at\":{\"x\":{}}}",
+     "value": "{\"at\":{\"x\":{}}}"
+    }
+   ],
+   "declared": "\"string\""
+  },
+  {
+   "absent": {
+    "code": "bad_value",
+    "message": "value is missing; it must be an integer",
+    "problems": []
+   },
+   "checks": [
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be an integer, not a string",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be an integer, not a string",
+      "problems": []
+     },
+     "luau": "\"x\"",
+     "value": "\"x\""
+    },
+    {
+     "checked": null,
+     "event": null,
+     "luau": "1",
+     "value": "1"
+    },
+    {
+     "checked": null,
+     "event": null,
+     "luau": "1.0",
+     "value": "1.0"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be an integer, not the number 1.5",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be an integer, not the number 1.5",
+      "problems": []
+     },
+     "luau": "1.5",
+     "value": "1.5"
+    },
+    {
+     "checked": null,
+     "event": null,
+     "luau": "-0",
+     "value": "-0"
+    },
+    {
+     "checked": null,
+     "event": null,
+     "luau": "1e2",
+     "value": "1e2"
+    },
+    {
+     "checked": null,
+     "event": null,
+     "luau": "100000000000000000000",
+     "value": "100000000000000000000"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be an integer, not a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be an integer, not a table",
+      "problems": []
+     },
+     "luau": "1e400",
+     "value": "1e400"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be an integer, not the number 1.2345675e+06",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be an integer, not the number 1.2345675e+06",
+      "problems": []
+     },
+     "luau": "1234567.5",
+     "value": "1234567.5"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be an integer, not the number 1e-05",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be an integer, not the number 1e-05",
+      "problems": []
+     },
+     "luau": "0.00001",
+     "value": "0.00001"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be an integer, not a boolean",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be an integer, not a boolean",
+      "problems": []
+     },
+     "luau": "true",
+     "value": "true"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be an integer, not null",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be an integer, not null",
+      "problems": []
+     },
+     "value": "null"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be an integer, not a list",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be an integer, not a list",
+      "problems": []
+     },
+     "luau": "[]",
+     "value": "[]"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be an integer, not a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be an integer, not a table",
+      "problems": []
+     },
+     "luau": "{}",
+     "value": "{}"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be an integer, not a list",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be an integer, not a list",
+      "problems": []
+     },
+     "luau": "[\"a\"]",
+     "value": "[\"a\"]"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be an integer, not a list",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be an integer, not a list",
+      "problems": []
+     },
+     "luau": "[\"a\",1]",
+     "value": "[\"a\",1]"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be an integer, not a list",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be an integer, not a list",
+      "problems": []
+     },
+     "luau": "[[1,2],[]]",
+     "value": "[[1,2],[]]"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be an integer, not a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be an integer, not a table",
+      "problems": []
+     },
+     "luau": "{\"a\":\"x\"}",
+     "value": "{\"a\":\"x\"}"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be an integer, not a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be an integer, not a table",
+      "problems": []
+     },
+     "luau": "{\"a\":\"x\",\"b\":[1]}",
+     "value": "{\"a\":\"x\",\"b\":[1]}"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be an integer, not a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be an integer, not a table",
+      "problems": []
+     },
+     "luau": "{\"a\":\"x\",\"b\":{}}",
+     "value": "{\"a\":\"x\",\"b\":{}}"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be an integer, not a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be an integer, not a table",
+      "problems": []
+     },
+     "luau": "{\"a\":1}",
+     "value": "{\"a\":1}"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be an integer, not a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be an integer, not a table",
+      "problems": []
+     },
+     "luau": "{\"a\":\"x\",\"c\":1,\"d\":2}",
+     "value": "{\"a\":\"x\",\"c\":1,\"d\":2}"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be an integer, not a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be an integer, not a table",
+      "problems": []
+     },
+     "luau": "{\"b\":[1]}",
+     "value": "{\"b\":[1]}"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be an integer, not a list",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be an integer, not a list",
+      "problems": []
+     },
+     "luau": "[{\"id\":\"1\"}]",
+     "value": "[{\"id\":\"1\"}]"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be an integer, not a list",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be an integer, not a list",
+      "problems": []
+     },
+     "luau": "[{\"id\":1}]",
+     "value": "[{\"id\":1}]"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be an integer, not a list",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be an integer, not a list",
+      "problems": []
+     },
+     "luau": "[{}]",
+     "value": "[{}]"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be an integer, not a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be an integer, not a table",
+      "problems": []
+     },
+     "luau": "{\"at\":{\"x\":1}}",
+     "value": "{\"at\":{\"x\":1}}"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be an integer, not a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be an integer, not a table",
+      "problems": []
+     },
+     "luau": "{\"at\":{}}",
+     "value": "{\"at\":{}}"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be an integer, not a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be an integer, not a table",
+      "problems": []
+     },
+     "luau": "{\"at\":{\"x\":{}}}",
+     "value": "{\"at\":{\"x\":{}}}"
+    }
+   ],
+   "declared": "\"integer\""
+  },
+  {
+   "absent": {
+    "code": "bad_value",
+    "message": "value is missing; it must be a number",
+    "problems": []
+   },
+   "checks": [
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a number, not a string",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a number, not a string",
+      "problems": []
+     },
+     "luau": "\"x\"",
+     "value": "\"x\""
+    },
+    {
+     "checked": null,
+     "event": null,
+     "luau": "1",
+     "value": "1"
+    },
+    {
+     "checked": null,
+     "event": null,
+     "luau": "1.0",
+     "value": "1.0"
+    },
+    {
+     "checked": null,
+     "event": null,
+     "luau": "1.5",
+     "value": "1.5"
+    },
+    {
+     "checked": null,
+     "event": null,
+     "luau": "-0",
+     "value": "-0"
+    },
+    {
+     "checked": null,
+     "event": null,
+     "luau": "1e2",
+     "value": "1e2"
+    },
+    {
+     "checked": null,
+     "event": null,
+     "luau": "100000000000000000000",
+     "value": "100000000000000000000"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a number, not a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a number, not a table",
+      "problems": []
+     },
+     "luau": "1e400",
+     "value": "1e400"
+    },
+    {
+     "checked": null,
+     "event": null,
+     "luau": "1234567.5",
+     "value": "1234567.5"
+    },
+    {
+     "checked": null,
+     "event": null,
+     "luau": "0.00001",
+     "value": "0.00001"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a number, not a boolean",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a number, not a boolean",
+      "problems": []
+     },
+     "luau": "true",
+     "value": "true"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a number, not null",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a number, not null",
+      "problems": []
+     },
+     "value": "null"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a number, not a list",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a number, not a list",
+      "problems": []
+     },
+     "luau": "[]",
+     "value": "[]"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a number, not a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a number, not a table",
+      "problems": []
+     },
+     "luau": "{}",
+     "value": "{}"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a number, not a list",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a number, not a list",
+      "problems": []
+     },
+     "luau": "[\"a\"]",
+     "value": "[\"a\"]"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a number, not a list",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a number, not a list",
+      "problems": []
+     },
+     "luau": "[\"a\",1]",
+     "value": "[\"a\",1]"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a number, not a list",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a number, not a list",
+      "problems": []
+     },
+     "luau": "[[1,2],[]]",
+     "value": "[[1,2],[]]"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a number, not a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a number, not a table",
+      "problems": []
+     },
+     "luau": "{\"a\":\"x\"}",
+     "value": "{\"a\":\"x\"}"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a number, not a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a number, not a table",
+      "problems": []
+     },
+     "luau": "{\"a\":\"x\",\"b\":[1]}",
+     "value": "{\"a\":\"x\",\"b\":[1]}"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a number, not a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a number, not a table",
+      "problems": []
+     },
+     "luau": "{\"a\":\"x\",\"b\":{}}",
+     "value": "{\"a\":\"x\",\"b\":{}}"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a number, not a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a number, not a table",
+      "problems": []
+     },
+     "luau": "{\"a\":1}",
+     "value": "{\"a\":1}"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a number, not a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a number, not a table",
+      "problems": []
+     },
+     "luau": "{\"a\":\"x\",\"c\":1,\"d\":2}",
+     "value": "{\"a\":\"x\",\"c\":1,\"d\":2}"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a number, not a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a number, not a table",
+      "problems": []
+     },
+     "luau": "{\"b\":[1]}",
+     "value": "{\"b\":[1]}"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a number, not a list",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a number, not a list",
+      "problems": []
+     },
+     "luau": "[{\"id\":\"1\"}]",
+     "value": "[{\"id\":\"1\"}]"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a number, not a list",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a number, not a list",
+      "problems": []
+     },
+     "luau": "[{\"id\":1}]",
+     "value": "[{\"id\":1}]"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a number, not a list",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a number, not a list",
+      "problems": []
+     },
+     "luau": "[{}]",
+     "value": "[{}]"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a number, not a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a number, not a table",
+      "problems": []
+     },
+     "luau": "{\"at\":{\"x\":1}}",
+     "value": "{\"at\":{\"x\":1}}"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a number, not a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a number, not a table",
+      "problems": []
+     },
+     "luau": "{\"at\":{}}",
+     "value": "{\"at\":{}}"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a number, not a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a number, not a table",
+      "problems": []
+     },
+     "luau": "{\"at\":{\"x\":{}}}",
+     "value": "{\"at\":{\"x\":{}}}"
+    }
+   ],
+   "declared": "\"number\""
+  },
+  {
+   "absent": {
+    "code": "bad_value",
+    "message": "value is missing; it must be a boolean",
+    "problems": []
+   },
+   "checks": [
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a boolean, not a string",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a boolean, not a string",
+      "problems": []
+     },
+     "luau": "\"x\"",
+     "value": "\"x\""
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a boolean, not the number 1",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a boolean, not the number 1",
+      "problems": []
+     },
+     "luau": "1",
+     "value": "1"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a boolean, not the number 1",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a boolean, not the number 1",
+      "problems": []
+     },
+     "luau": "1.0",
+     "value": "1.0"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a boolean, not the number 1.5",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a boolean, not the number 1.5",
+      "problems": []
+     },
+     "luau": "1.5",
+     "value": "1.5"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a boolean, not the number -0",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a boolean, not the number -0",
+      "problems": []
+     },
+     "luau": "-0",
+     "value": "-0"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a boolean, not the number 100",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a boolean, not the number 100",
+      "problems": []
+     },
+     "luau": "1e2",
+     "value": "1e2"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a boolean, not the number 1e+20",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a boolean, not the number 1e+20",
+      "problems": []
+     },
+     "luau": "100000000000000000000",
+     "value": "100000000000000000000"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a boolean, not a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a boolean, not a table",
+      "problems": []
+     },
+     "luau": "1e400",
+     "value": "1e400"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a boolean, not the number 1.2345675e+06",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a boolean, not the number 1.2345675e+06",
+      "problems": []
+     },
+     "luau": "1234567.5",
+     "value": "1234567.5"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a boolean, not the number 1e-05",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a boolean, not the number 1e-05",
+      "problems": []
+     },
+     "luau": "0.00001",
+     "value": "0.00001"
+    },
+    {
+     "checked": null,
+     "event": null,
+     "luau": "true",
+     "value": "true"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a boolean, not null",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a boolean, not null",
+      "problems": []
+     },
+     "value": "null"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a boolean, not a list",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a boolean, not a list",
+      "problems": []
+     },
+     "luau": "[]",
+     "value": "[]"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a boolean, not a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a boolean, not a table",
+      "problems": []
+     },
+     "luau": "{}",
+     "value": "{}"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a boolean, not a list",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a boolean, not a list",
+      "problems": []
+     },
+     "luau": "[\"a\"]",
+     "value": "[\"a\"]"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a boolean, not a list",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a boolean, not a list",
+      "problems": []
+     },
+     "luau": "[\"a\",1]",
+     "value": "[\"a\",1]"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a boolean, not a list",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a boolean, not a list",
+      "problems": []
+     },
+     "luau": "[[1,2],[]]",
+     "value": "[[1,2],[]]"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a boolean, not a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a boolean, not a table",
+      "problems": []
+     },
+     "luau": "{\"a\":\"x\"}",
+     "value": "{\"a\":\"x\"}"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a boolean, not a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a boolean, not a table",
+      "problems": []
+     },
+     "luau": "{\"a\":\"x\",\"b\":[1]}",
+     "value": "{\"a\":\"x\",\"b\":[1]}"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a boolean, not a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a boolean, not a table",
+      "problems": []
+     },
+     "luau": "{\"a\":\"x\",\"b\":{}}",
+     "value": "{\"a\":\"x\",\"b\":{}}"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a boolean, not a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a boolean, not a table",
+      "problems": []
+     },
+     "luau": "{\"a\":1}",
+     "value": "{\"a\":1}"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a boolean, not a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a boolean, not a table",
+      "problems": []
+     },
+     "luau": "{\"a\":\"x\",\"c\":1,\"d\":2}",
+     "value": "{\"a\":\"x\",\"c\":1,\"d\":2}"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a boolean, not a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a boolean, not a table",
+      "problems": []
+     },
+     "luau": "{\"b\":[1]}",
+     "value": "{\"b\":[1]}"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a boolean, not a list",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a boolean, not a list",
+      "problems": []
+     },
+     "luau": "[{\"id\":\"1\"}]",
+     "value": "[{\"id\":\"1\"}]"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a boolean, not a list",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a boolean, not a list",
+      "problems": []
+     },
+     "luau": "[{\"id\":1}]",
+     "value": "[{\"id\":1}]"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a boolean, not a list",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a boolean, not a list",
+      "problems": []
+     },
+     "luau": "[{}]",
+     "value": "[{}]"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a boolean, not a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a boolean, not a table",
+      "problems": []
+     },
+     "luau": "{\"at\":{\"x\":1}}",
+     "value": "{\"at\":{\"x\":1}}"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a boolean, not a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a boolean, not a table",
+      "problems": []
+     },
+     "luau": "{\"at\":{}}",
+     "value": "{\"at\":{}}"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a boolean, not a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a boolean, not a table",
+      "problems": []
+     },
+     "luau": "{\"at\":{\"x\":{}}}",
+     "value": "{\"at\":{\"x\":{}}}"
+    }
+   ],
+   "declared": "\"boolean\""
+  },
+  {
+   "absent": {
+    "code": "bad_value",
+    "message": "value is missing; it must be a list",
+    "problems": []
+   },
+   "checks": [
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a list, not a string",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a list, not a string",
+      "problems": []
+     },
+     "luau": "\"x\"",
+     "value": "\"x\""
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a list, not the number 1",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a list, not the number 1",
+      "problems": []
+     },
+     "luau": "1",
+     "value": "1"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a list, not the number 1",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a list, not the number 1",
+      "problems": []
+     },
+     "luau": "1.0",
+     "value": "1.0"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a list, not the number 1.5",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a list, not the number 1.5",
+      "problems": []
+     },
+     "luau": "1.5",
+     "value": "1.5"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a list, not the number -0",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a list, not the number -0",
+      "problems": []
+     },
+     "luau": "-0",
+     "value": "-0"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a list, not the number 100",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a list, not the number 100",
+      "problems": []
+     },
+     "luau": "1e2",
+     "value": "1e2"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a list, not the number 1e+20",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a list, not the number 1e+20",
+      "problems": []
+     },
+     "luau": "100000000000000000000",
+     "value": "100000000000000000000"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a list, not a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a list, not a table",
+      "problems": []
+     },
+     "luau": "1e400",
+     "value": "1e400"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a list, not the number 1.2345675e+06",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a list, not the number 1.2345675e+06",
+      "problems": []
+     },
+     "luau": "1234567.5",
+     "value": "1234567.5"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a list, not the number 1e-05",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a list, not the number 1e-05",
+      "problems": []
+     },
+     "luau": "0.00001",
+     "value": "0.00001"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a list, not a boolean",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a list, not a boolean",
+      "problems": []
+     },
+     "luau": "true",
+     "value": "true"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a list, not null",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a list, not null",
+      "problems": []
+     },
+     "value": "null"
+    },
+    {
+     "checked": null,
+     "event": null,
+     "luau": "[]",
+     "value": "[]"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a list, not a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a list, not a table",
+      "problems": []
+     },
+     "luau": "[]",
+     "value": "{}"
+    },
+    {
+     "checked": null,
+     "event": null,
+     "luau": "[\"a\"]",
+     "value": "[\"a\"]"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value[1] must be a string, not the number 1",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value[1] must be a string, not the number 1",
+      "problems": []
+     },
+     "luau": "[\"a\",1]",
+     "value": "[\"a\",1]"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value[0] must be a string, not a list",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value[0] must be a string, not a list",
+      "problems": []
+     },
+     "luau": "[[1,2],[]]",
+     "value": "[[1,2],[]]"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a list, not a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a list, not a table",
+      "problems": []
+     },
+     "luau": "{\"a\":\"x\"}",
+     "value": "{\"a\":\"x\"}"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a list, not a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a list, not a table",
+      "problems": []
+     },
+     "luau": "{\"a\":\"x\",\"b\":[1]}",
+     "value": "{\"a\":\"x\",\"b\":[1]}"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a list, not a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a list, not a table",
+      "problems": []
+     },
+     "luau": "{\"a\":\"x\",\"b\":{}}",
+     "value": "{\"a\":\"x\",\"b\":{}}"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a list, not a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a list, not a table",
+      "problems": []
+     },
+     "luau": "{\"a\":1}",
+     "value": "{\"a\":1}"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a list, not a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a list, not a table",
+      "problems": []
+     },
+     "luau": "{\"a\":\"x\",\"c\":1,\"d\":2}",
+     "value": "{\"a\":\"x\",\"c\":1,\"d\":2}"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a list, not a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a list, not a table",
+      "problems": []
+     },
+     "luau": "{\"b\":[1]}",
+     "value": "{\"b\":[1]}"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value[0] must be a string, not a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value[0] must be a string, not a table",
+      "problems": []
+     },
+     "luau": "[{\"id\":\"1\"}]",
+     "value": "[{\"id\":\"1\"}]"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value[0] must be a string, not a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value[0] must be a string, not a table",
+      "problems": []
+     },
+     "luau": "[{\"id\":1}]",
+     "value": "[{\"id\":1}]"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value[0] must be a string, not a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value[0] must be a string, not a table",
+      "problems": []
+     },
+     "luau": "[{}]",
+     "value": "[{}]"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a list, not a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a list, not a table",
+      "problems": []
+     },
+     "luau": "{\"at\":{\"x\":1}}",
+     "value": "{\"at\":{\"x\":1}}"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a list, not a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a list, not a table",
+      "problems": []
+     },
+     "luau": "{\"at\":{}}",
+     "value": "{\"at\":{}}"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a list, not a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a list, not a table",
+      "problems": []
+     },
+     "luau": "{\"at\":{\"x\":{}}}",
+     "value": "{\"at\":{\"x\":{}}}"
+    }
+   ],
+   "declared": "[\"string\"]"
+  },
+  {
+   "absent": {
+    "code": "bad_value",
+    "message": "value is missing; it must be a list",
+    "problems": []
+   },
+   "checks": [
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a list, not a string",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a list, not a string",
+      "problems": []
+     },
+     "luau": "\"x\"",
+     "value": "\"x\""
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a list, not the number 1",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a list, not the number 1",
+      "problems": []
+     },
+     "luau": "1",
+     "value": "1"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a list, not the number 1",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a list, not the number 1",
+      "problems": []
+     },
+     "luau": "1.0",
+     "value": "1.0"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a list, not the number 1.5",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a list, not the number 1.5",
+      "problems": []
+     },
+     "luau": "1.5",
+     "value": "1.5"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a list, not the number -0",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a list, not the number -0",
+      "problems": []
+     },
+     "luau": "-0",
+     "value": "-0"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a list, not the number 100",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a list, not the number 100",
+      "problems": []
+     },
+     "luau": "1e2",
+     "value": "1e2"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a list, not the number 1e+20",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a list, not the number 1e+20",
+      "problems": []
+     },
+     "luau": "100000000000000000000",
+     "value": "100000000000000000000"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a list, not a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a list, not a table",
+      "problems": []
+     },
+     "luau": "1e400",
+     "value": "1e400"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a list, not the number 1.2345675e+06",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a list, not the number 1.2345675e+06",
+      "problems": []
+     },
+     "luau": "1234567.5",
+     "value": "1234567.5"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a list, not the number 1e-05",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a list, not the number 1e-05",
+      "problems": []
+     },
+     "luau": "0.00001",
+     "value": "0.00001"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a list, not a boolean",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a list, not a boolean",
+      "problems": []
+     },
+     "luau": "true",
+     "value": "true"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a list, not null",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a list, not null",
+      "problems": []
+     },
+     "value": "null"
+    },
+    {
+     "checked": null,
+     "event": null,
+     "luau": "[]",
+     "value": "[]"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a list, not a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a list, not a table",
+      "problems": []
+     },
+     "luau": "[]",
+     "value": "{}"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value[0] must be a list, not a string",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value[0] must be a list, not a string",
+      "problems": []
+     },
+     "luau": "[\"a\"]",
+     "value": "[\"a\"]"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value[0] must be a list, not a string",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value[0] must be a list, not a string",
+      "problems": []
+     },
+     "luau": "[\"a\",1]",
+     "value": "[\"a\",1]"
+    },
+    {
+     "checked": null,
+     "event": null,
+     "luau": "[[1,2],[]]",
+     "value": "[[1,2],[]]"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a list, not a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a list, not a table",
+      "problems": []
+     },
+     "luau": "{\"a\":\"x\"}",
+     "value": "{\"a\":\"x\"}"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a list, not a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a list, not a table",
+      "problems": []
+     },
+     "luau": "{\"a\":\"x\",\"b\":[1]}",
+     "value": "{\"a\":\"x\",\"b\":[1]}"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a list, not a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a list, not a table",
+      "problems": []
+     },
+     "luau": "{\"a\":\"x\",\"b\":{}}",
+     "value": "{\"a\":\"x\",\"b\":{}}"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a list, not a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a list, not a table",
+      "problems": []
+     },
+     "luau": "{\"a\":1}",
+     "value": "{\"a\":1}"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a list, not a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a list, not a table",
+      "problems": []
+     },
+     "luau": "{\"a\":\"x\",\"c\":1,\"d\":2}",
+     "value": "{\"a\":\"x\",\"c\":1,\"d\":2}"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a list, not a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a list, not a table",
+      "problems": []
+     },
+     "luau": "{\"b\":[1]}",
+     "value": "{\"b\":[1]}"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value[0] must be a list, not a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value[0] must be a list, not a table",
+      "problems": []
+     },
+     "luau": "[{\"id\":\"1\"}]",
+     "value": "[{\"id\":\"1\"}]"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value[0] must be a list, not a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value[0] must be a list, not a table",
+      "problems": []
+     },
+     "luau": "[{\"id\":1}]",
+     "value": "[{\"id\":1}]"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value[0] must be a list, not a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value[0] must be a list, not a table",
+      "problems": []
+     },
+     "luau": "[[]]",
+     "value": "[{}]"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a list, not a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a list, not a table",
+      "problems": []
+     },
+     "luau": "{\"at\":{\"x\":1}}",
+     "value": "{\"at\":{\"x\":1}}"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a list, not a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a list, not a table",
+      "problems": []
+     },
+     "luau": "{\"at\":{}}",
+     "value": "{\"at\":{}}"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a list, not a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a list, not a table",
+      "problems": []
+     },
+     "luau": "{\"at\":{\"x\":{}}}",
+     "value": "{\"at\":{\"x\":{}}}"
+    }
+   ],
+   "declared": "[[\"integer\"]]"
+  },
+  {
+   "absent": {
+    "code": "bad_value",
+    "message": "value is missing; it must be a table",
+    "problems": []
+   },
+   "checks": [
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a table, not a string",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a table, not a string",
+      "problems": []
+     },
+     "luau": "\"x\"",
+     "value": "\"x\""
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a table, not the number 1",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a table, not the number 1",
+      "problems": []
+     },
+     "luau": "1",
+     "value": "1"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a table, not the number 1",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a table, not the number 1",
+      "problems": []
+     },
+     "luau": "1.0",
+     "value": "1.0"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a table, not the number 1.5",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a table, not the number 1.5",
+      "problems": []
+     },
+     "luau": "1.5",
+     "value": "1.5"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a table, not the number -0",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a table, not the number -0",
+      "problems": []
+     },
+     "luau": "-0",
+     "value": "-0"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a table, not the number 100",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a table, not the number 100",
+      "problems": []
+     },
+     "luau": "1e2",
+     "value": "1e2"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a table, not the number 1e+20",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a table, not the number 1e+20",
+      "problems": []
+     },
+     "luau": "100000000000000000000",
+     "value": "100000000000000000000"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a table, not a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a table, not a table",
+      "problems": []
+     },
+     "luau": "1e400",
+     "value": "1e400"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a table, not the number 1.2345675e+06",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a table, not the number 1.2345675e+06",
+      "problems": []
+     },
+     "luau": "1234567.5",
+     "value": "1234567.5"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a table, not the number 1e-05",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a table, not the number 1e-05",
+      "problems": []
+     },
+     "luau": "0.00001",
+     "value": "0.00001"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a table, not a boolean",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a table, not a boolean",
+      "problems": []
+     },
+     "luau": "true",
+     "value": "true"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a table, not null",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a table, not null",
+      "problems": []
+     },
+     "value": "null"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a table, not a list",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a table, not a list",
+      "problems": []
+     },
+     "luau": "[]",
+     "value": "[]"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value.a is missing; it must be a string",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value.a is missing; it must be a string",
+      "problems": []
+     },
+     "luau": "{}",
+     "value": "{}"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a table, not a list",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a table, not a list",
+      "problems": []
+     },
+     "luau": "[\"a\"]",
+     "value": "[\"a\"]"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a table, not a list",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a table, not a list",
+      "problems": []
+     },
+     "luau": "[\"a\",1]",
+     "value": "[\"a\",1]"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a table, not a list",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a table, not a list",
+      "problems": []
+     },
+     "luau": "[[1,2],[]]",
+     "value": "[[1,2],[]]"
+    },
+    {
+     "checked": null,
+     "event": null,
+     "luau": "{\"a\":\"x\"}",
+     "value": "{\"a\":\"x\"}"
+    },
+    {
+     "checked": null,
+     "event": null,
+     "luau": "{\"a\":\"x\",\"b\":[1]}",
+     "value": "{\"a\":\"x\",\"b\":[1]}"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value.b must be a list, not a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value.b must be a list, not a table",
+      "problems": []
+     },
+     "luau": "{\"a\":\"x\",\"b\":[]}",
+     "value": "{\"a\":\"x\",\"b\":{}}"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value.a must be a string, not the number 1",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value.a must be a string, not the number 1",
+      "problems": []
+     },
+     "luau": "{\"a\":1}",
+     "value": "{\"a\":1}"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value.c is not declared; value takes a, b?",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value.c is not declared; value takes a, b?",
+      "problems": []
+     },
+     "luau": "{\"a\":\"x\",\"c\":1,\"d\":2}",
+     "value": "{\"a\":\"x\",\"c\":1,\"d\":2}"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value.a is missing; it must be a string",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value.a is missing; it must be a string",
+      "problems": []
+     },
+     "luau": "{\"b\":[1]}",
+     "value": "{\"b\":[1]}"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a table, not a list",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a table, not a list",
+      "problems": []
+     },
+     "luau": "[{\"id\":\"1\"}]",
+     "value": "[{\"id\":\"1\"}]"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a table, not a list",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a table, not a list",
+      "problems": []
+     },
+     "luau": "[{\"id\":1}]",
+     "value": "[{\"id\":1}]"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a table, not a list",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a table, not a list",
+      "problems": []
+     },
+     "luau": "[{}]",
+     "value": "[{}]"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value.a is missing; it must be a string",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value.a is missing; it must be a string",
+      "problems": []
+     },
+     "luau": "{\"at\":{\"x\":1}}",
+     "value": "{\"at\":{\"x\":1}}"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value.a is missing; it must be a string",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value.a is missing; it must be a string",
+      "problems": []
+     },
+     "luau": "{\"at\":{}}",
+     "value": "{\"at\":{}}"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value.a is missing; it must be a string",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value.a is missing; it must be a string",
+      "problems": []
+     },
+     "luau": "{\"at\":{\"x\":{}}}",
+     "value": "{\"at\":{\"x\":{}}}"
+    }
+   ],
+   "declared": "{ a = \"string\", \"b?\" = [\"number\"] }"
+  },
+  {
+   "absent": {
+    "code": "bad_value",
+    "message": "value is missing; it must be a list",
+    "problems": []
+   },
+   "checks": [
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a list, not a string",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a list, not a string",
+      "problems": []
+     },
+     "luau": "\"x\"",
+     "value": "\"x\""
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a list, not the number 1",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a list, not the number 1",
+      "problems": []
+     },
+     "luau": "1",
+     "value": "1"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a list, not the number 1",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a list, not the number 1",
+      "problems": []
+     },
+     "luau": "1.0",
+     "value": "1.0"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a list, not the number 1.5",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a list, not the number 1.5",
+      "problems": []
+     },
+     "luau": "1.5",
+     "value": "1.5"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a list, not the number -0",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a list, not the number -0",
+      "problems": []
+     },
+     "luau": "-0",
+     "value": "-0"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a list, not the number 100",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a list, not the number 100",
+      "problems": []
+     },
+     "luau": "1e2",
+     "value": "1e2"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a list, not the number 1e+20",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a list, not the number 1e+20",
+      "problems": []
+     },
+     "luau": "100000000000000000000",
+     "value": "100000000000000000000"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a list, not a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a list, not a table",
+      "problems": []
+     },
+     "luau": "1e400",
+     "value": "1e400"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a list, not the number 1.2345675e+06",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a list, not the number 1.2345675e+06",
+      "problems": []
+     },
+     "luau": "1234567.5",
+     "value": "1234567.5"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a list, not the number 1e-05",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a list, not the number 1e-05",
+      "problems": []
+     },
+     "luau": "0.00001",
+     "value": "0.00001"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a list, not a boolean",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a list, not a boolean",
+      "problems": []
+     },
+     "luau": "true",
+     "value": "true"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a list, not null",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a list, not null",
+      "problems": []
+     },
+     "value": "null"
+    },
+    {
+     "checked": null,
+     "event": null,
+     "luau": "[]",
+     "value": "[]"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a list, not a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a list, not a table",
+      "problems": []
+     },
+     "luau": "[]",
+     "value": "{}"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value[0] must be a table, not a string",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value[0] must be a table, not a string",
+      "problems": []
+     },
+     "luau": "[\"a\"]",
+     "value": "[\"a\"]"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value[0] must be a table, not a string",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value[0] must be a table, not a string",
+      "problems": []
+     },
+     "luau": "[\"a\",1]",
+     "value": "[\"a\",1]"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value[0] must be a table, not a list",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value[0] must be a table, not a list",
+      "problems": []
+     },
+     "luau": "[[1,2],[]]",
+     "value": "[[1,2],[]]"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a list, not a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a list, not a table",
+      "problems": []
+     },
+     "luau": "{\"a\":\"x\"}",
+     "value": "{\"a\":\"x\"}"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a list, not a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a list, not a table",
+      "problems": []
+     },
+     "luau": "{\"a\":\"x\",\"b\":[1]}",
+     "value": "{\"a\":\"x\",\"b\":[1]}"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a list, not a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a list, not a table",
+      "problems": []
+     },
+     "luau": "{\"a\":\"x\",\"b\":{}}",
+     "value": "{\"a\":\"x\",\"b\":{}}"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a list, not a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a list, not a table",
+      "problems": []
+     },
+     "luau": "{\"a\":1}",
+     "value": "{\"a\":1}"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a list, not a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a list, not a table",
+      "problems": []
+     },
+     "luau": "{\"a\":\"x\",\"c\":1,\"d\":2}",
+     "value": "{\"a\":\"x\",\"c\":1,\"d\":2}"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a list, not a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a list, not a table",
+      "problems": []
+     },
+     "luau": "{\"b\":[1]}",
+     "value": "{\"b\":[1]}"
+    },
+    {
+     "checked": null,
+     "event": null,
+     "luau": "[{\"id\":\"1\"}]",
+     "value": "[{\"id\":\"1\"}]"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value[0].id must be a string, not the number 1",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value[0].id must be a string, not the number 1",
+      "problems": []
+     },
+     "luau": "[{\"id\":1}]",
+     "value": "[{\"id\":1}]"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value[0].id is missing; it must be a string",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value[0].id is missing; it must be a string",
+      "problems": []
+     },
+     "luau": "[{}]",
+     "value": "[{}]"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a list, not a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a list, not a table",
+      "problems": []
+     },
+     "luau": "{\"at\":{\"x\":1}}",
+     "value": "{\"at\":{\"x\":1}}"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a list, not a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a list, not a table",
+      "problems": []
+     },
+     "luau": "{\"at\":{}}",
+     "value": "{\"at\":{}}"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a list, not a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a list, not a table",
+      "problems": []
+     },
+     "luau": "{\"at\":{\"x\":{}}}",
+     "value": "{\"at\":{\"x\":{}}}"
+    }
+   ],
+   "declared": "[{ id = \"string\" }]"
+  },
+  {
+   "absent": {
+    "code": "bad_value",
+    "message": "value is missing; it must be a table",
+    "problems": []
+   },
+   "checks": [
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a table, not a string",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a table, not a string",
+      "problems": []
+     },
+     "luau": "\"x\"",
+     "value": "\"x\""
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a table, not the number 1",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a table, not the number 1",
+      "problems": []
+     },
+     "luau": "1",
+     "value": "1"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a table, not the number 1",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a table, not the number 1",
+      "problems": []
+     },
+     "luau": "1.0",
+     "value": "1.0"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a table, not the number 1.5",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a table, not the number 1.5",
+      "problems": []
+     },
+     "luau": "1.5",
+     "value": "1.5"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a table, not the number -0",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a table, not the number -0",
+      "problems": []
+     },
+     "luau": "-0",
+     "value": "-0"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a table, not the number 100",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a table, not the number 100",
+      "problems": []
+     },
+     "luau": "1e2",
+     "value": "1e2"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a table, not the number 1e+20",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a table, not the number 1e+20",
+      "problems": []
+     },
+     "luau": "100000000000000000000",
+     "value": "100000000000000000000"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a table, not a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a table, not a table",
+      "problems": []
+     },
+     "luau": "1e400",
+     "value": "1e400"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a table, not the number 1.2345675e+06",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a table, not the number 1.2345675e+06",
+      "problems": []
+     },
+     "luau": "1234567.5",
+     "value": "1234567.5"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a table, not the number 1e-05",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a table, not the number 1e-05",
+      "problems": []
+     },
+     "luau": "0.00001",
+     "value": "0.00001"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a table, not a boolean",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a table, not a boolean",
+      "problems": []
+     },
+     "luau": "true",
+     "value": "true"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a table, not null",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a table, not null",
+      "problems": []
+     },
+     "value": "null"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a table, not a list",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a table, not a list",
+      "problems": []
+     },
+     "luau": "[]",
+     "value": "[]"
+    },
+    {
+     "checked": null,
+     "event": null,
+     "luau": "{}",
+     "value": "{}"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a table, not a list",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a table, not a list",
+      "problems": []
+     },
+     "luau": "[\"a\"]",
+     "value": "[\"a\"]"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a table, not a list",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a table, not a list",
+      "problems": []
+     },
+     "luau": "[\"a\",1]",
+     "value": "[\"a\",1]"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a table, not a list",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a table, not a list",
+      "problems": []
+     },
+     "luau": "[[1,2],[]]",
+     "value": "[[1,2],[]]"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value.a is not declared; value takes no fields",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value.a is not declared; value takes no fields",
+      "problems": []
+     },
+     "luau": "{\"a\":\"x\"}",
+     "value": "{\"a\":\"x\"}"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value.a is not declared; value takes no fields",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value.a is not declared; value takes no fields",
+      "problems": []
+     },
+     "luau": "{\"a\":\"x\",\"b\":[1]}",
+     "value": "{\"a\":\"x\",\"b\":[1]}"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value.a is not declared; value takes no fields",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value.a is not declared; value takes no fields",
+      "problems": []
+     },
+     "luau": "{\"a\":\"x\",\"b\":{}}",
+     "value": "{\"a\":\"x\",\"b\":{}}"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value.a is not declared; value takes no fields",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value.a is not declared; value takes no fields",
+      "problems": []
+     },
+     "luau": "{\"a\":1}",
+     "value": "{\"a\":1}"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value.a is not declared; value takes no fields",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value.a is not declared; value takes no fields",
+      "problems": []
+     },
+     "luau": "{\"a\":\"x\",\"c\":1,\"d\":2}",
+     "value": "{\"a\":\"x\",\"c\":1,\"d\":2}"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value.b is not declared; value takes no fields",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value.b is not declared; value takes no fields",
+      "problems": []
+     },
+     "luau": "{\"b\":[1]}",
+     "value": "{\"b\":[1]}"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a table, not a list",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a table, not a list",
+      "problems": []
+     },
+     "luau": "[{\"id\":\"1\"}]",
+     "value": "[{\"id\":\"1\"}]"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a table, not a list",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a table, not a list",
+      "problems": []
+     },
+     "luau": "[{\"id\":1}]",
+     "value": "[{\"id\":1}]"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a table, not a list",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a table, not a list",
+      "problems": []
+     },
+     "luau": "[{}]",
+     "value": "[{}]"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value.at is not declared; value takes no fields",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value.at is not declared; value takes no fields",
+      "problems": []
+     },
+     "luau": "{\"at\":{\"x\":1}}",
+     "value": "{\"at\":{\"x\":1}}"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value.at is not declared; value takes no fields",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value.at is not declared; value takes no fields",
+      "problems": []
+     },
+     "luau": "{\"at\":{}}",
+     "value": "{\"at\":{}}"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value.at is not declared; value takes no fields",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value.at is not declared; value takes no fields",
+      "problems": []
+     },
+     "luau": "{\"at\":{\"x\":{}}}",
+     "value": "{\"at\":{\"x\":{}}}"
+    }
+   ],
+   "declared": "{}"
+  },
+  {
+   "absent": {
+    "code": "bad_value",
+    "message": "value is missing; it must be a table",
+    "problems": []
+   },
+   "checks": [
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a table, not a string",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a table, not a string",
+      "problems": []
+     },
+     "luau": "\"x\"",
+     "value": "\"x\""
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a table, not the number 1",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a table, not the number 1",
+      "problems": []
+     },
+     "luau": "1",
+     "value": "1"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a table, not the number 1",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a table, not the number 1",
+      "problems": []
+     },
+     "luau": "1.0",
+     "value": "1.0"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a table, not the number 1.5",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a table, not the number 1.5",
+      "problems": []
+     },
+     "luau": "1.5",
+     "value": "1.5"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a table, not the number -0",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a table, not the number -0",
+      "problems": []
+     },
+     "luau": "-0",
+     "value": "-0"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a table, not the number 100",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a table, not the number 100",
+      "problems": []
+     },
+     "luau": "1e2",
+     "value": "1e2"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a table, not the number 1e+20",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a table, not the number 1e+20",
+      "problems": []
+     },
+     "luau": "100000000000000000000",
+     "value": "100000000000000000000"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a table, not a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a table, not a table",
+      "problems": []
+     },
+     "luau": "1e400",
+     "value": "1e400"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a table, not the number 1.2345675e+06",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a table, not the number 1.2345675e+06",
+      "problems": []
+     },
+     "luau": "1234567.5",
+     "value": "1234567.5"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a table, not the number 1e-05",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a table, not the number 1e-05",
+      "problems": []
+     },
+     "luau": "0.00001",
+     "value": "0.00001"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a table, not a boolean",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a table, not a boolean",
+      "problems": []
+     },
+     "luau": "true",
+     "value": "true"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a table, not null",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a table, not null",
+      "problems": []
+     },
+     "value": "null"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a table, not a list",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a table, not a list",
+      "problems": []
+     },
+     "luau": "[]",
+     "value": "[]"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value.at is missing; it must be a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value.at is missing; it must be a table",
+      "problems": []
+     },
+     "luau": "{}",
+     "value": "{}"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a table, not a list",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a table, not a list",
+      "problems": []
+     },
+     "luau": "[\"a\"]",
+     "value": "[\"a\"]"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a table, not a list",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a table, not a list",
+      "problems": []
+     },
+     "luau": "[\"a\",1]",
+     "value": "[\"a\",1]"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a table, not a list",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a table, not a list",
+      "problems": []
+     },
+     "luau": "[[1,2],[]]",
+     "value": "[[1,2],[]]"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value.at is missing; it must be a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value.at is missing; it must be a table",
+      "problems": []
+     },
+     "luau": "{\"a\":\"x\"}",
+     "value": "{\"a\":\"x\"}"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value.at is missing; it must be a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value.at is missing; it must be a table",
+      "problems": []
+     },
+     "luau": "{\"a\":\"x\",\"b\":[1]}",
+     "value": "{\"a\":\"x\",\"b\":[1]}"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value.at is missing; it must be a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value.at is missing; it must be a table",
+      "problems": []
+     },
+     "luau": "{\"a\":\"x\",\"b\":{}}",
+     "value": "{\"a\":\"x\",\"b\":{}}"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value.at is missing; it must be a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value.at is missing; it must be a table",
+      "problems": []
+     },
+     "luau": "{\"a\":1}",
+     "value": "{\"a\":1}"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value.at is missing; it must be a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value.at is missing; it must be a table",
+      "problems": []
+     },
+     "luau": "{\"a\":\"x\",\"c\":1,\"d\":2}",
+     "value": "{\"a\":\"x\",\"c\":1,\"d\":2}"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value.at is missing; it must be a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value.at is missing; it must be a table",
+      "problems": []
+     },
+     "luau": "{\"b\":[1]}",
+     "value": "{\"b\":[1]}"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a table, not a list",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a table, not a list",
+      "problems": []
+     },
+     "luau": "[{\"id\":\"1\"}]",
+     "value": "[{\"id\":\"1\"}]"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a table, not a list",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a table, not a list",
+      "problems": []
+     },
+     "luau": "[{\"id\":1}]",
+     "value": "[{\"id\":1}]"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value must be a table, not a list",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value must be a table, not a list",
+      "problems": []
+     },
+     "luau": "[{}]",
+     "value": "[{}]"
+    },
+    {
+     "checked": null,
+     "event": null,
+     "luau": "{\"at\":{\"x\":1}}",
+     "value": "{\"at\":{\"x\":1}}"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value.at.x is missing; it must be a number",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value.at.x is missing; it must be a number",
+      "problems": []
+     },
+     "luau": "{\"at\":{}}",
+     "value": "{\"at\":{}}"
+    },
+    {
+     "checked": {
+      "code": "bad_value",
+      "message": "value.at.x must be a number, not a table",
+      "problems": []
+     },
+     "event": {
+      "code": "bad_value",
+      "message": "value.at.x must be a number, not a table",
+      "problems": []
+     },
+     "luau": "{\"at\":{\"x\":{}}}",
+     "value": "{\"at\":{\"x\":{}}}"
+    }
+   ],
+   "declared": "{ at = { x = \"number\" } }"
+  }
+ ],
+ "undeclared": {
+  "code": "bad_value",
+  "message": "module.toml declares no value for it",
+  "problems": []
+ }
+}

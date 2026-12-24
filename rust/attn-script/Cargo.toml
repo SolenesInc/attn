@@ -8,6 +8,7 @@ publish = false
 workspace = true
 
 [dependencies]
+attn-modules = { path = "../attn-modules" }
 attn-rt = { path = "../attn-rt" }
 libc = "=0.2.191"
 rquickjs = { version = "=0.15.0", default-features = false, features = ["std"] }

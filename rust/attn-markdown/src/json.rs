@@ -101,6 +101,17 @@ impl Value {
         Ok(value)
     }
 
+    /// Reads the value at the start of the text, and says where it ends.
+    pub fn parse_first(text: &str) -> Result<(Value, usize), String> {
+        let mut reader = Reader {
+            text,
+            at: 0,
+            depth: 0,
+        };
+        let value = reader.value()?;
+        Ok((value, reader.at))
+    }
+
     /// Writes sorted keys and no spaces, as a document file holds it.
     pub fn write(&self, out: &mut String) {
         deep(|| match self {

@@ -1,0 +1,1771 @@
+{
+ "cases": [
+  {
+   "manifest": "",
+   "refusal": {
+    "code": "bad_manifest",
+    "message": "module.toml: name is required; module.toml: title is required",
+    "problems": [
+     {
+      "file": "module.toml",
+      "line": 0,
+      "text": "name is required"
+     },
+     {
+      "file": "module.toml",
+      "line": 0,
+      "text": "title is required"
+     }
+    ]
+   }
+  },
+  {
+   "manifest": "name = \"board\"\ntitle = \"Board\"\n",
+   "read": {
+    "commands": [],
+    "data": [],
+    "events": [],
+    "forPerson": [],
+    "name": "board",
+    "programs": [],
+    "screens": [],
+    "title": "Board"
+   }
+  },
+  {
+   "manifest": "name = \"other\"\ntitle = \"Board\"\n",
+   "refusal": {
+    "code": "bad_manifest",
+    "message": "module.toml: name is \"other\", but the folder is \"board\"",
+    "problems": [
+     {
+      "file": "module.toml",
+      "line": 0,
+      "text": "name is \"other\", but the folder is \"board\""
+     }
+    ]
+   }
+  },
+  {
+   "manifest": "name = \"board\"\n",
+   "refusal": {
+    "code": "bad_manifest",
+    "message": "module.toml: title is required",
+    "problems": [
+     {
+      "file": "module.toml",
+      "line": 0,
+      "text": "title is required"
+     }
+    ]
+   }
+  },
+  {
+   "manifest": "name = \"attn\"\ntitle = \"Board\"\n",
+   "refusal": {
+    "code": "bad_manifest",
+    "message": "module.toml: name \"attn\" is where screens read attn's own data; name the module otherwise",
+    "problems": [
+     {
+      "file": "module.toml",
+      "line": 0,
+      "text": "name \"attn\" is where screens read attn's own data; name the module otherwise"
+     }
+    ]
+   }
+  },
+  {
+   "manifest": "name = \"  board \"\ntitle = \" Board \"\n",
+   "read": {
+    "commands": [],
+    "data": [],
+    "events": [],
+    "forPerson": [],
+    "name": "board",
+    "programs": [],
+    "screens": [],
+    "title": "Board"
+   }
+  },
+  {
+   "manifest": "name = \"board\"\ntitle = \"Board\"\ncolour = \"red\"\n",
+   "refusal": {
+    "code": "bad_manifest",
+    "message": "module.toml: colour is not a key module.toml takes",
+    "problems": [
+     {
+      "file": "module.toml",
+      "line": 0,
+      "text": "colour is not a key module.toml takes"
+     }
+    ]
+   }
+  },
+  {
+   "manifest": "name = \"board\"\ntitle = \"Board\"\n[extra]\na = 1\n[extra.more]\nb = 2\n",
+   "refusal": {
+    "code": "bad_manifest",
+    "message": "module.toml: extra is not a key module.toml takes; module.toml: extra.a is not a key module.toml takes; module.toml: extra.more is not a key module.toml takes; module.toml: extra.more.b is not a key module.toml takes",
+    "problems": [
+     {
+      "file": "module.toml",
+      "line": 0,
+      "text": "extra is not a key module.toml takes"
+     },
+     {
+      "file": "module.toml",
+      "line": 0,
+      "text": "extra.a is not a key module.toml takes"
+     },
+     {
+      "file": "module.toml",
+      "line": 0,
+      "text": "extra.more is not a key module.toml takes"
+     },
+     {
+      "file": "module.toml",
+      "line": 0,
+      "text": "extra.more.b is not a key module.toml takes"
+     }
+    ]
+   }
+  },
+  {
+   "manifest": "name = \"board\"\ntitle = \"Board\"\n[[rows]]\na = 1\n",
+   "refusal": {
+    "code": "bad_manifest",
+    "message": "module.toml: rows is not a key module.toml takes; module.toml: rows.a is not a key module.toml takes",
+    "problems": [
+     {
+      "file": "module.toml",
+      "line": 0,
+      "text": "rows is not a key module.toml takes"
+     },
+     {
+      "file": "module.toml",
+      "line": 0,
+      "text": "rows.a is not a key module.toml takes"
+     }
+    ]
+   }
+  },
+  {
+   "manifest": "name = \"board\"\ntitle = \"Board\"\n[screen.board]\nscript = \"board.luau\"\nplace = \"tile\"\n[screen.view]\nsurface = \"cards\"\nplace = \"sidebar\"\nopens = [\"csv\", \"md\", \"csv\"]\n[data.cards]\nsaved = true\nallow = [\"person\", \"agent\"]\n",
+   "read": {
+    "commands": [],
+    "data": [
+     {
+      "allow": [
+       "person",
+       "agent"
+      ],
+      "in": "",
+      "name": "cards",
+      "saved": true
+     }
+    ],
+    "events": [],
+    "forPerson": [],
+    "name": "board",
+    "programs": [],
+    "screens": [
+     {
+      "at": "",
+      "name": "board",
+      "opens": [],
+      "place": "tile",
+      "script": "board.luau",
+      "surface": "",
+      "title": ""
+     },
+     {
+      "at": "",
+      "name": "view",
+      "opens": [
+       "csv",
+       "md"
+      ],
+      "place": "sidebar",
+      "script": "",
+      "surface": "cards",
+      "title": ""
+     }
+    ],
+    "title": "Board"
+   }
+  },
+  {
+   "manifest": "name = \"board\"\ntitle = \"Board\"\n[program.sync]\nrun = [\"./sync.sh\"]\nwhen = \"always\"\n[program.poll]\nrun = [\"./poll.sh\", \"--quiet\"]\nevery = \"5m\"\n[program.watch]\nrun = [\"./watch.sh\"]\nevery = \"90s\"\nwhen = \"shown\"\n[program.send]\nrun = [\"./send.sh\"]\nwhen = \"on-call\"\n[command.archive]\ntitle = \"Archive\"\neffect = \"act\"\nallow = [\"person\", \"agent\"]\nprogram = \"sync\"\n[command.reply]\neffect = \"record\"\nallow = [\"person\"]\nprogram = \"send\"\n",
+   "read": {
+    "commands": [
+     {
+      "allow": [
+       "person",
+       "agent"
+      ],
+      "args": null,
+      "effect": "act",
+      "name": "archive",
+      "program": "sync",
+      "result": null,
+      "title": "Archive"
+     },
+     {
+      "allow": [
+       "person"
+      ],
+      "args": null,
+      "effect": "record",
+      "name": "reply",
+      "program": "send",
+      "result": null,
+      "title": ""
+     }
+    ],
+    "data": [],
+    "events": [],
+    "forPerson": [
+     "archive"
+    ],
+    "name": "board",
+    "programs": [
+     {
+      "every": 300000000000,
+      "name": "poll",
+      "run": [
+       "./poll.sh",
+       "--quiet"
+      ],
+      "when": ""
+     },
+     {
+      "every": 0,
+      "name": "send",
+      "run": [
+       "./send.sh"
+      ],
+      "when": "on-call"
+     },
+     {
+      "every": 0,
+      "name": "sync",
+      "run": [
+       "./sync.sh"
+      ],
+      "when": "always"
+     },
+     {
+      "every": 90000000000,
+      "name": "watch",
+      "run": [
+       "./watch.sh"
+      ],
+      "when": "shown"
+     }
+    ],
+    "screens": [],
+    "title": "Board"
+   }
+  },
+  {
+   "manifest": "name = \"board\"\ntitle = \"Board\"\n[screen.board]\nplace = \"window\"\n",
+   "refusal": {
+    "code": "bad_manifest",
+    "message": "module.toml: screen.board: script or surface is required: a .luau file, or the [data] a program draws; module.toml: screen.board: place \"window\" is not tile, sidebar, title-bar or chat",
+    "problems": [
+     {
+      "file": "module.toml",
+      "line": 0,
+      "text": "screen.board: script or surface is required: a .luau file, or the [data] a program draws"
+     },
+     {
+      "file": "module.toml",
+      "line": 0,
+      "text": "screen.board: place \"window\" is not tile, sidebar, title-bar or chat"
+     }
+    ]
+   }
+  },
+  {
+   "manifest": "name = \"board\"\ntitle = \"Board\"\n[screen.board]\n",
+   "refusal": {
+    "code": "bad_manifest",
+    "message": "module.toml: screen.board: script or surface is required: a .luau file, or the [data] a program draws; module.toml: screen.board: place \"\" is not tile, sidebar, title-bar or chat",
+    "problems": [
+     {
+      "file": "module.toml",
+      "line": 0,
+      "text": "screen.board: script or surface is required: a .luau file, or the [data] a program draws"
+     },
+     {
+      "file": "module.toml",
+      "line": 0,
+      "text": "screen.board: place \"\" is not tile, sidebar, title-bar or chat"
+     }
+    ]
+   }
+  },
+  {
+   "manifest": "name = \"board\"\ntitle = \"Board\"\n[data.cards]\n[screen.a]\nscript = \"board.luau\"\nsurface = \"cards\"\nplace = \"tile\"\n[screen.b]\nsurface = \"missing\"\nplace = \"chat\"\n",
+   "refusal": {
+    "code": "bad_manifest",
+    "message": "module.toml: screen.a: give script or surface, not both; module.toml: screen.b: surface \"missing\" is not a [data] the module declares",
+    "problems": [
+     {
+      "file": "module.toml",
+      "line": 0,
+      "text": "screen.a: give script or surface, not both"
+     },
+     {
+      "file": "module.toml",
+      "line": 0,
+      "text": "screen.b: surface \"missing\" is not a [data] the module declares"
+     }
+    ]
+   }
+  },
+  {
+   "manifest": "name = \"board\"\ntitle = \"Board\"\n[screen.a]\nscript = \"gone.luau\"\nplace = \"tile\"\n[screen.b]\nscript = \"b.lua\"\nplace = \"tile\"\n[screen.c]\nscript = \"./sub/../board.luau\"\nplace = \"tile\"\n",
+   "refusal": {
+    "code": "bad_manifest",
+    "message": "module.toml: screen.a: script \"gone.luau\" is not in the module's folder; module.toml: screen.b: script \"b.lua\" is not a .luau file",
+    "problems": [
+     {
+      "file": "module.toml",
+      "line": 0,
+      "text": "screen.a: script \"gone.luau\" is not in the module's folder"
+     },
+     {
+      "file": "module.toml",
+      "line": 0,
+      "text": "screen.b: script \"b.lua\" is not a .luau file"
+     }
+    ]
+   }
+  },
+  {
+   "manifest": "name = \"board\"\ntitle = \"Board\"\n[data.Cards]\n[screen.\"a b\"]\nscript = \"board.luau\"\nplace = \"tile\"\n",
+   "refusal": {
+    "code": "bad_manifest",
+    "message": "module.toml: screen.a b: \"a b\" is not a name of lowercase letters, digits and dashes; module.toml: data.Cards: \"Cards\" is not a name of lowercase letters, digits and dashes",
+    "problems": [
+     {
+      "file": "module.toml",
+      "line": 0,
+      "text": "screen.a b: \"a b\" is not a name of lowercase letters, digits and dashes"
+     },
+     {
+      "file": "module.toml",
+      "line": 0,
+      "text": "data.Cards: \"Cards\" is not a name of lowercase letters, digits and dashes"
+     }
+    ]
+   }
+  },
+  {
+   "manifest": "name = \"board\"\ntitle = \"Board\"\n[program.sync]\nrun = [\"x\"]\nwhen = \"always\"\nevery = \"1m\"\n",
+   "refusal": {
+    "code": "bad_manifest",
+    "message": "module.toml: program.sync: give when = \"always\" or every, not both",
+    "problems": [
+     {
+      "file": "module.toml",
+      "line": 0,
+      "text": "program.sync: give when = \"always\" or every, not both"
+     }
+    ]
+   }
+  },
+  {
+   "manifest": "name = \"board\"\ntitle = \"Board\"\n[program.sync]\nrun = [\"x\"]\nwhen = \"shown\"\n",
+   "refusal": {
+    "code": "bad_manifest",
+    "message": "module.toml: program.sync: when = \"shown\" needs every, such as every = \"1m\"",
+    "problems": [
+     {
+      "file": "module.toml",
+      "line": 0,
+      "text": "program.sync: when = \"shown\" needs every, such as every = \"1m\""
+     }
+    ]
+   }
+  },
+  {
+   "manifest": "name = \"board\"\ntitle = \"Board\"\n[program.sync]\nrun = [\"x\"]\n",
+   "refusal": {
+    "code": "bad_manifest",
+    "message": "module.toml: program.sync: give when = \"always\", when = \"on-call\" or every, such as every = \"1m\"",
+    "problems": [
+     {
+      "file": "module.toml",
+      "line": 0,
+      "text": "program.sync: give when = \"always\", when = \"on-call\" or every, such as every = \"1m\""
+     }
+    ]
+   }
+  },
+  {
+   "manifest": "name = \"board\"\ntitle = \"Board\"\n[program.sync]\nrun = [\"x\"]\nwhen = \"lazy\"\n",
+   "refusal": {
+    "code": "bad_manifest",
+    "message": "module.toml: program.sync: when \"lazy\" is not always, on-call or shown",
+    "problems": [
+     {
+      "file": "module.toml",
+      "line": 0,
+      "text": "program.sync: when \"lazy\" is not always, on-call or shown"
+     }
+    ]
+   }
+  },
+  {
+   "manifest": "name = \"board\"\ntitle = \"Board\"\n[program.sync]\nevery = \"often\"\n",
+   "refusal": {
+    "code": "bad_manifest",
+    "message": "module.toml: program.sync: run is required, as the command and its arguments; module.toml: program.sync: every \"often\" is not a duration such as 1m",
+    "problems": [
+     {
+      "file": "module.toml",
+      "line": 0,
+      "text": "program.sync: run is required, as the command and its arguments"
+     },
+     {
+      "file": "module.toml",
+      "line": 0,
+      "text": "program.sync: every \"often\" is not a duration such as 1m"
+     }
+    ]
+   }
+  },
+  {
+   "manifest": "name = \"board\"\ntitle = \"Board\"\n[program.sync]\nrun = [\"  \"]\nevery = \"0s\"\n",
+   "refusal": {
+    "code": "bad_manifest",
+    "message": "module.toml: program.sync: run is required, as the command and its arguments; module.toml: program.sync: every \"0s\" is not a duration such as 1m",
+    "problems": [
+     {
+      "file": "module.toml",
+      "line": 0,
+      "text": "program.sync: run is required, as the command and its arguments"
+     },
+     {
+      "file": "module.toml",
+      "line": 0,
+      "text": "program.sync: every \"0s\" is not a duration such as 1m"
+     }
+    ]
+   }
+  },
+  {
+   "manifest": "name = \"board\"\ntitle = \"Board\"\n[program.sync]\nrun = []\nevery = \"-1m\"\n",
+   "refusal": {
+    "code": "bad_manifest",
+    "message": "module.toml: program.sync: run is required, as the command and its arguments; module.toml: program.sync: every \"-1m\" is not a duration such as 1m",
+    "problems": [
+     {
+      "file": "module.toml",
+      "line": 0,
+      "text": "program.sync: run is required, as the command and its arguments"
+     },
+     {
+      "file": "module.toml",
+      "line": 0,
+      "text": "program.sync: every \"-1m\" is not a duration such as 1m"
+     }
+    ]
+   }
+  },
+  {
+   "manifest": "name = \"board\"\ntitle = \"Board\"\n[program.sync]\nrun = [\"x\"]\nevery = \"1h2m3.5s\"\n",
+   "read": {
+    "commands": [],
+    "data": [],
+    "events": [],
+    "forPerson": [],
+    "name": "board",
+    "programs": [
+     {
+      "every": 3723500000000,
+      "name": "sync",
+      "run": [
+       "x"
+      ],
+      "when": ""
+     }
+    ],
+    "screens": [],
+    "title": "Board"
+   }
+  },
+  {
+   "manifest": "name = \"board\"\ntitle = \"Board\"\n[command.go]\neffect = \"write\"\nallow = [\"robot\"]\nprogram = \"none\"\n",
+   "refusal": {
+    "code": "bad_manifest",
+    "message": "module.toml: command.go: effect \"write\" is not read, record or act; module.toml: command.go: allow \"robot\" is not person or agent; module.toml: command.go: program \"none\" is not declared",
+    "problems": [
+     {
+      "file": "module.toml",
+      "line": 0,
+      "text": "command.go: effect \"write\" is not read, record or act"
+     },
+     {
+      "file": "module.toml",
+      "line": 0,
+      "text": "command.go: allow \"robot\" is not person or agent"
+     },
+     {
+      "file": "module.toml",
+      "line": 0,
+      "text": "command.go: program \"none\" is not declared"
+     }
+    ]
+   }
+  },
+  {
+   "manifest": "name = \"board\"\ntitle = \"Board\"\n[program.p]\nwhen = \"always\"\n[command.go]\neffect = \"read\"\nallow = [\"agent\"]\nprogram = \"p\"\n",
+   "refusal": {
+    "code": "bad_manifest",
+    "message": "module.toml: program.p: run is required, as the command and its arguments; module.toml: command.go: program \"p\" is not declared",
+    "problems": [
+     {
+      "file": "module.toml",
+      "line": 0,
+      "text": "program.p: run is required, as the command and its arguments"
+     },
+     {
+      "file": "module.toml",
+      "line": 0,
+      "text": "command.go: program \"p\" is not declared"
+     }
+    ]
+   }
+  },
+  {
+   "manifest": "name = \"board\"\ntitle = \"Board\"\n[data.cards]\nallow = [\"robot\"]\n",
+   "refusal": {
+    "code": "bad_manifest",
+    "message": "module.toml: data.cards: allow \"robot\" is not person or agent",
+    "problems": [
+     {
+      "file": "module.toml",
+      "line": 0,
+      "text": "data.cards: allow \"robot\" is not person or agent"
+     }
+    ]
+   }
+  },
+  {
+   "manifest": "name = \"board\"\ntitle = \"Board\"\n[data.cards]\nallow = []\n",
+   "read": {
+    "commands": [],
+    "data": [
+     {
+      "allow": [],
+      "in": "",
+      "name": "cards",
+      "saved": false
+     }
+    ],
+    "events": [],
+    "forPerson": [],
+    "name": "board",
+    "programs": [],
+    "screens": [],
+    "title": "Board"
+   }
+  },
+  {
+   "manifest": "name = \"board\"\ntitle = \"Board\"\n[data.filter]\nin = \"window\"\n[data.folded]\nin = \"machine\"\n",
+   "read": {
+    "commands": [],
+    "data": [
+     {
+      "allow": [],
+      "in": "window",
+      "name": "filter",
+      "saved": false
+     },
+     {
+      "allow": [],
+      "in": "machine",
+      "name": "folded",
+      "saved": false
+     }
+    ],
+    "events": [],
+    "forPerson": [],
+    "name": "board",
+    "programs": [],
+    "screens": [],
+    "title": "Board"
+   }
+  },
+  {
+   "manifest": "name = \"board\"\ntitle = \"Board\"\n[data.filter]\nin = \"home\"\n",
+   "refusal": {
+    "code": "bad_manifest",
+    "message": "module.toml: data.filter: in \"home\" is not window or machine; leave in out for data at the home",
+    "problems": [
+     {
+      "file": "module.toml",
+      "line": 0,
+      "text": "data.filter: in \"home\" is not window or machine; leave in out for data at the home"
+     }
+    ]
+   }
+  },
+  {
+   "manifest": "name = \"board\"\ntitle = \"Board\"\n[data.filter]\nin = \"window\"\nsaved = true\n[data.folded]\nin = \"machine\"\nallow = [\"person\"]\n",
+   "refusal": {
+    "code": "bad_manifest",
+    "message": "module.toml: data.filter: saved is for data at the home; leave it out with in = \"window\"; module.toml: data.folded: allow is for data at the home; leave it out with in = \"machine\"",
+    "problems": [
+     {
+      "file": "module.toml",
+      "line": 0,
+      "text": "data.filter: saved is for data at the home; leave it out with in = \"window\""
+     },
+     {
+      "file": "module.toml",
+      "line": 0,
+      "text": "data.folded: allow is for data at the home; leave it out with in = \"machine\""
+     }
+    ]
+   }
+  },
+  {
+   "manifest": "name = \"board\"\ntitle = \"Board\"\n[data.cards]\nin = \"window\"\n[screen.a]\nsurface = \"cards\"\nplace = \"tile\"\n",
+   "refusal": {
+    "code": "bad_manifest",
+    "message": "module.toml: screen.a: surface \"cards\" is data with in = \"window\", and a program draws a surface only in data at the home",
+    "problems": [
+     {
+      "file": "module.toml",
+      "line": 0,
+      "text": "screen.a: surface \"cards\" is data with in = \"window\", and a program draws a surface only in data at the home"
+     }
+    ]
+   }
+  },
+  {
+   "manifest": "name = \"board\"\ntitle = \"Board\"\n[command.go]\neffect = \"read\"\nallow = [\"agent\"]\nargs = { path = \"string\", \"limit?\" = \"integer\", at = { x = \"number\" } }\nresult = [{ id = \"string\", tags = [\"string\"], \"done?\" = \"boolean\" }]\n",
+   "read": {
+    "commands": [
+     {
+      "allow": [
+       "agent"
+      ],
+      "args": {
+       "at": {
+        "x": "number"
+       },
+       "limit?": "integer",
+       "path": "string"
+      },
+      "effect": "read",
+      "name": "go",
+      "program": "",
+      "result": [
+       {
+        "done?": "boolean",
+        "id": "string",
+        "tags": [
+         "string"
+        ]
+       }
+      ],
+      "title": ""
+     }
+    ],
+    "data": [],
+    "events": [],
+    "forPerson": [],
+    "name": "board",
+    "programs": [],
+    "screens": [],
+    "title": "Board"
+   }
+  },
+  {
+   "manifest": "name = \"board\"\ntitle = \"Board\"\n[command.go]\neffect = \"read\"\nallow = [\"agent\"]\nargs = { path = \"text\", at = { x = 1 }, id = \"string\", \"id?\" = \"string\" }\nresult = [\"string\", \"integer\"]\n",
+   "refusal": {
+    "code": "bad_manifest",
+    "message": "module.toml: command.go: args.at.x: 1 is not a type; a type is \"string\", \"integer\", \"number\", \"boolean\", a list such as [\"string\"], or a table of names to types; module.toml: command.go: args: give id or id?, not both; module.toml: command.go: args.path: \"text\" is not a type; a type is \"string\", \"integer\", \"number\", \"boolean\", a list such as [\"string\"], or a table of names to types; module.toml: command.go: result: a list type holds the one type of its items, such as [\"string\"]",
+    "problems": [
+     {
+      "file": "module.toml",
+      "line": 0,
+      "text": "command.go: args.at.x: 1 is not a type; a type is \"string\", \"integer\", \"number\", \"boolean\", a list such as [\"string\"], or a table of names to types"
+     },
+     {
+      "file": "module.toml",
+      "line": 0,
+      "text": "command.go: args: give id or id?, not both"
+     },
+     {
+      "file": "module.toml",
+      "line": 0,
+      "text": "command.go: args.path: \"text\" is not a type; a type is \"string\", \"integer\", \"number\", \"boolean\", a list such as [\"string\"], or a table of names to types"
+     },
+     {
+      "file": "module.toml",
+      "line": 0,
+      "text": "command.go: result: a list type holds the one type of its items, such as [\"string\"]"
+     }
+    ]
+   }
+  },
+  {
+   "manifest": "name = \"board\"\ntitle = \"Board\"\n[command.go]\neffect = \"read\"\nallow = [\"agent\"]\nargs = \"string\"\n",
+   "refusal": {
+    "code": "bad_manifest",
+    "message": "module.toml: command.go: args is a table of names to types, such as args = { path = \"string\" }",
+    "problems": [
+     {
+      "file": "module.toml",
+      "line": 0,
+      "text": "command.go: args is a table of names to types, such as args = { path = \"string\" }"
+     }
+    ]
+   }
+  },
+  {
+   "manifest": "name = \"board\"\ntitle = \"Board\"\n[command.go]\neffect = \"read\"\nallow = [\"agent\"]\nargs = 1.5\n",
+   "refusal": {
+    "code": "bad_manifest",
+    "message": "module.toml: command.go: args: 1.5 is not a type; a type is \"string\", \"integer\", \"number\", \"boolean\", a list such as [\"string\"], or a table of names to types",
+    "problems": [
+     {
+      "file": "module.toml",
+      "line": 0,
+      "text": "command.go: args: 1.5 is not a type; a type is \"string\", \"integer\", \"number\", \"boolean\", a list such as [\"string\"], or a table of names to types"
+     }
+    ]
+   }
+  },
+  {
+   "manifest": "name = \"board\"\ntitle = \"Board\"\n[command.go]\neffect = \"read\"\nallow = [\"agent\"]\nargs = true\n",
+   "refusal": {
+    "code": "bad_manifest",
+    "message": "module.toml: command.go: args: true is not a type; a type is \"string\", \"integer\", \"number\", \"boolean\", a list such as [\"string\"], or a table of names to types",
+    "problems": [
+     {
+      "file": "module.toml",
+      "line": 0,
+      "text": "command.go: args: true is not a type; a type is \"string\", \"integer\", \"number\", \"boolean\", a list such as [\"string\"], or a table of names to types"
+     }
+    ]
+   }
+  },
+  {
+   "manifest": "name = \"board\"\ntitle = \"Board\"\n[command.go]\neffect = \"read\"\nallow = [\"agent\"]\nargs = {}\nresult = []\n",
+   "refusal": {
+    "code": "bad_manifest",
+    "message": "module.toml: command.go: result: a list type holds the one type of its items, such as [\"string\"]",
+    "problems": [
+     {
+      "file": "module.toml",
+      "line": 0,
+      "text": "command.go: result: a list type holds the one type of its items, such as [\"string\"]"
+     }
+    ]
+   }
+  },
+  {
+   "manifest": "name = \"board\"\ntitle = \"Board\"\n[command.go]\neffect = \"read\"\nallow = [\"agent\"]\nargs = { \"?\" = \"string\", \"\" = \"string\" }\n",
+   "refusal": {
+    "code": "bad_manifest",
+    "message": "module.toml: command.go: args: a field needs a name; module.toml: command.go: args: a field needs a name",
+    "problems": [
+     {
+      "file": "module.toml",
+      "line": 0,
+      "text": "command.go: args: a field needs a name"
+     },
+     {
+      "file": "module.toml",
+      "line": 0,
+      "text": "command.go: args: a field needs a name"
+     }
+    ]
+   }
+  },
+  {
+   "manifest": "name = \"board\"\ntitle = \"Board\"\n[command.go]\neffect = \"read\"\nallow = [\"agent\"]\n[command.go.args]\npath = \"string\"\n[command.go.args.at]\nx = \"number\"\n[[command.go.result]]\nid = \"string\"\n",
+   "read": {
+    "commands": [
+     {
+      "allow": [
+       "agent"
+      ],
+      "args": {
+       "at": {
+        "x": "number"
+       },
+       "path": "string"
+      },
+      "effect": "read",
+      "name": "go",
+      "program": "",
+      "result": [
+       {
+        "id": "string"
+       }
+      ],
+      "title": ""
+     }
+    ],
+    "data": [],
+    "events": [],
+    "forPerson": [],
+    "name": "board",
+    "programs": [],
+    "screens": [],
+    "title": "Board"
+   }
+  },
+  {
+   "manifest": "name = \"board\"\ntitle = \"Board\"\n[event.selected]\nvalue = { path = \"string\", at = { x = \"number\" } }\n[event.refreshed]\n",
+   "read": {
+    "commands": [],
+    "data": [],
+    "events": [
+     {
+      "name": "refreshed",
+      "value": null
+     },
+     {
+      "name": "selected",
+      "value": {
+       "at": {
+        "x": "number"
+       },
+       "path": "string"
+      }
+     }
+    ],
+    "forPerson": [],
+    "name": "board",
+    "programs": [],
+    "screens": [],
+    "title": "Board"
+   }
+  },
+  {
+   "manifest": "name = \"board\"\ntitle = \"Board\"\n[event.Selected]\nkind = \"x\"\n[event.moved]\nvalue = { path = \"text\" }\n",
+   "refusal": {
+    "code": "bad_manifest",
+    "message": "module.toml: event.Selected.kind is not a key module.toml takes; module.toml: event.Selected: \"Selected\" is not a name of lowercase letters, digits and dashes; module.toml: event.moved: value.path: \"text\" is not a type; a type is \"string\", \"integer\", \"number\", \"boolean\", a list such as [\"string\"], or a table of names to types",
+    "problems": [
+     {
+      "file": "module.toml",
+      "line": 0,
+      "text": "event.Selected.kind is not a key module.toml takes"
+     },
+     {
+      "file": "module.toml",
+      "line": 0,
+      "text": "event.Selected: \"Selected\" is not a name of lowercase letters, digits and dashes"
+     },
+     {
+      "file": "module.toml",
+      "line": 0,
+      "text": "event.moved: value.path: \"text\" is not a type; a type is \"string\", \"integer\", \"number\", \"boolean\", a list such as [\"string\"], or a table of names to types"
+     }
+    ]
+   }
+  },
+  {
+   "manifest": "name = \"board\"\ntitle = \"Board\"\n[command.go]\neffect = \"read\"\n",
+   "refusal": {
+    "code": "bad_manifest",
+    "message": "module.toml: command.go: allow is required, such as allow = [\"person\"]",
+    "problems": [
+     {
+      "file": "module.toml",
+      "line": 0,
+      "text": "command.go: allow is required, such as allow = [\"person\"]"
+     }
+    ]
+   }
+  },
+  {
+   "manifest": "name = \"board\"\ntitle = \"Board\"\n[data.cards]\nkeep = true\n",
+   "refusal": {
+    "code": "bad_manifest",
+    "message": "module.toml: data.cards.keep is not a key module.toml takes",
+    "problems": [
+     {
+      "file": "module.toml",
+      "line": 0,
+      "text": "data.cards.keep is not a key module.toml takes"
+     }
+    ]
+   }
+  },
+  {
+   "manifest": "name = \"board\"\ntitle = \"Board\"\n[data.cards]\nby = [\"person\"]\n",
+   "refusal": {
+    "code": "bad_manifest",
+    "message": "module.toml: data.cards.by is not a key module.toml takes",
+    "problems": [
+     {
+      "file": "module.toml",
+      "line": 0,
+      "text": "data.cards.by is not a key module.toml takes"
+     }
+    ]
+   }
+  },
+  {
+   "manifest": "name = \"board\"\ntitle = \"Board\"\n[program.p]\nrun = [\"x\"]\nwhen = \"always\"\nstart = \"always\"\n",
+   "refusal": {
+    "code": "bad_manifest",
+    "message": "module.toml: program.p.start is not a key module.toml takes",
+    "problems": [
+     {
+      "file": "module.toml",
+      "line": 0,
+      "text": "program.p.start is not a key module.toml takes"
+     }
+    ]
+   }
+  },
+  {
+   "manifest": "name = \"board\"\ntitle = \"Board\"\n[screen.a]\nscript = \"board.luau\"\nplace = \"tile\"\nat = \"start\"\n[screen.b]\nscript = \"board.luau\"\nplace = \"title-bar\"\nat = \"left\"\n",
+   "refusal": {
+    "code": "bad_manifest",
+    "message": "module.toml: screen.a: at is for a title-bar screen, not a tile one; module.toml: screen.b: at \"left\" is not start, middle or end",
+    "problems": [
+     {
+      "file": "module.toml",
+      "line": 0,
+      "text": "screen.a: at is for a title-bar screen, not a tile one"
+     },
+     {
+      "file": "module.toml",
+      "line": 0,
+      "text": "screen.b: at \"left\" is not start, middle or end"
+     }
+    ]
+   }
+  },
+  {
+   "manifest": "name = \"board\"\ntitle = \"Board\"\n[screen.a]\nscript = \"board.luau\"\nplace = \"title-bar\"\n[screen.b]\nscript = \"board.luau\"\nplace = \"title-bar\"\nat = \"middle\"\n",
+   "read": {
+    "commands": [],
+    "data": [],
+    "events": [],
+    "forPerson": [],
+    "name": "board",
+    "programs": [],
+    "screens": [
+     {
+      "at": "end",
+      "name": "a",
+      "opens": [],
+      "place": "title-bar",
+      "script": "board.luau",
+      "surface": "",
+      "title": ""
+     },
+     {
+      "at": "middle",
+      "name": "b",
+      "opens": [],
+      "place": "title-bar",
+      "script": "board.luau",
+      "surface": "",
+      "title": ""
+     }
+    ],
+    "title": "Board"
+   }
+  },
+  {
+   "manifest": "name = \"board\"\ntitle = \"Board\"\n[screen.a]\nscript = \"board.luau\"\nplace = \"chat\"\nopens = [\"csv\"]\n",
+   "refusal": {
+    "code": "bad_manifest",
+    "message": "module.toml: screen.a: opens is only for a tile or sidebar screen",
+    "problems": [
+     {
+      "file": "module.toml",
+      "line": 0,
+      "text": "screen.a: opens is only for a tile or sidebar screen"
+     }
+    ]
+   }
+  },
+  {
+   "manifest": "name = \"board\"\ntitle = \"Board\"\n[screen.a]\nscript = \"board.luau\"\nplace = \"tile\"\nopens = [\"CSV\", \".md\", \"\", \"tar.gz\"]\n",
+   "refusal": {
+    "code": "bad_manifest",
+    "message": "module.toml: screen.a: opens \"CSV\" is not a lower-case extension without its dot, such as csv; module.toml: screen.a: opens \".md\" is not a lower-case extension without its dot, such as csv; module.toml: screen.a: opens \"\" is not a lower-case extension without its dot, such as csv; module.toml: screen.a: opens \"tar.gz\" is not a lower-case extension without its dot, such as csv",
+    "problems": [
+     {
+      "file": "module.toml",
+      "line": 0,
+      "text": "screen.a: opens \"CSV\" is not a lower-case extension without its dot, such as csv"
+     },
+     {
+      "file": "module.toml",
+      "line": 0,
+      "text": "screen.a: opens \".md\" is not a lower-case extension without its dot, such as csv"
+     },
+     {
+      "file": "module.toml",
+      "line": 0,
+      "text": "screen.a: opens \"\" is not a lower-case extension without its dot, such as csv"
+     },
+     {
+      "file": "module.toml",
+      "line": 0,
+      "text": "screen.a: opens \"tar.gz\" is not a lower-case extension without its dot, such as csv"
+     }
+    ]
+   }
+  },
+  {
+   "manifest": "Name = \"board\"\nTITLE = \"Board\"\n[Screen.a]\nScript = \"board.luau\"\nPLACE = \"tile\"\n",
+   "read": {
+    "commands": [],
+    "data": [],
+    "events": [],
+    "forPerson": [],
+    "name": "board",
+    "programs": [],
+    "screens": [
+     {
+      "at": "",
+      "name": "a",
+      "opens": [],
+      "place": "tile",
+      "script": "board.luau",
+      "surface": "",
+      "title": ""
+     }
+    ],
+    "title": "Board"
+   }
+  },
+  {
+   "manifest": "name = 1\ntitle = \"Board\"\n",
+   "refusal": {
+    "code": "bad_manifest",
+    "message": "module.toml:1: (last key \"name\"): incompatible types: TOML value has type int64; destination has type string",
+    "problems": [
+     {
+      "file": "module.toml",
+      "line": 1,
+      "text": "(last key \"name\"): incompatible types: TOML value has type int64; destination has type string"
+     }
+    ]
+   }
+  },
+  {
+   "manifest": "name = \"board\"\ntitle = \"Board\"\nscreen = \"x\"\n",
+   "read": {
+    "commands": [],
+    "data": [],
+    "events": [],
+    "forPerson": [],
+    "name": "board",
+    "programs": [],
+    "screens": [],
+    "title": "Board"
+   }
+  },
+  {
+   "manifest": "name = \"board\"\ntitle = \"Board\"\n[screen]\na = 1\n",
+   "refusal": {
+    "code": "bad_manifest",
+    "message": "module.toml:4: (last key \"screen.a\"): type mismatch for modules.rawScreen: expected table but found int64",
+    "problems": [
+     {
+      "file": "module.toml",
+      "line": 4,
+      "text": "(last key \"screen.a\"): type mismatch for modules.rawScreen: expected table but found int64"
+     }
+    ]
+   }
+  },
+  {
+   "manifest": "name = \"board\"\ntitle = \"Board\"\ndata = 1\n",
+   "read": {
+    "commands": [],
+    "data": [],
+    "events": [],
+    "forPerson": [],
+    "name": "board",
+    "programs": [],
+    "screens": [],
+    "title": "Board"
+   }
+  },
+  {
+   "manifest": "name = \"board\"\ntitle = \"Board\"\n[screen.a]\nplace = 1\n",
+   "refusal": {
+    "code": "bad_manifest",
+    "message": "module.toml:4: (last key \"screen.a.place\"): incompatible types: TOML value has type int64; destination has type string",
+    "problems": [
+     {
+      "file": "module.toml",
+      "line": 4,
+      "text": "(last key \"screen.a.place\"): incompatible types: TOML value has type int64; destination has type string"
+     }
+    ]
+   }
+  },
+  {
+   "manifest": "name = \"board\"\ntitle = \"Board\"\n[data.x]\nsaved = \"yes\"\n",
+   "refusal": {
+    "code": "bad_manifest",
+    "message": "module.toml:4: (last key \"data.x.saved\"): incompatible types: TOML value has type string; destination has type boolean",
+    "problems": [
+     {
+      "file": "module.toml",
+      "line": 4,
+      "text": "(last key \"data.x.saved\"): incompatible types: TOML value has type string; destination has type boolean"
+     }
+    ]
+   }
+  },
+  {
+   "manifest": "name = \"board\"\ntitle = \"Board\"\n[data.x]\nallow = \"person\"\n",
+   "refusal": {
+    "code": "bad_manifest",
+    "message": "module.toml:4: (last key \"data.x.allow\"): incompatible types: TOML value has type string; destination has type slice",
+    "problems": [
+     {
+      "file": "module.toml",
+      "line": 4,
+      "text": "(last key \"data.x.allow\"): incompatible types: TOML value has type string; destination has type slice"
+     }
+    ]
+   }
+  },
+  {
+   "manifest": "name = \"board\"\ntitle = \"Board\"\n[program.p]\nrun = \"x\"\n",
+   "refusal": {
+    "code": "bad_manifest",
+    "message": "module.toml:4: (last key \"program.p.run\"): incompatible types: TOML value has type string; destination has type slice",
+    "problems": [
+     {
+      "file": "module.toml",
+      "line": 4,
+      "text": "(last key \"program.p.run\"): incompatible types: TOML value has type string; destination has type slice"
+     }
+    ]
+   }
+  },
+  {
+   "manifest": "name = \"board\"\ntitle = \"Board\"\n[program.p]\nrun = [1]\n",
+   "refusal": {
+    "code": "bad_manifest",
+    "message": "module.toml:4: (last key \"program.p.run\"): incompatible types: TOML value has type int64; destination has type string",
+    "problems": [
+     {
+      "file": "module.toml",
+      "line": 4,
+      "text": "(last key \"program.p.run\"): incompatible types: TOML value has type int64; destination has type string"
+     }
+    ]
+   }
+  },
+  {
+   "manifest": "name = \"board\"\ntitle = \"Board\"\n[screen.a]\nscript = \"board.luau\"\nopens = [true]\n",
+   "refusal": {
+    "code": "bad_manifest",
+    "message": "module.toml:5: (last key \"screen.a.opens\"): incompatible types: TOML value has type bool; destination has type string",
+    "problems": [
+     {
+      "file": "module.toml",
+      "line": 5,
+      "text": "(last key \"screen.a.opens\"): incompatible types: TOML value has type bool; destination has type string"
+     }
+    ]
+   }
+  },
+  {
+   "manifest": "name = \"board\"\ntitle = \"Board\"\n[screen.a]\nscript = \"board.luau\"\ntitle = [\"a\"]\n",
+   "refusal": {
+    "code": "bad_manifest",
+    "message": "module.toml:5: (last key \"screen.a.title\"): incompatible types: TOML value has type []any; destination has type string",
+    "problems": [
+     {
+      "file": "module.toml",
+      "line": 5,
+      "text": "(last key \"screen.a.title\"): incompatible types: TOML value has type []any; destination has type string"
+     }
+    ]
+   }
+  },
+  {
+   "manifest": "name = \"board\"\ntitle = \"Board\"\n[screen.a]\nscript = \"board.luau\"\ntitle = { a = \"b\" }\n",
+   "refusal": {
+    "code": "bad_manifest",
+    "message": "module.toml:5: (last key \"screen.a.title\"): incompatible types: TOML value has type map[string]any; destination has type string",
+    "problems": [
+     {
+      "file": "module.toml",
+      "line": 5,
+      "text": "(last key \"screen.a.title\"): incompatible types: TOML value has type map[string]any; destination has type string"
+     }
+    ]
+   }
+  },
+  {
+   "manifest": "name = \"board\"\ntitle = \"Board\"\ntitle2 = 1979-05-27T07:32:00Z\n",
+   "refusal": {
+    "code": "bad_manifest",
+    "message": "module.toml: title2 is not a key module.toml takes",
+    "problems": [
+     {
+      "file": "module.toml",
+      "line": 0,
+      "text": "title2 is not a key module.toml takes"
+     }
+    ]
+   }
+  },
+  {
+   "manifest": "name = \"board\"\ntitle = \"Board\"\ndata.cards.saved = true\n",
+   "read": {
+    "commands": [],
+    "data": [
+     {
+      "allow": [
+       "person"
+      ],
+      "in": "",
+      "name": "cards",
+      "saved": true
+     }
+    ],
+    "events": [],
+    "forPerson": [],
+    "name": "board",
+    "programs": [],
+    "screens": [],
+    "title": "Board"
+   }
+  },
+  {
+   "manifest": "name = \"board\"\ntitle = \"Board\"\ndata = { cards = { saved = true } }\n",
+   "read": {
+    "commands": [],
+    "data": [
+     {
+      "allow": [
+       "person"
+      ],
+      "in": "",
+      "name": "cards",
+      "saved": true
+     }
+    ],
+    "events": [],
+    "forPerson": [],
+    "name": "board",
+    "programs": [],
+    "screens": [],
+    "title": "Board"
+   }
+  },
+  {
+   "manifest": "name = \"board\"\ntitle = \"Board\"\n[[screen]]\nscript = \"board.luau\"\n",
+   "refusal": {
+    "code": "bad_manifest",
+    "message": "module.toml: screen.script is not a key module.toml takes",
+    "problems": [
+     {
+      "file": "module.toml",
+      "line": 0,
+      "text": "screen.script is not a key module.toml takes"
+     }
+    ]
+   }
+  },
+  {
+   "manifest": "name = \"board\"\ntitle = \"Board\"\n[[screen.a]]\nscript = \"board.luau\"\n",
+   "refusal": {
+    "code": "bad_manifest",
+    "message": "module.toml:3: (last key \"screen.a\"): type mismatch for modules.rawScreen: expected table but found []map[string]any",
+    "problems": [
+     {
+      "file": "module.toml",
+      "line": 3,
+      "text": "(last key \"screen.a\"): type mismatch for modules.rawScreen: expected table but found []map[string]any"
+     }
+    ]
+   }
+  },
+  {
+   "manifest": "name = \"board\"\ntitle = \"Board\"\n\"a b\".c = 1\n",
+   "refusal": {
+    "code": "bad_manifest",
+    "message": "module.toml: \"a b\".c is not a key module.toml takes",
+    "problems": [
+     {
+      "file": "module.toml",
+      "line": 0,
+      "text": "\"a b\".c is not a key module.toml takes"
+     }
+    ]
+   }
+  },
+  {
+   "builtin": "about",
+   "read": {
+    "commands": [],
+    "data": [],
+    "events": [],
+    "forPerson": [],
+    "name": "about",
+    "programs": [],
+    "screens": [
+     {
+      "at": "",
+      "name": "attn",
+      "opens": [],
+      "place": "tile",
+      "script": "attn.luau",
+      "surface": "",
+      "title": ""
+     }
+    ],
+    "title": "attn"
+   }
+  },
+  {
+   "builtin": "bots",
+   "read": {
+    "commands": [],
+    "data": [
+     {
+      "allow": [],
+      "in": "window",
+      "name": "open-tab",
+      "saved": false
+     }
+    ],
+    "events": [],
+    "forPerson": [],
+    "name": "bots",
+    "programs": [],
+    "screens": [
+     {
+      "at": "",
+      "name": "change",
+      "opens": [],
+      "place": "chat",
+      "script": "change.luau",
+      "surface": "",
+      "title": ""
+     },
+     {
+      "at": "",
+      "name": "page",
+      "opens": [],
+      "place": "tile",
+      "script": "page.luau",
+      "surface": "",
+      "title": ""
+     },
+     {
+      "at": "",
+      "name": "question",
+      "opens": [],
+      "place": "chat",
+      "script": "question.luau",
+      "surface": "",
+      "title": ""
+     },
+     {
+      "at": "",
+      "name": "run",
+      "opens": [],
+      "place": "chat",
+      "script": "run.luau",
+      "surface": "",
+      "title": ""
+     }
+    ],
+    "title": "Bot"
+   }
+  },
+  {
+   "builtin": "pull-requests",
+   "read": {
+    "commands": [],
+    "data": [],
+    "events": [],
+    "forPerson": [],
+    "name": "pull-requests",
+    "programs": [],
+    "screens": [
+     {
+      "at": "",
+      "name": "pull-requests",
+      "opens": [],
+      "place": "tile",
+      "script": "pull-requests.luau",
+      "surface": "",
+      "title": ""
+     }
+    ],
+    "title": "Pull requests"
+   }
+  },
+  {
+   "builtin": "sessions",
+   "read": {
+    "commands": [],
+    "data": [
+     {
+      "allow": [],
+      "in": "window",
+      "name": "filter",
+      "saved": false
+     },
+     {
+      "allow": [],
+      "in": "window",
+      "name": "lists",
+      "saved": false
+     },
+     {
+      "allow": [],
+      "in": "machine",
+      "name": "view",
+      "saved": false
+     }
+    ],
+    "events": [],
+    "forPerson": [],
+    "name": "sessions",
+    "programs": [],
+    "screens": [
+     {
+      "at": "middle",
+      "name": "bar",
+      "opens": [],
+      "place": "title-bar",
+      "script": "bar.luau",
+      "surface": "",
+      "title": ""
+     },
+     {
+      "at": "",
+      "name": "home",
+      "opens": [],
+      "place": "tile",
+      "script": "home.luau",
+      "surface": "",
+      "title": ""
+     },
+     {
+      "at": "",
+      "name": "sessions",
+      "opens": [],
+      "place": "sidebar",
+      "script": "sessions.luau",
+      "surface": "",
+      "title": ""
+     }
+    ],
+    "title": "Sessions"
+   }
+  }
+ ],
+ "syntax": [
+  {
+   "code": "bad_manifest",
+   "line": 3,
+   "manifest": [
+    110,
+    97,
+    109,
+    101,
+    32,
+    61,
+    32,
+    34,
+    98,
+    111,
+    97,
+    114,
+    100,
+    34,
+    10,
+    116,
+    105,
+    116,
+    108,
+    101,
+    32,
+    61,
+    32,
+    34,
+    66,
+    111,
+    97,
+    114,
+    100,
+    34,
+    10,
+    120,
+    32,
+    61,
+    32,
+    34,
+    111,
+    112,
+    101,
+    110,
+    10
+   ]
+  },
+  {
+   "code": "bad_manifest",
+   "line": 3,
+   "manifest": [
+    110,
+    97,
+    109,
+    101,
+    32,
+    61,
+    32,
+    34,
+    98,
+    111,
+    97,
+    114,
+    100,
+    34,
+    10,
+    116,
+    105,
+    116,
+    108,
+    101,
+    32,
+    61,
+    32,
+    34,
+    66,
+    111,
+    97,
+    114,
+    100,
+    34,
+    10,
+    116,
+    105,
+    116,
+    108,
+    101,
+    32,
+    61,
+    32,
+    34,
+    97,
+    103,
+    97,
+    105,
+    110,
+    34,
+    10
+   ]
+  },
+  {
+   "code": "bad_manifest",
+   "line": 4,
+   "manifest": [
+    110,
+    97,
+    109,
+    101,
+    32,
+    61,
+    32,
+    34,
+    98,
+    111,
+    97,
+    114,
+    100,
+    34,
+    10,
+    116,
+    105,
+    116,
+    108,
+    101,
+    32,
+    61,
+    32,
+    34,
+    66,
+    111,
+    97,
+    114,
+    100,
+    34,
+    10,
+    91,
+    100,
+    97,
+    116,
+    97,
+    46,
+    97,
+    93,
+    10,
+    91,
+    100,
+    97,
+    116,
+    97,
+    46,
+    97,
+    93,
+    10
+   ]
+  },
+  {
+   "code": "bad_manifest",
+   "line": 3,
+   "manifest": [
+    110,
+    97,
+    109,
+    101,
+    32,
+    61,
+    32,
+    34,
+    98,
+    111,
+    97,
+    114,
+    100,
+    34,
+    10,
+    116,
+    105,
+    116,
+    108,
+    101,
+    32,
+    61,
+    32,
+    34,
+    66,
+    111,
+    97,
+    114,
+    100,
+    34,
+    10,
+    120,
+    32,
+    61,
+    32,
+    10
+   ]
+  },
+  {
+   "code": "bad_manifest",
+   "line": 5,
+   "manifest": [
+    110,
+    97,
+    109,
+    101,
+    32,
+    61,
+    32,
+    34,
+    98,
+    111,
+    97,
+    114,
+    100,
+    34,
+    10,
+    116,
+    105,
+    116,
+    108,
+    101,
+    32,
+    61,
+    32,
+    34,
+    66,
+    111,
+    97,
+    114,
+    100,
+    34,
+    10,
+    10,
+    10,
+    120,
+    32,
+    61,
+    32,
+    48,
+    49,
+    10
+   ]
+  },
+  {
+   "code": "bad_manifest",
+   "line": 3,
+   "manifest": [
+    110,
+    97,
+    109,
+    101,
+    32,
+    61,
+    32,
+    34,
+    98,
+    111,
+    97,
+    114,
+    100,
+    34,
+    10,
+    116,
+    105,
+    116,
+    108,
+    101,
+    32,
+    61,
+    32,
+    34,
+    66,
+    111,
+    97,
+    114,
+    100,
+    34,
+    10,
+    120,
+    32,
+    61,
+    32,
+    34,
+    255,
+    34,
+    10
+   ]
+  }
+ ]
+}

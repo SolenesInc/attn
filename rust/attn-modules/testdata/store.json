@@ -1,0 +1,2541 @@
+[
+ {
+  "do": "get",
+  "name": "board",
+  "expected": {
+   "data": {},
+   "folder": {},
+   "outcome": {
+    "module": {
+     "builtIn": false,
+     "changed": false,
+     "folder": "",
+     "name": "",
+     "plugin": "",
+     "problems": [],
+     "running": 0,
+     "storedBytes": 0,
+     "versions": []
+    },
+    "refusal": {
+     "code": "not_found",
+     "message": "this profile has no module board",
+     "problems": []
+    }
+   },
+   "starts": "",
+   "versions": ""
+  }
+ },
+ {
+  "do": "take",
+  "name": "board",
+  "expected": {
+   "data": {},
+   "folder": {},
+   "outcome": {
+    "kept": 0,
+    "made": false,
+    "module": {
+     "builtIn": false,
+     "changed": false,
+     "folder": "",
+     "name": "",
+     "plugin": "",
+     "problems": [],
+     "running": 0,
+     "storedBytes": 0,
+     "versions": []
+    },
+    "problemsChanged": false,
+    "ran": false,
+    "refusal": {
+     "code": "not_found",
+     "message": "this profile has no module board",
+     "problems": []
+    }
+   },
+   "starts": "",
+   "versions": ""
+  }
+ },
+ {
+  "do": "take",
+  "name": "Bad",
+  "expected": {
+   "data": {},
+   "folder": {},
+   "outcome": {
+    "kept": 0,
+    "made": false,
+    "module": {
+     "builtIn": false,
+     "changed": false,
+     "folder": "",
+     "name": "",
+     "plugin": "",
+     "problems": [],
+     "running": 0,
+     "storedBytes": 0,
+     "versions": []
+    },
+    "problemsChanged": false,
+    "ran": false,
+    "refusal": {
+     "code": "not_found",
+     "message": "this profile has no module Bad",
+     "problems": []
+    }
+   },
+   "starts": "",
+   "versions": ""
+  }
+ },
+ {
+  "do": "create",
+  "name": "Bad",
+  "expected": {
+   "data": {},
+   "folder": {},
+   "outcome": {
+    "module": {
+     "builtIn": false,
+     "changed": false,
+     "folder": "",
+     "name": "",
+     "plugin": "",
+     "problems": [],
+     "running": 0,
+     "storedBytes": 0,
+     "versions": []
+    },
+    "refusal": {
+     "code": "bad_name",
+     "message": "\"Bad\" is not a module name: use lowercase letters, digits and dashes, starting with a letter",
+     "problems": []
+    }
+   },
+   "starts": "",
+   "versions": ""
+  }
+ },
+ {
+  "do": "create",
+  "name": "attn",
+  "expected": {
+   "data": {},
+   "folder": {},
+   "outcome": {
+    "module": {
+     "builtIn": false,
+     "changed": false,
+     "folder": "",
+     "name": "",
+     "plugin": "",
+     "problems": [],
+     "running": 0,
+     "storedBytes": 0,
+     "versions": []
+    },
+    "refusal": {
+     "code": "bad_name",
+     "message": "\"attn\" is where screens read attn's own data; name the module otherwise",
+     "problems": []
+    }
+   },
+   "starts": "",
+   "versions": ""
+  }
+ },
+ {
+  "do": "create",
+  "name": "about",
+  "expected": {
+   "data": {},
+   "folder": {},
+   "outcome": {
+    "module": {
+     "builtIn": false,
+     "changed": false,
+     "folder": "",
+     "name": "",
+     "plugin": "",
+     "problems": [],
+     "running": 0,
+     "storedBytes": 0,
+     "versions": []
+    },
+    "refusal": {
+     "code": "exists",
+     "message": "about is a built-in module: to change it, pull it and push the changed copy",
+     "problems": []
+    }
+   },
+   "starts": "",
+   "versions": ""
+  }
+ },
+ {
+  "do": "create",
+  "name": "board",
+  "files": {
+   "board.luau": "return 1",
+   "lib/util.luau": "return {}",
+   "module.toml": "name = \"board\"\ntitle = \"Board\"\n[screen.a]\nscript = \"board.luau\"\nplace = \"tile\"\n[data.cards]\nsaved = true\n[program.sync]\nrun = [\"./sync.sh\"]\nwhen = \"always\"\n[command.go]\neffect = \"act\"\nallow = [\"person\"]\nprogram = \"sync\"\n",
+   "sync.sh": "#!/bin/sh\necho 1\n"
+  },
+  "expected": {
+   "data": {},
+   "folder": {
+    "board.luau": "return 1",
+    "lib/util.luau": "return {}",
+    "module.toml": "name = \"board\"\ntitle = \"Board\"\n[screen.a]\nscript = \"board.luau\"\nplace = \"tile\"\n[data.cards]\nsaved = true\n[program.sync]\nrun = [\"./sync.sh\"]\nwhen = \"always\"\n[command.go]\neffect = \"act\"\nallow = [\"person\"]\nprogram = \"sync\"\n",
+    "sync.sh": "#!/bin/sh\necho 1\n"
+   },
+   "outcome": {
+    "module": {
+     "builtIn": false,
+     "changed": false,
+     "folder": "<root>/work/board",
+     "name": "board",
+     "plugin": "",
+     "problems": [],
+     "running": 0,
+     "storedBytes": 0,
+     "versions": []
+    },
+    "refusal": null
+   },
+   "starts": "",
+   "versions": ""
+  }
+ },
+ {
+  "do": "create",
+  "name": "board",
+  "files": {
+   "board.luau": "return 1",
+   "lib/util.luau": "return {}",
+   "module.toml": "name = \"board\"\ntitle = \"Board\"\n[screen.a]\nscript = \"board.luau\"\nplace = \"tile\"\n[data.cards]\nsaved = true\n[program.sync]\nrun = [\"./sync.sh\"]\nwhen = \"always\"\n[command.go]\neffect = \"act\"\nallow = [\"person\"]\nprogram = \"sync\"\n",
+   "sync.sh": "#!/bin/sh\necho 1\n"
+  },
+  "expected": {
+   "data": {},
+   "folder": {
+    "board.luau": "return 1",
+    "lib/util.luau": "return {}",
+    "module.toml": "name = \"board\"\ntitle = \"Board\"\n[screen.a]\nscript = \"board.luau\"\nplace = \"tile\"\n[data.cards]\nsaved = true\n[program.sync]\nrun = [\"./sync.sh\"]\nwhen = \"always\"\n[command.go]\neffect = \"act\"\nallow = [\"person\"]\nprogram = \"sync\"\n",
+    "sync.sh": "#!/bin/sh\necho 1\n"
+   },
+   "outcome": {
+    "module": {
+     "builtIn": false,
+     "changed": false,
+     "folder": "",
+     "name": "",
+     "plugin": "",
+     "problems": [],
+     "running": 0,
+     "storedBytes": 0,
+     "versions": []
+    },
+    "refusal": {
+     "code": "exists",
+     "message": "this profile already has a module board",
+     "problems": []
+    }
+   },
+   "starts": "",
+   "versions": ""
+  }
+ },
+ {
+  "do": "undo",
+  "name": "board",
+  "expected": {
+   "data": {},
+   "folder": {
+    "board.luau": "return 1",
+    "lib/util.luau": "return {}",
+    "module.toml": "name = \"board\"\ntitle = \"Board\"\n[screen.a]\nscript = \"board.luau\"\nplace = \"tile\"\n[data.cards]\nsaved = true\n[program.sync]\nrun = [\"./sync.sh\"]\nwhen = \"always\"\n[command.go]\neffect = \"act\"\nallow = [\"person\"]\nprogram = \"sync\"\n",
+    "sync.sh": "#!/bin/sh\necho 1\n"
+   },
+   "outcome": {
+    "kept": 0,
+    "made": false,
+    "module": {
+     "builtIn": false,
+     "changed": false,
+     "folder": "",
+     "name": "",
+     "plugin": "",
+     "problems": [],
+     "running": 0,
+     "storedBytes": 0,
+     "versions": []
+    },
+    "problemsChanged": false,
+    "ran": false,
+    "refusal": {
+     "code": "nothing_to_undo",
+     "message": "no version of board runs: fix the problems module show lists for its folder",
+     "problems": []
+    }
+   },
+   "starts": "",
+   "versions": ""
+  }
+ },
+ {
+  "do": "take",
+  "name": "board",
+  "expected": {
+   "data": {},
+   "folder": {
+    "board.luau": "return 1",
+    "lib/util.luau": "return {}",
+    "module.toml": "name = \"board\"\ntitle = \"Board\"\n[screen.a]\nscript = \"board.luau\"\nplace = \"tile\"\n[data.cards]\nsaved = true\n[program.sync]\nrun = [\"./sync.sh\"]\nwhen = \"always\"\n[command.go]\neffect = \"act\"\nallow = [\"person\"]\nprogram = \"sync\"\n",
+    "sync.sh": "#!/bin/sh\necho 1\n"
+   },
+   "outcome": {
+    "kept": 0,
+    "made": false,
+    "module": {
+     "builtIn": false,
+     "changed": false,
+     "folder": "<root>/work/board",
+     "name": "board",
+     "plugin": "",
+     "problems": [],
+     "running": 1,
+     "storedBytes": 254,
+     "versions": [
+      {
+       "hash": "cf198e3f197ebfdf14604577599ec7d4b57c492cbd5f9c22bd2a2e3047d84a30",
+       "made_by": {
+        "kind": "agent",
+        "session": "s-1"
+       },
+       "not_run": false,
+       "version": 1
+      }
+     ]
+    },
+    "problemsChanged": false,
+    "ran": true,
+    "refusal": null
+   },
+   "starts": "",
+   "versions": "{\"ran\":[1],\"versions\":[{\"version\":1,\"applied_at\":\"2026-12-24T08:00:10.000015Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"cf198e3f197ebfdf14604577599ec7d4b57c492cbd5f9c22bd2a2e3047d84a30\",\"files\":{\"board.luau\":{\"hash\":\"486d9affb60dbb0063b03d8e23a6ccf6364ce203dc3a9f56f20e750eb41ecade\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17}}}]}"
+  }
+ },
+ {
+  "do": "take",
+  "name": "board",
+  "expected": {
+   "data": {},
+   "folder": {
+    "board.luau": "return 1",
+    "lib/util.luau": "return {}",
+    "module.toml": "name = \"board\"\ntitle = \"Board\"\n[screen.a]\nscript = \"board.luau\"\nplace = \"tile\"\n[data.cards]\nsaved = true\n[program.sync]\nrun = [\"./sync.sh\"]\nwhen = \"always\"\n[command.go]\neffect = \"act\"\nallow = [\"person\"]\nprogram = \"sync\"\n",
+    "sync.sh": "#!/bin/sh\necho 1\n"
+   },
+   "outcome": {
+    "kept": 0,
+    "made": false,
+    "module": {
+     "builtIn": false,
+     "changed": false,
+     "folder": "<root>/work/board",
+     "name": "board",
+     "plugin": "",
+     "problems": [],
+     "running": 1,
+     "storedBytes": 254,
+     "versions": [
+      {
+       "hash": "cf198e3f197ebfdf14604577599ec7d4b57c492cbd5f9c22bd2a2e3047d84a30",
+       "made_by": {
+        "kind": "agent",
+        "session": "s-1"
+       },
+       "not_run": false,
+       "version": 1
+      }
+     ]
+    },
+    "problemsChanged": false,
+    "ran": false,
+    "refusal": null
+   },
+   "starts": "",
+   "versions": "{\"ran\":[1],\"versions\":[{\"version\":1,\"applied_at\":\"2026-12-24T08:00:10.000015Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"cf198e3f197ebfdf14604577599ec7d4b57c492cbd5f9c22bd2a2e3047d84a30\",\"files\":{\"board.luau\":{\"hash\":\"486d9affb60dbb0063b03d8e23a6ccf6364ce203dc3a9f56f20e750eb41ecade\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17}}}]}"
+  }
+ },
+ {
+  "do": "undo",
+  "name": "board",
+  "expected": {
+   "data": {},
+   "folder": {
+    "board.luau": "return 1",
+    "lib/util.luau": "return {}",
+    "module.toml": "name = \"board\"\ntitle = \"Board\"\n[screen.a]\nscript = \"board.luau\"\nplace = \"tile\"\n[data.cards]\nsaved = true\n[program.sync]\nrun = [\"./sync.sh\"]\nwhen = \"always\"\n[command.go]\neffect = \"act\"\nallow = [\"person\"]\nprogram = \"sync\"\n",
+    "sync.sh": "#!/bin/sh\necho 1\n"
+   },
+   "outcome": {
+    "kept": 0,
+    "made": false,
+    "module": {
+     "builtIn": false,
+     "changed": false,
+     "folder": "",
+     "name": "",
+     "plugin": "",
+     "problems": [],
+     "running": 0,
+     "storedBytes": 0,
+     "versions": []
+    },
+    "problemsChanged": false,
+    "ran": false,
+    "refusal": {
+     "code": "nothing_to_undo",
+     "message": "version 1 is the first version of board",
+     "problems": []
+    }
+   },
+   "starts": "",
+   "versions": "{\"ran\":[1],\"versions\":[{\"version\":1,\"applied_at\":\"2026-12-24T08:00:10.000015Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"cf198e3f197ebfdf14604577599ec7d4b57c492cbd5f9c22bd2a2e3047d84a30\",\"files\":{\"board.luau\":{\"hash\":\"486d9affb60dbb0063b03d8e23a6ccf6364ce203dc3a9f56f20e750eb41ecade\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17}}}]}"
+  }
+ },
+ {
+  "do": "save",
+  "name": "board",
+  "value": "{\"b\":\"<&>\",\"a\":[1.50,[],{},{\"x\":null}]}",
+  "expected": {
+   "data": {
+    "cards.json": "{\n  \"a\": [\n    1.50,\n    [],\n    {},\n    {\n      \"x\": null\n    }\n  ],\n  \"b\": \"\\u003c\\u0026\\u003e\"\n}\n"
+   },
+   "folder": {
+    "board.luau": "return 1",
+    "lib/util.luau": "return {}",
+    "module.toml": "name = \"board\"\ntitle = \"Board\"\n[screen.a]\nscript = \"board.luau\"\nplace = \"tile\"\n[data.cards]\nsaved = true\n[program.sync]\nrun = [\"./sync.sh\"]\nwhen = \"always\"\n[command.go]\neffect = \"act\"\nallow = [\"person\"]\nprogram = \"sync\"\n",
+    "sync.sh": "#!/bin/sh\necho 1\n"
+   },
+   "outcome": null,
+   "starts": "",
+   "versions": "{\"ran\":[1],\"versions\":[{\"version\":1,\"applied_at\":\"2026-12-24T08:00:10.000015Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"cf198e3f197ebfdf14604577599ec7d4b57c492cbd5f9c22bd2a2e3047d84a30\",\"files\":{\"board.luau\":{\"hash\":\"486d9affb60dbb0063b03d8e23a6ccf6364ce203dc3a9f56f20e750eb41ecade\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17}}}]}"
+  }
+ },
+ {
+  "do": "load",
+  "name": "board",
+  "expected": {
+   "data": {
+    "cards.json": "{\n  \"a\": [\n    1.50,\n    [],\n    {},\n    {\n      \"x\": null\n    }\n  ],\n  \"b\": \"\\u003c\\u0026\\u003e\"\n}\n"
+   },
+   "folder": {
+    "board.luau": "return 1",
+    "lib/util.luau": "return {}",
+    "module.toml": "name = \"board\"\ntitle = \"Board\"\n[screen.a]\nscript = \"board.luau\"\nplace = \"tile\"\n[data.cards]\nsaved = true\n[program.sync]\nrun = [\"./sync.sh\"]\nwhen = \"always\"\n[command.go]\neffect = \"act\"\nallow = [\"person\"]\nprogram = \"sync\"\n",
+    "sync.sh": "#!/bin/sh\necho 1\n"
+   },
+   "outcome": {
+    "refusal": null,
+    "tree": "{\"cards\":{\"a\":[1.50,[],{},{\"x\":null}],\"b\":\"\\u003c\\u0026\\u003e\"}}"
+   },
+   "starts": "",
+   "versions": "{\"ran\":[1],\"versions\":[{\"version\":1,\"applied_at\":\"2026-12-24T08:00:10.000015Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"cf198e3f197ebfdf14604577599ec7d4b57c492cbd5f9c22bd2a2e3047d84a30\",\"files\":{\"board.luau\":{\"hash\":\"486d9affb60dbb0063b03d8e23a6ccf6364ce203dc3a9f56f20e750eb41ecade\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17}}}]}"
+  }
+ },
+ {
+  "do": "start",
+  "name": "board",
+  "expected": {
+   "data": {
+    "cards.json": "{\n  \"a\": [\n    1.50,\n    [],\n    {},\n    {\n      \"x\": null\n    }\n  ],\n  \"b\": \"\\u003c\\u0026\\u003e\"\n}\n"
+   },
+   "folder": {
+    "board.luau": "return 1",
+    "lib/util.luau": "return {}",
+    "module.toml": "name = \"board\"\ntitle = \"Board\"\n[screen.a]\nscript = \"board.luau\"\nplace = \"tile\"\n[data.cards]\nsaved = true\n[program.sync]\nrun = [\"./sync.sh\"]\nwhen = \"always\"\n[command.go]\neffect = \"act\"\nallow = [\"person\"]\nprogram = \"sync\"\n",
+    "sync.sh": "#!/bin/sh\necho 1\n"
+   },
+   "outcome": [
+    {
+     "hash": "49d93d431f414b01d0af5211d331ed13f5d7f2e24edbb0aa80ab819f919286fc",
+     "keeps": true,
+     "program": "sync"
+    }
+   ],
+   "starts": "{\n  \"sync\": {\n    \"hash\": \"49d93d431f414b01d0af5211d331ed13f5d7f2e24edbb0aa80ab819f919286fc\",\n    \"commands\": {\n      \"go\": {\n        \"effect\": \"act\",\n        \"allow\": [\n          \"person\"\n        ]\n      }\n    }\n  }\n}",
+   "versions": "{\"ran\":[1],\"versions\":[{\"version\":1,\"applied_at\":\"2026-12-24T08:00:10.000015Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"cf198e3f197ebfdf14604577599ec7d4b57c492cbd5f9c22bd2a2e3047d84a30\",\"files\":{\"board.luau\":{\"hash\":\"486d9affb60dbb0063b03d8e23a6ccf6364ce203dc3a9f56f20e750eb41ecade\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17}}}]}"
+  }
+ },
+ {
+  "do": "starts",
+  "name": "board",
+  "expected": {
+   "data": {
+    "cards.json": "{\n  \"a\": [\n    1.50,\n    [],\n    {},\n    {\n      \"x\": null\n    }\n  ],\n  \"b\": \"\\u003c\\u0026\\u003e\"\n}\n"
+   },
+   "folder": {
+    "board.luau": "return 1",
+    "lib/util.luau": "return {}",
+    "module.toml": "name = \"board\"\ntitle = \"Board\"\n[screen.a]\nscript = \"board.luau\"\nplace = \"tile\"\n[data.cards]\nsaved = true\n[program.sync]\nrun = [\"./sync.sh\"]\nwhen = \"always\"\n[command.go]\neffect = \"act\"\nallow = [\"person\"]\nprogram = \"sync\"\n",
+    "sync.sh": "#!/bin/sh\necho 1\n"
+   },
+   "outcome": {
+    "refusal": null,
+    "starts": {
+     "sync": {
+      "commands": {
+       "go": {
+        "allow": [
+         "person"
+        ],
+        "effect": "act"
+       }
+      },
+      "hash": "49d93d431f414b01d0af5211d331ed13f5d7f2e24edbb0aa80ab819f919286fc"
+     }
+    }
+   },
+   "starts": "{\n  \"sync\": {\n    \"hash\": \"49d93d431f414b01d0af5211d331ed13f5d7f2e24edbb0aa80ab819f919286fc\",\n    \"commands\": {\n      \"go\": {\n        \"effect\": \"act\",\n        \"allow\": [\n          \"person\"\n        ]\n      }\n    }\n  }\n}",
+   "versions": "{\"ran\":[1],\"versions\":[{\"version\":1,\"applied_at\":\"2026-12-24T08:00:10.000015Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"cf198e3f197ebfdf14604577599ec7d4b57c492cbd5f9c22bd2a2e3047d84a30\",\"files\":{\"board.luau\":{\"hash\":\"486d9affb60dbb0063b03d8e23a6ccf6364ce203dc3a9f56f20e750eb41ecade\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17}}}]}"
+  }
+ },
+ {
+  "do": "write",
+  "name": "board",
+  "files": {
+   "board.luau": "return BAD"
+  },
+  "expected": {
+   "data": {
+    "cards.json": "{\n  \"a\": [\n    1.50,\n    [],\n    {},\n    {\n      \"x\": null\n    }\n  ],\n  \"b\": \"\\u003c\\u0026\\u003e\"\n}\n"
+   },
+   "folder": {
+    "board.luau": "return BAD",
+    "lib/util.luau": "return {}",
+    "module.toml": "name = \"board\"\ntitle = \"Board\"\n[screen.a]\nscript = \"board.luau\"\nplace = \"tile\"\n[data.cards]\nsaved = true\n[program.sync]\nrun = [\"./sync.sh\"]\nwhen = \"always\"\n[command.go]\neffect = \"act\"\nallow = [\"person\"]\nprogram = \"sync\"\n",
+    "sync.sh": "#!/bin/sh\necho 1\n"
+   },
+   "outcome": null,
+   "starts": "{\n  \"sync\": {\n    \"hash\": \"49d93d431f414b01d0af5211d331ed13f5d7f2e24edbb0aa80ab819f919286fc\",\n    \"commands\": {\n      \"go\": {\n        \"effect\": \"act\",\n        \"allow\": [\n          \"person\"\n        ]\n      }\n    }\n  }\n}",
+   "versions": "{\"ran\":[1],\"versions\":[{\"version\":1,\"applied_at\":\"2026-12-24T08:00:10.000015Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"cf198e3f197ebfdf14604577599ec7d4b57c492cbd5f9c22bd2a2e3047d84a30\",\"files\":{\"board.luau\":{\"hash\":\"486d9affb60dbb0063b03d8e23a6ccf6364ce203dc3a9f56f20e750eb41ecade\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17}}}]}"
+  }
+ },
+ {
+  "do": "take",
+  "name": "board",
+  "expected": {
+   "data": {
+    "cards.json": "{\n  \"a\": [\n    1.50,\n    [],\n    {},\n    {\n      \"x\": null\n    }\n  ],\n  \"b\": \"\\u003c\\u0026\\u003e\"\n}\n"
+   },
+   "folder": {
+    "board.luau": "return BAD",
+    "lib/util.luau": "return {}",
+    "module.toml": "name = \"board\"\ntitle = \"Board\"\n[screen.a]\nscript = \"board.luau\"\nplace = \"tile\"\n[data.cards]\nsaved = true\n[program.sync]\nrun = [\"./sync.sh\"]\nwhen = \"always\"\n[command.go]\neffect = \"act\"\nallow = [\"person\"]\nprogram = \"sync\"\n",
+    "sync.sh": "#!/bin/sh\necho 1\n"
+   },
+   "outcome": {
+    "kept": 0,
+    "made": false,
+    "module": {
+     "builtIn": false,
+     "changed": false,
+     "folder": "",
+     "name": "",
+     "plugin": "",
+     "problems": [],
+     "running": 0,
+     "storedBytes": 0,
+     "versions": []
+    },
+    "problemsChanged": true,
+    "ran": false,
+    "refusal": {
+     "code": "bad_script",
+     "message": "a script failed its check, so the running version stays:\nboard.luau:1: it is bad",
+     "problems": [
+      {
+       "file": "board.luau",
+       "line": 1,
+       "text": "it is bad"
+      }
+     ]
+    }
+   },
+   "starts": "{\n  \"sync\": {\n    \"hash\": \"49d93d431f414b01d0af5211d331ed13f5d7f2e24edbb0aa80ab819f919286fc\",\n    \"commands\": {\n      \"go\": {\n        \"effect\": \"act\",\n        \"allow\": [\n          \"person\"\n        ]\n      }\n    }\n  }\n}",
+   "versions": "{\"ran\":[1],\"versions\":[{\"version\":1,\"applied_at\":\"2026-12-24T08:00:10.000015Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"cf198e3f197ebfdf14604577599ec7d4b57c492cbd5f9c22bd2a2e3047d84a30\",\"files\":{\"board.luau\":{\"hash\":\"486d9affb60dbb0063b03d8e23a6ccf6364ce203dc3a9f56f20e750eb41ecade\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17}}}]}"
+  }
+ },
+ {
+  "do": "take",
+  "name": "board",
+  "expected": {
+   "data": {
+    "cards.json": "{\n  \"a\": [\n    1.50,\n    [],\n    {},\n    {\n      \"x\": null\n    }\n  ],\n  \"b\": \"\\u003c\\u0026\\u003e\"\n}\n"
+   },
+   "folder": {
+    "board.luau": "return BAD",
+    "lib/util.luau": "return {}",
+    "module.toml": "name = \"board\"\ntitle = \"Board\"\n[screen.a]\nscript = \"board.luau\"\nplace = \"tile\"\n[data.cards]\nsaved = true\n[program.sync]\nrun = [\"./sync.sh\"]\nwhen = \"always\"\n[command.go]\neffect = \"act\"\nallow = [\"person\"]\nprogram = \"sync\"\n",
+    "sync.sh": "#!/bin/sh\necho 1\n"
+   },
+   "outcome": {
+    "kept": 0,
+    "made": false,
+    "module": {
+     "builtIn": false,
+     "changed": false,
+     "folder": "",
+     "name": "",
+     "plugin": "",
+     "problems": [],
+     "running": 0,
+     "storedBytes": 0,
+     "versions": []
+    },
+    "problemsChanged": false,
+    "ran": false,
+    "refusal": {
+     "code": "bad_script",
+     "message": "a script failed its check, so the running version stays:\nboard.luau:1: it is bad",
+     "problems": [
+      {
+       "file": "board.luau",
+       "line": 1,
+       "text": "it is bad"
+      }
+     ]
+    }
+   },
+   "starts": "{\n  \"sync\": {\n    \"hash\": \"49d93d431f414b01d0af5211d331ed13f5d7f2e24edbb0aa80ab819f919286fc\",\n    \"commands\": {\n      \"go\": {\n        \"effect\": \"act\",\n        \"allow\": [\n          \"person\"\n        ]\n      }\n    }\n  }\n}",
+   "versions": "{\"ran\":[1],\"versions\":[{\"version\":1,\"applied_at\":\"2026-12-24T08:00:10.000015Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"cf198e3f197ebfdf14604577599ec7d4b57c492cbd5f9c22bd2a2e3047d84a30\",\"files\":{\"board.luau\":{\"hash\":\"486d9affb60dbb0063b03d8e23a6ccf6364ce203dc3a9f56f20e750eb41ecade\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17}}}]}"
+  }
+ },
+ {
+  "do": "get",
+  "name": "board",
+  "expected": {
+   "data": {
+    "cards.json": "{\n  \"a\": [\n    1.50,\n    [],\n    {},\n    {\n      \"x\": null\n    }\n  ],\n  \"b\": \"\\u003c\\u0026\\u003e\"\n}\n"
+   },
+   "folder": {
+    "board.luau": "return BAD",
+    "lib/util.luau": "return {}",
+    "module.toml": "name = \"board\"\ntitle = \"Board\"\n[screen.a]\nscript = \"board.luau\"\nplace = \"tile\"\n[data.cards]\nsaved = true\n[program.sync]\nrun = [\"./sync.sh\"]\nwhen = \"always\"\n[command.go]\neffect = \"act\"\nallow = [\"person\"]\nprogram = \"sync\"\n",
+    "sync.sh": "#!/bin/sh\necho 1\n"
+   },
+   "outcome": {
+    "module": {
+     "builtIn": false,
+     "changed": true,
+     "folder": "<root>/work/board",
+     "name": "board",
+     "plugin": "",
+     "problems": [
+      {
+       "file": "board.luau",
+       "line": 1,
+       "text": "it is bad"
+      }
+     ],
+     "running": 1,
+     "storedBytes": 254,
+     "versions": [
+      {
+       "hash": "cf198e3f197ebfdf14604577599ec7d4b57c492cbd5f9c22bd2a2e3047d84a30",
+       "made_by": {
+        "kind": "agent",
+        "session": "s-1"
+       },
+       "not_run": false,
+       "version": 1
+      }
+     ]
+    },
+    "refusal": null
+   },
+   "starts": "{\n  \"sync\": {\n    \"hash\": \"49d93d431f414b01d0af5211d331ed13f5d7f2e24edbb0aa80ab819f919286fc\",\n    \"commands\": {\n      \"go\": {\n        \"effect\": \"act\",\n        \"allow\": [\n          \"person\"\n        ]\n      }\n    }\n  }\n}",
+   "versions": "{\"ran\":[1],\"versions\":[{\"version\":1,\"applied_at\":\"2026-12-24T08:00:10.000015Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"cf198e3f197ebfdf14604577599ec7d4b57c492cbd5f9c22bd2a2e3047d84a30\",\"files\":{\"board.luau\":{\"hash\":\"486d9affb60dbb0063b03d8e23a6ccf6364ce203dc3a9f56f20e750eb41ecade\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17}}}]}"
+  }
+ },
+ {
+  "do": "write",
+  "name": "board",
+  "files": {
+   ".hidden": "kept",
+   "board.luau": "return 2",
+   "notes~": "kept",
+   "sync.sh (executable)": "#!/bin/sh\necho 1\n"
+  },
+  "expected": {
+   "data": {
+    "cards.json": "{\n  \"a\": [\n    1.50,\n    [],\n    {},\n    {\n      \"x\": null\n    }\n  ],\n  \"b\": \"\\u003c\\u0026\\u003e\"\n}\n"
+   },
+   "folder": {
+    ".hidden": "kept",
+    "board.luau": "return 2",
+    "lib/util.luau": "return {}",
+    "module.toml": "name = \"board\"\ntitle = \"Board\"\n[screen.a]\nscript = \"board.luau\"\nplace = \"tile\"\n[data.cards]\nsaved = true\n[program.sync]\nrun = [\"./sync.sh\"]\nwhen = \"always\"\n[command.go]\neffect = \"act\"\nallow = [\"person\"]\nprogram = \"sync\"\n",
+    "notes~": "kept",
+    "sync.sh (executable)": "#!/bin/sh\necho 1\n"
+   },
+   "outcome": null,
+   "starts": "{\n  \"sync\": {\n    \"hash\": \"49d93d431f414b01d0af5211d331ed13f5d7f2e24edbb0aa80ab819f919286fc\",\n    \"commands\": {\n      \"go\": {\n        \"effect\": \"act\",\n        \"allow\": [\n          \"person\"\n        ]\n      }\n    }\n  }\n}",
+   "versions": "{\"ran\":[1],\"versions\":[{\"version\":1,\"applied_at\":\"2026-12-24T08:00:10.000015Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"cf198e3f197ebfdf14604577599ec7d4b57c492cbd5f9c22bd2a2e3047d84a30\",\"files\":{\"board.luau\":{\"hash\":\"486d9affb60dbb0063b03d8e23a6ccf6364ce203dc3a9f56f20e750eb41ecade\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17}}}]}"
+  }
+ },
+ {
+  "do": "take",
+  "name": "board",
+  "expected": {
+   "data": {
+    "cards.json": "{\n  \"a\": [\n    1.50,\n    [],\n    {},\n    {\n      \"x\": null\n    }\n  ],\n  \"b\": \"\\u003c\\u0026\\u003e\"\n}\n"
+   },
+   "folder": {
+    ".hidden": "kept",
+    "board.luau": "return 2",
+    "lib/util.luau": "return {}",
+    "module.toml": "name = \"board\"\ntitle = \"Board\"\n[screen.a]\nscript = \"board.luau\"\nplace = \"tile\"\n[data.cards]\nsaved = true\n[program.sync]\nrun = [\"./sync.sh\"]\nwhen = \"always\"\n[command.go]\neffect = \"act\"\nallow = [\"person\"]\nprogram = \"sync\"\n",
+    "notes~": "kept",
+    "sync.sh (executable)": "#!/bin/sh\necho 1\n"
+   },
+   "outcome": {
+    "kept": 0,
+    "made": false,
+    "module": {
+     "builtIn": false,
+     "changed": false,
+     "folder": "<root>/work/board",
+     "name": "board",
+     "plugin": "",
+     "problems": [],
+     "running": 2,
+     "storedBytes": 262,
+     "versions": [
+      {
+       "hash": "cf198e3f197ebfdf14604577599ec7d4b57c492cbd5f9c22bd2a2e3047d84a30",
+       "made_by": {
+        "kind": "agent",
+        "session": "s-1"
+       },
+       "not_run": false,
+       "version": 1
+      },
+      {
+       "hash": "303706d0c56d8562e82288ba52e4bb68fba161ba42691d8c7e8a48ee58dc8125",
+       "made_by": {
+        "kind": "agent",
+        "session": "s-1"
+       },
+       "not_run": false,
+       "version": 2
+      }
+     ]
+    },
+    "problemsChanged": true,
+    "ran": true,
+    "refusal": null
+   },
+   "starts": "{\n  \"sync\": {\n    \"hash\": \"49d93d431f414b01d0af5211d331ed13f5d7f2e24edbb0aa80ab819f919286fc\",\n    \"commands\": {\n      \"go\": {\n        \"effect\": \"act\",\n        \"allow\": [\n          \"person\"\n        ]\n      }\n    }\n  }\n}",
+   "versions": "{\"ran\":[1,2],\"versions\":[{\"version\":1,\"applied_at\":\"2026-12-24T08:00:10.000015Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"cf198e3f197ebfdf14604577599ec7d4b57c492cbd5f9c22bd2a2e3047d84a30\",\"files\":{\"board.luau\":{\"hash\":\"486d9affb60dbb0063b03d8e23a6ccf6364ce203dc3a9f56f20e750eb41ecade\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17}}},{\"version\":2,\"applied_at\":\"2026-12-24T08:00:22.000033Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"303706d0c56d8562e82288ba52e4bb68fba161ba42691d8c7e8a48ee58dc8125\",\"files\":{\"board.luau\":{\"hash\":\"8373f7e086bb27784827ef8f2f4ae118e05d58b67f513f82c2316dc57b0d896c\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17,\"executable\":true}}}]}"
+  }
+ },
+ {
+  "do": "write",
+  "name": "board",
+  "files": {
+   "board.luau": "return 1",
+   "sync.sh": "#!/bin/sh\necho 1\n"
+  },
+  "expected": {
+   "data": {
+    "cards.json": "{\n  \"a\": [\n    1.50,\n    [],\n    {},\n    {\n      \"x\": null\n    }\n  ],\n  \"b\": \"\\u003c\\u0026\\u003e\"\n}\n"
+   },
+   "folder": {
+    ".hidden": "kept",
+    "board.luau": "return 1",
+    "lib/util.luau": "return {}",
+    "module.toml": "name = \"board\"\ntitle = \"Board\"\n[screen.a]\nscript = \"board.luau\"\nplace = \"tile\"\n[data.cards]\nsaved = true\n[program.sync]\nrun = [\"./sync.sh\"]\nwhen = \"always\"\n[command.go]\neffect = \"act\"\nallow = [\"person\"]\nprogram = \"sync\"\n",
+    "notes~": "kept",
+    "sync.sh": "#!/bin/sh\necho 1\n"
+   },
+   "outcome": null,
+   "starts": "{\n  \"sync\": {\n    \"hash\": \"49d93d431f414b01d0af5211d331ed13f5d7f2e24edbb0aa80ab819f919286fc\",\n    \"commands\": {\n      \"go\": {\n        \"effect\": \"act\",\n        \"allow\": [\n          \"person\"\n        ]\n      }\n    }\n  }\n}",
+   "versions": "{\"ran\":[1,2],\"versions\":[{\"version\":1,\"applied_at\":\"2026-12-24T08:00:10.000015Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"cf198e3f197ebfdf14604577599ec7d4b57c492cbd5f9c22bd2a2e3047d84a30\",\"files\":{\"board.luau\":{\"hash\":\"486d9affb60dbb0063b03d8e23a6ccf6364ce203dc3a9f56f20e750eb41ecade\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17}}},{\"version\":2,\"applied_at\":\"2026-12-24T08:00:22.000033Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"303706d0c56d8562e82288ba52e4bb68fba161ba42691d8c7e8a48ee58dc8125\",\"files\":{\"board.luau\":{\"hash\":\"8373f7e086bb27784827ef8f2f4ae118e05d58b67f513f82c2316dc57b0d896c\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17,\"executable\":true}}}]}"
+  }
+ },
+ {
+  "do": "take",
+  "name": "board",
+  "expected": {
+   "data": {
+    "cards.json": "{\n  \"a\": [\n    1.50,\n    [],\n    {},\n    {\n      \"x\": null\n    }\n  ],\n  \"b\": \"\\u003c\\u0026\\u003e\"\n}\n"
+   },
+   "folder": {
+    ".hidden": "kept",
+    "board.luau": "return 1",
+    "lib/util.luau": "return {}",
+    "module.toml": "name = \"board\"\ntitle = \"Board\"\n[screen.a]\nscript = \"board.luau\"\nplace = \"tile\"\n[data.cards]\nsaved = true\n[program.sync]\nrun = [\"./sync.sh\"]\nwhen = \"always\"\n[command.go]\neffect = \"act\"\nallow = [\"person\"]\nprogram = \"sync\"\n",
+    "notes~": "kept",
+    "sync.sh": "#!/bin/sh\necho 1\n"
+   },
+   "outcome": {
+    "kept": 0,
+    "made": false,
+    "module": {
+     "builtIn": false,
+     "changed": false,
+     "folder": "<root>/work/board",
+     "name": "board",
+     "plugin": "",
+     "problems": [],
+     "running": 1,
+     "storedBytes": 262,
+     "versions": [
+      {
+       "hash": "cf198e3f197ebfdf14604577599ec7d4b57c492cbd5f9c22bd2a2e3047d84a30",
+       "made_by": {
+        "kind": "agent",
+        "session": "s-1"
+       },
+       "not_run": false,
+       "version": 1
+      },
+      {
+       "hash": "303706d0c56d8562e82288ba52e4bb68fba161ba42691d8c7e8a48ee58dc8125",
+       "made_by": {
+        "kind": "agent",
+        "session": "s-1"
+       },
+       "not_run": false,
+       "version": 2
+      }
+     ]
+    },
+    "problemsChanged": false,
+    "ran": true,
+    "refusal": null
+   },
+   "starts": "{\n  \"sync\": {\n    \"hash\": \"49d93d431f414b01d0af5211d331ed13f5d7f2e24edbb0aa80ab819f919286fc\",\n    \"commands\": {\n      \"go\": {\n        \"effect\": \"act\",\n        \"allow\": [\n          \"person\"\n        ]\n      }\n    }\n  }\n}",
+   "versions": "{\"ran\":[1,2,1],\"versions\":[{\"version\":1,\"applied_at\":\"2026-12-24T08:00:10.000015Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"cf198e3f197ebfdf14604577599ec7d4b57c492cbd5f9c22bd2a2e3047d84a30\",\"files\":{\"board.luau\":{\"hash\":\"486d9affb60dbb0063b03d8e23a6ccf6364ce203dc3a9f56f20e750eb41ecade\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17}}},{\"version\":2,\"applied_at\":\"2026-12-24T08:00:22.000033Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"303706d0c56d8562e82288ba52e4bb68fba161ba42691d8c7e8a48ee58dc8125\",\"files\":{\"board.luau\":{\"hash\":\"8373f7e086bb27784827ef8f2f4ae118e05d58b67f513f82c2316dc57b0d896c\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17,\"executable\":true}}}]}"
+  }
+ },
+ {
+  "do": "undo",
+  "name": "board",
+  "to": 2,
+  "expected": {
+   "data": {
+    "cards.json": "{\n  \"a\": [\n    1.50,\n    [],\n    {},\n    {\n      \"x\": null\n    }\n  ],\n  \"b\": \"\\u003c\\u0026\\u003e\"\n}\n"
+   },
+   "folder": {
+    ".hidden": "kept",
+    "board.luau": "return 2",
+    "lib/util.luau": "return {}",
+    "module.toml": "name = \"board\"\ntitle = \"Board\"\n[screen.a]\nscript = \"board.luau\"\nplace = \"tile\"\n[data.cards]\nsaved = true\n[program.sync]\nrun = [\"./sync.sh\"]\nwhen = \"always\"\n[command.go]\neffect = \"act\"\nallow = [\"person\"]\nprogram = \"sync\"\n",
+    "notes~": "kept",
+    "sync.sh (executable)": "#!/bin/sh\necho 1\n"
+   },
+   "outcome": {
+    "kept": 0,
+    "made": false,
+    "module": {
+     "builtIn": false,
+     "changed": false,
+     "folder": "<root>/work/board",
+     "name": "board",
+     "plugin": "",
+     "problems": [],
+     "running": 2,
+     "storedBytes": 262,
+     "versions": [
+      {
+       "hash": "cf198e3f197ebfdf14604577599ec7d4b57c492cbd5f9c22bd2a2e3047d84a30",
+       "made_by": {
+        "kind": "agent",
+        "session": "s-1"
+       },
+       "not_run": false,
+       "version": 1
+      },
+      {
+       "hash": "303706d0c56d8562e82288ba52e4bb68fba161ba42691d8c7e8a48ee58dc8125",
+       "made_by": {
+        "kind": "agent",
+        "session": "s-1"
+       },
+       "not_run": false,
+       "version": 2
+      }
+     ]
+    },
+    "problemsChanged": false,
+    "ran": true,
+    "refusal": null
+   },
+   "starts": "{\n  \"sync\": {\n    \"hash\": \"49d93d431f414b01d0af5211d331ed13f5d7f2e24edbb0aa80ab819f919286fc\",\n    \"commands\": {\n      \"go\": {\n        \"effect\": \"act\",\n        \"allow\": [\n          \"person\"\n        ]\n      }\n    }\n  }\n}",
+   "versions": "{\"ran\":[1,2,1,2],\"versions\":[{\"version\":1,\"applied_at\":\"2026-12-24T08:00:10.000015Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"cf198e3f197ebfdf14604577599ec7d4b57c492cbd5f9c22bd2a2e3047d84a30\",\"files\":{\"board.luau\":{\"hash\":\"486d9affb60dbb0063b03d8e23a6ccf6364ce203dc3a9f56f20e750eb41ecade\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17}}},{\"version\":2,\"applied_at\":\"2026-12-24T08:00:22.000033Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"303706d0c56d8562e82288ba52e4bb68fba161ba42691d8c7e8a48ee58dc8125\",\"files\":{\"board.luau\":{\"hash\":\"8373f7e086bb27784827ef8f2f4ae118e05d58b67f513f82c2316dc57b0d896c\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17,\"executable\":true}}}]}"
+  }
+ },
+ {
+  "do": "undo",
+  "name": "board",
+  "to": 9,
+  "expected": {
+   "data": {
+    "cards.json": "{\n  \"a\": [\n    1.50,\n    [],\n    {},\n    {\n      \"x\": null\n    }\n  ],\n  \"b\": \"\\u003c\\u0026\\u003e\"\n}\n"
+   },
+   "folder": {
+    ".hidden": "kept",
+    "board.luau": "return 2",
+    "lib/util.luau": "return {}",
+    "module.toml": "name = \"board\"\ntitle = \"Board\"\n[screen.a]\nscript = \"board.luau\"\nplace = \"tile\"\n[data.cards]\nsaved = true\n[program.sync]\nrun = [\"./sync.sh\"]\nwhen = \"always\"\n[command.go]\neffect = \"act\"\nallow = [\"person\"]\nprogram = \"sync\"\n",
+    "notes~": "kept",
+    "sync.sh (executable)": "#!/bin/sh\necho 1\n"
+   },
+   "outcome": {
+    "kept": 0,
+    "made": false,
+    "module": {
+     "builtIn": false,
+     "changed": false,
+     "folder": "",
+     "name": "",
+     "plugin": "",
+     "problems": [],
+     "running": 0,
+     "storedBytes": 0,
+     "versions": []
+    },
+    "problemsChanged": false,
+    "ran": false,
+    "refusal": {
+     "code": "not_found",
+     "message": "board has no version 9",
+     "problems": []
+    }
+   },
+   "starts": "{\n  \"sync\": {\n    \"hash\": \"49d93d431f414b01d0af5211d331ed13f5d7f2e24edbb0aa80ab819f919286fc\",\n    \"commands\": {\n      \"go\": {\n        \"effect\": \"act\",\n        \"allow\": [\n          \"person\"\n        ]\n      }\n    }\n  }\n}",
+   "versions": "{\"ran\":[1,2,1,2],\"versions\":[{\"version\":1,\"applied_at\":\"2026-12-24T08:00:10.000015Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"cf198e3f197ebfdf14604577599ec7d4b57c492cbd5f9c22bd2a2e3047d84a30\",\"files\":{\"board.luau\":{\"hash\":\"486d9affb60dbb0063b03d8e23a6ccf6364ce203dc3a9f56f20e750eb41ecade\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17}}},{\"version\":2,\"applied_at\":\"2026-12-24T08:00:22.000033Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"303706d0c56d8562e82288ba52e4bb68fba161ba42691d8c7e8a48ee58dc8125\",\"files\":{\"board.luau\":{\"hash\":\"8373f7e086bb27784827ef8f2f4ae118e05d58b67f513f82c2316dc57b0d896c\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17,\"executable\":true}}}]}"
+  }
+ },
+ {
+  "do": "undo",
+  "name": "board",
+  "to": 0,
+  "expected": {
+   "data": {
+    "cards.json": "{\n  \"a\": [\n    1.50,\n    [],\n    {},\n    {\n      \"x\": null\n    }\n  ],\n  \"b\": \"\\u003c\\u0026\\u003e\"\n}\n"
+   },
+   "folder": {
+    ".hidden": "kept",
+    "board.luau": "return 2",
+    "lib/util.luau": "return {}",
+    "module.toml": "name = \"board\"\ntitle = \"Board\"\n[screen.a]\nscript = \"board.luau\"\nplace = \"tile\"\n[data.cards]\nsaved = true\n[program.sync]\nrun = [\"./sync.sh\"]\nwhen = \"always\"\n[command.go]\neffect = \"act\"\nallow = [\"person\"]\nprogram = \"sync\"\n",
+    "notes~": "kept",
+    "sync.sh (executable)": "#!/bin/sh\necho 1\n"
+   },
+   "outcome": {
+    "kept": 0,
+    "made": false,
+    "module": {
+     "builtIn": false,
+     "changed": false,
+     "folder": "",
+     "name": "",
+     "plugin": "",
+     "problems": [],
+     "running": 0,
+     "storedBytes": 0,
+     "versions": []
+    },
+    "problemsChanged": false,
+    "ran": false,
+    "refusal": {
+     "code": "not_built_in",
+     "message": "board is not a shipped module: it has no shipped version to run",
+     "problems": []
+    }
+   },
+   "starts": "{\n  \"sync\": {\n    \"hash\": \"49d93d431f414b01d0af5211d331ed13f5d7f2e24edbb0aa80ab819f919286fc\",\n    \"commands\": {\n      \"go\": {\n        \"effect\": \"act\",\n        \"allow\": [\n          \"person\"\n        ]\n      }\n    }\n  }\n}",
+   "versions": "{\"ran\":[1,2,1,2],\"versions\":[{\"version\":1,\"applied_at\":\"2026-12-24T08:00:10.000015Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"cf198e3f197ebfdf14604577599ec7d4b57c492cbd5f9c22bd2a2e3047d84a30\",\"files\":{\"board.luau\":{\"hash\":\"486d9affb60dbb0063b03d8e23a6ccf6364ce203dc3a9f56f20e750eb41ecade\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17}}},{\"version\":2,\"applied_at\":\"2026-12-24T08:00:22.000033Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"303706d0c56d8562e82288ba52e4bb68fba161ba42691d8c7e8a48ee58dc8125\",\"files\":{\"board.luau\":{\"hash\":\"8373f7e086bb27784827ef8f2f4ae118e05d58b67f513f82c2316dc57b0d896c\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17,\"executable\":true}}}]}"
+  }
+ },
+ {
+  "do": "undo",
+  "name": "board",
+  "expected": {
+   "data": {
+    "cards.json": "{\n  \"a\": [\n    1.50,\n    [],\n    {},\n    {\n      \"x\": null\n    }\n  ],\n  \"b\": \"\\u003c\\u0026\\u003e\"\n}\n"
+   },
+   "folder": {
+    ".hidden": "kept",
+    "board.luau": "return 1",
+    "lib/util.luau": "return {}",
+    "module.toml": "name = \"board\"\ntitle = \"Board\"\n[screen.a]\nscript = \"board.luau\"\nplace = \"tile\"\n[data.cards]\nsaved = true\n[program.sync]\nrun = [\"./sync.sh\"]\nwhen = \"always\"\n[command.go]\neffect = \"act\"\nallow = [\"person\"]\nprogram = \"sync\"\n",
+    "notes~": "kept",
+    "sync.sh": "#!/bin/sh\necho 1\n"
+   },
+   "outcome": {
+    "kept": 0,
+    "made": false,
+    "module": {
+     "builtIn": false,
+     "changed": false,
+     "folder": "<root>/work/board",
+     "name": "board",
+     "plugin": "",
+     "problems": [],
+     "running": 1,
+     "storedBytes": 262,
+     "versions": [
+      {
+       "hash": "cf198e3f197ebfdf14604577599ec7d4b57c492cbd5f9c22bd2a2e3047d84a30",
+       "made_by": {
+        "kind": "agent",
+        "session": "s-1"
+       },
+       "not_run": false,
+       "version": 1
+      },
+      {
+       "hash": "303706d0c56d8562e82288ba52e4bb68fba161ba42691d8c7e8a48ee58dc8125",
+       "made_by": {
+        "kind": "agent",
+        "session": "s-1"
+       },
+       "not_run": false,
+       "version": 2
+      }
+     ]
+    },
+    "problemsChanged": false,
+    "ran": true,
+    "refusal": null
+   },
+   "starts": "{\n  \"sync\": {\n    \"hash\": \"49d93d431f414b01d0af5211d331ed13f5d7f2e24edbb0aa80ab819f919286fc\",\n    \"commands\": {\n      \"go\": {\n        \"effect\": \"act\",\n        \"allow\": [\n          \"person\"\n        ]\n      }\n    }\n  }\n}",
+   "versions": "{\"ran\":[1,2,1],\"versions\":[{\"version\":1,\"applied_at\":\"2026-12-24T08:00:10.000015Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"cf198e3f197ebfdf14604577599ec7d4b57c492cbd5f9c22bd2a2e3047d84a30\",\"files\":{\"board.luau\":{\"hash\":\"486d9affb60dbb0063b03d8e23a6ccf6364ce203dc3a9f56f20e750eb41ecade\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17}}},{\"version\":2,\"applied_at\":\"2026-12-24T08:00:22.000033Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"303706d0c56d8562e82288ba52e4bb68fba161ba42691d8c7e8a48ee58dc8125\",\"files\":{\"board.luau\":{\"hash\":\"8373f7e086bb27784827ef8f2f4ae118e05d58b67f513f82c2316dc57b0d896c\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17,\"executable\":true}}}]}"
+  }
+ },
+ {
+  "do": "undo",
+  "name": "board",
+  "expected": {
+   "data": {
+    "cards.json": "{\n  \"a\": [\n    1.50,\n    [],\n    {},\n    {\n      \"x\": null\n    }\n  ],\n  \"b\": \"\\u003c\\u0026\\u003e\"\n}\n"
+   },
+   "folder": {
+    ".hidden": "kept",
+    "board.luau": "return 2",
+    "lib/util.luau": "return {}",
+    "module.toml": "name = \"board\"\ntitle = \"Board\"\n[screen.a]\nscript = \"board.luau\"\nplace = \"tile\"\n[data.cards]\nsaved = true\n[program.sync]\nrun = [\"./sync.sh\"]\nwhen = \"always\"\n[command.go]\neffect = \"act\"\nallow = [\"person\"]\nprogram = \"sync\"\n",
+    "notes~": "kept",
+    "sync.sh (executable)": "#!/bin/sh\necho 1\n"
+   },
+   "outcome": {
+    "kept": 0,
+    "made": false,
+    "module": {
+     "builtIn": false,
+     "changed": false,
+     "folder": "<root>/work/board",
+     "name": "board",
+     "plugin": "",
+     "problems": [],
+     "running": 2,
+     "storedBytes": 262,
+     "versions": [
+      {
+       "hash": "cf198e3f197ebfdf14604577599ec7d4b57c492cbd5f9c22bd2a2e3047d84a30",
+       "made_by": {
+        "kind": "agent",
+        "session": "s-1"
+       },
+       "not_run": false,
+       "version": 1
+      },
+      {
+       "hash": "303706d0c56d8562e82288ba52e4bb68fba161ba42691d8c7e8a48ee58dc8125",
+       "made_by": {
+        "kind": "agent",
+        "session": "s-1"
+       },
+       "not_run": false,
+       "version": 2
+      }
+     ]
+    },
+    "problemsChanged": false,
+    "ran": true,
+    "refusal": null
+   },
+   "starts": "{\n  \"sync\": {\n    \"hash\": \"49d93d431f414b01d0af5211d331ed13f5d7f2e24edbb0aa80ab819f919286fc\",\n    \"commands\": {\n      \"go\": {\n        \"effect\": \"act\",\n        \"allow\": [\n          \"person\"\n        ]\n      }\n    }\n  }\n}",
+   "versions": "{\"ran\":[1,2],\"versions\":[{\"version\":1,\"applied_at\":\"2026-12-24T08:00:10.000015Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"cf198e3f197ebfdf14604577599ec7d4b57c492cbd5f9c22bd2a2e3047d84a30\",\"files\":{\"board.luau\":{\"hash\":\"486d9affb60dbb0063b03d8e23a6ccf6364ce203dc3a9f56f20e750eb41ecade\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17}}},{\"version\":2,\"applied_at\":\"2026-12-24T08:00:22.000033Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"303706d0c56d8562e82288ba52e4bb68fba161ba42691d8c7e8a48ee58dc8125\",\"files\":{\"board.luau\":{\"hash\":\"8373f7e086bb27784827ef8f2f4ae118e05d58b67f513f82c2316dc57b0d896c\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17,\"executable\":true}}}]}"
+  }
+ },
+ {
+  "do": "undo",
+  "name": "board",
+  "expected": {
+   "data": {
+    "cards.json": "{\n  \"a\": [\n    1.50,\n    [],\n    {},\n    {\n      \"x\": null\n    }\n  ],\n  \"b\": \"\\u003c\\u0026\\u003e\"\n}\n"
+   },
+   "folder": {
+    ".hidden": "kept",
+    "board.luau": "return 1",
+    "lib/util.luau": "return {}",
+    "module.toml": "name = \"board\"\ntitle = \"Board\"\n[screen.a]\nscript = \"board.luau\"\nplace = \"tile\"\n[data.cards]\nsaved = true\n[program.sync]\nrun = [\"./sync.sh\"]\nwhen = \"always\"\n[command.go]\neffect = \"act\"\nallow = [\"person\"]\nprogram = \"sync\"\n",
+    "notes~": "kept",
+    "sync.sh": "#!/bin/sh\necho 1\n"
+   },
+   "outcome": {
+    "kept": 0,
+    "made": false,
+    "module": {
+     "builtIn": false,
+     "changed": false,
+     "folder": "<root>/work/board",
+     "name": "board",
+     "plugin": "",
+     "problems": [],
+     "running": 1,
+     "storedBytes": 262,
+     "versions": [
+      {
+       "hash": "cf198e3f197ebfdf14604577599ec7d4b57c492cbd5f9c22bd2a2e3047d84a30",
+       "made_by": {
+        "kind": "agent",
+        "session": "s-1"
+       },
+       "not_run": false,
+       "version": 1
+      },
+      {
+       "hash": "303706d0c56d8562e82288ba52e4bb68fba161ba42691d8c7e8a48ee58dc8125",
+       "made_by": {
+        "kind": "agent",
+        "session": "s-1"
+       },
+       "not_run": false,
+       "version": 2
+      }
+     ]
+    },
+    "problemsChanged": false,
+    "ran": true,
+    "refusal": null
+   },
+   "starts": "{\n  \"sync\": {\n    \"hash\": \"49d93d431f414b01d0af5211d331ed13f5d7f2e24edbb0aa80ab819f919286fc\",\n    \"commands\": {\n      \"go\": {\n        \"effect\": \"act\",\n        \"allow\": [\n          \"person\"\n        ]\n      }\n    }\n  }\n}",
+   "versions": "{\"ran\":[1],\"versions\":[{\"version\":1,\"applied_at\":\"2026-12-24T08:00:10.000015Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"cf198e3f197ebfdf14604577599ec7d4b57c492cbd5f9c22bd2a2e3047d84a30\",\"files\":{\"board.luau\":{\"hash\":\"486d9affb60dbb0063b03d8e23a6ccf6364ce203dc3a9f56f20e750eb41ecade\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17}}},{\"version\":2,\"applied_at\":\"2026-12-24T08:00:22.000033Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"303706d0c56d8562e82288ba52e4bb68fba161ba42691d8c7e8a48ee58dc8125\",\"files\":{\"board.luau\":{\"hash\":\"8373f7e086bb27784827ef8f2f4ae118e05d58b67f513f82c2316dc57b0d896c\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17,\"executable\":true}}}]}"
+  }
+ },
+ {
+  "do": "write",
+  "name": "board",
+  "files": {
+   "board.luau": "return 3"
+  },
+  "expected": {
+   "data": {
+    "cards.json": "{\n  \"a\": [\n    1.50,\n    [],\n    {},\n    {\n      \"x\": null\n    }\n  ],\n  \"b\": \"\\u003c\\u0026\\u003e\"\n}\n"
+   },
+   "folder": {
+    ".hidden": "kept",
+    "board.luau": "return 3",
+    "lib/util.luau": "return {}",
+    "module.toml": "name = \"board\"\ntitle = \"Board\"\n[screen.a]\nscript = \"board.luau\"\nplace = \"tile\"\n[data.cards]\nsaved = true\n[program.sync]\nrun = [\"./sync.sh\"]\nwhen = \"always\"\n[command.go]\neffect = \"act\"\nallow = [\"person\"]\nprogram = \"sync\"\n",
+    "notes~": "kept",
+    "sync.sh": "#!/bin/sh\necho 1\n"
+   },
+   "outcome": null,
+   "starts": "{\n  \"sync\": {\n    \"hash\": \"49d93d431f414b01d0af5211d331ed13f5d7f2e24edbb0aa80ab819f919286fc\",\n    \"commands\": {\n      \"go\": {\n        \"effect\": \"act\",\n        \"allow\": [\n          \"person\"\n        ]\n      }\n    }\n  }\n}",
+   "versions": "{\"ran\":[1],\"versions\":[{\"version\":1,\"applied_at\":\"2026-12-24T08:00:10.000015Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"cf198e3f197ebfdf14604577599ec7d4b57c492cbd5f9c22bd2a2e3047d84a30\",\"files\":{\"board.luau\":{\"hash\":\"486d9affb60dbb0063b03d8e23a6ccf6364ce203dc3a9f56f20e750eb41ecade\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17}}},{\"version\":2,\"applied_at\":\"2026-12-24T08:00:22.000033Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"303706d0c56d8562e82288ba52e4bb68fba161ba42691d8c7e8a48ee58dc8125\",\"files\":{\"board.luau\":{\"hash\":\"8373f7e086bb27784827ef8f2f4ae118e05d58b67f513f82c2316dc57b0d896c\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17,\"executable\":true}}}]}"
+  }
+ },
+ {
+  "do": "undo",
+  "name": "board",
+  "to": 2,
+  "expected": {
+   "data": {
+    "cards.json": "{\n  \"a\": [\n    1.50,\n    [],\n    {},\n    {\n      \"x\": null\n    }\n  ],\n  \"b\": \"\\u003c\\u0026\\u003e\"\n}\n"
+   },
+   "folder": {
+    ".hidden": "kept",
+    "board.luau": "return 2",
+    "lib/util.luau": "return {}",
+    "module.toml": "name = \"board\"\ntitle = \"Board\"\n[screen.a]\nscript = \"board.luau\"\nplace = \"tile\"\n[data.cards]\nsaved = true\n[program.sync]\nrun = [\"./sync.sh\"]\nwhen = \"always\"\n[command.go]\neffect = \"act\"\nallow = [\"person\"]\nprogram = \"sync\"\n",
+    "notes~": "kept",
+    "sync.sh (executable)": "#!/bin/sh\necho 1\n"
+   },
+   "outcome": {
+    "kept": 3,
+    "made": false,
+    "module": {
+     "builtIn": false,
+     "changed": false,
+     "folder": "<root>/work/board",
+     "name": "board",
+     "plugin": "",
+     "problems": [],
+     "running": 2,
+     "storedBytes": 270,
+     "versions": [
+      {
+       "hash": "cf198e3f197ebfdf14604577599ec7d4b57c492cbd5f9c22bd2a2e3047d84a30",
+       "made_by": {
+        "kind": "agent",
+        "session": "s-1"
+       },
+       "not_run": false,
+       "version": 1
+      },
+      {
+       "hash": "303706d0c56d8562e82288ba52e4bb68fba161ba42691d8c7e8a48ee58dc8125",
+       "made_by": {
+        "kind": "agent",
+        "session": "s-1"
+       },
+       "not_run": false,
+       "version": 2
+      },
+      {
+       "hash": "172be8d55fa6ecb85114c390456cd3948f6db73ceebe1c8f609aa965b1c34995",
+       "made_by": {
+        "kind": "folder"
+       },
+       "not_run": true,
+       "version": 3
+      }
+     ]
+    },
+    "problemsChanged": false,
+    "ran": true,
+    "refusal": null
+   },
+   "starts": "{\n  \"sync\": {\n    \"hash\": \"49d93d431f414b01d0af5211d331ed13f5d7f2e24edbb0aa80ab819f919286fc\",\n    \"commands\": {\n      \"go\": {\n        \"effect\": \"act\",\n        \"allow\": [\n          \"person\"\n        ]\n      }\n    }\n  }\n}",
+   "versions": "{\"ran\":[1,2],\"versions\":[{\"version\":1,\"applied_at\":\"2026-12-24T08:00:10.000015Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"cf198e3f197ebfdf14604577599ec7d4b57c492cbd5f9c22bd2a2e3047d84a30\",\"files\":{\"board.luau\":{\"hash\":\"486d9affb60dbb0063b03d8e23a6ccf6364ce203dc3a9f56f20e750eb41ecade\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17}}},{\"version\":2,\"applied_at\":\"2026-12-24T08:00:22.000033Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"303706d0c56d8562e82288ba52e4bb68fba161ba42691d8c7e8a48ee58dc8125\",\"files\":{\"board.luau\":{\"hash\":\"8373f7e086bb27784827ef8f2f4ae118e05d58b67f513f82c2316dc57b0d896c\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17,\"executable\":true}}},{\"version\":3,\"applied_at\":\"2026-12-24T08:00:32.000048Z\",\"made_by\":{\"kind\":\"folder\"},\"not_run\":true,\"hash\":\"172be8d55fa6ecb85114c390456cd3948f6db73ceebe1c8f609aa965b1c34995\",\"files\":{\"board.luau\":{\"hash\":\"5663d706294d7e4defa203655b5046d931d7c6fefd4931e7f88df2c47bcf9992\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17}}}]}"
+  }
+ },
+ {
+  "do": "get",
+  "name": "board",
+  "expected": {
+   "data": {
+    "cards.json": "{\n  \"a\": [\n    1.50,\n    [],\n    {},\n    {\n      \"x\": null\n    }\n  ],\n  \"b\": \"\\u003c\\u0026\\u003e\"\n}\n"
+   },
+   "folder": {
+    ".hidden": "kept",
+    "board.luau": "return 2",
+    "lib/util.luau": "return {}",
+    "module.toml": "name = \"board\"\ntitle = \"Board\"\n[screen.a]\nscript = \"board.luau\"\nplace = \"tile\"\n[data.cards]\nsaved = true\n[program.sync]\nrun = [\"./sync.sh\"]\nwhen = \"always\"\n[command.go]\neffect = \"act\"\nallow = [\"person\"]\nprogram = \"sync\"\n",
+    "notes~": "kept",
+    "sync.sh (executable)": "#!/bin/sh\necho 1\n"
+   },
+   "outcome": {
+    "module": {
+     "builtIn": false,
+     "changed": false,
+     "folder": "<root>/work/board",
+     "name": "board",
+     "plugin": "",
+     "problems": [],
+     "running": 2,
+     "storedBytes": 270,
+     "versions": [
+      {
+       "hash": "cf198e3f197ebfdf14604577599ec7d4b57c492cbd5f9c22bd2a2e3047d84a30",
+       "made_by": {
+        "kind": "agent",
+        "session": "s-1"
+       },
+       "not_run": false,
+       "version": 1
+      },
+      {
+       "hash": "303706d0c56d8562e82288ba52e4bb68fba161ba42691d8c7e8a48ee58dc8125",
+       "made_by": {
+        "kind": "agent",
+        "session": "s-1"
+       },
+       "not_run": false,
+       "version": 2
+      },
+      {
+       "hash": "172be8d55fa6ecb85114c390456cd3948f6db73ceebe1c8f609aa965b1c34995",
+       "made_by": {
+        "kind": "folder"
+       },
+       "not_run": true,
+       "version": 3
+      }
+     ]
+    },
+    "refusal": null
+   },
+   "starts": "{\n  \"sync\": {\n    \"hash\": \"49d93d431f414b01d0af5211d331ed13f5d7f2e24edbb0aa80ab819f919286fc\",\n    \"commands\": {\n      \"go\": {\n        \"effect\": \"act\",\n        \"allow\": [\n          \"person\"\n        ]\n      }\n    }\n  }\n}",
+   "versions": "{\"ran\":[1,2],\"versions\":[{\"version\":1,\"applied_at\":\"2026-12-24T08:00:10.000015Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"cf198e3f197ebfdf14604577599ec7d4b57c492cbd5f9c22bd2a2e3047d84a30\",\"files\":{\"board.luau\":{\"hash\":\"486d9affb60dbb0063b03d8e23a6ccf6364ce203dc3a9f56f20e750eb41ecade\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17}}},{\"version\":2,\"applied_at\":\"2026-12-24T08:00:22.000033Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"303706d0c56d8562e82288ba52e4bb68fba161ba42691d8c7e8a48ee58dc8125\",\"files\":{\"board.luau\":{\"hash\":\"8373f7e086bb27784827ef8f2f4ae118e05d58b67f513f82c2316dc57b0d896c\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17,\"executable\":true}}},{\"version\":3,\"applied_at\":\"2026-12-24T08:00:32.000048Z\",\"made_by\":{\"kind\":\"folder\"},\"not_run\":true,\"hash\":\"172be8d55fa6ecb85114c390456cd3948f6db73ceebe1c8f609aa965b1c34995\",\"files\":{\"board.luau\":{\"hash\":\"5663d706294d7e4defa203655b5046d931d7c6fefd4931e7f88df2c47bcf9992\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17}}}]}"
+  }
+ },
+ {
+  "do": "pull",
+  "name": "board",
+  "expected": {
+   "data": {
+    "cards.json": "{\n  \"a\": [\n    1.50,\n    [],\n    {},\n    {\n      \"x\": null\n    }\n  ],\n  \"b\": \"\\u003c\\u0026\\u003e\"\n}\n"
+   },
+   "folder": {
+    ".hidden": "kept",
+    "board.luau": "return 2",
+    "lib/util.luau": "return {}",
+    "module.toml": "name = \"board\"\ntitle = \"Board\"\n[screen.a]\nscript = \"board.luau\"\nplace = \"tile\"\n[data.cards]\nsaved = true\n[program.sync]\nrun = [\"./sync.sh\"]\nwhen = \"always\"\n[command.go]\neffect = \"act\"\nallow = [\"person\"]\nprogram = \"sync\"\n",
+    "notes~": "kept",
+    "sync.sh (executable)": "#!/bin/sh\necho 1\n"
+   },
+   "outcome": {
+    "pulled": {
+     "hash": "303706d0c56d8562e82288ba52e4bb68fba161ba42691d8c7e8a48ee58dc8125",
+     "module": "board"
+    },
+    "refusal": null
+   },
+   "starts": "{\n  \"sync\": {\n    \"hash\": \"49d93d431f414b01d0af5211d331ed13f5d7f2e24edbb0aa80ab819f919286fc\",\n    \"commands\": {\n      \"go\": {\n        \"effect\": \"act\",\n        \"allow\": [\n          \"person\"\n        ]\n      }\n    }\n  }\n}",
+   "versions": "{\"ran\":[1,2],\"versions\":[{\"version\":1,\"applied_at\":\"2026-12-24T08:00:10.000015Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"cf198e3f197ebfdf14604577599ec7d4b57c492cbd5f9c22bd2a2e3047d84a30\",\"files\":{\"board.luau\":{\"hash\":\"486d9affb60dbb0063b03d8e23a6ccf6364ce203dc3a9f56f20e750eb41ecade\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17}}},{\"version\":2,\"applied_at\":\"2026-12-24T08:00:22.000033Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"303706d0c56d8562e82288ba52e4bb68fba161ba42691d8c7e8a48ee58dc8125\",\"files\":{\"board.luau\":{\"hash\":\"8373f7e086bb27784827ef8f2f4ae118e05d58b67f513f82c2316dc57b0d896c\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17,\"executable\":true}}},{\"version\":3,\"applied_at\":\"2026-12-24T08:00:32.000048Z\",\"made_by\":{\"kind\":\"folder\"},\"not_run\":true,\"hash\":\"172be8d55fa6ecb85114c390456cd3948f6db73ceebe1c8f609aa965b1c34995\",\"files\":{\"board.luau\":{\"hash\":\"5663d706294d7e4defa203655b5046d931d7c6fefd4931e7f88df2c47bcf9992\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17}}}]}"
+  }
+ },
+ {
+  "do": "edit",
+  "name": "board",
+  "files": {
+   "board.luau": "return 4",
+   "lib/util.luau": ""
+  },
+  "expected": {
+   "data": {
+    "cards.json": "{\n  \"a\": [\n    1.50,\n    [],\n    {},\n    {\n      \"x\": null\n    }\n  ],\n  \"b\": \"\\u003c\\u0026\\u003e\"\n}\n"
+   },
+   "folder": {
+    ".hidden": "kept",
+    "board.luau": "return 2",
+    "lib/util.luau": "return {}",
+    "module.toml": "name = \"board\"\ntitle = \"Board\"\n[screen.a]\nscript = \"board.luau\"\nplace = \"tile\"\n[data.cards]\nsaved = true\n[program.sync]\nrun = [\"./sync.sh\"]\nwhen = \"always\"\n[command.go]\neffect = \"act\"\nallow = [\"person\"]\nprogram = \"sync\"\n",
+    "notes~": "kept",
+    "sync.sh (executable)": "#!/bin/sh\necho 1\n"
+   },
+   "outcome": null,
+   "starts": "{\n  \"sync\": {\n    \"hash\": \"49d93d431f414b01d0af5211d331ed13f5d7f2e24edbb0aa80ab819f919286fc\",\n    \"commands\": {\n      \"go\": {\n        \"effect\": \"act\",\n        \"allow\": [\n          \"person\"\n        ]\n      }\n    }\n  }\n}",
+   "versions": "{\"ran\":[1,2],\"versions\":[{\"version\":1,\"applied_at\":\"2026-12-24T08:00:10.000015Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"cf198e3f197ebfdf14604577599ec7d4b57c492cbd5f9c22bd2a2e3047d84a30\",\"files\":{\"board.luau\":{\"hash\":\"486d9affb60dbb0063b03d8e23a6ccf6364ce203dc3a9f56f20e750eb41ecade\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17}}},{\"version\":2,\"applied_at\":\"2026-12-24T08:00:22.000033Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"303706d0c56d8562e82288ba52e4bb68fba161ba42691d8c7e8a48ee58dc8125\",\"files\":{\"board.luau\":{\"hash\":\"8373f7e086bb27784827ef8f2f4ae118e05d58b67f513f82c2316dc57b0d896c\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17,\"executable\":true}}},{\"version\":3,\"applied_at\":\"2026-12-24T08:00:32.000048Z\",\"made_by\":{\"kind\":\"folder\"},\"not_run\":true,\"hash\":\"172be8d55fa6ecb85114c390456cd3948f6db73ceebe1c8f609aa965b1c34995\",\"files\":{\"board.luau\":{\"hash\":\"5663d706294d7e4defa203655b5046d931d7c6fefd4931e7f88df2c47bcf9992\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17}}}]}"
+  }
+ },
+ {
+  "do": "push",
+  "name": "board",
+  "expected": {
+   "data": {
+    "cards.json": "{\n  \"a\": [\n    1.50,\n    [],\n    {},\n    {\n      \"x\": null\n    }\n  ],\n  \"b\": \"\\u003c\\u0026\\u003e\"\n}\n"
+   },
+   "folder": {
+    ".hidden": "kept",
+    "board.luau": "return 4",
+    "module.toml": "name = \"board\"\ntitle = \"Board\"\n[screen.a]\nscript = \"board.luau\"\nplace = \"tile\"\n[data.cards]\nsaved = true\n[program.sync]\nrun = [\"./sync.sh\"]\nwhen = \"always\"\n[command.go]\neffect = \"act\"\nallow = [\"person\"]\nprogram = \"sync\"\n",
+    "notes~": "kept",
+    "sync.sh (executable)": "#!/bin/sh\necho 1\n"
+   },
+   "outcome": {
+    "kept": 0,
+    "made": true,
+    "module": {
+     "builtIn": false,
+     "changed": false,
+     "folder": "<root>/work/board",
+     "name": "board",
+     "plugin": "",
+     "problems": [],
+     "running": 4,
+     "storedBytes": 278,
+     "versions": [
+      {
+       "hash": "cf198e3f197ebfdf14604577599ec7d4b57c492cbd5f9c22bd2a2e3047d84a30",
+       "made_by": {
+        "kind": "agent",
+        "session": "s-1"
+       },
+       "not_run": false,
+       "version": 1
+      },
+      {
+       "hash": "303706d0c56d8562e82288ba52e4bb68fba161ba42691d8c7e8a48ee58dc8125",
+       "made_by": {
+        "kind": "agent",
+        "session": "s-1"
+       },
+       "not_run": false,
+       "version": 2
+      },
+      {
+       "hash": "172be8d55fa6ecb85114c390456cd3948f6db73ceebe1c8f609aa965b1c34995",
+       "made_by": {
+        "kind": "folder"
+       },
+       "not_run": true,
+       "version": 3
+      },
+      {
+       "hash": "ddb749a36c890527b37072452a6a0c0e4abc5c34054d93cd6a6826b1d5668997",
+       "made_by": {
+        "kind": "agent",
+        "session": "s-1"
+       },
+       "not_run": false,
+       "version": 4
+      }
+     ]
+    },
+    "problemsChanged": false,
+    "ran": true,
+    "refusal": null
+   },
+   "starts": "{\n  \"sync\": {\n    \"hash\": \"49d93d431f414b01d0af5211d331ed13f5d7f2e24edbb0aa80ab819f919286fc\",\n    \"commands\": {\n      \"go\": {\n        \"effect\": \"act\",\n        \"allow\": [\n          \"person\"\n        ]\n      }\n    }\n  }\n}",
+   "versions": "{\"ran\":[1,2,4],\"versions\":[{\"version\":1,\"applied_at\":\"2026-12-24T08:00:10.000015Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"cf198e3f197ebfdf14604577599ec7d4b57c492cbd5f9c22bd2a2e3047d84a30\",\"files\":{\"board.luau\":{\"hash\":\"486d9affb60dbb0063b03d8e23a6ccf6364ce203dc3a9f56f20e750eb41ecade\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17}}},{\"version\":2,\"applied_at\":\"2026-12-24T08:00:22.000033Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"303706d0c56d8562e82288ba52e4bb68fba161ba42691d8c7e8a48ee58dc8125\",\"files\":{\"board.luau\":{\"hash\":\"8373f7e086bb27784827ef8f2f4ae118e05d58b67f513f82c2316dc57b0d896c\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17,\"executable\":true}}},{\"version\":3,\"applied_at\":\"2026-12-24T08:00:32.000048Z\",\"made_by\":{\"kind\":\"folder\"},\"not_run\":true,\"hash\":\"172be8d55fa6ecb85114c390456cd3948f6db73ceebe1c8f609aa965b1c34995\",\"files\":{\"board.luau\":{\"hash\":\"5663d706294d7e4defa203655b5046d931d7c6fefd4931e7f88df2c47bcf9992\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17}}},{\"version\":4,\"applied_at\":\"2026-12-24T08:00:36.000054Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"ddb749a36c890527b37072452a6a0c0e4abc5c34054d93cd6a6826b1d5668997\",\"files\":{\"board.luau\":{\"hash\":\"ab6aeb00d8ac538c518e7c59312fcb0108d75e54edfb6c1856ac1a932d27dd35\",\"size\":8},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17,\"executable\":true}}}]}"
+  }
+ },
+ {
+  "do": "push",
+  "name": "board",
+  "expected": {
+   "data": {
+    "cards.json": "{\n  \"a\": [\n    1.50,\n    [],\n    {},\n    {\n      \"x\": null\n    }\n  ],\n  \"b\": \"\\u003c\\u0026\\u003e\"\n}\n"
+   },
+   "folder": {
+    ".hidden": "kept",
+    "board.luau": "return 4",
+    "module.toml": "name = \"board\"\ntitle = \"Board\"\n[screen.a]\nscript = \"board.luau\"\nplace = \"tile\"\n[data.cards]\nsaved = true\n[program.sync]\nrun = [\"./sync.sh\"]\nwhen = \"always\"\n[command.go]\neffect = \"act\"\nallow = [\"person\"]\nprogram = \"sync\"\n",
+    "notes~": "kept",
+    "sync.sh (executable)": "#!/bin/sh\necho 1\n"
+   },
+   "outcome": {
+    "kept": 0,
+    "made": false,
+    "module": {
+     "builtIn": false,
+     "changed": false,
+     "folder": "<root>/work/board",
+     "name": "board",
+     "plugin": "",
+     "problems": [],
+     "running": 4,
+     "storedBytes": 278,
+     "versions": [
+      {
+       "hash": "cf198e3f197ebfdf14604577599ec7d4b57c492cbd5f9c22bd2a2e3047d84a30",
+       "made_by": {
+        "kind": "agent",
+        "session": "s-1"
+       },
+       "not_run": false,
+       "version": 1
+      },
+      {
+       "hash": "303706d0c56d8562e82288ba52e4bb68fba161ba42691d8c7e8a48ee58dc8125",
+       "made_by": {
+        "kind": "agent",
+        "session": "s-1"
+       },
+       "not_run": false,
+       "version": 2
+      },
+      {
+       "hash": "172be8d55fa6ecb85114c390456cd3948f6db73ceebe1c8f609aa965b1c34995",
+       "made_by": {
+        "kind": "folder"
+       },
+       "not_run": true,
+       "version": 3
+      },
+      {
+       "hash": "ddb749a36c890527b37072452a6a0c0e4abc5c34054d93cd6a6826b1d5668997",
+       "made_by": {
+        "kind": "agent",
+        "session": "s-1"
+       },
+       "not_run": false,
+       "version": 4
+      }
+     ]
+    },
+    "problemsChanged": false,
+    "ran": false,
+    "refusal": null
+   },
+   "starts": "{\n  \"sync\": {\n    \"hash\": \"49d93d431f414b01d0af5211d331ed13f5d7f2e24edbb0aa80ab819f919286fc\",\n    \"commands\": {\n      \"go\": {\n        \"effect\": \"act\",\n        \"allow\": [\n          \"person\"\n        ]\n      }\n    }\n  }\n}",
+   "versions": "{\"ran\":[1,2,4],\"versions\":[{\"version\":1,\"applied_at\":\"2026-12-24T08:00:10.000015Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"cf198e3f197ebfdf14604577599ec7d4b57c492cbd5f9c22bd2a2e3047d84a30\",\"files\":{\"board.luau\":{\"hash\":\"486d9affb60dbb0063b03d8e23a6ccf6364ce203dc3a9f56f20e750eb41ecade\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17}}},{\"version\":2,\"applied_at\":\"2026-12-24T08:00:22.000033Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"303706d0c56d8562e82288ba52e4bb68fba161ba42691d8c7e8a48ee58dc8125\",\"files\":{\"board.luau\":{\"hash\":\"8373f7e086bb27784827ef8f2f4ae118e05d58b67f513f82c2316dc57b0d896c\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17,\"executable\":true}}},{\"version\":3,\"applied_at\":\"2026-12-24T08:00:32.000048Z\",\"made_by\":{\"kind\":\"folder\"},\"not_run\":true,\"hash\":\"172be8d55fa6ecb85114c390456cd3948f6db73ceebe1c8f609aa965b1c34995\",\"files\":{\"board.luau\":{\"hash\":\"5663d706294d7e4defa203655b5046d931d7c6fefd4931e7f88df2c47bcf9992\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17}}},{\"version\":4,\"applied_at\":\"2026-12-24T08:00:36.000054Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"ddb749a36c890527b37072452a6a0c0e4abc5c34054d93cd6a6826b1d5668997\",\"files\":{\"board.luau\":{\"hash\":\"ab6aeb00d8ac538c518e7c59312fcb0108d75e54edfb6c1856ac1a932d27dd35\",\"size\":8},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17,\"executable\":true}}}]}"
+  }
+ },
+ {
+  "do": "edit",
+  "name": "board",
+  "files": {
+   "board.luau": "return 5"
+  },
+  "expected": {
+   "data": {
+    "cards.json": "{\n  \"a\": [\n    1.50,\n    [],\n    {},\n    {\n      \"x\": null\n    }\n  ],\n  \"b\": \"\\u003c\\u0026\\u003e\"\n}\n"
+   },
+   "folder": {
+    ".hidden": "kept",
+    "board.luau": "return 4",
+    "module.toml": "name = \"board\"\ntitle = \"Board\"\n[screen.a]\nscript = \"board.luau\"\nplace = \"tile\"\n[data.cards]\nsaved = true\n[program.sync]\nrun = [\"./sync.sh\"]\nwhen = \"always\"\n[command.go]\neffect = \"act\"\nallow = [\"person\"]\nprogram = \"sync\"\n",
+    "notes~": "kept",
+    "sync.sh (executable)": "#!/bin/sh\necho 1\n"
+   },
+   "outcome": null,
+   "starts": "{\n  \"sync\": {\n    \"hash\": \"49d93d431f414b01d0af5211d331ed13f5d7f2e24edbb0aa80ab819f919286fc\",\n    \"commands\": {\n      \"go\": {\n        \"effect\": \"act\",\n        \"allow\": [\n          \"person\"\n        ]\n      }\n    }\n  }\n}",
+   "versions": "{\"ran\":[1,2,4],\"versions\":[{\"version\":1,\"applied_at\":\"2026-12-24T08:00:10.000015Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"cf198e3f197ebfdf14604577599ec7d4b57c492cbd5f9c22bd2a2e3047d84a30\",\"files\":{\"board.luau\":{\"hash\":\"486d9affb60dbb0063b03d8e23a6ccf6364ce203dc3a9f56f20e750eb41ecade\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17}}},{\"version\":2,\"applied_at\":\"2026-12-24T08:00:22.000033Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"303706d0c56d8562e82288ba52e4bb68fba161ba42691d8c7e8a48ee58dc8125\",\"files\":{\"board.luau\":{\"hash\":\"8373f7e086bb27784827ef8f2f4ae118e05d58b67f513f82c2316dc57b0d896c\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17,\"executable\":true}}},{\"version\":3,\"applied_at\":\"2026-12-24T08:00:32.000048Z\",\"made_by\":{\"kind\":\"folder\"},\"not_run\":true,\"hash\":\"172be8d55fa6ecb85114c390456cd3948f6db73ceebe1c8f609aa965b1c34995\",\"files\":{\"board.luau\":{\"hash\":\"5663d706294d7e4defa203655b5046d931d7c6fefd4931e7f88df2c47bcf9992\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17}}},{\"version\":4,\"applied_at\":\"2026-12-24T08:00:36.000054Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"ddb749a36c890527b37072452a6a0c0e4abc5c34054d93cd6a6826b1d5668997\",\"files\":{\"board.luau\":{\"hash\":\"ab6aeb00d8ac538c518e7c59312fcb0108d75e54edfb6c1856ac1a932d27dd35\",\"size\":8},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17,\"executable\":true}}}]}"
+  }
+ },
+ {
+  "do": "push",
+  "name": "board",
+  "expected": {
+   "data": {
+    "cards.json": "{\n  \"a\": [\n    1.50,\n    [],\n    {},\n    {\n      \"x\": null\n    }\n  ],\n  \"b\": \"\\u003c\\u0026\\u003e\"\n}\n"
+   },
+   "folder": {
+    ".hidden": "kept",
+    "board.luau": "return 4",
+    "module.toml": "name = \"board\"\ntitle = \"Board\"\n[screen.a]\nscript = \"board.luau\"\nplace = \"tile\"\n[data.cards]\nsaved = true\n[program.sync]\nrun = [\"./sync.sh\"]\nwhen = \"always\"\n[command.go]\neffect = \"act\"\nallow = [\"person\"]\nprogram = \"sync\"\n",
+    "notes~": "kept",
+    "sync.sh (executable)": "#!/bin/sh\necho 1\n"
+   },
+   "outcome": {
+    "kept": 0,
+    "made": false,
+    "module": {
+     "builtIn": false,
+     "changed": false,
+     "folder": "",
+     "name": "",
+     "plugin": "",
+     "problems": [],
+     "running": 0,
+     "storedBytes": 0,
+     "versions": []
+    },
+    "problemsChanged": false,
+    "ran": false,
+    "refusal": {
+     "code": "stale_pull",
+     "message": "board changed since this folder was pulled, so nothing was pushed",
+     "problems": []
+    }
+   },
+   "starts": "{\n  \"sync\": {\n    \"hash\": \"49d93d431f414b01d0af5211d331ed13f5d7f2e24edbb0aa80ab819f919286fc\",\n    \"commands\": {\n      \"go\": {\n        \"effect\": \"act\",\n        \"allow\": [\n          \"person\"\n        ]\n      }\n    }\n  }\n}",
+   "versions": "{\"ran\":[1,2,4],\"versions\":[{\"version\":1,\"applied_at\":\"2026-12-24T08:00:10.000015Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"cf198e3f197ebfdf14604577599ec7d4b57c492cbd5f9c22bd2a2e3047d84a30\",\"files\":{\"board.luau\":{\"hash\":\"486d9affb60dbb0063b03d8e23a6ccf6364ce203dc3a9f56f20e750eb41ecade\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17}}},{\"version\":2,\"applied_at\":\"2026-12-24T08:00:22.000033Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"303706d0c56d8562e82288ba52e4bb68fba161ba42691d8c7e8a48ee58dc8125\",\"files\":{\"board.luau\":{\"hash\":\"8373f7e086bb27784827ef8f2f4ae118e05d58b67f513f82c2316dc57b0d896c\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17,\"executable\":true}}},{\"version\":3,\"applied_at\":\"2026-12-24T08:00:32.000048Z\",\"made_by\":{\"kind\":\"folder\"},\"not_run\":true,\"hash\":\"172be8d55fa6ecb85114c390456cd3948f6db73ceebe1c8f609aa965b1c34995\",\"files\":{\"board.luau\":{\"hash\":\"5663d706294d7e4defa203655b5046d931d7c6fefd4931e7f88df2c47bcf9992\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17}}},{\"version\":4,\"applied_at\":\"2026-12-24T08:00:36.000054Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"ddb749a36c890527b37072452a6a0c0e4abc5c34054d93cd6a6826b1d5668997\",\"files\":{\"board.luau\":{\"hash\":\"ab6aeb00d8ac538c518e7c59312fcb0108d75e54edfb6c1856ac1a932d27dd35\",\"size\":8},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17,\"executable\":true}}}]}"
+  }
+ },
+ {
+  "do": "pull",
+  "name": "board",
+  "expected": {
+   "data": {
+    "cards.json": "{\n  \"a\": [\n    1.50,\n    [],\n    {},\n    {\n      \"x\": null\n    }\n  ],\n  \"b\": \"\\u003c\\u0026\\u003e\"\n}\n"
+   },
+   "folder": {
+    ".hidden": "kept",
+    "board.luau": "return 4",
+    "module.toml": "name = \"board\"\ntitle = \"Board\"\n[screen.a]\nscript = \"board.luau\"\nplace = \"tile\"\n[data.cards]\nsaved = true\n[program.sync]\nrun = [\"./sync.sh\"]\nwhen = \"always\"\n[command.go]\neffect = \"act\"\nallow = [\"person\"]\nprogram = \"sync\"\n",
+    "notes~": "kept",
+    "sync.sh (executable)": "#!/bin/sh\necho 1\n"
+   },
+   "outcome": {
+    "pulled": {
+     "hash": "ddb749a36c890527b37072452a6a0c0e4abc5c34054d93cd6a6826b1d5668997",
+     "module": "board"
+    },
+    "refusal": null
+   },
+   "starts": "{\n  \"sync\": {\n    \"hash\": \"49d93d431f414b01d0af5211d331ed13f5d7f2e24edbb0aa80ab819f919286fc\",\n    \"commands\": {\n      \"go\": {\n        \"effect\": \"act\",\n        \"allow\": [\n          \"person\"\n        ]\n      }\n    }\n  }\n}",
+   "versions": "{\"ran\":[1,2,4],\"versions\":[{\"version\":1,\"applied_at\":\"2026-12-24T08:00:10.000015Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"cf198e3f197ebfdf14604577599ec7d4b57c492cbd5f9c22bd2a2e3047d84a30\",\"files\":{\"board.luau\":{\"hash\":\"486d9affb60dbb0063b03d8e23a6ccf6364ce203dc3a9f56f20e750eb41ecade\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17}}},{\"version\":2,\"applied_at\":\"2026-12-24T08:00:22.000033Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"303706d0c56d8562e82288ba52e4bb68fba161ba42691d8c7e8a48ee58dc8125\",\"files\":{\"board.luau\":{\"hash\":\"8373f7e086bb27784827ef8f2f4ae118e05d58b67f513f82c2316dc57b0d896c\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17,\"executable\":true}}},{\"version\":3,\"applied_at\":\"2026-12-24T08:00:32.000048Z\",\"made_by\":{\"kind\":\"folder\"},\"not_run\":true,\"hash\":\"172be8d55fa6ecb85114c390456cd3948f6db73ceebe1c8f609aa965b1c34995\",\"files\":{\"board.luau\":{\"hash\":\"5663d706294d7e4defa203655b5046d931d7c6fefd4931e7f88df2c47bcf9992\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17}}},{\"version\":4,\"applied_at\":\"2026-12-24T08:00:36.000054Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"ddb749a36c890527b37072452a6a0c0e4abc5c34054d93cd6a6826b1d5668997\",\"files\":{\"board.luau\":{\"hash\":\"ab6aeb00d8ac538c518e7c59312fcb0108d75e54edfb6c1856ac1a932d27dd35\",\"size\":8},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17,\"executable\":true}}}]}"
+  }
+ },
+ {
+  "do": "write",
+  "name": "board",
+  "files": {
+   "board.luau": "return 6"
+  },
+  "expected": {
+   "data": {
+    "cards.json": "{\n  \"a\": [\n    1.50,\n    [],\n    {},\n    {\n      \"x\": null\n    }\n  ],\n  \"b\": \"\\u003c\\u0026\\u003e\"\n}\n"
+   },
+   "folder": {
+    ".hidden": "kept",
+    "board.luau": "return 6",
+    "module.toml": "name = \"board\"\ntitle = \"Board\"\n[screen.a]\nscript = \"board.luau\"\nplace = \"tile\"\n[data.cards]\nsaved = true\n[program.sync]\nrun = [\"./sync.sh\"]\nwhen = \"always\"\n[command.go]\neffect = \"act\"\nallow = [\"person\"]\nprogram = \"sync\"\n",
+    "notes~": "kept",
+    "sync.sh (executable)": "#!/bin/sh\necho 1\n"
+   },
+   "outcome": null,
+   "starts": "{\n  \"sync\": {\n    \"hash\": \"49d93d431f414b01d0af5211d331ed13f5d7f2e24edbb0aa80ab819f919286fc\",\n    \"commands\": {\n      \"go\": {\n        \"effect\": \"act\",\n        \"allow\": [\n          \"person\"\n        ]\n      }\n    }\n  }\n}",
+   "versions": "{\"ran\":[1,2,4],\"versions\":[{\"version\":1,\"applied_at\":\"2026-12-24T08:00:10.000015Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"cf198e3f197ebfdf14604577599ec7d4b57c492cbd5f9c22bd2a2e3047d84a30\",\"files\":{\"board.luau\":{\"hash\":\"486d9affb60dbb0063b03d8e23a6ccf6364ce203dc3a9f56f20e750eb41ecade\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17}}},{\"version\":2,\"applied_at\":\"2026-12-24T08:00:22.000033Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"303706d0c56d8562e82288ba52e4bb68fba161ba42691d8c7e8a48ee58dc8125\",\"files\":{\"board.luau\":{\"hash\":\"8373f7e086bb27784827ef8f2f4ae118e05d58b67f513f82c2316dc57b0d896c\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17,\"executable\":true}}},{\"version\":3,\"applied_at\":\"2026-12-24T08:00:32.000048Z\",\"made_by\":{\"kind\":\"folder\"},\"not_run\":true,\"hash\":\"172be8d55fa6ecb85114c390456cd3948f6db73ceebe1c8f609aa965b1c34995\",\"files\":{\"board.luau\":{\"hash\":\"5663d706294d7e4defa203655b5046d931d7c6fefd4931e7f88df2c47bcf9992\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17}}},{\"version\":4,\"applied_at\":\"2026-12-24T08:00:36.000054Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"ddb749a36c890527b37072452a6a0c0e4abc5c34054d93cd6a6826b1d5668997\",\"files\":{\"board.luau\":{\"hash\":\"ab6aeb00d8ac538c518e7c59312fcb0108d75e54edfb6c1856ac1a932d27dd35\",\"size\":8},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17,\"executable\":true}}}]}"
+  }
+ },
+ {
+  "do": "edit",
+  "name": "board",
+  "files": {
+   "board.luau": "return 7"
+  },
+  "expected": {
+   "data": {
+    "cards.json": "{\n  \"a\": [\n    1.50,\n    [],\n    {},\n    {\n      \"x\": null\n    }\n  ],\n  \"b\": \"\\u003c\\u0026\\u003e\"\n}\n"
+   },
+   "folder": {
+    ".hidden": "kept",
+    "board.luau": "return 6",
+    "module.toml": "name = \"board\"\ntitle = \"Board\"\n[screen.a]\nscript = \"board.luau\"\nplace = \"tile\"\n[data.cards]\nsaved = true\n[program.sync]\nrun = [\"./sync.sh\"]\nwhen = \"always\"\n[command.go]\neffect = \"act\"\nallow = [\"person\"]\nprogram = \"sync\"\n",
+    "notes~": "kept",
+    "sync.sh (executable)": "#!/bin/sh\necho 1\n"
+   },
+   "outcome": null,
+   "starts": "{\n  \"sync\": {\n    \"hash\": \"49d93d431f414b01d0af5211d331ed13f5d7f2e24edbb0aa80ab819f919286fc\",\n    \"commands\": {\n      \"go\": {\n        \"effect\": \"act\",\n        \"allow\": [\n          \"person\"\n        ]\n      }\n    }\n  }\n}",
+   "versions": "{\"ran\":[1,2,4],\"versions\":[{\"version\":1,\"applied_at\":\"2026-12-24T08:00:10.000015Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"cf198e3f197ebfdf14604577599ec7d4b57c492cbd5f9c22bd2a2e3047d84a30\",\"files\":{\"board.luau\":{\"hash\":\"486d9affb60dbb0063b03d8e23a6ccf6364ce203dc3a9f56f20e750eb41ecade\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17}}},{\"version\":2,\"applied_at\":\"2026-12-24T08:00:22.000033Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"303706d0c56d8562e82288ba52e4bb68fba161ba42691d8c7e8a48ee58dc8125\",\"files\":{\"board.luau\":{\"hash\":\"8373f7e086bb27784827ef8f2f4ae118e05d58b67f513f82c2316dc57b0d896c\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17,\"executable\":true}}},{\"version\":3,\"applied_at\":\"2026-12-24T08:00:32.000048Z\",\"made_by\":{\"kind\":\"folder\"},\"not_run\":true,\"hash\":\"172be8d55fa6ecb85114c390456cd3948f6db73ceebe1c8f609aa965b1c34995\",\"files\":{\"board.luau\":{\"hash\":\"5663d706294d7e4defa203655b5046d931d7c6fefd4931e7f88df2c47bcf9992\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17}}},{\"version\":4,\"applied_at\":\"2026-12-24T08:00:36.000054Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"ddb749a36c890527b37072452a6a0c0e4abc5c34054d93cd6a6826b1d5668997\",\"files\":{\"board.luau\":{\"hash\":\"ab6aeb00d8ac538c518e7c59312fcb0108d75e54edfb6c1856ac1a932d27dd35\",\"size\":8},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17,\"executable\":true}}}]}"
+  }
+ },
+ {
+  "do": "push",
+  "name": "board",
+  "expected": {
+   "data": {
+    "cards.json": "{\n  \"a\": [\n    1.50,\n    [],\n    {},\n    {\n      \"x\": null\n    }\n  ],\n  \"b\": \"\\u003c\\u0026\\u003e\"\n}\n"
+   },
+   "folder": {
+    ".hidden": "kept",
+    "board.luau": "return 6",
+    "module.toml": "name = \"board\"\ntitle = \"Board\"\n[screen.a]\nscript = \"board.luau\"\nplace = \"tile\"\n[data.cards]\nsaved = true\n[program.sync]\nrun = [\"./sync.sh\"]\nwhen = \"always\"\n[command.go]\neffect = \"act\"\nallow = [\"person\"]\nprogram = \"sync\"\n",
+    "notes~": "kept",
+    "sync.sh (executable)": "#!/bin/sh\necho 1\n"
+   },
+   "outcome": {
+    "kept": 0,
+    "made": false,
+    "module": {
+     "builtIn": false,
+     "changed": false,
+     "folder": "",
+     "name": "",
+     "plugin": "",
+     "problems": [],
+     "running": 0,
+     "storedBytes": 0,
+     "versions": []
+    },
+    "problemsChanged": false,
+    "ran": false,
+    "refusal": {
+     "code": "stale_pull",
+     "message": "board changed since this folder was pulled, so nothing was pushed",
+     "problems": []
+    }
+   },
+   "starts": "{\n  \"sync\": {\n    \"hash\": \"49d93d431f414b01d0af5211d331ed13f5d7f2e24edbb0aa80ab819f919286fc\",\n    \"commands\": {\n      \"go\": {\n        \"effect\": \"act\",\n        \"allow\": [\n          \"person\"\n        ]\n      }\n    }\n  }\n}",
+   "versions": "{\"ran\":[1,2,4],\"versions\":[{\"version\":1,\"applied_at\":\"2026-12-24T08:00:10.000015Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"cf198e3f197ebfdf14604577599ec7d4b57c492cbd5f9c22bd2a2e3047d84a30\",\"files\":{\"board.luau\":{\"hash\":\"486d9affb60dbb0063b03d8e23a6ccf6364ce203dc3a9f56f20e750eb41ecade\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17}}},{\"version\":2,\"applied_at\":\"2026-12-24T08:00:22.000033Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"303706d0c56d8562e82288ba52e4bb68fba161ba42691d8c7e8a48ee58dc8125\",\"files\":{\"board.luau\":{\"hash\":\"8373f7e086bb27784827ef8f2f4ae118e05d58b67f513f82c2316dc57b0d896c\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17,\"executable\":true}}},{\"version\":3,\"applied_at\":\"2026-12-24T08:00:32.000048Z\",\"made_by\":{\"kind\":\"folder\"},\"not_run\":true,\"hash\":\"172be8d55fa6ecb85114c390456cd3948f6db73ceebe1c8f609aa965b1c34995\",\"files\":{\"board.luau\":{\"hash\":\"5663d706294d7e4defa203655b5046d931d7c6fefd4931e7f88df2c47bcf9992\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17}}},{\"version\":4,\"applied_at\":\"2026-12-24T08:00:36.000054Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"ddb749a36c890527b37072452a6a0c0e4abc5c34054d93cd6a6826b1d5668997\",\"files\":{\"board.luau\":{\"hash\":\"ab6aeb00d8ac538c518e7c59312fcb0108d75e54edfb6c1856ac1a932d27dd35\",\"size\":8},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17,\"executable\":true}}}]}"
+  }
+ },
+ {
+  "do": "pull",
+  "name": "board",
+  "expected": {
+   "data": {
+    "cards.json": "{\n  \"a\": [\n    1.50,\n    [],\n    {},\n    {\n      \"x\": null\n    }\n  ],\n  \"b\": \"\\u003c\\u0026\\u003e\"\n}\n"
+   },
+   "folder": {
+    ".hidden": "kept",
+    "board.luau": "return 6",
+    "module.toml": "name = \"board\"\ntitle = \"Board\"\n[screen.a]\nscript = \"board.luau\"\nplace = \"tile\"\n[data.cards]\nsaved = true\n[program.sync]\nrun = [\"./sync.sh\"]\nwhen = \"always\"\n[command.go]\neffect = \"act\"\nallow = [\"person\"]\nprogram = \"sync\"\n",
+    "notes~": "kept",
+    "sync.sh (executable)": "#!/bin/sh\necho 1\n"
+   },
+   "outcome": {
+    "pulled": {
+     "hash": "6d44fba07739bdcdd7bc80d63de916ffaafe7652b97eda0624a64e1b6d78480f",
+     "module": "board"
+    },
+    "refusal": null
+   },
+   "starts": "{\n  \"sync\": {\n    \"hash\": \"49d93d431f414b01d0af5211d331ed13f5d7f2e24edbb0aa80ab819f919286fc\",\n    \"commands\": {\n      \"go\": {\n        \"effect\": \"act\",\n        \"allow\": [\n          \"person\"\n        ]\n      }\n    }\n  }\n}",
+   "versions": "{\"ran\":[1,2,4],\"versions\":[{\"version\":1,\"applied_at\":\"2026-12-24T08:00:10.000015Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"cf198e3f197ebfdf14604577599ec7d4b57c492cbd5f9c22bd2a2e3047d84a30\",\"files\":{\"board.luau\":{\"hash\":\"486d9affb60dbb0063b03d8e23a6ccf6364ce203dc3a9f56f20e750eb41ecade\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17}}},{\"version\":2,\"applied_at\":\"2026-12-24T08:00:22.000033Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"303706d0c56d8562e82288ba52e4bb68fba161ba42691d8c7e8a48ee58dc8125\",\"files\":{\"board.luau\":{\"hash\":\"8373f7e086bb27784827ef8f2f4ae118e05d58b67f513f82c2316dc57b0d896c\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17,\"executable\":true}}},{\"version\":3,\"applied_at\":\"2026-12-24T08:00:32.000048Z\",\"made_by\":{\"kind\":\"folder\"},\"not_run\":true,\"hash\":\"172be8d55fa6ecb85114c390456cd3948f6db73ceebe1c8f609aa965b1c34995\",\"files\":{\"board.luau\":{\"hash\":\"5663d706294d7e4defa203655b5046d931d7c6fefd4931e7f88df2c47bcf9992\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17}}},{\"version\":4,\"applied_at\":\"2026-12-24T08:00:36.000054Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"ddb749a36c890527b37072452a6a0c0e4abc5c34054d93cd6a6826b1d5668997\",\"files\":{\"board.luau\":{\"hash\":\"ab6aeb00d8ac538c518e7c59312fcb0108d75e54edfb6c1856ac1a932d27dd35\",\"size\":8},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17,\"executable\":true}}}]}"
+  }
+ },
+ {
+  "do": "edit",
+  "name": "board",
+  "files": {
+   "board.luau": "return BAD"
+  },
+  "expected": {
+   "data": {
+    "cards.json": "{\n  \"a\": [\n    1.50,\n    [],\n    {},\n    {\n      \"x\": null\n    }\n  ],\n  \"b\": \"\\u003c\\u0026\\u003e\"\n}\n"
+   },
+   "folder": {
+    ".hidden": "kept",
+    "board.luau": "return 6",
+    "module.toml": "name = \"board\"\ntitle = \"Board\"\n[screen.a]\nscript = \"board.luau\"\nplace = \"tile\"\n[data.cards]\nsaved = true\n[program.sync]\nrun = [\"./sync.sh\"]\nwhen = \"always\"\n[command.go]\neffect = \"act\"\nallow = [\"person\"]\nprogram = \"sync\"\n",
+    "notes~": "kept",
+    "sync.sh (executable)": "#!/bin/sh\necho 1\n"
+   },
+   "outcome": null,
+   "starts": "{\n  \"sync\": {\n    \"hash\": \"49d93d431f414b01d0af5211d331ed13f5d7f2e24edbb0aa80ab819f919286fc\",\n    \"commands\": {\n      \"go\": {\n        \"effect\": \"act\",\n        \"allow\": [\n          \"person\"\n        ]\n      }\n    }\n  }\n}",
+   "versions": "{\"ran\":[1,2,4],\"versions\":[{\"version\":1,\"applied_at\":\"2026-12-24T08:00:10.000015Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"cf198e3f197ebfdf14604577599ec7d4b57c492cbd5f9c22bd2a2e3047d84a30\",\"files\":{\"board.luau\":{\"hash\":\"486d9affb60dbb0063b03d8e23a6ccf6364ce203dc3a9f56f20e750eb41ecade\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17}}},{\"version\":2,\"applied_at\":\"2026-12-24T08:00:22.000033Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"303706d0c56d8562e82288ba52e4bb68fba161ba42691d8c7e8a48ee58dc8125\",\"files\":{\"board.luau\":{\"hash\":\"8373f7e086bb27784827ef8f2f4ae118e05d58b67f513f82c2316dc57b0d896c\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17,\"executable\":true}}},{\"version\":3,\"applied_at\":\"2026-12-24T08:00:32.000048Z\",\"made_by\":{\"kind\":\"folder\"},\"not_run\":true,\"hash\":\"172be8d55fa6ecb85114c390456cd3948f6db73ceebe1c8f609aa965b1c34995\",\"files\":{\"board.luau\":{\"hash\":\"5663d706294d7e4defa203655b5046d931d7c6fefd4931e7f88df2c47bcf9992\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17}}},{\"version\":4,\"applied_at\":\"2026-12-24T08:00:36.000054Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"ddb749a36c890527b37072452a6a0c0e4abc5c34054d93cd6a6826b1d5668997\",\"files\":{\"board.luau\":{\"hash\":\"ab6aeb00d8ac538c518e7c59312fcb0108d75e54edfb6c1856ac1a932d27dd35\",\"size\":8},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17,\"executable\":true}}}]}"
+  }
+ },
+ {
+  "do": "push",
+  "name": "board",
+  "expected": {
+   "data": {
+    "cards.json": "{\n  \"a\": [\n    1.50,\n    [],\n    {},\n    {\n      \"x\": null\n    }\n  ],\n  \"b\": \"\\u003c\\u0026\\u003e\"\n}\n"
+   },
+   "folder": {
+    ".hidden": "kept",
+    "board.luau": "return 6",
+    "module.toml": "name = \"board\"\ntitle = \"Board\"\n[screen.a]\nscript = \"board.luau\"\nplace = \"tile\"\n[data.cards]\nsaved = true\n[program.sync]\nrun = [\"./sync.sh\"]\nwhen = \"always\"\n[command.go]\neffect = \"act\"\nallow = [\"person\"]\nprogram = \"sync\"\n",
+    "notes~": "kept",
+    "sync.sh (executable)": "#!/bin/sh\necho 1\n"
+   },
+   "outcome": {
+    "kept": 0,
+    "made": false,
+    "module": {
+     "builtIn": false,
+     "changed": false,
+     "folder": "",
+     "name": "",
+     "plugin": "",
+     "problems": [],
+     "running": 0,
+     "storedBytes": 0,
+     "versions": []
+    },
+    "problemsChanged": false,
+    "ran": false,
+    "refusal": {
+     "code": "bad_script",
+     "message": "a script failed its check, so the running version stays:\nboard.luau:1: it is bad",
+     "problems": [
+      {
+       "file": "board.luau",
+       "line": 1,
+       "text": "it is bad"
+      }
+     ]
+    }
+   },
+   "starts": "{\n  \"sync\": {\n    \"hash\": \"49d93d431f414b01d0af5211d331ed13f5d7f2e24edbb0aa80ab819f919286fc\",\n    \"commands\": {\n      \"go\": {\n        \"effect\": \"act\",\n        \"allow\": [\n          \"person\"\n        ]\n      }\n    }\n  }\n}",
+   "versions": "{\"ran\":[1,2,4],\"versions\":[{\"version\":1,\"applied_at\":\"2026-12-24T08:00:10.000015Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"cf198e3f197ebfdf14604577599ec7d4b57c492cbd5f9c22bd2a2e3047d84a30\",\"files\":{\"board.luau\":{\"hash\":\"486d9affb60dbb0063b03d8e23a6ccf6364ce203dc3a9f56f20e750eb41ecade\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17}}},{\"version\":2,\"applied_at\":\"2026-12-24T08:00:22.000033Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"303706d0c56d8562e82288ba52e4bb68fba161ba42691d8c7e8a48ee58dc8125\",\"files\":{\"board.luau\":{\"hash\":\"8373f7e086bb27784827ef8f2f4ae118e05d58b67f513f82c2316dc57b0d896c\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17,\"executable\":true}}},{\"version\":3,\"applied_at\":\"2026-12-24T08:00:32.000048Z\",\"made_by\":{\"kind\":\"folder\"},\"not_run\":true,\"hash\":\"172be8d55fa6ecb85114c390456cd3948f6db73ceebe1c8f609aa965b1c34995\",\"files\":{\"board.luau\":{\"hash\":\"5663d706294d7e4defa203655b5046d931d7c6fefd4931e7f88df2c47bcf9992\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17}}},{\"version\":4,\"applied_at\":\"2026-12-24T08:00:36.000054Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"ddb749a36c890527b37072452a6a0c0e4abc5c34054d93cd6a6826b1d5668997\",\"files\":{\"board.luau\":{\"hash\":\"ab6aeb00d8ac538c518e7c59312fcb0108d75e54edfb6c1856ac1a932d27dd35\",\"size\":8},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17,\"executable\":true}}}]}"
+  }
+ },
+ {
+  "do": "edit",
+  "name": "board",
+  "files": {
+   "board.luau": "return 1",
+   "module.toml": "name = \"board\"\n"
+  },
+  "expected": {
+   "data": {
+    "cards.json": "{\n  \"a\": [\n    1.50,\n    [],\n    {},\n    {\n      \"x\": null\n    }\n  ],\n  \"b\": \"\\u003c\\u0026\\u003e\"\n}\n"
+   },
+   "folder": {
+    ".hidden": "kept",
+    "board.luau": "return 6",
+    "module.toml": "name = \"board\"\ntitle = \"Board\"\n[screen.a]\nscript = \"board.luau\"\nplace = \"tile\"\n[data.cards]\nsaved = true\n[program.sync]\nrun = [\"./sync.sh\"]\nwhen = \"always\"\n[command.go]\neffect = \"act\"\nallow = [\"person\"]\nprogram = \"sync\"\n",
+    "notes~": "kept",
+    "sync.sh (executable)": "#!/bin/sh\necho 1\n"
+   },
+   "outcome": null,
+   "starts": "{\n  \"sync\": {\n    \"hash\": \"49d93d431f414b01d0af5211d331ed13f5d7f2e24edbb0aa80ab819f919286fc\",\n    \"commands\": {\n      \"go\": {\n        \"effect\": \"act\",\n        \"allow\": [\n          \"person\"\n        ]\n      }\n    }\n  }\n}",
+   "versions": "{\"ran\":[1,2,4],\"versions\":[{\"version\":1,\"applied_at\":\"2026-12-24T08:00:10.000015Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"cf198e3f197ebfdf14604577599ec7d4b57c492cbd5f9c22bd2a2e3047d84a30\",\"files\":{\"board.luau\":{\"hash\":\"486d9affb60dbb0063b03d8e23a6ccf6364ce203dc3a9f56f20e750eb41ecade\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17}}},{\"version\":2,\"applied_at\":\"2026-12-24T08:00:22.000033Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"303706d0c56d8562e82288ba52e4bb68fba161ba42691d8c7e8a48ee58dc8125\",\"files\":{\"board.luau\":{\"hash\":\"8373f7e086bb27784827ef8f2f4ae118e05d58b67f513f82c2316dc57b0d896c\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17,\"executable\":true}}},{\"version\":3,\"applied_at\":\"2026-12-24T08:00:32.000048Z\",\"made_by\":{\"kind\":\"folder\"},\"not_run\":true,\"hash\":\"172be8d55fa6ecb85114c390456cd3948f6db73ceebe1c8f609aa965b1c34995\",\"files\":{\"board.luau\":{\"hash\":\"5663d706294d7e4defa203655b5046d931d7c6fefd4931e7f88df2c47bcf9992\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17}}},{\"version\":4,\"applied_at\":\"2026-12-24T08:00:36.000054Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"ddb749a36c890527b37072452a6a0c0e4abc5c34054d93cd6a6826b1d5668997\",\"files\":{\"board.luau\":{\"hash\":\"ab6aeb00d8ac538c518e7c59312fcb0108d75e54edfb6c1856ac1a932d27dd35\",\"size\":8},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17,\"executable\":true}}}]}"
+  }
+ },
+ {
+  "do": "push",
+  "name": "board",
+  "expected": {
+   "data": {
+    "cards.json": "{\n  \"a\": [\n    1.50,\n    [],\n    {},\n    {\n      \"x\": null\n    }\n  ],\n  \"b\": \"\\u003c\\u0026\\u003e\"\n}\n"
+   },
+   "folder": {
+    ".hidden": "kept",
+    "board.luau": "return 6",
+    "module.toml": "name = \"board\"\ntitle = \"Board\"\n[screen.a]\nscript = \"board.luau\"\nplace = \"tile\"\n[data.cards]\nsaved = true\n[program.sync]\nrun = [\"./sync.sh\"]\nwhen = \"always\"\n[command.go]\neffect = \"act\"\nallow = [\"person\"]\nprogram = \"sync\"\n",
+    "notes~": "kept",
+    "sync.sh (executable)": "#!/bin/sh\necho 1\n"
+   },
+   "outcome": {
+    "kept": 0,
+    "made": false,
+    "module": {
+     "builtIn": false,
+     "changed": false,
+     "folder": "",
+     "name": "",
+     "plugin": "",
+     "problems": [],
+     "running": 0,
+     "storedBytes": 0,
+     "versions": []
+    },
+    "problemsChanged": false,
+    "ran": false,
+    "refusal": {
+     "code": "bad_manifest",
+     "message": "module.toml: title is required",
+     "problems": [
+      {
+       "file": "module.toml",
+       "line": 0,
+       "text": "title is required"
+      }
+     ]
+    }
+   },
+   "starts": "{\n  \"sync\": {\n    \"hash\": \"49d93d431f414b01d0af5211d331ed13f5d7f2e24edbb0aa80ab819f919286fc\",\n    \"commands\": {\n      \"go\": {\n        \"effect\": \"act\",\n        \"allow\": [\n          \"person\"\n        ]\n      }\n    }\n  }\n}",
+   "versions": "{\"ran\":[1,2,4],\"versions\":[{\"version\":1,\"applied_at\":\"2026-12-24T08:00:10.000015Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"cf198e3f197ebfdf14604577599ec7d4b57c492cbd5f9c22bd2a2e3047d84a30\",\"files\":{\"board.luau\":{\"hash\":\"486d9affb60dbb0063b03d8e23a6ccf6364ce203dc3a9f56f20e750eb41ecade\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17}}},{\"version\":2,\"applied_at\":\"2026-12-24T08:00:22.000033Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"303706d0c56d8562e82288ba52e4bb68fba161ba42691d8c7e8a48ee58dc8125\",\"files\":{\"board.luau\":{\"hash\":\"8373f7e086bb27784827ef8f2f4ae118e05d58b67f513f82c2316dc57b0d896c\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17,\"executable\":true}}},{\"version\":3,\"applied_at\":\"2026-12-24T08:00:32.000048Z\",\"made_by\":{\"kind\":\"folder\"},\"not_run\":true,\"hash\":\"172be8d55fa6ecb85114c390456cd3948f6db73ceebe1c8f609aa965b1c34995\",\"files\":{\"board.luau\":{\"hash\":\"5663d706294d7e4defa203655b5046d931d7c6fefd4931e7f88df2c47bcf9992\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17}}},{\"version\":4,\"applied_at\":\"2026-12-24T08:00:36.000054Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"ddb749a36c890527b37072452a6a0c0e4abc5c34054d93cd6a6826b1d5668997\",\"files\":{\"board.luau\":{\"hash\":\"ab6aeb00d8ac538c518e7c59312fcb0108d75e54edfb6c1856ac1a932d27dd35\",\"size\":8},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17,\"executable\":true}}}]}"
+  }
+ },
+ {
+  "do": "write",
+  "name": "board",
+  "files": {
+   "module.toml": "name = \"board\"\ntitle = \"Board\"\n[program.sync]\nrun = [\"x\"]\nevery = \"1m\"\n[command.go]\neffect = \"act\"\nallow = [\"person\"]\nprogram = \"sync\"\n"
+  },
+  "expected": {
+   "data": {
+    "cards.json": "{\n  \"a\": [\n    1.50,\n    [],\n    {},\n    {\n      \"x\": null\n    }\n  ],\n  \"b\": \"\\u003c\\u0026\\u003e\"\n}\n"
+   },
+   "folder": {
+    ".hidden": "kept",
+    "board.luau": "return 6",
+    "module.toml": "name = \"board\"\ntitle = \"Board\"\n[program.sync]\nrun = [\"x\"]\nevery = \"1m\"\n[command.go]\neffect = \"act\"\nallow = [\"person\"]\nprogram = \"sync\"\n",
+    "notes~": "kept",
+    "sync.sh (executable)": "#!/bin/sh\necho 1\n"
+   },
+   "outcome": null,
+   "starts": "{\n  \"sync\": {\n    \"hash\": \"49d93d431f414b01d0af5211d331ed13f5d7f2e24edbb0aa80ab819f919286fc\",\n    \"commands\": {\n      \"go\": {\n        \"effect\": \"act\",\n        \"allow\": [\n          \"person\"\n        ]\n      }\n    }\n  }\n}",
+   "versions": "{\"ran\":[1,2,4],\"versions\":[{\"version\":1,\"applied_at\":\"2026-12-24T08:00:10.000015Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"cf198e3f197ebfdf14604577599ec7d4b57c492cbd5f9c22bd2a2e3047d84a30\",\"files\":{\"board.luau\":{\"hash\":\"486d9affb60dbb0063b03d8e23a6ccf6364ce203dc3a9f56f20e750eb41ecade\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17}}},{\"version\":2,\"applied_at\":\"2026-12-24T08:00:22.000033Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"303706d0c56d8562e82288ba52e4bb68fba161ba42691d8c7e8a48ee58dc8125\",\"files\":{\"board.luau\":{\"hash\":\"8373f7e086bb27784827ef8f2f4ae118e05d58b67f513f82c2316dc57b0d896c\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17,\"executable\":true}}},{\"version\":3,\"applied_at\":\"2026-12-24T08:00:32.000048Z\",\"made_by\":{\"kind\":\"folder\"},\"not_run\":true,\"hash\":\"172be8d55fa6ecb85114c390456cd3948f6db73ceebe1c8f609aa965b1c34995\",\"files\":{\"board.luau\":{\"hash\":\"5663d706294d7e4defa203655b5046d931d7c6fefd4931e7f88df2c47bcf9992\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17}}},{\"version\":4,\"applied_at\":\"2026-12-24T08:00:36.000054Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"ddb749a36c890527b37072452a6a0c0e4abc5c34054d93cd6a6826b1d5668997\",\"files\":{\"board.luau\":{\"hash\":\"ab6aeb00d8ac538c518e7c59312fcb0108d75e54edfb6c1856ac1a932d27dd35\",\"size\":8},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17,\"executable\":true}}}]}"
+  }
+ },
+ {
+  "do": "take",
+  "name": "board",
+  "expected": {
+   "data": {
+    "cards.json": "{\n  \"a\": [\n    1.50,\n    [],\n    {},\n    {\n      \"x\": null\n    }\n  ],\n  \"b\": \"\\u003c\\u0026\\u003e\"\n}\n"
+   },
+   "folder": {
+    ".hidden": "kept",
+    "board.luau": "return 6",
+    "module.toml": "name = \"board\"\ntitle = \"Board\"\n[program.sync]\nrun = [\"x\"]\nevery = \"1m\"\n[command.go]\neffect = \"act\"\nallow = [\"person\"]\nprogram = \"sync\"\n",
+    "notes~": "kept",
+    "sync.sh (executable)": "#!/bin/sh\necho 1\n"
+   },
+   "outcome": {
+    "kept": 0,
+    "made": false,
+    "module": {
+     "builtIn": false,
+     "changed": false,
+     "folder": "",
+     "name": "",
+     "plugin": "",
+     "problems": [],
+     "running": 0,
+     "storedBytes": 0,
+     "versions": []
+    },
+    "problemsChanged": true,
+    "ran": false,
+    "refusal": {
+     "code": "bad_manifest",
+     "message": "module.toml: command.go: program \"sync\" runs every 1m0s and takes no calls; give it when = \"on-call\" to start it for each call, or when = \"always\"",
+     "problems": [
+      {
+       "file": "module.toml",
+       "line": 0,
+       "text": "command.go: program \"sync\" runs every 1m0s and takes no calls; give it when = \"on-call\" to start it for each call, or when = \"always\""
+      }
+     ]
+    }
+   },
+   "starts": "{\n  \"sync\": {\n    \"hash\": \"49d93d431f414b01d0af5211d331ed13f5d7f2e24edbb0aa80ab819f919286fc\",\n    \"commands\": {\n      \"go\": {\n        \"effect\": \"act\",\n        \"allow\": [\n          \"person\"\n        ]\n      }\n    }\n  }\n}",
+   "versions": "{\"ran\":[1,2,4],\"versions\":[{\"version\":1,\"applied_at\":\"2026-12-24T08:00:10.000015Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"cf198e3f197ebfdf14604577599ec7d4b57c492cbd5f9c22bd2a2e3047d84a30\",\"files\":{\"board.luau\":{\"hash\":\"486d9affb60dbb0063b03d8e23a6ccf6364ce203dc3a9f56f20e750eb41ecade\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17}}},{\"version\":2,\"applied_at\":\"2026-12-24T08:00:22.000033Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"303706d0c56d8562e82288ba52e4bb68fba161ba42691d8c7e8a48ee58dc8125\",\"files\":{\"board.luau\":{\"hash\":\"8373f7e086bb27784827ef8f2f4ae118e05d58b67f513f82c2316dc57b0d896c\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17,\"executable\":true}}},{\"version\":3,\"applied_at\":\"2026-12-24T08:00:32.000048Z\",\"made_by\":{\"kind\":\"folder\"},\"not_run\":true,\"hash\":\"172be8d55fa6ecb85114c390456cd3948f6db73ceebe1c8f609aa965b1c34995\",\"files\":{\"board.luau\":{\"hash\":\"5663d706294d7e4defa203655b5046d931d7c6fefd4931e7f88df2c47bcf9992\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17}}},{\"version\":4,\"applied_at\":\"2026-12-24T08:00:36.000054Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"ddb749a36c890527b37072452a6a0c0e4abc5c34054d93cd6a6826b1d5668997\",\"files\":{\"board.luau\":{\"hash\":\"ab6aeb00d8ac538c518e7c59312fcb0108d75e54edfb6c1856ac1a932d27dd35\",\"size\":8},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17,\"executable\":true}}}]}"
+  }
+ },
+ {
+  "do": "stop",
+  "name": "board",
+  "value": "sync",
+  "expected": {
+   "data": {
+    "cards.json": "{\n  \"a\": [\n    1.50,\n    [],\n    {},\n    {\n      \"x\": null\n    }\n  ],\n  \"b\": \"\\u003c\\u0026\\u003e\"\n}\n"
+   },
+   "folder": {
+    ".hidden": "kept",
+    "board.luau": "return 6",
+    "module.toml": "name = \"board\"\ntitle = \"Board\"\n[program.sync]\nrun = [\"x\"]\nevery = \"1m\"\n[command.go]\neffect = \"act\"\nallow = [\"person\"]\nprogram = \"sync\"\n",
+    "notes~": "kept",
+    "sync.sh (executable)": "#!/bin/sh\necho 1\n"
+   },
+   "outcome": null,
+   "starts": "{}",
+   "versions": "{\"ran\":[1,2,4],\"versions\":[{\"version\":1,\"applied_at\":\"2026-12-24T08:00:10.000015Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"cf198e3f197ebfdf14604577599ec7d4b57c492cbd5f9c22bd2a2e3047d84a30\",\"files\":{\"board.luau\":{\"hash\":\"486d9affb60dbb0063b03d8e23a6ccf6364ce203dc3a9f56f20e750eb41ecade\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17}}},{\"version\":2,\"applied_at\":\"2026-12-24T08:00:22.000033Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"303706d0c56d8562e82288ba52e4bb68fba161ba42691d8c7e8a48ee58dc8125\",\"files\":{\"board.luau\":{\"hash\":\"8373f7e086bb27784827ef8f2f4ae118e05d58b67f513f82c2316dc57b0d896c\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17,\"executable\":true}}},{\"version\":3,\"applied_at\":\"2026-12-24T08:00:32.000048Z\",\"made_by\":{\"kind\":\"folder\"},\"not_run\":true,\"hash\":\"172be8d55fa6ecb85114c390456cd3948f6db73ceebe1c8f609aa965b1c34995\",\"files\":{\"board.luau\":{\"hash\":\"5663d706294d7e4defa203655b5046d931d7c6fefd4931e7f88df2c47bcf9992\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17}}},{\"version\":4,\"applied_at\":\"2026-12-24T08:00:36.000054Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"ddb749a36c890527b37072452a6a0c0e4abc5c34054d93cd6a6826b1d5668997\",\"files\":{\"board.luau\":{\"hash\":\"ab6aeb00d8ac538c518e7c59312fcb0108d75e54edfb6c1856ac1a932d27dd35\",\"size\":8},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17,\"executable\":true}}}]}"
+  }
+ },
+ {
+  "do": "starts",
+  "name": "board",
+  "expected": {
+   "data": {
+    "cards.json": "{\n  \"a\": [\n    1.50,\n    [],\n    {},\n    {\n      \"x\": null\n    }\n  ],\n  \"b\": \"\\u003c\\u0026\\u003e\"\n}\n"
+   },
+   "folder": {
+    ".hidden": "kept",
+    "board.luau": "return 6",
+    "module.toml": "name = \"board\"\ntitle = \"Board\"\n[program.sync]\nrun = [\"x\"]\nevery = \"1m\"\n[command.go]\neffect = \"act\"\nallow = [\"person\"]\nprogram = \"sync\"\n",
+    "notes~": "kept",
+    "sync.sh (executable)": "#!/bin/sh\necho 1\n"
+   },
+   "outcome": {
+    "refusal": null,
+    "starts": {}
+   },
+   "starts": "{}",
+   "versions": "{\"ran\":[1,2,4],\"versions\":[{\"version\":1,\"applied_at\":\"2026-12-24T08:00:10.000015Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"cf198e3f197ebfdf14604577599ec7d4b57c492cbd5f9c22bd2a2e3047d84a30\",\"files\":{\"board.luau\":{\"hash\":\"486d9affb60dbb0063b03d8e23a6ccf6364ce203dc3a9f56f20e750eb41ecade\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17}}},{\"version\":2,\"applied_at\":\"2026-12-24T08:00:22.000033Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"303706d0c56d8562e82288ba52e4bb68fba161ba42691d8c7e8a48ee58dc8125\",\"files\":{\"board.luau\":{\"hash\":\"8373f7e086bb27784827ef8f2f4ae118e05d58b67f513f82c2316dc57b0d896c\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17,\"executable\":true}}},{\"version\":3,\"applied_at\":\"2026-12-24T08:00:32.000048Z\",\"made_by\":{\"kind\":\"folder\"},\"not_run\":true,\"hash\":\"172be8d55fa6ecb85114c390456cd3948f6db73ceebe1c8f609aa965b1c34995\",\"files\":{\"board.luau\":{\"hash\":\"5663d706294d7e4defa203655b5046d931d7c6fefd4931e7f88df2c47bcf9992\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17}}},{\"version\":4,\"applied_at\":\"2026-12-24T08:00:36.000054Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"ddb749a36c890527b37072452a6a0c0e4abc5c34054d93cd6a6826b1d5668997\",\"files\":{\"board.luau\":{\"hash\":\"ab6aeb00d8ac538c518e7c59312fcb0108d75e54edfb6c1856ac1a932d27dd35\",\"size\":8},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17,\"executable\":true}}}]}"
+  }
+ },
+ {
+  "do": "save",
+  "name": "board",
+  "value": "{}",
+  "expected": {
+   "data": {},
+   "folder": {
+    ".hidden": "kept",
+    "board.luau": "return 6",
+    "module.toml": "name = \"board\"\ntitle = \"Board\"\n[program.sync]\nrun = [\"x\"]\nevery = \"1m\"\n[command.go]\neffect = \"act\"\nallow = [\"person\"]\nprogram = \"sync\"\n",
+    "notes~": "kept",
+    "sync.sh (executable)": "#!/bin/sh\necho 1\n"
+   },
+   "outcome": null,
+   "starts": "{}",
+   "versions": "{\"ran\":[1,2,4],\"versions\":[{\"version\":1,\"applied_at\":\"2026-12-24T08:00:10.000015Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"cf198e3f197ebfdf14604577599ec7d4b57c492cbd5f9c22bd2a2e3047d84a30\",\"files\":{\"board.luau\":{\"hash\":\"486d9affb60dbb0063b03d8e23a6ccf6364ce203dc3a9f56f20e750eb41ecade\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17}}},{\"version\":2,\"applied_at\":\"2026-12-24T08:00:22.000033Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"303706d0c56d8562e82288ba52e4bb68fba161ba42691d8c7e8a48ee58dc8125\",\"files\":{\"board.luau\":{\"hash\":\"8373f7e086bb27784827ef8f2f4ae118e05d58b67f513f82c2316dc57b0d896c\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17,\"executable\":true}}},{\"version\":3,\"applied_at\":\"2026-12-24T08:00:32.000048Z\",\"made_by\":{\"kind\":\"folder\"},\"not_run\":true,\"hash\":\"172be8d55fa6ecb85114c390456cd3948f6db73ceebe1c8f609aa965b1c34995\",\"files\":{\"board.luau\":{\"hash\":\"5663d706294d7e4defa203655b5046d931d7c6fefd4931e7f88df2c47bcf9992\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17}}},{\"version\":4,\"applied_at\":\"2026-12-24T08:00:36.000054Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"ddb749a36c890527b37072452a6a0c0e4abc5c34054d93cd6a6826b1d5668997\",\"files\":{\"board.luau\":{\"hash\":\"ab6aeb00d8ac538c518e7c59312fcb0108d75e54edfb6c1856ac1a932d27dd35\",\"size\":8},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17,\"executable\":true}}}]}"
+  }
+ },
+ {
+  "do": "load",
+  "name": "board",
+  "expected": {
+   "data": {},
+   "folder": {
+    ".hidden": "kept",
+    "board.luau": "return 6",
+    "module.toml": "name = \"board\"\ntitle = \"Board\"\n[program.sync]\nrun = [\"x\"]\nevery = \"1m\"\n[command.go]\neffect = \"act\"\nallow = [\"person\"]\nprogram = \"sync\"\n",
+    "notes~": "kept",
+    "sync.sh (executable)": "#!/bin/sh\necho 1\n"
+   },
+   "outcome": {
+    "refusal": null,
+    "tree": "{}"
+   },
+   "starts": "{}",
+   "versions": "{\"ran\":[1,2,4],\"versions\":[{\"version\":1,\"applied_at\":\"2026-12-24T08:00:10.000015Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"cf198e3f197ebfdf14604577599ec7d4b57c492cbd5f9c22bd2a2e3047d84a30\",\"files\":{\"board.luau\":{\"hash\":\"486d9affb60dbb0063b03d8e23a6ccf6364ce203dc3a9f56f20e750eb41ecade\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17}}},{\"version\":2,\"applied_at\":\"2026-12-24T08:00:22.000033Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"303706d0c56d8562e82288ba52e4bb68fba161ba42691d8c7e8a48ee58dc8125\",\"files\":{\"board.luau\":{\"hash\":\"8373f7e086bb27784827ef8f2f4ae118e05d58b67f513f82c2316dc57b0d896c\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17,\"executable\":true}}},{\"version\":3,\"applied_at\":\"2026-12-24T08:00:32.000048Z\",\"made_by\":{\"kind\":\"folder\"},\"not_run\":true,\"hash\":\"172be8d55fa6ecb85114c390456cd3948f6db73ceebe1c8f609aa965b1c34995\",\"files\":{\"board.luau\":{\"hash\":\"5663d706294d7e4defa203655b5046d931d7c6fefd4931e7f88df2c47bcf9992\",\"size\":8},\"lib/util.luau\":{\"hash\":\"7df8f0cd9e1cd0b204a760783671c0ccca4a3258dc7c51f59e9e2295c6c25315\",\"size\":9},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17}}},{\"version\":4,\"applied_at\":\"2026-12-24T08:00:36.000054Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"ddb749a36c890527b37072452a6a0c0e4abc5c34054d93cd6a6826b1d5668997\",\"files\":{\"board.luau\":{\"hash\":\"ab6aeb00d8ac538c518e7c59312fcb0108d75e54edfb6c1856ac1a932d27dd35\",\"size\":8},\"module.toml\":{\"hash\":\"8678a9a7c41823773d15bc6003f30fd97ea77ea52221eeb0bfadcd9334a033bb\",\"size\":220},\"sync.sh\":{\"hash\":\"716269d16f6dab02eee206f253f49afa8ee4f36efcd38ef9f65310edd5a1c61f\",\"size\":17,\"executable\":true}}}]}"
+  }
+ },
+ {
+  "do": "list",
+  "expected": {
+   "outcome": {
+    "modules": [
+     {
+      "builtIn": true,
+      "changed": false,
+      "folder": "",
+      "name": "about",
+      "plugin": "",
+      "problems": [],
+      "running": 0,
+      "storedBytes": 0,
+      "versions": []
+     },
+     {
+      "builtIn": false,
+      "changed": true,
+      "folder": "<root>/work/board",
+      "name": "board",
+      "plugin": "",
+      "problems": [
+       {
+        "file": "module.toml",
+        "line": 0,
+        "text": "command.go: program \"sync\" runs every 1m0s and takes no calls; give it when = \"on-call\" to start it for each call, or when = \"always\""
+       }
+      ],
+      "running": 4,
+      "storedBytes": 278,
+      "versions": [
+       {
+        "hash": "cf198e3f197ebfdf14604577599ec7d4b57c492cbd5f9c22bd2a2e3047d84a30",
+        "made_by": {
+         "kind": "agent",
+         "session": "s-1"
+        },
+        "not_run": false,
+        "version": 1
+       },
+       {
+        "hash": "303706d0c56d8562e82288ba52e4bb68fba161ba42691d8c7e8a48ee58dc8125",
+        "made_by": {
+         "kind": "agent",
+         "session": "s-1"
+        },
+        "not_run": false,
+        "version": 2
+       },
+       {
+        "hash": "172be8d55fa6ecb85114c390456cd3948f6db73ceebe1c8f609aa965b1c34995",
+        "made_by": {
+         "kind": "folder"
+        },
+        "not_run": true,
+        "version": 3
+       },
+       {
+        "hash": "ddb749a36c890527b37072452a6a0c0e4abc5c34054d93cd6a6826b1d5668997",
+        "made_by": {
+         "kind": "agent",
+         "session": "s-1"
+        },
+        "not_run": false,
+        "version": 4
+       }
+      ]
+     },
+     {
+      "builtIn": true,
+      "changed": false,
+      "folder": "",
+      "name": "bots",
+      "plugin": "",
+      "problems": [],
+      "running": 0,
+      "storedBytes": 0,
+      "versions": []
+     },
+     {
+      "builtIn": true,
+      "changed": false,
+      "folder": "",
+      "name": "pull-requests",
+      "plugin": "",
+      "problems": [],
+      "running": 0,
+      "storedBytes": 0,
+      "versions": []
+     },
+     {
+      "builtIn": true,
+      "changed": false,
+      "folder": "",
+      "name": "sessions",
+      "plugin": "",
+      "problems": [],
+      "running": 0,
+      "storedBytes": 0,
+      "versions": []
+     }
+    ],
+    "refusal": null
+   }
+  }
+ },
+ {
+  "do": "remove",
+  "name": "board",
+  "expected": {
+   "data": {},
+   "folder": {},
+   "outcome": null,
+   "starts": "",
+   "versions": ""
+  }
+ },
+ {
+  "do": "remove",
+  "name": "board",
+  "expected": {
+   "data": {},
+   "folder": {},
+   "outcome": {
+    "code": "not_found",
+    "message": "this profile has no module board",
+    "problems": []
+   },
+   "starts": "",
+   "versions": ""
+  }
+ },
+ {
+  "do": "get",
+  "name": "board",
+  "expected": {
+   "data": {},
+   "folder": {},
+   "outcome": {
+    "module": {
+     "builtIn": false,
+     "changed": false,
+     "folder": "",
+     "name": "",
+     "plugin": "",
+     "problems": [],
+     "running": 0,
+     "storedBytes": 0,
+     "versions": []
+    },
+    "refusal": {
+     "code": "not_found",
+     "message": "this profile has no module board",
+     "problems": []
+    }
+   },
+   "starts": "",
+   "versions": ""
+  }
+ },
+ {
+  "do": "remove",
+  "name": "about",
+  "expected": {
+   "data": {},
+   "folder": {},
+   "outcome": {
+    "code": "built_in",
+    "message": "about is a built-in module: restore it to run it as attn ships it",
+    "problems": []
+   },
+   "starts": "",
+   "versions": ""
+  }
+ },
+ {
+  "do": "setUp",
+  "name": "about",
+  "expected": {
+   "data": {},
+   "folder": {
+    "attn.luau": "3364 bytes, sha256 3520c1833cb74c8a3fafc301691f29c9096d6a30b572232f00d50cfad74214a8",
+    "logo.png": "22530 bytes, sha256 3322cc0115db599d899c90bc1669e3ad9ca0f6e052c6172d9fd84c0d8acb4ef0",
+    "module.toml": "name  = \"about\"\ntitle = \"attn\"\n\n[screen.attn]\nscript = \"attn.luau\"\nplace  = \"tile\"\n"
+   },
+   "outcome": null,
+   "starts": "",
+   "versions": "{\"ran\":null,\"versions\":null,\"shipped\":\"6b097c009efeb2264f177a4717021d8204f717e9f429a986e3e5b82da8da5907\"}"
+  }
+ },
+ {
+  "do": "get",
+  "name": "about",
+  "expected": {
+   "data": {},
+   "folder": {
+    "attn.luau": "3364 bytes, sha256 3520c1833cb74c8a3fafc301691f29c9096d6a30b572232f00d50cfad74214a8",
+    "logo.png": "22530 bytes, sha256 3322cc0115db599d899c90bc1669e3ad9ca0f6e052c6172d9fd84c0d8acb4ef0",
+    "module.toml": "name  = \"about\"\ntitle = \"attn\"\n\n[screen.attn]\nscript = \"attn.luau\"\nplace  = \"tile\"\n"
+   },
+   "outcome": {
+    "module": {
+     "builtIn": true,
+     "changed": false,
+     "folder": "<root>/work/about",
+     "name": "about",
+     "plugin": "",
+     "problems": [],
+     "running": 0,
+     "storedBytes": 0,
+     "versions": []
+    },
+    "refusal": null
+   },
+   "starts": "",
+   "versions": "{\"ran\":null,\"versions\":null,\"shipped\":\"6b097c009efeb2264f177a4717021d8204f717e9f429a986e3e5b82da8da5907\"}"
+  }
+ },
+ {
+  "do": "take",
+  "name": "about",
+  "expected": {
+   "data": {},
+   "folder": {
+    "attn.luau": "3364 bytes, sha256 3520c1833cb74c8a3fafc301691f29c9096d6a30b572232f00d50cfad74214a8",
+    "logo.png": "22530 bytes, sha256 3322cc0115db599d899c90bc1669e3ad9ca0f6e052c6172d9fd84c0d8acb4ef0",
+    "module.toml": "name  = \"about\"\ntitle = \"attn\"\n\n[screen.attn]\nscript = \"attn.luau\"\nplace  = \"tile\"\n"
+   },
+   "outcome": {
+    "kept": 0,
+    "made": false,
+    "module": {
+     "builtIn": true,
+     "changed": false,
+     "folder": "<root>/work/about",
+     "name": "about",
+     "plugin": "",
+     "problems": [],
+     "running": 0,
+     "storedBytes": 0,
+     "versions": []
+    },
+    "problemsChanged": false,
+    "ran": false,
+    "refusal": null
+   },
+   "starts": "",
+   "versions": "{\"ran\":null,\"versions\":null,\"shipped\":\"6b097c009efeb2264f177a4717021d8204f717e9f429a986e3e5b82da8da5907\"}"
+  }
+ },
+ {
+  "do": "write",
+  "name": "about",
+  "files": {
+   "extra.luau": "return 1"
+  },
+  "expected": {
+   "data": {},
+   "folder": {
+    "attn.luau": "3364 bytes, sha256 3520c1833cb74c8a3fafc301691f29c9096d6a30b572232f00d50cfad74214a8",
+    "extra.luau": "return 1",
+    "logo.png": "22530 bytes, sha256 3322cc0115db599d899c90bc1669e3ad9ca0f6e052c6172d9fd84c0d8acb4ef0",
+    "module.toml": "name  = \"about\"\ntitle = \"attn\"\n\n[screen.attn]\nscript = \"attn.luau\"\nplace  = \"tile\"\n"
+   },
+   "outcome": null,
+   "starts": "",
+   "versions": "{\"ran\":null,\"versions\":null,\"shipped\":\"6b097c009efeb2264f177a4717021d8204f717e9f429a986e3e5b82da8da5907\"}"
+  }
+ },
+ {
+  "do": "take",
+  "name": "about",
+  "expected": {
+   "data": {},
+   "folder": {
+    "attn.luau": "3364 bytes, sha256 3520c1833cb74c8a3fafc301691f29c9096d6a30b572232f00d50cfad74214a8",
+    "extra.luau": "return 1",
+    "logo.png": "22530 bytes, sha256 3322cc0115db599d899c90bc1669e3ad9ca0f6e052c6172d9fd84c0d8acb4ef0",
+    "module.toml": "name  = \"about\"\ntitle = \"attn\"\n\n[screen.attn]\nscript = \"attn.luau\"\nplace  = \"tile\"\n"
+   },
+   "outcome": {
+    "kept": 0,
+    "made": false,
+    "module": {
+     "builtIn": true,
+     "changed": false,
+     "folder": "<root>/work/about",
+     "name": "about",
+     "plugin": "",
+     "problems": [],
+     "running": 1,
+     "storedBytes": 25985,
+     "versions": [
+      {
+       "hash": "20b82798af4d7a3b013e8f64156c40ce123bc10cae284e32fe3dd124fb433d3c",
+       "made_by": {
+        "kind": "agent",
+        "session": "s-1"
+       },
+       "not_run": false,
+       "version": 1
+      }
+     ]
+    },
+    "problemsChanged": false,
+    "ran": true,
+    "refusal": null
+   },
+   "starts": "",
+   "versions": "{\"ran\":[1],\"versions\":[{\"version\":1,\"applied_at\":\"2026-12-24T08:01:04.000096Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"20b82798af4d7a3b013e8f64156c40ce123bc10cae284e32fe3dd124fb433d3c\",\"files\":{\"attn.luau\":{\"hash\":\"3520c1833cb74c8a3fafc301691f29c9096d6a30b572232f00d50cfad74214a8\",\"size\":3364},\"extra.luau\":{\"hash\":\"486d9affb60dbb0063b03d8e23a6ccf6364ce203dc3a9f56f20e750eb41ecade\",\"size\":8},\"logo.png\":{\"hash\":\"3322cc0115db599d899c90bc1669e3ad9ca0f6e052c6172d9fd84c0d8acb4ef0\",\"size\":22530},\"module.toml\":{\"hash\":\"3ccf1af557398116b30ac1978d04c395319776d1413feba0d52409cbcbdb30bd\",\"size\":83}}}],\"shipped\":\"6b097c009efeb2264f177a4717021d8204f717e9f429a986e3e5b82da8da5907\"}"
+  }
+ },
+ {
+  "do": "undo",
+  "name": "about",
+  "expected": {
+   "data": {},
+   "folder": {
+    "attn.luau": "3364 bytes, sha256 3520c1833cb74c8a3fafc301691f29c9096d6a30b572232f00d50cfad74214a8",
+    "logo.png": "22530 bytes, sha256 3322cc0115db599d899c90bc1669e3ad9ca0f6e052c6172d9fd84c0d8acb4ef0",
+    "module.toml": "name  = \"about\"\ntitle = \"attn\"\n\n[screen.attn]\nscript = \"attn.luau\"\nplace  = \"tile\"\n"
+   },
+   "outcome": {
+    "kept": 0,
+    "made": false,
+    "module": {
+     "builtIn": true,
+     "changed": false,
+     "folder": "<root>/work/about",
+     "name": "about",
+     "plugin": "",
+     "problems": [],
+     "running": 0,
+     "storedBytes": 25985,
+     "versions": [
+      {
+       "hash": "20b82798af4d7a3b013e8f64156c40ce123bc10cae284e32fe3dd124fb433d3c",
+       "made_by": {
+        "kind": "agent",
+        "session": "s-1"
+       },
+       "not_run": false,
+       "version": 1
+      }
+     ]
+    },
+    "problemsChanged": false,
+    "ran": true,
+    "refusal": null
+   },
+   "starts": "",
+   "versions": "{\"ran\":[],\"versions\":[{\"version\":1,\"applied_at\":\"2026-12-24T08:01:04.000096Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"20b82798af4d7a3b013e8f64156c40ce123bc10cae284e32fe3dd124fb433d3c\",\"files\":{\"attn.luau\":{\"hash\":\"3520c1833cb74c8a3fafc301691f29c9096d6a30b572232f00d50cfad74214a8\",\"size\":3364},\"extra.luau\":{\"hash\":\"486d9affb60dbb0063b03d8e23a6ccf6364ce203dc3a9f56f20e750eb41ecade\",\"size\":8},\"logo.png\":{\"hash\":\"3322cc0115db599d899c90bc1669e3ad9ca0f6e052c6172d9fd84c0d8acb4ef0\",\"size\":22530},\"module.toml\":{\"hash\":\"3ccf1af557398116b30ac1978d04c395319776d1413feba0d52409cbcbdb30bd\",\"size\":83}}}],\"shipped\":\"6b097c009efeb2264f177a4717021d8204f717e9f429a986e3e5b82da8da5907\"}"
+  }
+ },
+ {
+  "do": "undo",
+  "name": "about",
+  "expected": {
+   "data": {},
+   "folder": {
+    "attn.luau": "3364 bytes, sha256 3520c1833cb74c8a3fafc301691f29c9096d6a30b572232f00d50cfad74214a8",
+    "logo.png": "22530 bytes, sha256 3322cc0115db599d899c90bc1669e3ad9ca0f6e052c6172d9fd84c0d8acb4ef0",
+    "module.toml": "name  = \"about\"\ntitle = \"attn\"\n\n[screen.attn]\nscript = \"attn.luau\"\nplace  = \"tile\"\n"
+   },
+   "outcome": {
+    "kept": 0,
+    "made": false,
+    "module": {
+     "builtIn": false,
+     "changed": false,
+     "folder": "",
+     "name": "",
+     "plugin": "",
+     "problems": [],
+     "running": 0,
+     "storedBytes": 0,
+     "versions": []
+    },
+    "problemsChanged": false,
+    "ran": false,
+    "refusal": {
+     "code": "nothing_to_undo",
+     "message": "the shipped about runs: no version ran before it",
+     "problems": []
+    }
+   },
+   "starts": "",
+   "versions": "{\"ran\":[],\"versions\":[{\"version\":1,\"applied_at\":\"2026-12-24T08:01:04.000096Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"20b82798af4d7a3b013e8f64156c40ce123bc10cae284e32fe3dd124fb433d3c\",\"files\":{\"attn.luau\":{\"hash\":\"3520c1833cb74c8a3fafc301691f29c9096d6a30b572232f00d50cfad74214a8\",\"size\":3364},\"extra.luau\":{\"hash\":\"486d9affb60dbb0063b03d8e23a6ccf6364ce203dc3a9f56f20e750eb41ecade\",\"size\":8},\"logo.png\":{\"hash\":\"3322cc0115db599d899c90bc1669e3ad9ca0f6e052c6172d9fd84c0d8acb4ef0\",\"size\":22530},\"module.toml\":{\"hash\":\"3ccf1af557398116b30ac1978d04c395319776d1413feba0d52409cbcbdb30bd\",\"size\":83}}}],\"shipped\":\"6b097c009efeb2264f177a4717021d8204f717e9f429a986e3e5b82da8da5907\"}"
+  }
+ },
+ {
+  "do": "setUp",
+  "name": "sessions",
+  "expected": {
+   "data": {},
+   "folder": {
+    "bar.luau": "5468 bytes, sha256 bd727ce4fec076d699deb5f4f3407d630758befea8b9a3a4c2e63a6cf478663a",
+    "groups.luau": "1692 bytes, sha256 cd330b58eeb70a98242575c665e6f3074813816244489a7d99b6cbf88dd54fa2",
+    "home.luau": "15321 bytes, sha256 351726b6cb7339f7fc393fd2ca2f9bd5e8480ededf73afa7e9a224d9b5343681",
+    "home_bands.luau": "3156 bytes, sha256 3ada1f7e33cf0178d4988a5efade61a5f7e5cb44959e113752656824cba84697",
+    "module.toml": "311 bytes, sha256 7e19bd7fe5f81c1660070e1c477b6c8f8394bb60a97b7f518903ff002a677ee7",
+    "row.luau": "2867 bytes, sha256 1b0ed495fee491819de0b000fbf01dc96f67879fb21c1decf0357995149f703f",
+    "rules.luau": "6860 bytes, sha256 7a4630bf58535e201ccab6dbbc58d06e365ed16d0cd493b97f1bd214d1ab1fb5",
+    "sessions.luau": "34900 bytes, sha256 8f7b0918bae1afa971e87f68239593b4a09f5e9490193cea9bec7e3c28486ccd"
+   },
+   "outcome": null,
+   "starts": "",
+   "versions": "{\"ran\":null,\"versions\":null,\"shipped\":\"9dd064ff4aa8b2420ed119a2b16bcb9c5239f7ec30a4cb1e075500d524250e2b\"}"
+  }
+ },
+ {
+  "do": "setUp",
+  "name": "pull-requests",
+  "expected": {
+   "data": {},
+   "folder": {
+    "module.toml": "name  = \"pull-requests\"\ntitle = \"Pull requests\"\n\n[screen.pull-requests]\nscript = \"pull-requests.luau\"\nplace  = \"tile\"\n",
+    "pull-requests.luau": "15386 bytes, sha256 eaa3f321c122e49d3d575e0c127f3ced73aa40801feccd8e5d7ef695fe9f0bd4"
+   },
+   "outcome": null,
+   "starts": "",
+   "versions": "{\"ran\":null,\"versions\":null,\"shipped\":\"1846b4e9e038757c19d4e8a90eec68842b506022c98f8b7fe910d6a4892e6cf7\"}"
+  }
+ },
+ {
+  "do": "setUp",
+  "name": "bots",
+  "expected": {
+   "data": {},
+   "folder": {
+    "change.luau": "6630 bytes, sha256 df9a61fd783e3089830a7e1a80bc4fb633a67c39a514f1bab7251ea4f8892160",
+    "diff.luau": "3162 bytes, sha256 e723d902fb6f028db520430cc759a7f16edf7eed98341eb06c89d6220cb1846b",
+    "module.toml": "name  = \"bots\"\ntitle = \"Bot\"\n\n[screen.page]\nscript = \"page.luau\"\nplace  = \"tile\"\n\n[screen.change]\nscript = \"change.luau\"\nplace  = \"chat\"\n\n[screen.run]\nscript = \"run.luau\"\nplace  = \"chat\"\n\n[screen.question]\nscript = \"question.luau\"\nplace  = \"chat\"\n\n[data.open-tab]\nin = \"window\"\n",
+    "page.luau": "12931 bytes, sha256 9145199e72ee8c0d6f0c989f2981f5450728d819f87553378ddbb1b34bb958fb",
+    "question.luau": "344 bytes, sha256 029f99a09770964715fc0ff4a5e25a199c8fd6c8aff3d0f2dab607568f9638b2",
+    "routines.luau": "14810 bytes, sha256 e7617b20abd2682f3405f5c456c510104b5292cb50f9ae7d516897cfd84d0ec5",
+    "run.luau": "2424 bytes, sha256 989a7225adf7a1c3be2f0c02e373fc0c88ce7748aae9c2fe3710521810b39324",
+    "when.luau": "6584 bytes, sha256 92b0a01af189f096980e05579027eb09c002874317fc25d1cce06b428bd688e0"
+   },
+   "outcome": null,
+   "starts": "",
+   "versions": "{\"ran\":null,\"versions\":null,\"shipped\":\"5adc2451ca10ca0205217dfb9e60952fed96df135814bcde8d8eb1f6cf2767db\"}"
+  }
+ },
+ {
+  "do": "list",
+  "expected": {
+   "outcome": {
+    "modules": [
+     {
+      "builtIn": true,
+      "changed": false,
+      "folder": "<root>/work/about",
+      "name": "about",
+      "plugin": "",
+      "problems": [],
+      "running": 0,
+      "storedBytes": 25985,
+      "versions": [
+       {
+        "hash": "20b82798af4d7a3b013e8f64156c40ce123bc10cae284e32fe3dd124fb433d3c",
+        "made_by": {
+         "kind": "agent",
+         "session": "s-1"
+        },
+        "not_run": false,
+        "version": 1
+       }
+      ]
+     },
+     {
+      "builtIn": true,
+      "changed": false,
+      "folder": "<root>/work/bots",
+      "name": "bots",
+      "plugin": "",
+      "problems": [],
+      "running": 0,
+      "storedBytes": 0,
+      "versions": []
+     },
+     {
+      "builtIn": true,
+      "changed": false,
+      "folder": "<root>/work/pull-requests",
+      "name": "pull-requests",
+      "plugin": "",
+      "problems": [],
+      "running": 0,
+      "storedBytes": 0,
+      "versions": []
+     },
+     {
+      "builtIn": true,
+      "changed": false,
+      "folder": "<root>/work/sessions",
+      "name": "sessions",
+      "plugin": "",
+      "problems": [],
+      "running": 0,
+      "storedBytes": 0,
+      "versions": []
+     }
+    ],
+    "refusal": null
+   }
+  }
+ },
+ {
+  "do": "removeProfile",
+  "expected": {
+   "outcome": null
+  }
+ },
+ {
+  "do": "setUp",
+  "name": "about",
+  "expected": {
+   "data": {},
+   "folder": {},
+   "outcome": null,
+   "starts": "",
+   "versions": ""
+  }
+ },
+ {
+  "do": "list",
+  "expected": {
+   "outcome": {
+    "modules": [
+     {
+      "builtIn": true,
+      "changed": false,
+      "folder": "",
+      "name": "about",
+      "plugin": "",
+      "problems": [],
+      "running": 0,
+      "storedBytes": 0,
+      "versions": []
+     },
+     {
+      "builtIn": true,
+      "changed": false,
+      "folder": "",
+      "name": "bots",
+      "plugin": "",
+      "problems": [],
+      "running": 0,
+      "storedBytes": 0,
+      "versions": []
+     },
+     {
+      "builtIn": true,
+      "changed": false,
+      "folder": "",
+      "name": "pull-requests",
+      "plugin": "",
+      "problems": [],
+      "running": 0,
+      "storedBytes": 0,
+      "versions": []
+     },
+     {
+      "builtIn": true,
+      "changed": false,
+      "folder": "",
+      "name": "sessions",
+      "plugin": "",
+      "problems": [],
+      "running": 0,
+      "storedBytes": 0,
+      "versions": []
+     }
+    ],
+    "refusal": null
+   }
+  }
+ }
+]

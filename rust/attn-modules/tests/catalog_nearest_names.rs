@@ -1,4 +1,4 @@
-use attn_script::nearest_names;
+use attn_modules::catalog::nearest_names;
 use serde::Deserialize;
 
 #[derive(Deserialize)]

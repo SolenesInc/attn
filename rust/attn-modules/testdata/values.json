@@ -1,0 +1,54 @@
+[
+ {
+  "raw": "1",
+  "value": "1"
+ },
+ {
+  "raw": " {\"a\": 1.50} ",
+  "value": "{\"a\":1.50}"
+ },
+ {
+  "raw": "1 2",
+  "refused": "the value holds more than one JSON value"
+ },
+ {
+  "raw": "1]",
+  "value": "1"
+ },
+ {
+  "raw": "1}",
+  "value": "1"
+ },
+ {
+  "raw": "{} x",
+  "refused": "the value holds more than one JSON value"
+ },
+ {
+  "raw": "null",
+  "refused": "a put needs a value: remove the path instead of putting null"
+ },
+ {
+  "raw": "",
+  "refused": "the value is not JSON: EOF"
+ },
+ {
+  "raw": "{",
+  "refused": "the value is not JSON: unexpected EOF"
+ },
+ {
+  "raw": "[1,]",
+  "refused": "the value is not JSON: invalid character ']' looking for beginning of value"
+ },
+ {
+  "raw": "\"<&>\"",
+  "value": "\"\\u003c\\u0026\\u003e\""
+ },
+ {
+  "raw": "1\n",
+  "value": "1"
+ },
+ {
+  "raw": "01",
+  "refused": "the value holds more than one JSON value"
+ }
+]

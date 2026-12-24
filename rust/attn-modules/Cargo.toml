@@ -1,0 +1,30 @@
+[package]
+name = "attn-modules"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+attn-foundation = { path = "../attn-foundation" }
+attn-machine = { path = "../attn-machine" }
+attn-markdown = { path = "../attn-markdown" }
+attn-protocol = { path = "../../cli/protocol", features = ["missing_as_zero"] }
+attn-rt = { path = "../attn-rt" }
+attn-transcript = { path = "../attn-transcript" }
+base64 = "0.23.1"
+flate2 = "1.1.11"
+libyaml-safer = { version = "0.3.0", default-features = false }
+regex = "1.13.2"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = { version = "=1.0.154", features = ["float_roundtrip", "raw_value", "unbounded_depth"] }
+
+sha2 = "0.11.1"
+tar = { version = "0.4.46", default-features = false }
+tokio = { version = "1", features = ["io-util", "macros", "net", "process", "rt"] }
+toml_edit = "0.25"
+
+[dev-dependencies]
+tempfile = "3"
