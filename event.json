@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "TestTheRustDaemonsLinksAnswerAsGos: values.json did not record slugs",
+  "at": "2026-12-24T22:33:03.152Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/51673037427",
+  "severity": "p1",
+  "source": "ci",
+  "culprit": "8eb455f698e148bbb1ab6c3372f68a71180f2874"
+}
