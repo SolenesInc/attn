@@ -1,6 +1,6 @@
 ## The garden
 
-attn keeps work as seeds in your profile's garden. A seed is one unit of work. It has a short id like `s-7k3f9m`, a slug like `mermaid-rendered-grid`, a title, a markdown body, and a state. {{ids}} Give other agents the id, because attn refuses a slug that two seeds share. To the user, say the slug: `mermaid-rendered-grid` (`s-7k3f9m`) on first mention, then the slug alone. Never make the user decode an id.
+attn keeps work as seeds in your profile's garden. A seed is one unit of work. It has a short id like `s-7k3f9m`, a slug like `mermaid-rendered-grid`, a title, a markdown body, and a state. {{ids}} Give other agents the id, because attn refuses a slug that two seeds share. {{mention}}
 
 Write every seed body as a work prompt for an agent who has not seen this conversation, including bodies for work you plan to do yourself. {{guide}} says what the prompt contains.
 

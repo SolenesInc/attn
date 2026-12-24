@@ -348,7 +348,7 @@
     1048574,
     1048575
    ],
-   "sha256": "e36c71d393bb14d074ab317f7748a0a74935e010e6ce4f8a8a6b1213cf58dae9"
+   "sha256": "26c765d3b716245556adfd3935fcaf96efe9a244e30e3cf8e720e3588e191acb"
   },
   {
    "recipient": "session",
@@ -390,7 +390,7 @@
    "masks": [
     0
    ],
-   "sha256": "aa95226267168ec6f92a6f80d2181844d15457ea69a99657751f833b961e0f04"
+   "sha256": "25e1516d3e0eb2f6238ef429fa6c5c04b06b725107cebf83569ba28da8b928a3"
   },
   {
    "recipient": "session",
@@ -3280,7 +3280,7 @@
     "IntentMap": "",
     "ClaudeCodePeerTools": false
    },
-   "instructions": "720df39d63f1c67153309ada40c54be082039aa22673737e3be6a752c08ff4d1",
+   "instructions": "23b1027865e7646ab16d757d360aec03677269a504b1bf124523b2953232be7e",
    "shell_hints": "df203d56c057ea97f5b0e9be385b7a85c633db9d7acdc52a638beeaea31d1b73"
   },
   {

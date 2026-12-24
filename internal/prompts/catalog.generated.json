@@ -69,32 +69,6 @@
                             }
                           },
                           {
-                            "name": "ids",
-                            "node": {
-                              "kind": "choose",
-                              "condition": {
-                                "field": {
-                                  "name": "bot_chat",
-                                  "kind": "flag",
-                                  "description": "This session is the bot chat, where the user talks with that bot, and not one of the bot's routine chats."
-                                },
-                                "test": "enabled"
-                              },
-                              "children": [
-                                {
-                                  "kind": "text",
-                                  "id": "session.bot-ids-chat",
-                                  "source": "content/session/bot-ids-chat.md"
-                                },
-                                {
-                                  "kind": "text",
-                                  "id": "session.bot-ids-routine",
-                                  "source": "content/session/bot-ids-routine.md"
-                                }
-                              ]
-                            }
-                          },
-                          {
                             "name": "card",
                             "node": {
                               "kind": "when",
@@ -555,7 +529,17 @@
                       {
                         "kind": "text",
                         "id": "session.bot-seeds-agents-bots",
-                        "source": "content/session/bot-seeds-agents-bots.md"
+                        "source": "content/session/bot-seeds-agents-bots.md",
+                        "bindings": [
+                          {
+                            "name": "link_rule",
+                            "node": {
+                              "kind": "text",
+                              "id": "session.link-rule",
+                              "source": "content/link-rule.md"
+                            }
+                          }
+                        ]
                       },
                       {
                         "kind": "compose",
@@ -665,6 +649,32 @@
                                       "kind": "text",
                                       "id": "session.garden.planting-cli",
                                       "source": "content/garden/planting-cli.md"
+                                    }
+                                  ]
+                                }
+                              },
+                              {
+                                "name": "mention",
+                                "node": {
+                                  "kind": "choose",
+                                  "condition": {
+                                    "field": {
+                                      "name": "chat_session",
+                                      "kind": "flag",
+                                      "description": "The session runs in a chat tile rather than a terminal."
+                                    },
+                                    "test": "enabled"
+                                  },
+                                  "children": [
+                                    {
+                                      "kind": "text",
+                                      "id": "session.link-rule",
+                                      "source": "content/link-rule.md"
+                                    },
+                                    {
+                                      "kind": "text",
+                                      "id": "session.garden.mention-terminal",
+                                      "source": "content/garden/mention-terminal.md"
                                     }
                                   ]
                                 }
@@ -1229,6 +1239,14 @@
                       "kind": "text",
                       "id": "session.garden.planting-cli",
                       "source": "content/garden/planting-cli.md"
+                    }
+                  },
+                  {
+                    "name": "mention",
+                    "node": {
+                      "kind": "text",
+                      "id": "session.garden.mention-terminal",
+                      "source": "content/garden/mention-terminal.md"
                     }
                   }
                 ]
@@ -13134,5 +13152,5 @@
       ]
     }
   ],
-  "definitions_hash": "1a2ebe2aa008579f90706ef67072b54a22363f37c9a35cbf3d795e8759c9768d"
+  "definitions_hash": "ff9c226e515f224c2524152d4969aa1648849d999f533d5847c7b1a0c3b8afef"
 }
