@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 
 const COPY: &str = "draft.json";
@@ -14,7 +14,10 @@ const COPY: &str = "draft.json";
 #[serde(default)]
 pub(crate) struct LocalCopy {
     pub(crate) base: i64,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "sent_even_if_empty"
+    )]
     pub(crate) sent: Option<Value>,
     pub(crate) draft: Value,
     #[serde(skip_serializing_if = "Value::is_null")]
@@ -25,6 +28,11 @@ pub(crate) struct LocalCopy {
     /// The files still to be brought, which stay where they are on this machine.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub(crate) sources: BTreeMap<String, PathBuf>,
+}
+
+/// An emptied draft was sent as null, which is not the same as none sent.
+fn sent_even_if_empty<'de, D: Deserializer<'de>>(sent: D) -> Result<Option<Value>, D::Error> {
+    Value::deserialize(sent).map(Some)
 }
 
 /// One draft's folder on this machine.

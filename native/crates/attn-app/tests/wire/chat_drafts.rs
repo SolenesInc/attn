@@ -201,6 +201,18 @@ fn a_sent_prompt_does_not_come_back_when_the_app_quits_right_after() {
 }
 
 #[test]
+fn an_emptied_prompt_leaves_no_copy_on_this_machine_once_the_daemon_has_it() {
+    let (held, data) = (Drafts::default(), tempfile::tempdir().unwrap());
+    let mut world = launch(Daemon::scripted(), &held, data.path());
+    write(&mut world, "ship it");
+    draft_saves(&mut world);
+    press_send(&mut world);
+    draft_saves(&mut world);
+    assert!(held.get("chat", SESSION).unwrap().chat.is_none());
+    assert_eq!(copies(data.path()), 0);
+}
+
+#[test]
 fn a_message_that_waited_for_the_daemon_returns_to_the_composer_and_is_not_sent() {
     let (held, data) = (Drafts::default(), tempfile::tempdir().unwrap());
     let mut world = launch(Daemon::scripted(), &held, data.path());
