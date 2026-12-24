@@ -156,10 +156,24 @@ func TestPinOutpostRekeyMovesEveryMachineReference(t *testing.T) {
 						"tile_params": `{"host":"` + oldOutpost.ID + `","path":"/srv/app/custom.md"}`,
 					},
 					map[string]any{
-						"type":        "tile",
-						"tile_id":     otherTileID,
-						"tile_kind":   "markdown",
-						"tile_params": `{"host":"` + otherOutpost.ID + `","path":"/srv/other/plan.md"}`,
+						"type":      "split",
+						"split_id":  "split-3",
+						"direction": "horizontal",
+						"ratio":     0.5,
+						"children": []any{
+							map[string]any{
+								"type":        "tile",
+								"tile_id":     "tile-video",
+								"tile_kind":   "video",
+								"tile_params": `{"host":"` + oldOutpost.ID + `","path":"/srv/app/demo.mp4"}`,
+							},
+							map[string]any{
+								"type":        "tile",
+								"tile_id":     otherTileID,
+								"tile_kind":   "markdown",
+								"tile_params": `{"host":"` + otherOutpost.ID + `","path":"/srv/other/plan.md"}`,
+							},
+						},
 					},
 				},
 			},
@@ -329,6 +343,9 @@ func TestPinOutpostRekeyMovesEveryMachineReference(t *testing.T) {
 	}
 	if tiles["tile-custom-doc"] != `{"host":"`+newID+`","path":"/srv/app/custom.md"}` {
 		t.Fatalf("nested custom markdown tile after rekey = %q", tiles["tile-custom-doc"])
+	}
+	if tiles["tile-video"] != `{"host":"`+newID+`","path":"/srv/app/demo.mp4"}` {
+		t.Fatalf("video tile after rekey = %q", tiles["tile-video"])
 	}
 	if tiles[otherTileID] != `{"host":"`+otherOutpost.ID+`","path":"/srv/other/plan.md"}` {
 		t.Fatalf("other outpost markdown tile changed = %q", tiles[otherTileID])

@@ -181,6 +181,15 @@ var (
 		Since:   "2026-12-20",
 		Search:  "surfaces tiles home dashboard sessions pull requests asp kanban board program screen cards drag drop",
 	})
+	VideoPlayerEnabled = feature("video_player_enabled", "Play MP4, MOV and M4V recordings in attn on the Mac, beside an ask, in a tile and across the window, when you open one from a link: true or false. While it is off, and on Linux, a recording opens in the system's player, as WebM always does. Experimental; off by default.", Info{
+		Name:    "Video player",
+		Summary: "Play MP4, MOV and M4V recordings inside attn on the Mac, beside an ask or in a tile, when you open one from a link. While it is off, and on Linux, they open in your system's player, as WebM always does.",
+		Group:   Interface,
+		Applies: Now,
+		Stage:   Experimental,
+		Since:   "2026-12-24",
+		Search:  "video player recording mp4 mov m4v webm play movie",
+	})
 	BotsEnabled = feature("bots_enabled", "Let you make bots: permanent agents you message at any time, each with its own chat, instructions and folder, made and changed with attn bot. Needs chat_agents_enabled and modules_enabled: true or false. Experimental and in progress; off by default.", Info{
 		Name:    "Bots",
 		Summary: "Make bots, permanent agents you message at any time, each with one chat, its instructions and a folder in the Notebook, from the sidebar or with attn bot. In progress: the desktop app shows bots in the sidebar with their chat and page. Needs Chat agents and Modules.",

@@ -250,11 +250,11 @@ impl BlockOtSession {
         };
 
         let committed_server = match ot::apply_ops(&self.confirmed, &server_ops) {
-            Ok((confirmed, committed)) => {
+            Ok((confirmed, committed)) if super::can_be_drawn(&confirmed) => {
                 self.confirmed = confirmed;
                 committed
             }
-            Err(_) => return OnOpsOutcome::NeedsReattach,
+            _ => return OnOpsOutcome::NeedsReattach,
         };
 
         if acks_in_flight {

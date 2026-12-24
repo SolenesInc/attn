@@ -23,7 +23,7 @@ harvest and any wither withdraw them. Asks are on by default, and an agent keeps
 - `ask-file-questions`: `:::question-file` asks the user to attach a screenshot or file, carrying each attachment line in the answer (or `Unanswered.`); on the phone it directs the user to the computer.
 - `ask-default`: `Default: <choice> after <duration>` in a single-choice question notifies the addressee if unanswered by the deadline while keeping the ask open, showing the deadline on desktop and phone.
 - `ask-sheet`: the full-window asks view under the title bar grouping open asks by current holder (agents owed a turn first, stranded asks in their own group), with Snoozed and "Replied or dismissed in the last day" sections.
-- `ask-panel`: a side panel beside the ask with tabs for linked seeds, markdown files, surfaces, artifacts, terminals and (on macOS) web pages, navigable with ⌘⇧]/⌘⇧[ and closed with ⌘W.
+- `ask-panel`: a side panel beside the ask with tabs for linked seeds, markdown files, surfaces, artifacts, terminals and (on macOS) web pages and recordings ([markdown.md](markdown.md), `video-player`), navigable with ⌘⇧]/⌘⇧[ and closed with ⌘W.
 - `ask-commands`: shell code blocks in an ask show their machine, folder and terms, run in a panel terminal on desktop (or full screen on phone) via Run (`t`), report exit status, optional tail or file to the agent, and can move to a desktop.
 - `ask-answer`: the user's answer, typed into the addressee's conversation as the user's message, or the Chief's with `to_chief` (`ask-stranded`).
 - `ask-condition`: a condition attached to a choice pick ("yes, but skip the Windows VM step"), sent as `Their condition: …`, refused without a pick, and shown on replied asks on desktop and phone.

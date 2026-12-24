@@ -6,8 +6,8 @@ use rune::{Cx, El, Playground, Story, Tx, col, el, row};
 use crate::Tokens;
 use crate::blocks::{
     Bar, Block, Byline, Card, Entry, Figure, Head, Hints, Inline, KeyFit, KeyLine, Lane, Pane,
-    Prose, Reader, Remark, Room, Section, Stack, Standing, Surface, Toolbar, Trail, Tray, Voice,
-    board, entries, key_hint, key_tab, lanes, place, rail,
+    PlayerFrame, Prose, Reader, Remark, Room, Section, Stack, Standing, Surface, Toolbar, Trail,
+    Tray, Voice, board, entries, key_hint, key_tab, lanes, place, rail,
 };
 use crate::colors::scheme_for;
 use crate::system::{
@@ -73,6 +73,11 @@ pub const READING_SUBJECTS: &[(&str, &[&str], &[&str])] = &[
     ("Blocks/Remark", &["remarks"], &[]),
     ("Blocks/KeyLine", &["keys"], &[]),
     ("Blocks/Figure", &["figure"], &[]),
+    (
+        "Blocks/PlayerFrame",
+        &["player", "player.under", "player.over", "player.said"],
+        &[],
+    ),
     ("Blocks/Toolbar", &["toolbar"], &[]),
     ("Blocks/Split", &["split"], &["Disabled", "Disabled menu"]),
     ("Blocks/Tray", &["tray"], &[]),
@@ -113,6 +118,7 @@ fn view_of(name: &str) -> View {
         "Blocks/Remark" => remarks_story,
         "Blocks/KeyLine" => keys_story,
         "Blocks/Figure" => figure_story,
+        "Blocks/PlayerFrame" => player_story,
         "Blocks/Toolbar" => toolbar_story,
         "Blocks/Split" => split_story,
         "Blocks/Tray" => tray_story,
@@ -662,6 +668,79 @@ fn figure_story(s: &Reading, cx: &mut Cx<Reading>) -> El {
         .child(band(0, false, "Add(a, b)"))
         .child(band(1, true, "helper()"));
     stage(s, cx, &t, figure)
+}
+
+/// A player's controls under its picture and over one that fills the window, and what stands in
+/// the picture's place.
+fn player_story(s: &Reading, cx: &mut Cx<Reading>) -> El {
+    let t = tokens(cx);
+    let line = |at: &str| {
+        let button = |part: &str, glyph: &'static rune::Icon, label: &str| -> El {
+            icon_button(format!("{at}.{part}"), label, glyph, IconSize::Large)
+                .on_press(noop)
+                .build(&t)
+                .into()
+        };
+        let position = el()
+            .grow(1.0)
+            .min_w(0.0)
+            .h(14.0)
+            .child(el().absolute(0.0, 5.0).size(80.0, 4.0).fill(t.accent))
+            .child(PlayerFrame::thumb(&t).absolute(74.0, 1.0).size(12.0, 12.0));
+        PlayerFrame::line([
+            button("play", &crate::icon::PLAY, "Play"),
+            position,
+            words("7:30 / 9:15", Type::Mono, t.text_secondary),
+            button("screen", &crate::icon::FULL_SCREEN, "Full screen"),
+        ])
+    };
+    let hints = |at: &str| {
+        PlayerFrame::hints(
+            format!("{at}.hints"),
+            [
+                keys_hint(["space"], "play", &t),
+                keys_hint(["←", "→"], "5 s", &t),
+                keys_hint([",", "."], "frame", &t),
+                keys_hint(["[", "]"], "speed", &t),
+                keys_hint(["f"], "full screen", &t),
+            ],
+        )
+    };
+    let why = words(
+        said(s, "Could not play this video"),
+        Type::Body,
+        t.text_secondary,
+    )
+    .wrap_anywhere();
+    let player = Stack::apart()
+        .key("player")
+        .w_full()
+        .child(PlayerFrame::under(
+            "player.under",
+            line("player.under"),
+            hints("player.under"),
+            &t,
+        ))
+        .child(
+            col()
+                .w_full()
+                .h(120.0)
+                .fill(t.bg_app)
+                .child(PlayerFrame::over(
+                    "player.over",
+                    line("player.over"),
+                    hints("player.over"),
+                    &t,
+                )),
+        )
+        .child(
+            col()
+                .key("player.said")
+                .w_full()
+                .h(120.0)
+                .child(PlayerFrame::said(why, &t)),
+        );
+    stage(s, cx, &t, player)
 }
 
 fn toolbar_story(s: &Reading, cx: &mut Cx<Reading>) -> El {

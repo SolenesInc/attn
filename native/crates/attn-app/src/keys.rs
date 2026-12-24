@@ -425,6 +425,7 @@ fn route_surface_unbound(state: &mut State, ev: &KeyEvent, ctx: &KeyContext, tx:
         || crate::scripts::enter_held(state, ev, tx)
         || (tx.focused().is_none() && crate::module::start_unfocused(state, ev, tx))
         || crate::markdown::reading_key(state, ev, tx)
+        || crate::files::player::tile_key(state, ev, tx)
 }
 
 pub(crate) fn start_leader(

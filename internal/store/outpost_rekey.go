@@ -263,7 +263,7 @@ func rekeyOutpostMarkdownTiles(tx *sql.Tx, from, to, now string) ([]string, erro
 			return nil, fmt.Errorf("desktop %s tree: %w", d.id, err)
 		}
 		renamed := map[string]string{}
-		if !rekeyOutpostMarkdownTilesIn(tree, from, to, renamed) {
+		if !rekeyOutpostFileTilesIn(tree, from, to, renamed) {
 			continue
 		}
 		var encoded bytes.Buffer
@@ -300,7 +300,7 @@ func rekeyOutpostMarkdownTiles(tx *sql.Tx, from, to, now string) ([]string, erro
 	return changedProfiles, nil
 }
 
-func rekeyOutpostMarkdownTilesIn(node any, from, to string, renamed map[string]string) bool {
+func rekeyOutpostFileTilesIn(node any, from, to string, renamed map[string]string) bool {
 	object, ok := node.(map[string]any)
 	if !ok {
 		return false
@@ -308,11 +308,12 @@ func rekeyOutpostMarkdownTilesIn(node any, from, to string, renamed map[string]s
 	changed := false
 	if children, ok := object["children"].([]any); ok {
 		for _, child := range children {
-			changed = rekeyOutpostMarkdownTilesIn(child, from, to, renamed) || changed
+			changed = rekeyOutpostFileTilesIn(child, from, to, renamed) || changed
 		}
 	}
 	params, _ := object["tile_params"].(string)
-	if object["type"] != "tile" || object["tile_kind"] != "markdown" {
+	namesFile := object["tile_kind"] == string(layouttree.TileKindMarkdown) || object["tile_kind"] == string(layouttree.TileKindVideo)
+	if object["type"] != "tile" || !namesFile {
 		return changed
 	}
 	var located struct {

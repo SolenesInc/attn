@@ -7439,6 +7439,130 @@ fn asks_preview(dark: bool) {
     snap(&mut world, "asks-preview", dark);
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum Clip {
+    Loading,
+    Unplayable,
+    Off,
+    Plays,
+}
+
+const RECORDING: &str = "/repo/routines-seven-scenes.mp4";
+
+fn video_world(dark: bool, clip: Clip, in_ask: bool) -> World {
+    let tile = if in_ask {
+        document_tile("m", "/repo/plan.md")
+    } else {
+        json!({
+            "type": "tile", "tile_id": "m", "tile_kind": "video",
+            "tile_params": json!({ "path": RECORDING }).to_string(),
+        })
+    };
+    let mut state = initial(dark, tile, Vec::new());
+    state.desktops.as_mut().expect("desktops")[0].active_pane_id = "m".into();
+    if clip != Clip::Off {
+        (state.settings.as_mut().expect("settings"))
+            .insert("video_player_enabled".into(), "true".into());
+    }
+    if in_ask {
+        state.asks = Some(vec![Ask {
+            id: "a-video".into(),
+            session_id: "s0".into(),
+            subject: "Is a used-up routine gone soon enough?".into(),
+            base_dir: "/repo".into(),
+            created_at: "2026-11-17T09:00:00Z".into(),
+            parts: vec![
+                AskPart {
+                    markdown: Some("Scene 6 of [routines-seven-scenes.mp4](routines-seven-scenes.mp4#t=12): the one-time routine did its work and left the list.".into()),
+                    ..AskPart::default()
+                },
+                AskPart {
+                    question: Some(AskQuestion {
+                        key: "q1".into(),
+                        kind: "text".into(),
+                        prompt: "Should the list keep it for a day?".into(),
+                        ..AskQuestion::default()
+                    }),
+                    ..AskPart::default()
+                },
+            ],
+            ..Ask::default()
+        }]);
+    }
+    let daemon = scripted().state(state);
+    match clip {
+        Clip::Loading => daemon.on("file_open", |_| Vec::<Value>::new()),
+        Clip::Unplayable => daemon.on_file_open(|_| Ok(b"not a video".to_vec())),
+        _ => daemon
+            .on_file_open(|_| Ok(include_bytes!("../tests/fixtures/twenty-seconds.mp4").to_vec())),
+    };
+    let mut world = start(daemon);
+    if in_ask {
+        press(&mut world, Action::DockAsks);
+        world.gesture(|app| app.click(Target::role("link").name("routines-seven-scenes.mp4")));
+        world.settle();
+    }
+    world
+}
+
+fn video_player(dark: bool) {
+    for (clip, name) in [
+        (Clip::Loading, "loading"),
+        (Clip::Unplayable, "failed"),
+        (Clip::Off, "off"),
+    ] {
+        for (in_ask, place) in [(false, "tile"), (true, "panel")] {
+            let name = format!("video-{place}-{name}");
+            if drawing(&name) && (!in_ask || clip == Clip::Unplayable) {
+                let mut world = video_world(dark, clip, in_ask);
+                if clip == Clip::Unplayable {
+                    let part = if in_ask { "asks" } else { "m" };
+                    world.settle_until("the recording turns out unplayable", |world| {
+                        (world.screen())
+                            .find(Target::key(format!("player.{part}.failed")))
+                            .is_some()
+                    });
+                }
+                world.advance(std::time::Duration::from_secs(1));
+                snap(&mut world, &name, dark);
+            }
+        }
+    }
+    if cfg!(target_os = "macos") {
+        video_plays(dark);
+    }
+}
+
+fn video_plays(dark: bool) {
+    for (in_ask, place, part) in [(false, "tile", "player.m"), (true, "panel", "player.asks")] {
+        if !drawing(&format!("video-{place}-paused")) {
+            continue;
+        }
+        let mut world = video_world(dark, Clip::Plays, in_ask);
+        world.settle_until("the recording has its length", |world| {
+            (world.screen().find(Target::key(format!("{part}.time"))))
+                .and_then(|time| time.name)
+                .is_some_and(|said| said.ends_with("/ 0:20"))
+        });
+        if !in_ask {
+            world.gesture(|app| app.click(Target::key(format!("{part}.play"))));
+        }
+        world.gesture(|app| app.move_to((2.0, 2.0)));
+        world.advance(std::time::Duration::from_secs(1));
+        snap(&mut world, &format!("video-{place}-away"), dark);
+        let [x, y, w, h] = world.rect(&format!("{part}.picture"));
+        let middle = ((x + w / 2.0) as f32, (y + h / 2.0) as f32);
+        world.gesture(|app| app.move_to(middle));
+        world.settle();
+        snap(&mut world, &format!("video-{place}-pointer"), dark);
+        for (key, name) in [("space", "paused"), (".", "step"), ("f", "full")] {
+            world.gesture(|app| app.press(key));
+            world.advance(std::time::Duration::from_millis(100));
+            snap(&mut world, &format!("video-{place}-{name}"), dark);
+        }
+    }
+}
+
 fn asks_panel_tabs(dark: bool, many: bool) {
     let mut state = initial(
         dark,
@@ -12287,6 +12411,7 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
         scene("asks_panel_tabs", || asks_panel_tabs(dark, false));
         scene("asks_panel_tabs", || asks_panel_tabs(dark, true));
         scene("asks_panel_column", || asks_panel_column(dark));
+        scene("video_player", || video_player(dark));
         scene("notebook", || notebook(dark));
         scene("notebook_tree", || notebook_tree(dark));
         scene("review_keys", || review_keys(dark));

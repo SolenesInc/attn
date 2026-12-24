@@ -61,7 +61,10 @@ pub fn fold(c: char) -> char {
 pub fn os_error(err: &Error) -> String {
     let text = err.to_string();
     let Some(code) = err.raw_os_error() else {
-        return text;
+        return match text.as_str() {
+            "file name contained an unexpected NUL byte" => "invalid argument".into(),
+            _ => text,
+        };
     };
     let text = text
         .strip_suffix(&format!(" (os error {code})"))

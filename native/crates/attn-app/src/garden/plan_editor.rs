@@ -544,14 +544,10 @@ fn make_editor(seed: Option<&Seed>, read_only: bool) -> (AttnDocEditor, Option<S
         v: SCHEMA_VERSION,
         page: None,
         blocks: vec![Block {
-            id: "b_01".into(),
-            t: "p".into(),
-            attrs: BTreeMap::new(),
             c: runs,
-            kids: Vec::new(),
-            extra: BTreeMap::new(),
+            ..Block::new("b_01", "p")
         }],
-        extra: BTreeMap::new(),
+        extra: Default::default(),
     };
     let mut ed = AttnDocEditor::from_doc(doc);
     ed.read_only = true;

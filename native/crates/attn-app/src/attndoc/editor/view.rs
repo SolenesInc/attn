@@ -1,3 +1,4 @@
+use attn_markdown::json::Value;
 use attn_ui::system::{
     ATTNDOC_WIDE_MEASURE, Button, Look, Reading, Size, Type, WRITTEN_MEASURE, attndoc_block_gutter,
     attndoc_block_gutter_add, attndoc_block_gutter_handle, attndoc_block_input, attndoc_block_row,
@@ -15,7 +16,6 @@ use rune::{
     Align, El, Icon, Key, KeyEvent, KeyPlatform, Phase, Side, TextEdit, Tx, col, el, memo, row,
 };
 use rune_kit::MenuItem;
-use serde_json::Value;
 
 use super::chips::{ChipLookup, chips_in_block};
 use super::{AttnDocEditor, ColDrag, SlashOpener, TableDrag, snap_char_boundary};

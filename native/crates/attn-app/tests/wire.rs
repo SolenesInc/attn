@@ -175,5 +175,6 @@ mod wire {
     mod tile_header;
     mod tile_shots;
     mod update_run;
+    mod video_player;
     mod vim_reading;
 }

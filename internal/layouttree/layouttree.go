@@ -38,6 +38,7 @@ const (
 	TileKindArtifact TileKind = "artifact"
 	TileKindModule   TileKind = "module"
 	TileKindSurface  TileKind = "surface"
+	TileKindVideo    TileKind = "video"
 )
 
 type ColumnTraits struct {

@@ -1,3 +1,5 @@
+#![recursion_limit = "256"]
+
 mod accounts;
 mod action;
 pub mod acts;
@@ -405,6 +407,7 @@ pub fn bind(
             state.facts = facts;
             if tiles_moved {
                 state.scripts.moved(&state.facts.moved_tiles);
+                files::player::moved(state);
             }
             desktop::keep_away_active(state);
             if moved {
@@ -415,6 +418,7 @@ pub fn bind(
             }
             if home_closed || (was && !is) {
                 requests::forget(state, attn_client::Reach::Home, tx);
+                files::player::disconnected(state);
             }
             if was && !is {
                 harness::logo::disconnected(state);
@@ -548,6 +552,7 @@ pub(crate) fn take_shared_snapshot(state: &mut State, tx: &mut Tx) -> bool {
     }
     if home_closed || (was && !is) {
         requests::forget(state, attn_client::Reach::Home, tx);
+        files::player::disconnected(state);
     }
     if was && !is {
         harness::logo::disconnected(state);
@@ -810,7 +815,9 @@ fn poll(state: &mut State, now: f64, tx: &mut Tx) -> bool {
         sync_terminal_visibility(state, &vis, tx);
     }
 
-    let pictured = markdown::follow_images(state, now, &vis, tx) | harness::logo::poll(state, tx);
+    let pictured = markdown::follow_images(state, now, &vis, tx)
+        | harness::logo::poll(state, tx)
+        | files::player::follow(state, now, &vis, tx);
     machines::poll(state, now, &vis, tx);
     presence::follow(state, vis.window_visible);
     let browsed_pages = browser::follow(state, &vis, tx);
@@ -914,7 +921,9 @@ fn poll_tile_window(state: &mut State, now: f64, tx: &mut Tx) -> bool {
         sync_terminal_visibility(state, &vis, tx);
     }
 
-    let pictured = markdown::follow_images(state, now, &vis, tx) | harness::logo::poll(state, tx);
+    let pictured = markdown::follow_images(state, now, &vis, tx)
+        | harness::logo::poll(state, tx)
+        | files::player::follow(state, now, &vis, tx);
     if is_machines {
         machines::poll(state, now, &vis, tx);
     }

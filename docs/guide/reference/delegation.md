@@ -177,7 +177,9 @@ there, and **Reveal in Garden** on that page closes Asks and opens the seed in
 the Garden. A link to a markdown file shows the file read from the machine the
 agent named, this one included. A link to any other file opens the file outside
 the panel: a picture in the gallery, text and code in an editor tile, a PDF or a
-video in its app, and a file Attn knows no app for in its folder.
+video in its app, and a file Attn knows no app for in its folder. With the
+experimental [Video player](desktops.md#recordings) on, a recording plays in the
+panel.
 Each one the panel shows gets a tab: Cmd+Shift+] and Cmd+Shift+[
 (Ctrl+Shift+] and Ctrl+Shift+[ on Linux) move between the tabs, and Cmd+W
 (Ctrl+Shift+W on Linux) or the tab bar's × closes the one shown. On macOS a

@@ -314,3 +314,41 @@ fn an_insert_menu_too_long_to_show_whole_cuts_a_row_above_a_foot_that_stays() {
         "{shown} of the cut row shows"
     );
 }
+
+/// The controls as drawn: buttons 26 points high over hints of 15, with 8 around and between.
+const PLAYER_CONTROLS: f32 = 65.0;
+
+#[test]
+fn a_players_controls_stand_as_tall_under_its_picture_as_over_it_and_never_cut_a_hint() {
+    for dark in [true, false] {
+        for variant in ["Rest", "Narrow long", "Smallest long"] {
+            let rt = story(dark, "Blocks/PlayerFrame", variant);
+            for at in ["player.under", "player.over"] {
+                let controls = element(&rt, at);
+                assert!(
+                    (controls.rect[3] - PLAYER_CONTROLS).abs() < 0.5,
+                    "dark={dark} {variant}: {at} is {:?}",
+                    controls.rect
+                );
+                let line = element(&rt, &format!("{at}.hints"));
+                let (end, foot) = (line.rect[0] + line.rect[2], line.rect[1] + line.rect[3]);
+                let elements = rt.elements();
+                let hints: Vec<_> = (elements.iter())
+                    .filter(|e| e.parent.is_some_and(|p| elements[p].path == line.path))
+                    .collect();
+                assert_eq!(hints.len(), 5, "{hints:?}");
+                for hint in hints {
+                    let [x, y, w, h] = hint.rect;
+                    let (shown, left_out) = (x + w <= end && y + h <= foot, y >= foot);
+                    assert!(
+                        shown || left_out,
+                        "dark={dark} {variant}: {:?} stands at {:?} in {:?}",
+                        hint.label,
+                        hint.rect,
+                        line.rect
+                    );
+                }
+            }
+        }
+    }
+}

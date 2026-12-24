@@ -169,8 +169,8 @@ func (d *Daemon) protocolDesktop(desktop profiles.Desktop) (protocol.Desktop, er
 func (d *Daemon) wireTree(tree layouttree.Node) layouttree.Node {
 	for _, leaf := range layouttree.TileLeaves(tree) {
 		switch layouttree.TileKind(leaf.TileKind) {
-		case layouttree.TileKindMarkdown:
-			if document, err := d.markdownTileDocument(leaf.TileParams); err == nil {
+		case layouttree.TileKindMarkdown, layouttree.TileKindVideo:
+			if document, err := d.fileTileDocument(leaf.TileParams); err == nil {
 				tree, _ = layouttree.UpdateTileParams(tree, leaf.TileID, d.wireTileParams(document))
 			}
 		case layouttree.TileKindNotebook:

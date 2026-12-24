@@ -69,6 +69,32 @@
                             }
                           },
                           {
+                            "name": "ids",
+                            "node": {
+                              "kind": "choose",
+                              "condition": {
+                                "field": {
+                                  "name": "bot_chat",
+                                  "kind": "flag",
+                                  "description": "This session is the bot chat, where the user talks with that bot, and not one of the bot's routine chats."
+                                },
+                                "test": "enabled"
+                              },
+                              "children": [
+                                {
+                                  "kind": "text",
+                                  "id": "session.bot-ids-chat",
+                                  "source": "content/session/bot-ids-chat.md"
+                                },
+                                {
+                                  "kind": "text",
+                                  "id": "session.bot-ids-routine",
+                                  "source": "content/session/bot-ids-routine.md"
+                                }
+                              ]
+                            }
+                          },
+                          {
                             "name": "card",
                             "node": {
                               "kind": "when",
@@ -516,210 +542,228 @@
                 },
                 "children": [
                   {
-                    "kind": "compose",
+                    "kind": "choose",
+                    "condition": {
+                      "field": {
+                        "name": "bot_chat",
+                        "kind": "flag",
+                        "description": "This session is the bot chat, where the user talks with that bot, and not one of the bot's routine chats."
+                      },
+                      "test": "enabled"
+                    },
                     "children": [
                       {
                         "kind": "text",
-                        "id": "session.garden",
-                        "source": "content/garden.md",
-                        "bindings": [
-                          {
-                            "name": "ids",
-                            "node": {
-                              "kind": "choose",
-                              "condition": {
-                                "field": {
-                                  "name": "agent_tools",
-                                  "kind": "flag",
-                                  "description": "The session's harness received attn's tools, so the launch leaves out the CLI teaching of every family the tools offer."
-                                },
-                                "test": "enabled"
-                              },
-                              "children": [
-                                {
-                                  "kind": "text",
-                                  "id": "session.garden.ids-tools",
-                                  "source": "content/garden/ids-tools.md"
-                                },
-                                {
-                                  "kind": "text",
-                                  "id": "session.garden.ids-cli",
-                                  "source": "content/garden/ids-cli.md"
-                                }
-                              ]
-                            }
-                          },
-                          {
-                            "name": "guide",
-                            "node": {
-                              "kind": "choose",
-                              "condition": {
-                                "field": {
-                                  "name": "agent_tools",
-                                  "kind": "flag",
-                                  "description": "The session's harness received attn's tools, so the launch leaves out the CLI teaching of every family the tools offer."
-                                },
-                                "test": "enabled"
-                              },
-                              "children": [
-                                {
-                                  "kind": "text",
-                                  "id": "session.garden.guide-tools",
-                                  "source": "content/garden/guide-tools.md"
-                                },
-                                {
-                                  "kind": "text",
-                                  "id": "session.garden.guide-cli",
-                                  "source": "content/garden/guide-cli.md"
-                                }
-                              ]
-                            }
-                          },
-                          {
-                            "name": "search",
-                            "node": {
-                              "kind": "choose",
-                              "condition": {
-                                "field": {
-                                  "name": "agent_tools",
-                                  "kind": "flag",
-                                  "description": "The session's harness received attn's tools, so the launch leaves out the CLI teaching of every family the tools offer."
-                                },
-                                "test": "enabled"
-                              },
-                              "children": [
-                                {
-                                  "kind": "text",
-                                  "id": "session.garden.search-tools",
-                                  "source": "content/garden/search-tools.md"
-                                },
-                                {
-                                  "kind": "text",
-                                  "id": "session.garden.search-cli",
-                                  "source": "content/garden/search-cli.md"
-                                }
-                              ]
-                            }
-                          },
-                          {
-                            "name": "planting",
-                            "node": {
-                              "kind": "choose",
-                              "condition": {
-                                "field": {
-                                  "name": "agent_tools",
-                                  "kind": "flag",
-                                  "description": "The session's harness received attn's tools, so the launch leaves out the CLI teaching of every family the tools offer."
-                                },
-                                "test": "enabled"
-                              },
-                              "children": [
-                                {
-                                  "kind": "text",
-                                  "id": "session.garden.planting-tools",
-                                  "source": "content/garden/planting-tools.md"
-                                },
-                                {
-                                  "kind": "text",
-                                  "id": "session.garden.planting-cli",
-                                  "source": "content/garden/planting-cli.md"
-                                }
-                              ]
-                            }
-                          }
-                        ]
+                        "id": "session.bot-seeds-agents-bots",
+                        "source": "content/session/bot-seeds-agents-bots.md"
                       },
                       {
-                        "kind": "choose",
-                        "condition": {
-                          "field": {
-                            "name": "agent_tools",
-                            "kind": "flag",
-                            "description": "The session's harness received attn's tools, so the launch leaves out the CLI teaching of every family the tools offer."
-                          },
-                          "test": "enabled"
-                        },
+                        "kind": "compose",
                         "children": [
-                          {
-                            "kind": "compose"
-                          },
                           {
                             "kind": "text",
-                            "id": "session.garden-cli",
-                            "source": "content/garden-cli.md"
-                          }
-                        ]
-                      },
-                      {
-                        "kind": "when",
-                        "condition": {
-                          "field": {
-                            "name": "garden_v2_enabled",
-                            "kind": "flag",
-                            "description": "Include Garden v2 beds and pulse guidance when garden_v2_enabled is on."
+                            "id": "session.garden",
+                            "source": "content/garden.md",
+                            "bindings": [
+                              {
+                                "name": "ids",
+                                "node": {
+                                  "kind": "choose",
+                                  "condition": {
+                                    "field": {
+                                      "name": "agent_tools",
+                                      "kind": "flag",
+                                      "description": "The session's harness received attn's tools, so the launch leaves out the CLI teaching of every family the tools offer."
+                                    },
+                                    "test": "enabled"
+                                  },
+                                  "children": [
+                                    {
+                                      "kind": "text",
+                                      "id": "session.garden.ids-tools",
+                                      "source": "content/garden/ids-tools.md"
+                                    },
+                                    {
+                                      "kind": "text",
+                                      "id": "session.garden.ids-cli",
+                                      "source": "content/garden/ids-cli.md"
+                                    }
+                                  ]
+                                }
+                              },
+                              {
+                                "name": "guide",
+                                "node": {
+                                  "kind": "choose",
+                                  "condition": {
+                                    "field": {
+                                      "name": "agent_tools",
+                                      "kind": "flag",
+                                      "description": "The session's harness received attn's tools, so the launch leaves out the CLI teaching of every family the tools offer."
+                                    },
+                                    "test": "enabled"
+                                  },
+                                  "children": [
+                                    {
+                                      "kind": "text",
+                                      "id": "session.garden.guide-tools",
+                                      "source": "content/garden/guide-tools.md"
+                                    },
+                                    {
+                                      "kind": "text",
+                                      "id": "session.garden.guide-cli",
+                                      "source": "content/garden/guide-cli.md"
+                                    }
+                                  ]
+                                }
+                              },
+                              {
+                                "name": "search",
+                                "node": {
+                                  "kind": "choose",
+                                  "condition": {
+                                    "field": {
+                                      "name": "agent_tools",
+                                      "kind": "flag",
+                                      "description": "The session's harness received attn's tools, so the launch leaves out the CLI teaching of every family the tools offer."
+                                    },
+                                    "test": "enabled"
+                                  },
+                                  "children": [
+                                    {
+                                      "kind": "text",
+                                      "id": "session.garden.search-tools",
+                                      "source": "content/garden/search-tools.md"
+                                    },
+                                    {
+                                      "kind": "text",
+                                      "id": "session.garden.search-cli",
+                                      "source": "content/garden/search-cli.md"
+                                    }
+                                  ]
+                                }
+                              },
+                              {
+                                "name": "planting",
+                                "node": {
+                                  "kind": "choose",
+                                  "condition": {
+                                    "field": {
+                                      "name": "agent_tools",
+                                      "kind": "flag",
+                                      "description": "The session's harness received attn's tools, so the launch leaves out the CLI teaching of every family the tools offer."
+                                    },
+                                    "test": "enabled"
+                                  },
+                                  "children": [
+                                    {
+                                      "kind": "text",
+                                      "id": "session.garden.planting-tools",
+                                      "source": "content/garden/planting-tools.md"
+                                    },
+                                    {
+                                      "kind": "text",
+                                      "id": "session.garden.planting-cli",
+                                      "source": "content/garden/planting-cli.md"
+                                    }
+                                  ]
+                                }
+                              }
+                            ]
                           },
-                          "test": "enabled"
-                        },
-                        "children": [
                           {
-                            "kind": "compose",
+                            "kind": "choose",
+                            "condition": {
+                              "field": {
+                                "name": "agent_tools",
+                                "kind": "flag",
+                                "description": "The session's harness received attn's tools, so the launch leaves out the CLI teaching of every family the tools offer."
+                              },
+                              "test": "enabled"
+                            },
                             "children": [
                               {
-                                "kind": "text",
-                                "id": "session.garden-v2",
-                                "source": "content/garden-v2.md"
+                                "kind": "compose"
                               },
                               {
-                                "kind": "when",
-                                "condition": {
-                                  "field": {
-                                    "name": "garden_beds",
-                                    "kind": "text",
-                                    "description": "Comma-separated curated bed names in the session's profile when garden_v2_enabled is on.",
-                                    "trim_space": true
-                                  },
-                                  "test": "present"
-                                },
+                                "kind": "text",
+                                "id": "session.garden-cli",
+                                "source": "content/garden-cli.md"
+                              }
+                            ]
+                          },
+                          {
+                            "kind": "when",
+                            "condition": {
+                              "field": {
+                                "name": "garden_v2_enabled",
+                                "kind": "flag",
+                                "description": "Include Garden v2 beds and pulse guidance when garden_v2_enabled is on."
+                              },
+                              "test": "enabled"
+                            },
+                            "children": [
+                              {
+                                "kind": "compose",
                                 "children": [
                                   {
                                     "kind": "text",
-                                    "id": "session.garden-v2-beds",
-                                    "source": "content/garden-v2-beds.md",
-                                    "bindings": [
+                                    "id": "session.garden-v2",
+                                    "source": "content/garden-v2.md"
+                                  },
+                                  {
+                                    "kind": "when",
+                                    "condition": {
+                                      "field": {
+                                        "name": "garden_beds",
+                                        "kind": "text",
+                                        "description": "Comma-separated curated bed names in the session's profile when garden_v2_enabled is on.",
+                                        "trim_space": true
+                                      },
+                                      "test": "present"
+                                    },
+                                    "children": [
                                       {
-                                        "name": "beds",
-                                        "node": {
-                                          "kind": "input",
-                                          "field": {
-                                            "name": "garden_beds",
-                                            "kind": "text",
-                                            "description": "Comma-separated curated bed names in the session's profile when garden_v2_enabled is on.",
-                                            "trim_space": true
+                                        "kind": "text",
+                                        "id": "session.garden-v2-beds",
+                                        "source": "content/garden-v2-beds.md",
+                                        "bindings": [
+                                          {
+                                            "name": "beds",
+                                            "node": {
+                                              "kind": "input",
+                                              "field": {
+                                                "name": "garden_beds",
+                                                "kind": "text",
+                                                "description": "Comma-separated curated bed names in the session's profile when garden_v2_enabled is on.",
+                                                "trim_space": true
+                                              }
+                                            }
                                           }
-                                        }
+                                        ]
                                       }
                                     ]
-                                  }
-                                ]
-                              },
-                              {
-                                "kind": "choose",
-                                "condition": {
-                                  "field": {
-                                    "name": "agent_tools",
-                                    "kind": "flag",
-                                    "description": "The session's harness received attn's tools, so the launch leaves out the CLI teaching of every family the tools offer."
-                                  },
-                                  "test": "enabled"
-                                },
-                                "children": [
-                                  {
-                                    "kind": "compose"
                                   },
                                   {
-                                    "kind": "text",
-                                    "id": "session.garden-v2-cli",
-                                    "source": "content/garden-v2-cli.md"
+                                    "kind": "choose",
+                                    "condition": {
+                                      "field": {
+                                        "name": "agent_tools",
+                                        "kind": "flag",
+                                        "description": "The session's harness received attn's tools, so the launch leaves out the CLI teaching of every family the tools offer."
+                                      },
+                                      "test": "enabled"
+                                    },
+                                    "children": [
+                                      {
+                                        "kind": "compose"
+                                      },
+                                      {
+                                        "kind": "text",
+                                        "id": "session.garden-v2-cli",
+                                        "source": "content/garden-v2-cli.md"
+                                      }
+                                    ]
                                   }
                                 ]
                               }
@@ -13090,5 +13134,5 @@
       ]
     }
   ],
-  "definitions_hash": "0f34062ad1a70157b5656bc185f9b8784d4a79189942d812541446fb62df5612"
+  "definitions_hash": "1a2ebe2aa008579f90706ef67072b54a22363f37c9a35cbf3d795e8759c9768d"
 }

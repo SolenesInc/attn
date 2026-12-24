@@ -171,6 +171,7 @@ func writeConstants(out *strings.Builder) {
 		{"DOCUMENT_FILE_TYPES", filetypes.SystemDocuments},
 		{"IMAGE_FILE_TYPES", filetypes.Images()},
 		{"VIDEO_FILE_TYPES", filetypes.Videos()},
+		{"PLAYER_FILE_TYPES", filetypes.Playable()},
 	} {
 		items := make([]string, len(c.value))
 		for i, item := range c.value {

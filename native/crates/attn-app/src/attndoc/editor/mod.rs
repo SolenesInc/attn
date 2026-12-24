@@ -3,11 +3,11 @@ pub(crate) mod view;
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use attn_markdown::json::{Map, Value, json};
 use rune::TextEdit;
-use serde_json::{Map, Value, json};
 
 use crate::attndoc::ot::{self, BlockOp, JoinOp};
-use crate::attndoc::{Block, Doc, Mark, Run, SCHEMA_VERSION, marshal_canonical};
+use crate::attndoc::{Block, Doc, Mark, Run, SCHEMA_VERSION, canonical_text};
 
 /// Tripwire cap on per-doc undo entries (200 coalesced editing operations).
 const UNDO_LIMIT: usize = 200;
@@ -290,7 +290,7 @@ impl AttnDocEditor {
     }
 
     pub(crate) fn to_canonical_json(&self) -> String {
-        marshal_canonical(&self.doc)
+        canonical_text(&self.doc)
     }
 
     pub(crate) fn document_title(&self) -> Option<&str> {

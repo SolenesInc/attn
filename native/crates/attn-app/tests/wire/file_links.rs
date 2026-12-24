@@ -16,7 +16,7 @@ use super::terminal_links::edited;
 const FILES: [&str; 4] = ["held.txt", "gone.pdf", "away.log", "odd.xyz"];
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum Shown {
+pub(super) enum Shown {
     Ask,
     Chat,
     Document,
@@ -26,7 +26,7 @@ enum Shown {
 
 /// The app showing a link to `/far/<file>` for each of `files`, from the outpost box wherever
 /// `shown` can be on one: an ask and a seed are the home's.
-fn linking(shown: Shown, files: &[&str]) -> World {
+pub(super) fn linking(shown: Shown, files: &[&str]) -> World {
     let links: Vec<String> = (files.iter())
         .map(|file| format!("[{file}](/far/{file})"))
         .collect();
@@ -98,7 +98,7 @@ fn outpost() -> OutpostInfo {
     }
 }
 
-fn follow(world: &mut World, shown: Shown, file: &str, line: usize) {
+pub(super) fn follow(world: &mut World, shown: Shown, file: &str, line: usize) {
     if shown != Shown::Terminal {
         world.gesture(|app| app.click(Target::role("link").name(file)));
         return world.settle();
@@ -120,7 +120,7 @@ fn follow(world: &mut World, shown: Shown, file: &str, line: usize) {
     world.settle();
 }
 
-fn notice(world: &World) -> Option<String> {
+pub(super) fn notice(world: &World) -> Option<String> {
     world.screen().find(Target::key("notice.text"))?.name
 }
 

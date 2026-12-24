@@ -224,7 +224,12 @@ pub(crate) fn area(state: &State, t: &Tokens, scale: f32, reduced: bool) -> El {
                 crate::asks::reads(state),
                 crate::machines::reads(state),
                 crate::artifact::tile::reads(state),
-                state.terminals.reads(),
+                (
+                    state.terminals.reads(),
+                    crate::files::player::revision(state),
+                    crate::files::player::enabled(state),
+                    state.pictures.full_video.is_some(),
+                ),
             ),
         ),
     );
@@ -1373,6 +1378,9 @@ fn tile(leaf: &Leaf, cx: &TileCx) -> El {
                 }
                 Some(TileKind::Surface) => {
                     crate::surface::tile_body(cx.state, &desktop.id, &leaf.id, params, t)
+                }
+                Some(TileKind::Video) => {
+                    crate::files::player::tile_body(cx.state, &desktop.id, &leaf.id, params, t)
                 }
                 None => empty(t, kind),
             }

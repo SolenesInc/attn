@@ -1,3 +1,4 @@
+use crate::nested::deep;
 use std::collections::HashMap;
 
 use super::ast::{Kind, NodeId, Text, Tree};
@@ -260,12 +261,14 @@ fn parse_blocks(parent: NodeId, reader: &mut Reader, pc: &mut Context) {
 }
 
 fn walk_block(source: &[u8], block: NodeId, pc: &mut Context) {
-    let mut child = pc.tree.first_child(block);
-    while let Some(node) = child {
-        walk_block(source, node, pc);
-        child = pc.tree.next_sibling(node);
-    }
-    parse_block(source, block, pc);
+    deep(|| {
+        let mut child = pc.tree.first_child(block);
+        while let Some(node) = child {
+            walk_block(source, node, pc);
+            child = pc.tree.next_sibling(node);
+        }
+        parse_block(source, block, pc);
+    })
 }
 
 struct LineBreak {

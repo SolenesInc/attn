@@ -676,3 +676,41 @@ async fn a_row_may_name_one_that_is_gone_as_the_go_daemon_leaves_them() {
     .unwrap();
     db.close().await;
 }
+
+#[test]
+fn files_outside_that_never_answer_hold_up_no_other_file() {
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .max_blocking_threads(1)
+        .build()
+        .unwrap();
+    let (answer, never) = std::sync::mpsc::channel::<()>();
+    let never = Arc::new(std::sync::Mutex::new(never));
+    runtime.block_on(async {
+        let (hanging, mut hangs) = tokio::sync::mpsc::unbounded_channel();
+        let stuck: Vec<_> = (0..20)
+            .map(|_| {
+                let (hanging, never) = (hanging.clone(), never.clone());
+                tokio::spawn(files::outside(move |_| {
+                    hanging.send(()).unwrap();
+                    never.lock().unwrap().recv().unwrap_err();
+                }))
+            })
+            .collect();
+        for _ in 0..20 {
+            hangs.recv().await.unwrap();
+        }
+        assert_eq!(files::run(|_| "own").await, "own");
+        assert_eq!(files::outside(|_| "other").await, "other");
+        drop(answer);
+        for one in stuck {
+            one.await.unwrap();
+        }
+    });
+}
+
+#[tokio::test]
+async fn started_file_work_ends_when_nobody_waits_for_it() {
+    let (told, done) = oneshot::channel();
+    drop(files::start(move |_| told.send("done")));
+    assert_eq!(done.await, Ok("done"));
+}

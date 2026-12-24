@@ -1,4 +1,4 @@
-use attn_markdown::attndoc::{export_markdown, import_markdown, marshal_canonical, parse_strict};
+use attn_markdown::attndoc::{canonical_text, export_markdown, import_markdown, parse_strict};
 use serde::Deserialize;
 
 const VECTORS: &str = include_str!("../../../internal/attndoc/testdata/markdown-vectors.json");
@@ -30,7 +30,7 @@ fn vectors() -> Vectors {
 fn import_reads_every_made_up_document_as_go_does() {
     for vector in vectors().imports {
         let doc = import_markdown(&vector.markdown);
-        assert_eq!(marshal_canonical(&doc), vector.doc, "{:?}", vector.markdown);
+        assert_eq!(canonical_text(&doc), vector.doc, "{:?}", vector.markdown);
         assert_eq!(
             export_markdown(&doc),
             vector.exported,

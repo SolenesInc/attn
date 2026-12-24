@@ -1,6 +1,7 @@
-use std::collections::{BTreeMap, HashSet};
+use std::collections::HashSet;
 
-use serde_json::Value;
+use crate::json::{Map, Value};
+use crate::nested::{Nested, deep};
 
 pub const SCHEMA_VERSION: i64 = 1;
 
@@ -9,13 +10,13 @@ pub struct Doc {
     pub v: i64,
     pub page: Option<Page>,
     pub blocks: Vec<Block>,
-    pub extra: BTreeMap<String, Value>,
+    pub extra: Map,
 }
 
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Page {
     pub width: Option<String>,
-    pub extra: BTreeMap<String, Value>,
+    pub extra: Map,
 }
 
 impl Page {
@@ -28,10 +29,10 @@ impl Page {
 pub struct Block {
     pub id: String,
     pub t: String,
-    pub attrs: BTreeMap<String, Value>,
+    pub attrs: Map,
     pub c: Vec<Run>,
-    pub kids: Vec<Block>,
-    pub extra: BTreeMap<String, Value>,
+    pub kids: Nested<Vec<Block>>,
+    pub extra: Map,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -51,10 +52,10 @@ impl Block {
         Self {
             id: id.into(),
             t: t.into(),
-            attrs: BTreeMap::new(),
+            attrs: Map::new(),
             c: Vec::new(),
-            kids: Vec::new(),
-            extra: BTreeMap::new(),
+            kids: Nested::new(),
+            extra: Map::new(),
         }
     }
 
@@ -71,10 +72,10 @@ impl Block {
         Self {
             id: id.into(),
             t: t.into(),
-            attrs: BTreeMap::new(),
+            attrs: Map::new(),
             c,
-            kids: Vec::new(),
-            extra: BTreeMap::new(),
+            kids: Nested::new(),
+            extra: Map::new(),
         }
     }
 
@@ -137,60 +138,70 @@ impl Doc {
 }
 
 fn find_block_ref<'a>(blocks: &'a [Block], id: &str) -> Option<&'a Block> {
-    for blk in blocks {
-        if blk.id == id {
-            return Some(blk);
+    deep(|| {
+        for blk in blocks {
+            if blk.id == id {
+                return Some(blk);
+            }
+            if let Some(found) = find_block_ref(&blk.kids, id) {
+                return Some(found);
+            }
         }
-        if let Some(found) = find_block_ref(&blk.kids, id) {
-            return Some(found);
-        }
-    }
-    None
+        None
+    })
 }
 
 fn find_block_loc(blocks: &[Block], parent: &str, id: &str) -> Option<(String, usize)> {
-    for (idx, blk) in blocks.iter().enumerate() {
-        if blk.id == id {
-            return Some((parent.to_owned(), idx));
+    deep(|| {
+        for (idx, blk) in blocks.iter().enumerate() {
+            if blk.id == id {
+                return Some((parent.to_owned(), idx));
+            }
+            if let Some(found) = find_block_loc(&blk.kids, &blk.id, id) {
+                return Some(found);
+            }
         }
-        if let Some(found) = find_block_loc(&blk.kids, &blk.id, id) {
-            return Some(found);
-        }
-    }
-    None
+        None
+    })
 }
 
 fn collect_ids(blocks: &[Block], out: &mut HashSet<String>) {
-    for blk in blocks {
-        out.insert(blk.id.clone());
-        collect_ids(&blk.kids, out);
-    }
+    deep(|| {
+        for blk in blocks {
+            out.insert(blk.id.clone());
+            collect_ids(&blk.kids, out);
+        }
+    })
 }
 
 fn count_words(blocks: &[Block]) -> usize {
-    let mut total = 0usize;
-    for blk in blocks {
-        for run in &blk.c {
-            total += run.text.split_whitespace().count();
+    deep(|| {
+        let mut total = 0usize;
+        for blk in blocks {
+            for run in &blk.c {
+                total += run.text.split_whitespace().count();
+            }
+            total += count_words(&blk.kids);
         }
-        total += count_words(&blk.kids);
-    }
-    total
+        total
+    })
 }
 
 fn blocks_have_sync_conflict(blocks: &[Block]) -> bool {
-    for blk in blocks {
-        if blk
-            .attrs
-            .get("sync_conflict")
-            .and_then(Value::as_bool)
-            .unwrap_or(false)
-        {
-            return true;
+    deep(|| {
+        for blk in blocks {
+            if blk
+                .attrs
+                .get("sync_conflict")
+                .and_then(Value::as_bool)
+                .unwrap_or(false)
+            {
+                return true;
+            }
+            if blocks_have_sync_conflict(&blk.kids) {
+                return true;
+            }
         }
-        if blocks_have_sync_conflict(&blk.kids) {
-            return true;
-        }
-    }
-    false
+        false
+    })
 }

@@ -1,3 +1,4 @@
+use crate::nested::deep;
 use std::sync::LazyLock;
 
 use regex::bytes::Regex;
@@ -164,12 +165,14 @@ pub(super) fn split_escaped_pipes(pc: &mut Context) {
 }
 
 fn collect_code_spans(node: NodeId, pc: &Context, spans: &mut Vec<NodeId>) {
-    if matches!(pc.tree.kind(node), Kind::CodeSpan) {
-        spans.push(node);
-    }
-    for child in pc.tree.children(node) {
-        collect_code_spans(child, pc, spans);
-    }
+    deep(|| {
+        if matches!(pc.tree.kind(node), Kind::CodeSpan) {
+            spans.push(node);
+        }
+        for child in pc.tree.children(node) {
+            collect_code_spans(child, pc, spans);
+        }
+    })
 }
 
 fn split_text(span: NodeId, text: NodeId, entries: &mut [EscapedPipeCell], pc: &mut Context) {

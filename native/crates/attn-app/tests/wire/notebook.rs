@@ -2702,6 +2702,18 @@ fn attndoc_opens_when_flag_is_off_and_surfaces_repair_notices_for_malformed_conf
         text.contains("invalid JSON"),
         "expected invalid JSON notice, got {text:?}"
     );
+    let (open, close) = ("{\"id\":\"b\",\"t\":\"quote\",\"kids\":[", "]}");
+    let deep = format!(
+        "{{\"v\":1,\"blocks\":[{}{}]}}\n",
+        open.repeat(4_000),
+        close.repeat(4_000)
+    );
+    let disk = Disk::with(&[("deep.attndoc", deep.as_str())]);
+    let too_deep = start_with(
+        &disk,
+        Some(row(vec![pane("a"), editor_tile("n", "deep.attndoc")])),
+    );
+    assert_eq!(main_tile_editor(&too_deep), deep);
     world.gesture(|d| {
         d.click(Target::key("notebook.tile.n.editor"));
         d.press("mod+a");

@@ -55,12 +55,13 @@ func TestAnAgentReadsAndCallsATileByWhatItShows(t *testing.T) {
 		"tile-doc":      {"markdown", doc},
 		"tile-machines": {"machines", ""},
 		"tile-mail":     {"module", `{"module":"mail","screen":"inbox"}`},
+		"tile-video":    {"video", "/recordings/demo.mp4"},
 	} {
 		dockTile(t, m.app, desktop, id, tile[0], tile[1])
 	}
 	listed := listedTiles(t, m.cli)
 	for id, want := range map[string][2]string{
-		"tile-seed": {"seed", "Fix the flaky checkout test"}, "tile-doc": {"markdown", "plan.md"},
+		"tile-seed": {"seed", "Fix the flaky checkout test"}, "tile-doc": {"markdown", "plan.md"}, "tile-video": {"video", "demo.mp4"},
 		"tile-machines": {"machines", "Machines"}, "tile-mail": {"module", "mail/inbox"},
 	} {
 		if got := listed[id]; got.Kind != want[0] || got.Title != want[1] || got.DesktopID != desktop.ID {

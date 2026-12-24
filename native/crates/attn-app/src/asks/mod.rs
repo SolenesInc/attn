@@ -30,8 +30,8 @@ use place::{answer_with, brief, subject_adds, taken};
 pub(crate) use place::{part, reads};
 pub(crate) use saving::{follow_drafts, poll as keep_drafts};
 pub(crate) use view::{
-    ChipLevel, chip, chip_widths, document, follow_href, open_command_key, panel_surface_key,
-    preview, run_scoped, sheet, title_button,
+    ChipLevel, chip, chip_widths, document, follow_href, open_command_key, panel_key,
+    panel_surface_key, preview, run_scoped, sheet, title_button,
 };
 
 pub(crate) const SETTING: &str = "asks_enabled";

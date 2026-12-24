@@ -3,6 +3,7 @@ use super::delimiter::{LastDelimiterBeforeLink, process_delimiters};
 use super::parser::Context;
 use super::text::{BlockReader, Segment};
 use super::util::{is_blank, is_punct, is_space, to_link_reference};
+use crate::nested::deep;
 
 const MAX_LABEL_LENGTH: usize = 999;
 
@@ -140,9 +141,11 @@ pub(super) fn parse_link(
 }
 
 fn contains_link(pc: &Context, first: Option<NodeId>) -> bool {
-    std::iter::successors(first, |&node| pc.tree.next_sibling(node)).any(|node| {
-        matches!(pc.tree.kind(node), Kind::Link { .. })
-            || contains_link(pc, pc.tree.first_child(node))
+    deep(|| {
+        std::iter::successors(first, |&node| pc.tree.next_sibling(node)).any(|node| {
+            matches!(pc.tree.kind(node), Kind::Link { .. })
+                || contains_link(pc, pc.tree.first_child(node))
+        })
     })
 }
 
