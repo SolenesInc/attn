@@ -75,7 +75,7 @@ func TestNoBotStartsWhileAttnCannotReadItsKeyAndItsMessageGoesOutOnContinueOnceT
 	r.refused("bot new", command.BotNewArgs{Name: "Quill"}, "", refusal)
 	r.say(r.bot.SessionID, "which receipts came in?")
 	r.awaitRow(r.bot.SessionID, func(row chatRow) bool {
-		return row.Tag == "end" && row.Reason == "not_started" && row.Message == refusal
+		return row.Tag == "end" && row.NotStarted && row.Message == refusal
 	})
 	mark := len(r.app.Log())
 	ordinary := acpChat(t, r.world, r.app, fakeagent.Claude, "find the flaky test")

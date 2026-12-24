@@ -3575,6 +3575,9 @@ type ChatEndRow struct {
 	// Ms corresponds to the JSON schema field "ms".
 	Ms *int `json:"ms,omitempty,omitzero"`
 
+	// NotStarted corresponds to the JSON schema field "notStarted".
+	NotStarted *bool `json:"notStarted,omitempty,omitzero"`
+
 	// Outcome corresponds to the JSON schema field "outcome".
 	Outcome ChatRunOutcome `json:"outcome"`
 

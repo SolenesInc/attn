@@ -813,9 +813,9 @@ func (c *Chat) startFailed(ctx context.Context, reason error) {
 		if err != nil {
 			return
 		}
-		cut := chatlog.End{Outcome: chatlog.CutShort, Reason: unsent.Reason, Message: unsent.Message, Harness: unsent.Harness, At: c.Now()}
+		cut := chatlog.End{Outcome: chatlog.CutShort, NotStarted: true, Message: unsent.Message, Harness: unsent.Harness, At: c.Now()}
 		if !open {
-			cut.Outcome, cut.Reason, cut.Message = chatlog.Answered, "", ""
+			cut.Outcome, cut.NotStarted, cut.Message = chatlog.Answered, false, ""
 		}
 		b.Entries = append(b.Entries, chatlog.Add{ID: "end/after/" + head.Journal.Host, Data: cut})
 	}
@@ -858,7 +858,7 @@ func (c *Chat) startFailed(ctx context.Context, reason error) {
 
 // NotStarted ends the run of words that no agent read, because id's agent did not start.
 func NotStarted(id harness.ID, why string) chatlog.End {
-	return chatlog.End{Outcome: chatlog.Failed, StopReason: StopUnsent, Reason: chatlog.ReasonNotStarted, Message: why, Harness: string(id)}
+	return chatlog.End{Outcome: chatlog.Failed, StopReason: StopUnsent, NotStarted: true, Message: why, Harness: string(id)}
 }
 
 // Unsent gives back each stored input, whose run ends as end says.

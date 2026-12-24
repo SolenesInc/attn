@@ -70,7 +70,7 @@ func (fx *effects) settleCompaction(end *chatlog.End) {
 	}
 	fx.st.Compacted(asked, failed)
 	if end.Outcome == chatlog.Failed {
-		end.Outcome, end.StopReason, end.Reason, end.Message = chatlog.Answered, "", "", ""
+		end.Outcome, end.StopReason, end.NotStarted, end.Message = chatlog.Answered, "", false, ""
 	}
 }
 

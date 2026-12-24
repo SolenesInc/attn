@@ -597,7 +597,7 @@ func (h *handler) failStart(s *step, got received, err error) {
 	s.Input(chatlog.Move{ID: in.ID, To: chatlog.InputUnsent})
 	h.openRun(s, in, got.At)
 	end := failedEnd(err)
-	end.StopReason, end.Reason, end.Harness = chat.StopUnsent, cmp.Or(end.Reason, chatlog.ReasonNotStarted), string(h.harness.def.ID())
+	end.StopReason, end.NotStarted, end.Harness = chat.StopUnsent, true, string(h.harness.def.ID())
 	h.endRun(s, got, end)
 	if len(s.stored) > 1 {
 		inputs, entries := chat.Unsent(s.stored[1:], end, got.At)

@@ -28,20 +28,21 @@ type chatRow struct {
 	Author struct {
 		ID string `json:"id"`
 	} `json:"author"`
-	Status    string `json:"status"`
-	Outcome   string `json:"outcome"`
-	Message   string `json:"message"`
-	Reason    string `json:"reason"`
-	Harness   string `json:"harness"`
-	From      int64  `json:"from"`
-	To        int64  `json:"to"`
-	RequestID string `json:"requestId"`
-	Subject   string `json:"subject"`
-	Summary   string `json:"summary"`
-	At        int64  `json:"at"`
-	Ms        int64  `json:"ms"`
-	Waiting   int    `json:"waiting"`
-	Approval  *struct {
+	Status     string `json:"status"`
+	Outcome    string `json:"outcome"`
+	Message    string `json:"message"`
+	Reason     string `json:"reason"`
+	NotStarted bool   `json:"notStarted"`
+	Harness    string `json:"harness"`
+	From       int64  `json:"from"`
+	To         int64  `json:"to"`
+	RequestID  string `json:"requestId"`
+	Subject    string `json:"subject"`
+	Summary    string `json:"summary"`
+	At         int64  `json:"at"`
+	Ms         int64  `json:"ms"`
+	Waiting    int    `json:"waiting"`
+	Approval   *struct {
 		State    string                 `json:"state"`
 		Commands [][]string             `json:"commands"`
 		Choices  [][]int                `json:"choices"`

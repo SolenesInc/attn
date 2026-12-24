@@ -331,7 +331,7 @@ describe('a live chat', () => {
               id: 'e',
               entry: 2,
               outcome: 'failed',
-              reason: 'not_started',
+              notStarted: true,
               harness: 'claude',
               message: 'no claude executable is installed',
             },

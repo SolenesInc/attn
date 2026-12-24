@@ -74,8 +74,8 @@ func (h *handler) finishCompactRun(s *step, end *chatlog.End) {
 		}
 		s.Compacted(h.turn.CompactInput, failed)
 	}
-	if end.Outcome != chatlog.Answered && (end.Reason == "" || end.Reason == chatlog.ReasonNotStarted) {
-		end.Outcome, end.Reason, end.Message = chatlog.Answered, "", ""
+	if end.Outcome != chatlog.Answered && end.Reason == "" {
+		end.Outcome, end.NotStarted, end.Message = chatlog.Answered, false, ""
 	}
 }
 

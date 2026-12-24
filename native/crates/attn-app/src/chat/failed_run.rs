@@ -32,7 +32,7 @@ pub(super) fn of(facts: &Facts, session: &str, chat: &Chat, row: &Row) -> Option
         return None;
     }
     let retry = super::talk::ended_unanswered(chat).is_some_and(|last| last.id() == row.id());
-    if text(row.value(), "reason") != "not_started" {
+    if row.value().get("notStarted").and_then(Value::as_bool) != Some(true) {
         return Some(FailedRun {
             heading: "The run failed".into(),
             step: None,

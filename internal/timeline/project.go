@@ -186,7 +186,7 @@ func place(entries []chatlog.Entry, o Options) (items []placed, held map[string]
 			items = append(items, placed{id: e.ID, seq: e.Seq, end: true})
 			switch {
 			case d.Outcome != chatlog.Answered:
-				p.row = protocol.ChatEndRow{Tag: "end", ID: e.ID, Entry: int(e.Seq), Outcome: protocol.ChatRunOutcome(d.Outcome), Message: optional(endMessage(d)), Reason: optional(d.Reason), Harness: optional(d.Harness), RateLimit: rateLimit(d.RateLimit), At: nonzero(d.At), Ms: run.lasted(d.At)}
+				p.row = protocol.ChatEndRow{Tag: "end", ID: e.ID, Entry: int(e.Seq), Outcome: protocol.ChatRunOutcome(d.Outcome), Message: optional(endMessage(d)), Reason: optional(d.Reason), NotStarted: truthy(d.NotStarted), Harness: optional(d.Harness), RateLimit: rateLimit(d.RateLimit), At: nonzero(d.At), Ms: run.lasted(d.At)}
 				items = append(items, p)
 			case run.entry != 0:
 				p.row = protocol.ChatTurnRow{Tag: "turn", ID: e.ID, Entry: int(e.Seq), At: nonzero(d.At), Ms: run.lasted(d.At)}

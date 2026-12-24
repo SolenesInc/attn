@@ -878,6 +878,23 @@ fn a_run_that_failed_ends_on_a_card_whose_retry_continues_the_newest_and_a_stopp
 }
 
 #[test]
+fn a_start_that_a_signed_out_agent_refused_shows_the_card_of_an_agent_that_did_not_start() {
+    let refused = json!({"_tag": "end", "id": "e2", "entry": 2, "outcome": "failed", "reason": "signed_out",
+        "notStarted": true, "harness": "codex", "message": "Authentication required"});
+    let mut world = start(Daemon::scripted());
+    let rows = json!([{"_tag": "user", "id": "u1", "entry": 1, "text": "Go on"}, refused]);
+    emit(&mut world, 1, true, timeline(rows, idle()));
+
+    let named = |part: &str| {
+        let key = Target::key(format!("tile.c.chat.failed.e2.{part}"));
+        world.screen().get(key).name.unwrap_or_default()
+    };
+    assert_eq!(named("card"), "Codex did not start");
+    assert_eq!(named("step"), "Start the Codex conversation, failed");
+    assert_eq!(named("error"), "Authentication required");
+}
+
+#[test]
 fn an_open_subagent_s_row_reads_its_calls_again_as_the_subagent_makes_and_ends_them() {
     fn read(id: &str, entry: i64, kind: &str, status: &str, subject: &str) -> Value {
         json!({"_tag": "call", "id": id, "entry": entry, "kind": kind, "name": "Tool",

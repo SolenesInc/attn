@@ -379,7 +379,7 @@ func TestAChatWhoseAgentCannotStartShowsTheWordsFailedAndContinueSendsThemAgain(
 	}
 	requireTalked(t, "a send", talkToChat(app, "words-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-1", SessionID: protocol.SessionID(session), Text: "hello", Pictures: []string{pasted}}))
 	end := screen.awaitRow(func(r chatRow) bool { return r.Tag == "end" && r.Outcome == "failed" })
-	if end.Reason != "not_started" || end.Harness != "claude" || !strings.Contains(end.Message, gone) {
+	if !end.NotStarted || end.Harness != "claude" || !strings.Contains(end.Message, gone) {
 		t.Fatalf("the words an agent that could not start never took end as %+v, want a failed run that says why", end)
 	}
 	if read := s.Attn("session", "transcript", session); !strings.Contains(read.Stdout, "attn could not start the agent: ") {
