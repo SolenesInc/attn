@@ -578,7 +578,7 @@ try {
     await openCapture();
     await clickPanel({ key: 'capture.recent' });
     await state({ view: 'recent' });
-    await state({ recentRows: { $some: { captureId, text: '', files: ['Pasted screenshot'] } } });
+    await state({ recentRows: { $some: { captureId, text: '', files: ['Pasted screenshot.png'] } } });
     await key('escape'); await key('escape'); await hidden();
   });
   await runner.step('restart_restores_draft_image_and_binding', async () => {
@@ -610,7 +610,7 @@ try {
       nativeFindings.push(new Error('A draft restored after a restart that cut its upload short must send; it stays Saving with no error (seed s-k99tv3); the scenario removes the draft to go on'));
       runner.writeJson('restored-send-stuck.json', await state());
       await client.quitApp();
-      fs.rmSync(path.join(dataDirForInstance(instance), "quick-capture-drafts"), { recursive: true, force: true });
+      fs.rmSync(path.join(dataDirForInstance(instance), "drafts"), { recursive: true, force: true });
       await client.launchFreshApp();
       await client.waitForReady(20_000);
       await panel.waitForManifest(20_000);

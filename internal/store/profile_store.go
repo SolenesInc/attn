@@ -1297,13 +1297,6 @@ func (p ProfileStore) QuickCaptures(limit int, cursor string) ([]protocol.QuickC
 	return p.store.QuickCaptures(p.profileID, limit, cursor)
 }
 
-func (p ProfileStore) QuickCaptureDraftAssets() ([]protocol.QuickCaptureDraftAsset, error) {
-	if !p.valid() {
-		return nil, ErrProfileRequired
-	}
-	return p.store.QuickCaptureDraftAssets(p.profileID)
-}
-
 func (p ProfileStore) Attachment(id string) (*StoredAttachment, error) {
 	if !p.valid() {
 		return nil, ErrProfileRequired

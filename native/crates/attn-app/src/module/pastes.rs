@@ -8,7 +8,7 @@ use attn_tile::{Called, Data};
 use rune::{ClipboardImage, Tx};
 
 use crate::State;
-use crate::asks::attach::{Chunked, Uploaded, upload};
+use crate::uploads::{Chunked, Uploaded, read_png, upload};
 
 /// Pictures pasted into module screens' fields on their way to the home, and the commands each
 /// screen ran meanwhile, by the screen.
@@ -80,11 +80,7 @@ fn send(
         name: src.clone(),
         size: png.len() as u64,
         wanted: Box::new(|_| true),
-        read: Box::new(move |_, offset| {
-            let start = (offset as usize).min(png.len());
-            let end = (start + crate::asks::attach::CHUNK as usize).min(png.len());
-            Ok(png[start..end].to_vec())
-        }),
+        read: read_png(png),
         ended: Box::new(move |state, how, tx| arrived(state, &at, &sent, how, tx)),
     };
     upload(state, Rc::new(file), 0, tx);

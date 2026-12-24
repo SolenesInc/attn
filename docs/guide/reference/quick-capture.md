@@ -40,8 +40,11 @@ your profile.
 To attach files, paste them or drop them on the panel. A pasted screenshot works
 too. Each file shows in the panel, with a button to remove it.
 
-Your draft stays through hiding the panel and restarting the app. To throw a
-draft away, open **Recent** and click **Discard draft**.
+Your draft stays through hiding the panel, restarting the app, and losing the
+connection. Attn reads a file you drop or paste from where it is while it
+uploads, so leave the file there until you have sent the message. If you are not
+connected, the upload starts when Attn connects again. To throw a draft away,
+open **Recent** and click **Discard draft**.
 
 ## What the agent receives
 

@@ -19,6 +19,7 @@ pub(super) struct Drafts(Arc<Mutex<Held>>);
 struct Held {
     drafts: BTreeMap<Owner, Draft>,
     files: BTreeMap<String, DraftFile>,
+    bytes: BTreeMap<String, Vec<u8>>,
 }
 
 pub(super) fn draft(kind: &str, id: &str, generation: i64) -> Draft {
@@ -33,8 +34,12 @@ pub(super) fn draft(kind: &str, id: &str, generation: i64) -> Draft {
 }
 
 pub(super) fn pushed(draft: Draft) -> DraftUpdatedMessage {
+    let profile_id = match draft.owner.kind.as_str() {
+        "quick_capture" => draft.owner.id.clone(),
+        _ => "work".into(),
+    };
     DraftUpdatedMessage {
-        profile_id: "work".into(),
+        profile_id,
         draft,
         ..DraftUpdatedMessage::new()
     }
@@ -46,6 +51,7 @@ fn names(draft: &Draft) -> Vec<&String> {
         let answered = (ask.answers.iter()).flat_map(|a| a.attachments.iter().flatten());
         ask.attachments.iter().flatten().chain(answered)
     })
+    .chain((draft.quick_capture.iter()).flat_map(|capture| capture.attachments.iter().flatten()))
     .collect()
 }
 
@@ -132,27 +138,69 @@ impl Drafts {
         });
     }
 
-    fn put(&self, put: &Request) -> (Value, Vec<DraftUpdatedMessage>) {
-        let bytes = base64::engine::general_purpose::STANDARD
+    /// The bytes that arrived of a file.
+    pub(super) fn bytes(&self, file: &str) -> Option<Vec<u8>> {
+        self.0.lock().unwrap().bytes.get(file).cloned()
+    }
+
+    /// The file, once the home has all of it.
+    pub(super) fn whole(&self, file: &str) -> Option<Attachment> {
+        let held = self.0.lock().unwrap();
+        let held = held.files.get(file).filter(|held| held.ready)?;
+        Some(held.attachment.clone())
+    }
+
+    pub(super) fn has(&self, file: &str) -> bool {
+        self.whole(file).is_some()
+    }
+
+    pub(super) fn restore(&self, file: &str, bytes: Vec<u8>) {
+        self.0.lock().unwrap().bytes.insert(file.to_owned(), bytes);
+    }
+
+    pub(super) fn discard(&self, file: &str) {
+        let mut held = self.0.lock().unwrap();
+        held.files.remove(file);
+        held.bytes.remove(file);
+    }
+
+    /// Takes a chunk as the home does: one it has some of adds only the rest, and the answer says
+    /// how much of the file is there.
+    pub(super) fn put(&self, put: &Request) -> (Value, Vec<DraftUpdatedMessage>) {
+        let chunk = base64::engine::general_purpose::STANDARD
             .decode(put["data_base64"].as_str().unwrap())
             .unwrap();
-        let next_offset = put["offset"].as_i64().unwrap() + bytes.len() as i64;
+        let offset = put["offset"].as_u64().unwrap() as usize;
         let id = put["attachment_id"].as_str().unwrap().to_owned();
-        self.0.lock().unwrap().files.insert(
-            id.clone(),
-            DraftFile {
+        let name = put["name"].as_str().unwrap().to_owned();
+        let next_offset = {
+            let mut held = self.0.lock().unwrap();
+            let bytes = held.bytes.entry(id.clone()).or_default();
+            assert!(offset <= bytes.len(), "a chunk past what arrived of {name}");
+            let had = (bytes.len() - offset).min(chunk.len());
+            assert!(bytes[offset..offset + had] == chunk[..had]);
+            bytes.extend_from_slice(&chunk[had..]);
+            let size = bytes.len() as i64;
+            let ready = held.files.get(&id).is_some_and(|file| file.ready);
+            let file = DraftFile {
                 attachment: Attachment {
                     id: id.clone(),
-                    name: put["name"].as_str().unwrap().into(),
-                    media_type: "image/png".into(),
-                    bytes: next_offset,
+                    media_type: if name.ends_with(".png") {
+                        "image/png".into()
+                    } else {
+                        "application/octet-stream".into()
+                    },
+                    name,
+                    bytes: size,
                 },
-                ready: put["final"] == true,
-            },
-        );
+                ready: ready || put["final"] == true,
+            };
+            held.files.insert(id.clone(), file);
+            size
+        };
         let result = message(AttachmentResultMessage {
             request_id: put["request_id"].as_str().unwrap().into(),
-            profile_id: "work".into(),
+            profile_id: (put["profile_id"].as_str()).unwrap_or("work").into(),
             success: true,
             result: Some(AttachmentResult {
                 upload: Some(AttachmentPutResult {

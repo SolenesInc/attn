@@ -34,7 +34,7 @@ impl LastProfile {
         if scoped && kept.id.as_ref() != Some(selected) {
             let written = serde_json::to_vec(selected)
                 .map_err(|e| e.to_string())
-                .and_then(|bytes| crate::quick_capture::draft::commit(&kept.path, &bytes));
+                .and_then(|bytes| crate::durable::commit(&kept.path, &bytes));
             if let Err(why) = written {
                 eprintln!(
                     "attn-app: the profile this app shows was not kept for its next launch: {why}"

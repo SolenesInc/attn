@@ -10,9 +10,9 @@ use rune::{El, Tx};
 
 use super::talk;
 use crate::State;
-use crate::asks::attach::file_name;
 use crate::files::brought_name;
 use crate::shell::Holder;
+use crate::uploads::file_name;
 
 #[derive(Clone, Debug)]
 pub(super) struct Attached {

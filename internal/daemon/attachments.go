@@ -307,22 +307,22 @@ func (d *Daemon) attachmentPut(profileID string, msg *protocol.AttachmentPutMess
 	if msg.Offset > size {
 		return nil, fmt.Errorf("next_offset=%d, asked for %d", size, msg.Offset)
 	}
-	if msg.Offset < size || immutable {
-		if len(data) > size-msg.Offset {
-			return nil, fmt.Errorf("replayed chunk extends past next_offset=%d", size)
-		}
-		prior := make([]byte, len(data))
-		if _, err := f.ReadAt(prior, int64(msg.Offset)); err != nil {
+	replayed, coming := data, []byte(nil)
+	if held := size - msg.Offset; len(data) > held {
+		replayed, coming = data[:held], data[held:]
+	}
+	prior := make([]byte, len(replayed))
+	if _, err := f.ReadAt(prior, int64(msg.Offset)); err != nil {
+		return nil, err
+	}
+	if !bytes.Equal(replayed, prior) || immutable && len(coming) > 0 {
+		return nil, fmt.Errorf("attachment %s conflicting bytes at offset %d", msg.AttachmentID, msg.Offset)
+	}
+	if len(coming) > 0 {
+		if _, err := f.WriteAt(coming, int64(size)); err != nil {
 			return nil, err
 		}
-		if !bytes.Equal(data, prior) {
-			return nil, fmt.Errorf("attachment %s conflicting bytes at offset %d", msg.AttachmentID, msg.Offset)
-		}
-	} else {
-		if _, err := f.WriteAt(data, int64(msg.Offset)); err != nil {
-			return nil, err
-		}
-		size += len(data)
+		size += len(coming)
 	}
 	if immutable {
 		return &protocol.AttachmentPutResult{NextOffset: size, Attachment: &a.Attachment}, nil

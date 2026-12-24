@@ -30,6 +30,7 @@ mod dispatch;
 mod draft_keeping;
 mod draft_local;
 mod draft_sync;
+mod durable;
 mod editor;
 mod file_openers;
 mod files;
@@ -91,6 +92,7 @@ mod tile_agent;
 mod tile_kinds;
 mod title_bar;
 mod update_run;
+mod uploads;
 mod vim;
 mod visibility;
 mod warnings;
@@ -218,8 +220,8 @@ impl State {
         self.shared.set_logo_cache_dir(dir);
     }
 
-    pub fn copy_drafts_in(&mut self, dir: std::path::PathBuf) {
-        self.shared.set_draft_copies(dir);
+    pub fn copy_drafts_in(&mut self, data_dir: &std::path::Path) {
+        self.shared.set_draft_copies(draft_local::root(data_dir));
     }
 
     pub fn measure_frames(&mut self, cost: scripts::FrameCost) {

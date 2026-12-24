@@ -1,16 +1,18 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use attn_client::Facts;
-use attn_protocol::{AskAnswer, AskDraft};
+use attn_protocol::{AskAnswer, AskDraft, AttachmentOwner};
 use rune::{TextEdit, Tx};
 use serde_json::Value;
 
-use super::{Answer, Draft, Stop, attach};
+use super::attach::{self, Attached};
+use super::{Answer, Draft, Stop};
 use crate::State;
-use crate::draft_keeping::{Keeping, Kept, follow, joined, save_due};
+use crate::draft_keeping::{Keeping, Kept, adopt_text, follow, joined, save_due};
 use crate::draft_local::{LocalCopy, Place};
+use crate::uploads::{Attaching, File, carry_on, copy_with_files, follow_files, pasted};
 
-fn restored_files(stored: &AskDraft) -> Vec<attach::File> {
+fn restored_files(stored: &AskDraft) -> Vec<Attached> {
     let on_note = stored
         .attachments
         .iter()
@@ -24,7 +26,10 @@ fn restored_files(stored: &AskDraft) -> Vec<attach::File> {
     });
     on_note
         .chain(on_questions)
-        .map(|(id, stop)| attach::File::named_by_draft(id, stop))
+        .map(|(id, stop)| Attached {
+            stop,
+            file: File::named_by_draft(id),
+        })
         .collect()
 }
 
@@ -75,47 +80,31 @@ pub(crate) fn poll(state: &mut State, now: f64, tx: &mut Tx) -> bool {
         return false;
     };
     let mut changed = false;
-    let (mut due, mut arrived, mut coming) = (Vec::new(), Vec::new(), Vec::new());
+    let (mut due, mut moved) = (Vec::new(), Vec::new());
     for (id, draft) in &mut state.window.asks.drafts {
         let Some(followed) = follow(draft, id, (&facts, root), None, now) else {
             continue;
         };
         changed |= followed.changed;
         due.push((id.clone(), followed.due));
-        if !followed.reached {
-            continue;
-        }
-        let held = (facts.drafts.get(Draft::KIND, id)).and_then(|stored| stored.files.as_deref());
-        let mut came = false;
-        for file in &mut draft.files {
-            came |= file.arrived(held.unwrap_or_default());
-            if file.uploading() && draft.keeping.carry(&file.id) {
-                coming.push((id.clone(), file.id.clone()));
-            }
-        }
-        if came {
-            arrived.push(id.clone());
+        if followed.reached {
+            let held = facts.drafts.get(Draft::KIND, id);
+            let files = held.and_then(|stored| stored.files.as_deref());
+            moved.push((id.clone(), follow_files(draft, files.unwrap_or_default())));
         }
     }
-    changed |= !arrived.is_empty();
+    changed |= moved.iter().any(|(_, files)| files.arrived);
     save_due::<Draft>(state, due, tx);
-    for (ask, file) in coming {
-        attach::put(state, ask, file, tx);
-    }
-    for ask in arrived {
-        super::uploaded(state, &ask, tx);
+    for (ask, files) in moved {
+        carry_on::<Draft>(state, &ask, files, tx);
     }
     changed
 }
 
-fn adopt_text(edit: &mut TextEdit, text: &str) {
-    if edit.text != text {
-        edit.replace_text(text);
-    }
-}
-
 impl Kept for Draft {
     const KIND: &'static str = "ask";
+
+    type Keeper = State;
 
     fn find<'a>(state: &'a mut State, ask: &str) -> Option<&'a mut Draft> {
         state.window.asks.drafts.get_mut(ask)
@@ -131,14 +120,9 @@ impl Kept for Draft {
             .entry(ask.to_owned())
             .or_default();
         draft.adopt(&copy.draft);
-        for file in &mut draft.files {
-            if let Some(path) = copy.sources.get(&file.id) {
-                file.resume_from_path(path);
-            } else if copy.uploading.contains(&file.id)
-                && let Ok(png) = std::fs::read(place.bytes_at(&file.id))
-            {
-                file.resume_from_png(png.into(), &state.pictures);
-            }
+        for at in &mut draft.files {
+            let picture = |png| attach::drawn(&state.pictures, png);
+            at.file.resume(place, &copy, picture);
         }
         draft.keeping = Keeping::unconfirmed(&state.facts.drafts.profile, copy);
     }
@@ -166,26 +150,15 @@ impl Kept for Draft {
     }
 
     fn copy(&self, form: &Value) -> LocalCopy {
-        LocalCopy {
-            draft: form.clone(),
-            uploading: (self.pasted().iter())
-                .map(|(id, _)| (*id).to_owned())
-                .collect(),
-            sources: (self.files.iter())
-                .filter_map(|file| Some((file.id.clone(), file.coming_from()?.to_owned())))
-                .collect(),
-            ..LocalCopy::default()
-        }
+        copy_with_files(self, LocalCopy::of(form))
     }
 
     fn in_transit(&self) -> bool {
-        self.files.iter().any(attach::File::uploading)
+        self.files().any(File::only_here)
     }
 
     fn pasted(&self) -> Vec<(&str, &[u8])> {
-        (self.files.iter())
-            .filter_map(|file| Some((file.id.as_str(), file.coming_png()?)))
-            .collect()
+        pasted(self)
     }
 
     fn adopt(&mut self, form: &Value) {
@@ -212,12 +185,14 @@ impl Kept for Draft {
         self.files = restored_files(&stored)
             .into_iter()
             .map(|next| {
-                let Some(at) = before.iter().position(|file| file.id == next.id) else {
+                let same = |held: &Attached| held.file.id == next.file.id;
+                let Some(at) = before.iter().position(same) else {
                     return next;
                 };
-                let mut file = before.swap_remove(at);
-                file.stop = next.stop;
-                file
+                Attached {
+                    stop: next.stop,
+                    file: before.swap_remove(at).file,
+                }
             })
             .collect();
     }
@@ -239,11 +214,36 @@ impl Kept for Draft {
         }
         let note = joined(&theirs.note.text, &self.note.text);
         adopt_text(&mut self.note, &note);
-        for file in theirs.files {
-            if self.files.iter().all(|ours| ours.id != file.id) {
-                self.files.push(file);
+        for theirs in theirs.files {
+            if self.files().all(|ours| ours.id != theirs.file.id) {
+                self.files.push(theirs);
             }
         }
+    }
+}
+
+impl Attaching for Draft {
+    fn files(&self) -> impl Iterator<Item = &File> {
+        self.files.iter().map(|at| &at.file)
+    }
+
+    fn files_mut(&mut self) -> impl Iterator<Item = &mut File> {
+        self.files.iter_mut().map(|at| &mut at.file)
+    }
+
+    fn owner(&self, ask: &str) -> AttachmentOwner {
+        AttachmentOwner {
+            kind: "ask".into(),
+            id: ask.to_owned(),
+        }
+    }
+
+    fn settled(state: &mut State, ask: &str, tx: &mut Tx) {
+        super::uploaded(state, ask, tx);
+    }
+
+    fn say(state: &mut State, ask: &str, said: String) {
+        state.window.asks.error = Some((ask.to_owned(), said));
     }
 }
 
@@ -253,7 +253,7 @@ impl Draft {
     }
 
     fn kept_answers(&self) -> Vec<AskAnswer> {
-        let attached = self.files.iter().filter_map(|f| match &f.stop {
+        let attached = self.files.iter().filter_map(|at| match &at.stop {
             Stop::Question(key) => Some(key),
             Stop::Note => None,
         });

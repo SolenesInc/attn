@@ -1240,17 +1240,8 @@ model QuickCaptureRecord {
   attachments: Attachment[];
   read_at?: string;
 }
-enum QuickCaptureDraftState { staged, ready }
-model QuickCaptureDraftAsset {
-  capture_id: string;
-  attachment_id: string;
-  name: string;
-  state: QuickCaptureDraftState;
-  next_offset: safeint;
-}
 model QuickCaptureListResult {
   items: QuickCaptureRecord[];
-  draft_assets: QuickCaptureDraftAsset[];
   next_cursor?: string;
 }
 @extension("x-on", #{ home: true })
@@ -7271,12 +7262,13 @@ enum DraftKind {
   chat: "chat",
   ask: "ask",
   annotations: "annotations",
+  quick_capture: "quick_capture",
 }
 
-// Where a draft belongs. id names a chat's session, an ask, or the session whose
-// terminal is annotated. A chat's draft goes when the chat closes, an ask's when
-// the ask is answered or closed, and a session's annotations when attn forgets
-// the session.
+// Where a draft belongs. id names a chat's session, an ask, the session whose
+// terminal is annotated, or the profile a quick capture is written in. A chat's
+// draft goes when the chat closes, an ask's when the ask is answered or closed,
+// and a session's annotations when attn forgets the session.
 model DraftOwner {
   kind: DraftKind;
   id: string;
@@ -7292,6 +7284,7 @@ model Draft {
   chat?: ChatDraft;
   ask?: AskDraft;
   annotations?: AnnotationsDraft;
+  quick_capture?: QuickCaptureDraft;
   // The files the draft names that were uploaded with attachment_put, as the
   // daemon holds them now. The daemon fills it in and ignores it in a save.
   files?: DraftFile[];
@@ -7307,6 +7300,15 @@ model DraftFile {
 model AskDraft {
   answers: AskAnswer[];
   note?: string;
+  attachments?: string[];
+}
+
+// A quick capture not sent. It is sent under capture_id, which owns its files.
+// Without member_id it goes to the profile's chief.
+model QuickCaptureDraft {
+  capture_id: string;
+  text: string;
+  member_id?: string;
   attachments?: string[];
 }
 

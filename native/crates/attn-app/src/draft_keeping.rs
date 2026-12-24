@@ -1,15 +1,17 @@
 use std::collections::HashSet;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use attn_client::{Connection, Facts};
 use attn_protocol::{Draft, DraftSaveMessage, DraftSaveResultMessage};
-use rune::Tx;
+use rune::{TextEdit, Tx};
+use serde::Serialize;
 use serde_json::{Value, json};
 
 use crate::State;
 use crate::draft_local::{LocalCopy, Place};
 use crate::draft_sync::{DraftSync, Due, Meeting, PAUSE, Saved};
+use crate::requests::Answer;
 
 /// How one draft is kept: every change goes to this machine's disk, what is there goes to the
 /// daemon, and it leaves the disk when the daemon has all of it.
@@ -25,19 +27,55 @@ pub(crate) struct Keeping {
     transfers: HashSet<String>,
 }
 
+/// A window that keeps drafts: one of attn's own, or Quick Capture's panel.
+pub(crate) trait Keeper: Sized + 'static {
+    fn facts(&self) -> &Facts;
+
+    /// The folder that holds the drafts the daemon has not confirmed.
+    fn draft_copies(&self) -> Option<PathBuf>;
+
+    fn ask<M: Serialize>(
+        &mut self,
+        build: impl FnOnce(String) -> M,
+        then: impl FnOnce(&mut Self, Answer, &mut Tx) + 'static,
+        tx: &mut Tx,
+    );
+}
+
+impl Keeper for State {
+    fn facts(&self) -> &Facts {
+        &self.facts
+    }
+
+    fn draft_copies(&self) -> Option<PathBuf> {
+        self.shared.draft_copies().map(Path::to_owned)
+    }
+
+    fn ask<M: Serialize>(
+        &mut self,
+        build: impl FnOnce(String) -> M,
+        then: impl FnOnce(&mut State, Answer, &mut Tx) + 'static,
+        tx: &mut Tx,
+    ) {
+        State::ask(self, build, then, tx);
+    }
+}
+
 /// Something the user writes that is kept as a draft until it is sent. Its form is what the daemon
 /// keeps, and is null while nothing is written.
-pub(crate) trait Kept: Sized {
+pub(crate) trait Kept: Sized + 'static {
     /// The kind of its owner, which also names its content in a [`Draft`].
     const KIND: &'static str;
 
-    fn find<'a>(state: &'a mut State, id: &str) -> Option<&'a mut Self>;
+    type Keeper: Keeper;
+
+    fn find<'a>(keeper: &'a mut Self::Keeper, id: &str) -> Option<&'a mut Self>;
 
     /// The profile of the owner, while the owner takes a draft.
     fn profile<'a>(facts: &'a Facts, id: &str) -> Option<&'a str>;
 
     /// Brings back what an earlier run of the app left on this machine.
-    fn restore(state: &mut State, id: &str, place: &Place, copy: LocalCopy);
+    fn restore(keeper: &mut Self::Keeper, id: &str, place: &Place, copy: LocalCopy);
 
     /// Whether what an earlier run left still has an owner to go to.
     fn restorable(facts: &Facts, id: &str) -> bool {
@@ -51,10 +89,7 @@ pub(crate) trait Kept: Sized {
     fn form(&self) -> Value;
 
     fn copy(&self, form: &Value) -> LocalCopy {
-        LocalCopy {
-            draft: form.clone(),
-            ..LocalCopy::default()
-        }
+        LocalCopy::of(form)
     }
 
     /// Whether something it holds is still on its way to the daemon, beside its form.
@@ -100,12 +135,18 @@ impl Keeping {
         Place::of(root, (&self.profile, kind, id))
     }
 
+    pub(crate) fn of(profile: &str) -> Keeping {
+        Keeping {
+            profile: profile.to_owned(),
+            ..Keeping::default()
+        }
+    }
+
     pub(crate) fn unconfirmed(profile: &str, copy: LocalCopy) -> Keeping {
         Keeping {
             sync: DraftSync::unconfirmed(copy.base, copy.sent.clone()),
-            profile: profile.to_owned(),
             on_disk: Some(copy),
-            ..Keeping::default()
+            ..Keeping::of(profile)
         }
     }
 
@@ -225,10 +266,10 @@ fn keep<K: Kept>(kept: &mut K, place: &Place) {
         return;
     }
     let copy = keeping.copy.clone();
-    if let Err(why) = place.write(&copy, kept.pasted()) {
-        eprintln!("attn-app: a {} draft was not written: {why}", K::KIND);
+    match place.write(&copy, kept.pasted()) {
+        Ok(()) => kept.keeping_mut().on_disk = Some(copy),
+        Err(why) => eprintln!("attn-app: a {} draft was not written: {why}", K::KIND),
     }
-    kept.keeping_mut().on_disk = Some(copy);
 }
 
 /// Follows one draft: to the disk, and from there to the daemon. The caller saves it when it is
@@ -277,14 +318,21 @@ pub(crate) fn follow<K: Kept>(
     })
 }
 
+/// Puts what is written now on this machine, for what cannot wait until the draft is next followed.
+pub(crate) fn put_down<K: Kept>(kept: &mut K, id: &str, root: &Path) {
+    if let Some(place) = kept.keeping().place(root, K::KIND, id) {
+        read(kept, None);
+        keep(kept, &place);
+    }
+}
+
 /// Sends the daemon what the disk has of a draft.
-pub(crate) fn save<K: Kept + 'static>(state: &mut State, id: &str, tx: &mut Tx) {
-    let shared = state.shared.clone();
-    let Some(kept) = K::find(state, id) else {
+pub(crate) fn save<K: Kept>(keeper: &mut K::Keeper, id: &str, tx: &mut Tx) {
+    let root = keeper.draft_copies();
+    let Some(kept) = K::find(keeper, id) else {
         return;
     };
-    let root = shared.draft_copies();
-    let Some(place) = root.and_then(|root| kept.keeping().place(root, K::KIND, id)) else {
+    let Some(place) = root.and_then(|root| kept.keeping().place(&root, K::KIND, id)) else {
         return;
     };
     let keeping = kept.keeping_mut();
@@ -297,42 +345,42 @@ pub(crate) fn save<K: Kept + 'static>(state: &mut State, id: &str, tx: &mut Tx) 
         return;
     };
     let id = id.to_owned();
-    state.ask(
+    keeper.ask(
         move |request_id| DraftSaveMessage {
             request_id,
             draft,
             ..DraftSaveMessage::new()
         },
-        move |state, answer, tx| {
+        move |keeper, answer, tx| {
             let saved = match answer.parse::<DraftSaveResultMessage>() {
                 None => Saved::Lost,
                 Some(r) if r.stale == Some(true) && r.generation >= generation => {
                     Saved::Stale(r.generation)
                 }
                 Some(r) if r.success => Saved::Done(r.generation),
-                Some(_) if owner_is_gone::<K>(state, &id) => Saved::OwnerGone,
+                Some(_) if owner_is_gone::<K>(keeper, &id) => Saved::OwnerGone,
                 Some(r) => {
                     let why = r.error.unwrap_or_else(|| "the daemon refused it".into());
                     eprintln!("attn-app: a {} draft was not saved: {why}", K::KIND);
                     Saved::Refused(why)
                 }
             };
-            let Some(kept) = K::find(state, &id) else {
+            let Some(kept) = K::find(keeper, &id) else {
                 return;
             };
             let keeping = kept.keeping_mut();
             if keeping.sync.answered(sending, saved) && keeping.met {
-                save::<K>(state, &id, tx);
+                save::<K>(keeper, &id, tx);
             }
         },
         tx,
     );
 }
 
-fn owner_is_gone<K: Kept>(state: &mut State, id: &str) -> bool {
-    let facts = state.facts.clone();
+fn owner_is_gone<K: Kept>(keeper: &mut K::Keeper, id: &str) -> bool {
+    let facts = keeper.facts().clone();
     K::profile(&facts, id).is_none()
-        && K::find(state, id).is_some_and(|kept| kept.keeping().profile == facts.drafts.profile)
+        && K::find(keeper, id).is_some_and(|kept| kept.keeping().profile == facts.drafts.profile)
 }
 
 /// Follows every draft of this window. Answers whether one changed.
@@ -361,7 +409,7 @@ fn read_copies(state: &mut State) -> bool {
         | restore_all::<crate::terminal::Written>(state, root, &profile)
 }
 
-fn restore_all<K: Kept>(state: &mut State, root: &Path, profile: &str) -> bool {
+fn restore_all<K: Kept<Keeper = State>>(state: &mut State, root: &Path, profile: &str) -> bool {
     let facts = state.facts.clone();
     let mut restored = false;
     for (id, place) in Place::all(root, profile, K::KIND) {
@@ -379,17 +427,24 @@ fn restore_all<K: Kept>(state: &mut State, root: &Path, profile: &str) -> bool {
 }
 
 /// Saves the drafts that are due, and wakes for the next one.
-pub(crate) fn save_due<K: Kept + 'static>(
-    state: &mut State,
+pub(crate) fn save_due<K: Kept>(
+    keeper: &mut K::Keeper,
     due: impl IntoIterator<Item = (String, Due)>,
     tx: &mut Tx,
 ) {
     for (id, due) in due {
         match due {
-            Due::Now => save::<K>(state, &id, tx),
+            Due::Now => save::<K>(keeper, &id, tx),
             Due::At(at) => tx.wake_at(at),
             Due::Nothing => {}
         }
+    }
+}
+
+/// Puts `text` in a field, whose selection and history stay when it holds the same.
+pub(crate) fn adopt_text(edit: &mut TextEdit, text: &str) {
+    if edit.text != text {
+        edit.replace_text(text);
     }
 }
 

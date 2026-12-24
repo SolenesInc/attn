@@ -8,8 +8,8 @@ use serde_json::Value;
 const COPY: &str = "draft.json";
 
 /// A draft as it is on this machine until the daemon confirms all of it: the value the composer
-/// shows and the one its unsent messages make, the daemon's generation they follow, and the value
-/// last sent to it.
+/// shows and the one whose sending has no answer yet, the daemon's generation they follow, and the
+/// value last saved there.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub(crate) struct LocalCopy {
@@ -30,9 +30,23 @@ pub(crate) struct LocalCopy {
     pub(crate) sources: BTreeMap<String, PathBuf>,
 }
 
+impl LocalCopy {
+    pub(crate) fn of(form: &Value) -> LocalCopy {
+        LocalCopy {
+            draft: form.clone(),
+            ..LocalCopy::default()
+        }
+    }
+}
+
 /// An emptied draft was sent as null, which is not the same as none sent.
 fn sent_even_if_empty<'de, D: Deserializer<'de>>(sent: D) -> Result<Option<Value>, D::Error> {
     Value::deserialize(sent).map(Some)
+}
+
+/// Where an app that keeps its data in `data_dir` holds the drafts the daemon has not confirmed.
+pub(crate) fn root(data_dir: &Path) -> PathBuf {
+    data_dir.join("drafts")
 }
 
 /// One draft's folder on this machine.
@@ -61,6 +75,11 @@ impl Place {
 
     pub(crate) fn bytes_at(&self, id: &str) -> PathBuf {
         self.0.join(format!("{id}.file"))
+    }
+
+    /// Where a file brought in under its own name is, which goes with the draft's folder.
+    pub(crate) fn file_at(&self, id: &str, name: &str) -> PathBuf {
+        self.0.join(id).join(name)
     }
 
     pub(crate) fn write<'a>(

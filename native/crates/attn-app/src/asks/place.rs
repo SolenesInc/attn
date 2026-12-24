@@ -14,6 +14,7 @@ use rune::{ClipboardContent, El, Key, KeyEvent, TextEdit, Tx};
 use super::inline::Line;
 use super::{Draft, Kind, Stop, view};
 use crate::State;
+use crate::uploads::Attaching;
 
 #[derive(Clone)]
 enum Place {
@@ -179,7 +180,7 @@ impl Draft {
         }
         (&self.note, self.note_opened, self.taken).hash(h);
         (self.sends_after_upload.is_some(), self.refusal()).hash(h);
-        for file in &self.files {
+        for file in self.files() {
             let pictured = file.picture.as_ref().is_some_and(|p| p.is_ready());
             (
                 &file.id,

@@ -23,6 +23,7 @@ use rune_kit::markdown::{Block, Style, parse_cached};
 use crate::State;
 use crate::shell::Layer;
 use crate::sidebar::queue;
+use crate::uploads::File;
 
 use place::{answer_with, brief, subject_adds, taken};
 pub(crate) use place::{part, reads};
@@ -139,7 +140,7 @@ pub(crate) struct Draft {
     pub note: TextEdit,
     pub note_opened: bool,
     pub active: Option<Stop>,
-    pub files: Vec<attach::File>,
+    pub files: Vec<attach::Attached>,
     pub sends_after_upload: Option<ToChief>,
     taken: bool,
     keeping: crate::draft_keeping::Keeping,
@@ -1235,18 +1236,19 @@ impl Draft {
             .collect()
     }
 
-    pub(crate) fn files_on<'a>(&'a self, stop: &'a Stop) -> impl Iterator<Item = &'a attach::File> {
-        self.files.iter().filter(move |f| f.stop == *stop)
+    pub(crate) fn files_on<'a>(&'a self, stop: &'a Stop) -> impl Iterator<Item = &'a File> {
+        (self.files.iter().filter(move |at| at.stop == *stop)).map(|at| &at.file)
     }
 
-    pub(crate) fn active_files<'a>(&'a self, ask: &'a Ask) -> Vec<&'a attach::File> {
+    pub(crate) fn active_files<'a>(&'a self, ask: &'a Ask) -> Vec<&'a File> {
         let active = active_questions(ask, AnswerSource::Draft(Some(self)));
         self.files
             .iter()
-            .filter(|f| match &f.stop {
+            .filter(|at| match &at.stop {
                 Stop::Note => true,
                 Stop::Question(key) => active.contains(key.as_str()),
             })
+            .map(|at| &at.file)
             .collect()
     }
 
@@ -1713,11 +1715,7 @@ fn send_ask(state: &mut State, id: String, ToChief(chief): ToChief, tx: &mut Tx)
     if !draft.sendable(&ask) {
         return;
     }
-    if draft
-        .active_files(&ask)
-        .into_iter()
-        .any(attach::File::uploading)
-    {
+    if draft.active_files(&ask).into_iter().any(File::uploading) {
         draft.sends_after_upload = Some(ToChief(chief));
         state.window.asks.error = None;
         return;
@@ -1793,11 +1791,7 @@ fn uploaded(state: &mut State, ask_id: &str, tx: &mut Tx) {
     let Some(draft) = state.window.asks.drafts.get_mut(ask_id) else {
         return;
     };
-    if draft
-        .active_files(&ask)
-        .into_iter()
-        .any(attach::File::uploading)
-    {
+    if draft.active_files(&ask).into_iter().any(File::uploading) {
         return;
     }
     let Some(to_chief) = draft.sends_after_upload.take() else {

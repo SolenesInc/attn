@@ -116,10 +116,6 @@ func TestQuickCaptureFilesRequireFinalizationPreserveBytesAndDiscardOnlyDrafts(t
 	if _, err := app.Attachment(protocol.AttachmentDiscardMessage{Cmd: protocol.CmdAttachmentDiscard, AttachmentID: draftID}); err != nil {
 		t.Fatal(err)
 	}
-	list, err := app.QuickCapture(protocol.QuickCaptureListMessage{Cmd: protocol.CmdQuickCaptureList, Limit: 100})
-	if err != nil || len(list.List.DraftAssets) != 0 {
-		t.Fatalf("discard leaves drafts %+v %v", list, err)
-	}
 	if testworld.OpenFile(app, testworld.AttachmentOf(draftID)).Success {
 		t.Fatal("a discarded file still opens")
 	}
@@ -445,7 +441,7 @@ func TestQuickCapturesBelongToTheirProfileAcrossInboxReadsAndRestart(t *testing.
 			t.Fatal("other Chief read A quick capture")
 		}
 		list, err := b.QuickCapture(protocol.QuickCaptureListMessage{Cmd: protocol.CmdQuickCaptureList, Limit: 1})
-		if err != nil || len(list.List.Items) != 0 || len(list.List.DraftAssets) != 0 {
+		if err != nil || len(list.List.Items) != 0 {
 			t.Fatalf("other-profile history: %+v %v", list, err)
 		}
 		if _, err := b.QuickCapture(protocol.QuickCaptureListMessage{Cmd: protocol.CmdQuickCaptureList, Limit: 1, Cursor: &quickCapture}); err == nil {

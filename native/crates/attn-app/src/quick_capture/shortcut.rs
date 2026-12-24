@@ -87,7 +87,7 @@ impl Global {
 
     fn cache(&self, binding: &Option<String>) -> Result<(), String> {
         let bytes = serde_json::to_vec(binding).map_err(|e| e.to_string())?;
-        super::draft::commit(&self.data_dir.join(CACHE), &bytes)
+        crate::durable::commit(&self.data_dir.join(CACHE), &bytes)
     }
 }
 

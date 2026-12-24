@@ -2,14 +2,13 @@ use attn_automation::Hooks;
 use rune::Tx;
 use serde_json::{Value, json};
 
-use super::attach::Phase;
 use super::{Busy, Face, HandBack, Panel};
 
 pub struct CaptureHooks;
 
 impl Hooks<Panel> for CaptureHooks {
     fn ready(&self, panel: &Panel) -> bool {
-        panel.connected() && panel.draft.restored
+        panel.connected() && panel.open()
     }
 
     fn run(&self, panel: &mut Panel, name: &str, _: &mut Tx) -> Result<(), String> {
@@ -36,21 +35,11 @@ fn capture(panel: &Panel) -> Value {
         .files
         .iter()
         .map(|file| {
-            let media_type = match &file.phase {
-                Phase::Stored { media_type, .. } => Some(media_type.clone()),
-                Phase::Copying => None,
-            };
-            json!({"name": file.name, "mediaType": media_type, "ready": file.ready()})
+            json!({"name": file.name, "mediaType": file.media_type, "ready": !file.uploading()})
         })
         .collect();
-    let images = panel
-        .draft
-        .files
-        .iter()
-        .filter(|f| matches!(&f.phase, Phase::Stored { media_type, .. } if media_type.starts_with("image/")))
-        .count();
-    let settled =
-        panel.busy == Busy::Idle && !panel.copying() && panel.draft.files.iter().all(|f| f.ready());
+    let images = panel.draft.files.iter().filter(|f| f.image()).count();
+    let settled = panel.busy == Busy::Idle && !panel.draft.files.iter().any(|f| f.uploading());
     let selected = panel.history.selected.as_deref();
     let recent: Vec<Value> = panel
         .history

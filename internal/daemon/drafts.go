@@ -68,15 +68,31 @@ func (d *Daemon) requireDraftOwnerInProfile(selected string, owner protocol.Draf
 	return nil
 }
 
+func (d *Daemon) projectDraftWithFile(profileID string, owner protocol.AttachmentOwner) {
+	switch owner.Kind {
+	case protocol.AttachmentOwnerKindAsk:
+		d.projectDraft(profileID, protocol.DraftOwner{Kind: protocol.DraftKindAsk, ID: owner.ID})
+	case protocol.AttachmentOwnerKindQuickCapture:
+		d.projectDraft(profileID, protocol.DraftOwner{Kind: protocol.DraftKindQuickCapture, ID: profileID})
+	}
+}
+
+func filesNamedBy(draft protocol.Draft) (protocol.AttachmentOwner, []string) {
+	switch {
+	case draft.Ask != nil:
+		ids := slices.Clone(draft.Ask.Attachments)
+		for _, answer := range draft.Ask.Answers {
+			ids = append(ids, answer.Attachments...)
+		}
+		return protocol.AttachmentOwner{Kind: protocol.AttachmentOwnerKindAsk, ID: draft.Owner.ID}, ids
+	case draft.QuickCapture != nil:
+		return protocol.AttachmentOwner{Kind: protocol.AttachmentOwnerKindQuickCapture, ID: draft.QuickCapture.CaptureID}, draft.QuickCapture.Attachments
+	}
+	return protocol.AttachmentOwner{}, nil
+}
+
 func (d *Daemon) draftFiles(profileID string, draft protocol.Draft) []protocol.DraftFile {
-	if draft.Ask == nil {
-		return nil
-	}
-	owner := protocol.AttachmentOwner{Kind: protocol.AttachmentOwnerKindAsk, ID: draft.Owner.ID}
-	ids := slices.Clone(draft.Ask.Attachments)
-	for _, answer := range draft.Ask.Answers {
-		ids = append(ids, answer.Attachments...)
-	}
+	owner, ids := filesNamedBy(draft)
 	ps := d.profileStore(profileID)
 	var files []protocol.DraftFile
 	for _, id := range ids {

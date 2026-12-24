@@ -134,6 +134,11 @@ func (s *Store) saveDraft(profileID string, draft protocol.Draft, at time.Time) 
 func draftOwnerLivesTx(tx *sql.Tx, profileID string, owner protocol.DraftOwner) error {
 	var living *sql.Row
 	switch owner.Kind {
+	case protocol.DraftKindQuickCapture:
+		if owner.ID != profileID {
+			return ErrDraftOwnerGone
+		}
+		return nil
 	case protocol.DraftKindChat:
 		living = tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM sessions WHERE id = ? AND profile_id = ? AND closed_at = '')`, owner.ID, profileID)
 	case protocol.DraftKindAsk:

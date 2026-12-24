@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "b08840258ad7";
+pub const PROTOCOL_VERSION: &str = "bba85a15b588";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -11840,6 +11840,8 @@ pub struct Draft {
     pub generation: i64,
     #[cfg_attr(feature = "missing_as_zero", serde(deserialize_with = "null_as_default"))]
     pub owner: DraftOwner,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub quick_capture: Option<QuickCaptureDraft>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[cfg_attr(feature = "missing_as_zero", serde(default))]
@@ -21688,19 +21690,17 @@ impl Command for QueryReposMessage {
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[cfg_attr(feature = "missing_as_zero", serde(default))]
-pub struct QuickCaptureDraftAsset {
-    #[cfg_attr(feature = "missing_as_zero", serde(deserialize_with = "null_as_default"))]
-    pub attachment_id: String,
+pub struct QuickCaptureDraft {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "missing_as_zero", serde(deserialize_with = "Many::read"))]
+    pub attachments: Option<Vec<String>>,
     #[cfg_attr(feature = "missing_as_zero", serde(deserialize_with = "null_as_default"))]
     pub capture_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub member_id: Option<String>,
     #[cfg_attr(feature = "missing_as_zero", serde(deserialize_with = "null_as_default"))]
-    pub name: String,
-    #[cfg_attr(feature = "missing_as_zero", serde(deserialize_with = "null_as_default"))]
-    pub next_offset: i64,
-    #[cfg_attr(feature = "missing_as_zero", serde(deserialize_with = "null_as_default"))]
-    pub state: QuickCaptureDraftState,
+    pub text: String,
 }
-pub type QuickCaptureDraftState = String;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct QuickCaptureGetMessage {
@@ -21775,9 +21775,6 @@ impl Command for QuickCaptureListMessage {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct QuickCaptureListResult {
-    #[cfg_attr(not(feature = "missing_as_zero"), serde(deserialize_with = "null_as_default"))]
-    #[cfg_attr(feature = "missing_as_zero", serde(deserialize_with = "Many::read"))]
-    pub draft_assets: Vec<QuickCaptureDraftAsset>,
     #[cfg_attr(not(feature = "missing_as_zero"), serde(deserialize_with = "null_as_default"))]
     #[cfg_attr(feature = "missing_as_zero", serde(deserialize_with = "Many::read"))]
     pub items: Vec<QuickCaptureRecord>,

@@ -163,17 +163,9 @@ func TestDamagedQuickCaptureDraftDoesNotBlockDaemonRestart(t *testing.T) {
 	}
 	s.Start()
 	app := s.TrustedApp()
-	list := quickCaptureCall(t, app, protocol.QuickCaptureListMessage{Cmd: protocol.CmdQuickCaptureList, Limit: 1})
-	if len(list.List.DraftAssets) != 1 || list.List.DraftAssets[0].State != "staged" {
-		t.Fatalf("damaged file lost its draft: %+v", list.List)
-	}
 	if _, err := app.QuickCapture(protocol.QuickCaptureSendMessage{Cmd: protocol.CmdQuickCaptureSend, CaptureID: quickCapture, Mailbox: protocol.QuickCaptureMailbox{Kind: protocol.QuickCaptureMailboxKindCrewMember, MemberID: protocol.Ptr("chief")}, AttachmentIds: []string{id}}); err == nil || !strings.Contains(err.Error(), "staged") {
 		t.Fatalf("damaged file was accepted: %v", err)
 	}
 	attachmentCall(t, app, protocol.AttachmentDiscardMessage{Cmd: protocol.CmdAttachmentDiscard, AttachmentID: id})
-	list = quickCaptureCall(t, app, protocol.QuickCaptureListMessage{Cmd: protocol.CmdQuickCaptureList, Limit: 1})
-	if len(list.List.DraftAssets) != 0 {
-		t.Fatalf("discard retained the damaged draft: %+v", list.List)
-	}
 	quickCaptureCall(t, app, protocol.QuickCaptureSendMessage{Cmd: protocol.CmdQuickCaptureSend, CaptureID: uuid.NewString(), Mailbox: protocol.QuickCaptureMailbox{Kind: protocol.QuickCaptureMailboxKindCrewMember, MemberID: protocol.Ptr("chief")}, Content: "A damaged draft must not block other quick captures."})
 }

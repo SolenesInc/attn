@@ -4,7 +4,8 @@ use std::collections::HashMap;
 use rune::Tx;
 
 use super::previews::{self, Sent};
-use super::{Face, Message, Panel, result, view};
+use super::{Face, Panel, result, view};
+use crate::draft_keeping::Keeper;
 
 /// Captures a page of history lists.
 const PAGE: i64 = 4;
@@ -119,13 +120,11 @@ fn page(
 ) {
     let asked = cursor.clone();
     panel.ask(
-        |request_id| {
-            Message::List(QuickCaptureListMessage {
-                request_id: Some(request_id),
-                limit: PAGE,
-                cursor: asked,
-                ..QuickCaptureListMessage::new()
-            })
+        |request_id| QuickCaptureListMessage {
+            request_id: Some(request_id),
+            limit: PAGE,
+            cursor: asked,
+            ..QuickCaptureListMessage::new()
         },
         move |panel, answer, tx| {
             let current = generation == panel.history.generation;

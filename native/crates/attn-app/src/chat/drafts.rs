@@ -213,6 +213,8 @@ impl Talk {
 impl Kept for Talk {
     const KIND: &'static str = "chat";
 
+    type Keeper = State;
+
     fn find<'a>(state: &'a mut State, session: &str) -> Option<&'a mut Talk> {
         state.window.desk.chats.talks.get_mut(session)
     }

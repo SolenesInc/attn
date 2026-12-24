@@ -87,9 +87,6 @@ func TestAHomeWrittenBeforeAttachmentOwnersKeepsItsFilesAndResumesItsUpload(t *t
 	if len(list.List.Items) != 1 || len(list.List.Items[0].Attachments) != 1 || list.List.Items[0].Attachments[0].ID != oldHomeCommitted {
 		t.Fatalf("the saved capture after the upgrade: %+v", list.List.Items)
 	}
-	if len(list.List.DraftAssets) != 1 || list.List.DraftAssets[0].AttachmentID != oldHomeUploading || list.List.DraftAssets[0].CaptureID != oldHomeDraft || list.List.DraftAssets[0].NextOffset != oldHomeUploadedTo {
-		t.Fatalf("the upload in progress after the upgrade: %+v", list.List.DraftAssets)
-	}
 
 	upload := oldHomeUploadBytes()
 	done := attachmentCall(t, app, protocol.AttachmentPutMessage{Cmd: protocol.CmdAttachmentPut, Owner: ownedBy(oldHomeDraft), AttachmentID: oldHomeUploading, Name: "draft.txt", Offset: oldHomeUploadedTo, DataBase64: base64.StdEncoding.EncodeToString(upload[oldHomeUploadedTo:]), Final: true})

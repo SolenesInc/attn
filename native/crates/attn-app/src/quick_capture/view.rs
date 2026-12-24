@@ -7,9 +7,9 @@ use attn_ui::system::{
 use rune::{ClipboardContent, Cx, El, SurfaceFit, Tx, col, el};
 use rune_kit::{Placement, popover};
 
-use super::attach::{self, Source};
 use super::previews::{self, Picture, Sent};
 use super::{Busy, Face, Panel, history};
+use crate::uploads::{File, TILE};
 
 /// The key of the message field, which holds the keyboard while the draft shows.
 pub(crate) const MESSAGE: &str = "capture.message";
@@ -39,11 +39,7 @@ pub(super) fn view(panel: &Panel, cx: &mut Cx<Panel>) -> El {
         .on_drop_files(
             |panel: &mut Panel, paths: &[std::path::PathBuf], tx: &mut Tx| {
                 panel.dropping = false;
-                let files = paths
-                    .iter()
-                    .map(|p| (file_name(p), Source::Path(p.clone())))
-                    .collect();
-                attach::add(panel, files, tx);
+                panel.attach(paths.iter().map(|p| File::on_disk(p)).collect());
                 panel.take_keys();
                 tx.focus(MESSAGE, false);
             },
@@ -56,13 +52,6 @@ pub(super) fn view(panel: &Panel, cx: &mut Cx<Panel>) -> El {
                 .dropping
                 .then(|| drop_overlay("capture.drop", "Drop to attach to this message", &t)),
         )
-}
-
-fn file_name(path: &std::path::Path) -> String {
-    path.file_name().map_or_else(
-        || "Dropped file".to_owned(),
-        |n| n.to_string_lossy().into_owned(),
-    )
 }
 
 fn compose(panel: &Panel, t: &Tokens) -> Sheet {
@@ -101,7 +90,7 @@ fn compose(panel: &Panel, t: &Tokens) -> Sheet {
     let field = if editable {
         field
             .on_edit(|panel: &mut Panel| &mut panel.draft.text)
-            .on_input_change(|panel: &mut Panel, tx: &mut Tx| panel.edited(tx))
+            .on_input_change(|panel: &mut Panel, _: &mut Tx| panel.edited())
     } else {
         field
     };
@@ -127,26 +116,16 @@ fn compose(panel: &Panel, t: &Tokens) -> Sheet {
     with_alert(sheet, alert(panel, t))
 }
 
-fn paste(panel: &mut Panel, content: &ClipboardContent, tx: &mut Tx) -> bool {
+fn paste(panel: &mut Panel, content: &ClipboardContent, _: &mut Tx) -> bool {
     if !panel.editable() {
         return true;
     }
     if !content.files().is_empty() {
-        let files = content
-            .files()
-            .iter()
-            .map(|p| (file_name(p), Source::Path(p.clone())))
-            .collect();
-        attach::add(panel, files, tx);
+        panel.attach(content.files().iter().map(|p| File::on_disk(p)).collect());
         return true;
     }
     if let Some(image) = content.image() {
-        let png = image.png().into();
-        attach::add(
-            panel,
-            vec![("Pasted screenshot".into(), Source::Png(png))],
-            tx,
-        );
+        panel.attach(vec![Ok(File::pasted(image.png().into(), None))]);
         return true;
     }
     false
@@ -165,11 +144,16 @@ fn files(panel: &Panel, t: &Tokens) -> El {
                 &format!("Remove {}", file.name),
                 !panel.editable(),
                 t,
-                move |panel, tx| attach::remove(panel, &id, tx),
+                move |panel, tx| super::remove(panel, &id, tx),
             );
-            let preview = file
-                .image()
-                .and_then(|path| panel.previews.drafted(path))
+            let status = match (file.failed(), file.uploading()) {
+                (Some(_), _) => "failed",
+                (None, true) => "uploading",
+                (None, false) => "ready",
+            };
+            let preview = panel
+                .previews
+                .drafted(&file.id)
                 .and_then(|picture| self::picture(&file.name, picture, TILE));
             if let Some(picture) = preview {
                 return image_tile(
@@ -180,28 +164,24 @@ fn files(panel: &Panel, t: &Tokens) -> El {
                     Some(remove),
                     t,
                 )
-                .a11y_value("ready");
+                .a11y_value(status);
             }
-            let ready = file.ready();
-            let detail = if ready {
-                file_size(file.size())
-            } else {
-                "Attaching…".to_owned()
+            let detail = match status {
+                "failed" => "Failed".to_owned(),
+                "uploading" if panel.connected() => "Attaching…".to_owned(),
+                _ => file_size(file.size),
             };
             file_chip(
                 format!("capture.file.{}", file.id),
                 &file.name,
-                file_kind(&file.name, file.image().is_some()),
+                file_kind(&file.name, file.image()),
                 &detail,
                 Some(remove),
                 t,
             )
-            .a11y_value(if ready { "ready" } else { "attaching" })
+            .a11y_value(status)
         }))
 }
-
-/// A drafted image's picture: wide enough to tell screenshots apart, two rows of words high.
-const TILE: (f32, f32) = (84.0, 58.0);
 
 /// A sent image's picture.
 const SENT_TILE: (f32, f32) = (132.0, 84.0);
@@ -246,17 +226,15 @@ fn with_alert(sheet: Sheet, alert: Option<Block>) -> Sheet {
 }
 
 fn alert(panel: &Panel, t: &Tokens) -> Option<Block> {
-    let error = panel.error.as_ref().or(panel
-        .history
-        .error
-        .as_ref()
-        .filter(|_| panel.face == Face::Recent))?;
-    Some(Notice::error("capture.error", error.clone()).build(t))
+    let history = (panel.history.error.clone()).filter(|_| panel.face == Face::Recent);
+    let unsaved = (panel.draft.refusal()).map(|why| format!("Your draft was not saved: {why}"));
+    let error = panel.error.clone().or(history).or(unsaved)?;
+    Some(Notice::error("capture.error", error).build(t))
 }
 
 fn footer(panel: &Panel, t: &Tokens) -> Block {
     let receipt = match panel.busy {
-        Busy::Saving => Some("Saving…".to_owned()),
+        Busy::Uploading | Busy::Saving => Some("Saving…".to_owned()),
         Busy::Checking => Some("Checking submission…".to_owned()),
         Busy::Idle if panel.draft.uncertain => Some("Submission unconfirmed".to_owned()),
         Busy::Idle if !panel.connected() => Some("Connecting…".to_owned()),
@@ -523,7 +501,7 @@ fn sent_image(
     let key = (record.id.clone(), file.id.clone());
     let sent = panel.history.images.get(&key);
     let shown = match sent {
-        Some(Sent::Downloaded(shown)) => picture(&file.name, shown, SENT_TILE),
+        Some(Sent::Shown(shown)) => picture(&file.name, shown, SENT_TILE),
         _ => None,
     };
     let failed = match sent {

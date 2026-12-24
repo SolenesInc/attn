@@ -1,7 +1,7 @@
-mod attach;
 pub mod automation;
-pub(crate) mod draft;
+mod earlier;
 mod history;
+mod keeping;
 #[cfg(target_os = "macos")]
 pub mod mac;
 mod previews;
@@ -14,17 +14,17 @@ use std::sync::Arc;
 
 use attn_client::{Commands, Connection, Facts, Reply, Slices, Store, Subscription};
 use attn_protocol::{
-    AttachmentResultMessage, QuickCaptureGetMessage, QuickCaptureMailbox, QuickCaptureRecord,
-    QuickCaptureResultMessage, QuickCaptureSendMessage,
+    QuickCaptureGetMessage, QuickCaptureMailbox, QuickCaptureRecord, QuickCaptureResultMessage,
+    QuickCaptureSendMessage,
 };
 use rune::{AppSpec, Key, KeyEvent, TextEdit, Tx};
-use serde::Serialize;
 
 use crate::State;
+use crate::draft_keeping::{Keeper, Keeping, Kept, put_down};
+use crate::draft_local::{self, Place};
 use crate::requests::{Answer, Requests};
+use crate::uploads::{File, let_go};
 
-pub(crate) use attach::Attachment;
-use draft::{Folder, Stored, StoredFile};
 pub(crate) use history::History;
 
 /// The mailbox a new draft goes to: the profile's chief, the roster's first entry.
@@ -66,48 +66,54 @@ pub(crate) enum Face {
 pub(crate) enum Busy {
     #[default]
     Idle,
+    /// A send waits for the draft's files.
+    Uploading,
     Saving,
     Checking,
 }
 
+/// The capture being written, under the id it will be sent with. A profile has one.
 #[derive(Default)]
 pub(crate) struct Draft {
-    pub profile: String,
     pub id: String,
     pub text: TextEdit,
     pub mailbox: String,
-    pub files: Vec<Attachment>,
+    pub files: Vec<File>,
     pub uncertain: bool,
-    pub restored: bool,
+    keeping: Keeping,
 }
 
 impl Draft {
-    fn fresh(profile: &str) -> Draft {
-        Draft {
-            profile: profile.to_owned(),
-            id: uuid::Uuid::new_v4().to_string(),
-            mailbox: CHIEF.to_owned(),
-            restored: true,
-            ..Draft::default()
-        }
+    /// Whether `record` is this capture as it is written here, not as another machine sent it.
+    fn sent_as(&self, record: &QuickCaptureRecord) -> bool {
+        let sent = |file: &File| record.attachments.iter().any(|at| at.id == file.id);
+        record.content == self.text.text
+            && record.attachments.len() == self.files.len()
+            && self.files.iter().all(sent)
     }
 
-    fn stored(&self) -> Stored {
-        Stored {
-            id: self.id.clone(),
-            text: self.text.text.clone(),
-            mailbox: self.mailbox.clone(),
-            files: self
-                .files
-                .iter()
-                .filter(|f| f.ready())
-                .map(|f| StoredFile {
-                    id: f.id.clone(),
-                    name: f.name.clone(),
-                })
-                .collect(),
-            uncertain: self.uncertain,
-        }
+    /// Makes what is written here a capture of its own, without the files `record` took along.
+    fn apart_from(&mut self, record: &QuickCaptureRecord) {
+        self.id = uuid::Uuid::new_v4().to_string();
+        self.uncertain = false;
+        (self.files).retain(|file| record.attachments.iter().all(|at| at.id != file.id));
+    }
+
+    pub(crate) fn profile(&self) -> &str {
+        &self.keeping.profile
+    }
+
+    pub(crate) fn refusal(&self) -> Option<&str> {
+        self.keeping.sync.last_error()
+    }
+
+    /// Lets go of the files, and starts a capture with nothing in it and nothing to undo.
+    fn empty(&mut self) -> Vec<File> {
+        let files = std::mem::take(&mut self.files);
+        self.uncertain = false;
+        self.text.replace_text("");
+        self.adopt(&serde_json::Value::Null);
+        files
     }
 }
 
@@ -116,12 +122,6 @@ pub(crate) struct Mailbox {
     pub id: String,
     pub name: String,
     pub in_session: bool,
-}
-
-#[derive(Clone, Copy, Debug)]
-struct Due {
-    first: f64,
-    at: f64,
 }
 
 #[derive(Default)]
@@ -139,9 +139,6 @@ pub struct Panel {
     pub(crate) error: Option<String>,
     pub(crate) picking: Option<usize>,
     pub(crate) history: History,
-    save: Option<Due>,
-    copies: Vec<attach::Copy>,
-    after_staging: Option<fn(&mut Panel, &mut Tx)>,
     pub(crate) dropping: bool,
     pub(crate) key_window: bool,
     pub(crate) hand_back: Option<HandBack>,
@@ -155,7 +152,8 @@ const READS: Slices = Slices::CONNECTION
     .union(Slices::PROFILES)
     .union(Slices::CREW)
     .union(Slices::SETTINGS)
-    .union(Slices::CAPTURE_READS);
+    .union(Slices::CAPTURE_READS)
+    .union(Slices::DRAFTS);
 
 pub fn bind(
     store: &Store,
@@ -213,20 +211,6 @@ pub(crate) fn hand(state: &State, replies: &[Reply]) {
 }
 
 impl Panel {
-    pub fn copying(&self) -> bool {
-        self.copies.iter().any(attach::Copy::running)
-    }
-
-    fn replace_draft(&mut self, mut next: Draft) -> Draft {
-        let mut field = std::mem::take(&mut self.draft.text);
-        let replaced = TextEdit::new(field.text.clone());
-        field.replace_text(std::mem::take(&mut next.text.text));
-        next.text = field;
-        let mut previous = std::mem::replace(&mut self.draft, next);
-        previous.text = replaced;
-        previous
-    }
-
     pub(crate) fn connected(&self) -> bool {
         self.facts.connection == Connection::Connected && !self.facts.profiles.selected.is_empty()
     }
@@ -274,65 +258,49 @@ impl Panel {
             })
     }
 
+    /// Whether the panel knows whose draft it holds.
+    pub(crate) fn open(&self) -> bool {
+        !self.draft.profile().is_empty()
+    }
+
     pub(crate) fn editable(&self) -> bool {
-        self.draft.restored && !self.draft.uncertain && self.busy == Busy::Idle
+        self.open() && !self.draft.uncertain && self.busy == Busy::Idle
     }
 
     pub(crate) fn can_send(&self) -> bool {
-        self.draft.restored
+        self.open()
             && self.busy == Busy::Idle
-            && self.draft.files.iter().all(Attachment::ready)
             && (!self.draft.text.text.trim().is_empty() || !self.draft.files.is_empty())
     }
 
-    fn ask(
-        &mut self,
-        command: impl FnOnce(String) -> Message,
-        then: impl FnOnce(&mut Panel, Answer, &mut Tx) + 'static,
-        tx: &mut Tx,
-    ) {
-        let id = format!("native-{}", uuid::Uuid::new_v4());
-        let mut message = command(id.clone());
-        message.set_profile(&self.draft.profile);
-        let sent = match &message {
-            Message::Send(m) => self.daemon.send(m),
-            Message::Get(m) => self.daemon.send(m),
-            Message::List(m) => self.daemon.send(m),
-            Message::Put(m) => self.daemon.send(m),
-            Message::Discard(m) => self.daemon.send(m),
-            Message::Open(m) => self.daemon.send(m),
-        };
-        match sent {
-            Ok(()) => self
-                .requests
-                .wait(id, &message, attn_client::Reach::Home, Box::new(then)),
-            Err(_) => then(self, Answer::NotSent, tx),
-        }
-    }
-
-    fn folder(&self) -> Result<Folder, String> {
-        Folder::of(&self.data_dir, &self.draft.profile)
-    }
-
-    pub(crate) fn edited(&mut self, tx: &mut Tx) {
+    pub(crate) fn edited(&mut self) {
         self.saved_for = None;
-        let now = tx.clock();
-        let first = self.save.map_or(now, |due| due.first);
-        let at = now + (5.0 - (now - first)).clamp(0.0, 1.0);
-        self.save = Some(Due { first, at });
-        tx.wake_at(at);
     }
 
-    fn write(&mut self) -> Result<(), String> {
-        self.save = None;
-        self.folder()?.write(&self.draft.stored())
+    fn put_down(&mut self) {
+        let profile = self.draft.profile().to_owned();
+        put_down(
+            &mut self.draft,
+            &profile,
+            &draft_local::root(&self.data_dir),
+        );
     }
 
-    pub(crate) fn flush(&mut self) {
-        if self.save.is_some()
-            && let Err(why) = self.write()
-        {
-            self.error = Some(format!("Draft could not be saved: {why}"));
+    pub(crate) fn attach(&mut self, files: Vec<Result<File, String>>) {
+        if !self.open() {
+            self.error =
+                Some("Draft is still loading. Try adding the file again when it is ready.".into());
+            return;
+        }
+        if !self.editable() {
+            return;
+        }
+        self.edited();
+        for file in files {
+            match file {
+                Ok(file) => self.draft.files.push(file),
+                Err(why) => self.error = Some(why),
+            }
         }
     }
 
@@ -343,7 +311,6 @@ impl Panel {
     }
 
     pub(crate) fn hide(&mut self) {
-        self.flush();
         if let Some(window) = &self.window {
             self.hand_back = Some(window.hide(self.key_window));
         }
@@ -351,47 +318,19 @@ impl Panel {
     }
 }
 
-#[derive(Serialize)]
-#[serde(untagged)]
-enum Message {
-    Send(QuickCaptureSendMessage),
-    Get(QuickCaptureGetMessage),
-    List(attn_protocol::QuickCaptureListMessage),
-    Put(attn_protocol::AttachmentPutMessage),
-    Discard(attn_protocol::AttachmentDiscardMessage),
-    Open(attn_protocol::FileOpenMessage),
-}
-
-impl Message {
-    fn set_profile(&mut self, profile: &str) {
-        let field = match self {
-            Message::Send(m) => &mut m.profile_id,
-            Message::Get(m) => &mut m.profile_id,
-            Message::List(m) => &mut m.profile_id,
-            Message::Put(m) => &mut m.profile_id,
-            Message::Discard(m) => &mut m.profile_id,
-            Message::Open(_) => return,
-        };
-        *field = Some(profile.to_owned());
-    }
-}
-
 pub(crate) fn result(answer: Answer) -> Result<attn_protocol::QuickCaptureResult, Failure> {
     let reply = replied(answer)?;
-    match reply.parse::<QuickCaptureResultMessage>() {
-        Some(m) => outcome(m.success, m.error_code, m.error, m.result),
-        None => Err(unreadable(&reply)),
+    let Some(m) = reply.parse::<QuickCaptureResultMessage>() else {
+        return Err(unreadable(&reply));
+    };
+    if m.success {
+        return Ok(m.result.unwrap_or_default());
     }
-}
-
-pub(crate) fn attachment_result(
-    answer: Answer,
-) -> Result<attn_protocol::AttachmentResult, Failure> {
-    let reply = replied(answer)?;
-    match reply.parse::<AttachmentResultMessage>() {
-        Some(m) => outcome(m.success, m.error_code, m.error, m.result),
-        None => Err(unreadable(&reply)),
-    }
+    Err(Failure::Refused {
+        code: m.error_code.unwrap_or_default(),
+        error: (m.error.filter(|e| !e.is_empty()))
+            .unwrap_or_else(|| "Quick capture request failed".into()),
+    })
 }
 
 fn replied(answer: Answer) -> Result<Reply, Failure> {
@@ -399,23 +338,6 @@ fn replied(answer: Answer) -> Result<Reply, Failure> {
         Answer::Reply(reply) => Ok(reply),
         Answer::NotSent | Answer::Dropped => Err(Failure::Lost),
     }
-}
-
-fn outcome<R: Default>(
-    success: bool,
-    code: Option<String>,
-    error: Option<String>,
-    result: Option<R>,
-) -> Result<R, Failure> {
-    if success {
-        return Ok(result.unwrap_or_default());
-    }
-    Err(Failure::Refused {
-        code: code.unwrap_or_default(),
-        error: error
-            .filter(|e| !e.is_empty())
-            .unwrap_or_else(|| "Quick capture request failed".into()),
-    })
 }
 
 fn unreadable(reply: &Reply) -> Failure {
@@ -436,58 +358,52 @@ pub(crate) enum Failure {
 impl Failure {
     pub(crate) fn say(&self) -> String {
         match self {
-            Failure::Lost => "Quick Capture is not connected. Your draft is retained.".into(),
+            Failure::Lost => NOT_CONNECTED.into(),
             Failure::Refused { error, .. } => error.clone(),
         }
     }
 }
 
+const SENT_ELSEWHERE: &str = "An earlier version of this message was sent from another machine. What you wrote since is here, not sent.";
+
+const NOT_CONNECTED: &str = "Quick Capture is not connected. Your draft is retained.";
+
 fn follow(panel: &mut Panel, tx: &mut Tx) {
     let profile = panel.facts.profiles.selected.clone();
-    if !profile.is_empty() && profile != panel.draft.profile {
-        panel.flush();
-        restore(panel, &profile, tx);
+    if !profile.is_empty() && profile != panel.draft.profile() {
+        turn_to(panel, &profile);
     }
     if !panel.connected() {
-        attach::disconnected(panel);
         for then in panel.requests.unanswerable(attn_client::Reach::Home) {
             then(panel, Answer::Dropped, tx);
         }
+        if panel.busy == Busy::Uploading {
+            fail_with(panel, NOT_CONNECTED.into());
+        }
     }
     check(panel, tx);
-    attach::stage(panel, tx);
     history::follow(panel, tx);
 }
 
-fn restore(panel: &mut Panel, profile: &str, tx: &mut Tx) {
+fn turn_to(panel: &mut Panel, profile: &str) {
     drop(panel.requests.unanswerable(attn_client::Reach::Home));
+    panel.put_down();
     panel.previews.forget();
     panel.busy = Busy::Idle;
-    panel.after_staging = None;
-    panel.replace_draft(Draft::fresh(profile));
-    panel.draft.restored = false;
     panel.face = Face::Compose;
     panel.picking = None;
     panel.saved_for = None;
     panel.error = None;
     panel.history = History::default();
-    let copying = attach::copying_into(panel, profile);
-    match panel
-        .folder()
-        .and_then(|f| f.read(&copying).map(|d| (f, d)))
-    {
-        Ok((folder, Some(stored))) => {
-            panel.draft.id = stored.id;
-            panel.draft.text.replace_text(stored.text);
-            panel.draft.mailbox = stored.mailbox;
-            panel.draft.uncertain = stored.uncertain;
-            panel.draft.restored = true;
-            panel.draft.files = attach::restored(panel, &folder, stored.files);
+    let _ = panel.draft.empty();
+    panel.draft.keeping = Keeping::of(profile);
+    let root = draft_local::root(&panel.data_dir);
+    if let Some(place) = Place::of(&root, (profile, Draft::KIND, profile)) {
+        earlier::bring_over(&panel.data_dir, profile, &place);
+        if let Some(copy) = place.read() {
+            Draft::restore(panel, profile, &place, copy);
         }
-        Ok((_, None)) => panel.draft.restored = true,
-        Err(why) => panel.error = Some(format!("Cannot restore draft: {why}")),
     }
-    let _ = tx;
 }
 
 fn opened(panel: &mut Panel, tx: &mut Tx) {
@@ -510,7 +426,7 @@ pub(crate) fn send(panel: &mut Panel, tx: &mut Tx) {
         return;
     }
     if !panel.connected() {
-        panel.error = Some("Quick Capture is not connected. Your draft is retained.".into());
+        panel.error = Some(NOT_CONNECTED.into());
         return;
     }
     panel.busy = Busy::Saving;
@@ -529,23 +445,24 @@ pub(crate) fn send(panel: &mut Panel, tx: &mut Tx) {
             tx,
         );
     } else {
+        panel.draft.files.iter_mut().for_each(File::try_again);
         submit(panel, tx);
     }
 }
 
 fn submit(panel: &mut Panel, tx: &mut Tx) {
-    panel.draft.uncertain = false;
-    if let Err(why) = panel.write() {
-        return fail_with(panel, format!("Draft could not be saved: {why}"));
+    if panel.draft.files.iter().any(File::uploading) {
+        panel.busy = Busy::Uploading;
+        return;
     }
-    if !attach::staged(panel) {
-        return attach::stage_then(panel, tx, submit);
+    let failed = (panel.draft.files.iter()).find_map(|f| Some((&f.name, f.failed()?)));
+    if let Some((name, why)) = failed {
+        let said = format!("Cannot attach {name}: {why}");
+        return fail_with(panel, said);
     }
+    panel.busy = Busy::Saving;
     panel.draft.uncertain = true;
-    if let Err(why) = panel.write() {
-        panel.draft.uncertain = false;
-        return fail_with(panel, format!("Draft could not be saved: {why}"));
-    }
+    panel.put_down();
     let draft = &panel.draft;
     let message = QuickCaptureSendMessage {
         capture_id: draft.id.clone(),
@@ -559,11 +476,9 @@ fn submit(panel: &mut Panel, tx: &mut Tx) {
         ..QuickCaptureSendMessage::new()
     };
     panel.ask(
-        |request_id| {
-            Message::Send(QuickCaptureSendMessage {
-                request_id: Some(request_id),
-                ..message
-            })
+        |request_id| QuickCaptureSendMessage {
+            request_id: Some(request_id),
+            ..message
         },
         |panel, answer, tx| match result(answer) {
             Ok(attn_protocol::QuickCaptureResult {
@@ -591,12 +506,12 @@ fn fail_with(panel: &mut Panel, error: String) {
     panel.error = Some(error);
 }
 
-fn get(capture: String, request_id: String) -> Message {
-    Message::Get(QuickCaptureGetMessage {
+fn get(capture: String, request_id: String) -> QuickCaptureGetMessage {
+    QuickCaptureGetMessage {
         request_id: Some(request_id),
         capture_id: capture,
         ..QuickCaptureGetMessage::new()
-    })
+    }
 }
 
 fn found(answer: Answer) -> Result<Option<QuickCaptureRecord>, Failure> {
@@ -608,11 +523,7 @@ fn found(answer: Answer) -> Result<Option<QuickCaptureRecord>, Failure> {
 }
 
 fn check(panel: &mut Panel, tx: &mut Tx) {
-    if !(panel.draft.restored
-        && panel.draft.uncertain
-        && panel.busy == Busy::Idle
-        && panel.connected())
-    {
+    if !(panel.draft.uncertain && panel.busy == Busy::Idle && panel.connected()) {
         return;
     }
     panel.busy = Busy::Checking;
@@ -625,12 +536,8 @@ fn check(panel: &mut Panel, tx: &mut Tx) {
                 Ok(Some(record)) => accept(panel, record, false, tx),
                 Ok(None) => {
                     panel.draft.uncertain = false;
-                    if let Err(why) = panel.write() {
-                        panel.error = Some(format!("Draft could not be saved: {why}"));
-                    } else {
-                        panel.error =
-                            Some("Not yet saved. You can edit or send this draft again.".into());
-                    }
+                    panel.error =
+                        Some("Not yet saved. You can edit or send this draft again.".into());
                 }
                 Err(failure) => panel.error = Some(failure.say()),
             }
@@ -640,13 +547,13 @@ fn check(panel: &mut Panel, tx: &mut Tx) {
 }
 
 fn accept(panel: &mut Panel, record: QuickCaptureRecord, hide: bool, tx: &mut Tx) {
-    let profile = panel.draft.profile.clone();
-    panel.replace_draft(Draft::fresh(&profile));
+    if !panel.draft.sent_as(&record) {
+        panel.draft.apart_from(&record);
+        return fail_with(panel, SENT_ELSEWHERE.into());
+    }
+    let _ = panel.draft.empty();
     panel.busy = Busy::Idle;
     panel.error = None;
-    if let Err(why) = panel.write() {
-        panel.error = Some(format!("Draft could not be saved: {why}"));
-    }
     panel.saved_for = record.mailbox.member_id.clone();
     history::sent(panel, tx);
     if hide && panel.shown {
@@ -665,19 +572,27 @@ pub(crate) fn discard(panel: &mut Panel, tx: &mut Tx) {
         );
         return;
     }
-    let profile = panel.draft.profile.clone();
-    let discarded = panel.replace_draft(Draft::fresh(&profile));
-    match panel.write() {
-        Ok(()) => {
-            panel.error = None;
-            attach::forget(panel, &discarded, tx);
-            tx.focus(view::BACK, false);
-        }
-        Err(why) => {
-            panel.replace_draft(discarded);
-            panel.error = Some(format!("Cannot clear draft: {why}"));
-        }
+    panel.error = None;
+    for file in panel.draft.empty() {
+        forget_file(panel, &file, tx);
     }
+    tx.focus(view::BACK, false);
+}
+
+pub(crate) fn remove(panel: &mut Panel, id: &str, tx: &mut Tx) {
+    if !panel.editable() {
+        return;
+    }
+    if let Some(at) = panel.draft.files.iter().position(|file| file.id == id) {
+        let removed = panel.draft.files.remove(at);
+        forget_file(panel, &removed, tx);
+    }
+    tx.focus(view::MESSAGE, false);
+}
+
+fn forget_file(panel: &mut Panel, file: &File, tx: &mut Tx) {
+    let profile = panel.draft.profile().to_owned();
+    let_go::<Draft>(panel, &profile, file, tx);
 }
 
 pub(crate) fn pick(panel: &mut Panel, mailbox: String, tx: &mut Tx) {
@@ -686,7 +601,7 @@ pub(crate) fn pick(panel: &mut Panel, mailbox: String, tx: &mut Tx) {
     }
     panel.draft.mailbox = mailbox;
     panel.picking = None;
-    panel.edited(tx);
+    panel.edited();
     tx.focus(view::MESSAGE, false);
 }
 
@@ -865,12 +780,6 @@ fn poll(panel: &mut Panel, now: f64, tx: &mut Tx) -> bool {
     let today = crate::calendar::local_day(panel.wall.now_ms());
     let mut changed = std::mem::replace(&mut panel.today, today) != today;
     changed |= answer(panel, tx);
-    if panel.save.is_some_and(|due| now >= due.at) {
-        panel.flush();
-        changed = true;
-    }
-    if let Some(due) = panel.save {
-        tx.wake_at(due.at);
-    }
+    changed |= keeping::poll(panel, now, tx);
     changed | previews::follow(panel, tx)
 }
