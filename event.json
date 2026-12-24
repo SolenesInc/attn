@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: An unsaved outpost markdown edit in a profile Notebook is refused when switching profiles",
+  "at": "2026-12-24T01:21:47.824Z",
+  "detail": "Commit eb86ce029fac5fed4d64c955931c6bd98b954cad (s-vbnkgj), review-main pass 226, confirmed by a fresh verifier. Read from code.\n\nWhere: internal/daemon/tile_documents.go:366-372, 396-411, 427, 483-508, native/crates/attn-app/src/notebook/io.rs:33-46, 501-515, profile_switcher.rs:204-225.\n\nTrigger: edit a pinned markdown tile on a file in profile A's synced Notebook copy on an outpost and switch to B within the autosave debounce, or with a save queued.\n\nWhy: the flush sends tile_document_write with B's profile_id, and this commit refuses the write as another profile's Notebook: a save error in B, the edit unwritten and lost if attn quits. Keeping A's profile_id on the tile would still fail callForShownProfile.\n\nA fix needs: the same flush before profile_select as for the Notebook bug, with a test.\n"
+}
