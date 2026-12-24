@@ -66,7 +66,7 @@ UNAME_S := $(shell uname -s)
 GO_LDFLAGS = -w -X 'github.com/victorarias/attn/internal/buildinfo.ReleaseSource=$(RELEASE_SOURCE)' -X 'github.com/victorarias/attn/internal/buildinfo.RepositoryPath=$(REPOSITORY_PATH)' -X github.com/victorarias/attn/internal/buildinfo.Version=$(VERSION) -X github.com/victorarias/attn/internal/buildinfo.Channel=$(CHANNEL) -X github.com/victorarias/attn/internal/buildinfo.BuildTime=$(BUILD_TIME) -X github.com/victorarias/attn/internal/buildinfo.SourceFingerprint=$(SOURCE_FINGERPRINT) -X github.com/victorarias/attn/internal/buildinfo.GitCommit=$(GIT_COMMIT) -X github.com/victorarias/attn/internal/buildinfo.SnapshotFormat=$(SNAPSHOT_FORMAT)
 # Honor the repository's .tool-versions even when an older standalone Zig is
 # earlier on PATH.
-ZIG ?= $(shell if command -v asdf >/dev/null 2>&1; then asdf which zig 2>/dev/null || command -v zig; else command -v zig; fi)
+ZIG ?= $(shell bash -c 'source scripts/lib/libghostty-vt.sh && vt_zig')
 # Prefer a stable local development identity so macOS privacy grants survive
 # source rebuilds. Contributors without a certificate retain the ad-hoc
 # fallback; callers may override this with a pinned identity or fingerprint.

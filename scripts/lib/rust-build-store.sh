@@ -136,11 +136,14 @@ entry_for() {
 
 link_env() {
   [[ -n "$link_target" ]] || return 0
-  local triple_env upper
+  local triple_env upper zig
   triple_env="$(printf '%s' "$triple" | tr '-' '_')"
   upper="$(printf '%s' "$triple_env" | tr '[:lower:]' '[:upper:]')"
+  zig="$(vt_zig)"
+  [[ -n "$zig" ]] || die "cannot cross-build for $triple: no zig found"
   printf '%s\n' \
     "ATTN_RUST_LINK_TARGET=$link_target" \
+    "ZIG=$zig" \
     "CC_$triple_env=$repo/scripts/rust-zig-linker.sh" \
     "AR_$triple_env=$repo/scripts/rust-zig-ar.sh" \
     "CARGO_TARGET_${upper}_LINKER=$repo/scripts/rust-zig-linker.sh"
