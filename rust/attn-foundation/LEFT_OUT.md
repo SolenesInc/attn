@@ -48,6 +48,12 @@ Each thing that Go has and this crate has not, with what happens in its place. A
 
 - The error of closing the new file. Rust's `File` does not report one. A write that a local disk refuses fails at the write.
 
+## keychain
+
+- go-keyring. `src/keychain` reads and writes the entries that it does: security(1) on a Mac, and the Secret Service on Linux. Its Windows and fallback parts are left out; Go's daemon runs on neither.
+- A secret that is not UTF-8. Attn's secrets are text, and other bytes would come back as the replacement character. The value is always stored with the content type of text.
+- A connection that a caller waits on. Each call runs on a thread of its own, to its end, as a goroutine does. A caller that gives up on a `set`, as `setMovedSecretInKeychain` in `internal/store` does after 5 s, must not drop the call: it starts the call in a task of its own, which deletes what arrived too late.
+
 ## launchcontract
 
 - `ResolveApprovalRoute` is `ApprovalRoute::resolve`.

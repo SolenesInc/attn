@@ -11,6 +11,7 @@ pub mod delegationprefs;
 pub mod embedfiles;
 pub mod faultpoint;
 pub mod filetypes;
+pub mod keychain;
 pub mod launchcontract;
 pub mod launchenv;
 pub mod logging;
