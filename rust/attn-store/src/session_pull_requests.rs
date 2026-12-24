@@ -45,24 +45,37 @@ pub struct SessionPullRequestStatus {
     pub head_branch: String,
 }
 
-const RECORDS: &str = "SELECT session_id, pr_id, repository, number, url, created_at, title, draft,
+macro_rules! record_columns {
+    () => {
+        "session_id, pr_id, repository, number, url, created_at, title, draft,
 	state, ci_status, review_status, mergeable_state, head_sha, head_branch, status_fetched_at, last_activity_at,
-	status_checked_at
-		FROM session_pull_requests";
+	status_checked_at"
+    };
+}
+pub(crate) const RECORD_COLUMNS: &str = record_columns!();
+const RECORDS: &str = concat!(
+    "SELECT ",
+    record_columns!(),
+    "\n\t\tFROM session_pull_requests"
+);
 const NEWEST_FIRST: &str = "ORDER BY created_at DESC, rowid DESC";
 
 fn record(row: &Row) -> rusqlite::Result<SessionPullRequestRecord> {
-    let text = |column| text(row, column);
+    record_at(row, 0)
+}
+
+pub(crate) fn record_at(row: &Row, first: usize) -> rusqlite::Result<SessionPullRequestRecord> {
+    let text = |column| text(row, first + column);
     Ok(SessionPullRequestRecord {
         session_id: text(0)?,
         pr_id: text(1)?,
         repository: text(2)?,
-        number: row.get(3)?,
+        number: row.get(first + 3)?,
         url: text(4)?,
         created_at: text(5)?,
         status: SessionPullRequestStatus {
             title: text(6)?,
-            draft: row.get(7)?,
+            draft: row.get(first + 7)?,
             state: text(8)?,
             ci_status: text(9)?,
             review_status: text(10)?,
@@ -76,7 +89,11 @@ fn record(row: &Row) -> rusqlite::Result<SessionPullRequestRecord> {
     })
 }
 
-fn insert(conn: &Connection, rec: &SessionPullRequestRecord, now: SystemTime) -> Result<bool> {
+pub(crate) fn insert(
+    conn: &Connection,
+    rec: &SessionPullRequestRecord,
+    now: SystemTime,
+) -> Result<bool> {
     let stamp = golang::rfc3339_nano_local(now);
     let inserted = conn.exec(
         "INSERT OR IGNORE INTO session_pull_requests

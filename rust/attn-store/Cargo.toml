@@ -9,10 +9,12 @@ workspace = true
 
 [dependencies]
 attn-asks = { path = "../attn-asks" }
+attn-documents = { path = "../attn-documents" }
 attn-foundation = { path = "../attn-foundation" }
 attn-garden = { path = "../attn-garden" }
 attn-git = { path = "../attn-git" }
 attn-harness = { path = "../attn-harness" }
+attn-machine = { path = "../attn-machine" }
 attn-protocol = { path = "../../cli/protocol", features = ["missing_as_zero"] }
 attn-rt = { path = "../attn-rt" }
 attn-schema = { path = "../attn-schema" }
@@ -23,10 +25,10 @@ regex = "1.13.2"
 rusqlite = { version = "=0.42.0", features = ["bundled", "hooks"] }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = { version = "=1.0.154", features = ["float_roundtrip", "raw_value"] }
-tokio = { version = "=1.55.0", features = ["sync"] }
-uuid = { version = "1.29.3", features = ["v4"] }
+tokio = { version = "=1.55.0", features = ["rt", "sync"] }
+uuid = { version = "1.29.3", features = ["v4", "v5"] }
 
 [dev-dependencies]
 flate2 = "1.1.11"
 tempfile = "3"
-tokio = { version = "=1.55.0", features = ["macros", "rt-multi-thread", "time"] }
+tokio = { version = "=1.55.0", features = ["macros", "rt-multi-thread", "test-util", "time"] }

@@ -54,12 +54,53 @@ Each thing that Go has and this crate has not, with what happens in its place. A
 
 ## garden_nudges.go, inbox.go and seed_waits.go
 
-- Everything but what a dispatch commits with its documents, and the notice of a command that was not typed: `subscribe`, `withdraw_inbox`, `put_inbox`, `end_seed_wait` and `WaitEnding::by_new_tender`, which is `WaitEndingFor`. The files are not converted.
+- `UnreadGardenSeedMailboxSeeds`, which only Go's tests call.
+- `GardenSeedWatch` as a type, which only a migration uses.
+- A watch whose watcher is empty. Go answers a watcher of no kind, which its daemon drops; here the row is left out.
 - A watcher that is no session or member. A `Party` is one, so Go's refusal by its database driver has no place here.
 
-## crew_members.go
+## delegation_operations.go and delegation_preferences.go
 
-- Not converted yet, but for `recordMemberSessionTx`, which `succession.go` needs.
+- `ClaimDelegationOperation` and `ClaimDelegationOperationWithPreferences`, which only Go's tests call. `claim_delegation_operation_with_handover_snapshot` claims.
+- The migration of the preferences' schema, which belongs to `attn-schema`.
+
+## tasks.go, notice_runs.go and notebook_folders.go
+
+- Nothing.
+
+## supervised_parks.go
+
+- All of it. Only Go's tests call it since the daemon stopped (6a39c6ebf1).
+
+## pull_request_watches.go
+
+- The zone of `head_observed_at` in a watch's cursor. It is written in UTC, where Go keeps the zone of the time it is given. The daemon gives UTC (`prreadiness.Evaluate`).
+- An `InboxDelivery` beside a reconciled watch or a failure. The answer is the inbox item that was written.
+
+## jobs.go and job_store.go
+
+- A stored job whose state is none that attn writes. Go keeps the text, and here the job is read as dead.
+
+## analytics.go, command_usage.go, model_calls.go, module_command_runs.go, quick_captures.go and repository_choices.go
+
+- Nothing.
+
+## automations.go
+
+- `AutomationReviewRequestNeedsClaim`, `UpsertAutomationDefinition`, `GetLatestAutomationProvenanceRecordForSeed`, `AutomationOccurrencePayload` and `ListAutomationRuns`, which only Go's tests call. `upsert_automation_definition_with_launch` writes a definition.
+
+## automation_guards.go, automation_versions.go and routines.go
+
+- Nothing.
+
+## asks.go, ask_command_runs.go, peer_messages.go, drafts.go and markdown_annotations.go
+
+- A required list that nobody gave, in a reply to an ask or in a draft of annotations. Go stores `null`, and here it is `[]`; the protocol's types have no other. No client leaves it out.
+
+## vents.go, crew_members.go, bots.go, bot_versions.go, adoption.go, artifacts.go and attachments.go
+
+- A store without a database, where `bots.go` answers with an error.
+- What a document of the store's collections holds that `attn-documents` does not read: a `made_by` it does not know is dropped.
 
 ## command_terminals.go
 
@@ -72,7 +113,7 @@ Each thing that Go has and this crate has not, with what happens in its place. A
 ## home_move.go
 
 - `ErrFenced` and `writesAFenceAllows`. The fence of `home_store.rs` has them.
-- What `BuildMovedHome` does about secrets in the keychain, with `keychainOf` and `Logf`. `secrets.go` is not converted, so the caller hands `build_moved_home` what keeps them.
+- `keychainOf` and `Logf` of `BuildMovedHome`. The caller hands `build_moved_home` what keeps the secrets, and `keep_moved_secrets` of `secrets.rs` is that.
 - The newest schema of this build and the opening of a new mirror.db. They are `attn-schema`'s, and the caller hands them over.
 - Stopping a statement when the context ends. It is asked before the database opens, before the transaction and before the commit, and nothing is written when it has ended by then.
 
@@ -92,7 +133,7 @@ Each thing that Go has and this crate has not, with what happens in its place. A
 
 ## home_store.go
 
-- What `Snapshot` does about secrets in the keychain. `secrets.go` is not converted, so the caller hands `snapshot` what carries them.
+- The secrets in the keychain, in `HomeStore::snapshot`. It takes what carries them, and `Secrets::snapshot` hands it that. Who calls `HomeStore::snapshot` for a backup calls `Secrets::snapshot`.
 - A snapshot of a store in memory. It is refused, because the copy is made over a connection of its own.
 - Errors of closing a connection. Every connection is dropped by its thread, and `close` answers with what the checkpoints say.
 - `HomeStore.DeleteSetting`, which nothing calls. `Store::delete_setting` deletes.
@@ -108,7 +149,16 @@ Each thing that Go has and this crate has not, with what happens in its place. A
 
 ## machines.go
 
-- Not converted yet, but for `TransportReverse` and `outpostWriteResult`, which `home_move.go` needs.
+- `readSelfMachineID` and `machinesTableExists`, which read a database from before `machine.db`. `attn-schema` moves those.
+- The words for a machine's `groups` that is no JSON. They are serde's.
+
+## secrets.go
+
+- `KeepSecretsInKeychainOf`. It is the argument of `Secrets::new`. The daemon makes one `Secrets` and clones it, so one lock orders every write of a secret.
+
+## update_runs.go, paired_senders.go, phone_pairings.go, phone_push_bells.go, sent_phone_pushes.go and held_phone_pushes.go
+
+- Nothing.
 
 ## mirror_store.go
 
@@ -138,10 +188,6 @@ Each thing that Go has and this crate has not, with what happens in its place. A
 ## session_exit_screens.go
 
 - `SaveSessionExitScreen`, which nothing in the daemon calls. `Store::save_session_runtime_bundle` saves the screen.
-
-## asks.go, bots.go and pull_request_watches.go
-
-- Not converted yet, but for what goes with a session or with its pull request: `closeSessionAsks`, `removeSessionBotTx` and `clearUnreadPullRequestItems`.
 
 ## session_claims.go
 
@@ -219,27 +265,7 @@ The sessions are in `store_sessions.rs`, pull requests, repositories and authors
 ## profile_store.go
 
 - `ErrCrossProfile`, which nobody asks for, and the answers of a `ProfileStore` without a store.
-- Not converted yet, each with the table that it needs. The builder of the features adds them in another `impl ProfileStore`, with the checks `valid`, `required`, `require_session`, `require_desktop` and `require_tile`:
-  - `asks` and `ask_command_runs`: `GetAsk`, `GetOpenAsk`, `OpenAsksFrom`, `AskCommandRuns`, `ReplyToAsk`, `ReplyToAskWithNote`, `CloseAsk`, `AmendAsk`, with `askOwnerProfile` and `requireAsk`.
-  - `seed_waits`: `OpenWaitsTendedBy`.
-  - `automation_definitions`, `automation_runs` and the tables beside them: `ListAutomationDefinitions`, `GetAutomationDefinition`, `GetAutomationDefinitionIncludingDeleted`, `UpsertAutomationDefinition`, `UpsertAutomationDefinitionWithLaunch`, `SetAutomationEnabled`, `DeleteAutomationDefinition`, `ListAutomationRuns`, `ListAutomationRunsWithOccurrenceKeys`, `GetAutomationRun`, `GetAutomationProvenanceRecord`, `GetAutomationGuardCheck`, `GetAutomationScheduleCursor`.
-  - `crew_members`: `CrewIdentities`, `EnsureCrewMember`, `CreateCrewMember`, `CreateChiefMember`.
-  - `command_usage`: `RecordCommandUsage`, `GetCommandUsage`.
-  - `model_calls`: `AddModelCall`, `ModelCalls`, `TaskCosts`.
-  - `notice_runs`: `AddNoticeRun`, `NoticeRunCost`.
-  - The analytics tables: `AnalyticsRecords`.
-  - `update_requests`: `DeclinePendingUpdateRequests`.
-  - `phone_pairings` and `phone_push_bells`: `PhonePairings`, `ActivePhonePairings`, `SetPhonePairingPushPrefs`, `RemovePhonePairing`, `SetPhonePushBell`, `ClearPhonePushBell`, `LivePhonePushBells`, `LiveSessionPhonePushBells`.
-  - `bots` and `bot_versions`: `Bots`, `BotOfSession`, `SetBot`, `RevertBot`, `BotVersions`, with `ownsBot`.
-  - `notifications`: `ListNotifications`, `GetNotification`, `UnreadNotificationCount`, `UnreadCriticalNotifications`, `MarkNotificationRead`, `MarkAllNotificationsRead`.
-  - `paired_senders`: `PairedSenders`, `AddPairedSender`, `PairedSenderNameTaken`, `RemovePairedSender`.
-  - `approval_rules`: `ApprovalRules`, `ApprovalRulesInScope`, `KeepApprovalRules`, `RevokeApprovalRule`.
-  - `vents`: `Vents`, `Vent`, `DeleteDismissedVents`, `SetVentDismissed`, `SetVentKind`, `SetVentPlanted`, `ClearVentPlanted`.
-  - `quick_captures`: `QuickCaptureReplay`, `SaveQuickCapture`, `QuickCapture`, `QuickCaptures`.
-  - `attachments`: `Attachment`, `SaveAttachment`, `GiveAttachment`, `AttachmentsOwnedBy`, `OwnedAttachments`.
-  - `artifacts`: `LiveArtifact`, `LiveArtifacts`, `Artifact`.
-  - `module_command_runs`: `ModuleCommandRun`, `EndModuleCommandRun`.
-  - `delegation_operations`: `DelegationOperation`, `SetDelegationSessionRouting`.
+- Methods that only tests call, or nothing at all, on a `ProfileStore`: `AskCommandRuns`, `UpsertAutomationDefinition`, `DeleteAutomationDefinition`, `ListAutomationRuns`, `CrewIdentities`, `EnsureCrewMember`, `CreateChiefMember`, `AddModelCall`, `AddNoticeRun`, `BotOfSession`, `GetNotification`, `ApprovalRulesInScope`, `KeepApprovalRules`, `Vents`, `OwnedAttachments`, `EndModuleCommandRun`.
 
 ## profile_migration.go
 
@@ -258,10 +284,6 @@ The sessions are in `store_sessions.rs`, pull requests, repositories and authors
 - The `fact` of `CommitCrewSettings`. A write of a document tells `document.changed` by itself, which is the one that Go's caller gives.
 - The words of Go's time parser for an `empty_since` that is no moment.
 
-## session_labels.go
-
-- Nothing.
-
 ## turn.go
 
 - Nothing.
@@ -271,3 +293,7 @@ The sessions are in `store_sessions.rs`, pull requests, repositories and authors
 - `WorktreeObservation.Error`, which the store never reads.
 - The zone of `last_activity_at`. It is written in the machine's zone, where Go keeps the zone of the time it is given, a commit's own. It is the same moment.
 - The moment between a worktree's write and its facts. Go writes the facts after it gave the machine's lock back, and here both are one job, so a caller that gives up loses no fact.
+
+## notifications.go
+
+- Nothing.

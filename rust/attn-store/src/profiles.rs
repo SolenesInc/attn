@@ -105,6 +105,11 @@ impl ProfilesMemory {
         self.home_listed.load(Ordering::Acquire)
     }
 
+    /// Who reads the arrangement next sees that it changed.
+    pub(crate) fn count_change(&self) {
+        self.changes.lock().seq += 1;
+    }
+
     pub(crate) fn list_home(&self, listed: bool) {
         self.home_listed.store(listed, Ordering::Release);
     }
@@ -162,23 +167,27 @@ pub(crate) fn new_split_id() -> String {
 }
 
 impl Files<'_> {
-    pub(crate) fn arrange<T>(
+    /// Go's profilesTx, for a caller that has the writer already. An error of `work` writes nothing.
+    pub(crate) fn arrange<T, E>(
         &self,
         moved: fn(&T) -> Option<&LeafMove>,
-        work: impl FnOnce(&Arranging) -> Result<T>,
-    ) -> Result<T> {
+        work: impl FnOnce(&Arranging) -> std::result::Result<T, E>,
+    ) -> Result<std::result::Result<T, E>> {
         let store = self.store;
         store.profiles.changes.lock().seq += 1;
         let tx = self.begin()?;
         let at = store.clock.wall();
         let now = &golang::sortable(at)[..];
-        let done = work(&Arranging {
+        let done = match work(&Arranging {
             tx: &tx,
             now,
             store,
-        })?;
+        }) {
+            Ok(done) => done,
+            Err(err) => return Ok(Err(err)),
+        };
         self.commit_arrangement(tx, at, moved(&done))?;
-        Ok(done)
+        Ok(Ok(done))
     }
 
     /// Commits rows that may have emptied a desktop, and then says what changed.
@@ -215,7 +224,8 @@ impl Shared {
         moved: fn(&T) -> Option<&LeafMove>,
         work: impl FnOnce(&Arranging) -> Result<T> + Send + 'static,
     ) -> Result<T> {
-        self.locked(move |files| files.arrange(moved, work)).await
+        let arrange = move |files: &mut Files| files.arrange(moved, work)?;
+        self.locked(arrange).await
     }
 }
 

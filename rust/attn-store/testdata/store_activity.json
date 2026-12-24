@@ -1,0 +1,6497 @@
+{
+ "scenes": [
+  {
+   "name": "approval rules of two profiles",
+   "seeds": [
+    {
+     "file": "home",
+     "sql": "INSERT INTO profiles (id, name, current_desktop_id, last_used_at, created_at) VALUES ('profile-work', 'Work', '', '', '2025-01-01T00:00:00Z')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO approval_rules VALUES ('other', 'profile-work', 'Bash', 'ls', 'always', 'there', '2025-01-01T00:00:00Z')"
+    }
+   ],
+   "calls": [
+    {
+     "op": "ApprovalRules",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000"
+     ],
+     "answer": []
+    },
+    {
+     "op": "KeepApprovalRules",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000",
+      "s-1",
+      "always",
+      "Bash",
+      [
+       "ls",
+       "cat <x>",
+       "ls"
+      ],
+      "2025-01-01T00:00:01.5Z"
+     ],
+     "answer": [
+      {
+       "id": "rule-id",
+       "made_at": "2025-01-01T00:00:01.5Z",
+       "made_in": "s-1",
+       "pattern": "ls",
+       "scope": "always",
+       "tool": "Bash"
+      },
+      {
+       "id": "rule-id",
+       "made_at": "2025-01-01T00:00:01.5Z",
+       "made_in": "s-1",
+       "pattern": "cat <x>",
+       "scope": "always",
+       "tool": "Bash"
+      },
+      {
+       "id": "rule-id",
+       "made_at": "2025-01-01T00:00:01.5Z",
+       "made_in": "s-1",
+       "pattern": "ls",
+       "scope": "always",
+       "tool": "Bash"
+      }
+     ]
+    },
+    {
+     "op": "KeepApprovalRules",
+     "args": [
+      "profile-work",
+      "s-1",
+      "always",
+      "Bash",
+      [
+       "ls"
+      ],
+      "2025-01-01T00:00:01.5Z"
+     ],
+     "answer": [
+      {
+       "id": "other",
+       "made_at": "2025-01-01T00:00:00Z",
+       "made_in": "there",
+       "pattern": "ls",
+       "scope": "always",
+       "tool": "Bash"
+      }
+     ]
+    },
+    {
+     "op": "KeepApprovalRules",
+     "args": [
+      "profile-work",
+      "s-2",
+      "session",
+      "Bash",
+      [
+       "ls"
+      ],
+      "2025-01-01T00:00:01.5Z"
+     ],
+     "answer": [
+      {
+       "id": "rule-id",
+       "made_at": "2025-01-01T00:00:01.5Z",
+       "made_in": "s-2",
+       "pattern": "ls",
+       "scope": "session",
+       "tool": "Bash"
+      }
+     ]
+    },
+    {
+     "op": "ApprovalRules",
+     "args": [
+      "profile-work"
+     ],
+     "answer": [
+      {
+       "id": "other",
+       "made_at": "2025-01-01T00:00:00Z",
+       "made_in": "there",
+       "pattern": "ls",
+       "scope": "always",
+       "tool": "Bash"
+      },
+      {
+       "id": "rule-id",
+       "made_at": "2025-01-01T00:00:01.5Z",
+       "made_in": "s-2",
+       "pattern": "ls",
+       "scope": "session",
+       "tool": "Bash"
+      }
+     ]
+    },
+    {
+     "op": "ApprovalRulesInScope",
+     "args": [
+      "profile-work",
+      "s-1"
+     ],
+     "answer": [
+      {
+       "id": "other",
+       "made_at": "2025-01-01T00:00:00Z",
+       "made_in": "there",
+       "pattern": "ls",
+       "scope": "always",
+       "tool": "Bash"
+      }
+     ]
+    },
+    {
+     "op": "ApprovalRulesInScope",
+     "args": [
+      "profile-work",
+      "s-2"
+     ],
+     "answer": [
+      {
+       "id": "other",
+       "made_at": "2025-01-01T00:00:00Z",
+       "made_in": "there",
+       "pattern": "ls",
+       "scope": "always",
+       "tool": "Bash"
+      },
+      {
+       "id": "rule-id",
+       "made_at": "2025-01-01T00:00:01.5Z",
+       "made_in": "s-2",
+       "pattern": "ls",
+       "scope": "session",
+       "tool": "Bash"
+      }
+     ]
+    },
+    {
+     "op": "ApprovalRuleProfile",
+     "args": [
+      "other"
+     ],
+     "answer": [
+      "profile-work",
+      true
+     ]
+    },
+    {
+     "op": "ApprovalRuleProfile",
+     "args": [
+      "nothing"
+     ],
+     "answer": [
+      "",
+      false
+     ]
+    },
+    {
+     "op": "RevokeApprovalRule",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000",
+      "other"
+     ],
+     "answer": {
+      "error": "no approval rule has that id in this profile"
+     }
+    },
+    {
+     "op": "RevokeApprovalRule",
+     "args": [
+      "profile-work",
+      "other"
+     ],
+     "answer": null
+    },
+    {
+     "op": "RevokeApprovalRule",
+     "args": [
+      "profile-work",
+      "other"
+     ],
+     "answer": {
+      "error": "no approval rule has that id in this profile"
+     }
+    },
+    {
+     "op": "ApprovalRules",
+     "args": [
+      "profile-work"
+     ],
+     "answer": [
+      {
+       "id": "rule-id",
+       "made_at": "2025-01-01T00:00:01.5Z",
+       "made_in": "s-2",
+       "pattern": "ls",
+       "scope": "session",
+       "tool": "Bash"
+      }
+     ]
+    }
+   ],
+   "rows": {
+    "home.approval_rules": [
+     {
+      "id": "rule-id",
+      "made_at": "2025-01-01T00:00:01.5Z",
+      "made_in": "s-1",
+      "pattern": "cat <x>",
+      "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+      "scope": "always",
+      "tool": "Bash"
+     },
+     {
+      "id": "rule-id",
+      "made_at": "2025-01-01T00:00:01.5Z",
+      "made_in": "s-1",
+      "pattern": "ls",
+      "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+      "scope": "always",
+      "tool": "Bash"
+     },
+     {
+      "id": "rule-id",
+      "made_at": "2025-01-01T00:00:01.5Z",
+      "made_in": "s-2",
+      "pattern": "ls",
+      "profile_id": "profile-work",
+      "scope": "session",
+      "tool": "Bash"
+     }
+    ]
+   }
+  },
+  {
+   "name": "code navigation setups",
+   "seeds": null,
+   "calls": [
+    {
+     "op": "CodeNavSetups",
+     "args": [
+      "h",
+      "r"
+     ],
+     "answer": {}
+    },
+    {
+     "op": "RecordCodeNavSetup",
+     "args": [
+      "h",
+      "r",
+      "go",
+      "s-1"
+     ],
+     "answer": null
+    },
+    {
+     "op": "RecordCodeNavSetup",
+     "args": [
+      "h",
+      "r",
+      "go",
+      "s-2"
+     ],
+     "answer": null
+    },
+    {
+     "op": "RecordCodeNavSetup",
+     "args": [
+      "h",
+      "r",
+      "rust",
+      "s-1"
+     ],
+     "answer": null
+    },
+    {
+     "op": "CodeNavSetups",
+     "args": [
+      "h",
+      "r"
+     ],
+     "answer": {
+      "go": "s-2",
+      "rust": "s-1"
+     }
+    }
+   ],
+   "rows": {
+    "home.code_nav_setups": [
+     {
+      "host": "h",
+      "language": "go",
+      "repository": "r",
+      "session_id": "s-2"
+     },
+     {
+      "host": "h",
+      "language": "rust",
+      "repository": "r",
+      "session_id": "s-1"
+     }
+    ]
+   }
+  },
+  {
+   "name": "where a person opens repositories",
+   "seeds": null,
+   "calls": [
+    {
+     "op": "RepositoryChoices",
+     "args": [],
+     "answer": []
+    },
+    {
+     "op": "PinRepository",
+     "args": [
+      "r <1>",
+      "box"
+     ],
+     "answer": null
+    },
+    {
+     "op": "PinRepository",
+     "args": [
+      "r <1>",
+      "box"
+     ],
+     "answer": null
+    },
+    {
+     "op": "SetRepositoryDefaultClone",
+     "args": [
+      "r <1>",
+      "box",
+      "/srv/é"
+     ],
+     "answer": null
+    },
+    {
+     "op": "SetRepositoryDefaultClone",
+     "args": [
+      "r <1>",
+      "other",
+      "/srv/o"
+     ],
+     "answer": null
+    },
+    {
+     "op": "PinRepository",
+     "args": [
+      "r <1>",
+      "other"
+     ],
+     "answer": null
+    },
+    {
+     "op": "RepositoryChoices",
+     "args": [],
+     "answer": [
+      {
+       "default_clone": "/srv/é",
+       "host": "box",
+       "identity": "r <1>",
+       "pinned": false
+      },
+      {
+       "default_clone": "/srv/o",
+       "host": "other",
+       "identity": "r <1>",
+       "pinned": true
+      }
+     ]
+    },
+    {
+     "op": "PinRepository",
+     "args": [
+      "r <1>",
+      ""
+     ],
+     "answer": null
+    },
+    {
+     "op": "PinRepository",
+     "args": [
+      "s",
+      ""
+     ],
+     "answer": null
+    },
+    {
+     "op": "RepositoryChoices",
+     "args": [],
+     "answer": [
+      {
+       "default_clone": "/srv/é",
+       "host": "box",
+       "identity": "r <1>",
+       "pinned": false
+      },
+      {
+       "default_clone": "/srv/o",
+       "host": "other",
+       "identity": "r <1>",
+       "pinned": false
+      }
+     ]
+    },
+    {
+     "op": "SetRepositoryDefaultClone",
+     "args": [
+      "r <1>",
+      "box",
+      ""
+     ],
+     "answer": null
+    },
+    {
+     "op": "SetRepositoryDefaultClone",
+     "args": [
+      "r <1>",
+      "other",
+      ""
+     ],
+     "answer": null
+    },
+    {
+     "op": "SetRepositoryDefaultClone",
+     "args": [
+      "s",
+      "h",
+      ""
+     ],
+     "answer": null
+    },
+    {
+     "op": "RepositoryChoices",
+     "args": [],
+     "answer": []
+    }
+   ],
+   "rows": {}
+  },
+  {
+   "name": "runs of module commands",
+   "seeds": [
+    {
+     "file": "home",
+     "sql": "INSERT INTO profiles (id, name, current_desktop_id, last_used_at, created_at) VALUES ('profile-work', 'Work', '', '', '2025-01-01T00:00:00Z')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO module_command_runs (profile_id, run_id, module, command, program, caller, started_at) VALUES ('profile-work', 'damaged', 'm', 'c', 'p', 'x', '2025-01-01T00:00:00Z')"
+    }
+   ],
+   "calls": [
+    {
+     "op": "ModuleCommandRun",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000",
+      "run-1"
+     ],
+     "answer": [
+      {
+       "caller": "",
+       "command": "",
+       "module": "",
+       "outcome": "",
+       "profile_id": "",
+       "program": "",
+       "reason": "",
+       "result": "",
+       "run_id": "",
+       "started_at": null
+      },
+      false
+     ]
+    },
+    {
+     "op": "StartModuleCommandRun",
+     "args": [
+      {
+       "Caller": "session:here",
+       "Command": "c",
+       "Module": "m <1>",
+       "ProfileID": "profile-00000000-0000-0000-0000-000000000000",
+       "Program": "/bin/true",
+       "RunID": "run-1",
+       "StartedAt": "2025-01-01T00:00:01.5Z"
+      }
+     ],
+     "answer": null
+    },
+    {
+     "op": "StartModuleCommandRun",
+     "args": [
+      {
+       "Caller": "session:here",
+       "Command": "c",
+       "Module": "m <1>",
+       "ProfileID": "profile-00000000-0000-0000-0000-000000000000",
+       "Program": "/bin/true",
+       "RunID": "run-1",
+       "StartedAt": "2025-03-01T00:00:00.000000007Z"
+      }
+     ],
+     "answer": {
+      "error": "UNIQUE constraint failed: module_command_runs.profile_id, module_command_runs.run_id"
+     }
+    },
+    {
+     "op": "StartModuleCommandRun",
+     "args": [
+      {
+       "Caller": "session:here",
+       "Command": "c",
+       "Module": "m <1>",
+       "ProfileID": "profile-work",
+       "Program": "/bin/true",
+       "RunID": "run-1",
+       "StartedAt": "2025-01-01T00:00:01.5Z"
+      }
+     ],
+     "answer": null
+    },
+    {
+     "op": "StartModuleCommandRun",
+     "args": [
+      {
+       "Caller": "session:here",
+       "Command": "c",
+       "Module": "m <1>",
+       "ProfileID": "profile-work",
+       "Program": "/bin/true",
+       "RunID": "run-2",
+       "StartedAt": "2025-07-01T00:00:00Z"
+      }
+     ],
+     "answer": null
+    },
+    {
+     "op": "ModuleCommandRun",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000",
+      "run-1"
+     ],
+     "answer": [
+      {
+       "caller": "session:here",
+       "command": "c",
+       "module": "m <1>",
+       "outcome": "",
+       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+       "program": "/bin/true",
+       "reason": "",
+       "result": "",
+       "run_id": "run-1",
+       "started_at": "2025-01-01T00:00:01.500000000Z"
+      },
+      true
+     ]
+    },
+    {
+     "op": "ModuleCommandRun",
+     "args": [
+      "profile-work",
+      "damaged"
+     ],
+     "answer": [
+      {
+       "caller": "x",
+       "command": "c",
+       "module": "m",
+       "outcome": "",
+       "profile_id": "profile-work",
+       "program": "p",
+       "reason": "",
+       "result": "",
+       "run_id": "damaged",
+       "started_at": null
+      },
+      true
+     ]
+    },
+    {
+     "op": "EndModuleCommandRun",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000",
+      "run-1",
+      "succeeded",
+      "",
+      {
+       "text": "<b> & é"
+      },
+      "2025-03-01T00:00:00.000000007Z"
+     ],
+     "answer": null
+    },
+    {
+     "op": "ModuleCommandRun",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000",
+      "run-1"
+     ],
+     "answer": [
+      {
+       "caller": "session:here",
+       "command": "c",
+       "module": "m <1>",
+       "outcome": "succeeded",
+       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+       "program": "/bin/true",
+       "reason": "",
+       "result": "{\"text\":\"\\u003cb\\u003e \\u0026 é\"}",
+       "run_id": "run-1",
+       "started_at": "2025-01-01T00:00:01.500000000Z"
+      },
+      true
+     ]
+    },
+    {
+     "op": "ModuleCommandRun",
+     "args": [
+      "profile-work",
+      "run-1"
+     ],
+     "answer": [
+      {
+       "caller": "session:here",
+       "command": "c",
+       "module": "m <1>",
+       "outcome": "",
+       "profile_id": "profile-work",
+       "program": "/bin/true",
+       "reason": "",
+       "result": "",
+       "run_id": "run-1",
+       "started_at": "2025-01-01T00:00:01.500000000Z"
+      },
+      true
+     ]
+    },
+    {
+     "op": "EndModuleCommandRun",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000",
+      "run-1",
+      "failed",
+      "again",
+      1,
+      "2025-03-01T00:00:00.000000007Z"
+     ],
+     "answer": null
+    },
+    {
+     "op": "EndModuleCommandRun",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000",
+      "nothing",
+      "failed",
+      "why",
+      null,
+      "2025-03-01T00:00:00.000000007Z"
+     ],
+     "answer": null
+    },
+    {
+     "op": "EndModuleCommandRun",
+     "args": [
+      "profile-work",
+      "run-2",
+      "failed",
+      "why",
+      null,
+      "2025-03-01T00:00:00.000000007Z"
+     ],
+     "answer": null
+    },
+    {
+     "op": "ModuleCommandRun",
+     "args": [
+      "profile-work",
+      "run-2"
+     ],
+     "answer": [
+      {
+       "caller": "session:here",
+       "command": "c",
+       "module": "m <1>",
+       "outcome": "failed",
+       "profile_id": "profile-work",
+       "program": "/bin/true",
+       "reason": "why",
+       "result": "null",
+       "run_id": "run-2",
+       "started_at": "2025-07-01T00:00:00.000000000Z"
+      },
+      true
+     ]
+    },
+    {
+     "op": "StartModuleCommandRun",
+     "args": [
+      {
+       "Caller": "session:here",
+       "Command": "c",
+       "Module": "m <1>",
+       "ProfileID": "profile-work",
+       "Program": "/bin/true",
+       "RunID": "run-3",
+       "StartedAt": "2025-01-02T00:00:00Z"
+      }
+     ],
+     "answer": null
+    },
+    {
+     "op": "StartModuleCommandRun",
+     "args": [
+      {
+       "Caller": "session:here",
+       "Command": "c",
+       "Module": "m <1>",
+       "ProfileID": "profile-work",
+       "Program": "/bin/true",
+       "RunID": "run-4",
+       "StartedAt": "2025-07-02T00:00:00Z"
+      }
+     ],
+     "answer": null
+    },
+    {
+     "op": "EndRunningModuleCommandRuns",
+     "args": [
+      "2025-06-01T00:00:00Z",
+      "the daemon <restarted>"
+     ],
+     "answer": null
+    },
+    {
+     "op": "ModuleCommandRun",
+     "args": [
+      "profile-work",
+      "run-1"
+     ],
+     "answer": [
+      {
+       "caller": "session:here",
+       "command": "c",
+       "module": "m <1>",
+       "outcome": "unknown",
+       "profile_id": "profile-work",
+       "program": "/bin/true",
+       "reason": "the daemon <restarted>",
+       "result": "",
+       "run_id": "run-1",
+       "started_at": "2025-01-01T00:00:01.500000000Z"
+      },
+      true
+     ]
+    },
+    {
+     "op": "ModuleCommandRun",
+     "args": [
+      "profile-work",
+      "run-3"
+     ],
+     "answer": [
+      {
+       "caller": "session:here",
+       "command": "c",
+       "module": "m <1>",
+       "outcome": "unknown",
+       "profile_id": "profile-work",
+       "program": "/bin/true",
+       "reason": "the daemon <restarted>",
+       "result": "",
+       "run_id": "run-3",
+       "started_at": "2025-01-02T00:00:00.000000000Z"
+      },
+      true
+     ]
+    },
+    {
+     "op": "ModuleCommandRun",
+     "args": [
+      "profile-work",
+      "run-4"
+     ],
+     "answer": [
+      {
+       "caller": "session:here",
+       "command": "c",
+       "module": "m <1>",
+       "outcome": "",
+       "profile_id": "profile-work",
+       "program": "/bin/true",
+       "reason": "",
+       "result": "",
+       "run_id": "run-4",
+       "started_at": "2025-07-02T00:00:00.000000000Z"
+      },
+      true
+     ]
+    }
+   ],
+   "rows": {
+    "home.module_command_runs": [
+     {
+      "caller": "session:here",
+      "command": "c",
+      "ended_at": "",
+      "module": "m <1>",
+      "outcome": "",
+      "profile_id": "profile-work",
+      "program": "/bin/true",
+      "reason": "",
+      "result": "",
+      "run_id": "run-4",
+      "started_at": "2025-07-02T00:00:00.000000000Z"
+     },
+     {
+      "caller": "session:here",
+      "command": "c",
+      "ended_at": "2025-03-01T00:00:00.000000007Z",
+      "module": "m <1>",
+      "outcome": "failed",
+      "profile_id": "profile-work",
+      "program": "/bin/true",
+      "reason": "why",
+      "result": "null",
+      "run_id": "run-2",
+      "started_at": "2025-07-01T00:00:00.000000000Z"
+     },
+     {
+      "caller": "session:here",
+      "command": "c",
+      "ended_at": "2025-03-01T00:00:00.000000007Z",
+      "module": "m <1>",
+      "outcome": "succeeded",
+      "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+      "program": "/bin/true",
+      "reason": "",
+      "result": "{\"text\":\"\\u003cb\\u003e \\u0026 é\"}",
+      "run_id": "run-1",
+      "started_at": "2025-01-01T00:00:01.500000000Z"
+     },
+     {
+      "caller": "session:here",
+      "command": "c",
+      "ended_at": "2025-06-01T00:00:00.000000000Z",
+      "module": "m <1>",
+      "outcome": "unknown",
+      "profile_id": "profile-work",
+      "program": "/bin/true",
+      "reason": "the daemon <restarted>",
+      "result": "",
+      "run_id": "run-1",
+      "started_at": "2025-01-01T00:00:01.500000000Z"
+     },
+     {
+      "caller": "session:here",
+      "command": "c",
+      "ended_at": "2025-06-01T00:00:00.000000000Z",
+      "module": "m <1>",
+      "outcome": "unknown",
+      "profile_id": "profile-work",
+      "program": "/bin/true",
+      "reason": "the daemon <restarted>",
+      "result": "",
+      "run_id": "run-3",
+      "started_at": "2025-01-02T00:00:00.000000000Z"
+     },
+     {
+      "caller": "x",
+      "command": "c",
+      "ended_at": "2025-06-01T00:00:00.000000000Z",
+      "module": "m",
+      "outcome": "unknown",
+      "profile_id": "profile-work",
+      "program": "p",
+      "reason": "the daemon <restarted>",
+      "result": "",
+      "run_id": "damaged",
+      "started_at": "2025-01-01T00:00:00Z"
+     }
+    ]
+   }
+  },
+  {
+   "name": "what the model was asked and what it cost",
+   "seeds": [
+    {
+     "file": "home",
+     "sql": "INSERT INTO profiles (id, name, current_desktop_id, last_used_at, created_at) VALUES ('profile-work', 'Work', '', '', '2025-01-01T00:00:00Z')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO profiles (id, name, current_desktop_id, last_used_at, created_at, deleted_at) VALUES ('profile-gone', 'Old <1>', '', '', '2025-01-01T00:00:00Z', '2025-02-01T00:00:00Z')"
+    }
+   ],
+   "calls": [
+    {
+     "op": "ModelCalls",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000",
+      {
+       "Limit": 0,
+       "Sender": "",
+       "Task": ""
+      }
+     ],
+     "answer": []
+    },
+    {
+     "op": "TaskCosts",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000",
+      ""
+     ],
+     "answer": []
+    },
+    {
+     "op": "AddModelCall",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000",
+      "report-1",
+      {
+       "at": "2025-01-01T00:00:00.000Z",
+       "cost_usd": 0.5,
+       "harness": "claude",
+       "model": "claude-<x>",
+       "model_ms": 900,
+       "outcome": "answered",
+       "purpose": "title <it>",
+       "sender": "Module",
+       "session_id": "here",
+       "task": "name",
+       "tokens_in": 10,
+       "tokens_out": 3,
+       "took_ms": 1200,
+       "usd_source": "priced"
+      }
+     ],
+     "answer": true
+    },
+    {
+     "op": "AddModelCall",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000",
+      "report-1",
+      {
+       "at": "2025-01-01T00:00:00.000Z",
+       "cost_usd": 0.5,
+       "harness": "claude",
+       "model": "claude-<x>",
+       "model_ms": 900,
+       "outcome": "answered",
+       "purpose": "title <it>",
+       "sender": "Module",
+       "session_id": "here",
+       "task": "name",
+       "tokens_in": 10,
+       "tokens_out": 3,
+       "took_ms": 1200,
+       "usd_source": "priced"
+      }
+     ],
+     "answer": false
+    },
+    {
+     "op": "AddModelCall",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000",
+      "",
+      {
+       "at": "2025-01-02T00:00:00.000Z",
+       "cost_usd": 9,
+       "harness": "claude",
+       "model": "claude-<x>",
+       "outcome": "answered",
+       "task": "name",
+       "tokens_in": 10,
+       "tokens_out": 3,
+       "took_ms": 1200,
+       "usd_source": "unpriced"
+      }
+     ],
+     "answer": true
+    },
+    {
+     "op": "AddModelCall",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000",
+      "",
+      {
+       "at": "2025-01-02T00:00:00.000Z",
+       "cost_usd": 0.25,
+       "harness": "claude",
+       "model": "claude-<x>",
+       "outcome": "answered",
+       "task": "name",
+       "tokens_in": 10,
+       "tokens_out": 3,
+       "took_ms": 1200,
+       "usd_source": "reported"
+      }
+     ],
+     "answer": true
+    },
+    {
+     "op": "AddModelCall",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000",
+      "",
+      {
+       "at": "2025-01-03T00:00:00.000Z",
+       "cost_usd": 2,
+       "harness": "claude",
+       "model": "claude-<x>",
+       "model_ms": 0,
+       "outcome": "answered",
+       "purpose": "title <it>",
+       "sender": "module",
+       "task": "sum",
+       "tokens_in": 10,
+       "tokens_out": 3,
+       "took_ms": 1200,
+       "usd_source": "priced"
+      }
+     ],
+     "answer": true
+    },
+    {
+     "op": "AddModelCall",
+     "args": [
+      "profile-work",
+      "report-2",
+      {
+       "at": "2025-01-01T00:00:00.000Z",
+       "cost_usd": 0.5,
+       "harness": "claude",
+       "model": "claude-<x>",
+       "model_ms": 900,
+       "outcome": "answered",
+       "purpose": "title <it>",
+       "sender": "Module",
+       "session_id": "here",
+       "task": "name",
+       "tokens_in": 10,
+       "tokens_out": 3,
+       "took_ms": 1200,
+       "usd_source": "priced"
+      }
+     ],
+     "answer": true
+    },
+    {
+     "op": "AddModelCall",
+     "args": [
+      "profile-gone",
+      "",
+      {
+       "at": "2025-01-01T00:00:00.000Z",
+       "cost_usd": 0.5,
+       "harness": "claude",
+       "model": "claude-<x>",
+       "model_ms": 900,
+       "outcome": "answered",
+       "purpose": "title <it>",
+       "sender": "Module",
+       "session_id": "here",
+       "task": "name",
+       "tokens_in": 10,
+       "tokens_out": 3,
+       "took_ms": 1200,
+       "usd_source": "priced"
+      }
+     ],
+     "answer": false
+    },
+    {
+     "op": "AddModelCall",
+     "args": [
+      "nobody",
+      "",
+      {
+       "at": "2025-01-01T00:00:00.000Z",
+       "cost_usd": 0.5,
+       "harness": "claude",
+       "model": "claude-<x>",
+       "model_ms": 900,
+       "outcome": "answered",
+       "purpose": "title <it>",
+       "sender": "Module",
+       "session_id": "here",
+       "task": "name",
+       "tokens_in": 10,
+       "tokens_out": 3,
+       "took_ms": 1200,
+       "usd_source": "priced"
+      }
+     ],
+     "answer": false
+    },
+    {
+     "op": "ModelCalls",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000",
+      {
+       "Limit": 0,
+       "Sender": "",
+       "Task": ""
+      }
+     ],
+     "answer": [
+      {
+       "at": "2025-01-03T00:00:00.000Z",
+       "cost_usd": 2,
+       "harness": "claude",
+       "model": "claude-<x>",
+       "outcome": "answered",
+       "purpose": "title <it>",
+       "sender": "module",
+       "task": "sum",
+       "tokens_in": 10,
+       "tokens_out": 3,
+       "took_ms": 1200,
+       "usd_source": "priced"
+      },
+      {
+       "at": "2025-01-02T00:00:00.000Z",
+       "cost_usd": 0.25,
+       "harness": "claude",
+       "model": "claude-<x>",
+       "outcome": "answered",
+       "task": "name",
+       "tokens_in": 10,
+       "tokens_out": 3,
+       "took_ms": 1200,
+       "usd_source": "reported"
+      },
+      {
+       "at": "2025-01-02T00:00:00.000Z",
+       "harness": "claude",
+       "model": "claude-<x>",
+       "outcome": "answered",
+       "task": "name",
+       "tokens_in": 10,
+       "tokens_out": 3,
+       "took_ms": 1200,
+       "usd_source": "unpriced"
+      },
+      {
+       "at": "2025-01-01T00:00:00.000Z",
+       "cost_usd": 0.5,
+       "harness": "claude",
+       "model": "claude-<x>",
+       "model_ms": 900,
+       "outcome": "answered",
+       "purpose": "title <it>",
+       "sender": "Module",
+       "session_id": "here",
+       "task": "name",
+       "tokens_in": 10,
+       "tokens_out": 3,
+       "took_ms": 1200,
+       "usd_source": "priced"
+      }
+     ]
+    },
+    {
+     "op": "ModelCalls",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000",
+      {
+       "Limit": 0,
+       "Sender": "MODULE",
+       "Task": ""
+      }
+     ],
+     "answer": [
+      {
+       "at": "2025-01-03T00:00:00.000Z",
+       "cost_usd": 2,
+       "harness": "claude",
+       "model": "claude-<x>",
+       "outcome": "answered",
+       "purpose": "title <it>",
+       "sender": "module",
+       "task": "sum",
+       "tokens_in": 10,
+       "tokens_out": 3,
+       "took_ms": 1200,
+       "usd_source": "priced"
+      },
+      {
+       "at": "2025-01-01T00:00:00.000Z",
+       "cost_usd": 0.5,
+       "harness": "claude",
+       "model": "claude-<x>",
+       "model_ms": 900,
+       "outcome": "answered",
+       "purpose": "title <it>",
+       "sender": "Module",
+       "session_id": "here",
+       "task": "name",
+       "tokens_in": 10,
+       "tokens_out": 3,
+       "took_ms": 1200,
+       "usd_source": "priced"
+      }
+     ]
+    },
+    {
+     "op": "ModelCalls",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000",
+      {
+       "Limit": 2,
+       "Sender": "",
+       "Task": "name"
+      }
+     ],
+     "answer": [
+      {
+       "at": "2025-01-02T00:00:00.000Z",
+       "cost_usd": 0.25,
+       "harness": "claude",
+       "model": "claude-<x>",
+       "outcome": "answered",
+       "task": "name",
+       "tokens_in": 10,
+       "tokens_out": 3,
+       "took_ms": 1200,
+       "usd_source": "reported"
+      },
+      {
+       "at": "2025-01-02T00:00:00.000Z",
+       "harness": "claude",
+       "model": "claude-<x>",
+       "outcome": "answered",
+       "task": "name",
+       "tokens_in": 10,
+       "tokens_out": 3,
+       "took_ms": 1200,
+       "usd_source": "unpriced"
+      }
+     ]
+    },
+    {
+     "op": "ModelCalls",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000",
+      {
+       "Limit": -1,
+       "Sender": "",
+       "Since": "2025-01-02T00:00:00.000999Z",
+       "Task": ""
+      }
+     ],
+     "answer": [
+      {
+       "at": "2025-01-03T00:00:00.000Z",
+       "cost_usd": 2,
+       "harness": "claude",
+       "model": "claude-<x>",
+       "outcome": "answered",
+       "purpose": "title <it>",
+       "sender": "module",
+       "task": "sum",
+       "tokens_in": 10,
+       "tokens_out": 3,
+       "took_ms": 1200,
+       "usd_source": "priced"
+      },
+      {
+       "at": "2025-01-02T00:00:00.000Z",
+       "cost_usd": 0.25,
+       "harness": "claude",
+       "model": "claude-<x>",
+       "outcome": "answered",
+       "task": "name",
+       "tokens_in": 10,
+       "tokens_out": 3,
+       "took_ms": 1200,
+       "usd_source": "reported"
+      },
+      {
+       "at": "2025-01-02T00:00:00.000Z",
+       "harness": "claude",
+       "model": "claude-<x>",
+       "outcome": "answered",
+       "task": "name",
+       "tokens_in": 10,
+       "tokens_out": 3,
+       "took_ms": 1200,
+       "usd_source": "unpriced"
+      }
+     ]
+    },
+    {
+     "op": "ModelCalls",
+     "args": [
+      "profile-work",
+      {
+       "Limit": 5,
+       "Sender": "module",
+       "Task": "sum"
+      }
+     ],
+     "answer": []
+    },
+    {
+     "op": "TaskCosts",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000",
+      ""
+     ],
+     "answer": [
+      {
+       "calls": 1,
+       "cost_usd": 2,
+       "has_unpriced_usage": false,
+       "purpose": "title <it>",
+       "task": "sum",
+       "tokens_in": 10,
+       "tokens_out": 3
+      },
+      {
+       "calls": 1,
+       "cost_usd": 0.5,
+       "has_unpriced_usage": false,
+       "purpose": "title <it>",
+       "task": "name",
+       "tokens_in": 10,
+       "tokens_out": 3
+      },
+      {
+       "calls": 2,
+       "cost_usd": 0.25,
+       "has_unpriced_usage": true,
+       "task": "name",
+       "tokens_in": 20,
+       "tokens_out": 6
+      }
+     ]
+    },
+    {
+     "op": "TaskCosts",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000",
+      "2025-01-03T00:00:00Z"
+     ],
+     "answer": [
+      {
+       "calls": 1,
+       "cost_usd": 2,
+       "has_unpriced_usage": false,
+       "purpose": "title <it>",
+       "task": "sum",
+       "tokens_in": 10,
+       "tokens_out": 3
+      }
+     ]
+    },
+    {
+     "op": "TaskCosts",
+     "args": [
+      "nobody",
+      ""
+     ],
+     "answer": []
+    },
+    {
+     "op": "PruneModelCalls",
+     "args": [
+      "2025-01-02T00:00:00Z"
+     ],
+     "answer": 2
+    },
+    {
+     "op": "PruneModelCalls",
+     "args": [
+      "2025-01-02T00:00:00Z"
+     ],
+     "answer": 0
+    },
+    {
+     "op": "ModelCalls",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000",
+      {
+       "Limit": 0,
+       "Sender": "",
+       "Task": ""
+      }
+     ],
+     "answer": [
+      {
+       "at": "2025-01-03T00:00:00.000Z",
+       "cost_usd": 2,
+       "harness": "claude",
+       "model": "claude-<x>",
+       "outcome": "answered",
+       "purpose": "title <it>",
+       "sender": "module",
+       "task": "sum",
+       "tokens_in": 10,
+       "tokens_out": 3,
+       "took_ms": 1200,
+       "usd_source": "priced"
+      },
+      {
+       "at": "2025-01-02T00:00:00.000Z",
+       "cost_usd": 0.25,
+       "harness": "claude",
+       "model": "claude-<x>",
+       "outcome": "answered",
+       "task": "name",
+       "tokens_in": 10,
+       "tokens_out": 3,
+       "took_ms": 1200,
+       "usd_source": "reported"
+      },
+      {
+       "at": "2025-01-02T00:00:00.000Z",
+       "harness": "claude",
+       "model": "claude-<x>",
+       "outcome": "answered",
+       "task": "name",
+       "tokens_in": 10,
+       "tokens_out": 3,
+       "took_ms": 1200,
+       "usd_source": "unpriced"
+      }
+     ]
+    }
+   ],
+   "rows": {
+    "home.model_calls": [
+     {
+      "at": "2025-01-02T00:00:00.000Z",
+      "cost_usd": 0.25,
+      "harness": "claude",
+      "id": 3,
+      "model": "claude-<x>",
+      "model_ms": 0,
+      "outcome": "answered",
+      "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+      "purpose": "",
+      "report_id": "",
+      "sender": "",
+      "session_id": "",
+      "task": "name",
+      "tokens_in": 10,
+      "tokens_out": 3,
+      "took_ms": 1200,
+      "usd_source": "reported"
+     },
+     {
+      "at": "2025-01-02T00:00:00.000Z",
+      "cost_usd": 9,
+      "harness": "claude",
+      "id": 2,
+      "model": "claude-<x>",
+      "model_ms": 0,
+      "outcome": "answered",
+      "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+      "purpose": "",
+      "report_id": "",
+      "sender": "",
+      "session_id": "",
+      "task": "name",
+      "tokens_in": 10,
+      "tokens_out": 3,
+      "took_ms": 1200,
+      "usd_source": "unpriced"
+     },
+     {
+      "at": "2025-01-03T00:00:00.000Z",
+      "cost_usd": 2,
+      "harness": "claude",
+      "id": 4,
+      "model": "claude-<x>",
+      "model_ms": 0,
+      "outcome": "answered",
+      "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+      "purpose": "title <it>",
+      "report_id": "",
+      "sender": "module",
+      "session_id": "",
+      "task": "sum",
+      "tokens_in": 10,
+      "tokens_out": 3,
+      "took_ms": 1200,
+      "usd_source": "priced"
+     }
+    ]
+   }
+  },
+  {
+   "name": "the commands a person used",
+   "seeds": [
+    {
+     "file": "home",
+     "sql": "INSERT INTO profiles (id, name, current_desktop_id, last_used_at, created_at) VALUES ('profile-work', 'Work', '', '', '2025-01-01T00:00:00Z')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO profiles (id, name, current_desktop_id, last_used_at, created_at, deleted_at) VALUES ('profile-gone', 'Old <1>', '', '', '2025-01-01T00:00:00Z', '2025-02-01T00:00:00Z')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO profiles (id, name, current_desktop_id, last_used_at, created_at) VALUES ('profile-broken', 'Broken', '', '', '2025-01-01T00:00:00Z')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO command_usage (profile_id, command_id, score, last_used_at) VALUES ('profile-work', 'b <1>', 3.5, '2100-01-01T00:00:00.5Z'), ('profile-work', 'a', 2, '1970-01-01T00:00:00Z'), ('profile-broken', 'a', 1, 'yesterday')"
+    }
+   ],
+   "calls": [
+    {
+     "op": "GetCommandUsage",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000"
+     ],
+     "answer": []
+    },
+    {
+     "op": "GetCommandUsage",
+     "args": [
+      "profile-work"
+     ],
+     "answer": [
+      {
+       "command_id": "a",
+       "last_used_at": "1970-01-01T00:00:00.000000000Z",
+       "score": 0
+      },
+      {
+       "command_id": "b <1>",
+       "last_used_at": "2100-01-01T00:00:00.500000000Z",
+       "score": 3.5
+      }
+     ]
+    },
+    {
+     "op": "GetCommandUsage",
+     "args": [
+      "nobody"
+     ],
+     "answer": {
+      "error": "profile \"nobody\" does not exist"
+     }
+    },
+    {
+     "op": "GetCommandUsage",
+     "args": [
+      "profile-gone"
+     ],
+     "answer": {
+      "error": "profile \"Old <1>\" (profile-gone) was deleted at 2025-02-01T00:00:00Z"
+     }
+    },
+    {
+     "op": "RecordCommandUsage",
+     "args": [
+      "profile-work",
+      "b <1>"
+     ],
+     "answer": null
+    },
+    {
+     "op": "RecordCommandUsage",
+     "args": [
+      "profile-work",
+      "b <1>"
+     ],
+     "answer": null
+    },
+    {
+     "op": "GetCommandUsage",
+     "args": [
+      "profile-work"
+     ],
+     "answer": [
+      {
+       "command_id": "a",
+       "last_used_at": "1970-01-01T00:00:00.000000000Z",
+       "score": 0
+      },
+      {
+       "command_id": "b <1>",
+       "last_used_at": "2100-01-01T00:00:00.500000000Z",
+       "score": 5.5
+      }
+     ]
+    },
+    {
+     "op": "RecordCommandUsage",
+     "args": [
+      "profile-work",
+      "a"
+     ],
+     "answer": null
+    },
+    {
+     "op": "RecordCommandUsage",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000",
+      "new"
+     ],
+     "answer": null
+    },
+    {
+     "op": "RecordCommandUsage",
+     "args": [
+      "nobody",
+      "a"
+     ],
+     "answer": {
+      "error": "profile \"nobody\" does not exist"
+     }
+    },
+    {
+     "op": "RecordCommandUsage",
+     "args": [
+      "profile-gone",
+      "a"
+     ],
+     "answer": {
+      "error": "profile \"Old <1>\" (profile-gone) was deleted at 2025-02-01T00:00:00Z"
+     }
+    }
+   ],
+   "rows": {
+    "home.command_usage": [
+     {
+      "command_id": "a",
+      "last_used_at": "nowT.Z",
+      "profile_id": "profile-work",
+      "score": 1
+     },
+     {
+      "command_id": "a",
+      "last_used_at": "yesterday",
+      "profile_id": "profile-broken",
+      "score": 1
+     },
+     {
+      "command_id": "b <1>",
+      "last_used_at": "2100-01-01T00:00:00.5Z",
+      "profile_id": "profile-work",
+      "score": 5.5
+     },
+     {
+      "command_id": "new",
+      "last_used_at": "nowT.Z",
+      "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+      "score": 1
+     }
+    ]
+   }
+  },
+  {
+   "name": "quick captures of two profiles",
+   "seeds": [
+    {
+     "file": "home",
+     "sql": "INSERT INTO profiles (id, name, current_desktop_id, last_used_at, created_at) VALUES ('profile-work', 'Work', '', '', '2025-01-01T00:00:00Z')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO attachments (attachment_id, profile_id, owner_kind, owner_id, name, media_type, byte_count, state) VALUES\n\t\t('att-1', 'profile-00000000-0000-0000-0000-000000000000', 'quick_capture', 'c-1', 'a <1>.png', 'image/png', 10, 'ready'),\n\t\t('att-2', 'profile-00000000-0000-0000-0000-000000000000', 'quick_capture', 'c-1', 'b', '', 5, 'ready'),\n\t\t('att-3', 'profile-00000000-0000-0000-0000-000000000000', 'quick_capture', 'c-2', 'late \"one\"', '', 1, 'uploading')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO inbox_items (id, address, kind, text, created_at, notified_at, read_at) VALUES ('i-read', 'session:here', 'quick_capture', 't', '2025-01-01T00:00:00Z', '2025-01-01T00:00:00Z', '2025-01-02T00:00:00Z')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO quick_captures (profile_id, id, inbox_item_id, submission, mailbox_kind, mailbox_member_id, mailbox_session_id, body, created_at) VALUES ('profile-00000000-0000-0000-0000-000000000000', 'c-read', 'i-read', '{}', 'crew_member', 'trellis', '', 'read one', '2024-12-31T00:00:00.000000000Z')"
+    }
+   ],
+   "calls": [
+    {
+     "op": "QuickCaptureReplay",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000",
+      {
+       "attachment_ids": [
+        "att-2",
+        "att-1"
+       ],
+       "capture_id": "c-1",
+       "cmd": "quick_capture_send",
+       "content": "hello <&> é",
+       "mailbox": {
+        "kind": "crew_member",
+        "member_id": "trellis"
+       },
+       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+       "request_id": "r-1"
+      }
+     ],
+     "answer": false
+    },
+    {
+     "op": "SaveQuickCapture",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000",
+      {
+       "attachment_ids": [
+        "att-2",
+        "att-1"
+       ],
+       "capture_id": "c-1",
+       "cmd": "quick_capture_send",
+       "content": "hello <&> é",
+       "mailbox": {
+        "kind": "crew_member",
+        "member_id": "trellis"
+       },
+       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+       "request_id": "r-1"
+      },
+      "session:here",
+      "2025-01-01T00:00:01.5Z"
+     ],
+     "answer": null
+    },
+    {
+     "op": "QuickCaptureReplay",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000",
+      {
+       "attachment_ids": [
+        "att-2",
+        "att-1"
+       ],
+       "capture_id": "c-1",
+       "cmd": "quick_capture_send",
+       "content": "hello <&> é",
+       "mailbox": {
+        "kind": "crew_member",
+        "member_id": "trellis"
+       },
+       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+       "request_id": "r-1"
+      }
+     ],
+     "answer": true
+    },
+    {
+     "op": "QuickCaptureReplay",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000",
+      {
+       "attachment_ids": [],
+       "capture_id": "c-1",
+       "cmd": "quick_capture_send",
+       "content": "other",
+       "mailbox": {
+        "kind": "crew_member",
+        "member_id": "trellis"
+       },
+       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+       "request_id": "r-1"
+      }
+     ],
+     "answer": {
+      "error": "capture_id c-1 already saved with a different payload"
+     }
+    },
+    {
+     "op": "SaveQuickCapture",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000",
+      {
+       "attachment_ids": [
+        "att-2",
+        "att-1"
+       ],
+       "capture_id": "c-1",
+       "cmd": "quick_capture_send",
+       "content": "hello <&> é",
+       "mailbox": {
+        "kind": "crew_member",
+        "member_id": "trellis"
+       },
+       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+       "request_id": "r-1"
+      },
+      "session:here",
+      "2025-03-01T00:00:00.000000007Z"
+     ],
+     "answer": null
+    },
+    {
+     "op": "SaveQuickCapture",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000",
+      {
+       "attachment_ids": [],
+       "capture_id": "c-1",
+       "cmd": "quick_capture_send",
+       "content": "other",
+       "mailbox": {
+        "kind": "crew_member",
+        "member_id": "trellis"
+       },
+       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+       "request_id": "r-1"
+      },
+      "session:here",
+      "2025-03-01T00:00:00.000000007Z"
+     ],
+     "answer": {
+      "error": "capture_id c-1 already saved with a different payload"
+     }
+    },
+    {
+     "op": "SaveQuickCapture",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000",
+      {
+       "attachment_ids": [
+        "att-3"
+       ],
+       "capture_id": "c-2",
+       "cmd": "quick_capture_send",
+       "content": "late",
+       "mailbox": {
+        "kind": "crew_member",
+        "member_id": "trellis"
+       },
+       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+       "request_id": "r-1"
+      },
+      "session:here",
+      "2025-03-01T00:00:00.000000007Z"
+     ],
+     "answer": {
+      "error": "attachment att-3 (\"late \\\"one\\\"\") is uploading, expected ready"
+     }
+    },
+    {
+     "op": "SaveQuickCapture",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000",
+      {
+       "attachment_ids": [
+        "att-1"
+       ],
+       "capture_id": "c-3",
+       "cmd": "quick_capture_send",
+       "content": "not its own",
+       "mailbox": {
+        "kind": "crew_member",
+        "member_id": "trellis"
+       },
+       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+       "request_id": "r-1"
+      },
+      "session:here",
+      "2025-03-01T00:00:00.000000007Z"
+     ],
+     "answer": {
+      "error": "attachment att-1 does not belong to quick_capture c-3"
+     }
+    },
+    {
+     "op": "SaveQuickCapture",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000",
+      {
+       "attachment_ids": [],
+       "capture_id": "c-2",
+       "cmd": "quick_capture_send",
+       "content": "second",
+       "mailbox": {
+        "kind": "crew_member",
+        "member_id": "trellis"
+       },
+       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+       "request_id": "r-1"
+      },
+      "session:here",
+      "2025-01-01T00:00:01.5Z"
+     ],
+     "answer": null
+    },
+    {
+     "op": "SaveQuickCapture",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000",
+      {
+       "attachment_ids": [],
+       "capture_id": "c-4",
+       "cmd": "quick_capture_send",
+       "content": "to a session",
+       "mailbox": {
+        "kind": "session",
+        "session_id": "here"
+       },
+       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+       "request_id": "r-1"
+      },
+      "session:here",
+      "2025-03-01T00:00:00.000000007Z"
+     ],
+     "answer": null
+    },
+    {
+     "op": "SaveQuickCapture",
+     "args": [
+      "profile-work",
+      {
+       "attachment_ids": [],
+       "capture_id": "c-1",
+       "cmd": "quick_capture_send",
+       "content": "of work",
+       "mailbox": {
+        "kind": "crew_member",
+        "member_id": "trellis"
+       },
+       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+       "request_id": "r-1"
+      },
+      "session:here",
+      "2025-03-01T00:00:00.000000007Z"
+     ],
+     "answer": null
+    },
+    {
+     "op": "QuickCapture",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000",
+      "c-1"
+     ],
+     "answer": {
+      "attachments": [
+       {
+        "bytes": 5,
+        "id": "att-2",
+        "media_type": "",
+        "name": "b"
+       },
+       {
+        "bytes": 10,
+        "id": "att-1",
+        "media_type": "image/png",
+        "name": "a <1>.png"
+       }
+      ],
+      "content": "hello <&> é",
+      "created_at": "2025-01-01T00:00:01.500000000Z",
+      "id": "c-1",
+      "mailbox": {
+       "kind": "crew_member",
+       "member_id": "trellis"
+      }
+     }
+    },
+    {
+     "op": "QuickCapture",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000",
+      "c-4"
+     ],
+     "answer": {
+      "attachments": [],
+      "content": "to a session",
+      "created_at": "2025-03-01T00:00:00.000000007Z",
+      "id": "c-4",
+      "mailbox": {
+       "kind": "session",
+       "session_id": "here"
+      }
+     }
+    },
+    {
+     "op": "QuickCapture",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000",
+      "c-read"
+     ],
+     "answer": {
+      "attachments": [],
+      "content": "read one",
+      "created_at": "2024-12-31T00:00:00.000000000Z",
+      "id": "c-read",
+      "mailbox": {
+       "kind": "crew_member",
+       "member_id": "trellis"
+      },
+      "read_at": "2025-01-02T00:00:00Z"
+     }
+    },
+    {
+     "op": "QuickCapture",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000",
+      "nothing"
+     ],
+     "answer": {
+      "error": "quick capture not found"
+     }
+    },
+    {
+     "op": "QuickCapture",
+     "args": [
+      "profile-work",
+      "c-2"
+     ],
+     "answer": {
+      "error": "quick capture not found"
+     }
+    },
+    {
+     "op": "QuickCaptures",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000",
+      10,
+      ""
+     ],
+     "answer": [
+      [
+       {
+        "attachments": [],
+        "content": "second",
+        "created_at": "2025-01-01T00:00:01.500000000Z",
+        "id": "c-2",
+        "mailbox": {
+         "kind": "crew_member",
+         "member_id": "trellis"
+        }
+       },
+       {
+        "attachments": [
+         {
+          "bytes": 5,
+          "id": "att-2",
+          "media_type": "",
+          "name": "b"
+         },
+         {
+          "bytes": 10,
+          "id": "att-1",
+          "media_type": "image/png",
+          "name": "a <1>.png"
+         }
+        ],
+        "content": "hello <&> é",
+        "created_at": "2025-01-01T00:00:01.500000000Z",
+        "id": "c-1",
+        "mailbox": {
+         "kind": "crew_member",
+         "member_id": "trellis"
+        }
+       },
+       {
+        "attachments": [],
+        "content": "read one",
+        "created_at": "2024-12-31T00:00:00.000000000Z",
+        "id": "c-read",
+        "mailbox": {
+         "kind": "crew_member",
+         "member_id": "trellis"
+        },
+        "read_at": "2025-01-02T00:00:00Z"
+       }
+      ],
+      null
+     ]
+    },
+    {
+     "op": "QuickCaptures",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000",
+      1,
+      ""
+     ],
+     "answer": [
+      [
+       {
+        "attachments": [],
+        "content": "second",
+        "created_at": "2025-01-01T00:00:01.500000000Z",
+        "id": "c-2",
+        "mailbox": {
+         "kind": "crew_member",
+         "member_id": "trellis"
+        }
+       }
+      ],
+      "c-2"
+     ]
+    },
+    {
+     "op": "QuickCaptures",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000",
+      1,
+      "c-2"
+     ],
+     "answer": [
+      [
+       {
+        "attachments": [
+         {
+          "bytes": 5,
+          "id": "att-2",
+          "media_type": "",
+          "name": "b"
+         },
+         {
+          "bytes": 10,
+          "id": "att-1",
+          "media_type": "image/png",
+          "name": "a <1>.png"
+         }
+        ],
+        "content": "hello <&> é",
+        "created_at": "2025-01-01T00:00:01.500000000Z",
+        "id": "c-1",
+        "mailbox": {
+         "kind": "crew_member",
+         "member_id": "trellis"
+        }
+       }
+      ],
+      "c-1"
+     ]
+    },
+    {
+     "op": "QuickCaptures",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000",
+      1,
+      "c-1"
+     ],
+     "answer": [
+      [
+       {
+        "attachments": [],
+        "content": "read one",
+        "created_at": "2024-12-31T00:00:00.000000000Z",
+        "id": "c-read",
+        "mailbox": {
+         "kind": "crew_member",
+         "member_id": "trellis"
+        },
+        "read_at": "2025-01-02T00:00:00Z"
+       }
+      ],
+      null
+     ]
+    },
+    {
+     "op": "QuickCaptures",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000",
+      1,
+      "c-read"
+     ],
+     "answer": [
+      [],
+      null
+     ]
+    },
+    {
+     "op": "QuickCaptures",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000",
+      10,
+      "c-4"
+     ],
+     "answer": [
+      [
+       {
+        "attachments": [],
+        "content": "second",
+        "created_at": "2025-01-01T00:00:01.500000000Z",
+        "id": "c-2",
+        "mailbox": {
+         "kind": "crew_member",
+         "member_id": "trellis"
+        }
+       },
+       {
+        "attachments": [
+         {
+          "bytes": 5,
+          "id": "att-2",
+          "media_type": "",
+          "name": "b"
+         },
+         {
+          "bytes": 10,
+          "id": "att-1",
+          "media_type": "image/png",
+          "name": "a <1>.png"
+         }
+        ],
+        "content": "hello <&> é",
+        "created_at": "2025-01-01T00:00:01.500000000Z",
+        "id": "c-1",
+        "mailbox": {
+         "kind": "crew_member",
+         "member_id": "trellis"
+        }
+       },
+       {
+        "attachments": [],
+        "content": "read one",
+        "created_at": "2024-12-31T00:00:00.000000000Z",
+        "id": "c-read",
+        "mailbox": {
+         "kind": "crew_member",
+         "member_id": "trellis"
+        },
+        "read_at": "2025-01-02T00:00:00Z"
+       }
+      ],
+      null
+     ]
+    },
+    {
+     "op": "QuickCaptures",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000",
+      0,
+      ""
+     ],
+     "answer": {
+      "error": "quick_capture_list limit must be positive, asked for 0"
+     }
+    },
+    {
+     "op": "QuickCaptures",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000",
+      -1,
+      "nothing"
+     ],
+     "answer": {
+      "error": "quick_capture_list limit must be positive, asked for -1"
+     }
+    },
+    {
+     "op": "QuickCaptures",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000",
+      1,
+      "no <such>"
+     ],
+     "answer": {
+      "error": "invalid quick capture cursor \"no <such>\": sql: no rows in result set"
+     }
+    },
+    {
+     "op": "QuickCaptures",
+     "args": [
+      "profile-work",
+      1,
+      ""
+     ],
+     "answer": [
+      [
+       {
+        "attachments": [],
+        "content": "of work",
+        "created_at": "2025-03-01T00:00:00.000000007Z",
+        "id": "c-1",
+        "mailbox": {
+         "kind": "crew_member",
+         "member_id": "trellis"
+        }
+       }
+      ],
+      null
+     ]
+    },
+    {
+     "op": "QuickCaptures",
+     "args": [
+      "profile-work",
+      1,
+      "c-2"
+     ],
+     "answer": {
+      "error": "invalid quick capture cursor \"c-2\": sql: no rows in result set"
+     }
+    },
+    {
+     "op": "QuickCaptures",
+     "args": [
+      "nobody",
+      5,
+      ""
+     ],
+     "answer": [
+      [],
+      null
+     ]
+    }
+   ],
+   "rows": {
+    "home.attachments": [
+     {
+      "attachment_id": "att-1",
+      "byte_count": 10,
+      "media_type": "image/png",
+      "name": "a <1>.png",
+      "owner_id": "c-1",
+      "owner_kind": "quick_capture",
+      "position": 1,
+      "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+      "state": "committed"
+     },
+     {
+      "attachment_id": "att-2",
+      "byte_count": 5,
+      "media_type": "",
+      "name": "b",
+      "owner_id": "c-1",
+      "owner_kind": "quick_capture",
+      "position": 0,
+      "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+      "state": "committed"
+     },
+     {
+      "attachment_id": "att-3",
+      "byte_count": 1,
+      "media_type": "",
+      "name": "late \"one\"",
+      "owner_id": "c-2",
+      "owner_kind": "quick_capture",
+      "position": 0,
+      "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+      "state": "uploading"
+     }
+    ],
+    "home.inbox_items": [
+     {
+      "address": "session:here",
+      "after_seq": 0,
+      "attempted_at": "",
+      "attempts": 0,
+      "bell_name": "",
+      "coalesce_key": "",
+      "created_at": "2025-01-01T00:00:00Z",
+      "held": 0,
+      "hint": "",
+      "id": "i-read",
+      "kind": "quick_capture",
+      "notice": "",
+      "notified_at": "2025-01-01T00:00:00Z",
+      "read_at": "2025-01-02T00:00:00Z",
+      "read_by": "",
+      "source_id": "",
+      "text": "t"
+     },
+     {
+      "address": "session:here",
+      "after_seq": 0,
+      "attempted_at": "",
+      "attempts": 0,
+      "bell_name": "",
+      "coalesce_key": "",
+      "created_at": "2025-01-01T00:00:01.500000000Z",
+      "held": 0,
+      "hint": "",
+      "id": "id",
+      "kind": "quick_capture",
+      "notice": "",
+      "notified_at": "",
+      "read_at": "",
+      "read_by": "",
+      "source_id": "c-1",
+      "text": "hello <&> é"
+     },
+     {
+      "address": "session:here",
+      "after_seq": 0,
+      "attempted_at": "",
+      "attempts": 0,
+      "bell_name": "",
+      "coalesce_key": "",
+      "created_at": "2025-01-01T00:00:01.500000000Z",
+      "held": 0,
+      "hint": "",
+      "id": "id",
+      "kind": "quick_capture",
+      "notice": "",
+      "notified_at": "",
+      "read_at": "",
+      "read_by": "",
+      "source_id": "c-2",
+      "text": "second"
+     },
+     {
+      "address": "session:here",
+      "after_seq": 0,
+      "attempted_at": "",
+      "attempts": 0,
+      "bell_name": "",
+      "coalesce_key": "",
+      "created_at": "2025-03-01T00:00:00.000000007Z",
+      "held": 0,
+      "hint": "",
+      "id": "id",
+      "kind": "quick_capture",
+      "notice": "",
+      "notified_at": "",
+      "read_at": "",
+      "read_by": "",
+      "source_id": "c-1",
+      "text": "of work"
+     },
+     {
+      "address": "session:here",
+      "after_seq": 0,
+      "attempted_at": "",
+      "attempts": 0,
+      "bell_name": "",
+      "coalesce_key": "",
+      "created_at": "2025-03-01T00:00:00.000000007Z",
+      "held": 0,
+      "hint": "",
+      "id": "id",
+      "kind": "quick_capture",
+      "notice": "",
+      "notified_at": "",
+      "read_at": "",
+      "read_by": "",
+      "source_id": "c-4",
+      "text": "to a session"
+     }
+    ],
+    "home.quick_captures": [
+     {
+      "body": "hello <&> é",
+      "created_at": "2025-01-01T00:00:01.500000000Z",
+      "id": "c-1",
+      "inbox_item_id": "id",
+      "mailbox_kind": "crew_member",
+      "mailbox_member_id": "trellis",
+      "mailbox_session_id": "",
+      "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+      "submission": "{\"attachment_ids\":[\"att-2\",\"att-1\"],\"capture_id\":\"c-1\",\"cmd\":\"quick_capture_send\",\"content\":\"hello \\u003c\\u0026\\u003e é\",\"mailbox\":{\"kind\":\"crew_member\",\"member_id\":\"trellis\"}}"
+     },
+     {
+      "body": "of work",
+      "created_at": "2025-03-01T00:00:00.000000007Z",
+      "id": "c-1",
+      "inbox_item_id": "id",
+      "mailbox_kind": "crew_member",
+      "mailbox_member_id": "trellis",
+      "mailbox_session_id": "",
+      "profile_id": "profile-work",
+      "submission": "{\"attachment_ids\":[],\"capture_id\":\"c-1\",\"cmd\":\"quick_capture_send\",\"content\":\"of work\",\"mailbox\":{\"kind\":\"crew_member\",\"member_id\":\"trellis\"}}"
+     },
+     {
+      "body": "read one",
+      "created_at": "2024-12-31T00:00:00.000000000Z",
+      "id": "c-read",
+      "inbox_item_id": "i-read",
+      "mailbox_kind": "crew_member",
+      "mailbox_member_id": "trellis",
+      "mailbox_session_id": "",
+      "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+      "submission": "{}"
+     },
+     {
+      "body": "second",
+      "created_at": "2025-01-01T00:00:01.500000000Z",
+      "id": "c-2",
+      "inbox_item_id": "id",
+      "mailbox_kind": "crew_member",
+      "mailbox_member_id": "trellis",
+      "mailbox_session_id": "",
+      "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+      "submission": "{\"attachment_ids\":[],\"capture_id\":\"c-2\",\"cmd\":\"quick_capture_send\",\"content\":\"second\",\"mailbox\":{\"kind\":\"crew_member\",\"member_id\":\"trellis\"}}"
+     },
+     {
+      "body": "to a session",
+      "created_at": "2025-03-01T00:00:00.000000007Z",
+      "id": "c-4",
+      "inbox_item_id": "id",
+      "mailbox_kind": "session",
+      "mailbox_member_id": "",
+      "mailbox_session_id": "here",
+      "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+      "submission": "{\"attachment_ids\":[],\"capture_id\":\"c-4\",\"cmd\":\"quick_capture_send\",\"content\":\"to a session\",\"mailbox\":{\"kind\":\"session\",\"session_id\":\"here\"}}"
+     }
+    ]
+   }
+  },
+  {
+   "name": "the job queue's rows",
+   "seeds": [
+    {
+     "file": "home",
+     "sql": "INSERT INTO jobs (id, kind, unique_key, priority, payload, result, state, attempts, max_attempts, scheduled_at, last_error, last_diagnostic, requeued, created_at, updated_at) VALUES\n\t\t('damaged', 'old', '', 0, '', '  ', 'paused', 0, 0, 'soon', '', '', 2, 'once', '2025-01-01T00:00:00Z')"
+    }
+   ],
+   "calls": [
+    {
+     "op": "DeleteJob",
+     "args": [
+      "damaged"
+     ],
+     "answer": null
+    },
+    {
+     "op": "ListJobs",
+     "args": [],
+     "answer": []
+    },
+    {
+     "op": "NextScheduledJob",
+     "args": [],
+     "answer": [
+      null,
+      false
+     ]
+    },
+    {
+     "op": "EligibleJobs",
+     "args": [
+      "2025-03-01T00:00:00.000000007Z",
+      10
+     ],
+     "answer": []
+    },
+    {
+     "op": "UpsertJob",
+     "args": [
+      {
+       "CreatedAt": "2025-01-01T00:00:01.5Z",
+       "ID": "j-1",
+       "Kind": "index",
+       "MaxAttempts": 3,
+       "Payload": "{\"a\":\"<b>\"}",
+       "Priority": 1,
+       "ScheduledAt": "2025-01-01T00:00:01.5Z",
+       "State": "queued",
+       "UniqueKey": "a",
+       "UpdatedAt": "2025-01-01T00:00:01.5Z"
+      }
+     ],
+     "answer": null
+    },
+    {
+     "op": "UpsertJob",
+     "args": [
+      {
+       "CreatedAt": "2025-01-01T00:00:01.5Z",
+       "ID": "j-2",
+       "Kind": "sync",
+       "MaxAttempts": 3,
+       "Payload": "{\"a\":\"<b>\"}",
+       "Priority": 5,
+       "ScheduledAt": "2025-03-01T00:00:00.000000007Z",
+       "State": "queued",
+       "UniqueKey": "a",
+       "UpdatedAt": "2025-03-01T00:00:00.000000007Z"
+      }
+     ],
+     "answer": null
+    },
+    {
+     "op": "UpsertJob",
+     "args": [
+      {
+       "CreatedAt": "2025-01-01T00:00:01.5Z",
+       "ID": "j-3",
+       "Kind": "index",
+       "MaxAttempts": 3,
+       "Payload": "{\"a\":\"<b>\"}",
+       "Priority": 0,
+       "ScheduledAt": "2025-01-01T00:00:01.5Z",
+       "State": "running",
+       "UniqueKey": "",
+       "UpdatedAt": "2025-01-01T00:00:01.5Z"
+      }
+     ],
+     "answer": null
+    },
+    {
+     "op": "UpsertJob",
+     "args": [
+      {
+       "CreatedAt": "2025-01-01T00:00:01.5Z",
+       "ID": "j-4",
+       "Kind": "index",
+       "MaxAttempts": 3,
+       "Payload": "{\"a\":\"<b>\"}",
+       "Priority": 0,
+       "ScheduledAt": "2025-01-01T00:00:01.5Z",
+       "State": "done",
+       "UniqueKey": "",
+       "UpdatedAt": "2025-01-01T00:00:01.5Z"
+      }
+     ],
+     "answer": null
+    },
+    {
+     "op": "UpsertJob",
+     "args": [
+      {
+       "CreatedAt": "2025-01-01T00:00:01.5Z",
+       "ID": "j-5",
+       "Kind": "sync",
+       "MaxAttempts": 3,
+       "Payload": "{\"a\":\"<b>\"}",
+       "Priority": 5,
+       "ScheduledAt": "2025-12-01T00:00:00Z",
+       "State": "queued",
+       "UniqueKey": "",
+       "UpdatedAt": "2025-12-01T00:00:00Z"
+      }
+     ],
+     "answer": null
+    },
+    {
+     "op": "UpsertJob",
+     "args": [
+      {
+       "CreatedAt": "2025-01-01T00:00:01.5Z",
+       "ID": "j-6",
+       "Kind": "other",
+       "MaxAttempts": 3,
+       "Payload": "{\"a\":\"<b>\"}",
+       "Priority": 0,
+       "State": "queued",
+       "UniqueKey": ""
+      }
+     ],
+     "answer": null
+    },
+    {
+     "op": "UpsertJob",
+     "args": [
+      {
+       "CreatedAt": "2025-01-01T00:00:01.5Z",
+       "ID": "j-7",
+       "Kind": "index",
+       "MaxAttempts": 3,
+       "Payload": "{\"a\":\"<b>\"}",
+       "Priority": 0,
+       "ScheduledAt": "2025-01-01T00:00:01.5Z",
+       "State": "queued",
+       "UniqueKey": "a",
+       "UpdatedAt": "2025-01-01T00:00:01.5Z"
+      }
+     ],
+     "answer": {
+      "error": "store: upsert job j-7: UNIQUE constraint failed: jobs.kind, jobs.unique_key"
+     }
+    },
+    {
+     "op": "UpsertJob",
+     "args": [
+      {
+       "Attempts": 2,
+       "CreatedAt": "2025-01-01T00:00:01.5Z",
+       "ID": "j-1",
+       "Kind": "index",
+       "LastDiagnostic": "tail",
+       "LastError": "no <disk>",
+       "MaxAttempts": 3,
+       "Payload": "{\"a\":\"<b>\"}",
+       "Priority": 2,
+       "Requeued": true,
+       "Result": "[1]",
+       "ScheduledAt": "2025-03-01T00:00:00.000000007Z",
+       "State": "failed",
+       "UniqueKey": "a",
+       "UpdatedAt": "2025-03-01T00:00:00.000000007Z"
+      }
+     ],
+     "answer": null
+    },
+    {
+     "op": "GetJob",
+     "args": [
+      "j-1"
+     ],
+     "answer": [
+      {
+       "attempts": 2,
+       "created_at": "2025-01-01T00:00:01.500000000Z",
+       "id": "j-1",
+       "kind": "index",
+       "last_diagnostic": "tail",
+       "last_error": "no <disk>",
+       "max_attempts": 3,
+       "payload": "{\"a\":\"<b>\"}",
+       "priority": 2,
+       "requeued": true,
+       "result": "[1]",
+       "scheduled_at": "2025-03-01T00:00:00.000000007Z",
+       "state": "failed",
+       "unique_key": "a",
+       "updated_at": "2025-03-01T00:00:00.000000007Z"
+      },
+      true
+     ]
+    },
+    {
+     "op": "GetJob",
+     "args": [
+      "nothing"
+     ],
+     "answer": [
+      null,
+      false
+     ]
+    },
+    {
+     "op": "GetJobByUniqueKey",
+     "args": [
+      "index",
+      "a"
+     ],
+     "answer": [
+      {
+       "attempts": 2,
+       "created_at": "2025-01-01T00:00:01.500000000Z",
+       "id": "j-1",
+       "kind": "index",
+       "last_diagnostic": "tail",
+       "last_error": "no <disk>",
+       "max_attempts": 3,
+       "payload": "{\"a\":\"<b>\"}",
+       "priority": 2,
+       "requeued": true,
+       "result": "[1]",
+       "scheduled_at": "2025-03-01T00:00:00.000000007Z",
+       "state": "failed",
+       "unique_key": "a",
+       "updated_at": "2025-03-01T00:00:00.000000007Z"
+      },
+      true
+     ]
+    },
+    {
+     "op": "GetJobByUniqueKey",
+     "args": [
+      "index",
+      ""
+     ],
+     "answer": [
+      null,
+      false
+     ]
+    },
+    {
+     "op": "GetJobByUniqueKey",
+     "args": [
+      "index",
+      "b"
+     ],
+     "answer": [
+      null,
+      false
+     ]
+    },
+    {
+     "op": "EligibleJobs",
+     "args": [
+      "2025-06-01T00:00:00Z",
+      10
+     ],
+     "answer": [
+      {
+       "attempts": 0,
+       "created_at": "2025-01-01T00:00:01.500000000Z",
+       "id": "j-2",
+       "kind": "sync",
+       "last_diagnostic": "",
+       "last_error": "",
+       "max_attempts": 3,
+       "payload": "{\"a\":\"<b>\"}",
+       "priority": 5,
+       "requeued": false,
+       "result": "",
+       "scheduled_at": "2025-03-01T00:00:00.000000007Z",
+       "state": "queued",
+       "unique_key": "a",
+       "updated_at": "2025-03-01T00:00:00.000000007Z"
+      },
+      {
+       "attempts": 2,
+       "created_at": "2025-01-01T00:00:01.500000000Z",
+       "id": "j-1",
+       "kind": "index",
+       "last_diagnostic": "tail",
+       "last_error": "no <disk>",
+       "max_attempts": 3,
+       "payload": "{\"a\":\"<b>\"}",
+       "priority": 2,
+       "requeued": true,
+       "result": "[1]",
+       "scheduled_at": "2025-03-01T00:00:00.000000007Z",
+       "state": "failed",
+       "unique_key": "a",
+       "updated_at": "2025-03-01T00:00:00.000000007Z"
+      },
+      {
+       "attempts": 0,
+       "created_at": "2025-01-01T00:00:01.500000000Z",
+       "id": "j-6",
+       "kind": "other",
+       "last_diagnostic": "",
+       "last_error": "",
+       "max_attempts": 3,
+       "payload": "{\"a\":\"<b>\"}",
+       "priority": 0,
+       "requeued": false,
+       "result": "",
+       "scheduled_at": null,
+       "state": "queued",
+       "unique_key": "",
+       "updated_at": null
+      }
+     ]
+    },
+    {
+     "op": "EligibleJobs",
+     "args": [
+      "2025-06-01T00:00:00Z",
+      1
+     ],
+     "answer": [
+      {
+       "attempts": 0,
+       "created_at": "2025-01-01T00:00:01.500000000Z",
+       "id": "j-2",
+       "kind": "sync",
+       "last_diagnostic": "",
+       "last_error": "",
+       "max_attempts": 3,
+       "payload": "{\"a\":\"<b>\"}",
+       "priority": 5,
+       "requeued": false,
+       "result": "",
+       "scheduled_at": "2025-03-01T00:00:00.000000007Z",
+       "state": "queued",
+       "unique_key": "a",
+       "updated_at": "2025-03-01T00:00:00.000000007Z"
+      }
+     ]
+    },
+    {
+     "op": "EligibleJobs",
+     "args": [
+      "2025-06-01T00:00:00Z",
+      10,
+      "index",
+      "other"
+     ],
+     "answer": [
+      {
+       "attempts": 2,
+       "created_at": "2025-01-01T00:00:01.500000000Z",
+       "id": "j-1",
+       "kind": "index",
+       "last_diagnostic": "tail",
+       "last_error": "no <disk>",
+       "max_attempts": 3,
+       "payload": "{\"a\":\"<b>\"}",
+       "priority": 2,
+       "requeued": true,
+       "result": "[1]",
+       "scheduled_at": "2025-03-01T00:00:00.000000007Z",
+       "state": "failed",
+       "unique_key": "a",
+       "updated_at": "2025-03-01T00:00:00.000000007Z"
+      },
+      {
+       "attempts": 0,
+       "created_at": "2025-01-01T00:00:01.500000000Z",
+       "id": "j-6",
+       "kind": "other",
+       "last_diagnostic": "",
+       "last_error": "",
+       "max_attempts": 3,
+       "payload": "{\"a\":\"<b>\"}",
+       "priority": 0,
+       "requeued": false,
+       "result": "",
+       "scheduled_at": null,
+       "state": "queued",
+       "unique_key": "",
+       "updated_at": null
+      }
+     ]
+    },
+    {
+     "op": "EligibleJobs",
+     "args": [
+      "2025-06-01T00:00:00Z",
+      10,
+      "nothing"
+     ],
+     "answer": []
+    },
+    {
+     "op": "NextScheduledJob",
+     "args": [],
+     "answer": [
+      null,
+      true
+     ]
+    },
+    {
+     "op": "NextScheduledJob",
+     "args": [
+      "sync"
+     ],
+     "answer": [
+      "2025-03-01T00:00:00.000000007Z",
+      true
+     ]
+    },
+    {
+     "op": "NextScheduledJob",
+     "args": [
+      "nothing"
+     ],
+     "answer": [
+      null,
+      false
+     ]
+    },
+    {
+     "op": "RecoverRunningJobs",
+     "args": [
+      "2025-03-01T00:00:00.000000007Z"
+     ],
+     "answer": 1
+    },
+    {
+     "op": "RecoverRunningJobs",
+     "args": [
+      "2025-03-01T00:00:00.000000007Z"
+     ],
+     "answer": 0
+    },
+    {
+     "op": "GetJob",
+     "args": [
+      "j-3"
+     ],
+     "answer": [
+      {
+       "attempts": 0,
+       "created_at": "2025-01-01T00:00:01.500000000Z",
+       "id": "j-3",
+       "kind": "index",
+       "last_diagnostic": "",
+       "last_error": "",
+       "max_attempts": 3,
+       "payload": "{\"a\":\"<b>\"}",
+       "priority": 0,
+       "requeued": false,
+       "result": "",
+       "scheduled_at": "2025-03-01T00:00:00.000000007Z",
+       "state": "queued",
+       "unique_key": "",
+       "updated_at": "2025-03-01T00:00:00.000000007Z"
+      },
+      true
+     ]
+    },
+    {
+     "op": "TrimDoneJobs",
+     "args": [
+      "2025-03-01T00:00:00.000000007Z"
+     ],
+     "answer": 1
+    },
+    {
+     "op": "TrimDoneJobs",
+     "args": [
+      "2025-03-01T00:00:00.000000007Z"
+     ],
+     "answer": 0
+    },
+    {
+     "op": "DeleteJob",
+     "args": [
+      "j-2"
+     ],
+     "answer": null
+    },
+    {
+     "op": "DeleteJob",
+     "args": [
+      "nothing"
+     ],
+     "answer": null
+    },
+    {
+     "op": "ListJobs",
+     "args": [],
+     "answer": [
+      {
+       "attempts": 0,
+       "created_at": "2025-01-01T00:00:01.500000000Z",
+       "id": "j-5",
+       "kind": "sync",
+       "last_diagnostic": "",
+       "last_error": "",
+       "max_attempts": 3,
+       "payload": "{\"a\":\"<b>\"}",
+       "priority": 5,
+       "requeued": false,
+       "result": "",
+       "scheduled_at": "2025-12-01T00:00:00.000000000Z",
+       "state": "queued",
+       "unique_key": "",
+       "updated_at": "2025-12-01T00:00:00.000000000Z"
+      },
+      {
+       "attempts": 2,
+       "created_at": "2025-01-01T00:00:01.500000000Z",
+       "id": "j-1",
+       "kind": "index",
+       "last_diagnostic": "tail",
+       "last_error": "no <disk>",
+       "max_attempts": 3,
+       "payload": "{\"a\":\"<b>\"}",
+       "priority": 2,
+       "requeued": true,
+       "result": "[1]",
+       "scheduled_at": "2025-03-01T00:00:00.000000007Z",
+       "state": "failed",
+       "unique_key": "a",
+       "updated_at": "2025-03-01T00:00:00.000000007Z"
+      },
+      {
+       "attempts": 0,
+       "created_at": "2025-01-01T00:00:01.500000000Z",
+       "id": "j-3",
+       "kind": "index",
+       "last_diagnostic": "",
+       "last_error": "",
+       "max_attempts": 3,
+       "payload": "{\"a\":\"<b>\"}",
+       "priority": 0,
+       "requeued": false,
+       "result": "",
+       "scheduled_at": "2025-03-01T00:00:00.000000007Z",
+       "state": "queued",
+       "unique_key": "",
+       "updated_at": "2025-03-01T00:00:00.000000007Z"
+      },
+      {
+       "attempts": 0,
+       "created_at": "2025-01-01T00:00:01.500000000Z",
+       "id": "j-6",
+       "kind": "other",
+       "last_diagnostic": "",
+       "last_error": "",
+       "max_attempts": 3,
+       "payload": "{\"a\":\"<b>\"}",
+       "priority": 0,
+       "requeued": false,
+       "result": "",
+       "scheduled_at": null,
+       "state": "queued",
+       "unique_key": "",
+       "updated_at": null
+      }
+     ]
+    }
+   ],
+   "rows": {
+    "home.jobs": [
+     {
+      "attempts": 0,
+      "created_at": "2025-01-01T00:00:01.500000000Z",
+      "id": "j-3",
+      "kind": "index",
+      "last_diagnostic": "",
+      "last_error": "",
+      "max_attempts": 3,
+      "payload": "{\"a\":\"<b>\"}",
+      "priority": 0,
+      "requeued": 0,
+      "result": "",
+      "scheduled_at": "2025-03-01T00:00:00.000000007Z",
+      "state": "queued",
+      "unique_key": "",
+      "updated_at": "2025-03-01T00:00:00.000000007Z"
+     },
+     {
+      "attempts": 0,
+      "created_at": "2025-01-01T00:00:01.500000000Z",
+      "id": "j-5",
+      "kind": "sync",
+      "last_diagnostic": "",
+      "last_error": "",
+      "max_attempts": 3,
+      "payload": "{\"a\":\"<b>\"}",
+      "priority": 5,
+      "requeued": 0,
+      "result": "",
+      "scheduled_at": "2025-12-01T00:00:00.000000000Z",
+      "state": "queued",
+      "unique_key": "",
+      "updated_at": "2025-12-01T00:00:00.000000000Z"
+     },
+     {
+      "attempts": 0,
+      "created_at": "2025-01-01T00:00:01.500000000Z",
+      "id": "j-6",
+      "kind": "other",
+      "last_diagnostic": "",
+      "last_error": "",
+      "max_attempts": 3,
+      "payload": "{\"a\":\"<b>\"}",
+      "priority": 0,
+      "requeued": 0,
+      "result": "",
+      "scheduled_at": "0001-01-01T00:00:00.000000000Z",
+      "state": "queued",
+      "unique_key": "",
+      "updated_at": "0001-01-01T00:00:00.000000000Z"
+     },
+     {
+      "attempts": 2,
+      "created_at": "2025-01-01T00:00:01.500000000Z",
+      "id": "j-1",
+      "kind": "index",
+      "last_diagnostic": "tail",
+      "last_error": "no <disk>",
+      "max_attempts": 3,
+      "payload": "{\"a\":\"<b>\"}",
+      "priority": 2,
+      "requeued": 1,
+      "result": "[1]",
+      "scheduled_at": "2025-03-01T00:00:00.000000007Z",
+      "state": "failed",
+      "unique_key": "a",
+      "updated_at": "2025-03-01T00:00:00.000000007Z"
+     }
+    ]
+   }
+  },
+  {
+   "name": "a job whose diagnostic was cut inside a character",
+   "seeds": [
+    {
+     "file": "home",
+     "sql": "INSERT INTO jobs (id, kind, unique_key, payload, state, max_attempts, scheduled_at, last_error, last_diagnostic, created_at, updated_at) VALUES\n\t\t('cut', 'title', 'a', '{}', 'failed', 3, '2025-01-01T00:00:00.000000000Z', CAST(x'6261ff64' AS TEXT), CAST(x'e280a6287472756e63617465642920a96c65' AS TEXT), '2025-01-01T00:00:00.000000000Z', '2025-01-01T00:00:00.000000000Z')"
+    }
+   ],
+   "calls": [
+    {
+     "op": "GetJob",
+     "args": [
+      "cut"
+     ],
+     "answer": [
+      {
+       "attempts": 0,
+       "created_at": "2025-01-01T00:00:00.000000000Z",
+       "id": "cut",
+       "kind": "title",
+       "last_diagnostic": "…(truncated) �le",
+       "last_error": "ba�d",
+       "max_attempts": 3,
+       "payload": "{}",
+       "priority": 0,
+       "requeued": false,
+       "result": "",
+       "scheduled_at": "2025-01-01T00:00:00.000000000Z",
+       "state": "failed",
+       "unique_key": "a",
+       "updated_at": "2025-01-01T00:00:00.000000000Z"
+      },
+      true
+     ]
+    },
+    {
+     "op": "GetJobByUniqueKey",
+     "args": [
+      "title",
+      "a"
+     ],
+     "answer": [
+      {
+       "attempts": 0,
+       "created_at": "2025-01-01T00:00:00.000000000Z",
+       "id": "cut",
+       "kind": "title",
+       "last_diagnostic": "…(truncated) �le",
+       "last_error": "ba�d",
+       "max_attempts": 3,
+       "payload": "{}",
+       "priority": 0,
+       "requeued": false,
+       "result": "",
+       "scheduled_at": "2025-01-01T00:00:00.000000000Z",
+       "state": "failed",
+       "unique_key": "a",
+       "updated_at": "2025-01-01T00:00:00.000000000Z"
+      },
+      true
+     ]
+    },
+    {
+     "op": "ListJobs",
+     "args": [],
+     "answer": [
+      {
+       "attempts": 0,
+       "created_at": "2025-01-01T00:00:00.000000000Z",
+       "id": "cut",
+       "kind": "title",
+       "last_diagnostic": "…(truncated) �le",
+       "last_error": "ba�d",
+       "max_attempts": 3,
+       "payload": "{}",
+       "priority": 0,
+       "requeued": false,
+       "result": "",
+       "scheduled_at": "2025-01-01T00:00:00.000000000Z",
+       "state": "failed",
+       "unique_key": "a",
+       "updated_at": "2025-01-01T00:00:00.000000000Z"
+      }
+     ]
+    },
+    {
+     "op": "EligibleJobs",
+     "args": [
+      "2025-03-01T00:00:00.000000007Z",
+      10
+     ],
+     "answer": [
+      {
+       "attempts": 0,
+       "created_at": "2025-01-01T00:00:00.000000000Z",
+       "id": "cut",
+       "kind": "title",
+       "last_diagnostic": "…(truncated) �le",
+       "last_error": "ba�d",
+       "max_attempts": 3,
+       "payload": "{}",
+       "priority": 0,
+       "requeued": false,
+       "result": "",
+       "scheduled_at": "2025-01-01T00:00:00.000000000Z",
+       "state": "failed",
+       "unique_key": "a",
+       "updated_at": "2025-01-01T00:00:00.000000000Z"
+      }
+     ]
+    }
+   ],
+   "rows": {}
+  },
+  {
+   "name": "the analytics outbox",
+   "seeds": [
+    {
+     "file": "home",
+     "sql": "INSERT INTO machines (id, name, transport, destination, added_at) VALUES ('box', 'box', 'ssh', 'me@box', '2025-01-01T00:00:00Z')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO profiles (id, name, current_desktop_id, last_used_at, created_at) VALUES ('profile-work', 'Work', '', '', '2025-01-01T00:00:00Z')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO profiles (id, name, current_desktop_id, last_used_at, created_at, deleted_at) VALUES ('profile-gone', 'Old <1>', '', '', '2025-01-01T00:00:00Z', '2025-02-01T00:00:00Z')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO vents (id, profile_id, session_id, turn, text, context, created_at, outbox_seq) VALUES ('v-1', 'profile-00000000-0000-0000-0000-000000000000', 'here', 'v-1', 'ugh <1>', '{\"build\":{\"app_channel\":\"\",\"app_version\":\"\",\"arch\":\"\",\"build_time\":\"\",\"channel\":\"\",\"commit\":\"\",\"dirty\":false,\"fingerprint\":\"\",\"os\":\"\",\"protocol\":\"\",\"version\":\"\"},\"experimental\":[],\"harness\":\"claude \\u003c1\\u003e\",\"session_label\":\"\"}', '2025-01-01T00:00:00.000000000Z', 1)"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO vents (id, profile_id, session_id, turn, text, context, created_at, outbox_seq) VALUES ('v-2', 'profile-work', 'here', 'v-2', 'ugh <1>', '{\"build\":{\"app_channel\":\"\",\"app_version\":\"\",\"arch\":\"\",\"build_time\":\"\",\"channel\":\"\",\"commit\":\"\",\"dirty\":false,\"fingerprint\":\"\",\"os\":\"\",\"protocol\":\"\",\"version\":\"\"},\"experimental\":[],\"harness\":\"claude \\u003c1\\u003e\",\"session_label\":\"\"}', '2025-01-01T00:00:00.000000000Z', 2)"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO analytics_outbox (stream, seq, at, record) VALUES ('vent', 1, '2025-01-01T00:00:00.000000000Z', '{\"v\":1}'), ('vent', 2, '2025-01-01T00:00:00.000000000Z', '{\"v\":2}'), ('bus_mbox', 1, '2025-01-01T00:00:00.000000000Z', '{\"m\":1}')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO desktops (id, profile_id, order_key, created_at, updated_at, kind) VALUES ('d-1', 'profile-work', 'a', '', '', 'desktop'), ('d-2', 'profile-work', 'b', '', '', 'home'), ('d-3', 'profile-gone', 'a', '', '', 'desktop')"
+    }
+   ],
+   "calls": [
+    {
+     "op": "DatabaseBytes",
+     "args": [],
+     "answer": 1167360
+    },
+    {
+     "op": "CountDesktops",
+     "args": [],
+     "answer": 2
+    },
+    {
+     "op": "UnsentAnalyticsRecords",
+     "args": [
+      10,
+      {
+       "app_channel": "dev",
+       "app_version": "0",
+       "arch": "arm64",
+       "build_time": "now",
+       "channel": "<dev>",
+       "commit": "abc",
+       "dirty": false,
+       "fingerprint": "f",
+       "os": "linux",
+       "protocol": "1",
+       "version": "0"
+      },
+      ""
+     ],
+     "answer": {
+      "build": {
+       "app_channel": "dev",
+       "app_version": "0",
+       "arch": "arm64",
+       "build_time": "now",
+       "channel": "<dev>",
+       "commit": "abc",
+       "dirty": false,
+       "fingerprint": "f",
+       "os": "linux",
+       "protocol": "1",
+       "version": "0"
+      },
+      "generation": "",
+      "rows": [
+       {
+        "id": 1,
+        "record": "{\"v\":1}"
+       },
+       {
+        "id": 2,
+        "record": "{\"v\":2}"
+       },
+       {
+        "id": 3,
+        "record": "{\"m\":1}"
+       }
+      ]
+     }
+    },
+    {
+     "op": "AppendAnalyticsRecord",
+     "args": [
+      {
+       "at": "2025-01-01T00:00:01.5Z",
+       "name": "seen <bus>",
+       "seq": 1,
+       "stream": "bus",
+       "subject": "s"
+      },
+      {
+       "app_channel": "dev",
+       "app_version": "1",
+       "arch": "arm64",
+       "build_time": "now",
+       "channel": "<dev>",
+       "commit": "abc",
+       "dirty": false,
+       "fingerprint": "f",
+       "os": "linux",
+       "protocol": "1",
+       "version": "1"
+      },
+      "abc",
+      ""
+     ],
+     "answer": null
+    },
+    {
+     "op": "AppendAnalyticsStreamRecord",
+     "args": [
+      {
+       "at": "2025-03-01T00:00:00.000000007Z",
+       "bytes": 12,
+       "name": "seen <app>",
+       "props": {
+        "a": "<&>",
+        "z": 1
+       },
+       "seq": 0,
+       "stream": "app"
+      },
+      {
+       "app_channel": "dev",
+       "app_version": "1",
+       "arch": "arm64",
+       "build_time": "now",
+       "channel": "<dev>",
+       "commit": "abc",
+       "dirty": false,
+       "fingerprint": "f",
+       "os": "linux",
+       "protocol": "1",
+       "version": "1"
+      },
+      "abc",
+      ""
+     ],
+     "answer": null
+    },
+    {
+     "op": "SetSettingChecked",
+     "args": [
+      "analytics.subject_secret",
+      "616263"
+     ],
+     "answer": null
+    },
+    {
+     "op": "AppendAnalyticsRecord",
+     "args": [
+      {
+       "at": "2025-01-01T00:00:01.5Z",
+       "name": "seen <bus>",
+       "seq": 1,
+       "stream": "bus",
+       "subject": "s"
+      },
+      {
+       "app_channel": "dev",
+       "app_version": "1",
+       "arch": "arm64",
+       "build_time": "now",
+       "channel": "<dev>",
+       "commit": "abc",
+       "dirty": false,
+       "fingerprint": "f",
+       "os": "linux",
+       "protocol": "1",
+       "version": "1"
+      },
+      "abc",
+      ""
+     ],
+     "answer": null
+    },
+    {
+     "op": "AppendAnalyticsRecord",
+     "args": [
+      {
+       "at": "2025-01-01T00:00:01.5Z",
+       "name": "seen <bus>",
+       "seq": 1,
+       "stream": "bus",
+       "subject": "s"
+      },
+      {
+       "app_channel": "dev",
+       "app_version": "2",
+       "arch": "arm64",
+       "build_time": "now",
+       "channel": "<dev>",
+       "commit": "abc",
+       "dirty": false,
+       "fingerprint": "f",
+       "os": "linux",
+       "protocol": "1",
+       "version": "2"
+      },
+      "abc",
+      ""
+     ],
+     "answer": null
+    },
+    {
+     "op": "AppendAnalyticsRecord",
+     "args": [
+      {
+       "at": "2025-01-01T00:00:01.5Z",
+       "name": "seen <bus>",
+       "seq": 2,
+       "stream": "bus"
+      },
+      {
+       "app_channel": "dev",
+       "app_version": "2",
+       "arch": "arm64",
+       "build_time": "now",
+       "channel": "<dev>",
+       "commit": "abc",
+       "dirty": false,
+       "fingerprint": "f",
+       "os": "linux",
+       "protocol": "1",
+       "version": "2"
+      },
+      "wrong",
+      ""
+     ],
+     "answer": null
+    },
+    {
+     "op": "AppendAnalyticsStreamRecord",
+     "args": [
+      {
+       "at": "2025-03-01T00:00:00.000000007Z",
+       "bytes": 12,
+       "name": "seen <app>",
+       "props": {
+        "a": "<&>",
+        "z": 1
+       },
+       "seq": 0,
+       "stream": "app"
+      },
+      {
+       "app_channel": "dev",
+       "app_version": "1",
+       "arch": "arm64",
+       "build_time": "now",
+       "channel": "<dev>",
+       "commit": "abc",
+       "dirty": false,
+       "fingerprint": "f",
+       "os": "linux",
+       "protocol": "1",
+       "version": "1"
+      },
+      "abc",
+      ""
+     ],
+     "answer": null
+    },
+    {
+     "op": "AppendAnalyticsStreamRecord",
+     "args": [
+      {
+       "at": "2025-03-01T00:00:00.000000007Z",
+       "bytes": 12,
+       "name": "seen <app>",
+       "props": {
+        "a": "<&>",
+        "z": 1
+       },
+       "seq": 0,
+       "stream": "app"
+      },
+      {
+       "app_channel": "dev",
+       "app_version": "2",
+       "arch": "arm64",
+       "build_time": "now",
+       "channel": "<dev>",
+       "commit": "abc",
+       "dirty": false,
+       "fingerprint": "f",
+       "os": "linux",
+       "protocol": "1",
+       "version": "2"
+      },
+      "abc",
+      ""
+     ],
+     "answer": null
+    },
+    {
+     "op": "UnsentAnalyticsRecords",
+     "args": [
+      1,
+      {
+       "app_channel": "dev",
+       "app_version": "0",
+       "arch": "arm64",
+       "build_time": "now",
+       "channel": "<dev>",
+       "commit": "abc",
+       "dirty": false,
+       "fingerprint": "f",
+       "os": "linux",
+       "protocol": "1",
+       "version": "0"
+      },
+      ""
+     ],
+     "answer": {
+      "build": {
+       "app_channel": "dev",
+       "app_version": "0",
+       "arch": "arm64",
+       "build_time": "now",
+       "channel": "<dev>",
+       "commit": "abc",
+       "dirty": false,
+       "fingerprint": "f",
+       "os": "linux",
+       "protocol": "1",
+       "version": "0"
+      },
+      "generation": "h:09441cd83246",
+      "rows": [
+       {
+        "id": 1,
+        "record": "{\"v\":1}"
+       }
+      ]
+     }
+    },
+    {
+     "op": "UnsentAnalyticsRecords",
+     "args": [
+      10,
+      {
+       "app_channel": "dev",
+       "app_version": "0",
+       "arch": "arm64",
+       "build_time": "now",
+       "channel": "<dev>",
+       "commit": "abc",
+       "dirty": false,
+       "fingerprint": "f",
+       "os": "linux",
+       "protocol": "1",
+       "version": "0"
+      },
+      ""
+     ],
+     "answer": {
+      "build": {
+       "app_channel": "dev",
+       "app_version": "0",
+       "arch": "arm64",
+       "build_time": "now",
+       "channel": "<dev>",
+       "commit": "abc",
+       "dirty": false,
+       "fingerprint": "f",
+       "os": "linux",
+       "protocol": "1",
+       "version": "0"
+      },
+      "generation": "h:09441cd83246",
+      "rows": [
+       {
+        "id": 1,
+        "record": "{\"v\":1}"
+       },
+       {
+        "id": 2,
+        "record": "{\"v\":2}"
+       },
+       {
+        "id": 3,
+        "record": "{\"m\":1}"
+       }
+      ]
+     }
+    },
+    {
+     "op": "AnalyticsRecords",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000",
+      "",
+      0,
+      20
+     ],
+     "answer": {
+      "rows": [
+       {
+        "id": 6,
+        "record": "{\"stream\":\"app\",\"seq\":2,\"name\":\"seen \\u003capp\\u003e\",\"at\":\"2025-03-01T00:00:00.000000007Z\",\"bytes\":12,\"props\":{\"a\":\"\\u003c\\u0026\\u003e\",\"z\":1}}"
+       },
+       {
+        "id": 5,
+        "record": "{\"stream\":\"app\",\"seq\":1,\"name\":\"seen \\u003capp\\u003e\",\"at\":\"2025-03-01T00:00:00.000000007Z\",\"bytes\":12,\"props\":{\"a\":\"\\u003c\\u0026\\u003e\",\"z\":1}}"
+       },
+       {
+        "id": 4,
+        "record": "{\"stream\":\"bus\",\"seq\":1,\"name\":\"seen \\u003cbus\\u003e\",\"subject\":\"s\",\"at\":\"2025-01-01T00:00:01.5Z\"}"
+       },
+       {
+        "id": 3,
+        "record": "{\"m\":1}"
+       },
+       {
+        "id": 1,
+        "record": "{\"v\":1}"
+       }
+      ],
+      "waiting": 6
+     }
+    },
+    {
+     "op": "AnalyticsRecords",
+     "args": [
+      "profile-work",
+      "vent",
+      0,
+      20
+     ],
+     "answer": {
+      "rows": [
+       {
+        "id": 2,
+        "record": "{\"v\":2}"
+       }
+      ],
+      "waiting": 6
+     }
+    },
+    {
+     "op": "AnalyticsRecords",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000",
+      "bus",
+      0,
+      20
+     ],
+     "answer": {
+      "rows": [
+       {
+        "id": 4,
+        "record": "{\"stream\":\"bus\",\"seq\":1,\"name\":\"seen \\u003cbus\\u003e\",\"subject\":\"s\",\"at\":\"2025-01-01T00:00:01.5Z\"}"
+       },
+       {
+        "id": 3,
+        "record": "{\"m\":1}"
+       }
+      ],
+      "waiting": 6
+     }
+    },
+    {
+     "op": "AnalyticsRecords",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000",
+      "app",
+      6,
+      1
+     ],
+     "answer": {
+      "rows": [
+       {
+        "id": 5,
+        "record": "{\"stream\":\"app\",\"seq\":1,\"name\":\"seen \\u003capp\\u003e\",\"at\":\"2025-03-01T00:00:00.000000007Z\",\"bytes\":12,\"props\":{\"a\":\"\\u003c\\u0026\\u003e\",\"z\":1}}"
+       }
+      ],
+      "waiting": 6
+     }
+    },
+    {
+     "op": "AnalyticsStatus",
+     "args": [],
+     "answer": {
+      "bytes": 407,
+      "last_sent_at": null,
+      "records": 6,
+      "waiting": 6
+     }
+    },
+    {
+     "op": "MarkAnalyticsSent",
+     "args": [
+      [
+       {
+        "at": "2025-01-01T00:00:01.5Z",
+        "name": "seen <bus>",
+        "seq": 1,
+        "stream": "bus",
+        "subject": "s"
+       },
+       {
+        "at": "2025-01-01T00:00:01.5Z",
+        "name": "seen <vent>",
+        "seq": 1,
+        "stream": "vent"
+       },
+       {
+        "at": "2025-01-01T00:00:01.5Z",
+        "name": "seen <vent>",
+        "seq": 7,
+        "stream": "vent"
+       }
+      ],
+      "2025-03-01T00:00:00.000000007Z"
+     ],
+     "answer": [
+      {
+       "context": {
+        "build": {
+         "app_channel": "",
+         "app_version": "",
+         "arch": "",
+         "build_time": "",
+         "channel": "",
+         "commit": "",
+         "dirty": false,
+         "fingerprint": "",
+         "os": "",
+         "protocol": "",
+         "version": ""
+        },
+        "experimental": [],
+        "harness": "claude <1>",
+        "session_label": ""
+       },
+       "created_at": "2025-01-01T00:00:00.000000000Z",
+       "dismissed_at": null,
+       "id": "v-1",
+       "kind": "attn",
+       "planted_seed_id": "",
+       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+       "queued": true,
+       "sent_at": "2025-03-01T00:00:00.000000007Z",
+       "session_id": "here",
+       "text": "ugh <1>",
+       "turn": "v-1",
+       "withdrawn_at": null
+      }
+     ]
+    },
+    {
+     "op": "MarkAnalyticsSent",
+     "args": [
+      [
+       {
+        "at": "2025-01-01T00:00:01.5Z",
+        "name": "seen <bus>",
+        "seq": 1,
+        "stream": "bus",
+        "subject": "s"
+       },
+       {
+        "at": "2025-01-01T00:00:01.5Z",
+        "name": "seen <vent>",
+        "seq": 1,
+        "stream": "vent"
+       },
+       {
+        "at": "2025-01-01T00:00:01.5Z",
+        "name": "seen <vent>",
+        "seq": 7,
+        "stream": "vent"
+       }
+      ],
+      "2025-03-01T00:00:00.000000007Z"
+     ],
+     "answer": []
+    },
+    {
+     "op": "MarkAnalyticsSent",
+     "args": [
+      [],
+      "2025-03-01T00:00:00.000000007Z"
+     ],
+     "answer": []
+    },
+    {
+     "op": "AnalyticsStatus",
+     "args": [],
+     "answer": {
+      "bytes": 407,
+      "last_sent_at": "2025-03-01T00:00:00.000000007Z",
+      "records": 6,
+      "waiting": 4
+     }
+    },
+    {
+     "op": "UnsentAnalyticsRecords",
+     "args": [
+      10,
+      {
+       "app_channel": "dev",
+       "app_version": "0",
+       "arch": "arm64",
+       "build_time": "now",
+       "channel": "<dev>",
+       "commit": "abc",
+       "dirty": false,
+       "fingerprint": "f",
+       "os": "linux",
+       "protocol": "1",
+       "version": "0"
+      },
+      ""
+     ],
+     "answer": {
+      "build": {
+       "app_channel": "dev",
+       "app_version": "0",
+       "arch": "arm64",
+       "build_time": "now",
+       "channel": "<dev>",
+       "commit": "abc",
+       "dirty": false,
+       "fingerprint": "f",
+       "os": "linux",
+       "protocol": "1",
+       "version": "0"
+      },
+      "generation": "h:09441cd83246",
+      "rows": [
+       {
+        "id": 2,
+        "record": "{\"v\":2}"
+       },
+       {
+        "id": 3,
+        "record": "{\"m\":1}"
+       }
+      ]
+     }
+    },
+    {
+     "op": "ImportAnalyticsRecords",
+     "args": [
+      {
+       "app_channel": "dev",
+       "app_version": "3",
+       "arch": "arm64",
+       "build_time": "now",
+       "channel": "<dev>",
+       "commit": "abc",
+       "dirty": false,
+       "fingerprint": "f",
+       "os": "linux",
+       "protocol": "1",
+       "version": "3"
+      },
+      [
+       "{\"stream\":\"cli\",\"seq\":9,\"name\":\"n\",\"at\":\"2025-02-01T00:00:00Z\"}",
+       "{\"stream\":\"cli\",\"seq\":9,\"name\":\"again\",\"at\":\"2025-02-01T00:00:00Z\"}"
+      ],
+      "stale"
+     ],
+     "answer": {
+      "error": "these analytics records come from before this home last turned analytics off, cleared its record or forgot its install; the outpost drops them when it next hears from the home"
+     }
+    },
+    {
+     "op": "ImportAnalyticsRecords",
+     "args": [
+      {
+       "app_channel": "dev",
+       "app_version": "3",
+       "arch": "arm64",
+       "build_time": "now",
+       "channel": "<dev>",
+       "commit": "abc",
+       "dirty": false,
+       "fingerprint": "f",
+       "os": "linux",
+       "protocol": "1",
+       "version": "3"
+      },
+      [
+       "not a record"
+      ],
+      "h:09441cd83246"
+     ],
+     "answer": {
+      "error": "forwarded analytics record: invalid character 'o' in literal null (expecting 'u')"
+     }
+    },
+    {
+     "op": "ImportAnalyticsRecords",
+     "args": [
+      {
+       "app_channel": "dev",
+       "app_version": "3",
+       "arch": "arm64",
+       "build_time": "now",
+       "channel": "<dev>",
+       "commit": "abc",
+       "dirty": false,
+       "fingerprint": "f",
+       "os": "linux",
+       "protocol": "1",
+       "version": "3"
+      },
+      [
+       "{\"stream\":\"cli\",\"seq\":9,\"name\":\"n\",\"at\":\"2025-02-01T00:00:00Z\"}",
+       "{\"stream\":\"cli\",\"seq\":9,\"name\":\"again\",\"at\":\"2025-02-01T00:00:00Z\"}"
+      ],
+      "h:09441cd83246"
+     ],
+     "answer": null
+    },
+    {
+     "op": "PruneAnalyticsOutbox",
+     "args": [
+      "2025-06-01T00:00:00Z",
+      "2025-02-15T00:00:00Z"
+     ],
+     "answer": 5
+    },
+    {
+     "op": "AnalyticsStatus",
+     "args": [],
+     "answer": {
+      "bytes": 288,
+      "last_sent_at": null,
+      "records": 2,
+      "waiting": 2
+     }
+    },
+    {
+     "op": "Rows",
+     "args": [
+      "home.analytics_outbox"
+     ],
+     "answer": [
+      {
+       "at": "2025-03-01T00:00:00.000000007Z",
+       "build_id": 1,
+       "id": 5,
+       "record": "{\"stream\":\"app\",\"seq\":1,\"name\":\"seen \\u003capp\\u003e\",\"at\":\"2025-03-01T00:00:00.000000007Z\",\"bytes\":12,\"props\":{\"a\":\"\\u003c\\u0026\\u003e\",\"z\":1}}",
+       "sent_at": null,
+       "seq": 1,
+       "stream": "app"
+      },
+      {
+       "at": "2025-03-01T00:00:00.000000007Z",
+       "build_id": 2,
+       "id": 6,
+       "record": "{\"stream\":\"app\",\"seq\":2,\"name\":\"seen \\u003capp\\u003e\",\"at\":\"2025-03-01T00:00:00.000000007Z\",\"bytes\":12,\"props\":{\"a\":\"\\u003c\\u0026\\u003e\",\"z\":1}}",
+       "sent_at": null,
+       "seq": 2,
+       "stream": "app"
+      }
+     ]
+    },
+    {
+     "op": "Rows",
+     "args": [
+      "home.analytics_builds"
+     ],
+     "answer": [
+      {
+       "build": "{\"app_channel\":\"dev\",\"app_version\":\"1\",\"arch\":\"arm64\",\"build_time\":\"now\",\"channel\":\"\\u003cdev\\u003e\",\"commit\":\"abc\",\"dirty\":false,\"fingerprint\":\"f\",\"os\":\"linux\",\"protocol\":\"1\",\"version\":\"1\"}",
+       "id": 1
+      },
+      {
+       "build": "{\"app_channel\":\"dev\",\"app_version\":\"2\",\"arch\":\"arm64\",\"build_time\":\"now\",\"channel\":\"\\u003cdev\\u003e\",\"commit\":\"abc\",\"dirty\":false,\"fingerprint\":\"f\",\"os\":\"linux\",\"protocol\":\"1\",\"version\":\"2\"}",
+       "id": 2
+      }
+     ]
+    },
+    {
+     "op": "DeleteUnsentAnalyticsRecords",
+     "args": [],
+     "answer": null
+    },
+    {
+     "op": "Rows",
+     "args": [
+      "home.analytics_outbox"
+     ],
+     "answer": []
+    },
+    {
+     "op": "ClearAnalyticsOutbox",
+     "args": [],
+     "answer": 0
+    },
+    {
+     "op": "ClearAnalyticsOutbox",
+     "args": [],
+     "answer": 0
+    },
+    {
+     "op": "AnalyticsStatus",
+     "args": [],
+     "answer": {
+      "bytes": 0,
+      "last_sent_at": null,
+      "records": 0,
+      "waiting": 0
+     }
+    },
+    {
+     "op": "ApplyCopy",
+     "args": [
+      "box",
+      [
+       {
+        "columns": {
+         "key": "analytics.subject_secret",
+         "value": "646566"
+        },
+        "key": "analytics.subject_secret",
+        "seq": 1,
+        "table": "settings"
+       }
+      ]
+     ],
+     "answer": null
+    },
+    {
+     "op": "UnsentAnalyticsRecords",
+     "args": [
+      1,
+      {
+       "app_channel": "dev",
+       "app_version": "0",
+       "arch": "arm64",
+       "build_time": "now",
+       "channel": "<dev>",
+       "commit": "abc",
+       "dirty": false,
+       "fingerprint": "f",
+       "os": "linux",
+       "protocol": "1",
+       "version": "0"
+      },
+      "box"
+     ],
+     "answer": {
+      "build": {
+       "app_channel": "dev",
+       "app_version": "0",
+       "arch": "arm64",
+       "build_time": "now",
+       "channel": "<dev>",
+       "commit": "abc",
+       "dirty": false,
+       "fingerprint": "f",
+       "os": "linux",
+       "protocol": "1",
+       "version": "0"
+      },
+      "generation": "h:6b035279e421",
+      "rows": []
+     }
+    },
+    {
+     "op": "AppendAnalyticsStreamRecord",
+     "args": [
+      {
+       "at": "2025-03-01T00:00:00.000000007Z",
+       "name": "seen <run>",
+       "seq": 0,
+       "stream": "run"
+      },
+      {
+       "app_channel": "dev",
+       "app_version": "1",
+       "arch": "arm64",
+       "build_time": "now",
+       "channel": "<dev>",
+       "commit": "abc",
+       "dirty": false,
+       "fingerprint": "f",
+       "os": "linux",
+       "protocol": "1",
+       "version": "1"
+      },
+      "ZGVm",
+      "box"
+     ],
+     "answer": null
+    },
+    {
+     "op": "AnalyticsStatus",
+     "args": [],
+     "answer": {
+      "bytes": 0,
+      "last_sent_at": null,
+      "records": 0,
+      "waiting": 0
+     }
+    },
+    {
+     "op": "ClearAnalyticsOutbox",
+     "args": [],
+     "answer": 0
+    },
+    {
+     "op": "AnalyticsStatus",
+     "args": [],
+     "answer": {
+      "bytes": 0,
+      "last_sent_at": null,
+      "records": 0,
+      "waiting": 0
+     }
+    }
+   ],
+   "rows": {
+    "home.analytics_outbox": [],
+    "home.analytics_sequences": [
+     {
+      "seq": 2,
+      "stream": "app"
+     }
+    ],
+    "home.outpost_outbox": [
+     {
+      "host": "box",
+      "id": 1,
+      "key": "analytics.subject_secret",
+      "tbl": "settings"
+     }
+    ],
+    "home.settings": [
+     {
+      "key": "analytics.subject_secret",
+      "value": "616263"
+     }
+    ],
+    "home.sqlite_sequence": [
+     {
+      "name": "automation_definitions",
+      "seq": 0
+     },
+     {
+      "name": "outpost_outbox",
+      "seq": 1
+     }
+    ],
+    "home.vents": [
+     {
+      "context": "{\"build\":{\"app_channel\":\"\",\"app_version\":\"\",\"arch\":\"\",\"build_time\":\"\",\"channel\":\"\",\"commit\":\"\",\"dirty\":false,\"fingerprint\":\"\",\"os\":\"\",\"protocol\":\"\",\"version\":\"\"},\"experimental\":[],\"harness\":\"claude \\u003c1\\u003e\",\"session_label\":\"\"}",
+      "created_at": "2025-01-01T00:00:00.000000000Z",
+      "dismissed_at": null,
+      "id": "v-1",
+      "kind": "attn",
+      "outbox_seq": 1,
+      "planted_seed_id": null,
+      "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+      "sent_at": "2025-03-01T00:00:00.000000007Z",
+      "session_id": "here",
+      "text": "ugh <1>",
+      "turn": "v-1",
+      "withdrawn_at": null
+     },
+     {
+      "context": "{\"build\":{\"app_channel\":\"\",\"app_version\":\"\",\"arch\":\"\",\"build_time\":\"\",\"channel\":\"\",\"commit\":\"\",\"dirty\":false,\"fingerprint\":\"\",\"os\":\"\",\"protocol\":\"\",\"version\":\"\"},\"experimental\":[],\"harness\":\"claude \\u003c1\\u003e\",\"session_label\":\"\"}",
+      "created_at": "2025-01-01T00:00:00.000000000Z",
+      "dismissed_at": null,
+      "id": "v-2",
+      "kind": "attn",
+      "outbox_seq": 2,
+      "planted_seed_id": null,
+      "profile_id": "profile-work",
+      "sent_at": null,
+      "session_id": "here",
+      "text": "ugh <1>",
+      "turn": "v-2",
+      "withdrawn_at": null
+     }
+    ],
+    "mirror.approval_rules": [],
+    "mirror.mirror_meta": [
+     {
+      "home_id": "box",
+      "singleton": 1
+     }
+    ],
+    "mirror.schema_migrations": [
+     {
+      "applied_at": "now ",
+      "version": 1
+     }
+    ],
+    "mirror.session_runtime": [],
+    "mirror.sessions": [],
+    "mirror.settings": [
+     {
+      "key": "analytics.subject_secret",
+      "value": "646566"
+     }
+    ],
+    "mirror.terminal_bindings": []
+   }
+  },
+  {
+   "name": "watches on pull requests",
+   "seeds": [
+    {
+     "file": "home",
+     "sql": "INSERT INTO profiles (id, name, current_desktop_id, last_used_at, created_at) VALUES ('profile-work', 'Work', '', '', '2025-01-01T00:00:00Z')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO sessions (id, user_label, directory, agent, profile_id, host) VALUES ('here', 'Here', '/srv', 'claude', 'profile-00000000-0000-0000-0000-000000000000', '00000000-0000-0000-0000-000000000000'), ('there', 'There', '/srv', 'codex', 'profile-work', '00000000-0000-0000-0000-000000000000')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO seed_waits (seed_id, profile_id, tender, note, deadline, set_at, set_by, ended) VALUES ('s-1', 'profile-work', 'session:there', '', 0, '', '', ''), ('s-2', 'profile-work', 'session:there', '', 0, '', '', 'done')"
+    }
+   ],
+   "calls": [
+    {
+     "op": "PullRequestWatches",
+     "args": [],
+     "answer": []
+    },
+    {
+     "op": "PullRequestWatch",
+     "args": [
+      "session:here",
+      "github.com/a/b#1"
+     ],
+     "answer": [
+      {
+       "created_at": "",
+       "cursor": {
+        "head_observed_at": null,
+        "initialized": false
+       },
+       "feedback_error": "",
+       "last_checked_at": "",
+       "last_error": "",
+       "mode": "",
+       "outage_active": false,
+       "prid": "",
+       "readiness_reason": "",
+       "readiness_state": "",
+       "reviewer": "",
+       "session_id": "",
+       "settling_until": "",
+       "to": null
+      },
+      false
+     ]
+    },
+    {
+     "op": "WatchedSessionPullRequests",
+     "args": [],
+     "answer": []
+    },
+    {
+     "op": "SessionPullRequestSessionIDs",
+     "args": [
+      "github.com/a/b#1"
+     ],
+     "answer": []
+    },
+    {
+     "op": "WatchPullRequest",
+     "args": [
+      {
+       "Number": 1,
+       "PRID": "github.com/a/b#1",
+       "Repository": "a/b",
+       "SessionID": "here",
+       "URL": "https://github.com/a/b/pull/<1>"
+      },
+      "session:here",
+      "green",
+      "",
+      "2025-01-01T00:00:01.5Z"
+     ],
+     "answer": [
+      true,
+      true
+     ]
+    },
+    {
+     "op": "WatchPullRequest",
+     "args": [
+      {
+       "Number": 1,
+       "PRID": "github.com/a/b#1",
+       "Repository": "a/b",
+       "SessionID": "here",
+       "URL": "https://github.com/a/b/pull/<1>"
+      },
+      "session:here",
+      "green",
+      "",
+      "2025-03-01T00:00:00.000000007Z"
+     ],
+     "answer": [
+      false,
+      false
+     ]
+    },
+    {
+     "op": "WatchPullRequest",
+     "args": [
+      {
+       "Number": 1,
+       "PRID": "github.com/a/b#1",
+       "Repository": "a/b",
+       "SessionID": "here",
+       "URL": "https://github.com/a/b/pull/<1>"
+      },
+      "session:here",
+      "codex",
+      "",
+      "2025-03-01T00:00:00.000000007Z"
+     ],
+     "answer": [
+      false,
+      true
+     ]
+    },
+    {
+     "op": "WatchPullRequest",
+     "args": [
+      {
+       "Number": 1,
+       "PRID": "github.com/a/b#1",
+       "Repository": "a/b",
+       "SessionID": "here",
+       "URL": "https://github.com/a/b/pull/<1>"
+      },
+      "session:here",
+      "formal-review",
+      " Bob ",
+      "2025-01-01T00:00:01.5Z"
+     ],
+     "answer": [
+      false,
+      true
+     ]
+    },
+    {
+     "op": "WatchPullRequest",
+     "args": [
+      {
+       "Number": 1,
+       "PRID": "github.com/a/b#1",
+       "Repository": "a/b",
+       "SessionID": "here",
+       "URL": "https://github.com/a/b/pull/<1>"
+      },
+      "session:here",
+      "formal-review",
+      "bob",
+      "2025-03-01T00:00:00.000000007Z"
+     ],
+     "answer": [
+      false,
+      false
+     ]
+    },
+    {
+     "op": "WatchPullRequest",
+     "args": [
+      {
+       "Number": 1,
+       "PRID": "github.com/a/b#1",
+       "Repository": "a/b",
+       "SessionID": "here",
+       "URL": "https://github.com/a/b/pull/<1>"
+      },
+      "session:here",
+      "green",
+      "bob",
+      "2025-03-01T00:00:00.000000007Z"
+     ],
+     "answer": {
+      "error": "--reviewer is only valid with --mode formal-review"
+     }
+    },
+    {
+     "op": "WatchPullRequest",
+     "args": [
+      {
+       "Number": 1,
+       "PRID": "github.com/a/b#1",
+       "Repository": "a/b",
+       "SessionID": "here",
+       "URL": "https://github.com/a/b/pull/<1>"
+      },
+      "session:here",
+      "nope <1>",
+      "",
+      "2025-03-01T00:00:00.000000007Z"
+     ],
+     "answer": {
+      "error": "mode \"nope <1>\" is invalid; use green, codex, or formal-review"
+     }
+    },
+    {
+     "op": "WatchPullRequest",
+     "args": [
+      {
+       "Number": 1,
+       "PRID": "github.com/a/b#1",
+       "Repository": "a/b",
+       "SessionID": "there",
+       "URL": "https://github.com/a/b/pull/<1>"
+      },
+      "seed:s-1",
+      "green",
+      "",
+      "2025-03-01T00:00:00.000000007Z"
+     ],
+     "answer": [
+      true,
+      true
+     ]
+    },
+    {
+     "op": "WatchPullRequest",
+     "args": [
+      {
+       "Number": 2,
+       "PRID": "github.com/a/b#2",
+       "Repository": "a/b",
+       "SessionID": "there",
+       "URL": "https://github.com/a/b/pull/<1>"
+      },
+      "seed:s-2",
+      "codex",
+      "",
+      "2025-01-01T00:00:01.5Z"
+     ],
+     "answer": [
+      true,
+      true
+     ]
+    },
+    {
+     "op": "PullRequestWatches",
+     "args": [],
+     "answer": [
+      {
+       "created_at": "2025-01-01T00:00:01.500000000Z",
+       "cursor": {
+        "head_observed_at": null,
+        "initialized": false
+       },
+       "feedback_error": "",
+       "last_checked_at": "",
+       "last_error": "",
+       "mode": "formal-review",
+       "outage_active": false,
+       "prid": "github.com/a/b#1",
+       "readiness_reason": "",
+       "readiness_state": "",
+       "reviewer": "Bob",
+       "session_id": "here",
+       "settling_until": "",
+       "to": "session:here"
+      },
+      {
+       "created_at": "2025-03-01T00:00:00.000000007Z",
+       "cursor": {
+        "head_observed_at": null,
+        "initialized": false
+       },
+       "feedback_error": "",
+       "last_checked_at": "",
+       "last_error": "",
+       "mode": "green",
+       "outage_active": false,
+       "prid": "github.com/a/b#1",
+       "readiness_reason": "",
+       "readiness_state": "",
+       "reviewer": "",
+       "session_id": "there",
+       "settling_until": "",
+       "to": "seed:s-1"
+      },
+      {
+       "created_at": "2025-01-01T00:00:01.500000000Z",
+       "cursor": {
+        "head_observed_at": null,
+        "initialized": false
+       },
+       "feedback_error": "",
+       "last_checked_at": "",
+       "last_error": "",
+       "mode": "codex",
+       "outage_active": false,
+       "prid": "github.com/a/b#2",
+       "readiness_reason": "",
+       "readiness_state": "",
+       "reviewer": "",
+       "session_id": "there",
+       "settling_until": "",
+       "to": "seed:s-2"
+      }
+     ]
+    },
+    {
+     "op": "PullRequestWatch",
+     "args": [
+      "session:here",
+      "github.com/a/b#1"
+     ],
+     "answer": [
+      {
+       "created_at": "2025-01-01T00:00:01.500000000Z",
+       "cursor": {
+        "head_observed_at": null,
+        "initialized": false
+       },
+       "feedback_error": "",
+       "last_checked_at": "",
+       "last_error": "",
+       "mode": "formal-review",
+       "outage_active": false,
+       "prid": "github.com/a/b#1",
+       "readiness_reason": "",
+       "readiness_state": "",
+       "reviewer": "Bob",
+       "session_id": "here",
+       "settling_until": "",
+       "to": "session:here"
+      },
+      true
+     ]
+    },
+    {
+     "op": "PullRequestWatch",
+     "args": [
+      "session:there",
+      "github.com/a/b#1"
+     ],
+     "answer": [
+      {
+       "created_at": "",
+       "cursor": {
+        "head_observed_at": null,
+        "initialized": false
+       },
+       "feedback_error": "",
+       "last_checked_at": "",
+       "last_error": "",
+       "mode": "",
+       "outage_active": false,
+       "prid": "",
+       "readiness_reason": "",
+       "readiness_state": "",
+       "reviewer": "",
+       "session_id": "",
+       "settling_until": "",
+       "to": null
+      },
+      false
+     ]
+    },
+    {
+     "op": "PullRequestWatchesTo",
+     "args": [
+      "session:here"
+     ],
+     "answer": [
+      {
+       "record": {
+        "ci_status": "",
+        "created_at": "2025-01-01T05:30:01.5+05:30",
+        "draft": false,
+        "head_branch": "",
+        "head_sha": "",
+        "last_activity_at": "2025-01-01T05:30:01.5+05:30",
+        "mergeable_state": "",
+        "number": 1,
+        "prid": "github.com/a/b#1",
+        "repository": "a/b",
+        "review_status": "",
+        "session_id": "here",
+        "state": "open",
+        "status_checked_at": "",
+        "status_fetched_at": "",
+        "title": "",
+        "url": "https://github.com/a/b/pull/<1>"
+       },
+       "watch": {
+        "created_at": "2025-01-01T00:00:01.500000000Z",
+        "cursor": {
+         "head_observed_at": null,
+         "initialized": false
+        },
+        "feedback_error": "",
+        "last_checked_at": "",
+        "last_error": "",
+        "mode": "formal-review",
+        "outage_active": false,
+        "prid": "github.com/a/b#1",
+        "readiness_reason": "",
+        "readiness_state": "",
+        "reviewer": "Bob",
+        "session_id": "here",
+        "settling_until": "",
+        "to": "session:here"
+       }
+      }
+     ]
+    },
+    {
+     "op": "PullRequestWatchesTo",
+     "args": [
+      "seed:s-9"
+     ],
+     "answer": []
+    },
+    {
+     "op": "PullRequestWatchesToWaitingSeeds",
+     "args": [],
+     "answer": {
+      "s-1": [
+       {
+        "record": {
+         "ci_status": "",
+         "created_at": "2025-03-01T05:30:00.000000007+05:30",
+         "draft": false,
+         "head_branch": "",
+         "head_sha": "",
+         "last_activity_at": "2025-03-01T05:30:00.000000007+05:30",
+         "mergeable_state": "",
+         "number": 1,
+         "prid": "github.com/a/b#1",
+         "repository": "a/b",
+         "review_status": "",
+         "session_id": "there",
+         "state": "open",
+         "status_checked_at": "",
+         "status_fetched_at": "",
+         "title": "",
+         "url": "https://github.com/a/b/pull/<1>"
+        },
+        "watch": {
+         "created_at": "2025-03-01T00:00:00.000000007Z",
+         "cursor": {
+          "head_observed_at": null,
+          "initialized": false
+         },
+         "feedback_error": "",
+         "last_checked_at": "",
+         "last_error": "",
+         "mode": "green",
+         "outage_active": false,
+         "prid": "github.com/a/b#1",
+         "readiness_reason": "",
+         "readiness_state": "",
+         "reviewer": "",
+         "session_id": "there",
+         "settling_until": "",
+         "to": "seed:s-1"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "op": "WatchedSessionPullRequests",
+     "args": [],
+     "answer": [
+      {
+       "ci_status": "",
+       "created_at": "2025-03-01T05:30:00.000000007+05:30",
+       "draft": false,
+       "head_branch": "",
+       "head_sha": "",
+       "last_activity_at": "2025-03-01T05:30:00.000000007+05:30",
+       "mergeable_state": "",
+       "number": 1,
+       "prid": "github.com/a/b#1",
+       "repository": "a/b",
+       "review_status": "",
+       "session_id": "there",
+       "state": "open",
+       "status_checked_at": "",
+       "status_fetched_at": "",
+       "title": "",
+       "url": "https://github.com/a/b/pull/<1>"
+      },
+      {
+       "ci_status": "",
+       "created_at": "2025-01-01T05:30:01.5+05:30",
+       "draft": false,
+       "head_branch": "",
+       "head_sha": "",
+       "last_activity_at": "2025-01-01T05:30:01.5+05:30",
+       "mergeable_state": "",
+       "number": 2,
+       "prid": "github.com/a/b#2",
+       "repository": "a/b",
+       "review_status": "",
+       "session_id": "there",
+       "state": "open",
+       "status_checked_at": "",
+       "status_fetched_at": "",
+       "title": "",
+       "url": "https://github.com/a/b/pull/<1>"
+      },
+      {
+       "ci_status": "",
+       "created_at": "2025-01-01T05:30:01.5+05:30",
+       "draft": false,
+       "head_branch": "",
+       "head_sha": "",
+       "last_activity_at": "2025-01-01T05:30:01.5+05:30",
+       "mergeable_state": "",
+       "number": 1,
+       "prid": "github.com/a/b#1",
+       "repository": "a/b",
+       "review_status": "",
+       "session_id": "here",
+       "state": "open",
+       "status_checked_at": "",
+       "status_fetched_at": "",
+       "title": "",
+       "url": "https://github.com/a/b/pull/<1>"
+      }
+     ]
+    },
+    {
+     "op": "SessionPullRequestSessionIDs",
+     "args": [
+      "github.com/a/b#1"
+     ],
+     "answer": [
+      "here",
+      "there"
+     ]
+    },
+    {
+     "op": "MovePullRequestWatch",
+     "args": [
+      "session:here",
+      "seed:s-3",
+      "github.com/a/b#1"
+     ],
+     "answer": true
+    },
+    {
+     "op": "MovePullRequestWatch",
+     "args": [
+      "seed:s-3",
+      "seed:s-1",
+      "github.com/a/b#1"
+     ],
+     "answer": true
+    },
+    {
+     "op": "MovePullRequestWatch",
+     "args": [
+      "seed:s-3",
+      "seed:s-1",
+      "github.com/a/b#1"
+     ],
+     "answer": false
+    },
+    {
+     "op": "MovePullRequestWatch",
+     "args": [
+      "seed:s-9",
+      "seed:s-4",
+      "github.com/a/b#1"
+     ],
+     "answer": false
+    },
+    {
+     "op": "PullRequestWatches",
+     "args": [],
+     "answer": [
+      {
+       "created_at": "2025-03-01T00:00:00.000000007Z",
+       "cursor": {
+        "head_observed_at": null,
+        "initialized": false
+       },
+       "feedback_error": "",
+       "last_checked_at": "",
+       "last_error": "",
+       "mode": "green",
+       "outage_active": false,
+       "prid": "github.com/a/b#1",
+       "readiness_reason": "",
+       "readiness_state": "",
+       "reviewer": "",
+       "session_id": "there",
+       "settling_until": "",
+       "to": "seed:s-1"
+      },
+      {
+       "created_at": "2025-01-01T00:00:01.500000000Z",
+       "cursor": {
+        "head_observed_at": null,
+        "initialized": false
+       },
+       "feedback_error": "",
+       "last_checked_at": "",
+       "last_error": "",
+       "mode": "codex",
+       "outage_active": false,
+       "prid": "github.com/a/b#2",
+       "readiness_reason": "",
+       "readiness_state": "",
+       "reviewer": "",
+       "session_id": "there",
+       "settling_until": "",
+       "to": "seed:s-2"
+      }
+     ]
+    },
+    {
+     "op": "StopPullRequestWatch",
+     "args": [
+      "seed:s-1",
+      "github.com/a/b#1"
+     ],
+     "answer": true
+    },
+    {
+     "op": "StopPullRequestWatch",
+     "args": [
+      "seed:s-1",
+      "github.com/a/b#1"
+     ],
+     "answer": false
+    },
+    {
+     "op": "PullRequestWatches",
+     "args": [],
+     "answer": [
+      {
+       "created_at": "2025-01-01T00:00:01.500000000Z",
+       "cursor": {
+        "head_observed_at": null,
+        "initialized": false
+       },
+       "feedback_error": "",
+       "last_checked_at": "",
+       "last_error": "",
+       "mode": "codex",
+       "outage_active": false,
+       "prid": "github.com/a/b#2",
+       "readiness_reason": "",
+       "readiness_state": "",
+       "reviewer": "",
+       "session_id": "there",
+       "settling_until": "",
+       "to": "seed:s-2"
+      }
+     ]
+    },
+    {
+     "op": "WatchedSessionPullRequests",
+     "args": [],
+     "answer": [
+      {
+       "ci_status": "",
+       "created_at": "2025-01-01T05:30:01.5+05:30",
+       "draft": false,
+       "head_branch": "",
+       "head_sha": "",
+       "last_activity_at": "2025-01-01T05:30:01.5+05:30",
+       "mergeable_state": "",
+       "number": 2,
+       "prid": "github.com/a/b#2",
+       "repository": "a/b",
+       "review_status": "",
+       "session_id": "there",
+       "state": "open",
+       "status_checked_at": "",
+       "status_fetched_at": "",
+       "title": "",
+       "url": "https://github.com/a/b/pull/<1>"
+      }
+     ]
+    }
+   ],
+   "rows": {
+    "home.pull_request_watches": [
+     {
+      "address": "seed:s-2",
+      "created_at": "2025-01-01T00:00:01.500000000Z",
+      "cursor_json": "{\"initialized\":false,\"head_observed_at\":\"0001-01-01T00:00:00Z\"}",
+      "feedback_error": "",
+      "last_checked_at": "",
+      "last_error": "",
+      "mode": "codex",
+      "outage_active": 0,
+      "pr_id": "github.com/a/b#2",
+      "readiness_reason": "",
+      "readiness_state": "",
+      "reviewer": "",
+      "session_id": "there",
+      "settling_until": ""
+     }
+    ],
+    "home.session_pull_requests": [
+     {
+      "ci_status": "",
+      "created_at": "2025-01-01T05:30:01.5+05:30",
+      "draft": 0,
+      "head_branch": "",
+      "head_sha": "",
+      "last_activity_at": "2025-01-01T05:30:01.5+05:30",
+      "mergeable_state": "",
+      "number": 1,
+      "pr_id": "github.com/a/b#1",
+      "repository": "a/b",
+      "review_status": "",
+      "session_id": "here",
+      "state": "open",
+      "status_checked_at": "",
+      "status_fetched_at": "",
+      "title": "",
+      "url": "https://github.com/a/b/pull/<1>"
+     },
+     {
+      "ci_status": "",
+      "created_at": "2025-01-01T05:30:01.5+05:30",
+      "draft": 0,
+      "head_branch": "",
+      "head_sha": "",
+      "last_activity_at": "2025-01-01T05:30:01.5+05:30",
+      "mergeable_state": "",
+      "number": 2,
+      "pr_id": "github.com/a/b#2",
+      "repository": "a/b",
+      "review_status": "",
+      "session_id": "there",
+      "state": "open",
+      "status_checked_at": "",
+      "status_fetched_at": "",
+      "title": "",
+      "url": "https://github.com/a/b/pull/<1>"
+     },
+     {
+      "ci_status": "",
+      "created_at": "2025-03-01T05:30:00.000000007+05:30",
+      "draft": 0,
+      "head_branch": "",
+      "head_sha": "",
+      "last_activity_at": "2025-03-01T05:30:00.000000007+05:30",
+      "mergeable_state": "",
+      "number": 1,
+      "pr_id": "github.com/a/b#1",
+      "repository": "a/b",
+      "review_status": "",
+      "session_id": "there",
+      "state": "open",
+      "status_checked_at": "",
+      "status_fetched_at": "",
+      "title": "",
+      "url": "https://github.com/a/b/pull/<1>"
+     }
+    ]
+   }
+  },
+  {
+   "name": "looking at a watched pull request",
+   "seeds": [
+    {
+     "file": "home",
+     "sql": "INSERT INTO sessions (id, user_label, directory, agent, profile_id, host) VALUES ('here', 'Here', '/srv', 'claude', 'profile-00000000-0000-0000-0000-000000000000', '00000000-0000-0000-0000-000000000000'), ('there', 'There', '/srv', 'codex', 'profile-work', '00000000-0000-0000-0000-000000000000')"
+    }
+   ],
+   "calls": [
+    {
+     "op": "WatchPullRequest",
+     "args": [
+      {
+       "Number": 1,
+       "PRID": "github.com/a/b#1",
+       "Repository": "a/b",
+       "SessionID": "here",
+       "URL": "https://github.com/a/b/pull/<1>"
+      },
+      "session:here",
+      "formal-review",
+      "Bob",
+      "2025-01-01T00:00:01.5Z"
+     ],
+     "answer": [
+      true,
+      true
+     ]
+    },
+    {
+     "op": "ReconcilePullRequestWatch",
+     "args": [
+      {
+       "At": "2025-03-01T00:00:00.000000007Z",
+       "CreatedAt": "2025-01-01T00:00:01.500000000Z",
+       "Cursor": {
+        "action_generation": 1,
+        "head_observed_at": "2025-01-01T00:00:01.5Z",
+        "head_sha": "abc",
+        "initialized": true,
+        "last_action": "act",
+        "seen_feedback_ids": [
+         "f<1>"
+        ],
+        "thread_generations": {
+         "t": 2
+        },
+        "thread_states": {
+         "t": true
+        }
+       },
+       "Evaluation": {
+        "description": "d",
+        "reason": "checks",
+        "settling_until": "2025-03-01T00:00:00.000000007Z",
+        "state": "waiting"
+       },
+       "MailboxItems": [
+        {
+         "Hint": "h",
+         "ID": "i-1",
+         "Key": "pull-request-watch:github.com/a/b#1",
+         "Kind": "maintenance_prompt",
+         "Source": "github.com/a/b#1",
+         "Text": "do <it>",
+         "To": "session:here"
+        }
+       ],
+       "Mode": "formal-review",
+       "PRID": "github.com/a/b#1",
+       "Reviewer": "BOB",
+       "SessionID": "here",
+       "Status": {
+        "CIStatus": "pending",
+        "Draft": true,
+        "HeadBranch": "fix",
+        "HeadSHA": "abc",
+        "MergeableState": "clean",
+        "ReviewStatus": "none",
+        "State": "open",
+        "Title": "Fix <it>"
+       },
+       "To": "session:here"
+      }
+     ],
+     "answer": [
+      [
+       {
+        "item": {
+         "after_seq": 0,
+         "attempted_at": "",
+         "attempts": 0,
+         "bell_name": "",
+         "created_at": "",
+         "hint": "h",
+         "id": "i-1",
+         "key": "pull-request-watch:github.com/a/b#1",
+         "kind": "maintenance_prompt",
+         "notice": null,
+         "notified_at": "",
+         "read_at": "",
+         "read_by": "",
+         "source": "github.com/a/b#1",
+         "text": "do <it>",
+         "to": "session:here"
+        },
+        "peer": null
+       }
+      ],
+      true
+     ]
+    },
+    {
+     "op": "ReconcilePullRequestWatch",
+     "args": [
+      {
+       "At": "2025-03-01T00:00:00.000000007Z",
+       "CreatedAt": "2025-01-01T00:00:01.500000000Z",
+       "Cursor": {
+        "action_generation": 1,
+        "head_observed_at": "2025-01-01T00:00:01.5Z",
+        "head_sha": "abc",
+        "initialized": true,
+        "last_action": "act",
+        "seen_feedback_ids": [
+         "f<1>"
+        ],
+        "thread_generations": {
+         "t": 2
+        },
+        "thread_states": {
+         "t": true
+        }
+       },
+       "Evaluation": {
+        "description": "d",
+        "reason": "checks",
+        "settling_until": "2025-03-01T00:00:00.000000007Z",
+        "state": "waiting"
+       },
+       "Mode": "formal-review",
+       "PRID": "github.com/a/b#1",
+       "Reviewer": "BOB",
+       "SessionID": "here",
+       "Status": {
+        "CIStatus": "pending",
+        "Draft": true,
+        "HeadBranch": "fix",
+        "HeadSHA": "abc",
+        "MergeableState": "clean",
+        "ReviewStatus": "none",
+        "State": "open",
+        "Title": "Fix <it>"
+       },
+       "To": "session:here"
+      }
+     ],
+     "answer": [
+      [],
+      false
+     ]
+    },
+    {
+     "op": "PullRequestWatch",
+     "args": [
+      "session:here",
+      "github.com/a/b#1"
+     ],
+     "answer": [
+      {
+       "created_at": "2025-01-01T00:00:01.500000000Z",
+       "cursor": {
+        "action_generation": 1,
+        "head_observed_at": "2025-01-01T00:00:01.500000000Z",
+        "head_sha": "abc",
+        "initialized": true,
+        "last_action": "act",
+        "seen_feedback_ids": [
+         "f<1>"
+        ],
+        "thread_generations": {
+         "t": 2
+        },
+        "thread_states": {
+         "t": true
+        }
+       },
+       "feedback_error": "",
+       "last_checked_at": "2025-03-01T00:00:00.000000007Z",
+       "last_error": "",
+       "mode": "formal-review",
+       "outage_active": false,
+       "prid": "github.com/a/b#1",
+       "readiness_reason": "checks",
+       "readiness_state": "waiting",
+       "reviewer": "Bob",
+       "session_id": "here",
+       "settling_until": "2025-03-01T00:00:00.000000007Z",
+       "to": "session:here"
+      },
+      true
+     ]
+    },
+    {
+     "op": "WatchedSessionPullRequests",
+     "args": [],
+     "answer": [
+      {
+       "ci_status": "pending",
+       "created_at": "2025-01-01T05:30:01.5+05:30",
+       "draft": true,
+       "head_branch": "fix",
+       "head_sha": "abc",
+       "last_activity_at": "2025-01-01T05:30:01.5+05:30",
+       "mergeable_state": "clean",
+       "number": 1,
+       "prid": "github.com/a/b#1",
+       "repository": "a/b",
+       "review_status": "none",
+       "session_id": "here",
+       "state": "open",
+       "status_checked_at": "2025-03-01T00:00:00.000000007Z",
+       "status_fetched_at": "2025-03-01T00:00:00.000000007Z",
+       "title": "Fix <it>",
+       "url": "https://github.com/a/b/pull/<1>"
+      }
+     ]
+    },
+    {
+     "op": "ReconcilePullRequestWatch",
+     "args": [
+      {
+       "At": "2025-03-01T00:00:00.000000007Z",
+       "CreatedAt": "2025-01-01T00:00:01.500000000Z",
+       "Cursor": {
+        "action_generation": 1,
+        "head_observed_at": "2025-01-01T00:00:01.5Z",
+        "head_sha": "abc",
+        "initialized": true,
+        "last_action": "act",
+        "seen_feedback_ids": [
+         "f<1>"
+        ],
+        "thread_generations": {
+         "t": 2
+        },
+        "thread_states": {
+         "t": true
+        }
+       },
+       "Evaluation": {
+        "description": "d",
+        "reason": "checks",
+        "settling_until": "2025-03-01T00:00:00.000000007Z",
+        "state": "waiting"
+       },
+       "FeedbackError": "no <feedback>",
+       "Mode": "formal-review",
+       "PRID": "github.com/a/b#1",
+       "Reviewer": "BOB",
+       "SessionID": "here",
+       "Status": {
+        "CIStatus": "pending",
+        "Draft": true,
+        "HeadBranch": "fix",
+        "HeadSHA": "abc",
+        "MergeableState": "clean",
+        "ReviewStatus": "none",
+        "State": "open",
+        "Title": "Fix <it>"
+       },
+       "To": "session:here"
+      }
+     ],
+     "answer": [
+      [],
+      true
+     ]
+    },
+    {
+     "op": "PullRequestWatch",
+     "args": [
+      "session:here",
+      "github.com/a/b#1"
+     ],
+     "answer": [
+      {
+       "created_at": "2025-01-01T00:00:01.500000000Z",
+       "cursor": {
+        "action_generation": 1,
+        "head_observed_at": "2025-01-01T00:00:01.500000000Z",
+        "head_sha": "abc",
+        "initialized": true,
+        "last_action": "act",
+        "seen_feedback_ids": [
+         "f<1>"
+        ],
+        "thread_generations": {
+         "t": 2
+        },
+        "thread_states": {
+         "t": true
+        }
+       },
+       "feedback_error": "no <feedback>",
+       "last_checked_at": "2025-03-01T00:00:00.000000007Z",
+       "last_error": "",
+       "mode": "formal-review",
+       "outage_active": false,
+       "prid": "github.com/a/b#1",
+       "readiness_reason": "checks",
+       "readiness_state": "waiting",
+       "reviewer": "Bob",
+       "session_id": "here",
+       "settling_until": "2025-03-01T00:00:00.000000007Z",
+       "to": "session:here"
+      },
+      true
+     ]
+    },
+    {
+     "op": "ReconcilePullRequestWatch",
+     "args": [
+      {
+       "At": "2025-03-01T00:00:00.000000007Z",
+       "CreatedAt": "2025-01-01T00:00:01.500000000Z",
+       "Cursor": {
+        "action_generation": 1,
+        "head_observed_at": "2025-01-01T00:00:01.5Z",
+        "head_sha": "abc",
+        "initialized": true,
+        "last_action": "act",
+        "seen_feedback_ids": [
+         "f<1>"
+        ],
+        "thread_generations": {
+         "t": 2
+        },
+        "thread_states": {
+         "t": true
+        }
+       },
+       "Evaluation": {
+        "description": "d",
+        "reason": "checks",
+        "settling_until": "2025-03-01T00:00:00.000000007Z",
+        "state": "waiting"
+       },
+       "Mode": "green",
+       "PRID": "github.com/a/b#1",
+       "Reviewer": "BOB",
+       "SessionID": "here",
+       "Status": {
+        "CIStatus": "pending",
+        "Draft": true,
+        "HeadBranch": "fix",
+        "HeadSHA": "abc",
+        "MergeableState": "clean",
+        "ReviewStatus": "none",
+        "State": "open",
+        "Title": "Fix <it>"
+       },
+       "To": "session:here"
+      }
+     ],
+     "answer": {
+      "error": "sql: no rows in result set"
+     }
+    },
+    {
+     "op": "ReconcilePullRequestWatch",
+     "args": [
+      {
+       "At": "2025-03-01T00:00:00.000000007Z",
+       "CreatedAt": "2025-01-01T00:00:01.500000000Z",
+       "Cursor": {
+        "action_generation": 1,
+        "head_observed_at": "2025-01-01T00:00:01.5Z",
+        "head_sha": "abc",
+        "initialized": true,
+        "last_action": "act",
+        "seen_feedback_ids": [
+         "f<1>"
+        ],
+        "thread_generations": {
+         "t": 2
+        },
+        "thread_states": {
+         "t": true
+        }
+       },
+       "Evaluation": {
+        "description": "d",
+        "reason": "checks",
+        "settling_until": "2025-03-01T00:00:00.000000007Z",
+        "state": "waiting"
+       },
+       "Mode": "formal-review",
+       "PRID": "github.com/a/b#1",
+       "Reviewer": "eve",
+       "SessionID": "here",
+       "Status": {
+        "CIStatus": "pending",
+        "Draft": true,
+        "HeadBranch": "fix",
+        "HeadSHA": "abc",
+        "MergeableState": "clean",
+        "ReviewStatus": "none",
+        "State": "open",
+        "Title": "Fix <it>"
+       },
+       "To": "session:here"
+      }
+     ],
+     "answer": {
+      "error": "sql: no rows in result set"
+     }
+    },
+    {
+     "op": "ReconcilePullRequestWatch",
+     "args": [
+      {
+       "At": "2025-03-01T00:00:00.000000007Z",
+       "CreatedAt": "2025-01-01T00:00:01.5Z",
+       "Cursor": {
+        "action_generation": 1,
+        "head_observed_at": "2025-01-01T00:00:01.5Z",
+        "head_sha": "abc",
+        "initialized": true,
+        "last_action": "act",
+        "seen_feedback_ids": [
+         "f<1>"
+        ],
+        "thread_generations": {
+         "t": 2
+        },
+        "thread_states": {
+         "t": true
+        }
+       },
+       "Evaluation": {
+        "description": "d",
+        "reason": "checks",
+        "settling_until": "2025-03-01T00:00:00.000000007Z",
+        "state": "waiting"
+       },
+       "Mode": "formal-review",
+       "PRID": "github.com/a/b#1",
+       "Reviewer": "BOB",
+       "SessionID": "here",
+       "Status": {
+        "CIStatus": "pending",
+        "Draft": true,
+        "HeadBranch": "fix",
+        "HeadSHA": "abc",
+        "MergeableState": "clean",
+        "ReviewStatus": "none",
+        "State": "open",
+        "Title": "Fix <it>"
+       },
+       "To": "session:here"
+      }
+     ],
+     "answer": {
+      "error": "sql: no rows in result set"
+     }
+    },
+    {
+     "op": "ReconcilePullRequestWatch",
+     "args": [
+      {
+       "At": "2025-03-01T00:00:00.000000007Z",
+       "CreatedAt": "2025-01-01T00:00:01.500000000Z",
+       "Cursor": {
+        "action_generation": 1,
+        "head_observed_at": "2025-01-01T00:00:01.5Z",
+        "head_sha": "abc",
+        "initialized": true,
+        "last_action": "act",
+        "seen_feedback_ids": [
+         "f<1>"
+        ],
+        "thread_generations": {
+         "t": 2
+        },
+        "thread_states": {
+         "t": true
+        }
+       },
+       "Evaluation": {
+        "description": "d",
+        "reason": "checks",
+        "settling_until": "2025-03-01T00:00:00.000000007Z",
+        "state": "waiting"
+       },
+       "Mode": "formal-review",
+       "PRID": "github.com/a/b#2",
+       "Reviewer": "BOB",
+       "SessionID": "here",
+       "Status": {
+        "CIStatus": "pending",
+        "Draft": true,
+        "HeadBranch": "fix",
+        "HeadSHA": "abc",
+        "MergeableState": "clean",
+        "ReviewStatus": "none",
+        "State": "open",
+        "Title": "Fix <it>"
+       },
+       "To": "session:here"
+      }
+     ],
+     "answer": {
+      "error": "sql: no rows in result set"
+     }
+    },
+    {
+     "op": "RecordPullRequestWatchFailure",
+     "args": [
+      "session:here",
+      "here",
+      "github.com/a/b#1",
+      "2025-01-01T00:00:01.500000000Z",
+      "formal-review",
+      "bob",
+      "api <down>",
+      {
+       "Hint": "h",
+       "ID": "out-1",
+       "Key": "pull-request-outage:github.com/a/b#1",
+       "Kind": "maintenance_prompt",
+       "Source": "github.com/a/b#1",
+       "Text": "cannot look",
+       "To": "session:here"
+      },
+      "2025-03-01T00:00:00.000000007Z"
+     ],
+     "answer": [
+      {
+       "item": {
+        "after_seq": 0,
+        "attempted_at": "",
+        "attempts": 0,
+        "bell_name": "",
+        "created_at": "",
+        "hint": "h",
+        "id": "out-1",
+        "key": "pull-request-outage:github.com/a/b#1",
+        "kind": "maintenance_prompt",
+        "notice": null,
+        "notified_at": "",
+        "read_at": "",
+        "read_by": "",
+        "source": "github.com/a/b#1",
+        "text": "cannot look",
+        "to": "session:here"
+       },
+       "peer": null
+      },
+      true
+     ]
+    },
+    {
+     "op": "RecordPullRequestWatchFailure",
+     "args": [
+      "session:here",
+      "here",
+      "github.com/a/b#1",
+      "2025-01-01T00:00:01.500000000Z",
+      "formal-review",
+      "bob",
+      "api <down>",
+      {
+       "Hint": "h",
+       "ID": "out-1",
+       "Key": "pull-request-outage:github.com/a/b#1",
+       "Kind": "maintenance_prompt",
+       "Source": "github.com/a/b#1",
+       "Text": "cannot look",
+       "To": "session:here"
+      },
+      "2025-03-01T00:00:00.000000007Z"
+     ],
+     "answer": [
+      null,
+      false
+     ]
+    },
+    {
+     "op": "RecordPullRequestWatchFailure",
+     "args": [
+      "session:here",
+      "here",
+      "github.com/a/b#1",
+      "2025-01-01T00:00:01.500000000Z",
+      "formal-review",
+      "bob",
+      "api gone",
+      null,
+      "2025-03-01T00:00:00.000000007Z"
+     ],
+     "answer": [
+      null,
+      true
+     ]
+    },
+    {
+     "op": "RecordPullRequestWatchFailure",
+     "args": [
+      "session:here",
+      "here",
+      "github.com/a/b#1",
+      "2025-01-01T00:00:01.500000000Z",
+      "green",
+      "bob",
+      "api <down>",
+      {
+       "Hint": "h",
+       "ID": "out-1",
+       "Key": "pull-request-outage:github.com/a/b#1",
+       "Kind": "maintenance_prompt",
+       "Source": "github.com/a/b#1",
+       "Text": "cannot look",
+       "To": "session:here"
+      },
+      "2025-03-01T00:00:00.000000007Z"
+     ],
+     "answer": {
+      "error": "sql: no rows in result set"
+     }
+    },
+    {
+     "op": "RecordPullRequestWatchFailure",
+     "args": [
+      "session:there",
+      "here",
+      "github.com/a/b#1",
+      "2025-01-01T00:00:01.500000000Z",
+      "formal-review",
+      "bob",
+      "x",
+      null,
+      "2025-03-01T00:00:00.000000007Z"
+     ],
+     "answer": {
+      "error": "sql: no rows in result set"
+     }
+    },
+    {
+     "op": "PullRequestWatch",
+     "args": [
+      "session:here",
+      "github.com/a/b#1"
+     ],
+     "answer": [
+      {
+       "created_at": "2025-01-01T00:00:01.500000000Z",
+       "cursor": {
+        "action_generation": 1,
+        "head_observed_at": "2025-01-01T00:00:01.500000000Z",
+        "head_sha": "abc",
+        "initialized": true,
+        "last_action": "act",
+        "seen_feedback_ids": [
+         "f<1>"
+        ],
+        "thread_generations": {
+         "t": 2
+        },
+        "thread_states": {
+         "t": true
+        }
+       },
+       "feedback_error": "no <feedback>",
+       "last_checked_at": "2025-03-01T00:00:00.000000007Z",
+       "last_error": "api gone",
+       "mode": "formal-review",
+       "outage_active": true,
+       "prid": "github.com/a/b#1",
+       "readiness_reason": "checks",
+       "readiness_state": "waiting",
+       "reviewer": "Bob",
+       "session_id": "here",
+       "settling_until": "2025-03-01T00:00:00.000000007Z",
+       "to": "session:here"
+      },
+      true
+     ]
+    },
+    {
+     "op": "Rows",
+     "args": [
+      "home.inbox_items"
+     ],
+     "answer": [
+      {
+       "address": "session:here",
+       "after_seq": 0,
+       "attempted_at": "",
+       "attempts": 0,
+       "bell_name": "",
+       "coalesce_key": "pull-request-outage:github.com/a/b#1",
+       "created_at": "2025-03-01T00:00:00.000000007Z",
+       "held": 0,
+       "hint": "h",
+       "id": "out-1",
+       "kind": "maintenance_prompt",
+       "notice": "",
+       "notified_at": "",
+       "read_at": "",
+       "read_by": "",
+       "source_id": "github.com/a/b#1",
+       "text": "cannot look"
+      },
+      {
+       "address": "session:here",
+       "after_seq": 0,
+       "attempted_at": "",
+       "attempts": 0,
+       "bell_name": "",
+       "coalesce_key": "pull-request-watch:github.com/a/b#1",
+       "created_at": "2025-03-01T00:00:00.000000007Z",
+       "held": 0,
+       "hint": "h",
+       "id": "i-1",
+       "kind": "maintenance_prompt",
+       "notice": "",
+       "notified_at": "",
+       "read_at": "",
+       "read_by": "",
+       "source_id": "github.com/a/b#1",
+       "text": "do <it>"
+      }
+     ]
+    },
+    {
+     "op": "ReconcilePullRequestWatch",
+     "args": [
+      {
+       "At": "2025-03-01T00:00:00.000000007Z",
+       "CreatedAt": "2025-01-01T00:00:01.500000000Z",
+       "Cursor": {
+        "action_generation": 1,
+        "head_observed_at": "2025-01-01T00:00:01.5Z",
+        "head_sha": "abc",
+        "initialized": true,
+        "last_action": "act",
+        "seen_feedback_ids": [
+         "f<1>"
+        ],
+        "thread_generations": {
+         "t": 2
+        },
+        "thread_states": {
+         "t": true
+        }
+       },
+       "Evaluation": {
+        "description": "d",
+        "reason": "checks",
+        "settling_until": "2025-03-01T00:00:00.000000007Z",
+        "state": "waiting"
+       },
+       "FeedbackError": "still",
+       "Mode": "formal-review",
+       "PRID": "github.com/a/b#1",
+       "Reviewer": "BOB",
+       "SessionID": "here",
+       "Status": {
+        "CIStatus": "pending",
+        "Draft": true,
+        "HeadBranch": "fix",
+        "HeadSHA": "abc",
+        "MergeableState": "clean",
+        "ReviewStatus": "none",
+        "State": "open",
+        "Title": "Fix <it>"
+       },
+       "To": "session:here"
+      }
+     ],
+     "answer": [
+      [],
+      true
+     ]
+    },
+    {
+     "op": "Rows",
+     "args": [
+      "home.inbox_items"
+     ],
+     "answer": [
+      {
+       "address": "session:here",
+       "after_seq": 0,
+       "attempted_at": "",
+       "attempts": 0,
+       "bell_name": "",
+       "coalesce_key": "pull-request-outage:github.com/a/b#1",
+       "created_at": "2025-03-01T00:00:00.000000007Z",
+       "held": 0,
+       "hint": "h",
+       "id": "out-1",
+       "kind": "maintenance_prompt",
+       "notice": "",
+       "notified_at": "",
+       "read_at": "",
+       "read_by": "",
+       "source_id": "github.com/a/b#1",
+       "text": "cannot look"
+      },
+      {
+       "address": "session:here",
+       "after_seq": 0,
+       "attempted_at": "",
+       "attempts": 0,
+       "bell_name": "",
+       "coalesce_key": "pull-request-watch:github.com/a/b#1",
+       "created_at": "2025-03-01T00:00:00.000000007Z",
+       "held": 0,
+       "hint": "h",
+       "id": "i-1",
+       "kind": "maintenance_prompt",
+       "notice": "",
+       "notified_at": "",
+       "read_at": "",
+       "read_by": "",
+       "source_id": "github.com/a/b#1",
+       "text": "do <it>"
+      }
+     ]
+    },
+    {
+     "op": "ReconcilePullRequestWatch",
+     "args": [
+      {
+       "At": "2025-03-01T00:00:00.000000007Z",
+       "ClearAction": true,
+       "CreatedAt": "2025-01-01T00:00:01.500000000Z",
+       "Cursor": {
+        "action_generation": 1,
+        "head_observed_at": "2025-01-01T00:00:01.5Z",
+        "head_sha": "abc",
+        "initialized": true,
+        "last_action": "act",
+        "seen_feedback_ids": [
+         "f<1>"
+        ],
+        "thread_generations": {
+         "t": 2
+        },
+        "thread_states": {
+         "t": true
+        }
+       },
+       "Evaluation": {
+        "description": "d",
+        "reason": "checks",
+        "settling_until": "2025-03-01T00:00:00.000000007Z",
+        "state": "waiting"
+       },
+       "MailboxItems": [
+        {
+         "Hint": "h",
+         "ID": "i-2",
+         "Key": "pull-request-watch:github.com/a/b#1",
+         "Kind": "maintenance_prompt",
+         "Source": "github.com/a/b#1",
+         "Text": "do <it>",
+         "To": "session:here"
+        }
+       ],
+       "Mode": "formal-review",
+       "PRID": "github.com/a/b#1",
+       "Reviewer": "BOB",
+       "SessionID": "here",
+       "Status": {
+        "CIStatus": "pending",
+        "Draft": true,
+        "HeadBranch": "fix",
+        "HeadSHA": "abc",
+        "MergeableState": "clean",
+        "ReviewStatus": "none",
+        "State": "open",
+        "Title": "Fix <it>"
+       },
+       "To": "session:here"
+      }
+     ],
+     "answer": [
+      [
+       {
+        "item": {
+         "after_seq": 0,
+         "attempted_at": "",
+         "attempts": 0,
+         "bell_name": "",
+         "created_at": "",
+         "hint": "h",
+         "id": "i-2",
+         "key": "pull-request-watch:github.com/a/b#1",
+         "kind": "maintenance_prompt",
+         "notice": null,
+         "notified_at": "",
+         "read_at": "",
+         "read_by": "",
+         "source": "github.com/a/b#1",
+         "text": "do <it>",
+         "to": "session:here"
+        },
+        "peer": null
+       }
+      ],
+      true
+     ]
+    },
+    {
+     "op": "Rows",
+     "args": [
+      "home.inbox_items"
+     ],
+     "answer": [
+      {
+       "address": "session:here",
+       "after_seq": 0,
+       "attempted_at": "",
+       "attempts": 0,
+       "bell_name": "",
+       "coalesce_key": "pull-request-watch:github.com/a/b#1",
+       "created_at": "2025-03-01T00:00:00.000000007Z",
+       "held": 0,
+       "hint": "h",
+       "id": "i-2",
+       "kind": "maintenance_prompt",
+       "notice": "",
+       "notified_at": "",
+       "read_at": "",
+       "read_by": "",
+       "source_id": "github.com/a/b#1",
+       "text": "do <it>"
+      }
+     ]
+    },
+    {
+     "op": "MovePullRequestWatch",
+     "args": [
+      "session:here",
+      "seed:s-1",
+      "github.com/a/b#1"
+     ],
+     "answer": true
+    },
+    {
+     "op": "Rows",
+     "args": [
+      "home.inbox_items"
+     ],
+     "answer": [
+      {
+       "address": "seed:s-1",
+       "after_seq": 0,
+       "attempted_at": "",
+       "attempts": 0,
+       "bell_name": "",
+       "coalesce_key": "pull-request-watch:github.com/a/b#1",
+       "created_at": "2025-03-01T00:00:00.000000007Z",
+       "held": 0,
+       "hint": "h",
+       "id": "i-2",
+       "kind": "maintenance_prompt",
+       "notice": "",
+       "notified_at": "",
+       "read_at": "",
+       "read_by": "",
+       "source_id": "github.com/a/b#1",
+       "text": "do <it>"
+      }
+     ]
+    },
+    {
+     "op": "WatchPullRequest",
+     "args": [
+      {
+       "Number": 1,
+       "PRID": "github.com/a/b#1",
+       "Repository": "a/b",
+       "SessionID": "here",
+       "URL": "https://github.com/a/b/pull/<1>"
+      },
+      "session:here",
+      "formal-review",
+      "bob",
+      "2025-01-01T00:00:01.5Z"
+     ],
+     "answer": [
+      false,
+      true
+     ]
+    },
+    {
+     "op": "ReconcilePullRequestWatch",
+     "args": [
+      {
+       "At": "2025-03-01T00:00:00.000000007Z",
+       "CreatedAt": "2025-01-01T00:00:01.500000000Z",
+       "Cursor": {
+        "action_generation": 1,
+        "head_observed_at": "2025-01-01T00:00:01.5Z",
+        "head_sha": "abc",
+        "initialized": true,
+        "last_action": "act",
+        "seen_feedback_ids": [
+         "f<1>"
+        ],
+        "thread_generations": {
+         "t": 2
+        },
+        "thread_states": {
+         "t": true
+        }
+       },
+       "Evaluation": {
+        "description": "d",
+        "reason": "checks",
+        "settling_until": "2025-03-01T00:00:00.000000007Z",
+        "state": "waiting"
+       },
+       "MailboxItems": [
+        {
+         "Hint": "h",
+         "ID": "i-3",
+         "Key": "pull-request-watch:github.com/a/b#1",
+         "Kind": "maintenance_prompt",
+         "Source": "github.com/a/b#1",
+         "Text": "do <it>",
+         "To": "session:here"
+        }
+       ],
+       "Mode": "formal-review",
+       "PRID": "github.com/a/b#1",
+       "Reviewer": "BOB",
+       "SessionID": "here",
+       "Status": {
+        "CIStatus": "pending",
+        "Draft": true,
+        "HeadBranch": "fix",
+        "HeadSHA": "abc",
+        "MergeableState": "clean",
+        "ReviewStatus": "none",
+        "State": "open",
+        "Title": "Fix <it>"
+       },
+       "To": "session:here"
+      }
+     ],
+     "answer": [
+      [
+       {
+        "item": {
+         "after_seq": 0,
+         "attempted_at": "",
+         "attempts": 0,
+         "bell_name": "",
+         "created_at": "",
+         "hint": "h",
+         "id": "i-3",
+         "key": "pull-request-watch:github.com/a/b#1",
+         "kind": "maintenance_prompt",
+         "notice": null,
+         "notified_at": "",
+         "read_at": "",
+         "read_by": "",
+         "source": "github.com/a/b#1",
+         "text": "do <it>",
+         "to": "session:here"
+        },
+        "peer": null
+       }
+      ],
+      true
+     ]
+    },
+    {
+     "op": "MovePullRequestWatch",
+     "args": [
+      "seed:s-1",
+      "session:here",
+      "github.com/a/b#1"
+     ],
+     "answer": true
+    },
+    {
+     "op": "Rows",
+     "args": [
+      "home.inbox_items"
+     ],
+     "answer": [
+      {
+       "address": "session:here",
+       "after_seq": 0,
+       "attempted_at": "",
+       "attempts": 0,
+       "bell_name": "",
+       "coalesce_key": "pull-request-watch:github.com/a/b#1",
+       "created_at": "2025-03-01T00:00:00.000000007Z",
+       "held": 0,
+       "hint": "h",
+       "id": "i-3",
+       "kind": "maintenance_prompt",
+       "notice": "",
+       "notified_at": "",
+       "read_at": "",
+       "read_by": "",
+       "source_id": "github.com/a/b#1",
+       "text": "do <it>"
+      }
+     ]
+    },
+    {
+     "op": "WatchPullRequest",
+     "args": [
+      {
+       "Number": 1,
+       "PRID": "github.com/a/b#1",
+       "Repository": "a/b",
+       "SessionID": "here",
+       "URL": "https://github.com/a/b/pull/<1>"
+      },
+      "session:here",
+      "codex",
+      "",
+      "2025-03-01T00:00:00.000000007Z"
+     ],
+     "answer": [
+      false,
+      true
+     ]
+    },
+    {
+     "op": "ReconcilePullRequestWatch",
+     "args": [
+      {
+       "At": "2025-03-01T00:00:00.000000007Z",
+       "CreatedAt": "2025-03-01T00:00:00.000000007Z",
+       "Cursor": {
+        "action_generation": 1,
+        "head_observed_at": "2025-01-01T00:00:01.5Z",
+        "head_sha": "abc",
+        "initialized": true,
+        "last_action": "act",
+        "seen_feedback_ids": [
+         "f<1>"
+        ],
+        "thread_generations": {
+         "t": 2
+        },
+        "thread_states": {
+         "t": true
+        }
+       },
+       "Evaluation": {
+        "reason": "pull_request_merged",
+        "state": "merged"
+       },
+       "Mode": "codex",
+       "PRID": "github.com/a/b#1",
+       "Reviewer": "",
+       "SessionID": "here",
+       "Status": {
+        "CIStatus": "pending",
+        "Draft": true,
+        "HeadBranch": "fix",
+        "HeadSHA": "abc",
+        "MergeableState": "clean",
+        "ReviewStatus": "none",
+        "State": "open",
+        "Title": "Fix <it>"
+       },
+       "Terminal": true,
+       "To": "session:here"
+      }
+     ],
+     "answer": [
+      [],
+      true
+     ]
+    },
+    {
+     "op": "PullRequestWatches",
+     "args": [],
+     "answer": []
+    }
+   ],
+   "rows": {
+    "home.session_pull_requests": [
+     {
+      "ci_status": "pending",
+      "created_at": "2025-01-01T05:30:01.5+05:30",
+      "draft": 1,
+      "head_branch": "fix",
+      "head_sha": "abc",
+      "last_activity_at": "2025-01-01T05:30:01.5+05:30",
+      "mergeable_state": "clean",
+      "number": 1,
+      "pr_id": "github.com/a/b#1",
+      "repository": "a/b",
+      "review_status": "none",
+      "session_id": "here",
+      "state": "open",
+      "status_checked_at": "2025-03-01T00:00:00.000000007Z",
+      "status_fetched_at": "2025-03-01T00:00:00.000000007Z",
+      "title": "Fix <it>",
+      "url": "https://github.com/a/b/pull/<1>"
+     }
+    ]
+   }
+  },
+  {
+   "name": "a watch that does not read",
+   "seeds": [
+    {
+     "file": "home",
+     "sql": "INSERT INTO sessions (id, user_label, directory, agent, profile_id, host) VALUES ('here', 'Here', '/srv', 'claude', 'profile-00000000-0000-0000-0000-000000000000', '00000000-0000-0000-0000-000000000000'), ('there', 'There', '/srv', 'codex', 'profile-work', '00000000-0000-0000-0000-000000000000')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO pull_request_watches (address, session_id, pr_id, mode, reviewer, created_at, cursor_json) VALUES ('session:here', 'here', 'p', 'sometimes', '', '', 'null'), ('session:there', 'there', 'p', 'green', '', '', 'nope')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO session_pull_requests (session_id, pr_id, repository, number, url, created_at) VALUES ('here', 'p', 'a/b', 1, 'u', ''), ('there', 'p', 'a/b', 1, 'u', '')"
+    }
+   ],
+   "calls": [
+    {
+     "op": "PullRequestWatch",
+     "args": [
+      "session:here",
+      "p"
+     ],
+     "answer": [
+      {
+       "created_at": "",
+       "cursor": {
+        "head_observed_at": null,
+        "initialized": false
+       },
+       "feedback_error": "",
+       "last_checked_at": "",
+       "last_error": "",
+       "mode": "sometimes",
+       "outage_active": false,
+       "prid": "p",
+       "readiness_reason": "",
+       "readiness_state": "",
+       "reviewer": "",
+       "session_id": "here",
+       "settling_until": "",
+       "to": "session:here"
+      },
+      true
+     ]
+    },
+    {
+     "op": "PullRequestWatch",
+     "args": [
+      "session:there",
+      "p"
+     ],
+     "answer": [
+      {
+       "created_at": "",
+       "cursor": {
+        "head_observed_at": null,
+        "initialized": false
+       },
+       "feedback_error": "",
+       "last_checked_at": "",
+       "last_error": "",
+       "mode": "",
+       "outage_active": false,
+       "prid": "",
+       "readiness_reason": "",
+       "readiness_state": "",
+       "reviewer": "",
+       "session_id": "",
+       "settling_until": "",
+       "to": null
+      },
+      false
+     ]
+    },
+    {
+     "op": "PullRequestWatches",
+     "args": [],
+     "answer": []
+    },
+    {
+     "op": "WatchedSessionPullRequests",
+     "args": [],
+     "answer": [
+      {
+       "ci_status": "",
+       "created_at": "",
+       "draft": false,
+       "head_branch": "",
+       "head_sha": "",
+       "last_activity_at": "",
+       "mergeable_state": "",
+       "number": 1,
+       "prid": "p",
+       "repository": "a/b",
+       "review_status": "",
+       "session_id": "there",
+       "state": "open",
+       "status_checked_at": "",
+       "status_fetched_at": "",
+       "title": "",
+       "url": "u"
+      },
+      {
+       "ci_status": "",
+       "created_at": "",
+       "draft": false,
+       "head_branch": "",
+       "head_sha": "",
+       "last_activity_at": "",
+       "mergeable_state": "",
+       "number": 1,
+       "prid": "p",
+       "repository": "a/b",
+       "review_status": "",
+       "session_id": "here",
+       "state": "open",
+       "status_checked_at": "",
+       "status_fetched_at": "",
+       "title": "",
+       "url": "u"
+      }
+     ]
+    },
+    {
+     "op": "PullRequestWatchesTo",
+     "args": [
+      "session:there"
+     ],
+     "answer": {
+      "error": "invalid character 'o' in literal null (expecting 'u')"
+     }
+    },
+    {
+     "op": "StopPullRequestWatch",
+     "args": [
+      "session:there",
+      "p"
+     ],
+     "answer": true
+    },
+    {
+     "op": "PullRequestWatches",
+     "args": [],
+     "answer": [
+      {
+       "created_at": "",
+       "cursor": {
+        "head_observed_at": null,
+        "initialized": false
+       },
+       "feedback_error": "",
+       "last_checked_at": "",
+       "last_error": "",
+       "mode": "sometimes",
+       "outage_active": false,
+       "prid": "p",
+       "readiness_reason": "",
+       "readiness_state": "",
+       "reviewer": "",
+       "session_id": "here",
+       "settling_until": "",
+       "to": "session:here"
+      }
+     ]
+    }
+   ],
+   "rows": {
+    "home.pull_request_watches": [
+     {
+      "address": "session:here",
+      "created_at": "",
+      "cursor_json": "null",
+      "feedback_error": "",
+      "last_checked_at": "",
+      "last_error": "",
+      "mode": "sometimes",
+      "outage_active": 0,
+      "pr_id": "p",
+      "readiness_reason": "",
+      "readiness_state": "",
+      "reviewer": "",
+      "session_id": "here",
+      "settling_until": ""
+     }
+    ]
+   }
+  }
+ ]
+}

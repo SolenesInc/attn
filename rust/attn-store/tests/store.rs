@@ -286,6 +286,53 @@ async fn what_is_remembered_of_documents_forgets_those_of_a_deleted_profile() {
 }
 
 #[tokio::test]
+async fn what_is_remembered_of_documents_follows_an_outpost_pinned_under_a_new_id() {
+    let (dir, world) = a_folder();
+    an_outpost(dir.path());
+    let docs = world.store.documents();
+    let bodies = [
+        ("dispatches", json!({"machine": "box"})),
+        ("beds", json!({"repo_paths": [{"machine": "box"}]})),
+    ];
+    for (name, body) in bodies {
+        let schema = Schema::declare("core/garden", name, &[], &[]).unwrap();
+        docs.define(schema).await.unwrap();
+        let put = Write {
+            namespace: "core/garden".into(),
+            collection: name.into(),
+            id: "one".into(),
+            change: Change::Put(body.to_string()),
+            expected: None,
+        };
+        docs.commit(put).await.unwrap();
+    }
+    let dispatches = docs.collection("core/garden", "dispatches").await.unwrap();
+    let beds = docs.collection("core/garden", "beds").await.unwrap();
+    let memos = [DocumentsMemo::default(), DocumentsMemo::default()];
+    let remembered = async || {
+        let mut bodies = Vec::new();
+        for (memo, of) in memos.iter().zip([&dispatches, &beds]) {
+            let read = || async { Ok(docs.all(of).await?.remove(0).body) };
+            let kept = docs.remember(memo, of, read, |kept, _| async move { Ok(kept) });
+            bodies.push(kept.await.unwrap());
+        }
+        bodies
+    };
+    let of = |machine: &str| {
+        [
+            json!({"machine": machine}).to_string(),
+            json!({"repo_paths": [{"machine": machine}]}).to_string(),
+        ]
+    };
+    assert_eq!(remembered().await, of("box"));
+    let pinned = world
+        .store
+        .pin_outpost("box", "moved", "hk", "d", Vec::new());
+    pinned.await.unwrap();
+    assert_eq!(remembered().await, of("moved"));
+}
+
+#[tokio::test]
 async fn a_closed_store_refuses_and_has_run_what_was_asked_before() {
     let (dir, world) = a_folder();
     let store = &world.store;

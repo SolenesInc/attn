@@ -75,7 +75,7 @@ pub(crate) fn ended(ctx: &CancelCtx) -> Result<()> {
     }
 }
 
-fn clear_analytics_outbox(home: &Connection) -> rusqlite::Result<usize> {
+pub(crate) fn clear_analytics_outbox(home: &Connection) -> rusqlite::Result<usize> {
     let cleared = home.exec("DELETE FROM analytics_outbox", [])?;
     home.exec("DELETE FROM analytics_builds", [])?;
     Ok(cleared)

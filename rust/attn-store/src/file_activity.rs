@@ -38,7 +38,7 @@ fn source_weight(source: &str) -> f64 {
 }
 
 /// How much of a use is left from `then` to `now`: all of it when `then` is later.
-fn halved(now: SystemTime, then: SystemTime, half_life: Duration) -> f64 {
+pub(crate) fn halved(now: SystemTime, then: SystemTime, half_life: Duration) -> f64 {
     let age = now.duration_since(then).unwrap_or_default();
     exp2(-age.as_secs_f64() / half_life.as_secs_f64())
 }

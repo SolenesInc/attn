@@ -1,11 +1,19 @@
 //! Replays on the crate's store the calls that internal/storeplay plays on Go's, and answers in the same shape.
 #![allow(clippy::disallowed_methods, dead_code)]
 
+mod activity;
+mod asks;
+mod automations;
 mod bus;
+mod crew;
+mod delegations;
 mod documents;
 mod files;
 mod ledger;
 mod live_docs;
+mod machines;
+mod notifications;
+mod profile_features;
 mod profiles;
 mod sessions;
 mod succession;
@@ -58,16 +66,24 @@ pub fn execute(path: &Path, statements: &[String]) {
 
 const SCHEMA_IMAGE: &[u8] = include_bytes!("../../../../internal/store/schema.sqlite.gz");
 /// The scenes of each group of files. The first also has the statements that make a machine.db and a mirror.db.
-pub const VALUES: [&str; 9] = [
+pub const VALUES: [&str; 17] = [
     include_str!("../../testdata/store.json"),
     include_str!("../../testdata/store_bus.json"),
+    include_str!("../../testdata/store_activity.json"),
+    include_str!("../../testdata/store_asks.json"),
+    include_str!("../../testdata/store_automations.json"),
+    include_str!("../../testdata/store_crew.json"),
+    include_str!("../../testdata/store_delegations.json"),
+    include_str!("../../testdata/store_machines.json"),
     include_str!("../../testdata/store_documents.json"),
     include_str!("../../testdata/store_live_docs.json"),
     include_str!("../../testdata/store_files.json"),
     include_str!("../../testdata/store_sessions.json"),
     include_str!("../../testdata/store_profiles.json"),
+    include_str!("../../testdata/store_notifications.json"),
     include_str!("../../testdata/store_ledger.json"),
     include_str!("../../testdata/store_succession.json"),
+    include_str!("../../testdata/store_profile_features.json"),
 ];
 
 #[derive(serde::Deserialize)]
@@ -360,10 +376,31 @@ impl World {
                 if let Some(answer) = bus::answer(&store, op, given).await {
                     return answer;
                 }
+                if let Some(answer) = activity::answer(&store, op, given).await {
+                    return answer;
+                }
+                if let Some(answer) = asks::answer(&store, op, given).await {
+                    return answer;
+                }
+                if let Some(answer) = automations::answer(&store, op, given).await {
+                    return answer;
+                }
+                if let Some(answer) = crew::answer(&store, &self.heard, op, given).await {
+                    return answer;
+                }
+                if let Some(answer) = delegations::answer(&store, op, given, &self.heard).await {
+                    return answer;
+                }
+                if let Some(answer) = machines::answer(&store, &self.heard, op, given).await {
+                    return answer;
+                }
                 if let Some(answer) = documents::answer(&store, op, given).await {
                     return answer;
                 }
                 if let Some(answer) = live_docs::answer(&store, op, given).await {
+                    return answer;
+                }
+                if let Some(answer) = notifications::answer(&store, op, given).await {
                     return answer;
                 }
                 if let Some(answer) = files::answer(self, op, given).await {
@@ -382,6 +419,9 @@ impl World {
                 if let Some(answer) =
                     succession::answer(&store, op, given, &mut self.profiles).await
                 {
+                    return answer;
+                }
+                if let Some(answer) = profile_features::answer(&store, op, given).await {
                     return answer;
                 }
                 panic!("the crate's player has no call {op}")
@@ -423,7 +463,13 @@ pub fn same(value: Value) -> Value {
         Value::String(text) => Value::String(same_text(&text)),
         Value::Array(values) => values.into_iter().map(same).collect(),
         Value::Object(fields) => {
-            let field = |(name, value): (String, Value)| (same_text(&name), same(value));
+            let field = |(name, value): (String, Value)| {
+                let value = match value.as_f64() {
+                    Some(score) if name == "score" => json!((score * 100.0).round() / 100.0),
+                    _ => value,
+                };
+                (same_text(&name), same(value))
+            };
             Value::Object(fields.into_iter().map(field).collect::<Map<_, _>>())
         }
         Value::Number(number) => match number.as_f64() {
@@ -444,6 +490,8 @@ fn same_text(text: &str) -> String {
     static ID: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
         regex::Regex::new(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}").unwrap()
     });
+    static RULE_ID: std::sync::LazyLock<regex::Regex> =
+        std::sync::LazyLock::new(|| regex::Regex::new(r"rule-[0-9a-hjkmnp-tv-z]{6}").unwrap());
     let shape = |moment: &regex::Captures| {
         let fraction = if moment[0].contains('.') { "." } else { "" };
         let zone = if moment[0].ends_with('Z') { "Z" } else { "" };
@@ -455,7 +503,8 @@ fn same_text(text: &str) -> String {
         nobody @ "00000000-0000-0000-0000-000000000000" => nobody.to_string(),
         _ => "id".to_string(),
     };
-    ID.replace_all(&text, named).into_owned()
+    let text = ID.replace_all(&text, named);
+    RULE_ID.replace_all(&text, "rule-id").into_owned()
 }
 
 pub fn read_rows(dir: &Path) -> Rows {

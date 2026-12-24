@@ -120,7 +120,7 @@ func init() {
 		`CREATE TABLE doc_900 (id TEXT PRIMARY KEY, body TEXT NOT NULL, rev INTEGER NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`,
 		`INSERT INTO doc_900 VALUES ('keel', '{"id":"keel","home_dir":"/notes/keel","awareness_dirs":["/notes"]}', 1, '', '')`,
 		`INSERT INTO automation_definitions (name, enabled, revision, spec_json, created_at, updated_at, profile_id) VALUES ('one', 1, 1, '` + spec + `', '', '', 'profile-work')`,
-		`INSERT INTO automation_definition_versions (definition_id, revision, spec_json, saved_at) SELECT id, 1, spec_json, '' FROM automation_definitions`,
+		`INSERT INTO automation_definition_versions (definition_id, revision, spec_json, saved_at) SELECT id, 1, spec_json, '' FROM automation_definitions WHERE id NOT IN (SELECT definition_id FROM automation_definition_versions)`,
 		`INSERT INTO notebook_folders (id, folder_key, root_path, created_at) VALUES ('n-1', 'k-1', '/notes', '')`,
 		`INSERT INTO sessions (id, user_label, directory, launch_intent, command_terminal, host) VALUES ('runs', '', '', '{"command":{"outpost_id":"box"}}', 1, 'box')`,
 		`INSERT INTO session_pull_requests (session_id, pr_id, repository, number, url, created_at, state, head_sha, head_branch) VALUES ('here', 'p-1', 'o/a', 1, 'u1', '', 'merged', 'sha', 'one')`,

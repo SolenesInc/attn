@@ -71,7 +71,7 @@ impl Store {
         let terminal = terminal.to_string();
         let commit = move |files: &mut Files| {
             let succeed = |at: &Arranging| succeed(files, at, &succession, &terminal, &facts);
-            let outcome = files.arrange(|_| None, succeed)?;
+            let outcome = files.arrange(|_| None, succeed)??;
             if !succession.keep_from {
                 files.forget_session_cost(&succession.from);
             }

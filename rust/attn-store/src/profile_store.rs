@@ -9,7 +9,7 @@ use attn_rt::bus::Event;
 use crate::activity::SessionActivity;
 use crate::attndoc::{AttnDocSidecar, AttnDocSidecarOp};
 use crate::conversation::SessionConversation;
-use crate::error::{Result, StoreError};
+use crate::error::{Kind, Result, StoreError};
 use crate::file_activity::FileActivity;
 use crate::launch_desktops::{LaunchDesktopItem, LaunchDesktopSetting};
 use crate::profile_settings::ProfileSettingChange;
@@ -35,7 +35,7 @@ impl Store {
     }
 }
 
-fn another_profiles(what: &str, id: &str) -> StoreError {
+pub(crate) fn another_profiles(what: &str, id: &str) -> StoreError {
     let reason = format!("{what} {id} belongs to another profile");
     refused(Code::CrossProfile, reason)
 }
@@ -50,7 +50,10 @@ impl ProfileStore {
     pub(crate) fn required(&self) -> Result<&str> {
         match self.valid() {
             true => Ok(&self.profile_id),
-            false => Err(StoreError::new("profile_id is required")),
+            false => Err(StoreError::of(
+                Kind::ProfileRequired,
+                "profile_id is required",
+            )),
         }
     }
 
@@ -98,7 +101,7 @@ impl ProfileStore {
         }
     }
 
-    async fn require_launch_desktop(
+    pub(crate) async fn require_launch_desktop(
         &self,
         current: &str,
         setting: &LaunchDesktopSetting,

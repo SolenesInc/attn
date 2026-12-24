@@ -14,22 +14,27 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"reflect"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
 
 	_ "github.com/mattn/go-sqlite3"
 
+	"github.com/victorarias/attn/internal/analytics"
+	"github.com/victorarias/attn/internal/garden"
 	"github.com/victorarias/attn/internal/store"
+	"github.com/victorarias/attn/internal/who"
 )
 
 // Call is a method of the store by its name, with what it is given. "Home.", "Mirror." and "Machine." before the name
-// ask that part of the store, and the name of one of `functions` calls that. "Rows" answers with those of a table, in any
+// ask that part of the store, and the name of one of `functions` calls that. "ForProfile." before the name takes its own arguments first. "Rows" answers with those of a table, in any
 // database of the folder, and "Reopen" and "Lift" do what they say. A context is not given. In place of a hook stands what
 // it answers, or anything when it answers nothing: what such a hook hears is told. "{folder}" in what is given and answered
 // is the world's folder. A struct with unexported fields, which JSON cannot carry, is given as a
@@ -204,7 +209,13 @@ func (w *World) answer(call Call) any {
 	op, tellGiven := strings.CutPrefix(call.Op, "Given.")
 	on, name, given := reflect.ValueOf(w.store), op, call.Args
 	if part, method, ok := strings.Cut(op, "."); ok && on.MethodByName(part).IsValid() {
-		on, name = on.MethodByName(part).Call(nil)[0], method
+		of := on.MethodByName(part)
+		var with []reflect.Value
+		for n := range of.Type().NumIn() {
+			with = append(with, value(of.Type().In(n), given[0]))
+			given = given[1:]
+		}
+		on, name = of.Call(with)[0], method
 	} else if ok {
 		var err error
 		if on, err = w.answered(part, given[0]); err != nil {
@@ -254,6 +265,11 @@ func (w *World) answer(call Call) any {
 			in = append(in, take(at))
 		}
 	}
+	for _, value := range in {
+		if commits, ok := value.Interface().([]store.DocumentCommit); ok {
+			w.declared(commits)
+		}
+	}
 	if len(given) > 0 {
 		panic(call.Op + " is given too much")
 	}
@@ -297,6 +313,21 @@ func (w *World) answer(call Call) any {
 	return answers
 }
 
+// declared gives each write the table of its collection, which the caller of the store reads before it writes.
+func (w *World) declared(commits []store.DocumentCommit) {
+	for n, commit := range commits {
+		schema := commit.Write.Schema
+		if schema.Table != "" || len(schema.Fields) > 0 {
+			continue
+		}
+		found, ok, err := w.store.DocumentCollection(schema.Namespace, schema.Collection)
+		if err != nil || !ok {
+			panic(fmt.Sprintf("no collection %s/%s: %v", schema.Namespace, schema.Collection, err))
+		}
+		commits[n].Write.Schema = *found
+	}
+}
+
 // rows are those of one table as another process reads them now.
 func (w *World) rows(table string) any {
 	file, _, _ := strings.Cut(table, ".")
@@ -310,7 +341,7 @@ func (w *World) rows(table string) any {
 func failed(err error) any { return map[string]any{"error": err.Error()} }
 
 func isOpaque(kind reflect.Type) bool {
-	if kind.Kind() != reflect.Struct || reflect.PointerTo(kind).Implements(reflect.TypeFor[encoding.TextUnmarshaler]()) {
+	if kind.Kind() != reflect.Struct || kind == reflect.TypeFor[who.MemberKey]() || reflect.PointerTo(kind).Implements(reflect.TypeFor[encoding.TextUnmarshaler]()) {
 		return false
 	}
 	return slices.ContainsFunc(reflect.VisibleFields(kind), func(field reflect.StructField) bool { return !field.IsExported() })
@@ -331,25 +362,28 @@ func (w *World) hook(kind reflect.Type, answer any) reflect.Value {
 	return reflect.MakeFunc(kind, func(told []reflect.Value) []reflect.Value {
 		var out []reflect.Value
 		for n := range kind.NumOut() {
-			if kind.Out(n) == reflect.TypeFor[error]() {
+			if answer == nil || kind.Out(n) == reflect.TypeFor[error]() {
 				out = append(out, reflect.Zero(kind.Out(n)))
 				continue
 			}
 			out = append(out, value(kind.Out(n), answer))
 		}
-		if len(out) > 0 {
+		if len(out) > 0 && answer != nil {
 			return out
 		}
 		for _, value := range told {
 			w.heard = append(w.heard, Told(value))
 		}
-		return nil
+		return out
 	})
 }
 
 // value is what a method is given. A struct is given by the names under which Told tells its fields, or by its Go names,
 // a time by its text, and bytes and JSON by theirs.
 func value(kind reflect.Type, given any) reflect.Value {
+	if text, ok := given.(string); ok && kind == reflect.TypeFor[error]() {
+		return reflect.ValueOf(errors.New(text))
+	}
 	raw, err := json.Marshal(given)
 	if err != nil {
 		panic(err)
@@ -362,6 +396,22 @@ func value(kind reflect.Type, given any) reflect.Value {
 	}
 	out := reflect.New(kind).Elem()
 	fill(out, plain)
+	if record, ok := out.Addr().Interface().(*analytics.Record); ok {
+		record.At = record.At.UTC()
+	}
+	switch read := out.Addr().Interface().(type) {
+	case *garden.WaitEnd:
+		read.At = read.At.UTC()
+	case *store.WaitEnding:
+		read.End.At = read.End.At.UTC()
+	case *store.SeedChangeEffects:
+		if read.End != nil {
+			read.End.End.At = read.End.End.At.UTC()
+		}
+	case *store.PullRequestWatchReconcile:
+		read.At = read.At.UTC()
+		read.Cursor.HeadObservedAt = read.Cursor.HeadObservedAt.UTC()
+	}
 	return out
 }
 
@@ -388,6 +438,12 @@ func fill(out reflect.Value, given any) {
 		out.Set(reflect.ValueOf(at.Local()))
 	case isText && isBytes:
 		out.SetBytes([]byte(text))
+	case isText && out.Type() == reflect.TypeFor[who.MemberKey]():
+		key, err := who.ParseMemberKey(text)
+		if err != nil {
+			panic(err)
+		}
+		out.Set(reflect.ValueOf(key))
 	case out.Kind() == reflect.Pointer:
 		out.Set(reflect.New(out.Type().Elem()))
 		fill(out.Elem(), given)
@@ -484,6 +540,13 @@ func Told(v reflect.Value) any {
 		}
 		return out
 	case reflect.Struct:
+		if named, ok := v.Interface().(encoding.TextMarshaler); ok {
+			text, err := named.MarshalText()
+			if err != nil {
+				return nil
+			}
+			return string(text)
+		}
 		out := map[string]any{}
 		for n := range v.NumField() {
 			field := v.Type().Field(n)
@@ -540,10 +603,22 @@ var (
 	thisYear = regexp.MustCompile(`20(2[6-9]|[3-9]\d)-\d\d-\d\d[T ]\d\d:\d\d:\d\d(\.\d+)?Z?`)
 	aStamp   = regexp.MustCompile(`20(2[6-9]|[3-9]\d)\d{4}-\d{6}(-\d+)?`)
 	anID     = regexp.MustCompile(`[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}`)
+	aRuleID  = regexp.MustCompile(`rule-[0-9a-hjkmnp-tv-z]{6}`)
+	aScore   = regexp.MustCompile(`"score":[0-9][0-9.eE+-]*`)
 )
 
+func rounded(field string) string {
+	name, number, _ := strings.Cut(field, ":")
+	score, err := strconv.ParseFloat(number, 64)
+	if err != nil {
+		panic(err)
+	}
+	return name + ":" + strconv.FormatFloat(math.Round(score*100)/100, 'f', -1, 64)
+}
+
 // Same writes "nowT.Z" for each moment from 2026 on, with the marks that its format has, "now" for one in a file's name
-// with its number, and "id" for each random id: they differ between two runs. A scene gives only moments from before that year.
+// with its number, and "id" for each random id, and rounds a score: they differ between two runs. A scene gives only moments
+// from before that year.
 func Same(value any) any {
 	raw, err := json.Marshal(value)
 	if err != nil {
@@ -563,6 +638,8 @@ func Same(value any) any {
 		}
 		return "id"
 	})
+	text = aRuleID.ReplaceAllString(text, "rule-id")
+	text = aScore.ReplaceAllStringFunc(text, rounded)
 	decoder := json.NewDecoder(strings.NewReader(text))
 	decoder.UseNumber()
 	var out any

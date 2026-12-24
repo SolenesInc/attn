@@ -1,0 +1,7325 @@
+{
+ "scenes": [
+  {
+   "name": "this machine and another",
+   "seeds": null,
+   "calls": [
+    {
+     "op": "MachineID",
+     "args": [],
+     "answer": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+     "op": "WireHost",
+     "args": [
+      ""
+     ],
+     "answer": null
+    },
+    {
+     "op": "WireHost",
+     "args": [
+      "00000000-0000-0000-0000-000000000000"
+     ],
+     "answer": null
+    },
+    {
+     "op": "WireHost",
+     "args": [
+      "box"
+     ],
+     "answer": "box"
+    },
+    {
+     "op": "StoredHost",
+     "args": [
+      null
+     ],
+     "answer": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+     "op": "StoredHost",
+     "args": [
+      ""
+     ],
+     "answer": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+     "op": "StoredHost",
+     "args": [
+      "box"
+     ],
+     "answer": "box"
+    },
+    {
+     "op": "SelfMachine",
+     "args": [],
+     "answer": {
+      "added_at": "1970-01-01T00:00:00.000000000Z",
+      "daemon_id": "",
+      "destination": "",
+      "groups": [],
+      "home": "",
+      "host_key": "",
+      "id": "00000000-0000-0000-0000-000000000000",
+      "name": "",
+      "platform": "",
+      "projects_directory": "",
+      "transport": "self"
+     }
+    },
+    {
+     "op": "ListOutposts",
+     "args": [],
+     "answer": []
+    }
+   ],
+   "rows": {}
+  },
+  {
+   "name": "machine groups that are no list",
+   "seeds": [
+    {
+     "file": "home",
+     "sql": "INSERT INTO machines (id, name, transport, destination, added_at) VALUES ('box', 'box', 'ssh', 'me@box', '2025-01-01T00:00:00Z')"
+    },
+    {
+     "file": "home",
+     "sql": "UPDATE machines SET groups = 'x' WHERE transport != 'self'"
+    },
+    {
+     "file": "home",
+     "sql": "UPDATE machines SET groups = '[x' WHERE transport = 'self'"
+    }
+   ],
+   "calls": [
+    {
+     "op": "ListOutposts",
+     "args": [],
+     "answer": {
+      "error": "read machine groups \"x\": invalid character 'x' looking for beginning of value"
+     }
+    },
+    {
+     "op": "SelfMachine",
+     "args": [],
+     "answer": {
+      "error": "read machine groups \"[x\": invalid character 'x' looking for beginning of value"
+     }
+    }
+   ],
+   "rows": {}
+  },
+  {
+   "name": "adding outposts",
+   "seeds": null,
+   "calls": [
+    {
+     "op": "AddOutpost",
+     "args": [
+      "one <1>",
+      "me@one"
+     ],
+     "answer": {
+      "added_at": "nowT.Z",
+      "daemon_id": "",
+      "destination": "me@one",
+      "groups": [],
+      "home": "",
+      "host_key": "",
+      "id": "id",
+      "name": "one <1>",
+      "platform": "",
+      "projects_directory": "",
+      "transport": "ssh"
+     }
+    },
+    {
+     "op": "AddOutpost",
+     "args": [
+      "two",
+      "me@two",
+      null
+     ],
+     "answer": {
+      "added_at": "nowT.Z",
+      "daemon_id": "",
+      "destination": "me@two",
+      "groups": [],
+      "home": "",
+      "host_key": "",
+      "id": "id",
+      "name": "two",
+      "platform": "",
+      "projects_directory": "",
+      "transport": "ssh"
+     },
+     "heard": [
+      "id"
+     ]
+    },
+    {
+     "op": "AddOutpost",
+     "args": [
+      "two",
+      "",
+      null,
+      null
+     ],
+     "answer": {
+      "added_at": "nowT.Z",
+      "daemon_id": "",
+      "destination": "",
+      "groups": [],
+      "home": "",
+      "host_key": "",
+      "id": "id",
+      "name": "two",
+      "platform": "",
+      "projects_directory": "",
+      "transport": "ssh"
+     },
+     "heard": [
+      "id",
+      "id"
+     ]
+    },
+    {
+     "op": "AddReverseMachine",
+     "args": [
+      "rev",
+      "Rev",
+      "hk",
+      "d-1",
+      {
+       "name": "outpost.changed",
+       "payload": "{\"id\":\"box <1>\"}",
+       "subject": "box"
+      }
+     ],
+     "answer": {
+      "added_at": "nowT.Z",
+      "daemon_id": "d-1",
+      "destination": "",
+      "groups": [],
+      "home": "",
+      "host_key": "hk",
+      "id": "rev",
+      "name": "Rev",
+      "platform": "",
+      "projects_directory": "",
+      "transport": "reverse"
+     }
+    },
+    {
+     "op": "AddReverseMachine",
+     "args": [
+      "rev",
+      "Again",
+      "hk",
+      "d-2"
+     ],
+     "answer": {
+      "error": "UNIQUE constraint failed: machines.id"
+     }
+    },
+    {
+     "op": "AddReverseMachine",
+     "args": [
+      "other",
+      "Other",
+      "hk",
+      "d-1",
+      {
+       "name": "outpost.changed",
+       "payload": "{\"id\":\"box <1>\"}",
+       "subject": "box"
+      }
+     ],
+     "answer": {
+      "error": "UNIQUE constraint failed: machines.daemon_id"
+     }
+    },
+    {
+     "op": "Rows",
+     "args": [
+      "home.bus_events"
+     ],
+     "answer": [
+      {
+       "created_at": "nowTZ",
+       "name": "",
+       "payload": "",
+       "seq": 1,
+       "source": "",
+       "subject": ""
+      },
+      {
+       "created_at": "nowTZ",
+       "name": "",
+       "payload": "",
+       "seq": 2,
+       "source": "",
+       "subject": ""
+      },
+      {
+       "created_at": "nowTZ",
+       "name": "",
+       "payload": "",
+       "seq": 3,
+       "source": "",
+       "subject": ""
+      },
+      {
+       "created_at": "nowTZ",
+       "name": "outpost.changed",
+       "payload": "{\"id\":\"box <1>\"}",
+       "seq": 4,
+       "source": "",
+       "subject": "box"
+      }
+     ]
+    }
+   ],
+   "rows": {
+    "home.bus_events": [
+     {
+      "created_at": "nowTZ",
+      "name": "",
+      "payload": "",
+      "seq": 1,
+      "source": "",
+      "subject": ""
+     },
+     {
+      "created_at": "nowTZ",
+      "name": "",
+      "payload": "",
+      "seq": 2,
+      "source": "",
+      "subject": ""
+     },
+     {
+      "created_at": "nowTZ",
+      "name": "",
+      "payload": "",
+      "seq": 3,
+      "source": "",
+      "subject": ""
+     },
+     {
+      "created_at": "nowTZ",
+      "name": "outpost.changed",
+      "payload": "{\"id\":\"box <1>\"}",
+      "seq": 4,
+      "source": "",
+      "subject": "box"
+     }
+    ],
+    "home.machines": [
+     {
+      "added_at": "1970-01-01T00:00:00.000000000Z",
+      "daemon_id": null,
+      "destination": "",
+      "groups": "[]",
+      "home": null,
+      "host_key": null,
+      "id": "00000000-0000-0000-0000-000000000000",
+      "name": "",
+      "paired_at": null,
+      "platform": null,
+      "projects_directory": "",
+      "transport": "self"
+     },
+     {
+      "added_at": "nowT.Z",
+      "daemon_id": "d-1",
+      "destination": "",
+      "groups": "[]",
+      "home": null,
+      "host_key": "hk",
+      "id": "rev",
+      "name": "Rev",
+      "paired_at": "nowT.Z",
+      "platform": null,
+      "projects_directory": "",
+      "transport": "reverse"
+     },
+     {
+      "added_at": "nowT.Z",
+      "daemon_id": null,
+      "destination": "",
+      "groups": "[]",
+      "home": null,
+      "host_key": null,
+      "id": "id",
+      "name": "two",
+      "paired_at": null,
+      "platform": null,
+      "projects_directory": "",
+      "transport": "ssh"
+     },
+     {
+      "added_at": "nowT.Z",
+      "daemon_id": null,
+      "destination": "me@one",
+      "groups": "[]",
+      "home": null,
+      "host_key": null,
+      "id": "id",
+      "name": "one <1>",
+      "paired_at": null,
+      "platform": null,
+      "projects_directory": "",
+      "transport": "ssh"
+     },
+     {
+      "added_at": "nowT.Z",
+      "daemon_id": null,
+      "destination": "me@two",
+      "groups": "[]",
+      "home": null,
+      "host_key": null,
+      "id": "id",
+      "name": "two",
+      "paired_at": null,
+      "platform": null,
+      "projects_directory": "",
+      "transport": "ssh"
+     }
+    ],
+    "home.sqlite_sequence": [
+     {
+      "name": "automation_definitions",
+      "seq": 0
+     },
+     {
+      "name": "bus_events",
+      "seq": 4
+     },
+     {
+      "name": "outpost_outbox",
+      "seq": 0
+     }
+    ]
+   }
+  },
+  {
+   "name": "changing outposts",
+   "seeds": [
+    {
+     "file": "home",
+     "sql": "INSERT INTO machines (id, name, transport, destination, added_at) VALUES ('box', 'box', 'ssh', 'me@box', '2025-01-01T00:00:00Z')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO machines (id, name, transport, host_key, daemon_id, home, platform, added_at, paired_at, projects_directory, groups)\n\t\t\tVALUES ('rev', 'Rev <&>', 'reverse', 'hk', 'd-rev', '/home/rev', 'linux/arm64', '2025-01-01T00:00:00Z', '2025-01-01T00:00:00Z', '/srv/p', '[\"a\",\"b <c>\",null]')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO machines (id, name, transport, added_at, groups) VALUES ('none', 'none', 'ssh', '2024-01-01T00:00:00Z', 'null')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO outpost_outbox (host, tbl, key) VALUES ('box', 'settings', 'theme'), ('rev', 'settings', 'theme')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO recent_locations (host, path, last_seen) VALUES ('box', '/a', '2025-01-01T00:00:00Z'), ('rev', '/a', '2025-01-01T00:00:00Z')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO file_activity (profile_id, host, path, source, last_at) VALUES ('profile-work', 'box', '/a', 'opened', '2025-01-01T00:00:00Z')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO markdown_annotation_drafts (host, path, annotations_json, generation, updated_at) VALUES ('box', '/a.md', '[]', 1, '2025-01-01T00:00:00Z')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO repository_choices (identity, host, pinned) VALUES ('r', 'box', 1), ('s', 'rev', 1)"
+    }
+   ],
+   "calls": [
+    {
+     "op": "ListOutposts",
+     "args": [],
+     "answer": [
+      {
+       "added_at": "2024-01-01T00:00:00Z",
+       "daemon_id": "",
+       "destination": "",
+       "groups": [],
+       "home": "",
+       "host_key": "",
+       "id": "none",
+       "name": "none",
+       "platform": "",
+       "projects_directory": "",
+       "transport": "ssh"
+      },
+      {
+       "added_at": "2025-01-01T00:00:00Z",
+       "daemon_id": "",
+       "destination": "me@box",
+       "groups": [],
+       "home": "",
+       "host_key": "",
+       "id": "box",
+       "name": "box",
+       "platform": "",
+       "projects_directory": "",
+       "transport": "ssh"
+      },
+      {
+       "added_at": "2025-01-01T00:00:00Z",
+       "daemon_id": "d-rev",
+       "destination": "",
+       "groups": [
+        "a",
+        "b <c>",
+        ""
+       ],
+       "home": "/home/rev",
+       "host_key": "hk",
+       "id": "rev",
+       "name": "Rev <&>",
+       "platform": "linux/arm64",
+       "projects_directory": "/srv/p",
+       "transport": "reverse"
+      }
+     ]
+    },
+    {
+     "op": "SetMachineGroups",
+     "args": [
+      "box",
+      [
+       "gpu",
+       "<x>&"
+      ],
+      {
+       "name": "outpost.changed",
+       "payload": "{\"id\":\"box <1>\"}",
+       "subject": "box"
+      }
+     ],
+     "answer": null
+    },
+    {
+     "op": "SetMachineGroups",
+     "args": [
+      "rev",
+      []
+     ],
+     "answer": null
+    },
+    {
+     "op": "SetMachineGroups",
+     "args": [
+      "00000000-0000-0000-0000-000000000000",
+      [
+       "self"
+      ]
+     ],
+     "answer": null
+    },
+    {
+     "op": "SetMachineGroups",
+     "args": [
+      "nobody",
+      [
+       "a"
+      ],
+      {
+       "name": "outpost.changed",
+       "payload": "{\"id\":\"box <1>\"}",
+       "subject": "box"
+      }
+     ],
+     "answer": {
+      "error": "outpost \"nobody\" does not exist"
+     }
+    },
+    {
+     "op": "SetOutpostIdentity",
+     "args": [
+      "box",
+      "/home/me",
+      "/srv/q",
+      {
+       "name": "outpost.changed",
+       "payload": "{\"id\":\"box <1>\"}",
+       "subject": "box"
+      }
+     ],
+     "answer": true
+    },
+    {
+     "op": "SetOutpostIdentity",
+     "args": [
+      "box",
+      "/home/me",
+      "/srv/q",
+      {
+       "name": "outpost.changed",
+       "payload": "{\"id\":\"box <1>\"}",
+       "subject": "box"
+      }
+     ],
+     "answer": false
+    },
+    {
+     "op": "SetOutpostIdentity",
+     "args": [
+      "box",
+      "",
+      "/srv/q",
+      {
+       "name": "outpost.changed",
+       "payload": "{\"id\":\"box <1>\"}",
+       "subject": "box"
+      }
+     ],
+     "answer": false
+    },
+    {
+     "op": "SetOutpostIdentity",
+     "args": [
+      "box",
+      "",
+      "",
+      {
+       "name": "outpost.changed",
+       "payload": "{\"id\":\"box <1>\"}",
+       "subject": "box"
+      }
+     ],
+     "answer": true
+    },
+    {
+     "op": "SetOutpostIdentity",
+     "args": [
+      "nobody",
+      "h",
+      "p",
+      {
+       "name": "outpost.changed",
+       "payload": "{\"id\":\"box <1>\"}",
+       "subject": "box"
+      }
+     ],
+     "answer": {
+      "error": "outpost \"nobody\" does not exist"
+     }
+    },
+    {
+     "op": "SetOutpostIdentity",
+     "args": [
+      "00000000-0000-0000-0000-000000000000",
+      "h",
+      "p"
+     ],
+     "answer": {
+      "error": "outpost \"00000000-0000-0000-0000-000000000000\" does not exist"
+     }
+    },
+    {
+     "op": "SetOutpostProjectsDirectory",
+     "args": [
+      "rev",
+      "/srv/r",
+      {
+       "name": "outpost.changed",
+       "payload": "{\"id\":\"box <1>\"}",
+       "subject": "box"
+      }
+     ],
+     "answer": null
+    },
+    {
+     "op": "SetOutpostProjectsDirectory",
+     "args": [
+      "nobody",
+      "/srv/r",
+      {
+       "name": "outpost.changed",
+       "payload": "{\"id\":\"box <1>\"}",
+       "subject": "box"
+      }
+     ],
+     "answer": {
+      "error": "outpost \"nobody\" does not exist"
+     }
+    },
+    {
+     "op": "SetOutpostProjectsDirectory",
+     "args": [
+      "00000000-0000-0000-0000-000000000000",
+      "/srv/r"
+     ],
+     "answer": {
+      "error": "outpost \"00000000-0000-0000-0000-000000000000\" does not exist"
+     }
+    },
+    {
+     "op": "SetOutpostPlatform",
+     "args": [
+      "box",
+      "linux/amd64"
+     ],
+     "answer": null
+    },
+    {
+     "op": "SetOutpostPlatform",
+     "args": [
+      "nobody",
+      "linux/amd64"
+     ],
+     "answer": {
+      "error": "outpost \"nobody\" does not exist"
+     }
+    },
+    {
+     "op": "SetOutpostPlatform",
+     "args": [
+      "00000000-0000-0000-0000-000000000000",
+      "darwin"
+     ],
+     "answer": {
+      "error": "outpost \"00000000-0000-0000-0000-000000000000\" does not exist"
+     }
+    },
+    {
+     "op": "ListOutposts",
+     "args": [],
+     "answer": [
+      {
+       "added_at": "2024-01-01T00:00:00Z",
+       "daemon_id": "",
+       "destination": "",
+       "groups": [],
+       "home": "",
+       "host_key": "",
+       "id": "none",
+       "name": "none",
+       "platform": "",
+       "projects_directory": "",
+       "transport": "ssh"
+      },
+      {
+       "added_at": "2025-01-01T00:00:00Z",
+       "daemon_id": "",
+       "destination": "me@box",
+       "groups": [
+        "gpu",
+        "<x>&"
+       ],
+       "home": "/home/me",
+       "host_key": "",
+       "id": "box",
+       "name": "box",
+       "platform": "linux/amd64",
+       "projects_directory": "",
+       "transport": "ssh"
+      },
+      {
+       "added_at": "2025-01-01T00:00:00Z",
+       "daemon_id": "d-rev",
+       "destination": "",
+       "groups": [],
+       "home": "/home/rev",
+       "host_key": "hk",
+       "id": "rev",
+       "name": "Rev <&>",
+       "platform": "linux/arm64",
+       "projects_directory": "/srv/r",
+       "transport": "reverse"
+      }
+     ]
+    },
+    {
+     "op": "SelfMachine",
+     "args": [],
+     "answer": {
+      "added_at": "1970-01-01T00:00:00.000000000Z",
+      "daemon_id": "",
+      "destination": "",
+      "groups": [
+       "self"
+      ],
+      "home": "",
+      "host_key": "",
+      "id": "00000000-0000-0000-0000-000000000000",
+      "name": "",
+      "platform": "",
+      "projects_directory": "",
+      "transport": "self"
+     }
+    },
+    {
+     "op": "ClearOutpostPins",
+     "args": [
+      "rev",
+      {
+       "name": "outpost.changed",
+       "payload": "{\"id\":\"box <1>\"}",
+       "subject": "box"
+      }
+     ],
+     "answer": null
+    },
+    {
+     "op": "ClearOutpostPins",
+     "args": [
+      "nobody",
+      {
+       "name": "outpost.changed",
+       "payload": "{\"id\":\"box <1>\"}",
+       "subject": "box"
+      }
+     ],
+     "answer": {
+      "error": "outpost \"nobody\" does not exist"
+     }
+    },
+    {
+     "op": "ClearOutpostPins",
+     "args": [
+      "00000000-0000-0000-0000-000000000000"
+     ],
+     "answer": {
+      "error": "outpost \"00000000-0000-0000-0000-000000000000\" does not exist"
+     }
+    },
+    {
+     "op": "PinOutpost",
+     "args": [
+      "rev",
+      "",
+      "hk2",
+      "d-new",
+      {
+       "name": "outpost.changed",
+       "payload": "{\"id\":\"box <1>\"}",
+       "subject": "box"
+      }
+     ],
+     "answer": {
+      "asks": false,
+      "desktop_profiles": [],
+      "garden_beds": false,
+      "garden_dispatches": false,
+      "sessions": false,
+      "settings": false
+     }
+    },
+    {
+     "op": "PinOutpost",
+     "args": [
+      "box",
+      "box",
+      "hk3",
+      "d-box"
+     ],
+     "answer": {
+      "asks": false,
+      "desktop_profiles": [],
+      "garden_beds": false,
+      "garden_dispatches": false,
+      "sessions": false,
+      "settings": false
+     }
+    },
+    {
+     "op": "PinOutpost",
+     "args": [
+      "nobody",
+      "",
+      "h",
+      "d",
+      {
+       "name": "outpost.changed",
+       "payload": "{\"id\":\"box <1>\"}",
+       "subject": "box"
+      }
+     ],
+     "answer": {
+      "error": "outpost \"nobody\" does not exist"
+     }
+    },
+    {
+     "op": "PinOutpost",
+     "args": [
+      "00000000-0000-0000-0000-000000000000",
+      "",
+      "h",
+      "d"
+     ],
+     "answer": {
+      "error": "outpost \"00000000-0000-0000-0000-000000000000\" does not exist"
+     }
+    },
+    {
+     "op": "PinOutpost",
+     "args": [
+      "box",
+      "",
+      "hk4",
+      "d-new",
+      {
+       "name": "outpost.changed",
+       "payload": "{\"id\":\"box <1>\"}",
+       "subject": "box"
+      }
+     ],
+     "answer": {
+      "error": "UNIQUE constraint failed: machines.daemon_id"
+     }
+    },
+    {
+     "op": "ListOutposts",
+     "args": [],
+     "answer": [
+      {
+       "added_at": "2024-01-01T00:00:00Z",
+       "daemon_id": "",
+       "destination": "",
+       "groups": [],
+       "home": "",
+       "host_key": "",
+       "id": "none",
+       "name": "none",
+       "platform": "",
+       "projects_directory": "",
+       "transport": "ssh"
+      },
+      {
+       "added_at": "2025-01-01T00:00:00Z",
+       "daemon_id": "d-box",
+       "destination": "me@box",
+       "groups": [
+        "gpu",
+        "<x>&"
+       ],
+       "home": "/home/me",
+       "host_key": "hk3",
+       "id": "box",
+       "name": "box",
+       "platform": "linux/amd64",
+       "projects_directory": "",
+       "transport": "ssh"
+      },
+      {
+       "added_at": "2025-01-01T00:00:00Z",
+       "daemon_id": "d-new",
+       "destination": "",
+       "groups": [],
+       "home": "/home/rev",
+       "host_key": "hk2",
+       "id": "rev",
+       "name": "Rev <&>",
+       "platform": "linux/arm64",
+       "projects_directory": "/srv/r",
+       "transport": "reverse"
+      }
+     ]
+    },
+    {
+     "op": "DeleteOutpost",
+     "args": [
+      "box",
+      {
+       "name": "outpost.changed",
+       "payload": "{\"id\":\"box <1>\"}",
+       "subject": "box"
+      }
+     ],
+     "answer": null
+    },
+    {
+     "op": "DeleteOutpost",
+     "args": [
+      "box",
+      {
+       "name": "outpost.changed",
+       "payload": "{\"id\":\"box <1>\"}",
+       "subject": "box"
+      }
+     ],
+     "answer": {
+      "error": "outpost \"box\" does not exist"
+     }
+    },
+    {
+     "op": "DeleteOutpost",
+     "args": [
+      "00000000-0000-0000-0000-000000000000"
+     ],
+     "answer": {
+      "error": "outpost \"00000000-0000-0000-0000-000000000000\" does not exist"
+     }
+    },
+    {
+     "op": "ListOutposts",
+     "args": [],
+     "answer": [
+      {
+       "added_at": "2024-01-01T00:00:00Z",
+       "daemon_id": "",
+       "destination": "",
+       "groups": [],
+       "home": "",
+       "host_key": "",
+       "id": "none",
+       "name": "none",
+       "platform": "",
+       "projects_directory": "",
+       "transport": "ssh"
+      },
+      {
+       "added_at": "2025-01-01T00:00:00Z",
+       "daemon_id": "d-new",
+       "destination": "",
+       "groups": [],
+       "home": "/home/rev",
+       "host_key": "hk2",
+       "id": "rev",
+       "name": "Rev <&>",
+       "platform": "linux/arm64",
+       "projects_directory": "/srv/r",
+       "transport": "reverse"
+      }
+     ]
+    }
+   ],
+   "rows": {
+    "home.bus_events": [
+     {
+      "created_at": "nowTZ",
+      "name": "outpost.changed",
+      "payload": "{\"id\":\"box <1>\"}",
+      "seq": 1,
+      "source": "",
+      "subject": "box"
+     },
+     {
+      "created_at": "nowTZ",
+      "name": "outpost.changed",
+      "payload": "{\"id\":\"box <1>\"}",
+      "seq": 2,
+      "source": "",
+      "subject": "box"
+     },
+     {
+      "created_at": "nowTZ",
+      "name": "outpost.changed",
+      "payload": "{\"id\":\"box <1>\"}",
+      "seq": 3,
+      "source": "",
+      "subject": "box"
+     },
+     {
+      "created_at": "nowTZ",
+      "name": "outpost.changed",
+      "payload": "{\"id\":\"box <1>\"}",
+      "seq": 4,
+      "source": "",
+      "subject": "box"
+     },
+     {
+      "created_at": "nowTZ",
+      "name": "outpost.changed",
+      "payload": "{\"id\":\"box <1>\"}",
+      "seq": 5,
+      "source": "",
+      "subject": "box"
+     },
+     {
+      "created_at": "nowTZ",
+      "name": "outpost.changed",
+      "payload": "{\"id\":\"box <1>\"}",
+      "seq": 6,
+      "source": "",
+      "subject": "box"
+     },
+     {
+      "created_at": "nowTZ",
+      "name": "outpost.changed",
+      "payload": "{\"id\":\"box <1>\"}",
+      "seq": 7,
+      "source": "",
+      "subject": "box"
+     }
+    ],
+    "home.file_activity": [],
+    "home.machines": [
+     {
+      "added_at": "1970-01-01T00:00:00.000000000Z",
+      "daemon_id": null,
+      "destination": "",
+      "groups": "[\"self\"]",
+      "home": null,
+      "host_key": null,
+      "id": "00000000-0000-0000-0000-000000000000",
+      "name": "",
+      "paired_at": null,
+      "platform": null,
+      "projects_directory": "",
+      "transport": "self"
+     },
+     {
+      "added_at": "2024-01-01T00:00:00Z",
+      "daemon_id": null,
+      "destination": "",
+      "groups": "null",
+      "home": null,
+      "host_key": null,
+      "id": "none",
+      "name": "none",
+      "paired_at": null,
+      "platform": null,
+      "projects_directory": "",
+      "transport": "ssh"
+     },
+     {
+      "added_at": "2025-01-01T00:00:00Z",
+      "daemon_id": "d-new",
+      "destination": "",
+      "groups": "[]",
+      "home": "/home/rev",
+      "host_key": "hk2",
+      "id": "rev",
+      "name": "Rev <&>",
+      "paired_at": "nowT.Z",
+      "platform": "linux/arm64",
+      "projects_directory": "/srv/r",
+      "transport": "reverse"
+     }
+    ],
+    "home.markdown_annotation_drafts": [],
+    "home.outpost_outbox": [
+     {
+      "host": "rev",
+      "id": 2,
+      "key": "theme",
+      "tbl": "settings"
+     }
+    ],
+    "home.recent_locations": [
+     {
+      "host": "rev",
+      "last_seen": "2025-01-01T00:00:00Z",
+      "path": "/a",
+      "profile_id": "",
+      "repo_root": null,
+      "use_count": 1
+     }
+    ],
+    "home.repository_choices": [
+     {
+      "default_clone": null,
+      "host": "rev",
+      "identity": "s",
+      "pinned": 1
+     }
+    ],
+    "home.sqlite_sequence": [
+     {
+      "name": "automation_definitions",
+      "seq": 0
+     },
+     {
+      "name": "bus_events",
+      "seq": 7
+     },
+     {
+      "name": "outpost_outbox",
+      "seq": 2
+     }
+    ]
+   }
+  },
+  {
+   "name": "an outpost pinned under a new id takes its references along",
+   "seeds": [
+    {
+     "file": "home",
+     "sql": "INSERT INTO machines (id, name, transport, destination, added_at) VALUES ('box', 'box', 'ssh', 'me@box', '2025-01-01T00:00:00Z')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO machines (id, name, transport, host_key, daemon_id, home, platform, added_at, paired_at, projects_directory, groups)\n\t\t\tVALUES ('rev', 'Rev <&>', 'reverse', 'hk', 'd-rev', '/home/rev', 'linux/arm64', '2025-01-01T00:00:00Z', '2025-01-01T00:00:00Z', '/srv/p', '[\"a\",\"b <c>\",null]')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO machines (id, name, transport, added_at, groups) VALUES ('none', 'none', 'ssh', '2024-01-01T00:00:00Z', 'null')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO outpost_outbox (host, tbl, key) VALUES ('box', 'settings', 'theme'), ('rev', 'settings', 'theme')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO recent_locations (host, path, last_seen) VALUES ('box', '/a', '2025-01-01T00:00:00Z'), ('rev', '/a', '2025-01-01T00:00:00Z')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO file_activity (profile_id, host, path, source, last_at) VALUES ('profile-work', 'box', '/a', 'opened', '2025-01-01T00:00:00Z')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO markdown_annotation_drafts (host, path, annotations_json, generation, updated_at) VALUES ('box', '/a.md', '[]', 1, '2025-01-01T00:00:00Z')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO repository_choices (identity, host, pinned) VALUES ('r', 'box', 1), ('s', 'rev', 1)"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO recent_locations (profile_id, host, path, last_seen, use_count) VALUES ('profile-work', 'box', '/srv', '2025-01-01T00:00:00Z', 1)"
+    }
+   ],
+   "calls": [
+    {
+     "op": "PinOutpost",
+     "args": [
+      "box",
+      "moved",
+      "hk",
+      "d-moved",
+      {
+       "name": "outpost.changed",
+       "payload": "{\"id\":\"box <1>\"}",
+       "subject": "box"
+      }
+     ],
+     "answer": {
+      "asks": false,
+      "desktop_profiles": [],
+      "garden_beds": false,
+      "garden_dispatches": false,
+      "sessions": false,
+      "settings": false
+     }
+    },
+    {
+     "op": "ListOutposts",
+     "args": [],
+     "answer": [
+      {
+       "added_at": "2024-01-01T00:00:00Z",
+       "daemon_id": "",
+       "destination": "",
+       "groups": [],
+       "home": "",
+       "host_key": "",
+       "id": "none",
+       "name": "none",
+       "platform": "",
+       "projects_directory": "",
+       "transport": "ssh"
+      },
+      {
+       "added_at": "2025-01-01T00:00:00Z",
+       "daemon_id": "d-moved",
+       "destination": "me@box",
+       "groups": [],
+       "home": "",
+       "host_key": "hk",
+       "id": "moved",
+       "name": "box",
+       "platform": "",
+       "projects_directory": "",
+       "transport": "ssh"
+      },
+      {
+       "added_at": "2025-01-01T00:00:00Z",
+       "daemon_id": "d-rev",
+       "destination": "",
+       "groups": [
+        "a",
+        "b <c>",
+        ""
+       ],
+       "home": "/home/rev",
+       "host_key": "hk",
+       "id": "rev",
+       "name": "Rev <&>",
+       "platform": "linux/arm64",
+       "projects_directory": "/srv/p",
+       "transport": "reverse"
+      }
+     ]
+    },
+    {
+     "op": "PinOutpost",
+     "args": [
+      "box",
+      "again",
+      "hk",
+      "d"
+     ],
+     "answer": {
+      "error": "outpost \"box\" does not exist"
+     }
+    },
+    {
+     "op": "PinOutpost",
+     "args": [
+      "moved",
+      "rev",
+      "hk",
+      "d"
+     ],
+     "answer": {
+      "error": "UNIQUE constraint failed: machines.id"
+     }
+    }
+   ],
+   "rows": {
+    "home.bus_events": [
+     {
+      "created_at": "nowTZ",
+      "name": "outpost.changed",
+      "payload": "{\"id\":\"box <1>\"}",
+      "seq": 1,
+      "source": "",
+      "subject": "box"
+     }
+    ],
+    "home.file_activity": [
+     {
+      "count": 1,
+      "host": "moved",
+      "last_at": "2025-01-01T00:00:00Z",
+      "path": "/a",
+      "profile_id": "profile-work",
+      "session_id": null,
+      "source": "opened",
+      "use_score": 0
+     }
+    ],
+    "home.machines": [
+     {
+      "added_at": "1970-01-01T00:00:00.000000000Z",
+      "daemon_id": null,
+      "destination": "",
+      "groups": "[]",
+      "home": null,
+      "host_key": null,
+      "id": "00000000-0000-0000-0000-000000000000",
+      "name": "",
+      "paired_at": null,
+      "platform": null,
+      "projects_directory": "",
+      "transport": "self"
+     },
+     {
+      "added_at": "2024-01-01T00:00:00Z",
+      "daemon_id": null,
+      "destination": "",
+      "groups": "null",
+      "home": null,
+      "host_key": null,
+      "id": "none",
+      "name": "none",
+      "paired_at": null,
+      "platform": null,
+      "projects_directory": "",
+      "transport": "ssh"
+     },
+     {
+      "added_at": "2025-01-01T00:00:00Z",
+      "daemon_id": "d-moved",
+      "destination": "me@box",
+      "groups": "[]",
+      "home": null,
+      "host_key": "hk",
+      "id": "moved",
+      "name": "box",
+      "paired_at": "nowT.Z",
+      "platform": null,
+      "projects_directory": "",
+      "transport": "ssh"
+     },
+     {
+      "added_at": "2025-01-01T00:00:00Z",
+      "daemon_id": "d-rev",
+      "destination": "",
+      "groups": "[\"a\",\"b <c>\",null]",
+      "home": "/home/rev",
+      "host_key": "hk",
+      "id": "rev",
+      "name": "Rev <&>",
+      "paired_at": "2025-01-01T00:00:00Z",
+      "platform": "linux/arm64",
+      "projects_directory": "/srv/p",
+      "transport": "reverse"
+     }
+    ],
+    "home.markdown_annotation_drafts": [
+     {
+      "annotations_json": "[]",
+      "generation": 1,
+      "host": "moved",
+      "path": "/a.md",
+      "tombstone_generation": 0,
+      "updated_at": "2025-01-01T00:00:00Z"
+     }
+    ],
+    "home.outpost_outbox": [
+     {
+      "host": "moved",
+      "id": 1,
+      "key": "theme",
+      "tbl": "settings"
+     },
+     {
+      "host": "rev",
+      "id": 2,
+      "key": "theme",
+      "tbl": "settings"
+     }
+    ],
+    "home.recent_locations": [
+     {
+      "host": "moved",
+      "last_seen": "2025-01-01T00:00:00Z",
+      "path": "/a",
+      "profile_id": "",
+      "repo_root": null,
+      "use_count": 1
+     },
+     {
+      "host": "moved",
+      "last_seen": "2025-01-01T00:00:00Z",
+      "path": "/srv",
+      "profile_id": "profile-work",
+      "repo_root": null,
+      "use_count": 1
+     },
+     {
+      "host": "rev",
+      "last_seen": "2025-01-01T00:00:00Z",
+      "path": "/a",
+      "profile_id": "",
+      "repo_root": null,
+      "use_count": 1
+     }
+    ],
+    "home.repository_choices": [
+     {
+      "default_clone": null,
+      "host": "moved",
+      "identity": "r",
+      "pinned": 1
+     },
+     {
+      "default_clone": null,
+      "host": "rev",
+      "identity": "s",
+      "pinned": 1
+     }
+    ],
+    "home.sqlite_sequence": [
+     {
+      "name": "automation_definitions",
+      "seq": 0
+     },
+     {
+      "name": "bus_events",
+      "seq": 1
+     },
+     {
+      "name": "outpost_outbox",
+      "seq": 2
+     }
+    ]
+   }
+  },
+  {
+   "name": "what is in memory follows an outpost pinned under a new id",
+   "seeds": [
+    {
+     "file": "home",
+     "sql": "INSERT INTO machines (id, name, transport, destination, added_at) VALUES ('box', 'box', 'ssh', 'me@box', '2025-01-01T00:00:00Z')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO profiles (id, name, current_desktop_id, last_used_at, created_at) VALUES ('profile-work', 'Work', 'profile-work/desktop_1', '2024-01-01T00:00:00Z', '2025-01-01T00:00:00Z')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO desktops (id, profile_id, name, kind, order_key, tree_json, active_pane_id, revision, created_at, updated_at) VALUES\n\t\t('profile-work/home', 'profile-work', '', 'home', '9', '', '', 1, '', ''), ('profile-work/desktop_1', 'profile-work', '', 'desktop', 'i', '{\"type\":\"split\",\"split_id\":\"s-1\",\"direction\":\"vertical\",\"ratio\":0.4,\"ratio_locked\":true,\"children\":[{\"type\":\"pane\",\"pane_id\":\"a\"},{\"type\":\"split\",\"split_id\":\"s-2\",\"direction\":\"vertical\",\"ratio\":0.5,\"children\":[\n\t\t{\"type\":\"split\",\"split_id\":\"s-3\",\"direction\":\"horizontal\",\"ratio\":0.5,\"children\":[{\"type\":\"pane\",\"pane_id\":\"b\"},{\"type\":\"tile\",\"tile_id\":\"w\",\"tile_kind\":\"markdown\",\"tile_params\":\"/srv/a <b>.md\"}]},{\"type\":\"tile\",\"tile_id\":\"web\",\"tile_kind\":\"browser\",\"tile_params\":\"https://example.com\"}]}]}', 'a', 3, '', ''),\n\t\t('profile-work/desktop_2', 'profile-work', 'Second', 'desktop', 'r', '{\"type\":\"pane\",\"pane_id\":\"c\"}', 'c', 1, '', ''), ('named', 'profile-work', 'Named', 'desktop', 'v', '', '', 1, '', ''), ('empty', 'profile-work', '', 'desktop', 'x', '', '', 1, '', '')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO sessions (id, user_label, directory, agent, profile_id, host, closed_at) VALUES\n\t\t('here', 'Here <1>', '/srv', 'claude', 'profile-00000000-0000-0000-0000-000000000000', '00000000-0000-0000-0000-000000000000', ''), ('one', 'One', '/srv', 'claude', 'profile-work', '00000000-0000-0000-0000-000000000000', ''),\n\t\t('two', '', '/srv/two', 'codex', 'profile-work', '00000000-0000-0000-0000-000000000000', ''), ('three', 'Three', '/srv', 'claude', 'profile-work', 'box', ''),\n\t\t('loose', '', '/', 'claude', 'profile-work', '00000000-0000-0000-0000-000000000000', ''), ('shell', '', '/srv', 'shell', 'profile-work', '00000000-0000-0000-0000-000000000000', ''),\n\t\t('gone', 'Gone', '/srv', 'claude', 'profile-work', '00000000-0000-0000-0000-000000000000', '2025-01-02T00:00:00Z'), ('nowhere', '', '/srv', 'claude', '', '00000000-0000-0000-0000-000000000000', '')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO session_runtime (session_id, harness_title) VALUES ('two', 'A title')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO terminal_bindings (terminal_id, session_id) VALUES ('t-one', 'one'), ('t-two', 'two'), ('t-three', 'three'), ('t-loose', 'loose')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO desktop_panes (pane_id, desktop_id, kind, session_id, runtime_id, title, status, created_at, updated_at) VALUES ('a', 'profile-work/desktop_1', 'agent', 'one', 't-one', 'One', 'ready', '2025-01-01T00:00:00Z', ''),\n\t\t('b', 'profile-work/desktop_1', 'agent', 'two', 't-two', 'Two', 'ready', '2025-01-02T00:00:00Z', ''), ('c', 'profile-work/desktop_2', 'agent', 'three', 't-three', 'Three', 'ready', '2025-01-03T00:00:00Z', '')"
+    },
+    {
+     "file": "home",
+     "sql": "UPDATE desktops SET tree_json = '{\"type\":\"tile\",\"tile_id\":\"tile-markdown-ed9d46606884d312\",\"tile_kind\":\"markdown\",\"tile_params\":\"{\\\"host\\\":\\\"box\\\",\\\"path\\\":\\\"/srv/a.md\\\"}\"}' WHERE id = 'named'"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO document_collections (id, namespace, collection, fields_json, text_json, updated_at) VALUES (1, 'core/garden', 'dispatches', '[]', '[]', '')"
+    },
+    {
+     "file": "home",
+     "sql": "CREATE TABLE doc_1 (id TEXT NOT NULL PRIMARY KEY, body TEXT NOT NULL, rev INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL, updated_at TEXT NOT NULL) WITHOUT ROWID"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO doc_1 VALUES ('d-1', '{\"machine\":\"box\"}', 1, '2025-01-01T00:00:00Z', '2025-01-01T00:00:00Z')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO doc_1 VALUES ('d-2', '{\"machine\":\"other\"}', 1, '2025-01-01T00:00:00Z', '2025-01-01T00:00:00Z')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO document_collections (id, namespace, collection, fields_json, text_json, updated_at) VALUES (2, 'core/garden', 'beds', '[]', '[]', '')"
+    },
+    {
+     "file": "home",
+     "sql": "CREATE TABLE doc_2 (id TEXT NOT NULL PRIMARY KEY, body TEXT NOT NULL, rev INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL, updated_at TEXT NOT NULL) WITHOUT ROWID"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO doc_2 VALUES ('b-1', '{\"repo_paths\":[{\"path\":\"/srv\",\"machine\":\"box\"},{\"path\":\"/srv\",\"machine\":\"other\"}]}', 1, '2025-01-01T00:00:00Z', '2025-01-01T00:00:00Z')"
+    }
+   ],
+   "calls": [
+    {
+     "op": "SetSettingChecked",
+     "args": [
+      "new_session_yolo_box",
+      "true"
+     ],
+     "answer": null
+    },
+    {
+     "op": "ProfileArrangementSeq",
+     "args": [
+      "profile-work"
+     ],
+     "answer": [
+      {
+       "chief_session_id": "",
+       "current_desktop_id": "profile-work/desktop_1",
+       "deleted_at": "",
+       "id": "profile-work",
+       "last_used_at": "2024-01-01T00:00:00Z",
+       "name": "Work",
+       "revision": 1
+      },
+      [
+       {
+        "active_pane_id": "a",
+        "ephemeral": false,
+        "focus_history": [],
+        "id": "profile-work/desktop_1",
+        "kind": "desktop",
+        "name": "",
+        "narrowest_cols": 0,
+        "order_key": "i",
+        "panes": [
+         {
+          "desktop_id": "profile-work/desktop_1",
+          "error": "",
+          "kind": "agent",
+          "pane_id": "a",
+          "runtime_id": "t-one",
+          "session_id": "one",
+          "status": "ready",
+          "title": "One"
+         },
+         {
+          "desktop_id": "profile-work/desktop_1",
+          "error": "",
+          "kind": "agent",
+          "pane_id": "b",
+          "runtime_id": "t-two",
+          "session_id": "two",
+          "status": "ready",
+          "title": "Two"
+         }
+        ],
+        "profile_id": "profile-work",
+        "revision": 3,
+        "shortcut_slot": 1,
+        "tree": {
+         "children": [
+          {
+           "pane_id": "a",
+           "type": "pane"
+          },
+          {
+           "children": [
+            {
+             "children": [
+              {
+               "pane_id": "b",
+               "type": "pane"
+              },
+              {
+               "tile_id": "w",
+               "tile_kind": "markdown",
+               "tile_params": "/srv/a <b>.md",
+               "type": "tile"
+              }
+             ],
+             "direction": "horizontal",
+             "ratio": 0.5,
+             "split_id": "s-3",
+             "type": "split"
+            },
+            {
+             "tile_id": "web",
+             "tile_kind": "browser",
+             "tile_params": "https://example.com",
+             "type": "tile"
+            }
+           ],
+           "direction": "vertical",
+           "ratio": 0.5,
+           "split_id": "s-2",
+           "type": "split"
+          }
+         ],
+         "direction": "vertical",
+         "ratio": 0.4,
+         "ratio_locked": true,
+         "split_id": "s-1",
+         "type": "split"
+        }
+       },
+       {
+        "active_pane_id": "c",
+        "ephemeral": false,
+        "focus_history": [],
+        "id": "profile-work/desktop_2",
+        "kind": "desktop",
+        "name": "Second",
+        "narrowest_cols": 0,
+        "order_key": "r",
+        "panes": [
+         {
+          "desktop_id": "profile-work/desktop_2",
+          "error": "",
+          "kind": "agent",
+          "pane_id": "c",
+          "runtime_id": "t-three",
+          "session_id": "three",
+          "status": "ready",
+          "title": "Three"
+         }
+        ],
+        "profile_id": "profile-work",
+        "revision": 1,
+        "shortcut_slot": 2,
+        "tree": {
+         "pane_id": "c",
+         "type": "pane"
+        }
+       },
+       {
+        "active_pane_id": "",
+        "ephemeral": false,
+        "focus_history": [],
+        "id": "named",
+        "kind": "desktop",
+        "name": "Named",
+        "narrowest_cols": 0,
+        "order_key": "v",
+        "panes": [],
+        "profile_id": "profile-work",
+        "revision": 1,
+        "shortcut_slot": 0,
+        "tree": {
+         "tile_id": "tile-markdown-ed9d46606884d312",
+         "tile_kind": "markdown",
+         "tile_params": "{\"host\":\"box\",\"path\":\"/srv/a.md\"}",
+         "type": "tile"
+        }
+       },
+       {
+        "active_pane_id": "",
+        "ephemeral": false,
+        "focus_history": [],
+        "id": "empty",
+        "kind": "desktop",
+        "name": "",
+        "narrowest_cols": 0,
+        "order_key": "x",
+        "panes": [],
+        "profile_id": "profile-work",
+        "revision": 1,
+        "shortcut_slot": 0,
+        "tree": {
+         "type": ""
+        }
+       }
+      ],
+      {
+       "seq": 1
+      }
+     ]
+    },
+    {
+     "op": "Get",
+     "args": [
+      "three"
+     ],
+     "answer": {
+      "agent": "claude",
+      "directory": "/srv",
+      "host": "box",
+      "id": "three",
+      "kind": "terminal",
+      "label": "Three",
+      "last_seen": "",
+      "profile_id": "profile-work",
+      "state": "launching",
+      "state_since": "",
+      "state_updated_at": ""
+     }
+    },
+    {
+     "op": "PinOutpost",
+     "args": [
+      "box",
+      "moved",
+      "hk",
+      "d-moved"
+     ],
+     "answer": {
+      "asks": false,
+      "desktop_profiles": [
+       "profile-work"
+      ],
+      "garden_beds": true,
+      "garden_dispatches": true,
+      "sessions": true,
+      "settings": true
+     }
+    },
+    {
+     "op": "GetSetting",
+     "args": [
+      "new_session_yolo_box"
+     ],
+     "answer": ""
+    },
+    {
+     "op": "GetSetting",
+     "args": [
+      "new_session_yolo_moved"
+     ],
+     "answer": "true"
+    },
+    {
+     "op": "ProfileArrangementSeq",
+     "args": [
+      "profile-work"
+     ],
+     "answer": [
+      {
+       "chief_session_id": "",
+       "current_desktop_id": "profile-work/desktop_1",
+       "deleted_at": "",
+       "id": "profile-work",
+       "last_used_at": "2024-01-01T00:00:00Z",
+       "name": "Work",
+       "revision": 1
+      },
+      [
+       {
+        "active_pane_id": "a",
+        "ephemeral": false,
+        "focus_history": [],
+        "id": "profile-work/desktop_1",
+        "kind": "desktop",
+        "name": "",
+        "narrowest_cols": 0,
+        "order_key": "i",
+        "panes": [
+         {
+          "desktop_id": "profile-work/desktop_1",
+          "error": "",
+          "kind": "agent",
+          "pane_id": "a",
+          "runtime_id": "t-one",
+          "session_id": "one",
+          "status": "ready",
+          "title": "One"
+         },
+         {
+          "desktop_id": "profile-work/desktop_1",
+          "error": "",
+          "kind": "agent",
+          "pane_id": "b",
+          "runtime_id": "t-two",
+          "session_id": "two",
+          "status": "ready",
+          "title": "Two"
+         }
+        ],
+        "profile_id": "profile-work",
+        "revision": 3,
+        "shortcut_slot": 1,
+        "tree": {
+         "children": [
+          {
+           "pane_id": "a",
+           "type": "pane"
+          },
+          {
+           "children": [
+            {
+             "children": [
+              {
+               "pane_id": "b",
+               "type": "pane"
+              },
+              {
+               "tile_id": "w",
+               "tile_kind": "markdown",
+               "tile_params": "/srv/a <b>.md",
+               "type": "tile"
+              }
+             ],
+             "direction": "horizontal",
+             "ratio": 0.5,
+             "split_id": "s-3",
+             "type": "split"
+            },
+            {
+             "tile_id": "web",
+             "tile_kind": "browser",
+             "tile_params": "https://example.com",
+             "type": "tile"
+            }
+           ],
+           "direction": "vertical",
+           "ratio": 0.5,
+           "split_id": "s-2",
+           "type": "split"
+          }
+         ],
+         "direction": "vertical",
+         "ratio": 0.4,
+         "ratio_locked": true,
+         "split_id": "s-1",
+         "type": "split"
+        }
+       },
+       {
+        "active_pane_id": "c",
+        "ephemeral": false,
+        "focus_history": [],
+        "id": "profile-work/desktop_2",
+        "kind": "desktop",
+        "name": "Second",
+        "narrowest_cols": 0,
+        "order_key": "r",
+        "panes": [
+         {
+          "desktop_id": "profile-work/desktop_2",
+          "error": "",
+          "kind": "agent",
+          "pane_id": "c",
+          "runtime_id": "t-three",
+          "session_id": "three",
+          "status": "ready",
+          "title": "Three"
+         }
+        ],
+        "profile_id": "profile-work",
+        "revision": 1,
+        "shortcut_slot": 2,
+        "tree": {
+         "pane_id": "c",
+         "type": "pane"
+        }
+       },
+       {
+        "active_pane_id": "",
+        "ephemeral": false,
+        "focus_history": [],
+        "id": "named",
+        "kind": "desktop",
+        "name": "Named",
+        "narrowest_cols": 0,
+        "order_key": "v",
+        "panes": [],
+        "profile_id": "profile-work",
+        "revision": 2,
+        "shortcut_slot": 0,
+        "tree": {
+         "tile_id": "tile-markdown-b7517404b7d91d7e",
+         "tile_kind": "markdown",
+         "tile_params": "{\"host\":\"moved\",\"path\":\"/srv/a.md\"}",
+         "type": "tile"
+        }
+       },
+       {
+        "active_pane_id": "",
+        "ephemeral": false,
+        "focus_history": [],
+        "id": "empty",
+        "kind": "desktop",
+        "name": "",
+        "narrowest_cols": 0,
+        "order_key": "x",
+        "panes": [],
+        "profile_id": "profile-work",
+        "revision": 1,
+        "shortcut_slot": 0,
+        "tree": {
+         "type": ""
+        }
+       }
+      ],
+      {
+       "seq": 3
+      }
+     ]
+    },
+    {
+     "op": "Get",
+     "args": [
+      "three"
+     ],
+     "answer": {
+      "agent": "claude",
+      "directory": "/srv",
+      "host": "moved",
+      "id": "three",
+      "kind": "terminal",
+      "label": "Three",
+      "last_seen": "",
+      "profile_id": "profile-work",
+      "state": "launching",
+      "state_since": "",
+      "state_updated_at": ""
+     }
+    }
+   ],
+   "rows": {
+    "home.desktops": [
+     {
+      "active_pane_id": "",
+      "created_at": "",
+      "empty_since": "",
+      "ephemeral": 0,
+      "focus_history": "[]",
+      "id": "named",
+      "kind": "desktop",
+      "name": "Named",
+      "narrowest_cols": 0,
+      "order_key": "v",
+      "profile_id": "profile-work",
+      "revision": 2,
+      "tree_json": "{\"tile_id\":\"tile-markdown-b7517404b7d91d7e\",\"tile_kind\":\"markdown\",\"tile_params\":\"{\\\"host\\\":\\\"moved\\\",\\\"path\\\":\\\"/srv/a.md\\\"}\",\"type\":\"tile\"}",
+      "updated_at": "nowT.Z"
+     },
+     {
+      "active_pane_id": "",
+      "created_at": "",
+      "empty_since": "",
+      "ephemeral": 0,
+      "focus_history": "[]",
+      "id": "profile-work/home",
+      "kind": "home",
+      "name": "",
+      "narrowest_cols": 0,
+      "order_key": "9",
+      "profile_id": "profile-work",
+      "revision": 1,
+      "tree_json": "",
+      "updated_at": ""
+     },
+     {
+      "active_pane_id": "",
+      "created_at": "",
+      "empty_since": "nowT.Z",
+      "ephemeral": 0,
+      "focus_history": "[]",
+      "id": "empty",
+      "kind": "desktop",
+      "name": "",
+      "narrowest_cols": 0,
+      "order_key": "x",
+      "profile_id": "profile-work",
+      "revision": 1,
+      "tree_json": "",
+      "updated_at": ""
+     },
+     {
+      "active_pane_id": "",
+      "created_at": "1970-01-01T00:00:00.000000000Z",
+      "empty_since": "",
+      "ephemeral": 0,
+      "focus_history": "[]",
+      "id": "profile-00000000-0000-0000-0000-000000000000/desktop_1",
+      "kind": "desktop",
+      "name": "",
+      "narrowest_cols": 0,
+      "order_key": "i",
+      "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+      "revision": 1,
+      "tree_json": "",
+      "updated_at": "1970-01-01T00:00:00.000000000Z"
+     },
+     {
+      "active_pane_id": "",
+      "created_at": "1970-01-01T00:00:00.000000000Z",
+      "empty_since": "",
+      "ephemeral": 0,
+      "focus_history": "[]",
+      "id": "profile-00000000-0000-0000-0000-000000000000/home",
+      "kind": "home",
+      "name": "",
+      "narrowest_cols": 0,
+      "order_key": "9",
+      "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+      "revision": 1,
+      "tree_json": "",
+      "updated_at": "1970-01-01T00:00:00.000000000Z"
+     },
+     {
+      "active_pane_id": "a",
+      "created_at": "",
+      "empty_since": "",
+      "ephemeral": 0,
+      "focus_history": "[]",
+      "id": "profile-work/desktop_1",
+      "kind": "desktop",
+      "name": "",
+      "narrowest_cols": 0,
+      "order_key": "i",
+      "profile_id": "profile-work",
+      "revision": 3,
+      "tree_json": "{\"type\":\"split\",\"split_id\":\"s-1\",\"direction\":\"vertical\",\"ratio\":0.4,\"ratio_locked\":true,\"children\":[{\"type\":\"pane\",\"pane_id\":\"a\"},{\"type\":\"split\",\"split_id\":\"s-2\",\"direction\":\"vertical\",\"ratio\":0.5,\"children\":[\n\t\t{\"type\":\"split\",\"split_id\":\"s-3\",\"direction\":\"horizontal\",\"ratio\":0.5,\"children\":[{\"type\":\"pane\",\"pane_id\":\"b\"},{\"type\":\"tile\",\"tile_id\":\"w\",\"tile_kind\":\"markdown\",\"tile_params\":\"/srv/a <b>.md\"}]},{\"type\":\"tile\",\"tile_id\":\"web\",\"tile_kind\":\"browser\",\"tile_params\":\"https://example.com\"}]}]}",
+      "updated_at": ""
+     },
+     {
+      "active_pane_id": "c",
+      "created_at": "",
+      "empty_since": "",
+      "ephemeral": 0,
+      "focus_history": "[]",
+      "id": "profile-work/desktop_2",
+      "kind": "desktop",
+      "name": "Second",
+      "narrowest_cols": 0,
+      "order_key": "r",
+      "profile_id": "profile-work",
+      "revision": 1,
+      "tree_json": "{\"type\":\"pane\",\"pane_id\":\"c\"}",
+      "updated_at": ""
+     }
+    ],
+    "home.doc_1": [
+     {
+      "body": "{\"machine\":\"moved\"}",
+      "created_at": "2025-01-01T00:00:00Z",
+      "id": "d-1",
+      "rev": 2,
+      "updated_at": "2025-01-01T00:00:00Z"
+     },
+     {
+      "body": "{\"machine\":\"other\"}",
+      "created_at": "2025-01-01T00:00:00Z",
+      "id": "d-2",
+      "rev": 1,
+      "updated_at": "2025-01-01T00:00:00Z"
+     }
+    ],
+    "home.doc_2": [
+     {
+      "body": "{\"repo_paths\":[{\"path\":\"/srv\",\"machine\":\"moved\"},{\"path\":\"/srv\",\"machine\":\"other\"}]}",
+      "created_at": "2025-01-01T00:00:00Z",
+      "id": "b-1",
+      "rev": 2,
+      "updated_at": "2025-01-01T00:00:00Z"
+     }
+    ],
+    "home.machines": [
+     {
+      "added_at": "1970-01-01T00:00:00.000000000Z",
+      "daemon_id": null,
+      "destination": "",
+      "groups": "[]",
+      "home": null,
+      "host_key": null,
+      "id": "00000000-0000-0000-0000-000000000000",
+      "name": "",
+      "paired_at": null,
+      "platform": null,
+      "projects_directory": "",
+      "transport": "self"
+     },
+     {
+      "added_at": "2025-01-01T00:00:00Z",
+      "daemon_id": "d-moved",
+      "destination": "me@box",
+      "groups": "[]",
+      "home": null,
+      "host_key": "hk",
+      "id": "moved",
+      "name": "box",
+      "paired_at": "nowT.Z",
+      "platform": null,
+      "projects_directory": "",
+      "transport": "ssh"
+     }
+    ],
+    "home.outpost_outbox": [
+     {
+      "host": "moved",
+      "id": 2,
+      "key": "t-three",
+      "tbl": "terminal_bindings"
+     },
+     {
+      "host": "moved",
+      "id": 5,
+      "key": "three",
+      "tbl": "sessions"
+     },
+     {
+      "host": "moved",
+      "id": 6,
+      "key": "new_session_yolo_moved",
+      "tbl": "settings"
+     },
+     {
+      "host": "moved",
+      "id": 7,
+      "key": "new_session_yolo_box",
+      "tbl": "settings"
+     }
+    ],
+    "home.sessions": [
+     {
+      "activity": "",
+      "activity_at": "",
+      "activity_cursor": "",
+      "agent": "claude",
+      "close_reason": "",
+      "closed_at": "",
+      "closed_by": "",
+      "closed_intentionally_at": "",
+      "command_terminal": 0,
+      "context_window_cap": 0,
+      "created_at": "",
+      "directory": "/",
+      "host": "00000000-0000-0000-0000-000000000000",
+      "id": "loose",
+      "kind": "terminal",
+      "last_desktop_id": "",
+      "launch_intent": "",
+      "launched_at": "",
+      "lifetime": "terminal",
+      "member_key": "",
+      "parent_session_id": "",
+      "priority": 0,
+      "profile_id": "profile-work",
+      "resume_session_id": "",
+      "succeeds": "",
+      "transcript_path": "",
+      "user_label": ""
+     },
+     {
+      "activity": "",
+      "activity_at": "",
+      "activity_cursor": "",
+      "agent": "claude",
+      "close_reason": "",
+      "closed_at": "",
+      "closed_by": "",
+      "closed_intentionally_at": "",
+      "command_terminal": 0,
+      "context_window_cap": 0,
+      "created_at": "",
+      "directory": "/srv",
+      "host": "00000000-0000-0000-0000-000000000000",
+      "id": "here",
+      "kind": "terminal",
+      "last_desktop_id": "",
+      "launch_intent": "",
+      "launched_at": "",
+      "lifetime": "terminal",
+      "member_key": "",
+      "parent_session_id": "",
+      "priority": 0,
+      "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+      "resume_session_id": "",
+      "succeeds": "",
+      "transcript_path": "",
+      "user_label": "Here <1>"
+     },
+     {
+      "activity": "",
+      "activity_at": "",
+      "activity_cursor": "",
+      "agent": "claude",
+      "close_reason": "",
+      "closed_at": "",
+      "closed_by": "",
+      "closed_intentionally_at": "",
+      "command_terminal": 0,
+      "context_window_cap": 0,
+      "created_at": "",
+      "directory": "/srv",
+      "host": "00000000-0000-0000-0000-000000000000",
+      "id": "nowhere",
+      "kind": "terminal",
+      "last_desktop_id": "",
+      "launch_intent": "",
+      "launched_at": "",
+      "lifetime": "terminal",
+      "member_key": "",
+      "parent_session_id": "",
+      "priority": 0,
+      "profile_id": "",
+      "resume_session_id": "",
+      "succeeds": "",
+      "transcript_path": "",
+      "user_label": ""
+     },
+     {
+      "activity": "",
+      "activity_at": "",
+      "activity_cursor": "",
+      "agent": "claude",
+      "close_reason": "",
+      "closed_at": "",
+      "closed_by": "",
+      "closed_intentionally_at": "",
+      "command_terminal": 0,
+      "context_window_cap": 0,
+      "created_at": "",
+      "directory": "/srv",
+      "host": "00000000-0000-0000-0000-000000000000",
+      "id": "one",
+      "kind": "terminal",
+      "last_desktop_id": "profile-work/desktop_1",
+      "launch_intent": "",
+      "launched_at": "",
+      "lifetime": "terminal",
+      "member_key": "",
+      "parent_session_id": "",
+      "priority": 0,
+      "profile_id": "profile-work",
+      "resume_session_id": "",
+      "succeeds": "",
+      "transcript_path": "",
+      "user_label": "One"
+     },
+     {
+      "activity": "",
+      "activity_at": "",
+      "activity_cursor": "",
+      "agent": "claude",
+      "close_reason": "",
+      "closed_at": "",
+      "closed_by": "",
+      "closed_intentionally_at": "",
+      "command_terminal": 0,
+      "context_window_cap": 0,
+      "created_at": "",
+      "directory": "/srv",
+      "host": "moved",
+      "id": "three",
+      "kind": "terminal",
+      "last_desktop_id": "profile-work/desktop_2",
+      "launch_intent": "",
+      "launched_at": "",
+      "lifetime": "terminal",
+      "member_key": "",
+      "parent_session_id": "",
+      "priority": 0,
+      "profile_id": "profile-work",
+      "resume_session_id": "",
+      "succeeds": "",
+      "transcript_path": "",
+      "user_label": "Three"
+     },
+     {
+      "activity": "",
+      "activity_at": "",
+      "activity_cursor": "",
+      "agent": "claude",
+      "close_reason": "",
+      "closed_at": "2025-01-02T00:00:00Z",
+      "closed_by": "",
+      "closed_intentionally_at": "",
+      "command_terminal": 0,
+      "context_window_cap": 0,
+      "created_at": "",
+      "directory": "/srv",
+      "host": "00000000-0000-0000-0000-000000000000",
+      "id": "gone",
+      "kind": "terminal",
+      "last_desktop_id": "",
+      "launch_intent": "",
+      "launched_at": "",
+      "lifetime": "terminal",
+      "member_key": "",
+      "parent_session_id": "",
+      "priority": 0,
+      "profile_id": "profile-work",
+      "resume_session_id": "",
+      "succeeds": "",
+      "transcript_path": "",
+      "user_label": "Gone"
+     },
+     {
+      "activity": "",
+      "activity_at": "",
+      "activity_cursor": "",
+      "agent": "codex",
+      "close_reason": "",
+      "closed_at": "",
+      "closed_by": "",
+      "closed_intentionally_at": "",
+      "command_terminal": 0,
+      "context_window_cap": 0,
+      "created_at": "",
+      "directory": "/srv/two",
+      "host": "00000000-0000-0000-0000-000000000000",
+      "id": "two",
+      "kind": "terminal",
+      "last_desktop_id": "profile-work/desktop_1",
+      "launch_intent": "",
+      "launched_at": "",
+      "lifetime": "terminal",
+      "member_key": "",
+      "parent_session_id": "",
+      "priority": 0,
+      "profile_id": "profile-work",
+      "resume_session_id": "",
+      "succeeds": "",
+      "transcript_path": "",
+      "user_label": ""
+     },
+     {
+      "activity": "",
+      "activity_at": "",
+      "activity_cursor": "",
+      "agent": "shell",
+      "close_reason": "",
+      "closed_at": "",
+      "closed_by": "",
+      "closed_intentionally_at": "",
+      "command_terminal": 0,
+      "context_window_cap": 0,
+      "created_at": "",
+      "directory": "/srv",
+      "host": "00000000-0000-0000-0000-000000000000",
+      "id": "shell",
+      "kind": "terminal",
+      "last_desktop_id": "",
+      "launch_intent": "",
+      "launched_at": "",
+      "lifetime": "terminal",
+      "member_key": "",
+      "parent_session_id": "",
+      "priority": 0,
+      "profile_id": "profile-work",
+      "resume_session_id": "",
+      "succeeds": "",
+      "transcript_path": "",
+      "user_label": ""
+     }
+    ],
+    "home.settings": [
+     {
+      "key": "new_session_yolo_moved",
+      "value": "true"
+     }
+    ],
+    "home.sqlite_sequence": [
+     {
+      "name": "automation_definitions",
+      "seq": 0
+     },
+     {
+      "name": "document_collections",
+      "seq": 2
+     },
+     {
+      "name": "outpost_outbox",
+      "seq": 7
+     }
+    ]
+   }
+  },
+  {
+   "name": "a fenced home keeps its machines",
+   "seeds": null,
+   "calls": [
+    {
+     "op": "Home.Fence",
+     "args": [],
+     "answer": null
+    },
+    {
+     "op": "AddOutpost",
+     "args": [
+      "one",
+      "me@one"
+     ],
+     "answer": {
+      "added_at": "nowT.Z",
+      "daemon_id": "",
+      "destination": "me@one",
+      "groups": [],
+      "home": "",
+      "host_key": "",
+      "id": "id",
+      "name": "one",
+      "platform": "",
+      "projects_directory": "",
+      "transport": "ssh"
+     }
+    },
+    {
+     "op": "ListOutposts",
+     "args": [],
+     "answer": [
+      {
+       "added_at": "nowT.Z",
+       "daemon_id": "",
+       "destination": "me@one",
+       "groups": [],
+       "home": "",
+       "host_key": "",
+       "id": "id",
+       "name": "one",
+       "platform": "",
+       "projects_directory": "",
+       "transport": "ssh"
+      }
+     ]
+    },
+    {
+     "op": "AddPairedSender",
+     "args": [
+      {
+       "ProfileID": "profile-00000000-0000-0000-0000-000000000000",
+       "created_at": "2025-01-01T00:00:00Z",
+       "id": "p",
+       "name": "n"
+      },
+      "h"
+     ],
+     "answer": {
+      "error": "constraint failed"
+     }
+    },
+    {
+     "op": "HasPairedSenders",
+     "args": [],
+     "answer": false
+    }
+   ],
+   "rows": {
+    "home.machines": [
+     {
+      "added_at": "1970-01-01T00:00:00.000000000Z",
+      "daemon_id": null,
+      "destination": "",
+      "groups": "[]",
+      "home": null,
+      "host_key": null,
+      "id": "00000000-0000-0000-0000-000000000000",
+      "name": "",
+      "paired_at": null,
+      "platform": null,
+      "projects_directory": "",
+      "transport": "self"
+     },
+     {
+      "added_at": "nowT.Z",
+      "daemon_id": null,
+      "destination": "me@one",
+      "groups": "[]",
+      "home": null,
+      "host_key": null,
+      "id": "id",
+      "name": "one",
+      "paired_at": null,
+      "platform": null,
+      "projects_directory": "",
+      "transport": "ssh"
+     }
+    ]
+   }
+  },
+  {
+   "name": "a fenced home takes no write of machines, senders, phones or updates",
+   "seeds": [
+    {
+     "file": "home",
+     "sql": "INSERT INTO machines (id, name, transport, destination, added_at) VALUES ('box', 'box', 'ssh', 'me@box', '2025-01-01T00:00:00Z')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO machines (id, name, transport, host_key, daemon_id, home, platform, added_at, paired_at, projects_directory, groups)\n\t\t\tVALUES ('rev', 'Rev <&>', 'reverse', 'hk', 'd-rev', '/home/rev', 'linux/arm64', '2025-01-01T00:00:00Z', '2025-01-01T00:00:00Z', '/srv/p', '[\"a\",\"b <c>\",null]')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO machines (id, name, transport, added_at, groups) VALUES ('none', 'none', 'ssh', '2024-01-01T00:00:00Z', 'null')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO outpost_outbox (host, tbl, key) VALUES ('box', 'settings', 'theme'), ('rev', 'settings', 'theme')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO recent_locations (host, path, last_seen) VALUES ('box', '/a', '2025-01-01T00:00:00Z'), ('rev', '/a', '2025-01-01T00:00:00Z')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO file_activity (profile_id, host, path, source, last_at) VALUES ('profile-work', 'box', '/a', 'opened', '2025-01-01T00:00:00Z')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO markdown_annotation_drafts (host, path, annotations_json, generation, updated_at) VALUES ('box', '/a.md', '[]', 1, '2025-01-01T00:00:00Z')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO repository_choices (identity, host, pinned) VALUES ('r', 'box', 1), ('s', 'rev', 1)"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO paired_senders (id, profile_id, name, token_hash, created_at) VALUES ('a', 'profile-work', 'Ay', 'h-a', '2025-01-01T00:00:00Z')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO phone_pairings (device_id, profile_id, device_sign_pub, device_noise_pub, name, created_at, last_seen_at, push_paused, push_paused_until) VALUES ('d', 'profile-work', X'41', X'42', 'n', '2025-01-01T00:00:00Z', '', 1, '2025-01-01T00:00:00Z')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO phone_push_bells VALUES ('profile-work', '', 's', 'none', '2025-01-01T00:00:00Z')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO update_runs (id, install_kind, phase, created_at) VALUES ('u', 'app', 'p', '2025-01-01T00:00:00.000000000Z')"
+    }
+   ],
+   "calls": [
+    {
+     "op": "Home.Fence",
+     "args": [],
+     "answer": null
+    },
+    {
+     "op": "SetMachineGroups",
+     "args": [
+      "box",
+      [
+       "a"
+      ]
+     ],
+     "answer": null
+    },
+    {
+     "op": "PinOutpost",
+     "args": [
+      "box",
+      "",
+      "hk",
+      "d",
+      {
+       "name": "outpost.changed",
+       "payload": "{\"id\":\"box <1>\"}",
+       "subject": "box"
+      }
+     ],
+     "answer": {
+      "asks": false,
+      "desktop_profiles": [],
+      "garden_beds": false,
+      "garden_dispatches": false,
+      "sessions": false,
+      "settings": false
+     }
+    },
+    {
+     "op": "SetOutpostIdentity",
+     "args": [
+      "box",
+      "/h",
+      "/p",
+      {
+       "name": "outpost.changed",
+       "payload": "{\"id\":\"box <1>\"}",
+       "subject": "box"
+      }
+     ],
+     "answer": true
+    },
+    {
+     "op": "SetOutpostIdentity",
+     "args": [
+      "rev",
+      "",
+      "/srv/p",
+      {
+       "name": "outpost.changed",
+       "payload": "{\"id\":\"box <1>\"}",
+       "subject": "box"
+      }
+     ],
+     "answer": false
+    },
+    {
+     "op": "SetOutpostProjectsDirectory",
+     "args": [
+      "box",
+      "/p"
+     ],
+     "answer": null
+    },
+    {
+     "op": "SetOutpostPlatform",
+     "args": [
+      "box",
+      "linux/amd64"
+     ],
+     "answer": null
+    },
+    {
+     "op": "SetOutpostPlatform",
+     "args": [
+      "nobody",
+      "linux/amd64"
+     ],
+     "answer": {
+      "error": "outpost \"nobody\" does not exist"
+     }
+    },
+    {
+     "op": "ClearOutpostPins",
+     "args": [
+      "rev"
+     ],
+     "answer": null
+    },
+    {
+     "op": "DeleteOutpost",
+     "args": [
+      "box",
+      {
+       "name": "outpost.changed",
+       "payload": "{\"id\":\"box <1>\"}",
+       "subject": "box"
+      }
+     ],
+     "answer": {
+      "error": "constraint failed"
+     }
+    },
+    {
+     "op": "AddReverseMachine",
+     "args": [
+      "r2",
+      "R",
+      "hk",
+      "d-2",
+      {
+       "name": "outpost.changed",
+       "payload": "{\"id\":\"box <1>\"}",
+       "subject": "box"
+      }
+     ],
+     "answer": {
+      "added_at": "nowT.Z",
+      "daemon_id": "d-2",
+      "destination": "",
+      "groups": [],
+      "home": "",
+      "host_key": "hk",
+      "id": "r2",
+      "name": "R",
+      "platform": "",
+      "projects_directory": "",
+      "transport": "reverse"
+     }
+    },
+    {
+     "op": "ListOutposts",
+     "args": [],
+     "answer": [
+      {
+       "added_at": "2024-01-01T00:00:00Z",
+       "daemon_id": "",
+       "destination": "",
+       "groups": [],
+       "home": "",
+       "host_key": "",
+       "id": "none",
+       "name": "none",
+       "platform": "",
+       "projects_directory": "",
+       "transport": "ssh"
+      },
+      {
+       "added_at": "2025-01-01T00:00:00Z",
+       "daemon_id": "d",
+       "destination": "me@box",
+       "groups": [
+        "a"
+       ],
+       "home": "/h",
+       "host_key": "hk",
+       "id": "box",
+       "name": "box",
+       "platform": "linux/amd64",
+       "projects_directory": "/p",
+       "transport": "ssh"
+      },
+      {
+       "added_at": "2025-01-01T00:00:00Z",
+       "daemon_id": "",
+       "destination": "",
+       "groups": [
+        "a",
+        "b <c>",
+        ""
+       ],
+       "home": "/home/rev",
+       "host_key": "",
+       "id": "rev",
+       "name": "Rev <&>",
+       "platform": "linux/arm64",
+       "projects_directory": "/srv/p",
+       "transport": "reverse"
+      },
+      {
+       "added_at": "nowT.Z",
+       "daemon_id": "d-2",
+       "destination": "",
+       "groups": [],
+       "home": "",
+       "host_key": "hk",
+       "id": "r2",
+       "name": "R",
+       "platform": "",
+       "projects_directory": "",
+       "transport": "reverse"
+      }
+     ]
+    },
+    {
+     "op": "UsePairedSender",
+     "args": [
+      "h-a",
+      "2025-02-01T00:00:00Z"
+     ],
+     "answer": {
+      "error": "constraint failed"
+     }
+    },
+    {
+     "op": "RemovePairedSender",
+     "args": [
+      "profile-work",
+      "a",
+      {
+       "name": "outpost.changed",
+       "payload": "{\"id\":\"box <1>\"}",
+       "subject": "box"
+      }
+     ],
+     "answer": {
+      "error": "constraint failed"
+     }
+    },
+    {
+     "op": "RemovePairedSender",
+     "args": [
+      "profile-work",
+      "nobody",
+      {
+       "name": "outpost.changed",
+       "payload": "{\"id\":\"box <1>\"}",
+       "subject": "box"
+      }
+     ],
+     "answer": false
+    },
+    {
+     "op": "PairedSenders",
+     "args": [
+      "profile-work"
+     ],
+     "answer": [
+      {
+       "created_at": "2025-01-01T00:00:00Z",
+       "id": "a",
+       "name": "Ay"
+      }
+     ]
+    },
+    {
+     "op": "AddPhonePairing",
+     "args": [
+      {
+       "Name": "e",
+       "PhoneID": "e",
+       "PhoneNoisePub": "n",
+       "PhoneSignPub": "s",
+       "ProfileID": "profile-work"
+      }
+     ],
+     "answer": {
+      "error": "constraint failed"
+     }
+    },
+    {
+     "op": "SetPhonePairingAPI",
+     "args": [
+      "d",
+      "profile-work",
+      3
+     ],
+     "answer": {
+      "error": "constraint failed"
+     }
+    },
+    {
+     "op": "PhonePushKey",
+     "args": [
+      "d",
+      "profile-work",
+      {
+       "ID": "i",
+       "Key": "k"
+      }
+     ],
+     "answer": {
+      "error": "constraint failed"
+     }
+    },
+    {
+     "op": "SetPhonePairingPushPrefs",
+     "args": [
+      "d",
+      "profile-work",
+      "all",
+      false,
+      "",
+      {
+       "name": "outpost.changed",
+       "payload": "{\"id\":\"box <1>\"}",
+       "subject": "box"
+      }
+     ],
+     "answer": {
+      "error": "constraint failed"
+     }
+    },
+    {
+     "op": "TouchPhonePairing",
+     "args": [
+      "d",
+      "profile-work",
+      "2025-02-01T00:00:00Z",
+      {
+       "name": "outpost.changed",
+       "payload": "{\"id\":\"box <1>\"}",
+       "subject": "box"
+      }
+     ],
+     "answer": {
+      "error": "constraint failed"
+     }
+    },
+    {
+     "op": "ActivePhonePairings",
+     "args": [
+      "2025-02-01T00:00:00Z"
+     ],
+     "answer": [
+      {
+       "api": 0,
+       "created_at": "2025-01-01T00:00:00.000000000Z",
+       "last_seen_at": null,
+       "name": "n",
+       "phone_id": "d",
+       "phone_noise_pub": "B",
+       "phone_sign_pub": "A",
+       "profile_id": "profile-work",
+       "push_default": "all",
+       "push_key": null,
+       "push_paused": false,
+       "push_paused_until": null
+      }
+     ]
+    },
+    {
+     "op": "PhonePairings",
+     "args": [],
+     "answer": [
+      {
+       "api": 0,
+       "created_at": "2025-01-01T00:00:00.000000000Z",
+       "last_seen_at": null,
+       "name": "n",
+       "phone_id": "d",
+       "phone_noise_pub": "B",
+       "phone_sign_pub": "A",
+       "profile_id": "profile-work",
+       "push_default": "all",
+       "push_key": null,
+       "push_paused": true,
+       "push_paused_until": "2025-01-01T00:00:00.000000000Z"
+      }
+     ]
+    },
+    {
+     "op": "RemovePhonePairing",
+     "args": [
+      "d",
+      "profile-work",
+      {
+       "name": "outpost.changed",
+       "payload": "{\"id\":\"box <1>\"}",
+       "subject": "box"
+      }
+     ],
+     "answer": {
+      "error": "constraint failed"
+     }
+    },
+    {
+     "op": "SetPhonePushBell",
+     "args": [
+      {
+       "Level": "all",
+       "ProfileID": "profile-work",
+       "SessionID": "t"
+      }
+     ],
+     "answer": {
+      "error": "constraint failed"
+     }
+    },
+    {
+     "op": "ClearPhonePushBell",
+     "args": [
+      "profile-work",
+      "",
+      "s"
+     ],
+     "answer": {
+      "error": "constraint failed"
+     }
+    },
+    {
+     "op": "LivePhonePushBells",
+     "args": [
+      "profile-work",
+      "2025-02-01T00:00:00Z"
+     ],
+     "answer": []
+    },
+    {
+     "op": "RecordSentPhonePush",
+     "args": [
+      {
+       "ID": "s:x",
+       "PhoneID": "d",
+       "ProfileID": "profile-work"
+      }
+     ],
+     "answer": {
+      "error": "constraint failed"
+     }
+    },
+    {
+     "op": "DeleteSentPhonePush",
+     "args": [
+      "s:x",
+      "profile-work",
+      "d"
+     ],
+     "answer": null
+    },
+    {
+     "op": "PruneSentPhonePushesBefore",
+     "args": [
+      5
+     ],
+     "answer": null
+    },
+    {
+     "op": "HoldPhonePush",
+     "args": [
+      {
+       "Fact": "f",
+       "Subject": "s"
+      }
+     ],
+     "answer": {
+      "error": "constraint failed"
+     }
+    },
+    {
+     "op": "ForgetHeldPhonePush",
+     "args": [
+      "f",
+      "s"
+     ],
+     "answer": null
+    },
+    {
+     "op": "ForgetHeldPhonePushes",
+     "args": [],
+     "answer": null
+    },
+    {
+     "op": "CreateUpdateRun",
+     "args": [
+      "v",
+      "app",
+      "p",
+      "",
+      "2025-01-01T00:00:00Z"
+     ],
+     "answer": {
+      "error": "store: create update run: constraint failed"
+     }
+    },
+    {
+     "op": "SetUpdateRunPhase",
+     "args": [
+      "u",
+      "q"
+     ],
+     "answer": {
+      "error": "constraint failed"
+     }
+    },
+    {
+     "op": "SetUpdateRunTarget",
+     "args": [
+      "u",
+      "2"
+     ],
+     "answer": {
+      "error": "constraint failed"
+     }
+    },
+    {
+     "op": "FinishUpdateRun",
+     "args": [
+      "u",
+      "done",
+      "ok",
+      "2025-01-01T00:00:00Z"
+     ],
+     "answer": {
+      "error": "constraint failed"
+     }
+    },
+    {
+     "op": "SetUpdateRunOutpost",
+     "args": [
+      "u",
+      {
+       "ID": "box",
+       "Name": "box",
+       "State": "done"
+      }
+     ],
+     "answer": {
+      "error": "store: set update run outpost: constraint failed"
+     }
+    },
+    {
+     "op": "AddUpdateRequest",
+     "args": [
+      {
+       "ID": "q",
+       "ProfileID": "profile-work"
+      },
+      "pending",
+      "",
+      "2025-01-01T00:00:00Z"
+     ],
+     "answer": {
+      "error": "store: add update request: constraint failed"
+     }
+    },
+    {
+     "op": "AttachPendingUpdateRequests",
+     "args": [
+      "u"
+     ],
+     "answer": null
+    },
+    {
+     "op": "DeclinePendingUpdateRequests",
+     "args": [
+      "profile-work"
+     ],
+     "answer": null
+    },
+    {
+     "op": "LatestUpdateRun",
+     "args": [],
+     "answer": {
+      "created_at": "2025-01-01T00:00:00.000000000Z",
+      "finished_at": null,
+      "id": "u",
+      "install_kind": "app",
+      "log_path": "",
+      "outcome": "",
+      "outposts": [],
+      "phase": "p",
+      "requesters": [],
+      "target_build": ""
+     }
+    },
+    {
+     "op": "PendingUpdateRequests",
+     "args": [],
+     "answer": []
+    },
+    {
+     "op": "Lift",
+     "args": [],
+     "answer": null
+    },
+    {
+     "op": "SetOutpostPlatform",
+     "args": [
+      "box",
+      "linux/amd64"
+     ],
+     "answer": null
+    },
+    {
+     "op": "LivePhonePushBells",
+     "args": [
+      "profile-work",
+      "2025-02-01T00:00:00Z"
+     ],
+     "answer": []
+    },
+    {
+     "op": "ActivePhonePairings",
+     "args": [
+      "2025-02-01T00:00:00Z"
+     ],
+     "answer": [
+      {
+       "api": 0,
+       "created_at": "2025-01-01T00:00:00.000000000Z",
+       "last_seen_at": null,
+       "name": "n",
+       "phone_id": "d",
+       "phone_noise_pub": "B",
+       "phone_sign_pub": "A",
+       "profile_id": "profile-work",
+       "push_default": "all",
+       "push_key": null,
+       "push_paused": false,
+       "push_paused_until": null
+      }
+     ]
+    }
+   ],
+   "rows": {
+    "home.bus_events": [
+     {
+      "created_at": "nowTZ",
+      "name": "outpost.changed",
+      "payload": "{\"id\":\"box <1>\"}",
+      "seq": 1,
+      "source": "",
+      "subject": "box"
+     },
+     {
+      "created_at": "nowTZ",
+      "name": "outpost.changed",
+      "payload": "{\"id\":\"box <1>\"}",
+      "seq": 2,
+      "source": "",
+      "subject": "box"
+     },
+     {
+      "created_at": "nowTZ",
+      "name": "outpost.changed",
+      "payload": "{\"id\":\"box <1>\"}",
+      "seq": 3,
+      "source": "",
+      "subject": "box"
+     }
+    ],
+    "home.machines": [
+     {
+      "added_at": "1970-01-01T00:00:00.000000000Z",
+      "daemon_id": null,
+      "destination": "",
+      "groups": "[]",
+      "home": null,
+      "host_key": null,
+      "id": "00000000-0000-0000-0000-000000000000",
+      "name": "",
+      "paired_at": null,
+      "platform": null,
+      "projects_directory": "",
+      "transport": "self"
+     },
+     {
+      "added_at": "2024-01-01T00:00:00Z",
+      "daemon_id": null,
+      "destination": "",
+      "groups": "null",
+      "home": null,
+      "host_key": null,
+      "id": "none",
+      "name": "none",
+      "paired_at": null,
+      "platform": null,
+      "projects_directory": "",
+      "transport": "ssh"
+     },
+     {
+      "added_at": "2025-01-01T00:00:00Z",
+      "daemon_id": "d",
+      "destination": "me@box",
+      "groups": "[\"a\"]",
+      "home": "/h",
+      "host_key": "hk",
+      "id": "box",
+      "name": "box",
+      "paired_at": "nowT.Z",
+      "platform": "linux/amd64",
+      "projects_directory": "/p",
+      "transport": "ssh"
+     },
+     {
+      "added_at": "2025-01-01T00:00:00Z",
+      "daemon_id": null,
+      "destination": "",
+      "groups": "[\"a\",\"b <c>\",null]",
+      "home": "/home/rev",
+      "host_key": null,
+      "id": "rev",
+      "name": "Rev <&>",
+      "paired_at": null,
+      "platform": "linux/arm64",
+      "projects_directory": "/srv/p",
+      "transport": "reverse"
+     },
+     {
+      "added_at": "nowT.Z",
+      "daemon_id": "d-2",
+      "destination": "",
+      "groups": "[]",
+      "home": null,
+      "host_key": "hk",
+      "id": "r2",
+      "name": "R",
+      "paired_at": "nowT.Z",
+      "platform": null,
+      "projects_directory": "",
+      "transport": "reverse"
+     }
+    ],
+    "home.phone_pairings": [
+     {
+      "api": 0,
+      "created_at": "2025-01-01T00:00:00Z",
+      "device_id": "d",
+      "device_noise_pub": "x42",
+      "device_sign_pub": "x41",
+      "last_seen_at": "",
+      "name": "n",
+      "profile_id": "profile-work",
+      "push_default": "all",
+      "push_key": null,
+      "push_key_id": null,
+      "push_paused": 0,
+      "push_paused_until": ""
+     }
+    ],
+    "home.phone_push_bells": [],
+    "home.sqlite_sequence": [
+     {
+      "name": "automation_definitions",
+      "seq": 0
+     },
+     {
+      "name": "bus_events",
+      "seq": 3
+     },
+     {
+      "name": "outpost_outbox",
+      "seq": 2
+     }
+    ]
+   }
+  },
+  {
+   "name": "machine groups that are not all names",
+   "seeds": [
+    {
+     "file": "home",
+     "sql": "INSERT INTO machines (id, name, transport, destination, added_at) VALUES ('box', 'box', 'ssh', 'me@box', '2025-01-01T00:00:00Z')"
+    },
+    {
+     "file": "home",
+     "sql": "UPDATE machines SET groups = '[\"a\", 1]' WHERE transport != 'self'"
+    },
+    {
+     "file": "home",
+     "sql": "UPDATE machines SET groups = '{\"a\": 1}' WHERE transport = 'self'"
+    }
+   ],
+   "calls": [
+    {
+     "op": "ListOutposts",
+     "args": [],
+     "answer": {
+      "error": "read machine groups \"[\\\"a\\\", 1]\": json: cannot unmarshal number into .1 of type string"
+     }
+    },
+    {
+     "op": "SelfMachine",
+     "args": [],
+     "answer": {
+      "error": "read machine groups \"{\\\"a\\\": 1}\": json: cannot unmarshal object into Go value of type []string"
+     }
+    }
+   ],
+   "rows": {}
+  },
+  {
+   "name": "paired senders of two profiles",
+   "seeds": [
+    {
+     "file": "home",
+     "sql": "INSERT INTO profiles (id, name, current_desktop_id, last_used_at, created_at) VALUES ('profile-work', 'Work', '', '', '2025-01-01T00:00:00Z')"
+    }
+   ],
+   "calls": [
+    {
+     "op": "HasPairedSenders",
+     "args": [],
+     "answer": false
+    },
+    {
+     "op": "PairedSenders",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000"
+     ],
+     "answer": []
+    },
+    {
+     "op": "AddPairedSender",
+     "args": [
+      {
+       "ProfileID": "profile-00000000-0000-0000-0000-000000000000",
+       "created_at": "2025-01-02T00:00:00Z",
+       "id": "b",
+       "name": "Bee <1>"
+      },
+      "h-b",
+      {
+       "name": "senders.changed",
+       "subject": ""
+      }
+     ],
+     "answer": null
+    },
+    {
+     "op": "AddPairedSender",
+     "args": [
+      {
+       "ProfileID": "profile-00000000-0000-0000-0000-000000000000",
+       "created_at": "2025-01-02T00:00:00Z",
+       "id": "a",
+       "name": "Ay"
+      },
+      "h-a",
+      {
+       "name": "senders.changed",
+       "subject": ""
+      }
+     ],
+     "answer": null
+    },
+    {
+     "op": "AddPairedSender",
+     "args": [
+      {
+       "ProfileID": "profile-00000000-0000-0000-0000-000000000000",
+       "created_at": "2025-01-01T00:00:00Z",
+       "id": "c",
+       "name": "ay"
+      },
+      "h-c",
+      {
+       "name": "senders.changed",
+       "subject": ""
+      }
+     ],
+     "answer": {
+      "error": "a paired sender already has this name: \"ay\""
+     }
+    },
+    {
+     "op": "AddPairedSender",
+     "args": [
+      {
+       "ProfileID": "profile-work",
+       "created_at": "2025-01-01T00:00:00Z",
+       "id": "c",
+       "name": "Ay"
+      },
+      "h-c",
+      {
+       "name": "senders.changed",
+       "subject": ""
+      }
+     ],
+     "answer": null
+    },
+    {
+     "op": "AddPairedSender",
+     "args": [
+      {
+       "ProfileID": "profile-work",
+       "created_at": "2025-01-01T00:00:00Z",
+       "id": "d",
+       "name": "Dee \"q\""
+      },
+      "h-a",
+      {
+       "name": "senders.changed",
+       "subject": ""
+      }
+     ],
+     "answer": {
+      "error": "UNIQUE constraint failed: paired_senders.token_hash"
+     }
+    },
+    {
+     "op": "AddPairedSender",
+     "args": [
+      {
+       "ProfileID": "profile-work",
+       "created_at": "2025-01-01T00:00:00Z",
+       "id": "a",
+       "name": "Other"
+      },
+      "h-z",
+      {
+       "name": "senders.changed",
+       "subject": ""
+      }
+     ],
+     "answer": {
+      "error": "UNIQUE constraint failed: paired_senders.id"
+     }
+    },
+    {
+     "op": "AddPairedSender",
+     "args": [
+      {
+       "ProfileID": "profile-00000000-0000-0000-0000-000000000000",
+       "created_at": "2025-01-01T00:00:00Z",
+       "id": "e",
+       "name": "Bee <1>"
+      },
+      "h-e"
+     ],
+     "answer": {
+      "error": "a paired sender already has this name: \"Bee <1>\""
+     }
+    },
+    {
+     "op": "HasPairedSenders",
+     "args": [],
+     "answer": true
+    },
+    {
+     "op": "PairedSenders",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000"
+     ],
+     "answer": [
+      {
+       "created_at": "2025-01-02T00:00:00Z",
+       "id": "a",
+       "name": "Ay"
+      },
+      {
+       "created_at": "2025-01-02T00:00:00Z",
+       "id": "b",
+       "name": "Bee <1>"
+      }
+     ]
+    },
+    {
+     "op": "PairedSenders",
+     "args": [
+      "profile-work"
+     ],
+     "answer": [
+      {
+       "created_at": "2025-01-01T00:00:00Z",
+       "id": "c",
+       "name": "Ay"
+      }
+     ]
+    },
+    {
+     "op": "PairedSenders",
+     "args": [
+      "nobody"
+     ],
+     "answer": []
+    },
+    {
+     "op": "PairedSenderNameTaken",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000",
+      "AY"
+     ],
+     "answer": true
+    },
+    {
+     "op": "PairedSenderNameTaken",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000",
+      "nobody"
+     ],
+     "answer": false
+    },
+    {
+     "op": "PairedSenderNameTaken",
+     "args": [
+      "nobody",
+      "Ay"
+     ],
+     "answer": false
+    },
+    {
+     "op": "UsePairedSender",
+     "args": [
+      "h-a",
+      "2025-02-01T10:11:12.5Z"
+     ],
+     "answer": {
+      "created_at": "2025-01-02T00:00:00Z",
+      "id": "a",
+      "last_used_at": "2025-02-01T10:11:12Z",
+      "name": "Ay",
+      "profile_id": "profile-00000000-0000-0000-0000-000000000000"
+     }
+    },
+    {
+     "op": "UsePairedSender",
+     "args": [
+      "h-c",
+      ""
+     ],
+     "answer": {
+      "created_at": "2025-01-01T00:00:00Z",
+      "id": "c",
+      "last_used_at": "0001-01-01T00:00:00Z",
+      "name": "Ay",
+      "profile_id": "profile-work"
+     }
+    },
+    {
+     "op": "UsePairedSender",
+     "args": [
+      "h-none",
+      "2025-02-01T10:11:12Z"
+     ],
+     "answer": null
+    },
+    {
+     "op": "PairedSenders",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000"
+     ],
+     "answer": [
+      {
+       "created_at": "2025-01-02T00:00:00Z",
+       "id": "a",
+       "last_used_at": "2025-02-01T10:11:12Z",
+       "name": "Ay"
+      },
+      {
+       "created_at": "2025-01-02T00:00:00Z",
+       "id": "b",
+       "name": "Bee <1>"
+      }
+     ]
+    },
+    {
+     "op": "PairedSenders",
+     "args": [
+      "profile-work"
+     ],
+     "answer": [
+      {
+       "created_at": "2025-01-01T00:00:00Z",
+       "id": "c",
+       "last_used_at": "0001-01-01T00:00:00Z",
+       "name": "Ay"
+      }
+     ]
+    },
+    {
+     "op": "RemovePairedSender",
+     "args": [
+      "profile-work",
+      "a",
+      {
+       "name": "senders.changed",
+       "subject": ""
+      }
+     ],
+     "answer": false
+    },
+    {
+     "op": "RemovePairedSender",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000",
+      "bee <1>",
+      {
+       "name": "senders.changed",
+       "subject": ""
+      }
+     ],
+     "answer": true
+    },
+    {
+     "op": "RemovePairedSender",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000",
+      "a",
+      {
+       "name": "senders.changed",
+       "subject": ""
+      }
+     ],
+     "answer": true
+    },
+    {
+     "op": "RemovePairedSender",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000",
+      "a",
+      {
+       "name": "senders.changed",
+       "subject": ""
+      }
+     ],
+     "answer": false
+    },
+    {
+     "op": "RemovePairedSender",
+     "args": [
+      "profile-work",
+      "Ay"
+     ],
+     "answer": true
+    },
+    {
+     "op": "PairedSenders",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000"
+     ],
+     "answer": []
+    },
+    {
+     "op": "Rows",
+     "args": [
+      "home.bus_events"
+     ],
+     "answer": [
+      {
+       "created_at": "nowTZ",
+       "name": "senders.changed",
+       "payload": "",
+       "seq": 1,
+       "source": "",
+       "subject": ""
+      },
+      {
+       "created_at": "nowTZ",
+       "name": "senders.changed",
+       "payload": "",
+       "seq": 2,
+       "source": "",
+       "subject": ""
+      },
+      {
+       "created_at": "nowTZ",
+       "name": "senders.changed",
+       "payload": "",
+       "seq": 3,
+       "source": "",
+       "subject": ""
+      },
+      {
+       "created_at": "nowTZ",
+       "name": "senders.changed",
+       "payload": "",
+       "seq": 4,
+       "source": "",
+       "subject": ""
+      },
+      {
+       "created_at": "nowTZ",
+       "name": "senders.changed",
+       "payload": "",
+       "seq": 5,
+       "source": "",
+       "subject": ""
+      }
+     ]
+    }
+   ],
+   "rows": {
+    "home.bus_events": [
+     {
+      "created_at": "nowTZ",
+      "name": "senders.changed",
+      "payload": "",
+      "seq": 1,
+      "source": "",
+      "subject": ""
+     },
+     {
+      "created_at": "nowTZ",
+      "name": "senders.changed",
+      "payload": "",
+      "seq": 2,
+      "source": "",
+      "subject": ""
+     },
+     {
+      "created_at": "nowTZ",
+      "name": "senders.changed",
+      "payload": "",
+      "seq": 3,
+      "source": "",
+      "subject": ""
+     },
+     {
+      "created_at": "nowTZ",
+      "name": "senders.changed",
+      "payload": "",
+      "seq": 4,
+      "source": "",
+      "subject": ""
+     },
+     {
+      "created_at": "nowTZ",
+      "name": "senders.changed",
+      "payload": "",
+      "seq": 5,
+      "source": "",
+      "subject": ""
+     }
+    ],
+    "home.sqlite_sequence": [
+     {
+      "name": "automation_definitions",
+      "seq": 0
+     },
+     {
+      "name": "bus_events",
+      "seq": 5
+     },
+     {
+      "name": "outpost_outbox",
+      "seq": 0
+     }
+    ]
+   }
+  },
+  {
+   "name": "phones of two profiles",
+   "seeds": [
+    {
+     "file": "home",
+     "sql": "INSERT INTO profiles (id, name, current_desktop_id, last_used_at, created_at) VALUES ('profile-work', 'Work', '', '', '2025-01-01T00:00:00Z')"
+    }
+   ],
+   "calls": [
+    {
+     "op": "PhonePairings",
+     "args": [],
+     "answer": []
+    },
+    {
+     "op": "AddPhonePairing",
+     "args": [
+      {
+       "CreatedAt": "2025-01-01T00:30:00.25Z",
+       "Name": "iPad <1>",
+       "PhoneID": "b",
+       "PhoneNoisePub": "noise-b",
+       "PhoneSignPub": "sign-b",
+       "ProfileID": "profile-00000000-0000-0000-0000-000000000000"
+      }
+     ],
+     "answer": null
+    },
+    {
+     "op": "AddPhonePairing",
+     "args": [
+      {
+       "CreatedAt": "2025-01-01T00:00:00Z",
+       "Name": "iPhone",
+       "PhoneID": "a",
+       "PhoneNoisePub": "noise-a",
+       "PhoneSignPub": "sign-a",
+       "ProfileID": "profile-00000000-0000-0000-0000-000000000000"
+      }
+     ],
+     "answer": null
+    },
+    {
+     "op": "AddPhonePairing",
+     "args": [
+      {
+       "CreatedAt": "2025-01-01T00:00:00Z",
+       "Name": "iPhone",
+       "PhoneID": "a",
+       "PhoneNoisePub": "noise-a",
+       "PhoneSignPub": "sign-a",
+       "ProfileID": "profile-work"
+      }
+     ],
+     "answer": null
+    },
+    {
+     "op": "AddPhonePairing",
+     "args": [
+      {
+       "Name": "no time",
+       "PhoneID": "z",
+       "PhoneNoisePub": "noise-z",
+       "PhoneSignPub": "sign-z",
+       "ProfileID": "profile-work"
+      }
+     ],
+     "answer": null
+    },
+    {
+     "op": "AddPhonePairing",
+     "args": [
+      {
+       "CreatedAt": "2025-01-01T00:00:00Z",
+       "Name": "n",
+       "PhoneID": "x",
+       "PhoneNoisePub": "noise-x",
+       "PhoneSignPub": "sign-x",
+       "ProfileID": "nobody"
+      }
+     ],
+     "answer": null
+    },
+    {
+     "op": "PhonePairings",
+     "args": [],
+     "answer": [
+      {
+       "api": 0,
+       "created_at": null,
+       "last_seen_at": null,
+       "name": "no time",
+       "phone_id": "z",
+       "phone_noise_pub": "noise-z",
+       "phone_sign_pub": "sign-z",
+       "profile_id": "profile-work",
+       "push_default": "all",
+       "push_key": null,
+       "push_paused": false,
+       "push_paused_until": null
+      },
+      {
+       "api": 0,
+       "created_at": "2025-01-01T00:00:00.000000000Z",
+       "last_seen_at": "2025-01-01T00:00:00.000000000Z",
+       "name": "iPhone",
+       "phone_id": "a",
+       "phone_noise_pub": "noise-a",
+       "phone_sign_pub": "sign-a",
+       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+       "push_default": "all",
+       "push_key": null,
+       "push_paused": false,
+       "push_paused_until": null
+      },
+      {
+       "api": 0,
+       "created_at": "2025-01-01T00:00:00.000000000Z",
+       "last_seen_at": "2025-01-01T00:00:00.000000000Z",
+       "name": "iPhone",
+       "phone_id": "a",
+       "phone_noise_pub": "noise-a",
+       "phone_sign_pub": "sign-a",
+       "profile_id": "profile-work",
+       "push_default": "all",
+       "push_key": null,
+       "push_paused": false,
+       "push_paused_until": null
+      },
+      {
+       "api": 0,
+       "created_at": "2025-01-01T00:00:00.000000000Z",
+       "last_seen_at": "2025-01-01T00:00:00.000000000Z",
+       "name": "n",
+       "phone_id": "x",
+       "phone_noise_pub": "noise-x",
+       "phone_sign_pub": "sign-x",
+       "profile_id": "nobody",
+       "push_default": "all",
+       "push_key": null,
+       "push_paused": false,
+       "push_paused_until": null
+      },
+      {
+       "api": 0,
+       "created_at": "2025-01-01T00:30:00.250000000Z",
+       "last_seen_at": "2025-01-01T00:30:00.250000000Z",
+       "name": "iPad <1>",
+       "phone_id": "b",
+       "phone_noise_pub": "noise-b",
+       "phone_sign_pub": "sign-b",
+       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+       "push_default": "all",
+       "push_key": null,
+       "push_paused": false,
+       "push_paused_until": null
+      }
+     ]
+    },
+    {
+     "op": "PhonePairingsForProfile",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000"
+     ],
+     "answer": [
+      {
+       "api": 0,
+       "created_at": "2025-01-01T00:00:00.000000000Z",
+       "last_seen_at": "2025-01-01T00:00:00.000000000Z",
+       "name": "iPhone",
+       "phone_id": "a",
+       "phone_noise_pub": "noise-a",
+       "phone_sign_pub": "sign-a",
+       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+       "push_default": "all",
+       "push_key": null,
+       "push_paused": false,
+       "push_paused_until": null
+      },
+      {
+       "api": 0,
+       "created_at": "2025-01-01T00:30:00.250000000Z",
+       "last_seen_at": "2025-01-01T00:30:00.250000000Z",
+       "name": "iPad <1>",
+       "phone_id": "b",
+       "phone_noise_pub": "noise-b",
+       "phone_sign_pub": "sign-b",
+       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+       "push_default": "all",
+       "push_key": null,
+       "push_paused": false,
+       "push_paused_until": null
+      }
+     ]
+    },
+    {
+     "op": "PhonePairingsForProfile",
+     "args": [
+      "profile-work"
+     ],
+     "answer": [
+      {
+       "api": 0,
+       "created_at": null,
+       "last_seen_at": null,
+       "name": "no time",
+       "phone_id": "z",
+       "phone_noise_pub": "noise-z",
+       "phone_sign_pub": "sign-z",
+       "profile_id": "profile-work",
+       "push_default": "all",
+       "push_key": null,
+       "push_paused": false,
+       "push_paused_until": null
+      },
+      {
+       "api": 0,
+       "created_at": "2025-01-01T00:00:00.000000000Z",
+       "last_seen_at": "2025-01-01T00:00:00.000000000Z",
+       "name": "iPhone",
+       "phone_id": "a",
+       "phone_noise_pub": "noise-a",
+       "phone_sign_pub": "sign-a",
+       "profile_id": "profile-work",
+       "push_default": "all",
+       "push_key": null,
+       "push_paused": false,
+       "push_paused_until": null
+      }
+     ]
+    },
+    {
+     "op": "PhonePairingsForProfile",
+     "args": [
+      ""
+     ],
+     "answer": []
+    },
+    {
+     "op": "PhonePairingsForProfile",
+     "args": [
+      "nobody"
+     ],
+     "answer": [
+      {
+       "api": 0,
+       "created_at": "2025-01-01T00:00:00.000000000Z",
+       "last_seen_at": "2025-01-01T00:00:00.000000000Z",
+       "name": "n",
+       "phone_id": "x",
+       "phone_noise_pub": "noise-x",
+       "phone_sign_pub": "sign-x",
+       "profile_id": "nobody",
+       "push_default": "all",
+       "push_key": null,
+       "push_paused": false,
+       "push_paused_until": null
+      }
+     ]
+    },
+    {
+     "op": "PhonePushKey",
+     "args": [
+      "a",
+      "profile-00000000-0000-0000-0000-000000000000",
+      {
+       "ID": "id-1",
+       "Key": "key-1"
+      }
+     ],
+     "answer": {
+      "id": "id-1",
+      "key": "key-1"
+     }
+    },
+    {
+     "op": "PhonePushKey",
+     "args": [
+      "a",
+      "profile-00000000-0000-0000-0000-000000000000",
+      {
+       "ID": "id-2",
+       "Key": "key-2"
+      }
+     ],
+     "answer": {
+      "id": "id-1",
+      "key": "key-1"
+     }
+    },
+    {
+     "op": "PhonePushKey",
+     "args": [
+      "nobody",
+      "profile-00000000-0000-0000-0000-000000000000",
+      {
+       "ID": "id-3",
+       "Key": "key-3"
+      }
+     ],
+     "answer": {
+      "error": "sql: no rows in result set"
+     }
+    },
+    {
+     "op": "SetPhonePairingAPI",
+     "args": [
+      "a",
+      "profile-00000000-0000-0000-0000-000000000000",
+      7
+     ],
+     "answer": null
+    },
+    {
+     "op": "SetPhonePairingAPI",
+     "args": [
+      "nobody",
+      "profile-00000000-0000-0000-0000-000000000000",
+      7
+     ],
+     "answer": null
+    },
+    {
+     "op": "SetPhonePairingPushPrefs",
+     "args": [
+      "a",
+      "profile-00000000-0000-0000-0000-000000000000",
+      "attention",
+      true,
+      "2025-01-01T00:30:00.25Z",
+      {
+       "name": "phones.changed",
+       "subject": "p"
+      }
+     ],
+     "answer": true
+    },
+    {
+     "op": "SetPhonePairingPushPrefs",
+     "args": [
+      "b",
+      "profile-00000000-0000-0000-0000-000000000000",
+      "none",
+      true,
+      "",
+      {
+       "name": "phones.changed",
+       "subject": "p"
+      }
+     ],
+     "answer": true
+    },
+    {
+     "op": "SetPhonePairingPushPrefs",
+     "args": [
+      "a",
+      "profile-work",
+      "all",
+      false,
+      "2025-01-01T00:30:00.25Z",
+      {
+       "name": "phones.changed",
+       "subject": "p"
+      }
+     ],
+     "answer": true
+    },
+    {
+     "op": "SetPhonePairingPushPrefs",
+     "args": [
+      "nobody",
+      "profile-00000000-0000-0000-0000-000000000000",
+      "all",
+      false,
+      "",
+      {
+       "name": "phones.changed",
+       "subject": "p"
+      }
+     ],
+     "answer": false
+    },
+    {
+     "op": "SetPhonePairingPushPrefs",
+     "args": [
+      "a",
+      "profile-00000000-0000-0000-0000-000000000000",
+      "loud <1>",
+      false,
+      "",
+      {
+       "name": "phones.changed",
+       "subject": "p"
+      }
+     ],
+     "answer": {
+      "error": "invalid push level \"loud <1>\""
+     }
+    },
+    {
+     "op": "ActivePhonePairings",
+     "args": [
+      "2025-01-01T00:00:00Z"
+     ],
+     "answer": [
+      {
+       "api": 0,
+       "created_at": null,
+       "last_seen_at": null,
+       "name": "no time",
+       "phone_id": "z",
+       "phone_noise_pub": "noise-z",
+       "phone_sign_pub": "sign-z",
+       "profile_id": "profile-work",
+       "push_default": "all",
+       "push_key": null,
+       "push_paused": false,
+       "push_paused_until": null
+      },
+      {
+       "api": 7,
+       "created_at": "2025-01-01T00:00:00.000000000Z",
+       "last_seen_at": "2025-01-01T00:00:00.000000000Z",
+       "name": "iPhone",
+       "phone_id": "a",
+       "phone_noise_pub": "noise-a",
+       "phone_sign_pub": "sign-a",
+       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+       "push_default": "attention",
+       "push_key": {
+        "id": "id-1",
+        "key": "key-1"
+       },
+       "push_paused": true,
+       "push_paused_until": "2025-01-01T00:30:00.250000000Z"
+      },
+      {
+       "api": 0,
+       "created_at": "2025-01-01T00:00:00.000000000Z",
+       "last_seen_at": "2025-01-01T00:00:00.000000000Z",
+       "name": "iPhone",
+       "phone_id": "a",
+       "phone_noise_pub": "noise-a",
+       "phone_sign_pub": "sign-a",
+       "profile_id": "profile-work",
+       "push_default": "all",
+       "push_key": null,
+       "push_paused": false,
+       "push_paused_until": null
+      },
+      {
+       "api": 0,
+       "created_at": "2025-01-01T00:00:00.000000000Z",
+       "last_seen_at": "2025-01-01T00:00:00.000000000Z",
+       "name": "n",
+       "phone_id": "x",
+       "phone_noise_pub": "noise-x",
+       "phone_sign_pub": "sign-x",
+       "profile_id": "nobody",
+       "push_default": "all",
+       "push_key": null,
+       "push_paused": false,
+       "push_paused_until": null
+      },
+      {
+       "api": 0,
+       "created_at": "2025-01-01T00:30:00.250000000Z",
+       "last_seen_at": "2025-01-01T00:30:00.250000000Z",
+       "name": "iPad <1>",
+       "phone_id": "b",
+       "phone_noise_pub": "noise-b",
+       "phone_sign_pub": "sign-b",
+       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+       "push_default": "none",
+       "push_key": null,
+       "push_paused": true,
+       "push_paused_until": null
+      }
+     ]
+    },
+    {
+     "op": "ActivePhonePairings",
+     "args": [
+      ""
+     ],
+     "answer": [
+      {
+       "api": 0,
+       "created_at": null,
+       "last_seen_at": null,
+       "name": "no time",
+       "phone_id": "z",
+       "phone_noise_pub": "noise-z",
+       "phone_sign_pub": "sign-z",
+       "profile_id": "profile-work",
+       "push_default": "all",
+       "push_key": null,
+       "push_paused": false,
+       "push_paused_until": null
+      },
+      {
+       "api": 7,
+       "created_at": "2025-01-01T00:00:00.000000000Z",
+       "last_seen_at": "2025-01-01T00:00:00.000000000Z",
+       "name": "iPhone",
+       "phone_id": "a",
+       "phone_noise_pub": "noise-a",
+       "phone_sign_pub": "sign-a",
+       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+       "push_default": "attention",
+       "push_key": {
+        "id": "id-1",
+        "key": "key-1"
+       },
+       "push_paused": true,
+       "push_paused_until": "2025-01-01T00:30:00.250000000Z"
+      },
+      {
+       "api": 0,
+       "created_at": "2025-01-01T00:00:00.000000000Z",
+       "last_seen_at": "2025-01-01T00:00:00.000000000Z",
+       "name": "iPhone",
+       "phone_id": "a",
+       "phone_noise_pub": "noise-a",
+       "phone_sign_pub": "sign-a",
+       "profile_id": "profile-work",
+       "push_default": "all",
+       "push_key": null,
+       "push_paused": false,
+       "push_paused_until": null
+      },
+      {
+       "api": 0,
+       "created_at": "2025-01-01T00:00:00.000000000Z",
+       "last_seen_at": "2025-01-01T00:00:00.000000000Z",
+       "name": "n",
+       "phone_id": "x",
+       "phone_noise_pub": "noise-x",
+       "phone_sign_pub": "sign-x",
+       "profile_id": "nobody",
+       "push_default": "all",
+       "push_key": null,
+       "push_paused": false,
+       "push_paused_until": null
+      },
+      {
+       "api": 0,
+       "created_at": "2025-01-01T00:30:00.250000000Z",
+       "last_seen_at": "2025-01-01T00:30:00.250000000Z",
+       "name": "iPad <1>",
+       "phone_id": "b",
+       "phone_noise_pub": "noise-b",
+       "phone_sign_pub": "sign-b",
+       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+       "push_default": "none",
+       "push_key": null,
+       "push_paused": true,
+       "push_paused_until": null
+      }
+     ]
+    },
+    {
+     "op": "ActivePhonePairingsForProfile",
+     "args": [
+      "",
+      "2025-01-01T01:00:00Z"
+     ],
+     "answer": []
+    },
+    {
+     "op": "ActivePhonePairingsForProfile",
+     "args": [
+      "profile-work",
+      "2025-01-01T01:00:00Z"
+     ],
+     "answer": [
+      {
+       "api": 0,
+       "created_at": null,
+       "last_seen_at": null,
+       "name": "no time",
+       "phone_id": "z",
+       "phone_noise_pub": "noise-z",
+       "phone_sign_pub": "sign-z",
+       "profile_id": "profile-work",
+       "push_default": "all",
+       "push_key": null,
+       "push_paused": false,
+       "push_paused_until": null
+      },
+      {
+       "api": 0,
+       "created_at": "2025-01-01T00:00:00.000000000Z",
+       "last_seen_at": "2025-01-01T00:00:00.000000000Z",
+       "name": "iPhone",
+       "phone_id": "a",
+       "phone_noise_pub": "noise-a",
+       "phone_sign_pub": "sign-a",
+       "profile_id": "profile-work",
+       "push_default": "all",
+       "push_key": null,
+       "push_paused": false,
+       "push_paused_until": null
+      }
+     ]
+    },
+    {
+     "op": "PhonePairings",
+     "args": [],
+     "answer": [
+      {
+       "api": 0,
+       "created_at": null,
+       "last_seen_at": null,
+       "name": "no time",
+       "phone_id": "z",
+       "phone_noise_pub": "noise-z",
+       "phone_sign_pub": "sign-z",
+       "profile_id": "profile-work",
+       "push_default": "all",
+       "push_key": null,
+       "push_paused": false,
+       "push_paused_until": null
+      },
+      {
+       "api": 7,
+       "created_at": "2025-01-01T00:00:00.000000000Z",
+       "last_seen_at": "2025-01-01T00:00:00.000000000Z",
+       "name": "iPhone",
+       "phone_id": "a",
+       "phone_noise_pub": "noise-a",
+       "phone_sign_pub": "sign-a",
+       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+       "push_default": "attention",
+       "push_key": {
+        "id": "id-1",
+        "key": "key-1"
+       },
+       "push_paused": true,
+       "push_paused_until": "2025-01-01T00:30:00.250000000Z"
+      },
+      {
+       "api": 0,
+       "created_at": "2025-01-01T00:00:00.000000000Z",
+       "last_seen_at": "2025-01-01T00:00:00.000000000Z",
+       "name": "iPhone",
+       "phone_id": "a",
+       "phone_noise_pub": "noise-a",
+       "phone_sign_pub": "sign-a",
+       "profile_id": "profile-work",
+       "push_default": "all",
+       "push_key": null,
+       "push_paused": false,
+       "push_paused_until": null
+      },
+      {
+       "api": 0,
+       "created_at": "2025-01-01T00:00:00.000000000Z",
+       "last_seen_at": "2025-01-01T00:00:00.000000000Z",
+       "name": "n",
+       "phone_id": "x",
+       "phone_noise_pub": "noise-x",
+       "phone_sign_pub": "sign-x",
+       "profile_id": "nobody",
+       "push_default": "all",
+       "push_key": null,
+       "push_paused": false,
+       "push_paused_until": null
+      },
+      {
+       "api": 0,
+       "created_at": "2025-01-01T00:30:00.250000000Z",
+       "last_seen_at": "2025-01-01T00:30:00.250000000Z",
+       "name": "iPad <1>",
+       "phone_id": "b",
+       "phone_noise_pub": "noise-b",
+       "phone_sign_pub": "sign-b",
+       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+       "push_default": "none",
+       "push_key": null,
+       "push_paused": true,
+       "push_paused_until": null
+      }
+     ]
+    },
+    {
+     "op": "ActivePhonePairingsForProfile",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000",
+      "2025-01-01T00:30:00.25Z"
+     ],
+     "answer": [
+      {
+       "api": 7,
+       "created_at": "2025-01-01T00:00:00.000000000Z",
+       "last_seen_at": "2025-01-01T00:00:00.000000000Z",
+       "name": "iPhone",
+       "phone_id": "a",
+       "phone_noise_pub": "noise-a",
+       "phone_sign_pub": "sign-a",
+       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+       "push_default": "attention",
+       "push_key": {
+        "id": "id-1",
+        "key": "key-1"
+       },
+       "push_paused": false,
+       "push_paused_until": null
+      },
+      {
+       "api": 0,
+       "created_at": "2025-01-01T00:30:00.250000000Z",
+       "last_seen_at": "2025-01-01T00:30:00.250000000Z",
+       "name": "iPad <1>",
+       "phone_id": "b",
+       "phone_noise_pub": "noise-b",
+       "phone_sign_pub": "sign-b",
+       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+       "push_default": "none",
+       "push_key": null,
+       "push_paused": true,
+       "push_paused_until": null
+      }
+     ]
+    },
+    {
+     "op": "PhonePairings",
+     "args": [],
+     "answer": [
+      {
+       "api": 0,
+       "created_at": null,
+       "last_seen_at": null,
+       "name": "no time",
+       "phone_id": "z",
+       "phone_noise_pub": "noise-z",
+       "phone_sign_pub": "sign-z",
+       "profile_id": "profile-work",
+       "push_default": "all",
+       "push_key": null,
+       "push_paused": false,
+       "push_paused_until": null
+      },
+      {
+       "api": 7,
+       "created_at": "2025-01-01T00:00:00.000000000Z",
+       "last_seen_at": "2025-01-01T00:00:00.000000000Z",
+       "name": "iPhone",
+       "phone_id": "a",
+       "phone_noise_pub": "noise-a",
+       "phone_sign_pub": "sign-a",
+       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+       "push_default": "attention",
+       "push_key": {
+        "id": "id-1",
+        "key": "key-1"
+       },
+       "push_paused": false,
+       "push_paused_until": null
+      },
+      {
+       "api": 0,
+       "created_at": "2025-01-01T00:00:00.000000000Z",
+       "last_seen_at": "2025-01-01T00:00:00.000000000Z",
+       "name": "iPhone",
+       "phone_id": "a",
+       "phone_noise_pub": "noise-a",
+       "phone_sign_pub": "sign-a",
+       "profile_id": "profile-work",
+       "push_default": "all",
+       "push_key": null,
+       "push_paused": false,
+       "push_paused_until": null
+      },
+      {
+       "api": 0,
+       "created_at": "2025-01-01T00:00:00.000000000Z",
+       "last_seen_at": "2025-01-01T00:00:00.000000000Z",
+       "name": "n",
+       "phone_id": "x",
+       "phone_noise_pub": "noise-x",
+       "phone_sign_pub": "sign-x",
+       "profile_id": "nobody",
+       "push_default": "all",
+       "push_key": null,
+       "push_paused": false,
+       "push_paused_until": null
+      },
+      {
+       "api": 0,
+       "created_at": "2025-01-01T00:30:00.250000000Z",
+       "last_seen_at": "2025-01-01T00:30:00.250000000Z",
+       "name": "iPad <1>",
+       "phone_id": "b",
+       "phone_noise_pub": "noise-b",
+       "phone_sign_pub": "sign-b",
+       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+       "push_default": "none",
+       "push_key": null,
+       "push_paused": true,
+       "push_paused_until": null
+      }
+     ]
+    },
+    {
+     "op": "SetPhonePairingPushPrefs",
+     "args": [
+      "a",
+      "profile-00000000-0000-0000-0000-000000000000",
+      "all",
+      true,
+      "2025-01-01T00:00:00Z"
+     ],
+     "answer": true
+    },
+    {
+     "op": "ActivePhonePairings",
+     "args": [
+      "2025-01-01T01:00:00Z"
+     ],
+     "answer": [
+      {
+       "api": 0,
+       "created_at": null,
+       "last_seen_at": null,
+       "name": "no time",
+       "phone_id": "z",
+       "phone_noise_pub": "noise-z",
+       "phone_sign_pub": "sign-z",
+       "profile_id": "profile-work",
+       "push_default": "all",
+       "push_key": null,
+       "push_paused": false,
+       "push_paused_until": null
+      },
+      {
+       "api": 7,
+       "created_at": "2025-01-01T00:00:00.000000000Z",
+       "last_seen_at": "2025-01-01T00:00:00.000000000Z",
+       "name": "iPhone",
+       "phone_id": "a",
+       "phone_noise_pub": "noise-a",
+       "phone_sign_pub": "sign-a",
+       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+       "push_default": "all",
+       "push_key": {
+        "id": "id-1",
+        "key": "key-1"
+       },
+       "push_paused": false,
+       "push_paused_until": null
+      },
+      {
+       "api": 0,
+       "created_at": "2025-01-01T00:00:00.000000000Z",
+       "last_seen_at": "2025-01-01T00:00:00.000000000Z",
+       "name": "iPhone",
+       "phone_id": "a",
+       "phone_noise_pub": "noise-a",
+       "phone_sign_pub": "sign-a",
+       "profile_id": "profile-work",
+       "push_default": "all",
+       "push_key": null,
+       "push_paused": false,
+       "push_paused_until": null
+      },
+      {
+       "api": 0,
+       "created_at": "2025-01-01T00:00:00.000000000Z",
+       "last_seen_at": "2025-01-01T00:00:00.000000000Z",
+       "name": "n",
+       "phone_id": "x",
+       "phone_noise_pub": "noise-x",
+       "phone_sign_pub": "sign-x",
+       "profile_id": "nobody",
+       "push_default": "all",
+       "push_key": null,
+       "push_paused": false,
+       "push_paused_until": null
+      },
+      {
+       "api": 0,
+       "created_at": "2025-01-01T00:30:00.250000000Z",
+       "last_seen_at": "2025-01-01T00:30:00.250000000Z",
+       "name": "iPad <1>",
+       "phone_id": "b",
+       "phone_noise_pub": "noise-b",
+       "phone_sign_pub": "sign-b",
+       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+       "push_default": "none",
+       "push_key": null,
+       "push_paused": true,
+       "push_paused_until": null
+      }
+     ]
+    },
+    {
+     "op": "PhonePairings",
+     "args": [],
+     "answer": [
+      {
+       "api": 0,
+       "created_at": null,
+       "last_seen_at": null,
+       "name": "no time",
+       "phone_id": "z",
+       "phone_noise_pub": "noise-z",
+       "phone_sign_pub": "sign-z",
+       "profile_id": "profile-work",
+       "push_default": "all",
+       "push_key": null,
+       "push_paused": false,
+       "push_paused_until": null
+      },
+      {
+       "api": 7,
+       "created_at": "2025-01-01T00:00:00.000000000Z",
+       "last_seen_at": "2025-01-01T00:00:00.000000000Z",
+       "name": "iPhone",
+       "phone_id": "a",
+       "phone_noise_pub": "noise-a",
+       "phone_sign_pub": "sign-a",
+       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+       "push_default": "all",
+       "push_key": {
+        "id": "id-1",
+        "key": "key-1"
+       },
+       "push_paused": false,
+       "push_paused_until": null
+      },
+      {
+       "api": 0,
+       "created_at": "2025-01-01T00:00:00.000000000Z",
+       "last_seen_at": "2025-01-01T00:00:00.000000000Z",
+       "name": "iPhone",
+       "phone_id": "a",
+       "phone_noise_pub": "noise-a",
+       "phone_sign_pub": "sign-a",
+       "profile_id": "profile-work",
+       "push_default": "all",
+       "push_key": null,
+       "push_paused": false,
+       "push_paused_until": null
+      },
+      {
+       "api": 0,
+       "created_at": "2025-01-01T00:00:00.000000000Z",
+       "last_seen_at": "2025-01-01T00:00:00.000000000Z",
+       "name": "n",
+       "phone_id": "x",
+       "phone_noise_pub": "noise-x",
+       "phone_sign_pub": "sign-x",
+       "profile_id": "nobody",
+       "push_default": "all",
+       "push_key": null,
+       "push_paused": false,
+       "push_paused_until": null
+      },
+      {
+       "api": 0,
+       "created_at": "2025-01-01T00:30:00.250000000Z",
+       "last_seen_at": "2025-01-01T00:30:00.250000000Z",
+       "name": "iPad <1>",
+       "phone_id": "b",
+       "phone_noise_pub": "noise-b",
+       "phone_sign_pub": "sign-b",
+       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+       "push_default": "none",
+       "push_key": null,
+       "push_paused": true,
+       "push_paused_until": null
+      }
+     ]
+    },
+    {
+     "op": "TouchPhonePairing",
+     "args": [
+      "a",
+      "profile-00000000-0000-0000-0000-000000000000",
+      "2025-01-01T01:00:00Z",
+      {
+       "name": "phones.changed",
+       "subject": "p"
+      }
+     ],
+     "answer": null
+    },
+    {
+     "op": "TouchPhonePairing",
+     "args": [
+      "nobody",
+      "profile-00000000-0000-0000-0000-000000000000",
+      "2025-01-01T00:30:00.25Z",
+      {
+       "name": "phones.changed",
+       "subject": "p"
+      }
+     ],
+     "answer": null
+    },
+    {
+     "op": "TouchPhonePairing",
+     "args": [
+      "b",
+      "profile-00000000-0000-0000-0000-000000000000",
+      "",
+      {
+       "name": "phones.changed",
+       "subject": "p"
+      }
+     ],
+     "answer": null
+    },
+    {
+     "op": "AddPhonePairing",
+     "args": [
+      {
+       "CreatedAt": "2025-01-01T01:00:00Z",
+       "Name": "iPhone again",
+       "PhoneID": "a",
+       "PhoneNoisePub": "noise-a",
+       "PhoneSignPub": "sign-a",
+       "ProfileID": "profile-00000000-0000-0000-0000-000000000000"
+      }
+     ],
+     "answer": null
+    },
+    {
+     "op": "PhonePairingsForProfile",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000"
+     ],
+     "answer": [
+      {
+       "api": 0,
+       "created_at": "2025-01-01T00:30:00.250000000Z",
+       "last_seen_at": null,
+       "name": "iPad <1>",
+       "phone_id": "b",
+       "phone_noise_pub": "noise-b",
+       "phone_sign_pub": "sign-b",
+       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+       "push_default": "none",
+       "push_key": null,
+       "push_paused": true,
+       "push_paused_until": null
+      },
+      {
+       "api": 0,
+       "created_at": "2025-01-01T01:00:00.000000000Z",
+       "last_seen_at": "2025-01-01T01:00:00.000000000Z",
+       "name": "iPhone again",
+       "phone_id": "a",
+       "phone_noise_pub": "noise-a",
+       "phone_sign_pub": "sign-a",
+       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+       "push_default": "all",
+       "push_key": null,
+       "push_paused": false,
+       "push_paused_until": null
+      }
+     ]
+    },
+    {
+     "op": "Rows",
+     "args": [
+      "home.bus_events"
+     ],
+     "answer": [
+      {
+       "created_at": "2025-01-01T00:30:00Z",
+       "name": "phones.changed",
+       "payload": "",
+       "seq": 5,
+       "source": "",
+       "subject": "p"
+      },
+      {
+       "created_at": "2025-01-01T01:00:00Z",
+       "name": "phones.changed",
+       "payload": "",
+       "seq": 4,
+       "source": "",
+       "subject": "p"
+      },
+      {
+       "created_at": "nowTZ",
+       "name": "phones.changed",
+       "payload": "",
+       "seq": 1,
+       "source": "",
+       "subject": "p"
+      },
+      {
+       "created_at": "nowTZ",
+       "name": "phones.changed",
+       "payload": "",
+       "seq": 2,
+       "source": "",
+       "subject": "p"
+      },
+      {
+       "created_at": "nowTZ",
+       "name": "phones.changed",
+       "payload": "",
+       "seq": 3,
+       "source": "",
+       "subject": "p"
+      },
+      {
+       "created_at": "nowTZ",
+       "name": "phones.changed",
+       "payload": "",
+       "seq": 6,
+       "source": "",
+       "subject": "p"
+      }
+     ]
+    }
+   ],
+   "rows": {
+    "home.bus_events": [
+     {
+      "created_at": "2025-01-01T00:30:00Z",
+      "name": "phones.changed",
+      "payload": "",
+      "seq": 5,
+      "source": "",
+      "subject": "p"
+     },
+     {
+      "created_at": "2025-01-01T01:00:00Z",
+      "name": "phones.changed",
+      "payload": "",
+      "seq": 4,
+      "source": "",
+      "subject": "p"
+     },
+     {
+      "created_at": "nowTZ",
+      "name": "phones.changed",
+      "payload": "",
+      "seq": 1,
+      "source": "",
+      "subject": "p"
+     },
+     {
+      "created_at": "nowTZ",
+      "name": "phones.changed",
+      "payload": "",
+      "seq": 2,
+      "source": "",
+      "subject": "p"
+     },
+     {
+      "created_at": "nowTZ",
+      "name": "phones.changed",
+      "payload": "",
+      "seq": 3,
+      "source": "",
+      "subject": "p"
+     },
+     {
+      "created_at": "nowTZ",
+      "name": "phones.changed",
+      "payload": "",
+      "seq": 6,
+      "source": "",
+      "subject": "p"
+     }
+    ],
+    "home.phone_pairings": [
+     {
+      "api": 0,
+      "created_at": "0001-01-01T00:00:00Z",
+      "device_id": "z",
+      "device_noise_pub": "x6e6f6973652d7a",
+      "device_sign_pub": "x7369676e2d7a",
+      "last_seen_at": "0001-01-01T00:00:00Z",
+      "name": "no time",
+      "profile_id": "profile-work",
+      "push_default": "all",
+      "push_key": null,
+      "push_key_id": null,
+      "push_paused": 0,
+      "push_paused_until": ""
+     },
+     {
+      "api": 0,
+      "created_at": "2025-01-01T00:00:00Z",
+      "device_id": "a",
+      "device_noise_pub": "x6e6f6973652d61",
+      "device_sign_pub": "x7369676e2d61",
+      "last_seen_at": "2025-01-01T00:00:00Z",
+      "name": "iPhone",
+      "profile_id": "profile-work",
+      "push_default": "all",
+      "push_key": null,
+      "push_key_id": null,
+      "push_paused": 0,
+      "push_paused_until": ""
+     },
+     {
+      "api": 0,
+      "created_at": "2025-01-01T00:00:00Z",
+      "device_id": "x",
+      "device_noise_pub": "x6e6f6973652d78",
+      "device_sign_pub": "x7369676e2d78",
+      "last_seen_at": "2025-01-01T00:00:00Z",
+      "name": "n",
+      "profile_id": "nobody",
+      "push_default": "all",
+      "push_key": null,
+      "push_key_id": null,
+      "push_paused": 0,
+      "push_paused_until": ""
+     },
+     {
+      "api": 0,
+      "created_at": "2025-01-01T00:30:00.25Z",
+      "device_id": "b",
+      "device_noise_pub": "x6e6f6973652d62",
+      "device_sign_pub": "x7369676e2d62",
+      "last_seen_at": "0001-01-01T00:00:00Z",
+      "name": "iPad <1>",
+      "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+      "push_default": "none",
+      "push_key": null,
+      "push_key_id": null,
+      "push_paused": 1,
+      "push_paused_until": ""
+     },
+     {
+      "api": 0,
+      "created_at": "2025-01-01T01:00:00Z",
+      "device_id": "a",
+      "device_noise_pub": "x6e6f6973652d61",
+      "device_sign_pub": "x7369676e2d61",
+      "last_seen_at": "2025-01-01T01:00:00Z",
+      "name": "iPhone again",
+      "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+      "push_default": "all",
+      "push_key": null,
+      "push_key_id": null,
+      "push_paused": 0,
+      "push_paused_until": ""
+     }
+    ],
+    "home.sqlite_sequence": [
+     {
+      "name": "automation_definitions",
+      "seq": 0
+     },
+     {
+      "name": "bus_events",
+      "seq": 6
+     },
+     {
+      "name": "outpost_outbox",
+      "seq": 0
+     }
+    ]
+   }
+  },
+  {
+   "name": "damaged phones",
+   "seeds": [
+    {
+     "file": "home",
+     "sql": "INSERT INTO profiles (id, name, current_desktop_id, last_used_at, created_at) VALUES ('profile-work', 'Work', '', '', '2025-01-01T00:00:00Z')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO phone_pairings (device_id, profile_id, device_sign_pub, device_noise_pub, name, created_at, last_seen_at, push_default, push_paused, push_paused_until, push_key_id)\n\t\t\t\tVALUES ('d', 'profile-work', X'41', X'42', 'n', 'x', '', 'loud', 1, 'soon', X'43'), ('e', 'profile-work', X'41', X'42', 'n', '2025-01-01T02:00:00+02:00', '2025-01-01T00:00:00Z', 'none', 0, 'soon', NULL)"
+    }
+   ],
+   "calls": [
+    {
+     "op": "PhonePairings",
+     "args": [],
+     "answer": [
+      {
+       "api": 0,
+       "created_at": "2025-01-01T00:00:00.000000000Z",
+       "last_seen_at": "2025-01-01T00:00:00.000000000Z",
+       "name": "n",
+       "phone_id": "e",
+       "phone_noise_pub": "B",
+       "phone_sign_pub": "A",
+       "profile_id": "profile-work",
+       "push_default": "none",
+       "push_key": null,
+       "push_paused": false,
+       "push_paused_until": null
+      },
+      {
+       "api": 0,
+       "created_at": null,
+       "last_seen_at": null,
+       "name": "n",
+       "phone_id": "d",
+       "phone_noise_pub": "B",
+       "phone_sign_pub": "A",
+       "profile_id": "profile-work",
+       "push_default": "all",
+       "push_key": {
+        "id": "C",
+        "key": ""
+       },
+       "push_paused": true,
+       "push_paused_until": null
+      }
+     ]
+    },
+    {
+     "op": "PhonePairingsForProfile",
+     "args": [
+      "profile-work"
+     ],
+     "answer": [
+      {
+       "api": 0,
+       "created_at": "2025-01-01T00:00:00.000000000Z",
+       "last_seen_at": "2025-01-01T00:00:00.000000000Z",
+       "name": "n",
+       "phone_id": "e",
+       "phone_noise_pub": "B",
+       "phone_sign_pub": "A",
+       "profile_id": "profile-work",
+       "push_default": "none",
+       "push_key": null,
+       "push_paused": false,
+       "push_paused_until": null
+      },
+      {
+       "api": 0,
+       "created_at": null,
+       "last_seen_at": null,
+       "name": "n",
+       "phone_id": "d",
+       "phone_noise_pub": "B",
+       "phone_sign_pub": "A",
+       "profile_id": "profile-work",
+       "push_default": "all",
+       "push_key": {
+        "id": "C",
+        "key": ""
+       },
+       "push_paused": true,
+       "push_paused_until": null
+      }
+     ]
+    },
+    {
+     "op": "ActivePhonePairingsForProfile",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000",
+      "2025-01-01T00:00:00Z"
+     ],
+     "answer": []
+    },
+    {
+     "op": "ActivePhonePairings",
+     "args": [
+      "2025-01-01T00:00:00Z"
+     ],
+     "answer": [
+      {
+       "api": 0,
+       "created_at": "2025-01-01T00:00:00.000000000Z",
+       "last_seen_at": "2025-01-01T00:00:00.000000000Z",
+       "name": "n",
+       "phone_id": "e",
+       "phone_noise_pub": "B",
+       "phone_sign_pub": "A",
+       "profile_id": "profile-work",
+       "push_default": "none",
+       "push_key": null,
+       "push_paused": false,
+       "push_paused_until": null
+      },
+      {
+       "api": 0,
+       "created_at": null,
+       "last_seen_at": null,
+       "name": "n",
+       "phone_id": "d",
+       "phone_noise_pub": "B",
+       "phone_sign_pub": "A",
+       "profile_id": "profile-work",
+       "push_default": "all",
+       "push_key": {
+        "id": "C",
+        "key": ""
+       },
+       "push_paused": false,
+       "push_paused_until": null
+      }
+     ]
+    },
+    {
+     "op": "PhonePairings",
+     "args": [],
+     "answer": [
+      {
+       "api": 0,
+       "created_at": "2025-01-01T00:00:00.000000000Z",
+       "last_seen_at": "2025-01-01T00:00:00.000000000Z",
+       "name": "n",
+       "phone_id": "e",
+       "phone_noise_pub": "B",
+       "phone_sign_pub": "A",
+       "profile_id": "profile-work",
+       "push_default": "none",
+       "push_key": null,
+       "push_paused": false,
+       "push_paused_until": null
+      },
+      {
+       "api": 0,
+       "created_at": null,
+       "last_seen_at": null,
+       "name": "n",
+       "phone_id": "d",
+       "phone_noise_pub": "B",
+       "phone_sign_pub": "A",
+       "profile_id": "profile-work",
+       "push_default": "all",
+       "push_key": {
+        "id": "C",
+        "key": ""
+       },
+       "push_paused": false,
+       "push_paused_until": null
+      }
+     ]
+    }
+   ],
+   "rows": {
+    "home.phone_pairings": [
+     {
+      "api": 0,
+      "created_at": "2025-01-01T02:00:00+02:00",
+      "device_id": "e",
+      "device_noise_pub": "x42",
+      "device_sign_pub": "x41",
+      "last_seen_at": "2025-01-01T00:00:00Z",
+      "name": "n",
+      "profile_id": "profile-work",
+      "push_default": "none",
+      "push_key": null,
+      "push_key_id": null,
+      "push_paused": 0,
+      "push_paused_until": "soon"
+     },
+     {
+      "api": 0,
+      "created_at": "x",
+      "device_id": "d",
+      "device_noise_pub": "x42",
+      "device_sign_pub": "x41",
+      "last_seen_at": "",
+      "name": "n",
+      "profile_id": "profile-work",
+      "push_default": "loud",
+      "push_key": null,
+      "push_key_id": "x43",
+      "push_paused": 0,
+      "push_paused_until": ""
+     }
+    ]
+   }
+  },
+  {
+   "name": "bells",
+   "seeds": [
+    {
+     "file": "home",
+     "sql": "INSERT INTO profiles (id, name, current_desktop_id, last_used_at, created_at) VALUES ('profile-work', 'Work', '', '', '2025-01-01T00:00:00Z')"
+    }
+   ],
+   "calls": [
+    {
+     "op": "SetPhonePushBell",
+     "args": [
+      {
+       "DeviceID": "",
+       "Level": "attention",
+       "ProfileID": "profile-00000000-0000-0000-0000-000000000000",
+       "SessionID": "s-1"
+      }
+     ],
+     "answer": null
+    },
+    {
+     "op": "SetPhonePushBell",
+     "args": [
+      {
+       "DeviceID": "a",
+       "Level": "none",
+       "ProfileID": "profile-00000000-0000-0000-0000-000000000000",
+       "SessionID": "s-1",
+       "Until": "2025-01-01T00:30:00.25Z"
+      }
+     ],
+     "answer": null
+    },
+    {
+     "op": "SetPhonePushBell",
+     "args": [
+      {
+       "DeviceID": "b",
+       "Level": "all",
+       "ProfileID": "profile-00000000-0000-0000-0000-000000000000",
+       "SessionID": "s-1",
+       "Until": "2025-01-01T01:00:00Z"
+      }
+     ],
+     "answer": null
+    },
+    {
+     "op": "SetPhonePushBell",
+     "args": [
+      {
+       "DeviceID": "",
+       "Level": "none",
+       "ProfileID": "profile-00000000-0000-0000-0000-000000000000",
+       "SessionID": "s-2",
+       "Until": "2025-01-01T00:00:00Z"
+      }
+     ],
+     "answer": null
+    },
+    {
+     "op": "SetPhonePushBell",
+     "args": [
+      {
+       "DeviceID": "a",
+       "Level": "none",
+       "ProfileID": "profile-work",
+       "SessionID": "s-3"
+      }
+     ],
+     "answer": null
+    },
+    {
+     "op": "SetPhonePushBell",
+     "args": [
+      {
+       "DeviceID": "",
+       "Level": "attention",
+       "ProfileID": "profile-work",
+       "SessionID": "s-3"
+      }
+     ],
+     "answer": null
+    },
+    {
+     "op": "SetPhonePushBell",
+     "args": [
+      {
+       "DeviceID": "",
+       "Level": "all",
+       "ProfileID": "profile-work",
+       "SessionID": "s-1"
+      }
+     ],
+     "answer": null
+    },
+    {
+     "op": "SetPhonePushBell",
+     "args": [
+      {
+       "DeviceID": "",
+       "Level": "loud",
+       "ProfileID": "profile-00000000-0000-0000-0000-000000000000",
+       "SessionID": "s-1"
+      }
+     ],
+     "answer": {
+      "error": "invalid push level \"loud\""
+     }
+    },
+    {
+     "op": "SetPhonePushBell",
+     "args": [
+      {
+       "DeviceID": "",
+       "Level": "all",
+       "ProfileID": "",
+       "SessionID": "s-1"
+      }
+     ],
+     "answer": {
+      "error": "profile_id and session_id are required"
+     }
+    },
+    {
+     "op": "SetPhonePushBell",
+     "args": [
+      {
+       "DeviceID": "",
+       "Level": "all",
+       "ProfileID": "profile-00000000-0000-0000-0000-000000000000",
+       "SessionID": ""
+      }
+     ],
+     "answer": {
+      "error": "profile_id and session_id are required"
+     }
+    },
+    {
+     "op": "LivePhonePushBells",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000",
+      "2025-01-01T00:00:00Z"
+     ],
+     "answer": [
+      {
+       "device_id": "",
+       "level": "attention",
+       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+       "session_id": "s-1",
+       "until": null
+      },
+      {
+       "device_id": "a",
+       "level": "none",
+       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+       "session_id": "s-1",
+       "until": "2025-01-01T00:30:00.250000000Z"
+      },
+      {
+       "device_id": "b",
+       "level": "all",
+       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+       "session_id": "s-1",
+       "until": "2025-01-01T01:00:00.000000000Z"
+      }
+     ]
+    },
+    {
+     "op": "LivePhonePushBells",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000",
+      "2025-01-01T00:30:00.25Z"
+     ],
+     "answer": [
+      {
+       "device_id": "",
+       "level": "attention",
+       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+       "session_id": "s-1",
+       "until": null
+      },
+      {
+       "device_id": "b",
+       "level": "all",
+       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+       "session_id": "s-1",
+       "until": "2025-01-01T01:00:00.000000000Z"
+      }
+     ]
+    },
+    {
+     "op": "LiveSessionPhonePushBells",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000",
+      "s-1",
+      "2025-01-01T01:00:00Z"
+     ],
+     "answer": [
+      {
+       "device_id": "",
+       "level": "attention",
+       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+       "session_id": "s-1",
+       "until": null
+      }
+     ]
+    },
+    {
+     "op": "LiveSessionPhonePushBells",
+     "args": [
+      "profile-work",
+      "s-3",
+      "2025-01-01T01:00:00Z"
+     ],
+     "answer": [
+      {
+       "device_id": "",
+       "level": "attention",
+       "profile_id": "profile-work",
+       "session_id": "s-3",
+       "until": null
+      },
+      {
+       "device_id": "a",
+       "level": "none",
+       "profile_id": "profile-work",
+       "session_id": "s-3",
+       "until": null
+      }
+     ]
+    },
+    {
+     "op": "LivePhonePushBells",
+     "args": [
+      "nobody",
+      "2025-01-01T00:00:00Z"
+     ],
+     "answer": []
+    },
+    {
+     "op": "LiveAllPhonesSessionBells",
+     "args": [
+      "2025-01-01T00:00:00Z"
+     ],
+     "answer": {
+      "s-1": {
+       "device_id": "",
+       "level": "all",
+       "profile_id": "profile-work",
+       "session_id": "s-1",
+       "until": null
+      },
+      "s-3": {
+       "device_id": "",
+       "level": "attention",
+       "profile_id": "profile-work",
+       "session_id": "s-3",
+       "until": null
+      }
+     }
+    },
+    {
+     "op": "SetPhonePushBell",
+     "args": [
+      {
+       "DeviceID": "",
+       "Level": "none",
+       "ProfileID": "profile-00000000-0000-0000-0000-000000000000",
+       "SessionID": "s-1",
+       "Until": "2025-01-01T00:30:00.25Z"
+      }
+     ],
+     "answer": null
+    },
+    {
+     "op": "LiveAllPhonesSessionBells",
+     "args": [
+      "2025-01-01T01:00:00Z"
+     ],
+     "answer": {
+      "s-1": {
+       "device_id": "",
+       "level": "all",
+       "profile_id": "profile-work",
+       "session_id": "s-1",
+       "until": null
+      },
+      "s-3": {
+       "device_id": "",
+       "level": "attention",
+       "profile_id": "profile-work",
+       "session_id": "s-3",
+       "until": null
+      }
+     }
+    },
+    {
+     "op": "LivePhonePushBells",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000",
+      ""
+     ],
+     "answer": []
+    },
+    {
+     "op": "ClearPhonePushBell",
+     "args": [
+      "profile-work",
+      "a",
+      "s-3"
+     ],
+     "answer": true
+    },
+    {
+     "op": "ClearPhonePushBell",
+     "args": [
+      "profile-work",
+      "a",
+      "s-3"
+     ],
+     "answer": false
+    },
+    {
+     "op": "ClearPhonePushBell",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000",
+      "",
+      "nobody"
+     ],
+     "answer": false
+    }
+   ],
+   "rows": {
+    "home.phone_push_bells": [
+     {
+      "device_id": "",
+      "level": "all",
+      "profile_id": "profile-work",
+      "session_id": "s-1",
+      "until": ""
+     },
+     {
+      "device_id": "",
+      "level": "attention",
+      "profile_id": "profile-work",
+      "session_id": "s-3",
+      "until": ""
+     }
+    ]
+   }
+  },
+  {
+   "name": "a damaged bell",
+   "seeds": [
+    {
+     "file": "home",
+     "sql": "INSERT INTO phone_push_bells VALUES ('profile-work', '', 's', 'loud', 'soon'), ('profile-work', 'a', 's', 'loud', '')"
+    }
+   ],
+   "calls": [
+    {
+     "op": "LiveSessionPhonePushBells",
+     "args": [
+      "profile-work",
+      "s",
+      "2025-01-01T00:00:00Z"
+     ],
+     "answer": [
+      {
+       "device_id": "a",
+       "level": "loud",
+       "profile_id": "profile-work",
+       "session_id": "s",
+       "until": null
+      }
+     ]
+    },
+    {
+     "op": "Rows",
+     "args": [
+      "home.phone_push_bells"
+     ],
+     "answer": [
+      {
+       "device_id": "a",
+       "level": "loud",
+       "profile_id": "profile-work",
+       "session_id": "s",
+       "until": ""
+      }
+     ]
+    }
+   ],
+   "rows": {
+    "home.phone_push_bells": [
+     {
+      "device_id": "a",
+      "level": "loud",
+      "profile_id": "profile-work",
+      "session_id": "s",
+      "until": ""
+     }
+    ]
+   }
+  },
+  {
+   "name": "what was sent to phones",
+   "seeds": [
+    {
+     "file": "home",
+     "sql": "INSERT INTO profiles (id, name, current_desktop_id, last_used_at, created_at) VALUES ('profile-work', 'Work', '', '', '2025-01-01T00:00:00Z')"
+    }
+   ],
+   "calls": [
+    {
+     "op": "AddPhonePairing",
+     "args": [
+      {
+       "CreatedAt": "2025-01-01T00:00:00Z",
+       "Name": "iPhone",
+       "PhoneID": "a",
+       "PhoneNoisePub": "noise-a",
+       "PhoneSignPub": "sign-a",
+       "ProfileID": "profile-00000000-0000-0000-0000-000000000000"
+      }
+     ],
+     "answer": null
+    },
+    {
+     "op": "SetPhonePushBell",
+     "args": [
+      {
+       "DeviceID": "a",
+       "Level": "none",
+       "ProfileID": "profile-00000000-0000-0000-0000-000000000000",
+       "SessionID": "s-1"
+      }
+     ],
+     "answer": null
+    },
+    {
+     "op": "SetPhonePushBell",
+     "args": [
+      {
+       "DeviceID": "a",
+       "Level": "none",
+       "ProfileID": "profile-work",
+       "SessionID": "s-1"
+      }
+     ],
+     "answer": null
+    },
+    {
+     "op": "RecordSentPhonePush",
+     "args": [
+      {
+       "ID": "s:one",
+       "InlineReply": false,
+       "PhoneID": "a",
+       "ProfileID": "profile-00000000-0000-0000-0000-000000000000",
+       "SentAtMs": 1000,
+       "SessionID": "one"
+      }
+     ],
+     "answer": null
+    },
+    {
+     "op": "RecordSentPhonePush",
+     "args": [
+      {
+       "ID": "s:one",
+       "InlineReply": true,
+       "PhoneID": "b",
+       "ProfileID": "profile-00000000-0000-0000-0000-000000000000",
+       "SentAtMs": 1000,
+       "SessionID": "one"
+      }
+     ],
+     "answer": null
+    },
+    {
+     "op": "RecordSentPhonePush",
+     "args": [
+      {
+       "ID": "a:ask",
+       "InlineReply": false,
+       "PhoneID": "a",
+       "ProfileID": "profile-00000000-0000-0000-0000-000000000000",
+       "SentAtMs": 1500,
+       "SessionID": "one"
+      }
+     ],
+     "answer": null
+    },
+    {
+     "op": "RecordSentPhonePush",
+     "args": [
+      {
+       "ID": "s:two",
+       "InlineReply": false,
+       "PhoneID": "a",
+       "ProfileID": "profile-work",
+       "SentAtMs": 2000,
+       "SessionID": "two"
+      }
+     ],
+     "answer": null
+    },
+    {
+     "op": "RecordSentPhonePush",
+     "args": [
+      {
+       "ID": "s:stale",
+       "InlineReply": false,
+       "PhoneID": "b",
+       "ProfileID": "profile-00000000-0000-0000-0000-000000000000",
+       "SentAtMs": 500,
+       "SessionID": "stale"
+      }
+     ],
+     "answer": null
+    },
+    {
+     "op": "RecordSentPhonePush",
+     "args": [
+      {
+       "ID": "s;no",
+       "InlineReply": false,
+       "PhoneID": "b",
+       "ProfileID": "profile-00000000-0000-0000-0000-000000000000",
+       "SentAtMs": 3000,
+       "SessionID": "x"
+      }
+     ],
+     "answer": null
+    },
+    {
+     "op": "RecordSentPhonePush",
+     "args": [
+      {
+       "ID": "s:one",
+       "InlineReply": true,
+       "PhoneID": "a",
+       "ProfileID": "profile-00000000-0000-0000-0000-000000000000",
+       "SentAtMs": 1200,
+       "SessionID": "one <2>"
+      }
+     ],
+     "answer": null
+    },
+    {
+     "op": "SentPhonePushesForID",
+     "args": [
+      "s:one"
+     ],
+     "answer": [
+      {
+       "id": "s:one",
+       "inline_reply": true,
+       "phone_id": "a",
+       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+       "sent_at_ms": 1200,
+       "session_id": "one <2>"
+      },
+      {
+       "id": "s:one",
+       "inline_reply": true,
+       "phone_id": "b",
+       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+       "sent_at_ms": 1000,
+       "session_id": "one"
+      }
+     ]
+    },
+    {
+     "op": "SentPhonePushesForID",
+     "args": [
+      "nobody"
+     ],
+     "answer": []
+    },
+    {
+     "op": "SentSessionPhonePushes",
+     "args": [],
+     "answer": [
+      {
+       "id": "s:one",
+       "inline_reply": true,
+       "phone_id": "a",
+       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+       "sent_at_ms": 1200,
+       "session_id": "one <2>"
+      },
+      {
+       "id": "s:one",
+       "inline_reply": true,
+       "phone_id": "b",
+       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+       "sent_at_ms": 1000,
+       "session_id": "one"
+      },
+      {
+       "id": "s:stale",
+       "inline_reply": false,
+       "phone_id": "b",
+       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+       "sent_at_ms": 500,
+       "session_id": "stale"
+      },
+      {
+       "id": "s:two",
+       "inline_reply": false,
+       "phone_id": "a",
+       "profile_id": "profile-work",
+       "sent_at_ms": 2000,
+       "session_id": "two"
+      }
+     ]
+    },
+    {
+     "op": "PruneSentPhonePushesBefore",
+     "args": [
+      1000
+     ],
+     "answer": null
+    },
+    {
+     "op": "SentSessionPhonePushes",
+     "args": [],
+     "answer": [
+      {
+       "id": "s:one",
+       "inline_reply": true,
+       "phone_id": "a",
+       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+       "sent_at_ms": 1200,
+       "session_id": "one <2>"
+      },
+      {
+       "id": "s:one",
+       "inline_reply": true,
+       "phone_id": "b",
+       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+       "sent_at_ms": 1000,
+       "session_id": "one"
+      },
+      {
+       "id": "s:two",
+       "inline_reply": false,
+       "phone_id": "a",
+       "profile_id": "profile-work",
+       "sent_at_ms": 2000,
+       "session_id": "two"
+      }
+     ]
+    },
+    {
+     "op": "RemovePhonePairing",
+     "args": [
+      "a",
+      "profile-00000000-0000-0000-0000-000000000000",
+      {
+       "name": "phones.changed",
+       "subject": "p"
+      }
+     ],
+     "answer": true
+    },
+    {
+     "op": "RemovePhonePairing",
+     "args": [
+      "a",
+      "profile-00000000-0000-0000-0000-000000000000",
+      {
+       "name": "phones.changed",
+       "subject": "p"
+      }
+     ],
+     "answer": false
+    },
+    {
+     "op": "RemovePhonePairing",
+     "args": [
+      "b",
+      "profile-00000000-0000-0000-0000-000000000000"
+     ],
+     "answer": false
+    },
+    {
+     "op": "SentPhonePushesForID",
+     "args": [
+      "s:one"
+     ],
+     "answer": []
+    },
+    {
+     "op": "SentPhonePushesForID",
+     "args": [
+      "s:two"
+     ],
+     "answer": [
+      {
+       "id": "s:two",
+       "inline_reply": false,
+       "phone_id": "a",
+       "profile_id": "profile-work",
+       "sent_at_ms": 2000,
+       "session_id": "two"
+      }
+     ]
+    },
+    {
+     "op": "DeleteSentPhonePush",
+     "args": [
+      "s:one",
+      "profile-00000000-0000-0000-0000-000000000000",
+      "b"
+     ],
+     "answer": null
+    },
+    {
+     "op": "DeleteSentPhonePush",
+     "args": [
+      "s:one",
+      "profile-00000000-0000-0000-0000-000000000000",
+      "b"
+     ],
+     "answer": null
+    },
+    {
+     "op": "SentPhonePushesForID",
+     "args": [
+      "s:one"
+     ],
+     "answer": []
+    }
+   ],
+   "rows": {
+    "home.bus_events": [
+     {
+      "created_at": "nowTZ",
+      "name": "phones.changed",
+      "payload": "",
+      "seq": 1,
+      "source": "",
+      "subject": "p"
+     }
+    ],
+    "home.phone_push_bells": [
+     {
+      "device_id": "a",
+      "level": "none",
+      "profile_id": "profile-work",
+      "session_id": "s-1",
+      "until": ""
+     }
+    ],
+    "home.sent_phone_pushes": [
+     {
+      "id": "s:two",
+      "inline_reply": 0,
+      "phone_id": "a",
+      "profile_id": "profile-work",
+      "sent_at_ms": 2000,
+      "session_id": "two"
+     }
+    ],
+    "home.sqlite_sequence": [
+     {
+      "name": "automation_definitions",
+      "seq": 0
+     },
+     {
+      "name": "bus_events",
+      "seq": 1
+     },
+     {
+      "name": "outpost_outbox",
+      "seq": 0
+     }
+    ]
+   }
+  },
+  {
+   "name": "held pushes",
+   "seeds": null,
+   "calls": [
+    {
+     "op": "HeldPhonePushes",
+     "args": [],
+     "answer": []
+    },
+    {
+     "op": "HoldPhonePush",
+     "args": [
+      {
+       "Episode": "e-1",
+       "Fact": "state",
+       "Kind": "kind <1>",
+       "StateSince": "2025-01-01T00:30:00.25Z",
+       "Subject": "s-1",
+       "TurnOpenedAt": "2025-01-01T00:00:00Z"
+      }
+     ],
+     "answer": null
+    },
+    {
+     "op": "HoldPhonePush",
+     "args": [
+      {
+       "Episode": "",
+       "Fact": "ask",
+       "Kind": "kind <1>",
+       "Subject": "a-1"
+      }
+     ],
+     "answer": null
+    },
+    {
+     "op": "HoldPhonePush",
+     "args": [
+      {
+       "Episode": "e-2",
+       "Fact": "state",
+       "Kind": "kind <1>",
+       "Subject": "s-2",
+       "TurnOpenedAt": "2025-01-01T02:00:00.5+02:00"
+      }
+     ],
+     "answer": null
+    },
+    {
+     "op": "HoldPhonePush",
+     "args": [
+      {
+       "Episode": "e-3",
+       "Fact": "state",
+       "Kind": "kind <1>",
+       "StateSince": "2025-01-01T00:00:00Z",
+       "Subject": "s-1"
+      }
+     ],
+     "answer": null
+    },
+    {
+     "op": "HeldPhonePushes",
+     "args": [],
+     "answer": [
+      {
+       "episode": "e-3",
+       "fact": "state",
+       "kind": "kind <1>",
+       "state_since": "2025-01-01T00:00:00.000000000Z",
+       "subject": "s-1",
+       "turn_opened_at": null
+      },
+      {
+       "episode": "",
+       "fact": "ask",
+       "kind": "kind <1>",
+       "state_since": null,
+       "subject": "a-1",
+       "turn_opened_at": null
+      },
+      {
+       "episode": "e-2",
+       "fact": "state",
+       "kind": "kind <1>",
+       "state_since": null,
+       "subject": "s-2",
+       "turn_opened_at": "2025-01-01T00:00:00.500000000Z"
+      }
+     ]
+    },
+    {
+     "op": "ForgetHeldPhonePush",
+     "args": [
+      "state",
+      "s-2"
+     ],
+     "answer": null
+    },
+    {
+     "op": "ForgetHeldPhonePush",
+     "args": [
+      "state",
+      "s-2"
+     ],
+     "answer": null
+    },
+    {
+     "op": "HeldPhonePushes",
+     "args": [],
+     "answer": [
+      {
+       "episode": "e-3",
+       "fact": "state",
+       "kind": "kind <1>",
+       "state_since": "2025-01-01T00:00:00.000000000Z",
+       "subject": "s-1",
+       "turn_opened_at": null
+      },
+      {
+       "episode": "",
+       "fact": "ask",
+       "kind": "kind <1>",
+       "state_since": null,
+       "subject": "a-1",
+       "turn_opened_at": null
+      }
+     ]
+    },
+    {
+     "op": "ForgetHeldPhonePushes",
+     "args": [],
+     "answer": null
+    },
+    {
+     "op": "HeldPhonePushes",
+     "args": [],
+     "answer": []
+    }
+   ],
+   "rows": {}
+  },
+  {
+   "name": "a damaged held push",
+   "seeds": [
+    {
+     "file": "home",
+     "sql": "INSERT INTO held_phone_pushes VALUES ('f', 's', 'k', '', 'soon', '')"
+    }
+   ],
+   "calls": [
+    {
+     "op": "HeldPhonePushes",
+     "args": [],
+     "answer": [
+      {
+       "episode": "",
+       "fact": "f",
+       "kind": "k",
+       "state_since": null,
+       "subject": "s",
+       "turn_opened_at": null
+      }
+     ]
+    }
+   ],
+   "rows": {}
+  },
+  {
+   "name": "secrets without a keychain",
+   "seeds": [
+    {
+     "file": "home",
+     "sql": "INSERT INTO outpost_outbox (host, tbl, key) VALUES ('box', 'settings', 'x')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO machines (id, name, transport, destination, added_at) VALUES ('box', 'box', 'ssh', 'me@box', '2025-01-01T00:00:00Z')"
+    }
+   ],
+   "calls": [
+    {
+     "op": "KeychainDaemonID",
+     "args": [],
+     "answer": ""
+    },
+    {
+     "op": "Secret",
+     "args": [
+      "brout.secrets"
+     ],
+     "answer": ""
+    },
+    {
+     "op": "SetSecret",
+     "args": [
+      "brout.secrets",
+      ""
+     ],
+     "answer": ""
+    },
+    {
+     "op": "SetSecret",
+     "args": [
+      "brout.secrets",
+      "s <1>&"
+     ],
+     "answer": "set (attn database)"
+    },
+    {
+     "op": "GetSetting",
+     "args": [
+      "brout.secrets"
+     ],
+     "answer": "set (attn database)"
+    },
+    {
+     "op": "Secret",
+     "args": [
+      "brout.secrets"
+     ],
+     "answer": "s <1>&"
+    },
+    {
+     "op": "SetSecret",
+     "args": [
+      "attnx.openai_key",
+      "o"
+     ],
+     "answer": "set (attn database)"
+    },
+    {
+     "op": "SetSecret",
+     "args": [
+      "brout.secrets",
+      "again"
+     ],
+     "answer": "set (attn database)"
+    },
+    {
+     "op": "Secret",
+     "args": [
+      "brout.secrets"
+     ],
+     "answer": "again"
+    },
+    {
+     "op": "Secret",
+     "args": [
+      "attnx.openai_key"
+     ],
+     "answer": "o"
+    },
+    {
+     "op": "Secret",
+     "args": [
+      "nothing"
+     ],
+     "answer": ""
+    },
+    {
+     "op": "SetSecret",
+     "args": [
+      "brout.secrets",
+      ""
+     ],
+     "answer": ""
+    },
+    {
+     "op": "Secret",
+     "args": [
+      "brout.secrets"
+     ],
+     "answer": ""
+    },
+    {
+     "op": "GetSetting",
+     "args": [
+      "brout.secrets"
+     ],
+     "answer": ""
+    },
+    {
+     "op": "Rows",
+     "args": [
+      "home.outpost_outbox"
+     ],
+     "answer": [
+      {
+       "host": "box",
+       "id": 1,
+       "key": "x",
+       "tbl": "settings"
+      },
+      {
+       "host": "box",
+       "id": 4,
+       "key": "attnx.openai_key",
+       "tbl": "settings"
+      },
+      {
+       "host": "box",
+       "id": 6,
+       "key": "brout.secrets",
+       "tbl": "settings"
+      }
+     ]
+    }
+   ],
+   "rows": {
+    "home.outpost_outbox": [
+     {
+      "host": "box",
+      "id": 1,
+      "key": "x",
+      "tbl": "settings"
+     },
+     {
+      "host": "box",
+      "id": 4,
+      "key": "attnx.openai_key",
+      "tbl": "settings"
+     },
+     {
+      "host": "box",
+      "id": 6,
+      "key": "brout.secrets",
+      "tbl": "settings"
+     }
+    ],
+    "home.secrets": [
+     {
+      "key": "attnx.openai_key",
+      "value": "o"
+     }
+    ],
+    "home.settings": [
+     {
+      "key": "attnx.openai_key",
+      "value": "set (attn database)"
+     },
+     {
+      "key": "brout.secrets",
+      "value": ""
+     }
+    ],
+    "home.sqlite_sequence": [
+     {
+      "name": "automation_definitions",
+      "seq": 0
+     },
+     {
+      "name": "outpost_outbox",
+      "seq": 6
+     }
+    ]
+   }
+  },
+  {
+   "name": "secrets while the home is fenced",
+   "seeds": null,
+   "calls": [
+    {
+     "op": "SetSecret",
+     "args": [
+      "brout.secrets",
+      "kept"
+     ],
+     "answer": "set (attn database)"
+    },
+    {
+     "op": "Home.Fence",
+     "args": [],
+     "answer": null
+    },
+    {
+     "op": "SetSecret",
+     "args": [
+      "brout.secrets",
+      "new"
+     ],
+     "answer": {
+      "error": "the home is moving; this database takes no writes until the move ends"
+     }
+    },
+    {
+     "op": "SetSecret",
+     "args": [
+      "brout.secrets",
+      ""
+     ],
+     "answer": {
+      "error": "the home is moving; this database takes no writes until the move ends"
+     }
+    },
+    {
+     "op": "Secret",
+     "args": [
+      "brout.secrets"
+     ],
+     "answer": "kept"
+    },
+    {
+     "op": "Lift",
+     "args": [],
+     "answer": null
+    },
+    {
+     "op": "SetSecret",
+     "args": [
+      "brout.secrets",
+      "new"
+     ],
+     "answer": "set (attn database)"
+    },
+    {
+     "op": "Secret",
+     "args": [
+      "brout.secrets"
+     ],
+     "answer": "new"
+    }
+   ],
+   "rows": {
+    "home.secrets": [
+     {
+      "key": "brout.secrets",
+      "value": "new"
+     }
+    ],
+    "home.settings": [
+     {
+      "key": "brout.secrets",
+      "value": "set (attn database)"
+     }
+    ]
+   }
+  },
+  {
+   "name": "secrets in a keychain that is not there",
+   "seeds": null,
+   "calls": [
+    {
+     "op": "SetSettingChecked",
+     "args": [
+      "brout.secrets",
+      "set (keychain)"
+     ],
+     "answer": null
+    },
+    {
+     "op": "Secret",
+     "args": [
+      "brout.secrets"
+     ],
+     "answer": {
+      "error": "brout.secrets is in the keychain, and attn finds no keychain on this machine"
+     }
+    },
+    {
+     "op": "SetSecret",
+     "args": [
+      "brout.secrets",
+      ""
+     ],
+     "answer": {
+      "error": "brout.secrets is in the keychain, and attn finds no keychain on this machine to delete it from"
+     }
+    },
+    {
+     "op": "SetSecret",
+     "args": [
+      "brout.secrets",
+      "v"
+     ],
+     "answer": {
+      "error": "brout.secrets is in the keychain, and attn finds no keychain on this machine to replace it"
+     }
+    },
+    {
+     "op": "GetSetting",
+     "args": [
+      "brout.secrets"
+     ],
+     "answer": "set (keychain)"
+    },
+    {
+     "op": "SetSettingChecked",
+     "args": [
+      "brout.secrets",
+      "set (attn database)"
+     ],
+     "answer": null
+    },
+    {
+     "op": "Secret",
+     "args": [
+      "brout.secrets"
+     ],
+     "answer": ""
+    }
+   ],
+   "rows": {
+    "home.settings": [
+     {
+      "key": "brout.secrets",
+      "value": "set (attn database)"
+     }
+    ]
+   }
+  },
+  {
+   "name": "an update and who asked for it",
+   "seeds": null,
+   "calls": [
+    {
+     "op": "LatestUpdateRun",
+     "args": [],
+     "answer": null
+    },
+    {
+     "op": "PendingUpdateRequests",
+     "args": [],
+     "answer": []
+    },
+    {
+     "op": "AddUpdateRequest",
+     "args": [
+      {
+       "ID": "r-2",
+       "NotificationID": "n-r-2",
+       "ProfileID": "profile-00000000-0000-0000-0000-000000000000",
+       "Reason": "why <r-2>",
+       "Requester": "s-b"
+      },
+      "pending",
+      "",
+      "2025-01-01T00:30:00.000000001Z"
+     ],
+     "answer": null
+    },
+    {
+     "op": "AddUpdateRequest",
+     "args": [
+      {
+       "ID": "r-1",
+       "NotificationID": "n-r-1",
+       "ProfileID": "profile-00000000-0000-0000-0000-000000000000",
+       "Reason": "why <r-1>",
+       "Requester": "s-a"
+      },
+      "pending",
+      "",
+      "2025-01-01T00:00:00Z"
+     ],
+     "answer": null
+    },
+    {
+     "op": "AddUpdateRequest",
+     "args": [
+      {
+       "ID": "r-3",
+       "NotificationID": "n-r-3",
+       "ProfileID": "profile-work",
+       "Reason": "why <r-3>",
+       "Requester": "s-a"
+      },
+      "pending",
+      "",
+      "2025-01-01T00:00:00Z"
+     ],
+     "answer": null
+    },
+    {
+     "op": "AddUpdateRequest",
+     "args": [
+      {
+       "ID": "r-4",
+       "NotificationID": "n-r-4",
+       "ProfileID": "profile-work",
+       "Reason": "why <r-4>",
+       "Requester": ""
+      },
+      "pending",
+      "",
+      "2025-01-01T00:00:00Z"
+     ],
+     "answer": null
+    },
+    {
+     "op": "AddUpdateRequest",
+     "args": [
+      {
+       "ID": "r-5",
+       "NotificationID": "n-r-5",
+       "ProfileID": "profile-work",
+       "Reason": "why <r-5>",
+       "Requester": "s-c"
+      },
+      "declined",
+      "",
+      "2025-01-01T00:00:00Z"
+     ],
+     "answer": null
+    },
+    {
+     "op": "AddUpdateRequest",
+     "args": [
+      {
+       "ID": "r-1",
+       "NotificationID": "n-r-1",
+       "ProfileID": "profile-00000000-0000-0000-0000-000000000000",
+       "Reason": "why <r-1>",
+       "Requester": "again"
+      },
+      "pending",
+      "",
+      "2025-01-01T00:00:00Z"
+     ],
+     "answer": {
+      "error": "store: add update request: UNIQUE constraint failed: update_requests.id"
+     }
+    },
+    {
+     "op": "PendingUpdateRequests",
+     "args": [],
+     "answer": [
+      {
+       "id": "r-1",
+       "notification_id": "n-r-1",
+       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+       "reason": "why <r-1>",
+       "requester": "s-a"
+      },
+      {
+       "id": "r-3",
+       "notification_id": "n-r-3",
+       "profile_id": "profile-work",
+       "reason": "why <r-3>",
+       "requester": "s-a"
+      },
+      {
+       "id": "r-4",
+       "notification_id": "n-r-4",
+       "profile_id": "profile-work",
+       "reason": "why <r-4>",
+       "requester": ""
+      },
+      {
+       "id": "r-2",
+       "notification_id": "n-r-2",
+       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+       "reason": "why <r-2>",
+       "requester": "s-b"
+      }
+     ]
+    },
+    {
+     "op": "DeclinePendingUpdateRequests",
+     "args": [
+      "nobody"
+     ],
+     "answer": null
+    },
+    {
+     "op": "DeclinePendingUpdateRequests",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000"
+     ],
+     "answer": null
+    },
+    {
+     "op": "PendingUpdateRequests",
+     "args": [],
+     "answer": [
+      {
+       "id": "r-3",
+       "notification_id": "n-r-3",
+       "profile_id": "profile-work",
+       "reason": "why <r-3>",
+       "requester": "s-a"
+      },
+      {
+       "id": "r-4",
+       "notification_id": "n-r-4",
+       "profile_id": "profile-work",
+       "reason": "why <r-4>",
+       "requester": ""
+      }
+     ]
+    },
+    {
+     "op": "CreateUpdateRun",
+     "args": [
+      "u-1",
+      "app",
+      "checking",
+      "/log <1>",
+      "2025-01-01T00:00:00Z"
+     ],
+     "answer": {
+      "created_at": "2025-01-01T00:00:00.000000000Z",
+      "finished_at": null,
+      "id": "u-1",
+      "install_kind": "app",
+      "log_path": "/log <1>",
+      "outcome": "",
+      "outposts": [],
+      "phase": "checking",
+      "requesters": [],
+      "target_build": ""
+     }
+    },
+    {
+     "op": "CreateUpdateRun",
+     "args": [
+      "u-1",
+      "app",
+      "checking",
+      "/log",
+      "2025-01-01T00:00:00Z"
+     ],
+     "answer": {
+      "error": "store: create update run: UNIQUE constraint failed: update_runs.id"
+     }
+    },
+    {
+     "op": "LatestUpdateRun",
+     "args": [],
+     "answer": {
+      "created_at": "2025-01-01T00:00:00.000000000Z",
+      "finished_at": null,
+      "id": "u-1",
+      "install_kind": "app",
+      "log_path": "/log <1>",
+      "outcome": "",
+      "outposts": [],
+      "phase": "checking",
+      "requesters": [],
+      "target_build": ""
+     }
+    },
+    {
+     "op": "AttachPendingUpdateRequests",
+     "args": [
+      "u-1"
+     ],
+     "answer": null
+    },
+    {
+     "op": "PendingUpdateRequests",
+     "args": [],
+     "answer": []
+    },
+    {
+     "op": "SetUpdateRunPhase",
+     "args": [
+      "u-1",
+      "building"
+     ],
+     "answer": null
+    },
+    {
+     "op": "SetUpdateRunPhase",
+     "args": [
+      "nobody",
+      "building"
+     ],
+     "answer": null
+    },
+    {
+     "op": "SetUpdateRunTarget",
+     "args": [
+      "u-1",
+      "1.2.3"
+     ],
+     "answer": null
+    },
+    {
+     "op": "SetUpdateRunTarget",
+     "args": [
+      "nobody",
+      "1"
+     ],
+     "answer": null
+    },
+    {
+     "op": "SetUpdateRunOutpost",
+     "args": [
+      "u-1",
+      {
+       "Action": "a",
+       "Build": "b",
+       "Detail": "d <o-3>",
+       "ID": "o-3",
+       "Name": "c",
+       "Reason": "r",
+       "Role": "",
+       "State": "staging"
+      }
+     ],
+     "answer": null
+    },
+    {
+     "op": "SetUpdateRunOutpost",
+     "args": [
+      "u-1",
+      {
+       "Action": "a",
+       "Build": "b",
+       "Detail": "d <o-2>",
+       "ID": "o-2",
+       "Name": "b",
+       "Reason": "r",
+       "Role": "outpost",
+       "State": "staged"
+      }
+     ],
+     "answer": null
+    },
+    {
+     "op": "SetUpdateRunOutpost",
+     "args": [
+      "u-1",
+      {
+       "Action": "a",
+       "Build": "b",
+       "Detail": "d <o-1>",
+       "ID": "o-1",
+       "Name": "b",
+       "Reason": "r",
+       "Role": "outpost",
+       "State": "done"
+      }
+     ],
+     "answer": null
+    },
+    {
+     "op": "SetUpdateRunOutpost",
+     "args": [
+      "u-1",
+      {
+       "Action": "a",
+       "Build": "b",
+       "Detail": "d <app>",
+       "ID": "app",
+       "Name": "z",
+       "Reason": "r",
+       "Role": "app_machine",
+       "State": "staged"
+      }
+     ],
+     "answer": null
+    },
+    {
+     "op": "SetUpdateRunOutpost",
+     "args": [
+      "u-1",
+      {
+       "Action": "a",
+       "Build": "b",
+       "Detail": "d <home>",
+       "ID": "home",
+       "Name": "y",
+       "Reason": "r",
+       "Role": "home",
+       "State": "switching"
+      }
+     ],
+     "answer": null
+    },
+    {
+     "op": "SetUpdateRunOutpost",
+     "args": [
+      "u-1",
+      {
+       "Action": "a",
+       "Build": "b",
+       "Detail": "d <o-2>",
+       "ID": "o-2",
+       "Name": "a",
+       "Reason": "r",
+       "Role": "",
+       "State": "failed"
+      }
+     ],
+     "answer": null
+    },
+    {
+     "op": "LatestUpdateRun",
+     "args": [],
+     "answer": {
+      "created_at": "2025-01-01T00:00:00.000000000Z",
+      "finished_at": null,
+      "id": "u-1",
+      "install_kind": "app",
+      "log_path": "/log <1>",
+      "outcome": "",
+      "outposts": [
+       {
+        "action": "a",
+        "build": "b",
+        "detail": "d <home>",
+        "id": "home",
+        "name": "y",
+        "reason": "r",
+        "role": "home",
+        "state": "switching"
+       },
+       {
+        "action": "a",
+        "build": "b",
+        "detail": "d <app>",
+        "id": "app",
+        "name": "z",
+        "reason": "r",
+        "role": "app_machine",
+        "state": "staged"
+       },
+       {
+        "action": "a",
+        "build": "b",
+        "detail": "d <o-2>",
+        "id": "o-2",
+        "name": "a",
+        "reason": "r",
+        "role": "outpost",
+        "state": "failed"
+       },
+       {
+        "action": "a",
+        "build": "b",
+        "detail": "d <o-1>",
+        "id": "o-1",
+        "name": "b",
+        "reason": "r",
+        "role": "outpost",
+        "state": "done"
+       },
+       {
+        "action": "a",
+        "build": "b",
+        "detail": "d <o-3>",
+        "id": "o-3",
+        "name": "c",
+        "reason": "r",
+        "role": "outpost",
+        "state": "staging"
+       }
+      ],
+      "phase": "building",
+      "requesters": [
+       "s-a"
+      ],
+      "target_build": "1.2.3"
+     }
+    },
+    {
+     "op": "FinishUpdateRun",
+     "args": [
+      "u-1",
+      "done",
+      "ok",
+      "2025-01-01T00:30:00.000000001Z"
+     ],
+     "answer": null
+    },
+    {
+     "op": "FinishUpdateRun",
+     "args": [
+      "nobody",
+      "done",
+      "ok",
+      "2025-01-01T00:30:00.000000001Z"
+     ],
+     "answer": null
+    },
+    {
+     "op": "LatestUpdateRun",
+     "args": [],
+     "answer": {
+      "created_at": "2025-01-01T00:00:00.000000000Z",
+      "finished_at": "2025-01-01T00:30:00.000000001Z",
+      "id": "u-1",
+      "install_kind": "app",
+      "log_path": "/log <1>",
+      "outcome": "ok",
+      "outposts": [
+       {
+        "action": "a",
+        "build": "b",
+        "detail": "d <home>",
+        "id": "home",
+        "name": "y",
+        "reason": "r",
+        "role": "home",
+        "state": "switching"
+       },
+       {
+        "action": "a",
+        "build": "b",
+        "detail": "d <app>",
+        "id": "app",
+        "name": "z",
+        "reason": "r",
+        "role": "app_machine",
+        "state": "staged"
+       },
+       {
+        "action": "a",
+        "build": "b",
+        "detail": "d <o-2>",
+        "id": "o-2",
+        "name": "a",
+        "reason": "r",
+        "role": "outpost",
+        "state": "failed"
+       },
+       {
+        "action": "a",
+        "build": "b",
+        "detail": "d <o-1>",
+        "id": "o-1",
+        "name": "b",
+        "reason": "r",
+        "role": "outpost",
+        "state": "done"
+       },
+       {
+        "action": "a",
+        "build": "b",
+        "detail": "d <o-3>",
+        "id": "o-3",
+        "name": "c",
+        "reason": "r",
+        "role": "outpost",
+        "state": "staging"
+       }
+      ],
+      "phase": "done",
+      "requesters": [
+       "s-a"
+      ],
+      "target_build": "1.2.3"
+     }
+    },
+    {
+     "op": "CreateUpdateRun",
+     "args": [
+      "u-0",
+      "source",
+      "checking",
+      "",
+      "2025-01-01T00:30:00.000000001Z"
+     ],
+     "answer": {
+      "created_at": "2025-01-01T00:30:00.000000001Z",
+      "finished_at": null,
+      "id": "u-0",
+      "install_kind": "source",
+      "log_path": "",
+      "outcome": "",
+      "outposts": [],
+      "phase": "checking",
+      "requesters": [],
+      "target_build": ""
+     }
+    },
+    {
+     "op": "LatestUpdateRun",
+     "args": [],
+     "answer": {
+      "created_at": "2025-01-01T00:30:00.000000001Z",
+      "finished_at": null,
+      "id": "u-0",
+      "install_kind": "source",
+      "log_path": "",
+      "outcome": "",
+      "outposts": [],
+      "phase": "checking",
+      "requesters": [],
+      "target_build": ""
+     }
+    },
+    {
+     "op": "CreateUpdateRun",
+     "args": [
+      "u-9",
+      "source",
+      "checking",
+      "",
+      "2025-01-01T00:30:00.000000001Z"
+     ],
+     "answer": {
+      "created_at": "2025-01-01T00:30:00.000000001Z",
+      "finished_at": null,
+      "id": "u-9",
+      "install_kind": "source",
+      "log_path": "",
+      "outcome": "",
+      "outposts": [],
+      "phase": "checking",
+      "requesters": [],
+      "target_build": ""
+     }
+    },
+    {
+     "op": "LatestUpdateRun",
+     "args": [],
+     "answer": {
+      "created_at": "2025-01-01T00:30:00.000000001Z",
+      "finished_at": null,
+      "id": "u-9",
+      "install_kind": "source",
+      "log_path": "",
+      "outcome": "",
+      "outposts": [],
+      "phase": "checking",
+      "requesters": [],
+      "target_build": ""
+     }
+    }
+   ],
+   "rows": {
+    "home.update_requests": [
+     {
+      "created_at": "2025-01-01T00:00:00.000000000Z",
+      "id": "r-1",
+      "notification_id": "n-r-1",
+      "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+      "reason": "why <r-1>",
+      "requester": "s-a",
+      "run_id": "",
+      "state": "declined"
+     },
+     {
+      "created_at": "2025-01-01T00:00:00.000000000Z",
+      "id": "r-3",
+      "notification_id": "n-r-3",
+      "profile_id": "profile-work",
+      "reason": "why <r-3>",
+      "requester": "s-a",
+      "run_id": "u-1",
+      "state": "started"
+     },
+     {
+      "created_at": "2025-01-01T00:00:00.000000000Z",
+      "id": "r-4",
+      "notification_id": "n-r-4",
+      "profile_id": "profile-work",
+      "reason": "why <r-4>",
+      "requester": "",
+      "run_id": "u-1",
+      "state": "started"
+     },
+     {
+      "created_at": "2025-01-01T00:00:00.000000000Z",
+      "id": "r-5",
+      "notification_id": "n-r-5",
+      "profile_id": "profile-work",
+      "reason": "why <r-5>",
+      "requester": "s-c",
+      "run_id": "",
+      "state": "declined"
+     },
+     {
+      "created_at": "2025-01-01T00:30:00.000000001Z",
+      "id": "r-2",
+      "notification_id": "n-r-2",
+      "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+      "reason": "why <r-2>",
+      "requester": "s-b",
+      "run_id": "",
+      "state": "declined"
+     }
+    ],
+    "home.update_run_outposts": [
+     {
+      "action": "a",
+      "build": "b",
+      "detail": "d <app>",
+      "name": "z",
+      "outpost_id": "app",
+      "reason": "r",
+      "role": "app_machine",
+      "run_id": "u-1",
+      "state": "staged"
+     },
+     {
+      "action": "a",
+      "build": "b",
+      "detail": "d <home>",
+      "name": "y",
+      "outpost_id": "home",
+      "reason": "r",
+      "role": "home",
+      "run_id": "u-1",
+      "state": "switching"
+     },
+     {
+      "action": "a",
+      "build": "b",
+      "detail": "d <o-1>",
+      "name": "b",
+      "outpost_id": "o-1",
+      "reason": "r",
+      "role": "outpost",
+      "run_id": "u-1",
+      "state": "done"
+     },
+     {
+      "action": "a",
+      "build": "b",
+      "detail": "d <o-2>",
+      "name": "a",
+      "outpost_id": "o-2",
+      "reason": "r",
+      "role": "outpost",
+      "run_id": "u-1",
+      "state": "failed"
+     },
+     {
+      "action": "a",
+      "build": "b",
+      "detail": "d <o-3>",
+      "name": "c",
+      "outpost_id": "o-3",
+      "reason": "r",
+      "role": "outpost",
+      "run_id": "u-1",
+      "state": "staging"
+     }
+    ],
+    "home.update_runs": [
+     {
+      "created_at": "2025-01-01T00:00:00.000000000Z",
+      "finished_at": "2025-01-01T00:30:00.000000001Z",
+      "id": "u-1",
+      "install_kind": "app",
+      "log_path": "/log <1>",
+      "outcome": "ok",
+      "phase": "done",
+      "target_build": "1.2.3"
+     },
+     {
+      "created_at": "2025-01-01T00:30:00.000000001Z",
+      "finished_at": "",
+      "id": "u-0",
+      "install_kind": "source",
+      "log_path": "",
+      "outcome": "",
+      "phase": "checking",
+      "target_build": ""
+     },
+     {
+      "created_at": "2025-01-01T00:30:00.000000001Z",
+      "finished_at": "",
+      "id": "u-9",
+      "install_kind": "source",
+      "log_path": "",
+      "outcome": "",
+      "phase": "checking",
+      "target_build": ""
+     }
+    ]
+   }
+  },
+  {
+   "name": "a run with damaged times",
+   "seeds": [
+    {
+     "file": "home",
+     "sql": "INSERT INTO update_runs (id, install_kind, phase, created_at, finished_at) VALUES ('u', 'app', 'p', '2025-01-01T00:00:00Z', 'soon')"
+    }
+   ],
+   "calls": [
+    {
+     "op": "LatestUpdateRun",
+     "args": [],
+     "answer": {
+      "created_at": null,
+      "finished_at": null,
+      "id": "u",
+      "install_kind": "app",
+      "log_path": "",
+      "outcome": "",
+      "outposts": [],
+      "phase": "p",
+      "requesters": [],
+      "target_build": ""
+     }
+    }
+   ],
+   "rows": {}
+  }
+ ]
+}

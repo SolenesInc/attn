@@ -1,0 +1,3383 @@
+{
+ "scenes": [
+  {
+   "name": "notifications of two profiles and of none",
+   "seeds": [
+    {
+     "file": "home",
+     "sql": "INSERT INTO profiles (id, name, current_desktop_id, last_used_at, created_at) VALUES ('profile-work', 'Work', '', '', '2025-01-01T00:00:00Z')"
+    }
+   ],
+   "calls": [
+    {
+     "op": "ListNotifications",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000"
+     ],
+     "answer": []
+    },
+    {
+     "op": "UnreadNotificationCount",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000"
+     ],
+     "answer": 0
+    },
+    {
+     "op": "UnreadCriticalNotifications",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000"
+     ],
+     "answer": [
+      0,
+      ""
+     ]
+    },
+    {
+     "op": "MarkAllNotificationsRead",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000",
+      "2025-01-01T12:00:00Z",
+      "notification.read"
+     ],
+     "answer": []
+    },
+    {
+     "op": "AddNotification",
+     "args": [
+      {
+       "Body": "<&> é \u2028",
+       "ID": "ignored",
+       "Kind": "k <1>",
+       "ProfileID": "",
+       "Severity": " CRITICAL ",
+       "SourceID": "src",
+       "SourceKind": "s",
+       "Title": "everywhere"
+      },
+      "2025-01-01T00:00:01.5Z",
+      "notification.created"
+     ],
+     "answer": {
+      "actions": [],
+      "body": "<&> é \u2028",
+      "cause": "",
+      "created_at": "2025-01-01T00:00:01.500000000Z",
+      "detail": "",
+      "diagnostic": "",
+      "id": "id",
+      "impact": "",
+      "kind": "k <1>",
+      "profile_id": "",
+      "read_at": null,
+      "severity": "critical",
+      "source_id": "src",
+      "source_kind": "s",
+      "title": "everywhere",
+      "trigger": ""
+     }
+    },
+    {
+     "op": "AddNotification",
+     "args": [
+      {
+       "Body": "<&> é \u2028",
+       "ID": "ignored",
+       "Kind": "k <1>",
+       "ProfileID": "profile-00000000-0000-0000-0000-000000000000",
+       "Severity": "warning",
+       "SourceID": "src",
+       "SourceKind": "s",
+       "Title": "mine"
+      },
+      "2025-01-01T12:00:00Z"
+     ],
+     "answer": {
+      "actions": [],
+      "body": "<&> é \u2028",
+      "cause": "",
+      "created_at": "2025-01-01T12:00:00.000000000Z",
+      "detail": "",
+      "diagnostic": "",
+      "id": "id",
+      "impact": "",
+      "kind": "k <1>",
+      "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+      "read_at": null,
+      "severity": "warning",
+      "source_id": "src",
+      "source_kind": "s",
+      "title": "mine",
+      "trigger": ""
+     }
+    },
+    {
+     "op": "AddNotification",
+     "args": [
+      {
+       "Body": "<&> é \u2028",
+       "ID": "ignored",
+       "Kind": "k <1>",
+       "ProfileID": "profile-00000000-0000-0000-0000-000000000000",
+       "Severity": "nonsense",
+       "SourceID": "src",
+       "SourceKind": "s",
+       "Title": "mine too"
+      },
+      "2025-01-01T12:00:01Z",
+      "",
+      "notification.created"
+     ],
+     "answer": {
+      "actions": [],
+      "body": "<&> é \u2028",
+      "cause": "",
+      "created_at": "2025-01-01T12:00:01.000000000Z",
+      "detail": "",
+      "diagnostic": "",
+      "id": "id",
+      "impact": "",
+      "kind": "k <1>",
+      "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+      "read_at": null,
+      "severity": "info",
+      "source_id": "src",
+      "source_kind": "s",
+      "title": "mine too",
+      "trigger": ""
+     }
+    },
+    {
+     "op": "AddNotification",
+     "args": [
+      {
+       "Body": "<&> é \u2028",
+       "ID": "ignored",
+       "Kind": "k <1>",
+       "ProfileID": "profile-work",
+       "Severity": "",
+       "SourceID": "src",
+       "SourceKind": "s",
+       "Title": "work's"
+      },
+      "2025-01-01T12:00:02Z",
+      ""
+     ],
+     "answer": {
+      "actions": [],
+      "body": "<&> é \u2028",
+      "cause": "",
+      "created_at": "2025-01-01T12:00:02.000000000Z",
+      "detail": "",
+      "diagnostic": "",
+      "id": "id",
+      "impact": "",
+      "kind": "k <1>",
+      "profile_id": "profile-work",
+      "read_at": null,
+      "severity": "info",
+      "source_id": "src",
+      "source_kind": "s",
+      "title": "work's",
+      "trigger": ""
+     }
+    },
+    {
+     "op": "AddNotification",
+     "args": [
+      {
+       "Body": "<&> é \u2028",
+       "ID": "ignored",
+       "Kind": "k <1>",
+       "ProfileID": "profile-work",
+       "Severity": "WARNİNG",
+       "SourceID": "src",
+       "SourceKind": "s",
+       "Title": "dotted"
+      },
+      "2025-01-01T12:00:03Z"
+     ],
+     "answer": {
+      "actions": [],
+      "body": "<&> é \u2028",
+      "cause": "",
+      "created_at": "2025-01-01T12:00:03.000000000Z",
+      "detail": "",
+      "diagnostic": "",
+      "id": "id",
+      "impact": "",
+      "kind": "k <1>",
+      "profile_id": "profile-work",
+      "read_at": null,
+      "severity": "warning",
+      "source_id": "src",
+      "source_kind": "s",
+      "title": "dotted",
+      "trigger": ""
+     }
+    },
+    {
+     "op": "AddNotification",
+     "args": [
+      {
+       "Actions": [
+        {
+         "kind": "open_session",
+         "label": "Open <&> é \u2028",
+         "target_id": "here"
+        },
+        {}
+       ],
+       "Body": "<&> é \u2028",
+       "Cause": "c",
+       "Detail": "d",
+       "Diagnostic": "line\nline",
+       "ID": "",
+       "Impact": "i",
+       "Kind": "k <1>",
+       "ProfileID": "profile-work",
+       "Severity": "critical",
+       "SourceID": "src",
+       "SourceKind": "s",
+       "Title": "everything",
+       "Trigger": "t <1>"
+      },
+      "2025-01-02T12:00:00.000000007Z",
+      "notification.created"
+     ],
+     "answer": {
+      "actions": [
+       {
+        "kind": "open_session",
+        "label": "Open <&> é \u2028",
+        "target_id": "here"
+       },
+       {
+        "kind": "",
+        "label": "",
+        "target_id": ""
+       }
+      ],
+      "body": "<&> é \u2028",
+      "cause": "c",
+      "created_at": "2025-01-02T12:00:00.000000007Z",
+      "detail": "d",
+      "diagnostic": "line\nline",
+      "id": "id",
+      "impact": "i",
+      "kind": "k <1>",
+      "profile_id": "profile-work",
+      "read_at": null,
+      "severity": "critical",
+      "source_id": "src",
+      "source_kind": "s",
+      "title": "everything",
+      "trigger": "t <1>"
+     }
+    },
+    {
+     "op": "ListNotifications",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000"
+     ],
+     "answer": [
+      {
+       "actions": [],
+       "body": "<&> é \u2028",
+       "cause": "",
+       "created_at": "2025-01-01T12:00:01.000000000Z",
+       "detail": "",
+       "diagnostic": "",
+       "id": "id",
+       "impact": "",
+       "kind": "k <1>",
+       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+       "read_at": null,
+       "severity": "info",
+       "source_id": "src",
+       "source_kind": "s",
+       "title": "mine too",
+       "trigger": ""
+      },
+      {
+       "actions": [],
+       "body": "<&> é \u2028",
+       "cause": "",
+       "created_at": "2025-01-01T12:00:00.000000000Z",
+       "detail": "",
+       "diagnostic": "",
+       "id": "id",
+       "impact": "",
+       "kind": "k <1>",
+       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+       "read_at": null,
+       "severity": "warning",
+       "source_id": "src",
+       "source_kind": "s",
+       "title": "mine",
+       "trigger": ""
+      },
+      {
+       "actions": [],
+       "body": "<&> é \u2028",
+       "cause": "",
+       "created_at": "2025-01-01T00:00:01.500000000Z",
+       "detail": "",
+       "diagnostic": "",
+       "id": "id",
+       "impact": "",
+       "kind": "k <1>",
+       "profile_id": "",
+       "read_at": null,
+       "severity": "critical",
+       "source_id": "src",
+       "source_kind": "s",
+       "title": "everywhere",
+       "trigger": ""
+      }
+     ]
+    },
+    {
+     "op": "ListNotifications",
+     "args": [
+      "profile-work"
+     ],
+     "answer": [
+      {
+       "actions": [
+        {
+         "kind": "open_session",
+         "label": "Open <&> é \u2028",
+         "target_id": "here"
+        },
+        {
+         "kind": "",
+         "label": "",
+         "target_id": ""
+        }
+       ],
+       "body": "<&> é \u2028",
+       "cause": "c",
+       "created_at": "2025-01-02T12:00:00.000000007Z",
+       "detail": "d",
+       "diagnostic": "line\nline",
+       "id": "id",
+       "impact": "i",
+       "kind": "k <1>",
+       "profile_id": "profile-work",
+       "read_at": null,
+       "severity": "critical",
+       "source_id": "src",
+       "source_kind": "s",
+       "title": "everything",
+       "trigger": "t <1>"
+      },
+      {
+       "actions": [],
+       "body": "<&> é \u2028",
+       "cause": "",
+       "created_at": "2025-01-01T12:00:03.000000000Z",
+       "detail": "",
+       "diagnostic": "",
+       "id": "id",
+       "impact": "",
+       "kind": "k <1>",
+       "profile_id": "profile-work",
+       "read_at": null,
+       "severity": "warning",
+       "source_id": "src",
+       "source_kind": "s",
+       "title": "dotted",
+       "trigger": ""
+      },
+      {
+       "actions": [],
+       "body": "<&> é \u2028",
+       "cause": "",
+       "created_at": "2025-01-01T12:00:02.000000000Z",
+       "detail": "",
+       "diagnostic": "",
+       "id": "id",
+       "impact": "",
+       "kind": "k <1>",
+       "profile_id": "profile-work",
+       "read_at": null,
+       "severity": "info",
+       "source_id": "src",
+       "source_kind": "s",
+       "title": "work's",
+       "trigger": ""
+      },
+      {
+       "actions": [],
+       "body": "<&> é \u2028",
+       "cause": "",
+       "created_at": "2025-01-01T00:00:01.500000000Z",
+       "detail": "",
+       "diagnostic": "",
+       "id": "id",
+       "impact": "",
+       "kind": "k <1>",
+       "profile_id": "",
+       "read_at": null,
+       "severity": "critical",
+       "source_id": "src",
+       "source_kind": "s",
+       "title": "everywhere",
+       "trigger": ""
+      }
+     ]
+    },
+    {
+     "op": "ListNotifications",
+     "args": [
+      ""
+     ],
+     "answer": [
+      {
+       "actions": [],
+       "body": "<&> é \u2028",
+       "cause": "",
+       "created_at": "2025-01-01T00:00:01.500000000Z",
+       "detail": "",
+       "diagnostic": "",
+       "id": "id",
+       "impact": "",
+       "kind": "k <1>",
+       "profile_id": "",
+       "read_at": null,
+       "severity": "critical",
+       "source_id": "src",
+       "source_kind": "s",
+       "title": "everywhere",
+       "trigger": ""
+      }
+     ]
+    },
+    {
+     "op": "ListNotifications",
+     "args": [
+      "nobody"
+     ],
+     "answer": [
+      {
+       "actions": [],
+       "body": "<&> é \u2028",
+       "cause": "",
+       "created_at": "2025-01-01T00:00:01.500000000Z",
+       "detail": "",
+       "diagnostic": "",
+       "id": "id",
+       "impact": "",
+       "kind": "k <1>",
+       "profile_id": "",
+       "read_at": null,
+       "severity": "critical",
+       "source_id": "src",
+       "source_kind": "s",
+       "title": "everywhere",
+       "trigger": ""
+      }
+     ]
+    },
+    {
+     "op": "UnreadNotificationCount",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000"
+     ],
+     "answer": 3
+    },
+    {
+     "op": "UnreadNotificationCount",
+     "args": [
+      "profile-work"
+     ],
+     "answer": 4
+    },
+    {
+     "op": "UnreadNotificationCount",
+     "args": [
+      ""
+     ],
+     "answer": 1
+    },
+    {
+     "op": "UnreadCriticalNotifications",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000"
+     ],
+     "answer": [
+      1,
+      "everywhere"
+     ]
+    },
+    {
+     "op": "UnreadCriticalNotifications",
+     "args": [
+      "profile-work"
+     ],
+     "answer": [
+      2,
+      "everything"
+     ]
+    },
+    {
+     "op": "UnreadCriticalNotifications",
+     "args": [
+      ""
+     ],
+     "answer": [
+      1,
+      "everywhere"
+     ]
+    },
+    {
+     "op": "MarkAllNotificationsRead",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000",
+      "2025-01-02T12:00:00.000000007Z",
+      "notification.read"
+     ],
+     "answer": [
+      "id",
+      "id",
+      "id"
+     ]
+    },
+    {
+     "op": "MarkAllNotificationsRead",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000",
+      "2025-01-02T12:00:00.000000007Z",
+      "notification.read"
+     ],
+     "answer": []
+    },
+    {
+     "op": "UnreadNotificationCount",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000"
+     ],
+     "answer": 0
+    },
+    {
+     "op": "UnreadNotificationCount",
+     "args": [
+      "profile-work"
+     ],
+     "answer": 3
+    },
+    {
+     "op": "UnreadCriticalNotifications",
+     "args": [
+      "profile-work"
+     ],
+     "answer": [
+      1,
+      "everything"
+     ]
+    },
+    {
+     "op": "ListNotifications",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000"
+     ],
+     "answer": [
+      {
+       "actions": [],
+       "body": "<&> é \u2028",
+       "cause": "",
+       "created_at": "2025-01-01T12:00:01.000000000Z",
+       "detail": "",
+       "diagnostic": "",
+       "id": "id",
+       "impact": "",
+       "kind": "k <1>",
+       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+       "read_at": "2025-01-02T12:00:00.000000007Z",
+       "severity": "info",
+       "source_id": "src",
+       "source_kind": "s",
+       "title": "mine too",
+       "trigger": ""
+      },
+      {
+       "actions": [],
+       "body": "<&> é \u2028",
+       "cause": "",
+       "created_at": "2025-01-01T12:00:00.000000000Z",
+       "detail": "",
+       "diagnostic": "",
+       "id": "id",
+       "impact": "",
+       "kind": "k <1>",
+       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+       "read_at": "2025-01-02T12:00:00.000000007Z",
+       "severity": "warning",
+       "source_id": "src",
+       "source_kind": "s",
+       "title": "mine",
+       "trigger": ""
+      },
+      {
+       "actions": [],
+       "body": "<&> é \u2028",
+       "cause": "",
+       "created_at": "2025-01-01T00:00:01.500000000Z",
+       "detail": "",
+       "diagnostic": "",
+       "id": "id",
+       "impact": "",
+       "kind": "k <1>",
+       "profile_id": "",
+       "read_at": "2025-01-02T12:00:00.000000007Z",
+       "severity": "critical",
+       "source_id": "src",
+       "source_kind": "s",
+       "title": "everywhere",
+       "trigger": ""
+      }
+     ]
+    },
+    {
+     "op": "MarkAllNotificationsRead",
+     "args": [
+      "profile-work",
+      "2025-01-02T12:00:00.000000007Z"
+     ],
+     "answer": [
+      "id",
+      "id",
+      "id"
+     ]
+    },
+    {
+     "op": "ListNotifications",
+     "args": [
+      "profile-work"
+     ],
+     "answer": [
+      {
+       "actions": [
+        {
+         "kind": "open_session",
+         "label": "Open <&> é \u2028",
+         "target_id": "here"
+        },
+        {
+         "kind": "",
+         "label": "",
+         "target_id": ""
+        }
+       ],
+       "body": "<&> é \u2028",
+       "cause": "c",
+       "created_at": "2025-01-02T12:00:00.000000007Z",
+       "detail": "d",
+       "diagnostic": "line\nline",
+       "id": "id",
+       "impact": "i",
+       "kind": "k <1>",
+       "profile_id": "profile-work",
+       "read_at": "2025-01-02T12:00:00.000000007Z",
+       "severity": "critical",
+       "source_id": "src",
+       "source_kind": "s",
+       "title": "everything",
+       "trigger": "t <1>"
+      },
+      {
+       "actions": [],
+       "body": "<&> é \u2028",
+       "cause": "",
+       "created_at": "2025-01-01T12:00:03.000000000Z",
+       "detail": "",
+       "diagnostic": "",
+       "id": "id",
+       "impact": "",
+       "kind": "k <1>",
+       "profile_id": "profile-work",
+       "read_at": "2025-01-02T12:00:00.000000007Z",
+       "severity": "warning",
+       "source_id": "src",
+       "source_kind": "s",
+       "title": "dotted",
+       "trigger": ""
+      },
+      {
+       "actions": [],
+       "body": "<&> é \u2028",
+       "cause": "",
+       "created_at": "2025-01-01T12:00:02.000000000Z",
+       "detail": "",
+       "diagnostic": "",
+       "id": "id",
+       "impact": "",
+       "kind": "k <1>",
+       "profile_id": "profile-work",
+       "read_at": "2025-01-02T12:00:00.000000007Z",
+       "severity": "info",
+       "source_id": "src",
+       "source_kind": "s",
+       "title": "work's",
+       "trigger": ""
+      },
+      {
+       "actions": [],
+       "body": "<&> é \u2028",
+       "cause": "",
+       "created_at": "2025-01-01T00:00:01.500000000Z",
+       "detail": "",
+       "diagnostic": "",
+       "id": "id",
+       "impact": "",
+       "kind": "k <1>",
+       "profile_id": "",
+       "read_at": "2025-01-02T12:00:00.000000007Z",
+       "severity": "critical",
+       "source_id": "src",
+       "source_kind": "s",
+       "title": "everywhere",
+       "trigger": ""
+      }
+     ]
+    }
+   ],
+   "rows": {
+    "home.bus_events": [
+     {
+      "created_at": "2025-01-01T00:00:01Z",
+      "name": "notification.created",
+      "payload": "",
+      "seq": 1,
+      "source": "",
+      "subject": "id"
+     },
+     {
+      "created_at": "2025-01-01T12:00:01Z",
+      "name": "notification.created",
+      "payload": "",
+      "seq": 2,
+      "source": "",
+      "subject": "id"
+     },
+     {
+      "created_at": "2025-01-02T12:00:00Z",
+      "name": "notification.created",
+      "payload": "",
+      "seq": 3,
+      "source": "",
+      "subject": "id"
+     },
+     {
+      "created_at": "2025-01-02T12:00:00Z",
+      "name": "notification.read",
+      "payload": "",
+      "seq": 4,
+      "source": "",
+      "subject": "id"
+     },
+     {
+      "created_at": "2025-01-02T12:00:00Z",
+      "name": "notification.read",
+      "payload": "",
+      "seq": 5,
+      "source": "",
+      "subject": "id"
+     },
+     {
+      "created_at": "2025-01-02T12:00:00Z",
+      "name": "notification.read",
+      "payload": "",
+      "seq": 6,
+      "source": "",
+      "subject": "id"
+     }
+    ],
+    "home.notifications": [
+     {
+      "actions_json": "[{\"kind\":\"open_session\",\"label\":\"Open \\u003c\\u0026\\u003e é \\u2028\",\"target_id\":\"here\"},{\"kind\":\"\",\"label\":\"\",\"target_id\":\"\"}]",
+      "body": "<&> é \u2028",
+      "cause": "c",
+      "created_at": "2025-01-02T12:00:00.000000007Z",
+      "detail": "d",
+      "diagnostic": "line\nline",
+      "id": "id",
+      "impact": "i",
+      "kind": "k <1>",
+      "profile_id": "profile-work",
+      "read_at": "2025-01-02T12:00:00.000000007Z",
+      "severity": "critical",
+      "source_id": "src",
+      "source_kind": "s",
+      "title": "everything",
+      "trigger": "t <1>"
+     },
+     {
+      "actions_json": "null",
+      "body": "<&> é \u2028",
+      "cause": "",
+      "created_at": "2025-01-01T00:00:01.500000000Z",
+      "detail": "",
+      "diagnostic": "",
+      "id": "id",
+      "impact": "",
+      "kind": "k <1>",
+      "profile_id": "",
+      "read_at": "2025-01-02T12:00:00.000000007Z",
+      "severity": "critical",
+      "source_id": "src",
+      "source_kind": "s",
+      "title": "everywhere",
+      "trigger": ""
+     },
+     {
+      "actions_json": "null",
+      "body": "<&> é \u2028",
+      "cause": "",
+      "created_at": "2025-01-01T12:00:00.000000000Z",
+      "detail": "",
+      "diagnostic": "",
+      "id": "id",
+      "impact": "",
+      "kind": "k <1>",
+      "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+      "read_at": "2025-01-02T12:00:00.000000007Z",
+      "severity": "warning",
+      "source_id": "src",
+      "source_kind": "s",
+      "title": "mine",
+      "trigger": ""
+     },
+     {
+      "actions_json": "null",
+      "body": "<&> é \u2028",
+      "cause": "",
+      "created_at": "2025-01-01T12:00:01.000000000Z",
+      "detail": "",
+      "diagnostic": "",
+      "id": "id",
+      "impact": "",
+      "kind": "k <1>",
+      "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+      "read_at": "2025-01-02T12:00:00.000000007Z",
+      "severity": "info",
+      "source_id": "src",
+      "source_kind": "s",
+      "title": "mine too",
+      "trigger": ""
+     },
+     {
+      "actions_json": "null",
+      "body": "<&> é \u2028",
+      "cause": "",
+      "created_at": "2025-01-01T12:00:02.000000000Z",
+      "detail": "",
+      "diagnostic": "",
+      "id": "id",
+      "impact": "",
+      "kind": "k <1>",
+      "profile_id": "profile-work",
+      "read_at": "2025-01-02T12:00:00.000000007Z",
+      "severity": "info",
+      "source_id": "src",
+      "source_kind": "s",
+      "title": "work's",
+      "trigger": ""
+     },
+     {
+      "actions_json": "null",
+      "body": "<&> é \u2028",
+      "cause": "",
+      "created_at": "2025-01-01T12:00:03.000000000Z",
+      "detail": "",
+      "diagnostic": "",
+      "id": "id",
+      "impact": "",
+      "kind": "k <1>",
+      "profile_id": "profile-work",
+      "read_at": "2025-01-02T12:00:00.000000007Z",
+      "severity": "warning",
+      "source_id": "src",
+      "source_kind": "s",
+      "title": "dotted",
+      "trigger": ""
+     }
+    ],
+    "home.sqlite_sequence": [
+     {
+      "name": "automation_definitions",
+      "seq": 0
+     },
+     {
+      "name": "bus_events",
+      "seq": 6
+     },
+     {
+      "name": "outpost_outbox",
+      "seq": 0
+     }
+    ]
+   }
+  },
+  {
+   "name": "notifications with a name of their own",
+   "seeds": [
+    {
+     "file": "home",
+     "sql": "INSERT INTO profiles (id, name, current_desktop_id, last_used_at, created_at) VALUES ('profile-work', 'Work', '', '', '2025-01-01T00:00:00Z')"
+    }
+   ],
+   "calls": [
+    {
+     "op": "EnsureNotification",
+     "args": [
+      {
+       "Body": "<&> é \u2028",
+       "ID": "",
+       "Kind": "k <1>",
+       "ProfileID": "profile-00000000-0000-0000-0000-000000000000",
+       "Severity": "info",
+       "SourceID": "src",
+       "SourceKind": "s",
+       "Title": "none"
+      },
+      "2025-01-01T12:00:00Z"
+     ],
+     "answer": {
+      "error": "store: ensure notification needs an id"
+     }
+    },
+    {
+     "op": "RaiseNotification",
+     "args": [
+      {
+       "Body": "<&> é \u2028",
+       "ID": "",
+       "Kind": "k <1>",
+       "ProfileID": "profile-00000000-0000-0000-0000-000000000000",
+       "Severity": "info",
+       "SourceID": "src",
+       "SourceKind": "s",
+       "Title": "none"
+      },
+      "2025-01-01T12:00:00Z"
+     ],
+     "answer": {
+      "error": "store: raise notification needs an id"
+     }
+    },
+    {
+     "op": "GetNotification",
+     "args": [
+      "n <1>"
+     ],
+     "answer": null
+    },
+    {
+     "op": "GetNotification",
+     "args": [
+      ""
+     ],
+     "answer": null
+    },
+    {
+     "op": "EnsureNotification",
+     "args": [
+      {
+       "Body": "<&> é \u2028",
+       "ID": "n <1>",
+       "Kind": "k <1>",
+       "ProfileID": "profile-work",
+       "Severity": "Warning",
+       "SourceID": "src",
+       "SourceKind": "s",
+       "Title": "first"
+      },
+      "2025-01-01T12:00:00Z",
+      "notification.created"
+     ],
+     "answer": [
+      {
+       "actions": [],
+       "body": "<&> é \u2028",
+       "cause": "",
+       "created_at": "2025-01-01T12:00:00.000000000Z",
+       "detail": "",
+       "diagnostic": "",
+       "id": "n <1>",
+       "impact": "",
+       "kind": "k <1>",
+       "profile_id": "profile-work",
+       "read_at": null,
+       "severity": "warning",
+       "source_id": "src",
+       "source_kind": "s",
+       "title": "first",
+       "trigger": ""
+      },
+      true
+     ]
+    },
+    {
+     "op": "EnsureNotification",
+     "args": [
+      {
+       "Body": "<&> é \u2028",
+       "ID": "n <1>",
+       "Kind": "k <1>",
+       "ProfileID": "profile-00000000-0000-0000-0000-000000000000",
+       "Severity": "Warning",
+       "SourceID": "src",
+       "SourceKind": "s",
+       "Title": "second"
+      },
+      "2025-01-02T12:00:00.000000007Z",
+      "notification.created"
+     ],
+     "answer": [
+      {
+       "actions": [],
+       "body": "<&> é \u2028",
+       "cause": "",
+       "created_at": "2025-01-02T12:00:00.000000007Z",
+       "detail": "",
+       "diagnostic": "",
+       "id": "n <1>",
+       "impact": "",
+       "kind": "k <1>",
+       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+       "read_at": null,
+       "severity": "warning",
+       "source_id": "src",
+       "source_kind": "s",
+       "title": "second",
+       "trigger": ""
+      },
+      false
+     ]
+    },
+    {
+     "op": "GetNotification",
+     "args": [
+      "n <1>"
+     ],
+     "answer": {
+      "actions": [],
+      "body": "<&> é \u2028",
+      "cause": "",
+      "created_at": "2025-01-01T12:00:00.000000000Z",
+      "detail": "",
+      "diagnostic": "",
+      "id": "n <1>",
+      "impact": "",
+      "kind": "k <1>",
+      "profile_id": "profile-work",
+      "read_at": null,
+      "severity": "warning",
+      "source_id": "src",
+      "source_kind": "s",
+      "title": "first",
+      "trigger": ""
+     }
+    },
+    {
+     "op": "RaiseNotification",
+     "args": [
+      {
+       "Body": "<&> é \u2028",
+       "ID": "n <1>",
+       "Kind": "k <1>",
+       "ProfileID": "profile-00000000-0000-0000-0000-000000000000",
+       "Severity": "Warning",
+       "SourceID": "src",
+       "SourceKind": "s",
+       "Title": "while unread"
+      },
+      "2025-01-02T12:00:00.000000007Z",
+      "notification.created"
+     ],
+     "answer": [
+      {
+       "actions": [],
+       "body": "<&> é \u2028",
+       "cause": "",
+       "created_at": "2025-01-02T12:00:00.000000007Z",
+       "detail": "",
+       "diagnostic": "",
+       "id": "n <1>",
+       "impact": "",
+       "kind": "k <1>",
+       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+       "read_at": null,
+       "severity": "warning",
+       "source_id": "src",
+       "source_kind": "s",
+       "title": "while unread",
+       "trigger": ""
+      },
+      false
+     ]
+    },
+    {
+     "op": "GetNotification",
+     "args": [
+      "n <1>"
+     ],
+     "answer": {
+      "actions": [],
+      "body": "<&> é \u2028",
+      "cause": "",
+      "created_at": "2025-01-01T12:00:00.000000000Z",
+      "detail": "",
+      "diagnostic": "",
+      "id": "n <1>",
+      "impact": "",
+      "kind": "k <1>",
+      "profile_id": "profile-work",
+      "read_at": null,
+      "severity": "warning",
+      "source_id": "src",
+      "source_kind": "s",
+      "title": "first",
+      "trigger": ""
+     }
+    },
+    {
+     "op": "MarkNotificationRead",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000",
+      "n <1>",
+      "2025-01-02T12:00:00.000000007Z",
+      "notification.read"
+     ],
+     "answer": false
+    },
+    {
+     "op": "MarkNotificationRead",
+     "args": [
+      "profile-work",
+      "nothing",
+      "2025-01-02T12:00:00.000000007Z",
+      "notification.read"
+     ],
+     "answer": false
+    },
+    {
+     "op": "MarkNotificationRead",
+     "args": [
+      "profile-work",
+      "n <1>",
+      "2025-01-02T12:00:00.000000007Z",
+      "notification.read"
+     ],
+     "answer": true
+    },
+    {
+     "op": "MarkNotificationRead",
+     "args": [
+      "profile-work",
+      "n <1>",
+      "2025-01-02T12:00:00.000000007Z",
+      "notification.read"
+     ],
+     "answer": false
+    },
+    {
+     "op": "EnsureNotification",
+     "args": [
+      {
+       "Body": "<&> é \u2028",
+       "ID": "n <1>",
+       "Kind": "k <1>",
+       "ProfileID": "profile-00000000-0000-0000-0000-000000000000",
+       "Severity": "Warning",
+       "SourceID": "src",
+       "SourceKind": "s",
+       "Title": "after it was read"
+      },
+      "2025-01-02T12:00:00.000000007Z",
+      "notification.created"
+     ],
+     "answer": [
+      {
+       "actions": [],
+       "body": "<&> é \u2028",
+       "cause": "",
+       "created_at": "2025-01-02T12:00:00.000000007Z",
+       "detail": "",
+       "diagnostic": "",
+       "id": "n <1>",
+       "impact": "",
+       "kind": "k <1>",
+       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+       "read_at": null,
+       "severity": "warning",
+       "source_id": "src",
+       "source_kind": "s",
+       "title": "after it was read",
+       "trigger": ""
+      },
+      false
+     ]
+    },
+    {
+     "op": "GetNotification",
+     "args": [
+      "n <1>"
+     ],
+     "answer": {
+      "actions": [],
+      "body": "<&> é \u2028",
+      "cause": "",
+      "created_at": "2025-01-01T12:00:00.000000000Z",
+      "detail": "",
+      "diagnostic": "",
+      "id": "n <1>",
+      "impact": "",
+      "kind": "k <1>",
+      "profile_id": "profile-work",
+      "read_at": "2025-01-02T12:00:00.000000007Z",
+      "severity": "warning",
+      "source_id": "src",
+      "source_kind": "s",
+      "title": "first",
+      "trigger": ""
+     }
+    },
+    {
+     "op": "RaiseNotification",
+     "args": [
+      {
+       "Body": "<&> é \u2028",
+       "ID": "n <1>",
+       "Kind": "k <1>",
+       "ProfileID": "profile-00000000-0000-0000-0000-000000000000",
+       "Severity": "Warning",
+       "SourceID": "src",
+       "SourceKind": "s",
+       "Title": "raised again"
+      },
+      "2025-01-02T12:00:00.000000007Z",
+      "notification.created"
+     ],
+     "answer": [
+      {
+       "actions": [],
+       "body": "<&> é \u2028",
+       "cause": "",
+       "created_at": "2025-01-02T12:00:00.000000007Z",
+       "detail": "",
+       "diagnostic": "",
+       "id": "n <1>",
+       "impact": "",
+       "kind": "k <1>",
+       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+       "read_at": null,
+       "severity": "warning",
+       "source_id": "src",
+       "source_kind": "s",
+       "title": "raised again",
+       "trigger": ""
+      },
+      true
+     ]
+    },
+    {
+     "op": "GetNotification",
+     "args": [
+      "n <1>"
+     ],
+     "answer": {
+      "actions": [],
+      "body": "<&> é \u2028",
+      "cause": "",
+      "created_at": "2025-01-02T12:00:00.000000007Z",
+      "detail": "",
+      "diagnostic": "",
+      "id": "n <1>",
+      "impact": "",
+      "kind": "k <1>",
+      "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+      "read_at": null,
+      "severity": "warning",
+      "source_id": "src",
+      "source_kind": "s",
+      "title": "raised again",
+      "trigger": ""
+     }
+    },
+    {
+     "op": "RaiseNotification",
+     "args": [
+      {
+       "Body": "<&> é \u2028",
+       "ID": "n2",
+       "Kind": "k <1>",
+       "ProfileID": "",
+       "Severity": "Warning",
+       "SourceID": "src",
+       "SourceKind": "s",
+       "Title": "raised new"
+      },
+      "2025-01-01T00:00:01.5Z",
+      "notification.created"
+     ],
+     "answer": [
+      {
+       "actions": [],
+       "body": "<&> é \u2028",
+       "cause": "",
+       "created_at": "2025-01-01T00:00:01.500000000Z",
+       "detail": "",
+       "diagnostic": "",
+       "id": "n2",
+       "impact": "",
+       "kind": "k <1>",
+       "profile_id": "",
+       "read_at": null,
+       "severity": "warning",
+       "source_id": "src",
+       "source_kind": "s",
+       "title": "raised new",
+       "trigger": ""
+      },
+      true
+     ]
+    },
+    {
+     "op": "MarkNotificationRead",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000",
+      "n2",
+      "2025-01-01T12:00:00Z"
+     ],
+     "answer": true
+    },
+    {
+     "op": "GetNotification",
+     "args": [
+      "n2"
+     ],
+     "answer": {
+      "actions": [],
+      "body": "<&> é \u2028",
+      "cause": "",
+      "created_at": "2025-01-01T00:00:01.500000000Z",
+      "detail": "",
+      "diagnostic": "",
+      "id": "n2",
+      "impact": "",
+      "kind": "k <1>",
+      "profile_id": "",
+      "read_at": "2025-01-01T12:00:00.000000000Z",
+      "severity": "warning",
+      "source_id": "src",
+      "source_kind": "s",
+      "title": "raised new",
+      "trigger": ""
+     }
+    },
+    {
+     "op": "EnsureNotification",
+     "args": [
+      {
+       "Body": "<&> é \u2028",
+       "ID": "tie-a",
+       "Kind": "k <1>",
+       "ProfileID": "profile-00000000-0000-0000-0000-000000000000",
+       "Severity": "Warning",
+       "SourceID": "src",
+       "SourceKind": "s",
+       "Title": "tie a"
+      },
+      "2025-01-01T12:00:00Z",
+      "notification.created"
+     ],
+     "answer": [
+      {
+       "actions": [],
+       "body": "<&> é \u2028",
+       "cause": "",
+       "created_at": "2025-01-01T12:00:00.000000000Z",
+       "detail": "",
+       "diagnostic": "",
+       "id": "tie-a",
+       "impact": "",
+       "kind": "k <1>",
+       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+       "read_at": null,
+       "severity": "warning",
+       "source_id": "src",
+       "source_kind": "s",
+       "title": "tie a",
+       "trigger": ""
+      },
+      true
+     ]
+    },
+    {
+     "op": "EnsureNotification",
+     "args": [
+      {
+       "Body": "<&> é \u2028",
+       "ID": "tie-c",
+       "Kind": "k <1>",
+       "ProfileID": "profile-00000000-0000-0000-0000-000000000000",
+       "Severity": "Warning",
+       "SourceID": "src",
+       "SourceKind": "s",
+       "Title": "tie c"
+      },
+      "2025-01-01T12:00:00Z",
+      "notification.created"
+     ],
+     "answer": [
+      {
+       "actions": [],
+       "body": "<&> é \u2028",
+       "cause": "",
+       "created_at": "2025-01-01T12:00:00.000000000Z",
+       "detail": "",
+       "diagnostic": "",
+       "id": "tie-c",
+       "impact": "",
+       "kind": "k <1>",
+       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+       "read_at": null,
+       "severity": "warning",
+       "source_id": "src",
+       "source_kind": "s",
+       "title": "tie c",
+       "trigger": ""
+      },
+      true
+     ]
+    },
+    {
+     "op": "EnsureNotification",
+     "args": [
+      {
+       "Body": "<&> é \u2028",
+       "ID": "tie-b",
+       "Kind": "k <1>",
+       "ProfileID": "",
+       "Severity": "Warning",
+       "SourceID": "src",
+       "SourceKind": "s",
+       "Title": "tie b"
+      },
+      "2025-01-01T12:00:00Z",
+      "notification.created"
+     ],
+     "answer": [
+      {
+       "actions": [],
+       "body": "<&> é \u2028",
+       "cause": "",
+       "created_at": "2025-01-01T12:00:00.000000000Z",
+       "detail": "",
+       "diagnostic": "",
+       "id": "tie-b",
+       "impact": "",
+       "kind": "k <1>",
+       "profile_id": "",
+       "read_at": null,
+       "severity": "warning",
+       "source_id": "src",
+       "source_kind": "s",
+       "title": "tie b",
+       "trigger": ""
+      },
+      true
+     ]
+    },
+    {
+     "op": "ListNotifications",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000"
+     ],
+     "answer": [
+      {
+       "actions": [],
+       "body": "<&> é \u2028",
+       "cause": "",
+       "created_at": "2025-01-02T12:00:00.000000007Z",
+       "detail": "",
+       "diagnostic": "",
+       "id": "n <1>",
+       "impact": "",
+       "kind": "k <1>",
+       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+       "read_at": null,
+       "severity": "warning",
+       "source_id": "src",
+       "source_kind": "s",
+       "title": "raised again",
+       "trigger": ""
+      },
+      {
+       "actions": [],
+       "body": "<&> é \u2028",
+       "cause": "",
+       "created_at": "2025-01-01T12:00:00.000000000Z",
+       "detail": "",
+       "diagnostic": "",
+       "id": "tie-c",
+       "impact": "",
+       "kind": "k <1>",
+       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+       "read_at": null,
+       "severity": "warning",
+       "source_id": "src",
+       "source_kind": "s",
+       "title": "tie c",
+       "trigger": ""
+      },
+      {
+       "actions": [],
+       "body": "<&> é \u2028",
+       "cause": "",
+       "created_at": "2025-01-01T12:00:00.000000000Z",
+       "detail": "",
+       "diagnostic": "",
+       "id": "tie-b",
+       "impact": "",
+       "kind": "k <1>",
+       "profile_id": "",
+       "read_at": null,
+       "severity": "warning",
+       "source_id": "src",
+       "source_kind": "s",
+       "title": "tie b",
+       "trigger": ""
+      },
+      {
+       "actions": [],
+       "body": "<&> é \u2028",
+       "cause": "",
+       "created_at": "2025-01-01T12:00:00.000000000Z",
+       "detail": "",
+       "diagnostic": "",
+       "id": "tie-a",
+       "impact": "",
+       "kind": "k <1>",
+       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+       "read_at": null,
+       "severity": "warning",
+       "source_id": "src",
+       "source_kind": "s",
+       "title": "tie a",
+       "trigger": ""
+      },
+      {
+       "actions": [],
+       "body": "<&> é \u2028",
+       "cause": "",
+       "created_at": "2025-01-01T00:00:01.500000000Z",
+       "detail": "",
+       "diagnostic": "",
+       "id": "n2",
+       "impact": "",
+       "kind": "k <1>",
+       "profile_id": "",
+       "read_at": "2025-01-01T12:00:00.000000000Z",
+       "severity": "warning",
+       "source_id": "src",
+       "source_kind": "s",
+       "title": "raised new",
+       "trigger": ""
+      }
+     ]
+    },
+    {
+     "op": "UnreadCriticalNotifications",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000"
+     ],
+     "answer": [
+      0,
+      ""
+     ]
+    }
+   ],
+   "rows": {
+    "home.bus_events": [
+     {
+      "created_at": "2025-01-01T00:00:01Z",
+      "name": "notification.created",
+      "payload": "",
+      "seq": 4,
+      "source": "",
+      "subject": "n2"
+     },
+     {
+      "created_at": "2025-01-01T12:00:00Z",
+      "name": "notification.created",
+      "payload": "",
+      "seq": 1,
+      "source": "",
+      "subject": "n <1>"
+     },
+     {
+      "created_at": "2025-01-01T12:00:00Z",
+      "name": "notification.created",
+      "payload": "",
+      "seq": 5,
+      "source": "",
+      "subject": "tie-a"
+     },
+     {
+      "created_at": "2025-01-01T12:00:00Z",
+      "name": "notification.created",
+      "payload": "",
+      "seq": 6,
+      "source": "",
+      "subject": "tie-c"
+     },
+     {
+      "created_at": "2025-01-01T12:00:00Z",
+      "name": "notification.created",
+      "payload": "",
+      "seq": 7,
+      "source": "",
+      "subject": "tie-b"
+     },
+     {
+      "created_at": "2025-01-02T12:00:00Z",
+      "name": "notification.created",
+      "payload": "",
+      "seq": 3,
+      "source": "",
+      "subject": "n <1>"
+     },
+     {
+      "created_at": "2025-01-02T12:00:00Z",
+      "name": "notification.read",
+      "payload": "",
+      "seq": 2,
+      "source": "",
+      "subject": "n <1>"
+     }
+    ],
+    "home.notifications": [
+     {
+      "actions_json": "null",
+      "body": "<&> é \u2028",
+      "cause": "",
+      "created_at": "2025-01-01T00:00:01.500000000Z",
+      "detail": "",
+      "diagnostic": "",
+      "id": "n2",
+      "impact": "",
+      "kind": "k <1>",
+      "profile_id": "",
+      "read_at": "2025-01-01T12:00:00.000000000Z",
+      "severity": "warning",
+      "source_id": "src",
+      "source_kind": "s",
+      "title": "raised new",
+      "trigger": ""
+     },
+     {
+      "actions_json": "null",
+      "body": "<&> é \u2028",
+      "cause": "",
+      "created_at": "2025-01-01T12:00:00.000000000Z",
+      "detail": "",
+      "diagnostic": "",
+      "id": "tie-a",
+      "impact": "",
+      "kind": "k <1>",
+      "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+      "read_at": "",
+      "severity": "warning",
+      "source_id": "src",
+      "source_kind": "s",
+      "title": "tie a",
+      "trigger": ""
+     },
+     {
+      "actions_json": "null",
+      "body": "<&> é \u2028",
+      "cause": "",
+      "created_at": "2025-01-01T12:00:00.000000000Z",
+      "detail": "",
+      "diagnostic": "",
+      "id": "tie-b",
+      "impact": "",
+      "kind": "k <1>",
+      "profile_id": "",
+      "read_at": "",
+      "severity": "warning",
+      "source_id": "src",
+      "source_kind": "s",
+      "title": "tie b",
+      "trigger": ""
+     },
+     {
+      "actions_json": "null",
+      "body": "<&> é \u2028",
+      "cause": "",
+      "created_at": "2025-01-01T12:00:00.000000000Z",
+      "detail": "",
+      "diagnostic": "",
+      "id": "tie-c",
+      "impact": "",
+      "kind": "k <1>",
+      "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+      "read_at": "",
+      "severity": "warning",
+      "source_id": "src",
+      "source_kind": "s",
+      "title": "tie c",
+      "trigger": ""
+     },
+     {
+      "actions_json": "null",
+      "body": "<&> é \u2028",
+      "cause": "",
+      "created_at": "2025-01-02T12:00:00.000000007Z",
+      "detail": "",
+      "diagnostic": "",
+      "id": "n <1>",
+      "impact": "",
+      "kind": "k <1>",
+      "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+      "read_at": "",
+      "severity": "warning",
+      "source_id": "src",
+      "source_kind": "s",
+      "title": "raised again",
+      "trigger": ""
+     }
+    ],
+    "home.sqlite_sequence": [
+     {
+      "name": "automation_definitions",
+      "seq": 0
+     },
+     {
+      "name": "bus_events",
+      "seq": 7
+     },
+     {
+      "name": "outpost_outbox",
+      "seq": 0
+     }
+    ]
+   }
+  },
+  {
+   "name": "resolving notifications",
+   "seeds": [
+    {
+     "file": "home",
+     "sql": "INSERT INTO profiles (id, name, current_desktop_id, last_used_at, created_at) VALUES ('profile-work', 'Work', '', '', '2025-01-01T00:00:00Z')"
+    }
+   ],
+   "calls": [
+    {
+     "op": "ResolveNotification",
+     "args": [
+      "nothing",
+      "2025-01-02T12:00:00.000000007Z",
+      "notification.read"
+     ],
+     "answer": false
+    },
+    {
+     "op": "EnsureNotification",
+     "args": [
+      {
+       "Actions": null,
+       "Body": "<&> é \u2028",
+       "ID": "no-actions",
+       "Kind": "k <1>",
+       "ProfileID": "profile-work",
+       "Severity": "info",
+       "SourceID": "src",
+       "SourceKind": "s",
+       "Title": "no-actions"
+      },
+      "2025-01-01T12:00:00Z"
+     ],
+     "answer": [
+      {
+       "actions": [],
+       "body": "<&> é \u2028",
+       "cause": "",
+       "created_at": "2025-01-01T12:00:00.000000000Z",
+       "detail": "",
+       "diagnostic": "",
+       "id": "no-actions",
+       "impact": "",
+       "kind": "k <1>",
+       "profile_id": "profile-work",
+       "read_at": null,
+       "severity": "info",
+       "source_id": "src",
+       "source_kind": "s",
+       "title": "no-actions",
+       "trigger": ""
+      },
+      true
+     ]
+    },
+    {
+     "op": "EnsureNotification",
+     "args": [
+      {
+       "Actions": [],
+       "Body": "<&> é \u2028",
+       "ID": "empty-actions",
+       "Kind": "k <1>",
+       "ProfileID": "profile-work",
+       "Severity": "info",
+       "SourceID": "src",
+       "SourceKind": "s",
+       "Title": "empty-actions"
+      },
+      "2025-01-01T12:00:00Z"
+     ],
+     "answer": [
+      {
+       "actions": [],
+       "body": "<&> é \u2028",
+       "cause": "",
+       "created_at": "2025-01-01T12:00:00.000000000Z",
+       "detail": "",
+       "diagnostic": "",
+       "id": "empty-actions",
+       "impact": "",
+       "kind": "k <1>",
+       "profile_id": "profile-work",
+       "read_at": null,
+       "severity": "info",
+       "source_id": "src",
+       "source_kind": "s",
+       "title": "empty-actions",
+       "trigger": ""
+      },
+      true
+     ]
+    },
+    {
+     "op": "EnsureNotification",
+     "args": [
+      {
+       "Actions": [
+        {
+         "kind": "open_session",
+         "label": "Open <&> é \u2028",
+         "target_id": "here"
+        },
+        {}
+       ],
+       "Body": "<&> é \u2028",
+       "ID": "actions",
+       "Kind": "k <1>",
+       "ProfileID": "profile-work",
+       "Severity": "info",
+       "SourceID": "src",
+       "SourceKind": "s",
+       "Title": "actions"
+      },
+      "2025-01-01T12:00:00Z"
+     ],
+     "answer": [
+      {
+       "actions": [
+        {
+         "kind": "open_session",
+         "label": "Open <&> é \u2028",
+         "target_id": "here"
+        },
+        {
+         "kind": "",
+         "label": "",
+         "target_id": ""
+        }
+       ],
+       "body": "<&> é \u2028",
+       "cause": "",
+       "created_at": "2025-01-01T12:00:00.000000000Z",
+       "detail": "",
+       "diagnostic": "",
+       "id": "actions",
+       "impact": "",
+       "kind": "k <1>",
+       "profile_id": "profile-work",
+       "read_at": null,
+       "severity": "info",
+       "source_id": "src",
+       "source_kind": "s",
+       "title": "actions",
+       "trigger": ""
+      },
+      true
+     ]
+    },
+    {
+     "op": "EnsureNotification",
+     "args": [
+      {
+       "Actions": [
+        {
+         "kind": "open_session",
+         "label": "Open <&> é \u2028",
+         "target_id": "here"
+        },
+        {}
+       ],
+       "Body": "<&> é \u2028",
+       "ID": "read",
+       "Kind": "k <1>",
+       "ProfileID": "profile-work",
+       "Severity": "info",
+       "SourceID": "src",
+       "SourceKind": "s",
+       "Title": "read"
+      },
+      "2025-01-01T12:00:00Z"
+     ],
+     "answer": [
+      {
+       "actions": [
+        {
+         "kind": "open_session",
+         "label": "Open <&> é \u2028",
+         "target_id": "here"
+        },
+        {
+         "kind": "",
+         "label": "",
+         "target_id": ""
+        }
+       ],
+       "body": "<&> é \u2028",
+       "cause": "",
+       "created_at": "2025-01-01T12:00:00.000000000Z",
+       "detail": "",
+       "diagnostic": "",
+       "id": "read",
+       "impact": "",
+       "kind": "k <1>",
+       "profile_id": "profile-work",
+       "read_at": null,
+       "severity": "info",
+       "source_id": "src",
+       "source_kind": "s",
+       "title": "read",
+       "trigger": ""
+      },
+      true
+     ]
+    },
+    {
+     "op": "EnsureNotification",
+     "args": [
+      {
+       "Actions": [],
+       "Body": "<&> é \u2028",
+       "ID": "read-empty",
+       "Kind": "k <1>",
+       "ProfileID": "profile-work",
+       "Severity": "info",
+       "SourceID": "src",
+       "SourceKind": "s",
+       "Title": "read-empty"
+      },
+      "2025-01-01T12:00:00Z"
+     ],
+     "answer": [
+      {
+       "actions": [],
+       "body": "<&> é \u2028",
+       "cause": "",
+       "created_at": "2025-01-01T12:00:00.000000000Z",
+       "detail": "",
+       "diagnostic": "",
+       "id": "read-empty",
+       "impact": "",
+       "kind": "k <1>",
+       "profile_id": "profile-work",
+       "read_at": null,
+       "severity": "info",
+       "source_id": "src",
+       "source_kind": "s",
+       "title": "read-empty",
+       "trigger": ""
+      },
+      true
+     ]
+    },
+    {
+     "op": "EnsureNotification",
+     "args": [
+      {
+       "Actions": [
+        {
+         "kind": "open_session",
+         "label": "Open <&> é \u2028",
+         "target_id": "here"
+        },
+        {}
+       ],
+       "Body": "<&> é \u2028",
+       "ID": "quiet",
+       "Kind": "k <1>",
+       "ProfileID": "profile-work",
+       "Severity": "info",
+       "SourceID": "src",
+       "SourceKind": "s",
+       "Title": "quiet"
+      },
+      "2025-01-01T12:00:00Z"
+     ],
+     "answer": [
+      {
+       "actions": [
+        {
+         "kind": "open_session",
+         "label": "Open <&> é \u2028",
+         "target_id": "here"
+        },
+        {
+         "kind": "",
+         "label": "",
+         "target_id": ""
+        }
+       ],
+       "body": "<&> é \u2028",
+       "cause": "",
+       "created_at": "2025-01-01T12:00:00.000000000Z",
+       "detail": "",
+       "diagnostic": "",
+       "id": "quiet",
+       "impact": "",
+       "kind": "k <1>",
+       "profile_id": "profile-work",
+       "read_at": null,
+       "severity": "info",
+       "source_id": "src",
+       "source_kind": "s",
+       "title": "quiet",
+       "trigger": ""
+      },
+      true
+     ]
+    },
+    {
+     "op": "MarkNotificationRead",
+     "args": [
+      "profile-work",
+      "read",
+      "2025-01-01T12:00:00Z"
+     ],
+     "answer": true
+    },
+    {
+     "op": "MarkNotificationRead",
+     "args": [
+      "profile-work",
+      "read-empty",
+      "2025-01-01T12:00:00Z"
+     ],
+     "answer": true
+    },
+    {
+     "op": "GetNotification",
+     "args": [
+      "read"
+     ],
+     "answer": {
+      "actions": [
+       {
+        "kind": "open_session",
+        "label": "Open <&> é \u2028",
+        "target_id": "here"
+       },
+       {
+        "kind": "",
+        "label": "",
+        "target_id": ""
+       }
+      ],
+      "body": "<&> é \u2028",
+      "cause": "",
+      "created_at": "2025-01-01T12:00:00.000000000Z",
+      "detail": "",
+      "diagnostic": "",
+      "id": "read",
+      "impact": "",
+      "kind": "k <1>",
+      "profile_id": "profile-work",
+      "read_at": "2025-01-01T12:00:00.000000000Z",
+      "severity": "info",
+      "source_id": "src",
+      "source_kind": "s",
+      "title": "read",
+      "trigger": ""
+     }
+    },
+    {
+     "op": "GetNotification",
+     "args": [
+      "empty-actions"
+     ],
+     "answer": {
+      "actions": [],
+      "body": "<&> é \u2028",
+      "cause": "",
+      "created_at": "2025-01-01T12:00:00.000000000Z",
+      "detail": "",
+      "diagnostic": "",
+      "id": "empty-actions",
+      "impact": "",
+      "kind": "k <1>",
+      "profile_id": "profile-work",
+      "read_at": null,
+      "severity": "info",
+      "source_id": "src",
+      "source_kind": "s",
+      "title": "empty-actions",
+      "trigger": ""
+     }
+    },
+    {
+     "op": "ResolveNotification",
+     "args": [
+      "no-actions",
+      "2025-01-02T12:00:00.000000007Z",
+      "notification.read"
+     ],
+     "answer": true
+    },
+    {
+     "op": "ResolveNotification",
+     "args": [
+      "no-actions",
+      "2025-01-02T12:00:00.000000007Z",
+      "notification.read"
+     ],
+     "answer": false
+    },
+    {
+     "op": "ResolveNotification",
+     "args": [
+      "empty-actions",
+      "2025-01-02T12:00:00.000000007Z",
+      "notification.read"
+     ],
+     "answer": true
+    },
+    {
+     "op": "ResolveNotification",
+     "args": [
+      "actions",
+      "2025-01-02T12:00:00.000000007Z",
+      "notification.read"
+     ],
+     "answer": true
+    },
+    {
+     "op": "ResolveNotification",
+     "args": [
+      "actions",
+      "2025-01-02T12:00:00.000000007Z",
+      "notification.read"
+     ],
+     "answer": false
+    },
+    {
+     "op": "ResolveNotification",
+     "args": [
+      "read",
+      "2025-01-02T12:00:00.000000007Z",
+      "notification.read"
+     ],
+     "answer": true
+    },
+    {
+     "op": "ResolveNotification",
+     "args": [
+      "read",
+      "2025-01-02T12:00:00.000000007Z",
+      "notification.read"
+     ],
+     "answer": false
+    },
+    {
+     "op": "ResolveNotification",
+     "args": [
+      "read-empty",
+      "2025-01-02T12:00:00.000000007Z",
+      "notification.read"
+     ],
+     "answer": false
+    },
+    {
+     "op": "ResolveNotification",
+     "args": [
+      "quiet",
+      "2025-01-02T12:00:00.000000007Z"
+     ],
+     "answer": true
+    },
+    {
+     "op": "GetNotification",
+     "args": [
+      "no-actions"
+     ],
+     "answer": {
+      "actions": [],
+      "body": "<&> é \u2028",
+      "cause": "",
+      "created_at": "2025-01-01T12:00:00.000000000Z",
+      "detail": "",
+      "diagnostic": "",
+      "id": "no-actions",
+      "impact": "",
+      "kind": "k <1>",
+      "profile_id": "profile-work",
+      "read_at": "2025-01-02T12:00:00.000000007Z",
+      "severity": "info",
+      "source_id": "src",
+      "source_kind": "s",
+      "title": "no-actions",
+      "trigger": ""
+     }
+    },
+    {
+     "op": "GetNotification",
+     "args": [
+      "actions"
+     ],
+     "answer": {
+      "actions": [],
+      "body": "<&> é \u2028",
+      "cause": "",
+      "created_at": "2025-01-01T12:00:00.000000000Z",
+      "detail": "",
+      "diagnostic": "",
+      "id": "actions",
+      "impact": "",
+      "kind": "k <1>",
+      "profile_id": "profile-work",
+      "read_at": "2025-01-02T12:00:00.000000007Z",
+      "severity": "info",
+      "source_id": "src",
+      "source_kind": "s",
+      "title": "actions",
+      "trigger": ""
+     }
+    },
+    {
+     "op": "GetNotification",
+     "args": [
+      "read"
+     ],
+     "answer": {
+      "actions": [],
+      "body": "<&> é \u2028",
+      "cause": "",
+      "created_at": "2025-01-01T12:00:00.000000000Z",
+      "detail": "",
+      "diagnostic": "",
+      "id": "read",
+      "impact": "",
+      "kind": "k <1>",
+      "profile_id": "profile-work",
+      "read_at": "2025-01-01T12:00:00.000000000Z",
+      "severity": "info",
+      "source_id": "src",
+      "source_kind": "s",
+      "title": "read",
+      "trigger": ""
+     }
+    },
+    {
+     "op": "ListNotifications",
+     "args": [
+      "profile-work"
+     ],
+     "answer": [
+      {
+       "actions": [],
+       "body": "<&> é \u2028",
+       "cause": "",
+       "created_at": "2025-01-01T12:00:00.000000000Z",
+       "detail": "",
+       "diagnostic": "",
+       "id": "read-empty",
+       "impact": "",
+       "kind": "k <1>",
+       "profile_id": "profile-work",
+       "read_at": "2025-01-01T12:00:00.000000000Z",
+       "severity": "info",
+       "source_id": "src",
+       "source_kind": "s",
+       "title": "read-empty",
+       "trigger": ""
+      },
+      {
+       "actions": [],
+       "body": "<&> é \u2028",
+       "cause": "",
+       "created_at": "2025-01-01T12:00:00.000000000Z",
+       "detail": "",
+       "diagnostic": "",
+       "id": "read",
+       "impact": "",
+       "kind": "k <1>",
+       "profile_id": "profile-work",
+       "read_at": "2025-01-01T12:00:00.000000000Z",
+       "severity": "info",
+       "source_id": "src",
+       "source_kind": "s",
+       "title": "read",
+       "trigger": ""
+      },
+      {
+       "actions": [],
+       "body": "<&> é \u2028",
+       "cause": "",
+       "created_at": "2025-01-01T12:00:00.000000000Z",
+       "detail": "",
+       "diagnostic": "",
+       "id": "quiet",
+       "impact": "",
+       "kind": "k <1>",
+       "profile_id": "profile-work",
+       "read_at": "2025-01-02T12:00:00.000000007Z",
+       "severity": "info",
+       "source_id": "src",
+       "source_kind": "s",
+       "title": "quiet",
+       "trigger": ""
+      },
+      {
+       "actions": [],
+       "body": "<&> é \u2028",
+       "cause": "",
+       "created_at": "2025-01-01T12:00:00.000000000Z",
+       "detail": "",
+       "diagnostic": "",
+       "id": "no-actions",
+       "impact": "",
+       "kind": "k <1>",
+       "profile_id": "profile-work",
+       "read_at": "2025-01-02T12:00:00.000000007Z",
+       "severity": "info",
+       "source_id": "src",
+       "source_kind": "s",
+       "title": "no-actions",
+       "trigger": ""
+      },
+      {
+       "actions": [],
+       "body": "<&> é \u2028",
+       "cause": "",
+       "created_at": "2025-01-01T12:00:00.000000000Z",
+       "detail": "",
+       "diagnostic": "",
+       "id": "empty-actions",
+       "impact": "",
+       "kind": "k <1>",
+       "profile_id": "profile-work",
+       "read_at": "2025-01-02T12:00:00.000000007Z",
+       "severity": "info",
+       "source_id": "src",
+       "source_kind": "s",
+       "title": "empty-actions",
+       "trigger": ""
+      },
+      {
+       "actions": [],
+       "body": "<&> é \u2028",
+       "cause": "",
+       "created_at": "2025-01-01T12:00:00.000000000Z",
+       "detail": "",
+       "diagnostic": "",
+       "id": "actions",
+       "impact": "",
+       "kind": "k <1>",
+       "profile_id": "profile-work",
+       "read_at": "2025-01-02T12:00:00.000000007Z",
+       "severity": "info",
+       "source_id": "src",
+       "source_kind": "s",
+       "title": "actions",
+       "trigger": ""
+      }
+     ]
+    }
+   ],
+   "rows": {
+    "home.bus_events": [
+     {
+      "created_at": "2025-01-02T12:00:00Z",
+      "name": "notification.read",
+      "payload": "",
+      "seq": 1,
+      "source": "",
+      "subject": "no-actions"
+     },
+     {
+      "created_at": "2025-01-02T12:00:00Z",
+      "name": "notification.read",
+      "payload": "",
+      "seq": 2,
+      "source": "",
+      "subject": "empty-actions"
+     },
+     {
+      "created_at": "2025-01-02T12:00:00Z",
+      "name": "notification.read",
+      "payload": "",
+      "seq": 3,
+      "source": "",
+      "subject": "actions"
+     },
+     {
+      "created_at": "2025-01-02T12:00:00Z",
+      "name": "notification.read",
+      "payload": "",
+      "seq": 4,
+      "source": "",
+      "subject": "read"
+     }
+    ],
+    "home.notifications": [
+     {
+      "actions_json": "[]",
+      "body": "<&> é \u2028",
+      "cause": "",
+      "created_at": "2025-01-01T12:00:00.000000000Z",
+      "detail": "",
+      "diagnostic": "",
+      "id": "actions",
+      "impact": "",
+      "kind": "k <1>",
+      "profile_id": "profile-work",
+      "read_at": "2025-01-02T12:00:00.000000007Z",
+      "severity": "info",
+      "source_id": "src",
+      "source_kind": "s",
+      "title": "actions",
+      "trigger": ""
+     },
+     {
+      "actions_json": "[]",
+      "body": "<&> é \u2028",
+      "cause": "",
+      "created_at": "2025-01-01T12:00:00.000000000Z",
+      "detail": "",
+      "diagnostic": "",
+      "id": "empty-actions",
+      "impact": "",
+      "kind": "k <1>",
+      "profile_id": "profile-work",
+      "read_at": "2025-01-02T12:00:00.000000007Z",
+      "severity": "info",
+      "source_id": "src",
+      "source_kind": "s",
+      "title": "empty-actions",
+      "trigger": ""
+     },
+     {
+      "actions_json": "[]",
+      "body": "<&> é \u2028",
+      "cause": "",
+      "created_at": "2025-01-01T12:00:00.000000000Z",
+      "detail": "",
+      "diagnostic": "",
+      "id": "no-actions",
+      "impact": "",
+      "kind": "k <1>",
+      "profile_id": "profile-work",
+      "read_at": "2025-01-02T12:00:00.000000007Z",
+      "severity": "info",
+      "source_id": "src",
+      "source_kind": "s",
+      "title": "no-actions",
+      "trigger": ""
+     },
+     {
+      "actions_json": "[]",
+      "body": "<&> é \u2028",
+      "cause": "",
+      "created_at": "2025-01-01T12:00:00.000000000Z",
+      "detail": "",
+      "diagnostic": "",
+      "id": "quiet",
+      "impact": "",
+      "kind": "k <1>",
+      "profile_id": "profile-work",
+      "read_at": "2025-01-02T12:00:00.000000007Z",
+      "severity": "info",
+      "source_id": "src",
+      "source_kind": "s",
+      "title": "quiet",
+      "trigger": ""
+     },
+     {
+      "actions_json": "[]",
+      "body": "<&> é \u2028",
+      "cause": "",
+      "created_at": "2025-01-01T12:00:00.000000000Z",
+      "detail": "",
+      "diagnostic": "",
+      "id": "read",
+      "impact": "",
+      "kind": "k <1>",
+      "profile_id": "profile-work",
+      "read_at": "2025-01-01T12:00:00.000000000Z",
+      "severity": "info",
+      "source_id": "src",
+      "source_kind": "s",
+      "title": "read",
+      "trigger": ""
+     },
+     {
+      "actions_json": "[]",
+      "body": "<&> é \u2028",
+      "cause": "",
+      "created_at": "2025-01-01T12:00:00.000000000Z",
+      "detail": "",
+      "diagnostic": "",
+      "id": "read-empty",
+      "impact": "",
+      "kind": "k <1>",
+      "profile_id": "profile-work",
+      "read_at": "2025-01-01T12:00:00.000000000Z",
+      "severity": "info",
+      "source_id": "src",
+      "source_kind": "s",
+      "title": "read-empty",
+      "trigger": ""
+     }
+    ],
+    "home.sqlite_sequence": [
+     {
+      "name": "automation_definitions",
+      "seq": 0
+     },
+     {
+      "name": "bus_events",
+      "seq": 4
+     },
+     {
+      "name": "outpost_outbox",
+      "seq": 0
+     }
+    ]
+   }
+  },
+  {
+   "name": "stored notifications that do not read well",
+   "seeds": [
+    {
+     "file": "home",
+     "sql": "INSERT INTO profiles (id, name, current_desktop_id, last_used_at, created_at) VALUES ('profile-work', 'Work', '', '', '2025-01-01T00:00:00Z')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO notifications (id, kind, severity, title, actions_json, profile_id, created_at, read_at) VALUES ('odd', 'k', ' CRITICAL', CAST(x'74ff' AS TEXT), '', 'profile-00000000-0000-0000-0000-000000000000', 'soon', 'once')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO notifications (id, kind, severity, title, actions_json, profile_id, created_at, read_at) VALUES ('nulls', 'k', 'critical', CAST(x'74ff' AS TEXT), '[null,{\"kind\":null,\"more\":1},{\"target_id\":null}]', 'profile-00000000-0000-0000-0000-000000000000', '2025-01-01T05:00:00+05:00', '')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO notifications (id, kind, severity, title, actions_json, profile_id, created_at, read_at) VALUES ('null', 'k', 'loud', CAST(x'74ff' AS TEXT), 'null', 'profile-00000000-0000-0000-0000-000000000000', '0001-01-01T00:00:00Z', '')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO notifications (id, kind, severity, title, actions_json, profile_id, created_at, read_at) VALUES ('empty', 'k', 'warning', CAST(x'74ff' AS TEXT), '[]', 'profile-00000000-0000-0000-0000-000000000000', '', '')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO notifications (id, kind, severity, title, actions_json, profile_id, created_at, read_at) VALUES ('text', 'k', 'critical', CAST(x'74ff' AS TEXT), 'nope', 'profile-work', '2025-01-01T00:00:00.000000000Z', '')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO notifications (id, kind, severity, title, actions_json, profile_id, created_at, read_at) VALUES ('object', 'k', 'critical', CAST(x'74ff' AS TEXT), '{}', 'profile-work', '2025-01-02T00:00:00.000000000Z', '2025-01-03T00:00:00.000000000Z')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO notifications (id, kind, severity, title, actions_json, profile_id, created_at, read_at) VALUES ('number', 'k', 'critical', CAST(x'74ff' AS TEXT), '[{\"label\":1}]', 'profile-other', '2025-01-02T00:00:00.000000000Z', '')"
+    }
+   ],
+   "calls": [
+    {
+     "op": "ListNotifications",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000"
+     ],
+     "answer": [
+      {
+       "actions": [],
+       "body": "",
+       "cause": "",
+       "created_at": null,
+       "detail": "",
+       "diagnostic": "",
+       "id": "odd",
+       "impact": "",
+       "kind": "k",
+       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+       "read_at": null,
+       "severity": "critical",
+       "source_id": "",
+       "source_kind": "",
+       "title": "t�",
+       "trigger": ""
+      },
+      {
+       "actions": [
+        {
+         "kind": "",
+         "label": "",
+         "target_id": ""
+        },
+        {
+         "kind": "",
+         "label": "",
+         "target_id": ""
+        },
+        {
+         "kind": "",
+         "label": "",
+         "target_id": ""
+        }
+       ],
+       "body": "",
+       "cause": "",
+       "created_at": "2025-01-01T00:00:00.000000000Z",
+       "detail": "",
+       "diagnostic": "",
+       "id": "nulls",
+       "impact": "",
+       "kind": "k",
+       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+       "read_at": null,
+       "severity": "critical",
+       "source_id": "",
+       "source_kind": "",
+       "title": "t�",
+       "trigger": ""
+      },
+      {
+       "actions": [],
+       "body": "",
+       "cause": "",
+       "created_at": null,
+       "detail": "",
+       "diagnostic": "",
+       "id": "null",
+       "impact": "",
+       "kind": "k",
+       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+       "read_at": null,
+       "severity": "info",
+       "source_id": "",
+       "source_kind": "",
+       "title": "t�",
+       "trigger": ""
+      },
+      {
+       "actions": [],
+       "body": "",
+       "cause": "",
+       "created_at": null,
+       "detail": "",
+       "diagnostic": "",
+       "id": "empty",
+       "impact": "",
+       "kind": "k",
+       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+       "read_at": null,
+       "severity": "warning",
+       "source_id": "",
+       "source_kind": "",
+       "title": "t�",
+       "trigger": ""
+      }
+     ]
+    },
+    {
+     "op": "ListNotifications",
+     "args": [
+      "profile-work"
+     ],
+     "answer": {
+      "error": "store: scan notification: decode notification actions: json: cannot unmarshal object into Go value of type []store.NotificationAction"
+     }
+    },
+    {
+     "op": "ListNotifications",
+     "args": [
+      "profile-other"
+     ],
+     "answer": {
+      "error": "store: scan notification: decode notification actions: json: cannot unmarshal number into Go struct field .0.label of type string"
+     }
+    },
+    {
+     "op": "GetNotification",
+     "args": [
+      "odd"
+     ],
+     "answer": {
+      "actions": [],
+      "body": "",
+      "cause": "",
+      "created_at": null,
+      "detail": "",
+      "diagnostic": "",
+      "id": "odd",
+      "impact": "",
+      "kind": "k",
+      "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+      "read_at": null,
+      "severity": "critical",
+      "source_id": "",
+      "source_kind": "",
+      "title": "t�",
+      "trigger": ""
+     }
+    },
+    {
+     "op": "GetNotification",
+     "args": [
+      "nulls"
+     ],
+     "answer": {
+      "actions": [
+       {
+        "kind": "",
+        "label": "",
+        "target_id": ""
+       },
+       {
+        "kind": "",
+        "label": "",
+        "target_id": ""
+       },
+       {
+        "kind": "",
+        "label": "",
+        "target_id": ""
+       }
+      ],
+      "body": "",
+      "cause": "",
+      "created_at": "2025-01-01T00:00:00.000000000Z",
+      "detail": "",
+      "diagnostic": "",
+      "id": "nulls",
+      "impact": "",
+      "kind": "k",
+      "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+      "read_at": null,
+      "severity": "critical",
+      "source_id": "",
+      "source_kind": "",
+      "title": "t�",
+      "trigger": ""
+     }
+    },
+    {
+     "op": "GetNotification",
+     "args": [
+      "text"
+     ],
+     "answer": {
+      "error": "store: get notification text: decode notification actions: invalid character 'o' in literal null (expecting 'u')"
+     }
+    },
+    {
+     "op": "GetNotification",
+     "args": [
+      "object"
+     ],
+     "answer": {
+      "error": "store: get notification object: decode notification actions: json: cannot unmarshal object into Go value of type []store.NotificationAction"
+     }
+    },
+    {
+     "op": "GetNotification",
+     "args": [
+      "number"
+     ],
+     "answer": {
+      "error": "store: get notification number: decode notification actions: json: cannot unmarshal number into Go struct field .0.label of type string"
+     }
+    },
+    {
+     "op": "UnreadNotificationCount",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000"
+     ],
+     "answer": 3
+    },
+    {
+     "op": "UnreadCriticalNotifications",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000"
+     ],
+     "answer": [
+      1,
+      "t�"
+     ]
+    },
+    {
+     "op": "UnreadCriticalNotifications",
+     "args": [
+      "profile-work"
+     ],
+     "answer": [
+      1,
+      "t�"
+     ]
+    },
+    {
+     "op": "ResolveNotification",
+     "args": [
+      "null",
+      "2025-01-01T12:00:00Z"
+     ],
+     "answer": true
+    },
+    {
+     "op": "ResolveNotification",
+     "args": [
+      "text",
+      "2025-01-01T12:00:00Z"
+     ],
+     "answer": true
+    },
+    {
+     "op": "GetNotification",
+     "args": [
+      "text"
+     ],
+     "answer": {
+      "actions": [],
+      "body": "",
+      "cause": "",
+      "created_at": "2025-01-01T00:00:00.000000000Z",
+      "detail": "",
+      "diagnostic": "",
+      "id": "text",
+      "impact": "",
+      "kind": "k",
+      "profile_id": "profile-work",
+      "read_at": "2025-01-01T12:00:00.000000000Z",
+      "severity": "critical",
+      "source_id": "",
+      "source_kind": "",
+      "title": "t�",
+      "trigger": ""
+     }
+    },
+    {
+     "op": "MarkAllNotificationsRead",
+     "args": [
+      "profile-work",
+      "2025-01-01T12:00:00Z",
+      "notification.read"
+     ],
+     "answer": []
+    },
+    {
+     "op": "ResolveNotification",
+     "args": [
+      "object",
+      "2025-01-01T12:00:00Z"
+     ],
+     "answer": true
+    },
+    {
+     "op": "ListNotifications",
+     "args": [
+      "profile-work"
+     ],
+     "answer": [
+      {
+       "actions": [],
+       "body": "",
+       "cause": "",
+       "created_at": "2025-01-02T00:00:00.000000000Z",
+       "detail": "",
+       "diagnostic": "",
+       "id": "object",
+       "impact": "",
+       "kind": "k",
+       "profile_id": "profile-work",
+       "read_at": "2025-01-03T00:00:00.000000000Z",
+       "severity": "critical",
+       "source_id": "",
+       "source_kind": "",
+       "title": "t�",
+       "trigger": ""
+      },
+      {
+       "actions": [],
+       "body": "",
+       "cause": "",
+       "created_at": "2025-01-01T00:00:00.000000000Z",
+       "detail": "",
+       "diagnostic": "",
+       "id": "text",
+       "impact": "",
+       "kind": "k",
+       "profile_id": "profile-work",
+       "read_at": "2025-01-01T12:00:00.000000000Z",
+       "severity": "critical",
+       "source_id": "",
+       "source_kind": "",
+       "title": "t�",
+       "trigger": ""
+      }
+     ]
+    }
+   ],
+   "rows": {
+    "home.notifications": [
+     {
+      "actions_json": "",
+      "body": "",
+      "cause": "",
+      "created_at": "soon",
+      "detail": "",
+      "diagnostic": "",
+      "id": "odd",
+      "impact": "",
+      "kind": "k",
+      "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+      "read_at": "once",
+      "severity": " CRITICAL",
+      "source_id": "",
+      "source_kind": "",
+      "title": "t�",
+      "trigger": ""
+     },
+     {
+      "actions_json": "[]",
+      "body": "",
+      "cause": "",
+      "created_at": "",
+      "detail": "",
+      "diagnostic": "",
+      "id": "empty",
+      "impact": "",
+      "kind": "k",
+      "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+      "read_at": "",
+      "severity": "warning",
+      "source_id": "",
+      "source_kind": "",
+      "title": "t�",
+      "trigger": ""
+     },
+     {
+      "actions_json": "[]",
+      "body": "",
+      "cause": "",
+      "created_at": "0001-01-01T00:00:00Z",
+      "detail": "",
+      "diagnostic": "",
+      "id": "null",
+      "impact": "",
+      "kind": "k",
+      "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+      "read_at": "2025-01-01T12:00:00.000000000Z",
+      "severity": "loud",
+      "source_id": "",
+      "source_kind": "",
+      "title": "t�",
+      "trigger": ""
+     },
+     {
+      "actions_json": "[]",
+      "body": "",
+      "cause": "",
+      "created_at": "2025-01-01T00:00:00.000000000Z",
+      "detail": "",
+      "diagnostic": "",
+      "id": "text",
+      "impact": "",
+      "kind": "k",
+      "profile_id": "profile-work",
+      "read_at": "2025-01-01T12:00:00.000000000Z",
+      "severity": "critical",
+      "source_id": "",
+      "source_kind": "",
+      "title": "t�",
+      "trigger": ""
+     },
+     {
+      "actions_json": "[]",
+      "body": "",
+      "cause": "",
+      "created_at": "2025-01-02T00:00:00.000000000Z",
+      "detail": "",
+      "diagnostic": "",
+      "id": "object",
+      "impact": "",
+      "kind": "k",
+      "profile_id": "profile-work",
+      "read_at": "2025-01-03T00:00:00.000000000Z",
+      "severity": "critical",
+      "source_id": "",
+      "source_kind": "",
+      "title": "t�",
+      "trigger": ""
+     },
+     {
+      "actions_json": "[null,{\"kind\":null,\"more\":1},{\"target_id\":null}]",
+      "body": "",
+      "cause": "",
+      "created_at": "2025-01-01T05:00:00+05:00",
+      "detail": "",
+      "diagnostic": "",
+      "id": "nulls",
+      "impact": "",
+      "kind": "k",
+      "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+      "read_at": "",
+      "severity": "critical",
+      "source_id": "",
+      "source_kind": "",
+      "title": "t�",
+      "trigger": ""
+     },
+     {
+      "actions_json": "[{\"label\":1}]",
+      "body": "",
+      "cause": "",
+      "created_at": "2025-01-02T00:00:00.000000000Z",
+      "detail": "",
+      "diagnostic": "",
+      "id": "number",
+      "impact": "",
+      "kind": "k",
+      "profile_id": "profile-other",
+      "read_at": "",
+      "severity": "critical",
+      "source_id": "",
+      "source_kind": "",
+      "title": "t�",
+      "trigger": ""
+     }
+    ]
+   }
+  },
+  {
+   "name": "writes that the database refuses",
+   "seeds": [
+    {
+     "file": "home",
+     "sql": "INSERT INTO notifications (id, kind, created_at, read_at) VALUES ('stuck', 'k', '', 'x'), ('open', 'k', '', '')"
+    },
+    {
+     "file": "home",
+     "sql": "CREATE TRIGGER no_insert BEFORE INSERT ON notifications WHEN NEW.kind = 'refused' BEGIN SELECT RAISE(ABORT, 'refused <no_insert>'); END"
+    },
+    {
+     "file": "home",
+     "sql": "CREATE TRIGGER no_delete BEFORE DELETE ON notifications WHEN OLD.id = 'stuck' BEGIN SELECT RAISE(ABORT, 'refused <no_delete>'); END"
+    },
+    {
+     "file": "home",
+     "sql": "CREATE TRIGGER no_update BEFORE UPDATE ON notifications WHEN OLD.id = 'open' BEGIN SELECT RAISE(ABORT, 'refused <no_update>'); END"
+    },
+    {
+     "file": "home",
+     "sql": "CREATE TRIGGER no_event BEFORE INSERT ON bus_events WHEN NEW.name = 'refused' BEGIN SELECT RAISE(ABORT, 'refused <no_event>'); END"
+    }
+   ],
+   "calls": [
+    {
+     "op": "AddNotification",
+     "args": [
+      {
+       "ID": "",
+       "Kind": "refused"
+      },
+      "2025-01-01T12:00:00Z"
+     ],
+     "answer": {
+      "error": "store: add notification: refused <no_insert>"
+     }
+    },
+    {
+     "op": "AddNotification",
+     "args": [
+      {
+       "ID": "",
+       "Kind": "k"
+      },
+      "2025-01-01T12:00:00Z",
+      "refused"
+     ],
+     "answer": {
+      "error": "store: add notification: refused <no_event>"
+     }
+    },
+    {
+     "op": "EnsureNotification",
+     "args": [
+      {
+       "ID": "e",
+       "Kind": "refused"
+      },
+      "2025-01-01T12:00:00Z"
+     ],
+     "answer": {
+      "error": "store: add notification: refused <no_insert>"
+     }
+    },
+    {
+     "op": "EnsureNotification",
+     "args": [
+      {
+       "ID": "e",
+       "Kind": "k"
+      },
+      "2025-01-01T12:00:00Z",
+      "refused"
+     ],
+     "answer": {
+      "error": "store: add notification: refused <no_event>"
+     }
+    },
+    {
+     "op": "RaiseNotification",
+     "args": [
+      {
+       "ID": "stuck",
+       "Kind": "k"
+      },
+      "2025-01-01T12:00:00Z"
+     ],
+     "answer": {
+      "error": "store: raise notification stuck: refused <no_delete>"
+     }
+    },
+    {
+     "op": "RaiseNotification",
+     "args": [
+      {
+       "ID": "r",
+       "Kind": "refused"
+      },
+      "2025-01-01T12:00:00Z"
+     ],
+     "answer": {
+      "error": "store: add notification: refused <no_insert>"
+     }
+    },
+    {
+     "op": "RaiseNotification",
+     "args": [
+      {
+       "ID": "r",
+       "Kind": "k"
+      },
+      "2025-01-01T12:00:00Z",
+      "refused"
+     ],
+     "answer": {
+      "error": "store: add notification: refused <no_event>"
+     }
+    },
+    {
+     "op": "ResolveNotification",
+     "args": [
+      "open",
+      "2025-01-01T12:00:00Z"
+     ],
+     "answer": {
+      "error": "store: resolve notification open: refused <no_update>"
+     }
+    },
+    {
+     "op": "MarkNotificationRead",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000",
+      "open",
+      "2025-01-01T12:00:00Z"
+     ],
+     "answer": {
+      "error": "store: mark notification read open: refused <no_update>"
+     }
+    },
+    {
+     "op": "MarkAllNotificationsRead",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000",
+      "2025-01-01T12:00:00Z"
+     ],
+     "answer": {
+      "error": "store: mark all notifications read: refused <no_update>"
+     }
+    },
+    {
+     "op": "EnsureNotification",
+     "args": [
+      {
+       "ID": "fine",
+       "Kind": "k"
+      },
+      "2025-01-01T12:00:00Z"
+     ],
+     "answer": [
+      {
+       "actions": [],
+       "body": "",
+       "cause": "",
+       "created_at": "2025-01-01T12:00:00.000000000Z",
+       "detail": "",
+       "diagnostic": "",
+       "id": "fine",
+       "impact": "",
+       "kind": "k",
+       "profile_id": "",
+       "read_at": null,
+       "severity": "info",
+       "source_id": "",
+       "source_kind": "",
+       "title": "",
+       "trigger": ""
+      },
+      true
+     ]
+    },
+    {
+     "op": "ResolveNotification",
+     "args": [
+      "fine",
+      "2025-01-01T12:00:00Z",
+      "refused"
+     ],
+     "answer": {
+      "error": "store: resolve notification fine: refused <no_event>"
+     }
+    },
+    {
+     "op": "MarkNotificationRead",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000",
+      "fine",
+      "2025-01-01T12:00:00Z",
+      "refused"
+     ],
+     "answer": {
+      "error": "store: mark notification read fine: refused <no_event>"
+     }
+    },
+    {
+     "op": "GetNotification",
+     "args": [
+      "fine"
+     ],
+     "answer": {
+      "actions": [],
+      "body": "",
+      "cause": "",
+      "created_at": "2025-01-01T12:00:00.000000000Z",
+      "detail": "",
+      "diagnostic": "",
+      "id": "fine",
+      "impact": "",
+      "kind": "k",
+      "profile_id": "",
+      "read_at": null,
+      "severity": "info",
+      "source_id": "",
+      "source_kind": "",
+      "title": "",
+      "trigger": ""
+     }
+    },
+    {
+     "op": "GetNotification",
+     "args": [
+      "e"
+     ],
+     "answer": null
+    },
+    {
+     "op": "GetNotification",
+     "args": [
+      "r"
+     ],
+     "answer": null
+    }
+   ],
+   "rows": {
+    "home.notifications": [
+     {
+      "actions_json": "",
+      "body": "",
+      "cause": "",
+      "created_at": "",
+      "detail": "",
+      "diagnostic": "",
+      "id": "open",
+      "impact": "",
+      "kind": "k",
+      "profile_id": "",
+      "read_at": "",
+      "severity": "info",
+      "source_id": "",
+      "source_kind": "",
+      "title": "",
+      "trigger": ""
+     },
+     {
+      "actions_json": "",
+      "body": "",
+      "cause": "",
+      "created_at": "",
+      "detail": "",
+      "diagnostic": "",
+      "id": "stuck",
+      "impact": "",
+      "kind": "k",
+      "profile_id": "",
+      "read_at": "x",
+      "severity": "info",
+      "source_id": "",
+      "source_kind": "",
+      "title": "",
+      "trigger": ""
+     },
+     {
+      "actions_json": "null",
+      "body": "",
+      "cause": "",
+      "created_at": "2025-01-01T12:00:00.000000000Z",
+      "detail": "",
+      "diagnostic": "",
+      "id": "fine",
+      "impact": "",
+      "kind": "k",
+      "profile_id": "",
+      "read_at": "",
+      "severity": "info",
+      "source_id": "",
+      "source_kind": "",
+      "title": "",
+      "trigger": ""
+     }
+    ]
+   }
+  }
+ ]
+}

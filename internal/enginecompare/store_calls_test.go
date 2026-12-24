@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"testing"
 	"time"
 
@@ -255,7 +256,11 @@ func TestBothStoresAnswerTheSameCalls(t *testing.T) {
 		if err := json.Unmarshal([]byte(line), &call); err != nil {
 			t.Fatal(err)
 		}
-		report.compare(call.Op, json.RawMessage(line), decoded(nextGo()), decoded(nextRust()))
+		gos, rusts := decoded(nextGo()), decoded(nextRust())
+		if call.Op == "OutboxBatch" {
+			gos, rusts = sizeUnsaid(gos), sizeUnsaid(rusts)
+		}
+		report.compare(call.Op, json.RawMessage(line), gos, rusts)
 	}
 	left, right := rowsIn(t, goFolder), rowsIn(t, rustFolder)
 	for _, table := range sortedKeys(left) {
@@ -276,4 +281,15 @@ func rowsIn(t *testing.T, folder string) storeplay.Rows {
 		t.Fatal(fmt.Errorf("%s: %w", folder, err))
 	}
 	return rows
+}
+
+var batchSize = regexp.MustCompile(`is \d+ bytes, over the`)
+
+// sizeUnsaid leaves out how large a batch grew: the moments in it are written without their trailing zeros.
+func sizeUnsaid(answer any) any {
+	raw, err := json.Marshal(answer)
+	if err != nil {
+		panic(err)
+	}
+	return decoded(batchSize.ReplaceAllString(string(raw), "is some bytes, over the"))
 }
