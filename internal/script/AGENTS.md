@@ -1,5 +1,13 @@
 # Script runner
 
+- `rust/attn-script` is this package in Rust, and the running daemon calls none of
+  it. Both engines run `testdata/corpus.jsonl`: `go test ./internal/script -update`
+  writes it. A change here changes both.
+- Beside the Go engine's traps below, `rust/attn-script` has these: rquickjs's own
+  functions have no frame in a stack trace, so host functions are plain C
+  functions. It switches the collector of cycles off, as quickjs-go does by
+  default. The stack and compute limits count from the thread that makes the
+  runtime, so a thread runs one script.
 - QuickJS throws `null`, which a script can catch, when no memory is left for
   an error object, and keeps no record of it. `heap.go` limits the heap in the
   runtime's allocator to see it. Before updating `quickjs-go`, re-verify
