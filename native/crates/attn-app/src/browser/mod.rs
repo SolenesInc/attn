@@ -1944,6 +1944,13 @@ fn place_pages(state: &mut State, vis: &crate::visibility::SurfaceVisibility, tx
         }
         return;
     }
+    let (keys, away): (Vec<TileKey>, Vec<TileKey>) = keys
+        .into_iter()
+        .partition(|key| vis.desktop_id.as_ref() == Some(&key.desktop));
+    let hid = (away.iter()).fold(false, |hid, key| show(state, key, None) | hid);
+    if hid {
+        sync_focus(state, tx);
+    }
     if (keys.is_empty() && !asks) || in_place(state) {
         return;
     }
