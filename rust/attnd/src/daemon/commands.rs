@@ -294,10 +294,8 @@ impl Client for WsClient {
     }
 
     fn arrival(&self) -> Arrival {
-        Arrival {
-            profile: self.selected_profile(),
-            ctx: self.profile_ctx.clone(),
-        }
+        let (profile, ctx) = self.profile_scope();
+        Arrival { profile, ctx }
     }
 
     fn order(&self) -> &KeyedOrder<String> {

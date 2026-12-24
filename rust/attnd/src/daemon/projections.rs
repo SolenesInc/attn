@@ -331,13 +331,13 @@ impl Daemon {
         done
     }
 
-    pub async fn send_initial_state(&self, client: &Arc<WsClient>) {
+    pub async fn send_initial_state(self: &Arc<Self>, client: &Arc<WsClient>) {
         self.snapshots
             .coalesce(self.send_first_screen(client))
             .await;
     }
 
-    async fn send_first_screen(&self, client: &Arc<WsClient>) {
+    async fn send_first_screen(self: &Arc<Self>, client: &Arc<WsClient>) {
         let selected = client.selected_profile();
         let mut settings: Value =
             serde_json::from_str(include_str!("static/settings.json")).unwrap_or_default();
@@ -368,7 +368,7 @@ impl Daemon {
         loop {
             let Some(arrangement) = self.arrangement_message(&selected).await else {
                 self.logf("initial state: the client starts on no profile");
-                client.identity.lock().profile_id.clear();
+                self.select_profile(client, String::new()).await;
                 self.send_to_client(client, &state);
                 break;
             };

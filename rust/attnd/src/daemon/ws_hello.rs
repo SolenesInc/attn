@@ -1,12 +1,14 @@
 use std::sync::Arc;
 
 use attn_protocol::ClientHelloMessage;
+use attn_protocol::go_values::CLIENT_KIND_NATIVE_APP;
 use attn_rt::files;
 use attn_rt::receive::From;
 use serde_json::json;
 use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
 
 use super::Daemon;
+use super::websocket::WsClient;
 use crate::config;
 
 fn token_matches(required: &str, provided: &str) -> bool {
@@ -54,10 +56,11 @@ impl Daemon {
             identity.kind = m.client_kind.clone();
             identity.capabilities = m.capabilities.iter().cloned().collect();
             identity.trusted = client.web_origin.is_empty()
+                && m.client_kind == CLIENT_KIND_NATIVE_APP
                 && token_matches(&browser_token, &given(&m.browser_host_token));
-            identity.profile_id = selected;
             first
         };
+        self.select_profile(client, selected).await;
         self.logf(&format!(
             "client hello: kind={:?} version={:?} client_id={:?} capabilities={:?}",
             m.client_kind,
@@ -74,6 +77,17 @@ impl Daemon {
             if !self.recovery.lock().holds_back(client) {
                 self.send_initial_state(client).await;
             }
+        }
+    }
+
+    /// Go's selectProfile, for what is converted: the old profile's context ends and its terminals detach.
+    pub async fn select_profile(self: &Arc<Self>, client: &Arc<WsClient>, selected: String) {
+        if !client.select_profile(self.life.ctx(), selected) {
+            return;
+        }
+        let terminals: Vec<String> = client.attached.lock().keys().cloned().collect();
+        for terminal in terminals {
+            self.detach_session(client, &terminal).await;
         }
     }
 }

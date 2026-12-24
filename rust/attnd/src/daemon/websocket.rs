@@ -5,7 +5,6 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
-use attn_protocol::go_values::CLIENT_KIND_NATIVE_APP;
 use attn_rt::{
     CancelCtx, CancelGuard, ClientQueue, KeyedOrder, Offer, Outbox, clock, files, golang,
     pausepoint,
@@ -65,13 +64,14 @@ pub enum Outbound {
     Binary(Vec<u8>),
 }
 
-#[derive(Default)]
 pub struct Identity {
     pub said_hello: bool,
     pub kind: String,
     pub capabilities: HashSet<String>,
     pub trusted: bool,
     pub profile_id: String,
+    profile_ctx: CancelCtx,
+    profile_cancel: Option<CancelGuard>,
 }
 
 #[derive(Default)]
@@ -112,8 +112,6 @@ pub struct WsClient {
     /// The page that opened the connection, or empty for an app of its own.
     pub web_origin: String,
     pub identity: Mutex<Identity>,
-    pub profile_ctx: CancelCtx,
-    profile_cancel: Mutex<Option<CancelGuard>>,
     pub attached: Mutex<HashMap<String, Arc<Stream>>>,
     pub terminal_order: KeyedOrder<String>,
     pub arrangements: Mutex<Arrangements>,
@@ -130,7 +128,7 @@ impl WsClient {
 
     fn read_limit(&self) -> usize {
         let identity = self.identity.lock();
-        if identity.trusted && identity.kind == CLIENT_KIND_NATIVE_APP {
+        if identity.trusted {
             MAX_TRUSTED_APP_WEB_SOCKET_READ_BYTES
         } else {
             DEFAULT_WEB_SOCKET_READ_BYTES
@@ -152,7 +150,31 @@ impl WsClient {
     }
 
     pub fn cancel_profile_context(&self) {
-        self.profile_cancel.lock().take();
+        let cancel = self.identity.lock().profile_cancel.take();
+        drop(cancel);
+    }
+
+    /// The profile and the context its commands run in, read together so that neither is another profile's.
+    pub fn profile_scope(&self) -> (String, CancelCtx) {
+        let identity = self.identity.lock();
+        (identity.profile_id.clone(), identity.profile_ctx.clone())
+    }
+
+    /// Go's selectProfile: a client that leaves its profile ends what runs in the old one. Says whether it left.
+    pub fn select_profile(&self, within: &CancelCtx, selected: String) -> bool {
+        let ended = {
+            let mut identity = self.identity.lock();
+            let left = identity.profile_id != selected;
+            identity.profile_id = selected;
+            if !left {
+                return false;
+            }
+            let (ctx, cancel) = within.with_cancel();
+            identity.profile_ctx = ctx;
+            identity.profile_cancel.replace(cancel)
+        };
+        drop(ended);
+        true
     }
 
     /// Resets the connection: with no linger the kernel drops what the client never read, and the two halves, which
@@ -479,9 +501,15 @@ impl Daemon {
             writing: AtomicBool::new(false),
             raw: Mutex::new(raw),
             web_origin,
-            identity: Mutex::default(),
-            profile_ctx,
-            profile_cancel: Mutex::new(Some(profile_cancel)),
+            identity: Mutex::new(Identity {
+                said_hello: false,
+                kind: String::new(),
+                capabilities: HashSet::new(),
+                trusted: false,
+                profile_id: String::new(),
+                profile_ctx,
+                profile_cancel: Some(profile_cancel),
+            }),
             attached: Mutex::default(),
             terminal_order: KeyedOrder::default(),
             arrangements: Mutex::default(),
