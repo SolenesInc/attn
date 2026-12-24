@@ -3,9 +3,9 @@ use std::pin::Pin;
 use std::sync::Arc;
 use std::task::{Context, Poll, ready};
 
-use attn_rt::{BoxFuture, CancelCtx, CancelGuard};
-use parking_lot::Mutex;
+use attn_rt::{CancelCtx, CancelGuard};
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
+use tokio::sync::{Mutex, mpsc, oneshot};
 
 use super::conn::Conn;
 use super::error::{Error, Kind};
@@ -16,18 +16,33 @@ pub(super) const BULK_CHUNK_BYTES: usize = 8 << 10;
 pub const BULK_CREDIT: usize = 1024 << 10;
 const ACKNOWLEDGMENT: &str = "attn-consumed";
 
+type Sent = oneshot::Receiver<Result<(), Error>>;
+
 /// A channel that carries much, behind everything else on the bridge. Dropping it closes it.
 pub struct BulkStream {
     sender: Arc<Sender>,
-    writing: Mutex<Option<BoxFuture<Result<usize, Error>>>>,
+    writes: mpsc::UnboundedSender<Next>,
+    turn: Mutex<()>,
+    writing: Option<Writing>,
     _cancel: CancelGuard,
+}
+
+/// What the stream's task sends, in the order it was asked. Both ways to write go through it, and so does the end.
+enum Next {
+    Chunk(Arc<[u8]>, oneshot::Sender<Result<(), Error>>),
+    End,
+}
+
+/// The chunk of a `poll_write` that has not returned its length yet.
+struct Writing {
+    chunk: Arc<[u8]>,
+    sent: Sent,
 }
 
 struct Sender {
     ctx: CancelCtx,
     channel: Channel,
     flow: Flow,
-    turn: tokio::sync::Mutex<()>,
 }
 
 impl Conn {
@@ -39,49 +54,67 @@ impl Conn {
             ctx,
             channel,
             flow: self.credit().bulk(window),
-            turn: tokio::sync::Mutex::default(),
         });
-        let reported = sender.clone();
+        let (writes, asked) = mpsc::unbounded_channel();
+        let served = sender.clone();
         let started = self.life().go("bridgeBulk", async move {
             let reports = async {
                 while let Some(request) = requests.recv().await {
                     if request.name == ACKNOWLEDGMENT
                         && let Ok(count) = request.payload.as_slice().try_into()
                     {
-                        reported.flow.returned(u32::from_be_bytes(count).into());
+                        served.flow.returned(u32::from_be_bytes(count).into());
                     }
                     request.reply(false);
                 }
             };
-            let _ = reported.ctx.wait(reports).await;
-            reported.close();
+            let serves = async {
+                tokio::select! {
+                    () = reports => {}
+                    () = served.send(asked) => {}
+                }
+            };
+            let _ = served.ctx.wait(serves).await;
+            served.close();
         });
         if !started {
             sender.close();
         }
         BulkStream {
             sender,
-            writing: Mutex::new(None),
+            writes,
+            turn: Mutex::default(),
+            writing: None,
             _cancel: cancel,
         }
     }
 }
 
 impl Sender {
-    async fn write(&self, data: &[u8]) -> Result<(), Error> {
-        let _turn = self.turn.lock().await;
-        for chunk in data.chunks(BULK_CHUNK_BYTES) {
-            let sends = async {
-                self.flow.reserve(chunk.len()).await?;
-                self.flow.write(chunk, &self.channel).await
+    async fn send(&self, mut asked: mpsc::UnboundedReceiver<Next>) {
+        while let Some(next) = asked.recv().await {
+            let (chunk, tell) = match next {
+                Next::Chunk(chunk, tell) => (chunk, tell),
+                Next::End => {
+                    self.channel.close_write();
+                    continue;
+                }
             };
-            let sent = self.ctx.wait(sends).await;
-            if let Err(err) = sent.unwrap_or_else(|_| Err(ended())) {
+            let sent = self.send_chunk(&chunk).await;
+            let failed = sent.is_err();
+            if failed {
                 self.close();
-                return Err(err);
+            }
+            let _ = tell.send(sent);
+            if failed {
+                return;
             }
         }
-        Ok(())
+    }
+
+    async fn send_chunk(&self, chunk: &[u8]) -> Result<(), Error> {
+        self.flow.reserve(chunk.len()).await?;
+        self.flow.write(chunk, &self.channel).await
     }
 
     /// Ends a write that waits for credit too, which nobody will give it any more.
@@ -107,11 +140,24 @@ impl BulkStream {
     }
 
     pub async fn write(&self, data: &[u8]) -> Result<(), Error> {
-        self.sender.write(data).await
+        let _turn = self.turn.lock().await;
+        for chunk in data.chunks(BULK_CHUNK_BYTES) {
+            self.submit(chunk.into())
+                .await
+                .unwrap_or_else(|_| Err(ended()))?;
+        }
+        Ok(())
     }
 
+    /// The peer reads the end after what was written.
     pub fn close_write(&self) {
-        self.sender.channel.close_write();
+        let _ = self.writes.send(Next::End);
+    }
+
+    fn submit(&self, chunk: Arc<[u8]>) -> Sent {
+        let (tell, sent) = oneshot::channel();
+        let _ = self.writes.send(Next::Chunk(chunk, tell));
+        sent
     }
 
     pub fn close(&self) {
@@ -149,29 +195,33 @@ impl AsyncRead for BulkStream {
 }
 
 impl AsyncWrite for BulkStream {
+    /// Returns once the chunk is on its way. Whoever asks again after a wait may bring more, but starts with the same bytes.
     fn poll_write(
         mut self: Pin<&mut Self>,
         cx: &mut Context<'_>,
         data: &[u8],
     ) -> Poll<io::Result<usize>> {
-        ready!(self.as_mut().poll_flush(cx))?;
-        let chunk = data[..data.len().min(BULK_CHUNK_BYTES)].to_vec();
-        let (count, sender) = (chunk.len(), self.sender.clone());
-        *self.writing.get_mut() = Some(Box::pin(async move {
-            sender.write(&chunk).await.map(|()| count)
-        }));
-        match self.as_mut().poll_flush(cx) {
-            Poll::Ready(Err(err)) => Poll::Ready(Err(err)),
-            _ => Poll::Ready(Ok(count)),
+        if let Some(Writing { chunk, .. }) = &self.writing {
+            let same = data.starts_with(chunk).then_some(chunk.len());
+            ready!(self.as_mut().poll_flush(cx))?;
+            if let Some(count) = same {
+                return Poll::Ready(Ok(count));
+            }
         }
+        if data.is_empty() {
+            return Poll::Ready(Ok(0));
+        }
+        let chunk: Arc<[u8]> = data[..data.len().min(BULK_CHUNK_BYTES)].into();
+        let (count, sent) = (chunk.len(), self.submit(chunk.clone()));
+        self.writing = Some(Writing { chunk, sent });
+        self.poll_flush(cx).map_ok(|()| count)
     }
 
     fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
-        let held = self.writing.get_mut();
-        if let Some(writing) = held {
-            let written = ready!(writing.as_mut().poll(cx));
-            *held = None;
-            written.map_err(as_io)?;
+        if let Some(Writing { sent, .. }) = &mut self.writing {
+            let sent = ready!(Pin::new(sent).poll(cx));
+            self.writing = None;
+            sent.unwrap_or_else(|_| Err(ended())).map_err(as_io)?;
         }
         Poll::Ready(Ok(()))
     }

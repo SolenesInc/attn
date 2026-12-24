@@ -174,17 +174,18 @@ impl Conn {
 /// Answers one input, from wherever it is carried out.
 pub struct InputAnswer {
     id: u64,
-    answers: mpsc::UnboundedSender<Answer>,
+    answers: mpsc::UnboundedSender<Option<Answer>>,
 }
 
 impl InputAnswer {
     pub fn answer(self, done: Result<(), String>) {
         let error = done.err().unwrap_or_default();
-        let _ = self.answers.send(Answer { id: self.id, error });
+        let _ = self.answers.send(Some(Answer { id: self.id, error }));
     }
 }
 
-/// Runs what the peer sends, in its order: the next input waits until `run` returns. Returns once the peer has left.
+/// Runs what the peer sends, in its order: the next input waits until `run` returns. Returns once the peer has left or sends
+/// no more, and what was answered by then is on its way.
 pub async fn serve_input(
     incoming: NewChannel,
     mut run: impl FnMut(gojson::Raw, InputAnswer) -> BoxFuture<()>,
@@ -196,7 +197,7 @@ pub async fn serve_input(
         let mut lines = Lines::new(channel.clone());
         while let Ok(line) = lines.next().await {
             let Ok(input) = gojson::parse::<Input>(&line) else {
-                return;
+                break;
             };
             let answers = answers.clone();
             run(
@@ -208,16 +209,12 @@ pub async fn serve_input(
             )
             .await;
         }
+        let _ = answers.send(None);
     };
     let writes = async {
-        while let Some(answer) = answered.recv().await {
+        while let Some(Some(answer)) = answered.recv().await {
             let _ = write_line(&channel, &answer).await;
         }
     };
-    let mut writes = pin!(writes);
-    tokio::select! {
-        biased;
-        () = &mut writes => {}
-        () = reads => {}
-    }
+    tokio::join!(reads, writes);
 }

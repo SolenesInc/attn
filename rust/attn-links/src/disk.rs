@@ -4,7 +4,7 @@ use std::fs::{File, OpenOptions};
 use std::io::{ErrorKind, Read, Write};
 use std::os::unix::fs::OpenOptionsExt;
 
-use attn_rt::files::Fs;
+use attn_rt::files::{self, Fs};
 use attn_rt::golang::text::{PathError, os_error};
 use sha2::{Digest, Sha256};
 
@@ -19,7 +19,13 @@ pub(crate) fn write(fs: &Fs, path: &str, content: &[u8], mode: u32) -> Result<()
     let opened = fs.open(&how, path);
     let mut file = opened.map_err(|err| PathError::new("open", path, err).to_string())?;
     let written = file.write_all(content);
-    written.map_err(|err| PathError::new("write", path, err).to_string())
+    let written = written.map_err(|err| PathError::new("write", path, err).to_string());
+    let closed = close(file, path);
+    written.and(closed)
+}
+
+pub(crate) fn close(file: File, path: &str) -> Result<(), String> {
+    files::close(file).map_err(|err| PathError::new("close", path, err).to_string())
 }
 
 pub(crate) fn stat(fs: &Fs, path: &str) -> Result<std::fs::Metadata, PathError> {

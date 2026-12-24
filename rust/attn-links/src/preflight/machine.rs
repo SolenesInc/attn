@@ -8,7 +8,7 @@ use attn_rt::golang::text::PathError;
 use attn_rt::golang::{filepath, tolerant_text};
 use attn_rt::{CancelCtx, gojson};
 
-use crate::disk::stat;
+use crate::disk::{self, stat};
 use crate::process::{Tool, output};
 
 /// The app only prints a constant.
@@ -39,10 +39,10 @@ pub(super) fn writable(fs: &Fs, dir: &str) -> Result<(), String> {
         let probe = filepath::join(&[dir, PROBE]);
         PathError::new("open", &probe, err).to_string()
     })?;
-    drop(file);
     let path = path.to_string_lossy();
+    let closed = disk::close(file, &path);
     let removed = fs.remove_file(&*path);
-    removed.map_err(|err| PathError::new("remove", &path, err).to_string())
+    closed.and(removed.map_err(|err| PathError::new("remove", &path, err).to_string()))
 }
 
 /// A cache that is not there yet can be made when the nearest folder above it can be written.

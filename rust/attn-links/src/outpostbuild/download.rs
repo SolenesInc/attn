@@ -1,15 +1,17 @@
 use std::fs::{File, OpenOptions};
 use std::io::Write;
 use std::os::unix::fs::OpenOptionsExt;
+use std::sync::Arc;
 
 use attn_foundation::http::Proxies;
 use attn_network::http::{client, innermost, status_line, unanswered};
 use attn_rt::golang::quote;
-use attn_rt::golang::text::{PathError, os_error};
+use attn_rt::golang::text::PathError;
 use attn_rt::{CancelCtx, files};
 use reqwest::{Response, StatusCode};
 
 use super::{Binaries, Error, HOST_BINARY};
+use crate::disk;
 
 /// How much of a download is written at a time.
 const WRITTEN_AT_ONCE: usize = 1 << 20;
@@ -69,14 +71,28 @@ pub async fn download(ctx: &CancelCtx, url: &str, output: &str) -> Result<(), Er
         let made = fs.open(&how, &path);
         made.map_err(|err| PathError::new("open", &path, err).to_string())
     });
-    let received = receive(ctx, answer, file.await?).await;
-    match received.map_err(|err| err.within(&format!("download {url}")))? {
+    let file = Arc::new(file.await?);
+    let received = receive(ctx, answer, &file, output).await;
+    let path = output.to_string();
+    let closed = files::run(move |_| {
+        let file = Arc::into_inner(file).expect("each write has ended");
+        disk::close(file, &path)
+    });
+    let closed = closed.await;
+    let received = received.map_err(|err| err.within(&format!("download {url}")))?;
+    closed?;
+    match received {
         0 => Err(format!("download {url} returned an empty binary").into()),
         _ => Ok(()),
     }
 }
 
-async fn receive(ctx: &CancelCtx, mut answer: Response, mut file: File) -> Result<usize, Error> {
+async fn receive(
+    ctx: &CancelCtx,
+    mut answer: Response,
+    file: &Arc<File>,
+    path: &str,
+) -> Result<usize, Error> {
     let mut received = 0;
     loop {
         let mut batch = Vec::new();
@@ -92,8 +108,10 @@ async fn receive(ctx: &CancelCtx, mut answer: Response, mut file: File) -> Resul
             }
         }
         received += batch.len();
-        let written = files::run(move |_| file.write_all(&batch).map(|()| file));
-        file = written.await.map_err(|err| os_error(&err))?;
+        let file = file.clone();
+        let written = files::run(move |_| (&*file).write_all(&batch));
+        let written = written.await;
+        written.map_err(|err| PathError::new("write", path, err).to_string())?;
         if !more {
             return Ok(received);
         }

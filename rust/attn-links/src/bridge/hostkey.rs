@@ -11,6 +11,8 @@ use parking_lot::Mutex;
 use rustls::crypto::aws_lc_rs::sign::any_supported_type;
 use sha2::{Digest, Sha256};
 
+use crate::disk;
+
 const ML_DSA_65: &str = "ssh-mldsa-65";
 const ED25519: &str = "ssh-ed25519";
 
@@ -97,13 +99,17 @@ fn replace_file(fs: &Fs, path: &Path, data: &[u8]) -> Result<(), String> {
         let why = PathError::new("open", &at.display().to_string(), err);
         format!("create bridge host key: {why}")
     })?;
+    let name = staged.to_string_lossy();
     let written = file.write_all(data);
-    drop(file);
-    let kept = written.and_then(|()| fs.rename(&staged, path));
+    let written = written.map_err(|err| PathError::new("write", &name, err).to_string());
+    let closed = disk::close(file, &name);
+    let kept = written
+        .and(closed)
+        .and_then(|()| disk::rename(fs, &name, &path.to_string_lossy()));
     if kept.is_err() {
         let _ = fs.remove_file(&staged);
     }
-    kept.map_err(|err| PathError::new("write", &path.display().to_string(), err).to_string())
+    kept
 }
 
 struct Block {

@@ -216,11 +216,14 @@ impl Transport {
         let (channel, requests) = Shared::make(&self.link);
         let (tell, opened) = oneshot::channel();
         channel.state.lock().opened = Some(tell);
-        self.link.order(What::Open {
+        let ordered = self.link.order(What::Open {
             channel: channel.clone(),
             kind: kind.into(),
             header: header.into(),
         });
+        if !ordered {
+            channel.end(self.link.err.get().cloned().unwrap_or_else(Error::eof));
+        }
         (Channel(channel), requests, opened)
     }
 

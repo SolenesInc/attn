@@ -81,17 +81,18 @@ impl Driver {
 
     pub async fn run(mut self, closing: &CancellationToken) {
         let cause = self.carry(closing).await;
+        let (failed, err) = match cause {
+            Cause::Failed(err) => (true, err),
+            Cause::Closed => (false, Error::eof()),
+        };
+        let _ = self.link.err.set(err.clone());
         self.orders.close();
         self.link.turn.close();
-        let rest = match cause {
-            Cause::Closed => self.last_wire(),
-            Cause::Failed(_) => self.wire.split_off(self.sent),
+        let rest = if failed {
+            self.wire.split_off(self.sent)
+        } else {
+            self.last_wire()
         };
-        let err = match cause {
-            Cause::Failed(err) => err,
-            Cause::Closed => Error::eof(),
-        };
-        let err = self.link.err.get_or_init(|| err).clone();
         while let Ok(order) = self.orders.try_recv() {
             if let What::Open { channel, .. } = order.what {
                 channel.end(err.clone());

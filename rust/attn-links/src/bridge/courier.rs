@@ -106,10 +106,15 @@ async fn read_frame(from: &mut Lines) -> Result<Frame, Error> {
     })
 }
 
+/// What the screen here says, in its order.
+enum Said {
+    Return(Return),
+    Leave,
+}
+
 /// A courier of the peer whose messages go to a screen here. Dropping it leaves.
 pub struct CourierStream {
-    channel: Arc<Channel>,
-    returns: mpsc::UnboundedSender<Return>,
+    returns: mpsc::UnboundedSender<Said>,
     left: Arc<AtomicBool>,
     closing: AtomicBool,
 }
@@ -125,26 +130,26 @@ impl Drop for CourierStream {
 impl CourierStream {
     /// The screen has applied every message up to that one.
     pub fn ack(&self, applied: i64) {
-        let _ = self.returns.send(Return {
+        let _ = self.returns.send(Said::Return(Return {
             applied: Some(applied),
             ..Return::default()
-        });
+        }));
     }
 
     /// The screen went away and may come back.
     pub fn leave(&self) {
         self.left.store(true, Ordering::Release);
-        self.channel.close();
+        let _ = self.returns.send(Said::Leave);
     }
 
     /// Ends the courier at the peer, and then leaves.
     pub fn close(&self) {
         self.left.store(true, Ordering::Release);
         self.closing.store(true, Ordering::Release);
-        let _ = self.returns.send(Return {
+        let _ = self.returns.send(Said::Return(Return {
             close: true,
             ..Return::default()
-        });
+        }));
     }
 }
 
@@ -161,7 +166,6 @@ impl Conn {
         let channel = Arc::new(channel);
         let (returns, returned) = mpsc::unbounded_channel();
         let stream = CourierStream {
-            channel: channel.clone(),
             returns,
             left: Arc::default(),
             closing: AtomicBool::new(false),
@@ -218,7 +222,7 @@ impl Conn {
 
 struct Delivery {
     channel: Arc<Channel>,
-    returned: mpsc::UnboundedReceiver<Return>,
+    returned: mpsc::UnboundedReceiver<Said>,
     left: Arc<AtomicBool>,
     peer: String,
 }
@@ -233,14 +237,16 @@ impl Delivery {
         let mut lines = Lines::new(self.channel.clone());
         loop {
             let frame = tokio::select! {
-                frame = read_frame(&mut lines) => frame,
-                Some(back) = self.returned.recv() => {
+                biased;
+                Some(said) = self.returned.recv() => {
+                    let Said::Return(back) = said else { return };
                     let _ = write_line(&self.channel, &back).await;
                     if back.close {
                         return;
                     }
                     continue;
                 }
+                frame = read_frame(&mut lines) => frame,
             };
             let frame = match frame {
                 Ok(frame) => frame,
