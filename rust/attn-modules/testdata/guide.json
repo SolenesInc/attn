@@ -1,155 +1,109 @@
 {
- "index": "The Attn guide\n\nRead a page with attn guide <topic>.\n\nTutorials\n  getting-started  Getting started\n    Before you install\n    Install\n      Mac (Apple Silicon)\n      Linux\n      Build tools\n      Build from source\n    The home screen\n    Start an agent\n    Know who needs you\n    Where next\n  building-with-roles  Building with roles\n    Before you start\n    Plan with a Pathfinder\n    Hand it off\n    Follow along\n    Ship it\n\nReference\n  annotations  Annotations\n    Labels and comments\n    In a terminal\n    In a markdown file or seed\n    In a Notebook note\n    Details\n      Why wasn't my batch sent?\n      Do unsent annotations survive a restart?\n      Does sending annotations count as prompting the agent?\n      Can I annotate a shell?\n  automations  Automations\n    Triggers\n    Create an automation\n    Message a crew member\n    Runs\n      Two queues\n      Where runs show\n    Managing automations\n    Details\n      Can I run a scheduled or review automation by hand?\n      Do runs stop to ask me for permissions?\n      Does a Claude run trust its folder?\n      Does a Codex run trust its folder?\n      What does the agent receive?\n      What happens to a review run when the request is withdrawn?\n      Are old runs and worktrees cleaned up?\n      Does an automation belong to a profile?\n  callouts  Callouts\n    Step through a callout\n    What an agent can point at\n    How an agent points\n  chief  The Chief\n    Set up the Chief\n    Where the Chief works\n    How the Chief differs from other members\n    If a session was your Chief\n    The Chief's first day\n  code-review  Code review\n    Ask for a review\n    Read the review\n    Switch the frame\n    Mark lines\n    Send the review\n    Code navigation\n    Outposts\n  colors  Colors\n    Pick a scheme\n    Override colors\n    Match Claude Code's colors\n  crew  Crew\n    Add a member\n    Move a member's home\n    The Crew section\n    Starting a session\n    Closing a session\n    Configuring a member\n    Applying changed settings\n    Details\n      Do crew members wait in my queue?\n      What happens when I clear a member's conversation?\n      Can I rename or retire a member?\n      How long can a letter be?\n  delegation  Delegation\n    Delegating\n      The `attn delegate` command\n      Authorization\n    Steering a delegate\n      Agents messaging each other\n      Handing work to a fresh agent\n      Asks\n    Roles\n      Attn's roles\n    Watching pull requests\n      Watching a pull request on a seed\n    The garden\n      Waits\n      Why the garden uses a gardening metaphor\n    Details\n      Does a delegated Claude ask me to trust its folder?\n      What happens to a delegate when the agent that started it closes?\n      How does the agent that started a delegate hear how it's going?\n      Does a delegate see my conversation with the agent that started it?\n      How does an agent pick a role, and what if no role fits?\n      What does \"Add Attn roles\" install, and what happens to the roles I already have?\n      Do Attn's roles change when Attn updates, and what does an editable copy change?\n      What happens to a delegate's seed when the delegate closes?\n      Can an agent close the delegates it started?\n      What do the seed states mean, and who can move a seed?\n      Can a delegate run on a different harness, or in another profile?\n  desktops  Desktop flow\n    Turning it on\n    Desktops\n      The Home desktop\n    Tiles\n      Recordings\n    Moving agents\n    The row and the shelf\n      Keys\n      The overview\n      How tiles move\n      Widths\n      Drags\n    Profiles\n    Details\n      Why did my desktop disappear?\n      What happens to my agents when I close a desktop?\n      Where does an agent open when I resume it?\n      Why does a desktop have no number?\n      Why is there a desktop named after my crew member or automation?\n      Why didn't pressing my desktop's digit take me back?\n      Where does a tile land when I move it to another desktop?\n      Which agents move when I move with delegates?\n      How do I tell an agent which desktop to use?\n      Why did zoom or focus turn off?\n      Why can't I delete a profile?\n  harnesses  Harnesses\n    Capability table\n    Choosing a harness\n    Harness-specific pages\n  machines  Machine health\n    Watch every machine in the app\n      Find and stop a process\n    Read every machine from the shell\n    List a machine's processes\n    Health\n    Costs and limits\n  phone-app  The phone app\n    Install the app on an iPhone\n    Install the app on an Android phone\n    Pair the phone with a profile\n    Talk to your crew\n    Read and drive a chat\n    Agents that are starting\n    Agents waiting on their work\n    Notifications\n      Answer from a notification\n      Choose which agents notify you\n    Read and tend the Garden\n    Remove a pairing\n  queue  Queue flow\n    Turning it on\n    Turns\n    Settle\n    The automations queue\n    Priority\n    Details\n      Why is an idle agent in my queue?\n      Why is a working agent still in my queue?\n      Why didn't settling take me to the oldest agent?\n      What stays out of the queue?\n      Where are my agents that aren't waiting?\n      When exactly does auto-settle settle a turn?\n      How do I keep a turn that auto-settle is about to settle?\n      What happens on Home when nobody is waiting?\n      What happens when a snoozed agent finishes or asks for approval?\n      Can the Chief or my agents snooze or prioritize agents for me?\n      Do turns and snoozes survive a restart?\n      Does the queue cover all my profiles?\n    Quiet notifications\n  quick-capture  Quick Capture\n    Open the panel\n    Write and send\n    What the agent receives\n    See what you sent\n    Send from a program or to any agent\n    Details\n      The panel says \"Submission unconfirmed\". Did my message go?\n      Which profile does a capture go to?\n  remote-home  Remote home\n    What a move keeps\n    Checks before a move\n    The home's agents\n    Move from the app\n    Move from the CLI\n    Paths that don't work on the home\n      Hand the paths to an agent\n    What happens during a move\n    The new home on Linux\n    When a move stops\n    Move the home back\n  sessions  Sessions\n    Opening an agent\n      Start a note\n    Worktrees\n    The terminal\n    Durability\n    The ledger\n    Resume\n    Reload\n    Forks\n    Send files to an agent from outside Attn\n    Call a model from outside Attn\n    Details\n      Why did my worktree disappear?\n      Does closing an agent's tile stop the agent?\n      Does an agent ask me to trust its folder?\n      Why can't I resume a closed session?\n      Why is Attn keeping my worktree?\n      What happens to my agents when the daemon restarts or my machine reboots?\n      Which conversations does Attn keep a copy of?\n      How do I keep a worktree forever, or let it go again?\n      How do I find an old session in the ledger?\n      What happens when I delete a worktree myself, and how do I get it back?\n  telemetry  Telemetry\n    Settings\n    What is recorded\n      Process samples\n      Attention verdicts\n      Model calls\n      Agent model calls\n    What stays out: crash files\n    What is sent\n    Keeping and deleting\n  using-brout  Using brout\n    Set up\n    Secrets\n    Watch the supervisor\n    Use brout from other programs\n    Manage the document and the address\n  using-claude-mod  Using the Claude mod\n    What you see\n    When Attn still types\n    While the mod is not connected\n    Compacting before a close\n    Sessions on an outpost\n    Upgrades and restarts\n  using-outposts  Using outposts\n    Add an outpost\n    Join a home from the outpost\n    Update the home from the machine that dials it\n    Read and change settings\n    Update outposts\n      Update the outposts with make\n    Open a shell on an outpost\n    Run agents on an outpost\n    Start on an outpost from the launcher\n    Notebook sync\n    Show the host in your prompt\n    Work while an outpost is offline\n    Connection states\n    When an outpost is refused\n    Remove an outpost\n  using-shared-codex  Using shared Codex\n    Which sessions run on it\n    Folder trust\n    One conversation, one session\n    Codex updates\n      Update more than one machine\n    Switching conversations\n    Hidden sessions in the queue\n    Names\n    Closing and resuming\n    Limits\n  writing-harness-plugins  Writing a harness plugin\n    From nothing to a running harness\n    What the plugin declares\n      Where your harness finds skills\n      Your harness's logo\n      Give the harness attn's tools\n    What happens at launch\n    When the plugin restarts\n    Replace, reload and update\n    Declarative bundles: modules, skills and MCP servers\n    The wire, for any language\n",
+ "files": {
+  "diagrams/sub/turns.txt": "deep\n",
+  "diagrams/turns.txt": "a -> b\n  c\n\n\n",
+  "diagrams/two.dots.txt": "two",
+  "reference/a-b.md": "# reference/a-b.md\n![abs](/diagrams/turns.svg)\n##\n![alt](../diagrams/turns.svg)\n<details><summary>Why</summary>\n# Title\n![dir](../diagrams/)\n[link](other.md)\n![abs](/diagrams/turns.svg)\n![![nested](x)](y)\n![alt](../diagrams/turns.svg)\n![here](diagrams/turns.svg)\n<summary>a</summary> and <summary>b</summary>\n## Sub ##\n![dir](../diagrams/)\n\r\n\n# Title\n<details><summary>Why</summary>\n![](../diagrams/turns.svg) after ![two](../diagrams/two.dots.png)\n![open](\n  ```\n![round](../diagrams/./x/../turns.png)\n<!-- a --> tail <!-- b -->\n## <summary>both</summary>\n###\tDeeper  \n<!---->\n<!-- a comment -->\n###\tDeeper  \n###\tDeeper  \n## in code",
+  "reference/a.md": "## reference/a.md\n ## indented\n## <summary>both</summary>\n\r\n![![nested](x)](y)\n  ```\n![up](../../diagrams/turns.svg)\n![abs](/diagrams/turns.svg)\n![up](../../diagrams/turns.svg)\n![text](../diagrams/turns.txt)\n![up](../../diagrams/turns.svg)\n##\n<!-- a --> tail <!-- b -->\n  ```\n<!-- two\nlines -->\n<!---->\n![bare](../diagrams/turns)\n![deep](../diagrams/sub/turns.svg)\n#### héading  \n![abs](/diagrams/turns.svg)\n\n![text](../diagrams/turns.txt)\n![](../diagrams/turns.svg) after ![two](../diagrams/two.dots.png)\n<!-- a comment -->\n\n ## indented\n ## indented\nPlain line.\n![a](b) c)\n ## indented\n![deep](../diagrams/sub/turns.svg)",
+  "reference/empty.md": "",
+  "reference/getting-started.md": "# reference/getting-started.md\n## in code\n![abs](/diagrams/turns.svg)\n## Sub ##\n![bare](../diagrams/turns)\n  <!-- indented -->\n![alt](../diagrams/turns.svg)\n\r\n![deep](../diagrams/sub/turns.svg)\n![![nested](x)](y)\n<!---->\n<!-- a --> tail <!-- b -->\n  ```\n![](../diagrams/turns.svg) after ![two](../diagrams/two.dots.png)\n![](../diagrams/turns.svg) after ![two](../diagrams/two.dots.png)\n  ```\n![alt](../diagrams/turns.svg)\n![gone](../diagrams/missing.svg)\n![bare](../diagrams/turns)\n![](../diagrams/turns.svg) after ![two](../diagrams/two.dots.png)\n  <!-- indented -->\n![up](../../diagrams/turns.svg)\n# Title\n![deep](../diagrams/sub/turns.svg)\n![alt](../diagrams/turns.svg)\n![here](diagrams/turns.svg)\n## <summary>both</summary>\n<!-- a --> tail <!-- b -->\n[link](other.md)\n<!-- a comment -->\n![](../diagrams/turns.svg) after ![two](../diagrams/two.dots.png)",
+  "reference/shared.md": "# reference/shared.md\n#### héading  \n<summary>a</summary> and <summary>b</summary>\n![up](../../diagrams/turns.svg)\n  <!-- indented -->\n[link](other.md)\n```d2\n<!-- a --> tail <!-- b -->\n##\n![open](\n![round](../diagrams/./x/../turns.png)\n<!-- a --> tail <!-- b -->\n<!-- a --> tail <!-- b -->\n![bare](../diagrams/turns)\n<!-- two\nlines -->\n  ```\n![alt](../diagrams/turns.svg)\n## in code\n<summary>a</summary> and <summary>b</summary>\n#### héading  \n<summary>a</summary> and <summary>b</summary>\n## <summary>both</summary>\n![dir](../diagrams/)\n![multi\nline](x.png)\n<!-- two\nlines -->\n![abs](/diagrams/turns.svg)\n<!---->\n![dir](../diagrams/)\n\r\n![deep](../diagrams/sub/turns.svg)\n## in code",
+  "reference/turns.md": "reference/turns.md\n## Sub ##\n<!---->\nPlain line.\n## in code\n<!-- a --> tail <!-- b -->\n<summary>a</summary> and <summary>b</summary>\n![dir](../diagrams/)\n![open](\n![![nested](x)](y)\n<!-- a comment -->\n<!-- a comment -->\n![gone](../diagrams/missing.svg)\n\n![multi\nline](x.png)\n<summary>a</summary> and <summary>b</summary>\n###\tDeeper  \n![multi\nline](x.png)\n###\tDeeper  \n# Title\n<!-- a comment -->\n![up](../../diagrams/turns.svg)\n###\tDeeper  \n<summary>a</summary> and <summary>b</summary>\n<!---->\n```d2\n## <summary>both</summary>\n# Title\n![gone](../diagrams/missing.svg)\n![here](diagrams/turns.svg)\n[link](other.md)",
+  "reference/z.md": "reference/z.md\n![gone](../diagrams/missing.svg)\n```\n<!-- a comment -->\n[link](other.md)\n![bare](../diagrams/turns)\n<!-- two\nlines -->\n![gone](../diagrams/missing.svg)\n\r\n##\n ## indented\n# Title\n![round](../diagrams/./x/../turns.png)\n![multi\nline](x.png)\n[link](other.md)\n![bare](../diagrams/turns)\n[link](other.md)\n![dir](../diagrams/)\n![alt](../diagrams/turns.svg)\n![abs](/diagrams/turns.svg)\n## in code\n![gone](../diagrams/missing.svg)\n<!-- two\nlines -->\n  ```\n![text](../diagrams/turns.txt)\n![bare](../diagrams/turns)\n![text](../diagrams/turns.txt)\n  <!-- indented -->\n\r\n<!---->\n![round](../diagrams/./x/../turns.png)",
+  "tutorials/aaa.md": "# tutorials/aaa.md\n![![nested](x)](y)\n  ```\n![open](\n![up](../../diagrams/turns.svg)\n<!-- a --> tail <!-- b -->\n<!-- a --> tail <!-- b -->\nPlain line.\n![dir](../diagrams/)\n## <summary>both</summary>\n![multi\nline](x.png)\n![alt](../diagrams/turns.svg)\n![dir](../diagrams/)\n![](../diagrams/turns.svg) after ![two](../diagrams/two.dots.png)\n![gone](../diagrams/missing.svg)\n![a](b) c)\n##\n<!-- a --> tail <!-- b -->\n![bare](../diagrams/turns)\n<!-- two\nlines -->\n<summary>\r</summary>\n![deep](../diagrams/sub/turns.svg)\n<details><summary>Why</summary>\n##\n<!---->\n![gone](../diagrams/missing.svg)\n## Sub ##\n<!-- a --> tail <!-- b -->\n## <summary>both</summary>\n## <summary>both</summary>\n![deep](../diagrams/sub/turns.svg)",
+  "tutorials/building-with-roles.md": "#  spaced\n<!-- two\nlines -->\n<details><summary>Why</summary>\n![abs](/diagrams/turns.svg)\n<!---->\n![multi\nline](x.png)\n<!-- two\nlines -->\n## <summary>both</summary>\n<!-- two\nlines -->\n![abs](/diagrams/turns.svg)\n![text](../diagrams/turns.txt)\n![abs](/diagrams/turns.svg)\n##\n![text](../diagrams/turns.txt)\n<!-- two\nlines -->\n###\tDeeper  \n<summary>\r</summary>\n###\tDeeper  \n![text](../diagrams/turns.txt)\n![here](diagrams/turns.svg)\n![abs](/diagrams/turns.svg)\nPlain line.\n##\n##\n  ```\n## Sub ##\n![up](../../diagrams/turns.svg)\nPlain line.\n![alt](../diagrams/turns.svg)\n<!-- two\nlines -->\n<!-- a --> tail <!-- b -->",
+  "tutorials/getting-started.md": "tutorials/getting-started.md\n<summary>a</summary> and <summary>b</summary>\n<summary>\r</summary>\n#### héading  \n![a](b) c)\n## in code\n\r\n[link](other.md)\n![here](diagrams/turns.svg)\n## <summary>both</summary>\n  ```\n\r\n![multi\nline](x.png)\n## <summary>both</summary>\n![round](../diagrams/./x/../turns.png)\n![bare](../diagrams/turns)\n## in code\n#### héading  \n![a](b) c)\n## Sub ##\n ## indented\n## Sub ##\n## Sub ##\n![text](../diagrams/turns.txt)\n<!---->\n  <!-- indented -->\n![gone](../diagrams/missing.svg)\n<summary>\r</summary>\n![![nested](x)](y)\n<!-- a comment -->\n[link](other.md)",
+  "tutorials/shared.md": "tutorials/shared.md\n![](../diagrams/turns.svg) after ![two](../diagrams/two.dots.png)\n```d2\n![![nested](x)](y)\n<!-- a --> tail <!-- b -->\n<!-- a comment -->\n<summary>a</summary> and <summary>b</summary>\n![deep](../diagrams/sub/turns.svg)\n![text](../diagrams/turns.txt)\n##\n##\n![alt](../diagrams/turns.svg)\n![gone](../diagrams/missing.svg)\n![![nested](x)](y)\nPlain line.\n![up](../../diagrams/turns.svg)\n![multi\nline](x.png)\n[link](other.md)\n![gone](../diagrams/missing.svg)\n## <summary>both</summary>\n#### héading  \n<!-- a comment -->\n#### héading  \n![deep](../diagrams/sub/turns.svg)\n<summary>\r</summary>\n<summary>a</summary> and <summary>b</summary>\n<!-- a --> tail <!-- b -->\n<summary>a</summary> and <summary>b</summary>\n![up](../../diagrams/turns.svg)\n##\n```"
+ },
+ "index": "The Attn guide\n\nRead a page with attn guide <topic>.\n\nTutorials\n  getting-started  tutorials/getting-started.md\n      a\n      \r\n        héading\n    in code\n    <summary>both</summary>\n      both\n    <summary>both</summary>\n      both\n    in code\n        héading\n    Sub ##\n    Sub ##\n    Sub ##\n      \r\n  building-with-roles   spaced\n      Why\n    <summary>both</summary>\n      both\n    \n      Deeper\n      \r\n      Deeper\n    \n    \n    Sub ##\n  aaa  tutorials/aaa.md\n    <summary>both</summary>\n      both\n    \n      \r\n      Why\n    \n    Sub ##\n    <summary>both</summary>\n      both\n    <summary>both</summary>\n      both\n  shared  tutorials/shared.md\n\nReference\n  getting-started  reference/getting-started.md\n    in code\n    Sub ##\n    <summary>both</summary>\n      both\n  a-b  reference/a-b.md\n    \n      Why\n      a\n    Sub ##\n      Why\n    <summary>both</summary>\n      both\n      Deeper\n      Deeper\n      Deeper\n    in code\n  a  ## reference/a.md\n    <summary>both</summary>\n      both\n    \n        héading\n  empty  \n  shared  reference/shared.md\n        héading\n      a\n  turns  reference/turns.md\n    Sub ##\n    in code\n      a\n      a\n      Deeper\n      Deeper\n      Deeper\n      a\n  z  reference/z.md\n",
  "pages": {
   "": [
    null,
-   "no topic \"\"; topics: getting-started, building-with-roles, annotations, automations, callouts, chief, code-review, colors, crew, delegation, desktops, harnesses, machines, phone-app, queue, quick-capture, remote-home, sessions, telemetry, using-brout, using-claude-mod, using-outposts, using-shared-codex, writing-harness-plugins\nattn <command> --help prints a command's usage"
+   "no topic \"\"; topics: getting-started, building-with-roles, aaa, shared, getting-started, a-b, a, empty, shared, turns, z\nattn <command> --help prints a command's usage"
   ],
   "\"<é>\n": [
    null,
-   "no topic \"\\\"<é>\\n\"; topics: getting-started, building-with-roles, annotations, automations, callouts, chief, code-review, colors, crew, delegation, desktops, harnesses, machines, phone-app, queue, quick-capture, remote-home, sessions, telemetry, using-brout, using-claude-mod, using-outposts, using-shared-codex, writing-harness-plugins\nattn <command> --help prints a command's usage"
+   "no topic \"\\\"<é>\\n\"; topics: getting-started, building-with-roles, aaa, shared, getting-started, a-b, a, empty, shared, turns, z\nattn <command> --help prints a command's usage"
   ],
   ".": [
    null,
-   "no topic \".\"; topics: getting-started, building-with-roles, annotations, automations, callouts, chief, code-review, colors, crew, delegation, desktops, harnesses, machines, phone-app, queue, quick-capture, remote-home, sessions, telemetry, using-brout, using-claude-mod, using-outposts, using-shared-codex, writing-harness-plugins\nattn <command> --help prints a command's usage"
+   "no topic \".\"; topics: getting-started, building-with-roles, aaa, shared, getting-started, a-b, a, empty, shared, turns, z\nattn <command> --help prints a command's usage"
   ],
   "..": [
    null,
-   "no topic \"..\"; topics: getting-started, building-with-roles, annotations, automations, callouts, chief, code-review, colors, crew, delegation, desktops, harnesses, machines, phone-app, queue, quick-capture, remote-home, sessions, telemetry, using-brout, using-claude-mod, using-outposts, using-shared-codex, writing-harness-plugins\nattn <command> --help prints a command's usage"
+   "no topic \"..\"; topics: getting-started, building-with-roles, aaa, shared, getting-started, a-b, a, empty, shared, turns, z\nattn <command> --help prints a command's usage"
   ],
-  "../queue": [
+  "../a": [
    null,
-   "no topic \"../queue\"; topics: getting-started, building-with-roles, annotations, automations, callouts, chief, code-review, colors, crew, delegation, desktops, harnesses, machines, phone-app, queue, quick-capture, remote-home, sessions, telemetry, using-brout, using-claude-mod, using-outposts, using-shared-codex, writing-harness-plugins\nattn <command> --help prints a command's usage"
-  ],
-  "AGENTS": [
-   null,
-   "no topic \"AGENTS\"; topics: getting-started, building-with-roles, annotations, automations, callouts, chief, code-review, colors, crew, delegation, desktops, harnesses, machines, phone-app, queue, quick-capture, remote-home, sessions, telemetry, using-brout, using-claude-mod, using-outposts, using-shared-codex, writing-harness-plugins\nattn <command> --help prints a command's usage"
+   "no topic \"../a\"; topics: getting-started, building-with-roles, aaa, shared, getting-started, a-b, a, empty, shared, turns, z\nattn <command> --help prints a command's usage"
   ],
   "Queue": [
    null,
-   "no topic \"Queue\"; topics: getting-started, building-with-roles, annotations, automations, callouts, chief, code-review, colors, crew, delegation, desktops, harnesses, machines, phone-app, queue, quick-capture, remote-home, sessions, telemetry, using-brout, using-claude-mod, using-outposts, using-shared-codex, writing-harness-plugins\nattn <command> --help prints a command's usage"
+   "no topic \"Queue\"; topics: getting-started, building-with-roles, aaa, shared, getting-started, a-b, a, empty, shared, turns, z\nattn <command> --help prints a command's usage"
+  ],
+  "a": [
+   "## reference/a.md\n ## indented\n## <summary>both</summary>\n\r\n![nested](y)\n  ```\nup\nabs\nup\n\n```text\na -> b\n  c\n```\n\nup\n##\n  ```\n<!-- two\nlines -->\n\n```text\na -> b\n  c\n```\n\n\n```text\ndeep\n```\n\n#### héading  \nabs\n\n\n```text\na -> b\n  c\n```\n\n\n```text\na -> b\n  c\n```\n after \n```text\ntwo\n```\n\n\n ## indented\n ## indented\nPlain line.\na c)\n ## indented\n\n```text\ndeep\n```\n"
+  ],
+  "a-b": [
+   "# reference/a-b.md\nabs\n##\n\n```text\na -> b\n  c\n```\n\n<details><summary>Why</summary>\n# Title\ndir\n[link](other.md)\nabs\n![nested](y)\n\n```text\na -> b\n  c\n```\n\nhere\n<summary>a</summary> and <summary>b</summary>\n## Sub ##\ndir\n\r\n\n# Title\n<details><summary>Why</summary>\n\n```text\na -> b\n  c\n```\n after \n```text\ntwo\n```\n\nopen\n## <summary>both</summary>\n###\tDeeper  \n###\tDeeper  \n###\tDeeper  \n## in code"
+  ],
+  "a.md": [
+   null,
+   "no topic \"a.md\"; topics: getting-started, building-with-roles, aaa, shared, getting-started, a-b, a, empty, shared, turns, z\nattn <command> --help prints a command's usage"
   ],
   "a\\b": [
    null,
-   "no topic \"a\\\\b\"; topics: getting-started, building-with-roles, annotations, automations, callouts, chief, code-review, colors, crew, delegation, desktops, harnesses, machines, phone-app, queue, quick-capture, remote-home, sessions, telemetry, using-brout, using-claude-mod, using-outposts, using-shared-codex, writing-harness-plugins\nattn <command> --help prints a command's usage"
+   "no topic \"a\\\\b\"; topics: getting-started, building-with-roles, aaa, shared, getting-started, a-b, a, empty, shared, turns, z\nattn <command> --help prints a command's usage"
   ],
-  "annotations": [
-   "6f82ee4fffaa0fc2edaf496e6b5bdc17c10014a34235e496a2ca109cb62679ff"
-  ],
-  "automations": [
-   "0ebe7cbf19287789d06f9c77db72be7dfd46aeedcf41f4e95bc956ade35bf756"
+  "aaa": [
+   "# tutorials/aaa.md\n![nested](y)\n  ```\nopen\nPlain line.\ndir\n## <summary>both</summary>\nmulti\nline\n\n```text\na -> b\n  c\n```\n\ndir\n\n```text\na -> b\n  c\n```\n after \n```text\ntwo\n```\n\ngone\na c)\n##\n\n```text\na -> b\n  c\n```\n\n<!-- two\nlines -->\n<summary>\r</summary>\n\n```text\ndeep\n```\n\n<details><summary>Why</summary>\n##\ngone\n## Sub ##\n## <summary>both</summary>\n## <summary>both</summary>\n\n```text\ndeep\n```\n"
   ],
   "building-with-roles": [
-   "b8b5e5906803e3289431db02bd93f379f2f9094642b8e7993bef5ab888bd309e"
+   "#  spaced\n<!-- two\nlines -->\n<details><summary>Why</summary>\nabs\nmulti\nline\n<!-- two\nlines -->\n## <summary>both</summary>\n<!-- two\nlines -->\nabs\n\n```text\na -> b\n  c\n```\n\nabs\n##\n\n```text\na -> b\n  c\n```\n\n<!-- two\nlines -->\n###\tDeeper  \n<summary>\r</summary>\n###\tDeeper  \n\n```text\na -> b\n  c\n```\n\nhere\nabs\nPlain line.\n##\n##\n  ```\n## Sub ##\nup\nPlain line.\n\n```text\na -> b\n  c\n```\n\n<!-- two\nlines -->\n"
   ],
-  "callouts": [
-   "df913cb3d7eb4b9babd9b86340d278ad6b3821c77ddab13e8b8d79f3ace94f18"
+  "diagrams": [
+   null,
+   "no topic \"diagrams\"; topics: getting-started, building-with-roles, aaa, shared, getting-started, a-b, a, empty, shared, turns, z\nattn <command> --help prints a command's usage"
   ],
-  "chief": [
-   "92b916d4fb1f919c915dd48d0d8f65419d6f154e415e0247cc3594fd21a173a3"
-  ],
-  "code-review": [
-   "ae7aa3e944caf1925b37f172a139ef5de47ac0bd158c8fa67896d05f0adc4863"
-  ],
-  "colors": [
-   "2de86f68e60b8447f3ca3674cc5fc16ef79111d24cfc78eb1f0ac3800222c454"
-  ],
-  "crew": [
-   "c85969d9cb4ff94edda6588ce7146c304a1f5d0f14a819940f5d6cdd8315b794"
-  ],
-  "delegation": [
-   "065e2e622f0ec71437b88e96d67c59b29387167f0b2f48db45329aa7c8520855"
-  ],
-  "desktops": [
-   "808266e6550cf5eae7c48270c7173427ecbff31232d8e18deb83f40f9ffd0f26"
+  "empty": [
+   ""
   ],
   "getting started": [
    null,
-   "no topic \"getting started\"; topics: getting-started, building-with-roles, annotations, automations, callouts, chief, code-review, colors, crew, delegation, desktops, harnesses, machines, phone-app, queue, quick-capture, remote-home, sessions, telemetry, using-brout, using-claude-mod, using-outposts, using-shared-codex, writing-harness-plugins\nattn <command> --help prints a command's usage"
+   "no topic \"getting started\"; topics: getting-started, building-with-roles, aaa, shared, getting-started, a-b, a, empty, shared, turns, z\nattn <command> --help prints a command's usage"
   ],
   "getting-started": [
-   "d257b42db8c74c67d00188e075311d6dfafb1e0e14db8300fa6744287b9c519a"
-  ],
-  "harnesses": [
-   "0e07855dfcfbb59f7ee06e83452b58618ef2414b0bb4afc7d790b27f05c25963"
-  ],
-  "machines": [
-   "7bc75fd31dbe6f3461f4613021d75585e7e04225548f0b0bb04e6573dc36d70f"
+   "tutorials/getting-started.md\n<summary>a</summary> and <summary>b</summary>\n<summary>\r</summary>\n#### héading  \na c)\n## in code\n\r\n[link](other.md)\nhere\n## <summary>both</summary>\n  ```\n\r\nmulti\nline\n## <summary>both</summary>\n\n```text\na -> b\n  c\n```\n\n\n```text\na -> b\n  c\n```\n\n## in code\n#### héading  \na c)\n## Sub ##\n ## indented\n## Sub ##\n## Sub ##\n\n```text\na -> b\n  c\n```\n\n  <!-- indented -->\ngone\n<summary>\r</summary>\n![nested](y)\n[link](other.md)"
   ],
   "nope": [
    null,
-   "no topic \"nope\"; topics: getting-started, building-with-roles, annotations, automations, callouts, chief, code-review, colors, crew, delegation, desktops, harnesses, machines, phone-app, queue, quick-capture, remote-home, sessions, telemetry, using-brout, using-claude-mod, using-outposts, using-shared-codex, writing-harness-plugins\nattn <command> --help prints a command's usage"
+   "no topic \"nope\"; topics: getting-started, building-with-roles, aaa, shared, getting-started, a-b, a, empty, shared, turns, z\nattn <command> --help prints a command's usage"
   ],
-  "phone-app": [
-   "fc6a1493e0359b9e85bca437c388dfa8da93851cfb8a2f54f85e5a49d4faa816"
-  ],
-  "queue": [
-   "ff7733a3a962e4906fd1919282d0f1e8ff8ea27fd194d85792bbb817780999d5"
-  ],
-  "queue.md": [
+  "reference/a": [
    null,
-   "no topic \"queue.md\"; topics: getting-started, building-with-roles, annotations, automations, callouts, chief, code-review, colors, crew, delegation, desktops, harnesses, machines, phone-app, queue, quick-capture, remote-home, sessions, telemetry, using-brout, using-claude-mod, using-outposts, using-shared-codex, writing-harness-plugins\nattn <command> --help prints a command's usage"
+   "no topic \"reference/a\"; topics: getting-started, building-with-roles, aaa, shared, getting-started, a-b, a, empty, shared, turns, z\nattn <command> --help prints a command's usage"
   ],
-  "quick-capture": [
-   "b8240d8b9cb8ef81f07403474a757a29154a248707415448249bc4b648caf543"
-  ],
-  "reference/queue": [
-   null,
-   "no topic \"reference/queue\"; topics: getting-started, building-with-roles, annotations, automations, callouts, chief, code-review, colors, crew, delegation, desktops, harnesses, machines, phone-app, queue, quick-capture, remote-home, sessions, telemetry, using-brout, using-claude-mod, using-outposts, using-shared-codex, writing-harness-plugins\nattn <command> --help prints a command's usage"
-  ],
-  "remote-home": [
-   "119aabb3b616ab057b6c97265a0e525a8d37e8c69746375d34720588f63d5ea3"
-  ],
-  "sessions": [
-   "05f7f1d27ae36e2cd5b833fa0c8fbe304374f38b879f98117598c47f4e8a6f71"
-  ],
-  "telemetry": [
-   "8719fee1857d3a07c24696658f8b6124d8517be07f37f0e1343b1cc07fa43155"
+  "shared": [
+   "tutorials/shared.md\n\n```text\na -> b\n  c\n```\n after \n```text\ntwo\n```\n\n```d2\n![nested](y)\n<summary>a</summary> and <summary>b</summary>\n\n```text\ndeep\n```\n\n\n```text\na -> b\n  c\n```\n\n##\n##\n\n```text\na -> b\n  c\n```\n\ngone\n![nested](y)\nPlain line.\nup\nmulti\nline\n[link](other.md)\ngone\n## <summary>both</summary>\n#### héading  \n#### héading  \n\n```text\ndeep\n```\n\n<summary>\r</summary>\n<summary>a</summary> and <summary>b</summary>\n<summary>a</summary> and <summary>b</summary>\nup\n##\n```"
   ],
   "turns": [
-   null,
-   "no topic \"turns\"; topics: getting-started, building-with-roles, annotations, automations, callouts, chief, code-review, colors, crew, delegation, desktops, harnesses, machines, phone-app, queue, quick-capture, remote-home, sessions, telemetry, using-brout, using-claude-mod, using-outposts, using-shared-codex, writing-harness-plugins\nattn <command> --help prints a command's usage"
+   "reference/turns.md\n## Sub ##\nPlain line.\n## in code\n<summary>a</summary> and <summary>b</summary>\ndir\nopen](y)\ngone\n\nmulti\nline\n<summary>a</summary> and <summary>b</summary>\n###\tDeeper  \nmulti\nline\n###\tDeeper  \n# Title\nup\n###\tDeeper  \n<summary>a</summary> and <summary>b</summary>\n```d2\n## <summary>both</summary>\n# Title\ngone\nhere\n[link](other.md)"
   ],
-  "using-brout": [
-   "d5dfbd8266c9e7ef34115cf6f17744747e9509b00bd9b0257853a7d23aa46a9c"
-  ],
-  "using-claude-mod": [
-   "b950e32748da4fa8056a951b018add0777b70789fdd25ed556d02ccb69024b80"
-  ],
-  "using-outposts": [
-   "9f45f032d959af6d78643c68be0e6ad8eb8b6ab1a62ba16a3de12fef173310b9"
-  ],
-  "using-shared-codex": [
-   "cf6428442735bc04def3b401a83da77ae9a26332cacbbd02f34f03d55cb9c488"
-  ],
-  "writing-harness-plugins": [
-   "b59d244e64681316c3b2f021d3c8490cec71429852df06714d7bdc6821bc2a32"
+  "z": [
+   "reference/z.md\ngone\n```\n[link](other.md)\n\n```text\na -> b\n  c\n```\n\n<!-- two\nlines -->\ngone\n\r\n##\n ## indented\n# Title\n\n```text\na -> b\n  c\n```\n\nmulti\nline\n[link](other.md)\n\n```text\na -> b\n  c\n```\n\n[link](other.md)\ndir\n\n```text\na -> b\n  c\n```\n\nabs\n## in code\ngone\n<!-- two\nlines -->\n  ```\n\n```text\na -> b\n  c\n```\n\n\n```text\na -> b\n  c\n```\n\n\n```text\na -> b\n  c\n```\n\n  <!-- indented -->\n\r\n\n```text\na -> b\n  c\n```\n"
   ]
  },
  "topics": [
   "getting-started",
   "building-with-roles",
-  "annotations",
-  "automations",
-  "callouts",
-  "chief",
-  "code-review",
-  "colors",
-  "crew",
-  "delegation",
-  "desktops",
-  "harnesses",
-  "machines",
-  "phone-app",
-  "queue",
-  "quick-capture",
-  "remote-home",
-  "sessions",
-  "telemetry",
-  "using-brout",
-  "using-claude-mod",
-  "using-outposts",
-  "using-shared-codex",
-  "writing-harness-plugins"
+  "aaa",
+  "shared",
+  "getting-started",
+  "a-b",
+  "a",
+  "empty",
+  "shared",
+  "turns",
+  "z"
  ]
 }

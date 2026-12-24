@@ -156,6 +156,46 @@ fn manifests_are_read_or_refused_as_go_does() {
 }
 
 #[test]
+fn a_manifest_that_nests_thousands_of_tables_is_read_as_go_does() {
+    let printed = &values("manifests.json")["deep"];
+    let manifest = text(&printed["manifest"]).as_bytes();
+    let manifest = modules::parse_manifest("board", &files_of(manifest)).expect("a manifest");
+    let copy = manifest.clone();
+    assert!(copy == manifest);
+    let value = copy.events[0].value.as_ref().expect("a value");
+    let declared = value.declared().to_string();
+    same(
+        &json!(shortened(declared.as_bytes())),
+        &printed["declared"],
+        "the declared type",
+    );
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_file_whose_name_is_not_utf_8_is_never_left_out_unsaid() {
+    use std::os::unix::ffi::OsStrExt;
+    let temp = tempfile::tempdir().expect("a folder");
+    attn_rt::files::here(|fs| {
+        let store = Store::new(temp.path().to_str().expect("a path"));
+        let manifest = b"name = \"board\"\ntitle = \"Board\"\n".to_vec();
+        let files = Files::from([("module.toml".to_owned(), manifest)]);
+        store.create(fs, "work", "board", files).expect("a module");
+        let odd = std::path::Path::new(&store.folder("work", "board"))
+            .join(std::ffi::OsStr::from_bytes(b"caf\xe9.csv"));
+        fs.write(&odd, "kept", 0o644).expect("a file");
+        let check = |_: &str, _: &Manifest| Ok(Vec::new());
+        let by = Maker::default();
+        let (taken, result) = store.take(fs, "work", "board", by, &check, UNIX_EPOCH);
+        let Err(Error::Refused(refused)) = result else {
+            panic!("taken: {taken:?}");
+        };
+        assert_eq!(refused.code, modules::codes::BAD_FOLDER);
+        assert_eq!(refused.problems[0].file, "caf\u{fffd}.csv");
+    });
+}
+
+#[test]
 fn every_built_in_module_is_embedded_whole_and_parses() {
     let folder = format!(
         "{}/../../internal/modules/builtin",
@@ -429,6 +469,29 @@ impl Run<'_> {
                 }
                 Value::Null
             }
+            "plant" => {
+                for (file, content) in given() {
+                    let target = format!("{}/{PROFILE}/{file}", self.root);
+                    let parent = attn_rt::golang::filepath::dir(&target);
+                    attn_rt::golang::filepath::mkdir_all(fs, &parent, 0o755).expect("folders");
+                    fs.write(&target, content, 0o644).expect("a file");
+                }
+                Value::Null
+            }
+            "stored" => {
+                let kept = [
+                    name.to_owned(),
+                    format!(".next-{name}"),
+                    format!(".last-{name}"),
+                ];
+                let versions = format!("{}/{PROFILE}/.versions", self.root);
+                kept.into_iter()
+                    .map(|kept| {
+                        let held = self.tree(&format!("{versions}/{kept}"));
+                        (kept, held)
+                    })
+                    .collect()
+            }
             "take" => taken(store.take(fs, PROFILE, name, by, &check, now)),
             "undo" => taken(store.undo(fs, PROFILE, name, to, &check, now)),
             "pull" => {
@@ -449,6 +512,12 @@ impl Run<'_> {
                 Value::Null
             }
             "push" => taken(store.push(fs, PROFILE, name, &self.copy, by, &check, now)),
+            "pushFails" => {
+                let (did, result) = store.push(fs, PROFILE, name, &self.copy, by, &check, now);
+                let mut outcome = taken((did, Ok(())));
+                outcome["refusal"] = json!(result.is_err());
+                outcome
+            }
             "remove" => refusal(&store.remove(fs, PROFILE, name)),
             "removeProfile" => refusal(&store.remove_profile(fs, PROFILE)),
             "setUp" => refusal(&store.set_up(fs, PROFILE, name, now)),
@@ -489,6 +558,13 @@ impl Run<'_> {
                         modules::decode_value(value.as_bytes()).expect(value),
                     );
                 }
+                refusal(&store.save(fs, PROFILE, name, &tree, "cards"))
+            }
+            "saveDeep" => {
+                let mut tree = Tree::default();
+                let mut path = vec!["cards".to_owned()];
+                path.extend((0..to.expect("a depth")).map(|_| "a".to_owned()));
+                tree.apply(Change::put(path, Kept::Bool(true)));
                 refusal(&store.save(fs, PROFILE, name, &tree, "cards"))
             }
             "load" => {

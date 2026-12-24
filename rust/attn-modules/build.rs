@@ -14,6 +14,36 @@ fn main() {
         "internal/catalog/content",
         &out.join("catalog_content.rs"),
     );
+    guide(&repo, &out.join("guide.rs"));
+}
+
+/// Writes the guide's pages and diagram texts as a list of (path, content), by path, as Go's patterns pick them.
+#[allow(clippy::disallowed_methods)]
+fn guide(repo: &Path, to: &Path) {
+    let mut files = Vec::new();
+    for (section, ending) in [
+        ("diagrams", "txt"),
+        ("reference", "md"),
+        ("tutorials", "md"),
+    ] {
+        let folder = repo.join("docs/guide").join(section);
+        println!("cargo::rerun-if-changed={}", folder.display());
+        for entry in fs::read_dir(&folder).expect("a guide folder can be read") {
+            let path = entry.expect("a guide folder can be read").path();
+            if path.extension().is_some_and(|found| found == ending) {
+                let name = path.file_name().expect("an entry has a name");
+                files.push((format!("{section}/{}", name.to_string_lossy()), path));
+            }
+        }
+    }
+    files.sort();
+    let mut list = String::from("&[\n");
+    for (name, path) in files {
+        let path = path.canonicalize().expect("a listed file exists");
+        let _ = writeln!(list, "    ({name:?}, include_str!({path:?})),");
+    }
+    list.push_str("]\n");
+    fs::write(to, list).expect("the output folder can be written");
 }
 
 /// Writes `folder`'s files as a list of (path, content), by path. As go:embed, it leaves out names that start with a dot

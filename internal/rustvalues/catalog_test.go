@@ -1,14 +1,20 @@
 package rustvalues
 
 import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"math"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/fstest"
 	"time"
+	"unicode/utf8"
 
 	"github.com/victorarias/attn/internal/catalog"
 	"github.com/victorarias/attn/internal/protocol"
@@ -262,7 +268,7 @@ func catalogAnswersOfTheBuiltin(c *catalog.Catalog) map[string]any {
 		"layer_families": list(c.LayerFamilies()), "tool_settings": list(c.ToolSettings()), "instruction_settings": list(settings),
 		"intents": intents, "rows": rows, "leads": leads, "without_gated_args": gated,
 		"do_description": c.DoDescription(), "record_description": c.RecordDescription(),
-		"refusals": catalogRefusals, "texts": texts,
+		"texts": catalogDigest(texts),
 	}
 }
 
@@ -333,44 +339,47 @@ func catalogHits(index *catalog.SearchIndex, queries, families []string) []any {
 	return asked
 }
 
-func catalogSearches(c *catalog.Catalog) map[string]any {
-	docs := catalogSearchDocs(c)
-	index := catalog.NewSearchIndex(docs)
-	pages := []any{}
-	for _, options := range []catalog.SearchOptions{
-		{}, {Limit: -1, Offset: -5}, {Limit: 100}, {Limit: 1, Offset: 3}, {Family: "seed", Limit: 7, Offset: 7}, {Family: "seed", Offset: 1000},
-		{Query: "seed", Limit: 3, Offset: 2}, {Query: "open terminal", Family: "terminal"}, {Query: "zzzz"}, {Family: "no_such_family"},
-	} {
-		pages = append(pages, map[string]any{"options": options, "result": index.Search(options)})
-	}
-	return map[string]any{
-		"builtin":   catalogHits(index, catalogQueries, catalogFamilies),
-		"pages":     pages,
-		"hand_docs": catalogDumped(catalogHandDocs),
-		"hand":      catalogHits(catalog.NewSearchIndex(catalogHandDocs), catalogHandQueries, []string{"", "seed", "iam", "term"}),
-	}
+var catalogPageOptions = []catalog.SearchOptions{
+	{}, {Limit: -1, Offset: -5}, {Limit: 100}, {Limit: 1, Offset: 3}, {Family: "seed", Limit: 7, Offset: 7}, {Family: "seed", Offset: 1000},
+	{Query: "seed", Limit: 3, Offset: 2}, {Query: "open terminal", Family: "terminal"}, {Query: "zzzz"}, {Family: "no_such_family"},
 }
 
-func catalogNearest(c *catalog.Catalog) map[string]any {
+var catalogHandFamilies = []string{"", "seed", "iam", "term"}
+
+var catalogNearestQueries = []string{"seed_nots", "seedNotes", "term_open", "harvest_seed", "seed_waits", "seed_harv", "seed_notes", "zzzz_unrelated_xyz", "", "_", "seed"}
+
+var catalogSmallNames = []string{"seed_show", "seed_note", "seed_harvest", "guide", "seed_note", "İndex_Tür", "a_b_c"}
+
+var catalogSmallQueries = []string{"seed_notes", "guide", "index", "b"}
+
+func catalogPages(index *catalog.SearchIndex) []any {
+	pages := []any{}
+	for _, options := range catalogPageOptions {
+		pages = append(pages, map[string]any{"options": options, "result": index.Search(options)})
+	}
+	return pages
+}
+
+func catalogNearest(queries, names []string) []any {
+	asked := []any{}
+	for _, query := range queries {
+		asked = append(asked, map[string]any{"query": query, "three": list(catalog.NearestNames(query, names, 3)), "ten": list(catalog.NearestNames(query, names, 10))})
+	}
+	return asked
+}
+
+func catalogNearestOfTools(c *catalog.Catalog) []any {
 	tools := []string{}
 	for _, command := range c.Commands {
 		if command.IsTool() {
 			tools = append(tools, command.ToolName())
 		}
 	}
-	queries := []string{"seed_nots", "seedNotes", "term_open", "harvest_seed", "seed_waits", "seed_harv", "seed_notes", "zzzz_unrelated_xyz", "", "_", "seed"}
+	queries := slices.Clone(catalogNearestQueries)
 	for _, name := range tools {
 		queries = append(queries, name+"s", name[:len(name)*2/3], strings.ReplaceAll(name, "_", ""))
 	}
-	asked := []any{}
-	for _, query := range queries {
-		asked = append(asked, map[string]any{"query": query, "three": list(catalog.NearestNames(query, tools, 3)), "ten": list(catalog.NearestNames(query, tools, 10))})
-	}
-	small := []string{"seed_show", "seed_note", "seed_harvest", "guide", "seed_note", "İndex_Tür", "a_b_c"}
-	for _, query := range []string{"seed_notes", "guide", "index", "b"} {
-		asked = append(asked, map[string]any{"query": query, "names": small, "three": list(catalog.NearestNames(query, small, 3)), "ten": list(catalog.NearestNames(query, small, 10))})
-	}
-	return map[string]any{"tools": tools, "asked": asked}
+	return catalogNearest(queries, tools)
 }
 
 func catalogReceipts() []any {
@@ -438,16 +447,21 @@ commands:
 
 type catalogCase struct {
 	Name    string            `json:"name"`
-	Files   map[string]string `json:"files"`
+	Files   map[string]string `json:"-"`
+	Changes map[string]any    `json:"changes,omitempty"`
 	Bytes   map[string][]byte `json:"bytes,omitempty"`
 	Error   string            `json:"error,omitempty"`
-	Catalog any               `json:"catalog,omitempty"`
+	Catalog string            `json:"catalog,omitempty"`
+}
+
+func catalogBase() map[string]string {
+	return map[string]string{catalog.TypesFile: catalogTypes, catalog.ServerFile: catalogServer, "seed.yaml": catalogFamily}
 }
 
 func catalogCases() []catalogCase {
 	var cases []catalogCase
 	add := func(name string, files map[string]string) {
-		all := map[string]string{catalog.TypesFile: catalogTypes, catalog.ServerFile: catalogServer, "seed.yaml": catalogFamily}
+		all := catalogBase()
 		for file, text := range files {
 			if text == "absent" {
 				delete(all, file)
@@ -580,6 +594,8 @@ func catalogCases() []catalogCase {
       instant: 2001-12-14t21:59:43.10-05:00
       spaced: 2001-12-14 21:59:43.000000001
       zulu: 2001-1-2T3:4:5Z
+      twospaces: 2001-12-14  21:59:43
+      sixtieth: 2001-12-14T21:59:43+05:60
       notadate: 2020-13-40
       yearly: 2020-02-30
       offset: 2020-01-01T00:00:00+00:00
@@ -650,6 +666,7 @@ func catalogCases() []catalogCase {
 	cases = append(cases, broken)
 	for i := range cases {
 		catalogLoad(&cases[i])
+		cases[i].Changes = catalogChanges(catalogBase(), cases[i].Files)
 	}
 	return cases
 }
@@ -667,7 +684,44 @@ func catalogLoad(c *catalogCase) {
 		c.Error = err.Error()
 		return
 	}
-	c.Catalog = catalogDumped(loaded)
+	c.Catalog = catalogDigest(catalogDumped(loaded))
+}
+
+func catalogChanges(base, files map[string]string) map[string]any {
+	changes := map[string]any{}
+	for name, was := range base {
+		text, kept := files[name]
+		switch {
+		case !kept:
+			changes[name] = nil
+		case text != was:
+			changes[name] = catalogSplice(was, text)
+		}
+	}
+	for name, text := range files {
+		if _, known := base[name]; !known {
+			changes[name] = text
+		}
+	}
+	return changes
+}
+
+func catalogSplice(was, text string) []any {
+	start := 0
+	for start < min(len(was), len(text)) && was[start] == text[start] {
+		start++
+	}
+	for start > 0 && start < len(was) && !utf8.RuneStart(was[start]) {
+		start--
+	}
+	kept := 0
+	for kept < min(len(was), len(text))-start && was[len(was)-1-kept] == text[len(text)-1-kept] {
+		kept++
+	}
+	for kept > 0 && !utf8.RuneStart(was[len(was)-kept]) {
+		kept--
+	}
+	return []any{start, len(was) - kept, text[start : len(text)-kept]}
 }
 
 func catalogBroken(add func(string, map[string]string), family, server func(name, old, new string), types, other func(string, string)) {
@@ -768,13 +822,126 @@ func catalogBroken(add func(string, map[string]string), family, server func(name
 	server("no description", "  description: attn's tools.\n", "")
 }
 
-func TestTheRustCatalogIsGos(t *testing.T) {
+func catalogDigest(value any) string {
+	var canonical strings.Builder
+	catalogCanonical(&canonical, catalogRead(value))
+	sum := sha256.Sum256([]byte(canonical.String()))
+	return hex.EncodeToString(sum[:8])
+}
+
+func catalogRead(value any) any {
+	printed, err := json.Marshal(value)
+	if err != nil {
+		panic(err)
+	}
+	decoder := json.NewDecoder(bytes.NewReader(printed))
+	decoder.UseNumber()
+	var read any
+	if err := decoder.Decode(&read); err != nil {
+		panic(err)
+	}
+	return read
+}
+
+func catalogCanonical(out *strings.Builder, value any) {
+	switch value := value.(type) {
+	case nil:
+		out.WriteString("n")
+	case bool:
+		fmt.Fprintf(out, "%t;", value)
+	case json.Number:
+		_, signed := strconv.ParseInt(value.String(), 10, 64)
+		_, unsigned := strconv.ParseUint(value.String(), 10, 64)
+		if signed == nil || unsigned == nil {
+			fmt.Fprintf(out, "#%s;", value)
+			return
+		}
+		float, err := value.Float64()
+		if err != nil {
+			panic(err)
+		}
+		fmt.Fprintf(out, "f%016x;", math.Float64bits(float))
+	case string:
+		fmt.Fprintf(out, "s%d:%s", len(value), value)
+	case []any:
+		out.WriteString("[")
+		for _, item := range value {
+			catalogCanonical(out, item)
+		}
+		out.WriteString("]")
+	case map[string]any:
+		out.WriteString("{")
+		for _, key := range catalogSorted(value) {
+			catalogCanonical(out, key)
+			catalogCanonical(out, value[key])
+		}
+		out.WriteString("}")
+	}
+}
+
+func catalogShapes(sections any) map[string]any {
+	shapes := map[string]any{}
+	for name, section := range catalogRead(sections).(map[string]any) {
+		shapes[name] = catalogShape(section)
+	}
+	return shapes
+}
+
+func catalogShape(section any) any {
+	switch section := section.(type) {
+	case map[string]any:
+		entries := map[string]string{}
+		for name, entry := range section {
+			entries[name] = catalogDigest(entry)
+		}
+		return entries
+	case []any:
+		lines := []string{}
+		for i, item := range section {
+			fields, ok := item.(map[string]any)
+			if !ok {
+				return catalogDigest(section)
+			}
+			label, named := fields["name"].(string)
+			if !named {
+				label = strconv.Itoa(i)
+			}
+			lines = append(lines, label+" "+catalogDigest(item))
+		}
+		return lines
+	}
+	return catalogDigest(section)
+}
+
+// TestTheRustBuiltinCatalogIsGos holds digests of what internal/catalog/content says. make generate-types prints them again.
+func TestTheRustBuiltinCatalogIsGos(t *testing.T) {
 	builtin, err := catalog.Builtin()
 	if err != nil {
 		t.Fatal(err)
 	}
-	matches(t, catalogValues+"builtin.json", catalogDumped(builtin))
-	matches(t, catalogValues+"answers.json", catalogAnswersOfTheBuiltin(builtin))
-	matches(t, catalogValues+"search.json", map[string]any{"search": catalogSearches(builtin), "nearest": catalogNearest(builtin), "receipts": catalogReceipts()})
-	matches(t, catalogValues+"cases.json", catalogCases())
+	index := catalog.NewSearchIndex(catalogSearchDocs(builtin))
+	searches := map[string]string{}
+	for _, query := range catalogQueries {
+		searches[query] = catalogDigest(catalogHits(index, []string{query}, catalogFamilies))
+	}
+	matches(t, catalogValues+"builtin.json", map[string]any{
+		"parsed":  catalogShapes(catalogDumped(builtin)),
+		"answers": catalogShapes(catalogAnswersOfTheBuiltin(builtin)),
+		"search":  searches,
+		"pages":   catalogDigest(catalogPages(index)),
+		"nearest": catalogDigest(catalogNearestOfTools(builtin)),
+	})
+}
+
+func TestTheRustCatalogIsGos(t *testing.T) {
+	matches(t, catalogValues+"fixed.json", map[string]any{
+		"refusals": catalogRefusals, "queries": catalogQueries, "families": catalogFamilies, "page_options": catalogPageOptions,
+		"nearest_queries": catalogNearestQueries,
+		"small_names":     catalogSmallNames,
+		"small_nearest":   catalogNearest(catalogSmallQueries, catalogSmallNames),
+		"hand_docs":       catalogDumped(catalogHandDocs),
+		"hand":            catalogHits(catalog.NewSearchIndex(catalogHandDocs), catalogHandQueries, catalogHandFamilies),
+		"receipts":        catalogReceipts(),
+	})
+	matches(t, catalogValues+"cases.json", map[string]any{"base": catalogBase(), "cases": catalogCases()})
 }

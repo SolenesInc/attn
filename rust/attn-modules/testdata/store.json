@@ -2705,6 +2705,779 @@
   }
  },
  {
+  "do": "plant",
+  "name": "old",
+  "files": {
+   ".versions/.last-old/.env": "kept",
+   ".versions/.next-old/a.luau": "return 3",
+   ".versions/old/1/a.luau": "return 1",
+   ".versions/old/1/module.toml": "name = \"old\"\ntitle = \"T\"\n[screen.a]\nscript = \"a.luau\"\nplace = \"tile\"\n",
+   ".versions/old/2/a.luau": "return 2",
+   ".versions/old/2/module.toml": "name = \"old\"\ntitle = \"T\"\n[screen.a]\nscript = \"a.luau\"\nplace = \"tile\"\n",
+   ".versions/old/versions.json": "{\"running\":2,\"versions\":[{\"version\":1,\"previous\":0,\"applied_at\":\"2026-01-02T03:04:05Z\"},{\"version\":2,\"previous\":1,\"applied_at\":\"2026-01-02T03:04:06.5Z\"}]}"
+  },
+  "expected": {
+   "data": {},
+   "folder": {},
+   "outcome": null,
+   "starts": "",
+   "versions": "{\"running\":2,\"versions\":[{\"version\":1,\"previous\":0,\"applied_at\":\"2026-01-02T03:04:05Z\"},{\"version\":2,\"previous\":1,\"applied_at\":\"2026-01-02T03:04:06.5Z\"}]}"
+  }
+ },
+ {
+  "do": "get",
+  "name": "old",
+  "expected": {
+   "data": {},
+   "folder": {},
+   "outcome": {
+    "module": {
+     "builtIn": false,
+     "changed": false,
+     "folder": "",
+     "name": "old",
+     "plugin": "",
+     "problems": [],
+     "running": 1,
+     "storedBytes": 77,
+     "versions": [
+      {
+       "hash": "5002d25da6b28523d7b5c97cb06dcf10457ee4cfb9065e9276c30784570504d3",
+       "made_by": {
+        "kind": ""
+       },
+       "not_run": false,
+       "version": 1
+      }
+     ]
+    },
+    "refusal": null
+   },
+   "starts": "",
+   "versions": "{\"ran\":[1],\"versions\":[{\"version\":1,\"applied_at\":\"2026-01-02T03:04:06.5Z\",\"made_by\":{\"kind\":\"\"},\"hash\":\"5002d25da6b28523d7b5c97cb06dcf10457ee4cfb9065e9276c30784570504d3\",\"files\":{\"a.luau\":{\"hash\":\"8373f7e086bb27784827ef8f2f4ae118e05d58b67f513f82c2316dc57b0d896c\",\"size\":8},\"module.toml\":{\"hash\":\"e229787fe3ec6a03cb9bcc9f2c5df4434fad5da3dea283e5a71dc3b273afd01b\",\"size\":69}}}]}"
+  }
+ },
+ {
+  "do": "stored",
+  "name": "old",
+  "expected": {
+   "data": {},
+   "folder": {},
+   "outcome": {
+    ".last-old": {
+     ".env": "kept"
+    },
+    ".next-old": {
+     "a.luau": "return 3"
+    },
+    "old": {
+     "1/a.luau": "return 1",
+     "1/module.toml": "name = \"old\"\ntitle = \"T\"\n[screen.a]\nscript = \"a.luau\"\nplace = \"tile\"\n",
+     "2/a.luau": "return 2",
+     "2/module.toml": "name = \"old\"\ntitle = \"T\"\n[screen.a]\nscript = \"a.luau\"\nplace = \"tile\"\n",
+     "files/8373f7e086bb27784827ef8f2f4ae118e05d58b67f513f82c2316dc57b0d896c": "return 2",
+     "files/e229787fe3ec6a03cb9bcc9f2c5df4434fad5da3dea283e5a71dc3b273afd01b": "name = \"old\"\ntitle = \"T\"\n[screen.a]\nscript = \"a.luau\"\nplace = \"tile\"\n",
+     "versions.json": "376 bytes, sha256 1f1b2a53f86d5abde0e7a5235b530bca6e50887ec35e54e84a128deffe1e0db6"
+    }
+   },
+   "starts": "",
+   "versions": "{\"ran\":[1],\"versions\":[{\"version\":1,\"applied_at\":\"2026-01-02T03:04:06.5Z\",\"made_by\":{\"kind\":\"\"},\"hash\":\"5002d25da6b28523d7b5c97cb06dcf10457ee4cfb9065e9276c30784570504d3\",\"files\":{\"a.luau\":{\"hash\":\"8373f7e086bb27784827ef8f2f4ae118e05d58b67f513f82c2316dc57b0d896c\",\"size\":8},\"module.toml\":{\"hash\":\"e229787fe3ec6a03cb9bcc9f2c5df4434fad5da3dea283e5a71dc3b273afd01b\",\"size\":69}}}]}"
+  }
+ },
+ {
+  "do": "get",
+  "name": "old",
+  "expected": {
+   "data": {},
+   "folder": {},
+   "outcome": {
+    "module": {
+     "builtIn": false,
+     "changed": false,
+     "folder": "",
+     "name": "old",
+     "plugin": "",
+     "problems": [],
+     "running": 1,
+     "storedBytes": 77,
+     "versions": [
+      {
+       "hash": "5002d25da6b28523d7b5c97cb06dcf10457ee4cfb9065e9276c30784570504d3",
+       "made_by": {
+        "kind": ""
+       },
+       "not_run": false,
+       "version": 1
+      }
+     ]
+    },
+    "refusal": null
+   },
+   "starts": "",
+   "versions": "{\"ran\":[1],\"versions\":[{\"version\":1,\"applied_at\":\"2026-01-02T03:04:06.5Z\",\"made_by\":{\"kind\":\"\"},\"hash\":\"5002d25da6b28523d7b5c97cb06dcf10457ee4cfb9065e9276c30784570504d3\",\"files\":{\"a.luau\":{\"hash\":\"8373f7e086bb27784827ef8f2f4ae118e05d58b67f513f82c2316dc57b0d896c\",\"size\":8},\"module.toml\":{\"hash\":\"e229787fe3ec6a03cb9bcc9f2c5df4434fad5da3dea283e5a71dc3b273afd01b\",\"size\":69}}}]}"
+  }
+ },
+ {
+  "do": "setUp",
+  "name": "old",
+  "expected": {
+   "data": {},
+   "folder": {},
+   "outcome": null,
+   "starts": "",
+   "versions": "{\"ran\":[1],\"versions\":[{\"version\":1,\"applied_at\":\"2026-01-02T03:04:06.5Z\",\"made_by\":{\"kind\":\"\"},\"hash\":\"5002d25da6b28523d7b5c97cb06dcf10457ee4cfb9065e9276c30784570504d3\",\"files\":{\"a.luau\":{\"hash\":\"8373f7e086bb27784827ef8f2f4ae118e05d58b67f513f82c2316dc57b0d896c\",\"size\":8},\"module.toml\":{\"hash\":\"e229787fe3ec6a03cb9bcc9f2c5df4434fad5da3dea283e5a71dc3b273afd01b\",\"size\":69}}}]}"
+  }
+ },
+ {
+  "do": "stored",
+  "name": "old",
+  "expected": {
+   "data": {},
+   "folder": {},
+   "outcome": {
+    ".last-old": {
+     ".env": "kept"
+    },
+    ".next-old": {},
+    "old": {
+     "files/8373f7e086bb27784827ef8f2f4ae118e05d58b67f513f82c2316dc57b0d896c": "return 2",
+     "files/e229787fe3ec6a03cb9bcc9f2c5df4434fad5da3dea283e5a71dc3b273afd01b": "name = \"old\"\ntitle = \"T\"\n[screen.a]\nscript = \"a.luau\"\nplace = \"tile\"\n",
+     "versions.json": "376 bytes, sha256 1f1b2a53f86d5abde0e7a5235b530bca6e50887ec35e54e84a128deffe1e0db6"
+    }
+   },
+   "starts": "",
+   "versions": "{\"ran\":[1],\"versions\":[{\"version\":1,\"applied_at\":\"2026-01-02T03:04:06.5Z\",\"made_by\":{\"kind\":\"\"},\"hash\":\"5002d25da6b28523d7b5c97cb06dcf10457ee4cfb9065e9276c30784570504d3\",\"files\":{\"a.luau\":{\"hash\":\"8373f7e086bb27784827ef8f2f4ae118e05d58b67f513f82c2316dc57b0d896c\",\"size\":8},\"module.toml\":{\"hash\":\"e229787fe3ec6a03cb9bcc9f2c5df4434fad5da3dea283e5a71dc3b273afd01b\",\"size\":69}}}]}"
+  }
+ },
+ {
+  "do": "undo",
+  "name": "old",
+  "to": 1,
+  "expected": {
+   "data": {},
+   "folder": {
+    "a.luau": "return 2",
+    "module.toml": "name = \"old\"\ntitle = \"T\"\n[screen.a]\nscript = \"a.luau\"\nplace = \"tile\"\n"
+   },
+   "outcome": {
+    "kept": 0,
+    "made": false,
+    "module": {
+     "builtIn": false,
+     "changed": false,
+     "folder": "<root>/work/old",
+     "name": "old",
+     "plugin": "",
+     "problems": [],
+     "running": 1,
+     "storedBytes": 77,
+     "versions": [
+      {
+       "hash": "5002d25da6b28523d7b5c97cb06dcf10457ee4cfb9065e9276c30784570504d3",
+       "made_by": {
+        "kind": ""
+       },
+       "not_run": false,
+       "version": 1
+      }
+     ]
+    },
+    "problemsChanged": false,
+    "ran": false,
+    "refusal": null
+   },
+   "starts": "",
+   "versions": "{\"ran\":[1],\"versions\":[{\"version\":1,\"applied_at\":\"2026-01-02T03:04:06.5Z\",\"made_by\":{\"kind\":\"\"},\"hash\":\"5002d25da6b28523d7b5c97cb06dcf10457ee4cfb9065e9276c30784570504d3\",\"files\":{\"a.luau\":{\"hash\":\"8373f7e086bb27784827ef8f2f4ae118e05d58b67f513f82c2316dc57b0d896c\",\"size\":8},\"module.toml\":{\"hash\":\"e229787fe3ec6a03cb9bcc9f2c5df4434fad5da3dea283e5a71dc3b273afd01b\",\"size\":69}}}]}"
+  }
+ },
+ {
+  "do": "take",
+  "name": "old",
+  "expected": {
+   "data": {},
+   "folder": {
+    "a.luau": "return 2",
+    "module.toml": "name = \"old\"\ntitle = \"T\"\n[screen.a]\nscript = \"a.luau\"\nplace = \"tile\"\n"
+   },
+   "outcome": {
+    "kept": 0,
+    "made": false,
+    "module": {
+     "builtIn": false,
+     "changed": false,
+     "folder": "<root>/work/old",
+     "name": "old",
+     "plugin": "",
+     "problems": [],
+     "running": 1,
+     "storedBytes": 77,
+     "versions": [
+      {
+       "hash": "5002d25da6b28523d7b5c97cb06dcf10457ee4cfb9065e9276c30784570504d3",
+       "made_by": {
+        "kind": ""
+       },
+       "not_run": false,
+       "version": 1
+      }
+     ]
+    },
+    "problemsChanged": false,
+    "ran": false,
+    "refusal": null
+   },
+   "starts": "",
+   "versions": "{\"ran\":[1],\"versions\":[{\"version\":1,\"applied_at\":\"2026-01-02T03:04:06.5Z\",\"made_by\":{\"kind\":\"\"},\"hash\":\"5002d25da6b28523d7b5c97cb06dcf10457ee4cfb9065e9276c30784570504d3\",\"files\":{\"a.luau\":{\"hash\":\"8373f7e086bb27784827ef8f2f4ae118e05d58b67f513f82c2316dc57b0d896c\",\"size\":8},\"module.toml\":{\"hash\":\"e229787fe3ec6a03cb9bcc9f2c5df4434fad5da3dea283e5a71dc3b273afd01b\",\"size\":69}}}]}"
+  }
+ },
+ {
+  "do": "undo",
+  "name": "old",
+  "expected": {
+   "data": {},
+   "folder": {
+    "a.luau": "return 2",
+    "module.toml": "name = \"old\"\ntitle = \"T\"\n[screen.a]\nscript = \"a.luau\"\nplace = \"tile\"\n"
+   },
+   "outcome": {
+    "kept": 0,
+    "made": false,
+    "module": {
+     "builtIn": false,
+     "changed": false,
+     "folder": "",
+     "name": "",
+     "plugin": "",
+     "problems": [],
+     "running": 0,
+     "storedBytes": 0,
+     "versions": []
+    },
+    "problemsChanged": false,
+    "ran": false,
+    "refusal": {
+     "code": "nothing_to_undo",
+     "message": "version 1 is the first version of old",
+     "problems": []
+    }
+   },
+   "starts": "",
+   "versions": "{\"ran\":[1],\"versions\":[{\"version\":1,\"applied_at\":\"2026-01-02T03:04:06.5Z\",\"made_by\":{\"kind\":\"\"},\"hash\":\"5002d25da6b28523d7b5c97cb06dcf10457ee4cfb9065e9276c30784570504d3\",\"files\":{\"a.luau\":{\"hash\":\"8373f7e086bb27784827ef8f2f4ae118e05d58b67f513f82c2316dc57b0d896c\",\"size\":8},\"module.toml\":{\"hash\":\"e229787fe3ec6a03cb9bcc9f2c5df4434fad5da3dea283e5a71dc3b273afd01b\",\"size\":69}}}]}"
+  }
+ },
+ {
+  "do": "plant",
+  "name": "odd",
+  "files": {
+   ".versions/odd/1/a.luau": "return 1",
+   ".versions/odd/1/module.toml": "name = \"odd\"\ntitle = \"T\"\n[screen.a]\nscript = \"a.luau\"\nplace = \"tile\"\n",
+   ".versions/odd/versions.json": "{\"running\":1,\"versions\":[{\"version\":1,\"applied_at\":\"2026-01-02T03:04:05Z\",\"made_by\":{\"kind\":\"robot\",\"session\":\"s-2\"},\"hash\":\"x\"}],\"shipped\":\"y\"}"
+  },
+  "expected": {
+   "data": {},
+   "folder": {},
+   "outcome": null,
+   "starts": "",
+   "versions": "{\"running\":1,\"versions\":[{\"version\":1,\"applied_at\":\"2026-01-02T03:04:05Z\",\"made_by\":{\"kind\":\"robot\",\"session\":\"s-2\"},\"hash\":\"x\"}],\"shipped\":\"y\"}"
+  }
+ },
+ {
+  "do": "get",
+  "name": "odd",
+  "expected": {
+   "data": {},
+   "folder": {},
+   "outcome": {
+    "module": {
+     "builtIn": false,
+     "changed": false,
+     "folder": "",
+     "name": "odd",
+     "plugin": "",
+     "problems": [],
+     "running": 1,
+     "storedBytes": 77,
+     "versions": [
+      {
+       "hash": "491183dab83fb281a62056722a12dc9dd5d7f6f337900524946503dc7b99c3b1",
+       "made_by": {
+        "kind": "robot",
+        "session": "s-2"
+       },
+       "not_run": false,
+       "version": 1
+      }
+     ]
+    },
+    "refusal": null
+   },
+   "starts": "",
+   "versions": "{\"ran\":[1],\"versions\":[{\"version\":1,\"applied_at\":\"2026-01-02T03:04:05Z\",\"made_by\":{\"kind\":\"robot\",\"session\":\"s-2\"},\"hash\":\"491183dab83fb281a62056722a12dc9dd5d7f6f337900524946503dc7b99c3b1\",\"files\":{\"a.luau\":{\"hash\":\"486d9affb60dbb0063b03d8e23a6ccf6364ce203dc3a9f56f20e750eb41ecade\",\"size\":8},\"module.toml\":{\"hash\":\"6fc9024b4b78830979c8ac8b2c1b15611630bfe589c0660d4ad7128fe2d6aa88\",\"size\":69}}}],\"shipped\":\"y\"}"
+  }
+ },
+ {
+  "do": "list",
+  "expected": {
+   "outcome": {
+    "modules": [
+     {
+      "builtIn": true,
+      "changed": false,
+      "folder": "<root>/work/about",
+      "name": "about",
+      "problems": [],
+      "running": 0,
+      "versions": 1
+     },
+     {
+      "builtIn": true,
+      "changed": false,
+      "folder": "<root>/work/bots",
+      "name": "bots",
+      "problems": [],
+      "running": 0,
+      "versions": 0
+     },
+     {
+      "builtIn": false,
+      "changed": false,
+      "folder": "<root>/work/extra",
+      "name": "extra",
+      "plugin": "maker",
+      "problems": [],
+      "running": 0,
+      "storedBytes": 86,
+      "versions": [
+       {
+        "hash": "406f0f5d8e4cc58290ec36e0bf8c10001f16d029f589a61ee8e53f68061f1d4d",
+        "made_by": {
+         "kind": "agent",
+         "session": "s-1"
+        },
+        "not_run": false,
+        "version": 1
+       }
+      ]
+     },
+     {
+      "builtIn": false,
+      "changed": false,
+      "folder": "",
+      "name": "odd",
+      "plugin": "",
+      "problems": [],
+      "running": 1,
+      "storedBytes": 77,
+      "versions": [
+       {
+        "hash": "491183dab83fb281a62056722a12dc9dd5d7f6f337900524946503dc7b99c3b1",
+        "made_by": {
+         "kind": "robot",
+         "session": "s-2"
+        },
+        "not_run": false,
+        "version": 1
+       }
+      ]
+     },
+     {
+      "builtIn": false,
+      "changed": false,
+      "folder": "<root>/work/old",
+      "name": "old",
+      "plugin": "",
+      "problems": [],
+      "running": 1,
+      "storedBytes": 77,
+      "versions": [
+       {
+        "hash": "5002d25da6b28523d7b5c97cb06dcf10457ee4cfb9065e9276c30784570504d3",
+        "made_by": {
+         "kind": ""
+        },
+        "not_run": false,
+        "version": 1
+       }
+      ]
+     },
+     {
+      "builtIn": true,
+      "changed": false,
+      "folder": "<root>/work/pull-requests",
+      "name": "pull-requests",
+      "problems": [],
+      "running": 0,
+      "versions": 0
+     },
+     {
+      "builtIn": true,
+      "changed": false,
+      "folder": "<root>/work/sessions",
+      "name": "sessions",
+      "problems": [],
+      "running": 0,
+      "versions": 0
+     }
+    ],
+    "refusal": null
+   }
+  }
+ },
+ {
+  "do": "plant",
+  "name": "gone",
+  "files": {
+   ".versions/gone/versions.json": "{\"running\":3,\"versions\":[{\"version\":3,\"applied_at\":\"2026-01-02T03:04:05Z\"}]}"
+  },
+  "expected": {
+   "data": {},
+   "folder": {},
+   "outcome": null,
+   "starts": "",
+   "versions": "{\"running\":3,\"versions\":[{\"version\":3,\"applied_at\":\"2026-01-02T03:04:05Z\"}]}"
+  }
+ },
+ {
+  "do": "get",
+  "name": "gone",
+  "expected": {
+   "data": {},
+   "folder": {},
+   "outcome": {
+    "module": {
+     "builtIn": false,
+     "changed": false,
+     "folder": "",
+     "name": "",
+     "plugin": "",
+     "problems": [],
+     "running": 0,
+     "storedBytes": 0,
+     "versions": []
+    },
+    "refusal": {
+     "code": "not_found",
+     "message": "this profile has no module gone",
+     "problems": []
+    }
+   },
+   "starts": "",
+   "versions": "{\"ran\":null,\"versions\":null}"
+  }
+ },
+ {
+  "do": "create",
+  "name": "full",
+  "files": {
+   "a.luau": "return 1",
+   "module.toml": "name = \"full\"\ntitle = \"T\"\n[screen.a]\nscript = \"a.luau\"\nplace = \"tile\"\n"
+  },
+  "expected": {
+   "data": {},
+   "folder": {
+    "a.luau": "return 1",
+    "module.toml": "name = \"full\"\ntitle = \"T\"\n[screen.a]\nscript = \"a.luau\"\nplace = \"tile\"\n"
+   },
+   "outcome": {
+    "module": {
+     "builtIn": false,
+     "changed": false,
+     "folder": "<root>/work/full",
+     "name": "full",
+     "plugin": "",
+     "problems": [],
+     "running": 0,
+     "storedBytes": 0,
+     "versions": []
+    },
+    "refusal": null
+   },
+   "starts": "",
+   "versions": ""
+  }
+ },
+ {
+  "do": "take",
+  "name": "full",
+  "expected": {
+   "data": {},
+   "folder": {
+    "a.luau": "return 1",
+    "module.toml": "name = \"full\"\ntitle = \"T\"\n[screen.a]\nscript = \"a.luau\"\nplace = \"tile\"\n"
+   },
+   "outcome": {
+    "kept": 0,
+    "made": false,
+    "module": {
+     "builtIn": false,
+     "changed": false,
+     "folder": "<root>/work/full",
+     "name": "full",
+     "plugin": "",
+     "problems": [],
+     "running": 1,
+     "storedBytes": 78,
+     "versions": [
+      {
+       "hash": "61908d3fbf99ebcc5f83fca71e298102feceffc046c0e0f7c2ee5acc234c6b2e",
+       "made_by": {
+        "kind": "agent",
+        "session": "s-1"
+       },
+       "not_run": false,
+       "version": 1
+      }
+     ]
+    },
+    "problemsChanged": false,
+    "ran": true,
+    "refusal": null
+   },
+   "starts": "",
+   "versions": "{\"ran\":[1],\"versions\":[{\"version\":1,\"applied_at\":\"2026-12-24T08:01:40.00015Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"61908d3fbf99ebcc5f83fca71e298102feceffc046c0e0f7c2ee5acc234c6b2e\",\"files\":{\"a.luau\":{\"hash\":\"486d9affb60dbb0063b03d8e23a6ccf6364ce203dc3a9f56f20e750eb41ecade\",\"size\":8},\"module.toml\":{\"hash\":\"3ef6590e50602bbb5ad6e7cb100b99075b9f8e7d774164110dda6806b4ec08a8\",\"size\":70}}}]}"
+  }
+ },
+ {
+  "do": "saveDeep",
+  "name": "full",
+  "to": 20,
+  "expected": {
+   "data": {
+    "cards.json": "985 bytes, sha256 4b273ed81e6466181f0f0d90e170fc593afabba07f50dac7fdf901e1862bf369"
+   },
+   "folder": {
+    "a.luau": "return 1",
+    "module.toml": "name = \"full\"\ntitle = \"T\"\n[screen.a]\nscript = \"a.luau\"\nplace = \"tile\"\n"
+   },
+   "outcome": null,
+   "starts": "",
+   "versions": "{\"ran\":[1],\"versions\":[{\"version\":1,\"applied_at\":\"2026-12-24T08:01:40.00015Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"61908d3fbf99ebcc5f83fca71e298102feceffc046c0e0f7c2ee5acc234c6b2e\",\"files\":{\"a.luau\":{\"hash\":\"486d9affb60dbb0063b03d8e23a6ccf6364ce203dc3a9f56f20e750eb41ecade\",\"size\":8},\"module.toml\":{\"hash\":\"3ef6590e50602bbb5ad6e7cb100b99075b9f8e7d774164110dda6806b4ec08a8\",\"size\":70}}}]}"
+  }
+ },
+ {
+  "do": "saveDeep",
+  "name": "full",
+  "to": 10001,
+  "expected": {
+   "data": {
+    "cards.json": "985 bytes, sha256 4b273ed81e6466181f0f0d90e170fc593afabba07f50dac7fdf901e1862bf369"
+   },
+   "folder": {
+    "a.luau": "return 1",
+    "module.toml": "name = \"full\"\ntitle = \"T\"\n[screen.a]\nscript = \"a.luau\"\nplace = \"tile\"\n"
+   },
+   "outcome": {
+    "error": "exceeded max depth"
+   },
+   "starts": "",
+   "versions": "{\"ran\":[1],\"versions\":[{\"version\":1,\"applied_at\":\"2026-12-24T08:01:40.00015Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"61908d3fbf99ebcc5f83fca71e298102feceffc046c0e0f7c2ee5acc234c6b2e\",\"files\":{\"a.luau\":{\"hash\":\"486d9affb60dbb0063b03d8e23a6ccf6364ce203dc3a9f56f20e750eb41ecade\",\"size\":8},\"module.toml\":{\"hash\":\"3ef6590e50602bbb5ad6e7cb100b99075b9f8e7d774164110dda6806b4ec08a8\",\"size\":70}}}]}"
+  }
+ },
+ {
+  "do": "save",
+  "name": "full",
+  "value": "{}",
+  "expected": {
+   "data": {},
+   "folder": {
+    "a.luau": "return 1",
+    "module.toml": "name = \"full\"\ntitle = \"T\"\n[screen.a]\nscript = \"a.luau\"\nplace = \"tile\"\n"
+   },
+   "outcome": null,
+   "starts": "",
+   "versions": "{\"ran\":[1],\"versions\":[{\"version\":1,\"applied_at\":\"2026-12-24T08:01:40.00015Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"61908d3fbf99ebcc5f83fca71e298102feceffc046c0e0f7c2ee5acc234c6b2e\",\"files\":{\"a.luau\":{\"hash\":\"486d9affb60dbb0063b03d8e23a6ccf6364ce203dc3a9f56f20e750eb41ecade\",\"size\":8},\"module.toml\":{\"hash\":\"3ef6590e50602bbb5ad6e7cb100b99075b9f8e7d774164110dda6806b4ec08a8\",\"size\":70}}}]}"
+  }
+ },
+ {
+  "do": "plant",
+  "name": "full",
+  "files": {
+   ".data/full/cards.json/x": "kept"
+  },
+  "expected": {
+   "data": {
+    "cards.json/x": "kept"
+   },
+   "folder": {
+    "a.luau": "return 1",
+    "module.toml": "name = \"full\"\ntitle = \"T\"\n[screen.a]\nscript = \"a.luau\"\nplace = \"tile\"\n"
+   },
+   "outcome": null,
+   "starts": "",
+   "versions": "{\"ran\":[1],\"versions\":[{\"version\":1,\"applied_at\":\"2026-12-24T08:01:40.00015Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"61908d3fbf99ebcc5f83fca71e298102feceffc046c0e0f7c2ee5acc234c6b2e\",\"files\":{\"a.luau\":{\"hash\":\"486d9affb60dbb0063b03d8e23a6ccf6364ce203dc3a9f56f20e750eb41ecade\",\"size\":8},\"module.toml\":{\"hash\":\"3ef6590e50602bbb5ad6e7cb100b99075b9f8e7d774164110dda6806b4ec08a8\",\"size\":70}}}]}"
+  }
+ },
+ {
+  "do": "save",
+  "name": "full",
+  "value": "{}",
+  "expected": {
+   "data": {
+    "cards.json/x": "kept"
+   },
+   "folder": {
+    "a.luau": "return 1",
+    "module.toml": "name = \"full\"\ntitle = \"T\"\n[screen.a]\nscript = \"a.luau\"\nplace = \"tile\"\n"
+   },
+   "outcome": {
+    "error": "remove <root>/work/.data/full/cards.json: directory not empty"
+   },
+   "starts": "",
+   "versions": "{\"ran\":[1],\"versions\":[{\"version\":1,\"applied_at\":\"2026-12-24T08:01:40.00015Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"61908d3fbf99ebcc5f83fca71e298102feceffc046c0e0f7c2ee5acc234c6b2e\",\"files\":{\"a.luau\":{\"hash\":\"486d9affb60dbb0063b03d8e23a6ccf6364ce203dc3a9f56f20e750eb41ecade\",\"size\":8},\"module.toml\":{\"hash\":\"3ef6590e50602bbb5ad6e7cb100b99075b9f8e7d774164110dda6806b4ec08a8\",\"size\":70}}}]}"
+  }
+ },
+ {
+  "do": "write",
+  "name": "full",
+  "files": {
+   "a.luau": "return 2"
+  },
+  "expected": {
+   "data": {
+    "cards.json/x": "kept"
+   },
+   "folder": {
+    "a.luau": "return 2",
+    "module.toml": "name = \"full\"\ntitle = \"T\"\n[screen.a]\nscript = \"a.luau\"\nplace = \"tile\"\n"
+   },
+   "outcome": null,
+   "starts": "",
+   "versions": "{\"ran\":[1],\"versions\":[{\"version\":1,\"applied_at\":\"2026-12-24T08:01:40.00015Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"61908d3fbf99ebcc5f83fca71e298102feceffc046c0e0f7c2ee5acc234c6b2e\",\"files\":{\"a.luau\":{\"hash\":\"486d9affb60dbb0063b03d8e23a6ccf6364ce203dc3a9f56f20e750eb41ecade\",\"size\":8},\"module.toml\":{\"hash\":\"3ef6590e50602bbb5ad6e7cb100b99075b9f8e7d774164110dda6806b4ec08a8\",\"size\":70}}}]}"
+  }
+ },
+ {
+  "do": "pull",
+  "name": "full",
+  "expected": {
+   "data": {
+    "cards.json/x": "kept"
+   },
+   "folder": {
+    "a.luau": "return 2",
+    "module.toml": "name = \"full\"\ntitle = \"T\"\n[screen.a]\nscript = \"a.luau\"\nplace = \"tile\"\n"
+   },
+   "outcome": {
+    "pulled": {
+     "hash": "85085e15e2578fec677911ef310da824547c9a2314cda85eeb84d7f094e1c288",
+     "module": "full"
+    },
+    "refusal": null
+   },
+   "starts": "",
+   "versions": "{\"ran\":[1],\"versions\":[{\"version\":1,\"applied_at\":\"2026-12-24T08:01:40.00015Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"61908d3fbf99ebcc5f83fca71e298102feceffc046c0e0f7c2ee5acc234c6b2e\",\"files\":{\"a.luau\":{\"hash\":\"486d9affb60dbb0063b03d8e23a6ccf6364ce203dc3a9f56f20e750eb41ecade\",\"size\":8},\"module.toml\":{\"hash\":\"3ef6590e50602bbb5ad6e7cb100b99075b9f8e7d774164110dda6806b4ec08a8\",\"size\":70}}}]}"
+  }
+ },
+ {
+  "do": "edit",
+  "name": "full",
+  "files": {
+   "a.luau": "return 3"
+  },
+  "expected": {
+   "data": {
+    "cards.json/x": "kept"
+   },
+   "folder": {
+    "a.luau": "return 2",
+    "module.toml": "name = \"full\"\ntitle = \"T\"\n[screen.a]\nscript = \"a.luau\"\nplace = \"tile\"\n"
+   },
+   "outcome": null,
+   "starts": "",
+   "versions": "{\"ran\":[1],\"versions\":[{\"version\":1,\"applied_at\":\"2026-12-24T08:01:40.00015Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"61908d3fbf99ebcc5f83fca71e298102feceffc046c0e0f7c2ee5acc234c6b2e\",\"files\":{\"a.luau\":{\"hash\":\"486d9affb60dbb0063b03d8e23a6ccf6364ce203dc3a9f56f20e750eb41ecade\",\"size\":8},\"module.toml\":{\"hash\":\"3ef6590e50602bbb5ad6e7cb100b99075b9f8e7d774164110dda6806b4ec08a8\",\"size\":70}}}]}"
+  }
+ },
+ {
+  "do": "plant",
+  "name": "full",
+  "files": {
+   ".versions/full/files/5663d706294d7e4defa203655b5046d931d7c6fefd4931e7f88df2c47bcf9992/x": "in the way"
+  },
+  "expected": {
+   "data": {
+    "cards.json/x": "kept"
+   },
+   "folder": {
+    "a.luau": "return 2",
+    "module.toml": "name = \"full\"\ntitle = \"T\"\n[screen.a]\nscript = \"a.luau\"\nplace = \"tile\"\n"
+   },
+   "outcome": null,
+   "starts": "",
+   "versions": "{\"ran\":[1],\"versions\":[{\"version\":1,\"applied_at\":\"2026-12-24T08:01:40.00015Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"61908d3fbf99ebcc5f83fca71e298102feceffc046c0e0f7c2ee5acc234c6b2e\",\"files\":{\"a.luau\":{\"hash\":\"486d9affb60dbb0063b03d8e23a6ccf6364ce203dc3a9f56f20e750eb41ecade\",\"size\":8},\"module.toml\":{\"hash\":\"3ef6590e50602bbb5ad6e7cb100b99075b9f8e7d774164110dda6806b4ec08a8\",\"size\":70}}}]}"
+  }
+ },
+ {
+  "do": "pushFails",
+  "name": "full",
+  "expected": {
+   "data": {
+    "cards.json/x": "kept"
+   },
+   "folder": {
+    "a.luau": "return 2",
+    "module.toml": "name = \"full\"\ntitle = \"T\"\n[screen.a]\nscript = \"a.luau\"\nplace = \"tile\"\n"
+   },
+   "outcome": {
+    "kept": 0,
+    "made": false,
+    "module": {
+     "builtIn": false,
+     "changed": false,
+     "folder": "",
+     "name": "",
+     "plugin": "",
+     "problems": [],
+     "running": 0,
+     "storedBytes": 0,
+     "versions": []
+    },
+    "problemsChanged": false,
+    "ran": false,
+    "refusal": true
+   },
+   "starts": "",
+   "versions": "{\"ran\":[1],\"versions\":[{\"version\":1,\"applied_at\":\"2026-12-24T08:01:40.00015Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"61908d3fbf99ebcc5f83fca71e298102feceffc046c0e0f7c2ee5acc234c6b2e\",\"files\":{\"a.luau\":{\"hash\":\"486d9affb60dbb0063b03d8e23a6ccf6364ce203dc3a9f56f20e750eb41ecade\",\"size\":8},\"module.toml\":{\"hash\":\"3ef6590e50602bbb5ad6e7cb100b99075b9f8e7d774164110dda6806b4ec08a8\",\"size\":70}}}]}"
+  }
+ },
+ {
+  "do": "get",
+  "name": "full",
+  "expected": {
+   "data": {
+    "cards.json/x": "kept"
+   },
+   "folder": {
+    "a.luau": "return 2",
+    "module.toml": "name = \"full\"\ntitle = \"T\"\n[screen.a]\nscript = \"a.luau\"\nplace = \"tile\"\n"
+   },
+   "outcome": {
+    "module": {
+     "builtIn": false,
+     "changed": false,
+     "folder": "<root>/work/full",
+     "name": "full",
+     "plugin": "",
+     "problems": [],
+     "running": 1,
+     "storedBytes": 78,
+     "versions": [
+      {
+       "hash": "61908d3fbf99ebcc5f83fca71e298102feceffc046c0e0f7c2ee5acc234c6b2e",
+       "made_by": {
+        "kind": "agent",
+        "session": "s-1"
+       },
+       "not_run": false,
+       "version": 1
+      }
+     ]
+    },
+    "refusal": null
+   },
+   "starts": "",
+   "versions": "{\"ran\":[1],\"versions\":[{\"version\":1,\"applied_at\":\"2026-12-24T08:01:40.00015Z\",\"made_by\":{\"kind\":\"agent\",\"session\":\"s-1\"},\"hash\":\"61908d3fbf99ebcc5f83fca71e298102feceffc046c0e0f7c2ee5acc234c6b2e\",\"files\":{\"a.luau\":{\"hash\":\"486d9affb60dbb0063b03d8e23a6ccf6364ce203dc3a9f56f20e750eb41ecade\",\"size\":8},\"module.toml\":{\"hash\":\"3ef6590e50602bbb5ad6e7cb100b99075b9f8e7d774164110dda6806b4ec08a8\",\"size\":70}}}]}"
+  }
+ },
+ {
   "do": "removeProfile",
   "expected": {
    "outcome": null

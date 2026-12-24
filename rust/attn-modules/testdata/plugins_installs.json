@@ -5466,7 +5466,7 @@
    ]
   },
   {
-   "name": "archive returns",
+   "name": "archive path too long",
    "tree": [
     {
      "path": "bin/bun",
@@ -5475,7 +5475,171 @@
     },
     {
      "path": "a.TGZ",
+     "base64": "H4sIAAAAAAAC/+yYzUrEMBSFs85ThO7tnDSxXc2TiAwBiwZn0tDekfr20lH8GdCVFts53+a2CVl8cM/mBJF0lffH+5hK6Q579QcAQO39aQI4n7BV/f59OreV804ZqBk4DhJ6BfyG5Ge5hZDCoTVbUzxGKfRT2w+xS9O/LVGi0NN67EKOu4+rRuub14W51W2S/jl3Mcn0Jqa7dixlKLQiCyHPwDe5f5sWlbVf8+9c47wy45Lyv1B85ZzJQR62eSVsKEIRilCEIhShCEUoQhGKUIQiFKHIv2QzsjJcd//3U/8PnPd/12hq9v9zMDIChBBykbwMABNReQAAIAAA",
+     "mode": 420
+    }
+   ],
+   "steps": [
+    {
+     "op": "install",
+     "source": "a.TGZ"
+    },
+    {
+     "dir": "installed",
+     "op": "tree"
+    }
+   ],
+   "results": [
+    {
+     "error": "extract pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp/x: mkdir $SCRATCH-archive/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp: file name too long"
+    },
+    []
+   ]
+  },
+  {
+   "name": "archive returns",
+   "tree": [
+    {
+     "path": "bin/bun",
+     "content": "#!/bin/sh\necho \"bun $* in $PWD\" >> \"$ROOT/log\"\nif [ -f fail-install ]; then echo \"  error: no such package  \" >&2; exit 3; fi\nif [ -f fail-quietly ]; then exit 4; fi\n",
+     "mode": 493
+    },
+    {
+     "path": "a.tar.gz",
      "base64": "H4sIAAAAAAAC/+zTz2qEMBDH8ZzzFCH3Jr9kU3vqk5SyBBpK6G4UHUt9+2Klf7AHL6sgzueiIhIG5xuJyl1z6V9zMVRfL2IFAFCFIDCZX+F89XMPQMD5UzgJBbGBvqPYCuAWQ/4dbidKvCb1qPRbJi3fU9vluozPzsBAy3E9zrHJ599XD1I+TQvzLFOhdmjqXGj8JpeX9GGo01Kwnfj+Z2uesdQ/nJv1j+o+cP9bsFZ9RczJHlO0xthh3TMW+8e//uE997+FgRNgjLFD+hwALNmmzgAQAAA=",
+     "mode": 420
+    }
+   ],
+   "steps": [
+    {
+     "op": "install",
+     "source": "a.tar.gz"
+    },
+    {
+     "dir": "installed",
+     "op": "tree"
+    }
+   ],
+   "results": [
+    {
+     "ok": {
+      "manifest": {
+       "attn_api_version": 7,
+       "dir": "$ROOT/installed/kit",
+       "name": "kit",
+       "plugin": {
+        "entrypoint": "index.ts",
+        "kind": "bun",
+        "path": "index.ts"
+       },
+       "source": "$ROOT/a.tar.gz",
+       "source_kind": "archive",
+       "version": "1.0.0"
+      },
+      "replaced": false
+     }
+    },
+    [
+     {
+      "dir": true,
+      "path": "kit"
+     },
+     {
+      "content": "{\n  \"source\": \"$ROOT/a.tar.gz\",\n  \"kind\": \"archive\",\n  \"installed_at\": \"TIME\"\n}\n",
+      "mode": 420,
+      "path": "kit/.attn-source.json"
+     },
+     {
+      "content": "name = \"kit\"\nversion = \"1.0.0\"\nattn_api_version = 7\n\n[plugin]\nentrypoint = \"index.ts\"\n",
+      "mode": 420,
+      "path": "kit/attn-plugin.toml"
+     },
+     {
+      "content": "// entry\n",
+      "mode": 420,
+      "path": "kit/index.ts"
+     },
+     {
+      "content": "y",
+      "mode": 420,
+      "path": "kit/y"
+     }
+    ]
+   ]
+  },
+  {
+   "name": "archive short",
+   "tree": [
+    {
+     "path": "bin/bun",
+     "content": "#!/bin/sh\necho \"bun $* in $PWD\" >> \"$ROOT/log\"\nif [ -f fail-install ]; then echo \"  error: no such package  \" >&2; exit 3; fi\nif [ -f fail-quietly ]; then exit 4; fi\n",
+     "mode": 493
+    },
+    {
+     "path": "a.TGZ",
+     "base64": "H4sIAAA=",
+     "mode": 420
+    }
+   ],
+   "steps": [
+    {
+     "op": "install",
+     "source": "a.TGZ"
+    },
+    {
+     "dir": "installed",
+     "op": "tree"
+    }
+   ],
+   "results": [
+    {
+     "error": "read plugin archive: unexpected EOF"
+    },
+    []
+   ]
+  },
+  {
+   "name": "archive short tar",
+   "tree": [
+    {
+     "path": "bin/bun",
+     "content": "#!/bin/sh\necho \"bun $* in $PWD\" >> \"$ROOT/log\"\nif [ -f fail-install ]; then echo \"  error: no such package  \" >&2; exit 3; fi\nif [ -f fail-quietly ]; then exit 4; fi\n",
+     "mode": 493
+    },
+    {
+     "path": "a.tar.gz",
+     "base64": "H4sIAAAAAAAC/yrOyC8qAQwAopAojwUAAAA=",
+     "mode": 420
+    }
+   ],
+   "steps": [
+    {
+     "op": "install",
+     "source": "a.tar.gz"
+    },
+    {
+     "dir": "installed",
+     "op": "tree"
+    }
+   ],
+   "results": [
+    {
+     "error": "read plugin archive: unexpected EOF"
+    },
+    []
+   ]
+  },
+  {
+   "name": "archive signed header sum",
+   "tree": [
+    {
+     "path": "bin/bun",
+     "content": "#!/bin/sh\necho \"bun $* in $PWD\" >> \"$ROOT/log\"\nif [ -f fail-install ]; then echo \"  error: no such package  \" >&2; exit 3; fi\nif [ -f fail-quietly ]; then exit 4; fi\n",
+     "mode": 493
+    },
+    {
+     "path": "a.TGZ",
+     "base64": "H4sIAAAAAAAC/+zTz2qEMBAG8DnnKULujV9sak99klIk0FBCNYqOpfv0u7iyf/Cyl1UQ87skIYQwzHyOOb601fATouamrmgBAFBYS5jMV5i8uO4BEEz+anOSoBUMPbuOgOMTirwvbiOiq738kOo3sBJ/vutDE8ez0dBQYhyP0rWhvF29C/E5DcyX8JG7Q9uEyOObEL/9v+ZeCUo24tKzJf94lH8YM8s/ije7cv5pn/nPMnkOcYpskiTJvpwGAMaV6gIADAAA",
      "mode": 420
     }
    ],
@@ -5527,75 +5691,8 @@
       "content": "// entry\n",
       "mode": 420,
       "path": "kit/index.ts"
-     },
-     {
-      "content": "y",
-      "mode": 420,
-      "path": "kit/y"
      }
     ]
-   ]
-  },
-  {
-   "name": "archive short",
-   "tree": [
-    {
-     "path": "bin/bun",
-     "content": "#!/bin/sh\necho \"bun $* in $PWD\" >> \"$ROOT/log\"\nif [ -f fail-install ]; then echo \"  error: no such package  \" >&2; exit 3; fi\nif [ -f fail-quietly ]; then exit 4; fi\n",
-     "mode": 493
-    },
-    {
-     "path": "a.tar.gz",
-     "base64": "H4sIAAA=",
-     "mode": 420
-    }
-   ],
-   "steps": [
-    {
-     "op": "install",
-     "source": "a.tar.gz"
-    },
-    {
-     "dir": "installed",
-     "op": "tree"
-    }
-   ],
-   "results": [
-    {
-     "error": "read plugin archive: unexpected EOF"
-    },
-    []
-   ]
-  },
-  {
-   "name": "archive short tar",
-   "tree": [
-    {
-     "path": "bin/bun",
-     "content": "#!/bin/sh\necho \"bun $* in $PWD\" >> \"$ROOT/log\"\nif [ -f fail-install ]; then echo \"  error: no such package  \" >&2; exit 3; fi\nif [ -f fail-quietly ]; then exit 4; fi\n",
-     "mode": 493
-    },
-    {
-     "path": "a.TGZ",
-     "base64": "H4sIAAAAAAAC/yrOyC8qAQwAopAojwUAAAA=",
-     "mode": 420
-    }
-   ],
-   "steps": [
-    {
-     "op": "install",
-     "source": "a.TGZ"
-    },
-    {
-     "dir": "installed",
-     "op": "tree"
-    }
-   ],
-   "results": [
-    {
-     "error": "read plugin archive: unexpected EOF"
-    },
-    []
    ]
   },
   {

@@ -33,7 +33,7 @@ impl TypeKind {
 pub struct Type {
     pub kind: TypeKind,
     pub of: Option<Box<Type>>,
-    pub fields: Vec<Field>,
+    pub fields: Nested<Vec<Field>>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -109,7 +109,7 @@ fn list(of: Type) -> Type {
     Type {
         kind: TypeKind::List,
         of: Some(Box::new(of)),
-        fields: Vec::new(),
+        fields: Nested::new(),
     }
 }
 

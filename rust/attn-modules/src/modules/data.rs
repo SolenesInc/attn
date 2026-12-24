@@ -171,6 +171,9 @@ impl Store {
                 _ => Ok(()),
             };
         };
+        if nests_past(value, MAX_LEVELS) {
+            return Err(Error::Other("exceeded max depth".into()));
+        }
         let mut content = String::new();
         write_indented(value, 0, &mut content);
         content.push('\n');
@@ -180,6 +183,19 @@ impl Store {
     fn saved_file(&self, profile: &str, module: &str, name: &str) -> String {
         filepath::join(&[&self.data_folder(profile, module), &format!("{name}.json")])
     }
+}
+
+/// How deep Go's encoding/json writes and reads.
+const MAX_LEVELS: usize = 10_000;
+
+fn nests_past(value: &Value, levels: usize) -> bool {
+    deep(|| match value {
+        Value::Array(items) => levels == 0 || items.iter().any(|item| nests_past(item, levels - 1)),
+        Value::Object(fields) => {
+            levels == 0 || fields.values().any(|field| nests_past(field, levels - 1))
+        }
+        _ => false,
+    })
 }
 
 /// Go's json.MarshalIndent with two spaces.

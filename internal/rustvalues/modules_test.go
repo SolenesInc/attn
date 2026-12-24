@@ -123,7 +123,17 @@ func manifestCases() []string {
 		head + "data.cards.saved = true\n", head + "data = { cards = { saved = true } }\n",
 		head + "[[screen]]\nscript = \"board.luau\"\n", head + "[[screen.a]]\nscript = \"board.luau\"\n",
 		head + "\"a b\".c = 1\n",
+		head + "screen.a.title.x = 1\n", head + "[screen.a.title.x]\ny = 1\n", head + "[screen.a]\nopens.x = 1\n",
+		head + "[data.cards]\nsaved = \"\"\"\nx\n\"\"\"\n", head + "[screen]\nx = '''\na\n'''\n",
+		head + "[[screen.a]]\nscript = \"a\"\n[[screen.a]]\nscript = \"b\"\n",
+		head + "[data.cards]\n[Screen.a]\nsurface = \"cards\"\n[screen.a]\nscript = \"board.luau\"\n",
 	}
+}
+
+// deepManifest nests tables levels times, each by a key of that many parts.
+func deepManifest(levels, parts int) string {
+	key := strings.TrimSuffix(strings.Repeat("a.", parts), ".")
+	return "name = \"board\"\ntitle = \"Board\"\n[event.e]\nvalue = " + strings.Repeat("{ "+key+" = ", levels) + "\"string\"" + strings.Repeat(" }", levels) + "\n"
 }
 
 func syntaxCases() []string {
@@ -156,7 +166,17 @@ func TestModuleManifests(t *testing.T) {
 		}
 		syntax = append(syntax, map[string]any{"manifest": byteList(manifest), "code": refused.Code, "line": refused.Problems[0].Line})
 	}
-	matches(t, moduleValues+"manifests.json", map[string]any{"cases": cases, "syntax": syntax})
+	nested := deepManifest(40, 79)
+	m, err := modules.ParseManifest("board", modules.Files{"module.toml": []byte(nested)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	declared, err := json.Marshal(m.Events[0].Value.Declared())
+	if err != nil {
+		t.Fatal(err)
+	}
+	deep := map[string]any{"manifest": nested, "declared": shortened(declared)}
+	matches(t, moduleValues+"manifests.json", map[string]any{"cases": cases, "syntax": syntax, "deep": deep})
 }
 
 func TestModuleTypes(t *testing.T) {
@@ -432,6 +452,23 @@ func (r *storeRun) do(step storeStep) any {
 				}
 			}
 			return nil
+		case "plant":
+			for file, content := range step.Files {
+				target := filepath.Join(r.root, profile, file)
+				if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+					r.t.Fatal(err)
+				}
+				if err := os.WriteFile(target, []byte(content), 0o644); err != nil {
+					r.t.Fatal(err)
+				}
+			}
+			return nil
+		case "stored":
+			stored := map[string]any{}
+			for _, kept := range []string{name, ".next-" + name, ".last-" + name} {
+				stored[kept] = r.tree(filepath.Join(r.root, profile, ".versions", kept))
+			}
+			return stored
 		case "take":
 			return r.taken(s.Take(profile, name, by, checkBad, r.now))
 		case "undo":
@@ -453,6 +490,11 @@ func (r *storeRun) do(step storeStep) any {
 			return nil
 		case "push":
 			return r.taken(s.Push(profile, name, r.copy, by, checkBad, r.now))
+		case "pushFails":
+			taken, err := s.Push(profile, name, r.copy, by, checkBad, r.now)
+			outcome := r.taken(taken, nil).(map[string]any)
+			outcome["refusal"] = err != nil
+			return outcome
 		case "remove":
 			return refusal(s.Remove(profile, name))
 		case "removeProfile":
@@ -498,6 +540,11 @@ func (r *storeRun) do(step storeStep) any {
 				tree = modules.Tree{}
 			}
 			return refusal(s.Save(profile, name, tree, "cards"))
+		case "saveDeep":
+			tree := modules.Tree{}
+			path := append([]string{"cards"}, slices.Repeat([]string{"a"}, *step.To)...)
+			tree.Apply(modules.Change{Path: path, Value: true})
+			return refusal(s.Save(profile, name, tree, "cards"))
 		case "load":
 			source, err := s.Running(profile, name)
 			if err != nil {
@@ -534,6 +581,17 @@ func storeSteps() []storeStep {
 	edit := func(files map[string]string) storeStep { return storeStep{Do: "edit", Name: "board", Files: files} }
 	undo := func(to int) storeStep { return storeStep{Do: "undo", Name: "board", To: &to} }
 	value := func(do, value string) storeStep { return storeStep{Do: do, Name: "board", Value: value} }
+	plant := func(name string, files map[string]string) storeStep {
+		return storeStep{Do: "plant", Name: name, Files: files}
+	}
+	full := func(do string, files map[string]string) storeStep {
+		return storeStep{Do: do, Name: "full", Files: files}
+	}
+	deep := func(levels int) storeStep { return storeStep{Do: "saveDeep", Name: "full", To: &levels} }
+	screen := func(name string) string {
+		return "name = \"" + name + "\"\ntitle = \"T\"\n[screen.a]\nscript = \"a.luau\"\nplace = \"tile\"\n"
+	}
+	blocked := fmt.Sprintf(".versions/full/files/%x/x", sha256.Sum256([]byte("return 3")))
 	return []storeStep{
 		step("get", "board"), step("take", "board"), step("take", "Bad"), step("create", "Bad"), step("create", "attn"), step("create", "about"),
 		{Do: "create", Name: "board", Files: files}, {Do: "create", Name: "board", Files: files},
@@ -558,6 +616,25 @@ func storeSteps() []storeStep {
 		step("setUp", "about"), step("get", "about"), step("take", "about"),
 		{Do: "write", Name: "about", Files: map[string]string{"extra.luau": "return 1"}}, step("take", "about"), step("undo", "about"), step("undo", "about"),
 		step("setUp", "sessions"), step("setUp", "pull-requests"), step("setUp", "bots"), step("list", ""),
+		plant("old", map[string]string{
+			".versions/old/versions.json": `{"running":2,"versions":[{"version":1,"previous":0,"applied_at":"2026-01-02T03:04:05Z"},{"version":2,"previous":1,"applied_at":"2026-01-02T03:04:06.5Z"}]}`,
+			".versions/old/1/module.toml": screen("old"), ".versions/old/1/a.luau": "return 1",
+			".versions/old/2/module.toml": screen("old"), ".versions/old/2/a.luau": "return 2",
+			".versions/.next-old/a.luau": "return 3", ".versions/.last-old/.env": "kept",
+		}),
+		step("get", "old"), step("stored", "old"), step("get", "old"), step("setUp", "old"), step("stored", "old"), undoOf("old", 1), step("take", "old"), step("undo", "old"),
+		plant("odd", map[string]string{
+			".versions/odd/versions.json": `{"running":1,"versions":[{"version":1,"applied_at":"2026-01-02T03:04:05Z","made_by":{"kind":"robot","session":"s-2"},"hash":"x"}],"shipped":"y"}`,
+			".versions/odd/1/module.toml": screen("odd"), ".versions/odd/1/a.luau": "return 1",
+		}),
+		step("get", "odd"), step("list", ""),
+		plant("gone", map[string]string{".versions/gone/versions.json": `{"running":3,"versions":[{"version":3,"applied_at":"2026-01-02T03:04:05Z"}]}`}),
+		step("get", "gone"),
+		full("create", map[string]string{"module.toml": screen("full"), "a.luau": "return 1"}), step("take", "full"),
+		deep(20), deep(10001), {Do: "save", Name: "full", Value: "{}"},
+		plant("full", map[string]string{".data/full/cards.json/x": "kept"}), {Do: "save", Name: "full", Value: "{}"},
+		full("write", map[string]string{"a.luau": "return 2"}), step("pull", "full"), full("edit", map[string]string{"a.luau": "return 3"}),
+		plant("full", map[string]string{blocked: "in the way"}), step("pushFails", "full"), step("get", "full"),
 		step("removeProfile", ""), step("setUp", "about"), step("list", ""),
 	}
 }

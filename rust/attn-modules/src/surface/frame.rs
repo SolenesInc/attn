@@ -121,37 +121,43 @@ fn decode_text(found: &Json<'_>, path: &str, into: &mut String) -> Result<(), St
     Ok(())
 }
 
-fn decode_node(found: &Json<'_>, path: &str, into: &mut In) -> Result<(), String> {
+fn decode_node(found: &Json<'_>, path: &mut String, into: &mut In) -> Result<(), String> {
     let fields = match &found.kind {
         read::Kind::Null => return Ok(()),
         read::Kind::Object(fields) => fields,
         _ => return Err(mismatch(found, "In", path, IN)),
     };
+    let above = path.len();
     for (name, value) in fields {
-        let at = match path {
-            "" => name.clone(),
-            _ => format!("{path}.{name}"),
-        };
+        path.truncate(above);
+        if above > 0 {
+            path.push('.');
+        }
+        path.push_str(name);
         if read::names(name, "id") {
-            decode_text(value, &at, &mut into.id)?;
+            decode_text(value, path, &mut into.id)?;
         } else if read::names(name, "k") {
-            decode_text(value, &at, &mut into.kind)?;
+            decode_text(value, path, &mut into.kind)?;
         } else if read::names(name, "p") {
-            decode_props(value, "In", &at, &mut into.props)?;
+            decode_props(value, "In", path, &mut into.props)?;
         } else if read::names(name, "c") {
             match &value.kind {
                 read::Kind::Null => into.children = Nested::new(),
                 read::Kind::Array(items) => {
                     into.children.truncate(items.len());
+                    let list = path.len();
                     for (i, item) in items.iter().enumerate() {
                         if i == into.children.len() {
                             into.children.push(In::default());
                         }
+                        path.truncate(list);
+                        path.push('.');
+                        path.push_str(&i.to_string());
                         let child = &mut into.children[i];
-                        deep(|| decode_node(item, &format!("{at}.{i}"), child))?;
+                        deep(|| decode_node(item, path, child))?;
                     }
                 }
-                _ => return Err(mismatch(value, "In", &at, "[]surface.In")),
+                _ => return Err(mismatch(value, "In", path, "[]surface.In")),
             }
         } else {
             return Err(format!("json: unknown field {}", quote(name)));
@@ -162,7 +168,7 @@ fn decode_node(found: &Json<'_>, path: &str, into: &mut In) -> Result<(), String
 
 fn in_of(found: &Json<'_>) -> Result<In, String> {
     let mut node = In::default();
-    decode_node(found, "", &mut node)?;
+    decode_node(found, &mut String::new(), &mut node)?;
     Ok(node)
 }
 

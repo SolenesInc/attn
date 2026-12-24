@@ -187,13 +187,13 @@ func rustCatalog() string {
 		name  string
 		items []string
 	}{{"TONES", catalog.Tones}, {"GAPS", catalog.Gaps}, {"KIND_NAMES", kinds}} {
-		fmt.Fprintf(&out, "pub const %s: &[&str] = %s;\n", list.name, rustList(list.items))
+		fmt.Fprintf(&out, "#[rustfmt::skip]\npub const %s: &[&str] = %s;\n", list.name, rustList(list.items))
 	}
 	fmt.Fprintf(&out, "pub const KEY_FIELDS: &str = %q;\n", catalog.KeyFields)
 	fmt.Fprintf(&out, "pub const DROP_FIELDS: &str = %q;\n", catalog.DropFields)
-	out.WriteString("pub const COMMON: &[Prop] = ")
+	out.WriteString("#[rustfmt::skip]\npub const COMMON: &[Prop] = ")
 	rustProps(&out, catalog.Common)
-	out.WriteString(";\npub const KINDS: &[Kind] = &[\n")
+	out.WriteString(";\n#[rustfmt::skip]\npub const KINDS: &[Kind] = &[\n")
 	for _, kind := range catalog.Kinds {
 		fmt.Fprintf(&out, "Kind { name: %q, summary: %q, children: %t, plain: %q, rune: %t, props: ", kind.Name, kind.Summary, kind.Children, kind.Plain, kind.Rune)
 		rustProps(&out, kind.Props)

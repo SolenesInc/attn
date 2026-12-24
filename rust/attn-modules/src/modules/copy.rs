@@ -305,11 +305,12 @@ impl Store {
         self.refuse_stale(fs, &state, profile, name, &history, &version.hash, pulled)?;
         let folder = copy.contents();
         let present = replaceable(fs, &self.folder(profile, name), &folder)?;
+        let (mut kept, mut made) = (0, false);
         if present.hash() != version.hash {
             let newest = history.newest();
             self.keep_held(fs, &state, profile, name, &mut history, &present, now)?;
             if history.newest() > newest {
-                taken.kept = history.newest();
+                kept = history.newest();
             }
         }
         let hash = version.hash.clone();
@@ -317,7 +318,7 @@ impl Store {
             Some(number) => number,
             None => {
                 self.keep(fs, profile, name, &mut history, &folder, version)?;
-                taken.made = true;
+                made = true;
                 history.newest()
             }
         };
@@ -330,6 +331,7 @@ impl Store {
         if number != before {
             history.run(number);
         }
+        (taken.kept, taken.made) = (kept, made);
         let written = self.write_version(fs, &state, profile, name, &mut history, number, now);
         let after = self.history(fs, profile, name);
         taken.ran = after.is_ok_and(|after| after.running() != before);

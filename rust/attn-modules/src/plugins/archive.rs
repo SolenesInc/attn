@@ -8,7 +8,7 @@ use attn_rt::golang::quote;
 use attn_rt::golang::text::{PathError, os_error};
 use flate2::read::MultiGzDecoder;
 
-use super::{Error, MANIFEST_NAME, path_within_dir};
+use super::{Error, MANIFEST_NAME, make_folders, path_within_dir};
 
 pub(super) fn is_archive_source(source: &str) -> bool {
     let lower = attn_rt::golang::text::to_lower(source);
@@ -33,6 +33,9 @@ pub(super) fn extract_archive(fs: &Fs, archive_path: &str, target_dir: &str) -> 
         let name = String::from_utf8_lossy(&entry.path_bytes()).into_owned();
         let shown = quote(&name);
         let refused = |why: &str| Err(Error::new(format!("plugin archive entry {shown} {why}")));
+        if std::str::from_utf8(&entry.path_bytes()).is_err() {
+            return refused("has a name that is not UTF-8");
+        }
         if filepath::is_abs(&name) {
             return refused("has an absolute path");
         }
@@ -61,11 +64,11 @@ pub(super) fn extract_archive(fs: &Fs, archive_path: &str, target_dir: &str) -> 
         match kind {
             _ if sparse => return refused("has an unsupported type"),
             tar::EntryType::Directory => {
-                filepath::mkdir_all(fs, &target_path, mode | 0o700)
+                make_folders(fs, &target_path, mode | 0o700)
                     .map_err(|err| failed(err.to_string()))?;
             }
             tar::EntryType::Regular => {
-                filepath::mkdir_all(fs, &filepath::dir(&target_path), 0o755)
+                make_folders(fs, &filepath::dir(&target_path), 0o755)
                     .map_err(|err| failed(err.to_string()))?;
                 let size = entry.size();
                 write_archive_file(fs, &mut entry, size, &target_path, mode).map_err(failed)?;

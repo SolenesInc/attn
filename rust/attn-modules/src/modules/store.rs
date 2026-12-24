@@ -59,13 +59,42 @@ pub fn shipped(name: &str) -> Option<Files> {
     (!files.is_empty()).then_some(files)
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(from = "String", into = "String")]
 pub enum MakerKind {
-    #[default]
     Folder,
     Person,
     Agent,
+    /// A kind another attn wrote, empty in a version from before versions named their maker.
+    Other(String),
+}
+
+impl Default for MakerKind {
+    fn default() -> MakerKind {
+        MakerKind::Other(String::new())
+    }
+}
+
+impl From<String> for MakerKind {
+    fn from(kind: String) -> MakerKind {
+        match kind.as_str() {
+            "folder" => MakerKind::Folder,
+            "person" => MakerKind::Person,
+            "agent" => MakerKind::Agent,
+            _ => MakerKind::Other(kind),
+        }
+    }
+}
+
+impl From<MakerKind> for String {
+    fn from(kind: MakerKind) -> String {
+        match kind {
+            MakerKind::Folder => "folder".into(),
+            MakerKind::Person => "person".into(),
+            MakerKind::Agent => "agent".into(),
+            MakerKind::Other(kind) => kind,
+        }
+    }
 }
 
 /// Who made a version: a save in the folder, or the person or agent session that asked.

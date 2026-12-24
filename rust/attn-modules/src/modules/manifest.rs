@@ -305,10 +305,12 @@ fn entries<T: Default>(
     mut field: impl FnMut(&mut Decoder, &mut T, &str, &Toml) -> Result<(), Failed>,
 ) -> Result<(), Failed> {
     decoder.map(data, |decoder, key, data| {
-        let entry = into.entry(key.to_owned()).or_default();
+        let mut entry = T::default();
         decoder.fields(data, go_type, names, |decoder, name, data| {
-            field(decoder, entry, name, data)
-        })
+            field(decoder, &mut entry, name, data)
+        })?;
+        into.insert(key.to_owned(), entry);
+        Ok(())
     })
 }
 

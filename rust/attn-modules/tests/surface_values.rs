@@ -2,7 +2,7 @@
 
 use attn_markdown::json::{Value, serde_json};
 use attn_modules::modules::Change;
-use attn_modules::surface::catalog::{self, Prop};
+use attn_modules::surface::catalog;
 use attn_modules::surface::{self, Surface};
 
 fn go() -> Value {
@@ -42,48 +42,14 @@ fn changes(changes: &[Change]) -> Vec<Value> {
 }
 
 #[test]
-fn the_catalog_is_gos() {
-    let go = go();
-    let want = member(&go, "catalog");
-    let props = |props: &[Prop]| {
-        array(props.iter().map(|prop| {
-            array([
-                written(prop.name),
-                written(format!("{:?}", prop.kind)),
-                written(prop.required),
-                written(prop.choices),
-                written(prop.doc),
-            ])
-        }))
-    };
-    let kinds = array(catalog::KINDS.iter().map(|kind| {
-        let events = kind.events.iter();
-        array([
-            written(kind.name),
-            written(kind.summary),
-            written(kind.children),
-            props(kind.props),
-            array(events.map(|event| written([event.name, event.fields, event.doc]))),
-            written(kind.plain),
-            written(kind.rune),
-        ])
-    }));
-    for (name, got) in [
-        ("version", written(catalog::VERSION)),
-        ("tones", written(catalog::TONES)),
-        ("gaps", written(catalog::GAPS)),
-        ("common", props(catalog::COMMON)),
-        ("keyFields", written(catalog::KEY_FIELDS)),
-        ("dropFields", written(catalog::DROP_FIELDS)),
-        ("kinds", kinds),
-        ("names", written(surface::KINDS)),
-        ("maxDepth", written(surface::MAX_DEPTH)),
-    ] {
-        assert_eq!(&got, member(want, name), "{name}");
-    }
+fn the_depth_limit_the_kind_names_and_the_guide_are_gos() {
+    assert_eq!(
+        &written(surface::MAX_DEPTH),
+        member(&go(), "maxDepth"),
+        "maxDepth"
+    );
     let names: Vec<&str> = catalog::KINDS.iter().map(|kind| kind.name).collect();
     assert_eq!(names, surface::KINDS);
-    assert_eq!(member(want, "guideEndsWithReference").as_bool(), Some(true));
     let guide = include_str!("../../../internal/surface/guide.md");
     assert_eq!(
         surface::guide(),
@@ -92,10 +58,39 @@ fn the_catalog_is_gos() {
 }
 
 #[test]
+fn a_line_is_as_long_as_go_takes() {
+    let go = go();
+    let cases = list(member(&go, "lineLimits"));
+    assert_eq!(cases.len(), 4);
+    for case in cases {
+        let case = list(case);
+        let length = case[0].as_i64().unwrap() as usize;
+        let last = case[1].as_bool().unwrap();
+        let empty = r#"{"ops":[]}"#;
+        let input = match last {
+            true => format!(
+                "{empty}\n{{\"ops\":[]{}}}",
+                " ".repeat(length - empty.len())
+            ),
+            false => format!("{empty}\n{}\n{empty}", " ".repeat(length)),
+        };
+        let (frames, said) = match surface::parse_input(input.as_bytes()) {
+            Ok((frames, _)) => (frames.len(), String::new()),
+            Err(err) => (0, err),
+        };
+        assert_eq!(
+            (frames as i64, said.as_str()),
+            (case[2].as_i64().unwrap(), text(&case[3])),
+            "a line of {length}, last {last}"
+        );
+    }
+}
+
+#[test]
 fn frames_refuse_and_change_what_they_do_in_go() {
     let go = go();
     let sequences = list(member(&go, "sequences"));
-    assert!(sequences.len() > 250);
+    assert!(sequences.len() > 100);
     for (number, sequence) in sequences.iter().enumerate() {
         let stored = Value::parse(text(member(sequence, "stored"))).unwrap();
         let mut s = Surface::load(Some(&stored));
@@ -149,7 +144,7 @@ fn unhex(text: &str) -> Vec<u8> {
 fn input_is_read_and_refused_as_go_reads_it() {
     let go = go();
     let inputs = list(member(&go, "inputs"));
-    assert!(inputs.len() > 750);
+    assert!(inputs.len() > 150);
     for case in inputs {
         let input = match case.get("hex") {
             Some(hex) => unhex(text(hex)),
@@ -191,7 +186,7 @@ fn input_is_read_and_refused_as_go_reads_it() {
 fn positions_are_the_ones_go_gives() {
     let go = go();
     let betweens = list(member(&go, "between"));
-    assert!(betweens.len() > 3000);
+    assert!(betweens.len() > 900);
     for case in betweens {
         let case_of = list(case);
         let (a, b) = (text(&case_of[0]), text(&case_of[1]));

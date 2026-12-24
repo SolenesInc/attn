@@ -361,7 +361,8 @@ pub fn discover(fs: &Fs, plugin_dir: &str) -> (Vec<Manifest>, Vec<ManifestIssue>
         }
     };
     for entry in entries {
-        let name = entry.file_name().to_string_lossy().into_owned();
+        let file_name = entry.file_name();
+        let name = file_name.to_string_lossy().into_owned();
         if name.starts_with('.') {
             continue;
         }
@@ -369,6 +370,13 @@ pub fn discover(fs: &Fs, plugin_dir: &str) -> (Vec<Manifest>, Vec<ManifestIssue>
             .file_type()
             .is_ok_and(|kind| kind.is_dir() || kind.is_symlink())
         {
+            continue;
+        }
+        if file_name.to_str().is_none() {
+            issues.push(ManifestIssue {
+                path: filepath::join(&[plugin_dir, &name]),
+                err: Error::new("the folder's name is not UTF-8"),
+            });
             continue;
         }
         match load_installed(fs, &filepath::join(&[plugin_dir, &name])) {
@@ -618,17 +626,41 @@ impl Scratch {
 }
 
 impl Drop for Scratch {
-    #[allow(clippy::disallowed_methods)]
     fn drop(&mut self) {
-        let Some(path) = self.0.take() else {
-            return;
-        };
-        let remove = move |fs: &Fs| {
-            let _ = remove_all(fs, &path);
-        };
-        match Handle::try_current() {
-            Ok(_) => drop(files::start(remove)),
-            Err(_) => files::here(remove),
+        if let Some(path) = self.0.take() {
+            without_waiting(move |fs| {
+                let _ = remove_all(fs, &path);
+            });
+        }
+    }
+}
+
+#[allow(clippy::disallowed_methods)]
+fn without_waiting(work: impl FnOnce(&Fs) + Send + 'static) {
+    match Handle::try_current() {
+        Ok(_) => drop(files::start(work)),
+        Err(_) => files::here(work),
+    }
+}
+
+struct Unclaimed {
+    manifest: Manifest,
+    handle: Option<SwapHandle>,
+}
+
+impl Unclaimed {
+    fn claim(mut self) -> (Manifest, SwapHandle) {
+        let handle = self.handle.take().unwrap_or_default();
+        (std::mem::take(&mut self.manifest), handle)
+    }
+}
+
+impl Drop for Unclaimed {
+    fn drop(&mut self) {
+        if let Some(handle) = self.handle.take() {
+            without_waiting(move |fs| {
+                let _ = handle.rollback(fs);
+            });
         }
     }
 }
@@ -670,12 +702,20 @@ impl Staged {
 
     async fn replace(mut self, plugin_dir: &str) -> Result<(Manifest, SwapHandle), Error> {
         let plugin_dir = plugin_dir.to_owned();
-        files::run(move |fs| {
+        let linked = matches!(self.placing, Placing::Link(_));
+        let publish = move |fs: &Fs| {
             let published = self.publish(fs, &plugin_dir);
             self.discard(fs);
-            published
-        })
-        .await
+            published.map(|(manifest, handle)| Unclaimed {
+                manifest,
+                handle: Some(handle),
+            })
+        };
+        let published = match linked {
+            true => files::outside(publish).await,
+            false => files::run(publish).await,
+        };
+        published.map(Unclaimed::claim)
     }
 }
 
@@ -705,9 +745,7 @@ async fn stage_source(
         let archive = filepath::abs(source)
             .map_err(|err| Error::new(format!("resolve plugin archive: {}", os_error(&err))))?;
         let extract_root = temp_scratch("attn-plugin-archive-", "archive").await?;
-        let staged = stage_archive(archive, extract_root.path(), plugin_dir, opts).await;
-        extract_root.close().await;
-        staged
+        stage_archive(archive, extract_root, plugin_dir, opts).await
     } else {
         let source_dir = resolve_source_directory(source)?;
         let provenance = provenance_of(source_dir.clone(), SOURCE_KIND_PATH, String::new());
@@ -746,18 +784,24 @@ async fn stage_git(
 
 async fn stage_archive(
     archive: String,
-    extract_root: &str,
+    extract_root: Scratch,
     plugin_dir: &str,
     opts: &InstallOptions,
 ) -> Result<Staged, Error> {
-    let (from, into) = (archive.clone(), extract_root.to_owned());
-    let root = files::outside(move |fs| {
-        extract_archive(fs, &from, &into)?;
-        archive_plugin_root(fs, &into)
+    let from = archive.clone();
+    let (extract_root, root) = files::outside(move |fs| {
+        let into = extract_root.path();
+        let root = extract_archive(fs, &from, into).and_then(|()| archive_plugin_root(fs, into));
+        (extract_root, root)
     })
-    .await?;
+    .await;
     let provenance = provenance_of(archive, SOURCE_KIND_ARCHIVE, String::new());
-    stage_dir(root, plugin_dir, provenance, opts).await
+    let staged = match root {
+        Ok(root) => stage_dir(root, plugin_dir, provenance, opts).await,
+        Err(err) => Err(err),
+    };
+    extract_root.close().await;
+    staged
 }
 
 async fn stage_dir(
@@ -873,7 +917,7 @@ pub async fn update(
 
 async fn installed_plugin_on_disk(name: &str, plugin_dir: &str) -> Result<Manifest, Error> {
     let (name, plugin_dir) = (name.to_owned(), plugin_dir.to_owned());
-    files::run(move |fs| installed_plugin(fs, &plugin_dir, &name)).await
+    files::outside(move |fs| installed_plugin(fs, &plugin_dir, &name)).await
 }
 
 #[derive(Clone, Debug, Default)]
@@ -1001,6 +1045,42 @@ async fn install_dependencies(plugin_dir: &str, env: Option<&[String]>) -> Resul
     })
 }
 
+// Linux's PATH_MAX. A folder path past it cannot be made, and an archive can name one of 500,000 parts.
+const LONGEST_PATH: usize = 4096;
+
+fn make_folders(fs: &Fs, path: &str, mode: u32) -> Result<(), PathError> {
+    let end = path.as_bytes().get(LONGEST_PATH..).and_then(|past| {
+        let slash = past.iter().position(|byte| *byte == b'/');
+        slash.map(|at| LONGEST_PATH + at)
+    });
+    let mut at = &path[..end.unwrap_or(path.len())];
+    let mut missing = Vec::new();
+    loop {
+        match fs.metadata(at) {
+            Ok(info) if info.is_dir() => break,
+            Ok(_) => {
+                let err = std::io::Error::from(ErrorKind::NotADirectory);
+                return Err(PathError::new("mkdir", at, err));
+            }
+            Err(_) => missing.push(at),
+        }
+        match at.trim_end_matches('/').rfind('/') {
+            Some(above) if above > 0 => at = &at[..above],
+            _ => break,
+        }
+    }
+    for folder in missing.into_iter().rev() {
+        if let Err(err) = fs.create_dir(folder, mode) {
+            let made_meanwhile = err.kind() == ErrorKind::AlreadyExists
+                && fs.symlink_metadata(folder).is_ok_and(|info| info.is_dir());
+            if !made_meanwhile {
+                return Err(PathError::new("mkdir", folder, err));
+            }
+        }
+    }
+    Ok(())
+}
+
 fn copy_tree(fs: &Fs, source_dir: &str, target_dir: &str) -> Result<(), Error> {
     filepath::walk_dir(
         fs,
@@ -1010,7 +1090,7 @@ fn copy_tree(fs: &Fs, source_dir: &str, target_dir: &str) -> Result<(), Error> {
             let rel = filepath::rel(source_dir, path)
                 .map_err(|err| Error::new(format!("relative plugin path: {err}")))?;
             if rel == "." {
-                filepath::mkdir_all(fs, target_dir, 0o755)?;
+                make_folders(fs, target_dir, 0o755)?;
                 return Ok(Walk::On);
             }
             if kind.is_dir() && filepath::base(path) == ".git" {
@@ -1029,7 +1109,7 @@ fn copy_tree(fs: &Fs, source_dir: &str, target_dir: &str) -> Result<(), Error> {
                 )));
             }
             if kind.is_dir() {
-                filepath::mkdir_all(fs, &target_path, mode)
+                make_folders(fs, &target_path, mode)
                     .map_err(|err| Error::new(format!("create directory {rel}: {err}")))?;
             } else if info.is_file() {
                 copy_regular_file(fs, path, &target_path, mode)

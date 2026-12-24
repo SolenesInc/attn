@@ -1,9 +1,15 @@
 //! What Go answers for the same manifests, plugin folders, archives and git sources, as internal/rustvalues printed it.
 
+use std::ffi::OsStr;
 use std::fs::OpenOptions;
 use std::io::Write as _;
+use std::os::unix::ffi::OsStrExt as _;
 use std::os::unix::fs::{OpenOptionsExt as _, PermissionsExt as _};
+use std::path::Path;
+use std::pin::pin;
 use std::sync::Arc;
+use std::task::{Context, Wake, Waker};
+use std::time::Duration;
 
 use attn_modules::plugins::{self, InstallOptions, ReloadOptions, SwapHandle};
 use attn_rt::CancelCtx;
@@ -90,9 +96,17 @@ fn build(fs: &Fs, root: &Root, node: &Value) {
         Some(encoded) => STANDARD.decode(encoded).expect("base64"),
         None => {
             let times = node["times"].as_u64().unwrap_or(1) as usize;
-            root.filled(text(&node["content"]))
-                .repeat(times)
-                .into_bytes()
+            let nest = node["nest"].as_u64().unwrap_or(0) as usize;
+            let repeated = root.filled(text(&node["content"])).repeat(times);
+            [
+                text(&node["head"]),
+                &"[".repeat(nest),
+                &"]".repeat(nest),
+                &repeated,
+                text(&node["tail"]),
+            ]
+            .concat()
+            .into_bytes()
         }
     };
     let _ = fs.remove_file(&path);
@@ -449,4 +463,215 @@ async fn an_archive_with_a_sparse_entry_is_refused() {
         refusal.to_string(),
         r#"plugin archive entry "holes" has an unsupported type"#
     );
+}
+
+#[allow(clippy::disallowed_methods)]
+fn gzipped(tarred: tar::Builder<Vec<u8>>) -> Vec<u8> {
+    let tarred = tarred.into_inner().expect("a tar");
+    let mut gzip = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+    gzip.write_all(&tarred).expect("compressed");
+    gzip.finish().expect("a gzip stream")
+}
+
+async fn archive_refusal(root: &str, gzipped: Vec<u8>) -> String {
+    let source = format!("{root}/a.tgz");
+    let written = source.clone();
+    on_disk(move |fs| fs.write(written, gzipped, 0o644))
+        .await
+        .expect("written");
+    let installed = format!("{root}/installed");
+    let options = InstallOptions::default();
+    let never = CancelCtx::background();
+    plugins::replace_source(&never, &source, &installed, &options)
+        .await
+        .expect_err("a refusal")
+        .to_string()
+}
+
+fn one_entry(name: &[u8]) -> Vec<u8> {
+    let mut archive = tar::Builder::new(Vec::new());
+    let mut header = tar::Header::new_gnu();
+    header.set_size(0);
+    header.set_mode(0o644);
+    let name = Path::new(OsStr::from_bytes(name));
+    archive
+        .append_data(&mut header, name, &b""[..])
+        .expect("an entry");
+    gzipped(archive)
+}
+
+#[test]
+#[allow(clippy::disallowed_methods)]
+fn an_installed_folder_named_in_other_bytes_than_utf8_is_reported() {
+    let temp = tempfile::tempdir().expect("a folder");
+    let root = temp.path().to_string_lossy().into_owned();
+    let folder = temp.path().join(OsStr::from_bytes(b"a\xffb"));
+    let (manifests, issues) = files::here(|fs| {
+        fs.create_dir(&folder, 0o755).expect("a folder");
+        plugins::discover(fs, &root)
+    });
+
+    let issues: Vec<String> = issues.iter().map(ToString::to_string).collect();
+    assert!(manifests.is_empty());
+    assert_eq!(
+        issues,
+        [format!("{root}/a\u{fffd}b: the folder's name is not UTF-8")]
+    );
+}
+
+#[tokio::test]
+async fn an_archive_entry_named_in_other_bytes_than_utf8_is_refused() {
+    let temp = tempfile::tempdir().expect("a folder");
+    let root = temp.path().to_string_lossy().into_owned();
+
+    let refusal = archive_refusal(&root, one_entry(b"a\xffb")).await;
+
+    assert_eq!(
+        refusal,
+        "plugin archive entry \"a\u{fffd}b\" has a name that is not UTF-8"
+    );
+}
+
+#[tokio::test]
+async fn an_archive_path_of_any_depth_is_refused_as_too_long() {
+    for parts in [2_000, 2_100, 200_000] {
+        let temp = tempfile::tempdir().expect("a folder");
+        let root = temp.path().to_string_lossy().into_owned();
+        let name = format!("{}x", "a/".repeat(parts));
+
+        let refusal = archive_refusal(&root, one_entry(name.as_bytes())).await;
+
+        let expected = match parts {
+            2_000 => "plugin archive holds no attn-plugin.toml",
+            _ => "extract a/a/",
+        };
+        assert!(refusal.starts_with(expected), "{parts}: {refusal:.200}");
+    }
+}
+
+#[test]
+fn a_replacement_that_its_caller_left_is_rolled_back() {
+    let temp = tempfile::tempdir().expect("a folder");
+    let root = temp.path().to_string_lossy().into_owned();
+    let manifest = "name = \"kit\"\nversion = \"1\"\nattn_api_version = 7\nskills = [\"s\"]\n";
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .max_blocking_threads(1)
+        .build()
+        .expect("a runtime");
+    for installed_before in [false, true] {
+        let source = format!("{root}/src");
+        let installed = format!("{root}/installed-{installed_before}");
+        let options = InstallOptions::default();
+        let never = CancelCtx::background();
+        let written = source.clone();
+        runtime.block_on(on_disk(move |fs| {
+            fs.create_dir_all(format!("{written}/s/x"), 0o755)
+                .expect("folders");
+            fs.write(format!("{written}/s/x/SKILL.md"), "one", 0o644)
+                .expect("a skill");
+            fs.write(format!("{written}/attn-plugin.toml"), manifest, 0o644)
+                .expect("a manifest");
+        }));
+        if installed_before {
+            let (_, swap) = runtime
+                .block_on(plugins::replace_source(
+                    &never, &source, &installed, &options,
+                ))
+                .expect("installed");
+            runtime
+                .block_on(on_disk(move |fs| swap.commit(fs)))
+                .expect("committed");
+            let skill = format!("{source}/s/x/SKILL.md");
+            runtime
+                .block_on(on_disk(move |fs| fs.write(skill, "two", 0o644)))
+                .expect("changed");
+        }
+
+        let (held, holding) = std::sync::mpsc::channel::<()>();
+        let (woken, wakes) = std::sync::mpsc::channel::<()>();
+        {
+            let _inside = runtime.enter();
+            drop(files::start(move |_| holding.recv()));
+            let waker = Waker::from(Arc::new(Signal(woken)));
+            let mut context = Context::from_waker(&waker);
+            let mut replacing = pin!(plugins::replace_source(
+                &never, &source, &installed, &options
+            ));
+            assert!(replacing.as_mut().poll(&mut context).is_pending());
+            wakes.recv().expect("the copy was staged");
+            assert!(replacing.as_mut().poll(&mut context).is_pending());
+        }
+        held.send(()).expect("released");
+        runtime.block_on(on_disk(|_| {}));
+        runtime.block_on(on_disk(|_| {}));
+
+        let dir = installed.clone();
+        let (names, skill) = runtime.block_on(on_disk(move |fs| {
+            let names: Vec<_> = fs
+                .read_dir(&dir)
+                .expect("the plugin folder")
+                .iter()
+                .map(|entry| entry.file_name().to_string_lossy().into_owned())
+                .collect();
+            (
+                names,
+                fs.read_to_string(format!("{dir}/kit/s/x/SKILL.md")).ok(),
+            )
+        }));
+        let kept: &[&str] = if installed_before { &["kit"] } else { &[] };
+        assert_eq!(names, kept, "installed before: {installed_before}");
+        assert_eq!(skill.as_deref(), installed_before.then_some("one"));
+    }
+}
+
+struct Signal(std::sync::mpsc::Sender<()>);
+
+impl Wake for Signal {
+    fn wake(self: Arc<Self>) {
+        let _ = self.0.send(());
+    }
+}
+
+#[test]
+#[allow(clippy::disallowed_methods)]
+fn a_linked_folder_that_never_answers_holds_up_no_stop() {
+    let temp = tempfile::tempdir().expect("a folder");
+    let root = temp.path().to_string_lossy().into_owned();
+    let manifest = format!("{root}/src/attn-plugin.toml");
+    files::here(|fs| {
+        fs.create_dir_all(format!("{root}/src"), 0o755)
+            .expect("a folder");
+        fs.create_dir_all(format!("{root}/installed"), 0o755)
+            .expect("a folder");
+        fs.symlink(format!("{root}/src"), format!("{root}/installed/kit"))
+            .expect("a link");
+    });
+    let made = std::process::Command::new("mkfifo")
+        .arg(&manifest)
+        .status()
+        .expect("mkfifo");
+    assert!(made.success());
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .expect("a runtime");
+    let installed = format!("{root}/installed");
+    {
+        let _inside = runtime.enter();
+        let options = ReloadOptions::default();
+        let mut reloading = pin!(plugins::prepare_reload("kit", &installed, &options));
+        let mut context = Context::from_waker(Waker::noop());
+        assert!(reloading.as_mut().poll(&mut context).is_pending());
+    }
+
+    let (stopped, stop) = std::sync::mpsc::channel::<()>();
+    let answer = manifest.clone();
+    let watchdog = std::thread::spawn(move || {
+        let held_up = stop.recv_timeout(Duration::from_secs(20)).is_err();
+        files::here(|fs| drop(fs.open(OpenOptions::new().write(true), &answer)));
+        held_up
+    });
+    drop(runtime);
+    let _ = stopped.send(());
+
+    assert!(!watchdog.join().expect("the watchdog"), "the stop waited");
 }

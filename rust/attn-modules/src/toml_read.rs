@@ -3,6 +3,7 @@
 
 use std::collections::HashSet;
 
+use attn_markdown::nested::{Nested, deep};
 use attn_rt::golang::quote;
 use toml_edit::{Document, Item, TableLike, Value};
 
@@ -20,7 +21,7 @@ pub(crate) enum Data {
 
 /// What a table holds, in the order of the document.
 #[derive(Default)]
-pub(crate) struct Table(pub(crate) Vec<Entry>);
+pub(crate) struct Table(pub(crate) Nested<Vec<Entry>>);
 
 pub(crate) struct Entry {
     pub(crate) name: String,
@@ -86,11 +87,15 @@ impl Source<'_> {
     }
 
     fn table(&mut self, table: &dyn TableLike, path: &mut Vec<String>) -> Table {
+        deep(|| self.entries(table, path))
+    }
+
+    fn entries(&mut self, table: &dyn TableLike, path: &mut Vec<String>) -> Table {
         let mut entries: Vec<(usize, Entry)> = Vec::new();
         for (name, item) in table.iter() {
             let key_at = table.key(name).and_then(|key| key.span());
             let item_at = item.span();
-            let at = key_at.or(item_at).map_or(0, |span| span.start);
+            let at = key_at.or(item_at.clone()).map_or(0, |span| span.start);
             path.push(name.to_owned());
             let written = match item {
                 Item::Table(table) => !table.is_implicit() && !table.is_dotted(),
@@ -107,7 +112,17 @@ impl Source<'_> {
             let data = self.item(item, path);
             path.pop();
             if let Some(data) = data {
-                let line = self.line(header_at);
+                let line = match item {
+                    _ if !written => 0,
+                    Item::Value(Value::String(_)) => {
+                        self.line(item_at.map_or(header_at, |span| span.end))
+                    }
+                    Item::ArrayOfTables(tables) => {
+                        let last = tables.iter().last().and_then(|table| table.span());
+                        self.line(last.map_or(header_at, |span| span.start))
+                    }
+                    _ => self.line(header_at),
+                };
                 let entry = Entry {
                     name: name.to_owned(),
                     data,
@@ -340,10 +355,9 @@ impl Decoder {
     ) -> Result<(), Failed> {
         match data {
             Data::Array(items) => items.iter().try_for_each(|data| item(self, data)),
-            Data::Tables(tables) => tables.iter().try_for_each(|table| {
-                let table = Table(table.0.iter().map(Entry::copy).collect());
-                item(self, &Data::Table(table))
-            }),
+            Data::Tables(tables) => tables
+                .iter()
+                .try_for_each(|table| item(self, &Data::Table(table.copy()))),
             other => Err(self.bad_type("slice", other)),
         }
     }
@@ -379,6 +393,12 @@ impl Decoder {
     }
 }
 
+impl Table {
+    fn copy(&self) -> Table {
+        deep(|| Table(self.0.iter().map(Entry::copy).collect()))
+    }
+}
+
 impl Entry {
     fn copy(&self) -> Entry {
         Entry {
@@ -391,7 +411,6 @@ impl Entry {
 
 impl Data {
     pub(crate) fn copy(&self) -> Data {
-        let table = |table: &Table| Table(table.0.iter().map(Entry::copy).collect());
         match self {
             Data::String(text) => Data::String(text.clone()),
             Data::Integer(number) => Data::Integer(*number),
@@ -399,8 +418,8 @@ impl Data {
             Data::Bool(yes) => Data::Bool(*yes),
             Data::Datetime(when) => Data::Datetime(when.clone()),
             Data::Array(items) => Data::Array(items.iter().map(Data::copy).collect()),
-            Data::Tables(tables) => Data::Tables(tables.iter().map(table).collect()),
-            Data::Table(entries) => Data::Table(table(entries)),
+            Data::Tables(tables) => Data::Tables(tables.iter().map(Table::copy).collect()),
+            Data::Table(table) => Data::Table(table.copy()),
         }
     }
 }

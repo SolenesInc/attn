@@ -118,11 +118,16 @@ pub(super) fn read_folder_within(fs: &Fs, dir: &str, limit: u64) -> Result<Conte
         let name = relative(dir, at)?;
         let part = at == dir || part_of_module(&name);
         let mut unreadable = |err: PathError| {
-            if err.err.kind() != ErrorKind::NotFound {
+            let missing = err.err.kind() == ErrorKind::NotFound;
+            let why = match missing {
+                true => "its name is not UTF-8".into(),
+                false => os_error(&err.err),
+            };
+            if !missing || name.contains(char::REPLACEMENT_CHARACTER) {
                 problems.push(Problem {
                     file: name.clone(),
                     line: 0,
-                    text: format!("attn cannot read it: {}", os_error(&err.err)),
+                    text: format!("attn cannot read it: {why}"),
                 });
             }
             Ok::<Walk, Error>(Walk::On)
@@ -184,7 +189,10 @@ pub(super) fn remove(fs: &Fs, path: &str) -> Result<(), PathError> {
     };
     match fs.remove_dir(path) {
         Ok(()) => Ok(()),
-        Err(_) => Err(PathError::new("remove", path, err)),
+        Err(no_dir) if no_dir.kind() == ErrorKind::NotADirectory => {
+            Err(PathError::new("remove", path, err))
+        }
+        Err(kept) => Err(PathError::new("remove", path, kept)),
     }
 }
 

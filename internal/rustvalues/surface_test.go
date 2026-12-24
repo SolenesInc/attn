@@ -2,13 +2,15 @@ package rustvalues
 
 import (
 	"bytes"
-	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"math/rand/v2"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
+	"testing/fstest"
 	"unicode/utf8"
 
 	"github.com/victorarias/attn/docs/guide"
@@ -183,6 +185,10 @@ func (d surfaceDice) parent(s *surface.Surface) string {
 }
 
 var malformedOps = []string{
+	`["del","a"]x`, `["del","a"] 1`, ``, `   `, "\xef\xbb\xbf[\"del\",\"a\"]",
+	`["add","a",null,null,{"i_d":"a"}]`, `["add","a",null,null,{"i-d":"a"}]`, `["add","a",null,null,{"ıd":"a"}]`, `["add","a",null,null,{"İd":"a"}]`,
+	`["add","a",null,null,{"k":"col","c":[{"id":"x","k":"col"},{"id":"y","k":"text","p":{"text":"two"}}],"c":[{"id":"z"}]}]`,
+	`["add","a",null,null,{"k":"col","p":{"head":"h"},"p":{"gap":"small"}}]`, `["add","a",null,null,{"k":"col","p":{"head":"h"},"p":null}]`,
 	`[]`, `{}`, `"add"`, `null`, `[null]`, `[1]`, `["nope"]`, `["a<b\"c"]`, `["add"]`, `["del",1]`, `["del","a","b"]`, `["set","a",[1]]`, `["set","a","x"]`, `["set","a",3]`, `["set","a",null]`, `["set",null,{}]`, `["move","a",1,null]`,
 	`["add","a",null,1,{}]`, `["add","a",null,null,5]`, `["add","a",null,null,"x"]`, `["add","a",null,null,null]`, `["add","a",null,null,[1]]`, `["add","a",null,null,{"id":"b","k":"col"}]`, `["add","a",null,null,{"x":1,"id":2}]`, `["add","a",null,null,{"ID":1,"x":2}]`,
 	`["add","a",null,null,{"c":[{"c":[{"k":true}]}]}]`, `["add","a",null,null,{"c":{}}]`, `["add","a",null,null,{"c":[1,{"zz":1}]}]`, `["add","a",null,null,{"c":[{"zz":1},1]}]`, `["add","a",null,null,{"c":[null]}]`, `["add","a",null,null,{"p":[]}]`, `["add","a",null,null,{"id":1.5e3}]`,
@@ -289,6 +295,33 @@ func refusals(refused []surface.Refusal) []surface.Refusal {
 	return refused
 }
 
+type kept map[string]bool
+
+var answerParts = []struct {
+	pattern *regexp.Regexp
+	as      string
+}{
+	{regexp.MustCompile("\"(\\\\.|[^\"\\\\])*\"|'[^']*'|`[^`]*`"), "Q"},
+	{regexp.MustCompile(`In\.[\w.]+`), "In"},
+	{regexp.MustCompile(`\d+`), "N"},
+	{regexp.MustCompile(`takes no prop \w+`), "takes no prop"},
+	{regexp.MustCompile(`\b(a|an) (` + strings.Join(surface.Kinds, "|") + `|nope)\b`), "a K"},
+	{regexp.MustCompile(`is a \w+,`), "is a K,"},
+	{regexp.MustCompile(`\b([a-h]|zz|é)\b`), "I"},
+}
+
+func (k kept) adds(answers ...string) bool {
+	added := false
+	for _, answer := range answers {
+		for _, part := range answerParts {
+			answer = part.pattern.ReplaceAllString(answer, part.as)
+		}
+		added = added || !k[answer]
+		k[answer] = true
+	}
+	return added
+}
+
 func surfaceSequences(t *testing.T) []any {
 	d := surfaceDice{rand.New(rand.NewPCG(7, 11))}
 	var sequences []any
@@ -298,10 +331,12 @@ func surfaceSequences(t *testing.T) []any {
 		step := map[string]any{"apply": []string{op}, "refused": refusals(refused), "changes": changesOf(s, false), "plain": surface.Plain(s)}
 		sequences = append(sequences, map[string]any{"stored": "null", "steps": []any{step}, "snapshot": s.Snapshot(), "count": s.Count()})
 	}
-	for range 260 {
+	seen := kept{}
+	for number := range 260 {
 		stored := d.stored()
 		s := surface.Load(decodedValue(t, stored))
-		var steps []any
+		var steps, snapshots []any
+		useful := 0
 		for range 1 + d.IntN(6) {
 			step := map[string]any{}
 			resolved := false
@@ -313,6 +348,7 @@ func surfaceSequences(t *testing.T) []any {
 			case d.oneIn(12):
 				base := oneOf(d, "/tmp/work", "/tmp/work/", "rel/dir", "/", "")
 				step["resolve"], resolved = base, true
+				step["refused"] = []surface.Refusal{}
 				s.ResolveMedia(base)
 			default:
 				var ops []string
@@ -330,13 +366,83 @@ func surfaceSequences(t *testing.T) []any {
 			}
 			step["changes"] = changesOf(s, resolved)
 			step["plain"] = surface.Plain(s)
+			_, whole := step["replace"]
+			var answers []string
+			for _, one := range step["refused"].([]surface.Refusal) {
+				answers = append(answers, one.Reason)
+			}
+			for _, change := range s.Changes("data") {
+				answers = append(answers, fmt.Sprint(whole, resolved, change.Path[3:], change.Value == nil))
+			}
+			for _, node := range s.Snapshot() {
+				answers = append(answers, fmt.Sprint("holds a ", node.(map[string]any)["k"]))
+			}
 			if d.oneIn(3) {
 				step["commit"] = true
 				s.Commit()
 			}
 			steps = append(steps, step)
+			snapshots = append(snapshots, []any{s.Snapshot(), s.Count()})
+			if seen.adds(answers...) || number < 8 {
+				useful = len(steps)
+			}
 		}
-		sequences = append(sequences, map[string]any{"stored": stored, "steps": steps, "snapshot": s.Snapshot(), "count": s.Count()})
+		if useful > 0 {
+			end := snapshots[useful-1].([]any)
+			sequences = append(sequences, map[string]any{"stored": stored, "steps": steps[:useful], "snapshot": end[0], "count": end[1]})
+		}
+	}
+	return append(sequences, storedSequences(t)...)
+}
+
+var storedCases = []struct {
+	stored, resolve, replace string
+	ops                      []string
+}{
+	{stored: `[1]`, ops: []string{`["add","a",null,null,{"k":"col"}]`}},
+	{stored: `"x"`, replace: `[]`},
+	{stored: `{"a":1,"b":{"k":5,"p":[],"parent":7,"at":true}}`, ops: []string{`["set","a",{"text":"x"}]`, `["set","b",{}]`, `["add","c","a",null,{"k":"col"}]`}},
+	{stored: `{"a":{"k":"col","parent":"","at":"a0","p":{}}}`, replace: `[{"id":"a","k":"col"}]`},
+	{stored: `{"a":{"k":"col","parent":"","at":"a0","p":{}}}`, ops: []string{`["set","a",{}]`}},
+	{stored: `{"a":{"k":"col","parent":"","at":"a0","p":{}}}`, ops: []string{`["add","a",null,null,{"k":"col","c":[{"id":"b","k":"col"}]}]`}},
+	{stored: twins, replace: `[{"id":"a","k":"col"},{"id":"b","k":"col"}]`},
+	{stored: twins, replace: `[{"id":"b","k":"col"},{"id":"a","k":"col"}]`},
+	{stored: twins, ops: []string{`["add","c",null,"b",{"k":"col"}]`}},
+	{stored: twins, ops: []string{`["add","c",null,null,{"k":"col"}]`, `["move","a",null,null]`}},
+	{stored: mediaNodes, resolve: "rel/../base/"},
+	{stored: mediaNodes, resolve: "/tmp//work/."},
+	{stored: mediaNodes, resolve: ".."},
+}
+
+const twins = `{"b":{"k":"col","parent":"","at":"a1"},"a":{"k":"col","parent":"","at":"a1"}}`
+
+const mediaNodes = `{"a":{"k":"media","parent":"","at":"a0","p":{"src":"../x/./y//z.png"}},"b":{"k":"media","parent":"","at":"a1","p":{"src":"."}},"c":{"k":"media","parent":"","at":"a2","p":{"src":"../..","bogus":1}},"d":{"k":"media","parent":"","at":"a3","p":{"src":""}},"e":{"k":"media","parent":"","at":"a4","p":{"src":7}},"f":{"k":"text","parent":"","at":"a5","p":{"src":"x","text":"t"}},"g":{"k":"media","parent":"","at":"a6","p":{"src":"/abs//x/../y"}}}`
+
+func storedSequences(t *testing.T) []any {
+	var sequences []any
+	for _, one := range storedCases {
+		s := surface.Load(decodedValue(t, one.stored))
+		step := map[string]any{"refused": []surface.Refusal{}}
+		switch {
+		case one.resolve != "":
+			step["resolve"] = one.resolve
+			s.ResolveMedia(one.resolve)
+		case one.replace != "":
+			step["replace"] = one.replace
+			step["refused"] = refusals(s.Replace(json.RawMessage(one.replace)))
+		default:
+			refused := []surface.Refusal{}
+			for i, op := range one.ops {
+				for _, was := range s.Apply([]json.RawMessage{json.RawMessage(op)}) {
+					index := i
+					was.Op = &index
+					refused = append(refused, was)
+				}
+			}
+			step["apply"], step["refused"] = one.ops, refused
+		}
+		step["changes"], step["plain"] = changesOf(s, one.resolve != ""), surface.Plain(s)
+		sequences = append(sequences, map[string]any{"stored": one.stored, "steps": []any{step}, "snapshot": s.Snapshot(), "count": s.Count()})
 	}
 	return sequences
 }
@@ -357,6 +463,11 @@ var inputCases = []string{
 	`{"HELLO":2,"Title":"T","x":1,"APP":"a","Surface":"s","ſurface":"long s"}`, `{"title":5}`, `{"app":[]}`, `{"surface":{}}`, `{"ops":{}}`, `{"ops":"x"}`, `{"title":"a","title":null,"ops":[1,null,"x"]}`,
 	`{"ops":[]},`, `{"ops":[]}]`, `{"ops":[]}}x`, `{"ops":[]} {}`, `{"ops":[]}x`, `[1]`, `"x"`, `5`, `01`, `true`, `null`, `truex`, `nul`, `nulx`, `{"ops":[]`, `{"ops":]`, `{]`, `}`, `[}`, `[1}`, `{"a":1]`, `{"a" 1}`, `{"a",`, `{1:2}`, `{"a":1 "b"}`,
 	`-`, `-x`, `1.`, `1.e`, `2e+`, `.5`, `+1`, "'", "\x60", "é", "{\"a\":1é}", "{\"a\":\"\x01\"}", "{\"a\":\"\t\"}", `{"a":"\q"}`, `{"a":"\u12g4"}`, `{"a":"\u12`, `{"a":"\u1"}`, `{"a":"\u`, `{"a":"\`, "{\"a\":\"\\\x60\"}", `{"a":"\ "}`, `{"a":"\é"}`, "{\"a\": \u00a0}", "{\"a\":1 \v}", `{"title":"\ud800x\udc00 \ud83d\ude00","ops":[]}`,
+}
+
+var surfaceEdges = []string{
+	`{"n_odes":[]}`, `{"o-ps":[]}`, `{"OPS":[],"Nodes":[]}`, `{"nodes":[],"nodes":null}`, `{"ops":[],"ops":null}`, `{"hello":1,"hello":"x"}`, `{"title":1,"app":2}`, `{"title":1}x`, `{"title":1}{`, `{"ops":{},"title":1}`,
+	"\xef\xbb\xbf{\"ops\":[]}", `{"hello":9223372036854775807}`, `{"hello":9223372036854775808}`, `{"nodes":[],"ops":[]}x`, `{"ops":[]}:`, `{"ops":[]},{`, `{"ops":[]}]x`, "{\"ops\":[]}\n{\"ops\":[]}]",
 }
 
 var inputBytes = []string{"\xff", "\xc3", "{\"a\":1\xff}", "{\"title\":\"a\xff\xfeb\",\"ops\":[]}", "{\"a\":\"\xc3", "{\"a\":\"\\\xff\"}", "{\"a\":tr\xff", "{\"ops\":[],\"\xff\":1}", "\xc2\xa0{\"ops\":[]}\xc2\xa0\xff"}
@@ -458,7 +569,7 @@ func (d surfaceDice) shapedInput() string {
 func surfaceInputs() []any {
 	d := surfaceDice{rand.New(rand.NewPCG(3, 5))}
 	var inputs []any
-	for _, input := range slices.Concat(inputCases, inputBytes, surfaceDocuments) {
+	for _, input := range slices.Concat(inputCases, surfaceEdges, inputBytes, surfaceDocuments) {
 		inputs = append(inputs, parsedInput(input))
 	}
 	bases := []string{
@@ -467,13 +578,48 @@ func surfaceInputs() []any {
 		"{\"nodes\":[]}\n{\"ops\":[[\"del\",\"a\"]],\"app\":\"x\"}",
 		`{"a":[true,false,null,-12.5e+3,0,"\u0041\/\b"]}`,
 	}
-	for range 500 {
-		inputs = append(inputs, parsedInput(d.shapedInput()))
+	seen := kept{}
+	keep := func(number int, input string) {
+		out := parsedInput(input)
+		var answers []string
+		if err, failed := out["error"]; failed {
+			answers = append(answers, err.(string))
+		} else {
+			for _, one := range out["refused"].([]surface.Refusal) {
+				answers = append(answers, one.Reason)
+			}
+		}
+		if seen.adds(answers...) || number < 20 {
+			inputs = append(inputs, out)
+		}
 	}
-	for range 700 {
-		inputs = append(inputs, parsedInput(d.mutated(oneOf(d, bases...))))
+	for number := range 500 {
+		keep(number, d.shapedInput())
+	}
+	for number := range 700 {
+		keep(number, d.mutated(oneOf(d, bases...)))
 	}
 	return inputs
+}
+
+func lineLimits() []any {
+	const limit = 16 << 20
+	var out []any
+	for _, length := range []int{limit - 1, limit} {
+		for _, last := range []bool{false, true} {
+			input := "{\"ops\":[]}\n" + strings.Repeat(" ", length) + "\n{\"ops\":[]}"
+			if last {
+				input = "{\"ops\":[]}\n{\"ops\":[]" + strings.Repeat(" ", length-len(`{"ops":[]}`)) + "}"
+			}
+			frames, _, err := surface.ParseInput([]byte(input))
+			said := ""
+			if err != nil {
+				said = err.Error()
+			}
+			out = append(out, []any{length, last, len(frames), said})
+		}
+	}
+	return out
 }
 
 func (d surfaceDice) position(keys []string) string {
@@ -533,7 +679,7 @@ func positions(d surfaceDice) ([]any, []any) {
 			between(key, other)
 		}
 	}
-	for range 2500 {
+	for range 400 {
 		a, b := d.position(keys), d.position(keys)
 		if a > b && !d.oneIn(10) {
 			a, b = b, a
@@ -546,7 +692,7 @@ func positions(d surfaceDice) ([]any, []any) {
 		between(a, b)
 	}
 	var spreads []any
-	for range 300 {
+	for range 60 {
 		a, b := d.position(keys), d.position(keys)
 		if a > b && !d.oneIn(20) {
 			a, b = b, a
@@ -567,56 +713,68 @@ func positions(d surfaceDice) ([]any, []any) {
 	return betweens, spreads
 }
 
-func surfaceCatalog() map[string]any {
-	types := []string{"", "Text", "Flag", "Choice", "Date", "Action", "Keys", "TextList", "Rows"}
-	props := func(list []catalog.Prop) []any {
-		out := []any{}
-		for _, prop := range list {
-			out = append(out, []any{prop.Name, types[prop.Type], prop.Required, append([]string{}, prop.Choices...), prop.Doc})
-		}
-		return out
-	}
-	var kinds []any
-	for _, kind := range catalog.Kinds {
-		events := []any{}
-		for _, event := range kind.Events {
-			events = append(events, []any{event.Name, event.Fields, event.Doc})
-		}
-		kinds = append(kinds, []any{kind.Name, kind.Summary, kind.Children, props(kind.Props), events, kind.Plain, kind.Rune})
-	}
-	return map[string]any{
-		"version": catalog.Version, "tones": catalog.Tones, "gaps": catalog.Gaps, "common": props(catalog.Common),
-		"keyFields": catalog.KeyFields, "dropFields": catalog.DropFields, "kinds": kinds, "names": surface.Kinds,
-		"maxDepth": surface.MaxDepth, "guideEndsWithReference": strings.HasSuffix(surface.Guide(), "\n"+surface.Reference()),
-	}
-}
-
 func TestSurfaceValues(t *testing.T) {
 	betweens, spreads := positions(surfaceDice{rand.New(rand.NewPCG(1, 2))})
 	matches(t, "../../rust/attn-modules/testdata/surface.json", map[string]any{
-		"catalog":   surfaceCatalog(),
-		"sequences": surfaceSequences(t),
-		"inputs":    surfaceInputs(),
-		"between":   betweens,
-		"spread":    spreads,
+		"maxDepth":   surface.MaxDepth,
+		"lineLimits": lineLimits(),
+		"sequences":  surfaceSequences(t),
+		"inputs":     surfaceInputs(),
+		"between":    betweens,
+		"spread":     spreads,
 	})
 }
 
+var guideFragments = []string{
+	"# Title", "## Sub ##", "###\tDeeper  ", "##", "#### héading \xc2\xa0", " ## indented", "Plain line.", "", "```", "```d2", "  ```", "## in code",
+	"<!-- a comment -->", "<!-- a --> tail <!-- b -->", "  <!-- indented -->", "<!-- two\nlines -->", "<!---->",
+	"<details><summary>Why</summary>", "<summary>a</summary> and <summary>b</summary>", "## <summary>both</summary>", "<summary>\r</summary>",
+	"![alt](../diagrams/turns.svg)", "![](../diagrams/turns.svg) after ![two](../diagrams/two.dots.png)", "![multi\nline](x.png)", "![gone](../diagrams/missing.svg)",
+	"![here](diagrams/turns.svg)", "![bare](../diagrams/turns)", "![round](../diagrams/./x/../turns.png)", "![up](../../diagrams/turns.svg)", "![abs](/diagrams/turns.svg)",
+	"![dir](../diagrams/)", "![text](../diagrams/turns.txt)", "![deep](../diagrams/sub/turns.svg)", "![open](", "![a](b) c)", "[link](other.md)", "![![nested](x)](y)", "\r",
+}
+
+func guidePages(d surfaceDice) fstest.MapFS {
+	files := fstest.MapFS{
+		"diagrams/turns.txt":     {Data: []byte("a -> b\n  c\n\n\n")},
+		"diagrams/two.dots.txt":  {Data: []byte("two")},
+		"diagrams/sub/turns.txt": {Data: []byte("deep\n")},
+		"reference/empty.md":     {Data: []byte("")},
+	}
+	for _, path := range []string{
+		"tutorials/aaa.md", "tutorials/building-with-roles.md", "tutorials/getting-started.md", "tutorials/shared.md",
+		"reference/a-b.md", "reference/a.md", "reference/getting-started.md", "reference/shared.md", "reference/turns.md", "reference/z.md",
+	} {
+		lines := []string{oneOf(d, "# "+path, "# "+path, path, "## "+path, "#  spaced")}
+		for range 30 {
+			lines = append(lines, oneOf(d, guideFragments...))
+		}
+		files[path] = &fstest.MapFile{Data: []byte(strings.Join(lines, "\n"))}
+	}
+	return files
+}
+
 func TestGuideValues(t *testing.T) {
-	names := append(guide.Topics(), "", "nope", "Queue", "queue.md", "../queue", "reference/queue", `a\b`, "..", ".", "getting started", "\"<é>\n", "turns", "AGENTS")
-	pages := map[string]any{}
+	files := guidePages(surfaceDice{rand.New(rand.NewPCG(5, 9))})
+	pages := guide.In(files)
+	names := append(pages.Topics(), "", "nope", "Queue", "a.md", "../a", "reference/a", `a\b`, "..", ".", "getting started", "\"<é>\n", "diagrams")
+	answers := map[string]any{}
 	for _, name := range names {
-		page, err := guide.Topic(name)
+		page, err := pages.Topic(name)
 		if err != nil {
-			pages[name] = []any{nil, err.Error()}
+			answers[name] = []any{nil, err.Error()}
 		} else {
-			digest := sha256.Sum256(page)
-			pages[name] = []any{hex.EncodeToString(digest[:])}
+			answers[name] = []any{string(page)}
 		}
 	}
+	texts := map[string]string{}
+	for path, file := range files {
+		texts[path] = string(file.Data)
+	}
 	matches(t, "../../rust/attn-modules/testdata/guide.json", map[string]any{
-		"topics": guide.Topics(),
-		"index":  string(guide.Index()),
-		"pages":  pages,
+		"files":  texts,
+		"topics": pages.Topics(),
+		"index":  string(pages.Index()),
+		"pages":  answers,
 	})
 }

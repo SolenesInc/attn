@@ -5,9 +5,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use attn_markdown::json::Value;
-use attn_modules::guide;
+use attn_modules::guide::{self, Guide};
 use regex::Regex;
-use sha2::{Digest, Sha256};
 
 fn folder(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -40,43 +39,16 @@ fn pages() -> impl Iterator<Item = (String, String)> {
 }
 
 #[test]
-fn every_page_and_diagram_text_of_the_folders_is_in_the_program() {
-    let mut found = BTreeSet::new();
-    for (section, ending) in [
-        ("tutorials", ".md"),
-        ("reference", ".md"),
-        ("diagrams", ".txt"),
-    ] {
-        for name in files(section) {
-            let hidden = name.starts_with('.');
-            let other = section == "diagrams" && !name.ends_with(ending);
-            assert!(
-                hidden || other || name.ends_with(ending),
-                "docs/guide/{section}/{name} is not a {ending} file"
-            );
-            if name.ends_with(ending) {
-                found.insert(format!("{section}/{name}"));
-            }
-        }
-    }
-    let embedded: BTreeSet<String> = guide::FILES
-        .iter()
-        .map(|(path, _)| path.to_string())
-        .collect();
-    assert_eq!(
-        embedded, found,
-        "keep the list in src/guide.rs as the folders are"
-    );
-    let ordered = guide::FILES.windows(2).all(|pair| pair[0].0 < pair[1].0);
-    assert!(
-        ordered,
-        "keep the list in src/guide.rs sorted, as Go reads a folder"
-    );
-}
-
-#[test]
-fn lookups_answer_as_go_does() {
+fn pages_are_shown_and_looked_up_as_go_does() {
     let go = Value::parse(include_str!("../testdata/guide.json")).unwrap();
+    let files: Vec<(&str, &str)> = go
+        .get("files")
+        .and_then(Value::as_object)
+        .unwrap()
+        .iter()
+        .map(|(path, text)| (path.as_str(), text.as_str().unwrap()))
+        .collect();
+    let guide = Guide { files: &files };
     let topics: Vec<&str> = go
         .get("topics")
         .and_then(Value::as_array)
@@ -84,27 +56,34 @@ fn lookups_answer_as_go_does() {
         .iter()
         .filter_map(Value::as_str)
         .collect();
-    assert_eq!(guide::topics(), topics);
+    assert_eq!(guide.topics(), topics);
     assert_eq!(
-        Some(guide::index().as_str()),
+        Some(guide.index().as_str()),
         go.get("index").and_then(Value::as_str)
     );
-    for (name, want) in go.get("pages").and_then(Value::as_object).unwrap() {
+    let pages = go.get("pages").and_then(Value::as_object).unwrap();
+    assert!(pages.len() > topics.len());
+    for (name, want) in pages {
         let want = want.as_array().unwrap();
-        match guide::topic(name) {
-            Ok(page) => {
-                let digest: String = Sha256::digest(page.as_bytes())
-                    .iter()
-                    .map(|byte| format!("{byte:02x}"))
-                    .collect();
-                assert_eq!(want[0].as_str(), Some(digest.as_str()), "{name:?}:\n{page}");
-            }
+        match guide.topic(name) {
+            Ok(page) => assert_eq!(want[0].as_str(), Some(page.as_str()), "{name:?}"),
             Err(err) => assert_eq!(
                 want.get(1).and_then(Value::as_str),
                 Some(err.as_str()),
                 "{name:?}"
             ),
         }
+    }
+}
+
+#[test]
+fn every_page_of_the_folders_can_be_looked_up() {
+    let topics = guide::topics();
+    for (path, _) in pages() {
+        let (_, name) = path.split_once('/').unwrap();
+        let topic = name.trim_end_matches(".md");
+        assert!(topics.contains(&topic), "{path} is not a topic");
+        assert!(guide::topic(topic).is_ok(), "{path} cannot be looked up");
     }
 }
 

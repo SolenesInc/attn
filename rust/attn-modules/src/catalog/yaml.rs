@@ -3,6 +3,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use attn_rt::golang::quote;
+use attn_rt::panics;
 use base64::Engine;
 use base64::alphabet::STANDARD;
 use base64::engine::{DecodePaddingMode, GeneralPurpose, GeneralPurposeConfig};
@@ -22,6 +23,9 @@ pub(super) const MAX_DEPTH: usize = 128;
 const MAX_OPEN: usize = 10_000;
 
 const TAG_PREFIX: &str = "tag:yaml.org,2002:";
+
+const UNREADABLE: &str =
+    "yaml: the reader stopped on this text, as it does on a tag that a comma follows";
 
 #[derive(Clone, Copy, PartialEq)]
 enum Kind {
@@ -120,7 +124,7 @@ pub(super) struct Decoder {
 }
 
 pub(super) fn decode(data: &[u8], into: &mut dyn Decode) -> Result<(), String> {
-    let (nodes, root) = compose(data)?;
+    let (nodes, root) = panics::catch(|| compose(data)).map_err(|_| UNREADABLE.to_string())??;
     let mut decoder = Decoder {
         nodes,
         errors: Vec::new(),
@@ -442,10 +446,11 @@ fn timestamp(text: &str) -> Option<String> {
         return Some(format!("{date}T00:00:00Z"));
     }
     let zoned = !rest.starts_with(' ');
-    let separator = rest
-        .chars()
-        .next()
-        .filter(|c| ['T', 't', ' '].contains(c))?;
+    rest = if zoned {
+        rest.strip_prefix(['T', 't'])?
+    } else {
+        rest.trim_start_matches(' ')
+    };
     let mut number = |before: &str| {
         rest = rest.strip_prefix(before)?;
         let digits = rest.bytes().take(2).take_while(u8::is_ascii_digit).count();
@@ -453,7 +458,7 @@ fn timestamp(text: &str) -> Option<String> {
         rest = &rest[digits..];
         Some(n)
     };
-    let hour = number(separator.encode_utf8(&mut [0; 4]))?;
+    let hour = number("")?;
     let minute = number(":")?;
     let second = number(":")?;
     if hour > 23 || minute > 59 || second > 59 {
@@ -495,12 +500,13 @@ fn zone(text: &str) -> Option<String> {
     }
     let hours: u32 = text[1..3].parse().ok()?;
     let minutes: u32 = text[4..].parse().ok()?;
-    if hours > 23 || minutes > 59 {
+    let offset = hours * 60 + minutes;
+    if hours > 24 || minutes > 60 || offset >= 24 * 60 {
         return None;
     }
-    Some(match (hours, minutes) {
-        (0, 0) => "Z".to_string(),
-        _ => text.to_string(),
+    Some(match offset {
+        0 => "Z".to_string(),
+        _ => format!("{}{:02}:{:02}", &text[..1], offset / 60, offset % 60),
     })
 }
 

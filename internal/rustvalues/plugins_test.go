@@ -28,6 +28,14 @@ type pluginNode struct {
 	Times   int    `json:"times,omitempty"`
 	Mode    uint32 `json:"mode,omitempty"`
 	Link    string `json:"link,omitempty"`
+	Nest    int    `json:"nest,omitempty"`
+	Head    string `json:"head,omitempty"`
+	Tail    string `json:"tail,omitempty"`
+}
+
+func (n pluginNode) text(root string) string {
+	nested := strings.Repeat("[", n.Nest) + strings.Repeat("]", n.Nest)
+	return n.Head + nested + strings.Repeat(strings.ReplaceAll(n.Content, "$ROOT", root), max(n.Times, 1)) + n.Tail
 }
 
 type step map[string]string
@@ -89,7 +97,7 @@ func build(t *testing.T, root string, tree []pluginNode) {
 		if n.Link != "" {
 			err = os.Symlink(strings.ReplaceAll(n.Link, "$ROOT", root), path)
 		} else {
-			content := []byte(strings.Repeat(strings.ReplaceAll(n.Content, "$ROOT", root), max(n.Times, 1)))
+			content := []byte(n.text(root))
 			if n.Base64 != "" {
 				if content, err = base64.StdEncoding.DecodeString(n.Base64); err != nil {
 					t.Fatal(err)
@@ -398,13 +406,19 @@ func provenanceScenarios() []scenario {
 		`1.`,
 		`-`,
 		`{"a":1}]`,
-		strings.Repeat("[", 9000) + strings.Repeat("]", 9000),
-		`{"other":` + strings.Repeat("[", 9999) + strings.Repeat("]", 9999) + `,"source":"/deep"}`,
-		strings.Repeat("[", 100000),
 	}
+	files := []pluginNode{}
+	for _, body := range bodies {
+		files = append(files, textFile("p/.attn-source.json", body))
+	}
+	files = append(files,
+		pluginNode{Path: "p/.attn-source.json", Mode: 0o644, Nest: 9000},
+		pluginNode{Path: "p/.attn-source.json", Mode: 0o644, Head: `{"other":`, Nest: 9999, Tail: `,"source":"/deep"}`},
+		pluginNode{Path: "p/.attn-source.json", Mode: 0o644, Content: "[", Times: 100000},
+	)
 	scenarios := []scenario{}
-	for i, body := range bodies {
-		tree := append(processPlugin("p", "kit"), textFile("p/.attn-source.json", body))
+	for i, file := range files {
+		tree := append(processPlugin("p", "kit"), file)
 		scenarios = append(scenarios, loadCase(fmt.Sprintf("provenance %d", i), tree...))
 	}
 	return append(scenarios, loadCase("provenance is a folder", append(processPlugin("p", "kit"), folder("p/.attn-source.json"))...))
@@ -660,6 +674,17 @@ func regular(name, body string) tarEntry {
 }
 func special(name string, kind byte) tarEntry { return tarEntry{name: name, kind: kind, mode: 0o644} }
 
+func signSum(header []byte) {
+	sum := 0
+	for i, b := range header {
+		if i >= 148 && i < 156 {
+			b = ' '
+		}
+		sum += int(int8(b))
+	}
+	copy(header[148:156], fmt.Sprintf("%06o\x00 ", sum))
+}
+
 func archiveScenarios() []scenario {
 	manifest := regular("attn-plugin.toml", processManifest("kit"))
 	index := regular("index.ts", "// entry\n")
@@ -704,6 +729,11 @@ func archiveScenarios() []scenario {
 		"two members":    append(gzipped(plain[:1024]), gzipped(plain[1024:])...),
 		"trailing bytes": append(gzipped(plain), []byte("junk")...),
 	}
+	signed := tarred(manifest, index)
+	signed[265] = 0xff
+	signSum(signed[:512])
+	archives["signed header sum"] = gzipped(signed)
+	archives["path too long"] = gzipped(tarred(manifest, regular(strings.Repeat(strings.Repeat("p", 200)+"/", 21)+"x", "x")))
 	names := make([]string, 0, len(archives))
 	for name := range archives {
 		names = append(names, name)
