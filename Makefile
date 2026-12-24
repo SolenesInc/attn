@@ -680,11 +680,11 @@ release:
 .PHONY: generate-prompts check-prompts check-sdk-gaps prompt-editor test-prompt-editor
 generate-prompts:
 	GOOS=$$(go env GOHOSTOS) GOARCH=$$(go env GOHOSTARCH) CGO_ENABLED=0 go run ./cmd/promptgen
-	go run ./cmd/promptgen/rustvalues
+	GOOS=$$(go env GOHOSTOS) GOARCH=$$(go env GOHOSTARCH) CGO_ENABLED=0 go run ./cmd/promptgen/rustvalues
 
 check-prompts:
 	GOOS=$$(go env GOHOSTOS) GOARCH=$$(go env GOHOSTARCH) CGO_ENABLED=0 go run ./cmd/promptgen --check
-	go run ./cmd/promptgen/rustvalues --check
+	GOOS=$$(go env GOHOSTOS) GOARCH=$$(go env GOHOSTARCH) CGO_ENABLED=0 go run ./cmd/promptgen/rustvalues --check
 	go run ./cmd/prompt-editor check
 	go test ./internal/prompts ./internal/catalog
 	go test -run 'TestModuleGuides|TestSurfaceGuide' ./internal/modules ./internal/surface
