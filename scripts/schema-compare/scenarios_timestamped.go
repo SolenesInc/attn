@@ -52,7 +52,7 @@ func timestampedScenarios() []scenario {
 		answerScenarios(), crewMemberScenarios(), gardenPartyScenarios(), stoppingPointScenarios(), codexCostScenarios(),
 		parkedScenarios(), seedMoveScenarios(), harnessScenarios(),
 		modelNameScenarios(), gardenBackfillScenarios(), machineScenarios(), folderScenarios(), waitScenarios(),
-		queueScenarios(), renameScenarios(), activityScenarios(), alignScenarios(), locationScenarios(), splitScenarios(),
+		queueScenarios(), renameScenarios(), activityScenarios(), alignScenarios(), locationScenarios(), splitScenarios(), rekeyScenarios(),
 		viewTileScenarios(), droppedViewScenarios(), draftScenarios(),
 	)
 }

@@ -12,6 +12,7 @@ mod layouttree;
 pub mod machine_db;
 pub mod migrations;
 pub mod mirror_db;
+pub mod outpost_rekey;
 pub mod scan;
 pub mod schema_image;
 mod session_cost;

@@ -1,9 +1,13 @@
 //! Opens a folder's databases as the daemon or a command does, for `scripts/schema-compare`.
 
 use std::collections::HashSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::time::SystemTime;
 
+use attn_rt::files::Fs;
+use attn_rt::golang;
+use attn_schema::outpost_rekey::rekey_outpost_references;
 use attn_schema::{
     SchemaUpgrade, backup, migrations, open_current_store, open_upgraded_store, sqlite,
 };
@@ -22,12 +26,37 @@ fn report(upgrade: &SchemaUpgrade, error: Option<String>) -> ExitCode {
     ExitCode::from(u8::from(failed))
 }
 
+/// What Go's PinOutpost does in one transaction, when the machine takes another id.
+fn pinned(fs: &Fs, path: &Path, mode: &str) -> attn_schema::Result<String> {
+    let (from, to) = mode
+        .trim_start_matches("pin:")
+        .split_once(':')
+        .unwrap_or_default();
+    let store = open_current_store(fs, path)?;
+    let tx = store.home.unchecked_transaction()?;
+    let now = SystemTime::now();
+    let paired = golang::rfc3339_nano(now);
+    let now = golang::sortable(now);
+    tx.execute("UPDATE machines SET id=?,host_key=?,daemon_id=?,paired_at=? WHERE id=? AND transport != 'self'", [to, "key", "daemon", &paired, from])?;
+    let moved = rekey_outpost_references(&tx, from, to, &now)?;
+    tx.commit()?;
+    Ok(format!(
+        "{} {} {} {} {} [{}]",
+        moved.sessions,
+        moved.asks,
+        moved.settings,
+        moved.garden_dispatches,
+        moved.garden_beds,
+        moved.desktop_profiles.join(" ")
+    ))
+}
+
 #[allow(clippy::disallowed_methods)]
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let [mode, path] = &args[..] else {
         eprintln!(
-            "usage: open_store upgraded|current|check|copy|to:N|prune:N|prune-premigration:N <home.db>"
+            "usage: open_store upgraded|current|check|copy|pin:FROM:TO|to:N|prune:N|prune-premigration:N <home.db>"
         );
         return ExitCode::from(2);
     };
@@ -48,6 +77,16 @@ fn main() -> ExitCode {
                 .err()
                 .map(|error| error.to_string()),
         ),
+        pin if pin.starts_with("pin:") => match pinned(fs, &path, pin) {
+            Ok(changed) => {
+                println!(
+                    "{}",
+                    serde_json::json!({"from": 0, "to": 0, "backup": changed, "error": ""})
+                );
+                ExitCode::SUCCESS
+            }
+            Err(error) => report(&nothing, Some(error.to_string())),
+        },
         "copy" => match open_current_store(fs, &path).and_then(|store| {
             backup::copy_to_file(fs, &store.home, &path.with_file_name("copy.db"))
         }) {

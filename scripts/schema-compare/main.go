@@ -87,7 +87,9 @@ func openGo(mode, dir string) (result outcome) {
 	case "copy":
 		err = copyGo(path)
 	default:
-		if version, ok := strings.CutPrefix(mode, "to:"); ok {
+		if moved, ok := strings.CutPrefix(mode, "pin:"); ok {
+			result.Backup, err = pinGo(path, moved)
+		} else if version, ok := strings.CutPrefix(mode, "to:"); ok {
 			err = upgradeGoTo(path, version)
 		} else {
 			err = pruneGo(mode, path)
@@ -126,6 +128,20 @@ func upgradeGoTo(path, version string) error {
 		return err
 	}
 	return db.Close()
+}
+
+func pinGo(path, moved string) (string, error) {
+	opened, err := store.OpenCurrent(path)
+	if err != nil {
+		return "", err
+	}
+	defer opened.Close()
+	from, to, _ := strings.Cut(moved, ":")
+	changed, err := opened.PinOutpost(from, to, "key", "daemon")
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("%t %t %t %t %t %v", changed.Sessions, changed.Asks, changed.Settings, changed.GardenDispatches, changed.GardenBeds, changed.DesktopProfiles), nil
 }
 
 func pruneGo(mode, path string) error {
